@@ -1,0 +1,25 @@
+#pragma once
+
+// An Assetto Corsa model (Kn5) as the engine's scene::Model: one mesh of every visible mesh node, its vertices in the
+// model's frame, a primitive per material, the materials' diffuse pictures as textures.
+
+#include "openac/formats/ac/kn5.h"
+#include "scene/model.h"
+
+#include <string>
+#include <vector>
+
+namespace openac::ac {
+
+struct Kn5ModelOptions {
+    u32 max_picture = 2048;        // textures halved until neither side is over this
+    const std::vector<bool>* take = nullptr; // the nodes to take (Kn5::nodes' order); null: all active ones
+};
+
+// `notes` gets a line for each part left out (skinned meshes, pictures that cannot be read).
+gt3r::scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std::string>& notes);
+
+// The active nodes: a node and its children are taken while every node above them is active.
+std::vector<bool> active_nodes(const Kn5& m);
+
+} // namespace openac::ac

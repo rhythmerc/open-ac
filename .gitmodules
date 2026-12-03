@@ -1,0 +1,3 @@
+[submodule "engine/revisited-engine"]
+	path = engine/revisited-engine
+	url = https://github.com/rhythmerc/revisited-engine.git

@@ -1,0 +1,338 @@
+// Assetto Corsa files (formats/ac/*): the data pack's key and layout, the text files, the pictures, the model and its
+// simplification, from a small car put together here (no file of a real car is needed).
+
+#include "test_framework.h"
+
+#include "openac/formats/ac/ac_text.h"
+#include "openac/formats/ac/acd.h"
+#include "openac/formats/ac/kn5.h"
+#include "openac/formats/ac/instruments.h"
+#include "openac/formats/ac/kn5_model.h"
+#include "openac/formats/ac/kn5_simplify.h"
+#include "openac/formats/ac/picture.h"
+
+#include "scene/model.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstring>
+#include <map>
+#include <string>
+
+namespace gt3r::font_data { // (the engine's UI fonts, embedded: revisited::ui_fonts)
+extern const unsigned char kBody[];
+extern const std::size_t kBody_size;
+} // namespace gt3r::font_data
+
+using namespace openac;
+
+namespace {
+
+// A little-endian writer for the model and pictures made here.
+struct Out {
+    Bytes b;
+    void u8_(u32 v) { b.push_back(u8(v)); }
+    void u16_(u32 v) { u8_(v), u8_(v >> 8); }
+    void u32_(u32 v) { u16_(v), u16_(v >> 16); }
+    void f32(float f) {
+        u32 v;
+        std::memcpy(&v, &f, 4);
+        u32_(v);
+    }
+    void str(const std::string& s) {
+        u32_(u32(s.size()));
+        b.insert(b.end(), s.begin(), s.end());
+    }
+    void raw(const Bytes& d) { b.insert(b.end(), d.begin(), d.end()); }
+};
+
+// A 4x4 DXT1 picture of one 5:6:5 color.
+Bytes dxt1(u16 color) {
+    Out o;
+    o.raw({'D', 'D', 'S', ' '});
+    o.u32_(124), o.u32_(0x1007), o.u32_(4), o.u32_(4); // size, flags, height, width
+    while (o.b.size() < 76) o.u8_(0);
+    o.u32_(32), o.u32_(4); // the pixel format's size, FourCC
+    o.raw({'D', 'X', 'T', '1'});
+    while (o.b.size() < 128) o.u8_(0);
+    o.u16_(color), o.u16_(0), o.u32_(0); // every texel the first end
+    return o.b;
+}
+
+struct Tri {
+    float a[3], b[3], c[3];
+};
+
+void mesh_node(Out& o, const std::string& name, u32 material, const std::vector<Tri>& tris) {
+    o.u32_(2), o.str(name), o.u32_(0), o.u8_(1);
+    o.u8_(1), o.u8_(1), o.u8_(0);
+    o.u32_(u32(tris.size() * 3));
+    for (const Tri& t : tris)
+        for (const float* p : {t.a, t.b, t.c}) {
+            for (int k = 0; k < 3; ++k) o.f32(p[k]);
+            o.f32(0), o.f32(1), o.f32(0); // normal
+            o.f32(0.5f), o.f32(0.5f);     // uv
+            o.f32(1), o.f32(0), o.f32(0); // tangent
+        }
+    o.u32_(u32(tris.size() * 3));
+    for (u32 i = 0; i < tris.size() * 3; ++i) o.u16_(i);
+    o.u32_(material), o.u32_(0), o.f32(0), o.f32(0);
+    for (int k = 0; k < 4; ++k) o.f32(0);
+    o.u8_(1);
+}
+
+void transform_node(Out& o, const std::string& name, u32 children, float x, float y, float z, bool active = true) {
+    o.u32_(1), o.str(name), o.u32_(children), o.u8_(active ? 1 : 0);
+    const float m[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1};
+    for (float f : m) o.f32(f);
+}
+
+// A car of a body (two triangles in paint: front at +z, 4.4 m long, 1.8 m wide, 1.4 m high, a mirror sticking out to
+// 1.1 m beside it high up), a window, four wheels at (+-0.8, 0.3155, 1.3 / -1.3): their tires' radius over the ground, and
+// a cabin (COCKPIT_LR, switched off as a nearest level's is) of a seat, a steering wheel (STEER_LR, at (0.4, 1.0, 0.6),
+// turned about its z axis: forward), two lamps of a bar (TAG_RPM_0, TAG_RPM_1) and a display (DISPLAY_DATA, at
+// (0.4, 1.1, 0.8)) with nothing on it.
+Bytes small_kn5() {
+    Out o;
+    o.raw({'s', 'c', '6', '9', '6', '9'});
+    o.u32_(6), o.u32_(0);
+    o.u32_(2); // pictures
+    o.u32_(1), o.str("paint.dds"), o.u32_(u32(dxt1(0xFFFF).size())), o.raw(dxt1(0xFFFF));
+    o.u32_(1), o.str("glass.dds"), o.u32_(u32(dxt1(0x001F).size())), o.raw(dxt1(0x001F));
+    o.u32_(3); // materials
+    auto material = [&](const std::string& name, const std::string& shader, u8 blend, const std::map<std::string, std::string>& tex) {
+        o.str(name), o.str(shader), o.u8_(blend), o.u8_(0), o.u32_(0);
+        o.u32_(1), o.str("ksDiffuse");
+        for (int k = 0; k < 10; ++k) o.f32(k == 0 ? 0.4f : 0);
+        o.u32_(u32(tex.size()));
+        for (const auto& [slot, t] : tex) o.str(slot), o.u32_(0), o.str(t);
+    };
+    material("carpaint", "ksPerPixelMultiMap", 0, {{"txDiffuse", "paint.dds"}, {"txDetail", "detail.dds"}});
+    material("window", "ksPerPixelReflection", 1, {{"txDiffuse", "glass.dds"}});
+    material("tyre", "ksPerPixel", 0, {});
+    transform_node(o, "car", 8, 0, 0, 0);
+    mesh_node(o, "body", 0, {{{0.9f, 0.2f, 2.2f}, {-0.9f, 0.2f, 2.2f}, {0.9f, 1.4f, -2.2f}}, {{-0.9f, 0.2f, 2.2f}, {-0.9f, 1.4f, -2.2f}, {0.9f, 1.4f, -2.2f}}});
+    mesh_node(o, "mirror", 0, {{{1.1f, 1.0f, 0.5f}, {0.9f, 1.0f, 0.5f}, {0.9f, 1.1f, 0.5f}}});
+    mesh_node(o, "glass", 1, {{{0.5f, 1.0f, 0.5f}, {-0.5f, 1.0f, 0.5f}, {0, 1.3f, 0}}});
+    for (const char* w : {"WHEEL_LF", "WHEEL_RF", "WHEEL_LR", "WHEEL_RR"}) {
+        const float x = w[6] == 'L' ? 0.8f : -0.8f, z = w[7] == 'F' ? 1.3f : -1.3f;
+        transform_node(o, w, 1, x, 0.3155f, z);
+        mesh_node(o, std::string(w) + "_tyre", 2, {{{0, 0.3f, 0}, {0, -0.3f, 0}, {0, 0, 0.3f}}});
+    }
+    transform_node(o, "COCKPIT_LR", 5, 0, 0, 0, false);
+    mesh_node(o, "seat", 2, {{{0.6f, 0.5f, 0}, {0.2f, 0.5f, 0}, {0.4f, 1.0f, -0.2f}}});
+    transform_node(o, "STEER_LR", 1, 0.4f, 1.0f, 0.6f);
+    mesh_node(o, "rim", 2, {{{0.2f, 0, 0}, {-0.2f, 0, 0}, {0, 0.2f, 0}}});
+    mesh_node(o, "TAG_RPM_0", 2, {{{0.3f, 1.1f, 0.8f}, {0.35f, 1.1f, 0.8f}, {0.3f, 1.12f, 0.8f}}});
+    mesh_node(o, "TAG_RPM_1", 2, {{{0.4f, 1.1f, 0.8f}, {0.45f, 1.1f, 0.8f}, {0.4f, 1.12f, 0.8f}}});
+    transform_node(o, "DISPLAY_DATA", 0, 0.4f, 1.1f, 0.8f);
+    return o.b;
+}
+
+std::map<std::string, std::string> small_data() {
+    return {
+        {"car.ini", "[HEADER]\nVERSION=1\n[INFO]\nSCREEN_NAME=Test Hatch\n[BASIC]\nTOTALMASS=1275 ; with the driver\n"
+                    "[GRAPHICS]\nDRIVEREYES=0.4, 1.3, -0.1\n[CONTROLS]\nSTEER_RATIO=14.5\n"},
+        {"suspensions.ini", "[BASIC]\nWHEELBASE=2.6\nCG_LOCATION=0.6\n[FRONT]\nTRACK=1.6\n[REAR]\nTRACK=1.58\n"},
+        {"engine.ini", "[HEADER]\nPOWER_CURVE=power.lut\n[ENGINE_DATA]\nLIMITER=7000\nMINIMUM=900\n"
+                       "[TURBO_0]\nMAX_BOOST=1.0\nWASTEGATE=0.8\nREFERENCE_RPM=4000\n"},
+        {"power.lut", "1000|100\n4000|150\n7000|120\n"},
+        {"drivetrain.ini", "[TRACTION]\nTYPE=FWD \t\n[GEARS]\nCOUNT=3\nGEAR_R=-3.5\nGEAR_1=3.2\nGEAR_2=2.0\nGEAR_3=1.3\nFINAL=4.1\n"},
+        {"tyres.ini", "[COMPOUND_DEFAULT]\nINDEX=0\n[FRONT]\nNAME=Road\nWIDTH=0.205\nRADIUS=0.3155\nRIM_RADIUS=0.2032\nDY_REF=1.2\n"
+                      "[REAR]\nNAME=Road\nWIDTH=0.205\nRADIUS=0.3155\nRIM_RADIUS=0.2032\n"},
+        {"aero.ini", "[WING_0]\nNAME=BODY\nCHORD=1\nSPAN=2\nANGLE=0\nLUT_AOA_CD=body_cd.lut\nCD_GAIN=1\n"},
+        {"body_cd.lut", "-10|0.5\n0|0.33\n10|0.5\n"},
+        {"digital_instruments.ini", "[RPM_SERIE_0]\nPREFIX=TAG_RPM_\nSTART_INDEX=0\nEND_INDEX=1\nRPM_START=1000\nRPM_END=7000\n"
+                                    "[ITEM_0]\nPARENT=DISPLAY_DATA\nPOSITION=0,0,0\nTYPE=SPEED\nSIZE=0.014\nALIGN=CENTER\nUNITS=KMH\n"
+                                    "[ITEM_1]\nPARENT=DISPLAY_DATA\nTYPE=TIME\n"},
+    };
+}
+
+Bytes text(const std::string& s) { return Bytes(s.begin(), s.end()); }
+
+bool has_line(const std::string& file, const std::string& line) { return ("\n" + file).find("\n" + line + "\n") != std::string::npos; }
+
+} // namespace
+
+TEST(ac_pack_key) {
+    // (Checked on a real car's pack, folder arf_crv: every one of its 83 files reads as text with this key.)
+    CHECK(ac::acd_key("arf_crv") == "227-13-132-1-246-59-74-119");
+    CHECK(ac::acd_key("ARF_CRV") == ac::acd_key("arf_crv"));
+    // Every key is eight numbers of 0..255.
+    for (const char* f : {"a", "ks_mazda_mx5_cup", "some_very_long_folder_name_of_a_car_2024"}) {
+        const std::string k = ac::acd_key(f);
+        CHECK(std::count(k.begin(), k.end(), '-') == 7);
+    }
+}
+
+TEST(ac_pack_layout) {
+    const std::map<std::string, std::string> files = {{"car.ini", "[BASIC]\nTOTALMASS=1000\n"}, {"power.lut", "0|100\n"}};
+    const std::string key = ac::acd_key("test_car");
+    const Bytes pack = ac::write_acd(files, key);
+    CHECK(ac::read_acd(pack, key) == files);
+    // Each byte is a 32-bit word: the name's size, the name, the count, then 4 bytes a byte.
+    CHECK(pack.size() == (4 + 7 + 4 + files.at("car.ini").size() * 4) + (4 + 9 + 4 + files.at("power.lut").size() * 4));
+    // The later layout's header (-1111 and a word) before the same files.
+    Bytes later = {0xA9, 0xFB, 0xFF, 0xFF, 0, 0, 0, 0};
+    later.insert(later.end(), pack.begin(), pack.end());
+    CHECK(ac::read_acd(later, key) == files);
+    bool cut = false;
+    try {
+        ac::read_acd(ByteSpan(pack).first(pack.size() - 3), key);
+    } catch (const FormatError&) {
+        cut = true;
+    }
+    CHECK(cut);
+}
+
+TEST(ac_text_files) {
+    const ac::AcIni ini = ac::AcIni::parse("\xEF\xBB\xBF[header]\nVERSION=2\n[Traction]\nTYPE=AWD \t\t; four wheels\n"
+                                           "[GEARS]\n  GEAR_1 = 3.1 // first\nPOS=1.5, -0.2 ,3\n[WING_0]\n[WING_1]\n");
+    CHECK(ini.get("TRACTION", "type") == std::optional<std::string>("AWD"));
+    CHECK(ini.number("gears", "GEAR_1", 0) == 3.1f);
+    const auto p = ini.vec3("GEARS", "POS");
+    CHECK(p && (*p)[0] == 1.5f && (*p)[1] == -0.2f && (*p)[2] == 3);
+    CHECK(ini.sections_starting("WING_").size() == 2);
+    const auto lut = ac::parse_lut("0|10\n; a note\n1000 | 20\nbad\n2000|40\n");
+    CHECK(lut.size() == 3);
+    CHECK(ac::lut_at(lut, 1500) == 30 && ac::lut_at(lut, -5) == 10 && ac::lut_at(lut, 9000) == 40);
+    CHECK(ac::leading_number("187 hp") == std::optional<float>(187));
+}
+
+TEST(ac_pictures) {
+    // DXT1 of pure red, 4x4.
+    const ac::Picture p = ac::decode_picture(dxt1(0xF800));
+    CHECK(p.width == 4 && p.height == 4 && p.rgba[0] == 0xFF0000FFu);
+    const auto c = ac::mean_color(p);
+    CHECK(c[0] == 1 && c[1] == 0 && c[2] == 0);
+    // Halved to the most asked.
+    ac::Picture big;
+    big.width = 8, big.height = 4;
+    big.rgba.assign(32, 0xFF808080u);
+    const ac::Picture small = ac::shrink_to(big, 4);
+    CHECK(small.width == 4 && small.height == 2 && small.rgba[0] == 0xFF808080u);
+    bool refused = false;
+    try {
+        Bytes d = dxt1(0);
+        std::memcpy(d.data() + 84, "BC7X", 4);
+        ac::decode_picture(d);
+    } catch (const FormatError&) {
+        refused = true;
+    }
+    CHECK(refused);
+}
+
+TEST(ac_model) {
+    const ac::Kn5 m = ac::Kn5::parse(small_kn5());
+    CHECK(m.version == 6 && m.textures.size() == 2 && m.materials.size() == 3);
+    CHECK(m.materials[0].shader == "ksPerPixelMultiMap" && m.materials[0].textures.at("txDetail") == "detail.dds");
+    CHECK(m.materials[0].value("ksDiffuse", 0) == 0.4f && m.materials[1].blend == 1);
+    CHECK(m.nodes.size() == 1 + 3 + 4 * 2 + 4 + 3);
+    const int lf = m.find("WHEEL_LF");
+    CHECK(lf >= 0 && m.nodes[size_t(lf) + 1].parent == lf);
+    const auto w = m.world(lf + 1);
+    CHECK(w[12] == 0.8f && w[13] == 0.3155f && w[14] == 1.3f);
+    // Cut short: refused.
+    Bytes cut = small_kn5();
+    cut.resize(cut.size() - 10);
+    bool refused = false;
+    try {
+        ac::Kn5::parse(cut);
+    } catch (const FormatError&) {
+        refused = true;
+    }
+    CHECK(refused);
+}
+
+TEST(ac_cabin_simplified_for_the_eye) {
+    // Seen from the origin: a flat 40 x 40 grid a metre ahead facing it (3200 triangles), a square facing away, and a
+    // square facing away in a part that turns.
+    ac::Kn5 m;
+    m.nodes.push_back({});
+    auto vertex = [](float x, float y, float z) {
+        ac::Kn5::Vertex v{};
+        v.pos[0] = x, v.pos[1] = y, v.pos[2] = z, v.normal[2] = -1;
+        return v;
+    };
+    ac::Kn5::Node grid;
+    grid.kind = ac::Kn5::Node::Mesh, grid.parent = 0;
+    for (int j = 0; j <= 40; ++j)
+        for (int i = 0; i <= 40; ++i) grid.vertices.push_back(vertex(-0.5f + i / 40.0f, -0.5f + j / 40.0f, 1));
+    for (int j = 0; j < 40; ++j)
+        for (int i = 0; i < 40; ++i) {
+            const u16 a = u16(j * 41 + i), b = u16(a + 1), c = u16(a + 41), d = u16(a + 42);
+            // (Counter-clockwise from the origin, looking along +z with x to the right of y: a, c, b.)
+            grid.indices.insert(grid.indices.end(), {a, c, b, b, c, d});
+        }
+    ac::Kn5::Node away;
+    away.kind = ac::Kn5::Node::Mesh, away.parent = 0;
+    away.vertices = {vertex(-1, -1, 2), vertex(1, -1, 2), vertex(-1, 1, 2), vertex(1, 1, 2)};
+    away.indices = {0, 1, 2, 1, 3, 2};
+    ac::Kn5::Node turning = away;
+    m.nodes.push_back(grid), m.nodes.push_back(away), m.nodes.push_back(turning);
+    ac::EyeSimplify es;
+    es.all_faces = {false, false, false, true};
+    const ac::EyeSimplified done = ac::simplify_for_eye(m, std::vector<bool>(4, true), es);
+    CHECK(done.before == 3200 + 2 + 2 && done.unseen == 2 && done.fits && done.angle == es.least_angle);
+    CHECK(m.nodes[2].indices.empty() && m.nodes[3].indices.size() == 6);
+    // The flat grid: its inside goes, its edge (which meets other meshes) stays.
+    CHECK(m.nodes[1].indices.size() / 3 < 400 && m.nodes[1].indices.size() / 3 >= 2 * 40);
+    CHECK(done.after == m.nodes[1].indices.size() / 3 + 2);
+    // A budget it cannot meet within the most change allowed.
+    ac::Kn5 m2;
+    m2.nodes = {ac::Kn5::Node{}, grid};
+    m2.nodes[1].parent = 0;
+    es.all_faces.clear();
+    es.budget = 10;
+    CHECK(!ac::simplify_for_eye(m2, {true, true}, es).fits);
+}
+
+TEST(ac_model_for_the_renderer) {
+    std::vector<std::string> notes;
+    const gt3r::scene::Model s = ac::kn5_model(ac::Kn5::parse(small_kn5()), {}, notes);
+    // The active meshes: the body, the mirror, the glass and the four tires (the cabin's switch is off).
+    CHECK(s.meshes.size() == 7);
+    CHECK(s.textures.size() == 2 && s.textures[0].width == 4 && s.textures[0].height == 4);
+    const auto mesh = [&](const char* name) -> const gt3r::scene::Mesh* {
+        for (const auto& m : s.meshes)
+            if (m.name == name) return &m;
+        return nullptr;
+    };
+    const gt3r::scene::Mesh* tire = mesh("WHEEL_LF_tyre");
+    const gt3r::scene::Mesh* glass = mesh("glass");
+    CHECK(tire && glass && !mesh("seat"));
+    // In the model's frame: the tire's first point moved by its wheel's place.
+    CHECK(tire->vertices[0].pos[0] == 0.8f && std::fabs(tire->vertices[0].pos[1] - 0.6155f) < 1e-6f &&
+          tire->vertices[0].pos[2] == 1.3f);
+    CHECK(glass->primitives.size() == 1 && (glass->primitives[0].flags & gt3r::scene::kAlphaBlend));
+    CHECK(tire->primitives[0].texture == -1);
+    // A picture the model names but does not hold ("detail.dds" is a detail map, never read): no note.
+    CHECK(notes.empty());
+    // The cabin's nodes when asked for.
+    std::vector<bool> take = ac::active_nodes(ac::Kn5::parse(small_kn5()));
+    const ac::Kn5 m = ac::Kn5::parse(small_kn5());
+    for (size_t i = 0; i < take.size(); ++i) take[i] = m.nodes[i].name == "seat";
+    ac::Kn5ModelOptions opt;
+    opt.take = &take;
+    CHECK(ac::kn5_model(m, opt, notes).meshes.size() == 1);
+}
+
+TEST(ac_digital_instruments) {
+    const auto data = small_data();
+    std::vector<std::string> notes;
+    const std::vector<ac::Instrument> in = ac::read_digital_instruments(ac::AcIni::parse(data.at("digital_instruments.ini")), notes);
+    CHECK(in.size() == 2);
+    CHECK(in[0].input == "rpm" && in[0].lamps.size() == 2 && in[0].lamps[0].first == "TAG_RPM_0" &&
+          in[0].lamps[0].second == 1000 && in[0].lamps[1].second == 4000);
+    CHECK(in[1].input == "speed_kmh" && in[1].digits == 3 && in[1].parent == "DISPLAY_DATA" && in[1].align == 0);
+    bool time_noted = false;
+    for (const std::string& n : notes) time_noted = time_noted || n.find("TIME") != std::string::npos;
+    CHECK(time_noted);
+    // A readout of 3 places: 13 glyphs for each place of 1, 2 and 3 characters.
+    const gt3r::scene::Model r = ac::readout_model(in[1], ByteSpan(gt3r::font_data::kBody, gt3r::font_data::kBody_size), {0, 0, 0},
+                                                   {1, 0, 0}, {0, 1, 0});
+    size_t prims = 0;
+    for (const auto& m : r.meshes) prims += m.primitives.size();
+    CHECK(prims == size_t(ac::kReadoutGlyphCount) * 6);
+}

@@ -1,0 +1,64 @@
+# Plan
+
+## Goal
+
+Drive Assetto Corsa's cars on its tracks, read from the player's own install and mods, in a standalone VR headset
+(Meta Quest 3 first) at the headset's frame rate, and on PCs. Our own renderer, physics, audio and menus; the content is
+the player's.
+
+## Architecture
+
+```
+open-ac app (src/app)          the app: screens, the race loop, settings
+openac library (src/openac)    the game: Assetto Corsa's formats (formats/ac), tracks, the car simulation, the race
+revisited-engine (submodule)   platform, input (pads, wheels, force feedback), SDL GPU and OpenGL ES devices, OpenXR,
+                               the UI toolkit, sockets; the forward renderer (to come)
+```
+
+- **The engine** is general purpose: what any game on it needs goes there (`~/projects/revisited-engine`, its own
+  repository; its files from GT3 Revisited keep their paths so that project's fixes still apply, its docs/UPSTREAM.md).
+- **The game** owns everything about Assetto Corsa: its files, its materials' meaning, its physics' parameters.
+- **Content** is read where the player keeps it (`content/cars`, `content/tracks`); what we derive (simplified models,
+  converted pictures) is cached in the app's own folder, never shipped.
+
+## Rendering
+
+The engine's renderer today (`render/view3d`) draws GT3's materials: the PS2's blending rules, an offscreen picture
+composited into the 2D UI, and in a headset each eye drawn on its own. On a Quest that costs a full scene per eye
+and an extra pass per picture. open-ac gets a **forward renderer** in the engine:
+
+- one pass straight into the headset's swapchain images, both eyes in one draw (multiview), MSAA resolved on the tile;
+- compressed textures (ASTC on the Quest, BC on PCs), converted once from the content's DDS/PNG and cached;
+- a small material set covering Assetto Corsa's shaders (`ksPerPixel`, `ksPerPixelMultiMap`, `ksPerPixelReflection`,
+  `ksPerPixelNM`, `ksWindscreen`, the tracks' `ksTree`, `ksGrass` ...): diffuse, a detail map, a normal map, a
+  reflection from a cube map, alpha test and blend; one directional light, baked track lighting where the track has it;
+- level of detail by distance (the cars' `lods.ini`, tracks simplified ahead of time to a triangle budget), frustum and
+  occlusion culling.
+
+**The spike (first):** can SDL's GPU API draw both eyes in one pass on the Quest? SDL_GPU exposes no multiview today;
+the choices are (a) a layered render target with the layer chosen in the vertex shader (needs the device's
+`shaderOutputLayer`), (b) an addition to SDL_GPU for Vulkan's multiview, (c) a renderer of our own on Vulkan or OpenGL
+ES (`OVR_multiview2`) beside SDL_GPU. Measured on the headset: a scene of the CR-V's size drawn per eye vs. both eyes
+at once.
+
+## Milestones
+
+| | What | State |
+|---|---|---|
+| 0 | The repositories; Assetto Corsa's car files read (data packs, models, pictures, text files, instruments); a model viewer | ✅ |
+| 1 | The multiview spike on the Quest; the forward renderer's first pass (opaque, textured, one light) in the viewer, desktop and headset | |
+| 2 | Tracks: `models.ini`, the track's `.kn5` files, `surfaces.ini`, the AI line and pit boxes; a track in the viewer | |
+| 3 | A car driven on a track: the road's surfaces, a first car model (engine, gears, a tire curve from `tyres.ini`), a chase and in-car view | |
+| 4 | The headset: the seat at the car's eyes, the cabin simplified for the eye, its instruments, the steering wheel, controllers and wheels | |
+| 5 | The car simulation proper: suspension geometry, the tire model, aero, drivetrain, from the car's data | |
+| 6 | Sound, menus (cars and tracks found in the install), AI cars, online races | |
+
+## Risks
+
+- **Track size**: tracks of millions of triangles and hundreds of pictures; the Quest needs them simplified and
+  compressed ahead of time, and culled.
+- **Materials**: content made for a PC renderer and, often, a graphics extension's shaders; each shader we cover is
+  work, the rest falls back to plain diffuse.
+- **Physics**: the long pole. Cars drive by numbers made for one simulation; ours reads the same numbers, so cars will
+  not drive the same until the model is close.
+- **Sound**: cars' sounds are in FMOD banks (`sfx/*.bank`).

@@ -1,0 +1,26 @@
+# Never commit Assetto Corsa's files or anyone's mods
+*.kn5
+*.acd
+*.bank
+*.7z
+*.zip
+*.rar
+content/
+
+build*/
+.DS_Store
+.vscode/
+.idea/
+*.user
+android/app/build/
+android/.gradle/
+*.log
+__pycache__/
+*.pyc
+.cache/
+compile_commands.json
+dist/
+
+# Signing keys
+*.jks
+*.keystore

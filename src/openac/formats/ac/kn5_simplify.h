@@ -1,0 +1,37 @@
+#pragma once
+// A model's meshes simplified for a place they are seen from: an Assetto Corsa cabin, seen from the driver's eyes, brought
+// to a triangle budget (meshoptimizer's simplifier, third_party/meshoptimizer).
+
+#include "openac/formats/ac/kn5.h"
+
+#include <array>
+#include <cstddef>
+#include <vector>
+
+namespace openac::ac {
+
+struct EyeSimplify {
+    std::array<float, 3> eye{};   // the place seen from, in the model's frame (m)
+    float head_reach = 0.15f;     // m: the eye moves within this of it each way (a head turned, leaning)
+    size_t budget = 60000;        // the most triangles the meshes may keep
+    float least_angle = 0.00035f; // radians: the change always allowed (half a pixel at 25 pixels a degree)
+    float most_angle = 0.02f;     // and the most allowed to meet the budget
+    std::vector<bool> all_faces;  // per node: keeps the triangles facing away too
+};
+
+struct EyeSimplified {
+    size_t before = 0, after = 0; // triangles
+    size_t unseen = 0;            // of them facing away from all of the head's reach
+    float angle = 0;              // radians: the change allowed, as seen from the eye
+    bool fits = true;             // within the budget (else simplified at most_angle)
+};
+
+// Simplifies the meshes `take` marks (in place: their vertices and indices). Their triangles facing away from every place
+// the eye can be within head_reach go (back faces are not drawn), but those of the nodes `all_faces` marks (parts that
+// turn); then each mesh is simplified so that none moves by more than the same angle as seen from the eye: that angle
+// times its nearest point's distance, the least that meets the budget, never under least_angle. Meshes' open edges stay
+// where they are (they meet others'); parts smaller than the change allowed may go; normals and picture coordinates
+// weigh in.
+EyeSimplified simplify_for_eye(Kn5& model, const std::vector<bool>& take, const EyeSimplify& opt);
+
+} // namespace openac::ac
