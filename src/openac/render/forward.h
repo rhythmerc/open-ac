@@ -80,6 +80,9 @@ public:
         bool moves = false; // its shadow drawn every frame into the moving items' map (else into the track's cascades)
         gr::Vec3 box_lo{1, 1, 1}, box_hi{0, 0, 0}; // its model's box (object space), when known (lo <= hi): the moving
                                                    // items' map is fitted to it (else to its meshes' spheres)
+        bool hidden = false;                       // not drawn at all (a lamp that is off)
+        const std::vector<char>* shown = nullptr;  // per mesh: drawn when nonzero; null: every mesh (a readout's glyphs)
+        bool drawn(size_t mesh) const { return !hidden && (!shown || (mesh < shown->size() && (*shown)[mesh])); }
     };
     struct Stats {
         int meshes = 0, draws = 0, culled = 0;

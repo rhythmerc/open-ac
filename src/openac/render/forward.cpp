@@ -399,7 +399,7 @@ void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<
     // 5 cm, so the map's texel holds still as they turn and ride; its middle on whole texels from frame to frame.
     std::vector<gr::Vec3> points;
     for (const Item& item : items) {
-        if (!item.moves || !item.model || !item.model->valid()) continue;
+        if (!item.moves || item.hidden || !item.model || !item.model->valid()) continue;
         const gr::Vec3 lo = item.box_lo, hi = item.box_hi;
         if (lo.x <= hi.x && lo.y <= hi.y && lo.z <= hi.z) {
             for (int k = 0; k < 8; ++k)
@@ -469,7 +469,7 @@ void ForwardRenderer::draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::ve
             const auto& textures = item.model->textures();
             for (size_t mi = 0; mi < meshes.size(); ++mi) {
                 const gr::GpuModel::MeshInfo& mesh = meshes[mi];
-                if (mesh.lod != 0) continue;
+                if (mesh.lod != 0 || !item.drawn(mi)) continue;
                 const MeshSurface* surface = item.surfaces && mi < item.surfaces->size() ? &(*item.surfaces)[mi] : nullptr;
                 if (surface && !surface->casts_shadows) continue;
                 bool any = false;
@@ -521,7 +521,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
     for (const Item& item : items) {
         if (!item.model || !item.model->valid()) continue;
         for (const gr::GpuModel::MeshInfo& mesh : item.model->meshes()) {
-            if (mesh.lod != 0) continue;
+            if (mesh.lod != 0 || !item.drawn(size_t(&mesh - item.model->meshes().data()))) continue;
             const gr::Mat4 world = item.placement * mesh.transform;
             const gr::Vec3 c = world.transform_point(mesh.center);
             const MeshSurface* surface = surface_of(item, &mesh);
@@ -725,7 +725,7 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                 const gr::GpuModel::MeshInfo& mesh = meshes[mi];
                 const gr::Mat4 world = item.placement * mesh.transform;
                 now[mi] = world;
-                if (mesh.lod != 0) continue;
+                if (mesh.lod != 0 || !item.drawn(mi)) continue;
                 bool any = false;
                 for (const gt3r::scene::Primitive& p : mesh.primitives)
                     any = any || (!(p.flags & gt3r::scene::kAlphaBlend) && ((p.flags & gt3r::scene::kAlphaTest) != 0) == (cutout != 0));

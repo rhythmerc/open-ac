@@ -424,8 +424,8 @@ int main(int argc, char** argv) {
                 std::printf("%*s%s%s%s", depth[i] * 2, "", n.name.c_str(), n.active ? "" : " (inactive)",
                             n.kind == ac::Kn5::Node::Transform ? "" : n.kind == ac::Kn5::Node::Mesh ? " [mesh]" : " [skinned]");
                 if (n.kind == ac::Kn5::Node::Transform)
-                    std::printf("  at (%.3f, %.3f, %.3f) z axis (%.2f, %.2f, %.2f)", double(w[12]), double(w[13]), double(w[14]),
-                                double(w[8]), double(w[9]), double(w[10]));
+                    std::printf("  at (%.3f, %.3f, %.3f) x axis (%.2f, %.2f, %.2f) z axis (%.2f, %.2f, %.2f)", double(w[12]), double(w[13]),
+                                double(w[14]), double(w[0]), double(w[1]), double(w[2]), double(w[8]), double(w[9]), double(w[10]));
                 else if (n.material < kn5.materials.size()) {
                     const ac::Kn5::Material& mt = kn5.materials[n.material];
                     std::printf("  %zu triangles, %s (%s, blend %d%s)", n.indices.size() / 3, mt.name.c_str(), mt.shader.c_str(), int(mt.blend),

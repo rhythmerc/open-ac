@@ -4,8 +4,10 @@
 //
 // The car's moving parts follow its physics: WHEEL_xx (spins, steers, rises with the suspension), DISC_xx (spins,
 // steers), SUSP_xx (steers, rises), and the steering wheel (STEER_HR, STEER_LR: turned about the node's own z axis,
-// the steering column, by the input times STEER_LOCK). The driver's eyes are car.ini's [GRAPHICS] DRIVEREYES, in the
-// model's frame.
+// the steering column, by the input times STEER_LOCK). The cabin's instruments: needles (analog_instruments.ini, each
+// ARROW_ node turned about its own z axis), lamps lit from their values on and readouts written on DISPLAY_DATA
+// (digital_instruments.ini); those under STEER_HR turn with the wheel. The driver's eyes are car.ini's [GRAPHICS]
+// DRIVEREYES, in the model's frame.
 
 #include "openac/formats/ac/track.h"
 #include "openac/render/forward.h"
@@ -95,6 +97,9 @@ public:
 private:
     Drive() = default;
     void place_parts();
+    double gauge_value(const std::string& input) const;
+    // The cabin's water temperature gauge: the physics has no temperatures, so it reads a warm engine's.
+    static constexpr double kWaterC = 90;
 
     std::vector<std::unique_ptr<Loaded>> track_;
     std::unique_ptr<Loaded> car_;
@@ -110,6 +115,7 @@ private:
     float onboard_pitch_ = 0;
     double sim_time_ = 0, steer_input_ = 0, throttle_ = 0, brake_ = 0;
     bool horn_ = false;
+    double fuel_l_ = 0, max_rpm_ = 0; // the tank (car.ini [FUEL] FUEL: none is used), the highest rpm since the start
     sim::PadSteering pad_steering_;
     size_t texture_bytes_ = 0;
     std::optional<ac::AiLine> line_; // DriveOptions::glide: the line, the speed (m/s) and how far along it the car is

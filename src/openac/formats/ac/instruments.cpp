@@ -92,6 +92,48 @@ std::vector<Instrument> read_digital_instruments(const AcIni& ini, std::vector<s
     return out;
 }
 
+float Needle::angle(float value) const {
+    if (!table.empty()) return lut_at(table, value);
+    return zero + step * (std::max(value, min_value) - min_value);
+}
+
+std::vector<Needle> read_analog_instruments(const AcIni& ini, const std::map<std::string, std::string>& files,
+                                            std::vector<std::string>& notes) {
+    std::vector<Needle> out;
+    for (const std::string& s : ini.sections_starting("")) {
+        std::string input;
+        if (s == "RPM_INDICATOR") input = "rpm";
+        else if (s == "SPEED_INDICATOR") input = "speed_kmh";
+        else if (s.rfind("TURBO_INDICATOR", 0) == 0) input = "boost_bar";
+        else if (s == "FUEL_INDICATOR") input = "fuel_l";
+        else if (s == "WATER_TEMP") input = "water_c";
+        else if (s.rfind("PLACE_HOLDER", 0) != 0) {
+            notes.push_back("analog_instruments.ini [" + s + "] is not read");
+            continue;
+        }
+        Needle n;
+        n.name = s, n.input = input;
+        n.node = ini.get(s, "OBJECT_NAME").value_or(""), n.max_node = ini.get(s, "OBJECT_NAME_MAX").value_or("");
+        if (n.node.empty() && n.max_node.empty()) continue;
+        n.zero = ini.number(s, "ZERO", 0), n.step = ini.number(s, "STEP", 0), n.min_value = ini.number(s, "MIN_VALUE", 0);
+        // The table: inline, (x=y|x=y|...), or a .lut file of the car's data.
+        if (const auto lut = ini.get(s, "LUT"); lut && !lut->empty()) {
+            std::string t = *lut;
+            if (t.front() == '(') {
+                std::string lines;
+                for (char c : t) lines += c == '|' ? '\n' : c == '=' ? '|' : (c == '(' || c == ')') ? ' ' : c;
+                n.table = parse_lut(lines);
+            } else if (const auto f = files.find(t); f != files.end()) {
+                n.table = parse_lut(f->second);
+            } else {
+                notes.push_back("analog_instruments.ini [" + s + "] LUT " + t + " is not among the car's files");
+            }
+        }
+        out.push_back(std::move(n));
+    }
+    return out;
+}
+
 scene::Model readout_model(const Instrument& in, ByteSpan font, const std::array<float, 3>& origin, const std::array<float, 3>& right,
                            const std::array<float, 3>& up) {
     scene::Model m;
@@ -116,7 +158,7 @@ scene::Model readout_model(const Instrument& in, ByteSpan font, const std::array
         if (b) gl.alpha.assign(b, b + size_t(gl.w) * size_t(gl.h)), stbtt_FreeBitmap(b, nullptr);
         int advance, bearing;
         stbtt_GetCodepointHMetrics(&f, glyphs[i], &advance, &bearing);
-        cell = std::max(cell, int(std::ceil(float(advance) * px)));
+        if (glyphs[i] >= '0' && glyphs[i] <= '9') cell = std::max(cell, int(std::ceil(float(advance) * px)));
         gl.at = width + 1;
         width += gl.w + 2;
         height = std::max(height, gl.h + 2);
@@ -133,7 +175,7 @@ scene::Model readout_model(const Instrument& in, ByteSpan font, const std::array
     t.clamp_u = t.clamp_v = true;
     m.textures.push_back(std::move(t));
 
-    // Metres a pixel: the digits `size` high. Each place a cell as wide as the widest glyph; the text's middle height on
+    // Metres a pixel: the digits `size` high. Each place a cell as wide as the widest digit (a wider letter centred on it); the text's middle height on
     // the anchor, aligned along `right` as asked; the glyphs 0.3 mm toward the viewer.
     const float mpp = in.size / 64.0f, w = float(cell) * mpp;
     const std::array<float, 3> n = {right[1] * up[2] - right[2] * up[1], right[2] * up[0] - right[0] * up[2], right[0] * up[1] - right[1] * up[0]};
@@ -142,12 +184,12 @@ scene::Model readout_model(const Instrument& in, ByteSpan font, const std::array
         for (size_t k = 0; k < 3; ++k) v.pos[k] = origin[k] + right[k] * x + up[k] * y + n[k] * 0.0003f, v.normal[k] = n[k];
         return v;
     };
-    scene::Mesh mesh;
-    mesh.name = in.name;
     for (int places = 1; places <= in.digits; ++places) {
         const float start = in.align < 0 ? 0 : in.align > 0 ? -w * float(places) : -0.5f * w * float(places);
         for (int p = 0; p < places; ++p)
             for (int i = 0; i < count; ++i) {
+                scene::Mesh mesh;
+                mesh.name = in.name + "_" + std::to_string(places) + "_" + std::to_string(p) + "_" + glyphs[i];
                 const Glyph& gl = g[size_t(i)];
                 // (Centred in its cell; the baseline half the digits' height under the anchor.)
                 const float left = start + w * float(p) + 0.5f * (w - float(gl.w) * mpp), top = -0.5f * in.size - float(gl.yoff) * mpp;
@@ -169,9 +211,9 @@ scene::Model readout_model(const Instrument& in, ByteSpan font, const std::array
                 // Facing the viewer: counter-clockwise seen from the side right x up points to.
                 mesh.indices.insert(mesh.indices.end(), {base, base + 1, base + 2, base + 2, base + 1, base + 3});
                 mesh.primitives.push_back(pr);
+                m.meshes.push_back(std::move(mesh));
             }
     }
-    m.meshes.push_back(std::move(mesh));
     m.compute_bounds();
     return m;
 }

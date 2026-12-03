@@ -3,7 +3,7 @@
 // The forward renderer's fragment shader (render/forward.h). The texture times the vertex colour (and times its
 // material's detail pictures, render/surface.h), lit by one sun (diffuse and Blinn-Phong specular, both dimmed by its
 // shadow maps) and an ambient light (times the sky the vertex sees), weighted by the material's own numbers, plus its
-// emission; a material with a
+// emission (the picture's own colour times it: a lit dial shows its markings); a material with a
 // fresnel reflection (render/surface.h) adds the sky (sky.glsl) mirrored about its normal, more of it the more
 // glancing the view; then the fog towards the fog's colour with the distance. An opaque mesh writes
 // alpha 1: its picture's alpha is a mask for other uses (a car's paint keeps its reflection weight there). Pictures hold
@@ -155,8 +155,8 @@ void main() {
     mediump float spec = lambert > 0.0 ? pow(max(dot(n, h), 0.0), max(material.w, 1.0)) : 0.0;
     mediump float sunlit = lambert > 0.0 ? sunlight(n, lambert) * sun.w : 0.0;
     const mediump vec3 sun_light = sun_color.rgb * sunlit;
-    mediump vec3 lit = base * (ambient.rgb * (material.x * ambient_seen) + sun_light * (material.y * lambert)) + sun_light * (material.z * shine * spec) +
-               emission.rgb;
+    mediump vec3 lit = base * (ambient.rgb * (material.x * ambient_seen) + sun_light * (material.y * lambert) + emission.rgb) +
+               sun_light * (material.z * shine * spec);
     if (fresnel.z > 0.0) {
         const mediump float glance = 1.0 - max(dot(n, v), 0.0);
         mediump float share = min(fresnel.x + (1.0 - fresnel.x) * pow(glance, fresnel.y), fresnel.z);

@@ -115,7 +115,9 @@ A material names its shader, numbers by name and pictures by slot (see "Models")
 `txDiffuse` lit by the sun with `ksAmbient`, `ksDiffuse`, `ksSpecular`, `ksSpecularEXP` and `ksEmissive`, plus the
 pictures below (`kn5_model`'s `MeshSurface`, `src/openac/render/surface.h`). The install's SDK editor ships a page per
 shader (`system/shaders/html/<shader>/<shader>.html`) that lists its numbers and slots; it gives meanings only for
-`ksAmbient`, `ksDiffuse` and `ksSpecular` ("light multiplier", 0 up).
+`ksAmbient`, `ksDiffuse` and `ksSpecular` ("light multiplier", 0 up). `ksEmissive` (a colour) is drawn as the
+picture's own colour times it, added to the lit colour (our reading: a cabin's dial faces, ambient and diffuse 0 and
+emissive 3.5 on the BMW M4, are its picture's markings lit; a flat colour would draw them blank).
 
 ✔ On the stock track checked (Magione, 959 meshes), by shader: `ksPerPixel` 489 meshes, `ksPerPixelMultiMap` 136, `ksGrass`
 77 (1.1 million of its 2 million triangles), `ksPerPixelNM` 71, `ksMultilayer` 57, `ksPerPixelAT` 25, `ksFlags` 24,
@@ -196,7 +198,20 @@ is named in the reader's notes and its surfaces show white.
 
 The car checked: 34 DDS (DXT5 20, DXT1 9, DXT3 1, uncompressed 4), 10 PNG, 5 JPEG, 68 MB.
 
-## Instruments (`digital_instruments.ini`)
+## Instruments (`analog_instruments.ini`, `digital_instruments.ini`)
+
+Needles (`read_analog_instruments`): each section names a node, `OBJECT_NAME` (an `ARROW_` null under `COCKPIT_HR`,
+its z axis pointing ahead), turned about its own z axis by `ZERO` + `STEP` x (value - `MIN_VALUE`) degrees, the value
+held at `MIN_VALUE` and above; with `LUT` (inline `(value=degrees|...)`, or a `.lut` of the car's data) by the table
+instead. A positive angle turns it clockwise as the driver sees it. `[RPM_INDICATOR]` follows the engine's rpm,
+`[SPEED_INDICATOR]` the speed in km/h, `[TURBO_INDICATOR]` the boost in bar, `[FUEL_INDICATOR]` the fuel in litres,
+`[WATER_TEMP]` the water's temperature; `[PLACE_HOLDER_n]` sections (gauges the game does not drive) stay at their
+`MIN_VALUE`. `OBJECT_NAME_MAX` is a second needle at the highest rpm reached.
+
+✔ Over the stock cars' files: 545 sections name a node, 130 a `LUT`. The water gauge's table and its `STEP` agree (one
+car: `MIN_VALUE` 50, `STEP` 2.2375, `LUT` 50=3, 90=91, 130=179). On the BMW M4 at 74.5 km/h and 6905 rpm, the
+speedometer and rev counter point at 74 and 6.9 on their dials.
+
 
 Nodes of the cabin's model that light up by the car's state, and texts written on a node's face
 (`read_digital_instruments`, `readout_model`):
@@ -209,13 +224,18 @@ Nodes of the cabin's model that light up by the car's state, and texts written o
 - **`[ITEM_n]`**: a text of `TYPE` `SPEED` (`UNITS` `KMH` or `MPH`, 3 places), `RPM` (5) or `GEAR` (`R`, `N`, `1` ..);
   other types are noted. Written on node `PARENT`'s face (its x–y plane, read from its -z side, the text along its -x),
   its middle height at `POSITION` in that node's frame, digits `SIZE` m high, `COLOR` (0..255) self-lit, aligned by
-  `ALIGN` (`LEFT`, `CENTER`, `RIGHT`) to that place, each place as wide as the widest glyph.
+  `ALIGN` (`LEFT`, `CENTER`, `RIGHT`; `LEFT` when not given) to that place, each place as wide as the widest digit.
 
 ✔ On the car checked: the bars name `TAG_RPM_0` .. `18` (`END_INDEX` 19 names one more than the model has),
 `TAG_WATER_0` .. `32` (of 34) and the nine `TAG_FUEL_n`; its `[ITEM_0]` speed is centered on `DISPLAY_DATA`, 0.014 m
 high, white.
 
-Not read: `analog_instruments.ini` (needles; empty on the car checked), `digital_instruments.ini`'s `[LED_n]` and
+A readout whose node is under `STEER_HR`, and any lamp or needle there, turns with the steering wheel.
+
+In open-ac the fuel gauges read the tank as `car.ini` `[FUEL] FUEL` fills it (none is used yet) and the water gauges
+90 °C: the physics has no temperatures.
+
+Not read: `analog_instruments.ini`'s `USE_BAR` and `REFRESH`, `digital_instruments.ini`'s `[LED_n]` and
 `[DIGITAL_n]` sections (noted), the texts' `FONT`, `INTENSITY` and `VERSION`.
 
 ## Tracks

@@ -3,6 +3,7 @@
 #include "openac/sound/car_sound.h"
 
 #include "openac/formats/ac/ac_text.h"
+#include "openac/formats/ac/instruments.h"
 #include "openac/formats/ac/kn5.h"
 #include "openac/formats/ac/kn5_model.h"
 #include "openac/formats/ac/track.h"
@@ -21,11 +22,17 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <future>
 #include <map>
 #include <cstdlib>
 #include <optional>
+
+namespace gt3r::font_data { // (the engine's UI fonts, embedded: revisited::ui_fonts)
+extern const unsigned char kBody[];
+extern const std::size_t kBody_size;
+} // namespace gt3r::font_data
 
 namespace openac::app {
 
@@ -82,19 +89,30 @@ size_t picture_bytes(const gt3r::scene::Model& m) {
 
 } // namespace
 
+// The cabin's instruments (data/analog_instruments.ini, digital_instruments.ini).
+struct CarGauges {
+    std::vector<ac::Needle> needles;
+    std::vector<ac::Instrument> instruments;
+};
+
 struct Drive::CarPart {
-    enum Kind { Wheel, Disc, Suspension, SteeringWheel };
+    enum Kind { Wheel, Disc, Suspension, SteeringWheel, Needle, NeedleMax, Lamp, Readout };
     gt3r::scene::Model model;
     std::vector<render::MeshSurface> surfaces;
     gr::Vec3 pivot;
     gr::Vec3 axis{0, 0, 1}; // a steering wheel's column, pointing ahead
     int corner = 0;         // 0 LF, 1 RF, 2 LR, 3 RR
     Kind kind = Wheel;
+    int gauge = -1;          // a needle's (Loaded::gauges.needles), a lamp's or readout's (gauges.instruments)
+    float lamp_from = 0;     // a lamp: lit from this value on
+    bool on_wheel = false;   // under the steering wheel (STEER_HR): turns with it
+    std::vector<char> shown; // a readout: its glyphs drawn now (one per mesh)
 };
 
 struct Drive::Loaded {
     std::string name;
     std::vector<CarPart> parts;
+    CarGauges gauges;
     gt3r::scene::Model model;
     std::vector<render::MeshSurface> surfaces;
     std::vector<ac::TrackPlace> places;
@@ -107,7 +125,8 @@ struct Drive::Loaded {
 namespace {
 
 std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<float, 3> position, const std::map<std::string, gt3r::Bytes>* replace,
-                                        const std::vector<sim::Surface>* surfaces, bool car_parts, int max_picture) {
+                                        const std::vector<sim::Surface>* surfaces, bool car_parts, int max_picture,
+                                        CarGauges gauges) {
     auto l = std::make_unique<Drive::Loaded>();
     l->name = base_name(path);
     l->position = position;
@@ -131,14 +150,14 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
         }
         if (car_parts) {
             using Part = Drive::CarPart;
-            auto split = [&](int root, Part::Kind kind, int corner) {
+            auto split = [&](int root, Part::Kind kind, int corner) -> Part* {
                 std::vector<bool> take(kn5.nodes.size(), false), in(kn5.nodes.size(), false);
                 for (size_t i = size_t(root); i < kn5.nodes.size(); ++i) {
                     in[i] = int(i) == root || (kn5.nodes[i].parent >= 0 && in[size_t(kn5.nodes[i].parent)]);
                     take[i] = in[i] && body[i];
                     if (in[i]) body[i] = false;
                 }
-                if (std::find(take.begin(), take.end(), true) == take.end()) return; // inactive (a lower detail level's)
+                if (std::find(take.begin(), take.end(), true) == take.end()) return nullptr; // inactive (a lower detail level's)
                 ac::Kn5ModelOptions part_opt = opt;
                 part_opt.take = &take;
                 Part p;
@@ -150,7 +169,59 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
                 p.corner = corner;
                 p.kind = kind;
                 l->parts.push_back(std::move(p));
+                return &l->parts.back();
             };
+            // The instruments first (some sit on the steering wheel, which takes what is left under it).
+            const int steer = kn5.find("STEER_HR");
+            auto on_wheel = [&](int node) {
+                for (int n = node; n >= 0; n = kn5.nodes[size_t(n)].parent)
+                    if (n == steer) return true;
+                return false;
+            };
+            auto named = [&](const std::string& name) {
+                std::vector<int> out;
+                for (size_t i = 0; i < kn5.nodes.size(); ++i)
+                    if (!name.empty() && kn5.nodes[i].name == name) out.push_back(int(i));
+                return out;
+            };
+            l->gauges = std::move(gauges);
+            for (size_t g = 0; g < l->gauges.needles.size(); ++g) {
+                const ac::Needle& n = l->gauges.needles[g];
+                for (const auto& [name, kind] : {std::pair{n.node, Part::Needle}, std::pair{n.max_node, Part::NeedleMax}})
+                    for (const int root : named(name))
+                        if (Part* p = split(root, kind, 0)) {
+                            const std::array<float, 16> w = kn5.world(root);
+                            p->axis = gr::normalize({w[8], w[9], w[10]}); // its z, as the model has it
+                            p->gauge = int(g), p->on_wheel = on_wheel(root);
+                        }
+            }
+            for (size_t g = 0; g < l->gauges.instruments.size(); ++g) {
+                const ac::Instrument& in = l->gauges.instruments[g];
+                for (const auto& [name, from] : in.lamps)
+                    for (const int root : named(name))
+                        if (Part* p = split(root, Part::Lamp, 0)) p->gauge = int(g), p->lamp_from = from, p->on_wheel = on_wheel(root);
+                if (in.digits <= 0) continue;
+                const int parent = kn5.find(in.parent);
+                if (parent < 0) {
+                    l->notes.push_back("instrument " + in.name + ": no node " + in.parent + " to write on");
+                    continue;
+                }
+                // On the node's face: its x-y plane, read from its -z side, the text along its -x.
+                const std::array<float, 16> w = kn5.world(parent);
+                std::array<float, 3> origin{}, right{}, up{};
+                for (size_t k = 0; k < 3; ++k) {
+                    origin[k] = w[12 + k] + in.position[0] * w[k] + in.position[1] * w[4 + k] + in.position[2] * w[8 + k];
+                    right[k] = -w[k], up[k] = w[4 + k];
+                }
+                const gr::Vec3 r = gr::normalize({right[0], right[1], right[2]}), u = gr::normalize({up[0], up[1], up[2]});
+                Part p;
+                p.model = ac::readout_model(in, gt3r::ByteSpan(gt3r::font_data::kBody, gt3r::font_data::kBody_size), origin,
+                                            {r.x, r.y, r.z}, {u.x, u.y, u.z});
+                if (p.model.meshes.empty()) continue;
+                p.kind = Part::Readout, p.gauge = int(g), p.on_wheel = on_wheel(parent);
+                p.shown.assign(p.model.meshes.size(), 0);
+                l->parts.push_back(std::move(p));
+            }
             static const char* corners[4] = {"LF", "RF", "LR", "RR"};
             for (int c = 0; c < 4; ++c) {
                 const std::pair<const char*, Part::Kind> kinds[] = {{"WHEEL_", Part::Wheel}, {"DISC_", Part::Disc}, {"SUSP_", Part::Suspension}};
@@ -261,7 +332,8 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
         std::printf("%zu surfaces\n", surfaces.size());
         for (const ac::TrackLayout::Model& m : layout->models)
             jobs.push_back(std::async(std::launch::async, load_kn5, layout->root + "/" + m.file, m.position,
-                                      static_cast<const std::map<std::string, gt3r::Bytes>*>(nullptr), &surfaces, false, opt.max_picture));
+                                      static_cast<const std::map<std::string, gt3r::Bytes>*>(nullptr), &surfaces, false, opt.max_picture,
+                                      CarGauges{}));
     }
     const std::string car_file = opt.car.empty() ? std::string() : car_model_file(opt.car);
     if (!opt.car.empty() && car_file.empty()) {
@@ -274,8 +346,19 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
         car_file.empty() ? std::map<std::string, gt3r::Bytes>{} : skin_pictures(opt.car, opt.skin, skin);
     if (!car_file.empty()) {
         std::printf("car %s, skin %s\n", base_name(opt.car).c_str(), skin.empty() ? "(none)" : skin.c_str());
+        // The cabin's instruments, from the car's data.
+        CarGauges gauges;
+        if (const auto files = sim::car_data_files(opt.car)) {
+            std::vector<std::string> notes;
+            if (const auto a = files->find("analog_instruments.ini"); a != files->end())
+                gauges.needles = ac::read_analog_instruments(ac::AcIni::parse(a->second), *files, notes);
+            if (const auto dg = files->find("digital_instruments.ini"); dg != files->end())
+                gauges.instruments = ac::read_digital_instruments(ac::AcIni::parse(dg->second), notes);
+            for (const std::string& n : notes) std::printf("note: instruments: %s\n", n.c_str());
+            if (const auto c = files->find("car.ini"); c != files->end()) d->fuel_l_ = ac::AcIni::parse(c->second).number("FUEL", "FUEL", 0);
+        }
         car_job = std::async(std::launch::async, load_kn5, car_file, std::array<float, 3>{}, &skin_files,
-                             static_cast<const std::vector<sim::Surface>*>(nullptr), true, opt.max_picture);
+                             static_cast<const std::vector<sim::Surface>*>(nullptr), true, opt.max_picture, std::move(gauges));
     }
     for (auto& j : jobs) d->track_.push_back(j.get());
     if (car_job) d->car_ = car_job->get();
@@ -300,6 +383,11 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
         for (const std::string& n : d->car_->notes) std::printf("note: %s: %s\n", d->car_->name.c_str(), n.c_str());
         d->texture_bytes_ += picture_bytes(d->car_->model);
         for (const CarPart& p : d->car_->parts) d->texture_bytes_ += picture_bytes(p.model);
+        int needles = 0, lamps = 0, readouts = 0;
+        for (const CarPart& p : d->car_->parts)
+            needles += p.kind == CarPart::Needle || p.kind == CarPart::NeedleMax, lamps += p.kind == CarPart::Lamp,
+                readouts += p.kind == CarPart::Readout;
+        std::printf("instruments: %d needles, %d lamps, %d readouts\n", needles, lamps, readouts);
     }
     std::printf("loaded in %.1f s: track %zu triangles, %zu textures; %.0f MB of pictures\n", double(SDL_GetTicksNS() - t0) / 1e9,
                 triangles, textures, double(d->texture_bytes_) / 1048576.0);
@@ -406,7 +494,10 @@ bool Drive::upload(gr::GpuContext& gpu) {
     if (car_) {
         car_item_ = items_.size();
         ok = add(car_->model, car_at_, &car_->surfaces, true) && ok;
-        for (CarPart& p : car_->parts) ok = add(p.model, car_at_, &p.surfaces, true) && ok;
+        for (CarPart& p : car_->parts) {
+            ok = add(p.model, car_at_, p.surfaces.empty() ? nullptr : &p.surfaces, true) && ok;
+            if (p.kind == CarPart::Readout) items_.back().shown = &p.shown;
+        }
         place_parts();
     }
     return ok;
@@ -418,7 +509,7 @@ void Drive::release_gpu() {
 }
 
 void Drive::reset() {
-    sim_time_ = 0, steer_input_ = 0;
+    sim_time_ = 0, steer_input_ = 0, max_rpm_ = 0;
     pad_steering_.reset();
     if (sim_ && ground_) {
         const gr::Vec3 p = start_pos_;
@@ -454,18 +545,75 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     place_parts();
 }
 
+// What an instrument shows: rpm, speed_kmh, speed_mph, boost_bar, fuel_l, water_c, gear; none (a needle kept for later)
+// its least.
+double Drive::gauge_value(const std::string& input) const {
+    if (!sim_) return 0;
+    const sim::CarState& s = sim_->state();
+    if (input == "rpm") return s.rpm();
+    if (input == "speed_kmh") return std::fabs(sim_->forward_speed()) * 3.6;
+    if (input == "speed_mph") return std::fabs(sim_->forward_speed()) * 3.6 / 1.609344;
+    if (input == "boost_bar") return s.boost;
+    if (input == "fuel_l") return fuel_l_;
+    if (input == "water_c") return kWaterC;
+    if (input == "gear") return s.gear;
+    return -1e9;
+}
+
 void Drive::place_parts() {
     if (!car_ || items_.size() < car_item_ + 1 + car_->parts.size()) return;
     items_[car_item_].placement = car_at_;
     const float wheel_turn = sim_ ? float(steer_input_) * sim_->spec().steer_lock * kPi / 180 : 0.0f;
-    for (size_t i = 0; i < car_->parts.size(); ++i) {
-        const CarPart& p = car_->parts[i];
-        gr::Mat4& at = items_[car_item_ + 1 + i].placement;
+    // The steering wheel's turn (about its column, through its pivot), for it and what sits on it.
+    gr::Mat4 wheel = car_at_;
+    for (const CarPart& p : car_->parts)
         if (p.kind == CarPart::SteeringWheel) {
-            // About the column: a right turn (input +) turns the wheel's top to the driver's right.
+            // A right turn (input +) turns the wheel's top to the driver's right.
             const float h = wheel_turn * 0.5f, s = std::sin(h);
-            at = car_at_ * gr::translate(p.pivot) * gr::rotate_quat(std::cos(h), p.axis.x * s, p.axis.y * s, p.axis.z * s) *
+            wheel = car_at_ * gr::translate(p.pivot) * gr::rotate_quat(std::cos(h), p.axis.x * s, p.axis.y * s, p.axis.z * s) *
+                    gr::translate(-p.pivot);
+            break;
+        }
+    if (sim_) max_rpm_ = std::max(max_rpm_, sim_->state().rpm());
+    for (size_t i = 0; i < car_->parts.size(); ++i) {
+        CarPart& p = car_->parts[i];
+        render::ForwardRenderer::Item& item = items_[car_item_ + 1 + i];
+        gr::Mat4& at = item.placement;
+        const gr::Mat4& base = p.on_wheel ? wheel : car_at_;
+        if (p.kind == CarPart::SteeringWheel) {
+            at = wheel;
+            continue;
+        }
+        if (p.kind == CarPart::Needle || p.kind == CarPart::NeedleMax) {
+            // About its own z axis by the instrument's angle: + turns it clockwise seen from behind it.
+            const ac::Needle& n = car_->gauges.needles[size_t(p.gauge)];
+            const double v = p.kind == CarPart::NeedleMax ? max_rpm_ : gauge_value(n.input);
+            const float a = (v < -1e8 ? n.angle(n.min_value) : n.angle(float(v))) * kPi / 180, h = a * 0.5f, s = std::sin(h);
+            at = base * gr::translate(p.pivot) * gr::rotate_quat(std::cos(h), p.axis.x * s, p.axis.y * s, p.axis.z * s) *
                  gr::translate(-p.pivot);
+            continue;
+        }
+        if (p.kind == CarPart::Lamp) {
+            at = base;
+            const ac::Instrument& in = car_->gauges.instruments[size_t(p.gauge)];
+            item.hidden = !sim_ || gauge_value(in.input) < p.lamp_from;
+            continue;
+        }
+        if (p.kind == CarPart::Readout) {
+            at = base;
+            // The value as text: a gear as R, N, 1, ...; a number whole, its last places if it has more than the readout.
+            const ac::Instrument& in = car_->gauges.instruments[size_t(p.gauge)];
+            const double v = gauge_value(in.input);
+            std::string text = in.input == "gear" ? (v < 0 ? "R" : v == 0 ? "N" : std::to_string(int(v)))
+                                                  : std::to_string(std::max(0, int(std::lround(v))));
+            if (int(text.size()) > in.digits) text = text.substr(text.size() - size_t(in.digits));
+            std::fill(p.shown.begin(), p.shown.end(), 0);
+            const int places = int(text.size());
+            for (int k = 0; k < places && sim_; ++k) {
+                const char* g = std::strchr(ac::kReadoutGlyphs, text[size_t(k)]);
+                const size_t m = g ? ac::readout_mesh(places, k, int(g - ac::kReadoutGlyphs)) : p.shown.size();
+                if (m < p.shown.size()) p.shown[m] = 1;
+            }
             continue;
         }
         if (!sim_) {

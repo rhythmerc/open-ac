@@ -439,5 +439,23 @@ TEST(ac_digital_instruments) {
                                                    {1, 0, 0}, {0, 1, 0});
     size_t prims = 0;
     for (const auto& m : r.meshes) prims += m.primitives.size();
-    CHECK(prims == size_t(ac::kReadoutGlyphCount) * 6);
+    CHECK(prims == size_t(ac::kReadoutGlyphCount) * 6 && r.meshes.size() == prims);
+    CHECK(ac::readout_mesh(3, 2, 12) == r.meshes.size() - 1 && r.meshes[ac::readout_mesh(2, 1, 0)].name == in[1].name + "_2_1_0");
+}
+
+TEST(ac_analog_instruments) {
+    const char* text = "[RPM_INDICATOR]\nOBJECT_NAME=ARROW_RPM\nZERO=20\nSTEP=0.025\nOBJECT_NAME_MAX=ARROW_RPM_MAX\n"
+                       "[WATER_TEMP]\nOBJECT_NAME=ARROW_WATER\nSTEP=2.25\nMIN_VALUE=50\nLUT=(50=3|90=91|130=179)\n"
+                       "[SPEED_INDICATOR]\nOBJECT_NAME=ARROW_SPEED\nZERO=5\nLUT=speed.lut\n"
+                       "[PLACE_HOLDER_0]\nOBJECT_NAME=ARROW_OIL\nZERO=-70\nSTEP=-1.77\n[TURBO_INDICATOR]\nOBJECT_NAME=\n[CLOCK]\nX=1\n";
+    const std::map<std::string, std::string> files{{"speed.lut", "0|5\n100|95\n"}};
+    std::vector<std::string> notes;
+    const auto n = ac::read_analog_instruments(ac::AcIni::parse(text), files, notes);
+    CHECK(n.size() == 4);
+    if (n.size() != 4) return;
+    CHECK(n[0].input == "rpm" && n[0].node == "ARROW_RPM" && n[0].max_node == "ARROW_RPM_MAX" && std::fabs(n[0].angle(4000) - 120) < 1e-3f);
+    CHECK(n[1].input == "water_c" && std::fabs(n[1].angle(90) - 91) < 1e-3f && std::fabs(n[1].angle(20) - 3) < 1e-3f);
+    CHECK(n[2].input == "speed_kmh" && std::fabs(n[2].angle(50) - 50) < 1e-3f);
+    CHECK(n[3].input.empty() && n[3].angle(n[3].min_value) == -70);
+    CHECK(notes.size() == 1 && notes[0].find("CLOCK") != std::string::npos);
 }
