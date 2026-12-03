@@ -17,10 +17,18 @@ install)
 push)
   [ $# -eq 4 ] || { echo "usage: tools/quest.sh push <assettocorsa folder> <car> <track>" >&2; exit 2; }
   ac=$2
-  adb shell mkdir -p "$DIR/assettocorsa/content/cars" "$DIR/assettocorsa/content/tracks" "$DIR/assettocorsa/system/data"
-  adb push "$ac/system/data/surfaces.ini" "$DIR/assettocorsa/system/data/"
-  adb push "$ac/content/cars/$3" "$DIR/assettocorsa/content/cars/"
-  adb push "$ac/content/tracks/$4" "$DIR/assettocorsa/content/tracks/"
+  # adb push cannot make folders in an app's storage: the files go to /data/local/tmp, the shell copies them in.
+  tmp=/data/local/tmp/openac-push
+  adb shell rm -rf "$tmp"
+  adb shell mkdir -p "$tmp/cars" "$tmp/tracks" "$DIR/assettocorsa/content/cars" "$DIR/assettocorsa/content/tracks" \
+    "$DIR/assettocorsa/system/data"
+  adb push "$ac/system/data/surfaces.ini" "$tmp/"
+  adb push "$ac/content/cars/$3" "$tmp/cars/"
+  adb push "$ac/content/tracks/$4" "$tmp/tracks/"
+  adb shell "rm -rf '$DIR/assettocorsa/content/cars/$3' '$DIR/assettocorsa/content/tracks/$4' &&
+    cp '$tmp/surfaces.ini' '$DIR/assettocorsa/system/data/' &&
+    cp -r '$tmp/cars/$3' '$DIR/assettocorsa/content/cars/' &&
+    cp -r '$tmp/tracks/$4' '$DIR/assettocorsa/content/tracks/' && rm -rf '$tmp'"
   ;;
 run)
   shift
