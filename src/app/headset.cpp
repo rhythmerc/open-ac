@@ -93,7 +93,7 @@ struct HeadsetScene {
     virtual void release() = 0; // before the device goes
     virtual void event(const SDL_Event&, gt3r::xr::Session&) {}
     // Before the frame is drawn: `dt` seconds since the last.
-    virtual void update(double dt) = 0;
+    virtual void update(double dt, const gt3r::xr::Session& session) = 0;
     virtual const std::vector<render::ForwardRenderer::Item>& items() const = 0;
     virtual const render::Lighting& lighting() const = 0;
     virtual gr::Mat4 world_from_seated() const = 0;
@@ -126,7 +126,7 @@ struct ModelScene : HeadsetScene {
         return gm->valid();
     }
     void release() override { list.clear(), gm.reset(); }
-    void update(double) override {}
+    void update(double, const gt3r::xr::Session&) override {}
     const std::vector<render::ForwardRenderer::Item>& items() const override { return list; }
     const render::Lighting& lighting() const override { return light; }
     gr::Mat4 world_from_seated() const override { return seat; }
@@ -137,7 +137,6 @@ struct DriveScene : HeadsetScene {
     Drive& drive;
     const HeadsetOptions& opt;
     DriveInput input;
-    gt3r::xr::Session* session = nullptr;
     explicit DriveScene(Drive& d, const HeadsetOptions& o) : drive(d), opt(o) {}
     bool upload(gr::GpuContext& gpu) override { return drive.upload(gpu); }
     void release() override { drive.release_gpu(); }
@@ -146,11 +145,12 @@ struct DriveScene : HeadsetScene {
         if (a == DriveInput::Reset) drive.reset();
         if (a == DriveInput::Recenter) s.recenter();
     }
-    void update(double dt) override {
+    void update(double dt, const gt3r::xr::Session& session) override {
         sim::Controls c = input.controls(dt, true);
         c.throttle = std::max(c.throttle, opt.throttle);
         if (opt.steer != 0) c.steer = opt.steer;
-        drive.advance(c, std::min(dt, 0.1));
+        // The hands on the motion wheel (or a held check's steering): the angle as it is.
+        drive.advance(c, std::min(dt, 0.1), opt.steer == 0 && !session.wheel_held());
     }
     const std::vector<render::ForwardRenderer::Item>& items() const override { return drive.items(); }
     const render::Lighting& lighting() const override { return drive.lighting(); }
@@ -285,7 +285,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             const gt3r::s64 shown = session->display_time();
             const double dt = !opt.shot.empty() || !last_shown || shown <= last_shown ? interval : double(shown - last_shown) / 1e9;
             last_shown = shown;
-            scene.update(std::min(dt, 0.1));
+            scene.update(std::min(dt, 0.1), *session);
             win.moved += std::min(dt, 0.1);
             const Uint64 updated = SDL_GetTicksNS();
             win.update += double(updated - began) / 1e6;

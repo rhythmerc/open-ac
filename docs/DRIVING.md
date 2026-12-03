@@ -8,14 +8,26 @@ Q/E down and up, the mouse held to look, Shift faster). The keys drive unless th
 |---|---|---|---|
 | Throttle | Up | right trigger | right trigger |
 | Brake | Down | left trigger | left trigger |
-| Steer | Left / Right (eased) | left stick | left stick, or both grips held: turn the controllers like the wheel |
+| Steer | Left / Right | left stick | left stick, or both grips held: turn the controllers like the wheel |
 | Handbrake | Space | A (bottom face button) | A |
 | Reverse (toggle; taken when slow) | R | B (right face button) | B |
 | Back to the grid spot | Backspace | Y (top face button) | Y |
 | The seat recentered on the head | | X, left stick click | X, left stick click |
 
 The gearbox and clutch are automatic. The window's title shows the speed, the gear, the rpm and the clutch. The
-steering wheel in the car turns with the input, by the car's `STEER_LOCK` each way at full lock.
+steering wheel in the car turns with the steering, by the car's `STEER_LOCK` each way at full lock.
+
+A stick or the keys steer through an assist (`sim/pad_steering.h`), so the wheels move as hands would turn them:
+- The stick reads nothing over its first 8%, then rises from zero (no step) to full, finer near the middle (its travel
+  to the power 1.4).
+- What it reads moves at most center to full in a fifth of a second, then eases in: the wheel in the car turns over,
+  never jumps.
+- Slow (under about 10 km/h) and backing up, the stick's range is the full lock. From about 36 km/h it is about the
+  way the front axle is going: the stick's middle points the front wheels along it (in a slide they turn into it by
+  themselves), full stick 95% of the front tires' slip angle of peak grip (`FRICTION_LIMIT_ANGLE`) to that side, so a
+  full stick turns as hard as the tires can and no harder. Between the two, a blend.
+
+The motion wheel (both grips held) is the angle itself: no dead zone, no easing. So are `--steer` checks.
 
 ## In a headset
 

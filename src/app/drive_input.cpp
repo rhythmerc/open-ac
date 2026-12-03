@@ -44,11 +44,9 @@ sim::Controls DriveInput::controls(double dt, bool keys) {
     c.throttle = keys && k[SDL_SCANCODE_UP] ? 1 : 0;
     c.brake = keys && k[SDL_SCANCODE_DOWN] ? 1 : 0;
     c.handbrake = keys && k[SDL_SCANCODE_SPACE] ? 1 : 0;
-    // The keys steer eased: toward full lock at 2.5 a second, back (or across) at 5.
-    const double to = keys ? (k[SDL_SCANCODE_RIGHT] ? 1 : 0) - (k[SDL_SCANCODE_LEFT] ? 1 : 0) : 0;
-    const double rate = (to == 0 || to * steer_ < 0 ? 5.0 : 2.5) * dt;
-    steer_ += std::clamp(to - steer_, -rate, rate);
-    c.steer = steer_;
+    // The keys and sticks as they are (sim::PadSteering eases them; a steering wheel's is the angle itself).
+    (void)dt;
+    c.steer = keys ? (k[SDL_SCANCODE_RIGHT] ? 1 : 0) - (k[SDL_SCANCODE_LEFT] ? 1 : 0) : 0;
     // Pads: the furthest of each.
     double stick = 0;
     for (SDL_Gamepad* p : pads_) {
@@ -56,10 +54,10 @@ sim::Controls DriveInput::controls(double dt, bool keys) {
         c.throttle = std::max(c.throttle, axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
         c.brake = std::max(c.brake, axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER));
         const double x = axis(SDL_GAMEPAD_AXIS_LEFTX);
-        if (std::fabs(x) > 0.08 && std::fabs(x) > std::fabs(stick)) stick = x;
+        if (std::fabs(x) > std::fabs(stick)) stick = x;
         if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_SOUTH)) c.handbrake = 1;
     }
-    if (stick != 0) c.steer = std::clamp(stick, -1.0, 1.0);
+    if (c.steer == 0) c.steer = std::clamp(stick, -1.0, 1.0);
     c.reverse = reverse_;
     return c;
 }

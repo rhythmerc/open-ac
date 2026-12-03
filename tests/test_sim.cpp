@@ -6,6 +6,7 @@
 
 #include "openac/sim/car_sim.h"
 #include "openac/sim/car_spec.h"
+#include "openac/sim/pad_steering.h"
 #include "openac/sim/track_collision.h"
 
 #include <cmath>
@@ -170,4 +171,51 @@ TEST(sim_car_turns_the_way_it_is_steered) {
     CHECK(lateral < 1.3);
     CHECK(s.rotation.matrix().column(1).y > 0.95); // on its wheels
     CHECK(length(v) > 5);
+}
+
+TEST(sim_pad_steering_shapes_and_limits_the_stick) {
+    const PadSteering pad;
+    CHECK(pad.shaped(0.05) == 0.0 && pad.shaped(0.08) == 0.0);
+    CHECK(pad.shaped(0.09) > 0 && pad.shaped(0.09) < 0.01); // no step past the dead zone
+    CHECK(std::fabs(pad.shaped(1) - 1) < 1e-12 && std::fabs(pad.shaped(-1) + 1) < 1e-12);
+    CHECK(pad.shaped(0.5) < 0.5 && pad.shaped(-0.5) == -pad.shaped(0.5)); // finer near the middle
+
+    // Parked: the stick's range is the full lock, reached no faster than the rate allows.
+    const FlatGround ground;
+    CarSim car(small_car(), ground);
+    car.place({0, 0, 0}, {0, 0, 1});
+    PadSteering steer;
+    double out = 0, t = 0;
+    while (out < 0.999 && t < 2) out = steer.update(1, 1.0 / 72, car), t += 1.0 / 72;
+    std::printf("  parked: full lock in %.2f s\n", t);
+    CHECK(t > 0.19 && t < 0.6);
+    CHECK(std::fabs(steer.update(1, 1.0 / 72, car) - 1) < 1e-3);
+}
+
+TEST(sim_pad_steering_holds_the_front_tires_near_their_peak) {
+    // At 80 km/h, the stick held full right for 3 s: through the assist the front tires work near their slip angle of
+    // peak grip (8 degrees here); the stick taken as the steering itself turns them well past it.
+    const FlatGround ground;
+    double slip[2] = {}, yaw[2] = {};
+    for (int assisted = 0; assisted < 2; ++assisted) {
+        CarSim car(small_car(), ground);
+        car.place({0, 0, 0}, {0, 0, 1});
+        Controls c;
+        c.throttle = 1;
+        while (car.forward_speed() < 80 / 3.6) car.step(c);
+        c.throttle = 0.3;
+        PadSteering pad;
+        for (int frame = 0; frame < 3 * 72; ++frame) {
+            c.steer = assisted ? pad.update(1, 1.0 / 72, car) : 1.0;
+            run(car, c, 1.0 / 72);
+        }
+        const CarState& s = car.state();
+        slip[assisted] = std::fabs(s.wheels[0].slip_angle + s.wheels[1].slip_angle) * 0.5 * 180 / 3.14159265358979;
+        yaw[assisted] = s.angular_velocity.y;
+        std::printf("  %s: front slip %.1f degrees, yaw %.2f rad/s, %.0f km/h\n", assisted ? "assisted" : "raw stick", slip[assisted],
+                    yaw[assisted], car.speed() * 3.6);
+    }
+    CHECK(slip[1] > 4 && slip[1] < 11);
+    CHECK(slip[0] > slip[1] * 1.5);
+    CHECK(yaw[1] < -0.2); // turning right
 }

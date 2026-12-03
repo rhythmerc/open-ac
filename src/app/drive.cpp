@@ -353,6 +353,7 @@ void Drive::release_gpu() {
 
 void Drive::reset() {
     sim_time_ = 0, steer_input_ = 0;
+    pad_steering_.reset();
     if (sim_ && ground_) {
         const gr::Vec3 p = start_pos_;
         const auto hit = ground_->cast({p.x, p.y + 3, p.z}, {0, -1, 0}, 10);
@@ -362,8 +363,10 @@ void Drive::reset() {
     place_parts();
 }
 
-void Drive::advance(const sim::Controls& c, double seconds) {
+void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     if (!sim_) return;
+    sim::Controls c = input;
+    c.steer = pad ? pad_steering_.update(input.steer, seconds, *sim_) : input.steer;
     if (line_ && ground_) {
         along_ += glide_ * float(seconds);
         std::array<float, 3> f{};

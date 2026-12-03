@@ -48,7 +48,7 @@ int run_scene(const SceneOptions& opt) {
                 for (const sim::WheelState& w : s.wheels) std::printf(" %5.0f%s", w.load, w.contact ? "" : "*");
                 std::printf("  surface %s\n", s.wheels[0].surface >= 0 ? drive->ground()->surface(s.wheels[0].surface).key.c_str() : "-");
             }
-            drive->advance(c, sim::CarSim::kStep);
+            drive->advance(c, sim::CarSim::kStep, opt.steer == 0);
         }
         return 0;
     }
@@ -149,7 +149,7 @@ int run_scene(const SceneOptions& opt) {
             // (a fixed frame for shots).
             if (physics) {
                 const sim::Controls c = held(input.controls(dt, camera != Free));
-                drive->advance(c, opt.shot.empty() ? std::min(double(dt), 0.1) : 1.0 / 60);
+                drive->advance(c, opt.shot.empty() ? std::min(double(dt), 0.1) : 1.0 / 60, opt.steer == 0);
                 if (frame % 30 == 0) SDL_SetWindowTitle(window, ("open-ac  " + drive->status_line()).c_str());
             }
             // The chase camera: behind and above the car, eased toward its place.

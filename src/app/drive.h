@@ -10,6 +10,7 @@
 #include "openac/formats/ac/track.h"
 #include "openac/render/forward.h"
 #include "openac/sim/car_sim.h"
+#include "openac/sim/pad_steering.h"
 #include "openac/sim/track_collision.h"
 
 #include "render/math3d.h"
@@ -51,8 +52,9 @@ public:
     bool upload(gt3r::render::GpuContext& gpu);
     void release_gpu(); // before the device goes
 
-    // The car driven `seconds` with these inputs: the physics' fixed steps, the rest carried to the next call.
-    void advance(const sim::Controls& controls, double seconds);
+    // The car driven `seconds` with these inputs: the physics' fixed steps, the rest carried to the next call. The
+    // steering from a stick or keys (`pad`) eased through sim::PadSteering; else (a steering wheel) taken as it is.
+    void advance(const sim::Controls& controls, double seconds, bool pad = true);
     // The car at rest on its place again.
     void reset();
 
@@ -93,6 +95,7 @@ private:
     gt3r::render::Vec3 eyes_{0, 1.1f, -0.4f};
     float onboard_pitch_ = 0;
     double sim_time_ = 0, steer_input_ = 0;
+    sim::PadSteering pad_steering_;
     size_t texture_bytes_ = 0;
     std::optional<ac::AiLine> line_; // DriveOptions::glide: the line, the speed (m/s) and how far along it the car is
     float glide_ = 0, along_ = 0;

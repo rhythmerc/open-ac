@@ -49,7 +49,8 @@ ours and is listed under "Our choices", to be compared with the game through the
   slips and passes that torque. The automatic clutch engages between `MIN_RPM` and `MAX_RPM`, out while a shift
   lasts. The automatic gearbox shifts up past `UP` and down under `DOWN` (by the car's speed through the gear) and
   goes to first when the throttle opens, to reverse when asked and slow.
-- **Steering**: the front wheels turn by the input × `STEER_LOCK` / `STEER_RATIO`.
+- **Steering**: the front wheels turn by the input × `STEER_LOCK` / `STEER_RATIO` (a stick's or the keys' input through
+  the assist, docs/DRIVING.md).
 - **Drawn**: the model at the body's place; each corner's `WHEEL_xx` subtree turned by its spin and steer and
   raised by its travel about the node's place, `DISC_xx` turned and steered, `SUSP_xx` steered and raised.
 - **Aerodynamics**: for each wing, ½ ρ v² × `CHORD` × `SPAN` × the table's coefficient at `ANGLE` × the gain: lift

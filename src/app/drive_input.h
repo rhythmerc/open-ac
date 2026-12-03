@@ -25,7 +25,6 @@ public:
 
 private:
     std::vector<SDL_Gamepad*> pads_;
-    double steer_ = 0; // the keys' steering, eased
     bool reverse_ = false;
 };
 
