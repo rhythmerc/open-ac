@@ -3,10 +3,14 @@
 //   open-ac <model.kn5 | car folder>                     the model, turning; drag to orbit, wheel to zoom
 //   open-ac <car folder> --unpack <out folder>           the car's data.acd unpacked into a folder
 //   options: --shot <out.png> --shot-frame <n>           the picture of frame n written, then quit
+//   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
+//            --msaa n, --frames n, --copies n, --gpu-time; --shot writes both eyes
 
 #include "openac/formats/ac/acd.h"
 #include "openac/formats/ac/kn5.h"
 #include "openac/formats/ac/kn5_model.h"
+
+#include "headset.h"
 
 #include "base/app_identity.h"
 #include "base/file.h"
@@ -78,9 +82,17 @@ int main(int argc, char** argv) {
     gt3r::set_app_identity({"open-ac", OPENAC_VERSION, "open-ac"});
     std::string path, shot, unpack_to;
     int shot_frame = 60;
+    bool xr = false;
+    openac::app::HeadsetOptions headset;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
-        if (a == "--shot" && i + 1 < argc) shot = argv[++i];
+        if (a == "--xr") xr = true;
+        else if (a == "--views" && i + 1 < argc) headset.views = std::atoi(argv[++i]);
+        else if (a == "--msaa" && i + 1 < argc) headset.msaa = std::atoi(argv[++i]);
+        else if (a == "--frames" && i + 1 < argc) headset.frames = std::atoi(argv[++i]);
+        else if (a == "--copies" && i + 1 < argc) headset.copies = std::atoi(argv[++i]);
+        else if (a == "--gpu-time") headset.gpu_time = true;
+        else if (a == "--shot" && i + 1 < argc) shot = argv[++i];
         else if (a == "--shot-frame" && i + 1 < argc) shot_frame = std::atoi(argv[++i]);
         else if (a == "--unpack" && i + 1 < argc) unpack_to = argv[++i];
         else if (path.empty()) path = a;
@@ -108,6 +120,11 @@ int main(int argc, char** argv) {
     for (const std::string& n : notes) std::printf("note: %s\n", n.c_str());
     const render::ModelStats st = render::model_stats(model);
     std::printf("%s: %zu meshes, %zu triangles, %zu textures\n", file_name(kn5_path).c_str(), st.meshes, st.triangles, st.textures);
+    if (xr) {
+        headset.shot = shot;
+        headset.shot_frame = shot_frame;
+        return openac::app::run_headset(model, headset);
+    }
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());

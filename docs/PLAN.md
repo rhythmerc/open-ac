@@ -49,20 +49,30 @@ and an extra pass per picture. open-ac gets a **forward renderer** in the engine
 - level of detail by distance (the cars' `lods.ini`, tracks simplified ahead of time to a triangle budget), frustum and
   occlusion culling.
 
-**The spike (first):** can SDL's GPU API draw both eyes in one pass on the Quest? SDL_GPU (the engine's pinned
-commit) exposes no multiview: a color target is one layer of a texture and its framebuffers have one layer. Its XR
-swapchains can be 2-layer arrays (`arraySize` 2 makes a 2D array texture). The choices are (a) an addition to SDL_GPU's
-Vulkan backend for multiview (a view mask on the render pass, a 2-layer target; the engine already carries SDL patches,
-`cmake/patches`), (b) a layered target with the layer chosen in the vertex shader (also needs 2-layer framebuffers, and
-the device's `shaderOutputLayer`), (c) a renderer of our own on Vulkan or OpenGL ES (`OVR_multiview2`) beside SDL_GPU. Measured on the headset: a scene of the CR-V's size drawn per eye vs. both eyes
-at once.
+**Multiview (the spike):** both eyes in one pass. SDL_GPU had none; the engine's SDL patch
+(`cmake/patches/sdl-main-gpu-multiview.patch`, its docs/dev/RENDERING.md "Multiview") adds it to the Vulkan driver, and
+the engine's XR session hands the game the headset's image of two layers (`xr::Session::eye_array`). The forward
+renderer draws into it with `forward.vert`'s MULTIVIEW variant (the eye from `gl_ViewIndex`), or a pass per eye.
+
+The harness: `open-ac <car> --xr --views 2|1 [--copies n] [--gpu-time] [--frames n]` prints the frames' recording time
+and, with `--gpu-time`, the GPU's (every 10th frame waits for it).
+
+| Where | Scene | One pass (multiview) | A pass per eye |
+|---|---|---|---|
+| Monado, RTX 3060 Ti, 1824x1080 eyes, 4x MSAA | the CR-V (483 draws an eye) | recording 0.18 ms | 0.28 ms |
+| | ten CR-Vs (4830) | recording 1.07 ms | 2.11 ms |
+| Meta Quest 3 | | to measure | |
+
+The pictures of both are the same pixels. The desktop's GPU timings are left out: the fence's wait includes the queue's
+on an idle desktop GPU, and they vary more between runs than between the two. The Quest's GPU time (its own metrics)
+decides.
 
 ## Milestones
 
 | | What | State |
 |---|---|---|
 | 0 | The repositories; Assetto Corsa's car files read (data packs, models, pictures, text files, instruments); a model viewer | ✅ |
-| 1 | The multiview spike on the Quest; the forward renderer's first pass (opaque, textured, one light) in the viewer, desktop and headset | |
+| 1 | The multiview spike on the Quest; the forward renderer's first pass (opaque, textured, one light) in the viewer, desktop and headset | ⚠️ SDL's multiview (the engine's patch) and the first pass in a headset, checked on Monado; the Quest's measurement and the desktop viewer to come |
 | 1b | The manager: the install and mods folder found, cars and tracks listed with their pictures, a session chosen and started; the Quest's panel and the switch to immersive and back | |
 | 2 | Tracks: `models.ini`, the track's `.kn5` files, `surfaces.ini`, the AI line and pit boxes; a track in the viewer | |
 | 3 | A car driven on a track: the road's surfaces, a first car model (engine, gears, a tire curve from `tyres.ini`), a chase and in-car view | |

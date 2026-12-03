@@ -19,5 +19,10 @@
   (AGPL-3.0), the CSP wiki (no license). CSP's Lua SDK and shaders are MIT: usable with notices.
 - **Build** (in the `gt4r` distrobox): `cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -G Ninja && cmake --build build -j 12`.
 - **Test**: `build/openac_tests` before every commit.
+- **VR** (in the `melee-xr` distrobox, `~/projects/xr-toolchain/env.sh`): configure with `-DGT3R_XR=ON` (a local
+  SDL: `-DFETCHCONTENT_SOURCE_DIR_SDL3=<path>`); with Monado's headless headset running
+  (`XRT_COMPOSITOR_NULL=1 SIMULATED_ENABLE=1 monado-service`), `SDL_VIDEO_DRIVER=offscreen build-xr/open-ac <car folder>
+  --xr --frames 120 --shot eyes.png --shot-frame 30` (src/app/headset.h).
+- **Shaders**: GLSL in `src/openac/render/shaders`, compiled into committed headers by its `compile_shaders.py`.
 - **Run for a check**: `xvfb-run -a build/open-ac <car folder> --shot out.png --shot-frame 30`, then look at the picture.
 - The repository is public.
