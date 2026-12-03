@@ -71,6 +71,16 @@ float filtered(int layer, vec3 c) {
     return lit * 0.25;
 }
 
+// The same over a 4 x 4 texel footprint (nine bilinear comparisons a texel apart): the moving items' map, whose texels are
+// a few millimetres and seen up close from the cabin, its edge softened over about a centimetre.
+float filtered_wide(int layer, vec3 c) {
+    const float t = shadow.y;
+    float lit = 0.0;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x) lit += texture(u_shadow, vec4(c.xy + vec2(float(x), float(y)) * t, float(layer), c.z));
+    return lit * (1.0 / 9.0);
+}
+
 // The point in a layer's map, moved along its normal by a texel or two first (more where the surface turns from the
 // sun), clear of the depths its own surface left there. False when the layer does not hold it.
 bool in_layer(int layer, vec3 n, float ndotl, out vec3 c) {
@@ -95,7 +105,7 @@ float sunlight(vec3 n, float ndotl) {
                 break;
             }
     const int m = int(moving.x);
-    if (m >= 0 && in_layer(m, n, ndotl, c)) lit = min(lit, filtered(m, c));
+    if (m >= 0 && in_layer(m, n, ndotl, c)) lit = min(lit, filtered_wide(m, c));
     return lit;
 }
 

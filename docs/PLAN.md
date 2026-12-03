@@ -102,7 +102,13 @@ within the distances the track gives them (lod in and out: a near model of an ob
 to 100 m; most of Magione's detail within 90 m): 13.4 -> 10.7 ms. Foveation, which cuts only pixels, saves little.
 
 The track's shadow maps are drawn only when the eyes cross into another cell of a cascade's grid, one cascade a frame
-at most; the car's own map, every frame. Sampling the maps costs about 2 ms of the frame. Colours and lighting are
+at most; the car's own map, every frame. The car's map holds the car as the sun sees it, whichever way it faces (its
+model's box: a radius across the ground and a half-height, each rounded up to 5 cm so the texel holds still as it
+turns and rides): the stock Abarth's 4.2 m square, texels of 2.1 mm, sampled nine times over 4 x 4 texels, about a
+centimetre of soft edge in the cabin. A map around the meshes' spheres with room for where the shadow falls (17 m,
+texels of 8.3 mm) showed its texels as steps along every shadow's edge in the cabin. The finer map and its filter
+cost about 0.5 ms at 72 Hz (10.3 -> 10.8 ms at the grid spot, 10.8 -> 11.4 at the hotlap start); four samples a texel
+apart, 0.25 (a faint double edge). Sampling the maps costs about 2 ms of the frame. Colours and lighting are
 worked in half precision (about 0.5 ms less). The app's CPU work is 1.6 ms a frame (the engine's `GT3R_VR_TIMING=1`).
 
 The pictures of both are the same pixels. The desktop's GPU timings are left out: the fence's wait includes the queue's

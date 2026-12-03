@@ -78,6 +78,8 @@ public:
         gr::Mat4 placement; // object -> world
         const std::vector<MeshSurface>* surfaces = nullptr; // one per mesh of the model; null: plain, all cast shadows
         bool moves = false; // its shadow drawn every frame into the moving items' map (else into the track's cascades)
+        gr::Vec3 box_lo{1, 1, 1}, box_hi{0, 0, 0}; // its model's box (object space), when known (lo <= hi): the moving
+                                                   // items' map is fitted to it (else to its meshes' spheres)
     };
     struct Stats {
         int meshes = 0, draws = 0, culled = 0;

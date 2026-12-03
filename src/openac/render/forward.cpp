@@ -17,6 +17,7 @@
 #include "base/log.h"
 #include "scene/model.h"
 
+#include <cstdio>
 #include <algorithm>
 #include <cmath>
 
@@ -391,29 +392,48 @@ void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<
         shadow_frame_.drawn[i] = true;
     }
     shadow_frame_.cascades = shadow_options_.cascades;
-    // The moving items: a square around them reaching as far as their shadows fall (by the sun's height), whole texels
-    // from frame to frame.
-    gr::Vec3 lo{1e30f, 1e30f, 1e30f}, hi{-1e30f, -1e30f, -1e30f};
-    bool any = false;
+    // The moving items: a square across the sun's direction holding them as the sun sees them, whatever way they face (a
+    // caster's shadow falls at its own place in the map however far it falls; only the depths reach on to the ground).
+    // Their points: each model's box's corners (or its meshes' spheres' extremes where it has none). The square's
+    // half-size comes from their radius about their middle across the ground and their half-height, each rounded up to
+    // 5 cm, so the map's texel holds still as they turn and ride; its middle on whole texels from frame to frame.
+    std::vector<gr::Vec3> points;
     for (const Item& item : items) {
         if (!item.moves || !item.model || !item.model->valid()) continue;
+        const gr::Vec3 lo = item.box_lo, hi = item.box_hi;
+        if (lo.x <= hi.x && lo.y <= hi.y && lo.z <= hi.z) {
+            for (int k = 0; k < 8; ++k)
+                points.push_back(item.placement.transform_point({k & 1 ? hi.x : lo.x, k & 2 ? hi.y : lo.y, k & 4 ? hi.z : lo.z}));
+            continue;
+        }
         for (const gr::GpuModel::MeshInfo& mesh : item.model->meshes()) {
             if (mesh.lod != 0) continue;
             const gr::Vec3 c = (item.placement * mesh.transform).transform_point(mesh.center);
-            lo = {std::min(lo.x, c.x - mesh.radius), std::min(lo.y, c.y - mesh.radius), std::min(lo.z, c.z - mesh.radius)};
-            hi = {std::max(hi.x, c.x + mesh.radius), std::max(hi.y, c.y + mesh.radius), std::max(hi.z, c.z + mesh.radius)};
-            any = true;
+            for (int k = 0; k < 6; ++k) {
+                gr::Vec3 d{0, 0, 0};
+                (k < 2 ? d.x : k < 4 ? d.y : d.z) = k % 2 ? mesh.radius : -mesh.radius;
+                points.push_back(c + d);
+            }
         }
     }
-    if (!any) return;
+    if (points.empty()) return;
+    gr::Vec3 lo = points[0], hi = points[0];
+    for (const gr::Vec3& p : points)
+        lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)}, hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
     const gr::Vec3 centre = (lo + hi) * 0.5f;
+    float across = 0, height = 0; // the radius across the ground, the half-height
+    for (const gr::Vec3& p : points)
+        across = std::max(across, std::hypot(p.x - centre.x, p.z - centre.z)), height = std::max(height, std::fabs(p.y - centre.y));
+    auto up5cm = [](float x) { return std::ceil(x * 20.0f) / 20.0f; };
+    across = up5cm(across), height = up5cm(height);
+    const float rise = std::fabs(l.y), lean = std::sqrt(std::max(1.0f - l.y * l.y, 0.0f));
     const float radius = gr::length(hi - lo) * 0.5f;
-    const float spread = std::min(radius * std::sqrt(std::max(1.0f - l.y * l.y, 0.0f)) / std::max(l.y, 0.2f), 3.0f * radius);
-    ShadowBox b{right, up, l, 0, 0, radius + spread, 0, 0};
+    const float spread = std::min(radius * lean / std::max(rise, 0.2f), 3.0f * radius);
+    ShadowBox b{right, up, l, 0, 0, std::max(across, across * rise + height * lean), 0, 0};
     const float texel = 2.0f * b.half / float(size);
     b.cx = std::floor(gr::dot(centre, right) / texel) * texel, b.cy = std::floor(gr::dot(centre, up) / texel) * texel;
     b.top = gr::dot(centre, l) + radius + 1.0f;
-    b.range = 2.0f * b.half + 2.0f;
+    b.range = 2.0f * (radius + spread) + 2.0f;
     const int layer = shadow_options_.cascades;
     shadow_frame_.view_proj[layer] = matrix(b);
     shadow_frame_.texel[layer] = texel;

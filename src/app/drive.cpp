@@ -316,8 +316,9 @@ bool Drive::upload(gr::GpuContext& gpu) {
     release_gpu();
     auto add = [&](gt3r::scene::Model& m, const gr::Mat4& at, const std::vector<render::MeshSurface>* s, bool moves = false) {
         gpu_models_.push_back(std::make_unique<gr::GpuModel>(gpu, m));
+        const gr::Vec3 lo{m.bounds_min[0], m.bounds_min[1], m.bounds_min[2]}, hi{m.bounds_max[0], m.bounds_max[1], m.bounds_max[2]};
         m = gt3r::scene::Model{}; // on the GPU now
-        items_.push_back({gpu_models_.back().get(), at, s, moves});
+        items_.push_back({gpu_models_.back().get(), at, s, moves, lo, hi});
         return gpu_models_.back()->valid();
     };
     bool ok = true;
