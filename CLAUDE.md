@@ -1,12 +1,22 @@
 # open-ac: notes for Claude
 
 - **What this is**: an open racing simulator for Assetto Corsa's cars and tracks (README.md), for Meta Quest and PCs.
-  Read `docs/PLAN.md` first.
+  Read `docs/PLAN.md` and `docs/APPROACH.md` first.
 - **Engine**: `engine/revisited-engine`, a submodule of our own repository (rhythmerc/revisited-engine). Change it there:
   commit and push in the engine's own checkout (`~/projects/revisited-engine`, its CLAUDE.md), then move the submodule
   here. Nothing specific to this game goes into the engine.
 - **Content**: never commit Assetto Corsa's files or anyone's mods (cars, tracks, pictures, sounds, data packs), nor
   anything extracted from them. Tests build their own small files.
+- **Behavior from facts** (`docs/APPROACH.md`): never use Assetto Corsa's or Custom Shaders Patch's program code in any
+  form (disassembly, decompiler output, ports or translations, anyone's). Key meanings come from public documentation
+  and open projects read for facts; behavior from measuring the game driving (the reference harness). Record facts in
+  `docs/`, implement from them.
+- **Never read**: thesupersupersigma/rustyAC and rustyACVanilla, taskbar198/acdecomp, SimonTek27/ksengine,
+  ColleyLi/projectd-core, Kn5Decrypt or any other tool that removes CSP's encryption, and any source that says it
+  matches the game "exactly", "bit for bit", or was checked against its executable. Stop reading as soon as a
+  source turns out to be one of these.
+- **Read for facts, never copy code**: Content Manager (gro-ove/actools, MS-PL), AssettoServer and librecorsa
+  (AGPL-3.0), the CSP wiki (no license). CSP's Lua SDK and shaders are MIT: usable with notices.
 - **Build** (in the `gt4r` distrobox): `cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -G Ninja && cmake --build build -j 12`.
 - **Test**: `build/openac_tests` before every commit.
 - **Run for a check**: `xvfb-run -a build/open-ac <car folder> --shot out.png --shot-frame 30`, then look at the picture.

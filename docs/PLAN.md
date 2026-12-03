@@ -77,7 +77,8 @@ at once.
 - **Materials**: content made for a PC renderer and, often, a graphics extension's shaders; each shader we cover is
   work, the rest falls back to plain diffuse.
 - **Physics**: the long pole. Cars drive by numbers made for one simulation; ours reads the same numbers, so cars will
-  not drive the same until the model is close.
+  not drive the same until the model is close. How it gets close: docs/APPROACH.md (measured against the game, never
+  derived from its program). Cars with CSP's extended physics add a closed, changing model to approach the same way.
 - **Sound**: cars' sounds are in FMOD banks (`sfx/*.bank`).
 - **The Quest's panel and immersive mode in one app**: the system's rules for a panel app that starts an immersive
   session (one activity or two, what SDL's Android glue allows) are to be tried early, with milestone 1b.
