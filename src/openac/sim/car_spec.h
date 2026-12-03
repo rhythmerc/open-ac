@@ -1,0 +1,100 @@
+#pragma once
+// A car's physics numbers, read from its data files (data.acd, else its data folder): what the simulation (car_sim.h)
+// takes. Each key's meaning: docs/formats/assetto_corsa.md "Physics keys"; what the simulation does with it:
+// docs/PHYSICS.md. Keys a file lacks keep the value below and are named in `notes`.
+
+#include "openac/base/types.h"
+
+#include <array>
+#include <map>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace openac::sim {
+
+using Lut = std::vector<std::pair<float, float>>;
+
+struct TyreSpec {
+    std::string name;
+    float radius = 0.3f, width = 0.2f;
+    float angular_inertia = 1.5f;       // kg m², rim, tire and disc
+    float rate = 250000;                // N/m, the tire's vertical stiffness
+    float damp = 500;                   // N s/m
+    float dx_ref = 1.2f, dy_ref = 1.2f; // grip at the reference load
+    float fz0 = 2500;                   // N, the reference load
+    float ls_expx = 0.85f, ls_expy = 0.85f;
+    float friction_limit_angle = 8;     // degrees: the slip angle of peak grip
+    float falloff_level = 0.85f, falloff_speed = 4;
+    float cx_mult = 1;
+    float camber_gain = 0.1f, dcamber0 = 1, dcamber1 = -10;
+    float rolling_resistance_0 = 10, rolling_resistance_1 = 0.001f, rolling_resistance_slip = 4000;
+    float relaxation_length = 0.07f;
+    float speed_sensitivity = 0;
+};
+
+struct AxleSpec {
+    float track = 1.5f;     // m
+    float basey = -0.25f;   // m: the wheel's center below the center of gravity, at rest
+    float rod_length = 0;   // m: raises the body
+    float hub_mass = 40;    // kg per corner
+    float spring_rate = 50000, progressive_rate = 0; // wheel rate N/m; its growth N/m per m
+    float bump_stop_rate = 50000, bumpstop_up = 0.08f, bumpstop_dn = 0.1f, packer_range = 0.1f;
+    float damp_bump = 3000, damp_rebound = 4000;     // wheel rate N s/m
+    float damp_fast_bump = 3000, damp_fast_bump_threshold = 0.1f;
+    float damp_fast_rebound = 4000, damp_fast_rebound_threshold = 0.14f;
+    float static_camber = 0; // degrees
+    float toe_out = 0;
+    float arb = 0;           // N/m
+    std::string type;        // DWB, STRUT, AXLE, ML
+    TyreSpec tyre;
+};
+
+struct TurboSpec {
+    float max_boost = 0, wastegate = 0, reference_rpm = 3000, lag_up = 0.99f, lag_down = 0.99f, gamma = 1;
+};
+
+struct WingSpec {
+    std::string name;
+    float chord = 1, span = 1, angle = 0, cl_gain = 0, cd_gain = 0;
+    std::array<float, 3> position{}; // from the center of gravity
+    Lut cl, cd;                      // by angle of attack, degrees
+};
+
+struct CarSpec {
+    std::string name;
+    float mass = 1200;                       // kg
+    std::array<float, 3> inertia_box{1.8f, 1.4f, 4.2f}; // m: width, height, length of the box the inertia is taken from
+    std::array<float, 3> graphics_offset{};  // the model from the center of gravity
+    float graphics_pitch = 0;                // degrees
+    float wheelbase = 2.5f, cg_front = 0.5f; // m; the front's share of the weight
+    AxleSpec front, rear;
+    // Engine.
+    Lut torque;                              // rpm -> N m at full throttle, no boost
+    float engine_inertia = 0.1f, idle_rpm = 900, limiter_rpm = 7000;
+    float coast_rpm = 7000, coast_torque = 50, coast_non_linearity = 0;
+    std::vector<TurboSpec> turbos;
+    // Drivetrain.
+    enum class Drive { Rwd, Fwd, Awd } drive = Drive::Rwd;
+    float awd_front_share = 0.5f;
+    std::vector<float> gears;                // forward, first gear first
+    float reverse = -3.5f, final_drive = 4;
+    float diff_power = 0, diff_coast = 0, diff_preload = 0;
+    float clutch_max_torque = 400, gearbox_inertia = 0.02f;
+    float autoclutch_min_rpm = 1200, autoclutch_max_rpm = 2000;
+    float shift_up_rpm = 0, shift_down_rpm = 0; // [AUTO_SHIFTER]; 0: from the limiter and idle
+    // Brakes.
+    float brake_max_torque = 2000, brake_front_share = 0.65f, handbrake_torque = 0;
+    // Steering.
+    float steer_lock = 400, steer_ratio = 15; // degrees of the steering wheel, center to full; over the front wheels'
+    std::vector<WingSpec> wings;
+    std::vector<std::string> notes;
+};
+
+// The data files of a car's folder: data.acd unpacked, else the data folder's files. None when it has neither.
+std::optional<std::map<std::string, std::string>> car_data_files(const std::string& folder);
+// The numbers from those files (tires: the default compound).
+CarSpec read_car_spec(const std::map<std::string, std::string>& files, const std::string& name = {});
+
+} // namespace openac::sim

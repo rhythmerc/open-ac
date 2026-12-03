@@ -97,7 +97,14 @@ scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std
         if (const auto t = mt.textures.find("txDiffuse"); t != mt.textures.end()) p.texture = texture_for(t->second);
         if (mt.blend == 1 || mt.shader == "ksWindscreen") p.flags |= scene::kAlphaBlend;
         if (mt.alpha_tested || mt.blend == 2) p.flags |= scene::kAlphaTest;
+        // The material's own weights (its shader's values: ksAmbient, ksDiffuse, ksSpecular, ksSpecularEXP and the
+        // ksEmissive colour); a missing one takes the value in parentheses.
         p.material.valid = true;
+        const float amb = mt.value("ksAmbient", 0.5f), dif = mt.value("ksDiffuse", 0.5f), spe = mt.value("ksSpecular", 0.0f);
+        for (int k = 0; k < 3; ++k) p.material.ambient[k] = amb, p.material.diffuse[k] = dif, p.material.specular[k] = spe;
+        p.material.shininess = mt.value("ksSpecularEXP", 1.0f);
+        if (const auto e = mt.values.find("ksEmissive"); e != mt.values.end())
+            for (int k = 0; k < 3; ++k) p.material.emission[k] = e->second[size_t(k + 1)];
         mesh.primitives.push_back(p);
         model.meshes.push_back(std::move(mesh));
     }

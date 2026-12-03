@@ -140,9 +140,10 @@ int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& opt) {
         const float yaw = std::atan2(-(mid.x - stand.x), -(mid.z - stand.z));
         const gr::Mat4 world_from_seated = gr::translate(stand) * gr::rotate_y(yaw);
         // Copies: a grid behind the first, 2.6 m apart sideways and 5.5 m back.
-        std::vector<gr::Mat4> placements;
+        std::vector<render::ForwardRenderer::Item> items;
         for (int i = 0; i < std::max(opt.copies, 1); ++i)
-            placements.push_back(gr::translate({float(i % 5 - (i % 5 > 2 ? 5 : 0)) * 2.6f, 0, -float(i / 5) * 5.5f}));
+            items.push_back({&gm, gr::translate({float(i % 5 - (i % 5 > 2 ? 5 : 0)) * 2.6f, 0, -float(i / 5) * 5.5f})});
+        const render::Lighting light;
 
         double cpu_ms = 0, gpu_ms = 0;
         int cpu_frames = 0, gpu_frames = 0, drawn = 0, draws = 0;
@@ -160,11 +161,14 @@ int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& opt) {
             SDL_GPUTexture* target = nullptr;
             if (session->eyes_valid()) target = shooting ? shot_target : session->eye_array();
             if (target) {
-                gr::Mat4 vp[2];
+                render::Views both;
                 for (int i = 0; i < 2; ++i) {
                     const gt3r::xr::Eye& eye = session->eye(i);
-                    vp[i] = eye.projection(0.05f, 400.0f) * gr::inverse(world_from_seated * eye.pose.matrix());
+                    const gr::Mat4 eye_world = world_from_seated * eye.pose.matrix();
+                    both.view_proj[i] = eye.projection(0.05f, 400.0f) * gr::inverse(eye_world);
+                    both.eye[i] = eye_world.transform_point({0, 0, 0});
                 }
+                both.count = 2;
                 const Uint64 t0 = SDL_GetTicksNS();
                 SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
                 render::ForwardRenderer::Stats stats;
@@ -192,7 +196,13 @@ int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& opt) {
                         status = 1;
                         break;
                     }
-                    for (const gr::Mat4& at : placements) fr.draw(cmd, pass, gm, at, vp, pass_eye, &stats);
+                    render::Views this_pass = both; // a pass per eye: that eye alone
+                    if (views == 1) {
+                        this_pass.view_proj[0] = both.view_proj[pass_eye];
+                        this_pass.eye[0] = both.eye[pass_eye];
+                        this_pass.count = 1;
+                    }
+                    fr.draw(cmd, pass, items, this_pass, light, &stats);
                     SDL_EndGPURenderPass(pass);
                 }
                 const bool timed = opt.gpu_time && frame % 10 == 5;
@@ -228,7 +238,7 @@ int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& opt) {
             session->end_frame();
             if (status != 0 || (opt.frames > 0 && drawn >= opt.frames)) break;
         }
-        std::printf("%d frames drawn, %d draws a frame (%d copies): recording %.3f ms a frame", drawn, draws, int(placements.size()),
+        std::printf("%d frames drawn, %d draws a frame (%d copies): recording %.3f ms a frame", drawn, draws, int(items.size()),
                     cpu_frames ? cpu_ms / cpu_frames : 0.0);
         if (gpu_frames) std::printf(", GPU %.3f ms (submit to done, %d frames)", gpu_ms / gpu_frames, gpu_frames);
         std::printf("\n");

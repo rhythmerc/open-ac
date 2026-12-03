@@ -98,8 +98,10 @@ void read_node(Reader& r, Kn5& out, int parent, int depth) {
         n.layer = r.u32_();
         n.lod_in = r.f32();
         n.lod_out = r.f32();
-        for (float& f : n.sphere) f = r.f32();
-        n.renderable = r.u8_() != 0;
+        if (n.kind == Kn5::Node::Mesh) { // (a skinned mesh's record ends at its detail distances)
+            for (float& f : n.sphere) f = r.f32();
+            n.renderable = r.u8_() != 0;
+        }
     }
     const int self = int(out.nodes.size());
     out.nodes.push_back(std::move(n));

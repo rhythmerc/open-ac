@@ -82,14 +82,15 @@ u32 kind (1 transform, 2 mesh, 3 skinned mesh), string name, u32 children, u8 ac
 1: f32[16], row vectors (a point times the matrix; the place in 12..14), its parent's after it
 2, 3: u8 casts shadows, u8 visible, u8 transparent
    3: u32 bones, each: string name, f32[16]
-   u32 vertices, each: f32 position[3], normal[3], uv[2], tangent[3] (3: then f32 weights[4], bone numbers[4]) ❓ 3
+   u32 vertices, each: f32 position[3], normal[3], uv[2], tangent[3] (3: then f32 weights[4], f32 bone numbers[4])
    u32 indices, u16 each (triangles)
-   u32 material, u32 layer, f32 lod in, f32 lod out, f32 sphere[4] (center, radius), u8 renderable
+   u32 material, u32 layer, f32 lod in, f32 lod out
+   2: f32 sphere[4] (center, radius), u8 renderable (3 has neither)
 then its children
 ```
 
-✔ Every byte of the car's four detail levels reads (505, 221, 195 and fewer meshes; no skinned mesh: kind 3 is not
-checked on a file). The frame is glTF's: +Y up, the car facing +Z, its left at +X (`WHEEL_LF` at +X, +Z; a right hand
+✔ Every byte of the car's four detail levels reads (505, 221, 195 and fewer meshes; no skinned mesh) and a stock car's
+skinned meshes (its gear lever: two bones, 76-byte vertices). The frame is glTF's: +Y up, the car facing +Z, its left at +X (`WHEEL_LF` at +X, +Z; a right hand
 drive car's steering wheel at -X), metres. The lower detail levels carry no pictures: they name the nearest level's.
 
 Named nodes: `WHEEL_LF`, `WHEEL_RF`, `WHEEL_LR`, `WHEEL_RR` (the wheels' centers), `COCKPIT_HR` /

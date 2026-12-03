@@ -7,6 +7,7 @@
 #include "base/log.h"
 #include "scene/model.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace openac::render {
@@ -18,13 +19,41 @@ namespace {
 struct VertexUniforms {
     float view_proj[2][16];
     float model[16];
-    float eye[4];
+    float eye_pos[2][4];
 };
 
 struct FragmentUniforms {
     float sun[4];
     float ambient[4];
     float material[4];
+    float emission[4];
+    float target[4];
+};
+
+// The six planes of a world -> clip matrix with reversed depth (a, b, c, d: inside where a x + b y + c z + d >= 0).
+struct Planes {
+    float p[6][4];
+    explicit Planes(const gr::Mat4& m) {
+        auto row = [&](int r, int k) { return m.at(r, k); };
+        for (int k = 0; k < 4; ++k) {
+            p[0][k] = row(3, k) + row(0, k); // left
+            p[1][k] = row(3, k) - row(0, k); // right
+            p[2][k] = row(3, k) + row(1, k); // bottom
+            p[3][k] = row(3, k) - row(1, k); // top
+            p[4][k] = row(2, k);             // far (z >= 0)
+            p[5][k] = row(3, k) - row(2, k); // near (z <= w)
+        }
+        for (auto& q : p) {
+            const float len = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+            if (len > 0)
+                for (float& v : q) v /= len;
+        }
+    }
+    bool sphere_outside(const gr::Vec3& c, float r) const {
+        for (const auto& q : p)
+            if (q[0] * c.x + q[1] * c.y + q[2] * c.z + q[3] < -r) return true;
+        return false;
+    }
 };
 
 gr::ShaderCode spirv(const unsigned char* code, size_t size) { return {code, size, nullptr, nullptr, nullptr, nullptr}; }
@@ -104,50 +133,86 @@ ForwardRenderer::~ForwardRenderer() {
     if (blended_) SDL_ReleaseGPUGraphicsPipeline(ctx_.device(), blended_);
 }
 
-void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const gr::GpuModel& model,
-                           const gr::Mat4& model_to_world, const gr::Mat4 view_proj[2], int eye, Stats* stats) {
-    if (!valid() || !model.valid()) return;
-    const SDL_GPUBufferBinding vbuf{model.vertex_buffer(), 0};
-    SDL_BindGPUVertexBuffers(pass, 0, &vbuf, 1);
-    const SDL_GPUBufferBinding ibuf{model.index_buffer(), 0};
-    SDL_BindGPUIndexBuffer(pass, &ibuf, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-
-    const gr::Vec3 sun = gr::normalize(gr::Vec3{0.35f, 0.85f, 0.4f});
-    const auto& textures = model.textures();
+void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
+                           const Lighting& light, Stats* stats) {
+    if (!valid()) return;
+    const int nviews = views.count > 1 ? 2 : 1;
+    const Planes planes[2] = {Planes(views.view_proj[0]), Planes(views.view_proj[nviews - 1])};
+    const gr::Vec3 centre = nviews > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
+    opaque_queue_.clear();
+    blended_queue_.clear();
+    for (const Item& item : items) {
+        if (!item.model || !item.model->valid()) continue;
+        for (const gr::GpuModel::MeshInfo& mesh : item.model->meshes()) {
+            if (mesh.lod != 0) continue;
+            const gr::Mat4 world = item.placement * mesh.transform;
+            const gr::Vec3 c = world.transform_point(mesh.center);
+            bool visible = false;
+            for (int v = 0; v < nviews && !visible; ++v) visible = !planes[v].sphere_outside(c, mesh.radius);
+            if (!visible) {
+                if (stats) ++stats->culled;
+                continue;
+            }
+            bool opaque = false, blended = false;
+            for (const gt3r::scene::Primitive& p : mesh.primitives)
+                ((p.flags & gt3r::scene::kAlphaBlend) ? blended : opaque) = true;
+            const Queued q{&item, &mesh, world, gr::length(c - centre)};
+            if (opaque) opaque_queue_.push_back(q);
+            if (blended) blended_queue_.push_back(q);
+        }
+    }
+    std::sort(blended_queue_.begin(), blended_queue_.end(), [](const Queued& a, const Queued& b) { return a.distance > b.distance; });
+    const gr::GpuModel* bound = nullptr;
     for (bool blend : {false, true}) {
         SDL_BindGPUGraphicsPipeline(pass, blend ? blended_ : opaque_);
-        for (const gr::GpuModel::MeshInfo& mesh : model.meshes()) {
-            if (mesh.lod != 0) continue;
-            bool any = false;
-            for (const gt3r::scene::Primitive& p : mesh.primitives)
-                any = any || ((p.flags & gt3r::scene::kAlphaBlend) != 0) == blend;
-            if (!any) continue;
-            VertexUniforms vu{};
-            const gr::Mat4 m = model_to_world * mesh.transform;
-            // Multiview: both eyes' matrices, gl_ViewIndex picks; one view: this pass's eye's, in [0].
-            for (int v = 0; v < 2; ++v) {
-                const gr::Mat4& vp = view_proj[target_.views > 1 ? v : (eye == 1 ? 1 : 0)];
-                for (int k = 0; k < 16; ++k) vu.view_proj[v][k] = vp.m[size_t(k)];
+        bound = nullptr; // (rebinding after a pipeline change keeps the buffers' state obvious)
+        for (const Queued& q : blend ? blended_queue_ : opaque_queue_) {
+            if (q.item->model != bound) {
+                bound = q.item->model;
+                const SDL_GPUBufferBinding vbuf{bound->vertex_buffer(), 0};
+                SDL_BindGPUVertexBuffers(pass, 0, &vbuf, 1);
+                const SDL_GPUBufferBinding ibuf{bound->index_buffer(), 0};
+                SDL_BindGPUIndexBuffer(pass, &ibuf, SDL_GPU_INDEXELEMENTSIZE_32BIT);
             }
-            for (int k = 0; k < 16; ++k) vu.model[k] = m.m[size_t(k)];
-            SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
-            for (const gt3r::scene::Primitive& p : mesh.primitives) {
-                if (((p.flags & gt3r::scene::kAlphaBlend) != 0) != blend || p.index_count == 0) continue;
-                const bool textured = p.texture >= 0 && size_t(p.texture) < textures.size() && textures[size_t(p.texture)].texture;
-                const gr::GpuModel::TextureInfo* t = textured ? &textures[size_t(p.texture)] : nullptr;
-                const SDL_GPUTextureSamplerBinding tb{t ? t->texture : ctx_.white_texture(),
-                                                      ctx_.sampler(t && t->clamp_u, t && t->clamp_v, t && t->no_mips)};
-                SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
-                FragmentUniforms fu{};
-                fu.sun[0] = sun.x, fu.sun[1] = sun.y, fu.sun[2] = sun.z, fu.sun[3] = 0.75f;
-                fu.ambient[0] = fu.ambient[1] = fu.ambient[2] = 0.35f;
-                fu.material[0] = (p.flags & gt3r::scene::kAlphaTest) ? (p.alpha_ref >= 0 ? p.alpha_ref : 0.5f) : -1.0f;
-                fu.material[1] = target_.srgb ? 1.0f : 0.0f;
-                SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
-                SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, mesh.index_offset + p.first_index, mesh.vertex_offset, 0);
-                if (stats) ++stats->draws;
-            }
+            draw_mesh(cmd, pass, q, blend, views, light, stats);
         }
+    }
+}
+
+void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Queued& q, bool blend, const Views& views,
+                                const Lighting& light, Stats* stats) {
+    VertexUniforms vu{};
+    for (int v = 0; v < 2; ++v) {
+        const int src = views.count > 1 ? v : 0;
+        for (int k = 0; k < 16; ++k) vu.view_proj[v][k] = views.view_proj[src].m[size_t(k)];
+        vu.eye_pos[v][0] = views.eye[src].x, vu.eye_pos[v][1] = views.eye[src].y, vu.eye_pos[v][2] = views.eye[src].z;
+    }
+    for (int k = 0; k < 16; ++k) vu.model[k] = q.world.m[size_t(k)];
+    SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
+    if (stats) ++stats->meshes;
+    const gr::Vec3 sun = gr::normalize(light.sun);
+    const auto& textures = q.item->model->textures();
+    for (const gt3r::scene::Primitive& p : q.mesh->primitives) {
+        if (((p.flags & gt3r::scene::kAlphaBlend) != 0) != blend || p.index_count == 0) continue;
+        const bool textured = p.texture >= 0 && size_t(p.texture) < textures.size() && textures[size_t(p.texture)].texture;
+        const gr::GpuModel::TextureInfo* t = textured ? &textures[size_t(p.texture)] : nullptr;
+        const SDL_GPUTextureSamplerBinding tb{t ? t->texture : ctx_.white_texture(),
+                                              ctx_.sampler(t && t->clamp_u, t && t->clamp_v, t && t->no_mips)};
+        SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+        const gt3r::scene::Material& m = p.material;
+        FragmentUniforms fu{};
+        fu.sun[0] = sun.x, fu.sun[1] = sun.y, fu.sun[2] = sun.z, fu.sun[3] = light.sun_strength;
+        fu.ambient[0] = light.ambient.x, fu.ambient[1] = light.ambient.y, fu.ambient[2] = light.ambient.z;
+        fu.material[0] = m.valid ? m.ambient[0] : 1.0f;
+        fu.material[1] = m.valid ? m.diffuse[0] : 1.0f;
+        fu.material[2] = m.valid ? m.specular[0] : 0.0f;
+        fu.material[3] = m.valid ? m.shininess : 1.0f;
+        fu.emission[0] = m.emission[0], fu.emission[1] = m.emission[1], fu.emission[2] = m.emission[2];
+        fu.emission[3] = (p.flags & gt3r::scene::kAlphaTest) ? (p.alpha_ref >= 0 ? p.alpha_ref : 0.5f) : -1.0f;
+        fu.target[0] = target_.srgb ? 1.0f : 0.0f;
+        SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
+        SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, q.mesh->index_offset + p.first_index, q.mesh->vertex_offset, 0);
+        if (stats) ++stats->draws;
     }
 }
 

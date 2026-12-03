@@ -1,0 +1,26 @@
+#pragma once
+// A track and a car drawn by the forward renderer in a window: the car on the track's first grid spot (AC_START_0, else
+// the first pit box). Cameras: chase (behind the car), free (WASD to move, Q/E down and up, the mouse held to look,
+// Shift faster), switched with C. --shot writes frame n and quits.
+
+#include <array>
+#include <optional>
+#include <string>
+
+namespace openac::app {
+
+struct SceneOptions {
+    std::string track;  // a track's folder (content/tracks/<name>)
+    std::string layout; // its layout (empty: the first)
+    std::string car;    // a car's folder (content/cars/<name>); empty: none
+    std::string place = "AC_START_0";
+    int msaa = 4;
+    std::string shot;
+    int shot_frame = 30;
+    int width = 1600, height = 900;
+    std::optional<std::array<float, 3>> camera, look_at; // a free camera placed so (world)
+};
+
+int run_scene(const SceneOptions& options);
+
+} // namespace openac::app

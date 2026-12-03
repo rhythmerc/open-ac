@@ -1,0 +1,331 @@
+#include "scene_view.h"
+
+#include "openac/formats/ac/kn5.h"
+#include "openac/formats/ac/kn5_model.h"
+#include "openac/formats/ac/track.h"
+#include "openac/render/forward.h"
+
+#include "base/file.h"
+#include "formats/png_writer.h"
+#include "render/gpu_context.h"
+#include "render/gpu_model.h"
+#include "render/math3d.h"
+
+#include <SDL3/SDL.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <future>
+#include <memory>
+#include <vector>
+
+namespace openac::app {
+
+namespace gr = gt3r::render;
+
+namespace {
+
+std::string base_name(std::string p) {
+    while (p.size() > 1 && (p.back() == '/' || p.back() == '\\')) p.pop_back();
+    const size_t cut = p.find_last_of("/\\");
+    return cut == std::string::npos ? p : p.substr(cut + 1);
+}
+
+// A car folder's model: <folder>/<folder name>.kn5, else its first .kn5 that is not a lower detail level.
+std::string car_model_file(const std::string& folder) {
+    const std::string own = folder + "/" + base_name(folder) + ".kn5";
+    if (gt3r::host_path_exists(own)) return own;
+    for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(folder))
+        if (!e.dir && e.name.size() > 4 && e.name.compare(e.name.size() - 4, 4, ".kn5") == 0 && e.name.find("_lod") == std::string::npos &&
+            e.name != "collider.kn5")
+            return folder + "/" + e.name;
+    return {};
+}
+
+struct Loaded {
+    std::string name;
+    gt3r::scene::Model model;
+    std::vector<ac::TrackPlace> places;
+    std::array<float, 3> position{};
+    std::vector<std::string> notes;
+    std::string error;
+};
+
+Loaded load_kn5(const std::string& path, std::array<float, 3> position) {
+    Loaded l;
+    l.name = base_name(path);
+    l.position = position;
+    const auto bytes = gt3r::read_host_file(path);
+    if (!bytes) {
+        l.error = "cannot be read";
+        return l;
+    }
+    try {
+        const ac::Kn5 kn5 = ac::Kn5::parse(*bytes);
+        l.places = ac::track_places(kn5);
+        ac::Kn5ModelOptions opt;
+        opt.max_picture = 4096;
+        l.model = ac::kn5_model(kn5, opt, l.notes);
+    } catch (const std::exception& e) {
+        l.error = e.what();
+    }
+    return l;
+}
+
+gr::Mat4 from_rows(const std::array<float, 16>& r) {
+    // Row vectors (p x M) to our column vectors (M' p): the same numbers read column-major.
+    return gr::Mat4::from(r);
+}
+
+} // namespace
+
+int run_scene(const SceneOptions& opt) {
+    // Load: every track model and the car on threads.
+    std::vector<std::future<Loaded>> jobs;
+    const Uint64 t0 = SDL_GetTicksNS();
+    std::optional<ac::TrackLayout> layout;
+    if (!opt.track.empty()) {
+        layout = ac::track_layout(opt.track, opt.layout);
+        if (!layout) {
+            std::fprintf(stderr, "no track models in %s\n", opt.track.c_str());
+            return 1;
+        }
+        std::printf("track %s%s%s: %zu models\n", base_name(opt.track).c_str(), layout->layout.empty() ? "" : " / ",
+                    layout->layout.c_str(), layout->models.size());
+        for (const ac::TrackLayout::Model& m : layout->models)
+            jobs.push_back(std::async(std::launch::async, load_kn5, layout->root + "/" + m.file, m.position));
+    }
+    const std::string car_file = opt.car.empty() ? std::string() : car_model_file(opt.car);
+    if (!opt.car.empty() && car_file.empty()) {
+        std::fprintf(stderr, "no car model in %s\n", opt.car.c_str());
+        return 1;
+    }
+    std::optional<std::future<Loaded>> car_job;
+    if (!car_file.empty()) car_job = std::async(std::launch::async, load_kn5, car_file, std::array<float, 3>{});
+    std::vector<Loaded> track;
+    for (auto& j : jobs) track.push_back(j.get());
+    std::optional<Loaded> car;
+    if (car_job) car = car_job->get();
+    size_t triangles = 0, textures = 0;
+    for (const Loaded& l : track) {
+        if (!l.error.empty()) std::fprintf(stderr, "%s: %s\n", l.name.c_str(), l.error.c_str());
+        for (const std::string& n : l.notes) std::printf("note: %s: %s\n", l.name.c_str(), n.c_str());
+        const gr::ModelStats st = gr::model_stats(l.model);
+        triangles += st.triangles, textures += st.textures;
+    }
+    if (car) {
+        if (!car->error.empty()) std::fprintf(stderr, "%s: %s\n", car->name.c_str(), car->error.c_str());
+        for (const std::string& n : car->notes) std::printf("note: %s: %s\n", car->name.c_str(), n.c_str());
+    }
+    std::printf("loaded in %.1f s: track %zu triangles, %zu textures\n", double(SDL_GetTicksNS() - t0) / 1e9, triangles, textures);
+
+    // The car's place: the named one, else the first grid spot or pit box, else the origin.
+    gr::Mat4 car_at;
+    {
+        const ac::TrackPlace* found = nullptr;
+        for (const Loaded& l : track)
+            for (const ac::TrackPlace& p : l.places)
+                if (!found && p.name == opt.place) found = &p;
+        for (const char* fallback : {"AC_START_0", "AC_PIT_0", "AC_HOTLAP_START_0"})
+            for (const Loaded& l : track)
+                for (const ac::TrackPlace& p : l.places)
+                    if (!found && p.name == fallback) found = &p;
+        if (found) {
+            car_at = from_rows(found->matrix);
+            const auto pos = found->position(), fwd = found->forward();
+            std::printf("car at %s: (%.1f, %.1f, %.1f) facing (%.2f, %.2f, %.2f)\n", found->name.c_str(), double(pos[0]), double(pos[1]),
+                        double(pos[2]), double(fwd[0]), double(fwd[1]), double(fwd[2]));
+        } else if (!track.empty()) {
+            std::printf("no grid spot or pit box: the car at the origin\n");
+        }
+        // The model's lowest point on the place (the car's own ride height comes with its physics).
+        if (car) car_at = car_at * gr::translate({0, -car->model.bounds_min[1], 0});
+    }
+
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
+        std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        return 1;
+    }
+    SDL_Window* window = SDL_CreateWindow("open-ac", opt.width, opt.height, SDL_WINDOW_RESIZABLE);
+    if (!window) {
+        std::fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError());
+        return 1;
+    }
+    gr::GpuOptions go;
+    go.msaa = opt.msaa;
+    std::unique_ptr<gr::GpuContext> gpu = gr::GpuContext::create(window, go);
+    if (!gpu || gpu->gles()) {
+        std::fprintf(stderr, "no SDL_GPU device: %s\n", SDL_GetError());
+        return 1;
+    }
+    int status = 0;
+    {
+        SDL_GPUDevice* device = gpu->device();
+        const SDL_GPUSampleCount samples = gpu->sample_count();
+        const SDL_GPUTextureFormat depth_format = gpu->depth_format();
+        render::ForwardRenderer fr(*gpu, {gr::GpuContext::kColorFormat, depth_format, samples, false, 1});
+        std::vector<std::unique_ptr<gr::GpuModel>> models;
+        std::vector<render::ForwardRenderer::Item> items;
+        for (const Loaded& l : track) {
+            models.push_back(std::make_unique<gr::GpuModel>(*gpu, l.model));
+            items.push_back({models.back().get(), gr::translate({l.position[0], l.position[1], l.position[2]})});
+        }
+        if (car) {
+            models.push_back(std::make_unique<gr::GpuModel>(*gpu, car->model));
+            items.push_back({models.back().get(), car_at});
+        }
+        if (!fr.valid()) {
+            std::fprintf(stderr, "the renderer cannot start: %s\n", SDL_GetError());
+            return 1;
+        }
+        SDL_Renderer* r = gpu->renderer2d();
+        SDL_Texture* frame_tex = nullptr;
+        SDL_GPUTexture *color_ms = nullptr, *depth = nullptr;
+        int tw = 0, th = 0;
+        auto release_targets = [&] {
+            if (frame_tex) SDL_DestroyTexture(frame_tex);
+            if (color_ms) SDL_ReleaseGPUTexture(device, color_ms);
+            if (depth) SDL_ReleaseGPUTexture(device, depth);
+            frame_tex = nullptr, color_ms = depth = nullptr;
+        };
+
+        // Cameras.
+        const gr::Vec3 car_pos = car_at.transform_point({0, 0, 0});
+        const gr::Vec3 car_fwd = gr::normalize(car_at.transform_point({0, 0, 1}) - car_pos);
+        bool chase = car.has_value() && !opt.camera;
+        gr::Vec3 cam = opt.camera ? gr::Vec3{(*opt.camera)[0], (*opt.camera)[1], (*opt.camera)[2]} : car_pos - car_fwd * 7.0f + gr::Vec3{0, 2.5f, 0};
+        gr::Vec3 target = opt.look_at ? gr::Vec3{(*opt.look_at)[0], (*opt.look_at)[1], (*opt.look_at)[2]} : car_pos + gr::Vec3{0, 0.8f, 0};
+        const gr::Vec3 d0 = gr::normalize(target - cam);
+        float yaw = std::atan2(d0.x, d0.z), pitch = std::asin(std::clamp(d0.y, -1.0f, 1.0f));
+        bool looking = false;
+        Uint64 last = SDL_GetTicksNS();
+        double fps_time = 0;
+        int fps_frames = 0;
+        render::Lighting light;
+        light.sun_strength = 2.2f;
+        light.ambient = {0.55f, 0.62f, 0.72f};
+
+        for (int frame = 0;; ++frame) {
+            bool quit = false;
+            for (SDL_Event e; SDL_PollEvent(&e);) {
+                if (e.type == SDL_EVENT_QUIT) quit = true;
+                else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) quit = true;
+                else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_C) chase = !chase && car.has_value();
+                else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) looking = true;
+                else if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) looking = false;
+                else if (e.type == SDL_EVENT_MOUSE_MOTION && looking) {
+                    yaw -= e.motion.xrel * 0.004f;
+                    pitch = std::clamp(pitch - e.motion.yrel * 0.004f, -1.5f, 1.5f);
+                }
+            }
+            if (quit) break;
+            const Uint64 now = SDL_GetTicksNS();
+            const float dt = float(double(now - last) * 1e-9);
+            last = now;
+            fps_time += dt, ++fps_frames;
+            if (fps_time > 2.0) {
+                std::printf("%.1f fps\n", fps_frames / fps_time);
+                fps_time = 0, fps_frames = 0;
+            }
+            const gr::Vec3 fwd{std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw)};
+            if (!chase) {
+                const bool* keys = SDL_GetKeyboardState(nullptr);
+                const float speed = (keys[SDL_SCANCODE_LSHIFT] ? 60.0f : 12.0f) * dt;
+                const gr::Vec3 right = gr::normalize(gr::cross(fwd, {0, 1, 0}));
+                if (keys[SDL_SCANCODE_W]) cam = cam + fwd * speed;
+                if (keys[SDL_SCANCODE_S]) cam = cam - fwd * speed;
+                if (keys[SDL_SCANCODE_D]) cam = cam + right * speed;
+                if (keys[SDL_SCANCODE_A]) cam = cam - right * speed;
+                if (keys[SDL_SCANCODE_E]) cam.y += speed;
+                if (keys[SDL_SCANCODE_Q]) cam.y -= speed;
+            }
+            const gr::Vec3 eye = chase ? car_pos - car_fwd * 7.0f + gr::Vec3{0, 2.5f, 0} : cam;
+            const gr::Vec3 look = chase ? car_pos + gr::Vec3{0, 0.8f, 0} : cam + fwd;
+
+            int w = 0, h = 0;
+            SDL_GetCurrentRenderOutputSize(r, &w, &h);
+            if (w <= 0 || h <= 0) continue;
+            if (w != tw || h != th) {
+                release_targets();
+                frame_tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_TARGET, w, h);
+                SDL_GPUTextureCreateInfo ci{};
+                ci.type = SDL_GPU_TEXTURETYPE_2D;
+                ci.width = Uint32(w), ci.height = Uint32(h), ci.layer_count_or_depth = 1, ci.num_levels = 1;
+                ci.sample_count = samples;
+                if (samples != SDL_GPU_SAMPLECOUNT_1) {
+                    ci.format = gr::GpuContext::kColorFormat;
+                    ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+                    color_ms = SDL_CreateGPUTexture(device, &ci);
+                }
+                ci.format = depth_format;
+                ci.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+                depth = SDL_CreateGPUTexture(device, &ci);
+                tw = w, th = h;
+            }
+            SDL_GPUTexture* resolve = static_cast<SDL_GPUTexture*>(
+                SDL_GetPointerProperty(SDL_GetTextureProperties(frame_tex), SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, nullptr));
+            if (!resolve || !depth) {
+                std::fprintf(stderr, "no frame targets: %s\n", SDL_GetError());
+                status = 1;
+                break;
+            }
+            render::Views views;
+            views.view_proj[0] = gr::perspective(0.95f, float(w) / float(h), 0.1f, 20000.0f) * gr::look_at(eye, look, {0, 1, 0});
+            views.eye[0] = eye;
+            SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
+            SDL_GPUColorTargetInfo ct{};
+            ct.texture = color_ms ? color_ms : resolve;
+            ct.load_op = SDL_GPU_LOADOP_CLEAR;
+            ct.clear_color = {0.62f, 0.74f, 0.88f, 1.0f};
+            ct.store_op = color_ms ? SDL_GPU_STOREOP_RESOLVE : SDL_GPU_STOREOP_STORE;
+            ct.resolve_texture = color_ms ? resolve : nullptr;
+            SDL_GPUDepthStencilTargetInfo depth_target{};
+            depth_target.texture = depth;
+            depth_target.clear_depth = 0; // reversed depth
+            depth_target.load_op = SDL_GPU_LOADOP_CLEAR;
+            depth_target.store_op = SDL_GPU_STOREOP_DONT_CARE;
+            depth_target.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+            depth_target.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+            SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &depth_target);
+            render::ForwardRenderer::Stats stats;
+            if (pass) {
+                fr.draw(cmd, pass, items, views, light, &stats);
+                SDL_EndGPURenderPass(pass);
+            }
+            SDL_SubmitGPUCommandBuffer(cmd);
+            if (frame == 0) std::printf("frame: %d meshes, %d draws, %d culled\n", stats.meshes, stats.draws, stats.culled);
+
+            SDL_SetRenderTarget(r, nullptr);
+            SDL_RenderTexture(r, frame_tex, nullptr, nullptr);
+            if (!opt.shot.empty() && frame >= opt.shot_frame) {
+                SDL_Surface* s = SDL_RenderReadPixels(r, nullptr);
+                SDL_Surface* rgba = s ? SDL_ConvertSurface(s, SDL_PIXELFORMAT_ABGR8888) : nullptr;
+                bool ok = false;
+                if (rgba) {
+                    std::vector<gt3r::u32> px(size_t(rgba->w) * size_t(rgba->h));
+                    for (int y = 0; y < rgba->h; ++y)
+                        SDL_memcpy(px.data() + size_t(y) * size_t(rgba->w), static_cast<const Uint8*>(rgba->pixels) + size_t(y) * size_t(rgba->pitch),
+                                   size_t(rgba->w) * 4);
+                    ok = gt3r::write_host_file(opt.shot, gt3r::encode_png(gt3r::u32(rgba->w), gt3r::u32(rgba->h), px));
+                }
+                if (s) SDL_DestroySurface(s);
+                if (rgba) SDL_DestroySurface(rgba);
+                std::printf(ok ? "written %s\n" : "cannot write %s\n", opt.shot.c_str());
+                status = ok ? 0 : 1;
+                SDL_RenderPresent(r);
+                break;
+            }
+            SDL_RenderPresent(r);
+            gpu->frame_presented();
+        }
+        SDL_WaitForGPUIdle(device);
+        release_targets();
+    }
+    gpu.reset();
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    return status;
+}
+
+} // namespace openac::app

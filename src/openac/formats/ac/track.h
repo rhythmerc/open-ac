@@ -1,0 +1,43 @@
+#pragma once
+// An Assetto Corsa track's folder (`content/tracks/<name>`): its layouts, the models each layout is drawn from, and the
+// places the game names in them (starting grid, pits). docs/formats/assetto_corsa.md "Tracks".
+
+#include "openac/base/types.h"
+#include "openac/formats/ac/kn5.h"
+
+#include <array>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace openac::ac {
+
+struct TrackLayout {
+    std::string root;   // the track's folder
+    std::string layout; // the layout's folder name; empty for a track of one layout
+    struct Model {
+        std::string file;                   // a .kn5 in the track's folder
+        std::array<float, 3> position{};    // [MODEL_n] POSITION
+        std::array<float, 3> rotation{};    // [MODEL_n] ROTATION (read, not applied: every stock one is 0)
+    };
+    std::vector<Model> models;
+    std::string data_dir() const; // <root>[/<layout>]/data: surfaces.ini, ...
+};
+
+// The layouts of the track at `root`: its subfolders holding a data folder, by name; empty for a track of one layout.
+std::vector<std::string> track_layouts(const std::string& root);
+// The layout `layout` (empty: the only one, or the first). None when the folder holds no model for it.
+std::optional<TrackLayout> track_layout(const std::string& root, const std::string& layout);
+
+// A place the game names in a track's models: AC_START_n (the grid), AC_PIT_n (the pit boxes), AC_HOTLAP_START_n,
+// AC_TIME_n_L / _R (timing lines). Its matrix as the model's node gives it (row vectors, the place in 12..14).
+struct TrackPlace {
+    std::string name;
+    std::array<float, 16> matrix{};
+    std::array<float, 3> position() const { return {matrix[12], matrix[13], matrix[14]}; }
+    std::array<float, 3> forward() const { return {matrix[8], matrix[9], matrix[10]}; } // its +z
+};
+// The places in a model (nodes whose names start with "AC_"), in the model's order.
+std::vector<TrackPlace> track_places(const Kn5& model);
+
+} // namespace openac::ac
