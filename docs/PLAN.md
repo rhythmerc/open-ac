@@ -90,6 +90,12 @@ pictures: a shader for each set of features a mesh needs, skipping the detail pi
 cheaper choice of shadow cascade saved nothing. The GPU's count of pixels shaded (`ovrgpuprofiler`) includes the
 headset's own compositing (1.5 billion a second with nothing drawn) and says nothing of the app's overdraw.
 
+**Space warp's motion.** Each pixel's motion is its mesh's movement through the world (the car's travel, each moving
+part's own transform) and the eyes', from the last frame to this one; blended meshes (glass) are left out, so what is
+seen through them moves with the world. The sky is not drawn into the motion pass: its pixels have no motion and the
+far depth. Open: with the head turning while driving, the treeline drags against the sky in the headset's in-between
+frames (seen on the Quest 3); the sky's own motion from the eyes' turn is the lead.
+
 72 Hz leaves 13.9 ms a frame, space warp 27.8. Most of the frame is the track's geometry, not its pixels: with every
 mesh drawn (1.7 million triangles), a quarter of the pixels (eyes at 0.5) still took 10.2 ms. Meshes are drawn only
 within the distances the track gives them (lod in and out: a near model of an object under 20 m, a lighter one from 20
