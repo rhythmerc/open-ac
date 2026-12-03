@@ -112,7 +112,7 @@ Bytes cat(std::initializer_list<Bytes> parts) {
     return b;
 }
 
-enum : int { E = 1, P_RPMS, P_THROTTLE, MASTER, GROUP, MAP, CURVE_T, CURVE_F, I0, I1, FILE0, SHEET };
+enum : int { E = 1, P_RPMS, P_THROTTLE, MASTER, GROUP, MAP, CURVE_T, CURVE_F, I0, I1, FILE0, SHEET, TIMELINE, REGION, MOD_A, MOD_R };
 
 Bytes parameter(int id, const char* name, float max) {
     Bytes b;
@@ -159,6 +159,7 @@ Bytes event_proj() {
     put(evtb, guid(E)), evtb.resize(evtb.size() + 16 + 32, 0), put(evtb, guid(MASTER));
     put32(evtb, 0x7FFFFFFF), put32(evtb, 128), put32(evtb, 0), evtb.push_back(0);
     head(evtb, 2, 16), put(evtb, guid(P_RPMS)), put(evtb, guid(P_THROTTLE));
+    put32(evtb, 0), putf(evtb, 150); // Doppler 150 %
     Bytes pmlb;
     put(pmlb, guid(SHEET)), put(pmlb, guid(P_RPMS)), put(pmlb, guid(E)), head(pmlb, 2, 24);
     put(pmlb, guid(I0)), putf(pmlb, 0), putf(pmlb, 3000);
@@ -187,6 +188,29 @@ Bytes event_proj() {
                 list("LIST", "CTRS", cat({controller(CURVE_T, GROUP, P_THROTTLE, 0), controller(CURVE_F, I1, P_RPMS, 4)})),
                 list("LIST", "WAIS", cat({instrument(I0, guid(FILE0), -2, 0, P_RPMS, 1000),
                                           instrument(I1, *fmod::Guid::parse("{9731fc90-0000-4000-8000-000000000001}"), 0, 12, 0, 1)}))});
+}
+
+// The event's timeline: "on_7500" once from 1 s for 0.5 s, the loop region from 0 to 2 s (48 kHz frames). "idle" with an
+// envelope (attack 0.05 s, release 0.1 s) and up to 3 semitones of random pitch.
+Bytes timeline_proj() {
+    Bytes tlnb;
+    put(tlnb, guid(TIMELINE)), put(tlnb, guid(E));
+    head(tlnb, 0, 0);
+    head(tlnb, 1, 24), put(tlnb, guid(I1)), put32(tlnb, 48000), put32(tlnb, 24000);
+    head(tlnb, 0, 0);
+    head(tlnb, 1, 22), put(tlnb, guid(REGION)), put32(tlnb, 0), put16(tlnb, 0);
+    head(tlnb, 0, 0);
+    Bytes trnb;
+    put(trnb, guid(REGION)), put(trnb, guid(REGION)), put32(trnb, 96000), put32(trnb, 96000), put32(trnb, 1);
+    Bytes adsr(76, 0), random(50, 0);
+    auto f = [](Bytes& b, size_t at, float v) { std::memcpy(b.data() + at, &v, 4); };
+    std::memcpy(adsr.data(), guid(MOD_A).bytes.data(), 16), std::memcpy(adsr.data() + 16, guid(I0).bytes.data(), 16);
+    f(adsr, 42, -42), f(adsr, 54, 0.05f), f(adsr, 58, 1), f(adsr, 62, 1), f(adsr, 66, 0.1f);
+    std::memcpy(random.data(), guid(MOD_R).bytes.data(), 16), std::memcpy(random.data() + 16, guid(I0).bytes.data(), 16);
+    random[32] = 1, random[36] = 1;
+    f(random, 42, -3), f(random, 46, 3);
+    return cat({list("LIST", "TLNS", object("TMLN", cat({chunk("TLNB", tlnb), object("TRNS", object("TRAN", chunk("TRNB", trnb)))}))),
+                list("LIST", "MODS", cat({chunk("MODU", adsr), chunk("MODU", random)}))});
 }
 
 bool near(float a, float b) { return std::fabs(a - b) < 1e-3f; }
@@ -220,6 +244,28 @@ TEST(fmod_events) {
     CHECK(v.size() == 1 && v[0].gain == 0);
     v = at(500, 0.525f); // the curve halfway (-21 on the fader), the map's -40 dB
     CHECK(v.size() == 1 && near(v[0].gain, std::pow(10.0f, -46.0f / 20)));
+}
+
+TEST(fmod_timeline) {
+    const auto bank = fmod::parse_bank(test_bank(cat({event_proj(), timeline_proj()})));
+    CHECK(bank.has_value());
+    if (!bank) return;
+    const auto events = fmod::read_events(*bank);
+    CHECK(events.size() == 1);
+    if (events.size() != 1) return;
+    const fmod::Event& e = events[0];
+    CHECK(near(e.doppler, 1.5f) && e.loop && near((*e.loop)[0], 0) && near((*e.loop)[1], 2) && near(e.timeline_end, 1.5f));
+    CHECK(e.placements.size() == 3);
+    if (e.placements.size() != 3) return;
+    const fmod::Event::Placement& t = e.placements[2];
+    CHECK(t.parameter == fmod::kTimeline && near(t.start, 1) && near(t.length, 0.5f));
+    const fmod::Instrument& idle = e.instruments[size_t(e.placements[0].instrument)];
+    CHECK(near(idle.attack, 0.05f) && near(idle.release, 0.1f) && near(idle.random_pitch, 3));
+    // At 3500 rpm (neither sheet range): only the timeline's, and only from 1 s to 1.5 s.
+    CHECK(fmod::evaluate(e, {3500, 1}, 0.5f).empty());
+    const auto v = fmod::evaluate(e, {3500, 1}, 1.25f);
+    CHECK(v.size() == 1 && v[0].placement == 2);
+    CHECK(fmod::evaluate(e, {3500, 1}, 1.6f).empty());
 }
 
 TEST(fmod_curve) {

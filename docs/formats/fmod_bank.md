@@ -53,7 +53,7 @@ on all 178 car banks of the install. Offsets are from the chunk's payload.
 
 | Chunk | Fields |
 |---|---|
-| `EVTB` | +0 the event; +16 16 zero bytes; +32 its timeline; +48 its mixer input; +64 its master bus; +80 u32 0x7FFFFFFF; +84 u32 128; +88 u32 0; +92 a byte; +93 an array of its parameters' GUIDs (16 each) |
+| `EVTB` | +0 the event; +16 16 zero bytes; +32 its timeline; +48 its mixer input; +64 its master bus; +80 u32 0x7FFFFFFF; +84 u32 128; +88 u32 0; +92 a byte; +93 an array of its parameters' GUIDs (16 each); after it u32 0, then f32 its Doppler scale (%: 0 none, 100 the physical shift; 150 on every `wheel` event, 175 on every `wind`) |
 | `PRMB` | +0 the parameter; +17 a byte, its kind (0 one the game sets, 1 distance, 2 the cone angle); +21 u16 its name's length; +23 the name (no end zero); then f32 its least, greatest and starting value; then an array of one GUID (its own) |
 | `PMLB` | a parameter sheet: +0 its GUID; +16 its parameter; +32 its event; +48 an array (24 each) of instruments placed on it: the instrument's GUID, f32 start, f32 length (in the parameter's units) |
 | `WAIB` | a wave instrument: +0 its GUID; +16 its audio file's (the `WAV ` chunk's) |
@@ -67,6 +67,9 @@ on all 178 car banks of the install. Offsets are from the chunk's payload.
 | `PROP` | (in an object's `LIST PRPS`) +0 u32 the property; +8 its value map; +24 an array of its curves' GUIDs |
 | `MAP ` | a value map: +0 its GUID; +16 an array (8 each) of pairs, f32 the curve's value and the property's |
 | `CURV` | a curve: +0 and +16 its GUID; +32 an array (16 each) of points: f32 position (the parameter's units), f32 value, f32 shape (0 straight), u32 0 |
+| `TLNB` | (in `LIST TMLN`) an event's timeline: +0 its GUID; +16 its event; from +32 five arrays: instruments that loop and instruments that play once (24 each: the instrument, u32 its start, u32 its length), one not read (empty on the Tatuus), its loop regions (22 each: the region's GUID, u32 its start, u16), one not read (empty). Positions in frames at 48 kHz |
+| `TRNB` | (in the timeline's `LIST TRNS`, `LIST TRAN`) a transition: +0 the region it leaves from; +16 the one it goes to; +32 u32 the frame it leaves at (the region's end), +36 the same; +40 u32 1; then f32 100 (its probability, %) |
+| `MODU` | (in `LIST MODS`) a modulator: +0 its GUID; +16 the instrument it shapes; +32 u32 the property (0 volume, 1 pitch) ❓; +36 u32 its kind (0 an envelope, 1 random) ❓. An envelope (76 bytes): +42 f32 its starting level on the fader's scale (-42: silence); +54 f32 its attack (s); +58, +62 f32 1; +66 f32 its release (s). Random (50 bytes): +42 and +46 f32 minus and plus half its amount (semitones) |
 | `CTRL` | a controller: +0 its curve; +16 the object it moves (instrument or bus); +32 the parameter; +48 its curve again; +64 u32 the property |
 
 ✔ The properties: 0 volume, 1 pitch, 4 an instrument's fade in or out (a share, 0 to 1), 1000 and up an effect's (a
@@ -86,6 +89,11 @@ says 25); the rolloff is 0 or 3 on every panner of the install (4,309). The roll
 (inverse) are FMOD's order for the others, not seen. The panner is among an event master bus's effects
 (`engine_ext`'s: 6 to 350 m, inverse tapered).
 
+✔ The Tatuus's timelines against the project: the horn's one recording from 0 for 3.36 s with a loop region over
+it, the limiter's for 4 s, `gear_grind`'s region from 0.35 s; the envelopes' attack and release and the random pitch's
+amount (6.25 semitones in the project, ±3.125 here) as written. Which of `MODU` +32 and +36 is the property and which
+the kind is not settled: every modulator seen is an envelope on volume or random pitch.
+
 ✔ 64 of the Tatuus's 66 buses have the project's volume; two event masters do not (one -2 dB where the project
 has 0, one 0 where it has -3), not explained.
 
@@ -96,11 +104,13 @@ What open-ac does with these, not read from the files (`evaluate`):
 - Its playback rate: 2 to the power of its pitch in semitones over 12, times the followed parameter's value over its
   reference value.
 - A curve's shape s bends the way from a point to the next: the share t of the way is raised to (1 + s) / (1 - s).
+- An instrument on the timeline sounds while the event's clock (seconds since it started) is in [start, start +
+  length); the clock goes back to a loop region's start on reaching its end.
 
 Played by open-ac: docs/SOUND.md.
 
-❓ Not read yet: timelines (`TLNB`, `TRNS`: the instruments of events without a sheet, such as `horn` and
-`skid_int`), modulators (`MODU`: an envelope, random pitch), effects (`BEFF`, `PEFF`), the multi instrument's own
+❓ Not read yet: the limiter's least and greatest time between plays (160 and 440 ms in the project; not found in the
+bank's `INST`), an envelope's sustain and its curve shapes, effects other than the panner (`BEFF`, `PEFF`), the multi instrument's own
 instruments' volume and pitch (their samples are taken; one is chosen per play), `INST` +28 (1 when it loops), +73
 (0 on every instrument seen), +99 and +103 (2 or 3).
 

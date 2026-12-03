@@ -16,22 +16,13 @@ namespace gr = gt3r::render;
 namespace {
 
 constexpr float kPi = 3.14159265f;
+constexpr float kSoundSpeed = 343; // m/s
 
 std::string base_name(std::string p) {
     while (!p.empty() && (p.back() == '/' || p.back() == '\\')) p.pop_back();
     const size_t s = p.find_last_of("/\\");
     return s == std::string::npos ? p : p.substr(s + 1);
 }
-
-// The events played, where from and when (the SDK's emitter picture; docs/SOUND.md).
-struct Wanted {
-    const char* name;
-    bool at_engine;
-    int when; // 0 always, 1 inside, 2 outside
-};
-constexpr Wanted kEvents[] = {
-    {"engine_int", true, 1}, {"engine_ext", true, 2}, {"transmission", true, 0}, {"wind", false, 0},
-};
 
 } // namespace
 
@@ -62,36 +53,80 @@ std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer
     s->bank_ = std::move(*bank);
     s->events_ = fmod::read_events(s->bank_);
     s->clips_.resize(s->bank_.samples.size());
+
+    // The events played: what drives each, where it sounds from and when (the SDK's emitter picture; docs/SOUND.md).
+    struct Wanted {
+        const char* name;
+        Kind kind;
+        Emitter emitter;
+        When when;
+    };
+    static constexpr Wanted kEvents[] = {
+        {"engine_int", Engine, AtEngine, Inside},      {"engine_ext", Engine, AtEngine, Outside},
+        {"transmission", Transmission, AtEngine, Always}, {"wind", Wind, AtCenter, Always},
+        {"turbo", Turbo, AtEngine, Always},            {"limiter", Limiter, AtEngine, Always},
+        {"gear_int", Gear, AtEngine, Inside},          {"gear_ext", Gear, AtEngine, Outside},
+        {"backfire_int", Backfire, AtExhaust, Inside}, {"backfire_ext", Backfire, AtExhaust, Outside},
+        {"wheel", Wheel, AtWheel, Always},             {"skid_int", Skid, AtWheel, Inside},
+        {"skid_ext", Skid, AtWheel, Outside},
+    };
     const std::string prefix = "event:/cars/" + base_name(folder) + "/";
     for (const Wanted& w : kEvents) {
-        for (const auto& [guid, path] : names) {
-            if (path != prefix + w.name) continue;
-            for (const fmod::Event& e : s->events_) {
-                if (e.id != guid) continue;
-                Instance in;
-                in.name = w.name, in.event = &e;
-                in.emitter = w.at_engine ? AtEngine : AtCenter;
-                in.when = When(w.when);
-                in.voice.assign(e.placements.size(), 0);
-                in.was_in.assign(e.placements.size(), 0);
-                s->instances_.push_back(std::move(in));
-            }
+        const fmod::Event* event = nullptr;
+        for (const auto& [guid, path] : names)
+            if (path == prefix + w.name)
+                for (const fmod::Event& e : s->events_)
+                    if (e.id == guid) event = &e;
+        if (!event) continue;
+        for (int wheel = 0; wheel < (w.emitter == AtWheel ? 4 : 1); ++wheel) {
+            Instance in;
+            in.name = w.name, in.event = event, in.kind = w.kind, in.emitter = w.emitter, in.when = w.when;
+            in.wheel = w.emitter == AtWheel ? wheel : -1;
+            in.voice.assign(event->placements.size(), 0);
+            in.was_in.assign(event->placements.size(), 0);
+            in.rate_of.assign(event->placements.size(), 1.0f);
+            s->instances_.push_back(std::move(in));
         }
     }
     if (const auto files = sim::car_data_files(folder)) {
         if (const auto it = files->find("sounds.ini"); it != files->end()) {
-            const auto place = ac::AcIni::parse(it->second).get("ENGINE", "POSITION");
+            const ac::AcIni ini = ac::AcIni::parse(it->second);
+            const auto place = ini.get("ENGINE", "POSITION");
             if (place && place->rfind("front", 0) == 0) s->engine_place_ = Front;
             if (place && place->rfind("rear", 0) == 0) s->engine_place_ = Rear;
+            s->skid_entry = ini.number("SKIDS", "ENTRY_POINT", s->skid_entry);
+            s->skid_volume = ini.number("SKIDS", "MIX_VOLUME", s->skid_volume);
+            s->backfire_max_gas = ini.number("BACKFIRE", "MAXGAS", s->backfire_max_gas);
+            s->backfire_min_rpm = ini.number("BACKFIRE", "MINRPM", s->backfire_min_rpm);
+            s->backfire_max_rpm = ini.number("BACKFIRE", "MAXRPM", s->backfire_max_rpm);
+            s->backfire_trigger_gas = ini.number("BACKFIRE", "TRIGGERGAS", s->backfire_trigger_gas);
         }
     }
+    if (const auto levels = gt3r::read_host_file(folder + "/../../../cfg/audio.ini")) {
+        const ac::AcIni ini = ac::AcIni::parse(std::string(levels->begin(), levels->end()));
+        s->level_master = ini.number("LEVELS", "MASTER", 1), s->level_engine = ini.number("LEVELS", "ENGINE", 1);
+        s->level_wind = ini.number("LEVELS", "WIND", 1), s->level_tyres = ini.number("LEVELS", "TYRES", 1);
+    }
     std::printf("sound: %s, %zu samples; playing", base_name(bank_path).c_str(), s->bank_.samples.size());
-    for (const Instance& in : s->instances_) std::printf(" %s", in.name.c_str());
+    std::string last;
+    for (const Instance& in : s->instances_)
+        if (in.name != last) std::printf(" %s", in.name.c_str()), last = in.name;
     std::printf("\n");
     return s;
 }
 
 CarSound::~CarSound() { silence(); }
+
+std::string CarSound::report() const {
+    std::vector<std::pair<std::string, int>> n;
+    for (const Instance& in : instances_) {
+        if (!n.empty() && n.back().first == in.name) n.back().second += in.started;
+        else n.push_back({in.name, in.started});
+    }
+    std::string out;
+    for (const auto& [name, count] : n) out += (out.empty() ? "" : ", ") + name + " " + std::to_string(count);
+    return out;
+}
 
 std::shared_ptr<const Clip> CarSound::clip(int sample) {
     if (sample < 0 || size_t(sample) >= clips_.size()) return nullptr;
@@ -108,27 +143,144 @@ std::shared_ptr<const Clip> CarSound::clip(int sample) {
     return clips_[size_t(sample)];
 }
 
-void CarSound::stop(Instance& in) {
-    for (int& v : in.voice)
-        if (v) mixer_.stop(v), v = 0;
+// From its timeline's start; the voices of an earlier start ring on.
+void CarSound::start(Instance& in) {
+    std::fill(in.voice.begin(), in.voice.end(), 0);
     std::fill(in.was_in.begin(), in.was_in.end(), 0);
+    in.time = 0, in.playing = true;
+}
+
+void CarSound::stop(Instance& in) {
+    for (size_t p = 0; p < in.voice.size(); ++p) {
+        if (!in.voice[p]) continue;
+        mixer_.stop(in.voice[p], in.event->instruments[size_t(in.event->placements[p].instrument)].release);
+        in.voice[p] = 0;
+    }
+    std::fill(in.was_in.begin(), in.was_in.end(), 0);
+    in.playing = false;
 }
 
 void CarSound::silence() {
     for (Instance& in : instances_) stop(in);
 }
 
-void CarSound::update(const CarSoundState& st, const Listener& ear) {
-    const gr::Vec3 engine = engine_place_ == Front  ? st.front_axle
-                            : engine_place_ == Rear ? st.rear_axle + gr::normalize(st.front_axle - st.rear_axle) * 0.5f
-                                                    : st.center;
-    for (Instance& in : instances_) {
-        if ((in.when == Inside && !st.inside) || (in.when == Outside && st.inside)) {
-            stop(in);
+void CarSound::play(Instance& in, const std::vector<float>& values, float gain, float left, float right, float doppler,
+                    double dt) {
+    const fmod::Event& e = *in.event;
+    if (!in.playing) start(in);
+    else in.time += float(dt);
+    // The loop region: back to its start, and what starts in it plays again.
+    if (e.loop && in.time >= (*e.loop)[1]) {
+        const float a = (*e.loop)[0], b = (*e.loop)[1];
+        in.time = a + std::fmod(in.time - a, b - a);
+        for (size_t p = 0; p < e.placements.size(); ++p)
+            if (e.placements[p].parameter == fmod::kTimeline && e.placements[p].start >= a && !e.instruments[size_t(e.placements[p].instrument)].loops)
+                in.was_in[p] = 0, in.voice[p] = 0; // the last play rings to its end
+    }
+    std::vector<char> now(e.placements.size(), 0);
+    for (const fmod::Voice& v : fmod::evaluate(e, values, in.time)) {
+        const size_t p = size_t(v.placement);
+        const fmod::Instrument& inst = e.instruments[size_t(v.instrument)];
+        now[p] = 1;
+        int& id = in.voice[p];
+        if (id && !mixer_.playing(id)) id = 0;
+        const float g = gain * v.gain, rate = v.rate * doppler;
+        if (id) {
+            mixer_.set(id, g * left, g * right, rate * in.rate_of[p]);
             continue;
         }
+        // A looping instrument plays while its parameter (or the clock) is in its range; one that plays once, on
+        // entering it.
+        if (!inst.loops && in.was_in[p]) continue;
+        if (inst.samples.empty() || std::uniform_real_distribution<float>(0, 100)(random_) >= inst.probability) continue;
+        const int sample = inst.samples[std::uniform_int_distribution<size_t>(0, inst.samples.size() - 1)(random_)];
+        const auto c = clip(sample);
+        if (!c || c->frames == 0) continue;
+        in.rate_of[p] = inst.random_pitch > 0
+                            ? std::pow(2.0f, std::uniform_real_distribution<float>(-inst.random_pitch, inst.random_pitch)(random_) / 12)
+                            : 1.0f;
+        id = mixer_.play(c, inst.loops, double(inst.start_offset) / 100 * c->frames, g * left, g * right, rate * in.rate_of[p],
+                         inst.attack);
+        ++in.started;
+    }
+    for (size_t p = 0; p < now.size(); ++p) {
+        if (now[p] || !in.voice[p]) continue;
+        const fmod::Instrument& inst = e.instruments[size_t(e.placements[p].instrument)];
+        if (inst.loops) mixer_.stop(in.voice[p], inst.release);
+        in.voice[p] = 0;
+    }
+    in.was_in = std::move(now);
+}
+
+void CarSound::update(const CarSoundState& st, const Listener& ear, double dt) {
+    dt = std::max(dt, 0.0);
+    // The listener's own speed, for the Doppler shift (eased: a camera's or a head's steps are uneven).
+    if (ear_seen_ && dt > 1e-4) {
+        const gr::Vec3 v = (ear.position - last_ear_) * float(1 / dt);
+        ear_velocity_ = ear_velocity_ + (v - ear_velocity_) * 0.3f;
+    }
+    last_ear_ = ear.position, ear_seen_ = true;
+    const gr::Vec3 ahead = gr::normalize(st.front_axle - st.rear_axle);
+    const gr::Vec3 engine = engine_place_ == Front ? st.front_axle : engine_place_ == Rear ? st.rear_axle + ahead * 0.5f : st.center;
+    const gr::Vec3 exhaust = st.rear_axle - ahead * 0.5f;
+
+    // Triggers. A gear change: the shift (up when to a higher gear). The limiter: while the engine is at it, and its
+    // `decay` (s since) after. A backfire: the throttle let go to MAXGAS or less after reaching TRIGGERGAS, between
+    // MINRPM and MAXRPM.
+    bool shifted = false;
+    if (gear_seen_ && st.gear != last_gear_) shifted = true, gear_state_ = st.gear > last_gear_ ? 1.0f : 0.0f;
+    last_gear_ = st.gear, gear_seen_ = true;
+    if (st.limiter_rpm > 0 && st.rpm >= st.limiter_rpm - 30) limiter_decay_ = 0;
+    else limiter_decay_ = std::min(limiter_decay_ + float(dt), 10.0f);
+    bool backfire = false;
+    if (st.throttle >= backfire_trigger_gas) backfire_armed_ = true;
+    if (backfire_armed_ && st.throttle <= backfire_max_gas) {
+        backfire_armed_ = false;
+        backfire = st.rpm >= backfire_min_rpm && st.rpm <= backfire_max_rpm;
+    }
+
+    for (Instance& in : instances_) {
         const fmod::Event& e = *in.event;
-        const gr::Vec3 at = in.emitter == AtEngine ? engine : st.center;
+        const bool heard = !((in.when == Inside && !st.inside) || (in.when == Outside && st.inside));
+        const WheelSoundState* wheel = in.wheel >= 0 ? &st.wheels[size_t(in.wheel)] : nullptr;
+        bool active = heard;
+        float gain = volume * level_master *
+                     (in.kind == Wind ? level_wind : in.kind == Wheel || in.kind == Skid ? level_tyres : level_engine);
+        switch (in.kind) {
+        case Limiter: active = heard && limiter_decay_ < 1; break;
+        case Gear:
+        case Backfire:
+            if (heard && (in.kind == Gear ? shifted : backfire)) start(in);
+            // Done once its timeline has run (its voices ring on).
+            if (in.playing && in.time > std::max(e.timeline_end, 0.05f)) {
+                std::fill(in.voice.begin(), in.voice.end(), 0);
+                in.playing = false;
+            }
+            active = in.playing;
+            break;
+        case Skid: {
+            // open-ac's own: past the tire's grip (its slip angle of peak grip, a slip ratio of 0.1), on a loaded tire
+            // (full from ENTRY_POINT of its share of the weight), at MIX_VOLUME.
+            const double slide = wheel && wheel->contact
+                                     ? std::hypot(wheel->slip_ratio / 0.1, wheel->slip_angle / std::max(wheel->peak_angle, 1.0))
+                                     : 0;
+            const double amount = std::clamp((slide - 0.8) / 0.8, 0.0, 1.0);
+            const double loaded = wheel ? std::clamp(wheel->load_share / std::max(double(skid_entry), 0.05), 0.0, 1.0) : 0;
+            gain *= float(skid_volume * amount * loaded);
+            active = heard && gain > 1e-3f;
+            break;
+        }
+        default: break;
+        }
+        if (!active) {
+            if (in.playing && in.kind != Gear && in.kind != Backfire) stop(in);
+            continue;
+        }
+
+        const gr::Vec3 at = in.emitter == AtEngine    ? engine
+                            : in.emitter == AtExhaust ? exhaust
+                            : wheel                   ? wheel->hub
+                                                      : st.center;
         const gr::Vec3 to = at - ear.position;
         const float distance = gr::length(to);
         const gr::Vec3 dir = distance > 1e-3f ? to * (1 / distance) : gr::Vec3{0, 0, 0};
@@ -139,8 +291,13 @@ void CarSound::update(const CarSoundState& st, const Listener& ear) {
             float v = p.initial;
             if (p.name == "rpms") v = float(st.rpm);
             else if (p.name == "throttle") v = float(st.throttle);
+            else if (p.name == "brake") v = float(st.brake);
             else if (p.name == "speed") v = float(st.speed_kmh);
             else if (p.name == "drivetrain_speed") v = float(st.drivetrain_kmh);
+            else if (p.name == "boost") v = float(st.boost);
+            else if (p.name == "state") v = gear_state_;
+            else if (p.name == "decay") v = limiter_decay_;
+            else if (p.name == "inflation") v = 1; // whole tires (0 is flat: the flapping and the burst)
             else if (p.name == "Distance") v = distance;
             else if (p.name == "Event Cone Angle")
                 v = distance > 1e-3f ? std::acos(std::clamp(-gr::dot(dir, st.forward), -1.0f, 1.0f)) * 180 / kPi : 0;
@@ -148,7 +305,7 @@ void CarSound::update(const CarSoundState& st, const Listener& ear) {
         }
         // Placed in space: the panner's distance rolloff; across the ears by the side it is on, less so the wider
         // it sounds (its least extent, or its size seen from here).
-        float gain = volume, left = 1, right = 1;
+        float left = 1, right = 1;
         if (e.spatializer) {
             const fmod::Spatializer& sp = *e.spatializer;
             gain *= sp.gain(distance);
@@ -158,32 +315,14 @@ void CarSound::update(const CarSoundState& st, const Listener& ear) {
             const float a = (pan + 1) * kPi / 4;
             left = std::cos(a) * 1.41421356f, right = std::sin(a) * 1.41421356f;
         }
-        std::vector<char> now(e.placements.size(), 0);
-        for (const fmod::Voice& v : fmod::evaluate(e, values)) {
-            const size_t p = size_t(v.placement);
-            const fmod::Instrument& inst = e.instruments[size_t(v.instrument)];
-            now[p] = 1;
-            int& id = in.voice[p];
-            if (id && !mixer_.playing(id)) id = 0;
-            const float g = gain * v.gain;
-            if (id) {
-                mixer_.set(id, g * left, g * right, v.rate);
-                continue;
-            }
-            // A looping instrument plays while its parameter is in its range; one that plays once, on entering it.
-            if (!inst.loops && in.was_in[p]) continue;
-            if (inst.samples.empty() || std::uniform_real_distribution<float>(0, 100)(random_) >= inst.probability) continue;
-            const int sample = inst.samples[std::uniform_int_distribution<size_t>(0, inst.samples.size() - 1)(random_)];
-            const auto c = clip(sample);
-            if (!c || c->frames == 0) continue;
-            id = mixer_.play(c, inst.loops, double(inst.start_offset) / 100 * c->frames, g * left, g * right, v.rate);
+        // The Doppler shift: the emitter (moving with the car) and the listener along the line between them.
+        float doppler = 1;
+        if (e.doppler > 0 && distance > 1e-3f) {
+            const float source = gr::dot(st.velocity, -dir) * e.doppler;    // toward the listener
+            const float listener = gr::dot(ear_velocity_, dir) * e.doppler; // toward the emitter
+            doppler = std::clamp((kSoundSpeed + listener) / std::max(kSoundSpeed - source, 1.0f), 0.5f, 2.0f);
         }
-        for (size_t p = 0; p < now.size(); ++p) {
-            if (now[p] || !in.voice[p]) continue;
-            if (e.instruments[size_t(e.placements[p].instrument)].loops) mixer_.stop(in.voice[p]);
-            in.voice[p] = 0;
-        }
-        in.was_in = std::move(now);
+        play(in, values, gain, left, right, doppler, dt);
     }
 }
 

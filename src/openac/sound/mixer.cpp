@@ -8,9 +8,11 @@
 
 namespace openac::sound {
 
-int Mixer::play(std::shared_ptr<const Clip> clip, bool loop, double start_frame, float left, float right, float speed) {
+int Mixer::play(std::shared_ptr<const Clip> clip, bool loop, double start_frame, float left, float right, float speed,
+                float attack) {
     std::lock_guard<std::mutex> g(lock_);
     Voice v;
+    if (attack > 0) v.env = 0, v.env_step = 1 / (attack * float(rate_));
     v.id = next_++;
     v.loop = loop;
     v.pos = clip && clip->frames ? std::clamp(start_frame, 0.0, double(clip->frames - 1)) : 0;
@@ -27,10 +29,14 @@ void Mixer::set(int id, float left, float right, float speed) {
         if (v.id == id && !v.stopping) v.left = left, v.right = right, v.speed = speed;
 }
 
-void Mixer::stop(int id) {
+void Mixer::stop(int id, float release) {
     std::lock_guard<std::mutex> g(lock_);
-    for (Voice& v : voices_)
-        if (v.id == id) v.stopping = true, v.left = v.right = 0;
+    for (Voice& v : voices_) {
+        if (v.id != id || v.stopping) continue;
+        v.stopping = true;
+        if (release > 0) v.env_step = -std::max(v.env, 1e-3f) / (release * float(rate_));
+        else v.left = v.right = 0;
+    }
 }
 
 bool Mixer::playing(int id) const {
@@ -61,7 +67,8 @@ void Mixer::mix(float* out, size_t frames) {
         bool ended = false;
         for (size_t i = 0; i < frames; ++i) {
             const float t = float(i) / n;
-            const float gl = v.at_left + (v.left - v.at_left) * t, gr = v.at_right + (v.right - v.at_right) * t;
+            v.env = std::clamp(v.env + v.env_step, 0.0f, 1.0f);
+            const float gl = (v.at_left + (v.left - v.at_left) * t) * v.env, gr = (v.at_right + (v.right - v.at_right) * t) * v.env;
             const size_t a = size_t(v.pos);
             size_t b = a + 1;
             if (b >= end) b = v.loop ? start : a;
@@ -85,8 +92,12 @@ void Mixer::mix(float* out, size_t frames) {
         if (ended) v.stopping = true, v.at_left = v.at_right = 0;
     }
     // Stopped voices are gone once their gain has reached nothing.
-    std::erase_if(voices_, [](const Voice& v) { return v.stopping && v.at_left == 0 && v.at_right == 0; });
-    for (size_t i = 0; i < 2 * frames; ++i) out[i] = std::clamp(out[i], -1.0f, 1.0f);
+    std::erase_if(voices_, [](const Voice& v) { return v.stopping && ((v.at_left == 0 && v.at_right == 0) || v.env <= 0); });
+    // A soft knee at 0.9: what is under it unchanged, peaks above rounded off toward full scale (never past it).
+    for (size_t i = 0; i < 2 * frames; ++i) {
+        const float x = out[i], a = std::fabs(x);
+        if (a > 0.9f) out[i] = std::copysign(0.9f + 0.1f * std::tanh((a - 0.9f) / 0.1f), x);
+    }
 }
 
 struct AudioOutput::Impl {

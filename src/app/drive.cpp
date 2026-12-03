@@ -17,6 +17,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -187,6 +188,7 @@ bool Drive::start_sound() {
 }
 
 void Drive::stop_sound() {
+    if (sound_) std::printf("sound: started %s\n", sound_->report().c_str());
     sound_.reset();
     output_.reset();
 }
@@ -195,10 +197,16 @@ void Drive::update_sound(const sound::Listener& listener, bool inside) {
     if (!sound_ || !sim_) return;
     const sim::CarState& s = sim_->state();
     auto v = [](const sim::V3& p) { return gr::Vec3{float(p.x), float(p.y), float(p.z)}; };
+    // Real time since the last call (the sound runs at the listener's pace, whatever the physics did).
+    const auto now = std::chrono::steady_clock::now();
+    const double dt = sound_clock_set_ ? std::chrono::duration<double>(now - sound_clock_).count() : 0.0;
+    sound_clock_ = now, sound_clock_set_ = true;
     sound::CarSoundState st;
     st.rpm = s.rpm();
-    st.throttle = throttle_;
+    st.throttle = throttle_, st.brake = brake_;
+    st.gear = s.gear, st.boost = s.boost;
     st.speed_kmh = sim_->speed() * 3.6;
+    st.velocity = v(s.velocity);
     // The driven wheels' rims: the faster axle's (either may be the driven one).
     const sim::CarSpec& spec = sim_->spec();
     const double front = (std::fabs(s.wheels[0].omega) + std::fabs(s.wheels[1].omega)) / 2 * spec.front.tyre.radius;
@@ -208,8 +216,22 @@ void Drive::update_sound(const sound::Listener& listener, bool inside) {
     st.front_axle = (v(s.wheels[0].hub) + v(s.wheels[1].hub)) * 0.5f;
     st.rear_axle = (v(s.wheels[2].hub) + v(s.wheels[3].hub)) * 0.5f;
     st.forward = gr::normalize(car_at_.transform_point({0, 0, 1}) - car_at_.transform_point({0, 0, 0}));
+    st.limiter_rpm = spec.limiter_rpm;
+    // Each wheel: its share of the car's weight at rest from the weight's split between the axles.
+    const double weight = spec.mass * 9.81;
+    for (size_t i = 0; i < 4; ++i) {
+        const sim::WheelState& w = s.wheels[i];
+        const bool front = i < 2;
+        const sim::AxleSpec& axle = front ? spec.front : spec.rear;
+        sound::WheelSoundState& o = st.wheels[i];
+        o.hub = v(w.hub), o.contact = w.contact;
+        o.load_share = w.load / std::max(weight * (front ? spec.cg_front : 1 - spec.cg_front) / 2, 1.0);
+        o.slip_ratio = w.slip_ratio, o.slip_angle = w.slip_angle * 180 / kPi;
+        o.peak_angle = axle.tyre.friction_limit_angle;
+        o.rolling_kmh = std::fabs(w.omega) * axle.tyre.radius * 3.6;
+    }
     st.inside = inside;
-    sound_->update(st, listener);
+    sound_->update(st, listener, std::min(dt, 0.25));
 }
 
 std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
@@ -406,7 +428,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     if (!sim_) return;
     sim::Controls c = input;
     c.steer = pad ? pad_steering_.update(input.steer, seconds, *sim_) : input.steer;
-    throttle_ = std::clamp(input.throttle, 0.0, 1.0);
+    throttle_ = std::clamp(input.throttle, 0.0, 1.0), brake_ = std::clamp(input.brake, 0.0, 1.0);
     if (line_ && ground_) {
         along_ += glide_ * float(seconds);
         std::array<float, 3> f{};

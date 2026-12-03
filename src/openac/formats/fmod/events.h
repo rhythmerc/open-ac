@@ -5,6 +5,7 @@
 
 #include "openac/formats/fmod/bank.h"
 
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -36,6 +37,9 @@ struct Automation {
     ValueMap map;
 };
 
+// The timeline's clock: a placement on it is in seconds (Event::Placement::parameter).
+constexpr int kTimeline = -2;
+
 struct Instrument {
     Guid id;
     std::vector<int> samples;        // the bank's samples: one, or a multi instrument's to choose from
@@ -45,6 +49,8 @@ struct Instrument {
     int autopitch = -1;              // the event's parameter its pitch follows (-1 none)
     float autopitch_root = 0, autopitch_min = 0; // the parameter's value at its own pitch; the pitch's least
     float start_offset = 0;          // %, where in its sample it starts
+    float attack = 0, release = 0;   // s: its volume envelope's rise from silence when it starts, fall when stopped
+    float random_pitch = 0;          // semitones: each play pitched up to this much up or down at random
     int bus = -1;                    // Event::buses
     std::vector<Automation> automations;
 };
@@ -78,13 +84,17 @@ struct Event {
     std::vector<Parameter> parameters;
     struct Placement {
         int instrument = 0;  // Event::instruments
-        int parameter = -1;  // the sheet's parameter
+        int parameter = -1;  // the sheet's parameter; kTimeline: on the timeline, start and length in seconds
         float start = 0, length = 0;
     };
     std::vector<Placement> placements; // on its parameter sheets
     std::vector<Instrument> instruments;
     std::vector<Bus> buses; // its groups and its master (the master's parent -1)
     int master = -1;
+    // The timeline's loop region (seconds): reaching its end, the clock goes back to its start.
+    std::optional<std::array<float, 2>> loop;
+    float timeline_end = 0; // s, where its last timeline placement ends
+    float doppler = 0;      // its Doppler shift's scale (1 the physical one, 0 none)
     int parameter(std::string_view name) const; // -1 none
 };
 
@@ -98,7 +108,8 @@ struct Voice {
     float gain = 0;  // linear, all the volumes, fades and buses on the way
     float rate = 1;  // its sample's playback speed (pitch and autopitch)
 };
-std::vector<Voice> evaluate(const Event& event, const std::vector<float>& values);
+// `time`: the timeline's clock (s), for the placements on it.
+std::vector<Voice> evaluate(const Event& event, const std::vector<float>& values, float time = 0);
 
 float db_to_gain(float db); // -80 dB and below: silence
 

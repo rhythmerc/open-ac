@@ -24,14 +24,16 @@ public:
     explicit Mixer(int rate = 48000) : rate_(rate) {}
     int rate() const { return rate_; }
 
-    // A new voice from `start_frame` of the clip; its id (never reused).
-    int play(std::shared_ptr<const Clip> clip, bool loop, double start_frame, float left, float right, float speed);
+    // A new voice from `start_frame` of the clip; its id (never reused). It rises from silence over `attack` seconds
+    // (0: over the next block).
+    int play(std::shared_ptr<const Clip> clip, bool loop, double start_frame, float left, float right, float speed,
+             float attack = 0);
     void set(int voice, float left, float right, float speed);
-    void stop(int voice); // fades out over the next block, then ends
+    void stop(int voice, float release = 0); // fades out over `release` seconds (0: the next block), then ends
     bool playing(int voice) const;
     size_t voices() const;
 
-    // The next `frames` of the mix, interleaved stereo, -1..1.
+    // The next `frames` of the mix, interleaved stereo, -1..1 (peaks over 0.9 rounded off).
     void mix(float* out, size_t frames);
 
 private:
@@ -42,6 +44,7 @@ private:
         double pos = 0;
         float left = 0, right = 0, speed = 1;      // the targets
         float at_left = 0, at_right = 0, at_speed = 1; // where the last block ended
+        float env = 1, env_step = 0; // the envelope (0..1) and its change per output frame
     };
     int rate_;
     mutable std::mutex lock_;

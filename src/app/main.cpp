@@ -180,13 +180,18 @@ static void list_events(const openac::fmod::Bank& bank, const std::vector<std::p
             if (g == e.id) name = n;
         std::printf("%s\n", name.c_str());
         for (const Parameter& p : e.parameters) std::printf("    parameter %-12s %g..%g\n", p.name.c_str(), double(p.min), double(p.max));
+        if (e.loop) std::printf("    loops %g..%g s\n", double((*e.loop)[0]), double((*e.loop)[1]));
+        if (e.doppler > 0) std::printf("    doppler %g\n", double(e.doppler));
         for (const Event::Placement& pl : e.placements) {
             const Instrument& i = e.instruments[size_t(pl.instrument)];
             const std::string sample = i.samples.empty() ? "-" : bank.samples[size_t(i.samples.front())].name;
-            std::printf("    %-28s %s %g..%g  %+.1f dB%s", sample.c_str(), pl.parameter >= 0 ? e.parameters[size_t(pl.parameter)].name.c_str() : "?",
+            std::printf("    %-28s %s %g..%g  %+.1f dB%s", sample.c_str(),
+                        pl.parameter >= 0 ? e.parameters[size_t(pl.parameter)].name.c_str() : pl.parameter == kTimeline ? "time" : "?",
                         double(pl.start), double(pl.start + pl.length), double(i.volume_db), i.loops ? " loops" : "");
             if (i.autopitch >= 0) std::printf(" root %g", double(i.autopitch_root));
             if (i.samples.size() > 1) std::printf(" (%zu samples)", i.samples.size());
+            if (i.attack > 0 || i.release > 0) std::printf(" attack %gs release %gs", double(i.attack), double(i.release));
+            if (i.random_pitch > 0) std::printf(" pitch ±%g", double(i.random_pitch));
             for (const Automation& a : i.automations) std::printf(" [%d by %d]", a.property, a.parameter);
             std::printf("\n");
         }
@@ -210,7 +215,8 @@ static void list_events(const openac::fmod::Bank& bank, const std::vector<std::p
 
 // The car's sounds over a scripted run into a WAV (16-bit stereo): the rpm from idle to `top` (the limiter when 0) at
 // full throttle over 5 s,
-// held 1 s, then off the throttle falling back over 3 s (or with `hold_rpm` > 0, that rpm and throttle all along);
+// held 1 s, then off the throttle falling back over 3 s (or with `hold_rpm` > 0, that rpm and throttle all along), up a
+// gear at 2 s and down one at 7.5 s;
 // heard from the seat, then again from 8 m to the car's side.
 static int sound_sweep(const std::string& car, const std::string& out_path, float top, float hold_rpm, float hold_throttle) {
     namespace gr = gt3r::render;
@@ -243,20 +249,27 @@ static int sound_sweep(const std::string& car, const std::string& out_path, floa
             st.rpm = t < 5 ? idle + (top - idle) * t / 5 : t < 6 ? top : top - (top - idle) * std::min(1.0, (t - 6) / 3);
             st.throttle = t < 6 ? 1 : 0;
             if (hold_rpm > 0) st.rpm = hold_rpm, st.throttle = hold_throttle;
+            st.gear = hold_rpm > 0 ? 3 : t < 2 ? 2 : t < 7.5 ? 3 : 2; // up a gear at 2 s, down at 7.5 s
+            st.limiter_rpm = top;
+            for (size_t w = 0; w < 4; ++w) {
+                st.wheels[w].hub = {w % 2 ? -0.8f : 0.8f, 0.3f, w < 2 ? 1.5f : -1.2f};
+                st.wheels[w].contact = true, st.wheels[w].load_share = 1;
+            }
             st.speed_kmh = st.drivetrain_kmh = st.rpm / top * 200;
             st.center = {0, 0.5f, 0}, st.front_axle = {0, 0.3f, 1.5f}, st.rear_axle = {0, 0.3f, -1.2f}, st.forward = {0, 0, 1};
             st.inside = inside;
             // The seat: the driver's eyes; outside: 8 m off the car's left, facing it (its right ear toward the car's rear).
             const openac::sound::Listener ear = inside ? openac::sound::Listener{{0, 1.0f, -0.3f}, {-1, 0, 0}}
                                                        : openac::sound::Listener{{8, 1.2f, 0}, {0, 0, -1}};
-            sound->update(st, ear);
+            sound->update(st, ear, 1.0 / fps);
             mixer.mix(buffer.data(), block);
             for (float x : buffer) {
                 peak = std::max(peak, std::fabs(x)), sum += double(x) * x, ++n;
                 pcm.push_back(gt3r::s16(std::lround(x * 32767)));
             }
         }
-        std::printf("%s: peak %.2f, rms %.1f dB\n", inside ? "inside" : "outside", double(peak), 10 * std::log10(sum / double(n) + 1e-12));
+        std::printf("%s: peak %.2f, rms %.1f dB; started: %s\n", inside ? "inside" : "outside", double(peak),
+                    10 * std::log10(sum / double(n) + 1e-12), sound->report().c_str());
         sound->silence();
         mixer.mix(buffer.data(), block);
     }

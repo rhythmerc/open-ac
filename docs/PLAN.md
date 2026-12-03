@@ -190,8 +190,10 @@ active one) and closes it again. `--ours-only` renders our side again against th
   3. ✔ The mixer (SDL audio): voices resampled for pitch, looped, mixed; the events on parameter sheets fed by the
      physics (`rpms`, `throttle`, `speed`, `drivetrain_speed`); `engine_int` in the car, `_ext` outside, placed where
      the guide puts each emitter, attenuated by distance and panned by the head (docs/SOUND.md).
-  4. The rest of the car's events (the ones on timelines: gear shifts, limiter, turbo with `boost`, ...; wheels and
-     skids at each wheel), the Doppler shift and the banks' effects, `common.bank` (surfaces, collisions), `sounds.ini` (skids, backfire, the engine's
-     place). Checked against recordings of the game on the same scripted runs.
+  4. ✔ The car's other events: timelines and their loop regions, envelopes and random pitch; gear shifts, the limiter,
+     backfires (`sounds.ini` `[BACKFIRE]`), the turbo's `boost`, the wheels and skids at each wheel (`[SKIDS]`); the
+     Doppler shift; the game's levels (`cfg/audio.ini`).
+  5. The banks' effects (low-pass), `common.bank` (surfaces, collisions), bodywork, the horn, traction control, the
+     turbo's blow-off. Checked against recordings of the game on the same scripted runs.
 - **The Quest's panel and immersive mode in one app**: the system's rules for a panel app that starts an immersive
   session (one activity or two, what SDL's Android glue allows) are to be tried early, with milestone 1b.

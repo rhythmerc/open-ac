@@ -16,6 +16,7 @@
 #include "render/math3d.h"
 
 #include <array>
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -107,12 +108,14 @@ private:
     gt3r::render::Vec3 start_pos_, start_fwd_; // the place
     gt3r::render::Vec3 eyes_{0, 1.1f, -0.4f};
     float onboard_pitch_ = 0;
-    double sim_time_ = 0, steer_input_ = 0, throttle_ = 0;
+    double sim_time_ = 0, steer_input_ = 0, throttle_ = 0, brake_ = 0;
     sim::PadSteering pad_steering_;
     size_t texture_bytes_ = 0;
     std::optional<ac::AiLine> line_; // DriveOptions::glide: the line, the speed (m/s) and how far along it the car is
     float glide_ = 0, along_ = 0;
     std::string car_folder_;
+    std::chrono::steady_clock::time_point sound_clock_;
+    bool sound_clock_set_ = false;
     // In this order: the voices stop before the device closes, the device before the mixer it reads goes.
     std::unique_ptr<sound::Mixer> mixer_;
     std::unique_ptr<sound::AudioOutput> output_;

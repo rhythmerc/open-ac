@@ -79,10 +79,25 @@ struct Index {
     struct EventRecord {
         Guid id, master;
         std::vector<Guid> parameters;
+        float doppler = 0;
     };
     std::vector<EventRecord> events;
     std::unordered_map<Guid, Spatializer, GuidHash> spatializers;
+    struct Timeline {
+        Guid event;
+        std::vector<std::pair<Guid, std::array<float, 2>>> placements; // seconds
+        std::vector<std::pair<Guid, float>> regions;                   // a loop region and its start (s)
+    };
+    std::vector<Timeline> timelines;
+    std::unordered_map<Guid, float, GuidHash> region_end; // s
+    struct Envelope {
+        float attack = 0, release = 0, random_pitch = 0;
+    };
+    std::unordered_map<Guid, Envelope, GuidHash> modulated; // by the instrument they shape
 };
+
+// The timeline's positions: frames at 48 kHz.
+constexpr float kTimelineRate = 48000;
 
 // An instrument's INST chunk (123 bytes, the same in wave and multi instruments).
 void read_inst(ByteSpan d, const Chunk& c, Index::InstRecord& r) {
@@ -229,6 +244,41 @@ Index index_bank(const Bank& bank) {
                 s.placements.push_back({Guid::at(d, a.at + 24 * k), {f32(d, a.at + 24 * k + 16), f32(d, a.at + 24 * k + 20)}});
         ix.sheets.push_back(std::move(s));
     });
+    // Timelines: TLNB its GUID, its event's, then five arrays: instruments that loop and instruments that play once
+    // (24 bytes each: GUID, u32 start, u32 length), one not read, loop regions (22 bytes: GUID, u32 start), one not
+    // read. A loop region's end is its transition's (TRNB +32, from the region at +0).
+    each("TMLN", "TLNB", [&](const Chunk& l, const Chunk& c) {
+        Index::Timeline t;
+        t.event = Guid::at(d, c.offset + 16);
+        size_t o = c.offset + 32;
+        const size_t end = c.offset + c.size;
+        for (int k = 0; k < 5 && o + 2 <= end; ++k) {
+            const Array a = array_at(d, o);
+            if (a.end > end) break;
+            for (size_t i = 0; i < a.count; ++i) {
+                const size_t e = a.at + a.size * i;
+                if ((k == 0 || k == 1) && a.size >= 24)
+                    t.placements.push_back({Guid::at(d, e), {float(rd32(d, e + 16)) / kTimelineRate, float(rd32(d, e + 20)) / kTimelineRate}});
+                if (k == 3 && a.size >= 20) t.regions.push_back({Guid::at(d, e), float(rd32(d, e + 16)) / kTimelineRate});
+            }
+            o = a.end;
+        }
+        ix.timelines.push_back(std::move(t));
+        if (const Chunk* trns = l.child("TRNS"))
+            for (const Chunk& tran : trns->children)
+                if (const Chunk* b = tran.child("TRNB"); b && b->size >= 36)
+                    ix.region_end[Guid::at(d, b->offset)] = float(rd32(d, b->offset + 32)) / kTimelineRate;
+    });
+    // Modulators: MODU its GUID, +16 what it shapes, +32 the property (0 volume, 1 pitch), +36 its kind (0 an envelope:
+    // +54 its attack, +66 its release, in seconds; 1 random: +46 how far, semitones).
+    each("MODS", "MODU", [&](const Chunk&, const Chunk& c) {
+        if (c.size < 50) return;
+        const Guid target = Guid::at(d, c.offset + 16);
+        const u32 property = rd32(d, c.offset + 32), kind = rd32(d, c.offset + 36);
+        Index::Envelope& e = ix.modulated[target];
+        if (kind == 0 && property == 0 && c.size >= 70) e.attack = f32(d, c.offset + 54), e.release = f32(d, c.offset + 66);
+        if (kind == 1 && property == 1) e.random_pitch = std::fabs(f32(d, c.offset + 46));
+    });
     each("EVNT", "EVTB", [&](const Chunk&, const Chunk& c) {
         if (c.size < 95) return;
         Index::EventRecord e;
@@ -236,6 +286,8 @@ Index index_bank(const Bank& bank) {
         const Array a = array_at(d, c.offset + 93);
         if (a.size == 16)
             for (size_t k = 0; k < a.count; ++k) e.parameters.push_back(Guid::at(d, a.at + 16 * k));
+        // After the parameters: u32 0, then f32 its Doppler scale in % (0: none).
+        if (a.end + 8 <= c.offset + c.size) e.doppler = f32(d, a.end + 4) / 100;
         ix.events.push_back(std::move(e));
     });
     return ix;
@@ -320,7 +372,7 @@ std::vector<Event> read_events(const Bank& bank) {
     }
     for (const Index::EventRecord& er : ix.events) {
         Event e;
-        e.id = er.id;
+        e.id = er.id, e.doppler = er.doppler;
         for (const Guid& g : er.parameters) {
             const auto p = ix.parameters.find(g);
             Parameter param = p != ix.parameters.end() ? p->second : Parameter{};
@@ -358,6 +410,8 @@ std::vector<Event> read_events(const Bank& bank) {
             inst.autopitch = r->second.has_autopitch ? param_index(r->second.autopitch) : -1;
             inst.bus = bus_index(r->second.bus, bus_index);
             inst.automations = automations_of(ix, g, e);
+            if (const auto m = ix.modulated.find(g); m != ix.modulated.end())
+                inst.attack = m->second.attack, inst.release = m->second.release, inst.random_pitch = m->second.random_pitch;
             e.instruments.push_back(std::move(inst));
             return int(e.instruments.size()) - 1;
         };
@@ -372,12 +426,24 @@ std::vector<Event> read_events(const Bank& bank) {
                 if (i >= 0) e.placements.push_back({i, param_index(s.parameter), range[0], range[1]});
             }
         }
+        for (const Index::Timeline& t : ix.timelines) {
+            if (t.event != er.id) continue;
+            for (const auto& [g, range] : t.placements) {
+                const int i = instrument_index(g);
+                if (i < 0) continue;
+                e.placements.push_back({i, kTimeline, range[0], range[1]});
+                e.timeline_end = std::max(e.timeline_end, range[0] + range[1]);
+            }
+            for (const auto& [g, start] : t.regions)
+                if (const auto end = ix.region_end.find(g); end != ix.region_end.end() && end->second > start)
+                    e.loop = std::array<float, 2>{start, end->second};
+        }
         out.push_back(std::move(e));
     }
     return out;
 }
 
-std::vector<Voice> evaluate(const Event& e, const std::vector<float>& values) {
+std::vector<Voice> evaluate(const Event& e, const std::vector<float>& values, float time) {
     std::vector<Voice> out;
     auto value = [&](int p) { return p >= 0 && size_t(p) < values.size() ? values[size_t(p)] : 0.0f; };
     // Volumes in dB, pitch in semitones and fades (a share) from an object's automations.
@@ -394,7 +460,7 @@ std::vector<Voice> evaluate(const Event& e, const std::vector<float>& values) {
         }
     };
     for (const Event::Placement& p : e.placements) {
-        const float x = value(p.parameter);
+        const float x = p.parameter == kTimeline ? time : value(p.parameter);
         if (x < p.start || x >= p.start + p.length) continue;
         const Instrument& inst = e.instruments[size_t(p.instrument)];
         float db = inst.volume_db, semis = inst.pitch, fade = 1;

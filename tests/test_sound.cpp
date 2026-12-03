@@ -63,6 +63,23 @@ TEST(sound_mixer_uses_a_clips_own_loop) {
     CHECK(std::fabs(out[0] - at(1)) < 1e-4f && std::fabs(out[2 * 3] - at(2)) < 1e-4f && std::fabs(out[2 * 4] - at(3)) < 1e-4f);
 }
 
+TEST(sound_mixer_envelopes) {
+    sound::Mixer m(1000);
+    auto c = std::make_shared<sound::Clip>();
+    c->rate = 1000, c->frames = 4, c->pcm = {16384, 16384, 16384, 16384}; // 0.5 throughout
+    std::vector<float> out(2 * 10);
+    // Rising over 10 ms (10 frames): a tenth more each frame, after the first block's gain ramp.
+    const int id = m.play(c, true, 0, 1, 1, 1, 0.01f);
+    m.mix(out.data(), 1);
+    m.mix(out.data(), 10);
+    CHECK(std::fabs(out[0] - 0.5f * 0.2f) < 1e-4f && std::fabs(out[2 * 4] - 0.5f * 0.6f) < 1e-4f && std::fabs(out[2 * 9] - 0.5f) < 1e-4f);
+    // Released over 5 ms: half way down after 2.5 frames, silent and gone after 5.
+    m.stop(id, 0.005f);
+    m.mix(out.data(), 10);
+    CHECK(std::fabs(out[0] - 0.5f * 0.8f) < 1e-4f && out[2 * 6] == 0);
+    CHECK(!m.playing(id));
+}
+
 TEST(sound_rolloff) {
     fmod::Spatializer s;
     s.min_distance = 6, s.max_distance = 350;
