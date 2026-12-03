@@ -53,6 +53,7 @@ struct ShadowVertexUniforms {
 
 struct MotionVertexUniforms {
     float view_proj[2][16];
+    float last_view_proj[2][16];
     float model[16];
     float last_model[16];
 };
@@ -570,13 +571,15 @@ bool ForwardRenderer::create_motion_pipelines(SDL_GPUTextureFormat color, SDL_GP
 }
 
 void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
-                                  const gr::Mat4& carry, SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth, float y_sign) {
+                                  const Views& last_views, const gr::Mat4& carry, SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth,
+                                  float y_sign) {
     if (!create_motion_pipelines(color, depth)) return;
     const Planes planes[2] = {Planes(views.view_proj[0]), Planes(views.view_proj[1])};
     const gr::Vec3 centre = (views.eye[0] + views.eye[1]) * 0.5f;
     MotionVertexUniforms vu{};
     for (int v = 0; v < 2; ++v)
-        for (int k = 0; k < 16; ++k) vu.view_proj[v][k] = views.view_proj[v].m[size_t(k)];
+        for (int k = 0; k < 16; ++k)
+            vu.view_proj[v][k] = views.view_proj[v].m[size_t(k)], vu.last_view_proj[v][k] = last_views.view_proj[v].m[size_t(k)];
     world_.clear();
     for (int cutout = 0; cutout < 2; ++cutout) {
         SDL_BindGPUGraphicsPipeline(pass, motion_[cutout]);

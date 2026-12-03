@@ -85,13 +85,15 @@ public:
     // Into an open pass on a target like the constructor's (`views.count` its view count).
     void draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
               const Lighting& light, Stats* stats = nullptr);
-    // A headset's space warp: each pixel's motion since the last call (normalized device coordinates, this frame's minus
-    // the last's; y times `y_sign`) and its depth, into an open multiview pass of two views on a `color` target and a
-    // `depth` one (cleared to 0: reversed depth). Opaque and alpha-tested meshes; blended ones (glass) leave what is
-    // behind them. `carry` takes the last call's world into this one's: the views' own frame (the seat) may move, and
-    // a mesh moving along with it has no motion. A mesh not drawn the last call has none either.
+    // A headset's space warp: each pixel's motion since the last call (normalized device coordinates, where it is in
+    // `views` minus where it was in `last_views`, the last frame's; y times `y_sign`) and its depth, into an open
+    // multiview pass of two views on a `color` target and a `depth` one (cleared to 0: reversed depth). Opaque and
+    // alpha-tested meshes; blended ones (glass) leave what is behind them. `carry` takes the last call's world into
+    // the one `last_views` see (identity when they are the last frame's own). A mesh not drawn the last call has
+    // only the views' motion.
     void draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
-                     const gr::Mat4& carry, SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth, float y_sign);
+                     const Views& last_views, const gr::Mat4& carry, SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth,
+                     float y_sign);
     // The track's cascades drawn again at the next draw_shadows (its items changed).
     void invalidate_shadows() { for (bool& d : shadow_frame_.drawn) d = false; }
 

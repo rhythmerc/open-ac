@@ -228,9 +228,16 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
         const bool space_warp = session->space_warp() && views == 2 && opt.shot.empty();
         if (opt.foveation > 0 && !foveated) std::printf("no foveation (the headset, the device or a pass per eye)\n");
         if (opt.space_warp && !space_warp) std::printf("no space warp (the headset or a pass per eye)\n");
-        // Motion vectors' y: down the image unless GT3R_SPACE_WARP_Y_UP=1 (a check of the runtime's convention).
-        const char* y_up = SDL_getenv("GT3R_SPACE_WARP_Y_UP");
-        const float motion_y = y_up && *y_up == '1' ? 1.0f : -1.0f;
+        // Motion vectors: y up the image, as the clip space is (the runtime's convention; GT3R_SPACE_WARP_Y_DOWN=1 flips
+        // it). They hold the head's and the seat's own movement too (the last frame's eyes), unless
+        // GT3R_SPACE_WARP_SCENE_ONLY=1: then only the scene's against the seat, seen from this frame's eyes. (The
+        // variables are checks of those conventions.)
+        const char* y_down = SDL_getenv("GT3R_SPACE_WARP_Y_DOWN");
+        const float motion_y = y_down && *y_down == '1' ? -1.0f : 1.0f;
+        const char* scene_only_env = SDL_getenv("GT3R_SPACE_WARP_SCENE_ONLY");
+        const bool scene_only = scene_only_env && *scene_only_env == '1';
+        render::Views last_views;
+        bool have_last_views = false;
         render::ForwardRenderer fr(*gpu, {format, depth_format, samples, srgb, Uint32(views), foveated}, shadows);
         gr::Mat4 last_seated = scene.world_from_seated();
         if (!fr.valid() || !scene.upload(*gpu) || !depth || (msaa && !color_ms) || (!opt.shot.empty() && !shot_target)) {
@@ -347,15 +354,19 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     md.stencil_load_op = SDL_GPU_LOADOP_CLEAR;
                     md.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
                     if (SDL_GPURenderPass* pass = SDL_BeginGPURenderPassWithViews(cmd, &mt, 1, &md, 2)) {
-                        // The seat's move since the last frame, carried into the motion: the cockpit has none.
-                        fr.draw_motion(cmd, pass, scene.items(), both, world_from_seated * gr::inverse(last_seated), warp.motion_format,
-                                       warp.depth_format, motion_y);
+                        if (scene_only)
+                            fr.draw_motion(cmd, pass, scene.items(), both, both, world_from_seated * gr::inverse(last_seated),
+                                           warp.motion_format, warp.depth_format, motion_y);
+                        else
+                            fr.draw_motion(cmd, pass, scene.items(), both, have_last_views ? last_views : both, gr::Mat4{},
+                                           warp.motion_format, warp.depth_format, motion_y);
                         SDL_EndGPURenderPass(pass);
                     } else {
                         std::fprintf(stderr, "space warp's pass: %s\n", SDL_GetError());
                     }
                 }
                 last_seated = world_from_seated;
+                last_views = both, have_last_views = true;
                 const bool timed = opt.gpu_time && frame % 10 == 5;
                 if (timed) {
                     const Uint64 t1 = SDL_GetTicksNS();
