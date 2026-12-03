@@ -21,6 +21,20 @@ revisited-engine (submodule)   platform, input (pads, wheels, force feedback), S
 - **Content** is read where the player keeps it (`content/cars`, `content/tracks`); what we derive (simplified models,
   converted pictures) is cached in the app's own folder, never shipped.
 
+## The app
+
+Two parts, one app:
+
+- **The manager**: a flat app for everything before driving. It finds the cars and tracks in the install and the mods
+  folder, installs, updates and removes mods (archives, folders), shows each car's and track's details and skins, and
+  sets up a session (mode, car, skin, track and layout, conditions, opponents, online). Our own design, made for
+  a pointer and touch as much as a mouse. On a Quest it is a **panel** in the headset's home (a 2D Android window,
+  the app's launcher); on a PC, the app's window.
+- **The drive**: the immersive part, started from the manager with the session it set up. On a Quest the app turns
+  immersive (OpenXR) and back to the panel when the session ends; on a PC the same window, flat or in a headset.
+
+There are no in-game menus beyond what driving needs (pause, restart, back to the manager).
+
 ## Rendering
 
 The engine's renderer today (`render/view3d`) draws GT3's materials: the PS2's blending rules, an offscreen picture
@@ -35,10 +49,12 @@ and an extra pass per picture. open-ac gets a **forward renderer** in the engine
 - level of detail by distance (the cars' `lods.ini`, tracks simplified ahead of time to a triangle budget), frustum and
   occlusion culling.
 
-**The spike (first):** can SDL's GPU API draw both eyes in one pass on the Quest? SDL_GPU exposes no multiview today;
-the choices are (a) a layered render target with the layer chosen in the vertex shader (needs the device's
-`shaderOutputLayer`), (b) an addition to SDL_GPU for Vulkan's multiview, (c) a renderer of our own on Vulkan or OpenGL
-ES (`OVR_multiview2`) beside SDL_GPU. Measured on the headset: a scene of the CR-V's size drawn per eye vs. both eyes
+**The spike (first):** can SDL's GPU API draw both eyes in one pass on the Quest? SDL_GPU (the engine's pinned
+commit) exposes no multiview: a color target is one layer of a texture and its framebuffers have one layer. Its XR
+swapchains can be 2-layer arrays (`arraySize` 2 makes a 2D array texture). The choices are (a) an addition to SDL_GPU's
+Vulkan backend for multiview (a view mask on the render pass, a 2-layer target; the engine already carries SDL patches,
+`cmake/patches`), (b) a layered target with the layer chosen in the vertex shader (also needs 2-layer framebuffers, and
+the device's `shaderOutputLayer`), (c) a renderer of our own on Vulkan or OpenGL ES (`OVR_multiview2`) beside SDL_GPU. Measured on the headset: a scene of the CR-V's size drawn per eye vs. both eyes
 at once.
 
 ## Milestones
@@ -47,11 +63,12 @@ at once.
 |---|---|---|
 | 0 | The repositories; Assetto Corsa's car files read (data packs, models, pictures, text files, instruments); a model viewer | ✅ |
 | 1 | The multiview spike on the Quest; the forward renderer's first pass (opaque, textured, one light) in the viewer, desktop and headset | |
+| 1b | The manager: the install and mods folder found, cars and tracks listed with their pictures, a session chosen and started; the Quest's panel and the switch to immersive and back | |
 | 2 | Tracks: `models.ini`, the track's `.kn5` files, `surfaces.ini`, the AI line and pit boxes; a track in the viewer | |
 | 3 | A car driven on a track: the road's surfaces, a first car model (engine, gears, a tire curve from `tyres.ini`), a chase and in-car view | |
 | 4 | The headset: the seat at the car's eyes, the cabin simplified for the eye, its instruments, the steering wheel, controllers and wheels | |
 | 5 | The car simulation proper: suspension geometry, the tire model, aero, drivetrain, from the car's data | |
-| 6 | Sound, menus (cars and tracks found in the install), AI cars, online races | |
+| 6 | Sound, mod installs and updates in the manager, AI cars, online races | |
 
 ## Risks
 
@@ -62,3 +79,5 @@ at once.
 - **Physics**: the long pole. Cars drive by numbers made for one simulation; ours reads the same numbers, so cars will
   not drive the same until the model is close.
 - **Sound**: cars' sounds are in FMOD banks (`sfx/*.bank`).
+- **The Quest's panel and immersive mode in one app**: the system's rules for a panel app that starts an immersive
+  session (one activity or two, what SDL's Android glue allows) are to be tried early, with milestone 1b.

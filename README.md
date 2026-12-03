@@ -4,6 +4,8 @@ An open racing simulator for Assetto Corsa's cars and tracks, made for standalon
 PCs. It reads the cars and tracks from the player's own Assetto Corsa install and mods; none of them are part of this
 project.
 
+A flat manager (mods, cars, tracks, sessions; a panel on the Quest) starts the drive, in a headset or on a screen.
+
 Status: the beginning. A viewer of Assetto Corsa models runs; the plan is [docs/PLAN.md](docs/PLAN.md).
 
 ## Building
