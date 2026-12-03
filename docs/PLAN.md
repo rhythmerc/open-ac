@@ -70,6 +70,7 @@ and stands in view, the heaviest place found so far):
 | Drawn | GPU ms | fps |
 |---|---|---|
 | 72 Hz, 2x MSAA (the default) | 10.7 | 72 |
+| the same with the weather's sky, its reflections and fog | 10.5 | 72 |
 | 72 Hz, 2x MSAA, foveation 3 | 10.3 | 72 |
 | space warp (36 a second, the headset making the frames between), 4x MSAA, eyes at 1.25 (2100x2200) | 18.9 | 36 |
 
