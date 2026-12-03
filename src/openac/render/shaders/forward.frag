@@ -135,13 +135,7 @@ void main() {
     mediump vec3 v = normalize(v_to_eye);
     mediump float lambert = max(dot(n, sun.xyz), 0.0);
     mediump vec3 h = normalize(sun.xyz + v);
-    // The highlight is widened by the normal's change across the pixel (as a rougher surface's: a fine curve's or a
-    // far car's highlight would otherwise flicker from pixel to pixel), its peak lowered to keep its light (a Blinn-Phong
-    // lobe's light goes with 8 / (exponent + 8)).
-    const mediump vec3 dn = fwidth(n);
-    const mediump float e = max(material.w, 1.0);
-    const mediump float e_seen = max(2.0 / min(2.0 / (e + 2.0) + min(0.5 * dot(dn, dn), 0.18), 1.0) - 2.0, 1.0);
-    mediump float spec = lambert > 0.0 ? pow(max(dot(n, h), 0.0), e_seen) * ((e_seen + 8.0) / (e + 8.0)) : 0.0;
+    mediump float spec = lambert > 0.0 ? pow(max(dot(n, h), 0.0), max(material.w, 1.0)) : 0.0;
     mediump float sunlit = lambert > 0.0 ? sunlight(n, lambert) * sun.w : 0.0;
     const mediump vec3 sun_light = sun_color.rgb * sunlit;
     mediump vec3 lit = base * (ambient.rgb * (material.x * ambient_seen) + sun_light * (material.y * lambert)) + sun_light * (material.z * shine * spec) +
