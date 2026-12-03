@@ -13,6 +13,7 @@ struct SceneOptions {
     std::string track;  // a track's folder (content/tracks/<name>)
     std::string layout; // its layout (empty: the first)
     std::string car;    // a car's folder (content/cars/<name>); empty: none
+    std::string skin;   // its skin (skins/<name>); empty: the first by name
     std::string place = "AC_START_0";
     int msaa = 4;
     std::string shot;

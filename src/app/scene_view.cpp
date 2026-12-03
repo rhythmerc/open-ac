@@ -14,6 +14,8 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cctype>
+#include <map>
 #include <cmath>
 #include <cstdio>
 #include <future>
@@ -52,7 +54,29 @@ struct Loaded {
     std::string error;
 };
 
-Loaded load_kn5(const std::string& path, std::array<float, 3> position) {
+// A skin folder's pictures by lower-case file name.
+std::map<std::string, gt3r::Bytes> skin_pictures(const std::string& car, std::string skin, std::string& chosen) {
+    std::map<std::string, gt3r::Bytes> out;
+    const std::string dir = car + "/skins";
+    if (skin.empty()) {
+        std::vector<std::string> names;
+        for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(dir))
+            if (e.dir) names.push_back(e.name);
+        std::sort(names.begin(), names.end());
+        if (!names.empty()) skin = names.front();
+    }
+    chosen = skin;
+    if (skin.empty()) return out;
+    for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(dir + "/" + skin)) {
+        if (e.dir) continue;
+        std::string low = e.name;
+        for (char& c : low) c = char(std::tolower(static_cast<unsigned char>(c)));
+        if (auto bytes = gt3r::read_host_file(dir + "/" + skin + "/" + e.name)) out[low] = std::move(*bytes);
+    }
+    return out;
+}
+
+Loaded load_kn5(const std::string& path, std::array<float, 3> position, const std::map<std::string, gt3r::Bytes>* replace = nullptr) {
     Loaded l;
     l.name = base_name(path);
     l.position = position;
@@ -66,6 +90,7 @@ Loaded load_kn5(const std::string& path, std::array<float, 3> position) {
         l.places = ac::track_places(kn5);
         ac::Kn5ModelOptions opt;
         opt.max_picture = 4096;
+        opt.replace = replace;
         l.model = ac::kn5_model(kn5, opt, l.notes);
     } catch (const std::exception& e) {
         l.error = e.what();
@@ -94,7 +119,8 @@ int run_scene(const SceneOptions& opt) {
         std::printf("track %s%s%s: %zu models\n", base_name(opt.track).c_str(), layout->layout.empty() ? "" : " / ",
                     layout->layout.c_str(), layout->models.size());
         for (const ac::TrackLayout::Model& m : layout->models)
-            jobs.push_back(std::async(std::launch::async, load_kn5, layout->root + "/" + m.file, m.position));
+            jobs.push_back(std::async(std::launch::async, load_kn5, layout->root + "/" + m.file, m.position,
+                                      static_cast<const std::map<std::string, gt3r::Bytes>*>(nullptr)));
     }
     const std::string car_file = opt.car.empty() ? std::string() : car_model_file(opt.car);
     if (!opt.car.empty() && car_file.empty()) {
@@ -102,7 +128,12 @@ int run_scene(const SceneOptions& opt) {
         return 1;
     }
     std::optional<std::future<Loaded>> car_job;
-    if (!car_file.empty()) car_job = std::async(std::launch::async, load_kn5, car_file, std::array<float, 3>{});
+    std::string skin;
+    const std::map<std::string, gt3r::Bytes> skin_files = car_file.empty() ? std::map<std::string, gt3r::Bytes>{} : skin_pictures(opt.car, opt.skin, skin);
+    if (!car_file.empty()) {
+        std::printf("car %s, skin %s\n", base_name(opt.car).c_str(), skin.empty() ? "(none)" : skin.c_str());
+        car_job = std::async(std::launch::async, load_kn5, car_file, std::array<float, 3>{}, &skin_files);
+    }
     std::vector<Loaded> track;
     for (auto& j : jobs) track.push_back(j.get());
     std::optional<Loaded> car;
@@ -249,6 +280,7 @@ int run_scene(const SceneOptions& opt) {
             if (w != tw || h != th) {
                 release_targets();
                 frame_tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_TARGET, w, h);
+                if (frame_tex) SDL_SetTextureBlendMode(frame_tex, SDL_BLENDMODE_NONE);
                 SDL_GPUTextureCreateInfo ci{};
                 ci.type = SDL_GPU_TEXTURETYPE_2D;
                 ci.width = Uint32(w), ci.height = Uint32(h), ci.layer_count_or_depth = 1, ci.num_levels = 1;

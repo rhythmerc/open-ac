@@ -6,6 +6,7 @@
 #include "openac/formats/ac/kn5.h"
 #include "scene/model.h"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -14,6 +15,8 @@ namespace openac::ac {
 struct Kn5ModelOptions {
     u32 max_picture = 2048;        // textures halved until neither side is over this
     const std::vector<bool>* take = nullptr; // the nodes to take (Kn5::nodes' order); null: all active ones
+    // Pictures that replace the model's own of the same file name (a skin's folder), by lower-case name.
+    const std::map<std::string, Bytes>* replace = nullptr;
 };
 
 // `notes` gets a line for each part left out (skinned meshes, pictures that cannot be read).

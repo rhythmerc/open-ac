@@ -100,6 +100,7 @@ int main(int argc, char** argv) {
         else if (a == "--track" && i + 1 < argc) scene.track = argv[++i];
         else if (a == "--layout" && i + 1 < argc) scene.layout = argv[++i];
         else if (a == "--car" && i + 1 < argc) scene.car = argv[++i];
+        else if (a == "--skin" && i + 1 < argc) scene.skin = argv[++i];
         else if (a == "--place" && i + 1 < argc) scene.place = argv[++i];
         else if (a == "--cam" && i + 1 < argc) scene.camera = vec3(argv[++i]);
         else if (a == "--look" && i + 1 < argc) scene.look_at = vec3(argv[++i]);
