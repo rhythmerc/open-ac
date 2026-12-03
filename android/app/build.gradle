@@ -1,0 +1,80 @@
+plugins {
+    id 'com.android.application'
+}
+
+// open-ac for Meta Quest (android/README.md): the app as libmain.so with OpenXR (GT3R_XR), on SDL's development branch
+// with the engine's patches (fetch-sdl.sh), arm64 only, hosted by SDL's activity.
+
+def sdlDir = file(project.findProperty('SDL_XR_DIR') ?: "${rootDir}/third_party/SDL-xr")
+if (!file("${sdlDir}/android-project").exists()) {
+    throw new GradleException("SDL3 source not found at ${sdlDir}. Run android/fetch-sdl.sh first.")
+}
+if (!file("${rootDir}/../engine/revisited-engine/CMakeLists.txt").exists()) {
+    throw new GradleException("The engine is missing. Run: git submodule update --init --recursive")
+}
+
+// The version comes from the top-level CMakeLists.txt (project(OpenAC VERSION x.y.z)): versionName "x.y.z",
+// versionCode x*10000 + y*100 + z.
+def openacVersion = {
+    def m = file('../../CMakeLists.txt').text =~ /project\(OpenAC VERSION (\d+)\.(\d+)\.(\d+)/
+    if (!m.find()) throw new GradleException('No project(OpenAC VERSION x.y.z) in CMakeLists.txt')
+    return [m.group(1) as int, m.group(2) as int, m.group(3) as int]
+}()
+
+android {
+    namespace 'org.openac.app'
+    compileSdk 35
+    ndkVersion '27.0.12077973'
+
+    defaultConfig {
+        applicationId 'org.openac.app'
+        minSdk 29
+        targetSdk 32
+        versionCode openacVersion[0] * 10000 + openacVersion[1] * 100 + openacVersion[2]
+        versionName openacVersion.join('.')
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_STL=c++_static',
+                          "-DFETCHCONTENT_SOURCE_DIR_SDL3=${sdlDir}",
+                          '-DOPENAC_BUILD_TESTS=OFF',
+                          '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
+                          '-DGT3R_XR=ON'
+                targets 'main'
+                abiFilters 'arm64-v8a'
+            }
+        }
+        // (the OpenXR loader package brings every ABI; the Quest is arm64)
+        ndk { abiFilters 'arm64-v8a' }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path file('../../CMakeLists.txt')
+            version '3.22.1+'
+        }
+    }
+
+    sourceSets.main.java.srcDirs += ["${sdlDir}/android-project/app/src/main/java"]
+
+    buildTypes {
+        // Unoptimized native code is far too slow to drive: debug APKs build it optimized, with debug info.
+        debug {
+            externalNativeBuild {
+                cmake {
+                    arguments '-DCMAKE_BUILD_TYPE=RelWithDebInfo'
+                }
+            }
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+    lint {
+        abortOnError false
+    }
+}
+
+dependencies {
+    // The Khronos OpenXR loader (libopenxr_loader.so), which SDL opens on the Quest.
+    implementation 'org.khronos.openxr:openxr_loader_for_android:1.1.65'
+}

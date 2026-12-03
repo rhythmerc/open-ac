@@ -140,9 +140,12 @@ Picture decode_dds(ByteSpan d) {
         }
         throw FormatError("dds: format " + f + " is not read");
     }
+    // Uncompressed texels of 8 to 32 bits, each lane by its mask; a luminance picture (flag 0x20000) has its one lane
+    // in the red mask, shown as gray.
     const u32 bits = rd32(d, 88);
-    if (bits != 32 && bits != 24) throw FormatError("dds: " + std::to_string(bits) + "-bit texels are not read");
-    const u32 rm = rd32(d, 92), gm = rd32(d, 96), bm = rd32(d, 100), am = (pf_flags & 1) ? rd32(d, 104) : 0;
+    if (bits != 8 && bits != 16 && bits != 24 && bits != 32) throw FormatError("dds: " + std::to_string(bits) + "-bit texels are not read");
+    const bool luminance = (pf_flags & 0x20000) != 0;
+    const u32 rm = rd32(d, 92), gm = luminance ? rm : rd32(d, 96), bm = luminance ? rm : rd32(d, 100), am = (pf_flags & 1) ? rd32(d, 104) : 0;
     const size_t step = bits / 8;
     if (128 + size_t(w) * h * step > d.size()) throw FormatError("dds: cut short");
     Picture p;
@@ -150,7 +153,8 @@ Picture decode_dds(ByteSpan d) {
     p.rgba.resize(size_t(w) * h);
     for (size_t i = 0; i < p.rgba.size(); ++i) {
         const u8* t = d.data() + 128 + i * step;
-        const u32 texel = t[0] | t[1] << 8 | t[2] << 16 | (step == 4 ? u32(t[3]) << 24 : 0);
+        u32 texel = 0;
+        for (size_t k = 0; k < step; ++k) texel |= u32(t[k]) << (8 * k);
         p.rgba[i] = pack(lane(texel, rm), lane(texel, gm), lane(texel, bm), lane(texel, am));
     }
     return p;

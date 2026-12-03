@@ -24,3 +24,9 @@ dist/
 # Signing keys
 *.jks
 *.keystore
+
+# The Android build: SDL fetched by android/fetch-sdl.sh, the SDK path
+android/third_party/
+android/build/
+android/app/.cxx/
+android/local.properties

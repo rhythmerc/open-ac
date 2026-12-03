@@ -2,6 +2,8 @@
 
 #if GT3R_XR
 
+#include "drive.h"
+#include "drive_input.h"
 #include "openac/render/forward.h"
 
 #include "base/file.h"
@@ -84,9 +86,99 @@ bool write_eyes(SDL_GPUDevice* device, SDL_GPUTexture* t, SDL_GPUTextureFormat f
     return ok;
 }
 
-} // namespace
+// What a headset shows: the items each frame, lit, from a seated space placed in the world.
+struct HeadsetScene {
+    virtual ~HeadsetScene() = default;
+    virtual bool upload(gr::GpuContext& gpu) = 0;
+    virtual void release() = 0; // before the device goes
+    virtual void event(const SDL_Event&, gt3r::xr::Session&) {}
+    // Before the frame is drawn: `dt` seconds since the last.
+    virtual void update(double dt) = 0;
+    virtual const std::vector<render::ForwardRenderer::Item>& items() const = 0;
+    virtual const render::Lighting& lighting() const = 0;
+    virtual gr::Mat4 world_from_seated() const = 0;
+    virtual float near_plane() const { return 0.05f; }
+    virtual void configure(gt3r::xr::Settings&) const {}
+    // The panel over the eyes (the 2D renderer's target is the canvas, cleared); false leaves it clear.
+    virtual bool hud(SDL_Renderer*, int, int, const std::string&) { return false; }
+};
 
-int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& opt) {
+// The model viewer: standing off the model's front corner, eyes 1.25 m up, facing its middle; copies in a grid behind.
+struct ModelScene : HeadsetScene {
+    const gt3r::scene::Model& model;
+    int copies;
+    std::unique_ptr<gr::GpuModel> gm;
+    std::vector<render::ForwardRenderer::Item> list;
+    render::Lighting light;
+    gr::Mat4 seat;
+    ModelScene(const gt3r::scene::Model& m, int n) : model(m), copies(std::max(n, 1)) {
+        const gr::Vec3 lo{model.bounds_min[0], model.bounds_min[1], model.bounds_min[2]};
+        const gr::Vec3 hi{model.bounds_max[0], model.bounds_max[1], model.bounds_max[2]};
+        const gr::Vec3 mid = (lo + hi) * 0.5f;
+        const gr::Vec3 stand{mid.x + 2.4f, lo.y + 1.25f, mid.z + 2.8f};
+        seat = gr::translate(stand) * gr::rotate_y(std::atan2(-(mid.x - stand.x), -(mid.z - stand.z)));
+    }
+    bool upload(gr::GpuContext& gpu) override {
+        gm = std::make_unique<gr::GpuModel>(gpu, model);
+        // Copies: a grid behind the first, 2.6 m apart sideways and 5.5 m back.
+        for (int i = 0; i < copies; ++i)
+            list.push_back({gm.get(), gr::translate({float(i % 5 - (i % 5 > 2 ? 5 : 0)) * 2.6f, 0, -float(i / 5) * 5.5f})});
+        return gm->valid();
+    }
+    void release() override { list.clear(), gm.reset(); }
+    void update(double) override {}
+    const std::vector<render::ForwardRenderer::Item>& items() const override { return list; }
+    const render::Lighting& lighting() const override { return light; }
+    gr::Mat4 world_from_seated() const override { return seat; }
+};
+
+// The drive from the driver's seat.
+struct DriveScene : HeadsetScene {
+    Drive& drive;
+    const HeadsetOptions& opt;
+    DriveInput input;
+    gt3r::xr::Session* session = nullptr;
+    explicit DriveScene(Drive& d, const HeadsetOptions& o) : drive(d), opt(o) {}
+    bool upload(gr::GpuContext& gpu) override { return drive.upload(gpu); }
+    void release() override { drive.release_gpu(); }
+    void event(const SDL_Event& e, gt3r::xr::Session& s) override {
+        const DriveInput::Action a = input.event(e);
+        if (a == DriveInput::Reset) drive.reset();
+        if (a == DriveInput::Recenter) s.recenter();
+    }
+    void update(double dt) override {
+        sim::Controls c = input.controls(dt, true);
+        c.throttle = std::max(c.throttle, opt.throttle);
+        if (opt.steer != 0) c.steer = opt.steer;
+        drive.advance(c, std::min(dt, 0.1));
+    }
+    const std::vector<render::ForwardRenderer::Item>& items() const override { return drive.items(); }
+    const render::Lighting& lighting() const override { return drive.lighting(); }
+    // The seated space (-z ahead, x right) at the eyes (z ahead, x to the car's left): turned half a turn.
+    gr::Mat4 world_from_seated() const override { return drive.eyes() * gr::rotate_y(3.14159265f); }
+    float near_plane() const override { return 0.02f; }
+    // Both grips held turn the controllers like the car's own wheel: lock to lock, its STEER_LOCK each way.
+    void configure(gt3r::xr::Settings& s) const override {
+        s.wheel = true;
+        if (const sim::CarSim* p = drive.physics()) s.wheel_degrees = int(std::lround(2 * p->spec().steer_lock));
+    }
+    bool hud(SDL_Renderer* r, int w, int h, const std::string& timing) override {
+        if (!opt.hud) return false;
+        // Below the middle of the panel (which hangs just below the eyes): over the dashboard.
+        const std::string line = drive.status_line();
+        const float scale = 3.0f;
+        SDL_SetRenderScale(r, scale, scale);
+        SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+        const float y = float(h) * 0.72f / scale;
+        SDL_RenderDebugText(r, (float(w) / scale - 8.0f * float(line.size())) * 0.5f, y, line.c_str());
+        SDL_SetRenderDrawColor(r, 180, 220, 255, 255);
+        SDL_RenderDebugText(r, (float(w) / scale - 8.0f * float(timing.size())) * 0.5f, y + 12, timing.c_str());
+        SDL_SetRenderScale(r, 1, 1);
+        return true;
+    }
+};
+
+int run(HeadsetScene& scene, const HeadsetOptions& opt) {
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
@@ -100,8 +192,12 @@ int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& opt) {
         std::fprintf(stderr, "no headset (%s)\n", SDL_GetError());
         return 1;
     }
+    gt3r::xr::Settings settings;
+    settings.refresh_hz = opt.refresh_hz;
+    settings.eye_scale = opt.eye_scale;
+    scene.configure(settings);
     std::unique_ptr<gt3r::xr::Session> session =
-        gt3r::xr::Session::create(gpu->device(), gpu->renderer2d(), gpu->xr_request(), gt3r::xr::Settings{});
+        gt3r::xr::Session::create(gpu->device(), gpu->renderer2d(), gpu->xr_request(), settings);
     if (!session) {
         std::fprintf(stderr, "no VR session\n");
         return 1;
@@ -126,55 +222,63 @@ int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& opt) {
         render::ShadowOptions shadows;
         if (!opt.shadows) shadows.size = 0;
         render::ForwardRenderer fr(*gpu, {format, depth_format, samples, srgb, Uint32(views)}, shadows);
-        gr::GpuModel gm(*gpu, model);
-        if (!fr.valid() || !gm.valid() || !depth || (msaa && !color_ms) || (!opt.shot.empty() && !shot_target)) {
+        if (!fr.valid() || !scene.upload(*gpu) || !depth || (msaa && !color_ms) || (!opt.shot.empty() && !shot_target)) {
             std::fprintf(stderr, "the renderer cannot start: %s\n", SDL_GetError());
+            scene.release();
             return 1;
         }
-        std::printf("eyes %dx%d, %d samples, %s, format %d\n", w, h, int(1 << int(samples)), views == 2 ? "multiview (one pass)" : "a pass per eye",
-                    int(format));
+        std::printf("eyes %dx%d, %d samples, %s, format %d, %.0f Hz, %s\n", w, h, int(1 << int(samples)),
+                    views == 2 ? "multiview (one pass)" : "a pass per eye", int(format), 1.0 / session->frame_interval(),
+                    opt.shadows ? "shadows" : "no shadows");
 
-        // The viewer stands off the model's front corner, eyes 1.25 m up, facing its middle.
-        const gr::Vec3 lo{model.bounds_min[0], model.bounds_min[1], model.bounds_min[2]};
-        const gr::Vec3 hi{model.bounds_max[0], model.bounds_max[1], model.bounds_max[2]};
-        const gr::Vec3 mid = (lo + hi) * 0.5f;
-        const gr::Vec3 stand{mid.x + 2.4f, lo.y + 1.25f, mid.z + 2.8f};
-        const float yaw = std::atan2(-(mid.x - stand.x), -(mid.z - stand.z));
-        const gr::Mat4 world_from_seated = gr::translate(stand) * gr::rotate_y(yaw);
-        // Copies: a grid behind the first, 2.6 m apart sideways and 5.5 m back.
-        std::vector<render::ForwardRenderer::Item> items;
-        for (int i = 0; i < std::max(opt.copies, 1); ++i)
-            items.push_back({&gm, gr::translate({float(i % 5 - (i % 5 > 2 ? 5 : 0)) * 2.6f, 0, -float(i / 5) * 5.5f})});
-        const render::Lighting light;
-
+        // Timings: over the whole run (printed at the end) and over the last 5 seconds (logged, and on the panel).
         double cpu_ms = 0, gpu_ms = 0;
         int cpu_frames = 0, gpu_frames = 0, drawn = 0, draws = 0;
+        struct Window {
+            double update = 0, record = 0, frame = 0;
+            int frames = 0, late = 0;
+        } win;
+        std::string timing = "";
+        Uint64 last_frame = 0, window_start = SDL_GetTicksNS();
         SDL_Renderer* r = gpu->renderer2d();
         for (int frame = 0;; ++frame) {
-            for (SDL_Event e; SDL_PollEvent(&e);) {
-            }
+            for (SDL_Event e; SDL_PollEvent(&e);) scene.event(e, *session);
             session->poll();
             if (session->exit_requested()) break;
             if (!session->begin_frame()) {
                 SDL_Delay(5);
                 continue;
             }
+            const Uint64 began = SDL_GetTicksNS();
+            const double interval = session->frame_interval();
+            if (last_frame) {
+                const double since = double(began - last_frame) / 1e9;
+                win.frame += since, ++win.frames;
+                if (since > interval * 1.5) ++win.late;
+            }
+            last_frame = began;
+            session->update_input(interval, false);
             const bool shooting = shot_target && drawn == opt.shot_frame;
+            // A picture's frames advance by the display's interval whatever the time taken.
+            scene.update(interval);
+            const Uint64 updated = SDL_GetTicksNS();
+            win.update += double(updated - began) / 1e6;
             SDL_GPUTexture* target = nullptr;
             if (session->eyes_valid()) target = shooting ? shot_target : session->eye_array();
             if (target) {
+                const gr::Mat4 world_from_seated = scene.world_from_seated();
                 render::Views both;
                 for (int i = 0; i < 2; ++i) {
                     const gt3r::xr::Eye& eye = session->eye(i);
                     const gr::Mat4 eye_world = world_from_seated * eye.pose.matrix();
-                    both.view_proj[i] = eye.projection(0.05f, 400.0f) * gr::inverse(eye_world);
+                    both.view_proj[i] = eye.projection(scene.near_plane(), 5000.0f) * gr::inverse(eye_world);
                     both.eye[i] = eye_world.transform_point({0, 0, 0});
                 }
                 both.count = 2;
                 const Uint64 t0 = SDL_GetTicksNS();
                 SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
                 render::ForwardRenderer::Stats stats;
-                fr.draw_shadows(cmd, items, both, light, &stats); // once for both eyes, whichever way they are drawn
+                fr.draw_shadows(cmd, scene.items(), both, scene.lighting(), &stats); // once for both eyes, whichever way they are drawn
                 for (int pass_eye = 0; pass_eye < (views == 2 ? 1 : 2); ++pass_eye) {
                     SDL_GPUColorTargetInfo ct{};
                     ct.texture = msaa ? color_ms : target;
@@ -205,7 +309,7 @@ int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& opt) {
                         this_pass.eye[0] = both.eye[pass_eye];
                         this_pass.count = 1;
                     }
-                    fr.draw(cmd, pass, items, this_pass, light, &stats);
+                    fr.draw(cmd, pass, scene.items(), this_pass, scene.lighting(), &stats);
                     SDL_EndGPURenderPass(pass);
                 }
                 const bool timed = opt.gpu_time && frame % 10 == 5;
@@ -216,9 +320,11 @@ int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& opt) {
                     SDL_ReleaseGPUFence(device, fence);
                     gpu_ms += double(SDL_GetTicksNS() - t1) / 1e6, ++gpu_frames;
                     cpu_ms += double(t1 - t0) / 1e6, ++cpu_frames;
+                    win.record += double(t1 - t0) / 1e6;
                 } else {
                     SDL_SubmitGPUCommandBuffer(cmd);
-                    cpu_ms += double(SDL_GetTicksNS() - t0) / 1e6, ++cpu_frames;
+                    const double ms = double(SDL_GetTicksNS() - t0) / 1e6;
+                    cpu_ms += ms, ++cpu_frames, win.record += ms;
                 }
                 draws = stats.draws;
                 if (shooting) {
@@ -231,27 +337,52 @@ int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& opt) {
                 }
                 ++drawn;
             }
-            // The canvas (the HUD panel over the eyes) left transparent.
+            if (began - window_start >= 5000000000ull && win.frames > 0) {
+                const double n = win.frames;
+                char line[200];
+                std::snprintf(line, sizeof line, "%.0f fps (%.0f Hz), %d late; update %.2f ms, record %.2f ms, %d draws", n / win.frame,
+                              1.0 / interval, win.late, win.update / n, win.record / n, draws);
+                SDL_Log("headset: %s", line);
+                std::snprintf(line, sizeof line, "%.0f fps  update %.1f ms  record %.1f ms", n / win.frame, win.update / n, win.record / n);
+                timing = line;
+                win = {};
+                window_start = began;
+            }
+            // The canvas: the panel over the eyes, transparent but for the scene's numbers.
             SDL_SetRenderTarget(r, session->canvas());
             SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
             SDL_RenderClear(r);
+            scene.hud(r, session->canvas_width(), session->canvas_height(), timing);
             SDL_SetRenderTarget(r, nullptr);
             SDL_RenderPresent(r);
             gpu->frame_presented();
             session->end_frame();
             if (status != 0 || (opt.frames > 0 && drawn >= opt.frames)) break;
         }
-        std::printf("%d frames drawn, %d draws a frame (%d copies): recording %.3f ms a frame", drawn, draws, int(items.size()),
-                    cpu_frames ? cpu_ms / cpu_frames : 0.0);
+        std::printf("%d frames drawn, %d draws a frame: recording %.3f ms a frame", drawn, draws, cpu_frames ? cpu_ms / cpu_frames : 0.0);
         if (gpu_frames) std::printf(", GPU %.3f ms (submit to done, %d frames)", gpu_ms / gpu_frames, gpu_frames);
         std::printf("\n");
         SDL_WaitForGPUIdle(device);
+        scene.release();
     }
     if (color_ms) SDL_ReleaseGPUTexture(device, color_ms);
     if (depth) SDL_ReleaseGPUTexture(device, depth);
     if (shot_target) SDL_ReleaseGPUTexture(device, shot_target);
-    session.reset();
-    gpu.reset();
+    return status;
+}
+
+} // namespace
+
+int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& opt) {
+    ModelScene scene(model, opt.copies);
+    const int status = run(scene, opt);
+    SDL_Quit();
+    return status;
+}
+
+int run_headset_drive(Drive& drive, const HeadsetOptions& opt) {
+    DriveScene scene(drive, opt);
+    const int status = run(scene, opt);
     SDL_Quit();
     return status;
 }
@@ -265,6 +396,11 @@ int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& opt) {
 namespace openac::app {
 
 int run_headset(const gt3r::scene::Model&, const HeadsetOptions&) {
+    std::fprintf(stderr, "this build has no VR (configure with -DGT3R_XR=ON)\n");
+    return 1;
+}
+
+int run_headset_drive(Drive&, const HeadsetOptions&) {
     std::fprintf(stderr, "this build has no VR (configure with -DGT3R_XR=ON)\n");
     return 1;
 }

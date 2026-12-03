@@ -1,13 +1,20 @@
 #pragma once
-// The model in a VR headset (builds with GT3R_XR): the multiview spike's harness. The eyes are drawn straight into the
-// headset's image of two layers (xr::Session::eye_array), both in one pass (views 2) or one pass per eye (views 1),
-// and the frame's timings printed at the end.
+// A VR headset (builds with GT3R_XR). The eyes are drawn straight into the headset's image of two layers
+// (xr::Session::eye_array), both in one pass (views 2, multiview) or one pass per eye (views 1).
+//
+// - run_headset: a model, standing beside it (the multiview spike's harness), its frame timings printed at the end.
+// - run_headset_drive: the drive (drive.h) from the driver's seat: the seat at the car's DRIVEREYES, the head's own
+//   movement on top; the controllers (or any pad) drive as docs/DRIVING.md says, both grips held turning them like the
+//   car's steering wheel (its STEER_LOCK each way, so the wheel in the car follows the hands). A small panel over the dashboard
+//   shows the speed, gear and rpm and the frame's times; the times are logged every 5 seconds.
 
 #include "scene/model.h"
 
 #include <string>
 
 namespace openac::app {
+
+class Drive;
 
 struct HeadsetOptions {
     int views = 2;          // 2: multiview, one pass; 1: a pass per eye
@@ -16,11 +23,16 @@ struct HeadsetOptions {
     int copies = 1;         // the model drawn this many times (a heavier scene)
     bool gpu_time = false;  // every 10th frame waits for the GPU and times its work (stalls that frame)
     bool shadows = true;    // the sun's shadows (their maps drawn once a frame for both eyes)
+    bool hud = true;        // the drive's panel of numbers
+    int refresh_hz = 72;    // the display's refresh, when the headset offers it (72, 80, 90, 120)
+    float eye_scale = 1.0f; // the eyes' resolution, of the headset's recommended size (0.7 .. 1.3)
     std::string shot;       // a PNG of both eyes side by side, drawn at frame `shot_frame` (into a texture of our own)
     int shot_frame = 60;
+    double throttle = 0, steer = 0; // the drive's held inputs (for checks)
 };
 
 // 0 on success; 1 when no headset or no device.
 int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& options);
+int run_headset_drive(Drive& drive, const HeadsetOptions& options);
 
 } // namespace openac::app

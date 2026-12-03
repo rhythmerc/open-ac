@@ -1,0 +1,92 @@
+#pragma once
+// A track and a car on it: the models loaded (the track's on threads), the car's physics over the track's surfaces, and
+// where each model is drawn as the car drives. The window (scene_view.h) and the headset (headset.h) both drive one.
+//
+// The car's moving parts follow its physics: WHEEL_xx (spins, steers, rises with the suspension), DISC_xx (spins,
+// steers), SUSP_xx (steers, rises), and the steering wheel (STEER_HR, STEER_LR: turned about the node's own z axis,
+// the steering column, by the input times STEER_LOCK). The driver's eyes are car.ini's [GRAPHICS] DRIVEREYES, in the
+// model's frame.
+
+#include "openac/render/forward.h"
+#include "openac/sim/car_sim.h"
+#include "openac/sim/track_collision.h"
+
+#include "render/math3d.h"
+
+#include <array>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace gt3r::render {
+class GpuContext;
+class GpuModel;
+} // namespace gt3r::render
+
+namespace openac::app {
+
+struct DriveOptions {
+    std::string track;  // a track's folder (content/tracks/<name>)
+    std::string layout; // its layout (empty: the first)
+    std::string car;    // a car's folder (content/cars/<name>); empty: none
+    std::string skin;   // its skin (skins/<name>); empty: the first by name
+    std::string place = "AC_START_0";
+    int max_picture = 4096; // pictures larger than this are halved until they fit
+};
+
+class Drive {
+public:
+    // Reads everything, printing what it read; null (the reason printed) when the track or car cannot be.
+    static std::unique_ptr<Drive> load(const DriveOptions& options);
+    ~Drive();
+
+    // The models onto the GPU (their pictures and vertices then leave main memory); items() from then on.
+    bool upload(gt3r::render::GpuContext& gpu);
+    void release_gpu(); // before the device goes
+
+    // The car driven `seconds` with these inputs: the physics' fixed steps, the rest carried to the next call.
+    void advance(const sim::Controls& controls, double seconds);
+    // The car at rest on its place again.
+    void reset();
+
+    const std::vector<render::ForwardRenderer::Item>& items() const { return items_; }
+    const render::Lighting& lighting() const { return light_; }
+    bool has_car() const { return car_ != nullptr; }
+    sim::CarSim* physics() { return sim_.get(); }
+    const sim::CarSim* physics() const { return sim_.get(); }
+    const sim::TrackCollision* ground() const { return ground_.get(); }
+
+    gt3r::render::Mat4 car_placement() const { return car_at_; } // the car model's, in the world
+    // The driver's eyes in the world: x to the car's left, y up, z ahead.
+    gt3r::render::Mat4 eyes() const { return car_at_ * gt3r::render::translate(eyes_); }
+    float onboard_pitch() const { return onboard_pitch_; } // radians, + up: the in-car view's on a screen
+    gt3r::render::Vec3 car_position() const;
+    gt3r::render::Vec3 car_heading() const; // its forward direction, level
+    // "  52.3 km/h  gear 3  4120 rpm  clutch 1.00"
+    std::string status_line() const;
+    size_t texture_bytes() const { return texture_bytes_; }
+
+    struct Loaded;
+    struct CarPart;
+
+private:
+    Drive() = default;
+    void place_parts();
+
+    std::vector<std::unique_ptr<Loaded>> track_;
+    std::unique_ptr<Loaded> car_;
+    std::unique_ptr<sim::TrackCollision> ground_;
+    std::unique_ptr<sim::CarSim> sim_;
+    std::vector<std::unique_ptr<gt3r::render::GpuModel>> gpu_models_;
+    std::vector<render::ForwardRenderer::Item> items_;
+    size_t car_item_ = 0;
+    render::Lighting light_;
+    gt3r::render::Mat4 car_at_;
+    gt3r::render::Vec3 start_pos_, start_fwd_; // the place
+    gt3r::render::Vec3 eyes_{0, 1.1f, -0.4f};
+    float onboard_pitch_ = 0;
+    double sim_time_ = 0, steer_input_ = 0;
+    size_t texture_bytes_ = 0;
+};
+
+} // namespace openac::app

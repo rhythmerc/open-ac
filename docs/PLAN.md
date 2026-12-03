@@ -75,8 +75,8 @@ decides.
 | 1 | The multiview spike on the Quest; the forward renderer's first pass (opaque, textured, one light) in the viewer, desktop and headset | ⚠️ SDL's multiview (the engine's patch) and the first pass in a headset, checked on Monado; the forward renderer on the desktop (a stock car on a stock track); the Quest's measurement to come |
 | 1b | The manager: the install and mods folder found, cars and tracks listed with their pictures, a session chosen and started; the Quest's panel and the switch to immersive and back | |
 | 2 | Tracks: `models.ini`, the track's `.kn5` files, `surfaces.ini`, the AI line and pit boxes; a track in the viewer | ⚠️ models, places, surfaces and collision; the AI line to come |
-| 3 | A car driven on a track: the road's surfaces, a first car model (engine, gears, a tire curve from `tyres.ini`), a chase and in-car view | ⚠️ driven with keys or a pad and a chase view (PHYSICS.md); the wheels' motion and the in-car view to come |
-| 4 | The headset: the seat at the car's eyes, the cabin simplified for the eye, its instruments, the steering wheel, controllers and wheels | |
+| 3 | A car driven on a track: the road's surfaces, a first car model (engine, gears, a tire curve from `tyres.ini`), a chase and in-car view | ✅ driven with keys or a pad (PHYSICS.md, DRIVING.md); its wheels turn, steer and ride; chase, in-car and free cameras |
+| 4 | The headset: the seat at the car's eyes, the cabin simplified for the eye, its instruments, the steering wheel, controllers and wheels | ⚠️ the Quest app (android/README.md) drives from the seat at DRIVEREYES with the controllers (grips as the wheel), the steering wheel turning; the instruments' needles, the cabin simplified, wheels to come; its frame times to measure |
 | 5 | The car simulation proper: suspension geometry, the tire model, aero, drivetrain, from the car's data | |
 | 6 | Sound, mod installs and updates in the manager, AI cars, online races | |
 

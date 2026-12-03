@@ -104,6 +104,10 @@ meshes.
 cabins by distance), the others `COCKPIT_LR` alone, switched on. Its `COCKPIT_HR` is 317,390 triangles, 30,743 of them
 its steering wheel; the nearest level's `COCKPIT_LR` 7,563 and 437; the second level's 1,785 and 14. Both steering
 wheels' nodes have the same matrix: their z axis 31° up from straight back once the cabin's turn is applied.
+✔ On the Abarth 500 the steering wheel's z axis points the other way along the column (ahead and 27° down), so the
+column's direction is taken pointing ahead. We turn the wheel about it by the steering input times `STEER_LOCK`
+(degrees, center to full lock), a right turn taking its top to the right. Its `DRIVEREYES` (0.331, 1.191, -0.490) is
+on the steering wheel's line (x 0.331), 0.24 m above its center and 0.47 m behind it: the model's frame.
 
 ## Materials
 
@@ -156,8 +160,9 @@ tested. Drawn as its base, cut out by its alpha.
 
 ## Pictures
 
-DDS: FourCC DXT1, DXT3, DXT5, ATI1 / BC4U, ATI2 / BC5U, DX10 with DXGI formats 70 .. 84; uncompressed 24 and 32 bit by
-their masks. PNG, JPEG and TGA: `stb_image`. Only the largest level is read. ❓ BC7 (DXGI 98): not read; such a picture
+DDS: FourCC DXT1, DXT3, DXT5, ATI1 / BC4U, ATI2 / BC5U, DX10 with DXGI formats 70 .. 84; uncompressed 8, 16, 24 and 32 bit by
+their masks, a luminance picture (pixel format flag 0x20000: its one lane in the red mask) as gray. Cars' inner
+windscreens are 16-bit luminance and alpha (the Abarth 500's `INTERNAL_Glass.dds`: masks 0xFF and 0xFF00). PNG, JPEG and TGA: `stb_image`. Only the largest level is read. ❓ BC7 (DXGI 98): not read; such a picture
 is named in the reader's notes and its surfaces show white.
 
 The car checked: 34 DDS (DXT5 20, DXT1 9, DXT3 1, uncompressed 4), 10 PNG, 5 JPEG, 68 MB.

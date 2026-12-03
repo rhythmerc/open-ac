@@ -222,6 +222,17 @@ TEST(ac_pictures) {
         refused = true;
     }
     CHECK(refused);
+    // 16-bit luminance and alpha (a car's inner windscreen): gray, its alpha kept.
+    Out o;
+    o.raw({'D', 'D', 'S', ' '});
+    o.u32_(124), o.u32_(0x100F), o.u32_(1), o.u32_(2); // size, flags, height 1, width 2
+    while (o.b.size() < 76) o.u8_(0);
+    o.u32_(32), o.u32_(0x20001), o.u32_(0), o.u32_(16); // the pixel format: luminance and alpha, 16 bits
+    o.u32_(0xFF), o.u32_(0), o.u32_(0), o.u32_(0xFF00);
+    while (o.b.size() < 128) o.u8_(0);
+    o.u8_(0xD3), o.u8_(0x11), o.u8_(0x00), o.u8_(0xFF);
+    const ac::Picture la = ac::decode_picture(o.b);
+    CHECK(la.width == 2 && la.height == 1 && la.rgba[0] == 0x11D3D3D3u && la.rgba[1] == 0xFF000000u);
 }
 
 TEST(ac_model) {

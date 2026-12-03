@@ -23,6 +23,9 @@
   SDL: `-DFETCHCONTENT_SOURCE_DIR_SDL3=<path>`); with Monado's headless headset running
   (`XRT_COMPOSITOR_NULL=1 SIMULATED_ENABLE=1 monado-service`), `SDL_VIDEO_DRIVER=offscreen build-xr/open-ac <car folder>
   --xr --frames 120 --shot eyes.png --shot-frame 30` (src/app/headset.h).
+- **Quest app** (android/README.md): in the `melee-xr` distrobox, `android/fetch-sdl.sh`, then
+  `cd android && ./gradlew assembleDebug`; `tools/quest.sh install | push | run | log` over adb. On the desktop VR
+  build the same drive runs with `--track <track> --car <car> --xr`.
 - **Shaders**: GLSL in `src/openac/render/shaders`, compiled into committed headers by its `compile_shaders.py`.
 - **Run for a check**: `xvfb-run -a build/open-ac <car folder> --shot out.png --shot-frame 30`, then look at the picture.
 - The repository is public.

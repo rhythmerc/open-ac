@@ -1,0 +1,32 @@
+#pragma once
+// The driver's inputs (docs/DRIVING.md): the keyboard's arrows and every pad connected (in a headset its controllers,
+// the engine's virtual pad, too), combined into the car's controls.
+
+#include "openac/sim/car_sim.h"
+
+#include <SDL3/SDL.h>
+
+#include <vector>
+
+namespace openac::app {
+
+class DriveInput {
+public:
+    enum Action { None, Reset, Recenter };
+    DriveInput() = default;
+    ~DriveInput();
+    DriveInput(const DriveInput&) = delete;
+    DriveInput& operator=(const DriveInput&) = delete;
+
+    // Each event: pads come and go; the buttons that act once (reverse, back to the place, the seat recentered).
+    Action event(const SDL_Event& e);
+    // This frame's controls; `keys` false leaves the keyboard out (a free camera's keys).
+    sim::Controls controls(double dt, bool keys);
+
+private:
+    std::vector<SDL_Gamepad*> pads_;
+    double steer_ = 0; // the keys' steering, eased
+    bool reverse_ = false;
+};
+
+} // namespace openac::app

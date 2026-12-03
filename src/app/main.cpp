@@ -2,19 +2,25 @@
 //
 //   open-ac <model.kn5 | car folder>                     the model, turning; drag to orbit, wheel to zoom
 //   open-ac <car folder> --unpack <out folder>           the car's data.acd unpacked into a folder
+//   open-ac <model.kn5 | car folder> --nodes             the model's node tree, printed
 //   options: --shot <out.png> --shot-frame <n>           the picture of frame n written, then quit
 //   open-ac --track <track folder> [--layout <name>] [--car <car folder>] [--place AC_PIT_3]
 //            [--cam x,y,z --look x,y,z]                  a track and a car (scene_view.h)
 //            [--throttle 0..1 --steer -1..1]             inputs held (for checks)
 //            [--report <seconds>]                        drive that long without a window, printing the car's state
+//            [--cockpit]                                 start in the car (C: chase, in the car, free)
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time; --shot writes both eyes
+//   open-ac --track <track folder> --car <car folder> --xr   the drive in a VR headset, from the driver's seat;
+//            --no-hud, --max-picture n (pictures halved until they fit), --refresh 72|80|90|120, --eye-scale 0.7..1.3,
+//            the headset's options
 //   --no-shadows                                         the sun casts no shadows (track scene and headset)
 
 #include "openac/formats/ac/acd.h"
 #include "openac/formats/ac/kn5.h"
 #include "openac/formats/ac/kn5_model.h"
 
+#include "drive.h"
 #include "headset.h"
 #include "scene_view.h"
 
@@ -31,8 +37,9 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
-#include <cstdio>
+#include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -85,11 +92,67 @@ int unpack(const std::string& folder, const std::string& out) {
 
 } // namespace
 
+#if defined(SDL_PLATFORM_ANDROID)
+// The Quest app (android/README.md) has no command line: its arguments are args.txt's lines in the app's storage
+// (/sdcard/Android/data/org.openac.app/files; a path there may be written from that folder), else the drive in the headset of the first car on the first track (by
+// name) under assettocorsa/ there. What it prints goes to open-ac.log there.
+std::vector<std::string> android_arguments() {
+    const char* ext = SDL_GetAndroidExternalStoragePath();
+    const std::string dir = ext ? ext : ".";
+    std::freopen((dir + "/open-ac.log").c_str(), "w", stdout);
+    std::freopen((dir + "/open-ac.log").c_str(), "a", stderr);
+    std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    std::setvbuf(stderr, nullptr, _IONBF, 0);
+    std::vector<std::string> args{"open-ac"};
+    if (const auto text = gt3r::read_host_file(dir + "/args.txt")) {
+        std::string line;
+        for (const gt3r::u8 c : *text) {
+            if (c == '\n' || c == '\r') {
+                if (!line.empty()) args.push_back(line);
+                line.clear();
+            } else {
+                line += char(c);
+            }
+        }
+        if (!line.empty()) args.push_back(line);
+        // A path that is not absolute is in the app's storage.
+        for (std::string& a : args)
+            if (!a.empty() && a[0] != '-' && a[0] != '/' && gt3r::host_path_exists(dir + "/" + a)) a = dir + "/" + a;
+        std::printf("arguments from %s/args.txt\n", dir.c_str());
+        return args;
+    }
+    auto first = [](const std::string& folder) {
+        std::vector<std::string> names;
+        for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(folder))
+            if (e.dir) names.push_back(e.name);
+        std::sort(names.begin(), names.end());
+        return names.empty() ? std::string() : folder + "/" + names.front();
+    };
+    const std::string root = dir + "/assettocorsa/content";
+    const std::string car = first(root + "/cars"), track = first(root + "/tracks");
+    if (car.empty() || track.empty()) {
+        std::fprintf(stderr, "no car or no track under %s (android/README.md)\n", root.c_str());
+        return {};
+    }
+    return {"open-ac", "--xr", "--track", track, "--car", car, "--max-picture", "2048"};
+}
+#endif
+
 int main(int argc, char** argv) {
     gt3r::set_app_identity({"open-ac", OPENAC_VERSION, "open-ac"});
+#if defined(SDL_PLATFORM_ANDROID)
+    const std::vector<std::string> android_args = android_arguments();
+    if (android_args.empty()) return 1;
+    std::vector<char*> android_argv;
+    for (const std::string& a : android_args) android_argv.push_back(const_cast<char*>(a.c_str()));
+    argc = int(android_argv.size());
+    argv = android_argv.data();
+    for (int i = 1; i < argc; ++i) std::printf("%s%s", argv[i], i + 1 < argc ? " " : "\n");
+#endif
     std::string path, shot, unpack_to;
     int shot_frame = 60;
-    bool xr = false;
+    bool xr = false, nodes = false;
+    int max_picture = 4096;
     openac::app::HeadsetOptions headset;
     openac::app::SceneOptions scene;
     auto vec3 = [](const char* s) {
@@ -119,13 +182,28 @@ int main(int argc, char** argv) {
         else if (a == "--shot" && i + 1 < argc) shot = argv[++i];
         else if (a == "--shot-frame" && i + 1 < argc) shot_frame = std::atoi(argv[++i]);
         else if (a == "--unpack" && i + 1 < argc) unpack_to = argv[++i];
+        else if (a == "--nodes") nodes = true;
+        else if (a == "--cockpit") scene.cockpit = true;
+        else if (a == "--no-hud") headset.hud = false;
+        else if (a == "--refresh" && i + 1 < argc) headset.refresh_hz = std::atoi(argv[++i]);
+        else if (a == "--eye-scale" && i + 1 < argc) headset.eye_scale = float(std::atof(argv[++i]));
+        else if (a == "--max-picture" && i + 1 < argc) max_picture = std::atoi(argv[++i]);
         else if (path.empty()) path = a;
     }
     if (!scene.track.empty()) {
         scene.shot = shot;
         scene.shot_frame = shot_frame;
         if (!scene.car.empty() || !path.empty()) scene.car = scene.car.empty() ? path : scene.car;
-        return openac::app::run_scene(scene);
+        if (!xr) return openac::app::run_scene(scene);
+        openac::app::DriveOptions d;
+        d.track = scene.track, d.layout = scene.layout, d.car = scene.car, d.skin = scene.skin, d.place = scene.place;
+        d.max_picture = max_picture;
+        std::unique_ptr<openac::app::Drive> drive = openac::app::Drive::load(d);
+        if (!drive) return 1;
+        headset.shot = shot;
+        headset.shot_frame = shot_frame;
+        headset.throttle = scene.throttle, headset.steer = scene.steer;
+        return openac::app::run_headset_drive(*drive, headset);
     }
     if (path.empty()) {
         std::fprintf(stderr, "usage: open-ac <model.kn5 | car folder> [--unpack <out>] [--shot <png> --shot-frame <n>]\n");
@@ -138,6 +216,40 @@ int main(int argc, char** argv) {
     if (!bytes) {
         std::fprintf(stderr, "no model at %s\n", path.c_str());
         return 1;
+    }
+    if (nodes) {
+        try {
+            const ac::Kn5 kn5 = ac::Kn5::parse(*bytes, false);
+            std::vector<int> depth(kn5.nodes.size(), 0);
+            for (size_t i = 0; i < kn5.nodes.size(); ++i) {
+                const ac::Kn5::Node& n = kn5.nodes[i];
+                if (n.parent >= 0) depth[i] = depth[size_t(n.parent)] + 1;
+                const std::array<float, 16> w = kn5.world(int(i));
+                std::printf("%*s%s%s%s", depth[i] * 2, "", n.name.c_str(), n.active ? "" : " (inactive)",
+                            n.kind == ac::Kn5::Node::Transform ? "" : n.kind == ac::Kn5::Node::Mesh ? " [mesh]" : " [skinned]");
+                if (n.kind == ac::Kn5::Node::Transform)
+                    std::printf("  at (%.3f, %.3f, %.3f) z axis (%.2f, %.2f, %.2f)", double(w[12]), double(w[13]), double(w[14]),
+                                double(w[8]), double(w[9]), double(w[10]));
+                else if (n.material < kn5.materials.size()) {
+                    const ac::Kn5::Material& mt = kn5.materials[n.material];
+                    std::printf("  %zu triangles, %s (%s, blend %d%s)", n.indices.size() / 3, mt.name.c_str(), mt.shader.c_str(), int(mt.blend),
+                                mt.alpha_tested ? ", alpha tested" : "");
+                    if (const auto t = mt.textures.find("txDiffuse"); t != mt.textures.end()) std::printf(" %s", t->second.c_str());
+                }
+                std::printf("\n");
+            }
+            std::printf("materials:\n");
+            for (const ac::Kn5::Material& mt : kn5.materials) {
+                std::printf("  %s (%s, blend %d%s):", mt.name.c_str(), mt.shader.c_str(), int(mt.blend), mt.alpha_tested ? ", alpha tested" : "");
+                for (const auto& [k, v] : mt.values) std::printf(" %s=%g", k.c_str(), double(v[0]));
+                for (const auto& [slot, tex] : mt.textures) std::printf(" %s:%s", slot.c_str(), tex.c_str());
+                std::printf("\n");
+            }
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "%s: %s\n", kn5_path.c_str(), e.what());
+            return 1;
+        }
+        return 0;
     }
     std::vector<std::string> notes;
     gt3r::scene::Model model;
