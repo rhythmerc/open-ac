@@ -86,6 +86,11 @@ The pictures of both are the same pixels. The desktop's GPU timings are left out
 on an idle desktop GPU, and they vary more between runs than between the two. The Quest's GPU time (its own metrics)
 decides.
 
+**Sky and weather.** The sky, the sun's and the ambient light and the fog come from the race's weather
+(`--weather`, default `3_clear`; docs/formats/assetto_corsa.md "Weather"). The sky is drawn after the opaque meshes,
+only where none was (the far depth), before the blended ones. Materials with a fresnel reflection (the asphalt, glass,
+paint) reflect it.
+
 **Against Assetto Corsa.** `tools/ac-compare.py --out <folder>` (Linux, AC installed under Steam's Proton) puts the
 same view in both one above the other: AC on the grid (one car, the clock stopped, a weather and sun angle) from its
 cockpit camera, and open-ac from the driver's eyes at the same spot, both 1600x900. It runs AC by itself: it writes

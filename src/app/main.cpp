@@ -9,6 +9,7 @@
 //            [--throttle 0..1 --steer -1..1]             inputs held (for checks)
 //            [--report <seconds>]                        drive that long without a window, printing the car's state
 //            [--cockpit]                                 start in the car (C: chase, in the car, free)
+//            [--weather 3_clear]                         the light and sky of content/weather/<name>
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time; --shot writes both eyes
 //   open-ac --track <track folder> --car <car folder> --xr   the drive in a VR headset, from the driver's seat;
@@ -181,6 +182,7 @@ int main(int argc, char** argv) {
         else if (a == "--layout" && i + 1 < argc) scene.layout = argv[++i];
         else if (a == "--car" && i + 1 < argc) scene.car = argv[++i];
         else if (a == "--skin" && i + 1 < argc) scene.skin = argv[++i];
+        else if (a == "--weather" && i + 1 < argc) scene.weather = argv[++i];
         else if (a == "--throttle" && i + 1 < argc) scene.throttle = std::atof(argv[++i]);
         else if (a == "--steer" && i + 1 < argc) scene.steer = std::atof(argv[++i]);
         else if (a == "--report" && i + 1 < argc) scene.report = std::atof(argv[++i]);
@@ -213,6 +215,7 @@ int main(int argc, char** argv) {
         if (!xr) return openac::app::run_scene(scene);
         openac::app::DriveOptions d;
         d.track = scene.track, d.layout = scene.layout, d.car = scene.car, d.skin = scene.skin, d.place = scene.place;
+        d.weather = scene.weather;
         d.max_picture = max_picture;
         std::unique_ptr<openac::app::Drive> drive = openac::app::Drive::load(d);
         if (!drive) return 1;

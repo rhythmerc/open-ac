@@ -127,6 +127,9 @@ shader (`system/shaders/html/<shader>/<shader>.html`) that lists its numbers and
 `multA`, `magicMult` (`ksMultilayer`: and `boh`; `_fresnel_nm`: and `fresnelC`, `fresnelEXP`, `fresnelMaxLevel`,
 `tarmacSpecularMultiplier`, `detailNMMult`).
 
+- `_fresnel_nm`: a reflection of the sky, its share `fresnelC` + (1 - `fresnelC`) (1 - n.v)^`fresnelEXP`, at most
+  `fresnelMaxLevel`, times the details' alpha (Magione's asphalt: 0, 4, 1.8). `tarmacSpecularMultiplier` and
+  `txDetailNM` are not used yet.
 - ✔ The ground's base pictures are nearly white: the grass's mean colour 239, 241, 227, the sand and grass's 224, 221,
   213 (the asphalt's and the curbs' are full pictures: grey 117, red and white). Drawn alone, the ground shows white.
 - ✔ The mask's four channels add up to 1 over the UVs the meshes use (93 to 100 % of the points sampled on each of the
@@ -157,6 +160,19 @@ tested. Drawn as its base, cut out by its alpha.
 
 **Shadows.** A mesh node's "casts shadows" byte (see "Models") decides whether it is drawn into the sun's shadow maps.
 ✔ On the track checked 730 of 959 meshes cast shadows; 74 of the 77 grass meshes and most ground meshes do not.
+
+**Glass and reflections** (✔ checked on the stock Abarth 500):
+- Any material with `fresnelMaxLevel` above 0 (`ksPerPixelReflection`'s glass, paint, chrome and mirrors) reflects
+  the sky as `_fresnel_nm` does; on an opaque mesh times its picture's alpha, on a blended one at full share. The
+  Abarth's outer glass (`CAR_Vetro`): `fresnelC` 0.1, `fresnelEXP` 2.8, `fresnelMaxLevel` 0.6, a dark green picture
+  (mean 2, 19, 11) at alpha 0.55.
+- `ksWindscreen` (`INT_Vetro`, the windscreen seen from inside): blended (blend 1), its alpha-tested byte 0, `ksAlphaRef`
+  0.5. Its picture is light grey (mean 191) and mostly faint: 56 % of it at alpha 0.1 or less, 35 % from 0.1 to 0.5,
+  8 % above (the dark border band). ❓ Read so: a blended material's `ksAlphaRef` above 0 cuts its pixels at or
+  below it, so only the band shows, as in AC's picture; drawn whole, the windscreen lays a grey veil over the view.
+- A model's front faces wind counter-clockwise in the renderer's frame. Blended meshes are drawn from their front only:
+  from the driver's seat, the outer glass's backs (alpha 0.55, dark) would darken the whole view, which AC's picture
+  does not; drawn from the back too (clockwise taken as front), Magione's blended road overlays vanish.
 
 ## Pictures
 
@@ -204,6 +220,25 @@ with layouts has one subfolder per layout, each with its own `data`, and a `mode
   40, one track's -25; heading -150 to 300.
 - ❓ Read so: the pitch is the sun's height above the horizon; the heading turns from +Z towards +X. A pitch at or below
   0 is not used (the default sun stays).
+
+## Weather
+
+✔ Checked on the install's seven weathers (`content/weather/<name>`: `1_heavy_fog` .. `7_heavy_clouds`). Each folder
+holds `weather.ini` and `colorCurves.ini` (`read_weather`, `weather_light`: `src/openac/formats/ac/weather.h`).
+
+- `colorCurves.ini`: `[HEADER]` `HDR_OFF_MULT` (0.22 .. 0.3) and `ANGLE_GAMMA` (1.8 .. 3.4); `[HORIZON]`, `[SKY]`,
+  `[SUN]`, `[AMBIENT]` each a `LOW` and a `HIGH`, `r,g,b,strength` (colour 0 .. 255; strength 0 .. 40: `3_clear`'s sun
+  40 low and 20 high, its ambient 18 and 11; the cloudy weathers' sun 0). Some values end in a tab.
+- `weather.ini`: `[FOG]` `COLOR` (three numbers 1.1 .. 4.5), `BLEND` (0.6 .. 1), `DISTANCE` (900 .. 12000);
+  `[CLOUDS]` (cover, count, size: not used here); `[LAUNCHER]` `NAME`.
+- ❓ Read so, and matched to AC's picture on Magione with `3_clear` and the sun 35 degrees up: a colour in linear light
+  is rgb / 255 x strength x `HDR_OFF_MULT` (the horizon's high value comes out 206, 218, 243 encoded, against AC's
+  212, 223, 241). It goes from `LOW` to `HIGH` a share 1 - (1 - sin elevation)^`ANGLE_GAMMA` of the way (the reading
+  sin^(1/gamma) left a sixth of `3_clear`'s orange horizon at 35 degrees, which AC's picture does not have). LOW is a
+  sun on the horizon, HIGH one overhead. The fog's colour is `COLOR` x `HDR_OFF_MULT`.
+- The sky is drawn from them (`src/openac/render/shaders/sky.glsl`): the horizon's colour at and below the horizon,
+  `[SKY]`'s overhead, between them by the square of the height; the sun's disc and a narrow glow in `[SUN]`'s colour.
+  The sun lights the scene with `[SUN]`'s colour, the ambient is `[AMBIENT]`'s.
 
 ## Track surfaces
 

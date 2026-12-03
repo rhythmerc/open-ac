@@ -4,6 +4,7 @@
 #include "openac/formats/ac/kn5.h"
 #include "openac/formats/ac/kn5_model.h"
 #include "openac/formats/ac/track.h"
+#include "openac/formats/ac/weather.h"
 #include "openac/sim/car_spec.h"
 
 #include "base/file.h"
@@ -16,6 +17,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <future>
 #include <map>
 #include <optional>
@@ -281,6 +283,23 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     d->light_.sun_strength = 2.2f;
     d->light_.ambient = {0.55f, 0.62f, 0.72f};
     if (const auto sun = layout ? ac::track_sun(*layout) : std::nullopt) d->light_.sun = {(*sun)[0], (*sun)[1], (*sun)[2]};
+    if (!opt.weather.empty() && !opt.track.empty()) {
+        std::filesystem::path track = std::filesystem::path(opt.track).lexically_normal();
+        if (track.filename().empty()) track = track.parent_path();
+        const std::string folder = (track.parent_path().parent_path() / "weather" / opt.weather).string();
+        if (const auto w = ac::read_weather(folder)) {
+            const float elevation = std::asin(std::clamp(gr::normalize(d->light_.sun).y, -1.0f, 1.0f)) * 57.2957795f;
+            const ac::WeatherLight l = ac::weather_light(*w, elevation);
+            auto vec = [](const std::array<float, 3>& a) { return gr::Vec3{a[0], a[1], a[2]}; };
+            render::Lighting& lt = d->light_;
+            lt.sun_strength = 1, lt.sun_color = vec(l.sun), lt.ambient = vec(l.ambient);
+            lt.horizon = vec(l.horizon), lt.overhead = vec(l.sky), lt.fog = vec(l.fog);
+            lt.fog_blend = l.fog_blend, lt.fog_distance = l.fog_distance;
+            std::printf("weather %s, the sun %.0f degrees up\n", opt.weather.c_str(), double(elevation));
+        } else {
+            std::printf("no weather %s: a plain sky\n", folder.c_str());
+        }
+    }
     return d;
 }
 

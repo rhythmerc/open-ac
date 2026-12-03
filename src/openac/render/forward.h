@@ -38,10 +38,15 @@ struct Views {
     int count = 1;
 };
 
+// Linear light: 1 lights a white surface to its full brightness.
 struct Lighting {
     gr::Vec3 sun{0.35f, 0.85f, 0.4f}; // towards the sun (normalized on use)
     float sun_strength = 1.0f;
+    gr::Vec3 sun_color{1, 1, 1};       // times sun_strength
     gr::Vec3 ambient{0.45f, 0.5f, 0.55f};
+    gr::Vec3 horizon{0.55f, 0.65f, 0.8f}, overhead{0.15f, 0.3f, 0.6f}; // the sky's colours (shaders/sky.glsl)
+    gr::Vec3 fog{0.6f, 0.7f, 0.85f};
+    float fog_blend = 0, fog_distance = 1; // the fog's share towards fog_distance metres away and beyond (0: none)
 };
 
 struct ShadowOptions {
@@ -82,7 +87,8 @@ public:
     // frame, before the passes draw() draws into. draw() samples the maps the last call drew; none before the first.
     void draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light,
                       Stats* stats = nullptr);
-    // Into an open pass on a target like the constructor's (`views.count` its view count).
+    // Into an open pass on a target like the constructor's (`views.count` its view count): opaque and alpha-tested
+    // meshes, then the sky where none was drawn, then blended meshes.
     void draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
               const Lighting& light, Stats* stats = nullptr);
     // A headset's space warp: each pixel's motion since the last call (normalized device coordinates, where it is in
@@ -143,6 +149,9 @@ private:
     SDL_GPUGraphicsPipeline* opaque_ = nullptr;  // depth written, nothing discarded
     SDL_GPUGraphicsPipeline* cutout_ = nullptr;  // depth written; alpha test by the uniforms
     SDL_GPUGraphicsPipeline* blended_ = nullptr; // alpha blended, depth tested, not written
+    SDL_GPUGraphicsPipeline* sky_ = nullptr;     // at the far depth, depth tested, not written
+    void create_sky_pipeline();
+    void draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light);
     std::vector<Queued> queue_[3]; // by Kind
     // draw_motion's: its pipelines (opaque, cutout) for the formats they were made for, and each mesh's world the last
     // call (by model and mesh)

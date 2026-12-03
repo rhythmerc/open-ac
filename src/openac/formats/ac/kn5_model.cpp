@@ -2,6 +2,7 @@
 
 #include "openac/formats/ac/picture.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <map>
@@ -29,11 +30,17 @@ std::array<float, 3> apply(const std::array<float, 16>& m, const float p[3], flo
 //  ksMultilayer, ksMultilayer_fresnel_nm: txMask's four channels weigh txDetailR, G, B and A, tiled multR .. multA
 //      times a metre over the ground (the model's x and z); the base times their sum, times magicMult.
 //  ksPerPixelMultiMap*, useDetail 1: the base times txDetail, tiled detailUVMultiplier times.
+//  Any with fresnelMaxLevel above 0: a reflection, fresnelC, fresnelEXP and fresnelMaxLevel.
 template <class TextureFor>
 render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, TextureFor&& texture_for) {
     render::MeshSurface s;
     s.casts_shadows = n.casts_shadows;
     s.lod_in = n.lod_in, s.lod_out = n.lod_out;
+    if (const float max = mt.value("fresnelMaxLevel", 0.0f); max > 0) {
+        s.fresnel_max = max;
+        s.fresnel_c = std::clamp(mt.value("fresnelC", 0.0f), 0.0f, 1.0f);
+        s.fresnel_exp = std::max(mt.value("fresnelEXP", 5.0f), 0.0f);
+    }
     auto slot = [&](const char* name) {
         const auto t = mt.textures.find(name);
         return t == mt.textures.end() ? -1 : texture_for(t->second);
@@ -143,6 +150,10 @@ scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std
         if (const auto t = mt.textures.find("txDiffuse"); t != mt.textures.end()) p.texture = texture_for(t->second);
         if (mt.blend == 1 || mt.shader == "ksWindscreen") p.flags |= scene::kAlphaBlend;
         if (mt.alpha_tested || mt.blend == 2) p.flags |= scene::kAlphaTest;
+        // A blended material's ksAlphaRef above 0 cuts its pixels at or below it too (our reading: a windscreen's
+        // picture is mostly faint, alpha 0.1 .. 0.5, under its 0.5, and only its dark border band shows in AC).
+        if (const float ref = mt.value("ksAlphaRef", 0.0f); (p.flags & scene::kAlphaBlend) && ref > 0)
+            p.flags |= scene::kAlphaTest, p.alpha_ref = ref;
         // The material's own weights (its shader's values: ksAmbient, ksDiffuse, ksSpecular, ksSpecularEXP and the
         // ksEmissive colour); a missing one takes the value in parentheses.
         p.material.valid = true;

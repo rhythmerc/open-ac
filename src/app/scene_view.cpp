@@ -23,6 +23,7 @@ namespace gr = gt3r::render;
 int run_scene(const SceneOptions& opt) {
     DriveOptions dopt;
     dopt.track = opt.track, dopt.layout = opt.layout, dopt.car = opt.car, dopt.skin = opt.skin, dopt.place = opt.place;
+    dopt.weather = opt.weather;
     std::unique_ptr<Drive> drive = Drive::load(dopt);
     if (!drive) return 1;
     sim::CarSim* physics = drive->physics();

@@ -16,6 +16,7 @@ struct SceneOptions {
     std::string car;    // a car's folder (content/cars/<name>); empty: none
     std::string skin;   // its skin (skins/<name>); empty: the first by name
     std::string place = "AC_START_0";
+    std::string weather = "3_clear"; // DriveOptions::weather
     int msaa = 4;
     bool shadows = true; // the sun's shadows
     std::string shot;

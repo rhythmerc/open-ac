@@ -31,6 +31,8 @@ struct DriveOptions {
     std::string car;    // a car's folder (content/cars/<name>); empty: none
     std::string skin;   // its skin (skins/<name>); empty: the first by name
     std::string place = "AC_START_0";
+    // The weather's light and sky (content/weather/<name>, beside the track's tracks folder); none found: a plain sky.
+    std::string weather = "3_clear";
     int max_picture = 4096; // pictures larger than this are halved until they fit
 };
 

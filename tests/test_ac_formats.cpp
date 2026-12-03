@@ -11,6 +11,7 @@
 #include "openac/formats/ac/kn5_simplify.h"
 #include "openac/formats/ac/picture.h"
 #include "openac/formats/ac/track.h"
+#include "openac/formats/ac/weather.h"
 
 #include "scene/model.h"
 
@@ -383,6 +384,24 @@ TEST(ac_track_sun) {
     CHECK(sun && std::fabs((*sun)[0] - std::sqrt(3.0f) / 2) < 1e-5f && std::fabs((*sun)[1] - 0.5f) < 1e-5f && std::fabs((*sun)[2]) < 1e-5f);
     CHECK(!ac::sun_direction("[LIGHTING]\nSUN_PITCH_ANGLE=-25\nSUN_HEADING_ANGLE=30\n"));
     CHECK(!ac::sun_direction("[LIGHTING]\nSUN_PITCH_ANGLE=35\n"));
+}
+
+TEST(ac_weather) {
+    const auto w = ac::parse_weather("[HEADER]\nHDR_OFF_MULT=0.5\nANGLE_GAMMA=2\n[HORIZON]\nLOW=255,0,0,2\nHIGH=0,0,255,4 \n"
+                                     "[SUN]\nHIGH=255,255,255,10\t\n",
+                                     "[FOG]\nCOLOR=1,2,3\nBLEND=0.5\nDISTANCE=900\n");
+    CHECK(w && w->angle_gamma == 2 && w->hdr_off_mult == 0.5f && w->fog_distance == 900 && w->fog_blend == 0.5f);
+    CHECK(w->sun.low == w->sun.high && w->sun.high[3] == 10); // one value: both ends
+    auto near = [](float a, float b) { return std::fabs(a - b) < 1e-4f; };
+    // Overhead: the high colours; red 0, blue 255 / 255 x 4 x 0.5.
+    const ac::WeatherLight top = ac::weather_light(*w, 90);
+    CHECK(near(top.horizon[0], 0) && near(top.horizon[2], 2) && near(top.sun[1], 5) && near(top.fog[2], 1.5f));
+    // 30 degrees up (sine 0.5): 1 - 0.5^2 = 3/4 of the way, strength 3.5.
+    const ac::WeatherLight mid = ac::weather_light(*w, 30);
+    CHECK(near(mid.horizon[0], 0.25f * 3.5f * 0.5f) && near(mid.horizon[2], 0.75f * 3.5f * 0.5f));
+    // At the horizon: the low colours.
+    CHECK(near(ac::weather_light(*w, 0).horizon[0], 1));
+    CHECK(!ac::parse_weather("[HEADER]\nANGLE_GAMMA=2\n", ""));
 }
 
 TEST(ac_digital_instruments) {

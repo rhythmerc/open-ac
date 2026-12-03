@@ -1,7 +1,10 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 // The forward renderer's fragment shader (render/forward.h). The texture times the vertex colour (and times its
 // material's detail pictures, render/surface.h), lit by one sun (diffuse and Blinn-Phong specular, both dimmed by its
-// shadow maps) and an ambient light, weighted by the material's own numbers, plus its emission. An opaque mesh writes
+// shadow maps) and an ambient light, weighted by the material's own numbers, plus its emission; a material with a
+// fresnel reflection (render/surface.h) adds the sky (sky.glsl) mirrored about its normal, more of it the more
+// glancing the view; then the fog towards the fog's colour with the distance. An opaque mesh writes
 // alpha 1: its picture's alpha is a mask for other uses (a car's paint keeps its reflection weight there). Pictures hold
 // display-referred colours: decoded to linear to be lit, encoded again for the target (by the target itself when it is
 // sRGB). CUTOUT: alpha-tested and blended meshes, whose pixels at or below the threshold are discarded; opaque meshes
@@ -33,6 +36,12 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                    // the mask, each at the model's x and z (metres) times its scale, their alpha the specular's weight;
                    // y: gain
     vec4 scale;    // the details' multipliers (r, g, b, a)
+    vec4 sun_color; // rgb: the sun's colour (times sun.w)
+    vec4 horizon;  // rgb: the sky's colour at the horizon; w: the fog's share at its full distance (0: none)
+    vec4 overhead; // rgb: the sky's colour straight up; w: the fog's distance, metres
+    vec4 fog;      // rgb: the fog's colour
+    vec4 fresnel;  // the reflection's share: x + (1 - x) (1 - n.v)^y, at most z (z 0: none); w: 2 when the details'
+                   // alpha weighs it, 1 the picture's alpha (an opaque mesh's mask), 0 nothing
 };
 
 layout(set = 3, binding = 1) uniform ShadowUniforms {
@@ -44,6 +53,8 @@ layout(set = 3, binding = 1) uniform ShadowUniforms {
 };
 
 layout(location = 0) out vec4 o_color;
+
+#include "sky.glsl"
 
 // One layer's light at a point (its map's x, y in uv, depth in z): four bilinear comparisons half a texel apart, a 3 x 3
 // texel footprint.
@@ -108,8 +119,16 @@ void main() {
     mediump vec3 h = normalize(sun.xyz + v);
     mediump float spec = lambert > 0.0 ? pow(max(dot(n, h), 0.0), max(material.w, 1.0)) : 0.0;
     mediump float sunlit = lambert > 0.0 ? sunlight(n, lambert) * sun.w : 0.0;
-    mediump vec3 lit = base * (ambient.rgb * material.x + vec3(sunlit * material.y * lambert)) + vec3(sunlit * material.z * shine * spec) +
+    const mediump vec3 sun_light = sun_color.rgb * sunlit;
+    mediump vec3 lit = base * (ambient.rgb * material.x + sun_light * (material.y * lambert)) + sun_light * (material.z * shine * spec) +
                emission.rgb;
+    if (fresnel.z > 0.0) {
+        const mediump float glance = 1.0 - max(dot(n, v), 0.0);
+        mediump float share = min(fresnel.x + (1.0 - fresnel.x) * pow(glance, fresnel.y), fresnel.z);
+        share *= fresnel.w > 1.5 ? shine : fresnel.w > 0.5 ? c.a : 1.0;
+        lit += share * sky_color(reflect(-v, n), sun.xyz, horizon.rgb, overhead.rgb, sun_color.rgb * sun.w);
+    }
+    if (horizon.w > 0.0) lit = mix(lit, fog.rgb, horizon.w * (1.0 - exp(-length(v_to_eye) / overhead.w)));
     if (target.x < 0.5) lit = pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2));
     o_color = vec4(lit, target.y > 0.5 ? c.a : 1.0);
 }
