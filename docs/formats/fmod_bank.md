@@ -61,7 +61,9 @@ on all 178 car banks of the install. Offsets are from the chunk's payload.
 | `INST` | (123 bytes, in both) +16 f32 its volume (dB); +20 f32 its pitch (semitones); +24 u32 0xFFFFFFFF when it loops, 0 when it plays once; +33 f32 its trigger probability (%); +53 the parameter its pitch follows (zeros: none); +69 f32 that parameter's value at which it plays at its own pitch (1 when none); +83 the group bus it plays into; +115 f32 its start offset (% of its sample) |
 | `GBSB` | a group bus: +0 its GUID; +18 the bus it outputs to (another group or the event's master) |
 | `MBSB` | an event's master bus: +0 its GUID |
-| `BUS ` | (after a group's or master's) +5 two arrays (its effects, its panner), then u16 8 and f32 its volume (dB) |
+| `BUS ` | (after a group's or master's) +5 two arrays of GUIDs (its effects; its panner), then u16 8 and f32 its volume (dB) |
+| `BEFB` | an effect on a bus: +0 its GUID; +20 u32 its kind (27 the 3D panner, 3 a low-pass) |
+| `PMEF` | (after the `BEFB`) the effect's values; the 3D panner's (168 bytes): +94 u32 its distance rolloff (0 linear squared, 3 inverse tapered); +102 f32 its least distance, +110 its greatest (m); +126 f32 its sound size (m); +134 f32 its least extent (degrees) |
 | `PROP` | (in an object's `LIST PRPS`) +0 u32 the property; +8 its value map; +24 an array of its curves' GUIDs |
 | `MAP ` | a value map: +0 its GUID; +16 an array (8 each) of pairs, f32 the curve's value and the property's |
 | `CURV` | a curve: +0 and +16 its GUID; +32 an array (16 each) of points: f32 position (the parameter's units), f32 value, f32 shape (0 straight), u32 0 |
@@ -79,6 +81,11 @@ curve on `throttle` (load: the fader's bottom at 0.1, 0.39 dB at 0.95); each rec
 range it covers, overlapping its neighbors, with fade curves where they overlap, plays at its own pitch at its `rpms`
 reference and loops; the limiter's recording fades in from 6260 to 6360 rpm.
 
+✔ The 3D panner's values: 17 of the Tatuus's 18 panners match the project (the other has 20 m where the project
+says 25); the rolloff is 0 or 3 on every panner of the install (4,309). The rolloff's codes 1 (linear) and 2
+(inverse) are FMOD's order for the others, not seen. The panner is among an event master bus's effects
+(`engine_ext`'s: 6 to 350 m, inverse tapered).
+
 ✔ 64 of the Tatuus's 66 buses have the project's volume; two event masters do not (one -2 dB where the project
 has 0, one 0 where it has -3), not explained.
 
@@ -89,6 +96,8 @@ What open-ac does with these, not read from the files (`evaluate`):
 - Its playback rate: 2 to the power of its pitch in semitones over 12, times the followed parameter's value over its
   reference value.
 - A curve's shape s bends the way from a point to the next: the share t of the way is raised to (1 + s) / (1 - s).
+
+Played by open-ac: docs/SOUND.md.
 
 ❓ Not read yet: timelines (`TLNB`, `TRNS`: the instruments of events without a sheet, such as `horn` and
 `skid_int`), modulators (`MODU`: an envelope, random pitch), effects (`BEFF`, `PEFF`), the multi instrument's own

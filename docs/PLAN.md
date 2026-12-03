@@ -187,10 +187,11 @@ active one) and closes it again. `--ours-only` renders our side again against th
      FA01's events as written) against the stock `tatuusfa1.bank` built from it.
   2. ✔ The events: instruments placed along a parameter (`rpms`), each pitched from its own reference rpm, volumes by
      curves on parameters (`throttle`: load and coast), loops, multi instruments.
-  3. The mixer (SDL audio): voices resampled for pitch, looped, mixed; event instances fed by the physics (`rpms`,
-     `throttle`, `speed`, `boost`, ...: the SDK's "Audio Pipeline" lists each event's parameters); `engine_int` in the
-     car, `_ext` outside, placed where the guide puts each emitter, attenuated by distance and panned by the head.
-  4. The rest of the car's events, `common.bank` (surfaces, collisions), `sounds.ini` (skids, backfire, the engine's
+  3. ✔ The mixer (SDL audio): voices resampled for pitch, looped, mixed; the events on parameter sheets fed by the
+     physics (`rpms`, `throttle`, `speed`, `drivetrain_speed`); `engine_int` in the car, `_ext` outside, placed where
+     the guide puts each emitter, attenuated by distance and panned by the head (docs/SOUND.md).
+  4. The rest of the car's events (the ones on timelines: gear shifts, limiter, turbo with `boost`, ...; wheels and
+     skids at each wheel), the Doppler shift and the banks' effects, `common.bank` (surfaces, collisions), `sounds.ini` (skids, backfire, the engine's
      place). Checked against recordings of the game on the same scripted runs.
 - **The Quest's panel and immersive mode in one app**: the system's rules for a panel app that starts an immersive
   session (one activity or two, what SDL's Android glue allows) are to be tried early, with milestone 1b.

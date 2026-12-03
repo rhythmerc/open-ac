@@ -1,0 +1,132 @@
+#include "openac/sound/mixer.h"
+
+#include <SDL3/SDL.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace openac::sound {
+
+int Mixer::play(std::shared_ptr<const Clip> clip, bool loop, double start_frame, float left, float right, float speed) {
+    std::lock_guard<std::mutex> g(lock_);
+    Voice v;
+    v.id = next_++;
+    v.loop = loop;
+    v.pos = clip && clip->frames ? std::clamp(start_frame, 0.0, double(clip->frames - 1)) : 0;
+    v.clip = std::move(clip);
+    v.left = left, v.right = right, v.speed = speed;
+    v.at_speed = speed; // its first block ramps the gain up from silence, not the speed
+    voices_.push_back(std::move(v));
+    return voices_.back().id;
+}
+
+void Mixer::set(int id, float left, float right, float speed) {
+    std::lock_guard<std::mutex> g(lock_);
+    for (Voice& v : voices_)
+        if (v.id == id && !v.stopping) v.left = left, v.right = right, v.speed = speed;
+}
+
+void Mixer::stop(int id) {
+    std::lock_guard<std::mutex> g(lock_);
+    for (Voice& v : voices_)
+        if (v.id == id) v.stopping = true, v.left = v.right = 0;
+}
+
+bool Mixer::playing(int id) const {
+    std::lock_guard<std::mutex> g(lock_);
+    for (const Voice& v : voices_)
+        if (v.id == id) return true;
+    return false;
+}
+
+size_t Mixer::voices() const {
+    std::lock_guard<std::mutex> g(lock_);
+    return voices_.size();
+}
+
+void Mixer::mix(float* out, size_t frames) {
+    std::fill(out, out + 2 * frames, 0.0f);
+    std::lock_guard<std::mutex> g(lock_);
+    const float n = float(std::max<size_t>(frames, 1));
+    for (Voice& v : voices_) {
+        const Clip& c = *v.clip;
+        if (c.frames == 0 || c.channels < 1) {
+            v.stopping = true, v.at_left = v.at_right = 0;
+            continue;
+        }
+        const size_t end = v.loop && c.loop_end > c.loop_start && c.loop_end <= c.frames ? c.loop_end : c.frames;
+        const size_t start = v.loop && end == c.loop_end ? c.loop_start : 0;
+        const double step0 = double(v.at_speed) * c.rate / rate_, step1 = double(v.speed) * c.rate / rate_;
+        bool ended = false;
+        for (size_t i = 0; i < frames; ++i) {
+            const float t = float(i) / n;
+            const float gl = v.at_left + (v.left - v.at_left) * t, gr = v.at_right + (v.right - v.at_right) * t;
+            const size_t a = size_t(v.pos);
+            size_t b = a + 1;
+            if (b >= end) b = v.loop ? start : a;
+            const float f = float(v.pos - double(a));
+            const gt3r::s16* pa = &c.pcm[a * size_t(c.channels)];
+            const gt3r::s16* pb = &c.pcm[b * size_t(c.channels)];
+            const float l = (float(pa[0]) + (float(pb[0]) - float(pa[0])) * f) / 32768.0f;
+            const int rc = c.channels > 1 ? 1 : 0;
+            const float r = (float(pa[rc]) + (float(pb[rc]) - float(pa[rc])) * f) / 32768.0f;
+            out[2 * i] += l * gl, out[2 * i + 1] += r * gr;
+            v.pos += step0 + (step1 - step0) * t;
+            if (v.pos >= double(end)) {
+                if (!v.loop || end <= start) {
+                    ended = true;
+                    break;
+                }
+                v.pos = double(start) + std::fmod(v.pos - double(start), double(end - start));
+            }
+        }
+        v.at_left = v.left, v.at_right = v.right, v.at_speed = v.speed;
+        if (ended) v.stopping = true, v.at_left = v.at_right = 0;
+    }
+    // Stopped voices are gone once their gain has reached nothing.
+    std::erase_if(voices_, [](const Voice& v) { return v.stopping && v.at_left == 0 && v.at_right == 0; });
+    for (size_t i = 0; i < 2 * frames; ++i) out[i] = std::clamp(out[i], -1.0f, 1.0f);
+}
+
+struct AudioOutput::Impl {
+    Mixer* mixer = nullptr;
+    SDL_AudioStream* stream = nullptr;
+    std::vector<float> buffer;
+};
+
+namespace {
+void SDLCALL feed(void* user, SDL_AudioStream* stream, int additional, int) {
+    auto* impl = static_cast<AudioOutput::Impl*>(user);
+    const size_t frames = size_t(std::max(additional, 0)) / (2 * sizeof(float));
+    if (frames == 0) return;
+    impl->buffer.resize(2 * frames);
+    impl->mixer->mix(impl->buffer.data(), frames);
+    SDL_PutAudioStreamData(stream, impl->buffer.data(), int(impl->buffer.size() * sizeof(float)));
+}
+} // namespace
+
+std::unique_ptr<AudioOutput> AudioOutput::open(Mixer& mixer) {
+    if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        std::printf("no sound: %s\n", SDL_GetError());
+        return nullptr;
+    }
+    std::unique_ptr<AudioOutput> out(new AudioOutput);
+    out->impl_ = std::make_unique<Impl>();
+    out->impl_->mixer = &mixer;
+    const SDL_AudioSpec spec{SDL_AUDIO_F32, 2, mixer.rate()};
+    out->impl_->stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, feed, out->impl_.get());
+    if (!out->impl_->stream) {
+        std::printf("no sound: %s\n", SDL_GetError());
+        return nullptr;
+    }
+    SDL_ResumeAudioStreamDevice(out->impl_->stream);
+    std::printf("sound: %s, %d Hz\n", SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "?", mixer.rate());
+    return out;
+}
+
+AudioOutput::~AudioOutput() {
+    if (impl_ && impl_->stream) SDL_DestroyAudioStream(impl_->stream);
+}
+
+} // namespace openac::sound

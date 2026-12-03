@@ -1,5 +1,7 @@
 #include "scene_view.h"
 
+#include "openac/sound/car_sound.h"
+
 #include "drive.h"
 #include "drive_input.h"
 
@@ -57,6 +59,7 @@ int run_scene(const SceneOptions& opt) {
         std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
     }
+    if (opt.sound && opt.shot.empty() && drive->has_car()) drive->start_sound();
     SDL_Window* window = SDL_CreateWindow("open-ac", opt.width, opt.height, SDL_WINDOW_RESIZABLE);
     if (!window) {
         std::fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError());
@@ -80,6 +83,7 @@ int run_scene(const SceneOptions& opt) {
         render::ForwardRenderer fr(*gpu, {gr::GpuContext::kColorFormat, depth_format, samples, false, 1}, shadows);
         if (!fr.valid() || !drive->upload(*gpu)) {
             std::fprintf(stderr, "the renderer cannot start: %s\n", SDL_GetError());
+            drive->release_gpu(); // before the device goes
             return 1;
         }
         DriveInput input;
@@ -200,11 +204,14 @@ int run_scene(const SceneOptions& opt) {
                 const gr::Vec3 ahead = eyes.transform_point({0, 0, 1}), up = eyes.transform_point({0, 1, 0}) - e;
                 views.view_proj[0] = gr::perspective(1.0f, aspect, 0.03f, 20000.0f) * gr::look_at(e, ahead, up);
                 views.eye[0] = e;
+                // Heard from the eyes (their x is the car's left).
+                drive->update_sound({e, gr::normalize(e - eyes.transform_point({1, 0, 0}))}, true);
             } else {
                 const gr::Vec3 eye = camera == Chase ? chase_eye : cam;
                 const gr::Vec3 look = camera == Chase ? chase_look : cam + fwd;
                 views.view_proj[0] = gr::perspective(0.95f, aspect, 0.1f, 20000.0f) * gr::look_at(eye, look, {0, 1, 0});
                 views.eye[0] = eye;
+                drive->update_sound({eye, gr::normalize(gr::cross(look - eye, {0, 1, 0}))}, false);
             }
             SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
             render::ForwardRenderer::Stats stats;
@@ -261,6 +268,7 @@ int run_scene(const SceneOptions& opt) {
         drive->release_gpu();
     }
     gpu.reset();
+    drive->stop_sound();
     SDL_DestroyWindow(window);
     SDL_Quit();
     return status;

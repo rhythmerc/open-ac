@@ -1,5 +1,7 @@
 #include "drive.h"
 
+#include "openac/sound/car_sound.h"
+
 #include "openac/formats/ac/ac_text.h"
 #include "openac/formats/ac/kn5.h"
 #include "openac/formats/ac/kn5_model.h"
@@ -176,6 +178,40 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
 
 Drive::~Drive() { release_gpu(); }
 
+bool Drive::start_sound() {
+    if (!sim_ || car_folder_.empty()) return false;
+    if (!mixer_) mixer_ = std::make_unique<sound::Mixer>(48000);
+    if (!sound_) sound_ = sound::CarSound::load(car_folder_, *mixer_);
+    if (sound_ && !output_) output_ = sound::AudioOutput::open(*mixer_);
+    return sound_ && output_;
+}
+
+void Drive::stop_sound() {
+    sound_.reset();
+    output_.reset();
+}
+
+void Drive::update_sound(const sound::Listener& listener, bool inside) {
+    if (!sound_ || !sim_) return;
+    const sim::CarState& s = sim_->state();
+    auto v = [](const sim::V3& p) { return gr::Vec3{float(p.x), float(p.y), float(p.z)}; };
+    sound::CarSoundState st;
+    st.rpm = s.rpm();
+    st.throttle = throttle_;
+    st.speed_kmh = sim_->speed() * 3.6;
+    // The driven wheels' rims: the faster axle's (either may be the driven one).
+    const sim::CarSpec& spec = sim_->spec();
+    const double front = (std::fabs(s.wheels[0].omega) + std::fabs(s.wheels[1].omega)) / 2 * spec.front.tyre.radius;
+    const double rear = (std::fabs(s.wheels[2].omega) + std::fabs(s.wheels[3].omega)) / 2 * spec.rear.tyre.radius;
+    st.drivetrain_kmh = std::max(front, rear) * 3.6;
+    st.center = v(s.position);
+    st.front_axle = (v(s.wheels[0].hub) + v(s.wheels[1].hub)) * 0.5f;
+    st.rear_axle = (v(s.wheels[2].hub) + v(s.wheels[3].hub)) * 0.5f;
+    st.forward = gr::normalize(car_at_.transform_point({0, 0, 1}) - car_at_.transform_point({0, 0, 0}));
+    st.inside = inside;
+    sound_->update(st, listener);
+}
+
 std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     std::unique_ptr<Drive> d(new Drive);
     const Uint64 t0 = SDL_GetTicksNS();
@@ -260,6 +296,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
                 sim::CarSpec spec = sim::read_car_spec(*files, base_name(opt.car));
                 for (const std::string& n : spec.notes) std::printf("note: physics: %s\n", n.c_str());
                 d->sim_ = std::make_unique<sim::CarSim>(std::move(spec), *d->ground_);
+                d->car_folder_ = opt.car;
             }
         } else {
             std::printf("note: %s has no data.acd or data folder: the car stands still\n", opt.car.c_str());
@@ -328,12 +365,14 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
 
 bool Drive::upload(gr::GpuContext& gpu) {
     release_gpu();
+    // A model with no meshes (a part that only carries others) has nothing to upload and is not a failure.
     auto add = [&](gt3r::scene::Model& m, const gr::Mat4& at, const std::vector<render::MeshSurface>* s, bool moves = false) {
+        const bool empty = m.meshes.empty();
         gpu_models_.push_back(std::make_unique<gr::GpuModel>(gpu, m));
         const gr::Vec3 lo{m.bounds_min[0], m.bounds_min[1], m.bounds_min[2]}, hi{m.bounds_max[0], m.bounds_max[1], m.bounds_max[2]};
         m = gt3r::scene::Model{}; // on the GPU now
         items_.push_back({gpu_models_.back().get(), at, s, moves, lo, hi});
-        return gpu_models_.back()->valid();
+        return empty || gpu_models_.back()->valid();
     };
     bool ok = true;
     for (auto& l : track_) ok = add(l->model, gr::translate({l->position[0], l->position[1], l->position[2]}), &l->surfaces) && ok;
@@ -367,6 +406,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     if (!sim_) return;
     sim::Controls c = input;
     c.steer = pad ? pad_steering_.update(input.steer, seconds, *sim_) : input.steer;
+    throttle_ = std::clamp(input.throttle, 0.0, 1.0);
     if (line_ && ground_) {
         along_ += glide_ * float(seconds);
         std::array<float, 3> f{};

@@ -1,0 +1,77 @@
+// The mixer (sound/mixer.h) and the 3D panner's rolloff (formats/fmod/events.h).
+#include "test_framework.h"
+
+#include "openac/formats/fmod/events.h"
+#include "openac/sound/mixer.h"
+
+#include <cmath>
+#include <memory>
+#include <vector>
+
+using namespace openac;
+
+namespace {
+
+// A mono clip counting up 0, 1000, 2000, ... (one step a frame), at the mixer's own rate.
+std::shared_ptr<sound::Clip> ramp_clip(int frames, int rate) {
+    auto c = std::make_shared<sound::Clip>();
+    c->rate = rate, c->frames = gt3r::u32(frames);
+    for (int i = 0; i < frames; ++i) c->pcm.push_back(gt3r::s16(i * 1000));
+    return c;
+}
+
+float at(int frame) { return float(frame * 1000) / 32768.0f; }
+
+} // namespace
+
+TEST(sound_mixer_plays_loops_and_stops) {
+    sound::Mixer m(1000);
+    std::vector<float> out(2 * 8);
+    // Once, at its own speed: the clip's frames, the gain ramping from 0 over the first block.
+    const int once = m.play(ramp_clip(4, 1000), false, 0, 1, 1, 1);
+    m.mix(out.data(), 4);
+    CHECK(out[0] == 0 && std::fabs(out[2 * 3] - at(3) * 0.75f) < 1e-4f);
+    m.mix(out.data(), 4); // past its end: silent, then gone
+    CHECK(out[0] == 0 && !m.playing(once));
+
+    // Looped at twice the speed: frames 0, 2, 0, 2, ... (no ramp: the second block); the right side at half gain.
+    const int loop = m.play(ramp_clip(4, 1000), true, 0, 1, 0.5f, 2);
+    m.mix(out.data(), 2);
+    m.mix(out.data(), 4);
+    CHECK(std::fabs(out[0]) < 1e-4f && std::fabs(out[2] - at(2)) < 1e-4f && std::fabs(out[4]) < 1e-4f);
+    CHECK(std::fabs(out[3] - at(2) * 0.5f) < 1e-4f);
+    // Half speed: halfway between frames.
+    m.set(loop, 1, 1, 0.5f);
+    m.mix(out.data(), 4);
+    m.mix(out.data(), 2);
+    CHECK(m.playing(loop) && m.voices() == 1);
+    // Stopped: faded over the next block (still sounding at its start), then gone.
+    m.stop(loop);
+    m.mix(out.data(), 4);
+    CHECK(out[0] != 0 || out[2] != 0);
+    CHECK(!m.playing(loop) && m.voices() == 0);
+}
+
+TEST(sound_mixer_uses_a_clips_own_loop) {
+    sound::Mixer m(1000);
+    auto c = ramp_clip(6, 1000);
+    c->loop_start = 2, c->loop_end = 4; // frames 2 and 3 repeat
+    m.play(c, true, 0, 1, 1, 1);
+    std::vector<float> out(2 * 8);
+    m.mix(out.data(), 1);    // frame 0 (silent: the ramp's start)
+    m.mix(out.data(), 8);    // frames 1, 2, 3, 2, 3, 2, 3, 2
+    CHECK(std::fabs(out[0] - at(1)) < 1e-4f && std::fabs(out[2 * 3] - at(2)) < 1e-4f && std::fabs(out[2 * 4] - at(3)) < 1e-4f);
+}
+
+TEST(sound_rolloff) {
+    fmod::Spatializer s;
+    s.min_distance = 6, s.max_distance = 350;
+    s.rolloff = fmod::Spatializer::Linear;
+    CHECK(s.gain(3) == 1 && std::fabs(s.gain(178) - 0.5f) < 1e-4f && s.gain(400) == 0);
+    s.rolloff = fmod::Spatializer::LinearSquared;
+    CHECK(std::fabs(s.gain(178) - 0.25f) < 1e-4f);
+    s.rolloff = fmod::Spatializer::Inverse;
+    CHECK(std::fabs(s.gain(12) - 0.5f) < 1e-4f && s.gain(1000) > 0);
+    s.rolloff = fmod::Spatializer::InverseTapered;
+    CHECK(std::fabs(s.gain(12) - 0.5f) < 1e-4f && s.gain(349) < 0.001f && s.gain(400) == 0);
+}

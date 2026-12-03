@@ -3,7 +3,10 @@
 //   open-ac <model.kn5 | car folder>                     the model, turning; drag to orbit, wheel to zoom
 //   open-ac <car folder> --unpack <out folder>           the car's data.acd unpacked into a folder
 //   open-ac <model.kn5 | car folder> --nodes             the model's node tree, printed
-//   open-ac --bank <file.bank>                           an FMOD bank's samples and the events it holds
+//   open-ac --bank <file.bank> [--bank-values rpms=6000,throttle=1]
+//                                                        an FMOD bank's samples and events (and what they play then)
+//   open-ac --sound-sweep <car folder> <out.wav> [--sweep-rpm 8000]
+//                                                        the car's sounds over a scripted run, from the seat and beside
 //   options: --shot <out.png> --shot-frame <n>           the picture of frame n written, then quit
 //   open-ac --track <track folder> [--layout <name>] [--car <car folder>] [--place AC_PIT_3 | <metres>]
 //            [--glide <km/h>]                           (--place: a place the track names, or metres along its AI line;
@@ -20,6 +23,7 @@
 //            --foveation 0..3, --space-warp (half the refresh, the headset making the frames between),
 //            the headset's options
 //   --no-shadows                                         the sun casts no shadows (track scene and headset)
+//   --mute                                               no sound (track scene and headset)
 //   --anisotropy 1|2|4|8|16                              anisotropic texture filtering (default 4)
 
 #include "openac/formats/ac/acd.h"
@@ -27,6 +31,7 @@
 #include "openac/formats/ac/kn5_model.h"
 #include "openac/formats/fmod/bank.h"
 #include "openac/formats/fmod/events.h"
+#include "openac/sound/car_sound.h"
 
 #include "drive.h"
 #include "headset.h"
@@ -200,6 +205,60 @@ static void list_events(const openac::fmod::Bank& bank, const std::vector<std::p
     }
 }
 
+// The car's sounds over a scripted run into a WAV (16-bit stereo): the rpm from 1000 to `top` at full throttle over 5 s,
+// held 1 s, then off the throttle falling back over 3 s; heard from the seat, then again from 8 m to the car's side.
+static int sound_sweep(const std::string& car, const std::string& out_path, float top) {
+    namespace gr = gt3r::render;
+    openac::sound::Mixer mixer(48000);
+    auto sound = openac::sound::CarSound::load(car, mixer);
+    if (!sound) return 1;
+    std::vector<gt3r::s16> pcm;
+    const int fps = 60;
+    const size_t block = size_t(mixer.rate() / fps);
+    std::vector<float> buffer(2 * block);
+    for (int pass = 0; pass < 2; ++pass) {
+        const bool inside = pass == 0;
+        float peak = 0;
+        double sum = 0;
+        size_t n = 0;
+        for (int f = 0; f < 9 * fps; ++f) {
+            const double t = double(f) / fps;
+            openac::sound::CarSoundState st;
+            st.rpm = t < 5 ? 1000 + (top - 1000) * t / 5 : t < 6 ? top : top - (top - 1000) * std::min(1.0, (t - 6) / 3);
+            st.throttle = t < 6 ? 1 : 0;
+            st.speed_kmh = st.drivetrain_kmh = st.rpm / top * 200;
+            st.center = {0, 0.5f, 0}, st.front_axle = {0, 0.3f, 1.5f}, st.rear_axle = {0, 0.3f, -1.2f}, st.forward = {0, 0, 1};
+            st.inside = inside;
+            // The seat: the driver's eyes; outside: 8 m off the car's left, facing it (its right ear toward the car's rear).
+            const openac::sound::Listener ear = inside ? openac::sound::Listener{{0, 1.0f, -0.3f}, {-1, 0, 0}}
+                                                       : openac::sound::Listener{{8, 1.2f, 0}, {0, 0, -1}};
+            sound->update(st, ear);
+            mixer.mix(buffer.data(), block);
+            for (float x : buffer) {
+                peak = std::max(peak, std::fabs(x)), sum += double(x) * x, ++n;
+                pcm.push_back(gt3r::s16(std::lround(x * 32767)));
+            }
+        }
+        std::printf("%s: peak %.2f, rms %.1f dB\n", inside ? "inside" : "outside", double(peak), 10 * std::log10(sum / double(n) + 1e-12));
+        sound->silence();
+        mixer.mix(buffer.data(), block);
+    }
+    gt3r::Bytes wav;
+    auto put32 = [&](gt3r::u32 v) { for (int i = 0; i < 4; ++i) wav.push_back(gt3r::u8(v >> (8 * i))); };
+    auto put16 = [&](unsigned v) { wav.push_back(gt3r::u8(v)), wav.push_back(gt3r::u8(v >> 8)); };
+    auto tag = [&](const char* t) { wav.insert(wav.end(), t, t + 4); };
+    const gt3r::u32 bytes = gt3r::u32(pcm.size() * 2);
+    tag("RIFF"), put32(36 + bytes), tag("WAVE"), tag("fmt "), put32(16), put16(1), put16(2), put32(gt3r::u32(mixer.rate()));
+    put32(gt3r::u32(mixer.rate() * 4)), put16(4), put16(16), tag("data"), put32(bytes);
+    const auto* b = reinterpret_cast<const gt3r::u8*>(pcm.data());
+    wav.insert(wav.end(), b, b + bytes);
+    if (!gt3r::write_host_file(out_path, wav)) {
+        std::fprintf(stderr, "cannot write %s\n", out_path.c_str());
+        return 1;
+    }
+    return 0;
+}
+
 static int list_bank(const std::string& path, const std::string& values) {
     std::string error;
     const auto bank = openac::fmod::read_bank(path, &error);
@@ -238,7 +297,8 @@ int main(int argc, char** argv) {
     std::string path, shot, unpack_to;
     int shot_frame = 60;
     bool xr = false, nodes = false;
-    std::string bank_path, bank_values;
+    std::string bank_path, bank_values, sweep_car, sweep_out;
+    float sweep_top = 8000;
     int max_picture = 4096;
     openac::app::HeadsetOptions headset;
     openac::app::SceneOptions scene;
@@ -277,6 +337,9 @@ int main(int argc, char** argv) {
         else if (a == "--nodes") nodes = true;
         else if (a == "--bank" && i + 1 < argc) bank_path = argv[++i];
         else if (a == "--bank-values" && i + 1 < argc) bank_values = argv[++i];
+        else if (a == "--mute") scene.sound = false, headset.sound = false;
+        else if (a == "--sound-sweep" && i + 2 < argc) sweep_car = argv[++i], sweep_out = argv[++i];
+        else if (a == "--sweep-rpm" && i + 1 < argc) sweep_top = std::strtof(argv[++i], nullptr);
         else if (a == "--cockpit") scene.cockpit = true;
         else if (a == "--no-hud") headset.hud = false;
         else if (a == "--refresh" && i + 1 < argc) headset.refresh_hz = std::atoi(argv[++i]);
@@ -301,6 +364,7 @@ int main(int argc, char** argv) {
         return openac::app::run_headset_drive(*drive, headset);
     }
     if (!bank_path.empty()) return list_bank(bank_path, bank_values);
+    if (!sweep_car.empty()) return sound_sweep(sweep_car, sweep_out, sweep_top);
     if (path.empty()) {
         std::fprintf(stderr, "usage: open-ac <model.kn5 | car folder> [--unpack <out>] [--shot <png> --shot-frame <n>]\n");
         return 2;

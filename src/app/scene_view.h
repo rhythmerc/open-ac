@@ -28,6 +28,7 @@ struct SceneOptions {
     double throttle = 0, steer = 0; // held inputs, on top of the keys and pad (for checks)
     double report = 0;              // > 0: drive this many seconds without a window, printing the car's state
     bool cockpit = false;           // start in the car
+    bool sound = true;              // the car's sounds (not while taking a shot)
 };
 
 int run_scene(const SceneOptions& options);

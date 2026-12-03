@@ -5,6 +5,7 @@
 
 #include "openac/formats/fmod/bank.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -62,8 +63,18 @@ struct Parameter {
     bool builtin = false; // set by the listener's place, not the game
 };
 
+// An event's 3D panner: how its volume falls with distance and how wide it sounds near.
+struct Spatializer {
+    enum Rolloff { LinearSquared = 0, Linear = 1, Inverse = 2, InverseTapered = 3 };
+    int rolloff = LinearSquared;
+    float min_distance = 1, max_distance = 20; // m: full volume within the first, (but Inverse) none past the second
+    float sound_size = 0, min_extent = 0;      // m, degrees
+    float gain(float distance) const;
+};
+
 struct Event {
     Guid id;
+    std::optional<Spatializer> spatializer; // none: not placed in space (the same at any distance and direction)
     std::vector<Parameter> parameters;
     struct Placement {
         int instrument = 0;  // Event::instruments
@@ -82,6 +93,7 @@ std::vector<Event> read_events(const Bank& bank);
 
 // An event at these parameter values (Event::parameters' order): each instrument that sounds now.
 struct Voice {
+    int placement = 0; // Event::placements
     int instrument = 0;
     float gain = 0;  // linear, all the volumes, fades and buses on the way
     float rate = 1;  // its sample's playback speed (pitch and autopitch)

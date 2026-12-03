@@ -26,6 +26,13 @@ class GpuContext;
 class GpuModel;
 } // namespace gt3r::render
 
+namespace openac::sound {
+class Mixer;
+class AudioOutput;
+class CarSound;
+struct Listener;
+} // namespace openac::sound
+
 namespace openac::app {
 
 struct DriveOptions {
@@ -57,6 +64,12 @@ public:
     void advance(const sim::Controls& controls, double seconds, bool pad = true);
     // The car at rest on its place again.
     void reset();
+
+    // The car's sounds (sound/car_sound.h) on the system's playback device; false when the car has none or there is
+    // no device. Then each frame, after advance(): heard from `listener`, the interior sounds when `inside`.
+    bool start_sound();
+    void update_sound(const sound::Listener& listener, bool inside);
+    void stop_sound(); // the device closed (before SDL's audio goes); start_sound() opens it again
 
     const std::vector<render::ForwardRenderer::Item>& items() const { return items_; }
     const render::Lighting& lighting() const { return light_; }
@@ -94,11 +107,16 @@ private:
     gt3r::render::Vec3 start_pos_, start_fwd_; // the place
     gt3r::render::Vec3 eyes_{0, 1.1f, -0.4f};
     float onboard_pitch_ = 0;
-    double sim_time_ = 0, steer_input_ = 0;
+    double sim_time_ = 0, steer_input_ = 0, throttle_ = 0;
     sim::PadSteering pad_steering_;
     size_t texture_bytes_ = 0;
     std::optional<ac::AiLine> line_; // DriveOptions::glide: the line, the speed (m/s) and how far along it the car is
     float glide_ = 0, along_ = 0;
+    std::string car_folder_;
+    // In this order: the voices stop before the device closes, the device before the mixer it reads goes.
+    std::unique_ptr<sound::Mixer> mixer_;
+    std::unique_ptr<sound::AudioOutput> output_;
+    std::unique_ptr<sound::CarSound> sound_;
 };
 
 } // namespace openac::app

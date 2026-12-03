@@ -1,5 +1,7 @@
 #include "headset.h"
 
+#include "openac/sound/car_sound.h"
+
 #if GT3R_XR
 
 #include "drive.h"
@@ -139,7 +141,10 @@ struct DriveScene : HeadsetScene {
     DriveInput input;
     explicit DriveScene(Drive& d, const HeadsetOptions& o) : drive(d), opt(o) {}
     bool upload(gr::GpuContext& gpu) override { return drive.upload(gpu); }
-    void release() override { drive.release_gpu(); }
+    void release() override {
+        drive.release_gpu();
+        drive.stop_sound(), sound_started = false; // started again by the next update
+    }
     void event(const SDL_Event& e, gt3r::xr::Session& s) override {
         const DriveInput::Action a = input.event(e);
         if (a == DriveInput::Reset) drive.reset();
@@ -151,7 +156,19 @@ struct DriveScene : HeadsetScene {
         if (opt.steer != 0) c.steer = opt.steer;
         // The hands on the motion wheel (or a held check's steering): the angle as it is.
         drive.advance(c, std::min(dt, 0.1), opt.steer == 0 && !session.wheel_held());
+        if (!opt.sound) return;
+        if (!sound_started) sound_started = true, drive.start_sound();
+        // Heard from between the eyes, the seated space's x to the right.
+        const gr::Mat4 seat = world_from_seated();
+        gr::Vec3 at = seat.transform_point({0, 0, 0}), right = seat.transform_point({1, 0, 0}) - at;
+        if (session.eyes_valid()) {
+            const gr::Mat4 l = seat * session.eye(0).pose.matrix(), r = seat * session.eye(1).pose.matrix();
+            at = (l.transform_point({0, 0, 0}) + r.transform_point({0, 0, 0})) * 0.5f;
+            right = l.transform_point({1, 0, 0}) - l.transform_point({0, 0, 0});
+        }
+        drive.update_sound({at, gr::normalize(right)}, true);
     }
+    bool sound_started = false;
     const std::vector<render::ForwardRenderer::Item>& items() const override { return drive.items(); }
     const render::Lighting& lighting() const override { return drive.lighting(); }
     // The seated space (-z ahead, x right) at the eyes (z ahead, x to the car's left): turned half a turn.

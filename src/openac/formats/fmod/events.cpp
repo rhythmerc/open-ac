@@ -61,6 +61,7 @@ struct Index {
         Guid parent;
         bool has_parent = false;
         float volume_db = 0;
+        std::vector<Guid> effects;
     };
     std::unordered_map<Guid, BusRecord, GuidHash> buses;
     struct InstRecord {
@@ -80,6 +81,7 @@ struct Index {
         std::vector<Guid> parameters;
     };
     std::vector<EventRecord> events;
+    std::unordered_map<Guid, Spatializer, GuidHash> spatializers;
 };
 
 // An instrument's INST chunk (123 bytes, the same in wave and multi instruments).
@@ -158,22 +160,37 @@ Index index_bank(const Bank& bank) {
         ix.parameters[p.id] = p;
     });
     // Buses: a group's parent at +18 of its GBSB; a master has none. Their volume after the BUS chunk's two arrays.
-    auto bus_volume = [&](const Chunk& l) {
+    auto bus_volume = [&](const Chunk& l, Index::BusRecord& r) {
         const Chunk* b = l.child("BUS ");
-        if (!b || b->size < 9) return 0.0f;
-        size_t o = array_at(d, b->offset + 5).end;
-        o = array_at(d, o).end;
-        return o + 6 <= b->offset + b->size ? f32(d, o + 2) : 0.0f;
+        if (!b || b->size < 9) return;
+        const Array effects = array_at(d, b->offset + 5);
+        if (effects.size == 16)
+            for (size_t k = 0; k < effects.count; ++k) r.effects.push_back(Guid::at(d, effects.at + 16 * k));
+        const size_t o = array_at(d, effects.end).end;
+        if (o + 6 <= b->offset + b->size) r.volume_db = f32(d, o + 2);
     };
+    // Effects: BEFB its GUID and at +20 its kind (27 the 3D panner, 3 a low-pass); PMEF its values (the panner's: 168
+    // bytes, the rolloff at +94, the distances at +102 and +110, the sound's size at +126, its least extent at +134).
+    each("BEFF", "BEFB", [&](const Chunk& l, const Chunk& c) {
+        const Chunk* pm = l.child("PMEF");
+        if (c.size < 24 || rd32(d, c.offset + 20) != 27 || !pm || pm->size < 138) return;
+        const size_t o = pm->offset;
+        Spatializer s;
+        s.rolloff = int(rd32(d, o + 94));
+        s.min_distance = f32(d, o + 102), s.max_distance = f32(d, o + 110);
+        s.sound_size = f32(d, o + 126), s.min_extent = f32(d, o + 134);
+        ix.spatializers[Guid::at(d, c.offset)] = s;
+    });
     each("GBUS", "GBSB", [&](const Chunk& l, const Chunk& c) {
         Index::BusRecord r;
-        r.parent = Guid::at(d, c.offset + 18), r.has_parent = true, r.volume_db = bus_volume(l);
+        r.parent = Guid::at(d, c.offset + 18), r.has_parent = true;
+        bus_volume(l, r);
         ix.buses[Guid::at(d, c.offset)] = r;
         read_props(d, l, ix);
     });
     each("MBUS", "MBSB", [&](const Chunk& l, const Chunk& c) {
         Index::BusRecord r;
-        r.volume_db = bus_volume(l);
+        bus_volume(l, r);
         ix.buses[Guid::at(d, c.offset)] = r;
         read_props(d, l, ix);
     });
@@ -270,6 +287,21 @@ float ValueMap::at(float v) const {
     return pairs.back().second;
 }
 
+// The rolloffs as FMOD documents them for its 3D panner. Inverse: min / distance, not reaching 0. Inverse tapered: the
+// inverse until it meets the linear-squared, then the linear-squared.
+float Spatializer::gain(float distance) const {
+    const float lo = std::max(min_distance, 0.001f), hi = std::max(max_distance, lo + 0.001f);
+    if (distance <= lo) return 1;
+    const float linear = std::max(0.0f, (hi - distance) / (hi - lo));
+    const float inverse = lo / distance;
+    switch (rolloff) {
+    case Linear: return linear;
+    case Inverse: return inverse;
+    case InverseTapered: return std::min(inverse, linear * linear);
+    default: return linear * linear;
+    }
+}
+
 float db_to_gain(float db) { return db <= -80 ? 0.0f : std::pow(10.0f, db / 20); }
 
 int Event::parameter(std::string_view name) const {
@@ -330,6 +362,9 @@ std::vector<Event> read_events(const Bank& bank) {
             return int(e.instruments.size()) - 1;
         };
         bus_index(er.master, bus_index);
+        if (const auto m = ix.buses.find(er.master); m != ix.buses.end())
+            for (const Guid& fx : m->second.effects)
+                if (const auto sp = ix.spatializers.find(fx); sp != ix.spatializers.end()) e.spatializer = sp->second;
         for (const Index::Sheet& s : ix.sheets) {
             if (s.event != er.id) continue;
             for (const auto& [g, range] : s.placements) {
@@ -371,7 +406,7 @@ std::vector<Voice> evaluate(const Event& e, const std::vector<float>& values) {
         float rate = std::pow(2.0f, semis / 12);
         if (inst.autopitch >= 0 && inst.autopitch_root > 0)
             rate *= std::max(0.0f, inst.autopitch_min + (1 - inst.autopitch_min) * value(inst.autopitch) / inst.autopitch_root);
-        out.push_back({p.instrument, db_to_gain(db) * fade, rate});
+        out.push_back({int(&p - e.placements.data()), p.instrument, db_to_gain(db) * fade, rate});
     }
     return out;
 }
