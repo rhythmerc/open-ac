@@ -18,7 +18,7 @@ class Drive;
 
 struct HeadsetOptions {
     int views = 2;          // 2: multiview, one pass; 1: a pass per eye
-    int msaa = 4;           // 1, 2, 4 or 8 samples, resolved into the headset's image
+    int msaa = 2;           // 1, 2, 4 or 8 samples, resolved into the headset's image
     int frames = 0;         // quit after this many drawn frames (0: until the headset's session ends)
     int copies = 1;         // the model drawn this many times (a heavier scene)
     bool gpu_time = false;  // every 10th frame waits for the GPU and times its work (stalls that frame)

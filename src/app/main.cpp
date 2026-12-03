@@ -95,7 +95,8 @@ int unpack(const std::string& folder, const std::string& out) {
 #if defined(SDL_PLATFORM_ANDROID)
 // The Quest app (android/README.md) has no command line: its arguments are args.txt's lines in the app's storage
 // (/sdcard/Android/data/org.openac.app/files; a path there may be written from that folder), else the drive in the headset of the first car on the first track (by
-// name) under assettocorsa/ there. What it prints goes to open-ac.log there.
+// name) under assettocorsa/ there. `--env NAME=VALUE` there sets an environment variable. What it prints goes to
+// open-ac.log there.
 std::vector<std::string> android_arguments() {
     const char* ext = SDL_GetAndroidExternalStoragePath();
     const std::string dir = ext ? ext : ".";
@@ -115,6 +116,18 @@ std::vector<std::string> android_arguments() {
             }
         }
         if (!line.empty()) args.push_back(line);
+        // `--env NAME=VALUE`: an environment variable, set before anything reads it (the engine's diagnostics).
+        for (size_t i = 1; i + 1 < args.size();) {
+            const size_t eq = args[i + 1].find('=');
+            if (args[i] != "--env" || eq == std::string::npos) {
+                ++i;
+                continue;
+            }
+            const std::string name = args[i + 1].substr(0, eq), value = args[i + 1].substr(eq + 1);
+            SDL_SetEnvironmentVariable(SDL_GetEnvironment(), name.c_str(), value.c_str(), true); // (what SDL_getenv reads)
+            setenv(name.c_str(), value.c_str(), 1);
+            args.erase(args.begin() + long(i), args.begin() + long(i) + 2);
+        }
         // A path that is not absolute is in the app's storage.
         for (std::string& a : args)
             if (!a.empty() && a[0] != '-' && a[0] != '/' && gt3r::host_path_exists(dir + "/" + a)) a = dir + "/" + a;

@@ -5,7 +5,8 @@
 // alpha 1: its picture's alpha is a mask for other uses (a car's paint keeps its reflection weight there). Pictures hold
 // display-referred colours: decoded to linear to be lit, encoded again for the target (by the target itself when it is
 // sRGB). CUTOUT: alpha-tested and blended meshes, whose pixels at or below the threshold are discarded; opaque meshes
-// are drawn without it, so the GPU can reject hidden pixels before shading them.
+// are drawn without it, so the GPU can reject hidden pixels before shading them. Colours and lighting are worked in half
+// precision (mediump: twice as fast on mobile GPUs); positions, texture coordinates and the shadow maps' in full.
 
 layout(location = 0) in vec3 v_normal;
 layout(location = 1) in vec2 v_uv;
@@ -14,12 +15,12 @@ layout(location = 3) in vec3 v_to_eye;
 layout(location = 4) in vec3 v_world;
 layout(location = 5) in vec3 v_model;
 
-layout(set = 2, binding = 0) uniform sampler2D u_texture;
-layout(set = 2, binding = 1) uniform sampler2D u_mask;
-layout(set = 2, binding = 2) uniform sampler2D u_detail_r;
-layout(set = 2, binding = 3) uniform sampler2D u_detail_g;
-layout(set = 2, binding = 4) uniform sampler2D u_detail_b;
-layout(set = 2, binding = 5) uniform sampler2D u_detail_a;
+layout(set = 2, binding = 0) uniform mediump sampler2D u_texture;
+layout(set = 2, binding = 1) uniform mediump sampler2D u_mask;
+layout(set = 2, binding = 2) uniform mediump sampler2D u_detail_r;
+layout(set = 2, binding = 3) uniform mediump sampler2D u_detail_g;
+layout(set = 2, binding = 4) uniform mediump sampler2D u_detail_b;
+layout(set = 2, binding = 5) uniform mediump sampler2D u_detail_a;
 layout(set = 2, binding = 6) uniform sampler2DArrayShadow u_shadow; // a layer per cascade
 
 layout(set = 3, binding = 0) uniform FragmentUniforms {
@@ -84,30 +85,30 @@ float sunlight(vec3 n, float ndotl) {
 }
 
 void main() {
-    vec4 c = texture(u_texture, v_uv) * v_color;
+    mediump vec4 c = texture(u_texture, v_uv) * v_color;
 #ifdef CUTOUT
     if (c.a <= emission.w) discard;
 #endif
-    float shine = 1.0; // the specular's weight
+    mediump float shine = 1.0; // the specular's weight
     if (layers.x > 1.5) {
-        const vec4 w = texture(u_mask, v_uv);
+        const mediump vec4 w = texture(u_mask, v_uv);
         const vec2 at = v_model.xz;
-        const vec4 d = w.r * texture(u_detail_r, at * scale.x) + w.g * texture(u_detail_g, at * scale.y) +
+        const mediump vec4 d = w.r * texture(u_detail_r, at * scale.x) + w.g * texture(u_detail_g, at * scale.y) +
                        w.b * texture(u_detail_b, at * scale.z) + w.a * texture(u_detail_a, at * scale.w);
         c.rgb *= d.rgb * layers.y;
         shine = d.a; // the details' alpha
     } else if (layers.x > 0.5) {
         c.rgb *= texture(u_detail_r, v_uv * scale.x).rgb * layers.y;
     }
-    vec3 base = pow(max(c.rgb, vec3(0.0)), vec3(2.2));
-    vec3 n = normalize(v_normal);
+    mediump vec3 base = pow(max(c.rgb, vec3(0.0)), vec3(2.2));
+    mediump vec3 n = normalize(v_normal);
     if (!gl_FrontFacing) n = -n;
-    vec3 v = normalize(v_to_eye);
-    float lambert = max(dot(n, sun.xyz), 0.0);
-    vec3 h = normalize(sun.xyz + v);
-    float spec = lambert > 0.0 ? pow(max(dot(n, h), 0.0), max(material.w, 1.0)) : 0.0;
-    float sunlit = lambert > 0.0 ? sunlight(n, lambert) * sun.w : 0.0;
-    vec3 lit = base * (ambient.rgb * material.x + vec3(sunlit * material.y * lambert)) + vec3(sunlit * material.z * shine * spec) +
+    mediump vec3 v = normalize(v_to_eye);
+    mediump float lambert = max(dot(n, sun.xyz), 0.0);
+    mediump vec3 h = normalize(sun.xyz + v);
+    mediump float spec = lambert > 0.0 ? pow(max(dot(n, h), 0.0), max(material.w, 1.0)) : 0.0;
+    mediump float sunlit = lambert > 0.0 ? sunlight(n, lambert) * sun.w : 0.0;
+    mediump vec3 lit = base * (ambient.rgb * material.x + vec3(sunlit * material.y * lambert)) + vec3(sunlit * material.z * shine * spec) +
                emission.rgb;
     if (target.x < 0.5) lit = pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2));
     o_color = vec4(lit, target.y > 0.5 ? c.a : 1.0);

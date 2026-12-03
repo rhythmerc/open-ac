@@ -70,13 +70,18 @@ driving:
 
 | Drawn | Where | GPU ms | fps (72 Hz) |
 |---|---|---|---|
-| 4x MSAA, shadows (the default) | grid | 15.9 | 57 |
-| 2x MSAA | grid | 13.5-13.6 | 67 |
+| 4x MSAA | grid | 15.2-15.9 | 57 |
+| 2x MSAA (the default) | grid | 13.2-13.6 | 67 |
 | 2x MSAA | driving | 11.0 | 72 |
 | no shadows, 2x MSAA | grid | 11.6 | 72 |
 
 72 Hz leaves 13.9 ms. The track's shadow maps are drawn only when the eyes cross into another cell of a cascade's grid,
 one cascade a frame at most; the car's own map, every frame. Sampling the maps costs about 2 ms of the frame.
+Colours and lighting are worked in half precision (about 0.5 ms less).
+
+At the grid spot with 2x MSAA the app's CPU work is 1.6 ms a frame and the rest of the 15 ms period is spent waiting
+for the runtime (the engine's `GT3R_VR_TIMING=1`): the GPU's 13.4 ms and the compositor's own work on the GPU do not
+fit in 13.9 ms. Holding 72 Hz there takes about 1.5 ms less of the GPU.
 
 The pictures of both are the same pixels. The desktop's GPU timings are left out: the fence's wait includes the queue's
 on an idle desktop GPU, and they vary more between runs than between the two. The Quest's GPU time (its own metrics)
