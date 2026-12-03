@@ -62,18 +62,18 @@ on all 178 car banks of the install. Offsets are from the chunk's payload.
 | `GBSB` | a group bus: +0 its GUID; +18 the bus it outputs to (another group or the event's master) |
 | `MBSB` | an event's master bus: +0 its GUID |
 | `BUS ` | (after a group's or master's) +5 two arrays of GUIDs (its effects; its panner), then u16 8 and f32 its volume (dB) |
-| `BEFB` | an effect on a bus: +0 its GUID; +20 u32 its kind (27 the 3D panner, 3 a low-pass) |
-| `PMEF` | (after the `BEFB`) the effect's values; the 3D panner's (168 bytes): +94 u32 its distance rolloff (0 linear squared, 3 inverse tapered); +102 f32 its least distance, +110 its greatest (m); +126 f32 its sound size (m); +134 f32 its least extent (degrees) |
+| `BEFB` | an effect on a bus: +0 its GUID; +20 u32 its kind (27 the 3D panner, 3 a low-pass, 28 a three-band EQ; 12 and 19 seen, not read) |
+| `PMEF` | (after the `BEFB`) the effect's values. A low-pass's and an EQ's: u32 how many, then each a u32 (0 a float, 1 an integer) and the value: the low-pass's cutoff (Hz) and resonance; the EQ's low, middle and high gains (dB), its low and high crossovers (Hz), its crossovers' slope. The 3D panner's (168 bytes): +94 u32 its distance rolloff (0 linear squared, 3 inverse tapered); +102 f32 its least distance, +110 its greatest (m); +126 f32 its sound size (m); +134 f32 its least extent (degrees) |
 | `PROP` | (in an object's `LIST PRPS`) +0 u32 the property; +8 its value map; +24 an array of its curves' GUIDs |
 | `MAP ` | a value map: +0 its GUID; +16 an array (8 each) of pairs, f32 the curve's value and the property's |
-| `CURV` | a curve: +0 and +16 its GUID; +32 an array (16 each) of points: f32 position (the parameter's units), f32 value, f32 shape (0 straight), u32 0 |
+| `CURV` | a curve: +0 and +16 its GUID; +32 an array (16 each) of points: f32 position (the parameter's units; on a timeline u32 frames at 48 kHz), f32 value, f32 shape (0 straight), u32 0 |
 | `TLNB` | (in `LIST TMLN`) an event's timeline: +0 its GUID; +16 its event; from +32 five arrays: instruments that loop and instruments that play once (24 each: the instrument, u32 its start, u32 its length), one not read (empty on the Tatuus), its loop regions (22 each: the region's GUID, u32 its start, u16), one not read (empty). Positions in frames at 48 kHz |
 | `TRNB` | (in the timeline's `LIST TRNS`, `LIST TRAN`) a transition: +0 the region it leaves from; +16 the one it goes to; +32 u32 the frame it leaves at (the region's end), +36 the same; +40 u32 1; then f32 100 (its probability, %) |
 | `MODU` | (in `LIST MODS`) a modulator: +0 its GUID; +16 the instrument it shapes; +32 u32 the property (0 volume, 1 pitch) ❓; +36 u32 its kind (0 an envelope, 1 random) ❓. An envelope (76 bytes): +42 f32 its starting level on the fader's scale (-42: silence); +54 f32 its attack (s); +58, +62 f32 1; +66 f32 its release (s). Random (50 bytes): +42 and +46 f32 minus and plus half its amount (semitones) |
-| `CTRL` | a controller: +0 its curve; +16 the object it moves (instrument or bus); +32 the parameter; +48 its curve again; +64 u32 the property |
+| `CTRL` | a controller: +0 its curve; +16 the object it moves (instrument, bus or effect); +32 the parameter (or the event's timeline: then it follows the clock); +48 its curve again; +64 u32 the property |
 
-✔ The properties: 0 volume, 1 pitch, 4 an instrument's fade in or out (a share, 0 to 1), 1000 and up an effect's (a
-low-pass's cutoff). A curve's values are on a scale of its own, turned into the property's by its `PROP`'s map, straight
+✔ The properties: 0 volume, 1 pitch, 4 an instrument's fade in or out (a share, 0 to 1), 1000 + k an effect's k-th
+value (1000 a low-pass's cutoff). A curve's values are on a scale of its own, turned into the property's by its `PROP`'s map, straight
 between the pairs: volume from the fader's scale (-42 to 10) to dB (-80 to 10: -42 is -80 dB, silence, -20 is
 -20 dB); pitch from -1..1 to -24..24 semitones; a cutoff from 0..10 to 10..22,000 Hz; a fade one to one. Where an
 object has no `PROP` for a property its curve's values are the property's own. Before a curve's first point its value
@@ -94,6 +94,13 @@ it, the limiter's for 4 s, `gear_grind`'s region from 0.35 s; the envelopes' att
 amount (6.25 semitones in the project, ±3.125 here) as written. Which of `MODU` +32 and +36 is the property and which
 the kind is not settled: every modulator seen is an envelope on volume or random pitch.
 
+✔ The Tatuus's low-passes and EQs against the project: the cutoffs (3100 Hz as written; 2000 where the project leaves
+it unset) and resonance 1; each EQ's gains and crossovers (400 and 4000 Hz where the project leaves them unset), slope
+0. Its low-passes follow `Event Cone Angle` (open in front, down to 4.5 kHz behind on the limiter). Over the
+install's banks: 4,309 panners, 541 EQs, 472 low-passes (cutoffs 3100, 2000 and one 22,000), 52 effects of kind 12
+and 9 of kind 19. The common bank's surface events fade their recordings in and out on the timeline (0.1 s at each
+end).
+
 ✔ 64 of the Tatuus's 66 buses have the project's volume; two event masters do not (one -2 dB where the project
 has 0, one 0 where it has -3), not explained.
 
@@ -110,7 +117,7 @@ What open-ac does with these, not read from the files (`evaluate`):
 Played by open-ac: docs/SOUND.md.
 
 ❓ Not read yet: the limiter's least and greatest time between plays (160 and 440 ms in the project; not found in the
-bank's `INST`), an envelope's sustain and its curve shapes, effects other than the panner (`BEFF`, `PEFF`), the multi instrument's own
+bank's `INST`), an envelope's sustain and its curve shapes, effects of kinds 12 and 19, `PEFF` (one on the Tatuus), the multi instrument's own
 instruments' volume and pitch (their samples are taken; one is chosen per play), `INST` +28 (1 when it loops), +73
 (0 on every instrument seen), +99 and +103 (2 or 3).
 

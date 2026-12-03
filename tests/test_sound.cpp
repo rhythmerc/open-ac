@@ -92,3 +92,29 @@ TEST(sound_rolloff) {
     s.rolloff = fmod::Spatializer::InverseTapered;
     CHECK(std::fabs(s.gain(12) - 0.5f) < 1e-4f && s.gain(349) < 0.001f && s.gain(400) == 0);
 }
+
+TEST(sound_mixer_filters) {
+    // A tone at a quarter of the rate (1, 0, -1, 0, ...) through a low-pass at a fortieth of it: almost gone; a steady
+    // level through it unchanged.
+    sound::Mixer m(48000);
+    auto c = std::make_shared<sound::Clip>();
+    c->rate = 48000, c->frames = 4, c->pcm = {16384, 0, -16384, 0};
+    const int tone = m.play(c, true, 0, 1, 1, 1);
+    m.filter(tone, {{sound::Filter::LowPass, 1200, 0.7071f, 0}});
+    std::vector<float> out(2 * 4800);
+    m.mix(out.data(), 4800);
+    m.mix(out.data(), 4800);
+    float peak = 0;
+    for (size_t i = 0; i < out.size(); ++i) peak = std::max(peak, std::fabs(out[i]));
+    CHECK(peak < 0.5f * 0.01f);
+    m.stop(tone);
+    m.mix(out.data(), 4800);
+    // A low shelf cutting 12 dB: a steady level a quarter as loud.
+    c = std::make_shared<sound::Clip>();
+    c->rate = 48000, c->frames = 4, c->pcm = {16384, 16384, 16384, 16384};
+    const int dc = m.play(c, true, 0, 1, 1, 1);
+    m.filter(dc, {{sound::Filter::LowShelf, 400, 0.7071f, -12}});
+    m.mix(out.data(), 4800);
+    m.mix(out.data(), 4800);
+    CHECK(std::fabs(out[2 * 4799] - 0.5f * std::pow(10.0f, -12.0f / 20)) < 1e-3f);
+}

@@ -112,7 +112,8 @@ Bytes cat(std::initializer_list<Bytes> parts) {
     return b;
 }
 
-enum : int { E = 1, P_RPMS, P_THROTTLE, MASTER, GROUP, MAP, CURVE_T, CURVE_F, I0, I1, FILE0, SHEET, TIMELINE, REGION, MOD_A, MOD_R };
+enum : int { E = 1, P_RPMS, P_THROTTLE, MASTER, GROUP, MAP, CURVE_T, CURVE_F, I0, I1, FILE0, SHEET, TIMELINE, REGION, MOD_A, MOD_R,
+             LOWPASS, EQ, CURVE_C };
 
 Bytes parameter(int id, const char* name, float max) {
     Bytes b;
@@ -123,9 +124,11 @@ Bytes parameter(int id, const char* name, float max) {
     head(b, 1, 16), put(b, guid(id));
     return object("PARM", chunk("PRMB", b));
 }
-Bytes bus_chunk(float db) {
+Bytes bus_chunk(float db, int effect = 0) {
     Bytes b(5, 0);
-    head(b, 0, 0), head(b, 0, 0), put16(b, 8), putf(b, db);
+    if (effect) head(b, 1, 16), put(b, guid(effect));
+    else head(b, 0, 0);
+    head(b, 0, 0), put16(b, 8), putf(b, db);
     return chunk("BUS ", b);
 }
 Bytes curve(int id, std::initializer_list<std::array<float, 3>> points) {
@@ -154,7 +157,7 @@ Bytes instrument(int id, const fmod::Guid& file, float db, float semitones, int 
 // One event: rpms (0..10,000) and throttle; "idle" from 0 to 3000 rpm at -2 dB, its pitch rpm / 1000; "on_7500" from
 // 4000 to 10,000, an octave up, fading in to 5000 rpm. Both through a group whose volume follows throttle (-80 dB at
 // 0.1 and below, 0 at 0.95 and above, the fader's map between) into the event's master at -4 dB.
-Bytes event_proj() {
+Bytes event_proj(bool effects = false) {
     Bytes evtb;
     put(evtb, guid(E)), evtb.resize(evtb.size() + 16 + 32, 0), put(evtb, guid(MASTER));
     put32(evtb, 0x7FFFFFFF), put32(evtb, 128), put32(evtb, 0), evtb.push_back(0);
@@ -181,13 +184,29 @@ Bytes event_proj() {
     return cat({list("LIST", "WAVS", chunk("WAV ", wav0)), list("LIST", "EVTS", object("EVNT", chunk("EVTB", evtb))),
                 list("LIST", "PMLS", object("PMLO", chunk("PMLB", pmlb))),
                 list("LIST", "PRMS", cat({parameter(P_RPMS, "rpms", 10000), parameter(P_THROTTLE, "throttle", 1)})),
-                list("LIST", "MBSS", object("MBUS", cat({chunk("MBSB", mbsb), bus_chunk(-4)}))),
-                list("LIST", "GBSS", object("GBUS", cat({chunk("GBSB", gbsb), bus_chunk(0), object("PRPS", cat({chunk("LCNT", lcnt), chunk("PROP", prop)}))}))),
+                list("LIST", "MBSS", object("MBUS", cat({chunk("MBSB", mbsb), bus_chunk(-4, effects ? LOWPASS : 0)}))),
+                list("LIST", "GBSS", object("GBUS", cat({chunk("GBSB", gbsb), bus_chunk(0, effects ? EQ : 0), object("PRPS", cat({chunk("LCNT", lcnt), chunk("PROP", prop)}))}))),
                 list("LIST", "MPGS", chunk("MAP ", map)),
                 list("LIST", "CRVS", cat({curve(CURVE_T, {{0.1f, -42, 0}, {0.95f, 0, 0}}), curve(CURVE_F, {{4000, 0, 0}, {5000, 1, 0}})})),
                 list("LIST", "CTRS", cat({controller(CURVE_T, GROUP, P_THROTTLE, 0), controller(CURVE_F, I1, P_RPMS, 4)})),
                 list("LIST", "WAIS", cat({instrument(I0, guid(FILE0), -2, 0, P_RPMS, 1000),
                                           instrument(I1, *fmod::Guid::parse("{9731fc90-0000-4000-8000-000000000001}"), 0, 12, 0, 1)}))});
+}
+
+// A low-pass (3100 Hz, resonance 1) on the master, its cutoff following throttle (22,000 Hz at 0, 1000 at 1); a
+// three-band EQ (+5 / -2 / -18 dB, crossovers 400 and 2000 Hz) on the group.
+Bytes effects_proj() {
+    auto effect = [](int id, u32 kind, std::initializer_list<float> values) {
+        Bytes b;
+        put(b, guid(id)), b.resize(20, 0), put32(b, kind), b.push_back(0);
+        Bytes v;
+        put32(v, u32(values.size()));
+        for (float x : values) put32(v, 0), putf(v, x);
+        return object("BEFF", cat({chunk("BEFB", b), chunk("PMEF", v)}));
+    };
+    return cat({list("LIST", "BEFX", cat({effect(LOWPASS, 3, {3100, 1}), effect(EQ, 28, {5, -2, -18, 400, 2000, 0})})),
+                list("LIST", "CRVS", curve(CURVE_C, {{0, 22000, 0}, {1, 1000, 0}})),
+                list("LIST", "CTRS", controller(CURVE_C, LOWPASS, P_THROTTLE, 1000))});
 }
 
 // The event's timeline: "on_7500" once from 1 s for 0.5 s, the loop region from 0 to 2 s (48 kHz frames). "idle" with an
@@ -266,6 +285,24 @@ TEST(fmod_timeline) {
     const auto v = fmod::evaluate(e, {3500, 1}, 1.25f);
     CHECK(v.size() == 1 && v[0].placement == 2);
     CHECK(fmod::evaluate(e, {3500, 1}, 1.6f).empty());
+}
+
+TEST(fmod_effects) {
+    const auto bank = fmod::parse_bank(test_bank(cat({event_proj(true), effects_proj()})));
+    CHECK(bank.has_value());
+    if (!bank) return;
+    const auto events = fmod::read_events(*bank);
+    CHECK(events.size() == 1);
+    if (events.size() != 1) return;
+    // "idle" at 500 rpm: through the group's EQ, then the master's low-pass (halfway along its curve at throttle 0.5).
+    const auto v = fmod::evaluate(events[0], {500, 0.5f});
+    CHECK(v.size() == 1 && v[0].filters.size() == 2);
+    if (v.size() != 1 || v[0].filters.size() != 2) return;
+    const auto& eq = v[0].filters[0];
+    CHECK(eq.kind == fmod::Effect::ThreeEq && eq.values[0] == 5 && eq.values[1] == -2 && eq.values[2] == -18 && eq.values[3] == 400 &&
+          eq.values[4] == 2000);
+    const auto& lp = v[0].filters[1];
+    CHECK(lp.kind == fmod::Effect::LowPass && near(lp.values[0], 11500) && lp.values[1] == 1);
 }
 
 TEST(fmod_curve) {

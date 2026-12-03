@@ -109,6 +109,7 @@ private:
     gt3r::render::Vec3 eyes_{0, 1.1f, -0.4f};
     float onboard_pitch_ = 0;
     double sim_time_ = 0, steer_input_ = 0, throttle_ = 0, brake_ = 0;
+    bool horn_ = false;
     sim::PadSteering pad_steering_;
     size_t texture_bytes_ = 0;
     std::optional<ac::AiLine> line_; // DriveOptions::glide: the line, the speed (m/s) and how far along it the car is

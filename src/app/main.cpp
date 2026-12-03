@@ -209,6 +209,10 @@ static void list_events(const openac::fmod::Bank& bank, const std::vector<std::p
             const Instrument& i = e.instruments[size_t(voice.instrument)];
             std::printf("      sounds %-28s gain %.3f (%+.1f dB) rate %.3f\n", i.samples.empty() ? "-" : bank.samples[size_t(i.samples.front())].name.c_str(),
                         double(voice.gain), voice.gain > 0 ? 20 * std::log10(double(voice.gain)) : -99.0, double(voice.rate));
+            for (const auto& f : voice.filters)
+                if (f.kind == Effect::LowPass) std::printf("        low-pass %.0f Hz, resonance %g\n", double(f.values[0]), double(f.values[1]));
+                else std::printf("        EQ %+g / %+g / %+g dB, crossovers %g and %g Hz\n", double(f.values[0]), double(f.values[1]),
+                                 double(f.values[2]), double(f.values[3]), double(f.values[4]));
         }
     }
 }
@@ -216,7 +220,7 @@ static void list_events(const openac::fmod::Bank& bank, const std::vector<std::p
 // The car's sounds over a scripted run into a WAV (16-bit stereo): the rpm from idle to `top` (the limiter when 0) at
 // full throttle over 5 s,
 // held 1 s, then off the throttle falling back over 3 s (or with `hold_rpm` > 0, that rpm and throttle all along), up a
-// gear at 2 s and down one at 7.5 s;
+// gear at 2 s and down one at 7.5 s, the horn from 8 to 8.8 s;
 // heard from the seat, then again from 8 m to the car's side.
 static int sound_sweep(const std::string& car, const std::string& out_path, float top, float hold_rpm, float hold_throttle) {
     namespace gr = gt3r::render;
@@ -250,6 +254,7 @@ static int sound_sweep(const std::string& car, const std::string& out_path, floa
             st.throttle = t < 6 ? 1 : 0;
             if (hold_rpm > 0) st.rpm = hold_rpm, st.throttle = hold_throttle;
             st.gear = hold_rpm > 0 ? 3 : t < 2 ? 2 : t < 7.5 ? 3 : 2; // up a gear at 2 s, down at 7.5 s
+            st.horn = hold_rpm <= 0 && t >= 8 && t < 8.8;
             st.limiter_rpm = top;
             for (size_t w = 0; w < 4; ++w) {
                 st.wheels[w].hub = {w % 2 ? -0.8f : 0.8f, 0.3f, w < 2 ? 1.5f : -1.2f};

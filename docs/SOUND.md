@@ -19,15 +19,31 @@ values every frame; `formats/fmod/events.h` says which recordings play at those 
 | `backfire_int`, `backfire_ext` | once when the throttle is let go (see below), in the car and outside | 0.5 m behind the rear axle | `throttle` |
 | `wheel` | always, one at each wheel | the wheel's hub | `speed`, `brake`, `inflation` |
 | `skid_int`, `skid_ext` | while the tire slides (see below), one at each wheel, in the car and outside | the wheel's hub | none |
+| `bodywork` | always | the center of gravity | `susp_travel_speed` |
+| `horn` | while the horn is held (H; a pad's left shoulder) | the center of gravity | none |
 
-The car's other events (bodywork, the horn, traction control, the door, a missed gear) do not play yet.
+From the game's common bank (`content/sfx/common.bank`, its paths in the `GUIDs.txt` beside it):
+
+| Event | When | From | Its parameters |
+|---|---|---|---|
+| `surfaces/<sound>` | one at each wheel, while it touches a surface whose `surfaces.ini` `WAV` is `<sound>.wav` (grass, kerb, sand, gravel, extraturf, old, tyre_rolling) | the wheel's hub | `speed` |
+| `collisions/track/hit` | once when the body hits the track or a wall | where it hit | `impact_speed`, `impact_angle` |
+| `collisions/track/scrape` | while the body touches the track, and for 1 s after | where it touches | `speed`, `decay` |
+
+The car's other events (traction control, the door, a missed gear) do not play: the physics has no traction control,
+no doors and no missed shifts.
 
 - `rpms`: the engine's rpm. `throttle`: the pedal, 0 to 1. `speed`: the car's speed over the ground, km/h.
   `drivetrain_speed`: the driven wheels' rim speed in km/h (the faster axle's). A parameter not listed here stays at
   its starting value from the bank (`air_pressure`: 0.8 on the Tatuus).
 - `boost`: the turbo's boost, bar. `brake`: the pedal, 0 to 1. `inflation`: 1 (a whole tire; below 0.1 the bank
   plays a flat tire, below 0.05 its burst). `state`: 1 when the shift was to a higher gear, 0 to a lower one.
-  `decay`: seconds since the engine was last at its limiter.
+  `decay`: on the limiter, seconds since the engine was last at its limiter; on the scrape, since the body last
+  touched. `susp_travel_speed`: the fastest of the four wheels' suspension travel, m/s (open-ac's choice of scale).
+  A surface's `speed` is the car's; the scrape's is how fast the touching body slides. `impact_speed`: how fast the
+  body met what it hit, km/h; `impact_angle`: between the car's travel and the surface it hit, degrees. `bov` and
+  `bov_decay` stay at their starting values: no stock car places a recording on them, and the turbos' blow-off is a
+  recording that plays once as `boost` falls into its range.
 - `Distance`: from the listener to the emitter, m. `Event Cone Angle`: the angle between the car's ahead and the way
   from the emitter to the listener, degrees (0 in front, 180 behind).
 - The bank is the one `.bank` file in the car's `sfx` folder. Its events are found by their paths in `GUIDs.txt`
@@ -43,7 +59,11 @@ without the key), and scaled by MIX_VOLUME (0.7 without it).
 
 Each kind of sound is scaled by the game's levels in `cfg/audio.ini` `[LEVELS]` beside the game's content folder:
 MASTER for all, ENGINE for the engine's, transmission, turbo, limiter, gear and backfire events, WIND for wind,
-TYRES for the wheels and skids.
+TYRES for the wheels and skids, SURFACES for the surfaces.
+
+The physics reports the body's contacts (`sim/car_sim.h`): whether any of the body's points touches the track this
+step, where, the fastest slide along it, and the strongest hit since the sound last read it (a point that did not
+touch the step before, by how fast it approached).
 
 ## Where it comes from
 
@@ -76,13 +96,23 @@ its own pitch at its reference value and in proportion to the parameter, with no
 - A looping recording starts when its parameter enters its range, at its start offset, and keeps playing while it is
   in range, at the volume and pitch the event gives each frame. It stops when the parameter leaves the range.
 - A recording that plays once starts when its parameter enters its range, if its trigger probability allows. It
-  plays to its end.
+  plays to its end. In an event started by something happening (a shift, a backfire, a hit) it also plays when it is
+  in range as the event starts; in one that runs along (the engine, the turbo, the wind) only once its parameter
+  moves into its range, so the turbo's blow-off sounds as the boost falls, not when the car appears.
+- A skid stops after it has been silent for 0.5 s.
 - An event with a timeline has a clock that starts at 0 when the event starts and runs in real time; its recordings
   start and stop as the clock enters and leaves their places on it. At its loop region's end the clock goes back to
   the region's start, and recordings there that play once start again (the last play rings to its end). An event
   started once (a shift, a backfire) is done when its clock passes its last recording's end.
 - A recording with an envelope rises from silence over its attack when it starts and falls over its release when it
   stops. One with random pitch is pitched up or down by up to its amount, chosen when it starts.
+- The buses' filters on a recording's way out, from its own group to the event's master, each at its parameters'
+  values: a low-pass at its cutoff (its resonance over the square root of 2 as the filter's Q: 1 has no peak); a
+  three-band EQ as its middle gain, a low shelf at its low crossover by the low gain over the middle, a high shelf at
+  its high crossover by the high gain over the middle (open-ac's form of the EQ). The filters are second-order, at
+  the output's rate; their settings change once a frame.
+- Fades placed on the timeline follow the event's clock (the common bank's surfaces fade in over their first 0.1 s
+  and out over their last, at each pass of their loop).
 - The Doppler shift: the emitter moves with the car, the listener with the camera or head; the speed of each along
   the line between them, times the event's Doppler scale, shifts the pitch at 343 m/s (between half and twice).
 - A recording with a loop of its own (the bank's loop points) repeats that part; others repeat the whole recording.
@@ -93,8 +123,9 @@ its own pitch at its reference value and in proportion to the parameter, with no
 - The mix is 48 kHz stereo. SDL converts it to the device's format. Peaks above 0.9 are rounded off toward full
   scale (0.9 plus 0.1 times the hyperbolic tangent of how far over, in tenths), never past it.
 
-Not yet: the bank's effects (low-pass filters on some cars' groups), `common.bank` (surfaces, collisions), the
-turbo's blow-off, the track cameras' wider distances (`camera_track.ini` `DISTANCE_SCALE`), and other cars.
+Not yet: the bank's effects of kinds 12 and 19, the track cameras' wider distances (`camera_track.ini`
+`DISTANCE_SCALE`), the horn on the headset's own controllers, dirt (`common/dirt`), and other cars (`collisions/car`)
+and objects (`collisions/object`).
 
 ## Running
 
@@ -103,7 +134,7 @@ turbo's blow-off, the track cameras' wider distances (`camera_track.ini` `DISTAN
 - `open-ac --sound-sweep <car folder> <out.wav> [--sweep-rpm <top>]` writes the car's sounds over a scripted run
   into a WAV file: the rpm rising from the car's idle to its limiter (`engine.ini` MINIMUM and LIMITER; or to the
   given top) at full throttle over 5 s, held for 1 s, then falling back off the throttle over 3 s, up a gear at 2 s
-  and down one at 7.5 s. With
+  and down one at 7.5 s, the horn from 8 to 8.8 s. With
   `--sound-hold <rpm>,<throttle>` it holds that rpm and throttle all along instead. The run is heard first from the driver's seat, then from 8 m off the car's left. It
   prints each half's peak and loudness and how many recordings each event started. A drive prints the same count
   when it ends.

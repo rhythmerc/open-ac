@@ -5,6 +5,7 @@
 
 #include "base/bytes.h"
 
+#include <array>
 #include <cstddef>
 #include <memory>
 #include <mutex>
@@ -19,6 +20,14 @@ struct Clip {
     gt3r::u32 loop_start = 0, loop_end = 0; // the frames a loop repeats, [start, end); end 0: the whole clip
 };
 
+// A second-order filter on a voice: a low-pass at `hz` with resonance `q` (0.7071: no peak), or a shelf raising or
+// cutting by `db` what is below (LowShelf) or above (HighShelf) `hz`.
+struct Filter {
+    enum Kind { LowPass, LowShelf, HighShelf } kind = LowPass;
+    float hz = 1000, q = 0.7071f, db = 0;
+    bool operator==(const Filter&) const = default;
+};
+
 class Mixer {
 public:
     explicit Mixer(int rate = 48000) : rate_(rate) {}
@@ -29,6 +38,8 @@ public:
     int play(std::shared_ptr<const Clip> clip, bool loop, double start_frame, float left, float right, float speed,
              float attack = 0);
     void set(int voice, float left, float right, float speed);
+    // The voice's filters, in order (none: as recorded). Their state carries on when they change.
+    void filter(int voice, const std::vector<Filter>& filters);
     void stop(int voice, float release = 0); // fades out over `release` seconds (0: the next block), then ends
     bool playing(int voice) const;
     size_t voices() const;
@@ -45,6 +56,9 @@ private:
         float left = 0, right = 0, speed = 1;      // the targets
         float at_left = 0, at_right = 0, at_speed = 1; // where the last block ended
         float env = 1, env_step = 0; // the envelope (0..1) and its change per output frame
+        std::vector<Filter> filters;
+        std::vector<std::array<float, 5>> coef;  // per filter: b0, b1, b2, a1, a2 (over a0)
+        std::vector<std::array<float, 4>> state; // per filter: each side's two delays
     };
     int rate_;
     mutable std::mutex lock_;

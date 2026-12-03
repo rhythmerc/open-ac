@@ -77,12 +77,14 @@ struct Index {
     };
     std::vector<Sheet> sheets;
     struct EventRecord {
-        Guid id, master;
+        Guid id, master, timeline;
         std::vector<Guid> parameters;
         float doppler = 0;
     };
     std::vector<EventRecord> events;
     std::unordered_map<Guid, Spatializer, GuidHash> spatializers;
+    std::unordered_map<Guid, Effect, GuidHash> filters; // low-passes and three-band EQs
+    std::unordered_map<Guid, std::vector<float>, GuidHash> curve_frames; // each curve's positions read as timeline frames (s)
     struct Timeline {
         Guid event;
         std::vector<std::pair<Guid, std::array<float, 2>>> placements; // seconds
@@ -156,6 +158,10 @@ Index index_bank(const Bank& bank) {
         if (a.size == 16)
             for (size_t k = 0; k < a.count; ++k)
                 cv.points.push_back({f32(d, a.at + 16 * k), f32(d, a.at + 16 * k + 4), f32(d, a.at + 16 * k + 8)});
+        // On a timeline the positions are u32 frames at 48 kHz, not floats.
+        std::vector<float>& frames = ix.curve_frames[Guid::at(d, c.offset)];
+        if (a.size == 16)
+            for (size_t k = 0; k < a.count; ++k) frames.push_back(float(rd32(d, a.at + 16 * k)) / kTimelineRate);
         ix.curves[Guid::at(d, c.offset)] = std::move(cv);
     });
     each("CTRS", "CTRL", [&](const Chunk&, const Chunk& c) {
@@ -186,9 +192,26 @@ Index index_bank(const Bank& bank) {
     };
     // Effects: BEFB its GUID and at +20 its kind (27 the 3D panner, 3 a low-pass); PMEF its values (the panner's: 168
     // bytes, the rolloff at +94, the distances at +102 and +110, the sound's size at +126, its least extent at +134).
+    // A low-pass (kind 3) and a three-band EQ (28): PMEF u32 how many values, then each a u32 (0 a float, 1 an
+    // integer) and the value: the low-pass's cutoff and resonance; the EQ's low, middle and high gains, its low and high
+    // crossovers, its slope.
     each("BEFF", "BEFB", [&](const Chunk& l, const Chunk& c) {
         const Chunk* pm = l.child("PMEF");
-        if (c.size < 24 || rd32(d, c.offset + 20) != 27 || !pm || pm->size < 138) return;
+        if (c.size < 24 || !pm) return;
+        const u32 kind = rd32(d, c.offset + 20);
+        if (kind == 3 || kind == 28) {
+            Effect fx;
+            fx.kind = kind == 3 ? Effect::LowPass : Effect::ThreeEq;
+            const size_t n = std::min<size_t>(pm->size >= 4 ? rd32(d, pm->offset) : 0, 6);
+            for (size_t k = 0; k < n && pm->offset + 12 + 8 * k <= pm->offset + pm->size; ++k) {
+                const size_t at = pm->offset + 4 + 8 * k;
+                fx.values[k] = rd32(d, at) == 1 ? float(rd32(d, at + 4)) : f32(d, at + 4);
+            }
+            if ((fx.kind == Effect::LowPass && n >= 1) || (fx.kind == Effect::ThreeEq && n >= 5)) ix.filters[Guid::at(d, c.offset)] = fx;
+            read_props(d, l, ix);
+            return;
+        }
+        if (kind != 27 || pm->size < 138) return;
         const size_t o = pm->offset;
         Spatializer s;
         s.rolloff = int(rd32(d, o + 94));
@@ -282,7 +305,7 @@ Index index_bank(const Bank& bank) {
     each("EVNT", "EVTB", [&](const Chunk&, const Chunk& c) {
         if (c.size < 95) return;
         Index::EventRecord e;
-        e.id = Guid::at(d, c.offset), e.master = Guid::at(d, c.offset + 64);
+        e.id = Guid::at(d, c.offset), e.master = Guid::at(d, c.offset + 64), e.timeline = Guid::at(d, c.offset + 32);
         const Array a = array_at(d, c.offset + 93);
         if (a.size == 16)
             for (size_t k = 0; k < a.count; ++k) e.parameters.push_back(Guid::at(d, a.at + 16 * k));
@@ -293,7 +316,9 @@ Index index_bank(const Bank& bank) {
     return ix;
 }
 
-std::vector<Automation> automations_of(const Index& ix, const Guid& target, const Event& e) {
+// An object's automations in the event; a controller on the event's timeline (its GUID for the parameter) follows its
+// clock.
+std::vector<Automation> automations_of(const Index& ix, const Guid& target, const Event& e, const Guid& timeline) {
     std::vector<Automation> out;
     for (const Controller& c : ix.controllers) {
         if (c.target != target) continue;
@@ -302,6 +327,11 @@ std::vector<Automation> automations_of(const Index& ix, const Guid& target, cons
         for (size_t k = 0; k < e.parameters.size(); ++k)
             if (e.parameters[k].id == c.parameter) a.parameter = int(k);
         if (const auto cv = ix.curves.find(c.curve); cv != ix.curves.end()) a.curve = cv->second;
+        if (c.parameter == timeline && timeline != Guid{}) {
+            a.parameter = kTimeline;
+            if (const auto f = ix.curve_frames.find(c.curve); f != ix.curve_frames.end() && f->second.size() == a.curve.points.size())
+                for (size_t k = 0; k < f->second.size(); ++k) a.curve.points[k].position = f->second[k];
+        }
         if (const auto m = ix.map_of_curve.find(c.curve); m != ix.map_of_curve.end())
             if (const auto vm = ix.maps.find(m->second); vm != ix.maps.end()) a.map = vm->second;
         out.push_back(std::move(a));
@@ -389,7 +419,14 @@ std::vector<Event> read_events(const Bank& bank) {
                 if (e.buses[k].id == g) return int(k);
             const auto r = ix.buses.find(g);
             if (r == ix.buses.end() || e.buses.size() > 64) return -1;
-            e.buses.push_back({g, -1, r->second.volume_db, automations_of(ix, g, e)});
+            Bus bus{g, -1, r->second.volume_db, automations_of(ix, g, e, er.timeline), {}};
+            for (const Guid& fx : r->second.effects)
+                if (const auto f = ix.filters.find(fx); f != ix.filters.end()) {
+                    Effect effect = f->second;
+                    effect.automations = automations_of(ix, fx, e, er.timeline);
+                    bus.effects.push_back(std::move(effect));
+                }
+            e.buses.push_back(std::move(bus));
             const int k = int(e.buses.size()) - 1;
             if (g == er.master) e.master = k;
             if (r->second.has_parent && r->second.parent != g) {
@@ -409,7 +446,7 @@ std::vector<Event> read_events(const Bank& bank) {
                     inst.samples.insert(inst.samples.end(), c->second.inst.samples.begin(), c->second.inst.samples.end());
             inst.autopitch = r->second.has_autopitch ? param_index(r->second.autopitch) : -1;
             inst.bus = bus_index(r->second.bus, bus_index);
-            inst.automations = automations_of(ix, g, e);
+            inst.automations = automations_of(ix, g, e, er.timeline);
             if (const auto m = ix.modulated.find(g); m != ix.modulated.end())
                 inst.attack = m->second.attack, inst.release = m->second.release, inst.random_pitch = m->second.random_pitch;
             e.instruments.push_back(std::move(inst));
@@ -449,8 +486,8 @@ std::vector<Voice> evaluate(const Event& e, const std::vector<float>& values, fl
     // Volumes in dB, pitch in semitones and fades (a share) from an object's automations.
     auto apply = [&](const std::vector<Automation>& autos, float& db, float& semis, float& fade) {
         for (const Automation& a : autos) {
-            if (a.parameter < 0) continue;
-            const float v = a.map.at(a.curve.at(value(a.parameter)));
+            if (a.parameter < 0 && a.parameter != kTimeline) continue;
+            const float v = a.map.at(a.curve.at(a.parameter == kTimeline ? time : value(a.parameter)));
             if (a.property == Automation::Volume) {
                 if (v <= -80) fade = 0; // the fader's bottom: silence, whatever else adds
                 db += v;
@@ -464,15 +501,25 @@ std::vector<Voice> evaluate(const Event& e, const std::vector<float>& values, fl
         if (x < p.start || x >= p.start + p.length) continue;
         const Instrument& inst = e.instruments[size_t(p.instrument)];
         float db = inst.volume_db, semis = inst.pitch, fade = 1;
+        std::vector<Voice::Filter> filters;
         apply(inst.automations, db, semis, fade);
         for (int b = inst.bus, guard = 0; b >= 0 && guard < 64; b = e.buses[size_t(b)].parent, ++guard) {
             db += e.buses[size_t(b)].volume_db;
             apply(e.buses[size_t(b)].automations, db, semis, fade);
+            for (const Effect& fx : e.buses[size_t(b)].effects) {
+                Voice::Filter f{fx.kind, fx.values};
+                for (const Automation& a : fx.automations) {
+                    const int k = a.property - 1000;
+                    if (k < 0 || k >= 6 || (a.parameter < 0 && a.parameter != kTimeline)) continue;
+                    f.values[size_t(k)] = a.map.at(a.curve.at(a.parameter == kTimeline ? time : value(a.parameter)));
+                }
+                filters.push_back(f);
+            }
         }
         float rate = std::pow(2.0f, semis / 12);
         if (inst.autopitch >= 0 && inst.autopitch_root > 0)
             rate *= std::max(0.0f, inst.autopitch_min + (1 - inst.autopitch_min) * value(inst.autopitch) / inst.autopitch_root);
-        out.push_back({int(&p - e.placements.data()), p.instrument, db_to_gain(db) * fade, rate});
+        out.push_back({int(&p - e.placements.data()), p.instrument, db_to_gain(db) * fade, rate, std::move(filters)});
     }
     return out;
 }

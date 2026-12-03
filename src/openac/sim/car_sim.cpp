@@ -382,7 +382,10 @@ void CarSim::step(const Controls& c) {
         const double w = spec_.inertia_box[0] / 2, l = spec_.inertia_box[2] / 2;
         const double low = std::min(corners_[0].design.y, corners_[2].design.y);
         const double high = low - spec_.front.tyre.radius + spec_.inertia_box[1];
+        s_.body_touching = false, s_.body_slide = 0;
         for (int p = 0; p < 12; ++p) {
+            const bool was = body_was_touching_[size_t(p)];
+            body_was_touching_[size_t(p)] = false;
             const double x = (p & 1) ? w : -w, y = (p & 2) ? high : low;
             const double z = p < 8 ? ((p & 4) ? l : -l) : 0;
             const V3 tip = s_.position + R * V3{x, y, z};
@@ -399,6 +402,14 @@ void CarSim::step(const Controls& c) {
             V3 f = hit->normal * fn;
             if (st > 1e-4) f -= vt / st * std::min(kBodyFriction * fn, kBodyDamping * m * st);
             apply(f, tip);
+            body_was_touching_[size_t(p)] = true;
+            if (!s_.body_touching || st > s_.body_slide) s_.body_point = hit->point;
+            s_.body_touching = true, s_.body_slide = std::max(s_.body_slide, st);
+            if (!was && -vn > s_.impact) {
+                s_.impact = -vn, s_.impact_point = hit->point;
+                const double v = length(s_.velocity);
+                s_.impact_angle = v > 1e-3 ? std::acos(std::clamp(dot(s_.velocity / v, -hit->normal), -1.0, 1.0)) * 180 / 3.141592653589793 : 0;
+            }
         }
     }
 

@@ -22,6 +22,7 @@ struct Surface {
     float damping = 0;      // slows a car rolling on it
     bool valid_track = true, pitlane = false;
     bool wall = false;
+    std::string sound; // its WAV without the extension ("grass"): the common bank's event:/surfaces/<sound>; none empty
 };
 
 // The [SURFACE_n] sections of a surfaces.ini; a key already in `into` is replaced.

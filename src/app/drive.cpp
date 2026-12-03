@@ -203,7 +203,7 @@ void Drive::update_sound(const sound::Listener& listener, bool inside) {
     sound_clock_ = now, sound_clock_set_ = true;
     sound::CarSoundState st;
     st.rpm = s.rpm();
-    st.throttle = throttle_, st.brake = brake_;
+    st.throttle = throttle_, st.brake = brake_, st.horn = horn_;
     st.gear = s.gear, st.boost = s.boost;
     st.speed_kmh = sim_->speed() * 3.6;
     st.velocity = v(s.velocity);
@@ -229,7 +229,12 @@ void Drive::update_sound(const sound::Listener& listener, bool inside) {
         o.slip_ratio = w.slip_ratio, o.slip_angle = w.slip_angle * 180 / kPi;
         o.peak_angle = axle.tyre.friction_limit_angle;
         o.rolling_kmh = std::fabs(w.omega) * axle.tyre.radius * 3.6;
+        o.surface = ground_ && w.contact && w.surface >= 0 ? ground_->surface(w.surface).sound : std::string();
+        st.suspension_speed = std::max(st.suspension_speed, std::fabs(w.travel_speed));
     }
+    st.body_touching = s.body_touching, st.body_point = v(s.body_point), st.body_slide_kmh = s.body_slide * 3.6;
+    st.impact_kmh = s.impact * 3.6, st.impact_angle = s.impact_angle, st.impact_point = v(s.impact_point);
+    sim_->clear_impact();
     st.inside = inside;
     sound_->update(st, listener, std::min(dt, 0.25));
 }
@@ -428,7 +433,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     if (!sim_) return;
     sim::Controls c = input;
     c.steer = pad ? pad_steering_.update(input.steer, seconds, *sim_) : input.steer;
-    throttle_ = std::clamp(input.throttle, 0.0, 1.0), brake_ = std::clamp(input.brake, 0.0, 1.0);
+    throttle_ = std::clamp(input.throttle, 0.0, 1.0), brake_ = std::clamp(input.brake, 0.0, 1.0), horn_ = input.horn;
     if (line_ && ground_) {
         along_ += glide_ * float(seconds);
         std::array<float, 3> f{};

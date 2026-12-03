@@ -8,6 +8,33 @@
 
 namespace openac::sound {
 
+namespace {
+
+// The filter's coefficients at the mixer's rate: the widely published second-order forms (a low-pass; shelves with a
+// slope of 1).
+std::array<float, 5> coefficients(const Filter& f, int rate) {
+    const double hz = std::clamp(double(f.hz), 10.0, 0.45 * rate);
+    const double w = 2 * 3.14159265358979 * hz / rate, c = std::cos(w), sn = std::sin(w);
+    double b0, b1, b2, a0, a1, a2;
+    if (f.kind == Filter::LowPass) {
+        const double alpha = sn / (2 * std::max(double(f.q), 0.1));
+        b0 = (1 - c) / 2, b1 = 1 - c, b2 = (1 - c) / 2, a0 = 1 + alpha, a1 = -2 * c, a2 = 1 - alpha;
+    } else {
+        const double A = std::pow(10.0, std::clamp(double(f.db), -60.0, 60.0) / 40), alpha = sn / 2 * std::sqrt(2.0);
+        const double k = 2 * std::sqrt(A) * alpha;
+        if (f.kind == Filter::LowShelf) {
+            b0 = A * ((A + 1) - (A - 1) * c + k), b1 = 2 * A * ((A - 1) - (A + 1) * c), b2 = A * ((A + 1) - (A - 1) * c - k);
+            a0 = (A + 1) + (A - 1) * c + k, a1 = -2 * ((A - 1) + (A + 1) * c), a2 = (A + 1) + (A - 1) * c - k;
+        } else {
+            b0 = A * ((A + 1) + (A - 1) * c + k), b1 = -2 * A * ((A - 1) + (A + 1) * c), b2 = A * ((A + 1) + (A - 1) * c - k);
+            a0 = (A + 1) - (A - 1) * c + k, a1 = 2 * ((A - 1) - (A + 1) * c), a2 = (A + 1) - (A - 1) * c - k;
+        }
+    }
+    return {float(b0 / a0), float(b1 / a0), float(b2 / a0), float(a1 / a0), float(a2 / a0)};
+}
+
+} // namespace
+
 int Mixer::play(std::shared_ptr<const Clip> clip, bool loop, double start_frame, float left, float right, float speed,
                 float attack) {
     std::lock_guard<std::mutex> g(lock_);
@@ -36,6 +63,17 @@ void Mixer::stop(int id, float release) {
         v.stopping = true;
         if (release > 0) v.env_step = -std::max(v.env, 1e-3f) / (release * float(rate_));
         else v.left = v.right = 0;
+    }
+}
+
+void Mixer::filter(int id, const std::vector<Filter>& filters) {
+    std::lock_guard<std::mutex> g(lock_);
+    for (Voice& v : voices_) {
+        if (v.id != id || v.filters == filters) continue;
+        if (v.filters.size() != filters.size()) v.state.assign(filters.size(), {0, 0, 0, 0});
+        v.filters = filters;
+        v.coef.resize(filters.size());
+        for (size_t k = 0; k < filters.size(); ++k) v.coef[k] = coefficients(filters[k], rate_);
     }
 }
 
@@ -75,9 +113,18 @@ void Mixer::mix(float* out, size_t frames) {
             const float f = float(v.pos - double(a));
             const gt3r::s16* pa = &c.pcm[a * size_t(c.channels)];
             const gt3r::s16* pb = &c.pcm[b * size_t(c.channels)];
-            const float l = (float(pa[0]) + (float(pb[0]) - float(pa[0])) * f) / 32768.0f;
+            float l = (float(pa[0]) + (float(pb[0]) - float(pa[0])) * f) / 32768.0f;
             const int rc = c.channels > 1 ? 1 : 0;
-            const float r = (float(pa[rc]) + (float(pb[rc]) - float(pa[rc])) * f) / 32768.0f;
+            float r = (float(pa[rc]) + (float(pb[rc]) - float(pa[rc])) * f) / 32768.0f;
+            for (size_t k = 0; k < v.coef.size(); ++k) { // transposed direct form II, each side
+                const std::array<float, 5>& q = v.coef[k];
+                std::array<float, 4>& z = v.state[k];
+                const float yl = q[0] * l + z[0];
+                z[0] = q[1] * l - q[3] * yl + z[1], z[1] = q[2] * l - q[4] * yl;
+                const float yr = q[0] * r + z[2];
+                z[2] = q[1] * r - q[3] * yr + z[3], z[3] = q[2] * r - q[4] * yr;
+                l = yl, r = yr;
+            }
             out[2 * i] += l * gl, out[2 * i + 1] += r * gr;
             v.pos += step0 + (step1 - step0) * t;
             if (v.pos >= double(end)) {

@@ -44,6 +44,7 @@ sim::Controls DriveInput::controls(double dt, bool keys) {
     c.throttle = keys && k[SDL_SCANCODE_UP] ? 1 : 0;
     c.brake = keys && k[SDL_SCANCODE_DOWN] ? 1 : 0;
     c.handbrake = keys && k[SDL_SCANCODE_SPACE] ? 1 : 0;
+    c.horn = keys && k[SDL_SCANCODE_H];
     // The keys and sticks as they are (sim::PadSteering eases them; a steering wheel's is the angle itself).
     (void)dt;
     c.steer = keys ? (k[SDL_SCANCODE_RIGHT] ? 1 : 0) - (k[SDL_SCANCODE_LEFT] ? 1 : 0) : 0;
@@ -56,6 +57,7 @@ sim::Controls DriveInput::controls(double dt, bool keys) {
         const double x = axis(SDL_GAMEPAD_AXIS_LEFTX);
         if (std::fabs(x) > std::fabs(stick)) stick = x;
         if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_SOUTH)) c.handbrake = 1;
+        if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) c.horn = true;
     }
     if (c.steer == 0) c.steer = std::clamp(stick, -1.0, 1.0);
     c.reverse = reverse_;

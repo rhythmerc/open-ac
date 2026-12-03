@@ -32,7 +32,7 @@ struct ValueMap {
 struct Automation {
     enum Property { Volume = 0, Pitch = 1, Fade = 4 }; // others (1000..: an effect's) are kept but not applied
     int property = 0;
-    int parameter = -1; // the event's parameter (index), -1 not one of the event's
+    int parameter = -1; // the event's parameter (index); kTimeline its clock (s); -1 not one of the event's
     Curve curve;
     ValueMap map;
 };
@@ -55,11 +55,20 @@ struct Instrument {
     std::vector<Automation> automations;
 };
 
+// A filter on a bus. Its values: a low-pass's cutoff (Hz) and resonance; a three-band EQ's low, middle and high gains
+// (dB), its low and high crossovers (Hz) and its crossovers' slope (0 the gentlest).
+struct Effect {
+    enum Kind { LowPass, ThreeEq } kind = LowPass;
+    std::array<float, 6> values{};
+    std::vector<Automation> automations; // property 1000 + k moves values[k]
+};
+
 struct Bus {
     Guid id;
     int parent = -1; // Event::buses; -1 the event's master's output
     float volume_db = 0;
     std::vector<Automation> automations;
+    std::vector<Effect> effects; // in the bus's order
 };
 
 struct Parameter {
@@ -107,6 +116,11 @@ struct Voice {
     int instrument = 0;
     float gain = 0;  // linear, all the volumes, fades and buses on the way
     float rate = 1;  // its sample's playback speed (pitch and autopitch)
+    struct Filter {
+        Effect::Kind kind;
+        std::array<float, 6> values; // at the parameters' values now
+    };
+    std::vector<Filter> filters; // the buses' on its way, from its own group out to the master
 };
 // `time`: the timeline's clock (s), for the placements on it.
 std::vector<Voice> evaluate(const Event& event, const std::vector<float>& values, float time = 0);

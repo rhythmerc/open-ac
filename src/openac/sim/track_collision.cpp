@@ -45,6 +45,13 @@ void read_surfaces(const std::string& text, std::vector<Surface>& into) {
         out.damping = ini.number(s, "DAMPING", 0);
         out.valid_track = ini.number(s, "IS_VALID_TRACK", 1) != 0;
         out.pitlane = ini.number(s, "IS_PITLANE", 0) != 0;
+        if (const auto wav = ini.get(s, "WAV")) {
+            std::string w = *wav;
+            const size_t dot = w.find_last_of('.');
+            if (dot != std::string::npos) w.resize(dot);
+            for (char& ch : w) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+            out.sound = w;
+        }
         const auto same = std::find_if(into.begin(), into.end(), [&](const Surface& x) { return x.key == out.key; });
         if (same != into.end()) *same = out;
         else into.push_back(out);

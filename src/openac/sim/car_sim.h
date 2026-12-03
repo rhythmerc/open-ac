@@ -19,6 +19,7 @@ struct Controls {
     int shift = 0;                  // +1 up, -1 down (for one step); with auto_shift, ignored
     bool auto_shift = true;
     bool reverse = false;           // with auto_shift: reverse when slow, forward gears when let go
+    bool horn = false;              // held (heard, not felt: the car's sound reads it)
 };
 
 struct WheelState {
@@ -47,6 +48,15 @@ struct CarState {
     double boost = 0;
     double time = 0;
     std::array<WheelState, 4> wheels; // LF, RF, LR, RR
+    // The body against the ground or a wall: whether it touches this step, where (world), the touching points' fastest
+    // slide along what they touch (m/s), and the strongest hit since `clear_impact` (the fastest approach of a point
+    // that was not touching the step before, m/s; 0 none) with the angle between the car's travel and the surface's
+    // normal there (degrees).
+    bool body_touching = false;
+    V3 body_point;
+    double body_slide = 0;
+    double impact = 0, impact_angle = 0;
+    V3 impact_point;
     double rpm() const { return engine_omega * 60 / 6.283185307179586; }
 };
 
@@ -60,6 +70,7 @@ public:
     void step(const Controls& controls);
 
     const CarState& state() const { return s_; }
+    void clear_impact() { s_.impact = 0; }
     const CarSpec& spec() const { return spec_; }
     double speed() const { return length(s_.velocity); }
     double forward_speed() const;
@@ -87,6 +98,7 @@ private:
     CarSpec spec_;
     const Ground& ground_;
     CarState s_;
+    std::array<bool, 12> body_was_touching_{}; // each body point, the step before
     std::array<Corner, 4> corners_{};
     M3 inertia_, inertia_inv_;
     double shift_wait_ = 0;
