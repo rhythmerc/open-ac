@@ -61,7 +61,26 @@ and, with `--gpu-time`, the GPU's (every 10th frame waits for it).
 |---|---|---|---|
 | Monado, RTX 3060 Ti, 1824x1080 eyes, 4x MSAA | the CR-V (483 draws an eye) | recording 0.18 ms | 0.28 ms |
 | | ten CR-Vs (4830) | recording 1.07 ms | 2.11 ms |
-| Meta Quest 3 | | to measure | |
+| Meta Quest 3, 1680x1760 eyes, 4x MSAA, 72 Hz | Magione and the Abarth from its grid spot (352 draws an eye pass) | GPU 24-25.5 ms | 23-23.3 ms |
+
+On the Quest the scene is bound by its pixels, not its vertices: a second pass per eye costs about nothing, and one
+pass saves nothing either. Its GPU time (the runtime's `VrApi` App=, averaged over 15 s at the grid spot, sun shadows on
+unless said):
+
+| Drawn | GPU ms | fps (72 Hz) |
+|---|---|---|
+| 4x MSAA, shadows (the default) | 24-25.5 | 37 |
+| pictures at most 1024 | 24.8 | 38 |
+| 2x MSAA | 20.8 | 42 |
+| eyes at 0.8 of their size | 20.7 | 44 |
+| no MSAA | 19.1 | 47 |
+| no shadows | 17.9 | 50 |
+| no shadows, 2x MSAA | 15.5 | 57 |
+| no shadows, no MSAA | 14.0 | 64 |
+| no shadows, 2x MSAA, eyes at 0.8 | 13.6 | 66 |
+
+72 Hz leaves 13.9 ms. The shadow maps (the track drawn into three cascades a frame) cost about 7 ms. The pixels'
+shading costs most of the rest: the size of the pictures does not matter.
 
 The pictures of both are the same pixels. The desktop's GPU timings are left out: the fence's wait includes the queue's
 on an idle desktop GPU, and they vary more between runs than between the two. The Quest's GPU time (its own metrics)

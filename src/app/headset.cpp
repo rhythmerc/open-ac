@@ -235,11 +235,12 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
         double cpu_ms = 0, gpu_ms = 0;
         int cpu_frames = 0, gpu_frames = 0, drawn = 0, draws = 0;
         struct Window {
-            double update = 0, record = 0, frame = 0;
+            double update = 0, record = 0, frame = 0, moved = 0; // moved: the scene's time
             int frames = 0, late = 0;
         } win;
         std::string timing = "";
         Uint64 last_frame = 0, window_start = SDL_GetTicksNS();
+        gt3r::s64 last_shown = 0;
         SDL_Renderer* r = gpu->renderer2d();
         for (int frame = 0;; ++frame) {
             for (SDL_Event e; SDL_PollEvent(&e);) scene.event(e, *session);
@@ -259,8 +260,13 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             last_frame = began;
             session->update_input(interval, false);
             const bool shooting = shot_target && drawn == opt.shot_frame;
-            // A picture's frames advance by the display's interval whatever the time taken.
-            scene.update(interval);
+            // The scene moves on by the time between this frame's predicted display and the last one's: real time,
+            // whatever frames are missed. A run that takes a picture moves on by the display's interval a frame.
+            const gt3r::s64 shown = session->display_time();
+            const double dt = !opt.shot.empty() || !last_shown || shown <= last_shown ? interval : double(shown - last_shown) / 1e9;
+            last_shown = shown;
+            scene.update(std::min(dt, 0.1));
+            win.moved += std::min(dt, 0.1);
             const Uint64 updated = SDL_GetTicksNS();
             win.update += double(updated - began) / 1e6;
             SDL_GPUTexture* target = nullptr;
@@ -340,8 +346,8 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             if (began - window_start >= 5000000000ull && win.frames > 0) {
                 const double n = win.frames;
                 char line[200];
-                std::snprintf(line, sizeof line, "%.0f fps (%.0f Hz), %d late; update %.2f ms, record %.2f ms, %d draws", n / win.frame,
-                              1.0 / interval, win.late, win.update / n, win.record / n, draws);
+                std::snprintf(line, sizeof line, "%.0f fps (%.0f Hz), %d late; update %.2f ms, record %.2f ms, %d draws; game time x%.2f",
+                              n / win.frame, 1.0 / interval, win.late, win.update / n, win.record / n, draws, win.moved / win.frame);
                 SDL_Log("headset: %s", line);
                 std::snprintf(line, sizeof line, "%.0f fps  update %.1f ms  record %.1f ms", n / win.frame, win.update / n, win.record / n);
                 timing = line;
