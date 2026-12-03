@@ -3,6 +3,7 @@
 //   open-ac <model.kn5 | car folder>                     the model, turning; drag to orbit, wheel to zoom
 //   open-ac <car folder> --unpack <out folder>           the car's data.acd unpacked into a folder
 //   open-ac <model.kn5 | car folder> --nodes             the model's node tree, printed
+//   open-ac --bank <file.bank>                           an FMOD bank's samples and the events it holds
 //   options: --shot <out.png> --shot-frame <n>           the picture of frame n written, then quit
 //   open-ac --track <track folder> [--layout <name>] [--car <car folder>] [--place AC_PIT_3 | <metres>]
 //            [--glide <km/h>]                           (--place: a place the track names, or metres along its AI line;
@@ -24,6 +25,7 @@
 #include "openac/formats/ac/acd.h"
 #include "openac/formats/ac/kn5.h"
 #include "openac/formats/ac/kn5_model.h"
+#include "openac/formats/fmod/bank.h"
 
 #include "drive.h"
 #include "headset.h"
@@ -156,6 +158,38 @@ std::vector<std::string> android_arguments() {
 }
 #endif
 
+// --bank: the bank's samples, and the events GUIDs.txt names that the bank holds.
+static int list_bank(const std::string& path) {
+    std::string error;
+    const auto bank = openac::fmod::read_bank(path, &error);
+    if (!bank) {
+        std::fprintf(stderr, "%s: %s\n", path.c_str(), error.c_str());
+        return 1;
+    }
+    std::printf("%s: codec %d, %zu samples, %zu audio files\n", path.c_str(), bank->codec, bank->samples.size(), bank->audio_files.size());
+    for (const openac::fmod::Sample& s : bank->samples) {
+        std::printf("  %-32s %5d Hz %d ch %8.3f s", s.name.c_str(), s.rate, s.channels, s.rate ? double(s.frames) / s.rate : 0.0);
+        if (s.loop) std::printf("  loop %u..%u", (*s.loop)[0], (*s.loop)[1]);
+        std::printf("\n");
+    }
+    // GUIDs.txt beside the bank (a mod's), else the game's (content/sfx, from content/cars/<car>/sfx).
+    const size_t slash = path.find_last_of('/');
+    const std::string folder = slash == std::string::npos ? std::string(".") : path.substr(0, slash);
+    auto text = gt3r::read_host_file(folder + "/GUIDs.txt");
+    if (!text) text = gt3r::read_host_file(folder + "/../../../sfx/GUIDs.txt");
+    if (text) {
+        const std::string t(text->begin(), text->end());
+        for (const auto& [guid, name] : openac::fmod::parse_guids(t)) {
+            if (name.rfind("event:", 0) != 0) continue;
+            const auto& b = bank->bytes;
+            bool held = false;
+            for (size_t k = 0; !held && k + 16 <= b.size() && k < 1u << 20; ++k) held = std::equal(guid.bytes.begin(), guid.bytes.end(), b.begin() + std::ptrdiff_t(k));
+            if (held) std::printf("  %s %s\n", guid.str().c_str(), name.c_str());
+        }
+    }
+    return 0;
+}
+
 int main(int argc, char** argv) {
     gt3r::set_app_identity({"open-ac", OPENAC_VERSION, "open-ac"});
 #if defined(SDL_PLATFORM_ANDROID)
@@ -170,6 +204,7 @@ int main(int argc, char** argv) {
     std::string path, shot, unpack_to;
     int shot_frame = 60;
     bool xr = false, nodes = false;
+    std::string bank_path;
     int max_picture = 4096;
     openac::app::HeadsetOptions headset;
     openac::app::SceneOptions scene;
@@ -206,6 +241,7 @@ int main(int argc, char** argv) {
         else if (a == "--shot-frame" && i + 1 < argc) shot_frame = std::atoi(argv[++i]);
         else if (a == "--unpack" && i + 1 < argc) unpack_to = argv[++i];
         else if (a == "--nodes") nodes = true;
+        else if (a == "--bank" && i + 1 < argc) bank_path = argv[++i];
         else if (a == "--cockpit") scene.cockpit = true;
         else if (a == "--no-hud") headset.hud = false;
         else if (a == "--refresh" && i + 1 < argc) headset.refresh_hz = std::atoi(argv[++i]);
@@ -229,6 +265,7 @@ int main(int argc, char** argv) {
         headset.throttle = scene.throttle, headset.steer = scene.steer;
         return openac::app::run_headset_drive(*drive, headset);
     }
+    if (!bank_path.empty()) return list_bank(bank_path);
     if (path.empty()) {
         std::fprintf(stderr, "usage: open-ac <model.kn5 | car folder> [--unpack <out>] [--shot <png> --shot-frame <n>]\n");
         return 2;

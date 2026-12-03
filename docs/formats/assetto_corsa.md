@@ -15,7 +15,7 @@ Code: `src/openac/formats/ac/` (`acd.*`: the data pack; `kn5.*`: models; `kn5_mo
 | `skins/<skin>/` | a skin: pictures that replace the model's of the same name, `ui_skin.json`, `preview.jpg`, `livery.png` | ✅ |
 | `ui/ui_car.json` | the menus' texts: name, brand, year, class, the claimed figures | ✅ |
 | `extension/ext_config.ini` | a graphics extension's settings (`CarPaintMaterial`) | the paint's name |
-| `sfx/*.bank`, `animations/`, `driver_base_pos.knh` | sounds, animations, the driver's pose | no |
+| `sfx/*.bank`, `animations/`, `driver_base_pos.knh` | sounds (docs/formats/fmod_bank.md), animations, the driver's pose | no |
 
 ## The data pack (`data.acd`)
 
