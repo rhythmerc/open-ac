@@ -1,0 +1,22 @@
+#pragma once
+// What the forward renderer draws of a mesh beyond scene::Mesh: whether it casts the sun's shadow, and the pictures its
+// material layers over the base picture (scene::Primitive::texture). One per mesh, in scene::Model::meshes' order (the
+// order of gt3r::render::GpuModel::meshes()).
+
+namespace openac::render {
+
+struct MeshSurface {
+    bool casts_shadows = true;
+    // Detail pictures (texture indices into the model's textures; -1 none). With a mask: the four details weighted by
+    // the mask's red, green, blue and alpha at the mesh's UVs (their weights sum to 1), each tiled over the ground: at
+    // the model's x and z in metres times its scale. Without one: detail[0] alone, at the mesh's UVs times scale[0].
+    // Either way the base's colour is multiplied by them, then by `gain`; with a mask, the weighted details' alpha
+    // weighs the sun's specular.
+    int mask = -1;
+    int detail[4] = {-1, -1, -1, -1};
+    float scale[4] = {1, 1, 1, 1};
+    float gain = 1;
+    bool layered() const { return detail[0] >= 0; }
+};
+
+} // namespace openac::render

@@ -16,6 +16,7 @@ struct SceneOptions {
     std::string skin;   // its skin (skins/<name>); empty: the first by name
     std::string place = "AC_START_0";
     int msaa = 4;
+    bool shadows = true; // the sun's shadows
     std::string shot;
     int shot_frame = 30;
     int width = 1600, height = 900;

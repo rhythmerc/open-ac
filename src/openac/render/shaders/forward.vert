@@ -20,6 +20,8 @@ layout(location = 0) out vec3 v_normal;
 layout(location = 1) out vec2 v_uv;
 layout(location = 2) out vec4 v_color;
 layout(location = 3) out vec3 v_to_eye;
+layout(location = 4) out vec3 v_world;
+layout(location = 5) out vec3 v_model; // the position in the model's own frame (metres)
 
 void main() {
 #ifdef MULTIVIEW
@@ -33,4 +35,6 @@ void main() {
     v_uv = a_uv;
     v_color = a_color;
     v_to_eye = eye_pos[view].xyz - world.xyz;
+    v_world = world.xyz;
+    v_model = a_pos;
 }

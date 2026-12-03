@@ -25,6 +25,45 @@ std::array<float, 3> apply(const std::array<float, 16>& m, const float p[3], flo
     return r;
 }
 
+// The node's shadow flag and its material's detail pictures (docs/formats/assetto_corsa.md "Materials"):
+//  ksMultilayer, ksMultilayer_fresnel_nm: txMask's four channels weigh txDetailR, G, B and A, tiled multR .. multA
+//      times a metre over the ground (the model's x and z); the base times their sum, times magicMult.
+//  ksPerPixelMultiMap*, useDetail 1: the base times txDetail, tiled detailUVMultiplier times.
+template <class TextureFor>
+render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, TextureFor&& texture_for) {
+    render::MeshSurface s;
+    s.casts_shadows = n.casts_shadows;
+    auto slot = [&](const char* name) {
+        const auto t = mt.textures.find(name);
+        return t == mt.textures.end() ? -1 : texture_for(t->second);
+    };
+    // A multiplier of 0 (or none) is taken as 1 (our reading).
+    auto tiling = [&](const char* key) {
+        const float v = mt.value(key, 1.0f);
+        return v > 0 ? v : 1.0f;
+    };
+    if (mt.shader == "ksMultilayer" || mt.shader == "ksMultilayer_fresnel_nm") {
+        const int mask = slot("txMask");
+        int detail[4];
+        const char* slots[4] = {"txDetailR", "txDetailG", "txDetailB", "txDetailA"};
+        const char* mults[4] = {"multR", "multG", "multB", "multA"};
+        bool all = mask >= 0;
+        for (int k = 0; k < 4; ++k) all = (detail[k] = slot(slots[k])) >= 0 && all;
+        if (all) {
+            s.mask = mask;
+            for (int k = 0; k < 4; ++k) s.detail[k] = detail[k], s.scale[k] = tiling(mults[k]);
+            s.gain = mt.value("magicMult", 1.0f);
+        }
+    } else if (mt.shader.rfind("ksPerPixelMultiMap", 0) == 0 && mt.value("useDetail", 0.0f) > 0.5f) {
+        const int detail = slot("txDetail");
+        if (detail >= 0) {
+            s.detail[0] = detail;
+            for (float& k : s.scale) k = tiling("detailUVMultiplier");
+        }
+    }
+    return s;
+}
+
 } // namespace
 
 std::vector<bool> active_nodes(const Kn5& m) {
@@ -36,7 +75,8 @@ std::vector<bool> active_nodes(const Kn5& m) {
     return take;
 }
 
-scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std::string>& notes) {
+scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std::string>& notes, std::vector<render::MeshSurface>* surfaces) {
+    if (surfaces) surfaces->clear();
     const std::vector<bool> all = opt.take ? std::vector<bool>{} : active_nodes(m);
     const std::vector<bool>& take = opt.take ? *opt.take : all;
     scene::Model model;
@@ -112,6 +152,7 @@ scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std
             for (int k = 0; k < 3; ++k) p.material.emission[k] = e->second[size_t(k + 1)];
         mesh.primitives.push_back(p);
         model.meshes.push_back(std::move(mesh));
+        if (surfaces) surfaces->push_back(mesh_surface(mt, n, texture_for));
     }
     model.compute_bounds();
     return model;

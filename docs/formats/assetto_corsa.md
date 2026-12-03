@@ -1,8 +1,8 @@
-# Assetto Corsa cars
+# Assetto Corsa cars and tracks
 
 Code: `src/openac/formats/ac/` (`acd.*`: the data pack; `kn5.*`: models; `kn5_model.*`: a model for the renderer;
 `kn5_simplify.*`: a model brought to a triangle budget; `picture.*`; `ac_text.*`: INI and table files;
-`instruments.*`). Checked on one car (a road car with a data pack, four detail levels and seven skins) and on the files
+`instruments.*`; `track.*`: a track's folder). Checked on one car (a road car with a data pack, four detail levels and seven skins) and on the files
 `tests/test_ac_formats.cpp` builds. All values are little endian.
 
 ## A car's folder
@@ -103,6 +103,55 @@ cabins by distance), the others `COCKPIT_LR` alone, switched on. Its `COCKPIT_HR
 its steering wheel; the nearest level's `COCKPIT_LR` 7,563 and 437; the second level's 1,785 and 14. Both steering
 wheels' nodes have the same matrix: their z axis 31° up from straight back once the cabin's turn is applied.
 
+## Materials
+
+A material names its shader, numbers by name and pictures by slot (see "Models"). The renderer draws a material's
+`txDiffuse` lit by the sun with `ksAmbient`, `ksDiffuse`, `ksSpecular`, `ksSpecularEXP` and `ksEmissive`, plus the
+pictures below (`kn5_model`'s `MeshSurface`, `src/openac/render/surface.h`). The install's SDK editor ships a page per
+shader (`system/shaders/html/<shader>/<shader>.html`) that lists its numbers and slots; it gives meanings only for
+`ksAmbient`, `ksDiffuse` and `ksSpecular` ("light multiplier", 0 up).
+
+✔ On the stock track checked (Magione, 959 meshes), by shader: `ksPerPixel` 489 meshes, `ksPerPixelMultiMap` 136, `ksGrass`
+77 (1.1 million of its 2 million triangles), `ksPerPixelNM` 71, `ksMultilayer` 57, `ksPerPixelAT` 25, `ksFlags` 24,
+`ksTree` 22, `ksPerPixelReflection` 20, `ksMultilayer_fresnel_nm` 19, `ksMultilayer_objsp` 9, `ksPerPixelMultiMap_NMDetail`
+7, `ksPerPixelAlpha` 3.
+
+**`ksMultilayer`, `ksMultilayer_fresnel_nm`, `ksMultilayer_objsp`**: the ground, curbs, walls. Slots `txDiffuse`, `txMask`,
+`txDetailR`, `txDetailG`, `txDetailB`, `txDetailA` (`_fresnel_nm`: and `txDetailNM`); numbers `multR`, `multG`, `multB`,
+`multA`, `magicMult` (`ksMultilayer`: and `boh`; `_fresnel_nm`: and `fresnelC`, `fresnelEXP`, `fresnelMaxLevel`,
+`tarmacSpecularMultiplier`, `detailNMMult`).
+
+- ✔ The ground's base pictures are nearly white: the grass's mean colour 239, 241, 227, the sand and grass's 224, 221,
+  213 (the asphalt's and the curbs' are full pictures: grey 117, red and white). Drawn alone, the ground shows white.
+- ✔ The mask's four channels add up to 1 over the UVs the meshes use (93 to 100 % of the points sampled on each of the
+  seven materials): weights that pick the four details. The details hold the colour (grass, dirt, gravel, tarmac
+  grain); their alpha is low on grass (mean 11 and 30 of 255) and higher on tarmac (53).
+- ✔ These meshes' UVs run 0.003 to 0.16 units a metre (the asphalt 0.025, a large ground plane 0.003), and `multR` ..
+  `multA` are 0.2 to 6. As UV multipliers the details would repeat every 50 m (the asphalt's grain) to 666 m; as
+  multipliers of the position in metres, every 0.17 to 5 m.
+- ❓ Drawn so: the base times the details weighed by the mask (the mask at the mesh's UVs; each detail at the model's
+  x and z in metres times its multiplier), times `magicMult` (1.2 on the asphalt, which the detail darkens). The
+  weighed details' alpha weighs the sun's specular. A multiplier of 0 (`multA` on four materials, where the alpha
+  channel weighs little) is taken as 1.
+- ❓ `ksMultilayer_objsp`: the one material checked (walls) has all four multipliers 0 and a full base picture; drawn as
+  its base alone.
+
+**`ksPerPixelMultiMap`** (and `_NMDetail`, `_damage_dirt`, `_AT` ...): slots `txDiffuse`, `txNormal`, `txMaps`, `txDetail`
+(`_NMDetail`: and `txNormalDetail`); numbers `fresnelC`, `fresnelEXP`, `fresnelMaxLevel`, `isAdditive`, `useDetail`,
+`detailUVMultiplier`, `shadowBiasMult` and more.
+
+- ✔ On the track's four materials with `useDetail` 1, the UVs times `detailUVMultiplier` repeat the detail every 0.6 to
+  1.8 m (the gravel traps: a base of mean colour 219, 218, 211 and a gravel detail). Cars use it too: a car paint's
+  `metal_detail` (nearly white, 20 times), a carbon part's weave over a black base.
+- ❓ Drawn so: with `useDetail` 1, the base times `txDetail` at the UVs times `detailUVMultiplier` (0 taken as 1). Whether
+  the base's alpha weighs the detail is not known (it would show the carbon weave).
+
+**`ksGrass`** (the blades over the ground): slots `txDiffuse`, `txVariation`; numbers `scale`, `gain`, `boh`; alpha
+tested. Drawn as its base, cut out by its alpha.
+
+**Shadows.** A mesh node's "casts shadows" byte (see "Models") decides whether it is drawn into the sun's shadow maps.
+✔ On the track checked 730 of 959 meshes cast shadows; 74 of the 77 grass meshes and most ground meshes do not.
+
 ## Pictures
 
 DDS: FourCC DXT1, DXT3, DXT5, ATI1 / BC4U, ATI2 / BC5U, DX10 with DXGI formats 70 .. 84; uncompressed 24 and 32 bit by
@@ -132,3 +181,14 @@ high, white.
 
 Not read: `analog_instruments.ini` (needles; empty on the car checked), `digital_instruments.ini`'s `[LED_n]` and
 `[DIGITAL_n]` sections (noted), the texts' `FONT`, `INTENSITY` and `VERSION`.
+
+## Tracks
+
+A track's folder: its models (`models.ini`, or `models_<layout>.ini` for a layout), each layout's `data/` folder.
+
+**`data/lighting.ini`**: `[LIGHTING]` `SUN_PITCH_ANGLE` and `SUN_HEADING_ANGLE`, in degrees (`track_sun`).
+
+- ✔ 19 of the install's 21 tracks have one, in each layout's `data/` folder (38 files): these two keys only. Pitch 5 to
+  40, one track's -25; heading -150 to 300.
+- ❓ Read so: the pitch is the sun's height above the horizon; the heading turns from +Z towards +X. A pitch at or below
+  0 is not used (the default sun stays).

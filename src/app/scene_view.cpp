@@ -48,6 +48,7 @@ std::string car_model_file(const std::string& folder) {
 struct Loaded {
     std::string name;
     gt3r::scene::Model model;
+    std::vector<render::MeshSurface> surfaces;
     std::vector<ac::TrackPlace> places;
     std::array<float, 3> position{};
     std::vector<std::string> notes;
@@ -91,7 +92,7 @@ Loaded load_kn5(const std::string& path, std::array<float, 3> position, const st
         ac::Kn5ModelOptions opt;
         opt.max_picture = 4096;
         opt.replace = replace;
-        l.model = ac::kn5_model(kn5, opt, l.notes);
+        l.model = ac::kn5_model(kn5, opt, l.notes, &l.surfaces);
     } catch (const std::exception& e) {
         l.error = e.what();
     }
@@ -195,16 +196,18 @@ int run_scene(const SceneOptions& opt) {
         SDL_GPUDevice* device = gpu->device();
         const SDL_GPUSampleCount samples = gpu->sample_count();
         const SDL_GPUTextureFormat depth_format = gpu->depth_format();
-        render::ForwardRenderer fr(*gpu, {gr::GpuContext::kColorFormat, depth_format, samples, false, 1});
+        render::ShadowOptions shadows;
+        if (!opt.shadows) shadows.size = 0;
+        render::ForwardRenderer fr(*gpu, {gr::GpuContext::kColorFormat, depth_format, samples, false, 1}, shadows);
         std::vector<std::unique_ptr<gr::GpuModel>> models;
         std::vector<render::ForwardRenderer::Item> items;
         for (const Loaded& l : track) {
             models.push_back(std::make_unique<gr::GpuModel>(*gpu, l.model));
-            items.push_back({models.back().get(), gr::translate({l.position[0], l.position[1], l.position[2]})});
+            items.push_back({models.back().get(), gr::translate({l.position[0], l.position[1], l.position[2]}), &l.surfaces});
         }
         if (car) {
             models.push_back(std::make_unique<gr::GpuModel>(*gpu, car->model));
-            items.push_back({models.back().get(), car_at});
+            items.push_back({models.back().get(), car_at, &car->surfaces});
         }
         if (!fr.valid()) {
             std::fprintf(stderr, "the renderer cannot start: %s\n", SDL_GetError());
@@ -236,6 +239,7 @@ int run_scene(const SceneOptions& opt) {
         render::Lighting light;
         light.sun_strength = 2.2f;
         light.ambient = {0.55f, 0.62f, 0.72f};
+        if (const auto sun = layout ? ac::track_sun(*layout) : std::nullopt) light.sun = {(*sun)[0], (*sun)[1], (*sun)[2]};
 
         for (int frame = 0;; ++frame) {
             bool quit = false;
@@ -306,6 +310,8 @@ int run_scene(const SceneOptions& opt) {
             views.view_proj[0] = gr::perspective(0.95f, float(w) / float(h), 0.1f, 20000.0f) * gr::look_at(eye, look, {0, 1, 0});
             views.eye[0] = eye;
             SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
+            render::ForwardRenderer::Stats stats;
+            fr.draw_shadows(cmd, items, views, light, &stats);
             SDL_GPUColorTargetInfo ct{};
             ct.texture = color_ms ? color_ms : resolve;
             ct.load_op = SDL_GPU_LOADOP_CLEAR;
@@ -320,13 +326,14 @@ int run_scene(const SceneOptions& opt) {
             depth_target.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
             depth_target.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
             SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &depth_target);
-            render::ForwardRenderer::Stats stats;
             if (pass) {
                 fr.draw(cmd, pass, items, views, light, &stats);
                 SDL_EndGPURenderPass(pass);
             }
             SDL_SubmitGPUCommandBuffer(cmd);
-            if (frame == 0) std::printf("frame: %d meshes, %d draws, %d culled\n", stats.meshes, stats.draws, stats.culled);
+            if (frame == 0)
+                std::printf("frame: %d meshes, %d draws, %d culled; shadows %d draws, %d culled\n", stats.meshes, stats.draws, stats.culled,
+                            stats.shadow_draws, stats.shadow_culled);
 
             SDL_SetRenderTarget(r, nullptr);
             SDL_RenderTexture(r, frame_tex, nullptr, nullptr);
