@@ -5,6 +5,7 @@
 #include "openac/formats/ac/kn5_model.h"
 #include "openac/formats/ac/track.h"
 #include "openac/formats/ac/weather.h"
+#include "openac/render/sky_visibility.h"
 #include "openac/sim/car_spec.h"
 
 #include "base/file.h"
@@ -214,6 +215,14 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     }
     for (auto& j : jobs) d->track_.push_back(j.get());
     if (car_job) d->car_ = car_job->get();
+    if (d->car_) {
+        // The sky the car's body, cabin and parts (at rest) see past the car itself.
+        const Uint64 t0 = SDL_GetTicksNS();
+        std::vector<gt3r::scene::Model*> parts{&d->car_->model};
+        for (CarPart& p : d->car_->parts) parts.push_back(&p.model);
+        const size_t n = render::bake_sky_visibility(parts);
+        std::printf("car's sky visibility: %zu vertices in %.2f s\n", n, double(SDL_GetTicksNS() - t0) * 1e-9);
+    }
     size_t triangles = 0, textures = 0;
     for (const auto& l : d->track_) {
         if (!l->error.empty()) std::fprintf(stderr, "%s: %s\n", l->name.c_str(), l->error.c_str());

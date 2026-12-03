@@ -2,7 +2,8 @@
 #extension GL_GOOGLE_include_directive : require
 // The forward renderer's fragment shader (render/forward.h). The texture times the vertex colour (and times its
 // material's detail pictures, render/surface.h), lit by one sun (diffuse and Blinn-Phong specular, both dimmed by its
-// shadow maps) and an ambient light, weighted by the material's own numbers, plus its emission; a material with a
+// shadow maps) and an ambient light (times the sky the vertex sees), weighted by the material's own numbers, plus its
+// emission; a material with a
 // fresnel reflection (render/surface.h) adds the sky (sky.glsl) mirrored about its normal, more of it the more
 // glancing the view; then the fog towards the fog's colour with the distance. An opaque mesh writes
 // alpha 1: its picture's alpha is a mask for other uses (a car's paint keeps its reflection weight there). Pictures hold
@@ -96,7 +97,12 @@ float sunlight(vec3 n, float ndotl) {
 }
 
 void main() {
-    mediump vec4 c = texture(u_texture, v_uv) * v_color;
+    // The vertex colour's alpha is the sky it sees past its own model (render/sky_visibility.h; 1 where not worked out).
+    // The ambient light keeps a part where little sky reaches (the light a cabin's own surfaces throw back); the
+    // sky's reflection keeps only what is seen of it, squared (a mirror image of the sky needs a clear view of it).
+    mediump vec4 c = texture(u_texture, v_uv) * vec4(v_color.rgb, 1.0);
+    const mediump float open_sky = v_color.a;
+    const mediump float ambient_seen = 0.55 + 0.45 * open_sky, sky_seen = open_sky * open_sky;
 #ifdef CUTOUT
     if (c.a <= emission.w) discard;
 #endif
@@ -120,12 +126,12 @@ void main() {
     mediump float spec = lambert > 0.0 ? pow(max(dot(n, h), 0.0), max(material.w, 1.0)) : 0.0;
     mediump float sunlit = lambert > 0.0 ? sunlight(n, lambert) * sun.w : 0.0;
     const mediump vec3 sun_light = sun_color.rgb * sunlit;
-    mediump vec3 lit = base * (ambient.rgb * material.x + sun_light * (material.y * lambert)) + sun_light * (material.z * shine * spec) +
+    mediump vec3 lit = base * (ambient.rgb * (material.x * ambient_seen) + sun_light * (material.y * lambert)) + sun_light * (material.z * shine * spec) +
                emission.rgb;
     if (fresnel.z > 0.0) {
         const mediump float glance = 1.0 - max(dot(n, v), 0.0);
         mediump float share = min(fresnel.x + (1.0 - fresnel.x) * pow(glance, fresnel.y), fresnel.z);
-        share *= fresnel.w > 1.5 ? shine : fresnel.w > 0.5 ? c.a : 1.0;
+        share *= (fresnel.w > 1.5 ? shine : fresnel.w > 0.5 ? c.a : 1.0) * sky_seen;
         lit += share * sky_color(reflect(-v, n), sun.xyz, horizon.rgb, overhead.rgb, sun_color.rgb * sun.w);
     }
     if (horizon.w > 0.0) lit = mix(lit, fog.rgb, horizon.w * (1.0 - exp(-length(v_to_eye) / overhead.w)));

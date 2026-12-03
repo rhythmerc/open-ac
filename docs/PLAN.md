@@ -92,6 +92,13 @@ decides.
 only where none was (the far depth), before the blended ones. Materials with a fresnel reflection (the asphalt, glass,
 paint) reflect it.
 
+**The car's own shade.** When a car is read, each of its vertices gets the share of the open sky it sees past the car
+itself (`render/sky_visibility.h`: the opaque triangles in a 4 cm grid, glass letting the sky through, 32 rays a
+vertex; the stock Abarth's 72,554 vertices in 0.06 s on a desktop, 0.08 s on the Quest 3). The ambient light keeps
+0.55 + 0.45 of it (the cabin's own surfaces throw light back) and the sky's reflection its square: without it the
+cabin was lit and mirrored the sky as if outdoors, a grey sheen over the wheel and the dash that AC's picture does not
+have. No cost a frame (the Quest's GPU time at the grid spot 10.65 ms).
+
 **Against Assetto Corsa.** `tools/ac-compare.py --out <folder>` (Linux, AC installed under Steam's Proton) puts the
 same view in both one above the other: AC on the grid (one car, the clock stopped, a weather and sun angle) from its
 cockpit camera, and open-ac from the driver's eyes at the same spot, both 1600x900. It runs AC by itself: it writes
