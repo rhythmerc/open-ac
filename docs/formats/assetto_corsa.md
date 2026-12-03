@@ -93,7 +93,9 @@ then its children
 skinned meshes (its gear lever: two bones, 76-byte vertices). The frame is glTF's: +Y up, the car facing +Z, its left at +X (`WHEEL_LF` at +X, +Z; a right hand
 drive car's steering wheel at -X), metres. The lower detail levels carry no pictures: they name the nearest level's.
 
-Named nodes: `WHEEL_LF`, `WHEEL_RF`, `WHEEL_LR`, `WHEEL_RR` (the wheels' centers), `COCKPIT_HR` /
+Named nodes: `WHEEL_LF`, `WHEEL_RF`, `WHEEL_LR`, `WHEEL_RR` (the wheels' centers; under each the tire and rim,
+`TYRE_xx` and `RIM_xx`, and an inactive `RIM_BLUR_xx`), `DISC_xx` and `SUSP_xx` at the same places (the brake
+disc; the upright and caliper), `COCKPIT_HR` /
 `COCKPIT_LR` (the cabin seen from inside / outside), `STEER_HR` / `STEER_LR` (the steering wheel under each: a transform
 whose z axis is the column's, its place the wheel's center). Others on the car: `SUSP_*`, `DOOR_*`, `WIPER_*`, lamp
 meshes.
@@ -166,7 +168,8 @@ docs/PHYSICS.md says what the simulation does with each.
   steering wheel from center to full lock, `STEER_RATIO` steering wheel degrees per road wheel degree.
 - `suspensions.ini` [BASIC]: `WHEELBASE` m; `CG_LOCATION` the front's share of the weight (0..1). [FRONT] / [REAR]:
   `TRACK` m; `BASEY` the wheel center's height below the center of gravity (negative), so the center of gravity
-  sits at the wheel's radius plus |BASEY| over the ground; `ROD_LENGTH` positive raises the ride height;
+  sits at the wheel's radius plus |BASEY| over the ground (less the tire's give: checked against GRAPHICS_OFFSET
+  on stock road cars, docs/PHYSICS.md); `ROD_LENGTH` positive raises the ride height, per its comment ❓;
   `SPRING_RATE` and `PROGRESSIVE_SPRING_RATE` the wheel rate (N/m, N/m per m); `BUMP_STOP_RATE`;
   `BUMPSTOP_UP` / `BUMPSTOP_DN` m from the suspension's design position to the upper and lower stops;
   `PACKER_RANGE` the travel before the packers ❓ (its reference is not clear: unused); `DAMP_BUMP`, `DAMP_REBOUND`

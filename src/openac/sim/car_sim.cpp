@@ -65,7 +65,7 @@ CarSim::CarSim(CarSpec spec, const Ground& ground) : spec_(std::move(spec)), gro
     for (int i = 0; i < 4; ++i) {
         const bool front = i < 2, left = i % 2 == 0;
         const AxleSpec& ax = front ? spec_.front : spec_.rear;
-        corners_[size_t(i)] = {V3{(left ? 0.5 : -0.5) * ax.track, ax.basey - ax.rod_length, front ? to_front : -to_rear}, &ax,
+        corners_[size_t(i)] = {V3{(left ? 0.5 : -0.5) * ax.track, ax.basey, front ? to_front : -to_rear}, &ax,
                                m * kGravity * (front ? spec_.cg_front : 1 - spec_.cg_front) / 2, front, left};
     }
     const double w = spec_.inertia_box[0], h = spec_.inertia_box[1], l = spec_.inertia_box[2];

@@ -37,7 +37,7 @@ struct TyreSpec {
 struct AxleSpec {
     float track = 1.5f;     // m
     float basey = -0.25f;   // m: the wheel's center below the center of gravity, at rest
-    float rod_length = 0;   // m: raises the body
+    float rod_length = 0;   // m: raises the body (unused: see docs/PHYSICS.md)
     float hub_mass = 40;    // kg per corner
     float spring_rate = 50000, progressive_rate = 0; // wheel rate N/m; its growth N/m per m
     float bump_stop_rate = 50000, bumpstop_up = 0.08f, bumpstop_dn = 0.1f, packer_range = 0.1f;

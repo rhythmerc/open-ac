@@ -48,8 +48,18 @@ std::string car_model_file(const std::string& folder) {
     return {};
 }
 
+// A car's moving part: the subtree of WHEEL_xx (spins, steers, rises with the suspension), DISC_xx (spins, steers) or
+// SUSP_xx (steers, rises) at one corner (0 LF, 1 RF, 2 LR, 3 RR), about the node's place.
+struct CarPart {
+    gt3r::scene::Model model;
+    gr::Vec3 pivot;
+    int corner = 0;
+    bool spins = false, rises = false;
+};
+
 struct Loaded {
     std::string name;
+    std::vector<CarPart> parts;
     gt3r::scene::Model model;
     std::vector<ac::TrackPlace> places;
     std::array<float, 3> position{};
@@ -81,7 +91,7 @@ std::map<std::string, gt3r::Bytes> skin_pictures(const std::string& car, std::st
 }
 
 Loaded load_kn5(const std::string& path, std::array<float, 3> position, const std::map<std::string, gt3r::Bytes>* replace,
-                const std::vector<sim::Surface>* surfaces) {
+                const std::vector<sim::Surface>* surfaces, bool car_parts) {
     Loaded l;
     l.name = base_name(path);
     l.position = position;
@@ -96,6 +106,31 @@ Loaded load_kn5(const std::string& path, std::array<float, 3> position, const st
         ac::Kn5ModelOptions opt;
         opt.max_picture = 4096;
         opt.replace = replace;
+        std::vector<bool> body = ac::active_nodes(kn5);
+        if (car_parts) {
+            static const char* corners[4] = {"LF", "RF", "LR", "RR"};
+            for (int c = 0; c < 4; ++c)
+                for (const char* kind : {"WHEEL_", "DISC_", "SUSP_"}) {
+                    const int root = kn5.find(std::string(kind) + corners[c]);
+                    if (root < 0) continue;
+                    std::vector<bool> take(kn5.nodes.size(), false), in(kn5.nodes.size(), false);
+                    for (size_t i = size_t(root); i < kn5.nodes.size(); ++i) {
+                        in[i] = int(i) == root || (kn5.nodes[i].parent >= 0 && in[size_t(kn5.nodes[i].parent)]);
+                        take[i] = in[i] && body[i];
+                        if (in[i]) body[i] = false;
+                    }
+                    ac::Kn5ModelOptions part_opt = opt;
+                    part_opt.take = &take;
+                    CarPart p;
+                    p.model = ac::kn5_model(kn5, part_opt, l.notes);
+                    const std::array<float, 16> w = kn5.world(root);
+                    p.pivot = {w[12], w[13], w[14]};
+                    p.corner = c;
+                    p.spins = kind[0] != 'S', p.rises = kind[0] != 'D';
+                    l.parts.push_back(std::move(p));
+                }
+            opt.take = &body;
+        }
         l.model = ac::kn5_model(kn5, opt, l.notes);
         if (surfaces) {
             l.collision = std::make_unique<sim::TrackCollision>(*surfaces);
@@ -138,7 +173,7 @@ int run_scene(const SceneOptions& opt) {
         std::printf("%zu surfaces\n", surfaces.size());
         for (const ac::TrackLayout::Model& m : layout->models)
             jobs.push_back(std::async(std::launch::async, load_kn5, layout->root + "/" + m.file, m.position,
-                                      static_cast<const std::map<std::string, gt3r::Bytes>*>(nullptr), &surfaces));
+                                      static_cast<const std::map<std::string, gt3r::Bytes>*>(nullptr), &surfaces, false));
     }
     const std::string car_file = opt.car.empty() ? std::string() : car_model_file(opt.car);
     if (!opt.car.empty() && car_file.empty()) {
@@ -151,7 +186,7 @@ int run_scene(const SceneOptions& opt) {
     if (!car_file.empty()) {
         std::printf("car %s, skin %s\n", base_name(opt.car).c_str(), skin.empty() ? "(none)" : skin.c_str());
         car_job = std::async(std::launch::async, load_kn5, car_file, std::array<float, 3>{}, &skin_files,
-                             static_cast<const std::vector<sim::Surface>*>(nullptr));
+                             static_cast<const std::vector<sim::Surface>*>(nullptr), true);
     }
     std::vector<Loaded> track;
     for (auto& j : jobs) track.push_back(j.get());
@@ -284,6 +319,10 @@ int run_scene(const SceneOptions& opt) {
             models.push_back(std::make_unique<gr::GpuModel>(*gpu, car->model));
             car_item = items.size();
             items.push_back({models.back().get(), car_at});
+            for (const CarPart& p : car->parts) {
+                models.push_back(std::make_unique<gr::GpuModel>(*gpu, p.model));
+                items.push_back({models.back().get(), car_at});
+            }
         }
         SDL_Gamepad* pad = nullptr;
         double sim_time = 0, steer_now = 0;
@@ -393,8 +432,16 @@ int run_scene(const SceneOptions& opt) {
                     drive->step(c);
                     sim_time -= sim::CarSim::kStep;
                 }
-                items[car_item].placement = gr::Mat4::from(drive->model_matrix());
+                const gr::Mat4 body = gr::Mat4::from(drive->model_matrix());
+                items[car_item].placement = body;
                 const sim::CarState& s = drive->state();
+                for (size_t i = 0; i < car->parts.size(); ++i) {
+                    const CarPart& p = car->parts[i];
+                    const sim::WheelState& w = s.wheels[size_t(p.corner)];
+                    const gr::Vec3 at = p.pivot + gr::Vec3{0, p.rises ? float(w.travel) : 0.0f, 0};
+                    items[car_item + 1 + i].placement = body * gr::translate(at) * gr::rotate_y(float(w.steer)) *
+                                                        gr::rotate_x(p.spins ? float(w.turn) : 0.0f) * gr::translate(-p.pivot);
+                }
                 body_pos = {float(s.position.x), float(s.position.y), float(s.position.z)};
                 const sim::V3 f = s.rotation.matrix().column(2);
                 body_fwd = gr::normalize(gr::Vec3{float(f.x), 0, float(f.z)});

@@ -18,8 +18,11 @@ ours and is listed under "Our choices", to be compared with the game through the
   m/12 (h² + l², w² + l², w² + h²) about its X, Y, Z. The frame is the files': +Y up, +Z forward, +X left; the
   origin the center of gravity. The model is drawn at the body's place moved by `GRAPHICS_OFFSET`.
 - **Wheels**: at ± `TRACK`/2, the front axle `WHEELBASE` × (1 - `CG_LOCATION`) ahead of the center of gravity and
-  the rear `WHEELBASE` × `CG_LOCATION` behind. Each wheel's center at rest is `BASEY` - `ROD_LENGTH` below the
-  center of gravity: the car stands that high plus the wheel's radius, less the tire's give under its load.
+  the rear `WHEELBASE` × `CG_LOCATION` behind. Each wheel's center at rest is |`BASEY`| below the center of
+  gravity: the car stands that high plus the wheel's radius, less the tire's give under its load. That matches the
+  height `GRAPHICS_OFFSET` puts the model at (its origin on the ground) within 2 mm on two stock road cars and 2 cm
+  on a third, with `ROD_LENGTH` (0.06 to 0.18 m on them) left out; with it the cars stand up to 17 cm high.
+  ❓ How `ROD_LENGTH` acts is open (unused), and a stock race car stands 14 cm lower in its model than this gives.
 - **Suspension**: a ray from the top of the wheel's travel down the body's up axis finds the ground. The wheel has
   no mass of its own: its travel is where the spring and the tire carry the same load. The spring carries the
   corner's share of the car's weight at the design position, plus `SPRING_RATE` × travel, plus the progressive
@@ -47,6 +50,8 @@ ours and is listed under "Our choices", to be compared with the game through the
   lasts. The automatic gearbox shifts up past `UP` and down under `DOWN` (by the car's speed through the gear) and
   goes to first when the throttle opens, to reverse when asked and slow.
 - **Steering**: the front wheels turn by the input × `STEER_LOCK` / `STEER_RATIO`.
+- **Drawn**: the model at the body's place; each corner's `WHEEL_xx` subtree turned by its spin and steer and
+  raised by its travel about the node's place, `DISC_xx` turned and steered, `SUSP_xx` steered and raised.
 - **Aerodynamics**: for each wing, ½ ρ v² × `CHORD` × `SPAN` × the table's coefficient at `ANGLE` × the gain: lift
   along the body's up, drag against the motion, both at the wing's `POSITION`.
 - **Body contacts**: rays from the center of gravity to twelve points on the `INERTIA` box (from the wheels' height
@@ -62,5 +67,5 @@ Gravity 9.81 m/s²; air 1.22 kg/m³; the slip floor 3 m/s; the peak slip ratio 0
 
 The differential's locking (`POWER`, `COAST`, `PRELOAD`); `CX_MULT`, `CAMBER_GAIN`, camber from the suspension's
 motion, `RELAXATION_LENGTH`, `ROLLING_RESISTANCE_SLIP`, `SPEED_SENSITIVITY`; tire temperature and wear; the wings'
-height tables and angle changes; `PACKER_RANGE`; the hubs' masses; the gearbox's inertia; electronics (ABS,
-traction control); fuel; damage. The wheels drawn with the body (they do not turn or steer yet).
+height tables and angle changes; `PACKER_RANGE`; `ROD_LENGTH`; the hubs' masses; the gearbox's inertia; electronics (ABS,
+traction control); fuel; damage.
