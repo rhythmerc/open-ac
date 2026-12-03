@@ -65,7 +65,7 @@ and, with `--gpu-time`, the GPU's (every 10th frame waits for it).
 
 On the Quest a second pass per eye costs about nothing, and one pass saves nothing either; the size of the pictures
 does not matter. Its GPU time (the runtime's `VrApi` App=, averaged over 15 s, sun shadows on), at the grid spot (pits
-and stands in view; the hotlap start, `--place AC_HOTLAP_START_0`, about 0.7 ms more, at the edge of 72 Hz's 13.9):
+and stands in view; the hotlap start, `--place AC_HOTLAP_START_0`, about 0.5 ms more):
 
 | Drawn | GPU ms | fps |
 |---|---|---|
@@ -76,6 +76,9 @@ and stands in view; the hotlap start, `--place AC_HOTLAP_START_0`, about 0.7 ms 
 | the same, anisotropic filtering 8x (default 4x) | 19.7 | 36 |
 | the same, anisotropic filtering 16x | 20.2 | 36 |
 | 72 Hz, 2x MSAA, anisotropic filtering 16x | 11.7 | 72 |
+| 72 Hz, 2x MSAA, every mesh seen from its front only (the headset warm; 12.4 drawn from both sides) | 10.3 | 72 |
+| the same at the hotlap start (13.4 drawn from both sides) | 10.8 | 72 |
+| space warp, 4x MSAA, eyes at 1.25, anisotropic filtering 8x, seen from the front only (19.8 from both sides) | 18.5 | 36 |
 
 Where the space warp profile's frame goes (each part left out in turn, GPU ms of 20.1): with nothing drawn, 5.1
 (clearing and resolving the eyes at 1.25, nearly all of it whatever the samples: 2x MSAA takes as long as 4x, and

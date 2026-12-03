@@ -159,10 +159,11 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
         pi.vertex_input_state.num_vertex_attributes = 4;
         pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
         pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
-        // Blended meshes (glass, decals) are seen from their front only: a car's outer glass is not drawn again over
-        // the view from inside it. A model's front faces wind counter-clockwise here (checked on the stock Abarth and
-        // Magione's overlays). Other meshes are drawn from both sides.
-        pi.rasterizer_state.cull_mode = blend ? SDL_GPU_CULLMODE_BACK : SDL_GPU_CULLMODE_NONE;
+        // Every mesh is seen from its front only. A model's front faces wind counter-clockwise here (checked on the
+        // stock Abarth and Magione); a surface seen from both sides is made of two triangles in the same place, facing
+        // each way (a grass or tree card, a dashboard's plastic), which drawn from both sides would fight over the
+        // same depth. A car's outer glass is not drawn again over the view from inside it.
+        pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
         pi.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
         pi.multisample_state.sample_count = target.samples;
         // An alpha-tested mesh's alpha is the share of a pixel's samples it covers (forward.frag).

@@ -131,7 +131,6 @@ void main() {
     }
     mediump vec3 base = pow(max(c.rgb, vec3(0.0)), vec3(2.2));
     mediump vec3 n = normalize(v_normal);
-    if (!gl_FrontFacing) n = -n;
     mediump vec3 v = normalize(v_to_eye);
     mediump float lambert = max(dot(n, sun.xyz), 0.0);
     mediump vec3 h = normalize(sun.xyz + v);

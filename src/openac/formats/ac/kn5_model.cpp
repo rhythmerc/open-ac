@@ -146,6 +146,13 @@ scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std
             mesh.vertices.push_back(sv);
         }
         mesh.indices.assign(n.indices.begin(), n.indices.end());
+        // A mirrored node (its frame's determinant below 0) turns its triangles' winding: they are turned back, so its
+        // front faces stay counter-clockwise for back-face culling (render/forward.cpp).
+        const float det = world[0] * (world[5] * world[10] - world[6] * world[9]) -
+                          world[1] * (world[4] * world[10] - world[6] * world[8]) +
+                          world[2] * (world[4] * world[9] - world[5] * world[8]);
+        if (det < 0)
+            for (size_t k = 0; k + 2 < mesh.indices.size(); k += 3) std::swap(mesh.indices[k + 1], mesh.indices[k + 2]);
         const Kn5::Material& mt = m.materials[n.material];
         scene::Primitive p;
         p.index_count = u32(mesh.indices.size());

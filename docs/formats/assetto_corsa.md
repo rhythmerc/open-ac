@@ -156,7 +156,16 @@ shader (`system/shaders/html/<shader>/<shader>.html`) that lists its numbers and
   the base's alpha weighs the detail is not known (it would show the carbon weave).
 
 **`ksGrass`** (the blades over the ground): slots `txDiffuse`, `txVariation`; numbers `scale`, `gain`, `boh`; alpha
-tested. Drawn as its base, cut out by its alpha.
+tested. Drawn as its base, cut out by its alpha. ✔ On Magione: strips about 0.9 m wide and 0.14 m tall leaning 50 to 60
+degrees, each a pair of triangles facing each way with the same normals, pointing straight up (1,127,278 triangles in
+77 meshes, drawn to 90 m); seen from either side, a strip is lit as the ground under it.
+
+**Faces.** A triangle is seen from its front only: its corners counter-clockwise as seen. A surface meant to be seen
+from both sides is two triangles in the same place, one facing each way. ✔ On Magione: nearly every grass and tree
+card (563,568 and 18,754 such pairs, the pair's normals the same); on the stock Abarth: 3,255 pairs in the
+dashboard's plastic and more in the cabin and the body. Drawn from both sides, each pair would fight over the same
+depth. No mesh of the stock Abarth, Magione, Imola or Drift sits under a mirrored frame (a determinant below
+0, which would turn its triangles' winding); one that does is turned back when read.
 
 **Shadows.** A mesh node's "casts shadows" byte (see "Models") decides whether it is drawn into the sun's shadow maps.
 ✔ On the track checked 730 of 959 meshes cast shadows; 74 of the 77 grass meshes and most ground meshes do not.
