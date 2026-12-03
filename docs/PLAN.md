@@ -86,6 +86,12 @@ The pictures of both are the same pixels. The desktop's GPU timings are left out
 on an idle desktop GPU, and they vary more between runs than between the two. The Quest's GPU time (its own metrics)
 decides.
 
+**Against Assetto Corsa.** `tools/ac-compare.py --out <folder>` (Linux, AC installed under Steam's Proton) puts the
+same view in both one above the other: AC on the grid (one car, the clock stopped, a weather and sun angle) from its
+cockpit camera, and open-ac from the driver's eyes at the same spot, both 1600x900. It runs AC by itself: it writes
+the race into the Proton prefix's settings, starts AC, presses F1 and F8 in AC's window (only while that window is the
+active one) and closes it again. `--ours-only` renders our side again against the last capture.
+
 ## Milestones
 
 | | What | State |
