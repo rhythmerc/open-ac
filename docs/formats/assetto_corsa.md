@@ -162,8 +162,12 @@ tested. Drawn as its base, cut out by its alpha.
 ✔ On the track checked 730 of 959 meshes cast shadows; 74 of the 77 grass meshes and most ground meshes do not.
 
 **Glass and reflections** (✔ checked on the stock Abarth 500):
-- Any material with `fresnelMaxLevel` above 0 (`ksPerPixelReflection`'s glass, paint, chrome and mirrors) reflects
-  the sky as `_fresnel_nm` does; on an opaque mesh times its picture's alpha, on a blended one at full share. The
+- Any material with `fresnelC` or `fresnelMaxLevel` above 0 (`ksPerPixelReflection`'s glass, paint, chrome and
+  mirrors) reflects the sky as `_fresnel_nm` does; on an opaque mesh times its picture's alpha, on a blended one at
+  full share. ❓ Read so: `fresnelC` is the least share and `fresnelMaxLevel` caps only its rise. Of the stock cars'
+  9,426 materials with these numbers, 77 have `fresnelC` above 0 and `fresnelMaxLevel` 0, among them the Abarth's
+  mirror glass (`GLOBAL_Specchio`, 0.1) and its chrome rims (`INT_Bianco_REF`, 0.3), which AC's picture shows
+  reflecting; read as a cap of 0 they would not. The
   Abarth's outer glass (`CAR_Vetro`): `fresnelC` 0.1, `fresnelEXP` 2.8, `fresnelMaxLevel` 0.6, a dark green picture
   (mean 2, 19, 11) at alpha 0.55.
 - `ksWindscreen` (`INT_Vetro`, the windscreen seen from inside): blended (blend 1), its alpha-tested byte 0, `ksAlphaRef`

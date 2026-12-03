@@ -107,6 +107,7 @@ size_t bake_sky_visibility(const std::vector<scene::Model*>& models, const SkyVi
             const V3 t = unit(std::fabs(n.y) < 0.9f ? cross(n, {0, 1, 0}) : cross(n, {1, 0, 0}));
             const V3 b = cross(n, t);
             int open = 0;
+            V3 bent{0, 0, 0}; // the open rays' sum
             for (const V3& d0 : dirs) {
                 const V3 d = t * d0.x + b * d0.y + n * d0.z;
                 V3 p = pos(v) + n * start + d * (g.cell * 0.5f);
@@ -121,10 +122,12 @@ size_t bake_sky_visibility(const std::vector<scene::Model*>& models, const SkyVi
                     }
                     p = p + d * step;
                 }
-                open += hit ? 0 : 1;
+                if (!hit) ++open, bent = bent + d;
             }
             const float seen = std::max(opt.floor, float(open) / float(rays));
-            v.color = (v.color & 0x00FFFFFFu) | (u32(std::lround(seen * 255.0f)) << 24);
+            const V3 dir = open > 0 ? unit(bent) : n;
+            auto byte = [](float x) { return u32(std::lround(std::clamp(x * 0.5f + 0.5f, 0.0f, 1.0f) * 255.0f)); };
+            v.color = byte(dir.x) | byte(dir.y) << 8 | byte(dir.z) << 16 | u32(std::lround(seen * 255.0f)) << 24;
         }
     };
     const size_t threads = std::clamp<size_t>(std::thread::hardware_concurrency(), 1, 16);

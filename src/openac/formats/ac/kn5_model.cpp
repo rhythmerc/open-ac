@@ -30,15 +30,17 @@ std::array<float, 3> apply(const std::array<float, 16>& m, const float p[3], flo
 //  ksMultilayer, ksMultilayer_fresnel_nm: txMask's four channels weigh txDetailR, G, B and A, tiled multR .. multA
 //      times a metre over the ground (the model's x and z); the base times their sum, times magicMult.
 //  ksPerPixelMultiMap*, useDetail 1: the base times txDetail, tiled detailUVMultiplier times.
-//  Any with fresnelMaxLevel above 0: a reflection, fresnelC, fresnelEXP and fresnelMaxLevel.
+//  Any with fresnelC or fresnelMaxLevel above 0: a reflection from fresnelC, rising with fresnelEXP to at most
+//      fresnelMaxLevel (or fresnelC, if more).
 template <class TextureFor>
 render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, TextureFor&& texture_for) {
     render::MeshSurface s;
     s.casts_shadows = n.casts_shadows;
     s.lod_in = n.lod_in, s.lod_out = n.lod_out;
-    if (const float max = mt.value("fresnelMaxLevel", 0.0f); max > 0) {
-        s.fresnel_max = max;
-        s.fresnel_c = std::clamp(mt.value("fresnelC", 0.0f), 0.0f, 1.0f);
+    const float base = std::clamp(mt.value("fresnelC", 0.0f), 0.0f, 1.0f), max = mt.value("fresnelMaxLevel", 0.0f);
+    if (base > 0 || max > 0) {
+        s.fresnel_c = base;
+        s.fresnel_max = std::max(base, max);
         s.fresnel_exp = std::max(mt.value("fresnelEXP", 5.0f), 0.0f);
     }
     auto slot = [&](const char* name) {

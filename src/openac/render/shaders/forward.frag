@@ -18,6 +18,7 @@ layout(location = 2) in vec4 v_color;
 layout(location = 3) in vec3 v_to_eye;
 layout(location = 4) in vec3 v_world;
 layout(location = 5) in vec3 v_model;
+layout(location = 6) in vec3 v_bent;
 
 layout(set = 2, binding = 0) uniform mediump sampler2D u_texture;
 layout(set = 2, binding = 1) uniform mediump sampler2D u_mask;
@@ -35,7 +36,8 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 target;   // x: 1 when the target encodes sRGB itself; y: 1 when the mesh is blended (else its alpha is a mask)
     vec4 layers;   // x: 0 the texture alone, 1 times detail r at the UVs times scale.x, 2 times the four details weighed by
                    // the mask, each at the model's x and z (metres) times its scale, their alpha the specular's weight;
-                   // y: gain
+                   // y: gain; z: 1 when the material is lit by the ambient light alone (ksDiffuse 0: a display's
+                   // backlit picture), which its model's shade does not dim
     vec4 scale;    // the details' multipliers (r, g, b, a)
     vec4 sun_color; // rgb: the sun's colour (times sun.w)
     vec4 horizon;  // rgb: the sky's colour at the horizon; w: the fog's share at its full distance (0: none)
@@ -97,12 +99,12 @@ float sunlight(vec3 n, float ndotl) {
 }
 
 void main() {
-    // The vertex colour's alpha is the sky it sees past its own model (render/sky_visibility.h; 1 where not worked out).
-    // The ambient light keeps a part where little sky reaches (the light a cabin's own surfaces throw back); the
-    // sky's reflection keeps only what is seen of it, squared (a mirror image of the sky needs a clear view of it).
-    mediump vec4 c = texture(u_texture, v_uv) * vec4(v_color.rgb, 1.0);
+    // The vertex colour is the sky it sees past its own model (render/sky_visibility.h: alpha how much, 1 where not
+    // worked out; red, green and blue where). The ambient light keeps a part where little sky reaches (the light a
+    // cabin's own surfaces throw back).
+    mediump vec4 c = texture(u_texture, v_uv);
     const mediump float open_sky = v_color.a;
-    const mediump float ambient_seen = 0.55 + 0.45 * open_sky, sky_seen = open_sky * open_sky;
+    const mediump float ambient_seen = layers.z > 0.5 ? 1.0 : 0.55 + 0.45 * open_sky;
 #ifdef CUTOUT
     if (c.a <= emission.w) discard;
 #endif
@@ -131,8 +133,16 @@ void main() {
     if (fresnel.z > 0.0) {
         const mediump float glance = 1.0 - max(dot(n, v), 0.0);
         mediump float share = min(fresnel.x + (1.0 - fresnel.x) * pow(glance, fresnel.y), fresnel.z);
+        const vec3 r = reflect(-v, n);
+        // The reflection is seen as far as it falls within the cone of open sky the vertex sees: a share s of a
+        // cosine-weighted half sky is a cone whose half-angle's cosine is sqrt(1 - s), about where it sees it.
+        mediump float sky_seen = 1.0;
+        if (open_sky < 0.99) {
+            const mediump float edge = sqrt(1.0 - open_sky);
+            sky_seen = smoothstep(edge - 0.15, edge + 0.15, dot(r, normalize(v_bent)));
+        }
         share *= (fresnel.w > 1.5 ? shine : fresnel.w > 0.5 ? c.a : 1.0) * sky_seen;
-        lit += share * sky_color(reflect(-v, n), sun.xyz, horizon.rgb, overhead.rgb, sun_color.rgb * sun.w);
+        lit += share * sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sun_color.rgb * sun.w);
     }
     if (horizon.w > 0.0) lit = mix(lit, fog.rgb, horizon.w * (1.0 - exp(-length(v_to_eye) / overhead.w)));
     if (target.x < 0.5) lit = pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2));

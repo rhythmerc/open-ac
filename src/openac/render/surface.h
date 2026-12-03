@@ -21,7 +21,7 @@ struct MeshSurface {
     float gain = 1;
     bool layered() const { return detail[0] >= 0; }
     // The sky mirrored in it: its share fresnel_c + (1 - fresnel_c) (1 - cos)^fresnel_exp at a view `cos` from the
-    // normal, at most fresnel_max (0: no reflection); with a mask times the details' alpha, else on an opaque mesh times
+    // normal, at most fresnel_max (at least fresnel_c; 0: no reflection); with a mask times the details' alpha, else on an opaque mesh times
     // the base picture's alpha.
     float fresnel_c = 0, fresnel_exp = 5, fresnel_max = 0;
 };
