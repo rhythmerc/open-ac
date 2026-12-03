@@ -43,8 +43,12 @@ An event whose master bus has a 3D panner is placed in space:
 
 An event without a panner sounds the same anywhere.
 
-These are open-ac's own rules, from what the bank's numbers mean. Checking them against the game's sound is the
-next step.
+These are open-ac's own rules, from what the bank's numbers mean, not yet checked against the game's sound.
+
+Pitch is checked against the game. The Tatuus idling on the grid (1250 rpm, its `engine.ini` MINIMUM), recorded
+from outside the car, and open-ac's `engine_ext` at 1250 rpm and no throttle have the same spectral peaks (41.7,
+71.8, 83.5, 167.0 and 640.9 Hz). Both play `ext_fa01_off_2000` at 1250 / 2000 of its speed: a recording plays at
+its own pitch at its reference value and in proportion to the parameter, with no floor.
 
 ## Playing the recordings
 
@@ -66,9 +70,10 @@ random pitch), the track cameras' wider distances (`camera_track.ini` `DISTANCE_
 
 - The window and the headset play the car's sounds. `--mute` turns them off. A run that writes a screenshot
   (`--shot`) plays none.
-- `open-ac --sound-sweep <car folder> <out.wav> [--sweep-rpm 8000]` writes the car's sounds over a scripted run into
-  a WAV file: the rpm rising from 1000 to the given rpm at full throttle over 5 s, held for 1 s, then falling back
-  off the throttle over 3 s. The run is heard first from the driver's seat, then from 8 m off the car's left. It
+- `open-ac --sound-sweep <car folder> <out.wav> [--sweep-rpm <top>]` writes the car's sounds over a scripted run
+  into a WAV file: the rpm rising from the car's idle to its limiter (`engine.ini` MINIMUM and LIMITER; or to the
+  given top) at full throttle over 5 s, held for 1 s, then falling back off the throttle over 3 s. With
+  `--sound-hold <rpm>,<throttle>` it holds that rpm and throttle all along instead. The run is heard first from the driver's seat, then from 8 m off the car's left. It
   prints each half's peak and loudness.
 - `open-ac --bank <file.bank> --bank-values rpms=6000,throttle=1` lists what each event plays at those values.
 - To run without making a sound: `SDL_AUDIODRIVER=dummy`.
