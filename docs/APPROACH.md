@@ -95,7 +95,7 @@ road            the track's surfaces under each wheel: grip, bumps, sound (surfa
 
 | Part | Facts from | Behavior from |
 |---|---|---|
-| Sound | the FMOD Studio banks' structure (open parsers, Apache-2.0 and MIT, read for facts); `GUIDs.txt` | recordings of the game, the same scripted runs; either our own playback of the banks' events or a licensed FMOD runtime (decided when sound starts) |
+| Sound | the FMOD Studio banks' structure (open parsers, Apache-2.0 and MIT, read for facts); `GUIDs.txt` | recordings of the game, the same scripted runs; our own playback of the banks' events, mixed by us (no FMOD runtime) |
 | Tracks | `models.ini`, `surfaces.ini`, `map.ini`, cameras, AI lines (`fast_lane.ai`, `pit_lane.ai`), the `AC_*` placement nodes | the game's own placement of cars, pits and timing |
 | Materials | the `ks*` shader names and their properties in the models; CSP's MIT shaders | pictures of the game, same car, place and light |
 | Lua (CSP) | the MIT SDK's API definitions | the scripts' own documented intent; each call measured where it matters |
