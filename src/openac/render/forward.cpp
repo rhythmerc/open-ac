@@ -4,6 +4,9 @@
 #include "openac/render/shaders/generated/forward_frag_cutout.h"
 #include "openac/render/shaders/generated/forward_vert.h"
 #include "openac/render/shaders/generated/forward_vert_multiview.h"
+#include "openac/render/shaders/generated/motion_frag.h"
+#include "openac/render/shaders/generated/motion_frag_cutout.h"
+#include "openac/render/shaders/generated/motion_vert.h"
 #include "openac/render/shaders/generated/shadow_frag.h"
 #include "openac/render/shaders/generated/shadow_frag_cutout.h"
 #include "openac/render/shaders/generated/shadow_vert.h"
@@ -46,6 +49,12 @@ struct ShadowUniforms {
 struct ShadowVertexUniforms {
     float light_vp[16];
     float model[16];
+};
+
+struct MotionVertexUniforms {
+    float view_proj[2][16];
+    float model[16];
+    float last_model[16];
 };
 
 // Towards the sun, metres: how far past a cascade's sphere its map takes casters in (a tall stand's shadow falls far).
@@ -141,6 +150,9 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
 #ifdef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER // (the VR builds' SDL: the engine's multiview patch)
             pi.props = SDL_CreateProperties();
             SDL_SetNumberProperty(pi.props, SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER, target.views);
+#ifdef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_FRAGMENT_DENSITY_MAP_BOOLEAN // (and its foveation patch)
+            if (target.density_map) SDL_SetBooleanProperty(pi.props, SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_FRAGMENT_DENSITY_MAP_BOOLEAN, true);
+#endif
 #else
             LOG_WARN("forward renderer: this build's SDL has no multiview");
             break;
@@ -156,7 +168,7 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
 
 ForwardRenderer::~ForwardRenderer() {
     SDL_GPUDevice* d = ctx_.device();
-    for (SDL_GPUGraphicsPipeline* p : {opaque_, cutout_, blended_, shadow_opaque_, shadow_cutout_})
+    for (SDL_GPUGraphicsPipeline* p : {opaque_, cutout_, blended_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1]})
         if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
     if (shadow_texture_) SDL_ReleaseGPUTexture(d, shadow_texture_);
     if (shadow_sampler_) SDL_ReleaseGPUSampler(d, shadow_sampler_);
@@ -279,7 +291,7 @@ void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<
         b.range = 2.0f * b.half + kCasterReach;
         shadow_frame_.view_proj[i] = matrix(b);
         shadow_frame_.texel[i] = 2.0f * b.half / float(size);
-        draw_shadow_layer(cmd, items, i, b, false, stats);
+        draw_shadow_layer(cmd, items, i, b, eye, false, stats);
         std::copy(cell, cell + 3, shadow_frame_.cell[i]);
         shadow_frame_.drawn[i] = true;
     }
@@ -310,12 +322,12 @@ void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<
     const int layer = shadow_options_.cascades;
     shadow_frame_.view_proj[layer] = matrix(b);
     shadow_frame_.texel[layer] = texel;
-    draw_shadow_layer(cmd, items, layer, b, true, stats);
+    draw_shadow_layer(cmd, items, layer, b, eye, true, stats);
     shadow_frame_.moving = layer;
 }
 
 void ForwardRenderer::draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, int layer, const ShadowBox& b,
-                                        bool moving, Stats* stats) {
+                                        const gr::Vec3& eye, bool moving, Stats* stats) {
     gr::Mat4 m = shadow_frame_.view_proj[layer];
     SDL_GPUDepthStencilTargetInfo dt{};
     dt.texture = shadow_texture_;
@@ -343,7 +355,8 @@ void ForwardRenderer::draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::ve
             for (size_t mi = 0; mi < meshes.size(); ++mi) {
                 const gr::GpuModel::MeshInfo& mesh = meshes[mi];
                 if (mesh.lod != 0) continue;
-                if (item.surfaces && mi < item.surfaces->size() && !(*item.surfaces)[mi].casts_shadows) continue;
+                const MeshSurface* surface = item.surfaces && mi < item.surfaces->size() ? &(*item.surfaces)[mi] : nullptr;
+                if (surface && !surface->casts_shadows) continue;
                 bool any = false;
                 for (const gt3r::scene::Primitive& p : mesh.primitives)
                     any = any || (!(p.flags & gt3r::scene::kAlphaBlend) && ((p.flags & gt3r::scene::kAlphaTest) != 0) == cutout);
@@ -351,7 +364,11 @@ void ForwardRenderer::draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::ve
                 const gr::Mat4 world = item.placement * mesh.transform;
                 const gr::Vec3 c = world.transform_point(mesh.center);
                 const float x = std::fabs(gr::dot(c, b.right) - b.cx), y = std::fabs(gr::dot(c, b.up) - b.cy), z = b.top - gr::dot(c, b.l);
-                if (x > b.half + mesh.radius || y > b.half + mesh.radius || z < -mesh.radius || z > b.range + mesh.radius) {
+                // A mesh drawn only at some distances: cast while the eyes, anywhere in the map's square, may see it.
+                const float far = gr::length(c - eye);
+                const bool in_range = !surface || surface->lod_out <= 0 ||
+                                      (far + b.half >= surface->lod_in && far - b.half < surface->lod_out);
+                if (!in_range || x > b.half + mesh.radius || y > b.half + mesh.radius || z < -mesh.radius || z > b.range + mesh.radius) {
                     if (stats && !cutout) ++stats->shadow_culled;
                     continue;
                 }
@@ -392,6 +409,11 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
             if (mesh.lod != 0) continue;
             const gr::Mat4 world = item.placement * mesh.transform;
             const gr::Vec3 c = world.transform_point(mesh.center);
+            const MeshSurface* surface = surface_of(item, &mesh);
+            if (surface && !surface->drawn_at(gr::length(c - centre))) {
+                if (stats) ++stats->culled;
+                continue;
+            }
             bool visible = false;
             for (int v = 0; v < nviews && !visible; ++v) visible = !planes[v].sphere_outside(c, mesh.radius);
             if (!visible) {
@@ -490,6 +512,119 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, q.mesh->index_offset + p.first_index, q.mesh->vertex_offset, 0);
         if (stats) ++stats->draws;
     }
+}
+
+bool ForwardRenderer::create_motion_pipelines(SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth) {
+    if (motion_[0] && motion_formats_[0] == color && motion_formats_[1] == depth) return true;
+    SDL_GPUDevice* device = ctx_.device();
+    for (SDL_GPUGraphicsPipeline*& p : motion_)
+        if (p) SDL_ReleaseGPUGraphicsPipeline(device, p), p = nullptr;
+#ifdef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER
+    SDL_GPUShader* vs = ctx_.create_shader(spirv(shaders::motion_vert_spv, sizeof(shaders::motion_vert_spv)), true, 0, 1);
+    SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::motion_frag_spv, sizeof(shaders::motion_frag_spv)), false, 0, 1);
+    SDL_GPUShader* fs_cut = ctx_.create_shader(spirv(shaders::motion_frag_cutout_spv, sizeof(shaders::motion_frag_cutout_spv)), false, 1, 1);
+    if (vs && fs && fs_cut) {
+        SDL_GPUVertexBufferDescription vb{};
+        vb.slot = 0;
+        vb.pitch = sizeof(gt3r::scene::Vertex);
+        vb.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+        SDL_GPUVertexAttribute attrs[2] = {
+            {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, Uint32(offsetof(gt3r::scene::Vertex, pos))},
+            {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, Uint32(offsetof(gt3r::scene::Vertex, uv))},
+        };
+        SDL_GPUColorTargetDescription target{};
+        target.format = color;
+        for (int cutout = 0; cutout < 2; ++cutout) {
+            SDL_GPUGraphicsPipelineCreateInfo pi{};
+            pi.vertex_shader = vs;
+            pi.fragment_shader = cutout ? fs_cut : fs;
+            pi.vertex_input_state.vertex_buffer_descriptions = &vb;
+            pi.vertex_input_state.num_vertex_buffers = 1;
+            pi.vertex_input_state.vertex_attributes = attrs;
+            pi.vertex_input_state.num_vertex_attributes = 2;
+            pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+            pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+            pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+            pi.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+            pi.depth_stencil_state.enable_depth_test = true;
+            pi.depth_stencil_state.enable_depth_write = true;
+            pi.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER_OR_EQUAL; // reversed depth
+            pi.target_info.color_target_descriptions = &target;
+            pi.target_info.num_color_targets = 1;
+            pi.target_info.has_depth_stencil_target = true;
+            pi.target_info.depth_stencil_format = depth;
+            pi.props = SDL_CreateProperties();
+            SDL_SetNumberProperty(pi.props, SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER, 2);
+            motion_[cutout] = SDL_CreateGPUGraphicsPipeline(device, &pi);
+            SDL_DestroyProperties(pi.props);
+            if (!motion_[cutout]) LOG_WARN("forward renderer: motion pipeline: %s", SDL_GetError());
+        }
+    }
+    for (SDL_GPUShader* sh : {vs, fs, fs_cut})
+        if (sh) SDL_ReleaseGPUShader(device, sh);
+#else
+    LOG_WARN("forward renderer: this build's SDL has no multiview (space warp's motion)");
+#endif
+    motion_formats_[0] = color, motion_formats_[1] = depth;
+    return motion_[0] && motion_[1];
+}
+
+void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
+                                  const gr::Mat4& carry, SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth, float y_sign) {
+    if (!create_motion_pipelines(color, depth)) return;
+    const Planes planes[2] = {Planes(views.view_proj[0]), Planes(views.view_proj[1])};
+    const gr::Vec3 centre = (views.eye[0] + views.eye[1]) * 0.5f;
+    MotionVertexUniforms vu{};
+    for (int v = 0; v < 2; ++v)
+        for (int k = 0; k < 16; ++k) vu.view_proj[v][k] = views.view_proj[v].m[size_t(k)];
+    world_.clear();
+    for (int cutout = 0; cutout < 2; ++cutout) {
+        SDL_BindGPUGraphicsPipeline(pass, motion_[cutout]);
+        for (const Item& item : items) {
+            if (!item.model || !item.model->valid()) continue;
+            const auto& meshes = item.model->meshes();
+            const auto& textures = item.model->textures();
+            std::vector<gr::Mat4>& now = world_[item.model];
+            now.resize(meshes.size());
+            const auto last = last_world_.find(item.model);
+            const SDL_GPUBufferBinding vbuf{item.model->vertex_buffer(), 0};
+            SDL_BindGPUVertexBuffers(pass, 0, &vbuf, 1);
+            const SDL_GPUBufferBinding ibuf{item.model->index_buffer(), 0};
+            SDL_BindGPUIndexBuffer(pass, &ibuf, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            for (size_t mi = 0; mi < meshes.size(); ++mi) {
+                const gr::GpuModel::MeshInfo& mesh = meshes[mi];
+                const gr::Mat4 world = item.placement * mesh.transform;
+                now[mi] = world;
+                if (mesh.lod != 0) continue;
+                bool any = false;
+                for (const gt3r::scene::Primitive& p : mesh.primitives)
+                    any = any || (!(p.flags & gt3r::scene::kAlphaBlend) && ((p.flags & gt3r::scene::kAlphaTest) != 0) == (cutout != 0));
+                if (!any) continue;
+                const gr::Vec3 c = world.transform_point(mesh.center);
+                if (const MeshSurface* surface = surface_of(item, &mesh); surface && !surface->drawn_at(gr::length(c - centre))) continue;
+                if (planes[0].sphere_outside(c, mesh.radius) && planes[1].sphere_outside(c, mesh.radius)) continue;
+                const bool had = last != last_world_.end() && mi < last->second.size();
+                const gr::Mat4 before = had ? carry * last->second[mi] : world;
+                for (int k = 0; k < 16; ++k) vu.model[k] = world.m[size_t(k)], vu.last_model[k] = before.m[size_t(k)];
+                SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
+                for (const gt3r::scene::Primitive& p : mesh.primitives) {
+                    if ((p.flags & gt3r::scene::kAlphaBlend) || ((p.flags & gt3r::scene::kAlphaTest) != 0) != (cutout != 0) || !p.index_count)
+                        continue;
+                    float params[4] = {y_sign, p.alpha_ref >= 0 ? p.alpha_ref : 0.5f, 0, 0};
+                    if (cutout) {
+                        const bool textured = p.texture >= 0 && size_t(p.texture) < textures.size() && textures[size_t(p.texture)].texture;
+                        const gr::GpuModel::TextureInfo* t = textured ? &textures[size_t(p.texture)] : nullptr;
+                        const SDL_GPUTextureSamplerBinding tb{t ? t->texture : ctx_.white_texture(),
+                                                              ctx_.sampler(t && t->clamp_u, t && t->clamp_v, t && t->no_mips)};
+                        SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+                    }
+                    SDL_PushGPUFragmentUniformData(cmd, 0, params, sizeof(params));
+                    SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, mesh.index_offset + p.first_index, mesh.vertex_offset, 0);
+                }
+            }
+        }
+    }
+    last_world_.swap(world_);
 }
 
 } // namespace openac::render

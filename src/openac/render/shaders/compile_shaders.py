@@ -16,7 +16,9 @@ OUT = HERE / "generated"
 SHADERS = [("forward_vert", "forward.vert", []), ("forward_vert_multiview", "forward.vert", ["MULTIVIEW"]),
            ("forward_frag", "forward.frag", []), ("forward_frag_cutout", "forward.frag", ["CUTOUT"]),
            ("shadow_vert", "shadow.vert", []), ("shadow_frag", "shadow.frag", []),
-           ("shadow_frag_cutout", "shadow.frag", ["CUTOUT"])]
+           ("shadow_frag_cutout", "shadow.frag", ["CUTOUT"]),
+           ("motion_vert", "motion.vert", []), ("motion_frag", "motion.frag", []),
+           ("motion_frag_cutout", "motion.frag", ["CUTOUT"])]
 
 
 def main():

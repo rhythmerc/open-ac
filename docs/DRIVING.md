@@ -25,5 +25,9 @@ head's own movement on top of it, centered on the head when the drive starts. Th
 car's own (twice its `STEER_LOCK`), so the wheel in the car turns with the hands. A panel over the dashboard shows
 the speed, gear, rpm and clutch, and the frame rate and times (`--no-hud` leaves it out).
 
+The headset's picture: `--msaa 1|2|4|8` (2 by default), `--eye-scale 0.7..1.3` of its recommended size, `--refresh`,
+`--foveation 0..3` (fewer pixels shaded towards the edges, where the headset has it) and `--space-warp` (frames at half
+the refresh, the headset making the ones between from each frame's motion and depth).
+
 For checks: `--throttle 0..1` and `--steer -1..1` hold inputs; `--report <seconds>` drives that long without a
 window and prints the car's state every half second.

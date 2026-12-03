@@ -26,6 +26,8 @@ struct HeadsetOptions {
     bool hud = true;        // the drive's panel of numbers
     int refresh_hz = 72;    // the display's refresh, when the headset offers it (72, 80, 90, 120)
     float eye_scale = 1.0f; // the eyes' resolution, of the headset's recommended size (0.7 .. 1.3)
+    int foveation = 0;      // 0..3: fewer pixels shaded towards the eyes' edges, when the headset has it (multiview)
+    bool space_warp = false; // half the refresh, the headset making the frames between from motion and depth (multiview)
     std::string shot;       // a PNG of both eyes side by side, drawn at frame `shot_frame` (into a texture of our own)
     int shot_frame = 60;
     double throttle = 0, steer = 0; // the drive's held inputs (for checks)

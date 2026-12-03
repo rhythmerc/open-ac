@@ -13,6 +13,7 @@
 //            --msaa n, --frames n, --copies n, --gpu-time; --shot writes both eyes
 //   open-ac --track <track folder> --car <car folder> --xr   the drive in a VR headset, from the driver's seat;
 //            --no-hud, --max-picture n (pictures halved until they fit), --refresh 72|80|90|120, --eye-scale 0.7..1.3,
+//            --foveation 0..3, --space-warp (half the refresh, the headset making the frames between),
 //            the headset's options
 //   --no-shadows                                         the sun casts no shadows (track scene and headset)
 
@@ -188,6 +189,8 @@ int main(int argc, char** argv) {
         else if (a == "--look" && i + 1 < argc) scene.look_at = vec3(argv[++i]);
         else if (a == "--views" && i + 1 < argc) headset.views = std::atoi(argv[++i]);
         else if (a == "--msaa" && i + 1 < argc) headset.msaa = std::atoi(argv[++i]);
+        else if (a == "--foveation" && i + 1 < argc) headset.foveation = std::atoi(argv[++i]);
+        else if (a == "--space-warp") headset.space_warp = true;
         else if (a == "--frames" && i + 1 < argc) headset.frames = std::atoi(argv[++i]);
         else if (a == "--copies" && i + 1 < argc) headset.copies = std::atoi(argv[++i]);
         else if (a == "--gpu-time") headset.gpu_time = true;
@@ -248,6 +251,7 @@ int main(int argc, char** argv) {
                     std::printf("  %zu triangles, %s (%s, blend %d%s)", n.indices.size() / 3, mt.name.c_str(), mt.shader.c_str(), int(mt.blend),
                                 mt.alpha_tested ? ", alpha tested" : "");
                     if (const auto t = mt.textures.find("txDiffuse"); t != mt.textures.end()) std::printf(" %s", t->second.c_str());
+                    if (n.lod_in != 0 || n.lod_out != 0) std::printf(", drawn %.0f..%.0f m", double(n.lod_in), double(n.lod_out));
                 }
                 std::printf("\n");
             }

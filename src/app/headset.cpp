@@ -195,6 +195,8 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
     gt3r::xr::Settings settings;
     settings.refresh_hz = opt.refresh_hz;
     settings.eye_scale = opt.eye_scale;
+    settings.foveation = opt.foveation;
+    settings.space_warp = opt.space_warp;
     scene.configure(settings);
     std::unique_ptr<gt3r::xr::Session> session =
         gt3r::xr::Session::create(gpu->device(), gpu->renderer2d(), gpu->xr_request(), settings);
@@ -221,15 +223,24 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
     {
         render::ShadowOptions shadows;
         if (!opt.shadows) shadows.size = 0;
-        render::ForwardRenderer fr(*gpu, {format, depth_format, samples, srgb, Uint32(views)}, shadows);
+        // Foveation: the eye passes with the eye image's density map (multiview; not the run's picture, drawn elsewhere).
+        const bool foveated = session->foveated() && views == 2 && opt.shot.empty();
+        const bool space_warp = session->space_warp() && views == 2 && opt.shot.empty();
+        if (opt.foveation > 0 && !foveated) std::printf("no foveation (the headset, the device or a pass per eye)\n");
+        if (opt.space_warp && !space_warp) std::printf("no space warp (the headset or a pass per eye)\n");
+        // Motion vectors' y: down the image unless GT3R_SPACE_WARP_Y_UP=1 (a check of the runtime's convention).
+        const char* y_up = SDL_getenv("GT3R_SPACE_WARP_Y_UP");
+        const float motion_y = y_up && *y_up == '1' ? 1.0f : -1.0f;
+        render::ForwardRenderer fr(*gpu, {format, depth_format, samples, srgb, Uint32(views), foveated}, shadows);
+        gr::Mat4 last_seated = scene.world_from_seated();
         if (!fr.valid() || !scene.upload(*gpu) || !depth || (msaa && !color_ms) || (!opt.shot.empty() && !shot_target)) {
             std::fprintf(stderr, "the renderer cannot start: %s\n", SDL_GetError());
             scene.release();
             return 1;
         }
-        std::printf("eyes %dx%d, %d samples, %s, format %d, %.0f Hz, %s\n", w, h, int(1 << int(samples)),
+        std::printf("eyes %dx%d, %d samples, %s, format %d, %.0f Hz, %s%s%s\n", w, h, int(1 << int(samples)),
                     views == 2 ? "multiview (one pass)" : "a pass per eye", int(format), 1.0 / session->frame_interval(),
-                    opt.shadows ? "shadows" : "no shadows");
+                    opt.shadows ? "shadows" : "no shadows", foveated ? ", foveated" : "", space_warp ? ", space warp" : "");
 
         // Timings: over the whole run (printed at the end) and over the last 5 seconds (logged, and on the panel).
         double cpu_ms = 0, gpu_ms = 0;
@@ -255,7 +266,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             if (last_frame) {
                 const double since = double(began - last_frame) / 1e9;
                 win.frame += since, ++win.frames;
-                if (since > interval * 1.5) ++win.late;
+                if (since > interval * (space_warp ? 3.0 : 1.5)) ++win.late;
             }
             last_frame = began;
             session->update_input(interval, false);
@@ -302,6 +313,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     dt.store_op = SDL_GPU_STOREOP_DONT_CARE;
                     dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
                     dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+                    if (foveated && !shooting) session->use_foveation(cmd);
                     SDL_GPURenderPass* pass = views == 2 ? SDL_BeginGPURenderPassWithViews(cmd, &ct, 1, &dt, 2)
                                                          : SDL_BeginGPURenderPass(cmd, &ct, 1, &dt);
                     if (!pass) {
@@ -318,6 +330,32 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     fr.draw(cmd, pass, scene.items(), this_pass, scene.lighting(), &stats);
                     SDL_EndGPURenderPass(pass);
                 }
+                // Space warp: the frame's motion and depth (depth 1 at the near plane, 0 infinitely far).
+                const gt3r::xr::Session::SpaceWarpTargets warp =
+                    space_warp && !shooting ? session->space_warp_targets(INFINITY, scene.near_plane()) : gt3r::xr::Session::SpaceWarpTargets{};
+                if (warp.motion && status == 0) {
+                    SDL_GPUColorTargetInfo mt{};
+                    mt.texture = warp.motion;
+                    mt.load_op = SDL_GPU_LOADOP_CLEAR;
+                    mt.clear_color = {0, 0, 0, 0};
+                    mt.store_op = SDL_GPU_STOREOP_STORE;
+                    SDL_GPUDepthStencilTargetInfo md{};
+                    md.texture = warp.depth;
+                    md.clear_depth = 0;
+                    md.load_op = SDL_GPU_LOADOP_CLEAR;
+                    md.store_op = SDL_GPU_STOREOP_STORE;
+                    md.stencil_load_op = SDL_GPU_LOADOP_CLEAR;
+                    md.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+                    if (SDL_GPURenderPass* pass = SDL_BeginGPURenderPassWithViews(cmd, &mt, 1, &md, 2)) {
+                        // The seat's move since the last frame, carried into the motion: the cockpit has none.
+                        fr.draw_motion(cmd, pass, scene.items(), both, world_from_seated * gr::inverse(last_seated), warp.motion_format,
+                                       warp.depth_format, motion_y);
+                        SDL_EndGPURenderPass(pass);
+                    } else {
+                        std::fprintf(stderr, "space warp's pass: %s\n", SDL_GetError());
+                    }
+                }
+                last_seated = world_from_seated;
                 const bool timed = opt.gpu_time && frame % 10 == 5;
                 if (timed) {
                     const Uint64 t1 = SDL_GetTicksNS();

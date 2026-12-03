@@ -33,6 +33,7 @@ template <class TextureFor>
 render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, TextureFor&& texture_for) {
     render::MeshSurface s;
     s.casts_shadows = n.casts_shadows;
+    s.lod_in = n.lod_in, s.lod_out = n.lod_out;
     auto slot = [&](const char* name) {
         const auto t = mt.textures.find(name);
         return t == mt.textures.end() ? -1 : texture_for(t->second);

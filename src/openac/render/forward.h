@@ -13,7 +13,8 @@
 //   cross into another cell of its grid (or the sun moves), at most one in a frame, not every frame;
 // - the moving items' (the car): one more layer around them alone, drawn every frame.
 // Meshes cast shadows by MeshSurface::casts_shadows; alpha-tested ones cut out by their picture's alpha, blended ones
-// none.
+// none. A mesh with draw distances (MeshSurface::lod_in, lod_out) is drawn only while its centre is that far from the
+// eyes; it casts while the eyes may see it from anywhere in the map's square.
 
 #include "openac/render/surface.h"
 
@@ -23,6 +24,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <unordered_map>
 #include <vector>
 
 namespace openac::render {
@@ -56,6 +58,7 @@ public:
         SDL_GPUSampleCount samples = SDL_GPU_SAMPLECOUNT_1;
         bool srgb = false; // the color target encodes sRGB itself (else the shader encodes)
         Uint32 views = 1;  // 2: multiview passes (the device's SDL_PROP_GPU_DEVICE_MAX_VIEWS_NUMBER >= 2)
+        bool density_map = false; // the passes have a fragment density map (a headset's foveation: SDL_UseGPUXRFragmentDensityMap)
     };
     ForwardRenderer(gr::GpuContext& ctx, const Target& target, const ShadowOptions& shadows = {});
     ~ForwardRenderer();
@@ -82,6 +85,13 @@ public:
     // Into an open pass on a target like the constructor's (`views.count` its view count).
     void draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
               const Lighting& light, Stats* stats = nullptr);
+    // A headset's space warp: each pixel's motion since the last call (normalized device coordinates, this frame's minus
+    // the last's; y times `y_sign`) and its depth, into an open multiview pass of two views on a `color` target and a
+    // `depth` one (cleared to 0: reversed depth). Opaque and alpha-tested meshes; blended ones (glass) leave what is
+    // behind them. `carry` takes the last call's world into this one's: the views' own frame (the seat) may move, and
+    // a mesh moving along with it has no motion. A mesh not drawn the last call has none either.
+    void draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
+                     const gr::Mat4& carry, SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth, float y_sign);
     // The track's cascades drawn again at the next draw_shadows (its items changed).
     void invalidate_shadows() { for (bool& d : shadow_frame_.drawn) d = false; }
 
@@ -103,8 +113,12 @@ private:
         gr::Vec3 right, up, l;
         float cx, cy, half, top, range;
     };
-    void draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, int layer, const ShadowBox& box, bool moving,
-                           Stats* stats);
+    void draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, int layer, const ShadowBox& box,
+                           const gr::Vec3& eye, bool moving, Stats* stats);
+    static const MeshSurface* surface_of(const Item& item, const gr::GpuModel::MeshInfo* mesh) {
+        const size_t i = size_t(mesh - item.model->meshes().data());
+        return item.surfaces && i < item.surfaces->size() ? &(*item.surfaces)[i] : nullptr;
+    }
 
     gr::GpuContext& ctx_;
     Target target_;
@@ -128,6 +142,12 @@ private:
     SDL_GPUGraphicsPipeline* cutout_ = nullptr;  // depth written; alpha test by the uniforms
     SDL_GPUGraphicsPipeline* blended_ = nullptr; // alpha blended, depth tested, not written
     std::vector<Queued> queue_[3]; // by Kind
+    // draw_motion's: its pipelines (opaque, cutout) for the formats they were made for, and each mesh's world the last
+    // call (by model and mesh)
+    SDL_GPUGraphicsPipeline* motion_[2] = {};
+    SDL_GPUTextureFormat motion_formats_[2] = {};
+    std::unordered_map<const void*, std::vector<gr::Mat4>> last_world_, world_;
+    bool create_motion_pipelines(SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth);
 };
 
 } // namespace openac::render

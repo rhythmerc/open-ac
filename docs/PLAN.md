@@ -61,27 +61,26 @@ and, with `--gpu-time`, the GPU's (every 10th frame waits for it).
 |---|---|---|---|
 | Monado, RTX 3060 Ti, 1824x1080 eyes, 4x MSAA | the CR-V (483 draws an eye) | recording 0.18 ms | 0.28 ms |
 | | ten CR-Vs (4830) | recording 1.07 ms | 2.11 ms |
-| Meta Quest 3, 1680x1760 eyes, 4x MSAA, 72 Hz | Magione and the Abarth from its grid spot (352 draws an eye pass) | GPU 15.9 ms | about the same |
+| Meta Quest 3, 1680x1760 eyes, 2x MSAA, 72 Hz | Magione and the Abarth from its grid spot (306 draws an eye pass) | GPU 10.7 ms | about the same |
 
-On the Quest the scene is bound by its pixels, not its vertices: a second pass per eye costs about nothing, and one
-pass saves nothing either; the size of the pictures does not matter. Its GPU time (the runtime's `VrApi` App=, averaged
-over 15 s, sun shadows on unless said), at the grid spot (pits and stands in view, the heaviest place found so far) and
-driving:
+On the Quest a second pass per eye costs about nothing, and one pass saves nothing either; the size of the pictures
+does not matter. Its GPU time (the runtime's `VrApi` App=, averaged over 15 s, sun shadows on), at the grid spot (pits
+and stands in view, the heaviest place found so far):
 
-| Drawn | Where | GPU ms | fps (72 Hz) |
-|---|---|---|---|
-| 4x MSAA | grid | 15.2-15.9 | 57 |
-| 2x MSAA (the default) | grid | 13.2-13.6 | 67 |
-| 2x MSAA | driving | 11.0 | 72 |
-| no shadows, 2x MSAA | grid | 11.6 | 72 |
+| Drawn | GPU ms | fps |
+|---|---|---|
+| 72 Hz, 2x MSAA (the default) | 10.7 | 72 |
+| 72 Hz, 2x MSAA, foveation 3 | 10.3 | 72 |
+| space warp (36 a second, the headset making the frames between), 4x MSAA, eyes at 1.25 (2100x2200) | 18.9 | 36 |
 
-72 Hz leaves 13.9 ms. The track's shadow maps are drawn only when the eyes cross into another cell of a cascade's grid,
-one cascade a frame at most; the car's own map, every frame. Sampling the maps costs about 2 ms of the frame.
-Colours and lighting are worked in half precision (about 0.5 ms less).
+72 Hz leaves 13.9 ms a frame, space warp 27.8. Most of the frame is the track's geometry, not its pixels: with every
+mesh drawn (1.7 million triangles), a quarter of the pixels (eyes at 0.5) still took 10.2 ms. Meshes are drawn only
+within the distances the track gives them (lod in and out: a near model of an object under 20 m, a lighter one from 20
+to 100 m; most of Magione's detail within 90 m): 13.4 -> 10.7 ms. Foveation, which cuts only pixels, saves little.
 
-At the grid spot with 2x MSAA the app's CPU work is 1.6 ms a frame and the rest of the 15 ms period is spent waiting
-for the runtime (the engine's `GT3R_VR_TIMING=1`): the GPU's 13.4 ms and the compositor's own work on the GPU do not
-fit in 13.9 ms. Holding 72 Hz there takes about 1.5 ms less of the GPU.
+The track's shadow maps are drawn only when the eyes cross into another cell of a cascade's grid, one cascade a frame
+at most; the car's own map, every frame. Sampling the maps costs about 2 ms of the frame. Colours and lighting are
+worked in half precision (about 0.5 ms less). The app's CPU work is 1.6 ms a frame (the engine's `GT3R_VR_TIMING=1`).
 
 The pictures of both are the same pixels. The desktop's GPU timings are left out: the fence's wait includes the queue's
 on an idle desktop GPU, and they vary more between runs than between the two. The Quest's GPU time (its own metrics)

@@ -16,7 +16,8 @@ if [ ! -d third_party/SDL-xr ]; then
   git -C third_party/SDL-xr fetch -q --depth 1 https://github.com/libsdl-org/SDL.git "$COMMIT"
   git -C third_party/SDL-xr checkout -q FETCH_HEAD
 fi
-for patch in sdl-main-vulkan-amd-fullscreen.patch sdl-haptic-infinite.patch sdl-main-gpu-multiview.patch; do
+for patch in sdl-main-vulkan-amd-fullscreen.patch sdl-haptic-infinite.patch sdl-main-gpu-multiview.patch \
+             sdl-main-gpu-xr-foveation.patch; do
   p="$(pwd)/$engine/cmake/patches/$patch"
   if ! git -C third_party/SDL-xr apply --reverse --check --ignore-whitespace "$p" 2>/dev/null; then
     git -C third_party/SDL-xr apply --ignore-whitespace "$p"

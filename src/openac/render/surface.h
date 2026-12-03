@@ -7,6 +7,9 @@ namespace openac::render {
 
 struct MeshSurface {
     bool casts_shadows = true;
+    // Drawn only from `lod_in` to `lod_out` metres away (the mesh's centre from the eyes); lod_out 0: at any distance.
+    float lod_in = 0, lod_out = 0;
+    bool drawn_at(float distance) const { return lod_out <= 0 || (distance >= lod_in && distance < lod_out); }
     // Detail pictures (texture indices into the model's textures; -1 none). With a mask: the four details weighted by
     // the mask's red, green, blue and alpha at the mesh's UVs (their weights sum to 1), each tiled over the ground: at
     // the model's x and z in metres times its scale. Without one: detail[0] alone, at the mesh's UVs times scale[0].
