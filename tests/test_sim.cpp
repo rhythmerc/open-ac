@@ -1,0 +1,173 @@
+// The simulation (sim/*): a car's numbers read from its data files, the track's surfaces and ray casts, and a car
+// driven on flat ground: settling, launching, braking, turning. The car is put together here (numbers of our own,
+// in the range of a small road car); no file of a real car is needed.
+
+#include "test_framework.h"
+
+#include "openac/sim/car_sim.h"
+#include "openac/sim/car_spec.h"
+#include "openac/sim/track_collision.h"
+
+#include <cmath>
+#include <map>
+#include <string>
+
+using namespace openac;
+using namespace openac::sim;
+
+namespace {
+
+std::map<std::string, std::string> small_car_files() {
+    std::map<std::string, std::string> f;
+    f["car.ini"] = "[BASIC]\nGRAPHICS_OFFSET=0,-0.5,0\nTOTALMASS=1000\nINERTIA=1.7,1.4,3.8\n[CONTROLS]\nSTEER_LOCK=450\nSTEER_RATIO=15\n";
+    f["suspensions.ini"] = "[BASIC]\nWHEELBASE=2.4\nCG_LOCATION=0.6\n[ARB]\nFRONT=10000\nREAR=5000\n"
+                           "[FRONT]\nTYPE=STRUT\nBASEY=-0.25\nTRACK=1.45\nROD_LENGTH=0\nSPRING_RATE=30000\nBUMP_STOP_RATE=80000\n"
+                           "BUMPSTOP_UP=0.08\nBUMPSTOP_DN=0.12\nDAMP_BUMP=2500\nDAMP_REBOUND=3500\n"
+                           "[REAR]\nTYPE=AXLE\nBASEY=-0.25\nTRACK=1.45\nROD_LENGTH=0\nSPRING_RATE=25000\nBUMP_STOP_RATE=80000\n"
+                           "BUMPSTOP_UP=0.08\nBUMPSTOP_DN=0.12\nDAMP_BUMP=2500\nDAMP_REBOUND=3500\n";
+    const std::string tyre = "RADIUS=0.3\nWIDTH=0.2\nANGULAR_INERTIA=1.2\nRATE=220000\nDX_REF=1.1\nDY_REF=1.1\nFZ0=2500\n"
+                             "LS_EXPX=0.85\nLS_EXPY=0.85\nFRICTION_LIMIT_ANGLE=8\nFALLOFF_LEVEL=0.85\nFALLOFF_SPEED=3\n";
+    f["tyres.ini"] = "[COMPOUND_DEFAULT]\nINDEX=1\n[FRONT]\nNAME=Plain\n" + tyre + "[REAR]\nNAME=Plain\n" + tyre +
+                     "[FRONT_1]\nNAME=Sticky\n" + tyre + "[REAR_1]\nNAME=Sticky\n" + tyre;
+    f["engine.ini"] = "[HEADER]\nPOWER_CURVE=power.lut\n[ENGINE_DATA]\nINERTIA=0.12\nMINIMUM=900\nLIMITER=6500\n"
+                      "[COAST_REF]\nRPM=6500\nTORQUE=40\n";
+    f["power.lut"] = "0|100\n1000|120\n3000|160\n4500|170\n6000|150\n7000|120\n";
+    f["drivetrain.ini"] = "[TRACTION]\nTYPE=FWD\n[GEARS]\nCOUNT=5\nGEAR_R=-3.3\nGEAR_1=3.5\nGEAR_2=2.1\nGEAR_3=1.4\n"
+                          "GEAR_4=1.05\nGEAR_5=0.85\nFINAL=4.0\n[CLUTCH]\nMAX_TORQUE=300\n[AUTOCLUTCH]\nMIN_RPM=1300\nMAX_RPM=2200\n"
+                          "[AUTO_SHIFTER]\nUP=6000\nDOWN=2500\n";
+    f["brakes.ini"] = "[DATA]\nMAX_TORQUE=3000\nFRONT_SHARE=0.68\nHANDBRAKE_TORQUE=800\n";
+    f["aero.ini"] = "[WING_0]\nNAME=BODY\nCHORD=1\nSPAN=2\nPOSITION=0,0.2,0\nLUT_AOA_CL=cl.lut\nCL_GAIN=1\nLUT_AOA_CD=cd.lut\n"
+                    "CD_GAIN=1\nANGLE=0\n";
+    f["cl.lut"] = "-10|0\n10|0\n";
+    f["cd.lut"] = "-10|0.35\n10|0.35\n";
+    return f;
+}
+
+CarSpec small_car() { return read_car_spec(small_car_files(), "small"); }
+
+void run(CarSim& car, const Controls& c, double seconds) {
+    for (int i = 0, n = int(seconds / CarSim::kStep); i < n; ++i) car.step(c);
+}
+
+} // namespace
+
+TEST(sim_car_spec_reads_the_files) {
+    const CarSpec c = small_car();
+    CHECK(c.notes.empty());
+    for (const std::string& n : c.notes) std::printf("  note: %s\n", n.c_str());
+    CHECK(c.mass == 1000);
+    CHECK(c.front.tyre.name == "Sticky"); // the default compound's sections
+    CHECK(c.drive == CarSpec::Drive::Fwd);
+    CHECK(c.gears.size() == 5 && c.gears[0] == 3.5f);
+    CHECK(c.torque.size() == 6);
+    CHECK(c.wings.size() == 1 && c.wings[0].cd.size() == 2);
+    CHECK(std::fabs(c.cg_front - 0.6f) < 1e-6f);
+    auto files = small_car_files();
+    files.erase("brakes.ini");
+    CHECK(!read_car_spec(files).notes.empty());
+}
+
+TEST(sim_surfaces_and_casts) {
+    std::vector<Surface> s;
+    read_surfaces("[SURFACE_0]\nKEY=ROAD\nFRICTION=1\n[SURFACE_1]\nKEY=GRASS\nFRICTION=0.6\nIS_VALID_TRACK=0\n", s);
+    read_surfaces("[SURFACE_0]\nKEY=ROADB\nFRICTION=0.95\n[SURFACE_1]\nKEY=GRASS\nFRICTION=0.5\n", s);
+    CHECK(s.size() == 3);
+    TrackCollision t(s);
+    CHECK(t.surface_of_name("1ROAD") >= 0 && t.surface(t.surface_of_name("1ROAD")).key == "ROAD");
+    CHECK(t.surface(t.surface_of_name("12ROADB005")).key == "ROADB"); // the longest key that fits
+    CHECK(t.surface(t.surface_of_name("3GRASS")).friction == 0.5f);   // the later file's
+    CHECK(t.surface(t.surface_of_name("07WALL002")).wall);
+    CHECK(t.surface_of_name("ROAD") < 0);
+    CHECK(t.surface_of_name("12") < 0);
+    CHECK(t.surface_of_name("1TREE") < 0);
+    const int road = t.surface_of_name("1ROAD");
+    t.add_triangle({-10, 1, -10}, {10, 1, -10}, {-10, 1, 10}, road);
+    t.add_triangle({10, 1, -10}, {10, 1, 10}, {-10, 1, 10}, road);
+    t.build();
+    const auto hit = t.cast({3, 5, 7}, {0, -1, 0}, 10);
+    CHECK(hit && std::fabs(hit->distance - 4) < 1e-9 && hit->normal.y > 0.99 && hit->surface == road);
+    CHECK(!t.cast({3, 5, 7}, {0, -1, 0}, 3));
+    CHECK(!t.cast({30, 5, 7}, {0, -1, 0}, 10));
+}
+
+TEST(sim_car_settles) {
+    const FlatGround ground;
+    CarSim car(small_car(), ground);
+    car.place({0, 0, 0}, {0, 0, 1});
+    run(car, {}, 3);
+    const CarState& s = car.state();
+    CHECK(car.speed() < 0.02);
+    CHECK(std::fabs(s.position.y - car.rest_height()) < 0.02);
+    const V3 up = s.rotation.matrix().column(1);
+    CHECK(up.y > 0.9999);
+    for (const WheelState& w : s.wheels) CHECK(w.contact && std::fabs(w.travel) < 0.01);
+    double load = 0;
+    for (const WheelState& w : s.wheels) load += w.load;
+    CHECK(std::fabs(load - 1000 * 9.81) < 50);
+    CHECK(s.wheels[0].load > s.wheels[2].load); // 60% on the front
+}
+
+TEST(sim_car_launches_and_shifts) {
+    const FlatGround ground;
+    CarSim car(small_car(), ground);
+    car.place({0, 0, 0}, {0, 0, 1});
+    run(car, {}, 1);
+    Controls c;
+    c.throttle = 1;
+    double t100 = -1;
+    int top_gear = 0, shifts = 0, gear = 0;
+    for (int i = 0; i < int(30 / CarSim::kStep); ++i) {
+        car.step(c);
+        top_gear = std::max(top_gear, car.state().gear);
+        if (car.state().gear != gear) {
+            if (shifts < 12) std::printf("  %.2f s: gear %d -> %d at %.1f km/h, %.0f rpm\n", car.state().time, gear, car.state().gear, car.forward_speed() * 3.6, car.state().rpm());
+            CHECK(car.state().gear == gear + 1); // one gear at a time, only up
+            gear = car.state().gear, ++shifts;
+        }
+        if (t100 < 0 && car.forward_speed() >= 100 / 3.6) t100 = car.state().time - 1;
+    }
+    std::printf("  0-100 km/h %.2f s, after 30 s %.1f km/h in gear %d at %.0f rpm\n", t100, car.forward_speed() * 3.6,
+                car.state().gear, car.state().rpm());
+    CHECK(t100 > 5 && t100 < 20);
+    CHECK(top_gear >= 4 && shifts == top_gear);
+    CHECK(car.forward_speed() * 3.6 > 140 && car.forward_speed() * 3.6 < 230);
+    const V3 p = car.state().position;
+    CHECK(std::fabs(p.x) < 1); // straight
+}
+
+TEST(sim_car_brakes) {
+    const FlatGround ground;
+    CarSim car(small_car(), ground);
+    car.place({0, 0, 0}, {0, 0, 1});
+    Controls c;
+    c.throttle = 1;
+    while (car.forward_speed() < 100 / 3.6 && car.state().time < 30) car.step(c);
+    c = {};
+    c.brake = 0.8; // short of locking
+    const double z0 = car.state().position.z;
+    while (car.speed() > 0.05 && car.state().time < 60) car.step(c);
+    const double distance = car.state().position.z - z0;
+    std::printf("  100-0 km/h in %.1f m\n", distance);
+    CHECK(distance > 30 && distance < 70);
+}
+
+TEST(sim_car_turns_the_way_it_is_steered) {
+    const FlatGround ground;
+    CarSim car(small_car(), ground);
+    car.place({0, 0, 0}, {0, 0, 1});
+    Controls c;
+    c.throttle = 1;
+    while (car.forward_speed() < 50 / 3.6) car.step(c);
+    c.throttle = 0.25;
+    c.steer = 0.3; // right
+    run(car, c, 4);
+    const CarState& s = car.state();
+    const V3 v = s.velocity;
+    const double lateral = std::fabs(s.angular_velocity.y) * car.speed() / 9.81;
+    std::printf("  at %.1f km/h: yaw %.2f rad/s, %.2f g\n", car.speed() * 3.6, s.angular_velocity.y, lateral);
+    CHECK(s.angular_velocity.y < -0.1); // a right turn: clockwise seen from above
+    CHECK(s.position.x < -1);           // to the right of where it started (its left is +X)
+    CHECK(lateral < 1.3);
+    CHECK(s.rotation.matrix().column(1).y > 0.95); // on its wheels
+    CHECK(length(v) > 5);
+}

@@ -1,0 +1,66 @@
+# The simulation
+
+`sim/` drives a car over a track. Its parts and what each does with the car's numbers (the keys:
+formats/assetto_corsa.md "Physics keys"). This is our model: where the files leave a behavior open, the choice is
+ours and is listed under "Our choices", to be compared with the game through the reference harness (APPROACH.md).
+
+## Parts
+
+- **Track** (`track_collision.h`): the physical meshes of every track model (formats "Track surfaces"), their
+  triangles in a 4 m grid over X and Z. Rays cast against them return the distance, the normal and the surface.
+- **Car** (`car_spec.h`): the numbers from `data.acd`, else the `data` folder; a missing key keeps a default and
+  is named in the car's notes.
+- **Step** (`car_sim.h`): fixed, 500 per second.
+
+## The car
+
+- **Body**: one rigid body, the whole mass, its inertia a solid box's (`INERTIA`'s width, height, length):
+  m/12 (h² + l², w² + l², w² + h²) about its X, Y, Z. The frame is the files': +Y up, +Z forward, +X left; the
+  origin the center of gravity. The model is drawn at the body's place moved by `GRAPHICS_OFFSET`.
+- **Wheels**: at ± `TRACK`/2, the front axle `WHEELBASE` × (1 - `CG_LOCATION`) ahead of the center of gravity and
+  the rear `WHEELBASE` × `CG_LOCATION` behind. Each wheel's center at rest is `BASEY` - `ROD_LENGTH` below the
+  center of gravity: the car stands that high plus the wheel's radius, less the tire's give under its load.
+- **Suspension**: a ray from the top of the wheel's travel down the body's up axis finds the ground. The wheel has
+  no mass of its own: its travel is where the spring and the tire carry the same load. The spring carries the
+  corner's share of the car's weight at the design position, plus `SPRING_RATE` × travel, plus the progressive
+  rate's ½ k s² in compression, plus `BUMP_STOP_RATE` past `BUMPSTOP_UP`. The wheel hangs no lower than
+  `BUMPSTOP_DN`. The damper's force goes by the travel's speed (the slow rate up to the threshold, the fast one past
+  it). The anti-roll bar adds its stiffness × the travel's difference across the axle to the more compressed side
+  and takes it from the other. The load on the tire is the tire's deflection × `RATE` plus the damper and the bar.
+- **Tires**: the peak force is `D_REF` × `FZ0` × (load / `FZ0`)^`LS_EXP`, the same for each direction with its own
+  numbers, times the camber factor (`DCAMBER_*`, of the static camber) and the surface's `FRICTION`. The slip ratio
+  and the slip angle's tangent are each divided by their peak (the peak slip ratio is ours; the peak angle is
+  `FRICTION_LIMIT_ANGLE`) and combined into one slip s: the force is 2s / (1 + s²) of the peak up to s = 1, then
+  falls toward `FALLOFF_LEVEL`, faster with `FALLOFF_SPEED`, split between the directions in the slips' proportion.
+  Slip speeds are measured against the wheel's speed over the ground, never less than a floor.
+- **Wheel spin**: each wheel's spin is updated implicitly in its tire's longitudinal force, so stiff tires stay
+  stable at the step. Brakes (`MAX_TORQUE` split by `FRONT_SHARE`, the handbrake on the rear) and rolling
+  resistance (`ROLLING_RESISTANCE_0` + `_1` × speed²) slow a wheel toward a stop and never past it.
+- **Engine**: full-throttle torque from the power table at the engine's rpm, times (1 + boost); with the throttle
+  closed, a braking torque growing from nothing at idle to `COAST_REF`'s torque at its rpm, and on beyond. The
+  throttle opens by itself below idle and closes at the limiter. Boost goes toward `MAX_BOOST` × throttle ×
+  (rpm / `REFERENCE_RPM`)^`GAMMA` (capped at 1 and at the wastegate), easing by `LAG_UP` / `LAG_DN` each step.
+- **Drivetrain**: the clutch couples the engine to the driven wheels through the gear and `FINAL` and an open
+  differential (each driven wheel gets an equal share of the torque; four-wheel drive splits it by the front share).
+  While the clutch holds, the engine and the driven wheels are solved together; past `MAX_TORQUE` × engagement it
+  slips and passes that torque. The automatic clutch engages between `MIN_RPM` and `MAX_RPM`, out while a shift
+  lasts. The automatic gearbox shifts up past `UP` and down under `DOWN` (by the car's speed through the gear) and
+  goes to first when the throttle opens, to reverse when asked and slow.
+- **Steering**: the front wheels turn by the input × `STEER_LOCK` / `STEER_RATIO`.
+- **Aerodynamics**: for each wing, ½ ρ v² × `CHORD` × `SPAN` × the table's coefficient at `ANGLE` × the gain: lift
+  along the body's up, drag against the motion, both at the wing's `POSITION`.
+- **Body contacts**: rays from the center of gravity to twelve points on the `INERTIA` box (from the wheels' height
+  to the roof) find the ground and walls the body reaches; each pushes back with a stiff, damped spring and
+  friction.
+
+## Our choices
+
+Gravity 9.81 m/s²; air 1.22 kg/m³; the slip floor 3 m/s; the peak slip ratio 0.12; a held clutch's coupling
+2000 N m s; a shift 0.12 s; the body's contacts 400 N/m and 40 N s/m per kg, friction 0.5; walls' friction 0.3.
+
+## Not yet
+
+The differential's locking (`POWER`, `COAST`, `PRELOAD`); `CX_MULT`, `CAMBER_GAIN`, camber from the suspension's
+motion, `RELAXATION_LENGTH`, `ROLLING_RESISTANCE_SLIP`, `SPEED_SENSITIVITY`; tire temperature and wear; the wings'
+height tables and angle changes; `PACKER_RANGE`; the hubs' masses; the gearbox's inertia; electronics (ABS,
+traction control); fuel; damage. The wheels drawn with the body (they do not turn or steer yet).

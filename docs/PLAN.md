@@ -72,10 +72,10 @@ decides.
 | | What | State |
 |---|---|---|
 | 0 | The repositories; Assetto Corsa's car files read (data packs, models, pictures, text files, instruments); a model viewer | ✅ |
-| 1 | The multiview spike on the Quest; the forward renderer's first pass (opaque, textured, one light) in the viewer, desktop and headset | ⚠️ SDL's multiview (the engine's patch) and the first pass in a headset, checked on Monado; the Quest's measurement and the desktop viewer to come |
+| 1 | The multiview spike on the Quest; the forward renderer's first pass (opaque, textured, one light) in the viewer, desktop and headset | ⚠️ SDL's multiview (the engine's patch) and the first pass in a headset, checked on Monado; the forward renderer on the desktop (a stock car on a stock track); the Quest's measurement to come |
 | 1b | The manager: the install and mods folder found, cars and tracks listed with their pictures, a session chosen and started; the Quest's panel and the switch to immersive and back | |
-| 2 | Tracks: `models.ini`, the track's `.kn5` files, `surfaces.ini`, the AI line and pit boxes; a track in the viewer | |
-| 3 | A car driven on a track: the road's surfaces, a first car model (engine, gears, a tire curve from `tyres.ini`), a chase and in-car view | |
+| 2 | Tracks: `models.ini`, the track's `.kn5` files, `surfaces.ini`, the AI line and pit boxes; a track in the viewer | ⚠️ models, places, surfaces and collision; the AI line to come |
+| 3 | A car driven on a track: the road's surfaces, a first car model (engine, gears, a tire curve from `tyres.ini`), a chase and in-car view | ⚠️ driven with keys or a pad and a chase view (PHYSICS.md); the wheels' motion and the in-car view to come |
 | 4 | The headset: the seat at the car's eyes, the cabin simplified for the eye, its instruments, the steering wheel, controllers and wheels | |
 | 5 | The car simulation proper: suspension geometry, the tire model, aero, drivetrain, from the car's data | |
 | 6 | Sound, mod installs and updates in the manager, AI cars, online races | |

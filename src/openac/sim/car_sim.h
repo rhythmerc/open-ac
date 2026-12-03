@@ -1,0 +1,95 @@
+#pragma once
+// A car driven over a Ground: a rigid body on four suspended wheels, an engine through a clutch and gearbox to the
+// driven wheels, brakes, aerodynamics, and the body's own contacts with the ground and walls. A fixed step
+// (kStep). docs/PHYSICS.md says what each part does with the car's numbers (CarSpec) and which choices are ours.
+
+#include "openac/sim/car_spec.h"
+#include "openac/sim/math.h"
+#include "openac/sim/track_collision.h"
+
+#include <array>
+
+namespace openac::sim {
+
+struct Controls {
+    double throttle = 0, brake = 0; // 0..1
+    double steer = 0;               // -1 full left .. 1 full right
+    double clutch = 0;              // 0..1: the pedal down
+    double handbrake = 0;
+    int shift = 0;                  // +1 up, -1 down (for one step); with auto_shift, ignored
+    bool auto_shift = true;
+    bool reverse = false;           // with auto_shift: reverse when slow, forward gears when let go
+};
+
+struct WheelState {
+    V3 hub;                     // world
+    bool contact = false;
+    int surface = -1;
+    double travel = 0;          // m from the suspension's design position, + up
+    double travel_speed = 0;
+    double deflection = 0;      // m, the tire's
+    double load = 0;            // N
+    double omega = 0;           // rad/s, + rolling forward
+    double turn = 0;            // rad, its turn so far (for drawing)
+    double steer = 0;           // rad, + left
+    double slip_ratio = 0, slip_angle = 0; // -, rad
+    double fx = 0, fy = 0;      // N: along its heading, to its left
+};
+
+struct CarState {
+    V3 position;                // the center of gravity, world
+    V3 velocity;
+    Quat rotation;              // body to world
+    V3 angular_velocity;        // world
+    double engine_omega = 0;    // rad/s
+    int gear = 0;               // -1 reverse, 0 neutral, 1.. forward
+    double clutch = 0;          // engagement 0..1
+    double boost = 0;
+    double time = 0;
+    std::array<WheelState, 4> wheels; // LF, RF, LR, RR
+    double rpm() const { return engine_omega * 60 / 6.283185307179586; }
+};
+
+class CarSim {
+public:
+    static constexpr double kStep = 1.0 / 500;
+    CarSim(CarSpec spec, const Ground& ground);
+
+    // At rest over `ground_point` facing `forward` (its level part), on its wheels' design heights.
+    void place(const V3& ground_point, const V3& forward);
+    void step(const Controls& controls);
+
+    const CarState& state() const { return s_; }
+    const CarSpec& spec() const { return spec_; }
+    double speed() const { return length(s_.velocity); }
+    double forward_speed() const;
+    // Body to world as a column-major 4x4 with GRAPHICS_OFFSET applied: where the car's model goes.
+    std::array<float, 16> model_matrix() const;
+    // The center of gravity's height over the ground when the car rests (each axle's average).
+    double rest_height() const;
+
+private:
+    struct Corner {
+        V3 design;              // the hub at the design position, body frame
+        const AxleSpec* axle;
+        double static_load;     // N
+        bool front, left;
+    };
+    double spring_force(const AxleSpec& a, double static_load, double travel) const;
+    double damper_force(const AxleSpec& a, double speed) const;
+    // Longitudinal and lateral force at slips, the peak forces given.
+    void tyre_force(const TyreSpec& t, double dx, double dy, double kappa, double tan_alpha, double& fx, double& fy) const;
+    void shift_logic(const Controls& c);
+    std::array<double, 4> drive_share() const; // each wheel's share of the drive
+    double gear_rpm(int gear) const;           // the engine's rpm the car's speed over the ground makes in a gear
+    double engine_torque(double throttle, double rpm);
+
+    CarSpec spec_;
+    const Ground& ground_;
+    CarState s_;
+    std::array<Corner, 4> corners_{};
+    M3 inertia_, inertia_inv_;
+    double shift_wait_ = 0;
+};
+
+} // namespace openac::sim

@@ -132,3 +132,61 @@ high, white.
 
 Not read: `analog_instruments.ini` (needles; empty on the car checked), `digital_instruments.ini`'s `[LED_n]` and
 `[DIGITAL_n]` sections (noted), the texts' `FONT`, `INTENSITY` and `VERSION`.
+
+## Tracks
+
+✔ Checked on stock tracks. A track's folder (`content/tracks/<name>`) holds its models and a `data` folder; a track
+with layouts has one subfolder per layout, each with its own `data`, and a `models_<layout>.ini` beside them.
+- `models.ini` / `models_<layout>.ini`: `[MODEL_n]` sections, `FILE` (a `.kn5` in the track's folder), `POSITION`
+  and `ROTATION` (x,y,z). A track without one is the single `<name>.kn5`. (magione: `magione.kn5` and `100.kn5`.)
+- Places are transform nodes in the models: `AC_START_n` (grid spots), `AC_PIT_n` (pit boxes), `AC_HOTLAP_START_n`,
+  `AC_TIME_n_L` / `_R` (timing lines). A node's +Z is the way a car faces there.
+
+## Track surfaces
+
+✔ Checked on magione and the game's `system/data/surfaces.ini`.
+- `surfaces.ini`: `[SURFACE_n]` sections with `KEY` (a name), `FRICTION` (the grip factor, 1 for plain road),
+  `DAMPING` (a drag on a car rolling on it: 0 on tarmac, 0.1 on the game's sand), `IS_VALID_TRACK` (0 where a lap
+  is invalidated), `IS_PITLANE`, and sound and vibration keys. The game's own file defines ROAD, GRASS, KERB and
+  SAND; a track's `data/surfaces.ini` adds its own (magione: PITLANE, TARMACA..E, OUT, CURB, CONCRETE, CUT and two
+  grass kinds; KERB again with the same values).
+- A mesh is physical when its name is digits and then a surface's key: `10TARMACA5666`, `01SAND003`, `09KERB001`
+  (on magione, 270 such meshes, 368 thousand triangles). The digits come first, the key follows, anything after it
+  is free. Names that are digits and `WALL` (`07WALL002`) match no key: they are the walls and barriers.
+- The road's physical meshes are not drawn (their renderable flag is 0); the grass, sand and curbs are drawn and
+  physical at once. Walls are not drawn.
+
+## Physics keys
+
+The keys the simulation reads (sim/car_spec.h), in the files' own terms (their comments, checked on stock cars);
+docs/PHYSICS.md says what the simulation does with each.
+- `car.ini` [BASIC]: `TOTALMASS` kg with the driver; `INERTIA` the width, height and length of a box the body's
+  inertia is taken from; `GRAPHICS_OFFSET` moves the 3D model only, from the center of gravity (y about minus the
+  center of gravity's height, so the model's origin is at the ground). [CONTROLS]: `STEER_LOCK` degrees of the
+  steering wheel from center to full lock, `STEER_RATIO` steering wheel degrees per road wheel degree.
+- `suspensions.ini` [BASIC]: `WHEELBASE` m; `CG_LOCATION` the front's share of the weight (0..1). [FRONT] / [REAR]:
+  `TRACK` m; `BASEY` the wheel center's height below the center of gravity (negative), so the center of gravity
+  sits at the wheel's radius plus |BASEY| over the ground; `ROD_LENGTH` positive raises the ride height;
+  `SPRING_RATE` and `PROGRESSIVE_SPRING_RATE` the wheel rate (N/m, N/m per m); `BUMP_STOP_RATE`;
+  `BUMPSTOP_UP` / `BUMPSTOP_DN` m from the suspension's design position to the upper and lower stops;
+  `PACKER_RANGE` the travel before the packers ❓ (its reference is not clear: unused); `DAMP_BUMP`, `DAMP_REBOUND`
+  and their `DAMP_FAST_*` with `*THRESHOLD` speeds (wheel rates, N s/m). [ARB] `FRONT`, `REAR` stiffnesses.
+- `tyres.ini`: [COMPOUND_DEFAULT] `INDEX` picks the compound: 0 the [FRONT] / [REAR] sections, n the [FRONT_n] /
+  [REAR_n] ones ❓ (index 1 as [FRONT_1] is our reading). Per compound: `RADIUS`, `WIDTH` m; `ANGULAR_INERTIA`
+  kg m²; `RATE` the tire's vertical stiffness N/m; `DX_REF`, `DY_REF` grip at the reference load `FZ0` N;
+  `LS_EXPX`, `LS_EXPY` load sensitivity exponents; `FRICTION_LIMIT_ANGLE` the slip angle of peak grip, degrees;
+  `FALLOFF_LEVEL` the grip left well past the peak, `FALLOFF_SPEED` how soon; `CAMBER_GAIN`; `DCAMBER_0`,
+  `DCAMBER_1`: grip times 1 - (c DCAMBER_0 + c² DCAMBER_1), c the camber's size in radians;
+  `ROLLING_RESISTANCE_0` (constant), `_1` (times speed squared), `_SLIP` (times slip angle).
+- `engine.ini` [HEADER] `POWER_CURVE`: a table of torque (N m) by rpm ❓ (at the engine or the wheels is not
+  stated: taken as the engine's). [ENGINE_DATA] `INERTIA`, `MINIMUM` idle rpm, `LIMITER` rpm. [COAST_REF] `RPM` and
+  `TORQUE`: the engine's braking torque at that rpm with the throttle closed. [TURBO_n] `MAX_BOOST`, `WASTEGATE`,
+  `REFERENCE_RPM`, `GAMMA`, `LAG_UP`, `LAG_DN`; boost multiplies torque by (1 + boost).
+- `drivetrain.ini` [TRACTION] `TYPE` RWD, FWD or AWD; [GEARS] `COUNT`, `GEAR_n`, `GEAR_R`, `FINAL`;
+  [DIFFERENTIAL] `POWER`, `COAST` (lock fractions), `PRELOAD`; [CLUTCH] `MAX_TORQUE`; [AUTOCLUTCH] `MIN_RPM`,
+  `MAX_RPM`; [AUTO_SHIFTER] `UP`, `DOWN` rpm.
+- `brakes.ini` [DATA]: `MAX_TORQUE` N m, `FRONT_SHARE`, `HANDBRAKE_TORQUE`.
+- `aero.ini` [WING_n]: `CHORD`, `SPAN` m (the area is their product); `POSITION` from the center of gravity;
+  `LUT_AOA_CL` / `LUT_AOA_CD` tables by angle of attack (degrees), times `CL_GAIN` / `CD_GAIN`; `ANGLE`. A
+  negative lift coefficient is downforce (a stock car's rear wing table is negative, its front's small and
+  positive; its BODY "wing" carries the drag).

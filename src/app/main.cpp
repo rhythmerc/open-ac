@@ -5,6 +5,8 @@
 //   options: --shot <out.png> --shot-frame <n>           the picture of frame n written, then quit
 //   open-ac --track <track folder> [--layout <name>] [--car <car folder>] [--place AC_PIT_3]
 //            [--cam x,y,z --look x,y,z]                  a track and a car (scene_view.h)
+//            [--throttle 0..1 --steer -1..1]             inputs held (for checks)
+//            [--report <seconds>]                        drive that long without a window, printing the car's state
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time; --shot writes both eyes
 
@@ -101,6 +103,9 @@ int main(int argc, char** argv) {
         else if (a == "--layout" && i + 1 < argc) scene.layout = argv[++i];
         else if (a == "--car" && i + 1 < argc) scene.car = argv[++i];
         else if (a == "--skin" && i + 1 < argc) scene.skin = argv[++i];
+        else if (a == "--throttle" && i + 1 < argc) scene.throttle = std::atof(argv[++i]);
+        else if (a == "--steer" && i + 1 < argc) scene.steer = std::atof(argv[++i]);
+        else if (a == "--report" && i + 1 < argc) scene.report = std::atof(argv[++i]);
         else if (a == "--place" && i + 1 < argc) scene.place = argv[++i];
         else if (a == "--cam" && i + 1 < argc) scene.camera = vec3(argv[++i]);
         else if (a == "--look" && i + 1 < argc) scene.look_at = vec3(argv[++i]);

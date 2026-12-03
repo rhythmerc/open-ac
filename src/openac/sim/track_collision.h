@@ -1,0 +1,87 @@
+#pragma once
+// What a car touches on a track: the models' physical meshes (docs/formats/assetto_corsa.md "Track surfaces"), their
+// triangles in the world, kept in a grid over X and Z for ray casts. A mesh is physical when its name is digits and
+// then a surface's key (the longest key that fits) or WALL.
+
+#include "openac/sim/math.h"
+
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace openac::ac {
+struct Kn5;
+}
+
+namespace openac::sim {
+
+struct Surface {
+    std::string key;
+    float friction = 1;     // multiplies the tires' grip
+    float damping = 0;      // slows a car rolling on it
+    bool valid_track = true, pitlane = false;
+    bool wall = false;
+};
+
+// The [SURFACE_n] sections of a surfaces.ini; a key already in `into` is replaced.
+void read_surfaces(const std::string& ini_text, std::vector<Surface>& into);
+
+struct RayHit {
+    double distance = 0;
+    V3 point, normal; // the normal faces the ray's origin
+    int surface = -1;
+};
+
+// What the car's wheels and body cast their rays against.
+class Ground {
+public:
+    virtual ~Ground() = default;
+    // The nearest hit along `dir` (unit) within `max`.
+    virtual std::optional<RayHit> cast(const V3& origin, const V3& dir, double max) const = 0;
+    virtual const Surface& surface(int index) const = 0;
+};
+
+// A level plane at height y with one surface: for tests.
+class FlatGround : public Ground {
+public:
+    explicit FlatGround(double y = 0, Surface s = {"ROAD"}) : y_(y), s_(std::move(s)) {}
+    std::optional<RayHit> cast(const V3& origin, const V3& dir, double max) const override;
+    const Surface& surface(int) const override { return s_; }
+
+private:
+    double y_;
+    Surface s_;
+};
+
+class TrackCollision : public Ground {
+public:
+    explicit TrackCollision(std::vector<Surface> surfaces);
+    // A model's physical meshes, the model placed at `offset`. `notes` gets the names that look physical but match
+    // no surface.
+    void add_model(const ac::Kn5& model, const V3& offset, std::vector<std::string>& notes);
+    void add_triangle(const V3& a, const V3& b, const V3& c, int surface);
+    // Another's triangles (built from the same surfaces).
+    void merge(const TrackCollision& other) { tris_.insert(tris_.end(), other.tris_.begin(), other.tris_.end()); }
+    // After the last triangle.
+    void build(double cell = 4.0);
+
+    // Casts take the cells under the ray's span over X and Z: meant for short rays or steep ones.
+    std::optional<RayHit> cast(const V3& origin, const V3& dir, double max) const override;
+    const Surface& surface(int index) const override { return surfaces_[size_t(index)]; }
+    size_t triangles() const { return tris_.size(); }
+    int surface_of_name(const std::string& mesh_name) const; // -1: not physical
+
+private:
+    struct Tri {
+        V3 a, e1, e2;
+        int surface;
+    };
+    std::vector<Surface> surfaces_;
+    std::vector<Tri> tris_;
+    double cell_ = 4.0;
+    std::unordered_map<long long, std::vector<unsigned>> grid_;
+    static long long key(long long cx, long long cz) { return (cx << 32) ^ (cz & 0xffffffffLL); }
+};
+
+} // namespace openac::sim

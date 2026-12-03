@@ -1,0 +1,142 @@
+#include "openac/sim/track_collision.h"
+
+#include "openac/formats/ac/ac_text.h"
+#include "openac/formats/ac/kn5.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <limits>
+
+namespace openac::sim {
+
+namespace {
+
+std::string upper(std::string s) {
+    for (char& c : s) c = char(std::toupper(static_cast<unsigned char>(c)));
+    return s;
+}
+
+// Möller and Trumbore: the distance along the ray, if it crosses the triangle.
+std::optional<double> ray_triangle(const V3& o, const V3& d, const V3& a, const V3& e1, const V3& e2) {
+    const V3 p = cross(d, e2);
+    const double det = dot(e1, p);
+    if (std::fabs(det) < 1e-12) return std::nullopt;
+    const double inv = 1.0 / det;
+    const V3 t = o - a;
+    const double u = dot(t, p) * inv;
+    if (u < 0 || u > 1) return std::nullopt;
+    const V3 q = cross(t, e1);
+    const double v = dot(d, q) * inv;
+    if (v < 0 || u + v > 1) return std::nullopt;
+    return dot(e2, q) * inv;
+}
+
+} // namespace
+
+void read_surfaces(const std::string& text, std::vector<Surface>& into) {
+    const ac::AcIni ini = ac::AcIni::parse(text);
+    for (const std::string& s : ini.sections_starting("SURFACE_")) {
+        Surface out;
+        const auto key = ini.get(s, "KEY");
+        if (!key || key->empty()) continue;
+        out.key = upper(*key);
+        out.friction = ini.number(s, "FRICTION", 1);
+        out.damping = ini.number(s, "DAMPING", 0);
+        out.valid_track = ini.number(s, "IS_VALID_TRACK", 1) != 0;
+        out.pitlane = ini.number(s, "IS_PITLANE", 0) != 0;
+        const auto same = std::find_if(into.begin(), into.end(), [&](const Surface& x) { return x.key == out.key; });
+        if (same != into.end()) *same = out;
+        else into.push_back(out);
+    }
+}
+
+std::optional<RayHit> FlatGround::cast(const V3& o, const V3& d, double max) const {
+    if (std::fabs(d.y) < 1e-12) return std::nullopt;
+    const double t = (y_ - o.y) / d.y;
+    if (t < 0 || t > max) return std::nullopt;
+    return RayHit{t, o + d * t, {0, o.y >= y_ ? 1.0 : -1.0, 0}, 0};
+}
+
+TrackCollision::TrackCollision(std::vector<Surface> surfaces) : surfaces_(std::move(surfaces)) {
+    Surface wall;
+    wall.key = "WALL", wall.friction = 0.3f, wall.valid_track = false, wall.wall = true;
+    surfaces_.push_back(wall);
+}
+
+int TrackCollision::surface_of_name(const std::string& name) const {
+    size_t digits = 0;
+    while (digits < name.size() && std::isdigit(static_cast<unsigned char>(name[digits]))) ++digits;
+    if (digits == 0 || digits == name.size()) return -1;
+    const std::string rest = upper(name.substr(digits));
+    int best = -1;
+    size_t best_len = 0;
+    for (size_t i = 0; i < surfaces_.size(); ++i) {
+        const std::string& k = surfaces_[i].key;
+        if (k.size() > best_len && rest.compare(0, k.size(), k) == 0) best = int(i), best_len = k.size();
+    }
+    return best;
+}
+
+void TrackCollision::add_model(const ac::Kn5& m, const V3& offset, std::vector<std::string>& notes) {
+    for (size_t n = 0; n < m.nodes.size(); ++n) {
+        const ac::Kn5::Node& node = m.nodes[n];
+        if (node.kind != ac::Kn5::Node::Mesh) continue;
+        const int surface = surface_of_name(node.name);
+        if (surface < 0) {
+            if (!node.name.empty() && std::isdigit(static_cast<unsigned char>(node.name[0])))
+                notes.push_back("mesh " + node.name + " starts with digits but names no surface");
+            continue;
+        }
+        // Row vectors: p' = p x M, the place in 12..14.
+        const std::array<float, 16> w = node.parent >= 0 ? m.world(node.parent) : std::array<float, 16>{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        auto place = [&](const float* p) {
+            return V3{p[0] * w[0] + p[1] * w[4] + p[2] * w[8] + w[12], p[0] * w[1] + p[1] * w[5] + p[2] * w[9] + w[13],
+                      p[0] * w[2] + p[1] * w[6] + p[2] * w[10] + w[14]} + offset;
+        };
+        for (size_t i = 0; i + 2 < node.indices.size(); i += 3)
+            add_triangle(place(node.vertices[node.indices[i]].pos), place(node.vertices[node.indices[i + 1]].pos),
+                         place(node.vertices[node.indices[i + 2]].pos), surface);
+    }
+}
+
+void TrackCollision::add_triangle(const V3& a, const V3& b, const V3& c, int surface) {
+    tris_.push_back({a, b - a, c - a, surface});
+}
+
+void TrackCollision::build(double cell) {
+    cell_ = cell;
+    grid_.clear();
+    for (unsigned i = 0; i < tris_.size(); ++i) {
+        const Tri& t = tris_[i];
+        const V3 b = t.a + t.e1, c = t.a + t.e2;
+        const long long x0 = (long long)std::floor(std::min({t.a.x, b.x, c.x}) / cell_), x1 = (long long)std::floor(std::max({t.a.x, b.x, c.x}) / cell_);
+        const long long z0 = (long long)std::floor(std::min({t.a.z, b.z, c.z}) / cell_), z1 = (long long)std::floor(std::max({t.a.z, b.z, c.z}) / cell_);
+        for (long long x = x0; x <= x1; ++x)
+            for (long long z = z0; z <= z1; ++z) grid_[key(x, z)].push_back(i);
+    }
+}
+
+std::optional<RayHit> TrackCollision::cast(const V3& o, const V3& d, double max) const {
+    const V3 e = o + d * max;
+    const long long x0 = (long long)std::floor(std::min(o.x, e.x) / cell_), x1 = (long long)std::floor(std::max(o.x, e.x) / cell_);
+    const long long z0 = (long long)std::floor(std::min(o.z, e.z) / cell_), z1 = (long long)std::floor(std::max(o.z, e.z) / cell_);
+    double best = std::numeric_limits<double>::infinity();
+    const Tri* hit = nullptr;
+    for (long long x = x0; x <= x1; ++x)
+        for (long long z = z0; z <= z1; ++z) {
+            const auto it = grid_.find(key(x, z));
+            if (it == grid_.end()) continue;
+            for (unsigned i : it->second) {
+                const Tri& t = tris_[i];
+                const auto dist = ray_triangle(o, d, t.a, t.e1, t.e2);
+                if (dist && *dist >= 0 && *dist <= max && *dist < best) best = *dist, hit = &t;
+            }
+        }
+    if (!hit) return std::nullopt;
+    V3 n = normalize(cross(hit->e1, hit->e2));
+    if (dot(n, d) > 0) n = -n;
+    return RayHit{best, o + d * best, n, hit->surface};
+}
+
+} // namespace openac::sim
