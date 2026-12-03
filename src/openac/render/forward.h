@@ -83,7 +83,9 @@ public:
     };
     struct Stats {
         int meshes = 0, draws = 0, culled = 0;
+        long long triangles = 0;                 // drawn into the eyes' passes
         int shadow_draws = 0, shadow_culled = 0; // over every cascade
+        long long shadow_triangles = 0;
     };
     // The sun's shadow maps for these views (a headset's two eyes at once), each layer in a pass of its own: once a
     // frame, before the passes draw() draws into. draw() samples the maps the last call drew; none before the first.

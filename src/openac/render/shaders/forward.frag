@@ -71,14 +71,20 @@ float filtered(int layer, vec3 c) {
     return lit * 0.25;
 }
 
-// The same over a 4 x 4 texel footprint (nine bilinear comparisons a texel apart): the moving items' map, whose texels are
-// a few millimetres and seen up close from the cabin, its edge softened over about a centimetre.
+// The same over a 4 x 4 texel footprint, each texel weighted by a tent two texels each way from the point (its centre's
+// distance, both axes): four bilinear comparisons, each placed between two texels so its two weights are the tent's and
+// weighted by their sum. The moving items' map, whose texels are a few millimetres and seen up close from the cabin, its
+// edge softened over about a centimetre.
 float filtered_wide(int layer, vec3 c) {
-    const float t = shadow.y;
-    float lit = 0.0;
-    for (int y = -1; y <= 1; ++y)
-        for (int x = -1; x <= 1; ++x) lit += texture(u_shadow, vec4(c.xy + vec2(float(x), float(y)) * t, float(layer), c.z));
-    return lit * (1.0 / 9.0);
+    const float size = 1.0 / shadow.y;
+    const vec2 u = c.xy * size, b = floor(u + 0.5), s = u + 0.5 - b;
+    const vec2 w0 = 3.0 - 2.0 * s, w1 = 1.0 + 2.0 * s;                 // each pair of texels' share, out of 4
+    const vec2 o0 = (2.0 - s) / w0 - 1.5, o1 = s / w1 + 0.5;          // where between its two texels, from b
+    float lit = w0.x * w0.y * texture(u_shadow, vec4((b + vec2(o0.x, o0.y)) * shadow.y, float(layer), c.z));
+    lit += w1.x * w0.y * texture(u_shadow, vec4((b + vec2(o1.x, o0.y)) * shadow.y, float(layer), c.z));
+    lit += w0.x * w1.y * texture(u_shadow, vec4((b + vec2(o0.x, o1.y)) * shadow.y, float(layer), c.z));
+    lit += w1.x * w1.y * texture(u_shadow, vec4((b + vec2(o1.x, o1.y)) * shadow.y, float(layer), c.z));
+    return lit * (1.0 / 16.0);
 }
 
 // The point in a layer's map, moved along its normal by a texel or two first (more where the surface turns from the
@@ -91,21 +97,23 @@ bool in_layer(int layer, vec3 n, float ndotl, out vec3 c) {
     return !(any(lessThan(c.xy, vec2(edge))) || any(greaterThan(c.xy, vec2(1.0 - edge))) || c.z > 1.0 || c.z < 0.0);
 }
 
-// How much of the sun reaches this point (0..1): the first of the track's cascades that holds it, and the moving
-// models' map where it holds it.
+// How much of the sun reaches this point (0..1): the less of the moving models' map where it holds it and the first of
+// the track's cascades that holds it. The moving map first: where it is all shadow (in a car, most of the cabin under its
+// own roof) the cascades cannot change it and are not read.
 float sunlight(vec3 n, float ndotl) {
     float lit = 1.0;
+    vec3 c;
+    const int m = int(moving.x);
+    if (m >= 0 && in_layer(m, n, ndotl, c)) lit = filtered_wide(m, c);
+    if (lit <= 0.0) return lit;
     const int count = int(shadow.x);
     const float dist = length(v_to_eye);
-    vec3 c;
     if (count > 0 && dist < shadow.w)
         for (int i = 0; i < count; ++i)
             if (in_layer(i, n, ndotl, c)) {
-                lit = mix(filtered(i, c), 1.0, smoothstep(shadow.z, shadow.w, dist));
+                lit = min(lit, mix(filtered(i, c), 1.0, smoothstep(shadow.z, shadow.w, dist)));
                 break;
             }
-    const int m = int(moving.x);
-    if (m >= 0 && in_layer(m, n, ndotl, c)) lit = min(lit, filtered_wide(m, c));
     return lit;
 }
 

@@ -7,6 +7,7 @@
 // the steering column, by the input times STEER_LOCK). The driver's eyes are car.ini's [GRAPHICS] DRIVEREYES, in the
 // model's frame.
 
+#include "openac/formats/ac/track.h"
 #include "openac/render/forward.h"
 #include "openac/sim/car_sim.h"
 #include "openac/sim/track_collision.h"
@@ -15,6 +16,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -31,6 +33,9 @@ struct DriveOptions {
     std::string car;    // a car's folder (content/cars/<name>); empty: none
     std::string skin;   // its skin (skins/<name>); empty: the first by name
     std::string place = "AC_START_0";
+    // > 0 with a place along the AI line: the car carried along the line at this speed (km/h) instead of driven, for
+    // timing a stretch of the lap as a driver sees it go by.
+    float glide = 0;
     // The weather's light and sky (content/weather/<name>, beside the track's tracks folder); none found: a plain sky.
     std::string weather = "3_clear";
     int max_picture = 4096; // pictures larger than this are halved until they fit
@@ -89,6 +94,8 @@ private:
     float onboard_pitch_ = 0;
     double sim_time_ = 0, steer_input_ = 0;
     size_t texture_bytes_ = 0;
+    std::optional<ac::AiLine> line_; // DriveOptions::glide: the line, the speed (m/s) and how far along it the car is
+    float glide_ = 0, along_ = 0;
 };
 
 } // namespace openac::app

@@ -4,7 +4,9 @@
 //   open-ac <car folder> --unpack <out folder>           the car's data.acd unpacked into a folder
 //   open-ac <model.kn5 | car folder> --nodes             the model's node tree, printed
 //   options: --shot <out.png> --shot-frame <n>           the picture of frame n written, then quit
-//   open-ac --track <track folder> [--layout <name>] [--car <car folder>] [--place AC_PIT_3]
+//   open-ac --track <track folder> [--layout <name>] [--car <car folder>] [--place AC_PIT_3 | <metres>]
+//            [--glide <km/h>]                           (--place: a place the track names, or metres along its AI line;
+//                                                  --glide: carried along that line at this speed)
 //            [--cam x,y,z --look x,y,z]                  a track and a car (scene_view.h)
 //            [--throttle 0..1 --steer -1..1]             inputs held (for checks)
 //            [--report <seconds>]                        drive that long without a window, printing the car's state
@@ -188,6 +190,7 @@ int main(int argc, char** argv) {
         else if (a == "--steer" && i + 1 < argc) scene.steer = std::atof(argv[++i]);
         else if (a == "--report" && i + 1 < argc) scene.report = std::atof(argv[++i]);
         else if (a == "--place" && i + 1 < argc) scene.place = argv[++i];
+        else if (a == "--glide" && i + 1 < argc) scene.glide = float(std::atof(argv[++i]));
         else if (a == "--cam" && i + 1 < argc) scene.camera = vec3(argv[++i]);
         else if (a == "--look" && i + 1 < argc) scene.look_at = vec3(argv[++i]);
         else if (a == "--views" && i + 1 < argc) headset.views = std::atoi(argv[++i]);
@@ -216,7 +219,7 @@ int main(int argc, char** argv) {
         if (!scene.car.empty() || !path.empty()) scene.car = scene.car.empty() ? path : scene.car;
         if (!xr) return openac::app::run_scene(scene);
         openac::app::DriveOptions d;
-        d.track = scene.track, d.layout = scene.layout, d.car = scene.car, d.skin = scene.skin, d.place = scene.place;
+        d.track = scene.track, d.layout = scene.layout, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide;
         d.weather = scene.weather;
         d.max_picture = max_picture;
         std::unique_ptr<openac::app::Drive> drive = openac::app::Drive::load(d);

@@ -234,6 +234,13 @@ with layouts has one subfolder per layout, each with its own `data`, and a `mode
 - ❓ Read so: the pitch is the sun's height above the horizon; the heading turns from +Z towards +X. A pitch at or below
   0 is not used (the default sun stays).
 
+**`ai/fast_lane.ai`** (in the layout's folder for a track with layouts): the line around the lap. u32 version (7),
+u32 points, two u32 (0 and 0 on Magione); then each point 20 bytes: f32 x, y, z (the track's frame), f32 its distance
+along the line from the first point (metres), u32 its number. More data follows the points (not read).
+- ✔ On Magione: 1,754 points about 1.4 m apart, 2,455 m around, numbered from 0; the last 0.6 m from the first. `pit_lane.ai`
+  has the same points' layout.
+- Used for `--place <metres>`: the car on the line that far along, facing along it.
+
 ## Weather
 
 ✔ Checked on the install's seven weathers (`content/weather/<name>`: `1_heavy_fog` .. `7_heavy_clouds`). Each folder

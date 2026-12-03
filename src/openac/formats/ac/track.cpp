@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 
 namespace openac::ac {
 
@@ -43,6 +44,7 @@ std::vector<TrackLayout::Model> read_models_ini(const std::string& root, const s
 } // namespace
 
 std::string TrackLayout::data_dir() const { return layout.empty() ? root + "/data" : root + "/" + layout + "/data"; }
+std::string TrackLayout::ai_dir() const { return layout.empty() ? root + "/ai" : root + "/" + layout + "/ai"; }
 
 std::vector<std::string> track_layouts(const std::string& root) {
     std::vector<std::string> out;
@@ -96,6 +98,54 @@ std::vector<TrackPlace> track_places(const Kn5& model) {
         out.push_back({n.name, model.world(int(i))});
     }
     return out;
+}
+
+std::optional<AiLine> parse_ai_line(const gt3r::Bytes& bytes) {
+    // u32 version, u32 points, u32, u32; then each point: f32 x, y, z, f32 distance, u32 number (20 bytes).
+    auto u32_at = [&](size_t at) {
+        return u32(bytes[at]) | u32(bytes[at + 1]) << 8 | u32(bytes[at + 2]) << 16 | u32(bytes[at + 3]) << 24;
+    };
+    auto f32_at = [&](size_t at) {
+        const u32 v = u32_at(at);
+        float f;
+        std::memcpy(&f, &v, 4);
+        return f;
+    };
+    if (bytes.size() < 16) return std::nullopt;
+    const u32 count = u32_at(4);
+    if (count < 2 || bytes.size() < 16 + size_t(count) * 20) return std::nullopt;
+    AiLine line;
+    line.points.resize(count);
+    for (u32 i = 0; i < count; ++i) {
+        const size_t at = 16 + size_t(i) * 20;
+        AiLine::Point& p = line.points[i];
+        p.position = {f32_at(at), f32_at(at + 4), f32_at(at + 8)};
+        p.distance = f32_at(at + 12);
+        if (!std::isfinite(p.distance) || (i > 0 && p.distance < line.points[i - 1].distance)) return std::nullopt;
+    }
+    return line;
+}
+
+std::optional<AiLine> read_ai_line(const TrackLayout& layout) {
+    const auto bytes = gt3r::read_host_file(layout.ai_dir() + "/fast_lane.ai");
+    return bytes ? parse_ai_line(*bytes) : std::nullopt;
+}
+
+std::array<float, 3> AiLine::at(float metres, std::array<float, 3>* forward) const {
+    if (points.empty()) return {};
+    const float total = length();
+    float d = total > 0 ? std::fmod(metres, total) : 0.0f;
+    if (d < 0) d += total;
+    size_t i = 1;
+    while (i + 1 < points.size() && points[i].distance < d) ++i;
+    const Point &a = points[i - 1], &b = points[i];
+    const float span = b.distance - a.distance, t = span > 0 ? std::clamp((d - a.distance) / span, 0.0f, 1.0f) : 0.0f;
+    if (forward) {
+        const float dx = b.position[0] - a.position[0], dz = b.position[2] - a.position[2], len = std::hypot(dx, dz);
+        *forward = len > 0 ? std::array<float, 3>{dx / len, 0, dz / len} : std::array<float, 3>{0, 0, 1};
+    }
+    return {a.position[0] + (b.position[0] - a.position[0]) * t, a.position[1] + (b.position[1] - a.position[1]) * t,
+            a.position[2] + (b.position[2] - a.position[2]) * t};
 }
 
 } // namespace openac::ac

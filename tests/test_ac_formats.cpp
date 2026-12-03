@@ -386,6 +386,25 @@ TEST(ac_track_sun) {
     CHECK(!ac::sun_direction("[LIGHTING]\nSUN_PITCH_ANGLE=35\n"));
 }
 
+TEST(ac_ai_line) {
+    // Three points along +x then +z: 0, 10 and 20 m.
+    Bytes b(16 + 3 * 20, 0);
+    auto put = [&](size_t at, const void* v) { std::memcpy(&b[at], v, 4); };
+    const unsigned version = 7, count = 3;
+    put(0, &version), put(4, &count);
+    const float pts[3][4] = {{0, 1, 0, 0}, {10, 1, 0, 10}, {10, 1, 10, 20}};
+    for (unsigned i = 0; i < 3; ++i)
+        for (unsigned k = 0; k < 4; ++k) put(16 + i * 20 + k * 4, &pts[i][k]);
+    const auto line = ac::parse_ai_line(b);
+    CHECK(line && line->points.size() == 3 && line->length() == 20.0f);
+    std::array<float, 3> f{};
+    const auto p = line->at(15, &f);
+    CHECK(p[0] == 10.0f && p[2] == 5.0f && f[2] == 1.0f && f[0] == 0.0f);
+    const auto q = line->at(25, &f); // wrapped
+    CHECK(q[0] == 5.0f && f[0] == 1.0f);
+    CHECK(!ac::parse_ai_line(Bytes(20, 0)));
+}
+
 TEST(ac_weather) {
     const auto w = ac::parse_weather("[HEADER]\nHDR_OFF_MULT=0.5\nANGLE_GAMMA=2\n[HORIZON]\nLOW=255,0,0,2\nHIGH=0,0,255,4 \n"
                                      "[SUN]\nHIGH=255,255,255,10\t\n",

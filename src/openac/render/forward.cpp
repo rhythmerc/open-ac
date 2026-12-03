@@ -503,7 +503,7 @@ void ForwardRenderer::draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::ve
                         SDL_PushGPUFragmentUniformData(cmd, 0, ref, sizeof(ref));
                     }
                     SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, mesh.index_offset + p.first_index, mesh.vertex_offset, 0);
-                    if (stats) ++stats->shadow_draws;
+                    if (stats) ++stats->shadow_draws, stats->shadow_triangles += p.index_count / 3;
                 }
             }
         }
@@ -638,7 +638,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         }
         SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
         SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, q.mesh->index_offset + p.first_index, q.mesh->vertex_offset, 0);
-        if (stats) ++stats->draws;
+        if (stats) ++stats->draws, stats->triangles += p.index_count / 3;
     }
 }
 

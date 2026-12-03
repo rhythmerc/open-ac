@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <future>
 #include <map>
+#include <cstdlib>
 #include <optional>
 
 namespace openac::app {
@@ -265,8 +266,21 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
         }
     }
 
-    // The car's place: the named one, else the first grid spot or pit box, else the origin.
-    const ac::TrackPlace* found = nullptr;
+    // The car's place: a distance along the layout's AI line (a number), the named one, else the first grid spot or pit
+    // box, else the origin.
+    std::optional<ac::TrackPlace> on_line;
+    if (char* end = nullptr; layout && !opt.place.empty() && (std::strtof(opt.place.c_str(), &end), *end == 0)) {
+        if (auto line = ac::read_ai_line(*layout)) {
+            std::array<float, 3> f{};
+            const float along = std::strtof(opt.place.c_str(), nullptr);
+            const auto p = line->at(along, &f);
+            if (opt.glide > 0) d->line_ = std::move(line), d->glide_ = opt.glide / 3.6f, d->along_ = along;
+            on_line = ac::TrackPlace{opt.place + " m along the AI line", {f[2], 0, -f[0], 0, 0, 1, 0, 0, f[0], 0, f[2], 0, p[0], p[1], p[2], 1}};
+        } else {
+            std::printf("note: no AI line (%s/fast_lane.ai) to place the car on\n", layout->ai_dir().c_str());
+        }
+    }
+    const ac::TrackPlace* found = on_line ? &*on_line : nullptr;
     for (const auto& l : d->track_)
         for (const ac::TrackPlace& p : l->places)
             if (!found && p.name == opt.place) found = &p;
@@ -350,6 +364,16 @@ void Drive::reset() {
 
 void Drive::advance(const sim::Controls& c, double seconds) {
     if (!sim_) return;
+    if (line_ && ground_) {
+        along_ += glide_ * float(seconds);
+        std::array<float, 3> f{};
+        const auto p = line_->at(along_, &f);
+        const auto hit = ground_->cast({p[0], p[1] + 3, p[2]}, {0, -1, 0}, 10);
+        sim_->place(hit ? hit->point : sim::V3{p[0], p[1], p[2]}, {f[0], 0, f[2]});
+        car_at_ = gr::Mat4::from(sim_->model_matrix());
+        place_parts();
+        return;
+    }
     steer_input_ = c.steer;
     sim_time_ += seconds;
     while (sim_time_ >= sim::CarSim::kStep) {

@@ -104,11 +104,23 @@ to 100 m; most of Magione's detail within 90 m): 13.4 -> 10.7 ms. Foveation, whi
 The track's shadow maps are drawn only when the eyes cross into another cell of a cascade's grid, one cascade a frame
 at most; the car's own map, every frame. The car's map holds the car as the sun sees it, whichever way it faces (its
 model's box: a radius across the ground and a half-height, each rounded up to 5 cm so the texel holds still as it
-turns and rides): the stock Abarth's 4.2 m square, texels of 2.1 mm, sampled nine times over 4 x 4 texels, about a
-centimetre of soft edge in the cabin. A map around the meshes' spheres with room for where the shadow falls (17 m,
+turns and rides): the stock Abarth's 4.2 m square, texels of 2.1 mm, read over 4 x 4 texels weighted by a tent (four
+bilinear comparisons placed between texels), about a centimetre of soft edge in the cabin. A map around the meshes' spheres with room for where the shadow falls (17 m,
 texels of 8.3 mm) showed its texels as steps along every shadow's edge in the cabin. The finer map and its filter
 cost about 0.5 ms at 72 Hz (10.3 -> 10.8 ms at the grid spot, 10.8 -> 11.4 at the hotlap start); four samples a texel
-apart, 0.25 (a faint double edge). Sampling the maps costs about 2 ms of the frame. Colours and lighting are
+apart, 0.25 (a faint double edge). Sampling the maps costs about 2 ms of the frame.
+
+The heaviest stretch of Magione at 72 Hz is the one after the first turn, 150 to 450 m along the AI line, facing the
+pit straight's buildings (`--place <metres>`; `--glide <km/h>` carries the car along the line, for a pass as a driver
+sees it): parked at 350 m, 12.9 ms with the GPU 99% busy (the start, 10.5), 414 draws and 0.58M triangles. There,
+sampling the shadows took 2.7 ms: the car's map 2.0 (its nine samples 1.2 of it), the track's cascades 1.6. The same
+4 x 4 footprint with four tent-weighted samples looks the same (pixels within 13 of 255) at 0.75 ms less; reading the
+car's map first and the cascades only where it is not all shadow (the cabin under its roof), 0.6 less: 12.9 -> 11.5 ms
+parked, and a pass through the stretch at 100 km/h 10.2 to 10.9 ms a second (at most 11.5), from 12 to 12.6. Not
+reading the car's map on the track's surfaces in the cabin view (no shadow of the car on the ground): 0.2 less, not
+done. Not done either: leaving out meshes smaller than 0.2 to 0.4% of their distance across (21 to 29 fewer draws, no
+change), meshes under a few texels in the shadow maps (none here). A cascade drawn again costs 0.3 to 1 ms (the
+farthest most, 0.26M triangles). Colours and lighting are
 worked in half precision (about 0.5 ms less). The app's CPU work is 1.6 ms a frame (the engine's `GT3R_VR_TIMING=1`).
 
 The pictures of both are the same pixels. The desktop's GPU timings are left out: the fence's wait includes the queue's

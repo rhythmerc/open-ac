@@ -16,6 +16,7 @@ struct SceneOptions {
     std::string car;    // a car's folder (content/cars/<name>); empty: none
     std::string skin;   // its skin (skins/<name>); empty: the first by name
     std::string place = "AC_START_0";
+    float glide = 0; // DriveOptions::glide
     std::string weather = "3_clear"; // DriveOptions::weather
     int msaa = 4;
     int anisotropy = 4; // anisotropic texture filtering: 1 (off), 2, 4, 8 or 16

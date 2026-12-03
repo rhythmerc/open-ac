@@ -23,6 +23,7 @@ struct TrackLayout {
     };
     std::vector<Model> models;
     std::string data_dir() const; // <root>[/<layout>]/data: surfaces.ini, ...
+    std::string ai_dir() const;   // <root>[/<layout>]/ai: fast_lane.ai, pit_lane.ai
 };
 
 // The layouts of the track at `root`: its subfolders holding a data folder, by name; empty for a track of one layout.
@@ -46,5 +47,21 @@ struct TrackPlace {
 };
 // The places in a model (nodes whose names start with "AC_"), in the model's order.
 std::vector<TrackPlace> track_places(const Kn5& model);
+
+// A layout's line around the lap (`ai/fast_lane.ai`): points in order, each with its distance along the line from the
+// first (metres). docs/formats/assetto_corsa.md "Tracks".
+struct AiLine {
+    struct Point {
+        std::array<float, 3> position{};
+        float distance = 0;
+    };
+    std::vector<Point> points;
+    float length() const { return points.empty() ? 0.0f : points.back().distance; }
+    // The place `metres` along the line (wrapped around its length) and the line's direction there (unit, level).
+    std::array<float, 3> at(float metres, std::array<float, 3>* forward = nullptr) const;
+};
+// None when the bytes are not a line of at least two points.
+std::optional<AiLine> parse_ai_line(const gt3r::Bytes& bytes);
+std::optional<AiLine> read_ai_line(const TrackLayout& layout); // its ai/fast_lane.ai
 
 } // namespace openac::ac

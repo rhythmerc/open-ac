@@ -255,7 +255,8 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
         int cpu_frames = 0, gpu_frames = 0, drawn = 0, draws = 0;
         struct Window {
             double update = 0, record = 0, frame = 0, moved = 0; // moved: the scene's time
-            int frames = 0, late = 0;
+            double triangles = 0, shadow_triangles = 0;          // summed over the frames drawn
+            int frames = 0, late = 0, drawn = 0;
         } win;
         std::string timing = "";
         Uint64 last_frame = 0, window_start = SDL_GetTicksNS();
@@ -383,6 +384,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     cpu_ms += ms, ++cpu_frames, win.record += ms;
                 }
                 draws = stats.draws;
+                win.triangles += double(stats.triangles), win.shadow_triangles += double(stats.shadow_triangles), ++win.drawn;
                 if (shooting) {
                     if (!write_eyes(device, shot_target, format, w, h, opt.shot)) {
                         std::fprintf(stderr, "the picture cannot be written to %s\n", opt.shot.c_str());
@@ -395,9 +397,12 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             }
             if (began - window_start >= 5000000000ull && win.frames > 0) {
                 const double n = win.frames;
-                char line[200];
-                std::snprintf(line, sizeof line, "%.0f fps (%.0f Hz), %d late; update %.2f ms, record %.2f ms, %d draws; game time x%.2f",
-                              n / win.frame, 1.0 / interval, win.late, win.update / n, win.record / n, draws, win.moved / win.frame);
+                char line[260];
+                const double d = std::max(win.drawn, 1);
+                std::snprintf(line, sizeof line,
+                              "%.0f fps (%.0f Hz), %d late; update %.2f ms, record %.2f ms, %d draws, %.2fM triangles (shadows %.2fM); game time x%.2f",
+                              n / win.frame, 1.0 / interval, win.late, win.update / n, win.record / n, draws, win.triangles / d / 1e6,
+                              win.shadow_triangles / d / 1e6, win.moved / win.frame);
                 SDL_Log("headset: %s", line);
                 std::snprintf(line, sizeof line, "%.0f fps  update %.1f ms  record %.1f ms", n / win.frame, win.update / n, win.record / n);
                 timing = line;
