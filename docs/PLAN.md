@@ -73,6 +73,13 @@ and stands in view, the heaviest place found so far):
 | the same with the weather's sky, its reflections and fog | 10.5 | 72 |
 | 72 Hz, 2x MSAA, foveation 3 | 10.3 | 72 |
 | space warp (36 a second, the headset making the frames between), 4x MSAA, eyes at 1.25 (2100x2200) | 18.9 | 36 |
+| the same, anisotropic filtering 8x (default 4x) | 19.7 | 36 |
+| the same, anisotropic filtering 16x | 20.2 | 36 |
+| 72 Hz, 2x MSAA, anisotropic filtering 16x | 11.7 | 72 |
+
+The GPU's own counters (`ovrgpuprofiler`) in the space warp profile: 86% of its shading time is pixels, about 86
+instructions each, and about 41 million are shaded a frame for 9.2 million in both eyes: each pixel is shaded four
+times or more. Foveation lowers the cost of each pixel shaded (86 -> 59 instructions at level 3) but hardly the count.
 
 72 Hz leaves 13.9 ms a frame, space warp 27.8. Most of the frame is the track's geometry, not its pixels: with every
 mesh drawn (1.7 million triangles), a quarter of the pixels (eyes at 0.5) still took 10.2 ms. Meshes are drawn only
@@ -94,10 +101,19 @@ paint) reflect it.
 
 **The car's own shade.** When a car is read, each of its vertices gets the share of the open sky it sees past the car
 itself (`render/sky_visibility.h`: the opaque triangles in a 4 cm grid, glass letting the sky through, 32 rays a
-vertex; the stock Abarth's 72,554 vertices in 0.06 s on a desktop, 0.08 s on the Quest 3). The ambient light keeps
-0.55 + 0.45 of it (the cabin's own surfaces throw light back) and the sky's reflection its square: without it the
-cabin was lit and mirrored the sky as if outdoors, a grey sheen over the wheel and the dash that AC's picture does not
-have. No cost a frame (the Quest's GPU time at the grid spot 10.65 ms).
+vertex; the stock Abarth's 72,554 vertices in 0.06 s on a desktop, 0.08 s on the Quest 3), and the mean direction of
+the rays that leave. The ambient light keeps 0.55 + 0.45 of the share (the cabin's own surfaces throw light back); a
+material lit by the ambient light alone (a display's backlit picture) keeps all of it. A reflection counts as far as
+it falls within the cone of open sky about that direction: chrome that faces a window mirrors it, while the dash and
+the wheel do not take on the grey sheen of an outdoor sky that AC's picture does not have. No cost a frame (the
+Quest's GPU time at the grid spot 10.65 ms).
+
+**Fine detail.** Every picture has its full chain of mip levels and is filtered anisotropically (`--anisotropy`, 4x
+by default). A picture drawn only by alpha-tested meshes (fences, leaves, railings) keeps its cover in its smaller
+levels (each level's alpha scaled so the share of texels over the threshold stays the full-size picture's), so thin
+wires and leaves do not thin out with distance; with MSAA, an alpha-tested edge's alpha is the share of a pixel's
+samples it covers (alpha to coverage, sharpened to about a pixel), so its edge is smoothed like a triangle's. Neither
+costs a measurable time on the Quest.
 
 **Against Assetto Corsa.** `tools/ac-compare.py --out <folder>` (Linux, AC installed under Steam's Proton) puts the
 same view in both one above the other: AC on the grid (one car, the clock stopped, a weather and sun angle) from its

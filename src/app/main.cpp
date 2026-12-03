@@ -17,6 +17,7 @@
 //            --foveation 0..3, --space-warp (half the refresh, the headset making the frames between),
 //            the headset's options
 //   --no-shadows                                         the sun casts no shadows (track scene and headset)
+//   --anisotropy 1|2|4|8|16                              anisotropic texture filtering (default 4)
 
 #include "openac/formats/ac/acd.h"
 #include "openac/formats/ac/kn5.h"
@@ -191,6 +192,7 @@ int main(int argc, char** argv) {
         else if (a == "--look" && i + 1 < argc) scene.look_at = vec3(argv[++i]);
         else if (a == "--views" && i + 1 < argc) headset.views = std::atoi(argv[++i]);
         else if (a == "--msaa" && i + 1 < argc) headset.msaa = std::atoi(argv[++i]);
+        else if (a == "--anisotropy" && i + 1 < argc) scene.anisotropy = headset.anisotropy = std::atoi(argv[++i]);
         else if (a == "--foveation" && i + 1 < argc) headset.foveation = std::atoi(argv[++i]);
         else if (a == "--space-warp") headset.space_warp = true;
         else if (a == "--frames" && i + 1 < argc) headset.frames = std::atoi(argv[++i]);

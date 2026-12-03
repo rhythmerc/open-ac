@@ -165,6 +165,8 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
         pi.rasterizer_state.cull_mode = blend ? SDL_GPU_CULLMODE_BACK : SDL_GPU_CULLMODE_NONE;
         pi.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
         pi.multisample_state.sample_count = target.samples;
+        // An alpha-tested mesh's alpha is the share of a pixel's samples it covers (forward.frag).
+        pi.multisample_state.enable_alpha_to_coverage = kind == Cutout && target.samples != SDL_GPU_SAMPLECOUNT_1;
         pi.depth_stencil_state.enable_depth_test = true;
         pi.depth_stencil_state.enable_depth_write = !blend;
         pi.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER_OR_EQUAL; // reversed depth
@@ -598,6 +600,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.emission[3] = (p.flags & gt3r::scene::kAlphaTest) ? (p.alpha_ref >= 0 ? p.alpha_ref : 0.5f) : -1.0f;
         fu.target[0] = target_.srgb ? 1.0f : 0.0f;
         fu.target[1] = blend ? 1.0f : 0.0f;
+        fu.target[2] = target_.samples != SDL_GPU_SAMPLECOUNT_1 ? 1.0f : 0.0f;
         fu.layers[0] = !surface ? 0.0f : surface->mask >= 0 ? 2.0f : 1.0f;
         fu.layers[1] = surface ? surface->gain : 1.0f;
         fu.layers[2] = m.valid && m.diffuse[0] <= 0 && m.ambient[0] > 0 ? 1.0f : 0.0f;

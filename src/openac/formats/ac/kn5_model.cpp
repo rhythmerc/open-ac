@@ -168,6 +168,24 @@ scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std
         model.meshes.push_back(std::move(mesh));
         if (surfaces) surfaces->push_back(mesh_surface(mt, n, texture_for));
     }
+    // A picture drawn only by alpha-tested meshes keeps its cover in its smaller mip levels (scene::Texture::alpha_test).
+    // One that anything else draws or reads (a blended mesh, an opaque one's mask, a material's detail) is left alone.
+    std::vector<float> tested(model.textures.size(), -1.0f);
+    std::vector<bool> other(model.textures.size(), false);
+    for (const scene::Mesh& mesh : model.meshes)
+        for (const scene::Primitive& p : mesh.primitives) {
+            if (p.texture < 0 || size_t(p.texture) >= tested.size()) continue;
+            if ((p.flags & scene::kAlphaTest) && !(p.flags & scene::kAlphaBlend))
+                tested[size_t(p.texture)] = std::max(tested[size_t(p.texture)], p.alpha_ref >= 0 ? p.alpha_ref : 0.5f);
+            else
+                other[size_t(p.texture)] = true;
+        }
+    if (surfaces)
+        for (const render::MeshSurface& s : *surfaces)
+            for (int t : {s.mask, s.detail[0], s.detail[1], s.detail[2], s.detail[3]})
+                if (t >= 0 && size_t(t) < other.size()) other[size_t(t)] = true;
+    for (size_t k = 0; k < model.textures.size(); ++k)
+        if (tested[k] >= 0 && !other[k]) model.textures[k].alpha_test = tested[k];
     model.compute_bounds();
     return model;
 }

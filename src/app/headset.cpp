@@ -187,6 +187,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
     go.xr = true;
     go.xr_multiview = true; // both modes on the same device: only the passes differ
     go.msaa = opt.msaa;
+    go.anisotropy = opt.anisotropy;
     std::unique_ptr<gr::GpuContext> gpu = gr::GpuContext::create(nullptr, go);
     if (!gpu || !gpu->xr()) {
         std::fprintf(stderr, "no headset (%s)\n", SDL_GetError());

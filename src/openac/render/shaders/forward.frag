@@ -33,7 +33,8 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 ambient;  // rgb: the ambient light
     vec4 material; // x ambient, y diffuse, z specular weights; w specular exponent
     vec4 emission; // rgb: emitted light; w: alpha test threshold (< 0: none)
-    vec4 target;   // x: 1 when the target encodes sRGB itself; y: 1 when the mesh is blended (else its alpha is a mask)
+    vec4 target;   // x: 1 when the target encodes sRGB itself; y: 1 when the mesh is blended (else its alpha is a mask);
+                   // z: 1 when the target has several samples and an alpha-tested mesh's alpha is its pixels' cover
     vec4 layers;   // x: 0 the texture alone, 1 times detail r at the UVs times scale.x, 2 times the four details weighed by
                    // the mask, each at the model's x and z (metres) times its scale, their alpha the specular's weight;
                    // y: gain; z: 1 when the material is lit by the ambient light alone (ksDiffuse 0: a display's
@@ -105,8 +106,17 @@ void main() {
     mediump vec4 c = texture(u_texture, v_uv);
     const mediump float open_sky = v_color.a;
     const mediump float ambient_seen = layers.z > 0.5 ? 1.0 : 0.55 + 0.45 * open_sky;
+    mediump float cover = 1.0; // an alpha-tested pixel's share covered
 #ifdef CUTOUT
-    if (c.a <= emission.w) discard;
+    if (target.y > 0.5) {
+        if (c.a <= emission.w) discard;
+    } else {
+        // How far past the threshold the alpha is, in pixels (by its change across one): the edge's cover, which a
+        // target of several samples takes as the share of them the pixel covers (alpha to coverage), smoothing the
+        // edge of a fence or a leaf; with one sample, the threshold itself.
+        cover = clamp((c.a - emission.w) / max(fwidth(c.a), 1.0 / 256.0) + 0.5, 0.0, 1.0);
+        if (cover < (target.z > 0.5 ? 1.0 / 32.0 : 0.5)) discard;
+    }
 #endif
     mediump float shine = 1.0; // the specular's weight
     if (layers.x > 1.5) {
@@ -146,5 +156,5 @@ void main() {
     }
     if (horizon.w > 0.0) lit = mix(lit, fog.rgb, horizon.w * (1.0 - exp(-length(v_to_eye) / overhead.w)));
     if (target.x < 0.5) lit = pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2));
-    o_color = vec4(lit, target.y > 0.5 ? c.a : 1.0);
+    o_color = vec4(lit, target.y > 0.5 ? c.a : cover);
 }

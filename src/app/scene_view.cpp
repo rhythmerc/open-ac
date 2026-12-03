@@ -64,6 +64,7 @@ int run_scene(const SceneOptions& opt) {
     }
     gr::GpuOptions go;
     go.msaa = opt.msaa;
+    go.anisotropy = opt.anisotropy;
     std::unique_ptr<gr::GpuContext> gpu = gr::GpuContext::create(window, go);
     if (!gpu || gpu->gles()) {
         std::fprintf(stderr, "no SDL_GPU device: %s\n", SDL_GetError());

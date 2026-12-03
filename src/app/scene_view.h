@@ -18,6 +18,7 @@ struct SceneOptions {
     std::string place = "AC_START_0";
     std::string weather = "3_clear"; // DriveOptions::weather
     int msaa = 4;
+    int anisotropy = 4; // anisotropic texture filtering: 1 (off), 2, 4, 8 or 16
     bool shadows = true; // the sun's shadows
     std::string shot;
     int shot_frame = 30;
