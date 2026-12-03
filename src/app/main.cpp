@@ -26,6 +26,7 @@
 #include "openac/formats/ac/kn5.h"
 #include "openac/formats/ac/kn5_model.h"
 #include "openac/formats/fmod/bank.h"
+#include "openac/formats/fmod/events.h"
 
 #include "drive.h"
 #include "headset.h"
@@ -46,6 +47,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -159,7 +162,45 @@ std::vector<std::string> android_arguments() {
 #endif
 
 // --bank: the bank's samples, and the events GUIDs.txt names that the bank holds.
-static int list_bank(const std::string& path) {
+// Each event's parameters, its instruments along them and, given values ("rpms=6000,throttle=1"), what sounds.
+static void list_events(const openac::fmod::Bank& bank, const std::vector<std::pair<openac::fmod::Guid, std::string>>& names,
+                        const std::string& values) {
+    using namespace openac::fmod;
+    for (const Event& e : read_events(bank)) {
+        std::string name = e.id.str();
+        for (const auto& [g, n] : names)
+            if (g == e.id) name = n;
+        std::printf("%s\n", name.c_str());
+        for (const Parameter& p : e.parameters) std::printf("    parameter %-12s %g..%g\n", p.name.c_str(), double(p.min), double(p.max));
+        for (const Event::Placement& pl : e.placements) {
+            const Instrument& i = e.instruments[size_t(pl.instrument)];
+            const std::string sample = i.samples.empty() ? "-" : bank.samples[size_t(i.samples.front())].name;
+            std::printf("    %-28s %s %g..%g  %+.1f dB%s", sample.c_str(), pl.parameter >= 0 ? e.parameters[size_t(pl.parameter)].name.c_str() : "?",
+                        double(pl.start), double(pl.start + pl.length), double(i.volume_db), i.loops ? " loops" : "");
+            if (i.autopitch >= 0) std::printf(" root %g", double(i.autopitch_root));
+            if (i.samples.size() > 1) std::printf(" (%zu samples)", i.samples.size());
+            for (const Automation& a : i.automations) std::printf(" [%d by %d]", a.property, a.parameter);
+            std::printf("\n");
+        }
+        if (values.empty() || e.placements.empty()) continue;
+        std::vector<float> v(e.parameters.size(), 0.0f);
+        for (size_t at = 0; at < values.size();) {
+            const size_t comma = std::min(values.find(',', at), values.size()), eq = values.find('=', at);
+            if (eq < comma) {
+                const int k = e.parameter(values.substr(at, eq - at));
+                if (k >= 0) v[size_t(k)] = std::strtof(values.c_str() + eq + 1, nullptr);
+            }
+            at = comma + 1;
+        }
+        for (const Voice& voice : evaluate(e, v)) {
+            const Instrument& i = e.instruments[size_t(voice.instrument)];
+            std::printf("      sounds %-28s gain %.3f (%+.1f dB) rate %.3f\n", i.samples.empty() ? "-" : bank.samples[size_t(i.samples.front())].name.c_str(),
+                        double(voice.gain), voice.gain > 0 ? 20 * std::log10(double(voice.gain)) : -99.0, double(voice.rate));
+        }
+    }
+}
+
+static int list_bank(const std::string& path, const std::string& values) {
     std::string error;
     const auto bank = openac::fmod::read_bank(path, &error);
     if (!bank) {
@@ -177,16 +218,9 @@ static int list_bank(const std::string& path) {
     const std::string folder = slash == std::string::npos ? std::string(".") : path.substr(0, slash);
     auto text = gt3r::read_host_file(folder + "/GUIDs.txt");
     if (!text) text = gt3r::read_host_file(folder + "/../../../sfx/GUIDs.txt");
-    if (text) {
-        const std::string t(text->begin(), text->end());
-        for (const auto& [guid, name] : openac::fmod::parse_guids(t)) {
-            if (name.rfind("event:", 0) != 0) continue;
-            const auto& b = bank->bytes;
-            bool held = false;
-            for (size_t k = 0; !held && k + 16 <= b.size() && k < 1u << 20; ++k) held = std::equal(guid.bytes.begin(), guid.bytes.end(), b.begin() + std::ptrdiff_t(k));
-            if (held) std::printf("  %s %s\n", guid.str().c_str(), name.c_str());
-        }
-    }
+    std::vector<std::pair<openac::fmod::Guid, std::string>> names;
+    if (text) names = openac::fmod::parse_guids(std::string(text->begin(), text->end()));
+    list_events(*bank, names, values);
     return 0;
 }
 
@@ -204,7 +238,7 @@ int main(int argc, char** argv) {
     std::string path, shot, unpack_to;
     int shot_frame = 60;
     bool xr = false, nodes = false;
-    std::string bank_path;
+    std::string bank_path, bank_values;
     int max_picture = 4096;
     openac::app::HeadsetOptions headset;
     openac::app::SceneOptions scene;
@@ -242,6 +276,7 @@ int main(int argc, char** argv) {
         else if (a == "--unpack" && i + 1 < argc) unpack_to = argv[++i];
         else if (a == "--nodes") nodes = true;
         else if (a == "--bank" && i + 1 < argc) bank_path = argv[++i];
+        else if (a == "--bank-values" && i + 1 < argc) bank_values = argv[++i];
         else if (a == "--cockpit") scene.cockpit = true;
         else if (a == "--no-hud") headset.hud = false;
         else if (a == "--refresh" && i + 1 < argc) headset.refresh_hz = std::atoi(argv[++i]);
@@ -265,7 +300,7 @@ int main(int argc, char** argv) {
         headset.throttle = scene.throttle, headset.steer = scene.steer;
         return openac::app::run_headset_drive(*drive, headset);
     }
-    if (!bank_path.empty()) return list_bank(bank_path);
+    if (!bank_path.empty()) return list_bank(bank_path, bank_values);
     if (path.empty()) {
         std::fprintf(stderr, "usage: open-ac <model.kn5 | car folder> [--unpack <out>] [--shot <png> --shot-frame <n>]\n");
         return 2;

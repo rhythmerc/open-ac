@@ -1,0 +1,93 @@
+#pragma once
+// A bank's events (formats/fmod/bank.h): the instruments placed along each event's parameters, their volumes and
+// pitches, and the curves that move those with the parameters; and what an event sounds like at given parameter
+// values: which instruments play, at what gain and pitch. docs/formats/fmod_bank.md "Events".
+
+#include "openac/formats/fmod/bank.h"
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace openac::fmod {
+
+// Points along a parameter; between two, the first's shape bends the way (0 straight). Values in the stored scale.
+struct Curve {
+    struct Point {
+        float position = 0, value = 0, shape = 0;
+    };
+    std::vector<Point> points;
+    float at(float position) const; // before the first point its value, after the last the last's
+};
+
+// The stored scale to the property's own (volume: a fader's scale to dB; pitch: to semitones): straight between pairs.
+struct ValueMap {
+    std::vector<std::pair<float, float>> pairs;
+    float at(float stored) const; // none: the value itself
+};
+
+// A property of an object moved by a parameter: its curve, through its map.
+struct Automation {
+    enum Property { Volume = 0, Pitch = 1, Fade = 4 }; // others (1000..: an effect's) are kept but not applied
+    int property = 0;
+    int parameter = -1; // the event's parameter (index), -1 not one of the event's
+    Curve curve;
+    ValueMap map;
+};
+
+struct Instrument {
+    Guid id;
+    std::vector<int> samples;        // the bank's samples: one, or a multi instrument's to choose from
+    float volume_db = 0, pitch = 0;  // pitch in semitones
+    bool loops = false;
+    float probability = 100;         // %
+    int autopitch = -1;              // the event's parameter its pitch follows (-1 none)
+    float autopitch_root = 0, autopitch_min = 0; // the parameter's value at its own pitch; the pitch's least
+    float start_offset = 0;          // %, where in its sample it starts
+    int bus = -1;                    // Event::buses
+    std::vector<Automation> automations;
+};
+
+struct Bus {
+    Guid id;
+    int parent = -1; // Event::buses; -1 the event's master's output
+    float volume_db = 0;
+    std::vector<Automation> automations;
+};
+
+struct Parameter {
+    Guid id;
+    std::string name; // "rpms", "throttle", ...; the built-in ones "Distance", "Event Cone Angle"
+    float min = 0, max = 0, initial = 0;
+    bool builtin = false; // set by the listener's place, not the game
+};
+
+struct Event {
+    Guid id;
+    std::vector<Parameter> parameters;
+    struct Placement {
+        int instrument = 0;  // Event::instruments
+        int parameter = -1;  // the sheet's parameter
+        float start = 0, length = 0;
+    };
+    std::vector<Placement> placements; // on its parameter sheets
+    std::vector<Instrument> instruments;
+    std::vector<Bus> buses; // its groups and its master (the master's parent -1)
+    int master = -1;
+    int parameter(std::string_view name) const; // -1 none
+};
+
+// Every event in the bank, by its GUID.
+std::vector<Event> read_events(const Bank& bank);
+
+// An event at these parameter values (Event::parameters' order): each instrument that sounds now.
+struct Voice {
+    int instrument = 0;
+    float gain = 0;  // linear, all the volumes, fades and buses on the way
+    float rate = 1;  // its sample's playback speed (pitch and autopitch)
+};
+std::vector<Voice> evaluate(const Event& event, const std::vector<float>& values);
+
+float db_to_gain(float db); // -80 dB and below: silence
+
+} // namespace openac::fmod

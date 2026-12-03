@@ -1,7 +1,9 @@
 # FMOD Studio banks
 
 Assetto Corsa's sounds: a car's `sfx/<name>.bank` and the game's `content/sfx/common.bank`, built with FMOD Studio
-1.08 (the SDK's "Audio Pipeline 1.9"). Read by `formats/fmod/bank.h`; `open-ac --bank <file>` lists one.
+1.08 (the SDK's "Audio Pipeline 1.9"). Read by `formats/fmod/bank.h` (the tree, the samples) and
+`formats/fmod/events.h` (the events). `open-ac --bank <file>` lists a bank's samples and events;
+`--bank-values rpms=6000,throttle=1` adds what each event plays at those values.
 
 ✔ marks facts checked on the install's files (179 banks: every car's, mods included, and `common.bank`); the fields
 were found by matching the SDK's FMOD project (`sdk/audio/ac_fmod_sdk_1_9`, its `Metadata/*.xml`) against the stock
@@ -31,18 +33,67 @@ three fields little-endian (Windows' order).
 
 | List | Each | Holds |
 |---|---|---|
-| `EVTS` | `EVNT` (`EVTB`) | an event: its GUID, 16 zero bytes, its timeline's GUID, its mixer input's, its master's; then its parameters' GUIDs |
+| `EVTS` | `EVNT` (`EVTB`) | an event: its timeline, its master bus, its parameters (see "Events") |
 | `TLNS` | `TMLN` (`TLNB`) | a timeline and the instruments on it |
 | `PMLS` | `PMLO` (`PMLB`) | a parameter sheet: instruments placed along a parameter, each its GUID, start and length (f32, the parameter's units) |
-| `PRMS` | `PARM` (`PRMB`) | a parameter: its range |
+| `PRMS` | `PARM` (`PRMB`) | a parameter: its name and range |
 | `CTRS`, `CRVS`, `MPGS` | `CTRL`, `CURV`, `MAP ` | automation: a property by a parameter, through a curve's points |
-| `WAIS` | `WAIT` (`WAIB`, `INST`) | a wave instrument: the audio file's GUID (`WAIB` +16); `INST` the instrument's own values (its pitch's reference value, its start offset) |
+| `WAIS` | `WAIT` (`WAIB`, `INST`) | a wave instrument: its audio file; `INST` its own values (volume, pitch, loop, the value it is pitched from) |
 | `MUIS` | `MUIT` (`MUIB`, `PLST`, `INST`) | a multi instrument: its playlist of instruments |
 | `WAVS` | `WAV ` | an audio file: its GUID, u32 12, u16 the bank's number (0), u16 its sample in the FSB5 |
 | `IBSS`, `GBSS`, `MBSS`, `BEFX`, `MODS` | | buses, effects, modulators |
 
-❓ The event's other fields: u32 0x7FFFFFFF and u32 128 after the three GUIDs; then a byte 2n + 1 for n parameters
-before their GUIDs; the doppler scale as an f32 further on (100 by default, 175 on `wind`, 150 on `wheel`).
+✔ An array (in many chunks): a u16 of 2n + 1 for n elements, then, when n > 0, a u16 of each element's size and the
+elements. An empty array is the u16 1 alone.
+
+## Events
+
+✔ Checked field by field on the Tatuus (its 19 events, 62 wave instruments, 76 curves against the project), and read
+on all 178 car banks of the install. Offsets are from the chunk's payload.
+
+| Chunk | Fields |
+|---|---|
+| `EVTB` | +0 the event; +16 16 zero bytes; +32 its timeline; +48 its mixer input; +64 its master bus; +80 u32 0x7FFFFFFF; +84 u32 128; +88 u32 0; +92 a byte; +93 an array of its parameters' GUIDs (16 each) |
+| `PRMB` | +0 the parameter; +17 a byte, its kind (0 one the game sets, 1 distance, 2 the cone angle); +21 u16 its name's length; +23 the name (no end zero); then f32 its least, greatest and starting value; then an array of one GUID (its own) |
+| `PMLB` | a parameter sheet: +0 its GUID; +16 its parameter; +32 its event; +48 an array (24 each) of instruments placed on it: the instrument's GUID, f32 start, f32 length (in the parameter's units) |
+| `WAIB` | a wave instrument: +0 its GUID; +16 its audio file's (the `WAV ` chunk's) |
+| `MUIB`, `PLST` | a multi instrument: `MUIB` its GUID; `PLST` +0 u32 2, +4 u32 1, +8 an array (20 each) of its instruments, each a GUID and an f32 (1) |
+| `INST` | (123 bytes, in both) +16 f32 its volume (dB); +20 f32 its pitch (semitones); +24 u32 0xFFFFFFFF when it loops, 0 when it plays once; +33 f32 its trigger probability (%); +53 the parameter its pitch follows (zeros: none); +69 f32 that parameter's value at which it plays at its own pitch (1 when none); +83 the group bus it plays into; +115 f32 its start offset (% of its sample) |
+| `GBSB` | a group bus: +0 its GUID; +18 the bus it outputs to (another group or the event's master) |
+| `MBSB` | an event's master bus: +0 its GUID |
+| `BUS ` | (after a group's or master's) +5 two arrays (its effects, its panner), then u16 8 and f32 its volume (dB) |
+| `PROP` | (in an object's `LIST PRPS`) +0 u32 the property; +8 its value map; +24 an array of its curves' GUIDs |
+| `MAP ` | a value map: +0 its GUID; +16 an array (8 each) of pairs, f32 the curve's value and the property's |
+| `CURV` | a curve: +0 and +16 its GUID; +32 an array (16 each) of points: f32 position (the parameter's units), f32 value, f32 shape (0 straight), u32 0 |
+| `CTRL` | a controller: +0 its curve; +16 the object it moves (instrument or bus); +32 the parameter; +48 its curve again; +64 u32 the property |
+
+✔ The properties: 0 volume, 1 pitch, 4 an instrument's fade in or out (a share, 0 to 1), 1000 and up an effect's (a
+low-pass's cutoff). A curve's values are on a scale of its own, turned into the property's by its `PROP`'s map, straight
+between the pairs: volume from the fader's scale (-42 to 10) to dB (-80 to 10: -42 is -80 dB, silence, -20 is
+-20 dB); pitch from -1..1 to -24..24 semitones; a cutoff from 0..10 to 10..22,000 Hz; a fade one to one. Where an
+object has no `PROP` for a property its curve's values are the property's own. Before a curve's first point its value
+is the first's, after the last the last's.
+
+✔ The Tatuus's engine: the load and coast groups (`500ss load`, `500ss coast`, their exhausts) each have a volume
+curve on `throttle` (load: the fader's bottom at 0.1, 0.39 dB at 0.95); each recording sits along `rpms` over the
+range it covers, overlapping its neighbors, with fade curves where they overlap, plays at its own pitch at its `rpms`
+reference and loops; the limiter's recording fades in from 6260 to 6360 rpm.
+
+✔ 64 of the Tatuus's 66 buses have the project's volume; two event masters do not (one -2 dB where the project
+has 0, one 0 where it has -3), not explained.
+
+What open-ac does with these, not read from the files (`evaluate`):
+- An instrument placed on a sheet sounds while its parameter is in [start, start + length).
+- Its gain: its own volume, its group's and on to the master's, each with its volume curves, in dB; a fade multiplies;
+  a volume at the fader's bottom (-80 dB) silences whatever else adds.
+- Its playback rate: 2 to the power of its pitch in semitones over 12, times the followed parameter's value over its
+  reference value.
+- A curve's shape s bends the way from a point to the next: the share t of the way is raised to (1 + s) / (1 - s).
+
+❓ Not read yet: timelines (`TLNB`, `TRNS`: the instruments of events without a sheet, such as `horn` and
+`skid_int`), modulators (`MODU`: an envelope, random pitch), effects (`BEFF`, `PEFF`), the multi instrument's own
+instruments' volume and pitch (their samples are taken; one is chosen per play), `INST` +28 (1 when it loops), +73
+(0 on every instrument seen), +99 and +103 (2 or 3).
 
 ## Samples
 

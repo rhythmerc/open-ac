@@ -182,10 +182,10 @@ active one) and closes it again. `--ours-only` renders our side again against th
   mixer (no FMOD runtime). Every car bank of the install (178, mods included) holds 16-bit PCM: no decoder. A bank is
   a RIFF tree (`FEV `): events, timelines, parameter sheets, parameters, controllers and curves (automation), wave and
   multi instruments, the sample list, and the samples (`SND`, an FSB5). The steps:
-  1. The bank: the tree, the samples (rate, channels, loops), `GUIDs.txt`'s event paths (`event:/cars/<car>/...`).
+  1. ✔ The bank: the tree, the samples (rate, channels, loops), `GUIDs.txt`'s event paths (`event:/cars/<car>/...`).
      Facts in docs/formats/fmod_bank.md, each field found by matching the SDK's FMOD project (`sdk/audio`: the Tatuus
      FA01's events as written) against the stock `tatuusfa1.bank` built from it.
-  2. The events: instruments placed along a parameter (`rpms`), each pitched from its own reference rpm, volumes by
+  2. ✔ The events: instruments placed along a parameter (`rpms`), each pitched from its own reference rpm, volumes by
      curves on parameters (`throttle`: load and coast), loops, multi instruments.
   3. The mixer (SDL audio): voices resampled for pitch, looped, mixed; event instances fed by the physics (`rpms`,
      `throttle`, `speed`, `boost`, ...: the SDK's "Audio Pipeline" lists each event's parameters); `engine_int` in the
