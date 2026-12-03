@@ -123,7 +123,9 @@ int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& opt) {
                                                       SDL_GPU_SAMPLECOUNT_1, w, h);
     int status = 0;
     {
-        render::ForwardRenderer fr(*gpu, {format, depth_format, samples, srgb, Uint32(views)});
+        render::ShadowOptions shadows;
+        if (!opt.shadows) shadows.size = 0;
+        render::ForwardRenderer fr(*gpu, {format, depth_format, samples, srgb, Uint32(views)}, shadows);
         gr::GpuModel gm(*gpu, model);
         if (!fr.valid() || !gm.valid() || !depth || (msaa && !color_ms) || (!opt.shot.empty() && !shot_target)) {
             std::fprintf(stderr, "the renderer cannot start: %s\n", SDL_GetError());
@@ -172,6 +174,7 @@ int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& opt) {
                 const Uint64 t0 = SDL_GetTicksNS();
                 SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
                 render::ForwardRenderer::Stats stats;
+                fr.draw_shadows(cmd, items, both, light, &stats); // once for both eyes, whichever way they are drawn
                 for (int pass_eye = 0; pass_eye < (views == 2 ? 1 : 2); ++pass_eye) {
                     SDL_GPUColorTargetInfo ct{};
                     ct.texture = msaa ? color_ms : target;

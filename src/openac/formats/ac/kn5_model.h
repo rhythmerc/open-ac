@@ -4,6 +4,7 @@
 // model's frame, a primitive per material, the materials' diffuse pictures as textures.
 
 #include "openac/formats/ac/kn5.h"
+#include "openac/render/surface.h"
 #include "scene/model.h"
 
 #include <map>
@@ -19,8 +20,11 @@ struct Kn5ModelOptions {
     const std::map<std::string, Bytes>* replace = nullptr;
 };
 
-// `notes` gets a line for each part left out (skinned meshes, pictures that cannot be read).
-gt3r::scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std::string>& notes);
+// `notes` gets a line for each part left out (skinned meshes, pictures that cannot be read). `surfaces`, when given, gets
+// one entry per mesh of the model (its node's shadow flag and its material's detail pictures, which are then read into
+// the model's textures too; docs/formats/assetto_corsa.md "Materials").
+gt3r::scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std::string>& notes,
+                             std::vector<render::MeshSurface>* surfaces = nullptr);
 
 // The active nodes: a node and its children are taken while every node above them is active.
 std::vector<bool> active_nodes(const Kn5& m);

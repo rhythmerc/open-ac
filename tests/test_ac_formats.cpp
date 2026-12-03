@@ -10,6 +10,7 @@
 #include "openac/formats/ac/kn5_model.h"
 #include "openac/formats/ac/kn5_simplify.h"
 #include "openac/formats/ac/picture.h"
+#include "openac/formats/ac/track.h"
 
 #include "scene/model.h"
 
@@ -316,6 +317,61 @@ TEST(ac_model_for_the_renderer) {
     ac::Kn5ModelOptions opt;
     opt.take = &take;
     CHECK(ac::kn5_model(m, opt, notes).meshes.size() == 1);
+}
+
+TEST(ac_model_surfaces) {
+    // A ground of a multilayer material (a mask and four details), a box with a tiled detail and a post that casts no
+    // shadow.
+    ac::Kn5 m;
+    for (const char* name : {"base.dds", "mask.dds", "r.dds", "g.dds", "b.dds", "a.dds", "box.dds", "detail.dds"})
+        m.textures.push_back({name, dxt1(0xFFFF)});
+    auto value = [](float v) { return std::array<float, 4>{v, 0, 0, 0}; };
+    ac::Kn5::Material ground;
+    ground.shader = "ksMultilayer";
+    ground.values = {{"multR", value(0.5f)}, {"multG", value(0.2f)}, {"multB", value(1)}, {"multA", value(0)}, {"magicMult", value(1.2f)}};
+    ground.textures = {{"txDiffuse", "base.dds"}, {"txMask", "mask.dds"}, {"txDetailR", "r.dds"},
+                       {"txDetailG", "g.dds"},    {"txDetailB", "b.dds"},  {"txDetailA", "a.dds"}};
+    ac::Kn5::Material box;
+    box.shader = "ksPerPixelMultiMap";
+    box.values = {{"useDetail", value(1)}, {"detailUVMultiplier", value(6)}};
+    box.textures = {{"txDiffuse", "box.dds"}, {"txDetail", "detail.dds"}};
+    ac::Kn5::Material post;
+    post.shader = "ksPerPixelMultiMap"; // its detail not in use
+    post.values = {{"useDetail", value(0)}, {"detailUVMultiplier", value(6)}};
+    post.textures = {{"txDiffuse", "box.dds"}, {"txDetail", "detail.dds"}};
+    m.materials = {ground, box, post};
+    m.nodes.push_back({});
+    for (u32 k = 0; k < 3; ++k) {
+        ac::Kn5::Node n;
+        n.kind = ac::Kn5::Node::Mesh;
+        n.name = "mesh" + std::to_string(k);
+        n.parent = 0;
+        n.material = k;
+        n.casts_shadows = k != 2;
+        n.vertices = {{{0, 0, 0}, {0, 1, 0}, {0, 0}, {1, 0, 0}}, {{1, 0, 0}, {0, 1, 0}, {1, 0}, {1, 0, 0}}, {{0, 0, 1}, {0, 1, 0}, {0, 1}, {1, 0, 0}}};
+        n.indices = {0, 1, 2};
+        m.nodes.push_back(n);
+    }
+    std::vector<std::string> notes;
+    std::vector<render::MeshSurface> surfaces;
+    const gt3r::scene::Model s = ac::kn5_model(m, {}, notes, &surfaces);
+    CHECK(notes.empty() && s.meshes.size() == 3 && surfaces.size() == 3);
+    auto name = [&](int texture) { return texture >= 0 && size_t(texture) < s.textures.size() ? s.textures[size_t(texture)].name : std::string(); };
+    const render::MeshSurface& g = surfaces[0];
+    CHECK(g.casts_shadows && name(g.mask) == "mask.dds" && name(g.detail[0]) == "r.dds" && name(g.detail[3]) == "a.dds");
+    // multA 0: taken as 1.
+    CHECK(g.scale[0] == 0.5f && g.scale[1] == 0.2f && g.scale[2] == 1 && g.scale[3] == 1 && g.gain == 1.2f);
+    CHECK(surfaces[1].layered() && surfaces[1].mask < 0 && name(surfaces[1].detail[0]) == "detail.dds" && surfaces[1].scale[0] == 6);
+    CHECK(!surfaces[2].layered() && !surfaces[2].casts_shadows);
+    // Not asked for: the base pictures alone.
+    CHECK(ac::kn5_model(m, {}, notes).textures.size() == 2);
+}
+
+TEST(ac_track_sun) {
+    const auto sun = ac::sun_direction("[LIGHTING]\nSUN_PITCH_ANGLE=30\nSUN_HEADING_ANGLE=90\n");
+    CHECK(sun && std::fabs((*sun)[0] - std::sqrt(3.0f) / 2) < 1e-5f && std::fabs((*sun)[1] - 0.5f) < 1e-5f && std::fabs((*sun)[2]) < 1e-5f);
+    CHECK(!ac::sun_direction("[LIGHTING]\nSUN_PITCH_ANGLE=-25\nSUN_HEADING_ANGLE=30\n"));
+    CHECK(!ac::sun_direction("[LIGHTING]\nSUN_PITCH_ANGLE=35\n"));
 }
 
 TEST(ac_digital_instruments) {

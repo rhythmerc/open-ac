@@ -9,6 +9,7 @@
 //            [--report <seconds>]                        drive that long without a window, printing the car's state
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time; --shot writes both eyes
+//   --no-shadows                                         the sun casts no shadows (track scene and headset)
 
 #include "openac/formats/ac/acd.h"
 #include "openac/formats/ac/kn5.h"
@@ -39,7 +40,7 @@
 
 namespace {
 
-using namespace openac;
+namespace ac = openac::ac;
 namespace render = gt3r::render;
 
 std::string file_name(const std::string& path) {
@@ -114,6 +115,7 @@ int main(int argc, char** argv) {
         else if (a == "--frames" && i + 1 < argc) headset.frames = std::atoi(argv[++i]);
         else if (a == "--copies" && i + 1 < argc) headset.copies = std::atoi(argv[++i]);
         else if (a == "--gpu-time") headset.gpu_time = true;
+        else if (a == "--no-shadows") scene.shadows = headset.shadows = false;
         else if (a == "--shot" && i + 1 < argc) shot = argv[++i];
         else if (a == "--shot-frame" && i + 1 < argc) shot_frame = std::atoi(argv[++i]);
         else if (a == "--unpack" && i + 1 < argc) unpack_to = argv[++i];

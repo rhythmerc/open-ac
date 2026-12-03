@@ -52,6 +52,7 @@ std::string car_model_file(const std::string& folder) {
 // SUSP_xx (steers, rises) at one corner (0 LF, 1 RF, 2 LR, 3 RR), about the node's place.
 struct CarPart {
     gt3r::scene::Model model;
+    std::vector<render::MeshSurface> surfaces;
     gr::Vec3 pivot;
     int corner = 0;
     bool spins = false, rises = false;
@@ -61,6 +62,7 @@ struct Loaded {
     std::string name;
     std::vector<CarPart> parts;
     gt3r::scene::Model model;
+    std::vector<render::MeshSurface> surfaces;
     std::vector<ac::TrackPlace> places;
     std::array<float, 3> position{};
     std::vector<std::string> notes;
@@ -107,6 +109,13 @@ Loaded load_kn5(const std::string& path, std::array<float, 3> position, const st
         opt.max_picture = 4096;
         opt.replace = replace;
         std::vector<bool> body = ac::active_nodes(kn5);
+        // A track's places (AC_START_n, AC_PIT_n, ...) carry marker meshes: left out with whatever is under them.
+        std::vector<bool> marker(kn5.nodes.size(), false);
+        for (size_t i = 0; i < kn5.nodes.size(); ++i) {
+            marker[i] = kn5.nodes[i].name.rfind("AC_", 0) == 0 || (kn5.nodes[i].parent >= 0 && marker[size_t(kn5.nodes[i].parent)]);
+            if (marker[i]) body[i] = false;
+        }
+        opt.take = &body;
         if (car_parts) {
             static const char* corners[4] = {"LF", "RF", "LR", "RR"};
             for (int c = 0; c < 4; ++c)
@@ -122,7 +131,7 @@ Loaded load_kn5(const std::string& path, std::array<float, 3> position, const st
                     ac::Kn5ModelOptions part_opt = opt;
                     part_opt.take = &take;
                     CarPart p;
-                    p.model = ac::kn5_model(kn5, part_opt, l.notes);
+                    p.model = ac::kn5_model(kn5, part_opt, l.notes, &p.surfaces);
                     const std::array<float, 16> w = kn5.world(root);
                     p.pivot = {w[12], w[13], w[14]};
                     p.corner = c;
@@ -131,7 +140,7 @@ Loaded load_kn5(const std::string& path, std::array<float, 3> position, const st
                 }
             opt.take = &body;
         }
-        l.model = ac::kn5_model(kn5, opt, l.notes);
+        l.model = ac::kn5_model(kn5, opt, l.notes, &l.surfaces);
         if (surfaces) {
             l.collision = std::make_unique<sim::TrackCollision>(*surfaces);
             std::vector<std::string> unnamed;
@@ -307,21 +316,23 @@ int run_scene(const SceneOptions& opt) {
         SDL_GPUDevice* device = gpu->device();
         const SDL_GPUSampleCount samples = gpu->sample_count();
         const SDL_GPUTextureFormat depth_format = gpu->depth_format();
-        render::ForwardRenderer fr(*gpu, {gr::GpuContext::kColorFormat, depth_format, samples, false, 1});
+        render::ShadowOptions shadows;
+        if (!opt.shadows) shadows.size = 0;
+        render::ForwardRenderer fr(*gpu, {gr::GpuContext::kColorFormat, depth_format, samples, false, 1}, shadows);
         std::vector<std::unique_ptr<gr::GpuModel>> models;
         std::vector<render::ForwardRenderer::Item> items;
         for (const Loaded& l : track) {
             models.push_back(std::make_unique<gr::GpuModel>(*gpu, l.model));
-            items.push_back({models.back().get(), gr::translate({l.position[0], l.position[1], l.position[2]})});
+            items.push_back({models.back().get(), gr::translate({l.position[0], l.position[1], l.position[2]}), &l.surfaces});
         }
         size_t car_item = SIZE_MAX;
         if (car) {
             models.push_back(std::make_unique<gr::GpuModel>(*gpu, car->model));
             car_item = items.size();
-            items.push_back({models.back().get(), car_at});
+            items.push_back({models.back().get(), car_at, &car->surfaces});
             for (const CarPart& p : car->parts) {
                 models.push_back(std::make_unique<gr::GpuModel>(*gpu, p.model));
-                items.push_back({models.back().get(), car_at});
+                items.push_back({models.back().get(), car_at, &p.surfaces});
             }
         }
         SDL_Gamepad* pad = nullptr;
@@ -359,6 +370,7 @@ int run_scene(const SceneOptions& opt) {
         render::Lighting light;
         light.sun_strength = 2.2f;
         light.ambient = {0.55f, 0.62f, 0.72f};
+        if (const auto sun = layout ? ac::track_sun(*layout) : std::nullopt) light.sun = {(*sun)[0], (*sun)[1], (*sun)[2]};
 
         for (int frame = 0;; ++frame) {
             bool quit = false;
@@ -491,6 +503,8 @@ int run_scene(const SceneOptions& opt) {
             views.view_proj[0] = gr::perspective(0.95f, float(w) / float(h), 0.1f, 20000.0f) * gr::look_at(eye, look, {0, 1, 0});
             views.eye[0] = eye;
             SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
+            render::ForwardRenderer::Stats stats;
+            fr.draw_shadows(cmd, items, views, light, &stats);
             SDL_GPUColorTargetInfo ct{};
             ct.texture = color_ms ? color_ms : resolve;
             ct.load_op = SDL_GPU_LOADOP_CLEAR;
@@ -505,13 +519,14 @@ int run_scene(const SceneOptions& opt) {
             depth_target.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
             depth_target.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
             SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &depth_target);
-            render::ForwardRenderer::Stats stats;
             if (pass) {
                 fr.draw(cmd, pass, items, views, light, &stats);
                 SDL_EndGPURenderPass(pass);
             }
             SDL_SubmitGPUCommandBuffer(cmd);
-            if (frame == 0) std::printf("frame: %d meshes, %d draws, %d culled\n", stats.meshes, stats.draws, stats.culled);
+            if (frame == 0)
+                std::printf("frame: %d meshes, %d draws, %d culled; shadows %d draws, %d culled\n", stats.meshes, stats.draws, stats.culled,
+                            stats.shadow_draws, stats.shadow_culled);
 
             SDL_SetRenderTarget(r, nullptr);
             SDL_RenderTexture(r, frame_tex, nullptr, nullptr);

@@ -15,6 +15,7 @@ struct HeadsetOptions {
     int frames = 0;         // quit after this many drawn frames (0: until the headset's session ends)
     int copies = 1;         // the model drawn this many times (a heavier scene)
     bool gpu_time = false;  // every 10th frame waits for the GPU and times its work (stalls that frame)
+    bool shadows = true;    // the sun's shadows (their maps drawn once a frame for both eyes)
     std::string shot;       // a PNG of both eyes side by side, drawn at frame `shot_frame` (into a texture of our own)
     int shot_frame = 60;
 };

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 
 namespace openac::ac {
 
@@ -70,6 +71,21 @@ std::optional<TrackLayout> track_layout(const std::string& root, const std::stri
     }
     if (t.models.empty()) return std::nullopt;
     return t;
+}
+
+std::optional<std::array<float, 3>> sun_direction(std::string_view lighting_ini) {
+    const AcIni ini = AcIni::parse(lighting_ini);
+    const auto pitch = ini.number("LIGHTING", "SUN_PITCH_ANGLE"), heading = ini.number("LIGHTING", "SUN_HEADING_ANGLE");
+    if (!pitch || !heading || *pitch <= 0) return std::nullopt;
+    // The heading turns from +Z towards +X (our reading: docs/formats/assetto_corsa.md "Tracks").
+    constexpr float kDeg = 3.14159265f / 180.0f;
+    const float p = *pitch * kDeg, h = *heading * kDeg;
+    return std::array<float, 3>{std::cos(p) * std::sin(h), std::sin(p), std::cos(p) * std::cos(h)};
+}
+
+std::optional<std::array<float, 3>> track_sun(const TrackLayout& layout) {
+    const auto text = read_text(layout.data_dir() + "/lighting.ini");
+    return text ? sun_direction(*text) : std::nullopt;
 }
 
 std::vector<TrackPlace> track_places(const Kn5& model) {
