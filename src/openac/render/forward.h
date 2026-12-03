@@ -3,13 +3,17 @@
 // materials' detail pictures, render/surface.h), lit by one sun (diffuse and specular) and an ambient light with each
 // material's own weights (scene::Material: ambient, diffuse, specular, shininess, emission), into one view or into a
 // headset's two eyes in one pass (multiview: SDL_BeginGPURenderPassWithViews, a target of two layers). Meshes outside
-// every view are skipped; blended meshes are drawn after the opaque ones, farthest first. Depth is reversed (the
-// engine's render::frustum): clear it to 0.
+// every view are skipped. Opaque meshes are drawn first, nearest first and with a shader that never discards (so the GPU
+// rejects hidden pixels before shading them), then alpha-tested ones, nearest first, then blended ones, farthest first.
+// Depth is reversed (the engine's render::frustum): clear it to 0.
 //
-// The sun casts shadows from cascaded shadow maps: up to three layers of one depth texture, each covering a slice of the
-// views' distance (a sphere around the slice of every view, so both eyes share them), drawn once a frame by
-// draw_shadows() from the meshes that cast shadows (MeshSurface::casts_shadows; alpha-tested ones cut out by their
-// picture's alpha, blended ones none) and sampled with 3 x 3 filtered comparisons.
+// The sun casts shadows from shadow maps, layers of one depth texture sampled with four filtered comparisons:
+// - the track's (items that do not move): up to three cascades, each a square around the eyes reaching its distance
+//   (both eyes share them), placed on a grid of a quarter of that distance: a cascade is drawn again only when the eyes
+//   cross into another cell of its grid (or the sun moves), at most one in a frame, not every frame;
+// - the moving items' (the car): one more layer around them alone, drawn every frame.
+// Meshes cast shadows by MeshSurface::casts_shadows; alpha-tested ones cut out by their picture's alpha, blended ones
+// none.
 
 #include "openac/render/surface.h"
 
@@ -41,7 +45,7 @@ struct Lighting {
 struct ShadowOptions {
     int size = 2048;                        // each cascade's map, texels a side; 0: no shadows
     int cascades = 3;                       // 1 .. 3
-    float distance[3] = {12, 45, 160};      // each cascade's far end, metres from the eye (the last: where they end)
+    float distance[3] = {12, 45, 160};      // each cascade's reach, metres around the eyes (the last: where shadows end)
 };
 
 class ForwardRenderer {
@@ -57,7 +61,7 @@ public:
     ~ForwardRenderer();
     ForwardRenderer(const ForwardRenderer&) = delete;
     ForwardRenderer& operator=(const ForwardRenderer&) = delete;
-    bool valid() const { return opaque_ && blended_ && shadow_texture_ && shadow_sampler_; }
+    bool valid() const { return opaque_ && cutout_ && blended_ && shadow_texture_ && shadow_sampler_; }
     bool shadows() const { return shadow_opaque_ != nullptr; }
 
     // A model and where it stands.
@@ -65,20 +69,24 @@ public:
         const gr::GpuModel* model = nullptr;
         gr::Mat4 placement; // object -> world
         const std::vector<MeshSurface>* surfaces = nullptr; // one per mesh of the model; null: plain, all cast shadows
+        bool moves = false; // its shadow drawn every frame into the moving items' map (else into the track's cascades)
     };
     struct Stats {
         int meshes = 0, draws = 0, culled = 0;
         int shadow_draws = 0, shadow_culled = 0; // over every cascade
     };
-    // The sun's shadow maps for these views (a headset's two eyes at once), each cascade in a pass of its own: once a
+    // The sun's shadow maps for these views (a headset's two eyes at once), each layer in a pass of its own: once a
     // frame, before the passes draw() draws into. draw() samples the maps the last call drew; none before the first.
     void draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light,
                       Stats* stats = nullptr);
     // Into an open pass on a target like the constructor's (`views.count` its view count).
     void draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
               const Lighting& light, Stats* stats = nullptr);
+    // The track's cascades drawn again at the next draw_shadows (its items changed).
+    void invalidate_shadows() { for (bool& d : shadow_frame_.drawn) d = false; }
 
 private:
+    enum Kind { Opaque, Cutout, Blended };
     struct Queued {
         const Item* item;
         const gr::GpuModel::MeshInfo* mesh;
@@ -86,9 +94,17 @@ private:
         float distance;
         int index; // the mesh's in its model (Item::surfaces)
     };
-    void draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Queued& q, bool blend, const Views& views,
+    void draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Queued& q, Kind kind, const Views& views,
                    const Lighting& light, Stats* stats);
     void create_shadow_resources();
+    // One layer's map: the items that move (or those that do not), in a square of half-size `half` across the sun at
+    // (cx, cy) in its frame (right, up), from depth `top` along the sun's direction l down `range` metres.
+    struct ShadowBox {
+        gr::Vec3 right, up, l;
+        float cx, cy, half, top, range;
+    };
+    void draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, int layer, const ShadowBox& box, bool moving,
+                           Stats* stats);
 
     gr::GpuContext& ctx_;
     Target target_;
@@ -99,13 +115,19 @@ private:
     SDL_GPUGraphicsPipeline* shadow_opaque_ = nullptr;
     SDL_GPUGraphicsPipeline* shadow_cutout_ = nullptr;
     struct ShadowFrame {
-        int cascades = 0; // drawn by the last draw_shadows (0: none yet)
-        gr::Mat4 view_proj[3];
-        float texel[3] = {};
+        int cascades = 0;     // the track's cascades drawn (0: none yet)
+        int moving = -1;      // the moving items' layer this frame (-1: none)
+        gr::Mat4 view_proj[4];
+        float texel[4] = {};
+        bool drawn[3] = {};   // the track's cascade holds the items for cell[i]
+        long long cell[3][3] = {};
+        int next = 0;         // the cascade first in turn to be drawn again
+        gr::Vec3 sun;
     } shadow_frame_;
-    SDL_GPUGraphicsPipeline* opaque_ = nullptr;  // depth written; alpha test by the uniforms
+    SDL_GPUGraphicsPipeline* opaque_ = nullptr;  // depth written, nothing discarded
+    SDL_GPUGraphicsPipeline* cutout_ = nullptr;  // depth written; alpha test by the uniforms
     SDL_GPUGraphicsPipeline* blended_ = nullptr; // alpha blended, depth tested, not written
-    std::vector<Queued> opaque_queue_, blended_queue_;
+    std::vector<Queued> queue_[3]; // by Kind
 };
 
 } // namespace openac::render

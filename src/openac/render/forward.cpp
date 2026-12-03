@@ -1,6 +1,7 @@
 #include "openac/render/forward.h"
 
 #include "openac/render/shaders/generated/forward_frag.h"
+#include "openac/render/shaders/generated/forward_frag_cutout.h"
 #include "openac/render/shaders/generated/forward_vert.h"
 #include "openac/render/shaders/generated/forward_vert_multiview.h"
 #include "openac/render/shaders/generated/shadow_frag.h"
@@ -36,9 +37,10 @@ struct FragmentUniforms {
 };
 
 struct ShadowUniforms {
-    float view_proj[3][16];
+    float view_proj[4][16];
     float texel[4];
     float shadow[4];
+    float moving[4];
 };
 
 struct ShadowVertexUniforms {
@@ -48,13 +50,6 @@ struct ShadowVertexUniforms {
 
 // Towards the sun, metres: how far past a cascade's sphere its map takes casters in (a tall stand's shadow falls far).
 constexpr float kCasterReach = 150.0f;
-
-// inverse(view_proj) applied to a clip-space point (x, y, z, 1), divided by w.
-gr::Vec3 unproject(const gr::Mat4& inv, float x, float y, float z) {
-    float r[4];
-    for (int k = 0; k < 4; ++k) r[k] = inv.at(k, 0) * x + inv.at(k, 1) * y + inv.at(k, 2) * z + inv.at(k, 3);
-    return {r[0] / r[3], r[1] / r[3], r[2] / r[3]};
-}
 
 // The six planes of a world -> clip matrix with reversed depth (a, b, c, d: inside where a x + b y + c z + d >= 0).
 struct Planes {
@@ -95,9 +90,10 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     SDL_GPUShader* vs = mv ? ctx.create_shader(spirv(shaders::forward_vert_multiview_spv, sizeof(shaders::forward_vert_multiview_spv)), true, 0, 1)
                            : ctx.create_shader(spirv(shaders::forward_vert_spv, sizeof(shaders::forward_vert_spv)), true, 0, 1);
     SDL_GPUShader* fs = ctx.create_shader(spirv(shaders::forward_frag_spv, sizeof(shaders::forward_frag_spv)), false, 7, 2);
-    if (!vs || !fs) {
-        if (vs) SDL_ReleaseGPUShader(ctx.device(), vs);
-        if (fs) SDL_ReleaseGPUShader(ctx.device(), fs);
+    SDL_GPUShader* fs_cut = ctx.create_shader(spirv(shaders::forward_frag_cutout_spv, sizeof(shaders::forward_frag_cutout_spv)), false, 7, 2);
+    if (!vs || !fs || !fs_cut) {
+        for (SDL_GPUShader* sh : {vs, fs, fs_cut})
+            if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
         return;
     }
     SDL_GPUVertexBufferDescription vb{};
@@ -110,7 +106,8 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
         {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, Uint32(offsetof(gt3r::scene::Vertex, uv))},
         {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, Uint32(offsetof(gt3r::scene::Vertex, color))},
     };
-    for (bool blend : {false, true}) {
+    for (Kind kind : {Opaque, Cutout, Blended}) {
+        const bool blend = kind == Blended;
         SDL_GPUColorTargetDescription color{};
         color.format = target.color;
         if (blend) {
@@ -124,7 +121,7 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
         }
         SDL_GPUGraphicsPipelineCreateInfo pi{};
         pi.vertex_shader = vs;
-        pi.fragment_shader = fs;
+        pi.fragment_shader = kind == Opaque ? fs : fs_cut;
         pi.vertex_input_state.vertex_buffer_descriptions = &vb;
         pi.vertex_input_state.num_vertex_buffers = 1;
         pi.vertex_input_state.vertex_attributes = attrs;
@@ -152,15 +149,14 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
         SDL_GPUGraphicsPipeline* p = SDL_CreateGPUGraphicsPipeline(ctx.device(), &pi);
         if (pi.props) SDL_DestroyProperties(pi.props);
         if (!p) LOG_WARN("forward renderer: pipeline: %s", SDL_GetError());
-        (blend ? blended_ : opaque_) = p;
+        (kind == Opaque ? opaque_ : kind == Cutout ? cutout_ : blended_) = p;
     }
-    SDL_ReleaseGPUShader(ctx.device(), vs);
-    SDL_ReleaseGPUShader(ctx.device(), fs);
+    for (SDL_GPUShader* sh : {vs, fs, fs_cut}) SDL_ReleaseGPUShader(ctx.device(), sh);
 }
 
 ForwardRenderer::~ForwardRenderer() {
     SDL_GPUDevice* d = ctx_.device();
-    for (SDL_GPUGraphicsPipeline* p : {opaque_, blended_, shadow_opaque_, shadow_cutout_})
+    for (SDL_GPUGraphicsPipeline* p : {opaque_, cutout_, blended_, shadow_opaque_, shadow_cutout_})
         if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
     if (shadow_texture_) SDL_ReleaseGPUTexture(d, shadow_texture_);
     if (shadow_sampler_) SDL_ReleaseGPUSampler(d, shadow_sampler_);
@@ -178,7 +174,7 @@ void ForwardRenderer::create_shadow_resources() {
     ci.format = shadow_format_;
     ci.usage = usage;
     ci.width = ci.height = on ? Uint32(shadow_options_.size) : 1;
-    ci.layer_count_or_depth = on ? Uint32(shadow_options_.cascades) : 1;
+    ci.layer_count_or_depth = on ? Uint32(shadow_options_.cascades + 1) : 1; // and the moving items' layer
     ci.num_levels = 1;
     ci.sample_count = SDL_GPU_SAMPLECOUNT_1;
     shadow_texture_ = SDL_CreateGPUTexture(device, &ci);
@@ -241,121 +237,146 @@ void ForwardRenderer::create_shadow_resources() {
 
 void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light,
                                    Stats* stats) {
-    shadow_frame_.cascades = 0;
-    if (!shadows()) return;
-    const int nviews = views.count > 1 ? 2 : 1;
-    const int size = shadow_options_.size;
-    // Each view's near-plane corners and its forward axis: a slice of the view from depth a to b has its corners
-    // along the rays from the eye through these.
-    gr::Vec3 corner[2][4], forward[2];
-    for (int v = 0; v < nviews; ++v) {
-        const gr::Mat4 inv = gr::inverse(views.view_proj[v]);
-        const Planes planes(views.view_proj[v]);
-        forward[v] = gr::normalize({planes.p[5][0], planes.p[5][1], planes.p[5][2]}); // the near plane's inside: ahead
-        for (int k = 0; k < 4; ++k) corner[v][k] = unproject(inv, (k & 1) ? 1.0f : -1.0f, (k & 2) ? 1.0f : -1.0f, 1.0f);
+    shadow_frame_.moving = -1;
+    if (!shadows()) {
+        shadow_frame_.cascades = 0;
+        return;
     }
+    const int size = shadow_options_.size;
+    const gr::Vec3 eye = views.count > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
     const gr::Vec3 l = gr::normalize(light.sun);
+    if (gr::length(l - shadow_frame_.sun) > 1e-5f) invalidate_shadows();
+    shadow_frame_.sun = l;
     const gr::Vec3 right = gr::normalize(gr::cross(std::fabs(l.y) > 0.99f ? gr::Vec3{0, 0, 1} : gr::Vec3{0, 1, 0}, l));
     const gr::Vec3 up = gr::cross(l, right);
-    float near = 0;
-    for (int i = 0; i < shadow_options_.cascades; ++i) {
-        const float far = shadow_options_.distance[i];
-        // The sphere around the slice [near, far] of every view.
-        gr::Vec3 pts[16];
-        int n = 0;
-        gr::Vec3 centre{};
-        for (int v = 0; v < nviews; ++v)
-            for (int k = 0; k < 4; ++k) {
-                const gr::Vec3 ray = corner[v][k] - views.eye[v];
-                const float depth = std::max(gr::dot(ray, forward[v]), 1e-6f);
-                for (float d : {std::max(near, depth), far}) {
-                    pts[n] = views.eye[v] + ray * (d / depth);
-                    centre = centre + pts[n++];
-                }
-            }
-        centre = centre * (1.0f / float(n));
-        float radius = 0;
-        for (int k = 0; k < n; ++k) radius = std::max(radius, gr::length(pts[k] - centre));
-        radius = std::ceil(radius * 4.0f) / 4.0f; // steady from frame to frame while the view only turns
-        near = far;
-        // The map's frame: across it `right` and `up`, its depth along -l; the centre moved by whole texels so the
-        // map's texels stay where they are on the ground as the view moves.
-        const float texel = 2.0f * radius / float(size);
-        const float cx = std::floor(gr::dot(centre, right) / texel) * texel, cy = std::floor(gr::dot(centre, up) / texel) * texel;
-        const float top = gr::dot(centre, l) + radius + kCasterReach, range = 2.0f * radius + kCasterReach;
+    // The map's matrix for a box: across it `right` and `up`, its depth along -l.
+    auto matrix = [&](const ShadowBox& b) {
         gr::Mat4 m;
         m.m.fill(0);
-        const gr::Vec3 rows[3] = {right * (1.0f / radius), up * (1.0f / radius), l * (-1.0f / range)};
-        const float offsets[3] = {-cx / radius, -cy / radius, top / range};
-        for (int r = 0; r < 3; ++r) {
-            m.at(r, 0) = rows[r].x, m.at(r, 1) = rows[r].y, m.at(r, 2) = rows[r].z, m.at(r, 3) = offsets[r];
-        }
+        const gr::Vec3 rows[3] = {right * (1.0f / b.half), up * (1.0f / b.half), l * (-1.0f / b.range)};
+        const float offsets[3] = {-b.cx / b.half, -b.cy / b.half, b.top / b.range};
+        for (int r = 0; r < 3; ++r) m.at(r, 0) = rows[r].x, m.at(r, 1) = rows[r].y, m.at(r, 2) = rows[r].z, m.at(r, 3) = offsets[r];
         m.at(3, 3) = 1;
-        shadow_frame_.view_proj[i] = m;
-        shadow_frame_.texel[i] = texel;
-
-        SDL_GPUDepthStencilTargetInfo dt{};
-        dt.texture = shadow_texture_;
-        dt.layer = Uint8(i);
-        dt.clear_depth = 1;
-        dt.load_op = SDL_GPU_LOADOP_CLEAR;
-        dt.store_op = SDL_GPU_STOREOP_STORE;
-        dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
-        dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-        SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, nullptr, 0, &dt);
-        if (!pass) {
-            LOG_WARN("forward renderer: shadow pass: %s", SDL_GetError());
-            return;
+        return m;
+    };
+    // The track's cascades: a square around the eyes' cell of a grid a quarter of its reach, its half-size the reach and
+    // a cell, so the eyes' whole reach stays inside while they are in that cell. Drawn when they move to another cell, at
+    // most one a frame once all are drawn (the next in turn): until it is, the eyes are a cell's width from its old square's
+    // edge at most, and a point outside it takes the next cascade.
+    const bool all_drawn = std::all_of(shadow_frame_.drawn, shadow_frame_.drawn + shadow_options_.cascades, [](bool d) { return d; });
+    bool drew = false;
+    for (int n = 0; n < shadow_options_.cascades; ++n) {
+        const int i = (shadow_frame_.next + n) % shadow_options_.cascades;
+        const float reach = shadow_options_.distance[i], step = reach * 0.25f;
+        const long long cell[3] = {(long long)std::floor(gr::dot(eye, right) / step), (long long)std::floor(gr::dot(eye, up) / step),
+                                   (long long)std::floor(gr::dot(eye, l) / step)};
+        if (shadow_frame_.drawn[i] && std::equal(cell, cell + 3, shadow_frame_.cell[i])) continue;
+        if (all_drawn && drew) continue;
+        drew = true;
+        shadow_frame_.next = (i + 1) % shadow_options_.cascades;
+        ShadowBox b{right, up, l, (float(cell[0]) + 0.5f) * step, (float(cell[1]) + 0.5f) * step, reach + step, 0, 0};
+        b.top = (float(cell[2]) + 0.5f) * step + b.half + kCasterReach;
+        b.range = 2.0f * b.half + kCasterReach;
+        shadow_frame_.view_proj[i] = matrix(b);
+        shadow_frame_.texel[i] = 2.0f * b.half / float(size);
+        draw_shadow_layer(cmd, items, i, b, false, stats);
+        std::copy(cell, cell + 3, shadow_frame_.cell[i]);
+        shadow_frame_.drawn[i] = true;
+    }
+    shadow_frame_.cascades = shadow_options_.cascades;
+    // The moving items: a square around them reaching as far as their shadows fall (by the sun's height), whole texels
+    // from frame to frame.
+    gr::Vec3 lo{1e30f, 1e30f, 1e30f}, hi{-1e30f, -1e30f, -1e30f};
+    bool any = false;
+    for (const Item& item : items) {
+        if (!item.moves || !item.model || !item.model->valid()) continue;
+        for (const gr::GpuModel::MeshInfo& mesh : item.model->meshes()) {
+            if (mesh.lod != 0) continue;
+            const gr::Vec3 c = (item.placement * mesh.transform).transform_point(mesh.center);
+            lo = {std::min(lo.x, c.x - mesh.radius), std::min(lo.y, c.y - mesh.radius), std::min(lo.z, c.z - mesh.radius)};
+            hi = {std::max(hi.x, c.x + mesh.radius), std::max(hi.y, c.y + mesh.radius), std::max(hi.z, c.z + mesh.radius)};
+            any = true;
         }
-        for (bool cutout : {false, true}) {
-            SDL_BindGPUGraphicsPipeline(pass, cutout ? shadow_cutout_ : shadow_opaque_);
-            for (const Item& item : items) {
-                if (!item.model || !item.model->valid()) continue;
-                const SDL_GPUBufferBinding vbuf{item.model->vertex_buffer(), 0};
-                SDL_BindGPUVertexBuffers(pass, 0, &vbuf, 1);
-                const SDL_GPUBufferBinding ibuf{item.model->index_buffer(), 0};
-                SDL_BindGPUIndexBuffer(pass, &ibuf, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-                const auto& meshes = item.model->meshes();
-                const auto& textures = item.model->textures();
-                for (size_t mi = 0; mi < meshes.size(); ++mi) {
-                    const gr::GpuModel::MeshInfo& mesh = meshes[mi];
-                    if (mesh.lod != 0) continue;
-                    if (item.surfaces && mi < item.surfaces->size() && !(*item.surfaces)[mi].casts_shadows) continue;
-                    bool any = false;
-                    for (const gt3r::scene::Primitive& p : mesh.primitives)
-                        any = any || (!(p.flags & gt3r::scene::kAlphaBlend) && ((p.flags & gt3r::scene::kAlphaTest) != 0) == cutout);
-                    if (!any) continue;
-                    const gr::Mat4 world = item.placement * mesh.transform;
-                    const gr::Vec3 c = world.transform_point(mesh.center);
-                    const float x = std::fabs(gr::dot(c, right) - cx), y = std::fabs(gr::dot(c, up) - cy), z = top - gr::dot(c, l);
-                    if (x > radius + mesh.radius || y > radius + mesh.radius || z < -mesh.radius || z > range + mesh.radius) {
-                        if (stats && !cutout) ++stats->shadow_culled;
+    }
+    if (!any) return;
+    const gr::Vec3 centre = (lo + hi) * 0.5f;
+    const float radius = gr::length(hi - lo) * 0.5f;
+    const float spread = std::min(radius * std::sqrt(std::max(1.0f - l.y * l.y, 0.0f)) / std::max(l.y, 0.2f), 3.0f * radius);
+    ShadowBox b{right, up, l, 0, 0, radius + spread, 0, 0};
+    const float texel = 2.0f * b.half / float(size);
+    b.cx = std::floor(gr::dot(centre, right) / texel) * texel, b.cy = std::floor(gr::dot(centre, up) / texel) * texel;
+    b.top = gr::dot(centre, l) + radius + 1.0f;
+    b.range = 2.0f * b.half + 2.0f;
+    const int layer = shadow_options_.cascades;
+    shadow_frame_.view_proj[layer] = matrix(b);
+    shadow_frame_.texel[layer] = texel;
+    draw_shadow_layer(cmd, items, layer, b, true, stats);
+    shadow_frame_.moving = layer;
+}
+
+void ForwardRenderer::draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, int layer, const ShadowBox& b,
+                                        bool moving, Stats* stats) {
+    gr::Mat4 m = shadow_frame_.view_proj[layer];
+    SDL_GPUDepthStencilTargetInfo dt{};
+    dt.texture = shadow_texture_;
+    dt.layer = Uint8(layer);
+    dt.clear_depth = 1;
+    dt.load_op = SDL_GPU_LOADOP_CLEAR;
+    dt.store_op = SDL_GPU_STOREOP_STORE;
+    dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+    dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, nullptr, 0, &dt);
+    if (!pass) {
+        LOG_WARN("forward renderer: shadow pass: %s", SDL_GetError());
+        return;
+    }
+    for (bool cutout : {false, true}) {
+        SDL_BindGPUGraphicsPipeline(pass, cutout ? shadow_cutout_ : shadow_opaque_);
+        for (const Item& item : items) {
+            if (item.moves != moving || !item.model || !item.model->valid()) continue;
+            const SDL_GPUBufferBinding vbuf{item.model->vertex_buffer(), 0};
+            SDL_BindGPUVertexBuffers(pass, 0, &vbuf, 1);
+            const SDL_GPUBufferBinding ibuf{item.model->index_buffer(), 0};
+            SDL_BindGPUIndexBuffer(pass, &ibuf, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            const auto& meshes = item.model->meshes();
+            const auto& textures = item.model->textures();
+            for (size_t mi = 0; mi < meshes.size(); ++mi) {
+                const gr::GpuModel::MeshInfo& mesh = meshes[mi];
+                if (mesh.lod != 0) continue;
+                if (item.surfaces && mi < item.surfaces->size() && !(*item.surfaces)[mi].casts_shadows) continue;
+                bool any = false;
+                for (const gt3r::scene::Primitive& p : mesh.primitives)
+                    any = any || (!(p.flags & gt3r::scene::kAlphaBlend) && ((p.flags & gt3r::scene::kAlphaTest) != 0) == cutout);
+                if (!any) continue;
+                const gr::Mat4 world = item.placement * mesh.transform;
+                const gr::Vec3 c = world.transform_point(mesh.center);
+                const float x = std::fabs(gr::dot(c, b.right) - b.cx), y = std::fabs(gr::dot(c, b.up) - b.cy), z = b.top - gr::dot(c, b.l);
+                if (x > b.half + mesh.radius || y > b.half + mesh.radius || z < -mesh.radius || z > b.range + mesh.radius) {
+                    if (stats && !cutout) ++stats->shadow_culled;
+                    continue;
+                }
+                ShadowVertexUniforms vu{};
+                for (int k = 0; k < 16; ++k) vu.light_vp[k] = m.m[size_t(k)], vu.model[k] = world.m[size_t(k)];
+                SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
+                for (const gt3r::scene::Primitive& p : mesh.primitives) {
+                    if ((p.flags & gt3r::scene::kAlphaBlend) || ((p.flags & gt3r::scene::kAlphaTest) != 0) != cutout || !p.index_count)
                         continue;
+                    if (cutout) {
+                        const bool textured = p.texture >= 0 && size_t(p.texture) < textures.size() && textures[size_t(p.texture)].texture;
+                        const gr::GpuModel::TextureInfo* t = textured ? &textures[size_t(p.texture)] : nullptr;
+                        const SDL_GPUTextureSamplerBinding tb{t ? t->texture : ctx_.white_texture(),
+                                                              ctx_.sampler(t && t->clamp_u, t && t->clamp_v, t && t->no_mips)};
+                        SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+                        const float ref[4] = {p.alpha_ref >= 0 ? p.alpha_ref : 0.5f, 0, 0, 0};
+                        SDL_PushGPUFragmentUniformData(cmd, 0, ref, sizeof(ref));
                     }
-                    ShadowVertexUniforms vu{};
-                    for (int k = 0; k < 16; ++k) vu.light_vp[k] = m.m[size_t(k)], vu.model[k] = world.m[size_t(k)];
-                    SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
-                    for (const gt3r::scene::Primitive& p : mesh.primitives) {
-                        if ((p.flags & gt3r::scene::kAlphaBlend) || ((p.flags & gt3r::scene::kAlphaTest) != 0) != cutout || !p.index_count)
-                            continue;
-                        if (cutout) {
-                            const bool textured = p.texture >= 0 && size_t(p.texture) < textures.size() && textures[size_t(p.texture)].texture;
-                            const gr::GpuModel::TextureInfo* t = textured ? &textures[size_t(p.texture)] : nullptr;
-                            const SDL_GPUTextureSamplerBinding tb{t ? t->texture : ctx_.white_texture(),
-                                                                  ctx_.sampler(t && t->clamp_u, t && t->clamp_v, t && t->no_mips)};
-                            SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
-                            const float ref[4] = {p.alpha_ref >= 0 ? p.alpha_ref : 0.5f, 0, 0, 0};
-                            SDL_PushGPUFragmentUniformData(cmd, 0, ref, sizeof(ref));
-                        }
-                        SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, mesh.index_offset + p.first_index, mesh.vertex_offset, 0);
-                        if (stats) ++stats->shadow_draws;
-                    }
+                    SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, mesh.index_offset + p.first_index, mesh.vertex_offset, 0);
+                    if (stats) ++stats->shadow_draws;
                 }
             }
         }
-        SDL_EndGPURenderPass(pass);
-        shadow_frame_.cascades = i + 1;
     }
+    SDL_EndGPURenderPass(pass);
 }
 
 void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
@@ -364,8 +385,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
     const int nviews = views.count > 1 ? 2 : 1;
     const Planes planes[2] = {Planes(views.view_proj[0]), Planes(views.view_proj[nviews - 1])};
     const gr::Vec3 centre = nviews > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
-    opaque_queue_.clear();
-    blended_queue_.clear();
+    for (auto& q : queue_) q.clear();
     for (const Item& item : items) {
         if (!item.model || !item.model->valid()) continue;
         for (const gr::GpuModel::MeshInfo& mesh : item.model->meshes()) {
@@ -378,17 +398,21 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
                 if (stats) ++stats->culled;
                 continue;
             }
-            bool opaque = false, blended = false;
+            bool has[3] = {};
             for (const gt3r::scene::Primitive& p : mesh.primitives)
-                ((p.flags & gt3r::scene::kAlphaBlend) ? blended : opaque) = true;
-            const Queued q{&item, &mesh, world, gr::length(c - centre), int(&mesh - item.model->meshes().data())};
-            if (opaque) opaque_queue_.push_back(q);
-            if (blended) blended_queue_.push_back(q);
+                has[(p.flags & gt3r::scene::kAlphaBlend) ? Blended : (p.flags & gt3r::scene::kAlphaTest) ? Cutout : Opaque] = true;
+            // The distance to the mesh's nearest point (its sphere's), for the order.
+            const Queued q{&item, &mesh, world, std::max(gr::length(c - centre) - mesh.radius, 0.0f), int(&mesh - item.model->meshes().data())};
+            for (int k = 0; k < 3; ++k)
+                if (has[k]) queue_[k].push_back(q);
         }
     }
-    std::sort(blended_queue_.begin(), blended_queue_.end(), [](const Queued& a, const Queued& b) { return a.distance > b.distance; });
+    auto nearest_first = [](const Queued& a, const Queued& b) { return a.distance < b.distance; };
+    std::sort(queue_[Opaque].begin(), queue_[Opaque].end(), nearest_first);
+    std::sort(queue_[Cutout].begin(), queue_[Cutout].end(), nearest_first);
+    std::sort(queue_[Blended].begin(), queue_[Blended].end(), [](const Queued& a, const Queued& b) { return a.distance > b.distance; });
     ShadowUniforms su{};
-    for (int i = 0; i < shadow_frame_.cascades; ++i) {
+    for (int i = 0; i < 4; ++i) {
         for (int k = 0; k < 16; ++k) su.view_proj[i][k] = shadow_frame_.view_proj[i].m[size_t(k)];
         su.texel[i] = shadow_frame_.texel[i];
     }
@@ -396,14 +420,14 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
     su.shadow[0] = float(shadow_frame_.cascades);
     su.shadow[1] = 1.0f / float(std::max(shadow_options_.size, 1));
     su.shadow[2] = reach * 0.85f, su.shadow[3] = reach;
+    su.moving[0] = float(shadow_frame_.moving);
     SDL_PushGPUFragmentUniformData(cmd, 1, &su, sizeof(su));
     const SDL_GPUTextureSamplerBinding shadow_binding{shadow_texture_, shadow_sampler_};
-    const gr::GpuModel* bound = nullptr;
-    for (bool blend : {false, true}) {
-        SDL_BindGPUGraphicsPipeline(pass, blend ? blended_ : opaque_);
+    for (Kind kind : {Opaque, Cutout, Blended}) {
+        SDL_BindGPUGraphicsPipeline(pass, kind == Opaque ? opaque_ : kind == Cutout ? cutout_ : blended_);
         SDL_BindGPUFragmentSamplers(pass, 6, &shadow_binding, 1);
-        bound = nullptr; // (rebinding after a pipeline change keeps the buffers' state obvious)
-        for (const Queued& q : blend ? blended_queue_ : opaque_queue_) {
+        const gr::GpuModel* bound = nullptr; // (rebinding after a pipeline change keeps the buffers' state obvious)
+        for (const Queued& q : queue_[kind]) {
             if (q.item->model != bound) {
                 bound = q.item->model;
                 const SDL_GPUBufferBinding vbuf{bound->vertex_buffer(), 0};
@@ -411,13 +435,14 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
                 const SDL_GPUBufferBinding ibuf{bound->index_buffer(), 0};
                 SDL_BindGPUIndexBuffer(pass, &ibuf, SDL_GPU_INDEXELEMENTSIZE_32BIT);
             }
-            draw_mesh(cmd, pass, q, blend, views, light, stats);
+            draw_mesh(cmd, pass, q, kind, views, light, stats);
         }
     }
 }
 
-void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Queued& q, bool blend, const Views& views,
+void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Queued& q, Kind kind, const Views& views,
                                 const Lighting& light, Stats* stats) {
+    const bool blend = kind == Blended;
     VertexUniforms vu{};
     for (int v = 0; v < 2; ++v) {
         const int src = views.count > 1 ? v : 0;
@@ -439,7 +464,8 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
     const MeshSurface* surface = surfaces && size_t(q.index) < surfaces->size() ? &(*surfaces)[size_t(q.index)] : nullptr;
     if (surface && !surface->layered()) surface = nullptr;
     for (const gt3r::scene::Primitive& p : q.mesh->primitives) {
-        if (((p.flags & gt3r::scene::kAlphaBlend) != 0) != blend || p.index_count == 0) continue;
+        const Kind k = (p.flags & gt3r::scene::kAlphaBlend) ? Blended : (p.flags & gt3r::scene::kAlphaTest) ? Cutout : Opaque;
+        if (k != kind || p.index_count == 0) continue;
         SDL_GPUTextureSamplerBinding tb[6];
         tb[0] = binding(p.texture, false);
         tb[1] = binding(surface ? surface->mask : -1, false);

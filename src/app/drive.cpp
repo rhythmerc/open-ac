@@ -286,18 +286,18 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
 
 bool Drive::upload(gr::GpuContext& gpu) {
     release_gpu();
-    auto add = [&](gt3r::scene::Model& m, const gr::Mat4& at, const std::vector<render::MeshSurface>* s) {
+    auto add = [&](gt3r::scene::Model& m, const gr::Mat4& at, const std::vector<render::MeshSurface>* s, bool moves = false) {
         gpu_models_.push_back(std::make_unique<gr::GpuModel>(gpu, m));
         m = gt3r::scene::Model{}; // on the GPU now
-        items_.push_back({gpu_models_.back().get(), at, s});
+        items_.push_back({gpu_models_.back().get(), at, s, moves});
         return gpu_models_.back()->valid();
     };
     bool ok = true;
     for (auto& l : track_) ok = add(l->model, gr::translate({l->position[0], l->position[1], l->position[2]}), &l->surfaces) && ok;
     if (car_) {
         car_item_ = items_.size();
-        ok = add(car_->model, car_at_, &car_->surfaces) && ok;
-        for (CarPart& p : car_->parts) ok = add(p.model, car_at_, &p.surfaces) && ok;
+        ok = add(car_->model, car_at_, &car_->surfaces, true) && ok;
+        for (CarPart& p : car_->parts) ok = add(p.model, car_at_, &p.surfaces, true) && ok;
         place_parts();
     }
     return ok;

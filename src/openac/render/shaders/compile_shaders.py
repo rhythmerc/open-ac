@@ -14,7 +14,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 OUT = HERE / "generated"
 # (name, source, preprocessor definitions)
 SHADERS = [("forward_vert", "forward.vert", []), ("forward_vert_multiview", "forward.vert", ["MULTIVIEW"]),
-           ("forward_frag", "forward.frag", []), ("shadow_vert", "shadow.vert", []), ("shadow_frag", "shadow.frag", []),
+           ("forward_frag", "forward.frag", []), ("forward_frag_cutout", "forward.frag", ["CUTOUT"]),
+           ("shadow_vert", "shadow.vert", []), ("shadow_frag", "shadow.frag", []),
            ("shadow_frag_cutout", "shadow.frag", ["CUTOUT"])]
 
 
