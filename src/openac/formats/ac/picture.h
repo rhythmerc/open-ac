@@ -1,7 +1,7 @@
 #pragma once
 
 // The pictures of Assetto Corsa's models and skins: DDS (DXT1, DXT3, DXT5, ATI1/BC4, ATI2/BC5 and uncompressed 32 and
-// 24 bit), PNG, JPEG and TGA, decoded to RGBA. docs/formats/assetto_corsa.md "Pictures".
+// 24 bit), PNG, JPEG, TGA and BMP, decoded to RGBA. docs/formats/assetto_corsa.md "Pictures".
 
 #include "openac/base/types.h"
 

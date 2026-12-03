@@ -430,17 +430,44 @@ TEST(ac_digital_instruments) {
     CHECK(in.size() == 2);
     CHECK(in[0].input == "rpm" && in[0].lamps.size() == 2 && in[0].lamps[0].first == "TAG_RPM_0" &&
           in[0].lamps[0].second == 1000 && in[0].lamps[1].second == 4000);
-    CHECK(in[1].input == "speed_kmh" && in[1].digits == 3 && in[1].parent == "DISPLAY_DATA" && in[1].align == 0);
+    CHECK(in[1].input == "speed_kmh" && in[1].layouts.size() == 3 && in[1].parent == "DISPLAY_DATA" && in[1].align == 0);
     bool time_noted = false;
     for (const std::string& n : notes) time_noted = time_noted || n.find("TIME") != std::string::npos;
     CHECK(time_noted);
-    // A readout of 3 places: 13 glyphs for each place of 1, 2 and 3 characters.
-    const gt3r::scene::Model r = ac::readout_model(in[1], ByteSpan(gt3r::font_data::kBody, gt3r::font_data::kBody_size), {0, 0, 0},
-                                                   {1, 0, 0}, {0, 1, 0});
-    size_t prims = 0;
-    for (const auto& m : r.meshes) prims += m.primitives.size();
-    CHECK(prims == size_t(ac::kReadoutGlyphCount) * 6 && r.meshes.size() == prims);
-    CHECK(ac::readout_mesh(3, 2, 12) == r.meshes.size() - 1 && r.meshes[ac::readout_mesh(2, 1, 0)].name == in[1].name + "_2_1_0");
+    // A font of 95 characters, each 10 of a 950 x 20 picture's columns: a character half the line's height wide.
+    std::string spans;
+    for (int k = 0; k < 95; ++k) spans += std::to_string(k / 95.0) + "\n";
+    ac::Picture strip;
+    strip.width = 950, strip.height = 20, strip.rgba.assign(950 * 20, 0xffffffffu);
+    const ac::ReadoutFont font = ac::read_readout_font(spans, strip);
+    CHECK(font.u.size() == 95 && std::fabs(font.width('7') - 0.01f / 0.95f) < 1e-6f && font.width('\x7f') == 0);
+    // Speed, centred, a line 0.02 m high: the digits of 1, 2 and 3 places; "74" from -0.01 to 0.01, standing on 0.
+    ac::Instrument speed = in[1];
+    speed.size = 0.02f;
+    const ac::Readout r = ac::readout_model(speed, font, {0, 0, 0}, {1, 0, 0}, {0, 1, 0});
+    CHECK(r.model.meshes.size() == 60 && r.first.size() == 3 && r.first[1].size() == 2 && r.first[1][1] == 20);
+    const auto& seven = r.model.meshes[size_t(r.first[1][0] + 7)].vertices;
+    CHECK(seven.size() == 4 && std::fabs(seven[0].pos[0] + 0.01f) < 1e-5f && std::fabs(seven[0].pos[1] - 0.02f) < 1e-6f &&
+          std::fabs(seven[1].pos[1]) < 1e-6f && std::fabs(seven[2].pos[0]) < 1e-5f);
+    CHECK(ac::readout_text(speed, 74.4) == "74" && ac::readout_text(speed, 1234) == "234");
+    std::vector<char> shown(r.model.meshes.size(), 0);
+    CHECK(ac::readout_show(speed, r.first, "74", shown) && shown[size_t(r.first[1][0] + 7)] && shown[size_t(r.first[1][1] + 4)]);
+    CHECK(std::count(shown.begin(), shown.end(), 1) == 2 && !ac::readout_show(speed, r.first, "7a", shown));
+    // A fuel readout, a gear, an [LED_n] and a fixed text.
+    const auto more = ac::read_digital_instruments(
+        ac::AcIni::parse("[LED_0]\nOBJECT_NAME=SHIFT\nRPM_SWITCH=6000\nBLINK_SWITCH=6500\nBLINK_HZ=4\n"
+                         "[ITEM_0]\nPARENT=D\nTYPE=FUEL\nDECIMALS=1\nPOSTFIX=L\nFONT=f\n[ITEM_1]\nPARENT=D\nTYPE=GEAR\n"
+                         "[ITEM_2]\nPARENT=D\nTYPE=PLACE_HOLDER\nTEXT=km/h\n[ITEM_3]\nPARENT=D\nTYPE=PLACE_HOLDER\n"),
+        notes);
+    CHECK(more.size() == 4 && more[0].lamps.size() == 1 && more[0].lamps[0].second == 6000 && more[0].blink_from == 6500 &&
+          more[0].blink_hz == 4);
+    CHECK(more[1].font == "f" && ac::readout_text(more[1], 30) == "30.0L" && ac::readout_text(more[1], 2.04) == "2.0L");
+    CHECK(more[1].layouts.size() == 3 && more[1].layouts[1] == std::string("\x01\x01.\x01L"));
+    CHECK(ac::readout_text(more[2], -1) == "R" && ac::readout_text(more[2], 0) == "N" && ac::readout_text(more[2], 3) == "3");
+    CHECK(more[3].input.empty() && ac::readout_text(more[3], 0) == "km/h");
+    // The UI's own font in the same form.
+    const ac::ReadoutFont ui = ac::readout_font_from_ttf(ByteSpan(gt3r::font_data::kBody, gt3r::font_data::kBody_size));
+    CHECK(ui.u.size() == 95 && ui.strip.height == 64 && ui.width('0') > 0 && ui.width('0') < ui.width('W'));
 }
 
 TEST(ac_analog_instruments) {

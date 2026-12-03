@@ -5,9 +5,9 @@
 // The car's moving parts follow its physics: WHEEL_xx (spins, steers, rises with the suspension), DISC_xx (spins,
 // steers), SUSP_xx (steers, rises), and the steering wheel (STEER_HR, STEER_LR: turned about the node's own z axis,
 // the steering column, by the input times STEER_LOCK). The cabin's instruments: needles (analog_instruments.ini, each
-// ARROW_ node turned about its own z axis), lamps lit from their values on and readouts written on DISPLAY_DATA
-// (digital_instruments.ini); those under STEER_HR turn with the wheel. The driver's eyes are car.ini's [GRAPHICS]
-// DRIVEREYES, in the model's frame.
+// ARROW_ node turned about its own z axis), lamps lit from their values on and readouts written on DISPLAY_DATA in
+// the game's fonts (digital_instruments.ini, content/fonts); those under STEER_HR turn with the wheel. The driver's
+// eyes are car.ini's [GRAPHICS] DRIVEREYES, in the model's frame.
 
 #include "openac/formats/ac/track.h"
 #include "openac/render/forward.h"

@@ -93,6 +93,7 @@ size_t picture_bytes(const gt3r::scene::Model& m) {
 struct CarGauges {
     std::vector<ac::Needle> needles;
     std::vector<ac::Instrument> instruments;
+    std::map<std::string, ac::ReadoutFont> fonts; // the readouts' fonts by name (content/fonts)
 };
 
 struct Drive::CarPart {
@@ -107,6 +108,7 @@ struct Drive::CarPart {
     float lamp_from = 0;     // a lamp: lit from this value on
     bool on_wheel = false;   // under the steering wheel (STEER_HR): turns with it
     std::vector<char> shown; // a readout: its glyphs drawn now (one per mesh)
+    std::vector<std::vector<int>> readout_first; // a readout's first mesh per layout and place (ac::Readout::first)
 };
 
 struct Drive::Loaded {
@@ -199,8 +201,18 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
                 const ac::Instrument& in = l->gauges.instruments[g];
                 for (const auto& [name, from] : in.lamps)
                     for (const int root : named(name))
-                        if (Part* p = split(root, Part::Lamp, 0)) p->gauge = int(g), p->lamp_from = from, p->on_wheel = on_wheel(root);
-                if (in.digits <= 0) continue;
+                        if (Part* p = split(root, Part::Lamp, 0)) {
+                            p->gauge = int(g), p->lamp_from = from, p->on_wheel = on_wheel(root);
+                            if (!in.led) continue;
+                            // An LED: its own emissive and diffuse.
+                            for (gt3r::scene::Mesh& mesh : p->model.meshes)
+                                for (gt3r::scene::Primitive& pr : mesh.primitives)
+                                    for (size_t k = 0; k < 3; ++k) {
+                                        pr.material.emission[k] = in.emissive[k];
+                                        if (in.diffuse >= 0) pr.material.diffuse[k] = in.diffuse;
+                                    }
+                        }
+                if (in.layouts.empty()) continue;
                 const int parent = kn5.find(in.parent);
                 if (parent < 0) {
                     l->notes.push_back("instrument " + in.name + ": no node " + in.parent + " to write on");
@@ -214,10 +226,13 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
                     right[k] = -w[k], up[k] = w[4 + k];
                 }
                 const gr::Vec3 r = gr::normalize({right[0], right[1], right[2]}), u = gr::normalize({up[0], up[1], up[2]});
+                const auto font = l->gauges.fonts.find(in.font);
+                ac::Readout readout = ac::readout_model(in, font != l->gauges.fonts.end() ? font->second : l->gauges.fonts[""], origin,
+                                                        {r.x, r.y, r.z}, {u.x, u.y, u.z});
+                if (readout.model.meshes.empty()) continue;
                 Part p;
-                p.model = ac::readout_model(in, gt3r::ByteSpan(gt3r::font_data::kBody, gt3r::font_data::kBody_size), origin,
-                                            {r.x, r.y, r.z}, {u.x, u.y, u.z});
-                if (p.model.meshes.empty()) continue;
+                p.model = std::move(readout.model);
+                p.readout_first = std::move(readout.first);
                 p.kind = Part::Readout, p.gauge = int(g), p.on_wheel = on_wheel(parent);
                 p.shown.assign(p.model.meshes.size(), 0);
                 l->parts.push_back(std::move(p));
@@ -354,6 +369,30 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
                 gauges.needles = ac::read_analog_instruments(ac::AcIni::parse(a->second), *files, notes);
             if (const auto dg = files->find("digital_instruments.ini"); dg != files->end())
                 gauges.instruments = ac::read_digital_instruments(ac::AcIni::parse(dg->second), notes);
+            // The readouts' fonts: content/fonts/<FONT>.txt and its picture, beside the cars' folder; the UI's own font for
+            // one the game does not have.
+            gauges.fonts[""] = ac::readout_font_from_ttf(gt3r::ByteSpan(gt3r::font_data::kBody, gt3r::font_data::kBody_size));
+            const std::string fonts = (std::filesystem::path(opt.car) / ".." / ".." / "fonts").lexically_normal().string();
+            for (const ac::Instrument& in : gauges.instruments) {
+                if (in.layouts.empty() || in.font.empty() || gauges.fonts.count(in.font)) continue;
+                std::string lower = in.font;
+                for (char& c : lower) c = char(std::tolower(static_cast<unsigned char>(c)));
+                std::optional<gt3r::Bytes> text, picture;
+                for (const std::string& name : {in.font, lower}) {
+                    if (!text) text = gt3r::read_host_file(fonts + "/" + name + ".txt");
+                    for (const char* ext : {".png", ".bmp", ".PNG", ".BMP"})
+                        if (!picture) picture = gt3r::read_host_file(fonts + "/" + name + ext);
+                }
+                if (!text || !picture) {
+                    notes.push_back("no font " + in.font + " in " + fonts + ": the UI's font instead");
+                    continue;
+                }
+                try {
+                    gauges.fonts[in.font] = ac::read_readout_font(std::string(text->begin(), text->end()), ac::decode_picture(*picture));
+                } catch (const std::exception& e) {
+                    notes.push_back("font " + in.font + ": " + e.what());
+                }
+            }
             for (const std::string& n : notes) std::printf("note: instruments: %s\n", n.c_str());
             if (const auto c = files->find("car.ini"); c != files->end()) d->fuel_l_ = ac::AcIni::parse(c->second).number("FUEL", "FUEL", 0);
         }
@@ -596,24 +635,17 @@ void Drive::place_parts() {
         if (p.kind == CarPart::Lamp) {
             at = base;
             const ac::Instrument& in = car_->gauges.instruments[size_t(p.gauge)];
-            item.hidden = !sim_ || gauge_value(in.input) < p.lamp_from;
+            const double v = gauge_value(in.input);
+            // Lit from its value on; an [LED_n]'s blinking (half of each period lit) from its blink value on.
+            const bool blinking = in.blink_hz > 0 && v >= in.blink_from && std::fmod(sim_time_ * in.blink_hz, 1.0) >= 0.5;
+            item.hidden = !sim_ || v < p.lamp_from || blinking;
             continue;
         }
         if (p.kind == CarPart::Readout) {
             at = base;
-            // The value as text: a gear as R, N, 1, ...; a number whole, its last places if it has more than the readout.
             const ac::Instrument& in = car_->gauges.instruments[size_t(p.gauge)];
-            const double v = gauge_value(in.input);
-            std::string text = in.input == "gear" ? (v < 0 ? "R" : v == 0 ? "N" : std::to_string(int(v)))
-                                                  : std::to_string(std::max(0, int(std::lround(v))));
-            if (int(text.size()) > in.digits) text = text.substr(text.size() - size_t(in.digits));
-            std::fill(p.shown.begin(), p.shown.end(), 0);
-            const int places = int(text.size());
-            for (int k = 0; k < places && sim_; ++k) {
-                const char* g = std::strchr(ac::kReadoutGlyphs, text[size_t(k)]);
-                const size_t m = g ? ac::readout_mesh(places, k, int(g - ac::kReadoutGlyphs)) : p.shown.size();
-                if (m < p.shown.size()) p.shown[m] = 1;
-            }
+            const std::string text = sim_ || in.input.empty() ? ac::readout_text(in, gauge_value(in.input)) : std::string();
+            ac::readout_show(in, p.readout_first, text, p.shown);
             continue;
         }
         if (!sim_) {

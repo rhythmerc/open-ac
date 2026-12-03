@@ -221,10 +221,29 @@ Nodes of the cabin's model that light up by the car's state, and texts written o
 - **`[WATER_TEMP_n]`**: a bar of `LED_COUNT` nodes `PREFIX` + 0 ..; lamp k is shown from `START_TEMP` + k (`END_TEMP` -
   `START_TEMP`) / count degrees on.
 - **`[FUEL_n]`**: together one bar; node `OBJECT_NAME` shown from `FUEL_SWITCH` litres in the tank on.
-- **`[ITEM_n]`**: a text of `TYPE` `SPEED` (`UNITS` `KMH` or `MPH`, 3 places), `RPM` (5) or `GEAR` (`R`, `N`, `1` ..);
-  other types are noted. Written on node `PARENT`'s face (its x–y plane, read from its -z side, the text along its -x),
-  its middle height at `POSITION` in that node's frame, digits `SIZE` m high, `COLOR` (0..255) self-lit, aligned by
-  `ALIGN` (`LEFT`, `CENTER`, `RIGHT`; `LEFT` when not given) to that place, each place as wide as the widest digit.
+- **`[LED_n]`**: node `OBJECT_NAME` shown from `RPM_SWITCH` rpm on, its material's emissive `EMISSIVE` (a colour) and
+  diffuse `DIFFUSE` while lit; from `BLINK_SWITCH` rpm on it blinks `BLINK_HZ` times a second (0: not). Over the
+  stock cars' 540 sections, every one has all six keys; `BLINK_SWITCH` is above `RPM_SWITCH` in 523.
+- **`[ITEM_n]`**: a text of `TYPE` `SPEED` (`UNITS` `KMH` or `MPH`, 3 places), `RPM` (5), `GEAR` (`R`, `N`, `1` ..),
+  `FUEL` (the litres with `DECIMALS` places after the point, 3 before at most, between `PREFIX` and `POSTFIX`) or
+  `PLACE_HOLDER` (its `TEXT`, fixed); other types are noted. Written on node `PARENT`'s face (its x–y plane, read from
+  its -z side, the text along its -x) in the font `FONT`, the font's line `SIZE` m high, standing on `POSITION` in that
+  node's frame (the line's bottom there), `COLOR` (0..255) self-lit, starting at, centered on or ending at that place
+  as `ALIGN` says (`LEFT`, `CENTER`, `RIGHT`; `LEFT` when not given).
+
+Fonts (`read_readout_font`): `content/fonts/<FONT>.txt` and a picture of the same name (`.png`; three are `.bmp`).
+The picture is one row of characters, white on black (alpha 255 throughout); the text file holds one number per
+character from the space to `~` (95; one font has 96), each the share of the picture's width where that character
+starts, the next number where it ends. A character is drawn as wide as its share of the picture, the picture's height
+being the line's `SIZE`; the ink is where the picture is bright. On `e92_big` (4096 x 64) the digits fill rows 8 to 42
+of 64 and are 28 pixels wide. The stock cars use 33 fonts, all present; in each, the ten digits are one width (one
+font's differ by a pixel). A font the game lacks: open-ac draws its own UI font instead.
+
+✔ Checked against the game's cabin view at rest (the Tatuus FA1's wheel display, the BMW M4's cluster): with the line
+`SIZE` high standing on `POSITION` and the text's width from the font, the gear, rpm, speed and fuel texts fall where
+the game draws them, within 2 pixels at about 2000 pixels a metre. On the Tatuus, `GEAR` (`SIZE` 0.025, at y 0.05)
+and `RPM` (0.015, at y 0.0485) differ in their tops by 0.0103 m, as measured. The fuel's text is `30.0L` there
+(`DECIMALS` 1, `POSTFIX` L).
 
 ✔ On the car checked: the bars name `TAG_RPM_0` .. `18` (`END_INDEX` 19 names one more than the model has),
 `TAG_WATER_0` .. `32` (of 34) and the nine `TAG_FUEL_n`; its `[ITEM_0]` speed is centered on `DISPLAY_DATA`, 0.014 m
@@ -235,8 +254,9 @@ A readout whose node is under `STEER_HR`, and any lamp or needle there, turns wi
 In open-ac the fuel gauges read the tank as `car.ini` `[FUEL] FUEL` fills it (none is used yet) and the water gauges
 90 °C: the physics has no temperatures.
 
-Not read: `analog_instruments.ini`'s `USE_BAR` and `REFRESH`, `digital_instruments.ini`'s `[LED_n]` and
-`[DIGITAL_n]` sections (noted), the texts' `FONT`, `INTENSITY` and `VERSION`.
+Not read: `analog_instruments.ini`'s `USE_BAR` and `REFRESH`, `digital_instruments.ini`'s `[DIGITAL_n]` sections
+(noted), the texts' `INTENSITY` and `VERSION`; items of the other types (`CLOCK`, `AMBIENT_TEMP`, lap times,
+pressures, ...).
 
 ## Tracks
 

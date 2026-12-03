@@ -432,6 +432,9 @@ int main(int argc, char** argv) {
                                 mt.alpha_tested ? ", alpha tested" : "");
                     if (const auto t = mt.textures.find("txDiffuse"); t != mt.textures.end()) std::printf(" %s", t->second.c_str());
                     if (n.lod_in != 0 || n.lod_out != 0) std::printf(", drawn %.0f..%.0f m", double(n.lod_in), double(n.lod_out));
+                    if (!n.visible) std::printf(", not visible");
+                    if (!n.renderable) std::printf(", not renderable");
+                    if (n.layer != 0) std::printf(", layer %u", n.layer);
                 }
                 std::printf("\n");
             }
