@@ -174,9 +174,9 @@ std::vector<std::string> android_arguments() {
     return {"open-ac", "--xr", "--track", track, "--car", car, "--max-picture", "2048"};
 }
 
-// The drive the headset's settings panel started, into args.txt for the next start: its lines but those that choose a
-// drive (each with its value), then the chosen drive's.
-static void remember_drive(const openac::app::DriveOptions& d) {
+// The drive and settings the headset's settings panel left, into args.txt for the next start: its lines but those that
+// choose them (each with its value), then the chosen ones.
+static void remember_drive(const openac::app::DriveOptions& d, const openac::app::HeadsetOptions& h) {
     const char* ext = SDL_GetAndroidExternalStoragePath();
     const std::string file = std::string(ext ? ext : ".") + "/args.txt";
     std::vector<std::string> lines;
@@ -194,13 +194,16 @@ static void remember_drive(const openac::app::DriveOptions& d) {
     } else {
         lines = {"--xr", "--max-picture", "2048"};
     }
-    static const char* const drive_keys[] = {"--track", "--layout", "--car", "--skin", "--weather", "--time", "--sun-angle", "--lighting"};
+    static const char* const valued[] = {"--track",   "--layout", "--car",     "--skin",   "--weather",       "--time",
+                                         "--sun-angle", "--lighting", "--refresh", "--eye-scale", "--wheel-degrees"};
+    static const char* const flags[] = {"--space-warp", "--no-hud"};
     std::vector<std::string> out;
     for (size_t i = 0; i < lines.size(); ++i) {
-        if (std::find(std::begin(drive_keys), std::end(drive_keys), lines[i]) != std::end(drive_keys)) {
+        if (std::find(std::begin(valued), std::end(valued), lines[i]) != std::end(valued)) {
             ++i; // and its value
             continue;
         }
+        if (std::find(std::begin(flags), std::end(flags), lines[i]) != std::end(flags)) continue;
         out.push_back(lines[i]);
     }
     auto add = [&](const char* key, const std::string& value) {
@@ -211,6 +214,13 @@ static void remember_drive(const openac::app::DriveOptions& d) {
     std::snprintf(angle, sizeof angle, "%g", double(d.sun_angle));
     add("--sun-angle", angle);
     if (d.linear_lighting) add("--lighting", "linear");
+    add("--refresh", std::to_string(h.refresh_hz));
+    char scale[32];
+    std::snprintf(scale, sizeof scale, "%g", double(h.eye_scale));
+    add("--eye-scale", scale);
+    add("--wheel-degrees", std::to_string(h.wheel_degrees));
+    if (h.space_warp) out.push_back("--space-warp");
+    if (!h.hud) out.push_back("--no-hud");
     std::string text;
     for (const std::string& l : out) text += l + "\n";
     if (!gt3r::write_host_file(file, gt3r::ByteSpan(reinterpret_cast<const gt3r::u8*>(text.data()), text.size())))
@@ -231,6 +241,7 @@ static int menu_shot(const openac::app::DriveOptions& d, const std::string& out)
         openac::app::HeadsetMenu menu(r, d);
         openac::app::HeadsetMenu::Live live;
         live.refresh_hz = 72, live.refresh_rates = {72, 80, 90, 96, 100, 120, 144, 180, 200, 207}; // (a Quest 3's)
+        live.eye_width = 1680, live.eye_height = 1760, live.car_wheel_degrees = 240; // (a Quest 3's eyes; a small lock)
         for (int i = 0; i < 3; ++i) { // (the first frames lay it out)
             SDL_SetRenderDrawColor(r, 90, 100, 110, 255);
             SDL_RenderClear(r);
@@ -438,6 +449,7 @@ int main(int argc, char** argv) {
             scene.sun_angle = openac::ac::sun_angle_at(float(hh) + float(mm) / 60.0f);
         } else if (a == "--sun-angle" && i + 1 < argc) scene.sun_angle = float(std::atof(argv[++i]));
         else if (a == "--lighting" && i + 1 < argc) scene.linear_lighting = std::string(argv[++i]) == "linear";
+        else if (a == "--cloud-seed" && i + 1 < argc) scene.cloud_seed = unsigned(std::strtoul(argv[++i], nullptr, 10));
         else if (a == "--throttle" && i + 1 < argc) scene.throttle = std::atof(argv[++i]);
         else if (a == "--steer" && i + 1 < argc) scene.steer = std::atof(argv[++i]);
         else if (a == "--report" && i + 1 < argc) scene.report = std::atof(argv[++i]);
@@ -481,6 +493,7 @@ int main(int argc, char** argv) {
         openac::app::DriveOptions d;
         d.track = scene.track, d.layout = scene.layout, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide;
         d.weather = scene.weather, d.sun_angle = scene.sun_angle, d.linear_lighting = scene.linear_lighting;
+        d.cloud_seed = scene.cloud_seed;
         d.max_picture = max_picture;
         if (!menu_shot_out.empty()) return menu_shot(d, menu_shot_out);
         if (!xr) return openac::app::run_scene(scene);

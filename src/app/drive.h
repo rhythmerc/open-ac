@@ -52,6 +52,9 @@ struct DriveOptions {
     float sun_angle = -48; // the race's time of day as race.ini's SUN_ANGLE (16 degrees an hour, 0 at 13:00): 10:00
     // Lit in linear light (render::Lighting::linear) instead of display space as AC draws.
     bool linear_lighting = false;
+    // The clouds' layout (ac::cloud_places' seed): 0, a new one each time a drive is read, as AC lays them out anew
+    // each time it starts; else the same one for the same number.
+    unsigned cloud_seed = 0;
     int max_picture = 4096; // pictures larger than this are halved until they fit
 };
 
@@ -73,6 +76,8 @@ public:
     // returns once they let go), degrees; 0 (the default): the car's STEER_LOCK. The headset sets the motion wheel's
     // range, so the wheel in the car turns as the hands do. The stick and keys turn it by the car's STEER_LOCK.
     void set_wheel_lock(float degrees) { wheel_lock_ = degrees; }
+    // The car's own steering lock (STEER_LOCK): degrees each way; 0 without a car.
+    float steer_lock() const;
     // The car at rest on its place again.
     void reset();
 

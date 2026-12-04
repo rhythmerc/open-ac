@@ -9,7 +9,8 @@
 //   do). A small panel over the dashboard (the debug HUD)
 //   shows the speed, gear and rpm and the frame's times; the times are logged every 5 seconds. The left controller's
 //   menu button opens the settings panel (headset_menu.h), the drive paused while it shows: its Restart reads the
-//   drive it was given while this one stays in view, then drives it.
+//   drive it was given while this one stays in view, then drives it; with a new resolution it starts the headset's
+//   session again too (the drive read again).
 
 #include "scene/model.h"
 
@@ -35,15 +36,16 @@ struct HeadsetOptions {
     bool sound = true;      // the car's sounds, heard from the head
     int refresh_hz = 72;    // the display's refresh, when the headset offers it (72, 80, 90, 120)
     float eye_scale = 1.0f; // the eyes' resolution, of the headset's recommended size (0.7 .. 1.3)
-    int wheel_degrees = 360; // the motion wheel: the hands' turn from full left to full right (90 .. 900)
+    int wheel_degrees = 360; // the motion wheel: the hands' turn from full left to full right (90 .. 900), at most the
+                             // car's own (twice its STEER_LOCK)
     int foveation = 0;      // 0..3: fewer pixels shaded towards the eyes' edges, when the headset has it (multiview)
     bool space_warp = false; // half the refresh, the headset making the frames between from motion and depth (multiview)
     std::string shot;       // a PNG of both eyes side by side, drawn at frame `shot_frame` (into a texture of our own)
     int shot_frame = 60;
     double throttle = 0, steer = 0; // the drive's held inputs (for checks)
-    // After the settings panel's Restart has started a drive: what was chosen (the Quest app writes it into args.txt,
-    // for the next start).
-    std::function<void(const DriveOptions&)> remember;
+    // When the settings panel's choices change (a drive started, the panel closed): the drive and these options (the
+    // Quest app writes them into args.txt, for the next start).
+    std::function<void(const DriveOptions&, const HeadsetOptions&)> remember;
 };
 
 // 0 on success; 1 when no headset or no device.

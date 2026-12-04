@@ -27,6 +27,7 @@ int run_scene(const SceneOptions& opt) {
     dopt.track = opt.track, dopt.layout = opt.layout, dopt.car = opt.car, dopt.skin = opt.skin, dopt.place = opt.place, dopt.glide = opt.glide;
     dopt.weather = opt.weather;
     dopt.sun_angle = opt.sun_angle;
+    dopt.cloud_seed = opt.cloud_seed;
     dopt.linear_lighting = opt.linear_lighting;
     std::unique_ptr<Drive> drive = Drive::load(dopt);
     if (!drive) return 1;

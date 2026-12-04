@@ -330,7 +330,7 @@ namespace {
 
 // A weather's clouds: the game's cloud pictures (`folder`: content/texture/clouds, cloud1C.dds, cloud2C.dds and on
 // while there are more; each at most 1024 texels a side) on its quads (ac::cloud_places). None without pictures.
-render::Clouds load_clouds(const ac::Weather& w, const std::string& folder) {
+render::Clouds load_clouds(const ac::Weather& w, const std::string& folder, unsigned seed) {
     render::Clouds out;
     for (int n = 1;; ++n) {
         const auto file = gt3r::read_host_file(folder + "/cloud" + std::to_string(n) + "C.dds");
@@ -347,7 +347,7 @@ render::Clouds load_clouds(const ac::Weather& w, const std::string& folder) {
         std::printf("note: no cloud pictures in %s: a clear sky\n", folder.c_str());
         return out;
     }
-    for (const ac::CloudPlace& p : ac::cloud_places(w.clouds, int(out.pictures.size()))) {
+    for (const ac::CloudPlace& p : ac::cloud_places(w.clouds, int(out.pictures.size()), seed)) {
         const gr::Vec3 c{p.centre[0], p.centre[1], p.centre[2]};
         const gr::Vec3 across = gr::cross({0, 1, 0}, c); // (straight up: any way round)
         const gr::Vec3 right = gr::length(across) > 1e-4f ? gr::normalize(across) : gr::Vec3{1, 0, 0}, up = gr::cross(c, right);
@@ -357,6 +357,8 @@ render::Clouds load_clouds(const ac::Weather& w, const std::string& folder) {
 }
 
 } // namespace
+
+float Drive::steer_lock() const { return sim_ ? sim_->spec().steer_lock : 0.0f; }
 
 std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     std::unique_ptr<Drive> d(new Drive);
@@ -545,7 +547,8 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
             lt.fog_blend = l.fog_blend, lt.fog_distance = l.fog_distance;
             lt.sky.cloud_cover = w->clouds.cover, lt.sky.cloud_cutoff = w->clouds.cutoff, lt.sky.cloud_color = w->clouds.color;
             if (w->clouds.number > 0 && w->clouds.cover > 0)
-                d->clouds_ = load_clouds(*w, (track.parent_path().parent_path() / "texture" / "clouds").string());
+                d->clouds_ = load_clouds(*w, (track.parent_path().parent_path() / "texture" / "clouds").string(),
+                                         opt.cloud_seed ? opt.cloud_seed : unsigned(SDL_GetTicksNS() ^ (SDL_GetTicksNS() >> 32)) | 1u);
             std::printf("weather %s, the sun %.0f degrees up, %zu clouds\n", opt.weather.c_str(), double(elevation),
                         d->clouds_.quads.size());
         } else {

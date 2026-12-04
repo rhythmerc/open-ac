@@ -382,7 +382,7 @@ holds `weather.ini` and `colorCurves.ini` (`read_weather`, `weather_light`: `src
   - ❓ Their middles are 12 degrees or more above the horizon (small clouds at `RADIUS` 10 had theirs between 12 and
     16), and fitted on the four cloudy weathers' skies, evenly over the sphere above that. open-ac's layout: one
     cloud in each equal slice of the way around (anywhere in it), its height at random, its picture at random, drawn
-    in a random order; the same each time.
+    in a random order; a new one each time a drive is read (`--cloud-seed` repeats one).
   - Over each other, each by its alpha. ✔ `COVER` scales how much of the sky the whole layer hides: at 0.5, never
     more than half of it however many clouds overlap.
   - Their colour, display space: ✔ `CUTOFF` / 2 x `COLOR` x the pictures' shade, plus (1 - `CUTOFF`) / 2 x (`[SUN]`'s

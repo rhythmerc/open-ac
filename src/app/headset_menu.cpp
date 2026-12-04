@@ -193,10 +193,10 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::EndChild();
         };
         if (ImGui::BeginTable("choices", 4, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerV, ImVec2(0, column_h))) {
-            ImGui::TableSetupColumn("car", ImGuiTableColumnFlags_WidthStretch, 1.45f);
-            ImGui::TableSetupColumn("track", ImGuiTableColumnFlags_WidthStretch, 1.45f);
-            ImGui::TableSetupColumn("weather", ImGuiTableColumnFlags_WidthStretch, 0.8f);
-            ImGui::TableSetupColumn("options", ImGuiTableColumnFlags_WidthStretch, 1.12f);
+            ImGui::TableSetupColumn("car", ImGuiTableColumnFlags_WidthStretch, 1.35f);
+            ImGui::TableSetupColumn("track", ImGuiTableColumnFlags_WidthStretch, 1.35f);
+            ImGui::TableSetupColumn("weather", ImGuiTableColumnFlags_WidthStretch, 0.95f);
+            ImGui::TableSetupColumn("options", ImGuiTableColumnFlags_WidthStretch, 1.1f);
             ImGui::TableNextColumn();
             ImGui::TextDisabled("Car");
             const float combo_h = ImGui::GetFrameHeightWithSpacing();
@@ -222,28 +222,34 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
 
             ImGui::TableNextColumn();
             ImGui::TextDisabled("Weather");
-            list("weathers", weathers_, column_h - ImGui::GetFrameHeightWithSpacing(),
+            const float row = ImGui::GetFrameHeightWithSpacing();
+            list("weathers", weathers_, column_h - row * 6.4f,
                  [&](const Entry& e) { return e.folder == chosen_.weather; }, [&](const Entry& e) { chosen_.weather = e.folder; });
-
-            ImGui::TableNextColumn();
             ImGui::TextDisabled("Time of day");
             int t = std::clamp(quarter_hours(chosen_.sun_angle), 8 * 4, 18 * 4);
             char label[32];
             std::snprintf(label, sizeof label, "%d:%02d", t / 4, t % 4 * 15);
             ImGui::SetNextItemWidth(-1);
             if (ImGui::SliderInt("##time", &t, 8 * 4, 18 * 4, label)) chosen_.sun_angle = ac::sun_angle_at(float(t) / 4.0f);
-            ImGui::Spacing();
             ImGui::TextDisabled("Lighting");
             if (ImGui::RadioButton("As AC draws", !chosen_.linear_lighting)) chosen_.linear_lighting = false;
             if (ImGui::RadioButton("Linear light", chosen_.linear_lighting)) chosen_.linear_lighting = true;
-            ImGui::Spacing();
-            ImGui::Separator();
-            ImGui::TextDisabled("Now");
+
+            ImGui::TableNextColumn();
+            ImGui::TextDisabled("Headset");
             ImGui::Checkbox("Debug HUD", &live.numbers);
             ImGui::SetItemTooltip("Speed, gear, rpm and frame times over the dashboard");
+            ImGui::Checkbox("Space warp", &live.space_warp);
+            ImGui::SetItemTooltip("Half the frames drawn, the headset making the ones between");
+            if (live.space_warp && !live.space_warp_running) {
+                ImGui::SameLine();
+                ImGui::TextDisabled("(none here)");
+            }
             ImGui::TextUnformatted("Wheel turn");
             ImGui::SetNextItemWidth(-1);
             ImGui::SliderInt("##wheel", &live.wheel_degrees, 90, 900, "%d\xC2\xB0", ImGuiSliderFlags_AlwaysClamp);
+            if (live.car_wheel_degrees > 0 && live.car_wheel_degrees < live.wheel_degrees)
+                ImGui::TextDisabled("This car: %d\xC2\xB0 max", live.car_wheel_degrees);
             if (live.refresh_rates.size() > 1) {
                 ImGui::TextUnformatted("Refresh");
                 char shown[16];
@@ -259,6 +265,19 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
                     ImGui::EndCombo();
                 }
             }
+            ImGui::TextUnformatted("Resolution");
+            int percent = int(std::lround(live.eye_scale * 100));
+            char res[48];
+            std::snprintf(res, sizeof res, "%d%%%%", percent); // (a format for the slider: its value written in)
+            if (live.eye_width > 0 && live.eye_scale_now > 0) {
+                const float k = live.eye_scale / live.eye_scale_now;
+                std::snprintf(res, sizeof res, "%d%%%%  %dx%d", percent, int(std::lround(float(live.eye_width) * k)),
+                              int(std::lround(float(live.eye_height) * k)));
+            }
+            ImGui::SetNextItemWidth(-1);
+            if (ImGui::SliderInt("##resolution", &percent, 70, 130, res, ImGuiSliderFlags_AlwaysClamp))
+                live.eye_scale = float(percent / 5 * 5) / 100.0f;
+            ImGui::SetItemTooltip("Each eye's picture, of the headset's own size (on Restart)");
             ImGui::EndTable();
         }
         scroll_to_ = false;
@@ -266,7 +285,8 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
         ImGui::Separator();
         const bool changed = chosen_.car != current_.car || chosen_.skin != current_.skin || chosen_.track != current_.track ||
                              chosen_.layout != current_.layout || chosen_.weather != current_.weather ||
-                             chosen_.sun_angle != current_.sun_angle || chosen_.linear_lighting != current_.linear_lighting;
+                             chosen_.sun_angle != current_.sun_angle || chosen_.linear_lighting != current_.linear_lighting ||
+                             std::fabs(live.eye_scale - live.eye_scale_now) > 1e-3f;
         const ImVec2 button(220, ImGui::GetFrameHeight() * 1.6f);
         ImGui::BeginDisabled(busy);
         if (changed) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.48f, 0.30f, 1.0f));

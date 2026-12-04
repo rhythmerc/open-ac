@@ -232,7 +232,7 @@ def render(a, env):
     content = os.path.join(a.ac, "content")
     args = [os.path.join(root, "build/open-ac"), "--track", os.path.join(content, "tracks", a.track),
             "--car", os.path.join(content, "cars", a.car), "--skin", a.skin, "--cockpit", "--shot", out,
-            "--shot-frame", "30", "--weather", a.weather, "--sun-angle", str(a.sun_angle)]
+            "--shot-frame", "30", "--weather", a.weather, "--sun-angle", str(a.sun_angle), "--cloud-seed", "1"]
     if a.layout:
         args += ["--layout", a.layout]
     cmd = shlex.split(a.run) + ["env", f"DISPLAY={env['DISPLAY']}", f"WAYLAND_DISPLAY={env['WAYLAND_DISPLAY']}",

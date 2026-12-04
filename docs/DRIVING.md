@@ -40,7 +40,8 @@ the stick moves past its dead zone; only then does the stick's assist steer agai
 `open-ac --track <track> --car <car> --xr` (a VR build; the Quest app, android/README.md): the driver's seat, the
 head's own movement on top of it, centered on the head when the drive starts. The car's whole motion moves the seat
 (its pitch and roll too). Holding both grips turns the controllers into the steering wheel: a turn of the hands of
-half `--wheel-degrees` (90 to 900, 360 by default: 180 degrees each way) is the car's full lock, and the wheel in the
+half `--wheel-degrees` (90 to 900, 360 by default: 180 degrees each way; at most the car's own turn, twice its
+`STEER_LOCK`) is the car's full lock, and the wheel in the
 car turns as far as the hands do, stopping where they pass that range (and from there back to straight when they let
 go). The stick turns it by the car's own lock (`STEER_LOCK` each way). A panel over the dashboard shows the speed,
 gear, rpm and clutch, and the frame rate and times (the debug HUD; `--no-hud` leaves it out).
@@ -51,7 +52,10 @@ stick and A also move between and press its controls.
 - The car and its skin, the track and its layout, the weather, the time of day (8:00 to 18:00) and the lighting (as
   AC draws, or linear light), from what is in the content folder beside the track. Restart reads that drive while the
   one before stays in view, then drives it from its start; the Quest app writes it into `args.txt`, for the next start.
-- At once: the debug HUD on or off, the motion wheel's turn (`--wheel-degrees`) and the display's refresh.
+- At once: the debug HUD on or off, space warp, the motion wheel's turn (`--wheel-degrees`; never more than the car's
+  own, twice its `STEER_LOCK`) and the display's refresh. On Restart: the resolution (`--eye-scale`), which starts the
+  headset's session again and reads the drive again. The Quest app writes these into `args.txt` too, when the panel
+  closes.
 - Reset car (as Y), Recenter (as X).
 
 `--menu-shot <png>` (with `--track` and `--car`; any build) draws the panel, open on that drive, into a picture of its

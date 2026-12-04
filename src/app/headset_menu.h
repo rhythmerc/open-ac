@@ -1,7 +1,8 @@
 #pragma once
 // The headset's settings panel (Dear ImGui, drawn with SDL's 2D renderer into the headset's panel canvas): the drive's
-// car and skin, track and layout, weather, time of day and lighting, taken up by its Restart button; and the settings
-// that apply at once (the debug HUD of numbers, the motion wheel's turn, the display's refresh). It lists what is in
+// car and skin, track and layout, weather, time of day and lighting, taken up by its Restart button; and the headset's
+// settings: the debug HUD of numbers, space warp, the motion wheel's turn and the display's refresh at once, the
+// resolution on Restart. It lists what is in
 // the content folder beside the drive's track (content/cars, content/tracks, content/weather), each by the name its
 // own files give (a car's ui/ui_car.json, a track's or layout's ui_track.json, a weather's [LAUNCHER] NAME), else its
 // folder's.
@@ -25,12 +26,18 @@ public:
         bool on = false, pressed = false;
         float u = 0, v = 0;
     };
-    // The settings that apply at once, read and written by draw().
+    // The headset's settings, read and written by draw(): all but the resolution apply at once.
     struct Live {
-        bool numbers = true;    // the debug HUD: speed, gear, rpm and the frame's times, over the dashboard
-        int wheel_degrees = 360; // the motion wheel's turn from full left to full right
-        int refresh_hz = 0;     // the display's refresh (0: fixed)
+        bool numbers = true;     // the debug HUD: speed, gear, rpm and the frame's times, over the dashboard
+        bool space_warp = false; // half the frames drawn, the headset making the ones between
+        bool space_warp_running = false; // (read) it is: the headset has it
+        int wheel_degrees = 360;  // the motion wheel's turn from full left to full right (at most the car's)
+        int car_wheel_degrees = 0; // (read) the car's own, lock to lock (0: unknown)
+        int refresh_hz = 0;       // the display's refresh (0: fixed)
         std::vector<float> refresh_rates;
+        float eye_scale = 1;      // each eye's picture, of the headset's recommended size: on Restart
+        float eye_scale_now = 1;  // (read) the running session's, its eyes `eye_width` x `eye_height`
+        int eye_width = 0, eye_height = 0;
     };
     enum class Action { None, Close, Restart, ResetCar, Recenter };
 
