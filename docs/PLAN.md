@@ -93,8 +93,21 @@ headset's own compositing (1.5 billion a second with nothing drawn) and says not
 **Space warp's motion.** Each pixel's motion is its mesh's movement through the world (the car's travel, each moving
 part's own transform) and the eyes', from the last frame to this one; blended meshes (glass) are left out, so what is
 seen through them moves with the world. The sky is not drawn into the motion pass: its pixels have no motion and the
-far depth. Open: with the head turning while driving, the treeline drags against the sky in the headset's in-between
+far depth. A wheel's (and a brake disc's) turning is left out (ForwardRenderer::Item::spins): it moves with the car,
+as if its turn held still, since a fast turn's motion points any way (the Tatuus's wheels broke apart in the in-between
+frames). Open: with the head turning while driving, the treeline drags against the sky in the headset's in-between
 frames (seen on the Quest 3); the sky's own motion from the eyes' turn is the lead.
+
+**The target: space warp.** 36 frames a second with space warp is the Quest's target: on the Nordschleife it holds 36
+throughout with the eyes at 1.4, where 72 a second at 1.0 drops below 72 in places (the mirrors in perspective and
+stereo). To do, toward fewer artifacts in the in-between frames (Meta's notes on Application SpaceWarp: the motion and
+depth pictures gain nothing above the size the runtime recommends, which is the size we draw them at):
+- The HUD of numbers on a layer of its own (a compositor layer), drawn at the full rate, out of the extrapolated picture.
+- Blended meshes have no motion of their own (one motion and depth a pixel): where they move with the car (its glass)
+  or near the eyes, a stand-in drawn into the motion pass; alpha-tested ones (foliage, fences) already are.
+- The mirrors' pictures move with the mirror, not with what they show: their motion from what they reflect (each
+  pixel's reflected point, through the mirror, then and now), to see whether the runtime keeps them steadier.
+- Plain, clean backgrounds show its distortion more than textured ones (Meta's notes): the sky behind the treeline.
 
 72 Hz leaves 13.9 ms a frame, space warp 27.8. Most of the frame is the track's geometry, not its pixels: with every
 mesh drawn (1.7 million triangles), a quarter of the pixels (eyes at 0.5) still took 10.2 ms. Meshes are drawn only
@@ -151,11 +164,13 @@ the Quest, with the ground no longer reading it, is to be measured again.
 unlit, drawn only for the mirrors in view in that frame, and as cheaply as it can be: one sample a pixel, no shadows,
 no reflections, no blended meshes, no mirrors, meshes covering under about two of its pixels left out, and every mesh
 with draw distances taken as three times as far, so the plainer far versions stand in and what has none drops out
-sooner; nothing beyond the game's reach (400 m). The road and its kerbs keep their own draw distances, so the mirrors
-show no holes in them: the meshes with draw distances whose vertices lie on the track's surfaces that count as the
-track (`surfaces.ini` `IS_VALID_TRACK`), whatever they are named (the Nordschleife's physical meshes are not the ones
-drawn). ✔ The Nordschleife: 114 such meshes, Magione 37; from six places on the Nordschleife the mirrors draw 1% to 16%
-more triangles than with no exception (with every mesh's own distances, twice to three times as many). Two settings, each on or off (the headset's panel; `--mirror-perspective`, `--mirror-stereo`), and
+sooner; nothing beyond the game's reach (400 m). The ground keeps its own draw distances, so the mirrors show no
+holes in it: the meshes with draw distances most of whose vertices either lie on the track's physical ground (any
+`surfaces.ini` surface but a wall; whatever they are named, as the Nordschleife's physical meshes are not the ones
+drawn) or face up (within 45 degrees of straight up: terrain with no surface). ✔ The Nordschleife: 1,027 such meshes
+(169 on its physical ground alone, 114 on its road and kerbs), Magione 137. Their cost: from twelve places on the
+Nordschleife 1.3 to 2.7 times the mirrors' triangles of the road and kerbs alone (208k to 362k), and twice them on
+Magione's grid (456k); with the road and kerbs alone, the mirrors showed holes in the grass and the banks beside it. Two settings, each on or off (the headset's panel; `--mirror-perspective`, `--mirror-stereo`), and
 `--no-mirrors`:
 - Neither (as AC draws them): one picture, 4:1 (`--mirror-size`, 512 pixels wide by default, 0 for none), drawn from
   the driver's eyes straight back with the game's field (10 degrees high), each mirror showing its part at its UVs.

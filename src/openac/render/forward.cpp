@@ -1088,7 +1088,7 @@ void ForwardRenderer::draw_mirror_picture(SDL_GPUCommandBuffer* cmd, MirrorTarge
     // What it sees: the items that do not move (and with_moving, the moving ones but what Item::mirrors_only and
     // MeshSurface::in_mirrors leave out, and the mirrors), opaque and alpha-tested, in a layer's view, each covering
     // two texels or more, within their draw distances taken three times as far (so the plainer far versions stand in,
-    // and what has none drops out sooner), but the road's and its kerbs' own (MeshSurface::road): no holes in them.
+    // and what has none drops out sooner), but the ground's own (MeshSurface::ground): no holes in it.
     constexpr float kFarther = 3.0f;
     const int layers = view.count > 1 ? 2 : 1;
     const Planes planes[2] = {Planes(view.view_proj[0]), Planes(view.view_proj[layers - 1])};
@@ -1105,7 +1105,7 @@ void ForwardRenderer::draw_mirror_picture(SDL_GPUCommandBuffer* cmd, MirrorTarge
             const gr::Mat4 world = item.placement * mesh.transform;
             const gr::Vec3 at = world.transform_point(mesh.center);
             const float distance = gr::length(at - eye);
-            if ((surface && !surface->drawn_at(surface->road ? distance : distance * kFarther)) ||
+            if ((surface && !surface->drawn_at(surface->ground ? distance : distance * kFarther)) ||
                 mesh.radius < least * distance || distance - mesh.radius > far)
                 continue;
             if (planes[0].sphere_outside(at, mesh.radius) && planes[1].sphere_outside(at, mesh.radius)) continue;
@@ -1338,10 +1338,12 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
             SDL_BindGPUVertexBuffers(pass, 0, &vbuf, 1);
             const SDL_GPUBufferBinding ibuf{item.model->index_buffer(), 0};
             SDL_BindGPUIndexBuffer(pass, &ibuf, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            // A turning wheel: kept without its turn (Item::spins), which this frame's puts back.
+            const gr::Mat4 rest = item.spins ? item.placement * gr::inverse(item.spin) : item.placement;
             for (size_t mi = 0; mi < meshes.size(); ++mi) {
                 const gr::GpuModel::MeshInfo& mesh = meshes[mi];
                 const gr::Mat4 world = item.placement * mesh.transform;
-                now[mi] = world;
+                now[mi] = item.spins ? rest : world;
                 if (mesh.lod != 0 || !item.drawn(mi)) continue;
                 bool any = false;
                 for (const gt3r::scene::Primitive& p : mesh.primitives)
@@ -1351,7 +1353,7 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                 if (const MeshSurface* surface = surface_of(item, &mesh); surface && !surface->drawn_at(gr::length(c - centre))) continue;
                 if (planes[0].sphere_outside(c, mesh.radius) && planes[1].sphere_outside(c, mesh.radius)) continue;
                 const bool had = last != last_world_.end() && mi < last->second.size();
-                const gr::Mat4 before = had ? carry * last->second[mi] : world;
+                const gr::Mat4 before = !had ? world : item.spins ? carry * last->second[mi] * item.spin * mesh.transform : carry * last->second[mi];
                 for (int k = 0; k < 16; ++k) vu.model[k] = world.m[size_t(k)], vu.last_model[k] = before.m[size_t(k)];
                 SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
                 for (const gt3r::scene::Primitive& p : mesh.primitives) {

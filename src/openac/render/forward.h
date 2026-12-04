@@ -149,6 +149,11 @@ public:
         bool hidden = false;                       // not drawn at all (a lamp that is off)
         bool mirrors_only = false;                 // drawn only into the mirrors' own reflections (a cabin's stand-in)
         const std::vector<char>* shown = nullptr;  // per mesh: drawn when nonzero; null: every mesh (a readout's glyphs)
+        // A wheel's turning about its axle, the last of placement's transforms (placement = ... * spin): space warp's
+        // motion vectors leave it out (they move it with what carries it, its turn as this frame's), since a fast
+        // turn's vectors would point any way.
+        bool spins = false;
+        gr::Mat4 spin;
         bool drawn(size_t mesh) const { return !hidden && (!shown || (mesh < shown->size() && (*shown)[mesh])); }
     };
     struct Stats {

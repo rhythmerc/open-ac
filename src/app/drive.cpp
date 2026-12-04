@@ -603,10 +603,11 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
             if (l->collision) d->ground_->merge(*l->collision), l->collision.reset();
         d->ground_->build();
         std::printf("collision: %zu triangles\n", d->ground_->triangles());
-        // The road and its kerbs as drawn (MeshSurface::road): the meshes with draw distances whose vertices lie on the
-        // track's surfaces (IS_VALID_TRACK), most of a few spread over each within 15 cm, whatever they are named (a
-        // track's physical meshes are often apart from the ones drawn).
-        int roads = 0;
+        // The ground as drawn (MeshSurface::ground): the meshes with draw distances of which most of a few vertices
+        // spread over each lie on the track's physical ground (within 15 cm above or below a surface but a wall, facing
+        // up), whatever they are named (a track's physical meshes are often apart from the ones drawn), or face up
+        // (their normals within 45 degrees of straight up: terrain with no surface of its own).
+        int grounds = 0;
         for (auto& l : d->track_)
             for (size_t i = 0; i < l->model.meshes.size() && i < l->surfaces.size(); ++i) {
                 const gt3r::scene::Mesh& mesh = l->model.meshes[i];
@@ -614,18 +615,20 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
                 if (s.lod_out <= 0 || mesh.vertices.empty()) continue;
                 const auto& m = mesh.transform; // column-major
                 const size_t step = std::max<size_t>(1, mesh.vertices.size() / 24);
-                int tried = 0, on = 0;
+                int tried = 0, on = 0, up = 0;
                 for (size_t k = 0; k < mesh.vertices.size(); k += step, ++tried) {
                     const float* p = mesh.vertices[k].pos;
+                    const float* n = mesh.vertices[k].normal;
+                    up += m[1] * n[0] + m[5] * n[1] + m[9] * n[2] > 0.7f;
                     const sim::V3 at{m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12] + l->position[0],
                                      m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13] + l->position[1],
                                      m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14] + l->position[2]};
                     const auto hit = d->ground_->cast(at + sim::V3{0, 0.15, 0}, {0, -1, 0}, 0.3);
-                    on += hit && hit->surface >= 0 && d->ground_->surface(hit->surface).valid_track;
+                    on += hit && hit->surface >= 0 && !d->ground_->surface(hit->surface).wall && hit->normal.y > 0.5;
                 }
-                if (tried > 0 && on * 5 >= tried * 3) s.road = true, ++roads;
+                if (tried > 0 && (on * 5 >= tried * 3 || up * 5 >= tried * 3)) s.ground = true, ++grounds;
             }
-        std::printf("track: %d meshes of road and kerbs\n", roads);
+        std::printf("track: %d meshes of ground\n", grounds);
     }
     if (d->car_) {
         if (const auto files = sim::car_data_files(opt.car)) {
@@ -905,7 +908,9 @@ void Drive::place_parts() {
         const sim::WheelState& w = sim_->state().wheels[size_t(p.corner)];
         const bool spins = p.kind != CarPart::Suspension, rises = p.kind != CarPart::Disc;
         const gr::Vec3 hub = p.pivot + gr::Vec3{0, rises ? float(w.travel) : 0.0f, 0};
-        at = car_at_ * gr::translate(hub) * gr::rotate_y(float(w.steer)) * gr::rotate_x(spins ? float(w.turn) : 0.0f) * gr::translate(-p.pivot);
+        item.spins = spins;
+        item.spin = gr::translate(p.pivot) * gr::rotate_x(spins ? float(w.turn) : 0.0f) * gr::translate(-p.pivot);
+        at = car_at_ * gr::translate(hub) * gr::rotate_y(float(w.steer)) * gr::translate(-p.pivot) * item.spin;
     }
 }
 
