@@ -6,11 +6,11 @@
 // emission (the picture's own colour times it: a lit dial shows its markings); a material with a
 // fresnel reflection (render/surface.h) adds what is around it mirrored about its normal (the reflection map, a cube
 // of the track drawn around the car; before it is drawn, the sky: sky.glsl), more of it the more glancing the view;
-// then the fog towards the fog's colour with the distance. An opaque mesh writes
-// alpha 1: its picture's alpha is a mask for other uses (a car's paint keeps its reflection weight there). Pictures hold
-// display-referred colours: decoded to linear to be lit, encoded again for the target (by the target itself when it is
-// sRGB). CUTOUT: alpha-tested and blended meshes, whose pixels at or below the threshold are discarded; opaque meshes
-// are drawn without it, so the GPU can reject hidden pixels before shading them. Colours and lighting are worked in half
+// then the fog towards the fog's colour with the distance. An opaque mesh writes alpha 1: its picture's alpha is a
+// mask for other uses (a car's paint keeps its reflection weight there). Lit in display space, as AC draws without its
+// post-processing: the pictures' values as stored, the result written as it is (raised to the power 2.2 for a target
+// that encodes sRGB itself, which takes it back). CUTOUT: alpha-tested and blended meshes, whose pixels at or below the
+// threshold are discarded; opaque meshes are drawn without it, so the GPU can reject hidden pixels before shading them. Colours and lighting are worked in half
 // precision (mediump: twice as fast on mobile GPUs); positions, texture coordinates and the shadow maps' in full.
 
 layout(location = 0) in vec3 v_normal;
@@ -22,13 +22,13 @@ layout(location = 5) in vec3 v_model;
 layout(location = 6) in vec3 v_bent;
 
 layout(set = 2, binding = 0) uniform mediump sampler2D u_texture;
-layout(set = 2, binding = 1) uniform mediump sampler2D u_mask;
+layout(set = 2, binding = 1) uniform mediump sampler2D u_mask; // the details' weights, or the material's txMaps
 layout(set = 2, binding = 2) uniform mediump sampler2D u_detail_r;
 layout(set = 2, binding = 3) uniform mediump sampler2D u_detail_g;
 layout(set = 2, binding = 4) uniform mediump sampler2D u_detail_b;
 layout(set = 2, binding = 5) uniform mediump sampler2D u_detail_a;
 layout(set = 2, binding = 6) uniform sampler2DArrayShadow u_shadow; // a layer per cascade
-layout(set = 2, binding = 7) uniform mediump samplerCube u_reflection; // the track around the car, linear light
+layout(set = 2, binding = 7) uniform mediump samplerCube u_reflection; // the track around the car, as drawn
 
 layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 sun;      // xyz: towards the sun (world, unit); w: its strength
@@ -46,9 +46,10 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 horizon;  // rgb: the sky's colour at the horizon; w: the fog's share at its full distance (0: none)
     vec4 overhead; // rgb: the sky's colour straight up; w: the fog's distance, metres
     vec4 fog;      // rgb: the fog's colour
-    vec4 fresnel;  // the reflection's share: x + (1 - x) (1 - n.v)^y, at most z (z 0: none); w: 2 when the details'
-                   // alpha weighs it, 1 the picture's alpha (an opaque mesh's mask), 0 nothing
-    vec4 reflection; // x: the reflection map's level read (its blur)
+    vec4 fresnel;  // the reflection's share: x + (1 - x) (1 - n.v)^y, at most z (z 0: none); w: 1 when the picture's
+                   // alpha weighs it (an opaque mesh's mask), 0 nothing
+    vec4 maps;     // x: 1 when u_mask holds the material's txMaps at the UVs: red times the specular, green times its
+                   // exponent, blue the reflection's weight (in place of the picture's alpha)
 };
 
 layout(set = 3, binding = 1) uniform ShadowUniforms {
@@ -139,7 +140,13 @@ void main() {
         if (cover < (target.z > 0.5 ? 1.0 / 32.0 : 0.5)) discard;
     }
 #endif
-    mediump float shine = 1.0; // the specular's weight
+    mediump float shine = 1.0;                    // the specular's weight
+    mediump float exponent = max(material.w, 1.0); // the specular's exponent
+    mediump float mirror = fresnel.w > 0.5 ? c.a : 1.0; // the reflection's weight
+    if (maps.x > 0.5) {
+        const mediump vec3 m = texture(u_mask, v_uv).rgb;
+        shine = m.r, exponent = max(material.w * m.g, 1.0), mirror = m.b;
+    }
     if (layers.x > 1.5) {
         const mediump vec4 w = texture(u_mask, v_uv);
         const vec2 at = v_model.xz;
@@ -148,14 +155,19 @@ void main() {
         c.rgb *= d.rgb * layers.y;
         shine = d.a; // the details' alpha
     } else if (layers.x > 0.5) {
-        c.rgb *= texture(u_detail_r, v_uv * scale.x).rgb * layers.y;
+        // The base's alpha keeps the base where it is 1 and shows the detail where it is 0; there the specular takes
+        // the detail's alpha (1 where the base's alpha is 1).
+        const mediump vec4 d = texture(u_detail_r, v_uv * scale.x);
+        const mediump float x = target.y > 0.5 ? 0.0 : c.a, y = d.a, y1 = d.a - 1.0;
+        c.rgb *= mix(d.rgb, vec3(1.0), x) * layers.y;
+        shine *= x * x * y1 * y1 - x * y * y1 + y;
     }
-    mediump vec3 base = pow(max(c.rgb, vec3(0.0)), vec3(2.2));
+    const mediump vec3 base = c.rgb;
     mediump vec3 n = normalize(v_normal);
     mediump vec3 v = normalize(v_to_eye);
     mediump float lambert = max(dot(n, sun.xyz), 0.0);
     mediump vec3 h = normalize(sun.xyz + v);
-    mediump float spec = lambert > 0.0 ? pow(max(dot(n, h), 0.0), max(material.w, 1.0)) : 0.0;
+    mediump float spec = lambert > 0.0 ? pow(max(dot(n, h), 0.0), exponent) : 0.0;
     mediump float sunlit = lambert > 0.0 ? sunlight(n, lambert) * sun.w : 0.0;
     const mediump vec3 sun_light = sun_color.rgb * sunlit;
     mediump vec3 lit = base * (ambient.rgb * (material.x * ambient_seen) + sun_light * (material.y * lambert) + emission.rgb) +
@@ -171,11 +183,11 @@ void main() {
             const mediump float edge = sqrt(1.0 - open_sky);
             sky_seen = smoothstep(edge - 0.15, edge + 0.15, dot(r, normalize(v_bent)));
         }
-        share *= (fresnel.w > 1.5 ? shine : fresnel.w > 0.5 ? c.a : 1.0) * sky_seen;
-        lit += share * (layers.w > 0.5 ? textureLod(u_reflection, r, reflection.x).rgb
+        share *= mirror * sky_seen;
+        lit += share * (layers.w > 0.5 ? textureLod(u_reflection, r, 0.0).rgb
                                        : sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sun_color.rgb * sun.w));
     }
     if (horizon.w > 0.0) lit = mix(lit, fog.rgb, horizon.w * (1.0 - exp(-length(v_to_eye) / overhead.w)));
-    if (target.x < 0.5) lit = pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2));
+    if (target.x > 0.5) lit = pow(max(lit, vec3(0.0)), vec3(2.2));
     o_color = vec4(lit, target.y > 0.5 ? c.a : cover);
 }

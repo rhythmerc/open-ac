@@ -46,7 +46,7 @@ struct FragmentUniforms {
     float overhead[4];
     float fog[4];
     float fresnel[4];
-    float reflection[4];
+    float maps[4];
 };
 
 struct SkyVertexUniforms {
@@ -272,16 +272,12 @@ void ForwardRenderer::create_reflection_resources(SDL_GPUShader* vs, SDL_GPUShad
     reflection_blank_ = SDL_CreateGPUTexture(device, &ci); // bound while the map itself is drawn (never read then)
     SDL_GPUSamplerCreateInfo si{};
     si.min_filter = si.mag_filter = SDL_GPU_FILTER_LINEAR;
-    si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
     si.address_mode_u = si.address_mode_v = si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-    si.max_lod = 16;
     reflection_sampler_ = SDL_CreateGPUSampler(device, &si);
     if (!reflection_blank_ || !reflection_sampler_) LOG_WARN("forward renderer: reflection map: %s", SDL_GetError());
     const int size = reflection_options_.size;
     if (size <= 0 || !reflection_blank_ || !reflection_sampler_) return;
     ci.width = ci.height = Uint32(size);
-    while ((1 << reflection_levels_) <= size) ++reflection_levels_; // down to 1 x 1: the blurred levels
-    ci.num_levels = Uint32(reflection_levels_);
     reflection_texture_ = SDL_CreateGPUTexture(device, &ci);
     SDL_GPUTextureCreateInfo di{};
     di.type = SDL_GPU_TEXTURETYPE_2D;
@@ -302,7 +298,7 @@ void ForwardRenderer::create_reflection_resources(SDL_GPUShader* vs, SDL_GPUShad
 }
 
 void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light,
-                               SDL_GPUGraphicsPipeline* pipeline, bool linear) {
+                               SDL_GPUGraphicsPipeline* pipeline, bool cube) {
     if (!pipeline) return;
     SkyVertexUniforms vu{};
     for (int v = 0; v < 2; ++v) {
@@ -318,7 +314,7 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     fu.sun[0] = sun.x, fu.sun[1] = sun.y, fu.sun[2] = sun.z;
     const gr::Vec3 sc = light.sun_color * light.sun_strength;
     fu.sun_color[0] = sc.x, fu.sun_color[1] = sc.y, fu.sun_color[2] = sc.z;
-    fu.target[0] = linear || target_.srgb ? 1.0f : 0.0f;
+    fu.target[0] = !cube && target_.srgb ? 1.0f : 0.0f;
     SDL_BindGPUGraphicsPipeline(pass, pipeline);
     SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
     SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
@@ -753,7 +749,6 @@ void ForwardRenderer::draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vect
         draw_sky(cmd, pass, face, light, reflection_pipeline_[2], true);
         SDL_EndGPURenderPass(pass);
     }
-    SDL_GenerateMipmapsForGPUTexture(cmd, reflection_texture_);
 }
 
 void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Queued& q, Kind kind, const Views& views,
@@ -784,7 +779,8 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         if (k != kind || p.index_count == 0) continue;
         SDL_GPUTextureSamplerBinding tb[6];
         tb[0] = binding(p.texture, false);
-        tb[1] = binding(surface ? surface->mask : -1, false);
+        const bool maps = own && own->maps >= 0; // in the mask's place (a material has one or the other)
+        tb[1] = binding(maps ? own->maps : surface ? surface->mask : -1, false);
         for (int k = 0; k < 4; ++k) tb[2 + k] = binding(surface ? surface->detail[k] : -1, true); // details tile
         SDL_BindGPUFragmentSamplers(pass, 0, tb, 6);
         const gt3r::scene::Material& m = p.material;
@@ -797,7 +793,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.material[3] = m.valid ? m.shininess : 1.0f;
         fu.emission[0] = m.emission[0], fu.emission[1] = m.emission[1], fu.emission[2] = m.emission[2];
         fu.emission[3] = (p.flags & gt3r::scene::kAlphaTest) ? (p.alpha_ref >= 0 ? p.alpha_ref : 0.5f) : -1.0f;
-        fu.target[0] = cube || target_.srgb ? 1.0f : 0.0f;
+        fu.target[0] = !cube && target_.srgb ? 1.0f : 0.0f;
         fu.target[1] = blend ? 1.0f : 0.0f;
         fu.target[2] = !cube && target_.samples != SDL_GPU_SAMPLECOUNT_1 ? 1.0f : 0.0f;
         fu.layers[0] = !surface ? 0.0f : surface->mask >= 0 ? 2.0f : 1.0f;
@@ -811,13 +807,11 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.overhead[0] = light.overhead.x, fu.overhead[1] = light.overhead.y, fu.overhead[2] = light.overhead.z;
         fu.overhead[3] = std::max(light.fog_distance, 1.0f);
         fu.fog[0] = light.fog.x, fu.fog[1] = light.fog.y, fu.fog[2] = light.fog.z;
+        fu.maps[0] = maps ? 1.0f : 0.0f;
         if (own && own->fresnel_max > 0 && !cube) {
             fu.fresnel[0] = own->fresnel_c, fu.fresnel[1] = own->fresnel_exp, fu.fresnel[2] = own->fresnel_max;
-            fu.fresnel[3] = surface && surface->mask >= 0 ? 2.0f : blend ? 0.0f : 1.0f;
+            fu.fresnel[3] = blend ? 0.0f : 1.0f;
         }
-        // A ground material (one with a detail mask: asphalt, grass, curbs) reads the map blurred, its grain spreading
-        // what it reflects; anything else reads it sharp (open-ac's choice).
-        if (surface && surface->mask >= 0) fu.reflection[0] = float(std::max(reflection_levels_ - 4, 0));
         SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
         SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, q.mesh->index_offset + p.first_index, q.mesh->vertex_offset, 0);
         if (stats) ++stats->draws, stats->triangles += p.index_count / 3;

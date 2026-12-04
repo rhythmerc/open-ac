@@ -1,11 +1,11 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// The sky's colour towards each pixel (sky.glsl), encoded for the target as forward.frag does.
+// The sky's colour towards each pixel (sky.glsl), written for the target as forward.frag does.
 
 layout(location = 0) in vec3 v_dir;
 
 layout(set = 3, binding = 0) uniform SkyFragmentUniforms {
-    vec4 horizon;  // rgb, linear
+    vec4 horizon;  // rgb
     vec4 overhead; // rgb
     vec4 sun;      // xyz: towards the sun (world, unit)
     vec4 sun_color; // rgb: the sun's light
@@ -18,6 +18,6 @@ layout(location = 0) out vec4 o_color;
 
 void main() {
     mediump vec3 c = sky_color(normalize(v_dir), sun.xyz, horizon.rgb, overhead.rgb, sun_color.rgb);
-    if (target.x < 0.5) c = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+    if (target.x > 0.5) c = pow(max(c, vec3(0.0)), vec3(2.2));
     o_color = vec4(c, 1.0);
 }

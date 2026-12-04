@@ -2,10 +2,11 @@
 """The same view in Assetto Corsa and in open-ac, one above the other (Linux, AC under Steam's Proton).
 
     tools/ac-compare.py --out <folder> [--track magione] [--car abarth500] [--skin <name>] [--weather 3_clear]
-                        [--sun-angle -48] [--ac <assettocorsa folder>] [--run "distrobox enter gt4r --"]
+                        [--sun-angle -48] [--post-process] [--video SECTION.KEY=VALUE ...] [--ac <assettocorsa folder>] [--run "distrobox enter gt4r --"]
 
-It writes AC's race (one car on the grid, the clock stopped) and windowed 1600x900 video settings into the Proton
-prefix's Documents/Assetto Corsa/cfg (the video file there, if any, put back once AC is closed), starts
+It writes AC's race (one car on the grid, the clock stopped) and windowed 1600x900 video settings, its post-processing
+off unless --post-process (open-ac draws the weather's light without it: its auto exposure and tone curve change the
+whole picture) and any --video settings in place (e.g. CUBEMAP.FACES_PER_FRAME=6), into the Proton prefix's Documents/Assetto Corsa/cfg (the video file there, if any, put back once AC is closed), starts
 acs.exe through Proton on the desktop session's display and waits for the start lights. With AC's window the active
 one (refused otherwise), it presses F1 (the cockpit camera) and F8 (AC's screenshot) through ydotool, then closes AC.
 open-ac renders the same place, car and skin from the driver's eyes at the same size (--run: a command it is run
@@ -165,10 +166,21 @@ def capture(a, env):
     kept = video + ".before-ac-compare"
     if os.path.exists(video) and not os.path.exists(kept):
         os.replace(video, kept)
-    lines = []
+    lines, section, overrides = [], "", {}
+    for v in a.video:
+        name, value = v.split("=", 1)
+        sec, key = name.split(".", 1)
+        overrides.setdefault(sec, {})[key] = value
     for line in open(os.path.join(a.ac, "cfg/video.ini")):
+        if line.startswith("["):
+            section = line.strip()
         if line.startswith("FULLSCREEN="):
             line = f"FULLSCREEN=0\nWIDTH={WIDTH}\nHEIGHT={HEIGHT}\nREFRESH=60\n"
+        elif section == "[POST_PROCESS]" and line.startswith("ENABLED="):
+            line = f"ENABLED={1 if a.post_process else 0}\n"
+        elif section[1:-1] in overrides and line.split("=", 1)[0].strip() in overrides[section[1:-1]]:
+            key = line.split("=", 1)[0].strip()
+            line = f"{key}={overrides[section[1:-1]][key]}\n"
         lines.append(line)
     open(video, "w").write("".join(lines))
 
@@ -253,6 +265,8 @@ def main():
     p.add_argument("--skin", default="")
     p.add_argument("--weather", default="3_clear")
     p.add_argument("--sun-angle", type=float, default=-48)
+    p.add_argument("--post-process", action="store_true", help="AC's post-processing on (its video settings' default)")
+    p.add_argument("--video", action="append", default=[], help="SECTION.KEY=VALUE: one of AC's video settings")
     p.add_argument("--ac", default=os.path.join(STEAM, "steamapps/common/assettocorsa"))
     p.add_argument("--run", default="", help="a command open-ac is run under")
     p.add_argument("--ours-only", action="store_true", help="only render open-ac's picture again")

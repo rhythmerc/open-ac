@@ -370,24 +370,26 @@ TEST(ac_model_for_the_renderer) {
 }
 
 TEST(ac_model_surfaces) {
-    // A ground of a multilayer material (a mask and four details), a box with a tiled detail and a post that casts no
-    // shadow.
+    // A ground of a multilayer material (a mask and four details, fresnel numbers), a box with a tiled detail, maps and a
+    // reflection, and an alpha-tested post that casts no shadow.
     ac::Kn5 m;
-    for (const char* name : {"base.dds", "mask.dds", "r.dds", "g.dds", "b.dds", "a.dds", "box.dds", "detail.dds"})
+    for (const char* name : {"base.dds", "mask.dds", "r.dds", "g.dds", "b.dds", "a.dds", "box.dds", "detail.dds", "maps.dds"})
         m.textures.push_back({name, dxt1(0xFFFF)});
     auto value = [](float v) { return std::array<float, 4>{v, 0, 0, 0}; };
     ac::Kn5::Material ground;
-    ground.shader = "ksMultilayer";
-    ground.values = {{"multR", value(0.5f)}, {"multG", value(0.2f)}, {"multB", value(1)}, {"multA", value(0)}, {"magicMult", value(1.2f)}};
+    ground.shader = "ksMultilayer_fresnel_nm";
+    ground.values = {{"multR", value(0.5f)}, {"multG", value(0.2f)}, {"multB", value(1)}, {"multA", value(0)}, {"magicMult", value(1.2f)},
+                     {"fresnelEXP", value(6)}, {"fresnelMaxLevel", value(4)}};
     ground.textures = {{"txDiffuse", "base.dds"}, {"txMask", "mask.dds"}, {"txDetailR", "r.dds"},
                        {"txDetailG", "g.dds"},    {"txDetailB", "b.dds"},  {"txDetailA", "a.dds"}};
     ac::Kn5::Material box;
     box.shader = "ksPerPixelMultiMap";
-    box.values = {{"useDetail", value(1)}, {"detailUVMultiplier", value(6)}};
-    box.textures = {{"txDiffuse", "box.dds"}, {"txDetail", "detail.dds"}};
+    box.values = {{"useDetail", value(1)}, {"detailUVMultiplier", value(6)}, {"fresnelC", value(0.1f)}, {"fresnelMaxLevel", value(0.5f)}};
+    box.textures = {{"txDiffuse", "box.dds"}, {"txDetail", "detail.dds"}, {"txMaps", "maps.dds"}};
     ac::Kn5::Material post;
     post.shader = "ksPerPixelMultiMap"; // its detail not in use
-    post.values = {{"useDetail", value(0)}, {"detailUVMultiplier", value(6)}};
+    post.values = {{"useDetail", value(0)}, {"detailUVMultiplier", value(6)}, {"ksAlphaRef", value(0.075f)}};
+    post.alpha_tested = true;
     post.textures = {{"txDiffuse", "box.dds"}, {"txDetail", "detail.dds"}};
     m.materials = {ground, box, post};
     m.nodes.push_back({});
@@ -411,8 +413,14 @@ TEST(ac_model_surfaces) {
     CHECK(g.casts_shadows && name(g.mask) == "mask.dds" && name(g.detail[0]) == "r.dds" && name(g.detail[3]) == "a.dds");
     // multA 0: taken as 1.
     CHECK(g.scale[0] == 0.5f && g.scale[1] == 0.2f && g.scale[2] == 1 && g.scale[3] == 1 && g.gain == 1.2f);
+    // The ground's fresnel numbers: no reflection.
+    CHECK(g.fresnel_max == 0 && g.maps < 0);
     CHECK(surfaces[1].layered() && surfaces[1].mask < 0 && name(surfaces[1].detail[0]) == "detail.dds" && surfaces[1].scale[0] == 6);
-    CHECK(!surfaces[2].layered() && !surfaces[2].casts_shadows);
+    CHECK(name(surfaces[1].maps) == "maps.dds" && surfaces[1].fresnel_c == 0.1f && surfaces[1].fresnel_max == 0.5f);
+    CHECK(!surfaces[2].layered() && !surfaces[2].casts_shadows && surfaces[2].maps < 0);
+    // Alpha tested at its ksAlphaRef.
+    const gt3r::scene::Primitive& p = s.meshes[2].primitives[0];
+    CHECK((p.flags & gt3r::scene::kAlphaTest) && p.alpha_ref == 0.075f);
     // Not asked for: the base pictures alone.
     CHECK(ac::kn5_model(m, {}, notes).textures.size() == 2);
 }

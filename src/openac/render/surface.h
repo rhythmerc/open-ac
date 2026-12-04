@@ -20,9 +20,12 @@ struct MeshSurface {
     float scale[4] = {1, 1, 1, 1};
     float gain = 1;
     bool layered() const { return detail[0] >= 0; }
-    // The sky mirrored in it: its share fresnel_c + (1 - fresnel_c) (1 - cos)^fresnel_exp at a view `cos` from the
-    // normal, at most fresnel_max (at least fresnel_c; 0: no reflection); with a mask times the details' alpha, else on an opaque mesh times
-    // the base picture's alpha.
+    // A picture of weights at the mesh's UVs (texture index; -1 none): red times the sun's specular, green times its
+    // exponent, blue the reflection's weight (in place of the base picture's alpha).
+    int maps = -1;
+    // What is around mirrored in it: its share fresnel_c + (1 - fresnel_c) (1 - cos)^fresnel_exp at a view `cos` from
+    // the normal, at most fresnel_max (at least fresnel_c; 0: no reflection); on an opaque mesh times the base
+    // picture's alpha.
     float fresnel_c = 0, fresnel_exp = 5, fresnel_max = 0;
 };
 

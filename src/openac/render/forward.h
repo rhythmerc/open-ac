@@ -17,7 +17,10 @@
 // eyes; it casts while the eyes may see it from anywhere in the map's square.
 //
 // Reflections (a material's fresnel) show the reflection map: a cube of the track and the sky as seen from the car's
-// middle (draw_reflection), in linear light; until it is drawn, the sky alone.
+// middle (draw_reflection), stored as drawn; until it is drawn, the sky alone.
+//
+// Colours are lit in display space, as AC draws without its post-processing: the pictures' values as stored, the lit
+// colour written as it is (Target::srgb: raised to the power 2.2 first, which the target's encoding takes back).
 
 #include "openac/render/surface.h"
 
@@ -68,7 +71,7 @@ public:
         SDL_GPUTextureFormat color = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
         SDL_GPUTextureFormat depth = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
         SDL_GPUSampleCount samples = SDL_GPU_SAMPLECOUNT_1;
-        bool srgb = false; // the color target encodes sRGB itself (else the shader encodes)
+        bool srgb = false; // the color target encodes sRGB itself
         Uint32 views = 1;  // 2: multiview passes (the device's SDL_PROP_GPU_DEVICE_MAX_VIEWS_NUMBER >= 2)
         bool density_map = false; // the passes have a fragment density map (a headset's foveation: SDL_UseGPUXRFragmentDensityMap)
     };
@@ -135,7 +138,7 @@ private:
         float distance;
         int index; // the mesh's in its model (Item::surfaces)
     };
-    // `cube`: into the reflection map (linear light, no reflections of its own).
+    // `cube`: into the reflection map (no reflections of its own).
     void draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Queued& q, Kind kind, const Views& views,
                    const Lighting& light, Stats* stats, bool cube = false);
     // A pipeline for meshes of a kind (`mirrored`: the views turn the triangles' winding) or the sky (null shaders'
@@ -187,7 +190,7 @@ private:
     SDL_GPUGraphicsPipeline* blended_ = nullptr; // alpha blended, depth tested, not written
     SDL_GPUGraphicsPipeline* sky_ = nullptr;     // at the far depth, depth tested, not written
     void draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light,
-                  SDL_GPUGraphicsPipeline* pipeline, bool linear);
+                  SDL_GPUGraphicsPipeline* pipeline, bool cube);
     // The reflection map: a cube (and a 1 x 1 one bound while drawing it), its depth, its pipelines (opaque, cutout,
     // sky); the face drawn next, how many have been drawn, from where.
     ReflectionOptions reflection_options_;
@@ -196,7 +199,7 @@ private:
     SDL_GPUTexture* reflection_depth_ = nullptr;
     SDL_GPUSampler* reflection_sampler_ = nullptr;
     SDL_GPUGraphicsPipeline* reflection_pipeline_[3] = {};
-    int reflection_next_ = 0, reflection_faces_ = 0, reflection_levels_ = 0;
+    int reflection_next_ = 0, reflection_faces_ = 0;
     gr::Vec3 reflection_centre_;
     bool reflection_ready() const { return reflection_faces_ >= 6; }
     std::vector<Queued> queue_[3]; // by Kind

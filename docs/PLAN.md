@@ -85,7 +85,7 @@ Where the space warp profile's frame goes (each part left out in turn, GPU ms of
 none 1.8 ms less in all); the motion pass for the headset's in-between frames, 0.65; opaque meshes about 6.6,
 alpha-tested 2, blended 0.9, shadow maps 0.7. Drawn with
 their pictures alone, unlit, the meshes take 4.7 less (2.8 at 72 Hz); of the lighting, the detail pictures take 1.15,
-the shadow lookups 0.8, the sky's reflection 0.7 and decoding the pictures to linear 0.25. The work is reading
+the shadow lookups 0.8 and the sky's reflection 0.7. The work is reading
 pictures: a shader for each set of features a mesh needs, skipping the detail pictures a mask leaves out, or a
 cheaper choice of shadow cascade saved nothing. The GPU's count of pixels shaded (`ovrgpuprofiler`) includes the
 headset's own compositing (1.5 billion a second with nothing drawn) and says nothing of the app's overdraw.
@@ -130,17 +130,15 @@ decides.
 **Sky and weather.** The sky, the sun's and the ambient light and the fog come from the race's weather
 (`--weather`, default `3_clear`; docs/formats/assetto_corsa.md "Weather"); the sun's place from the time of day
 (`--time 10:00` by default, or `--sun-angle` as `race.ini` has it) and the track's `lighting.ini`. The sky is drawn after the opaque meshes,
-only where none was (the far depth), before the blended ones. Materials with a fresnel reflection (the asphalt, glass,
-paint) reflect the reflection map.
+only where none was (the far depth), before the blended ones. Materials with a fresnel reflection (glass, paint,
+chrome; not the ground's, which shows none in AC's picture) reflect the reflection map. Everything is lit in display
+space, as AC draws with its post-processing off (docs/formats/assetto_corsa.md "Light").
 
 **The reflection map.** A cube of the track around the car (`--reflection-size`, 128 pixels a side by default, 0 for
-the sky alone), centered on the car, in linear light. It is drawn with the track's opaque and alpha-tested meshes
-and the sky, one face a frame (all six on the first), and blurred into smaller levels. Moving items (the car itself),
-blended meshes and meshes too small to cover a few of its pixels at their distance are left out. The ground's
-materials (those with a detail mask) read a level 16 times coarser than the map, their grain spreading what they
-reflect. Everything else reads the map sharp. On the Quest it costs 0.75 ms of GPU time and 0.4 ms of recording a
-frame (67 draws) at the Nordschleife's grid with the X-Bow: App 10.1 ms against 9.3 ms with the sky alone, 72 fps
-either way.
+the sky alone), centered on the car, holding the colours as drawn. It is drawn with the track's opaque and
+alpha-tested meshes and the sky, one face a frame (all six on the first), and read sharp. Moving items (the car
+itself), blended meshes and meshes too small to cover a few of its pixels at their distance are left out. Its cost on
+the Quest, with the ground no longer reading it, is to be measured again.
 
 **The car's own shade.** When a car is read, each of its vertices gets the share of the open sky it sees past the car
 itself (`render/sky_visibility.h`: the opaque triangles in a 4 cm grid, glass letting the sky through, 32 rays a
@@ -149,7 +147,8 @@ the rays that leave. The ambient light keeps 0.55 + 0.45 of the share (the cabin
 material lit by the ambient light alone (a display's backlit picture) keeps all of it. A reflection counts as far as
 it falls within the cone of open sky about that direction: chrome that faces a window mirrors it, while the dash and
 the wheel do not take on the grey sheen of an outdoor sky that AC's picture does not have. No cost a frame (the
-Quest's GPU time at the grid spot 10.65 ms).
+Quest's GPU time at the grid spot 10.65 ms). ❓ Lit in display space, the Abarth's metal hub ring (`INT_Volante_METALLO`) and spoke trims come out
+darker than the light silver of AC's picture; with their reflection not held to the open sky they come close.
 
 **Fine detail.** Every picture has its full chain of mip levels and is filtered anisotropically (`--anisotropy`, 4x
 by default). A picture drawn only by alpha-tested meshes (fences, leaves, railings) keeps its cover in its smaller

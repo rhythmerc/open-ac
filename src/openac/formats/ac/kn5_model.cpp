@@ -38,16 +38,17 @@ std::array<float, 3> apply(const std::array<float, 16>& m, const float p[3], flo
 // The node's shadow flag and its material's detail pictures (docs/formats/assetto_corsa.md "Materials"):
 //  ksMultilayer, ksMultilayer_fresnel_nm: txMask's four channels weigh txDetailR, G, B and A, tiled multR .. multA
 //      times a metre over the ground (the model's x and z); the base times their sum, times magicMult.
-//  ksPerPixelMultiMap*, useDetail 1: the base times txDetail, tiled detailUVMultiplier times.
-//  Any with fresnelC or fresnelMaxLevel above 0: a reflection from fresnelC, rising with fresnelEXP to at most
-//      fresnelMaxLevel (or fresnelC, if more).
+//  ksPerPixelMultiMap*: txMaps (red the sun's specular, green its exponent, blue the reflection, times the
+//      material's own); with useDetail 1, the base times txDetail, tiled detailUVMultiplier times.
+//  Any other with fresnelC or fresnelMaxLevel above 0: a reflection from fresnelC, rising with fresnelEXP to at most
+//      fresnelMaxLevel (or fresnelC, if more). ksMultilayer_fresnel_nm's ground reflects nothing in AC's picture.
 template <class TextureFor>
 render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, TextureFor&& texture_for) {
     render::MeshSurface s;
     s.casts_shadows = n.casts_shadows;
     s.lod_in = n.lod_in, s.lod_out = n.lod_out;
     const float base = std::clamp(mt.value("fresnelC", 0.0f), 0.0f, 1.0f), max = mt.value("fresnelMaxLevel", 0.0f);
-    if (base > 0 || max > 0) {
+    if ((base > 0 || max > 0) && mt.shader != "ksMultilayer_fresnel_nm") {
         s.fresnel_c = base;
         s.fresnel_max = std::max(base, max);
         s.fresnel_exp = std::max(mt.value("fresnelEXP", 5.0f), 0.0f);
@@ -73,9 +74,9 @@ render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, Te
             for (int k = 0; k < 4; ++k) s.detail[k] = detail[k], s.scale[k] = tiling(mults[k]);
             s.gain = mt.value("magicMult", 1.0f);
         }
-    } else if (mt.shader.rfind("ksPerPixelMultiMap", 0) == 0 && mt.value("useDetail", 0.0f) > 0.5f) {
-        const int detail = slot("txDetail");
-        if (detail >= 0) {
+    } else if (mt.shader.rfind("ksPerPixelMultiMap", 0) == 0) {
+        s.maps = slot("txMaps");
+        if (const int detail = slot("txDetail"); detail >= 0 && mt.value("useDetail", 0.0f) > 0.5f) {
             s.detail[0] = detail;
             for (float& k : s.scale) k = tiling("detailUVMultiplier");
         }
@@ -191,9 +192,10 @@ scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std
         if (const auto t = mt.textures.find("txDiffuse"); t != mt.textures.end()) p.texture = texture_for(t->second);
         if (mt.blend == 1 || mt.shader == "ksWindscreen") p.flags |= scene::kAlphaBlend;
         if (mt.alpha_tested || mt.blend == 2) p.flags |= scene::kAlphaTest;
-        // A blended material's ksAlphaRef above 0 cuts its pixels at or below it too (our reading: a windscreen's
-        // picture is mostly faint, alpha 0.1 .. 0.5, under its 0.5, and only its dark border band shows in AC).
-        if (const float ref = mt.value("ksAlphaRef", 0.0f); (p.flags & scene::kAlphaBlend) && ref > 0)
+        // ksAlphaRef above 0 is the alpha a pixel must pass: an alpha-tested material's threshold (0 keeps the
+        // renderer's 0.5), and a blended one's too (our reading: a windscreen's picture is mostly faint, alpha 0.1 ..
+        // 0.5, under its 0.5, and only its dark border band shows in AC).
+        if (const float ref = mt.value("ksAlphaRef", 0.0f); ref > 0 && (p.flags & (scene::kAlphaBlend | scene::kAlphaTest)))
             p.flags |= scene::kAlphaTest, p.alpha_ref = ref;
         // The material's own weights (its shader's values: ksAmbient, ksDiffuse, ksSpecular, ksSpecularEXP and the
         // ksEmissive colour); a missing one takes the value in parentheses.
@@ -221,7 +223,7 @@ scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std
         }
     if (surfaces)
         for (const render::MeshSurface& s : *surfaces)
-            for (int t : {s.mask, s.detail[0], s.detail[1], s.detail[2], s.detail[3]})
+            for (int t : {s.mask, s.maps, s.detail[0], s.detail[1], s.detail[2], s.detail[3]})
                 if (t >= 0 && size_t(t) < other.size()) other[size_t(t)] = true;
     for (size_t k = 0; k < model.textures.size(); ++k)
         if (tested[k] >= 0 && !other[k]) model.textures[k].alpha_test = tested[k];

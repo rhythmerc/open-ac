@@ -123,6 +123,24 @@ shader (`system/shaders/html/<shader>/<shader>.html`) that lists its numbers and
 picture's own colour times it, added to the lit colour (our reading: a cabin's dial faces, ambient and diffuse 0 and
 emissive 3.5 on the BMW M4, are its picture's markings lit; a flat colour would draw them blank).
 
+**Light.** ✔ AC with its post-processing off (`video.ini` `[POST_PROCESS]` `ENABLED=0`, the install's own setting)
+lights in display space: a picture's values as stored, times the light (the weather's, see "Weather"), written out as
+they come. Checked on the Nordschleife's grid at 10:00 with `3_clear` from the X-Bow's seat, every reflection left
+out, patches 0 .. 255:
+
+| Patch | AC | Display space | Linear light |
+|---|---|---|---|
+| road (`asph shad` under `groove`), in sun | 62, 56, 50 | 63, 58, 52 | 65, 62, 60 |
+| guardrail (`grail-new`), in shade | 52, 53, 53 | 49, 52, 52 | 80, 82, 83 |
+| concrete beside the curbs (`concrete`), in sun | 155, 133, 117 | 149, 135, 121 | 127, 119, 112 |
+| curb, red (`curbs`), in sun | 137, 81, 71 | 124, 88, 80 | 113, 89, 85 |
+| wall (`wall-t13`), in shade | 51, 47, 43 | 63, 58, 53 | 86, 80, 75 |
+
+Lit in linear light (the pictures decoded, the result encoded), shaded surfaces come out several times too bright
+and sunlit ones too dark. Magione's road from the X-Bow agrees. With post-processing on, its auto exposure and tone
+curve change the whole picture. ❓ Two walls beside the car on its left, the Nordschleife's concrete above the
+guardrail and Magione's pit wall, come out near white in ours and grey in AC's picture; not explained yet.
+
 ✔ On the stock track checked (Magione, 959 meshes), by shader: `ksPerPixel` 489 meshes, `ksPerPixelMultiMap` 136, `ksGrass`
 77 (1.1 million of its 2 million triangles), `ksPerPixelNM` 71, `ksMultilayer` 57, `ksPerPixelAT` 25, `ksFlags` 24,
 `ksTree` 22, `ksPerPixelReflection` 20, `ksMultilayer_fresnel_nm` 19, `ksMultilayer_objsp` 9, `ksPerPixelMultiMap_NMDetail`
@@ -133,16 +151,15 @@ emissive 3.5 on the BMW M4, are its picture's markings lit; a flat colour would 
 `multA`, `magicMult` (`ksMultilayer`: and `boh`; `_fresnel_nm`: and `fresnelC`, `fresnelEXP`, `fresnelMaxLevel`,
 `tarmacSpecularMultiplier`, `detailNMMult`).
 
-- `_fresnel_nm`: a reflection of what is around (the reflection map), its share `fresnelC` + (1 - `fresnelC`)
-  (1 - n.v)^`fresnelEXP`, at most `fresnelMaxLevel`, times the details' alpha (Magione's asphalt: 0, 4, 1.8).
-  `tarmacSpecularMultiplier` and `txDetailNM` are not used yet.
-- ❓ Not matched on the Nordschleife (`asphalt-`: `fresnelEXP` 6, `fresnelMaxLevel` 4, `tarmacSpecularMultiplier` 4).
-  Its mask (`tarmac-mask2`) on the road is R about 1 and G about 0.85, which do not add up to 1. Its G detail
-  (`grass9`, dark grey, mean 0.30) has alpha about 1, the R detail (`tarmac-detail6`) about 0.25. The details
-  weighed so give the road a reflection weight of about 1. AC's picture (the sun from the race's `SUN_ANGLE` -48) is
-  brighter than ours with no reflection by a near constant warm amount (linear 0.06 to 0.09 red, 0.03 blue) from 5 to
-  60 m ahead, while the share falls from 0.85 to 0.15. Whatever AC adds there does not follow the share, and our sky's
-  reflection is several times too strong.
+- ✔ `_fresnel_nm` shows no reflection of what is around. On the Nordschleife's and Magione's grids, the road, curbs and
+  concrete drawn without one match AC's picture within a few levels of 255; with the share its numbers give
+  (`fresnelC` + (1 - `fresnelC`) (1 - n.v)^`fresnelEXP`, at most `fresnelMaxLevel`; the Nordschleife's `asph shad`:
+  0, 6, 1.5) times the details' alpha, the road comes out about 50 levels brighter and bluer. AC's picture is the same
+  with its reflection map drawn every frame (`video.ini` `[CUBEMAP]` `FACES_PER_FRAME` 6) as with the install's 0.
+- ❓ The farthest stretch of road checked is brighter in AC's picture than ours (8 levels of red and none of blue on
+  the Nordschleife; 16 of red and 12 of blue on Magione): perhaps the sun's glare on the tarmac, with
+  `tarmacSpecularMultiplier` (1.5 on `asph shad`) its weight. `tarmacSpecularMultiplier` and `txDetailNM` are not
+  used yet.
 - ✔ The ground's base pictures are nearly white: the grass's mean colour 239, 241, 227, the sand and grass's 224, 221,
   213 (the asphalt's and the curbs' are full pictures: grey 117, red and white). Drawn alone, the ground shows white.
 - ✔ The mask's four channels add up to 1 over the UVs the meshes use (93 to 100 % of the points sampled on each of the
@@ -165,8 +182,13 @@ emissive 3.5 on the BMW M4, are its picture's markings lit; a flat colour would 
 - ✔ On the track's four materials with `useDetail` 1, the UVs times `detailUVMultiplier` repeat the detail every 0.6 to
   1.8 m (the gravel traps: a base of mean colour 219, 218, 211 and a gravel detail). Cars use it too: a car paint's
   `metal_detail` (nearly white, 20 times), a carbon part's weave over a black base.
-- ❓ Drawn so: with `useDetail` 1, the base times `txDetail` at the UVs times `detailUVMultiplier` (0 taken as 1). Whether
-  the base's alpha weighs the detail is not known (it would show the carbon weave).
+- ❓ Drawn so: with `useDetail` 1, `txDetail` at the UVs times `detailUVMultiplier` (0 taken as 1), weighed by the base
+  picture's alpha: where it is 1 the base alone, where it is 0 the base times the detail and the sun's specular times
+  the detail's alpha (with x the base's alpha and y the detail's, the specular's weight x²(y - 1)² - xy(y - 1) + y).
+  `txMaps` at the UVs: red times the sun's specular, green times its exponent, blue the reflection's weight (in place
+  of the base picture's alpha). ✔ The X-Bow's carbon (`Material_CAR_susp_carbon`: `ksSpecular` 1, `ksSpecularEXP` 20,
+  a base of alpha about 0, the `MAT_Carbon` detail's alpha 0.27 on average, `txMaps` white) shows its weave with a
+  soft sheen, as in AC's picture; with the specular whole it shows a white glare AC's picture does not have.
 
 **`ksGrass`** (the blades over the ground): slots `txDiffuse`, `txVariation`; numbers `scale`, `gain`, `boh`; alpha
 tested. Drawn as its base, cut out by its alpha. ✔ On Magione: strips about 0.9 m wide and 0.14 m tall leaning 50 to 60
@@ -184,9 +206,11 @@ depth. No mesh of the stock Abarth, Magione, Imola or Drift sits under a mirrore
 ✔ On the track checked 730 of 959 meshes cast shadows; 74 of the 77 grass meshes and most ground meshes do not.
 
 **Glass and reflections** (✔ checked on the stock Abarth 500):
-- Any material with `fresnelC` or `fresnelMaxLevel` above 0 (`ksPerPixelReflection`'s glass, paint, chrome and
-  mirrors) reflects the reflection map as `_fresnel_nm` does; on an opaque mesh times its picture's alpha, on a blended one at
-  full share. ❓ Read so: `fresnelC` is the least share and `fresnelMaxLevel` caps only its rise. Of the stock cars'
+- Any material other than the ground's (`ksMultilayer_fresnel_nm`) with `fresnelC` or `fresnelMaxLevel` above 0
+  (`ksPerPixelReflection`'s glass, paint, chrome and mirrors) reflects the reflection map, its share `fresnelC` + (1 -
+  `fresnelC`) (1 - n.v)^`fresnelEXP`, at most `fresnelMaxLevel`; on an opaque mesh times its picture's alpha
+  (`ksPerPixelMultiMap`: its `txMaps` blue), on a blended one at full share. ❓ Read so: `fresnelC` is the least
+  share and `fresnelMaxLevel` caps only its rise. Of the stock cars'
   9,426 materials with these numbers, 77 have `fresnelC` above 0 and `fresnelMaxLevel` 0, among them the Abarth's
   mirror glass (`GLOBAL_Specchio`, 0.1) and its chrome rims (`INT_Bianco_REF`, 0.3), which AC's picture shows
   reflecting; read as a cap of 0 they would not. The
@@ -196,6 +220,10 @@ depth. No mesh of the stock Abarth, Magione, Imola or Drift sits under a mirrore
   0.5. Its picture is light grey (mean 191) and mostly faint: 56 % of it at alpha 0.1 or less, 35 % from 0.1 to 0.5,
   8 % above (the dark border band). ❓ Read so: a blended material's `ksAlphaRef` above 0 cuts its pixels at or
   below it, so only the band shows, as in AC's picture; drawn whole, the windscreen lays a grey veil over the view.
+- ✔ An alpha-tested material's `ksAlphaRef` above 0 is its threshold. The Nordschleife's guardrail (`grail-new`,
+  `ksPerPixelMultiMap_AT`, 0.075) has 91 % of its picture's alpha between 0.1 and 0.5 and none above: it stands in
+  AC's picture, and cut at 0.5 it would not be there. Of the stock content's 1,658 alpha-tested materials, 1,441 have
+  0, taken as 0.5 (❓), and 216 another value.
 - A model's front faces wind counter-clockwise in the renderer's frame. Blended meshes are drawn from their front only:
   from the driver's seat, the outer glass's backs (alpha 0.55, dark) would darken the whole view, which AC's picture
   does not; drawn from the back too (clockwise taken as front), Magione's blended road overlays vanish.
@@ -321,14 +349,16 @@ holds `weather.ini` and `colorCurves.ini` (`read_weather`, `weather_light`: `src
   40 low and 20 high, its ambient 18 and 11; the cloudy weathers' sun 0). Some values end in a tab.
 - `weather.ini`: `[FOG]` `COLOR` (three numbers 1.1 .. 4.5), `BLEND` (0.6 .. 1), `DISTANCE` (900 .. 12000);
   `[CLOUDS]` (cover, count, size: not used here); `[LAUNCHER]` `NAME`.
-- ❓ Read so, and matched to AC's picture on Magione with `3_clear` and the sun 35 degrees up: a colour in linear light
-  is rgb / 255 x strength x `HDR_OFF_MULT` (the horizon's high value comes out 206, 218, 243 encoded, against AC's
-  212, 223, 241). It goes from `LOW` to `HIGH` a share 1 - (1 - sin elevation)^`ANGLE_GAMMA` of the way (the reading
-  sin^(1/gamma) left a sixth of `3_clear`'s orange horizon at 35 degrees, which AC's picture does not have). LOW is a
-  sun on the horizon, HIGH one overhead. The fog's colour is `COLOR` x `HDR_OFF_MULT`.
+- A colour, in display space (see "Materials", "Light"), is rgb / 255 x strength x `HDR_OFF_MULT`. ✔ Drawn so, the
+  sun and the ambient light give AC's colours on the Nordschleife's grid (the sun 31 degrees up, `3_clear`): fitted to
+  AC's picture, the sun is 5.0, 4.1, 3.2 and the ambient 1.26, against 4.5, 4.0, 3.4 and 1.46 read so. ❓ A colour goes
+  from `LOW` to `HIGH` a share 1 - (1 - sin elevation)^`ANGLE_GAMMA` of the way (LOW a sun on the horizon, HIGH one
+  overhead). The fog's colour is `COLOR` x `HDR_OFF_MULT`.
 - The sky is drawn from them (`src/openac/render/shaders/sky.glsl`): the horizon's colour at and below the horizon,
   `[SKY]`'s overhead, between them by the square of the height; the sun's disc and a narrow glow in `[SUN]`'s colour.
-  The sun lights the scene with `[SUN]`'s colour, the ambient is `[AMBIENT]`'s.
+  The sun lights the scene with `[SUN]`'s colour, the ambient is `[AMBIENT]`'s. ❓ AC's sky is a deeper blue than these
+  colours give: near the top of the Nordschleife's picture 138, 176, 255 against our 144, 156, 199; no mix of `3_clear`'s
+  horizon (160, 169, 205 with the sun 31 degrees up) and overhead (27, 65, 149) reaches its blue.
 
 ## Track surfaces
 
