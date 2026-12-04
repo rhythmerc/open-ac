@@ -301,6 +301,44 @@ TEST(ac_cabin_simplified_for_the_eye) {
     CHECK(!ac::simplify_for_eye(m2, {true, true}, es).fits);
 }
 
+TEST(ac_skinned_mesh_drawn_as_its_bones_stand) {
+    // A lever of two bones: each vertex through its bones' matrices (the bind's inverse) and the bones' places, by
+    // its weights.
+    const auto moved = [](float x, float y, float z) {
+        std::array<float, 16> m{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        m[12] = x, m[13] = y, m[14] = z;
+        return m;
+    };
+    ac::Kn5 m;
+    m.materials.resize(1);
+    ac::Kn5::Node root, a, b, lever;
+    root.name = "car";
+    a.name = "BONE_A", a.parent = 0, a.matrix = moved(0, 0.5f, 0.2f);
+    b.name = "BONE_B", b.parent = 0, b.matrix = moved(0, 0.5f, 0.4f);
+    lever.kind = ac::Kn5::Node::SkinnedMesh, lever.name = "lever", lever.parent = 0;
+    lever.bones = {"BONE_A", "BONE_B"};
+    lever.bone_matrices = {moved(0, -0.5f, 0), moved(0, -0.5f, 0)};
+    lever.vertices.resize(3);
+    const float at[3][3] = {{0, 0.6f, 0}, {0.1f, 0.5f, 0}, {0, 0.5f, 0.1f}};
+    for (int k = 0; k < 3; ++k)
+        for (int c = 0; c < 3; ++c) lever.vertices[size_t(k)].pos[c] = at[k][c], lever.vertices[size_t(k)].normal[c] = c == 1;
+    lever.skin = {{1, 0, 0, 0, 0, -1, -1, -1}, {0.5f, 0.5f, 0, 0, 0, 1, -1, -1}, {1, 0, 0, 0, 1, -1, -1, -1}};
+    lever.indices = {0, 1, 2};
+    m.nodes = {root, a, b, lever};
+    std::vector<std::string> notes;
+    const gt3r::scene::Model s = ac::kn5_model(m, {}, notes);
+    CHECK(s.meshes.size() == 1 && notes.empty());
+    if (s.meshes.size() != 1) return;
+    const auto& v = s.meshes[0].vertices;
+    const auto near = [](const float* p, float x, float y, float z) {
+        return std::fabs(p[0] - x) < 1e-5f && std::fabs(p[1] - y) < 1e-5f && std::fabs(p[2] - z) < 1e-5f;
+    };
+    CHECK(near(v[0].pos, 0, 0.6f, 0.2f));
+    CHECK(near(v[1].pos, 0.1f, 0.5f, 0.3f));
+    CHECK(near(v[2].pos, 0, 0.5f, 0.5f));
+    CHECK(near(v[0].normal, 0, 1, 0));
+}
+
 TEST(ac_model_for_the_renderer) {
     std::vector<std::string> notes;
     const gt3r::scene::Model s = ac::kn5_model(ac::Kn5::parse(small_kn5()), {}, notes);

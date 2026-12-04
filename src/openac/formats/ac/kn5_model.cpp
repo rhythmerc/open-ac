@@ -19,6 +19,15 @@ std::string lower(std::string_view s) {
     return out;
 }
 
+// a x b (row vectors: a first).
+std::array<float, 16> mul_rows(const std::array<float, 16>& a, const std::array<float, 16>& b) {
+    std::array<float, 16> r{};
+    for (int i = 0; i < 4; ++i)
+        for (int j = 0; j < 4; ++j)
+            for (int k = 0; k < 4; ++k) r[size_t(i * 4 + j)] += a[size_t(i * 4 + k)] * b[size_t(k * 4 + j)];
+    return r;
+}
+
 // p x m (row vectors), w = 1 for a point, 0 for a direction.
 std::array<float, 3> apply(const std::array<float, 16>& m, const float p[3], float w) {
     std::array<float, 3> r{};
@@ -122,21 +131,44 @@ scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std
         const Kn5::Node& n = m.nodes[i];
         if (i >= take.size() || !take[i] || n.kind == Kn5::Node::Transform || !n.visible || !n.renderable || n.indices.empty())
             continue;
-        if (n.kind == Kn5::Node::SkinnedMesh) {
-            notes.push_back("skinned mesh " + n.name + " is left out");
-            continue;
-        }
         if (n.material >= m.materials.size()) {
             notes.push_back("mesh " + n.name + " names no material");
             continue;
         }
-        const std::array<float, 16> world = m.world(n.parent);
+        std::array<float, 16> world = m.world(n.parent);
+        // A skinned mesh is drawn as its bones stand in the model: a vertex is its weights' sum over its bones of it
+        // through the bone's matrix and then the bone node's place. A bone not in the model leaves its share out.
+        std::vector<std::array<float, 16>> bone_world;
+        if (n.kind == Kn5::Node::SkinnedMesh) {
+            if (n.skin.size() != n.vertices.size() || n.bones.size() != n.bone_matrices.size()) {
+                notes.push_back("skinned mesh " + n.name + " is left out: its weights do not match its vertices");
+                continue;
+            }
+            for (size_t b = 0; b < n.bones.size(); ++b) {
+                const int at = m.find(n.bones[b]);
+                if (at < 0) notes.push_back("skinned mesh " + n.name + ": its bone " + n.bones[b] + " is not in the model");
+                bone_world.push_back(at < 0 ? std::array<float, 16>{} : mul_rows(n.bone_matrices[b], m.world(at)));
+            }
+            if (!bone_world.empty()) world = bone_world[0];
+        }
+        const auto place = [&](const Kn5::Vertex& v, size_t k, float w) {
+            if (bone_world.empty()) return apply(world, w > 0 ? v.pos : v.normal, w);
+            std::array<float, 3> r{};
+            for (int j = 0; j < 4; ++j) {
+                const float weight = n.skin[k][size_t(j)], bone = n.skin[k][size_t(4 + j)];
+                if (weight == 0 || bone < 0 || size_t(bone) >= bone_world.size()) continue;
+                const auto q = apply(bone_world[size_t(bone)], w > 0 ? v.pos : v.normal, w);
+                for (size_t c = 0; c < 3; ++c) r[c] += weight * q[c];
+            }
+            return r;
+        };
         scene::Mesh mesh;
         mesh.name = n.name;
         mesh.node = int(i);
         mesh.vertices.reserve(n.vertices.size());
-        for (const Kn5::Vertex& v : n.vertices) {
-            const auto p = apply(world, v.pos, 1), nn = apply(world, v.normal, 0);
+        for (size_t k = 0; k < n.vertices.size(); ++k) {
+            const Kn5::Vertex& v = n.vertices[k];
+            const auto p = place(v, k, 1), nn = place(v, k, 0);
             scene::Vertex sv;
             for (int k = 0; k < 3; ++k) sv.pos[k] = p[size_t(k)];
             const float len = std::sqrt(nn[0] * nn[0] + nn[1] * nn[1] + nn[2] * nn[2]);

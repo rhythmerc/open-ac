@@ -48,7 +48,10 @@ struct Kn5 {
         u32 material = 0, layer = 0;
         float lod_in = 0, lod_out = 0;
         std::array<float, 4> sphere{}; // its bounding sphere: center, radius
-        std::vector<std::string> bones; // SkinnedMesh: the bones' node names (their weights are not kept)
+        // SkinnedMesh: the bones' node names and matrices (row vectors), and each vertex's four weights and bone numbers.
+        std::vector<std::string> bones;
+        std::vector<std::array<float, 16>> bone_matrices;
+        std::vector<std::array<float, 8>> skin; // per vertex: weights[4], bones[4]
     };
     u32 version = 0;
     std::vector<Texture> textures;

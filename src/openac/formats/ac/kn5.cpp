@@ -70,7 +70,9 @@ void read_node(Reader& r, Kn5& out, int parent, int depth) {
             r.need(size_t(bones) * 68);
             for (u32 b = 0; b < bones; ++b) {
                 n.bones.push_back(r.str());
-                r.take(64); // its matrix
+                std::array<float, 16> m{};
+                for (float& f : m) f = r.f32();
+                n.bone_matrices.push_back(m);
             }
         }
         const u32 count = r.u32_();
@@ -82,7 +84,11 @@ void read_node(Reader& r, Kn5& out, int parent, int depth) {
             for (float& f : v.normal) f = r.f32();
             for (float& f : v.uv) f = r.f32();
             for (float& f : v.tangent) f = r.f32();
-            if (stride > 44) r.take(stride - 44);
+            if (stride > 44) {
+                std::array<float, 8> k{};
+                for (float& f : k) f = r.f32();
+                n.skin.push_back(k);
+            }
         }
         const u32 indices = r.u32_();
         r.need(size_t(indices) * 2);

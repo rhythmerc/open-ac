@@ -90,7 +90,11 @@ then its children
 ```
 
 ✔ Every byte of the car's four detail levels reads (505, 221, 195 and fewer meshes; no skinned mesh) and a stock car's
-skinned meshes (its gear lever: two bones, 76-byte vertices). The frame is glTF's: +Y up, the car facing +Z, its left at +X (`WHEEL_LF` at +X, +Z; a right hand
+skinned meshes (its gear lever: two bones, 76-byte vertices). A skinned mesh is drawn as its bones stand in the model:
+each vertex the sum, by its weights, of it times its bone's matrix times the bone node's place (bone number -1, or a
+weight of 0, takes no share). ✔ The stock Abarth 500's lever (`GEO_SHIFT_SUB0`, `SUB1`; bones `BONE_SHIFT_1`, `_2`)
+and KTM X-Bow R's boot (`Guaina_Cambio`) land on their consoles; each bone's matrix is the inverse of its node's
+place relative to the mesh's parent (the X-Bow's exactly; the Abarth's lever leans 1 to 2 cm from its bind). The frame is glTF's: +Y up, the car facing +Z, its left at +X (`WHEEL_LF` at +X, +Z; a right hand
 drive car's steering wheel at -X), metres. The lower detail levels carry no pictures: they name the nearest level's.
 
 Named nodes: `WHEEL_LF`, `WHEEL_RF`, `WHEEL_LR`, `WHEEL_RR` (the wheels' centers; under each the tire and rim,
