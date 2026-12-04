@@ -5,7 +5,7 @@
                         [--sun-angle -48] [--ac <assettocorsa folder>] [--run "distrobox enter gt4r --"]
 
 It writes AC's race (one car on the grid, the clock stopped) and windowed 1600x900 video settings into the Proton
-prefix's Documents/Assetto Corsa/cfg (the video file there, if any, kept once as video.ini.before-ac-compare), starts
+prefix's Documents/Assetto Corsa/cfg (the video file there, if any, put back once AC is closed), starts
 acs.exe through Proton on the desktop session's display and waits for the start lights. With AC's window the active
 one (refused otherwise), it presses F1 (the cockpit camera) and F8 (AC's screenshot) through ydotool, then closes AC.
 open-ac renders the same place, car and skin from the driver's eyes at the same size (--run: a command it is run
@@ -162,8 +162,9 @@ def capture(a, env):
         f.write(RACE.format(track=a.track, layout=a.layout, car=a.car, skin=a.skin, weather=a.weather,
                             sun_angle=a.sun_angle))
     video = os.path.join(DOCS, "cfg/video.ini")
-    if os.path.exists(video) and not os.path.exists(video + ".before-ac-compare"):
-        os.replace(video, video + ".before-ac-compare")
+    kept = video + ".before-ac-compare"
+    if os.path.exists(video) and not os.path.exists(kept):
+        os.replace(video, kept)
     lines = []
     for line in open(os.path.join(a.ac, "cfg/video.ini")):
         if line.startswith("FULLSCREEN="):
@@ -204,6 +205,10 @@ def capture(a, env):
         shot = sorted(set(glob.glob(os.path.join(screens, "*"))) - before, key=os.path.getmtime)[-1]
     finally:
         stop_ac()
+        if os.path.exists(kept):
+            os.replace(kept, video)
+        else:
+            os.remove(video)
     out = os.path.join(a.out, "ac" + os.path.splitext(shot)[1])
     os.replace(shot, out)
     return out
