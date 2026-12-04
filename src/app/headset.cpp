@@ -109,6 +109,8 @@ struct HeadsetScene {
     virtual std::optional<render::Mirror> mirror() const { return std::nullopt; }
     virtual gr::Mat4 world_from_seated() const = 0;
     virtual float near_plane() const { return 0.05f; }
+    // Space warp's motion steady at near things' edges (render::ForwardRenderer::begin_motion_edges).
+    virtual bool steady_edges() const { return false; }
     virtual void configure(gt3r::xr::Settings&) const {}
     // The panel over the eyes (the 2D renderer's target is the canvas, cleared; `dt` seconds since the last frame);
     // false leaves it clear.
@@ -301,6 +303,7 @@ struct DriveScene : HeadsetScene {
     // The seated space (-z ahead, x right) at the eyes (z ahead, x to the car's left): turned half a turn.
     gr::Mat4 world_from_seated() const override { return drive->eyes() * gr::rotate_y(3.14159265f); }
     float near_plane() const override { return 0.02f; }
+    bool steady_edges() const override { return chosen.space_warp_edges; }
     // Both grips held turn the controllers like the car's own wheel: `wheel_degrees` lock to lock is the car's full
     // lock, and the wheel in the car turns as far as the hands do.
     // At most the car's own turn (twice its STEER_LOCK): the hands' range is the car's.
@@ -377,6 +380,7 @@ struct DriveScene : HeadsetScene {
         live.mirror_perspective = chosen.mirror_perspective, live.mirror_stereo = chosen.mirror_stereo;
         live.car_wheel_degrees = int(std::lround(2.0f * drive->steer_lock()));
         live.space_warp = chosen.space_warp, live.space_warp_running = session.space_warp();
+        live.space_warp_edges = chosen.space_warp_edges;
         live.refresh_hz = session.settings().refresh_hz;
         live.refresh_rates = session.refresh_rates();
         live.eye_scale = chosen.eye_scale, live.eye_scale_now = eye_scale_now;
@@ -384,6 +388,7 @@ struct DriveScene : HeadsetScene {
         const HeadsetMenu::Action a = menu->draw(w, h, dt, p, live, status, loading());
         chosen.hud = live.numbers, chosen.mirrors = live.mirrors, chosen.eye_scale = live.eye_scale;
         chosen.mirror_perspective = live.mirror_perspective, chosen.mirror_stereo = live.mirror_stereo;
+        chosen.space_warp_edges = live.space_warp_edges;
         if (live.wheel_degrees != chosen.wheel_degrees || live.refresh_hz != session.settings().refresh_hz ||
             live.space_warp != chosen.space_warp) {
             chosen.wheel_degrees = live.wheel_degrees, chosen.refresh_hz = live.refresh_hz, chosen.space_warp = live.space_warp;
@@ -604,14 +609,21 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     md.store_op = SDL_GPU_STOREOP_STORE;
                     md.stencil_load_op = SDL_GPU_LOADOP_CLEAR;
                     md.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-                    if (SDL_GPURenderPass* pass = SDL_BeginGPURenderPassWithViews(cmd, &mt, 1, &md, 2)) {
+                    // Steady edges: drawn at twice the size into the renderer's own target, then each texel the nearest of
+                    // the four it covers.
+                    const bool edges = scene.steady_edges();
+                    if (SDL_GPURenderPass* pass = edges ? fr.begin_motion_edges(cmd, warp.width, warp.height, 2, warp.depth_format)
+                                                        : SDL_BeginGPURenderPassWithViews(cmd, &mt, 1, &md, 2)) {
+                        const SDL_GPUTextureFormat motion_format = edges ? SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT : warp.motion_format;
                         if (scene_only)
                             fr.draw_motion(cmd, pass, scene.items(), both, both, world_from_seated * gr::inverse(last_seated),
-                                           warp.motion_format, warp.depth_format, motion_y);
+                                           motion_format, warp.depth_format, motion_y);
                         else
                             fr.draw_motion(cmd, pass, scene.items(), both, have_last_views ? last_views : both, gr::Mat4{},
-                                           warp.motion_format, warp.depth_format, motion_y);
-                        SDL_EndGPURenderPass(pass);
+                                           motion_format, warp.depth_format, motion_y);
+                        if (!edges) SDL_EndGPURenderPass(pass);
+                        else if (!fr.end_motion_edges(cmd, pass, warp.motion, warp.depth))
+                            std::fprintf(stderr, "space warp's steady edges: %s\n", SDL_GetError());
                     } else {
                         std::fprintf(stderr, "space warp's pass: %s\n", SDL_GetError());
                     }

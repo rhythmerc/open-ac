@@ -32,6 +32,7 @@ struct SceneOptions {
     // written as a picture a quarter of its size: each texel's direction its hue, its length in the frame's pixels its
     // brightness (full at 32; black: nothing drawn).
     std::string shot_motion;
+    bool motion_edges = false; // those with steady edges (render::ForwardRenderer::begin_motion_edges)
     int shot_frame = 30;
     int width = 1600, height = 900;
     std::optional<std::array<float, 3>> camera, look_at; // a free camera placed so (world)

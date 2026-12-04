@@ -44,6 +44,7 @@ struct HeadsetOptions {
                              // car's own (twice its STEER_LOCK)
     int foveation = 0;      // 0..3: fewer pixels shaded towards the eyes' edges, when the headset has it (multiview)
     bool space_warp = false; // half the refresh, the headset making the frames between from motion and depth (multiview)
+    bool space_warp_edges = false; // its motion steady at near things' edges (render::ForwardRenderer::begin_motion_edges)
     std::string shot;       // a PNG of both eyes side by side, drawn at frame `shot_frame` (into a texture of our own)
     int shot_frame = 60;
     double throttle = 0, steer = 0; // the drive's held inputs (for checks)

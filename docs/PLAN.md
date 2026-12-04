@@ -108,6 +108,12 @@ depth pictures gain nothing above the size the runtime recommends, which is the 
 - The mirrors' pictures move with the mirror, not with what they show: their motion from what they reflect (each
   pixel's reflected point, through the mirror, then and now), to see whether the runtime keeps them steadier.
 - Plain, clean backgrounds show its distortion more than textured ones (Meta's notes): the sky behind the treeline.
+- Steady edges (the panel's setting under Space warp; `--warp-edges`), to be judged in the headset: near things' edges
+  bend in the in-between frames where they stand against fast scenery (the Abarth's right mirror at speed), as a motion
+  texel holds the mirror's stillness or the scenery's motion and the runtime blends them. With it, the motion is drawn at
+  twice the size and each texel takes the nearest surface's motion and depth among the texels it covers and half a texel
+  around them (ForwardRenderer::begin_motion_edges), so the mirror's stillness reaches a texel past its outline and the
+  scenery beside it bends instead.
 
 72 Hz leaves 13.9 ms a frame, space warp 27.8. Most of the frame is the track's geometry, not its pixels: with every
 mesh drawn (1.7 million triangles), a quarter of the pixels (eyes at 0.5) still took 10.2 ms. Meshes are drawn only

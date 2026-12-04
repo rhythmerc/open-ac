@@ -10,6 +10,8 @@
 //                                                        throttle), from the seat and beside
 //   options: --shot <out.png> --shot-frame <n>           the picture of frame n written, then quit
 //            --shot-motion <out.png>                     (a track) and its space warp motion vectors (scene_view.h)
+//   --warp-edges                                         space warp's motion steady at near things' edges (headset;
+//                                                        --shot-motion)
 //   open-ac --track <track folder> [--layout <name>] [--car <car folder>] [--place AC_PIT_3 | <metres>]
 //            [--glide <km/h>]                           (--place: a place the track names, or metres along its AI line;
 //                                                  --glide: carried along that line at this speed)
@@ -202,7 +204,8 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
     }
     static const char* const valued[] = {"--track",   "--layout", "--car",     "--skin",   "--weather",       "--time",
                                          "--sun-angle", "--lighting", "--refresh", "--eye-scale", "--wheel-degrees"};
-    static const char* const flags[] = {"--space-warp", "--no-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo"};
+    static const char* const flags[] = {"--space-warp", "--no-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo",
+                                        "--warp-edges"};
     std::vector<std::string> out;
     for (size_t i = 0; i < lines.size(); ++i) {
         if (std::find(std::begin(valued), std::end(valued), lines[i]) != std::end(valued)) {
@@ -230,6 +233,7 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
     if (!h.mirrors) out.push_back("--no-mirrors");
     if (h.mirror_perspective) out.push_back("--mirror-perspective");
     if (h.mirror_stereo) out.push_back("--mirror-stereo");
+    if (h.space_warp_edges) out.push_back("--warp-edges");
     std::string text;
     for (const std::string& l : out) text += l + "\n";
     // A new file put in its place: args.txt pushed over adb is the shell's, not to be written by the app, but the
@@ -484,6 +488,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-mirrors") headset.mirrors = false;
         else if (a == "--mirror-perspective") scene.mirror_perspective = headset.mirror_perspective = true;
         else if (a == "--mirror-stereo") headset.mirror_stereo = true;
+        else if (a == "--warp-edges") scene.motion_edges = headset.space_warp_edges = true;
         else if (a == "--shot" && i + 1 < argc) shot = argv[++i];
         else if (a == "--menu-shot" && i + 1 < argc) menu_shot_out = argv[++i];
         else if (a == "--shot-frame" && i + 1 < argc) shot_frame = std::atoi(argv[++i]);

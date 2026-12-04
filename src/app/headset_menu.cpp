@@ -255,6 +255,13 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
                 ImGui::SameLine();
                 ImGui::TextDisabled("(none here)");
             }
+            ImGui::BeginDisabled(!live.space_warp);
+            ImGui::Indent();
+            ImGui::Checkbox("Steady edges", &live.space_warp_edges);
+            ImGui::SetItemTooltip("Near things (mirrors, pillars, the wheel) keep their shape at their edges; the scenery "
+                                  "beside them bends instead");
+            ImGui::Unindent();
+            ImGui::EndDisabled();
             ImGui::TextUnformatted("Wheel turn");
             ImGui::SetNextItemWidth(-1);
             ImGui::SliderInt("##wheel", &live.wheel_degrees, 90, 900, "%d\xC2\xB0", ImGuiSliderFlags_AlwaysClamp);

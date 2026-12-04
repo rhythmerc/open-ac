@@ -32,6 +32,7 @@ public:
         bool mirrors = true;     // the car's mirrors show what is behind
         bool mirror_perspective = false, mirror_stereo = false; // each its own reflection; for each eye
         bool space_warp = false; // half the frames drawn, the headset making the ones between
+        bool space_warp_edges = false; // its motion steady at near things' edges
         bool space_warp_running = false; // (read) it is: the headset has it
         int wheel_degrees = 360;  // the motion wheel's turn from full left to full right (at most the car's)
         int car_wheel_degrees = 0; // (read) the car's own, lock to lock (0: unknown)

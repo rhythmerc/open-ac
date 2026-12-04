@@ -204,6 +204,12 @@ public:
     void draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
                      const Views& last_views, const gr::Mat4& carry, SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth,
                      float y_sign);
+    // Space warp's motion with steady edges: where a near surface meets a farther one, the near one's motion. A pass,
+    // of `views` views (1 or 2), on a target of the renderer's own twice `w` x `h`, for draw_motion (its `color`
+    // R16G16B16A16_FLOAT, `depth` this one); then end_motion_edges ends it and draws into `motion` and `depth`
+    // (w x h, `views` layers; as draw_motion's) each texel's nearest surface of the four it covers.
+    SDL_GPURenderPass* begin_motion_edges(SDL_GPUCommandBuffer* cmd, int w, int h, int views, SDL_GPUTextureFormat depth);
+    bool end_motion_edges(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, SDL_GPUTexture* motion, SDL_GPUTexture* depth);
     // The track's cascades drawn again at the next draw_shadows (its items changed).
     void invalidate_shadows() { for (bool& d : shadow_frame_.drawn) d = false; }
     // The sky's clouds from now on (none: a clear sky), drawn once into the cloud map (a cube around the eyes: the
@@ -328,6 +334,17 @@ private:
     SDL_GPUGraphicsPipeline* motion_[2] = {};
     SDL_GPUTextureFormat motion_formats_[2] = {};
     int motion_views_ = 0;
+    // begin_motion_edges': its target (twice the size; the motion's w each texel's depth while it is open), and the
+    // pass that takes each texel's nearest of four into the caller's, for its depth format and views
+    SDL_GPUTexture* edge_motion_ = nullptr;
+    SDL_GPUTexture* edge_depth_ = nullptr;
+    int edge_w_ = 0, edge_h_ = 0, edge_views_ = 0;
+    SDL_GPUTextureFormat edge_depth_format_ = SDL_GPU_TEXTUREFORMAT_INVALID;
+    SDL_GPUGraphicsPipeline* edge_pipeline_ = nullptr;
+    SDL_GPUTextureFormat edge_pipeline_depth_ = SDL_GPU_TEXTUREFORMAT_INVALID;
+    int edge_pipeline_views_ = 0;
+    SDL_GPUSampler* point_sampler_ = nullptr;
+    bool motion_depth_in_w_ = false;
     std::unordered_map<const void*, std::vector<gr::Mat4>> last_world_, world_;
     bool create_motion_pipelines(SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth, int views);
 };
