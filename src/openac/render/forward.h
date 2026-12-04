@@ -21,6 +21,8 @@
 // Reflections (a material's fresnel) show the reflection map: a cube of the track and the sky as seen from the car's
 // middle (draw_reflection), stored as drawn; until it is drawn, the sky alone.
 //
+// A car's mirrors (MeshSurface::mirror) show the mirrors' picture (draw_mirror), unlit: what is behind, drawn cheaply.
+//
 // Colours are lit in display space, as AC draws without its post-processing: the pictures' values as stored, the lit
 // colour written as it is (Target::srgb: raised to the power 2.2 first, which the target's encoding takes back); or,
 // with Lighting::linear, in linear light.
@@ -82,6 +84,18 @@ struct ReflectionOptions {
     int size = 128; // the reflection map's side, texels; 0: reflections show the sky alone
 };
 
+struct MirrorOptions {
+    int width = 512; // the mirrors' picture's width, texels (its height a quarter of it); 0: no picture (the mirrors
+                     // show their own material)
+};
+
+// Where the mirrors' picture is drawn from: a car's, at the driver's eyes looking back.
+struct Mirror {
+    gr::Mat4 from;     // the picture looks along this frame's -z, its y up, its x to the picture's right
+    float fov = 10;    // the picture's height, degrees (its width four times it, nearly)
+    float far = 400;   // what is farther away (metres) is left out
+};
+
 // A weather's clouds: pictures (their alpha their shade and how much they hide), each on a quad facing the eyes at
 // infinity.
 struct Clouds {
@@ -110,7 +124,7 @@ public:
         bool density_map = false; // the passes have a fragment density map (a headset's foveation: SDL_UseGPUXRFragmentDensityMap)
     };
     ForwardRenderer(gr::GpuContext& ctx, const Target& target, const ShadowOptions& shadows = {},
-                    const ReflectionOptions& reflection = {});
+                    const ReflectionOptions& reflection = {}, const MirrorOptions& mirror = {});
     ~ForwardRenderer();
     ForwardRenderer(const ForwardRenderer&) = delete;
     ForwardRenderer& operator=(const ForwardRenderer&) = delete;
@@ -136,6 +150,8 @@ public:
         long long shadow_triangles = 0;
         int reflection_draws = 0;                // into the reflection map's faces
         long long reflection_triangles = 0;
+        int mirror_draws = 0;                    // into the mirrors' picture
+        long long mirror_triangles = 0;
     };
     // The sun's shadow maps for these views (a headset's two eyes at once), each layer in a pass of its own: once a
     // frame, before the passes draw() draws into. draw() samples the maps the last call drew; none before the first.
@@ -147,6 +163,16 @@ public:
     // ones and the moving items are left out. Once a frame after draw_shadows(), before the passes draw() draws into.
     void draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light,
                          Stats* stats = nullptr);
+    // The mirrors' picture, 4:1, which each mirror mesh shows at its UVs (a car's mirrors.ini meshes are mapped onto
+    // one such picture: the middle for the mirror inside, the sides for the outer ones): drawn only when one of them is
+    // in `views` (the eyes' this frame), as cheaply as it can be. The track's opaque and alpha-tested meshes and the
+    // sky, without shadows, reflections or several samples; the moving items (the car, which a mirror does not show
+    // itself), blended meshes, meshes beyond `mirror.far` or covering under about two of its texels left out; a mesh
+    // with draw distances taken as if three times as far (its farther, plainer stand-ins). Once a frame, before the
+    // passes draw() draws into. A mirror shows its own material until the picture is first drawn, and from a call
+    // with no `mirror` on (mirrors off).
+    void draw_mirror(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Mirror* mirror, const Views& views,
+                     const Lighting& light, Stats* stats = nullptr);
     // Into an open pass on a target like the constructor's (`views.count` its view count): opaque and alpha-tested
     // meshes, then the sky where none was drawn, then blended meshes.
     void draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
@@ -169,6 +195,8 @@ public:
 
 private:
     enum Kind { Opaque, Cutout, Blended };
+    // What a pass draws into: the eyes' target, a face of the reflection map, the mirrors' picture.
+    enum Into { Eyes, Cube, MirrorPicture };
     struct Queued {
         const Item* item;
         const gr::GpuModel::MeshInfo* mesh;
@@ -176,9 +204,9 @@ private:
         float distance;
         int index; // the mesh's in its model (Item::surfaces)
     };
-    // `cube`: into the reflection map (no reflections of its own).
+    // Into the reflection map or the mirrors' picture: no reflections (nor mirrors) of its own.
     void draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Queued& q, Kind kind, const Views& views,
-                   const Lighting& light, Stats* stats, bool cube = false);
+                   const Lighting& light, Stats* stats, Into into = Eyes);
     // A pipeline for meshes of a kind (`mirrored`: the views turn the triangles' winding) or the sky (null shaders'
     // kind ignored) for a target.
     struct PipelineTarget {
@@ -189,7 +217,10 @@ private:
     };
     SDL_GPUGraphicsPipeline* mesh_pipeline(SDL_GPUShader* vs, SDL_GPUShader* fs, Kind kind, const PipelineTarget& t);
     SDL_GPUGraphicsPipeline* sky_pipeline(const PipelineTarget& t);
-    void push_shadow_uniforms(SDL_GPUCommandBuffer* cmd);
+    void push_shadow_uniforms(SDL_GPUCommandBuffer* cmd, bool none = false); // none: drawn without shadows
+    // Each pass's queue: opaque and alpha-tested meshes drawn with these pipelines, nearest first.
+    void draw_queued(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, SDL_GPUGraphicsPipeline* const pipelines[2],
+                     const Views& views, const Lighting& light, Into into, int* draws, long long* triangles);
     void create_reflection_resources(SDL_GPUShader* vs, SDL_GPUShader* fs, SDL_GPUShader* fs_cut);
     void create_shadow_resources();
     // One layer's map: the items that move (or those that do not), in a square of half-size `half` across the sun at
@@ -231,9 +262,9 @@ private:
     SDL_GPUGraphicsPipeline* cloud_pipeline_ = nullptr; // its pictures into it
     int cloud_size_ = 0;
     bool clouds_ = false; // the cloud map holds clouds
-    float output_power(const Lighting& light, bool cube) const; // what the lit colour is raised to as it is written
+    float output_power(const Lighting& light, Into into) const; // what the lit colour is raised to as it is written
     void draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light,
-                  SDL_GPUGraphicsPipeline* pipeline, bool cube);
+                  SDL_GPUGraphicsPipeline* pipeline, Into into);
     // The reflection map: a cube (and a 1 x 1 one bound while drawing it), its depth, its pipelines (opaque, cutout,
     // sky); the face drawn next, how many have been drawn, from where.
     ReflectionOptions reflection_options_;
@@ -245,6 +276,13 @@ private:
     int reflection_next_ = 0, reflection_faces_ = 0;
     gr::Vec3 reflection_centre_;
     bool reflection_ready() const { return reflection_faces_ >= 6; }
+    // The mirrors' picture: its texture, depth and pipelines (opaque, cutout, sky); whether it has been drawn.
+    MirrorOptions mirror_options_;
+    SDL_GPUTexture* mirror_texture_ = nullptr;
+    SDL_GPUTexture* mirror_depth_ = nullptr;
+    SDL_GPUGraphicsPipeline* mirror_pipeline_[3] = {};
+    bool mirror_drawn_ = false;
+    void create_mirror_resources(SDL_GPUShader* vs, SDL_GPUShader* fs, SDL_GPUShader* fs_cut);
     std::vector<Queued> queue_[3]; // by Kind
     // draw_motion's: its pipelines (opaque, cutout) for the formats they were made for, and each mesh's world the last
     // call (by model and mesh)

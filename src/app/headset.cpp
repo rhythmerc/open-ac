@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <exception>
 #include <memory>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -104,6 +105,8 @@ struct HeadsetScene {
     virtual const std::vector<render::ForwardRenderer::Item>& items() const = 0;
     virtual const render::Lighting& lighting() const = 0;
     virtual const render::Clouds* clouds() const { return nullptr; }
+    // The mirrors' view this frame (render::ForwardRenderer::draw_mirror); none: the mirrors show no picture.
+    virtual std::optional<render::Mirror> mirror() const { return std::nullopt; }
     virtual gr::Mat4 world_from_seated() const = 0;
     virtual float near_plane() const { return 0.05f; }
     virtual void configure(gt3r::xr::Settings&) const {}
@@ -188,7 +191,7 @@ struct DriveScene : HeadsetScene {
     std::unique_ptr<Drive> drive;
     DriveOptions current;
     const HeadsetOptions& opt;
-    HeadsetOptions chosen; // the settings as the panel leaves them (hud, space warp, wheel, refresh, resolution)
+    HeadsetOptions chosen; // the settings as the panel leaves them (hud, mirrors, space warp, wheel, refresh, resolution)
     float eye_scale_now;   // the running session's
     DriveInput input;
     std::unique_ptr<HeadsetMenu> menu; // made at its first showing (it needs the 2D renderer)
@@ -289,6 +292,10 @@ struct DriveScene : HeadsetScene {
     const std::vector<render::ForwardRenderer::Item>& items() const override { return beam_on ? with_beam : drive->items(); }
     const render::Lighting& lighting() const override { return drive->lighting(); }
     const render::Clouds* clouds() const override { return &drive->clouds(); }
+    std::optional<render::Mirror> mirror() const override {
+        if (!chosen.mirrors || !drive->has_car()) return std::nullopt;
+        return drive->mirror();
+    }
     // The seated space (-z ahead, x right) at the eyes (z ahead, x to the car's left): turned half a turn.
     gr::Mat4 world_from_seated() const override { return drive->eyes() * gr::rotate_y(3.14159265f); }
     float near_plane() const override { return 0.02f; }
@@ -364,7 +371,7 @@ struct DriveScene : HeadsetScene {
         HeadsetMenu::Pointer p;
         p.on = session.pointer(p.u, p.v, p.pressed);
         HeadsetMenu::Live live;
-        live.numbers = chosen.hud, live.wheel_degrees = chosen.wheel_degrees;
+        live.numbers = chosen.hud, live.mirrors = chosen.mirrors, live.wheel_degrees = chosen.wheel_degrees;
         live.car_wheel_degrees = int(std::lround(2.0f * drive->steer_lock()));
         live.space_warp = chosen.space_warp, live.space_warp_running = session.space_warp();
         live.refresh_hz = session.settings().refresh_hz;
@@ -372,7 +379,7 @@ struct DriveScene : HeadsetScene {
         live.eye_scale = chosen.eye_scale, live.eye_scale_now = eye_scale_now;
         live.eye_width = session.eye(0).width, live.eye_height = session.eye(0).height;
         const HeadsetMenu::Action a = menu->draw(w, h, dt, p, live, status, loading());
-        chosen.hud = live.numbers, chosen.eye_scale = live.eye_scale;
+        chosen.hud = live.numbers, chosen.mirrors = live.mirrors, chosen.eye_scale = live.eye_scale;
         if (live.wheel_degrees != chosen.wheel_degrees || live.refresh_hz != session.settings().refresh_hz ||
             live.space_warp != chosen.space_warp) {
             chosen.wheel_degrees = live.wheel_degrees, chosen.refresh_hz = live.refresh_hz, chosen.space_warp = live.space_warp;
@@ -460,7 +467,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
         render::Views last_views;
         bool have_last_views = false;
         render::ForwardRenderer fr(*gpu, {format, depth_format, samples, srgb, Uint32(views), foveated}, shadows,
-                                   {opt.reflection_size});
+                                   {opt.reflection_size}, {opt.mirror_size});
         gr::Mat4 last_seated = scene.world_from_seated();
         if (!fr.valid() || !scene.upload(*gpu) || !depth || (msaa && !color_ms) || (!opt.shot.empty() && !shot_target)) {
             std::fprintf(stderr, "the renderer cannot start: %s\n", SDL_GetError());
@@ -541,6 +548,8 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 render::ForwardRenderer::Stats stats;
                 fr.draw_shadows(cmd, scene.items(), both, scene.lighting(), &stats); // once for both eyes, whichever way they are drawn
                 fr.draw_reflection(cmd, scene.items(), both, scene.lighting(), &stats);
+                const std::optional<render::Mirror> mirror = scene.mirror();
+                fr.draw_mirror(cmd, scene.items(), mirror ? &*mirror : nullptr, both, scene.lighting(), &stats);
                 for (int pass_eye = 0; pass_eye < (views == 2 ? 1 : 2); ++pass_eye) {
                     SDL_GPUColorTargetInfo ct{};
                     ct.texture = msaa ? color_ms : target;

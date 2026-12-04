@@ -27,6 +27,9 @@ struct MeshSurface {
     // the normal, at most fresnel_max (at least fresnel_c; 0: no reflection); on an opaque mesh times the base
     // picture's alpha.
     float fresnel_c = 0, fresnel_exp = 5, fresnel_max = 0;
+    // A car's mirror (its mirrors.ini): it shows the mirrors' picture at its UVs, unlit (ForwardRenderer::draw_mirror),
+    // once that is drawn.
+    bool mirror = false;
 };
 
 } // namespace openac::render

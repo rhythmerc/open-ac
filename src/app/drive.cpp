@@ -152,6 +152,13 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
             if (marker[i]) body[i] = false;
         }
         if (car_parts) {
+            // A car's broken glass (DAMAGE_GLASS_CENTER_1, _FRONT_, _REAR_, _LEFT_, _RIGHT_ and what is under them),
+            // shown in place of the glass once it breaks: no damage breaks it, so it is left out.
+            std::vector<bool> broken(kn5.nodes.size(), false);
+            for (size_t i = 0; i < kn5.nodes.size(); ++i) {
+                broken[i] = kn5.nodes[i].name.rfind("DAMAGE_GLASS", 0) == 0 || (kn5.nodes[i].parent >= 0 && broken[size_t(kn5.nodes[i].parent)]);
+                if (broken[i]) body[i] = false;
+            }
             using Part = Drive::CarPart;
             auto split = [&](int root, Part::Kind kind, int corner) -> Part* {
                 std::vector<bool> take(kn5.nodes.size(), false), in(kn5.nodes.size(), false);
@@ -476,6 +483,21 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     }
     if (d->car_) {
         if (const auto files = sim::car_data_files(opt.car)) {
+            // The mirrors: the meshes mirrors.ini names (each [MIRROR_n]'s NAME), in the body or a moving part.
+            if (const auto it = files->find("mirrors.ini"); it != files->end()) {
+                const ac::AcIni ini = ac::AcIni::parse(it->second);
+                std::vector<std::string> names;
+                for (const std::string& section : ini.sections_starting("MIRROR_"))
+                    if (const auto name = ini.get(section, "NAME"); name && !name->empty()) names.push_back(*name);
+                int found = 0;
+                auto mark = [&](const gt3r::scene::Model& m, std::vector<render::MeshSurface>& surfaces) {
+                    for (size_t i = 0; i < m.meshes.size() && i < surfaces.size(); ++i)
+                        if (std::find(names.begin(), names.end(), m.meshes[i].name) != names.end()) surfaces[i].mirror = true, ++found;
+                };
+                mark(d->car_->model, d->car_->surfaces);
+                for (CarPart& p : d->car_->parts) mark(p.model, p.surfaces);
+                std::printf("mirrors: %d meshes of the %zu mirrors.ini names\n", found, names.size());
+            }
             if (const auto it = files->find("car.ini"); it != files->end()) {
                 const ac::AcIni ini = ac::AcIni::parse(it->second);
                 if (const auto e = ini.vec3("GRAPHICS", "DRIVEREYES")) d->eyes_ = {(*e)[0], (*e)[1], (*e)[2]};
@@ -525,6 +547,13 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     } else if (!d->track_.empty()) {
         std::printf("no grid spot or pit box: the car at the origin\n");
     }
+    // The mirrors' view: the game's settings (system/cfg/assetto_corsa.ini [MIRRORS], three folders above a car's).
+    if (!opt.car.empty())
+        if (const auto text = gt3r::read_host_file(opt.car + "/../../../system/cfg/assetto_corsa.ini")) {
+            const ac::AcIni ini = ac::AcIni::parse(std::string(text->begin(), text->end()));
+            d->mirror_.fov = ini.number("MIRRORS", "FOV", d->mirror_.fov);
+            d->mirror_.far = ini.number("MIRRORS", "FAR_PLANE", d->mirror_.far);
+        }
     // Without physics the model's lowest point on the place.
     if (d->car_) d->car_at_ = d->car_at_ * gr::translate({0, -d->car_->model.bounds_min[1], 0});
     d->reset();

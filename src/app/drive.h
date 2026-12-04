@@ -7,7 +7,7 @@
 // the steering column, by the input times STEER_LOCK). The cabin's instruments: needles (analog_instruments.ini, each
 // ARROW_ node turned about its own z axis), lamps lit from their values on and readouts written on DISPLAY_DATA in
 // the game's fonts (digital_instruments.ini, content/fonts); those under STEER_HR turn with the wheel. The driver's
-// eyes are car.ini's [GRAPHICS] DRIVEREYES, in the model's frame.
+// eyes are car.ini's [GRAPHICS] DRIVEREYES, in the model's frame. Its mirrors are the meshes data/mirrors.ini names.
 
 #include "openac/formats/ac/track.h"
 #include "openac/render/forward.h"
@@ -99,6 +99,13 @@ public:
     // The driver's eyes in the world: x to the car's left, y up, z ahead.
     gt3r::render::Mat4 eyes() const { return car_at_ * gt3r::render::translate(eyes_); }
     float onboard_pitch() const { return onboard_pitch_; } // radians, + up: the in-car view's on a screen
+    // The car's mirrors' view (render::ForwardRenderer::draw_mirror): from the driver's eyes, looking back; its field
+    // and reach the game's (system/cfg/assetto_corsa.ini [MIRRORS] FOV, FAR_PLANE; else 10 degrees and 400 m).
+    render::Mirror mirror() const {
+        render::Mirror m = mirror_;
+        m.from = eyes();
+        return m;
+    }
     gt3r::render::Vec3 car_position() const;
     gt3r::render::Vec3 car_heading() const; // its forward direction, level
     // "  52.3 km/h  gear 3  4120 rpm  clutch 1.00"
@@ -128,6 +135,7 @@ private:
     gt3r::render::Vec3 start_pos_, start_fwd_; // the place
     gt3r::render::Vec3 eyes_{0, 1.1f, -0.4f};
     float onboard_pitch_ = 0;
+    render::Mirror mirror_;
     double sim_time_ = 0, steer_input_ = 0, throttle_ = 0, brake_ = 0;
     bool horn_ = false, held_ = false; // held: the last advance() was a wheel's
     float wheel_lock_ = 0;

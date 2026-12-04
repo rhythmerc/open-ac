@@ -230,6 +230,24 @@ depth. No mesh of the stock Abarth, Magione, Imola or Drift sits under a mirrore
   from the driver's seat, the outer glass's backs (alpha 0.55, dark) would darken the whole view, which AC's picture
   does not; drawn from the back too (clockwise taken as front), Magione's blended road overlays vanish.
 
+**Broken glass.** A car's glass that can break has a broken copy under a null named `DAMAGE_GLASS_CENTER_n`,
+`_FRONT_n`, `_REAR_n`, `_LEFT_n` or `_RIGHT_n` (the SDK's car pipeline), material `ksBrokenGlass`, shown once the glass
+breaks. ✔ Of the stock cars' 496 `ksBrokenGlass` meshes, 493 sit under such a null, nearly all of them inactive; the
+KTM X-Bow R's `DAMAGE_GLASS_LEFT_1` is active, its copy of the left mirror's glass over the mirror. The rest are
+the BMW M3 E92's doors' slivers of two triangles. Nothing breaks the glass here, so what is under these nulls is left
+out.
+
+**Mirrors** (`data/mirrors.ini`): sections `MIRROR_0`, `MIRROR_1`, ... each with `NAME`, a mesh node's name (a
+`_SUBn` part's). ✔ The stock cars: 178 files, 452 names, all found among their meshes on the cars checked
+(Abarth 500, Porsche 911 GT3 R 2016, Tatuus FA01, KTM X-Bow R); some files start at `MIRROR_1`; two (the Lotus Evora
+S's) give one mirror `INTENSITY=5`, which is not read. The SDK's car pipeline: every mirror's UVs are laid on one
+picture 4:1, mirrored, its middle for the mirror inside and its sides for the left (on the picture's right half) and
+the right. ✔ The stock mirrors' v runs from -1 to 0 (the picture repeated), u within 0 to 1. The game's settings
+(`system/cfg/assetto_corsa.ini`): `[MIRRORS]` `FOV=10`, `FAR_PLANE=400`; `cfg/video.ini` `[MIRROR]` `SIZE=512`. ✔ In
+AC's picture (the Abarth at Magione's grid, from the driver's seat) the mirrors show the track behind and not the car
+itself: drawn as a view from the driver's eyes straight back, 10 degrees high and four times as wide, the picture
+lands in the mirrors as AC's does (the start gantry's place and size, the pit wall in the left mirror).
+
 ## Pictures
 
 DDS: FourCC DXT1, DXT3, DXT5, ATI1 / BC4U, ATI2 / BC5U, DX10 with DXGI formats 70 .. 84; uncompressed 8, 16, 24 and 32 bit by

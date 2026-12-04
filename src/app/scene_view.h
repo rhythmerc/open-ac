@@ -25,6 +25,7 @@ struct SceneOptions {
     int anisotropy = 4; // anisotropic texture filtering: 1 (off), 2, 4, 8 or 16
     bool shadows = true; // the sun's shadows
     int reflection_size = 128; // the reflection map's side, texels; 0: reflections of the sky alone
+    int mirror_size = 512;     // the mirrors' picture's width, texels (render::MirrorOptions); 0: none
     std::string shot;
     int shot_frame = 30;
     int width = 1600, height = 900;

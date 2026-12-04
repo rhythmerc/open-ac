@@ -1,7 +1,7 @@
 #pragma once
 // The headset's settings panel (Dear ImGui, drawn with SDL's 2D renderer into the headset's panel canvas): the drive's
 // car and skin, track and layout, weather, time of day and lighting, taken up by its Restart button; and the headset's
-// settings: the debug HUD of numbers, space warp, the motion wheel's turn and the display's refresh at once, the
+// settings: the debug HUD of numbers, the mirrors, space warp, the motion wheel's turn and the display's refresh at once, the
 // resolution on Restart. It lists what is in
 // the content folder beside the drive's track (content/cars, content/tracks, content/weather), each by the name its
 // own files give (a car's ui/ui_car.json, a track's or layout's ui_track.json, a weather's [LAUNCHER] NAME), else its
@@ -29,6 +29,7 @@ public:
     // The headset's settings, read and written by draw(): all but the resolution apply at once.
     struct Live {
         bool numbers = true;     // the debug HUD: speed, gear, rpm and the frame's times, over the dashboard
+        bool mirrors = true;     // the car's mirrors show what is behind
         bool space_warp = false; // half the frames drawn, the headset making the ones between
         bool space_warp_running = false; // (read) it is: the headset has it
         int wheel_degrees = 360;  // the motion wheel's turn from full left to full right (at most the car's)

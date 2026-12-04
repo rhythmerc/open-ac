@@ -145,6 +145,15 @@ alpha-tested meshes and the sky, one face a frame (all six on the first), and re
 itself), blended meshes and meshes too small to cover a few of its pixels at their distance are left out. Its cost on
 the Quest, with the ground no longer reading it, is to be measured again.
 
+**Mirrors.** A car's mirrors (`data/mirrors.ini`; docs/formats/assetto_corsa.md "Mirrors") show one picture of what
+is behind, 4:1 (`--mirror-size`, 512 pixels wide by default, 0 for none), drawn from the driver's eyes straight back
+with the game's field and reach (10 degrees high, 400 m), and shown unlit. It is drawn only in a frame where a mirror
+is in view, and as cheaply as it can be: one sample a pixel, no shadows, no reflections, no blended meshes, no cars
+(the car itself, which AC's mirrors do not show), meshes covering under about two of its pixels left out, and every
+mesh with draw distances taken as three times as far, so the plainer far versions stand in. ✔ From the Abarth's seat
+on Magione's grid: 104 draws, 122,059 triangles (the eyes' view: 288 draws); on the Nordschleife's: 43 draws, 78,814
+triangles. ❓ Its cost on the Quest is to be measured. The headset's panel turns the mirrors off (`--no-mirrors`).
+
 **The car's own shade.** When a car is read, each of its vertices gets the share of the open sky it sees past the car
 itself (`render/sky_visibility.h`: the opaque triangles in a 4 cm grid, glass letting the sky through, 32 rays a
 vertex; the stock Abarth's 72,554 vertices in 0.06 s on a desktop, 0.08 s on the Quest 3), and the mean direction of

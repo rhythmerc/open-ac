@@ -84,7 +84,7 @@ int run_scene(const SceneOptions& opt) {
         render::ShadowOptions shadows;
         if (!opt.shadows) shadows.size = 0;
         render::ForwardRenderer fr(*gpu, {gr::GpuContext::kColorFormat, depth_format, samples, false, 1}, shadows,
-                                   {opt.reflection_size});
+                                   {opt.reflection_size}, {opt.mirror_size});
         if (!fr.valid() || !drive->upload(*gpu)) {
             std::fprintf(stderr, "the renderer cannot start: %s\n", SDL_GetError());
             drive->release_gpu(); // before the device goes
@@ -223,6 +223,8 @@ int run_scene(const SceneOptions& opt) {
             render::ForwardRenderer::Stats stats;
             fr.draw_shadows(cmd, drive->items(), views, drive->lighting(), &stats);
             fr.draw_reflection(cmd, drive->items(), views, drive->lighting(), &stats);
+            const render::Mirror mirror = drive->mirror();
+            fr.draw_mirror(cmd, drive->items(), drive->has_car() ? &mirror : nullptr, views, drive->lighting(), &stats);
             SDL_GPUColorTargetInfo ct{};
             ct.texture = color_ms ? color_ms : resolve;
             ct.load_op = SDL_GPU_LOADOP_CLEAR;
@@ -243,8 +245,9 @@ int run_scene(const SceneOptions& opt) {
             }
             SDL_SubmitGPUCommandBuffer(cmd);
             if (frame == 0)
-                std::printf("frame: %d meshes, %d draws, %d culled; shadows %d draws, %d culled\n", stats.meshes, stats.draws, stats.culled,
-                            stats.shadow_draws, stats.shadow_culled);
+                std::printf("frame: %d meshes, %d draws, %d culled; shadows %d draws, %d culled; mirrors %d draws, %lld triangles\n",
+                            stats.meshes, stats.draws, stats.culled, stats.shadow_draws, stats.shadow_culled, stats.mirror_draws,
+                            stats.mirror_triangles);
 
             SDL_SetRenderTarget(r, nullptr);
             SDL_RenderTexture(r, frame_tex, nullptr, nullptr);

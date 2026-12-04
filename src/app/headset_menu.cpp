@@ -239,6 +239,8 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::TextDisabled("Headset");
             ImGui::Checkbox("Debug HUD", &live.numbers);
             ImGui::SetItemTooltip("Speed, gear, rpm and frame times over the dashboard");
+            ImGui::Checkbox("Mirrors", &live.mirrors);
+            ImGui::SetItemTooltip("The car's mirrors show what is behind (a small picture drawn each frame)");
             ImGui::Checkbox("Space warp", &live.space_warp);
             ImGui::SetItemTooltip("Half the frames drawn, the headset making the ones between");
             if (live.space_warp && !live.space_warp_running) {
