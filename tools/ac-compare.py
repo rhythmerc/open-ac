@@ -2,7 +2,7 @@
 """The same view in Assetto Corsa and in open-ac, one above the other (Linux, AC under Steam's Proton).
 
     tools/ac-compare.py --out <folder> [--track magione] [--car abarth500] [--skin <name>] [--weather 3_clear]
-                        [--sun-angle -48] [--post-process] [--video SECTION.KEY=VALUE ...] [--ac <assettocorsa folder>] [--run "distrobox enter gt4r --"]
+                        [--sun-angle -48] [--post-process] [--video SECTION.KEY=VALUE ...] [--fov <degrees>] [--ac <assettocorsa folder>] [--run "distrobox enter gt4r --"]
 
 It writes AC's race (one car on the grid, the clock stopped) and windowed 1600x900 video settings, its post-processing
 off unless --post-process (open-ac draws the weather's light without it: its auto exposure and tone curve change the
@@ -183,6 +183,13 @@ def capture(a, env):
             line = f"{key}={overrides[section[1:-1]][key]}\n"
         lines.append(line)
     open(video, "w").write("".join(lines))
+    onboard = os.path.join(DOCS, "cfg/camera_onboard.ini")
+    onboard_kept = onboard + ".before-ac-compare"
+    if a.fov and os.path.exists(onboard):
+        if not os.path.exists(onboard_kept):
+            os.replace(onboard, onboard_kept)
+        text = "".join(f"FOV={a.fov:g}\n" if l.startswith("FOV=") else l for l in open(onboard_kept))
+        open(onboard, "w").write(text)
 
     if ac_running():
         stop_ac()
@@ -221,6 +228,8 @@ def capture(a, env):
             os.replace(kept, video)
         else:
             os.remove(video)
+        if os.path.exists(onboard_kept):
+            os.replace(onboard_kept, onboard)
     out = os.path.join(a.out, "ac" + os.path.splitext(shot)[1])
     os.replace(shot, out)
     return out
@@ -233,6 +242,8 @@ def render(a, env):
     args = [os.path.join(root, "build/open-ac"), "--track", os.path.join(content, "tracks", a.track),
             "--car", os.path.join(content, "cars", a.car), "--skin", a.skin, "--cockpit", "--shot", out,
             "--shot-frame", "30", "--weather", a.weather, "--sun-angle", str(a.sun_angle), "--cloud-seed", "1"]
+    if a.fov:
+        args += ["--fov", str(a.fov)]
     if a.layout:
         args += ["--layout", a.layout]
     cmd = shlex.split(a.run) + ["env", f"DISPLAY={env['DISPLAY']}", f"WAYLAND_DISPLAY={env['WAYLAND_DISPLAY']}",
@@ -267,6 +278,8 @@ def main():
     p.add_argument("--sun-angle", type=float, default=-48)
     p.add_argument("--post-process", action="store_true", help="AC's post-processing on (its video settings' default)")
     p.add_argument("--video", action="append", default=[], help="SECTION.KEY=VALUE: one of AC's video settings")
+    p.add_argument("--fov", type=float, default=0, help="the cockpit view's height in degrees, in both (AC's "
+                   "camera_onboard.ini FOV, put back afterwards)")
     p.add_argument("--ac", default=os.path.join(STEAM, "steamapps/common/assettocorsa"))
     p.add_argument("--run", default="", help="a command open-ac is run under")
     p.add_argument("--ours-only", action="store_true", help="only render open-ac's picture again")

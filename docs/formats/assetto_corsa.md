@@ -368,7 +368,11 @@ holds `weather.ini` and `colorCurves.ini` (`read_weather`, `weather_light`: `src
     colour have no part in the sky (a green fog left it as it was).
   - Drawn so, `3_clear` (10:00, 13:00 and 17:00), `2_light_fog` and `1_heavy_fog` come within 1 to 4 levels of AC's
     sky away from its fences.
-  - Then the clouds over it, before the fog (below).
+  - Then the clouds over it, before the fog (below), the sky at most white under them. ✔ Over a dim sky (no colour
+    past white) `5_light_clouds`' clouds drawn black let through the same share of it in AC as here: about 0.14, 0.11
+    and 0.07 at 32, 48 and 64 degrees up. Over its own sky, past white overhead, AC's black clouds leave about 0.13 of
+    white, and its own clouds no blue at all; laid over the sky before it is cut to white, they let twice that through
+    and the sky shows blue between them.
   - Not yet: the sun's disc is ours (about 0.7 degrees across, 4 x its colour; as much of it as the clouds leave).
 - `[CLOUDS]` (`cloud_places`, `src/openac/render/shaders/sky.glsl` `cloud_color`): `NUMBER` (0 .. 50; 0 in the clear
   and foggy weathers), `WIDTH` and `HEIGHT` (6 .. 25 and 2.5 .. 12), `RADIUS` (6 or 10), `COVER` (0 .. 1), `CUTOFF`
@@ -376,7 +380,9 @@ holds `weather.ini` and `colorCurves.ini` (`read_weather`, `weather_light`: `src
   `content/texture/clouds/cloud1C.dds` .. `cloud7C.dds` (RGBA: the alpha a photograph of the cloud, the colour a
   darker copy of it on white); its `256`, `512` and `1024` folders hold `cloud1b` .. `cloud10b` (luminance and alpha,
   not seen in the sky). Measured with test weathers against AC's pictures, as the sky was:
-  - Each cloud is one of the pictures on a `WIDTH` x `HEIGHT` quad `RADIUS` away, facing the eyes. ✔ Its size goes
+  - Each cloud is one of the pictures on a `WIDTH` x `HEIGHT` quad `RADIUS` away, facing the eyes. ✔ Facing them,
+    not standing upright: 500 1 x 1 clouds at `RADIUS` 10 came out about 1.1 to 1.3 degrees tall at every height up
+    to 72 degrees, as facing quads do here; upright ones shrink to half of that at 60 degrees. ✔ Its size goes
     as 1 / `RADIUS`: 2 x 1 quads came out 11 degrees wide at `RADIUS` 10 and 22 at 5. The picture is seen the way it
     is stored, not mirrored. AC lays them out at random each time it starts.
   - ❓ Their middles are 12 degrees or more above the horizon (small clouds at `RADIUS` 10 had theirs between 12 and
@@ -391,9 +397,10 @@ holds `weather.ini` and `colorCurves.ini` (`read_weather`, `weather_light`: `src
     equal across the sky). ❓ `COLOR` counts at most 1 (`5_light_clouds`' 3.05 drawn as it is comes out far brighter
     than AC's grey), the colour is at most white, and the shade is the pictures' alpha (their colour as the shade
     gives `5_light_clouds` dark streaks AC does not have).
-  - Drawn so (open-ac's own layout), the four cloudy weathers' skies at Magione's grid have medians within 6
-    (`4_mid_clear`), 23 (`5_light_clouds`, a little sky still showing through), 11 and 17 levels (`7_heavy_clouds`,
-    darker) of AC's; AC's clouds are crisper.
+  - Drawn so (open-ac's own layout), the four cloudy weathers' skies at Magione's grid, 8 to 30 degrees up, have
+    medians within 6 (`4_mid_clear`), 20 (`5_light_clouds`), 11 (`6_mid_clouds`, flatter: AC's has more light and
+    dark in it) and 29 levels (`7_heavy_clouds`, darker) of AC's; AC's clouds are crisper. From 32 to 56 degrees
+    (a 120-degree view) `5_light_clouds` is within 10 levels of AC's grey.
   - Not yet: the clouds' drift (`BASE_SPEED_MULT`, and `cfg/race.ini` `[LIGHTING]` `CLOUD_SPEED`).
 - The sun lights the scene with `[SUN]`'s colour, the ambient is `[AMBIENT]`'s.
 - `system/cfg/colorCurves.ini` and `system/cfg/weather.ini` hold a weather of the same keys (not used here);

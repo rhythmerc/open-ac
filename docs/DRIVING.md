@@ -1,7 +1,8 @@
 # Driving
 
 `open-ac --track <track> --car <car>` puts the car on the first grid spot. C switches the camera: behind the car, the
-driver's seat (`--cockpit` starts there; the car's `DRIVEREYES`, tipped by its `ON_BOARD_PITCH_ANGLE`), free (WASD,
+driver's seat (`--cockpit` starts there; the car's `DRIVEREYES`, tipped by its `ON_BOARD_PITCH_ANGLE`; `--fov <degrees>`
+its view's height, else 1 radian), free (WASD,
 Q/E down and up, the mouse held to look, Shift faster). The keys drive unless the camera is free.
 
 | | Keyboard | Pad | Quest controllers |

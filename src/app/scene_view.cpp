@@ -207,7 +207,8 @@ int run_scene(const SceneOptions& opt) {
                 const gr::Mat4 eyes = drive->eyes() * gr::rotate_x(-drive->onboard_pitch());
                 const gr::Vec3 e = eyes.transform_point({0, 0, 0});
                 const gr::Vec3 ahead = eyes.transform_point({0, 0, 1}), up = eyes.transform_point({0, 1, 0}) - e;
-                views.view_proj[0] = gr::perspective(1.0f, aspect, 0.03f, 20000.0f) * gr::look_at(e, ahead, up);
+                const float fov = opt.fov > 0 ? opt.fov * 3.14159265f / 180.0f : 1.0f;
+                views.view_proj[0] = gr::perspective(fov, aspect, 0.03f, 20000.0f) * gr::look_at(e, ahead, up);
                 views.eye[0] = e;
                 // Heard from the eyes (their x is the car's left).
                 drive->update_sound({e, gr::normalize(e - eyes.transform_point({1, 0, 0}))}, true);

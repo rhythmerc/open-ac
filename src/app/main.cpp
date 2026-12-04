@@ -479,6 +479,7 @@ int main(int argc, char** argv) {
         else if (a == "--sweep-rpm" && i + 1 < argc) sweep_top = std::strtof(argv[++i], nullptr);
         else if (a == "--sound-hold" && i + 1 < argc) std::sscanf(argv[++i], "%f,%f", &hold_rpm, &hold_throttle);
         else if (a == "--cockpit") scene.cockpit = true;
+        else if (a == "--fov" && i + 1 < argc) scene.fov = float(std::atof(argv[++i]));
         else if (a == "--no-hud") headset.hud = false;
         else if (a == "--refresh" && i + 1 < argc) headset.refresh_hz = std::atoi(argv[++i]);
         else if (a == "--eye-scale" && i + 1 < argc) headset.eye_scale = float(std::atof(argv[++i]));
