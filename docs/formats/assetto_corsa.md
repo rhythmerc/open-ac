@@ -206,7 +206,9 @@ held at `MIN_VALUE` and above; with `LUT` (inline `(value=degrees|...)`, or a `.
 instead. A positive angle turns it clockwise as the driver sees it. `[RPM_INDICATOR]` follows the engine's rpm,
 `[SPEED_INDICATOR]` the speed in km/h, `[TURBO_INDICATOR]` the boost in bar, `[FUEL_INDICATOR]` the fuel in litres,
 `[WATER_TEMP]` the water's temperature; `[PLACE_HOLDER_n]` sections (gauges the game does not drive) stay at their
-`MIN_VALUE`. `OBJECT_NAME_MAX` is a second needle at the highest rpm reached.
+`MIN_VALUE`. `OBJECT_NAME_MAX` is a second needle at the highest rpm reached. An empty `OBJECT_NAME` (58 stock
+cars' rpm or speed needles, the Abarth 500's both) names the node by the SDK guide's convention: `ARROW_RPM`,
+`ARROW_SPEED`, `ARROW_TURBO`, `ARROW_FUEL`, `ARROW_WATER_TEMP`.
 
 ✔ Over the stock cars' files: 545 sections name a node, 130 a `LUT`. The water gauge's table and its `STEP` agree (one
 car: `MIN_VALUE` 50, `STEP` 2.2375, `LUT` 50=3, 90=91, 130=179). On the BMW M4 at 74.5 km/h and 6905 rpm, the

@@ -478,11 +478,12 @@ TEST(ac_analog_instruments) {
     const std::map<std::string, std::string> files{{"speed.lut", "0|5\n100|95\n"}};
     std::vector<std::string> notes;
     const auto n = ac::read_analog_instruments(ac::AcIni::parse(text), files, notes);
-    CHECK(n.size() == 4);
-    if (n.size() != 4) return;
+    CHECK(n.size() == 5);
+    if (n.size() != 5) return;
     CHECK(n[0].input == "rpm" && n[0].node == "ARROW_RPM" && n[0].max_node == "ARROW_RPM_MAX" && std::fabs(n[0].angle(4000) - 120) < 1e-3f);
     CHECK(n[1].input == "water_c" && std::fabs(n[1].angle(90) - 91) < 1e-3f && std::fabs(n[1].angle(20) - 3) < 1e-3f);
     CHECK(n[2].input == "speed_kmh" && std::fabs(n[2].angle(50) - 50) < 1e-3f);
     CHECK(n[3].input.empty() && n[3].angle(n[3].min_value) == -70);
+    CHECK(n[4].input == "boost_bar" && n[4].node == "ARROW_TURBO"); // an empty OBJECT_NAME: the guide's name
     CHECK(notes.size() == 1 && notes[0].find("CLOCK") != std::string::npos);
 }

@@ -52,7 +52,8 @@ struct Needle {
 };
 
 // The needles the file describes, with a note for each part not read. `files`: the car's data files, for a table given
-// by file name.
+// by file name. A section whose OBJECT_NAME is empty names the SDK guide's node for it: ARROW_RPM, ARROW_SPEED,
+// ARROW_TURBO, ARROW_FUEL, ARROW_WATER_TEMP.
 std::vector<Needle> read_analog_instruments(const AcIni& ini, const std::map<std::string, std::string>& files,
                                             std::vector<std::string>& notes);
 

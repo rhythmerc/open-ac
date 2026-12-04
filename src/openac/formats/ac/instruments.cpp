@@ -127,12 +127,12 @@ std::vector<Needle> read_analog_instruments(const AcIni& ini, const std::map<std
                                             std::vector<std::string>& notes) {
     std::vector<Needle> out;
     for (const std::string& s : ini.sections_starting("")) {
-        std::string input;
-        if (s == "RPM_INDICATOR") input = "rpm";
-        else if (s == "SPEED_INDICATOR") input = "speed_kmh";
-        else if (s.rfind("TURBO_INDICATOR", 0) == 0) input = "boost_bar";
-        else if (s == "FUEL_INDICATOR") input = "fuel_l";
-        else if (s == "WATER_TEMP") input = "water_c";
+        std::string input, node; // node: the needle's when OBJECT_NAME is empty (the SDK guide's ARROW_ names)
+        if (s == "RPM_INDICATOR") input = "rpm", node = "ARROW_RPM";
+        else if (s == "SPEED_INDICATOR") input = "speed_kmh", node = "ARROW_SPEED";
+        else if (s.rfind("TURBO_INDICATOR", 0) == 0) input = "boost_bar", node = s == "TURBO_INDICATOR" ? "ARROW_TURBO" : "";
+        else if (s == "FUEL_INDICATOR") input = "fuel_l", node = "ARROW_FUEL";
+        else if (s == "WATER_TEMP") input = "water_c", node = "ARROW_WATER_TEMP";
         else if (s.rfind("PLACE_HOLDER", 0) != 0) {
             notes.push_back("analog_instruments.ini [" + s + "] is not read");
             continue;
@@ -140,6 +140,7 @@ std::vector<Needle> read_analog_instruments(const AcIni& ini, const std::map<std
         Needle n;
         n.name = s, n.input = input;
         n.node = ini.get(s, "OBJECT_NAME").value_or(""), n.max_node = ini.get(s, "OBJECT_NAME_MAX").value_or("");
+        if (n.node.empty()) n.node = node;
         if (n.node.empty() && n.max_node.empty()) continue;
         n.zero = ini.number(s, "ZERO", 0), n.step = ini.number(s, "STEP", 0), n.min_value = ini.number(s, "MIN_VALUE", 0);
         // The table: inline, (x=y|x=y|...), or a .lut file of the car's data.
