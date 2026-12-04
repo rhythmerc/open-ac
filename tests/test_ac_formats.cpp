@@ -418,10 +418,19 @@ TEST(ac_model_surfaces) {
 }
 
 TEST(ac_track_sun) {
-    const auto sun = ac::sun_direction("[LIGHTING]\nSUN_PITCH_ANGLE=30\nSUN_HEADING_ANGLE=90\n");
-    CHECK(sun && std::fabs((*sun)[0] - std::sqrt(3.0f) / 2) < 1e-5f && std::fabs((*sun)[1] - 0.5f) < 1e-5f && std::fabs((*sun)[2]) < 1e-5f);
-    CHECK(!ac::sun_direction("[LIGHTING]\nSUN_PITCH_ANGLE=-25\nSUN_HEADING_ANGLE=30\n"));
-    CHECK(!ac::sun_direction("[LIGHTING]\nSUN_PITCH_ANGLE=35\n"));
+    auto near = [](const std::optional<std::array<float, 3>>& v, float x, float y, float z) {
+        return v && std::fabs((*v)[0] - x) < 1e-4f && std::fabs((*v)[1] - y) < 1e-4f && std::fabs((*v)[2] - z) < 1e-4f;
+    };
+    const char* ini = "[LIGHTING]\nSUN_PITCH_ANGLE=30\nSUN_HEADING_ANGLE=90\n";
+    // 13:00: leaned 30 degrees from overhead towards the heading (+X).
+    CHECK(near(ac::sun_direction(ini, 0), 0.5f, std::sqrt(3.0f) / 2, 0));
+    // Its path: the sun's angle turns it about the heading; 90 degrees on (held at 80) it is near the horizon.
+    const float c80 = std::cos(80 * 3.14159265f / 180), s80 = std::sin(80 * 3.14159265f / 180), c30 = std::sqrt(3.0f) / 2;
+    CHECK(near(ac::sun_direction(ini, 80), 0.5f, c80 * c30, s80 * c30));
+    CHECK(near(ac::sun_direction(ini, 120), 0.5f, c80 * c30, s80 * c30));
+    CHECK(near(ac::sun_direction(ini, -80), 0.5f, c80 * c30, -s80 * c30));
+    CHECK(ac::sun_angle_at(10) == -48 && ac::sun_angle_at(18) == 80);
+    CHECK(!ac::sun_direction("[LIGHTING]\nSUN_PITCH_ANGLE=35\n", 0));
 }
 
 TEST(ac_ai_line) {

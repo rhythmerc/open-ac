@@ -49,6 +49,7 @@ struct DriveOptions {
     float glide = 0;
     // The weather's light and sky (content/weather/<name>, beside the track's tracks folder); none found: a plain sky.
     std::string weather = "3_clear";
+    float sun_angle = -48; // the race's time of day as race.ini's SUN_ANGLE (16 degrees an hour, 0 at 13:00): 10:00
     int max_picture = 4096; // pictures larger than this are halved until they fit
 };
 

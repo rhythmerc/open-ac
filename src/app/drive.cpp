@@ -496,7 +496,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
 
     d->light_.sun_strength = 2.2f;
     d->light_.ambient = {0.55f, 0.62f, 0.72f};
-    if (const auto sun = layout ? ac::track_sun(*layout) : std::nullopt) d->light_.sun = {(*sun)[0], (*sun)[1], (*sun)[2]};
+    if (const auto sun = layout ? ac::track_sun(*layout, opt.sun_angle) : std::nullopt) d->light_.sun = {(*sun)[0], (*sun)[1], (*sun)[2]};
     if (!opt.weather.empty() && !opt.track.empty()) {
         std::filesystem::path track = std::filesystem::path(opt.track).lexically_normal();
         if (track.filename().empty()) track = track.parent_path();

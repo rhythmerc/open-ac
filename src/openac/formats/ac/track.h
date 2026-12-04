@@ -31,11 +31,14 @@ std::vector<std::string> track_layouts(const std::string& root);
 // The layout `layout` (empty: the only one, or the first). None when the folder holds no model for it.
 std::optional<TrackLayout> track_layout(const std::string& root, const std::string& layout);
 
-// The direction towards the sun (world, unit, +Y up) a layout's data/lighting.ini gives: [LIGHTING] SUN_PITCH_ANGLE
-// (degrees above the horizon) and SUN_HEADING_ANGLE (degrees). None without the file or the keys, or for a pitch at or
-// below the horizon. docs/formats/assetto_corsa.md "Tracks".
-std::optional<std::array<float, 3>> sun_direction(std::string_view lighting_ini);
-std::optional<std::array<float, 3>> track_sun(const TrackLayout& layout);
+// The direction towards the sun (world, unit, +Y up) at the race's `sun_angle` (race.ini [LIGHTING] SUN_ANGLE: degrees,
+// 16 an hour, 0 at 13:00, held within -80 .. 80) on a layout with this data/lighting.ini: [LIGHTING] SUN_PITCH_ANGLE
+// (how far the 13:00 sun leans from overhead, degrees) towards SUN_HEADING_ANGLE (degrees). None without the file or
+// the keys. docs/formats/assetto_corsa.md "Tracks".
+std::optional<std::array<float, 3>> sun_direction(std::string_view lighting_ini, float sun_angle);
+std::optional<std::array<float, 3>> track_sun(const TrackLayout& layout, float sun_angle);
+// SUN_ANGLE for a time of day (hours since midnight).
+inline float sun_angle_at(float hours) { return 16.0f * (hours - 13.0f); }
 
 // A place the game names in a track's models: AC_START_n (the grid), AC_PIT_n (the pit boxes), AC_HOTLAP_START_n,
 // AC_TIME_n_L / _R (timing lines). Its matrix as the model's node gives it (row vectors, the place in 12..14).

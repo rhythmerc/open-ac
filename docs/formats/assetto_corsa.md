@@ -284,8 +284,25 @@ with layouts has one subfolder per layout, each with its own `data`, and a `mode
 
 - ✔ 19 of the install's 21 tracks have one, in each layout's `data/` folder (38 files): these two keys only. Pitch 5 to
   40, one track's -25; heading -150 to 300.
-- ❓ Read so: the pitch is the sun's height above the horizon; the heading turns from +Z towards +X. A pitch at or below
-  0 is not used (the default sun stays).
+- The race's time of day is `race.ini` `[LIGHTING]` `SUN_ANGLE`: 16 degrees an hour, 0 at 13:00 (-80 at 8:00, 80 at
+  18:00). ✔ AC holds it at 80: at 90 and 100 its sun stands where it does at 80 (Magione).
+- ❓ Read so, from where AC draws the sun: the 13:00 sun leans the pitch from overhead towards the heading; the sun's
+  angle turns it about the horizontal line along the heading (the day's path), the morning on one side, the evening on
+  the other. In the renderer's frame, with pitch p, heading h and sun angle a, the way to the sun is
+  (cos h x + sin h z, y, -sin h x + cos h z) for x = -sin a cos p, y = cos a cos p, z = sin p: the heading turns
+  from +Z towards +X. At `SUN_ANGLE` 80 AC's sun is in view at three grids, from its place on screen and open-ac's
+  camera there:
+
+  | Track | Pitch | Heading | AC's sun: heading, height | This reading |
+  |---|---|---|---|---|
+  | Magione | 35 | 240 | 184.5, 8.2 | 185.4, 8.2 |
+  | Monza | 40 | -150 | 161.3, 8.8 | 160.4, 7.6 |
+  | Nürburgring GP | 25 | 45 | 344.2, 11.3 (the disc partly hidden) | 340.3, 9.1 |
+
+  At Magione at 8:00, 10:00, 13:00, 15:00 and 18:00 open-ac's picture under this sun is closer to AC's (each picture's
+  cells' log brightness) than under a sun whose path runs overhead and whose pitch only turns it.
+- A pitch of 0 or less is read the same way (Red Bull Ring's -25: the 13:00 sun leans away from the heading); not
+  checked against AC.
 
 **`ai/fast_lane.ai`** (in the layout's folder for a track with layouts): the line around the lap. u32 version (7),
 u32 points, two u32 (0 and 0 on Magione); then each point 20 bytes: f32 x, y, z (the track's frame), f32 its distance

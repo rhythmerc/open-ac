@@ -128,7 +128,8 @@ on an idle desktop GPU, and they vary more between runs than between the two. Th
 decides.
 
 **Sky and weather.** The sky, the sun's and the ambient light and the fog come from the race's weather
-(`--weather`, default `3_clear`; docs/formats/assetto_corsa.md "Weather"). The sky is drawn after the opaque meshes,
+(`--weather`, default `3_clear`; docs/formats/assetto_corsa.md "Weather"); the sun's place from the time of day
+(`--time 10:00` by default, or `--sun-angle` as `race.ini` has it) and the track's `lighting.ini`. The sky is drawn after the opaque meshes,
 only where none was (the far depth), before the blended ones. Materials with a fresnel reflection (the asphalt, glass,
 paint) reflect the reflection map.
 

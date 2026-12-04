@@ -75,19 +75,21 @@ std::optional<TrackLayout> track_layout(const std::string& root, const std::stri
     return t;
 }
 
-std::optional<std::array<float, 3>> sun_direction(std::string_view lighting_ini) {
+std::optional<std::array<float, 3>> sun_direction(std::string_view lighting_ini, float sun_angle) {
     const AcIni ini = AcIni::parse(lighting_ini);
     const auto pitch = ini.number("LIGHTING", "SUN_PITCH_ANGLE"), heading = ini.number("LIGHTING", "SUN_HEADING_ANGLE");
-    if (!pitch || !heading || *pitch <= 0) return std::nullopt;
-    // The heading turns from +Z towards +X (our reading: docs/formats/assetto_corsa.md "Tracks").
+    if (!pitch || !heading) return std::nullopt;
+    // Overhead leaned by the pitch towards +Z, turned about +Z by the sun's angle (the day's path), then the whole
+    // turned from +Z towards +X by the heading (docs/formats/assetto_corsa.md "Tracks").
     constexpr float kDeg = 3.14159265f / 180.0f;
-    const float p = *pitch * kDeg, h = *heading * kDeg;
-    return std::array<float, 3>{std::cos(p) * std::sin(h), std::sin(p), std::cos(p) * std::cos(h)};
+    const float p = *pitch * kDeg, h = *heading * kDeg, a = std::clamp(sun_angle, -80.0f, 80.0f) * kDeg;
+    const float x = -std::sin(a) * std::cos(p), y = std::cos(a) * std::cos(p), z = std::sin(p);
+    return std::array<float, 3>{std::cos(h) * x + std::sin(h) * z, y, -std::sin(h) * x + std::cos(h) * z};
 }
 
-std::optional<std::array<float, 3>> track_sun(const TrackLayout& layout) {
+std::optional<std::array<float, 3>> track_sun(const TrackLayout& layout, float sun_angle) {
     const auto text = read_text(layout.data_dir() + "/lighting.ini");
-    return text ? sun_direction(*text) : std::nullopt;
+    return text ? sun_direction(*text, sun_angle) : std::nullopt;
 }
 
 std::vector<TrackPlace> track_places(const Kn5& model) {
