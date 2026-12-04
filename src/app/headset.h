@@ -33,7 +33,9 @@ struct HeadsetOptions {
     bool shadows = true;    // the sun's shadows (their maps drawn once a frame for both eyes)
     int reflection_size = 128; // the reflection map's side, texels (a face drawn a frame); 0: reflections of the sky alone
     int mirror_size = 512;  // the mirrors' picture's width, texels (render::MirrorOptions); 0: none
-    bool mirrors = true;    // the car's mirrors show what is behind (the panel's setting)
+    bool mirrors = true;    // the car's mirrors show what is behind (the panel's settings, render::Mirror):
+    bool mirror_perspective = false; // each its own reflection, the car in it
+    bool mirror_stereo = false;      // for each eye
     bool hud = true;        // the drive's panel of numbers
     bool sound = true;      // the car's sounds, heard from the head
     int refresh_hz = 72;    // the display's refresh, when the headset offers it (72, 80, 90, 120)

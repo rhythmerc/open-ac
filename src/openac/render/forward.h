@@ -21,7 +21,8 @@
 // Reflections (a material's fresnel) show the reflection map: a cube of the track and the sky as seen from the car's
 // middle (draw_reflection), stored as drawn; until it is drawn, the sky alone.
 //
-// A car's mirrors (MeshSurface::mirror) show the mirrors' picture (draw_mirror), unlit: what is behind, drawn cheaply.
+// A car's mirrors (MeshSurface::mirror) show what is behind (draw_mirror), unlit, drawn cheaply: one picture they share,
+// or each its own reflection (perspective), for each eye (stereo) or one for both.
 //
 // Colours are lit in display space, as AC draws without its post-processing: the pictures' values as stored, the lit
 // colour written as it is (Target::srgb: raised to the power 2.2 first, which the target's encoding takes back); or,
@@ -85,15 +86,21 @@ struct ReflectionOptions {
 };
 
 struct MirrorOptions {
-    int width = 512; // the mirrors' picture's width, texels (its height a quarter of it); 0: no picture (the mirrors
-                     // show their own material)
+    int width = 512; // the mirrors' pictures' longer side, texels (the shared picture's height a quarter of it); 0:
+                     // none (the mirrors show their own material)
 };
 
-// Where the mirrors' picture is drawn from: a car's, at the driver's eyes looking back.
+// How the mirrors are drawn this frame (a car's).
 struct Mirror {
-    gr::Mat4 from;     // the picture looks along this frame's -z, its y up, its x to the picture's right
-    float fov = 10;    // the picture's height, degrees (its width four times it, nearly)
-    float far = 400;   // what is farther away (metres) is left out
+    // The shared picture: from this frame's origin looking along its -z, its y up, its x to the picture's right.
+    gr::Mat4 from;
+    float fov = 10;    // the shared picture's height, degrees (its width four times it, nearly)
+    float far = 400;   // what is farther away (metres) is left out, either way
+    // Each mirror its own reflection of the eyes' view through its plane (MeshSurface::mirror_*), the car itself in
+    // it; else the shared picture at the mirrors' UVs, without the car.
+    bool perspective = false;
+    // A picture for each eye (a headset's two views): seen with depth. The shared one from each eye, looking back.
+    bool stereo = false;
 };
 
 // A weather's clouds: pictures (their alpha their shade and how much they hide), each on a quad facing the eyes at
@@ -140,6 +147,7 @@ public:
         gr::Vec3 box_lo{1, 1, 1}, box_hi{0, 0, 0}; // its model's box (object space), when known (lo <= hi): the moving
                                                    // items' map is fitted to it (else to its meshes' spheres)
         bool hidden = false;                       // not drawn at all (a lamp that is off)
+        bool mirrors_only = false;                 // drawn only into the mirrors' own reflections (a cabin's stand-in)
         const std::vector<char>* shown = nullptr;  // per mesh: drawn when nonzero; null: every mesh (a readout's glyphs)
         bool drawn(size_t mesh) const { return !hidden && (!shown || (mesh < shown->size() && (*shown)[mesh])); }
     };
@@ -150,7 +158,7 @@ public:
         long long shadow_triangles = 0;
         int reflection_draws = 0;                // into the reflection map's faces
         long long reflection_triangles = 0;
-        int mirror_draws = 0;                    // into the mirrors' picture
+        int mirror_draws = 0;                    // into the mirrors' pictures
         long long mirror_triangles = 0;
     };
     // The sun's shadow maps for these views (a headset's two eyes at once), each layer in a pass of its own: once a
@@ -163,14 +171,18 @@ public:
     // ones and the moving items are left out. Once a frame after draw_shadows(), before the passes draw() draws into.
     void draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light,
                          Stats* stats = nullptr);
-    // The mirrors' picture, 4:1, which each mirror mesh shows at its UVs (a car's mirrors.ini meshes are mapped onto
-    // one such picture: the middle for the mirror inside, the sides for the outer ones): drawn only when one of them is
-    // in `views` (the eyes' this frame), as cheaply as it can be. The track's opaque and alpha-tested meshes and the
-    // sky, without shadows, reflections or several samples; the moving items (the car, which a mirror does not show
-    // itself), blended meshes, meshes beyond `mirror.far` or covering under about two of its texels left out; a mesh
-    // with draw distances taken as if three times as far (its farther, plainer stand-ins). Once a frame, before the
-    // passes draw() draws into. A mirror shows its own material until the picture is first drawn, and from a call
-    // with no `mirror` on (mirrors off).
+    // What the mirrors show (`mirror`: null with the mirrors off: they show their own material), drawn only for the
+    // mirrors in `views` (the eyes' this frame), as cheaply as it can be: one sample a pixel, no shadows, reflections,
+    // blended meshes or mirrors; meshes beyond `mirror.far` or covering under about two texels left out; a mesh with
+    // draw distances taken as if three times as far (its farther, plainer stand-ins). Once a frame, before the passes
+    // draw() draws into.
+    // - Shared (not `perspective`): one picture, 4:1, which each mirror shows at its UVs (a car's mirrors.ini meshes
+    //   are mapped onto one: the middle for the mirror inside, the sides for the outer ones), drawn from
+    //   `mirror.from` (`stereo`: from each eye, the same way); the track and the sky, not the cars.
+    // - `perspective`: each mirror (of a moving item, with its plane) its own picture, drawn from the eyes' (`stereo`:
+    //   each eye's; else their middle) reflection through its plane and fitted to it, which the mirror shows where its
+    //   points fall in it: the track, the sky and the moving items, but their meshes MeshSurface::in_mirrors leaves
+    //   out (the cabin as seen from inside), and the items Item::mirrors_only marks (its plainer stand-in).
     void draw_mirror(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Mirror* mirror, const Views& views,
                      const Lighting& light, Stats* stats = nullptr);
     // Into an open pass on a target like the constructor's (`views.count` its view count): opaque and alpha-tested
@@ -214,10 +226,12 @@ private:
         SDL_GPUSampleCount samples;
         Uint32 views;
         bool density_map, mirrored;
+        bool depth_clip = false; // what is nearer than the near plane cut away (else pressed onto it, as SDL does)
     };
     SDL_GPUGraphicsPipeline* mesh_pipeline(SDL_GPUShader* vs, SDL_GPUShader* fs, Kind kind, const PipelineTarget& t);
     SDL_GPUGraphicsPipeline* sky_pipeline(const PipelineTarget& t);
-    void push_shadow_uniforms(SDL_GPUCommandBuffer* cmd, bool none = false); // none: drawn without shadows
+    // Fragment slot 1's (none: drawn without shadows), and slot 2's mirror matrices zeroed (pushed before a mirror).
+    void push_shadow_uniforms(SDL_GPUCommandBuffer* cmd, bool none = false);
     // Each pass's queue: opaque and alpha-tested meshes drawn with these pipelines, nearest first.
     void draw_queued(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, SDL_GPUGraphicsPipeline* const pipelines[2],
                      const Views& views, const Lighting& light, Into into, int* draws, long long* triangles);
@@ -276,13 +290,32 @@ private:
     int reflection_next_ = 0, reflection_faces_ = 0;
     gr::Vec3 reflection_centre_;
     bool reflection_ready() const { return reflection_faces_ >= 6; }
-    // The mirrors' picture: its texture, depth and pipelines (opaque, cutout, sky); whether it has been drawn.
+    // The mirrors' pictures: each a texture of one layer or two (an eye each) and its depth, the views it was drawn
+    // with this frame and the eyes each layer is for, and the mirror it is (perspective; model null: the shared one).
+    struct MirrorTarget {
+        const gr::GpuModel* model = nullptr;
+        int mesh = -1;
+        SDL_GPUTexture* texture = nullptr;
+        SDL_GPUTexture* depth = nullptr;
+        int width = 0, height = 0, layers = 0;
+        gr::Mat4 view_proj[2];
+        gr::Vec3 eye[2];
+        bool drawn = false; // this frame
+    };
     MirrorOptions mirror_options_;
-    SDL_GPUTexture* mirror_texture_ = nullptr;
-    SDL_GPUTexture* mirror_depth_ = nullptr;
-    SDL_GPUGraphicsPipeline* mirror_pipeline_[3] = {};
-    bool mirror_drawn_ = false;
-    void create_mirror_resources(SDL_GPUShader* vs, SDL_GPUShader* fs, SDL_GPUShader* fs_cut);
+    std::vector<MirrorTarget> mirrors_;
+    SDL_GPUTexture* mirror_blank_ = nullptr; // 1 x 1, one layer: bound where no picture is read
+    SDL_GPUSampler* mirror_repeat_ = nullptr; // the shared picture's (the stock mirrors' v runs from -1 to 0)
+    SDL_GPUGraphicsPipeline* mirror_pipeline_[3] = {};   // opaque, cutout, sky: a layer a pass
+    SDL_GPUGraphicsPipeline* mirror_multiview_[3] = {};  // both layers in one pass (a multiview target's device)
+    void create_mirror_resources(SDL_GPUShader* vs, SDL_GPUShader* vs_mv, SDL_GPUShader* fs, SDL_GPUShader* fs_cut);
+    // The picture for a mirror (null model: the shared one), its texture of this size and layers; null when it cannot be.
+    MirrorTarget* mirror_picture(const gr::GpuModel* model, int mesh, int width, int height, int layers);
+    // Into it: the views (`count` layers), `with_moving`: the moving items too (perspective), `least` a texel's
+    // angle (radians).
+    void draw_mirror_picture(SDL_GPUCommandBuffer* cmd, MirrorTarget& picture, const std::vector<Item>& items, const Views& views,
+                             bool with_moving, float far, float least, const Lighting& light, Stats* stats);
+    const MirrorTarget* shown_mirror(const Queued& q) const; // what a mirror mesh shows this frame (null: none)
     std::vector<Queued> queue_[3]; // by Kind
     // draw_motion's: its pipelines (opaque, cutout) for the formats they were made for, and each mesh's world the last
     // call (by model and mesh)

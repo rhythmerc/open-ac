@@ -25,7 +25,9 @@ struct SkyVisibilityOptions {
     float floor = 0.0f;     // the least a vertex sees (0..1)
 };
 
-// Writes every vertex's alpha in `models`; returns the vertices done.
-size_t bake_sky_visibility(const std::vector<gt3r::scene::Model*>& models, const SkyVisibilityOptions& options = {});
+// Writes every vertex's alpha in `models`, which `others` shade too (theirs left as they are); returns the vertices
+// done.
+size_t bake_sky_visibility(const std::vector<gt3r::scene::Model*>& models, const SkyVisibilityOptions& options = {},
+                           const std::vector<const gt3r::scene::Model*>& others = {});
 
 } // namespace openac::render

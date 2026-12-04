@@ -27,9 +27,16 @@ struct MeshSurface {
     // the normal, at most fresnel_max (at least fresnel_c; 0: no reflection); on an opaque mesh times the base
     // picture's alpha.
     float fresnel_c = 0, fresnel_exp = 5, fresnel_max = 0;
-    // A car's mirror (its mirrors.ini): it shows the mirrors' picture at its UVs, unlit (ForwardRenderer::draw_mirror),
-    // once that is drawn.
+    // A car's mirror (its mirrors.ini): it shows what is behind, unlit (ForwardRenderer::draw_mirror), once that is
+    // drawn.
     bool mirror = false;
+    // Its plane, in the mesh's own frame (half_w 0: none): the middle of its glass, the way the glass faces, the
+    // directions along its sides and their half-lengths.
+    float mirror_centre[3] = {}, mirror_normal[3] = {}, mirror_right[3] = {}, mirror_up[3] = {};
+    float mirror_half_w = 0, mirror_half_h = 0;
+    // Drawn into the mirrors' own reflections (ForwardRenderer::draw_mirror, perspective); false for the cabin as seen
+    // from inside, which a plainer stand-in takes the place of there.
+    bool in_mirrors = true;
 };
 
 } // namespace openac::render

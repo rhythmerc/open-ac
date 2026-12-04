@@ -23,6 +23,7 @@ layout(location = 3) out vec3 v_to_eye;
 layout(location = 4) out vec3 v_world;
 layout(location = 5) out vec3 v_model; // the position in the model's own frame (metres)
 layout(location = 6) out vec3 v_bent;  // where the vertex sees the sky (world; render/sky_visibility.h)
+layout(location = 7) flat out int v_view; // the eye drawn (0 without multiview)
 
 void main() {
 #ifdef MULTIVIEW
@@ -39,4 +40,5 @@ void main() {
     v_world = world.xyz;
     v_model = a_pos;
     v_bent = mat3(model) * (a_color.rgb * 2.0 - 1.0);
+    v_view = view;
 }

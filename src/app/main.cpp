@@ -30,6 +30,8 @@
 //   --reflection-size n                                  the reflection map's side (default 128; 0: the sky alone)
 //   --mirror-size n                                      the mirrors' picture's width (default 512; 0: no mirrors)
 //   --no-mirrors                                         the car's mirrors show no picture (headset; the panel's setting)
+//   --mirror-perspective                                 each mirror its own reflection of the eyes' view, the car in it
+//   --mirror-stereo                                      the mirrors' pictures drawn for each eye (headset)
 //   --mute                                               no sound (track scene and headset)
 //   --anisotropy 1|2|4|8|16                              anisotropic texture filtering (default 4)
 
@@ -199,7 +201,7 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
     }
     static const char* const valued[] = {"--track",   "--layout", "--car",     "--skin",   "--weather",       "--time",
                                          "--sun-angle", "--lighting", "--refresh", "--eye-scale", "--wheel-degrees"};
-    static const char* const flags[] = {"--space-warp", "--no-hud", "--no-mirrors"};
+    static const char* const flags[] = {"--space-warp", "--no-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo"};
     std::vector<std::string> out;
     for (size_t i = 0; i < lines.size(); ++i) {
         if (std::find(std::begin(valued), std::end(valued), lines[i]) != std::end(valued)) {
@@ -225,6 +227,8 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
     if (h.space_warp) out.push_back("--space-warp");
     if (!h.hud) out.push_back("--no-hud");
     if (!h.mirrors) out.push_back("--no-mirrors");
+    if (h.mirror_perspective) out.push_back("--mirror-perspective");
+    if (h.mirror_stereo) out.push_back("--mirror-stereo");
     std::string text;
     for (const std::string& l : out) text += l + "\n";
     // A new file put in its place: args.txt pushed over adb is the shell's, not to be written by the app, but the
@@ -477,6 +481,8 @@ int main(int argc, char** argv) {
         else if (a == "--reflection-size" && i + 1 < argc) scene.reflection_size = headset.reflection_size = std::clamp(std::atoi(argv[++i]), 0, 1024);
         else if (a == "--mirror-size" && i + 1 < argc) scene.mirror_size = headset.mirror_size = std::clamp(std::atoi(argv[++i]), 0, 4096);
         else if (a == "--no-mirrors") headset.mirrors = false;
+        else if (a == "--mirror-perspective") scene.mirror_perspective = headset.mirror_perspective = true;
+        else if (a == "--mirror-stereo") headset.mirror_stereo = true;
         else if (a == "--shot" && i + 1 < argc) shot = argv[++i];
         else if (a == "--menu-shot" && i + 1 < argc) menu_shot_out = argv[++i];
         else if (a == "--shot-frame" && i + 1 < argc) shot_frame = std::atoi(argv[++i]);

@@ -294,7 +294,9 @@ struct DriveScene : HeadsetScene {
     const render::Clouds* clouds() const override { return &drive->clouds(); }
     std::optional<render::Mirror> mirror() const override {
         if (!chosen.mirrors || !drive->has_car()) return std::nullopt;
-        return drive->mirror();
+        render::Mirror m = drive->mirror();
+        m.perspective = chosen.mirror_perspective, m.stereo = chosen.mirror_stereo;
+        return m;
     }
     // The seated space (-z ahead, x right) at the eyes (z ahead, x to the car's left): turned half a turn.
     gr::Mat4 world_from_seated() const override { return drive->eyes() * gr::rotate_y(3.14159265f); }
@@ -372,6 +374,7 @@ struct DriveScene : HeadsetScene {
         p.on = session.pointer(p.u, p.v, p.pressed);
         HeadsetMenu::Live live;
         live.numbers = chosen.hud, live.mirrors = chosen.mirrors, live.wheel_degrees = chosen.wheel_degrees;
+        live.mirror_perspective = chosen.mirror_perspective, live.mirror_stereo = chosen.mirror_stereo;
         live.car_wheel_degrees = int(std::lround(2.0f * drive->steer_lock()));
         live.space_warp = chosen.space_warp, live.space_warp_running = session.space_warp();
         live.refresh_hz = session.settings().refresh_hz;
@@ -380,6 +383,7 @@ struct DriveScene : HeadsetScene {
         live.eye_width = session.eye(0).width, live.eye_height = session.eye(0).height;
         const HeadsetMenu::Action a = menu->draw(w, h, dt, p, live, status, loading());
         chosen.hud = live.numbers, chosen.mirrors = live.mirrors, chosen.eye_scale = live.eye_scale;
+        chosen.mirror_perspective = live.mirror_perspective, chosen.mirror_stereo = live.mirror_stereo;
         if (live.wheel_degrees != chosen.wheel_degrees || live.refresh_hz != session.settings().refresh_hz ||
             live.space_warp != chosen.space_warp) {
             chosen.wheel_degrees = live.wheel_degrees, chosen.refresh_hz = live.refresh_hz, chosen.space_warp = live.space_warp;

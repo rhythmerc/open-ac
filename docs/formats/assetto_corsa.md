@@ -247,6 +247,9 @@ the right. ✔ The stock mirrors' v runs from -1 to 0 (the picture repeated), u 
 AC's picture (the Abarth at Magione's grid, from the driver's seat) the mirrors show the track behind and not the car
 itself: drawn as a view from the driver's eyes straight back, 10 degrees high and four times as wide, the picture
 lands in the mirrors as AC's does (the start gantry's place and size, the pit wall in the left mirror).
+✔ The mirrors' glass is not aimed as a driver would set it: the Abarth's inside mirror faces straight back (its plane's
+normal within 4 degrees of the car's back), its left one 17 degrees in from straight back, which reflected from the
+driver's eyes shows the car's own door. A mesh may hold more than one mirror: the X-Bow's `car_mesh_SUB5` is both.
 
 ## Pictures
 

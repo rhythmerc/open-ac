@@ -30,6 +30,7 @@ public:
     struct Live {
         bool numbers = true;     // the debug HUD: speed, gear, rpm and the frame's times, over the dashboard
         bool mirrors = true;     // the car's mirrors show what is behind
+        bool mirror_perspective = false, mirror_stereo = false; // each its own reflection; for each eye
         bool space_warp = false; // half the frames drawn, the headset making the ones between
         bool space_warp_running = false; // (read) it is: the headset has it
         int wheel_degrees = 360;  // the motion wheel's turn from full left to full right (at most the car's)

@@ -223,7 +223,8 @@ int run_scene(const SceneOptions& opt) {
             render::ForwardRenderer::Stats stats;
             fr.draw_shadows(cmd, drive->items(), views, drive->lighting(), &stats);
             fr.draw_reflection(cmd, drive->items(), views, drive->lighting(), &stats);
-            const render::Mirror mirror = drive->mirror();
+            render::Mirror mirror = drive->mirror();
+            mirror.perspective = opt.mirror_perspective;
             fr.draw_mirror(cmd, drive->items(), drive->has_car() ? &mirror : nullptr, views, drive->lighting(), &stats);
             SDL_GPUColorTargetInfo ct{};
             ct.texture = color_ms ? color_ms : resolve;

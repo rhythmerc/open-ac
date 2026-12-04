@@ -56,12 +56,16 @@ void mark_triangle(Grid& g, V3 a, V3 b, V3 c) {
 
 } // namespace
 
-size_t bake_sky_visibility(const std::vector<scene::Model*>& models, const SkyVisibilityOptions& opt) {
+size_t bake_sky_visibility(const std::vector<scene::Model*>& models, const SkyVisibilityOptions& opt,
+                           const std::vector<const scene::Model*>& others) {
     V3 lo{1e30f, 1e30f, 1e30f}, hi{-1e30f, -1e30f, -1e30f};
     size_t vertices = 0;
+    std::vector<const scene::Model*> shading(models.begin(), models.end());
+    shading.insert(shading.end(), others.begin(), others.end());
     for (const scene::Model* m : models)
+        for (const scene::Mesh& mesh : m->meshes) vertices += mesh.vertices.size();
+    for (const scene::Model* m : shading)
         for (const scene::Mesh& mesh : m->meshes) {
-            vertices += mesh.vertices.size();
             for (const scene::Vertex& v : mesh.vertices) {
                 lo = {std::min(lo.x, v.pos[0]), std::min(lo.y, v.pos[1]), std::min(lo.z, v.pos[2])};
                 hi = {std::max(hi.x, v.pos[0]), std::max(hi.y, v.pos[1]), std::max(hi.z, v.pos[2])};
@@ -74,7 +78,7 @@ size_t bake_sky_visibility(const std::vector<scene::Model*>& models, const SkyVi
     g.lo = lo - V3{g.cell, g.cell, g.cell};
     g.nx = int(size.x / g.cell) + 3, g.ny = int(size.y / g.cell) + 3, g.nz = int(size.z / g.cell) + 3;
     g.full.assign(size_t(g.nx) * size_t(g.ny) * size_t(g.nz), 0);
-    for (const scene::Model* m : models)
+    for (const scene::Model* m : shading)
         for (const scene::Mesh& mesh : m->meshes)
             for (const scene::Primitive& p : mesh.primitives) {
                 if (!blocks(p)) continue;

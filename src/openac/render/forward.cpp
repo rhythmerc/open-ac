@@ -157,8 +157,8 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     SDL_GPUShader* vs1 = ctx.create_shader(spirv(shaders::forward_vert_spv, sizeof(shaders::forward_vert_spv)), true, 0, 1);
     SDL_GPUShader* vs = mv ? ctx.create_shader(spirv(shaders::forward_vert_multiview_spv, sizeof(shaders::forward_vert_multiview_spv)), true, 0, 1)
                            : vs1;
-    SDL_GPUShader* fs = ctx.create_shader(spirv(shaders::forward_frag_spv, sizeof(shaders::forward_frag_spv)), false, 8, 2);
-    SDL_GPUShader* fs_cut = ctx.create_shader(spirv(shaders::forward_frag_cutout_spv, sizeof(shaders::forward_frag_cutout_spv)), false, 8, 2);
+    SDL_GPUShader* fs = ctx.create_shader(spirv(shaders::forward_frag_spv, sizeof(shaders::forward_frag_spv)), false, 9, 3);
+    SDL_GPUShader* fs_cut = ctx.create_shader(spirv(shaders::forward_frag_cutout_spv, sizeof(shaders::forward_frag_cutout_spv)), false, 9, 3);
     auto release = [&] {
         for (SDL_GPUShader* sh : {vs1, mv ? vs : nullptr, fs, fs_cut})
             if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
@@ -180,7 +180,7 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     blended_ = mesh_pipeline(vs, fs_cut, Blended, pt);
     sky_ = sky_pipeline(pt);
     create_reflection_resources(vs1, fs, fs_cut);
-    create_mirror_resources(vs1, fs, fs_cut);
+    create_mirror_resources(vs1, mv ? vs : nullptr, fs, fs_cut);
     release();
 }
 
@@ -223,6 +223,7 @@ SDL_GPUGraphicsPipeline* ForwardRenderer::mesh_pipeline(SDL_GPUShader* vs, SDL_G
     // reflection map's faces) turns the winding.
     pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
     pi.rasterizer_state.front_face = t.mirrored ? SDL_GPU_FRONTFACE_CLOCKWISE : SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
+    pi.rasterizer_state.enable_depth_clip = t.depth_clip;
     pi.multisample_state.sample_count = t.samples;
     // An alpha-tested mesh's alpha is the share of a pixel's samples it covers (forward.frag).
     pi.multisample_state.enable_alpha_to_coverage = kind == Cutout && t.samples != SDL_GPU_SAMPLECOUNT_1;
@@ -331,32 +332,73 @@ void ForwardRenderer::create_reflection_resources(SDL_GPUShader* vs, SDL_GPUShad
     }
 }
 
-void ForwardRenderer::create_mirror_resources(SDL_GPUShader* vs, SDL_GPUShader* fs, SDL_GPUShader* fs_cut) {
-    const int w = mirror_options_.width;
-    if (w <= 0) return;
+void ForwardRenderer::create_mirror_resources(SDL_GPUShader* vs, SDL_GPUShader* vs_mv, SDL_GPUShader* fs, SDL_GPUShader* fs_cut) {
     SDL_GPUDevice* device = ctx_.device();
-    // Kept as a picture is (display space), which the mirrors read as their picture.
-    const SDL_GPUTextureFormat format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
     SDL_GPUTextureCreateInfo ci{};
-    ci.type = SDL_GPU_TEXTURETYPE_2D;
-    ci.format = format;
+    ci.type = SDL_GPU_TEXTURETYPE_2D_ARRAY;
+    ci.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
     ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    ci.width = Uint32(w);
-    ci.height = Uint32(std::max(w / 4, 1));
+    ci.width = ci.height = 1;
     ci.layer_count_or_depth = 1;
     ci.num_levels = 1;
-    mirror_texture_ = SDL_CreateGPUTexture(device, &ci);
-    ci.format = target_.depth;
-    ci.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
-    mirror_depth_ = SDL_CreateGPUTexture(device, &ci);
-    const PipelineTarget pt{format, target_.depth, SDL_GPU_SAMPLECOUNT_1, 1, false, false};
+    mirror_blank_ = SDL_CreateGPUTexture(device, &ci); // (bound in every pass: never read where it is)
+    SDL_GPUSamplerCreateInfo si{};
+    si.min_filter = si.mag_filter = SDL_GPU_FILTER_LINEAR;
+    si.address_mode_u = si.address_mode_v = si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+    mirror_repeat_ = SDL_CreateGPUSampler(device, &si);
+    if (mirror_options_.width <= 0 || !mirror_blank_ || !mirror_repeat_) return;
+    // The pictures are kept as a picture is (display space), which the mirrors read as their picture. A mirror's own
+    // reflection has its near plane on the mirror: what is behind the mirror (its own housing) is cut away.
+    const PipelineTarget pt{SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, target_.depth, SDL_GPU_SAMPLECOUNT_1, 1, false, false, true};
     mirror_pipeline_[0] = mesh_pipeline(vs, fs, Opaque, pt);
     mirror_pipeline_[1] = mesh_pipeline(vs, fs_cut, Cutout, pt);
     mirror_pipeline_[2] = sky_pipeline(pt);
-    if (!mirror_texture_ || !mirror_depth_ || !mirror_pipeline_[0] || !mirror_pipeline_[1] || !mirror_pipeline_[2]) {
-        LOG_WARN("forward renderer: mirrors: %s", SDL_GetError());
-        if (mirror_texture_) SDL_ReleaseGPUTexture(device, mirror_texture_), mirror_texture_ = nullptr;
+    if (vs_mv) {
+        PipelineTarget mv = pt;
+        mv.views = 2;
+        mirror_multiview_[0] = mesh_pipeline(vs_mv, fs, Opaque, mv);
+        mirror_multiview_[1] = mesh_pipeline(vs_mv, fs_cut, Cutout, mv);
+        mirror_multiview_[2] = sky_pipeline(mv);
     }
+    if (!mirror_pipeline_[0] || !mirror_pipeline_[1] || !mirror_pipeline_[2]) {
+        LOG_WARN("forward renderer: mirrors: %s", SDL_GetError());
+        for (SDL_GPUGraphicsPipeline*& q : mirror_pipeline_)
+            if (q) SDL_ReleaseGPUGraphicsPipeline(device, q), q = nullptr;
+    }
+}
+
+ForwardRenderer::MirrorTarget* ForwardRenderer::mirror_picture(const gr::GpuModel* model, int mesh, int width, int height, int layers) {
+    MirrorTarget* t = nullptr;
+    for (MirrorTarget& m : mirrors_)
+        if (m.model == model && m.mesh == mesh) t = &m;
+    if (!t) {
+        mirrors_.push_back({});
+        t = &mirrors_.back();
+        t->model = model, t->mesh = mesh;
+    }
+    if (t->texture && t->width == width && t->height == height && t->layers == layers) return t;
+    SDL_GPUDevice* device = ctx_.device();
+    for (SDL_GPUTexture** x : {&t->texture, &t->depth})
+        if (*x) SDL_ReleaseGPUTexture(device, *x), *x = nullptr;
+    SDL_GPUTextureCreateInfo ci{};
+    ci.type = SDL_GPU_TEXTURETYPE_2D_ARRAY;
+    ci.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    ci.width = Uint32(width), ci.height = Uint32(height);
+    ci.layer_count_or_depth = Uint32(layers);
+    ci.num_levels = 1;
+    t->texture = SDL_CreateGPUTexture(device, &ci);
+    ci.format = target_.depth;
+    ci.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+    t->depth = SDL_CreateGPUTexture(device, &ci);
+    if (!t->texture || !t->depth) {
+        LOG_WARN("forward renderer: a mirror's picture: %s", SDL_GetError());
+        for (SDL_GPUTexture** x : {&t->texture, &t->depth})
+            if (*x) SDL_ReleaseGPUTexture(device, *x), *x = nullptr;
+        return nullptr;
+    }
+    t->width = width, t->height = height, t->layers = layers;
+    return t;
 }
 
 float ForwardRenderer::output_power(const Lighting& light, Into into) const {
@@ -409,12 +451,15 @@ ForwardRenderer::~ForwardRenderer() {
     SDL_GPUDevice* d = ctx_.device();
     for (SDL_GPUGraphicsPipeline* p : {opaque_, cutout_, blended_, sky_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
                                        reflection_pipeline_[0], reflection_pipeline_[1], reflection_pipeline_[2], cloud_pipeline_,
-                                       mirror_pipeline_[0], mirror_pipeline_[1], mirror_pipeline_[2]})
+                                       mirror_pipeline_[0], mirror_pipeline_[1], mirror_pipeline_[2], mirror_multiview_[0],
+                                       mirror_multiview_[1], mirror_multiview_[2]})
         if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
-    for (SDL_GPUTexture* t : {shadow_texture_, reflection_texture_, reflection_blank_, reflection_depth_, cloud_map_, mirror_texture_,
-                              mirror_depth_})
+    for (SDL_GPUTexture* t : {shadow_texture_, reflection_texture_, reflection_blank_, reflection_depth_, cloud_map_, mirror_blank_})
         if (t) SDL_ReleaseGPUTexture(d, t);
-    for (SDL_GPUSampler* sm : {shadow_sampler_, reflection_sampler_})
+    for (const MirrorTarget& m : mirrors_)
+        for (SDL_GPUTexture* t : {m.texture, m.depth})
+            if (t) SDL_ReleaseGPUTexture(d, t);
+    for (SDL_GPUSampler* sm : {shadow_sampler_, reflection_sampler_, mirror_repeat_})
         if (sm) SDL_ReleaseGPUSampler(d, sm);
 }
 
@@ -641,7 +686,7 @@ void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<
     // 5 cm, so the map's texel holds still as they turn and ride; its middle on whole texels from frame to frame.
     std::vector<gr::Vec3> points;
     for (const Item& item : items) {
-        if (!item.moves || item.hidden || !item.model || !item.model->valid()) continue;
+        if (!item.moves || item.hidden || item.mirrors_only || !item.model || !item.model->valid()) continue;
         const gr::Vec3 lo = item.box_lo, hi = item.box_hi;
         if (lo.x <= hi.x && lo.y <= hi.y && lo.z <= hi.z) {
             for (int k = 0; k < 8; ++k)
@@ -702,7 +747,7 @@ void ForwardRenderer::draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::ve
     for (bool cutout : {false, true}) {
         SDL_BindGPUGraphicsPipeline(pass, cutout ? shadow_cutout_ : shadow_opaque_);
         for (const Item& item : items) {
-            if (item.moves != moving || !item.model || !item.model->valid()) continue;
+            if (item.moves != moving || item.mirrors_only || !item.model || !item.model->valid()) continue;
             const SDL_GPUBufferBinding vbuf{item.model->vertex_buffer(), 0};
             SDL_BindGPUVertexBuffers(pass, 0, &vbuf, 1);
             const SDL_GPUBufferBinding ibuf{item.model->index_buffer(), 0};
@@ -761,7 +806,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
     const gr::Vec3 centre = nviews > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
     for (auto& q : queue_) q.clear();
     for (const Item& item : items) {
-        if (!item.model || !item.model->valid()) continue;
+        if (!item.model || !item.model->valid() || item.mirrors_only) continue;
         for (const gr::GpuModel::MeshInfo& mesh : item.model->meshes()) {
             if (mesh.lod != 0 || !item.drawn(size_t(&mesh - item.model->meshes().data()))) continue;
             const gr::Mat4 world = item.placement * mesh.transform;
@@ -791,13 +836,14 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
     std::sort(queue_[Cutout].begin(), queue_[Cutout].end(), nearest_first);
     std::sort(queue_[Blended].begin(), queue_[Blended].end(), [](const Queued& a, const Queued& b) { return a.distance > b.distance; });
     push_shadow_uniforms(cmd);
-    const SDL_GPUTextureSamplerBinding bound_maps[2] = {
+    const SDL_GPUTextureSamplerBinding bound_maps[3] = {
         {shadow_texture_, shadow_sampler_},
-        {reflection_ready() ? reflection_texture_ : reflection_blank_, reflection_sampler_}};
+        {reflection_ready() ? reflection_texture_ : reflection_blank_, reflection_sampler_},
+        {mirror_blank_, reflection_sampler_}};
     for (Kind kind : {Opaque, Cutout, Blended}) {
         if (kind == Blended) draw_sky(cmd, pass, views, light, sky_, Eyes); // (its uniforms are slot 0's: each mesh pushes its own)
         SDL_BindGPUGraphicsPipeline(pass, kind == Opaque ? opaque_ : kind == Cutout ? cutout_ : blended_);
-        SDL_BindGPUFragmentSamplers(pass, 6, bound_maps, 2);
+        SDL_BindGPUFragmentSamplers(pass, 6, bound_maps, 3);
         const gr::GpuModel* bound = nullptr; // (rebinding after a pipeline change keeps the buffers' state obvious)
         for (const Queued& q : queue_[kind]) {
             if (q.item->model != bound) {
@@ -825,6 +871,8 @@ void ForwardRenderer::push_shadow_uniforms(SDL_GPUCommandBuffer* cmd, bool none)
     su.moving[0] = float(shadow_frame_.moving);
     if (none) su.shadow[0] = 0, su.moving[0] = -1;
     SDL_PushGPUFragmentUniformData(cmd, 1, &su, sizeof(su));
+    const float no_mirror[2][16] = {};
+    SDL_PushGPUFragmentUniformData(cmd, 2, no_mirror, sizeof(no_mirror));
 }
 
 void ForwardRenderer::draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views,
@@ -905,11 +953,12 @@ void ForwardRenderer::draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vect
 
 void ForwardRenderer::draw_queued(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, SDL_GPUGraphicsPipeline* const pipelines[2],
                                   const Views& views, const Lighting& light, Into into, int* draws, long long* triangles) {
-    const SDL_GPUTextureSamplerBinding bound_maps[2] = {{shadow_texture_, shadow_sampler_}, {reflection_blank_, reflection_sampler_}};
+    const SDL_GPUTextureSamplerBinding bound_maps[3] = {
+        {shadow_texture_, shadow_sampler_}, {reflection_blank_, reflection_sampler_}, {mirror_blank_, reflection_sampler_}};
     for (int k = 0; k < 2; ++k) {
         std::sort(queue_[k].begin(), queue_[k].end(), [](const Queued& a, const Queued& b) { return a.distance < b.distance; });
         SDL_BindGPUGraphicsPipeline(pass, pipelines[k]);
-        SDL_BindGPUFragmentSamplers(pass, 6, bound_maps, 2);
+        SDL_BindGPUFragmentSamplers(pass, 6, bound_maps, 3);
         const gr::GpuModel* bound = nullptr;
         for (const Queued& q : queue_[k]) {
             if (q.item->model != bound) {
@@ -928,87 +977,188 @@ void ForwardRenderer::draw_queued(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
 
 void ForwardRenderer::draw_mirror(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Mirror* from, const Views& views,
                                   const Lighting& light, Stats* stats) {
-    if (!from) mirror_drawn_ = false;
-    if (!mirror_texture_ || !from) return;
+    for (MirrorTarget& m : mirrors_) m.drawn = false;
+    if (!from || !mirror_pipeline_[0]) return;
     const Mirror& mirror = *from;
-    // Drawn only when a mirror (a moving item's: a car's) is in the eyes' view this frame.
-    {
-        const int nviews = views.count > 1 ? 2 : 1;
-        const Planes eyes[2] = {Planes(views.view_proj[0]), Planes(views.view_proj[nviews - 1])};
-        const gr::Vec3 centre = nviews > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
-        bool seen = false;
+    const int nviews = views.count > 1 ? 2 : 1;
+    const bool stereo = mirror.stereo && nviews == 2;
+    const int layers = stereo ? 2 : 1;
+    const Planes eyes[2] = {Planes(views.view_proj[0]), Planes(views.view_proj[nviews - 1])};
+    const gr::Vec3 centre = nviews > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
+    const float far = std::max(mirror.far, 1.0f);
+    constexpr float kNear = 0.1f;
+    // The mirrors in the eyes' view (a moving item's: a car's): each calls `with` (item, mesh index, its world, its
+    // surface).
+    auto seen_mirrors = [&](auto&& with) {
         for (const Item& item : items) {
-            if (!item.moves || !item.surfaces || !item.model || !item.model->valid()) continue;
+            if (!item.moves || item.mirrors_only || !item.surfaces || !item.model || !item.model->valid()) continue;
             const auto& meshes = item.model->meshes();
-            for (size_t mi = 0; mi < meshes.size() && mi < item.surfaces->size() && !seen; ++mi) {
+            for (size_t mi = 0; mi < meshes.size() && mi < item.surfaces->size(); ++mi) {
                 const MeshSurface& s = (*item.surfaces)[mi];
                 if (!s.mirror || meshes[mi].lod != 0 || !item.drawn(mi)) continue;
-                const gr::Vec3 c = (item.placement * meshes[mi].transform).transform_point(meshes[mi].center);
+                const gr::Mat4 world = item.placement * meshes[mi].transform;
+                const gr::Vec3 c = world.transform_point(meshes[mi].center);
                 if (!s.drawn_at(gr::length(c - centre))) continue;
+                bool seen = false;
                 for (int v = 0; v < nviews && !seen; ++v) seen = !eyes[v].sphere_outside(c, meshes[mi].radius);
+                if (seen && !with(item, int(mi), world, s)) return;
             }
-            if (seen) break;
         }
-        if (!seen) return;
+    };
+    if (!mirror.perspective) {
+        bool any = false;
+        seen_mirrors([&](const Item&, int, const gr::Mat4&, const MeshSurface&) { return !(any = true); });
+        if (!any) return;
+        const int w = mirror_options_.width, h = std::max(w / 4, 1);
+        MirrorTarget* t = mirror_picture(nullptr, -1, w, h, layers);
+        if (!t) return;
+        const float fovy = std::clamp(mirror.fov, 1.0f, 120.0f) * 3.14159265f / 180.0f;
+        const gr::Vec3 at = mirror.from.transform_point({0, 0, 0});
+        const gr::Vec3 back = mirror.from.transform_point({0, 0, -1}) - at, up = mirror.from.transform_point({0, 1, 0}) - at;
+        Views view;
+        for (int l = 0; l < 2; ++l) {
+            // From each eye (stereo), looking the same way.
+            const gr::Vec3 e = stereo ? views.eye[l] : at;
+            view.view_proj[l] = gr::perspective(fovy, float(w) / float(h), kNear, far) * gr::look_at(e, e + back, up);
+            view.eye[l] = e;
+        }
+        view.count = layers;
+        draw_mirror_picture(cmd, *t, items, view, false, far, fovy / float(h), light, stats);
+        t->eye[0] = view.eye[0], t->eye[1] = view.eye[layers - 1];
+        return;
     }
-    const int w = mirror_options_.width, h = std::max(w / 4, 1);
-    const float fovy = std::clamp(mirror.fov, 1.0f, 120.0f) * 3.14159265f / 180.0f;
-    const gr::Vec3 eye = mirror.from.transform_point({0, 0, 0});
-    const gr::Vec3 up = mirror.from.transform_point({0, 1, 0}) - eye;
-    constexpr float kNear = 0.1f;
-    Views view;
-    view.view_proj[0] = view.view_proj[1] =
-        gr::perspective(fovy, float(w) / float(h), kNear, std::max(mirror.far, 1.0f)) * gr::look_at(eye, mirror.from.transform_point({0, 0, -1}), up);
-    view.eye[0] = view.eye[1] = eye;
-    view.count = 1;
-    // The items that do not move, opaque and alpha-tested, within its far plane, each covering two texels or more (its
-    // sphere's radius over its distance against a texel's angle), within their draw distances taken three times as far.
+    // Each mirror: the eye (or each eye) reflected through its plane, looking through it along its normal (towards
+    // the eyes' side), the view fitted to its glass; its near plane the mirror's own (what is behind it is left out).
+    // Its plane is aimed as a driver sets a mirror, from the driver's eyes (`mirror.from`): the one inside (within
+    // 20 cm of the car's middle) straight back, one outside back and outward by half the angle it covers from there, so
+    // its inner edge looks straight back past the car's side; level. (The models' mirrors face roughly back: drawn
+    // from one view straight back, nothing aims them.)
+    const gr::Vec3 seat = mirror.from.transform_point({0, 0, 0});
+    seen_mirrors([&](const Item& item, int mi, const gr::Mat4& world, const MeshSurface& s) {
+        if (s.mirror_half_w <= 0 || s.mirror_half_h <= 0) return true;
+        auto vec = [](const float* f) { return gr::Vec3{f[0], f[1], f[2]}; };
+        const gr::Vec3 c = world.transform_point(vec(s.mirror_centre));
+        const gr::Vec3 o = world.transform_point({0, 0, 0});
+        const gr::Vec3 r = world.transform_point(vec(s.mirror_right)) - o, u = world.transform_point(vec(s.mirror_up)) - o;
+        // The car's frame (its item's: x to its left, z ahead).
+        const gr::Vec3 car = item.placement.transform_point({0, 0, 0});
+        const gr::Vec3 left = gr::normalize(item.placement.transform_point({1, 0, 0}) - car);
+        const gr::Vec3 back = gr::normalize(car - item.placement.transform_point({0, 0, 1}));
+        const float across = gr::dot(c - car, left);
+        const float out = std::fabs(across) < 0.2f ? 0.0f : std::atan2(s.mirror_half_w, gr::length(c - seat));
+        const gr::Vec3 aim = back * std::cos(out) + left * (across < 0 ? -std::sin(out) : std::sin(out));
+        const gr::Vec3 n = gr::normalize(gr::normalize(seat - c) + aim);
+        const gr::Vec3 corners[4] = {c - r * s.mirror_half_w - u * s.mirror_half_h, c + r * s.mirror_half_w - u * s.mirror_half_h,
+                                     c - r * s.mirror_half_w + u * s.mirror_half_h, c + r * s.mirror_half_w + u * s.mirror_half_h};
+        Views view;
+        float tan_w = 0, tan_h = 0;
+        for (int l = 0; l < layers; ++l) {
+            const gr::Vec3 e = stereo ? views.eye[l] : centre;
+            const float d = gr::dot(e - c, n);
+            if (d < 0.02f) return true; // the eye behind the mirror's plane: it shows its own material
+            const gr::Vec3 from = e - n * (2.0f * d);
+            const gr::Vec3 side = gr::normalize(gr::cross(n, u)), rise = gr::cross(side, n);
+            float lo[2] = {1e9f, 1e9f}, hi[2] = {-1e9f, -1e9f};
+            for (const gr::Vec3& p : corners) {
+                const gr::Vec3 q = p - from;
+                const float z = gr::dot(q, n), x = gr::dot(q, side) / z, y = gr::dot(q, rise) / z;
+                lo[0] = std::min(lo[0], x), hi[0] = std::max(hi[0], x), lo[1] = std::min(lo[1], y), hi[1] = std::max(hi[1], y);
+            }
+            // (The glass's corners leave the aimed plane by a little: tan from each one's own depth.)
+            view.view_proj[l] = gr::frustum(lo[0], hi[0], lo[1], hi[1], d, far) * gr::look_at(from, from + n, rise);
+            view.eye[l] = from;
+            tan_w = std::max(tan_w, hi[0] - lo[0]), tan_h = std::max(tan_h, hi[1] - lo[1]);
+        }
+        if (layers == 1) view.view_proj[1] = view.view_proj[0], view.eye[1] = view.eye[0];
+        view.count = layers;
+        // Its picture's longer side the width, the other in proportion.
+        const int big = mirror_options_.width;
+        const int w = tan_w >= tan_h ? big : std::clamp(int(std::lround(float(big) * tan_w / tan_h)), 16, big);
+        const int h = tan_w >= tan_h ? std::clamp(int(std::lround(float(big) * tan_h / tan_w)), 16, big) : big;
+        if (MirrorTarget* t = mirror_picture(item.model, mi, w, h, layers)) {
+            draw_mirror_picture(cmd, *t, items, view, true, far, tan_h / float(h), light, stats);
+            for (int l = 0; l < 2; ++l) t->eye[l] = stereo ? views.eye[l] : centre;
+        }
+        return true;
+    });
+}
+
+void ForwardRenderer::draw_mirror_picture(SDL_GPUCommandBuffer* cmd, MirrorTarget& t, const std::vector<Item>& items, const Views& view,
+                                          bool with_moving, float far, float least, const Lighting& light, Stats* stats) {
+    // What it sees: the items that do not move (and with_moving, the moving ones but what Item::mirrors_only and
+    // MeshSurface::in_mirrors leave out, and the mirrors), opaque and alpha-tested, in a layer's view, each covering
+    // two texels or more, within their draw distances taken three times as far.
     constexpr float kFarther = 3.0f;
-    const Planes planes(view.view_proj[0]);
-    const float least = fovy / float(h);
+    const int layers = view.count > 1 ? 2 : 1;
+    const Planes planes[2] = {Planes(view.view_proj[0]), Planes(view.view_proj[layers - 1])};
+    const gr::Vec3 eye = layers > 1 ? (view.eye[0] + view.eye[1]) * 0.5f : view.eye[0];
     for (auto& q : queue_) q.clear();
     for (const Item& item : items) {
-        if (item.moves || !item.model || !item.model->valid()) continue;
+        if (!item.model || !item.model->valid() || item.hidden) continue;
+        if (item.moves && (!with_moving || !item.surfaces)) continue;
+        if (item.mirrors_only && !with_moving) continue;
         for (const gr::GpuModel::MeshInfo& mesh : item.model->meshes()) {
             if (mesh.lod != 0 || !item.drawn(size_t(&mesh - item.model->meshes().data()))) continue;
+            const MeshSurface* surface = surface_of(item, &mesh);
+            if (surface && (surface->mirror || !surface->in_mirrors)) continue;
             const gr::Mat4 world = item.placement * mesh.transform;
             const gr::Vec3 at = world.transform_point(mesh.center);
-            const float far = gr::length(at - eye);
-            const MeshSurface* surface = surface_of(item, &mesh);
-            if ((surface && !surface->drawn_at(far * kFarther)) || mesh.radius < least * far || planes.sphere_outside(at, mesh.radius))
+            const float distance = gr::length(at - eye);
+            if ((surface && !surface->drawn_at(distance * kFarther)) || mesh.radius < least * distance || distance - mesh.radius > far)
                 continue;
+            if (planes[0].sphere_outside(at, mesh.radius) && planes[1].sphere_outside(at, mesh.radius)) continue;
             bool has[2] = {};
             for (const gt3r::scene::Primitive& p : mesh.primitives)
                 if (!(p.flags & gt3r::scene::kAlphaBlend)) has[(p.flags & gt3r::scene::kAlphaTest) ? 1 : 0] = true;
-            const Queued q{&item, &mesh, world, std::max(far - mesh.radius, 0.0f), int(&mesh - item.model->meshes().data())};
+            const Queued q{&item, &mesh, world, std::max(distance - mesh.radius, 0.0f), int(&mesh - item.model->meshes().data())};
             for (int k = 0; k < 2; ++k)
                 if (has[k]) queue_[k].push_back(q);
         }
     }
-    SDL_GPUColorTargetInfo ct{};
-    ct.texture = mirror_texture_;
-    ct.load_op = SDL_GPU_LOADOP_DONT_CARE; // (the sky covers what no mesh does)
-    ct.store_op = SDL_GPU_STOREOP_STORE;
-    SDL_GPUDepthStencilTargetInfo dt{};
-    dt.texture = mirror_depth_;
-    dt.clear_depth = 0; // reversed depth
-    dt.load_op = SDL_GPU_LOADOP_CLEAR;
-    dt.store_op = SDL_GPU_STOREOP_DONT_CARE;
-    dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
-    dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &dt);
-    if (!pass) {
-        LOG_WARN("forward renderer: mirrors' pass: %s", SDL_GetError());
-        return;
+    // Both layers in one pass where the device draws both views at once; else a pass each.
+    const bool multiview = layers == 2 && mirror_multiview_[0] && mirror_multiview_[1] && mirror_multiview_[2];
+    for (int l = 0; l < (multiview ? 1 : layers); ++l) {
+        SDL_GPUColorTargetInfo ct{};
+        ct.texture = t.texture;
+        ct.layer_or_depth_plane = Uint32(l);
+        ct.load_op = SDL_GPU_LOADOP_DONT_CARE; // (the sky covers what no mesh does)
+        ct.store_op = SDL_GPU_STOREOP_STORE;
+        SDL_GPUDepthStencilTargetInfo dt{};
+        dt.texture = t.depth;
+        dt.layer = Uint8(l);
+        dt.clear_depth = 0; // reversed depth
+        dt.load_op = SDL_GPU_LOADOP_CLEAR;
+        dt.store_op = SDL_GPU_STOREOP_DONT_CARE;
+        dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+        dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+#ifdef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER
+        SDL_GPURenderPass* pass = multiview ? SDL_BeginGPURenderPassWithViews(cmd, &ct, 1, &dt, 2) : SDL_BeginGPURenderPass(cmd, &ct, 1, &dt);
+#else
+        SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &dt);
+#endif
+        if (!pass) {
+            LOG_WARN("forward renderer: a mirror's pass: %s", SDL_GetError());
+            return;
+        }
+        Views one = view;
+        if (!multiview) one.view_proj[0] = view.view_proj[l], one.eye[0] = view.eye[l], one.count = 1;
+        SDL_GPUGraphicsPipeline* const* pipelines = multiview ? mirror_multiview_ : mirror_pipeline_;
+        push_shadow_uniforms(cmd, true);
+        int draws = 0;
+        long long triangles = 0;
+        draw_queued(cmd, pass, pipelines, one, light, MirrorPicture, &draws, &triangles);
+        if (stats) stats->mirror_draws += draws, stats->mirror_triangles += triangles;
+        draw_sky(cmd, pass, one, light, pipelines[2], MirrorPicture);
+        SDL_EndGPURenderPass(pass);
     }
-    push_shadow_uniforms(cmd, true);
-    int draws = 0;
-    long long triangles = 0;
-    draw_queued(cmd, pass, mirror_pipeline_, view, light, MirrorPicture, &draws, &triangles);
-    if (stats) stats->mirror_draws += draws, stats->mirror_triangles += triangles;
-    draw_sky(cmd, pass, view, light, mirror_pipeline_[2], MirrorPicture);
-    SDL_EndGPURenderPass(pass);
-    mirror_drawn_ = true;
+    for (int l = 0; l < 2; ++l) t.view_proj[l] = view.view_proj[std::min(l, layers - 1)];
+    t.drawn = true;
+}
+
+const ForwardRenderer::MirrorTarget* ForwardRenderer::shown_mirror(const Queued& q) const {
+    for (const MirrorTarget& m : mirrors_)
+        if (m.drawn && (m.model == nullptr || (m.model == q.item->model && m.mesh == q.index))) return &m;
+    return nullptr;
 }
 
 void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Queued& q, Kind kind, const Views& views,
@@ -1035,15 +1185,27 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
     const std::vector<MeshSurface>* surfaces = q.item->surfaces;
     const MeshSurface* own = surfaces && size_t(q.index) < surfaces->size() ? &(*surfaces)[size_t(q.index)] : nullptr;
     const MeshSurface* surface = own && own->layered() ? own : nullptr;
-    // A mirror: the mirrors' picture at its UVs as it is (no light, details or reflection of its own).
-    const bool mirror = !cube && own && own->mirror && mirror_drawn_;
-    if (mirror) own = surface = nullptr;
+    // A mirror: its picture as it is (no light, details or reflection of its own), at its UVs (the shared one) or
+    // where its points fall in it (its own reflection); the layer of the eye drawn (a pass of one view: the layer
+    // drawn from nearest it).
+    const MirrorTarget* mirror = !cube && own && own->mirror ? shown_mirror(q) : nullptr;
+    int mirror_layer = -1;
+    if (mirror) {
+        own = surface = nullptr;
+        if (views.count < 2)
+            mirror_layer = mirror->layers > 1 && gr::length(views.eye[0] - mirror->eye[1]) < gr::length(views.eye[0] - mirror->eye[0]) ? 1 : 0;
+        const SDL_GPUTextureSamplerBinding mb{mirror->texture, mirror->model ? reflection_sampler_ : mirror_repeat_};
+        SDL_BindGPUFragmentSamplers(pass, 8, &mb, 1);
+        float vp[2][16];
+        for (int v = 0; v < 2; ++v)
+            for (int k = 0; k < 16; ++k) vp[v][k] = mirror->view_proj[v].m[size_t(k)];
+        SDL_PushGPUFragmentUniformData(cmd, 2, vp, sizeof(vp));
+    }
     for (const gt3r::scene::Primitive& p : q.mesh->primitives) {
         const Kind k = (p.flags & gt3r::scene::kAlphaBlend) ? Blended : (p.flags & gt3r::scene::kAlphaTest) ? Cutout : Opaque;
         if (k != kind || p.index_count == 0) continue;
         SDL_GPUTextureSamplerBinding tb[6];
-        // (Repeated: a mirror's UVs may run past 0..1, as the stock cars' v from -1 to 0.)
-        tb[0] = mirror ? SDL_GPUTextureSamplerBinding{mirror_texture_, ctx_.sampler(false, false, true)} : binding(p.texture, false);
+        tb[0] = binding(p.texture, false);
         const bool maps = own && own->maps >= 0; // in the mask's place (a material has one or the other)
         tb[1] = binding(maps ? own->maps : surface ? surface->mask : -1, false);
         for (int k = 0; k < 4; ++k) tb[2 + k] = binding(surface ? surface->detail[k] : -1, true); // details tile
@@ -1083,6 +1245,8 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.overhead[3] = std::max(light.fog_distance, 1.0f);
         fu.fog[0] = light.fog.x, fu.fog[1] = light.fog.y, fu.fog[2] = light.fog.z;
         fu.maps[0] = maps ? 1.0f : 0.0f;
+        fu.maps[1] = !mirror ? 0.0f : mirror->model ? 2.0f : 1.0f;
+        fu.maps[2] = float(mirror_layer);
         if (own && own->fresnel_max > 0 && !cube) {
             fu.fresnel[0] = own->fresnel_c, fu.fresnel[1] = own->fresnel_exp, fu.fresnel[2] = own->fresnel_max;
             fu.fresnel[3] = blend ? 0.0f : 1.0f;
@@ -1162,7 +1326,7 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
     for (int cutout = 0; cutout < 2; ++cutout) {
         SDL_BindGPUGraphicsPipeline(pass, motion_[cutout]);
         for (const Item& item : items) {
-            if (!item.model || !item.model->valid()) continue;
+            if (!item.model || !item.model->valid() || item.mirrors_only) continue;
             const auto& meshes = item.model->meshes();
             const auto& textures = item.model->textures();
             std::vector<gr::Mat4>& now = world_[item.model];

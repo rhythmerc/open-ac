@@ -53,7 +53,9 @@ stick and A also move between and press its controls.
 - The car and its skin, the track and its layout, the weather, the time of day (8:00 to 18:00) and the lighting (as
   AC draws, or linear light), from what is in the content folder beside the track. Restart reads that drive while the
   one before stays in view, then drives it from its start; the Quest app writes it into `args.txt`, for the next start.
-- At once: the debug HUD on or off, the mirrors (`--no-mirrors` starts with them off), space warp, the motion wheel's turn (`--wheel-degrees`; never more than the car's
+- At once: the debug HUD on or off, the mirrors (`--no-mirrors` starts with them off) and how they are drawn
+  (Perspective: each its own reflection, the car in it, `--mirror-perspective`; Stereo: for each eye,
+  `--mirror-stereo`; either, both or neither), space warp, the motion wheel's turn (`--wheel-degrees`; never more than the car's
   own, twice its `STEER_LOCK`) and the display's refresh. On Restart: the resolution (`--eye-scale`), which starts the
   headset's session again and reads the drive again. The Quest app writes these into `args.txt` too, when the panel
   closes.

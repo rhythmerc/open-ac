@@ -11,7 +11,8 @@
 // post-processing: the pictures' values as stored, the result written as it is (raised to the power 2.2 for a target
 // that encodes sRGB itself, which takes it back); or in linear light (the pictures decoded, the result encoded for the
 // target). CUTOUT: alpha-tested and blended meshes, whose pixels at or below the
-// threshold are discarded; opaque meshes are drawn without it, so the GPU can reject hidden pixels before shading them. Colours and lighting are worked in half
+// threshold are discarded; opaque meshes are drawn without it, so the GPU can reject hidden pixels before shading them.
+// A mirror shows its picture (render/forward.h draw_mirror) in place of the texture, with no light of its own. Colours and lighting are worked in half
 // precision (mediump: twice as fast on mobile GPUs); positions, texture coordinates and the shadow maps' in full.
 
 layout(location = 0) in vec3 v_normal;
@@ -21,6 +22,7 @@ layout(location = 3) in vec3 v_to_eye;
 layout(location = 4) in vec3 v_world;
 layout(location = 5) in vec3 v_model;
 layout(location = 6) in vec3 v_bent;
+layout(location = 7) flat in int v_view;
 
 layout(set = 2, binding = 0) uniform mediump sampler2D u_texture;
 layout(set = 2, binding = 1) uniform mediump sampler2D u_mask; // the details' weights, or the material's txMaps
@@ -30,6 +32,7 @@ layout(set = 2, binding = 4) uniform mediump sampler2D u_detail_b;
 layout(set = 2, binding = 5) uniform mediump sampler2D u_detail_a;
 layout(set = 2, binding = 6) uniform sampler2DArrayShadow u_shadow; // a layer per cascade
 layout(set = 2, binding = 7) uniform mediump samplerCube u_reflection; // the track around the car, as drawn
+layout(set = 2, binding = 8) uniform mediump sampler2DArray u_mirror;  // a mirror's picture: a layer an eye, or one
 
 layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 sun;      // xyz: towards the sun (world, unit); w: its strength
@@ -52,7 +55,9 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 fresnel;  // the reflection's share: x + (1 - x) (1 - n.v)^y, at most z (z 0: none); w: 1 when the picture's
                    // alpha weighs it (an opaque mesh's mask), 0 nothing
     vec4 maps;     // x: 1 when u_mask holds the material's txMaps at the UVs: red times the specular, green times its
-                   // exponent, blue the reflection's weight (in place of the picture's alpha)
+                   // exponent, blue the reflection's weight (in place of the picture's alpha); y: a mirror, its picture
+                   // (u_mirror) in place of the texture: 1 at the UVs, 2 where the point falls in mirror_vp; z: its
+                   // layer (< 0: the eye drawn's)
     vec4 sky_sun;     // rgb: the sun's colour in the sky (display space)
     vec4 sky_ambient; // rgb: the ambient light's in the sky (display space); w: the share of the sky the fog hides
 };
@@ -63,6 +68,11 @@ layout(set = 3, binding = 1) uniform ShadowUniforms {
     vec4 shadow;       // x: the track's cascades (0: no shadows); y: 1 / the map's size; z, w: faded out from z to w
                        // metres away
     vec4 moving;       // x: the layer of the moving models' map (the car's), -1 none
+};
+
+// A mirror's own reflection (maps.y 2): world -> its picture's clip space, per layer.
+layout(set = 3, binding = 2) uniform MirrorUniforms {
+    mat4 mirror_vp[2];
 };
 
 layout(location = 0) out vec4 o_color;
@@ -130,7 +140,18 @@ void main() {
     // The vertex colour is the sky it sees past its own model (render/sky_visibility.h: alpha how much, 1 where not
     // worked out; red, green and blue where). The ambient light keeps a part where little sky reaches (the light a
     // cabin's own surfaces throw back).
-    mediump vec4 c = texture(u_texture, v_uv);
+    mediump vec4 c;
+    if (maps.y > 0.5) {
+        const int layer = maps.z >= 0.0 ? int(maps.z) : v_view;
+        vec2 at = v_uv;
+        if (maps.y > 1.5) {
+            const vec4 q = mirror_vp[layer] * vec4(v_world, 1.0);
+            at = vec2(q.x / q.w * 0.5 + 0.5, 0.5 - q.y / q.w * 0.5);
+        }
+        c = texture(u_mirror, vec3(at, float(layer)));
+    } else {
+        c = texture(u_texture, v_uv);
+    }
     const mediump float open_sky = v_color.a;
     const mediump float ambient_seen = layers.z > 0.5 ? 1.0 : 0.55 + 0.45 * open_sky;
     mediump float cover = 1.0; // an alpha-tested pixel's share covered

@@ -98,7 +98,7 @@ struct CarGauges {
 };
 
 struct Drive::CarPart {
-    enum Kind { Wheel, Disc, Suspension, SteeringWheel, Needle, NeedleMax, Lamp, Readout };
+    enum Kind { Wheel, Disc, Suspension, SteeringWheel, Needle, NeedleMax, Lamp, Readout, MirrorCabin };
     gt3r::scene::Model model;
     std::vector<render::MeshSurface> surfaces;
     gr::Vec3 pivot;
@@ -123,9 +123,102 @@ struct Drive::Loaded {
     std::vector<std::string> notes;
     std::string error;
     std::unique_ptr<sim::TrackCollision> collision; // its physical meshes (a track model's)
+    std::vector<std::string> cabin_inside; // the names of the meshes under COCKPIT_HR, when a MirrorCabin stands in
 };
 
 namespace {
+
+// A mirror mesh holding several mirrors (pieces not joined: the X-Bow's two in one) split into a mesh each, the first
+// in its place and the others after the model's meshes (so the others keep theirs); then each mirror mesh's plane
+// (MeshSurface::mirror_*): its triangles' area-weighted middle and normal (facing as its vertices' normals do), its
+// sides along the model's up across the plane and the direction across it. The number of mirrors.
+int mirror_planes(gt3r::scene::Model& m, std::vector<render::MeshSurface>& surfaces) {
+    using gt3r::scene::Mesh;
+    const size_t count = std::min(m.meshes.size(), surfaces.size());
+    for (size_t i = 0; i < count; ++i) {
+        if (!surfaces[i].mirror) continue;
+        const Mesh& mesh = m.meshes[i];
+        // Its pieces: vertices joined by their triangles and by their places (to the millimetre).
+        std::vector<gt3r::u32> root(mesh.vertices.size());
+        for (size_t v = 0; v < root.size(); ++v) root[v] = gt3r::u32(v);
+        auto find = [&](gt3r::u32 v) {
+            while (root[v] != v) v = root[v] = root[root[v]];
+            return v;
+        };
+        auto join = [&](gt3r::u32 a, gt3r::u32 b) { root[find(a)] = find(b); };
+        std::map<std::array<long long, 3>, gt3r::u32> at;
+        for (size_t v = 0; v < mesh.vertices.size(); ++v) {
+            std::array<long long, 3> key{};
+            for (int k = 0; k < 3; ++k) key[size_t(k)] = std::llround(double(mesh.vertices[v].pos[k]) * 1000.0);
+            if (const auto [it, added] = at.emplace(key, gt3r::u32(v)); !added) join(gt3r::u32(v), it->second);
+        }
+        for (size_t t = 0; t + 2 < mesh.indices.size(); t += 3) join(mesh.indices[t], mesh.indices[t + 1]), join(mesh.indices[t], mesh.indices[t + 2]);
+        std::map<gt3r::u32, size_t> piece_of;
+        for (size_t t = 0; t + 2 < mesh.indices.size(); t += 3) piece_of.emplace(find(mesh.indices[t]), piece_of.size());
+        if (piece_of.size() < 2) continue;
+        std::vector<Mesh> pieces(piece_of.size());
+        std::vector<std::vector<gt3r::u32>> remap(pieces.size(), std::vector<gt3r::u32>(mesh.vertices.size(), ~0u));
+        for (Mesh& piece : pieces) piece.name = mesh.name, piece.lod = mesh.lod, piece.node = mesh.node, piece.transform = mesh.transform;
+        for (const gt3r::scene::Primitive& pr : mesh.primitives) {
+            std::vector<gt3r::u32> first(pieces.size());
+            for (size_t k = 0; k < pieces.size(); ++k) first[k] = gt3r::u32(pieces[k].indices.size());
+            for (gt3r::u32 t = pr.first_index; t + 2 < pr.first_index + pr.index_count && t + 2 < mesh.indices.size(); t += 3) {
+                const size_t k = piece_of[find(mesh.indices[t])];
+                for (int c = 0; c < 3; ++c) {
+                    const gt3r::u32 v = mesh.indices[t + gt3r::u32(c)];
+                    if (remap[k][v] == ~0u) remap[k][v] = gt3r::u32(pieces[k].vertices.size()), pieces[k].vertices.push_back(mesh.vertices[v]);
+                    pieces[k].indices.push_back(remap[k][v]);
+                }
+            }
+            for (size_t k = 0; k < pieces.size(); ++k)
+                if (pieces[k].indices.size() > first[k]) {
+                    gt3r::scene::Primitive own = pr;
+                    own.first_index = first[k], own.index_count = gt3r::u32(pieces[k].indices.size()) - first[k];
+                    pieces[k].primitives.push_back(own);
+                }
+        }
+        const render::MeshSurface surface = surfaces[i];
+        m.meshes[i] = std::move(pieces[0]);
+        for (size_t k = 1; k < pieces.size(); ++k) m.meshes.push_back(std::move(pieces[k])), surfaces.push_back(surface);
+    }
+    int mirrors = 0;
+    for (size_t i = 0; i < m.meshes.size() && i < surfaces.size(); ++i) {
+        render::MeshSurface& s = surfaces[i];
+        if (!s.mirror) continue;
+        const Mesh& mesh = m.meshes[i];
+        auto pos = [&](gt3r::u32 v) { return gr::Vec3{mesh.vertices[v].pos[0], mesh.vertices[v].pos[1], mesh.vertices[v].pos[2]}; };
+        gr::Vec3 normal{0, 0, 0}, middle{0, 0, 0}, normals{0, 0, 0};
+        float area = 0;
+        for (size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
+            const gr::Vec3 a = pos(mesh.indices[t]), b = pos(mesh.indices[t + 1]), c = pos(mesh.indices[t + 2]);
+            const gr::Vec3 cr = gr::cross(b - a, c - a);
+            const float x = gr::length(cr) * 0.5f;
+            normal = normal + cr, middle = middle + (a + b + c) * (x / 3.0f), area += x;
+        }
+        for (const gt3r::scene::Vertex& v : mesh.vertices) normals = normals + gr::Vec3{v.normal[0], v.normal[1], v.normal[2]};
+        if (area <= 0 || gr::length(normal) <= 0) continue;
+        gr::Vec3 n = gr::normalize(normal);
+        if (gr::dot(n, normals) < 0) n = -n;
+        middle = middle * (1.0f / area);
+        gr::Vec3 up = gr::Vec3{0, 1, 0} - n * n.y;
+        if (gr::length(up) < 0.1f) up = gr::Vec3{0, 0, 1} - n * n.z;
+        up = gr::normalize(up);
+        const gr::Vec3 right = gr::cross(up, n);
+        float lo[2] = {1e9f, 1e9f}, hi[2] = {-1e9f, -1e9f};
+        for (const gt3r::scene::Vertex& v : mesh.vertices) {
+            const gr::Vec3 d = gr::Vec3{v.pos[0], v.pos[1], v.pos[2]} - middle;
+            const float x = gr::dot(d, right), y = gr::dot(d, up);
+            lo[0] = std::min(lo[0], x), hi[0] = std::max(hi[0], x), lo[1] = std::min(lo[1], y), hi[1] = std::max(hi[1], y);
+        }
+        const gr::Vec3 centre = middle + right * (0.5f * (lo[0] + hi[0])) + up * (0.5f * (lo[1] + hi[1]));
+        const gr::Vec3 vs[4] = {centre, n, right, up};
+        float* out[4] = {s.mirror_centre, s.mirror_normal, s.mirror_right, s.mirror_up};
+        for (int k = 0; k < 4; ++k) out[k][0] = vs[k].x, out[k][1] = vs[k].y, out[k][2] = vs[k].z;
+        s.mirror_half_w = 0.5f * (hi[0] - lo[0]), s.mirror_half_h = 0.5f * (hi[1] - lo[1]);
+        ++mirrors;
+    }
+    return mirrors;
+}
 
 std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<float, 3> position, const std::map<std::string, gt3r::Bytes>* replace,
                                         const std::vector<sim::Surface>* surfaces, bool car_parts, int max_picture,
@@ -253,6 +346,26 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
             }
             for (const char* name : {"STEER_HR", "STEER_LR"})
                 if (const int root = kn5.find(name); root >= 0) split(root, Part::SteeringWheel, 0);
+            // The cabin as seen from outside (COCKPIT_LR, switched off in the nearest level): the mirrors' own
+            // reflections show it in place of the cabin seen from inside (COCKPIT_HR), far heavier.
+            const int lr = kn5.find("COCKPIT_LR"), hr = kn5.find("COCKPIT_HR");
+            if (lr >= 0 && hr >= 0 && !kn5.nodes[size_t(lr)].active) {
+                std::vector<bool> take(kn5.nodes.size(), false), inside(kn5.nodes.size(), false);
+                for (size_t i = size_t(lr); i < kn5.nodes.size(); ++i)
+                    take[i] = int(i) == lr || (kn5.nodes[i].parent >= 0 && take[size_t(kn5.nodes[i].parent)] && kn5.nodes[i].active && !broken[i]);
+                ac::Kn5ModelOptions part_opt = opt;
+                part_opt.take = &take;
+                Part p;
+                p.model = ac::kn5_model(kn5, part_opt, l->notes, &p.surfaces);
+                p.kind = Part::MirrorCabin;
+                if (!p.model.meshes.empty()) {
+                    l->parts.push_back(std::move(p));
+                    for (size_t i = size_t(hr); i < kn5.nodes.size(); ++i) {
+                        inside[i] = int(i) == hr || (kn5.nodes[i].parent >= 0 && inside[size_t(kn5.nodes[i].parent)]);
+                        if (inside[i] && kn5.nodes[i].kind != ac::Kn5::Node::Transform) l->cabin_inside.push_back(kn5.nodes[i].name);
+                    }
+                }
+            }
         }
         opt.take = &body;
         l->model = ac::kn5_model(kn5, opt, l->notes, &l->surfaces);
@@ -447,8 +560,18 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
         // The sky the car's body, cabin and parts (at rest) see past the car itself.
         const Uint64 t0 = SDL_GetTicksNS();
         std::vector<gt3r::scene::Model*> parts{&d->car_->model};
-        for (CarPart& p : d->car_->parts) parts.push_back(&p.model);
-        const size_t n = render::bake_sky_visibility(parts);
+        for (CarPart& p : d->car_->parts)
+            if (p.kind != CarPart::MirrorCabin) parts.push_back(&p.model);
+        size_t n = render::bake_sky_visibility(parts);
+        // The mirrors' cabin, in the body without the cabin it stands in for.
+        for (CarPart& p : d->car_->parts)
+            if (p.kind == CarPart::MirrorCabin) {
+                const std::vector<std::string>& inside = d->car_->cabin_inside;
+                const gt3r::scene::Model shell = gt3r::scene::extract(d->car_->model, [&](const gt3r::scene::Mesh& m) {
+                    return std::find(inside.begin(), inside.end(), m.name) == inside.end();
+                });
+                n += render::bake_sky_visibility({&p.model}, {}, {&shell});
+            }
         std::printf("car's sky visibility: %zu vertices in %.2f s\n", n, double(SDL_GetTicksNS() - t0) * 1e-9);
     }
     size_t triangles = 0, textures = 0;
@@ -496,7 +619,20 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
                 };
                 mark(d->car_->model, d->car_->surfaces);
                 for (CarPart& p : d->car_->parts) mark(p.model, p.surfaces);
-                std::printf("mirrors: %d meshes of the %zu mirrors.ini names\n", found, names.size());
+                int planes = mirror_planes(d->car_->model, d->car_->surfaces);
+                for (CarPart& p : d->car_->parts) planes += mirror_planes(p.model, p.surfaces);
+                std::printf("mirrors: %d meshes of the %zu mirrors.ini names, %d mirrors\n", found, names.size(), planes);
+            }
+            // The cabin seen from inside left out of the mirrors' own reflections, where its stand-in shows.
+            if (!d->car_->cabin_inside.empty()) {
+                const std::vector<std::string>& inside = d->car_->cabin_inside;
+                auto leave_out = [&](const gt3r::scene::Model& m, std::vector<render::MeshSurface>& surfaces) {
+                    for (size_t i = 0; i < m.meshes.size() && i < surfaces.size(); ++i)
+                        if (std::find(inside.begin(), inside.end(), m.meshes[i].name) != inside.end()) surfaces[i].in_mirrors = false;
+                };
+                leave_out(d->car_->model, d->car_->surfaces);
+                for (CarPart& p : d->car_->parts)
+                    if (p.kind != CarPart::MirrorCabin) leave_out(p.model, p.surfaces);
             }
             if (const auto it = files->find("car.ini"); it != files->end()) {
                 const ac::AcIni ini = ac::AcIni::parse(it->second);
@@ -618,6 +754,7 @@ bool Drive::upload(gr::GpuContext& gpu) {
         for (CarPart& p : car_->parts) {
             ok = add(p.model, car_at_, p.surfaces.empty() ? nullptr : &p.surfaces, true) && ok;
             if (p.kind == CarPart::Readout) items_.back().shown = &p.shown;
+            if (p.kind == CarPart::MirrorCabin) items_.back().mirrors_only = true;
         }
         place_parts();
     }
@@ -725,6 +862,10 @@ void Drive::place_parts() {
             // Lit from its value on; an [LED_n]'s blinking (half of each period lit) from its blink value on.
             const bool blinking = in.blink_hz > 0 && v >= in.blink_from && std::fmod(sim_time_ * in.blink_hz, 1.0) >= 0.5;
             item.hidden = !sim_ || v < p.lamp_from || blinking;
+            continue;
+        }
+        if (p.kind == CarPart::MirrorCabin) {
+            at = car_at_;
             continue;
         }
         if (p.kind == CarPart::Readout) {

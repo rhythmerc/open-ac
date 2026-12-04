@@ -241,6 +241,14 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::SetItemTooltip("Speed, gear, rpm and frame times over the dashboard");
             ImGui::Checkbox("Mirrors", &live.mirrors);
             ImGui::SetItemTooltip("The car's mirrors show what is behind (a small picture drawn each frame)");
+            ImGui::BeginDisabled(!live.mirrors);
+            ImGui::Indent();
+            ImGui::Checkbox("Perspective", &live.mirror_perspective);
+            ImGui::SetItemTooltip("Each mirror reflects what your eyes would see in it, the car included");
+            ImGui::Checkbox("Stereo", &live.mirror_stereo);
+            ImGui::SetItemTooltip("A picture for each eye: the mirrors show depth");
+            ImGui::Unindent();
+            ImGui::EndDisabled();
             ImGui::Checkbox("Space warp", &live.space_warp);
             ImGui::SetItemTooltip("Half the frames drawn, the headset making the ones between");
             if (live.space_warp && !live.space_warp_running) {
