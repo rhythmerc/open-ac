@@ -37,9 +37,9 @@ the stick moves past its dead zone; only then does the stick's assist steer agai
 head's own movement on top of it, centered on the head when the drive starts. The car's whole motion moves the seat
 (its pitch and roll too). Holding both grips turns the controllers into the steering wheel: a turn of the hands of
 half `--wheel-degrees` (90 to 900, 360 by default: 180 degrees each way) is the car's full lock, and the wheel in the
-car turns as far as the hands do, stopping where they pass that range. In the headset the stick also turns the wheel
-in the car over that range. A panel over the dashboard shows
-the speed, gear, rpm and clutch, and the frame rate and times (`--no-hud` leaves it out).
+car turns as far as the hands do, stopping where they pass that range (and from there back to straight when they let
+go). The stick turns it by the car's own lock (`STEER_LOCK` each way). A panel over the dashboard shows the speed,
+gear, rpm and clutch, and the frame rate and times (`--no-hud` leaves it out).
 
 The headset's picture: `--msaa 1|2|4|8` (2 by default), `--eye-scale 0.7..1.3` of its recommended size, `--refresh`,
 `--foveation 0..3` (fewer pixels shaded towards the edges, where the headset has it) and `--space-warp` (frames at half

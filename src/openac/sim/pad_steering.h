@@ -39,6 +39,8 @@ public:
     void reset() { limited_ = eased_ = free_ = 0, hands_off_ = false; }
     // The hands let go of a wheel at `steer` (-1 .. 1 of the full lock).
     void release(double steer) { limited_ = eased_ = 0, free_ = steer, hands_off_ = true; }
+    // A wheel let go and returning to straight (the stick not yet moved).
+    bool hands_off() const { return hands_off_; }
 
     // The stick's reading after the dead zone and the response (-1 .. 1).
     double shaped(double stick) const;

@@ -66,8 +66,9 @@ public:
     // steering from a stick or keys (`pad`) eased through sim::PadSteering; else (a steering wheel) taken as it is. A
     // first call with `pad` after one without is the hands letting go of the wheel (PadSteering::release).
     void advance(const sim::Controls& controls, double seconds, bool pad = true);
-    // How far the steering wheel in the car turns each way at full steering, degrees; 0 (the default): the car's
-    // STEER_LOCK. The headset sets the motion wheel's range, so the wheel in the car turns as the hands do.
+    // How far the steering wheel in the car turns each way at full steering while the hands hold a wheel (and as it
+    // returns once they let go), degrees; 0 (the default): the car's STEER_LOCK. The headset sets the motion wheel's
+    // range, so the wheel in the car turns as the hands do. The stick and keys turn it by the car's STEER_LOCK.
     void set_wheel_lock(float degrees) { wheel_lock_ = degrees; }
     // The car at rest on its place again.
     void reset();

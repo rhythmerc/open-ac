@@ -604,7 +604,8 @@ double Drive::gauge_value(const std::string& input) const {
 void Drive::place_parts() {
     if (!car_ || items_.size() < car_item_ + 1 + car_->parts.size()) return;
     items_[car_item_].placement = car_at_;
-    const float lock = wheel_lock_ > 0 ? wheel_lock_ : sim_ ? sim_->spec().steer_lock : 0.0f;
+    const bool hands = held_ || pad_steering_.hands_off();
+    const float lock = hands && wheel_lock_ > 0 ? wheel_lock_ : sim_ ? sim_->spec().steer_lock : 0.0f;
     const float wheel_turn = float(steer_input_) * lock * kPi / 180;
     // The steering wheel's turn (about its column, through its pivot), for it and what sits on it.
     gr::Mat4 wheel = car_at_;
