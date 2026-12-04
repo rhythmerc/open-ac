@@ -45,13 +45,16 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                    // backlit picture), which its model's shade does not dim; w: 1 when the reflection map is drawn
     vec4 scale;    // the details' multipliers (r, g, b, a)
     vec4 sun_color; // rgb: the sun's colour (times sun.w)
-    vec4 horizon;  // rgb: the sky's colour at the horizon; w: the fog's share at its full distance (0: none)
-    vec4 overhead; // rgb: the sky's colour straight up; w: the fog's distance, metres
+    vec4 horizon;  // rgb: the sky's colour at the horizon (display space); w: the fog's share at its full distance
+                   // (0: none)
+    vec4 overhead; // rgb: the sky's colour straight up (display space); w: the fog's distance, metres
     vec4 fog;      // rgb: the fog's colour
     vec4 fresnel;  // the reflection's share: x + (1 - x) (1 - n.v)^y, at most z (z 0: none); w: 1 when the picture's
                    // alpha weighs it (an opaque mesh's mask), 0 nothing
     vec4 maps;     // x: 1 when u_mask holds the material's txMaps at the UVs: red times the specular, green times its
                    // exponent, blue the reflection's weight (in place of the picture's alpha)
+    vec4 sky_sun;     // rgb: the sun's colour in the sky (display space)
+    vec4 sky_ambient; // rgb: the ambient light's in the sky (display space); w: the share of the sky the fog hides
 };
 
 layout(set = 3, binding = 1) uniform ShadowUniforms {
@@ -186,8 +189,13 @@ void main() {
             sky_seen = smoothstep(edge - 0.15, edge + 0.15, dot(r, normalize(v_bent)));
         }
         share *= mirror * sky_seen;
-        lit += share * (layers.w > 0.5 ? textureLod(u_reflection, r, 0.0).rgb
-                                       : sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sun_color.rgb * sun.w));
+        mediump vec3 seen;
+        if (layers.w > 0.5) seen = textureLod(u_reflection, r, 0.0).rgb;
+        else {
+            seen = sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sky_sun.rgb, sky_ambient.rgb, sky_ambient.w);
+            if (target.w > 0.5) seen = pow(seen, vec3(2.2));
+        }
+        lit += share * seen;
     }
     if (horizon.w > 0.0) lit = mix(lit, fog.rgb, horizon.w * (1.0 - exp(-length(v_to_eye) / overhead.w)));
     if (target.x != 1.0) lit = pow(max(lit, vec3(0.0)), vec3(target.x));

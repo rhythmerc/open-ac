@@ -31,9 +31,11 @@ std::optional<Weather> read_weather(const std::string& folder);
 // surface's full brightness): each colour from its low to its high value as the sun climbs to 90 degrees, a share
 // 1 - (1 - sin elevation)^ANGLE_GAMMA of the way (a higher gamma: the low colours only near the horizon), as
 // rgb / 255 times its strength times HDR_OFF_MULT.
+// sky_fog: the share of the sky the fog hides, min(1, 900 / the fog's distance) (0 without one); BLEND has no part.
 struct WeatherLight {
     std::array<float, 3> horizon{}, sky{}, sun{}, ambient{}, fog{};
     float fog_blend = 0, fog_distance = 0;
+    float sky_fog = 0;
 };
 WeatherLight weather_light(const Weather& w, float elevation);
 

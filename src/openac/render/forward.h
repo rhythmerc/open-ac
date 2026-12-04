@@ -51,7 +51,14 @@ struct Lighting {
     float sun_strength = 1.0f;
     gr::Vec3 sun_color{1, 1, 1};       // times sun_strength
     gr::Vec3 ambient{0.45f, 0.5f, 0.55f};
-    gr::Vec3 horizon{0.55f, 0.65f, 0.8f}, overhead{0.15f, 0.3f, 0.6f}; // the sky's colours (shaders/sky.glsl)
+    // The sky's colours in display space, as the weather gives them (shaders/sky.glsl): at the horizon, straight up,
+    // the sun's (its glow) and the ambient light's (what the fog takes the sky towards); the share of the sky the fog
+    // hides. Drawn so in either kind of lighting.
+    struct Sky {
+        gr::Vec3 horizon{0.27f, 0.32f, 0.4f}, overhead{0.07f, 0.15f, 0.3f};
+        gr::Vec3 sun{1, 1, 1}, ambient{0.45f, 0.5f, 0.55f};
+        float fog = 0;
+    } sky;
     gr::Vec3 fog{0.6f, 0.7f, 0.85f};
     float fog_blend = 0, fog_distance = 1; // the fog's share towards fog_distance metres away and beyond (0: none)
     // Lit in linear light: the pictures decoded first (to the power 2.2), the result encoded for the target, the

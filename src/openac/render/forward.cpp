@@ -47,6 +47,8 @@ struct FragmentUniforms {
     float fog[4];
     float fresnel[4];
     float maps[4];
+    float sky_sun[4];
+    float sky_ambient[4];
 };
 
 struct SkyVertexUniforms {
@@ -60,6 +62,7 @@ struct SkyFragmentUniforms {
     float sun[4];
     float sun_color[4];
     float target[4];
+    float ambient[4];
 };
 
 struct ShadowUniforms {
@@ -317,12 +320,15 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     }
     const gr::Vec3 sun = gr::normalize(light.sun);
     SkyFragmentUniforms fu{};
-    fu.horizon[0] = light.horizon.x, fu.horizon[1] = light.horizon.y, fu.horizon[2] = light.horizon.z;
-    fu.overhead[0] = light.overhead.x, fu.overhead[1] = light.overhead.y, fu.overhead[2] = light.overhead.z;
+    const Lighting::Sky& sky = light.sky;
+    fu.horizon[0] = sky.horizon.x, fu.horizon[1] = sky.horizon.y, fu.horizon[2] = sky.horizon.z;
+    fu.overhead[0] = sky.overhead.x, fu.overhead[1] = sky.overhead.y, fu.overhead[2] = sky.overhead.z;
     fu.sun[0] = sun.x, fu.sun[1] = sun.y, fu.sun[2] = sun.z;
-    const gr::Vec3 sc = light.sun_color * light.sun_strength;
-    fu.sun_color[0] = sc.x, fu.sun_color[1] = sc.y, fu.sun_color[2] = sc.z;
+    fu.sun_color[0] = sky.sun.x, fu.sun_color[1] = sky.sun.y, fu.sun_color[2] = sky.sun.z;
+    fu.ambient[0] = sky.ambient.x, fu.ambient[1] = sky.ambient.y, fu.ambient[2] = sky.ambient.z;
+    fu.ambient[3] = sky.fog;
     fu.target[0] = output_power(light, cube);
+    fu.target[3] = light.linear ? 1.0f : 0.0f;
     SDL_BindGPUGraphicsPipeline(pass, pipeline);
     SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
     SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
@@ -811,9 +817,13 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.layers[3] = !cube && reflection_ready() ? 1.0f : 0.0f;
         for (int k = 0; k < 4; ++k) fu.scale[k] = surface ? surface->scale[k] : 1.0f;
         fu.sun_color[0] = light.sun_color.x, fu.sun_color[1] = light.sun_color.y, fu.sun_color[2] = light.sun_color.z;
-        fu.horizon[0] = light.horizon.x, fu.horizon[1] = light.horizon.y, fu.horizon[2] = light.horizon.z;
+        const Lighting::Sky& sky = light.sky;
+        fu.horizon[0] = sky.horizon.x, fu.horizon[1] = sky.horizon.y, fu.horizon[2] = sky.horizon.z;
         fu.horizon[3] = light.fog_blend;
-        fu.overhead[0] = light.overhead.x, fu.overhead[1] = light.overhead.y, fu.overhead[2] = light.overhead.z;
+        fu.overhead[0] = sky.overhead.x, fu.overhead[1] = sky.overhead.y, fu.overhead[2] = sky.overhead.z;
+        fu.sky_sun[0] = sky.sun.x, fu.sky_sun[1] = sky.sun.y, fu.sky_sun[2] = sky.sun.z;
+        fu.sky_ambient[0] = sky.ambient.x, fu.sky_ambient[1] = sky.ambient.y, fu.sky_ambient[2] = sky.ambient.z;
+        fu.sky_ambient[3] = sky.fog;
         fu.overhead[3] = std::max(light.fog_distance, 1.0f);
         fu.fog[0] = light.fog.x, fu.fog[1] = light.fog.y, fu.fog[2] = light.fog.z;
         fu.maps[0] = maps ? 1.0f : 0.0f;

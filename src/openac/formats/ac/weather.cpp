@@ -83,6 +83,7 @@ WeatherLight weather_light(const Weather& w, float elevation) {
     l.horizon = at(w.horizon), l.sky = at(w.sky), l.sun = at(w.sun), l.ambient = at(w.ambient);
     for (size_t i = 0; i < 3; ++i) l.fog[i] = w.fog_color[i] * w.hdr_off_mult;
     l.fog_blend = w.fog_blend, l.fog_distance = w.fog_distance;
+    l.sky_fog = w.fog_distance > 0 ? std::min(1.0f, 900.0f / w.fog_distance) : 0.0f;
     return l;
 }
 

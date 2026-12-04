@@ -507,7 +507,8 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
             auto vec = [](const std::array<float, 3>& a) { return gr::Vec3{a[0], a[1], a[2]}; };
             render::Lighting& lt = d->light_;
             lt.sun_strength = 1, lt.sun_color = vec(l.sun), lt.ambient = vec(l.ambient);
-            lt.horizon = vec(l.horizon), lt.overhead = vec(l.sky), lt.fog = vec(l.fog);
+            lt.sky = {vec(l.horizon), vec(l.sky), vec(l.sun), vec(l.ambient), l.sky_fog};
+            lt.fog = vec(l.fog);
             lt.fog_blend = l.fog_blend, lt.fog_distance = l.fog_distance;
             std::printf("weather %s, the sun %.0f degrees up\n", opt.weather.c_str(), double(elevation));
         } else {
@@ -515,15 +516,16 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
         }
     }
     if (opt.linear_lighting) {
-        // The weather's colours are AC's, for lighting in display space. In linear light the sky's and the fog's are
-        // decoded (they show as in display space), and the sun and the ambient light rebalanced: scaled so the result
-        // comes closest to AC's picture (fitted on the Nordschleife's grid, docs/formats/assetto_corsa.md "Light").
+        // The weather's colours are AC's, for lighting in display space. In linear light the fog's is decoded (the sky
+        // is drawn from the display-space colours and decoded after), and the sun and the ambient light rebalanced:
+        // scaled so the result comes closest to AC's picture (fitted on the Nordschleife's grid,
+        // docs/formats/assetto_corsa.md "Light").
         constexpr float kSun = 1.56f, kAmbient = 0.15f;
         render::Lighting& lt = d->light_;
         auto decode = [](gr::Vec3 c) { return gr::Vec3{std::pow(c.x, 2.2f), std::pow(c.y, 2.2f), std::pow(c.z, 2.2f)}; };
         lt.linear = true;
         lt.sun_strength *= kSun, lt.ambient = lt.ambient * kAmbient;
-        lt.horizon = decode(lt.horizon), lt.overhead = decode(lt.overhead), lt.fog = decode(lt.fog);
+        lt.fog = decode(lt.fog);
     }
     return d;
 }

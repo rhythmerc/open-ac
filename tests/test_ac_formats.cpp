@@ -475,6 +475,11 @@ TEST(ac_weather) {
     CHECK(near(mid.horizon[0], 0.25f * 3.5f * 0.5f) && near(mid.horizon[2], 0.75f * 3.5f * 0.5f));
     // At the horizon: the low colours.
     CHECK(near(ac::weather_light(*w, 0).horizon[0], 1));
+    // The fog hides 900 / its distance of the sky, all of it at 900 m and nearer, none without a fog.
+    CHECK(near(top.sky_fog, 1));
+    const auto far = ac::parse_weather("[HORIZON]\nLOW=1,1,1,1\n", "[FOG]\nDISTANCE=3600\n");
+    CHECK(far && near(ac::weather_light(*far, 30).sky_fog, 0.25f));
+    CHECK(ac::weather_light(*ac::parse_weather("[HORIZON]\nLOW=1,1,1,1\n", ""), 30).sky_fog == 0);
     CHECK(!ac::parse_weather("[HEADER]\nANGLE_GAMMA=2\n", ""));
 }
 

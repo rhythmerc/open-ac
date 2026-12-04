@@ -356,11 +356,22 @@ holds `weather.ini` and `colorCurves.ini` (`read_weather`, `weather_light`: `src
   AC's picture, the sun is 5.0, 4.1, 3.2 and the ambient 1.26, against 4.5, 4.0, 3.4 and 1.46 read so. ❓ A colour goes
   from `LOW` to `HIGH` a share 1 - (1 - sin elevation)^`ANGLE_GAMMA` of the way (LOW a sun on the horizon, HIGH one
   overhead). The fog's colour is `COLOR` x `HDR_OFF_MULT`.
-- The sky is drawn from them (`src/openac/render/shaders/sky.glsl`): the horizon's colour at and below the horizon,
-  `[SKY]`'s overhead, between them by the square of the height; the sun's disc and a narrow glow in `[SUN]`'s colour.
-  The sun lights the scene with `[SUN]`'s colour, the ambient is `[AMBIENT]`'s. ❓ AC's sky is a deeper blue than these
-  colours give: near the top of the Nordschleife's picture 138, 176, 255 against our 144, 156, 199; no mix of `3_clear`'s
-  horizon (160, 169, 205 with the sun 31 degrees up) and overhead (27, 65, 149) reaches its blue.
+- The sky is drawn from them (`src/openac/render/shaders/sky.glsl`), in display space. ✔ Measured against AC's
+  pictures (post-processing off, Magione's grid, sky pixels told apart by their direction), with test weathers that
+  each give one colour a channel of its own:
+  - 1.5 x the horizon's colour going to `[SKY]`'s overhead by the square root of the height's sine (0.525 of the way
+    16 degrees up); the horizon's alone at and below it.
+  - Plus `[SUN]`'s colour x (0.176 cos^40 a + 0.105 cos^4 a), a the angle from the sun: white within about 20 degrees
+    of a low sun, gone 90 degrees away. The sun lights none of the fog's share.
+  - All of that goes to 0.76 x `[AMBIENT]`'s colour by the fog's share of the sky, min(1, 900 / `DISTANCE`): all of it
+    at 900 m (the heavy fog's white sky), half at 1800 m, a ninth at 8000 m (the clear sky's). `BLEND` and the fog's
+    colour have no part in the sky (a green fog left it as it was).
+  - Drawn so, `3_clear` (10:00, 13:00 and 17:00), `2_light_fog` and `1_heavy_fog` come within 1 to 4 levels of AC's
+    sky away from its fences.
+  - Not yet: the sun's disc is ours (about 0.7 degrees across, 4 x its colour); `[CLOUDS]`.
+- The sun lights the scene with `[SUN]`'s colour, the ambient is `[AMBIENT]`'s.
+- `system/cfg/colorCurves.ini` and `system/cfg/weather.ini` hold a weather of the same keys (not used here);
+  `system/cfg/graphics.ini` `[DX11]` `SKYBOX_REFLECTION_GAIN` is 1.5 (❓ a gain on reflections of the sky, not used).
 
 ## Track surfaces
 
