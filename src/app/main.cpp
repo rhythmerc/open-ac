@@ -120,10 +120,11 @@ int unpack(const std::string& folder, const std::string& out) {
 // The Quest app (android/README.md) has no command line: its arguments are args.txt's lines in the app's storage
 // (/sdcard/Android/data/org.openac.app/files; a path there may be written from that folder), else the drive in the headset of the first car on the first track (by
 // name) under assettocorsa/ there. `--env NAME=VALUE` there sets an environment variable. What it prints goes to
-// open-ac.log there.
+// open-ac.log there (the run before's to open-ac.prev.log).
 std::vector<std::string> android_arguments() {
     const char* ext = SDL_GetAndroidExternalStoragePath();
     const std::string dir = ext ? ext : ".";
+    std::rename((dir + "/open-ac.log").c_str(), (dir + "/open-ac.prev.log").c_str()); // the last run's kept
     std::freopen((dir + "/open-ac.log").c_str(), "w", stdout);
     std::freopen((dir + "/open-ac.log").c_str(), "a", stderr);
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
@@ -223,7 +224,11 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
     if (!h.hud) out.push_back("--no-hud");
     std::string text;
     for (const std::string& l : out) text += l + "\n";
-    if (!gt3r::write_host_file(file, gt3r::ByteSpan(reinterpret_cast<const gt3r::u8*>(text.data()), text.size())))
+    // A new file put in its place: args.txt pushed over adb is the shell's, not to be written by the app, but the
+    // folder is.
+    const std::string fresh = file + ".new";
+    if (!gt3r::write_host_file(fresh, gt3r::ByteSpan(reinterpret_cast<const gt3r::u8*>(text.data()), text.size())) ||
+        std::rename(fresh.c_str(), file.c_str()) != 0)
         std::fprintf(stderr, "%s cannot be written\n", file.c_str());
 }
 #endif

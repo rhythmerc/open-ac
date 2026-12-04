@@ -54,7 +54,7 @@ tools/quest.sh run --xr --track assettocorsa/content/tracks/magione --car assett
 
 ## What it reports
 
-- `open-ac.log` in the app's storage: what the app prints (what it loaded, the eyes' size, the refresh, the passes).
+- `open-ac.log` in the app's storage: what the app prints (what it loaded, the eyes' size, the refresh, the passes); `open-ac.prev.log` the run before's.
 - logcat (`SDL` tag), every 5 seconds: `headset: 72 fps (72 Hz), 0 late; update 1.20 ms, record 0.90 ms, 340 draws`:
   the frames shown in the last 5 seconds, those that came more than one and a half intervals after the one before,
   the time the inputs and the physics took a frame, the time recording the GPU's work took, and the draws.
