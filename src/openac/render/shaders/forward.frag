@@ -4,8 +4,9 @@
 // material's detail pictures, render/surface.h), lit by one sun (diffuse and Blinn-Phong specular, both dimmed by its
 // shadow maps) and an ambient light (times the sky the vertex sees), weighted by the material's own numbers, plus its
 // emission (the picture's own colour times it: a lit dial shows its markings); a material with a
-// fresnel reflection (render/surface.h) adds the sky (sky.glsl) mirrored about its normal, more of it the more
-// glancing the view; then the fog towards the fog's colour with the distance. An opaque mesh writes
+// fresnel reflection (render/surface.h) adds what is around it mirrored about its normal (the reflection map, a cube
+// of the track drawn around the car; before it is drawn, the sky: sky.glsl), more of it the more glancing the view;
+// then the fog towards the fog's colour with the distance. An opaque mesh writes
 // alpha 1: its picture's alpha is a mask for other uses (a car's paint keeps its reflection weight there). Pictures hold
 // display-referred colours: decoded to linear to be lit, encoded again for the target (by the target itself when it is
 // sRGB). CUTOUT: alpha-tested and blended meshes, whose pixels at or below the threshold are discarded; opaque meshes
@@ -27,6 +28,7 @@ layout(set = 2, binding = 3) uniform mediump sampler2D u_detail_g;
 layout(set = 2, binding = 4) uniform mediump sampler2D u_detail_b;
 layout(set = 2, binding = 5) uniform mediump sampler2D u_detail_a;
 layout(set = 2, binding = 6) uniform sampler2DArrayShadow u_shadow; // a layer per cascade
+layout(set = 2, binding = 7) uniform mediump samplerCube u_reflection; // the track around the car, linear light
 
 layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 sun;      // xyz: towards the sun (world, unit); w: its strength
@@ -38,7 +40,7 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 layers;   // x: 0 the texture alone, 1 times detail r at the UVs times scale.x, 2 times the four details weighed by
                    // the mask, each at the model's x and z (metres) times its scale, their alpha the specular's weight;
                    // y: gain; z: 1 when the material is lit by the ambient light alone (ksDiffuse 0: a display's
-                   // backlit picture), which its model's shade does not dim
+                   // backlit picture), which its model's shade does not dim; w: 1 when the reflection map is drawn
     vec4 scale;    // the details' multipliers (r, g, b, a)
     vec4 sun_color; // rgb: the sun's colour (times sun.w)
     vec4 horizon;  // rgb: the sky's colour at the horizon; w: the fog's share at its full distance (0: none)
@@ -46,6 +48,7 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 fog;      // rgb: the fog's colour
     vec4 fresnel;  // the reflection's share: x + (1 - x) (1 - n.v)^y, at most z (z 0: none); w: 2 when the details'
                    // alpha weighs it, 1 the picture's alpha (an opaque mesh's mask), 0 nothing
+    vec4 reflection; // x: the reflection map's level read (its blur)
 };
 
 layout(set = 3, binding = 1) uniform ShadowUniforms {
@@ -169,7 +172,8 @@ void main() {
             sky_seen = smoothstep(edge - 0.15, edge + 0.15, dot(r, normalize(v_bent)));
         }
         share *= (fresnel.w > 1.5 ? shine : fresnel.w > 0.5 ? c.a : 1.0) * sky_seen;
-        lit += share * sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sun_color.rgb * sun.w);
+        lit += share * (layers.w > 0.5 ? textureLod(u_reflection, r, reflection.x).rgb
+                                       : sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sun_color.rgb * sun.w));
     }
     if (horizon.w > 0.0) lit = mix(lit, fog.rgb, horizon.w * (1.0 - exp(-length(v_to_eye) / overhead.w)));
     if (target.x < 0.5) lit = pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2));

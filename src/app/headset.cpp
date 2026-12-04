@@ -257,7 +257,8 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
         const bool scene_only = scene_only_env && *scene_only_env == '1';
         render::Views last_views;
         bool have_last_views = false;
-        render::ForwardRenderer fr(*gpu, {format, depth_format, samples, srgb, Uint32(views), foveated}, shadows);
+        render::ForwardRenderer fr(*gpu, {format, depth_format, samples, srgb, Uint32(views), foveated}, shadows,
+                                   {opt.reflection_size});
         gr::Mat4 last_seated = scene.world_from_seated();
         if (!fr.valid() || !scene.upload(*gpu) || !depth || (msaa && !color_ms) || (!opt.shot.empty() && !shot_target)) {
             std::fprintf(stderr, "the renderer cannot start: %s\n", SDL_GetError());
@@ -270,7 +271,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
 
         // Timings: over the whole run (printed at the end) and over the last 5 seconds (logged, and on the panel).
         double cpu_ms = 0, gpu_ms = 0;
-        int cpu_frames = 0, gpu_frames = 0, drawn = 0, draws = 0;
+        int cpu_frames = 0, gpu_frames = 0, drawn = 0, draws = 0, reflection_draws = 0;
         struct Window {
             double update = 0, record = 0, frame = 0, moved = 0; // moved: the scene's time
             double triangles = 0, shadow_triangles = 0;          // summed over the frames drawn
@@ -323,6 +324,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
                 render::ForwardRenderer::Stats stats;
                 fr.draw_shadows(cmd, scene.items(), both, scene.lighting(), &stats); // once for both eyes, whichever way they are drawn
+                fr.draw_reflection(cmd, scene.items(), both, scene.lighting(), &stats);
                 for (int pass_eye = 0; pass_eye < (views == 2 ? 1 : 2); ++pass_eye) {
                     SDL_GPUColorTargetInfo ct{};
                     ct.texture = msaa ? color_ms : target;
@@ -401,7 +403,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     const double ms = double(SDL_GetTicksNS() - t0) / 1e6;
                     cpu_ms += ms, ++cpu_frames, win.record += ms;
                 }
-                draws = stats.draws;
+                draws = stats.draws, reflection_draws = stats.reflection_draws;
                 win.triangles += double(stats.triangles), win.shadow_triangles += double(stats.shadow_triangles), ++win.drawn;
                 if (shooting) {
                     if (!write_eyes(device, shot_target, format, w, h, opt.shot)) {
@@ -418,8 +420,8 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 char line[260];
                 const double d = std::max(win.drawn, 1);
                 std::snprintf(line, sizeof line,
-                              "%.0f fps (%.0f Hz), %d late; update %.2f ms, record %.2f ms, %d draws, %.2fM triangles (shadows %.2fM); game time x%.2f",
-                              n / win.frame, 1.0 / interval, win.late, win.update / n, win.record / n, draws, win.triangles / d / 1e6,
+                              "%.0f fps (%.0f Hz), %d late; update %.2f ms, record %.2f ms, %d draws (reflection %d), %.2fM triangles (shadows %.2fM); game time x%.2f",
+                              n / win.frame, 1.0 / interval, win.late, win.update / n, win.record / n, draws, reflection_draws, win.triangles / d / 1e6,
                               win.shadow_triangles / d / 1e6, win.moved / win.frame);
                 SDL_Log("headset: %s", line);
                 std::snprintf(line, sizeof line, "%.0f fps  update %.1f ms  record %.1f ms", n / win.frame, win.update / n, win.record / n);

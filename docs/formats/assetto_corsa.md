@@ -133,9 +133,16 @@ emissive 3.5 on the BMW M4, are its picture's markings lit; a flat colour would 
 `multA`, `magicMult` (`ksMultilayer`: and `boh`; `_fresnel_nm`: and `fresnelC`, `fresnelEXP`, `fresnelMaxLevel`,
 `tarmacSpecularMultiplier`, `detailNMMult`).
 
-- `_fresnel_nm`: a reflection of the sky, its share `fresnelC` + (1 - `fresnelC`) (1 - n.v)^`fresnelEXP`, at most
-  `fresnelMaxLevel`, times the details' alpha (Magione's asphalt: 0, 4, 1.8). `tarmacSpecularMultiplier` and
-  `txDetailNM` are not used yet.
+- `_fresnel_nm`: a reflection of what is around (the reflection map), its share `fresnelC` + (1 - `fresnelC`)
+  (1 - n.v)^`fresnelEXP`, at most `fresnelMaxLevel`, times the details' alpha (Magione's asphalt: 0, 4, 1.8).
+  `tarmacSpecularMultiplier` and `txDetailNM` are not used yet.
+- ❓ Not matched on the Nordschleife (`asphalt-`: `fresnelEXP` 6, `fresnelMaxLevel` 4, `tarmacSpecularMultiplier` 4).
+  Its mask (`tarmac-mask2`) on the road is R about 1 and G about 0.85, which do not add up to 1. Its G detail
+  (`grass9`, dark grey, mean 0.30) has alpha about 1, the R detail (`tarmac-detail6`) about 0.25. The details
+  weighed so give the road a reflection weight of about 1. AC's picture (the sun from the race's `SUN_ANGLE` -48) is
+  brighter than ours with no reflection by a near constant warm amount (linear 0.06 to 0.09 red, 0.03 blue) from 5 to
+  60 m ahead, while the share falls from 0.85 to 0.15. Whatever AC adds there does not follow the share, and our sky's
+  reflection is several times too strong.
 - ✔ The ground's base pictures are nearly white: the grass's mean colour 239, 241, 227, the sand and grass's 224, 221,
   213 (the asphalt's and the curbs' are full pictures: grey 117, red and white). Drawn alone, the ground shows white.
 - ✔ The mask's four channels add up to 1 over the UVs the meshes use (93 to 100 % of the points sampled on each of the
@@ -178,7 +185,7 @@ depth. No mesh of the stock Abarth, Magione, Imola or Drift sits under a mirrore
 
 **Glass and reflections** (✔ checked on the stock Abarth 500):
 - Any material with `fresnelC` or `fresnelMaxLevel` above 0 (`ksPerPixelReflection`'s glass, paint, chrome and
-  mirrors) reflects the sky as `_fresnel_nm` does; on an opaque mesh times its picture's alpha, on a blended one at
+  mirrors) reflects the reflection map as `_fresnel_nm` does; on an opaque mesh times its picture's alpha, on a blended one at
   full share. ❓ Read so: `fresnelC` is the least share and `fresnelMaxLevel` caps only its rise. Of the stock cars'
   9,426 materials with these numbers, 77 have `fresnelC` above 0 and `fresnelMaxLevel` 0, among them the Abarth's
   mirror glass (`GLOBAL_Specchio`, 0.1) and its chrome rims (`INT_Bianco_REF`, 0.3), which AC's picture shows

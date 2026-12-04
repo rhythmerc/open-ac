@@ -15,6 +15,9 @@
 // Meshes cast shadows by MeshSurface::casts_shadows; alpha-tested ones cut out by their picture's alpha, blended ones
 // none. A mesh with draw distances (MeshSurface::lod_in, lod_out) is drawn only while its centre is that far from the
 // eyes; it casts while the eyes may see it from anywhere in the map's square.
+//
+// Reflections (a material's fresnel) show the reflection map: a cube of the track and the sky as seen from the car's
+// middle (draw_reflection), in linear light; until it is drawn, the sky alone.
 
 #include "openac/render/surface.h"
 
@@ -55,6 +58,10 @@ struct ShadowOptions {
     float distance[3] = {12, 45, 160};      // each cascade's reach, metres around the eyes (the last: where shadows end)
 };
 
+struct ReflectionOptions {
+    int size = 128; // the reflection map's side, texels; 0: reflections show the sky alone
+};
+
 class ForwardRenderer {
 public:
     struct Target {
@@ -65,7 +72,8 @@ public:
         Uint32 views = 1;  // 2: multiview passes (the device's SDL_PROP_GPU_DEVICE_MAX_VIEWS_NUMBER >= 2)
         bool density_map = false; // the passes have a fragment density map (a headset's foveation: SDL_UseGPUXRFragmentDensityMap)
     };
-    ForwardRenderer(gr::GpuContext& ctx, const Target& target, const ShadowOptions& shadows = {});
+    ForwardRenderer(gr::GpuContext& ctx, const Target& target, const ShadowOptions& shadows = {},
+                    const ReflectionOptions& reflection = {});
     ~ForwardRenderer();
     ForwardRenderer(const ForwardRenderer&) = delete;
     ForwardRenderer& operator=(const ForwardRenderer&) = delete;
@@ -89,11 +97,19 @@ public:
         long long triangles = 0;                 // drawn into the eyes' passes
         int shadow_draws = 0, shadow_culled = 0; // over every cascade
         long long shadow_triangles = 0;
+        int reflection_draws = 0;                // into the reflection map's faces
+        long long reflection_triangles = 0;
     };
     // The sun's shadow maps for these views (a headset's two eyes at once), each layer in a pass of its own: once a
     // frame, before the passes draw() draws into. draw() samples the maps the last call drew; none before the first.
     void draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light,
                       Stats* stats = nullptr);
+    // The reflection map: the items that do not move (the track) and the sky, as seen from the middle of the moving
+    // items' boxes (the car; else the eyes' middle), into a cube, one of its six faces a frame (all six the first
+    // time), drawn as draw() draws them without reflections; meshes covering under about two of its texels, blended
+    // ones and the moving items are left out. Once a frame after draw_shadows(), before the passes draw() draws into.
+    void draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light,
+                         Stats* stats = nullptr);
     // Into an open pass on a target like the constructor's (`views.count` its view count): opaque and alpha-tested
     // meshes, then the sky where none was drawn, then blended meshes.
     void draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
@@ -119,8 +135,21 @@ private:
         float distance;
         int index; // the mesh's in its model (Item::surfaces)
     };
+    // `cube`: into the reflection map (linear light, no reflections of its own).
     void draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Queued& q, Kind kind, const Views& views,
-                   const Lighting& light, Stats* stats);
+                   const Lighting& light, Stats* stats, bool cube = false);
+    // A pipeline for meshes of a kind (`mirrored`: the views turn the triangles' winding) or the sky (null shaders'
+    // kind ignored) for a target.
+    struct PipelineTarget {
+        SDL_GPUTextureFormat color, depth;
+        SDL_GPUSampleCount samples;
+        Uint32 views;
+        bool density_map, mirrored;
+    };
+    SDL_GPUGraphicsPipeline* mesh_pipeline(SDL_GPUShader* vs, SDL_GPUShader* fs, Kind kind, const PipelineTarget& t);
+    SDL_GPUGraphicsPipeline* sky_pipeline(const PipelineTarget& t);
+    void push_shadow_uniforms(SDL_GPUCommandBuffer* cmd);
+    void create_reflection_resources(SDL_GPUShader* vs, SDL_GPUShader* fs, SDL_GPUShader* fs_cut);
     void create_shadow_resources();
     // One layer's map: the items that move (or those that do not), in a square of half-size `half` across the sun at
     // (cx, cy) in its frame (right, up), from depth `top` along the sun's direction l down `range` metres.
@@ -157,8 +186,19 @@ private:
     SDL_GPUGraphicsPipeline* cutout_ = nullptr;  // depth written; alpha test by the uniforms
     SDL_GPUGraphicsPipeline* blended_ = nullptr; // alpha blended, depth tested, not written
     SDL_GPUGraphicsPipeline* sky_ = nullptr;     // at the far depth, depth tested, not written
-    void create_sky_pipeline();
-    void draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light);
+    void draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light,
+                  SDL_GPUGraphicsPipeline* pipeline, bool linear);
+    // The reflection map: a cube (and a 1 x 1 one bound while drawing it), its depth, its pipelines (opaque, cutout,
+    // sky); the face drawn next, how many have been drawn, from where.
+    ReflectionOptions reflection_options_;
+    SDL_GPUTexture* reflection_texture_ = nullptr;
+    SDL_GPUTexture* reflection_blank_ = nullptr;
+    SDL_GPUTexture* reflection_depth_ = nullptr;
+    SDL_GPUSampler* reflection_sampler_ = nullptr;
+    SDL_GPUGraphicsPipeline* reflection_pipeline_[3] = {};
+    int reflection_next_ = 0, reflection_faces_ = 0, reflection_levels_ = 0;
+    gr::Vec3 reflection_centre_;
+    bool reflection_ready() const { return reflection_faces_ >= 6; }
     std::vector<Queued> queue_[3]; // by Kind
     // draw_motion's: its pipelines (opaque, cutout) for the formats they were made for, and each mesh's world the last
     // call (by model and mesh)

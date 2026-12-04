@@ -25,6 +25,7 @@ struct HeadsetOptions {
     int copies = 1;         // the model drawn this many times (a heavier scene)
     bool gpu_time = false;  // every 10th frame waits for the GPU and times its work (stalls that frame)
     bool shadows = true;    // the sun's shadows (their maps drawn once a frame for both eyes)
+    int reflection_size = 128; // the reflection map's side, texels (a face drawn a frame); 0: reflections of the sky alone
     bool hud = true;        // the drive's panel of numbers
     bool sound = true;      // the car's sounds, heard from the head
     int refresh_hz = 72;    // the display's refresh, when the headset offers it (72, 80, 90, 120)

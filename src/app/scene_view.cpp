@@ -80,7 +80,8 @@ int run_scene(const SceneOptions& opt) {
         const SDL_GPUTextureFormat depth_format = gpu->depth_format();
         render::ShadowOptions shadows;
         if (!opt.shadows) shadows.size = 0;
-        render::ForwardRenderer fr(*gpu, {gr::GpuContext::kColorFormat, depth_format, samples, false, 1}, shadows);
+        render::ForwardRenderer fr(*gpu, {gr::GpuContext::kColorFormat, depth_format, samples, false, 1}, shadows,
+                                   {opt.reflection_size});
         if (!fr.valid() || !drive->upload(*gpu)) {
             std::fprintf(stderr, "the renderer cannot start: %s\n", SDL_GetError());
             drive->release_gpu(); // before the device goes
@@ -216,6 +217,7 @@ int run_scene(const SceneOptions& opt) {
             SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
             render::ForwardRenderer::Stats stats;
             fr.draw_shadows(cmd, drive->items(), views, drive->lighting(), &stats);
+            fr.draw_reflection(cmd, drive->items(), views, drive->lighting(), &stats);
             SDL_GPUColorTargetInfo ct{};
             ct.texture = color_ms ? color_ms : resolve;
             ct.load_op = SDL_GPU_LOADOP_CLEAR;

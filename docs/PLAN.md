@@ -130,7 +130,16 @@ decides.
 **Sky and weather.** The sky, the sun's and the ambient light and the fog come from the race's weather
 (`--weather`, default `3_clear`; docs/formats/assetto_corsa.md "Weather"). The sky is drawn after the opaque meshes,
 only where none was (the far depth), before the blended ones. Materials with a fresnel reflection (the asphalt, glass,
-paint) reflect it.
+paint) reflect the reflection map.
+
+**The reflection map.** A cube of the track around the car (`--reflection-size`, 128 pixels a side by default, 0 for
+the sky alone), centered on the car, in linear light. It is drawn with the track's opaque and alpha-tested meshes
+and the sky, one face a frame (all six on the first), and blurred into smaller levels. Moving items (the car itself),
+blended meshes and meshes too small to cover a few of its pixels at their distance are left out. The ground's
+materials (those with a detail mask) read a level 16 times coarser than the map, their grain spreading what they
+reflect. Everything else reads the map sharp. On the Quest it costs 0.75 ms of GPU time and 0.4 ms of recording a
+frame (67 draws) at the Nordschleife's grid with the X-Bow: App 10.1 ms against 9.3 ms with the sky alone, 72 fps
+either way.
 
 **The car's own shade.** When a car is read, each of its vertices gets the share of the open sky it sees past the car
 itself (`render/sky_visibility.h`: the opaque triangles in a 4 cm grid, glass letting the sky through, 32 rays a

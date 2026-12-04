@@ -25,6 +25,7 @@
 //            --wheel-degrees 90..900 (the motion wheel's turn lock to lock, default 360),
 //            the headset's options
 //   --no-shadows                                         the sun casts no shadows (track scene and headset)
+//   --reflection-size n                                  the reflection map's side (default 128; 0: the sky alone)
 //   --mute                                               no sound (track scene and headset)
 //   --anisotropy 1|2|4|8|16                              anisotropic texture filtering (default 4)
 
@@ -367,6 +368,7 @@ int main(int argc, char** argv) {
         else if (a == "--copies" && i + 1 < argc) headset.copies = std::atoi(argv[++i]);
         else if (a == "--gpu-time") headset.gpu_time = true;
         else if (a == "--no-shadows") scene.shadows = headset.shadows = false;
+        else if (a == "--reflection-size" && i + 1 < argc) scene.reflection_size = headset.reflection_size = std::clamp(std::atoi(argv[++i]), 0, 1024);
         else if (a == "--shot" && i + 1 < argc) shot = argv[++i];
         else if (a == "--shot-frame" && i + 1 < argc) shot_frame = std::atoi(argv[++i]);
         else if (a == "--unpack" && i + 1 < argc) unpack_to = argv[++i];
