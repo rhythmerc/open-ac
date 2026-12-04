@@ -18,6 +18,10 @@ double PadSteering::shaped(double stick) const {
 
 double PadSteering::update(double stick, double dt, const CarSim& car) {
     const double to = shaped(stick), step = opt_.rate * dt;
+    if (hands_off_) {
+        if (to == 0) return free_ *= opt_.return_time > 0 ? std::exp(-dt / opt_.return_time) : 0.0;
+        hands_off_ = false;
+    }
     limited_ += std::clamp(to - limited_, -step, step);
     eased_ += (limited_ - eased_) * (opt_.ease > 0 ? 1 - std::exp(-dt / opt_.ease) : 1.0);
 

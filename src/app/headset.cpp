@@ -174,10 +174,11 @@ struct DriveScene : HeadsetScene {
     // The seated space (-z ahead, x right) at the eyes (z ahead, x to the car's left): turned half a turn.
     gr::Mat4 world_from_seated() const override { return drive.eyes() * gr::rotate_y(3.14159265f); }
     float near_plane() const override { return 0.02f; }
-    // Both grips held turn the controllers like the car's own wheel: lock to lock, its STEER_LOCK each way.
+    // Both grips held turn the controllers like the car's own wheel: `wheel_degrees` lock to lock is the car's full
+    // lock, and the wheel in the car turns as far as the hands do.
     void configure(gt3r::xr::Settings& s) const override {
-        s.wheel = true;
-        if (const sim::CarSim* p = drive.physics()) s.wheel_degrees = int(std::lround(2 * p->spec().steer_lock));
+        s.wheel = true, s.wheel_degrees = opt.wheel_degrees;
+        drive.set_wheel_lock(0.5f * float(opt.wheel_degrees));
     }
     bool hud(SDL_Renderer* r, int w, int h, const std::string& timing) override {
         if (!opt.hud) return false;

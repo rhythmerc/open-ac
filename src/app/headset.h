@@ -5,7 +5,8 @@
 // - run_headset: a model, standing beside it (the multiview spike's harness), its frame timings printed at the end.
 // - run_headset_drive: the drive (drive.h) from the driver's seat: the seat at the car's DRIVEREYES, the head's own
 //   movement on top; the controllers (or any pad) drive as docs/DRIVING.md says, both grips held turning them like the
-//   car's steering wheel (its STEER_LOCK each way, so the wheel in the car follows the hands). A small panel over the dashboard
+//   car's steering wheel (`wheel_degrees` lock to lock is the car's full lock; the wheel in the car turns as the hands
+//   do). A small panel over the dashboard
 //   shows the speed, gear and rpm and the frame's times; the times are logged every 5 seconds.
 
 #include "scene/model.h"
@@ -28,6 +29,7 @@ struct HeadsetOptions {
     bool sound = true;      // the car's sounds, heard from the head
     int refresh_hz = 72;    // the display's refresh, when the headset offers it (72, 80, 90, 120)
     float eye_scale = 1.0f; // the eyes' resolution, of the headset's recommended size (0.7 .. 1.3)
+    int wheel_degrees = 360; // the motion wheel: the hands' turn from full left to full right (90 .. 900)
     int foveation = 0;      // 0..3: fewer pixels shaded towards the eyes' edges, when the headset has it (multiview)
     bool space_warp = false; // half the refresh, the headset making the frames between from motion and depth (multiview)
     std::string shot;       // a PNG of both eyes side by side, drawn at frame `shot_frame` (into a texture of our own)

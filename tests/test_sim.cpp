@@ -219,3 +219,32 @@ TEST(sim_pad_steering_holds_the_front_tires_near_their_peak) {
     CHECK(slip[0] > slip[1] * 1.5);
     CHECK(yaw[1] < -0.2); // turning right
 }
+
+
+TEST(sim_pad_steering_returns_a_wheel_let_go_to_straight) {
+    // At 120 km/h, the hands let go of the wheel at 0.05 of its lock: with the stick centered the wheels return to
+    // straight ahead and stay there (no swing past it), and the car stops turning.
+    const FlatGround ground;
+    CarSim car(small_car(), ground);
+    car.place({0, 0, 0}, {0, 0, 1});
+    Controls c;
+    c.throttle = 1;
+    while (car.forward_speed() < 120 / 3.6) car.step(c);
+    c.throttle = 0.4, c.steer = 0.05;
+    for (int frame = 0; frame < 2 * 72; ++frame) run(car, c, 1.0 / 72);
+    PadSteering pad;
+    pad.release(c.steer);
+    double last = c.steer;
+    bool monotonic = true;
+    for (int frame = 0; frame < 2 * 72; ++frame) {
+        c.steer = pad.update(0, 1.0 / 72, car);
+        monotonic = monotonic && c.steer >= 0 && c.steer <= last;
+        last = c.steer;
+        run(car, c, 1.0 / 72);
+    }
+    std::printf("  let go: steering %.4f, yaw %.3f rad/s after 2 s\n", c.steer, car.state().angular_velocity.y);
+    CHECK(monotonic && c.steer < 1e-4);
+    CHECK(std::fabs(car.state().angular_velocity.y) < 0.02);
+    // The stick moved: the assist again.
+    CHECK(pad.update(1, 1.0 / 72, car) != 0);
+}

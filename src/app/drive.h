@@ -63,8 +63,12 @@ public:
     void release_gpu(); // before the device goes
 
     // The car driven `seconds` with these inputs: the physics' fixed steps, the rest carried to the next call. The
-    // steering from a stick or keys (`pad`) eased through sim::PadSteering; else (a steering wheel) taken as it is.
+    // steering from a stick or keys (`pad`) eased through sim::PadSteering; else (a steering wheel) taken as it is. A
+    // first call with `pad` after one without is the hands letting go of the wheel (PadSteering::release).
     void advance(const sim::Controls& controls, double seconds, bool pad = true);
+    // How far the steering wheel in the car turns each way at full steering, degrees; 0 (the default): the car's
+    // STEER_LOCK. The headset sets the motion wheel's range, so the wheel in the car turns as the hands do.
+    void set_wheel_lock(float degrees) { wheel_lock_ = degrees; }
     // The car at rest on its place again.
     void reset();
 
@@ -114,7 +118,8 @@ private:
     gt3r::render::Vec3 eyes_{0, 1.1f, -0.4f};
     float onboard_pitch_ = 0;
     double sim_time_ = 0, steer_input_ = 0, throttle_ = 0, brake_ = 0;
-    bool horn_ = false;
+    bool horn_ = false, held_ = false; // held: the last advance() was a wheel's
+    float wheel_lock_ = 0;
     double fuel_l_ = 0, max_rpm_ = 0; // the tank (car.ini [FUEL] FUEL: none is used), the highest rpm since the start
     sim::PadSteering pad_steering_;
     size_t texture_bytes_ = 0;

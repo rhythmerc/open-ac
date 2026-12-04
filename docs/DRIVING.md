@@ -27,14 +27,18 @@ A stick or the keys steer through an assist (`sim/pad_steering.h`), so the wheel
   themselves), full stick 95% of the front tires' slip angle of peak grip (`FRICTION_LIMIT_ANGLE`) to that side, so a
   full stick turns as hard as the tires can and no harder. Between the two, a blend.
 
-The motion wheel (both grips held) is the angle itself: no dead zone, no easing. So are `--steer` checks.
+The motion wheel (both grips held) is the angle itself: no dead zone, no easing. So are `--steer` checks. When the
+hands let go, the wheels return to straight ahead of the car (easing, a time constant of 0.1 s) and stay straight until
+the stick moves past its dead zone; only then does the stick's assist steer again.
 
 ## In a headset
 
 `open-ac --track <track> --car <car> --xr` (a VR build; the Quest app, android/README.md): the driver's seat, the
 head's own movement on top of it, centered on the head when the drive starts. The car's whole motion moves the seat
-(its pitch and roll too). Holding both grips turns the controllers into the steering wheel: lock to lock is the
-car's own (twice its `STEER_LOCK`), so the wheel in the car turns with the hands. A panel over the dashboard shows
+(its pitch and roll too). Holding both grips turns the controllers into the steering wheel: a turn of the hands of
+half `--wheel-degrees` (90 to 900, 360 by default: 180 degrees each way) is the car's full lock, and the wheel in the
+car turns as far as the hands do, stopping where they pass that range. In the headset the stick also turns the wheel
+in the car over that range. A panel over the dashboard shows
 the speed, gear, rpm and clutch, and the frame rate and times (`--no-hud` leaves it out).
 
 The headset's picture: `--msaa 1|2|4|8` (2 by default), `--eye-scale 0.7..1.3` of its recommended size, `--refresh`,

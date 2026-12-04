@@ -22,6 +22,7 @@
 //   open-ac --track <track folder> --car <car folder> --xr   the drive in a VR headset, from the driver's seat;
 //            --no-hud, --max-picture n (pictures halved until they fit), --refresh 72|80|90|120, --eye-scale 0.7..1.3,
 //            --foveation 0..3, --space-warp (half the refresh, the headset making the frames between),
+//            --wheel-degrees 90..900 (the motion wheel's turn lock to lock, default 360),
 //            the headset's options
 //   --no-shadows                                         the sun casts no shadows (track scene and headset)
 //   --mute                                               no sound (track scene and headset)
@@ -380,6 +381,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-hud") headset.hud = false;
         else if (a == "--refresh" && i + 1 < argc) headset.refresh_hz = std::atoi(argv[++i]);
         else if (a == "--eye-scale" && i + 1 < argc) headset.eye_scale = float(std::atof(argv[++i]));
+        else if (a == "--wheel-degrees" && i + 1 < argc) headset.wheel_degrees = std::clamp(std::atoi(argv[++i]), 90, 900);
         else if (a == "--max-picture" && i + 1 < argc) max_picture = std::atoi(argv[++i]);
         else if (path.empty()) path = a;
     }

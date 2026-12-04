@@ -548,7 +548,7 @@ void Drive::release_gpu() {
 }
 
 void Drive::reset() {
-    sim_time_ = 0, steer_input_ = 0, max_rpm_ = 0;
+    sim_time_ = 0, steer_input_ = 0, max_rpm_ = 0, held_ = false;
     pad_steering_.reset();
     if (sim_ && ground_) {
         const gr::Vec3 p = start_pos_;
@@ -562,6 +562,8 @@ void Drive::reset() {
 void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     if (!sim_) return;
     sim::Controls c = input;
+    if (pad && held_) pad_steering_.release(steer_input_); // the hands let go of the motion wheel
+    held_ = !pad;
     c.steer = pad ? pad_steering_.update(input.steer, seconds, *sim_) : input.steer;
     throttle_ = std::clamp(input.throttle, 0.0, 1.0), brake_ = std::clamp(input.brake, 0.0, 1.0), horn_ = input.horn;
     if (line_ && ground_) {
@@ -602,7 +604,8 @@ double Drive::gauge_value(const std::string& input) const {
 void Drive::place_parts() {
     if (!car_ || items_.size() < car_item_ + 1 + car_->parts.size()) return;
     items_[car_item_].placement = car_at_;
-    const float wheel_turn = sim_ ? float(steer_input_) * sim_->spec().steer_lock * kPi / 180 : 0.0f;
+    const float lock = wheel_lock_ > 0 ? wheel_lock_ : sim_ ? sim_->spec().steer_lock : 0.0f;
+    const float wheel_turn = float(steer_input_) * lock * kPi / 180;
     // The steering wheel's turn (about its column, through its pivot), for it and what sits on it.
     gr::Mat4 wheel = car_at_;
     for (const CarPart& p : car_->parts)

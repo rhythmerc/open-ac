@@ -10,7 +10,9 @@
 //   they turn into it by themselves), full stick `target_slip` of the front tires' slip angle of peak grip (TyreSpec
 //   friction_limit_angle) either side of it. Between the two speeds, a blend. Never past the full lock.
 //
-// A steering wheel (a real one, or the hands on a motion wheel) is not filtered: it is the angle itself.
+// A steering wheel (a real one, or the hands on a motion wheel) is not filtered: it is the angle itself. When the hands
+// let go of it (`release`), the wheels return to straight ahead of the car, easing over `return_time`, and stay there
+// until the stick moves past its dead zone: with the stick centered they do not follow the front axle's way.
 
 #include "openac/sim/car_sim.h"
 
@@ -23,6 +25,7 @@ struct PadSteeringOptions {
     double ease = 0.04;       // s: then followed with this time constant
     double target_slip = 0.95; // full stick at speed: this share of the front tires' peak slip angle
     double low_speed = 3, high_speed = 10; // m/s forward: the full lock below, relative to the front axle above
+    double return_time = 0.1; // s: a wheel let go returns to straight with this time constant
 };
 
 class PadSteering {
@@ -33,7 +36,9 @@ public:
     // for its Controls (-1 .. 1 of its full lock).
     double update(double stick, double dt, const CarSim& car);
     // The wheels straight again (the car put back on its place).
-    void reset() { limited_ = eased_ = 0; }
+    void reset() { limited_ = eased_ = free_ = 0, hands_off_ = false; }
+    // The hands let go of a wheel at `steer` (-1 .. 1 of the full lock).
+    void release(double steer) { limited_ = eased_ = 0, free_ = steer, hands_off_ = true; }
 
     // The stick's reading after the dead zone and the response (-1 .. 1).
     double shaped(double stick) const;
@@ -41,6 +46,8 @@ public:
 private:
     PadSteeringOptions opt_;
     double limited_ = 0, eased_ = 0; // the shaped reading: rate-limited, then eased
+    double free_ = 0;                // a wheel let go: its steering, returning to straight
+    bool hands_off_ = false;
 };
 
 } // namespace openac::sim
