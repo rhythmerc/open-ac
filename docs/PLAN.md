@@ -148,8 +148,12 @@ the Quest, with the ground no longer reading it, is to be measured again.
 **Mirrors.** A car's mirrors (`data/mirrors.ini`; docs/formats/assetto_corsa.md "Mirrors") show what is behind,
 unlit, drawn only for the mirrors in view in that frame, and as cheaply as it can be: one sample a pixel, no shadows,
 no reflections, no blended meshes, no mirrors, meshes covering under about two of its pixels left out, and every mesh
-with draw distances taken as three times as far, so the plainer far versions stand in; nothing beyond the game's
-reach (400 m). Two settings, each on or off (the headset's panel; `--mirror-perspective`, `--mirror-stereo`), and
+with draw distances taken as three times as far, so the plainer far versions stand in and what has none drops out
+sooner; nothing beyond the game's reach (400 m). The road and its kerbs keep their own draw distances, so the mirrors
+show no holes in them: the meshes with draw distances whose vertices lie on the track's surfaces that count as the
+track (`surfaces.ini` `IS_VALID_TRACK`), whatever they are named (the Nordschleife's physical meshes are not the ones
+drawn). ✔ The Nordschleife: 114 such meshes, Magione 37; from six places on the Nordschleife the mirrors draw 1% to 16%
+more triangles than with no exception (with every mesh's own distances, twice to three times as many). Two settings, each on or off (the headset's panel; `--mirror-perspective`, `--mirror-stereo`), and
 `--no-mirrors`:
 - Neither (as AC draws them): one picture, 4:1 (`--mirror-size`, 512 pixels wide by default, 0 for none), drawn from
   the driver's eyes straight back with the game's field (10 degrees high), each mirror showing its part at its UVs.

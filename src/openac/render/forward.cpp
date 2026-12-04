@@ -1087,7 +1087,8 @@ void ForwardRenderer::draw_mirror_picture(SDL_GPUCommandBuffer* cmd, MirrorTarge
                                           bool with_moving, float far, float least, const Lighting& light, Stats* stats) {
     // What it sees: the items that do not move (and with_moving, the moving ones but what Item::mirrors_only and
     // MeshSurface::in_mirrors leave out, and the mirrors), opaque and alpha-tested, in a layer's view, each covering
-    // two texels or more, within their draw distances taken three times as far.
+    // two texels or more, within their draw distances taken three times as far (so the plainer far versions stand in,
+    // and what has none drops out sooner), but the road's and its kerbs' own (MeshSurface::road): no holes in them.
     constexpr float kFarther = 3.0f;
     const int layers = view.count > 1 ? 2 : 1;
     const Planes planes[2] = {Planes(view.view_proj[0]), Planes(view.view_proj[layers - 1])};
@@ -1104,7 +1105,8 @@ void ForwardRenderer::draw_mirror_picture(SDL_GPUCommandBuffer* cmd, MirrorTarge
             const gr::Mat4 world = item.placement * mesh.transform;
             const gr::Vec3 at = world.transform_point(mesh.center);
             const float distance = gr::length(at - eye);
-            if ((surface && !surface->drawn_at(distance * kFarther)) || mesh.radius < least * distance || distance - mesh.radius > far)
+            if ((surface && !surface->drawn_at(surface->road ? distance : distance * kFarther)) ||
+                mesh.radius < least * distance || distance - mesh.radius > far)
                 continue;
             if (planes[0].sphere_outside(at, mesh.radius) && planes[1].sphere_outside(at, mesh.radius)) continue;
             bool has[2] = {};
