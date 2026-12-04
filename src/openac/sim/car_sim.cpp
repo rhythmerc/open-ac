@@ -93,14 +93,22 @@ void CarSim::place(const V3& ground_point, const V3& forward) {
     shift_wait_ = 0;
 }
 
-double CarSim::spring_force(const AxleSpec& a, double static_load, double travel) const {
-    double f = static_load + a.spring_rate * travel;
+double CarSim::spring_force(const SpringSpec& a, double preload, double travel) const {
+    double f = preload + a.spring_rate * travel;
     if (travel > 0) f += 0.5 * a.progressive_rate * travel * travel;
     if (travel > a.bumpstop_up) f += a.bump_stop_rate * (travel - a.bumpstop_up);
+    return f;
+}
+
+double CarSim::support(size_t i, double travel) const {
+    const Corner& co = corners_[i];
+    const AxleSpec& ax = *co.axle;
+    double f = spring_force(ax, co.static_load, travel);
+    if (ax.has_heave) f += 0.5 * spring_force(ax.heave, 0, 0.5 * (travel + s_.wheels[i ^ 1].travel));
     return std::max(0.0, f);
 }
 
-double CarSim::damper_force(const AxleSpec& a, double v) const {
+double CarSim::damper_force(const SpringSpec& a, double v) const {
     if (v >= 0) {
         const double t = a.damp_fast_bump_threshold;
         return v <= t ? a.damp_bump * v : a.damp_bump * t + a.damp_fast_bump * (v - t);
@@ -211,14 +219,14 @@ void CarSim::step(const Controls& c) {
         if (hit) {
             const double x = ax.bumpstop_up + 2 * t.radius - hit->distance; // the tire's deflection at travel 0
             double lo = -ax.bumpstop_dn, hi = std::max(lo, x);
-            if (spring_force(ax, co.static_load, lo) < t.rate * (x - lo)) {
+            if (support(i, lo) < t.rate * (x - lo)) {
                 for (int k = 0; k < 40; ++k) {
                     const double mid = 0.5 * (lo + hi);
-                    (spring_force(ax, co.static_load, mid) < t.rate * (x - mid) ? lo : hi) = mid;
+                    (support(i, mid) < t.rate * (x - mid) ? lo : hi) = mid;
                 }
             }
             travel = 0.5 * (lo + hi);
-            if (spring_force(ax, co.static_load, -ax.bumpstop_dn) >= t.rate * (x + ax.bumpstop_dn)) travel = -ax.bumpstop_dn;
+            if (support(i, -ax.bumpstop_dn) >= t.rate * (x + ax.bumpstop_dn)) travel = -ax.bumpstop_dn;
             deflection = x - travel;
         }
         w.travel_speed = std::clamp((travel - w.travel) / dt, -3.0, 3.0);
@@ -239,9 +247,15 @@ void CarSim::step(const Controls& c) {
         load[i] = t.rate * w.deflection + damper_force(ax, w.travel_speed);
     }
     for (size_t a = 0; a < 4; a += 2) { // anti-roll bars: the travel's difference across an axle
-        const double arb = corners_[a].axle->arb * (s_.wheels[a].travel - s_.wheels[a + 1].travel);
+        const AxleSpec& ax = *corners_[a].axle;
+        const double arb = ax.arb * (s_.wheels[a].travel - s_.wheels[a + 1].travel);
         if (ct[a].on) load[a] += arb;
         if (ct[a + 1].on) load[a + 1] -= arb;
+        if (!ax.has_heave) continue;
+        // The heave damper: on the wheels' mean travel speed, half at each.
+        const double heave = 0.5 * damper_force(ax.heave, 0.5 * (s_.wheels[a].travel_speed + s_.wheels[a + 1].travel_speed));
+        if (ct[a].on) load[a] += heave;
+        if (ct[a + 1].on) load[a + 1] += heave;
     }
 
     // The contact patches: heading, slip speeds, peak forces.

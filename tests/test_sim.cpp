@@ -136,6 +136,35 @@ TEST(sim_car_launches_and_shifts) {
     CHECK(std::fabs(p.x) < 1); // straight
 }
 
+// A front held up by its heave spring alone (its corners' springs and dampers 0): it settles level, and under full
+// throttle its wheels keep their load (no spring at all would let them leave the ground and bounce).
+TEST(sim_heave_spring_holds_an_axle) {
+    auto files = small_car_files();
+    std::string& s = files["suspensions.ini"];
+    const std::string front = "SPRING_RATE=30000\nBUMP_STOP_RATE=80000\nBUMPSTOP_UP=0.08\nBUMPSTOP_DN=0.12\nDAMP_BUMP=2500\nDAMP_REBOUND=3500\n";
+    const size_t at = s.find(front);
+    CHECK(at != std::string::npos);
+    s.replace(at, front.size(), "SPRING_RATE=0\nBUMP_STOP_RATE=80000\nBUMPSTOP_UP=0.08\nBUMPSTOP_DN=0.12\nDAMP_BUMP=0\nDAMP_REBOUND=0\n");
+    s += "[HEAVE_FRONT]\nSPRING_RATE=60000\nBUMPSTOP_UP=0.06\nBUMPSTOP_DN=0.06\nDAMP_BUMP=5000\nDAMP_REBOUND=6000\n";
+    const CarSpec spec = read_car_spec(files, "heave");
+    CHECK(spec.front.has_heave && !spec.rear.has_heave && spec.front.heave.spring_rate == 60000 && spec.front.spring_rate == 0);
+    CHECK(spec.front.heave.bump_stop_rate == 80000); // the corners' without its own
+    const FlatGround ground;
+    CarSim car(spec, ground);
+    car.place({0, 0, 0}, {0, 0, 1});
+    run(car, {}, 3);
+    CHECK(std::fabs(car.state().wheels[0].travel) < 0.01 && car.state().rotation.matrix().column(1).y > 0.9999);
+    Controls c;
+    c.throttle = 1;
+    double least = 1e9;
+    for (int i = 0; i < int(4 / CarSim::kStep); ++i) {
+        car.step(c);
+        if (car.state().time > 4.5) least = std::min({least, car.state().wheels[0].load, car.state().wheels[1].load});
+    }
+    std::printf("  the front wheels' least load under full throttle: %.0f N\n", least);
+    CHECK(least > 500);
+}
+
 TEST(sim_car_brakes) {
     const FlatGround ground;
     CarSim car(small_car(), ground);

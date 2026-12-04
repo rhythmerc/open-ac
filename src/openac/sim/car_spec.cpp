@@ -79,12 +79,7 @@ void read_tyre(const Reader& r, const std::string& section, TyreSpec& t) {
     r.opt(section, "SPEED_SENSITIVITY", t.speed_sensitivity);
 }
 
-void read_axle(const Reader& r, const std::string& section, AxleSpec& a) {
-    a.type = r.ini.get(section, "TYPE").value_or("");
-    r.get(section, "TRACK", a.track);
-    r.get(section, "BASEY", a.basey);
-    r.opt(section, "ROD_LENGTH", a.rod_length);
-    r.opt(section, "HUB_MASS", a.hub_mass);
+void read_spring(const Reader& r, const std::string& section, SpringSpec& a) {
     r.get(section, "SPRING_RATE", a.spring_rate);
     r.opt(section, "PROGRESSIVE_SPRING_RATE", a.progressive_rate);
     r.opt(section, "BUMP_STOP_RATE", a.bump_stop_rate);
@@ -98,6 +93,22 @@ void read_axle(const Reader& r, const std::string& section, AxleSpec& a) {
     r.opt(section, "DAMP_FAST_BUMPTHRESHOLD", a.damp_fast_bump_threshold);
     r.opt(section, "DAMP_FAST_REBOUND", a.damp_fast_rebound);
     r.opt(section, "DAMP_FAST_REBOUNDTHRESHOLD", a.damp_fast_rebound_threshold);
+}
+
+void read_axle(const Reader& r, const std::string& section, AxleSpec& a) {
+    a.type = r.ini.get(section, "TYPE").value_or("");
+    r.get(section, "TRACK", a.track);
+    r.get(section, "BASEY", a.basey);
+    r.opt(section, "ROD_LENGTH", a.rod_length);
+    r.opt(section, "HUB_MASS", a.hub_mass);
+    read_spring(r, section, a);
+    // The heave spring: its own keys, its bump stop's rate the corners' without one.
+    const std::string heave = "HEAVE_" + section;
+    a.has_heave = r.ini.has(heave);
+    if (a.has_heave) {
+        a.heave.bump_stop_rate = a.bump_stop_rate;
+        read_spring(r, heave, a.heave);
+    }
     r.opt(section, "STATIC_CAMBER", a.static_camber);
     r.opt(section, "TOE_OUT", a.toe_out);
 }

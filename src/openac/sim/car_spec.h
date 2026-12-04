@@ -34,16 +34,24 @@ struct TyreSpec {
     float speed_sensitivity = 0;
 };
 
-struct AxleSpec {
+// A spring and its damper: a corner's (at its wheel), or an axle's heave spring (on its wheels' mean travel).
+struct SpringSpec {
+    float spring_rate = 50000, progressive_rate = 0; // N/m; its growth N/m per m
+    float bump_stop_rate = 50000, bumpstop_up = 0.08f, bumpstop_dn = 0.1f, packer_range = 0.1f;
+    float damp_bump = 3000, damp_rebound = 4000;     // N s/m
+    float damp_fast_bump = 3000, damp_fast_bump_threshold = 0.1f;
+    float damp_fast_rebound = 4000, damp_fast_rebound_threshold = 0.14f;
+};
+
+struct AxleSpec : SpringSpec { // its corners' springs (wheel rates)
     float track = 1.5f;     // m
     float basey = -0.25f;   // m: the wheel's center below the center of gravity, at rest
     float rod_length = 0;   // m: raises the body (unused: see docs/PHYSICS.md)
     float hub_mass = 40;    // kg per corner
-    float spring_rate = 50000, progressive_rate = 0; // wheel rate N/m; its growth N/m per m
-    float bump_stop_rate = 50000, bumpstop_up = 0.08f, bumpstop_dn = 0.1f, packer_range = 0.1f;
-    float damp_bump = 3000, damp_rebound = 4000;     // wheel rate N s/m
-    float damp_fast_bump = 3000, damp_fast_bump_threshold = 0.1f;
-    float damp_fast_rebound = 4000, damp_fast_rebound_threshold = 0.14f;
+    // suspensions.ini [HEAVE_FRONT] / [HEAVE_REAR]: a third spring and damper between the axle's two wheels, on their
+    // mean travel, half its force at each.
+    bool has_heave = false;
+    SpringSpec heave;
     float static_camber = 0; // degrees
     float toe_out = 0;
     float arb = 0;           // N/m

@@ -86,8 +86,12 @@ private:
         double static_load;     // N
         bool front, left;
     };
-    double spring_force(const AxleSpec& a, double static_load, double travel) const;
-    double damper_force(const AxleSpec& a, double speed) const;
+    // A spring's force at a travel (its preload at travel 0; negative below it, extended), and its damper's at a speed.
+    double spring_force(const SpringSpec& a, double preload, double travel) const;
+    double damper_force(const SpringSpec& a, double speed) const;
+    // What holds corner i up at a travel: its spring (preloaded with its static load) and half its axle's heave spring,
+    // at the mean of this travel and the other wheel's last; never less than nothing.
+    double support(size_t i, double travel) const;
     // Longitudinal and lateral force at slips, the peak forces given.
     void tyre_force(const TyreSpec& t, double dx, double dy, double kappa, double tan_alpha, double& fx, double& fy) const;
     void shift_logic(const Controls& c);

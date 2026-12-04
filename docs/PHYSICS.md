@@ -30,6 +30,11 @@ ours and is listed under "Our choices", to be compared with the game through the
   `BUMPSTOP_DN`. The damper's force goes by the travel's speed (the slow rate up to the threshold, the fast one past
   it). The anti-roll bar adds its stiffness × the travel's difference across the axle to the more compressed side
   and takes it from the other. The load on the tire is the tire's deflection × `RATE` plus the damper and the bar.
+- **Heave springs** (`[HEAVE_FRONT]`, `[HEAVE_REAR]`; 9 of the install's 178 cars, the prototypes, the Formula 1
+  cars and the Tatuus, whose front corners have no spring or damper of their own): a third spring between the
+  axle's two wheels, on their mean travel; half its force goes to each wheel. Its keys are the corners' (its
+  `BUMP_STOP_RATE` the corners' when it has none). Its damper goes by the wheels' mean travel speed, half at each.
+  (open-ac's model: the spring compresses by the mean of the two travels, as a spring between two rockers does.)
 - **Tires**: the peak force is `D_REF` × `FZ0` × (load / `FZ0`)^`LS_EXP`, the same for each direction with its own
   numbers, times the camber factor (`DCAMBER_*`, of the static camber) and the surface's `FRICTION`. The slip ratio
   and the slip angle's tangent are each divided by their peak (the peak slip ratio is ours; the peak angle is
