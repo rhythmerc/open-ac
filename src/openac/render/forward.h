@@ -16,6 +16,8 @@
 // none. A mesh with draw distances (MeshSurface::lod_in, lod_out) is drawn only while its centre is that far from the
 // eyes; it casts while the eyes may see it from anywhere in the map's square.
 //
+// The sky is drawn from the weather's colours with its clouds over it (set_clouds).
+//
 // Reflections (a material's fresnel) show the reflection map: a cube of the track and the sky as seen from the car's
 // middle (draw_reflection), stored as drawn; until it is drawn, the sky alone.
 //
@@ -31,6 +33,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <cstdint>
 #include <unordered_map>
 #include <vector>
 
@@ -53,11 +56,14 @@ struct Lighting {
     gr::Vec3 ambient{0.45f, 0.5f, 0.55f};
     // The sky's colours in display space, as the weather gives them (shaders/sky.glsl): at the horizon, straight up,
     // the sun's (its glow) and the ambient light's (what the fog takes the sky towards); the share of the sky the fog
-    // hides. Drawn so in either kind of lighting.
+    // hides. The clouds (ForwardRenderer::set_clouds) are lit by the weather's: how much of the sky they hide
+    // (COVER), the share of their colour that is their own (CUTOFF) and that colour (COLOR). Drawn so in either kind
+    // of lighting.
     struct Sky {
         gr::Vec3 horizon{0.27f, 0.32f, 0.4f}, overhead{0.07f, 0.15f, 0.3f};
         gr::Vec3 sun{1, 1, 1}, ambient{0.45f, 0.5f, 0.55f};
         float fog = 0;
+        float cloud_cover = 0, cloud_cutoff = 0, cloud_color = 0;
     } sky;
     gr::Vec3 fog{0.6f, 0.7f, 0.85f};
     float fog_blend = 0, fog_distance = 1; // the fog's share towards fog_distance metres away and beyond (0: none)
@@ -74,6 +80,23 @@ struct ShadowOptions {
 
 struct ReflectionOptions {
     int size = 128; // the reflection map's side, texels; 0: reflections show the sky alone
+};
+
+// A weather's clouds: pictures (their alpha their shade and how much they hide), each on a quad facing the eyes at
+// infinity.
+struct Clouds {
+    struct Picture {
+        uint32_t width = 0, height = 0;
+        std::vector<uint32_t> rgba; // row-major, memory order R, G, B, A
+    };
+    struct Quad {
+        gr::Vec3 centre;    // towards its middle (unit)
+        gr::Vec3 right, up; // half its sides, on the plane one unit away (its picture's left edge at centre - right)
+        int picture = 0;
+    };
+    std::vector<Picture> pictures;
+    std::vector<Quad> quads; // each over those before it
+    int size = 1024;         // the cloud map's side, texels
 };
 
 class ForwardRenderer {
@@ -139,6 +162,10 @@ public:
                      float y_sign);
     // The track's cascades drawn again at the next draw_shadows (its items changed).
     void invalidate_shadows() { for (bool& d : shadow_frame_.drawn) d = false; }
+    // The sky's clouds from now on (none: a clear sky), drawn once into the cloud map (a cube around the eyes: the
+    // pictures' shade over each other, each times its alpha, and how much of the sky they hide) and lit as the sky is
+    // drawn (Lighting::Sky). Outside any pass; it submits its own work.
+    void set_clouds(const Clouds& clouds);
 
 private:
     enum Kind { Opaque, Cutout, Blended };
@@ -200,6 +227,10 @@ private:
     SDL_GPUGraphicsPipeline* cutout_ = nullptr;  // depth written; alpha test by the uniforms
     SDL_GPUGraphicsPipeline* blended_ = nullptr; // alpha blended, depth tested, not written
     SDL_GPUGraphicsPipeline* sky_ = nullptr;     // at the far depth, depth tested, not written
+    SDL_GPUTexture* cloud_map_ = nullptr;        // set_clouds's cube
+    SDL_GPUGraphicsPipeline* cloud_pipeline_ = nullptr; // its pictures into it
+    int cloud_size_ = 0;
+    bool clouds_ = false; // the cloud map holds clouds
     float output_power(const Lighting& light, bool cube) const; // what the lit colour is raised to as it is written
     void draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light,
                   SDL_GPUGraphicsPipeline* pipeline, bool cube);

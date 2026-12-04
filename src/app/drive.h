@@ -84,6 +84,7 @@ public:
 
     const std::vector<render::ForwardRenderer::Item>& items() const { return items_; }
     const render::Lighting& lighting() const { return light_; }
+    const render::Clouds& clouds() const { return clouds_; } // the weather's (none without one)
     bool has_car() const { return car_ != nullptr; }
     sim::CarSim* physics() { return sim_.get(); }
     const sim::CarSim* physics() const { return sim_.get(); }
@@ -117,6 +118,7 @@ private:
     std::vector<render::ForwardRenderer::Item> items_;
     size_t car_item_ = 0;
     render::Lighting light_;
+    render::Clouds clouds_;
     gt3r::render::Mat4 car_at_;
     gt3r::render::Vec3 start_pos_, start_fwd_; // the place
     gt3r::render::Vec3 eyes_{0, 1.1f, -0.4f};

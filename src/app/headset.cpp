@@ -98,6 +98,7 @@ struct HeadsetScene {
     virtual void update(double dt, const gt3r::xr::Session& session) = 0;
     virtual const std::vector<render::ForwardRenderer::Item>& items() const = 0;
     virtual const render::Lighting& lighting() const = 0;
+    virtual const render::Clouds* clouds() const { return nullptr; }
     virtual gr::Mat4 world_from_seated() const = 0;
     virtual float near_plane() const { return 0.05f; }
     virtual void configure(gt3r::xr::Settings&) const {}
@@ -171,6 +172,7 @@ struct DriveScene : HeadsetScene {
     bool sound_started = false;
     const std::vector<render::ForwardRenderer::Item>& items() const override { return drive.items(); }
     const render::Lighting& lighting() const override { return drive.lighting(); }
+    const render::Clouds* clouds() const override { return &drive.clouds(); }
     // The seated space (-z ahead, x right) at the eyes (z ahead, x to the car's left): turned half a turn.
     gr::Mat4 world_from_seated() const override { return drive.eyes() * gr::rotate_y(3.14159265f); }
     float near_plane() const override { return 0.02f; }
@@ -265,6 +267,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             scene.release();
             return 1;
         }
+        if (const render::Clouds* c = scene.clouds()) fr.set_clouds(*c);
         std::printf("eyes %dx%d, %d samples, %s, format %d, %.0f Hz, %s%s%s\n", w, h, int(1 << int(samples)),
                     views == 2 ? "multiview (one pass)" : "a pass per eye", int(format), 1.0 / session->frame_interval(),
                     opt.shadows ? "shadows" : "no shadows", foveated ? ", foveated" : "", space_warp ? ", space warp" : "");

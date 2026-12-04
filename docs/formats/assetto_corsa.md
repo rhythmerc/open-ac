@@ -350,7 +350,7 @@ holds `weather.ini` and `colorCurves.ini` (`read_weather`, `weather_light`: `src
   `[SUN]`, `[AMBIENT]` each a `LOW` and a `HIGH`, `r,g,b,strength` (colour 0 .. 255; strength 0 .. 40: `3_clear`'s sun
   40 low and 20 high, its ambient 18 and 11; the cloudy weathers' sun 0). Some values end in a tab.
 - `weather.ini`: `[FOG]` `COLOR` (three numbers 1.1 .. 4.5), `BLEND` (0.6 .. 1), `DISTANCE` (900 .. 12000);
-  `[CLOUDS]` (cover, count, size: not used here); `[LAUNCHER]` `NAME`.
+  `[CLOUDS]` (see below); `[LAUNCHER]` `NAME`.
 - A colour, in display space (see "Materials", "Light"), is rgb / 255 x strength x `HDR_OFF_MULT`. ✔ Drawn so, the
   sun and the ambient light give AC's colours on the Nordschleife's grid (the sun 31 degrees up, `3_clear`): fitted to
   AC's picture, the sun is 5.0, 4.1, 3.2 and the ambient 1.26, against 4.5, 4.0, 3.4 and 1.46 read so. ❓ A colour goes
@@ -368,7 +368,33 @@ holds `weather.ini` and `colorCurves.ini` (`read_weather`, `weather_light`: `src
     colour have no part in the sky (a green fog left it as it was).
   - Drawn so, `3_clear` (10:00, 13:00 and 17:00), `2_light_fog` and `1_heavy_fog` come within 1 to 4 levels of AC's
     sky away from its fences.
-  - Not yet: the sun's disc is ours (about 0.7 degrees across, 4 x its colour); `[CLOUDS]`.
+  - Then the clouds over it, before the fog (below).
+  - Not yet: the sun's disc is ours (about 0.7 degrees across, 4 x its colour; as much of it as the clouds leave).
+- `[CLOUDS]` (`cloud_places`, `src/openac/render/shaders/sky.glsl` `cloud_color`): `NUMBER` (0 .. 50; 0 in the clear
+  and foggy weathers), `WIDTH` and `HEIGHT` (6 .. 25 and 2.5 .. 12), `RADIUS` (6 or 10), `COVER` (0 .. 1), `CUTOFF`
+  (0.5 .. 0.85), `COLOR` (0.2 .. 3.05; the files' comments say 0 .. 1), `BASE_SPEED_MULT`. The pictures are the game's
+  `content/texture/clouds/cloud1C.dds` .. `cloud7C.dds` (RGBA: the alpha a photograph of the cloud, the colour a
+  darker copy of it on white); its `256`, `512` and `1024` folders hold `cloud1b` .. `cloud10b` (luminance and alpha,
+  not seen in the sky). Measured with test weathers against AC's pictures, as the sky was:
+  - Each cloud is one of the pictures on a `WIDTH` x `HEIGHT` quad `RADIUS` away, facing the eyes. ✔ Its size goes
+    as 1 / `RADIUS`: 2 x 1 quads came out 11 degrees wide at `RADIUS` 10 and 22 at 5. The picture is seen the way it
+    is stored, not mirrored. AC lays them out at random each time it starts.
+  - ❓ Their middles are 12 degrees or more above the horizon (small clouds at `RADIUS` 10 had theirs between 12 and
+    16), and fitted on the four cloudy weathers' skies, evenly over the sphere above that. open-ac's layout: one
+    cloud in each equal slice of the way around (anywhere in it), its height at random, its picture at random, drawn
+    in a random order; the same each time.
+  - Over each other, each by its alpha. ✔ `COVER` scales how much of the sky the whole layer hides: at 0.5, never
+    more than half of it however many clouds overlap.
+  - Their colour, display space: ✔ `CUTOFF` / 2 x `COLOR` x the pictures' shade, plus (1 - `CUTOFF`) / 2 x (`[SUN]`'s
+    colour + `[AMBIENT]`'s), as the sky's colours are read (`HDR_OFF_MULT` included). The sun and the ambient light
+    count the same and do not change with the direction to the sun (one in red and the other in green came out
+    equal across the sky). ❓ `COLOR` counts at most 1 (`5_light_clouds`' 3.05 drawn as it is comes out far brighter
+    than AC's grey), the colour is at most white, and the shade is the pictures' alpha (their colour as the shade
+    gives `5_light_clouds` dark streaks AC does not have).
+  - Drawn so (open-ac's own layout), the four cloudy weathers' skies at Magione's grid have medians within 6
+    (`4_mid_clear`), 23 (`5_light_clouds`, a little sky still showing through), 11 and 17 levels (`7_heavy_clouds`,
+    darker) of AC's; AC's clouds are crisper.
+  - Not yet: the clouds' drift (`BASE_SPEED_MULT`, and `cfg/race.ini` `[LIGHTING]` `CLOUD_SPEED`).
 - The sun lights the scene with `[SUN]`'s colour, the ambient is `[AMBIENT]`'s.
 - `system/cfg/colorCurves.ini` and `system/cfg/weather.ini` hold a weather of the same keys (not used here);
   `system/cfg/graphics.ini` `[DX11]` `SKYBOX_REFLECTION_GAIN` is 1.5 (❓ a gain on reflections of the sky, not used).

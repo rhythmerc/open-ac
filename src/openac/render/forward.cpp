@@ -1,5 +1,7 @@
 #include "openac/render/forward.h"
 
+#include "openac/render/shaders/generated/cloud_frag.h"
+#include "openac/render/shaders/generated/cloud_vert.h"
 #include "openac/render/shaders/generated/forward_frag.h"
 #include "openac/render/shaders/generated/forward_frag_cutout.h"
 #include "openac/render/shaders/generated/forward_vert.h"
@@ -63,6 +65,15 @@ struct SkyFragmentUniforms {
     float sun_color[4];
     float target[4];
     float ambient[4];
+    float cloud_light[4];
+    float clouds[4];
+};
+
+struct CloudVertexUniforms {
+    float view_proj[16];
+    float centre[4];
+    float right[4];
+    float up[4];
 };
 
 struct ShadowUniforms {
@@ -114,6 +125,25 @@ struct Planes {
 };
 
 gr::ShaderCode spirv(const unsigned char* code, size_t size) { return {code, size, nullptr, nullptr, nullptr, nullptr}; }
+
+// Face f of a cube (+x, -x, +y, -y, +z, -z) seen from c: its texel (s, t), s rightwards and t downwards, is the
+// direction forward + (2s - 1) right - (2t - 1) up. Drawn as a view whose x and y are right and up (y up on the target,
+// its first row at the top) the image is mirrored, so the triangles' winding turns. Depth reversed: 1 at the near
+// plane, 0 at infinity.
+gr::Mat4 cube_face(int f, const gr::Vec3& c, float near) {
+    static const gr::Vec3 kForward[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+    static const gr::Vec3 kRight[6] = {{0, 0, -1}, {0, 0, 1}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {-1, 0, 0}};
+    static const gr::Vec3 kUp[6] = {{0, 1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {0, 1, 0}, {0, 1, 0}};
+    gr::Mat4 vp;
+    vp.m.fill(0);
+    const gr::Vec3 rows[3] = {kRight[f], kUp[f], kForward[f]};
+    for (int r = 0; r < 3; ++r) {
+        const int row = r == 2 ? 3 : r;
+        vp.at(row, 0) = rows[r].x, vp.at(row, 1) = rows[r].y, vp.at(row, 2) = rows[r].z, vp.at(row, 3) = -gr::dot(rows[r], c);
+    }
+    vp.at(2, 3) = near;
+    return vp;
+}
 
 } // namespace
 
@@ -221,7 +251,7 @@ SDL_GPUGraphicsPipeline* ForwardRenderer::sky_pipeline(const PipelineTarget& t) 
     const bool mv = t.views > 1;
     SDL_GPUShader* vs = mv ? ctx_.create_shader(spirv(shaders::sky_vert_multiview_spv, sizeof(shaders::sky_vert_multiview_spv)), true, 0, 1)
                            : ctx_.create_shader(spirv(shaders::sky_vert_spv, sizeof(shaders::sky_vert_spv)), true, 0, 1);
-    SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::sky_frag_spv, sizeof(shaders::sky_frag_spv)), false, 0, 1);
+    SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::sky_frag_spv, sizeof(shaders::sky_frag_spv)), false, 1, 1);
     SDL_GPUGraphicsPipeline* p = nullptr;
     if (vs && fs) {
         SDL_GPUColorTargetDescription color{};
@@ -329,7 +359,16 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     fu.ambient[3] = sky.fog;
     fu.target[0] = output_power(light, cube);
     fu.target[3] = light.linear ? 1.0f : 0.0f;
+    // The clouds' light (sky.glsl cloud_color): (1 - CUTOFF) / 2 of the sun's and the ambient light's colours, and
+    // CUTOFF / 2 of their own (COLOR, at most 1) times the pictures' shade.
+    const bool clouds = clouds_ && sky.cloud_cover > 0;
+    const gr::Vec3 lights = (sky.sun + sky.ambient) * (0.5f * (1.0f - sky.cloud_cutoff));
+    fu.cloud_light[0] = lights.x, fu.cloud_light[1] = lights.y, fu.cloud_light[2] = lights.z;
+    fu.cloud_light[3] = 0.5f * sky.cloud_cutoff * std::min(sky.cloud_color, 1.0f);
+    fu.clouds[0] = clouds ? sky.cloud_cover : 0.0f;
     SDL_BindGPUGraphicsPipeline(pass, pipeline);
+    const SDL_GPUTextureSamplerBinding map{clouds ? cloud_map_ : reflection_blank_, reflection_sampler_};
+    SDL_BindGPUFragmentSamplers(pass, 0, &map, 1);
     SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
     SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
@@ -338,12 +377,106 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
 ForwardRenderer::~ForwardRenderer() {
     SDL_GPUDevice* d = ctx_.device();
     for (SDL_GPUGraphicsPipeline* p : {opaque_, cutout_, blended_, sky_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
-                                       reflection_pipeline_[0], reflection_pipeline_[1], reflection_pipeline_[2]})
+                                       reflection_pipeline_[0], reflection_pipeline_[1], reflection_pipeline_[2], cloud_pipeline_})
         if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
-    for (SDL_GPUTexture* t : {shadow_texture_, reflection_texture_, reflection_blank_, reflection_depth_})
+    for (SDL_GPUTexture* t : {shadow_texture_, reflection_texture_, reflection_blank_, reflection_depth_, cloud_map_})
         if (t) SDL_ReleaseGPUTexture(d, t);
     for (SDL_GPUSampler* sm : {shadow_sampler_, reflection_sampler_})
         if (sm) SDL_ReleaseGPUSampler(d, sm);
+}
+
+void ForwardRenderer::set_clouds(const Clouds& clouds) {
+    SDL_GPUDevice* device = ctx_.device();
+    clouds_ = false;
+    if (clouds.quads.empty() || clouds.pictures.empty() || !reflection_sampler_) return;
+    // The map: two channels where the device draws into and samples them (else four), sides of `size`.
+    const SDL_GPUTextureUsageFlags usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    const SDL_GPUTextureFormat format = SDL_GPUTextureSupportsFormat(device, SDL_GPU_TEXTUREFORMAT_R8G8_UNORM, SDL_GPU_TEXTURETYPE_CUBE, usage)
+                                            ? SDL_GPU_TEXTUREFORMAT_R8G8_UNORM
+                                            : SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    const int size = std::clamp(clouds.size, 16, 4096);
+    if (!cloud_map_ || cloud_size_ != size) {
+        if (cloud_map_) SDL_ReleaseGPUTexture(device, cloud_map_);
+        SDL_GPUTextureCreateInfo ci{};
+        ci.type = SDL_GPU_TEXTURETYPE_CUBE;
+        ci.format = format;
+        ci.usage = usage;
+        ci.width = ci.height = Uint32(size);
+        ci.layer_count_or_depth = 6;
+        ci.num_levels = 1;
+        cloud_map_ = SDL_CreateGPUTexture(device, &ci);
+        cloud_size_ = cloud_map_ ? size : 0;
+    }
+    if (!cloud_pipeline_) {
+        SDL_GPUShader* vs = ctx_.create_shader(spirv(shaders::cloud_vert_spv, sizeof(shaders::cloud_vert_spv)), true, 0, 1);
+        SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::cloud_frag_spv, sizeof(shaders::cloud_frag_spv)), false, 1, 0);
+        if (vs && fs) {
+            SDL_GPUColorTargetDescription color{};
+            color.format = format;
+            SDL_GPUColorTargetBlendState& b = color.blend_state;
+            b.enable_blend = true;
+            b.src_color_blendfactor = b.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+            b.dst_color_blendfactor = b.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+            b.color_blend_op = b.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+            SDL_GPUGraphicsPipelineCreateInfo pi{};
+            pi.vertex_shader = vs;
+            pi.fragment_shader = fs;
+            pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+            pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+            pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+            pi.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+            pi.target_info.color_target_descriptions = &color;
+            pi.target_info.num_color_targets = 1;
+            cloud_pipeline_ = SDL_CreateGPUGraphicsPipeline(device, &pi);
+        }
+        for (SDL_GPUShader* sh : {vs, fs})
+            if (sh) SDL_ReleaseGPUShader(device, sh);
+    }
+    if (!cloud_map_ || !cloud_pipeline_) {
+        LOG_WARN("forward renderer: clouds: %s", SDL_GetError());
+        return;
+    }
+    gr::Uploader up(device);
+    std::vector<SDL_GPUTexture*> pictures;
+    for (const Clouds::Picture& p : clouds.pictures)
+        pictures.push_back(p.width && p.height && p.rgba.size() == size_t(p.width) * p.height
+                               ? up.texture_rgba(p.width, p.height, p.rgba.data(), true)
+                               : nullptr);
+    bool ok = up.submit();
+    SDL_GPUCommandBuffer* cmd = ok ? SDL_AcquireGPUCommandBuffer(device) : nullptr;
+    for (int f = 0; f < 6 && cmd; ++f) {
+        SDL_GPUColorTargetInfo ct{};
+        ct.texture = cloud_map_;
+        ct.layer_or_depth_plane = Uint32(f);
+        ct.load_op = SDL_GPU_LOADOP_CLEAR; // (no clouds: all zero)
+        ct.store_op = SDL_GPU_STOREOP_STORE;
+        SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, nullptr);
+        if (!pass) {
+            ok = false;
+            break;
+        }
+        SDL_BindGPUGraphicsPipeline(pass, cloud_pipeline_);
+        CloudVertexUniforms u{};
+        const gr::Mat4 vp = cube_face(f, {0, 0, 0}, 0.05f);
+        for (int k = 0; k < 16; ++k) u.view_proj[k] = vp.m[size_t(k)];
+        for (const Clouds::Quad& q : clouds.quads) {
+            if (q.picture < 0 || size_t(q.picture) >= pictures.size() || !pictures[size_t(q.picture)]) continue;
+            u.centre[0] = q.centre.x, u.centre[1] = q.centre.y, u.centre[2] = q.centre.z;
+            u.right[0] = q.right.x, u.right[1] = q.right.y, u.right[2] = q.right.z;
+            u.up[0] = q.up.x, u.up[1] = q.up.y, u.up[2] = q.up.z;
+            SDL_PushGPUVertexUniformData(cmd, 0, &u, sizeof(u));
+            const SDL_GPUTextureSamplerBinding pic{pictures[size_t(q.picture)], ctx_.sampler(true, true)};
+            SDL_BindGPUFragmentSamplers(pass, 0, &pic, 1);
+            SDL_DrawGPUPrimitives(pass, 6, 1, 0, 0);
+        }
+        SDL_EndGPURenderPass(pass);
+    }
+    if (cmd) ok = SDL_SubmitGPUCommandBuffer(cmd) && ok;
+    gr::note_gpu_submits(device, 1);
+    for (SDL_GPUTexture* t : pictures) // (released once the GPU is done with them)
+        if (t) SDL_ReleaseGPUTexture(device, t);
+    if (!ok) LOG_WARN("forward renderer: clouds: %s", SDL_GetError());
+    clouds_ = ok;
 }
 
 void ForwardRenderer::create_shadow_resources() {
@@ -675,27 +808,14 @@ void ForwardRenderer::draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vect
         reflection_centre_ = n ? sum * (1.0f / float(n)) : views.count > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
     }
     const gr::Vec3 c = reflection_centre_;
-    // Face f of the cube (+x, -x, +y, -y, +z, -z) seen from the centre: its texel (s, t), s rightwards and t downwards,
-    // is the direction forward + (2s - 1) right - (2t - 1) up. Drawn as a view whose x and y are right and up (y up
-    // on the target, its first row at the top) the image is mirrored, so the triangles' winding turns (the pipelines'
-    // `mirrored`). Depth reversed: 1 at the near plane, 0 at infinity.
-    static const gr::Vec3 kForward[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
-    static const gr::Vec3 kRight[6] = {{0, 0, -1}, {0, 0, 1}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {-1, 0, 0}};
-    static const gr::Vec3 kUp[6] = {{0, 1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {0, 1, 0}, {0, 1, 0}};
+    // Each face drawn as cube_face() makes it: mirrored, so the pipelines' winding turns (`mirrored`).
     constexpr float kNear = 0.05f;
     const int faces = reflection_ready() ? 1 : 6;
     for (int n = 0; n < faces; ++n) {
         const int f = reflection_next_;
         reflection_next_ = (reflection_next_ + 1) % 6;
         reflection_faces_ = std::min(reflection_faces_ + 1, 6);
-        gr::Mat4 vp;
-        vp.m.fill(0);
-        const gr::Vec3 rows[3] = {kRight[f], kUp[f], kForward[f]};
-        for (int r = 0; r < 3; ++r) {
-            const int row = r == 2 ? 3 : r;
-            vp.at(row, 0) = rows[r].x, vp.at(row, 1) = rows[r].y, vp.at(row, 2) = rows[r].z, vp.at(row, 3) = -gr::dot(rows[r], c);
-        }
-        vp.at(2, 3) = kNear;
+        const gr::Mat4 vp = cube_face(f, c, kNear);
         Views face;
         face.view_proj[0] = face.view_proj[1] = vp;
         face.eye[0] = face.eye[1] = c;

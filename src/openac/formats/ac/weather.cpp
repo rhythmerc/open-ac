@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <random>
 #include <sstream>
 
 namespace openac::ac {
@@ -59,6 +60,15 @@ std::optional<Weather> parse_weather(std::string_view color_curves_ini, std::str
     if (const auto fog = wi.vec3("FOG", "COLOR")) w.fog_color = *fog;
     w.fog_blend = std::clamp(wi.number("FOG", "BLEND", 0.0f), 0.0f, 1.0f);
     w.fog_distance = std::max(wi.number("FOG", "DISTANCE", 0.0f), 0.0f);
+    Weather::Clouds& c = w.clouds;
+    c.cover = std::clamp(wi.number("CLOUDS", "COVER", 0.0f), 0.0f, 1.0f);
+    c.cutoff = std::clamp(wi.number("CLOUDS", "CUTOFF", 0.0f), 0.0f, 1.0f);
+    c.color = std::max(wi.number("CLOUDS", "COLOR", 0.0f), 0.0f);
+    c.width = std::max(wi.number("CLOUDS", "WIDTH", 0.0f), 0.0f);
+    c.height = std::max(wi.number("CLOUDS", "HEIGHT", 0.0f), 0.0f);
+    c.radius = wi.number("CLOUDS", "RADIUS", 1.0f);
+    if (!(c.radius > 0)) c.radius = 1;
+    c.number = int(std::clamp(wi.number("CLOUDS", "NUMBER", 0.0f), 0.0f, 1000.0f));
     return w;
 }
 
@@ -85,6 +95,28 @@ WeatherLight weather_light(const Weather& w, float elevation) {
     l.fog_blend = w.fog_blend, l.fog_distance = w.fog_distance;
     l.sky_fog = w.fog_distance > 0 ? std::min(1.0f, 900.0f / w.fog_distance) : 0.0f;
     return l;
+}
+
+std::vector<CloudPlace> cloud_places(const Weather::Clouds& clouds, int pictures, unsigned seed) {
+    std::vector<CloudPlace> out;
+    if (pictures <= 0 || clouds.width <= 0 || clouds.height <= 0) return out;
+    // From the generator's own numbers (its sequence is the same everywhere; the standard library's distributions and
+    // shuffle are not), so every build draws the same sky.
+    std::mt19937 random(seed);
+    auto unit = [&random] { return float(double(random()) / 4294967296.0); }; // 0 <= u < 1
+    const float lowest = std::sin(12.0f * 3.14159265f / 180.0f);
+    for (int i = 0; i < clouds.number; ++i) {
+        const float around = (float(i) + unit()) / float(clouds.number) * 6.2831853f;
+        const float up = lowest + (1.0f - lowest) * unit();
+        const float level = std::sqrt(std::max(1.0f - up * up, 0.0f));
+        CloudPlace p;
+        p.centre = {level * std::cos(around), up, level * std::sin(around)};
+        p.width = clouds.width / clouds.radius, p.height = clouds.height / clouds.radius;
+        p.picture = std::min(int(unit() * float(pictures)), pictures - 1);
+        out.push_back(p);
+    }
+    for (size_t i = out.size(); i > 1; --i) std::swap(out[i - 1], out[size_t(random() % i)]);
+    return out;
 }
 
 } // namespace openac::ac

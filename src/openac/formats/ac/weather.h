@@ -1,11 +1,12 @@
 #pragma once
 // An Assetto Corsa weather (`content/weather/<name>`): its sky, sun and ambient colours by the sun's height
-// (colorCurves.ini) and its fog (weather.ini). docs/formats/assetto_corsa.md "Weather".
+// (colorCurves.ini), its clouds and its fog (weather.ini). docs/formats/assetto_corsa.md "Weather".
 
 #include <array>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace openac::ac {
 
@@ -20,6 +21,13 @@ struct Weather {
     std::array<float, 3> fog_color{}; // weather.ini [FOG] COLOR
     float fog_blend = 0;              // [FOG] BLEND
     float fog_distance = 0;           // [FOG] DISTANCE, metres
+    // [CLOUDS]: NUMBER pictures, each on a WIDTH x HEIGHT quad RADIUS away from the eyes; how much of the sky they
+    // hide (COVER); their colour, CUTOFF of it their own (COLOR) and the rest the sun's and the ambient light's.
+    struct Clouds {
+        float cover = 0, cutoff = 0, color = 0;
+        float width = 0, height = 0, radius = 1;
+        int number = 0;
+    } clouds;
 };
 
 // The two files' text; none when colorCurves.ini has none of the four colours.
@@ -38,5 +46,17 @@ struct WeatherLight {
     float sky_fog = 0;
 };
 WeatherLight weather_light(const Weather& w, float elevation);
+
+// Where a weather's clouds are: each a picture (one of `pictures`, chosen at random) on a quad facing the eyes at
+// infinity, its middle towards `centre` (unit; y up), WIDTH / RADIUS wide and HEIGHT / RADIUS tall one unit away. The
+// middles between 12 degrees above the horizon and straight up, evenly over that part of the sphere: each cloud in
+// its own equal slice of the way around (anywhere in it), at a height chosen at random; drawn in a random order (each
+// over those before it). The same `seed` gives the same sky.
+struct CloudPlace {
+    std::array<float, 3> centre{};
+    float width = 0, height = 0;
+    int picture = 0;
+};
+std::vector<CloudPlace> cloud_places(const Weather::Clouds& clouds, int pictures, unsigned seed = 1);
 
 } // namespace openac::ac

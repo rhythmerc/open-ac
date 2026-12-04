@@ -6,6 +6,7 @@
 #include "openac/formats/ac/instruments.h"
 #include "openac/formats/ac/kn5.h"
 #include "openac/formats/ac/kn5_model.h"
+#include "openac/formats/ac/picture.h"
 #include "openac/formats/ac/track.h"
 #include "openac/formats/ac/weather.h"
 #include "openac/render/sky_visibility.h"
@@ -325,6 +326,38 @@ void Drive::update_sound(const sound::Listener& listener, bool inside) {
     sound_->update(st, listener, std::min(dt, 0.25));
 }
 
+namespace {
+
+// A weather's clouds: the game's cloud pictures (`folder`: content/texture/clouds, cloud1C.dds, cloud2C.dds and on
+// while there are more; each at most 1024 texels a side) on its quads (ac::cloud_places). None without pictures.
+render::Clouds load_clouds(const ac::Weather& w, const std::string& folder) {
+    render::Clouds out;
+    for (int n = 1;; ++n) {
+        const auto file = gt3r::read_host_file(folder + "/cloud" + std::to_string(n) + "C.dds");
+        if (!file) break;
+        try {
+            ac::Picture p = ac::shrink_to(ac::decode_picture(*file), 1024);
+            out.pictures.push_back({p.width, p.height, std::move(p.rgba)});
+        } catch (const std::exception& e) {
+            std::printf("note: cloud picture %d: %s\n", n, e.what());
+            break;
+        }
+    }
+    if (out.pictures.empty()) {
+        std::printf("note: no cloud pictures in %s: a clear sky\n", folder.c_str());
+        return out;
+    }
+    for (const ac::CloudPlace& p : ac::cloud_places(w.clouds, int(out.pictures.size()))) {
+        const gr::Vec3 c{p.centre[0], p.centre[1], p.centre[2]};
+        const gr::Vec3 across = gr::cross({0, 1, 0}, c); // (straight up: any way round)
+        const gr::Vec3 right = gr::length(across) > 1e-4f ? gr::normalize(across) : gr::Vec3{1, 0, 0}, up = gr::cross(c, right);
+        out.quads.push_back({c, right * (0.5f * p.width), up * (0.5f * p.height), p.picture});
+    }
+    return out;
+}
+
+} // namespace
+
 std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     std::unique_ptr<Drive> d(new Drive);
     const Uint64 t0 = SDL_GetTicksNS();
@@ -510,7 +543,11 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
             lt.sky = {vec(l.horizon), vec(l.sky), vec(l.sun), vec(l.ambient), l.sky_fog};
             lt.fog = vec(l.fog);
             lt.fog_blend = l.fog_blend, lt.fog_distance = l.fog_distance;
-            std::printf("weather %s, the sun %.0f degrees up\n", opt.weather.c_str(), double(elevation));
+            lt.sky.cloud_cover = w->clouds.cover, lt.sky.cloud_cutoff = w->clouds.cutoff, lt.sky.cloud_color = w->clouds.color;
+            if (w->clouds.number > 0 && w->clouds.cover > 0)
+                d->clouds_ = load_clouds(*w, (track.parent_path().parent_path() / "texture" / "clouds").string());
+            std::printf("weather %s, the sun %.0f degrees up, %zu clouds\n", opt.weather.c_str(), double(elevation),
+                        d->clouds_.quads.size());
         } else {
             std::printf("no weather %s: a plain sky\n", folder.c_str());
         }

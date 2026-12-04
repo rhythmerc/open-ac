@@ -483,6 +483,34 @@ TEST(ac_weather) {
     CHECK(!ac::parse_weather("[HEADER]\nANGLE_GAMMA=2\n", ""));
 }
 
+TEST(ac_weather_clouds) {
+    const auto w = ac::parse_weather("[HORIZON]\nLOW=1,1,1,1\n",
+                                     "[CLOUDS]\nCOVER=0.9 ; how much\nCUTOFF=0.5\nCOLOR=3.05\nWIDTH=9\nHEIGHT=4\nRADIUS=6\nNUMBER=40\n");
+    CHECK(w && w->clouds.cover == 0.9f && w->clouds.cutoff == 0.5f && w->clouds.color == 3.05f && w->clouds.number == 40);
+    const auto places = ac::cloud_places(w->clouds, 7);
+    CHECK(places.size() == 40);
+    // Each 9 / 6 wide and 4 / 6 tall one unit away, between 12 degrees up and straight up, one in each fortieth of the
+    // way around; the pictures among the seven.
+    std::vector<int> slices(40, 0);
+    bool ok = true;
+    for (const ac::CloudPlace& p : places) {
+        const float len = std::sqrt(p.centre[0] * p.centre[0] + p.centre[1] * p.centre[1] + p.centre[2] * p.centre[2]);
+        ok = ok && std::fabs(len - 1) < 1e-4f && p.centre[1] >= std::sin(12 * 3.14159265f / 180) - 1e-5f;
+        ok = ok && std::fabs(p.width - 1.5f) < 1e-6f && std::fabs(p.height - 4.0f / 6) < 1e-6f && p.picture >= 0 && p.picture < 7;
+        float around = std::atan2(p.centre[2], p.centre[0]);
+        if (around < 0) around += 6.2831853f;
+        ++slices[size_t(std::min(int(around / 6.2831853f * 40), 39))];
+    }
+    CHECK(ok);
+    CHECK(std::count(slices.begin(), slices.end(), 1) == 40);
+    // The same sky each time; none without pictures or a size.
+    CHECK(ac::cloud_places(w->clouds, 7)[3].centre == places[3].centre);
+    CHECK(ac::cloud_places(w->clouds, 0).empty());
+    CHECK(ac::cloud_places(ac::Weather::Clouds{}, 7).empty());
+    // No [CLOUDS]: none.
+    CHECK(ac::parse_weather("[HORIZON]\nLOW=1,1,1,1\n", "")->clouds.number == 0);
+}
+
 TEST(ac_digital_instruments) {
     const auto data = small_data();
     std::vector<std::string> notes;

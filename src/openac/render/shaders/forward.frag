@@ -192,7 +192,7 @@ void main() {
         mediump vec3 seen;
         if (layers.w > 0.5) seen = textureLod(u_reflection, r, 0.0).rgb;
         else {
-            seen = sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sky_sun.rgb, sky_ambient.rgb, sky_ambient.w);
+            seen = sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sky_sun.rgb, sky_ambient.rgb, sky_ambient.w, vec4(0.0));
             if (target.w > 0.5) seen = pow(seen, vec3(2.2));
         }
         lit += share * seen;

@@ -89,6 +89,7 @@ int run_scene(const SceneOptions& opt) {
             drive->release_gpu(); // before the device goes
             return 1;
         }
+        fr.set_clouds(drive->clouds());
         DriveInput input;
         gr::Vec3 chase_eye{}, chase_look{};
         bool chase_set = false;
