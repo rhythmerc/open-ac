@@ -9,6 +9,7 @@
 //                                                        the car's sounds over a scripted run (or held at an rpm and
 //                                                        throttle), from the seat and beside
 //   options: --shot <out.png> --shot-frame <n>           the picture of frame n written, then quit
+//            --shot-motion <out.png>                     (a track) and its space warp motion vectors (scene_view.h)
 //   open-ac --track <track folder> [--layout <name>] [--car <car folder>] [--place AC_PIT_3 | <metres>]
 //            [--glide <km/h>]                           (--place: a place the track names, or metres along its AI line;
 //                                                  --glide: carried along that line at this speed)
@@ -486,6 +487,7 @@ int main(int argc, char** argv) {
         else if (a == "--shot" && i + 1 < argc) shot = argv[++i];
         else if (a == "--menu-shot" && i + 1 < argc) menu_shot_out = argv[++i];
         else if (a == "--shot-frame" && i + 1 < argc) shot_frame = std::atoi(argv[++i]);
+        else if (a == "--shot-motion" && i + 1 < argc) scene.shot_motion = argv[++i];
         else if (a == "--unpack" && i + 1 < argc) unpack_to = argv[++i];
         else if (a == "--nodes") nodes = true;
         else if (a == "--bank" && i + 1 < argc) bank_path = argv[++i];

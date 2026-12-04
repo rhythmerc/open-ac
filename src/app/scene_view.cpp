@@ -20,6 +20,125 @@
 
 namespace openac::app {
 
+namespace {
+
+float half_to_float(Uint16 h) {
+    const Uint32 sign = Uint32(h >> 15) << 31, e = (h >> 10) & 31, m = h & 1023;
+    Uint32 bits;
+    if (e == 0) {
+        if (m == 0) bits = sign;
+        else { // subnormal
+            int k = -1;
+            Uint32 mm = m;
+            do ++k, mm <<= 1; while (!(mm & 1024));
+            bits = sign | Uint32(127 - 15 - k) << 23 | (mm & 1023) << 13;
+        }
+    } else if (e == 31) bits = sign | 0x7f800000u | m << 13;
+    else bits = sign | (e + 112) << 23 | m << 13;
+    float f;
+    SDL_memcpy(&f, &bits, 4);
+    return f;
+}
+
+// Space warp's motion vectors for `views` since `last` (one view), a quarter of w x h, drawn into `cmd`, which this
+// submits and waits on; with `path`, written as a picture (SceneOptions::shot_motion) with their largest printed.
+// (draw_motion keeps each mesh's place from its last call: called every frame, as the headset does.)
+bool write_motion(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmd, render::ForwardRenderer& fr,
+                  const std::vector<render::ForwardRenderer::Item>& items, const render::Views& views, const render::Views& last, int w,
+                  int h, SDL_GPUTextureFormat depth_format, const std::string& path) {
+    const int mw = std::max(w / 4, 1), mh = std::max(h / 4, 1);
+    SDL_GPUTextureCreateInfo ci{};
+    ci.type = SDL_GPU_TEXTURETYPE_2D;
+    ci.width = Uint32(mw), ci.height = Uint32(mh), ci.layer_count_or_depth = 1, ci.num_levels = 1;
+    ci.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+    ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+    SDL_GPUTexture* motion = SDL_CreateGPUTexture(device, &ci);
+    ci.format = depth_format;
+    ci.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+    SDL_GPUTexture* depth = SDL_CreateGPUTexture(device, &ci);
+    SDL_GPUTransferBufferCreateInfo ti{};
+    ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+    ti.size = Uint32(mw) * Uint32(mh) * 8;
+    SDL_GPUTransferBuffer* down = SDL_CreateGPUTransferBuffer(device, &ti);
+    bool ok = false;
+    if (motion && depth && down) {
+        SDL_GPUColorTargetInfo mt{};
+        mt.texture = motion;
+        mt.load_op = SDL_GPU_LOADOP_CLEAR;
+        mt.clear_color = {0, 0, 0, 0};
+        mt.store_op = SDL_GPU_STOREOP_STORE;
+        SDL_GPUDepthStencilTargetInfo md{};
+        md.texture = depth;
+        md.clear_depth = 0;
+        md.load_op = SDL_GPU_LOADOP_CLEAR;
+        md.store_op = SDL_GPU_STOREOP_DONT_CARE;
+        md.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+        md.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+        if (SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &mt, 1, &md)) {
+            fr.draw_motion(cmd, pass, items, views, last, gt3r::render::Mat4{}, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, depth_format, 1.0f);
+            SDL_EndGPURenderPass(pass);
+            ok = true;
+        }
+        if (ok && !path.empty()) {
+            SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
+            SDL_GPUTextureRegion src{};
+            src.texture = motion, src.w = Uint32(mw), src.h = Uint32(mh), src.d = 1;
+            SDL_GPUTextureTransferInfo dst{};
+            dst.transfer_buffer = down;
+            SDL_DownloadFromGPUTexture(copy, &src, &dst);
+            SDL_EndGPUCopyPass(copy);
+        }
+    }
+    SDL_SubmitGPUCommandBuffer(cmd);
+    SDL_WaitForGPUIdle(device);
+    if (ok && !path.empty()) {
+        ok = false;
+        if (const Uint16* px = static_cast<const Uint16*>(SDL_MapGPUTransferBuffer(device, down, false))) {
+            std::vector<gt3r::u32> out(size_t(mw) * size_t(mh));
+            float most = 0;
+            int at_x = 0, at_y = 0;
+            for (int y = 0; y < mh; ++y)
+                for (int x = 0; x < mw; ++x) {
+                    const Uint16* t = px + (size_t(y) * size_t(mw) + size_t(x)) * 4;
+                    // In the frame's pixels: NDC's 2 across is w (y up the picture).
+                    const float dx = half_to_float(t[0]) * float(w) * 0.5f, dy = -half_to_float(t[1]) * float(h) * 0.5f;
+                    const float len = std::sqrt(dx * dx + dy * dy);
+                    if (len > most) most = len, at_x = x, at_y = y;
+                    // Hue from the direction, brightness from the length.
+                    const float hue = (std::atan2(dy, dx) / 6.2831853f + 0.5f) * 6.0f, v = std::min(len / 32.0f, 1.0f);
+                    const int k = int(hue) % 6;
+                    const float f = hue - std::floor(hue);
+                    float r = 0, g = 0, b = 0;
+                    switch (k) {
+                    case 0: r = 1, g = f; break;
+                    case 1: r = 1 - f, g = 1; break;
+                    case 2: g = 1, b = f; break;
+                    case 3: g = 1 - f, b = 1; break;
+                    case 4: r = f, b = 1; break;
+                    default: r = 1, b = 1 - f; break;
+                    }
+                    // Nothing drawn: black; drawn but still: dark grey.
+                    const bool drawn = t[0] != 0 || t[1] != 0 || t[2] != 0;
+                    const float base = drawn ? 0.15f : 0.0f;
+                    auto byte = [&](float c) { return gt3r::u32(std::lround(std::clamp(base + (1 - base) * c * v, 0.0f, 1.0f) * 255)); };
+                    out[size_t(y) * size_t(mw) + size_t(x)] = byte(r) | byte(g) << 8 | byte(b) << 16 | 0xff000000u;
+                }
+            SDL_UnmapGPUTransferBuffer(device, down);
+            ok = gt3r::write_host_file(path, gt3r::encode_png(gt3r::u32(mw), gt3r::u32(mh), out));
+            std::printf("motion %dx%d written to %s: the most %.1f pixels a frame, at (%d, %d) of the frame\n", mw, mh, path.c_str(),
+                        double(most), at_x * 4, at_y * 4);
+        }
+    }
+    if (down) SDL_ReleaseGPUTransferBuffer(device, down);
+    if (motion) SDL_ReleaseGPUTexture(device, motion);
+    if (depth) SDL_ReleaseGPUTexture(device, depth);
+    if (!ok) std::fprintf(stderr, "motion vectors: %s\n", SDL_GetError());
+    return ok;
+}
+
+} // namespace
+
+
 namespace gr = gt3r::render;
 
 int run_scene(const SceneOptions& opt) {
@@ -118,6 +237,8 @@ int run_scene(const SceneOptions& opt) {
         double fps_time = 0;
         int fps_frames = 0;
 
+        render::Views last_views;
+        bool have_last_views = false;
         for (int frame = 0;; ++frame) {
             bool quit = false;
             for (SDL_Event e; SDL_PollEvent(&e);) {
@@ -244,7 +365,11 @@ int run_scene(const SceneOptions& opt) {
                 fr.draw(cmd, pass, drive->items(), views, drive->lighting(), &stats);
                 SDL_EndGPURenderPass(pass);
             }
-            SDL_SubmitGPUCommandBuffer(cmd);
+            if (opt.shot_motion.empty() || !have_last_views) SDL_SubmitGPUCommandBuffer(cmd);
+            else if (!write_motion(device, cmd, fr, drive->items(), views, last_views, w, h, depth_format,
+                                   !opt.shot.empty() && frame >= opt.shot_frame ? opt.shot_motion : std::string()))
+                status = 1;
+            last_views = views, have_last_views = true;
             if (frame == 0)
                 std::printf("frame: %d meshes, %d draws, %d culled; shadows %d draws, %d culled; mirrors %d draws, %lld triangles\n",
                             stats.meshes, stats.draws, stats.culled, stats.shadow_draws, stats.shadow_culled, stats.mirror_draws,

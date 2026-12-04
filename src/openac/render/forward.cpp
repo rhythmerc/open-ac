@@ -9,6 +9,7 @@
 #include "openac/render/shaders/generated/motion_frag.h"
 #include "openac/render/shaders/generated/motion_frag_cutout.h"
 #include "openac/render/shaders/generated/motion_vert.h"
+#include "openac/render/shaders/generated/motion_vert_multiview.h"
 #include "openac/render/shaders/generated/shadow_frag.h"
 #include "openac/render/shaders/generated/shadow_frag_cutout.h"
 #include "openac/render/shaders/generated/shadow_vert.h"
@@ -1266,13 +1267,20 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
     }
 }
 
-bool ForwardRenderer::create_motion_pipelines(SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth) {
-    if (motion_[0] && motion_formats_[0] == color && motion_formats_[1] == depth) return true;
+bool ForwardRenderer::create_motion_pipelines(SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth, int views) {
+    if (motion_[0] && motion_formats_[0] == color && motion_formats_[1] == depth && motion_views_ == views) return true;
     SDL_GPUDevice* device = ctx_.device();
     for (SDL_GPUGraphicsPipeline*& p : motion_)
         if (p) SDL_ReleaseGPUGraphicsPipeline(device, p), p = nullptr;
-#ifdef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER
-    SDL_GPUShader* vs = ctx_.create_shader(spirv(shaders::motion_vert_spv, sizeof(shaders::motion_vert_spv)), true, 0, 1);
+#ifndef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER
+    if (views > 1) {
+        LOG_WARN("forward renderer: this build's SDL has no multiview (space warp's motion)");
+        return false;
+    }
+#endif
+    {
+    SDL_GPUShader* vs = views > 1 ? ctx_.create_shader(spirv(shaders::motion_vert_multiview_spv, sizeof(shaders::motion_vert_multiview_spv)), true, 0, 1)
+                                  : ctx_.create_shader(spirv(shaders::motion_vert_spv, sizeof(shaders::motion_vert_spv)), true, 0, 1);
     SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::motion_frag_spv, sizeof(shaders::motion_frag_spv)), false, 0, 1);
     SDL_GPUShader* fs_cut = ctx_.create_shader(spirv(shaders::motion_frag_cutout_spv, sizeof(shaders::motion_frag_cutout_spv)), false, 1, 1);
     if (vs && fs && fs_cut) {
@@ -1305,28 +1313,31 @@ bool ForwardRenderer::create_motion_pipelines(SDL_GPUTextureFormat color, SDL_GP
             pi.target_info.num_color_targets = 1;
             pi.target_info.has_depth_stencil_target = true;
             pi.target_info.depth_stencil_format = depth;
-            pi.props = SDL_CreateProperties();
-            SDL_SetNumberProperty(pi.props, SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER, 2);
+#ifdef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER
+            if (views > 1) {
+                pi.props = SDL_CreateProperties();
+                SDL_SetNumberProperty(pi.props, SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER, 2);
+            }
+#endif
             motion_[cutout] = SDL_CreateGPUGraphicsPipeline(device, &pi);
-            SDL_DestroyProperties(pi.props);
+            if (pi.props) SDL_DestroyProperties(pi.props);
             if (!motion_[cutout]) LOG_WARN("forward renderer: motion pipeline: %s", SDL_GetError());
         }
     }
     for (SDL_GPUShader* sh : {vs, fs, fs_cut})
         if (sh) SDL_ReleaseGPUShader(device, sh);
-#else
-    LOG_WARN("forward renderer: this build's SDL has no multiview (space warp's motion)");
-#endif
-    motion_formats_[0] = color, motion_formats_[1] = depth;
+    }
+    motion_formats_[0] = color, motion_formats_[1] = depth, motion_views_ = views;
     return motion_[0] && motion_[1];
 }
 
 void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
                                   const Views& last_views, const gr::Mat4& carry, SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth,
                                   float y_sign) {
-    if (!create_motion_pipelines(color, depth)) return;
-    const Planes planes[2] = {Planes(views.view_proj[0]), Planes(views.view_proj[1])};
-    const gr::Vec3 centre = (views.eye[0] + views.eye[1]) * 0.5f;
+    const int nviews = views.count > 1 ? 2 : 1;
+    if (!create_motion_pipelines(color, depth, nviews)) return;
+    const Planes planes[2] = {Planes(views.view_proj[0]), Planes(views.view_proj[nviews - 1])};
+    const gr::Vec3 centre = (views.eye[0] + views.eye[nviews - 1]) * 0.5f;
     MotionVertexUniforms vu{};
     for (int v = 0; v < 2; ++v)
         for (int k = 0; k < 16; ++k)

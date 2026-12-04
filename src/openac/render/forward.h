@@ -196,7 +196,8 @@ public:
               const Lighting& light, Stats* stats = nullptr);
     // A headset's space warp: each pixel's motion since the last call (normalized device coordinates, where it is in
     // `views` minus where it was in `last_views`, the last frame's; y times `y_sign`) and its depth, into an open
-    // multiview pass of two views on a `color` target and a `depth` one (cleared to 0: reversed depth). Opaque and
+    // pass on a `color` target and a `depth` one (cleared to 0: reversed depth): multiview, of two views, when
+    // `views.count` is 2 (a headset's eyes), else of the first view alone. Opaque and
     // alpha-tested meshes; blended ones (glass) leave what is behind them. `carry` takes the last call's world into
     // the one `last_views` see (identity when they are the last frame's own). A mesh not drawn the last call has
     // only the views' motion.
@@ -326,8 +327,9 @@ private:
     // call (by model and mesh)
     SDL_GPUGraphicsPipeline* motion_[2] = {};
     SDL_GPUTextureFormat motion_formats_[2] = {};
+    int motion_views_ = 0;
     std::unordered_map<const void*, std::vector<gr::Mat4>> last_world_, world_;
-    bool create_motion_pipelines(SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth);
+    bool create_motion_pipelines(SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth, int views);
 };
 
 } // namespace openac::render

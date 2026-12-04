@@ -28,6 +28,10 @@ struct SceneOptions {
     int mirror_size = 512;     // the mirrors' pictures' longer side, texels (render::MirrorOptions); 0: none
     bool mirror_perspective = false; // each mirror its own reflection of the view (render::Mirror)
     std::string shot;
+    // With shot: space warp's motion vectors of the shot's frame (ForwardRenderer::draw_motion, from the frame before)
+    // written as a picture a quarter of its size: each texel's direction its hue, its length in the frame's pixels its
+    // brightness (full at 32; black: nothing drawn).
+    std::string shot_motion;
     int shot_frame = 30;
     int width = 1600, height = 900;
     std::optional<std::array<float, 3>> camera, look_at; // a free camera placed so (world)
