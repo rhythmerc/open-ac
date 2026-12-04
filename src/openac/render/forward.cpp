@@ -54,8 +54,7 @@ struct FragmentUniforms {
 };
 
 struct SkyVertexUniforms {
-    float inverse_view_proj[2][16];
-    float eye_pos[2][4];
+    float inverse_view_proj[2][16]; // clip -> the direction from the eye (the view with the eye at the origin)
 };
 
 struct SkyFragmentUniforms {
@@ -414,12 +413,20 @@ float ForwardRenderer::output_power(const Lighting& light, Into into) const {
 void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light,
                                SDL_GPUGraphicsPipeline* pipeline, Into into) {
     if (!pipeline) return;
+    // Each eye's view with the eye moved to the origin (its translation taken in double): its inverse gives each
+    // pixel's direction without the track's coordinates in it. (Unprojecting the near plane, centimetres away, and
+    // taking the eye away again in float shook the sky by up to 2 degrees a kilometre or two from the origin.)
     SkyVertexUniforms vu{};
     for (int v = 0; v < 2; ++v) {
         const int e = std::min(v, std::max(views.count, 1) - 1);
-        const gr::Mat4 inv = gr::inverse(views.view_proj[e]);
+        const gr::Mat4& vp = views.view_proj[e];
+        const gr::Vec3 at = views.eye[e];
+        gr::Mat4 centred = vp;
+        for (int i = 0; i < 4; ++i)
+            centred.at(i, 3) = float(double(vp.at(i, 0)) * at.x + double(vp.at(i, 1)) * at.y + double(vp.at(i, 2)) * at.z +
+                                     double(vp.at(i, 3)));
+        const gr::Mat4 inv = gr::inverse(centred);
         for (int k = 0; k < 16; ++k) vu.inverse_view_proj[v][k] = inv.m[size_t(k)];
-        vu.eye_pos[v][0] = views.eye[e].x, vu.eye_pos[v][1] = views.eye[e].y, vu.eye_pos[v][2] = views.eye[e].z;
     }
     const gr::Vec3 sun = gr::normalize(light.sun);
     SkyFragmentUniforms fu{};
