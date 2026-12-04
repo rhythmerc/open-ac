@@ -32,7 +32,9 @@ tools/quest.sh push ~/.local/share/Steam/steamapps/common/assettocorsa abarth500
 tools/quest.sh run
 ```
 
-`push` copies the car's and the track's folders, and `system/data/surfaces.ini`, to the app's storage (by way of
+`push` copies the car's and the track's folders, `system/data/surfaces.ini`, the weathers (`content/weather`), the
+fonts the cars' readouts use (`content/fonts`), the common sound bank (`content/sfx/common.bank` and `GUIDs.txt`, which
+also names each car's events) and the sound levels (`cfg/audio.ini`) to the app's storage (by way of
 `/data/local/tmp`: adb cannot make folders in an app's storage itself),
 `/sdcard/Android/data/org.openac.app/files/assettocorsa/` (the install's own layout). Nothing else reads them, and
 they stay on the headset. Without `args.txt` the app drives the first car on the first track there, by name, with
