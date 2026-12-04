@@ -216,7 +216,12 @@ void main() {
             seen = sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sky_sun.rgb, sky_ambient.rgb, sky_ambient.w, vec4(0.0));
             if (target.w > 0.5) seen = pow(seen, vec3(2.2));
         }
-        lit += share * seen;
+        // AC's shares are of display space: added there (and back) in linear light too, so a dark material shows as
+        // little of what is around it as AC draws (in linear light the same share would lift black leather to grey).
+        if (target.w > 0.5)
+            lit = pow(pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2)) + share * pow(max(seen, vec3(0.0)), vec3(1.0 / 2.2)), vec3(2.2));
+        else
+            lit += share * seen;
     }
     if (horizon.w > 0.0) lit = mix(lit, fog.rgb, horizon.w * (1.0 - exp(-length(v_to_eye) / overhead.w)));
     if (target.x != 1.0) lit = pow(max(lit, vec3(0.0)), vec3(target.x));

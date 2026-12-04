@@ -137,7 +137,9 @@ repeating one) and lit by the weather as the sky is drawn (they do not drift yet
 chrome; not the ground's, which shows none in AC's picture) reflect the reflection map. Everything is lit in display
 space, as AC draws with its post-processing off (docs/formats/assetto_corsa.md "Light"). `--lighting linear` lights
 in linear light instead: smoother falloff, blending and edges, its sun and ambient rebalanced to come closest to AC's
-picture.
+picture. Its reflections are added in display space even so: the materials' shares are of display space, and the same
+share added in linear light shows far more on a dark material (✔ the Abarth's black leather wheel, `ksPerPixelNM` with
+`fresnelMaxLevel` 0.035, turned a metallic grey; added in display space it looks as it does in display lighting).
 
 **The reflection map.** A cube of the track around the car (`--reflection-size`, 128 pixels a side by default, 0 for
 the sky alone), centered on the car, holding the colours as drawn. It is drawn with the track's opaque and
