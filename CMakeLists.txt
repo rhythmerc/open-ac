@@ -31,6 +31,20 @@ target_include_directories(openac PUBLIC src ${CMAKE_BINARY_DIR}/generated)
 target_include_directories(openac SYSTEM PRIVATE third_party/stb ${REVISITED_DIR}/third_party/stb)
 target_link_libraries(openac PUBLIC revisited::engine PRIVATE openac_meshoptimizer)
 
+# Dear ImGui (MIT; fetched at a pinned release): the headset's settings panel, drawn with SDL's 2D renderer.
+include(FetchContent)
+FetchContent_Declare(imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG v1.93.1
+    GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(imgui)
+add_library(openac_imgui STATIC ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp
+            ${imgui_SOURCE_DIR}/imgui_tables.cpp ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+            ${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp)
+target_include_directories(openac_imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+target_compile_definitions(openac_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
+target_link_libraries(openac_imgui PUBLIC revisited::engine)
+
 # The app.
 file(GLOB OPENAC_APP_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/app/*.cpp)
 if(ANDROID)
@@ -43,7 +57,7 @@ else()
     set_target_properties(open-ac PROPERTIES WIN32_EXECUTABLE TRUE)
   endif()
 endif()
-target_link_libraries(${OPENAC_APP_TARGET} PRIVATE openac revisited::ui)
+target_link_libraries(${OPENAC_APP_TARGET} PRIVATE openac revisited::ui openac_imgui)
 
 # Unit tests, on the engine's test runner (engine/revisited-engine/tests/test_main.cpp).
 if(OPENAC_BUILD_TESTS AND NOT ANDROID AND NOT IOS)

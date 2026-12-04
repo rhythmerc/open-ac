@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
 
 namespace openac::ac {
@@ -134,6 +135,49 @@ float lut_at(const std::vector<std::pair<float, float>>& lut, float x) {
             return x1 > x0 ? y0 + (y1 - y0) * (x - x0) / (x1 - x0) : y1;
         }
     return lut.back().second;
+}
+
+namespace {
+
+void append_utf8(std::string& s, unsigned c) {
+    if (c < 0x80) {
+        s += char(c);
+    } else if (c < 0x800) {
+        s += char(0xC0 | (c >> 6)), s += char(0x80 | (c & 0x3F));
+    } else {
+        s += char(0xE0 | (c >> 12)), s += char(0x80 | ((c >> 6) & 0x3F)), s += char(0x80 | (c & 0x3F));
+    }
+}
+
+} // namespace
+
+std::string ui_json_name(std::string_view json) {
+    size_t at = json.find("\"name\"");
+    if (at == std::string_view::npos) return {};
+    at = json.find(':', at + 6);
+    if (at == std::string_view::npos) return {};
+    at = json.find('"', at);
+    if (at == std::string_view::npos) return {};
+    std::string out;
+    for (size_t i = at + 1; i < json.size(); ++i) {
+        const char c = json[i];
+        if (c == '"') return out;
+        if (c != '\\' || i + 1 >= json.size()) {
+            if (c != '\n' && c != '\r' && c != '\t') out += c;
+            continue;
+        }
+        const char e = json[++i];
+        if (e == 'u' && i + 4 < json.size()) {
+            unsigned v = 0;
+            if (std::sscanf(std::string(json.substr(i + 1, 4)).c_str(), "%4x", &v) == 1) append_utf8(out, v);
+            i += 4;
+        } else if (e == 'n' || e == 't' || e == 'r') {
+            out += ' ';
+        } else {
+            out += e; // \" \\ \/
+        }
+    }
+    return {}; // no closing quote
 }
 
 } // namespace openac::ac

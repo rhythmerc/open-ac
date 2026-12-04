@@ -6,16 +6,21 @@
 // - run_headset_drive: the drive (drive.h) from the driver's seat: the seat at the car's DRIVEREYES, the head's own
 //   movement on top; the controllers (or any pad) drive as docs/DRIVING.md says, both grips held turning them like the
 //   car's steering wheel (`wheel_degrees` lock to lock is the car's full lock; the wheel in the car turns as the hands
-//   do). A small panel over the dashboard
-//   shows the speed, gear and rpm and the frame's times; the times are logged every 5 seconds.
+//   do). A small panel over the dashboard (the debug HUD)
+//   shows the speed, gear and rpm and the frame's times; the times are logged every 5 seconds. The left controller's
+//   menu button opens the settings panel (headset_menu.h), the drive paused while it shows: its Restart reads the
+//   drive it was given while this one stays in view, then drives it.
 
 #include "scene/model.h"
 
+#include <functional>
+#include <memory>
 #include <string>
 
 namespace openac::app {
 
 class Drive;
+struct DriveOptions;
 
 struct HeadsetOptions {
     int views = 2;          // 2: multiview, one pass; 1: a pass per eye
@@ -36,10 +41,13 @@ struct HeadsetOptions {
     std::string shot;       // a PNG of both eyes side by side, drawn at frame `shot_frame` (into a texture of our own)
     int shot_frame = 60;
     double throttle = 0, steer = 0; // the drive's held inputs (for checks)
+    // After the settings panel's Restart has started a drive: what was chosen (the Quest app writes it into args.txt,
+    // for the next start).
+    std::function<void(const DriveOptions&)> remember;
 };
 
 // 0 on success; 1 when no headset or no device.
 int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& options);
-int run_headset_drive(Drive& drive, const HeadsetOptions& options);
+int run_headset_drive(std::unique_ptr<Drive> drive, const DriveOptions& drive_options, const HeadsetOptions& options);
 
 } // namespace openac::app

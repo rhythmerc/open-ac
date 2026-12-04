@@ -6,6 +6,7 @@
 
 #include "drive.h"
 #include "drive_input.h"
+#include "headset_menu.h"
 #include "openac/render/forward.h"
 
 #include "base/file.h"
@@ -18,9 +19,12 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <exception>
 #include <memory>
+#include <thread>
 #include <vector>
 
 namespace openac::app {
@@ -102,8 +106,15 @@ struct HeadsetScene {
     virtual gr::Mat4 world_from_seated() const = 0;
     virtual float near_plane() const { return 0.05f; }
     virtual void configure(gt3r::xr::Settings&) const {}
-    // The panel over the eyes (the 2D renderer's target is the canvas, cleared); false leaves it clear.
-    virtual bool hud(SDL_Renderer*, int, int, const std::string&) { return false; }
+    // The panel over the eyes (the 2D renderer's target is the canvas, cleared; `dt` seconds since the last frame);
+    // false leaves it clear.
+    virtual bool hud(SDL_Renderer*, int, int, const std::string&, gt3r::xr::Session&, double) { return false; }
+    // The right controller points at the panel (its trigger clicks there instead of driving).
+    virtual bool pointing() const { return false; }
+    // A new scene is ready to take this one's place: swap() then releases this one's GPU work and uploads the new
+    // one's (the GPU idle; false when it cannot be).
+    virtual bool swap_ready() { return false; }
+    virtual bool swap(gr::GpuContext&) { return true; }
 };
 
 // The model viewer: standing off the model's front corner, eyes 1.25 m up, facing its middle; copies in a grid behind.
@@ -135,30 +146,56 @@ struct ModelScene : HeadsetScene {
     gr::Mat4 world_from_seated() const override { return seat; }
 };
 
-// The drive from the driver's seat.
+// The drive from the driver's seat, and the settings panel (the left controller's menu button), which pauses it.
 struct DriveScene : HeadsetScene {
-    Drive& drive;
+    std::unique_ptr<Drive> drive;
+    DriveOptions current;
     const HeadsetOptions& opt;
     DriveInput input;
-    explicit DriveScene(Drive& d, const HeadsetOptions& o) : drive(d), opt(o) {}
-    bool upload(gr::GpuContext& gpu) override { return drive.upload(gpu); }
+    std::unique_ptr<HeadsetMenu> menu; // made at its first showing (it needs the 2D renderer)
+    bool menu_open = false, numbers;
+    int wheel_degrees;
+    std::string status;
+    // The drive the panel's Restart chose, read on its own thread while this one shows.
+    std::thread loader;
+    std::atomic<bool> loaded{false};
+    std::unique_ptr<Drive> next;
+    DriveOptions next_options;
+
+    DriveScene(std::unique_ptr<Drive> d, const DriveOptions& o, const HeadsetOptions& h)
+        : drive(std::move(d)), current(o), opt(h), numbers(h.hud), wheel_degrees(h.wheel_degrees) {}
+    ~DriveScene() override {
+        if (loader.joinable()) loader.join();
+    }
+    bool loading() const { return loader.joinable(); }
+    bool upload(gr::GpuContext& gpu) override { return drive->upload(gpu); }
     void release() override {
-        drive.release_gpu();
-        drive.stop_sound(), sound_started = false; // started again by the next update
+        drive->release_gpu();
+        drive->stop_sound(), sound_started = false; // started again by the next update
+        menu.reset();
     }
     void event(const SDL_Event& e, gt3r::xr::Session& s) override {
+        if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
+            menu_open = !menu_open;
+            return;
+        }
+        // The panel's own inputs while it shows (pads still come and go).
+        if (menu_open && e.type != SDL_EVENT_GAMEPAD_ADDED && e.type != SDL_EVENT_GAMEPAD_REMOVED) return;
         const DriveInput::Action a = input.event(e);
-        if (a == DriveInput::Reset) drive.reset();
+        if (a == DriveInput::Reset) drive->reset();
         if (a == DriveInput::Recenter) s.recenter();
     }
     void update(double dt, const gt3r::xr::Session& session) override {
-        sim::Controls c = input.controls(dt, true);
-        c.throttle = std::max(c.throttle, opt.throttle);
-        if (opt.steer != 0) c.steer = opt.steer;
-        // The hands on the motion wheel (or a held check's steering): the angle as it is.
-        drive.advance(c, std::min(dt, 0.1), opt.steer == 0 && !session.wheel_held());
+        // Paused while the panel shows or a drive is read.
+        if (!menu_open && !loading()) {
+            sim::Controls c = input.controls(dt, true);
+            c.throttle = std::max(c.throttle, opt.throttle);
+            if (opt.steer != 0) c.steer = opt.steer;
+            // The hands on the motion wheel (or a held check's steering): the angle as it is.
+            drive->advance(c, std::min(dt, 0.1), opt.steer == 0 && !session.wheel_held());
+        }
         if (!opt.sound) return;
-        if (!sound_started) sound_started = true, drive.start_sound();
+        if (!sound_started) sound_started = true, drive->start_sound();
         // Heard from between the eyes, the seated space's x to the right.
         const gr::Mat4 seat = world_from_seated();
         gr::Vec3 at = seat.transform_point({0, 0, 0}), right = seat.transform_point({1, 0, 0}) - at;
@@ -167,33 +204,92 @@ struct DriveScene : HeadsetScene {
             at = (l.transform_point({0, 0, 0}) + r.transform_point({0, 0, 0})) * 0.5f;
             right = l.transform_point({1, 0, 0}) - l.transform_point({0, 0, 0});
         }
-        drive.update_sound({at, gr::normalize(right)}, true);
+        drive->update_sound({at, gr::normalize(right)}, true);
     }
     bool sound_started = false;
-    const std::vector<render::ForwardRenderer::Item>& items() const override { return drive.items(); }
-    const render::Lighting& lighting() const override { return drive.lighting(); }
-    const render::Clouds* clouds() const override { return &drive.clouds(); }
+    const std::vector<render::ForwardRenderer::Item>& items() const override { return drive->items(); }
+    const render::Lighting& lighting() const override { return drive->lighting(); }
+    const render::Clouds* clouds() const override { return &drive->clouds(); }
     // The seated space (-z ahead, x right) at the eyes (z ahead, x to the car's left): turned half a turn.
-    gr::Mat4 world_from_seated() const override { return drive.eyes() * gr::rotate_y(3.14159265f); }
+    gr::Mat4 world_from_seated() const override { return drive->eyes() * gr::rotate_y(3.14159265f); }
     float near_plane() const override { return 0.02f; }
     // Both grips held turn the controllers like the car's own wheel: `wheel_degrees` lock to lock is the car's full
     // lock, and the wheel in the car turns as far as the hands do.
     void configure(gt3r::xr::Settings& s) const override {
-        s.wheel = true, s.wheel_degrees = opt.wheel_degrees;
-        drive.set_wheel_lock(0.5f * float(opt.wheel_degrees));
+        s.wheel = true, s.wheel_degrees = wheel_degrees;
+        drive->set_wheel_lock(0.5f * float(wheel_degrees));
     }
-    bool hud(SDL_Renderer* r, int w, int h, const std::string& timing) override {
-        if (!opt.hud) return false;
-        // Below the middle of the panel (which hangs just below the eyes): over the dashboard.
-        const std::string line = drive.status_line();
-        const float scale = 3.0f;
-        SDL_SetRenderScale(r, scale, scale);
-        SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
-        const float y = float(h) * 0.72f / scale;
-        SDL_RenderDebugText(r, (float(w) / scale - 8.0f * float(line.size())) * 0.5f, y, line.c_str());
-        SDL_SetRenderDrawColor(r, 180, 220, 255, 255);
-        SDL_RenderDebugText(r, (float(w) / scale - 8.0f * float(timing.size())) * 0.5f, y + 12, timing.c_str());
-        SDL_SetRenderScale(r, 1, 1);
+    bool pointing() const override { return menu_open; }
+
+    void start_loading(const DriveOptions& o) {
+        next_options = o;
+        loaded = false;
+        status = "Loading...";
+        loader = std::thread([this] {
+            try {
+                next = Drive::load(next_options);
+            } catch (const std::exception& e) {
+                std::fprintf(stderr, "the drive cannot be read: %s\n", e.what());
+                next.reset();
+            }
+            loaded = true;
+        });
+    }
+    bool swap_ready() override {
+        if (!loader.joinable() || !loaded) return false;
+        loader.join();
+        if (next) return true;
+        status = "That drive cannot be read (open-ac.log says why)";
+        return false;
+    }
+    bool swap(gr::GpuContext& gpu) override {
+        drive->release_gpu();
+        drive->stop_sound(), sound_started = false;
+        drive = std::move(next);
+        current = next_options;
+        drive->set_wheel_lock(0.5f * float(wheel_degrees));
+        if (menu) menu->set_current(current);
+        if (opt.remember) opt.remember(current);
+        status.clear();
+        menu_open = false;
+        return drive->upload(gpu);
+    }
+
+    bool hud(SDL_Renderer* r, int w, int h, const std::string& timing, gt3r::xr::Session& session, double dt) override {
+        if (numbers) {
+            // Below the middle of the panel (which hangs just below the eyes): over the dashboard.
+            const std::string line = drive->status_line();
+            const float scale = 3.0f;
+            SDL_SetRenderScale(r, scale, scale);
+            SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+            const float y = float(h) * 0.72f / scale;
+            SDL_RenderDebugText(r, (float(w) / scale - 8.0f * float(line.size())) * 0.5f, y, line.c_str());
+            SDL_SetRenderDrawColor(r, 180, 220, 255, 255);
+            SDL_RenderDebugText(r, (float(w) / scale - 8.0f * float(timing.size())) * 0.5f, y + 12, timing.c_str());
+            SDL_SetRenderScale(r, 1, 1);
+        }
+        session.set_a_clicks(menu_open);
+        if (!menu_open) return numbers;
+        if (!menu) menu = std::make_unique<HeadsetMenu>(r, current);
+        HeadsetMenu::Pointer p;
+        p.on = session.pointer(p.u, p.v, p.pressed);
+        HeadsetMenu::Live live;
+        live.numbers = numbers, live.wheel_degrees = wheel_degrees;
+        live.refresh_hz = session.settings().refresh_hz;
+        live.refresh_rates = session.refresh_rates();
+        const HeadsetMenu::Action a = menu->draw(w, h, dt, p, live, status, loading());
+        numbers = live.numbers;
+        if (live.wheel_degrees != wheel_degrees || live.refresh_hz != session.settings().refresh_hz) {
+            wheel_degrees = live.wheel_degrees;
+            gt3r::xr::Settings s = session.settings();
+            s.wheel_degrees = wheel_degrees, s.refresh_hz = live.refresh_hz;
+            session.set_settings(s);
+            drive->set_wheel_lock(0.5f * float(wheel_degrees));
+        }
+        if (a == HeadsetMenu::Action::Close) menu_open = false;
+        if (a == HeadsetMenu::Action::Restart && !loading()) start_loading(menu->chosen());
+        if (a == HeadsetMenu::Action::ResetCar) drive->reset(), menu_open = false;
+        if (a == HeadsetMenu::Action::Recenter) session.recenter();
         return true;
     }
 };
@@ -281,13 +377,26 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             int frames = 0, late = 0, drawn = 0;
         } win;
         std::string timing = "";
-        Uint64 last_frame = 0, window_start = SDL_GetTicksNS();
+        Uint64 last_frame = 0, window_start = SDL_GetTicksNS(), last_hud = 0;
         gt3r::s64 last_shown = 0;
         SDL_Renderer* r = gpu->renderer2d();
         for (int frame = 0;; ++frame) {
             for (SDL_Event e; SDL_PollEvent(&e);) scene.event(e, *session);
             session->poll();
             if (session->exit_requested()) break;
+            // A new drive read: in place of this one, between frames.
+            if (scene.swap_ready()) {
+                SDL_WaitForGPUIdle(device);
+                if (!scene.swap(*gpu)) {
+                    std::fprintf(stderr, "the new drive cannot be uploaded: %s\n", SDL_GetError());
+                    status = 1;
+                    break;
+                }
+                const render::Clouds* c = scene.clouds();
+                fr.set_clouds(c ? *c : render::Clouds{});
+                last_seated = scene.world_from_seated(), have_last_views = false;
+                last_frame = 0, last_shown = 0; // (the upload's time is not the scene's)
+            }
             if (!session->begin_frame()) {
                 SDL_Delay(5);
                 continue;
@@ -300,7 +409,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 if (since > interval * (space_warp ? 3.0 : 1.5)) ++win.late;
             }
             last_frame = began;
-            session->update_input(interval, false);
+            session->update_input(interval, scene.pointing());
             const bool shooting = shot_target && drawn == opt.shot_frame;
             // The scene moves on by the time between this frame's predicted display and the last one's: real time,
             // whatever frames are missed. A run that takes a picture moves on by the display's interval a frame.
@@ -436,7 +545,10 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             SDL_SetRenderTarget(r, session->canvas());
             SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
             SDL_RenderClear(r);
-            scene.hud(r, session->canvas_width(), session->canvas_height(), timing);
+            const Uint64 now = SDL_GetTicksNS();
+            scene.hud(r, session->canvas_width(), session->canvas_height(), timing, *session,
+                      last_hud ? double(now - last_hud) / 1e9 : interval);
+            last_hud = now;
             SDL_SetRenderTarget(r, nullptr);
             SDL_RenderPresent(r);
             gpu->frame_presented();
@@ -464,8 +576,8 @@ int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& opt) {
     return status;
 }
 
-int run_headset_drive(Drive& drive, const HeadsetOptions& opt) {
-    DriveScene scene(drive, opt);
+int run_headset_drive(std::unique_ptr<Drive> drive, const DriveOptions& drive_options, const HeadsetOptions& opt) {
+    DriveScene scene(std::move(drive), drive_options, opt);
     const int status = run(scene, opt);
     SDL_Quit();
     return status;
@@ -474,6 +586,8 @@ int run_headset_drive(Drive& drive, const HeadsetOptions& opt) {
 } // namespace openac::app
 
 #else
+
+#include "drive.h"
 
 #include <cstdio>
 
@@ -484,7 +598,7 @@ int run_headset(const gt3r::scene::Model&, const HeadsetOptions&) {
     return 1;
 }
 
-int run_headset_drive(Drive&, const HeadsetOptions&) {
+int run_headset_drive(std::unique_ptr<Drive>, const DriveOptions&, const HeadsetOptions&) {
     std::fprintf(stderr, "this build has no VR (configure with -DGT3R_XR=ON)\n");
     return 1;
 }

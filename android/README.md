@@ -1,8 +1,8 @@
 # The Meta Quest app
 
 open-ac for Meta Quest 3 (and 2, Pro, 3S): an immersive OpenXR app, arm64, that drives a car of your Assetto Corsa
-install on one of its tracks from the driver's seat (docs/DRIVING.md "In a headset"). There is no manager panel yet:
-what it drives comes from the files you put in its storage.
+install on one of its tracks from the driver's seat (docs/DRIVING.md "In a headset"). It drives what you put in its
+storage; the left controller's menu button opens a panel that chooses among those cars, tracks and weathers.
 
 ## Building
 
@@ -32,7 +32,8 @@ tools/quest.sh push ~/.local/share/Steam/steamapps/common/assettocorsa abarth500
 tools/quest.sh run
 ```
 
-`push` copies the car's and the track's folders, `system/data/surfaces.ini`, the weathers (`content/weather`), the
+`push` copies the car's and the track's folders, `system/data/surfaces.ini`, the weathers (`content/weather`) and the
+cloud pictures (`content/texture/clouds/cloud*C.dds`), the
 fonts the cars' readouts use (`content/fonts`), the common sound bank (`content/sfx/common.bank` and `GUIDs.txt`, which
 also names each car's events) and the sound levels (`cfg/audio.ini`) to the app's storage (by way of
 `/data/local/tmp`: adb cannot make folders in an app's storage itself),

@@ -1,0 +1,280 @@
+#include "headset_menu.h"
+
+#include "openac/formats/ac/ac_text.h"
+#include "openac/formats/ac/track.h"
+
+#include "base/file.h"
+
+#include <imgui.h>
+#include <imgui_impl_sdlrenderer3.h>
+
+#include <algorithm>
+#include <cfloat>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+
+namespace openac::app {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+std::string read_text(const std::string& path) {
+    const auto bytes = gt3r::read_host_file(path);
+    return bytes ? std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size()) : std::string();
+}
+
+std::vector<std::string> folders_in(const std::string& dir) {
+    std::vector<std::string> out;
+    for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(dir))
+        if (e.dir && !e.name.empty() && e.name[0] != '.') out.push_back(e.name);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+// The time of day as race.ini's sun angle says it (16 degrees an hour, 0 at 13:00), in quarters of an hour.
+int quarter_hours(float sun_angle) { return int(std::lround((13.0f + sun_angle / 16.0f) * 4.0f)); }
+
+} // namespace
+
+HeadsetMenu::HeadsetMenu(SDL_Renderer* renderer, const DriveOptions& current)
+    : renderer_(renderer), current_(current), chosen_(current) {
+    content_ = fs::path(current.track).parent_path().parent_path().string();
+    for (const std::string& f : folders_in(content_ + "/cars")) {
+        const std::string folder = content_ + "/cars/" + f;
+        cars_.push_back({folder, "", name_of_car(folder)});
+    }
+    for (const std::string& f : folders_in(content_ + "/tracks")) {
+        const std::string folder = content_ + "/tracks/" + f;
+        const std::vector<std::string> layouts = ac::track_layouts(folder);
+        if (layouts.empty()) tracks_.push_back({folder, "", name_of_track(folder, "")});
+        for (const std::string& l : layouts) tracks_.push_back({folder, l, name_of_track(folder, l)});
+    }
+    for (const std::string& f : folders_in(content_ + "/weather"))
+        if (gt3r::host_path_exists(content_ + "/weather/" + f + "/weather.ini")) weathers_.push_back({f, "", name_of_weather(f)});
+    list_skins();
+
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.LogFilename = nullptr;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+    ImGui::StyleColorsDark();
+    ImGuiStyle& style = ImGui::GetStyle();
+    style.ScaleAllSizes(1.6f);
+    style.WindowRounding = 10, style.FrameRounding = 6, style.ScrollbarSize = 26;
+    ImFontConfig font;
+    font.SizePixels = 26;
+    io.Fonts->AddFontDefaultVector(&font);
+    style.FontSizeBase = 26;
+    ImGui_ImplSDLRenderer3_Init(renderer_);
+}
+
+HeadsetMenu::~HeadsetMenu() {
+    ImGui_ImplSDLRenderer3_Shutdown();
+    ImGui::DestroyContext();
+}
+
+std::string HeadsetMenu::name_of_car(const std::string& folder) const {
+    const std::string name = ac::ui_json_name(read_text(folder + "/ui/ui_car.json"));
+    return name.empty() ? fs::path(folder).filename().string() : name;
+}
+
+std::string HeadsetMenu::name_of_track(const std::string& folder, const std::string& layout) const {
+    const std::string ui = folder + "/ui/" + (layout.empty() ? "" : layout + "/") + "ui_track.json";
+    const std::string name = ac::ui_json_name(read_text(ui));
+    if (!name.empty()) return name;
+    return fs::path(folder).filename().string() + (layout.empty() ? "" : " (" + layout + ")");
+}
+
+std::string HeadsetMenu::name_of_weather(const std::string& name) const {
+    const auto n = ac::AcIni::parse(read_text(content_ + "/weather/" + name + "/weather.ini")).get("LAUNCHER", "NAME");
+    return n && !n->empty() ? *n : name;
+}
+
+void HeadsetMenu::list_skins() {
+    if (skins_of_ == chosen_.car) return;
+    skins_of_ = chosen_.car;
+    skins_.clear();
+    for (const std::string& s : folders_in(chosen_.car + "/skins")) skins_.push_back({s, "", s});
+}
+
+HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& pointer, Live& live, const std::string& status,
+                                      bool busy) {
+    ImGuiIO& io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(float(w), float(h));
+    io.DeltaTime = float(std::clamp(dt, 1e-4, 0.1));
+    if (pointer.on) io.AddMousePosEvent(pointer.u * float(w), pointer.v * float(h));
+    else io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+    io.AddMouseButtonEvent(0, pointer.on && pointer.pressed);
+    // The pads (the controllers' own among them): the left stick moves between controls, A presses, B backs out; the
+    // right stick scrolls what the pointer is on.
+    int count = 0;
+    SDL_JoystickID* ids = SDL_GetGamepads(&count);
+    bool pads = false, keys[6] = {};
+    float scroll = 0;
+    for (int i = 0; i < count; ++i) {
+        SDL_Gamepad* p = SDL_GetGamepadFromID(ids[i]);
+        if (!p) continue;
+        pads = true;
+        const auto axis = [&](SDL_GamepadAxis a) { return float(SDL_GetGamepadAxis(p, a)) / 32767.0f; };
+        const float x = axis(SDL_GAMEPAD_AXIS_LEFTX), y = axis(SDL_GAMEPAD_AXIS_LEFTY);
+        keys[0] |= x < -0.6f, keys[1] |= x > 0.6f, keys[2] |= y < -0.6f, keys[3] |= y > 0.6f;
+        keys[4] |= SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_SOUTH);
+        keys[5] |= SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_EAST);
+        const float r = axis(SDL_GAMEPAD_AXIS_RIGHTY);
+        if (std::fabs(r) > std::fabs(scroll)) scroll = r;
+    }
+    SDL_free(ids);
+    if (pads) io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+    else io.BackendFlags &= ~ImGuiBackendFlags_HasGamepad;
+    io.AddKeyEvent(ImGuiKey_GamepadDpadLeft, keys[0]);
+    io.AddKeyEvent(ImGuiKey_GamepadDpadRight, keys[1]);
+    io.AddKeyEvent(ImGuiKey_GamepadDpadUp, keys[2]);
+    io.AddKeyEvent(ImGuiKey_GamepadDpadDown, keys[3]);
+    io.AddKeyEvent(ImGuiKey_GamepadFaceDown, keys[4]);
+    io.AddKeyEvent(ImGuiKey_GamepadFaceRight, keys[5]);
+    if (pointer.on && std::fabs(scroll) > 0.2f) io.AddMouseWheelEvent(0, -scroll * float(io.DeltaTime) * 12.0f);
+
+    ImGui_ImplSDLRenderer3_NewFrame();
+    ImGui::NewFrame();
+    Action action = Action::None;
+    const ImVec2 size(std::min(float(w) - 40, 1200.0f), std::min(float(h) - 40, 660.0f));
+    ImGui::SetNextWindowPos(ImVec2(float(w) * 0.5f, float(h) * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(size, ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.92f);
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                                   ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+                                   ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+    if (ImGui::Begin("open-ac", nullptr, flags)) {
+        auto find = [](const std::vector<Entry>& list, const std::string& folder, const std::string& layout) -> std::string {
+            for (const Entry& e : list)
+                if (e.folder == folder && e.layout == layout) return e.name;
+            return fs::path(folder).filename().string();
+        };
+        const int q = quarter_hours(current_.sun_angle);
+        char now[96];
+        std::snprintf(now, sizeof now, ", %d:%02d", q / 4, q % 4 * 15);
+        ImGui::TextDisabled("Driving");
+        ImGui::SameLine();
+        ImGui::TextUnformatted((find(cars_, current_.car, "") + " at " + find(tracks_, current_.track, current_.layout) + ", " +
+                                find(weathers_, current_.weather, "") + now)
+                                   .c_str());
+        ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - 120);
+        if (ImGui::Button("Close", ImVec2(120, 0))) action = Action::Close;
+        ImGui::Separator();
+
+        const float footer = ImGui::GetFrameHeight() * 1.6f + ImGui::GetStyle().ItemSpacing.y * 3;
+        const float column_h = ImGui::GetContentRegionAvail().y - footer;
+        auto list = [&](const char* id, const std::vector<Entry>& entries, float height, auto selected, auto choose) {
+            ImGui::BeginChild(id, ImVec2(0, height), ImGuiChildFlags_Borders);
+            if (entries.empty()) ImGui::TextDisabled("none here");
+            for (size_t i = 0; i < entries.size(); ++i) {
+                const Entry& e = entries[i];
+                const bool on = selected(e);
+                ImGui::PushID(int(i));
+                if (ImGui::Selectable(e.name.c_str(), on)) choose(e);
+                if (on && scroll_to_) ImGui::SetScrollHereY(0.3f);
+                ImGui::PopID();
+            }
+            ImGui::EndChild();
+        };
+        if (ImGui::BeginTable("choices", 4, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerV, ImVec2(0, column_h))) {
+            ImGui::TableSetupColumn("car", ImGuiTableColumnFlags_WidthStretch, 1.45f);
+            ImGui::TableSetupColumn("track", ImGuiTableColumnFlags_WidthStretch, 1.45f);
+            ImGui::TableSetupColumn("weather", ImGuiTableColumnFlags_WidthStretch, 0.8f);
+            ImGui::TableSetupColumn("options", ImGuiTableColumnFlags_WidthStretch, 1.12f);
+            ImGui::TableNextColumn();
+            ImGui::TextDisabled("Car");
+            const float combo_h = ImGui::GetFrameHeightWithSpacing();
+            list("cars", cars_, column_h - ImGui::GetFrameHeightWithSpacing() - (skins_.size() > 1 ? combo_h : 0),
+                 [&](const Entry& e) { return e.folder == chosen_.car; },
+                 [&](const Entry& e) { chosen_.car = e.folder, chosen_.skin.clear(); });
+            list_skins();
+            if (skins_.size() > 1) {
+                ImGui::SetNextItemWidth(-1);
+                const std::string shown = chosen_.skin.empty() ? skins_.front().name : chosen_.skin;
+                if (ImGui::BeginCombo("##skin", shown.c_str())) {
+                    for (const Entry& s : skins_)
+                        if (ImGui::Selectable(s.name.c_str(), s.folder == shown)) chosen_.skin = s.folder;
+                    ImGui::EndCombo();
+                }
+            }
+
+            ImGui::TableNextColumn();
+            ImGui::TextDisabled("Track");
+            list("tracks", tracks_, column_h - ImGui::GetFrameHeightWithSpacing(),
+                 [&](const Entry& e) {
+                     // An empty layout is the track's first.
+                     const std::string layout = chosen_.layout.empty() ? ac::track_layouts(e.folder).empty() ? "" : ac::track_layouts(e.folder).front() : chosen_.layout;
+                     return e.folder == chosen_.track && e.layout == layout;
+                 },
+                 [&](const Entry& e) { chosen_.track = e.folder, chosen_.layout = e.layout; });
+
+            ImGui::TableNextColumn();
+            ImGui::TextDisabled("Weather");
+            list("weathers", weathers_, column_h - ImGui::GetFrameHeightWithSpacing(),
+                 [&](const Entry& e) { return e.folder == chosen_.weather; }, [&](const Entry& e) { chosen_.weather = e.folder; });
+
+            ImGui::TableNextColumn();
+            ImGui::TextDisabled("Time of day");
+            int t = std::clamp(quarter_hours(chosen_.sun_angle), 8 * 4, 18 * 4);
+            char label[32];
+            std::snprintf(label, sizeof label, "%d:%02d", t / 4, t % 4 * 15);
+            ImGui::SetNextItemWidth(-1);
+            if (ImGui::SliderInt("##time", &t, 8 * 4, 18 * 4, label)) chosen_.sun_angle = ac::sun_angle_at(float(t) / 4.0f);
+            ImGui::Spacing();
+            ImGui::TextDisabled("Lighting");
+            if (ImGui::RadioButton("As AC draws", !chosen_.linear_lighting)) chosen_.linear_lighting = false;
+            if (ImGui::RadioButton("Linear light", chosen_.linear_lighting)) chosen_.linear_lighting = true;
+            ImGui::Spacing();
+            ImGui::Separator();
+            ImGui::TextDisabled("Now");
+            ImGui::Checkbox("Debug HUD", &live.numbers);
+            ImGui::SetItemTooltip("Speed, gear, rpm and frame times over the dashboard");
+            ImGui::TextUnformatted("Wheel turn");
+            ImGui::SetNextItemWidth(-1);
+            ImGui::SliderInt("##wheel", &live.wheel_degrees, 90, 900, "%d\xC2\xB0", ImGuiSliderFlags_AlwaysClamp);
+            if (live.refresh_rates.size() > 1) {
+                ImGui::TextUnformatted("Refresh");
+                for (size_t i = 0; i < live.refresh_rates.size(); ++i) {
+                    const int hz = int(std::lround(live.refresh_rates[i]));
+                    char name[16];
+                    std::snprintf(name, sizeof name, "%d Hz", hz);
+                    if (i % 2) ImGui::SameLine();
+                    if (ImGui::RadioButton(name, live.refresh_hz == hz)) live.refresh_hz = hz;
+                }
+            }
+            ImGui::EndTable();
+        }
+        scroll_to_ = false;
+
+        ImGui::Separator();
+        const bool changed = chosen_.car != current_.car || chosen_.skin != current_.skin || chosen_.track != current_.track ||
+                             chosen_.layout != current_.layout || chosen_.weather != current_.weather ||
+                             chosen_.sun_angle != current_.sun_angle || chosen_.linear_lighting != current_.linear_lighting;
+        const ImVec2 button(220, ImGui::GetFrameHeight() * 1.6f);
+        ImGui::BeginDisabled(busy);
+        if (changed) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.48f, 0.30f, 1.0f));
+        if (ImGui::Button("Restart", button)) action = Action::Restart;
+        if (changed) ImGui::PopStyleColor();
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Reset car", button)) action = Action::ResetCar;
+        ImGui::SameLine();
+        if (ImGui::Button("Recenter", button)) action = Action::Recenter;
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        if (!status.empty()) ImGui::TextUnformatted(status.c_str());
+        else if (changed) ImGui::TextDisabled("Restart to drive these");
+    }
+    ImGui::End();
+    ImGui::Render();
+    ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer_);
+    if (action == Action::Close) scroll_to_ = true;
+    return action;
+}
+
+} // namespace openac::app

@@ -43,6 +43,7 @@
 
 #include "drive.h"
 #include "headset.h"
+#include "headset_menu.h"
 #include "scene_view.h"
 
 #include "base/app_identity.h"
@@ -172,7 +173,83 @@ std::vector<std::string> android_arguments() {
     }
     return {"open-ac", "--xr", "--track", track, "--car", car, "--max-picture", "2048"};
 }
+
+// The drive the headset's settings panel started, into args.txt for the next start: its lines but those that choose a
+// drive (each with its value), then the chosen drive's.
+static void remember_drive(const openac::app::DriveOptions& d) {
+    const char* ext = SDL_GetAndroidExternalStoragePath();
+    const std::string file = std::string(ext ? ext : ".") + "/args.txt";
+    std::vector<std::string> lines;
+    if (const auto text = gt3r::read_host_file(file)) {
+        std::string line;
+        for (const gt3r::u8 c : *text) {
+            if (c == '\n' || c == '\r') {
+                if (!line.empty()) lines.push_back(line);
+                line.clear();
+            } else {
+                line += char(c);
+            }
+        }
+        if (!line.empty()) lines.push_back(line);
+    } else {
+        lines = {"--xr", "--max-picture", "2048"};
+    }
+    static const char* const drive_keys[] = {"--track", "--layout", "--car", "--skin", "--weather", "--time", "--sun-angle", "--lighting"};
+    std::vector<std::string> out;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        if (std::find(std::begin(drive_keys), std::end(drive_keys), lines[i]) != std::end(drive_keys)) {
+            ++i; // and its value
+            continue;
+        }
+        out.push_back(lines[i]);
+    }
+    auto add = [&](const char* key, const std::string& value) {
+        if (!value.empty()) out.push_back(key), out.push_back(value);
+    };
+    add("--track", d.track), add("--layout", d.layout), add("--car", d.car), add("--skin", d.skin), add("--weather", d.weather);
+    char angle[32];
+    std::snprintf(angle, sizeof angle, "%g", double(d.sun_angle));
+    add("--sun-angle", angle);
+    if (d.linear_lighting) add("--lighting", "linear");
+    std::string text;
+    for (const std::string& l : out) text += l + "\n";
+    if (!gt3r::write_host_file(file, gt3r::ByteSpan(reinterpret_cast<const gt3r::u8*>(text.data()), text.size())))
+        std::fprintf(stderr, "%s cannot be written\n", file.c_str());
+}
 #endif
+
+// --menu-shot: the headset's settings panel, open on the drive's choices, over grey into a PNG (the canvas's size).
+static int menu_shot(const openac::app::DriveOptions& d, const std::string& out) {
+    const int w = 1280, h = 720;
+    SDL_Surface* surface = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBA32);
+    SDL_Renderer* r = surface ? SDL_CreateSoftwareRenderer(surface) : nullptr;
+    if (!r) {
+        std::fprintf(stderr, "no software renderer: %s\n", SDL_GetError());
+        return 1;
+    }
+    {
+        openac::app::HeadsetMenu menu(r, d);
+        openac::app::HeadsetMenu::Live live;
+        live.refresh_hz = 72, live.refresh_rates = {72, 80, 90, 120};
+        for (int i = 0; i < 3; ++i) { // (the first frames lay it out)
+            SDL_SetRenderDrawColor(r, 90, 100, 110, 255);
+            SDL_RenderClear(r);
+            menu.draw(w, h, 1.0 / 72, {}, live, "", false);
+            SDL_RenderPresent(r);
+        }
+    }
+    SDL_DestroyRenderer(r);
+    std::vector<gt3r::u32> px(size_t(w * h));
+    for (int y = 0; y < h; ++y)
+        std::memcpy(&px[size_t(y * w)], static_cast<const gt3r::u8*>(surface->pixels) + y * surface->pitch, size_t(w) * 4);
+    SDL_DestroySurface(surface);
+    if (!gt3r::write_host_file(out, gt3r::encode_png(gt3r::u32(w), gt3r::u32(h), px))) {
+        std::fprintf(stderr, "%s cannot be written\n", out.c_str());
+        return 1;
+    }
+    std::printf("the panel written to %s\n", out.c_str());
+    return 0;
+}
 
 // --bank: the bank's samples, and the events GUIDs.txt names that the bank holds.
 // Each event's parameters, its instruments along them and, given values ("rpms=6000,throttle=1"), what sounds.
@@ -334,7 +411,7 @@ int main(int argc, char** argv) {
     argv = android_argv.data();
     for (int i = 1; i < argc; ++i) std::printf("%s%s", argv[i], i + 1 < argc ? " " : "\n");
 #endif
-    std::string path, shot, unpack_to;
+    std::string path, shot, unpack_to, menu_shot_out;
     int shot_frame = 60;
     bool xr = false, nodes = false;
     std::string bank_path, bank_values, sweep_car, sweep_out;
@@ -379,6 +456,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-shadows") scene.shadows = headset.shadows = false;
         else if (a == "--reflection-size" && i + 1 < argc) scene.reflection_size = headset.reflection_size = std::clamp(std::atoi(argv[++i]), 0, 1024);
         else if (a == "--shot" && i + 1 < argc) shot = argv[++i];
+        else if (a == "--menu-shot" && i + 1 < argc) menu_shot_out = argv[++i];
         else if (a == "--shot-frame" && i + 1 < argc) shot_frame = std::atoi(argv[++i]);
         else if (a == "--unpack" && i + 1 < argc) unpack_to = argv[++i];
         else if (a == "--nodes") nodes = true;
@@ -400,17 +478,21 @@ int main(int argc, char** argv) {
         scene.shot = shot;
         scene.shot_frame = shot_frame;
         if (!scene.car.empty() || !path.empty()) scene.car = scene.car.empty() ? path : scene.car;
-        if (!xr) return openac::app::run_scene(scene);
         openac::app::DriveOptions d;
         d.track = scene.track, d.layout = scene.layout, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide;
         d.weather = scene.weather, d.sun_angle = scene.sun_angle, d.linear_lighting = scene.linear_lighting;
         d.max_picture = max_picture;
+        if (!menu_shot_out.empty()) return menu_shot(d, menu_shot_out);
+        if (!xr) return openac::app::run_scene(scene);
         std::unique_ptr<openac::app::Drive> drive = openac::app::Drive::load(d);
         if (!drive) return 1;
         headset.shot = shot;
         headset.shot_frame = shot_frame;
         headset.throttle = scene.throttle, headset.steer = scene.steer;
-        return openac::app::run_headset_drive(*drive, headset);
+#if defined(SDL_PLATFORM_ANDROID)
+        headset.remember = remember_drive;
+#endif
+        return openac::app::run_headset_drive(std::move(drive), d, headset);
     }
     if (!bank_path.empty()) return list_bank(bank_path, bank_values);
     if (!sweep_car.empty()) return sound_sweep(sweep_car, sweep_out, sweep_top, hold_rpm, hold_throttle);

@@ -38,4 +38,8 @@ float lut_at(const std::vector<std::pair<float, float>>& lut, float x);
 // The number at the start of a value ("230 hp" -> 230); none without one.
 std::optional<float> leading_number(std::string_view s);
 
+// The "name" in a ui_*.json (ui_car.json, ui_track.json: the first "name" key, at any depth), its escapes read (\uXXXX
+// as UTF-8, a line break as a space); empty when it has none.
+std::string ui_json_name(std::string_view json);
+
 } // namespace openac::ac

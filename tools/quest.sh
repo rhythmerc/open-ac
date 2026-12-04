@@ -2,7 +2,8 @@
 # The Quest app on a headset over adb (android/README.md).
 #   tools/quest.sh install                          the debug APK (android/app/build/outputs/apk/debug/app-debug.apk)
 #   tools/quest.sh push <assettocorsa> <car> <track>  a car and a track of your install (and its surfaces.ini,
-#                                                   weathers, fonts, common sound bank and sound levels) to the app
+#                                                   weathers, cloud pictures, fonts, common sound bank and sound
+#                                                   levels) to the app
 #   tools/quest.sh run [arguments...]               starts the app: with arguments, they go to its args.txt; without,
 #                                                   args.txt is removed (the first car on the first track)
 #   tools/quest.sh log                              the app's open-ac.log, then its frame times from logcat
@@ -23,6 +24,7 @@ push)
   adb shell rm -rf "$tmp"
   adb shell mkdir -p "$tmp/cars" "$tmp/tracks" "$DIR/assettocorsa/content/cars" "$DIR/assettocorsa/content/tracks" \
     "$DIR/assettocorsa/content/weather" "$DIR/assettocorsa/content/fonts" "$DIR/assettocorsa/content/sfx" \
+    "$DIR/assettocorsa/content/texture/clouds" \
     "$DIR/assettocorsa/system/data" "$DIR/assettocorsa/cfg"
   adb push "$ac/system/data/surfaces.ini" "$tmp/"
   adb push "$ac/cfg/audio.ini" "$tmp/"
@@ -32,6 +34,8 @@ push)
   adb push "$ac/content/cars/$3" "$tmp/cars/"
   adb push "$ac/content/tracks/$4" "$tmp/tracks/"
   adb push "$ac/content/weather" "$tmp/"
+  adb shell mkdir -p "$tmp/clouds"
+  for f in "$ac"/content/texture/clouds/cloud*C.dds; do [ -f "$f" ] && adb push "$f" "$tmp/clouds/"; done
   adb shell "rm -rf '$DIR/assettocorsa/content/cars/$3' '$DIR/assettocorsa/content/tracks/$4' &&
     cp '$tmp/surfaces.ini' '$DIR/assettocorsa/system/data/' &&
     cp '$tmp/audio.ini' '$DIR/assettocorsa/cfg/' &&
@@ -39,7 +43,8 @@ push)
     cp -r '$tmp/fonts/.' '$DIR/assettocorsa/content/fonts/' &&
     cp -r '$tmp/cars/$3' '$DIR/assettocorsa/content/cars/' &&
     cp -r '$tmp/tracks/$4' '$DIR/assettocorsa/content/tracks/' &&
-    cp -r '$tmp/weather/.' '$DIR/assettocorsa/content/weather/' && rm -rf '$tmp'"
+    cp -r '$tmp/weather/.' '$DIR/assettocorsa/content/weather/' &&
+    cp -r '$tmp/clouds/.' '$DIR/assettocorsa/content/texture/clouds/' && rm -rf '$tmp'"
   ;;
 run)
   shift

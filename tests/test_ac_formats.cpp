@@ -188,6 +188,13 @@ TEST(ac_pack_layout) {
     CHECK(cut);
 }
 
+TEST(ac_ui_json_name) {
+    CHECK(ac::ui_json_name("{\n  \"name\": \"Abarth 500 EsseEsse\",\n  \"brand\": \"Abarth\"\n}") == "Abarth 500 EsseEsse");
+    CHECK(ac::ui_json_name("{\"name\" :\"N\\u00fcrburgring \\\"GP\\\"\"}") == "N\xc3\xbcrburgring \"GP\"");
+    CHECK(ac::ui_json_name("{\"description\": \"no name\"}").empty());
+    CHECK(ac::ui_json_name("{\"name\": \"cut").empty());
+}
+
 TEST(ac_text_files) {
     const ac::AcIni ini = ac::AcIni::parse("\xEF\xBB\xBF[header]\nVERSION=2\n[Traction]\nTYPE=AWD \t\t; four wheels\n"
                                            "[GEARS]\n  GEAR_1 = 3.1 // first\nPOS=1.5, -0.2 ,3\n[WING_0]\n[WING_1]\n");

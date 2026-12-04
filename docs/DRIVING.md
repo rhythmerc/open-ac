@@ -13,6 +13,7 @@ Q/E down and up, the mouse held to look, Shift faster). The keys drive unless th
 | Reverse (toggle; taken when slow) | R | B (right face button) | B |
 | Back to the grid spot | Backspace | Y (top face button) | Y |
 | The seat recentered on the head | | X, left stick click | X, left stick click |
+| The settings panel (headset; pauses) | | | left controller's menu button |
 
 The gearbox and clutch are automatic. The window's title shows the speed, the gear, the rpm and the clutch. The
 steering wheel in the car turns with the steering, by the car's `STEER_LOCK` each way at full lock.
@@ -42,7 +43,19 @@ head's own movement on top of it, centered on the head when the drive starts. Th
 half `--wheel-degrees` (90 to 900, 360 by default: 180 degrees each way) is the car's full lock, and the wheel in the
 car turns as far as the hands do, stopping where they pass that range (and from there back to straight when they let
 go). The stick turns it by the car's own lock (`STEER_LOCK` each way). A panel over the dashboard shows the speed,
-gear, rpm and clutch, and the frame rate and times (`--no-hud` leaves it out).
+gear, rpm and clutch, and the frame rate and times (the debug HUD; `--no-hud` leaves it out).
+
+The left controller's menu button opens the settings panel (and closes it); the drive is paused while it shows. The
+right controller points at it and its trigger clicks (A too, while pointing); its stick scrolls the lists. The left
+stick and A also move between and press its controls.
+- The car and its skin, the track and its layout, the weather, the time of day (8:00 to 18:00) and the lighting (as
+  AC draws, or linear light), from what is in the content folder beside the track. Restart reads that drive while the
+  one before stays in view, then drives it from its start; the Quest app writes it into `args.txt`, for the next start.
+- At once: the debug HUD on or off, the motion wheel's turn (`--wheel-degrees`) and the display's refresh.
+- Reset car (as Y), Recenter (as X).
+
+`--menu-shot <png>` (with `--track` and `--car`; any build) draws the panel, open on that drive, into a picture of its
+canvas's size, without a headset.
 
 The headset's picture: `--msaa 1|2|4|8` (2 by default), `--eye-scale 0.7..1.3` of its recommended size, `--refresh`,
 `--foveation 0..3` (fewer pixels shaded towards the edges, where the headset has it) and `--space-warp` (frames at half
