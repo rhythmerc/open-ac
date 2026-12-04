@@ -297,6 +297,14 @@ void ForwardRenderer::create_reflection_resources(SDL_GPUShader* vs, SDL_GPUShad
     }
 }
 
+float ForwardRenderer::output_power(const Lighting& light, bool cube) const {
+    // The reflection map keeps the colours as lit. A target that encodes sRGB itself takes linear light: display-space
+    // colours are decoded for it, linear ones written as they are; a plain target takes them encoded.
+    if (cube) return 1.0f;
+    if (light.linear) return target_.srgb ? 1.0f : 1.0f / 2.2f;
+    return target_.srgb ? 2.2f : 1.0f;
+}
+
 void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light,
                                SDL_GPUGraphicsPipeline* pipeline, bool cube) {
     if (!pipeline) return;
@@ -314,7 +322,7 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     fu.sun[0] = sun.x, fu.sun[1] = sun.y, fu.sun[2] = sun.z;
     const gr::Vec3 sc = light.sun_color * light.sun_strength;
     fu.sun_color[0] = sc.x, fu.sun_color[1] = sc.y, fu.sun_color[2] = sc.z;
-    fu.target[0] = !cube && target_.srgb ? 1.0f : 0.0f;
+    fu.target[0] = output_power(light, cube);
     SDL_BindGPUGraphicsPipeline(pass, pipeline);
     SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
     SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
@@ -793,9 +801,10 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.material[3] = m.valid ? m.shininess : 1.0f;
         fu.emission[0] = m.emission[0], fu.emission[1] = m.emission[1], fu.emission[2] = m.emission[2];
         fu.emission[3] = (p.flags & gt3r::scene::kAlphaTest) ? (p.alpha_ref >= 0 ? p.alpha_ref : 0.5f) : -1.0f;
-        fu.target[0] = !cube && target_.srgb ? 1.0f : 0.0f;
+        fu.target[0] = output_power(light, cube);
         fu.target[1] = blend ? 1.0f : 0.0f;
         fu.target[2] = !cube && target_.samples != SDL_GPU_SAMPLECOUNT_1 ? 1.0f : 0.0f;
+        fu.target[3] = light.linear ? 1.0f : 0.0f;
         fu.layers[0] = !surface ? 0.0f : surface->mask >= 0 ? 2.0f : 1.0f;
         fu.layers[1] = surface ? surface->gain : 1.0f;
         fu.layers[2] = m.valid && m.diffuse[0] <= 0 && m.ambient[0] > 0 ? 1.0f : 0.0f;

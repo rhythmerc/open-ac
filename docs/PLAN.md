@@ -132,7 +132,9 @@ decides.
 (`--time 10:00` by default, or `--sun-angle` as `race.ini` has it) and the track's `lighting.ini`. The sky is drawn after the opaque meshes,
 only where none was (the far depth), before the blended ones. Materials with a fresnel reflection (glass, paint,
 chrome; not the ground's, which shows none in AC's picture) reflect the reflection map. Everything is lit in display
-space, as AC draws with its post-processing off (docs/formats/assetto_corsa.md "Light").
+space, as AC draws with its post-processing off (docs/formats/assetto_corsa.md "Light"). `--lighting linear` lights
+in linear light instead: smoother falloff, blending and edges, its sun and ambient rebalanced to come closest to AC's
+picture.
 
 **The reflection map.** A cube of the track around the car (`--reflection-size`, 128 pixels a side by default, 0 for
 the sky alone), centered on the car, holding the colours as drawn. It is drawn with the track's opaque and

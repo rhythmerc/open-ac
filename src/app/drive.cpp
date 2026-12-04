@@ -514,6 +514,17 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
             std::printf("no weather %s: a plain sky\n", folder.c_str());
         }
     }
+    if (opt.linear_lighting) {
+        // The weather's colours are AC's, for lighting in display space. In linear light the sky's and the fog's are
+        // decoded (they show as in display space), and the sun and the ambient light rebalanced: scaled so the result
+        // comes closest to AC's picture (fitted on the Nordschleife's grid, docs/formats/assetto_corsa.md "Light").
+        constexpr float kSun = 1.56f, kAmbient = 0.15f;
+        render::Lighting& lt = d->light_;
+        auto decode = [](gr::Vec3 c) { return gr::Vec3{std::pow(c.x, 2.2f), std::pow(c.y, 2.2f), std::pow(c.z, 2.2f)}; };
+        lt.linear = true;
+        lt.sun_strength *= kSun, lt.ambient = lt.ambient * kAmbient;
+        lt.horizon = decode(lt.horizon), lt.overhead = decode(lt.overhead), lt.fog = decode(lt.fog);
+    }
     return d;
 }
 

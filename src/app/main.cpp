@@ -18,6 +18,7 @@
 //            [--cockpit]                                 start in the car (C: chase, in the car, free)
 //            [--weather 3_clear]                         the light and sky of content/weather/<name>
 //            [--time 10:00 | --sun-angle -48]            the time of day (8:00 to 18:00), or race.ini's SUN_ANGLE
+//            [--lighting display | linear]               lit as AC draws (display space), or in linear light
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time; --shot writes both eyes
 //   open-ac --track <track folder> --car <car folder> --xr   the drive in a VR headset, from the driver's seat;
@@ -359,6 +360,7 @@ int main(int argc, char** argv) {
             std::sscanf(argv[++i], "%d:%d", &hh, &mm);
             scene.sun_angle = openac::ac::sun_angle_at(float(hh) + float(mm) / 60.0f);
         } else if (a == "--sun-angle" && i + 1 < argc) scene.sun_angle = float(std::atof(argv[++i]));
+        else if (a == "--lighting" && i + 1 < argc) scene.linear_lighting = std::string(argv[++i]) == "linear";
         else if (a == "--throttle" && i + 1 < argc) scene.throttle = std::atof(argv[++i]);
         else if (a == "--steer" && i + 1 < argc) scene.steer = std::atof(argv[++i]);
         else if (a == "--report" && i + 1 < argc) scene.report = std::atof(argv[++i]);
@@ -401,7 +403,7 @@ int main(int argc, char** argv) {
         if (!xr) return openac::app::run_scene(scene);
         openac::app::DriveOptions d;
         d.track = scene.track, d.layout = scene.layout, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide;
-        d.weather = scene.weather, d.sun_angle = scene.sun_angle;
+        d.weather = scene.weather, d.sun_angle = scene.sun_angle, d.linear_lighting = scene.linear_lighting;
         d.max_picture = max_picture;
         std::unique_ptr<openac::app::Drive> drive = openac::app::Drive::load(d);
         if (!drive) return 1;

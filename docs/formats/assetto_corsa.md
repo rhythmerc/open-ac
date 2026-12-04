@@ -138,7 +138,9 @@ out, patches 0 .. 255:
 
 Lit in linear light (the pictures decoded, the result encoded), shaded surfaces come out several times too bright
 and sunlit ones too dark. Magione's road from the X-Bow agrees. With post-processing on, its auto exposure and tone
-curve change the whole picture. ❓ Two walls beside the car on its left, the Nordschleife's concrete above the
+curve change the whole picture. In linear light (`--lighting linear`) the same patches come closest to AC's with the
+weather's sun times 1.56 and its ambient times 0.15 (the sky's and the fog's colours decoded): 12.5 levels from AC's
+on average, against 20.7 with them as they are. ❓ Two walls beside the car on its left, the Nordschleife's concrete above the
 guardrail and Magione's pit wall, come out near white in ours and grey in AC's picture; not explained yet.
 
 ✔ On the stock track checked (Magione, 959 meshes), by shader: `ksPerPixel` 489 meshes, `ksPerPixelMultiMap` 136, `ksGrass`

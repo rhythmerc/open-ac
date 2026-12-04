@@ -19,6 +19,7 @@ struct SceneOptions {
     float glide = 0; // DriveOptions::glide
     std::string weather = "3_clear"; // DriveOptions::weather
     float sun_angle = -48;           // DriveOptions::sun_angle
+    bool linear_lighting = false;    // DriveOptions::linear_lighting
     int msaa = 4;
     int anisotropy = 4; // anisotropic texture filtering: 1 (off), 2, 4, 8 or 16
     bool shadows = true; // the sun's shadows

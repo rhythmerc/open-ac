@@ -20,7 +20,8 @@
 // middle (draw_reflection), stored as drawn; until it is drawn, the sky alone.
 //
 // Colours are lit in display space, as AC draws without its post-processing: the pictures' values as stored, the lit
-// colour written as it is (Target::srgb: raised to the power 2.2 first, which the target's encoding takes back).
+// colour written as it is (Target::srgb: raised to the power 2.2 first, which the target's encoding takes back); or,
+// with Lighting::linear, in linear light.
 
 #include "openac/render/surface.h"
 
@@ -53,6 +54,9 @@ struct Lighting {
     gr::Vec3 horizon{0.55f, 0.65f, 0.8f}, overhead{0.15f, 0.3f, 0.6f}; // the sky's colours (shaders/sky.glsl)
     gr::Vec3 fog{0.6f, 0.7f, 0.85f};
     float fog_blend = 0, fog_distance = 1; // the fog's share towards fog_distance metres away and beyond (0: none)
+    // Lit in linear light: the pictures decoded first (to the power 2.2), the result encoded for the target, the
+    // colours above taken as linear. Else in display space (the pictures' values as stored, the result as it is).
+    bool linear = false;
 };
 
 struct ShadowOptions {
@@ -189,6 +193,7 @@ private:
     SDL_GPUGraphicsPipeline* cutout_ = nullptr;  // depth written; alpha test by the uniforms
     SDL_GPUGraphicsPipeline* blended_ = nullptr; // alpha blended, depth tested, not written
     SDL_GPUGraphicsPipeline* sky_ = nullptr;     // at the far depth, depth tested, not written
+    float output_power(const Lighting& light, bool cube) const; // what the lit colour is raised to as it is written
     void draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light,
                   SDL_GPUGraphicsPipeline* pipeline, bool cube);
     // The reflection map: a cube (and a 1 x 1 one bound while drawing it), its depth, its pipelines (opaque, cutout,

@@ -9,7 +9,8 @@
 // then the fog towards the fog's colour with the distance. An opaque mesh writes alpha 1: its picture's alpha is a
 // mask for other uses (a car's paint keeps its reflection weight there). Lit in display space, as AC draws without its
 // post-processing: the pictures' values as stored, the result written as it is (raised to the power 2.2 for a target
-// that encodes sRGB itself, which takes it back). CUTOUT: alpha-tested and blended meshes, whose pixels at or below the
+// that encodes sRGB itself, which takes it back); or in linear light (the pictures decoded, the result encoded for the
+// target). CUTOUT: alpha-tested and blended meshes, whose pixels at or below the
 // threshold are discarded; opaque meshes are drawn without it, so the GPU can reject hidden pixels before shading them. Colours and lighting are worked in half
 // precision (mediump: twice as fast on mobile GPUs); positions, texture coordinates and the shadow maps' in full.
 
@@ -35,8 +36,9 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 ambient;  // rgb: the ambient light
     vec4 material; // x ambient, y diffuse, z specular weights; w specular exponent
     vec4 emission; // rgb: emitted light; w: alpha test threshold (< 0: none)
-    vec4 target;   // x: 1 when the target encodes sRGB itself; y: 1 when the mesh is blended (else its alpha is a mask);
-                   // z: 1 when the target has several samples and an alpha-tested mesh's alpha is its pixels' cover
+    vec4 target;   // x: the power the lit colour is raised to as it is written; y: 1 when the mesh is blended (else its
+                   // alpha is a mask); z: 1 when the target has several samples and an alpha-tested mesh's alpha is its
+                   // pixels' cover; w: 1 when lit in linear light (the picture decoded)
     vec4 layers;   // x: 0 the texture alone, 1 times detail r at the UVs times scale.x, 2 times the four details weighed by
                    // the mask, each at the model's x and z (metres) times its scale, their alpha the specular's weight;
                    // y: gain; z: 1 when the material is lit by the ambient light alone (ksDiffuse 0: a display's
@@ -162,7 +164,7 @@ void main() {
         c.rgb *= mix(d.rgb, vec3(1.0), x) * layers.y;
         shine *= x * x * y1 * y1 - x * y * y1 + y;
     }
-    const mediump vec3 base = c.rgb;
+    const mediump vec3 base = target.w > 0.5 ? pow(max(c.rgb, vec3(0.0)), vec3(2.2)) : c.rgb;
     mediump vec3 n = normalize(v_normal);
     mediump vec3 v = normalize(v_to_eye);
     mediump float lambert = max(dot(n, sun.xyz), 0.0);
@@ -188,6 +190,6 @@ void main() {
                                        : sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sun_color.rgb * sun.w));
     }
     if (horizon.w > 0.0) lit = mix(lit, fog.rgb, horizon.w * (1.0 - exp(-length(v_to_eye) / overhead.w)));
-    if (target.x > 0.5) lit = pow(max(lit, vec3(0.0)), vec3(2.2));
+    if (target.x != 1.0) lit = pow(max(lit, vec3(0.0)), vec3(target.x));
     o_color = vec4(lit, target.y > 0.5 ? c.a : cover);
 }
