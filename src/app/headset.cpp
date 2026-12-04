@@ -8,6 +8,7 @@
 #include "drive_input.h"
 #include "headset_menu.h"
 #include "openac/render/forward.h"
+#include "openac/render/surface.h"
 
 #include "base/file.h"
 #include "formats/png_writer.h"
@@ -146,6 +147,38 @@ struct ModelScene : HeadsetScene {
     gr::Mat4 world_from_seated() const override { return seat; }
 };
 
+// The pointer's beam: a thin square tube 1 m long from the origin along -z, glowing (its own light only).
+gt3r::scene::Model beam_model() {
+    gt3r::scene::Model m;
+    m.name = "pointer beam";
+    gt3r::scene::Mesh mesh;
+    const float r = 0.0015f;
+    const float corners[4][2] = {{-r, -r}, {r, -r}, {r, r}, {-r, r}};
+    for (int side = 0; side < 4; ++side) {
+        const float* a = corners[side];
+        const float* b = corners[(side + 1) % 4];
+        const float nx = a[0] + b[0], ny = a[1] + b[1];
+        const gt3r::u32 base = gt3r::u32(mesh.vertices.size());
+        for (const float z : {0.0f, -1.0f})
+            for (const float* c : {a, b}) {
+                gt3r::scene::Vertex v;
+                v.pos[0] = c[0], v.pos[1] = c[1], v.pos[2] = z;
+                v.normal[0] = nx / (2 * r), v.normal[1] = ny / (2 * r);
+                mesh.vertices.push_back(v);
+            }
+        for (const gt3r::u32 i : {0u, 2u, 1u, 1u, 2u, 3u}) mesh.indices.push_back(base + i);
+    }
+    gt3r::scene::Primitive prim;
+    prim.index_count = gt3r::u32(mesh.indices.size());
+    prim.material.valid = true;
+    for (int i = 0; i < 3; ++i) prim.material.ambient[i] = prim.material.diffuse[i] = 0;
+    prim.material.emission[0] = 0.55f, prim.material.emission[1] = 0.85f, prim.material.emission[2] = 1.0f;
+    mesh.primitives.push_back(prim);
+    m.meshes.push_back(std::move(mesh));
+    m.compute_bounds();
+    return m;
+}
+
 // The drive from the driver's seat, and the settings panel (the left controller's menu button), which pauses it.
 struct DriveScene : HeadsetScene {
     std::unique_ptr<Drive> drive;
@@ -161,6 +194,11 @@ struct DriveScene : HeadsetScene {
     std::atomic<bool> loaded{false};
     std::unique_ptr<Drive> next;
     DriveOptions next_options;
+    // The right controller's beam while the panel shows: to where it meets the panel, else 2 m.
+    std::unique_ptr<gr::GpuModel> beam;
+    std::vector<render::MeshSurface> beam_surfaces{render::MeshSurface{}};
+    std::vector<render::ForwardRenderer::Item> with_beam;
+    bool beam_on = false;
 
     DriveScene(std::unique_ptr<Drive> d, const DriveOptions& o, const HeadsetOptions& h)
         : drive(std::move(d)), current(o), opt(h), numbers(h.hud), wheel_degrees(h.wheel_degrees) {}
@@ -168,8 +206,13 @@ struct DriveScene : HeadsetScene {
         if (loader.joinable()) loader.join();
     }
     bool loading() const { return loader.joinable(); }
-    bool upload(gr::GpuContext& gpu) override { return drive->upload(gpu); }
+    bool upload(gr::GpuContext& gpu) override {
+        beam_surfaces[0].casts_shadows = false;
+        beam = std::make_unique<gr::GpuModel>(gpu, beam_model());
+        return drive->upload(gpu);
+    }
     void release() override {
+        with_beam.clear(), beam_on = false, beam.reset();
         drive->release_gpu();
         drive->stop_sound(), sound_started = false; // started again by the next update
         menu.reset();
@@ -186,6 +229,10 @@ struct DriveScene : HeadsetScene {
         if (a == DriveInput::Recenter) s.recenter();
     }
     void update(double dt, const gt3r::xr::Session& session) override {
+        step(dt, session);
+        place_beam(session);
+    }
+    void step(double dt, const gt3r::xr::Session& session) {
         // Paused while the panel shows or a drive is read.
         if (!menu_open && !loading()) {
             sim::Controls c = input.controls(dt, true);
@@ -206,8 +253,34 @@ struct DriveScene : HeadsetScene {
         }
         drive->update_sound({at, gr::normalize(right)}, true);
     }
+    // The beam's place this frame (after update: the seat has moved).
+    void place_beam(const gt3r::xr::Session& session) {
+        beam_on = false;
+        gt3r::xr::Pose aim;
+        if (!menu_open || !beam || !session.aim(1, aim)) return;
+        float length = 2.0f, u = 0, v = 0;
+        bool pressed = false;
+        if (session.pointer(u, v, pressed)) {
+            // Where it meets the panel (xr::Session's panel: `hud_drop` below the eyes, `hud_distance` ahead, tilted
+            // to face them).
+            const gt3r::xr::Settings& s = session.settings();
+            const float w = s.hud_width, h = w * float(session.canvas_height()) / float(session.canvas_width());
+            const float tilt = -std::atan2(s.hud_drop, s.hud_distance);
+            const gr::Vec3 hit = gr::Vec3{0, -s.hud_drop, -s.hud_distance} + gr::Vec3{1, 0, 0} * ((u - 0.5f) * w) +
+                                 gr::Vec3{0, std::cos(tilt), std::sin(tilt)} * ((0.5f - v) * h);
+            length = gr::length(hit - aim.pos);
+        }
+        with_beam = drive->items();
+        render::ForwardRenderer::Item b;
+        b.model = beam.get();
+        b.placement = world_from_seated() * aim.matrix() * gr::scale({1, 1, length});
+        b.surfaces = &beam_surfaces;
+        b.moves = true;
+        with_beam.push_back(b);
+        beam_on = true;
+    }
     bool sound_started = false;
-    const std::vector<render::ForwardRenderer::Item>& items() const override { return drive->items(); }
+    const std::vector<render::ForwardRenderer::Item>& items() const override { return beam_on ? with_beam : drive->items(); }
     const render::Lighting& lighting() const override { return drive->lighting(); }
     const render::Clouds* clouds() const override { return &drive->clouds(); }
     // The seated space (-z ahead, x right) at the eyes (z ahead, x to the car's left): turned half a turn.
@@ -243,6 +316,7 @@ struct DriveScene : HeadsetScene {
         return false;
     }
     bool swap(gr::GpuContext& gpu) override {
+        with_beam.clear(), beam_on = false;
         drive->release_gpu();
         drive->stop_sound(), sound_started = false;
         drive = std::move(next);

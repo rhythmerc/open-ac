@@ -45,8 +45,8 @@ public:
     Action draw(int w, int h, double dt, const Pointer& pointer, Live& live, const std::string& status, bool busy);
     // The choices made on it (the current drive's until changed).
     const DriveOptions& chosen() const { return chosen_; }
-    // The drive now running (after a restart): what the panel says is driven.
-    void set_current(const DriveOptions& d) { current_ = chosen_ = d; }
+    // The drive now running (after a restart): what the panel says is driven (no layout given: the track's first).
+    void set_current(const DriveOptions& d);
 
 private:
     struct Entry {

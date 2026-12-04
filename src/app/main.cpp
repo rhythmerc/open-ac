@@ -230,7 +230,7 @@ static int menu_shot(const openac::app::DriveOptions& d, const std::string& out)
     {
         openac::app::HeadsetMenu menu(r, d);
         openac::app::HeadsetMenu::Live live;
-        live.refresh_hz = 72, live.refresh_rates = {72, 80, 90, 120};
+        live.refresh_hz = 72, live.refresh_rates = {72, 80, 90, 96, 100, 120, 144, 180, 200, 207}; // (a Quest 3's)
         for (int i = 0; i < 3; ++i) { // (the first frames lay it out)
             SDL_SetRenderDrawColor(r, 90, 100, 110, 255);
             SDL_RenderClear(r);

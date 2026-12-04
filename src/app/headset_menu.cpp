@@ -41,6 +41,7 @@ int quarter_hours(float sun_angle) { return int(std::lround((13.0f + sun_angle /
 HeadsetMenu::HeadsetMenu(SDL_Renderer* renderer, const DriveOptions& current)
     : renderer_(renderer), current_(current), chosen_(current) {
     content_ = fs::path(current.track).parent_path().parent_path().string();
+    set_current(current);
     for (const std::string& f : folders_in(content_ + "/cars")) {
         const std::string folder = content_ + "/cars/" + f;
         cars_.push_back({folder, "", name_of_car(folder)});
@@ -77,6 +78,15 @@ HeadsetMenu::~HeadsetMenu() {
     ImGui::DestroyContext();
 }
 
+void HeadsetMenu::set_current(const DriveOptions& d) {
+    current_ = d;
+    if (current_.layout.empty()) {
+        const std::vector<std::string> layouts = ac::track_layouts(current_.track);
+        if (!layouts.empty()) current_.layout = layouts.front();
+    }
+    chosen_ = current_;
+}
+
 std::string HeadsetMenu::name_of_car(const std::string& folder) const {
     const std::string name = ac::ui_json_name(read_text(folder + "/ui/ui_car.json"));
     return name.empty() ? fs::path(folder).filename().string() : name;
@@ -109,6 +119,7 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
     if (pointer.on) io.AddMousePosEvent(pointer.u * float(w), pointer.v * float(h));
     else io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
     io.AddMouseButtonEvent(0, pointer.on && pointer.pressed);
+    io.MouseDrawCursor = pointer.on; // where the beam meets the panel
     // The pads (the controllers' own among them): the left stick moves between controls, A presses, B backs out; the
     // right stick scrolls what the pointer is on.
     int count = 0;
@@ -206,11 +217,7 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::TableNextColumn();
             ImGui::TextDisabled("Track");
             list("tracks", tracks_, column_h - ImGui::GetFrameHeightWithSpacing(),
-                 [&](const Entry& e) {
-                     // An empty layout is the track's first.
-                     const std::string layout = chosen_.layout.empty() ? ac::track_layouts(e.folder).empty() ? "" : ac::track_layouts(e.folder).front() : chosen_.layout;
-                     return e.folder == chosen_.track && e.layout == layout;
-                 },
+                 [&](const Entry& e) { return e.folder == chosen_.track && e.layout == chosen_.layout; },
                  [&](const Entry& e) { chosen_.track = e.folder, chosen_.layout = e.layout; });
 
             ImGui::TableNextColumn();
@@ -239,12 +246,17 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::SliderInt("##wheel", &live.wheel_degrees, 90, 900, "%d\xC2\xB0", ImGuiSliderFlags_AlwaysClamp);
             if (live.refresh_rates.size() > 1) {
                 ImGui::TextUnformatted("Refresh");
-                for (size_t i = 0; i < live.refresh_rates.size(); ++i) {
-                    const int hz = int(std::lround(live.refresh_rates[i]));
-                    char name[16];
-                    std::snprintf(name, sizeof name, "%d Hz", hz);
-                    if (i % 2) ImGui::SameLine();
-                    if (ImGui::RadioButton(name, live.refresh_hz == hz)) live.refresh_hz = hz;
+                char shown[16];
+                std::snprintf(shown, sizeof shown, "%d Hz", live.refresh_hz);
+                ImGui::SetNextItemWidth(-1);
+                if (ImGui::BeginCombo("##refresh", shown)) {
+                    for (const float rate : live.refresh_rates) {
+                        const int hz = int(std::lround(rate));
+                        char name[16];
+                        std::snprintf(name, sizeof name, "%d Hz", hz);
+                        if (ImGui::Selectable(name, live.refresh_hz == hz)) live.refresh_hz = hz;
+                    }
+                    ImGui::EndCombo();
                 }
             }
             ImGui::EndTable();
