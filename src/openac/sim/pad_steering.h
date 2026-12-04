@@ -6,9 +6,12 @@
 //   to a power: finer near the middle.
 // - It moves at most `rate` of its range a second (center to full in 1 / rate seconds), then eases in.
 // - Slow (below `low_speed`, and backing up) the stick's range is the car's full lock. Faster (from `high_speed`) it is
-//   relative to the way the front axle is going: the stick's middle points the front wheels along it (so in a slide
-//   they turn into it by themselves), full stick `target_slip` of the front tires' slip angle of peak grip (TyreSpec
-//   friction_limit_angle) either side of it. Between the two speeds, a blend. Never past the full lock.
+//   relative to the way the front axle is going: full stick `target_slip` of the front tires' slip angle of peak grip
+//   (TyreSpec friction_limit_angle) either side of it. The stick's middle points the front wheels straight ahead of
+//   the car while the rear tires grip, along the front axle's way when they slide (so in a slide the wheels turn into
+//   it by themselves), and part way between as the stick leaves its middle or the rear starts to slide: a centered
+//   stick does not chase the car's own turning, which swings the wheels past straight and back. Between the two
+//   speeds, a blend. Never past the full lock.
 //
 // A steering wheel (a real one, or the hands on a motion wheel) is not filtered: it is the angle itself. When the hands
 // let go of it (`release`), the wheels return to straight ahead of the car, easing over `return_time`, and stay there
@@ -25,6 +28,9 @@ struct PadSteeringOptions {
     double ease = 0.04;       // s: then followed with this time constant
     double target_slip = 0.95; // full stick at speed: this share of the front tires' peak slip angle
     double low_speed = 3, high_speed = 10; // m/s forward: the full lock below, relative to the front axle above
+    // How far the stick's middle follows the front axle's way: as far as the stick is off its middle, or as far as the
+    // rear tires slide: none below `slide_from` of their slip angle of peak grip, all from `slide_full`.
+    double slide_from = 0.8, slide_full = 1.2;
     double return_time = 0.1; // s: a wheel let go returns to straight with this time constant
 };
 

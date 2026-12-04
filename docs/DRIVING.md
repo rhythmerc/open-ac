@@ -23,9 +23,12 @@ A stick or the keys steer through an assist (`sim/pad_steering.h`), so the wheel
 - What it reads moves at most center to full in a fifth of a second, then eases in: the wheel in the car turns over,
   never jumps.
 - Slow (under about 10 km/h) and backing up, the stick's range is the full lock. From about 36 km/h it is about the
-  way the front axle is going: the stick's middle points the front wheels along it (in a slide they turn into it by
-  themselves), full stick 95% of the front tires' slip angle of peak grip (`FRICTION_LIMIT_ANGLE`) to that side, so a
-  full stick turns as hard as the tires can and no harder. Between the two, a blend.
+  way the front axle is going: full stick 95% of the front tires' slip angle of peak grip (`FRICTION_LIMIT_ANGLE`) to
+  that side of it, so a full stick turns as hard as the tires can and no harder. Between the two, a blend.
+- The stick's middle points the front wheels straight ahead of the car while the rear tires grip, so letting go of the
+  stick out of a turn straightens the wheels without swinging past. When the rear slides (from 0.8 of its tires' slip
+  angle of peak grip, fully from 1.2) the middle points them along the front axle's way: in a slide they turn into it
+  by themselves. The stick off its middle follows the axle's way as far as it is off.
 
 The motion wheel (both grips held) is the angle itself: no dead zone, no easing. So are `--steer` checks. When the
 hands let go, the wheels return to straight ahead of the car (easing, a time constant of 0.1 s) and stay straight until

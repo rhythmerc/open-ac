@@ -248,3 +248,59 @@ TEST(sim_pad_steering_returns_a_wheel_let_go_to_straight) {
     // The stick moved: the assist again.
     CHECK(pad.update(1, 1.0 / 72, car) != 0);
 }
+
+
+TEST(sim_pad_steering_stick_let_go_returns_to_straight) {
+    // At 120 km/h, the stick at 0.3 for 2 s, then let go: while the rear tires grip, the wheels return to straight
+    // without swinging past it (the stick's middle does not chase the car's own turning).
+    const FlatGround ground;
+    CarSim car(small_car(), ground);
+    car.place({0, 0, 0}, {0, 0, 1});
+    Controls c;
+    c.throttle = 1;
+    while (car.forward_speed() < 120 / 3.6) car.step(c);
+    c.throttle = 0.4;
+    PadSteering pad;
+    for (int frame = 0; frame < 2 * 72; ++frame) c.steer = pad.update(0.3, 1.0 / 72, car), run(car, c, 1.0 / 72);
+    double least = 0;
+    for (int frame = 0; frame < 2 * 72; ++frame) {
+        c.steer = pad.update(0, 1.0 / 72, car);
+        least = std::min(least, c.steer);
+        run(car, c, 1.0 / 72);
+    }
+    std::printf("  let go: past straight by %.4f, steering %.4f, yaw %.3f rad/s after 2 s\n", -least, c.steer,
+                car.state().angular_velocity.y);
+    CHECK(least > -1e-3 && std::fabs(c.steer) < 1e-3);
+    CHECK(std::fabs(car.state().angular_velocity.y) < 0.02);
+}
+
+TEST(sim_pad_steering_catches_a_slide) {
+    // Oversteer (the rear tires' grip cut to 0.8): full stick 0.8 s at 100 km/h, then the stick centered for 3 s.
+    // Through the assist the wheels turn into the slide and the car comes back straight; the wheels held straight, it
+    // spins.
+    const FlatGround ground;
+    double slip[2] = {};
+    for (int assisted = 0; assisted < 2; ++assisted) {
+        CarSpec spec = small_car();
+        spec.rear.tyre.dx_ref *= 0.8f, spec.rear.tyre.dy_ref *= 0.8f;
+        CarSim car(spec, ground);
+        car.place({0, 0, 0}, {0, 0, 1});
+        Controls c;
+        c.throttle = 1;
+        while (car.forward_speed() < 100 / 3.6) car.step(c);
+        c.throttle = 0.5;
+        PadSteering pad;
+        for (int frame = 0; frame < int(0.8 * 72); ++frame) c.steer = pad.update(1, 1.0 / 72, car), run(car, c, 1.0 / 72);
+        for (int frame = 0; frame < 3 * 72; ++frame) {
+            c.steer = assisted ? pad.update(0, 1.0 / 72, car) : 0.0;
+            run(car, c, 1.0 / 72);
+        }
+        const CarState& s = car.state();
+        const V3 b = s.rotation.matrix().transposed() * s.velocity;
+        slip[assisted] = std::fabs(std::atan2(b.x, std::fabs(b.z))) * 180 / 3.14159265358979;
+        std::printf("  %s: body slip %.1f degrees, yaw %.3f rad/s, %.0f km/h\n", assisted ? "assisted" : "wheels straight",
+                    slip[assisted], s.angular_velocity.y, car.speed() * 3.6);
+    }
+    CHECK(slip[1] < 2);
+    CHECK(slip[0] > 30);
+}

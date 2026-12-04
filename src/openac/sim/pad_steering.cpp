@@ -39,8 +39,14 @@ double PadSteering::update(double stick, double dt, const CarSim& car) {
     const double way = b.z > 0 ? std::atan2(b.x, b.z) : 0.0;
     const double peak = rad(spec.front.tyre.friction_limit_angle) * opt_.target_slip;
 
-    const double fixed = -eased_ * lock;            // the stick over the full lock (right is - here)
-    const double relative = way - eased_ * peak;    // about the front axle's way
+    // The rear tires' slide (LR, RR), and how far the stick's middle follows the front axle's way.
+    const double rear = (std::fabs(s.wheels[2].slip_angle) + std::fabs(s.wheels[3].slip_angle)) * 0.5 /
+                        std::max(1e-6, rad(spec.rear.tyre.friction_limit_angle));
+    const double u = std::clamp((rear - opt_.slide_from) / std::max(1e-6, opt_.slide_full - opt_.slide_from), 0.0, 1.0);
+    const double follow = std::max(std::fabs(eased_), u * u * (3 - 2 * u));
+
+    const double fixed = -eased_ * lock;                 // the stick over the full lock (right is - here)
+    const double relative = way * follow - eased_ * peak; // about the front axle's way, or part way to straight ahead
     const double angle = std::clamp(fixed + (relative - fixed) * blend, -lock, lock);
     return lock > 0 ? -angle / lock : 0.0;
 }
