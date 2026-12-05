@@ -310,6 +310,9 @@ TEST(fmod_curve) {
     c.points = {{0, 0, 0}, {10, 1, 0.5f}, {20, 0, 0}};
     CHECK(c.at(-1) == 0 && near(c.at(5), 0.5f) && c.at(25) == 0);
     CHECK(c.at(15) > 0.5f); // bent: the value stays near its start longer (from 1 to 0 here)
+    CHECK(near(c.at(15), 1 - std::pow(0.5f, std::sqrt(2.0f)))); // the share of the way to the power 2^s
+    c.points = {{0, 0, -1}, {10, 1, 0}};
+    CHECK(near(c.at(2.5f), std::sqrt(0.25f))); // -1: the square root
     fmod::ValueMap m;
     CHECK(m.at(3) == 3);
     m.pairs = {{-42, -80}, {0, 0}};

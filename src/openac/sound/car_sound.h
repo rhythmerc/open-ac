@@ -42,6 +42,8 @@ struct CarSoundState {
     int gear = 0;              // -1 reverse, 0 neutral, 1..
     double boost = 0;          // bar
     double speed_kmh = 0;      // over the ground
+    // The wind's `air_pressure`: the game's wind alone on track matches 1.073 and up (no draft; docs/SOUND.md).
+    double air_pressure = 1.1;
     double drivetrain_kmh = 0; // the driven wheels' rims
     gt3r::render::Vec3 velocity;                      // m/s
     gt3r::render::Vec3 center, front_axle, rear_axle; // the center of gravity, the axles' middles
@@ -117,6 +119,7 @@ private:
         std::vector<float> rate_of; // per placement: its random pitch, taken when it starts
         int started = 0;
         float quiet = 0; // s it has been silent while playing (a skid stops after a while, not at once)
+        float group_gain = 1; // the game's mixer groups it plays through (fmod::Routing)
     };
     double trace_time_ = 0;
     std::shared_ptr<const Clip> clip(Source& source, int sample);
@@ -129,6 +132,7 @@ private:
     Mixer& mixer_;
     std::vector<std::unique_ptr<Source>> sources_;
     std::vector<Instance> instances_;
+    fmod::Routing routing_;
     EnginePlace engine_place_ = Center;
     // The game's levels (cfg/audio.ini [LEVELS]), linear.
     float level_master = 1, level_engine = 1, level_wind = 1, level_tyres = 1, level_surfaces = 1, level_other = 1;

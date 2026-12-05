@@ -34,13 +34,17 @@ The car's other events (traction control, the door, a missed gear) do not play: 
 no doors and no missed shifts.
 
 - The game's audio guide (`sdk/audio/AC Audio Pipeline 1.9.pdf` in the install) gives each event's parameters and
-  ranges: `air_pressure` is the air pressure on the car, set by the game between 0.8 and 1.5 (open-ac: not yet, see
-  "Checking against the game"); `susp_travel_speed` runs from 0 to 1; a car's wind and wheel events go through the
-  mixer's open-cockpit or closed-cockpit groups. It warns that an event's polyphony and priority, set wrong, make
+  ranges: `air_pressure` is the air pressure on the car, set by the game between 0.8 and 1.5; `susp_travel_speed`
+  runs from 0 to 1; a car's wind and wheel events go through the mixer's open-cockpit or closed-cockpit groups. It
+  warns that an event's polyphony and priority, set wrong, make
   its sound stutter or drop out.
 - `rpms`: the engine's rpm. `throttle`: the pedal, 0 to 1. `speed`: the car's speed over the ground, km/h.
-  `drivetrain_speed`: the driven wheels' rim speed in km/h (the faster axle's). A parameter not listed here stays at
-  its starting value from the bank (`air_pressure`: 0.8 on the Tatuus).
+  `drivetrain_speed`: the driven wheels' rim speed in km/h (the faster axle's). `air_pressure`: 1.1 (below). A
+  parameter not listed here stays at its starting value from the bank.
+- `air_pressure`: 77 of the install's cars cross from a recording named for the draft (`wind_draft_mono`) to the
+  plain wind between 0.98 and 1.05, the wind's volume reaching full at 1.073; the other 101 do not use it. The game's
+  wind alone on track is the plain wind at full volume (below): open-ac sets 1.1. The draft of another car is not
+  modeled.
 - `boost`: the turbo's boost, bar. `brake`: the pedal, 0 to 1. `inflation`: 1 (a whole tire; below 0.1 the bank
   plays a flat tire, below 0.05 its burst). `state`: 1 when the shift was to a higher gear, 0 to a lower one.
   `decay`: on the limiter, seconds since the engine was last at its limiter; on the scrape, since the body last
@@ -65,6 +69,11 @@ without the key), and scaled by MIX_VOLUME (0.7 without it).
 Each kind of sound is scaled by the game's levels in `cfg/audio.ini` `[LEVELS]` beside the game's content folder:
 MASTER for all, ENGINE for the engine's, transmission, turbo, limiter, gear and backfire events, WIND for wind,
 TYRES for the wheels and skids, SURFACES for the surfaces.
+
+Each event also plays through the game's mixer groups, at their volumes: a car's bank routes each event's input into
+one of the common bank's groups (formats/fmod_bank.md). The Abarth 500's interior engine through `grp_engine_int`
+(-3 dB), its wind through `grp_wind_closed` (-4.5 dB), its wheels through `grp_wheel_closed` (-6 dB); the turbo
+-10.5, the transmission -11.5, the surfaces -5 dB.
 
 The physics reports the body's contacts (`sim/car_sim.h`): whether any of the body's points touches the track this
 step, where, the fastest slide along it, and the strongest hit since the sound last read it (a point that did not
@@ -105,6 +114,8 @@ its own pitch at its reference value and in proportion to the parameter, with no
   in range as the event starts; in one that runs along (the engine, the turbo, the wind) only once its parameter
   moves into its range, so the turbo's blow-off sounds as the boost falls, not when the car appears.
 - A skid stops after it has been silent for 0.5 s.
+- A wheel's looping recordings start a quarter of the recording further on than the wheel before's (open-ac's own),
+  so the four wheels are four sounds, not one sound four times over.
 - An event with a timeline has a clock that starts at 0 when the event starts and runs in real time; its recordings
   start and stop as the clock enters and leaves their places on it. At its loop region's end the clock goes back to
   the region's start, and recordings there that play once start again (the last play rings to its end). An event
@@ -142,22 +153,30 @@ the game, writing the car's state each frame against the wall clock. `open-ac --
 over that same state (`--levels` the same way, `--hold-parameters` an event parameter held), so the two are heard on
 the same drive. A race with AI cars does not serve: its start waits for the player.
 
-The wind of the Abarth 500 at Magione, the game's wind alone against open-ac's, on a replay up to 101 km/h:
+The Abarth 500 at Magione (a replay up to 106 km/h), each kind of sound alone at its level 1, the game's against
+open-ac's over the same drive. How much louder the game's is, by speed (the engine by throttle, at 2500 rpm and up):
 
-| Speed | The game louder by (`air_pressure` 0.8, open-ac's) | (held at 1.1) |
-|---|---|---|
-| 50 to 80 km/h | 14 dB | 7 dB |
-| 80 to 110 km/h | 10 dB | 3 dB |
+| | 50 to 110 km/h, by 10 km/h |
+|---|---|
+| Wind | +4, +4, +6, +5, +5, +4 dB |
+| Tires (windows without a skid) | +1, +1, +3, +1, 0, -2 dB |
+| Engine | +3.1 at full throttle, +6.5 at 0.7 (23 windows), +5.6 off the throttle |
 
-The game's rises less with speed (33 dB from about 35 to 95 km/h against open-ac's 44) and sounds a little higher.
-Its spectrum is closer to the bank's high-pressure recording (`wind`, `air_pressure` from 0.98) than to the
-low-pressure one (`wind_draft_mono`). How the game sets `air_pressure`, and the wind at higher speeds, are open: they
-take a replay at speed.
+- Relative to the engine at full throttle, the wind is within 1.5 dB of the game's and the tires within 2.4 dB.
+  Before the measured curve shape (formats/fmod_bank.md), the mixer groups and the wind's `air_pressure`, the wind
+  was 1 to 7 dB under the game's (more the slower) and the tires 16 to 31 dB over.
+- The game's wind is the plain wind recording at full volume: its spectrum matches open-ac's with `air_pressure` from
+  1.05 within 0.9 dB per third of an octave at 70 to 110 km/h, against 3.5 to 5 dB with the draft recording.
+- The whole mix is about 3 dB under the game's.
+- In the cockpit the game's interior engine, wind and tires are centered (left within 0.3 dB of right), where
+  open-ac's lean by the emitter's side of the driver's eyes (the engine 4.3 dB to the right in the Abarth).
+- Below 40 km/h the game's recording with the engine, wind, tires and surfaces at 0 still holds a quiet sound (-58
+  to -68 dB, flat up to 8 kHz) that open-ac has none of.
 
-Driven by open-ac itself (`--follow`), the Abarth 500 on the Nordschleife at 180 km/h: the wind alone 27 dB under the
-rest of the mix (its peaks 0.2), and the mix's peaks rounded off (over 0.9) on 0.1 to 0.35% of its samples, with or
-without the wind. Through the Karussell, the skid at each wheel starts and stops with the wheels' loads (8 to 15 times
-over 9 s), and the kerb's sound on the line's edge starts as a wheel touches it.
+Driven by open-ac itself (`--follow`), the Abarth 500 on the Nordschleife at 180 km/h: the engine about 16 dB, the
+wind 27 dB and the tires 29 dB under full scale, the mix's peaks 0.85, none rounded off. Through the Karussell, the
+skid at each wheel starts and stops with the wheels' loads (8 to 15 times over 9 s), and the kerb's sound on the
+line's edge starts as a wheel touches it.
 
 ## Running
 

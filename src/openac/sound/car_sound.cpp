@@ -50,10 +50,10 @@ std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer
     const auto names = fmod::parse_guids(std::string(text->begin(), text->end()));
 
     std::unique_ptr<CarSound> s(new CarSound(mixer));
-    auto source = [](fmod::Bank b) {
+    auto source = [&s](fmod::Bank b) {
         auto src = std::make_unique<Source>();
         src->bank = std::move(b);
-        src->events = fmod::read_events(src->bank);
+        src->events = fmod::read_events(src->bank, &s->routing_);
         src->clips.resize(src->bank.samples.size());
         return src;
     };
@@ -121,6 +121,8 @@ std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer
             s->backfire_trigger_gas = ini.number("BACKFIRE", "TRIGGERGAS", s->backfire_trigger_gas);
         }
     }
+    // Each event through the game's mixer groups (the car's bank routes its events into the common bank's).
+    for (Instance& in : s->instances_) in.group_gain = fmod::db_to_gain(s->routing_.volume_db(in.event->input));
     if (const auto levels = gt3r::read_host_file(folder + "/../../../cfg/audio.ini")) {
         const ac::AcIni ini = ac::AcIni::parse(std::string(levels->begin(), levels->end()));
         s->level_master = ini.number("LEVELS", "MASTER", 1), s->level_engine = ini.number("LEVELS", "ENGINE", 1);
@@ -265,8 +267,11 @@ void CarSound::play(Instance& in, const std::vector<float>& values, float gain, 
         in.rate_of[p] = inst.random_pitch > 0
                             ? std::pow(2.0f, std::uniform_real_distribution<float>(-inst.random_pitch, inst.random_pitch)(random_) / 12)
                             : 1.0f;
-        id = mixer_.play(c, inst.loops, double(inst.start_offset) / 100 * c->frames, g * left, g * right, rate * in.rate_of[p],
-                         inst.attack);
+        // A wheel's looping recording starts a quarter of it further on than the wheel before's, so that the four
+        // wheels sound as four, not one four times as loud (open-ac's own: docs/SOUND.md).
+        double offset = double(inst.start_offset) / 100;
+        if (inst.loops && in.wheel > 0) offset = std::fmod(offset + 0.25 * in.wheel, 1.0);
+        id = mixer_.play(c, inst.loops, offset * c->frames, g * left, g * right, rate * in.rate_of[p], inst.attack);
         if (!filters.empty()) mixer_.filter(id, filters);
         ++in.started;
     }
@@ -320,7 +325,7 @@ void CarSound::update(const CarSoundState& st, const Listener& ear, double dt) {
         const bool heard = !((in.when == Inside && !st.inside) || (in.when == Outside && st.inside));
         const WheelSoundState* wheel = in.wheel >= 0 ? &st.wheels[size_t(in.wheel)] : nullptr;
         bool active = heard;
-        float gain = volume * level_master *
+        float gain = volume * level_master * in.group_gain *
                      (in.kind == Wind                      ? level_wind
                       : in.kind == Wheel || in.kind == Skid ? level_tyres
                       : in.kind == Surface                  ? level_surfaces
@@ -385,6 +390,7 @@ void CarSound::update(const CarSoundState& st, const Listener& ear, double dt) {
             else if (p.name == "speed") v = float(in.kind == Scrape ? st.body_slide_kmh : st.speed_kmh);
             else if (p.name == "drivetrain_speed") v = float(st.drivetrain_kmh);
             else if (p.name == "boost") v = float(st.boost);
+            else if (p.name == "air_pressure") v = float(st.air_pressure);
             else if (p.name == "state") v = gear_state_;
             else if (p.name == "decay") v = in.kind == Limiter ? limiter_decay_ : in.kind == Scrape ? scrape_decay_ : p.initial;
             else if (p.name == "susp_travel_speed") v = float(st.suspension_speed);

@@ -61,6 +61,7 @@ on all 178 car banks of the install. Offsets are from the chunk's payload.
 | `INST` | (123 bytes, in both) +16 f32 its volume (dB); +20 f32 its pitch (semitones); +24 u32 0xFFFFFFFF when it loops, 0 when it plays once; +33 f32 its trigger probability (%); +53 the parameter its pitch follows (zeros: none); +69 f32 that parameter's value at which it plays at its own pitch (1 when none); +83 the group bus it plays into; +115 f32 its start offset (% of its sample) |
 | `GBSB` | a group bus: +0 its GUID; +18 the bus it outputs to (another group or the event's master) |
 | `MBSB` | an event's master bus: +0 its GUID |
+| `IBSB` | an input bus (in a car's bank, one per event: the event's mixer input, `EVTB` +48): +0 its GUID; +18 the group it feeds, one of the common bank's (`bus:/grp_...` in `GUIDs.txt`) |
 | `BUS ` | (after a group's or master's) +5 two arrays of GUIDs (its effects; its panner), then u16 8 and f32 its volume (dB) |
 | `BEFB` | an effect on a bus: +0 its GUID; +20 u32 its kind (27 the 3D panner, 3 a low-pass, 28 a three-band EQ; 12 and 19 seen, not read) |
 | `PMEF` | (after the `BEFB`) the effect's values. A low-pass's and an EQ's: u32 how many, then each a u32 (0 a float, 1 an integer) and the value: the low-pass's cutoff (Hz) and resonance; the EQ's low, middle and high gains (dB), its low and high crossovers (Hz), its crossovers' slope. The 3D panner's (168 bytes): +94 u32 its distance rolloff (0 linear squared, 3 inverse tapered); +102 f32 its least distance, +110 its greatest (m); +126 f32 its sound size (m); +134 f32 its least extent (degrees) |
@@ -106,11 +107,15 @@ has 0, one 0 where it has -3), not explained.
 
 What open-ac does with these, not read from the files (`evaluate`):
 - An instrument placed on a sheet sounds while its parameter is in [start, start + length).
-- Its gain: its own volume, its group's and on to the master's, each with its volume curves, in dB; a fade multiplies;
-  a volume at the fader's bottom (-80 dB) silences whatever else adds.
+- Its gain: its own volume, its group's and on to the master's, each with its volume curves, in dB, then its
+  event's input's group in the common bank and that group's parents (`IBSB`, `GBSB`, their volumes); a fade
+  multiplies; a volume at the fader's bottom (-80 dB) silences whatever else adds.
 - Its playback rate: 2 to the power of its pitch in semitones over 12, times the followed parameter's value over its
   reference value.
-- A curve's shape s bends the way from a point to the next: the share t of the way is raised to (1 + s) / (1 - s).
+- A curve's shape s bends the way from a point to the next: the share t of the way is raised to 2^s. Measured against
+  the game (docs/SOUND.md, "Checking against the game"): the Abarth 500's wind (its volume over speed bent by 0.226)
+  and its rolling tires (by -0.607) follow the game's levels from 50 to 110 km/h within 0.7 and 1.5 dB with this
+  bend; with (1 + s) / (1 - s) the wind was 1 to 7 dB under the game's and the tires 16 to 31 dB over.
 - An instrument on the timeline sounds while the event's clock (seconds since it started) is in [start, start +
   length); the clock goes back to a loop region's start on reaching its end.
 

@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace openac::fmod {
@@ -104,11 +105,27 @@ struct Event {
     std::optional<std::array<float, 2>> loop;
     float timeline_end = 0; // s, where its last timeline placement ends
     float doppler = 0;      // its Doppler shift's scale (1 the physical one, 0 none)
+    Guid input;             // its mixer input: an input bus, routed into the game's mixer (Routing)
     int parameter(std::string_view name) const; // -1 none
 };
 
-// Every event in the bank, by its GUID.
-std::vector<Event> read_events(const Bank& bank);
+// The game's mixer, as far as banks give it: each input bus's group (a car's bank routes each event's input into one
+// of the common bank's groups) and each group's parent and volume. Routing from several banks adds up.
+struct Routing {
+    std::unordered_map<Guid, Guid, GuidHash> group_of_input;
+    struct Group {
+        Guid parent;
+        bool has_parent = false;
+        float volume_db = 0;
+    };
+    std::unordered_map<Guid, Group, GuidHash> groups;
+    void add(const Routing& other);
+    // The volumes (dB) of the groups from this input out to the master; 0 when it is not routed.
+    float volume_db(const Guid& input) const;
+};
+
+// Every event in the bank, by its GUID; with `routing`, the bank's mixer routing added to it.
+std::vector<Event> read_events(const Bank& bank, Routing* routing = nullptr);
 
 // An event at these parameter values (Event::parameters' order): each instrument that sounds now.
 struct Voice {

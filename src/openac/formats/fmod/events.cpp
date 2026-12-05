@@ -64,6 +64,7 @@ struct Index {
         std::vector<Guid> effects;
     };
     std::unordered_map<Guid, BusRecord, GuidHash> buses;
+    std::unordered_map<Guid, Guid, GuidHash> group_of_input; // IBSB: an input bus, +18 the group it feeds
     struct InstRecord {
         Instrument inst;
         Guid bus, autopitch;
@@ -77,7 +78,7 @@ struct Index {
     };
     std::vector<Sheet> sheets;
     struct EventRecord {
-        Guid id, master, timeline;
+        Guid id, master, timeline, input;
         std::vector<Guid> parameters;
         float doppler = 0;
     };
@@ -226,6 +227,9 @@ Index index_bank(const Bank& bank) {
         ix.buses[Guid::at(d, c.offset)] = r;
         read_props(d, l, ix);
     });
+    each("IBUS", "IBSB", [&](const Chunk&, const Chunk& c) {
+        if (c.size >= 34) ix.group_of_input[Guid::at(d, c.offset)] = Guid::at(d, c.offset + 18);
+    });
     each("MBUS", "MBSB", [&](const Chunk& l, const Chunk& c) {
         Index::BusRecord r;
         bus_volume(l, r);
@@ -306,6 +310,7 @@ Index index_bank(const Bank& bank) {
         if (c.size < 95) return;
         Index::EventRecord e;
         e.id = Guid::at(d, c.offset), e.master = Guid::at(d, c.offset + 64), e.timeline = Guid::at(d, c.offset + 32);
+        e.input = Guid::at(d, c.offset + 48);
         const Array a = array_at(d, c.offset + 93);
         if (a.size == 16)
             for (size_t k = 0; k < a.count; ++k) e.parameters.push_back(Guid::at(d, a.at + 16 * k));
@@ -349,9 +354,9 @@ float Curve::at(float x) const {
         if (x > b.position) continue;
         const float span = b.position - a.position;
         float t = span > 0 ? (x - a.position) / span : 1.0f;
-        // The shape: t to a power, (1 + s) / (1 - s) (0 straight). Our choice: docs/formats/fmod_bank.md.
-        const float s = std::clamp(a.shape, -0.95f, 0.95f);
-        t = std::pow(std::clamp(t, 0.0f, 1.0f), (1 + s) / (1 - s));
+        // The shape: t to the power 2^s (0 straight), as measured against the game: docs/formats/fmod_bank.md.
+        const float s = std::clamp(a.shape, -1.0f, 1.0f);
+        t = std::pow(std::clamp(t, 0.0f, 1.0f), std::exp2(s));
         return a.value + (b.value - a.value) * t;
     }
     return points.back().value;
@@ -392,17 +397,41 @@ int Event::parameter(std::string_view name) const {
     return -1;
 }
 
-std::vector<Event> read_events(const Bank& bank) {
+void Routing::add(const Routing& other) {
+    for (const auto& [k, v] : other.group_of_input) group_of_input.emplace(k, v);
+    for (const auto& [k, v] : other.groups) groups.emplace(k, v);
+}
+
+float Routing::volume_db(const Guid& input) const {
+    const auto in = group_of_input.find(input);
+    if (in == group_of_input.end()) return 0;
+    float db = 0;
+    Guid at = in->second;
+    for (int depth = 0; depth < 16; ++depth) { // up to the master (no parent); a loop stops
+        const auto g = groups.find(at);
+        if (g == groups.end()) break;
+        db += g->second.volume_db;
+        if (!g->second.has_parent) break;
+        at = g->second.parent;
+    }
+    return db;
+}
+
+std::vector<Event> read_events(const Bank& bank, Routing* routing) {
     std::vector<Event> out;
     Index ix;
     try {
         ix = index_bank(bank);
+        if (routing) {
+            for (const auto& [k, v] : ix.group_of_input) routing->group_of_input.emplace(k, v);
+            for (const auto& [id, b] : ix.buses) routing->groups.emplace(id, Routing::Group{b.parent, b.has_parent, b.volume_db});
+        }
     } catch (const gt3r::FormatError&) {
         return out;
     }
     for (const Index::EventRecord& er : ix.events) {
         Event e;
-        e.id = er.id, e.doppler = er.doppler;
+        e.id = er.id, e.doppler = er.doppler, e.input = er.input;
         for (const Guid& g : er.parameters) {
             const auto p = ix.parameters.find(g);
             Parameter param = p != ix.parameters.end() ? p->second : Parameter{};
