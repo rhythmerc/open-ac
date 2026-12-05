@@ -1,0 +1,161 @@
+# Steadier space warp: motion vectors for a cockpit at speed
+
+*Draft.* How open-ac shapes the motion vectors it gives Meta's Application SpaceWarp (AppSW) on the Quest 3, so that
+the frames the headset makes between ours keep the car's own edges and details solid at racing speeds. Everything here
+was measured in open-ac or seen on the headset; where the runtime's behavior is our reading of what it does, it says
+so.
+
+## The setting
+
+A driving simulator in a headset puts two very different kinds of motion side by side on the screen. The car's cabin
+(dashboard, pillars, mirrors, steering wheel) rides with the eyes and barely moves in the picture; the world outside
+streams past, fastest at the sides. A door mirror sits about a meter from the eyes, with the roadside a few meters beyond it.
+
+With AppSW the app draws 36 frames a second and the runtime makes the frame between each pair, for 72 on the display.
+For each frame the app also draws each pixel's motion since the last frame and its depth, and the runtime moves the
+last picture along that motion to make the frame between. On the Quest 3 the motion and depth pictures are 420x440 an
+eye (the size the runtime recommends; Meta's notes say larger ones gain nothing), against eye pictures of 2184x2288:
+one motion texel covers about five pixels each way.
+
+The numbers that matter, measured with the Abarth 500 at the Nordschleife with the head turned 40 degrees toward the
+right mirror, in motion texels per frame at 36 a second:
+
+| Speed | Scenery beside the mirror | Road ahead, above the dashboard |
+|---|---|---|
+| 100 km/h | 10 | 1.1 |
+| 150 km/h | 15 | 1.0 |
+| 200 km/h | 19 | 0.8 |
+
+The scenery next to the mirror moves ten to twenty texels a frame; the road straight ahead hardly moves at all.
+
+## The artifact
+
+At speed, the edges of the near objects bend in the in-between frames. On the headset the mirror's outline itself
+distorts, rather than the scenery around it: the side where the scenery moves away pulls the mirror's edge outward,
+and the side where it moves toward the mirror pushes into the glass. The runtime's motion overlay
+(`debug.oculus.MVOverlay`) shows the scenery's motion reaching into the mirror in straight-edged triangles, farther
+the faster the car goes.
+
+Our reading: the runtime warps over a coarse grid at the motion picture's resolution, interpolating the motion
+between its points, so any triangle that spans a mirror texel and a scenery texel stretches or folds the mirror pixels
+inside it. Correct motion vectors at the outline are not enough; at one texel to five pixels, the outline itself sits
+inside the interpolation.
+
+## Measuring it
+
+Judging this by eye in the headset is hard, so open-ac draws the same motion pass on the desktop
+(`--shot-motion <png>`, the shot's frame) and we measured it:
+
+- **The headset's scale.** A window and field of view that make a desktop motion texel the angular size of the
+  headset's (420 texels across; 1680x1360 at 81 degrees high), and the speed scaled by 60/36, so that one desktop frame
+  at 1/60 s moves the scenery as far in texels as a headset frame at 1/36 s.
+- **What lands where.** The cabin is the texels with no motion; each other texel is moved half its motion (the frame
+  between) and counted if it lands inside the cabin, and how deep. The runtime's warp is not documented in this
+  detail, so both ways of moving it are counted: pushed forward along its motion, and fetched from half its motion
+  back.
+- **The rule's own check.** Each texel's expected treatment under the rule below, against what the shader did.
+
+## Steady edges
+
+The idea is to let a near thing's motion (and depth) reach past its outline over what lies beside it, so the warp's
+interpolation happens out in the scenery instead of across the near thing's edge. The scenery at the seam is then
+moved with the near thing for a few texels: it updates at 36 a second there rather than 72. That is the cost, and the
+rules below are about spending it only where it buys something.
+
+**A fixed margin is not enough, and too much.** A one-texel margin around every near edge solved the mirror at medium
+speeds on the headset. At high speed the mirror bent again; four texels held it, but applied to every edge it made
+distant motion visibly less smooth.
+
+**Only near things reach.** A texel can only be taken over by something within 3 m of the eyes (reversed depth:
+`near_plane / 3 m`). That keeps the margin to the cabin's own edges and leaves the world's edges against each other
+alone, which restored the distant motion.
+
+**As far as the motions differ.** With every near edge held four texels, the road just above the dashboard, where it
+hardly moves on the screen, visibly updated at half rate. The margin a near thing needs grows with how fast what is
+behind it moves relative to it, so the reach is proportional to their difference:
+
+```
+a candidate t reaches texel p when  distance(p, t) <= min(Margin, Reach * |motion(t) - motion(p)|)
+```
+
+with the distance in texels (the larger of across and down) and the motion in texels per frame. Both sides of the
+mirror bend without it, so it reaches both ways, not only on the side the scenery moves toward.
+
+**Only over what is well behind it.** Turning the steering wheel, the gauges seen through its spokes distorted: the
+rim, a near thing moving over the gauges, another near thing, carried the gauges' detail along with the spokes. A near
+thing now reaches only over what is at least 1.5 times as far as it is (the gauges sit only a little behind the rim;
+the road and the scenery beside the mirror sit many times farther). Where both sides are sharp detail, the
+warp's own sharing of the seam is the lesser artifact.
+
+The chosen candidate is the nearest one that reaches; the texel takes its motion and its depth.
+
+### Two passes, and how to pick in the first
+
+A search over the full (2 Margin + 1)² window is exact but costs 81 reads a texel at Margin 4 and 289 at 8. Open-ac
+splits it: across, then down, each at the runtime's size. The first pass leaves one candidate for each texel's row and
+how far across it was; the second looks up and down at those.
+
+What the first pass keeps matters. Keeping the nearest near thing in the row (by depth alone) loses good candidates:
+with Margin 8 around the Abarth's mirror, the door frame (nearer than the mirror, up to eight texels away) was kept,
+then rejected for being too far, and the mirror two texels away was never seen. The shader agreed with the rule on
+only 70 to 78% of texels there, and Margin 8 held *less* than Margin 4. The first pass now judges each candidate as the
+second would, with the row's own texel standing in for the texel being decided, and falls back to the row texel
+itself when it is a near thing (what the rows above and below may need). Agreement went to 98 to 100%.
+
+### Results
+
+With Reach 0.4 and Margin 4, at the three speeds (texels landing inside the cabin when pushed along half their motion;
+deepest in parentheses):
+
+| Speed | Off | Reach 0.2 | Reach 0.3 | Reach 0.4 | Reach 0.6 |
+|---|---|---|---|---|---|
+| 100 km/h | 75 (4.5) | 25 (2.3) | 4 (1.5) | 0 | 0 |
+| 150 km/h | 113 (7.6) | 31 (4.0) | 3 (2.3) | 0 | 0 |
+| 200 km/h | 156 (8.7) | 29 (5.8) | 0 | 0 | 0 |
+
+Fetched from half their motion back instead, 28, 76 and 140 texels still reach into the mirror at Reach 0.4, all
+from beyond Margin 4 (the scenery moves 7 to 10 texels in half a frame at 150 to 200 km/h); Margin 8 brings that to 7,
+24 and 56. Above the dashboard, Reach 0.4 holds the road a median of one texel high (at most six at 200 km/h), and
+Reach 1.0 two (at most eight). On the headset, Reach 0.4 with Margin 4 held the mirrors and left no visible band above
+the dashboard; Margin 8 is the next thing to try there.
+
+## The rest of the motion picture
+
+**Blended meshes.** Glass is blended, and one motion and depth a pixel means a blended mesh either takes the pixel or
+leaves it to what is behind. Leaving all of them out let the details printed on glass bend with the scenery behind
+them: the dotted band along a windshield's edges, the M4's head-up display. Taking all of them in froze the scenery
+seen through the Abarth's side windows (alpha 0.5 to 0.7 in their picture). A blended mesh now counts only where it
+shows something of its own:
+
+- past its own alpha threshold, where the material has one (a windshield drawn with a cutoff: what is drawn is the
+  band);
+- else where its picture is nearly opaque (alpha 0.9), or where its alpha, or its brightness times its alpha, differs by
+  0.25 or more within the motion texel (nine looks over the texel, each a third of its size).
+
+Even glass, however tinted, has no detail and stays out; figures, dots and markings are in.
+
+**Spinning wheels.** A wheel's and a brake disc's turning is left out of their motion: they move with the car as if
+their turn held still. A fast turn's motion points any way, and with it the Tatuus's open wheels broke apart in the
+in-between frames.
+
+**The sky.** The sky is not drawn into the motion pass: its pixels have no motion and the far depth. With the head
+turning, the treeline drags against the sky in the in-between frames; giving the sky the eyes' own turn as its motion
+is open.
+
+## Open
+
+- The warp itself is not documented in the detail needed to know which of the two ways of moving a texel the runtime
+  is closer to; the overlay's triangles suggest a grid. A test pattern of known motions, recorded through the runtime,
+  would settle it and set Margin from it.
+- The mirrors' pictures move with the mirror, not with what they show. Motion from what they reflect (each pixel's
+  reflected point, through the mirror, then and now) may keep their reflections steadier.
+- The two passes' cost on the headset has not been measured on its own.
+- The 1.5 depth ratio, the 3 m near field and the detail threshold were set from these cars; they want checking on
+  more cars (open cockpits, cars with their mirrors on the A-pillar, wings in view).
+
+## Trying it
+
+On the desktop: `--shot-motion <png>` with `--shot`, and `--warp-edges --warp-margin <1..8> --warp-reach <k>`. On the
+headset: the panel's Space warp settings (Steady edges, Margin, Reach). The code: `ForwardRenderer::draw_motion`,
+`begin_motion_edges` and `end_motion_edges` (`src/openac/render/forward.cpp`), and the shaders `motion.frag` and
+`motion_edges.frag`.

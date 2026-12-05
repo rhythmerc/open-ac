@@ -110,7 +110,7 @@ depth pictures gain nothing above the size the runtime recommends, which is the 
 - The mirrors' pictures move with the mirror, not with what they show: their motion from what they reflect (each
   pixel's reflected point, through the mirror, then and now), to see whether the runtime keeps them steadier.
 - Plain, clean backgrounds show its distortion more than textured ones (Meta's notes): the sky behind the treeline.
-- Steady edges (the panel's setting under Space warp; `--warp-edges`): near things' edges bend in the in-between
+- Steady edges (the panel's setting under Space warp; `--warp-edges`; the write-up: SPACE_WARP.md): near things' edges bend in the in-between
   frames where they stand against fast scenery (the Abarth's right mirror at speed): the runtime's own motion overlay
   shows the scenery's motion reaching into the mirror in straight-edged triangles, farther the faster. The motion
   picture is 420x440 an eye on the Quest 3 (a texel about 5 of the eye's 2184x2288 pixels), and the scenery beside the
@@ -119,8 +119,8 @@ depth pictures gain nothing above the size the runtime recommends, which is the 
   (`--warp-reach`, 0.4) for each texel a frame between their motions, at most Margin (`--warp-margin`, 1..8)
   (ForwardRenderer::begin_motion_edges; two passes of the runtime's size, across then down, the first judging each
   candidate by its own row's texel, so a far reaching near thing does not hide a near one), and only over what is at
-  least 1.5 times as far (not the gauges behind a turning steering wheel, about 1.3 times as far as its rim: held, their
-  detail moved with the spokes). Both sides of a mirror
+  least 1.5 times as far (not the gauges just behind a turning steering wheel's rim: held, their detail moved with the
+  spokes). Both sides of a mirror
   bend without it (the scenery moving away pulls the mirror's edge, the scenery moving toward it pushes into the glass),
   so the reach goes both ways. On the Quest 3 a margin of 4 held the mirrors at speed; applied to every edge it made
   distant motion less smooth, and applied to every near thing's edge, the road just above the dashboard updated at
