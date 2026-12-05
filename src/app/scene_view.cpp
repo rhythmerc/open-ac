@@ -45,7 +45,7 @@ float half_to_float(Uint16 h) {
 // (draw_motion keeps each mesh's place from its last call: called every frame, as the headset does.)
 bool write_motion(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmd, render::ForwardRenderer& fr,
                   const std::vector<render::ForwardRenderer::Item>& items, const render::Views& views, const render::Views& last, int w,
-                  int h, SDL_GPUTextureFormat depth_format, bool edges, int margin, const std::string& path) {
+                  int h, SDL_GPUTextureFormat depth_format, bool edges, int margin, float near_plane, const std::string& path) {
     const int mw = std::max(w / 4, 1), mh = std::max(h / 4, 1);
     SDL_GPUTextureCreateInfo ci{};
     ci.type = SDL_GPU_TEXTURETYPE_2D;
@@ -77,7 +77,7 @@ bool write_motion(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmd, render::Forw
         if (SDL_GPURenderPass* pass = edges ? fr.begin_motion_edges(cmd, mw, mh, 1, depth_format) : SDL_BeginGPURenderPass(cmd, &mt, 1, &md)) {
             fr.draw_motion(cmd, pass, items, views, last, gt3r::render::Mat4{}, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, depth_format, 1.0f);
             if (!edges) SDL_EndGPURenderPass(pass), ok = true;
-            else ok = fr.end_motion_edges(cmd, pass, motion, depth, margin);
+            else ok = fr.end_motion_edges(cmd, pass, motion, depth, margin, near_plane);
         }
         if (ok && !path.empty()) {
             SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
@@ -323,20 +323,21 @@ int run_scene(const SceneOptions& opt) {
             }
             render::Views views;
             const float aspect = float(w) / float(h);
+            const float near_plane = camera == InCar ? 0.03f : 0.1f;
             if (camera == InCar) {
                 // The driver's eyes, looking ahead along the car, tipped by the car's on-board pitch.
                 const gr::Mat4 eyes = drive->eyes() * gr::rotate_x(-drive->onboard_pitch());
                 const gr::Vec3 e = eyes.transform_point({0, 0, 0});
                 const gr::Vec3 ahead = eyes.transform_point({0, 0, 1}), up = eyes.transform_point({0, 1, 0}) - e;
                 const float fov = opt.fov > 0 ? opt.fov * 3.14159265f / 180.0f : 1.0f;
-                views.view_proj[0] = gr::perspective(fov, aspect, 0.03f, 20000.0f) * gr::look_at(e, ahead, up);
+                views.view_proj[0] = gr::perspective(fov, aspect, near_plane, 20000.0f) * gr::look_at(e, ahead, up);
                 views.eye[0] = e;
                 // Heard from the eyes (their x is the car's left).
                 drive->update_sound({e, gr::normalize(e - eyes.transform_point({1, 0, 0}))}, true);
             } else {
                 const gr::Vec3 eye = camera == Chase ? chase_eye : cam;
                 const gr::Vec3 look = camera == Chase ? chase_look : cam + fwd;
-                views.view_proj[0] = gr::perspective(0.95f, aspect, 0.1f, 20000.0f) * gr::look_at(eye, look, {0, 1, 0});
+                views.view_proj[0] = gr::perspective(0.95f, aspect, near_plane, 20000.0f) * gr::look_at(eye, look, {0, 1, 0});
                 views.eye[0] = eye;
                 drive->update_sound({eye, gr::normalize(gr::cross(look - eye, {0, 1, 0}))}, false);
             }
@@ -366,7 +367,7 @@ int run_scene(const SceneOptions& opt) {
                 SDL_EndGPURenderPass(pass);
             }
             if (opt.shot_motion.empty() || !have_last_views) SDL_SubmitGPUCommandBuffer(cmd);
-            else if (!write_motion(device, cmd, fr, drive->items(), views, last_views, w, h, depth_format, opt.motion_edges, opt.motion_margin,
+            else if (!write_motion(device, cmd, fr, drive->items(), views, last_views, w, h, depth_format, opt.motion_edges, opt.motion_margin, near_plane,
                                    !opt.shot.empty() && frame >= opt.shot_frame ? opt.shot_motion : std::string()))
                 status = 1;
             last_views = views, have_last_views = true;

@@ -25,6 +25,7 @@
 
 #include <cstdio>
 #include <algorithm>
+#include <functional>
 #include <cmath>
 
 namespace openac::render {
@@ -466,7 +467,7 @@ ForwardRenderer::~ForwardRenderer() {
                                        mirror_multiview_[1], mirror_multiview_[2], edge_pipeline_[0], edge_pipeline_[1]})
         if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
     for (SDL_GPUTexture* t : {shadow_texture_, reflection_texture_, reflection_blank_, reflection_depth_, cloud_map_, mirror_blank_,
-                              edge_motion_, edge_depth_, edge_small_[0], edge_small_[1]})
+                              edge_motion_, edge_near_, edge_depth_})
         if (t) SDL_ReleaseGPUTexture(d, t);
     for (const MirrorTarget& m : mirrors_)
         for (SDL_GPUTexture* t : {m.texture, m.depth})
@@ -1405,25 +1406,24 @@ SDL_GPURenderPass* ForwardRenderer::begin_motion_edges(SDL_GPUCommandBuffer* cmd
     if (views > 1) return nullptr;
 #endif
     const auto release_edges = [&] {
-        if (edge_motion_) SDL_ReleaseGPUTexture(device, edge_motion_), edge_motion_ = nullptr;
-        if (edge_depth_) SDL_ReleaseGPUTexture(device, edge_depth_), edge_depth_ = nullptr;
-        for (SDL_GPUTexture*& t : edge_small_)
+        for (SDL_GPUTexture*& t : {std::ref(edge_motion_), std::ref(edge_near_), std::ref(edge_depth_)})
             if (t) SDL_ReleaseGPUTexture(device, t), t = nullptr;
     };
-    if (!edge_motion_ || edge_w_ != w * 2 || edge_h_ != h * 2 || edge_views_ != views || edge_depth_format_ != depth) {
+    if (!edge_motion_ || edge_w_ != w || edge_h_ != h || edge_views_ != views || edge_depth_format_ != depth) {
         release_edges();
         SDL_GPUTextureCreateInfo ci{};
         ci.type = SDL_GPU_TEXTURETYPE_2D_ARRAY;
-        ci.width = Uint32(w * 2), ci.height = Uint32(h * 2), ci.layer_count_or_depth = Uint32(views), ci.num_levels = 1;
+        ci.width = Uint32(w), ci.height = Uint32(h), ci.layer_count_or_depth = Uint32(views), ci.num_levels = 1;
         ci.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
         ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
         edge_motion_ = SDL_CreateGPUTexture(device, &ci);
+        edge_near_ = SDL_CreateGPUTexture(device, &ci);
         ci.format = depth;
         ci.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
         edge_depth_ = SDL_CreateGPUTexture(device, &ci);
-        edge_w_ = w * 2, edge_h_ = h * 2, edge_views_ = views, edge_depth_format_ = depth;
-        if (!edge_motion_ || !edge_depth_) {
-            LOG_WARN("forward renderer: steady edges' target: %s", SDL_GetError());
+        edge_w_ = w, edge_h_ = h, edge_views_ = views, edge_depth_format_ = depth;
+        if (!edge_motion_ || !edge_near_ || !edge_depth_) {
+            LOG_WARN("forward renderer: steady edges' targets: %s", SDL_GetError());
             release_edges();
             return nullptr;
         }
@@ -1459,9 +1459,9 @@ bool ForwardRenderer::create_edge_pipelines() {
     SDL_GPUShader* vs =
         views > 1 ? ctx_.create_shader(spirv(shaders::motion_edges_vert_multiview_spv, sizeof(shaders::motion_edges_vert_multiview_spv)), true, 0, 0)
                   : ctx_.create_shader(spirv(shaders::motion_edges_vert_spv, sizeof(shaders::motion_edges_vert_spv)), true, 0, 0);
-    SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::motion_edges_frag_spv, sizeof(shaders::motion_edges_frag_spv)), false, 1, 1);
+    SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::motion_edges_frag_spv, sizeof(shaders::motion_edges_frag_spv)), false, 2, 1);
     if (vs && fs) {
-        // [0]: into the runtime's targets (the depth written: always); [1]: into a picture of our own, no depth.
+        // [0]: into the runtime's targets (the depth written: always); [1]: into edge_near_, no depth.
         for (int mid = 0; mid < 2; ++mid) {
             SDL_GPUColorTargetDescription target{};
             target.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
@@ -1506,27 +1506,15 @@ bool ForwardRenderer::create_edge_pipelines() {
 }
 
 bool ForwardRenderer::end_motion_edges(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, SDL_GPUTexture* motion, SDL_GPUTexture* depth,
-                                       int margin) {
+                                       int margin, float near_plane) {
     SDL_EndGPURenderPass(pass);
     motion_depth_in_w_ = false;
     if (!create_edge_pipelines()) return false;
-    SDL_GPUDevice* device = ctx_.device();
-    const int w = edge_w_ / 2, h = edge_h_ / 2, views = edge_views_;
-    margin = std::clamp(margin, 1, 16);
-    // A wider margin: the first pass's into a picture of the runtime's size, then across and down.
-    if (margin > 1 && !edge_small_[0]) {
-        SDL_GPUTextureCreateInfo ci{};
-        ci.type = SDL_GPU_TEXTURETYPE_2D_ARRAY;
-        ci.width = Uint32(w), ci.height = Uint32(h), ci.layer_count_or_depth = Uint32(views), ci.num_levels = 1;
-        ci.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
-        ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-        for (SDL_GPUTexture*& t : edge_small_) t = SDL_CreateGPUTexture(device, &ci);
-        if (!edge_small_[0] || !edge_small_[1]) {
-            LOG_WARN("forward renderer: steady edges' margin: %s", SDL_GetError());
-            return false;
-        }
-    }
-    const auto run = [&](SDL_GPUTexture* from, SDL_GPUTexture* to, SDL_GPUTexture* to_depth, float mode) {
+    const int views = edge_views_;
+    // The near field: what is within kNearField of the eyes (reversed depth: near_plane / distance).
+    constexpr float kNearField = 3.0f;
+    const float params_base[4] = {0, float(std::clamp(margin, 1, 16)), 0, near_plane / kNearField};
+    const auto run = [&](float mode, SDL_GPUTexture* to, SDL_GPUTexture* to_depth) {
         SDL_GPUColorTargetInfo mt{};
         mt.texture = to;
         mt.load_op = SDL_GPU_LOADOP_DONT_CARE; // each texel written
@@ -1545,16 +1533,14 @@ bool ForwardRenderer::end_motion_edges(SDL_GPUCommandBuffer* cmd, SDL_GPURenderP
             out = SDL_BeginGPURenderPass(cmd, &mt, 1, to_depth ? &md : nullptr);
         if (!out) return false;
         SDL_BindGPUGraphicsPipeline(out, edge_pipeline_[to_depth ? 0 : 1]);
-        const SDL_GPUTextureSamplerBinding tb{from, point_sampler_};
-        SDL_BindGPUFragmentSamplers(out, 0, &tb, 1);
-        const float params[4] = {mode, float(margin - 1), to_depth ? 1.0f : 0.0f, 0};
+        const SDL_GPUTextureSamplerBinding tb[2] = {{edge_motion_, point_sampler_}, {edge_near_, point_sampler_}};
+        SDL_BindGPUFragmentSamplers(out, 0, tb, 2);
+        float params[4] = {mode, params_base[1], params_base[2], params_base[3]};
         SDL_PushGPUFragmentUniformData(cmd, 0, params, sizeof(params));
         SDL_DrawGPUPrimitives(out, 3, 1, 0, 0);
         SDL_EndGPURenderPass(out);
         return true;
     };
-    if (margin <= 1) return run(edge_motion_, motion, depth, 0);
-    return run(edge_motion_, edge_small_[0], nullptr, 0) && run(edge_small_[0], edge_small_[1], nullptr, 1) &&
-           run(edge_small_[1], motion, depth, 2);
+    return run(1, edge_near_, nullptr) && run(2, motion, depth);
 }
 } // namespace openac::render

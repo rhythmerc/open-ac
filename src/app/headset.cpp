@@ -610,8 +610,8 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     md.store_op = SDL_GPU_STOREOP_STORE;
                     md.stencil_load_op = SDL_GPU_LOADOP_CLEAR;
                     md.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-                    // Steady edges: drawn at twice the size into the renderer's own target, then each texel the nearest of
-                    // the four it covers.
+                    // Steady edges: drawn into the renderer's own target, then near things' motion carried past their
+                    // outline into the runtime's.
                     const int margin = scene.steady_edges();
                     const bool edges = margin > 0;
                     if (SDL_GPURenderPass* pass = edges ? fr.begin_motion_edges(cmd, warp.width, warp.height, 2, warp.depth_format)
@@ -624,7 +624,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                             fr.draw_motion(cmd, pass, scene.items(), both, have_last_views ? last_views : both, gr::Mat4{},
                                            motion_format, warp.depth_format, motion_y);
                         if (!edges) SDL_EndGPURenderPass(pass);
-                        else if (!fr.end_motion_edges(cmd, pass, warp.motion, warp.depth, margin))
+                        else if (!fr.end_motion_edges(cmd, pass, warp.motion, warp.depth, margin, scene.near_plane()))
                             std::fprintf(stderr, "space warp's steady edges: %s\n", SDL_GetError());
                     } else {
                         std::fprintf(stderr, "space warp's pass: %s\n", SDL_GetError());

@@ -265,8 +265,9 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::SameLine();
             ImGui::SetNextItemWidth(-1);
             ImGui::SliderInt("##margin", &live.space_warp_margin, 1, 8, "%d", ImGuiSliderFlags_AlwaysClamp);
-            ImGui::SetItemTooltip("How far the near things' stillness reaches past their outline: wider holds them at "
-                                  "higher speeds, the scenery beside them held still with them");
+            ImGui::SetItemTooltip("How far near things' motion reaches past their outline (within 3 m, in front of "
+                                  "farther scenery): wider holds them at higher speeds, the scenery beside them held "
+                                  "with them");
             ImGui::EndDisabled();
             ImGui::Unindent();
             ImGui::EndDisabled();

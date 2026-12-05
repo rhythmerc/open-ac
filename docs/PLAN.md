@@ -108,16 +108,15 @@ depth pictures gain nothing above the size the runtime recommends, which is the 
 - The mirrors' pictures move with the mirror, not with what they show: their motion from what they reflect (each
   pixel's reflected point, through the mirror, then and now), to see whether the runtime keeps them steadier.
 - Plain, clean backgrounds show its distortion more than textured ones (Meta's notes): the sky behind the treeline.
-- Steady edges (the panel's setting under Space warp; `--warp-edges`), to be judged in the headset: near things' edges
-  bend in the in-between frames where they stand against fast scenery (the Abarth's right mirror at speed), as a motion
-  texel holds the mirror's stillness or the scenery's motion and the runtime blends them. With it, the motion is drawn at
-  twice the size and each texel takes the nearest surface's motion and depth among the texels it covers and half a texel
-  around them (ForwardRenderer::begin_motion_edges), so the mirror's stillness reaches a texel past its outline and the
-  scenery beside it bends instead. On the Quest 3 that holds the mirror at medium speeds; at high speeds its edge still
-  smears into the glass in straight-edged triangles (the runtime's own motion overlay shows the scenery's motion reaching
-  into the mirror). The motion picture is 420x440 an eye there (a texel about 5 of the eye's 2184x2288 pixels), and the
-  scenery beside the mirror moves ten texels or more a frame at 36 a second. The setting's Margin (`--warp-margin`,
-  1..8 texels) widens the reach, in two passes of the runtime's size (across, then down): to be judged at high speed.
+- Steady edges (the panel's setting under Space warp; `--warp-edges`): near things' edges bend in the in-between
+  frames where they stand against fast scenery (the Abarth's right mirror at speed): the runtime's own motion overlay
+  shows the scenery's motion reaching into the mirror in straight-edged triangles, farther the faster. The motion
+  picture is 420x440 an eye on the Quest 3 (a texel about 5 of the eye's 2184x2288 pixels), and the scenery beside the
+  mirror moves ten texels or more a frame at 36 a second. With the setting, a near thing's motion and depth reach
+  Margin texels (`--warp-margin`, 1..8) past its outline where it stands well in front of what is beside it: within
+  3 m of the eyes and at most half as far (ForwardRenderer::begin_motion_edges; two passes of the runtime's size,
+  across then down). On the Quest 3 a margin of 4 held the mirrors at speed; applied to every edge it also made distant
+  motion less smooth, which the near-field rule leaves alone. To be judged again at speed.
 
 72 Hz leaves 13.9 ms a frame, space warp 27.8. Most of the frame is the track's geometry, not its pixels: with every
 mesh drawn (1.7 million triangles), a quarter of the pixels (eyes at 0.5) still took 10.2 ms. Meshes are drawn only
