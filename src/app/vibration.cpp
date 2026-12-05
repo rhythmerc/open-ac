@@ -10,8 +10,9 @@
 
 namespace openac::app {
 
-void VibrationTest::start(const feel::TestSignal& s, int hands, Way way, float sharpness) {
+void VibrationTest::start(const feel::TestSignal& s, int hands, Way way, float sharpness, double ahead) {
     signal_ = s, hands_ = hands & 3, way_ = way, sharpness_ = sharpness, playing_ = hands_ != 0;
+    ahead_ = std::clamp(ahead, 0.005, 0.5);
     start_ = -1, last_ = 0, given_ = 0, taken_ = 0;
     sent_[0] = sent_[1] = 0;
     streamed_[0] = streamed_[1] = -1;
@@ -62,7 +63,7 @@ void VibrationTest::update(gt3r::xr::Session& session) {
     const double now = double(SDL_GetTicksNS()) / 1e9;
     if (start_ < 0) start_ = now;
     const double t = now - start_;
-    bool more = t < double(signal_.seconds) + kAhead;
+    bool more = t < double(signal_.seconds) + ahead_;
     for (int h = 0; h < 2; ++h) {
         if (!(hands_ & (1 << h))) continue;
         const float rate = rate_[h] = session.haptic_rate(h);
@@ -71,9 +72,9 @@ void VibrationTest::update(gt3r::xr::Session& session) {
             continue;
         }
         if (rate > 0 && way_ == Way::Waveform) {
-            // Up to kAhead past where it plays now (the runtime takes fewer when its queue is full).
+            // Up to ahead_ past where it plays now (the runtime takes fewer when its queue is full).
             const long long end = feel::length(signal_, rate);
-            const long long want = std::min(end, (long long)((t + kAhead) * rate));
+            const long long want = std::min(end, (long long)((t + ahead_) * rate));
             const int n = int(std::min<long long>(want - sent_[h], 4000));
             if (n > 0) {
                 std::vector<float> buf(static_cast<size_t>(n));

@@ -1,7 +1,8 @@
 #pragma once
 // The controllers' vibration test (the headset panel's Vibration test): a feel::TestSignal played on one hand or both,
 // three ways, where the runtime takes them (else as the plain vibration):
-// - a waveform (xr::Session::haptic_waveform), queued kAhead seconds ahead of what plays, topped up each frame;
+// - a waveform (xr::Session::haptic_waveform), queued a set time ahead of what plays (kAhead unless set), topped up
+//   each frame;
 // - parametric (xr::Session::haptic_parametric): feel::parametric_piece's points every kStep seconds, streamed kAhead
 //   ahead (at least three of the runtime's frames ahead; the first frame at least as long as it asks), a frame when
 //   at least one of the runtime's frames' worth is due;
@@ -16,12 +17,13 @@ namespace openac::app {
 
 class VibrationTest {
 public:
-    static constexpr double kAhead = 0.06; // s queued ahead of what plays
+    static constexpr double kAhead = 0.06; // s queued ahead of what plays (the waveform's unless start says)
     static constexpr double kStep = 0.01;  // s between parametric points
 
     enum class Way { Waveform, Parametric, Plain };
-    // From now, in place of what plays. `hands`: 1 left, 2 right, 3 both; `sharpness` (0..1): the parametric clicks'.
-    void start(const feel::TestSignal& s, int hands, Way way, float sharpness = 0.5f);
+    // From now, in place of what plays. `hands`: 1 left, 2 right, 3 both; `sharpness` (0..1): the parametric clicks';
+    // `ahead`: s of waveform queued ahead of what plays.
+    void start(const feel::TestSignal& s, int hands, Way way, float sharpness = 0.5f, double ahead = kAhead);
     void stop(gt3r::xr::Session& session);
     // Each frame: each hand's queue topped up (or its plain vibration renewed); ends after the signal.
     void update(gt3r::xr::Session& session);
@@ -38,6 +40,7 @@ private:
     int hands_ = 0;
     Way way_ = Way::Waveform;
     float sharpness_ = 0.5f;
+    double ahead_ = kAhead;
     bool playing_ = false;
     double start_ = -1;                // s (SDL's clock) at the first update
     double last_ = 0;                  // the last update's time into the signal

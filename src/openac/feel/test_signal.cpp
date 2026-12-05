@@ -44,7 +44,12 @@ void render(const TestSignal& s, double rate, long long first, float* out, int c
         }
         case TestSignal::Kind::Clicks: {
             const double tau = std::fmod(t, kClickPeriod), d = std::max(s.click_cycles, 0.5f) / s.hz;
-            v = tau < d ? std::sin(kTwoPi * s.hz * tau) * 0.5 * (1 - std::cos(kTwoPi * tau / d)) : 0;
+            constexpr double kStrike = 0.0005, kRingDown = 3.0; // s to full; e-folds over the burst (to 5%)
+            const double shape = s.click_struck ? std::min(tau / kStrike, 1.0) * std::exp(-kRingDown * tau / d)
+                                                : 0.5 * (1 - std::cos(kTwoPi * tau / d));
+            // Struck: from its peak (a cosine), so the strike itself is the strongest moment.
+            const double wave = s.click_struck ? std::cos(kTwoPi * s.hz * tau) : std::sin(kTwoPi * s.hz * tau);
+            v = tau < d ? wave * shape : 0;
             break;
         }
         }

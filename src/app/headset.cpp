@@ -410,9 +410,9 @@ struct DriveScene : HeadsetScene {
             feel::TestSignal signal;
             signal.kind = v.signal == 1 ? feel::TestSignal::Kind::Sweep : v.signal == 2 ? feel::TestSignal::Kind::Clicks : feel::TestSignal::Kind::Tone;
             signal.hz = v.hz, signal.to_hz = v.to_hz, signal.amplitude = v.amplitude, signal.seconds = v.seconds;
-            signal.click_cycles = v.cycles;
+            signal.click_cycles = v.cycles, signal.click_struck = v.struck;
             if (vibration.playing()) vibration.stop(session);
-            vibration.start(signal, v.hands, VibrationTest::Way(std::clamp(v.way, 0, 2)), v.sharpness);
+            vibration.start(signal, v.hands, VibrationTest::Way(std::clamp(v.way, 0, 2)), v.sharpness, v.ahead_ms / 1000.0);
         }
         vibration_settings = live.vibration;
         vibration_settings.play = vibration_settings.stop = false;

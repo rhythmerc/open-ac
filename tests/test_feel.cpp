@@ -121,3 +121,21 @@ TEST(feel_parametric_stream) {
     const ParametricPiece all = openac::feel::parametric_piece(sweep, 0, 1, 0.01, 0.5f);
     CHECK(std::abs(all.frequency.front().value) < 1e-4 && std::abs(all.frequency.back().value - 1) < 1e-4);
 }
+
+// A struck click is at full strength within its first half millisecond and rings down to about 5% by its end.
+TEST(feel_struck_click) {
+    openac::feel::TestSignal s;
+    s.kind = openac::feel::TestSignal::Kind::Clicks, s.hz = 80, s.click_cycles = 2, s.amplitude = 1, s.seconds = 0.25f;
+    s.click_struck = true;
+    const double rate = 48000;
+    std::vector<float> out(static_cast<size_t>(rate * 0.25));
+    openac::feel::render(s, rate, 0, out.data(), int(out.size()));
+    const auto peak = [&](double from, double to) {
+        float m = 0;
+        for (long long i = (long long)(from * rate); i < (long long)(to * rate); ++i) m = std::max(m, std::fabs(out[size_t(i)]));
+        return m;
+    };
+    CHECK(peak(0, 0.001) > 0.9f);                       // the strike: at its peak within a millisecond
+    CHECK(peak(0.0225, 0.025) < 0.08f);                 // the burst's last 2.5 ms (it lasts 25 ms)
+    CHECK(peak(0.0251, 0.25) == 0.0f);                  // then nothing until the next
+}

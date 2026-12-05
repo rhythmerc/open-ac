@@ -51,6 +51,8 @@ public:
             float hz = 160, to_hz = 500, amplitude = 0.5f, seconds = 3, cycles = 2;
             int way = 0;             // 0 a waveform, 1 parametric, 2 the plain vibration (VibrationTest::Way)
             float sharpness = 0.5f;  // the parametric clicks' (0..1)
+            bool struck = false;     // the waveform clicks struck and ringing down (TestSignal::click_struck)
+            float ahead_ms = 60;     // the waveform queued ahead of what plays
             bool play = false, stop = false; // (set) its buttons, this frame
             bool playing = false;    // (read)
             float rate[2] = {};      // (read) each hand's waveform samples a second (0: none, or not yet known)

@@ -237,6 +237,9 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
 
             ImGui::TableNextColumn();
             ImGui::TextDisabled("Headset");
+            // Its own scrolling area, as tall as the lists: taller content would grow the table past the window's
+            // bottom and take the buttons below with it.
+            ImGui::BeginChild("headset", ImVec2(0, column_h - ImGui::GetFrameHeightWithSpacing()));
             ImGui::Checkbox("Debug HUD", &live.numbers);
             ImGui::SetItemTooltip("Speed, gear, rpm and frame times over the dashboard");
             ImGui::Checkbox("Mirrors", &live.mirrors);
@@ -312,6 +315,7 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             if (ImGui::SliderInt("##resolution", &percent, 70, 130, res, ImGuiSliderFlags_AlwaysClamp))
                 live.eye_scale = float(percent / 5 * 5) / 100.0f;
             ImGui::SetItemTooltip("Each eye's picture, of the headset's own size (on Restart)");
+            ImGui::EndChild();
             ImGui::EndTable();
         }
         scroll_to_ = false;
@@ -371,10 +375,15 @@ void HeadsetMenu::draw_vibration(int w, int h, Live::Vibration& v) {
     };
     slider(v.signal == 1 ? "From" : "Frequency", "##hz", &v.hz, 10, 1000, "%.0f Hz", ImGuiSliderFlags_Logarithmic);
     if (v.signal == 1) slider("To", "##to", &v.to_hz, 10, 1000, "%.0f Hz", ImGuiSliderFlags_Logarithmic);
-    if (v.signal == 2 && v.way != 1) slider("Cycles", "##cycles", &v.cycles, 0.5f, 8, "%.1f", 0);
+    if (v.signal == 2 && v.way != 1) {
+        slider("Cycles", "##cycles", &v.cycles, 0.5f, 8, "%.1f", 0);
+        ImGui::Checkbox("Struck", &v.struck);
+        ImGui::SetItemTooltip("Full strength at once, ringing down over its cycles (else swelling and fading)");
+    }
     if (v.signal == 2 && v.way == 1) slider("Sharpness", "##sharp", &v.sharpness, 0, 1, "%.2f", 0);
     slider("Amplitude", "##amp", &v.amplitude, 0, 1, "%.2f", 0);
     slider("Seconds", "##sec", &v.seconds, 0.5f, 20, "%.1f s", 0);
+    if (v.way == 0) slider("Queued", "##ahead", &v.ahead_ms, 5, 120, "%.0f ms ahead", 0);
     ImGui::TextDisabled("As");
     ImGui::RadioButton("Waveform", &v.way, 0);
     ImGui::SetItemTooltip("The samples themselves, queued a little ahead");

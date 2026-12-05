@@ -14,7 +14,9 @@ struct TestSignal {
     float to_hz = 500;       // Sweep: where it ends (evenly in octaves over its time)
     float amplitude = 0.5f;  // 0..1
     float seconds = 2;
-    float click_cycles = 2;  // Clicks: each a burst of this many cycles, shaped (a Hann window), four a second
+    float click_cycles = 2;  // Clicks: each a burst of this many cycles, four a second
+    bool click_struck = false; // Clicks: at full strength at once (0.5 ms, from a peak of the wave) and ringing down to
+                               // 5% over the burst, not swelling and fading (a Hann window)
 };
 
 // Samples [first, first + count) of the signal at `rate` samples a second into `out` (0 past its end). Tones and
