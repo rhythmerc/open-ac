@@ -26,7 +26,10 @@ bool VibrationTest::stream_parametric(gt3r::xr::Session& session, int h, double 
     const double length = double(signal_.seconds);
     if (streamed_[h] >= length) return true;
     const bool first = streamed_[h] < 0;
-    double to = std::min(length, t + std::max(kAhead, 2 * p.ideal_frame));
+    // Three of the runtime's frames ahead, a frame sent when one is due: what the runtime has stays a frame or more
+    // ahead of where it plays (the Quest 3's wants the next frame a frame early: at two ahead, and the first frame only
+    // its least, every stream ran dry once at its first frame's end).
+    double to = std::min(length, t + std::max(kAhead, 3 * p.ideal_frame));
     if (first) to = std::min(length, std::max(to, p.first_frame));
     else if (to < length && to - streamed_[h] < std::max(kStep, p.ideal_frame)) return true; // not yet worth a frame
     const feel::ParametricPiece piece = feel::parametric_piece(signal_, first ? 0 : streamed_[h], to,

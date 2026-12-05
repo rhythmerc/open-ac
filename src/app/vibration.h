@@ -3,7 +3,7 @@
 // three ways, where the runtime takes them (else as the plain vibration):
 // - a waveform (xr::Session::haptic_waveform), queued kAhead seconds ahead of what plays, topped up each frame;
 // - parametric (xr::Session::haptic_parametric): feel::parametric_piece's points every kStep seconds, streamed kAhead
-//   ahead (at least two of the runtime's frames ahead; the first frame as long as the runtime asks), a frame when
+//   ahead (at least three of the runtime's frames ahead; the first frame at least as long as it asks), a frame when
 //   at least one of the runtime's frames' worth is due;
 // - the plain vibration (an amplitude, and a frequency Meta's runtime ignores), renewed each frame.
 

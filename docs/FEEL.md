@@ -12,7 +12,7 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
 
 ## Plan
 
-1. **The controllers' waveforms** (in progress). The engine's `xr::Session` plays a waveform on each hand where the
+1. **The controllers' waveforms** (done; measured below). The engine's `xr::Session` plays a waveform on each hand where the
    runtime takes one (Meta's `XR_FB_haptic_pcm`: each controller's own sample rate, samples queued after what
    plays), and the plain vibration (an amplitude and a frequency) anywhere. The app makes the waveforms from the
    simulation's steps and keeps a little queued ahead (`VibrationTest::kAhead`, 60 ms): one amplitude a frame would
@@ -37,8 +37,17 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
 
 - **Changes over levels.** A steady vibration numbs within seconds and hides everything else; the force's level matters
   less than its changes and its thresholds (the tires' peak, the lock). Quiet where nothing happens.
-- **Bands.** The load layer low (where the actuator gives a felt push), the road's texture higher (skin is most
-  sensitive around 250 Hz), the stop and impacts as sharp clicks: each cue its own band, so they can be told apart.
+- **Bands** (from the measurements below): the load layer and the engine's rumble near 80 Hz, where the actuator is
+  strongest (40 Hz is barely felt: no low "push" to be had); the road's texture at 160 to 250 Hz; slides near 400 Hz
+  (felt as sliding; under the game's sound, not heard below about 500 Hz); the stop and impacts as clicks
+  (parametric, sharpness 0.5). Parametric reaches 200 Hz at most: the bands above it take a waveform.
+- **Strength.** Felt from 0.03; a cue held for long stays low (0.03 to 0.3), keeping the top for the stop and
+  impacts.
+- **One stream a hand.** A new parametric event cancels the one playing, so a click among the layers goes in the
+  same stream (as a click) or the same waveform; whichever carries all the layers takes the clicks too.
+- **Delay.** Parametric runs about three of the runtime's 36 ms frames ahead to stay fed (about 100 ms from a value to
+  the hand); the waveform 60 ms. The wheel's lock wants the least: which way carries the cues hangs on measuring
+  this (the open questions).
 - **Priority when they meet**: the lock and impacts, then the grip's cues, then kerbs, then texture, then the load.
 - **Strength by layer**, each with its own setting, and an overall one.
 - **Direction.** Vibration has none. Whether a difference between the hands can say which way the force turns the
@@ -87,6 +96,28 @@ Sources: [P] a primary one (a specification, a maker's documentation, driver sou
   to. [P] registry.khronos.org, `XR_EXT_haptic_parametric` (KhronosGroup/OpenXR-Docs)
 - Unknown: the Touch Plus's own sample rate, what happens when the queue runs dry, the delay from a call to the motor.
 
+**The Quest 3's Touch Plus, measured** (the Vibration test, held as in driving)
+- Waveforms at 2000 samples a second, each hand. Parametric: 55 to 200 Hz, a frame every 36 ms, the first 72 ms.
+  The runtime wants the next frame about one of its frames before what it has runs out (its log: "application did
+  not submit next frame in time" at 72 ms with two frames queued, the next sent 56 ms in).
+- Strength by frequency (a waveform tone at amplitude 0.5, 0 to 5): 40 Hz 0.5 (a light push), 80 Hz 5, 160 Hz 4,
+  250 Hz 3.5 (all a buzz), 400 Hz 2 (like something sliding), 600 Hz 1 (sliding, and a light audible rattle). A sweep
+  agrees: little at the bottom, the most near 80 Hz. The actuator is strongest well below the skin's most
+  sensitive band (250 Hz).
+- Parametric against waveform: a 160 Hz tone the same. A sweep set to 40..500 Hz the same where both reach, then
+  held at the parametric top (200 Hz), felt and heard, not spread over 55..200 Hz: the runtime appears to clamp the
+  frequency, not rescale the range; its pace matched the waveform's (the frequency's 0..1 even in Hz, as assumed).
+  A 10 s parametric tone ran without a gap.
+- The plain vibration feels the same at every frequency set (Meta's runtime ignores it).
+- Clicks, as a hard stop: waveform bursts best at 80 Hz for 1 and 2 cycles (at 4 cycles, 250 Hz; 80 Hz is then a
+  brief buzz). The parametric clicks at sharpness 0.5 the best of all, crisp at amplitude 1; 0 dull, 1 a little
+  duller.
+- At 80 Hz: felt down to amplitude 0.03 (0.02 barely); 1 far too strong to hold for a lap; 0.3 and 0.03 held 20 s
+  without fading (0.03: "a good idle rumble").
+- The hands equal; one stopping before the other is easily noticed.
+- Heard: at the ear from 75 Hz; at arm's length at amplitude 1 from 240 Hz; under the game's own sound, not until
+  about 500 Hz.
+
 **The G920**
 - 900 degrees lock to lock, two motors through helical gears. [P] logitechg.com
 - Linux (`hid-logitech-hidpp`): constant, periodic (sine, square, triangle, saw), spring, damper, gain and centering;
@@ -122,10 +153,9 @@ Sources: [P] a primary one (a specification, a maker's documentation, driver sou
 
 ## Open questions and research
 
-- **The Touch Plus.** Its sample rate and the parametric range and frame timing it reports (the Vibration test shows
-  them), whether a sweep's parametric frequency moves evenly in Hz or in octaves (felt against the waveform's), its response over
-  frequency (the Vibration test's sweep), the delay from a call to the motor (a 240-frames-a-second film of a light
-  and a pulse sent together), and what a dry queue does.
+- **The Touch Plus.** How little the waveform's queue can be without running dry (60 ms now), and so the least
+  delay each way allows; the delay from a call to the motor (a 240-frames-a-second film of a light and a pulse sent
+  together).
 - **The G920 on the desktop.** Its least moving force (a slow ramp of constant force, the wheel's motion logged), and
   how often a force can change before the driver's queue backs up (its warning in the kernel log at 100, 200, 333
   and 500 a second).
