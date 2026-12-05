@@ -29,6 +29,9 @@ public:
     // starts ("vibration measure: <time> s <what>"). `fitted`: a click at `fitted_rate` samples a second (may be empty;
     // played where the runtime's rate is the same).
     void start_measure(const std::vector<float>& fitted, double fitted_rate);
+    // The mixing run (feel::mix_sequence) on the left hand, logged the same way, each click of a mixed step too
+    // ("vibration mix: <time> s click ..."). Steps on a second output the runtime has not bound are logged, not played.
+    void start_mix();
     // A waveform played once on `hands`, in place of what plays (where the runtime's rate is `rate`).
     void play_waveform(gt3r::xr::Session& session, int hands, const std::vector<float>& samples, double rate);
     bool measuring() const { return measuring_; }
@@ -65,6 +68,13 @@ private:
     double fitted_rate_ = 0, measure_t_ = 0, measure_length_ = 0;
     std::vector<feel::MeasureStep> steps_;
     size_t next_step_ = 0;
+    bool mix_ = false;
+    // The mixed step playing (steps_' index; -1 none): its start (s into the run), samples sent, clicks fired.
+    long long mixing_ = -1;
+    double mixing_start_ = 0;
+    long long mixing_sent_ = 0;
+    size_t mixing_clicks_ = 0;
+    void update_mixing(gt3r::xr::Session& session, double t);
 
     bool stream_parametric(gt3r::xr::Session& session, int hand, double t); // false: not offered or refused
     void update_measure(gt3r::xr::Session& session, double t);

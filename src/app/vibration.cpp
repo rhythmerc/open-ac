@@ -56,12 +56,17 @@ bool VibrationTest::stream_parametric(gt3r::xr::Session& session, int h, double 
 
 void VibrationTest::stop(gt3r::xr::Session& session) {
     for (int h = 0; h < 2; ++h)
-        if (hands_ & (1 << h)) session.stop_vibration(h);
-    playing_ = measuring_ = false;
+        if (hands_ & (1 << h)) session.stop_vibration(h), session.stop_vibration(h, 1);
+    playing_ = measuring_ = false, mixing_ = -1;
+}
+
+void VibrationTest::start_mix() {
+    start_measure({}, 0);
+    mix_ = true;
 }
 
 void VibrationTest::start_measure(const std::vector<float>& fitted, double fitted_rate) {
-    hands_ = 1, playing_ = measuring_ = true;
+    hands_ = 1, playing_ = measuring_ = true, mix_ = false, mixing_ = -1;
     fitted_ = fitted, fitted_rate_ = fitted_rate;
     start_ = -1, measure_t_ = 0, measure_length_ = 0, next_step_ = 0;
     steps_.clear();
@@ -83,9 +88,11 @@ void VibrationTest::update_measure(gt3r::xr::Session& session, double t) {
             measuring_ = playing_ = false;
             return;
         }
-        steps_ = feel::measure_sequence(rate, std::fabs(fitted_rate_ - rate) < 0.5 ? fitted_ : std::vector<float>());
+        steps_ = mix_ ? feel::mix_sequence(rate)
+                      : feel::measure_sequence(rate, std::fabs(fitted_rate_ - rate) < 0.5 ? fitted_ : std::vector<float>());
         measure_length_ = feel::measure_length(steps_);
-        LOG_INFO("vibration measure: %zu steps over %.1f s at %.0f samples a second", steps_.size(), measure_length_, rate);
+        LOG_INFO("vibration measure: %zu steps over %.1f s at %.0f samples a second%s", steps_.size(), measure_length_, rate,
+                 mix_ ? (session.haptic_layer() ? " (mixing; a second output bound)" : " (mixing; no second output)") : "");
     }
     measure_t_ = t;
     using Session = gt3r::xr::Session;
@@ -94,6 +101,18 @@ void VibrationTest::update_measure(gt3r::xr::Session& session, double t) {
         bool ok = true;
         if (s.kind == feel::MeasureStep::Kind::Waveform) {
             ok = session.haptic_waveform(kHand, s.samples.data(), int(std::min<size_t>(s.samples.size(), 4000)), true) > 0;
+        } else if (s.kind == feel::MeasureStep::Kind::Mixed) {
+            if (s.second && !session.haptic_layer()) {
+                LOG_INFO("vibration measure: %.3f s %s (no second output: skipped)", t, s.what.c_str());
+                continue;
+            }
+            mixing_ = (long long)next_step_, mixing_start_ = t, mixing_sent_ = 0, mixing_clicks_ = 0;
+            if (!s.streamed) {
+                const int n = int(std::min<size_t>(s.samples.size(), 4000));
+                mixing_sent_ = session.haptic_waveform(kHand, s.samples.data(), n, true);
+                ok = mixing_sent_ > 0;
+                LOG_INFO("vibration mix: %.3f s waveform given at once: %lld of %d samples taken", t, mixing_sent_, n);
+            }
         } else if (s.kind == feel::MeasureStep::Kind::Click) {
             const Session::HapticPoint amplitude[2] = {{0, 0}, {0.05, 0}};
             const Session::HapticClick click{0, s.amplitude, s.sharpness};
@@ -110,9 +129,42 @@ void VibrationTest::update_measure(gt3r::xr::Session& session, double t) {
         }
         LOG_INFO("vibration measure: %.3f s %s%s", t, s.what.c_str(), ok ? "" : " (refused)");
     }
+    update_mixing(session, t);
     if (t >= measure_length_) {
         LOG_INFO("vibration measure: done");
         measuring_ = playing_ = false;
+    }
+}
+
+void VibrationTest::update_mixing(gt3r::xr::Session& session, double t) {
+    constexpr int kHand = 0;
+    if (mixing_ < 0 || size_t(mixing_) >= steps_.size()) return;
+    const feel::MeasureStep& s = steps_[size_t(mixing_)];
+    const double in = t - mixing_start_, rate = rate_[kHand];
+    if (s.streamed && rate > 0) {
+        // Topped up to kAhead past where it plays, appended (the first block in place of what plays).
+        const long long end = (long long)s.samples.size();
+        const long long want = std::min(end, (long long)((in + kAhead) * rate));
+        const int n = int(std::min<long long>(want - mixing_sent_, 4000));
+        if (n > 0) {
+            const int took = session.haptic_waveform(kHand, s.samples.data() + mixing_sent_, n, mixing_sent_ == 0);
+            if (took < n) LOG_INFO("vibration mix: %.3f s waveform block: %d of %d samples taken", t, took, n);
+            mixing_sent_ += took;
+        }
+    }
+    using Session = gt3r::xr::Session;
+    for (; mixing_clicks_ < s.clicks.size() && s.clicks[mixing_clicks_] <= in; ++mixing_clicks_) {
+        const Session::HapticPoint amplitude[2] = {{0, 0}, {0.05, 0}};
+        const Session::HapticClick click{0, s.amplitude, s.sharpness};
+        const int output = s.second ? 1 : 0;
+        const bool ok = session.haptic_parametric(kHand, amplitude, 2, nullptr, 0, &click, 1, Session::HapticFrame::Whole,
+                                                  0, 0, output);
+        LOG_INFO("vibration mix: %.3f s click on %s%s (%.0f samples of the waveform sent)", t,
+                 output ? "the second output" : "the same output", ok ? "" : " (refused)", double(mixing_sent_));
+    }
+    if (in > double(s.seconds) + 0.2 && mixing_clicks_ >= s.clicks.size()) {
+        if (s.second) session.stop_vibration(kHand, 1);
+        mixing_ = -1;
     }
 }
 

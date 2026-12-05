@@ -157,6 +157,19 @@ TEST(feel_measure_sequence) {
         }
     }
     CHECK(openac::feel::measure_length(with) < 30);
+    // The mixing run: in order, its waveforms whole in one call, the clicks within the tone.
+    const auto mix = openac::feel::mix_sequence(rate);
+    int mixed = 0;
+    for (size_t i = 0; i < mix.size(); ++i) {
+        const auto& s = mix[i];
+        if (i > 0) CHECK(s.at - mix[i - 1].at >= 0.7 - 1e-9);
+        if (s.kind == openac::feel::MeasureStep::Kind::Mixed) {
+            ++mixed;
+            CHECK(s.samples.size() <= 4000 && s.clicks.size() == 2 && s.clicks.back() < s.seconds);
+            if (i > 0) CHECK(s.at - mix[i - 1].at >= s.seconds + 0.7 - 1e-9);
+        }
+    }
+    CHECK(mixed == 8 && openac::feel::measure_length(mix) < 30);
     double r = 0;
     const auto w = openac::feel::read_waveform("# a click\n2000\n0.5 -0.25\n1.5 # clipped\n", r);
     CHECK(r == 2000 && w.size() == 3 && w[0] == 0.5f && w[1] == -0.25f && w[2] == 1.0f);

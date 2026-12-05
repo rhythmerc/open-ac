@@ -22,6 +22,10 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    three ways, to compare: as a waveform, as parametric vibration (`XR_EXT_haptic_parametric`, which Meta recommends:
    amplitude and frequency points every 10 ms streamed in frames, the clicks as the runtime's own at a chosen
    sharpness; `feel::parametric_piece`), and as the plain vibration.
+   Its **Mix test** (`feel::mix_sequence`, left hand, about 25 s, to record against a microphone): parametric clicks
+   over a 250 Hz waveform tone, the tone given at once or streamed, the clicks on the tone's vibration output or on a
+   second action bound to the same controller (`xr::Session::haptic_layer`): whether a click and a waveform play
+   together, so the layers could be waveforms with any mix of frequencies and the clicks parametric.
 2. **The wheel's lock**, the first cue (in progress), as a push felt while the hands turn away from the middle (with
    how fast: from 10 degrees a second, full at 90, as the square root between; nothing while they hold still or
    turn back), at 80 Hz, on the hand on the side they turn to (the other half as much, the panel's Other hand): over the last degrees before the

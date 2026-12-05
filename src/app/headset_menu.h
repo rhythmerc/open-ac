@@ -58,7 +58,8 @@ public:
             float sharpness = 0.5f;  // the parametric clicks' (0..1)
             bool struck = false;     // the waveform clicks struck and ringing down (TestSignal::click_struck)
             float ahead_ms = 60;     // the waveform queued ahead of what plays
-            bool measure = false, fitted = false; // (set) its Measure and Fitted click buttons, this frame
+            bool measure = false, fitted = false, mix = false; // (set) its Measure, Fitted click and Mix test buttons,
+                                                               // this frame
             bool measuring = false;  // (read)
             float measure_progress = 0; // (read) 0..1
             int fitted_samples = 0;  // (read) the fitted click's samples (0: none in the app's storage)

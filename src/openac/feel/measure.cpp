@@ -89,6 +89,40 @@ std::vector<MeasureStep> measure_sequence(double rate, const std::vector<float>&
     return steps;
 }
 
+std::vector<MeasureStep> mix_sequence(double rate) {
+    std::vector<MeasureStep> steps;
+    double at = 0.5;
+    const auto add = [&](MeasureStep s, double after) {
+        s.at = at;
+        steps.push_back(std::move(s));
+        at += after;
+    };
+    for (int i = 0; i < 3; ++i) {
+        MeasureStep c;
+        c.kind = MeasureStep::Kind::Click, c.amplitude = 1, c.sharpness = 0.5f;
+        c.what = "parametric click sharpness 0.5 at 1.0";
+        add(c, kGap);
+    }
+    at += 0.4;
+    TestSignal tone;
+    tone.hz = 250, tone.amplitude = 0.3f, tone.seconds = 1.5f;
+    MeasureStep alone;
+    alone.samples = rendered(tone, rate), alone.seconds = tone.seconds, alone.what = "waveform tone 250 Hz 1.5 s at 0.3";
+    add(alone, 2.3);
+    for (bool second : {false, true})
+        for (bool streamed : {false, true})
+            for (int i = 0; i < 2; ++i) {
+                MeasureStep m;
+                m.kind = MeasureStep::Kind::Mixed, m.samples = alone.samples, m.seconds = tone.seconds;
+                m.amplitude = 1, m.sharpness = 0.5f, m.clicks = {0.5, 1.0};
+                m.streamed = streamed, m.second = second;
+                m.what = std::string("mixed: tone ") + (streamed ? "streamed" : "at once") + ", clicks on " +
+                         (second ? "a second output" : "the same output");
+                add(m, 2.3);
+            }
+    return steps;
+}
+
 double measure_length(const std::vector<MeasureStep>& steps) {
     double end = 0;
     for (const MeasureStep& s : steps) end = std::max(end, s.at + std::max(0.6, double(s.seconds)));

@@ -451,6 +451,7 @@ struct DriveScene : HeadsetScene {
         if (live.vibration.stop) vibration.stop(session);
         if (live.vibration.measure || live.vibration.fitted) load_fitted_click();
         if (live.vibration.measure) vibration.start_measure(fitted_click, fitted_rate);
+        if (live.vibration.mix) vibration.start_mix();
         if (live.vibration.fitted) vibration.play_waveform(session, live.vibration.hands, fitted_click, fitted_rate);
         if (live.vibration.play) {
             const HeadsetMenu::Live::Vibration& v = live.vibration;
@@ -463,6 +464,7 @@ struct DriveScene : HeadsetScene {
         }
         vibration_settings = live.vibration;
         vibration_settings.play = vibration_settings.stop = vibration_settings.measure = vibration_settings.fitted = false;
+        vibration_settings.mix = false;
         chosen.hud = live.numbers, chosen.mirrors = live.mirrors, chosen.eye_scale = live.eye_scale;
         chosen.mirror_perspective = live.mirror_perspective, chosen.mirror_stereo = live.mirror_stereo;
         chosen.space_warp_edges = live.space_warp_edges, chosen.space_warp_margin = live.space_warp_margin;
