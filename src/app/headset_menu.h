@@ -41,6 +41,8 @@ public:
         int car_wheel_degrees = 0; // (read) the car's own, lock to lock (0: unknown)
         bool lock_cue = true;     // the wheel's lock felt through the controllers
         float lock_strength = 1, lock_warning = 20;
+        bool steer_push = true;   // the steering's force felt through the controllers
+        float steer_push_strength = 1;
         int refresh_hz = 0;       // the display's refresh (0: fixed)
         std::vector<float> refresh_rates;
         float eye_scale = 1;      // each eye's picture, of the headset's recommended size: on Restart

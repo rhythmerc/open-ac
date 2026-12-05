@@ -34,9 +34,15 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    was annoying and hard to read, and hid the click on taking hold past the lock; the push only while the hands
    move into it, on their side, reads as resistance. Within the lock the push is to be the rack's force (step 3),
    not a constant.
-3. **The rack's force**: each front tire's lateral force times its trail (the tire's own, which falls to nothing past
-   the peak of its grip, and the steering geometry's), through the steering ratio, summed. Out to the wheel as a force;
-   to the controllers as a low "load" layer whose fall past the tires' peak is the cue.
+3. **The rack's force** (in progress): each front tire's lateral force times its trail (the tire's own, which falls
+   to nothing at the peak of its grip, and the steering axis's from the suspension's hardpoints), through the steering
+   ratio, summed: `CarState::steering_torque` (docs/PHYSICS.md, "Steering's force"). On the test car at 60 km/h it
+   peaks at about 8 N m with the front tires at 3.6 degrees of slip, then falls a quarter while their force still
+   grows; the BMW M3 E30 at a parking-lot crawl, 3 to 15 N m. `--report` prints it with the trails and slip angles.
+   To the controllers (`feel::SteeringPush`, the panel's Steering push and Strength): like the lock's push, felt only
+   while the hands turn against it (with how fast, as the lock's), at 80 Hz on the side they turn to (the other a
+   fifth), straight with the torque from nothing to 0.2 at 8 N m, nothing while they turn with it or hold still. Each
+   hand feels the stronger of this and the lock's. Out to the wheel as a force.
 4. **The game's force, recorded**, and the model fitted to it (below).
 5. **The tactile layer**: kerbs, surfaces, bumps, slides and lock-ups, the brakes' ABS, impacts and the body
    scraping; for the controllers, the front left tire's to the left hand and the right's to the right.

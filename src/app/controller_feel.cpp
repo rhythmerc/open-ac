@@ -12,12 +12,16 @@
 
 namespace openac::app {
 
-void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, bool held, const feel::WheelLockSettings& s) {
+void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, double torque, bool lock_on, bool push_on,
+                            const feel::WheelLockSettings& s, const feel::SteeringPushSettings& push) {
     using Session = gt3r::xr::Session;
     const double now = double(SDL_GetTicksNS()) / 1e9;
     const double dt = last_ > 0 ? std::min(now - last_, 0.1) : 0.0;
     last_ = now;
-    const feel::WheelLockFeel f = lock_.update(turn, lock, held, dt, s);
+    feel::WheelLockFeel f = lock_.update(turn, lock, lock_on, dt, s);
+    const feel::SteeringPushFeel p = push_.update(turn, torque, push_on, dt, push);
+    for (int h = 0; h < 2; ++h)
+        if (p.amplitude[h] > f.amplitude[h]) f.amplitude[h] = p.amplitude[h], f.hz = p.hz;
     for (int h = 0; h < 2; ++h) {
         if (!asked_[h]) parametric_[h] = session.haptic_parametric_properties(h), asked_[h] = true;
         const Session::HapticParametric& p = parametric_[h];
@@ -59,7 +63,7 @@ void ControllerFeel::stop(gt3r::xr::Session& session) {
         if (stream_[h].running() || plain_on_[h]) session.stop_vibration(h);
         stream_[h].reset(), plain_on_[h] = false;
     }
-    lock_ = {};
+    lock_ = {}, push_ = {};
 }
 
 } // namespace openac::app
