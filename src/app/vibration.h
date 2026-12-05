@@ -10,6 +10,7 @@
 
 #if GT3R_XR
 
+#include "openac/feel/measure.h"
 #include "openac/feel/test_signal.h"
 #include "xr/xr_session.h"
 
@@ -24,6 +25,14 @@ public:
     // From now, in place of what plays. `hands`: 1 left, 2 right, 3 both; `sharpness` (0..1): the parametric clicks';
     // `ahead`: s of waveform queued ahead of what plays.
     void start(const feel::TestSignal& s, int hands, Way way, float sharpness = 0.5f, double ahead = kAhead);
+    // The measuring run (feel::measure_sequence) on the left hand, in place of what plays; each step logged as it
+    // starts ("vibration measure: <time> s <what>"). `fitted`: a click at `fitted_rate` samples a second (may be empty;
+    // played where the runtime's rate is the same).
+    void start_measure(const std::vector<float>& fitted, double fitted_rate);
+    // A waveform played once on `hands`, in place of what plays (where the runtime's rate is `rate`).
+    void play_waveform(gt3r::xr::Session& session, int hands, const std::vector<float>& samples, double rate);
+    bool measuring() const { return measuring_; }
+    double measure_progress() const { return measure_length_ > 0 ? std::clamp(measure_t_ / measure_length_, 0.0, 1.0) : 0; }
     void stop(gt3r::xr::Session& session);
     // Each frame: each hand's queue topped up (or its plain vibration renewed); ends after the signal.
     void update(gt3r::xr::Session& session);
@@ -51,7 +60,14 @@ private:
     bool asked_[2] = {}, refused_[2] = {};
     gt3r::xr::Session::HapticParametric parametric_[2];
 
+    bool measuring_ = false;
+    std::vector<float> fitted_;
+    double fitted_rate_ = 0, measure_t_ = 0, measure_length_ = 0;
+    std::vector<feel::MeasureStep> steps_;
+    size_t next_step_ = 0;
+
     bool stream_parametric(gt3r::xr::Session& session, int hand, double t); // false: not offered or refused
+    void update_measure(gt3r::xr::Session& session, double t);
 };
 
 } // namespace openac::app

@@ -400,6 +400,18 @@ void HeadsetMenu::draw_vibration(int w, int h, Live::Vibration& v) {
     ImGui::BeginDisabled(!v.playing);
     if (ImGui::Button("Stop", button)) v.stop = true;
     ImGui::EndDisabled();
+    ImGui::Separator();
+    ImGui::BeginDisabled(v.playing);
+    if (ImGui::Button("Measure (left hand)", ImVec2(button.x * 1.6f, button.y))) v.measure = true;
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("A fixed run of sweeps, clicks and tones on the left controller, about 25 s, to record "
+                          "against a microphone");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(v.fitted_samples <= 0);
+    if (ImGui::Button("Fitted click", button)) v.fitted = true;
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("fitted_click.txt in the app's storage, on the chosen hands, once");
+    if (v.measuring) ImGui::ProgressBar(v.measure_progress, ImVec2(-1, 0), "Measuring: hold still");
     for (int hand = 0; hand < 2; ++hand) {
         const char* side = hand ? "Right" : "Left";
         if (v.rate[hand] > 0) ImGui::Text("%s: waveforms, %.0f samples a second", side, double(v.rate[hand]));

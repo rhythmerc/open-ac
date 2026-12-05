@@ -1,6 +1,7 @@
 // The controllers' test signals (feel/test_signal.h).
 #include "test_framework.h"
 
+#include "openac/feel/measure.h"
 #include "openac/feel/test_signal.h"
 
 #include <algorithm>
@@ -138,4 +139,26 @@ TEST(feel_struck_click) {
     CHECK(peak(0, 0.001) > 0.9f);                       // the strike: at its peak within a millisecond
     CHECK(peak(0.0225, 0.025) < 0.08f);                 // the burst's last 2.5 ms (it lasts 25 ms)
     CHECK(peak(0.0251, 0.25) == 0.0f);                  // then nothing until the next
+}
+
+// The measuring run: steps in time order, 0.7 s or more apart, waveforms within the runtime's one-call 4000 samples and
+// -1..1; the fitted click three times at the end, only when given. A waveform reads from text: its rate, then samples.
+TEST(feel_measure_sequence) {
+    const double rate = 2000;
+    const auto plain = openac::feel::measure_sequence(rate, {});
+    const auto with = openac::feel::measure_sequence(rate, {0.5f, -0.5f, 0.25f});
+    CHECK(with.size() == plain.size() + 3 && with.back().what == "fitted click");
+    for (size_t i = 0; i < with.size(); ++i) {
+        const auto& s = with[i];
+        if (i > 0) CHECK(s.at - with[i - 1].at >= 0.7 - 1e-9);
+        if (s.kind == openac::feel::MeasureStep::Kind::Waveform) {
+            CHECK(!s.samples.empty() && s.samples.size() <= 4000);
+            for (float v : s.samples) CHECK(v >= -1 && v <= 1);
+        }
+    }
+    CHECK(openac::feel::measure_length(with) < 30);
+    double r = 0;
+    const auto w = openac::feel::read_waveform("# a click\n2000\n0.5 -0.25\n1.5 # clipped\n", r);
+    CHECK(r == 2000 && w.size() == 3 && w[0] == 0.5f && w[1] == -0.25f && w[2] == 1.0f);
+    CHECK(openac::feel::read_waveform("2000 x", r).empty() && openac::feel::read_waveform("0 1", r).empty());
 }

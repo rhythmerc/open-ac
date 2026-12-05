@@ -2,6 +2,8 @@
 
 #if GT3R_XR
 
+#include "base/log.h"
+
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -55,7 +57,63 @@ bool VibrationTest::stream_parametric(gt3r::xr::Session& session, int h, double 
 void VibrationTest::stop(gt3r::xr::Session& session) {
     for (int h = 0; h < 2; ++h)
         if (hands_ & (1 << h)) session.stop_vibration(h);
-    playing_ = false;
+    playing_ = measuring_ = false;
+}
+
+void VibrationTest::start_measure(const std::vector<float>& fitted, double fitted_rate) {
+    hands_ = 1, playing_ = measuring_ = true;
+    fitted_ = fitted, fitted_rate_ = fitted_rate;
+    start_ = -1, measure_t_ = 0, measure_length_ = 0, next_step_ = 0;
+    steps_.clear();
+}
+
+void VibrationTest::play_waveform(gt3r::xr::Session& session, int hands, const std::vector<float>& samples, double rate) {
+    if (playing_) stop(session);
+    for (int h = 0; h < 2; ++h)
+        if ((hands & (1 << h)) && !samples.empty() && std::fabs(double(session.haptic_rate(h)) - rate) < 0.5)
+            session.haptic_waveform(h, samples.data(), int(std::min<size_t>(samples.size(), 4000)), true);
+}
+
+void VibrationTest::update_measure(gt3r::xr::Session& session, double t) {
+    constexpr int kHand = 0; // the left: the right holds the pointer
+    const double rate = rate_[kHand] = session.haptic_rate(kHand);
+    if (steps_.empty()) {
+        if (rate <= 0) {
+            LOG_WARN("vibration measure: the left controller takes no waveforms");
+            measuring_ = playing_ = false;
+            return;
+        }
+        steps_ = feel::measure_sequence(rate, std::fabs(fitted_rate_ - rate) < 0.5 ? fitted_ : std::vector<float>());
+        measure_length_ = feel::measure_length(steps_);
+        LOG_INFO("vibration measure: %zu steps over %.1f s at %.0f samples a second", steps_.size(), measure_length_, rate);
+    }
+    measure_t_ = t;
+    using Session = gt3r::xr::Session;
+    for (; next_step_ < steps_.size() && steps_[next_step_].at <= t; ++next_step_) {
+        const feel::MeasureStep& s = steps_[next_step_];
+        bool ok = true;
+        if (s.kind == feel::MeasureStep::Kind::Waveform) {
+            ok = session.haptic_waveform(kHand, s.samples.data(), int(std::min<size_t>(s.samples.size(), 4000)), true) > 0;
+        } else if (s.kind == feel::MeasureStep::Kind::Click) {
+            const Session::HapticPoint amplitude[2] = {{0, 0}, {0.05, 0}};
+            const Session::HapticClick click{0, s.amplitude, s.sharpness};
+            ok = session.haptic_parametric(kHand, amplitude, 2, nullptr, 0, &click, 1, Session::HapticFrame::Whole);
+        } else {
+            feel::TestSignal tone;
+            tone.hz = s.hz, tone.amplitude = s.amplitude, tone.seconds = s.seconds;
+            const feel::ParametricPiece p = feel::parametric_piece(tone, 0, s.seconds, kStep, 0.5f);
+            std::vector<Session::HapticPoint> a, f;
+            for (const auto& x : p.amplitude) a.push_back({x.seconds, x.value});
+            for (const auto& x : p.frequency) f.push_back({x.seconds, x.value});
+            ok = session.haptic_parametric(kHand, a.data(), int(a.size()), f.data(), int(f.size()), nullptr, 0,
+                                           Session::HapticFrame::Whole, p.min_hz, p.max_hz);
+        }
+        LOG_INFO("vibration measure: %.3f s %s%s", t, s.what.c_str(), ok ? "" : " (refused)");
+    }
+    if (t >= measure_length_) {
+        LOG_INFO("vibration measure: done");
+        measuring_ = playing_ = false;
+    }
 }
 
 void VibrationTest::update(gt3r::xr::Session& session) {
@@ -63,6 +121,10 @@ void VibrationTest::update(gt3r::xr::Session& session) {
     const double now = double(SDL_GetTicksNS()) / 1e9;
     if (start_ < 0) start_ = now;
     const double t = now - start_;
+    if (measuring_) {
+        update_measure(session, t);
+        return;
+    }
     bool more = t < double(signal_.seconds) + ahead_;
     for (int h = 0; h < 2; ++h) {
         if (!(hands_ & (1 << h))) continue;

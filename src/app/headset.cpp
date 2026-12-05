@@ -12,6 +12,7 @@
 #include "openac/render/surface.h"
 
 #include "base/file.h"
+#include "base/log.h"
 #include "formats/png_writer.h"
 #include "render/gpu_context.h"
 #include "render/gpu_model.h"
@@ -216,6 +217,25 @@ struct DriveScene : HeadsetScene {
     // The panel's vibration test: its settings, and the signal playing.
     HeadsetMenu::Live::Vibration vibration_settings;
     VibrationTest vibration;
+    // The fitted click (fitted_click.txt in the app's storage: its rate, then its samples), read at the panel's
+    // first showing and again at each Measure or Fitted click.
+    std::vector<float> fitted_click;
+    double fitted_rate = 0;
+    bool fitted_read = false;
+    void load_fitted_click() {
+        fitted_read = true;
+        fitted_click.clear();
+#if defined(SDL_PLATFORM_ANDROID)
+        const char* ext = SDL_GetAndroidExternalStoragePath();
+        const std::string file = std::string(ext ? ext : ".") + "/fitted_click.txt";
+#else
+        const std::string file = "fitted_click.txt";
+#endif
+        if (const auto text = gt3r::read_host_file(file)) {
+            fitted_click = feel::read_waveform(std::string(text->begin(), text->end()), fitted_rate);
+            LOG_INFO("vibration: %s, %zu samples at %.0f a second", file.c_str(), fitted_click.size(), fitted_rate);
+        }
+    }
 
     DriveScene(std::unique_ptr<Drive> d, const DriveOptions& o, const HeadsetOptions& h)
         : drive(std::move(d)), current(o), opt(h), chosen(h), eye_scale_now(h.eye_scale) {}
@@ -382,6 +402,7 @@ struct DriveScene : HeadsetScene {
         session.set_a_clicks(menu_open);
         if (!menu_open) return chosen.hud;
         if (!menu) menu = std::make_unique<HeadsetMenu>(r, current);
+        if (!fitted_read) load_fitted_click();
         HeadsetMenu::Pointer p;
         p.on = session.pointer(p.u, p.v, p.pressed);
         HeadsetMenu::Live live;
@@ -397,6 +418,8 @@ struct DriveScene : HeadsetScene {
         live.eye_width = session.eye(0).width, live.eye_height = session.eye(0).height;
         live.vibration = vibration_settings;
         live.vibration.playing = vibration.playing(), live.vibration.taken = vibration.taken();
+        live.vibration.measuring = vibration.measuring(), live.vibration.measure_progress = float(vibration.measure_progress());
+        live.vibration.fitted_samples = int(fitted_click.size());
         for (int hand = 0; hand < 2; ++hand) {
             live.vibration.rate[hand] = vibration.rate(hand);
             const gt3r::xr::Session::HapticParametric& p = vibration.parametric(hand);
@@ -405,6 +428,9 @@ struct DriveScene : HeadsetScene {
         }
         const HeadsetMenu::Action a = menu->draw(w, h, dt, p, live, status, loading());
         if (live.vibration.stop) vibration.stop(session);
+        if (live.vibration.measure || live.vibration.fitted) load_fitted_click();
+        if (live.vibration.measure) vibration.start_measure(fitted_click, fitted_rate);
+        if (live.vibration.fitted) vibration.play_waveform(session, live.vibration.hands, fitted_click, fitted_rate);
         if (live.vibration.play) {
             const HeadsetMenu::Live::Vibration& v = live.vibration;
             feel::TestSignal signal;
