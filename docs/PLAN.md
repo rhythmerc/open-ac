@@ -94,12 +94,13 @@ headset's own compositing (1.5 billion a second with nothing drawn) and says not
 part's own transform) and the eyes', from the last frame to this one. Blended meshes count only where they show
 something of their own: past their own alpha threshold (a windshield's dark band, as AC draws it), else where their
 picture is nearly opaque (alpha 0.9) or its alpha, or its brightness times it, differs by 0.25 within the texel (the
-dots along a windshield's edges, the M4's head-up display); where they are even (glass: the Abarth's side windows are between 0.5 and
-0.7), what is seen through them moves with the world. The sky is not drawn into the motion pass: its pixels have no motion and the
-far depth. A wheel's (and a brake disc's) turning is left out (ForwardRenderer::Item::spins): it moves with the car,
-as if its turn held still, since a fast turn's motion points any way (the Tatuus's wheels broke apart in the in-between
-frames). Open: with the head turning while driving, the treeline drags against the sky in the headset's in-between
-frames (seen on the Quest 3); the sky's own motion from the eyes' turn is the lead.
+dots along a windshield's edges, the M4's head-up display); where they are even (glass: the Abarth's side windows are
+between 0.5 and 0.7), what is seen through them moves with the world. The sky is not drawn into the motion pass: its
+pixels have no motion and the far depth. A wheel's (and a brake disc's) turning is left out
+(ForwardRenderer::Item::spins): it moves with the car, as if its turn held still, since a fast turn's motion points any
+way (the Tatuus's wheels broke apart in the in-between frames). Open: with the head turning while driving, the treeline
+drags against the sky in the headset's in-between frames (seen on the Quest 3); the sky's own motion from the eyes' turn
+is the lead.
 
 **The target: space warp.** 36 frames a second with space warp is the Quest's target: on the Nordschleife it holds 36
 throughout with the eyes at 1.4, where 72 a second at 1.0 drops below 72 in places (the mirrors in perspective and
