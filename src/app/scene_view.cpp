@@ -171,7 +171,11 @@ int run_scene(const SceneOptions& opt) {
                 std::printf("%5.1f s  %s  at (%.1f, %.2f, %.1f)  loads", s.time, drive->status_line().c_str(), s.position.x, s.position.y,
                             s.position.z);
                 for (const sim::WheelState& w : s.wheels) std::printf(" %5.0f%s", w.load, w.contact ? "" : "*");
-                std::printf("  surface %s\n", s.wheels[0].surface >= 0 ? drive->ground()->surface(s.wheels[0].surface).key.c_str() : "-");
+                std::printf("  surface %s", s.wheels[0].surface >= 0 ? drive->ground()->surface(s.wheels[0].surface).key.c_str() : "-");
+                // The steering's feel: the torque at the wheel, the front tires' trails and slip angles.
+                std::printf("  steering %5.2f N m, trail %2.0f/%2.0f mm, slip %4.1f/%4.1f deg\n", s.steering_torque,
+                            s.wheels[0].trail * 1000, s.wheels[1].trail * 1000, s.wheels[0].slip_angle * 57.29578,
+                            s.wheels[1].slip_angle * 57.29578);
             }
             drive->advance(c, sim::CarSim::kStep, opt.steer == 0);
         }

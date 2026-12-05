@@ -56,6 +56,14 @@ ours and is listed under "Our choices", to be compared with the game through the
   goes to first when the throttle opens, to reverse when asked and slow.
 - **Steering**: the front wheels turn by the input × `STEER_LOCK` / `STEER_RATIO` (a stick's or the keys' input through
   the assist, docs/DRIVING.md).
+- **Steering's force** (felt, not acting on the car: docs/FEEL.md): each front tire's lateral force at its trail
+  behind the steering axis, through `STEER_RATIO`, is the torque at the steering wheel. The trail is the tire's own
+  and the axis's. The tire's (pneumatic) from the brush model of a tire: a third of the contact patch's half length
+  (the chord of the deflected tire, √(2Rδ − δ²)), falling to nothing as the combined slip reaches the peak of grip,
+  as a/3 (1 − 3θ + 3θ² − θ³) / (1 − θ + θ²/3) (Pacejka, Tire and Vehicle Dynamics). The axis's (mechanical): where
+  the line through `WBTYRE_BOTTOM` and `WBTYRE_TOP` (DWB) or `STRUT_CAR` (STRUT) meets the ground, ahead of the
+  contact patch (formats "Physics keys"). On the test car at 60 km/h it peaks with the front tires at 3.6 degrees of
+  slip and 78% of their most force, then falls while their force still grows: the wheel goes light near the limit.
 - **Drawn**: the model at the body's place; each corner's `WHEEL_xx` subtree turned by its spin and steer and
   raised by its travel about the node's place, `DISC_xx` turned and steered, `SUSP_xx` steered and raised.
 - **Aerodynamics**: for each wing, ½ ρ v² × `CHORD` × `SPAN` × the table's coefficient at `ANGLE` × the gain: lift
@@ -71,7 +79,9 @@ Gravity 9.81 m/s²; air 1.22 kg/m³; the slip floor 3 m/s; the peak slip ratio 0
 
 ## Not yet
 
-The differential's locking (`POWER`, `COAST`, `PRELOAD`); `CX_MULT`, `CAMBER_GAIN`, camber from the suspension's
+The steering's force from the longitudinal forces (the scrub radius) and the load (the axis's inclination and
+caster), and at a standstill; the axis's geometry as the wheel turns and moves. The differential's locking (`POWER`,
+`COAST`, `PRELOAD`); `CX_MULT`, `CAMBER_GAIN`, camber from the suspension's
 motion, `RELAXATION_LENGTH`, `ROLLING_RESISTANCE_SLIP`, `SPEED_SENSITIVITY`; tire temperature and wear; the wings'
 height tables and angle changes; `PACKER_RANGE`; `ROD_LENGTH`; the hubs' masses; the gearbox's inertia; electronics (ABS,
 traction control); fuel; damage.

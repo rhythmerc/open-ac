@@ -9,6 +9,7 @@
 #include "openac/sim/pad_steering.h"
 #include "openac/sim/track_collision.h"
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <string>
@@ -22,7 +23,8 @@ std::map<std::string, std::string> small_car_files() {
     std::map<std::string, std::string> f;
     f["car.ini"] = "[BASIC]\nGRAPHICS_OFFSET=0,-0.5,0\nTOTALMASS=1000\nINERTIA=1.7,1.4,3.8\n[CONTROLS]\nSTEER_LOCK=450\nSTEER_RATIO=15\n";
     f["suspensions.ini"] = "[BASIC]\nWHEELBASE=2.4\nCG_LOCATION=0.6\n[ARB]\nFRONT=10000\nREAR=5000\n"
-                           "[FRONT]\nTYPE=STRUT\nBASEY=-0.25\nTRACK=1.45\nROD_LENGTH=0\nSPRING_RATE=30000\nBUMP_STOP_RATE=80000\n"
+                           "[FRONT]\nTYPE=STRUT\nSTRUT_CAR=0.1,0.5,-0.05\nWBTYRE_BOTTOM=0.05,-0.1,0\n"
+                           "BASEY=-0.25\nTRACK=1.45\nROD_LENGTH=0\nSPRING_RATE=30000\nBUMP_STOP_RATE=80000\n"
                            "BUMPSTOP_UP=0.08\nBUMPSTOP_DN=0.12\nDAMP_BUMP=2500\nDAMP_REBOUND=3500\n"
                            "[REAR]\nTYPE=AXLE\nBASEY=-0.25\nTRACK=1.45\nROD_LENGTH=0\nSPRING_RATE=25000\nBUMP_STOP_RATE=80000\n"
                            "BUMPSTOP_UP=0.08\nBUMPSTOP_DN=0.12\nDAMP_BUMP=2500\nDAMP_REBOUND=3500\n";
@@ -332,4 +334,55 @@ TEST(sim_pad_steering_catches_a_slide) {
     }
     CHECK(slip[1] < 2);
     CHECK(slip[0] > 30);
+}
+
+// The steering axis from the hardpoints: through the strut's top and the lower ball joint, leaning back and in; where
+// it meets the ground (0.3 m below the wheel's center) against the contact patch.
+TEST(sim_steering_axis) {
+    const CarSpec c = small_car();
+    CHECK(c.front.has_axis && !c.rear.has_axis);
+    const SteeringAxis a = steering_axis(c.front, 0.3);
+    CHECK(std::fabs(a.caster - std::atan(0.05 / 0.6)) < 1e-6);  // 4.8 degrees
+    CHECK(std::fabs(a.kingpin - std::atan(0.05 / 0.6)) < 1e-6);
+    CHECK(std::fabs(a.trail - 0.2 * 0.05 / 0.6) < 1e-6);        // 17 mm ahead
+    CHECK(std::fabs(a.scrub - (0.05 - 0.2 * 0.05 / 0.6)) < 1e-6); // 33 mm inboard
+    CHECK(steering_axis(c.rear, 0.3).trail == 0);
+}
+
+// The steering's feel at 60 km/h, the wheel turned slowly to the right: the front tires' aligning pushes it back
+// towards the middle, growing with the turn, then falls away before the front tires' grip peaks (their own trail
+// goes as their slip nears the peak): the wheel goes light near the limit. Straight ahead, nothing.
+TEST(sim_steering_torque_goes_light_at_the_limit) {
+    const FlatGround ground;
+    CarSim car(small_car(), ground);
+    car.place({0, 0, 0}, {0, 0, 1});
+    Controls c;
+    c.throttle = 1;
+    while (car.forward_speed() < 60 / 3.6) car.step(c);
+    c.throttle = 0.3;
+    run(car, c, 1);
+    CHECK(std::fabs(car.state().steering_torque) < 0.2);
+    double most = 0, most_at = 0, last = 0, slip_at_most = 0, force_at_most = 0, most_force = 0;
+    std::printf("  steer   N m   front slip  front fy\n");
+    for (int i = 0, n = int(6 / CarSim::kStep); i <= n; ++i) {
+        c.steer = 0.4 * i / n;
+        // Held near 60 km/h.
+        const double v = car.forward_speed() * 3.6;
+        c.throttle = std::clamp(0.3 + 0.1 * (60 - v), 0.0, 1.0), c.brake = v > 64 ? 0.2 : 0;
+        car.step(c);
+        const CarState& s = car.state();
+        const double torque = s.steering_torque, slip = (s.wheels[0].slip_angle + s.wheels[1].slip_angle) / 2;
+        const double fy = s.wheels[0].fy + s.wheels[1].fy;
+        if (i % int(0.5 / CarSim::kStep) == 0)
+            std::printf("  %4.2f  %5.2f  %5.1f deg  %6.0f N\n", c.steer, torque, slip * 57.29578, fy);
+        if (-torque > most) most = -torque, most_at = c.steer, slip_at_most = std::fabs(slip), force_at_most = std::fabs(fy);
+        most_force = std::max(most_force, std::fabs(fy));
+        last = -torque;
+    }
+    std::printf("  most %.2f N m at steer %.2f (front slip %.1f deg, %.0f%% of their most force); at the end %.2f\n", most,
+                most_at, slip_at_most * 57.29578, 100 * force_at_most / most_force, last);
+    CHECK(most > 1);                             // it pushes back (to the left: negative)
+    CHECK(slip_at_most < 8 * 3.14159265 / 180);  // before the front tires' peak slip angle
+    CHECK(force_at_most < 0.97 * most_force);    // while their force still grows
+    CHECK(last < 0.8 * most);                    // lighter past it
 }

@@ -481,6 +481,14 @@ docs/PHYSICS.md says what the simulation does with each.
   `BUMPSTOP_UP` / `BUMPSTOP_DN` m from the suspension's design position to the upper and lower stops;
   `PACKER_RANGE` the travel before the packers ❓ (its reference is not clear: unused); `DAMP_BUMP`, `DAMP_REBOUND`
   and their `DAMP_FAST_*` with `*THRESHOLD` speeds (wheel rates, N s/m). [ARB] `FRONT`, `REAR` stiffnesses.
+  `TYPE` `DWB` (double wishbones), `STRUT`, `AXLE` and others. The hardpoints ❓ (read so; their files' comments do
+  not say): x, y, z in meters from the wheel's center, x inboard, y up, z forward (a wishbone's front chassis point
+  has the larger z). `WBCAR_*` the chassis's ends of the wishbones and `WBTYRE_*` the hub's, `WBCAR_STEER` and
+  `WBTYRE_STEER` the track rod's; `STRUT_CAR` the strut's top and `STRUT_TYRE` its foot (on the strut cars
+  checked, the same point as `WBTYRE_BOTTOM`). The steering axis read so, through `WBTYRE_BOTTOM` and `WBTYRE_TOP`
+  (DWB) or `STRUT_CAR` (STRUT), met the ground (a wheel's radius below the center) at a caster, kingpin
+  inclination, trail ahead of the contact patch and scrub radius of: the Abarth 500 3.3 degrees, 10.4, 28 mm,
+  10 mm; the BMW M3 E30 9.0, 7.5, 54, 32; the Mazda MX-5 ND 8.0, 14.5, 26, 49 (as such cars are built).
 - `tyres.ini`: [COMPOUND_DEFAULT] `INDEX` picks the compound: 0 the [FRONT] / [REAR] sections, n the [FRONT_n] /
   [REAR_n] ones ❓ (index 1 as [FRONT_1] is our reading). Per compound: `RADIUS`, `WIDTH` m; `ANGULAR_INERTIA`
   kg m²; `RATE` the tire's vertical stiffness N/m; `DX_REF`, `DY_REF` grip at the reference load `FZ0` N;

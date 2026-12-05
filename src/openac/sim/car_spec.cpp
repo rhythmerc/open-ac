@@ -6,6 +6,7 @@
 #include "base/file.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cctype>
 
 namespace openac::sim {
@@ -111,9 +112,27 @@ void read_axle(const Reader& r, const std::string& section, AxleSpec& a) {
     }
     r.opt(section, "STATIC_CAMBER", a.static_camber);
     r.opt(section, "TOE_OUT", a.toe_out);
+    const auto top = r.ini.vec3(section, a.type == "STRUT" ? "STRUT_CAR" : "WBTYRE_TOP");
+    const auto bottom = r.ini.vec3(section, "WBTYRE_BOTTOM");
+    a.has_axis = (a.type == "DWB" || a.type == "STRUT") && top && bottom && (*top)[1] > (*bottom)[1];
+    if (a.has_axis) a.axis_top = *top, a.axis_bottom = *bottom;
 }
 
 } // namespace
+
+SteeringAxis steering_axis(const AxleSpec& a, double radius) {
+    SteeringAxis out;
+    if (!a.has_axis) return out;
+    const double dx = double(a.axis_top[0]) - a.axis_bottom[0], dy = double(a.axis_top[1]) - a.axis_bottom[1],
+                 dz = double(a.axis_top[2]) - a.axis_bottom[2];
+    if (dy <= 1e-6) return out;
+    out.caster = std::atan2(-dz, dy), out.kingpin = std::atan2(dx, dy);
+    // Down the axis from the lower joint to the ground (radius below the wheel's center).
+    const double down = -radius - a.axis_bottom[1];
+    out.trail = a.axis_bottom[2] + down * dz / dy;
+    out.scrub = a.axis_bottom[0] + down * dx / dy;
+    return out;
+}
 
 std::optional<std::map<std::string, std::string>> car_data_files(const std::string& folder) {
     if (const auto pack = gt3r::read_host_file(folder + "/data.acd")) {

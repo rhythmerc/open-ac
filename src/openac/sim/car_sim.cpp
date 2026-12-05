@@ -66,6 +66,7 @@ CarSim::CarSim(CarSpec spec, const Ground& ground) : spec_(std::move(spec)), gro
         const bool front = i < 2, left = i % 2 == 0;
         const AxleSpec& ax = front ? spec_.front : spec_.rear;
         corners_[size_t(i)] = {V3{(left ? 0.5 : -0.5) * ax.track, ax.basey, front ? to_front : -to_rear}, &ax,
+                               front ? steering_axis(ax, ax.tyre.radius) : SteeringAxis{},
                                m * kGravity * (front ? spec_.cg_front : 1 - spec_.cg_front) / 2, front, left};
     }
     const double w = spec_.inertia_box[0], h = spec_.inertia_box[1], l = spec_.inertia_box[2];
@@ -115,6 +116,18 @@ double CarSim::damper_force(const SpringSpec& a, double v) const {
     }
     const double t = a.damp_fast_rebound_threshold, u = -v;
     return -(u <= t ? a.damp_rebound * u : a.damp_rebound * t + a.damp_fast_rebound * (u - t));
+}
+
+// The tire's own trail (pneumatic), from the brush model of a tire (a parabolic pressure over the contact patch):
+// a third of the patch's half length a, falling to nothing as the combined slip θ (1 at the peak of grip) reaches
+// 1: t = a/3 (1 - 3θ + 3θ² - θ³) / (1 - θ + θ²/3). The patch's half length is the chord of the deflected tire,
+// √(2Rδ - δ²). (H. B. Pacejka, Tire and Vehicle Dynamics, the brush model.)
+double CarSim::pneumatic_trail(const TyreSpec& t, double deflection, double kappa, double tan_alpha) const {
+    const double d = std::clamp(deflection, 0.0, double(t.radius));
+    const double a = std::sqrt(std::max(0.0, 2 * t.radius * d - d * d));
+    const double sx = kappa / kPeakSlipRatio, sy = tan_alpha / std::tan(rad(std::max(1.0f, t.friction_limit_angle)));
+    const double th = std::min(std::hypot(sx, sy), 1.0);
+    return a / 3 * (1 - 3 * th + 3 * th * th - th * th * th) / (1 - th + th * th / 3);
 }
 
 void CarSim::tyre_force(const TyreSpec& t, double dx, double dy, double kappa, double tan_alpha, double& fx, double& fy) const {
@@ -365,18 +378,26 @@ void CarSim::step(const Controls& c) {
         w.turn = std::fmod(w.turn + omega[i] * dt, 2 * kPi);
         const Contact& k = ct[i];
         if (!k.on) {
-            w.fx = w.fy = w.slip_ratio = w.slip_angle = 0;
+            w.fx = w.fy = w.slip_ratio = w.slip_angle = w.trail = w.aligning = 0;
             continue;
         }
         const TyreSpec& t = corners_[i].axle->tyre;
         w.slip_ratio = (omega[i] * t.radius - k.vx) / k.denom;
         w.slip_angle = std::atan(k.vy / k.denom);
         tyre_force(t, k.peak_x, k.peak_y, w.slip_ratio, k.vy / k.denom, w.fx, w.fy);
+        if (corners_[i].front) {
+            // The aligning moment: the lateral force at the trail behind the steering axis (docs/PHYSICS.md).
+            w.trail = pneumatic_trail(t, w.deflection, w.slip_ratio, k.vy / k.denom) + corners_[i].axis.trail;
+            w.aligning = -w.fy * w.trail;
+        }
         V3 f = k.heading * w.fx + k.side * w.fy + up * w.load;
         const Surface& surf = ground_.surface(k.surface);
         if (surf.damping > 0) f -= k.heading * (k.vx * surf.damping * w.load / std::max(1.0, std::fabs(k.vx)));
         apply(f, k.point);
     }
+
+    // At the steering wheel: the front tires' aligning through the steering ratio (+ right; theirs + left).
+    s_.steering_torque = -(s_.wheels[0].aligning + s_.wheels[1].aligning) / std::max(1.0f, spec_.steer_ratio);
 
     // Aerodynamics: each wing's lift along the body's up, its drag against the motion.
     const double v2 = dot(s_.velocity, s_.velocity);

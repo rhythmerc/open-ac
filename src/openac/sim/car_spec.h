@@ -56,8 +56,21 @@ struct AxleSpec : SpringSpec { // its corners' springs (wheel rates)
     float toe_out = 0;
     float arb = 0;           // N/m
     std::string type;        // DWB, STRUT, AXLE, ML
+    // The steering axis: its upper and lower points from the wheel's center (m: x inboard, y up, z forward): the
+    // upper ball joint (DWB: WBTYRE_TOP) or the strut's top (STRUT: STRUT_CAR), and the lower ball joint
+    // (WBTYRE_BOTTOM). Absent (has_axis false) for the other types or without the keys.
+    bool has_axis = false;
+    std::array<float, 3> axis_top{}, axis_bottom{};
     TyreSpec tyre;
 };
+
+// The steering axis's geometry at a wheel of `radius` (docs/PHYSICS.md): its caster (its top leaning back, rad), its
+// kingpin inclination (its top leaning in, rad), and where it meets the ground against the contact patch: the
+// mechanical trail (m, + ahead of the patch) and the scrub radius (m, + inboard of it). All 0 without an axis.
+struct SteeringAxis {
+    double caster = 0, kingpin = 0, trail = 0, scrub = 0;
+};
+SteeringAxis steering_axis(const AxleSpec& a, double radius);
 
 struct TurboSpec {
     float max_boost = 0, wastegate = 0, reference_rpm = 3000, lag_up = 0.99f, lag_down = 0.99f, gamma = 1;

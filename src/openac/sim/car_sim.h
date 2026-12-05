@@ -35,6 +35,8 @@ struct WheelState {
     double steer = 0;           // rad, + left
     double slip_ratio = 0, slip_angle = 0; // -, rad
     double fx = 0, fy = 0;      // N: along its heading, to its left
+    double trail = 0;           // m: the front tires', the tire's own (pneumatic) and the steering axis's (mechanical)
+    double aligning = 0;        // N m about the steering axis, + turning the wheel left (the front tires)
 };
 
 struct CarState {
@@ -47,6 +49,7 @@ struct CarState {
     double clutch = 0;          // engagement 0..1
     double boost = 0;
     double time = 0;
+    double steering_torque = 0; // N m at the steering wheel from the front tires' aligning, + turning it right
     std::array<WheelState, 4> wheels; // LF, RF, LR, RR
     // The body against the ground or a wall: whether it touches this step, where (world), the touching points' fastest
     // slide along what they touch (m/s), and the strongest hit since `clear_impact` (the fastest approach of a point
@@ -83,10 +86,12 @@ private:
     struct Corner {
         V3 design;              // the hub at the design position, body frame
         const AxleSpec* axle;
+        SteeringAxis axis;      // the front's (all 0 at the rear)
         double static_load;     // N
         bool front, left;
     };
     // A spring's force at a travel (its preload at travel 0; negative below it, extended), and its damper's at a speed.
+    double pneumatic_trail(const TyreSpec& t, double deflection, double kappa, double tan_alpha) const;
     double spring_force(const SpringSpec& a, double preload, double travel) const;
     double damper_force(const SpringSpec& a, double speed) const;
     // What holds corner i up at a travel: its spring (preloaded with its static load) and half its axle's heave spring,
