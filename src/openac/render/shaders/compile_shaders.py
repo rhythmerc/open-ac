@@ -20,7 +20,7 @@ SHADERS = [("forward_vert", "forward.vert", []), ("forward_vert_multiview", "for
            ("motion_vert", "motion.vert", []), ("motion_vert_multiview", "motion.vert", ["MULTIVIEW"]), ("motion_frag", "motion.frag", []),
            ("motion_frag_cutout", "motion.frag", ["CUTOUT"]),
            ("motion_edges_vert", "motion_edges.vert", []), ("motion_edges_vert_multiview", "motion_edges.vert", ["MULTIVIEW"]),
-           ("motion_edges_frag", "motion_edges.frag", []),
+           ("motion_edges_frag", "motion_edges.frag", []), ("motion_edges_frag_across", "motion_edges.frag", ["ACROSS"]),
            ("sky_vert", "sky.vert", []), ("sky_vert_multiview", "sky.vert", ["MULTIVIEW"]), ("sky_frag", "sky.frag", []),
            ("cloud_vert", "cloud.vert", []), ("cloud_frag", "cloud.frag", [])]
 

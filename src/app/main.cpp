@@ -12,7 +12,9 @@
 //            --shot-motion <out.png>                     (a track) and its space warp motion vectors (scene_view.h)
 //   --warp-edges                                         space warp's motion steady at near things' edges (headset;
 //                                                        --shot-motion)
-//   --warp-margin <1..8>                                 how far past their outline, motion texels (1)
+//   --warp-margin <1..8>                                 how far past their outline, motion texels, at most (1)
+//   --warp-reach <0..2>                                  texels past it for each texel a frame they and what is
+//                                                        beside them move apart (0.4)
 //   open-ac --track <track folder> [--layout <name>] [--car <car folder>] [--place AC_PIT_3 | <metres>]
 //            [--glide <km/h>]                           (--place: a place the track names, or metres along its AI line;
 //                                                  --glide: carried along that line at this speed)
@@ -205,7 +207,7 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
     }
     static const char* const valued[] = {"--track",   "--layout", "--car",     "--skin",   "--weather",       "--time",
                                          "--sun-angle", "--lighting", "--refresh", "--eye-scale", "--wheel-degrees",
-                                         "--warp-margin"};
+                                         "--warp-margin", "--warp-reach"};
     static const char* const flags[] = {"--space-warp", "--no-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo",
                                         "--warp-edges"};
     std::vector<std::string> out;
@@ -237,6 +239,9 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
     if (h.mirror_stereo) out.push_back("--mirror-stereo");
     if (h.space_warp_edges) out.push_back("--warp-edges");
     add("--warp-margin", std::to_string(h.space_warp_margin));
+    char reach[32];
+    std::snprintf(reach, sizeof reach, "%g", double(h.space_warp_reach));
+    add("--warp-reach", reach);
     std::string text;
     for (const std::string& l : out) text += l + "\n";
     // A new file put in its place: args.txt pushed over adb is the shell's, not to be written by the app, but the
@@ -493,6 +498,8 @@ int main(int argc, char** argv) {
         else if (a == "--mirror-stereo") headset.mirror_stereo = true;
         else if (a == "--warp-edges") scene.motion_edges = headset.space_warp_edges = true;
         else if (a == "--warp-margin" && i + 1 < argc) scene.motion_margin = headset.space_warp_margin = std::clamp(std::atoi(argv[++i]), 1, 8);
+        else if (a == "--warp-reach" && i + 1 < argc)
+            scene.motion_reach = headset.space_warp_reach = std::clamp(float(std::atof(argv[++i])), 0.0f, 2.0f);
         else if (a == "--shot" && i + 1 < argc) shot = argv[++i];
         else if (a == "--menu-shot" && i + 1 < argc) menu_shot_out = argv[++i];
         else if (a == "--shot-frame" && i + 1 < argc) shot_frame = std::atoi(argv[++i]);

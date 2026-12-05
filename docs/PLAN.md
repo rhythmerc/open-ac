@@ -112,11 +112,16 @@ depth pictures gain nothing above the size the runtime recommends, which is the 
   frames where they stand against fast scenery (the Abarth's right mirror at speed): the runtime's own motion overlay
   shows the scenery's motion reaching into the mirror in straight-edged triangles, farther the faster. The motion
   picture is 420x440 an eye on the Quest 3 (a texel about 5 of the eye's 2184x2288 pixels), and the scenery beside the
-  mirror moves ten texels or more a frame at 36 a second. With the setting, a near thing's motion and depth reach
-  Margin texels (`--warp-margin`, 1..8) past its outline where it stands well in front of what is beside it: within
-  3 m of the eyes and at most half as far (ForwardRenderer::begin_motion_edges; two passes of the runtime's size,
-  across then down). On the Quest 3 a margin of 4 held the mirrors at speed; applied to every edge it also made distant
-  motion less smooth, which the near-field rule leaves alone. To be judged again at speed.
+  mirror moves ten texels or more a frame at 36 a second. With the setting, a near thing's motion and depth (within 3 m
+  of the eyes) reach past its outline over what is beside it and farther, as far as the two move apart: Reach texels
+  (`--warp-reach`, 0.4) for each texel a frame between their motions, at most Margin (`--warp-margin`, 1..8)
+  (ForwardRenderer::begin_motion_edges; two passes of the runtime's size, across then down). Both sides of a mirror
+  bend without it (the scenery moving away pulls the mirror's edge, the scenery moving toward it pushes into the glass),
+  so the reach goes both ways. On the Quest 3 a margin of 4 held the mirrors at speed; applied to every edge it made
+  distant motion less smooth, and applied to every near thing's edge, the road just above the dashboard updated at
+  half the rate, ahead, where the scenery barely moves on the screen. The reach for each texel of motion apart leaves
+  that road its own motion (on the desktop, a sixth of the texels held there, the side windows' about the same). Reach
+  and Margin to be set from the headset at speed.
 
 72 Hz leaves 13.9 ms a frame, space warp 27.8. Most of the frame is the track's geometry, not its pixels: with every
 mesh drawn (1.7 million triangles), a quarter of the pixels (eyes at 0.5) still took 10.2 ms. Meshes are drawn only

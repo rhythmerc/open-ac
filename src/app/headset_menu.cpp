@@ -265,9 +265,15 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::SameLine();
             ImGui::SetNextItemWidth(-1);
             ImGui::SliderInt("##margin", &live.space_warp_margin, 1, 8, "%d", ImGuiSliderFlags_AlwaysClamp);
-            ImGui::SetItemTooltip("How far near things' motion reaches past their outline (within 3 m, in front of "
-                                  "farther scenery): wider holds them at higher speeds, the scenery beside them held "
-                                  "with them");
+            ImGui::SetItemTooltip("The farthest near things' motion reaches past their outline (within 3 m), in "
+                                  "texels of the motion picture");
+            ImGui::TextUnformatted("Reach");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(-1);
+            ImGui::SliderFloat("##reach", &live.space_warp_reach, 0.0f, 1.5f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("Texels past the outline for each texel a frame the near thing and the scenery beside "
+                                  "it move apart: higher holds the mirrors at speed, lower keeps slow scenery (ahead) "
+                                  "smooth");
             ImGui::EndDisabled();
             ImGui::Unindent();
             ImGui::EndDisabled();
