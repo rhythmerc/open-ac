@@ -47,6 +47,9 @@ struct DriveOptions {
     // > 0 with a place along the AI line: the car carried along the line at this speed (km/h) instead of driven, for
     // timing a stretch of the lap as a driver sees it go by.
     float glide = 0;
+    // > 0 with a place along the AI line: the car driven along the line by itself (Drive::advance's inputs then only
+    // the horn), at up to this speed (km/h) and slower where the line's bends ask, for repeatable checks.
+    float follow = 0;
     // The weather's light and sky (content/weather/<name>, beside the track's tracks folder); none found: a plain sky.
     std::string weather = "3_clear";
     float sun_angle = -48; // the race's time of day as race.ini's SUN_ANGLE (16 degrees an hour, 0 at 13:00): 10:00
@@ -84,7 +87,16 @@ public:
     // The car's sounds (sound/car_sound.h) on the system's playback device; false when the car has none or there is
     // no device. Then each frame, after advance(): heard from `listener`, the interior sounds when `inside`.
     bool start_sound();
-    void update_sound(const sound::Listener& listener, bool inside);
+    // The sounds into the mixer only, read by mix_sound() (for writing them to a file); update_sound() then given each
+    // frame's time.
+    bool start_sound_offline();
+    void update_sound(const sound::Listener& listener, bool inside, double dt = -1); // dt < 0: the real time since the last
+    void mix_sound(float* out, size_t frames); // interleaved stereo at 48 kHz
+    std::string sound_report() const; // how many recordings each event started
+    void trace_sound(std::FILE* f);   // sound::CarSound::trace
+    sound::CarSound* car_sound() { return sound_.get(); } // null before start_sound()
+    // How far along the AI line the car is, m (DriveOptions::follow and glide); negative without one.
+    float along_line() const { return line_ ? along_ : -1.0f; }
     void stop_sound(); // the device closed (before SDL's audio goes); start_sound() opens it again
 
     const std::vector<render::ForwardRenderer::Item>& items() const { return items_; }
@@ -144,6 +156,8 @@ private:
     size_t texture_bytes_ = 0;
     std::optional<ac::AiLine> line_; // DriveOptions::glide: the line, the speed (m/s) and how far along it the car is
     float glide_ = 0, along_ = 0;
+    float follow_ = 0; // DriveOptions::follow, m/s
+    sim::Controls follow_line() const; // the inputs that keep the car on line_ (along_ updated by advance)
     std::string car_folder_;
     std::chrono::steady_clock::time_point sound_clock_;
     bool sound_clock_set_ = false;

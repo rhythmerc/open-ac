@@ -5,6 +5,9 @@
 //   open-ac <model.kn5 | car folder> --nodes             the model's node tree, printed
 //   open-ac --bank <file.bank> [--bank-values rpms=6000,throttle=1]
 //                                                        an FMOD bank's samples and events (and what they play then)
+//   open-ac --sound-from <telemetry.csv> <car folder> <out.wav> [--from-wall <s>] [--seconds <s>]
+//            [--levels engine=0,tyres=0,...] [--hold-parameters air_pressure=1,...] [--sound-trace <csv>]
+//                                                        the car's sounds over a recorded drive (sound_from.h)
 //   open-ac --sound-sweep <car folder> <out.wav> [--sweep-rpm <top> | --sound-hold <rpm>,<throttle>]
 //                                                        the car's sounds over a scripted run (or held at an rpm and
 //                                                        throttle), from the seat and beside
@@ -17,10 +20,14 @@
 //                                                        beside them move apart (0.4)
 //   open-ac --track <track folder> [--layout <name>] [--car <car folder>] [--place AC_PIT_3 | <metres>]
 //            [--glide <km/h>]                           (--place: a place the track names, or metres along its AI line;
-//                                                  --glide: carried along that line at this speed)
+//                                                  --glide: carried along that line at this speed;
+//            [--follow <km/h>]                           --follow: driven along it by itself, at up to this speed)
 //            [--cam x,y,z --look x,y,z]                  a track and a car (scene_view.h)
 //            [--throttle 0..1 --steer -1..1]             inputs held (for checks)
-//            [--report <seconds>]                        drive that long without a window, printing the car's state
+//            [--report <seconds>] [--frame-rate <hz>]    drive that long without a window, printing the car's state
+//                                                        (in frames of 1/hz s, as a screen or headset would)
+//            [--sound-out <wav>]                         and with it, the car's sounds heard from the driver's eyes
+//            [--sound-trace <csv>] [--levels engine=0,...]  and each event's gain each frame; the game's levels
 //            [--cockpit]                                 start in the car (C: chase, in the car, free)
 //            [--weather 3_clear]                         the light and sky of content/weather/<name>
 //            [--time 10:00 | --sun-angle -48]            the time of day (8:00 to 18:00), or race.ini's SUN_ANGLE
@@ -58,6 +65,7 @@
 #include "headset.h"
 #include "headset_menu.h"
 #include "scene_view.h"
+#include "sound_from.h"
 
 #include "base/app_identity.h"
 #include "base/file.h"
@@ -466,6 +474,7 @@ int main(int argc, char** argv) {
     int shot_frame = 60;
     bool xr = false, nodes = false;
     std::string bank_path, bank_values, sweep_car, sweep_out;
+    openac::app::SoundFromOptions from;
     float sweep_top = 0, hold_rpm = 0, hold_throttle = 0;
     int max_picture = 4096;
     openac::app::HeadsetOptions headset;
@@ -495,6 +504,10 @@ int main(int argc, char** argv) {
         else if (a == "--report" && i + 1 < argc) scene.report = std::atof(argv[++i]);
         else if (a == "--place" && i + 1 < argc) scene.place = argv[++i];
         else if (a == "--glide" && i + 1 < argc) scene.glide = float(std::atof(argv[++i]));
+        else if (a == "--follow" && i + 1 < argc) scene.follow = float(std::atof(argv[++i]));
+        else if (a == "--sound-out" && i + 1 < argc) scene.sound_out = argv[++i];
+        else if (a == "--sound-trace" && i + 1 < argc) scene.sound_trace = argv[++i];
+        else if (a == "--frame-rate" && i + 1 < argc) scene.frame_rate = std::atof(argv[++i]);
         else if (a == "--cam" && i + 1 < argc) scene.camera = vec3(argv[++i]);
         else if (a == "--look" && i + 1 < argc) scene.look_at = vec3(argv[++i]);
         else if (a == "--views" && i + 1 < argc) headset.views = std::atoi(argv[++i]);
@@ -531,6 +544,11 @@ int main(int argc, char** argv) {
         else if (a == "--bank-values" && i + 1 < argc) bank_values = argv[++i];
         else if (a == "--mute") scene.sound = false, headset.sound = false;
         else if (a == "--sound-sweep" && i + 2 < argc) sweep_car = argv[++i], sweep_out = argv[++i];
+        else if (a == "--sound-from" && i + 3 < argc) from.telemetry = argv[++i], from.car = argv[++i], from.out = argv[++i];
+        else if (a == "--from-wall" && i + 1 < argc) from.start = std::atof(argv[++i]);
+        else if (a == "--seconds" && i + 1 < argc) from.seconds = std::atof(argv[++i]);
+        else if (a == "--levels" && i + 1 < argc) from.levels = scene.sound_levels = argv[++i];
+        else if (a == "--hold-parameters" && i + 1 < argc) from.held = argv[++i];
         else if (a == "--sweep-rpm" && i + 1 < argc) sweep_top = std::strtof(argv[++i], nullptr);
         else if (a == "--sound-hold" && i + 1 < argc) std::sscanf(argv[++i], "%f,%f", &hold_rpm, &hold_throttle);
         else if (a == "--cockpit") scene.cockpit = true;
@@ -564,6 +582,10 @@ int main(int argc, char** argv) {
         return openac::app::run_headset_drive(std::move(drive), d, headset);
     }
     if (!bank_path.empty()) return list_bank(bank_path, bank_values);
+    if (!from.telemetry.empty()) {
+        from.trace = scene.sound_trace;
+        return openac::app::sound_from(from);
+    }
     if (!sweep_car.empty()) return sound_sweep(sweep_car, sweep_out, sweep_top, hold_rpm, hold_throttle);
     if (path.empty()) {
         std::fprintf(stderr, "usage: open-ac <model.kn5 | car folder> [--unpack <out>] [--shot <png> --shot-frame <n>]\n");

@@ -137,6 +137,18 @@ std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer
 
 CarSound::~CarSound() { silence(); }
 
+bool CarSound::set_level(const std::string& name, float value) {
+    float* level = name == "master"     ? &level_master
+                   : name == "engine"   ? &level_engine
+                   : name == "wind"     ? &level_wind
+                   : name == "tyres"    ? &level_tyres
+                   : name == "surfaces" ? &level_surfaces
+                   : name == "other"    ? &level_other
+                                        : nullptr;
+    if (level) *level = value;
+    return level != nullptr;
+}
+
 void CarSound::add(Source& source, const fmod::Event& event, const char* name, Kind kind, Emitter emitter, When when) {
     for (int wheel = 0; wheel < (emitter == AtWheel ? 4 : 1); ++wheel) {
         Instance in;
@@ -269,6 +281,13 @@ void CarSound::play(Instance& in, const std::vector<float>& values, float gain, 
 
 void CarSound::update(const CarSoundState& st, const Listener& ear, double dt) {
     dt = std::max(dt, 0.0);
+    trace_time_ += dt;
+    auto traced = [&](const Instance& in, float g, float doppler) {
+        if (!trace) return;
+        std::fprintf(trace, "%.4f,%s%s%s%s,%.5f,%d,%.5f\n", trace_time_, in.name.c_str(), in.surface.empty() ? "" : "/",
+                     in.surface.c_str(), in.wheel >= 0 ? std::to_string(in.wheel).c_str() : "", double(g), in.started,
+                     double(doppler));
+    };
     // The listener's own speed, for the Doppler shift (eased: a camera's or a head's steps are uneven).
     if (ear_seen_ && dt > 1e-4) {
         const gr::Vec3 v = (ear.position - last_ear_) * float(1 / dt);
@@ -308,7 +327,7 @@ void CarSound::update(const CarSoundState& st, const Listener& ear, double dt) {
                       : in.kind == Engine || in.kind == Transmission || in.kind == Turbo || in.kind == Limiter ||
                               in.kind == Gear || in.kind == Backfire
                           ? level_engine
-                          : 1.0f);
+                          : level_other);
         switch (in.kind) {
         case Limiter: active = heard && limiter_decay_ < 1; break;
         case Horn: active = st.horn; break;
@@ -342,6 +361,7 @@ void CarSound::update(const CarSoundState& st, const Listener& ear, double dt) {
         }
         if (!active) {
             if (in.playing && in.kind != Gear && in.kind != Backfire && in.kind != Hit) stop(in);
+            if (heard) traced(in, 0, 1);
             continue;
         }
 
@@ -374,6 +394,7 @@ void CarSound::update(const CarSoundState& st, const Listener& ear, double dt) {
             else if (p.name == "Distance") v = distance;
             else if (p.name == "Event Cone Angle")
                 v = distance > 1e-3f ? std::acos(std::clamp(-gr::dot(dir, st.forward), -1.0f, 1.0f)) * 180 / kPi : 0;
+            if (const auto h = held.find(p.name); h != held.end()) v = h->second;
             values[k] = std::clamp(v, std::min(p.min, p.max), std::max(p.min, p.max));
         }
         // Placed in space: the panner's distance rolloff; across the ears by the side it is on, less so the wider
@@ -395,6 +416,7 @@ void CarSound::update(const CarSoundState& st, const Listener& ear, double dt) {
             const float listener = gr::dot(ear_velocity_, dir) * e.doppler; // toward the emitter
             doppler = std::clamp((kSoundSpeed + listener) / std::max(kSoundSpeed - source, 1.0f), 0.5f, 2.0f);
         }
+        traced(in, gain, doppler);
         play(in, values, gain, left, right, doppler, dt);
     }
 }

@@ -9,6 +9,8 @@
 #include "render/math3d.h"
 
 #include <array>
+#include <cstdio>
+#include <map>
 #include <memory>
 #include <random>
 #include <string>
@@ -77,6 +79,16 @@ public:
     // How many recordings each event has started so far ("engine_int 12, limiter 2, ...").
     std::string report() const;
     float volume = 1; // over everything
+    // A level of the game's (cfg/audio.ini [LEVELS]: master, engine, wind, tyres, surfaces), or "other" for the events
+    // under none of them (the bodywork, the horn, the collisions); false for another name. For checks: one kind of
+    // sound alone.
+    bool set_level(const std::string& name, float value);
+    // An event parameter held at a value in every event that has it, over what the car's state gives (for checks).
+    std::map<std::string, float> held;
+    // Each update, each heard event's gain before its recordings' own (0 when it is not playing) as CSV lines:
+    // seconds, event (a wheel's with its index), gain, recordings started so far, the Doppler shift (a factor of the
+    // pitch). For checks; none: nothing written.
+    std::FILE* trace = nullptr;
 
 private:
     CarSound(Mixer& m) : mixer_(m) {}
@@ -106,6 +118,7 @@ private:
         int started = 0;
         float quiet = 0; // s it has been silent while playing (a skid stops after a while, not at once)
     };
+    double trace_time_ = 0;
     std::shared_ptr<const Clip> clip(Source& source, int sample);
     void add(Source& source, const fmod::Event& event, const char* name, Kind kind, Emitter emitter, When when);
     void start(Instance& in);
@@ -118,7 +131,7 @@ private:
     std::vector<Instance> instances_;
     EnginePlace engine_place_ = Center;
     // The game's levels (cfg/audio.ini [LEVELS]), linear.
-    float level_master = 1, level_engine = 1, level_wind = 1, level_tyres = 1, level_surfaces = 1;
+    float level_master = 1, level_engine = 1, level_wind = 1, level_tyres = 1, level_surfaces = 1, level_other = 1;
     // sounds.ini.
     float skid_entry = 0.45f, skid_volume = 0.7f;
     float backfire_max_gas = 0.4f, backfire_min_rpm = 3500, backfire_max_rpm = 15000, backfire_trigger_gas = 0.8f;

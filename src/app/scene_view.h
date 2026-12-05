@@ -17,6 +17,7 @@ struct SceneOptions {
     std::string skin;   // its skin (skins/<name>); empty: the first by name
     std::string place = "AC_START_0";
     float glide = 0; // DriveOptions::glide
+    float follow = 0; // DriveOptions::follow
     std::string weather = "3_clear"; // DriveOptions::weather
     float sun_angle = -48;           // DriveOptions::sun_angle
     bool linear_lighting = false;    // DriveOptions::linear_lighting
@@ -40,6 +41,11 @@ struct SceneOptions {
     std::optional<std::array<float, 3>> camera, look_at; // a free camera placed so (world)
     double throttle = 0, steer = 0; // held inputs, on top of the keys and pad (for checks)
     double report = 0;              // > 0: drive this many seconds without a window, printing the car's state
+    std::string sound_out;          // with report: the car's sounds, heard from the driver's eyes, into this WAV file
+    std::string sound_trace;        // and each event's gain each frame into this CSV file (sound::CarSound::trace)
+    double frame_rate = 0;          // > 0: the report's drive stepped and heard at this many frames a second, as a
+                                    // screen or headset would (the physics' whole steps within each); 0: each step
+    std::string sound_levels;       // and the game's levels for it ("engine=0,tyres=0": sound::CarSound::set_level)
     bool cockpit = false;           // start in the car
     float fov = 0;                  // the in-car view's height, degrees (0: 1 radian, about AC's own 56)
     bool sound = true;              // the car's sounds (not while taking a shot)

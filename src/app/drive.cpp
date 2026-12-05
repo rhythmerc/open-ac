@@ -387,11 +387,27 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
 Drive::~Drive() { release_gpu(); }
 
 bool Drive::start_sound() {
+    if (!start_sound_offline()) return false;
+    if (!output_) output_ = sound::AudioOutput::open(*mixer_);
+    return output_ != nullptr;
+}
+
+bool Drive::start_sound_offline() {
     if (!sim_ || car_folder_.empty()) return false;
     if (!mixer_) mixer_ = std::make_unique<sound::Mixer>(48000);
     if (!sound_) sound_ = sound::CarSound::load(car_folder_, *mixer_);
-    if (sound_ && !output_) output_ = sound::AudioOutput::open(*mixer_);
-    return sound_ && output_;
+    return sound_ != nullptr;
+}
+
+void Drive::trace_sound(std::FILE* f) {
+    if (sound_) sound_->trace = f;
+}
+
+std::string Drive::sound_report() const { return sound_ ? sound_->report() : std::string(); }
+
+void Drive::mix_sound(float* out, size_t frames) {
+    if (mixer_) mixer_->mix(out, frames);
+    else std::fill(out, out + 2 * frames, 0.0f);
 }
 
 void Drive::stop_sound() {
@@ -400,13 +416,13 @@ void Drive::stop_sound() {
     output_.reset();
 }
 
-void Drive::update_sound(const sound::Listener& listener, bool inside) {
+void Drive::update_sound(const sound::Listener& listener, bool inside, double given_dt) {
     if (!sound_ || !sim_) return;
     const sim::CarState& s = sim_->state();
     auto v = [](const sim::V3& p) { return gr::Vec3{float(p.x), float(p.y), float(p.z)}; };
     // Real time since the last call (the sound runs at the listener's pace, whatever the physics did).
     const auto now = std::chrono::steady_clock::now();
-    const double dt = sound_clock_set_ ? std::chrono::duration<double>(now - sound_clock_).count() : 0.0;
+    const double dt = given_dt >= 0 ? given_dt : sound_clock_set_ ? std::chrono::duration<double>(now - sound_clock_).count() : 0.0;
     sound_clock_ = now, sound_clock_set_ = true;
     sound::CarSoundState st;
     st.rpm = s.rpm();
@@ -685,6 +701,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
             const float along = std::strtof(opt.place.c_str(), nullptr);
             const auto p = line->at(along, &f);
             if (opt.glide > 0) d->line_ = std::move(line), d->glide_ = opt.glide / 3.6f, d->along_ = along;
+            else if (opt.follow > 0) d->line_ = std::move(line), d->follow_ = opt.follow / 3.6f, d->along_ = along;
             on_line = ac::TrackPlace{opt.place + " m along the AI line", {f[2], 0, -f[0], 0, 0, 1, 0, 0, f[0], 0, f[2], 0, p[0], p[1], p[2], 1}};
         } else {
             std::printf("note: no AI line (%s/fast_lane.ai) to place the car on\n", layout->ai_dir().c_str());
@@ -811,7 +828,21 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     held_ = !pad;
     c.steer = pad ? pad_steering_.update(input.steer, seconds, *sim_) : input.steer;
     throttle_ = std::clamp(input.throttle, 0.0, 1.0), brake_ = std::clamp(input.brake, 0.0, 1.0), horn_ = input.horn;
-    if (line_ && ground_) {
+    if (line_ && follow_ > 0) {
+        // Where the car is along the line: the nearest of its points within 40 m of the last.
+        const sim::V3 at = sim_->state().position;
+        float best = along_, least = 1e30f;
+        for (float d = -40; d <= 40; d += 0.5f) {
+            const auto p = line_->at(along_ + d);
+            const float dx = p[0] - float(at.x), dz = p[2] - float(at.z), dd = dx * dx + dz * dz;
+            if (dd < least) least = dd, best = along_ + d;
+        }
+        along_ = std::fmod(best + line_->length(), line_->length());
+        const bool horn = c.horn;
+        c = follow_line(), c.horn = horn;
+        pad = false;
+        throttle_ = c.throttle, brake_ = c.brake, horn_ = horn;
+    } else if (line_ && ground_) {
         along_ += glide_ * float(seconds);
         std::array<float, 3> f{};
         const auto p = line_->at(along_, &f);
@@ -829,6 +860,38 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     }
     car_at_ = gr::Mat4::from(sim_->model_matrix());
     place_parts();
+}
+
+// A plain driver: the steering toward a point on the line ahead (as far as the car goes in 0.9 s, 6 to 40 m), as the
+// bend through it from the car's front wheels; the pedals toward a speed no more than DriveOptions::follow, and below
+// what the line's bends ahead allow at 0.8 g across, braking at 6 m/s².
+sim::Controls Drive::follow_line() const {
+    sim::Controls c;
+    const sim::CarState& s = sim_->state();
+    const sim::CarSpec& spec = sim_->spec();
+    const double v = std::max(sim_->forward_speed(), 0.0);
+    const float ahead = float(std::clamp(0.9 * v, 6.0, 40.0));
+    const auto p = line_->at(along_ + ahead);
+    const auto m = s.rotation.matrix();
+    const sim::V3 left = m.column(0), forward = m.column(2);
+    const sim::V3 d{p[0] - s.position.x, p[1] - s.position.y, p[2] - s.position.z};
+    const double x = dot(d, left), z = dot(d, forward);
+    const double bend = 2 * x / std::max(x * x + z * z, 1.0); // 1/m, + left
+    const double wheel = std::atan(bend * spec.wheelbase);
+    c.steer = std::clamp(-wheel / (spec.steer_lock / std::max(1.0f, spec.steer_ratio) * kPi / 180), -1.0, 1.0);
+    // The speed the bends ahead allow: over the distance needed to brake from this speed, each 5 m stretch's bend.
+    constexpr double kAcross = 0.8 * 9.81, kBrake = 6;
+    double allow = follow_;
+    const double reach = v * v / (2 * kBrake) + 30;
+    for (double a = 0; a < reach; a += 5) {
+        std::array<float, 3> f0{}, f1{};
+        line_->at(along_ + float(a), &f0), line_->at(along_ + float(a) + 5, &f1);
+        const double turn = std::acos(std::clamp(double(f0[0]) * f1[0] + double(f0[2]) * f1[2], -1.0, 1.0)) / 5;
+        if (turn > 1e-4) allow = std::min(allow, std::sqrt(kAcross / turn + 2 * kBrake * a));
+    }
+    c.throttle = std::clamp(0.5 * (allow - v), 0.0, 1.0);
+    c.brake = std::clamp(0.3 * (v - allow - 1), 0.0, 1.0);
+    return c;
 }
 
 // What an instrument shows: rpm, speed_kmh, speed_mph, boost_bar, fuel_l, water_c, gear; none (a needle kept for later)

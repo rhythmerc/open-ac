@@ -33,6 +33,11 @@ From the game's common bank (`content/sfx/common.bank`, its paths in the `GUIDs.
 The car's other events (traction control, the door, a missed gear) do not play: the physics has no traction control,
 no doors and no missed shifts.
 
+- The game's audio guide (`sdk/audio/AC Audio Pipeline 1.9.pdf` in the install) gives each event's parameters and
+  ranges: `air_pressure` is the air pressure on the car, set by the game between 0.8 and 1.5 (open-ac: not yet, see
+  "Checking against the game"); `susp_travel_speed` runs from 0 to 1; a car's wind and wheel events go through the
+  mixer's open-cockpit or closed-cockpit groups. It warns that an event's polyphony and priority, set wrong, make
+  its sound stutter or drop out.
 - `rpms`: the engine's rpm. `throttle`: the pedal, 0 to 1. `speed`: the car's speed over the ground, km/h.
   `drivetrain_speed`: the driven wheels' rim speed in km/h (the faster axle's). A parameter not listed here stays at
   its starting value from the bank (`air_pressure`: 0.8 on the Tatuus).
@@ -127,6 +132,33 @@ Not yet: the bank's effects of kinds 12 and 19, the track cameras' wider distanc
 `DISTANCE_SCALE`), the horn on the headset's own controllers, dirt (`common/dirt`), and other cars (`collisions/car`)
 and objects (`collisions/object`).
 
+## Checking against the game
+
+The game's own sound over one of the player's replays, recorded without being heard (`tools/ac-replay-sound.py`):
+the replay played from race.ini's `[REPLAY]` (FILENAME the copy's name in the replay folder), F1 for the cockpit's
+camera, the sound taken from a null sink. `--levels` sets cfg/audio.ini's levels for the run, so that one kind of
+sound plays alone (`ENGINE=0,TYRES=0,SURFACES=0` for the wind); `--telemetry` runs a Python app of open-ac's own in
+the game, writing the car's state each frame against the wall clock. `open-ac --sound-from` plays open-ac's sound
+over that same state (`--levels` the same way, `--hold-parameters` an event parameter held), so the two are heard on
+the same drive. A race with AI cars does not serve: its start waits for the player.
+
+The wind of the Abarth 500 at Magione, the game's wind alone against open-ac's, on a replay up to 101 km/h:
+
+| Speed | The game louder by (`air_pressure` 0.8, open-ac's) | (held at 1.1) |
+|---|---|---|
+| 50 to 80 km/h | 14 dB | 7 dB |
+| 80 to 110 km/h | 10 dB | 3 dB |
+
+The game's rises less with speed (33 dB from about 35 to 95 km/h against open-ac's 44) and sounds a little higher.
+Its spectrum is closer to the bank's high-pressure recording (`wind`, `air_pressure` from 0.98) than to the
+low-pressure one (`wind_draft_mono`). How the game sets `air_pressure`, and the wind at higher speeds, are open: they
+take a replay at speed.
+
+Driven by open-ac itself (`--follow`), the Abarth 500 on the Nordschleife at 180 km/h: the wind alone 27 dB under the
+rest of the mix (its peaks 0.2), and the mix's peaks rounded off (over 0.9) on 0.1 to 0.35% of its samples, with or
+without the wind. Through the Karussell, the skid at each wheel starts and stops with the wheels' loads (8 to 15 times
+over 9 s), and the kerb's sound on the line's edge starts as a wheel touches it.
+
 ## Running
 
 - The window and the headset play the car's sounds. `--mute` turns them off. A run that writes a screenshot
@@ -139,4 +171,10 @@ and objects (`collisions/object`).
   prints each half's peak and loudness and how many recordings each event started. A drive prints the same count
   when it ends.
 - `open-ac --bank <file.bank> --bank-values rpms=6000,throttle=1` lists what each event plays at those values.
+- A drive without a window (`--report <s>`, `--place <m along the AI line> --follow <km/h>` to have it drive the
+  line itself) writes the sound heard from the driver's eyes with `--sound-out <wav>`, each event's gain and Doppler
+  shift each frame with `--sound-trace <csv>`, the game's levels from `--levels`; `--frame-rate <hz>` steps it in
+  frames as a screen or headset would.
+- `open-ac --sound-from <telemetry.csv> <car folder> <out.wav> [--from-wall <s>] [--seconds <s>]` plays the car's
+  sounds over a recorded drive (above).
 - To run without making a sound: `SDL_AUDIODRIVER=dummy`.

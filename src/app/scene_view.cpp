@@ -145,6 +145,7 @@ namespace gr = gt3r::render;
 int run_scene(const SceneOptions& opt) {
     DriveOptions dopt;
     dopt.track = opt.track, dopt.layout = opt.layout, dopt.car = opt.car, dopt.skin = opt.skin, dopt.place = opt.place, dopt.glide = opt.glide;
+    dopt.follow = opt.follow;
     dopt.weather = opt.weather;
     dopt.sun_angle = opt.sun_angle;
     dopt.cloud_seed = opt.cloud_seed;
@@ -165,19 +166,64 @@ int run_scene(const SceneOptions& opt) {
             return 1;
         }
         const sim::Controls c = held({});
-        for (int i = 0, n = int(opt.report / sim::CarSim::kStep); i <= n; ++i) {
-            if (i % int(0.5 / sim::CarSim::kStep) == 0) {
+        // The sounds, a frame each 1/60 s of the drive, heard from the driver's eyes.
+        const bool sounding = !opt.sound_out.empty() && drive->start_sound_offline();
+        if (!opt.sound_out.empty() && !sounding) std::fprintf(stderr, "note: the car has no sounds to write\n");
+        if (sounding && !opt.sound_levels.empty())
+            for (size_t at = 0; at < opt.sound_levels.size();) {
+                size_t end = opt.sound_levels.find(',', at);
+                if (end == std::string::npos) end = opt.sound_levels.size();
+                const std::string kv = opt.sound_levels.substr(at, end - at);
+                if (const auto eq = kv.find('='); eq != std::string::npos)
+                    drive->car_sound()->set_level(kv.substr(0, eq), float(std::atof(kv.c_str() + eq + 1)));
+                at = end + 1;
+            }
+        std::FILE* trace = sounding && !opt.sound_trace.empty() ? std::fopen(opt.sound_trace.c_str(), "w") : nullptr;
+        if (trace) std::fprintf(trace, "seconds,event,gain,started,doppler\n"), drive->trace_sound(trace);
+        constexpr int kFps = 60;
+        const int per_frame = std::max(1, int(std::lround(1.0 / (kFps * sim::CarSim::kStep))));
+        std::vector<float> block(2 * size_t(48000 / kFps));
+        std::vector<gt3r::s16> pcm;
+        float peak = 0;
+        size_t clipped = 0;
+        // Paced by frames: each loop one frame of 1/frame_rate s (the physics' whole steps in it), heard each frame.
+        const bool paced = opt.frame_rate > 0;
+        const double frame_dt = paced ? 1.0 / opt.frame_rate : sim::CarSim::kStep;
+        if (paced) block.assign(2 * size_t(std::lround(48000 * frame_dt)), 0.0f);
+        for (int i = 0, n = int(opt.report / frame_dt); i <= n; ++i) {
+            if (sounding && (paced || i % per_frame == 0)) {
+                const gr::Mat4 eyes = drive->eyes();
+                const gr::Vec3 e = eyes.transform_point({0, 0, 0});
+                drive->update_sound({e, gr::normalize(e - eyes.transform_point({1, 0, 0}))}, true,
+                                    paced ? frame_dt : per_frame * sim::CarSim::kStep);
+                drive->mix_sound(block.data(), block.size() / 2);
+                for (float x : block) {
+                    peak = std::max(peak, std::fabs(x)), clipped += std::fabs(x) > 0.9f;
+                    pcm.push_back(gt3r::s16(std::lround(std::clamp(x, -1.0f, 1.0f) * 32767)));
+                }
+            }
+            if (i % std::max(1, int(std::lround(0.5 / frame_dt))) == 0) {
                 const sim::CarState& s = physics->state();
                 std::printf("%5.1f s  %s  at (%.1f, %.2f, %.1f)  loads", s.time, drive->status_line().c_str(), s.position.x, s.position.y,
                             s.position.z);
                 for (const sim::WheelState& w : s.wheels) std::printf(" %5.0f%s", w.load, w.contact ? "" : "*");
+                if (drive->along_line() >= 0) std::printf("  along %.0f m", double(drive->along_line()));
                 std::printf("  surface %s", s.wheels[0].surface >= 0 ? drive->ground()->surface(s.wheels[0].surface).key.c_str() : "-");
                 // The steering's feel: the torque at the wheel, the front tires' trails and slip angles.
                 std::printf("  steering %5.2f N m, trail %2.0f/%2.0f mm, slip %4.1f/%4.1f deg\n", s.steering_torque,
                             s.wheels[0].trail * 1000, s.wheels[1].trail * 1000, s.wheels[0].slip_angle * 57.29578,
                             s.wheels[1].slip_angle * 57.29578);
             }
-            drive->advance(c, sim::CarSim::kStep, opt.steer == 0);
+            drive->advance(c, frame_dt, opt.steer == 0);
+        }
+        if (trace) drive->trace_sound(nullptr), std::fclose(trace);
+        if (sounding) {
+            std::printf("sound: peak %.2f, %.2f%% of samples over 0.9 (rounded off); started %s\n", double(peak),
+                        100.0 * double(clipped) / double(std::max<size_t>(1, pcm.size())), drive->sound_report().c_str());
+            if (!gt3r::write_host_file(opt.sound_out, gt3r::encode_wav(48000, 2, pcm))) {
+                std::fprintf(stderr, "cannot write %s\n", opt.sound_out.c_str());
+                return 1;
+            }
         }
         return 0;
     }
