@@ -397,7 +397,12 @@ struct DriveScene : HeadsetScene {
         live.eye_width = session.eye(0).width, live.eye_height = session.eye(0).height;
         live.vibration = vibration_settings;
         live.vibration.playing = vibration.playing(), live.vibration.taken = vibration.taken();
-        for (int hand = 0; hand < 2; ++hand) live.vibration.rate[hand] = vibration.rate(hand);
+        for (int hand = 0; hand < 2; ++hand) {
+            live.vibration.rate[hand] = vibration.rate(hand);
+            const gt3r::xr::Session::HapticParametric& p = vibration.parametric(hand);
+            live.vibration.parametric[hand] = {p.available, vibration.refused(hand), p.min_hz, p.max_hz,
+                                               float(p.ideal_frame * 1000), float(p.first_frame * 1000)};
+        }
         const HeadsetMenu::Action a = menu->draw(w, h, dt, p, live, status, loading());
         if (live.vibration.stop) vibration.stop(session);
         if (live.vibration.play) {
@@ -407,7 +412,7 @@ struct DriveScene : HeadsetScene {
             signal.hz = v.hz, signal.to_hz = v.to_hz, signal.amplitude = v.amplitude, signal.seconds = v.seconds;
             signal.click_cycles = v.cycles;
             if (vibration.playing()) vibration.stop(session);
-            vibration.start(signal, v.hands, v.plain);
+            vibration.start(signal, v.hands, VibrationTest::Way(std::clamp(v.way, 0, 2)), v.sharpness);
         }
         vibration_settings = live.vibration;
         vibration_settings.play = vibration_settings.stop = false;

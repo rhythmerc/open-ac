@@ -18,9 +18,10 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    simulation's steps and keeps a little queued ahead (`VibrationTest::kAhead`, 60 ms): one amplitude a frame would
    be 28 ms coarse at 36 frames a second, coarser than a kerb at speed. The panel's **Vibration test** (under Wheel
    turn) plays tones, sweeps and clicks on either hand, as a waveform or as the plain vibration, and says what the
-   runtime offers: to feel the actuator's answer over frequency before any cue is designed on it. Meta's runtime takes
-   parametric haptics too (amplitude and frequency over time, and clicks), which it recommends: to be added beside
-   the waveform and compared.
+   runtime offers: to feel the actuator's answer over frequency before any cue is designed on it. Each signal plays
+   three ways, to compare: as a waveform, as parametric vibration (`XR_EXT_haptic_parametric`, which Meta recommends:
+   amplitude and frequency points every 10 ms streamed in frames, the clicks as the runtime's own at a chosen
+   sharpness; `feel::parametric_piece`), and as the plain vibration.
 2. **The wheel's lock**, the first cue: a rising warning over the last degrees before the lock, a sharp stop as the
    hands reach it, then a vibration that grows with how far they go past it. On the G920, the stop as a force.
 3. **The rack's force**: each front tire's lateral force times its trail (the tire's own, which falls to nothing past
@@ -79,6 +80,11 @@ Sources: [P] a primary one (a specification, a maker's documentation, driver sou
   (0..1, the frequency's within a range the device reports in Hz) over time, and transients (short, sharp clicks),
   streamed in frames; the device reports its range, the first frame's least length and how often to send frames.
   [P] (Meta's page above)
+- Parametric, by the specification: the runtime draws straight lines between points; a point's time is from the
+  event's start, through every frame of a stream; the event lasts to its last amplitude point; the frequency's 0..1
+  spans the range the first frame sets (else the controller's own), whether evenly in Hz is not said. A frame sent
+  late: the last values hold for 50 ms, then silence until the next frame, which plays from where the event has got
+  to. [P] registry.khronos.org, `XR_EXT_haptic_parametric` (KhronosGroup/OpenXR-Docs)
 - Unknown: the Touch Plus's own sample rate, what happens when the queue runs dry, the delay from a call to the motor.
 
 **The G920**
@@ -116,7 +122,8 @@ Sources: [P] a primary one (a specification, a maker's documentation, driver sou
 
 ## Open questions and research
 
-- **The Touch Plus.** Its sample rate and the parametric range it reports (logged on the headset), its response over
+- **The Touch Plus.** Its sample rate and the parametric range and frame timing it reports (the Vibration test shows
+  them), whether a sweep's parametric frequency moves evenly in Hz or in octaves (felt against the waveform's), its response over
   frequency (the Vibration test's sweep), the delay from a call to the motor (a 240-frames-a-second film of a light
   and a pulse sent together), and what a dry queue does.
 - **The G920 on the desktop.** Its least moving force (a slow ramp of constant force, the wheel's motion logged), and

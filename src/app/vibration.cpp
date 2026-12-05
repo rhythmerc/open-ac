@@ -2,8 +2,6 @@
 
 #if GT3R_XR
 
-#include "xr/xr_session.h"
-
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -12,10 +10,42 @@
 
 namespace openac::app {
 
-void VibrationTest::start(const feel::TestSignal& s, int hands, bool plain) {
-    signal_ = s, hands_ = hands & 3, plain_ = plain, playing_ = hands_ != 0;
+void VibrationTest::start(const feel::TestSignal& s, int hands, Way way, float sharpness) {
+    signal_ = s, hands_ = hands & 3, way_ = way, sharpness_ = sharpness, playing_ = hands_ != 0;
     start_ = -1, last_ = 0, given_ = 0, taken_ = 0;
     sent_[0] = sent_[1] = 0;
+    streamed_[0] = streamed_[1] = -1;
+    refused_[0] = refused_[1] = false;
+}
+
+bool VibrationTest::stream_parametric(gt3r::xr::Session& session, int h, double t) {
+    using Session = gt3r::xr::Session;
+    if (!asked_[h]) parametric_[h] = session.haptic_parametric_properties(h), asked_[h] = true;
+    if (!parametric_[h].available || refused_[h]) return false;
+    const Session::HapticParametric& p = parametric_[h];
+    const double length = double(signal_.seconds);
+    if (streamed_[h] >= length) return true;
+    const bool first = streamed_[h] < 0;
+    double to = std::min(length, t + std::max(kAhead, 2 * p.ideal_frame));
+    if (first) to = std::min(length, std::max(to, p.first_frame));
+    else if (to < length && to - streamed_[h] < std::max(kStep, p.ideal_frame)) return true; // not yet worth a frame
+    const feel::ParametricPiece piece = feel::parametric_piece(signal_, first ? 0 : streamed_[h], to,
+                                                               std::max(kStep, (to - std::max(streamed_[h], 0.0)) / 400),
+                                                               sharpness_);
+    std::vector<Session::HapticPoint> amplitude, frequency;
+    std::vector<Session::HapticClick> taps;
+    for (const auto& a : piece.amplitude) amplitude.push_back({a.seconds, a.value});
+    for (const auto& f : piece.frequency) frequency.push_back({f.seconds, f.value});
+    for (const auto& c : piece.clicks) taps.push_back({c.seconds, c.amplitude, c.sharpness});
+    const Session::HapticFrame frame = first ? (to >= length ? Session::HapticFrame::Whole : Session::HapticFrame::First)
+                                             : (to >= length ? Session::HapticFrame::Last : Session::HapticFrame::Middle);
+    if (!session.haptic_parametric(h, amplitude.data(), int(amplitude.size()), frequency.data(), int(frequency.size()),
+                                   taps.data(), int(taps.size()), frame, piece.min_hz, piece.max_hz)) {
+        refused_[h] = true;
+        return false;
+    }
+    streamed_[h] = to;
+    return true;
 }
 
 void VibrationTest::stop(gt3r::xr::Session& session) {
@@ -33,7 +63,11 @@ void VibrationTest::update(gt3r::xr::Session& session) {
     for (int h = 0; h < 2; ++h) {
         if (!(hands_ & (1 << h))) continue;
         const float rate = rate_[h] = session.haptic_rate(h);
-        if (rate > 0 && !plain_) {
+        if (way_ == Way::Parametric && stream_parametric(session, h, t)) {
+            more = more || streamed_[h] < double(signal_.seconds);
+            continue;
+        }
+        if (rate > 0 && way_ == Way::Waveform) {
             // Up to kAhead past where it plays now (the runtime takes fewer when its queue is full).
             const long long end = feel::length(signal_, rate);
             const long long want = std::min(end, (long long)((t + kAhead) * rate));

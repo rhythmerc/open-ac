@@ -53,4 +53,38 @@ void render(const TestSignal& s, double rate, long long first, float* out, int c
     }
 }
 
+ParametricPiece parametric_piece(const TestSignal& s, double from, double to, double step, float sharpness) {
+    constexpr double kEdge = 0.005, kPeriod = 0.25; // as render's
+    ParametricPiece out;
+    const double length = std::max(double(s.seconds), 0.0);
+    to = std::min(to, length);
+    const bool first = from <= 0;
+    from = std::max(from, 0.0);
+    if (to <= from && !first) return out;
+    std::vector<double> times;
+    if (first) times.push_back(0);
+    step = std::max(step, 1e-3);
+    for (double k = std::floor(from / step) + 1; k * step < to; ++k) times.push_back(k * step);
+    for (double e : {kEdge, length - kEdge, to})
+        if (e > from && e <= to) times.push_back(e);
+    std::sort(times.begin(), times.end());
+    times.erase(std::unique(times.begin(), times.end(), [](double a, double b) { return b - a < 1e-6; }), times.end());
+
+    const bool clicks = s.kind == TestSignal::Kind::Clicks, sweep = s.kind == TestSignal::Kind::Sweep;
+    const float lo = std::min(s.hz, s.to_hz), hi = std::max(s.hz, s.to_hz);
+    for (double t : times) {
+        const double edge = std::clamp(std::min(t, length - t) / kEdge, 0.0, 1.0);
+        out.amplitude.push_back({t, clicks ? 0.0f : float(edge) * std::clamp(s.amplitude, 0.0f, 1.0f)});
+        if (sweep && hi > lo)
+            out.frequency.push_back({t, std::clamp((float(frequency_at(s, t)) - lo) / (hi - lo), 0.0f, 1.0f)});
+    }
+    if (!clicks && !(sweep && hi > lo) && first) out.frequency.push_back({0, 0.5f});
+    if (clicks)
+        for (double k = std::ceil(from / kPeriod); k * kPeriod < to; ++k)
+            if (first || k * kPeriod > from)
+                out.clicks.push_back({k * kPeriod, std::clamp(s.amplitude, 0.0f, 1.0f), std::clamp(sharpness, 0.0f, 1.0f)});
+    if (!clicks) out.min_hz = sweep ? lo : s.hz, out.max_hz = sweep ? hi : s.hz;
+    return out;
+}
+
 } // namespace openac::feel

@@ -49,11 +49,16 @@ public:
             int signal = 0;          // 0 a tone, 1 a sweep, 2 clicks
             int hands = 3;           // 1 left, 2 right, 3 both
             float hz = 160, to_hz = 500, amplitude = 0.5f, seconds = 3, cycles = 2;
-            bool plain = false;      // the plain vibration (an amplitude and a frequency), not a waveform
+            int way = 0;             // 0 a waveform, 1 parametric, 2 the plain vibration (VibrationTest::Way)
+            float sharpness = 0.5f;  // the parametric clicks' (0..1)
             bool play = false, stop = false; // (set) its buttons, this frame
             bool playing = false;    // (read)
             float rate[2] = {};      // (read) each hand's waveform samples a second (0: none, or not yet known)
             float taken = 1;         // (read) of the samples given, the share the runtime took
+            struct Parametric {      // (read) each hand's parametric properties, once played that way
+                bool available = false, refused = false;
+                float min_hz = 0, max_hz = 0, ideal_ms = 0, first_ms = 0;
+            } parametric[2];
         } vibration;
     };
     enum class Action { None, Close, Restart, ResetCar, Recenter };

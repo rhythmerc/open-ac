@@ -71,3 +71,53 @@ TEST(feel_clicks_are_bursts_four_a_second) {
         CHECK(out == 0.0f);
     }
 }
+
+// A stream of pieces, as the vibration test sends them, must keep the rules a runtime checks (XR_EXT_haptic_parametric):
+// the first piece's amplitude (two points at least) and frequency start at 0; times never go back; clicks strictly
+// forward, across pieces too; every value 0..1; the frequency and clicks never past the amplitude's last point.
+TEST(feel_parametric_stream) {
+    using openac::feel::ParametricPiece;
+    using openac::feel::TestSignal;
+    for (TestSignal::Kind kind : {TestSignal::Kind::Tone, TestSignal::Kind::Sweep, TestSignal::Kind::Clicks}) {
+        TestSignal s;
+        s.kind = kind, s.hz = 80, s.to_hz = 400, s.amplitude = 0.7f, s.seconds = 1.3f;
+        double from = 0, last_amp = -1, last_freq = -1, last_click = -1;
+        int pieces = 0;
+        for (double to : {0.12, 0.19, 0.2, 0.47, 0.5, 0.75, 1.0, 1.29, 1.3}) {
+            const ParametricPiece p = openac::feel::parametric_piece(s, from, to, 0.01, 0.4f);
+            CHECK(!p.amplitude.empty());
+            if (pieces == 0) {
+                CHECK(p.amplitude.size() >= 2 && p.amplitude[0].seconds == 0);
+                CHECK(kind == TestSignal::Kind::Clicks || (!p.frequency.empty() && p.frequency[0].seconds == 0));
+                CHECK(kind == TestSignal::Kind::Clicks ? p.min_hz == 0 && p.max_hz == 0 : p.min_hz > 0 && p.max_hz >= p.min_hz);
+            }
+            for (const auto& a : p.amplitude) {
+                CHECK(a.seconds >= last_amp && a.seconds <= to + 1e-9 && a.value >= 0 && a.value <= 1);
+                last_amp = a.seconds;
+            }
+            for (const auto& f : p.frequency) {
+                CHECK(f.seconds >= last_freq && f.value >= 0 && f.value <= 1);
+                last_freq = f.seconds;
+            }
+            for (const auto& c : p.clicks) {
+                CHECK(c.seconds > last_click && c.amplitude == 0.7f && c.sharpness == 0.4f);
+                last_click = c.seconds;
+            }
+            CHECK(last_freq <= last_amp && last_click <= last_amp);
+            CHECK(std::abs(last_amp - std::min(to, double(s.seconds))) < 1e-9); // to its end (a float's seconds)
+            from = to, ++pieces;
+        }
+        if (kind == TestSignal::Kind::Clicks) CHECK(std::abs(last_click - 1.25) < 1e-9); // 0, 0.25 .. 1.25: six
+    }
+    // A tone's ends: up over the first 5 ms, down to nothing at its end.
+    TestSignal tone;
+    tone.seconds = 0.5f;
+    const ParametricPiece whole = openac::feel::parametric_piece(tone, 0, 0.5, 0.01, 0.5f);
+    CHECK(whole.amplitude.front().value == 0 && whole.amplitude.back().value < 1e-6);
+    CHECK(whole.frequency.size() == 1 && whole.min_hz == tone.hz && whole.max_hz == tone.hz);
+    // A sweep's frequency runs from 0 at its start to 1 at its end (80 to 400 Hz, the range).
+    TestSignal sweep;
+    sweep.kind = TestSignal::Kind::Sweep, sweep.hz = 80, sweep.to_hz = 400, sweep.seconds = 1;
+    const ParametricPiece all = openac::feel::parametric_piece(sweep, 0, 1, 0.01, 0.5f);
+    CHECK(std::abs(all.frequency.front().value) < 1e-4 && std::abs(all.frequency.back().value - 1) < 1e-4);
+}

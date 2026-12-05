@@ -371,12 +371,20 @@ void HeadsetMenu::draw_vibration(int w, int h, Live::Vibration& v) {
     };
     slider(v.signal == 1 ? "From" : "Frequency", "##hz", &v.hz, 10, 1000, "%.0f Hz", ImGuiSliderFlags_Logarithmic);
     if (v.signal == 1) slider("To", "##to", &v.to_hz, 10, 1000, "%.0f Hz", ImGuiSliderFlags_Logarithmic);
-    if (v.signal == 2) slider("Cycles", "##cycles", &v.cycles, 0.5f, 8, "%.1f", 0);
+    if (v.signal == 2 && v.way != 1) slider("Cycles", "##cycles", &v.cycles, 0.5f, 8, "%.1f", 0);
+    if (v.signal == 2 && v.way == 1) slider("Sharpness", "##sharp", &v.sharpness, 0, 1, "%.2f", 0);
     slider("Amplitude", "##amp", &v.amplitude, 0, 1, "%.2f", 0);
     slider("Seconds", "##sec", &v.seconds, 0.5f, 20, "%.1f s", 0);
-    ImGui::Checkbox("Plain vibration", &v.plain);
+    ImGui::TextDisabled("As");
+    ImGui::RadioButton("Waveform", &v.way, 0);
+    ImGui::SetItemTooltip("The samples themselves, queued a little ahead");
+    ImGui::SameLine();
+    ImGui::RadioButton("Parametric", &v.way, 1);
+    ImGui::SetItemTooltip("Amplitude and frequency every 10 ms, streamed; clicks as the runtime's own");
+    ImGui::SameLine();
+    ImGui::RadioButton("Plain", &v.way, 2);
     ImGui::SetItemTooltip("An amplitude (and a frequency, which Meta's runtime ignores) renewed each frame, as any runtime "
-                          "takes, not a waveform");
+                          "takes");
     const ImVec2 button(160, ImGui::GetFrameHeight() * 1.4f);
     if (ImGui::Button(v.playing ? "Again" : "Play", button)) v.play = true;
     ImGui::SameLine();
@@ -387,6 +395,14 @@ void HeadsetMenu::draw_vibration(int w, int h, Live::Vibration& v) {
         const char* side = hand ? "Right" : "Left";
         if (v.rate[hand] > 0) ImGui::Text("%s: waveforms, %.0f samples a second", side, double(v.rate[hand]));
         else ImGui::TextDisabled("%s: plain vibration only (or not yet played)", side);
+    }
+    for (int hand = 0; hand < 2; ++hand) {
+        const Live::Vibration::Parametric& p = v.parametric[hand];
+        const char* side = hand ? "Right" : "Left";
+        if (p.refused) ImGui::Text("%s: the runtime refused a parametric frame (see the log)", side);
+        else if (p.available)
+            ImGui::Text("%s: parametric, %.0f..%.0f Hz, a frame every %.0f ms, the first %.0f ms", side, double(p.min_hz),
+                        double(p.max_hz), double(p.ideal_ms), double(p.first_ms));
     }
     if (v.taken < 0.999f) ImGui::TextDisabled("The runtime took %.0f%% of the samples given", double(v.taken) * 100);
     ImGui::End();

@@ -1,25 +1,27 @@
 #pragma once
 // The controllers' vibration test (the headset panel's Vibration test): a feel::TestSignal played on one hand or both,
-// as a waveform when the runtime takes one (xr::Session::haptic_waveform, queued kAhead seconds ahead of what plays,
-// topped up each frame), else, or when asked, as the plain vibration (an amplitude and a frequency, renewed each frame).
+// three ways, where the runtime takes them (else as the plain vibration):
+// - a waveform (xr::Session::haptic_waveform), queued kAhead seconds ahead of what plays, topped up each frame;
+// - parametric (xr::Session::haptic_parametric): feel::parametric_piece's points every kStep seconds, streamed kAhead
+//   ahead (at least two of the runtime's frames ahead; the first frame as long as the runtime asks), a frame when
+//   at least one of the runtime's frames' worth is due;
+// - the plain vibration (an amplitude, and a frequency Meta's runtime ignores), renewed each frame.
 
 #if GT3R_XR
 
 #include "openac/feel/test_signal.h"
-
-namespace gt3r::xr {
-class Session;
-}
+#include "xr/xr_session.h"
 
 namespace openac::app {
 
 class VibrationTest {
 public:
     static constexpr double kAhead = 0.06; // s queued ahead of what plays
+    static constexpr double kStep = 0.01;  // s between parametric points
 
-    // From now, in place of what plays. `hands`: 1 left, 2 right, 3 both; `plain`: the plain vibration even where a
-    // waveform could play.
-    void start(const feel::TestSignal& s, int hands, bool plain);
+    enum class Way { Waveform, Parametric, Plain };
+    // From now, in place of what plays. `hands`: 1 left, 2 right, 3 both; `sharpness` (0..1): the parametric clicks'.
+    void start(const feel::TestSignal& s, int hands, Way way, float sharpness = 0.5f);
     void stop(gt3r::xr::Session& session);
     // Each frame: each hand's queue topped up (or its plain vibration renewed); ends after the signal.
     void update(gt3r::xr::Session& session);
@@ -27,16 +29,26 @@ public:
     // What the last update found: each hand's waveform rate (0: none), and of the samples given, the share taken.
     float rate(int hand) const { return rate_[hand]; }
     float taken() const { return given_ > 0 ? float(double(taken_) / double(given_)) : 1.0f; }
+    // Each hand's parametric properties (asked at its first parametric play), and whether the runtime refused a frame.
+    const gt3r::xr::Session::HapticParametric& parametric(int hand) const { return parametric_[hand]; }
+    bool refused(int hand) const { return refused_[hand]; }
 
 private:
     feel::TestSignal signal_;
     int hands_ = 0;
-    bool plain_ = false, playing_ = false;
+    Way way_ = Way::Waveform;
+    float sharpness_ = 0.5f;
+    bool playing_ = false;
     double start_ = -1;                // s (SDL's clock) at the first update
     double last_ = 0;                  // the last update's time into the signal
     long long sent_[2] = {};           // samples taken by the runtime, each hand
     float rate_[2] = {};
     long long given_ = 0, taken_ = 0;
+    double streamed_[2] = {-1, -1}; // s of the signal sent as parametric points, each hand (-1: none)
+    bool asked_[2] = {}, refused_[2] = {};
+    gt3r::xr::Session::HapticParametric parametric_[2];
+
+    bool stream_parametric(gt3r::xr::Session& session, int hand, double t); // false: not offered or refused
 };
 
 } // namespace openac::app
