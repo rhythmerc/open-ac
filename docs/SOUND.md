@@ -169,7 +169,8 @@ open-ac's over the same drive. How much louder the game's is, by speed (the engi
   1.05 within 0.9 dB per third of an octave at 70 to 110 km/h, against 3.5 to 5 dB with the draft recording.
 - The whole mix is about 3 dB under the game's.
 - In the cockpit the game's interior engine, wind and tires are centered (left within 0.3 dB of right), where
-  open-ac's lean by the emitter's side of the driver's eyes (the engine 4.3 dB to the right in the Abarth).
+  open-ac's lean by the emitter's side of the driver's eyes (the engine 4.3 dB to the right in the Abarth). open-ac
+  keeps them placed, so in the headset they stay put in the car as the head turns.
 - Below 40 km/h the game's recording with the engine, wind, tires and surfaces at 0 still holds a quiet sound (-58
   to -68 dB, flat up to 8 kHz) that open-ac has none of.
 
