@@ -241,29 +241,10 @@ active one) and closes it again. `--ours-only` renders our side again against th
 
 ## Steering feel
 
-One model of the force at the steering wheel, for two outputs: a force-feedback wheel (on the desktop, and on the
-Quest, where an FFB wheel can be plugged in) and, held in the headset, the Touch controllers' vibration standing in
-for the force they cannot apply. Both the force's own cues (the load building in a corner and falling away as the
-front tires pass their peak) and the tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried in the
-headset; neither is ranked yet.
-
-- **The rack's force**: from each front tire's lateral force times its trail (the tire's own, which falls to nothing
-  past the peak of its grip, and the steering geometry's), through the steering ratio. Not computed yet; the
-  simulation has each wheel's forces, slip angle, load and surface.
-- **From the game, by observation**: the force the game sends a wheel, recorded while a person drives (a virtual wheel
-  through uinput, the reference harness's virtual controller, takes the game's force effects; the physics page's
-  telemetry beside it), to fit the model against. The meanings of the keys that set it (`car.ini`'s and the
-  controls' force feedback keys, `surfaces.ini`'s `FF_EFFECT`, `VIBRATION_GAIN`, `VIBRATION_LENGTH`, `SIN_HEIGHT`,
-  `SIN_LENGTH`) from published documentation, checked against the recordings.
-- **The controllers**: a waveform for each hand made from the simulation's steps and queued a little ahead (Meta's PCM
-  haptics extension, `XR_FB_haptic_pcm`), not one amplitude a frame: at 36 frames a second a frame is 28 ms, coarser
-  than a kerb at speed. The engine gets the generic call; the app makes the waveforms. The actuator's response over
-  frequency measured first.
-- **First cue: the wheel's lock.** A rising warning over the last degrees before the lock, a sharp stop, then a
-  vibration that grows with how far the hands go past it.
-- The steering wheel in the car follows the hands one to one, which is the best visual feedback the hands have; a
-  wheel that lags the hands against the force (felt as resistance) changes that, and is only to be tried after the
-  rest.
+One model of the force at the steering wheel, for a force-feedback wheel (the desktop the main test bed, a Logitech
+G920; the Quest the check) and for the Touch controllers' vibration standing in for the force they cannot apply. The
+plan, its first cue (the wheel's lock), how the game's own force is learned by observation, and the open questions:
+docs/FEEL.md.
 
 ## Milestones
 

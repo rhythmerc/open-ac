@@ -1,7 +1,8 @@
 #pragma once
 // The headset's settings panel (Dear ImGui, drawn with SDL's 2D renderer into the headset's panel canvas): the drive's
 // car and skin, track and layout, weather, time of day and lighting, taken up by its Restart button; and the headset's
-// settings: the debug HUD of numbers, the mirrors, space warp, the motion wheel's turn and the display's refresh at once, the
+// settings: the debug HUD of numbers, the mirrors, space warp, the motion wheel's turn (and the controllers' vibration
+// test) and the display's refresh at once, the
 // resolution on Restart. It lists what is in
 // the content folder beside the drive's track (content/cars, content/tracks, content/weather), each by the name its
 // own files give (a car's ui/ui_car.json, a track's or layout's ui_track.json, a weather's [LAUNCHER] NAME), else its
@@ -43,6 +44,17 @@ public:
         float eye_scale = 1;      // each eye's picture, of the headset's recommended size: on Restart
         float eye_scale_now = 1;  // (read) the running session's, its eyes `eye_width` x `eye_height`
         int eye_width = 0, eye_height = 0;
+        // The controllers' vibration test (its own window, from the Vibration test button).
+        struct Vibration {
+            int signal = 0;          // 0 a tone, 1 a sweep, 2 clicks
+            int hands = 3;           // 1 left, 2 right, 3 both
+            float hz = 160, to_hz = 500, amplitude = 0.5f, seconds = 3, cycles = 2;
+            bool plain = false;      // the plain vibration (an amplitude and a frequency), not a waveform
+            bool play = false, stop = false; // (set) its buttons, this frame
+            bool playing = false;    // (read)
+            float rate[2] = {};      // (read) each hand's waveform samples a second (0: none, or not yet known)
+            float taken = 1;         // (read) of the samples given, the share the runtime took
+        } vibration;
     };
     enum class Action { None, Close, Restart, ResetCar, Recenter };
 
@@ -65,6 +77,7 @@ private:
         std::string folder, layout, name;
     };
     void list_skins();
+    void draw_vibration(int w, int h, Live::Vibration& v);
     std::string name_of_car(const std::string& folder) const;
     std::string name_of_track(const std::string& folder, const std::string& layout) const;
     std::string name_of_weather(const std::string& name) const;
@@ -75,6 +88,7 @@ private:
     std::vector<Entry> cars_, skins_, tracks_, weathers_;
     std::string skins_of_; // the car skins_ lists
     bool scroll_to_ = true;  // bring the chosen rows into view at the next frame
+    bool vibration_open_ = false;
 };
 
 } // namespace openac::app

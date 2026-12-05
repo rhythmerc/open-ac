@@ -282,6 +282,8 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::SliderInt("##wheel", &live.wheel_degrees, 90, 900, "%d\xC2\xB0", ImGuiSliderFlags_AlwaysClamp);
             if (live.car_wheel_degrees > 0 && live.car_wheel_degrees < live.wheel_degrees)
                 ImGui::TextDisabled("This car: %d\xC2\xB0 max", live.car_wheel_degrees);
+            if (ImGui::Button("Vibration test")) vibration_open_ = !vibration_open_;
+            ImGui::SetItemTooltip("Tones, sweeps and clicks on the controllers, to feel how they answer");
             if (live.refresh_rates.size() > 1) {
                 ImGui::TextUnformatted("Refresh");
                 char shown[16];
@@ -335,10 +337,58 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
         else if (changed) ImGui::TextDisabled("Restart to drive these");
     }
     ImGui::End();
+    if (vibration_open_) draw_vibration(w, h, live.vibration);
     ImGui::Render();
     ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer_);
     if (action == Action::Close) scroll_to_ = true;
     return action;
+}
+
+void HeadsetMenu::draw_vibration(int w, int h, Live::Vibration& v) {
+    ImGui::SetNextWindowPos(ImVec2(float(w) * 0.5f, float(h) * 0.5f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(float(w) * 0.42f, 0), ImGuiCond_Appearing);
+    if (!ImGui::Begin("Vibration test", &vibration_open_, ImGuiWindowFlags_NoCollapse)) {
+        ImGui::End();
+        return;
+    }
+    ImGui::TextDisabled("Signal");
+    ImGui::RadioButton("Tone", &v.signal, 0);
+    ImGui::SameLine();
+    ImGui::RadioButton("Sweep", &v.signal, 1);
+    ImGui::SameLine();
+    ImGui::RadioButton("Clicks", &v.signal, 2);
+    ImGui::TextDisabled("Hands");
+    ImGui::RadioButton("Left", &v.hands, 1);
+    ImGui::SameLine();
+    ImGui::RadioButton("Right", &v.hands, 2);
+    ImGui::SameLine();
+    ImGui::RadioButton("Both", &v.hands, 3);
+    const auto slider = [](const char* label, const char* id, float* value, float lo, float hi, const char* format, ImGuiSliderFlags flags) {
+        ImGui::TextUnformatted(label);
+        ImGui::SameLine(160);
+        ImGui::SetNextItemWidth(-1);
+        ImGui::SliderFloat(id, value, lo, hi, format, flags | ImGuiSliderFlags_AlwaysClamp);
+    };
+    slider(v.signal == 1 ? "From" : "Frequency", "##hz", &v.hz, 10, 1000, "%.0f Hz", ImGuiSliderFlags_Logarithmic);
+    if (v.signal == 1) slider("To", "##to", &v.to_hz, 10, 1000, "%.0f Hz", ImGuiSliderFlags_Logarithmic);
+    if (v.signal == 2) slider("Cycles", "##cycles", &v.cycles, 0.5f, 8, "%.1f", 0);
+    slider("Amplitude", "##amp", &v.amplitude, 0, 1, "%.2f", 0);
+    slider("Seconds", "##sec", &v.seconds, 0.5f, 20, "%.1f s", 0);
+    ImGui::Checkbox("Plain vibration", &v.plain);
+    ImGui::SetItemTooltip("An amplitude and a frequency renewed each frame, as any runtime takes, not a waveform");
+    const ImVec2 button(160, ImGui::GetFrameHeight() * 1.4f);
+    if (ImGui::Button(v.playing ? "Again" : "Play", button)) v.play = true;
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!v.playing);
+    if (ImGui::Button("Stop", button)) v.stop = true;
+    ImGui::EndDisabled();
+    for (int hand = 0; hand < 2; ++hand) {
+        const char* side = hand ? "Right" : "Left";
+        if (v.rate[hand] > 0) ImGui::Text("%s: waveforms, %.0f samples a second", side, double(v.rate[hand]));
+        else ImGui::TextDisabled("%s: plain vibration only (or not yet played)", side);
+    }
+    if (v.taken < 0.999f) ImGui::TextDisabled("The runtime took %.0f%% of the samples given", double(v.taken) * 100);
+    ImGui::End();
 }
 
 } // namespace openac::app

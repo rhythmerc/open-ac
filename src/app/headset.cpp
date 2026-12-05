@@ -7,6 +7,7 @@
 #include "drive.h"
 #include "drive_input.h"
 #include "headset_menu.h"
+#include "vibration.h"
 #include "openac/render/forward.h"
 #include "openac/render/surface.h"
 
@@ -212,6 +213,9 @@ struct DriveScene : HeadsetScene {
     std::vector<render::MeshSurface> beam_surfaces{render::MeshSurface{}};
     std::vector<render::ForwardRenderer::Item> with_beam;
     bool beam_on = false;
+    // The panel's vibration test: its settings, and the signal playing.
+    HeadsetMenu::Live::Vibration vibration_settings;
+    VibrationTest vibration;
 
     DriveScene(std::unique_ptr<Drive> d, const DriveOptions& o, const HeadsetOptions& h)
         : drive(std::move(d)), current(o), opt(h), chosen(h), eye_scale_now(h.eye_scale) {}
@@ -362,6 +366,7 @@ struct DriveScene : HeadsetScene {
     }
 
     bool hud(SDL_Renderer* r, int w, int h, const std::string& timing, gt3r::xr::Session& session, double dt) override {
+        vibration.update(session);
         if (chosen.hud) {
             // Below the middle of the panel (which hangs just below the eyes): over the dashboard.
             const std::string line = drive->status_line();
@@ -390,7 +395,22 @@ struct DriveScene : HeadsetScene {
         live.refresh_rates = session.refresh_rates();
         live.eye_scale = chosen.eye_scale, live.eye_scale_now = eye_scale_now;
         live.eye_width = session.eye(0).width, live.eye_height = session.eye(0).height;
+        live.vibration = vibration_settings;
+        live.vibration.playing = vibration.playing(), live.vibration.taken = vibration.taken();
+        for (int hand = 0; hand < 2; ++hand) live.vibration.rate[hand] = vibration.rate(hand);
         const HeadsetMenu::Action a = menu->draw(w, h, dt, p, live, status, loading());
+        if (live.vibration.stop) vibration.stop(session);
+        if (live.vibration.play) {
+            const HeadsetMenu::Live::Vibration& v = live.vibration;
+            feel::TestSignal signal;
+            signal.kind = v.signal == 1 ? feel::TestSignal::Kind::Sweep : v.signal == 2 ? feel::TestSignal::Kind::Clicks : feel::TestSignal::Kind::Tone;
+            signal.hz = v.hz, signal.to_hz = v.to_hz, signal.amplitude = v.amplitude, signal.seconds = v.seconds;
+            signal.click_cycles = v.cycles;
+            if (vibration.playing()) vibration.stop(session);
+            vibration.start(signal, v.hands, v.plain);
+        }
+        vibration_settings = live.vibration;
+        vibration_settings.play = vibration_settings.stop = false;
         chosen.hud = live.numbers, chosen.mirrors = live.mirrors, chosen.eye_scale = live.eye_scale;
         chosen.mirror_perspective = live.mirror_perspective, chosen.mirror_stereo = live.mirror_stereo;
         chosen.space_warp_edges = live.space_warp_edges, chosen.space_warp_margin = live.space_warp_margin;
