@@ -441,7 +441,7 @@ struct DriveScene : HeadsetScene {
             vibration.start(signal, v.hands, VibrationTest::Way(std::clamp(v.way, 0, 2)), v.sharpness, v.ahead_ms / 1000.0);
         }
         vibration_settings = live.vibration;
-        vibration_settings.play = vibration_settings.stop = false;
+        vibration_settings.play = vibration_settings.stop = vibration_settings.measure = vibration_settings.fitted = false;
         chosen.hud = live.numbers, chosen.mirrors = live.mirrors, chosen.eye_scale = live.eye_scale;
         chosen.mirror_perspective = live.mirror_perspective, chosen.mirror_stereo = live.mirror_stereo;
         chosen.space_warp_edges = live.space_warp_edges, chosen.space_warp_margin = live.space_warp_margin;
