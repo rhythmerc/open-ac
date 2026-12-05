@@ -45,7 +45,7 @@ float half_to_float(Uint16 h) {
 // (draw_motion keeps each mesh's place from its last call: called every frame, as the headset does.)
 bool write_motion(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmd, render::ForwardRenderer& fr,
                   const std::vector<render::ForwardRenderer::Item>& items, const render::Views& views, const render::Views& last, int w,
-                  int h, SDL_GPUTextureFormat depth_format, bool edges, const std::string& path) {
+                  int h, SDL_GPUTextureFormat depth_format, bool edges, int margin, const std::string& path) {
     const int mw = std::max(w / 4, 1), mh = std::max(h / 4, 1);
     SDL_GPUTextureCreateInfo ci{};
     ci.type = SDL_GPU_TEXTURETYPE_2D;
@@ -77,7 +77,7 @@ bool write_motion(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmd, render::Forw
         if (SDL_GPURenderPass* pass = edges ? fr.begin_motion_edges(cmd, mw, mh, 1, depth_format) : SDL_BeginGPURenderPass(cmd, &mt, 1, &md)) {
             fr.draw_motion(cmd, pass, items, views, last, gt3r::render::Mat4{}, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, depth_format, 1.0f);
             if (!edges) SDL_EndGPURenderPass(pass), ok = true;
-            else ok = fr.end_motion_edges(cmd, pass, motion, depth);
+            else ok = fr.end_motion_edges(cmd, pass, motion, depth, margin);
         }
         if (ok && !path.empty()) {
             SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
@@ -366,7 +366,7 @@ int run_scene(const SceneOptions& opt) {
                 SDL_EndGPURenderPass(pass);
             }
             if (opt.shot_motion.empty() || !have_last_views) SDL_SubmitGPUCommandBuffer(cmd);
-            else if (!write_motion(device, cmd, fr, drive->items(), views, last_views, w, h, depth_format, opt.motion_edges,
+            else if (!write_motion(device, cmd, fr, drive->items(), views, last_views, w, h, depth_format, opt.motion_edges, opt.motion_margin,
                                    !opt.shot.empty() && frame >= opt.shot_frame ? opt.shot_motion : std::string()))
                 status = 1;
             last_views = views, have_last_views = true;

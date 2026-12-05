@@ -260,6 +260,14 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::Checkbox("Steady edges", &live.space_warp_edges);
             ImGui::SetItemTooltip("Near things (mirrors, pillars, the wheel) keep their shape at their edges; the scenery "
                                   "beside them bends instead");
+            ImGui::BeginDisabled(!live.space_warp_edges);
+            ImGui::TextUnformatted("Margin");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(-1);
+            ImGui::SliderInt("##margin", &live.space_warp_margin, 1, 8, "%d", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("How far the near things' stillness reaches past their outline: wider holds them at "
+                                  "higher speeds, the scenery beside them held still with them");
+            ImGui::EndDisabled();
             ImGui::Unindent();
             ImGui::EndDisabled();
             ImGui::TextUnformatted("Wheel turn");
