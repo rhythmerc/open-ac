@@ -18,7 +18,9 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    simulation's steps and keeps a little queued ahead (`VibrationTest::kAhead`, 60 ms): one amplitude a frame would
    be 28 ms coarse at 36 frames a second, coarser than a kerb at speed. The panel's **Vibration test** (under Wheel
    turn) plays tones, sweeps and clicks on either hand, as a waveform or as the plain vibration, and says what the
-   runtime offers: to feel the actuator's answer over frequency before any cue is designed on it.
+   runtime offers: to feel the actuator's answer over frequency before any cue is designed on it. Meta's runtime takes
+   parametric haptics too (amplitude and frequency over time, and clicks), which it recommends: to be added beside
+   the waveform and compared.
 2. **The wheel's lock**, the first cue: a rising warning over the last degrees before the lock, a sharp stop as the
    hands reach it, then a vibration that grows with how far they go past it. On the G920, the stop as a force.
 3. **The rack's force**: each front tire's lateral force times its trail (the tire's own, which falls to nothing past
@@ -58,21 +60,71 @@ The force the game sends a wheel is behavior: measured while a person drives, ne
   `SIN_HEIGHT` and `SIN_LENGTH`. Their meanings from published documentation, checked against the recordings; recorded
   in docs/formats/assetto_corsa.md as they are established.
 
+## What is known
+
+Sources: [P] a primary one (a specification, a maker's documentation, driver source, a paper), [C] community reports.
+
+**The Quest's controllers**
+- The Touch Plus has a wideband voice-coil actuator, frequency and amplitude under control, "up to 500 Hz" (said of
+  the Touch Pro and Plus together; the Plus slightly weaker). [P] developers.meta.com/horizon/design/haptics-technology/
+- `XR_FB_haptic_pcm`: samples "expected to be in the range [-1.0, 1.0]"; `append` plays them after the samples still
+  playing (else clears them); the runtime says how many it consumed; it should hold 4000 samples. On the voice-coil
+  controllers the waveform drives the motor as it is. `xrGetDeviceSampleRateFB` gives the controller's rate (0: no
+  waveforms); Meta's example makes its waveform at 2000 a second and lets the runtime resample. [P]
+  registry.khronos.org/OpenXR/specs/1.1/man/html/XrHapticPcmVibrationFB.html,
+  developers.meta.com/horizon/documentation/native/android/mobile-openxr-haptic/
+- On Meta's runtime the plain vibration's frequency is ignored: the plain vibration is an amplitude alone. [P] (Meta's
+  page above)
+- Meta recommends parametric haptics (`XR_EXT_haptic_parametric`) for most uses: amplitude and frequency points
+  (0..1, the frequency's within a range the device reports in Hz) over time, and transients (short, sharp clicks),
+  streamed in frames; the device reports its range, the first frame's least length and how often to send frames.
+  [P] (Meta's page above)
+- Unknown: the Touch Plus's own sample rate, what happens when the queue runs dry, the delay from a call to the motor.
+
+**The G920**
+- 900 degrees lock to lock, two motors through helical gears. [P] logitechg.com
+- Linux (`hid-logitech-hidpp`): constant, periodic (sine, square, triangle, saw), spring, damper, gain and centering;
+  ramp, friction and inertia on newer firmware. The effects run in the wheel; the driver sets its centering to 0 and
+  its range (180..900 degrees) through sysfs. Commands go through one queue the driver does not thin: a game updating
+  every 2.5 to 3 ms has backed it up by seconds, and 200 updates a second cured it in one report. [P] the driver's
+  source; [C] github.com/berarma/ffbtools issue 24
+- Logitech's gear wheels do not move under the smallest forces: users measure a threshold of about 10 to 14% of the
+  full force, made up with a least force or a measured curve. [C]
+- On the Quest: SDL's Android haptics is the system vibrator alone, and SDL's own Logitech wheel driver covers the
+  G29, G27, G25 and Driving Force GT, not the G920. A G920 with force on the Quest takes a driver of our own over
+  Android's USB host (the wheel's HID++ force feature, and switching it out of its Xbox mode). [P] SDL's source
+  (`src/haptic/android`, `src/haptic/hidapi/SDL_hidapihaptic_lg4ff.c`)
+
+**Steering feel**
+- The aligning moment is the lateral force times the trail (the tire's own and the geometry's); the tire's own falls
+  away before the lateral force peaks, so the wheel goes light near the limit, a cue drivers use. Heavy assistance or
+  a large mechanical trail hides it. [P] a TU Delft thesis (repository.tudelft.nl, haptic support near the limits)
+- In a study of 59 sim racers, a middle strength of force feedback gave faster laps than strong or none; vibration
+  alone did not make them faster, though they preferred it. [P] Murphy et al. 2026, Computers in Human Behavior
+  Reports 22:100993
+- A fifth of drivers notice a change in delay under 40 ms (lateral motion, on a motion platform). [P] Melzi and
+  Previati 2024, Journal of Vibration and Control
+- The hand's sensitivity to vibration is greatest near 250 Hz (the Pacinian channel), falling steeply below; masking
+  is strongest within a channel; sustained vibration raises the threshold over a minute or two. [P] Bolanowski et al.
+  1988; Morioka and Griffin
+- A visual lag of the controlled object behind the hand (a lower control-to-display ratio) is felt as resistance or
+  viscosity. [P] Lécuyer et al., IEEE VR 2000
+
+**The car's data**
+- `suspensions.ini` has no caster, trail or kingpin keys: the steering axis follows from the hub's hardpoints
+  (`WBTYRE_TOP`, `WBTYRE_BOTTOM`), the tie rod from `WBCAR_STEER` and `WBTYRE_STEER`. [C] assettocorsamods.net
+
 ## Open questions and research
 
-- **The Touch Plus actuator.** Its response over frequency and amplitude, how fast it starts and stops, the sample
-  rate the runtime reports, and whether `XR_FB_haptic_pcm`'s samples are a signed waveform (-1..1, as written now) or
-  something else. How far ahead the runtime takes samples, and what it does when the queue runs dry. The Vibration
-  test answers most of these by feel and by its readout.
-- **The G920.** What its driver offers through SDL's haptics on Linux, Windows and Android (constant force, spring,
-  damper, periodic effects), how often a force can change, its strongest force, and how its gears' play and notchiness
-  shape small forces. Logitech publishes its range and force; the rest by test.
-- **Recording the game's force.** That Proton's input layer passes a virtual wheel's force effects through to uinput,
-  and which effects the game uses (a constant force renewed, or springs and dampers as well).
-- **The telemetry's force fields.** Community readers of the physics page list fields for the force sent and for its
-  added effects; which, and what they hold, to be confirmed against a recording.
-- **Steering geometry.** Where a car's data gives its caster and trail (`suspensions.ini`), for the mechanical part of
-  the rack's force; the tire's own trail from our tire model's lateral force over slip angle (docs/PHYSICS.md).
-- **Literature.** Steering feel and its perception (what drivers use from the rack's force, how much a delay or a
-  filter costs); vibrotactile perception (thresholds over frequency, masking between bands, adaptation over seconds);
-  pseudo-haptics (resistance from a visual lag), for step 6.
+- **The Touch Plus.** Its sample rate and the parametric range it reports (logged on the headset), its response over
+  frequency (the Vibration test's sweep), the delay from a call to the motor (a 240-frames-a-second film of a light
+  and a pulse sent together), and what a dry queue does.
+- **The G920 on the desktop.** Its least moving force (a slow ramp of constant force, the wheel's motion logged), and
+  how often a force can change before the driver's queue backs up (its warning in the kernel log at 100, 200, 333
+  and 500 a second).
+- **The G920 on the Quest**: our own driver over USB host, when the desktop's work is done.
+- **Recording the game's force.** A uinput wheel that offers every effect (Wine offers a game only the effects the
+  device does), or the logger `ffbwrap` (berarma/ffbtools) on the G920, with Proton's raw HID off: which effects the
+  game uses on a wheel that offers springs and dampers, and how its keys shape the force.
+- **The telemetry's `finalFF`**, against the recorded force.
+- **The steering geometry** from the hardpoints, and the tire's own trail from our tire model (docs/PHYSICS.md).

@@ -440,6 +440,30 @@ holds `weather.ini` and `colorCurves.ini` (`read_weather`, `weather_light`: `src
   is free. Names that are digits and `WALL` (`07WALL002`) match no key: they are the walls and barriers.
 - The road's physical meshes are not drawn (their renderable flag is 0); the grass, sand and curbs are drawn and
   physical at once. Walls are not drawn.
+- ❓ The sound and feel keys (community documentation only, unchecked): `SIN_HEIGHT` a bump's height in meters and
+  `SIN_LENGTH` its spacing (sources disagree whether as a length or as waves a meter); `FF_EFFECT`, `VIBRATION_GAIN`
+  and `VIBRATION_LENGTH` undocumented (`VIBRATION_LENGTH` 0.3 to 1.5 on the Nordschleife's and the game's own).
+
+## Force feedback
+
+❓ Community documentation only; no reference from the game's makers. The meanings below are to be checked against
+recordings of the force the game sends (docs/FEEL.md).
+- The player's `cfg/controls.ini`: `[STEER]` `LOCK` the wheel's turn in degrees, `FF_GAIN` the overall gain,
+  `FILTER_FF` a smoothing of the force (guides set 0: it adds delay); `[FF_TWEAKS]` `MIN_FF` a least force (for
+  wheels that do not move under a small one), `CENTER_BOOST_GAIN` a gain on the force within `CENTER_BOOST_RANGE` of
+  the center; `[FF_ENHANCEMENT]` `CURBS`, `ROAD`, `SLIPS`, `ABS` the added effects' strengths; `[FF_ENHANCEMENT_2]`
+  `UNDERSTEER` a lightening in understeer; `[FF_SKIP_STEPS]` `VALUE` 1 halves how often the force is sent.
+- `cfg/ff_post_process.ini`: `[HEADER]` `ENABLED`, `TYPE` `GAMMA` (the force to the power `[GAMMA]` `VALUE`) or `LUT`
+  (`[LUT]` `CURVE`, a curve file in `cfg`: a wheel's measured linearization).
+- `cfg/user_ff.ini`: a section for each car with `VALUE`, a gain on that car's force (1 as it is).
+- `car.ini` `[CONTROLS]`: `FFMULT` scales the car's steering force into the force sent (as a maker of the game
+  explained it, quoted on a forum); `STEER_ASSIST` an exponent on the force.
+- Seen from outside the game (a published log of its force-feedback calls under Wine, a G29 offering a constant force
+  only): it sets the wheel's own centering to 0, makes one constant force of unlimited length, plays it, and then
+  changes its level in place about every 3 ms (333 times a second), at times to the full scale. Whether it uses
+  springs or dampers on a wheel that offers them is not known.
+- The telemetry's physics page (the layout community readers document) has `finalFF`, the force sent (about -1..1).
+  The kerb, slip, road and ABS vibration fields some readers list are from the game's later titles, not this one.
 
 ## Physics keys
 

@@ -375,7 +375,8 @@ void HeadsetMenu::draw_vibration(int w, int h, Live::Vibration& v) {
     slider("Amplitude", "##amp", &v.amplitude, 0, 1, "%.2f", 0);
     slider("Seconds", "##sec", &v.seconds, 0.5f, 20, "%.1f s", 0);
     ImGui::Checkbox("Plain vibration", &v.plain);
-    ImGui::SetItemTooltip("An amplitude and a frequency renewed each frame, as any runtime takes, not a waveform");
+    ImGui::SetItemTooltip("An amplitude (and a frequency, which Meta's runtime ignores) renewed each frame, as any runtime "
+                          "takes, not a waveform");
     const ImVec2 button(160, ImGui::GetFrameHeight() * 1.4f);
     if (ImGui::Button(v.playing ? "Again" : "Play", button)) v.play = true;
     ImGui::SameLine();
