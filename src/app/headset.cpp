@@ -397,7 +397,7 @@ struct DriveScene : HeadsetScene {
             feel::WheelLockSettings lock;
             lock.strength = chosen.lock_strength, lock.warning = chosen.lock_warning, lock.other_hand = chosen.other_hand;
             feel::SteeringPushSettings push;
-            push.strength = chosen.steer_push_strength, push.other_hand = chosen.other_hand;
+            push.strength = chosen.steer_push_strength, push.other_hand = chosen.other_hand, push.hold = chosen.steer_hold;
             const bool held = session.wheel_held() && !menu_open && !loading();
             const sim::CarSim* car = drive ? drive->physics() : nullptr;
             controller_feel.update(session, session.wheel_turn(), 0.5f * float(wheel_turn()),
@@ -426,7 +426,7 @@ struct DriveScene : HeadsetScene {
         live.numbers = chosen.hud, live.mirrors = chosen.mirrors, live.wheel_degrees = chosen.wheel_degrees;
         live.lock_cue = chosen.lock_cue, live.lock_strength = chosen.lock_strength, live.lock_warning = chosen.lock_warning;
         live.steer_push = chosen.steer_push, live.steer_push_strength = chosen.steer_push_strength;
-        live.other_hand = chosen.other_hand;
+        live.other_hand = chosen.other_hand, live.steer_hold = chosen.steer_hold;
         live.mirror_perspective = chosen.mirror_perspective, live.mirror_stereo = chosen.mirror_stereo;
         live.car_wheel_degrees = int(std::lround(2.0f * drive->steer_lock()));
         live.space_warp = chosen.space_warp, live.space_warp_running = session.space_warp();
@@ -468,7 +468,7 @@ struct DriveScene : HeadsetScene {
         chosen.space_warp_reach = live.space_warp_reach;
         chosen.lock_cue = live.lock_cue, chosen.lock_strength = live.lock_strength, chosen.lock_warning = live.lock_warning;
         chosen.steer_push = live.steer_push, chosen.steer_push_strength = live.steer_push_strength;
-        chosen.other_hand = live.other_hand;
+        chosen.other_hand = live.other_hand, chosen.steer_hold = live.steer_hold;
         if (live.wheel_degrees != chosen.wheel_degrees || live.refresh_hz != session.settings().refresh_hz ||
             live.space_warp != chosen.space_warp) {
             chosen.wheel_degrees = live.wheel_degrees, chosen.refresh_hz = live.refresh_hz, chosen.space_warp = live.space_warp;

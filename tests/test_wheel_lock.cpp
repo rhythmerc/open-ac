@@ -119,7 +119,7 @@ TEST(parametric_stream_rules) {
 }
 
 // The steering's push: turning against the torque pushes on the hand on that side, more with a larger torque; with
-// it, or held still, nothing; let go, nothing.
+// it, or held still, the hold's share (none with hold 0); let go, nothing.
 TEST(steering_push) {
     using openac::feel::SteeringPush;
     using openac::feel::SteeringPushFeel;
@@ -140,7 +140,14 @@ TEST(steering_push) {
     const SteeringPushFeel harder = turn(q, 0, 45, -8);
     CHECK(harder.amplitude[1] > against.amplitude[1] && std::fabs(harder.amplitude[1] - s.most) < 1e-6f);
     SteeringPush r;
-    CHECK(turn(r, 45, 0, -4).amplitude[0] == 0 && turn(r, 0, 0, -4).amplitude[1] == 0); // with it; still
+    const float held = s.most * 0.5f * s.hold;
+    CHECK(std::fabs(turn(r, 45, 0, -4).amplitude[1] - held) < 1e-6f);    // with it: the hold, still the right hand
+    CHECK(std::fabs(turn(r, 0, 0, -4).amplitude[1] - held) < 1e-6f);     // still
+    CHECK(held < against.amplitude[1] && turn(r, 0, 0, 0).amplitude[1] == 0); // under the push; no torque, nothing
+    SteeringPushSettings none = s;
+    none.hold = 0;
+    SteeringPush n;
+    for (int i = 0; i < 10; ++i) CHECK(n.update(0, -4, true, dt, none).amplitude[1] == 0);
     SteeringPush l;
     const SteeringPushFeel left = turn(l, 0, -45, 6); // left, against a torque to the right: the left hand
     CHECK(left.amplitude[0] > 0 && left.amplitude[1] < left.amplitude[0]);

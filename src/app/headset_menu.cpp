@@ -307,6 +307,10 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::TextUnformatted("Strength");
             ImGui::SetNextItemWidth(-1);
             ImGui::SliderFloat("##pushstrength", &live.steer_push_strength, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::TextUnformatted("Hold");
+            ImGui::SetNextItemWidth(-1);
+            ImGui::SliderFloat("##pushhold", &live.steer_hold, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("How much of the push is felt while the hands hold the wheel still in a turn (0: none)");
             ImGui::Unindent();
             ImGui::EndDisabled();
             ImGui::BeginDisabled(!live.lock_cue && !live.steer_push);
