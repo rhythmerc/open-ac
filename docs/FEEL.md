@@ -43,7 +43,8 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
   (parametric, sharpness 0.5). Parametric reaches 200 Hz at most: the bands above it take a waveform.
 - **Strength.** Felt from 0.03; a cue held for long stays low (0.03 to 0.3), keeping the top for the stop and
   impacts.
-- **Parametric carries the controllers' layers.** Only its clicks read as a stop, and a new parametric event cancels
+- **Parametric carries the controllers' layers.** Only its clicks read as a stop (the runtime overdrives for them:
+  about 18 times what a waveform reaches), and a new parametric event cancels
   the one playing, so the layers and the clicks share one stream a hand, within 55 to 200 Hz: the slide cue too
   (a texture of its own there, not a band near 400 Hz).
 - **Delay.** The stream is kept three of the runtime's 36 ms frames ahead (each cue's value is set that far ahead of
@@ -124,6 +125,16 @@ Sources: [P] a primary one (a specification, a maker's documentation, driver sou
   1 to 3 cycles; the closest in character a struck single cycle at 80 Hz). The runtime drives its clicks past what
   a waveform reaches (the specification allows it overdrive, or headroom kept from the other points). A waveform
   click at 0.5 or 1 reads as a tap, not a stop.
+- Recorded (the Vibration test's Measure: the left controller held against a microphone; levels in the 60 to 120 Hz
+  band, where the actuator is felt most, as the envelope's peak; each the mean of three): a steady 80 Hz tone at
+  full scale, 2.2e-4 as a waveform and 1.6e-4 as parametric (parametric's full amplitude about three quarters of
+  the waveform's: headroom kept for its clicks); a waveform click at full scale, 1.7e-4 struck and 2.2e-4
+  swelling, the most the actuator gives a waveform at 80 Hz. The parametric clicks: sharpness 0, 1.7e-4; 0.5,
+  4.0e-3 (1.9e-3 to 5.2e-3 over its repeats) and 2.6e-3 at amplitude 0.5; 1, 1.2e-3. All last about 35 ms (above
+  half their peak). The click at sharpness 0.5 moves the actuator about 18 times (25 dB) as hard as anything a
+  waveform within -1..1 can, and more than a waveform at full scale even at amplitude 0.5: the runtime overdrives
+  the motor for its clicks. No waveform can stand in for it. Sharpness 0.5 is the strongest; above it the energy
+  moves up (the share above 1 kHz rises with sharpness), at 0 it is no stronger than a waveform.
 
 **The G920**
 - 900 degrees lock to lock, two motors through helical gears. [P] logitechg.com
