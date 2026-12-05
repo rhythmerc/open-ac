@@ -42,7 +42,7 @@ public:
         bool lock_cue = true;     // the wheel's lock felt through the controllers
         float lock_strength = 1, lock_warning = 20;
         bool steer_push = true;   // the steering's force felt through the controllers
-        float steer_push_strength = 0.35f;
+        float steer_push_strength = 0.35f, steer_push_hz = 80;
         float other_hand = 0.5f;  // the cues' share on the hand away from the turn
         int refresh_hz = 0;       // the display's refresh (0: fixed)
         std::vector<float> refresh_rates;

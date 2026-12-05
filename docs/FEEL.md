@@ -40,9 +40,9 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    ratio, summed: `CarState::steering_torque` (docs/PHYSICS.md, "Steering's force"). On the test car at 60 km/h it
    peaks at about 8 N m with the front tires at 3.6 degrees of slip, then falls a quarter while their force still
    grows; the BMW M3 E30 at a parking-lot crawl, 3 to 15 N m. `--report` prints it with the trails and slip angles.
-   To the controllers (`feel::steering_push`, the panel's Steering push and Strength), at 80 Hz on the hand the
-   torque pushes against (the other as the lock's), straight with the torque from nothing to 0.2 at 8 N m and full
-   strength (0.35: at most 0.07, felt from about 3.5 N m), whatever the hands do. Each hand feels the stronger of this
+   To the controllers (`feel::steering_push`, the panel's Steering push, Strength and Frequency), at 80 Hz (55 to 200)
+   on the hand the torque pushes against (the other as the lock's), straight with the torque from nothing to 0.2 at
+   8 N m and full strength (0.35: at most 0.07, felt from about 3.5 N m), whatever the hands do. Each hand feels the stronger of this
    and the lock's. Out to the wheel as a force.
    Felt: the push only while the hands turned against the torque told nothing useful; the torque's own level, held
    through the corner, at a third of the strength, felt much better.

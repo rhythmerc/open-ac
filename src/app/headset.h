@@ -47,6 +47,7 @@ struct HeadsetOptions {
     float lock_warning = 20; // degrees before the lock where its warning rises (0: none)
     bool steer_push = true;        // the steering's force felt through the controllers (feel::steering_push)
     float steer_push_strength = 0.35f; // its strength (0..1)
+    float steer_push_hz = 80;      // its frequency (Hz, 55..200: the parametric vibration's range)
     float other_hand = 0.5f;       // the lock's and the push's share on the hand away from the turn (0..1)
     int foveation = 0;      // 0..3: fewer pixels shaded towards the eyes' edges, when the headset has it (multiview)
     bool space_warp = false; // half the refresh, the headset making the frames between from motion and depth (multiview)

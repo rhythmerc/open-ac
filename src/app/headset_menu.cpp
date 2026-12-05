@@ -307,6 +307,10 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::TextUnformatted("Strength");
             ImGui::SetNextItemWidth(-1);
             ImGui::SliderFloat("##pushstrength", &live.steer_push_strength, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::TextUnformatted("Frequency");
+            ImGui::SetNextItemWidth(-1);
+            ImGui::SliderFloat("##pushhz", &live.steer_push_hz, 55.0f, 200.0f, "%.0f Hz", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("The push's frequency: lower reads as a push, higher as a buzz");
             ImGui::Unindent();
             ImGui::EndDisabled();
             ImGui::BeginDisabled(!live.lock_cue && !live.steer_push);
