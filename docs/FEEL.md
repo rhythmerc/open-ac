@@ -43,11 +43,12 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
   (parametric, sharpness 0.5). Parametric reaches 200 Hz at most: the bands above it take a waveform.
 - **Strength.** Felt from 0.03; a cue held for long stays low (0.03 to 0.3), keeping the top for the stop and
   impacts.
-- **One stream a hand.** A new parametric event cancels the one playing, so a click among the layers goes in the
-  same stream (as a click) or the same waveform; whichever carries all the layers takes the clicks too.
-- **Delay.** Parametric runs about three of the runtime's 36 ms frames ahead to stay fed (about 100 ms from a value to
-  the hand); the waveform 60 ms. The wheel's lock wants the least: which way carries the cues hangs on measuring
-  this (the open questions).
+- **Parametric carries the controllers' layers.** Only its clicks read as a stop, and a new parametric event cancels
+  the one playing, so the layers and the clicks share one stream a hand, within 55 to 200 Hz: the slide cue too
+  (a texture of its own there, not a band near 400 Hz).
+- **Delay.** The stream is kept three of the runtime's 36 ms frames ahead (each cue's value is set that far ahead of
+  when it plays); two held once the stream ran, and the first frame can carry more. The delay from a call to the
+  hand on either way is the runtime's and unmeasured.
 - **Priority when they meet**: the lock and impacts, then the grip's cues, then kerbs, then texture, then the load.
 - **Strength by layer**, each with its own setting, and an overall one.
 - **Direction.** Vibration has none. Whether a difference between the hands can say which way the force turns the
@@ -117,6 +118,12 @@ Sources: [P] a primary one (a specification, a maker's documentation, driver sou
 - The hands equal; one stopping before the other is easily noticed.
 - Heard: at the ear from 75 Hz; at arm's length at amplitude 1 from 240 Hz; under the game's own sound, not until
   about 500 Hz.
+- The waveform never ran dry with 60 down to 5 ms queued (the runtime's log), and none felt different: the runtime
+  buffers on its own side, so how far the app queues ahead does not set the delay.
+- The parametric clicks are stronger than any waveform click at full amplitude (struck or swelling, 80 to 160 Hz,
+  1 to 3 cycles; the closest in character a struck single cycle at 80 Hz). The runtime drives its clicks past what
+  a waveform reaches (the specification allows it overdrive, or headroom kept from the other points). A waveform
+  click at 0.5 or 1 reads as a tap, not a stop.
 
 **The G920**
 - 900 degrees lock to lock, two motors through helical gears. [P] logitechg.com
@@ -153,9 +160,8 @@ Sources: [P] a primary one (a specification, a maker's documentation, driver sou
 
 ## Open questions and research
 
-- **The Touch Plus.** How little the waveform's queue can be without running dry (60 ms now), and so the least
-  delay each way allows; the delay from a call to the motor (a 240-frames-a-second film of a light and a pulse sent
-  together).
+- **The Touch Plus.** The delay from a call to the motor, each way (a 240-frames-a-second film of a light and a
+  pulse sent together); the least lead a parametric stream holds without running dry (its log says when).
 - **The G920 on the desktop.** Its least moving force (a slow ramp of constant force, the wheel's motion logged), and
   how often a force can change before the driver's queue backs up (its warning in the kernel log at 100, 200, 333
   and 500 a second).
