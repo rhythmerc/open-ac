@@ -42,6 +42,9 @@ struct HeadsetOptions {
     float eye_scale = 1.0f; // the eyes' resolution, of the headset's recommended size (0.7 .. 1.3)
     int wheel_degrees = 360; // the motion wheel: the hands' turn from full left to full right (90 .. 900), at most the
                              // car's own (twice its STEER_LOCK)
+    bool lock_cue = true;   // the wheel's lock felt through the controllers (feel::WheelLockCue)
+    float lock_strength = 1; // its strength (0..1)
+    float lock_warning = 20; // degrees before the lock where its warning rises (0: none)
     int foveation = 0;      // 0..3: fewer pixels shaded towards the eyes' edges, when the headset has it (multiview)
     bool space_warp = false; // half the refresh, the headset making the frames between from motion and depth (multiview)
     bool space_warp_edges = false; // its motion steady at near things' edges (render::ForwardRenderer::begin_motion_edges)

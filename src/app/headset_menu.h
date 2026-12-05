@@ -39,6 +39,8 @@ public:
         bool space_warp_running = false; // (read) it is: the headset has it
         int wheel_degrees = 360;  // the motion wheel's turn from full left to full right (at most the car's)
         int car_wheel_degrees = 0; // (read) the car's own, lock to lock (0: unknown)
+        bool lock_cue = true;     // the wheel's lock felt through the controllers
+        float lock_strength = 1, lock_warning = 20;
         int refresh_hz = 0;       // the display's refresh (0: fixed)
         std::vector<float> refresh_rates;
         float eye_scale = 1;      // each eye's picture, of the headset's recommended size: on Restart

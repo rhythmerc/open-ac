@@ -7,6 +7,7 @@
 #include "drive.h"
 #include "drive_input.h"
 #include "headset_menu.h"
+#include "controller_feel.h"
 #include "vibration.h"
 #include "openac/render/forward.h"
 #include "openac/render/surface.h"
@@ -217,6 +218,8 @@ struct DriveScene : HeadsetScene {
     // The panel's vibration test: its settings, and the signal playing.
     HeadsetMenu::Live::Vibration vibration_settings;
     VibrationTest vibration;
+    ControllerFeel controller_feel; // what the hands feel while driving (quiet while the vibration test plays)
+    bool feel_quiet = false;
     // The fitted click (fitted_click.txt in the app's storage: its rate, then its samples), read at the panel's
     // first showing and again at each Measure or Fitted click.
     std::vector<float> fitted_click;
@@ -387,6 +390,15 @@ struct DriveScene : HeadsetScene {
 
     bool hud(SDL_Renderer* r, int w, int h, const std::string& timing, gt3r::xr::Session& session, double dt) override {
         vibration.update(session);
+        if (vibration.playing()) {
+            if (!feel_quiet) controller_feel.stop(session), feel_quiet = true;
+        } else {
+            feel_quiet = false;
+            feel::WheelLockSettings lock;
+            lock.strength = chosen.lock_strength, lock.warning = chosen.lock_warning;
+            const bool held = chosen.lock_cue && session.wheel_held() && !menu_open && !loading();
+            controller_feel.update(session, session.wheel_turn(), 0.5f * float(wheel_turn()), held, lock);
+        }
         if (chosen.hud) {
             // Below the middle of the panel (which hangs just below the eyes): over the dashboard.
             const std::string line = drive->status_line();
@@ -407,6 +419,7 @@ struct DriveScene : HeadsetScene {
         p.on = session.pointer(p.u, p.v, p.pressed);
         HeadsetMenu::Live live;
         live.numbers = chosen.hud, live.mirrors = chosen.mirrors, live.wheel_degrees = chosen.wheel_degrees;
+        live.lock_cue = chosen.lock_cue, live.lock_strength = chosen.lock_strength, live.lock_warning = chosen.lock_warning;
         live.mirror_perspective = chosen.mirror_perspective, live.mirror_stereo = chosen.mirror_stereo;
         live.car_wheel_degrees = int(std::lround(2.0f * drive->steer_lock()));
         live.space_warp = chosen.space_warp, live.space_warp_running = session.space_warp();
@@ -446,6 +459,7 @@ struct DriveScene : HeadsetScene {
         chosen.mirror_perspective = live.mirror_perspective, chosen.mirror_stereo = live.mirror_stereo;
         chosen.space_warp_edges = live.space_warp_edges, chosen.space_warp_margin = live.space_warp_margin;
         chosen.space_warp_reach = live.space_warp_reach;
+        chosen.lock_cue = live.lock_cue, chosen.lock_strength = live.lock_strength, chosen.lock_warning = live.lock_warning;
         if (live.wheel_degrees != chosen.wheel_degrees || live.refresh_hz != session.settings().refresh_hz ||
             live.space_warp != chosen.space_warp) {
             chosen.wheel_degrees = live.wheel_degrees, chosen.refresh_hz = live.refresh_hz, chosen.space_warp = live.space_warp;

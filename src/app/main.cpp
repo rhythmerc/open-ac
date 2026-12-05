@@ -31,6 +31,8 @@
 //            --no-hud, --max-picture n (pictures halved until they fit), --refresh 72|80|90|120, --eye-scale 0.7..1.3,
 //            --foveation 0..3, --space-warp (half the refresh, the headset making the frames between),
 //            --wheel-degrees 90..900 (the motion wheel's turn lock to lock, default 360),
+//            --no-lock-cue, --lock-strength 0..1, --lock-warning <degrees> (the wheel's lock felt through the
+//            controllers: on, 1, 20),
 //            the headset's options
 //   --no-shadows                                         the sun casts no shadows (track scene and headset)
 //   --reflection-size n                                  the reflection map's side (default 128; 0: the sky alone)
@@ -207,9 +209,9 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
     }
     static const char* const valued[] = {"--track",   "--layout", "--car",     "--skin",   "--weather",       "--time",
                                          "--sun-angle", "--lighting", "--refresh", "--eye-scale", "--wheel-degrees",
-                                         "--warp-margin", "--warp-reach"};
+                                         "--warp-margin", "--warp-reach", "--lock-strength", "--lock-warning"};
     static const char* const flags[] = {"--space-warp", "--no-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo",
-                                        "--warp-edges"};
+                                        "--warp-edges", "--no-lock-cue"};
     std::vector<std::string> out;
     for (size_t i = 0; i < lines.size(); ++i) {
         if (std::find(std::begin(valued), std::end(valued), lines[i]) != std::end(valued)) {
@@ -242,6 +244,12 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
     char reach[32];
     std::snprintf(reach, sizeof reach, "%g", double(h.space_warp_reach));
     add("--warp-reach", reach);
+    if (!h.lock_cue) out.push_back("--no-lock-cue");
+    char lock[32];
+    std::snprintf(lock, sizeof lock, "%g", double(h.lock_strength));
+    add("--lock-strength", lock);
+    std::snprintf(lock, sizeof lock, "%g", double(h.lock_warning));
+    add("--lock-warning", lock);
     std::string text;
     for (const std::string& l : out) text += l + "\n";
     // A new file put in its place: args.txt pushed over adb is the shell's, not to be written by the app, but the
@@ -494,6 +502,9 @@ int main(int argc, char** argv) {
         else if (a == "--reflection-size" && i + 1 < argc) scene.reflection_size = headset.reflection_size = std::clamp(std::atoi(argv[++i]), 0, 1024);
         else if (a == "--mirror-size" && i + 1 < argc) scene.mirror_size = headset.mirror_size = std::clamp(std::atoi(argv[++i]), 0, 4096);
         else if (a == "--no-mirrors") headset.mirrors = false;
+        else if (a == "--no-lock-cue") headset.lock_cue = false;
+        else if (a == "--lock-strength" && i + 1 < argc) headset.lock_strength = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
+        else if (a == "--lock-warning" && i + 1 < argc) headset.lock_warning = std::clamp(float(std::atof(argv[++i])), 0.0f, 60.0f);
         else if (a == "--mirror-perspective") scene.mirror_perspective = headset.mirror_perspective = true;
         else if (a == "--mirror-stereo") headset.mirror_stereo = true;
         else if (a == "--warp-edges") scene.motion_edges = headset.space_warp_edges = true;

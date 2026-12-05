@@ -285,6 +285,20 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::SliderInt("##wheel", &live.wheel_degrees, 90, 900, "%d\xC2\xB0", ImGuiSliderFlags_AlwaysClamp);
             if (live.car_wheel_degrees > 0 && live.car_wheel_degrees < live.wheel_degrees)
                 ImGui::TextDisabled("This car: %d\xC2\xB0 max", live.car_wheel_degrees);
+            ImGui::Checkbox("Lock cue", &live.lock_cue);
+            ImGui::SetItemTooltip("The controllers warn as the hands near the wheel's lock, click as they reach it and "
+                                  "buzz past it");
+            ImGui::BeginDisabled(!live.lock_cue);
+            ImGui::Indent();
+            ImGui::TextUnformatted("Strength");
+            ImGui::SetNextItemWidth(-1);
+            ImGui::SliderFloat("##lockstrength", &live.lock_strength, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::TextUnformatted("Warning");
+            ImGui::SetNextItemWidth(-1);
+            ImGui::SliderFloat("##lockwarning", &live.lock_warning, 0.0f, 60.0f, "%.0f\xC2\xB0 before", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("How far before the lock the warning starts rising (0: none)");
+            ImGui::Unindent();
+            ImGui::EndDisabled();
             if (ImGui::Button("Vibration test")) vibration_open_ = !vibration_open_;
             ImGui::SetItemTooltip("Tones, sweeps and clicks on the controllers, to feel how they answer");
             if (live.refresh_rates.size() > 1) {
