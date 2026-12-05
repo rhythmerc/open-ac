@@ -11,7 +11,7 @@ struct SteeringPushSettings {
     float torque_full = 8;   // N m at the steering wheel for the most push (straight from nothing up to it)
     float hz = 80;
     float speed_least = 10, speed_full = 90; // degrees a second: felt from, full at (as the square root between)
-    float other_hand = 0.2f;
+    float other_hand = 0.5f;  // the other hand's share: both hands meet the resistance
 };
 
 struct SteeringPushFeel {

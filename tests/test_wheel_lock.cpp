@@ -15,7 +15,7 @@ using openac::feel::WheelLockFeel;
 using openac::feel::WheelLockSettings;
 
 // Turning towards the lock at a steady speed (36 frames a second): nothing far from it; the warning rising over its
-// last degrees on the hand on that side (the other a fifth); one click on reaching it; past it, growing to full.
+// last degrees on the hand on that side (the other half as much); one click on reaching it; past it, growing to full.
 // Holding still near or past the lock: nothing. Back inside past the rearming degrees, reaching it clicks again.
 TEST(wheel_lock_cue) {
     WheelLockSettings s;

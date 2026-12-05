@@ -18,7 +18,7 @@ struct WheelLockSettings {
     // Degrees a second away from the middle: felt from `speed_least`, full at `speed_full` (rising as the square root
     // between: a slow turn still pushes).
     float speed_least = 10, speed_full = 90;
-    float other_hand = 0.2f;  // the other hand's share
+    float other_hand = 0.5f;  // the other hand's share: both hands meet the resistance
 };
 
 // What the hands feel this moment: a vibration on each (amplitude 0..1, left and right, at a frequency) and, the

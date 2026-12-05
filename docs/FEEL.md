@@ -24,7 +24,7 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    sharpness; `feel::parametric_piece`), and as the plain vibration.
 2. **The wheel's lock**, the first cue (in progress), as a push felt while the hands turn away from the middle (with
    how fast: from 10 degrees a second, full at 90, as the square root between; nothing while they hold still or
-   turn back), at 80 Hz, on the hand on the side they turn to (the other a fifth): over the last degrees before the
+   turn back), at 80 Hz, on the hand on the side they turn to (the other half as much, the panel's Other hand): over the last degrees before the
    lock (the panel's Warning) rising straight from nothing to 0.25 at the lock, and past it growing to full 30
    degrees past. The parametric click (sharpness 0.5) on both as the hands reach the lock, again once they are 3
    degrees back inside. The panel's Lock cue, Strength and Warning (`feel::WheelLockCue`). Sent as one parametric
@@ -32,7 +32,8 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    starting the stream over so it is felt at once. On the G920, the stop as a force.
    Felt: the click lands with the wheel's stop. A steady vibration past the lock, held while the hands rested there,
    was annoying and hard to read, and hid the click on taking hold past the lock; the push only while the hands
-   move into it, on their side, reads as resistance. Within the lock the push is to be the rack's force (step 3),
+   move into it, on their side, reads as resistance. The other hand at a fifth fell under the felt floor (0.03) for most pushes, so
+   the resistance read as one hand's; both hands meet it, at half on the hand away from the turn. Within the lock the push is to be the rack's force (step 3),
    not a constant.
 3. **The rack's force** (in progress): each front tire's lateral force times its trail (the tire's own, which falls
    to nothing at the peak of its grip, and the steering axis's from the suspension's hardpoints), through the steering
@@ -40,8 +41,7 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    peaks at about 8 N m with the front tires at 3.6 degrees of slip, then falls a quarter while their force still
    grows; the BMW M3 E30 at a parking-lot crawl, 3 to 15 N m. `--report` prints it with the trails and slip angles.
    To the controllers (`feel::SteeringPush`, the panel's Steering push and Strength): like the lock's push, felt only
-   while the hands turn against it (with how fast, as the lock's), at 80 Hz on the side they turn to (the other a
-   fifth), straight with the torque from nothing to 0.2 at 8 N m, nothing while they turn with it or hold still. Each
+   while the hands turn against it (with how fast, as the lock's), at 80 Hz on the side they turn to (the other as the lock's), straight with the torque from nothing to 0.2 at 8 N m, nothing while they turn with it or hold still. Each
    hand feels the stronger of this and the lock's. Out to the wheel as a force.
 4. **The game's force, recorded**, and the model fitted to it (below).
 5. **The tactile layer**: kerbs, surfaces, bumps, slides and lock-ups, the brakes' ABS, impacts and the body

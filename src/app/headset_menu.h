@@ -43,6 +43,7 @@ public:
         float lock_strength = 1, lock_warning = 20;
         bool steer_push = true;   // the steering's force felt through the controllers
         float steer_push_strength = 1;
+        float other_hand = 0.5f;  // the cues' share on the hand away from the turn
         int refresh_hz = 0;       // the display's refresh (0: fixed)
         std::vector<float> refresh_rates;
         float eye_scale = 1;      // each eye's picture, of the headset's recommended size: on Restart

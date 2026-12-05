@@ -309,6 +309,12 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::SliderFloat("##pushstrength", &live.steer_push_strength, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
             ImGui::Unindent();
             ImGui::EndDisabled();
+            ImGui::BeginDisabled(!live.lock_cue && !live.steer_push);
+            ImGui::TextUnformatted("Other hand");
+            ImGui::SetNextItemWidth(-1);
+            ImGui::SliderFloat("##otherhand", &live.other_hand, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("How much of the lock's and the push's resistance the hand away from the turn feels");
+            ImGui::EndDisabled();
             if (ImGui::Button("Vibration test")) vibration_open_ = !vibration_open_;
             ImGui::SetItemTooltip("Tones, sweeps and clicks on the controllers, to feel how they answer");
             if (live.refresh_rates.size() > 1) {
