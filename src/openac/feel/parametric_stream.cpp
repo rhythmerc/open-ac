@@ -15,7 +15,7 @@ std::optional<StreamFrame> ParametricStream::update(double now, float amplitude,
     if (click || (!running_ && amplitude > 0)) {
         // A new stream: the values from its start to past the first frame's least, the click at its start.
         running_ = true, start_ = now;
-        to_ = std::max(timing.first, lead) + frame;
+        to_ = std::max(timing.first, lead);
         f.type = StreamFrame::Type::First;
         f.piece.amplitude = {{0, amplitude}, {to_, amplitude}};
         f.piece.frequency = {{0, value}};
@@ -33,8 +33,8 @@ std::optional<StreamFrame> ParametricStream::update(double now, float amplitude,
         f.piece.amplitude = {{std::max(to_, t), 0.0f}};
         return f;
     }
-    if (to_ - t >= lead) return std::nullopt; // enough ahead
-    const double to = t + lead + frame;
+    const double to = t + lead;
+    if (to - to_ < kLeast) return std::nullopt; // nothing new worth a frame
     f.type = StreamFrame::Type::Middle;
     f.piece.amplitude = {{to, amplitude}};
     f.piece.frequency = {{to, value}};

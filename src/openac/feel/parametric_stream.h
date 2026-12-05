@@ -1,9 +1,9 @@
 #pragma once
 // A live vibration as a parametric stream (XR_EXT_haptic_parametric) on one controller: from an amplitude and a
 // frequency known only as they happen, and clicks, the frames to send.
-// - The values are held from now to a lead ahead (the runtime wants the next frame about one of its frames before
-//   what it has runs out); a frame goes when what is sent reaches less than the lead ahead. A change of value is
-//   felt about the lead later, drawn straight from the last value sent.
+// - Each update sends the values to a fixed lead ahead of now (kLeadFrames of the runtime's frames): the Quest 3's
+//   reads about one and a half of its frames (54 ms) ahead of what it plays, and an update may come a display frame
+//   late. A change of value is felt about the lead later, drawn straight from the last value sent.
 // - A click starts the stream over, the click at its start: felt at once, not a lead later (a new stream cancels
 //   the one playing; the values carry on in the new one).
 // - Nothing to feel ends the stream (once what was sent is at nothing).
@@ -27,7 +27,8 @@ struct StreamFrame {
 
 class ParametricStream {
 public:
-    static constexpr int kLeadFrames = 2; // the lead, in the runtime's frames
+    static constexpr double kLeadFrames = 2.75; // the lead, in the runtime's frames (99 ms of 36)
+    static constexpr double kLeast = 0.005;     // s: no frame for less new than this
 
     // At `now` (s, any clock): the values now and whether a click comes now. A frame to send, if one is due.
     std::optional<StreamFrame> update(double now, float amplitude, float hz, bool click, float click_amplitude,

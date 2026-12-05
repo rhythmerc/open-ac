@@ -34,10 +34,10 @@ TEST(wheel_lock_cue) {
     auto [far, c0] = turn_to(0, 150, 200);
     CHECK(far.amplitude[0] == 0 && far.amplitude[1] == 0 && c0 == 0);
     auto [warn, c1] = turn_to(150, 175, 200);
-    CHECK(warn.amplitude[1] > 0 && warn.amplitude[1] < s.warning_amplitude && c1 == 0);
+    CHECK(warn.amplitude[1] > 0 && warn.amplitude[1] < s.lock_amplitude && c1 == 0);
     CHECK(std::fabs(warn.amplitude[0] - warn.amplitude[1] * s.other_hand) < 1e-6f && warn.hz == s.hz);
     auto [past, c2] = turn_to(175, 190, 200);
-    CHECK(c2 == 1 && past.amplitude[1] > s.past_amplitude && past.amplitude[1] < 1);
+    CHECK(c2 == 1 && past.amplitude[1] > s.lock_amplitude && past.amplitude[1] < 1);
     auto [deep, c3] = turn_to(190, 180 + s.past_full + 5, 200);
     CHECK(c3 == 0 && std::fabs(deep.amplitude[1] - 1) < 1e-6f);
     // Held still past the lock: fades to nothing within a fraction of a second.
@@ -66,7 +66,7 @@ TEST(wheel_lock_cue) {
 // A stream fed at 36 frames a second keeps the rules a runtime checks, and its lead: frames start with First (two
 // amplitude points, the first at 0, at least the first frame's least long), times never go back, the frequency and
 // clicks never past the amplitude's last point, Middle and Last only on a running stream; what is sent stays at least
-// a frame ahead of now; a click starts a new stream with the click at its start; nothing to feel ends it.
+// two of the runtime's frames ahead of now (it reads one and a half ahead); a click starts a new stream with the click at its start; nothing to feel ends it.
 TEST(parametric_stream_rules) {
     const StreamTiming timing{0.036, 0.072};
     ParametricStream stream;
@@ -111,7 +111,7 @@ TEST(parametric_stream_rules) {
             CHECK(last_freq <= last_amp);
             sent_to = last_amp;
         }
-        if (running && amp > 0) CHECK(sent_to - (now - start) >= timing.frame - 1e-9);
+        if (running && amp > 0) CHECK(sent_to - (now - start) >= 2 * timing.frame); // past what the runtime reads
         CHECK(running == stream.running());
     }
     CHECK(firsts == 3 && clicks == 2 && lasts == 1 && !stream.running());

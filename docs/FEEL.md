@@ -22,17 +22,18 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    three ways, to compare: as a waveform, as parametric vibration (`XR_EXT_haptic_parametric`, which Meta recommends:
    amplitude and frequency points every 10 ms streamed in frames, the clicks as the runtime's own at a chosen
    sharpness; `feel::parametric_piece`), and as the plain vibration.
-2. **The wheel's lock**, the first cue (in progress), as a push felt while the hands move into it: a warning over
-   the last degrees before the lock (the panel's Warning; up to 0.08) and past it a vibration growing with how far
-   (from 0.25 to full 30 degrees past), each with how fast the hands turn towards the lock (from 10 to 120 degrees a
-   second; nothing while they hold still), at 80 Hz, on the hand on the side they turn to (the other a fifth). The
-   parametric click (sharpness 0.5) on both as the hands reach the lock, again once they are 3 degrees back inside.
-   The panel's Lock cue, Strength and Warning (`feel::WheelLockCue`). Sent as one parametric stream a hand
-   (`feel::ParametricStream`): values two of the runtime's frames ahead, a click starting the stream over so it is
-   felt at once. On the G920, the stop as a force.
-   Felt: the click lands with the wheel's stop. A warning of 0.15 was too strong; the vibration past the lock, held
-   while the hands rested there, annoying and hard to read, and it hid the click on taking hold past the lock: hence
-   the push only while moving, and by side.
+2. **The wheel's lock**, the first cue (in progress), as a push felt while the hands turn away from the middle (with
+   how fast: from 10 degrees a second, full at 90, as the square root between; nothing while they hold still or
+   turn back), at 80 Hz, on the hand on the side they turn to (the other a fifth): over the last degrees before the
+   lock (the panel's Warning) rising straight from nothing to 0.25 at the lock, and past it growing to full 30
+   degrees past. The parametric click (sharpness 0.5) on both as the hands reach the lock, again once they are 3
+   degrees back inside. The panel's Lock cue, Strength and Warning (`feel::WheelLockCue`). Sent as one parametric
+   stream a hand (`feel::ParametricStream`): topped up each frame to 2.75 of the runtime's frames ahead, a click
+   starting the stream over so it is felt at once. On the G920, the stop as a force.
+   Felt: the click lands with the wheel's stop. A steady vibration past the lock, held while the hands rested there,
+   was annoying and hard to read, and hid the click on taking hold past the lock; the push only while the hands
+   move into it, on their side, reads as resistance. Within the lock the push is to be the rack's force (step 3),
+   not a constant.
 3. **The rack's force**: each front tire's lateral force times its trail (the tire's own, which falls to nothing past
    the peak of its grip, and the steering geometry's), through the steering ratio, summed. Out to the wheel as a force;
    to the controllers as a low "load" layer whose fall past the tires' peak is the cue.
@@ -109,8 +110,10 @@ Sources: [P] a primary one (a specification, a maker's documentation, driver sou
 
 **The Quest 3's Touch Plus, measured** (the Vibration test, held as in driving)
 - Waveforms at 2000 samples a second, each hand. Parametric: 55 to 200 Hz, a frame every 36 ms, the first 72 ms.
-  The runtime wants the next frame about one of its frames before what it has runs out (its log: "application did
-  not submit next frame in time" at 72 ms with two frames queued, the next sent 56 ms in).
+  The runtime reads its stream about 54 ms (one and a half of its frames) ahead of what it plays: each of its
+  warnings that a stream ran dry ("application did not submit next frame in time") came 54 ms before that point by
+  the app's clock, steady over streams of 0.2 to 1.3 s. A stream topped up only when under two frames ahead ran dry
+  now and then for a moment (not felt).
 - Strength by frequency (a waveform tone at amplitude 0.5, 0 to 5): 40 Hz 0.5 (a light push), 80 Hz 5, 160 Hz 4,
   250 Hz 3.5 (all a buzz), 400 Hz 2 (like something sliding), 600 Hz 1 (sliding, and a light audible rattle). A sweep
   agrees: little at the bottom, the most near 80 Hz. The actuator is strongest well below the skin's most

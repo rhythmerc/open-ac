@@ -19,7 +19,8 @@ WheelLockFeel WheelLockCue::update(float turn, float lock, bool held, double dt,
         speed_ += (raw - speed_) * float(std::min(1.0, dt / kSmooth));
     }
     was_held_ = true, last_ = out;
-    const float moving = std::clamp((speed_ - s.speed_least) / std::max(s.speed_full - s.speed_least, 1e-3f), 0.0f, 1.0f);
+    const float moving =
+        std::sqrt(std::clamp((speed_ - s.speed_least) / std::max(s.speed_full - s.speed_least, 1e-3f), 0.0f, 1.0f));
 
     const float strength = std::clamp(s.strength, 0.0f, 1.0f);
     const float to_lock = lock - out; // degrees left before the lock (negative: past it)
@@ -30,13 +31,10 @@ WheelLockFeel WheelLockCue::update(float turn, float lock, bool held, double dt,
             armed_ = false;
         }
         const float past = std::clamp(-to_lock / std::max(s.past_full, 1e-3f), 0.0f, 1.0f);
-        a = s.past_amplitude + (1 - s.past_amplitude) * past;
+        a = s.lock_amplitude + (1 - s.lock_amplitude) * past;
     } else {
         if (to_lock >= std::max(s.rearm, 0.0f)) armed_ = true;
-        if (to_lock < s.warning && s.warning > 0) {
-            const float k = 1 - to_lock / s.warning; // 0 at the warning's start, 1 at the lock
-            a = s.warning_amplitude * k * k;
-        }
+        if (to_lock < s.warning && s.warning > 0) a = s.lock_amplitude * (1 - to_lock / s.warning); // 0 .. the lock's
     }
     a = std::clamp(a * moving * strength, 0.0f, 1.0f);
     const int side = turn >= 0 ? 1 : 0; // the hand on the side the wheel turns to
