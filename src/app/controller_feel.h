@@ -1,6 +1,6 @@
 #pragma once
 // What the hands feel through the controllers while driving (docs/FEEL.md): the wheel's lock (feel::WheelLockCue)
-// and the steering's force pushing back (feel::SteeringPush), the stronger of the two on each hand; one parametric
+// and the steering's force pushing back (feel::steering_push), the stronger of the two on each hand; one parametric
 // stream a hand (feel::ParametricStream), both hands alike. Where the runtime has no parametric
 // vibration, the plain vibration stands in (an amplitude; the click a short full one).
 
@@ -24,7 +24,6 @@ public:
 
 private:
     feel::WheelLockCue lock_;
-    feel::SteeringPush push_;
     feel::ParametricStream stream_[2];
     bool asked_[2] = {};
     gt3r::xr::Session::HapticParametric parametric_[2];

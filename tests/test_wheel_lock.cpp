@@ -118,38 +118,21 @@ TEST(parametric_stream_rules) {
     CHECK(firsts == 3 && clicks == 2 && lasts == 1 && !stream.running());
 }
 
-// The steering's push: turning against the torque pushes on the hand on that side, more with a larger torque; with
-// it, or held still, the hold's share (none with hold 0); let go, nothing.
+// The steering's push: the torque's size, on the hand it pushes against (the other a share), whatever the hands do;
+// nothing without a torque or with the wheel let go.
 TEST(steering_push) {
-    using openac::feel::SteeringPush;
+    using openac::feel::steering_push;
     using openac::feel::SteeringPushFeel;
     using openac::feel::SteeringPushSettings;
-    const SteeringPushSettings s;
-    const double dt = 1.0 / 36;
-    const auto turn = [&](SteeringPush& p, float from, float to, double torque) {
-        SteeringPushFeel f;
-        const int n = 18;
-        for (int i = 0; i <= n; ++i) f = p.update(from + (to - from) * float(i) / n, torque, true, dt, s);
-        return f; // turning at (to - from) * 2 degrees a second
-    };
-    SteeringPush p;
-    const SteeringPushFeel against = turn(p, 0, 45, -4); // right, against a torque to the left
-    CHECK(against.amplitude[1] > 0 && std::fabs(against.amplitude[0] - against.amplitude[1] * s.other_hand) < 1e-6f);
-    CHECK(against.amplitude[1] <= s.most * 0.5f + 1e-6f && against.hz == s.hz);
-    SteeringPush q;
-    const SteeringPushFeel harder = turn(q, 0, 45, -8);
-    CHECK(harder.amplitude[1] > against.amplitude[1] && std::fabs(harder.amplitude[1] - s.most) < 1e-6f);
-    SteeringPush r;
-    const float held = s.most * 0.5f * s.hold;
-    CHECK(std::fabs(turn(r, 45, 0, -4).amplitude[1] - held) < 1e-6f);    // with it: the hold, still the right hand
-    CHECK(std::fabs(turn(r, 0, 0, -4).amplitude[1] - held) < 1e-6f);     // still
-    CHECK(held < against.amplitude[1] && turn(r, 0, 0, 0).amplitude[1] == 0); // under the push; no torque, nothing
-    SteeringPushSettings none = s;
-    none.hold = 0;
-    SteeringPush n;
-    for (int i = 0; i < 10; ++i) CHECK(n.update(0, -4, true, dt, none).amplitude[1] == 0);
-    SteeringPush l;
-    const SteeringPushFeel left = turn(l, 0, -45, 6); // left, against a torque to the right: the left hand
-    CHECK(left.amplitude[0] > 0 && left.amplitude[1] < left.amplitude[0]);
-    CHECK(l.update(-45, 6, false, dt, s).amplitude[0] == 0);
+    SteeringPushSettings s;
+    s.strength = 1;
+    const SteeringPushFeel half = steering_push(-4, true, s); // to the left: the right hand
+    CHECK(std::fabs(half.amplitude[1] - s.most * 0.5f) < 1e-6f && half.hz == s.hz);
+    CHECK(std::fabs(half.amplitude[0] - half.amplitude[1] * s.other_hand) < 1e-6f);
+    CHECK(std::fabs(steering_push(-16, true, s).amplitude[1] - s.most) < 1e-6f); // no more past torque_full
+    const SteeringPushFeel left = steering_push(6, true, s);                       // to the right: the left hand
+    CHECK(left.amplitude[0] > left.amplitude[1] && left.amplitude[0] > half.amplitude[1]);
+    CHECK(steering_push(0, true, s).amplitude[1] == 0 && steering_push(-4, false, s).amplitude[1] == 0);
+    s.strength = 0.5f;
+    CHECK(std::fabs(steering_push(-4, true, s).amplitude[1] - s.most * 0.25f) < 1e-6f);
 }

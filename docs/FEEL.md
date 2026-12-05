@@ -40,12 +40,12 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    ratio, summed: `CarState::steering_torque` (docs/PHYSICS.md, "Steering's force"). On the test car at 60 km/h it
    peaks at about 8 N m with the front tires at 3.6 degrees of slip, then falls a quarter while their force still
    grows; the BMW M3 E30 at a parking-lot crawl, 3 to 15 N m. `--report` prints it with the trails and slip angles.
-   To the controllers (`feel::SteeringPush`, the panel's Steering push, Strength and Hold), at 80 Hz on the hand the
-   torque pushes against (the other as the lock's), straight with the torque from nothing to 0.2 at 8 N m: in full
-   while the hands turn against it (with how fast, as the lock's push); while they hold still or turn with it, the
-   Hold's share (0.35: at most 0.07, felt from about 3.5 N m), the load of holding the wheel in a corner, which goes
-   as the front tires near their grip. Each hand feels the stronger of this and the lock's. Out to the wheel as a
-   force.
+   To the controllers (`feel::steering_push`, the panel's Steering push and Strength), at 80 Hz on the hand the
+   torque pushes against (the other as the lock's), straight with the torque from nothing to 0.2 at 8 N m and full
+   strength (0.35: at most 0.07, felt from about 3.5 N m), whatever the hands do. Each hand feels the stronger of this
+   and the lock's. Out to the wheel as a force.
+   Felt: the push only while the hands turned against the torque told nothing useful; the torque's own level, held
+   through the corner, at a third of the strength, felt much better.
 4. **The game's force, recorded**, and the model fitted to it (below).
 5. **The tactile layer**: kerbs, surfaces, bumps, slides and lock-ups, the brakes' ABS, impacts and the body
    scraping; for the controllers, the front left tire's to the left hand and the right's to the right.
@@ -54,8 +54,12 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
 
 ## Design notes
 
-- **Changes over levels.** A steady vibration numbs within seconds and hides everything else; the force's level matters
-  less than its changes and its thresholds (the tires' peak, the lock). Quiet where nothing happens.
+- **Changes over levels.** A steady vibration that tells nothing (a fixed buzz past the lock) is annoying and hides
+  everything else; one that follows a force through a corner carries its changes and thresholds (the tires' peak).
+  Quiet where nothing happens. (On the Quest 3's controllers, no numbing over 20 s.)
+- **Active forces and reactions.** A force the car makes (the steering's, from the tires) is felt as it is, whatever
+  the hands do: they only answer it. A reaction (the lock) exists only while the hands push into it, so it is felt
+  only then, with how hard they push.
 - **Bands** (from the measurements below): the load layer and the engine's rumble near 80 Hz, where the actuator is
   strongest (40 Hz is barely felt: no low "push" to be had); the road's texture at 160 to 250 Hz; slides near 400 Hz
   (felt as sliding; under the game's sound, not heard below about 500 Hz); the stop and impacts as clicks

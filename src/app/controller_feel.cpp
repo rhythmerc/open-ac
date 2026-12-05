@@ -19,7 +19,7 @@ void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, 
     const double dt = last_ > 0 ? std::min(now - last_, 0.1) : 0.0;
     last_ = now;
     feel::WheelLockFeel f = lock_.update(turn, lock, lock_on, dt, s);
-    const feel::SteeringPushFeel p = push_.update(turn, torque, push_on, dt, push);
+    const feel::SteeringPushFeel p = feel::steering_push(torque, push_on, push);
     for (int h = 0; h < 2; ++h)
         if (p.amplitude[h] > f.amplitude[h]) f.amplitude[h] = p.amplitude[h], f.hz = p.hz;
     for (int h = 0; h < 2; ++h) {
@@ -63,7 +63,7 @@ void ControllerFeel::stop(gt3r::xr::Session& session) {
         if (stream_[h].running() || plain_on_[h]) session.stop_vibration(h);
         stream_[h].reset(), plain_on_[h] = false;
     }
-    lock_ = {}, push_ = {};
+    lock_ = {};
 }
 
 } // namespace openac::app
