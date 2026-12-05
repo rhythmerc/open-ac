@@ -13,34 +13,54 @@ using openac::feel::WheelLockCue;
 using openac::feel::WheelLockFeel;
 using openac::feel::WheelLockSettings;
 
-// Nothing far from the lock; the warning rising over its last degrees; one click on reaching it (either way), none
-// while past it or just back inside, again once back past the rearming degrees; past it, growing to full.
+// Turning towards the lock at a steady speed (36 frames a second): nothing far from it; the warning rising over its
+// last degrees on the hand on that side (the other a fifth); one click on reaching it; past it, growing to full.
+// Holding still near or past the lock: nothing. Back inside past the rearming degrees, reaching it clicks again.
 TEST(wheel_lock_cue) {
     WheelLockSettings s;
     WheelLockCue cue;
-    const float lock = 180;
-    CHECK(cue.update(0, lock, true, s).amplitude == 0);
-    CHECK(cue.update(150, lock, true, s).amplitude == 0); // 30 degrees before: before the warning
-    const WheelLockFeel near = cue.update(170, lock, true, s), nearer = cue.update(178, lock, true, s);
-    CHECK(near.amplitude > 0 && nearer.amplitude > near.amplitude && nearer.amplitude < s.warning_amplitude);
-    CHECK(!near.click && !nearer.click && near.hz == s.warning_hz);
-    const WheelLockFeel at = cue.update(180.5f, lock, true, s);
-    CHECK(at.click && at.click_amplitude == 1 && at.click_sharpness == 0.5f);
-    CHECK(std::fabs(at.amplitude - s.past_amplitude) < 0.02f && at.hz == s.past_hz);
-    CHECK(!cue.update(190, lock, true, s).click);
-    CHECK(std::fabs(cue.update(180 + s.past_full + 10, lock, true, s).amplitude - 1) < 1e-6f);
-    CHECK(!cue.update(178.5f, lock, true, s).click && !cue.update(180.2f, lock, true, s).click); // within the rearming
-    cue.update(170, lock, true, s);
-    CHECK(cue.update(-181, lock, true, s).click); // the other way
-    // Let go past the lock, take hold again past it: a click (the hands meet the lock anew).
-    CHECK(cue.update(200, lock, false, s).amplitude == 0);
-    CHECK(cue.update(200, lock, true, s).click);
-    // Strength scales it all.
+    const float lock = 180, dt = 1.0f / 36;
+    const auto turn_to = [&](float from, float to, float speed) { // degrees a second; the last frame's feel
+        WheelLockFeel last;
+        int clicks = 0;
+        const float step = (to > from ? 1 : -1) * speed * dt;
+        for (float a = from; (to > from) ? a < to : a > to; a += step) {
+            last = cue.update(a, lock, true, dt, s);
+            clicks += last.click;
+        }
+        last = cue.update(to, lock, true, dt, s);
+        return std::make_pair(last, clicks + int(last.click));
+    };
+    auto [far, c0] = turn_to(0, 150, 200);
+    CHECK(far.amplitude[0] == 0 && far.amplitude[1] == 0 && c0 == 0);
+    auto [warn, c1] = turn_to(150, 175, 200);
+    CHECK(warn.amplitude[1] > 0 && warn.amplitude[1] < s.warning_amplitude && c1 == 0);
+    CHECK(std::fabs(warn.amplitude[0] - warn.amplitude[1] * s.other_hand) < 1e-6f && warn.hz == s.hz);
+    auto [past, c2] = turn_to(175, 190, 200);
+    CHECK(c2 == 1 && past.amplitude[1] > s.past_amplitude && past.amplitude[1] < 1);
+    auto [deep, c3] = turn_to(190, 180 + s.past_full + 5, 200);
+    CHECK(c3 == 0 && std::fabs(deep.amplitude[1] - 1) < 1e-6f);
+    // Held still past the lock: fades to nothing within a fraction of a second.
+    WheelLockFeel still;
+    for (int i = 0; i < 18; ++i) still = cue.update(180 + s.past_full + 5, lock, true, dt, s);
+    CHECK(still.amplitude[0] == 0 && still.amplitude[1] == 0 && !still.click);
+    // Turning back (away from the lock) is not a push.
+    auto [back, c4] = turn_to(200, 178.5f, 100);
+    CHECK(back.amplitude[1] == 0 && c4 == 0);
+    auto [again, c5] = turn_to(178.5f, 181, 100); // within the rearming degrees: no click
+    CHECK(c5 == 0);
+    turn_to(181, 170, 100);
+    auto [left, c6] = turn_to(-160, -185, 200); // the other way: the left hand
+    CHECK(c6 == 1 && left.amplitude[0] > 0 && left.amplitude[1] < left.amplitude[0]);
+    // Let go past the lock, take hold again past it: a click (the hands meet the lock anew), and still: nothing else.
+    CHECK(cue.update(-200, lock, false, dt, s).amplitude[0] == 0);
+    const WheelLockFeel regrab = cue.update(-200, lock, true, dt, s);
+    CHECK(regrab.click && regrab.amplitude[0] == 0 && regrab.click_amplitude == 1 && regrab.click_sharpness == 0.5f);
+    // Strength scales the click too.
     WheelLockSettings half = s;
     half.strength = 0.5f;
     WheelLockCue other;
-    const WheelLockFeel h = other.update(181, lock, true, half);
-    CHECK(h.click_amplitude == 0.5f && std::fabs(h.amplitude - 0.5f * at.amplitude) < 0.02f);
+    CHECK(other.update(181, lock, true, dt, half).click_amplitude == 0.5f);
 }
 
 // A stream fed at 36 frames a second keeps the rules a runtime checks, and its lead: frames start with First (two

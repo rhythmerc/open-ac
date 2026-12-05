@@ -22,13 +22,17 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    three ways, to compare: as a waveform, as parametric vibration (`XR_EXT_haptic_parametric`, which Meta recommends:
    amplitude and frequency points every 10 ms streamed in frames, the clicks as the runtime's own at a chosen
    sharpness; `feel::parametric_piece`), and as the plain vibration.
-2. **The wheel's lock**, the first cue (in progress): a rising warning over the last degrees before the lock (80 Hz,
-   to 0.15, from the panel's Warning degrees before it), the parametric click (sharpness 0.5) as the hands reach it,
-   then a vibration growing with how far they turn past it (160 Hz, from 0.25 to full 30 degrees past); the click
-   again once the hands are 3 degrees back inside. Both hands alike; the panel's Lock cue, Strength and Warning
-   (`feel::WheelLockCue`). Sent as one parametric stream a hand (`feel::ParametricStream`): values held two of the
-   runtime's frames ahead, a click starting the stream over so it is felt at once. On the G920, the stop as a
-   force.
+2. **The wheel's lock**, the first cue (in progress), as a push felt while the hands move into it: a warning over
+   the last degrees before the lock (the panel's Warning; up to 0.08) and past it a vibration growing with how far
+   (from 0.25 to full 30 degrees past), each with how fast the hands turn towards the lock (from 10 to 120 degrees a
+   second; nothing while they hold still), at 80 Hz, on the hand on the side they turn to (the other a fifth). The
+   parametric click (sharpness 0.5) on both as the hands reach the lock, again once they are 3 degrees back inside.
+   The panel's Lock cue, Strength and Warning (`feel::WheelLockCue`). Sent as one parametric stream a hand
+   (`feel::ParametricStream`): values two of the runtime's frames ahead, a click starting the stream over so it is
+   felt at once. On the G920, the stop as a force.
+   Felt: the click lands with the wheel's stop. A warning of 0.15 was too strong; the vibration past the lock, held
+   while the hands rested there, annoying and hard to read, and it hid the click on taking hold past the lock: hence
+   the push only while moving, and by side.
 3. **The rack's force**: each front tire's lateral force times its trail (the tire's own, which falls to nothing past
    the peak of its grip, and the steering geometry's), through the steering ratio, summed. Out to the wheel as a force;
    to the controllers as a low "load" layer whose fall past the tires' peak is the cue.

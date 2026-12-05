@@ -2,7 +2,11 @@
 
 #if GT3R_XR
 
+#include "base/log.h"
+
 #include <SDL3/SDL.h>
+
+#include <algorithm>
 
 #include <vector>
 
@@ -10,15 +14,17 @@ namespace openac::app {
 
 void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, bool held, const feel::WheelLockSettings& s) {
     using Session = gt3r::xr::Session;
-    const feel::WheelLockFeel f = lock_.update(turn, lock, held, s);
     const double now = double(SDL_GetTicksNS()) / 1e9;
+    const double dt = last_ > 0 ? std::min(now - last_, 0.1) : 0.0;
+    last_ = now;
+    const feel::WheelLockFeel f = lock_.update(turn, lock, held, dt, s);
     for (int h = 0; h < 2; ++h) {
         if (!asked_[h]) parametric_[h] = session.haptic_parametric_properties(h), asked_[h] = true;
         const Session::HapticParametric& p = parametric_[h];
         if (!p.available) {
             // The plain vibration: renewed each frame while there is something to feel, the click a short full one.
             if (f.click) session.vibrate(h, f.click_amplitude, 0, 0.03f);
-            else if (f.amplitude > 0) session.vibrate(h, f.amplitude, f.hz, 0.06f), plain_on_[h] = true;
+            else if (f.amplitude[h] > 0) session.vibrate(h, f.amplitude[h], f.hz, 0.06f), plain_on_[h] = true;
             else if (plain_on_[h]) session.stop_vibration(h), plain_on_[h] = false;
             continue;
         }
@@ -26,8 +32,14 @@ void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, 
         if (p.ideal_frame > 0) timing.frame = p.ideal_frame;
         if (p.first_frame > 0) timing.first = p.first_frame;
         const float lo = p.min_hz > 0 ? p.min_hz : 55, hi = p.max_hz > lo ? p.max_hz : 200;
-        const auto frame = stream_[h].update(now, f.amplitude, f.hz, f.click, f.click_amplitude, f.click_sharpness, timing, lo, hi);
+        const auto frame = stream_[h].update(now, f.amplitude[h], f.hz > 0 ? f.hz : s.hz, f.click, f.click_amplitude,
+                                             f.click_sharpness, timing, lo, hi);
         if (!frame) continue;
+        // (The streams' starts and ends, to tell the runtime's own log apart: it warns of a stream run dry.)
+        if (frame->type != feel::StreamFrame::Type::Middle)
+            LOG_INFO("feel: %s stream %s, sent to %.1f ms", h ? "right" : "left",
+                     frame->type == feel::StreamFrame::Type::First ? (f.click ? "starts (click)" : "starts") : "ends",
+                     frame->piece.amplitude.back().seconds * 1000);
         std::vector<Session::HapticPoint> a, q;
         std::vector<Session::HapticClick> c;
         for (const auto& x : frame->piece.amplitude) a.push_back({x.seconds, x.value});

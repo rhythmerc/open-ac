@@ -24,6 +24,7 @@ private:
     bool asked_[2] = {};
     gt3r::xr::Session::HapticParametric parametric_[2];
     bool plain_on_[2] = {};
+    double last_ = 0; // the last update's time (s)
 };
 
 } // namespace openac::app
