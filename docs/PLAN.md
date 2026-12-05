@@ -91,8 +91,11 @@ cheaper choice of shadow cascade saved nothing. The GPU's count of pixels shaded
 headset's own compositing (1.5 billion a second with nothing drawn) and says nothing of the app's overdraw.
 
 **Space warp's motion.** Each pixel's motion is its mesh's movement through the world (the car's travel, each moving
-part's own transform) and the eyes', from the last frame to this one; blended meshes (glass) are left out, so what is
-seen through them moves with the world. The sky is not drawn into the motion pass: its pixels have no motion and the
+part's own transform) and the eyes', from the last frame to this one. Blended meshes count only where they show
+something of their own: past their own alpha threshold (a windshield's dark band, as AC draws it), else where their
+picture is nearly opaque (alpha 0.9) or its alpha, or its brightness times it, differs by 0.25 within the texel (the
+dots along a windshield's edges, the M4's head-up display); where they are even (glass: the Abarth's side windows are between 0.5 and
+0.7), what is seen through them moves with the world. The sky is not drawn into the motion pass: its pixels have no motion and the
 far depth. A wheel's (and a brake disc's) turning is left out (ForwardRenderer::Item::spins): it moves with the car,
 as if its turn held still, since a fast turn's motion points any way (the Tatuus's wheels broke apart in the in-between
 frames). Open: with the head turning while driving, the treeline drags against the sky in the headset's in-between
@@ -103,8 +106,6 @@ throughout with the eyes at 1.4, where 72 a second at 1.0 drops below 72 in plac
 stereo). To do, toward fewer artifacts in the in-between frames (Meta's notes on Application SpaceWarp: the motion and
 depth pictures gain nothing above the size the runtime recommends, which is the size we draw them at):
 - The HUD of numbers on a layer of its own (a compositor layer), drawn at the full rate, out of the extrapolated picture.
-- Blended meshes have no motion of their own (one motion and depth a pixel): where they move with the car (its glass)
-  or near the eyes, a stand-in drawn into the motion pass; alpha-tested ones (foliage, fences) already are.
 - The mirrors' pictures move with the mirror, not with what they show: their motion from what they reflect (each
   pixel's reflected point, through the mirror, then and now), to see whether the runtime keeps them steadier.
 - Plain, clean backgrounds show its distortion more than textured ones (Meta's notes): the sky behind the treeline.
@@ -115,13 +116,22 @@ depth pictures gain nothing above the size the runtime recommends, which is the 
   mirror moves ten texels or more a frame at 36 a second. With the setting, a near thing's motion and depth (within 3 m
   of the eyes) reach past its outline over what is beside it and farther, as far as the two move apart: Reach texels
   (`--warp-reach`, 0.4) for each texel a frame between their motions, at most Margin (`--warp-margin`, 1..8)
-  (ForwardRenderer::begin_motion_edges; two passes of the runtime's size, across then down). Both sides of a mirror
+  (ForwardRenderer::begin_motion_edges; two passes of the runtime's size, across then down, the first judging each
+  candidate by its own row's texel, so a far reaching near thing does not hide a near one), and only over what is at
+  least 1.5 times as far (not the gauges behind a turning steering wheel, about 1.3 times as far as its rim: held, their
+  detail moved with the spokes). Both sides of a mirror
   bend without it (the scenery moving away pulls the mirror's edge, the scenery moving toward it pushes into the glass),
   so the reach goes both ways. On the Quest 3 a margin of 4 held the mirrors at speed; applied to every edge it made
   distant motion less smooth, and applied to every near thing's edge, the road just above the dashboard updated at
   half the rate, ahead, where the scenery barely moves on the screen. The reach for each texel of motion apart leaves
-  that road its own motion (on the desktop, a sixth of the texels held there, the side windows' about the same). Reach
-  and Margin to be set from the headset at speed.
+  that road its own motion. Measured on the desktop with an eye's texels (1680x1360, 81 degrees high) and the
+  headset's frame interval (speeds times 60/36), the Abarth at Nordschleife 600 m with the head turned 40 degrees right:
+  the scenery beside the mirror moves 10, 15 and 19 texels a frame at 100, 150 and 200 km/h. Moving each texel half
+  its motion (the in-between frame), without the setting 75 to 156 scenery texels land past the mirror's edge (up to
+  9 texels in); with Reach 0.4 and Margin 4 none do at any of the three speeds (Reach 0.3 leaves 3 or 4). Fetched the
+  other way (each texel from half its motion back), 28, 76 and 140 still reach into the mirror, from past the margin;
+  Margin 8 brings that to 7, 24 and 56. Above the dashboard Reach 0.4 holds the road a median of one texel high (at
+  most 6 at 200 km/h), Reach 1.0 two (at most 8).
 
 72 Hz leaves 13.9 ms a frame, space warp 27.8. Most of the frame is the track's geometry, not its pixels: with every
 mesh drawn (1.7 million triangles), a quarter of the pixels (eyes at 0.5) still took 10.2 ms. Meshes are drawn only

@@ -1349,6 +1349,10 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
         for (int k = 0; k < 16; ++k)
             vu.view_proj[v][k] = views.view_proj[v].m[size_t(k)], vu.last_view_proj[v][k] = last_views.view_proj[v].m[size_t(k)];
     world_.clear();
+    // Drawn cut out by their pictures' alpha: alpha-tested and blended materials. A blended one without a threshold
+    // counts where its alpha is at least kOpaque, or its alpha (or its color times it) differs by kDetail across the texel.
+    constexpr float kOpaque = 0.9f, kDetail = 0.25f;
+    const auto cut_out = [](const gt3r::scene::Primitive& p) { return (p.flags & (gt3r::scene::kAlphaTest | gt3r::scene::kAlphaBlend)) != 0; };
     for (int cutout = 0; cutout < 2; ++cutout) {
         SDL_BindGPUGraphicsPipeline(pass, motion_[cutout]);
         for (const Item& item : items) {
@@ -1371,7 +1375,7 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                 if (mesh.lod != 0 || !item.drawn(mi)) continue;
                 bool any = false;
                 for (const gt3r::scene::Primitive& p : mesh.primitives)
-                    any = any || (!(p.flags & gt3r::scene::kAlphaBlend) && ((p.flags & gt3r::scene::kAlphaTest) != 0) == (cutout != 0));
+                    any = any || cut_out(p) == (cutout != 0);
                 if (!any) continue;
                 const gr::Vec3 c = world.transform_point(mesh.center);
                 if (const MeshSurface* surface = surface_of(item, &mesh); surface && !surface->drawn_at(gr::length(c - centre))) continue;
@@ -1381,11 +1385,16 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                 for (int k = 0; k < 16; ++k) vu.model[k] = world.m[size_t(k)], vu.last_model[k] = before.m[size_t(k)];
                 SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
                 for (const gt3r::scene::Primitive& p : mesh.primitives) {
-                    if ((p.flags & gt3r::scene::kAlphaBlend) || ((p.flags & gt3r::scene::kAlphaTest) != 0) != (cutout != 0) || !p.index_count)
-                        continue;
-                    float params[4] = {y_sign, p.alpha_ref >= 0 ? p.alpha_ref : 0.5f, motion_depth_in_w_ ? 1.0f : 0.0f, 0};
+                    if (cut_out(p) != (cutout != 0) || !p.index_count) continue;
+                    // Blended: with an alpha threshold of its own, cut out by it (as it is drawn: a windshield's dark band);
+                    // else where its picture is nearly opaque, or has detail within the texel (a head-up display's
+                    // figures, a windshield's dots), not where it is even (glass).
+                    const bool detail = (p.flags & gt3r::scene::kAlphaBlend) && p.alpha_ref < 0;
+                    const float threshold = detail ? kOpaque : p.alpha_ref >= 0 ? p.alpha_ref : 0.5f;
+                    float params[4] = {y_sign, threshold, motion_depth_in_w_ ? 1.0f : 0.0f, detail ? kDetail : 0.0f};
                     if (cutout) {
                         const bool textured = p.texture >= 0 && size_t(p.texture) < textures.size() && textures[size_t(p.texture)].texture;
+                        if (detail && !textured) continue; // (a plain blended color: even, glass)
                         const gr::GpuModel::TextureInfo* t = textured ? &textures[size_t(p.texture)] : nullptr;
                         const SDL_GPUTextureSamplerBinding tb{t ? t->texture : ctx_.white_texture(),
                                                               ctx_.sampler(t && t->clamp_u, t && t->clamp_v, t && t->no_mips)};
@@ -1518,9 +1527,11 @@ bool ForwardRenderer::end_motion_edges(SDL_GPUCommandBuffer* cmd, SDL_GPURenderP
     motion_depth_in_w_ = false;
     if (!create_edge_pipelines()) return false;
     const int views = edge_views_;
-    // The near field: what is within kNearField of the eyes (reversed depth: near_plane / distance).
-    constexpr float kNearField = 3.0f;
-    const float params[4] = {0, float(std::clamp(margin, 1, 16)), std::max(reach, 0.0f), near_plane / kNearField};
+    // The near field: what is within kNearField of the eyes (reversed depth: near_plane / distance). A near thing
+    // reaches only over what is at least kBehind times as far (the road and scenery past a mirror or the dashboard;
+    // not the gauges behind a turning steering wheel, whose own detail would be dragged along with it).
+    constexpr float kNearField = 3.0f, kBehind = 1.5f;
+    const float params[4] = {kBehind, float(std::clamp(margin, 1, 16)), std::max(reach, 0.0f), near_plane / kNearField};
     const auto run = [&](bool across, SDL_GPUTexture* to, SDL_GPUTexture* to_depth) {
         SDL_GPUColorTargetInfo mt[2] = {};
         mt[0].texture = to;

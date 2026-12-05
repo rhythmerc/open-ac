@@ -198,8 +198,10 @@ public:
     // `views` minus where it was in `last_views`, the last frame's; y times `y_sign`) and its depth, into an open
     // pass on a `color` target and a `depth` one (cleared to 0: reversed depth): multiview, of two views, when
     // `views.count` is 2 (a headset's eyes), else of the first view alone. Opaque and
-    // alpha-tested meshes; blended ones (glass) leave what is behind them. `carry` takes the last call's world into
-    // the one `last_views` see (identity when they are the last frame's own). A mesh not drawn the last call has
+    // alpha-tested meshes, and blended ones where they show something of their own: past their own alpha threshold
+    // (a windshield's dark band), else where their picture is nearly opaque or has detail within the texel (a head-up
+    // display's figures); where they are even (glass) they leave what is behind them. `carry` takes the last call's
+    // world into the one `last_views` see (identity when they are the last frame's own). A mesh not drawn the last call has
     // only the views' motion.
     void draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
                      const Views& last_views, const gr::Mat4& carry, SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth,
