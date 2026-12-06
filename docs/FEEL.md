@@ -22,10 +22,6 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    three ways, to compare: as a waveform, as parametric vibration (`XR_EXT_haptic_parametric`, which Meta recommends:
    amplitude and frequency points every 10 ms streamed in frames, the clicks as the runtime's own at a chosen
    sharpness; `feel::parametric_piece`), and as the plain vibration.
-   Its **Mix test** (`feel::mix_sequence`, left hand, about 25 s, to record against a microphone): parametric clicks
-   over a 250 Hz waveform tone, the tone given at once or streamed, the clicks on the tone's vibration output or on a
-   second action bound to the same controller (`xr::Session::haptic_layer`): whether a click and a waveform play
-   together, so the layers could be waveforms with any mix of frequencies and the clicks parametric.
 2. **The wheel's lock**, the first cue (in progress), as a push felt while the hands turn away from the middle (with
    how fast: from 10 degrees a second, full at 90, as the square root between; nothing while they hold still or
    turn back), at 80 Hz, on the hand on the side they turn to (the other half as much, the panel's Other hand): over the last degrees before the
@@ -154,7 +150,7 @@ Sources: [P] a primary one (a specification, a maker's documentation, driver sou
   1 to 3 cycles; the closest in character a struck single cycle at 80 Hz). The runtime drives its clicks past what
   a waveform reaches (the specification allows it overdrive, or headroom kept from the other points). A waveform
   click at 0.5 or 1 reads as a tap, not a stop.
-- Recorded (the Vibration test's Measure: the left controller held against a microphone; levels in the 60 to 120 Hz
+- Recorded (a fixed run of signals on the left controller held against a microphone; levels in the 60 to 120 Hz
   band, where the actuator is felt most, as the envelope's peak; each the mean of three): a steady 80 Hz tone at
   full scale, 2.2e-4 as a waveform and 1.6e-4 as parametric (parametric's full amplitude about three quarters of
   the waveform's: headroom kept for its clicks); a waveform click at full scale, 1.7e-4 struck and 2.2e-4
@@ -164,7 +160,7 @@ Sources: [P] a primary one (a specification, a maker's documentation, driver sou
   waveform within -1..1 can, and more than a waveform at full scale even at amplitude 0.5: the runtime overdrives
   the motor for its clicks. No waveform can stand in for it. Sharpness 0.5 is the strongest; above it the energy
   moves up (the share above 1 kHz rises with sharpness), at 0 it is no stronger than a waveform.
-- A click and a waveform do not play together (the Mix test, recorded; a 250 Hz tone at 0.3 with two clicks at
+- A click and a waveform do not play together (recorded the same way; a 250 Hz tone at 0.3 with two clicks at
   sharpness 0.5): the controller plays one event at a time, whatever action sends it. A click stops a waveform given
   at once: nothing of the tone after it (66 dB down), on the tone's own vibration action and on a second action bound
   to the same output alike (the runtime took the binding). A waveform streamed on after the click comes back 50 to
