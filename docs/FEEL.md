@@ -164,6 +164,17 @@ Sources: [P] a primary one (a specification, a maker's documentation, driver sou
   waveform within -1..1 can, and more than a waveform at full scale even at amplitude 0.5: the runtime overdrives
   the motor for its clicks. No waveform can stand in for it. Sharpness 0.5 is the strongest; above it the energy
   moves up (the share above 1 kHz rises with sharpness), at 0 it is no stronger than a waveform.
+- A click and a waveform do not play together (the Mix test, recorded; a 250 Hz tone at 0.3 with two clicks at
+  sharpness 0.5): the controller plays one event at a time, whatever action sends it. A click stops a waveform given
+  at once: nothing of the tone after it (66 dB down), on the tone's own vibration action and on a second action bound
+  to the same output alike (the runtime took the binding). A waveform streamed on after the click comes back 50 to
+  80 ms later, but its next block often stops the click before it is felt: the click lands about 60 ms after it is
+  sent (the waveform about as late), and two of each four clicks sent between blocks were gone (35 dB down). The
+  queue ahead is lost with the event: a stream that goes on appending as if it were not plays each block as it comes
+  and runs dry between them (a ripple at the app's frame rate). So a click over a layer needs the layer held back
+  about 100 ms (sent, then the click's own length), then started again in place of what played and queued ahead
+  again. (This microphone gates and levels: the clicks alone ranged over 14 dB, so the levels here compare only
+  within a step.)
 
 **The G920**
 - 900 degrees lock to lock, two motors through helical gears. [P] logitechg.com
