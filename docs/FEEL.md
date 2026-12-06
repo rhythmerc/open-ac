@@ -48,7 +48,16 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    through the corner, at a third of the strength, felt much better.
 4. **The game's force, recorded**, and the model fitted to it (below).
 5. **The tactile layer**: kerbs, surfaces, bumps, slides and lock-ups, the brakes' ABS, impacts and the body
-   scraping; for the controllers, the front left tire's to the left hand and the right's to the right.
+   scraping; for the controllers, the left tires' to the left hand and the right's to the right.
+   **The tires at their limits** (in progress; `feel::tire_cues`, the panel's Tire cues): each tire's slips over
+   those of its peak grip (`WheelState::peak_x`, `peak_y`; their combined size 1 at the peak), as three cues, each
+   rising from nothing at 0.7 of the peak to a quarter at it (a warning: the limit is near), then to full a peak's
+   worth past it; nothing below 1 m/s, all from 4. Lock-up: a tire braking past its peak, as a judder (a 110 Hz tone
+   cut by uneven pulses about 18 a second), at most 0.3. Wheelspin: driving past it, a 220 Hz tone pulsing from 10 a
+   second at the peak to 40 as it spins up, at most 0.35. Rear sliding: a rear tire past its peak slip angle, a
+   400 Hz tone roughened by slow noise, at most 0.5. Each with its strength (0.5). `--report` prints each tire's
+   slips over the peak's and the share of the time each cue is felt: the Abarth 500 driven by itself on the
+   Nordschleife, wheelspin at the start 1.9% of the time and nothing else.
 6. Later, and only if the rest leaves a gap: a wheel in the car that lags the hands against the force (felt as
    resistance). The wheel following the hands one to one is the best visual feedback the hands have; this changes it.
 
@@ -66,10 +75,14 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
   (parametric, sharpness 0.5). Parametric reaches 200 Hz at most: the bands above it take a waveform.
 - **Strength.** Felt from 0.03; a cue held for long stays low (0.03 to 0.3), keeping the top for the stop and
   impacts.
-- **Parametric carries the controllers' layers.** Only its clicks read as a stop (the runtime overdrives for them:
-  about 18 times what a waveform reaches), and a new parametric event cancels
-  the one playing, so the layers and the clicks share one stream a hand, within 55 to 200 Hz: the slide cue too
-  (a texture of its own there, not a band near 400 Hz).
+- **A waveform carries the controllers' layers** (`feel::VibrationMix`, where the controller takes waveforms): each cue
+  drawn in its own band and added (a soft limit, straight to 0.7), queued 60 ms ahead. A click (the lock's) as the
+  runtime's parametric click, the waveform held back 100 ms for it and then started again (one event plays at a
+  time: below). The push and the lock as parametric set them, times 0.73 (parametric's full scale is three quarters
+  of a waveform's).
+- **Parametric**, where there are no waveforms: the push and the lock as one stream a hand (a new parametric event
+  cancels the one playing), within 55 to 200 Hz. Wherever it is offered, only its clicks read as a stop (the runtime
+  overdrives for them: about 18 times what a waveform reaches).
 - **Delay.** The stream is kept three of the runtime's 36 ms frames ahead (each cue's value is set that far ahead of
   when it plays); two held once the stream ran, and the first frame can carry more. The delay from a call to the
   hand on either way is the runtime's and unmeasured.

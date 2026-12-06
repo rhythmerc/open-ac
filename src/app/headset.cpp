@@ -379,11 +379,13 @@ struct DriveScene : HeadsetScene {
             lock.strength = chosen.lock_strength, lock.warning = chosen.lock_warning, lock.other_hand = chosen.other_hand;
             feel::SteeringPushSettings push;
             push.strength = chosen.steer_push_strength, push.hz = chosen.steer_push_hz, push.other_hand = chosen.other_hand;
+            feel::TireCueSettings tires;
+            tires.lockup = chosen.lockup_cue, tires.spin = chosen.spin_cue, tires.slide = chosen.slide_cue;
             const bool held = session.wheel_held() && !menu_open && !loading();
             const sim::CarSim* car = drive ? drive->physics() : nullptr;
-            controller_feel.update(session, session.wheel_turn(), 0.5f * float(wheel_turn()),
-                                   car ? car->state().steering_torque : 0.0, held && chosen.lock_cue,
-                                   held && chosen.steer_push && car, lock, push);
+            controller_feel.update(session, session.wheel_turn(), 0.5f * float(wheel_turn()), car ? &car->state() : nullptr,
+                                   held && chosen.lock_cue, held && chosen.steer_push, held && chosen.tire_cues, lock,
+                                   push, tires);
         }
         if (chosen.hud) {
             // Below the middle of the panel (which hangs just below the eyes): over the dashboard.
@@ -407,6 +409,8 @@ struct DriveScene : HeadsetScene {
         live.lock_cue = chosen.lock_cue, live.lock_strength = chosen.lock_strength, live.lock_warning = chosen.lock_warning;
         live.steer_push = chosen.steer_push, live.steer_push_strength = chosen.steer_push_strength;
         live.steer_push_hz = chosen.steer_push_hz;
+        live.tire_cues = chosen.tire_cues, live.lockup_cue = chosen.lockup_cue, live.spin_cue = chosen.spin_cue;
+        live.slide_cue = chosen.slide_cue;
         live.other_hand = chosen.other_hand;
         live.mirror_perspective = chosen.mirror_perspective, live.mirror_stereo = chosen.mirror_stereo;
         live.car_wheel_degrees = int(std::lround(2.0f * drive->steer_lock()));
@@ -445,6 +449,8 @@ struct DriveScene : HeadsetScene {
         chosen.lock_cue = live.lock_cue, chosen.lock_strength = live.lock_strength, chosen.lock_warning = live.lock_warning;
         chosen.steer_push = live.steer_push, chosen.steer_push_strength = live.steer_push_strength;
         chosen.steer_push_hz = live.steer_push_hz;
+        chosen.tire_cues = live.tire_cues, chosen.lockup_cue = live.lockup_cue, chosen.spin_cue = live.spin_cue;
+        chosen.slide_cue = live.slide_cue;
         chosen.other_hand = live.other_hand;
         if (live.wheel_degrees != chosen.wheel_degrees || live.refresh_hz != session.settings().refresh_hz ||
             live.space_warp != chosen.space_warp) {

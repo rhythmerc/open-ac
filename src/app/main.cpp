@@ -41,7 +41,8 @@
 //            --no-lock-cue, --lock-strength 0..1, --lock-warning <degrees> (the wheel's lock felt through the
 //            controllers: on, 1, 20), --no-steer-push, --steer-push 0..1 (the steering's force felt through them:
 //            on, 0.35), --steer-push-hz 55..200 (its frequency, 80), --other-hand 0..1 (their share on the hand
-//            away from the turn, 0.5),
+//            away from the turn, 0.5), --no-tire-cues, --lockup-cue, --spin-cue, --slide-cue 0..1 (the tires at
+//            their limits felt through them: on, 0.5 each),
 //            the headset's options
 //   --no-shadows                                         the sun casts no shadows (track scene and headset)
 //   --reflection-size n                                  the reflection map's side (default 128; 0: the sky alone)
@@ -220,9 +221,10 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
     static const char* const valued[] = {"--track",   "--layout", "--car",     "--skin",   "--weather",       "--time",
                                          "--sun-angle", "--lighting", "--refresh", "--eye-scale", "--wheel-degrees",
                                          "--warp-margin", "--warp-reach", "--lock-strength", "--lock-warning",
-                                         "--steer-push", "--steer-push-hz", "--other-hand"};
+                                         "--steer-push", "--steer-push-hz", "--other-hand", "--lockup-cue",
+                                         "--spin-cue", "--slide-cue"};
     static const char* const flags[] = {"--space-warp", "--no-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo",
-                                        "--warp-edges", "--no-lock-cue", "--no-steer-push"};
+                                        "--warp-edges", "--no-lock-cue", "--no-steer-push", "--no-tire-cues"};
     std::vector<std::string> out;
     for (size_t i = 0; i < lines.size(); ++i) {
         if (std::find(std::begin(valued), std::end(valued), lines[i]) != std::end(valued)) {
@@ -268,6 +270,13 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
     add("--steer-push-hz", lock);
     std::snprintf(lock, sizeof lock, "%g", double(h.other_hand));
     add("--other-hand", lock);
+    if (!h.tire_cues) out.push_back("--no-tire-cues");
+    std::snprintf(lock, sizeof lock, "%g", double(h.lockup_cue));
+    add("--lockup-cue", lock);
+    std::snprintf(lock, sizeof lock, "%g", double(h.spin_cue));
+    add("--spin-cue", lock);
+    std::snprintf(lock, sizeof lock, "%g", double(h.slide_cue));
+    add("--slide-cue", lock);
     std::string text;
     for (const std::string& l : out) text += l + "\n";
     // A new file put in its place: args.txt pushed over adb is the shell's, not to be written by the app, but the
@@ -529,6 +538,10 @@ int main(int argc, char** argv) {
         else if (a == "--lock-strength" && i + 1 < argc) headset.lock_strength = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--lock-warning" && i + 1 < argc) headset.lock_warning = std::clamp(float(std::atof(argv[++i])), 0.0f, 60.0f);
         else if (a == "--no-steer-push") headset.steer_push = false;
+        else if (a == "--no-tire-cues") headset.tire_cues = false;
+        else if (a == "--lockup-cue" && i + 1 < argc) headset.lockup_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
+        else if (a == "--spin-cue" && i + 1 < argc) headset.spin_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
+        else if (a == "--slide-cue" && i + 1 < argc) headset.slide_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--other-hand" && i + 1 < argc) headset.other_hand = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--steer-push-hz" && i + 1 < argc) headset.steer_push_hz = std::clamp(float(std::atof(argv[++i])), 55.0f, 200.0f);
         else if (a == "--steer-push" && i + 1 < argc) headset.steer_push_strength = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);

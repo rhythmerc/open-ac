@@ -7,25 +7,65 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
-
+#include <cmath>
 #include <vector>
 
 namespace openac::app {
 
-void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, double torque, bool lock_on, bool push_on,
-                            const feel::WheelLockSettings& s, const feel::SteeringPushSettings& push) {
+void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, const openac::sim::CarState* car,
+                            bool lock_on, bool push_on, bool tires_on, const feel::WheelLockSettings& s,
+                            const feel::SteeringPushSettings& push, const feel::TireCueSettings& tire_settings) {
     using Session = gt3r::xr::Session;
     const double now = double(SDL_GetTicksNS()) / 1e9;
     const double dt = last_ > 0 ? std::min(now - last_, 0.1) : 0.0;
     last_ = now;
     feel::WheelLockFeel f = lock_.update(turn, lock, lock_on, dt, s);
-    const feel::SteeringPushFeel p = feel::steering_push(torque, push_on, push);
+    const feel::SteeringPushFeel p = feel::steering_push(car ? car->steering_torque : 0.0, push_on && car, push);
     for (int h = 0; h < 2; ++h)
         if (p.amplitude[h] > f.amplitude[h]) f.amplitude[h] = p.amplitude[h], f.hz = p.hz;
+    feel::TireCues tires;
+    if (car && tires_on) {
+        std::array<feel::TireInput, 4> in;
+        for (size_t i = 0; i < 4; ++i) {
+            const sim::WheelState& w = car->wheels[i];
+            in[i].contact = w.contact, in[i].peak_x = w.peak_x, in[i].peak_y = w.peak_y;
+        }
+        tires = feel::tire_cues(in, sim::length(car->velocity), tire_settings);
+    }
     for (int h = 0; h < 2; ++h) {
         if (!asked_[h]) parametric_[h] = session.haptic_parametric_properties(h), asked_[h] = true;
-        const Session::HapticParametric& p = parametric_[h];
-        if (!p.available) {
+        const Session::HapticParametric& pp = parametric_[h];
+        const float rate = session.haptic_rate(h);
+        if (rate > 0) {
+            // The waveform: a click first (the waveform held back while it plays), then the cues.
+            if (f.click && pp.available) {
+                const Session::HapticPoint amplitude[2] = {{0, 0}, {0.05, 0}};
+                const Session::HapticClick click{0, f.click_amplitude, f.click_sharpness};
+                session.haptic_parametric(h, amplitude, 2, nullptr, 0, &click, 1, Session::HapticFrame::Whole);
+                hold_until_[h] = now + kClickHold, queued_to_[h] = 0;
+            }
+            feel::MixTargets t;
+            t.push = f.amplitude[h] * kWaveformOfParametric, t.push_hz = f.hz > 0 ? f.hz : s.hz;
+            t.lockup = tires.lockup[h], t.spin = tires.spin[h], t.spin_rate = tires.spin_rate[h], t.slide = tires.slide[h];
+            if (t.push > 0 || t.lockup > 0 || t.spin > 0 || t.slide > 0) active_until_[h] = now + 0.2;
+            if (now >= active_until_[h]) {
+                // Quiet a while (the mix faded to nothing first): nothing sent, and the next cue starts afresh.
+                mix_[h].reset(), queued_to_[h] = 0;
+                continue;
+            }
+            if (now < hold_until_[h]) continue;
+            // Topped up to kAhead past now; started again (in place of what plays) when nothing is queued.
+            const bool fresh = queued_to_[h] <= now;
+            if (fresh) queued_to_[h] = now;
+            const int n = int(std::min((now + kAhead - queued_to_[h]) * rate, 4000.0));
+            if (n <= 0) continue;
+            buffer_.resize(size_t(n));
+            mix_[h].render(t, rate, buffer_.data(), n);
+            const int took = session.haptic_waveform(h, buffer_.data(), n, fresh);
+            queued_to_[h] += double(took) / rate;
+            continue;
+        }
+        if (!pp.available) {
             // The plain vibration: renewed each frame while there is something to feel, the click a short full one.
             if (f.click) session.vibrate(h, f.click_amplitude, 0, 0.03f);
             else if (f.amplitude[h] > 0) session.vibrate(h, f.amplitude[h], f.hz, 0.06f), plain_on_[h] = true;
@@ -33,9 +73,9 @@ void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, 
             continue;
         }
         feel::StreamTiming timing;
-        if (p.ideal_frame > 0) timing.frame = p.ideal_frame;
-        if (p.first_frame > 0) timing.first = p.first_frame;
-        const float lo = p.min_hz > 0 ? p.min_hz : 55, hi = p.max_hz > lo ? p.max_hz : 200;
+        if (pp.ideal_frame > 0) timing.frame = pp.ideal_frame;
+        if (pp.first_frame > 0) timing.first = pp.first_frame;
+        const float lo = pp.min_hz > 0 ? pp.min_hz : 55, hi = pp.max_hz > lo ? pp.max_hz : 200;
         const auto frame = stream_[h].update(now, f.amplitude[h], f.hz > 0 ? f.hz : s.hz, f.click, f.click_amplitude,
                                              f.click_sharpness, timing, lo, hi);
         if (!frame) continue;
@@ -60,8 +100,9 @@ void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, 
 
 void ControllerFeel::stop(gt3r::xr::Session& session) {
     for (int h = 0; h < 2; ++h) {
-        if (stream_[h].running() || plain_on_[h]) session.stop_vibration(h);
+        if (stream_[h].running() || plain_on_[h] || queued_to_[h] > 0) session.stop_vibration(h);
         stream_[h].reset(), plain_on_[h] = false;
+        mix_[h].reset(), queued_to_[h] = hold_until_[h] = active_until_[h] = 0;
     }
     lock_ = {};
 }

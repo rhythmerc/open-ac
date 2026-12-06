@@ -139,3 +139,81 @@ TEST(feel_struck_click) {
     CHECK(peak(0.0225, 0.025) < 0.08f);                 // the burst's last 2.5 ms (it lasts 25 ms)
     CHECK(peak(0.0251, 0.25) == 0.0f);                  // then nothing until the next
 }
+
+#include "openac/feel/tire_cues.h"
+#include "openac/feel/vibration_mix.h"
+
+// The tires' cues: nothing below 0.7 of the peak slip, a quarter at it, full a peak slip past it; on the hand of the
+// tire's side; lock-up and wheelspin by the slip along, sliding by a rear tire's across; nothing at rest.
+TEST(feel_tire_cues) {
+    feel::TireCueSettings s;
+    CHECK(feel::limit_cue(0.69, s) == 0.0f && feel::limit_cue(0.71, s) < 0.01f && std::fabs(feel::limit_cue(1, s) - 0.25f) < 1e-6f);
+    CHECK(std::fabs(feel::limit_cue(0.85, s) - 0.125f) < 1e-6f && feel::limit_cue(2, s) == 1.0f && feel::limit_cue(5, s) == 1.0f);
+    std::array<feel::TireInput, 4> t;
+    for (auto& x : t) x.contact = true;
+    t[0].peak_x = -2;  // the left front locked
+    t[3].peak_x = 1.5; // the right rear spinning
+    t[1].peak_y = 3;   // the right front sliding: not a sliding cue
+    t[2].peak_y = -2;  // the left rear sliding
+    const feel::TireCues c = feel::tire_cues(t, 30, s);
+    CHECK(std::fabs(c.lockup[0] - s.lockup * s.lockup_most) < 1e-6f && c.lockup[1] == 0.0f);
+    CHECK(c.spin[0] == 0.0f && std::fabs(c.spin[1] - s.spin * s.spin_most * (0.25f + 0.75f * 0.5f)) < 1e-6f);
+    CHECK(std::fabs(c.spin_rate[1] - 20.0f) < 1e-6f);
+    CHECK(std::fabs(c.slide[0] - s.slide * s.slide_most) < 1e-6f && c.slide[1] == 0.0f);
+    const feel::TireCues rest = feel::tire_cues(t, 0.5, s);
+    CHECK(rest.lockup[0] == 0.0f && rest.spin[1] == 0.0f && rest.slide[0] == 0.0f);
+    t[0].contact = false;
+    CHECK(feel::tire_cues(t, 30, s).lockup[0] == 0.0f);
+}
+
+namespace {
+
+double band_level(const std::vector<float>& x, double hz, double rate) { // the size of one frequency (Goertzel)
+    const double w = 2 * 3.141592653589793 * hz / rate, k = 2 * std::cos(w);
+    double a = 0, b = 0;
+    for (float v : x) {
+        const double c = v + k * a - b;
+        b = a, a = c;
+    }
+    return std::sqrt(a * a + b * b - k * a * b) / double(x.size());
+}
+
+std::vector<float> mixed(const feel::MixTargets& t, double rate = 2000, int warm = 200, int n = 4000) {
+    feel::VibrationMix m;
+    std::vector<float> w(static_cast<size_t>(warm)), x(static_cast<size_t>(n));
+    m.render(t, rate, w.data(), warm); // (the targets reached)
+    m.render(t, rate, x.data(), n);
+    return x;
+}
+
+} // namespace
+
+// The mix: silent with nothing to play; each cue in its own band; the push a tone at its frequency and size; the
+// targets reached straight across a call; the sum within -1..1 however much is asked.
+TEST(feel_vibration_mix) {
+    feel::VibrationMix m;
+    std::vector<float> x(400, 1.0f);
+    m.render({}, 2000, x.data(), 400);
+    CHECK(m.quiet() && std::all_of(x.begin(), x.end(), [](float v) { return v == 0.0f; }));
+    feel::MixTargets push;
+    push.push = 0.1f, push.push_hz = 80;
+    const auto p = mixed(push);
+    CHECK(std::fabs(*std::max_element(p.begin(), p.end()) - 0.1f) < 0.002f);
+    CHECK(band_level(p, 80, 2000) > 10 * band_level(p, 110, 2000));
+    feel::VibrationMix ramp;
+    std::vector<float> r(2000);
+    ramp.render(push, 2000, r.data(), 2000); // from nothing to 0.1 over the second
+    CHECK(std::fabs(*std::max_element(r.begin(), r.begin() + 200)) < 0.012f && *std::max_element(r.end() - 100, r.end()) > 0.09f);
+    const auto band = [](const std::vector<float>& v) {
+        const double l = band_level(v, 110, 2000), s = band_level(v, 220, 2000), d = band_level(v, 400, 2000);
+        return l > s && l > d ? 110 : s > d ? 220 : 400;
+    };
+    feel::MixTargets lockup, spin, slide;
+    lockup.lockup = 0.3f, spin.spin = 0.3f, slide.slide = 0.3f;
+    CHECK(band(mixed(lockup)) == 110 && band(mixed(spin)) == 220 && band(mixed(slide)) == 400);
+    feel::MixTargets all;
+    all.push = all.lockup = all.spin = all.slide = 1;
+    const auto a = mixed(all);
+    CHECK(std::all_of(a.begin(), a.end(), [](float v) { return std::fabs(v) <= 1.0f; }));
+    CHECK(*std::max_element(a.begin(), a.end()) > 0.9f);
+}

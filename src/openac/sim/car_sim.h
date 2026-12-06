@@ -34,6 +34,9 @@ struct WheelState {
     double turn = 0;            // rad, its turn so far (for drawing)
     double steer = 0;           // rad, + left
     double slip_ratio = 0, slip_angle = 0; // -, rad
+    // The slips over those of peak grip: along (+ driving, - braking) and across (the slip angle's sign); their
+    // combined size is 1 at the peak of grip.
+    double peak_x = 0, peak_y = 0;
     double fx = 0, fy = 0;      // N: along its heading, to its left
     double trail = 0;           // m: the front tires', the tire's own (pneumatic) and the steering axis's (mechanical)
     double aligning = 0;        // N m about the steering axis, + turning the wheel left (the front tires)

@@ -378,12 +378,14 @@ void CarSim::step(const Controls& c) {
         w.turn = std::fmod(w.turn + omega[i] * dt, 2 * kPi);
         const Contact& k = ct[i];
         if (!k.on) {
-            w.fx = w.fy = w.slip_ratio = w.slip_angle = w.trail = w.aligning = 0;
+            w.fx = w.fy = w.slip_ratio = w.slip_angle = w.trail = w.aligning = w.peak_x = w.peak_y = 0;
             continue;
         }
         const TyreSpec& t = corners_[i].axle->tyre;
         w.slip_ratio = (omega[i] * t.radius - k.vx) / k.denom;
         w.slip_angle = std::atan(k.vy / k.denom);
+        w.peak_x = w.slip_ratio / kPeakSlipRatio;
+        w.peak_y = (k.vy / k.denom) / std::tan(rad(std::max(1.0f, t.friction_limit_angle)));
         tyre_force(t, k.peak_x, k.peak_y, w.slip_ratio, k.vy / k.denom, w.fx, w.fy);
         if (corners_[i].front) {
             // The aligning moment: the lateral force at the trail behind the steering axis (docs/PHYSICS.md).

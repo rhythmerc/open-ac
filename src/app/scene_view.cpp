@@ -1,5 +1,6 @@
 #include "scene_view.h"
 
+#include "openac/feel/tire_cues.h"
 #include "openac/sound/car_sound.h"
 
 #include "drive.h"
@@ -190,7 +191,26 @@ int run_scene(const SceneOptions& opt) {
         const bool paced = opt.frame_rate > 0;
         const double frame_dt = paced ? 1.0 / opt.frame_rate : sim::CarSim::kStep;
         if (paced) block.assign(2 * size_t(std::lround(48000 * frame_dt)), 0.0f);
+        // The tires' cues (feel::tire_cues, as the controllers would play them): the share of the time each is felt
+        // on either hand, and past the grip (more than its warning).
+        const feel::TireCueSettings cue_settings;
+        double cue_on[3] = {}, cue_past[3] = {}, cue_frames = 0;
         for (int i = 0, n = int(opt.report / frame_dt); i <= n; ++i) {
+            {
+                const sim::CarState& s = physics->state();
+                std::array<feel::TireInput, 4> in;
+                for (size_t k = 0; k < 4; ++k)
+                    in[k].contact = s.wheels[k].contact, in[k].peak_x = s.wheels[k].peak_x, in[k].peak_y = s.wheels[k].peak_y;
+                const feel::TireCues tc = feel::tire_cues(in, sim::length(s.velocity), cue_settings);
+                const float most[3] = {cue_settings.lockup * cue_settings.lockup_most, cue_settings.spin * cue_settings.spin_most,
+                                       cue_settings.slide * cue_settings.slide_most};
+                const float* cues[3] = {tc.lockup, tc.spin, tc.slide};
+                for (int k = 0; k < 3; ++k) {
+                    const float v = std::max(cues[k][0], cues[k][1]);
+                    cue_on[k] += v > 0, cue_past[k] += v > most[k] * cue_settings.warn_level * 1.001f;
+                }
+                cue_frames += 1;
+            }
             if (sounding && (paced || i % per_frame == 0)) {
                 const gr::Mat4 eyes = drive->eyes();
                 const gr::Vec3 e = eyes.transform_point({0, 0, 0});
@@ -210,13 +230,21 @@ int run_scene(const SceneOptions& opt) {
                 if (drive->along_line() >= 0) std::printf("  along %.0f m", double(drive->along_line()));
                 std::printf("  surface %s", s.wheels[0].surface >= 0 ? drive->ground()->surface(s.wheels[0].surface).key.c_str() : "-");
                 // The steering's feel: the torque at the wheel, the front tires' trails and slip angles.
-                std::printf("  steering %5.2f N m, trail %2.0f/%2.0f mm, slip %4.1f/%4.1f deg\n", s.steering_torque,
+                std::printf("  steering %5.2f N m, trail %2.0f/%2.0f mm, slip %4.1f/%4.1f deg", s.steering_torque,
                             s.wheels[0].trail * 1000, s.wheels[1].trail * 1000, s.wheels[0].slip_angle * 57.29578,
                             s.wheels[1].slip_angle * 57.29578);
+                // Each tire's slips over the peak's, along and across (the tires' cues).
+                std::printf("  of peak");
+                for (const sim::WheelState& w : s.wheels) std::printf(" %+.2f/%+.2f", w.peak_x, w.peak_y);
+                std::printf("\n");
             }
             drive->advance(c, frame_dt, opt.steer == 0);
         }
         if (trace) drive->trace_sound(nullptr), std::fclose(trace);
+        const auto share = [&](double v) { return 100.0 * v / std::max(cue_frames, 1.0); };
+        std::printf("tire cues felt (past the grip): lock-up %.1f%% (%.1f%%), wheelspin %.1f%% (%.1f%%), rear sliding %.1f%% (%.1f%%)\n",
+                    share(cue_on[0]), share(cue_past[0]), share(cue_on[1]), share(cue_past[1]), share(cue_on[2]),
+                    share(cue_past[2]));
         if (sounding) {
             std::printf("sound: peak %.2f, %.2f%% of samples over 0.9 (rounded off); started %s\n", double(peak),
                         100.0 * double(clipped) / double(std::max<size_t>(1, pcm.size())), drive->sound_report().c_str());

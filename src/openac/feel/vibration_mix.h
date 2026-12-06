@@ -1,0 +1,39 @@
+#pragma once
+// One hand's vibration as a waveform (docs/FEEL.md): the cues each drawn in its own band and added, so any of them
+// can play at once:
+// - the push (the steering's force and the wheel's lock): a tone at its frequency;
+// - lock-up: a judder, a 110 Hz tone cut by uneven pulses about 18 a second;
+// - wheelspin: a 220 Hz tone pulsing at the spin's pace;
+// - sliding: a 400 Hz tone roughened by slow noise.
+// Their sum is kept within -1..1 by a soft limit (straight up to 0.7).
+
+#include <cstdint>
+
+namespace openac::feel {
+
+struct MixTargets {
+    float push = 0, push_hz = 80;
+    float lockup = 0;
+    float spin = 0, spin_rate = 15; // Hz: the pulses' pace
+    float slide = 0;
+};
+
+class VibrationMix {
+public:
+    // The next `count` samples at `rate` a second into `out`, the targets moving straight from the last call's to
+    // `to` across them.
+    void render(const MixTargets& to, double rate, float* out, int count);
+    void reset() { *this = VibrationMix(); }
+    // Whether the last call's targets were all quiet.
+    bool quiet() const;
+
+private:
+    MixTargets last_;
+    double push_phase_ = 0, lockup_phase_ = 0, judder_phase_ = 0, spin_phase_ = 0, pulse_phase_ = 0, slide_phase_ = 0;
+    double judder_rate_ = 18;
+    float noise_ = 0;        // the sliding's slow noise, low-passed
+    uint32_t seed_ = 12345;
+    float next_random();     // -1..1
+};
+
+} // namespace openac::feel

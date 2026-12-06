@@ -313,6 +313,22 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::SetItemTooltip("The push's frequency: lower reads as a push, higher as a buzz");
             ImGui::Unindent();
             ImGui::EndDisabled();
+            ImGui::Checkbox("Tire cues", &live.tire_cues);
+            ImGui::SetItemTooltip("The controllers tell the tires at their limits, on each tire's side: a faint cue as "
+                                  "the limit nears, strong past it");
+            ImGui::BeginDisabled(!live.tire_cues);
+            ImGui::Indent();
+            const auto cue = [](const char* label, const char* id, float* v, const char* tip) {
+                ImGui::TextUnformatted(label);
+                ImGui::SetNextItemWidth(-1);
+                ImGui::SliderFloat(id, v, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+                ImGui::SetItemTooltip("%s", tip);
+            };
+            cue("Lock-up", "##lockup", &live.lockup_cue, "A low judder as a tire brakes past its grip");
+            cue("Wheelspin", "##spin", &live.spin_cue, "A higher buzz as a tire spins past its grip, quicker as it spins up");
+            cue("Rear sliding", "##slide", &live.slide_cue, "A high rough texture as a rear tire slides past its grip");
+            ImGui::Unindent();
+            ImGui::EndDisabled();
             ImGui::BeginDisabled(!live.lock_cue && !live.steer_push);
             ImGui::TextUnformatted("Other hand");
             ImGui::SetNextItemWidth(-1);
