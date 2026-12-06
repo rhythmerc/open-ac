@@ -1,0 +1,356 @@
+#!/usr/bin/env python3
+"""A test ground for Assetto Corsa and open-ac: a track folder of open-ac's own making (docs/TESTGROUND.md).
+
+    tools/make-test-track.py <out folder, e.g. .../content/tracks/openac_testground>
+
+Its pieces (the track's frame: +Y up, +Z ahead, metres):
+- a straight, 20 m wide and 2 km long, x -10..10 from z -100 (its timing line at z 0);
+- hill lanes beside it, each 12 m wide, rising 10 m at its grade (5, 10, 20, 30%) to a 40 m plateau and down again,
+  with walls along their raised parts;
+- a skidpad: a ring 12 m wide about a 40 m radius;
+- grass all round, 5 cm below the roads.
+Its layouts each place the start: `straight`, and `hill_05` .. `hill_30` (on the hill of that grade: AC_START_0 halfway
+up facing uphill, AC_PIT_0 at the same place facing downhill, AC_HOTLAP_START_0 at its foot facing uphill).
+"""
+import math, os, struct, sys
+
+ROAD_Y, GRASS_Y = 0.0, -0.05
+HILLS = [5, 10, 20, 30]           # grades, %
+HILL_RISE, PLATEAU, LANE_W = 10.0, 40.0, 12.0
+HILL_X0, HILL_GAP = 60.0, 40.0    # the first lane's center, and between lanes' centers
+APPROACH = 60.0                   # flat before each hill (from z 0)
+ROUNDING = 12.0                   # m over which each change of grade is eased
+SKIDPAD = (-150.0, 400.0, 40.0, 12.0)  # center x, z, radius, width
+
+
+# ---- pictures (DDS, DXT1: the game's own pictures' format; each level of detail halved down to 1x1): a grid every
+# metre, a heavier line every ten
+
+
+def rgb565(c):
+    r, g, b = c
+    return ((r * 31 + 127) // 255) << 11 | ((g * 63 + 127) // 255) << 5 | ((b * 31 + 127) // 255)
+
+
+def unpack565(v):
+    return ((v >> 11) * 255 // 31, ((v >> 5) & 63) * 255 // 63, (v & 31) * 255 // 31)
+
+
+def dxt1_block(pixels):
+    """16 (r, g, b): the block's two end colors (the brightest and darkest) and each pixel's nearest of the four."""
+    lo = min(pixels, key=sum)
+    hi = max(pixels, key=sum)
+    c0, c1 = rgb565(hi), rgb565(lo)
+    if c0 == c1:
+        return struct.pack("<HHI", c0, c1, 0)
+    if c0 < c1:
+        c0, c1 = c1, c0
+    e0, e1 = unpack565(c0), unpack565(c1)
+    palette = [e0, e1, tuple((2 * a + b) // 3 for a, b in zip(e0, e1)), tuple((a + 2 * b) // 3 for a, b in zip(e0, e1))]
+    bits = 0
+    for i, p in enumerate(pixels):
+        k = min(range(4), key=lambda k: sum((p[j] - palette[k][j]) ** 2 for j in range(3)))
+        bits |= k << (2 * i)
+    return struct.pack("<HHI", c0, c1, bits)
+
+
+def dds(size, pixel):
+    level = [[pixel(x, y) for x in range(size)] for y in range(size)]
+    levels = []
+    while True:
+        n = len(level)
+        blocks = []
+        for by in range(0, max(n, 4), 4):
+            for bx in range(0, max(n, 4), 4):
+                blocks.append(dxt1_block([level[min(by + j, n - 1)][min(bx + i, n - 1)] for j in range(4) for i in range(4)]))
+        levels.append(b"".join(blocks))
+        if n == 1:
+            break
+        h = n // 2
+        level = [[tuple(sum(level[2 * y + j][2 * x + i][c] for i in (0, 1) for j in (0, 1)) // 4 for c in range(3))
+                  for x in range(h)] for y in range(h)]
+    header = struct.pack("<7I", 124, 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000 | 0x80000, size, size, len(levels[0]), 0,
+                         len(levels))
+    header += b"\0" * 44
+    header += struct.pack("<8I", 32, 0x4, int.from_bytes(b"DXT1", "little"), 0, 0, 0, 0, 0)
+    header += struct.pack("<5I", 0x1000 | 0x8 | 0x400000, 0, 0, 0, 0)
+    return b"DDS " + header + b"".join(levels)
+
+
+def grid(base, line, heavy):
+    # 256 pixels for 10 m: a thin line each metre, a heavy one at 0.
+    def pixel(x, y):
+        if x < 4 or y < 4:
+            return heavy
+        if x % 25 < 2 or y % 25 < 2:
+            return line
+        return base
+    return dds(256, pixel)
+
+
+PICTURES = {
+    "road.dds": grid((70, 70, 74), (95, 95, 100), (230, 230, 230)),
+    "grass.dds": grid((60, 110, 50), (70, 125, 58), (90, 150, 70)),
+    "wall.dds": grid((200, 200, 200), (180, 180, 180), (200, 40, 40)),
+    "skidpad.dds": grid((60, 70, 110), (80, 90, 130), (230, 230, 230)),
+}
+
+
+# ---- the model
+
+
+def s(text):
+    b = text.encode()
+    return struct.pack("<I", len(b)) + b
+
+
+def material(name, picture):
+    values = [("ksAmbient", 0.45), ("ksDiffuse", 0.55), ("ksSpecular", 0.05), ("ksSpecularEXP", 10.0),
+              ("ksEmissive", 0.0), ("ksAlphaRef", 0.0)]
+    out = s(name) + s("ksPerPixel") + struct.pack("<BBI", 0, 0, 0)
+    out += struct.pack("<I", len(values))
+    for n, v in values:
+        out += s(n) + struct.pack("<f", v) + struct.pack("<2f", v, v) + struct.pack("<3f", v, v, v) + struct.pack("<4f", v, v, v, v)
+    out += struct.pack("<I", 1) + s("txDiffuse") + struct.pack("<I", 0) + s(picture)
+    return out
+
+
+def transform(name, matrix, children=b"", count=0):
+    return struct.pack("<I", 1) + s(name) + struct.pack("<IB", count, 1) + struct.pack("<16f", *matrix) + children
+
+
+def mesh(name, verts, tris, mat, drawn=True):
+    """verts: [(position, normal, uv)]; tris: [(a, b, c)]."""
+    assert len(verts) < 65536
+    out = struct.pack("<I", 2) + s(name) + struct.pack("<IB", 0, 1)
+    out += struct.pack("<BBB", 1, 1, 0)  # casts shadows, visible, not transparent (as the game's own, drawn or not)
+    out += struct.pack("<I", len(verts))
+    for p, n, uv in verts:
+        out += struct.pack("<3f3f2f3f", *p, *n, *uv, 1, 0, 0)
+    out += struct.pack("<I", 3 * len(tris))
+    for t in tris:
+        out += struct.pack("<3H", *t)
+    out += struct.pack("<IIff", mat, 0, 0.0, 0.0)  # (no level of detail: 0, 0)
+    lo = [min(v[0][i] for v in verts) for i in range(3)]
+    hi = [max(v[0][i] for v in verts) for i in range(3)]
+    c = [(a + b) / 2 for a, b in zip(lo, hi)]
+    r = max(math.dist(c, v[0]) for v in verts)
+    out += struct.pack("<4fB", *c, r, 1 if drawn else 0)
+    return out
+
+
+def kn5(nodes, materials=(), pictures=()):
+    out = b"sc6969" + struct.pack("<I", 5)
+    out += struct.pack("<I", len(pictures))
+    for name, data in pictures:
+        out += struct.pack("<I", 1) + s(name) + struct.pack("<I", len(data)) + data
+    out += struct.pack("<I", len(materials)) + b"".join(materials)
+    return out + transform("root", IDENTITY, b"".join(nodes), len(nodes))
+
+
+IDENTITY = (1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+
+
+def place(position, facing):
+    """A transform at `position` whose +Z is `facing` (its +X to the left of it, level)."""
+    f = [c / math.hypot(*facing) for c in facing]
+    x = [f[2], 0.0, -f[0]]  # up × f
+    n = math.hypot(*x)
+    x = [c / n for c in x]
+    y = [f[1] * x[2] - f[2] * x[1], f[2] * x[0] - f[0] * x[2], f[0] * x[1] - f[1] * x[0]]
+    return (*x, 0, *y, 0, *f, 0, *position, 1)
+
+
+# ---- surfaces as strips
+
+
+def strip(rows, uv_scale=10.0, facing=lambda p: (0.0, 1.0, 0.0)):
+    """A surface from rows across it (each a list of points, all rows the same count): vertices and triangles, its
+    normals from the rows' neighbours, its UVs the distance across and along / uv_scale. Each triangle faces (its
+    corners in the game's order: (b - a) x (c - a) its normal) the way `facing` gives at its first corner."""
+    verts, tris = [], []
+    along = 0.0
+    for i, row in enumerate(rows):
+        if i:
+            along += math.dist(rows[i - 1][len(row) // 2], rows[i][len(row) // 2])
+        a, b = rows[max(i - 1, 0)], rows[min(i + 1, len(rows) - 1)]
+        across = 0.0
+        for j, p in enumerate(row):
+            if j:
+                across += math.dist(row[j - 1], p)
+            d1 = [b[j][k] - a[j][k] for k in range(3)]
+            d2 = [row[min(j + 1, len(row) - 1)][k] - row[max(j - 1, 0)][k] for k in range(3)]
+            n = [d1[1] * d2[2] - d1[2] * d2[1], d1[2] * d2[0] - d1[0] * d2[2], d1[0] * d2[1] - d1[1] * d2[0]]
+            if sum(n[k] * facing(p)[k] for k in range(3)) < 0:
+                n = [-c for c in n]
+            m = math.hypot(*n) or 1
+            verts.append((p, [c / m for c in n], (across / uv_scale, along / uv_scale)))
+    w = len(rows[0])
+    for i in range(len(rows) - 1):
+        for j in range(w - 1):
+            a, b, c, d = i * w + j, i * w + j + 1, (i + 1) * w + j, (i + 1) * w + j + 1
+            for t in ((a, b, c), (b, d, c)):
+                p0, p1, p2 = (verts[k][0] for k in t)
+                e1 = [p1[k] - p0[k] for k in range(3)]
+                e2 = [p2[k] - p0[k] for k in range(3)]
+                n = (e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0])
+                f = facing(p0)
+                tris.append(t if sum(n[k] * f[k] for k in range(3)) >= 0 else (t[0], t[2], t[1]))
+    return verts, tris
+
+
+def hill_height(z, grade):
+    """The hill's height at z (from its foot at APPROACH): up at `grade`, a plateau, down again; each change of grade
+    eased over ROUNDING (a parabola)."""
+    g = grade / 100.0
+    run = HILL_RISE / g
+    knots = [APPROACH, APPROACH + run, APPROACH + run + PLATEAU, APPROACH + 2 * run + PLATEAU]
+    slopes = [0.0, g, 0.0, -g, 0.0]
+    # The slope as a function of z (each step eased), integrated.
+    def slope(zz):
+        v = 0.0
+        for k, at in enumerate(knots):
+            t = min(max((zz - (at - ROUNDING / 2)) / ROUNDING, 0.0), 1.0)
+            v += (slopes[k + 1] - slopes[k]) * t
+        return v
+    h, zz, step = 0.0, -100.0, 0.25
+    while zz < z:
+        h += slope(zz + step / 2) * min(step, z - zz)
+        zz += step
+    return h
+
+
+def hill_end(grade):
+    return APPROACH + 2 * HILL_RISE / (grade / 100.0) + PLATEAU + 60.0
+
+
+def write_ai_line(path, points, width, speed_kmh=50.0):
+    """A layout's line (ai/fast_lane.ai, docs/formats/assetto_corsa.md): the points, then each point's 18 values. Their
+    meanings are not checked: these are the values a straight on Magione's line carries (a speed, km/h; 1; 0; 0; a
+    radius of 10 km; half the road's width either side; 0, 1, 0, 1, 0; the distance to the next point; the way on, a
+    unit vector; 0; the way on's rise), then a u32 0."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    out = struct.pack("<4I", 7, len(points), 0, 0)
+    along = 0.0
+    for k, p in enumerate(points):
+        if k:
+            along += math.dist(points[k - 1], p)
+        out += struct.pack("<4fI", *p, along, k)
+    out += struct.pack("<I", len(points))
+    for k, p in enumerate(points):
+        a, b = (p, points[k + 1]) if k + 1 < len(points) else (points[k - 1], p)
+        d = [b[i] - a[i] for i in range(3)]
+        n = math.hypot(*d) or 1.0
+        f = [c / n for c in d]
+        out += struct.pack("<18f", speed_kmh, 1.0, 0.0, 0.0, 10000.0, width / 2, width / 2, 0.0, 1.0, 0.0, 1.0, 0.0,
+                           n, *f, 0.0, f[1])
+    open(path, "wb").write(out + struct.pack("<I", 0))
+
+
+def build(out):
+    os.makedirs(out, exist_ok=True)
+    name = os.path.basename(os.path.normpath(out))
+    pics = list(PICTURES.items())
+    mats = [material("road", "road.dds"), material("grass", "grass.dds"), material("wall", "wall.dds"),
+            material("skidpad", "skidpad.dds")]
+    ROAD, GRASS, WALL, SKID = range(4)
+    nodes = []
+    # The straight, in 50 m pieces.
+    for k in range(42):
+        z0, z1 = -100 + 50 * k, -100 + 50 * (k + 1)
+        rows = [[(x, ROAD_Y, z) for x in (10.0, 0.0, -10.0)] for z in (z0, z1)]
+        nodes.append(mesh(f"1ROAD_straight{k:02d}", *strip(rows), ROAD))
+    # The hills, each its own lane, and walls along their raised parts.
+    for i, grade in enumerate(HILLS):
+        xc = HILL_X0 + i * HILL_GAP
+        zs = [-20.0 + 0.5 * k for k in range(int((hill_end(grade) + 20) / 0.5) + 1)]
+        hs = [hill_height(z, grade) for z in zs]
+        rows = [[(xc + LANE_W / 2, ROAD_Y + h, z), (xc, ROAD_Y + h, z), (xc - LANE_W / 2, ROAD_Y + h, z)]
+                for z, h in zip(zs, hs)]
+        nodes.append(mesh(f"1ROAD_hill{grade:02d}", *strip(rows), ROAD))
+        for side in (1, -1):
+            x = xc + side * LANE_W / 2
+            wall = [[(x, ROAD_Y + h + 1.2, z), (x, GRASS_Y, z)] for z, h in zip(zs, hs) if h > 0.05]
+            if len(wall) > 1:
+                v, t = strip(wall, facing=lambda p, xc=xc: (xc - p[0], 0.0, 0.0))
+                nodes.append(mesh(f"1WALL_hill{grade:02d}{'L' if side > 0 else 'R'}", v, t, WALL, drawn=False))
+                nodes.append(mesh(f"wall_hill{grade:02d}{'L' if side > 0 else 'R'}", v, t, WALL))
+    # The skidpad.
+    cx, cz, r, w = SKIDPAD
+    rows = [[(cx + (r + d) * math.cos(a), ROAD_Y, cz + (r + d) * math.sin(a)) for d in (w / 2, 0.0, -w / 2)]
+            for a in (2 * math.pi * k / 180 for k in range(181))]
+    nodes.append(mesh("1ROAD_skidpad", *strip(rows), SKID))
+    # The grass: a 3 km square in 100 m pieces.
+    for gx in range(-15, 15):
+        for gz in range(-10, 20):
+            rows = [[(100.0 * (gx + 1), GRASS_Y, z), (100.0 * gx, GRASS_Y, z)] for z in (100.0 * gz, 100.0 * (gz + 1))]
+            nodes.append(mesh(f"1GRASS_{gx + 15:02d}{gz + 10:02d}", *strip(rows), GRASS))
+    # The timing line across the straight.
+    nodes.append(transform("AC_TIME_0_L", place((10, ROAD_Y, 0), (0, 0, 1))))
+    nodes.append(transform("AC_TIME_0_R", place((-10, ROAD_Y, 0), (0, 0, 1))))
+    open(os.path.join(out, name + ".kn5"), "wb").write(kn5(nodes, mats, pics))
+
+    # The layouts: each its start places in a small model of its own.
+    def layout(lname, start, pit, hotlap, line, width):
+        spawn = f"spawn_{lname}.kn5"
+        # (With a material and a mesh: a model of places alone stops the game as it draws its first reflections.
+        # The mesh a small square under the grass at the start.)
+        sx, _, sz = start[0]
+        marker = strip([[(sx + 0.5, GRASS_Y - 1, z), (sx - 0.5, GRASS_Y - 1, z)] for z in (sz - 0.5, sz + 0.5)])
+        open(os.path.join(out, spawn), "wb").write(kn5([
+            transform("AC_START_0", place(*start)), transform("AC_PIT_0", place(*pit)),
+            transform("AC_HOTLAP_START_0", place(*hotlap)), mesh("marker", *marker, 0)],
+            [material("marker", "grass.dds")], [("grass.dds", PICTURES["grass.dds"])]))
+        open(os.path.join(out, f"models_{lname}.ini"), "w").write(
+            f"[MODEL_0]\nFILE={name}.kn5\nPOSITION=0,0,0\nROTATION=0,0,0\n\n"
+            f"[MODEL_1]\nFILE={spawn}\nPOSITION=0,0,0\nROTATION=0,0,0\n")
+        write_ai_line(os.path.join(out, lname, "ai", "fast_lane.ai"), line, width)
+        data = os.path.join(out, lname, "data")
+        os.makedirs(data, exist_ok=True)
+        open(os.path.join(data, "lighting.ini"), "w").write("[LIGHTING]\nSUN_PITCH_ANGLE=35\nSUN_HEADING_ANGLE=0\n")
+        # A camera for the replays and the start, 25 m to the side of the start and 6 m up, looking at it.
+        (sx, sy, sz), _ = start
+        eye = (sx - 25.0, sy + 6.0, sz)
+        look = [sx - eye[0], sy - eye[1], sz - eye[2]]
+        n = math.hypot(*look)
+        look = [c / n for c in look]
+        up = [-look[1] * look[0], 1 - look[1] * look[1], -look[1] * look[2]]
+        n = math.hypot(*up)
+        up = [c / n for c in up]
+        def camera(fixed):
+            return ("[HEADER]\nVERSION=3\nSET_NAME=Set 1\nCAMERA_COUNT=1\n\n[CAMERA_0]\nNAME=1\n"
+                    f"POSITION={eye[0]:g} ,{eye[1]:g} ,{eye[2]:g}\nFORWARD={look[0]:g} ,{look[1]:g} ,{look[2]:g}\n"
+                    f"UP={up[0]:g} ,{up[1]:g} ,{up[2]:g}\nMIN_FOV=30\nMAX_FOV=60\nIN_POINT=-1\nOUT_POINT=1\n"
+                    "SHADOW_SPLIT0=10\nSHADOW_SPLIT1=40\nSHADOW_SPLIT2=180\nNEAR_PLANE=0.5\nFAR_PLANE=5000\n"
+                    "MIN_EXPOSURE=0.45\nMAX_EXPOSURE=0.55\nDOF_FACTOR=0\nDOF_RANGE=10000\nDOF_FOCUS=0\nDOF_MANUAL=0\n"
+                    f"SPLINE=\nSPLINE_ROTATION=0\nFOV_GAMMA=1\nSPLINE_ANIMATION_LENGTH=15\nIS_FIXED={fixed}\n")
+        open(os.path.join(data, "cameras.ini"), "w").write(camera(0))
+        open(os.path.join(data, "cameras_start.ini"), "w").write(camera(1))
+        open(os.path.join(data, "crew.ini"), "w").write("[HEADER]\nSIDE=-1\n")
+        # The map: the ground's square, 3 km, drawn at a pixel a metre and a half.
+        open(os.path.join(data, "map.ini"), "w").write(
+            "[PARAMETERS]\nWIDTH=3000\nHEIGHT=3000\nMARGIN=20\nSCALE_FACTOR=1.5\nMAX_SIZE=1600\n"
+            "X_OFFSET=1500\nZ_OFFSET=1000\nDRAWING_SIZE=10\n")
+        ui = os.path.join(out, "ui", lname)
+        os.makedirs(ui, exist_ok=True)
+        open(os.path.join(ui, "ui_track.json"), "w").write(
+            '{"name": "open-ac test ground (%s)", "description": "open-ac\'s test track", "tags": [], '
+            '"country": "", "city": "", "length": "2000", "width": "20", "pitboxes": "1", "run": "clockwise"}\n' % lname)
+
+    layout("straight", ((0, ROAD_Y, -50), (0, 0, 1)), ((0, ROAD_Y, -50), (0, 0, 1)), ((0, ROAD_Y, -90), (0, 0, 1)),
+           [(0.0, ROAD_Y, float(z)) for z in range(-90, 1900, 2)], 20.0)
+    for i, grade in enumerate(HILLS):
+        xc = HILL_X0 + i * HILL_GAP
+        g = grade / 100.0
+        zm = APPROACH + HILL_RISE / g / 2  # halfway up
+        y = ROAD_Y + hill_height(zm, grade)
+        layout(f"hill_{grade:02d}", ((xc, y, zm), (0, g, 1)), ((xc, y, zm), (0, -g, -1)),
+               ((xc, ROAD_Y, APPROACH - 40), (0, 0, 1)),
+               [(xc, ROAD_Y + hill_height(float(z), grade), float(z)) for z in range(int(APPROACH) - 40, int(hill_end(grade)), 2)],
+               LANE_W)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    build(sys.argv[1])
