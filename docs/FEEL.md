@@ -58,7 +58,7 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    400 Hz tone roughened by slow noise, at most 0.5. Each with its strength (0.5). `--report` prints each tire's
    slips over the peak's and the share of the time each cue is felt: the Abarth 500 driven by itself on the
    Nordschleife, wheelspin at the start 1.9% of the time and nothing else.
-   Felt: all three, each told apart, at the first strengths (the KTM X-Bow, quick to lose grip, shows them most).
+   Felt: all three at the first strengths (the KTM X-Bow, quick to lose grip, shows them most).
 6. Later, and only if the rest leaves a gap: a wheel in the car that lags the hands against the force (felt as
    resistance). The wheel following the hands one to one is the best visual feedback the hands have; this changes it.
 
