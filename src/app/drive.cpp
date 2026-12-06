@@ -857,6 +857,13 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     while (sim_time_ >= sim::CarSim::kStep) {
         sim_->step(c);
         sim_time_ -= sim::CarSim::kStep;
+        if (keep_steps_) {
+            feel::WheelStep w;
+            for (int i = 0; i < 2; ++i)
+                w.travel_speed[i] = float(sim_->state().wheels[size_t(i)].travel_speed), w.contact[i] = sim_->state().wheels[size_t(i)].contact;
+            if (wheel_steps_.size() >= size_t(1 / sim::CarSim::kStep)) wheel_steps_.erase(wheel_steps_.begin());
+            wheel_steps_.push_back(w);
+        }
     }
     car_at_ = gr::Mat4::from(sim_->model_matrix());
     place_parts();

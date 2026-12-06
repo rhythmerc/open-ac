@@ -45,6 +45,8 @@ public:
         float steer_push_strength = 0.35f, steer_push_hz = 80;
         bool tire_cues = true;    // the tires at their limits felt through the controllers
         float lockup_cue = 0.5f, spin_cue = 0.5f, slide_cue = 0.5f;
+        bool road_feel = true;    // the road felt through the controllers
+        float bump_cue = 0.5f, surface_cue = 0.5f;
         float other_hand = 0.5f;  // the cues' share on the hand away from the turn
         int refresh_hz = 0;       // the display's refresh (0: fixed)
         std::vector<float> refresh_rates;

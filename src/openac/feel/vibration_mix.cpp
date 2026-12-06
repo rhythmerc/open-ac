@@ -1,5 +1,7 @@
 #include "openac/feel/vibration_mix.h"
 
+#include "openac/feel/road.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -8,7 +10,7 @@ namespace openac::feel {
 namespace {
 
 constexpr double kTau = 6.283185307179586;
-constexpr double kLockupHz = 110, kSpinHz = 220, kSlideHz = 400;
+constexpr double kLockupHz = 110, kSpinHz = 220, kSlideHz = 400, kRoadHz = 160;
 
 double wrap(double p) { return p - std::floor(p); }
 
@@ -28,7 +30,22 @@ float VibrationMix::next_random() {
     return float(seed_ & 0xffffff) / float(0x800000) - 1;
 }
 
-bool VibrationMix::quiet() const { return last_.push <= 0 && last_.lockup <= 0 && last_.spin <= 0 && last_.slide <= 0; }
+bool VibrationMix::quiet() const {
+    return last_.push <= 0 && last_.lockup <= 0 && last_.spin <= 0 && last_.slide <= 0 && last_.surface <= 0 &&
+           bump_ <= 0 && bumps_at_ + 1 >= double(bumps_.size());
+}
+
+void VibrationMix::add_bumps(const float* amplitude, int count, double rate) {
+    if (count <= 0 || !(rate > 0)) return;
+    bumps_rate_ = rate;
+    // What has played let go; past kBumpsHeld behind, the oldest dropped (playing kept a frame or so behind).
+    const size_t done = size_t(std::max(0.0, std::floor(bumps_at_)));
+    bumps_.erase(bumps_.begin(), bumps_.begin() + std::min(done, bumps_.size()));
+    bumps_at_ -= double(done);
+    bumps_.insert(bumps_.end(), amplitude, amplitude + count);
+    const double most = kBumpsHeld * rate;
+    if (double(bumps_.size()) - bumps_at_ > most) bumps_at_ = double(bumps_.size()) - most;
+}
 
 void VibrationMix::render(const MixTargets& to, double rate, float* out, int count) {
     if (count <= 0 || rate <= 0) return;
@@ -39,8 +56,22 @@ void VibrationMix::render(const MixTargets& to, double rate, float* out, int cou
         const float u = float(i + 1) / float(count);
         const auto at = [&](float a, float b) { return a + (b - a) * u; };
         const float push = at(from.push, to.push), lockup = at(from.lockup, to.lockup), spin = at(from.spin, to.spin);
-        const float slide = at(from.slide, to.slide);
+        const float slide = at(from.slide, to.slide), surface = at(from.surface, to.surface);
+        const float surface_hz = at(from.surface_hz, to.surface_hz);
+        // The bumps: between the two around where playing is; past the last, it fades (15 ms) until more come.
+        const size_t b = size_t(bumps_at_);
+        if (b + 1 < bumps_.size()) {
+            const float f = float(bumps_at_ - double(b));
+            bump_ = bumps_[b] + (bumps_[b + 1] - bumps_[b]) * f;
+            bumps_at_ += bumps_rate_ * dt;
+        } else {
+            bump_ *= float(std::exp(-dt / 0.015));
+        }
         float x = 0;
+        float road = bump_;
+        if (surface > 0 && surface_hz <= SurfaceFeel::kPulsesUpTo) road += surface * pulse(surface_phase_);
+        if (road > 0) x += road * float(std::sin(kTau * road_phase_));
+        if (surface > 0 && surface_hz > SurfaceFeel::kPulsesUpTo) x += surface * float(std::sin(kTau * surface_phase_));
         if (push > 0) x += push * float(std::sin(kTau * push_phase_));
         if (lockup > 0) x += lockup * pulse(judder_phase_) * float(std::sin(kTau * lockup_phase_));
         if (spin > 0) x += spin * (0.4f + 0.6f * pulse(pulse_phase_)) * float(std::sin(kTau * spin_phase_));
@@ -51,6 +82,8 @@ void VibrationMix::render(const MixTargets& to, double rate, float* out, int cou
         lockup_phase_ = wrap(lockup_phase_ + kLockupHz * dt);
         spin_phase_ = wrap(spin_phase_ + kSpinHz * dt);
         slide_phase_ = wrap(slide_phase_ + kSlideHz * dt);
+        road_phase_ = wrap(road_phase_ + kRoadHz * dt);
+        surface_phase_ = wrap(surface_phase_ + std::min(double(surface_hz), 300.0) * dt);
         pulse_phase_ = wrap(pulse_phase_ + at(from.spin_rate, to.spin_rate) * dt);
         judder_phase_ += judder_rate_ * dt;
         if (judder_phase_ >= 1) judder_phase_ -= 1, judder_rate_ = 18 * (1 + 0.25 * next_random()); // uneven

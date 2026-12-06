@@ -1,5 +1,6 @@
 #include "scene_view.h"
 
+#include "openac/feel/road.h"
 #include "openac/feel/tire_cues.h"
 #include "openac/sound/car_sound.h"
 
@@ -195,6 +196,18 @@ int run_scene(const SceneOptions& opt) {
         // on either hand, and past the grip (more than its warning).
         const feel::TireCueSettings cue_settings;
         double cue_on[3] = {}, cue_past[3] = {}, cue_frames = 0;
+        // The road's (feel/road.h), each physics step: the bumps felt (past the felt floor, 0.03) and strong (0.1), and
+        // the surfaces' textures felt.
+        const feel::RoadSettings road_settings;
+        feel::Bumps bumps[2];
+        double bumps_felt = 0, bumps_strong = 0, surface_felt = 0;
+        std::FILE* feel = opt.feel_trace.empty() ? nullptr : std::fopen(opt.feel_trace.c_str(), "w");
+        if (feel) {
+            std::fprintf(feel, "seconds,speed");
+            for (const char* w : {"lf", "rf", "lr", "rr"})
+                std::fprintf(feel, ",%s_surface,%s_contact,%s_travel,%s_travel_speed,%s_load,%s_peak_x,%s_peak_y", w, w, w, w, w, w, w);
+            std::fprintf(feel, ",lf_bumps,rf_bumps\n");
+        }
         for (int i = 0, n = int(opt.report / frame_dt); i <= n; ++i) {
             {
                 const sim::CarState& s = physics->state();
@@ -210,6 +223,26 @@ int run_scene(const SceneOptions& opt) {
                     cue_on[k] += v > 0, cue_past[k] += v > most[k] * cue_settings.warn_level * 1.001f;
                 }
                 cue_frames += 1;
+                float bump[2] = {}, texture = 0;
+                for (int k = 0; k < 2; ++k) {
+                    const sim::WheelState& w = s.wheels[size_t(k)];
+                    bump[k] = feel::bumps_amplitude(bumps[k].step(w.travel_speed, w.contact, 1 / frame_dt), road_settings);
+                    if (w.contact && w.surface >= 0) {
+                        const sim::Surface& surface = drive->ground()->surface(w.surface);
+                        texture = std::max(texture, feel::surface_feel(surface.vibration_gain, surface.vibration_length,
+                                                                       sim::length(s.velocity), road_settings).amplitude);
+                    }
+                }
+                bumps_felt += std::max(bump[0], bump[1]) >= 0.03f, bumps_strong += std::max(bump[0], bump[1]) >= 0.1f;
+                surface_felt += texture > 0;
+                if (feel) {
+                    std::fprintf(feel, "%.4f,%.3f", s.time, sim::length(s.velocity));
+                    for (const sim::WheelState& w : s.wheels)
+                        std::fprintf(feel, ",%s,%d,%.5f,%.4f,%.0f,%.3f,%.3f",
+                                     w.contact && w.surface >= 0 ? drive->ground()->surface(w.surface).key.c_str() : "-",
+                                     int(w.contact), w.travel, w.travel_speed, w.load, w.peak_x, w.peak_y);
+                    std::fprintf(feel, ",%.4f,%.4f\n", bump[0], bump[1]);
+                }
             }
             if (sounding && (paced || i % per_frame == 0)) {
                 const gr::Mat4 eyes = drive->eyes();
@@ -241,10 +274,13 @@ int run_scene(const SceneOptions& opt) {
             drive->advance(c, frame_dt, opt.steer == 0);
         }
         if (trace) drive->trace_sound(nullptr), std::fclose(trace);
+        if (feel) std::fclose(feel);
         const auto share = [&](double v) { return 100.0 * v / std::max(cue_frames, 1.0); };
         std::printf("tire cues felt (past the grip): lock-up %.1f%% (%.1f%%), wheelspin %.1f%% (%.1f%%), rear sliding %.1f%% (%.1f%%)\n",
                     share(cue_on[0]), share(cue_past[0]), share(cue_on[1]), share(cue_past[1]), share(cue_on[2]),
                     share(cue_past[2]));
+        std::printf("road felt: bumps %.1f%% (strong %.1f%%), surfaces' textures %.1f%%\n", share(bumps_felt),
+                    share(bumps_strong), share(surface_felt));
         if (sounding) {
             std::printf("sound: peak %.2f, %.2f%% of samples over 0.9 (rounded off); started %s\n", double(peak),
                         100.0 * double(clipped) / double(std::max<size_t>(1, pcm.size())), drive->sound_report().c_str());

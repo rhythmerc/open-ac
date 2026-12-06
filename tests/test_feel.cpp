@@ -217,3 +217,55 @@ TEST(feel_vibration_mix) {
     CHECK(std::all_of(a.begin(), a.end(), [](float v) { return std::fabs(v) <= 1.0f; }));
     CHECK(*std::max_element(a.begin(), a.end()) > 0.9f);
 }
+
+#include "openac/feel/road.h"
+
+// The road: the bumps follow the suspension's quick movement and not its slow (the body's pitch and roll), nothing
+// off the ground; their amplitude grows with their size and levels off; a surface's texture at the speed over its
+// spacing, nothing at rest or where the surface has none.
+TEST(feel_road) {
+    const double rate = 500;
+    feel::Bumps slow, quick, air;
+    float s = 0, q = 0, a = 0;
+    for (int i = 0; i < 1000; ++i) {
+        const double t = i / rate;
+        s = std::max(i > 500 ? s : 0.0f, slow.step(0.5 * std::sin(6.2832 * 1 * t), true, rate));   // 1 Hz
+        q = std::max(i > 500 ? q : 0.0f, quick.step(0.5 * std::sin(6.2832 * 40 * t), true, rate)); // 40 Hz
+        a = air.step(0.5 * std::sin(6.2832 * 40 * t), false, rate);
+    }
+    CHECK(q > 0.4f && q < 0.6f && s < 0.02f && a < 1e-6f);
+    feel::RoadSettings r;
+    CHECK(feel::bumps_amplitude(0, r) == 0.0f);
+    CHECK(std::fabs(feel::bumps_amplitude(r.bumps_knee, r) - 0.5f * r.bumps * r.bumps_most) < 1e-6f);
+    CHECK(feel::bumps_amplitude(100, r) < r.bumps * r.bumps_most);
+    const feel::SurfaceFeel kerb = feel::surface_feel(1, 1.5f, 30, r);
+    CHECK(std::fabs(kerb.hz - 20) < 1e-4f && std::fabs(kerb.amplitude - r.surfaces * r.surfaces_most) < 1e-6f);
+    CHECK(feel::surface_feel(0, 1.5f, 30, r).amplitude == 0.0f && feel::surface_feel(1, 0, 30, r).amplitude == 0.0f);
+    CHECK(feel::surface_feel(1, 1.5f, 0.5, r).amplitude == 0.0f);
+}
+
+// The mix's road: the bumps played as they are given, a 160 Hz tone their size, fading once they stop coming; only
+// kBumpsHeld of them kept waiting; a surface's slow texture as pulses on the same tone, a quick one a tone of its own.
+TEST(feel_vibration_mix_road) {
+    feel::VibrationMix m;
+    std::vector<float> b(100, 0.2f), out(400);
+    m.add_bumps(b.data(), 100, 500); // 0.2 s of them
+    m.render({}, 2000, out.data(), 360); // 0.18 s
+    CHECK(std::fabs(*std::max_element(out.begin() + 40, out.begin() + 360) - 0.2f) < 0.01f);
+    CHECK(band_level(std::vector<float>(out.begin(), out.begin() + 360), 160, 2000) > 0.05);
+    std::vector<float> after(400);
+    m.render({}, 2000, after.data(), 400); // past them: fading
+    CHECK(std::fabs(after.back()) < 0.01f);
+    feel::VibrationMix held;
+    std::vector<float> many(500, 0.1f);
+    held.add_bumps(many.data(), 500, 500); // a second's: only the last 0.1 s kept
+    std::vector<float> o(400);
+    held.render({}, 2000, o.data(), 400);
+    CHECK(std::fabs(o[100]) > 0.0f && std::fabs(o[399]) < 0.06f);
+    feel::MixTargets slow, quick;
+    slow.surface = 0.3f, slow.surface_hz = 20;
+    quick.surface = 0.3f, quick.surface_hz = 250;
+    const auto ps = mixed(slow), pq = mixed(quick);
+    CHECK(band_level(ps, 160, 2000) > 3 * band_level(ps, 250, 2000));
+    CHECK(band_level(pq, 250, 2000) > 3 * band_level(pq, 160, 2000));
+}

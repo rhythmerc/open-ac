@@ -28,6 +28,7 @@
 //                                                        (in frames of 1/hz s, as a screen or headset would)
 //            [--sound-out <wav>]                         and with it, the car's sounds heard from the driver's eyes
 //            [--sound-trace <csv>] [--levels engine=0,...]  and each event's gain each frame; the game's levels
+//            [--feel-trace <csv>]                        and each wheel each step: its surface, travel and slips
 //            [--cockpit]                                 start in the car (C: chase, in the car, free)
 //            [--weather 3_clear]                         the light and sky of content/weather/<name>
 //            [--time 10:00 | --sun-angle -48]            the time of day (8:00 to 18:00), or race.ini's SUN_ANGLE
@@ -42,7 +43,8 @@
 //            controllers: on, 1, 20), --no-steer-push, --steer-push 0..1 (the steering's force felt through them:
 //            on, 0.35), --steer-push-hz 55..200 (its frequency, 80), --other-hand 0..1 (their share on the hand
 //            away from the turn, 0.5), --no-tire-cues, --lockup-cue, --spin-cue, --slide-cue 0..1 (the tires at
-//            their limits felt through them: on, 0.5 each),
+//            their limits felt through them: on, 0.5 each), --no-road-feel, --bump-cue, --surface-cue 0..1 (the road
+//            felt through them: on, 0.5 each),
 //            the headset's options
 //   --no-shadows                                         the sun casts no shadows (track scene and headset)
 //   --reflection-size n                                  the reflection map's side (default 128; 0: the sky alone)
@@ -222,9 +224,10 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
                                          "--sun-angle", "--lighting", "--refresh", "--eye-scale", "--wheel-degrees",
                                          "--warp-margin", "--warp-reach", "--lock-strength", "--lock-warning",
                                          "--steer-push", "--steer-push-hz", "--other-hand", "--lockup-cue",
-                                         "--spin-cue", "--slide-cue"};
+                                         "--spin-cue", "--slide-cue", "--bump-cue", "--surface-cue"};
     static const char* const flags[] = {"--space-warp", "--no-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo",
-                                        "--warp-edges", "--no-lock-cue", "--no-steer-push", "--no-tire-cues"};
+                                        "--warp-edges", "--no-lock-cue", "--no-steer-push", "--no-tire-cues",
+                                        "--no-road-feel"};
     std::vector<std::string> out;
     for (size_t i = 0; i < lines.size(); ++i) {
         if (std::find(std::begin(valued), std::end(valued), lines[i]) != std::end(valued)) {
@@ -277,6 +280,11 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
     add("--spin-cue", lock);
     std::snprintf(lock, sizeof lock, "%g", double(h.slide_cue));
     add("--slide-cue", lock);
+    if (!h.road_feel) out.push_back("--no-road-feel");
+    std::snprintf(lock, sizeof lock, "%g", double(h.bump_cue));
+    add("--bump-cue", lock);
+    std::snprintf(lock, sizeof lock, "%g", double(h.surface_cue));
+    add("--surface-cue", lock);
     std::string text;
     for (const std::string& l : out) text += l + "\n";
     // A new file put in its place: args.txt pushed over adb is the shell's, not to be written by the app, but the
@@ -519,6 +527,7 @@ int main(int argc, char** argv) {
         else if (a == "--follow" && i + 1 < argc) scene.follow = float(std::atof(argv[++i]));
         else if (a == "--sound-out" && i + 1 < argc) scene.sound_out = argv[++i];
         else if (a == "--sound-trace" && i + 1 < argc) scene.sound_trace = argv[++i];
+        else if (a == "--feel-trace" && i + 1 < argc) scene.feel_trace = argv[++i];
         else if (a == "--frame-rate" && i + 1 < argc) scene.frame_rate = std::atof(argv[++i]);
         else if (a == "--cam" && i + 1 < argc) scene.camera = vec3(argv[++i]);
         else if (a == "--look" && i + 1 < argc) scene.look_at = vec3(argv[++i]);
@@ -539,6 +548,9 @@ int main(int argc, char** argv) {
         else if (a == "--lock-warning" && i + 1 < argc) headset.lock_warning = std::clamp(float(std::atof(argv[++i])), 0.0f, 60.0f);
         else if (a == "--no-steer-push") headset.steer_push = false;
         else if (a == "--no-tire-cues") headset.tire_cues = false;
+        else if (a == "--no-road-feel") headset.road_feel = false;
+        else if (a == "--bump-cue" && i + 1 < argc) headset.bump_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
+        else if (a == "--surface-cue" && i + 1 < argc) headset.surface_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--lockup-cue" && i + 1 < argc) headset.lockup_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--spin-cue" && i + 1 < argc) headset.spin_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--slide-cue" && i + 1 < argc) headset.slide_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);

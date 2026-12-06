@@ -442,7 +442,9 @@ holds `weather.ini` and `colorCurves.ini` (`read_weather`, `weather_light`: `src
   physical at once. Walls are not drawn.
 - ❓ The sound and feel keys (community documentation only, unchecked): `SIN_HEIGHT` a bump's height in meters and
   `SIN_LENGTH` its spacing (sources disagree whether as a length or as waves a meter); `FF_EFFECT`, `VIBRATION_GAIN`
-  and `VIBRATION_LENGTH` undocumented (`VIBRATION_LENGTH` 0.3 to 1.5 on the Nordschleife's and the game's own).
+  and `VIBRATION_LENGTH` undocumented. `VIBRATION_GAIN` 0.1 to 1 and `VIBRATION_LENGTH` 0.05 to 3 where set, on kerbs,
+  drains, grilles, rough concrete and grass (the game's KERB 1 and 1.5; Monza's GRILL 0.1 and 0.05; the
+  Nordschleife's CNC-KRS 0.8 and 3); open-ac reads them as a size and a spacing in meters (docs/FEEL.md, the road).
 
 ## Force feedback
 

@@ -23,6 +23,9 @@ struct Surface {
     bool valid_track = true, pitlane = false;
     bool wall = false;
     std::string sound; // its WAV without the extension ("grass"): the common bank's event:/surfaces/<sound>; none empty
+    // Its vibration (VIBRATION_GAIN, VIBRATION_LENGTH; docs/formats/assetto_corsa.md): a size, and taken as the
+    // spacing in meters of what the tires run over (0: none).
+    float vibration_gain = 0, vibration_length = 0;
 };
 
 // The [SURFACE_n] sections of a surfaces.ini; a key already in `into` is replaced.

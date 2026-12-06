@@ -43,6 +43,7 @@ struct SceneOptions {
     double report = 0;              // > 0: drive this many seconds without a window, printing the car's state
     std::string sound_out;          // with report: the car's sounds, heard from the driver's eyes, into this WAV file
     std::string sound_trace;        // and each event's gain each frame into this CSV file (sound::CarSound::trace)
+    std::string feel_trace;         // and the wheels each step into this CSV file: what the feel is made from
     double frame_rate = 0;          // > 0: the report's drive stepped and heard at this many frames a second, as a
                                     // screen or headset would (the physics' whole steps within each); 0: each step
     std::string sound_levels;       // and the game's levels for it ("engine=0,tyres=0": sound::CarSound::set_level)

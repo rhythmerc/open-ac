@@ -9,6 +9,7 @@
 // the game's fonts (digital_instruments.ini, content/fonts); those under STEER_HR turn with the wheel. The driver's
 // eyes are car.ini's [GRAPHICS] DRIVEREYES, in the model's frame. Its mirrors are the meshes data/mirrors.ini names.
 
+#include "openac/feel/road.h"
 #include "openac/formats/ac/track.h"
 #include "openac/render/forward.h"
 #include "openac/sim/car_sim.h"
@@ -22,6 +23,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace gt3r::render {
@@ -97,6 +99,11 @@ public:
     sound::CarSound* car_sound() { return sound_.get(); } // null before start_sound()
     // How far along the AI line the car is, m (DriveOptions::follow and glide); negative without one.
     float along_line() const { return line_ ? along_ : -1.0f; }
+    // Each physics step's front wheels (the road's feel), kept from keep_wheel_steps(true) until taken (at most a
+    // second's: the oldest let go).
+    void keep_wheel_steps(bool on) { keep_steps_ = on, wheel_steps_.clear(); }
+    bool keeping_wheel_steps() const { return keep_steps_; }
+    std::vector<feel::WheelStep> take_wheel_steps() { return std::exchange(wheel_steps_, {}); }
     void stop_sound(); // the device closed (before SDL's audio goes); start_sound() opens it again
 
     const std::vector<render::ForwardRenderer::Item>& items() const { return items_; }
@@ -157,6 +164,8 @@ private:
     std::optional<ac::AiLine> line_; // DriveOptions::glide: the line, the speed (m/s) and how far along it the car is
     float glide_ = 0, along_ = 0;
     float follow_ = 0; // DriveOptions::follow, m/s
+    bool keep_steps_ = false;
+    std::vector<feel::WheelStep> wheel_steps_;
     sim::Controls follow_line() const; // the inputs that keep the car on line_ (along_ updated by advance)
     std::string car_folder_;
     std::chrono::steady_clock::time_point sound_clock_;

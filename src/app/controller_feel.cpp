@@ -14,7 +14,8 @@ namespace openac::app {
 
 void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, const openac::sim::CarState* car,
                             bool lock_on, bool push_on, bool tires_on, const feel::WheelLockSettings& s,
-                            const feel::SteeringPushSettings& push, const feel::TireCueSettings& tire_settings) {
+                            const feel::SteeringPushSettings& push, const feel::TireCueSettings& tire_settings,
+                            const Road& road) {
     using Session = gt3r::xr::Session;
     const double now = double(SDL_GetTicksNS()) / 1e9;
     const double dt = last_ > 0 ? std::min(now - last_, 0.1) : 0.0;
@@ -32,6 +33,20 @@ void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, 
         }
         tires = feel::tire_cues(in, sim::length(car->velocity), tire_settings);
     }
+    // The road: each step's bumps (the filters run whether felt or not, so they are settled when felt), and the
+    // surfaces' textures.
+    float bumps_most[2] = {};
+    feel::SurfaceFeel surface[2];
+    for (int h = 0; h < 2; ++h) {
+        bump_amplitudes_[h].clear();
+        for (const feel::WheelStep& w : road.steps) {
+            const float size = bumps_[h].step(w.travel_speed[h], w.contact[h], road.step_rate);
+            const float a = road.on && car ? feel::bumps_amplitude(size, road.settings) : 0.0f;
+            bump_amplitudes_[h].push_back(a), bumps_most[h] = std::max(bumps_most[h], a);
+        }
+        if (road.on && car)
+            surface[h] = feel::surface_feel(road.surface_gain[h], road.surface_length[h], sim::length(car->velocity), road.settings);
+    }
     for (int h = 0; h < 2; ++h) {
         if (!asked_[h]) parametric_[h] = session.haptic_parametric_properties(h), asked_[h] = true;
         const Session::HapticParametric& pp = parametric_[h];
@@ -47,12 +62,16 @@ void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, 
             feel::MixTargets t;
             t.push = f.amplitude[h] * kWaveformOfParametric, t.push_hz = f.hz > 0 ? f.hz : s.hz;
             t.lockup = tires.lockup[h], t.spin = tires.spin[h], t.spin_rate = tires.spin_rate[h], t.slide = tires.slide[h];
-            if (t.push > 0 || t.lockup > 0 || t.spin > 0 || t.slide > 0) active_until_[h] = now + 0.2;
+            t.surface = surface[h].amplitude, t.surface_hz = surface[h].hz;
+            // (The bumps felt from the felt floor, 0.03: the road's smallest ripples are no reason to keep sending.)
+            if (t.push > 0 || t.lockup > 0 || t.spin > 0 || t.slide > 0 || t.surface > 0 || bumps_most[h] >= 0.03f)
+                active_until_[h] = now + 0.2;
             if (now >= active_until_[h]) {
                 // Quiet a while (the mix faded to nothing first): nothing sent, and the next cue starts afresh.
                 mix_[h].reset(), queued_to_[h] = 0;
                 continue;
             }
+            mix_[h].add_bumps(bump_amplitudes_[h].data(), int(bump_amplitudes_[h].size()), road.step_rate);
             if (now < hold_until_[h]) continue;
             // Topped up to kAhead past now; started again (in place of what plays) when nothing is queued.
             const bool fresh = queued_to_[h] <= now;
@@ -102,7 +121,7 @@ void ControllerFeel::stop(gt3r::xr::Session& session) {
     for (int h = 0; h < 2; ++h) {
         if (stream_[h].running() || plain_on_[h] || queued_to_[h] > 0) session.stop_vibration(h);
         stream_[h].reset(), plain_on_[h] = false;
-        mix_[h].reset(), queued_to_[h] = hold_until_[h] = active_until_[h] = 0;
+        mix_[h].reset(), bumps_[h] = {}, queued_to_[h] = hold_until_[h] = active_until_[h] = 0;
     }
     lock_ = {};
 }

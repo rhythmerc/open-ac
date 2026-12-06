@@ -59,6 +59,18 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    slips over the peak's and the share of the time each cue is felt: the Abarth 500 driven by itself on the
    Nordschleife, wheelspin at the start 1.9% of the time and nothing else.
    Felt: all three at the first strengths (the KTM X-Bow, quick to lose grip, shows them most).
+   **The road** (in progress; `feel/road.h`, the panel's Road), each front wheel's on its side's hand, both on a
+   160 Hz tone. Bumps: the wheel's suspension speed each physics step, under 10 Hz taken away (the body's own
+   movement), its size (rising in 3 ms, falling over 15) as the tone's, at most 0.6 and half that at 0.5 m/s; kept
+   as the steps come and played as they come (`Drive::take_wheel_steps`), so a kerb's ridges are felt one by one.
+   Surfaces: the track's vibration for the surface under the wheel (`VIBRATION_GAIN`, `VIBRATION_LENGTH`, taken as a
+   size and a spacing in meters) at the car's speed over the spacing: pulses on the tone up to 50 a second, a tone of
+   that pace above (to 300 Hz); at most 0.4 times the gain. Each with its strength (0.5).
+   The tracks' kerbs, from the physics (`--feel-trace`: each step's wheels): Magione's raised kerbs (`CURB`) are
+   shaped in the track, their ridges moving the wheel 19 to 50 times a second, the quick movement about 29 dB over
+   the tarmac's (1 m/s against 0.035); its flat kerbs (`KERB`) are smooth, their vibration keys the only sign of them.
+   Driven by itself on Magione (the Abarth 500), the bumps at 0.17 on the raised kerbs and felt there all the time,
+   at 0.02 on the tarmac (felt 1 to 17% of the time, by kind of tarmac).
 6. Later, and only if the rest leaves a gap: a wheel in the car that lags the hands against the force (felt as
    resistance). The wheel following the hands one to one is the best visual feedback the hands have; this changes it.
 

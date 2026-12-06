@@ -73,8 +73,9 @@ TEST(sim_car_spec_reads_the_files) {
 TEST(sim_surfaces_and_casts) {
     std::vector<Surface> s;
     read_surfaces("[SURFACE_0]\nKEY=ROAD\nFRICTION=1\n[SURFACE_1]\nKEY=GRASS\nFRICTION=0.6\nIS_VALID_TRACK=0\n", s);
-    read_surfaces("[SURFACE_0]\nKEY=ROADB\nFRICTION=0.95\n[SURFACE_1]\nKEY=GRASS\nFRICTION=0.5\n", s);
-    CHECK(s.size() == 3);
+    read_surfaces("[SURFACE_0]\nKEY=ROADB\nFRICTION=0.95\n[SURFACE_1]\nKEY=GRASS\nFRICTION=0.5\n"
+                  "[SURFACE_2]\nKEY=KERB\nVIBRATION_GAIN=1.0\nVIBRATION_LENGTH=1.5\n", s);
+    CHECK(s.size() == 4 && s[3].vibration_gain == 1.0f && s[3].vibration_length == 1.5f && s[0].vibration_gain == 0.0f);
     TrackCollision t(s);
     CHECK(t.surface_of_name("1ROAD") >= 0 && t.surface(t.surface_of_name("1ROAD")).key == "ROAD");
     CHECK(t.surface(t.surface_of_name("12ROADB005")).key == "ROADB"); // the longest key that fits

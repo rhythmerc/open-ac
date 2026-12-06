@@ -1,7 +1,7 @@
 #pragma once
 // What the hands feel through the controllers while driving (docs/FEEL.md): the wheel's lock (feel::WheelLockCue)
 // and the steering's force pushing back (feel::steering_push), the stronger of the two on each hand, and the tires at
-// their limits (feel::tire_cues).
+// their limits (feel::tire_cues) and the road (feel/road.h: the front wheels' bumps and the surfaces' textures).
 // Where the controller takes waveforms: each hand's cues drawn together (feel::VibrationMix) and queued kAhead ahead
 // of what plays; a click (the lock's) as the runtime's parametric click, the waveform held back kClickHold for it (the
 // controller plays one event at a time) and started again after. Else the push and the lock alone, as one parametric
@@ -11,6 +11,7 @@
 #if GT3R_XR
 
 #include "openac/feel/parametric_stream.h"
+#include "openac/feel/road.h"
 #include "openac/feel/steering_push.h"
 #include "openac/feel/tire_cues.h"
 #include "openac/feel/vibration_mix.h"
@@ -30,11 +31,21 @@ public:
     // quarters as strong parametric): the push's and the lock's settings were set by feel as parametric.
     static constexpr float kWaveformOfParametric = 0.73f;
 
+    // The road's, each frame: the physics steps since the last (Drive::take_wheel_steps), the surface under each front
+    // wheel (its vibration's size and spacing: sim::Surface), and whether it is felt.
+    struct Road {
+        std::vector<feel::WheelStep> steps;
+        double step_rate = 500;
+        float surface_gain[2] = {}, surface_length[2] = {};
+        feel::RoadSettings settings;
+        bool on = false;
+    };
+
     // Each frame: the hands' turn and half the wheel's turn (degrees), the car (null: none). `lock_on`, `push_on`,
     // `tires_on`: the hands on the motion wheel, driving, and each cue chosen.
     void update(gt3r::xr::Session& session, float turn, float lock, const openac::sim::CarState* car, bool lock_on,
                 bool push_on, bool tires_on, const feel::WheelLockSettings& s, const feel::SteeringPushSettings& push,
-                const feel::TireCueSettings& tires);
+                const feel::TireCueSettings& tires, const Road& road);
     // Everything stopped (the vibration test takes the controllers; the panel opens).
     void stop(gt3r::xr::Session& session);
 
@@ -48,6 +59,8 @@ private:
     // The waveform's: each hand's mix, when what it has been given runs to (s, SDL's clock; 0: nothing queued), until
     // when it waits for a click, when it last had something to play.
     feel::VibrationMix mix_[2];
+    feel::Bumps bumps_[2];
+    std::vector<float> bump_amplitudes_[2];
     double queued_to_[2] = {}, hold_until_[2] = {}, active_until_[2] = {};
     std::vector<float> buffer_;
 };

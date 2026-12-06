@@ -329,6 +329,15 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             cue("Rear sliding", "##slide", &live.slide_cue, "A high rough texture as a rear tire slides past its grip");
             ImGui::Unindent();
             ImGui::EndDisabled();
+            ImGui::Checkbox("Road", &live.road_feel);
+            ImGui::SetItemTooltip("The controllers carry the road under each front wheel: bumps and kerbs, and the "
+                                  "texture of rough surfaces");
+            ImGui::BeginDisabled(!live.road_feel);
+            ImGui::Indent();
+            cue("Bumps", "##bumps", &live.bump_cue, "Each front wheel's quick movements: bumps and raised kerbs");
+            cue("Surfaces", "##surfaces", &live.surface_cue, "The track's own texture for kerbs, drains and rough ground");
+            ImGui::Unindent();
+            ImGui::EndDisabled();
             ImGui::BeginDisabled(!live.lock_cue && !live.steer_push);
             ImGui::TextUnformatted("Other hand");
             ImGui::SetNextItemWidth(-1);
