@@ -53,7 +53,10 @@ ours and is listed under "Our choices", to be compared with the game through the
   While the clutch holds, the engine and the driven wheels are solved together; past `MAX_TORQUE` × engagement it
   slips and passes that torque. The automatic clutch engages between `MIN_RPM` and `MAX_RPM`, out while a shift
   lasts. The automatic gearbox shifts up past `UP` and down under `DOWN` (by the car's speed through the gear) and
-  goes to first when the throttle opens, to reverse when asked and slow.
+  goes to first when the throttle opens, to reverse when asked and slow. With it, the car is held at rest: slower
+  than 0.5 m/s with the throttle up (under 0.05), the brakes are on in full, so it stays where it stops or is placed
+  on a slope until the throttle opens. Held, it still creeps on a steep slope (about 2 cm/s on 12%; 0.1 m a minute at
+  the Nürburgring GP's start): a locked tire's force grows from nothing with its slide, without grip at a standstill.
 - **Steering**: the front wheels turn by the input × `STEER_LOCK` / `STEER_RATIO` (a stick's or the keys' input through
   the assist, docs/DRIVING.md).
 - **Steering's force** (felt, not acting on the car: docs/FEEL.md): each front tire's lateral force at its trail

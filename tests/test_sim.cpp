@@ -111,6 +111,49 @@ TEST(sim_car_settles) {
     CHECK(s.wheels[0].load > s.wheels[2].load); // 60% on the front
 }
 
+namespace {
+// A plane rising ahead (+z) by `grade` (rise over run), with one surface: for tests.
+class SlopeGround : public Ground {
+public:
+    explicit SlopeGround(double grade) : grade_(grade) {}
+    std::optional<RayHit> cast(const V3& o, const V3& d, double max) const override {
+        // y = grade × z: the normal (0, 1, -grade), normalized.
+        const V3 n = V3{0, 1, -grade_} / std::sqrt(1 + grade_ * grade_);
+        const double dn = dot(d, n);
+        if (std::fabs(dn) < 1e-12) return std::nullopt;
+        const double t = -dot(o - V3{0, 0, 0}, n) / dn;
+        if (t < 0 || t > max) return std::nullopt;
+        return RayHit{t, o + d * t, dot(o, n) >= 0 ? n : -n, 0};
+    }
+    const Surface& surface(int) const override { return s_; }
+
+private:
+    double grade_;
+    Surface s_{"ROAD"};
+};
+} // namespace
+
+// Placed facing up a 12% slope with nothing pressed (in neutral), the car is held (the automatic's hold); with the
+// throttle it drives away up the slope; without the hold (shifting by hand) it rolls back.
+TEST(sim_car_held_at_rest_on_a_slope) {
+    const SlopeGround ground(0.12);
+    CarSim car(small_car(), ground);
+    car.place({0, 0, 0}, {0, 0, 1});
+    run(car, {}, 4);
+    // (A creep of about 2 cm/s: a locked tire's force grows with its slide from nothing, no grip at a standstill.)
+    CHECK(car.speed() < 0.05 && std::fabs(car.state().position.z) < 0.25);
+    Controls go;
+    go.throttle = 0.6;
+    run(car, go, 4);
+    CHECK(car.forward_speed() > 3 && car.state().position.z > 3);
+    CarSim free(small_car(), ground);
+    free.place({0, 0, 0}, {0, 0, 1});
+    Controls by_hand;
+    by_hand.auto_shift = false;
+    run(free, by_hand, 4);
+    CHECK(free.forward_speed() < -1);
+}
+
 TEST(sim_car_launches_and_shifts) {
     const FlatGround ground;
     CarSim car(small_car(), ground);

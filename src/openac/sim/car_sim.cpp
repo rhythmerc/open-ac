@@ -360,7 +360,8 @@ void CarSim::step(const Controls& c) {
         for (size_t i = 0; i < 4; ++i) omega[i] = wheel_free(i, ratio * share[i] * t_clutch);
     }
     // Brakes and rolling resistance: friction toward a stop, never past it.
-    const double brake = std::clamp(c.brake, 0.0, 1.0), hand = std::clamp(c.handbrake, 0.0, 1.0);
+    const bool hold = c.auto_shift && c.throttle < 0.05 && length(s_.velocity) < kHoldSpeed;
+    const double brake = hold ? 1.0 : std::clamp(c.brake, 0.0, 1.0), hand = std::clamp(c.handbrake, 0.0, 1.0);
     for (size_t i = 0; i < 4; ++i) {
         const TyreSpec& t = corners_[i].axle->tyre;
         double friction = spec_.brake_max_torque * brake * (i < 2 ? spec_.brake_front_share : 1 - spec_.brake_front_share) / 2;
