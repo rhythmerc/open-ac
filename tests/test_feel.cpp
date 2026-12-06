@@ -240,6 +240,8 @@ TEST(feel_road) {
     CHECK(feel::bumps_amplitude(100, r) < r.bumps * r.bumps_most);
     const feel::SurfaceFeel kerb = feel::surface_feel(1, 1.5f, 30, r);
     CHECK(std::fabs(kerb.hz - 20) < 1e-4f && std::fabs(kerb.amplitude - r.surfaces * r.surfaces_most) < 1e-6f);
+    CHECK(std::fabs(feel::surface_feel(0.25f, 1.5f, 30, r).amplitude - 0.5f * r.surfaces * r.surfaces_most) < 1e-6f);
+    CHECK(feel::bumps_amplitude(0.035f, r) < 0.01f); // the tarmac's ripple
     CHECK(feel::surface_feel(0, 1.5f, 30, r).amplitude == 0.0f && feel::surface_feel(1, 0, 30, r).amplitude == 0.0f);
     CHECK(feel::surface_feel(1, 1.5f, 0.5, r).amplitude == 0.0f);
 }

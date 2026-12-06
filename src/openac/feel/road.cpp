@@ -23,14 +23,15 @@ float Bumps::step(double v, bool contact, double rate) {
 
 float bumps_amplitude(float size, const RoadSettings& s) {
     if (size <= 0) return 0;
-    return std::clamp(s.bumps, 0.0f, 1.0f) * s.bumps_most * size / (size + std::max(s.bumps_knee, 1e-3f));
+    const float k = std::max(s.bumps_knee, 1e-3f);
+    return std::clamp(s.bumps, 0.0f, 1.0f) * s.bumps_most * size * size / (size * size + k * k);
 }
 
 SurfaceFeel surface_feel(float gain, float length, double speed, const RoadSettings& s) {
     SurfaceFeel f;
     if (gain <= 0 || length <= 0) return f;
     const double moving = std::clamp((speed - s.speed_least) / std::max(1e-3f, s.speed_full - s.speed_least), 0.0, 1.0);
-    f.amplitude = float(moving) * std::clamp(s.surfaces, 0.0f, 1.0f) * s.surfaces_most * std::min(gain, 1.0f);
+    f.amplitude = float(moving) * std::clamp(s.surfaces, 0.0f, 1.0f) * s.surfaces_most * std::sqrt(std::min(gain, 1.0f));
     f.hz = float(std::max(speed, 0.0) / length);
     if (f.amplitude <= 0) f.hz = 0;
     return f;

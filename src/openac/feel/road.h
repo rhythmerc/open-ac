@@ -10,9 +10,11 @@ namespace openac::feel {
 
 struct RoadSettings {
     float bumps = 0.5f, surfaces = 0.5f; // strengths 0..1
-    float bumps_most = 0.6f;  // the bumps' amplitude at full strength and the largest
-    float bumps_knee = 0.5f;  // m/s of the wheel's quick movement for half the most (smaller felt in proportion)
-    float surfaces_most = 0.4f;
+    float bumps_most = 0.8f;  // the bumps' amplitude at full strength and the largest
+    // m/s of the wheel's quick movement for half the most; smaller ones fall away as the square of their size (the
+    // road's ripples stay under the felt floor, a kerb's ridges come through).
+    float bumps_knee = 0.4f;
+    float surfaces_most = 0.5f; // at a surface's vibration gain 1 (as its square root: kerbs set 0.2 are felt)
     float speed_least = 1, speed_full = 4; // m/s: the surface's texture nothing slower, all from here
 };
 
@@ -36,7 +38,7 @@ private:
     float size_ = 0;
 };
 
-// The bumps' amplitude for a size, at the settings' strength.
+// The bumps' amplitude for a size, at the settings' strength: most × size² / (size² + knee²).
 float bumps_amplitude(float size, const RoadSettings& s);
 
 // A surface's texture at the car's `speed` (m/s): its amplitude and its pace (Hz: pulses up to kPulsesUpTo a second,
