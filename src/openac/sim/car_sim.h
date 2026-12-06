@@ -17,7 +17,7 @@ struct Controls {
     double clutch = 0;              // 0..1: the pedal down
     double handbrake = 0;
     int shift = 0;                  // +1 up, -1 down (for one step); with auto_shift, ignored
-    bool auto_shift = true;         // and held at rest: CarSim::kHoldSpeed
+    bool auto_shift = true;
     bool reverse = false;           // with auto_shift: reverse when slow, forward gears when let go
     bool horn = false;              // held (heard, not felt: the car's sound reads it)
 };
@@ -69,13 +69,15 @@ struct CarState {
 class CarSim {
 public:
     static constexpr double kStep = 1.0 / 500;
-    // With Controls::auto_shift, the car held at rest (an automatic's hold): slower than this (m/s) with the throttle
-    // up (under 0.05), the brakes on in full, so it stays where it stops (or is placed) on a slope; the throttle lets
-    // it go.
-    static constexpr double kHoldSpeed = 0.5;
+    // At rest, the car is held: its level speed under kPinSpeed (m/s) with the engine not driving the wheels (no gear, the
+    // clutch out, or the throttle under 0.05), its level speed and its turn about the vertical die with a time
+    // constant of kPinTime (s), by a force at most its weight. On a slope it creeps downhill at the slope's pull × that
+    // time (8 mm/s on 20%); the engine's drive or a hit lets it go.
+    static constexpr double kPinSpeed = 0.1, kPinTime = 0.004;
     CarSim(CarSpec spec, const Ground& ground);
 
-    // At rest over `ground_point` facing `forward` (its level part), on its wheels' design heights.
+    // At rest over `ground_point` facing `forward` (its level part), on its wheels' design heights, tilted to the
+    // ground's slope there.
     void place(const V3& ground_point, const V3& forward);
     void step(const Controls& controls);
 

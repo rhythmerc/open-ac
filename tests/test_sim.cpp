@@ -133,25 +133,33 @@ private:
 };
 } // namespace
 
-// Placed facing up a 12% slope with nothing pressed (in neutral), the car is held (the automatic's hold); with the
-// throttle it drives away up the slope; without the hold (shifting by hand) it rolls back.
+// Placed facing up a 20% slope with nothing pressed, the car is held, creeping back at the slope's pull × kPinTime
+// (8 mm/s); full throttle in neutral (shifting by hand) does not move it; with the throttle in gear it drives away up
+// the slope, and let go it rolls to a stop and is held there.
 TEST(sim_car_held_at_rest_on_a_slope) {
-    const SlopeGround ground(0.12);
+    const double grade = 0.2, pull = 9.81 * grade / std::sqrt(1 + grade * grade);
+    const SlopeGround ground(grade);
     CarSim car(small_car(), ground);
     car.place({0, 0, 0}, {0, 0, 1});
+    run(car, {}, 2);
+    const double z0 = car.state().position.z;
     run(car, {}, 4);
-    // (A creep of about 2 cm/s: a locked tire's force grows with its slide from nothing, no grip at a standstill.)
-    CHECK(car.speed() < 0.05 && std::fabs(car.state().position.z) < 0.25);
+    const double creep = (z0 - car.state().position.z) / 4;
+    std::printf("  creep on 20%%: %.1f mm/s (pull x kPinTime %.1f)\n", creep * 1000, pull * CarSim::kPinTime * 1000);
+    CHECK(creep > 0 && std::fabs(creep - pull * CarSim::kPinTime) < 0.003);
+    Controls neutral;
+    neutral.auto_shift = false, neutral.throttle = 1;
+    run(car, neutral, 2);
+    CHECK(car.state().position.z > z0 - 0.1);
     Controls go;
     go.throttle = 0.6;
-    run(car, go, 4);
-    CHECK(car.forward_speed() > 3 && car.state().position.z > 3);
-    CarSim free(small_car(), ground);
-    free.place({0, 0, 0}, {0, 0, 1});
-    Controls by_hand;
-    by_hand.auto_shift = false;
-    run(free, by_hand, 4);
-    CHECK(free.forward_speed() < -1);
+    run(car, go, 3);
+    CHECK(car.forward_speed() > 2 && car.state().position.z > 2);
+    run(car, {}, 4);
+    const double stopped = car.state().position.z;
+    run(car, {}, 3);
+    std::printf("  stopped at %.2f m, 3 s later %.3f m back\n", stopped, stopped - car.state().position.z);
+    CHECK(stopped - car.state().position.z < 0.05);
 }
 
 TEST(sim_car_launches_and_shifts) {

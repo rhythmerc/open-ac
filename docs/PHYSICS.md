@@ -53,10 +53,17 @@ ours and is listed under "Our choices", to be compared with the game through the
   While the clutch holds, the engine and the driven wheels are solved together; past `MAX_TORQUE` × engagement it
   slips and passes that torque. The automatic clutch engages between `MIN_RPM` and `MAX_RPM`, out while a shift
   lasts. The automatic gearbox shifts up past `UP` and down under `DOWN` (by the car's speed through the gear) and
-  goes to first when the throttle opens, to reverse when asked and slow. With it, the car is held at rest: slower
-  than 0.5 m/s with the throttle up (under 0.05), the brakes are on in full, so it stays where it stops or is placed
-  on a slope until the throttle opens. Held, it still creeps on a steep slope (about 2 cm/s on 12%; 0.1 m a minute at
-  the Nürburgring GP's start): a locked tire's force grows from nothing with its slide, without grip at a standstill.
+  goes to first when the throttle opens, to reverse when asked and slow.
+- **Held at rest**: with its level speed under 0.1 m/s and the engine not driving the wheels (no gear, the clutch out,
+  or the throttle under 0.05), the car is held: each step its level speed and its turn about the vertical shrink with
+  a time constant of 4 ms, by a force at most its weight. On a slope it creeps downhill at the slope's pull × 4 ms
+  (8 mm/s on 20%). It holds the same when placed and when stopped on the way; the engine's drive or a hit (more than
+  its weight) moves it. A car is placed tilted to the ground under it, so it starts at rest on a slope.
+  - ✔ Assetto Corsa holds its cars so (Abarth 500, automatic shifting and clutch, its telemetry): on the test ground's
+    20% hill (`tools/make-test-track.py`, docs/TESTGROUND.md) the car creeps 7.5 mm/s at rest without the brake, and
+    on 30% 11 mm/s, the same whether just placed or stopped after driving up in first; at the Nürburgring GP's start
+    (0.6%) it stays within 0.1 mm/s. Full throttle in neutral leaves it held; the brake pressed (before the session
+    starts) creeps a little less (6 and 9 mm/s).
 - **Steering**: the front wheels turn by the input × `STEER_LOCK` / `STEER_RATIO` (a stick's or the keys' input through
   the assist, docs/DRIVING.md).
 - **Steering's force** (felt, not acting on the car: docs/FEEL.md): each front tire's lateral force at its trail

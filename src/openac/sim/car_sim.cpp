@@ -89,7 +89,15 @@ void CarSim::place(const V3& ground_point, const V3& forward) {
     f = length(f) > 1e-6 ? normalize(f) : V3{0, 0, 1};
     s_ = CarState{};
     s_.rotation = Quat::axis_angle({0, 1, 0}, std::atan2(f.x, f.z));
-    s_.position = ground_point + V3{0, rest_height(), 0};
+    // Tilted onto the ground there (its slope, when it is no steeper than 60 degrees), the car's up its normal.
+    V3 up{0, 1, 0}, at = ground_point;
+    if (const auto hit = ground_.cast(ground_point + V3{0, 2, 0}, {0, -1, 0}, 4); hit && hit->normal.y > 0.5) {
+        at = hit->point;
+        const V3 axis = cross(up, hit->normal);
+        if (length(axis) > 1e-9) s_.rotation = Quat::axis_angle(axis, std::acos(std::clamp(hit->normal.y, -1.0, 1.0))) * s_.rotation;
+        up = hit->normal;
+    }
+    s_.position = at + up * rest_height();
     s_.engine_omega = rad(spec_.idle_rpm * 6);
     shift_wait_ = 0;
 }
@@ -360,8 +368,7 @@ void CarSim::step(const Controls& c) {
         for (size_t i = 0; i < 4; ++i) omega[i] = wheel_free(i, ratio * share[i] * t_clutch);
     }
     // Brakes and rolling resistance: friction toward a stop, never past it.
-    const bool hold = c.auto_shift && c.throttle < 0.05 && length(s_.velocity) < kHoldSpeed;
-    const double brake = hold ? 1.0 : std::clamp(c.brake, 0.0, 1.0), hand = std::clamp(c.handbrake, 0.0, 1.0);
+    const double brake = std::clamp(c.brake, 0.0, 1.0), hand = std::clamp(c.handbrake, 0.0, 1.0);
     for (size_t i = 0; i < 4; ++i) {
         const TyreSpec& t = corners_[i].axle->tyre;
         double friction = spec_.brake_max_torque * brake * (i < 2 ? spec_.brake_front_share : 1 - spec_.brake_front_share) / 2;
@@ -451,11 +458,21 @@ void CarSim::step(const Controls& c) {
         }
     }
 
-    // The body's motion.
+    // The body's motion, held at rest (kPinSpeed): the level speed and the turn about the vertical shrink implicitly,
+    // the change at most what the car's weight could make.
+    const bool pinned = std::hypot(s_.velocity.x, s_.velocity.z) < kPinSpeed && !(engage > 0 && c.throttle >= 0.05);
     s_.velocity += force * (dt / m);
+    if (pinned) {
+        const double keep = kPinTime / (kPinTime + dt), most = kGravity * dt;
+        V3 cut{s_.velocity.x * (1 - keep), 0, s_.velocity.z * (1 - keep)};
+        const double n = length(cut);
+        if (n > most) cut = cut * (most / n);
+        s_.velocity -= cut;
+    }
     const M3 Rt = R.transposed();
     const M3 iw = R * inertia_ * Rt, iw_inv = R * inertia_inv_ * Rt;
     s_.angular_velocity += iw_inv * (torque - cross(s_.angular_velocity, iw * s_.angular_velocity)) * dt;
+    if (pinned) s_.angular_velocity.y *= kPinTime / (kPinTime + dt);
     s_.position += s_.velocity * dt;
     s_.rotation = s_.rotation.integrated(s_.angular_velocity, dt);
     s_.time += dt;
