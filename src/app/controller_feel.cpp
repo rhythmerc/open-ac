@@ -15,7 +15,7 @@ namespace openac::app {
 void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, const openac::sim::CarState* car,
                             bool lock_on, bool push_on, bool tires_on, const feel::WheelLockSettings& s,
                             const feel::SteeringPushSettings& push, const feel::TireCueSettings& tire_settings,
-                            const Road& road) {
+                            const Road& road, const Impacts& impacts) {
     using Session = gt3r::xr::Session;
     const double now = double(SDL_GetTicksNS()) / 1e9;
     const double dt = last_ > 0 ? std::min(now - last_, 0.1) : 0.0;
@@ -47,24 +47,35 @@ void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, 
         if (road.on && car)
             surface[h] = feel::surface_feel(road.surface_gain[h], road.surface_length[h], sim::length(car->velocity), road.settings);
     }
+    // The body: a hit's click and thump, and its scrape.
+    const feel::HitFeel hit =
+        impacts.on && car ? feel::hit_feel(impacts.hit, impacts.hit_side, impacts.settings) : feel::HitFeel{};
+    const feel::ScrapeFeel scrape = impacts.on && car ? feel::scrape_feel(impacts.touching, impacts.scrape,
+                                                                         impacts.scrape_side, impacts.settings)
+                                                      : feel::ScrapeFeel{};
     for (int h = 0; h < 2; ++h) {
         if (!asked_[h]) parametric_[h] = session.haptic_parametric_properties(h), asked_[h] = true;
         const Session::HapticParametric& pp = parametric_[h];
         const float rate = session.haptic_rate(h);
         if (rate > 0) {
-            // The waveform: a click first (the waveform held back while it plays), then the cues.
-            if (f.click && pp.available) {
+            // The waveform: a click first (the lock's or a hit's, the stronger; the waveform held back while it
+            // plays), then the cues.
+            const bool hit_click = hit.click[h] > 0 && (!f.click || hit.click[h] > f.click_amplitude);
+            if ((f.click || hit_click) && pp.available) {
                 const Session::HapticPoint amplitude[2] = {{0, 0}, {0.05, 0}};
-                const Session::HapticClick click{0, f.click_amplitude, f.click_sharpness};
+                const Session::HapticClick click = hit_click ? Session::HapticClick{0, hit.click[h], kHitSharpness}
+                                                             : Session::HapticClick{0, f.click_amplitude, f.click_sharpness};
                 session.haptic_parametric(h, amplitude, 2, nullptr, 0, &click, 1, Session::HapticFrame::Whole);
                 hold_until_[h] = now + kClickHold, queued_to_[h] = 0;
             }
+            if (hit.thump[h] > 0) mix_[h].thump(hit.thump[h], hit.thump_seconds), active_until_[h] = now + hit.thump_seconds * 3 + 0.2;
             feel::MixTargets t;
             t.push = f.amplitude[h] * kWaveformOfParametric, t.push_hz = f.hz > 0 ? f.hz : s.hz;
             t.lockup = tires.lockup[h], t.spin = tires.spin[h], t.spin_rate = tires.spin_rate[h], t.slide = tires.slide[h];
             t.surface = surface[h].amplitude, t.surface_hz = surface[h].hz;
+            t.scrape = scrape.amplitude[h];
             // (The bumps felt from the felt floor, 0.03: the road's smallest ripples are no reason to keep sending.)
-            if (t.push > 0 || t.lockup > 0 || t.spin > 0 || t.slide > 0 || t.surface > 0 || bumps_most[h] >= 0.03f)
+            if (t.push > 0 || t.lockup > 0 || t.spin > 0 || t.slide > 0 || t.surface > 0 || t.scrape > 0 || bumps_most[h] >= 0.03f)
                 active_until_[h] = now + 0.2;
             if (now >= active_until_[h]) {
                 // Quiet a while (the mix faded to nothing first): nothing sent, and the next cue starts afresh.
@@ -85,8 +96,8 @@ void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, 
             continue;
         }
         if (!pp.available) {
-            // The plain vibration: renewed each frame while there is something to feel, the click a short full one.
-            if (f.click) session.vibrate(h, f.click_amplitude, 0, 0.03f);
+            // The plain vibration: renewed each frame while there is something to feel, a click a short full one.
+            if (f.click || hit.click[h] > 0) session.vibrate(h, std::max(f.click ? f.click_amplitude : 0.0f, hit.click[h]), 0, 0.03f);
             else if (f.amplitude[h] > 0) session.vibrate(h, f.amplitude[h], f.hz, 0.06f), plain_on_[h] = true;
             else if (plain_on_[h]) session.stop_vibration(h), plain_on_[h] = false;
             continue;
@@ -95,13 +106,16 @@ void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, 
         if (pp.ideal_frame > 0) timing.frame = pp.ideal_frame;
         if (pp.first_frame > 0) timing.first = pp.first_frame;
         const float lo = pp.min_hz > 0 ? pp.min_hz : 55, hi = pp.max_hz > lo ? pp.max_hz : 200;
-        const auto frame = stream_[h].update(now, f.amplitude[h], f.hz > 0 ? f.hz : s.hz, f.click, f.click_amplitude,
-                                             f.click_sharpness, timing, lo, hi);
+        // (A hit's click in the lock's place when stronger.)
+        const bool hit_click = hit.click[h] > 0 && (!f.click || hit.click[h] > f.click_amplitude);
+        const auto frame = stream_[h].update(now, f.amplitude[h], f.hz > 0 ? f.hz : s.hz, f.click || hit_click,
+                                             hit_click ? hit.click[h] : f.click_amplitude,
+                                             hit_click ? kHitSharpness : f.click_sharpness, timing, lo, hi);
         if (!frame) continue;
         // (The streams' starts and ends, to tell the runtime's own log apart: it warns of a stream run dry.)
         if (frame->type != feel::StreamFrame::Type::Middle)
             LOG_INFO("feel: %s stream %s, sent to %.1f ms", h ? "right" : "left",
-                     frame->type == feel::StreamFrame::Type::First ? (f.click ? "starts (click)" : "starts") : "ends",
+                     frame->type == feel::StreamFrame::Type::First ? (f.click || hit_click ? "starts (click)" : "starts") : "ends",
                      frame->piece.amplitude.back().seconds * 1000);
         std::vector<Session::HapticPoint> a, q;
         std::vector<Session::HapticClick> c;

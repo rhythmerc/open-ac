@@ -47,6 +47,8 @@ public:
         float lockup_cue = 0.5f, spin_cue = 0.5f, slide_cue = 0.5f;
         bool road_feel = true;    // the road felt through the controllers
         float bump_cue = 0.5f, surface_cue = 0.5f;
+        bool impacts = true;      // the body's hits and scrapes felt through the controllers
+        float hit_cue = 0.5f, scrape_cue = 0.5f;
         float other_hand = 0.5f;  // the cues' share on the hand away from the turn
         int refresh_hz = 0;       // the display's refresh (0: fixed)
         std::vector<float> refresh_rates;

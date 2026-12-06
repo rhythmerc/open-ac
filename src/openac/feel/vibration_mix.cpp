@@ -10,7 +10,7 @@ namespace openac::feel {
 namespace {
 
 constexpr double kTau = 6.283185307179586;
-constexpr double kLockupHz = 110, kSpinHz = 220, kSlideHz = 400, kRoadHz = 160;
+constexpr double kLockupHz = 110, kSpinHz = 220, kSlideHz = 400, kRoadHz = 160, kScrapeHz = 250, kThumpHz = 70;
 
 double wrap(double p) { return p - std::floor(p); }
 
@@ -32,7 +32,7 @@ float VibrationMix::next_random() {
 
 bool VibrationMix::quiet() const {
     return last_.push <= 0 && last_.lockup <= 0 && last_.spin <= 0 && last_.slide <= 0 && last_.surface <= 0 &&
-           bump_ <= 0 && bumps_at_ + 1 >= double(bumps_.size());
+           last_.scrape <= 0 && thump_ < 1e-3f && bump_ <= 0 && bumps_at_ + 1 >= double(bumps_.size());
 }
 
 void VibrationMix::add_bumps(const float* amplitude, int count, double rate) {
@@ -47,17 +47,24 @@ void VibrationMix::add_bumps(const float* amplitude, int count, double rate) {
     if (double(bumps_.size()) - bumps_at_ > most) bumps_at_ = double(bumps_.size()) - most;
 }
 
+void VibrationMix::thump(float amplitude, float seconds) {
+    if (!(amplitude > thump_) || !(seconds > 0)) return;
+    thump_ = amplitude, thump_fall_ = float(std::log(3.0) / seconds);
+}
+
 void VibrationMix::render(const MixTargets& to, double rate, float* out, int count) {
     if (count <= 0 || rate <= 0) return;
     const MixTargets from = last_;
     const double dt = 1 / rate;
     const float noise_k = float(1 - std::exp(-kTau * 30 * dt)); // the noise low-passed at 30 Hz
+    const float grit_k = float(1 - std::exp(-kTau * 120 * dt));  // the scrape's at 120 Hz
+    const float thump_k = float(std::exp(-double(thump_fall_) * dt));
     for (int i = 0; i < count; ++i) {
         const float u = float(i + 1) / float(count);
         const auto at = [&](float a, float b) { return a + (b - a) * u; };
         const float push = at(from.push, to.push), lockup = at(from.lockup, to.lockup), spin = at(from.spin, to.spin);
         const float slide = at(from.slide, to.slide), surface = at(from.surface, to.surface);
-        const float surface_hz = at(from.surface_hz, to.surface_hz);
+        const float surface_hz = at(from.surface_hz, to.surface_hz), scrape = at(from.scrape, to.scrape);
         // The bumps: between the two around where playing is; past the last, it fades (15 ms) until more come.
         const size_t b = size_t(bumps_at_);
         if (b + 1 < bumps_.size()) {
@@ -77,12 +84,18 @@ void VibrationMix::render(const MixTargets& to, double rate, float* out, int cou
         if (spin > 0) x += spin * (0.4f + 0.6f * pulse(pulse_phase_)) * float(std::sin(kTau * spin_phase_));
         noise_ += noise_k * (next_random() - noise_);
         if (slide > 0) x += slide * std::min(0.4f + 2.5f * std::fabs(noise_), 1.0f) * float(std::sin(kTau * slide_phase_));
+        grit_ += grit_k * (next_random() - grit_);
+        if (scrape > 0) x += scrape * std::min(0.3f + 3.0f * std::fabs(grit_), 1.0f) * float(std::sin(kTau * scrape_phase_));
+        if (thump_ >= 1e-3f) x += thump_ * float(std::sin(kTau * thump_phase_)), thump_ *= thump_k;
+        else thump_ = 0;
         out[i] = soft_limit(x);
         push_phase_ = wrap(push_phase_ + at(from.push_hz, to.push_hz) * dt);
         lockup_phase_ = wrap(lockup_phase_ + kLockupHz * dt);
         spin_phase_ = wrap(spin_phase_ + kSpinHz * dt);
         slide_phase_ = wrap(slide_phase_ + kSlideHz * dt);
         road_phase_ = wrap(road_phase_ + kRoadHz * dt);
+        scrape_phase_ = wrap(scrape_phase_ + kScrapeHz * dt);
+        thump_phase_ = thump_ > 0 ? wrap(thump_phase_ + kThumpHz * dt) : 0;
         surface_phase_ = wrap(surface_phase_ + std::min(double(surface_hz), 300.0) * dt);
         pulse_phase_ = wrap(pulse_phase_ + at(from.spin_rate, to.spin_rate) * dt);
         judder_phase_ += judder_rate_ * dt;

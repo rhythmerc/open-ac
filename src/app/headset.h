@@ -51,6 +51,8 @@ struct HeadsetOptions {
     float lockup_cue = 0.5f, spin_cue = 0.5f, slide_cue = 0.5f; // each one's strength (0..1)
     bool road_feel = true;         // the road felt through the controllers (feel/road.h)
     float bump_cue = 0.5f, surface_cue = 0.5f; // the bumps' and the surfaces' strengths (0..1)
+    bool impacts = true;           // the body's hits and scrapes felt through the controllers (feel/impacts.h)
+    float hit_cue = 0.5f, scrape_cue = 0.5f; // the hits' and the scrapes' strengths (0..1)
     float other_hand = 0.5f;       // the lock's and the push's share on the hand away from the turn (0..1)
     int foveation = 0;      // 0..3: fewer pixels shaded towards the eyes' edges, when the headset has it (multiview)
     bool space_warp = false; // half the refresh, the headset making the frames between from motion and depth (multiview)

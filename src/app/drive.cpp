@@ -456,8 +456,8 @@ void Drive::update_sound(const sound::Listener& listener, bool inside, double gi
         st.suspension_speed = std::max(st.suspension_speed, std::fabs(w.travel_speed));
     }
     st.body_touching = s.body_touching, st.body_point = v(s.body_point), st.body_slide_kmh = s.body_slide * 3.6;
-    st.impact_kmh = s.impact * 3.6, st.impact_angle = s.impact_angle, st.impact_point = v(s.impact_point);
-    sim_->clear_impact();
+    st.impact_kmh = sound_hit_.speed * 3.6, st.impact_angle = sound_hit_.angle, st.impact_point = v(sound_hit_.point);
+    sound_hit_ = {};
     st.inside = inside;
     sound_->update(st, listener, std::min(dt, 0.25));
 }
@@ -857,6 +857,11 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     while (sim_time_ >= sim::CarSim::kStep) {
         sim_->step(c);
         sim_time_ -= sim::CarSim::kStep;
+        if (const sim::CarState& s = sim_->state(); s.impact > 0) {
+            if (s.impact > sound_hit_.speed) sound_hit_ = {s.impact, s.impact_angle, s.impact_point};
+            if (keep_steps_ && s.impact > feel_hit_.speed) feel_hit_ = {s.impact, side_of(s.impact_point)};
+            sim_->clear_impact();
+        }
         if (keep_steps_) {
             feel::WheelStep w;
             for (int i = 0; i < 2; ++i)
@@ -867,6 +872,14 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     }
     car_at_ = gr::Mat4::from(sim_->model_matrix());
     place_parts();
+}
+
+float Drive::side_of(const sim::V3& point) const {
+    if (!sim_) return 0;
+    const sim::CarState& s = sim_->state();
+    const sim::V3 body = s.rotation.matrix().transposed() * (point - s.position);
+    const double half = std::max(double(sim_->spec().inertia_box[0]) / 2, 0.1);
+    return float(std::clamp(body.x / half, -1.0, 1.0)); // (the body's x: to its left)
 }
 
 // A plain driver: the steering toward a point on the line ahead (as far as the car goes in 0.9 s, 6 to 40 m), as the

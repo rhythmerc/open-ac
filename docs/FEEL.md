@@ -76,6 +76,18 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    0.38) and felt there nearly all the time, at 0.005 or less on the tarmac (felt up to 2% of the time).
    Felt: the bumps and the surfaces all good, the kerbs at first (half as strong on the raised ones, 0.04 on the flat
    ones set 0.2) less noticeable than expected.
+   **The body's hits and scrapes** (in progress; `feel/impacts.h`, the panel's Impacts), on the hand on the side they
+   come from (the far hand's share 0.4 at the side, the same as the near one's ahead or behind). A hit (the fastest
+   approach of a point of the body meeting the ground or a wall, `CarState::impact`; `Drive::take_hit` keeps each
+   frame's strongest): a parametric click (sharpness 0.5) from 0.5 m/s, its amplitude rising as the square root from
+   0.15 there to full scale at 8 m/s (at the middle strength; twice that at full, kept within 1), the waveform held
+   back for it as for the lock's; from a fifth of the way on, a thump after it in the mix, a 70 Hz tone dying away to
+   a third over 60 to 300 ms, at most 0.4. The stronger of a hit's click and the lock's plays. A scrape (the body's
+   touching points' fastest slide): a 250 Hz tone roughened by quick noise, from 0.5 m/s, rising as the square root
+   from 0.15 of its most to all of it (0.25) at 15 m/s. Each with its strength (0.5). `--report` prints each felt hit
+   and the share of the time a scrape is felt: the Abarth 500 driven by itself round Magione, kerbs and all, none;
+   the KTM X-Bow off into the sand and the barrier at 33 km/h, full clicks on the near hand, 0.4 on the far, and the
+   bounces after it smaller.
 6. Later, and only if the rest leaves a gap: a wheel in the car that lags the hands against the force (felt as
    resistance). The wheel following the hands one to one is the best visual feedback the hands have; this changes it.
 
@@ -94,7 +106,7 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
 - **Strength.** Felt from 0.03; a cue held for long stays low (0.03 to 0.3), keeping the top for the stop and
   impacts.
 - **A waveform carries the controllers' layers** (`feel::VibrationMix`, where the controller takes waveforms): each cue
-  drawn in its own band and added (a soft limit, straight to 0.7), queued 60 ms ahead. A click (the lock's) as the
+  drawn in its own band and added (a soft limit, straight to 0.7), queued 60 ms ahead. A click (the lock's, a hit's) as the
   runtime's parametric click, the waveform held back 100 ms for it and then started again (one event plays at a
   time: below). The push and the lock as parametric set them, times 0.73 (parametric's full scale is three quarters
   of a waveform's).

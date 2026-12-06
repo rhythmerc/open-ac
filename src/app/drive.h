@@ -99,11 +99,20 @@ public:
     sound::CarSound* car_sound() { return sound_.get(); } // null before start_sound()
     // How far along the AI line the car is, m (DriveOptions::follow and glide); negative without one.
     float along_line() const { return line_ ? along_ : -1.0f; }
-    // Each physics step's front wheels (the road's feel), kept from keep_wheel_steps(true) until taken (at most a
+    // Each physics step's front wheels (the road's feel) and the body's hits, kept from keep_wheel_steps(true) until taken (at most a
     // second's: the oldest let go).
-    void keep_wheel_steps(bool on) { keep_steps_ = on, wheel_steps_.clear(); }
+    void keep_wheel_steps(bool on) { keep_steps_ = on, wheel_steps_.clear(), feel_hit_ = {}; }
     bool keeping_wheel_steps() const { return keep_steps_; }
     std::vector<feel::WheelStep> take_wheel_steps() { return std::exchange(wheel_steps_, {}); }
+    // The body's strongest hit since the last take (sim::CarState::impact: its approach speed, m/s; 0 none), and
+    // where, across the body: -1 at its right side .. 1 at its left. Kept while the wheel steps are.
+    struct Hit {
+        double speed = 0;
+        float side = 0;
+    };
+    Hit take_hit() { return std::exchange(feel_hit_, {}); }
+    // A world point's place across the body: -1 at its right side .. 1 at its left (its half width out, clamped).
+    float side_of(const sim::V3& point) const;
     void stop_sound(); // the device closed (before SDL's audio goes); start_sound() opens it again
 
     const std::vector<render::ForwardRenderer::Item>& items() const { return items_; }
@@ -166,6 +175,12 @@ private:
     float follow_ = 0; // DriveOptions::follow, m/s
     bool keep_steps_ = false;
     std::vector<feel::WheelStep> wheel_steps_;
+    // The sim's hits, cleared each step: the strongest since update_sound (for the sound), and since take_hit.
+    struct SoundHit {
+        double speed = 0, angle = 0;
+        sim::V3 point;
+    } sound_hit_;
+    Hit feel_hit_;
     sim::Controls follow_line() const; // the inputs that keep the car on line_ (along_ updated by advance)
     std::string car_folder_;
     std::chrono::steady_clock::time_point sound_clock_;

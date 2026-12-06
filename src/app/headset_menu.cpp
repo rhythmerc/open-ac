@@ -333,6 +333,15 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             cue("Surfaces", "##surfaces", &live.surface_cue, "The track's own texture for kerbs, drains and rough ground");
             ImGui::Unindent();
             ImGui::EndDisabled();
+            ImGui::Checkbox("Impacts", &live.impacts);
+            ImGui::SetItemTooltip("The controllers carry the body's hits and scrapes against walls and the ground, on "
+                                  "the side they come from");
+            ImGui::BeginDisabled(!live.impacts);
+            ImGui::Indent();
+            cue("Hits", "##hits", &live.hit_cue, "A knock sized by how hard the body hits; a hard one thumps after");
+            cue("Scrapes", "##scrapes", &live.scrape_cue, "A grind while the body slides along a wall or the ground");
+            ImGui::Unindent();
+            ImGui::EndDisabled();
             ImGui::BeginDisabled(!live.lock_cue && !live.steer_push);
             ImGui::TextUnformatted("Other hand");
             ImGui::SetNextItemWidth(-1);

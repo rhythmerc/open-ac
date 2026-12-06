@@ -44,7 +44,8 @@
 //            on, 0.35), --steer-push-hz 55..200 (its frequency, 80), --other-hand 0..1 (their share on the hand
 //            away from the turn, 0.5), --no-tire-cues, --lockup-cue, --spin-cue, --slide-cue 0..1 (the tires at
 //            their limits felt through them: on, 0.5 each), --no-road-feel, --bump-cue, --surface-cue 0..1 (the road
-//            felt through them: on, 0.5 each),
+//            felt through them: on, 0.5 each), --no-impacts, --hit-cue, --scrape-cue 0..1 (the body's hits and
+//            scrapes felt through them: on, 0.5 each),
 //            the headset's options
 //   --no-shadows                                         the sun casts no shadows (track scene and headset)
 //   --reflection-size n                                  the reflection map's side (default 128; 0: the sky alone)
@@ -224,10 +225,11 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
                                          "--sun-angle", "--lighting", "--refresh", "--eye-scale", "--wheel-degrees",
                                          "--warp-margin", "--warp-reach", "--lock-strength", "--lock-warning",
                                          "--steer-push", "--steer-push-hz", "--other-hand", "--lockup-cue",
-                                         "--spin-cue", "--slide-cue", "--bump-cue", "--surface-cue"};
+                                         "--spin-cue", "--slide-cue", "--bump-cue", "--surface-cue", "--hit-cue",
+                                         "--scrape-cue"};
     static const char* const flags[] = {"--space-warp", "--no-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo",
                                         "--warp-edges", "--no-lock-cue", "--no-steer-push", "--no-tire-cues",
-                                        "--no-road-feel"};
+                                        "--no-road-feel", "--no-impacts"};
     std::vector<std::string> out;
     for (size_t i = 0; i < lines.size(); ++i) {
         if (std::find(std::begin(valued), std::end(valued), lines[i]) != std::end(valued)) {
@@ -283,6 +285,11 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
     add("--bump-cue", lock);
     std::snprintf(lock, sizeof lock, "%g", double(h.surface_cue));
     add("--surface-cue", lock);
+    if (!h.impacts) out.push_back("--no-impacts");
+    std::snprintf(lock, sizeof lock, "%g", double(h.hit_cue));
+    add("--hit-cue", lock);
+    std::snprintf(lock, sizeof lock, "%g", double(h.scrape_cue));
+    add("--scrape-cue", lock);
     std::string text;
     for (const std::string& l : out) text += l + "\n";
     // A new file put in its place: args.txt pushed over adb is the shell's, not to be written by the app, but the
@@ -547,6 +554,9 @@ int main(int argc, char** argv) {
         else if (a == "--no-steer-push") headset.steer_push = false;
         else if (a == "--no-tire-cues") headset.tire_cues = false;
         else if (a == "--no-road-feel") headset.road_feel = false;
+        else if (a == "--no-impacts") headset.impacts = false;
+        else if (a == "--hit-cue" && i + 1 < argc) headset.hit_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
+        else if (a == "--scrape-cue" && i + 1 < argc) headset.scrape_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--bump-cue" && i + 1 < argc) headset.bump_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--surface-cue" && i + 1 < argc) headset.surface_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--lockup-cue" && i + 1 < argc) headset.lockup_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);

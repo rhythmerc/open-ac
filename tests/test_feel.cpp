@@ -271,3 +271,53 @@ TEST(feel_vibration_mix_road) {
     CHECK(band_level(ps, 160, 2000) > 3 * band_level(ps, 250, 2000));
     CHECK(band_level(pq, 250, 2000) > 3 * band_level(pq, 160, 2000));
 }
+
+#include "openac/feel/impacts.h"
+
+// A hit: nothing under hit_least; a click growing with the speed, full scale at hit_full (at the middle strength); a
+// thump only from the firmer ones, longer the harder; the far hand's share less as the hit is further to the side.
+TEST(feel_impacts) {
+    const feel::ImpactSettings s;
+    const feel::HitFeel none = feel::hit_feel(0.4f, 0, s);
+    CHECK(none.click[0] == 0.0f && none.click[1] == 0.0f && none.thump_seconds == 0.0f);
+    const feel::HitFeel tap = feel::hit_feel(0.6f, 0, s), firm = feel::hit_feel(3, 0, s), hard = feel::hit_feel(20, 0, s);
+    CHECK(tap.click[0] > 0.1f && tap.click[0] < 0.3f && tap.thump_seconds == 0.0f);
+    CHECK(firm.click[0] > tap.click[0] && firm.thump[0] > 0 && firm.thump_seconds < hard.thump_seconds);
+    CHECK(std::fabs(hard.click[0] - 1) < 1e-5f && std::fabs(hard.thump_seconds - s.thump_long) < 1e-5f);
+    CHECK(firm.click[0] == firm.click[1]);
+    const feel::HitFeel left = feel::hit_feel(3, 1, s), right = feel::hit_feel(3, -0.5f, s);
+    CHECK(left.click[0] == firm.click[0] && std::fabs(left.click[1] - 0.4f * firm.click[0]) < 1e-5f);
+    CHECK(right.click[1] == firm.click[1] && std::fabs(right.click[0] - 0.7f * firm.click[1]) < 1e-5f);
+    feel::ImpactSettings off = s;
+    off.hits = 0;
+    CHECK(feel::hit_feel(20, 0, off).click[0] == 0.0f);
+    // A scrape: only while touching and sliding past scrape_least, growing to scrape_most × strength.
+    CHECK(feel::scrape_feel(false, 10, 0, s).amplitude[0] == 0.0f && feel::scrape_feel(true, 0.3f, 0, s).amplitude[0] == 0.0f);
+    const feel::ScrapeFeel slow = feel::scrape_feel(true, 1, 0, s), fast = feel::scrape_feel(true, 30, -1, s);
+    CHECK(slow.amplitude[0] > 0 && slow.amplitude[0] < fast.amplitude[1]);
+    CHECK(std::fabs(fast.amplitude[1] - s.scrapes * s.scrape_most) < 1e-5f && fast.amplitude[0] < fast.amplitude[1]);
+}
+
+// The mix's thump: a 70 Hz tone at its amplitude dying away to a third over its time; the scrape a 250 Hz grind.
+TEST(feel_vibration_mix_impacts) {
+    feel::VibrationMix m;
+    m.thump(0.5f, 0.1f);
+    CHECK(!m.quiet());
+    std::vector<float> out(1000);
+    m.render({}, 2000, out.data(), 1000);
+    const auto peak = [&](int from, int to) { return *std::max_element(out.begin() + from, out.begin() + to); };
+    CHECK(std::fabs(peak(0, 40) - 0.5f) < 0.03f);                   // (within its first 20 ms)
+    CHECK(std::fabs(peak(190, 230) - 0.5f / 3) < 0.03f);            // a third at 0.1 s
+    CHECK(band_level(std::vector<float>(out.begin(), out.begin() + 200), 70, 2000) > 0.1);
+    CHECK(peak(900, 1000) < 0.01f);
+    m.render({}, 2000, out.data(), 200);
+    CHECK(m.quiet()); // (under 0.001 by 0.6 s)
+    m.thump(0.2f, 0.1f);
+    m.thump(0.1f, 1); // (weaker than the one dying away: kept)
+    m.render({}, 2000, out.data(), 240);
+    CHECK(std::fabs(peak(180, 220) - 0.2f / 3) < 0.02f);
+    feel::MixTargets t;
+    t.scrape = 0.4f;
+    const auto g = mixed(t);
+    CHECK(band_level(g, 250, 2000) > 3 * band_level(g, 160, 2000));
+}

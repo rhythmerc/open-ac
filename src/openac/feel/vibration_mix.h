@@ -6,7 +6,9 @@
 // - wheelspin: a 220 Hz tone pulsing at the spin's pace;
 // - sliding: a 400 Hz tone roughened by slow noise;
 // - the road: a 160 Hz tone, its size the bumps' (given as they come from the physics, add_bumps), and the surface's
-//   texture on it as pulses (up to SurfaceFeel::kPulsesUpTo a second), or above that a tone of its own pace (to 300 Hz).
+//   texture on it as pulses (up to SurfaceFeel::kPulsesUpTo a second), or above that a tone of its own pace (to 300 Hz);
+// - a scrape: a grind, a 250 Hz tone roughened by quick noise;
+// - a hit's thump (given as it comes, thump): a 70 Hz tone dying away.
 // Their sum is kept within -1..1 by a soft limit (straight up to 0.7).
 
 #include <cstdint>
@@ -20,6 +22,7 @@ struct MixTargets {
     float spin = 0, spin_rate = 15; // Hz: the pulses' pace
     float slide = 0;
     float surface = 0, surface_hz = 0;
+    float scrape = 0;
 };
 
 class VibrationMix {
@@ -31,6 +34,9 @@ public:
     // (a little held to bridge the frames; the oldest dropped past kBumpsHeld behind).
     void add_bumps(const float* amplitude, int count, double rate);
     static constexpr double kBumpsHeld = 0.1; // s
+    // A hit's thump from the next render on: `amplitude` dying away to a third over `seconds` (the stronger of it and
+    // one still dying away).
+    void thump(float amplitude, float seconds);
     void reset() { *this = VibrationMix(); }
     // Whether the last call's targets were all quiet.
     bool quiet() const;
@@ -43,6 +49,9 @@ private:
     double road_phase_ = 0, surface_phase_ = 0;
     double push_phase_ = 0, lockup_phase_ = 0, judder_phase_ = 0, spin_phase_ = 0, pulse_phase_ = 0, slide_phase_ = 0;
     double judder_rate_ = 18;
+    float thump_ = 0, thump_fall_ = 0; // the thump's amplitude now, and its fall a second (as a rate of decay)
+    double thump_phase_ = 0, scrape_phase_ = 0;
+    float grit_ = 0;         // the scrape's quick noise, low-passed
     float noise_ = 0;        // the sliding's slow noise, low-passed
     uint32_t seed_ = 12345;
     float next_random();     // -1..1

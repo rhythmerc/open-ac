@@ -1,5 +1,6 @@
 #include "scene_view.h"
 
+#include "openac/feel/impacts.h"
 #include "openac/feel/road.h"
 #include "openac/feel/tire_cues.h"
 #include "openac/sound/car_sound.h"
@@ -201,6 +202,11 @@ int run_scene(const SceneOptions& opt) {
         const feel::RoadSettings road_settings;
         feel::Bumps bumps[2];
         double bumps_felt = 0, bumps_strong = 0, surface_felt = 0;
+        // The body's (feel/impacts.h): each hit felt, as it comes, and the share of the time a scrape is.
+        const feel::ImpactSettings impact_settings;
+        double scrape_felt = 0;
+        int hits_felt = 0;
+        drive->keep_wheel_steps(true);
         std::FILE* feel = opt.feel_trace.empty() ? nullptr : std::fopen(opt.feel_trace.c_str(), "w");
         if (feel) {
             std::fprintf(feel, "seconds,speed");
@@ -235,6 +241,22 @@ int run_scene(const SceneOptions& opt) {
                 }
                 bumps_felt += std::max(bump[0], bump[1]) >= 0.03f, bumps_strong += std::max(bump[0], bump[1]) >= 0.1f;
                 surface_felt += texture > 0;
+                drive->take_wheel_steps();
+                const Drive::Hit hit = drive->take_hit();
+                const feel::HitFeel hf = feel::hit_feel(float(hit.speed), hit.side, impact_settings);
+                if (hf.click[0] > 0 || hf.click[1] > 0) {
+                    ++hits_felt;
+                    std::printf("%5.2f s  hit at %.1f km/h, %s (%+.2f across): click %.2f/%.2f", s.time, hit.speed * 3.6,
+                                hit.side > 0.5f ? "left" : hit.side < -0.5f ? "right" : "middle", double(hit.side),
+                                double(hf.click[0]), double(hf.click[1]));
+                    if (hf.thump_seconds > 0)
+                        std::printf(", thump %.2f/%.2f over %.0f ms", double(hf.thump[0]), double(hf.thump[1]),
+                                    double(hf.thump_seconds) * 1000);
+                    std::printf("\n");
+                }
+                const feel::ScrapeFeel sf = feel::scrape_feel(s.body_touching, float(s.body_slide),
+                                                              s.body_touching ? drive->side_of(s.body_point) : 0.0f, impact_settings);
+                scrape_felt += std::max(sf.amplitude[0], sf.amplitude[1]) > 0;
                 if (feel) {
                     std::fprintf(feel, "%.4f,%.3f", s.time, sim::length(s.velocity));
                     for (const sim::WheelState& w : s.wheels)
@@ -281,6 +303,7 @@ int run_scene(const SceneOptions& opt) {
                     share(cue_past[2]));
         std::printf("road felt: bumps %.1f%% (strong %.1f%%), surfaces' textures %.1f%%\n", share(bumps_felt),
                     share(bumps_strong), share(surface_felt));
+        std::printf("impacts felt: %d hits, scrapes %.1f%%\n", hits_felt, share(scrape_felt));
         if (sounding) {
             std::printf("sound: peak %.2f, %.2f%% of samples over 0.9 (rounded off); started %s\n", double(peak),
                         100.0 * double(clipped) / double(std::max<size_t>(1, pcm.size())), drive->sound_report().c_str());
