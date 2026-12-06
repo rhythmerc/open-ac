@@ -40,7 +40,7 @@ public:
         int wheel_degrees = 360;  // the motion wheel's turn from full left to full right (at most the car's)
         int car_wheel_degrees = 0; // (read) the car's own, lock to lock (0: unknown)
         bool lock_cue = true;     // the wheel's lock felt through the controllers
-        float lock_strength = 1, lock_warning = 20;
+        float lock_strength = 1;
         bool steer_push = true;   // the steering's force felt through the controllers
         float steer_push_strength = 0.35f, steer_push_hz = 80;
         bool tire_cues = true;    // the tires at their limits felt through the controllers

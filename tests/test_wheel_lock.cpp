@@ -14,8 +14,8 @@ using openac::feel::WheelLockCue;
 using openac::feel::WheelLockFeel;
 using openac::feel::WheelLockSettings;
 
-// Turning towards the lock at a steady speed (36 frames a second): nothing far from it; the warning rising over its
-// last degrees on the hand on that side (the other half as much); one click on reaching it; past it, growing to full.
+// Turning towards the lock at a steady speed (36 frames a second): nothing before it, however near; one click on
+// reaching it; past it, a push on the hand on that side (the other half as much), growing to full.
 // Holding still near or past the lock: nothing. Back inside past the rearming degrees, reaching it clicks again.
 TEST(wheel_lock_cue) {
     WheelLockSettings s;
@@ -34,11 +34,11 @@ TEST(wheel_lock_cue) {
     };
     auto [far, c0] = turn_to(0, 150, 200);
     CHECK(far.amplitude[0] == 0 && far.amplitude[1] == 0 && c0 == 0);
-    auto [warn, c1] = turn_to(150, 175, 200);
-    CHECK(warn.amplitude[1] > 0 && warn.amplitude[1] < s.lock_amplitude && c1 == 0);
-    CHECK(std::fabs(warn.amplitude[0] - warn.amplitude[1] * s.other_hand) < 1e-6f && warn.hz == s.hz);
-    auto [past, c2] = turn_to(175, 190, 200);
+    auto [near, c1] = turn_to(150, 179.5f, 200);
+    CHECK(near.amplitude[0] == 0 && near.amplitude[1] == 0 && c1 == 0);
+    auto [past, c2] = turn_to(179.5f, 190, 200);
     CHECK(c2 == 1 && past.amplitude[1] > s.lock_amplitude && past.amplitude[1] < 1);
+    CHECK(std::fabs(past.amplitude[0] - past.amplitude[1] * s.other_hand) < 1e-6f && past.hz == s.hz);
     auto [deep, c3] = turn_to(190, 180 + s.past_full + 5, 200);
     CHECK(c3 == 0 && std::fabs(deep.amplitude[1] - 1) < 1e-6f);
     // Held still past the lock: fades to nothing within a fraction of a second.

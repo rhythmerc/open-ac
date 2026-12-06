@@ -39,8 +39,8 @@
 //            --no-hud, --max-picture n (pictures halved until they fit), --refresh 72|80|90|120, --eye-scale 0.7..1.3,
 //            --foveation 0..3, --space-warp (half the refresh, the headset making the frames between),
 //            --wheel-degrees 90..900 (the motion wheel's turn lock to lock, default 360),
-//            --no-lock-cue, --lock-strength 0..1, --lock-warning <degrees> (the wheel's lock felt through the
-//            controllers: on, 1, 20), --no-steer-push, --steer-push 0..1 (the steering's force felt through them:
+//            --no-lock-cue, --lock-strength 0..1 (the wheel's lock felt through the
+//            controllers: on, 1), --no-steer-push, --steer-push 0..1 (the steering's force felt through them:
 //            on, 0.35), --steer-push-hz 55..200 (its frequency, 80), --other-hand 0..1 (their share on the hand
 //            away from the turn, 0.5), --no-tire-cues, --lockup-cue, --spin-cue, --slide-cue 0..1 (the tires at
 //            their limits felt through them: on, 0.5 each), --no-road-feel, --bump-cue, --surface-cue 0..1 (the road
@@ -264,8 +264,6 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
     char lock[32];
     std::snprintf(lock, sizeof lock, "%g", double(h.lock_strength));
     add("--lock-strength", lock);
-    std::snprintf(lock, sizeof lock, "%g", double(h.lock_warning));
-    add("--lock-warning", lock);
     if (!h.steer_push) out.push_back("--no-steer-push");
     std::snprintf(lock, sizeof lock, "%g", double(h.steer_push_strength));
     add("--steer-push", lock);
@@ -545,7 +543,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-mirrors") headset.mirrors = false;
         else if (a == "--no-lock-cue") headset.lock_cue = false;
         else if (a == "--lock-strength" && i + 1 < argc) headset.lock_strength = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
-        else if (a == "--lock-warning" && i + 1 < argc) headset.lock_warning = std::clamp(float(std::atof(argv[++i])), 0.0f, 60.0f);
+        else if (a == "--lock-warning" && i + 1 < argc) ++i; // (a setting no longer offered: a saved one let go)
         else if (a == "--no-steer-push") headset.steer_push = false;
         else if (a == "--no-tire-cues") headset.tire_cues = false;
         else if (a == "--no-road-feel") headset.road_feel = false;

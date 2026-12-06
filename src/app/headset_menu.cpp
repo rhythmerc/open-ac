@@ -286,17 +286,12 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             if (live.car_wheel_degrees > 0 && live.car_wheel_degrees < live.wheel_degrees)
                 ImGui::TextDisabled("This car: %d\xC2\xB0 max", live.car_wheel_degrees);
             ImGui::Checkbox("Lock cue", &live.lock_cue);
-            ImGui::SetItemTooltip("The controllers warn as the hands near the wheel's lock, click as they reach it and "
-                                  "buzz past it");
+            ImGui::SetItemTooltip("The controllers click as the hands reach the wheel's lock and push back past it");
             ImGui::BeginDisabled(!live.lock_cue);
             ImGui::Indent();
             ImGui::TextUnformatted("Strength");
             ImGui::SetNextItemWidth(-1);
             ImGui::SliderFloat("##lockstrength", &live.lock_strength, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-            ImGui::TextUnformatted("Warning");
-            ImGui::SetNextItemWidth(-1);
-            ImGui::SliderFloat("##lockwarning", &live.lock_warning, 0.0f, 60.0f, "%.0f\xC2\xB0 before", ImGuiSliderFlags_AlwaysClamp);
-            ImGui::SetItemTooltip("How far before the lock the warning starts rising (0: none)");
             ImGui::Unindent();
             ImGui::EndDisabled();
             ImGui::Checkbox("Steering push", &live.steer_push);

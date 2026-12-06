@@ -376,7 +376,7 @@ struct DriveScene : HeadsetScene {
         } else {
             feel_quiet = false;
             feel::WheelLockSettings lock;
-            lock.strength = chosen.lock_strength, lock.warning = chosen.lock_warning, lock.other_hand = chosen.other_hand;
+            lock.strength = chosen.lock_strength, lock.other_hand = chosen.other_hand;
             feel::SteeringPushSettings push;
             push.strength = chosen.steer_push_strength, push.hz = chosen.steer_push_hz, push.other_hand = chosen.other_hand;
             feel::TireCueSettings tires;
@@ -419,7 +419,7 @@ struct DriveScene : HeadsetScene {
         p.on = session.pointer(p.u, p.v, p.pressed);
         HeadsetMenu::Live live;
         live.numbers = chosen.hud, live.mirrors = chosen.mirrors, live.wheel_degrees = chosen.wheel_degrees;
-        live.lock_cue = chosen.lock_cue, live.lock_strength = chosen.lock_strength, live.lock_warning = chosen.lock_warning;
+        live.lock_cue = chosen.lock_cue, live.lock_strength = chosen.lock_strength;
         live.steer_push = chosen.steer_push, live.steer_push_strength = chosen.steer_push_strength;
         live.steer_push_hz = chosen.steer_push_hz;
         live.tire_cues = chosen.tire_cues, live.lockup_cue = chosen.lockup_cue, live.spin_cue = chosen.spin_cue;
@@ -460,7 +460,7 @@ struct DriveScene : HeadsetScene {
         chosen.mirror_perspective = live.mirror_perspective, chosen.mirror_stereo = live.mirror_stereo;
         chosen.space_warp_edges = live.space_warp_edges, chosen.space_warp_margin = live.space_warp_margin;
         chosen.space_warp_reach = live.space_warp_reach;
-        chosen.lock_cue = live.lock_cue, chosen.lock_strength = live.lock_strength, chosen.lock_warning = live.lock_warning;
+        chosen.lock_cue = live.lock_cue, chosen.lock_strength = live.lock_strength;
         chosen.steer_push = live.steer_push, chosen.steer_push_strength = live.steer_push_strength;
         chosen.steer_push_hz = live.steer_push_hz;
         chosen.tire_cues = live.tire_cues, chosen.lockup_cue = live.lockup_cue, chosen.spin_cue = live.spin_cue;

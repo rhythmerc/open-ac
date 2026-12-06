@@ -22,19 +22,20 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    three ways, to compare: as a waveform, as parametric vibration (`XR_EXT_haptic_parametric`, which Meta recommends:
    amplitude and frequency points every 10 ms streamed in frames, the clicks as the runtime's own at a chosen
    sharpness; `feel::parametric_piece`), and as the plain vibration.
-2. **The wheel's lock**, the first cue (in progress), as a push felt while the hands turn away from the middle (with
-   how fast: from 10 degrees a second, full at 90, as the square root between; nothing while they hold still or
-   turn back), at 80 Hz, on the hand on the side they turn to (the other half as much, the panel's Other hand): over the last degrees before the
-   lock (the panel's Warning) rising straight from nothing to 0.25 at the lock, and past it growing to full 30
-   degrees past. The parametric click (sharpness 0.5) on both as the hands reach the lock, again once they are 3
-   degrees back inside. The panel's Lock cue, Strength and Warning (`feel::WheelLockCue`). Sent as one parametric
+2. **The wheel's lock**, the first cue (in progress): the parametric click (sharpness 0.5) on both hands as they reach
+   the lock, again once they are 3 degrees back inside; past it, a push felt while the hands turn on away from the
+   middle (with how fast: from 10 degrees a second, full at 90, as the square root between; nothing while they hold
+   still or turn back), at 80 Hz, on the hand on the side they turn to (the other half as much, the panel's Other
+   hand), from 0.25 at the lock to full 30 degrees past. Nothing before the lock. The panel's Lock cue and Strength
+   (`feel::WheelLockCue`). Sent as one parametric
    stream a hand (`feel::ParametricStream`): topped up each frame to 2.75 of the runtime's frames ahead, a click
    starting the stream over so it is felt at once. On the G920, the stop as a force.
    Felt: the click lands with the wheel's stop. A steady vibration past the lock, held while the hands rested there,
    was annoying and hard to read, and hid the click on taking hold past the lock; the push only while the hands
    move into it, on their side, reads as resistance. The other hand at a fifth fell under the felt floor (0.03) for most pushes, so
    the resistance read as one hand's; both hands meet it, at half on the hand away from the turn. Within the lock the push is to be the rack's force (step 3),
-   not a constant.
+   not a constant. A warning rising over the last 20 degrees before the lock was too busy against the other cues; the
+   click and the push past the lock, with the steering's own push before it, tell enough.
 3. **The rack's force** (in progress): each front tire's lateral force times its trail (the tire's own, which falls
    to nothing at the peak of its grip, and the steering axis's from the suspension's hardpoints), through the steering
    ratio, summed: `CarState::steering_torque` (docs/PHYSICS.md, "Steering's force"). On the test car at 60 km/h it

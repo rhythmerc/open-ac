@@ -34,7 +34,6 @@ WheelLockFeel WheelLockCue::update(float turn, float lock, bool held, double dt,
         a = s.lock_amplitude + (1 - s.lock_amplitude) * past;
     } else {
         if (to_lock >= std::max(s.rearm, 0.0f)) armed_ = true;
-        if (to_lock < s.warning && s.warning > 0) a = s.lock_amplitude * (1 - to_lock / s.warning); // 0 .. the lock's
     }
     a = std::clamp(a * moving * strength, 0.0f, 1.0f);
     const int side = turn >= 0 ? 1 : 0; // the hand on the side the wheel turns to

@@ -1,16 +1,13 @@
 #pragma once
-// The wheel's lock, felt through the controllers while the hands turn the motion wheel (docs/FEEL.md), as a push
-// felt while the hands turn away from the middle, with how fast, and nothing while they hold still or turn back; on
-// the hand on the side they turn to (the other a little):
-// - over the last degrees before the lock, rising straight from nothing to the push at the lock;
-// - past the lock, growing from there with how far past (the steering stays at the lock).
-// A click on both as the hands reach the lock. (Within the lock, the push is to come from the rack's force.)
+// The wheel's lock, felt through the controllers while the hands turn the motion wheel (docs/FEEL.md): a click on both
+// as the hands reach the lock, and past it a push felt while they turn on away from the middle, with how fast, and
+// nothing while they hold still or turn back; on the hand on the side they turn to (the other a share), growing with
+// how far past (the steering stays at the lock). Nothing before the lock: the steering's own push is felt there. (Within the lock, the push is to come from the rack's force.)
 
 namespace openac::feel {
 
 struct WheelLockSettings {
     float strength = 1;       // 0..1, all of it
-    float warning = 20;       // degrees before the lock where the push rises (0: none: straight to the lock's)
     float rearm = 3;          // degrees back inside the lock before reaching it clicks again
     float click_amplitude = 1, click_sharpness = 0.5f; // reaching the lock
     float lock_amplitude = 0.25f, past_full = 30;      // the push at the lock, full this far past it
