@@ -59,12 +59,37 @@ HudHost::HudHost(SDL_Renderer* renderer, hud::Target target) : renderer_(rendere
 
 HudHost::~HudHost() = default;
 
-std::unique_ptr<HudHost> HudHost::builtin(SDL_Renderer* renderer, hud::Target target, const std::string& package_id) {
+std::unique_ptr<HudHost> HudHost::for_player(SDL_Renderer* renderer, hud::Target target, const std::string& player_folder,
+                                             const std::string& fallback) {
     auto host = std::make_unique<HudHost>(renderer, target);
-    const bool ok = host->add_package(asset("hud/packages/" + package_id), true) && host->use_default_layout(package_id);
+    host->set_player_folder(player_folder);
+    const bool ok = host->use_player_layout(fallback);
     for (const std::string& why : host->problems()) std::fprintf(stderr, "HUD: %s\n", why.c_str());
     if (!ok) return nullptr;
+    std::printf("HUD: %d modules on the %s, %s\n", host->instances(), hud::target_name(target),
+                host->players_layout() ? "the player's layout" : ("the package " + fallback + "'s layout").c_str());
     return host;
+}
+
+bool HudHost::require(const std::string& id) {
+    if (package(id)) return true;
+    if (!tried_.insert(id).second) return false;
+    if (!hud::package_id_ok(id)) {
+        problems_.push_back("'" + id + "' is no package id");
+        return false;
+    }
+    const bool builtin = id.rfind("openac.", 0) == 0;
+    if (!builtin && player_folder_.empty()) {
+        problems_.push_back(id + ": not one of the game's packages, and there is no player's folder");
+        return false;
+    }
+    const std::string folder = builtin ? asset("hud/packages/" + id) : join(player_folder_, "packages/" + id);
+    if (!add_package(folder, builtin)) return false;
+    if (!package(id)) {
+        problems_.push_back(folder + ": its package.json is not '" + id + "'");
+        return false;
+    }
+    return true;
 }
 
 bool HudHost::add_package(const std::string& folder, bool builtin) {
@@ -100,6 +125,23 @@ const hud::Package* HudHost::package(const std::string& id) const {
     return nullptr;
 }
 
+bool HudHost::use_player_layout(const std::string& fallback) {
+    players_layout_ = false;
+    if (!player_folder_.empty()) {
+        const std::string path = join(player_folder_, std::string("layouts/") + hud::target_name(target_) + ".json");
+        if (const auto text = read_text(path)) {
+            std::vector<std::string> problems;
+            const std::optional<hud::Layout> layout = hud::parse_layout(*text, "", problems);
+            if (layout && layout->target != target_)
+                problems.push_back(std::string("layout: it says it is for the ") + hud::target_name(layout->target));
+            for (const std::string& why : problems) problems_.push_back(path + ": " + why);
+            if (layout && problems.empty() && use_layout(*layout)) return players_layout_ = true;
+            problems_.push_back(path + ": nothing placed; the package " + fallback + "'s layout instead");
+        }
+    }
+    return require(fallback) && use_default_layout(fallback);
+}
+
 bool HudHost::use_default_layout(const std::string& package_id) {
     const Loaded* loaded = nullptr;
     for (const auto& l : packages_)
@@ -125,6 +167,7 @@ bool HudHost::use_layout(const hud::Layout& layout) {
     const int w = width_ > 0 ? width_ : ref.width, h = height_ > 0 ? height_ : ref.height;
     for (const hud::Placement& placement : layout.modules) {
         const std::string name = placement.package + "/" + placement.module;
+        require(placement.package);
         const Loaded* loaded = nullptr;
         for (const auto& l : packages_)
             if (l->package.id == placement.package) loaded = l.get();
@@ -137,6 +180,9 @@ bool HudHost::use_layout(const hud::Layout& layout) {
             problems_.push_back(name + ": not for the " + hud::target_name(target_));
             continue;
         }
+        std::vector<std::string> wrong; // settings it doesn't declare, or of the wrong type: their defaults instead
+        hud::check_placement(placement, *module, target_, "layout", wrong);
+        problems_.insert(problems_.end(), wrong.begin(), wrong.end());
         auto i = std::make_unique<Instance>();
         i->loaded = loaded, i->module = module, i->placement = placement;
         i->reads.insert(module->reads.begin(), module->reads.end());
@@ -218,6 +264,7 @@ void HudHost::check_text(Instance& i) {
         char why[160];
         std::snprintf(why, sizeof why, ": '%s' is %.1f pixels tall on the headset, under %.0f", what.c_str(), least, hud::kMinHeadsetText);
         problems_.push_back(i.loaded->package.id + "/" + i.module->id + why);
+        std::fprintf(stderr, "HUD: %s\n", problems_.back().c_str());
         i.doc->Hide();
     }
 }

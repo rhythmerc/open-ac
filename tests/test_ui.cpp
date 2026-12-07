@@ -22,7 +22,10 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <functional>
+#include <map>
 #include <vector>
 
 using namespace openac;
@@ -288,5 +291,95 @@ TEST(ui_headset_text_rule) {
         CHECK(reported);
         Rml::Element* time = host->element("openac.check/lap", "time");
         CHECK(time && !time->GetOwnerDocument()->IsVisible());
+    });
+}
+
+namespace {
+
+// A player's folder (<user data>/hud) for a test, in the system's temporary folder: `files` (path -> text) in it.
+std::string player_folder(const std::string& name, const std::map<std::string, std::string>& files) {
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / ("openac-test-" + name);
+    std::filesystem::remove_all(root);
+    for (const auto& [path, text] : files) {
+        std::filesystem::create_directories((root / path).parent_path());
+        std::ofstream(root / path, std::ios::binary) << text;
+    }
+    return root.string();
+}
+
+// A player's own package: one module with the lap's time.
+const std::map<std::string, std::string> kMine{
+    {"packages/player.mine/package.json", R"({"id": "player.mine", "version": "1.0.0", "hud_api": "1.0", "name": "Mine",
+      "modules": [{"id": "time", "document": "time.rml", "size": [300, 60], "targets": ["desktop", "headset"], "reads": ["lap"]}]})"},
+    {"packages/player.mine/time.rml",
+     R"(<rml><head></head><body data-model="hud"><span id="t" style="font-size: 40dp;">{{ lap.time | laptime }}</span></body></rml>)"},
+};
+
+} // namespace
+
+// The player's layout in place of the package's: the game's modules and their own package's, where they put them.
+TEST(ui_players_layout) {
+    auto files = kMine;
+    files["layouts/desktop.json"] = R"({"target": "desktop", "modules": [
+        {"module": "openac.check/lap", "anchor": "bottom-left", "offset": [24, -24], "settings": {"delta_range": 2}},
+        {"module": "player.mine/time", "anchor": "top-right", "offset": [-24, 24]}]})";
+    const std::string folder = player_folder("players-layout", files);
+    with_renderer(1280, 720, [&](SDL_Renderer* r) {
+        auto host = ui::HudHost::for_player(r, hud::Target::Desktop, folder, "openac.check");
+        CHECK(host != nullptr);
+        if (!host) return;
+        host->update(check_values());
+        host->render(1280, 720);
+        for (const std::string& p : host->problems()) std::printf("    %s\n", p.c_str());
+        CHECK(host->problems().empty() && host->players_layout() && host->instances() == 2);
+        CHECK(host->element("openac.check/drive", "speed") == nullptr);
+        Rml::Element* t = host->element("player.mine/time", "t");
+        CHECK(t && t->GetInnerRML() == "1:12.348");
+        // Its module's right edge 24 reference pixels (16 at 720) in from the window's.
+        Rml::ElementDocument* doc = t ? t->GetOwnerDocument() : nullptr;
+        const float right = doc ? doc->GetAbsoluteOffset(Rml::BoxArea::Border).x + doc->GetBox().GetSize(Rml::BoxArea::Border).x : 0;
+        std::printf("    the player's module's right edge: %.1f\n", double(right));
+        CHECK(std::abs(right - (1280 - 16)) < 1.5f);
+    });
+}
+
+// A layout that can't be used, or a package that isn't right, falls back to the package's layout with the reasons.
+TEST(ui_players_layout_falls_back) {
+    const auto fallback = [](const std::string& name, const std::map<std::string, std::string>& files, const char* reason) {
+        const std::string folder = player_folder(name, files);
+        with_renderer(1280, 720, [&](SDL_Renderer* r) {
+            auto host = ui::HudHost::for_player(r, hud::Target::Headset, folder, "openac.check");
+            CHECK(host && !host->players_layout() && host->instances() == 1);
+            bool said = false;
+            if (host)
+                for (const std::string& p : host->problems()) said = said || p.find(reason) != std::string::npos;
+            if (!said) std::printf("    %s: nothing says '%s'\n", name.c_str(), reason);
+            CHECK(said);
+        });
+    };
+    fallback("bare-name", {{"layouts/headset.json", R"({"target": "headset", "modules": [{"module": "lap"}]})"}},
+             "name it as <package>/<module>");
+    fallback("climbing", {{"layouts/headset.json", R"({"target": "headset", "modules": [{"module": "../../x/lap"}]})"}},
+             "no such package id");
+    fallback("other-target", {{"layouts/headset.json", R"({"target": "desktop", "modules": [{"module": "openac.check/lap"}]})"}},
+             "it says it is for the desktop");
+    fallback("not-there", {{"layouts/headset.json", R"({"target": "headset", "modules": [{"module": "player.none/x"}]})"}},
+             "player.none");
+    auto renamed = kMine;
+    renamed["layouts/headset.json"] = R"({"target": "headset", "modules": [{"module": "player.other/time"}]})";
+    renamed["packages/player.other/package.json"] = renamed["packages/player.mine/package.json"];
+    renamed["packages/player.other/time.rml"] = renamed["packages/player.mine/time.rml"];
+    fallback("renamed", renamed, "is not 'player.other'");
+    // The game's id is the game's: a player's package can't take it.
+    auto taken = kMine;
+    taken["packages/player.mine/package.json"].replace(taken["packages/player.mine/package.json"].find("player.mine"), 11, "openac.mine");
+    taken["layouts/headset.json"] = R"({"target": "headset", "modules": [{"module": "player.mine/time"}]})";
+    fallback("taken", taken, "'openac.'");
+    // A setting it doesn't have: placed, with its defaults, and said.
+    const std::string folder = player_folder("setting", {{"layouts/headset.json",
+        R"({"target": "headset", "modules": [{"module": "openac.check/lap", "anchor": "top", "settings": {"delta_range": "wide"}}]})"}});
+    with_renderer(1280, 720, [&](SDL_Renderer* r) {
+        auto host = ui::HudHost::for_player(r, hud::Target::Headset, folder, "openac.check");
+        CHECK(host && host->players_layout() && host->problems().size() == 1);
     });
 }

@@ -23,6 +23,9 @@ std::unique_ptr<Surface> Surface::create(SDL_Renderer* renderer, const std::stri
 Surface::~Surface() {
     hud_.reset(); // (before its context)
     if (context_) Rml::RemoveContext(context_->GetName());
+    // RmlUi keeps a render manager, with its font textures, for each render interface until told to let unused ones
+    // go; ours goes with this Surface, and a later one at the same address would get its textures.
+    Rml::ReleaseRenderManagers();
 }
 
 HudModel* Surface::hud() {

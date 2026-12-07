@@ -90,8 +90,18 @@ Box place(const Placement& p, int module_width, int module_height, Target target
 
 // The manifest (package.json); none when it is not one, with the reasons in `problems`.
 std::optional<Package> parse_manifest(std::string_view text, std::vector<std::string>& problems);
-// A layout file; modules named "<module>" are `own_package`'s, else "<package>/<module>".
+// A layout file; modules named "<module>" are `own_package`'s, else "<package>/<module>" (the only way when
+// `own_package` is empty: a player's layout).
 std::optional<Layout> parse_layout(std::string_view text, const std::string& own_package, std::vector<std::string>& problems);
+
+// Whether `id` can name a package (and its folder): 1 to 64 lower-case letters, digits, '.', '-' and '_', starting
+// with a letter or a digit, with no "..".
+bool package_id_ok(std::string_view id);
+
+// A placement against its module: the module is for `target`, and the settings are ones it declares, of their types.
+// Each problem is "<where>: ...".
+void check_placement(const Placement& placement, const Module& module, Target target, const std::string& where,
+                     std::vector<std::string>& problems);
 
 // A file of the package by its path from the package's root; none when it cannot be read.
 using Reader = std::function<std::optional<std::string>(const std::string& path)>;

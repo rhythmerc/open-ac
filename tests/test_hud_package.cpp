@@ -284,7 +284,7 @@ TEST(hud_package_rules) {
         CHECK(says(p, "no module 'speed'") && says(p, "setting 'range' is the wrong type") && says(p, "no setting 'size'"));
         Files g;
         replace(g.files["package.json"], "\"targets\": [\"desktop\", \"headset\"]", "\"targets\": [\"headset\"]");
-        CHECK(says(g.check(), "'lap' is not for the desktop"));
+        CHECK(says(g.check(), "lap' is not for the desktop"));
     }
     {   // Size: at most 8 MB in all.
         Files f;

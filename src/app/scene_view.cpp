@@ -4,6 +4,7 @@
 #include "openac/feel/road.h"
 #include "openac/feel/tire_cues.h"
 #include "openac/sound/car_sound.h"
+#include "openac/base/user_data.h"
 #include "openac/ui/hud_host.h"
 
 #include "drive.h"
@@ -523,7 +524,7 @@ int run_scene(const SceneOptions& opt) {
             if (opt.hud_check) {
                 int ow = 0, oh = 0;
                 SDL_GetCurrentRenderOutputSize(r, &ow, &oh);
-                if (!hud_check_tried) hud_check_tried = true, hud_check = ui::HudHost::builtin(r, hud::Target::Desktop, "openac.check");
+                if (!hud_check_tried) hud_check_tried = true, hud_check = ui::HudHost::for_player(r, hud::Target::Desktop, user_data_folder() + "/hud", "openac.check");
                 if (hud_check) hud_check->update(drive->hud_values()), hud_check->render(ow, oh);
             }
             if (!opt.shot.empty() && frame >= opt.shot_frame) {

@@ -141,7 +141,8 @@ void HudModel::set_settings(const std::vector<hud::Setting>& declared, const jso
     // The same keys as before keep their map entries (bindings point at them); new ones are added.
     for (const hud::Setting& d : declared) {
         const json::Value& given = values[d.id];
-        const json::Value& v = given.type() == d.value.type() ? given : d.value;
+        const bool option = d.type != "enum" || std::find(d.options.begin(), d.options.end(), given.as_string()) != d.options.end();
+        const json::Value& v = given.type() == d.value.type() && option ? given : d.value;
         Rml::Variant value;
         if (v.is_bool()) value = v.as_bool();
         else if (v.is_number()) value = d.max > d.min ? std::clamp(v.as_number(), d.min, d.max) : v.as_number();

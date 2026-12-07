@@ -1,6 +1,7 @@
 #include "headset.h"
 
 #include "openac/sound/car_sound.h"
+#include "openac/base/user_data.h"
 #include "openac/ui/hud_host.h"
 
 #if GT3R_XR
@@ -438,7 +439,7 @@ struct DriveScene : HeadsetScene {
                                    push, tires, road, impacts);
         }
         if (chosen.hud && opt.hud_check) {
-            if (!hud_check_tried) hud_check_tried = true, hud_check = ui::HudHost::builtin(r, hud::Target::Headset, "openac.check");
+            if (!hud_check_tried) hud_check_tried = true, hud_check = ui::HudHost::for_player(r, hud::Target::Headset, user_data_folder() + "/hud", "openac.check");
             if (hud_check) {
                 const Uint64 t0 = SDL_GetTicksNS();
                 hud_check->update(drive->hud_values()), hud_check->render(w, h);

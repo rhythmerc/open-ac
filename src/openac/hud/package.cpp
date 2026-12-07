@@ -20,12 +20,7 @@ std::string lower(std::string_view s) {
     return out;
 }
 
-bool id_ok(std::string_view id) {
-    if (id.empty() || id.size() > 64) return false;
-    for (const char c : id)
-        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_')) return false;
-    return true;
-}
+bool id_ok(std::string_view id) { return package_id_ok(id); }
 
 bool ends_with(std::string_view s, std::string_view tail) {
     return s.size() >= tail.size() && s.substr(s.size() - tail.size()) == tail;
@@ -464,6 +459,26 @@ bool is_font(const std::string& font) {
 
 } // namespace
 
+bool package_id_ok(std::string_view id) {
+    if (id.empty() || id.size() > 64 || id.find("..") != std::string_view::npos) return false;
+    if (!((id[0] >= 'a' && id[0] <= 'z') || (id[0] >= '0' && id[0] <= '9'))) return false;
+    for (const char c : id)
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_')) return false;
+    return true;
+}
+
+void check_placement(const Placement& pl, const Module& m, Target target, const std::string& where, std::vector<std::string>& problems) {
+    const std::string name = "'" + pl.package + "/" + pl.module + "'";
+    if (!m.for_target(target)) problems.push_back(where + ": " + name + " is not for the " + target_name(target));
+    for (const auto& [key, value] : pl.settings.as_object()) {
+        const Setting* s = m.setting(key);
+        if (!s) problems.push_back(where + ": " + name + " has no setting '" + key + "'");
+        else if (value.type() != s->value.type()) problems.push_back(where + ": " + name + " setting '" + key + "' is the wrong type");
+        else if (s->type == "enum" && std::find(s->options.begin(), s->options.end(), value.as_string()) == s->options.end())
+            problems.push_back(where + ": " + name + " setting '" + key + "' has no option '" + value.as_string() + "'");
+    }
+}
+
 const char* target_name(Target t) { return t == Target::Headset ? "headset" : "desktop"; }
 
 std::optional<Target> target_named(std::string_view name) {
@@ -599,7 +614,10 @@ std::optional<Layout> parse_layout(std::string_view text, const std::string& own
         const size_t slash = name.find('/');
         p.package = slash == std::string::npos ? own_package : name.substr(0, slash);
         p.module = slash == std::string::npos ? name : name.substr(slash + 1);
-        if (p.package.empty() || p.module.empty()) problems.push_back("layout: a module with no name");
+        if (slash == std::string::npos && own_package.empty())
+            problems.push_back("layout: '" + name + "': name it as <package>/<module>");
+        else if (p.package.empty() || p.module.empty()) problems.push_back("layout: a module with no name");
+        else if (!package_id_ok(p.package)) problems.push_back("layout: '" + name + "': no such package id");
         if (const auto a = anchor_named(mv.has("anchor") ? mv["anchor"].as_string() : "top-left")) p.anchor = *a;
         else problems.push_back("layout: '" + name + "': no anchor '" + mv["anchor"].as_string() + "'");
         const auto& offset = mv["offset"].as_array();
@@ -693,12 +711,7 @@ std::vector<std::string> validate(const Package& p, const Reader& read, bool bui
                 problems.push_back(where + ": no module '" + pl.module + "'");
                 continue;
             }
-            if (!m->for_target(target)) problems.push_back(where + ": '" + pl.module + "' is not for the " + target_name(target));
-            for (const auto& [key, value] : pl.settings.as_object()) {
-                const Setting* s = m->setting(key);
-                if (!s) problems.push_back(where + ": '" + pl.module + "' has no setting '" + key + "'");
-                else if (value.type() != s->value.type()) problems.push_back(where + ": '" + pl.module + "' setting '" + key + "' is the wrong type");
-            }
+            check_placement(pl, *m, target, where, problems);
         }
     }
     // The files the package uses: inside it, and within the limits.

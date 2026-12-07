@@ -49,7 +49,8 @@ example.timing/
   fonts/, images/
 ```
 
-- **The manifest**: `id` (lower-case letters, digits, `.`, `-`, `_`; `openac.` is the game's own), `version`, `hud_api`
+- **The manifest**: `id` (up to 64 lower-case letters, digits, `.`, `-`, `_`, starting with a letter or digit, no
+  `..`; `openac.` is the game's own), `version`, `hud_api`
   ("1.0"), `name`, `license`, `authors`, `theme`, `fonts` (static TTF or OTF), `layouts` (a file per target), and
   `modules`. A module has an `id`, a `name`, its `document`, its design `size` ([width, height] in dp), the `targets`
   it may be placed on (`desktop`, `headset`), the HUD API namespaces it `reads`, and its `settings`: each an `id`,
@@ -70,9 +71,15 @@ example.timing/
   `--oa-<role>` custom properties and the HUD's as `--oa-hud-<name>`, and the classes `.fig` (figures), `.lab`
   (labels), `.halo` (the text halo), `.groove` and `.fill` (meters), `.solid` (the chalk block), `.gain` and `.loss`.
   A test checks it against the tokens.
-- **The player's layouts** will be kept apart from the packages, at `<user data>/hud/layouts/<target>.json`, naming
-  modules as `<package>/<module>`; updating a package never touches them. (Not yet: the game uses each package's own
-  layout.)
+- **The player's own HUD** is in `<user data>/hud`: `layouts/desktop.json` and `layouts/headset.json`, and their own
+  packages in `packages/<id>/` (the folder named as the package's id). `<user data>` is the app's storage on the Quest
+  (`/sdcard/Android/data/org.openac.app/files`), and on a PC SDL's folder for the app (`~/.local/share/open-ac` on
+  Linux, `%APPDATA%\open-ac` on Windows), or `OPENAC_DATA_DIR` when that is set. A player's layout names every module
+  as `<package>/<module>`; the packages it names load as it's read, the game's (`openac.*`) from the assets and any
+  other from the player's packages. With no layout of the player's for a target, or one that can't be used (it
+  doesn't read, it's for the other target, or nothing in it can be placed), the HUD's package's own layout is used
+  and the reasons are printed. A placement that can't be used is left out; a setting a module doesn't declare, or of
+  the wrong type, takes its default. Updating a package never touches the player's layouts.
 
 ### Rules a package must meet
 
@@ -91,7 +98,7 @@ doesn't load, and the reasons are listed.
 | At most 300 elements a module | the documents |
 | Nothing repeating more than 3 times a second (an animation's on and off) | the styles |
 | Images at most 1024×1024; at most 4 fonts, static; at most 8 MB in all | the files |
-| Its layouts place its own modules, on targets they're for, with settings they declare, of the right type | the layouts |
+| Its layouts place its own modules, on targets they're for, with settings they declare, of the right type (an enum's one of its options) | the layouts |
 | On the headset, no text under 15 layer pixels at its scale | HudHost, laid out |
 
 A state shown by color must also show a sign, a word or a shape; that one is for review, not checked by the
