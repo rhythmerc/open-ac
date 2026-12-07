@@ -203,7 +203,8 @@ public:
     // `still` in their place. It leaves in the target's alpha which pixels the moving items' meshes cover (0; the world 1:
     // clear it to 1; blended ones as far as they hide it), and the motion's depth (motion_texture()'s w) is negative where
     // the moving items are. `texture_bias`: added to the mip levels of the world's pictures (below 0: sharper).
-    // `jitter_moving`: the moving items jittered too, all but the glass of mirrors showing a picture (alpha 7/16).
+    // `jitter_moving`: the moving items jittered too, all but the glass of mirrors showing a picture (alpha 7/16, and the
+    // motion's depth times 1024: a mirror seen through a tinted window loses its alpha to the window).
     void mark_moving(const Views& still, float texture_bias, bool jitter_moving) {
         mark_moving_ = true, still_ = still, texture_bias_ = texture_bias, jitter_moving_ = jitter_moving;
     }

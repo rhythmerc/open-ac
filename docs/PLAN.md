@@ -183,6 +183,16 @@ The eyes' samples (the panel's MSAA, changed while driving; `--msaa`) and the mi
 | none | both | 19.8 (the car's edges jagged) |
 | none, TAA on the car too | both | 21.8 |
 
+Their flicker on the desktop (the software renderer has 4x MSAA, not 2x; against a picture with 16 times the pixels; lower
+is steadier), at 250 and 12 km/h:
+
+| Eyes | The world | The cabin | The mirrors |
+|---|---|---|---|
+| 4x MSAA, no TAA, mirrors as they were | 3.91, 2.13 | 0.25, 0.27 | 3.52, 1.90 |
+| 4x, TAA, mirrors with both | 3.61, 1.67 | 0.26, 0.28 | 1.90, 0.93 |
+| 4x, TAA on the car too, mirrors with both | 3.60, 1.63 | 1.18, 0.95 | 1.92, 0.95 |
+| none, TAA on the car too, mirrors with both | 5.07, 3.18 | 1.73, 1.21 | 2.09, 1.14 |
+
 Its picture, measured on the desktop (the Abarth's cockpit at Magione 300 m, 4x MSAA, 1280x720, 60 steps a second)
 against one drawn at 16 times the pixels, what is seen through the windows only. Softness is the blur of the reference
 that comes nearest; flicker, what is left changing from a frame to the next:

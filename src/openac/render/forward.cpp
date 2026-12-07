@@ -1551,7 +1551,13 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                 const gr::Mat4 before = !had ? world : item.spins ? carry * last->second[mi] * item.spin * mesh.transform : carry * last->second[mi];
                 for (int k = 0; k < 16; ++k) vu.model[k] = world.m[size_t(k)], vu.last_model[k] = before.m[size_t(k)];
                 SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
-                const float depth_mark = !motion_depth_in_w_ ? 0.0f : mark_moving_ && item.moves ? -1.0f : 1.0f; // (render/temporal.h)
+                // The depth's mark for temporal antialiasing (a mirror's only near the eyes, where it is told by its size).
+                const MeshSurface* own = surface_of(item, &mesh);
+                bool mirror = false;
+                if (mark_moving_ && jitter_moving_ && item.moves && own && own->mirror && gr::length(c - centre) + mesh.radius < 5.0f)
+                    for (const MirrorTarget& m : mirrors_)
+                        mirror = mirror || (m.drawn && (!m.model || (m.model == item.model && m.mesh == int(&mesh - item.model->meshes().data()))));
+                const float depth_mark = !motion_depth_in_w_ ? 0.0f : !mark_moving_ || !item.moves ? 1.0f : mirror ? -1024.0f : -1.0f;
                 for (const gt3r::scene::Primitive& p : mesh.primitives) {
                     if (cut_out(p) != (cutout != 0) || !p.index_count) continue;
                     // Blended: with an alpha threshold of its own, cut out by it (as it is drawn: a windshield's dark band);
