@@ -64,6 +64,7 @@ struct LapState {
     int sector_count = 0;        // the layout's
     std::optional<Lap> best, last;
     double best_at = -std::numeric_limits<double>::infinity(); // the time a new best was set
+    std::optional<double> best_before;                         // the best's time before that one, s
     // Against the best lap at the same place on the lap (s, + slower); none without a best lap, an AI line or on the
     // out lap.
     std::optional<double> delta;

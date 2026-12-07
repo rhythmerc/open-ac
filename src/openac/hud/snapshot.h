@@ -47,6 +47,7 @@ struct TimingValues {
     bool last_valid = true;
     std::vector<SectorValues> sectors; // the lap under way's, one per sector of the layout
     bool new_best = false;             // for 4 s after a new best lap
+    double best_gain = 0;              // the best against the best before it, s (negative); 0 for the first
     bool operator==(const TimingValues&) const = default;
 };
 
@@ -112,5 +113,6 @@ std::string speed_text(double mps, const std::string& unit);                    
 std::string gear_text(int gear);                                                     // gear: "R", "N", "3"
 double delta_fraction(double seconds, double range);                                 // delta_fraction(r): -1..1
 std::string percent_text(double fraction);                                           // percent: "42%"
+std::string integer_text(double value, const std::string& decimal = ".");            // integer: "6,240" ("6.240" with ",")
 
 } // namespace openac::hud

@@ -48,7 +48,8 @@ struct SceneOptions {
                                     // screen or headset would (the physics' whole steps within each); 0: each step
     std::string sound_levels;       // and the game's levels for it ("engine=0,tyres=0": sound::CarSound::set_level)
     bool cockpit = false;           // start in the car
-    bool hud_check = false;         // the openac.check HUD package drawn over the view (docs/HUD.md)
+    bool hud = true;                // the HUD over the drive: the player's layout, else openac.essentials' (docs/HUD.md)
+    bool hud_check = false;         // with the layout of openac.check in place of the essentials
     float fov = 0;                  // the in-car view's height, degrees (0: 1 radian, about AC's own 56)
     bool sound = true;              // the car's sounds (not while taking a shot)
 };

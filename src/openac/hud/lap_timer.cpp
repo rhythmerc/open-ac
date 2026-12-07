@@ -129,6 +129,7 @@ void LapTimer::finish_lap(double at) {
     lap.valid = state_.valid;
     state_.last = lap;
     if (lap.valid && (!state_.best || lap.time < state_.best->time)) {
+        state_.best_before = state_.best ? std::optional<double>(state_.best->time) : std::nullopt;
         state_.best = lap, state_.best_at = at;
         best_trace_ = trace_;
     }

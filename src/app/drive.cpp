@@ -504,7 +504,15 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
             const size_t slash = p.find_last_of("/\\");
             return slash == std::string::npos ? p : p.substr(slash + 1);
         };
-        d->session_.track = base(opt.track), d->session_.layout = opt.layout, d->session_.car = base(opt.car);
+        // The names the player sees: the car's and the layout's ui_*.json, else the folders'.
+        const auto ui_name = [](const std::string& file) {
+            const auto bytes = gt3r::read_host_file(file);
+            return bytes ? ac::ui_json_name(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size())) : std::string();
+        };
+        const std::string track = ui_name(opt.track + "/ui/" + (opt.layout.empty() ? "" : opt.layout + "/") + "ui_track.json");
+        const std::string car = ui_name(opt.car + "/ui/ui_car.json");
+        d->session_.track = track.empty() ? base(opt.track) : track, d->session_.layout = opt.layout;
+        d->session_.car = car.empty() ? base(opt.car) : car;
     }
     const Uint64 t0 = SDL_GetTicksNS();
     std::optional<ac::TrackLayout> layout;

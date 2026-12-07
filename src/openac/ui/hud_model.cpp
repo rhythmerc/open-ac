@@ -82,7 +82,7 @@ std::unique_ptr<HudModel> HudModel::create(Rml::Context* context) {
     if (auto h = c.RegisterStruct<TimingValues>()) {
         h.RegisterMember("best", &TimingValues::best), h.RegisterMember("last", &TimingValues::last);
         h.RegisterMember("last_valid", &TimingValues::last_valid), h.RegisterMember("sectors", &TimingValues::sectors);
-        h.RegisterMember("new_best", &TimingValues::new_best);
+        h.RegisterMember("new_best", &TimingValues::new_best), h.RegisterMember("best_gain", &TimingValues::best_gain);
     }
     if (auto h = c.RegisterStruct<DeltaValues>()) {
         h.RegisterMember("known", &DeltaValues::known), h.RegisterMember("seconds", &DeltaValues::seconds);
@@ -128,6 +128,9 @@ std::unique_ptr<HudModel> HudModel::create(Rml::Context* context) {
     });
     c.RegisterTransformFunc("percent", [](const Rml::VariantList& a) -> Rml::Variant {
         return Rml::Variant(hud::percent_text(number(a, 0)));
+    });
+    c.RegisterTransformFunc("integer", [self](const Rml::VariantList& a) -> Rml::Variant {
+        return Rml::Variant(hud::integer_text(number(a, 0), self->s_.units.decimal));
     });
     m->handle_ = c.GetModelHandle();
     return m;

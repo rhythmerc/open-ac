@@ -23,7 +23,7 @@ const std::map<std::string, std::set<std::string>>& api_fields() {
     static const std::map<std::string, std::set<std::string>> fields{
         {"session", {"kind", "track", "layout", "car", "time_left"}},
         {"lap", {"number", "time", "valid", "invalid_reason", "out_lap", "distance"}},
-        {"timing", {"best", "last", "last_valid", "sectors", "new_best"}},
+        {"timing", {"best", "last", "last_valid", "sectors", "new_best", "best_gain"}},
         {"delta", {"known", "seconds", "trend"}},
         {"car", {"speed", "gear", "rpm", "shift_rpm", "limit_rpm", "shift_lights", "limiter"}},
         {"inputs", {"throttle", "brake", "clutch", "steer", "lock", "spin"}},
@@ -40,7 +40,7 @@ const std::set<std::string>& sector_fields() {
 
 const std::set<std::string>& transform_names() {
     // Ours, and RmlUi's own.
-    static const std::set<std::string> names{"laptime", "signed", "speed", "gear", "delta_fraction", "percent",
+    static const std::set<std::string> names{"laptime", "signed", "speed", "gear", "delta_fraction", "percent", "integer",
                                              "to_lower", "to_upper", "format", "round"};
     return names;
 }
@@ -57,6 +57,7 @@ void fill_timing(Snapshot& s, const LapState& lap, double now) {
     s.timing.last = lap.last ? lap.last->time : 0;
     s.timing.last_valid = !lap.last || lap.last->valid;
     s.timing.new_best = lap.best && now >= lap.best_at && now - lap.best_at < kNewBestFor;
+    s.timing.best_gain = lap.best && lap.best_before ? lap.best->time - *lap.best_before : 0;
     s.timing.sectors.assign(size_t(std::max(lap.sector_count, 0)), SectorValues{});
     double done = 0;
     for (size_t i = 0; i < s.timing.sectors.size(); ++i) {
@@ -117,6 +118,18 @@ double delta_fraction(double seconds, double range) {
 
 std::string percent_text(double fraction) {
     return std::to_string(std::lround(std::clamp(fraction, 0.0, 1.0) * 100)) + "%";
+}
+
+std::string integer_text(double value, const std::string& decimal) {
+    const long long n = std::llround(value);
+    const std::string digits = std::to_string(n < 0 ? -n : n);
+    const char group = decimal == "," ? '.' : ',';
+    std::string out;
+    for (size_t i = 0; i < digits.size(); ++i) {
+        if (i > 0 && (digits.size() - i) % 3 == 0) out += group;
+        out += digits[i];
+    }
+    return n < 0 ? "\u2212" + out : out;
 }
 
 } // namespace openac::hud

@@ -1,0 +1,21 @@
+<rml>
+<head>
+<title>Session</title>
+<!-- What the session is, the track and the car. -->
+<style>
+.kind { font-size: 12dp; line-height: 14dp; letter-spacing: 2dp; opacity: 0.82; }
+.track { font-weight: 800; font-size: 22dp; line-height: 28dp; margin-top: 4dp; white-space: nowrap; }
+.car { font-weight: 500; font-size: 14dp; line-height: 18dp; margin-top: 2dp; white-space: nowrap; }
+@media (theme: headset) {
+  .kind { font-size: 15dp; line-height: 17dp; }
+  .car { font-size: 16dp; line-height: 20dp; }
+}
+</style>
+</head>
+<body class="halo" data-model="hud">
+  <div class="kind lab" data-if="session.kind == 'hotlap'">HOT LAP</div>
+  <div class="kind lab" data-if="session.kind == 'practice'">PRACTICE</div>
+  <div class="track fig">{{ session.track }}</div>
+  <div class="car">{{ session.car }}</div>
+</body>
+</rml>

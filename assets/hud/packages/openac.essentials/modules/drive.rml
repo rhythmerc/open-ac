@@ -1,0 +1,57 @@
+<rml>
+<head>
+<title>Speed, gear and shift lights</title>
+<!-- Ten shift lights over the speed, the gear on its chalk block and the engine's speed. The lights fill toward the
+     shift point; all blue: shift now; all amber and flashing (twice a second): the limiter. -->
+<style>
+#drive { display: flex; flex-direction: column; align-items: center; width: 100%; }
+#lights { display: flex; flex-direction: row; column-gap: 6dp; }
+.light { width: 34dp; height: 10dp; box-sizing: border-box; border-radius: 5dp; }
+.light .fill { display: none; left: 0; right: 0; border-radius: 3.5dp; }
+.light.on .fill { display: block; }
+.light.hi .fill { background-color: var(--oa-accent); }
+#lights.shift .fill { display: block; background-color: var(--oa-accent); }
+#lights.limit .fill { display: block; background-color: var(--oa-caution); }
+#lights.limit { animation: 0.25s linear infinite alternate blink; }
+@keyframes blink { from { opacity: 1; } to { opacity: 0.25; } }
+.main { display: flex; flex-direction: row; align-items: center; column-gap: 28dp; margin-top: 14dp; }
+.speed { display: flex; flex-direction: row; align-items: flex-end; column-gap: 10dp; }
+#speed { font-weight: 300; font-size: 104dp; line-height: 84dp; letter-spacing: -4dp; }
+.unit { font-weight: 800; font-size: 16dp; line-height: 18dp; padding-bottom: 4dp; }
+#gear { width: 88dp; height: 104dp; box-sizing: border-box; border-radius: 16dp; text-align: center; font-weight: 800;
+        font-size: 80dp; line-height: 101dp; }
+.rpm { display: flex; flex-direction: column; row-gap: 2dp; }
+#rpm { font-weight: 600; font-size: 28dp; line-height: 30dp; }
+.rpm .lab { font-size: 12dp; letter-spacing: 2dp; opacity: 0.82; }
+@media (theme: headset) {
+  .unit { font-size: 15dp; }
+  .rpm .lab { font-size: 15dp; }
+}
+</style>
+</head>
+<body class="halo" data-model="hud">
+  <div id="drive">
+    <div id="lights" data-class-shift="car.shift_lights &gt;= 1 &amp;&amp; !car.limiter" data-class-limit="car.limiter">
+      <div class="light groove" data-class-on="car.shift_lights &gt;= 0.1"><div class="fill"></div></div>
+      <div class="light groove" data-class-on="car.shift_lights &gt;= 0.2"><div class="fill"></div></div>
+      <div class="light groove" data-class-on="car.shift_lights &gt;= 0.3"><div class="fill"></div></div>
+      <div class="light groove" data-class-on="car.shift_lights &gt;= 0.4"><div class="fill"></div></div>
+      <div class="light groove" data-class-on="car.shift_lights &gt;= 0.5"><div class="fill"></div></div>
+      <div class="light groove hi" data-class-on="car.shift_lights &gt;= 0.6"><div class="fill"></div></div>
+      <div class="light groove hi" data-class-on="car.shift_lights &gt;= 0.7"><div class="fill"></div></div>
+      <div class="light groove hi" data-class-on="car.shift_lights &gt;= 0.8"><div class="fill"></div></div>
+      <div class="light groove hi" data-class-on="car.shift_lights &gt;= 0.9"><div class="fill"></div></div>
+      <div class="light groove hi" data-class-on="car.shift_lights &gt;= 0.99"><div class="fill"></div></div>
+    </div>
+    <div class="main">
+      <div class="speed">
+        <span id="speed" class="fig">{{ car.speed | speed }}</span>
+        <span class="unit fig" data-if="units.speed == 'kmh'">KM/H</span>
+        <span class="unit fig" data-if="units.speed == 'mph'">MPH</span>
+      </div>
+      <div id="gear" class="solid fig">{{ car.gear | gear }}</div>
+      <div class="rpm"><span id="rpm" class="fig">{{ car.rpm | integer }}</span><span class="lab">RPM</span></div>
+    </div>
+  </div>
+</body>
+</rml>

@@ -383,3 +383,91 @@ TEST(ui_players_layout_falls_back) {
         CHECK(host && host->players_layout() && host->problems().size() == 1);
     });
 }
+
+namespace {
+
+// The essentials' values: the mockups' lap 4 at Magione.
+hud::Snapshot essentials_values() {
+    hud::Snapshot v = check_values();
+    v.session.track = "Magione", v.session.car = "Abarth 500 EsseEsse";
+    v.timing.best = 101.902, v.timing.last = 102.517;
+    v.timing.sectors = {{34.512, -0.12, "faster"}, {33.981, 0.04, "slower"}, {3.855, 0, "current"}};
+    v.car.rpm = 6240, v.car.shift_rpm = 7000, v.car.limit_rpm = 7300, v.car.shift_lights = 0.7;
+    v.inputs.throttle = 0.86, v.inputs.brake = 0, v.inputs.clutch = 0;
+    return v;
+}
+
+// The essentials on `target`, with `values`, on `layout` (else the package's own) in a picture of the plain scene.
+void draw_essentials(SDL_Renderer* r, hud::Target target, const hud::Snapshot& values, int w, int h, const std::string& layout = "") {
+    auto host = std::make_unique<ui::HudHost>(r, target);
+    CHECK(host->add_package(ui::asset("hud/packages/openac.essentials"), true));
+    if (layout.empty()) {
+        CHECK(host->use_default_layout("openac.essentials"));
+    } else {
+        std::vector<std::string> problems;
+        const auto l = hud::parse_layout(layout, "openac.essentials", problems);
+        CHECK(l.has_value());
+        if (l) CHECK(host->use_layout(*l));
+    }
+    host->update(values);
+    host->render(w, h);
+    for (const std::string& p : host->problems()) std::printf("    %s\n", p.c_str());
+    CHECK(host->problems().empty());
+}
+
+void scene(SDL_Renderer* r, int w, int h) {
+    SDL_SetRenderDrawColor(r, 0x8F, 0xA3, 0xB6, 255);
+    SDL_RenderClear(r);
+    SDL_SetRenderDrawColor(r, 0x4E, 0x60, 0x52, 255);
+    const SDL_FRect grass{0, float(h) * 0.45f, float(w), float(h) * 0.55f}, road{float(w) * 0.3f, float(h) * 0.45f, float(w) * 0.4f, float(h) * 0.55f};
+    SDL_RenderFillRect(r, &grass);
+    SDL_SetRenderDrawColor(r, 0x3A, 0x3F, 0x46, 255);
+    SDL_RenderFillRect(r, &road);
+}
+
+void expect_stored(const std::string& name, const std::vector<gt3r::u32>& px, int w, int h) {
+    const long off = differing(name, px, w, h, 8);
+    std::printf("    %s: pixels off the stored picture: %ld\n", name.c_str(), off);
+    CHECK(off >= 0 && off <= long(w) * h / 1000);
+}
+
+} // namespace
+
+// The essentials on their own layouts, as stored.
+TEST(ui_essentials_draw_as_stored) {
+    const int w = 1280, h = 720;
+    for (const hud::Target target : {hud::Target::Desktop, hud::Target::Headset}) {
+        const auto px = with_renderer(w, h, [&](SDL_Renderer* r) { scene(r, w, h), draw_essentials(r, target, essentials_values(), w, h); });
+        expect_stored(std::string("hud-essentials-") + hud::target_name(target) + ".png", px, w, h);
+    }
+}
+
+// The lap and drive modules' other states: the out lap, a lap that stopped counting, a new best, the shift point and
+// the limiter, a locked wheel; in miles an hour.
+TEST(ui_essentials_states_as_stored) {
+    const int w = 1280, h = 720;
+    const auto px = with_renderer(w, h, [&](SDL_Renderer* r) {
+        scene(r, w, h);
+        hud::Snapshot out = essentials_values();
+        out.lap.out_lap = true, out.lap.number = 0, out.lap.time = 0, out.delta.known = false, out.timing.sectors.assign(3, {});
+        out.car.shift_lights = 1, out.car.gear = 2;
+        draw_essentials(r, hud::Target::Desktop, out, w, h,
+                        R"({"target": "desktop", "modules": [{"module": "lap", "anchor": "top-left", "offset": [24, 24]},
+                            {"module": "drive", "anchor": "bottom-left", "offset": [24, -24]},
+                            {"module": "times", "anchor": "left", "offset": [24, 0]}]})");
+        hud::Snapshot invalid = essentials_values();
+        invalid.lap.valid = false, invalid.lap.invalid_reason = "wheels_off", invalid.lap.number = 6, invalid.lap.time = 21.077;
+        invalid.timing.last_valid = false, invalid.car.limiter = true, invalid.car.shift_lights = 1, invalid.car.gear = -1;
+        invalid.units.speed = "mph", invalid.inputs.brake = 0.72, invalid.inputs.lock = true, invalid.inputs.throttle = 0;
+        invalid.inputs.clutch = 0.4;
+        draw_essentials(r, hud::Target::Desktop, invalid, w, h,
+                        R"({"target": "desktop", "modules": [{"module": "lap", "anchor": "top-right", "offset": [-24, 24]},
+                            {"module": "drive", "anchor": "bottom-right", "offset": [-120, -24]},
+                            {"module": "pedals", "anchor": "bottom-right", "offset": [-24, -24]}]})");
+        hud::Snapshot best = essentials_values();
+        best.timing.new_best = true, best.timing.best = 101.688, best.timing.best_gain = -0.214, best.lap.number = 5, best.lap.time = 2.1;
+        draw_essentials(r, hud::Target::Desktop, best, w, h,
+                        R"({"target": "desktop", "modules": [{"module": "lap", "anchor": "center", "offset": [0, -60]}]})");
+    });
+    expect_stored("hud-essentials-states.png", px, w, h);
+}

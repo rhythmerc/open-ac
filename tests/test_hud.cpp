@@ -250,11 +250,16 @@ TEST(hud_snapshot_timing) {
     run.drive(kLap + 5, 20); // the first lap done: a new best, for 4 s
     fill_timing(v, timer.state(), timer.now());
     CHECK(v.timing.new_best && near(v.timing.best, kLap / 20, 0.003) && v.timing.last == v.timing.best);
+    CHECK(v.timing.best_gain == 0); // the first best: nothing to beat
     run.drive(kLap + kLap / 2, 25);
     fill_timing(v, timer.state(), timer.now());
     CHECK(!v.timing.new_best);
     CHECK(v.timing.sectors[0].state == "faster" && v.timing.sectors[0].delta < -0.5);
     CHECK(v.delta.known && v.delta.seconds < 0 && v.delta.trend < 0);
+    run.drive(2 * kLap + 5, 25); // the second lap, faster: a new best, by its gain
+    fill_timing(v, timer.state(), timer.now());
+    std::printf("    the second best's gain: %.3f s\n", v.timing.best_gain);
+    CHECK(v.timing.new_best && v.timing.best_gain < -1);
 
     // Off the track for a while: the lap no longer counts, and says why.
     LapTimer t2(round_gates(), &line);
@@ -277,6 +282,8 @@ TEST(hud_transforms_text) {
     CHECK(speed_text(100 * 1609.344 / 3600, "mph") == "100");
     CHECK(speed_text(-5, "kmh") == "18"); // backing: the speed, without a sign
     CHECK(gear_text(-1) == "R" && gear_text(0) == "N" && gear_text(5) == "5");
+    CHECK(integer_text(6240.4) == "6,240" && integer_text(850) == "850" && integer_text(1234567) == "1,234,567");
+    CHECK(integer_text(6240, ",") == "6.240" && integer_text(-1500) == "\u22121,500");
     CHECK(delta_fraction(-0.25, 0.5) == -0.5 && delta_fraction(3, 0.5) == 1 && delta_fraction(1, 0) == 0);
     CHECK(percent_text(0.424) == "42%" && percent_text(2) == "100%");
 }

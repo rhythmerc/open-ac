@@ -1,0 +1,83 @@
+<rml>
+<head>
+<title>Lap and delta</title>
+<!-- The lap's time and number, whether it counts, and the delta to the best lap as a bar and in figures. A lap that
+     stops counting is struck through, with why. A new best lap shows on an accent block for 4 s. -->
+<style>
+#lap, #best { display: flex; flex-direction: column; align-items: center; width: 100%; }
+.top { display: flex; flex-direction: row; align-items: flex-end; column-gap: 14dp; }
+.which { display: flex; flex-direction: column; align-items: flex-end; padding-bottom: 6dp; }
+.which .n { font-weight: 800; font-size: 18dp; line-height: 20dp; }
+.which .state { font-size: 12dp; line-height: 14dp; letter-spacing: 2dp; opacity: 0.82; }
+.which .state.loss { opacity: 1; }
+#time { font-weight: 300; font-size: 72dp; line-height: 62dp; letter-spacing: -2dp; }
+#time.invalid { opacity: 0.7; text-decoration: line-through; }
+#bar { width: 100%; height: 10dp; margin-top: 12dp; box-sizing: border-box; border-radius: 5dp; }
+#bar .gain { right: 50%; background-color: var(--oa-accent); border-radius: 999dp 0 0 999dp; }
+#bar .loss { left: 50%; background-color: var(--oa-caution); border-radius: 0 999dp 999dp 0; }
+#bar .tick { position: absolute; left: 50%; margin-left: -1dp; top: -7dp; width: 2dp; height: 21dp; background-color: var(--oa-text); }
+.under { display: flex; flex-direction: row; align-items: center; column-gap: 10dp; margin-top: 10dp; height: 34dp; }
+#delta { font-weight: 800; font-size: 30dp; line-height: 34dp; }
+.to { font-weight: 500; font-size: 13dp; }
+.why { color: var(--oa-caution); font-weight: 700; font-size: 14dp; }
+.mark { width: 9dp; height: 9dp; margin: 0 3dp; background-color: var(--oa-caution); transform: rotate(45deg); }
+#best { width: auto; padding: 12dp 28dp; row-gap: 4dp; border-radius: 14dp; background-color: var(--oa-accent);
+        color: var(--oa-on-accent); border: 1.5dp var(--oa-hud-block-rim); font-effect: none; }
+#best .label { font-weight: 800; font-size: 14dp; line-height: 16dp; letter-spacing: 2dp; }
+#best .t { font-weight: 300; font-size: 48dp; line-height: 44dp; }
+#best .gain-by { font-weight: 800; font-size: 18dp; line-height: 20dp; }
+.centered { display: flex; flex-direction: column; align-items: center; width: 100%; }
+@media (theme: headset) {
+  .top { column-gap: 10dp; }
+  .which .n { font-size: 16dp; }
+  .which .state { font-size: 15dp; line-height: 17dp; }
+  #time { font-size: 48dp; line-height: 42dp; letter-spacing: -1dp; }
+  #bar { width: 340dp; height: 8dp; margin-top: 10dp; }
+  #bar .tick { top: -6dp; height: 18dp; }
+  #delta { font-size: 24dp; line-height: 28dp; }
+  .to { display: none; }
+  .why { font-size: 15dp; }
+  #best .label { font-size: 15dp; line-height: 17dp; }
+  #best .t { font-size: 40dp; line-height: 38dp; }
+}
+</style>
+</head>
+<body class="halo" data-model="hud">
+  <div id="lap" data-if="!timing.new_best">
+    <div class="top">
+      <div class="which">
+        <span class="n fig" data-if="lap.out_lap">OUT LAP</span>
+        <span class="n fig" data-if="!lap.out_lap">LAP {{ lap.number }}</span>
+        <span class="state lab" data-if="!lap.out_lap &amp;&amp; lap.valid">VALID</span>
+        <span class="state lab loss" data-if="!lap.out_lap &amp;&amp; !lap.valid">INVALID</span>
+      </div>
+      <span id="time" class="fig" data-class-invalid="!lap.valid">{{ lap.time | laptime }}</span>
+    </div>
+    <!-- A delta of settings.delta_range seconds fills half the bar: gained to the left of the middle, lost to the
+         right. Past it the bar stays full and the figure keeps counting. -->
+    <div id="bar" class="groove" data-if="lap.valid">
+      <div class="fill gain" data-if="delta.known &amp;&amp; delta.seconds &lt; 0"
+           data-style-width="(0 - (delta.seconds | delta_fraction(settings.delta_range))) * 50 + '%'"></div>
+      <div class="fill loss" data-if="delta.known &amp;&amp; delta.seconds &gt; 0"
+           data-style-width="(delta.seconds | delta_fraction(settings.delta_range)) * 50 + '%'"></div>
+      <div class="tick"></div>
+    </div>
+    <div class="under" data-if="lap.valid &amp;&amp; delta.known">
+      <span id="delta" class="fig" data-class-gain="delta.seconds &lt; 0" data-class-loss="delta.seconds &gt; 0">{{ delta.seconds | signed(3) }}</span>
+      <span class="to">to your best</span>
+    </div>
+    <div class="under" data-if="!lap.valid">
+      <div class="mark"></div>
+      <span class="why" data-if="lap.invalid_reason == 'wheels_off'">Invalid · wheels off the track</span>
+      <span class="why" data-if="lap.invalid_reason == 'missed_split'">Invalid · a split missed</span>
+    </div>
+  </div>
+  <div class="centered" data-if="timing.new_best">
+    <div id="best">
+      <span class="label fig">NEW BEST</span>
+      <span class="t fig">{{ timing.best | laptime }}</span>
+      <span class="gain-by fig" data-if="timing.best_gain &lt; 0">{{ timing.best_gain | signed(3) }}</span>
+    </div>
+  </div>
+</body>
+</rml>

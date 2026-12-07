@@ -1,0 +1,10 @@
+{
+  "target": "desktop",
+  "modules": [
+    { "module": "session", "anchor": "top-left", "offset": [56, 48] },
+    { "module": "lap", "anchor": "top", "offset": [0, 44] },
+    { "module": "times", "anchor": "top-right", "offset": [-56, 48] },
+    { "module": "drive", "anchor": "bottom", "offset": [0, -44] },
+    { "module": "pedals", "anchor": "bottom-right", "offset": [-56, -44] }
+  ]
+}

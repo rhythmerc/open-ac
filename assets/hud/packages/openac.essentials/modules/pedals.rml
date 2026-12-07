@@ -1,0 +1,21 @@
+<rml>
+<head>
+<title>Pedals</title>
+<!-- The pedals as they stand under the feet, with no letters: clutch (narrow, gray), brake, throttle, each filled as
+     far as the car takes it. The brake turns amber while a wheel locks, the throttle while one spins. -->
+<style>
+body { display: flex; flex-direction: row; align-items: flex-end; column-gap: 10dp; }
+.pedal { width: 16dp; height: 120dp; box-sizing: border-box; border-radius: 8dp; }
+.pedal.clutch { width: 10dp; border-radius: 5dp; }
+.pedal .fill { top: auto; bottom: 0; left: 0; right: 0; border-radius: 6.5dp; }
+.pedal.clutch .fill { border-radius: 3.5dp; }
+.pedal.clutch .fill { background-color: var(--oa-text-2); }
+.pedal.slip .fill { background-color: var(--oa-caution); }
+</style>
+</head>
+<body data-model="hud">
+  <div id="clutch" class="pedal clutch groove"><div class="fill" data-style-height="inputs.clutch * 100 + '%'"></div></div>
+  <div id="brake" class="pedal groove" data-class-slip="inputs.lock"><div class="fill" data-style-height="inputs.brake * 100 + '%'"></div></div>
+  <div id="throttle" class="pedal groove" data-class-slip="inputs.spin"><div class="fill" data-style-height="inputs.throttle * 100 + '%'"></div></div>
+</body>
+</rml>

@@ -99,7 +99,7 @@ doesn't load, and the reasons are listed.
 | Nothing repeating more than 3 times a second (an animation's on and off) | the styles |
 | Images at most 1024×1024; at most 4 fonts, static; at most 8 MB in all | the files |
 | Its layouts place its own modules, on targets they're for, with settings they declare, of the right type (an enum's one of its options) | the layouts |
-| On the headset, no text under 15 layer pixels at its scale | HudHost, laid out |
+| On the headset, no text under 15 layer pixels at its scale: all of a module's text but what its styles hide on the headset (text a binding hides counts, since it can show) | HudHost, laid out |
 
 A state shown by color must also show a sign, a word or a shape; that one is for review, not checked by the
 validator. The headset's least text is 15 pixels: the check's 15-pixel labels read clearly on the Quest 3.
@@ -112,9 +112,9 @@ are in SI units; the transforms make text in the player's units. Version 1.0 cov
 
 | Namespace | Fields |
 |---|---|
-| `session` | `kind` (hotlap, practice), `track`, `layout`, `car`, `time_left` (s; negative: no limit) |
+| `session` | `kind` (hotlap, practice), `track` and `car` (their names from `ui_track.json` and `ui_car.json`, else their folders'), `layout` (its folder), `time_left` (s; negative: no limit) |
 | `lap` | `number` (0 on the out lap), `time`, `valid`, `invalid_reason` ("", wheels_off, missed_split), `out_lap`, `distance` (0..1 round the lap) |
-| `timing` | `best`, `last` (0: none yet), `last_valid`, `sectors[]` (`time`, `delta`, `state`), `new_best` (4 s after one) |
+| `timing` | `best`, `last` (0: none yet), `last_valid`, `sectors[]` (`time`, `delta`, `state`), `new_best` (4 s after one), `best_gain` (the best against the one before it, negative; 0 for the first) |
 | `delta` | `known`, `seconds` (against the best lap at the same distance, + slower), `trend` (s/s, + losing time now) |
 | `car` | `speed` (m/s), `gear` (-1 R, 0 N), `rpm`, `shift_rpm`, `limit_rpm`, `shift_lights` (0..1), `limiter` |
 | `inputs` | `throttle`, `brake`, `clutch` (0..1 pressed), `steer` (-1 left .. 1 right), `lock`, `spin` |
@@ -129,7 +129,8 @@ are in SI units; the transforms make text in the player's units. Version 1.0 cov
   `lock` and `spin`: a wheel touching the road past its grip's peak, braking or driving, above 3 m/s.
 - **Transforms**: `laptime` ("1:12.348", "0:41.902"; none yet "–:––.–––"), `signed(digits)` ("+0.214", "−0.214" with
   the minus sign; "0.000" unsigned), `speed` (the speed's figures in the player's unit), `gear` ("R", "N", "3"),
-  `delta_fraction(range)` (-1..1: the seconds over the range), `percent` ("42%").
+  `delta_fraction(range)` (-1..1: the seconds over the range), `percent` ("42%"), `integer` ("6,240"; "6.240" where
+  the decimal separator is a comma).
 
 ```html
 <div data-model="hud">
@@ -138,6 +139,30 @@ are in SI units; the transforms make text in the player's units. Version 1.0 cov
   <span data-class-loss="delta.seconds > 0">{{ delta.seconds | signed(3) }}</span>
 </div>
 ```
+
+## The essentials
+
+`openac.essentials` (assets/hud/packages) is the game's HUD for hot laps, drawn from the design's mockups. On a PC it
+is over the drive unless the player has a layout of their own; `--no-hud` turns the HUD off, and `--hud-check` puts
+the check's layout in its place. The headset still draws its debug numbers and, with `--hud-check`, the check, until
+its own pass.
+
+| Module | Shows | Desktop | Headset |
+|---|---|---|---|
+| `session` | HOT LAP, the track's and the car's names | top left | off |
+| `lap` | the lap's number and VALID or INVALID, its time, the delta as a bar (±`delta_range` s, 1 by default) and in figures with "to your best". Out lap: OUT LAP, the placeholder time, no delta. A lap that stopped counting: its time struck through, an amber diamond and why ("wheels off the track", "a split missed"), no bar. For 4 s after a new best, NEW BEST on an accent block with its time and its gain | top | top |
+| `times` | BEST and LAST (a last lap that didn't count struck through); a groove a sector: faster fills blue with its gain, slower amber with its loss, one done without a best lap to compare fills chalk with its time, the one under way has a chalk rim, those to come are empty, each with its number | top right | right of the lap |
+| `drive` | ten shift lights (five chalk, five blue, filling toward the shift point; all blue: shift; all amber, flashing twice a second: the limiter), the speed and its unit, the gear on the chalk block, the engine's speed | bottom | off |
+| `pedals` | clutch (narrow, gray), brake and throttle as grooves filled from below, no letters; the brake amber while a wheel locks, the throttle while one spins | bottom right | off |
+
+- **Sizes**: each module's are the desktop's at 1920×1080. Under `@media (theme: headset)` the lap's time and delta
+  are smaller and the labels at least 15 pixels, as the headset's mockup has them.
+- **Pictures**: `ui_essentials_draw_as_stored` draws both layouts with the mockups' values and
+  `ui_essentials_states_as_stored` the other states (out lap, invalid, new best, shift, limiter, a locked wheel, mph),
+  against `tests/golden/hud-essentials-*.png`.
+- **Small rounded shapes** (a shift light, a sector's groove, a pedal) set their corners' radius to half their
+  thickness: RmlUi rounds a short bar with a larger radius into a point at one end.
+- **To come**: the map (`<hud-map>`).
 
 ## The headset
 

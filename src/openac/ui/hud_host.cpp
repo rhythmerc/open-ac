@@ -249,8 +249,16 @@ void HudHost::check_text(Instance& i) {
     if (target_ != hud::Target::Headset) return;
     double least = 1e9;
     std::string what;
+    // Text the module's styles hide on this target (display: none from a style sheet) is left out; text hidden by a
+    // binding (data-if, an inline style) is checked, since it shows when the values change.
+    const auto styled_away = [](Rml::Element* e) {
+        for (; e; e = e->GetParentNode())
+            if (e->GetComputedValues().display() == Rml::Style::Display::None && !e->GetLocalStyleProperties().count(Rml::PropertyId::Display))
+                return true;
+        return false;
+    };
     const std::function<void(Rml::Element*)> walk = [&](Rml::Element* e) {
-        if (e->GetTagName() == "#text") {
+        if (e->GetTagName() == "#text" && !styled_away(e->GetParentNode())) {
             const std::string text = static_cast<Rml::ElementText*>(e)->GetText();
             if (text.find_first_not_of(" \t\r\n") != std::string::npos && e->GetParentNode()) {
                 const double size = e->GetParentNode()->GetComputedValues().font_size(); // (target pixels: dp at the scale)

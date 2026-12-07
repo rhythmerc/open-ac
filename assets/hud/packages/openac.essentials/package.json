@@ -1,0 +1,54 @@
+{
+  "id": "openac.essentials",
+  "version": "1.0.0",
+  "hud_api": "1.0",
+  "name": "Essentials",
+  "license": "MIT",
+  "authors": ["open-ac"],
+  "modules": [
+    {
+      "id": "session",
+      "name": "Session",
+      "document": "modules/session.rml",
+      "size": [360, 72],
+      "targets": ["desktop", "headset"],
+      "reads": ["session"]
+    },
+    {
+      "id": "lap",
+      "name": "Lap and delta",
+      "document": "modules/lap.rml",
+      "size": [520, 140],
+      "targets": ["desktop", "headset"],
+      "reads": ["lap", "delta", "timing"],
+      "settings": [
+        { "id": "delta_range", "name": "The delta bar's range, s", "type": "number", "default": 1, "min": 0.1, "max": 5 }
+      ]
+    },
+    {
+      "id": "times",
+      "name": "Times and sectors",
+      "document": "modules/times.rml",
+      "size": [280, 112],
+      "targets": ["desktop", "headset"],
+      "reads": ["timing"]
+    },
+    {
+      "id": "drive",
+      "name": "Speed, gear and shift lights",
+      "document": "modules/drive.rml",
+      "size": [600, 132],
+      "targets": ["desktop", "headset"],
+      "reads": ["car", "units"]
+    },
+    {
+      "id": "pedals",
+      "name": "Pedals",
+      "document": "modules/pedals.rml",
+      "size": [62, 120],
+      "targets": ["desktop", "headset"],
+      "reads": ["inputs"]
+    }
+  ],
+  "layouts": { "desktop": "layouts/desktop.json", "headset": "layouts/headset.json" }
+}
