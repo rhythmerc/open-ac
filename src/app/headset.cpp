@@ -416,6 +416,8 @@ struct DriveScene : HeadsetScene {
             SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
             const float y = float(h) * 0.72f / scale;
             SDL_RenderDebugText(r, (float(w) / scale - 8.0f * float(line.size())) * 0.5f, y, line.c_str());
+            if (const std::string lap = drive->lap_line(); !lap.empty())
+                SDL_RenderDebugText(r, (float(w) / scale - 8.0f * float(lap.size())) * 0.5f, y - 12, lap.c_str());
             SDL_SetRenderDrawColor(r, 180, 220, 255, 255);
             SDL_RenderDebugText(r, (float(w) / scale - 8.0f * float(timing.size())) * 0.5f, y + 12, timing.c_str());
             SDL_SetRenderScale(r, 1, 1);

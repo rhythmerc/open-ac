@@ -1,0 +1,213 @@
+// The HUD's data (hud/*): lap timing on a round track of our own, 100 m across, with a start line and two splits a
+// third of the way round each, and its AI line. The car is moved round it directly (no physics): at a steady speed,
+// off the track, backing over the line, around a split.
+
+#include "test_framework.h"
+
+#include "openac/hud/lap_timer.h"
+
+#include <cmath>
+#include <functional>
+
+using namespace openac;
+using namespace openac::hud;
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kR = 100;               // the track's radius, m
+constexpr double kLap = 2 * kPi * kR;    // its length round the middle
+constexpr double kDt = 0.002;            // the physics' step
+
+// The middle of the track `metres` round from the start, going anticlockwise seen from above (+x first).
+std::array<double, 2> on_track(double metres, double out = 0) {
+    const double a = -kPi / 2 + metres / kR;
+    return {(kR + out) * std::cos(a), (kR + out) * std::sin(a)};
+}
+
+// The line across the track `metres` round, 30 m long, crossed going round.
+Gate gate_at(double metres) {
+    const double a = -kPi / 2 + metres / kR;
+    Gate g;
+    g.left = {(kR - 15) * std::cos(a), (kR - 15) * std::sin(a)};
+    g.right = {(kR + 15) * std::cos(a), (kR + 15) * std::sin(a)};
+    g.forward = {-std::sin(a), std::cos(a)};
+    return g;
+}
+
+ac::AiLine round_line() {
+    ac::AiLine line;
+    const int n = 629;
+    float distance = 0;
+    for (int i = 0; i <= n; ++i) {
+        const auto p = on_track(kLap * i / n);
+        ac::AiLine::Point pt;
+        pt.position = {float(p[0]), 0.0f, float(p[1])};
+        if (i > 0) {
+            const auto& q = line.points.back().position;
+            distance += std::hypot(pt.position[0] - q[0], pt.position[2] - q[2]);
+        }
+        pt.distance = distance;
+        line.points.push_back(pt);
+    }
+    return line;
+}
+
+std::vector<Gate> round_gates() { return {gate_at(0), gate_at(kLap / 3), gate_at(2 * kLap / 3)}; }
+
+// The car moved from `from` metres round to `to` at `speed` (m/s), `out` metres outside the middle where `off` says,
+// with `wheels` off the track there.
+struct Run {
+    LapTimer& timer;
+    double time = 0, at = 0;
+    void drive(double to, double speed, const std::function<double(double)>& out = nullptr, int wheels = 0,
+               const std::function<bool(double)>& off = nullptr) {
+        const double dir = to >= at ? 1 : -1;
+        while ((to - at) * dir > 0) {
+            at += dir * std::min(speed * kDt, std::abs(to - at));
+            time += kDt;
+            const auto p = on_track(at, out ? out(at) : 0);
+            timer.step(time, p[0], p[1], off && off(at) ? wheels : 0);
+        }
+    }
+};
+
+bool near(double a, double b, double within) { return std::abs(a - b) <= within; }
+
+} // namespace
+
+TEST(hud_lap_times_and_sectors_at_a_steady_speed) {
+    const ac::AiLine line = round_line();
+    LapTimer timer(round_gates(), &line);
+    Run run{timer, 0, -20};
+    run.drive(-1, 20);
+    CHECK(timer.state().out_lap());
+    CHECK(!timer.state().delta);
+    run.drive(kLap / 2, 20);
+    CHECK(timer.state().lap == 1);
+    CHECK(near(timer.state().time, kLap / 2 / 20, 0.003));
+    CHECK(timer.state().sectors.size() == 1);
+    CHECK(near(timer.state().sectors[0], kLap / 3 / 20, 0.003));
+    CHECK(near(*timer.state().progress, 0.5, 0.002));
+    run.drive(kLap + 10, 20);
+    const LapState& s = timer.state();
+    CHECK(s.lap == 2);
+    CHECK(s.last && s.best);
+    CHECK(near(s.last->time, kLap / 20, 0.003));
+    CHECK(s.last->sectors.size() == 3);
+    for (double t : s.last->sectors) CHECK(near(t, kLap / 3 / 20, 0.003));
+    CHECK(s.last->valid);
+    CHECK(near(s.best_at, 1 + kLap / 20, 0.003));
+    CHECK(lap_time_text(s.last->time) == "31.416");
+}
+
+TEST(hud_delta_against_the_best_lap) {
+    const ac::AiLine line = round_line();
+    LapTimer timer(round_gates(), &line);
+    Run run{timer, 0, -10};
+    run.drive(kLap, 20);           // the first lap, at 20 m/s: the best
+    run.drive(kLap + kLap / 2, 25); // half the next at 25 m/s
+    const LapState& s = timer.state();
+    CHECK(s.delta);
+    // Half a lap: 15.708 s at 20 m/s against 12.566 s at 25.
+    std::printf("    delta at half a lap: %+.4f s\n", *s.delta);
+    CHECK(near(*s.delta, kLap / 2 / 25 - kLap / 2 / 20, 0.01));
+    run.drive(2 * kLap + 5, 25);
+    CHECK(near(s.best->time, kLap / 25, 0.003)); // the faster lap is the best now
+    CHECK(near(s.last->sectors[1], kLap / 3 / 25, 0.003));
+}
+
+TEST(hud_lap_off_the_track_does_not_count) {
+    const ac::AiLine line = round_line();
+    LapTimer timer(round_gates(), &line);
+    Run run{timer, 0, -10};
+    run.drive(kLap, 20); // a clean lap: 31.4 s
+    // A faster lap with three wheels off for 20 m (two are allowed: a moment with two off still counts).
+    run.drive(kLap + 100, 30, nullptr, 2, [](double m) { return std::fmod(m, kLap) > 50; });
+    CHECK(timer.state().valid);
+    run.drive(kLap + 300, 30, nullptr, 3, [](double m) { const double r = std::fmod(m, kLap); return r > 200 && r < 220; });
+    CHECK(!timer.state().valid);
+    CHECK(timer.state().invalid == Invalid::WheelsOff);
+    CHECK(timer.state().wheels_off == 3);
+    run.drive(2 * kLap + 5, 30);
+    const LapState& s = timer.state();
+    CHECK(s.last && !s.last->valid);
+    CHECK(near(s.best->time, kLap / 20, 0.003)); // the clean one stays the best
+    CHECK(s.valid);                              // the next lap starts counting again
+}
+
+TEST(hud_backing_over_the_line_starts_the_lap_again) {
+    const ac::AiLine line = round_line();
+    LapTimer timer(round_gates(), &line);
+    Run run{timer, 0, -10};
+    run.drive(30, 10);
+    CHECK(timer.state().lap == 1);
+    run.drive(-5, 5); // back over the line: not a crossing
+    CHECK(timer.state().lap == 1);
+    run.drive(20, 10); // over it again: the lap starts anew, not finished
+    CHECK(timer.state().lap == 1);
+    CHECK(!timer.state().last);
+    CHECK(near(timer.state().time, 2.0, 0.003));
+}
+
+TEST(hud_missing_a_split_does_not_count) {
+    const ac::AiLine line = round_line();
+    LapTimer timer(round_gates(), &line);
+    Run run{timer, 0, -10};
+    // Round the first split's outer end: 20 m outside the middle (5 m past the line's end) from 180 to 240 m.
+    run.drive(kLap + 5, 20, [](double m) { return m > 180 && m < 240 ? 20.0 : 0.0; });
+    const LapState& s = timer.state();
+    CHECK(s.lap == 2);
+    CHECK(s.last && !s.last->valid);
+    CHECK(!s.best);
+    CHECK(s.invalid == Invalid::None); // the new lap's
+}
+
+TEST(hud_restart_keeps_the_best) {
+    const ac::AiLine line = round_line();
+    LapTimer timer(round_gates(), &line);
+    Run run{timer, 0, -10};
+    run.drive(kLap + 5, 20);
+    CHECK(timer.state().best);
+    timer.restart();
+    Run again{timer, run.time + 1, -10};
+    again.drive(-1, 20);
+    CHECK(timer.state().out_lap());
+    CHECK(timer.state().best);
+    again.drive(20, 20);
+    CHECK(timer.state().lap == 1);
+    CHECK(timer.state().delta);
+}
+
+TEST(hud_timing_without_an_ai_line) {
+    LapTimer timer(round_gates(), nullptr);
+    Run run{timer, 0, -10};
+    run.drive(kLap + 5, 20);
+    CHECK(timer.state().lap == 2);
+    CHECK(near(timer.state().last->time, kLap / 20, 0.003));
+    CHECK(!timer.state().delta);
+    CHECK(!timer.state().progress);
+}
+
+TEST(hud_timing_gates_from_places) {
+    auto place = [](const char* name, float x, float z) {
+        ac::TrackPlace p;
+        p.name = name;
+        p.matrix = {0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, x, 0, z, 1}; // +z towards +x
+        return p;
+    };
+    const auto gates = timing_gates({place("AC_TIME_1_R", 50, -10), place("AC_TIME_0_L", 0, 10), place("AC_START_0", 0, 0),
+                                     place("AC_TIME_0_R", 0, -10), place("AC_TIME_1_L", 50, 10), place("AC_TIME_3_L", 9, 9)});
+    CHECK(gates.size() == 2); // line 3 without line 2 is not one of them
+    CHECK(gates[0].left[0] == 0 && gates[0].left[1] == 10 && gates[0].right[1] == -10);
+    CHECK(gates[1].left[0] == 50);
+    CHECK(near(gates[0].forward[0], 1, 1e-9) && near(gates[0].forward[1], 0, 1e-9));
+    CHECK(timing_gates({place("AC_TIME_1_L", 0, 0), place("AC_TIME_1_R", 1, 0)}).empty());
+}
+
+TEST(hud_lap_time_text) {
+    CHECK(lap_time_text(101.902) == "1:41.902");
+    CHECK(lap_time_text(41.9024) == "41.902");
+    CHECK(lap_time_text(59.9996) == "1:00.000");
+    CHECK(lap_time_text(3600.5) == "60:00.500");
+}

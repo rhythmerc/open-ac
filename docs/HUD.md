@@ -1,0 +1,67 @@
+# HUD
+
+The numbers over the drive: the lap's time and delta, the sectors, speed and gear, the pedals, the map. How they look:
+docs/DESIGN.md and `design/tokens.json`. This page covers the data behind them and how HUDs are built.
+
+## Timing
+
+`hud::LapTimer` (src/openac/hud/lap_timer.h) times laps from the physics' steps. It knows nothing of how they are shown.
+
+- **Lines**: a layout's `AC_TIME_n_L` / `_R` pairs (`hud::timing_gates`). Line 0 is the start and finish, and lines
+  1.. are the splits in lap order, so a layout of n lines has n sectors. A line counts when the car's center crosses
+  the segment between its two nodes, going the way they face (their +Z). The crossing's time is interpolated within
+  the step. Lines crossed backwards don't count, nor do splits out of order.
+- **Out lap**: from the car's place until it first crosses the start, with no time and no delta. Putting the car
+  back on its place (`Drive::reset`) starts an out lap again; the best and last laps are kept.
+- **A lap ends** at the start line once the car has gone at least half the AI line's length round. A crossing before
+  that (the car backed over the line and drove over it again) starts the lap anew. Without an AI line, a lap must
+  take at least 10 s.
+- **Counting**: a lap stops counting once more than two wheels at once are on surfaces whose `IS_VALID_TRACK` is 0
+  (`surfaces.ini`). A wheel in the air counts as where it last touched. A lap that reaches the start without
+  crossing every split doesn't count either. Only counting laps can be the best.
+- **Delta**: the lap under way against the best lap at the same distance round the AI line: + slower. A lap's trace
+  is its time at every 2 m round the line, where the car's place is its center's nearest point on the line, searched
+  within 60 m of the last. A jump of more than 60 m along the line (a shortcut, a spin across the grass) is left out
+  of the trace.
+- **Progress**: how far round the lap the car is, 0..1, from the start line's place on the AI line.
+- **Not yet**: point-to-point layouts. Trento-Bondone's single line starts a lap that never ends.
+
+The app shows a line of it on the debug HUD and in the window's title, e.g. `lap 2  41.270  -0.214  best 1:41.902
+last 1:42.517`; `x` marks a lap that doesn't count.
+
+Checked at Magione (two lines), carried along the AI line at 100 km/h (`--glide 100`): laps of 1:28.212 with a delta
+within 1 ms of zero. The lap is 4.8 m short of the line's 2,455 m because the glide adds its distance in single
+precision at 500 Hz; a float32 model of that addition gives the same 88.212 s. Driven by the line follower
+(`--follow 90`), every lap goes invalid: the follower cuts the first corner on the grass with all four wheels.
+
+## Packages
+
+HUDs are packages: a folder (or a zip of one) of RmlUi documents, one per module, with a manifest, styles and
+default placements for the desktop and the headset. The game's own HUD is a package like any other.
+
+- **Modules** bind live values from one data model, `hud`, through the HUD API: a versioned vocabulary of namespaces
+  (`session`, `lap`, `timing`, `delta`, `car`, `inputs`, `track`, `settings`, `units`). Values are in SI units, and
+  host transforms format them (`laptime`, `signed`, `speed`, `gear`), so every package follows the player's units.
+- **Placement** is per target: an anchor (corners, edges' middles, center), an offset and a scale, in the target's
+  reference pixels. The desktop's reference is 1920×1080; the headset's is its HUD layer, 1280×720. The player's own
+  layouts are kept apart from the packages.
+- **Rules a package must meet** (checked at install and at load):
+  - no scripts, and no files outside its folder;
+  - RmlUi's basic rendering only (no `box-shadow`, `filter`, masks or gradients);
+  - bindings only to names in its declared HUD API version;
+  - text at least 18 layer pixels tall on the headset;
+  - nothing flashing more than 3 times a second;
+  - every state shown by color also shown by a sign, word or shape.
+- **The theme**: `openac-theme.rcss`, generated from `design/tokens.json`, gives packages the tokens as custom
+  properties and the shared classes. `.halo` is the text halo as RmlUi font effects; `.groove` is a meter's track.
+
+## Drawing
+
+RmlUi 6.3 (MIT), through a render interface of our own on SDL's 2D renderer: the renderer that draws the desktop
+overlay and the headset's HUD canvas. That canvas is a 1280×720 quad layer whose alpha the runtime takes as
+premultiplied, as RmlUi draws it.
+
+The renderer covers RmlUi's basic set: geometry, textures, scissor, and transforms done on the CPU. That is all the
+design asks for, since the halo is a font effect and a meter's track is a border and a background. RmlUi has no
+`font-stretch`, variation axes or OpenType features, so the HUD's fonts are static instances cut from Archivo (width
+125) and Inter, with tabular figures frozen in.

@@ -1,0 +1,115 @@
+#pragma once
+// Lap timing over a track's timing lines: the lap's time, its sectors, whether it counts, the best and last laps, and
+// the time gained or lost against the best lap where the car is now. Driven from the physics' steps; knows nothing of
+// how it is shown. docs/HUD.md "Timing".
+//
+// A layout's timing lines are its AC_TIME_n_L / _R pairs: line 0 the start and finish, lines 1.. the splits in the
+// order a lap meets them, so a layout of n lines has n sectors. A line counts when the car's center crosses it going
+// the way its nodes face.
+
+#include "openac/formats/ac/track.h"
+
+#include <array>
+#include <limits>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace openac::hud {
+
+// A timing line across the track, level (x, z): from its left end to its right, crossed going `forward`.
+struct Gate {
+    std::array<double, 2> left{}, right{}, forward{0, 1};
+};
+
+// The timing lines among a layout's places (AC_TIME_n_L and AC_TIME_n_R; n from 0, in order, up to the first n
+// without both ends). Empty when it has no line 0.
+std::vector<Gate> timing_gates(const std::vector<ac::TrackPlace>& places);
+
+// The car's place along a layout's AI line, kept from step to step.
+class LineProgress {
+public:
+    explicit LineProgress(const ac::AiLine& line) : line_(&line) {}
+    // The distance along the line nearest (x, z), m: searched near the last answer, or the whole line when the car is
+    // far from there (more than 30 m off the line) or on the first call.
+    double update(double x, double z);
+    double length() const { return line_->length(); }
+
+private:
+    double project(size_t from, size_t count, double x, double z, double& best_d2) const; // over `count` segments from `from`
+    const ac::AiLine* line_;
+    double along_ = -1;
+};
+
+struct Lap {
+    double time = 0;
+    std::vector<double> sectors; // each sector's time, s
+    bool valid = true;
+};
+
+enum class Invalid {
+    None,
+    WheelsOff,   // more wheels than allowed on surfaces that are not valid track
+    MissedSplit, // the lap crossed the finish without crossing every split
+};
+
+struct LapState {
+    // 0 before the car first crosses the start (the out lap), then the lap under way: 1, 2, ...
+    int lap = 0;
+    double time = 0; // the lap under way, s (0 on the out lap)
+    bool valid = true;
+    Invalid invalid = Invalid::None;
+    int wheels_off = 0;          // the most wheels off the track at once this lap
+    std::vector<double> sectors; // the lap under way's sectors done so far, s
+    int sector_count = 0;        // the layout's
+    std::optional<Lap> best, last;
+    double best_at = -std::numeric_limits<double>::infinity(); // the time a new best was set
+    // Against the best lap at the same place on the lap (s, + slower); none without a best lap, an AI line or on the
+    // out lap.
+    std::optional<double> delta;
+    // How far round the lap the car is: 0 at the start, 1 back there; none without an AI line.
+    std::optional<double> progress;
+    bool out_lap() const { return lap == 0; }
+};
+
+class LapTimer {
+public:
+    struct Options {
+        int wheels_off_allowed = 2; // the lap stops counting with more wheels than this off the track at once
+    };
+    // `line` (the layout's AI line) places the car round the lap for the delta and the progress; may be null.
+    LapTimer(std::vector<Gate> gates, const ac::AiLine* line, Options options);
+    LapTimer(std::vector<Gate> gates, const ac::AiLine* line) : LapTimer(std::move(gates), line, Options{}) {}
+
+    // One physics step: the time at its end (s), where the car's center is (x, z), and how many of its wheels are on
+    // surfaces that are not valid track (wheels in the air count as where they last touched).
+    void step(double time, double x, double z, int wheels_off);
+    // The car put back on its place: the out lap again (the best and last laps kept).
+    void restart();
+
+    const LapState& state() const { return state_; }
+    bool has_lines() const { return !gates_.empty(); }
+
+private:
+    void start_lap(double at);
+    void finish_lap(double at);
+    double lap_distance(double along) const;
+
+    std::vector<Gate> gates_;
+    std::optional<LineProgress> progress_;
+    Options options_;
+    LapState state_;
+    bool placed_ = false;
+    double last_time_ = 0, last_x_ = 0, last_z_ = 0;
+    double lap_start_ = 0;
+    int next_gate_ = 0;
+    double start_along_ = 0; // the start line's distance along the AI line
+    double lap_far_ = 0;     // the furthest the lap under way has gone round, m
+    // The lap under way and the best lap: their time at each 2 m round the lap.
+    std::vector<double> trace_, best_trace_;
+};
+
+// "1:41.902"; "41.902" under a minute.
+std::string lap_time_text(double seconds);
+
+} // namespace openac::hud

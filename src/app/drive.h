@@ -11,6 +11,7 @@
 
 #include "openac/feel/road.h"
 #include "openac/formats/ac/track.h"
+#include "openac/hud/lap_timer.h"
 #include "openac/render/forward.h"
 #include "openac/sim/car_sim.h"
 #include "openac/sim/pad_steering.h"
@@ -138,6 +139,11 @@ public:
     gt3r::render::Vec3 car_heading() const; // its forward direction, level
     // "  52.3 km/h  gear 3  4120 rpm  clutch 1.00"
     std::string status_line() const;
+    // The lap's timing over the layout's timing lines (hud::LapTimer); null on a layout without them.
+    const hud::LapState* lap() const { return timer_ ? &timer_->state() : nullptr; }
+    // "lap 2  1:12.348  -0.214  best 1:41.902" (an invalid lap's time marked "x", the out lap's "out lap"); empty
+    // without timing lines.
+    std::string lap_line() const;
     size_t texture_bytes() const { return texture_bytes_; }
 
     struct Loaded;
@@ -172,7 +178,11 @@ private:
     size_t texture_bytes_ = 0;
     std::optional<ac::AiLine> line_; // DriveOptions::glide: the line, the speed (m/s) and how far along it the car is
     float glide_ = 0, along_ = 0;
+    double glide_time_ = 0; // the time the car has glided, s (the timer's clock while it does)
     float follow_ = 0; // DriveOptions::follow, m/s
+    std::optional<ac::AiLine> timing_line_; // the layout's AI line, for the timer
+    std::unique_ptr<hud::LapTimer> timer_;
+    std::array<bool, 4> wheel_off_{}; // each wheel on a surface that is not valid track, as it last touched
     bool keep_steps_ = false;
     std::vector<feel::WheelStep> wheel_steps_;
     // The sim's hits, cleared each step: the strongest since update_sound (for the sound), and since take_hit.

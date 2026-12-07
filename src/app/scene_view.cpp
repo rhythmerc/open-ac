@@ -284,6 +284,7 @@ int run_scene(const SceneOptions& opt) {
                 for (const sim::WheelState& w : s.wheels) std::printf(" %5.0f%s", w.load, w.contact ? "" : "*");
                 if (drive->along_line() >= 0) std::printf("  along %.0f m", double(drive->along_line()));
                 std::printf("  surface %s", s.wheels[0].surface >= 0 ? drive->ground()->surface(s.wheels[0].surface).key.c_str() : "-");
+                if (const std::string lap = drive->lap_line(); !lap.empty()) std::printf("  %s", lap.c_str());
                 // The steering's feel: the torque at the wheel, the front tires' trails and slip angles.
                 std::printf("  steering %5.2f N m, trail %2.0f/%2.0f mm, slip %4.1f/%4.1f deg", s.steering_torque,
                             s.wheels[0].trail * 1000, s.wheels[1].trail * 1000, s.wheels[0].slip_angle * 57.29578,
@@ -418,7 +419,7 @@ int run_scene(const SceneOptions& opt) {
             if (physics) {
                 const sim::Controls c = held(input.controls(dt, camera != Free));
                 drive->advance(c, opt.shot.empty() ? std::min(double(dt), 0.1) : 1.0 / 60, opt.steer == 0);
-                if (frame % 30 == 0) SDL_SetWindowTitle(window, ("open-ac  " + drive->status_line()).c_str());
+                if (frame % 30 == 0) SDL_SetWindowTitle(window, ("open-ac  " + drive->status_line() + "  " + drive->lap_line()).c_str());
             }
             // The chase camera: behind and above the car, eased toward its place.
             {
@@ -538,7 +539,7 @@ int run_scene(const SceneOptions& opt) {
             gpu->frame_presented();
         }
         SDL_WaitForGPUIdle(device);
-        if (physics) std::printf("%s\n", drive->status_line().c_str());
+        if (physics) std::printf("%s  %s\n", drive->status_line().c_str(), drive->lap_line().c_str());
         release_targets();
         drive->release_gpu();
     }

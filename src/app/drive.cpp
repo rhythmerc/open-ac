@@ -715,6 +715,15 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
         for (const auto& l : d->track_)
             for (const ac::TrackPlace& p : l->places)
                 if (!found && p.name == fallback) found = &p;
+    // The lap's timing: the layout's timing lines and its AI line.
+    std::vector<ac::TrackPlace> places;
+    for (const auto& l : d->track_) places.insert(places.end(), l->places.begin(), l->places.end());
+    if (auto gates = hud::timing_gates(places); !gates.empty()) {
+        if (layout) d->timing_line_ = ac::read_ai_line(*layout);
+        d->timer_ = std::make_unique<hud::LapTimer>(std::move(gates), d->timing_line_ ? &*d->timing_line_ : nullptr);
+        std::printf("timing: %zu line%s%s\n", size_t(d->timer_->state().sector_count), d->timer_->state().sector_count == 1 ? "" : "s",
+                    d->timing_line_ ? "" : ", no AI line (no delta)");
+    }
     d->start_fwd_ = {0, 0, 1};
     if (found) {
         const auto pos = found->position(), fwd = found->forward();
@@ -818,6 +827,8 @@ void Drive::reset() {
         sim_->place(hit ? hit->point : sim::V3{p.x, p.y, p.z}, {start_fwd_.x, start_fwd_.y, start_fwd_.z});
         car_at_ = gr::Mat4::from(sim_->model_matrix());
     }
+    wheel_off_ = {};
+    if (timer_) timer_->restart();
     place_parts();
 }
 
@@ -849,6 +860,8 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         const auto hit = ground_->cast({p[0], p[1] + 3, p[2]}, {0, -1, 0}, 10);
         sim_->place(hit ? hit->point : sim::V3{p[0], p[1], p[2]}, {f[0], 0, f[2]});
         car_at_ = gr::Mat4::from(sim_->model_matrix());
+        glide_time_ += seconds;
+        if (timer_) timer_->step(glide_time_, p[0], p[2], 0);
         place_parts();
         return;
     }
@@ -857,6 +870,16 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     while (sim_time_ >= sim::CarSim::kStep) {
         sim_->step(c);
         sim_time_ -= sim::CarSim::kStep;
+        if (timer_) {
+            const sim::CarState& s = sim_->state();
+            int off = 0;
+            for (size_t i = 0; i < 4; ++i) {
+                const sim::WheelState& w = s.wheels[i];
+                if (w.contact && w.surface >= 0 && ground_) wheel_off_[i] = !ground_->surface(w.surface).valid_track;
+                off += wheel_off_[i];
+            }
+            timer_->step(s.time, s.position.x, s.position.z, off);
+        }
         if (const sim::CarState& s = sim_->state(); s.impact > 0) {
             if (s.impact > sound_hit_.speed) sound_hit_ = {s.impact, s.impact_angle, s.impact_point};
             if (keep_steps_ && s.impact > feel_hit_.speed) feel_hit_ = {s.impact, side_of(s.impact_point)};
@@ -1003,6 +1026,20 @@ gr::Vec3 Drive::car_heading() const {
     const gr::Vec3 f = car_at_.transform_point({0, 0, 1}) - car_position();
     const gr::Vec3 level = gr::normalize({f.x, 0, f.z});
     return gr::length(level) > 0.5f ? level : start_fwd_;
+}
+
+std::string Drive::lap_line() const {
+    if (!timer_) return {};
+    const hud::LapState& s = timer_->state();
+    std::string out = s.out_lap() ? "out lap" : "lap " + std::to_string(s.lap) + "  " + hud::lap_time_text(s.time) + (s.valid ? "" : " x");
+    if (s.delta) {
+        char d[24];
+        std::snprintf(d, sizeof d, "  %+.3f", *s.delta);
+        out += d;
+    }
+    if (s.best) out += "  best " + hud::lap_time_text(s.best->time);
+    if (s.last) out += "  last " + hud::lap_time_text(s.last->time) + (s.last->valid ? "" : " x");
+    return out;
 }
 
 std::string Drive::status_line() const {

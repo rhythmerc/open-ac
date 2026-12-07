@@ -330,6 +330,11 @@ with layouts has one subfolder per layout, each with its own `data`, and a `mode
   and `ROTATION` (x,y,z). A track without one is the single `<name>.kn5`. (magione: `magione.kn5` and `100.kn5`.)
 - Places are transform nodes in the models: `AC_START_n` (grid spots), `AC_PIT_n` (pit boxes), `AC_HOTLAP_START_n`,
   `AC_TIME_n_L` / `_R` (timing lines). A node's +Z is the way a car faces there.
+- ✔ Timing lines: `AC_TIME_0` is the start and finish, 3 m along the AI line from its first point (five stock
+  circuits checked). `AC_TIME_1`, `AC_TIME_2` are splits in lap order: Spa's at 0.326 and 0.725 of the lap, Monza's at
+  0.369 and 0.674, Magione's one at 0.525. Of 15 stock tracks, 12 have three lines, Magione and Zandvoort two, and
+  Trento-Bondone (a hill climb) one. The two ends stand 26 to 58 m apart (the same five). Monza also has an
+  `AC_TIME_ATTACK_0` (not read).
 
 **`data/lighting.ini`**: `[LIGHTING]` `SUN_PITCH_ANGLE` and `SUN_HEADING_ANGLE`, in degrees (`track_sun`).
 
