@@ -819,6 +819,7 @@ void Drive::release_gpu() {
 }
 
 void Drive::reset() {
+    ++resets_;
     sim_time_ = 0, steer_input_ = 0, max_rpm_ = 0, held_ = false;
     pad_steering_.reset();
     if (sim_ && ground_) {

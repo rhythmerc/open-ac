@@ -86,6 +86,8 @@ public:
     float steer_lock() const;
     // The car at rest on its place again.
     void reset();
+    // How many times reset() has put the car back: each a cut in what the driver's eyes see.
+    int resets() const { return resets_; }
 
     // The car's sounds (sound/car_sound.h) on the system's playback device; false when the car has none or there is
     // no device. Then each frame, after advance(): heard from `listener`, the interior sounds when `inside`.
@@ -178,6 +180,7 @@ private:
     size_t texture_bytes_ = 0;
     std::optional<ac::AiLine> line_; // DriveOptions::glide: the line, the speed (m/s) and how far along it the car is
     float glide_ = 0, along_ = 0;
+    int resets_ = 0;
     double glide_time_ = 0; // the time the car has glided, s (the timer's clock while it does)
     float follow_ = 0; // DriveOptions::follow, m/s
     std::optional<ac::AiLine> timing_line_; // the layout's AI line, for the timer

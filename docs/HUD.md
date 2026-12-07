@@ -55,6 +55,14 @@ default placements for the desktop and the headset. The game's own HUD is a pack
 - **The theme**: `openac-theme.rcss`, generated from `design/tokens.json`, gives packages the tokens as custom
   properties and the shared classes. `.halo` is the text halo as RmlUi font effects; `.groove` is a meter's track.
 
+## The headset
+
+- **The panel**: 1.5 m wide and 0.84 m high, 1.3 m ahead of the seat, its middle 0.03 m above the eyes
+  (`kHudDrop`, headset.cpp). A top set at the panel's top (the lap's time 40 to 90 layer pixels down) is about 16
+  degrees above where the eyes look ahead, clear of the road; lower, it crowds the middle of the view.
+- **Speed and gear are off by default** on the headset: they cover the car's own gauges, which show the same. A
+  document leaves them out under `@media (theme: headset)`, the theme the headset's panel turns on.
+
 ## Drawing
 
 RmlUi 6.3 (MIT), through a render interface of our own on SDL's 2D renderer: the renderer that draws the desktop

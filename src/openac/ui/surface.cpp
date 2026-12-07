@@ -36,6 +36,10 @@ void Surface::resize(int width, int height) {
     if (context_->GetDimensions() != Rml::Vector2i{width, height}) context_->SetDimensions({width, height});
 }
 
+void Surface::set_theme(const std::string& name, bool on) {
+    context_->ActivateTheme(name, on);
+}
+
 void Surface::render() {
     context_->Update();
     renderer_->begin();

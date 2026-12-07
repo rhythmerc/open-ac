@@ -26,6 +26,9 @@ public:
     Rml::ElementDocument* show(const std::string& path);
     // The target's size, in pixels (the documents laid out again).
     void resize(int width, int height);
+    // A theme on or off: a document's `@media (theme: <name>)` blocks apply while it is on ("headset" on the headset's
+    // panel).
+    void set_theme(const std::string& name, bool on);
     // Laid out and drawn into the renderer's current target.
     void render();
     Rml::Context* context() { return context_; }

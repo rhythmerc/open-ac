@@ -142,6 +142,13 @@ in-between frames.
 turning, the treeline drags against the sky in the in-between frames; giving the sky the eyes' own turn as its motion
 is open.
 
+**Camera cuts.** When the car is put back on its place, the eyes are somewhere else from one frame to the next, and
+motion across that jump makes in-between frames of nothing in particular. Meta's guide to space warp has an app turn
+the runtime's frame making off for such a frame; a frame without the space warp layer is shown as it is (as at the
+full frame rate). The frame after a reset goes without its motion and depth (`HeadsetScene::cut`,
+`Drive::resets`), and its views and meshes' places become the last ones the next frame's motion is from
+(`ForwardRenderer::restart_motion`), so that frame's motion is that since the cut.
+
 ## Open
 
 - The warp itself is not documented in the detail needed to know which of the two ways of moving a texel the runtime

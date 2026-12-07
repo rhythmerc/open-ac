@@ -30,6 +30,10 @@ span { display: inline; }
 #gear { display: inline-block; width: 68px; height: 80px; border-radius: 12px; background-color: #EEF1F6;
         color: #0A0F18; font-weight: 800; font-size: 60px; line-height: 80px; vertical-align: middle;
         border: 1.5px #05080e73; font-effect: none; }
+/* On the headset the speed and gear are left out: they would cover the car's own gauges. */
+@media (theme: headset) {
+    #drive { display: none; }
+}
 </style>
 </head>
 <body class="halo">

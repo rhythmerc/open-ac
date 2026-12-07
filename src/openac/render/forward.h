@@ -206,6 +206,9 @@ public:
     void draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
                      const Views& last_views, const gr::Mat4& carry, SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth,
                      float y_sign);
+    // A cut (the eyes put somewhere else at once: a car put back on its place): what the next draw_motion takes as the
+    // last call's is where `items` are now, so the motion it gives is that since the cut, not across it.
+    void restart_motion(const std::vector<Item>& items);
     // Space warp's motion with steady edges: a near thing's motion (within 3 m of the eyes) reaches past its outline
     // over what is beside it and farther, `reach` texels for each texel a frame the two move apart, at most `margin`
     // (1..16).

@@ -1409,6 +1409,18 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
     last_world_.swap(world_);
 }
 
+void ForwardRenderer::restart_motion(const std::vector<Item>& items) {
+    last_world_.clear();
+    for (const Item& item : items) {
+        if (!item.model || !item.model->valid() || item.mirrors_only) continue;
+        const auto& meshes = item.model->meshes();
+        std::vector<gr::Mat4>& now = last_world_[item.model];
+        now.resize(meshes.size());
+        const gr::Mat4 rest = item.spins ? item.placement * gr::inverse(item.spin) : item.placement;
+        for (size_t mi = 0; mi < meshes.size(); ++mi) now[mi] = item.spins ? rest : item.placement * meshes[mi].transform;
+    }
+}
+
 SDL_GPURenderPass* ForwardRenderer::begin_motion_edges(SDL_GPUCommandBuffer* cmd, int w, int h, int views, SDL_GPUTextureFormat depth) {
     SDL_GPUDevice* device = ctx_.device();
     views = views > 1 ? 2 : 1;

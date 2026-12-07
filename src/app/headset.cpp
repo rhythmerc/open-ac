@@ -118,6 +118,8 @@ struct HeadsetScene {
     virtual int steady_edges() const { return 0; }
     // Their reach: texels past the outline for each texel a frame of motion apart.
     virtual float edge_reach() const { return 0.4f; }
+    // The eyes were put somewhere else at once since the last call (the car put back on its place): a camera cut.
+    virtual bool cut() { return false; }
     virtual void configure(gt3r::xr::Settings&) const {}
     // The panel over the eyes (the 2D renderer's target is the canvas, cleared; `dt` seconds since the last frame);
     // false leaves it clear.
@@ -195,6 +197,9 @@ gt3r::scene::Model beam_model() {
     return m;
 }
 
+// The HUD panel's middle below the eyes, m (xr::Settings::hud_drop): negative, above them.
+constexpr float kHudDrop = -0.03f;
+
 // The drive from the driver's seat, and the settings panel (the left controller's menu button), which pauses it.
 struct DriveScene : HeadsetScene {
     std::unique_ptr<Drive> drive;
@@ -229,6 +234,12 @@ struct DriveScene : HeadsetScene {
         if (loader.joinable()) loader.join();
     }
     bool loading() const { return loader.joinable(); }
+    int resets_seen = 0;
+    bool cut() override {
+        const bool c = drive->resets() != resets_seen;
+        resets_seen = drive->resets();
+        return c;
+    }
     bool upload(gr::GpuContext& gpu) override {
         beam_surfaces[0].casts_shadows = false;
         beam = std::make_unique<gr::GpuModel>(gpu, beam_model());
@@ -328,6 +339,9 @@ struct DriveScene : HeadsetScene {
     }
     void configure(gt3r::xr::Settings& s) const override {
         s.wheel = true, s.wheel_degrees = wheel_turn();
+        // The panel's middle just above the eyes (it is 0.84 m high, 1.3 m ahead): the HUD's top set (the lap's time)
+        // about 16 degrees above where they look ahead, clear of the road. The settings panel shows there too.
+        s.hud_drop = kHudDrop;
         s.space_warp = chosen.space_warp;
         drive->set_wheel_lock(0.5f * float(wheel_turn()));
     }
@@ -412,16 +426,17 @@ struct DriveScene : HeadsetScene {
                                    push, tires, road, impacts);
         }
         if (chosen.hud && opt.hud_check) {
-            if (!hud_check && (hud_check = ui::Surface::create(r, "headset", w, h))) hud_check->show(ui::asset("hud/check/check.rml"));
+            if (!hud_check && (hud_check = ui::Surface::create(r, "headset", w, h)))
+                hud_check->set_theme("headset", true), hud_check->show(ui::asset("hud/check/check.rml"));
             if (hud_check) hud_check->resize(w, h), hud_check->render();
         }
         if (chosen.hud) {
-            // Below the middle of the panel (which hangs just below the eyes): over the dashboard.
+            // Low on the panel, about 0.3 m below the eyes: over the dashboard.
             const std::string line = drive->status_line();
             const float scale = 3.0f;
             SDL_SetRenderScale(r, scale, scale);
             SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
-            const float y = float(h) * 0.72f / scale;
+            const float y = float(h) * 0.90f / scale;
             SDL_RenderDebugText(r, (float(w) / scale - 8.0f * float(line.size())) * 0.5f, y, line.c_str());
             if (const std::string lap = drive->lap_line(); !lap.empty())
                 SDL_RenderDebugText(r, (float(w) / scale - 8.0f * float(lap.size())) * 0.5f, y - 12, lap.c_str());
@@ -690,9 +705,15 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     fr.draw(cmd, pass, scene.items(), this_pass, scene.lighting(), &stats);
                     SDL_EndGPURenderPass(pass);
                 }
-                // Space warp: the frame's motion and depth (depth 1 at the near plane, 0 infinitely far).
+                // Space warp: the frame's motion and depth (depth 1 at the near plane, 0 infinitely far). A camera cut's
+                // frame goes without them, as Meta's guide to space warp has it: the runtime makes no frames from it,
+                // which would carry everything across the cut. Its views and the meshes' places are then the next
+                // frame's last ones, so the motion after it is that since the cut.
+                const bool cut = scene.cut();
+                if (cut) fr.restart_motion(scene.items());
                 const gt3r::xr::Session::SpaceWarpTargets warp =
-                    space_warp_ok && !shooting ? session->space_warp_targets(INFINITY, scene.near_plane()) : gt3r::xr::Session::SpaceWarpTargets{};
+                    space_warp_ok && !shooting && !cut ? session->space_warp_targets(INFINITY, scene.near_plane())
+                                                       : gt3r::xr::Session::SpaceWarpTargets{};
                 if (warp.motion && status == 0) {
                     SDL_GPUColorTargetInfo mt{};
                     mt.texture = warp.motion;

@@ -136,3 +136,26 @@ TEST(ui_check_document_centers_at_any_size) {
         SDL_DestroySurface(target);
     }
 }
+
+// On the headset (its theme on) the check leaves the speed and gear out; on a screen it shows them.
+TEST(ui_check_document_leaves_speed_out_on_headset) {
+    SDL_Surface* target = SDL_CreateSurface(1280, 720, SDL_PIXELFORMAT_ABGR8888);
+    SDL_Renderer* r = SDL_CreateSoftwareRenderer(target);
+    CHECK(r != nullptr);
+    if (!r) return;
+    {
+        auto surface = ui::Surface::create(r, "theme", 1280, 720);
+        Rml::ElementDocument* doc = surface ? surface->show(ui::asset("hud/check/check.rml")) : nullptr;
+        CHECK(doc != nullptr);
+        if (doc) {
+            surface->context()->Update();
+            CHECK(doc->GetElementById("drive")->IsVisible());
+            surface->set_theme("headset", true);
+            surface->context()->Update();
+            CHECK(!doc->GetElementById("drive")->IsVisible());
+            CHECK(doc->GetElementById("time")->IsVisible());
+        }
+    }
+    SDL_DestroyRenderer(r);
+    SDL_DestroySurface(target);
+}
