@@ -1,0 +1,43 @@
+<rml>
+<head>
+<title>HUD check</title>
+<!-- A check of RmlUi's drawing (docs/HUD.md): the hot-lap set's lap and delta, and speed and gear, with fixed values,
+     over whatever the target shows. Not a HUD: the HUD's modules come as packages. -->
+<style>
+body { width: 100%; height: 100%; margin: 0; font-family: "Inter HUD"; font-weight: 400; color: #EEF1F6; }
+div, span { display: block; }
+span { display: inline; }
+.halo { font-effect: glow(1px 6px 0px 1px #05080e99), outline(1px #05080ee6); }
+.fig { font-family: "Archivo HUD"; }
+.lab { font-size: 12px; font-weight: 700; letter-spacing: 2px; color: #EEF1F6d1; }
+.groove { position: relative; border-radius: 999px; background-color: #0a0f186b; border: 1.5px #05080e80; }
+.fill { position: absolute; top: 0; bottom: 0; border-radius: 999px; }
+
+#lap { position: absolute; top: 44px; left: 380px; width: 520px; text-align: center; }
+#lap .row { height: 64px; }
+#lap .num { display: inline-block; font-weight: 800; font-size: 18px; margin-right: 14px; vertical-align: bottom; }
+#lap .time { display: inline-block; font-weight: 300; font-size: 72px; line-height: 64px; }
+#lap .groove { height: 10px; margin-top: 12px; }
+#lap .fill { right: 50%; width: 21%; background-color: #7FA4FF; border-radius: 999px 0 0 999px; }
+#lap .tick { position: absolute; left: 259px; top: -6px; width: 2px; height: 20px; background-color: #EEF1F6; }
+#lap .delta { font-weight: 800; font-size: 30px; color: #7FA4FF; margin-top: 10px; }
+
+#drive { position: absolute; bottom: 44px; left: 440px; width: 400px; text-align: center; }
+#drive .speed { display: inline-block; font-weight: 300; font-size: 104px; line-height: 84px; vertical-align: middle; }
+#drive .unit { display: inline-block; font-weight: 800; font-size: 16px; margin-left: 8px; margin-right: 24px; vertical-align: middle; }
+#drive .gear { display: inline-block; width: 88px; height: 104px; border-radius: 16px; background-color: #EEF1F6;
+               color: #0A0F18; font-weight: 800; font-size: 80px; line-height: 104px; vertical-align: middle;
+               border: 1.5px #05080e73; font-effect: none; }
+</style>
+</head>
+<body class="halo">
+  <div id="lap">
+    <div class="row"><span class="num fig">LAP 4</span><span class="time fig">1:12.348</span></div>
+    <div class="groove"><div class="fill"></div><div class="tick"></div></div>
+    <div class="delta fig">&#x2212;0.214</div>
+  </div>
+  <div id="drive">
+    <span class="speed fig">142</span><span class="unit fig">KM/H</span><span class="gear fig">3</span>
+  </div>
+</body>
+</rml>

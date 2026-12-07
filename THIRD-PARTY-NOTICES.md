@@ -7,3 +7,10 @@ their own licenses, and the engine's ([engine/revisited-engine/THIRD-PARTY-NOTIC
 |---|---|---|
 | [meshoptimizer](https://github.com/zeux/meshoptimizer) by Arseny Kapoulkine | MIT ([LICENSE.md](third_party/meshoptimizer/LICENSE.md)) | models brought to a triangle budget |
 | [stb_image](https://github.com/nothings/stb) by Sean Barrett | public domain or MIT | PNG, JPEG and TGA pictures |
+| [Dear ImGui](https://github.com/ocornut/imgui) by Omar Cornut | MIT | the headset's settings panel |
+| [RmlUi](https://github.com/mikke89/RmlUi) by Michael R. P. Ragazzon and contributors | MIT | the HUD |
+| [FreeType](https://freetype.org) | FreeType License | the HUD's text |
+| [Archivo](https://github.com/Omnibus-Type/Archivo) by the Archivo Project Authors | SIL Open Font License 1.1 ([Archivo-OFL.txt](assets/fonts/Archivo-OFL.txt)) | the HUD's figures (instances made by tools/hud-fonts.py) |
+| [Inter](https://github.com/rsms/inter) by the Inter Project Authors | SIL Open Font License 1.1 ([Inter-OFL.txt](assets/fonts/Inter-OFL.txt)) | the HUD's text (instances made by tools/hud-fonts.py) |
+
+Portions of this software are copyright © 2024 The FreeType Project (https://freetype.org). All rights reserved.

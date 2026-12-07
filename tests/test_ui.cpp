@@ -1,0 +1,108 @@
+// RmlUi in open-ac (ui/*): paths kept inside the HUD's folders, and documents drawn through our SDL renderer, compared
+// with stored pictures (tests/golden). Drawn with SDL's software renderer, so no GPU is needed. With
+// OPENAC_WRITE_GOLDEN=1 the pictures are written instead (look at them before committing).
+
+#include "test_framework.h"
+
+#include "openac/ui/rml.h"
+#include "openac/ui/surface.h"
+
+#include "base/file.h"
+#include "formats/png_writer.h"
+
+#include <SDL3/SDL.h>
+
+#include "stb_image.h"
+
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+
+using namespace openac;
+
+namespace {
+
+const std::string kGolden = OPENAC_TEST_GOLDEN;
+
+// The document drawn over a plain scene (sky over grass and road), as RGBA.
+std::vector<gt3r::u32> draw(const std::string& document, int w, int h) {
+    SDL_Surface* target = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_ABGR8888);
+    SDL_Renderer* r = SDL_CreateSoftwareRenderer(target);
+    std::vector<gt3r::u32> px;
+    if (!r) return px;
+    SDL_SetRenderDrawColor(r, 0x8F, 0xA3, 0xB6, 255);
+    SDL_RenderClear(r);
+    SDL_SetRenderDrawColor(r, 0x4E, 0x60, 0x52, 255);
+    const SDL_FRect grass{0, float(h) * 0.45f, float(w), float(h) * 0.55f}, road{float(w) * 0.3f, float(h) * 0.45f, float(w) * 0.4f, float(h) * 0.55f};
+    SDL_RenderFillRect(r, &grass);
+    SDL_SetRenderDrawColor(r, 0x3A, 0x3F, 0x46, 255);
+    SDL_RenderFillRect(r, &road);
+    {
+        auto surface = ui::Surface::create(r, "test", w, h);
+        if (surface && surface->show(document)) surface->render();
+    }
+    SDL_RenderPresent(r);
+    px.resize(size_t(w) * size_t(h));
+    for (int y = 0; y < h; ++y)
+        std::memcpy(px.data() + size_t(y) * size_t(w), static_cast<const Uint8*>(target->pixels) + size_t(y) * size_t(target->pitch), size_t(w) * 4);
+    SDL_DestroyRenderer(r);
+    SDL_DestroySurface(target);
+    return px;
+}
+
+// How many pixels differ from the stored picture by more than `level` in any channel; -1 when there is none.
+long differing(const std::string& name, const std::vector<gt3r::u32>& px, int w, int h, int level) {
+    const std::string path = kGolden + "/" + name;
+    if (const char* write = std::getenv("OPENAC_WRITE_GOLDEN"); write && std::strcmp(write, "1") == 0) {
+        gt3r::write_host_file(path, gt3r::encode_png(gt3r::u32(w), gt3r::u32(h), px));
+        std::printf("    written %s\n", path.c_str());
+    }
+    const auto file = gt3r::read_host_file(path);
+    if (!file) return -1;
+    int gw = 0, gh = 0, n = 0;
+    stbi_uc* g = stbi_load_from_memory(file->data(), int(file->size()), &gw, &gh, &n, 4);
+    if (!g || gw != w || gh != h) return -1;
+    long off = 0;
+    const auto* a = reinterpret_cast<const Uint8*>(px.data());
+    for (size_t i = 0; i < size_t(w) * size_t(h) * 4; i += 4)
+        for (int c = 0; c < 4; ++c)
+            if (std::abs(int(a[i + size_t(c)]) - int(g[i + size_t(c)])) > level) {
+                ++off;
+                break;
+            }
+    stbi_image_free(g);
+    return off;
+}
+
+} // namespace
+
+TEST(ui_paths_stay_inside_their_folders) {
+    CHECK(ui::normal_path("a/./b/../c") == "a/c");
+    CHECK(ui::normal_path("/x/hud/pkg/../../fonts/f.ttf") == "/x/fonts/f.ttf");
+    CHECK(ui::normal_path("../a") == "../a");
+    CHECK(ui::normal_path("/../a") == "/a");
+    CHECK(ui::normal_path("C:\\x\\y") == "C:/x/y");
+    ui::Files f;
+    f.add_root("/data/hud/pkg/");
+    CHECK(f.allowed("/data/hud/pkg/modules/a.rml"));
+    CHECK(!f.allowed("/data/hud/pkg/../other/a.rml"));
+    CHECK(!f.allowed("/data/hud/pkgx/a.rml"));
+    CHECK(!f.allowed("/data/hud/pkg"));
+    ui::Files apk;
+    apk.add_root(""); // the APK's assets: relative paths
+    CHECK(apk.allowed("hud/check/check.rml"));
+    CHECK(!apk.allowed("../secret"));
+    CHECK(!apk.allowed("/etc/passwd"));
+}
+
+TEST(ui_check_document_draws_as_stored) {
+    const int w = 1280, h = 720;
+    const auto px = draw(ui::asset("hud/check/check.rml"), w, h);
+    CHECK(px.size() == size_t(w) * size_t(h));
+    // Something drawn where the gear's chalk block stands (bottom middle): near-white.
+    const gt3r::u32 gear = px[size_t(h - 100) * size_t(w) + size_t(w / 2 + 120)];
+    std::printf("    gear block pixel %08x\n", unsigned(gear));
+    const long off = differing("hud-check.png", px, w, h, 8);
+    std::printf("    pixels off the stored picture: %ld\n", off);
+    CHECK(off >= 0 && off <= long(w) * h / 1000);
+}

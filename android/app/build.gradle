@@ -55,6 +55,8 @@ android {
     }
 
     sourceSets.main.java.srcDirs += ["${sdlDir}/android-project/app/src/main/java"]
+    // The app's own files (fonts, the HUD's packages): read through SDL from the APK's assets.
+    sourceSets.main.assets.srcDirs += ["${rootDir}/../assets"]
 
     buildTypes {
         // Unoptimized native code is far too slow to drive: debug APKs build it optimized, with debug info.

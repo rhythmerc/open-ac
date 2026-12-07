@@ -45,6 +45,39 @@ target_include_directories(openac_imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgu
 target_compile_definitions(openac_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
 target_link_libraries(openac_imgui PUBLIC revisited::engine)
 
+if(POLICY CMP0135)
+  cmake_policy(SET CMP0135 NEW) # fetched archives' files dated when extracted
+endif()
+# RmlUi (MIT; fetched at a pinned release) with FreeType (FreeType License; the same): the HUD (docs/HUD.md), drawn
+# through our own render interface on SDL's 2D renderer (src/openac/ui). Both static; no scripting, plugins or samples.
+set(FT_DISABLE_ZLIB ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_PNG ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_HARFBUZZ ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_BROTLI ON CACHE BOOL "" FORCE)
+set(SKIP_INSTALL_ALL ON)
+set(BUILD_SHARED_LIBS OFF)
+FetchContent_Declare(freetype
+    URL https://github.com/freetype/freetype/archive/refs/tags/VER-2-13-3.tar.gz
+    URL_HASH SHA256=bc5c898e4756d373e0d991bab053036c5eb2aa7c0d5c67e8662ddc6da40c4103)
+FetchContent_MakeAvailable(freetype)
+add_library(Freetype::Freetype ALIAS freetype)
+set(CMAKE_DISABLE_FIND_PACKAGE_Freetype ON) # RmlUi takes the target above
+set(RMLUI_FONT_ENGINE freetype CACHE STRING "" FORCE)
+set(RMLUI_PRECOMPILED_HEADERS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(rmlui
+    URL https://github.com/mikke89/RmlUi/archive/refs/tags/6.3.tar.gz
+    URL_HASH SHA256=d977298bb6147610e5984d5db85ddf284020d655a8713913f6982074f1dbdede)
+FetchContent_MakeAvailable(rmlui)
+unset(BUILD_SHARED_LIBS)
+target_link_libraries(openac PUBLIC RmlUi::Core)
+
+# The app's own files (assets/: the HUD's fonts and packages): in the source tree on a PC, packed into the APK on the
+# Quest (android/app/build.gradle).
+if(NOT ANDROID)
+  target_compile_definitions(openac PRIVATE OPENAC_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
+endif()
+
 # The app.
 file(GLOB OPENAC_APP_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/app/*.cpp)
 if(ANDROID)
@@ -65,6 +98,8 @@ if(OPENAC_BUILD_TESTS AND NOT ANDROID AND NOT IOS)
   file(GLOB OPENAC_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tests/*.cpp)
   add_executable(openac_tests ${OPENAC_TEST_SOURCES} ${REVISITED_DIR}/tests/test_main.cpp)
   target_include_directories(openac_tests PRIVATE ${REVISITED_DIR}/tests)
+  target_include_directories(openac_tests SYSTEM PRIVATE third_party/stb)
+  target_compile_definitions(openac_tests PRIVATE OPENAC_TEST_GOLDEN="${CMAKE_SOURCE_DIR}/tests/golden")
   target_link_libraries(openac_tests PRIVATE openac revisited::ui)
   add_test(NAME unit COMMAND openac_tests)
 endif()

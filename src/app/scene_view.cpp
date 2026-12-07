@@ -4,6 +4,7 @@
 #include "openac/feel/road.h"
 #include "openac/feel/tire_cues.h"
 #include "openac/sound/car_sound.h"
+#include "openac/ui/surface.h"
 
 #include "drive.h"
 #include "drive_input.h"
@@ -353,6 +354,7 @@ int run_scene(const SceneOptions& opt) {
         gr::Vec3 chase_eye{}, chase_look{};
         bool chase_set = false;
         SDL_Renderer* r = gpu->renderer2d();
+        std::unique_ptr<ui::Surface> hud_check; // --hud-check
         SDL_Texture* frame_tex = nullptr;
         SDL_GPUTexture *color_ms = nullptr, *depth = nullptr;
         int tw = 0, th = 0;
@@ -517,6 +519,12 @@ int run_scene(const SceneOptions& opt) {
 
             SDL_SetRenderTarget(r, nullptr);
             SDL_RenderTexture(r, frame_tex, nullptr, nullptr);
+            if (opt.hud_check) {
+                int ow = 0, oh = 0;
+                SDL_GetCurrentRenderOutputSize(r, &ow, &oh);
+                if (!hud_check && (hud_check = ui::Surface::create(r, "window", ow, oh))) hud_check->show(ui::asset("hud/check/check.rml"));
+                if (hud_check) hud_check->resize(ow, oh), hud_check->render();
+            }
             if (!opt.shot.empty() && frame >= opt.shot_frame) {
                 SDL_Surface* s = SDL_RenderReadPixels(r, nullptr);
                 SDL_Surface* rgba = s ? SDL_ConvertSurface(s, SDL_PIXELFORMAT_ABGR8888) : nullptr;
@@ -539,6 +547,7 @@ int run_scene(const SceneOptions& opt) {
             gpu->frame_presented();
         }
         SDL_WaitForGPUIdle(device);
+        hud_check.reset();
         if (physics) std::printf("%s  %s\n", drive->status_line().c_str(), drive->lap_line().c_str());
         release_targets();
         drive->release_gpu();

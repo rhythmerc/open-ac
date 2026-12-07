@@ -1,6 +1,7 @@
 #include "headset.h"
 
 #include "openac/sound/car_sound.h"
+#include "openac/ui/surface.h"
 
 #if GT3R_XR
 
@@ -203,6 +204,7 @@ struct DriveScene : HeadsetScene {
     float eye_scale_now;   // the running session's
     DriveInput input;
     std::unique_ptr<HeadsetMenu> menu; // made at its first showing (it needs the 2D renderer)
+    std::unique_ptr<ui::Surface> hud_check; // --hud-check: RmlUi's check document on the panel
     bool menu_open = false, again = false;
     std::string status;
     // The drive the panel's Restart chose, read on its own thread while this one shows.
@@ -237,6 +239,7 @@ struct DriveScene : HeadsetScene {
         drive->release_gpu();
         drive->stop_sound(), sound_started = false; // started again by the next update
         menu.reset();
+        hud_check.reset();
     }
     void event(const SDL_Event& e, gt3r::xr::Session& s) override {
         if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
@@ -407,6 +410,10 @@ struct DriveScene : HeadsetScene {
             controller_feel.update(session, session.wheel_turn(), 0.5f * float(wheel_turn()), car ? &car->state() : nullptr,
                                    held && chosen.lock_cue, held && chosen.steer_push, held && chosen.tire_cues, lock,
                                    push, tires, road, impacts);
+        }
+        if (chosen.hud && opt.hud_check) {
+            if (!hud_check && (hud_check = ui::Surface::create(r, "headset", w, h))) hud_check->show(ui::asset("hud/check/check.rml"));
+            if (hud_check) hud_check->resize(w, h), hud_check->render();
         }
         if (chosen.hud) {
             // Below the middle of the panel (which hangs just below the eyes): over the dashboard.

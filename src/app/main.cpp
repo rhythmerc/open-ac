@@ -30,6 +30,7 @@
 //            [--sound-trace <csv>] [--levels engine=0,...]  and each event's gain each frame; the game's levels
 //            [--feel-trace <csv>]                        and each wheel each step: its surface, travel and slips
 //            [--cockpit]                                 start in the car (C: chase, in the car, free)
+//            [--hud-check]                               RmlUi's check document drawn over the view (and in a headset)
 //            [--weather 3_clear]                         the light and sky of content/weather/<name>
 //            [--time 10:00 | --sun-angle -48]            the time of day (8:00 to 18:00), or race.ini's SUN_ANGLE
 //            [--lighting display | linear]               lit as AC draws (display space), or in linear light
@@ -591,6 +592,7 @@ int main(int argc, char** argv) {
         else if (a == "--cockpit") scene.cockpit = true;
         else if (a == "--fov" && i + 1 < argc) scene.fov = float(std::atof(argv[++i]));
         else if (a == "--no-hud") headset.hud = false;
+        else if (a == "--hud-check") scene.hud_check = headset.hud_check = true;
         else if (a == "--refresh" && i + 1 < argc) headset.refresh_hz = std::atoi(argv[++i]);
         else if (a == "--eye-scale" && i + 1 < argc) headset.eye_scale = float(std::atof(argv[++i]));
         else if (a == "--wheel-degrees" && i + 1 < argc) headset.wheel_degrees = std::clamp(std::atoi(argv[++i]), 90, 900);

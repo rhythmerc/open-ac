@@ -65,3 +65,19 @@ The renderer covers RmlUi's basic set: geometry, textures, scissor, and transfor
 design asks for, since the halo is a font effect and a meter's track is a border and a background. RmlUi has no
 `font-stretch`, variation axes or OpenType features, so the HUD's fonts are static instances cut from Archivo (width
 125) and Inter, with tabular figures frozen in.
+
+- **Code**: `ui::SdlRenderer`, `ui::Files` and `ui::System` (src/openac/ui/rml.h) are RmlUi's interfaces.
+  `ui::Surface` is one context drawn into one target.
+- **Fonts**: `assets/fonts`, made by `tools/hud-fonts.py` from google/fonts at a fixed commit. They are "Archivo HUD"
+  (300, 600, 800) and "Inter HUD" (400, 500, 700), cut to Latin-1 and General Punctuation, about 30 KB each.
+- **Files**: RmlUi reads only under the folders `ui::Files` is given, with paths normalized first so a document's `..`
+  can't climb out. The app's own files are `assets/`: in the source tree or beside the program on a PC, in the APK's
+  assets on the Quest (read through SDL).
+- **SDL's software renderer** copies textured triangles without blending them when the mode is premultiplied: its
+  triangle blitter has no case for it. On that renderer `ui::SdlRenderer` turns textures and colors back to straight
+  alpha. Where translucent triangles share an edge, that renderer also covers the edge twice and draws thin dark
+  lines, which the GPU renderer doesn't.
+- **The check**: `assets/hud/check/check.rml` holds the hot-lap set's lap, delta, speed and gear at fixed values.
+  `--hud-check` draws it over the view on a PC and on the headset's panel. The test `ui_check_document_draws_as_stored`
+  draws it with the software renderer and compares the result with `tests/golden/hud-check.png`.
+- **Size**: RmlUi and FreeType add 3.05 MB to the Quest's `libmain.so` (6.20 to 9.25 MB) and to the APK.
