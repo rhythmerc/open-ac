@@ -159,6 +159,10 @@ The GPU is full at about 24 ms, not space warp's 27.8: the headset's own composi
 derivatives cost 0.75 more than reading them; leaving out the history's write saved nothing. Drawing fewer pixels for a
 temporal upscaler saves 2.6 ms from 1.2 to 0.8, about what this pass costs at 1.2.
 
+Carried around Magione at 120 km/h from the grid (`--place 0 --glide 120`, 18 s, eyes at 1.2) it holds 36 a second: 21.9 ms
+on average against 19.8 off, 27 the most in a second against 22. The GPU ran mostly at 599 to 640 MHz there; the table's
+runs were at 545, where the same seconds leave no room.
+
 Its picture, measured on the desktop (the Abarth's cockpit at Magione 300 m, 4x MSAA, 1280x720, 60 steps a second)
 against one drawn at 16 times the pixels, what is seen through the windows only. Softness is the blur of the reference
 that comes nearest; flicker, what is left changing from a frame to the next:
