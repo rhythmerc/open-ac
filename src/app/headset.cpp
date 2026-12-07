@@ -709,7 +709,8 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 SDL_GPUTexture* drawn_into = temporal ? taa->color(w, h) : target;
                 if (!drawn_into) scene.taa_available = false, temporal.reset(), drawn_into = target;
                 if (taa && !temporal) taa->restart();
-                fr.mark_moving(temporal.has_value(), temporal ? temporal->texture_bias : 0.0f);
+                if (temporal) fr.mark_moving(both, temporal->texture_bias);
+                else fr.mark_moving_off();
                 const render::Views jittered = temporal ? taa->jittered(both, w, h, *temporal) : both;
                 const Uint64 t0 = SDL_GetTicksNS();
                 SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);

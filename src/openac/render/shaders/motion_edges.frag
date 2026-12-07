@@ -2,8 +2,8 @@
 // Space warp's motion with steady edges (render/forward.h, end_motion_edges): a near thing's motion reaches past its
 // outline over the scenery beside it, as far as the two move apart: `params.z` texels for each texel a frame they move
 // apart, at most `params.y`, and only over what is at least `params.x` times as far as it. The motion (u_motion) holds
-// each texel's depth in w (reversed: the greater the nearer; 0: nothing drawn; marked for
-// render/temporal.h: negative a moving item's, 1024 times it a mirror's); near things are those with a depth of
+// each texel's depth in w (reversed: the greater the nearer; 0: nothing drawn; its sign is
+// render/temporal.h's, not read here); near things are those with a depth of
 // at least `params.w` (within a few meters of the eyes).
 // ACROSS: the first pass: among those `params.y` texels either side of each texel, the nearest near thing that reaches
 //   it (judged as the second pass judges, by its own depth and motion); else itself if it is a near thing (what the
@@ -32,22 +32,20 @@ layout(location = 0) out vec4 o_motion;
 layout(location = 1) out vec4 o_across;
 #endif
 
-float depth_of(float w) { return w < -1.0 ? -w / 1024.0 : abs(w); }
-
 void main() {
     const ivec2 size = textureSize(u_motion, 0).xy;
     const ivec2 last = size - 1;
     const ivec2 p = ivec2(gl_FragCoord.xy);
     const int r = int(params.y + 0.5);
     vec4 own = texelFetch(u_motion, ivec3(p, v_layer), 0);
-    own.w = depth_of(own.w);
+    own.w = abs(own.w);
     const vec2 texels = vec2(size) * 0.5; // texels for each unit of normalized device coordinates
 #ifdef ACROSS
     vec4 nearest = vec4(0.0);
     int at = 0;
     for (int k = -r; k <= r; ++k) {
         vec4 t = texelFetch(u_motion, ivec3(clamp(p + ivec2(k, 0), ivec2(0), last), v_layer), 0);
-        t.w = depth_of(t.w);
+        t.w = abs(t.w);
         if (t.w < params.w || t.w < own.w * params.x || t.w <= nearest.w) continue;
         if (float(abs(k)) <= min(params.y, params.z * length((t.xy - own.xy) * texels))) nearest = t, at = abs(k);
     }

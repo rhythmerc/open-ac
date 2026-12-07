@@ -1005,7 +1005,6 @@ void ForwardRenderer::draw_queued(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
 void ForwardRenderer::draw_mirror(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Mirror* from, const Views& views,
                                   const Lighting& light, Stats* stats) {
     for (MirrorTarget& m : mirrors_) m.drawn = false;
-    mirrors_shown_ = from && mirror_pipeline_[0];
     if (!from || !mirror_pipeline_[0]) return;
     const Mirror& mirror = *from;
     const int nviews = views.count > 1 ? 2 : 1;
@@ -1196,9 +1195,10 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
     const bool blend = kind == Blended;
     const bool cube = into != Eyes; // (no reflections, nor mirrors, of its own)
     VertexUniforms vu{};
+    const Views& drawn = mark_moving_ && into == Eyes && q.item->moves ? still_ : views;
     for (int v = 0; v < 2; ++v) {
         const int src = views.count > 1 ? v : 0;
-        for (int k = 0; k < 16; ++k) vu.view_proj[v][k] = views.view_proj[src].m[size_t(k)];
+        for (int k = 0; k < 16; ++k) vu.view_proj[v][k] = drawn.view_proj[src].m[size_t(k)];
         vu.eye_pos[v][0] = views.eye[src].x, vu.eye_pos[v][1] = views.eye[src].y, vu.eye_pos[v][2] = views.eye[src].z;
     }
     for (int k = 0; k < 16; ++k) vu.model[k] = q.world.m[size_t(k)];
@@ -1277,8 +1277,8 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.maps[0] = maps ? 1.0f : 0.0f;
         fu.maps[1] = !mirror ? 0.0f : mirror->model ? 2.0f : 1.0f;
         fu.maps[2] = float(mirror_layer);
-        fu.maps[3] = !mark_moving_ || into != Eyes ? 1.0f  : q.item->moves ? 0.0f : 1.0f;
-        fu.sun_color[3] = mark_moving_ && into == Eyes ? texture_bias_ : 0.0f;
+        fu.maps[3] = mark_moving_ && into == Eyes && q.item->moves ? 0.0f : 1.0f;
+        fu.sun_color[3] = mark_moving_ && into == Eyes && !q.item->moves ? texture_bias_ : 0.0f;
         if (own && own->fresnel_max > 0 && !cube) {
             fu.fresnel[0] = own->fresnel_c, fu.fresnel[1] = own->fresnel_exp, fu.fresnel[2] = own->fresnel_max;
             fu.fresnel[3] = blend ? 0.0f : 1.0f;
@@ -1400,10 +1400,7 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                 const gr::Mat4 before = !had ? world : item.spins ? carry * last->second[mi] * item.spin * mesh.transform : carry * last->second[mi];
                 for (int k = 0; k < 16; ++k) vu.model[k] = world.m[size_t(k)], vu.last_model[k] = before.m[size_t(k)];
                 SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
-                // The depth's mark for temporal antialiasing (a mirror's only near the eyes, where it is told by its size).
-                const MeshSurface* own = surface_of(item, &mesh);
-                const bool mirror = own && own->mirror && mirrors_shown_ && gr::length(c - centre) + mesh.radius < 5.0f;
-                const float depth_mark = !motion_depth_in_w_ ? 0.0f : !mark_moving_ || !item.moves ? 1.0f : mirror ? -1024.0f : -1.0f;
+                const float depth_mark = !motion_depth_in_w_ ? 0.0f : mark_moving_ && item.moves ? -1.0f : 1.0f; // (render/temporal.h)
                 for (const gt3r::scene::Primitive& p : mesh.primitives) {
                     if (cut_out(p) != (cutout != 0) || !p.index_count) continue;
                     // Blended: with an alpha threshold of its own, cut out by it (as it is drawn: a windshield's dark band);

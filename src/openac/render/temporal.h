@@ -4,14 +4,16 @@
 // mobile GPU drawing in tiles:
 // - The frame is drawn (and its samples resolved on the tile) into a texture of this class's (color()), and one pass over
 //   it writes the target and the next frame's history together.
+// - The moving items (the car, its cabin and mirrors: about half of what a driver sees) are left out: drawn without the
+//   jitter, their pixels are the new frame's after one look. The frame says which pixels are theirs in its alpha (nothing
+//   else uses it).
 // - No motion at the frame's own size: space warp's small picture of it (about a fifth of the frame a side), each texel
-//   with its depth. At the moving items' outlines (the car's: the world past them moves by tens of pixels a frame) that
-//   picture is too coarse, so the frame itself says which of the two each pixel is, in its alpha (nothing else uses it),
-//   and a pixel takes the motion of its own kind. Where a texel holds two surfaces (a fence and what is behind it), the
-//   one whose history is more like the new frame. A mirror's picture does not move as its glass does: no history there.
+//   with its depth. Where a texel holds two surfaces (a fence and what is behind it), a pixel takes the one whose history
+//   is more like the new frame.
 // - The history is kept within the colours around the pixel in the new frame (their mean, `clamp` standard deviations
-//   either way, over five pixels), and not used where it was of the other kind (the road coming out from behind a
-//   mirror). It holds display-space colours in 10 bits, with the kind in its alpha.
+//   either way, over five pixels): not looked up where they are all but the same (the sky), and not used where it was a
+//   moving item's (the road coming out from behind a mirror). It holds display-space colours in 10 bits, with the kind
+//   in its alpha.
 //
 // A frame: jittered() views, the frame drawn with them into color() (with ForwardRenderer::mark_moving), the motion
 // drawn with the views as they are, resolve().

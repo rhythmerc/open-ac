@@ -11,7 +11,7 @@ layout(location = 2) in vec2 v_uv;
 
 layout(set = 3, binding = 0) uniform MotionFragmentUniforms {
     vec4 params; // x: y's sign; y: the alpha threshold (CUTOUT); z: what the depth is written into w times (0: not at all; for
-                 // render/temporal.h a moving item's -1, a mirror's -1024); w: the detail
+                 // render/temporal.h a moving item's -1); w: the detail
                  // that counts (CUTOUT; 0: none)
 };
 

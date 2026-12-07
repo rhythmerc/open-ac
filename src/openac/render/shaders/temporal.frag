@@ -11,17 +11,13 @@ layout(set = 2, binding = 0) uniform mediump sampler2DArray u_color;   // alpha:
 layout(set = 2, binding = 1) uniform mediump sampler2DArray u_history; // display space; alpha as u_color's
 layout(set = 2, binding = 2) uniform highp sampler2DArray u_motion;    // x, y: the motion (normalized device coordinates, y
                                                                        // up); w: the depth (reversed: 0 nothing drawn),
-                                                                       // negative for a moving item, and 1024 times
-                                                                       // it for a mirror
-
-layout(set = 2, binding = 3) uniform mediump sampler2DArray u_color_linear; // u_color, read between its pixels
+                                                                       // negative for a moving item
 
 layout(set = 3, binding = 0) uniform TemporalFragmentUniforms {
     vec4 size;   // the frame's size, and one over it
     vec4 params; // x: the new frame's share; y: the clamp's standard deviations; z: 1 for the sharp history; w: 1 with a
                  // history
     vec4 target; // x: 1 when the target and the frame encode sRGB
-    vec4 jitter; // x, y: where a thing at a pixel's middle is in the new frame, from it (texture coordinates)
 };
 
 layout(location = 0) out mediump vec4 o_color;
@@ -38,25 +34,19 @@ mediump vec3 from_ycc(mediump vec3 c) {
     return vec3(t + c.y, c.x + c.z, t - c.y);
 }
 
-mediump vec4 look(ivec2 p) {
-    const mediump vec4 c = texelFetch(u_color, ivec3(clamp(p, ivec2(0), ivec2(size.xy) - 1), v_layer), 0);
-    return vec4(to_ycc(display(c.rgb)), c.a);
-}
+mediump vec4 ycc_and_kind(mediump vec4 c) { return vec4(to_ycc(display(c.rgb)), c.a); }
+#define LOOK(x, y) ycc_and_kind(textureLodOffset(u_color, vec3(uv, float(v_layer)), 0.0, ivec2(x, y)))
 
 // The pixel's motion, from the four motion texels around it. Those of its own kind (the moving items', or the world's):
 // where they are one surface, between them (`other` the same); at an outline, the nearest one's, and the farthest one's
 // or the sky's in `other` (a fence and what is seen through it share their texels). With none, what is infinitely far (the
 // sky), or the other kind's where that is all there is (a mark drawn on glass, a thing thinner than a texel).
-// `mirror`: the texel the pixel is in is a mirror's.
-vec2 motion_at(vec2 uv, bool moving, out vec2 other, out bool mirror) {
+vec2 motion_at(vec2 uv, bool moving, out vec2 other) {
     const vec2 count = vec2(textureSize(u_motion, 0).xy);
     const vec2 corner = floor(uv * count - 0.5);
     const vec2 mid = (corner + 1.0) / count; // (amid the four: no doubt which they are)
     const float layer = float(v_layer);
-    vec4 w = textureGather(u_motion, vec3(mid, layer), 3); // (0,1) (1,1) (1,0) (0,0)
-    const vec2 in_it = uv * count - 0.5 - corner;
-    mirror = (in_it.y >= 0.5 ? (in_it.x >= 0.5 ? w.y : w.x) : (in_it.x >= 0.5 ? w.z : w.w)) < -1.0;
-    w = mix(w, w / 1024.0, lessThan(w, vec4(-1.0)));
+    const vec4 w = textureGather(u_motion, vec3(mid, layer), 3); // (0,1) (1,1) (1,0) (0,0)
     const vec4 d = max(moving ? -w : w, vec4(0.0));
     const float nearest = max(max(d.x, d.y), max(d.z, d.w)), farthest = min(min(d.x, d.y), min(d.z, d.w));
     const vec4 o = abs(w);
@@ -104,42 +94,44 @@ mediump vec4 history_at(vec2 uv) {
 
 vec2 before(vec2 uv, vec2 motion) { return uv - vec2(motion.x, -motion.y) * 0.5; }
 
+// The history could change a pixel by less than this (display space): not looked up.
+const mediump float kFlat = 0.006;
+
 void main() {
-    const ivec2 p = ivec2(gl_FragCoord.xy);
     const vec2 uv = gl_FragCoord.xy * size.zw;
-    const mediump vec4 own = texelFetch(u_color, ivec3(p, v_layer), 0);
+    const mediump vec4 own = texelFetch(u_color, ivec3(ivec2(gl_FragCoord.xy), v_layer), 0);
     mediump vec3 c = display(own.rgb);
-    if (params.w > 0.5) {
-        const mediump vec3 y = to_ycc(c);
-        const mediump vec4 n = look(p + ivec2(0, -1)), s = look(p + ivec2(0, 1)), e = look(p + ivec2(1, 0)), w = look(p + ivec2(-1, 0));
-        // The moving item's, too, where only a pixel beside it is (its outline's history moves with it). A pixel partly
-        // of each kind (an edge's samples, glass over the world) is the moving item's from about 3/4 on.
-        const mediump float least = min(own.a, min(min(n.a, s.a), min(e.a, w.a))), most = max(own.a, max(max(n.a, s.a), max(e.a, w.a)));
-        vec2 other;
-        bool mirror;
-        const vec2 motion = motion_at(uv, least < 0.28, other, mirror);
-        vec2 was = before(uv, motion);
-        const vec2 apart = (other - motion) * 0.5 * size.xy;
-        if (dot(apart, apart) > 1.0) {
-            // Two surfaces in a motion texel, a pixel or more apart: the one whose history is more like the new frame here.
-            const vec2 was_other = before(uv, other);
-            const mediump vec3 a = textureLod(u_history, vec3(was, float(v_layer)), 0.0).rgb - c,
-                               b = textureLod(u_history, vec3(was_other, float(v_layer)), 0.0).rgb - c;
-            if (dot(b, b) < dot(a, a)) was = was_other;
-        }
-        if (mirror) {
-            // Its picture moves otherwise than its glass, so no history; the new frame without its jitter.
-            c = display(textureLod(u_color_linear, vec3(uv + jitter.xy, float(v_layer)), 0.0).rgb);
-        } else if (all(greaterThanEqual(was, vec2(0.0))) && all(lessThanEqual(was, vec2(1.0)))) {
-            const mediump vec4 old = history_at(was);
-            // Not where it was of a kind no pixel here is (the road coming out from behind a mirror).
-            if (old.a > least - 0.4 && old.a < most + 0.4) {
-                const mediump vec3 mean = (y + n.xyz + s.xyz + e.xyz + w.xyz) * 0.2;
-                // (Differences from the mean: the squares' own difference is lost in half precision.)
-                const mediump vec3 dy = y - mean, dn = n.xyz - mean, ds = s.xyz - mean, de = e.xyz - mean, dw = w.xyz - mean;
-                const mediump vec3 reach = params.y * sqrt((dy * dy + dn * dn + ds * ds + de * de + dw * dw) * 0.2);
-                const mediump vec3 held = clamp(to_ycc(old.rgb), mean - reach, mean + reach);
-                c = max(from_ycc(mix(held, y, params.x)), vec3(0.0));
+    // A moving item's pixel is the new frame's: it is drawn without jitter. A pixel partly of each kind (an edge's
+    // samples, glass over the world) is the moving item's from about 3/4 on.
+    if (params.w > 0.5 && own.a >= 0.28) {
+        const mediump vec4 y = vec4(to_ycc(c), own.a);
+        // (Read, not taken from the quad's derivatives: those cost the Quest 3 more than the two reads they save.)
+        const mediump vec4 n = LOOK(0, -1), s = LOOK(0, 1), e = LOOK(1, 0), w = LOOK(-1, 0);
+        const mediump vec3 mean = (y.xyz + n.xyz + s.xyz + e.xyz + w.xyz) * 0.2;
+        // (Differences from the mean: the squares' own difference is lost in half precision.)
+        const mediump vec3 dy = y.xyz - mean, dn = n.xyz - mean, ds = s.xyz - mean, de = e.xyz - mean, dw = w.xyz - mean;
+        const mediump vec3 reach = params.y * sqrt((dy * dy + dn * dn + ds * ds + de * de + dw * dw) * 0.2);
+        if (max(reach.x, max(reach.y, reach.z)) > kFlat) {
+            // The moving item's motion where a pixel beside it is one (its outline's history moves with it).
+            const mediump float least = min(y.a, min(min(n.a, s.a), min(e.a, w.a))), most = max(y.a, max(max(n.a, s.a), max(e.a, w.a)));
+            vec2 other;
+            const vec2 motion = motion_at(uv, least < 0.28, other);
+            vec2 was = before(uv, motion);
+            const vec2 apart = (other - motion) * 0.5 * size.xy;
+            if (dot(apart, apart) > 1.0) {
+                // Two surfaces in a motion texel, a pixel or more apart: the one whose history is more like the new frame here.
+                const vec2 was_other = before(uv, other);
+                const mediump vec3 a = textureLod(u_history, vec3(was, float(v_layer)), 0.0).rgb - c,
+                                   b = textureLod(u_history, vec3(was_other, float(v_layer)), 0.0).rgb - c;
+                if (dot(b, b) < dot(a, a)) was = was_other;
+            }
+            if (all(greaterThanEqual(was, vec2(0.0))) && all(lessThanEqual(was, vec2(1.0)))) {
+                const mediump vec4 old = history_at(was);
+                // Not where it was of a kind no pixel here is (the road coming out from behind a mirror).
+                if (old.a > least - 0.4 && old.a < most + 0.4) {
+                    const mediump vec3 held = clamp(to_ycc(old.rgb), mean - reach, mean + reach);
+                    c = max(from_ycc(mix(held, y.xyz, params.x)), vec3(0.0));
+                }
             }
         }
     }

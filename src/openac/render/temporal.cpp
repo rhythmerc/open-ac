@@ -21,7 +21,6 @@ struct TemporalFragmentUniforms {
     float size[4];
     float params[4];
     float target[4];
-    float jitter[4];
 };
 
 float halton(unsigned i, unsigned base) {
@@ -81,7 +80,7 @@ TemporalAA::TemporalAA(gr::GpuContext& ctx, SDL_GPUTextureFormat color, bool srg
     SDL_GPUShader* vs =
         views_ > 1 ? ctx.create_shader(spirv(shaders::temporal_vert_multiview_spv, sizeof(shaders::temporal_vert_multiview_spv)), true, 0, 1)
                    : ctx.create_shader(spirv(shaders::temporal_vert_spv, sizeof(shaders::temporal_vert_spv)), true, 0, 1);
-    SDL_GPUShader* fs = ctx.create_shader(spirv(shaders::temporal_frag_spv, sizeof(shaders::temporal_frag_spv)), false, 4, 1);
+    SDL_GPUShader* fs = ctx.create_shader(spirv(shaders::temporal_frag_spv, sizeof(shaders::temporal_frag_spv)), false, 3, 1);
     if (vs && fs) {
         SDL_GPUColorTargetDescription targets[2] = {};
         targets[0].format = format_;
@@ -195,10 +194,9 @@ bool TemporalAA::resolve(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* motion, cons
     fu.params[2] = options.sharp ? 1.0f : 0.0f;
     fu.params[3] = history ? 1.0f : 0.0f;
     fu.target[0] = srgb_ ? 1.0f : 0.0f;
-    fu.jitter[0] = jitter_[0] / float(w_), fu.jitter[1] = -jitter_[1] / float(h_);
     SDL_BindGPUGraphicsPipeline(pass, pipeline_);
-    const SDL_GPUTextureSamplerBinding tb[4] = {{color_, point_}, {history_[last_], linear_}, {history ? motion : still_, linear_}, {color_, linear_}};
-    SDL_BindGPUFragmentSamplers(pass, 0, tb, 4);
+    const SDL_GPUTextureSamplerBinding tb[3] = {{color_, point_}, {history_[last_], linear_}, {history ? motion : still_, linear_}};
+    SDL_BindGPUFragmentSamplers(pass, 0, tb, 3);
     SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
     SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);

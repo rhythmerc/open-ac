@@ -513,7 +513,8 @@ int run_scene(const SceneOptions& opt) {
             // Temporal antialiasing: drawn a part of a pixel off into its own texture, then blended into the last frames.
             SDL_GPUTexture* temporal = taa ? taa->color(w, h) : nullptr;
             const render::TemporalOptions taa_options{opt.taa_blend, opt.taa_clamp, opt.taa_spread, opt.taa_bias, opt.taa_sharp};
-            fr.mark_moving(temporal != nullptr, taa_options.texture_bias);
+            if (temporal) fr.mark_moving(views, taa_options.texture_bias);
+            else fr.mark_moving_off();
             if (temporal) (color_ms ? ct.resolve_texture : ct.texture) = temporal;
             SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &depth_target);
             if (pass) {

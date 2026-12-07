@@ -139,23 +139,25 @@ mesh drawn (1.7 million triangles), a quarter of the pixels (eyes at 0.5) still 
 within the distances the track gives them (lod in and out: a near model of an object under 20 m, a lighter one from 20
 to 100 m; most of Magione's detail within 90 m): 13.4 -> 10.7 ms. Foveation, which cuts only pixels, saves little.
 
-**Temporal antialiasing, an experiment** (the panel's TAA; `--taa`; off by default; render/temporal.h): each frame is
-drawn up to a quarter of a pixel off its place and blended into the last ones, 30% the new frame's. One pass writes the
-eyes and the next history together, with space warp's small motion picture for where each pixel was. Mirrors take no
-history (their pictures do not move as their glass does). It needs both eyes in one pass and no foveation.
+**Temporal antialiasing, an experiment** (the panel's TAA; `--taa`; off by default; render/temporal.h): the world is
+drawn up to a quarter of a pixel off its place each frame and blended into the last ones, 30% the new frame's. One pass
+writes the eyes and the next history together, with space warp's small motion picture for where each pixel was. The car
+is left out (its cabin and mirrors are as with it off). It needs both eyes in one pass and no foveation.
 
 Its cost on the Quest 3 (parked at Magione's first grid spot, linear lighting, space warp with steady edges, mirrors in
-perspective and stereo, 2x MSAA; GPU ms of the 27.8 there are):
+perspective and stereo, 2x MSAA; GPU ms, repeated within 0.1):
 
-| Eyes | Off | Bilinear history | Sharp history (the default) |
-|---|---|---|---|
-| 1.2 (2016x2112) | 20.9 to 21.9 | 25.5 to 25.8 (33 to 34 fps) | 26.3 to 28.3 (33 fps) |
-| 1.2, no MSAA | 19.5 | 23.8 | |
-| 1.0 (1680x1760) | 18.9 | 22.4 | 23.1 |
-| 0.8 (1344x1408) | 18.4 | | |
+| Eyes | Off | On |
+|---|---|---|
+| 1.2 (2016x2112) | 21.0 | 23.6 |
+| 1.0 (1680x1760) | 18.8 | 20.7 |
+| 0.8 (1344x1408) | 18.4 | |
 
-So it is too dear at 1.2, and drawing fewer pixels for a temporal upscaler saves less (2.9 ms from 1.2 to 0.8) than a
-pass over the eyes at 1.2 costs.
+The GPU is full at about 24 ms, not space warp's 27.8: the headset's own compositing takes the rest. Of the 1.9 ms at
+1.0, 0.5 are the world's pictures read half a mip level sharper (`--taa-bias`), 0.8 a pass over the eyes that only copies,
+0.6 the filter. Blending the car too took 4.1 in all. Two of the four pixels around each taken from its quad's
+derivatives cost 0.75 more than reading them; leaving out the history's write saved nothing. Drawing fewer pixels for a
+temporal upscaler saves 2.6 ms from 1.2 to 0.8, about what this pass costs at 1.2.
 
 Its picture, measured on the desktop (the Abarth's cockpit at Magione 300 m, 4x MSAA, 1280x720, 60 steps a second)
 against one drawn at 16 times the pixels, what is seen through the windows only. Softness is the blur of the reference

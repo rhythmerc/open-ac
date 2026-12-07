@@ -194,11 +194,12 @@ public:
     // meshes, then the sky where none was drawn, then blended meshes.
     void draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
               const Lighting& light, Stats* stats = nullptr);
-    // For temporal antialiasing (render/temporal.h): draw() leaves in the target's alpha which pixels the moving items'
-    // meshes cover (0; the world 1: clear it to 1; blended ones as far as they hide it), and the motion's depth
-    // (motion_texture()'s w) is negative where the moving items are, times 1024 where a mirror shows its picture (which
-    // does not move as its glass does). `texture_bias`: added to the pictures' mip levels (below 0: sharper).
-    void mark_moving(bool on, float texture_bias = 0) { mark_moving_ = on, texture_bias_ = texture_bias; }
+    // For temporal antialiasing (render/temporal.h): draw()'s views are the jittered ones, the moving items drawn with
+    // `still` in their place. It leaves in the target's alpha which pixels the moving items' meshes cover (0; the world 1:
+    // clear it to 1; blended ones as far as they hide it), and the motion's depth (motion_texture()'s w) is negative where
+    // the moving items are. `texture_bias`: added to the mip levels of the world's pictures (below 0: sharper).
+    void mark_moving(const Views& still, float texture_bias) { mark_moving_ = true, still_ = still, texture_bias_ = texture_bias; }
+    void mark_moving_off() { mark_moving_ = false; }
     // A headset's space warp: each pixel's motion since the last call (normalized device coordinates, where it is in
     // `views` minus where it was in `last_views`, the last frame's; y times `y_sign`) and its depth, into an open
     // pass on a `color` target and a `depth` one (cleared to 0: reversed depth): multiview, of two views, when
@@ -306,7 +307,7 @@ private:
     SDL_GPUGraphicsPipeline* blended_marked_ = nullptr;
     bool mark_moving_ = false;
     float texture_bias_ = 0;
-    bool mirrors_shown_ = false; // the last draw_mirror had the mirrors on
+    Views still_; // the moving items' views, with mark_moving_
     SDL_GPUGraphicsPipeline* sky_ = nullptr;     // at the far depth, depth tested, not written
     SDL_GPUTexture* cloud_map_ = nullptr;        // set_clouds's cube
     SDL_GPUGraphicsPipeline* cloud_pipeline_ = nullptr; // its pictures into it
