@@ -89,3 +89,8 @@ design asks for, since the halo is a font effect and a meter's track is a border
   `--hud-check` draws it over the view on a PC and on the headset's panel. The test `ui_check_document_draws_as_stored`
   draws it with the software renderer and compares the result with `tests/golden/hud-check.png`.
 - **Size**: RmlUi and FreeType add 3.05 MB to the Quest's `libmain.so` (6.20 to 9.25 MB) and to the APK.
+- **Cost on the Quest 3** (Magione, the Abarth, space warp at 36 frames a second; the headset's log, every 5 s): the
+  panel's CPU time, clearing it through submitting its 2D drawing, is 0.23 ms a frame with the debug numbers alone
+  and 0.33 ms with the check document as well; RmlUi's own Update and Render are 0.056 ms of that (at most 0.36 ms
+  in a frame). The document's first frame, which lays it out and makes its glyphs, takes 18 ms. The budget is 0.5 ms
+  a frame.

@@ -256,7 +256,7 @@ docs/FEEL.md.
 | 2 | Tracks: `models.ini`, the track's `.kn5` files, `surfaces.ini`, the AI line and pit boxes; a track in the viewer | ⚠️ models, places, surfaces and collision; the AI line to come |
 | 3 | A car driven on a track: the road's surfaces, a first car model (engine, gears, a tire curve from `tyres.ini`), a chase and in-car view | ✅ driven with keys or a pad (PHYSICS.md, DRIVING.md); its wheels turn, steer and ride; chase, in-car and free cameras |
 | 4 | The headset: the seat at the car's eyes, the cabin simplified for the eye, its instruments, the steering wheel, controllers and wheels | ⚠️ the Quest app (android/README.md) drives from the seat at DRIVEREYES with the controllers (grips as the wheel), the steering wheel turning, the instruments (needles, lamps, readouts) working; the cabin simplified, wheels to come; its frame times to measure |
-| 4b | The HUD: lap timing, packages of RmlUi documents, the hot-lap set on desktop and headset (HUD.md) | ⚠️ lap timing, its sectors, counting laps and the delta; RmlUi drawing on PC and Quest builds (a check document); the packages to come |
+| 4b | The HUD: lap timing, packages of RmlUi documents, the hot-lap set on desktop and headset (HUD.md) | ⚠️ lap timing, its sectors, counting laps and the delta; RmlUi drawing on PC and Quest (a check document, 0.1 ms a frame on the Quest); the packages to come |
 | 5 | The car simulation proper: suspension geometry, the tire model, aero, drivetrain, from the car's data | |
 | 6 | Sound, mod installs and updates in the manager, AI cars, online races | |
 

@@ -120,6 +120,8 @@ struct HeadsetScene {
     virtual float edge_reach() const { return 0.4f; }
     // The eyes were put somewhere else at once since the last call (the car put back on its place): a camera cut.
     virtual bool cut() { return false; }
+    // RmlUi's time on the panel since the last call (its Update and Render, CPU), for the log: "" when none.
+    virtual std::string ui_timing() { return ""; }
     virtual void configure(gt3r::xr::Settings&) const {}
     // The panel over the eyes (the 2D renderer's target is the canvas, cleared; `dt` seconds since the last frame);
     // false leaves it clear.
@@ -235,6 +237,15 @@ struct DriveScene : HeadsetScene {
     }
     bool loading() const { return loader.joinable(); }
     int resets_seen = 0;
+    double ui_sum = 0, ui_max = 0;
+    int ui_frames = 0;
+    std::string ui_timing() override {
+        if (!ui_frames) return "";
+        char line[96];
+        std::snprintf(line, sizeof line, "RmlUi %.3f ms a frame (most %.3f)", ui_sum / ui_frames, ui_max);
+        ui_sum = ui_max = 0, ui_frames = 0;
+        return line;
+    }
     bool cut() override {
         const bool c = drive->resets() != resets_seen;
         resets_seen = drive->resets();
@@ -428,7 +439,12 @@ struct DriveScene : HeadsetScene {
         if (chosen.hud && opt.hud_check) {
             if (!hud_check && (hud_check = ui::Surface::create(r, "headset", w, h)))
                 hud_check->set_theme("headset", true), hud_check->show(ui::asset("hud/check/check.rml"));
-            if (hud_check) hud_check->resize(w, h), hud_check->render();
+            if (hud_check) {
+                const Uint64 t0 = SDL_GetTicksNS();
+                hud_check->resize(w, h), hud_check->render();
+                const double ms = double(SDL_GetTicksNS() - t0) / 1e6;
+                ui_sum += ms, ui_max = std::max(ui_max, ms), ++ui_frames;
+            }
         }
         if (chosen.hud) {
             // Low on the panel, about 0.3 m below the eyes: over the dashboard.
@@ -605,6 +621,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
         int cpu_frames = 0, gpu_frames = 0, drawn = 0, draws = 0, reflection_draws = 0;
         struct Window {
             double update = 0, record = 0, frame = 0, moved = 0; // moved: the scene's time
+            double hud = 0, hud_most = 0;                        // the panel: drawn and its 2D drawing submitted
             double triangles = 0, shadow_triangles = 0;          // summed over the frames drawn
             int frames = 0, late = 0, drawn = 0;
         } win;
@@ -784,12 +801,16 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                               n / win.frame, 1.0 / interval, win.late, win.update / n, win.record / n, draws, reflection_draws, win.triangles / d / 1e6,
                               win.shadow_triangles / d / 1e6, win.moved / win.frame);
                 SDL_Log("headset: %s", line);
+                const std::string ui = scene.ui_timing();
+                SDL_Log("headset: panel %.3f ms a frame (most %.3f)%s%s", win.hud / n, win.hud_most, ui.empty() ? "" : "; ",
+                        ui.c_str());
                 std::snprintf(line, sizeof line, "%.0f fps  update %.1f ms  record %.1f ms", n / win.frame, win.update / n, win.record / n);
                 timing = line;
                 win = {};
                 window_start = began;
             }
             // The canvas: the panel over the eyes, transparent but for the scene's numbers.
+            const Uint64 panel_start = SDL_GetTicksNS();
             SDL_SetRenderTarget(r, session->canvas());
             SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
             SDL_RenderClear(r);
@@ -799,6 +820,8 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             last_hud = now;
             SDL_SetRenderTarget(r, nullptr);
             SDL_RenderPresent(r);
+            const double panel_ms = double(SDL_GetTicksNS() - panel_start) / 1e6;
+            win.hud += panel_ms, win.hud_most = std::max(win.hud_most, panel_ms);
             gpu->frame_presented();
             session->end_frame();
             if (scene.start_again()) {
