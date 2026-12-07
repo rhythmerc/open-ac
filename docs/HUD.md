@@ -36,24 +36,66 @@ precision at 500 Hz; a float32 model of that addition gives the same 88.212 s. D
 
 ## Packages
 
-HUDs are packages: a folder (or a zip of one) of RmlUi documents, one per module, with a manifest, styles and
-default placements for the desktop and the headset. The game's own HUD is a package like any other.
+HUDs are packages: a folder (or a zip of one) of RmlUi documents, one per module, with a manifest, styles, fonts,
+images and default layouts for the desktop and the headset. The game's own HUDs are packages like any other, in
+`assets/hud/packages/`. `hud/package.h` reads and checks them; `ui::HudHost` loads and places them.
 
-- **Modules** bind live values from one data model, `hud`, through the HUD API: a versioned vocabulary of namespaces
-  (`session`, `lap`, `timing`, `delta`, `car`, `inputs`, `track`, `settings`, `units`). Values are in SI units, and
-  host transforms format them (`laptime`, `signed`, `speed`, `gear`), so every package follows the player's units.
-- **Placement** is per target: an anchor (corners, edges' middles, center), an offset and a scale, in the target's
-  reference pixels. The desktop's reference is 1920×1080; the headset's is its HUD layer, 1280×720. The player's own
-  layouts are kept apart from the packages.
-- **Rules a package must meet** (checked at install and at load):
-  - no scripts, and no files outside its folder;
-  - RmlUi's basic rendering only (no `box-shadow`, `filter`, masks or gradients);
-  - bindings only to names in its declared HUD API version;
-  - text at least 18 layer pixels tall on the headset;
-  - nothing flashing more than 3 times a second;
-  - every state shown by color also shown by a sign, word or shape.
-- **The theme**: `openac-theme.rcss`, generated from `design/tokens.json`, gives packages the tokens as custom
-  properties and the shared classes. `.halo` is the text halo as RmlUi font effects; `.groove` is a meter's track.
+```
+example.timing/
+  package.json        the manifest
+  theme.rcss          the package's own styles (optional)
+  modules/lap.rml     a module's document
+  layouts/desktop.json, layouts/headset.json
+  fonts/, images/
+```
+
+- **The manifest**: `id` (lower-case letters, digits, `.`, `-`, `_`; `openac.` is the game's own), `version`, `hud_api`
+  ("1.0"), `name`, `license`, `authors`, `theme`, `fonts` (static TTF or OTF), `layouts` (a file per target), and
+  `modules`. A module has an `id`, a `name`, its `document`, its design `size` ([width, height] in dp), the `targets`
+  it may be placed on (`desktop`, `headset`), the HUD API namespaces it `reads`, and its `settings`: each an `id`,
+  a `name`, a `type` (`bool`, `number` with `min` and `max`, `enum` with `options`, `color` as "#rrggbb") and a
+  `default`. A document reads them as `settings.<id>`.
+- **A layout** places module instances on one target: `{"target": "desktop", "modules": [{"module": "lap",
+  "anchor": "top", "offset": [0, 48], "scale": 1.2, "settings": {"delta_range": 1}}]}`. A module is the package's
+  own by its id, or another's as `<package>/<module>`. Anchors: `top-left`, `top`, `top-right`, `left`, `center`,
+  `right`, `bottom-left`, `bottom`, `bottom-right`; the module's own matching point lands there, moved by the offset
+  (x right, y down) in reference pixels. Scale 0.25 to 4.
+- **Reference pixels**: the desktop's are a 1920×1080 screen scaled to the window's height (a wider window gets more
+  width, not larger modules); the headset's are its HUD layer's own, 1280×720.
+- **Lengths in dp**: a module's lengths are in `dp`, and each instance has an RmlUi context of its own whose dp is its
+  scale in target pixels. Its text is then made at the size it is drawn, sharp at any scale (a transform would
+  stretch glyphs made at another size).
+- **The theme**: every module gets `assets/hud/theme/openac-theme.rcss` first, then its package's theme, then its own
+  styles. The theme is generated from `design/tokens.json` by `tools/hud-theme.py`: the night colors as
+  `--oa-<role>` custom properties and the HUD's as `--oa-hud-<name>`, and the classes `.fig` (figures), `.lab`
+  (labels), `.halo` (the text halo), `.groove` and `.fill` (meters), `.solid` (the chalk block), `.gain` and `.loss`.
+  A test checks it against the tokens.
+- **The player's layouts** will be kept apart from the packages, at `<user data>/hud/layouts/<target>.json`, naming
+  modules as `<package>/<module>`; updating a package never touches them. (Not yet: the game uses each package's own
+  layout.)
+
+### Rules a package must meet
+
+Checked when a package loads (`hud::validate`, and HudHost once a module is laid out); a package that breaks one
+doesn't load, and the reasons are listed.
+
+| Rule | Checked |
+|---|---|
+| Its id is its own: `openac.` is the game's | the manifest |
+| Its `hud_api` has the game's major version and a minor no newer | the manifest |
+| Every file it uses is inside its folder: documents, style sheets, images and fonts, resolved as RmlUi resolves them (from the file that names them) | every reference |
+| No scripts, event handlers (`on*`) or event bindings (`data-event-*`) | the documents |
+| RmlUi's basic rendering only: no `box-shadow`, `filter`, `backdrop-filter`, `mask-image`, gradients or shaders | the styles |
+| Lengths in dp, not px | the styles |
+| Bindings only to the HUD API's names in its version, in namespaces the module reads, to its own settings, through known transforms; the data model is `hud` | the documents |
+| At most 300 elements a module | the documents |
+| Nothing repeating more than 3 times a second (an animation's on and off) | the styles |
+| Images at most 1024×1024; at most 4 fonts, static; at most 8 MB in all | the files |
+| Its layouts place its own modules, on targets they're for, with settings they declare, of the right type | the layouts |
+| On the headset, no text under 15 layer pixels at its scale | HudHost, laid out |
+
+A state shown by color must also show a sign, a word or a shape; that one is for review, not checked by the
+validator. The headset's least text is 15 pixels: the check's 15-pixel labels read clearly on the Quest 3.
 
 ## The HUD API
 
@@ -96,7 +138,8 @@ are in SI units; the transforms make text in the player's units. Version 1.0 cov
   (`kHudDrop`, headset.cpp). A top set at the panel's top (the lap's time 40 to 90 layer pixels down) is about 16
   degrees above where the eyes look ahead, clear of the road; lower, it crowds the middle of the view.
 - **Speed and gear are off by default** on the headset: they cover the car's own gauges, which show the same. A
-  document leaves them out under `@media (theme: headset)`, the theme the headset's panel turns on.
+  package's headset layout leaves them out; the player can place them. The headset's modules also have RmlUi's
+  theme `headset` on, for `@media (theme: headset)` in their styles.
 
 ## Drawing
 
@@ -110,7 +153,8 @@ design asks for, since the halo is a font effect and a meter's track is a border
 125) and Inter, with tabular figures frozen in.
 
 - **Code**: `ui::SdlRenderer`, `ui::Files` and `ui::System` (src/openac/ui/rml.h) are RmlUi's interfaces.
-  `ui::Surface` is one context drawn into one target.
+  `ui::Surface` is one context drawn into one target, with its data model (`ui::HudModel`). `ui::HudHost`
+  (src/openac/ui/hud_host.h) is a target's HUD: its packages and their placed modules, a Surface each.
 - **Fonts**: `assets/fonts`, made by `tools/hud-fonts.py` from google/fonts at a fixed commit. They are "Archivo HUD"
   (300, 600, 800) and "Inter HUD" (400, 500, 700), cut to Latin-1 and General Punctuation, about 30 KB each.
 - **Files**: RmlUi reads only under the folders `ui::Files` is given, with paths normalized first so a document's `..`
@@ -120,10 +164,11 @@ design asks for, since the halo is a font effect and a meter's track is a border
   triangle blitter has no case for it. On that renderer `ui::SdlRenderer` turns textures and colors back to straight
   alpha. Where translucent triangles share an edge, that renderer also covers the edge twice and draws thin dark
   lines, which the GPU renderer doesn't.
-- **The check**: `assets/hud/check/check.rml` shows the hot-lap set's lap, delta, speed and gear from the data model.
-  `--hud-check` draws it over the view on a PC and on the headset's panel, with the drive's values. The test
-  `ui_check_document_draws_as_stored` draws it with fixed values through SDL's software renderer and compares the
-  result with `tests/golden/hud-check.png`; `ui_hud_model_binds_the_check` checks that changed values reach it.
+- **The check**: the package `openac.check` (lap and delta; speed and gear) on its own layouts. `--hud-check` draws it
+  over the view on a PC and on the headset's panel, with the drive's values. The test
+  `ui_check_package_draws_as_stored` draws it on both targets with fixed values through SDL's software renderer and
+  compares the pictures with `tests/golden/hud-check-desktop.png` and `hud-check-headset.png`;
+  `ui_hud_model_binds_the_check` checks that changed values reach it.
 - **Size**: RmlUi and FreeType add 3.05 MB to the Quest's `libmain.so` (6.20 to 9.25 MB) and to the APK.
 - **Cost on the Quest 3** (Magione, the Abarth, space warp at 36 frames a second; the headset's log, every 5 s): the
   panel's CPU time, clearing it through submitting its 2D drawing, is 0.23 ms a frame with the debug numbers alone

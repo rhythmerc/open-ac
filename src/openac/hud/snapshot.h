@@ -9,6 +9,8 @@
 
 #include "openac/hud/lap_timer.h"
 
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -93,6 +95,12 @@ struct Snapshot {
     TrackValues track;
     UnitValues units;
 };
+
+// HUD API 1.0's names, as documents bind them: each namespace's fields (ui::HudModel binds the same), a sector's fields
+// (timing.sectors[]), and the transforms.
+const std::map<std::string, std::set<std::string>>& api_fields();
+const std::set<std::string>& sector_fields();
+const std::set<std::string>& transform_names();
 
 // The lap, timing, delta and track values from the timer's state; `now` the timer's clock (LapTimer::now).
 void fill_timing(Snapshot& s, const LapState& lap, double now);

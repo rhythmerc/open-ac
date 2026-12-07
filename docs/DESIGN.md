@@ -62,3 +62,14 @@ Each role (`color.light.*`, `color.night.*`) has one use:
 - **Tertiary**: underlined text.
 - **Meters**: a round-ended bar, 10 px tall (6 px inside a card), in `track`, filled in `text` shades with the accent
   for what is about to change.
+
+## The HUD
+
+- Modules sit on the scene with no panel behind them. Text has a halo (`hud.halo-glow`, 3 px, and `hud.halo-outline`,
+  1 px); a meter runs in a groove (`hud.groove`, with a 1.5 px `hud.groove-rim`). The one solid shape is the chalk
+  block behind the gear, in `text`.
+- Figures are Archivo at width 125 (light for the big ones, extra bold for the small words beside them); labels are
+  tracked caps.
+- Gained time is the accent; lost time is `caution`. Each also has its sign.
+- `assets/hud/theme/openac-theme.rcss` carries these as RCSS custom properties and classes, generated from this file
+  by `tools/hud-theme.py` (docs/HUD.md).

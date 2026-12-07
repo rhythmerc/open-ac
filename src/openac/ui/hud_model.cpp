@@ -1,10 +1,45 @@
 #include "openac/ui/hud_model.h"
 
+#include <algorithm>
+
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/DataModelHandle.h>
+#include <RmlUi/Core/DataVariable.h>
 #include <RmlUi/Core/Log.h>
 
 namespace openac::ui {
+
+// A setting's value, as it is (a bool, number or string).
+class HudModel::VariantDefinition final : public Rml::VariableDefinition {
+public:
+    VariantDefinition() : Rml::VariableDefinition(Rml::DataVariableType::Scalar) {}
+    bool Get(void* ptr, Rml::Variant& variant) override {
+        variant = *static_cast<Rml::Variant*>(ptr);
+        return true;
+    }
+};
+
+// `settings`: a struct whose members are the module's settings, by id.
+class HudModel::SettingsDefinition final : public Rml::VariableDefinition {
+public:
+    explicit SettingsDefinition(VariantDefinition* item) : Rml::VariableDefinition(Rml::DataVariableType::Struct), item_(item) {}
+    Rml::DataVariable Child(void* ptr, const Rml::DataAddressEntry& address) override {
+        auto& values = *static_cast<std::map<std::string, Rml::Variant>*>(ptr);
+        const auto it = values.find(address.name);
+        if (it == values.end()) {
+            Rml::Log::Message(Rml::Log::LT_WARNING, "the module has no setting '%s'", address.name.c_str());
+            return {};
+        }
+        return Rml::DataVariable(item_, &it->second);
+    }
+
+private:
+    VariantDefinition* item_;
+};
+
+HudModel::HudModel()
+    : variant_definition_(std::make_unique<VariantDefinition>()),
+      settings_definition_(std::make_unique<SettingsDefinition>(variant_definition_.get())) {}
 
 namespace {
 
@@ -72,6 +107,7 @@ std::unique_ptr<HudModel> HudModel::create(Rml::Context* context) {
     }
     c.Bind("session", &s.session), c.Bind("lap", &s.lap), c.Bind("timing", &s.timing), c.Bind("delta", &s.delta);
     c.Bind("car", &s.car), c.Bind("inputs", &s.inputs), c.Bind("track", &s.track), c.Bind("units", &s.units);
+    c.BindCustomDataVariable("settings", Rml::DataVariable(m->settings_definition_.get(), &m->settings_));
 
     // The transforms: the value, then the arguments in brackets. Text in the player's units, which they read here.
     HudModel* self = m.get();
@@ -99,6 +135,20 @@ std::unique_ptr<HudModel> HudModel::create(Rml::Context* context) {
 
 HudModel::~HudModel() {
     if (context_) context_->RemoveDataModel("hud");
+}
+
+void HudModel::set_settings(const std::vector<hud::Setting>& declared, const json::Value& values) {
+    // The same keys as before keep their map entries (bindings point at them); new ones are added.
+    for (const hud::Setting& d : declared) {
+        const json::Value& given = values[d.id];
+        const json::Value& v = given.type() == d.value.type() ? given : d.value;
+        Rml::Variant value;
+        if (v.is_bool()) value = v.as_bool();
+        else if (v.is_number()) value = d.max > d.min ? std::clamp(v.as_number(), d.min, d.max) : v.as_number();
+        else value = Rml::String(v.as_string());
+        settings_[d.id] = value;
+    }
+    if (handle_) handle_.DirtyVariable("settings");
 }
 
 void HudModel::update(const hud::Snapshot& s, const std::set<std::string>* only) {

@@ -1,0 +1,6 @@
+{
+  "target": "headset",
+  "modules": [
+    { "module": "lap", "anchor": "top", "offset": [0, 40] }
+  ]
+}

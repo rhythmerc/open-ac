@@ -19,6 +19,32 @@ std::string with_decimal(std::string text, const std::string& decimal) {
 
 } // namespace
 
+const std::map<std::string, std::set<std::string>>& api_fields() {
+    static const std::map<std::string, std::set<std::string>> fields{
+        {"session", {"kind", "track", "layout", "car", "time_left"}},
+        {"lap", {"number", "time", "valid", "invalid_reason", "out_lap", "distance"}},
+        {"timing", {"best", "last", "last_valid", "sectors", "new_best"}},
+        {"delta", {"known", "seconds", "trend"}},
+        {"car", {"speed", "gear", "rpm", "shift_rpm", "limit_rpm", "shift_lights", "limiter"}},
+        {"inputs", {"throttle", "brake", "clutch", "steer", "lock", "spin"}},
+        {"track", {"position", "sectors"}},
+        {"units", {"speed", "decimal"}},
+    };
+    return fields;
+}
+
+const std::set<std::string>& sector_fields() {
+    static const std::set<std::string> fields{"time", "delta", "state"};
+    return fields;
+}
+
+const std::set<std::string>& transform_names() {
+    // Ours, and RmlUi's own.
+    static const std::set<std::string> names{"laptime", "signed", "speed", "gear", "delta_fraction", "percent",
+                                             "to_lower", "to_upper", "format", "round"};
+    return names;
+}
+
 void fill_timing(Snapshot& s, const LapState& lap, double now) {
     s.lap.number = lap.lap;
     s.lap.out_lap = lap.out_lap();

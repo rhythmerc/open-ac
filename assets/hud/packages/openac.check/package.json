@@ -1,0 +1,30 @@
+{
+  "id": "openac.check",
+  "version": "1.0.0",
+  "hud_api": "1.0",
+  "name": "HUD check",
+  "license": "MIT",
+  "authors": ["open-ac"],
+  "modules": [
+    {
+      "id": "lap",
+      "name": "Lap and delta",
+      "document": "modules/lap.rml",
+      "size": [600, 112],
+      "targets": ["desktop", "headset"],
+      "reads": ["lap", "delta"],
+      "settings": [
+        { "id": "delta_range", "name": "The delta bar's range, s", "type": "number", "default": 0.5, "min": 0.1, "max": 5 }
+      ]
+    },
+    {
+      "id": "drive",
+      "name": "Speed and gear",
+      "document": "modules/drive.rml",
+      "size": [400, 84],
+      "targets": ["desktop", "headset"],
+      "reads": ["car", "units"]
+    }
+  ],
+  "layouts": { "desktop": "layouts/desktop.json", "headset": "layouts/headset.json" }
+}

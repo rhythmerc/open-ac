@@ -4,13 +4,18 @@
 // context before its documents are loaded; update() each displayed frame marks only the namespaces that changed, so
 // RmlUi lays out again only what shows them.
 
+#include "openac/base/json.h"
+#include "openac/hud/package.h"
 #include "openac/hud/snapshot.h"
 
 #include <RmlUi/Core/DataModelHandle.h>
+#include <RmlUi/Core/Variant.h>
 
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace Rml {
 class Context;
@@ -30,15 +35,24 @@ public:
     // The units are always taken.
     void update(const hud::Snapshot& s, const std::set<std::string>* only = nullptr);
     const hud::Snapshot& values() const { return s_; }
+    // A placed module's settings, `settings.<id>` in its document: each of `declared` at its default, or as `values`
+    // (an object, by id) gives it.
+    void set_settings(const std::vector<hud::Setting>& declared, const json::Value& values);
 
     // The namespaces of HUD API 1.0, as documents name them.
     static const std::set<std::string>& namespaces();
 
+    class VariantDefinition;
+    class SettingsDefinition;
+
 private:
-    HudModel() = default;
+    HudModel();
     Rml::Context* context_ = nullptr;
     Rml::DataModelHandle handle_;
     hud::Snapshot s_;
+    std::map<std::string, Rml::Variant> settings_;
+    std::unique_ptr<VariantDefinition> variant_definition_;
+    std::unique_ptr<SettingsDefinition> settings_definition_;
 };
 
 } // namespace openac::ui

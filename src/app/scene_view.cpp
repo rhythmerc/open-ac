@@ -4,8 +4,7 @@
 #include "openac/feel/road.h"
 #include "openac/feel/tire_cues.h"
 #include "openac/sound/car_sound.h"
-#include "openac/ui/hud_model.h"
-#include "openac/ui/surface.h"
+#include "openac/ui/hud_host.h"
 
 #include "drive.h"
 #include "drive_input.h"
@@ -355,7 +354,8 @@ int run_scene(const SceneOptions& opt) {
         gr::Vec3 chase_eye{}, chase_look{};
         bool chase_set = false;
         SDL_Renderer* r = gpu->renderer2d();
-        std::unique_ptr<ui::Surface> hud_check; // --hud-check
+        std::unique_ptr<ui::HudHost> hud_check; // --hud-check
+        bool hud_check_tried = false;
         SDL_Texture* frame_tex = nullptr;
         SDL_GPUTexture *color_ms = nullptr, *depth = nullptr;
         int tw = 0, th = 0;
@@ -523,12 +523,8 @@ int run_scene(const SceneOptions& opt) {
             if (opt.hud_check) {
                 int ow = 0, oh = 0;
                 SDL_GetCurrentRenderOutputSize(r, &ow, &oh);
-                if (!hud_check && (hud_check = ui::Surface::create(r, "window", ow, oh)))
-                    hud_check->hud(), hud_check->show(ui::asset("hud/check/check.rml"));
-                if (hud_check) {
-                    if (ui::HudModel* m = hud_check->hud()) m->update(drive->hud_values());
-                    hud_check->resize(ow, oh), hud_check->render();
-                }
+                if (!hud_check_tried) hud_check_tried = true, hud_check = ui::HudHost::builtin(r, hud::Target::Desktop, "openac.check");
+                if (hud_check) hud_check->update(drive->hud_values()), hud_check->render(ow, oh);
             }
             if (!opt.shot.empty() && frame >= opt.shot_frame) {
                 SDL_Surface* s = SDL_RenderReadPixels(r, nullptr);

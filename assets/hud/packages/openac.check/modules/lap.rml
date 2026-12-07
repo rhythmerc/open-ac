@@ -1,0 +1,33 @@
+<rml>
+<head>
+<title>Lap and delta</title>
+<!-- The lap's time, its number (or OUT LAP, or INVALID), and the delta to the best lap as a bar and in figures. -->
+<style>
+body { text-align: center; }
+.row { height: 50dp; }
+#time { display: inline-block; position: relative; font-weight: 300; font-size: 56dp; line-height: 50dp; }
+#time.invalid { color: var(--oa-text-2); }
+.num { position: absolute; right: 100%; bottom: 3dp; margin-right: 12dp; white-space: nowrap; font-size: 15dp; line-height: 15dp; }
+#bar { width: 440dp; height: 8dp; margin: 10dp auto 0 auto; }
+#bar .gain { right: 50%; background-color: var(--oa-accent); border-radius: 999dp 0 0 999dp; }
+#bar .loss { left: 50%; background-color: var(--oa-caution); border-radius: 0 999dp 999dp 0; }
+#bar .tick { position: absolute; left: 50%; margin-left: -1dp; top: -5dp; width: 2dp; height: 16dp; background-color: var(--oa-text); }
+.delta { font-weight: 800; font-size: 22dp; margin-top: 8dp; height: 26dp; }
+</style>
+</head>
+<body class="halo" data-model="hud">
+  <div class="row"><span id="time" class="fig" data-class-invalid="!lap.valid">{{ lap.time | laptime }}<span class="num lab"
+    data-if="lap.out_lap">OUT LAP</span><span class="num lab" data-if="!lap.out_lap &amp;&amp; lap.valid">LAP {{ lap.number }}</span><span
+    class="num lab" data-if="!lap.out_lap &amp;&amp; !lap.valid">INVALID</span></span></div>
+  <!-- A delta of settings.delta_range seconds fills half the bar: gained to the left of the middle, lost to the right. -->
+  <div id="bar" class="groove">
+    <div class="fill gain" data-if="delta.known &amp;&amp; delta.seconds &lt; 0"
+         data-style-width="(0 - (delta.seconds | delta_fraction(settings.delta_range))) * 50 + '%'"></div>
+    <div class="fill loss" data-if="delta.known &amp;&amp; delta.seconds &gt; 0"
+         data-style-width="(delta.seconds | delta_fraction(settings.delta_range)) * 50 + '%'"></div>
+    <div class="tick"></div>
+  </div>
+  <div id="delta" class="delta fig" data-class-gain="delta.seconds &lt; 0" data-class-loss="delta.seconds &gt; 0"><span
+    data-if="delta.known">{{ delta.seconds | signed(3) }}</span></div>
+</body>
+</rml>

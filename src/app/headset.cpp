@@ -1,8 +1,7 @@
 #include "headset.h"
 
 #include "openac/sound/car_sound.h"
-#include "openac/ui/hud_model.h"
-#include "openac/ui/surface.h"
+#include "openac/ui/hud_host.h"
 
 #if GT3R_XR
 
@@ -212,7 +211,8 @@ struct DriveScene : HeadsetScene {
     float eye_scale_now;   // the running session's
     DriveInput input;
     std::unique_ptr<HeadsetMenu> menu; // made at its first showing (it needs the 2D renderer)
-    std::unique_ptr<ui::Surface> hud_check; // --hud-check: RmlUi's check document on the panel
+    std::unique_ptr<ui::HudHost> hud_check; // --hud-check: the HUD check package on the panel
+    bool hud_check_tried = false;
     bool menu_open = false, again = false;
     std::string status;
     // The drive the panel's Restart chose, read on its own thread while this one shows.
@@ -243,7 +243,7 @@ struct DriveScene : HeadsetScene {
     std::string ui_timing() override {
         if (!ui_frames) return "";
         char line[96];
-        std::snprintf(line, sizeof line, "RmlUi %.3f ms a frame (most %.3f)", ui_sum / ui_frames, ui_max);
+        std::snprintf(line, sizeof line, "HUD modules %.3f ms a frame (most %.3f)", ui_sum / ui_frames, ui_max);
         ui_sum = ui_max = 0, ui_frames = 0;
         return line;
     }
@@ -262,7 +262,7 @@ struct DriveScene : HeadsetScene {
         drive->release_gpu();
         drive->stop_sound(), sound_started = false; // started again by the next update
         menu.reset();
-        hud_check.reset();
+        hud_check.reset(), hud_check_tried = false;
     }
     void event(const SDL_Event& e, gt3r::xr::Session& s) override {
         if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
@@ -438,12 +438,10 @@ struct DriveScene : HeadsetScene {
                                    push, tires, road, impacts);
         }
         if (chosen.hud && opt.hud_check) {
-            if (!hud_check && (hud_check = ui::Surface::create(r, "headset", w, h)))
-                hud_check->set_theme("headset", true), hud_check->hud(), hud_check->show(ui::asset("hud/check/check.rml"));
+            if (!hud_check_tried) hud_check_tried = true, hud_check = ui::HudHost::builtin(r, hud::Target::Headset, "openac.check");
             if (hud_check) {
                 const Uint64 t0 = SDL_GetTicksNS();
-                if (ui::HudModel* m = hud_check->hud()) m->update(drive->hud_values());
-                hud_check->resize(w, h), hud_check->render();
+                hud_check->update(drive->hud_values()), hud_check->render(w, h);
                 const double ms = double(SDL_GetTicksNS() - t0) / 1e6;
                 ui_sum += ms, ui_max = std::max(ui_max, ms), ++ui_frames;
             }

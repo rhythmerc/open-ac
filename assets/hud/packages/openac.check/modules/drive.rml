@@ -1,0 +1,17 @@
+<rml>
+<head>
+<title>Speed and gear</title>
+<!-- The speed in the player's unit, and the gear on a chalk block. -->
+<style>
+body { text-align: center; }
+#speed { display: inline-block; font-weight: 300; font-size: 80dp; line-height: 66dp; vertical-align: middle; }
+.unit { display: inline-block; font-size: 14dp; margin-left: 8dp; margin-right: 20dp; vertical-align: middle; }
+#gear { display: inline-block; width: 68dp; height: 80dp; border-radius: 12dp; font-weight: 800; font-size: 60dp;
+        line-height: 80dp; vertical-align: middle; }
+</style>
+</head>
+<body class="halo" data-model="hud">
+  <span id="speed" class="fig">{{ car.speed | speed }}</span><span class="unit lab">{{ units.speed == 'mph' ? 'MPH' : 'KM/H' }}</span><span
+    id="gear" class="fig solid">{{ car.gear | gear }}</span>
+</body>
+</rml>
