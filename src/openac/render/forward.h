@@ -90,6 +90,8 @@ struct MirrorOptions {
                      // none (the mirrors show their own material)
 };
 
+struct TemporalOptions; // render/temporal.h
+
 // How the mirrors are drawn this frame (a car's).
 struct Mirror {
     // The shared picture: from this frame's origin looking along its -z, its y up, its x to the picture's right.
@@ -101,6 +103,9 @@ struct Mirror {
     bool perspective = false;
     // A picture for each eye (a headset's two views): seen with depth. The shared one from each eye, looking back.
     bool stereo = false;
+    int samples = 1; // 4: the pictures' edges smoothed (drawn with four samples a texel), where the device can
+    // Temporal antialiasing of the pictures (render/temporal.h), each with its own history; null: none. For the call.
+    const TemporalOptions* temporal = nullptr;
 };
 
 // A weather's clouds: pictures (their alpha their shade and how much they hide), each on a quad facing the eyes at
@@ -198,7 +203,10 @@ public:
     // `still` in their place. It leaves in the target's alpha which pixels the moving items' meshes cover (0; the world 1:
     // clear it to 1; blended ones as far as they hide it), and the motion's depth (motion_texture()'s w) is negative where
     // the moving items are. `texture_bias`: added to the mip levels of the world's pictures (below 0: sharper).
-    void mark_moving(const Views& still, float texture_bias) { mark_moving_ = true, still_ = still, texture_bias_ = texture_bias; }
+    // `jitter_moving`: the moving items jittered too, all but the glass of mirrors showing a picture (alpha 7/16).
+    void mark_moving(const Views& still, float texture_bias, bool jitter_moving) {
+        mark_moving_ = true, still_ = still, texture_bias_ = texture_bias, jitter_moving_ = jitter_moving;
+    }
     void mark_moving_off() { mark_moving_ = false; }
     // A headset's space warp: each pixel's motion since the last call (normalized device coordinates, where it is in
     // `views` minus where it was in `last_views`, the last frame's; y times `y_sign`) and its depth, into an open
@@ -257,6 +265,7 @@ private:
         Uint32 views;
         bool density_map, mirrored;
         bool depth_clip = false; // what is nearer than the near plane cut away (else pressed onto it, as SDL does)
+        bool coverage = true;    // alpha-tested meshes: their alpha the share of the samples they cover (several samples)
         bool keep_alpha = false; // the target's alpha left as it was (blended: taken towards 0 as far as it hides)
     };
     SDL_GPUGraphicsPipeline* mesh_pipeline(SDL_GPUShader* vs, SDL_GPUShader* fs, Kind kind, const PipelineTarget& t);
@@ -305,7 +314,7 @@ private:
     // With mark_moving: the same cutout and blended (PipelineTarget::keep_alpha).
     SDL_GPUGraphicsPipeline* cutout_marked_ = nullptr;
     SDL_GPUGraphicsPipeline* blended_marked_ = nullptr;
-    bool mark_moving_ = false;
+    bool mark_moving_ = false, jitter_moving_ = false;
     float texture_bias_ = 0;
     Views still_; // the moving items' views, with mark_moving_
     SDL_GPUGraphicsPipeline* sky_ = nullptr;     // at the far depth, depth tested, not written
@@ -332,9 +341,14 @@ private:
     struct MirrorTarget {
         const gr::GpuModel* model = nullptr;
         int mesh = -1;
-        SDL_GPUTexture* texture = nullptr;
+        SDL_GPUTexture* pictures[2] = {}; // the second with temporal antialiasing: the last frame's and this one's, in turn
+        int shown = 0;                    // which of them the glass shows
+        SDL_GPUTexture* raw = nullptr;    // with it: the frame as drawn, in its alpha the depth (a moving item's: -1)
+        SDL_GPUTexture* color_ms = nullptr; // with several samples: drawn into, and resolved
         SDL_GPUTexture* depth = nullptr;
-        int width = 0, height = 0, layers = 0;
+        int width = 0, height = 0, layers = 0, samples = 0;
+        bool temporal = false;
+        unsigned last_frame = 0; // mirror_frame_ when it was last drawn (0: no history)
         gr::Mat4 view_proj[2];
         gr::Vec3 eye[2];
         bool drawn = false; // this frame
@@ -343,15 +357,30 @@ private:
     std::vector<MirrorTarget> mirrors_;
     SDL_GPUTexture* mirror_blank_ = nullptr; // 1 x 1, one layer: bound where no picture is read
     SDL_GPUSampler* mirror_repeat_ = nullptr; // the shared picture's (the stock mirrors' v runs from -1 to 0)
-    SDL_GPUGraphicsPipeline* mirror_pipeline_[3] = {};   // opaque, cutout, sky: a layer a pass
-    SDL_GPUGraphicsPipeline* mirror_multiview_[3] = {};  // both layers in one pass (a multiview target's device)
+    // Opaque, cutout, sky; by kMirrorSamples and kMirrorTemporal.
+    static constexpr int kMirrorSamples = 1, kMirrorTemporal = 2;
+    SDL_GPUGraphicsPipeline* mirror_pipeline_[4][3] = {};  // a layer a pass
+    SDL_GPUGraphicsPipeline* mirror_multiview_[4][3] = {}; // both layers in one pass (a multiview target's device)
+    // Temporal antialiasing of a picture: a layer a pass, both in one.
+    SDL_GPUGraphicsPipeline* mirror_temporal_[2] = {};
+    SDL_GPUTextureFormat mirror_history_format_ = SDL_GPU_TEXTUREFORMAT_R10G10B10A2_UNORM;
+    SDL_GPUSampler* mirror_point_ = nullptr;
+    unsigned mirror_frame_ = 0;            // draw_mirror's calls
+    const Views* mirror_still_ = nullptr;  // while a picture is drawn jittered: its moving items' views
+    float mirror_bias_ = 0;                // and its world's pictures' mip bias
+    bool mirror_coverage_ = false;         // while one is drawn with several samples and PipelineTarget::coverage
+    bool create_mirror_temporal();
+    bool mirror_drawn_with(int variant, int layers) const; // the pipelines are there
+    void resolve_mirror(SDL_GPUCommandBuffer* cmd, MirrorTarget& t, const Views& view, const TemporalOptions& options, float share);
     void create_mirror_resources(SDL_GPUShader* vs, SDL_GPUShader* vs_mv, SDL_GPUShader* fs, SDL_GPUShader* fs_cut);
     // The picture for a mirror (null model: the shared one), its texture of this size and layers; null when it cannot be.
-    MirrorTarget* mirror_picture(const gr::GpuModel* model, int mesh, int width, int height, int layers);
+    // Near enough the size it has, it keeps that (the fit changes by a texel as the head moves).
+    MirrorTarget* mirror_picture(const gr::GpuModel* model, int mesh, int width, int height, int layers, const Mirror& mirror);
+    static void release_mirror(SDL_GPUDevice* device, MirrorTarget& t);
     // Into it: the views (`count` layers), `with_moving`: the moving items too (perspective), `least` a texel's
     // angle (radians).
     void draw_mirror_picture(SDL_GPUCommandBuffer* cmd, MirrorTarget& picture, const std::vector<Item>& items, const Views& views,
-                             bool with_moving, float far, float least, const Lighting& light, Stats* stats);
+                             const Mirror& mirror, bool with_moving, float far, float least, const Lighting& light, Stats* stats);
     const MirrorTarget* shown_mirror(const Queued& q) const; // what a mirror mesh shows this frame (null: none)
     std::vector<Queued> queue_[3]; // by Kind
     // draw_motion's: its pipelines (opaque, cutout) for the formats they were made for, and each mesh's world the last

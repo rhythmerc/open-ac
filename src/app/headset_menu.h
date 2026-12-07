@@ -40,6 +40,11 @@ public:
         bool taa = false;         // temporal antialiasing: the new frame's share, the history's clamp, its filter
         float taa_blend = 0.3f, taa_clamp = 1.25f;
         bool taa_sharp = true;
+        bool taa_textures = true; // the world's pictures read sharper while it is on
+        bool taa_car = false;     // the car too
+        bool taa_mirrors = true;  // the mirrors' pictures too
+        int msaa = 2;             // the eyes' samples (1: none)
+        bool mirror_msaa = false; // the mirrors' pictures with four samples
         bool taa_available = true; // (read) it can be drawn
         int wheel_degrees = 360;  // the motion wheel's turn from full left to full right (at most the car's)
         int car_wheel_degrees = 0; // (read) the car's own, lock to lock (0: unknown)

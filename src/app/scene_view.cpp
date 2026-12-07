@@ -496,6 +496,10 @@ int run_scene(const SceneOptions& opt) {
             fr.draw_reflection(cmd, drive->items(), views, drive->lighting(), &stats);
             render::Mirror mirror = drive->mirror();
             mirror.perspective = opt.mirror_perspective;
+            const render::TemporalOptions taa_options{opt.taa_blend, opt.taa_clamp, opt.taa_spread >= 0 ? opt.taa_spread : color_ms ? 0.5f : 1.0f,
+                                                      opt.taa_bias, opt.taa_sharp, opt.taa_car, opt.taa_mirrors};
+            mirror.samples = opt.mirror_msaa;
+            mirror.temporal = taa && opt.taa_mirrors ? &taa_options : nullptr;
             fr.draw_mirror(cmd, drive->items(), drive->has_car() ? &mirror : nullptr, views, drive->lighting(), &stats);
             SDL_GPUColorTargetInfo ct{};
             ct.texture = color_ms ? color_ms : resolve;
@@ -512,8 +516,7 @@ int run_scene(const SceneOptions& opt) {
             depth_target.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
             // Temporal antialiasing: drawn a part of a pixel off into its own texture, then blended into the last frames.
             SDL_GPUTexture* temporal = taa ? taa->color(w, h) : nullptr;
-            const render::TemporalOptions taa_options{opt.taa_blend, opt.taa_clamp, opt.taa_spread, opt.taa_bias, opt.taa_sharp};
-            if (temporal) fr.mark_moving(views, taa_options.texture_bias);
+            if (temporal) fr.mark_moving(views, taa_options.texture_bias, taa_options.moving);
             else fr.mark_moving_off();
             if (temporal) (color_ms ? ct.resolve_texture : ct.texture) = temporal;
             SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &depth_target);

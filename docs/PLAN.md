@@ -142,7 +142,14 @@ to 100 m; most of Magione's detail within 90 m): 13.4 -> 10.7 ms. Foveation, whi
 **Temporal antialiasing, an experiment** (the panel's TAA; `--taa`; off by default; render/temporal.h): the world is
 drawn up to a quarter of a pixel off its place each frame and blended into the last ones, 30% the new frame's. One pass
 writes the eyes and the next history together, with space warp's small motion picture for where each pixel was. The car
-is left out (its cabin and mirrors are as with it off). It needs both eyes in one pass and no foveation.
+is left out, unless asked for (the panel's Car too; `--taa-car`; without MSAA nothing else smooths its edges: the panel
+turns it on with MSAA off), and then all but its mirrors' glass. It needs both eyes in one pass and no foveation.
+
+The mirrors' pictures have their own (the panel's Mirror TAA, on with TAA; `--no-mirror-taa`): each with its history, drawn
+in half floats with the depth in their alpha, which says where each texel was through the mirror as it was (what they show
+stands still, but the car, which is left out). Mirror MSAA (`--mirror-msaa 4`) draws them with four samples; with
+TAA, alpha-tested meshes in them keep hard edges for TAA to smooth (their alpha is the depth). A picture keeps its size while
+the fit to the glass changes by less than a tenth, for its history.
 
 Its cost on the Quest 3 (parked at Magione's first grid spot, linear lighting, space warp with steady edges, mirrors in
 perspective and stereo, 2x MSAA; GPU ms, repeated within 0.1):
@@ -162,6 +169,19 @@ temporal upscaler saves 2.6 ms from 1.2 to 0.8, about what this pass costs at 1.
 Carried around Magione at 120 km/h from the grid (`--place 0 --glide 120`, 18 s, eyes at 1.2) it holds 36 a second: 21.9 ms
 on average against 19.8 off, 27 the most in a second against 22. The GPU ran mostly at 599 to 640 MHz there; the table's
 runs were at 545, where the same seconds leave no room.
+
+The eyes' samples (the panel's MSAA, changed while driving; `--msaa`) and the mirrors', with TAA, the same place and eyes at
+1.2, the GPU at 640 MHz (GPU ms, repeated within 0.03):
+
+| Eyes | Mirrors | GPU ms |
+|---|---|---|
+| 2x MSAA | as they were | 21.1 |
+| 2x | 4x MSAA | 21.3 |
+| 2x | TAA | 21.2 |
+| 2x | both | 21.6 |
+| 4x | both | 23.8 |
+| none | both | 19.8 (the car's edges jagged) |
+| none, TAA on the car too | both | 21.8 |
 
 Its picture, measured on the desktop (the Abarth's cockpit at Magione 300 m, 4x MSAA, 1280x720, 60 steps a second)
 against one drawn at 16 times the pixels, what is seen through the windows only. Softness is the blur of the reference

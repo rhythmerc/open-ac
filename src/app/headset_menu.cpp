@@ -250,6 +250,12 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::SetItemTooltip("Each mirror reflects what your eyes would see in it, the car included");
             ImGui::Checkbox("Stereo", &live.mirror_stereo);
             ImGui::SetItemTooltip("A picture for each eye: the mirrors show depth");
+            ImGui::Checkbox("Mirror MSAA", &live.mirror_msaa);
+            ImGui::SetItemTooltip("Smoother edges in the mirrors (four samples a pixel)");
+            ImGui::BeginDisabled(!live.taa || !live.taa_available);
+            ImGui::Checkbox("Mirror TAA", &live.taa_mirrors);
+            ImGui::SetItemTooltip("Steadier fine detail in the mirrors (with TAA on)");
+            ImGui::EndDisabled();
             ImGui::Unindent();
             ImGui::EndDisabled();
             ImGui::Checkbox("Space warp", &live.space_warp);
@@ -280,6 +286,17 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::EndDisabled();
             ImGui::Unindent();
             ImGui::EndDisabled();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted("MSAA");
+            ImGui::SetItemTooltip("Samples a pixel: smoother edges. Changing it takes a moment. Without it, TAA takes in the "
+                                  "car too, whose edges nothing else smooths");
+            for (const auto& [name, n] : {std::pair{"Off", 1}, std::pair{"2x", 2}, std::pair{"4x", 4}}) {
+                ImGui::SameLine();
+                const bool on = live.msaa == n;
+                if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_CheckMark));
+                if (ImGui::Button(name) && !on) live.msaa = n, live.taa_car = n == 1;
+                if (on) ImGui::PopStyleColor();
+            }
             ImGui::BeginDisabled(!live.taa_available);
             ImGui::Checkbox("TAA (test)", &live.taa);
             ImGui::SetItemTooltip("Temporal antialiasing: each frame blended into the last ones, for steadier fine detail");
@@ -298,6 +315,10 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
                                   "higher is steadier");
             ImGui::Checkbox("Sharp", &live.taa_sharp);
             ImGui::SetItemTooltip("Less blur while things move; costs more GPU time");
+            ImGui::Checkbox("Textures+", &live.taa_textures);
+            ImGui::SetItemTooltip("Sharper textures around the car, against TAA's blur; costs more GPU time");
+            ImGui::Checkbox("Car too", &live.taa_car);
+            ImGui::SetItemTooltip("The car's cabin and outline as well as what is around it: smoother, softer, costs more GPU time");
             ImGui::Unindent();
             ImGui::EndDisabled();
             ImGui::EndDisabled();

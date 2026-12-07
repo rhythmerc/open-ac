@@ -28,6 +28,9 @@ struct TemporalOptions {
     float spread = 0.5f; // the jitter's reach, of a pixel (1: the whole pixel; its samples cover part of it already)
     float texture_bias = -0.5f; // the pictures' mip levels while it is on (ForwardRenderer::mark_moving)
     bool sharp = true;  // the history read with a Catmull-Rom filter (five looks), else bilinear (one: blurs as it moves)
+    bool moving = false; // the moving items too (the car: its cabin and outline, which without MSAA nothing else smooths),
+                         // all but its mirrors' glass
+    bool mirrors = true; // the mirrors' pictures too (Mirror::temporal)
 };
 
 class TemporalAA {
@@ -75,6 +78,13 @@ private:
 
 // The n-th of the jitter's eight places within a pixel (-0.5..0.5 each way; Halton's sequence in 2 and 3).
 void temporal_jitter(unsigned n, float& x, float& y);
+// `views` moved by (x, y) of a pixel (x right, y up), of pictures of w x h.
+Views moved_by(const Views& views, int w, int h, float x, float y);
+// The new frame's share this frame, of options.blend: a frame drawn far off the pixel's middle (by x, y) counts less, one
+// near it more.
+float temporal_share(const TemporalOptions& options, float x, float y);
+// Clip space this frame -> clip space the last for what stands still in the world, at any depth.
+gr::Mat4 still_reprojection(const gr::Mat4& view_proj, const gr::Vec3& eye, const gr::Mat4& last_view_proj);
 // Clip space this frame -> clip space the last for what is infinitely far (the sky: only the eyes' turn moves it), for
 // any depth; worked out with each view's eye at the origin.
 gr::Mat4 far_reprojection(const gr::Mat4& view_proj, const gr::Vec3& eye, const gr::Mat4& last_view_proj, const gr::Vec3& last_eye);

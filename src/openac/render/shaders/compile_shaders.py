@@ -24,7 +24,7 @@ SHADERS = [("forward_vert", "forward.vert", []), ("forward_vert_multiview", "for
            ("sky_vert", "sky.vert", []), ("sky_vert_multiview", "sky.vert", ["MULTIVIEW"]), ("sky_frag", "sky.frag", []),
            ("cloud_vert", "cloud.vert", []), ("cloud_frag", "cloud.frag", []),
            ("temporal_vert", "temporal.vert", []), ("temporal_vert_multiview", "temporal.vert", ["MULTIVIEW"]),
-           ("temporal_frag", "temporal.frag", [])]
+           ("temporal_frag", "temporal.frag", []), ("temporal_mirror_frag", "temporal_mirror.frag", [])]
 
 
 def main():

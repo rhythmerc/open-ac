@@ -63,7 +63,11 @@ struct HeadsetOptions {
     bool taa = false;       // temporal antialiasing (render/temporal.h; multiview, not with foveation), an experiment:
     float taa_blend = 0.3f, taa_clamp = 1.25f; // render::TemporalOptions
     bool taa_sharp = true;
-    float taa_spread = 0.5f, taa_bias = -0.5f;
+    float taa_spread = -1;    // the jitter's reach, of a pixel (below 0: half of one, all of one without MSAA)
+    float taa_bias = -0.5f;   // the world's pictures' mip bias while it is on
+    bool taa_car = false;     // the car too (else only what is around it)
+    bool taa_mirrors = true;  // the mirrors' pictures too
+    int mirror_msaa = 1;      // the mirrors' pictures' samples (1 or 4)
     std::string shot;       // a PNG of both eyes side by side, drawn at frame `shot_frame` (into a texture of our own)
     int shot_frame = 60;
     double throttle = 0, steer = 0; // the drive's held inputs (for checks)

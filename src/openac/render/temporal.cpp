@@ -51,6 +51,34 @@ gr::Mat4 far_reprojection(const gr::Mat4& view_proj, const gr::Vec3& eye, const 
     return centred(last_view_proj, last_eye) * gr::inverse(centred(view_proj, eye));
 }
 
+Views moved_by(const Views& views, int w, int h, float x, float y) {
+    Views out = views;
+    for (gr::Mat4& m : out.view_proj)
+        for (int k = 0; k < 4; ++k) m.at(0, k) += 2 * x / float(w) * m.at(3, k), m.at(1, k) += 2 * y / float(h) * m.at(3, k);
+    return out;
+}
+
+float temporal_share(const TemporalOptions& options, float x, float y) {
+    // (A Gaussian of 0.47 pixels, as narrow as keeps the picture's detail; the share asked for on average.)
+    auto weight = [](float a, float b) { return std::exp(-2.29f * (a * a + b * b)); };
+    float mean = 0;
+    for (unsigned i = 0; i < 8; ++i) {
+        float a = 0, b = 0;
+        temporal_jitter(i, a, b);
+        mean += weight(a * options.spread, b * options.spread) / 8;
+    }
+    return std::clamp(options.blend * weight(x, y) / mean, 0.01f, 1.0f);
+}
+
+gr::Mat4 still_reprojection(const gr::Mat4& view_proj, const gr::Vec3& eye, const gr::Mat4& last_view_proj) {
+    // Both from this frame's eye (in double: the track's coordinates are kilometers).
+    gr::Mat4 last = last_view_proj;
+    for (int i = 0; i < 4; ++i)
+        last.at(i, 3) = float(double(last_view_proj.at(i, 0)) * eye.x + double(last_view_proj.at(i, 1)) * eye.y +
+                              double(last_view_proj.at(i, 2)) * eye.z + double(last_view_proj.at(i, 3)));
+    return last * gr::inverse(centred(view_proj, eye));
+}
+
 TemporalAA::TemporalAA(gr::GpuContext& ctx, SDL_GPUTextureFormat color, bool srgb, int views)
     : ctx_(ctx), format_(color), history_format_(SDL_GPU_TEXTUREFORMAT_R10G10B10A2_UNORM), srgb_(srgb), views_(views > 1 ? 2 : 1) {
     SDL_GPUDevice* device = ctx.device();
@@ -128,10 +156,7 @@ Views TemporalAA::jittered(const Views& views, int w, int h, const TemporalOptio
     float& y = jitter_[1];
     temporal_jitter(step_++, x, y);
     x *= options.spread, y *= options.spread;
-    Views out = views;
-    for (gr::Mat4& m : out.view_proj)
-        for (int k = 0; k < 4; ++k) m.at(0, k) += 2 * x / float(w) * m.at(3, k), m.at(1, k) += 2 * y / float(h) * m.at(3, k);
-    return out;
+    return moved_by(views, w, h, x, y);
 }
 
 SDL_GPUTexture* TemporalAA::color(int w, int h) {
@@ -180,20 +205,12 @@ bool TemporalAA::resolve(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* motion, cons
     }
     TemporalFragmentUniforms fu{};
     fu.size[0] = float(w_), fu.size[1] = float(h_), fu.size[2] = 1.0f / float(w_), fu.size[3] = 1.0f / float(h_);
-    // A frame drawn far off the pixel's middle counts less, one near it more (a Gaussian of 0.47 pixels, as narrow as
-    // keeps the picture's detail), about the share asked for on average.
-    const float off = jitter_[0] * jitter_[0] + jitter_[1] * jitter_[1];
-    float mean = 0;
-    for (unsigned i = 0; i < 8; ++i) {
-        float x = 0, y = 0;
-        temporal_jitter(i, x, y);
-        mean += std::exp(-2.29f * (x * x + y * y) * options.spread * options.spread) / 8;
-    }
-    fu.params[0] = std::clamp(options.blend * std::exp(-2.29f * off) / mean, 0.01f, 1.0f);
+    fu.params[0] = temporal_share(options, jitter_[0], jitter_[1]);
     fu.params[1] = std::max(options.clamp, 0.0f);
     fu.params[2] = options.sharp ? 1.0f : 0.0f;
     fu.params[3] = history ? 1.0f : 0.0f;
     fu.target[0] = srgb_ ? 1.0f : 0.0f;
+    fu.target[1] = options.moving ? 1.0f : 0.0f;
     SDL_BindGPUGraphicsPipeline(pass, pipeline_);
     const SDL_GPUTextureSamplerBinding tb[3] = {{color_, point_}, {history_[last_], linear_}, {history ? motion : still_, linear_}};
     SDL_BindGPUFragmentSamplers(pass, 0, tb, 3);

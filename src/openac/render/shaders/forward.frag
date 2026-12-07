@@ -58,7 +58,8 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                    // exponent, blue the reflection's weight (in place of the picture's alpha); y: a mirror, its picture
                    // (u_mirror) in place of the texture: 1 at the UVs, 2 where the point falls in mirror_vp; z: its
                    // layer (< 0: the eye drawn's); w: the alpha an opaque mesh writes (1; for
-                   // render/temporal.h a moving item's 0)
+                   // render/temporal.h a moving item's 0; in a mirror's
+                   // picture, alpha-tested meshes' too, the depth with 2, a moving item's -1)
     vec4 sky_sun;     // rgb: the sun's colour in the sky (display space)
     vec4 sky_ambient; // rgb: the ambient light's in the sky (display space); w: the share of the sky the fog hides
 };
@@ -227,8 +228,8 @@ void main() {
     if (horizon.w > 0.0) lit = mix(lit, fog.rgb, horizon.w * (1.0 - exp(-length(v_to_eye) / overhead.w)));
     if (target.x != 1.0) lit = pow(max(lit, vec3(0.0)), vec3(target.x));
 #ifdef CUTOUT
-    o_color = vec4(lit, target.y > 0.5 ? c.a : cover);
+    o_color = vec4(lit, target.y > 0.5 ? c.a : maps.w > 1.5 ? gl_FragCoord.z : maps.w < 0.0 ? maps.w : cover);
 #else
-    o_color = vec4(lit, maps.w);
+    o_color = vec4(lit, maps.w > 1.5 ? gl_FragCoord.z : maps.w);
 #endif
 }

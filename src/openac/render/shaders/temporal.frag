@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 // Temporal antialiasing (render/temporal.h): the new frame (u_color) blended into the last ones (u_history), each pixel's
 // history from where it was. Worked in display space (a target that encodes sRGB itself: the square root of what it
 // decodes to, squared again as it is written). Colours in half precision, places and motion in full.
@@ -7,7 +8,7 @@ layout(location = 0) flat in int v_layer;
 layout(location = 1) in vec2 v_ndc;
 layout(location = 2) in vec3 v_far;
 
-layout(set = 2, binding = 0) uniform mediump sampler2DArray u_color;   // alpha: 1 the world, 0 a moving item
+layout(set = 2, binding = 0) uniform mediump sampler2DArray u_color;   // alpha: 1 the world, 0 a moving item, 7/16 a mirror (target.y)
 layout(set = 2, binding = 1) uniform mediump sampler2DArray u_history; // display space; alpha as u_color's
 layout(set = 2, binding = 2) uniform highp sampler2DArray u_motion;    // x, y: the motion (normalized device coordinates, y
                                                                        // up); w: the depth (reversed: 0 nothing drawn),
@@ -17,7 +18,7 @@ layout(set = 3, binding = 0) uniform TemporalFragmentUniforms {
     vec4 size;   // the frame's size, and one over it
     vec4 params; // x: the new frame's share; y: the clamp's standard deviations; z: 1 for the sharp history; w: 1 with a
                  // history
-    vec4 target; // x: 1 when the target and the frame encode sRGB
+    vec4 target; // x: 1 when the target and the frame encode sRGB; y: 1: the moving items are jittered too, all but mirrors
 };
 
 layout(location = 0) out mediump vec4 o_color;
@@ -25,14 +26,7 @@ layout(location = 1) out mediump vec4 o_history;
 
 mediump vec3 display(mediump vec3 c) { return target.x > 0.5 ? sqrt(c) : c; }
 
-// Luma and two chromas: the colours around a pixel vary mostly in luma, so a box in these fits them closely.
-mediump vec3 to_ycc(mediump vec3 c) {
-    return vec3(dot(c, vec3(0.25, 0.5, 0.25)), 0.5 * (c.r - c.b), dot(c, vec3(-0.25, 0.5, -0.25)));
-}
-mediump vec3 from_ycc(mediump vec3 c) {
-    const mediump float t = c.x - c.z;
-    return vec3(t + c.y, c.x + c.z, t - c.y);
-}
+#include "temporal.glsl"
 
 mediump vec4 ycc_and_kind(mediump vec4 c) { return vec4(to_ycc(display(c.rgb)), c.a); }
 #define LOOK(x, y) ycc_and_kind(textureLodOffset(u_color, vec3(uv, float(v_layer)), 0.0, ivec2(x, y)))
@@ -71,39 +65,17 @@ vec2 motion_at(vec2 uv, bool moving, out vec2 other) {
     return motion;
 }
 
-// The history at uv: bilinear, or Catmull-Rom's 4 x 4 in five bilinear looks (its corners, a small share, left out).
-mediump vec4 history_at(vec2 uv) {
-    const float layer = float(v_layer);
-    if (params.z < 0.5) return textureLod(u_history, vec3(uv, layer), 0.0);
-    const vec2 p = uv * size.xy, c = floor(p - 0.5) + 0.5, f = p - c;
-    const vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
-    const vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
-    const vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
-    const vec2 w3 = f * f * (-0.5 + 0.5 * f);
-    const vec2 w12 = w1 + w2;
-    const vec2 at0 = (c - 1.0) * size.zw, at3 = (c + 2.0) * size.zw, at12 = (c + w2 / w12) * size.zw;
-    const mediump vec4 middle = textureLod(u_history, vec3(at12, layer), 0.0);
-    const mediump float m = w12.x * w12.y, l = w0.x * w12.y, r = w3.x * w12.y, t = w12.x * w0.y, b = w12.x * w3.y;
-    mediump vec3 sum = middle.rgb * m;
-    sum += textureLod(u_history, vec3(at0.x, at12.y, layer), 0.0).rgb * l;
-    sum += textureLod(u_history, vec3(at3.x, at12.y, layer), 0.0).rgb * r;
-    sum += textureLod(u_history, vec3(at12.x, at0.y, layer), 0.0).rgb * t;
-    sum += textureLod(u_history, vec3(at12.x, at3.y, layer), 0.0).rgb * b;
-    return vec4(max(sum / (m + l + r + t + b), vec3(0.0)), middle.a);
-}
-
 vec2 before(vec2 uv, vec2 motion) { return uv - vec2(motion.x, -motion.y) * 0.5; }
-
-// The history could change a pixel by less than this (display space): not looked up.
-const mediump float kFlat = 0.006;
 
 void main() {
     const vec2 uv = gl_FragCoord.xy * size.zw;
     const mediump vec4 own = texelFetch(u_color, ivec3(ivec2(gl_FragCoord.xy), v_layer), 0);
     mediump vec3 c = display(own.rgb);
-    // A moving item's pixel is the new frame's: it is drawn without jitter. A pixel partly of each kind (an edge's
-    // samples, glass over the world) is the moving item's from about 3/4 on.
-    if (params.w > 0.5 && own.a >= 0.28) {
+    // What is drawn without jitter is the new frame's: the moving items, or their mirrors alone (no share of 2, 4 or 8
+    // samples is 7/16). A pixel partly of each kind (an edge's samples, glass over the world) is the moving item's from
+    // about 3/4 on.
+    const bool steady = target.y > 0.5 ? abs(own.a - 0.4375) < 0.01 : own.a < 0.28;
+    if (params.w > 0.5 && !steady) {
         const mediump vec4 y = vec4(to_ycc(c), own.a);
         // (Read, not taken from the quad's derivatives: those cost the Quest 3 more than the two reads they save.)
         const mediump vec4 n = LOOK(0, -1), s = LOOK(0, 1), e = LOOK(1, 0), w = LOOK(-1, 0);
