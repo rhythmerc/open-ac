@@ -21,6 +21,8 @@ body {
     --oa-hud-groove: #0a0f186b;
     --oa-hud-groove-rim: #05080e80;
     --oa-hud-block-rim: #05080e73;
+    --oa-hud-map-line: #eef1f673;
+    --oa-hud-map-groove: #0a0f188c;
     font-family: "Inter HUD";
     font-weight: 400;
     color: var(--oa-text);
@@ -40,6 +42,10 @@ body {
 
 /* The chalk block: the one solid shape (the gear). */
 .solid { background-color: var(--oa-text); color: var(--oa-ground); border: 1.5dp var(--oa-hud-block-rim); font-effect: none; }
+
+/* The map (<hud-map>): the lap so far and the start's tick in chalk, the line in a dark groove, the car a blue dot. */
+hud-map { display: block; color: var(--oa-text); map-line-color: var(--oa-hud-map-line); map-groove-color: var(--oa-hud-map-groove);
+           map-car-color: var(--oa-accent); map-car-rim-color: var(--oa-ground); }
 
 /* Time gained and lost: color with a sign beside it. */
 .gain { color: var(--oa-accent); }

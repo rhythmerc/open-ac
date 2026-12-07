@@ -1,5 +1,7 @@
 #include "openac/ui/rml.h"
 
+#include "openac/ui/hud_map.h"
+
 #include "base/file.h"
 
 #include <RmlUi/Core.h>
@@ -317,6 +319,7 @@ bool start() {
         return false;
     }
     s.on = true;
+    HudMapElement::register_element();
     struct Face {
         const char *file, *family;
         int weight;

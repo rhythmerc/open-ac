@@ -118,7 +118,7 @@ are in SI units; the transforms make text in the player's units. Version 1.0 cov
 | `delta` | `known`, `seconds` (against the best lap at the same distance, + slower), `trend` (s/s, + losing time now) |
 | `car` | `speed` (m/s), `gear` (-1 R, 0 N), `rpm`, `shift_rpm`, `limit_rpm`, `shift_lights` (0..1), `limiter` |
 | `inputs` | `throttle`, `brake`, `clutch` (0..1 pressed), `steer` (-1 left .. 1 right), `lock`, `spin` |
-| `track` | `position` (0..1 round from the start line, on the out lap too), `sectors` |
+| `track` | `position` (0..1 round from the start line, on the out lap too), `sectors`, `mapped` (the layout has a map: an AI line and a start line) |
 | `units` | `speed` (kmh, mph), `decimal` |
 
 - **A sector's state**: `pending`, `current` (its time so far), `done` (no best lap to compare with), `faster` or
@@ -154,6 +154,7 @@ its own pass.
 | `times` | BEST and LAST (a last lap that didn't count struck through); a groove a sector: faster fills blue with its gain, slower amber with its loss, one done without a best lap to compare fills chalk with its time, the one under way has a chalk rim, those to come are empty, each with its number | top right | right of the lap |
 | `drive` | ten shift lights (five chalk, five blue, filling toward the shift point; all blue: shift; all amber, flashing twice a second: the limiter), the speed and its unit, the gear on the chalk block, the engine's speed | bottom | off |
 | `pedals` | clutch (narrow, gray), brake and throttle as grooves filled from below, no letters; the brake amber while a wheel locks, the throttle while one spins | bottom right | off |
+| `map` | the layout from above (`<hud-map>`): its line in a dark groove, the lap so far in chalk, the start line a tick across it, the car a blue dot; nothing without an AI line | bottom left | off |
 
 - **Sizes**: each module's are the desktop's at 1920×1080. Under `@media (theme: headset)` the lap's time and delta
   are smaller and the labels at least 15 pixels, as the headset's mockup has them.
@@ -162,7 +163,15 @@ its own pass.
   against `tests/golden/hud-essentials-*.png`.
 - **Small rounded shapes** (a shift light, a sector's groove, a pedal) set their corners' radius to half their
   thickness: RmlUi rounds a short bar with a larger radius into a point at one end.
-- **To come**: the map (`<hud-map>`).
+- **The map's element**: `<hud-map>` (`ui::HudMapElement`, src/openac/ui/hud_map.h) is the host's own element, for
+  what RML can't draw. It reads its context's model directly: `track.map` (`hud::TrackMap`: the layout's AI line
+  from the start line round, at points every length/600 m, at least 2, and the start line's ends; made once a drive,
+  and not bound), `track.position`, `lap.out_lap` and `lap.distance`, so a module with one reads `track` and `lap`.
+  It fits the line to its box at one scale, seen from above with the world's -Z up, and draws it as RmlUi geometry:
+  mitred strokes and discs with a 1-pixel soft edge, since SDL's geometry has no antialiasing. Sizes are the
+  mockup's in dp (groove 9, line 3, lap 4, car 6.5 with a 3 rim, tick 20 by 5 with a 1.5 rim). Its colors are RCSS
+  properties of its own, set by the theme: `color` (the lap and the tick), `map-line-color`, `map-groove-color`,
+  `map-car-color`, `map-car-rim-color` (tokens `hud.map-line` and `hud.map-groove`).
 
 ## The headset
 

@@ -62,6 +62,10 @@ body {{
 /* The chalk block: the one solid shape (the gear). */
 .solid {{ background-color: var(--oa-text); color: var(--oa-ground); border: 1.5dp var(--oa-hud-block-rim); font-effect: none; }}
 
+/* The map (<hud-map>): the lap so far and the start's tick in chalk, the line in a dark groove, the car a blue dot. */
+hud-map {{ display: block; color: var(--oa-text); map-line-color: var(--oa-hud-map-line); map-groove-color: var(--oa-hud-map-groove);
+           map-car-color: var(--oa-accent); map-car-rim-color: var(--oa-ground); }}
+
 /* Time gained and lost: color with a sign beside it. */
 .gain {{ color: var(--oa-accent); }}
 .loss {{ color: var(--oa-caution); }}

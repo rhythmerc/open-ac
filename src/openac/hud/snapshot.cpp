@@ -27,7 +27,7 @@ const std::map<std::string, std::set<std::string>>& api_fields() {
         {"delta", {"known", "seconds", "trend"}},
         {"car", {"speed", "gear", "rpm", "shift_rpm", "limit_rpm", "shift_lights", "limiter"}},
         {"inputs", {"throttle", "brake", "clutch", "steer", "lock", "spin"}},
-        {"track", {"position", "sectors"}},
+        {"track", {"position", "sectors", "mapped"}},
         {"units", {"speed", "decimal"}},
     };
     return fields;

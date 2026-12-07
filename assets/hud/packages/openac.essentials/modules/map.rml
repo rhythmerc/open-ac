@@ -1,0 +1,13 @@
+<rml>
+<head>
+<title>Track map</title>
+<!-- The layout from above: the line in a dark groove, the lap so far in chalk, the start line a tick across it, the
+     car a blue dot. Drawn by the host's <hud-map>; nothing on a layout with no AI line. -->
+<style>
+hud-map { width: 100%; height: 100%; }
+</style>
+</head>
+<body data-model="hud">
+  <hud-map data-if="track.mapped"></hud-map>
+</body>
+</rml>

@@ -6,6 +6,7 @@
 
 #include "openac/hud/lap_timer.h"
 #include "openac/hud/snapshot.h"
+#include "openac/hud/track_map.h"
 
 #include <cmath>
 #include <functional>
@@ -286,4 +287,27 @@ TEST(hud_transforms_text) {
     CHECK(integer_text(6240, ",") == "6.240" && integer_text(-1500) == "\u22121,500");
     CHECK(delta_fraction(-0.25, 0.5) == -0.5 && delta_fraction(3, 0.5) == 1 && delta_fraction(1, 0) == 0);
     CHECK(percent_text(0.424) == "42%" && percent_text(2) == "100%");
+}
+
+// The map: the AI line from the start line round, evenly spaced; a place round the lap on it.
+TEST(hud_track_map) {
+    const ac::AiLine line = round_line();
+    LapTimer timer(round_gates(), &line);
+    const auto map = make_track_map(line, timer.start_along(), timer.gates()[0], 5);
+    CHECK(map != nullptr);
+    if (!map) return;
+    std::printf("    %zu points round %.1f m\n", map->points.size(), double(map->length));
+    CHECK(std::abs(double(map->points.size()) - kLap / 5) <= 1);
+    const auto start = on_track(0), half = on_track(kLap / 2);
+    const auto a = map->at(0), b = map->at(0.5), c = map->at(1.25);
+    CHECK(near(a[0], start[0], 0.5) && near(a[1], start[1], 0.5));
+    CHECK(near(b[0], half[0], 1) && near(b[1], half[1], 1));
+    const auto quarter = on_track(kLap / 4);
+    CHECK(near(c[0], quarter[0], 1) && near(c[1], quarter[1], 1));
+    size_t before = 0;
+    map->at(0.5, &before);
+    CHECK(before + 1 >= map->points.size() / 2 && before <= map->points.size() / 2);
+    ac::AiLine two;
+    two.points.resize(2);
+    CHECK(make_track_map(two, 0, timer.gates()[0]) == nullptr);
 }

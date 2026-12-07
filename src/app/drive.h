@@ -13,6 +13,7 @@
 #include "openac/formats/ac/track.h"
 #include "openac/hud/lap_timer.h"
 #include "openac/hud/snapshot.h"
+#include "openac/hud/track_map.h"
 #include "openac/render/forward.h"
 #include "openac/sim/car_sim.h"
 #include "openac/sim/pad_steering.h"
@@ -189,6 +190,7 @@ private:
     float follow_ = 0; // DriveOptions::follow, m/s
     std::optional<ac::AiLine> timing_line_; // the layout's AI line, for the timer
     std::unique_ptr<hud::LapTimer> timer_;
+    std::shared_ptr<const hud::TrackMap> map_; // the HUD's map of the layout (with an AI line)
     std::array<bool, 4> wheel_off_{}; // each wheel on a surface that is not valid track, as it last touched
     bool keep_steps_ = false;
     std::vector<feel::WheelStep> wheel_steps_;

@@ -737,6 +737,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     if (auto gates = hud::timing_gates(places); !gates.empty()) {
         if (layout) d->timing_line_ = ac::read_ai_line(*layout);
         d->timer_ = std::make_unique<hud::LapTimer>(std::move(gates), d->timing_line_ ? &*d->timing_line_ : nullptr);
+        if (d->timing_line_) d->map_ = hud::make_track_map(*d->timing_line_, d->timer_->start_along(), d->timer_->gates()[0]);
         std::printf("timing: %zu line%s%s\n", size_t(d->timer_->state().sector_count), d->timer_->state().sector_count == 1 ? "" : "s",
                     d->timing_line_ ? "" : ", no AI line (no delta)");
     }
@@ -1063,6 +1064,7 @@ hud::Snapshot Drive::hud_values() const {
     hud::Snapshot v;
     v.session = session_;
     if (timer_) hud::fill_timing(v, timer_->state(), timer_->now());
+    v.track.map = map_, v.track.mapped = map_ != nullptr;
     if (!sim_) return v;
     const sim::CarState& s = sim_->state();
     const sim::CarSpec& spec = sim_->spec();

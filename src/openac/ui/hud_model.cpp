@@ -43,6 +43,11 @@ HudModel::HudModel()
 
 namespace {
 
+std::map<const Rml::Context*, HudModel*>& models() {
+    static std::map<const Rml::Context*, HudModel*> m;
+    return m;
+}
+
 double number(const Rml::VariantList& a, size_t i, double fallback = 0) {
     return i < a.size() ? a[i].Get<double>(fallback) : fallback;
 }
@@ -101,6 +106,7 @@ std::unique_ptr<HudModel> HudModel::create(Rml::Context* context) {
     }
     if (auto h = c.RegisterStruct<TrackValues>()) {
         h.RegisterMember("position", &TrackValues::position), h.RegisterMember("sectors", &TrackValues::sectors);
+        h.RegisterMember("mapped", &TrackValues::mapped);
     }
     if (auto h = c.RegisterStruct<UnitValues>()) {
         h.RegisterMember("speed", &UnitValues::speed), h.RegisterMember("decimal", &UnitValues::decimal);
@@ -133,11 +139,17 @@ std::unique_ptr<HudModel> HudModel::create(Rml::Context* context) {
         return Rml::Variant(hud::integer_text(number(a, 0), self->s_.units.decimal));
     });
     m->handle_ = c.GetModelHandle();
+    models()[context] = m.get();
     return m;
 }
 
+HudModel* HudModel::of(const Rml::Context* context) {
+    const auto it = models().find(context);
+    return it == models().end() ? nullptr : it->second;
+}
+
 HudModel::~HudModel() {
-    if (context_) context_->RemoveDataModel("hud");
+    if (context_) context_->RemoveDataModel("hud"), models().erase(context_);
 }
 
 void HudModel::set_settings(const std::vector<hud::Setting>& declared, const json::Value& values) {

@@ -6,6 +6,8 @@
 #include "test_framework.h"
 
 #include "openac/base/json.h"
+#include "openac/formats/ac/track.h"
+#include "openac/hud/track_map.h"
 #include "openac/ui/hud_host.h"
 #include "openac/ui/hud_model.h"
 #include "openac/ui/rml.h"
@@ -386,9 +388,29 @@ TEST(ui_players_layout_falls_back) {
 
 namespace {
 
+// A made-up circuit for the map: a long loop with a kink in one side, 3.2 km round, its start on the right.
+std::shared_ptr<const hud::TrackMap> made_up_map() {
+    ac::AiLine line;
+    const int n = 800;
+    float distance = 0;
+    for (int i = 0; i <= n; ++i) {
+        const double t = 6.283185307179586 * i / n;
+        ac::AiLine::Point p;
+        p.position = {float(420 * std::cos(t) + 90 * std::cos(2 * t)), 0, float(260 * std::sin(t) + 70 * std::sin(3 * t))};
+        if (i > 0) distance += std::hypot(p.position[0] - line.points.back().position[0], p.position[2] - line.points.back().position[2]);
+        p.distance = distance;
+        line.points.push_back(p);
+    }
+    hud::Gate start;
+    start.left = {510 - 0, -12}, start.right = {510, 12};
+    return hud::make_track_map(line, 0, start);
+}
+
 // The essentials' values: the mockups' lap 4 at Magione.
 hud::Snapshot essentials_values() {
     hud::Snapshot v = check_values();
+    static const auto map = made_up_map();
+    v.track.map = map, v.track.mapped = map != nullptr, v.track.position = 0.62;
     v.session.track = "Magione", v.session.car = "Abarth 500 EsseEsse";
     v.timing.best = 101.902, v.timing.last = 102.517;
     v.timing.sectors = {{34.512, -0.12, "faster"}, {33.981, 0.04, "slower"}, {3.855, 0, "current"}};

@@ -35,6 +35,8 @@ public:
     // The units are always taken.
     void update(const hud::Snapshot& s, const std::set<std::string>* only = nullptr);
     const hud::Snapshot& values() const { return s_; }
+    // The model in `context`, if it has one: for the host's own elements (<hud-map>), which read its values.
+    static HudModel* of(const Rml::Context* context);
     // A placed module's settings, `settings.<id>` in its document: each of `declared` at its default, or as `values`
     // (an object, by id) gives it.
     void set_settings(const std::vector<hud::Setting>& declared, const json::Value& values);

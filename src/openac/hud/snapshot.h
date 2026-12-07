@@ -10,11 +10,14 @@
 #include "openac/hud/lap_timer.h"
 
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
 
 namespace openac::hud {
+
+struct TrackMap; // track_map.h
 
 constexpr int kApiMajor = 1, kApiMinor = 0;
 
@@ -77,6 +80,8 @@ struct InputValues {
 struct TrackValues {
     double position = 0; // round the layout from the start line, 0..1 (on the out lap too)
     int sectors = 0;     // the layout's (its timing lines)
+    bool mapped = false; // there is a map: the layout has an AI line and a start line
+    std::shared_ptr<const TrackMap> map; // what <hud-map> draws (not bound: the element reads it)
     bool operator==(const TrackValues&) const = default;
 };
 

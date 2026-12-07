@@ -42,6 +42,14 @@
       "reads": ["car", "units"]
     },
     {
+      "id": "map",
+      "name": "Track map",
+      "document": "modules/map.rml",
+      "size": [240, 200],
+      "targets": ["desktop", "headset"],
+      "reads": ["track", "lap"]
+    },
+    {
       "id": "pedals",
       "name": "Pedals",
       "document": "modules/pedals.rml",

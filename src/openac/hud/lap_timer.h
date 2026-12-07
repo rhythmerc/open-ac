@@ -91,6 +91,9 @@ public:
     void restart();
 
     const LapState& state() const { return state_; }
+    const std::vector<Gate>& gates() const { return gates_; }
+    // The start line's place along the AI line, m (0 without one).
+    double start_along() const { return start_along_; }
     double now() const { return last_time_; } // the last step's time, s
     bool has_lines() const { return !gates_.empty(); }
 
