@@ -61,7 +61,7 @@
 //                                                        be from the new one's (1.25 standard deviations), the last
 //                                                        frames read bilinearly (cheaper, blurs)
 //   --taa-spread 0..1, --taa-bias -2..1                  its jitter's reach, of a pixel (0.5; without MSAA 1); added to
-//                                                        the mip levels of the world's pictures while it is on (-0.5)
+//                                                        the mip levels of the world's pictures while it is on (0)
 //   --taa-car, --no-mirror-taa                           the car too; not the mirrors' pictures
 //   --mirror-msaa 1|4                                    the mirrors' pictures' samples (1)
 //   --msaa 1|2|4|8, --size 1600x900                      the track scene's samples (4) and window

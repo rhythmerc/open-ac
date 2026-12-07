@@ -527,7 +527,7 @@ struct DriveScene : HeadsetScene {
         chosen.space_warp_reach = live.space_warp_reach;
         chosen.taa = live.taa, chosen.taa_blend = live.taa_blend, chosen.taa_clamp = live.taa_clamp;
         chosen.taa_sharp = live.taa_sharp;
-        if (live.taa_textures != (chosen.taa_bias < 0)) chosen.taa_bias = live.taa_textures ? render::TemporalOptions{}.texture_bias : 0.0f;
+        if (live.taa_textures != (chosen.taa_bias < 0)) chosen.taa_bias = live.taa_textures ? -0.5f : 0.0f;
         chosen.taa_car = live.taa_car, chosen.taa_mirrors = live.taa_mirrors;
         chosen.msaa = live.msaa, chosen.mirror_msaa = live.mirror_msaa ? 4 : 1;
         chosen.lock_cue = live.lock_cue, chosen.lock_strength = live.lock_strength;

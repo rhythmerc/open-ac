@@ -143,7 +143,9 @@ to 100 m; most of Magione's detail within 90 m): 13.4 -> 10.7 ms. Foveation, whi
 drawn up to a quarter of a pixel off its place each frame and blended into the last ones, 30% the new frame's. One pass
 writes the eyes and the next history together, with space warp's small motion picture for where each pixel was. The car
 is left out, unless asked for (the panel's Car too; `--taa-car`; without MSAA nothing else smooths its edges: the panel
-turns it on with MSAA off), and then all but its mirrors' glass. It needs both eyes in one pass and no foveation.
+turns it on with MSAA off), and then all but its mirrors' glass. It needs both eyes in one pass and no foveation. The
+world's pictures can be read half a mip level sharper against its blur (the panel's Textures+; `--taa-bias -0.5`): off,
+since on the headset it makes no difference worth its 0.5 ms. All the measurements below were taken with it on.
 
 The mirrors' pictures have their own (the panel's Mirror TAA, on with TAA; `--no-mirror-taa`): each with its history, drawn
 in half floats with the depth in their alpha, which says where each texel was through the mirror as it was (what they show
@@ -161,7 +163,7 @@ perspective and stereo, 2x MSAA; GPU ms, repeated within 0.1):
 | 0.8 (1344x1408) | 18.4 | |
 
 The GPU is full at about 24 ms, not space warp's 27.8: the headset's own compositing takes the rest. Of the 1.9 ms at
-1.0, 0.5 are the world's pictures read half a mip level sharper (`--taa-bias`), 0.8 a pass over the eyes that only copies,
+1.0, 0.5 are Textures+, 0.8 a pass over the eyes that only copies,
 0.6 the filter. Blending the car too took 4.1 in all. Two of the four pixels around each taken from its quad's
 derivatives cost 0.75 more than reading them; leaving out the history's write saved nothing. Drawing fewer pixels for a
 temporal upscaler saves 2.6 ms from 1.2 to 0.8, about what this pass costs at 1.2.
@@ -183,7 +185,8 @@ The eyes' samples (the panel's MSAA, changed while driving; `--msaa`) and the mi
 | none | both | 19.8 (the car's edges jagged) |
 | none, TAA on the car too | both | 21.8 |
 
-Their flicker on the desktop (the software renderer has 4x MSAA, not 2x; against a picture with 16 times the pixels; lower
+2x MSAA with TAA is the choice: on the headset it looks clearly better than TAA alone, which saves nothing once it takes in
+the car. Their flicker on the desktop (the software renderer has 4x MSAA, not 2x; against a picture with 16 times the pixels; lower
 is steadier), at 250 and 12 km/h:
 
 | Eyes | The world | The cabin | The mirrors |

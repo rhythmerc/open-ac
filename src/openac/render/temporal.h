@@ -26,7 +26,7 @@ struct TemporalOptions {
     float blend = 0.3f; // the new frame's share (the history's: the rest)
     float clamp = 1.25f; // how far from the new frame's colours the history may be, standard deviations
     float spread = 0.5f; // the jitter's reach, of a pixel (1: the whole pixel; its samples cover part of it already)
-    float texture_bias = -0.5f; // the pictures' mip levels while it is on (ForwardRenderer::mark_moving)
+    float texture_bias = 0;     // the pictures' mip levels while it is on (ForwardRenderer::mark_moving)
     bool sharp = true;  // the history read with a Catmull-Rom filter (five looks), else bilinear (one: blurs as it moves)
     bool moving = false; // the moving items too (the car: its cabin and outline, which without MSAA nothing else smooths),
                          // all but its mirrors' glass
