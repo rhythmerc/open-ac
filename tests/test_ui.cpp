@@ -10,10 +10,12 @@
 #include "base/file.h"
 #include "formats/png_writer.h"
 
+#include <RmlUi/Core.h>
 #include <SDL3/SDL.h>
 
 #include "stb_image.h"
 
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
@@ -105,4 +107,32 @@ TEST(ui_check_document_draws_as_stored) {
     const long off = differing("hud-check.png", px, w, h, 8);
     std::printf("    pixels off the stored picture: %ld\n", off);
     CHECK(off >= 0 && off <= long(w) * h / 1000);
+}
+
+// The check's centered elements on the target's middle line at any size, not at the place a fixed size would put them.
+TEST(ui_check_document_centers_at_any_size) {
+    for (const auto [w, h] : {std::pair{1280, 720}, std::pair{1600, 900}, std::pair{2560, 1440}}) {
+        SDL_Surface* target = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_ABGR8888);
+        SDL_Renderer* r = SDL_CreateSoftwareRenderer(target);
+        CHECK(r != nullptr);
+        if (!r) return;
+        {
+            auto surface = ui::Surface::create(r, "centering", w, h);
+            Rml::ElementDocument* doc = surface ? surface->show(ui::asset("hud/check/check.rml")) : nullptr;
+            CHECK(doc != nullptr);
+            if (doc) {
+                surface->context()->Update();
+                for (const char* id : {"time", "bar"}) {
+                    Rml::Element* e = doc->GetElementById(id);
+                    CHECK(e != nullptr);
+                    if (!e) continue;
+                    const float middle = e->GetAbsoluteOffset(Rml::BoxArea::Border).x + e->GetBox().GetSize(Rml::BoxArea::Border).x / 2;
+                    std::printf("    %dx%d %s middle %.1f\n", w, h, id, double(middle));
+                    CHECK(std::abs(middle - float(w) / 2) < 1.5f);
+                }
+            }
+        }
+        SDL_DestroyRenderer(r);
+        SDL_DestroySurface(target);
+    }
 }
