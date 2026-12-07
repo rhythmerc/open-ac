@@ -55,6 +55,41 @@ default placements for the desktop and the headset. The game's own HUD is a pack
 - **The theme**: `openac-theme.rcss`, generated from `design/tokens.json`, gives packages the tokens as custom
   properties and the shared classes. `.halo` is the text halo as RmlUi font effects; `.groove` is a meter's track.
 
+## The HUD API
+
+The values a module reads, all in one data model, `hud` (`hud::Snapshot`, bound by `ui::HudModel`). Built once a
+displayed frame by `Drive::hud_values`; a namespace's bindings are updated only when one of its values changed. Values
+are in SI units; the transforms make text in the player's units. Version 1.0 covers hot laps and time trials.
+
+| Namespace | Fields |
+|---|---|
+| `session` | `kind` (hotlap, practice), `track`, `layout`, `car`, `time_left` (s; negative: no limit) |
+| `lap` | `number` (0 on the out lap), `time`, `valid`, `invalid_reason` ("", wheels_off, missed_split), `out_lap`, `distance` (0..1 round the lap) |
+| `timing` | `best`, `last` (0: none yet), `last_valid`, `sectors[]` (`time`, `delta`, `state`), `new_best` (4 s after one) |
+| `delta` | `known`, `seconds` (against the best lap at the same distance, + slower), `trend` (s/s, + losing time now) |
+| `car` | `speed` (m/s), `gear` (-1 R, 0 N), `rpm`, `shift_rpm`, `limit_rpm`, `shift_lights` (0..1), `limiter` |
+| `inputs` | `throttle`, `brake`, `clutch` (0..1 pressed), `steer` (-1 left .. 1 right), `lock`, `spin` |
+| `track` | `position` (0..1 round from the start line, on the out lap too), `sectors` |
+| `units` | `speed` (kmh, mph), `decimal` |
+
+- **A sector's state**: `pending`, `current` (its time so far), `done` (no best lap to compare with), `faster` or
+  `slower` than the best lap's same sector (`delta`, + slower).
+- **The delta's trend**: its change each physics step, smoothed over half a second: going at 25 m/s where the best
+  lap went at 20, -0.25 s/s.
+- **Shift lights**: from 85% of `shift_rpm` (drivetrain.ini's `[AUTO_SHIFTER] UP`, else 95% of the limiter) to 100%.
+  `lock` and `spin`: a wheel touching the road past its grip's peak, braking or driving, above 3 m/s.
+- **Transforms**: `laptime` ("1:12.348", "0:41.902"; none yet "–:––.–––"), `signed(digits)` ("+0.214", "−0.214" with
+  the minus sign; "0.000" unsigned), `speed` (the speed's figures in the player's unit), `gear` ("R", "N", "3"),
+  `delta_fraction(range)` (-1..1: the seconds over the range), `percent` ("42%").
+
+```html
+<div data-model="hud">
+  <span>{{ lap.time | laptime }}</span>
+  <div class="fill" data-if="delta.seconds < 0" data-style-width="(0 - (delta.seconds | delta_fraction(0.5))) * 50 + '%'"></div>
+  <span data-class-loss="delta.seconds > 0">{{ delta.seconds | signed(3) }}</span>
+</div>
+```
+
 ## The headset
 
 - **The panel**: 1.5 m wide and 0.84 m high, 1.3 m ahead of the seat, its middle 0.03 m above the eyes
@@ -85,9 +120,10 @@ design asks for, since the halo is a font effect and a meter's track is a border
   triangle blitter has no case for it. On that renderer `ui::SdlRenderer` turns textures and colors back to straight
   alpha. Where translucent triangles share an edge, that renderer also covers the edge twice and draws thin dark
   lines, which the GPU renderer doesn't.
-- **The check**: `assets/hud/check/check.rml` holds the hot-lap set's lap, delta, speed and gear at fixed values.
-  `--hud-check` draws it over the view on a PC and on the headset's panel. The test `ui_check_document_draws_as_stored`
-  draws it with the software renderer and compares the result with `tests/golden/hud-check.png`.
+- **The check**: `assets/hud/check/check.rml` shows the hot-lap set's lap, delta, speed and gear from the data model.
+  `--hud-check` draws it over the view on a PC and on the headset's panel, with the drive's values. The test
+  `ui_check_document_draws_as_stored` draws it with fixed values through SDL's software renderer and compares the
+  result with `tests/golden/hud-check.png`; `ui_hud_model_binds_the_check` checks that changed values reach it.
 - **Size**: RmlUi and FreeType add 3.05 MB to the Quest's `libmain.so` (6.20 to 9.25 MB) and to the APK.
 - **Cost on the Quest 3** (Magione, the Abarth, space warp at 36 frames a second; the headset's log, every 5 s): the
   panel's CPU time, clearing it through submitting its 2D drawing, is 0.23 ms a frame with the debug numbers alone

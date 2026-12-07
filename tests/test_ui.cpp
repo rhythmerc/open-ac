@@ -4,6 +4,7 @@
 
 #include "test_framework.h"
 
+#include "openac/ui/hud_model.h"
 #include "openac/ui/rml.h"
 #include "openac/ui/surface.h"
 
@@ -26,8 +27,17 @@ namespace {
 
 const std::string kGolden = OPENAC_TEST_GOLDEN;
 
-// The document drawn over a plain scene (sky over grass and road), as RGBA.
-std::vector<gt3r::u32> draw(const std::string& document, int w, int h) {
+// The check's values: lap 4 at 1:12.348, 0.214 s up on the best, 142 km/h in third.
+hud::Snapshot check_values() {
+    hud::Snapshot v;
+    v.lap.number = 4, v.lap.out_lap = false, v.lap.time = 72.348, v.lap.distance = 0.62;
+    v.delta.known = true, v.delta.seconds = -0.214;
+    v.car.speed = 142 / 3.6, v.car.gear = 3;
+    return v;
+}
+
+// The document drawn over a plain scene (sky over grass and road), as RGBA, with `values` in its data model.
+std::vector<gt3r::u32> draw(const std::string& document, int w, int h, const hud::Snapshot& values = check_values()) {
     SDL_Surface* target = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_ABGR8888);
     SDL_Renderer* r = SDL_CreateSoftwareRenderer(target);
     std::vector<gt3r::u32> px;
@@ -41,6 +51,7 @@ std::vector<gt3r::u32> draw(const std::string& document, int w, int h) {
     SDL_RenderFillRect(r, &road);
     {
         auto surface = ui::Surface::create(r, "test", w, h);
+        if (surface && surface->hud()) surface->hud()->update(values);
         if (surface && surface->show(document)) surface->render();
     }
     SDL_RenderPresent(r);
@@ -118,6 +129,7 @@ TEST(ui_check_document_centers_at_any_size) {
         if (!r) return;
         {
             auto surface = ui::Surface::create(r, "centering", w, h);
+            if (surface && surface->hud()) surface->hud()->update(check_values());
             Rml::ElementDocument* doc = surface ? surface->show(ui::asset("hud/check/check.rml")) : nullptr;
             CHECK(doc != nullptr);
             if (doc) {
@@ -145,6 +157,7 @@ TEST(ui_check_document_leaves_speed_out_on_headset) {
     if (!r) return;
     {
         auto surface = ui::Surface::create(r, "theme", 1280, 720);
+        if (surface && surface->hud()) surface->hud()->update(check_values());
         Rml::ElementDocument* doc = surface ? surface->show(ui::asset("hud/check/check.rml")) : nullptr;
         CHECK(doc != nullptr);
         if (doc) {
@@ -155,6 +168,63 @@ TEST(ui_check_document_leaves_speed_out_on_headset) {
             CHECK(!doc->GetElementById("drive")->IsVisible());
             CHECK(doc->GetElementById("time")->IsVisible());
         }
+    }
+    SDL_DestroyRenderer(r);
+    SDL_DestroySurface(target);
+}
+
+// The data model's values reach the document, and a change shows at the next update: the lap's time and label, the
+// delta's sign and color, the units.
+TEST(ui_hud_model_binds_the_check) {
+    SDL_Surface* target = SDL_CreateSurface(1280, 720, SDL_PIXELFORMAT_ABGR8888);
+    SDL_Renderer* r = SDL_CreateSoftwareRenderer(target);
+    CHECK(r != nullptr);
+    if (!r) return;
+    {
+        auto surface = ui::Surface::create(r, "binding", 1280, 720);
+        ui::HudModel* model = surface ? surface->hud() : nullptr;
+        CHECK(model != nullptr);
+        if (!model) return;
+        hud::Snapshot v = check_values();
+        model->update(v);
+        Rml::ElementDocument* doc = surface->show(ui::asset("hud/check/check.rml"));
+        CHECK(doc != nullptr);
+        if (!doc) return;
+        const auto text = [&](const char* id) {
+            surface->context()->Update();
+            Rml::Element* e = doc->GetElementById(id);
+            return e ? e->GetInnerRML() : std::string();
+        };
+        const auto shown = [&](const char* text_of) {
+            surface->context()->Update();
+            Rml::ElementList all;
+            doc->QuerySelectorAll(all, "#lap .num");
+            for (Rml::Element* n : all)
+                if (n->IsVisible() && n->GetInnerRML() == text_of) return true;
+            return false;
+        };
+        CHECK(text("time").find("1:12.348") == 0);
+        CHECK(shown("LAP 4"));
+        CHECK(text("speed") == "142");
+        CHECK(text("gear") == "3");
+        Rml::ElementList deltas;
+        doc->QuerySelectorAll(deltas, ".delta");
+        CHECK(deltas.size() == 1 && deltas[0]->IsClassSet("gain") && deltas[0]->GetInnerRML().find("\u22120.214") != std::string::npos);
+
+        v.lap.out_lap = true, v.lap.number = 0, v.lap.time = 0, v.delta.known = false;
+        model->update(v);
+        CHECK(text("time").find("\u2013:\u2013\u2013.\u2013\u2013\u2013") == 0);
+        CHECK(shown("OUT LAP") && !shown("LAP 0"));
+
+        v.lap.out_lap = false, v.lap.number = 5, v.lap.time = 3.5, v.lap.valid = false, v.lap.invalid_reason = "wheels_off";
+        v.delta.known = true, v.delta.seconds = 0.5;
+        v.units.speed = "mph", v.car.gear = -1;
+        model->update(v);
+        CHECK(shown("INVALID"));
+        CHECK(doc->GetElementById("time")->IsClassSet("invalid"));
+        CHECK(deltas[0]->IsClassSet("loss") && !deltas[0]->IsClassSet("gain"));
+        CHECK(text("speed") == "88");
+        CHECK(text("gear") == "R");
     }
     SDL_DestroyRenderer(r);
     SDL_DestroySurface(target);

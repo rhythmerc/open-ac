@@ -5,6 +5,7 @@
 #include "test_framework.h"
 
 #include "openac/hud/lap_timer.h"
+#include "openac/hud/snapshot.h"
 
 #include <cmath>
 #include <functional>
@@ -210,4 +211,72 @@ TEST(hud_lap_time_text) {
     CHECK(lap_time_text(41.9024) == "41.902");
     CHECK(lap_time_text(59.9996) == "1:00.000");
     CHECK(lap_time_text(3600.5) == "60:00.500");
+}
+
+// The delta's trend: going at 25 m/s where the best lap went at 20, the delta falls 0.25 s each second.
+TEST(hud_delta_trend) {
+    const ac::AiLine line = round_line();
+    LapTimer timer(round_gates(), &line);
+    Run run{timer, 0, -10};
+    run.drive(kLap, 20);
+    run.drive(kLap + kLap / 2, 25);
+    std::printf("    trend at 25 m/s against 20: %+.4f s/s\n", timer.state().delta_trend);
+    CHECK(near(timer.state().delta_trend, 1 - 25.0 / 20, 0.01));
+    run.drive(kLap + kLap / 2 + 100, 20); // back to the best lap's pace: no more gained
+    CHECK(near(timer.state().delta_trend, 0, 0.01));
+}
+
+// The HUD API's timing values from the timer's: the sectors' states, the new best, the out lap.
+TEST(hud_snapshot_timing) {
+    const ac::AiLine line = round_line();
+    LapTimer timer(round_gates(), &line);
+    Run run{timer, 0, -10};
+    Snapshot v;
+    run.drive(-1, 20);
+    fill_timing(v, timer.state(), timer.now());
+    CHECK(v.lap.out_lap && v.lap.number == 0 && v.lap.distance == 0);
+    CHECK(v.timing.sectors.size() == 3 && v.timing.sectors[0].state == "pending");
+    CHECK(!v.delta.known && v.timing.best == 0);
+    CHECK(v.track.sectors == 3 && v.track.position > 0.98);
+
+    run.drive(kLap / 2, 20); // the first lap, half way: no best to compare with
+    fill_timing(v, timer.state(), timer.now());
+    CHECK(v.lap.number == 1 && !v.lap.out_lap);
+    CHECK(v.timing.sectors[0].state == "done" && near(v.timing.sectors[0].time, kLap / 3 / 20, 0.003));
+    CHECK(v.timing.sectors[1].state == "current" && near(v.timing.sectors[1].time, kLap / 6 / 20, 0.003));
+    CHECK(v.timing.sectors[2].state == "pending" && v.timing.sectors[2].time == 0);
+    CHECK(near(v.lap.distance, 0.5, 0.002));
+
+    run.drive(kLap + 5, 20); // the first lap done: a new best, for 4 s
+    fill_timing(v, timer.state(), timer.now());
+    CHECK(v.timing.new_best && near(v.timing.best, kLap / 20, 0.003) && v.timing.last == v.timing.best);
+    run.drive(kLap + kLap / 2, 25);
+    fill_timing(v, timer.state(), timer.now());
+    CHECK(!v.timing.new_best);
+    CHECK(v.timing.sectors[0].state == "faster" && v.timing.sectors[0].delta < -0.5);
+    CHECK(v.delta.known && v.delta.seconds < 0 && v.delta.trend < 0);
+
+    // Off the track for a while: the lap no longer counts, and says why.
+    LapTimer t2(round_gates(), &line);
+    Run off{t2, 0, -10};
+    off.drive(50, 20, nullptr, 3, [](double) { return true; });
+    fill_timing(v, t2.state(), t2.now());
+    CHECK(!v.lap.valid && v.lap.invalid_reason == "wheels_off");
+}
+
+TEST(hud_transforms_text) {
+    CHECK(laptime_text(72.348) == "1:12.348");
+    CHECK(laptime_text(41.9024) == "0:41.902");
+    CHECK(laptime_text(0) == "\u2013:\u2013\u2013.\u2013\u2013\u2013");
+    CHECK(laptime_text(72.348, ",") == "1:12,348");
+    CHECK(signed_text(-0.214, 3) == "\u22120.214");
+    CHECK(signed_text(0.2144, 3) == "+0.214");
+    CHECK(signed_text(-0.0004, 3) == "0.000"); // nothing to sign
+    CHECK(signed_text(1.25, 1, ",") == "+1,3" || signed_text(1.25, 1, ",") == "+1,2");
+    CHECK(speed_text(142 / 3.6, "kmh") == "142");
+    CHECK(speed_text(100 * 1609.344 / 3600, "mph") == "100");
+    CHECK(speed_text(-5, "kmh") == "18"); // backing: the speed, without a sign
+    CHECK(gear_text(-1) == "R" && gear_text(0) == "N" && gear_text(5) == "5");
+    CHECK(delta_fraction(-0.25, 0.5) == -0.5 && delta_fraction(3, 0.5) == 1 && delta_fraction(1, 0) == 0);
+    CHECK(percent_text(0.424) == "42%" && percent_text(2) == "100%");
 }

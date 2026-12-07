@@ -12,6 +12,7 @@
 #include "openac/feel/road.h"
 #include "openac/formats/ac/track.h"
 #include "openac/hud/lap_timer.h"
+#include "openac/hud/snapshot.h"
 #include "openac/render/forward.h"
 #include "openac/sim/car_sim.h"
 #include "openac/sim/pad_steering.h"
@@ -146,6 +147,9 @@ public:
     // "lap 2  1:12.348  -0.214  best 1:41.902" (an invalid lap's time marked "x", the out lap's "out lap"); empty
     // without timing lines.
     std::string lap_line() const;
+    // The HUD API's values now (hud::Snapshot): the session, the lap's timing, the car and the driver's inputs. The
+    // units are the defaults.
+    hud::Snapshot hud_values() const;
     size_t texture_bytes() const { return texture_bytes_; }
 
     struct Loaded;
@@ -196,6 +200,7 @@ private:
     Hit feel_hit_;
     sim::Controls follow_line() const; // the inputs that keep the car on line_ (along_ updated by advance)
     std::string car_folder_;
+    hud::SessionValues session_; // the track's, the layout's and the car's names (their folders')
     std::chrono::steady_clock::time_point sound_clock_;
     bool sound_clock_set_ = false;
     // In this order: the voices stop before the device closes, the device before the mixer it reads goes.

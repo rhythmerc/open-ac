@@ -100,7 +100,7 @@ double LapTimer::lap_distance(double along) const {
 void LapTimer::restart() {
     placed_ = false;
     state_.lap = 0, state_.time = 0, state_.valid = true, state_.invalid = Invalid::None, state_.wheels_off = 0;
-    state_.sectors.clear(), state_.delta.reset();
+    state_.sectors.clear(), state_.delta.reset(), state_.delta_trend = 0, trend_from_.reset();
     next_gate_ = 0, lap_far_ = 0;
     trace_.clear();
 }
@@ -112,6 +112,7 @@ void LapTimer::start_lap(double at) {
     next_gate_ = gates_.size() > 1 ? 1 : 0;
     lap_far_ = 0;
     trace_.assign(1, 0.0);
+    state_.delta_trend = 0, trend_from_.reset(); // (the delta starts again from nothing)
 }
 
 void LapTimer::finish_lap(double at) {
@@ -167,6 +168,7 @@ void LapTimer::step(double time, double x, double z, int wheels_off) {
             next_gate_ = (i + 1) % int(gates_.size());
         }
     }
+    const double dt = time - last_time_;
     last_time_ = time, last_x_ = x, last_z_ = z;
 
     if (!state_.out_lap()) {
@@ -174,6 +176,20 @@ void LapTimer::step(double time, double x, double z, int wheels_off) {
         state_.wheels_off = std::max(state_.wheels_off, wheels_off);
         if (state_.valid && wheels_off > options_.wheels_off_allowed) state_.valid = false, state_.invalid = Invalid::WheelsOff;
     }
+    trace(x, z);
+    if (!state_.delta) {
+        state_.delta_trend = 0, trend_from_.reset();
+    } else {
+        if (trend_from_ && dt > 0) {
+            constexpr double kTrendTime = 0.5; // s
+            const double rate = (*state_.delta - *trend_from_) / dt;
+            state_.delta_trend += (rate - state_.delta_trend) * std::min(1.0, dt / kTrendTime);
+        }
+        trend_from_ = state_.delta;
+    }
+}
+
+void LapTimer::trace(double x, double z) {
     state_.delta.reset();
     if (!progress_) return;
     const double length = progress_->length();

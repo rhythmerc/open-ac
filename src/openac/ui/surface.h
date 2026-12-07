@@ -14,6 +14,8 @@ class ElementDocument;
 
 namespace openac::ui {
 
+class HudModel;
+
 class Surface {
 public:
     // Null (logged) when RmlUi cannot make the context. `name` must be unique among the surfaces alive.
@@ -32,11 +34,15 @@ public:
     // Laid out and drawn into the renderer's current target.
     void render();
     Rml::Context* context() { return context_; }
+    // The context's data model `hud` (ui::HudModel), made at the first call: before the documents that bind it are
+    // shown. Null when it cannot be made.
+    HudModel* hud();
 
 private:
     Surface() = default;
     std::unique_ptr<SdlRenderer> renderer_;
     Rml::Context* context_ = nullptr;
+    std::unique_ptr<HudModel> hud_;
 };
 
 } // namespace openac::ui

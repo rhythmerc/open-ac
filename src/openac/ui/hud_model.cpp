@@ -1,0 +1,121 @@
+#include "openac/ui/hud_model.h"
+
+#include <RmlUi/Core/Context.h>
+#include <RmlUi/Core/DataModelHandle.h>
+#include <RmlUi/Core/Log.h>
+
+namespace openac::ui {
+
+namespace {
+
+double number(const Rml::VariantList& a, size_t i, double fallback = 0) {
+    return i < a.size() ? a[i].Get<double>(fallback) : fallback;
+}
+
+} // namespace
+
+const std::set<std::string>& HudModel::namespaces() {
+    static const std::set<std::string> names{"session", "lap", "timing", "delta", "car", "inputs", "track", "units"};
+    return names;
+}
+
+std::unique_ptr<HudModel> HudModel::create(Rml::Context* context) {
+    Rml::DataModelConstructor c = context ? context->CreateDataModel("hud") : Rml::DataModelConstructor{};
+    if (!c) {
+        Rml::Log::Message(Rml::Log::LT_ERROR, "the HUD's data model cannot be made");
+        return nullptr;
+    }
+    std::unique_ptr<HudModel> m(new HudModel);
+    m->context_ = context;
+    hud::Snapshot& s = m->s_;
+    using namespace openac::hud;
+    if (auto h = c.RegisterStruct<SessionValues>()) {
+        h.RegisterMember("kind", &SessionValues::kind), h.RegisterMember("track", &SessionValues::track);
+        h.RegisterMember("layout", &SessionValues::layout), h.RegisterMember("car", &SessionValues::car);
+        h.RegisterMember("time_left", &SessionValues::time_left);
+    }
+    if (auto h = c.RegisterStruct<LapValues>()) {
+        h.RegisterMember("number", &LapValues::number), h.RegisterMember("time", &LapValues::time);
+        h.RegisterMember("valid", &LapValues::valid), h.RegisterMember("invalid_reason", &LapValues::invalid_reason);
+        h.RegisterMember("out_lap", &LapValues::out_lap), h.RegisterMember("distance", &LapValues::distance);
+    }
+    if (auto h = c.RegisterStruct<SectorValues>()) {
+        h.RegisterMember("time", &SectorValues::time), h.RegisterMember("delta", &SectorValues::delta);
+        h.RegisterMember("state", &SectorValues::state);
+    }
+    c.RegisterArray<std::vector<SectorValues>>();
+    if (auto h = c.RegisterStruct<TimingValues>()) {
+        h.RegisterMember("best", &TimingValues::best), h.RegisterMember("last", &TimingValues::last);
+        h.RegisterMember("last_valid", &TimingValues::last_valid), h.RegisterMember("sectors", &TimingValues::sectors);
+        h.RegisterMember("new_best", &TimingValues::new_best);
+    }
+    if (auto h = c.RegisterStruct<DeltaValues>()) {
+        h.RegisterMember("known", &DeltaValues::known), h.RegisterMember("seconds", &DeltaValues::seconds);
+        h.RegisterMember("trend", &DeltaValues::trend);
+    }
+    if (auto h = c.RegisterStruct<CarValues>()) {
+        h.RegisterMember("speed", &CarValues::speed), h.RegisterMember("gear", &CarValues::gear);
+        h.RegisterMember("rpm", &CarValues::rpm), h.RegisterMember("shift_rpm", &CarValues::shift_rpm);
+        h.RegisterMember("limit_rpm", &CarValues::limit_rpm), h.RegisterMember("shift_lights", &CarValues::shift_lights);
+        h.RegisterMember("limiter", &CarValues::limiter);
+    }
+    if (auto h = c.RegisterStruct<InputValues>()) {
+        h.RegisterMember("throttle", &InputValues::throttle), h.RegisterMember("brake", &InputValues::brake);
+        h.RegisterMember("clutch", &InputValues::clutch), h.RegisterMember("steer", &InputValues::steer);
+        h.RegisterMember("lock", &InputValues::lock), h.RegisterMember("spin", &InputValues::spin);
+    }
+    if (auto h = c.RegisterStruct<TrackValues>()) {
+        h.RegisterMember("position", &TrackValues::position), h.RegisterMember("sectors", &TrackValues::sectors);
+    }
+    if (auto h = c.RegisterStruct<UnitValues>()) {
+        h.RegisterMember("speed", &UnitValues::speed), h.RegisterMember("decimal", &UnitValues::decimal);
+    }
+    c.Bind("session", &s.session), c.Bind("lap", &s.lap), c.Bind("timing", &s.timing), c.Bind("delta", &s.delta);
+    c.Bind("car", &s.car), c.Bind("inputs", &s.inputs), c.Bind("track", &s.track), c.Bind("units", &s.units);
+
+    // The transforms: the value, then the arguments in brackets. Text in the player's units, which they read here.
+    HudModel* self = m.get();
+    c.RegisterTransformFunc("laptime", [self](const Rml::VariantList& a) -> Rml::Variant {
+        return Rml::Variant(hud::laptime_text(number(a, 0), self->s_.units.decimal));
+    });
+    c.RegisterTransformFunc("signed", [self](const Rml::VariantList& a) -> Rml::Variant {
+        return Rml::Variant(hud::signed_text(number(a, 0), int(number(a, 1, 3)), self->s_.units.decimal));
+    });
+    c.RegisterTransformFunc("speed", [self](const Rml::VariantList& a) -> Rml::Variant {
+        return Rml::Variant(hud::speed_text(number(a, 0), self->s_.units.speed));
+    });
+    c.RegisterTransformFunc("gear", [](const Rml::VariantList& a) -> Rml::Variant {
+        return Rml::Variant(hud::gear_text(int(number(a, 0))));
+    });
+    c.RegisterTransformFunc("delta_fraction", [](const Rml::VariantList& a) -> Rml::Variant {
+        return Rml::Variant(hud::delta_fraction(number(a, 0), number(a, 1, 1)));
+    });
+    c.RegisterTransformFunc("percent", [](const Rml::VariantList& a) -> Rml::Variant {
+        return Rml::Variant(hud::percent_text(number(a, 0)));
+    });
+    m->handle_ = c.GetModelHandle();
+    return m;
+}
+
+HudModel::~HudModel() {
+    if (context_) context_->RemoveDataModel("hud");
+}
+
+void HudModel::update(const hud::Snapshot& s, const std::set<std::string>* only) {
+    const auto take = [&](const char* name, auto& mine, const auto& theirs) {
+        if (only && !only->count(name)) return;
+        if (mine == theirs) return;
+        mine = theirs;
+        handle_.DirtyVariable(name);
+    };
+    // The units first, whatever the modules read: the transforms' text follows them.
+    if (!(s_.units == s.units)) {
+        s_.units = s.units;
+        handle_.DirtyAllVariables();
+    }
+    take("session", s_.session, s.session), take("lap", s_.lap, s.lap), take("timing", s_.timing, s.timing);
+    take("delta", s_.delta, s.delta), take("car", s_.car, s.car), take("inputs", s_.inputs, s.inputs);
+    take("track", s_.track, s.track);
+}
+
+} // namespace openac::ui

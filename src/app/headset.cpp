@@ -1,6 +1,7 @@
 #include "headset.h"
 
 #include "openac/sound/car_sound.h"
+#include "openac/ui/hud_model.h"
 #include "openac/ui/surface.h"
 
 #if GT3R_XR
@@ -438,9 +439,10 @@ struct DriveScene : HeadsetScene {
         }
         if (chosen.hud && opt.hud_check) {
             if (!hud_check && (hud_check = ui::Surface::create(r, "headset", w, h)))
-                hud_check->set_theme("headset", true), hud_check->show(ui::asset("hud/check/check.rml"));
+                hud_check->set_theme("headset", true), hud_check->hud(), hud_check->show(ui::asset("hud/check/check.rml"));
             if (hud_check) {
                 const Uint64 t0 = SDL_GetTicksNS();
+                if (ui::HudModel* m = hud_check->hud()) m->update(drive->hud_values());
                 hud_check->resize(w, h), hud_check->render();
                 const double ms = double(SDL_GetTicksNS() - t0) / 1e6;
                 ui_sum += ms, ui_max = std::max(ui_max, ms), ++ui_frames;

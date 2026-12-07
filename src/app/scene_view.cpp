@@ -4,6 +4,7 @@
 #include "openac/feel/road.h"
 #include "openac/feel/tire_cues.h"
 #include "openac/sound/car_sound.h"
+#include "openac/ui/hud_model.h"
 #include "openac/ui/surface.h"
 
 #include "drive.h"
@@ -522,8 +523,12 @@ int run_scene(const SceneOptions& opt) {
             if (opt.hud_check) {
                 int ow = 0, oh = 0;
                 SDL_GetCurrentRenderOutputSize(r, &ow, &oh);
-                if (!hud_check && (hud_check = ui::Surface::create(r, "window", ow, oh))) hud_check->show(ui::asset("hud/check/check.rml"));
-                if (hud_check) hud_check->resize(ow, oh), hud_check->render();
+                if (!hud_check && (hud_check = ui::Surface::create(r, "window", ow, oh)))
+                    hud_check->hud(), hud_check->show(ui::asset("hud/check/check.rml"));
+                if (hud_check) {
+                    if (ui::HudModel* m = hud_check->hud()) m->update(drive->hud_values());
+                    hud_check->resize(ow, oh), hud_check->render();
+                }
             }
             if (!opt.shot.empty() && frame >= opt.shot_frame) {
                 SDL_Surface* s = SDL_RenderReadPixels(r, nullptr);

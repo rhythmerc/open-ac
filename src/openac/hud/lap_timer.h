@@ -67,6 +67,8 @@ struct LapState {
     // Against the best lap at the same place on the lap (s, + slower); none without a best lap, an AI line or on the
     // out lap.
     std::optional<double> delta;
+    // The delta's rate, s/s (+ losing time now): its change each step, smoothed over half a second; 0 without one.
+    double delta_trend = 0;
     // How far round the lap the car is: 0 at the start, 1 back there; none without an AI line.
     std::optional<double> progress;
     bool out_lap() const { return lap == 0; }
@@ -88,11 +90,13 @@ public:
     void restart();
 
     const LapState& state() const { return state_; }
+    double now() const { return last_time_; } // the last step's time, s
     bool has_lines() const { return !gates_.empty(); }
 
 private:
     void start_lap(double at);
     void finish_lap(double at);
+    void trace(double x, double z); // the place round the lap, the lap's trace and the delta
     double lap_distance(double along) const;
 
     std::vector<Gate> gates_;
@@ -101,6 +105,7 @@ private:
     LapState state_;
     bool placed_ = false;
     double last_time_ = 0, last_x_ = 0, last_z_ = 0;
+    std::optional<double> trend_from_; // the delta at the last step
     double lap_start_ = 0;
     int next_gate_ = 0;
     double start_along_ = 0; // the start line's distance along the AI line

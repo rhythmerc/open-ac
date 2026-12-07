@@ -1,5 +1,7 @@
 #include "openac/ui/surface.h"
 
+#include "openac/ui/hud_model.h"
+
 #include <RmlUi/Core.h>
 
 #include <cstdio>
@@ -19,7 +21,13 @@ std::unique_ptr<Surface> Surface::create(SDL_Renderer* renderer, const std::stri
 }
 
 Surface::~Surface() {
+    hud_.reset(); // (before its context)
     if (context_) Rml::RemoveContext(context_->GetName());
+}
+
+HudModel* Surface::hud() {
+    if (!hud_) hud_ = HudModel::create(context_);
+    return hud_.get();
 }
 
 Rml::ElementDocument* Surface::show(const std::string& path) {

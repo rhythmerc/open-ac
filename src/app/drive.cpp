@@ -498,6 +498,14 @@ float Drive::steer_lock() const { return sim_ ? sim_->spec().steer_lock : 0.0f; 
 
 std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     std::unique_ptr<Drive> d(new Drive);
+    {
+        const auto base = [](std::string p) {
+            while (!p.empty() && (p.back() == '/' || p.back() == '\\')) p.pop_back();
+            const size_t slash = p.find_last_of("/\\");
+            return slash == std::string::npos ? p : p.substr(slash + 1);
+        };
+        d->session_.track = base(opt.track), d->session_.layout = opt.layout, d->session_.car = base(opt.car);
+    }
     const Uint64 t0 = SDL_GetTicksNS();
     std::optional<ac::TrackLayout> layout;
     if (!opt.track.empty()) {
@@ -1041,6 +1049,32 @@ std::string Drive::lap_line() const {
     if (s.best) out += "  best " + hud::lap_time_text(s.best->time);
     if (s.last) out += "  last " + hud::lap_time_text(s.last->time) + (s.last->valid ? "" : " x");
     return out;
+}
+
+hud::Snapshot Drive::hud_values() const {
+    hud::Snapshot v;
+    v.session = session_;
+    if (timer_) hud::fill_timing(v, timer_->state(), timer_->now());
+    if (!sim_) return v;
+    const sim::CarState& s = sim_->state();
+    const sim::CarSpec& spec = sim_->spec();
+    v.car.speed = line_ && glide_ > 0 ? double(glide_) : sim_->forward_speed(); // (gliding, the car is carried)
+    v.car.gear = s.gear;
+    v.car.rpm = s.rpm();
+    v.car.limit_rpm = spec.limiter_rpm;
+    v.car.shift_rpm = spec.shift_up_rpm > 0 ? spec.shift_up_rpm : 0.95 * spec.limiter_rpm; // (as the sim's own shifts)
+    const double from = 0.85 * v.car.shift_rpm;
+    v.car.shift_lights = v.car.shift_rpm > from ? std::clamp((v.car.rpm - from) / (v.car.shift_rpm - from), 0.0, 1.0) : 0;
+    v.car.limiter = v.car.rpm >= spec.limiter_rpm - 50;
+    v.inputs.throttle = throttle_, v.inputs.brake = brake_, v.inputs.clutch = std::clamp(1 - s.clutch, 0.0, 1.0);
+    v.inputs.steer = std::clamp(steer_input_, -1.0, 1.0);
+    if (std::abs(v.car.speed) > 3)
+        for (const sim::WheelState& w : s.wheels) {
+            if (!w.contact) continue;
+            v.inputs.lock = v.inputs.lock || w.peak_x < -1;
+            v.inputs.spin = v.inputs.spin || w.peak_x > 1;
+        }
+    return v;
 }
 
 std::string Drive::status_line() const {
