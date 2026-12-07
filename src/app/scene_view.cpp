@@ -3,6 +3,7 @@
 #include "openac/feel/impacts.h"
 #include "openac/feel/road.h"
 #include "openac/feel/tire_cues.h"
+#include "openac/render/temporal.h"
 #include "openac/sound/car_sound.h"
 #include "openac/base/user_data.h"
 #include "openac/ui/hud_host.h"
@@ -382,6 +383,11 @@ int run_scene(const SceneOptions& opt) {
 
         render::Views last_views;
         bool have_last_views = false;
+        std::unique_ptr<render::TemporalAA> taa;
+        if (opt.taa && opt.shot_motion.empty()) taa = std::make_unique<render::TemporalAA>(*gpu, gr::GpuContext::kColorFormat, false, 1);
+        if (taa && !taa->valid()) taa.reset();
+        int resets_seen = drive->resets();
+        Camera last_camera = camera;
         for (int frame = 0;; ++frame) {
             bool quit = false;
             for (SDL_Event e; SDL_PollEvent(&e);) {
@@ -504,10 +510,30 @@ int run_scene(const SceneOptions& opt) {
             depth_target.store_op = SDL_GPU_STOREOP_DONT_CARE;
             depth_target.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
             depth_target.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+            // Temporal antialiasing: drawn a part of a pixel off into its own texture, then blended into the last frames.
+            SDL_GPUTexture* temporal = taa ? taa->color(w, h) : nullptr;
+            const render::TemporalOptions taa_options{opt.taa_blend, opt.taa_clamp, opt.taa_spread, opt.taa_bias, opt.taa_sharp};
+            fr.mark_moving(temporal != nullptr, taa_options.texture_bias);
+            if (temporal) (color_ms ? ct.resolve_texture : ct.texture) = temporal;
             SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &depth_target);
             if (pass) {
-                fr.draw(cmd, pass, drive->items(), views, drive->lighting(), &stats);
+                fr.draw(cmd, pass, drive->items(), temporal ? taa->jittered(views, w, h, taa_options) : views, drive->lighting(), &stats);
                 SDL_EndGPURenderPass(pass);
+            }
+            if (temporal) {
+                if (drive->resets() != resets_seen || camera != last_camera) taa->restart();
+                resets_seen = drive->resets(), last_camera = camera;
+                SDL_GPUTexture* motion = nullptr;
+                if (!taa->has_history()) {
+                    fr.restart_motion(drive->items());
+                } else if (SDL_GPURenderPass* mp = fr.begin_motion_edges(cmd, (w + 4) / 5, (h + 4) / 5, 1, depth_format)) {
+                    fr.draw_motion(cmd, mp, drive->items(), views, last_views, gr::Mat4{}, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
+                                   depth_format, 1.0f);
+                    fr.end_motion(mp);
+                    motion = fr.motion_texture();
+                }
+                if (!taa->resolve(cmd, motion, views, last_views, resolve, taa_options))
+                    std::fprintf(stderr, "temporal antialiasing: %s\n", SDL_GetError());
             }
             if (opt.shot_motion.empty() || !have_last_views) SDL_SubmitGPUCommandBuffer(cmd);
             else if (!write_motion(device, cmd, fr, drive->items(), views, last_views, w, h, depth_format, opt.motion_edges, opt.motion_margin, opt.motion_reach, near_plane,

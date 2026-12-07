@@ -22,7 +22,9 @@ SHADERS = [("forward_vert", "forward.vert", []), ("forward_vert_multiview", "for
            ("motion_edges_vert", "motion_edges.vert", []), ("motion_edges_vert_multiview", "motion_edges.vert", ["MULTIVIEW"]),
            ("motion_edges_frag", "motion_edges.frag", []), ("motion_edges_frag_across", "motion_edges.frag", ["ACROSS"]),
            ("sky_vert", "sky.vert", []), ("sky_vert_multiview", "sky.vert", ["MULTIVIEW"]), ("sky_frag", "sky.frag", []),
-           ("cloud_vert", "cloud.vert", []), ("cloud_frag", "cloud.frag", [])]
+           ("cloud_vert", "cloud.vert", []), ("cloud_frag", "cloud.frag", []),
+           ("temporal_vert", "temporal.vert", []), ("temporal_vert_multiview", "temporal.vert", ["MULTIVIEW"]),
+           ("temporal_frag", "temporal.frag", [])]
 
 
 def main():

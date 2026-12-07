@@ -10,7 +10,8 @@ layout(location = 1) in vec4 v_last;
 layout(location = 2) in vec2 v_uv;
 
 layout(set = 3, binding = 0) uniform MotionFragmentUniforms {
-    vec4 params; // x: y's sign; y: the alpha threshold (CUTOUT); z: 1 for the depth in w (else 0); w: the detail
+    vec4 params; // x: y's sign; y: the alpha threshold (CUTOUT); z: what the depth is written into w times (0: not at all; for
+                 // render/temporal.h a moving item's -1, a mirror's -1024); w: the detail
                  // that counts (CUTOUT; 0: none)
 };
 
@@ -38,5 +39,5 @@ void main() {
 #endif
     vec3 motion = v_now.xyz / v_now.w - v_last.xyz / v_last.w;
     motion.y *= params.x;
-    o_motion = vec4(motion, params.z > 0.5 ? gl_FragCoord.z : 0.0);
+    o_motion = vec4(motion, gl_FragCoord.z * params.z);
 }

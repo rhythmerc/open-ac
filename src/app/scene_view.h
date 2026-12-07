@@ -37,6 +37,10 @@ struct SceneOptions {
     int motion_margin = 1;     // their margin, texels of the motion picture, at most
     float motion_reach = 0.4f; // texels of it for each texel a frame of motion apart
     int shot_frame = 30;
+    bool taa = false;  // temporal antialiasing (render/temporal.h; not with shot_motion), its settings
+    float taa_blend = 0.3f, taa_clamp = 1.25f;
+    bool taa_sharp = true;
+    float taa_spread = 0.5f, taa_bias = -0.5f;
     int width = 1600, height = 900;
     std::optional<std::array<float, 3>> camera, look_at; // a free camera placed so (world)
     double throttle = 0, steer = 0; // held inputs, on top of the keys and pad (for checks)

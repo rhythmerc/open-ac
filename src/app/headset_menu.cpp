@@ -280,6 +280,27 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::EndDisabled();
             ImGui::Unindent();
             ImGui::EndDisabled();
+            ImGui::BeginDisabled(!live.taa_available);
+            ImGui::Checkbox("TAA (test)", &live.taa);
+            ImGui::SetItemTooltip("Temporal antialiasing: each frame blended into the last ones, for steadier fine detail");
+            ImGui::BeginDisabled(!live.taa);
+            ImGui::Indent();
+            ImGui::TextUnformatted("Blend");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(-1);
+            ImGui::SliderFloat("##taablend", &live.taa_blend, 0.04f, 0.5f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("The new frame's share: lower is steadier, higher smears less");
+            ImGui::TextUnformatted("Clamp");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(-1);
+            ImGui::SliderFloat("##taaclamp", &live.taa_clamp, 0.5f, 3.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("How far the last frames' colors may be from the new one's: lower leaves fewer trails, "
+                                  "higher is steadier");
+            ImGui::Checkbox("Sharp", &live.taa_sharp);
+            ImGui::SetItemTooltip("Less blur while things move; costs more GPU time");
+            ImGui::Unindent();
+            ImGui::EndDisabled();
+            ImGui::EndDisabled();
             ImGui::TextUnformatted("Wheel turn");
             ImGui::SetNextItemWidth(-1);
             ImGui::SliderInt("##wheel", &live.wheel_degrees, 90, 900, "%d\xC2\xB0", ImGuiSliderFlags_AlwaysClamp);

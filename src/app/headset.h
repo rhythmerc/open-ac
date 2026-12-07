@@ -60,6 +60,10 @@ struct HeadsetOptions {
     bool space_warp_edges = false; // its motion steady at near things' edges (render::ForwardRenderer::begin_motion_edges)
     int space_warp_margin = 1;     // how far past their outline, motion texels (1..8), at most
     float space_warp_reach = 0.4f; // texels past it for each texel a frame they and what is beside them move apart
+    bool taa = false;       // temporal antialiasing (render/temporal.h; multiview, not with foveation), an experiment:
+    float taa_blend = 0.3f, taa_clamp = 1.25f; // render::TemporalOptions
+    bool taa_sharp = true;
+    float taa_spread = 0.5f, taa_bias = -0.5f;
     std::string shot;       // a PNG of both eyes side by side, drawn at frame `shot_frame` (into a texture of our own)
     int shot_frame = 60;
     double throttle = 0, steer = 0; // the drive's held inputs (for checks)

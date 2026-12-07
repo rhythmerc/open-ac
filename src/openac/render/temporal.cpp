@@ -1,0 +1,210 @@
+#include "openac/render/temporal.h"
+
+#include "openac/render/shaders/generated/temporal_frag.h"
+#include "openac/render/shaders/generated/temporal_vert.h"
+#include "openac/render/shaders/generated/temporal_vert_multiview.h"
+
+#include "base/log.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace openac::render {
+
+namespace {
+
+struct TemporalVertexUniforms {
+    float far_last[2][16];
+};
+
+struct TemporalFragmentUniforms {
+    float size[4];
+    float params[4];
+    float target[4];
+    float jitter[4];
+};
+
+float halton(unsigned i, unsigned base) {
+    float f = 1, r = 0;
+    for (; i > 0; i /= base) f /= float(base), r += f * float(i % base);
+    return r;
+}
+
+// A view with its eye moved to the origin. The eye itself is at clip x, y and w 0 whatever the projection: set, not worked
+// out (the track's coordinates are kilometers, and what rounding leaves there bends the nearest depths).
+gr::Mat4 centred(const gr::Mat4& vp, const gr::Vec3& eye) {
+    gr::Mat4 m = vp;
+    m.at(2, 3) = float(double(vp.at(2, 0)) * eye.x + double(vp.at(2, 1)) * eye.y + double(vp.at(2, 2)) * eye.z + double(vp.at(2, 3)));
+    m.at(0, 3) = m.at(1, 3) = m.at(3, 3) = 0;
+    return m;
+}
+
+gr::ShaderCode spirv(const unsigned char* code, size_t size) { return {code, size, nullptr, nullptr, nullptr, nullptr}; }
+
+} // namespace
+
+void temporal_jitter(unsigned n, float& x, float& y) {
+    const unsigned i = n % 8 + 1;
+    x = halton(i, 2) - 0.5f, y = halton(i, 3) - 0.5f;
+}
+
+gr::Mat4 far_reprojection(const gr::Mat4& view_proj, const gr::Vec3& eye, const gr::Mat4& last_view_proj, const gr::Vec3& last_eye) {
+    return centred(last_view_proj, last_eye) * gr::inverse(centred(view_proj, eye));
+}
+
+TemporalAA::TemporalAA(gr::GpuContext& ctx, SDL_GPUTextureFormat color, bool srgb, int views)
+    : ctx_(ctx), format_(color), history_format_(SDL_GPU_TEXTUREFORMAT_R10G10B10A2_UNORM), srgb_(srgb), views_(views > 1 ? 2 : 1) {
+    SDL_GPUDevice* device = ctx.device();
+    const SDL_GPUTextureUsageFlags usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    if (!SDL_GPUTextureSupportsFormat(device, history_format_, SDL_GPU_TEXTURETYPE_2D_ARRAY, usage))
+        history_format_ = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+#ifndef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER
+    if (views_ > 1) {
+        LOG_WARN("temporal antialiasing: this build's SDL has no multiview");
+        return;
+    }
+#endif
+    SDL_GPUSamplerCreateInfo si{};
+    si.address_mode_u = si.address_mode_v = si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+    si.min_filter = si.mag_filter = SDL_GPU_FILTER_NEAREST;
+    point_ = SDL_CreateGPUSampler(device, &si);
+    si.min_filter = si.mag_filter = SDL_GPU_FILTER_LINEAR;
+    linear_ = SDL_CreateGPUSampler(device, &si);
+    SDL_GPUTextureCreateInfo ti{};
+    ti.type = SDL_GPU_TEXTURETYPE_2D_ARRAY;
+    ti.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+    ti.usage = usage;
+    ti.width = ti.height = ti.num_levels = 1;
+    ti.layer_count_or_depth = Uint32(views_);
+    still_ = SDL_CreateGPUTexture(device, &ti);
+    SDL_GPUShader* vs =
+        views_ > 1 ? ctx.create_shader(spirv(shaders::temporal_vert_multiview_spv, sizeof(shaders::temporal_vert_multiview_spv)), true, 0, 1)
+                   : ctx.create_shader(spirv(shaders::temporal_vert_spv, sizeof(shaders::temporal_vert_spv)), true, 0, 1);
+    SDL_GPUShader* fs = ctx.create_shader(spirv(shaders::temporal_frag_spv, sizeof(shaders::temporal_frag_spv)), false, 4, 1);
+    if (vs && fs) {
+        SDL_GPUColorTargetDescription targets[2] = {};
+        targets[0].format = format_;
+        targets[1].format = history_format_;
+        SDL_GPUGraphicsPipelineCreateInfo pi{};
+        pi.vertex_shader = vs;
+        pi.fragment_shader = fs;
+        pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+        pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+        pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+        pi.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+        pi.target_info.color_target_descriptions = targets;
+        pi.target_info.num_color_targets = 2;
+#ifdef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER
+        if (views_ > 1) {
+            pi.props = SDL_CreateProperties();
+            SDL_SetNumberProperty(pi.props, SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER, 2);
+        }
+#endif
+        pipeline_ = SDL_CreateGPUGraphicsPipeline(device, &pi);
+        if (pi.props) SDL_DestroyProperties(pi.props);
+    }
+    for (SDL_GPUShader* sh : {vs, fs})
+        if (sh) SDL_ReleaseGPUShader(device, sh);
+    if (!valid() || !still_) LOG_WARN("temporal antialiasing: %s", SDL_GetError());
+}
+
+TemporalAA::~TemporalAA() {
+    SDL_GPUDevice* device = ctx_.device();
+    release_targets();
+    if (still_) SDL_ReleaseGPUTexture(device, still_);
+    if (pipeline_) SDL_ReleaseGPUGraphicsPipeline(device, pipeline_);
+    for (SDL_GPUSampler* s : {linear_, point_})
+        if (s) SDL_ReleaseGPUSampler(device, s);
+}
+
+void TemporalAA::release_targets() {
+    for (SDL_GPUTexture** t : {&color_, &history_[0], &history_[1]})
+        if (*t) SDL_ReleaseGPUTexture(ctx_.device(), *t), *t = nullptr;
+    history_valid_ = false;
+}
+
+Views TemporalAA::jittered(const Views& views, int w, int h, const TemporalOptions& options) {
+    float& x = jitter_[0];
+    float& y = jitter_[1];
+    temporal_jitter(step_++, x, y);
+    x *= options.spread, y *= options.spread;
+    Views out = views;
+    for (gr::Mat4& m : out.view_proj)
+        for (int k = 0; k < 4; ++k) m.at(0, k) += 2 * x / float(w) * m.at(3, k), m.at(1, k) += 2 * y / float(h) * m.at(3, k);
+    return out;
+}
+
+SDL_GPUTexture* TemporalAA::color(int w, int h) {
+    if (color_ && w == w_ && h == h_) return color_;
+    release_targets();
+    SDL_GPUTextureCreateInfo ci{};
+    ci.type = SDL_GPU_TEXTURETYPE_2D_ARRAY;
+    ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    ci.width = Uint32(w), ci.height = Uint32(h), ci.layer_count_or_depth = Uint32(views_), ci.num_levels = 1;
+    ci.format = format_;
+    color_ = SDL_CreateGPUTexture(ctx_.device(), &ci);
+    ci.format = history_format_;
+    for (SDL_GPUTexture*& t : history_) t = SDL_CreateGPUTexture(ctx_.device(), &ci);
+    w_ = w, h_ = h;
+    if (!color_ || !history_[0] || !history_[1]) {
+        LOG_WARN("temporal antialiasing's targets: %s", SDL_GetError());
+        release_targets();
+    }
+    return color_;
+}
+
+bool TemporalAA::resolve(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* motion, const Views& views, const Views& last_views,
+                         SDL_GPUTexture* target, const TemporalOptions& options) {
+    if (!valid() || !color_ || !still_) return false;
+    const bool history = history_valid_ && motion;
+    const int next = 1 - last_;
+    SDL_GPUColorTargetInfo ct[2] = {};
+    ct[0].texture = target;
+    ct[1].texture = history_[next];
+    for (SDL_GPUColorTargetInfo& t : ct) {
+        t.load_op = SDL_GPU_LOADOP_DONT_CARE; // each pixel written
+        t.store_op = SDL_GPU_STOREOP_STORE;
+    }
+    SDL_GPURenderPass* pass = nullptr;
+#ifdef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER
+    if (views_ > 1) pass = SDL_BeginGPURenderPassWithViews(cmd, ct, 2, nullptr, 2);
+    else
+#endif
+        pass = SDL_BeginGPURenderPass(cmd, ct, 2, nullptr);
+    if (!pass) return false;
+    TemporalVertexUniforms vu{};
+    for (int v = 0; v < 2; ++v) {
+        const int e = views.count > 1 ? v : 0;
+        const gr::Mat4 m = history ? far_reprojection(views.view_proj[e], views.eye[e], last_views.view_proj[e], last_views.eye[e]) : gr::Mat4{};
+        for (int k = 0; k < 16; ++k) vu.far_last[v][k] = m.m[size_t(k)];
+    }
+    TemporalFragmentUniforms fu{};
+    fu.size[0] = float(w_), fu.size[1] = float(h_), fu.size[2] = 1.0f / float(w_), fu.size[3] = 1.0f / float(h_);
+    // A frame drawn far off the pixel's middle counts less, one near it more (a Gaussian of 0.47 pixels, as narrow as
+    // keeps the picture's detail), about the share asked for on average.
+    const float off = jitter_[0] * jitter_[0] + jitter_[1] * jitter_[1];
+    float mean = 0;
+    for (unsigned i = 0; i < 8; ++i) {
+        float x = 0, y = 0;
+        temporal_jitter(i, x, y);
+        mean += std::exp(-2.29f * (x * x + y * y) * options.spread * options.spread) / 8;
+    }
+    fu.params[0] = std::clamp(options.blend * std::exp(-2.29f * off) / mean, 0.01f, 1.0f);
+    fu.params[1] = std::max(options.clamp, 0.0f);
+    fu.params[2] = options.sharp ? 1.0f : 0.0f;
+    fu.params[3] = history ? 1.0f : 0.0f;
+    fu.target[0] = srgb_ ? 1.0f : 0.0f;
+    fu.jitter[0] = jitter_[0] / float(w_), fu.jitter[1] = -jitter_[1] / float(h_);
+    SDL_BindGPUGraphicsPipeline(pass, pipeline_);
+    const SDL_GPUTextureSamplerBinding tb[4] = {{color_, point_}, {history_[last_], linear_}, {history ? motion : still_, linear_}, {color_, linear_}};
+    SDL_BindGPUFragmentSamplers(pass, 0, tb, 4);
+    SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
+    SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+    last_ = next, history_valid_ = true;
+    return true;
+}
+
+} // namespace openac::render

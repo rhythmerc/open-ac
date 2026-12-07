@@ -13,6 +13,7 @@
 #include "vibration.h"
 #include "openac/render/forward.h"
 #include "openac/render/surface.h"
+#include "openac/render/temporal.h"
 
 #include "base/file.h"
 #include "base/log.h"
@@ -119,6 +120,9 @@ struct HeadsetScene {
     virtual int steady_edges() const { return 0; }
     // Their reach: texels past the outline for each texel a frame of motion apart.
     virtual float edge_reach() const { return 0.4f; }
+    // Temporal antialiasing's settings this frame (none: off); `taa_available`: run() says whether it can be drawn.
+    virtual std::optional<render::TemporalOptions> temporal() const { return std::nullopt; }
+    bool taa_available = false;
     // The eyes were put somewhere else at once since the last call (the car put back on its place): a camera cut.
     virtual bool cut() { return false; }
     // RmlUi's time on the panel since the last call (its Update and Render, CPU), for the log: "" when none.
@@ -343,6 +347,10 @@ struct DriveScene : HeadsetScene {
     float near_plane() const override { return 0.02f; }
     int steady_edges() const override { return chosen.space_warp_edges ? std::clamp(chosen.space_warp_margin, 1, 8) : 0; }
     float edge_reach() const override { return chosen.space_warp_reach; }
+    std::optional<render::TemporalOptions> temporal() const override {
+        if (!chosen.taa) return std::nullopt;
+        return render::TemporalOptions{chosen.taa_blend, chosen.taa_clamp, chosen.taa_spread, chosen.taa_bias, chosen.taa_sharp};
+    }
     // Both grips held turn the controllers like the car's own wheel: `wheel_degrees` lock to lock is the car's full
     // lock, and the wheel in the car turns as far as the hands do.
     // At most the car's own turn (twice its STEER_LOCK): the hands' range is the car's.
@@ -481,6 +489,8 @@ struct DriveScene : HeadsetScene {
         live.space_warp = chosen.space_warp, live.space_warp_running = session.space_warp();
         live.space_warp_edges = chosen.space_warp_edges, live.space_warp_margin = chosen.space_warp_margin;
         live.space_warp_reach = chosen.space_warp_reach;
+        live.taa = chosen.taa, live.taa_blend = chosen.taa_blend, live.taa_clamp = chosen.taa_clamp;
+        live.taa_sharp = chosen.taa_sharp, live.taa_available = taa_available;
         live.refresh_hz = session.settings().refresh_hz;
         live.refresh_rates = session.refresh_rates();
         live.eye_scale = chosen.eye_scale, live.eye_scale_now = eye_scale_now;
@@ -510,6 +520,8 @@ struct DriveScene : HeadsetScene {
         chosen.mirror_perspective = live.mirror_perspective, chosen.mirror_stereo = live.mirror_stereo;
         chosen.space_warp_edges = live.space_warp_edges, chosen.space_warp_margin = live.space_warp_margin;
         chosen.space_warp_reach = live.space_warp_reach;
+        chosen.taa = live.taa, chosen.taa_blend = live.taa_blend, chosen.taa_clamp = live.taa_clamp;
+        chosen.taa_sharp = live.taa_sharp;
         chosen.lock_cue = live.lock_cue, chosen.lock_strength = live.lock_strength;
         chosen.steer_push = live.steer_push, chosen.steer_push_strength = live.steer_push_strength;
         chosen.steer_push_hz = live.steer_push_hz;
@@ -606,6 +618,11 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
         bool have_last_views = false;
         render::ForwardRenderer fr(*gpu, {format, depth_format, samples, srgb, Uint32(views), foveated}, shadows,
                                    {opt.reflection_size}, {opt.mirror_size});
+        // Temporal antialiasing (made when first turned on): both eyes in one pass, the motion as space warp has it by
+        // default.
+        scene.taa_available = views == 2 && !foveated && !scene_only && motion_y > 0;
+        if (scene.temporal() && !scene.taa_available) std::printf("no temporal antialiasing (foveation or a pass per eye)\n");
+        std::unique_ptr<render::TemporalAA> taa;
         gr::Mat4 last_seated = scene.world_from_seated();
         if (!fr.valid() || !scene.upload(*gpu) || !depth || (msaa && !color_ms) || (!opt.shot.empty() && !shot_target)) {
             std::fprintf(stderr, "the renderer cannot start: %s\n", SDL_GetError());
@@ -645,6 +662,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 const render::Clouds* c = scene.clouds();
                 fr.set_clouds(c ? *c : render::Clouds{});
                 last_seated = scene.world_from_seated(), have_last_views = false;
+                if (taa) taa->restart();
                 last_frame = 0, last_shown = 0; // (the upload's time is not the scene's)
             }
             if (!session->begin_frame()) {
@@ -682,6 +700,17 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     both.eye[i] = eye_world.transform_point({0, 0, 0});
                 }
                 both.count = 2;
+                std::optional<render::TemporalOptions> temporal = scene.taa_available ? scene.temporal() : std::nullopt;
+                if (temporal && !taa) {
+                    taa = std::make_unique<render::TemporalAA>(*gpu, format, srgb, 2);
+                    if (!taa->valid()) scene.taa_available = false, temporal.reset();
+                }
+                // What the eyes are drawn into: the headset's image, or temporal antialiasing's texture on the way to it.
+                SDL_GPUTexture* drawn_into = temporal ? taa->color(w, h) : target;
+                if (!drawn_into) scene.taa_available = false, temporal.reset(), drawn_into = target;
+                if (taa && !temporal) taa->restart();
+                fr.mark_moving(temporal.has_value(), temporal ? temporal->texture_bias : 0.0f);
+                const render::Views jittered = temporal ? taa->jittered(both, w, h, *temporal) : both;
                 const Uint64 t0 = SDL_GetTicksNS();
                 SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
                 render::ForwardRenderer::Stats stats;
@@ -691,12 +720,12 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 fr.draw_mirror(cmd, scene.items(), mirror ? &*mirror : nullptr, both, scene.lighting(), &stats);
                 for (int pass_eye = 0; pass_eye < (views == 2 ? 1 : 2); ++pass_eye) {
                     SDL_GPUColorTargetInfo ct{};
-                    ct.texture = msaa ? color_ms : target;
+                    ct.texture = msaa ? color_ms : drawn_into;
                     ct.layer_or_depth_plane = Uint32(views == 2 ? 0 : pass_eye);
                     ct.load_op = SDL_GPU_LOADOP_CLEAR;
                     ct.clear_color = {0.42f, 0.55f, 0.70f, 1.0f};
                     ct.store_op = msaa ? SDL_GPU_STOREOP_RESOLVE : SDL_GPU_STOREOP_STORE;
-                    ct.resolve_texture = msaa ? target : nullptr;
+                    ct.resolve_texture = msaa ? drawn_into : nullptr;
                     ct.resolve_layer = ct.layer_or_depth_plane;
                     SDL_GPUDepthStencilTargetInfo dt{};
                     dt.texture = depth;
@@ -714,7 +743,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                         status = 1;
                         break;
                     }
-                    render::Views this_pass = both; // a pass per eye: that eye alone
+                    render::Views this_pass = jittered; // a pass per eye: that eye alone
                     if (views == 1) {
                         this_pass.view_proj[0] = both.view_proj[pass_eye];
                         this_pass.eye[0] = both.eye[pass_eye];
@@ -728,7 +757,8 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 // which would carry everything across the cut. Its views and the meshes' places are then the next
                 // frame's last ones, so the motion after it is that since the cut.
                 const bool cut = scene.cut();
-                if (cut) fr.restart_motion(scene.items());
+                if (cut && taa) taa->restart();
+                if (cut || (temporal && !taa->has_history())) fr.restart_motion(scene.items());
                 const gt3r::xr::Session::SpaceWarpTargets warp =
                     space_warp_ok && !shooting && !cut ? session->space_warp_targets(INFINITY, scene.near_plane())
                                                        : gt3r::xr::Session::SpaceWarpTargets{};
@@ -748,7 +778,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     // Steady edges: drawn into the renderer's own target, then near things' motion carried past their
                     // outline into the runtime's.
                     const int margin = scene.steady_edges();
-                    const bool edges = margin > 0;
+                    const bool edges = margin > 0 || temporal; // (that target is temporal antialiasing's motion too)
                     if (SDL_GPURenderPass* pass = edges ? fr.begin_motion_edges(cmd, warp.width, warp.height, 2, warp.depth_format)
                                                         : SDL_BeginGPURenderPassWithViews(cmd, &mt, 1, &md, 2)) {
                         const SDL_GPUTextureFormat motion_format = edges ? SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT : warp.motion_format;
@@ -759,10 +789,28 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                             fr.draw_motion(cmd, pass, scene.items(), both, have_last_views ? last_views : both, gr::Mat4{},
                                            motion_format, warp.depth_format, motion_y);
                         if (!edges) SDL_EndGPURenderPass(pass);
-                        else if (!fr.end_motion_edges(cmd, pass, warp.motion, warp.depth, margin, scene.edge_reach(), scene.near_plane()))
+                        else if (!fr.end_motion_edges(cmd, pass, warp.motion, warp.depth, margin, margin > 0 ? scene.edge_reach() : 0.0f,
+                                                      scene.near_plane()))
                             std::fprintf(stderr, "space warp's steady edges: %s\n", SDL_GetError());
                     } else {
                         std::fprintf(stderr, "space warp's pass: %s\n", SDL_GetError());
+                    }
+                }
+                // Temporal antialiasing: with space warp's motion, else its own (a fifth of the eyes' size a side, about
+                // as space warp's is).
+                if (temporal && status == 0) {
+                    if (!warp.motion && taa->has_history()) {
+                        if (SDL_GPURenderPass* pass = fr.begin_motion_edges(cmd, (w + 4) / 5, (h + 4) / 5, 2, depth_format)) {
+                            fr.draw_motion(cmd, pass, scene.items(), both, last_views, gr::Mat4{}, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
+                                           depth_format, 1.0f);
+                            fr.end_motion(pass);
+                        } else {
+                            taa->restart();
+                        }
+                    }
+                    if (!taa->resolve(cmd, fr.motion_texture(), both, last_views, target, *temporal)) {
+                        std::fprintf(stderr, "temporal antialiasing: %s\n", SDL_GetError());
+                        status = 1;
                     }
                 }
                 last_seated = world_from_seated;

@@ -6,7 +6,7 @@
 // emission (the picture's own colour times it: a lit dial shows its markings); a material with a
 // fresnel reflection (render/surface.h) adds what is around it mirrored about its normal (the reflection map, a cube
 // of the track drawn around the car; before it is drawn, the sky: sky.glsl), more of it the more glancing the view;
-// then the fog towards the fog's colour with the distance. An opaque mesh writes alpha 1: its picture's alpha is a
+// then the fog towards the fog's colour with the distance. An opaque mesh writes alpha 1 (or maps.w): its picture's alpha is a
 // mask for other uses (a car's paint keeps its reflection weight there). Lit in display space, as AC draws without its
 // post-processing: the pictures' values as stored, the result written as it is (raised to the power 2.2 for a target
 // that encodes sRGB itself, which takes it back); or in linear light (the pictures decoded, the result encoded for the
@@ -47,7 +47,7 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                    // y: gain; z: 1 when the material is lit by the ambient light alone (ksDiffuse 0: a display's
                    // backlit picture), which its model's shade does not dim; w: 1 when the reflection map is drawn
     vec4 scale;    // the details' multipliers (r, g, b, a)
-    vec4 sun_color; // rgb: the sun's colour (times sun.w)
+    vec4 sun_color; // rgb: the sun's colour (times sun.w); w: added to the pictures' mip level (0; below: sharper)
     vec4 horizon;  // rgb: the sky's colour at the horizon (display space); w: the fog's share at its full distance
                    // (0: none)
     vec4 overhead; // rgb: the sky's colour straight up (display space); w: the fog's distance, metres
@@ -57,7 +57,8 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 maps;     // x: 1 when u_mask holds the material's txMaps at the UVs: red times the specular, green times its
                    // exponent, blue the reflection's weight (in place of the picture's alpha); y: a mirror, its picture
                    // (u_mirror) in place of the texture: 1 at the UVs, 2 where the point falls in mirror_vp; z: its
-                   // layer (< 0: the eye drawn's)
+                   // layer (< 0: the eye drawn's); w: the alpha an opaque mesh writes (1; for
+                   // render/temporal.h a moving item's 0)
     vec4 sky_sun;     // rgb: the sun's colour in the sky (display space)
     vec4 sky_ambient; // rgb: the ambient light's in the sky (display space); w: the share of the sky the fog hides
 };
@@ -150,7 +151,7 @@ void main() {
         }
         c = texture(u_mirror, vec3(at, float(layer)));
     } else {
-        c = texture(u_texture, v_uv);
+        c = texture(u_texture, v_uv, sun_color.w);
     }
     const mediump float open_sky = v_color.a;
     const mediump float ambient_seen = layers.z > 0.5 ? 1.0 : 0.55 + 0.45 * open_sky;
@@ -176,14 +177,14 @@ void main() {
     if (layers.x > 1.5) {
         const mediump vec4 w = texture(u_mask, v_uv);
         const vec2 at = v_model.xz;
-        const mediump vec4 d = w.r * texture(u_detail_r, at * scale.x) + w.g * texture(u_detail_g, at * scale.y) +
-                       w.b * texture(u_detail_b, at * scale.z) + w.a * texture(u_detail_a, at * scale.w);
+        const mediump vec4 d = w.r * texture(u_detail_r, at * scale.x, sun_color.w) + w.g * texture(u_detail_g, at * scale.y, sun_color.w) +
+                       w.b * texture(u_detail_b, at * scale.z, sun_color.w) + w.a * texture(u_detail_a, at * scale.w, sun_color.w);
         c.rgb *= d.rgb * layers.y;
         shine = d.a; // the details' alpha
     } else if (layers.x > 0.5) {
         // The base's alpha keeps the base where it is 1 and shows the detail where it is 0; there the specular takes
         // the detail's alpha (1 where the base's alpha is 1).
-        const mediump vec4 d = texture(u_detail_r, v_uv * scale.x);
+        const mediump vec4 d = texture(u_detail_r, v_uv * scale.x, sun_color.w);
         const mediump float x = target.y > 0.5 ? 0.0 : c.a, y = d.a, y1 = d.a - 1.0;
         c.rgb *= mix(d.rgb, vec3(1.0), x) * layers.y;
         shine *= x * x * y1 * y1 - x * y * y1 + y;
@@ -225,5 +226,9 @@ void main() {
     }
     if (horizon.w > 0.0) lit = mix(lit, fog.rgb, horizon.w * (1.0 - exp(-length(v_to_eye) / overhead.w)));
     if (target.x != 1.0) lit = pow(max(lit, vec3(0.0)), vec3(target.x));
+#ifdef CUTOUT
     o_color = vec4(lit, target.y > 0.5 ? c.a : cover);
+#else
+    o_color = vec4(lit, maps.w);
+#endif
 }

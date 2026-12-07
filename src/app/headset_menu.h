@@ -37,6 +37,10 @@ public:
         int space_warp_margin = 1;     // how far past their outline, motion texels, at most
         float space_warp_reach = 0.4f; // texels past it for each texel a frame of motion apart
         bool space_warp_running = false; // (read) it is: the headset has it
+        bool taa = false;         // temporal antialiasing: the new frame's share, the history's clamp, its filter
+        float taa_blend = 0.3f, taa_clamp = 1.25f;
+        bool taa_sharp = true;
+        bool taa_available = true; // (read) it can be drawn
         int wheel_degrees = 360;  // the motion wheel's turn from full left to full right (at most the car's)
         int car_wheel_degrees = 0; // (read) the car's own, lock to lock (0: unknown)
         bool lock_cue = true;     // the wheel's lock felt through the controllers

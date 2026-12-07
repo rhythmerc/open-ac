@@ -139,6 +139,33 @@ mesh drawn (1.7 million triangles), a quarter of the pixels (eyes at 0.5) still 
 within the distances the track gives them (lod in and out: a near model of an object under 20 m, a lighter one from 20
 to 100 m; most of Magione's detail within 90 m): 13.4 -> 10.7 ms. Foveation, which cuts only pixels, saves little.
 
+**Temporal antialiasing, an experiment** (the panel's TAA; `--taa`; off by default; render/temporal.h): each frame is
+drawn up to a quarter of a pixel off its place and blended into the last ones, 30% the new frame's. One pass writes the
+eyes and the next history together, with space warp's small motion picture for where each pixel was. Mirrors take no
+history (their pictures do not move as their glass does). It needs both eyes in one pass and no foveation.
+
+Its cost on the Quest 3 (parked at Magione's first grid spot, linear lighting, space warp with steady edges, mirrors in
+perspective and stereo, 2x MSAA; GPU ms of the 27.8 there are):
+
+| Eyes | Off | Bilinear history | Sharp history (the default) |
+|---|---|---|---|
+| 1.2 (2016x2112) | 20.9 to 21.9 | 25.5 to 25.8 (33 to 34 fps) | 26.3 to 28.3 (33 fps) |
+| 1.2, no MSAA | 19.5 | 23.8 | |
+| 1.0 (1680x1760) | 18.9 | 22.4 | 23.1 |
+| 0.8 (1344x1408) | 18.4 | | |
+
+So it is too dear at 1.2, and drawing fewer pixels for a temporal upscaler saves less (2.9 ms from 1.2 to 0.8) than a
+pass over the eyes at 1.2 costs.
+
+Its picture, measured on the desktop (the Abarth's cockpit at Magione 300 m, 4x MSAA, 1280x720, 60 steps a second)
+against one drawn at 16 times the pixels, what is seen through the windows only. Softness is the blur of the reference
+that comes nearest; flicker, what is left changing from a frame to the next:
+
+| | Off: softness, flicker | 10% new | 30% new (the default) | 45% new |
+|---|---|---|---|---|
+| 12 km/h | 0.40 px, 2.13 | 0.60, 1.40 | 0.50, 1.60 | 0.45, 1.93 |
+| 250 km/h (as far a frame as 150 at 36 a second) | 0.40 px, 3.91 | 0.70, 4.35 | 0.50, 3.61 | 0.45, 3.48 |
+
 The track's shadow maps are drawn only when the eyes cross into another cell of a cascade's grid, one cascade a frame
 at most; the car's own map, every frame. The car's map holds the car as the sun sees it, whichever way it faces (its
 model's box: a radius across the ground and a half-height, each rounded up to 5 cm so the texel holds still as it

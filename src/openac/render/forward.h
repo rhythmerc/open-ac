@@ -194,6 +194,11 @@ public:
     // meshes, then the sky where none was drawn, then blended meshes.
     void draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
               const Lighting& light, Stats* stats = nullptr);
+    // For temporal antialiasing (render/temporal.h): draw() leaves in the target's alpha which pixels the moving items'
+    // meshes cover (0; the world 1: clear it to 1; blended ones as far as they hide it), and the motion's depth
+    // (motion_texture()'s w) is negative where the moving items are, times 1024 where a mirror shows its picture (which
+    // does not move as its glass does). `texture_bias`: added to the pictures' mip levels (below 0: sharper).
+    void mark_moving(bool on, float texture_bias = 0) { mark_moving_ = on, texture_bias_ = texture_bias; }
     // A headset's space warp: each pixel's motion since the last call (normalized device coordinates, where it is in
     // `views` minus where it was in `last_views`, the last frame's; y times `y_sign`) and its depth, into an open
     // pass on a `color` target and a `depth` one (cleared to 0: reversed depth): multiview, of two views, when
@@ -218,6 +223,10 @@ public:
     SDL_GPURenderPass* begin_motion_edges(SDL_GPUCommandBuffer* cmd, int w, int h, int views, SDL_GPUTextureFormat depth);
     bool end_motion_edges(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, SDL_GPUTexture* motion, SDL_GPUTexture* depth,
                           int margin, float reach, float near_plane);
+    // Or ended here, drawn for motion_texture() alone.
+    void end_motion(SDL_GPURenderPass* pass) { SDL_EndGPURenderPass(pass), motion_depth_in_w_ = false; }
+    // What begin_motion_edges' last pass drew: a layer a view, R16G16B16A16_FLOAT, the motion and in w its depth.
+    SDL_GPUTexture* motion_texture() const { return edge_motion_; }
     // The track's cascades drawn again at the next draw_shadows (its items changed).
     void invalidate_shadows() { for (bool& d : shadow_frame_.drawn) d = false; }
     // The sky's clouds from now on (none: a clear sky), drawn once into the cloud map (a cube around the eyes: the
@@ -247,6 +256,7 @@ private:
         Uint32 views;
         bool density_map, mirrored;
         bool depth_clip = false; // what is nearer than the near plane cut away (else pressed onto it, as SDL does)
+        bool keep_alpha = false; // the target's alpha left as it was (blended: taken towards 0 as far as it hides)
     };
     SDL_GPUGraphicsPipeline* mesh_pipeline(SDL_GPUShader* vs, SDL_GPUShader* fs, Kind kind, const PipelineTarget& t);
     SDL_GPUGraphicsPipeline* sky_pipeline(const PipelineTarget& t);
@@ -291,6 +301,12 @@ private:
     SDL_GPUGraphicsPipeline* opaque_ = nullptr;  // depth written, nothing discarded
     SDL_GPUGraphicsPipeline* cutout_ = nullptr;  // depth written; alpha test by the uniforms
     SDL_GPUGraphicsPipeline* blended_ = nullptr; // alpha blended, depth tested, not written
+    // With mark_moving: the same cutout and blended (PipelineTarget::keep_alpha).
+    SDL_GPUGraphicsPipeline* cutout_marked_ = nullptr;
+    SDL_GPUGraphicsPipeline* blended_marked_ = nullptr;
+    bool mark_moving_ = false;
+    float texture_bias_ = 0;
+    bool mirrors_shown_ = false; // the last draw_mirror had the mirrors on
     SDL_GPUGraphicsPipeline* sky_ = nullptr;     // at the far depth, depth tested, not written
     SDL_GPUTexture* cloud_map_ = nullptr;        // set_clouds's cube
     SDL_GPUGraphicsPipeline* cloud_pipeline_ = nullptr; // its pictures into it

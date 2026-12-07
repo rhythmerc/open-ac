@@ -183,6 +183,10 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     opaque_ = mesh_pipeline(vs, fs, Opaque, pt);
     cutout_ = mesh_pipeline(vs, fs_cut, Cutout, pt);
     blended_ = mesh_pipeline(vs, fs_cut, Blended, pt);
+    PipelineTarget marked = pt;
+    marked.keep_alpha = true;
+    cutout_marked_ = mesh_pipeline(vs, fs_cut, Cutout, marked);
+    blended_marked_ = mesh_pipeline(vs, fs_cut, Blended, marked);
     sky_ = sky_pipeline(pt);
     create_reflection_resources(vs1, fs, fs_cut);
     create_mirror_resources(vs1, mv ? vs : nullptr, fs, fs_cut);
@@ -211,6 +215,13 @@ SDL_GPUGraphicsPipeline* ForwardRenderer::mesh_pipeline(SDL_GPUShader* vs, SDL_G
         b.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         b.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
         b.color_blend_op = b.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+    }
+    if (t.keep_alpha && blend) {
+        // (A moving item's glass: what is seen through it keeps its kind as far as it shows.)
+        color.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+    } else if (t.keep_alpha) {
+        color.blend_state.enable_color_write_mask = true;
+        color.blend_state.color_write_mask = SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G | SDL_GPU_COLORCOMPONENT_B;
     }
     SDL_GPUGraphicsPipelineCreateInfo pi{};
     pi.vertex_shader = vs;
@@ -462,7 +473,7 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
 
 ForwardRenderer::~ForwardRenderer() {
     SDL_GPUDevice* d = ctx_.device();
-    for (SDL_GPUGraphicsPipeline* p : {opaque_, cutout_, blended_, sky_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
+    for (SDL_GPUGraphicsPipeline* p : {opaque_, cutout_, blended_, cutout_marked_, blended_marked_, sky_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
                                        reflection_pipeline_[0], reflection_pipeline_[1], reflection_pipeline_[2], cloud_pipeline_,
                                        mirror_pipeline_[0], mirror_pipeline_[1], mirror_pipeline_[2], mirror_multiview_[0],
                                        mirror_multiview_[1], mirror_multiview_[2], edge_pipeline_[0], edge_pipeline_[1]})
@@ -856,7 +867,9 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
         {mirror_blank_, reflection_sampler_}};
     for (Kind kind : {Opaque, Cutout, Blended}) {
         if (kind == Blended) draw_sky(cmd, pass, views, light, sky_, Eyes); // (its uniforms are slot 0's: each mesh pushes its own)
-        SDL_BindGPUGraphicsPipeline(pass, kind == Opaque ? opaque_ : kind == Cutout ? cutout_ : blended_);
+        const bool marked = mark_moving_ && cutout_marked_ && blended_marked_;
+        SDL_BindGPUGraphicsPipeline(pass, kind == Opaque ? opaque_ : kind == Cutout ? (marked ? cutout_marked_ : cutout_)
+                                                                                    : (marked ? blended_marked_ : blended_));
         SDL_BindGPUFragmentSamplers(pass, 6, bound_maps, 3);
         const gr::GpuModel* bound = nullptr; // (rebinding after a pipeline change keeps the buffers' state obvious)
         for (const Queued& q : queue_[kind]) {
@@ -992,6 +1005,7 @@ void ForwardRenderer::draw_queued(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
 void ForwardRenderer::draw_mirror(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Mirror* from, const Views& views,
                                   const Lighting& light, Stats* stats) {
     for (MirrorTarget& m : mirrors_) m.drawn = false;
+    mirrors_shown_ = from && mirror_pipeline_[0];
     if (!from || !mirror_pipeline_[0]) return;
     const Mirror& mirror = *from;
     const int nviews = views.count > 1 ? 2 : 1;
@@ -1263,6 +1277,8 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.maps[0] = maps ? 1.0f : 0.0f;
         fu.maps[1] = !mirror ? 0.0f : mirror->model ? 2.0f : 1.0f;
         fu.maps[2] = float(mirror_layer);
+        fu.maps[3] = !mark_moving_ || into != Eyes ? 1.0f  : q.item->moves ? 0.0f : 1.0f;
+        fu.sun_color[3] = mark_moving_ && into == Eyes ? texture_bias_ : 0.0f;
         if (own && own->fresnel_max > 0 && !cube) {
             fu.fresnel[0] = own->fresnel_c, fu.fresnel[1] = own->fresnel_exp, fu.fresnel[2] = own->fresnel_max;
             fu.fresnel[3] = blend ? 0.0f : 1.0f;
@@ -1384,6 +1400,10 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                 const gr::Mat4 before = !had ? world : item.spins ? carry * last->second[mi] * item.spin * mesh.transform : carry * last->second[mi];
                 for (int k = 0; k < 16; ++k) vu.model[k] = world.m[size_t(k)], vu.last_model[k] = before.m[size_t(k)];
                 SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
+                // The depth's mark for temporal antialiasing (a mirror's only near the eyes, where it is told by its size).
+                const MeshSurface* own = surface_of(item, &mesh);
+                const bool mirror = own && own->mirror && mirrors_shown_ && gr::length(c - centre) + mesh.radius < 5.0f;
+                const float depth_mark = !motion_depth_in_w_ ? 0.0f : !mark_moving_ || !item.moves ? 1.0f : mirror ? -1024.0f : -1.0f;
                 for (const gt3r::scene::Primitive& p : mesh.primitives) {
                     if (cut_out(p) != (cutout != 0) || !p.index_count) continue;
                     // Blended: with an alpha threshold of its own, cut out by it (as it is drawn: a windshield's dark band);
@@ -1391,7 +1411,7 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                     // figures, a windshield's dots), not where it is even (glass).
                     const bool detail = (p.flags & gt3r::scene::kAlphaBlend) && p.alpha_ref < 0;
                     const float threshold = detail ? kOpaque : p.alpha_ref >= 0 ? p.alpha_ref : 0.5f;
-                    float params[4] = {y_sign, threshold, motion_depth_in_w_ ? 1.0f : 0.0f, detail ? kDetail : 0.0f};
+                    float params[4] = {y_sign, threshold, depth_mark, detail ? kDetail : 0.0f};
                     if (cutout) {
                         const bool textured = p.texture >= 0 && size_t(p.texture) < textures.size() && textures[size_t(p.texture)].texture;
                         if (detail && !textured) continue; // (a plain blended color: even, glass)

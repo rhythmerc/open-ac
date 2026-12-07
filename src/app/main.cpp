@@ -55,6 +55,14 @@
 //   --no-mirrors                                         the car's mirrors show no picture (headset; the panel's setting)
 //   --mirror-perspective                                 each mirror its own reflection of the eyes' view, the car in it
 //   --mirror-stereo                                      the mirrors' pictures drawn for each eye (headset)
+//   --taa                                                temporal antialiasing, an experiment (render/temporal.h; track
+//                                                        scene and headset; the panel's setting)
+//   --taa-blend 0.01..1, --taa-clamp 0..10, --taa-soft   its new frame's share (0.3), how far the last frames' colors may
+//                                                        be from the new one's (1.25 standard deviations), the last
+//                                                        frames read bilinearly (cheaper, blurs)
+//   --taa-spread 0..1, --taa-bias -2..1                  its jitter's reach, of a pixel (0.5); added to the pictures' mip
+//                                                        levels while it is on (-0.5)
+//   --msaa 1|2|4|8, --size 1600x900                      the track scene's samples (4) and window
 //   --mute                                               no sound (track scene and headset)
 //   --anisotropy 1|2|4|8|16                              anisotropic texture filtering (default 4)
 
@@ -225,12 +233,12 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
     }
     static const char* const valued[] = {"--track",   "--layout", "--car",     "--skin",   "--weather",       "--time",
                                          "--sun-angle", "--lighting", "--refresh", "--eye-scale", "--wheel-degrees",
-                                         "--warp-margin", "--warp-reach", "--lock-strength", "--lock-warning",
+                                         "--warp-margin", "--warp-reach", "--taa-blend", "--taa-clamp", "--lock-strength", "--lock-warning",
                                          "--steer-push", "--steer-push-hz", "--other-hand", "--lockup-cue",
                                          "--spin-cue", "--slide-cue", "--bump-cue", "--surface-cue", "--hit-cue",
                                          "--scrape-cue"};
     static const char* const flags[] = {"--space-warp", "--no-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo",
-                                        "--warp-edges", "--no-lock-cue", "--no-steer-push", "--no-tire-cues",
+                                        "--warp-edges", "--taa", "--taa-soft", "--no-lock-cue", "--no-steer-push", "--no-tire-cues",
                                         "--no-road-feel", "--no-impacts"};
     std::vector<std::string> out;
     for (size_t i = 0; i < lines.size(); ++i) {
@@ -264,6 +272,12 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
     char reach[32];
     std::snprintf(reach, sizeof reach, "%g", double(h.space_warp_reach));
     add("--warp-reach", reach);
+    if (h.taa) out.push_back("--taa");
+    if (!h.taa_sharp) out.push_back("--taa-soft");
+    std::snprintf(reach, sizeof reach, "%g", double(h.taa_blend));
+    add("--taa-blend", reach);
+    std::snprintf(reach, sizeof reach, "%g", double(h.taa_clamp));
+    add("--taa-clamp", reach);
     if (!h.lock_cue) out.push_back("--no-lock-cue");
     char lock[32];
     std::snprintf(lock, sizeof lock, "%g", double(h.lock_strength));
@@ -539,7 +553,18 @@ int main(int argc, char** argv) {
         else if (a == "--cam" && i + 1 < argc) scene.camera = vec3(argv[++i]);
         else if (a == "--look" && i + 1 < argc) scene.look_at = vec3(argv[++i]);
         else if (a == "--views" && i + 1 < argc) headset.views = std::atoi(argv[++i]);
-        else if (a == "--msaa" && i + 1 < argc) headset.msaa = std::atoi(argv[++i]);
+        else if (a == "--msaa" && i + 1 < argc) scene.msaa = headset.msaa = std::atoi(argv[++i]);
+        else if (a == "--size" && i + 1 < argc) std::sscanf(argv[++i], "%dx%d", &scene.width, &scene.height);
+        else if (a == "--taa") scene.taa = headset.taa = true;
+        else if (a == "--taa-soft") scene.taa_sharp = headset.taa_sharp = false;
+        else if (a == "--taa-blend" && i + 1 < argc)
+            scene.taa_blend = headset.taa_blend = std::clamp(float(std::atof(argv[++i])), 0.01f, 1.0f);
+        else if (a == "--taa-spread" && i + 1 < argc)
+            scene.taa_spread = headset.taa_spread = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
+        else if (a == "--taa-bias" && i + 1 < argc)
+            scene.taa_bias = headset.taa_bias = std::clamp(float(std::atof(argv[++i])), -2.0f, 1.0f);
+        else if (a == "--taa-clamp" && i + 1 < argc)
+            scene.taa_clamp = headset.taa_clamp = std::clamp(float(std::atof(argv[++i])), 0.0f, 10.0f);
         else if (a == "--anisotropy" && i + 1 < argc) scene.anisotropy = headset.anisotropy = std::atoi(argv[++i]);
         else if (a == "--foveation" && i + 1 < argc) headset.foveation = std::atoi(argv[++i]);
         else if (a == "--space-warp") headset.space_warp = true;

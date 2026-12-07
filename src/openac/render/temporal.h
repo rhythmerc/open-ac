@@ -1,0 +1,80 @@
+#pragma once
+// Temporal antialiasing: each frame drawn a part of a pixel off the last (its jitter), and blended into the frames
+// before it, each pixel's history taken from where it was (ForwardRenderer::draw_motion). An experiment, made for a
+// mobile GPU drawing in tiles:
+// - The frame is drawn (and its samples resolved on the tile) into a texture of this class's (color()), and one pass over
+//   it writes the target and the next frame's history together.
+// - No motion at the frame's own size: space warp's small picture of it (about a fifth of the frame a side), each texel
+//   with its depth. At the moving items' outlines (the car's: the world past them moves by tens of pixels a frame) that
+//   picture is too coarse, so the frame itself says which of the two each pixel is, in its alpha (nothing else uses it),
+//   and a pixel takes the motion of its own kind. Where a texel holds two surfaces (a fence and what is behind it), the
+//   one whose history is more like the new frame. A mirror's picture does not move as its glass does: no history there.
+// - The history is kept within the colours around the pixel in the new frame (their mean, `clamp` standard deviations
+//   either way, over five pixels), and not used where it was of the other kind (the road coming out from behind a
+//   mirror). It holds display-space colours in 10 bits, with the kind in its alpha.
+//
+// A frame: jittered() views, the frame drawn with them into color() (with ForwardRenderer::mark_moving), the motion
+// drawn with the views as they are, resolve().
+
+#include "openac/render/forward.h"
+
+namespace openac::render {
+
+struct TemporalOptions {
+    float blend = 0.3f; // the new frame's share (the history's: the rest)
+    float clamp = 1.25f; // how far from the new frame's colours the history may be, standard deviations
+    float spread = 0.5f; // the jitter's reach, of a pixel (1: the whole pixel; its samples cover part of it already)
+    float texture_bias = -0.5f; // the pictures' mip levels while it is on (ForwardRenderer::mark_moving)
+    bool sharp = true;  // the history read with a Catmull-Rom filter (five looks), else bilinear (one: blurs as it moves)
+};
+
+class TemporalAA {
+public:
+    // `color`: the format of the targets resolve() writes, and of color(); `srgb`: it encodes sRGB itself; `views`: 2 for
+    // a headset's eyes in one multiview pass.
+    TemporalAA(gr::GpuContext& ctx, SDL_GPUTextureFormat color, bool srgb, int views);
+    ~TemporalAA();
+    TemporalAA(const TemporalAA&) = delete;
+    TemporalAA& operator=(const TemporalAA&) = delete;
+    bool valid() const { return pipeline_ && linear_ && point_; }
+
+    // The next frame's views, w x h pixels each, moved by its part of a pixel.
+    Views jittered(const Views& views, int w, int h, const TemporalOptions& options);
+    // What the frame is drawn into: w x h, a layer a view. Null when it cannot be made. A new size starts again.
+    SDL_GPUTexture* color(int w, int h);
+    // There is a last frame to blend into (else resolve() needs no motion).
+    bool has_history() const { return history_valid_; }
+    // The history is of no use any more (a camera cut, a new scene, frames drawn without this).
+    void restart() { history_valid_ = false; }
+    // color() blended into the history and written to `target` (w x h as color()'s). `motion`: ForwardRenderer::
+    // motion_texture() of this frame (may be null without history); `views`, `last_views`: this frame's and the last's,
+    // without their jitter.
+    bool resolve(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* motion, const Views& views, const Views& last_views,
+                 SDL_GPUTexture* target, const TemporalOptions& options);
+
+private:
+    gr::GpuContext& ctx_;
+    SDL_GPUTextureFormat format_, history_format_;
+    bool srgb_;
+    int views_;
+    SDL_GPUGraphicsPipeline* pipeline_ = nullptr;
+    SDL_GPUSampler* linear_ = nullptr;
+    SDL_GPUSampler* point_ = nullptr;
+    SDL_GPUTexture* color_ = nullptr;
+    SDL_GPUTexture* history_[2] = {}; // the last frame's and this one's, in turn
+    SDL_GPUTexture* still_ = nullptr; // 1 x 1, bound as the motion when there is none
+    int w_ = 0, h_ = 0;
+    int last_ = 0; // history_'s last frame
+    bool history_valid_ = false;
+    unsigned step_ = 0;
+    float jitter_[2] = {}; // this frame's, pixels (x right, y up)
+    void release_targets();
+};
+
+// The n-th of the jitter's eight places within a pixel (-0.5..0.5 each way; Halton's sequence in 2 and 3).
+void temporal_jitter(unsigned n, float& x, float& y);
+// Clip space this frame -> clip space the last for what is infinitely far (the sky: only the eyes' turn moves it), for
+// any depth; worked out with each view's eye at the origin.
+gr::Mat4 far_reprojection(const gr::Mat4& view_proj, const gr::Vec3& eye, const gr::Mat4& last_view_proj, const gr::Vec3& last_eye);
+
+} // namespace openac::render
