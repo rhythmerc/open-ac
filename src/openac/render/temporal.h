@@ -37,6 +37,18 @@ struct TemporalOptions {
     bool mirrors = true; // the mirrors' pictures too (Mirror::temporal)
 };
 
+// A picture meant for w x h, drawn at `scale` times that a side: what is drawn, and what is shown.
+struct FrameSize {
+    int w = 0, h = 0;             // drawn
+    int shown_w = 0, shown_h = 0; // the target's: no smaller than w x h
+    bool enlarged() const { return shown_w != w || shown_h != h; }
+    bool operator==(const FrameSize&) const = default;
+};
+// `share` of each side of both, even numbers (1: as it is).
+FrameSize part_of(const FrameSize& whole, float share);
+// Limits the next render pass begun on `cmd` to its targets' top left w x h. False where this build or the device cannot.
+bool render_part(SDL_GPUCommandBuffer* cmd, int w, int h);
+
 class TemporalAA {
 public:
     // `color`: the format of the targets resolve() writes, and of color(); `srgb`: it encodes sRGB itself; `views`: 2 for
@@ -52,6 +64,9 @@ public:
     // What the frame is drawn into: w x h, a layer a view. Null when it cannot be made. A new size starts again.
     // `out_w` x `out_h`: the target's size and the history's (0: the frame's; else no smaller).
     SDL_GPUTexture* color(int w, int h, int out_w = 0, int out_h = 0);
+    // This frame fills only the top left of color() and of the target: `part` of each side (after color(), each frame; it is
+    // all of them again with the next color()). The history carries over from one size to another.
+    void use_part(const FrameSize& part);
     // There is a last frame to blend into (else resolve() needs no motion).
     bool has_history() const { return history_valid_; }
     // The history is of no use any more (a camera cut, a new scene, frames drawn without this).
@@ -74,6 +89,8 @@ private:
     SDL_GPUTexture* history_[2] = {}; // the last frame's and this one's, in turn
     SDL_GPUTexture* still_ = nullptr; // 1 x 1, bound as the motion when there is none
     int w_ = 0, h_ = 0, out_w_ = 0, out_h_ = 0;
+    int part_w_ = 0, part_h_ = 0, part_out_w_ = 0, part_out_h_ = 0; // this frame's part of them (use_part)
+    int last_out_w_ = 0, last_out_h_ = 0;                           // the last frame's of the history
     int last_ = 0; // history_'s last frame
     bool history_valid_ = false;
     unsigned step_ = 0;
@@ -82,13 +99,6 @@ private:
     void release_targets();
 };
 
-// A picture meant for w x h, drawn at `scale` times that a side: what is drawn, and what is shown.
-struct FrameSize {
-    int w = 0, h = 0;             // drawn
-    int shown_w = 0, shown_h = 0; // the target's: no smaller than w x h
-    bool enlarged() const { return shown_w != w || shown_h != h; }
-    bool operator==(const FrameSize&) const = default;
-};
 // Below 1, `temporal` antialiasing enlarges the frame to w x h again; without it, and above 1, the frame is shown as large as
 // it is drawn. Neither side is more than `most_w` x `most_h`, the shape kept.
 FrameSize frame_size(int w, int h, float scale, bool temporal, int most_w, int most_h);

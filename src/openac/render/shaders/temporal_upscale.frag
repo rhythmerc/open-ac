@@ -17,8 +17,9 @@ layout(set = 3, binding = 0) uniform TemporalFragmentUniforms {
     vec4 size;   // the target's size, and one over it
     vec4 params; // as temporal.frag's
     vec4 target; // as temporal.frag's
-    vec4 drawn;  // the frame's size, and one over it
+    vec4 drawn;  // as temporal.frag's
     vec4 jitter; // x, y: the frame's, its pixels (y down)
+    vec4 last;   // as temporal.frag's
 };
 
 // A sample d of the frame's pixels away counts exp(-kFall d^2), and so does the new frame with its nearest.
@@ -32,6 +33,8 @@ layout(location = 1) out mediump vec4 o_history;
 
 mediump vec3 display(mediump vec3 c) { return target.x > 0.5 ? sqrt(c) : c; }
 
+#define HISTORY_SIZE last.xy
+#define HISTORY_TEXEL last.zw
 #include "temporal.glsl"
 #include "temporal_motion.glsl"
 
@@ -74,8 +77,8 @@ void main() {
             if (dot(apart, apart) > 1.0) {
                 const vec2 was_other = before(uv, other);
                 const mediump vec3 have = from_ycc(fresh);
-                const mediump vec3 a = textureLod(u_history, vec3(was, float(v_layer)), 0.0).rgb - have,
-                                   b = textureLod(u_history, vec3(was_other, float(v_layer)), 0.0).rgb - have;
+                const mediump vec3 a = history_bilinear(was).rgb - have,
+                                   b = history_bilinear(was_other).rgb - have;
                 if (dot(b, b) < dot(a, a)) was = was_other;
             }
             if (mirror) {

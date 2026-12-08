@@ -44,6 +44,8 @@
         android:appCategory="game">
 
         <meta-data android:name="com.oculus.supportedDevices" android:value="quest2|questpro|quest3|quest3s" />
+        <!-- A CPU level for a GPU level (Quest 3): the frame is the GPU's, the CPU has much room. -->
+        <meta-data android:name="com.oculus.trade_cpu_for_gpu_amount" android:value="1" />
         <!-- The system's menu opens over the app instead of closing it -->
         <meta-data android:name="com.oculus.vr.focusaware" android:value="true" />
         <meta-data android:name="com.oculus.handtracking.version" android:value="V2.0" />

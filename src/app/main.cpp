@@ -17,12 +17,16 @@
 //                                                        the car's sounds over a scripted run (or held at an rpm and
 //                                                        throttle), from the seat and beside
 //   options: --shot <out.png> --shot-frame <n>           the picture of frame n written, then quit
-//            --shot-motion <out.png>                     (a track) and its space warp motion vectors (scene_view.h)
+//            --shot-motion <out.png | out.f32>           (a track) and its space warp motion vectors (scene_view.h)
+//   --dynamic-resolution                                 (headset) the eyes drawn smaller while frames don't keep up, up to
+//                                                        --eye-scale; --dynamic-check: another size every 8 frames
 //   --warp-edges                                         space warp's motion steady at near things' edges (headset;
 //                                                        --shot-motion)
 //   --warp-margin <1..8>                                 how far past their outline, motion texels, at most (1)
 //   --warp-reach <0..2>                                  texels past it for each texel a frame they and what is
 //                                                        beside them move apart (0.4)
+//   --warp-limit <texels>                                with --warp-edges, the farthest the scenery is moved past the
+//                                                        car, motion texels a frame (12; 0: any)
 //   open-ac --track <track folder> [--layout <name>] [--car <car folder>] [--place AC_PIT_3 | <metres>]
 //            [--glide <km/h>]                           (--place: a place the track names, or metres along its AI line;
 //                                                  --glide: carried along that line at this speed;
@@ -30,6 +34,7 @@
 //            [--cam x,y,z --look x,y,z]                  a track and a car (scene_view.h)
 //            [--sweep <views.txt> --shot <folder>]       a picture from each of the cameras listed (tools/ac-sweep.py)
 //            [--throttle 0..1 --steer -1..1]             inputs held (for checks)
+//            [--steer-rate <a second>] [--head-yaw <degrees>]  the steering turned on steadily; the head to the right
 //            [--report <seconds>] [--frame-rate <hz>]    drive that long without a window, printing the car's state
 //                                                        (in frames of 1/hz s, as a screen or headset would)
 //            [--sound-out <wav>]                         and with it, the car's sounds heard from the driver's eyes
@@ -409,6 +414,8 @@ int main(int argc, char** argv) {
         else if (a == "--cloud-seed" && i + 1 < argc) scene.cloud_seed = unsigned(std::strtoul(argv[++i], nullptr, 10));
         else if (a == "--throttle" && i + 1 < argc) scene.throttle = std::atof(argv[++i]);
         else if (a == "--steer" && i + 1 < argc) scene.steer = std::atof(argv[++i]);
+        else if (a == "--steer-rate" && i + 1 < argc) scene.steer_rate = std::atof(argv[++i]);
+        else if (a == "--head-yaw" && i + 1 < argc) scene.head_yaw = float(std::atof(argv[++i]));
         else if (a == "--report" && i + 1 < argc) scene.report = std::atof(argv[++i]);
         else if (a == "--place" && i + 1 < argc) scene.place = argv[++i];
         else if (a == "--glide" && i + 1 < argc) scene.glide = float(std::atof(argv[++i]));
@@ -468,10 +475,14 @@ int main(int argc, char** argv) {
         else if (a == "--steer-push" && i + 1 < argc) headset.steer_push_strength = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--mirror-perspective") scene.mirror_perspective = headset.mirror_perspective = true;
         else if (a == "--mirror-stereo") headset.mirror_stereo = true;
+        else if (a == "--dynamic-resolution") headset.dynamic_resolution = true;
+        else if (a == "--dynamic-check") headset.dynamic_resolution = headset.dynamic_check = true;
         else if (a == "--warp-edges") scene.motion_edges = headset.space_warp_edges = true;
         else if (a == "--warp-margin" && i + 1 < argc) scene.motion_margin = headset.space_warp_margin = std::clamp(std::atoi(argv[++i]), 1, 8);
         else if (a == "--warp-reach" && i + 1 < argc)
             scene.motion_reach = headset.space_warp_reach = std::clamp(float(std::atof(argv[++i])), 0.0f, 2.0f);
+        else if (a == "--warp-limit" && i + 1 < argc)
+            scene.motion_limit = headset.space_warp_limit = std::clamp(float(std::atof(argv[++i])), 0.0f, 64.0f);
         else if (a == "--shot" && i + 1 < argc) shot = argv[++i];
         else if (a == "--menu-shot" && i + 1 < argc) menu_shot_out = argv[++i];
         else if (a == "--shot-frame" && i + 1 < argc) shot_frame = std::atoi(argv[++i]);
@@ -501,7 +512,7 @@ int main(int argc, char** argv) {
         else if (a == "--help" || a == "-h") {
             std::printf("%s", kUsage);
             return 0;
-        } else if (path.empty()) path = a;
+        } else if (path.empty() && a.rfind("--", 0) != 0) path = a; // (an option there was once is left alone)
         // The launcher's own arguments aside, what it is given goes to every drive it starts.
         if (a != "--launcher" && a != "--content" && a != "--screen" && a != "--panel" && a != "--click") launcher.drive.insert(launcher.drive.end(), argv + first, argv + i + 1);
     }

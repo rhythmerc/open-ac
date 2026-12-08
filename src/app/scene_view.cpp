@@ -54,9 +54,10 @@ float half_to_float(Uint16 h) {
 // (draw_motion keeps each mesh's place from its last call: called every frame, as the headset does.)
 bool write_motion(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmd, render::ForwardRenderer& fr,
                   const std::vector<render::ForwardRenderer::Item>& items, const render::Views& views, const render::Views& last, int w,
-                  int h, SDL_GPUTextureFormat depth_format, bool edges, int margin, float reach, float near_plane,
+                  int h, SDL_GPUTextureFormat depth_format, const render::ForwardRenderer::MotionEdges* edges,
                   const std::string& path) {
     const int mw = std::max(w / 4, 1), mh = std::max(h / 4, 1);
+    const bool raw = path.ends_with(".f32"), own = raw && !edges; // own: the renderer's target, with the depth
     SDL_GPUTextureCreateInfo ci{};
     ci.type = SDL_GPU_TEXTURETYPE_2D;
     ci.width = Uint32(mw), ci.height = Uint32(mh), ci.layer_count_or_depth = 1, ci.num_levels = 1;
@@ -84,15 +85,16 @@ bool write_motion(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmd, render::Forw
         md.store_op = SDL_GPU_STOREOP_DONT_CARE;
         md.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
         md.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-        if (SDL_GPURenderPass* pass = edges ? fr.begin_motion_edges(cmd, mw, mh, 1, depth_format) : SDL_BeginGPURenderPass(cmd, &mt, 1, &md)) {
+        if (SDL_GPURenderPass* pass = edges || own ? fr.begin_motion_edges(cmd, mw, mh, 1, depth_format) : SDL_BeginGPURenderPass(cmd, &mt, 1, &md)) {
             fr.draw_motion(cmd, pass, items, views, last, gt3r::render::Mat4{}, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, depth_format, 1.0f);
-            if (!edges) SDL_EndGPURenderPass(pass), ok = true;
-            else ok = fr.end_motion_edges(cmd, pass, motion, depth, margin, reach, near_plane);
+            if (own) fr.end_motion(pass), ok = true;
+            else if (!edges) SDL_EndGPURenderPass(pass), ok = true;
+            else ok = fr.end_motion_edges(cmd, pass, motion, depth, *edges);
         }
         if (ok && !path.empty()) {
             SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
             SDL_GPUTextureRegion src{};
-            src.texture = motion, src.w = Uint32(mw), src.h = Uint32(mh), src.d = 1;
+            src.texture = own ? fr.motion_texture() : motion, src.w = Uint32(mw), src.h = Uint32(mh), src.d = 1;
             SDL_GPUTextureTransferInfo dst{};
             dst.transfer_buffer = down;
             SDL_DownloadFromGPUTexture(copy, &src, &dst);
@@ -133,8 +135,14 @@ bool write_motion(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmd, render::Forw
                     auto byte = [&](float c) { return gt3r::u32(std::lround(std::clamp(base + (1 - base) * c * v, 0.0f, 1.0f) * 255)); };
                     out[size_t(y) * size_t(mw) + size_t(x)] = byte(r) | byte(g) << 8 | byte(b) << 16 | 0xff000000u;
                 }
+            if (raw) {
+                std::vector<float> all(size_t(mw) * size_t(mh) * 4);
+                for (size_t i = 0; i < all.size(); ++i) all[i] = half_to_float(px[i]);
+                ok = gt3r::write_host_file(path, {reinterpret_cast<const gt3r::u8*>(all.data()), all.size() * 4});
+            } else {
+                ok = gt3r::write_host_file(path, gt3r::encode_png(gt3r::u32(mw), gt3r::u32(mh), out));
+            }
             SDL_UnmapGPUTransferBuffer(device, down);
-            ok = gt3r::write_host_file(path, gt3r::encode_png(gt3r::u32(mw), gt3r::u32(mh), out));
             std::printf("motion %dx%d written to %s: the most %.1f pixels a frame, at (%d, %d) of the frame\n", mw, mh, path.c_str(),
                         double(most), at_x * 4, at_y * 4);
         }
@@ -400,6 +408,7 @@ int run_scene(const SceneOptions& opt) {
         int fps_frames = 0;
 
         render::Views last_views;
+        gr::Mat4 last_car; // the driver's eyes then
         bool have_last_views = false;
         std::unique_ptr<render::TemporalAA> taa;
         if (opt.taa && opt.shot_motion.empty()) taa = std::make_unique<render::TemporalAA>(*gpu, gr::GpuContext::kColorFormat, false, 1);
@@ -449,8 +458,9 @@ int run_scene(const SceneOptions& opt) {
             // The car: the inputs (the arrows drive unless the camera is free), the physics over this frame's time
             // (a fixed frame for shots).
             if (physics) {
-                const sim::Controls c = held(input.controls(dt, camera != Free));
-                drive->advance(c, opt.shot.empty() ? std::min(double(dt), 0.1) : 1.0 / 60, opt.steer == 0);
+                sim::Controls c = held(input.controls(dt, camera != Free));
+                if (opt.steer_rate != 0) c.steer = std::clamp(opt.steer + opt.steer_rate * frame / 60.0, -1.0, 1.0);
+                drive->advance(c, opt.shot.empty() ? std::min(double(dt), 0.1) : 1.0 / 60, opt.steer == 0 && opt.steer_rate == 0);
                 if (frame % 30 == 0) SDL_SetWindowTitle(window, ("open-ac  " + drive->status_line() + "  " + drive->lap_line()).c_str());
             }
             // The chase camera: behind and above the car, eased toward its place.
@@ -499,7 +509,7 @@ int run_scene(const SceneOptions& opt) {
             const float near_plane = camera == InCar ? 0.03f : 0.1f;
             if (camera == InCar) {
                 // The driver's eyes, looking ahead along the car, tipped by the car's on-board pitch.
-                const gr::Mat4 eyes = drive->eyes() * gr::rotate_x(-drive->onboard_pitch());
+                const gr::Mat4 eyes = drive->eyes() * gr::rotate_y(-opt.head_yaw * 3.14159265f / 180.0f) * gr::rotate_x(-drive->onboard_pitch());
                 const gr::Vec3 e = eyes.transform_point({0, 0, 0});
                 const gr::Vec3 ahead = eyes.transform_point({0, 0, 1}), up = eyes.transform_point({0, 1, 0}) - e;
                 const float fov = opt.fov > 0 ? opt.fov * 3.14159265f / 180.0f : 1.0f;
@@ -566,10 +576,14 @@ int run_scene(const SceneOptions& opt) {
                     std::fprintf(stderr, "temporal antialiasing: %s\n", SDL_GetError());
             }
             if (opt.shot_motion.empty() || !have_last_views) SDL_SubmitGPUCommandBuffer(cmd);
-            else if (!write_motion(device, cmd, fr, drive->items(), views, last_views, w, h, depth_format, opt.motion_edges, opt.motion_margin, opt.motion_reach, near_plane,
-                                   !opt.shot.empty() && frame >= opt.shot_frame ? opt.shot_motion : std::string()))
-                status = 1;
-            last_views = views, have_last_views = true;
+            else {
+                const render::ForwardRenderer::MotionEdges edges{opt.motion_margin, opt.motion_reach, near_plane, opt.motion_limit, views, last_views,
+                                                                 last_car * gr::inverse(drive->eyes()), 1.0f, opt.shot_motion.ends_with(".f32")};
+                if (!write_motion(device, cmd, fr, drive->items(), views, last_views, w, h, depth_format, opt.motion_edges ? &edges : nullptr,
+                                  !opt.shot.empty() && frame >= opt.shot_frame ? opt.shot_motion : std::string()))
+                    status = 1;
+            }
+            last_views = views, have_last_views = true, last_car = drive->eyes();
             if (frame == 0)
                 std::printf("frame: %d meshes, %d draws, %d culled; shadows %d draws, %d culled; mirrors %d draws, %lld triangles\n",
                             stats.meshes, stats.draws, stats.culled, stats.shadow_draws, stats.shadow_culled, stats.mirror_draws,

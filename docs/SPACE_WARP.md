@@ -119,6 +119,31 @@ from beyond Margin 4 (the scenery moves 7 to 10 texels in half a frame at 150 to
 Reach 1.0 two (at most eight). On the headset, Reach 0.4 with Margin 4 held the mirrors and left no visible band above
 the dashboard; Margin 8 is the next thing to try there.
 
+### A limit beside an open car
+
+Driven in the Ferrari 312/67 at speed, black triangles stood out of the mirrors and tires at both sides. From its low,
+open seat the road beside the car moves up to 60 texels a frame (250 km/h, the head turned 30 degrees; the true frame
+between from a run at half the speed), where the Abarth's mirror had 19 beside it. Warped on the motion picture's own
+grid, Margin 4 holds the outlines and leaves a wide smear of stretched road behind the mirror. Warped on a grid of every
+eighth texel, the margin falls between the grid's points and the mirror's black rim is pulled out into the triangles
+seen on the headset: the runtime's grid seems to be coarser than its motion picture (not documented).
+
+A wider margin only moves the seam (Margin 8 scored worse). So the scenery is moved no farther than Limit texels a frame past
+the car (`--warp-limit`, 12): its motion less the motion that point would have if the car carried it, cut to that
+length. The head's own movement stays whole, and scenery slower than that (what is ahead, the treeline) is not touched.
+The road right beside the car then falls short of its place in the in-between frames, which at that speed is a blur
+of texture either way. It is applied in the second pass, from each texel's depth, so temporal antialiasing, which reads the first
+picture, keeps the true motion.
+
+| Ferrari, RMS error beside the cabin | The grid of every texel | Of every eighth |
+|---|---|---|
+| No limit | 28.4 | 32.8 |
+| 16 | 28.0 | 29.0 |
+| 12 | 28.3 | 28.9 |
+| 8 | 28.5 | 28.8 |
+
+It costs accuracy where fast scenery has shapes: beside the X-Bow at 200 km/h (a striped kerb) the error goes from 34 to 37.
+
 ## The rest of the motion picture
 
 **Blended meshes.** Glass is blended, and one motion and depth a pixel means a blended mesh either takes the pixel or
@@ -128,15 +153,27 @@ seen through the Abarth's side windows (alpha 0.5 to 0.7 in their picture). A bl
 shows something of its own:
 
 - past its own alpha threshold, where the material has one (a windshield drawn with a cutoff: what is drawn is the
-  band);
-- else where its picture is nearly opaque (alpha 0.9), or where its alpha, or its brightness times its alpha, differs by
+  band), 0.5 at least: the Abarth Assetto Corse's windshield has a threshold of 0.05, which its dust (0.13) passes, and
+  all that is seen through it was held with the car;
+- else where its picture hides more than it shows (alpha 0.6), or where its alpha, or its brightness times its alpha, differs by
   0.25 or more within the motion texel (nine looks over the texel, each a third of its size).
 
-Even glass, however tinted, has no detail and stays out; figures, dots and markings are in.
+Even glass, tinted up to that, has no detail and stays out; figures, dots and markings are in. The 0.6 was 0.9 until the
+X-Bow: its smoked deflector (0.68 all over) took the motion of the road behind it, and its outline broke up at speed.
+The banners across the top of many GT cars' windshields (0.83) are steady with it too. Of the 171 stock cars looked through, the
+other large panes between 0.6 and 0.9 are lamps, and the outside of windows (the Gallardo's: 0.7).
+
+**Seen from their front only.** The motion is drawn with back faces culled, as the picture is. Without it the outside of
+a car's windows counted from the seat, where the picture does not show it.
 
 **Spinning wheels.** A wheel's and a brake disc's turning is left out of their motion: they move with the car as if
 their turn held still. A fast turn's motion points any way, and with it the Tatuus's open wheels broke apart in the
 in-between frames.
+
+**The steering wheel** moves with its turn. Its rim moves two to five texels a frame in a mild turn (a quarter of the lock
+a second), right beside a dashboard that stands still and is too near for steady edges (the 1.5 above), and the two bend
+into each other. With the turn left out, as the wheels' is, both keep their shape, but the steering wheel then turns 36 times a
+second: tried on the headset (2026-12-08) and the worse of the two.
 
 **The sky.** The sky is not drawn into the motion pass: its pixels have no motion and the far depth. With the head
 turning, the treeline drags against the sky in the in-between frames; giving the sky the eyes' own turn as its motion
@@ -163,6 +200,7 @@ full frame rate). The frame after a reset goes without its motion and depth (`He
 ## Trying it
 
 On the desktop: `--shot-motion <png>` with `--shot`, and `--warp-edges --warp-margin <1..8> --warp-reach <k>`. On the
-headset: the panel's Space warp settings (Steady edges, Margin, Reach). The code: `ForwardRenderer::draw_motion`,
+headset: the panel's Space warp settings (Steady edges, Margin, Reach, Limit). `--shot-motion <path>.f32` writes the motion and depth as floats, and
+`--steer-rate`, `--head-yaw` and `--glide` set up a turning wheel, a turned head and a speed. The code: `ForwardRenderer::draw_motion`,
 `begin_motion_edges` and `end_motion_edges` (`src/openac/render/forward.cpp`), and the shaders `motion.frag` and
 `motion_edges.frag`.

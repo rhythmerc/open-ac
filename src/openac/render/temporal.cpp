@@ -24,6 +24,7 @@ struct TemporalFragmentUniforms {
     float target[4];
     float drawn[4];  // (these two: temporal_upscale.frag's)
     float jitter[4];
+    float last[4];
 };
 
 float halton(unsigned i, unsigned base) {
@@ -53,6 +54,21 @@ FrameSize frame_size(int w, int h, float scale, bool temporal, int most_w, int m
     const bool enlarged = temporal && k < 1 && scale < 1;
     f.shown_w = enlarged ? std::min(w, most_w) : f.w, f.shown_h = enlarged ? std::min(h, most_h) : f.h;
     return f;
+}
+
+FrameSize part_of(const FrameSize& whole, float share) {
+    if (share >= 1) return whole;
+    auto part = [&](int n) { return std::clamp(int(std::lround(float(n) * share)) & ~1, std::min(2, n), n); };
+    return {part(whole.w), part(whole.h), part(whole.shown_w), part(whole.shown_h)};
+}
+
+bool render_part(SDL_GPUCommandBuffer* cmd, int w, int h) {
+#ifdef SDL_GPU_RENDER_PASS_AREA
+    return SDL_UseGPURenderPassArea(cmd, Uint32(w), Uint32(h));
+#else
+    (void)cmd, (void)w, (void)h;
+    return false;
+#endif
 }
 
 float enlarged_bias(float bias, int w, int shown_w) {
@@ -179,13 +195,14 @@ void TemporalAA::release_targets() {
 Views TemporalAA::jittered(const Views& views, int w, int h, const TemporalOptions& options) {
     float& x = jitter_[0];
     float& y = jitter_[1];
-    temporal_jitter(step_++, x, y, temporal_places(w_, out_w_));
+    temporal_jitter(step_++, x, y, temporal_places(part_w_, part_out_w_));
     x *= options.spread, y *= options.spread;
     return moved_by(views, w, h, x, y);
 }
 
 SDL_GPUTexture* TemporalAA::color(int w, int h, int out_w, int out_h) {
     out_w = std::max(out_w, w), out_h = std::max(out_h, h);
+    part_w_ = w, part_h_ = h, part_out_w_ = out_w, part_out_h_ = out_h;
     if (color_ && w == w_ && h == h_ && out_w == out_w_ && out_h == out_h_) return color_;
     release_targets();
     SDL_GPUTextureCreateInfo ci{};
@@ -205,6 +222,11 @@ SDL_GPUTexture* TemporalAA::color(int w, int h, int out_w, int out_h) {
     return color_;
 }
 
+void TemporalAA::use_part(const FrameSize& part) {
+    part_w_ = std::min(part.w, w_), part_h_ = std::min(part.h, h_);
+    part_out_w_ = std::min(part.shown_w, out_w_), part_out_h_ = std::min(part.shown_h, out_h_);
+}
+
 bool TemporalAA::resolve(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* motion, const Views& views, const Views& last_views,
                          SDL_GPUTexture* target, const TemporalOptions& options) {
     if (!valid() || !color_ || !still_) return false;
@@ -217,6 +239,7 @@ bool TemporalAA::resolve(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* motion, cons
         t.load_op = SDL_GPU_LOADOP_DONT_CARE; // each pixel written
         t.store_op = SDL_GPU_STOREOP_STORE;
     }
+    if ((part_out_w_ != out_w_ || part_out_h_ != out_h_) && !render_part(cmd, part_out_w_, part_out_h_)) return false;
     SDL_GPURenderPass* pass = nullptr;
 #ifdef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER
     if (views_ > 1) pass = SDL_BeginGPURenderPassWithViews(cmd, ct, 2, nullptr, 2);
@@ -231,8 +254,10 @@ bool TemporalAA::resolve(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* motion, cons
         for (int k = 0; k < 16; ++k) vu.far_last[v][k] = m.m[size_t(k)];
     }
     TemporalFragmentUniforms fu{};
-    fu.size[0] = float(out_w_), fu.size[1] = float(out_h_), fu.size[2] = 1.0f / float(out_w_), fu.size[3] = 1.0f / float(out_h_);
-    fu.drawn[0] = float(w_), fu.drawn[1] = float(h_), fu.drawn[2] = 1.0f / float(w_), fu.drawn[3] = 1.0f / float(h_);
+    fu.size[0] = float(part_out_w_), fu.size[1] = float(part_out_h_), fu.size[2] = 1.0f / fu.size[0], fu.size[3] = 1.0f / fu.size[1];
+    fu.drawn[0] = float(part_w_), fu.drawn[1] = float(part_h_), fu.drawn[2] = 1.0f / float(w_), fu.drawn[3] = 1.0f / float(h_);
+    fu.last[0] = float(history ? last_out_w_ : part_out_w_), fu.last[1] = float(history ? last_out_h_ : part_out_h_);
+    fu.last[2] = 1.0f / float(out_w_), fu.last[3] = 1.0f / float(out_h_);
     fu.jitter[0] = jitter_[0], fu.jitter[1] = -jitter_[1];
     // (Enlarged, each pixel has its own distance from the samples, and its share by it.)
     fu.params[0] = enlarges() ? options.blend : temporal_share(options, jitter_[0], jitter_[1]);
@@ -249,6 +274,7 @@ bool TemporalAA::resolve(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* motion, cons
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
     SDL_EndGPURenderPass(pass);
     last_ = next, history_valid_ = true;
+    last_out_w_ = part_out_w_, last_out_h_ = part_out_h_;
     return true;
 }
 

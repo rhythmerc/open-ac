@@ -1,0 +1,83 @@
+#pragma once
+// Dynamic resolution for a headset: how large the eyes are drawn, of the size chosen, so that frames keep up. Made for a
+// size that may change between two frames at no cost (a part of the same targets drawn: SDL_UseGPURenderPassArea; temporal
+// antialiasing's history carries over), so it may move at any frame.
+//
+// It goes by each frame's own time on the GPU (SDL_TimeGPUCommandBuffer), which comes with the size that frame was drawn at
+// a frame or two later: what the headset's runtime tells (XR_META_performance_metrics) is new about once a second, and a
+// reading of the old size taken for the new one's took the size down twice. The time is from the frame's start to its end,
+// the compositor's work in between included, so it is held against the whole of the time between two frames.
+//
+// Much of a frame is geometry and does not shrink with the picture: a frame at size s is taken to cost c * (fixed + s^2), c
+// being the scene's. Each reading gives c, and c gives the time at any other size. How much is fixed is learned from the
+// frames either side of each larger change. Both ways it goes straight to the size expected to fit:
+// - down when 3 of the last 5 frames would be over kFull at this size (one alone is a hitch);
+// - up when the slow ones of the last half second's frames (the 90th percentile) would fit kAim at a larger one; an up that
+//   has to be undone within a second makes the next wait twice as long, to 4 seconds;
+// - the brake: frames missed while the GPU is near full and the CPU is not the cause, which the frames' own times do not explain, take it
+//   down two steps, and it stays below for 4 seconds, twice as long (to 30) if that happens again soon.
+// Without the GPU's times the brake is all there is, with holds of 15 to 60 seconds, and a small step up after 2 clean seconds.
+//
+// After the dynamic resolution of melee-pc (docs/quest-xr.md there) and galaxy-quest (docs/TECHNICAL.md), which both climbed in
+// small steps and held for long after missed frames at first, and stayed soft for up to a minute and a half after a heavy moment.
+// They keep a table of what each size cost; on a lap the cost goes with the place, not the size, so here it is the last half
+// second's alone.
+//
+// kFull and kAim: 14 minutes at Spa on a Quest 3 (2026-12-08) at 0.97 and 0.93. Of 57 windows of 5 seconds in which a tenth of the
+// frames took 26.5 to 27.5 of the 27.8 ms, none had a late one. kFixed is where the split starts; what was learned there was
+// 60 to 75% fixed at the headset's own size, about the same (68%).
+
+#include <array>
+
+namespace openac::render {
+
+class DynamicResolution {
+public:
+    static constexpr double kFull = 0.98, kAim = 0.95, kFixed = 2.1;
+    static constexpr float kLeast = 0.7f, kStep = 0.025f;
+
+    // `most`: the size chosen, of the headset's own a side; it goes from there down to kLeast of the headset's (but no more
+    // than by half), in steps of kStep. Another `most` starts again there.
+    void set_most(float most);
+    // A frame that has been drawn: its time on the GPU and the size it was drawn at.
+    void drawn(double gpu_ms, float size);
+    // A frame begins: `ms` since the last one, `budget_ms` between two that keep up (two refreshes with space warp), the
+    // CPU's time for the last. Returns the size from now on, of the size chosen, a side (1: all of it).
+    float frame(double ms, double budget_ms, double cpu_ms);
+    float share() const { return most_ > 0 ? size_ / most_ : 1.0f; }
+    float size() const { return size_; } // of the headset's own
+    // The last second's slow frames' time at the size now (below 0: unknown), and why the size last moved, for the log.
+    double slow_ms() const;
+    const char* why() const { return why_; }
+    double fixed() const { return fixed_; } // the part that does not go with the pixels, of that at the headset's own size
+
+private:
+    struct Reading {
+        double ms = 0;
+        float size = 0;
+        double at = 0; // now_ when it came
+    };
+    const Reading& reading(int ago) const; // 1: the last
+    double pixels(float size) const { return fixed_ + double(size) * size; }
+    double cost(const Reading& r) const { return r.ms / pixels(r.size); }
+    float fitting(double cost) const; // the largest size expected at kAim
+    void change(float to, const char* why);
+    void learn();
+    double cost_of_slow() const; // below 0: too few readings
+    float most_ = 0, least_ = 0, size_ = 0;
+    double budget_ms_ = 0, now_ = 0;
+    std::array<Reading, 64> readings_{};
+    int count_ = 0, next_ = 0;
+    double quiet_until_ = 0;                // not judged: after a load or a pause
+    double changed_ = -1e9;                 // when the size last moved
+    double fixed_ = kFixed;
+    float before_size_ = 0;                 // and from where (0: nothing to learn from it)
+    double went_up_ = -1e9, wait_ms_ = 0;   // the last step up, and the wait before the next
+    double late_[3] = {-1e9, -1e9, -1e9};   // when the last frames were missed
+    double ceiling_until_ = 0, hold_ms_ = 0; // the brake's
+    double brake_at_ = 0;                    // when it acts, unless the frames' times explain the misses first (0: not to)
+    float ceiling_ = 0;
+    const char* why_ = "";
+};
+
+} // namespace openac::render

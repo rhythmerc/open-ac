@@ -61,6 +61,7 @@ struct HeadsetOptions {
     bool space_warp_edges = false; // its motion steady at near things' edges (render::ForwardRenderer::begin_motion_edges)
     int space_warp_margin = 1;     // how far past their outline, motion texels (1..8), at most
     float space_warp_reach = 0.4f; // texels past it for each texel a frame they and what is beside them move apart
+    float space_warp_limit = 12;   // the farthest the scenery is moved past the car, motion texels a frame (0: any)
     bool taa = false;       // temporal antialiasing (render/temporal.h; multiview, not with foveation), an experiment:
     float taa_blend = 0.3f, taa_clamp = 1.25f; // render::TemporalOptions
     bool taa_sharp = true;
@@ -70,6 +71,8 @@ struct HeadsetOptions {
     bool taa_mirrors = true;  // the mirrors' pictures too
     int mirror_msaa = 1;      // the mirrors' pictures' samples (1 or 4)
     float render_scale = 1;   // the eyes drawn at so many times `eye_scale`'s size, a side, while driving (render::frame_size)
+    bool dynamic_resolution = false; // the eyes drawn smaller while frames don't keep up (render/dynamic_resolution.h)
+    bool dynamic_check = false;      // or at another size every 8 frames, whatever the load (for checks)
     bool sharpen = true;      // the headset's compositor sharpens the eyes, where it can (gt3r::xr::Settings::sharpening 1)
     std::string shot;       // a PNG of both eyes side by side, drawn at frame `shot_frame` (into a texture of our own)
     int shot_frame = 60;

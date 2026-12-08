@@ -222,8 +222,8 @@ public:
     // `views` minus where it was in `last_views`, the last frame's; y times `y_sign`) and its depth, into an open
     // pass on a `color` target and a `depth` one (cleared to 0: reversed depth): multiview, of two views, when
     // `views.count` is 2 (a headset's eyes), else of the first view alone. Opaque and
-    // alpha-tested meshes, and blended ones where they show something of their own: past their own alpha threshold
-    // (a windshield's dark band), else where their picture is nearly opaque or has detail within the texel (a head-up
+    // alpha-tested meshes, and blended ones where they show something of their own: past their own alpha threshold (0.5 at least)
+    // (a windshield's dark band), else where their picture hides more than it shows (0.6) or has detail within the texel (a head-up
     // display's figures); where they are even (glass) they leave what is behind them. `carry` takes the last call's
     // world into the one `last_views` see (identity when they are the last frame's own). A mesh not drawn the last call has
     // only the views' motion.
@@ -240,8 +240,20 @@ public:
     // R16G16B16A16_FLOAT, `depth` this one; each texel's depth kept with its motion); end_motion_edges ends it and
     // draws into `motion` and `depth` (w x h, `views` layers; as draw_motion's). `near_plane`: the views'.
     SDL_GPURenderPass* begin_motion_edges(SDL_GPUCommandBuffer* cmd, int w, int h, int views, SDL_GPUTextureFormat depth);
+    struct MotionEdges {
+        int margin = 1;
+        float reach = 0.4f, near_plane = 0.05f;
+        // Above 0: no motion farther than so many texels a frame from the one of a point carried with the car, whose
+        // place this frame `carried` takes to its last one (where `last_views` see it, as draw_motion's `carry` leaves
+        // it); `views`, `last_views` and `y_sign` draw_motion's. (motion_texture() keeps the whole motion.)
+        float limit = 0;
+        Views views, last_views;
+        gr::Mat4 carried;
+        float y_sign = 1;
+        bool depth_in_w = false; // `motion`'s w the depth (for checks; else 0)
+    };
     bool end_motion_edges(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, SDL_GPUTexture* motion, SDL_GPUTexture* depth,
-                          int margin, float reach, float near_plane);
+                          const MotionEdges& edges);
     // Or ended here, drawn for motion_texture() alone.
     void end_motion(SDL_GPURenderPass* pass) { SDL_EndGPURenderPass(pass), motion_depth_in_w_ = false; }
     // What begin_motion_edges' last pass drew: a layer a view, R16G16B16A16_FLOAT, the motion and in w its depth.

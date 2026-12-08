@@ -12,7 +12,8 @@
 // Else the second: of the first's (u_near, its distances u_across) among those `params.y` texels above and below each
 //   texel, the nearest one that reaches it (far enough in front of it, and near enough: the farther of the two
 //   distances at most its reach), taken over its own motion; into the runtime's targets: the motion's w 0 and the
-//   depth written.
+//   depth written. Its motion then goes no farther than `limit.x` texels a frame from the one it would have if it were
+//   carried with the eyes' car (`held`): the road beside an open car passes by faster than the runtime can carry it.
 
 layout(location = 0) flat in int v_layer;
 
@@ -25,6 +26,10 @@ layout(set = 2, binding = 2) uniform sampler2DArray u_across;
 layout(set = 3, binding = 0) uniform MotionEdgesUniforms {
     vec4 params; // x: how many times as far what it reaches over must be; y: the most texels; z: texels for each
                  // texel a frame of motion apart; w: the near things' depth
+    vec4 limit;  // x: the most texels a frame from what the car carries (0: any); y: the motion's y sign (motion.frag);
+                 // z: above 0, the depth kept in w (for checks)
+    mat4 held[2]; // per view: this frame's normalized device coordinates -> the last frame's clip space, for a point
+                  // carried with the car
 };
 
 layout(location = 0) out vec4 o_motion;
@@ -64,7 +69,18 @@ void main() {
         const float apart = length((t.xy - own.xy) * texels);
         if (away <= min(params.y, params.z * apart)) chosen = t;
     }
-    o_motion = vec4(chosen.xyz, 0.0);
+    if (limit.x > 0.0 && chosen.w > 0.0) {
+        const vec2 at = gl_FragCoord.xy / vec2(size);
+        const vec3 now = vec3(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, chosen.w);
+        const vec4 before = held[v_layer] * vec4(now, 1.0);
+        if (before.w > 0.0) {
+            vec3 carried = now - before.xyz / before.w;
+            carried.y *= limit.y;
+            const vec3 apart = chosen.xyz - carried;
+            chosen.xyz = carried + apart * min(1.0, limit.x / max(length(apart.xy * texels), 1e-6));
+        }
+    }
+    o_motion = vec4(chosen.xyz, limit.z > 0.0 ? chosen.w : 0.0);
     gl_FragDepth = chosen.w;
 #endif
 }

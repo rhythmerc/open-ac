@@ -292,7 +292,17 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::SetItemTooltip("Texels past the outline for each texel a frame the near thing and the scenery beside "
                                   "it move apart: higher holds the mirrors at speed, lower keeps slow scenery (ahead) "
                                   "smooth");
+            ImGui::TextUnformatted("Limit");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(-1);
+            int limit = live.space_warp_limit > 0 ? int(std::lround(live.space_warp_limit)) : 65;
+            if (ImGui::SliderInt("##limit", &limit, 4, 65, limit > 64 ? "None" : "%d", ImGuiSliderFlags_AlwaysClamp))
+                live.space_warp_limit = limit > 64 ? 0.0f : float(limit);
+            ImGui::SetItemTooltip("The farthest the scenery is moved past the car, texels a frame: lower holds the car's "
+                                  "outline beside a fast road, higher moves that road more smoothly");
             ImGui::EndDisabled();
+            ImGui::SetItemTooltip("The steering wheel turns in the headset's own frames too: smoother, but the dashboard bends "
+                                  "around it");
             ImGui::Unindent();
             ImGui::EndDisabled();
             ImGui::AlignTextToFramePadding();
@@ -450,6 +460,13 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             if (ImGui::SliderInt("##resolution", &percent, 70, 130, res, ImGuiSliderFlags_AlwaysClamp))
                 live.eye_scale = float(percent / 5 * 5) / 100.0f;
             ImGui::SetItemTooltip("Each eye's picture, of the headset's own size (on Restart); Upscaling draws a part of it");
+            ImGui::BeginDisabled(!live.dynamic_available);
+            ImGui::Checkbox("Dynamic res", &live.dynamic_resolution);
+            ImGui::SetItemTooltip("Draws smaller while the frame rate would drop, and goes back up to the resolution above "
+                                  "when there is room");
+            if (live.dynamic_available && live.dynamic_resolution && live.dynamic_size > 0)
+                ImGui::TextDisabled("Now %d%%", int(std::lround(live.dynamic_size * 100)));
+            ImGui::EndDisabled();
             ImGui::EndChild();
             ImGui::EndTable();
         }

@@ -111,6 +111,8 @@ depth pictures gain nothing above the size the runtime recommends, which is the 
 - The mirrors' pictures move with the mirror, not with what they show: their motion from what they reflect (each
   pixel's reflected point, through the mirror, then and now), to see whether the runtime keeps them steadier.
 - Plain, clean backgrounds show its distortion more than textured ones (Meta's notes): the sky behind the treeline.
+- Beside an open car and at tinted glass: SPACE_WARP.md (a limit to the scenery's motion past the car, glass from 0.6 on moving
+  with the car).
 - Steady edges (the panel's setting under Space warp; `--warp-edges`; the write-up: SPACE_WARP.md): near things' edges bend in the in-between
   frames where they stand against fast scenery (the Abarth's right mirror at speed): the runtime's own motion overlay
   shows the scenery's motion reaching into the mirror in straight-edged triangles, farther the faster. The motion
@@ -205,6 +207,42 @@ that comes nearest; flicker, what is left changing from a frame to the next:
 |---|---|---|---|---|
 | 12 km/h | 0.40 px, 2.13 | 0.60, 1.40 | 0.50, 1.60 | 0.45, 1.93 |
 | 250 km/h (as far a frame as 150 at 36 a second) | 0.40 px, 3.91 | 0.70, 4.35 | 0.50, 3.61 | 0.45, 3.48 |
+
+**Dynamic resolution** (Dynamic res in the panel, off by default; `--dynamic-resolution`). Some cars and tracks hold 36 a
+second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution chosen, down to 0.7, by the GPU's load
+(`render/dynamic_resolution.h`).
+- A change makes nothing again: the targets keep the chosen size and a part of them is drawn and shown (the engine's
+  `Session::set_eye_array_area`; a patch to SDL, `SDL_UseGPURenderPassArea`, keeps the tiled GPU from clearing, resolving and
+  storing the rest). TAA's history carries over, read from the last frame's part. In the simulated headset
+  (`--dynamic-check`: another size every 8 frames) no seam shows between sizes.
+- The load is each frame's own time on the GPU, with the size it was drawn at (`render/gpu_timer.h`; timestamps at the two ends of
+  its command buffer, another patch to SDL). A first version went by the runtime's (`XR_META_performance_metrics`), which is new only
+  about once a second: at Spa the size fell from 1.2 to about 0.95 at once, then had much room. The runtime's times are still logged
+  beside ours.
+- The rules (`render/dynamic_resolution.h`): a frame's cost is taken as a fixed part and one that goes with the pixels, the split
+  learned from the frames either side of each change. Down at once to the size expected to fit when 3 of 5 frames are over 98% of
+  the time between two frames; up at once to the largest that would fit the last half second's slow frames in 95%. Missed frames
+  which the times do not explain take it down a little, for 4 seconds or more.
+- A version with small steps up and holds of 15 seconds took 13 to 18 seconds to be back after a heavy moment (a made-up GPU); this
+  one takes half a second.
+- With the first version (2026-12-08, eyes at 1.2, MSAA 2, mirrors in stereo with four samples) the runtime told 20 ms at Monza 1966
+  (312/67, X-Bow), 21 at Spa (911 GT3 R) and the Eiger's short trail (M4); the size was down for 42% of the drive at Spa and 14% at the
+  Eiger, with 8 frames late in 7 minutes at Spa after the start.
+- With this one at Spa (Miata, eyes at 1.2, the mirrors at one sample; our times are 4 ms over the runtime's, the compositor's turns in
+  them), by the GPU's clock:
+
+  | | Eyes, average | At 1.2 | Under 1.0 | Changes a minute | Late frames |
+  |---|---|---|---|---|---|
+  | 545 MHz (level 4), 10 minutes | 1.02 | 1% | 31% | 26 | 2 |
+  | 640 MHz (level 6), 5 minutes | 1.20 | 86% | 0% | 4 | 1 |
+
+  (The limits were 97% and 93% in the first, 98% and 95% in the second.)
+- A Quest 3 on battery stays at level 4 unless the app asks for more. [Level 5](https://developers.meta.com/vr/documentation/native/android/os-cpu-gpu-levels)
+  (599 MHz) is for apps whose resolution follows the load or that trade a CPU level for it, level 6 for both. The app trades (the
+  manifest) and, with dynamic resolution on, tells the runtime (VR.md, "Eye array area"): level 6 was given at once and held. On a
+  charger the ceiling is 640 anyway, so compare runs only at the same clock (the log has it).
+- It costs about 12% more battery (50 mAh a minute against 45: some 100 minutes from full against 110), and the battery reached 49 °C
+  in 6 minutes instead of 11, nothing throttled. Not yet seen: whether level 6 lasts through a long drive.
 
 **Clarity.** The Quest 3's lenses show more pixels than the eyes are drawn with at 1.2, and the compositor stretches them
 bilinearly. Two settings against the softness, with the eyes at 1.0 by default:

@@ -53,6 +53,15 @@ TEST(frame_size_of_one_and_above_is_shown_as_drawn) {
     }
 }
 
+TEST(a_part_of_a_frame_keeps_its_shape_and_even_sides) {
+    const render::FrameSize whole{2016, 2112, 2016, 2112};
+    CHECK(render::part_of(whole, 1.0f) == whole);
+    const render::FrameSize part = render::part_of(whole, 1.0f / 1.2f);
+    CHECK(part.w == 1680 && part.h == 1760 && !part.enlarged());
+    const render::FrameSize enlarged = render::part_of({1008, 1056, 2016, 2112}, 0.5f);
+    CHECK(enlarged.w == 504 && enlarged.h == 528 && enlarged.shown_w == 1008 && enlarged.shown_h == 1056);
+}
+
 TEST(an_enlarged_frame_reads_its_pictures_sharper_and_jitters_over_more_places) {
     CHECK(render::enlarged_bias(0, 1680, 1680) == 0 && render::enlarged_bias(-0.5f, 1680, 1680) == -0.5f);
     CHECK(render::enlarged_bias(0, 1344, 1680) == -1); // 0.8

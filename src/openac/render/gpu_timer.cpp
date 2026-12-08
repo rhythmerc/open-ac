@@ -1,0 +1,41 @@
+#include "openac/render/gpu_timer.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace openac::render {
+
+namespace {
+constexpr float kSizes = 10000; // the size goes along as the command buffer's number
+}
+
+bool GpuTimer::time(SDL_GPUCommandBuffer* cmd, float size) {
+#ifdef SDL_GPU_TIMING
+    return cmd && SDL_TimeGPUCommandBuffer(cmd, Uint64(std::lround(size * kSizes)));
+#else
+    (void)cmd, (void)size;
+    return false;
+#endif
+}
+
+std::vector<GpuFrame> GpuTimer::take(SDL_GPUDevice* device) {
+    std::vector<GpuFrame> out;
+#ifdef SDL_GPU_TIMING
+    struct Times {
+        Uint64 tag, begin, end;
+    };
+    std::vector<Times> times;
+    for (Times t{}; SDL_GetGPUCommandBufferTime(device, &t.tag, &t.begin, &t.end);) times.push_back(t);
+    std::sort(times.begin(), times.end(), [](const Times& a, const Times& b) { return a.end < b.end; });
+    for (const Times& t : times) {
+        const Uint64 from = std::max(t.begin, last_end_ < t.end ? last_end_ : 0);
+        if (t.end > from) out.push_back({double(t.end - from) / 1e6, float(t.tag) / kSizes});
+        last_end_ = t.end;
+    }
+#else
+    (void)device;
+#endif
+    return out;
+}
+
+} // namespace openac::render

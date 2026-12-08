@@ -20,6 +20,9 @@ layout(set = 3, binding = 0) uniform TemporalFragmentUniforms {
     vec4 params; // x: the new frame's share; y: the clamp's standard deviations; z: 1 for the sharp history; w: 1 with a
                  // history
     vec4 target; // x: 1 when the target and the frame encode sRGB; y: 1: the moving items are jittered too, all but mirrors
+    vec4 drawn;  // the frame's size, and one over its texture's (it may fill only the texture's top left)
+    vec4 jitter; // (temporal_upscale.frag's)
+    vec4 last;   // the history's size, and one over its texture's
 };
 
 layout(location = 0) out mediump vec4 o_color;
@@ -27,15 +30,17 @@ layout(location = 1) out mediump vec4 o_history;
 
 mediump vec3 display(mediump vec3 c) { return target.x > 0.5 ? sqrt(c) : c; }
 
+#define HISTORY_SIZE last.xy
+#define HISTORY_TEXEL last.zw
 #include "temporal.glsl"
 
 mediump vec4 ycc_and_kind(mediump vec4 c) { return vec4(to_ycc(display(c.rgb)), c.a); }
-#define LOOK(x, y) ycc_and_kind(textureLodOffset(u_color, vec3(uv, float(v_layer)), 0.0, ivec2(x, y)))
+#define LOOK(x, y) ycc_and_kind(textureLodOffset(u_color, vec3(in_color, float(v_layer)), 0.0, ivec2(x, y)))
 
 #include "temporal_motion.glsl"
 
 void main() {
-    const vec2 uv = gl_FragCoord.xy * size.zw;
+    const vec2 uv = gl_FragCoord.xy * size.zw, in_color = gl_FragCoord.xy * drawn.zw;
     const mediump vec4 own = texelFetch(u_color, ivec3(ivec2(gl_FragCoord.xy), v_layer), 0);
     mediump vec3 c = display(own.rgb);
     // What is drawn without jitter is the new frame's: the moving items, or their mirrors alone (no share of 2, 4 or 8
@@ -61,8 +66,8 @@ void main() {
             if (dot(apart, apart) > 1.0) {
                 // Two surfaces in a motion texel, a pixel or more apart: the one whose history is more like the new frame here.
                 const vec2 was_other = before(uv, other);
-                const mediump vec3 a = textureLod(u_history, vec3(was, float(v_layer)), 0.0).rgb - c,
-                                   b = textureLod(u_history, vec3(was_other, float(v_layer)), 0.0).rgb - c;
+                const mediump vec3 a = history_bilinear(was).rgb - c,
+                                   b = history_bilinear(was_other).rgb - c;
                 if (dot(b, b) < dot(a, a)) was = was_other;
             }
             if (!mirror && all(greaterThanEqual(was, vec2(0.0))) && all(lessThanEqual(was, vec2(1.0)))) {

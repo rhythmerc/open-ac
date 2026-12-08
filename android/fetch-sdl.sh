@@ -16,11 +16,15 @@ if [ ! -d third_party/SDL-xr ]; then
   git -C third_party/SDL-xr fetch -q --depth 1 https://github.com/libsdl-org/SDL.git "$COMMIT"
   git -C third_party/SDL-xr checkout -q FETCH_HEAD
 fi
-for patch in sdl-main-vulkan-amd-fullscreen.patch sdl-haptic-infinite.patch sdl-main-gpu-multiview.patch \
-             sdl-main-gpu-xr-foveation.patch; do
-  p="$(pwd)/$engine/cmake/patches/$patch"
-  if ! git -C third_party/SDL-xr apply --reverse --check --ignore-whitespace "$p" 2>/dev/null; then
-    git -C third_party/SDL-xr apply --ignore-whitespace "$p"
-  fi
-done
+patches="sdl-main-vulkan-amd-fullscreen.patch sdl-haptic-infinite.patch sdl-main-gpu-multiview.patch
+         sdl-main-gpu-xr-foveation.patch sdl-main-gpu-render-area.patch sdl-main-gpu-timing.patch"
+# The patches build on each other: when any has changed, all again on the commit as it is.
+stamp=$(for patch in $patches; do cat "$engine/cmake/patches/$patch"; done | sha256sum | cut -d' ' -f1)
+if [ "$(cat third_party/SDL-xr/.git/engine-patches 2>/dev/null)" != "$stamp" ]; then
+  git -C third_party/SDL-xr checkout -q "$COMMIT" -- .
+  for patch in $patches; do
+    git -C third_party/SDL-xr apply --ignore-whitespace "$(pwd)/$engine/cmake/patches/$patch"
+  done
+  echo "$stamp" > third_party/SDL-xr/.git/engine-patches
+fi
 echo "SDL at $COMMIT with the engine's patches: android/third_party/SDL-xr"

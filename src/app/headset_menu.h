@@ -37,6 +37,7 @@ public:
         bool space_warp_edges = false; // its motion steady at near things' edges
         int space_warp_margin = 1;     // how far past their outline, motion texels, at most
         float space_warp_reach = 0.4f; // texels past it for each texel a frame of motion apart
+        float space_warp_limit = 12;   // the farthest the scenery is moved past the car, texels a frame (0: any)
         bool space_warp_running = false; // (read) it is: the headset has it
         bool taa = false;         // temporal antialiasing: the new frame's share, the history's clamp, its filter
         float taa_blend = 0.3f, taa_clamp = 1.25f;
@@ -47,6 +48,9 @@ public:
         int msaa = 2;             // the eyes' samples (1: none)
         bool mirror_msaa = false; // the mirrors' pictures with four samples
         float render_scale = 1;   // the eyes drawn at so many times their size, a side
+        bool dynamic_resolution = false;     // the eyes drawn smaller while frames don't keep up
+        bool dynamic_available = false;      // (read) they can be
+        float dynamic_size = 0;              // (read) the size they are drawn at now, of the headset's
         bool sharpen = true;      // the compositor sharpens the eyes
         bool can_sharpen = false; // (the headset takes it)
         bool taa_available = true; // (read) it can be drawn

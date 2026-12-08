@@ -882,6 +882,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         const auto hit = ground_->cast({p[0], p[1] + 3, p[2]}, {0, -1, 0}, 10);
         sim_->place(hit ? hit->point : sim::V3{p[0], p[1], p[2]}, {f[0], 0, f[2]});
         car_at_ = gr::Mat4::from(sim_->model_matrix());
+        steer_input_ = c.steer; // (the steering wheel still turns)
         glide_time_ += seconds;
         if (timer_) timer_->step(glide_time_, p[0], p[2], 0);
         place_parts();

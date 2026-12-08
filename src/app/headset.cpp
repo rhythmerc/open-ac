@@ -12,6 +12,8 @@
 #include "headset_menu.h"
 #include "controller_feel.h"
 #include "vibration.h"
+#include "openac/render/dynamic_resolution.h"
+#include "openac/render/gpu_timer.h"
 #include "openac/render/forward.h"
 #include "openac/render/surface.h"
 #include "openac/render/temporal.h"
@@ -41,6 +43,19 @@ namespace openac::app {
 namespace gr = gt3r::render;
 
 namespace {
+
+// The GPU's clock for the log, where the system lets an app read it (a Quest's); else empty.
+std::string gpu_clock() {
+    long hz = 0;
+#if defined(SDL_PLATFORM_ANDROID)
+    for (const char* path : {"/sys/class/kgsl/kgsl-3d0/gpuclk", "/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq"})
+        if (std::FILE* f = hz > 0 ? nullptr : std::fopen(path, "r")) {
+            if (std::fscanf(f, "%ld", &hz) != 1) hz = 0;
+            std::fclose(f);
+        }
+#endif
+    return hz > 0 ? ", at " + std::to_string(hz / 1000000) + " MHz" : "";
+}
 
 SDL_GPUSampleCount sample_count(int msaa) {
     return msaa >= 8 ? SDL_GPU_SAMPLECOUNT_8 : msaa >= 4 ? SDL_GPU_SAMPLECOUNT_4 : msaa >= 2 ? SDL_GPU_SAMPLECOUNT_2 : SDL_GPU_SAMPLECOUNT_1;
@@ -121,6 +136,8 @@ struct HeadsetScene {
     virtual int steady_edges() const { return 0; }
     // Their reach: texels past the outline for each texel a frame of motion apart.
     virtual float edge_reach() const { return 0.4f; }
+    // The farthest the scenery is moved past the car, motion texels a frame (0: any).
+    virtual float edge_limit() const { return 0; }
     // Temporal antialiasing's settings this frame (none: off); `taa_available`: run() says whether it can be drawn.
     virtual std::optional<render::TemporalOptions> temporal() const { return std::nullopt; }
     bool taa_available = false;
@@ -128,6 +145,11 @@ struct HeadsetScene {
     virtual int msaa() const { return 0; }
     // The eyes drawn at so many times the session's size, a side.
     virtual float render_scale() const { return 1; }
+    // Dynamic resolution, up to that size (render/dynamic_resolution.h); run() says whether it can be had, and the size drawn
+    // now, of the headset's own.
+    virtual bool dynamic_resolution() const { return false; }
+    bool dynamic_available = false;
+    float dynamic_size = 0;
     // The eyes were put somewhere else at once since the last call (the car put back on its place): a camera cut.
     virtual bool cut() { return false; }
     // RmlUi's time on the panel since the last call (its Update and Render, CPU), for the log: "" when none.
@@ -355,12 +377,14 @@ struct DriveScene : HeadsetScene {
     float near_plane() const override { return 0.02f; }
     int steady_edges() const override { return chosen.space_warp_edges ? std::clamp(chosen.space_warp_margin, 1, 8) : 0; }
     float edge_reach() const override { return chosen.space_warp_reach; }
+    float edge_limit() const override { return chosen.space_warp_edges ? chosen.space_warp_limit : 0.0f; }
     std::optional<render::TemporalOptions> temporal() const override {
         if (!chosen.taa) return std::nullopt;
         return render::TemporalOptions{chosen.taa_blend, chosen.taa_clamp, chosen.taa_spread, chosen.taa_bias, chosen.taa_sharp, chosen.taa_car, chosen.taa_mirrors};
     }
     int msaa() const override { return chosen.msaa; }
     float render_scale() const override { return chosen.render_scale; }
+    bool dynamic_resolution() const override { return chosen.dynamic_resolution; }
     // Both grips held turn the controllers like the car's own wheel: `wheel_degrees` lock to lock is the car's full
     // lock, and the wheel in the car turns as far as the hands do.
     // At most the car's own turn (twice its STEER_LOCK): the hands' range is the car's.
@@ -501,6 +525,7 @@ struct DriveScene : HeadsetScene {
         live.space_warp = chosen.space_warp, live.space_warp_running = session.space_warp();
         live.space_warp_edges = chosen.space_warp_edges, live.space_warp_margin = chosen.space_warp_margin;
         live.space_warp_reach = chosen.space_warp_reach;
+        live.space_warp_limit = chosen.space_warp_limit;
         live.taa = chosen.taa, live.taa_blend = chosen.taa_blend, live.taa_clamp = chosen.taa_clamp;
         live.taa_sharp = chosen.taa_sharp, live.taa_available = taa_available;
         live.taa_textures = chosen.taa_bias < 0, live.taa_car = chosen.taa_car, live.taa_mirrors = chosen.taa_mirrors;
@@ -508,6 +533,8 @@ struct DriveScene : HeadsetScene {
         live.render_scale = chosen.render_scale, live.sharpen = chosen.sharpen, live.can_sharpen = session.can_sharpen();
         live.refresh_hz = session.settings().refresh_hz;
         live.refresh_rates = session.refresh_rates();
+        live.dynamic_resolution = chosen.dynamic_resolution;
+        live.dynamic_available = dynamic_available, live.dynamic_size = dynamic_size;
         live.eye_scale = chosen.eye_scale, live.eye_scale_now = eye_scale_now;
         live.eye_width = session.eye(0).width, live.eye_height = session.eye(0).height;
         live.vibration = vibration_settings;
@@ -535,12 +562,13 @@ struct DriveScene : HeadsetScene {
         chosen.mirror_perspective = live.mirror_perspective, chosen.mirror_stereo = live.mirror_stereo;
         chosen.space_warp_edges = live.space_warp_edges, chosen.space_warp_margin = live.space_warp_margin;
         chosen.space_warp_reach = live.space_warp_reach;
+        chosen.space_warp_limit = live.space_warp_limit;
         chosen.taa = live.taa, chosen.taa_blend = live.taa_blend, chosen.taa_clamp = live.taa_clamp;
         chosen.taa_sharp = live.taa_sharp;
         if (live.taa_textures != (chosen.taa_bias < 0)) chosen.taa_bias = live.taa_textures ? -0.5f : 0.0f;
         chosen.taa_car = live.taa_car, chosen.taa_mirrors = live.taa_mirrors;
         chosen.msaa = live.msaa, chosen.mirror_msaa = live.mirror_msaa ? 4 : 1;
-        chosen.render_scale = live.render_scale;
+        chosen.render_scale = live.render_scale, chosen.dynamic_resolution = live.dynamic_resolution;
         chosen.lock_cue = live.lock_cue, chosen.lock_strength = live.lock_strength;
         chosen.steer_push = live.steer_push, chosen.steer_push_strength = live.steer_push_strength;
         chosen.steer_push_hz = live.steer_push_hz;
@@ -658,6 +686,14 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
         scene.taa_available = views == 2 && !foveated && !scene_only && motion_y > 0;
         if (scene.temporal() && !scene.taa_available) std::printf("no temporal antialiasing (foveation or a pass per eye)\n");
         std::unique_ptr<render::TemporalAA> taa;
+        // Dynamic resolution: a part of the eyes' targets drawn (not with foveation, whose maps are the whole image's).
+#ifdef SDL_GPU_RENDER_PASS_AREA
+        scene.dynamic_available = !foveated;
+#endif
+        if (scene.dynamic_resolution() && !scene.dynamic_available) std::printf("no dynamic resolution (foveation, or this build's SDL)\n");
+        render::DynamicResolution dynamic;
+        render::GpuTimer gpu_timer;
+        double last_cpu_ms = 0;
         gr::Mat4 last_seated = scene.world_from_seated();
         if (!fr.valid() || !scene.upload(*gpu) || !depth || (msaa && !color_ms)) {
             std::fprintf(stderr, "the renderer cannot start: %s\n", SDL_GetError());
@@ -676,6 +712,9 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             double update = 0, record = 0, frame = 0, moved = 0; // moved: the scene's time
             double hud = 0, hud_most = 0;                        // the panel: drawn and its 2D drawing submitted
             double triangles = 0, shadow_triangles = 0;          // summed over the frames drawn
+            double gpu = 0, compositor = 0, busy = 0, size = 0;  // the GPU's load as the runtime has it; the eyes' size
+            int loads = 0;
+            std::vector<float> gpu_times; // the frames' own, ms
             int frames = 0, late = 0, drawn = 0;
         } win;
         hud::FrameValues frame_values; // the frame times of the last window, for the debug HUD
@@ -734,6 +773,31 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 win.frame += since, ++win.frames;
                 if (since > interval * (space_warp_ok && session->space_warp() ? 3.0 : 1.5)) ++win.late;
             }
+            // The eyes' size this frame, by the load of those before.
+            const bool dynamic_on = scene.dynamic_available && scene.dynamic_resolution();
+            const gt3r::xr::Session::GpuLoad load = session->gpu_load();
+            if (load.app_ms > 0) win.gpu += load.app_ms, win.compositor += std::max(load.compositor_ms, 0.0), win.busy += std::max(load.busy, 0.0), ++win.loads;
+            const std::vector<render::GpuFrame> gpu_frames_now = gpu_timer.take(device); // those the GPU is done with since
+            for (const render::GpuFrame& f : gpu_frames_now) win.gpu_times.push_back(float(f.ms));
+            float share = 1;
+            const float chosen_size = opt.eye_scale * scene.render_scale();
+            if (!dynamic_on) {
+                dynamic = {};
+            } else if (opt.dynamic_check) {
+                const int step = frame / 8 % 10;
+                share = 1 - 0.05f * float(step < 5 ? step : 10 - step);
+            } else {
+                dynamic.set_most(chosen_size);
+                const double budget = interval * (space_warp_ok && session->space_warp() ? 2.0 : 1.0) * 1000;
+                const float before = dynamic.size();
+                for (const render::GpuFrame& f : gpu_frames_now) dynamic.drawn(f.ms, f.size);
+                share = last_frame ? dynamic.frame(double(began - last_frame) / 1e6, budget, last_cpu_ms) : dynamic.share();
+                if (dynamic.size() != before)
+                    SDL_Log("headset: eyes %.3f to %.3f, %s (the last frame %.1f ms on the GPU; %.0f%% fixed at 1.0)", double(before), double(dynamic.size()),
+                            dynamic.why(), gpu_frames_now.empty() ? -1.0 : gpu_frames_now.back().ms, 100 * dynamic.fixed() / (dynamic.fixed() + 1));
+            }
+            scene.dynamic_size = chosen_size * share;
+            win.size += scene.dynamic_size;
             last_frame = began;
             session->update_input(interval, scene.pointing());
             const bool shooting = !opt.shot.empty() && drawn == opt.shot_frame;
@@ -759,6 +823,9 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             const std::optional<render::TemporalOptions> mirror_temporal = temporal; // (their pictures' size is their own)
             if (temporal) temporal->texture_bias = render::enlarged_bias(temporal->texture_bias, w, size.shown_w);
             session->set_eye_array_size(size.shown_w, size.shown_h);
+            const render::FrameSize part = render::part_of(size, share); // the part of the targets drawn and shown
+            if (temporal) taa->use_part(part);
+            session->set_eye_array_area(dynamic_on ? part.shown_w : 0, dynamic_on ? part.shown_h : 0); // (0: all of it)
             if (shooting && !shot_target) {
                 shot_target = array_texture(device, format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1,
                                             size.shown_w, size.shown_h);
@@ -782,9 +849,10 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 if (taa && !temporal) taa->restart();
                 if (temporal) fr.mark_moving(both, temporal->texture_bias, temporal->moving);
                 else fr.mark_moving_off();
-                const render::Views jittered = temporal ? taa->jittered(both, w, h, *temporal) : both;
+                const render::Views jittered = temporal ? taa->jittered(both, part.w, part.h, *temporal) : both;
                 const Uint64 t0 = SDL_GetTicksNS();
                 SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
+                gpu_timer.time(cmd, scene.dynamic_size);
                 render::ForwardRenderer::Stats stats;
                 fr.draw_shadows(cmd, scene.items(), both, lighting, &stats); // once for both eyes, whichever way they are drawn
                 fr.draw_reflection(cmd, scene.items(), both, lighting, &stats);
@@ -809,6 +877,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
                     dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
                     if (foveated && !shooting) session->use_foveation(cmd);
+                    if (part != size) render::render_part(cmd, part.w, part.h);
                     SDL_GPURenderPass* pass = views == 2 ? SDL_BeginGPURenderPassWithViews(cmd, &ct, 1, &dt, 2)
                                                          : SDL_BeginGPURenderPass(cmd, &ct, 1, &dt);
                     if (!pass) {
@@ -861,9 +930,13 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                         else
                             fr.draw_motion(cmd, pass, scene.items(), both, have_last_views ? last_views : both, gr::Mat4{},
                                            motion_format, warp.depth_format, motion_y);
+                        // (`carried`: scene_only's views are in the seated space, where what the car carries stays put.)
+                        const bool known = scene_only || have_last_views;
                         if (!edges) SDL_EndGPURenderPass(pass);
-                        else if (!fr.end_motion_edges(cmd, pass, warp.motion, warp.depth, margin, margin > 0 ? scene.edge_reach() : 0.0f,
-                                                      scene.near_plane()))
+                        else if (!fr.end_motion_edges(cmd, pass, warp.motion, warp.depth,
+                                                      {margin, margin > 0 ? scene.edge_reach() : 0.0f, scene.near_plane(), known ? scene.edge_limit() : 0.0f,
+                                                       both, scene_only ? both : last_views,
+                                                       scene_only ? gr::Mat4{} : last_seated * gr::inverse(world_from_seated), motion_y}))
                             std::fprintf(stderr, "space warp's steady edges: %s\n", SDL_GetError());
                     } else {
                         std::fprintf(stderr, "space warp's pass: %s\n", SDL_GetError());
@@ -905,7 +978,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 draws = stats.draws, reflection_draws = stats.reflection_draws;
                 win.triangles += double(stats.triangles), win.shadow_triangles += double(stats.shadow_triangles), ++win.drawn;
                 if (shooting) {
-                    if (!write_eyes(device, shot_target, format, size.shown_w, size.shown_h, opt.shot)) {
+                    if (!write_eyes(device, shot_target, format, part.shown_w, part.shown_h, opt.shot)) {
                         std::fprintf(stderr, "the picture cannot be written to %s\n", opt.shot.c_str());
                         status = 1;
                     } else {
@@ -923,6 +996,17 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                               n / win.frame, 1.0 / interval, win.late, win.update / n, win.record / n, draws, reflection_draws, win.triangles / d / 1e6,
                               win.shadow_triangles / d / 1e6, win.moved / win.frame);
                 SDL_Log("headset: %s", line);
+                if (win.loads > 0)
+                    SDL_Log("headset: GPU %.1f ms (compositor %.1f), %.0f%% busy; eyes at %.2f", win.gpu / win.loads, win.compositor / win.loads,
+                            100 * win.busy / win.loads, win.size / n);
+                else if (dynamic_on)
+                    SDL_Log("headset: eyes at %.2f", win.size / n);
+                if (!win.gpu_times.empty()) {
+                    std::vector<float>& t = win.gpu_times;
+                    std::sort(t.begin(), t.end());
+                    SDL_Log("headset: frames on the GPU %.1f ms, a tenth over %.1f, most %.1f (%zu timed)%s", double(t[t.size() / 2]),
+                            double(t[t.size() * 9 / 10]), double(t.back()), t.size(), gpu_clock().c_str());
+                }
                 const std::string ui = scene.ui_timing();
                 SDL_Log("headset: panel %.3f ms a frame (most %.3f)%s%s", win.hud / n, win.hud_most, ui.empty() ? "" : "; ",
                         ui.c_str());
@@ -943,6 +1027,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             SDL_SetRenderTarget(r, nullptr);
             SDL_RenderPresent(r);
             const double panel_ms = double(SDL_GetTicksNS() - panel_start) / 1e6;
+            last_cpu_ms = double(SDL_GetTicksNS() - began) / 1e6;
             win.hud += panel_ms, win.hud_most = std::max(win.hud_most, panel_ms);
             gpu->frame_presented();
             session->end_frame();

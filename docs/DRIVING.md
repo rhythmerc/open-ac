@@ -57,7 +57,8 @@ stick and A also move between and press its controls.
 - At once: the HUD and the debug HUD on or off, each on its own, the mirrors (`--no-mirrors` starts with them off) and how they are drawn
   (Perspective: each its own reflection, the car in it, `--mirror-perspective`; Stereo: for each eye,
   `--mirror-stereo`; either, both or neither), space warp, the upscaling (Native, Quality, Balanced, Performance: how much of the
-  resolution is drawn, `--render-scale`), the motion wheel's turn (`--wheel-degrees`; never more than the car's
+  resolution is drawn, `--render-scale`), dynamic resolution (Dynamic res, `--dynamic-resolution`: the eyes drawn smaller
+  while the frame rate would drop, the resolution chosen the most), the motion wheel's turn (`--wheel-degrees`; never more than the car's
   own, twice its `STEER_LOCK`) and the display's refresh. On Restart: the resolution (`--eye-scale`), which starts the
   headset's session again and reads the drive again. The Quest app writes these into `args.txt` too, when the panel
   closes.

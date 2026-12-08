@@ -31,11 +31,13 @@ struct SceneOptions {
     std::string shot;
     // With shot: space warp's motion vectors of the shot's frame (ForwardRenderer::draw_motion, from the frame before)
     // written as a picture a quarter of its size: each texel's direction its hue, its length in the frame's pixels its
-    // brightness (full at 32; black: nothing drawn).
+    // brightness (full at 32; black: nothing drawn). To a path ending in .f32: each texel's four floats as they are
+    // (normalized device coordinates; w the depth), top row first.
     std::string shot_motion;
     bool motion_edges = false; // those with steady edges (render::ForwardRenderer::begin_motion_edges)
     int motion_margin = 1;     // their margin, texels of the motion picture, at most
     float motion_reach = 0.4f; // texels of it for each texel a frame of motion apart
+    float motion_limit = 12;   // the most texels a frame from what the car carries (ForwardRenderer::MotionEdges; 0: any)
     int shot_frame = 30;
     int shot_count = 1; // above 1: so many frames from shot_frame on, each into shot with "_<frame>" before its ending
     bool taa = false;  // temporal antialiasing (render/temporal.h; not with shot_motion), its settings
@@ -52,6 +54,8 @@ struct SceneOptions {
     std::string sweep; // a text file of free cameras, a line each: name x y z heading pitch (radians; heading 0 looks along
                        // +z, towards +x as it grows): --shot is then the folder their pictures go to, <name>.png
     double throttle = 0, steer = 0; // held inputs, on top of the keys and pad (for checks)
+    double steer_rate = 0;          // and the steering turned on by so much a second
+    float head_yaw = 0;             // in the car: the head turned to the right, degrees (for checks)
     double report = 0;              // > 0: drive this many seconds without a window, printing the car's state
     std::string sound_out;          // with report: the car's sounds, heard from the driver's eyes, into this WAV file
     std::string sound_trace;        // and each event's gain each frame into this CSV file (sound::CarSound::trace)

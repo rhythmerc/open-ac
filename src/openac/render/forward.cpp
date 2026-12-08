@@ -1487,7 +1487,9 @@ bool ForwardRenderer::create_motion_pipelines(SDL_GPUTextureFormat color, SDL_GP
             pi.vertex_input_state.num_vertex_attributes = 2;
             pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
             pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
-            pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+            // As draw() culls: what is not drawn has no motion (the outside of tinted windows, seen from the seat).
+            pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
+            pi.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
             pi.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
             pi.depth_stencil_state.enable_depth_test = true;
             pi.depth_stencil_state.enable_depth_write = true;
@@ -1528,7 +1530,7 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
     world_.clear();
     // Drawn cut out by their pictures' alpha: alpha-tested and blended materials. A blended one without a threshold
     // counts where its alpha is at least kOpaque, or its alpha (or its color times it) differs by kDetail across the texel.
-    constexpr float kOpaque = 0.9f, kDetail = 0.25f;
+    constexpr float kOpaque = 0.6f, kDetail = 0.25f;
     const auto cut_out = [](const gt3r::scene::Primitive& p) { return (p.flags & (gt3r::scene::kAlphaTest | gt3r::scene::kAlphaBlend)) != 0; };
     for (int cutout = 0; cutout < 2; ++cutout) {
         SDL_BindGPUGraphicsPipeline(pass, motion_[cutout]);
@@ -1571,10 +1573,13 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                 for (const gt3r::scene::Primitive& p : mesh.primitives) {
                     if (cut_out(p) != (cutout != 0) || !p.index_count) continue;
                     // Blended: with an alpha threshold of its own, cut out by it (as it is drawn: a windshield's dark band);
-                    // else where its picture is nearly opaque, or has detail within the texel (a head-up display's
-                    // figures, a windshield's dots), not where it is even (glass).
+                    // else where its picture hides more than it shows (an open car's smoked deflector, whose outline would
+                    // bend with the road behind it), or has detail within the texel (a head-up display's figures, a
+                    // windshield's dots), not where it is even and clear (side windows: 0.35 to 0.55).
                     const bool detail = (p.flags & gt3r::scene::kAlphaBlend) && p.alpha_ref < 0;
-                    const float threshold = detail ? kOpaque : p.alpha_ref >= 0 ? p.alpha_ref : 0.5f;
+                    // (A blended one's low threshold is not what hides the world: a windshield's dust at 0.13 passes 0.05.)
+                    const bool blended = (p.flags & gt3r::scene::kAlphaBlend) != 0;
+                    const float threshold = detail ? kOpaque : p.alpha_ref < 0 ? 0.5f : blended ? std::max(p.alpha_ref, 0.5f) : p.alpha_ref;
                     float params[4] = {y_sign, threshold, depth_mark, detail ? kDetail : 0.0f};
                     if (cutout) {
                         const bool textured = p.texture >= 0 && size_t(p.texture) < textures.size() && textures[size_t(p.texture)].texture;
@@ -1718,7 +1723,7 @@ bool ForwardRenderer::create_edge_pipelines() {
 }
 
 bool ForwardRenderer::end_motion_edges(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, SDL_GPUTexture* motion, SDL_GPUTexture* depth,
-                                       int margin, float reach, float near_plane) {
+                                       const MotionEdges& edges) {
     SDL_EndGPURenderPass(pass);
     motion_depth_in_w_ = false;
     if (!create_edge_pipelines()) return false;
@@ -1727,7 +1732,18 @@ bool ForwardRenderer::end_motion_edges(SDL_GPUCommandBuffer* cmd, SDL_GPURenderP
     // reaches only over what is at least kBehind times as far (the road and scenery past a mirror or the dashboard;
     // not the gauges behind a turning steering wheel, whose own detail would be dragged along with it).
     constexpr float kNearField = 3.0f, kBehind = 1.5f;
-    const float params[4] = {kBehind, float(std::clamp(margin, 1, 16)), std::max(reach, 0.0f), near_plane / kNearField};
+    struct {
+        float params[4], limit[4], held[2][16];
+    } u{{kBehind, float(std::clamp(edges.margin, 1, 16)), std::max(edges.reach, 0.0f), edges.near_plane / kNearField},
+        {std::max(edges.limit, 0.0f), edges.y_sign, edges.depth_in_w ? 1.0f : 0.0f, 0},
+        {}};
+    for (int v = 0; v < 2 && edges.limit > 0; ++v) {
+        // About the eye: the world's own coordinates are too large to invert closely.
+        const int from = std::min(v, views - 1);
+        const gr::Mat4 at_eye = gr::translate(edges.views.eye[from]);
+        const gr::Mat4 held = edges.last_views.view_proj[from] * edges.carried * at_eye * gr::inverse(edges.views.view_proj[from] * at_eye);
+        for (int k = 0; k < 16; ++k) u.held[v][k] = held.m[size_t(k)];
+    }
     const auto run = [&](bool across, SDL_GPUTexture* to, SDL_GPUTexture* to_depth) {
         SDL_GPUColorTargetInfo mt[2] = {};
         mt[0].texture = to;
@@ -1754,7 +1770,7 @@ bool ForwardRenderer::end_motion_edges(SDL_GPUCommandBuffer* cmd, SDL_GPURenderP
         const SDL_GPUTextureSamplerBinding tb[3] = {
             {edge_motion_, point_sampler_}, {edge_near_, point_sampler_}, {edge_across_, point_sampler_}};
         SDL_BindGPUFragmentSamplers(out, 0, tb, across ? 1 : 3);
-        SDL_PushGPUFragmentUniformData(cmd, 0, params, sizeof(params));
+        SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof(u));
         SDL_DrawGPUPrimitives(out, 3, 1, 0, 0);
         SDL_EndGPURenderPass(out);
         return true;
