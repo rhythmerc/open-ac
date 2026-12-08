@@ -6,7 +6,8 @@ project.
 
 A flat manager (mods, cars, tracks, sessions; a panel on the Quest) starts the drive, in a headset or on a screen.
 
-Status: the beginning. A viewer of Assetto Corsa models runs; the plan is [docs/PLAN.md](docs/PLAN.md).
+Status: the beginning. The launcher ([docs/LAUNCHER.md](docs/LAUNCHER.md)) starts hot laps; the plan is
+[docs/PLAN.md](docs/PLAN.md).
 
 ## Building
 
@@ -23,6 +24,8 @@ general-purpose layers of [GT3 Revisited](https://github.com/matt-pulsipher/GT3-
 ## Running
 
 ```bash
+build/open-ac                                                     # the launcher: a car, a track, Drive
+build/open-ac --track <assettocorsa>/content/tracks/<track> --car <assettocorsa>/content/cars/<car>  # that drive
 build/open-ac <assettocorsa>/content/cars/<car>                   # the car's model; drag to turn, wheel to zoom
 build/open-ac <assettocorsa>/content/cars/<car> --unpack <folder>  # its data.acd unpacked
 ```

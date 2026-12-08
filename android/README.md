@@ -1,8 +1,20 @@
 # The Meta Quest app
 
-open-ac for Meta Quest 3 (and 2, Pro, 3S): an immersive OpenXR app, arm64, that drives a car of your Assetto Corsa
-install on one of its tracks from the driver's seat (docs/DRIVING.md "In a headset"). It drives what you put in its
-storage; the left controller's menu button opens a panel that chooses among those cars, tracks and weathers.
+open-ac for Meta Quest 3 (and 2, Pro, 3S), arm64: drives a car of your Assetto Corsa install on one of its tracks from
+the driver's seat (docs/DRIVING.md "In a headset"). It drives what you put in its storage. The app's icon opens the
+launcher (docs/LAUNCHER.md), a panel in the headset's home; Drive turns it immersive (OpenXR). In the drive, the left
+controller's menu button opens the settings' panel, whose Launcher button goes back.
+
+## Two activities
+
+A hybrid app, as Meta calls it (Horizon OS 69 or later): `LauncherActivity`, a resizable 2D panel (category
+`com.oculus.intent.category.2D`, 1024 x 640 dp), and `OpenAcActivity`, immersive (`com.oculus.intent.category.VR`).
+- Each has its own process: SDL's Android glue and the native app hold one activity a process. Both run `libmain.so`;
+  the launcher's activity passes it `--launcher`.
+- To the drive: the launcher writes the session into `args.txt`, keeping the headset's settings there, starts the
+  immersive activity and ends.
+- Back: the drive starts the headset's home with the panel as a pending intent in its extra
+  `extra_launch_in_home_pending_intent`, and ends. Closed from the headset's own menu, the drive opens nothing.
 
 ## Building
 
@@ -18,7 +30,7 @@ cd android && ./gradlew assembleDebug
 (`engine/revisited-engine/cmake/Dependencies.cmake`) into `android/third_party/SDL-xr` and applies the engine's
 patches for those builds (multiview render passes among them). That one tree gives both SDL's Java glue and the native
 library. The top-level `CMakeLists.txt` builds the app as `libmain.so` (with `GT3R_XR`), which SDL's activity
-(`org.openac.app.OpenAcActivity`) loads; the Khronos OpenXR loader comes from its Maven package. The native code is
+(`org.openac.app.AppActivity`) loads; the Khronos OpenXR loader comes from its Maven package. The native code is
 built optimized with debug info in debug APKs too. The APK is `app/build/outputs/apk/debug/app-debug.apk`,
 application id `org.openac.app`.
 
@@ -29,7 +41,7 @@ The headset in developer mode, on USB (`adb devices` lists it):
 ```bash
 tools/quest.sh install
 tools/quest.sh push ~/.local/share/Steam/steamapps/common/assettocorsa abarth500 magione
-tools/quest.sh run
+tools/quest.sh launcher
 ```
 
 `push` copies the car's and the track's folders, `system/data/surfaces.ini`, the weathers (`content/weather`) and the
@@ -38,10 +50,11 @@ fonts the cars' readouts use (`content/fonts`), the common sound bank (`content/
 also names each car's events) and the sound levels (`cfg/audio.ini`) to the app's storage (by way of
 `/data/local/tmp`: adb cannot make folders in an app's storage itself),
 `/sdcard/Android/data/org.openac.app/files/assettocorsa/` (the install's own layout). Nothing else reads them, and
-they stay on the headset. Without `args.txt` the app drives the first car on the first track there, by name, with
-pictures at most 2048 pixels a side. The app also starts from the headset's library (Unknown Sources).
+they stay on the headset. The app's icon is in the headset's library (Unknown Sources). Without `args.txt`, a drive
+started without the launcher is the first car on the first track there, by name, with pictures at most 2048 pixels a side.
 
-`tools/quest.sh run <arguments...>` writes them, one a line, to `args.txt` in the app's storage and starts the app:
+`tools/quest.sh run <arguments...>` writes them, one a line, to `args.txt` in the app's storage and starts the drive,
+without the launcher:
 they are the desktop app's (src/app/main.cpp), and a path that does not start with `/` is in the app's storage. For
 example, a pass per eye and no shadows, at 90 Hz:
 
@@ -54,7 +67,7 @@ tools/quest.sh run --xr --track assettocorsa/content/tracks/magione --car assett
 
 ## What it reports
 
-- `open-ac.log` in the app's storage: what the app prints (what it loaded, the eyes' size, the refresh, the passes); `open-ac.prev.log` the run before's.
+- `open-ac.log` in the app's storage: what the app prints (what it loaded, the eyes' size, the refresh, the passes); `open-ac.prev.log` the run before's. The launcher's: `launcher.log`, `launcher.prev.log`.
 - logcat (`SDL` tag), every 5 seconds: `headset: 72 fps (72 Hz), 0 late; update 1.20 ms, record 0.90 ms, 340 draws`:
   the frames shown in the last 5 seconds, those that came more than one and a half intervals after the one before,
   the time the inputs and the physics took a frame, the time recording the GPU's work took, and the draws.

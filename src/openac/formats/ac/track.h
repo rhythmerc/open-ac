@@ -50,6 +50,9 @@ struct TrackPlace {
 };
 // The places in a model (nodes whose names start with "AC_"), in the model's order.
 std::vector<TrackPlace> track_places(const Kn5& model);
+// The places in the model file at `path`, its pictures and meshes passed over unread: quick on a track of hundreds of
+// megabytes. Empty when the file cannot be read as a model.
+std::vector<TrackPlace> read_track_places(const std::string& path);
 
 // A layout's line around the lap (`ai/fast_lane.ai`): points in order, each with its distance along the line from the
 // first (metres). docs/formats/assetto_corsa.md "Tracks".

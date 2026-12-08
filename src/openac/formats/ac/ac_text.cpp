@@ -151,17 +151,45 @@ void append_utf8(std::string& s, unsigned c) {
 
 } // namespace
 
-std::string ui_json_name(std::string_view json) {
-    size_t at = json.find("\"name\"");
-    if (at == std::string_view::npos) return {};
-    at = json.find(':', at + 6);
-    if (at == std::string_view::npos) return {};
-    at = json.find('"', at);
-    if (at == std::string_view::npos) return {};
+static bool is_utf8(std::string_view s) {
+    for (size_t i = 0; i < s.size();) {
+        const unsigned char c = static_cast<unsigned char>(s[i++]);
+        const int more = c < 0x80 ? 0 : c >= 0xC2 && c < 0xE0 ? 1 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xF0 && c < 0xF5 ? 3 : -1;
+        if (more < 0) return false;
+        for (int k = 0; k < more; ++k, ++i)
+            if (i >= s.size() || (static_cast<unsigned char>(s[i]) & 0xC0) != 0x80) return false;
+    }
+    return true;
+}
+
+std::string ui_json_text(std::string_view json, std::string_view key) {
+    // The key: in quotes, with a ':' after it (a value that reads the same has none).
+    const std::string quoted = "\"" + std::string(key) + "\"";
+    const auto space = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    size_t at = 0;
+    for (;; ++at) {
+        at = json.find(quoted, at);
+        if (at == std::string_view::npos) return {};
+        size_t after = at + quoted.size();
+        while (after < json.size() && space(json[after])) ++after;
+        if (after >= json.size() || json[after] != ':') continue;
+        at = after + 1;
+        break;
+    }
+    while (at < json.size() && space(json[at])) ++at;
+    if (at >= json.size()) return {};
     std::string out;
+    bool closed = false;
+    if (json[at] != '"') { // a number (or true, null: no text)
+        while (at < json.size() && (std::isdigit(static_cast<unsigned char>(json[at])) || json[at] == '.' || json[at] == '-')) out += json[at++];
+        return out;
+    }
     for (size_t i = at + 1; i < json.size(); ++i) {
         const char c = json[i];
-        if (c == '"') return out;
+        if (c == '"') {
+            closed = true;
+            break;
+        }
         if (c != '\\' || i + 1 >= json.size()) {
             if (c != '\n' && c != '\r' && c != '\t') out += c;
             continue;
@@ -177,7 +205,14 @@ std::string ui_json_name(std::string_view json) {
             out += e; // \" \\ \/
         }
     }
-    return {}; // no closing quote
+    if (!closed) return {};
+    if (!is_utf8(out)) {
+        std::string wide;
+        for (const char c : out) append_utf8(wide, static_cast<unsigned char>(c));
+        out = std::move(wide);
+    }
+    const size_t first = out.find_first_not_of(' ');
+    return first == std::string::npos ? std::string() : out.substr(first, out.find_last_not_of(' ') - first + 1);
 }
 
 } // namespace openac::ac

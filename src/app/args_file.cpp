@@ -1,0 +1,160 @@
+#include "args_file.h"
+
+#include "drive.h"
+#include "headset.h"
+
+#include "openac/base/user_data.h"
+
+#include "base/file.h"
+
+#include <algorithm>
+#include <cstdio>
+
+namespace openac::app {
+
+namespace {
+
+using Lines = std::vector<std::string>;
+
+// `lines` without the arguments of these names: `valued` each with its value after it, `flags` alone.
+Lines without(const Lines& lines, const Lines& valued, const Lines& flags) {
+    auto in = [](const Lines& names, const std::string& l) { return std::find(names.begin(), names.end(), l) != names.end(); };
+    Lines out;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        if (in(valued, lines[i])) ++i; // and its value
+        else if (!in(flags, lines[i])) out.push_back(lines[i]);
+    }
+    return out;
+}
+
+} // namespace
+
+std::vector<std::string> read_lines(const std::string& path) {
+    Lines lines;
+    const auto text = gt3r::read_host_file(path);
+    if (!text) return lines;
+    std::string line;
+    for (const gt3r::u8 c : *text) {
+        if (c != '\n' && c != '\r') {
+            line += char(c);
+            continue;
+        }
+        if (!line.empty()) lines.push_back(line);
+        line.clear();
+    }
+    if (!line.empty()) lines.push_back(line);
+    return lines;
+}
+
+std::string args_file() { return user_data_folder() + "/args.txt"; }
+
+std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
+    Lines valued = {"--track", "--layout", "--car", "--skin", "--weather", "--time", "--sun-angle", "--lighting"};
+    if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
+    Lines out = without(lines, valued, {});
+    auto add = [&](const char* key, const std::string& value) {
+        if (!value.empty()) out.push_back(key), out.push_back(value);
+    };
+    add("--track", d.track), add("--layout", d.layout), add("--car", d.car), add("--skin", d.skin), add("--weather", d.weather);
+    if (place) add("--place", d.place);
+    char angle[32];
+    std::snprintf(angle, sizeof angle, "%g", double(d.sun_angle));
+    add("--sun-angle", angle);
+    if (d.linear_lighting) add("--lighting", "linear");
+    return out;
+}
+
+std::vector<std::string> with_headset(const std::vector<std::string>& lines, const HeadsetOptions& h) {
+    Lines out = without(
+        lines,
+        {"--refresh", "--eye-scale", "--wheel-degrees", "--warp-margin", "--warp-reach", "--taa-blend", "--taa-clamp", "--taa-bias",
+         "--render-scale", "--sharpening", "--msaa", "--mirror-msaa", "--lock-strength", "--lock-warning", "--steer-push",
+         "--steer-push-hz", "--other-hand", "--lockup-cue", "--spin-cue", "--slide-cue", "--bump-cue", "--surface-cue", "--hit-cue",
+         "--scrape-cue"},
+        {"--space-warp", "--no-hud", "--no-debug-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo", "--warp-edges",
+         "--taa", "--taa-soft", "--taa-car", "--no-mirror-taa", "--no-lock-cue", "--no-steer-push", "--no-tire-cues",
+         "--no-road-feel", "--no-impacts"});
+    auto add = [&](const char* key, const std::string& value) {
+        if (!value.empty()) out.push_back(key), out.push_back(value);
+    };
+    add("--refresh", std::to_string(h.refresh_hz));
+    char scale[32];
+    std::snprintf(scale, sizeof scale, "%g", double(h.eye_scale));
+    add("--eye-scale", scale);
+    add("--wheel-degrees", std::to_string(h.wheel_degrees));
+    if (h.space_warp) out.push_back("--space-warp");
+    if (!h.hud) out.push_back("--no-hud");
+    if (!h.debug_hud) out.push_back("--no-debug-hud");
+    if (!h.mirrors) out.push_back("--no-mirrors");
+    if (h.mirror_perspective) out.push_back("--mirror-perspective");
+    if (h.mirror_stereo) out.push_back("--mirror-stereo");
+    if (h.space_warp_edges) out.push_back("--warp-edges");
+    add("--warp-margin", std::to_string(h.space_warp_margin));
+    char reach[32];
+    std::snprintf(reach, sizeof reach, "%g", double(h.space_warp_reach));
+    add("--warp-reach", reach);
+    if (h.taa) out.push_back("--taa");
+    if (!h.taa_sharp) out.push_back("--taa-soft");
+    std::snprintf(reach, sizeof reach, "%g", double(h.taa_blend));
+    add("--taa-blend", reach);
+    std::snprintf(reach, sizeof reach, "%g", double(h.taa_clamp));
+    add("--taa-clamp", reach);
+    std::snprintf(reach, sizeof reach, "%g", double(h.taa_bias));
+    add("--taa-bias", reach);
+    std::snprintf(reach, sizeof reach, "%g", double(h.render_scale));
+    add("--render-scale", reach);
+    add("--sharpening", h.sharpen ? "1" : "0");
+    if (h.taa_car) out.push_back("--taa-car");
+    if (!h.taa_mirrors) out.push_back("--no-mirror-taa");
+    add("--msaa", std::to_string(h.msaa));
+    add("--mirror-msaa", std::to_string(h.mirror_msaa));
+    if (!h.lock_cue) out.push_back("--no-lock-cue");
+    char lock[32];
+    std::snprintf(lock, sizeof lock, "%g", double(h.lock_strength));
+    add("--lock-strength", lock);
+    if (!h.steer_push) out.push_back("--no-steer-push");
+    std::snprintf(lock, sizeof lock, "%g", double(h.steer_push_strength));
+    add("--steer-push", lock);
+    std::snprintf(lock, sizeof lock, "%g", double(h.steer_push_hz));
+    add("--steer-push-hz", lock);
+    std::snprintf(lock, sizeof lock, "%g", double(h.other_hand));
+    add("--other-hand", lock);
+    if (!h.tire_cues) out.push_back("--no-tire-cues");
+    std::snprintf(lock, sizeof lock, "%g", double(h.lockup_cue));
+    add("--lockup-cue", lock);
+    std::snprintf(lock, sizeof lock, "%g", double(h.spin_cue));
+    add("--spin-cue", lock);
+    std::snprintf(lock, sizeof lock, "%g", double(h.slide_cue));
+    add("--slide-cue", lock);
+    if (!h.road_feel) out.push_back("--no-road-feel");
+    std::snprintf(lock, sizeof lock, "%g", double(h.bump_cue));
+    add("--bump-cue", lock);
+    std::snprintf(lock, sizeof lock, "%g", double(h.surface_cue));
+    add("--surface-cue", lock);
+    if (!h.impacts) out.push_back("--no-impacts");
+    std::snprintf(lock, sizeof lock, "%g", double(h.hit_cue));
+    add("--hit-cue", lock);
+    std::snprintf(lock, sizeof lock, "%g", double(h.scrape_cue));
+    add("--scrape-cue", lock);
+    return out;
+}
+
+std::vector<std::string> saved_args() {
+    if (gt3r::host_path_exists(args_file())) return read_lines(args_file());
+    return {"--xr", "--max-picture", "2048"};
+}
+
+bool save_args(const std::vector<std::string>& lines) {
+    std::string text;
+    for (const std::string& l : lines) text += l + "\n";
+    // A new file put in its place: args.txt pushed over adb is the shell's, not to be written by the app, but the
+    // folder is.
+    const std::string file = args_file(), fresh = file + ".new";
+    if (gt3r::write_host_file(fresh, gt3r::ByteSpan(reinterpret_cast<const gt3r::u8*>(text.data()), text.size())) &&
+        std::rename(fresh.c_str(), file.c_str()) == 0)
+        return true;
+    std::fprintf(stderr, "%s cannot be written\n", file.c_str());
+    return false;
+}
+
+} // namespace openac::app

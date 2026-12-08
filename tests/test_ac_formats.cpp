@@ -6,6 +6,7 @@
 #include "openac/formats/ac/ac_text.h"
 #include "openac/formats/ac/acd.h"
 #include "openac/formats/ac/kn5.h"
+#include "base/file.h"
 #include "openac/formats/ac/instruments.h"
 #include "openac/formats/ac/kn5_model.h"
 #include "openac/formats/ac/kn5_simplify.h"
@@ -241,6 +242,33 @@ TEST(ac_pictures) {
     o.u8_(0xD3), o.u8_(0x11), o.u8_(0x00), o.u8_(0xFF);
     const ac::Picture la = ac::decode_picture(o.b);
     CHECK(la.width == 2 && la.height == 1 && la.rgba[0] == 0x11D3D3D3u && la.rgba[1] == 0xFF000000u);
+}
+
+TEST(ac_track_places_alone) {
+    // A track: its places under moved nodes, after pictures, materials and meshes to pass over.
+    Out o;
+    o.raw({'s', 'c', '6', '9', '6', '9'});
+    o.u32_(6), o.u32_(0);
+    o.u32_(1), o.u32_(1), o.str("road.dds"), o.u32_(u32(dxt1(0xFFFF).size())), o.raw(dxt1(0xFFFF));
+    o.u32_(1), o.str("road"), o.str("ksPerPixel"), o.u8_(0), o.u8_(0), o.u32_(0);
+    o.u32_(1), o.str("ksDiffuse");
+    for (int k = 0; k < 10; ++k) o.f32(0.4f);
+    o.u32_(1), o.str("txDiffuse"), o.u32_(0), o.str("road.dds");
+    transform_node(o, "track", 3, 1, 0, 0);
+    mesh_node(o, "1ROAD", 0, {{{0, 0, 0}, {1, 0, 0}, {0, 0, 1}}});
+    transform_node(o, "AC_START_0", 0, 10, 0, 5);
+    transform_node(o, "places", 1, 0, 2, 0);
+    transform_node(o, "AC_PIT_0", 0, -3, 0, 7);
+    const std::string file = (gt3r::test::temp_dir("track-places") / "t.kn5").string();
+    gt3r::write_host_file(file, o.b);
+    const auto all = ac::track_places(ac::Kn5::parse(o.b)), alone = ac::read_track_places(file);
+    CHECK(all.size() == 2 && alone.size() == 2);
+    for (size_t i = 0; i < all.size() && i < alone.size(); ++i) CHECK(all[i].name == alone[i].name && all[i].matrix == alone[i].matrix);
+    CHECK(alone.size() == 2 && alone[1].position()[0] == -2 && alone[1].position()[1] == 2 && alone[1].position()[2] == 7);
+    CHECK(ac::read_track_places(file + ".none").empty());
+    o.b.resize(o.b.size() - 40);
+    gt3r::write_host_file(file, o.b);
+    CHECK(ac::read_track_places(file).empty());
 }
 
 TEST(ac_model) {

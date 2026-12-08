@@ -1,0 +1,128 @@
+<rml>
+<head>
+<title>open-ac</title>
+<link type="text/rcss" href="../hud/theme/openac-theme.rcss"/>
+<link type="text/rcss" href="launcher.rcss"/>
+</head>
+<body data-model="launcher">
+
+<header data-if="!headset &amp;&amp; screen != 'starting'">
+	<div class="brand">open-ac</div>
+	<button class="link" data-if="screen != 'folder'" data-event-click="go('folder')">Content folder</button>
+</header>
+
+<main id="car" data-if="screen == 'car'">
+	<section class="stage">
+		<h1 data-class-long="car_letters &gt; 22" data-class-longer="car_letters &gt; 34">{{car_name}}</h1>
+		<div class="figures">
+			<div class="hero" data-if="car_bhp != ''">{{car_bhp}}</div>
+			<div class="unit"><div class="unit-name" data-if="car_bhp != ''">BHP</div><div class="quiet">{{car_line}}</div></div>
+		</div>
+		<picture class="booth" ratio="2" screen="#141b27" data-attr-src="car_picture"/>
+		<div class="skins" data-if="skins.size > 0">
+			<p class="quiet">Skin <span class="strong">{{skin_name}}</span></p>
+			<div class="row-scroll"><button class="swatch" data-for="k : skins" data-class-on="k.id == skin_id" data-event-click="pick_skin(k.id)"><picture data-attr-src="k.picture"/></button></div>
+		</div>
+	</section>
+	<section class="shelf">
+		<div class="filters">
+			<input class="search" type="text" data-value="car_query" data-attr-placeholder="car_hint"/>
+			<div class="segments" data-if="kinds.size > 1"><button data-for="k : kinds" data-class-on="k.id == kind" data-event-click="pick_kind(k.id)">{{k.name}}</button></div>
+			<select data-if="brands.size > 2" data-value="brand"><option data-for="b : brands" data-attr-value="b.id">{{b.name}}</option></select>
+		</div>
+		<div class="list" id="cars">
+			<div class="cell" data-for="c : cars"><button class="card" data-class-on="c.id == car_id" data-event-click="pick_car(c.id)">
+				<picture class="booth" ratio="2" screen="#141b27" data-attr-src="c.picture"/>
+				<div class="tick"><div class="check"/></div>
+				<div class="words"><p class="item">{{c.name}}</p><p class="small">{{c.meta}}</p></div>
+			</button></div>
+			<p class="none" data-if="cars.size == 0">No car matches. Clear the search or pick another brand.</p>
+		</div>
+	</section>
+</main>
+
+<main id="track" data-if="screen == 'track'">
+	<section class="stage">
+		<h1 data-class-long="track_letters &gt; 22" data-class-longer="track_letters &gt; 34">{{track_name}}</h1>
+		<div class="figures">
+			<div class="hero" data-if="track_km != ''">{{track_km}}</div>
+			<div class="unit"><div class="unit-name" data-if="track_km != ''">KM</div><div class="quiet">{{track_line}}</div></div>
+		</div>
+		<div class="view">
+			<picture class="photo" data-attr-src="track_picture"/>
+			<div class="dim"/>
+			<picture class="outline" fit="contain" data-attr-src="track_outline"/>
+		</div>
+		<div class="layouts" data-if="layouts.size > 1">
+			<p class="quiet">Layout</p>
+			<div class="chips"><button class="chip" data-for="l : layouts" data-class-on="l.id == layout_id" data-event-click="pick_layout(l.id)">{{l.name}}</button></div>
+		</div>
+	</section>
+	<section class="shelf">
+		<div class="filters">
+			<input class="search" type="text" data-value="track_query" data-attr-placeholder="track_hint"/>
+			<select data-if="countries.size > 2" data-value="country"><option data-for="c : countries" data-attr-value="c.id">{{c.name}}</option></select>
+		</div>
+		<div class="list" id="tracks">
+			<div class="cell" data-for="k : tracks"><button class="card" data-class-on="k.id == track_id" data-event-click="pick_track(k.id)">
+				<picture class="photo" ratio="2" data-attr-src="k.picture"/>
+				<div class="tick"><div class="check"/></div>
+				<div class="words side"><div class="grow"><p class="item">{{k.name}}</p><p class="small">{{k.meta}}</p></div><picture class="glyph" fit="contain" data-attr-src="k.outline"/></div>
+			</button></div>
+			<p class="none" data-if="tracks.size == 0">No track matches. Clear the search or pick another country.</p>
+		</div>
+	</section>
+</main>
+
+<main id="mode" data-if="screen == 'mode'">
+	<section class="stage">
+		<div><h1>Hot lap</h1><p class="lead">Alone on the track, against the clock.</p></div>
+		<div data-if="weathers.size > 0">
+			<h2>Weather</h2>
+			<div class="chips"><button class="chip" data-for="w : weathers" data-class-on="w.id == weather_id" data-event-click="pick_weather(w.id)">{{w.name}}</button></div>
+		</div>
+		<div>
+			<h2>Time of day</h2>
+			<div class="time"><div class="clock">{{clock}}</div><input type="range" min="480" max="1080" step="15" data-value="time"/></div>
+		</div>
+	</section>
+	<section class="shelf panel">
+		<h2 class="large">Start from</h2>
+		<start-map id="start-map"/>
+		<div class="starts"><button class="start" data-for="s : starts" data-class-on="s.id == start_id" data-event-click="pick_start(s.id)"><p class="item">{{s.name}}</p><p class="small">{{s.note}}</p></button></div>
+	</section>
+</main>
+
+<main id="folder" data-if="screen == 'folder'">
+	<h1 class="big" data-if="!headset">Where is Assetto Corsa?</h1>
+	<p class="lead" data-if="!headset">open-ac drives the cars and tracks you already own. Pick the folder the game is installed in. Nothing in it is changed.</p>
+	<div class="path" data-if="!headset">
+		<input type="text" data-value="folder"/>
+		<button class="outlined" data-event-click="choose_folder">Choose a folder</button>
+	</div>
+	<div class="use" data-if="!headset">
+		<button class="primary" data-class-off="!folder_usable" data-event-click="use_folder">Use this folder</button>
+		<p>{{folder_found}}</p>
+	</div>
+	<h1 class="big" data-if="headset">No cars or tracks yet</h1>
+	<p class="lead" data-if="headset">open-ac drives the cars and tracks you already own. Copy them here from your PC: the steps are in android/README.md.</p>
+</main>
+
+<main id="starting" data-if="screen == 'starting'">
+	<div><h1 class="huge" data-class-long="track_letters &gt; 22">{{track_name}}</h1><p class="lead">{{session_line}}</p></div>
+	<picture class="booth" ratio="2" screen="#141b27" data-attr-src="car_picture"/>
+	<div class="wait">
+		<div class="grow"><div class="meter"><div class="meter-fill" data-style-width="progress_share"/></div><p class="quiet">{{progress_line}}</p></div>
+		<button class="outlined" data-event-click="cancel">Cancel</button>
+	</div>
+</main>
+
+<div class="notice" data-if="notice != '' &amp;&amp; screen != 'starting'">{{notice}}</div>
+
+<footer data-if="screen == 'car' || screen == 'track' || screen == 'mode'">
+	<nav><button class="station" data-for="s : stations" data-class-on="s.id == screen" data-event-click="go(s.id)"><p class="small">{{s.label}}</p><p class="value">{{s.value}}</p><p class="small">{{s.sub}}</p></button></nav>
+	<button class="drive" data-event-click="drive"><p>Drive</p></button>
+</footer>
+
+</body>
+</rml>

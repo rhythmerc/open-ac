@@ -373,6 +373,21 @@ along the line from the first point (metres), u32 its number. Then u32 the point
   has the same points' layout.
 - Used for `--place <metres>`: the car on the line that far along, facing along it.
 
+## Pictures and texts for choosing
+
+✔ Checked on the whole install (178 cars, 2,164 skins, 21 tracks of 45 layouts). What the launcher shows
+(`src/openac/launcher/library.h`):
+
+- `cars/<car>/ui/ui_car.json`: `name`, `brand`, `class` (`street` 103, `race` 75), `specs` with `bhp` and `weight` as
+  text: "160bhp", "350+bhp", "500hp", "1,495kg", "--kg" (not said).
+- `cars/<car>/skins/<skin>/`: `preview.jpg` (the car in that skin on near-black; 1020x574 or so, 44 at 1920x1080),
+  `livery.png` (its colors, 48 to 128 pixels) and `ui_skin.json` (`skinname`, often empty). Every stock skin has the two
+  pictures.
+- `tracks/<track>/ui[/<layout>]/`: `ui_track.json` (`name`, `country`, `length` in metres, in one file "3.602" km,
+  `pitboxes`), `preview.png` (355x200) and `outline.png` (white on clear, 365x192; not always turned as the track's
+  coordinates are). A layout's `name` is the track's and its own: "Brands Hatch - Indy", "Red Bull Ring GP".
+- Not all of these files are JSON: some have line breaks inside strings, some a byte order mark, some are Latin-1.
+
 ## Weather
 
 ✔ Checked on the install's seven weathers (`content/weather/<name>`: `1_heavy_fog` .. `7_heavy_clouds`). Each folder

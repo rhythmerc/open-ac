@@ -1,0 +1,60 @@
+# The launcher
+
+Where a session is chosen: the car, the track and the mode, then Drive. On a PC a window; on the Quest a panel in the
+headset's home, which the app's icon opens. The look is Showroom's night theme (docs/DESIGN.md).
+
+## Screens
+
+- **Car**: the chosen car's name, power, weight and picture, its skins; beside it every car of the install, found by
+  name, class and brand.
+- **Track**: the chosen track's name, length and picture with its outline over it, its layouts; beside it every track,
+  found by name and country.
+- **Mode**: the weather, the time of day (8:00 to 18:00, as the game has it) and the mode's own settings on the right.
+  Hot lap is the only mode so far; its setting is where the car starts: the hot lap's start (a run-up to the line), the
+  first pit box or the first grid place, shown on the layout's line. A track without one of the places does not offer it.
+  A second mode (races, with a grid to fill) adds the switch between them above the mode's name.
+- **The session's bar**, always below: the three choices so far, each opening its screen, and Drive.
+- **Content folder** (PC): where Assetto Corsa is installed. Found by itself in Steam's libraries; asked for when it is not.
+
+The choice is kept in `session.json` in the player's folder (openac/base/user_data.h) between runs.
+
+## Starting the drive
+
+| | PC | Quest |
+|---|---|---|
+| The drive is | this program again, with the session's arguments and `--launched` | the immersive activity, described by `args.txt` |
+| While it starts | the launcher shows how far it is, and Cancel | the system's own loading screen (a panel cannot stay beside it) |
+| While it runs | the launcher's window is hidden | the launcher is not running |
+| Back | close the drive's window, or Esc | Launcher, in the panel the left menu button opens |
+| It fails | the launcher says why | the launcher opens again and says so; `open-ac.log` has why |
+
+Its own process keeps a drive's memory and failures out of the launcher, and on Android SDL runs one activity a process.
+A drive tells the launcher its stage on standard output (src/app/launched.h).
+
+## Without it
+
+- A drive named on the command line starts straight away: `open-ac --track <folder> --car <folder> ...`.
+- On the Quest, `tools/quest.sh run [arguments]` starts the drive's activity itself. `tools/quest.sh launcher` opens
+  the launcher.
+- `open-ac [arguments]` with nothing to open is the launcher, and gives the arguments to every drive it starts:
+  `open-ac --xr` drives in a headset.
+- A picture of a screen, for a check: `xvfb-run -a build/open-ac --launcher --shot out.png --screen track`
+  (`car`, `track`, `mode`, `folder`, `starting`; `--panel` as the Quest has it; `--size 1280x800`; `--click x,y` clicks there first, to open a drop-down).
+
+## How it is made
+
+- `src/openac/launcher`: the library (cars, tracks, weathers from the content folder) and the session.
+- `src/openac/ui/launcher_view.h`, `assets/launcher`: the screens, an RmlUi document bound to a data model.
+- `<picture>` (ui/picture_element.h) shows the game's pictures: read, cropped and scaled on threads of their own when
+  they come into view. The cars' previews are on near-black; they are screened over the card's color, so the car stands
+  on the card.
+- `<start-map>` (ui/start_map.h) draws the layout's AI line and the car's place. The places are read from the track's
+  models with everything else in them passed over (`ac::read_track_places`).
+- The headset's pointer is a finger that is never still: pulling the trigger turns the hand. A press holds the list
+  still, and stays a press, until the pointer is 32 dp from where it went down (about 2 degrees; 64 dp in the first
+  0.2 s); then the list scrolls from there without a jump. The thumbstick scrolls what is pointed at. On a PC's
+  touchscreen: 12 and 24 dp. The slider and the scroll bars follow at once.
+- `src/app/launcher.h`: the window and the drive's process. The screens are drawn at twice the window's size a side and
+  halved, for smooth edges, and only when something changed.
+- On the Quest: `LauncherActivity` (the panel, in the process `:launcher`) and `OpenAcActivity` (the drive). Back to the
+  panel goes through the headset's home, which opens the panel it is handed (android/README.md).

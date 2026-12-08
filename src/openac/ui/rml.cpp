@@ -289,6 +289,31 @@ void System::JoinPath(Rml::String& out, const Rml::String& document, const Rml::
     out = normal_path(cut == std::string::npos ? path : doc.substr(0, cut) + "/" + path);
 }
 
+void System::SetMouseCursor(const Rml::String& name) {
+    if (!window) return;
+    SDL_Cursor* c = SDL_CreateSystemCursor(name == "pointer" ? SDL_SYSTEM_CURSOR_POINTER : name == "text" ? SDL_SYSTEM_CURSOR_TEXT : SDL_SYSTEM_CURSOR_DEFAULT);
+    if (!c) return;
+    SDL_SetCursor(c);
+    if (cursor_) SDL_DestroyCursor(cursor_);
+    cursor_ = c;
+}
+
+void System::SetClipboardText(const Rml::String& text) { SDL_SetClipboardText(text.c_str()); }
+
+void System::GetClipboardText(Rml::String& text) {
+    char* t = SDL_GetClipboardText();
+    text = t ? t : "";
+    SDL_free(t);
+}
+
+void System::ActivateKeyboard(Rml::Vector2f, float) {
+    if (window && !SDL_TextInputActive(window)) SDL_StartTextInput(window);
+}
+
+void System::DeactivateKeyboard() {
+    if (window) SDL_StopTextInput(window);
+}
+
 // ---- RmlUi for the process
 
 namespace {
@@ -307,6 +332,7 @@ Started& started() {
 } // namespace
 
 Files& files() { return started().files; }
+void set_window(SDL_Window* window) { started().system.window = window; }
 
 bool start() {
     Started& s = started();
@@ -325,8 +351,9 @@ bool start() {
         int weight;
     };
     static const Face faces[] = {{"fonts/ArchivoHUD-Light.ttf", "Archivo HUD", 300}, {"fonts/ArchivoHUD-SemiBold.ttf", "Archivo HUD", 600},
-                                 {"fonts/ArchivoHUD-ExtraBold.ttf", "Archivo HUD", 800}, {"fonts/InterHUD-Regular.ttf", "Inter HUD", 400},
-                                 {"fonts/InterHUD-Medium.ttf", "Inter HUD", 500}, {"fonts/InterHUD-Bold.ttf", "Inter HUD", 700}};
+                                 {"fonts/ArchivoHUD-ExtraBold.ttf", "Archivo HUD", 800}, {"fonts/ArchivoItem-SemiBold.ttf", "Archivo Item", 600},
+                                 {"fonts/InterHUD-Regular.ttf", "Inter HUD", 400}, {"fonts/InterHUD-Medium.ttf", "Inter HUD", 500},
+                                 {"fonts/InterHUD-SemiBold.ttf", "Inter HUD", 600}, {"fonts/InterHUD-Bold.ttf", "Inter HUD", 700}};
     bool fonts = true;
     for (const Face& f : faces)
         fonts &= Rml::LoadFontFace(asset(f.file), f.family, Rml::Style::FontStyle::Normal, Rml::Style::FontWeight(f.weight),

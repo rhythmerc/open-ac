@@ -27,5 +27,7 @@
   `cd android && ./gradlew assembleDebug`; `tools/quest.sh install | push | run | log` over adb. On the desktop VR
   build the same drive runs with `--track <track> --car <car> --xr`.
 - **Shaders**: GLSL in `src/openac/render/shaders`, compiled into committed headers by its `compile_shaders.py`.
+- **Launcher** (docs/LAUNCHER.md): `open-ac` alone; `--track`/`--car` (and `tools/quest.sh run`) skip it. A picture:
+  `xvfb-run -a build/open-ac --launcher --shot out.png --screen car|track|mode|folder|starting [--panel]`.
 - **Run for a check**: `xvfb-run -a build/open-ac <car folder> --shot out.png --shot-frame 30`, then look at the picture.
 - The repository is public.

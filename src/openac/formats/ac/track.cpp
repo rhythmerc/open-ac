@@ -8,6 +8,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <fstream>
 
 namespace openac::ac {
 
@@ -100,6 +101,93 @@ std::vector<TrackPlace> track_places(const Kn5& model) {
         out.push_back({n.name, model.world(int(i))});
     }
     return out;
+}
+
+namespace {
+
+// A model file walked from its start, what is not wanted passed over (the layout: kn5.cpp).
+class ModelWalk {
+public:
+    explicit ModelWalk(const std::string& path) : f_(path, std::ios::binary) {}
+    std::vector<TrackPlace> places() {
+        char magic[6] = {};
+        read(magic, 6);
+        if (std::memcmp(magic, "sc6969", 6) != 0) throw FormatError("not a model");
+        const u32 version = u32_();
+        if (version < 5 || version > 6) throw FormatError("a version not read");
+        if (version > 5) u32_();
+        for (u32 n = u32_(); n > 0; --n) u32_(), str(), skip(u32_()); // pictures
+        for (u32 n = u32_(); n > 0; --n) {                            // materials
+            str(), str(), skip(6);
+            for (u32 v = u32_(); v > 0; --v) str(), skip(40);
+            for (u32 t = u32_(); t > 0; --t) str(), skip(4), str();
+        }
+        node({1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}, 0);
+        return std::move(out_);
+    }
+
+private:
+    using Matrix = std::array<float, 16>;
+    void read(void* to, size_t n) {
+        if (!f_.read(static_cast<char*>(to), std::streamsize(n))) throw FormatError("cut short");
+    }
+    void skip(u64 n) {
+        if (n > 0 && !f_.seekg(std::streamoff(n), std::ios::cur)) throw FormatError("cut short");
+    }
+    u32 u32_() {
+        u8 b[4];
+        read(b, 4);
+        return u32(b[0]) | u32(b[1]) << 8 | u32(b[2]) << 16 | u32(b[3]) << 24;
+    }
+    std::string str() {
+        const u32 n = u32_();
+        if (n > 4096) throw FormatError("a name too long");
+        std::string s(n, 0);
+        read(s.data(), n);
+        return s;
+    }
+    void node(const Matrix& parent, int depth) {
+        if (depth > 256) throw FormatError("nodes nested too deep");
+        const u32 kind = u32_();
+        if (kind < 1 || kind > 3) throw FormatError("no such node");
+        const std::string name = str();
+        const u32 children = u32_();
+        skip(1);
+        Matrix world = parent;
+        if (kind == Kn5::Node::Transform) {
+            Matrix m;
+            for (float& f : m) {
+                const u32 v = u32_();
+                std::memcpy(&f, &v, 4);
+            }
+            world = {}; // m x parent (row vectors)
+            for (size_t i = 0; i < 4; ++i)
+                for (size_t j = 0; j < 4; ++j)
+                    for (size_t k = 0; k < 4; ++k) world[i * 4 + j] += m[i * 4 + k] * parent[k * 4 + j];
+        } else {
+            const bool mesh = kind == Kn5::Node::Mesh;
+            skip(3);
+            if (!mesh)
+                for (u32 b = u32_(); b > 0; --b) str(), skip(64);
+            skip(u64(u32_()) * (mesh ? 44 : 76)); // vertices
+            skip(u64(u32_()) * 2);                // triangles
+            skip(mesh ? 33 : 16);
+        }
+        if (name.compare(0, 3, "AC_") == 0) out_.push_back({name, world});
+        for (u32 c = 0; c < children; ++c) node(world, depth + 1);
+    }
+    std::ifstream f_;
+    std::vector<TrackPlace> out_;
+};
+
+} // namespace
+
+std::vector<TrackPlace> read_track_places(const std::string& path) {
+    try {
+        return ModelWalk(path).places();
+    } catch (const FormatError&) {
+        return {};
+    }
 }
 
 std::optional<AiLine> parse_ai_line(const gt3r::Bytes& bytes) {

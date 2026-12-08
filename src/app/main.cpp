@@ -1,5 +1,10 @@
-// open-ac: for now a viewer of Assetto Corsa models.
+// open-ac: the launcher, the drive, and tools for looking at Assetto Corsa's files.
 //
+//   open-ac [--content <assettocorsa folder>]            the launcher (launcher.h): a car, a track and the session
+//                                                        chosen, then driven; its other arguments go to every drive
+//                                                        (open-ac --xr: they drive in a headset). Also --launcher
+//   open-ac --launcher --shot <out.png> [--screen car | track | mode | folder | starting] [--size 1280x800] [--panel] [--click x,y]
+//                                                        a picture of it, its window not shown (--panel: as on the Quest)
 //   open-ac <model.kn5 | car folder>                     the model, turning; drag to orbit, wheel to zoom
 //   open-ac <car folder> --unpack <out folder>           the car's data.acd unpacked into a folder
 //   open-ac <model.kn5 | car folder> --nodes             the model's node tree, printed
@@ -84,9 +89,13 @@
 #include "openac/sim/car_spec.h"
 #include "openac/sound/car_sound.h"
 
+#include "android_app.h"
+#include "args_file.h"
 #include "drive.h"
 #include "headset.h"
 #include "headset_menu.h"
+#include "launched.h"
+#include "launcher.h"
 #include "scene_view.h"
 #include "sound_from.h"
 
@@ -159,181 +168,6 @@ int unpack(const std::string& folder, const std::string& out) {
 }
 
 } // namespace
-
-#if defined(SDL_PLATFORM_ANDROID)
-// The Quest app (android/README.md) has no command line: its arguments are args.txt's lines in the app's storage
-// (/sdcard/Android/data/org.openac.app/files; a path there may be written from that folder), else the drive in the headset of the first car on the first track (by
-// name) under assettocorsa/ there. `--env NAME=VALUE` there sets an environment variable. What it prints goes to
-// open-ac.log there (the run before's to open-ac.prev.log).
-std::vector<std::string> android_arguments() {
-    const char* ext = SDL_GetAndroidExternalStoragePath();
-    const std::string dir = ext ? ext : ".";
-    std::rename((dir + "/open-ac.log").c_str(), (dir + "/open-ac.prev.log").c_str()); // the last run's kept
-    std::freopen((dir + "/open-ac.log").c_str(), "w", stdout);
-    std::freopen((dir + "/open-ac.log").c_str(), "a", stderr);
-    std::setvbuf(stdout, nullptr, _IOLBF, 0);
-    std::setvbuf(stderr, nullptr, _IONBF, 0);
-    std::vector<std::string> args{"open-ac"};
-    if (const auto text = gt3r::read_host_file(dir + "/args.txt")) {
-        std::string line;
-        for (const gt3r::u8 c : *text) {
-            if (c == '\n' || c == '\r') {
-                if (!line.empty()) args.push_back(line);
-                line.clear();
-            } else {
-                line += char(c);
-            }
-        }
-        if (!line.empty()) args.push_back(line);
-        // `--env NAME=VALUE`: an environment variable, set before anything reads it (the engine's diagnostics).
-        for (size_t i = 1; i + 1 < args.size();) {
-            const size_t eq = args[i + 1].find('=');
-            if (args[i] != "--env" || eq == std::string::npos) {
-                ++i;
-                continue;
-            }
-            const std::string name = args[i + 1].substr(0, eq), value = args[i + 1].substr(eq + 1);
-            SDL_SetEnvironmentVariable(SDL_GetEnvironment(), name.c_str(), value.c_str(), true); // (what SDL_getenv reads)
-            setenv(name.c_str(), value.c_str(), 1);
-            args.erase(args.begin() + long(i), args.begin() + long(i) + 2);
-        }
-        // A path that is not absolute is in the app's storage.
-        for (std::string& a : args)
-            if (!a.empty() && a[0] != '-' && a[0] != '/' && gt3r::host_path_exists(dir + "/" + a)) a = dir + "/" + a;
-        std::printf("arguments from %s/args.txt\n", dir.c_str());
-        return args;
-    }
-    auto first = [](const std::string& folder) {
-        std::vector<std::string> names;
-        for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(folder))
-            if (e.dir) names.push_back(e.name);
-        std::sort(names.begin(), names.end());
-        return names.empty() ? std::string() : folder + "/" + names.front();
-    };
-    const std::string root = dir + "/assettocorsa/content";
-    const std::string car = first(root + "/cars"), track = first(root + "/tracks");
-    if (car.empty() || track.empty()) {
-        std::fprintf(stderr, "no car or no track under %s (android/README.md)\n", root.c_str());
-        return {};
-    }
-    return {"open-ac", "--xr", "--track", track, "--car", car, "--max-picture", "2048"};
-}
-
-// The drive and settings the headset's settings panel left, into args.txt for the next start: its lines but those that
-// choose them (each with its value), then the chosen ones.
-static void remember_drive(const openac::app::DriveOptions& d, const openac::app::HeadsetOptions& h) {
-    const char* ext = SDL_GetAndroidExternalStoragePath();
-    const std::string file = std::string(ext ? ext : ".") + "/args.txt";
-    std::vector<std::string> lines;
-    if (const auto text = gt3r::read_host_file(file)) {
-        std::string line;
-        for (const gt3r::u8 c : *text) {
-            if (c == '\n' || c == '\r') {
-                if (!line.empty()) lines.push_back(line);
-                line.clear();
-            } else {
-                line += char(c);
-            }
-        }
-        if (!line.empty()) lines.push_back(line);
-    } else {
-        lines = {"--xr", "--max-picture", "2048"};
-    }
-    static const char* const valued[] = {"--track",   "--layout", "--car",     "--skin",   "--weather",       "--time",
-                                         "--sun-angle", "--lighting", "--refresh", "--eye-scale", "--wheel-degrees",
-                                         "--warp-margin", "--warp-reach", "--taa-blend", "--taa-clamp", "--taa-bias", "--render-scale", "--sharpening", "--msaa", "--mirror-msaa", "--lock-strength", "--lock-warning",
-                                         "--steer-push", "--steer-push-hz", "--other-hand", "--lockup-cue",
-                                         "--spin-cue", "--slide-cue", "--bump-cue", "--surface-cue", "--hit-cue",
-                                         "--scrape-cue"};
-    static const char* const flags[] = {"--space-warp", "--no-hud", "--no-debug-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo",
-                                        "--warp-edges", "--taa", "--taa-soft", "--taa-car", "--no-mirror-taa", "--no-lock-cue", "--no-steer-push", "--no-tire-cues",
-                                        "--no-road-feel", "--no-impacts"};
-    std::vector<std::string> out;
-    for (size_t i = 0; i < lines.size(); ++i) {
-        if (std::find(std::begin(valued), std::end(valued), lines[i]) != std::end(valued)) {
-            ++i; // and its value
-            continue;
-        }
-        if (std::find(std::begin(flags), std::end(flags), lines[i]) != std::end(flags)) continue;
-        out.push_back(lines[i]);
-    }
-    auto add = [&](const char* key, const std::string& value) {
-        if (!value.empty()) out.push_back(key), out.push_back(value);
-    };
-    add("--track", d.track), add("--layout", d.layout), add("--car", d.car), add("--skin", d.skin), add("--weather", d.weather);
-    char angle[32];
-    std::snprintf(angle, sizeof angle, "%g", double(d.sun_angle));
-    add("--sun-angle", angle);
-    if (d.linear_lighting) add("--lighting", "linear");
-    add("--refresh", std::to_string(h.refresh_hz));
-    char scale[32];
-    std::snprintf(scale, sizeof scale, "%g", double(h.eye_scale));
-    add("--eye-scale", scale);
-    add("--wheel-degrees", std::to_string(h.wheel_degrees));
-    if (h.space_warp) out.push_back("--space-warp");
-    if (!h.hud) out.push_back("--no-hud");
-    if (!h.debug_hud) out.push_back("--no-debug-hud");
-    if (!h.mirrors) out.push_back("--no-mirrors");
-    if (h.mirror_perspective) out.push_back("--mirror-perspective");
-    if (h.mirror_stereo) out.push_back("--mirror-stereo");
-    if (h.space_warp_edges) out.push_back("--warp-edges");
-    add("--warp-margin", std::to_string(h.space_warp_margin));
-    char reach[32];
-    std::snprintf(reach, sizeof reach, "%g", double(h.space_warp_reach));
-    add("--warp-reach", reach);
-    if (h.taa) out.push_back("--taa");
-    if (!h.taa_sharp) out.push_back("--taa-soft");
-    std::snprintf(reach, sizeof reach, "%g", double(h.taa_blend));
-    add("--taa-blend", reach);
-    std::snprintf(reach, sizeof reach, "%g", double(h.taa_clamp));
-    add("--taa-clamp", reach);
-    std::snprintf(reach, sizeof reach, "%g", double(h.taa_bias));
-    add("--taa-bias", reach);
-    std::snprintf(reach, sizeof reach, "%g", double(h.render_scale));
-    add("--render-scale", reach);
-    add("--sharpening", h.sharpen ? "1" : "0");
-    if (h.taa_car) out.push_back("--taa-car");
-    if (!h.taa_mirrors) out.push_back("--no-mirror-taa");
-    add("--msaa", std::to_string(h.msaa));
-    add("--mirror-msaa", std::to_string(h.mirror_msaa));
-    if (!h.lock_cue) out.push_back("--no-lock-cue");
-    char lock[32];
-    std::snprintf(lock, sizeof lock, "%g", double(h.lock_strength));
-    add("--lock-strength", lock);
-    if (!h.steer_push) out.push_back("--no-steer-push");
-    std::snprintf(lock, sizeof lock, "%g", double(h.steer_push_strength));
-    add("--steer-push", lock);
-    std::snprintf(lock, sizeof lock, "%g", double(h.steer_push_hz));
-    add("--steer-push-hz", lock);
-    std::snprintf(lock, sizeof lock, "%g", double(h.other_hand));
-    add("--other-hand", lock);
-    if (!h.tire_cues) out.push_back("--no-tire-cues");
-    std::snprintf(lock, sizeof lock, "%g", double(h.lockup_cue));
-    add("--lockup-cue", lock);
-    std::snprintf(lock, sizeof lock, "%g", double(h.spin_cue));
-    add("--spin-cue", lock);
-    std::snprintf(lock, sizeof lock, "%g", double(h.slide_cue));
-    add("--slide-cue", lock);
-    if (!h.road_feel) out.push_back("--no-road-feel");
-    std::snprintf(lock, sizeof lock, "%g", double(h.bump_cue));
-    add("--bump-cue", lock);
-    std::snprintf(lock, sizeof lock, "%g", double(h.surface_cue));
-    add("--surface-cue", lock);
-    if (!h.impacts) out.push_back("--no-impacts");
-    std::snprintf(lock, sizeof lock, "%g", double(h.hit_cue));
-    add("--hit-cue", lock);
-    std::snprintf(lock, sizeof lock, "%g", double(h.scrape_cue));
-    add("--scrape-cue", lock);
-    std::string text;
-    for (const std::string& l : out) text += l + "\n";
-    // A new file put in its place: args.txt pushed over adb is the shell's, not to be written by the app, but the
-    // folder is.
-    const std::string fresh = file + ".new";
-    if (!gt3r::write_host_file(fresh, gt3r::ByteSpan(reinterpret_cast<const gt3r::u8*>(text.data()), text.size())) ||
-        std::rename(fresh.c_str(), file.c_str()) != 0)
-        std::fprintf(stderr, "%s cannot be written\n", file.c_str());
-}
-#endif
 
 // --menu-shot: the headset's settings panel, open on the drive's choices, over grey into a PNG (the canvas's size).
 static int menu_shot(const openac::app::DriveOptions& d, const std::string& out) {
@@ -518,10 +352,16 @@ static int list_bank(const std::string& path, const std::string& values) {
     return 0;
 }
 
+static const char* const kUsage =
+    "open-ac                                       the launcher: choose a car and a track, then drive\n"
+    "open-ac --track <folder> --car <folder>       that drive, without the launcher (--xr: in a headset)\n"
+    "open-ac <model.kn5 | car folder>              the model\n"
+    "The rest: src/app/main.cpp\n";
+
 int main(int argc, char** argv) {
     gt3r::set_app_identity({"open-ac", OPENAC_VERSION, "open-ac"});
 #if defined(SDL_PLATFORM_ANDROID)
-    const std::vector<std::string> android_args = android_arguments();
+    const std::vector<std::string> android_args = openac::app::android_arguments({argv + 1, argv + argc});
     if (android_args.empty()) return 1;
     std::vector<char*> android_argv;
     for (const std::string& a : android_args) android_argv.push_back(const_cast<char*>(a.c_str()));
@@ -531,7 +371,8 @@ int main(int argc, char** argv) {
 #endif
     std::string path, shot, unpack_to, menu_shot_out;
     int shot_frame = 60;
-    bool xr = false, nodes = false;
+    bool xr = false, nodes = false, to_launcher = false, sized = false;
+    openac::app::LauncherOptions launcher;
     std::string bank_path, bank_values, sweep_car, sweep_out;
     openac::app::SoundFromOptions from;
     float sweep_top = 0, hold_rpm = 0, hold_throttle = 0;
@@ -545,7 +386,14 @@ int main(int argc, char** argv) {
     };
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
-        if (a == "--xr") xr = true;
+        const int first = i;
+        if (a == "--launcher") to_launcher = true;
+        else if (a == "--content" && i + 1 < argc) launcher.folder = argv[++i];
+        else if (a == "--screen" && i + 1 < argc) launcher.screen = argv[++i];
+        else if (a == "--panel") launcher.headset = true;
+        else if (a == "--click" && i + 1 < argc) std::sscanf(argv[++i], "%d,%d", &launcher.click_x, &launcher.click_y);
+        else if (a == "--launched") openac::app::set_launched(true);
+        else if (a == "--xr") xr = true;
         else if (a == "--track" && i + 1 < argc) scene.track = argv[++i];
         else if (a == "--layout" && i + 1 < argc) scene.layout = argv[++i];
         else if (a == "--car" && i + 1 < argc) scene.car = argv[++i];
@@ -572,7 +420,7 @@ int main(int argc, char** argv) {
         else if (a == "--look" && i + 1 < argc) scene.look_at = vec3(argv[++i]);
         else if (a == "--views" && i + 1 < argc) headset.views = std::atoi(argv[++i]);
         else if (a == "--msaa" && i + 1 < argc) scene.msaa = headset.msaa = std::atoi(argv[++i]);
-        else if (a == "--size" && i + 1 < argc) std::sscanf(argv[++i], "%dx%d", &scene.width, &scene.height);
+        else if (a == "--size" && i + 1 < argc) sized = std::sscanf(argv[++i], "%dx%d", &scene.width, &scene.height) == 2;
         else if (a == "--taa") scene.taa = headset.taa = true;
         else if (a == "--taa-car") scene.taa_car = headset.taa_car = true;
         else if (a == "--no-mirror-taa") scene.taa_mirrors = headset.taa_mirrors = false;
@@ -648,7 +496,19 @@ int main(int argc, char** argv) {
         else if (a == "--eye-scale" && i + 1 < argc) headset.eye_scale = float(std::atof(argv[++i]));
         else if (a == "--wheel-degrees" && i + 1 < argc) headset.wheel_degrees = std::clamp(std::atoi(argv[++i]), 90, 900);
         else if (a == "--max-picture" && i + 1 < argc) max_picture = std::atoi(argv[++i]);
-        else if (path.empty()) path = a;
+        else if (a == "--help" || a == "-h") {
+            std::printf("%s", kUsage);
+            return 0;
+        } else if (path.empty()) path = a;
+        // The launcher's own arguments aside, what it is given goes to every drive it starts.
+        if (a != "--launcher" && a != "--content" && a != "--screen" && a != "--panel" && a != "--click") launcher.drive.insert(launcher.drive.end(), argv + first, argv + i + 1);
+    }
+    // Nothing to open: the launcher.
+    const bool nothing = path.empty() && scene.track.empty() && scene.car.empty() && bank_path.empty() && from.telemetry.empty() && sweep_car.empty();
+    if (to_launcher || nothing) {
+        launcher.program = argv[0], launcher.shot = shot;
+        if (!shot.empty() && sized) launcher.width = scene.width, launcher.height = scene.height;
+        return openac::app::run_launcher(launcher);
     }
     if (!scene.track.empty()) {
         scene.shot = shot;
@@ -661,15 +521,40 @@ int main(int argc, char** argv) {
         d.max_picture = max_picture;
         if (!menu_shot_out.empty()) return menu_shot(d, menu_shot_out);
         if (!xr) return openac::app::run_scene(scene);
-        std::unique_ptr<openac::app::Drive> drive = openac::app::Drive::load(d);
+        openac::app::tell_launcher("reading");
+        std::unique_ptr<openac::app::Drive> drive;
+        try {
+            drive = openac::app::Drive::load(d);
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "the drive cannot be read: %s\n", e.what());
+        }
+#if defined(SDL_PLATFORM_ANDROID)
+        // The launcher again, to say why (its own process is gone).
+        const auto back = [](const std::string& why) {
+            if (!openac::app::launched()) return;
+            openac::app::leave_drive_error(why);
+            openac::app::open_launcher_activity();
+        };
+        if (!drive) back("The drive did not start: its car or track cannot be read (open-ac.log says why).");
+#endif
         if (!drive) return 1;
+        openac::app::tell_launcher("starting");
         headset.shot = shot;
         headset.shot_frame = shot_frame;
         headset.throttle = scene.throttle, headset.steer = scene.steer;
 #if defined(SDL_PLATFORM_ANDROID)
-        headset.remember = remember_drive;
+        headset.remember = [](const openac::app::DriveOptions& to, const openac::app::HeadsetOptions& h) {
+            openac::app::save_args(openac::app::with_headset(openac::app::with_drive(openac::app::saved_args(), to, false), h));
+        };
 #endif
-        return openac::app::run_headset_drive(std::move(drive), d, headset);
+        bool left = false;
+        headset.leave = [&left] { left = true; };
+        const int status = openac::app::run_headset_drive(std::move(drive), d, headset);
+#if defined(SDL_PLATFORM_ANDROID)
+        if (status != 0) back("The drive did not start in the headset (open-ac.log says why).");
+        else if (left) openac::app::open_launcher_activity();
+#endif
+        return status;
     }
     if (!bank_path.empty()) return list_bank(bank_path, bank_values);
     if (!from.telemetry.empty()) {
@@ -678,7 +563,7 @@ int main(int argc, char** argv) {
     }
     if (!sweep_car.empty()) return sound_sweep(sweep_car, sweep_out, sweep_top, hold_rpm, hold_throttle);
     if (path.empty()) {
-        std::fprintf(stderr, "usage: open-ac <model.kn5 | car folder> [--unpack <out>] [--shot <png> --shot-frame <n>]\n");
+        std::fprintf(stderr, "%s", kUsage);
         return 2;
     }
     if (!unpack_to.empty()) return unpack(path, unpack_to);

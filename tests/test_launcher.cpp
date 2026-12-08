@@ -1,0 +1,292 @@
+// The launcher's library and session (openac/launcher), on small content folders made here.
+
+#include "test_framework.h"
+
+#include "openac/formats/ac/ac_text.h"
+#include "openac/formats/ac/picture.h"
+#include "openac/launcher/library.h"
+#include "openac/launcher/session.h"
+#include "openac/ui/launcher_view.h"
+#include "openac/ui/pictures.h"
+
+#include "formats/png_writer.h"
+
+#include <SDL3/SDL.h>
+
+#include <filesystem>
+#include <fstream>
+
+using namespace openac;
+using namespace openac::launcher;
+
+namespace {
+
+void put(const std::filesystem::path& file, const std::string& text) {
+    std::filesystem::create_directories(file.parent_path());
+    std::ofstream(file, std::ios::binary) << text;
+}
+
+// Two cars (and an empty folder), a track of one layout and a track of two, two weathers.
+std::string small_content(const std::string& name) {
+    const std::filesystem::path c = gt3r::test::temp_dir(name) / "game" / "content";
+    put(c / "cars/zeta/zeta.kn5", "");
+    put(c / "cars/zeta/ui/ui_car.json",
+        "\xEF\xBB\xBF{ \"name\" : \"Alpha Z\",\n \"brand\": \"Alpha\", \"description\": \"two\nlines, \\\"class\\\"\", \"class\":\"race\",\n"
+        "\"specs\": {\"bhp\": \"350+bhp\", \"torque\": \"--Nm\", \"weight\": \"1,495kg\"}}");
+    put(c / "cars/zeta/skins/00_white/ui_skin.json", "{\"skinname\": \"\"}");
+    put(c / "cars/zeta/skins/01_racing_blue/ui_skin.json", "{\"skinname\": \"Le Mans\"}");
+    put(c / "cars/bare/bare.kn5", "");
+    std::filesystem::create_directories(c / "cars/empty");
+    put(c / "tracks/one/one.kn5", "");
+    put(c / "tracks/one/data/surfaces.ini", "");
+    put(c / "tracks/one/ui/ui_track.json", "{\"name\": \"One\", \"length\": \"3.602\", \"pitboxes\": \"18\", \"country\": \"U.S.A.\"}");
+    put(c / "tracks/two/two.kn5", "");
+    for (const char* l : {"gp", "indy"}) {
+        put(c / "tracks/two" / l / "data/surfaces.ini", "");
+        put(c / "tracks/two/ui" / l / "ui_track.json",
+            std::string("{\"name\": \"B\xFChl Ring - ") + (l[0] == 'g' ? "GP" : "Indy") + "\", \"length\": 3908, \"country\": \"Germany\"}");
+    }
+    put(c / "weather/1_fog/weather.ini", "[LAUNCHER]\nNAME=Fog\n");
+    put(c / "weather/3_clear/weather.ini", "[FOG]\nBLEND=1\n");
+    return c.string();
+}
+
+} // namespace
+
+TEST(launcher_ui_texts) {
+    CHECK(ac::ui_json_text("{\"a\": \"name\", \"name\": \" x \"}", "name") == "x"); // the key, not a value like it
+    CHECK(ac::ui_json_text("{\"length\": 3908}", "length") == "3908");
+    CHECK(ac::ui_json_text("{\"name\": \"B\xFChl\"}", "name") == "B\xC3\xBChl"); // Latin-1
+    CHECK(ac::ui_json_text("{\"name\": \"B\xC3\xBChl\"}", "name") == "B\xC3\xBChl");
+    CHECK(ac::ui_json_text("{\"name\": \"cut", "name").empty());
+    CHECK(ac::ui_json_text("{\"name\": null}", "name").empty());
+}
+
+TEST(launcher_library) {
+    const Library lib = read_library(small_content("launcher-library"));
+    CHECK(lib.cars.size() == 2); // the empty folder left out
+    CHECK(lib.cars[0].name == "Alpha Z" && lib.cars[0].id == "zeta" && lib.cars[0].brand == "Alpha" && lib.cars[0].kind == "Race");
+    CHECK(lib.cars[0].bhp == 350 && lib.cars[0].weight == 1495);
+    CHECK(lib.cars[0].picture == lib.car_folder("zeta") + "/skins/00_white/preview.jpg");
+    CHECK(lib.cars[1].name == "bare" && lib.cars[1].bhp == 0 && lib.cars[1].picture.empty());
+    const std::vector<Skin> skins = car_skins(lib.car_folder("zeta"));
+    CHECK(skins.size() == 2 && skins[0].name == "White" && skins[1].name == "Le Mans" && skins[1].id == "01_racing_blue");
+
+    CHECK(lib.tracks.size() == 2);
+    const Track* one = lib.track("one");
+    CHECK(one && one->name == "One" && one->country == "USA" && one->layouts.size() == 1);
+    CHECK(one && one->layouts[0].id.empty() && one->layouts[0].name.empty() && one->layouts[0].length == 3602 && one->layouts[0].boxes == 18);
+    const Track* two = lib.track("two");
+    CHECK(two && two->name == "B\xC3\xBChl Ring" && two->layouts.size() == 2);
+    CHECK(two && two->layouts[0].name == "GP" && two->layouts[1].name == "Indy" && two->layouts[0].length == 3908);
+    CHECK(lib.weathers.size() == 2 && lib.weathers[0].name == "Fog" && lib.weathers[1].name == "Clear");
+}
+
+TEST(launcher_track_names) {
+    const auto shared = [](std::vector<std::string> n) { return shared_name(n); };
+    CHECK(shared({"Brands Hatch - GP", "Brands Hatch - Indy"}) == "Brands Hatch");
+    CHECK(shared({"Drag 1000m", "Drag 200m"}) == "Drag"); // whole words
+    CHECK(shared({"Ring - GP", "Ring - GP (GT)", "Ring - Sprint"}) == "Ring");
+    CHECK(shared({"ground (hill_05)", "ground (hill_10)"}) == "ground");
+    CHECK(shared({"Highlands Drift", "Highlands"}) == "Highlands");
+    CHECK(shared({"North", "South"}) == "North");
+    CHECK(shared({"One - GP"}) == "One - GP");
+    CHECK(layout_name("Ring - GP (GT)", "Ring") == "GP (GT)");
+    CHECK(layout_name("ground (hill_05)", "ground") == "hill_05");
+    CHECK(layout_name("Highlands", "Highlands") == "Highlands");
+    CHECK(layout_name("South", "North") == "South");
+}
+
+TEST(launcher_content_folder) {
+    const std::string c = small_content("launcher-folder"), game = std::filesystem::path(c).parent_path().string();
+    CHECK(content_folder(game) == c);
+    CHECK(content_folder(game + "/") == c);
+    CHECK(content_folder(c) == c);
+    CHECK(content_folder(c + "/cars").empty());
+    CHECK(content_folder("").empty());
+    int cars = 0, tracks = 0;
+    count_content(c, cars, tracks);
+    CHECK(cars == 2 && tracks == 2);
+    const auto libs = steam_libraries("\"libraryfolders\"\n{\n\"0\"\n{\n\"path\"\t\t\"/home/x/Steam\"\n}\n\"1\"\n{\n\"path\"\t\"D:\\\\Games\"\n}\n}");
+    CHECK(libs.size() == 2 && libs[0] == "/home/x/Steam" && libs[1] == "D:\\Games");
+}
+
+TEST(launcher_session) {
+    const Library lib = read_library(small_content("launcher-session"));
+    Session s;
+    s.car = "gone", s.skin = "gone", s.track = "two", s.layout = "gone", s.weather = "gone", s.time = 1300, s.start = "?";
+    settle(s, lib);
+    CHECK(s.car == "zeta" && s.skin == "00_white" && s.track == "two" && s.layout == "gp");
+    CHECK(s.weather == "3_clear" && s.time == Session::kLatest && s.start == "hotlap");
+    s.folder = "/a \"b\"", s.time = 615, s.start = "pits", s.layout = "indy";
+    const std::string file = (gt3r::test::temp_dir("launcher-session-file") / "session.json").string();
+    CHECK(write_session(file, s));
+    Session r = read_session(file);
+    settle(r, lib);
+    CHECK(r.folder == s.folder && r.car == s.car && r.skin == s.skin && r.track == s.track && r.layout == "indy");
+    CHECK(r.time == 615 && clock(r.time) == "10:15" && r.start == "pits" && start_place(r.start) == "AC_PIT_0");
+    CHECK(read_session(file + ".none").weather == "3_clear");
+    Session none;
+    settle(none, Library{}); // nothing to choose from
+    CHECK(none.car.empty() && none.track.empty() && none.weather.empty());
+}
+
+TEST(launcher_picture_fitting) {
+    // 4 x 2, its left half red and its right half clear.
+    ac::Picture p;
+    p.width = 4, p.height = 2;
+    for (int i = 0; i < 8; ++i) p.rgba.push_back(i % 4 < 2 ? 0xFF0000FFu : 0x0000FF00u);
+    ui::PictureWanted w;
+    w.width = 2, w.height = 2;
+    ui::Pixels c = ui::fit_picture(p, w); // covered: the middle 2 x 2
+    CHECK(c.width == 2 && c.height == 2 && c.rgba[0] == 255 && c.rgba[3] == 255 && c.rgba[4] == 0 && c.rgba[5] == 0 && c.rgba[7] == 0);
+    w.cover = false;
+    c = ui::fit_picture(p, w); // inside: all of it, 2 x 1
+    CHECK(c.width == 2 && c.height == 1 && c.rgba[0] == 255 && c.rgba[7] == 0);
+    w.cover = true, w.width = 80, w.height = 40;
+    c = ui::fit_picture(p, w); // never larger than the file
+    CHECK(c.width == 4 && c.height == 2);
+    w.screen = true, w.ground = {20, 27, 39};
+    c = ui::fit_picture(p, w); // the ground where it is clear, opaque
+    CHECK(c.rgba[12] == 20 && c.rgba[13] == 27 && c.rgba[14] == 39 && c.rgba[15] == 255 && c.rgba[0] == 255);
+
+    const auto dir = gt3r::test::temp_dir("launcher-pictures");
+    put(dir / "bad.png", "not a picture");
+    const std::vector<gt3r::u8> png = gt3r::encode_png(4, 2, p.rgba);
+    put(dir / "good.png", std::string(png.begin(), png.end()));
+    ui::Pictures pictures;
+    for (const char* name : {"good.png", "bad.png", "none.png"}) {
+        ui::PictureWanted want;
+        want.path = (dir / name).string(), want.width = 4, want.height = 2;
+        std::shared_ptr<const ui::Pixels> got;
+        for (int i = 0; i < 2000 && !got; ++i)
+            if (got = pictures.get(want); !got) SDL_Delay(1);
+        CHECK(got && (got->width == 4) == (std::string(name) == "good.png"));
+    }
+    CHECK(!pictures.reading() && pictures.arrivals() == 3);
+}
+
+namespace {
+
+// The view at 1280 x 800, used as a player would: points are the window's.
+struct Used {
+    SDL_Surface* target = SDL_CreateSurface(1280, 800, SDL_PIXELFORMAT_ABGR8888);
+    SDL_Renderer* r = SDL_CreateSoftwareRenderer(target);
+    std::unique_ptr<ui::LauncherView> view;
+    int drives = 0;
+    std::string folder;
+
+    explicit Used(const std::string& content) {
+        ui::LauncherView::Actions a;
+        a.drive = [this] { ++drives; };
+        a.use_folder = [this](const std::string& f) { folder = f; };
+        view = ui::LauncherView::create(r, 1280, 800, 1, false, a);
+        if (view) view->set_library(read_library(content), {}), settle();
+    }
+    ~Used() {
+        view.reset();
+        SDL_DestroyRenderer(r);
+        SDL_DestroySurface(target);
+    }
+    void settle() {
+        for (int i = 0; i < 3 || (view->reading() && i < 2000); ++i) {
+            view->update(), view->render();
+            if (i > 2) SDL_Delay(1);
+        }
+    }
+    void click(float x, float y) {
+        for (const Uint32 type : {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
+            SDL_Event e{};
+            e.type = type, e.button.button = SDL_BUTTON_LEFT, e.button.x = x, e.button.y = y;
+            view->event(e, 1);
+        }
+        settle();
+    }
+    void finger(Uint32 type, float x, float y, int ms = 0) {
+        SDL_Event e{};
+        e.tfinger.timestamp = Uint64(ms) * 1'000'000;
+        e.type = type, e.tfinger.fingerID = 1, e.tfinger.x = x / 1280, e.tfinger.y = y / 800;
+        view->event(e, 1);
+        view->update();
+    }
+    void type(const char* text) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_TEXT_INPUT, e.text.text = text;
+        view->event(e, 1);
+        settle();
+    }
+};
+
+} // namespace
+
+TEST(launcher_used) {
+    Used u(small_content("launcher-used"));
+    CHECK(u.view != nullptr);
+    if (!u.view) return;
+    const Session& s = u.view->session();
+    CHECK(u.view->screen() == ui::LauncherView::Screen::Car && s.car == "zeta" && s.skin == "00_white");
+    u.click(118, 630); // the second skin, under the picture (no car is shown: no figures above)
+    u.click(900, 260); // the second card
+    CHECK(s.car == "bare" && s.skin.empty());
+    u.click(680, 260); // the first again
+    CHECK(s.car == "zeta" && s.skin == "00_white");
+    u.click(680, 104), u.type("bare"); // the search: one card left, the first
+    u.click(680, 260);
+    CHECK(s.car == "bare");
+    u.click(520, 725); // the session's bar: Track
+    CHECK(u.view->screen() == ui::LauncherView::Screen::Track && s.track == "two");
+    // From one part of a card to the next (y 260: its words' top edge) is still the card.
+    u.finger(SDL_EVENT_FINGER_DOWN, 900, 260), u.finger(SDL_EVENT_FINGER_UP, 901, 261);
+    u.settle();
+    CHECK(s.track == "one" && s.layout.empty());
+    u.click(850, 725); // Mode
+    CHECK(u.view->screen() == ui::LauncherView::Screen::Mode);
+    u.click(520, 394); // the time's slider, near its end
+    CHECK(s.time > 17 * 60 && s.time <= Session::kLatest && s.time % Session::kStep == 0);
+    u.click(1135, 725); // Drive
+    CHECK(u.drives == 1);
+    u.view->set_notice("Why not");
+    u.click(1190, 36); // Content folder
+    CHECK(u.view->screen() == ui::LauncherView::Screen::Folder);
+    u.view->set_folder("/nowhere"), u.settle();
+    for (float y = 400; y < 700; y += 20) u.click(130, y);
+    CHECK(u.folder.empty()); // nothing to use there
+    const std::string other = small_content("launcher-used-other");
+    u.view->set_folder(std::filesystem::path(other).parent_path().string()), u.settle();
+    for (float y = 400; y < 700; y += 20) u.click(130, y);
+    CHECK(u.folder == other);
+    u.view->set_library({}, {}), u.settle(); // nothing to drive: where is it?
+    CHECK(u.view->screen() == ui::LauncherView::Screen::Folder);
+}
+
+// The headset's pointer is a finger that is never quite still.
+TEST(launcher_press_or_scroll) {
+    const std::string content = small_content("launcher-press");
+    for (int i = 10; i < 50; ++i) {
+        const std::string id = "car" + std::to_string(i);
+        put(std::filesystem::path(content) / "cars" / id / (id + ".kn5"), "");
+    }
+    Used u(content);
+    if (!u.view) return;
+    const Session& s = u.view->session();
+    const auto press = [&](std::vector<SDL_FPoint> to, int step) {
+        int ms = 1000;
+        u.finger(SDL_EVENT_FINGER_DOWN, to.front().x, to.front().y, ms);
+        for (const SDL_FPoint& p : to) u.finger(SDL_EVENT_FINGER_MOTION, p.x, p.y, ms += step);
+        u.finger(SDL_EVENT_FINGER_UP, to.back().x, to.back().y, ms + step);
+        u.settle();
+    };
+    press({{900, 260}}, 20);
+    const std::string there = s.car;
+    press({{680, 260}}, 20);
+    const std::string first = s.car;
+    CHECK(there != first);
+    press({{900, 260}, {903, 280}, {898, 268}}, 40); // a jolt as the trigger is pulled
+    CHECK(s.car == there);
+    press({{680, 260}}, 20);
+    CHECK(s.car == first); // and the list has not moved
+    press({{900, 560}, {900, 520}, {900, 400}, {900, 220}}, 100); // a scroll chooses nothing
+    CHECK(s.car == first);
+    press({{680, 260}}, 20);
+    CHECK(s.car != first); // another row is there now
+}

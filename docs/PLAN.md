@@ -31,7 +31,8 @@ Two parts, one app:
   a pointer and touch as much as a mouse. On a Quest it is a **panel** in the headset's home (a 2D Android window,
   the app's launcher); on a PC, the app's window.
 - **The drive**: the immersive part, started from the manager with the session it set up. On a Quest the app turns
-  immersive (OpenXR) and back to the panel when the session ends; on a PC the same window, flat or in a headset.
+  immersive (OpenXR) and back to the panel when the session ends; on a PC in a window of its own or a headset, the manager's
+  hidden meanwhile.
 
 There are no in-game menus beyond what driving needs (pause, restart, back to the manager).
 
@@ -394,7 +395,7 @@ docs/FEEL.md.
 |---|---|---|
 | 0 | The repositories; Assetto Corsa's car files read (data packs, models, pictures, text files, instruments); a model viewer | ✅ |
 | 1 | The multiview spike on the Quest; the forward renderer's first pass (opaque, textured, one light) in the viewer, desktop and headset | ⚠️ SDL's multiview (the engine's patch) and the first pass in a headset, checked on Monado; the forward renderer on the desktop (a stock car on a stock track); the Quest's measurement to come |
-| 1b | The manager: the install and mods folder found, cars and tracks listed with their pictures, a session chosen and started; the Quest's panel and the switch to immersive and back | |
+| 1b | The manager: the install and mods folder found, cars and tracks listed with their pictures, a session chosen and started; the Quest's panel and the switch to immersive and back | the launcher (LAUNCHER.md) does all but the mods folder |
 | 2 | Tracks: `models.ini`, the track's `.kn5` files, `surfaces.ini`, the AI line and pit boxes; a track in the viewer | ⚠️ models, places, surfaces and collision; the AI line to come |
 | 3 | A car driven on a track: the road's surfaces, a first car model (engine, gears, a tire curve from `tyres.ini`), a chase and in-car view | ✅ driven with keys or a pad (PHYSICS.md, DRIVING.md); its wheels turn, steer and ride; chase, in-car and free cameras |
 | 4 | The headset: the seat at the car's eyes, the cabin simplified for the eye, its instruments, the steering wheel, controllers and wheels | ⚠️ the Quest app (android/README.md) drives from the seat at DRIVEREYES with the controllers (grips as the wheel), the steering wheel turning, the instruments (needles, lamps, readouts) working; the cabin simplified, wheels to come; its frame times to measure |
@@ -430,4 +431,5 @@ docs/FEEL.md.
      and the body's hits and scrapes on the track; bodywork, the horn, the turbo's blow-off.
   6. Checked against recordings of the game on the same scripted runs; traction control (once the physics has it).
 - **The Quest's panel and immersive mode in one app**: the system's rules for a panel app that starts an immersive
-  session (one activity or two, what SDL's Android glue allows) are to be tried early, with milestone 1b.
+  session (one activity or two, what SDL's Android glue allows): ✅ two activities in two processes, tried on a Quest 3
+  both ways (android/README.md).

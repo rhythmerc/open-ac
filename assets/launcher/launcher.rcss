@@ -1,0 +1,189 @@
+/* The launcher (docs/LAUNCHER.md), drawn by ui::LauncherView: Showroom's night colors from the HUD's theme. Sizes are
+   the wireframe's, for a PC's window of 1280 x 800 dp; the headset's panel (1024 x 640 dp) changes some at the end. */
+
+main, nav, button, picture, start-map { display: block; }
+p, h1, h2 { margin: 0; }
+
+body {
+	width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden;
+	background-color: var(--oa-ground); font-size: 16dp; line-height: 1.3;
+}
+
+button { cursor: pointer; tab-index: auto; focus: auto; box-sizing: border-box; }
+button * { focus: none; } /* pressed as one: from one part of a card to another is still a click */
+button:focus-visible, select:focus-visible { border-color: var(--oa-text); }
+
+h1 { font-family: "Archivo HUD"; font-weight: 800; font-size: 54dp; line-height: 1; letter-spacing: -1.6dp; }
+h1.long { font-size: 42dp; letter-spacing: -1.2dp; }
+h1.longer { font-size: 32dp; letter-spacing: -0.9dp; }
+h2 { font-family: "Archivo HUD"; font-weight: 800; font-size: 20dp; margin-bottom: 10dp; }
+h2.large { font-size: 26dp; margin-bottom: 0; }
+.quiet { font-size: 15dp; color: var(--oa-text-2); }
+.strong { color: var(--oa-text); font-weight: 600; }
+.small { font-size: 14dp; color: var(--oa-text-2); }
+.item { font-family: "Archivo Item"; font-weight: 600; font-size: 17dp; line-height: 1.2; }
+.lead { font-size: 18dp; line-height: 1.5; color: var(--oa-text-body); }
+.grow { flex: 1 1 0; min-width: 0; }
+
+header { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; padding: 14dp 40dp 10dp; height: 44dp; }
+.brand { font-family: "Archivo HUD"; font-weight: 800; font-size: 22dp; }
+.link { height: 44dp; line-height: 44dp; font-size: 15dp; font-weight: 500; text-decoration: underline; }
+
+main { display: flex; flex: 1 1 0; min-height: 0; gap: 40dp; padding: 12dp 40dp 20dp; }
+.stage { display: flex; flex-direction: column; flex: 42 1 0; min-width: 0; max-width: 640dp; gap: 18dp; }
+.shelf { display: flex; flex-direction: column; flex: 58 1 0; min-width: 0; gap: 12dp; }
+
+/* The figure, its unit and the line beside it. */
+.figures { display: flex; align-items: flex-end; gap: 14dp; }
+.hero { font-family: "Archivo HUD"; font-weight: 300; font-size: 96dp; line-height: 0.8; letter-spacing: -4.8dp; padding-right: 4dp; }
+.unit-name { font-family: "Archivo HUD"; font-weight: 800; font-size: 22dp; line-height: 1.1; }
+
+picture { box-sizing: border-box; }
+.booth { width: 100%; border-radius: 20dp; background-color: var(--oa-surface); }
+.photo { width: 100%; background-color: #2a3342; }
+
+.skins, .layouts { display: flex; flex-direction: column; gap: 8dp; }
+.row-scroll { display: flex; gap: 10dp; overflow: auto hidden; padding-bottom: 12dp; }
+.row-scroll scrollbarhorizontal { height: 6dp; }
+.swatch { flex: 0 0 auto; width: 46dp; height: 46dp; border-radius: 13dp; border: 1dp var(--oa-text-2); padding: 1.5dp; }
+.swatch.on { border: 2.5dp var(--oa-accent); padding: 0; }
+.swatch picture { width: 100%; height: 100%; border-radius: 11dp; }
+
+.view { position: relative; height: 272dp; }
+.view .photo { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 20dp; }
+.view .dim { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 20dp; background-color: #0a0f1873; }
+.view .outline { position: absolute; top: 8%; left: 8%; width: 84%; height: 84%; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8dp; }
+.chip { height: 44dp; line-height: 42dp; padding: 0 17dp; border: 1dp var(--oa-hairline); border-radius: 22dp; font-size: 15dp; font-weight: 600; white-space: nowrap; }
+.chip:hover { border-color: var(--oa-text-2); }
+.chip.on { background-color: var(--oa-text); border-color: var(--oa-text); color: var(--oa-ground); }
+
+/* The shelf: filters, then the cards. */
+.filters { display: flex; align-items: center; gap: 8dp; flex: 0 0 auto; }
+input.text { box-sizing: border-box; height: 44dp; line-height: 42dp; padding: 0 18dp; border: 1dp var(--oa-hairline); border-radius: 22dp; background-color: var(--oa-surface); font-size: 15dp; cursor: text; tab-index: auto; }
+input.text:focus { border-color: var(--oa-accent); }
+input.text:placeholder-shown { color: var(--oa-text-2); }
+input selection { background-color: var(--oa-accent); color: var(--oa-on-accent); }
+.search { flex: 1 1 130dp; min-width: 0; }
+.segments { display: flex; flex: 0 0 auto; padding: 4dp; border-radius: 24dp; background-color: var(--oa-track); }
+.segments button { height: 40dp; line-height: 40dp; padding: 0 16dp; border-radius: 20dp; font-size: 15dp; font-weight: 600; }
+.segments button.on { background-color: var(--oa-text); color: var(--oa-ground); }
+
+select { display: inline-block; flex: 0 0 auto; box-sizing: border-box; width: 176dp; height: 44dp; border: 1dp var(--oa-hairline); border-radius: 22dp; background-color: var(--oa-surface); cursor: pointer; tab-index: auto; }
+selectvalue { display: block; width: auto; height: 42dp; line-height: 42dp; margin-right: 34dp; padding-left: 18dp; font-size: 15dp; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+selectarrow { width: 7dp; height: 7dp; margin: 14dp 16dp 0 0; border-width: 0 1.5dp 1.5dp 0; border-color: var(--oa-text-2); transform: rotate(45deg); }
+selectbox { margin-top: 6dp; margin-left: -62dp; /* its right edge at the select's */ padding: 8dp; width: 220dp; max-height: 380dp; overflow: hidden auto; border: 1dp var(--oa-hairline); border-radius: 20dp; background-color: var(--oa-track); }
+selectbox option { display: block; box-sizing: border-box; width: auto; height: 40dp; line-height: 40dp; padding: 0 14dp; border-radius: 13dp; font-size: 15dp; }
+selectbox option:hover { background-color: var(--oa-hairline); }
+selectbox option:checked { background-color: var(--oa-text); color: var(--oa-ground); }
+
+.list { display: flex; flex-wrap: wrap; align-content: flex-start; flex: 1 1 0; min-height: 0; overflow: hidden auto; margin: 0 -6dp; }
+.cell { box-sizing: border-box; padding: 6dp; width: 100%; }
+.cols-2 .cell { width: 50%; }
+.cols-3 .cell { width: 33.333%; }
+.cols-4 .cell { width: 25%; }
+.cols-5 .cell { width: 20%; }
+.cols-6 .cell { width: 16.666%; }
+.cols-7 .cell { width: 14.285%; }
+.cols-8 .cell { width: 12.5%; }
+.card { position: relative; height: 100%; border: 1dp var(--oa-hairline); border-radius: 20dp; padding: 1.5dp; background-color: var(--oa-surface); }
+.card:hover { border-color: var(--oa-text-2); }
+.card.on { border: 2.5dp var(--oa-accent); padding: 0; }
+.card picture { border-radius: 17.5dp 17.5dp 0 0; }
+.words { padding: 10dp 15dp 14dp; }
+.words .small { margin-top: 4dp; }
+.words.side { display: flex; align-items: center; gap: 8dp; padding-right: 10dp; }
+.card .glyph { flex: 0 0 auto; width: 78dp; height: 44dp; border-radius: 0; }
+.tick { display: none; position: absolute; top: 12dp; right: 12dp; width: 22dp; height: 22dp; border-radius: 11dp; background-color: var(--oa-accent); }
+.check { position: absolute; left: 7.5dp; top: 4dp; width: 5dp; height: 9dp; border-width: 0 2dp 2dp 0; border-color: var(--oa-on-accent); transform: rotate(45deg); }
+.card.on .tick { display: block; }
+.none { padding: 6dp; color: var(--oa-text-body); }
+
+scrollbarvertical { width: 10dp; margin-left: 4dp; }
+scrollbarvertical sliderbar, scrollbarhorizontal sliderbar { background-color: var(--oa-index); border-radius: 5dp; }
+scrollbarvertical sliderbar { width: 8dp; min-height: 36dp; }
+scrollbarhorizontal sliderbar { height: 6dp; min-width: 36dp; border-radius: 3dp; }
+scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active { background-color: var(--oa-text-2); }
+
+/* The mode. */
+#mode .stage { gap: 36dp; }
+#mode h1 { margin-bottom: 10dp; }
+#mode .lead { font-size: 16dp; }
+.panel { box-sizing: border-box; padding: 24dp; gap: 16dp; border: 1dp var(--oa-hairline); border-radius: 20dp; background-color: var(--oa-surface); }
+start-map { flex: 1 1 0; min-height: 0; color: var(--oa-text); start-dot-color: var(--oa-accent); start-rim-color: var(--oa-surface); }
+.starts { display: flex; gap: 12dp; }
+.start { flex: 1 1 0; min-width: 0; padding: 14.5dp 16.5dp; border: 1dp var(--oa-hairline); border-radius: 20dp; background-color: var(--oa-ground); }
+.start .small { margin-top: 4dp; line-height: 1.4; }
+.start:hover { border-color: var(--oa-text-2); }
+.start.on { border: 2.5dp var(--oa-accent); padding: 13dp 15dp; }
+.time { display: flex; align-items: center; gap: 24dp; }
+.clock { flex: 0 0 auto; width: 250dp; font-family: "Archivo HUD"; font-weight: 300; font-size: 84dp; line-height: 0.9; letter-spacing: -3.4dp; }
+input.range { flex: 1 1 0; min-width: 0; height: 44dp; cursor: pointer; tab-index: auto; }
+input.range slidertrack { height: 6dp; margin-top: 19dp; border-radius: 3dp; background-color: var(--oa-track); }
+input.range sliderprogress { height: 6dp; border-radius: 3dp; background-color: var(--oa-text); }
+input.range sliderbar { width: 26dp; height: 26dp; margin-top: 9dp; border-radius: 13dp; background-color: var(--oa-text); }
+input.range sliderarrowdec, input.range sliderarrowinc { width: 0; height: 0; }
+
+/* The game's folder. */
+#folder { flex-direction: column; justify-content: center; gap: 28dp; padding-bottom: 96dp; max-width: 820dp; }
+#folder .lead { max-width: 620dp; }
+.big { font-size: 72dp; line-height: 0.95; letter-spacing: -2.2dp; }
+.path { display: flex; gap: 12dp; }
+.path input.text { flex: 1 1 0; min-width: 0; height: 52dp; line-height: 50dp; border-radius: 26dp; padding: 0 22dp; font-size: 16dp; }
+.outlined { flex: 0 0 auto; height: 52dp; line-height: 49dp; padding: 0 26dp; border: 1.5dp var(--oa-text); border-radius: 26dp; font-weight: 600; }
+.primary { height: 56dp; line-height: 56dp; padding: 0 32dp; border-radius: 28dp; background-color: var(--oa-accent); color: var(--oa-on-accent); font-size: 17dp; font-weight: 600; }
+.primary.off { background-color: var(--oa-track); color: var(--oa-text-2); cursor: arrow; }
+.use { display: flex; align-items: center; gap: 24dp; }
+
+/* The drive starting. */
+#starting { flex-direction: column; justify-content: center; gap: 32dp; padding-top: 24dp; padding-bottom: 48dp; }
+.huge { font-size: 96dp; line-height: 0.95; letter-spacing: -2.9dp; margin-bottom: 14dp; }
+.huge.long { font-size: 60dp; letter-spacing: -1.8dp; }
+#starting .booth { width: 720dp; }
+.wait { display: flex; align-items: center; gap: 32dp; }
+.meter { height: 10dp; margin-bottom: 10dp; border-radius: 5dp; background-color: var(--oa-track); }
+.meter-fill { height: 10dp; border-radius: 5dp; background-color: var(--oa-accent); transition: width 0.4s cubic-out; }
+
+.notice { flex: 0 0 auto; margin: 0 40dp 12dp; padding: 12dp 20dp; border: 1dp var(--oa-caution); border-radius: 20dp; color: var(--oa-caution); }
+
+/* The session: three stations and Drive. */
+footer { display: flex; flex: 0 0 auto; gap: 16dp; padding: 0 40dp 28dp; }
+nav { display: flex; flex: 1 1 0; min-width: 0; gap: 4dp; padding: 6dp; border-radius: 26dp; background-color: var(--oa-track); }
+.station { flex: 1 1 0; min-width: 0; padding: 10dp 20dp; border-radius: 20dp; }
+.station p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.station .small { color: var(--oa-text-body); }
+.station .value { font-family: "Archivo Item"; font-weight: 600; font-size: 20dp; line-height: 1.3; }
+.station:hover { background-color: var(--oa-hairline); }
+.station.on { background-color: var(--oa-text); color: var(--oa-ground); }
+.station.on .small { color: var(--oa-index); }
+.drive { flex: 0 0 auto; width: 210dp; display: flex; align-items: center; justify-content: center; border-radius: 48dp; background-color: var(--oa-accent); color: var(--oa-on-accent); font-family: "Archivo HUD"; font-weight: 800; font-size: 28dp; }
+.drive:hover, .primary:hover { background-color: #95b3ff; }
+
+@media (theme: headset) {
+	h1 { font-size: 40dp; letter-spacing: -1.2dp; }
+	h1.long { font-size: 32dp; letter-spacing: -0.9dp; }
+	h1.longer { font-size: 26dp; letter-spacing: -0.7dp; }
+	.small { font-size: 15dp; }
+	main { gap: 28dp; padding: 24dp 28dp 16dp; }
+	.stage { flex: 39 1 0; gap: 14dp; }
+	.shelf { flex: 61 1 0; }
+	.hero { font-size: 84dp; letter-spacing: -4.2dp; }
+	.view { height: 180dp; }
+	#mode .stage { gap: 18dp; }
+	.clock { width: 180dp; font-size: 60dp; letter-spacing: -2.4dp; }
+	.panel { padding: 20dp; }
+	.starts { gap: 8dp; }
+	.start { padding: 11.5dp 12.5dp; }
+	.start.on { padding: 10dp 11dp; }
+	footer { padding: 0 28dp 24dp; }
+	.notice { margin: 0 28dp 12dp; }
+	.station { padding: 10dp 14dp; }
+	.station .value { font-size: 18dp; }
+	.drive { width: 170dp; }
+	.huge { font-size: 72dp; }
+	.big { font-size: 56dp; }
+	select { width: 150dp; }
+	selectbox { margin-left: -88dp; }
+	selectbox option { height: 48dp; line-height: 48dp; }
+}

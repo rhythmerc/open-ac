@@ -202,7 +202,8 @@ design asks for, since the halo is a font effect and a meter's track is a border
   `ui::Surface` is one context drawn into one target, with its data model (`ui::HudModel`). `ui::HudHost`
   (src/openac/ui/hud_host.h) is a target's HUD: its packages and their placed modules, a Surface each.
 - **Fonts**: `assets/fonts`, made by `tools/hud-fonts.py` from google/fonts at a fixed commit. They are "Archivo HUD"
-  (300, 600, 800) and "Inter HUD" (400, 500, 700), cut to Latin-1 and General Punctuation, about 30 KB each.
+  (300, 600, 800) and "Inter HUD" (400, 500, 600, 700), cut to Latin-1 and General Punctuation, about 30 KB each, and
+  the launcher's "Archivo Item" (600, width 110).
 - **Files**: RmlUi reads only under the folders `ui::Files` is given, with paths normalized first so a document's `..`
   can't climb out. The app's own files are `assets/`: in the source tree or beside the program on a PC, in the APK's
   assets on the Quest (read through SDL).

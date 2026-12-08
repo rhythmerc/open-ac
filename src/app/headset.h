@@ -77,6 +77,8 @@ struct HeadsetOptions {
     // When the settings panel's choices change (a drive started, the panel closed): the drive and these options (the
     // Quest app writes them into args.txt, for the next start).
     std::function<void(const DriveOptions&, const HeadsetOptions&)> remember;
+    // Called when the drive is left from the panel, before its session ends (not when the headset ends it).
+    std::function<void()> leave;
 };
 
 // 0 on success; 1 when no headset or no device.

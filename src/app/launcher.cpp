@@ -1,0 +1,425 @@
+#include "launcher.h"
+
+#include "android_app.h"
+#include "args_file.h"
+#include "drive.h"
+#include "launched.h"
+
+#include "openac/base/user_data.h"
+#include "openac/formats/ac/track.h"
+#include "openac/ui/launcher_view.h"
+#include "openac/ui/pictures.h"
+
+#include "base/file.h"
+#include "formats/png_writer.h"
+
+#include <SDL3/SDL.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <mutex>
+#include <optional>
+
+namespace openac::app {
+
+namespace {
+
+using ui::LauncherView;
+
+// Drawn this many times over a side, then halved: RmlUi's shapes and SDL's triangles have hard edges.
+constexpr int kOver = 2;
+
+std::string session_file() { return user_data_folder() + "/session.json"; }
+std::string error_file() { return user_data_folder() + "/drive-error.txt"; }
+
+// The folder dialog's answer, from whichever thread SDL gives it on.
+struct FolderAnswer {
+    std::mutex m;
+    std::optional<std::string> path;
+};
+FolderAnswer& folder_answer() {
+    static FolderAnswer a;
+    return a;
+}
+
+void save_session(const launcher::Session& s) {
+    if (user_data_folder().empty()) return;
+    gt3r::host_make_dir(user_data_folder());
+    if (!launcher::write_session(session_file(), s)) std::fprintf(stderr, "%s cannot be written\n", session_file().c_str());
+}
+
+#if defined(SDL_PLATFORM_ANDROID)
+
+std::string value_of(const std::vector<std::string>& lines, const std::string& key) {
+    for (size_t i = 0; i + 1 < lines.size(); ++i)
+        if (lines[i] == key) return lines[i + 1];
+    return {};
+}
+
+std::string last_name(const std::string& path) { return std::filesystem::path(path + "/").lexically_normal().parent_path().filename().string(); }
+
+// The drive args.txt describes, which the headset's settings panel may have changed since the launcher wrote it.
+void take_args(launcher::Session& s, const std::vector<std::string>& args) {
+    if (const std::string car = value_of(args, "--car"); !car.empty()) s.car = last_name(car), s.skin = value_of(args, "--skin");
+    if (const std::string track = value_of(args, "--track"); !track.empty()) s.track = last_name(track), s.layout = value_of(args, "--layout");
+    if (const std::string w = value_of(args, "--weather"); !w.empty()) s.weather = w;
+    if (const std::string a = value_of(args, "--sun-angle"); !a.empty()) s.time = int(std::lround((13 + std::atof(a.c_str()) / 16) * 60));
+}
+
+#endif
+
+// This program as a drive of `s`.
+class DriveProcess {
+public:
+    ~DriveProcess() { end(); }
+    bool start(const LauncherOptions& o, const launcher::Library& library, const launcher::Session& s) {
+        end();
+        stage_.clear(), last_line_.clear(), partial_.clear();
+        std::vector<std::string> args{program(o.program), "--launched", "--track", library.track_folder(s.track), "--car", library.car_folder(s.car)};
+        const auto add = [&](const char* key, const std::string& value) {
+            if (!value.empty()) args.push_back(key), args.push_back(value);
+        };
+        add("--layout", s.layout), add("--skin", s.skin), add("--weather", s.weather);
+        add("--time", launcher::clock(s.time)), add("--place", launcher::start_place(s.start));
+        args.insert(args.end(), o.drive.begin(), o.drive.end());
+        std::vector<const char*> argv;
+        for (const std::string& a : args) argv.push_back(a.c_str());
+        argv.push_back(nullptr);
+        const SDL_PropertiesID p = SDL_CreateProperties();
+        SDL_SetPointerProperty(p, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, const_cast<char**>(argv.data()));
+        SDL_SetNumberProperty(p, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
+        SDL_SetBooleanProperty(p, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
+        process_ = SDL_CreateProcessWithProperties(p);
+        SDL_DestroyProperties(p);
+        if (!process_) last_line_ = SDL_GetError();
+        return process_ != nullptr;
+    }
+    bool running() const { return process_ != nullptr; }
+    // What it printed taken in (and printed here); true while it runs, then `code` its exit code.
+    bool poll(int& code) {
+        if (!process_) return false;
+        const bool over = SDL_WaitProcess(process_, false, &code); // (before the last of its output is read)
+        if (SDL_IOStream* out = SDL_GetProcessOutput(process_)) {
+            char buffer[4096];
+            while (const size_t n = SDL_ReadIO(out, buffer, sizeof buffer)) take({buffer, n});
+        }
+        if (over) {
+            if (!partial_.empty()) take("\n");
+            SDL_DestroyProcess(process_), process_ = nullptr;
+        }
+        return !over;
+    }
+    void end() {
+        if (!process_) return;
+        SDL_KillProcess(process_, true);
+        SDL_WaitProcess(process_, true, nullptr);
+        SDL_DestroyProcess(process_), process_ = nullptr;
+    }
+    const std::string& stage() const { return stage_; }         // the last it told (launched.h)
+    const std::string& last_line() const { return last_line_; } // the last it printed besides
+
+private:
+    static std::string program(const std::string& as_started) {
+        std::error_code e;
+        const std::filesystem::path self = std::filesystem::read_symlink("/proc/self/exe", e);
+        if (!e) return self.string();
+        const char* base = SDL_GetBasePath();
+        return (std::filesystem::path(base ? base : ".") / std::filesystem::path(as_started).filename()).string();
+    }
+    void take(const std::string& text) {
+        for (const char c : text) {
+            if (c != '\n') {
+                partial_ += c;
+                continue;
+            }
+            if (partial_.compare(0, std::char_traits<char>::length(kLaunchedMark), kLaunchedMark) == 0) {
+                stage_ = partial_.substr(std::char_traits<char>::length(kLaunchedMark));
+            } else {
+                std::printf("%s\n", partial_.c_str());
+                if (!partial_.empty()) last_line_ = partial_;
+            }
+            partial_.clear();
+        }
+    }
+    SDL_Process* process_ = nullptr;
+    std::string stage_, last_line_, partial_;
+};
+
+LauncherView::Screen screen_of(const std::string& name) {
+    return name == "track" ? LauncherView::Screen::Track : name == "mode" ? LauncherView::Screen::Mode : name == "folder" ? LauncherView::Screen::Folder
+           : name == "starting" ? LauncherView::Screen::Starting : LauncherView::Screen::Car;
+}
+
+// The folder with the game in it: as asked, as kept, where Steam has it; the Quest's is in the app's storage.
+std::string game_folder(const LauncherOptions& o, const launcher::Session& kept) {
+#if defined(SDL_PLATFORM_ANDROID)
+    return user_data_folder() + "/assettocorsa";
+#endif
+    if (!o.folder.empty()) return o.folder;
+    if (!launcher::content_folder(kept.folder).empty()) return kept.folder;
+    return launcher::find_install();
+}
+
+launcher::Library library_in(const std::string& folder) {
+    const std::string content = launcher::content_folder(folder);
+    if (content.empty()) return {};
+    const Uint64 t0 = SDL_GetTicksNS();
+    launcher::Library l = launcher::read_library(content);
+    std::printf("%s: %zu cars, %zu tracks, read in %.0f ms\n", content.c_str(), l.cars.size(), l.tracks.size(), double(SDL_GetTicksNS() - t0) / 1e6);
+    return l;
+}
+
+int write_shot(const LauncherOptions& o) {
+    const int w = o.width, h = o.height;
+    // (SDL's software renderer leaves gaps between large triangles: a window's renderer, the window never shown)
+    SDL_Window* window = SDL_Init(SDL_INIT_VIDEO) ? SDL_CreateWindow("open-ac", 64, 64, SDL_WINDOW_HIDDEN) : nullptr;
+    SDL_Renderer* r = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
+    SDL_Texture* picture = r ? SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, w * kOver, h * kOver) : nullptr;
+    if (!picture) {
+        std::fprintf(stderr, "no renderer: %s\n", SDL_GetError());
+        return 1;
+    }
+    SDL_Surface* target = nullptr;
+    {
+        launcher::Session s = launcher::read_session(session_file());
+        const std::string folder = game_folder(o, s);
+        auto view = LauncherView::create(r, w * kOver, h * kOver, o.headset ? 1.25f * kOver : float(kOver), o.headset, {});
+        if (!view) return 1;
+        view->set_library(library_in(folder), s), view->set_folder(folder);
+        view->show(screen_of(o.screen)), view->set_progress("Reading the track and the car", 0.6f);
+        bool click = o.click_x >= 0;
+        for (int still = 0; still < 3 || click;) { // until everything asked for is in
+            view->update();
+            if (click && still >= 3) {
+                for (const Uint32 type : {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
+                    SDL_Event e{};
+                    e.type = type, e.button.button = SDL_BUTTON_LEFT, e.button.x = float(o.click_x), e.button.y = float(o.click_y);
+                    view->event(e, float(kOver));
+                }
+                click = false, still = 0;
+            }
+            SDL_SetRenderTarget(r, picture);
+            SDL_SetRenderDrawColor(r, 10, 15, 24, 255);
+            SDL_RenderClear(r);
+            view->render();
+            still = view->reading() ? 0 : still + 1;
+            SDL_Delay(5);
+        }
+        SDL_Surface* read = SDL_RenderReadPixels(r, nullptr);
+        target = read ? SDL_ConvertSurface(read, SDL_PIXELFORMAT_ABGR8888) : nullptr;
+        SDL_DestroySurface(read);
+        SDL_SetRenderTarget(r, nullptr);
+    }
+    SDL_DestroyTexture(picture);
+    SDL_DestroyRenderer(r);
+    SDL_DestroyWindow(window);
+    if (!target) {
+        std::fprintf(stderr, "the picture cannot be read back: %s\n", SDL_GetError());
+        return 1;
+    }
+    std::vector<gt3r::u32> px(size_t(w) * size_t(h));
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+            for (int c = 0; c < 4; ++c) {
+                int sum = 0;
+                for (int k = 0; k < kOver * kOver; ++k)
+                    sum += static_cast<const Uint8*>(target->pixels)[(y * kOver + k / kOver) * target->pitch + (x * kOver + k % kOver) * 4 + c];
+                px[size_t(y) * size_t(w) + size_t(x)] |= gt3r::u32((sum + kOver * kOver / 2) / (kOver * kOver)) << (8 * c);
+            }
+    SDL_DestroySurface(target);
+    const bool ok = gt3r::write_host_file(o.shot, gt3r::encode_png(gt3r::u32(w), gt3r::u32(h), px));
+    std::printf(ok ? "written %s\n" : "cannot write %s\n", o.shot.c_str());
+    return ok ? 0 : 1;
+}
+
+} // namespace
+
+void leave_drive_error(const std::string& why) {
+    gt3r::write_host_file(error_file(), gt3r::ByteSpan(reinterpret_cast<const gt3r::u8*>(why.data()), why.size()));
+}
+
+int run_launcher(const LauncherOptions& o) {
+    if (!o.shot.empty()) {
+        const int status = write_shot(o);
+        ui::pictures().stop(), ui::stop();
+        return status;
+    }
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"); // (fingers are handled as such: they scroll)
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        return 1;
+    }
+#if defined(SDL_PLATFORM_ANDROID)
+    const bool headset = true;
+#else
+    const bool headset = false;
+#endif
+    const float scale0 = std::max(SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay()), 1.0f);
+    SDL_Window* window = SDL_CreateWindow("open-ac", int(1280 * scale0), int(800 * scale0), SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    SDL_Renderer* r = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
+    if (!r) {
+        std::fprintf(stderr, "no window: %s\n", SDL_GetError());
+        SDL_Quit();
+        return 1;
+    }
+    SDL_SetWindowMinimumSize(window, int(960 * scale0), int(600 * scale0));
+    SDL_SetRenderVSync(r, 1);
+    ui::set_window(window);
+
+    bool quit = false, left = false;
+    {
+        launcher::Session session = launcher::read_session(session_file());
+#if defined(SDL_PLATFORM_ANDROID)
+        take_args(session, saved_args());
+#endif
+        session.folder = game_folder(o, session);
+        launcher::Library library = library_in(session.folder);
+
+        std::unique_ptr<LauncherView> view;
+        DriveProcess drive;
+        Uint64 stage_since = 0;
+        std::string stage;
+        const auto show = [&](bool on) {
+            if (on) SDL_ShowWindow(window), SDL_RaiseWindow(window);
+            else SDL_HideWindow(window);
+        };
+        LauncherView::Actions actions;
+        actions.drive = [&] {
+            launcher::Session s = view->session();
+            s.folder = session.folder, session = s;
+            save_session(s);
+#if defined(SDL_PLATFORM_ANDROID)
+            DriveOptions d;
+            const std::vector<std::string> args = saved_args();
+            d.track = library.track_folder(s.track), d.layout = s.layout, d.car = library.car_folder(s.car), d.skin = s.skin;
+            d.weather = s.weather, d.sun_angle = ac::sun_angle_at(float(s.time) / 60), d.place = launcher::start_place(s.start);
+            d.linear_lighting = value_of(args, "--lighting") == "linear";
+            if (save_args(with_drive(args, d, true))) left = true;
+            else view->set_notice("The drive's settings cannot be written.");
+#else
+            stage.clear(), stage_since = SDL_GetTicksNS();
+            if (drive.start(o, library, s)) view->show(LauncherView::Screen::Starting);
+            else view->set_notice("The drive did not start: " + drive.last_line());
+#endif
+        };
+        actions.cancel = [&] { drive.end(), view->leave_starting(); };
+        actions.choose_folder = [&] {
+            SDL_ShowOpenFolderDialog(
+                [](void*, const char* const* paths, int) {
+                    if (!paths || !paths[0]) return; // (given up, or no dialog: the field can be typed in)
+                    std::lock_guard lock(folder_answer().m);
+                    folder_answer().path = paths[0];
+                },
+                nullptr, window, session.folder.empty() ? nullptr : session.folder.c_str(), false);
+        };
+        actions.use_folder = [&](const std::string& content) {
+            launcher::Session s = view->session();
+            s.folder = content;
+            library = library_in(content);
+            view->set_library(library, s);
+            session = view->session();
+            save_session(session);
+        };
+
+        int w = 0, h = 0;
+        float dp = 0;
+        SDL_Texture* frame = nullptr;
+        int idle = 0;
+        while (!quit && !left) {
+            // The window's size in pixels, and what is drawn for it.
+            int nw = 0, nh = 0;
+            SDL_GetWindowSizeInPixels(window, &nw, &nh);
+            const float ndp = std::max(SDL_GetWindowDisplayScale(window), 0.5f);
+            if (nw > 0 && nh > 0 && (nw != w || nh != h || ndp != dp || !view)) {
+                w = nw, h = nh, dp = ndp;
+                if (frame) SDL_DestroyTexture(frame);
+                frame = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, w * kOver, h * kOver);
+                if (!frame) {
+                    std::fprintf(stderr, "no picture of %dx%d: %s\n", w * kOver, h * kOver, SDL_GetError());
+                    break;
+                }
+                SDL_SetTextureScaleMode(frame, SDL_SCALEMODE_LINEAR);
+                SDL_SetTextureBlendMode(frame, SDL_BLENDMODE_NONE);
+                if (view) {
+                    view->resize(w * kOver, h * kOver, dp * kOver);
+                } else {
+                    std::printf("the window %dx%d, %.2f to the design's pixel, %s\n", w, h, double(dp), SDL_GetRendererName(r));
+                    view = LauncherView::create(r, w * kOver, h * kOver, dp * kOver, headset, actions);
+                    if (!view) break;
+                    view->set_library(library, session), view->set_folder(session.folder);
+                    if (o.screen != "car" && !library.empty()) view->show(screen_of(o.screen));
+                    if (const auto why = gt3r::read_host_file(error_file())) {
+                        view->set_notice(std::string(why->begin(), why->end()));
+                        gt3r::host_remove(error_file());
+                    }
+                }
+            }
+            if (!view) {
+                SDL_WaitEventTimeout(nullptr, 20);
+                for (SDL_Event e; SDL_PollEvent(&e);) quit |= e.type == SDL_EVENT_QUIT;
+                continue;
+            }
+            // Waiting when nothing moves.
+            if (idle > 2) SDL_WaitEventTimeout(nullptr, drive.running() || view->reading() ? 15 : 100);
+            for (SDL_Event e; SDL_PollEvent(&e);) {
+                if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) quit = true;
+                if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE && view->screen() == LauncherView::Screen::Starting) actions.cancel();
+                if ((e.type == SDL_EVENT_WINDOW_EXPOSED || e.type == SDL_EVENT_RENDER_TARGETS_RESET)) idle = 0;
+                view->event(e, SDL_GetWindowPixelDensity(window) * kOver);
+            }
+            {
+                std::lock_guard lock(folder_answer().m);
+                if (folder_answer().path) view->set_folder(*folder_answer().path), folder_answer().path.reset();
+            }
+            if (drive.running()) {
+                int code = 0;
+                const bool on = drive.poll(code);
+                if (drive.stage() != stage) {
+                    stage = drive.stage(), stage_since = SDL_GetTicksNS();
+                    if (stage == "ready") show(false);
+                }
+                if (!on) {
+                    view->leave_starting();
+                    if (stage == "ready") show(true);
+                    if (code != 0) view->set_notice((stage == "ready" ? "The drive stopped: " : "The drive did not start: ") + drive.last_line());
+                } else if (stage != "ready") {
+                    // How long each stage takes is not known: each comes ever closer to its share.
+                    const float t = 1 - std::exp(-float(double(SDL_GetTicksNS() - stage_since) / 1e9) / 4);
+                    const bool starting = stage == "starting";
+                    view->set_progress(starting ? "Starting the drive" : "Reading the track and the car", starting ? 0.8f + 0.2f * t : 0.75f * t);
+                }
+            }
+            if (view->update()) idle = 0;
+            if (idle++ > 2 || (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN)) continue;
+            SDL_SetRenderTarget(r, frame);
+            SDL_SetRenderDrawColor(r, 10, 15, 24, 255);
+            SDL_RenderClear(r);
+            view->render();
+            SDL_SetRenderTarget(r, nullptr);
+            SDL_RenderTexture(r, frame, nullptr, nullptr);
+            SDL_RenderPresent(r);
+        }
+        if (view && !left && !library.empty()) {
+            launcher::Session s = view->session();
+            s.folder = session.folder;
+            save_session(s);
+        }
+        view.reset();
+        if (frame) SDL_DestroyTexture(frame);
+    }
+    ui::pictures().stop();
+    ui::set_window(nullptr);
+    ui::stop();
+    SDL_DestroyRenderer(r);
+    SDL_DestroyWindow(window);
+#if defined(SDL_PLATFORM_ANDROID)
+    if (left) start_drive_activity();
+#endif
+    SDL_Quit();
+    return 0;
+}
+
+} // namespace openac::app

@@ -11,6 +11,8 @@
 #include <vector>
 
 struct SDL_Renderer;
+struct SDL_Window;
+struct SDL_Cursor;
 
 namespace openac::ui {
 
@@ -86,12 +88,25 @@ public:
     double GetElapsedTime() override;
     bool LogMessage(Rml::Log::Type type, const Rml::String& message) override;
     void JoinPath(Rml::String& out, const Rml::String& document, const Rml::String& path) override;
+    // In a window with the mouse and text fields (set_window): the pointer's shape, the clipboard, and text input (on
+    // the Quest the headset's keyboard) while a field has the focus.
+    void SetMouseCursor(const Rml::String& name) override;
+    void SetClipboardText(const Rml::String& text) override;
+    void GetClipboardText(Rml::String& text) override;
+    void ActivateKeyboard(Rml::Vector2f caret, float line_height) override;
+    void DeactivateKeyboard() override;
+    SDL_Window* window = nullptr;
+
+private:
+    SDL_Cursor* cursor_ = nullptr;
 };
 
-// RmlUi started with the interfaces above (the assets folder readable) and the HUD's fonts loaded: "Archivo HUD"
-// (300, 600, 800) and "Inter HUD" (400, 500, 700). False (logged) when it cannot be; true again if already started.
+// RmlUi started with the interfaces above (the assets folder readable) and the fonts loaded: "Archivo HUD" (300, 600,
+// 800), "Archivo Item" (600) and "Inter HUD" (400, 500, 600, 700). False (logged) when it cannot be; true again if already started.
 bool start();
 void stop();
 Files& files();
+// The window documents are used in with the mouse and keys (the launcher's); null before it goes.
+void set_window(SDL_Window* window);
 
 } // namespace openac::ui

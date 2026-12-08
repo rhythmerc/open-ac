@@ -9,6 +9,7 @@
 #include "openac/ui/hud_host.h"
 
 #include "drive.h"
+#include "launched.h"
 #include "drive_input.h"
 
 #include "base/file.h"
@@ -156,8 +157,10 @@ int run_scene(const SceneOptions& opt) {
     dopt.sun_angle = opt.sun_angle;
     dopt.cloud_seed = opt.cloud_seed;
     dopt.linear_lighting = opt.linear_lighting;
+    tell_launcher("reading");
     std::unique_ptr<Drive> drive = Drive::load(dopt);
     if (!drive) return 1;
+    tell_launcher("starting");
     sim::CarSim* physics = drive->physics();
 
     // Held inputs over the keys and pad.
@@ -589,6 +592,7 @@ int run_scene(const SceneOptions& opt) {
                 }
             }
             SDL_RenderPresent(r);
+            if (frame == 0) tell_launcher("ready");
             gpu->frame_presented();
         }
         SDL_WaitForGPUIdle(device);

@@ -87,7 +87,7 @@ public:
             } parametric[2];
         } vibration;
     };
-    enum class Action { None, Close, Restart, ResetCar, Recenter };
+    enum class Action { None, Close, Restart, ResetCar, Recenter, Leave }; // Leave: to the launcher
 
     // `current`: the drive running now (its track's folder says where the content folder is).
     HeadsetMenu(SDL_Renderer* renderer, const DriveOptions& current);

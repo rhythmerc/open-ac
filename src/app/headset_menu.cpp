@@ -471,6 +471,10 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
         ImGui::SameLine();
         if (ImGui::Button("Recenter", button)) action = Action::Recenter;
         ImGui::SameLine();
+        ImGui::BeginDisabled(busy);
+        if (ImGui::Button("Launcher", button)) action = Action::Leave;
+        ImGui::EndDisabled();
+        ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
         if (!status.empty()) ImGui::TextUnformatted(status.c_str());
         else if (changed) ImGui::TextDisabled("Restart to drive these");

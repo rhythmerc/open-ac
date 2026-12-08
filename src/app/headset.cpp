@@ -7,6 +7,7 @@
 #if GT3R_XR
 
 #include "drive.h"
+#include "launched.h"
 #include "drive_input.h"
 #include "headset_menu.h"
 #include "controller_feel.h"
@@ -143,6 +144,7 @@ struct HeadsetScene {
     virtual bool swap(gr::GpuContext&) { return true; }
     // The headset's session is to start again (run() then returns kStartAgain).
     virtual bool start_again() const { return false; }
+    virtual bool leave() const { return false; } // the drive is left: run() ends
 };
 
 constexpr int kStartAgain = 3;
@@ -224,7 +226,7 @@ struct DriveScene : HeadsetScene {
     bool hud_tried = false;
     std::unique_ptr<ui::HudHost> debug_host; // the debug HUD: openac.debug's numbers on the panel
     bool debug_tried = false;
-    bool menu_open = false, again = false;
+    bool menu_open = false, again = false, leaving = false;
     std::string status;
     // The drive the panel's Restart chose, read on its own thread while this one shows.
     std::thread loader;
@@ -377,6 +379,7 @@ struct DriveScene : HeadsetScene {
     }
     bool pointing() const override { return menu_open; }
     bool start_again() const override { return again; }
+    bool leave() const override { return leaving; }
     void close_menu() {
         menu_open = false;
         if (opt.remember) opt.remember(current, chosen);
@@ -567,6 +570,11 @@ struct DriveScene : HeadsetScene {
         }
         if (a == HeadsetMenu::Action::ResetCar) drive->reset(), close_menu();
         if (a == HeadsetMenu::Action::Recenter) session.recenter();
+        if (a == HeadsetMenu::Action::Leave && !loading()) {
+            close_menu();
+            leaving = true;
+            if (opt.leave) opt.leave();
+        }
         return true;
     }
 };
@@ -902,7 +910,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                         std::printf("both eyes written to %s\n", opt.shot.c_str());
                     }
                 }
-                ++drawn;
+                if (++drawn == 1) tell_launcher("ready");
             }
             if (began - window_start >= 5000000000ull && win.frames > 0) {
                 const double n = win.frames;
@@ -936,6 +944,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             win.hud += panel_ms, win.hud_most = std::max(win.hud_most, panel_ms);
             gpu->frame_presented();
             session->end_frame();
+            if (scene.leave()) break;
             if (scene.start_again()) {
                 status = kStartAgain;
                 break;

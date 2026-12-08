@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Meta Quest app (android/README.md): an immersive OpenXR app that starts in the headset. -->
+<!-- The Meta Quest app (android/README.md), a hybrid: the launcher, a panel in the headset's home, and the drive, an
+     immersive OpenXR activity it starts. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:horizonos="http://schemas.horizonos/sdk"
     android:installLocation="auto">
+
+    <!-- Panels and immersive activities in one app: Horizon OS 69 -->
+    <horizonos:uses-horizonos-sdk horizonos:minSdkVersion="69" horizonos:targetSdkVersion="69" />
 
     <!-- OpenXR: an immersive app, head tracking, Vulkan -->
     <uses-feature android:name="android.hardware.vr.headtracking" android:required="true" android:version="1" />
@@ -43,6 +48,29 @@
         <meta-data android:name="com.oculus.vr.focusaware" android:value="true" />
         <meta-data android:name="com.oculus.handtracking.version" android:value="V2.0" />
 
+        <!-- The launcher: what the app's icon starts. SDL holds one activity a process, so it has its own; the drive
+             keeps the app's. -->
+        <activity
+            android:name="org.openac.app.LauncherActivity"
+            android:process=":launcher"
+            android:label="@string/app_name"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+            android:alwaysRetainTaskState="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:resizeableActivity="true"
+            android:configChanges="density|layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:exported="true">
+            <layout android:defaultWidth="1024dp" android:defaultHeight="640dp" android:minWidth="800dp" android:minHeight="560dp" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="com.oculus.intent.category.2D" />
+            </intent-filter>
+        </activity>
+
+        <!-- The drive -->
         <activity
             android:name="org.openac.app.OpenAcActivity"
             android:label="@string/app_name"
@@ -56,7 +84,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.DEFAULT" />
                 <!-- Started in VR, not as a panel -->
                 <category android:name="com.oculus.intent.category.VR" />
                 <category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD" />

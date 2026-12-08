@@ -1,0 +1,28 @@
+#pragma once
+// The launcher (docs/LAUNCHER.md): ui::LauncherView in a window of its own on a PC, or in a panel of the headset's home
+// on the Quest. On a PC each drive is this program again, with the session's arguments and --launched: the launcher
+// shows how it starts, hides while it runs and comes back when it ends. On the Quest the drive is the app's immersive
+// activity (android_app.h), described by args.txt.
+
+#include <string>
+#include <vector>
+
+namespace openac::app {
+
+struct LauncherOptions {
+    std::string program;             // this program's path, as it was started
+    std::vector<std::string> drive;  // arguments every drive is given
+    std::string folder;              // the game's folder (or its content folder) instead of the one kept or found
+    // For checks: a picture of a screen ("car", "track", "mode", "folder", "starting") written; its window is never shown.
+    std::string shot, screen = "car";
+    int click_x = -1, click_y = -1; // clicked there first
+    int width = 1280, height = 800; // the picture's size
+    bool headset = false;           // as the Quest's panel has it
+};
+
+int run_launcher(const LauncherOptions& options);
+
+// The Quest: why a drive that the launcher started ended without one, kept for the launcher's next start.
+void leave_drive_error(const std::string& why);
+
+} // namespace openac::app
