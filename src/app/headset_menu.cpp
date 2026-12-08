@@ -301,6 +301,17 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::Checkbox("Sharpen", &live.sharpen);
             ImGui::SetItemTooltip("The headset sharpens the picture as it shows it");
             ImGui::EndDisabled();
+            // (Taken when the slider is let go: each size makes the eyes' targets again.)
+            ImGui::TextUnformatted("Render scale");
+            int scale = render_percent_ ? render_percent_ : int(std::lround(live.render_scale * 100));
+            char scale_text[32];
+            std::snprintf(scale_text, sizeof scale_text, "%.2fx", double(scale) / 100);
+            ImGui::SetNextItemWidth(-1);
+            if (ImGui::SliderInt("##renderscale", &scale, 25, 150, scale_text, ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput))
+                render_percent_ = (scale + 2) / 5 * 5;
+            if (ImGui::IsItemDeactivated() && render_percent_) live.render_scale = float(render_percent_) / 100.0f, render_percent_ = 0;
+            ImGui::SetItemTooltip("The eyes drawn at so many times the resolution below, a side. Under 1 is faster, and TAA makes up "
+                                  "some of the detail; over 1 is sharper and slower. Changing it takes a moment");
             ImGui::BeginDisabled(!live.taa_available);
             ImGui::Checkbox("TAA (test)", &live.taa);
             ImGui::SetItemTooltip("Temporal antialiasing: each frame blended into the last ones, for steadier fine detail");
@@ -319,16 +330,6 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
                                   "higher is steadier");
             ImGui::Checkbox("Sharp", &live.taa_sharp);
             ImGui::SetItemTooltip("Less blur while things move; costs more GPU time");
-            ImGui::TextUnformatted("Upscale");
-            ImGui::SetItemTooltip("The last frames together shown larger than each is drawn. More detail around the car, most "
-                                  "where it moves slowly. Costs more GPU time; changing it takes a moment");
-            for (const auto& [name, times] : {std::pair{"1x", 1.0f}, std::pair{"1.25", 1.25f}, std::pair{"1.5", 1.5f}}) {
-                if (times > 1) ImGui::SameLine();
-                const bool on = std::fabs(live.taa_enlarge - times) < 0.01f;
-                if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_CheckMark));
-                if (ImGui::Button(name)) live.taa_enlarge = times;
-                if (on) ImGui::PopStyleColor();
-            }
             ImGui::Checkbox("Textures+", &live.taa_textures);
             ImGui::SetItemTooltip("Sharper textures around the car, against TAA's blur; costs more GPU time");
             ImGui::Checkbox("Car too", &live.taa_car);

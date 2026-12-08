@@ -45,6 +45,26 @@ gr::ShaderCode spirv(const unsigned char* code, size_t size) { return {code, siz
 
 } // namespace
 
+FrameSize frame_size(int w, int h, float scale, bool temporal, int most_w, int most_h) {
+    const float k = std::min({scale, float(most_w) / float(w), float(most_h) / float(h)});
+    auto sized = [&](int n, int most) { return k == 1.0f ? n : std::clamp(int(std::lround(float(n) * k)) & ~1, 2, std::max(most, 2)); };
+    FrameSize f;
+    f.w = sized(w, most_w), f.h = sized(h, most_h);
+    const bool enlarged = temporal && k < 1 && scale < 1;
+    f.shown_w = enlarged ? std::min(w, most_w) : f.w, f.shown_h = enlarged ? std::min(h, most_h) : f.h;
+    return f;
+}
+
+float enlarged_bias(float bias, int w, int shown_w) {
+    return shown_w > w ? std::min({bias, -1.0f, std::log2(float(w) / float(shown_w)) - 0.4f}) : bias;
+}
+
+unsigned temporal_places(int w, int shown_w) {
+    if (shown_w <= w) return 8;
+    const float times = float(shown_w) / float(w);
+    return unsigned(std::clamp(std::lround(8 * times * times), 16l, 128l));
+}
+
 void temporal_jitter(unsigned n, float& x, float& y, unsigned places) {
     const unsigned i = n % places + 1;
     x = halton(i, 2) - 0.5f, y = halton(i, 3) - 0.5f;
@@ -159,7 +179,7 @@ void TemporalAA::release_targets() {
 Views TemporalAA::jittered(const Views& views, int w, int h, const TemporalOptions& options) {
     float& x = jitter_[0];
     float& y = jitter_[1];
-    temporal_jitter(step_++, x, y, enlarges() ? 16 : 8);
+    temporal_jitter(step_++, x, y, temporal_places(w_, out_w_));
     x *= options.spread, y *= options.spread;
     return moved_by(views, w, h, x, y);
 }

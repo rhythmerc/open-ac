@@ -46,7 +46,7 @@ struct SceneOptions {
     bool taa_car = false;     // the car too (else only what is around it)
     bool taa_mirrors = true;  // the mirrors' pictures too
     int mirror_msaa = 1;      // the mirrors' pictures' samples (1 or 4)
-    float taa_enlarge = 1;    // the window is this many times the frame drawn, a side, and temporal antialiasing enlarges it
+    float render_scale = 1;   // the frame drawn at so many times the window's size, a side (render::frame_size)
     int width = 1600, height = 900;
     std::optional<std::array<float, 3>> camera, look_at; // a free camera placed so (world)
     double throttle = 0, steer = 0; // held inputs, on top of the keys and pad (for checks)

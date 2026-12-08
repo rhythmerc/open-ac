@@ -360,7 +360,7 @@ int run_scene(const SceneOptions& opt) {
         bool hud_tried = false;
         SDL_Texture* frame_tex = nullptr;
         SDL_GPUTexture *color_ms = nullptr, *depth = nullptr;
-        int tw = 0, th = 0;
+        render::FrameSize made; // the targets'
         auto release_targets = [&] {
             if (frame_tex) SDL_DestroyTexture(frame_tex);
             if (color_ms) SDL_ReleaseGPUTexture(device, color_ms);
@@ -445,11 +445,11 @@ int run_scene(const SceneOptions& opt) {
             int out_w = 0, out_h = 0; // the window; w x h: the frame drawn
             SDL_GetCurrentRenderOutputSize(r, &out_w, &out_h);
             if (out_w <= 0 || out_h <= 0) continue;
-            const float enlarge = taa ? opt.taa_enlarge : 1.0f;
-            const int w = std::max(int(std::lround(float(out_w) / enlarge)), 1), h = std::max(int(std::lround(float(out_h) / enlarge)), 1);
-            if (w != tw || h != th) {
+            const render::FrameSize size = render::frame_size(out_w, out_h, opt.render_scale, taa != nullptr, 16384, 16384);
+            const int w = size.w, h = size.h;
+            if (size != made) {
                 release_targets();
-                frame_tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_TARGET, out_w, out_h);
+                frame_tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_TARGET, size.shown_w, size.shown_h);
                 if (frame_tex) SDL_SetTextureBlendMode(frame_tex, SDL_BLENDMODE_NONE);
                 SDL_GPUTextureCreateInfo ci{};
                 ci.type = SDL_GPU_TEXTURETYPE_2D;
@@ -463,7 +463,7 @@ int run_scene(const SceneOptions& opt) {
                 ci.format = depth_format;
                 ci.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
                 depth = SDL_CreateGPUTexture(device, &ci);
-                tw = w, th = h;
+                made = size;
             }
             SDL_GPUTexture* resolve = static_cast<SDL_GPUTexture*>(
                 SDL_GetPointerProperty(SDL_GetTextureProperties(frame_tex), SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, nullptr));
@@ -498,10 +498,12 @@ int run_scene(const SceneOptions& opt) {
             fr.draw_reflection(cmd, drive->items(), views, drive->lighting(), &stats);
             render::Mirror mirror = drive->mirror();
             mirror.perspective = opt.mirror_perspective;
-            const render::TemporalOptions taa_options{opt.taa_blend, opt.taa_clamp, opt.taa_spread >= 0 ? opt.taa_spread : color_ms && enlarge <= 1 ? 0.5f : 1.0f,
-                                                      enlarge > 1 ? std::min(opt.taa_bias, -1.0f) : opt.taa_bias, opt.taa_sharp, opt.taa_car, opt.taa_mirrors};
+            const render::TemporalOptions taa_options{opt.taa_blend, opt.taa_clamp, opt.taa_spread >= 0 ? opt.taa_spread : color_ms && !size.enlarged() ? 0.5f : 1.0f,
+                                                      render::enlarged_bias(opt.taa_bias, size.w, size.shown_w), opt.taa_sharp, opt.taa_car, opt.taa_mirrors};
+            render::TemporalOptions mirror_taa = taa_options; // (their pictures' size is their own)
+            mirror_taa.texture_bias = opt.taa_bias;
             mirror.samples = opt.mirror_msaa;
-            mirror.temporal = taa && opt.taa_mirrors ? &taa_options : nullptr;
+            mirror.temporal = taa && opt.taa_mirrors ? &mirror_taa : nullptr;
             fr.draw_mirror(cmd, drive->items(), drive->has_car() ? &mirror : nullptr, views, drive->lighting(), &stats);
             SDL_GPUColorTargetInfo ct{};
             ct.texture = color_ms ? color_ms : resolve;
@@ -517,7 +519,7 @@ int run_scene(const SceneOptions& opt) {
             depth_target.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
             depth_target.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
             // Temporal antialiasing: drawn a part of a pixel off into its own texture, then blended into the last frames.
-            SDL_GPUTexture* temporal = taa ? taa->color(w, h, out_w, out_h) : nullptr;
+            SDL_GPUTexture* temporal = taa ? taa->color(w, h, size.shown_w, size.shown_h) : nullptr;
             if (temporal) fr.mark_moving(views, taa_options.texture_bias, taa_options.moving);
             else fr.mark_moving_off();
             if (temporal) (color_ms ? ct.resolve_texture : ct.texture) = temporal;
@@ -532,7 +534,7 @@ int run_scene(const SceneOptions& opt) {
                 SDL_GPUTexture* motion = nullptr;
                 if (!taa->has_history()) {
                     fr.restart_motion(drive->items());
-                } else if (SDL_GPURenderPass* mp = fr.begin_motion_edges(cmd, (w + 4) / 5, (h + 4) / 5, 1, depth_format)) {
+                } else if (SDL_GPURenderPass* mp = fr.begin_motion_edges(cmd, (size.shown_w + 4) / 5, (size.shown_h + 4) / 5, 1, depth_format)) {
                     fr.draw_motion(cmd, mp, drive->items(), views, last_views, gr::Mat4{}, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
                                    depth_format, 1.0f);
                     fr.end_motion(mp);

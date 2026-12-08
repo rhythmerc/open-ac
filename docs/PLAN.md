@@ -211,9 +211,27 @@ bilinearly. Two settings against the softness, with the eyes at 1.0 by default:
 - Sharpen, on by default (the panel; `--sharpening 0|1`): the compositor's normal sharpening (`XR_FB_composition_layer_settings`).
   0.3 ms of the compositor's time, none of the app's. Its quality sharpening (Meta Quest Super Resolution) costs the same, but in
   the headset it sharpens too much and leaves rainbow-colored speckles: not offered.
-- Upscaling, with TAA, off by default (the panel's Upscale; `--taa-enlarge 1.25`): the history and the headset's images 1.25 or 1.5 times the eyes a side, each of
-  their pixels taking the samples the jitter put near it (temporal_upscale.frag). Parked it costs 2 to 4 ms, and it does not hold
-  36 a second while moving with the eyes at 1.2.
+- Render scale, 1 by default (the panel, while driving; `--render-scale 0.25..1.5`): the eyes drawn at so many times the
+  resolution, a side. Above 1 the headset's images are as large as what is drawn. Below 1 they are too without TAA; with it, its
+  history and the images keep the resolution's size, each of their pixels taking the samples the jitter put near it
+  (temporal_upscale.frag). In the tables "upscaled 1.25" is that: a resolution 1.25 times the eyes drawn.
+
+The render scale on the Quest 3 (the Nordschleife at 120 km/h for 18 s, the resolution 1.0, TAA with the car, 2x MSAA, sharpened;
+the GPU's clock chosen by the headset):
+
+| Render scale | GPU ms: mean, the most | Seconds under 35 fps | Clock, MHz (mostly) |
+|---|---|---|---|
+| 0.5 | 15.9, 19.2 | 0 | 545 |
+| 0.75 | 17.3, 21.2 | 0 | 599 |
+| 0.9 | 18.9, 22.7 | 1 | 599 |
+| 1 | 17.9, 20.1 | 0 | 640 |
+| 1.1 | 18.8, 21.7 | 0 | 640 |
+| 1.25 | 20.9, 27.5 | 2 | 640 |
+| 1.5 | 25.1, 34.8 | 10 | 640 |
+
+Just below 1 the upscaling costs more than the pixels it saves. Against the reference (as in the tables below), 0.75 is better than 1
+only standing still, and 0.5 and 0.25 are worse everywhere, but better around the car than the same few pixels stretched; at 0.25
+blocks and dark specks show at the cabin's edges.
 
 On the Quest 3 (Magione, TAA, 2x MSAA, the GPU at 640 MHz), parked, and carried at 120 km/h for 18 s ("sharpened": by the quality
 filter):
@@ -223,8 +241,8 @@ filter):
 | Eyes at 1.2 | 21.4 | 21.8, 28.4 | 0 |
 | 1.2, sharpened | 21.4 | 21.9, 25.4 | 0 |
 | 1.3, sharpened | 22.7 | 23.4, 30.2 | 6 |
-| 1.2, Upscale, sharpened | 23.9 | 25.8, 34.1 | 12 |
-| 1.1, Upscale, sharpened | | 23.3, 30.5 | 7 |
+| 1.2, upscaled 1.25, sharpened | 23.9 | 25.8, 34.1 | 12 |
+| 1.1, upscaled 1.25, sharpened | | 23.3, 30.5 | 7 |
 
 What is seen through the windows, on a PC at 1280x720 for the eyes at 1.2, 2x MSAA, stretched to 1920x1080 against a picture
 drawn at 16 times that: the error, and the softness in pixels of the 1920. "Sharpened" is a Lanczos stretch and an unsharp mask, in
@@ -235,8 +253,8 @@ the place of the compositor's filter, which a PC does not have:
 | 1.2 | 13.0, 1.0 | 12.7, 1.0 | 12.4, 0.9 |
 | 1.2, sharpened | 12.1, 0.7 | 12.3, 0.7 | 12.4, 0.6 |
 | 1.3, sharpened | 11.7, 0.7 | 11.9, 0.7 | 12.2, 0.6 |
-| 1.2, Upscale, sharpened | 11.8, 0.7 | 10.8, 0.7 | 9.7, 0.6 |
-| 1.1, Upscale, sharpened | 12.8, 0.8 | 11.6, 0.8 | 11.1, 0.7 |
+| 1.2, upscaled 1.25, sharpened | 11.8, 0.7 | 10.8, 0.7 | 9.7, 0.6 |
+| 1.1, upscaled 1.25, sharpened | 12.8, 0.8 | 11.6, 0.8 | 11.1, 0.7 |
 
 Upscaling as a way to save time, sharpened in the same ways: the same places, and the error through the windows and in the cabin (at 250 km/h,
 12 and standing):

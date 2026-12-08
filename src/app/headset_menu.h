@@ -45,7 +45,7 @@ public:
         bool taa_mirrors = true;  // the mirrors' pictures too
         int msaa = 2;             // the eyes' samples (1: none)
         bool mirror_msaa = false; // the mirrors' pictures with four samples
-        float taa_enlarge = 1;    // the headset's images over the eyes drawn, a side
+        float render_scale = 1;   // the eyes drawn at so many times their size, a side
         bool sharpen = true;      // the compositor sharpens the eyes
         bool can_sharpen = false; // (the headset takes it)
         bool taa_available = true; // (read) it can be drawn
@@ -119,6 +119,7 @@ private:
     std::string skins_of_; // the car skins_ lists
     bool scroll_to_ = true;  // bring the chosen rows into view at the next frame
     bool vibration_open_ = false;
+    int render_percent_ = 0; // the render scale's slider while it is held (0: not)
 };
 
 } // namespace openac::app

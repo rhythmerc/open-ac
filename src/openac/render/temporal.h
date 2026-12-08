@@ -16,8 +16,8 @@
 //   in its alpha.
 //
 // The target and the history may be larger than the frame (color()'s `out_w`): each of their pixels then takes the samples the
-// jitter put near it, over 16 places within the frame's pixel, and what the frames hold between them shows. That needs the
-// jitter over the whole pixel (spread 1) and the pictures read sharper (texture_bias -1). The moving items are only enlarged.
+// jitter put near it, over 16 places or more within the frame's pixel, and what the frames hold between them shows. That needs
+// the jitter over the whole pixel (spread 1) and the pictures read sharper (enlarged_bias). The moving items are only enlarged.
 //
 // A frame: color(), jittered() views, the frame drawn with them into it (with ForwardRenderer::mark_moving), the motion
 // drawn with the views as they are, resolve().
@@ -82,6 +82,21 @@ private:
     void release_targets();
 };
 
+// A picture meant for w x h, drawn at `scale` times that a side: what is drawn, and what is shown.
+struct FrameSize {
+    int w = 0, h = 0;             // drawn
+    int shown_w = 0, shown_h = 0; // the target's: no smaller than w x h
+    bool enlarged() const { return shown_w != w || shown_h != h; }
+    bool operator==(const FrameSize&) const = default;
+};
+// Below 1, `temporal` antialiasing enlarges the frame to w x h again; without it, and above 1, the frame is shown as large as
+// it is drawn. Neither side is more than `most_w` x `most_h`, the shape kept.
+FrameSize frame_size(int w, int h, float scale, bool temporal, int most_w, int most_h);
+// TemporalOptions::texture_bias of a frame drawn `w` wide and shown `shown_w`: `bias`, or when enlarged what the target's
+// size asks for and a little more, at least a level.
+float enlarged_bias(float bias, int w, int shown_w);
+// The jitter's places for it: 8, or when enlarged about 8 for each pixel of the target (16 to 128).
+unsigned temporal_places(int w, int shown_w);
 // The n-th of the jitter's `places` within a pixel (-0.5..0.5 each way; Halton's sequence in 2 and 3).
 void temporal_jitter(unsigned n, float& x, float& y, unsigned places = 8);
 // `views` moved by (x, y) of a pixel (x right, y up), of pictures of w x h.

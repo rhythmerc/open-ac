@@ -35,6 +35,32 @@ TEST(temporal_jitter_of_an_enlarged_frame_has_sixteen_places) {
     for (const bool filled : across) CHECK(filled);
 }
 
+TEST(frame_size_below_one_is_enlarged_again_by_temporal_antialiasing) {
+    const render::FrameSize half = render::frame_size(1680, 1760, 0.5f, true, 8192, 8192);
+    CHECK(half.w == 840 && half.h == 880 && half.shown_w == 1680 && half.shown_h == 1760 && half.enlarged());
+    const render::FrameSize without = render::frame_size(1680, 1760, 0.5f, false, 8192, 8192);
+    CHECK(without.w == 840 && without.h == 880 && without.shown_w == 840 && without.shown_h == 880);
+}
+
+TEST(frame_size_of_one_and_above_is_shown_as_drawn) {
+    for (const bool temporal : {false, true}) {
+        const render::FrameSize one = render::frame_size(1681, 1763, 1.0f, temporal, 8192, 8192); // (odd sizes as they are)
+        CHECK(one.w == 1681 && one.h == 1763 && !one.enlarged());
+        const render::FrameSize more = render::frame_size(1680, 1760, 1.5f, temporal, 8192, 8192);
+        CHECK(more.w == 2520 && more.h == 2640 && !more.enlarged());
+        const render::FrameSize most = render::frame_size(1680, 1760, 1.5f, temporal, 4096, 2200); // the shape kept
+        CHECK(most.w == 2100 && most.h == 2200 && !most.enlarged());
+    }
+}
+
+TEST(an_enlarged_frame_reads_its_pictures_sharper_and_jitters_over_more_places) {
+    CHECK(render::enlarged_bias(0, 1680, 1680) == 0 && render::enlarged_bias(-0.5f, 1680, 1680) == -0.5f);
+    CHECK(render::enlarged_bias(0, 1344, 1680) == -1); // 0.8
+    CHECK(std::fabs(render::enlarged_bias(0, 420, 1680) + 2.4f) < 1e-5f); // a quarter
+    CHECK(render::temporal_places(1680, 1680) == 8 && render::temporal_places(1344, 1680) == 16);
+    CHECK(render::temporal_places(840, 1680) == 32 && render::temporal_places(420, 1680) == 128);
+}
+
 TEST(temporal_jitter_covers_the_pixel_evenly) {
     std::set<std::pair<float, float>> places;
     float sx = 0, sy = 0;

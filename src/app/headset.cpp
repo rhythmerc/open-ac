@@ -41,8 +41,6 @@ namespace gr = gt3r::render;
 
 namespace {
 
-int enlarged_size(int size, float times) { return std::max(int(std::lround(float(size) * times)) & ~1, size); }
-
 SDL_GPUSampleCount sample_count(int msaa) {
     return msaa >= 8 ? SDL_GPU_SAMPLECOUNT_8 : msaa >= 4 ? SDL_GPU_SAMPLECOUNT_4 : msaa >= 2 ? SDL_GPU_SAMPLECOUNT_2 : SDL_GPU_SAMPLECOUNT_1;
 }
@@ -127,8 +125,8 @@ struct HeadsetScene {
     bool taa_available = false;
     // The eyes' samples from the next frame on (0: as the run began).
     virtual int msaa() const { return 0; }
-    // The headset's images over the eyes drawn, a side, while there is temporal antialiasing.
-    virtual float enlarge() const { return 1; }
+    // The eyes drawn at so many times the session's size, a side.
+    virtual float render_scale() const { return 1; }
     // The eyes were put somewhere else at once since the last call (the car put back on its place): a camera cut.
     virtual bool cut() { return false; }
     // RmlUi's time on the panel since the last call (its Update and Render, CPU), for the log: "" when none.
@@ -358,7 +356,7 @@ struct DriveScene : HeadsetScene {
         return render::TemporalOptions{chosen.taa_blend, chosen.taa_clamp, chosen.taa_spread, chosen.taa_bias, chosen.taa_sharp, chosen.taa_car, chosen.taa_mirrors};
     }
     int msaa() const override { return chosen.msaa; }
-    float enlarge() const override { return chosen.taa_enlarge; }
+    float render_scale() const override { return chosen.render_scale; }
     // Both grips held turn the controllers like the car's own wheel: `wheel_degrees` lock to lock is the car's full
     // lock, and the wheel in the car turns as far as the hands do.
     // At most the car's own turn (twice its STEER_LOCK): the hands' range is the car's.
@@ -502,7 +500,7 @@ struct DriveScene : HeadsetScene {
         live.taa_sharp = chosen.taa_sharp, live.taa_available = taa_available;
         live.taa_textures = chosen.taa_bias < 0, live.taa_car = chosen.taa_car, live.taa_mirrors = chosen.taa_mirrors;
         live.msaa = chosen.msaa, live.mirror_msaa = chosen.mirror_msaa > 1;
-        live.taa_enlarge = chosen.taa_enlarge, live.sharpen = chosen.sharpen, live.can_sharpen = session.can_sharpen();
+        live.render_scale = chosen.render_scale, live.sharpen = chosen.sharpen, live.can_sharpen = session.can_sharpen();
         live.refresh_hz = session.settings().refresh_hz;
         live.refresh_rates = session.refresh_rates();
         live.eye_scale = chosen.eye_scale, live.eye_scale_now = eye_scale_now;
@@ -537,7 +535,7 @@ struct DriveScene : HeadsetScene {
         if (live.taa_textures != (chosen.taa_bias < 0)) chosen.taa_bias = live.taa_textures ? -0.5f : 0.0f;
         chosen.taa_car = live.taa_car, chosen.taa_mirrors = live.taa_mirrors;
         chosen.msaa = live.msaa, chosen.mirror_msaa = live.mirror_msaa ? 4 : 1;
-        chosen.taa_enlarge = live.taa_enlarge;
+        chosen.render_scale = live.render_scale;
         chosen.lock_cue = live.lock_cue, chosen.lock_strength = live.lock_strength;
         chosen.steer_push = live.steer_push, chosen.steer_push_strength = live.steer_push_strength;
         chosen.steer_push_hz = live.steer_push_hz;
@@ -602,7 +600,13 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
     const int views = opt.views == 2 && session->multiview() ? 2 : 1;
     if (opt.views == 2 && views == 1) std::printf("the device has no multiview: a pass per eye\n");
     SDL_GPUDevice* device = gpu->device();
-    const int w = session->eye(0).width, h = session->eye(0).height;
+    // What the eyes are drawn at and shown at (both may change: HeadsetScene::render_scale).
+    auto size_now = [&](bool temporal) {
+        return render::frame_size(session->eye(0).width, session->eye(0).height, scene.render_scale(), temporal, session->most_eye_width(),
+                                  session->most_eye_height());
+    };
+    render::FrameSize size = size_now(false);
+    int w = size.w, h = size.h;
     const SDL_GPUTextureFormat format = session->eye_format();
     const bool srgb = format == SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB || format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB;
     int msaa_now = opt.msaa; // (the setting may change: HeadsetScene::msaa)
@@ -611,10 +615,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
     const SDL_GPUTextureFormat depth_format = gpu->depth_format();
     SDL_GPUTexture* color_ms = msaa ? array_texture(device, format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, samples, w, h) : nullptr;
     SDL_GPUTexture* depth = array_texture(device, depth_format, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, samples, w, h);
-    SDL_GPUTexture* shot_target = opt.shot.empty()
-                                      ? nullptr
-                                      : array_texture(device, format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
-                                                      SDL_GPU_SAMPLECOUNT_1, enlarged_size(w, opt.taa_enlarge), enlarged_size(h, opt.taa_enlarge));
+    SDL_GPUTexture* shot_target = nullptr; // (made for its frame)
     int status = 0;
     {
         render::ShadowOptions shadows;
@@ -648,7 +649,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
         if (scene.temporal() && !scene.taa_available) std::printf("no temporal antialiasing (foveation or a pass per eye)\n");
         std::unique_ptr<render::TemporalAA> taa;
         gr::Mat4 last_seated = scene.world_from_seated();
-        if (!fr.valid() || !scene.upload(*gpu) || !depth || (msaa && !color_ms) || (!opt.shot.empty() && !shot_target)) {
+        if (!fr.valid() || !scene.upload(*gpu) || !depth || (msaa && !color_ms)) {
             std::fprintf(stderr, "the renderer cannot start: %s\n", SDL_GetError());
             scene.release();
             return 1;
@@ -689,25 +690,28 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 if (taa) taa->restart();
                 last_frame = 0, last_shown = 0; // (the upload's time is not the scene's)
             }
-            // Other samples for the eyes: their targets and the renderer again, between frames.
-            if (const int wanted = scene.msaa(); wanted > 0 && wanted != msaa_now) {
+            // Another size for the eyes, or other samples: their targets (and for the samples the renderer) again, between frames.
+            size = size_now(scene.taa_available && scene.temporal());
+            const int wanted = scene.msaa() > 0 ? scene.msaa() : msaa_now;
+            if (const bool resampled = wanted != msaa_now; resampled || size.w != w || size.h != h) {
                 SDL_WaitForGPUIdle(device);
+                w = size.w, h = size.h;
                 for (SDL_GPUTexture** t : {&color_ms, &depth})
                     if (*t) SDL_ReleaseGPUTexture(device, *t), *t = nullptr;
                 msaa_now = wanted, samples = sample_count(wanted), msaa = samples != SDL_GPU_SAMPLECOUNT_1;
                 if (msaa) color_ms = array_texture(device, format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, samples, w, h);
                 depth = array_texture(device, depth_format, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, samples, w, h);
-                make_renderer();
+                if (resampled) make_renderer();
                 if (!fr.valid() || !depth || (msaa && !color_ms)) {
-                    std::fprintf(stderr, "the renderer with %d samples: %s\n", wanted, SDL_GetError());
+                    std::fprintf(stderr, "the eyes at %dx%d with %d samples: %s\n", w, h, wanted, SDL_GetError());
                     status = 1;
                     break;
                 }
-                if (const render::Clouds* c = scene.clouds()) fr.set_clouds(*c);
+                if (const render::Clouds* c = resampled ? scene.clouds() : nullptr) fr.set_clouds(*c);
                 have_last_views = false;
                 if (taa) taa->restart();
                 last_frame = 0, last_shown = 0;
-                std::printf("the eyes with %d samples\n", wanted);
+                std::printf("the eyes drawn at %dx%d with %d samples, shown at %dx%d\n", w, h, wanted, size.shown_w, size.shown_h);
             }
             if (!session->begin_frame()) {
                 SDL_Delay(5);
@@ -722,7 +726,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             }
             last_frame = began;
             session->update_input(interval, scene.pointing());
-            const bool shooting = shot_target && drawn == opt.shot_frame;
+            const bool shooting = !opt.shot.empty() && drawn == opt.shot_frame;
             // The scene moves on by the time between this frame's predicted display and the last one's: real time,
             // whatever frames are missed. A run that takes a picture moves on by the display's interval a frame.
             const gt3r::s64 shown = session->display_time();
@@ -737,15 +741,19 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 taa = std::make_unique<render::TemporalAA>(*gpu, format, srgb, 2);
                 if (!taa->valid()) scene.taa_available = false, temporal.reset();
             }
-            // The headset's image: the eyes' size, or larger when temporal antialiasing enlarges them.
-            const float enlarge = temporal && !foveated ? scene.enlarge() : 1.0f;
-            int shown_w = enlarged_size(w, enlarge), shown_h = enlarged_size(h, enlarge);
-            // What the eyes are drawn into: that image, or temporal antialiasing's texture on the way to it.
-            SDL_GPUTexture* drawn_into = temporal ? taa->color(w, h, shown_w, shown_h) : nullptr;
-            if (temporal && !drawn_into) scene.taa_available = false, temporal.reset(), shown_w = w, shown_h = h;
-            if (temporal && temporal->spread < 0) temporal->spread = msaa && shown_w == w ? 0.5f : 1.0f;
-            if (temporal && shown_w != w) temporal->texture_bias = std::min(temporal->texture_bias, -1.0f);
-            session->set_eye_array_size(shown_w, shown_h);
+            // What the eyes are drawn into: the headset's image, or temporal antialiasing's texture on the way to it.
+            if (!temporal) size.shown_w = w, size.shown_h = h;
+            SDL_GPUTexture* drawn_into = temporal ? taa->color(w, h, size.shown_w, size.shown_h) : nullptr;
+            if (temporal && !drawn_into) scene.taa_available = false, temporal.reset(), size.shown_w = w, size.shown_h = h;
+            if (temporal && temporal->spread < 0) temporal->spread = msaa && !size.enlarged() ? 0.5f : 1.0f;
+            const std::optional<render::TemporalOptions> mirror_temporal = temporal; // (their pictures' size is their own)
+            if (temporal) temporal->texture_bias = render::enlarged_bias(temporal->texture_bias, w, size.shown_w);
+            session->set_eye_array_size(size.shown_w, size.shown_h);
+            if (shooting && !shot_target) {
+                shot_target = array_texture(device, format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1,
+                                            size.shown_w, size.shown_h);
+                if (!shot_target) std::fprintf(stderr, "the picture's target: %s\n", SDL_GetError()), status = 1;
+            }
             SDL_GPUTexture* target = nullptr;
             if (session->eyes_valid()) target = shooting ? shot_target : session->eye_array();
             if (target) {
@@ -769,7 +777,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 fr.draw_shadows(cmd, scene.items(), both, scene.lighting(), &stats); // once for both eyes, whichever way they are drawn
                 fr.draw_reflection(cmd, scene.items(), both, scene.lighting(), &stats);
                 std::optional<render::Mirror> mirror = scene.mirror();
-                if (mirror && temporal && temporal->mirrors) mirror->temporal = &*temporal;
+                if (mirror && mirror_temporal && temporal && temporal->mirrors) mirror->temporal = &*mirror_temporal;
                 fr.draw_mirror(cmd, scene.items(), mirror ? &*mirror : nullptr, both, scene.lighting(), &stats);
                 for (int pass_eye = 0; pass_eye < (views == 2 ? 1 : 2); ++pass_eye) {
                     SDL_GPUColorTargetInfo ct{};
@@ -849,11 +857,11 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                         std::fprintf(stderr, "space warp's pass: %s\n", SDL_GetError());
                     }
                 }
-                // Temporal antialiasing: with space warp's motion, else its own (a fifth of the eyes' size a side, about
+                // Temporal antialiasing: with space warp's motion, else its own (a fifth of the shown size a side, about
                 // as space warp's is).
                 if (temporal && status == 0) {
                     if (!warp.motion && taa->has_history()) {
-                        if (SDL_GPURenderPass* pass = fr.begin_motion_edges(cmd, (w + 4) / 5, (h + 4) / 5, 2, depth_format)) {
+                        if (SDL_GPURenderPass* pass = fr.begin_motion_edges(cmd, (size.shown_w + 4) / 5, (size.shown_h + 4) / 5, 2, depth_format)) {
                             fr.draw_motion(cmd, pass, scene.items(), both, last_views, gr::Mat4{}, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
                                            depth_format, 1.0f);
                             fr.end_motion(pass);
@@ -885,7 +893,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 draws = stats.draws, reflection_draws = stats.reflection_draws;
                 win.triangles += double(stats.triangles), win.shadow_triangles += double(stats.shadow_triangles), ++win.drawn;
                 if (shooting) {
-                    if (!write_eyes(device, shot_target, format, shown_w, shown_h, opt.shot)) {
+                    if (!write_eyes(device, shot_target, format, size.shown_w, size.shown_h, opt.shot)) {
                         std::fprintf(stderr, "the picture cannot be written to %s\n", opt.shot.c_str());
                         status = 1;
                     } else {

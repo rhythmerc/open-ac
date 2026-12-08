@@ -68,7 +68,7 @@ struct HeadsetOptions {
     bool taa_car = false;     // the car too (else only what is around it)
     bool taa_mirrors = true;  // the mirrors' pictures too
     int mirror_msaa = 1;      // the mirrors' pictures' samples (1 or 4)
-    float taa_enlarge = 1;    // the headset's images are this many times the eyes drawn, a side: temporal antialiasing enlarges them
+    float render_scale = 1;   // the eyes drawn at so many times `eye_scale`'s size, a side, while driving (render::frame_size)
     bool sharpen = true;      // the headset's compositor sharpens the eyes, where it can (gt3r::xr::Settings::sharpening 1)
     std::string shot;       // a PNG of both eyes side by side, drawn at frame `shot_frame` (into a texture of our own)
     int shot_frame = 60;
