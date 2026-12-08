@@ -462,3 +462,32 @@ TEST(sim_wings_press_the_car_down) {
     CHECK(std::fabs(down - (9810 + 0.61 * 2 * v1 * v1)) < 80); // chord 1 m x span 2 m
     CHECK(std::fabs(up - (9810 - 0.61 * v2 * v2)) < 80);
 }
+
+// Tumbling through the air, a car's wings take energy from it and never give any.
+TEST(sim_wings_do_not_drive_a_tumbling_car) {
+    auto files = small_car_files();
+    files["cl.lut"] = "-10|3\n10|3\n";
+    files["cd.lut"] = "-10|0.5\n10|0.5\n";
+    const FlatGround ground;
+    CarSpec spec = read_car_spec(files, "winged");
+    spec.wings[0].position = {0, 0.4f, -1.8f};
+    CarSim car(spec, ground);
+    car.place({0, 5000, 0}, {0, 0, 1});
+    car.set_motion({0, 0, 60}, {2, 1, 3});
+    const double g = 9.81, m = spec.mass;
+    auto energy = [&] {
+        const CarState& s = car.state();
+        const V3 w = s.rotation.matrix().transposed() * s.angular_velocity;
+        const double x2 = spec.inertia_box[0] * spec.inertia_box[0], y2 = spec.inertia_box[1] * spec.inertia_box[1], z2 = spec.inertia_box[2] * spec.inertia_box[2];
+        const double turning = m / 24 * ((y2 + z2) * w.x * w.x + (x2 + z2) * w.y * w.y + (x2 + y2) * w.z * w.z);
+        return 0.5 * m * dot(s.velocity, s.velocity) + m * g * s.position.y + turning;
+    };
+    double last = energy(), most_gain = 0;
+    for (int i = 0; i < 3000; ++i) {
+        car.step(Controls{});
+        const double e = energy();
+        most_gain = std::max(most_gain, e - last), last = e;
+    }
+    CHECK(most_gain < 10); // J
+    CHECK(length(car.state().velocity) < 120);
+}

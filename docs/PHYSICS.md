@@ -77,7 +77,9 @@ ours and is listed under "Our choices", to be compared with the game through the
 - **Drawn**: the model at the body's place; each corner's `WHEEL_xx` subtree turned by its spin and steer and
   raised by its travel about the node's place, `DISC_xx` turned and steered, `SUSP_xx` steered and raised.
 - **Aerodynamics**: for each wing, ½ ρ v² × `CHORD` × `SPAN` × the table's coefficient at `ANGLE` × the gain: downforce
-  against the body's up (a negative one: lift), drag against the motion, both at the wing's `POSITION`.
+  against the body's up (a negative one: lift), drag against the motion, both at the wing's `POSITION`. v is the wing's own
+  motion, and the downforce only the part across it, as lift is: along the body's up alone, a tumbling car was driven by
+  its own wings, from 180 to 510 km/h in a third of a second.
 - **Body contacts**: rays from the center of gravity to twelve points on the `INERTIA` box (from the wheels' height
   to the roof) find the ground and walls the body reaches; each pushes back with a stiff, damped spring and
   friction.

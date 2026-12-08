@@ -409,17 +409,17 @@ void CarSim::step(const Controls& c) {
     // At the steering wheel: the front tires' aligning through the steering ratio (+ right; theirs + left).
     s_.steering_torque = -(s_.wheels[0].aligning + s_.wheels[1].aligning) / std::max(1.0f, spec_.steer_ratio);
 
-    // Aerodynamics: each wing's downforce against the body's up (negative: lift), its drag against the motion.
-    const double v2 = dot(s_.velocity, s_.velocity);
-    if (v2 > 0.01) {
-        const double q = 0.5 * kAirDensity * v2;
-        const V3 against = -s_.velocity / std::sqrt(v2);
-        for (const WingSpec& wing : spec_.wings) {
-            const double area = wing.chord * wing.span;
-            const double cl = lut(wing.cl, wing.angle) * wing.cl_gain, cd = lut(wing.cd, wing.angle) * wing.cd_gain;
-            apply(against * (q * area * cd) - up * (q * area * cl),
-                  s_.position + R * V3{wing.position[0], wing.position[1], wing.position[2]});
-        }
+    // Aerodynamics, from each wing's own motion: its drag against it, its downforce (negative: lift) against the body's up as
+    // far as that is across it. Neither can push a car along, whichever way up it flies.
+    for (const WingSpec& wing : spec_.wings) {
+        const V3 arm = R * V3{wing.position[0], wing.position[1], wing.position[2]};
+        const V3 motion = s_.velocity + cross(s_.angular_velocity, arm);
+        const double v2 = dot(motion, motion);
+        if (v2 < 0.01) continue;
+        const double q = 0.5 * kAirDensity * v2 * wing.chord * wing.span;
+        const double cl = lut(wing.cl, wing.angle) * wing.cl_gain, cd = lut(wing.cd, wing.angle) * wing.cd_gain;
+        const V3 way = motion / std::sqrt(v2);
+        apply(way * (-q * cd) - (up - way * dot(up, way)) * (q * cl), s_.position + arm);
     }
 
     // The body against the ground and walls: rays from the center of gravity to points on a box.

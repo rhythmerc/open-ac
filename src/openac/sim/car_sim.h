@@ -79,6 +79,8 @@ public:
     // At rest over `ground_point` facing `forward` (its level part), on its wheels' design heights, tilted to the
     // ground's slope there.
     void place(const V3& ground_point, const V3& forward);
+    // Its motion as given from here on: m/s, and turning in rad/s about the world's axes.
+    void set_motion(const V3& velocity, const V3& turning) { s_.velocity = velocity, s_.angular_velocity = turning; }
     void step(const Controls& controls);
 
     const CarState& state() const { return s_; }
