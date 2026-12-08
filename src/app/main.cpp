@@ -66,7 +66,7 @@
 //   --taa-enlarge 1..2                                   what is shown is this many times what is drawn, a side (1: the same;
 //                                                        the window or the headset's images; the jitter then over all of a pixel,
 //                                                        the world's pictures read a mip level sharper)
-//   --sharpening 0|1|2                                   the headset's compositor sharpens the eyes: not, cheaply, at its best
+//   --sharpening 0|1                                     the headset's compositor sharpens the eyes, where it can (1)
 //   --shot-count 4                                       the track scene's pictures of so many frames from --shot-frame on
 //   --mirror-msaa 1|4                                    the mirrors' pictures' samples (1)
 //   --msaa 1|2|4|8, --size 1600x900                      the track scene's samples (4) and window
@@ -289,7 +289,7 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
     add("--taa-bias", reach);
     std::snprintf(reach, sizeof reach, "%g", double(h.taa_enlarge));
     add("--taa-enlarge", reach);
-    add("--sharpening", std::to_string(h.sharpening));
+    add("--sharpening", h.sharpen ? "1" : "0");
     if (h.taa_car) out.push_back("--taa-car");
     if (!h.taa_mirrors) out.push_back("--no-mirror-taa");
     add("--msaa", std::to_string(h.msaa));
@@ -576,7 +576,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-mirror-taa") scene.taa_mirrors = headset.taa_mirrors = false;
         else if (a == "--mirror-msaa" && i + 1 < argc) scene.mirror_msaa = headset.mirror_msaa = std::atoi(argv[++i]) > 1 ? 4 : 1;
         else if (a == "--taa-enlarge" && i + 1 < argc) scene.taa_enlarge = headset.taa_enlarge = std::clamp(float(std::atof(argv[++i])), 1.0f, 2.0f);
-        else if (a == "--sharpening" && i + 1 < argc) headset.sharpening = std::clamp(std::atoi(argv[++i]), 0, 2);
+        else if (a == "--sharpening" && i + 1 < argc) headset.sharpen = std::atoi(argv[++i]) != 0;
         else if (a == "--shot-count" && i + 1 < argc) scene.shot_count = std::max(std::atoi(argv[++i]), 1);
         else if (a == "--taa-soft") scene.taa_sharp = headset.taa_sharp = false;
         else if (a == "--taa-blend" && i + 1 < argc)

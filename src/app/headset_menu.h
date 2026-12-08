@@ -46,7 +46,7 @@ public:
         int msaa = 2;             // the eyes' samples (1: none)
         bool mirror_msaa = false; // the mirrors' pictures with four samples
         float taa_enlarge = 1;    // the headset's images over the eyes drawn, a side
-        int sharpening = 0;       // the compositor sharpens the eyes: 1 cheaply, 2 at its best
+        bool sharpen = true;      // the compositor sharpens the eyes
         bool can_sharpen = false; // (the headset takes it)
         bool taa_available = true; // (read) it can be drawn
         int wheel_degrees = 360;  // the motion wheel's turn from full left to full right (at most the car's)

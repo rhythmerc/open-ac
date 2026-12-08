@@ -206,23 +206,25 @@ that comes nearest; flicker, what is left changing from a frame to the next:
 | 250 km/h (as far a frame as 150 at 36 a second) | 0.40 px, 3.91 | 0.70, 4.35 | 0.50, 3.61 | 0.45, 3.48 |
 
 **Clarity.** The Quest 3's lenses show more pixels than the eyes are drawn with at 1.2, and the compositor stretches them
-bilinearly. Two settings against the softness, both off by default:
+bilinearly. Two settings against the softness, with the eyes at 1.0 by default:
 
-- Sharpen (the panel; `--sharpening 1|2`): the compositor's own filters (`XR_FB_composition_layer_settings`; 2 is Meta Quest Super
-  Resolution). 0.3 ms of the compositor's time, none of the app's.
-- Upscaling, with TAA (the panel's Upscale; `--taa-enlarge 1.25`): the history and the headset's images 1.25 or 1.5 times the eyes a side, each of
+- Sharpen, on by default (the panel; `--sharpening 0|1`): the compositor's normal sharpening (`XR_FB_composition_layer_settings`).
+  0.3 ms of the compositor's time, none of the app's. Its quality sharpening (Meta Quest Super Resolution) costs the same, but in
+  the headset it sharpens too much and leaves rainbow-colored speckles: not offered.
+- Upscaling, with TAA, off by default (the panel's Upscale; `--taa-enlarge 1.25`): the history and the headset's images 1.25 or 1.5 times the eyes a side, each of
   their pixels taking the samples the jitter put near it (temporal_upscale.frag). Parked it costs 2 to 4 ms, and it does not hold
   36 a second while moving with the eyes at 1.2.
 
-On the Quest 3 (Magione, TAA, 2x MSAA, the GPU at 640 MHz), parked, and carried at 120 km/h for 18 s:
+On the Quest 3 (Magione, TAA, 2x MSAA, the GPU at 640 MHz), parked, and carried at 120 km/h for 18 s ("sharpened": by the quality
+filter):
 
 | | Parked, GPU ms | Moving: mean, the most | Seconds under 35 fps |
 |---|---|---|---|
 | Eyes at 1.2 | 21.4 | 21.8, 28.4 | 0 |
-| 1.2, Sharpen 2 | 21.4 | 21.9, 25.4 | 0 |
-| 1.3, Sharpen 2 | 22.7 | 23.4, 30.2 | 6 |
-| 1.2, Upscale, Sharpen 2 | 23.9 | 25.8, 34.1 | 12 |
-| 1.1, Upscale, Sharpen 2 | | 23.3, 30.5 | 7 |
+| 1.2, sharpened | 21.4 | 21.9, 25.4 | 0 |
+| 1.3, sharpened | 22.7 | 23.4, 30.2 | 6 |
+| 1.2, Upscale, sharpened | 23.9 | 25.8, 34.1 | 12 |
+| 1.1, Upscale, sharpened | | 23.3, 30.5 | 7 |
 
 What is seen through the windows, on a PC at 1280x720 for the eyes at 1.2, 2x MSAA, stretched to 1920x1080 against a picture
 drawn at 16 times that: the error, and the softness in pixels of the 1920. "Sharpened" is a Lanczos stretch and an unsharp mask, in
@@ -236,7 +238,7 @@ the place of the compositor's filter, which a PC does not have:
 | 1.2, Upscale, sharpened | 11.8, 0.7 | 10.8, 0.7 | 9.7, 0.6 |
 | 1.1, Upscale, sharpened | 12.8, 0.8 | 11.6, 0.8 | 11.1, 0.7 |
 
-Upscaling as a way to save time, with Sharpen 2: the same places, and the error through the windows and in the cabin (at 250 km/h,
+Upscaling as a way to save time, sharpened in the same ways: the same places, and the error through the windows and in the cabin (at 250 km/h,
 12 and standing):
 
 | | Parked, GPU ms | Moving: mean, the most | Through the windows | The cabin |

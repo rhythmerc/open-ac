@@ -64,7 +64,8 @@ stick and A also move between and press its controls.
 `--menu-shot <png>` (with `--track` and `--car`; any build) draws the panel, open on that drive, into a picture of its
 canvas's size, without a headset.
 
-The headset's picture: `--msaa 1|2|4|8` (2 by default), `--eye-scale 0.7..1.3` of its recommended size, `--refresh`,
+The headset's picture: `--msaa 1|2|4|8` (2 by default), `--eye-scale 0.7..1.3` of its recommended size (1 by default),
+`--sharpening 0|1` (1 by default: the headset sharpens the picture as it shows it, where it can), `--refresh`,
 `--foveation 0..3` (fewer pixels shaded towards the edges, where the headset has it) and `--space-warp` (frames at half
 the refresh, the headset making the ones between from each frame's motion and depth).
 

@@ -298,18 +298,8 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
                 if (on) ImGui::PopStyleColor();
             }
             ImGui::BeginDisabled(!live.can_sharpen);
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted("Sharpen");
-            ImGui::SetItemTooltip("The headset sharpens the picture as it shows it, in two qualities");
-            for (const auto& [name, n] : {std::pair{"0", 0}, std::pair{"1", 1}, std::pair{"2", 2}}) {
-                ImGui::SameLine();
-                ImGui::PushID(name);
-                const bool on = live.sharpening == n;
-                if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_CheckMark));
-                if (ImGui::Button(name)) live.sharpening = n;
-                if (on) ImGui::PopStyleColor();
-                ImGui::PopID();
-            }
+            ImGui::Checkbox("Sharpen", &live.sharpen);
+            ImGui::SetItemTooltip("The headset sharpens the picture as it shows it");
             ImGui::EndDisabled();
             ImGui::BeginDisabled(!live.taa_available);
             ImGui::Checkbox("TAA (test)", &live.taa);

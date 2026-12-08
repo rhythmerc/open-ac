@@ -372,7 +372,7 @@ struct DriveScene : HeadsetScene {
         // about 16 degrees above where they look ahead, clear of the road. The settings panel shows there too.
         s.hud_drop = kHudDrop;
         s.space_warp = chosen.space_warp;
-        s.sharpening = chosen.sharpening;
+        s.sharpening = chosen.sharpen ? 1 : 0;
         drive->set_wheel_lock(0.5f * float(wheel_turn()));
     }
     bool pointing() const override { return menu_open; }
@@ -502,7 +502,7 @@ struct DriveScene : HeadsetScene {
         live.taa_sharp = chosen.taa_sharp, live.taa_available = taa_available;
         live.taa_textures = chosen.taa_bias < 0, live.taa_car = chosen.taa_car, live.taa_mirrors = chosen.taa_mirrors;
         live.msaa = chosen.msaa, live.mirror_msaa = chosen.mirror_msaa > 1;
-        live.taa_enlarge = chosen.taa_enlarge, live.sharpening = chosen.sharpening, live.can_sharpen = session.can_sharpen();
+        live.taa_enlarge = chosen.taa_enlarge, live.sharpen = chosen.sharpen, live.can_sharpen = session.can_sharpen();
         live.refresh_hz = session.settings().refresh_hz;
         live.refresh_rates = session.refresh_rates();
         live.eye_scale = chosen.eye_scale, live.eye_scale_now = eye_scale_now;
@@ -547,11 +547,11 @@ struct DriveScene : HeadsetScene {
         chosen.impacts = live.impacts, chosen.hit_cue = live.hit_cue, chosen.scrape_cue = live.scrape_cue;
         chosen.other_hand = live.other_hand;
         if (live.wheel_degrees != chosen.wheel_degrees || live.refresh_hz != session.settings().refresh_hz ||
-            live.space_warp != chosen.space_warp || live.sharpening != chosen.sharpening) {
+            live.space_warp != chosen.space_warp || live.sharpen != chosen.sharpen) {
             chosen.wheel_degrees = live.wheel_degrees, chosen.refresh_hz = live.refresh_hz, chosen.space_warp = live.space_warp;
-            chosen.sharpening = live.sharpening;
+            chosen.sharpen = live.sharpen;
             gt3r::xr::Settings s = session.settings();
-            s.wheel_degrees = wheel_turn(), s.refresh_hz = live.refresh_hz, s.space_warp = live.space_warp, s.sharpening = live.sharpening;
+            s.wheel_degrees = wheel_turn(), s.refresh_hz = live.refresh_hz, s.space_warp = live.space_warp, s.sharpening = live.sharpen ? 1 : 0;
             session.set_settings(s);
             drive->set_wheel_lock(0.5f * float(wheel_turn()));
         }
@@ -591,7 +591,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
     settings.eye_scale = opt.eye_scale;
     settings.foveation = opt.foveation;
     settings.space_warp = opt.space_warp;
-    settings.sharpening = opt.sharpening;
+    settings.sharpening = opt.sharpen ? 1 : 0;
     scene.configure(settings);
     std::unique_ptr<gt3r::xr::Session> session =
         gt3r::xr::Session::create(gpu->device(), gpu->renderer2d(), gpu->xr_request(), settings);
