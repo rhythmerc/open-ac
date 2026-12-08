@@ -250,8 +250,8 @@ Upscaling as a way to save time, with Sharpen 2: the same places, and the error 
 
 The upscaling costs about what the pixels it stands in for do, as long as a pixel is this cheap: for the same time, eyes drawn
 larger are better at speed and in the cabin, upscaled ones where the world moves slowly. Heavier pixels would turn that in its
-favor; more geometry would not, since neither draws less of it: from 1.2 to 0.8, less than half the pixels, the frame goes only from
-21.4 to 17.8 ms.
+favor; more geometry would not, since neither draws less of it. From 1.2 to 0.8, less than half the pixels, the frame goes from 21.4
+to 17.8 ms (the latter with the GPU at 599 MHz, about 16.6 at 640): most of it does not depend on the eyes' size.
 
 Measured and left out: Snapdragon GSR 2 (1.2 to 1.8 a side: 11 ms more, 27 a second; less like the reference than this
 upscaler in the world, the mirrors and the cabin); the pictures read without the jitter, and a looser clamp where nothing moves, at
