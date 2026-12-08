@@ -142,16 +142,15 @@ are in SI units; the transforms make text in the player's units. Version 1.0 cov
 
 ## The essentials
 
-`openac.essentials` (assets/hud/packages) is the game's HUD for hot laps, drawn from the design's mockups. On a PC it
-is over the drive unless the player has a layout of their own; `--no-hud` turns the HUD off, and `--hud-check` puts
-the check's layout in its place. The headset still draws its debug numbers and, with `--hud-check`, the check, until
-its own pass; there `--no-hud` turns off the HUD and `--no-debug-hud` the debug numbers, each apart from the other, as
-do the panel's HUD and Debug HUD.
+`openac.essentials` (assets/hud/packages) is the game's HUD for hot laps, drawn from the design's mockups. It is
+over the drive on a PC and in the headset unless the player has a layout of their own; `--no-hud` turns the HUD off,
+and `--hud-check` puts the check's layout in its place. The headset's layout is the lap and the times alone. There the
+debug numbers are a toggle of their own: `--no-debug-hud`, and the panel's HUD and Debug HUD.
 
 | Module | Shows | Desktop | Headset |
 |---|---|---|---|
 | `session` | HOT LAP, the track's and the car's names | top left | off |
-| `lap` | the lap's number and VALID or INVALID, its time, the delta as a bar (±`delta_range` s, 3 by default) and in figures with "to your best". Out lap: OUT LAP, the placeholder time, no delta. A lap that stopped counting: its time struck through, an amber diamond and why ("wheels off the track", "a split missed"), no bar. For 4 s after a new best, NEW BEST on an accent block with its time and its gain | top | top |
+| `lap` | the lap's number and INVALID when it doesn't count, its time, the delta as a bar (±`delta_range` s, 3 by default) and in figures with "to your best". Out lap: OUT LAP, the placeholder time, no delta. A lap that stopped counting: its time struck through, an amber diamond and why ("wheels off the track", "a split missed"), no bar. For 4 s after a new best, NEW BEST on an accent block with its time and its gain | top | top |
 | `times` | BEST and LAST (a last lap that didn't count struck through); a groove a sector: faster fills blue with its gain, slower amber with its loss, one done without a best lap to compare fills chalk with its time, the one under way has a chalk rim, those to come are empty, each with its number | top right | right of the lap |
 | `drive` | ten shift lights (five chalk, five blue, filling toward the shift point; all blue: shift; all amber, flashing twice a second: the limiter), the speed and its unit, the gear on the chalk block, the engine's speed | bottom | off |
 | `pedals` | clutch (narrow, gray), brake and throttle as grooves filled from below, no letters; the brake amber while a wheel locks, the throttle while one spins | bottom right | off |

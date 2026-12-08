@@ -31,8 +31,8 @@
 //            [--feel-trace <csv>]                        and each wheel each step: its surface, travel and slips
 //            [--cockpit]                                 start in the car (C: chase, in the car, free)
 //            [--no-hud] [--hud-check]                    no HUD; the HUD check's package in place of the essentials
-//                                                        (and in a headset: there the check alone draws the HUD;
-//                                                        --no-debug-hud leaves out its debug numbers, apart from it)
+//                                                        (in a headset too; there --no-debug-hud leaves out the debug
+//                                                        numbers, apart from it)
 //            [--weather 3_clear]                         the light and sky of content/weather/<name>
 //            [--time 10:00 | --sun-angle -48]            the time of day (8:00 to 18:00), or race.ini's SUN_ANGLE
 //            [--lighting display | linear]               lit as AC draws (display space), or in linear light

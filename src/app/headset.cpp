@@ -220,8 +220,8 @@ struct DriveScene : HeadsetScene {
     float eye_scale_now;   // the running session's
     DriveInput input;
     std::unique_ptr<HeadsetMenu> menu; // made at its first showing (it needs the 2D renderer)
-    std::unique_ptr<ui::HudHost> hud_check; // --hud-check: the HUD check package on the panel
-    bool hud_check_tried = false;
+    std::unique_ptr<ui::HudHost> hud_host; // the HUD on the panel: the player's layout, else openac.essentials' (docs/HUD.md)
+    bool hud_tried = false;
     bool menu_open = false, again = false;
     std::string status;
     // The drive the panel's Restart chose, read on its own thread while this one shows.
@@ -271,7 +271,7 @@ struct DriveScene : HeadsetScene {
         drive->release_gpu();
         drive->stop_sound(), sound_started = false; // started again by the next update
         menu.reset();
-        hud_check.reset(), hud_check_tried = false;
+        hud_host.reset(), hud_tried = false;
     }
     void event(const SDL_Event& e, gt3r::xr::Session& s) override {
         if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
@@ -453,11 +453,13 @@ struct DriveScene : HeadsetScene {
                                    held && chosen.lock_cue, held && chosen.steer_push, held && chosen.tire_cues, lock,
                                    push, tires, road, impacts);
         }
-        if (chosen.hud && opt.hud_check) {
-            if (!hud_check_tried) hud_check_tried = true, hud_check = ui::HudHost::for_player(r, hud::Target::Headset, user_data_folder() + "/hud", "openac.check");
-            if (hud_check) {
+        if (chosen.hud) {
+            if (!hud_tried)
+                hud_tried = true, hud_host = ui::HudHost::for_player(r, hud::Target::Headset, user_data_folder() + "/hud",
+                                                                     opt.hud_check ? "openac.check" : "openac.essentials");
+            if (hud_host) {
                 const Uint64 t0 = SDL_GetTicksNS();
-                hud_check->update(drive->hud_values()), hud_check->render(w, h);
+                hud_host->update(drive->hud_values()), hud_host->render(w, h);
                 const double ms = double(SDL_GetTicksNS() - t0) / 1e6;
                 ui_sum += ms, ui_max = std::max(ui_max, ms), ++ui_frames;
             }

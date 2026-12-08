@@ -48,7 +48,6 @@
       <div class="which">
         <span class="n fig" data-if="lap.out_lap">OUT LAP</span>
         <span class="n fig" data-if="!lap.out_lap">LAP {{ lap.number }}</span>
-        <span class="state lab" data-if="!lap.out_lap &amp;&amp; lap.valid">VALID</span>
         <span class="state lab loss" data-if="!lap.out_lap &amp;&amp; !lap.valid">INVALID</span>
       </div>
       <span id="time" class="fig" data-class-invalid="!lap.valid">{{ lap.time | laptime }}</span>

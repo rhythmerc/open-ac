@@ -37,7 +37,7 @@ struct HeadsetOptions {
     bool mirror_perspective = false; // each its own reflection, the car in it
     bool mirror_stereo = false;      // for each eye
     bool hud = true;        // the HUD's packages on the panel (docs/HUD.md)
-    bool hud_check = false; // with them, the openac.check HUD package
+    bool hud_check = false; // the layout of openac.check in place of openac.essentials'
     bool debug_hud = true;  // the debug HUD: the drive's numbers on the panel
     bool sound = true;      // the car's sounds, heard from the head
     int refresh_hz = 72;    // the display's refresh, when the headset offers it (72, 80, 90, 120)
