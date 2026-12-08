@@ -39,8 +39,8 @@ last 1:42.517`; `x` marks a lap that doesn't count.
 
 Checked at Magione (two lines), carried along the AI line at 100 km/h (`--glide 100`): laps of 1:28.212 with a delta
 within 1 ms of zero. The lap is 4.8 m short of the line's 2,455 m because the glide adds its distance in single
-precision at 500 Hz; a float32 model of that addition gives the same 88.212 s. Driven by the line follower
-(`--follow 90`), every lap goes invalid: the follower cuts the first corner on the grass with all four wheels.
+precision at 500 Hz; a float32 model of that addition gives the same 88.212 s. Driven by the AI driver
+(`--follow 90`, docs/RACE.md), the Abarth 500's laps count: 1:51.016, the next within 2 ms of it a third of the way round.
 
 ## Packages
 

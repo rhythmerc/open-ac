@@ -8,6 +8,9 @@
 //                                                        a picture of it, its window not shown (--panel: as on the Quest;
 //                                                        --no-base-files: the headset's without Assetto Corsa's base files;
 //                                                        --headset: a made-up headset on the cable, launcher.h)
+//   open-ac --drive-check <laps> --track <folder> [--layout <name>] [--cars <name>,<name>... | all] [--trace <s>]
+//                                                        the layout (else each) lapped by the driver of docs/RACE.md in
+//                                                        each car, without a window: their times and what went wrong
 //   open-ac --pause-shot <out.png> --screen <state> [--panel] [--size 1600x900]
 //                                                        a picture of the pause screen or the results (pause_shot.h)
 //   open-ac --headset-files [--send-car <folder> | --send-track <folder> | --send-base <install folder>]
@@ -119,6 +122,7 @@
 #include "android_app.h"
 #include "args_file.h"
 #include "drive.h"
+#include "drive_check.h"
 #include "headset.h"
 #include "headset_menu.h"
 #include "launched.h"
@@ -147,6 +151,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -407,6 +412,9 @@ int main(int argc, char** argv) {
     openac::app::SoundFromOptions from;
     float sweep_top = 0, hold_rpm = 0, hold_throttle = 0;
     int max_picture = 4096;
+    openac::app::DriveCheckOptions check;
+    bool checks = false;
+    std::string check_cars = "all";
     openac::app::HeadsetOptions headset;
     openac::app::SceneOptions scene;
     auto vec3 = [](const char* s) {
@@ -453,6 +461,9 @@ int main(int argc, char** argv) {
         else if (a == "--head-yaw" && i + 1 < argc) scene.head_yaw = float(std::atof(argv[++i]));
         else if (a == "--report" && i + 1 < argc) scene.report = std::atof(argv[++i]);
         else if (a == "--place" && i + 1 < argc) scene.place = argv[++i];
+        else if (a == "--drive-check" && i + 1 < argc) check.laps = std::max(std::atoi(argv[++i]), 1), checks = true;
+        else if (a == "--cars" && i + 1 < argc) check_cars = argv[++i];
+        else if (a == "--trace" && i + 1 < argc) check.trace = std::atof(argv[++i]);
         else if (a == "--race" && i + 1 < argc) scene.race_laps = std::max(std::atoi(argv[++i]), 0);
         else if (a == "--opponent" && i + 1 < argc) scene.opponents.push_back(openac::app::opponent_of(argv[++i]));
         else if (a == "--other-cars" && i + 1 < argc)
@@ -565,6 +576,23 @@ int main(int argc, char** argv) {
         if (a != "--launcher" && a != "--content" && a != "--screen" && a != "--panel" && a != "--click" && a != "--no-base-files" &&
             a != "--headset")
             launcher.drive.insert(launcher.drive.end(), argv + first, argv + i + 1);
+    }
+    if (checks) {
+        check.track = scene.track, check.layout = scene.layout;
+        const std::filesystem::path cars = std::filesystem::path(scene.track).lexically_normal() / ".." / ".." / "cars";
+        if (check_cars == "all") {
+            std::error_code e;
+            for (const auto& d : std::filesystem::directory_iterator(cars, e))
+                if (d.is_directory()) check.cars.push_back(d.path().string());
+            std::sort(check.cars.begin(), check.cars.end());
+        } else {
+            for (size_t at = 0; at <= check_cars.size();) {
+                const size_t end = std::min(check_cars.find(',', at), check_cars.size());
+                if (end > at) check.cars.push_back((cars / check_cars.substr(at, end - at)).string());
+                at = end + 1;
+            }
+        }
+        return openac::app::drive_check(check) == 0 ? 0 : 1;
     }
     if (!pause_shot_out.empty()) return openac::app::pause_shot(pause_shot_out, launcher.screen, launcher.headset, scene.width, scene.height);
     // Nothing to open: the launcher.

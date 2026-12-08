@@ -60,6 +60,9 @@ struct AiLine {
     struct Point {
         std::array<float, 3> position{};
         float distance = 0;
+        // What the line's recording has here (all 0 in a file without it): the speed of the car that recorded it, m/s, and
+        // the road's width to its left and right, m.
+        float speed = 0, left = 0, right = 0;
     };
     std::vector<Point> points;
     float length() const { return points.empty() ? 0.0f : points.back().distance; }

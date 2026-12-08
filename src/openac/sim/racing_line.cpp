@@ -1,0 +1,149 @@
+#include "openac/sim/racing_line.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace openac::sim {
+
+namespace {
+
+constexpr double kStep = 2;        // m between points, about
+constexpr double kLoopGap = 40;    // m: a line whose ends are nearer than this is a lap
+constexpr double kBendSpan = 6;    // m either side a bend is taken over: a recorded line wavers
+constexpr double kHeightSpan = 12; // m either side slopes and crests are
+
+double turn_between(const V3& a, const V3& b) { // + to the left (from above, +x left of +z)
+    return std::atan2(a.z * b.x - a.x * b.z, a.x * b.x + a.z * b.z);
+}
+
+} // namespace
+
+size_t RacingLine::index(long i) const {
+    const long n = long(points_.size());
+    return size_t(loop_ ? ((i % n) + n) % n : std::clamp(i, 0L, n - 1));
+}
+
+double RacingLine::wrap(double a) const {
+    if (!loop_) return std::clamp(a, 0.0, length_);
+    a = std::fmod(a, length_);
+    return a < 0 ? a + length_ : a;
+}
+
+double RacingLine::value(const std::vector<double>& of, double along) const {
+    const double x = wrap(along) / step_;
+    const long i = long(x);
+    const double t = x - double(i);
+    return of[index(i)] * (1 - t) + of[index(i + 1)] * t;
+}
+
+LinePoint RacingLine::at(double along) const {
+    const double x = wrap(along) / step_;
+    const long i = long(x);
+    const double t = x - double(i), u = 1 - t;
+    const LinePoint &a = points_[index(i)], &b = points_[index(i + 1)];
+    LinePoint p;
+    p.position = a.position * u + b.position * t;
+    p.forward = normalize(a.forward * u + b.forward * t);
+    p.bend = a.bend * u + b.bend * t, p.slope = a.slope * u + b.slope * t, p.bank = a.bank * u + b.bank * t;
+    p.crest = a.crest * u + b.crest * t, p.grip = a.grip * u + b.grip * t;
+    p.left = a.left * u + b.left * t, p.right = a.right * u + b.right * t;
+    return p;
+}
+
+double RacingLine::project(const V3& at, long first, long count) const {
+    double best = std::numeric_limits<double>::infinity(), along = 0;
+    for (long k = first; k < first + count; ++k) {
+        if (!loop_ && (k < 0 || k + 1 >= long(points_.size()))) continue;
+        const size_t i = index(k);
+        const V3 &a = points_[i].position, &b = points_[index(k + 1)].position;
+        const double dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz;
+        const double t = d2 > 0 ? std::clamp(((at.x - a.x) * dx + (at.z - a.z) * dz) / d2, 0.0, 1.0) : 0.0;
+        // Height counts too: a road may cross over itself.
+        const double ex = at.x - a.x - dx * t, ez = at.z - a.z - dz * t, ey = at.y - a.y - (b.y - a.y) * t;
+        const double e = ex * ex + ez * ez + ey * ey;
+        if (e < best) best = e, along = (double(i) + t) * step_;
+    }
+    return wrap(along);
+}
+
+double RacingLine::find(const V3& at) const { return project(at, 0, long(points_.size())); }
+
+double RacingLine::near(const V3& at, double from, double reach) const {
+    const long half = long(reach / step_) + 1;
+    return project(at, long(wrap(from) / step_) - half, 2 * half + 1);
+}
+
+double RacingLine::left_of(const V3& p, double along) const {
+    const LinePoint l = at(along);
+    return dot(p - l.position, l.to_left());
+}
+
+std::optional<RacingLine> RacingLine::make(const ac::AiLine& line, const Ground* ground) {
+    std::vector<ac::AiLine::Point> raw;
+    for (const ac::AiLine::Point& p : line.points) { // (a point twice in one place has no direction)
+        if (!raw.empty() && std::hypot(p.position[0] - raw.back().position[0], p.position[2] - raw.back().position[2]) < 0.05f) continue;
+        raw.push_back(p);
+    }
+    if (raw.size() < 3) return std::nullopt;
+    auto level = [&](size_t a, size_t b) {
+        return V3{raw[b].position[0] - raw[a].position[0], 0, raw[b].position[2] - raw[a].position[2]};
+    };
+    RacingLine out;
+    const V3 first = normalize(level(0, 1));
+    out.loop_ = sim::length(level(raw.size() - 1, 0)) < kLoopGap && raw.size() > 20;
+    // A lap recorded past its start: its end taken off until the start is ahead of it.
+    while (out.loop_ && raw.size() > 20 && dot(level(raw.size() - 1, 0), first) < 0.5) raw.pop_back();
+    std::vector<double> at{0};
+    for (size_t i = 1; i < raw.size(); ++i) at.push_back(at.back() + sim::length(level(i - 1, i)));
+    if (out.loop_) at.push_back(at.back() + sim::length(level(raw.size() - 1, 0))), raw.push_back(raw.front());
+    out.length_ = at.back();
+    if (out.length_ < 20) return std::nullopt;
+    const long n = std::max(8L, std::lround(out.length_ / kStep));
+    out.step_ = out.length_ / double(n);
+    out.points_.resize(size_t(out.loop_ ? n : n + 1));
+    for (size_t i = 0, k = 0; i < out.points_.size(); ++i) {
+        const double s = double(i) * out.step_;
+        while (k + 2 < raw.size() && at[k + 1] < s) ++k;
+        const ac::AiLine::Point &a = raw[k], &b = raw[k + 1];
+        const double t = std::clamp((s - at[k]) / std::max(at[k + 1] - at[k], 1e-9), 0.0, 1.0);
+        auto mix = [&](float x, float y) { return double(x) + (double(y) - double(x)) * t; };
+        LinePoint& p = out.points_[i];
+        p.position = {mix(a.position[0], b.position[0]), mix(a.position[1], b.position[1]), mix(a.position[2], b.position[2])};
+        p.left = mix(a.left, b.left), p.right = mix(a.right, b.right);
+    }
+    const long count = long(out.points_.size());
+    auto pos = [&](long i) -> const V3& { return out.points_[out.index(i)].position; };
+    auto between = [&](long a, long b) { // the way from one to the other, level
+        const V3 d = pos(b) - pos(a);
+        return V3{d.x, 0, d.z};
+    };
+    for (long i = 0; i < count; ++i) out.points_[size_t(i)].forward = normalize(between(i - 1, i + 1));
+    if (ground)
+        for (LinePoint& p : out.points_)
+            if (const auto hit = ground->cast(p.position + V3{0, 1.5, 0}, {0, -1, 0}, 6); hit && hit->normal.y > 0.3) {
+                p.position.y = hit->point.y;
+                p.bank = -std::asin(std::clamp(dot(hit->normal, p.to_left()), -1.0, 1.0));
+                if (hit->surface >= 0) p.grip = ground->surface(hit->surface).friction;
+            }
+    // Bends, slopes and crests over a stretch either side; the bank's mean over the same as the bends'.
+    const long b = std::max(1L, std::lround(kBendSpan / out.step_)), h = std::max(1L, std::lround(kHeightSpan / out.step_));
+    std::vector<double> bank(out.points_.size());
+    for (long i = 0; i < count; ++i) {
+        LinePoint& p = out.points_[size_t(i)];
+        const V3 in = between(i - b, i), away = between(i, i + b);
+        const double run = 0.5 * (sim::length(in) + sim::length(away));
+        if (run > 0 && sim::length(in) > 0 && sim::length(away) > 0) p.bend = turn_between(in, away) / run;
+        const double l0 = sim::length(between(i - h, i)), l1 = sim::length(between(i, i + h));
+        const double s0 = l0 > 0 ? (pos(i).y - pos(i - h).y) / l0 : 0, s1 = l1 > 0 ? (pos(i + h).y - pos(i).y) / l1 : 0;
+        p.slope = 0.5 * (s0 + s1);
+        if (l0 + l1 > 0) p.crest = (s0 - s1) / (0.5 * (l0 + l1));
+        double sum = 0;
+        for (long k = -b; k <= b; ++k) sum += out.points_[out.index(i + k)].bank;
+        bank[size_t(i)] = sum / double(2 * b + 1);
+    }
+    for (size_t i = 0; i < bank.size(); ++i) out.points_[i].bank = bank[i];
+    return out;
+}
+
+} // namespace openac::sim

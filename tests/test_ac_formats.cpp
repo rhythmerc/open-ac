@@ -572,6 +572,16 @@ TEST(ac_ai_line) {
     const auto q = line->at(25, &f); // wrapped
     CHECK(q[0] == 5.0f && f[0] == 1.0f);
     CHECK(!ac::parse_ai_line(Bytes(20, 0)));
+    CHECK(line->points[1].speed == 0 && line->points[1].left == 0);
+    // With its 18 values a point: the 1st the speed, the 6th and 7th the road's width to the left and right.
+    Bytes more = b;
+    more.resize(b.size() + 4 + 3 * 72, 0);
+    std::memcpy(&more[b.size()], &count, 4);
+    const float speed = 31, left = 4, right = 7;
+    std::memcpy(&more[b.size() + 4 + 72], &speed, 4);
+    std::memcpy(&more[b.size() + 4 + 72 + 20], &left, 4), std::memcpy(&more[b.size() + 4 + 72 + 24], &right, 4);
+    const auto wide = ac::parse_ai_line(more);
+    CHECK(wide && wide->points[1].speed == 31 && wide->points[1].left == 4 && wide->points[1].right == 7 && wide->points[2].left == 0);
 }
 
 TEST(ac_weather) {

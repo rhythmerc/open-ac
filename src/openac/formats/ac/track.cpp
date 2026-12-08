@@ -214,6 +214,18 @@ std::optional<AiLine> parse_ai_line(const gt3r::Bytes& bytes) {
         p.distance = f32_at(at + 12);
         if (!std::isfinite(p.distance) || (i > 0 && p.distance < line.points[i - 1].distance)) return std::nullopt;
     }
+    // Then u32 the points again and each one's 18 f32: the 1st its speed, the 6th and 7th the widths.
+    const size_t more = 16 + size_t(count) * 20;
+    if (bytes.size() >= more + 4 + size_t(count) * 72 && u32_at(more) == count)
+        for (u32 i = 0; i < count; ++i) {
+            const size_t at = more + 4 + size_t(i) * 72;
+            auto value = [&](size_t n) {
+                const float v = f32_at(at + n * 4);
+                return std::isfinite(v) ? std::max(v, 0.0f) : 0.0f;
+            };
+            AiLine::Point& p = line.points[i];
+            p.speed = value(0), p.left = value(5), p.right = value(6);
+        }
     return line;
 }
 

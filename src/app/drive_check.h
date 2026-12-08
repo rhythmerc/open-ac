@@ -1,0 +1,18 @@
+#pragma once
+// Cars driven round a layout by the driver (sim/driver.h), without a window: their laps, and what went wrong.
+
+#include <string>
+#include <vector>
+
+namespace openac::app {
+
+struct DriveCheckOptions {
+    std::string track, layout;      // the track's folder; its layout (empty: the only one, or each)
+    std::vector<std::string> cars;  // folders
+    int laps = 5;
+    double trace = 0;               // print the car's state every so many seconds (one car)
+};
+// Prints a line a car; how many did not lap cleanly, or -1 without a track.
+int drive_check(const DriveCheckOptions& options);
+
+} // namespace openac::app

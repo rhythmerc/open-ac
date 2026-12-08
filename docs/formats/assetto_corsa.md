@@ -411,7 +411,9 @@ along the line from the first point (metres), u32 its number. Then u32 the point
   1st² / the 5th is the 4th in bends (the median ratio 0.99 to 1.00 on Magione, Spa and Brands Hatch Indy). The 13th is the
   distance to the next point, the 14th .. 16th a unit vector along the line.
 - By their ranges: the 2nd and 3rd the throttle and the brake (0 .. 1); the 6th and 7th the road's width either side (their
-  sum 10 to 14 m on those tracks for most of the lap). ❓ Which side is which.
+  sum 10 to 14 m on those tracks for most of the lap). ✔ The 6th is the left, the 7th the right: the surfaces that are valid
+  track end 0.2 to 0.9 m from there on average on Magione, Spa, Brands Hatch Indy and Imola (farther out where there are
+  curbs), and 4.6 to 5.6 m from the other way round.
 - The speeds and pedals are those of whichever car recorded the line. A mod's may be missing in part: one Eiger layout has no
   g across. Of 54 layouts' lines, 53 have the 18 values; the drift track's has no points.
 - ✔ AC closes while loading a line whose 18-value count is 0 (its log: a payload index out of bounds); with the count

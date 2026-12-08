@@ -1,0 +1,211 @@
+#include "openac/sim/driver.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace openac::sim {
+
+namespace {
+
+constexpr double kGravity = 9.81, kPi = 3.14159265358979323846;
+constexpr double kReturnRate = 1.6;  // 1/s: how fast it comes back to the line
+constexpr double kReturnDamp = 0.95;
+constexpr double kTurnTime = 0.18;   // s the car's turning is brought right in
+constexpr double kCatch = 4;         // 1/s: how fast a slide is brought in
+constexpr double kSpeedGain = 1.8;   // 1/s
+constexpr double kAhead = 0.12;      // s: the bend it steers for, ahead of the car (the steering and tires take as long)
+constexpr double kHands = 1000;      // degrees of the steering wheel a second, at most
+constexpr double kMostSlip = 0.96;   // of the front tires' peak force asked at most
+
+double rad(double d) { return d * kPi / 180; }
+double angle(double a) { return std::remainder(a, 2 * kPi); }
+
+} // namespace
+
+Driver::Driver(const RacingLine& line, const CarLimits& limits, const Pace& pace) : line_(line), limits_(limits), pace_(pace) {
+    c_.auto_shift = false;
+    care_.assign(line.size(), 1.0);
+}
+
+void Driver::remember(double v, double share) {
+    if (minded_ > 0) return;
+    const double before = std::clamp(3.5 * v, 50.0, 250.0), after = 15, ease = 30;
+    minded_ = before;
+    const long n = long(care_.size()), first = long((along_ - before) / line_.step()), last = long((along_ + after) / line_.step());
+    for (long k = first; k <= last; ++k) {
+        if (!line_.loop() && (k < 0 || k >= n)) continue;
+        const double in = std::min(double(k - first), double(last - k)) * line_.step() / ease;
+        double& c = care_[size_t(((k % n) + n) % n)];
+        c = std::max(0.6, c * (1 - share * std::clamp(in, 0.0, 1.0)));
+    }
+}
+
+void Driver::placed(const CarSim& car) {
+    along_ = line_.find(car.state().position);
+    count_ = 0, steer_ = 0, gas_most_ = brake_most_ = 1, front_load_ = 0;
+    doing_ = Doing::Racing, slow_ = reverse_ = stuck_ = 0, far_ = 0, driven_ = 0, since_shift_ = 1;
+}
+
+const Controls& Driver::step(const CarSim& car) {
+    if (along_ < 0) placed(car);
+    c_.shift = 0;
+    if (count_ == 0) decide(car);
+    count_ = (count_ + 1) % kEvery;
+    return c_;
+}
+
+int Driver::gear(const CarSim& car, double v, double busy) const {
+    const CarSpec& spec = car.spec();
+    const int top = int(spec.gears.size()), now = car.state().gear;
+    if (now < 1) return std::min(1, top);
+    const double limit = spec.limiter_rpm;
+    // Up when the next gear pushes as hard, or the limiter is near; down when the one below pushes clearly harder.
+    if (now < top && (limits_.rpm(v, now) > 0.97 * limit || (limits_.engine(v, now + 1) >= limits_.engine(v, now) && limits_.rpm(v, now) > 0.6 * limit)))
+        return now + 1;
+    // Not into a gear high in its revs while the tires are busy turning: its engine braking would take the rear round.
+    if (now > 1 && limits_.rpm(v, now - 1) < (0.92 - 0.3 * std::clamp(busy, 0.0, 1.0)) * limit && limits_.engine(v, now - 1) > 1.06 * limits_.engine(v, now)) return now - 1;
+    return now;
+}
+
+void Driver::decide(const CarSim& car) {
+    const double dt = CarSim::kStep * kEvery;
+    const CarState& s = car.state();
+    const CarSpec& spec = car.spec();
+    const M3 R = s.rotation.matrix();
+    const V3 left = R.column(0), up = R.column(1), forward = R.column(2);
+    const double vx = dot(s.velocity, forward), vy = dot(s.velocity, left), turning = dot(s.angular_velocity, up);
+    const double v = length(s.velocity);
+
+    // Where it is.
+    const double was = along_;
+    along_ = line_.near(s.position, along_);
+    off_ = line_.left_of(s.position, along_);
+    if (std::fabs(off_) > 40) along_ = line_.find(s.position), off_ = line_.left_of(s.position, along_);
+    double on = along_ - was;
+    if (line_.loop()) on = std::remainder(on, line_.length());
+    far_ += on, minded_ = std::max(0.0, minded_ - std::max(on, 0.0)), driven_ += std::max(on, 0.0);
+    stuck_ = far_ > 5 ? (far_ = 0, 0) : stuck_ + (up.y < 0.3 && v < 2 ? 8 : 1) * dt; // (on its side or roof: sooner)
+
+    const LinePoint here = line_.at(along_), ahead = line_.at(along_ + v * kAhead);
+    // The way the car goes (standing, the way it faces) against the line's.
+    const bool moving = v > 3;
+    const V3 way = moving ? s.velocity : forward;
+    const double off_way = angle(std::atan2(way.x, way.z) - std::atan2(here.forward.x, here.forward.z)); // + to the left
+    const double facing = angle(std::atan2(forward.x, forward.z) - std::atan2(here.forward.x, here.forward.z));
+    const double wide = std::max(off_ > 0 ? here.left : here.right, 3.0);
+
+    // What it does: races; comes back after leaving the road or turning round; backs out of what it is stuck against.
+    const bool lost = std::fabs(facing) > rad(70) || std::fabs(off_) > wide + 3;
+    if (doing_ == Doing::Racing && lost) doing_ = Doing::Returning, remember(std::max(v, 20.0), 0.08);
+    else if (doing_ == Doing::Returning && std::fabs(facing) < rad(25) && std::fabs(off_) < std::max(1.5, wide - 1)) doing_ = Doing::Racing;
+    slow_ = v < 1 && c_.throttle > 0.2 && doing_ != Doing::Reversing ? slow_ + dt : 0;
+    if (slow_ > 2.5) doing_ = Doing::Reversing, reverse_ = 2.5, slow_ = 0;
+    if (doing_ == Doing::Reversing && (reverse_ -= dt) <= 0 && v < 1.5) doing_ = Doing::Returning;
+
+    const double lock = rad(spec.steer_lock / std::max(1.0f, spec.steer_ratio));
+    double want_steer = 0, want_speed = line_.value(pace_.speed, along_ + v * 0.05), push = line_.value(pace_.push, along_ + v * 0.05);
+    const double cares = care(along_ + v * 0.05);
+    want_speed *= cares, push *= cares * cares;
+    double slide = 0, spins = 0, locks = 0; // the rear tires' slide, the worst wheelspin and locking, 1 at the peak of grip
+    for (size_t i = 0; i < 4; ++i) {
+        const WheelState& w = s.wheels[i];
+        if (i >= 2) slide = std::max(slide, std::fabs(w.peak_y));
+    }
+    // By axle, each wheel as much as it carries: a light one spinning or locked gives little away.
+    for (size_t a = 0; a < 4; a += 2) {
+        const WheelState &l = s.wheels[a], &r = s.wheels[a + 1];
+        const double load = l.load + r.load;
+        if (load < 200) continue;
+        const double slips = (std::clamp(l.peak_x, -3.0, 3.0) * l.load + std::clamp(r.peak_x, -3.0, 3.0) * r.load) / load;
+        spins = std::max(spins, slips), locks = std::max(locks, -slips);
+    }
+    const double front_to = spec.wheelbase * (1 - spec.cg_front), rear_to = spec.wheelbase * spec.cg_front;
+
+    if (doing_ == Doing::Racing) {
+        // Wide of the line or sliding, at speed (not on the way to the line from its grid place): minded the next time.
+        if (driven_ > 150 && v > 8 && (std::fabs(off_) > 2 || slide > 1.8)) remember(v, 0.04);
+        // The turn that brings it back to the line and along it: a damped spring across the line, over the line's own bend.
+        const double rate = std::min(kReturnRate, v / 6 + 0.2), u = std::max(v, 4.0);
+        const double off = std::clamp(off_, -3.0, 3.0);
+        double bend = ahead.bend - (rate * rate * off + 2 * kReturnDamp * rate * u * std::sin(std::clamp(off_way, -1.2, 1.2))) / (u * u);
+        // The front tires' force for that turn, with the bank's pull and what brings the car's own turning to it; the slip
+        // that gives it, from the way the front wheels move. In a slide that is opposite lock.
+        const double across = spec.mass * (u * u * bend + kGravity * std::sin(here.bank));
+        const double inertia = spec.mass / 12 * (spec.inertia_box[0] * spec.inertia_box[0] + spec.inertia_box[2] * spec.inertia_box[2]);
+        const double settle = std::min(1.0, v / 8) / kTurnTime;
+        double force = (across * rear_to + inertia * (v * bend - turning) * settle) / spec.wheelbase;
+        // The rear tires at their peak or past it give no more: the front ones then hold the car's turning to what the two
+        // axles' forces bend its way by, less the more the rear is out, and so let it straighten.
+        if (const double give = std::clamp((slide - 0.85) / 0.4, 0.0, 1.0); give > 0 && v > 5) {
+            const double rear = s.wheels[2].fy + s.wheels[3].fy, front = s.wheels[0].fy + s.wheels[1].fy;
+            const double out = std::atan2(vy - rear_to * turning, std::max(vx, 3.0)), peak = rad(std::max(1.0f, spec.rear.tyre.friction_limit_angle));
+            const double past = out - std::clamp(out, -0.8 * peak, 0.8 * peak);
+            const double turn = (rear + front) / (spec.mass * v) + kCatch * past;
+            force += ((rear * rear_to + inertia * (turn - turning) * settle) / front_to - force) * give;
+        }
+        const TyreSpec& t = spec.front.tyre;
+        double most = 0;
+        const double load = s.wheels[0].load + s.wheels[1].load;
+        front_load_ = front_load_ <= 0 ? load : front_load_ + (load - front_load_) * std::min(1.0, dt / 0.04);
+        most = 2 * t.dy_ref * t.fz0 * std::pow(std::max(front_load_ / 2, 50.0) / std::max(1.0f, t.fz0), double(t.ls_expy)) * here.grip;
+        const double share = std::clamp(force / std::max(most, 1.0), -kMostSlip, kMostSlip);
+        const double slip = std::fabs(share) > 1e-4 ? (1 - std::sqrt(1 - share * share)) / share : 0.5 * share; // of the peak's (tyre_force)
+        const double moves = std::atan2(vy + front_to * turning, std::max(vx, 3.0));
+        want_steer = moves * std::min(1.0, v / 3) + std::atan(slip * std::tan(rad(std::max(1.0f, t.friction_limit_angle))));
+        if (v < 6) { // slow: the wheels' own geometry
+            const double k = std::clamp((v - 2) / 4, 0.0, 1.0);
+            want_steer = want_steer * k + std::atan(bend * spec.wheelbase) * (1 - k);
+        }
+        // Off the line it goes slower than the line's pace: the bend it has to make is tighter.
+        want_speed *= 1 - 0.04 * std::clamp(std::fabs(off_) - 0.7, 0.0, 4.0);
+    } else {
+        // Back to the road: toward a place on the line ahead, slowly.
+        const LinePoint to = line_.at(along_ + std::clamp(std::fabs(off_) * 1.2, 10.0, 40.0));
+        const V3 d = to.position - s.position;
+        const double x = dot(d, left), z = dot(d, forward);
+        const double aim = std::atan2(x, z);
+        want_steer = std::clamp(aim, -lock, lock);
+        want_speed = std::min(want_speed, std::fabs(aim) > rad(40) ? 5.0 : 12.0), push = 0;
+        if (doing_ == Doing::Reversing) want_steer = -want_steer;
+    }
+    const double hands = rad(kHands / std::max(1.0f, spec.steer_ratio)) * dt;
+    steer_ = std::clamp(std::clamp(want_steer, -lock, lock), steer_ - hands, steer_ + hands);
+    c_.steer = lock > 0 ? -steer_ / lock : 0;
+
+    // The pedals: the push the pace has here, and what brings the speed to it.
+    since_shift_ += dt;
+    if (doing_ == Doing::Reversing) {
+        c_.brake = 0, c_.throttle = 0;
+        if (reverse_ <= 0 || (s.gear >= 0 && v > 1)) c_.brake = 0.6;
+        else if (s.gear != -1) {
+            if (since_shift_ > 0.15) c_.shift = -1, since_shift_ = 0;
+        } else c_.throttle = v < 4 ? 0.5 : 0;
+        return;
+    }
+    const double wants = push + kSpeedGain * (want_speed - vx);
+    const double needs = wants + limits_.drag(v) + limits_.rolling(v) + kGravity * here.slope; // from the engine or the brakes
+    const double full = std::max(limits_.engine(v, std::max(s.gear, 1)), 0.5), coasts = limits_.coast(v, s.gear);
+    double gas = std::clamp((needs + coasts) / (full + coasts), 0.0, 1.0);
+    double brake = needs < -coasts ? std::clamp((-needs - coasts) / std::max(limits_.full_brake(), 0.5), 0.0, 1.0) : 0.0;
+    if (vx < 2 && want_speed > 3) brake = 0;
+    // Feet: off the throttle as the driven wheels spin or the rear slides, off the brake as a wheel locks, then on again.
+    gas_most_ = std::clamp(gas_most_ + (spins > 0.95 ? -8 * std::min(spins - 0.95, 1.0) - 1 : 2.5) * dt, 0.08, 1.0);
+    if (spins > 0.95) gas_most_ = std::min(gas_most_, gas + 0.02);
+    brake_most_ = std::clamp(brake_most_ + (locks > 0.95 ? -10 * std::min(locks - 0.95, 1.0) - 1 : 6) * dt, 0.1, 1.0);
+    if (locks > 0.95) brake_most_ = std::min(brake_most_, brake + 0.02);
+    gas = std::min(gas, gas_most_), brake = std::min(brake, brake_most_);
+    if (v > 6 && slide > 0.8) {
+        // The rear near its limit or past it: toward the throttle that neither drives nor holds the wheels, off the brake.
+        const double even = coasts / (full + coasts), give = std::clamp((slide - 0.8) / 0.7, 0.0, 1.0);
+        gas += (even - gas) * give, brake *= 1 - 0.85 * give;
+    }
+    // Gone round: stop.
+    if (v > 3 && std::fabs(std::atan2(vy, vx)) > rad(45)) gas = 0, brake = 1;
+    // A shift down: the engine brought up to the gear's revs while the clutch is out.
+    if (since_shift_ < 0.16 && shifted_ < 0 && s.gear > 0 && s.rpm() < limits_.rpm(v, s.gear)) gas = std::max(gas, 0.7);
+    c_.throttle = gas, c_.brake = brake;
+    const double busy = std::fabs(ahead.bend) * v * v / std::max(limits_.across(v, kGravity), 1.0);
+    if (const int g = gear(car, std::max(vx, 0.0), busy); g != s.gear && since_shift_ > (s.gear < 1 ? 0.15 : 0.3)) c_.shift = shifted_ = g > s.gear ? 1 : -1, since_shift_ = 0;
+}
+
+} // namespace openac::sim

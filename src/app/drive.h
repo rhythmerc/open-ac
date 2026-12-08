@@ -18,6 +18,7 @@
 #include "openac/hud/track_map.h"
 #include "openac/render/forward.h"
 #include "openac/sim/car_sim.h"
+#include "openac/sim/driver.h"
 #include "openac/sim/pad_steering.h"
 #include "openac/sim/track_collision.h"
 
@@ -57,8 +58,8 @@ struct DriveOptions {
     // > 0 with a place along the AI line: the car carried along the line at this speed (km/h) instead of driven, for
     // timing a stretch of the lap as a driver sees it go by.
     float glide = 0;
-    // > 0 with a place along the AI line: the car driven along the line by itself (Drive::advance's inputs then only
-    // the horn), at up to this speed (km/h) and slower where the line's bends ask, for repeatable checks.
+    // > 0: the car driven along the AI line by the driver of docs/RACE.md (Drive::advance's inputs then only the horn), at
+    // up to this speed (km/h), for repeatable checks.
     float follow = 0;
     // The weather's light and sky (the game's content/weather/<name>); none found: a plain sky.
     std::string weather = "3_clear";
@@ -116,7 +117,7 @@ public:
     void trace_sound(std::FILE* f);   // sound::CarSound::trace
     sound::CarSound* car_sound() { return sound_.get(); } // null before start_sound()
     // How far along the AI line the car is, m (DriveOptions::follow and glide); negative without one.
-    float along_line() const { return line_ ? along_ : -1.0f; }
+    float along_line() const { return driver_ ? float(driver_->along()) : line_ ? along_ : -1.0f; }
     // Each physics step's front wheels (the road's feel) and the body's hits, kept from keep_wheel_steps(true) until taken (at most a
     // second's: the oldest let go).
     void keep_wheel_steps(bool on) { keep_steps_ = on, wheel_steps_.clear(), feel_hit_ = {}; }
@@ -210,7 +211,11 @@ private:
     float glide_ = 0, along_ = 0;
     int resets_ = 0;
     double glide_time_ = 0; // the time the car has glided, s (the timer's clock while it does)
-    float follow_ = 0; // DriveOptions::follow, m/s
+    // DriveOptions::follow: the line, what the car can do, its speeds round the line, and who drives it.
+    std::optional<sim::RacingLine> racing_line_;
+    std::unique_ptr<sim::CarLimits> limits_;
+    sim::Pace pace_;
+    std::unique_ptr<sim::Driver> driver_;
     std::optional<ac::AiLine> timing_line_; // the layout's AI line, for the timer
     std::unique_ptr<hud::LapTimer> timer_;
     std::shared_ptr<const hud::TrackMap> map_; // the HUD's map of the layout (with an AI line)
@@ -227,7 +232,6 @@ private:
         sim::V3 point;
     } sound_hit_;
     Hit feel_hit_;
-    sim::Controls follow_line() const; // the inputs that keep the car on line_ (along_ updated by advance)
     std::string car_folder_, game_folder_;
     hud::SessionValues session_; // the track's, the layout's and the car's names (their folders')
     std::chrono::steady_clock::time_point sound_clock_;

@@ -54,26 +54,45 @@ resolution, perspective stereo mirrors:
 | 24th, 23 cars ahead | 36 | 1.12 | 25.7 | 784 | 5.8 | 482 |
 | 12th, 11 cars ahead and 12 behind | 36 | 1.12 | 26.4 | 594 | 6.1 | 482 |
 
+## The driver
+
+`src/openac/sim`, without graphics: `racing_line` (the road), `pace` (what the car can do there), `driver` (hands and feet). It
+drives the car the player would, through the same inputs, with the same physics.
+
+- **The line** is the layout's `fast_lane.ai`, as points 2 m apart: the bend over 6 m either side, the slope and crest over
+  12 m, and from the ground under it the height, the bank and the surface's grip. A lap recorded on past its start is cut
+  there; a line whose ends are 40 m or more apart is a road from one end to the other.
+- **The pace** is each car's own: its tires' peaks under the load its weight, the turn, the braking and its wings put on each
+  axle (`CarLimits`, the simulation's formulas), its brakes, its gears and torque. From the fastest each bend allows, back
+  round the lap for braking, then forward for the engine. 94% of the grip across is used, 88% along; over a crest at least
+  3.5 m/s² must still press the car down. The line's recorded speeds are another car's: not used.
+- **Steering** asks the front tires for a force, not the wheels for an angle: what the line's bend, the way back to the line and
+  the car's own turning need, as the slip angle that gives it, from the way the front wheels move. That is opposite lock in a
+  slide. With the rear tires past their peak it lets the car straighten.
+- **Pedals** follow the pace, less as wheels spin, lock (each as much as it carries) or the rear slides, where the throttle goes
+  to neither driving nor holding. It shifts by which gear pushes hardest, matches revs going down, and takes no gear high in
+  its revs in a turn.
+- **Mistakes**: 2 m wide, a slide or leaving the road is remembered, and the way there taken 4% or 8% slower from then on.
+  Off the road it drives back at up to 43 km/h, reversing out of what it is stuck against; after 20 s without getting on (3 s
+  on its roof) it is to be put back on the road (`Driver::stuck`).
+
+`open-ac --drive-check <laps> --track <folder> [--layout <name>] [--cars <name>,... | all]` laps it without a window and lists
+each car's times and what went wrong (`--trace <s>`: the car's state as it goes). `--follow <km/h>` has it drive the player's
+car in a drive.
+
+✔ Magione: each of the install's 178 cars with physics data laps five times without leaving the road.
+
 ## Plan
 
 | | What | Done when |
 |---|---|---|
 | 1 | The grid chosen and standing | ✅ |
-| 2 | A driver that laps any car on any track | every car and circuit at hand: five laps without leaving the road, without a window |
+| 2 | A driver that laps any car on any track ("The driver") | ✅ but for the odd car on a first lap; its pace against the game's own AI to be measured (with 7) |
 | 3 | The grid drives | 24 cars lap together on the Quest at 36 fps (12 if their physics does not fit), with shadows and no smearing |
 | 4 | Contact, and room for each other | a full grid races ten laps without a pile-up; a car can be passed, and passes |
 | 5 | The race itself | lights, positions, laps counted, a finish and its results |
 | 6 | Other cars heard, and drivers in them | a car alongside is heard where it is |
 | 7 | Strength | the player chooses how fast they are; a race is close at the right setting |
-
-**2. The driver** (`src/openac/sim`, no graphics). `--follow`'s is a start only: on Magione it laps the Abarth 500 (1:41), but
-the Miata, the 911 GT3 R and the F2004 leave the road on the first lap and stay there, as the Miata does on the Eiger. It
-takes 0.8 g across and 6 m/s² of braking for every car, and cannot come back.
-- The speed for each place on the lap is worked out for each car from its own grip, downforce, brakes and power, once, at
-  loading. The AI line's own speeds are another car's: a check, not the source.
-- Steering and pedals that correct a slide, gears from `ai.ini`, and a way back to the road after leaving it.
-- A run without a window laps every car on every circuit and lists the failures. Lap times are compared with the game's own
-  AI, measured through the reference harness.
 
 **3. The grid drives.**
 - Each car has the player's full physics, not a simpler one: same cars, same grip, and contact works between equals. Parked,
