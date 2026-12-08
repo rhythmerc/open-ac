@@ -240,6 +240,8 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             // Its own scrolling area, as tall as the lists: taller content would grow the table past the window's
             // bottom and take the buttons below with it.
             ImGui::BeginChild("headset", ImVec2(0, column_h - ImGui::GetFrameHeightWithSpacing()));
+            ImGui::Checkbox("HUD", &live.hud);
+            ImGui::SetItemTooltip("The HUD's modules over the dashboard");
             ImGui::Checkbox("Debug HUD", &live.numbers);
             ImGui::SetItemTooltip("Speed, gear, rpm and frame times over the dashboard");
             ImGui::Checkbox("Mirrors", &live.mirrors);

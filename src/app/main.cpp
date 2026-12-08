@@ -31,14 +31,15 @@
 //            [--feel-trace <csv>]                        and each wheel each step: its surface, travel and slips
 //            [--cockpit]                                 start in the car (C: chase, in the car, free)
 //            [--no-hud] [--hud-check]                    no HUD; the HUD check's package in place of the essentials
-//                                                        (and in a headset: there the check alone draws the HUD)
+//                                                        (and in a headset: there the check alone draws the HUD;
+//                                                        --no-debug-hud leaves out its debug numbers, apart from it)
 //            [--weather 3_clear]                         the light and sky of content/weather/<name>
 //            [--time 10:00 | --sun-angle -48]            the time of day (8:00 to 18:00), or race.ini's SUN_ANGLE
 //            [--lighting display | linear]               lit as AC draws (display space), or in linear light
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time; --shot writes both eyes
 //   open-ac --track <track folder> --car <car folder> --xr   the drive in a VR headset, from the driver's seat;
-//            --no-hud, --max-picture n (pictures halved until they fit), --refresh 72|80|90|120, --eye-scale 0.7..1.3,
+//            --no-hud, --no-debug-hud (the drive's numbers), --max-picture n (pictures halved until they fit), --refresh 72|80|90|120, --eye-scale 0.7..1.3,
 //            --foveation 0..3, --space-warp (half the refresh, the headset making the frames between),
 //            --wheel-degrees 90..900 (the motion wheel's turn lock to lock, default 360),
 //            --no-lock-cue, --lock-strength 0..1 (the wheel's lock felt through the
@@ -244,7 +245,7 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
                                          "--steer-push", "--steer-push-hz", "--other-hand", "--lockup-cue",
                                          "--spin-cue", "--slide-cue", "--bump-cue", "--surface-cue", "--hit-cue",
                                          "--scrape-cue"};
-    static const char* const flags[] = {"--space-warp", "--no-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo",
+    static const char* const flags[] = {"--space-warp", "--no-hud", "--no-debug-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo",
                                         "--warp-edges", "--taa", "--taa-soft", "--taa-car", "--no-mirror-taa", "--no-lock-cue", "--no-steer-push", "--no-tire-cues",
                                         "--no-road-feel", "--no-impacts"};
     std::vector<std::string> out;
@@ -271,6 +272,7 @@ static void remember_drive(const openac::app::DriveOptions& d, const openac::app
     add("--wheel-degrees", std::to_string(h.wheel_degrees));
     if (h.space_warp) out.push_back("--space-warp");
     if (!h.hud) out.push_back("--no-hud");
+    if (!h.debug_hud) out.push_back("--no-debug-hud");
     if (!h.mirrors) out.push_back("--no-mirrors");
     if (h.mirror_perspective) out.push_back("--mirror-perspective");
     if (h.mirror_stereo) out.push_back("--mirror-stereo");
@@ -640,6 +642,7 @@ int main(int argc, char** argv) {
         else if (a == "--cockpit") scene.cockpit = true;
         else if (a == "--fov" && i + 1 < argc) scene.fov = float(std::atof(argv[++i]));
         else if (a == "--no-hud") headset.hud = false, scene.hud = false;
+        else if (a == "--no-debug-hud") headset.debug_hud = false;
         else if (a == "--hud-check") scene.hud_check = headset.hud_check = true;
         else if (a == "--refresh" && i + 1 < argc) headset.refresh_hz = std::atoi(argv[++i]);
         else if (a == "--eye-scale" && i + 1 < argc) headset.eye_scale = float(std::atof(argv[++i]));

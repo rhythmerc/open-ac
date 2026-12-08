@@ -145,7 +145,8 @@ are in SI units; the transforms make text in the player's units. Version 1.0 cov
 `openac.essentials` (assets/hud/packages) is the game's HUD for hot laps, drawn from the design's mockups. On a PC it
 is over the drive unless the player has a layout of their own; `--no-hud` turns the HUD off, and `--hud-check` puts
 the check's layout in its place. The headset still draws its debug numbers and, with `--hud-check`, the check, until
-its own pass.
+its own pass; there `--no-hud` turns off the HUD and `--no-debug-hud` the debug numbers, each apart from the other, as
+do the panel's HUD and Debug HUD.
 
 | Module | Shows | Desktop | Headset |
 |---|---|---|---|

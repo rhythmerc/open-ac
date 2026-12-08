@@ -36,8 +36,9 @@ struct HeadsetOptions {
     bool mirrors = true;    // the car's mirrors show what is behind (the panel's settings, render::Mirror):
     bool mirror_perspective = false; // each its own reflection, the car in it
     bool mirror_stereo = false;      // for each eye
-    bool hud = true;        // the drive's panel of numbers
-    bool hud_check = false; // the openac.check HUD package on the HUD's panel (docs/HUD.md)
+    bool hud = true;        // the HUD's packages on the panel (docs/HUD.md)
+    bool hud_check = false; // with them, the openac.check HUD package
+    bool debug_hud = true;  // the debug HUD: the drive's numbers on the panel
     bool sound = true;      // the car's sounds, heard from the head
     int refresh_hz = 72;    // the display's refresh, when the headset offers it (72, 80, 90, 120)
     float eye_scale = 1.0f; // the eyes' resolution, of the headset's recommended size (0.7 .. 1.3)

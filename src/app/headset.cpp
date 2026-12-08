@@ -216,7 +216,7 @@ struct DriveScene : HeadsetScene {
     std::unique_ptr<Drive> drive;
     DriveOptions current;
     const HeadsetOptions& opt;
-    HeadsetOptions chosen; // the settings as the panel leaves them (hud, mirrors, space warp, wheel, refresh, resolution)
+    HeadsetOptions chosen; // the settings as the panel leaves them (HUD, debug HUD, mirrors, space warp, wheel, refresh, resolution)
     float eye_scale_now;   // the running session's
     DriveInput input;
     std::unique_ptr<HeadsetMenu> menu; // made at its first showing (it needs the 2D renderer)
@@ -462,7 +462,7 @@ struct DriveScene : HeadsetScene {
                 ui_sum += ms, ui_max = std::max(ui_max, ms), ++ui_frames;
             }
         }
-        if (chosen.hud) {
+        if (chosen.debug_hud) {
             // Low on the panel, about 0.3 m below the eyes: over the dashboard.
             const std::string line = drive->status_line();
             const float scale = 3.0f;
@@ -477,12 +477,12 @@ struct DriveScene : HeadsetScene {
             SDL_SetRenderScale(r, 1, 1);
         }
         session.set_a_clicks(menu_open);
-        if (!menu_open) return chosen.hud;
+        if (!menu_open) return chosen.hud || chosen.debug_hud;
         if (!menu) menu = std::make_unique<HeadsetMenu>(r, current);
         HeadsetMenu::Pointer p;
         p.on = session.pointer(p.u, p.v, p.pressed);
         HeadsetMenu::Live live;
-        live.numbers = chosen.hud, live.mirrors = chosen.mirrors, live.wheel_degrees = chosen.wheel_degrees;
+        live.hud = chosen.hud, live.numbers = chosen.debug_hud, live.mirrors = chosen.mirrors, live.wheel_degrees = chosen.wheel_degrees;
         live.lock_cue = chosen.lock_cue, live.lock_strength = chosen.lock_strength;
         live.steer_push = chosen.steer_push, live.steer_push_strength = chosen.steer_push_strength;
         live.steer_push_hz = chosen.steer_push_hz;
@@ -526,7 +526,7 @@ struct DriveScene : HeadsetScene {
         }
         vibration_settings = live.vibration;
         vibration_settings.play = vibration_settings.stop = false;
-        chosen.hud = live.numbers, chosen.mirrors = live.mirrors, chosen.eye_scale = live.eye_scale;
+        chosen.hud = live.hud, chosen.debug_hud = live.numbers, chosen.mirrors = live.mirrors, chosen.eye_scale = live.eye_scale;
         chosen.mirror_perspective = live.mirror_perspective, chosen.mirror_stereo = live.mirror_stereo;
         chosen.space_warp_edges = live.space_warp_edges, chosen.space_warp_margin = live.space_warp_margin;
         chosen.space_warp_reach = live.space_warp_reach;

@@ -45,7 +45,8 @@ half `--wheel-degrees` (90 to 900, 360 by default: 180 degrees each way; at most
 `STEER_LOCK`) is the car's full lock, and the wheel in the
 car turns as far as the hands do, stopping where they pass that range (and from there back to straight when they let
 go). The stick turns it by the car's own lock (`STEER_LOCK` each way). A panel over the dashboard shows the speed,
-gear, rpm and clutch, and the frame rate and times (the debug HUD; `--no-hud` leaves it out).
+gear, rpm and clutch, and the frame rate and times (the debug HUD; `--no-debug-hud` leaves it out). The
+HUD's packages are a toggle of their own, `--no-hud`.
 
 The left controller's menu button opens the settings panel (and closes it); the drive is paused while it shows. The
 right controller points at it and its trigger clicks (A too, while pointing); its stick scrolls the lists. The left
@@ -53,7 +54,7 @@ stick and A also move between and press its controls.
 - The car and its skin, the track and its layout, the weather, the time of day (8:00 to 18:00) and the lighting (as
   AC draws, or linear light), from what is in the content folder beside the track. Restart reads that drive while the
   one before stays in view, then drives it from its start; the Quest app writes it into `args.txt`, for the next start.
-- At once: the debug HUD on or off, the mirrors (`--no-mirrors` starts with them off) and how they are drawn
+- At once: the HUD and the debug HUD on or off, each on its own, the mirrors (`--no-mirrors` starts with them off) and how they are drawn
   (Perspective: each its own reflection, the car in it, `--mirror-perspective`; Stereo: for each eye,
   `--mirror-stereo`; either, both or neither), space warp, the motion wheel's turn (`--wheel-degrees`; never more than the car's
   own, twice its `STEER_LOCK`) and the display's refresh. On Restart: the resolution (`--eye-scale`), which starts the

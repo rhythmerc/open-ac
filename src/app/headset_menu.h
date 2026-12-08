@@ -1,7 +1,7 @@
 #pragma once
 // The headset's settings panel (Dear ImGui, drawn with SDL's 2D renderer into the headset's panel canvas): the drive's
 // car and skin, track and layout, weather, time of day and lighting, taken up by its Restart button; and the headset's
-// settings: the debug HUD of numbers, the mirrors, space warp, the motion wheel's turn (and the controllers' vibration
+// settings: the HUD, the debug HUD of numbers, the mirrors, space warp, the motion wheel's turn (and the controllers' vibration
 // test) and the display's refresh at once, the
 // resolution on Restart. It lists what is in
 // the content folder beside the drive's track (content/cars, content/tracks, content/weather), each by the name its
@@ -29,6 +29,7 @@ public:
     };
     // The headset's settings, read and written by draw(): all but the resolution apply at once.
     struct Live {
+        bool hud = true;         // the HUD's modules, over the dashboard
         bool numbers = true;     // the debug HUD: speed, gear, rpm and the frame's times, over the dashboard
         bool mirrors = true;     // the car's mirrors show what is behind
         bool mirror_perspective = false, mirror_stereo = false; // each its own reflection; for each eye
