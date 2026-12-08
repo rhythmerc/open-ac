@@ -15,7 +15,11 @@
 //   moving item's (the road coming out from behind a mirror). It holds display-space colours in 10 bits, with the kind
 //   in its alpha.
 //
-// A frame: jittered() views, the frame drawn with them into color() (with ForwardRenderer::mark_moving), the motion
+// The target and the history may be larger than the frame (color()'s `out_w`): each of their pixels then takes the samples the
+// jitter put near it, over 16 places within the frame's pixel, and what the frames hold between them shows. That needs the
+// jitter over the whole pixel (spread 1) and the pictures read sharper (texture_bias -1). The moving items are only enlarged.
+//
+// A frame: color(), jittered() views, the frame drawn with them into it (with ForwardRenderer::mark_moving), the motion
 // drawn with the views as they are, resolve().
 
 #include "openac/render/forward.h"
@@ -41,17 +45,18 @@ public:
     ~TemporalAA();
     TemporalAA(const TemporalAA&) = delete;
     TemporalAA& operator=(const TemporalAA&) = delete;
-    bool valid() const { return pipeline_ && linear_ && point_; }
+    bool valid() const { return pipeline_[0] && pipeline_[1] && linear_ && point_; }
 
     // The next frame's views, w x h pixels each, moved by its part of a pixel.
     Views jittered(const Views& views, int w, int h, const TemporalOptions& options);
     // What the frame is drawn into: w x h, a layer a view. Null when it cannot be made. A new size starts again.
-    SDL_GPUTexture* color(int w, int h);
+    // `out_w` x `out_h`: the target's size and the history's (0: the frame's; else no smaller).
+    SDL_GPUTexture* color(int w, int h, int out_w = 0, int out_h = 0);
     // There is a last frame to blend into (else resolve() needs no motion).
     bool has_history() const { return history_valid_; }
     // The history is of no use any more (a camera cut, a new scene, frames drawn without this).
     void restart() { history_valid_ = false; }
-    // color() blended into the history and written to `target` (w x h as color()'s). `motion`: ForwardRenderer::
+    // color() blended into the history and written to `target` (out_w x out_h as color()'s). `motion`: ForwardRenderer::
     // motion_texture() of this frame (may be null without history); `views`, `last_views`: this frame's and the last's,
     // without their jitter.
     bool resolve(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* motion, const Views& views, const Views& last_views,
@@ -62,22 +67,23 @@ private:
     SDL_GPUTextureFormat format_, history_format_;
     bool srgb_;
     int views_;
-    SDL_GPUGraphicsPipeline* pipeline_ = nullptr;
+    SDL_GPUGraphicsPipeline* pipeline_[2] = {}; // a target of the frame's size, a larger one
     SDL_GPUSampler* linear_ = nullptr;
     SDL_GPUSampler* point_ = nullptr;
     SDL_GPUTexture* color_ = nullptr;
     SDL_GPUTexture* history_[2] = {}; // the last frame's and this one's, in turn
     SDL_GPUTexture* still_ = nullptr; // 1 x 1, bound as the motion when there is none
-    int w_ = 0, h_ = 0;
+    int w_ = 0, h_ = 0, out_w_ = 0, out_h_ = 0;
     int last_ = 0; // history_'s last frame
     bool history_valid_ = false;
     unsigned step_ = 0;
     float jitter_[2] = {}; // this frame's, pixels (x right, y up)
+    bool enlarges() const { return out_w_ != w_ || out_h_ != h_; }
     void release_targets();
 };
 
-// The n-th of the jitter's eight places within a pixel (-0.5..0.5 each way; Halton's sequence in 2 and 3).
-void temporal_jitter(unsigned n, float& x, float& y);
+// The n-th of the jitter's `places` within a pixel (-0.5..0.5 each way; Halton's sequence in 2 and 3).
+void temporal_jitter(unsigned n, float& x, float& y, unsigned places = 8);
 // `views` moved by (x, y) of a pixel (x right, y up), of pictures of w x h.
 Views moved_by(const Views& views, int w, int h, float x, float y);
 // The new frame's share this frame, of options.blend: a frame drawn far off the pixel's middle (by x, y) counts less, one

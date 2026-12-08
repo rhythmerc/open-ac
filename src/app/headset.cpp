@@ -41,6 +41,8 @@ namespace gr = gt3r::render;
 
 namespace {
 
+int enlarged_size(int size, float times) { return std::max(int(std::lround(float(size) * times)) & ~1, size); }
+
 SDL_GPUSampleCount sample_count(int msaa) {
     return msaa >= 8 ? SDL_GPU_SAMPLECOUNT_8 : msaa >= 4 ? SDL_GPU_SAMPLECOUNT_4 : msaa >= 2 ? SDL_GPU_SAMPLECOUNT_2 : SDL_GPU_SAMPLECOUNT_1;
 }
@@ -125,6 +127,8 @@ struct HeadsetScene {
     bool taa_available = false;
     // The eyes' samples from the next frame on (0: as the run began).
     virtual int msaa() const { return 0; }
+    // The headset's images over the eyes drawn, a side, while there is temporal antialiasing.
+    virtual float enlarge() const { return 1; }
     // The eyes were put somewhere else at once since the last call (the car put back on its place): a camera cut.
     virtual bool cut() { return false; }
     // RmlUi's time on the panel since the last call (its Update and Render, CPU), for the log: "" when none.
@@ -354,6 +358,7 @@ struct DriveScene : HeadsetScene {
         return render::TemporalOptions{chosen.taa_blend, chosen.taa_clamp, chosen.taa_spread, chosen.taa_bias, chosen.taa_sharp, chosen.taa_car, chosen.taa_mirrors};
     }
     int msaa() const override { return chosen.msaa; }
+    float enlarge() const override { return chosen.taa_enlarge; }
     // Both grips held turn the controllers like the car's own wheel: `wheel_degrees` lock to lock is the car's full
     // lock, and the wheel in the car turns as far as the hands do.
     // At most the car's own turn (twice its STEER_LOCK): the hands' range is the car's.
@@ -367,6 +372,7 @@ struct DriveScene : HeadsetScene {
         // about 16 degrees above where they look ahead, clear of the road. The settings panel shows there too.
         s.hud_drop = kHudDrop;
         s.space_warp = chosen.space_warp;
+        s.sharpening = chosen.sharpening;
         drive->set_wheel_lock(0.5f * float(wheel_turn()));
     }
     bool pointing() const override { return menu_open; }
@@ -496,6 +502,7 @@ struct DriveScene : HeadsetScene {
         live.taa_sharp = chosen.taa_sharp, live.taa_available = taa_available;
         live.taa_textures = chosen.taa_bias < 0, live.taa_car = chosen.taa_car, live.taa_mirrors = chosen.taa_mirrors;
         live.msaa = chosen.msaa, live.mirror_msaa = chosen.mirror_msaa > 1;
+        live.taa_enlarge = chosen.taa_enlarge > 1, live.sharpening = chosen.sharpening, live.can_sharpen = session.can_sharpen();
         live.refresh_hz = session.settings().refresh_hz;
         live.refresh_rates = session.refresh_rates();
         live.eye_scale = chosen.eye_scale, live.eye_scale_now = eye_scale_now;
@@ -530,6 +537,7 @@ struct DriveScene : HeadsetScene {
         if (live.taa_textures != (chosen.taa_bias < 0)) chosen.taa_bias = live.taa_textures ? -0.5f : 0.0f;
         chosen.taa_car = live.taa_car, chosen.taa_mirrors = live.taa_mirrors;
         chosen.msaa = live.msaa, chosen.mirror_msaa = live.mirror_msaa ? 4 : 1;
+        if (live.taa_enlarge != (chosen.taa_enlarge > 1)) chosen.taa_enlarge = live.taa_enlarge ? 1.25f : 1.0f;
         chosen.lock_cue = live.lock_cue, chosen.lock_strength = live.lock_strength;
         chosen.steer_push = live.steer_push, chosen.steer_push_strength = live.steer_push_strength;
         chosen.steer_push_hz = live.steer_push_hz;
@@ -539,10 +547,11 @@ struct DriveScene : HeadsetScene {
         chosen.impacts = live.impacts, chosen.hit_cue = live.hit_cue, chosen.scrape_cue = live.scrape_cue;
         chosen.other_hand = live.other_hand;
         if (live.wheel_degrees != chosen.wheel_degrees || live.refresh_hz != session.settings().refresh_hz ||
-            live.space_warp != chosen.space_warp) {
+            live.space_warp != chosen.space_warp || live.sharpening != chosen.sharpening) {
             chosen.wheel_degrees = live.wheel_degrees, chosen.refresh_hz = live.refresh_hz, chosen.space_warp = live.space_warp;
+            chosen.sharpening = live.sharpening;
             gt3r::xr::Settings s = session.settings();
-            s.wheel_degrees = wheel_turn(), s.refresh_hz = live.refresh_hz, s.space_warp = live.space_warp;
+            s.wheel_degrees = wheel_turn(), s.refresh_hz = live.refresh_hz, s.space_warp = live.space_warp, s.sharpening = live.sharpening;
             session.set_settings(s);
             drive->set_wheel_lock(0.5f * float(wheel_turn()));
         }
@@ -582,6 +591,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
     settings.eye_scale = opt.eye_scale;
     settings.foveation = opt.foveation;
     settings.space_warp = opt.space_warp;
+    settings.sharpening = opt.sharpening;
     scene.configure(settings);
     std::unique_ptr<gt3r::xr::Session> session =
         gt3r::xr::Session::create(gpu->device(), gpu->renderer2d(), gpu->xr_request(), settings);
@@ -604,7 +614,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
     SDL_GPUTexture* shot_target = opt.shot.empty()
                                       ? nullptr
                                       : array_texture(device, format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
-                                                      SDL_GPU_SAMPLECOUNT_1, w, h);
+                                                      SDL_GPU_SAMPLECOUNT_1, enlarged_size(w, opt.taa_enlarge), enlarged_size(h, opt.taa_enlarge));
     int status = 0;
     {
         render::ShadowOptions shadows;
@@ -722,6 +732,20 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             win.moved += std::min(dt, 0.1);
             const Uint64 updated = SDL_GetTicksNS();
             win.update += double(updated - began) / 1e6;
+            std::optional<render::TemporalOptions> temporal = scene.taa_available ? scene.temporal() : std::nullopt;
+            if (temporal && !taa) {
+                taa = std::make_unique<render::TemporalAA>(*gpu, format, srgb, 2);
+                if (!taa->valid()) scene.taa_available = false, temporal.reset();
+            }
+            // The headset's image: the eyes' size, or larger when temporal antialiasing enlarges them.
+            const float enlarge = temporal && !foveated ? scene.enlarge() : 1.0f;
+            int shown_w = enlarged_size(w, enlarge), shown_h = enlarged_size(h, enlarge);
+            // What the eyes are drawn into: that image, or temporal antialiasing's texture on the way to it.
+            SDL_GPUTexture* drawn_into = temporal ? taa->color(w, h, shown_w, shown_h) : nullptr;
+            if (temporal && !drawn_into) scene.taa_available = false, temporal.reset(), shown_w = w, shown_h = h;
+            if (temporal && temporal->spread < 0) temporal->spread = msaa && shown_w == w ? 0.5f : 1.0f;
+            if (temporal && shown_w != w) temporal->texture_bias = std::min(temporal->texture_bias, -1.0f);
+            session->set_eye_array_size(shown_w, shown_h);
             SDL_GPUTexture* target = nullptr;
             if (session->eyes_valid()) target = shooting ? shot_target : session->eye_array();
             if (target) {
@@ -734,15 +758,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     both.eye[i] = eye_world.transform_point({0, 0, 0});
                 }
                 both.count = 2;
-                std::optional<render::TemporalOptions> temporal = scene.taa_available ? scene.temporal() : std::nullopt;
-                if (temporal && !taa) {
-                    taa = std::make_unique<render::TemporalAA>(*gpu, format, srgb, 2);
-                    if (!taa->valid()) scene.taa_available = false, temporal.reset();
-                }
-                if (temporal && temporal->spread < 0) temporal->spread = msaa ? 0.5f : 1.0f;
-                // What the eyes are drawn into: the headset's image, or temporal antialiasing's texture on the way to it.
-                SDL_GPUTexture* drawn_into = temporal ? taa->color(w, h) : target;
-                if (!drawn_into) scene.taa_available = false, temporal.reset(), drawn_into = target;
+                if (!drawn_into) drawn_into = target;
                 if (taa && !temporal) taa->restart();
                 if (temporal) fr.mark_moving(both, temporal->texture_bias, temporal->moving);
                 else fr.mark_moving_off();
@@ -869,7 +885,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 draws = stats.draws, reflection_draws = stats.reflection_draws;
                 win.triangles += double(stats.triangles), win.shadow_triangles += double(stats.shadow_triangles), ++win.drawn;
                 if (shooting) {
-                    if (!write_eyes(device, shot_target, format, w, h, opt.shot)) {
+                    if (!write_eyes(device, shot_target, format, shown_w, shown_h, opt.shot)) {
                         std::fprintf(stderr, "the picture cannot be written to %s\n", opt.shot.c_str());
                         status = 1;
                     } else {

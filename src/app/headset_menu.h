@@ -45,6 +45,9 @@ public:
         bool taa_mirrors = true;  // the mirrors' pictures too
         int msaa = 2;             // the eyes' samples (1: none)
         bool mirror_msaa = false; // the mirrors' pictures with four samples
+        bool taa_enlarge = false; // the headset's images larger than the eyes drawn
+        int sharpening = 0;       // the compositor sharpens the eyes: 1 cheaply, 2 at its best
+        bool can_sharpen = false; // (the headset takes it)
         bool taa_available = true; // (read) it can be drawn
         int wheel_degrees = 360;  // the motion wheel's turn from full left to full right (at most the car's)
         int car_wheel_degrees = 0; // (read) the car's own, lock to lock (0: unknown)

@@ -37,6 +37,7 @@ struct SceneOptions {
     int motion_margin = 1;     // their margin, texels of the motion picture, at most
     float motion_reach = 0.4f; // texels of it for each texel a frame of motion apart
     int shot_frame = 30;
+    int shot_count = 1; // above 1: so many frames from shot_frame on, each into shot with "_<frame>" before its ending
     bool taa = false;  // temporal antialiasing (render/temporal.h; not with shot_motion), its settings
     float taa_blend = 0.3f, taa_clamp = 1.25f;
     bool taa_sharp = true;
@@ -45,6 +46,7 @@ struct SceneOptions {
     bool taa_car = false;     // the car too (else only what is around it)
     bool taa_mirrors = true;  // the mirrors' pictures too
     int mirror_msaa = 1;      // the mirrors' pictures' samples (1 or 4)
+    float taa_enlarge = 1;    // the window is this many times the frame drawn, a side, and temporal antialiasing enlarges it
     int width = 1600, height = 900;
     std::optional<std::array<float, 3>> camera, look_at; // a free camera placed so (world)
     double throttle = 0, steer = 0; // held inputs, on top of the keys and pad (for checks)

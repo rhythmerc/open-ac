@@ -21,6 +21,20 @@ std::pair<float, float> on_screen(const gr::Mat4& m, const gr::Vec3& p, float w)
 
 } // namespace
 
+TEST(temporal_jitter_of_an_enlarged_frame_has_sixteen_places) {
+    // One in each sixteenth across, all within the pixel, then the same again.
+    bool across[16] = {};
+    for (unsigned n = 0; n < 16; ++n) {
+        float x = 0, y = 0, again_x = 0, again_y = 0;
+        render::temporal_jitter(n, x, y, 16);
+        CHECK(x >= -0.5f && x < 0.5f && y >= -0.5f && y < 0.5f);
+        across[int((x + 0.5f) * 16)] = true;
+        render::temporal_jitter(n + 16, again_x, again_y, 16);
+        CHECK(again_x == x && again_y == y);
+    }
+    for (const bool filled : across) CHECK(filled);
+}
+
 TEST(temporal_jitter_covers_the_pixel_evenly) {
     std::set<std::pair<float, float>> places;
     float sx = 0, sy = 0;

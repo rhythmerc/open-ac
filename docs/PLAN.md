@@ -205,6 +205,43 @@ that comes nearest; flicker, what is left changing from a frame to the next:
 | 12 km/h | 0.40 px, 2.13 | 0.60, 1.40 | 0.50, 1.60 | 0.45, 1.93 |
 | 250 km/h (as far a frame as 150 at 36 a second) | 0.40 px, 3.91 | 0.70, 4.35 | 0.50, 3.61 | 0.45, 3.48 |
 
+**Clarity.** The Quest 3's lenses show more pixels than the eyes are drawn with at 1.2, and the compositor stretches them
+bilinearly. Two settings against the softness, both off by default:
+
+- Sharpen (the panel; `--sharpening 1|2`): the compositor's own filters (`XR_FB_composition_layer_settings`; 2 is Meta Quest Super
+  Resolution). 0.3 ms of the compositor's time, none of the app's.
+- Upscale, with TAA (the panel; `--taa-enlarge 1.25`): the history and the headset's images 1.25 times the eyes a side, each of
+  their pixels taking the samples the jitter put near it (temporal_upscale.frag). Parked it costs 2 to 4 ms, and it does not hold
+  36 a second while moving with the eyes at 1.2.
+
+On the Quest 3 (Magione, TAA, 2x MSAA, the GPU at 640 MHz), parked, and carried at 120 km/h for 18 s:
+
+| | Parked, GPU ms | Moving: mean, the most | Seconds under 35 fps |
+|---|---|---|---|
+| Eyes at 1.2 | 21.4 | 21.8, 28.4 | 0 |
+| 1.2, Sharpen 2 | 21.4 | 21.9, 25.4 | 0 |
+| 1.3, Sharpen 2 | 22.7 | 23.4, 30.2 | 6 |
+| 1.2, Upscale, Sharpen 2 | 23.9 | 25.8, 34.1 | 12 |
+| 1.1, Upscale, Sharpen 2 | | 23.3, 30.5 | 7 |
+
+What is seen through the windows, on a PC at 1280x720 for the eyes at 1.2, 2x MSAA, stretched to 1920x1080 against a picture
+drawn at 16 times that: the error, and the softness in pixels of the 1920. "Sharpened" is a Lanczos stretch and an unsharp mask, in
+the place of the compositor's filter, which a PC does not have:
+
+| | 250 km/h | 12 km/h | Standing |
+|---|---|---|---|
+| 1.2 | 13.0, 1.0 | 12.7, 1.0 | 12.4, 0.9 |
+| 1.2, sharpened | 12.1, 0.7 | 12.3, 0.7 | 12.4, 0.6 |
+| 1.3, sharpened | 11.7, 0.7 | 11.9, 0.7 | 12.2, 0.6 |
+| 1.2, Upscale, sharpened | 11.8, 0.7 | 10.8, 0.7 | 9.7, 0.6 |
+| 1.1, Upscale, sharpened | 12.8, 0.8 | 11.6, 0.8 | 11.1, 0.7 |
+
+Measured and left out: Snapdragon GSR 2 (1.2 to 1.8 a side: 11 ms more, 27 a second; less like the reference than this
+upscaler in the world, the mirrors and the cabin); the pictures read without the jitter, and a looser clamp where nothing moves, at
+the frame's own size (no difference worth having); a sharpening in TAA's pass (it sharpens before the stretch: more flicker, no
+less error). Not tried, for their published cost: Arm ASR (2.4 to 4.1 ms for 2.6 to 3.5 million pixels on an Immortalis-G720;
+the eyes at 1.5 are 13 million) and FSR 3.1 (heavier, and in compute).
+
 The track's shadow maps are drawn only when the eyes cross into another cell of a cascade's grid, one cascade a frame
 at most; the car's own map, every frame. The car's map holds the car as the sun sees it, whichever way it faces (its
 model's box: a radius across the ground and a half-height, each rounded up to 5 cm so the texel holds still as it

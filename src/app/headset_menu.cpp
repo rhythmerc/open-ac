@@ -297,6 +297,20 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
                 if (ImGui::Button(name) && !on) live.msaa = n, live.taa_car = n == 1;
                 if (on) ImGui::PopStyleColor();
             }
+            ImGui::BeginDisabled(!live.can_sharpen);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted("Sharpen");
+            ImGui::SetItemTooltip("The headset sharpens the picture as it shows it, in two qualities");
+            for (const auto& [name, n] : {std::pair{"0", 0}, std::pair{"1", 1}, std::pair{"2", 2}}) {
+                ImGui::SameLine();
+                ImGui::PushID(name);
+                const bool on = live.sharpening == n;
+                if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_CheckMark));
+                if (ImGui::Button(name)) live.sharpening = n;
+                if (on) ImGui::PopStyleColor();
+                ImGui::PopID();
+            }
+            ImGui::EndDisabled();
             ImGui::BeginDisabled(!live.taa_available);
             ImGui::Checkbox("TAA (test)", &live.taa);
             ImGui::SetItemTooltip("Temporal antialiasing: each frame blended into the last ones, for steadier fine detail");
@@ -315,6 +329,9 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
                                   "higher is steadier");
             ImGui::Checkbox("Sharp", &live.taa_sharp);
             ImGui::SetItemTooltip("Less blur while things move; costs more GPU time");
+            ImGui::Checkbox("Upscale", &live.taa_enlarge);
+            ImGui::SetItemTooltip("The frames together shown at 1.25 times the size drawn: more detail around the car, most where it moves "
+                                  "slowly. Costs more GPU time; changing it takes a moment");
             ImGui::Checkbox("Textures+", &live.taa_textures);
             ImGui::SetItemTooltip("Sharper textures around the car, against TAA's blur; costs more GPU time");
             ImGui::Checkbox("Car too", &live.taa_car);

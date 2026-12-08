@@ -442,12 +442,14 @@ int run_scene(const SceneOptions& opt) {
                 chase_set = true;
             }
 
-            int w = 0, h = 0;
-            SDL_GetCurrentRenderOutputSize(r, &w, &h);
-            if (w <= 0 || h <= 0) continue;
+            int out_w = 0, out_h = 0; // the window; w x h: the frame drawn
+            SDL_GetCurrentRenderOutputSize(r, &out_w, &out_h);
+            if (out_w <= 0 || out_h <= 0) continue;
+            const float enlarge = taa ? opt.taa_enlarge : 1.0f;
+            const int w = std::max(int(std::lround(float(out_w) / enlarge)), 1), h = std::max(int(std::lround(float(out_h) / enlarge)), 1);
             if (w != tw || h != th) {
                 release_targets();
-                frame_tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_TARGET, w, h);
+                frame_tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_TARGET, out_w, out_h);
                 if (frame_tex) SDL_SetTextureBlendMode(frame_tex, SDL_BLENDMODE_NONE);
                 SDL_GPUTextureCreateInfo ci{};
                 ci.type = SDL_GPU_TEXTURETYPE_2D;
@@ -496,8 +498,8 @@ int run_scene(const SceneOptions& opt) {
             fr.draw_reflection(cmd, drive->items(), views, drive->lighting(), &stats);
             render::Mirror mirror = drive->mirror();
             mirror.perspective = opt.mirror_perspective;
-            const render::TemporalOptions taa_options{opt.taa_blend, opt.taa_clamp, opt.taa_spread >= 0 ? opt.taa_spread : color_ms ? 0.5f : 1.0f,
-                                                      opt.taa_bias, opt.taa_sharp, opt.taa_car, opt.taa_mirrors};
+            const render::TemporalOptions taa_options{opt.taa_blend, opt.taa_clamp, opt.taa_spread >= 0 ? opt.taa_spread : color_ms && enlarge <= 1 ? 0.5f : 1.0f,
+                                                      enlarge > 1 ? std::min(opt.taa_bias, -1.0f) : opt.taa_bias, opt.taa_sharp, opt.taa_car, opt.taa_mirrors};
             mirror.samples = opt.mirror_msaa;
             mirror.temporal = taa && opt.taa_mirrors ? &taa_options : nullptr;
             fr.draw_mirror(cmd, drive->items(), drive->has_car() ? &mirror : nullptr, views, drive->lighting(), &stats);
@@ -515,7 +517,7 @@ int run_scene(const SceneOptions& opt) {
             depth_target.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
             depth_target.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
             // Temporal antialiasing: drawn a part of a pixel off into its own texture, then blended into the last frames.
-            SDL_GPUTexture* temporal = taa ? taa->color(w, h) : nullptr;
+            SDL_GPUTexture* temporal = taa ? taa->color(w, h, out_w, out_h) : nullptr;
             if (temporal) fr.mark_moving(views, taa_options.texture_bias, taa_options.moving);
             else fr.mark_moving_off();
             if (temporal) (color_ms ? ct.resolve_texture : ct.texture) = temporal;
@@ -560,6 +562,7 @@ int run_scene(const SceneOptions& opt) {
                 if (hud) hud->update(drive->hud_values()), hud->render(ow, oh);
             }
             if (!opt.shot.empty() && frame >= opt.shot_frame) {
+                std::string path = opt.shot;
                 SDL_Surface* s = SDL_RenderReadPixels(r, nullptr);
                 SDL_Surface* rgba = s ? SDL_ConvertSurface(s, SDL_PIXELFORMAT_ABGR8888) : nullptr;
                 bool ok = false;
@@ -568,14 +571,20 @@ int run_scene(const SceneOptions& opt) {
                     for (int y = 0; y < rgba->h; ++y)
                         SDL_memcpy(px.data() + size_t(y) * size_t(rgba->w), static_cast<const Uint8*>(rgba->pixels) + size_t(y) * size_t(rgba->pitch),
                                    size_t(rgba->w) * 4);
-                    ok = gt3r::write_host_file(opt.shot, gt3r::encode_png(gt3r::u32(rgba->w), gt3r::u32(rgba->h), px));
+                    if (opt.shot_count > 1) {
+                        const size_t dot = opt.shot.rfind('.');
+                        path = opt.shot.substr(0, dot) + "_" + std::to_string(frame) + (dot == std::string::npos ? "" : opt.shot.substr(dot));
+                    }
+                    ok = gt3r::write_host_file(path, gt3r::encode_png(gt3r::u32(rgba->w), gt3r::u32(rgba->h), px));
                 }
                 if (s) SDL_DestroySurface(s);
                 if (rgba) SDL_DestroySurface(rgba);
-                std::printf(ok ? "written %s\n" : "cannot write %s\n", opt.shot.c_str());
+                std::printf(ok ? "written %s\n" : "cannot write %s\n", path.c_str());
                 status = ok ? 0 : 1;
-                SDL_RenderPresent(r);
-                break;
+                if (!ok || frame >= opt.shot_frame + opt.shot_count - 1) {
+                    SDL_RenderPresent(r);
+                    break;
+                }
             }
             SDL_RenderPresent(r);
             gpu->frame_presented();
