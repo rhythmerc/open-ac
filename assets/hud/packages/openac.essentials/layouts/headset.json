@@ -2,6 +2,6 @@
   "target": "headset",
   "modules": [
     { "module": "lap", "anchor": "top", "offset": [0, 40] },
-    { "module": "times", "anchor": "top", "offset": [330, 52] }
+    { "module": "times", "anchor": "top", "offset": [410, 50] }
   ]
 }

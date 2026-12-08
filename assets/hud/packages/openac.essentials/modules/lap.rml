@@ -28,7 +28,7 @@
 #best .gain-by { font-weight: 800; font-size: 18dp; line-height: 20dp; }
 .centered { display: flex; flex-direction: column; align-items: center; width: 100%; }
 @media (theme: headset) {
-  .top { column-gap: 10dp; }
+  .top { column-gap: 14dp; }
   .which .n { font-size: 16dp; }
   .which .state { font-size: 15dp; line-height: 17dp; }
   #time { font-size: 48dp; line-height: 42dp; letter-spacing: -1dp; }

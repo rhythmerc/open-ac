@@ -10,7 +10,7 @@
       "id": "numbers",
       "name": "The drive's numbers",
       "document": "modules/numbers.rml",
-      "size": [900, 84],
+      "size": [900, 96],
       "targets": ["headset"],
       "reads": ["lap", "delta", "timing", "car", "inputs", "units", "frame"]
     }

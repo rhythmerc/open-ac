@@ -4,8 +4,8 @@
 <!-- Three lines for checking the drive: the lap (its time, x when it doesn't count, the delta, the best and last), the
      car (speed, gear, engine speed, the clutch pedal), and the frame's times once measured. -->
 <style>
-body { display: flex; flex-direction: column; align-items: center; row-gap: 4dp; }
-.line { display: flex; flex-direction: row; column-gap: 18dp; font-size: 16dp; line-height: 22dp; }
+body { display: flex; flex-direction: column; align-items: center; row-gap: 8dp; }
+.line { display: flex; flex-direction: row; column-gap: 32dp; font-size: 16dp; line-height: 22dp; }
 .frame { opacity: 0.82; }
 </style>
 </head>
