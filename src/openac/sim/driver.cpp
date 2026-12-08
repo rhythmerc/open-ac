@@ -15,6 +15,7 @@ constexpr double kCatch = 4;         // 1/s: how fast a slide is brought in
 constexpr double kSpeedGain = 1.8;   // 1/s
 constexpr double kAhead = 0.12;      // s: the bend it steers for, ahead of the car (the steering and tires take as long)
 constexpr double kHands = 1000;      // degrees of the steering wheel a second, at most
+constexpr double kLift = 1.5;        // m/s²: slowed by, running wide
 constexpr double kMostSlip = 0.96;   // of the front tires' peak force asked at most
 
 double rad(double d) { return d * kPi / 180; }
@@ -106,6 +107,7 @@ void Driver::decide(const CarSim& car) {
     double want_steer = 0, want_speed = line_.value(pace_.speed, along_ + v * 0.05), push = line_.value(pace_.push, along_ + v * 0.05);
     const double cares = care(along_ + v * 0.05);
     want_speed *= cares, push *= cares * cares;
+    double over = 0; // how much more the turn asks of the front tires than they have, running wide
     double slide = 0, spins = 0, locks = 0; // the rear tires' slide, the worst wheelspin and locking, 1 at the peak of grip
     for (size_t i = 0; i < 4; ++i) {
         const WheelState& w = s.wheels[i];
@@ -149,6 +151,7 @@ void Driver::decide(const CarSim& car) {
         front_load_ = front_load_ <= 0 ? load : front_load_ + (load - front_load_) * std::min(1.0, dt / 0.04);
         most = 2 * t.dy_ref * t.fz0 * std::pow(std::max(front_load_ / 2, 50.0) / std::max(1.0f, t.fz0), double(t.ls_expy)) * here.grip;
         const double share = std::clamp(force / std::max(most, 1.0), -kMostSlip, kMostSlip);
+        if (off_ * bend < 0) over = std::clamp(std::fabs(force) / std::max(most, 1.0) - kMostSlip, 0.0, 0.5) * 2 * std::clamp((std::fabs(off_) - 0.3) / 0.7, 0.0, 1.0);
         const double slip = std::fabs(share) > 1e-4 ? (1 - std::sqrt(1 - share * share)) / share : 0.5 * share; // of the peak's (tyre_force)
         const double moves = std::atan2(vy + front_to * turning, std::max(vx, 3.0));
         want_steer = moves * std::min(1.0, v / 3) + std::atan(slip * std::tan(rad(std::max(1.0f, t.friction_limit_angle))));
@@ -182,7 +185,9 @@ void Driver::decide(const CarSim& car) {
         } else c_.throttle = v < 4 ? 0.5 : 0;
         return;
     }
-    const double wants = push + kSpeedGain * (want_speed - vx);
+    double wants = push + kSpeedGain * (want_speed - vx);
+    // Running wide with the front tires at their most: only less speed tightens the turn.
+    if (wants > -kLift) wants += (-kLift - wants) * std::min(1.0, 3 * over);
     const double needs = wants + limits_.drag(v) + limits_.rolling(v) + kGravity * here.slope; // from the engine or the brakes
     const double full = std::max(limits_.engine(v, std::max(s.gear, 1)), 0.5), coasts = limits_.coast(v, s.gear);
     double gas = std::clamp((needs + coasts) / (full + coasts), 0.0, 1.0);

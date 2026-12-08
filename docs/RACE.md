@@ -68,7 +68,7 @@ drives the car the player would, through the same inputs, with the same physics.
   3.5 m/s² must still press the car down. The line's recorded speeds are another car's: not used.
 - **Steering** asks the front tires for a force, not the wheels for an angle: what the line's bend, the way back to the line and
   the car's own turning need, as the slip angle that gives it, from the way the front wheels move. That is opposite lock in a
-  slide. With the rear tires past their peak it lets the car straighten.
+  slide. With the rear tires past their peak it lets the car straighten. Running wide with the front tires at their most, it slows.
 - **Pedals** follow the pace, less as wheels spin, lock (each as much as it carries) or the rear slides, where the throttle goes
   to neither driving nor holding. It shifts by which gear pushes hardest, matches revs going down, and takes no gear high in
   its revs in a turn.
