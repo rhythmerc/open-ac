@@ -18,6 +18,8 @@ struct Kn5ModelOptions {
     const std::vector<bool>* take = nullptr; // the nodes to take (Kn5::nodes' order); null: all active ones
     // Pictures that replace the model's own of the same file name (a skin's folder), by lower-case name.
     const std::map<std::string, Bytes>* replace = nullptr;
+    const Kn5* pictures = nullptr; // another model holding the pictures this one names (a car's first level); null: itself
+    bool texels = true;            // false: the textures named only, their pictures not read
 };
 
 // `notes` gets a line for each part left out (skinned meshes, pictures that cannot be read). `surfaces`, when given, gets

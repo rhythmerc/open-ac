@@ -72,7 +72,7 @@ struct PauseView::State {
 
     // Bound.
     Rml::String v_screen = "session", v_tab = "view", where;
-    bool v_headset = false, v_debug = false, recentered = false, timed = false;
+    bool v_headset = false, v_debug = false, recentered = false, timed = false, race = false;
     Rml::String hero, hero_gain;
     bool hero_quiet = false, hero_long = false, fresh = false, waiting = false;
     std::vector<Line> lines;
@@ -129,7 +129,7 @@ bool PauseView::State::bind() {
         {"result_delta", &result_delta}, {"saved", &saved}, {"mirrors", &v_mirrors}, {"antialiasing", &v_antialiasing}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     const std::pair<const char*, bool*> flags[] = {
-        {"headset", &v_headset}, {"debug", &v_debug}, {"recentered", &recentered}, {"timed", &timed}, {"hero_quiet", &hero_quiet},
+        {"headset", &v_headset}, {"debug", &v_debug}, {"recentered", &recentered}, {"timed", &timed}, {"race", &race}, {"hero_quiet", &hero_quiet},
         {"hero_long", &hero_long}, {"fresh", &fresh}, {"waiting", &waiting}, {"result_quiet", &result_quiet}, {"result_long", &result_long},
         {"saved_long", &saved_long}, {"graphed", &graphed}, {"scrolls", &scrolls}, {"in_car", &settings.in_car}, {"hud", &settings.hud}, {"sharpen", &settings.sharpen},
         {"dynamic", &settings.dynamic_resolution}, {"warp", &settings.space_warp}};
@@ -318,7 +318,7 @@ std::unique_ptr<PauseView> PauseView::create(SDL_Renderer* renderer, const Optio
     std::unique_ptr<PauseView> v(new PauseView);
     State& s = *v->s_;
     s.renderer = renderer, s.options = options, s.actions = std::move(actions);
-    s.v_headset = options.headset, s.v_debug = options.debug_panel;
+    s.v_headset = options.headset, s.v_debug = options.debug_panel, s.race = options.race;
     s.where = options.track.empty() ? options.car : options.car.empty() ? options.track : options.car + " at " + options.track;
     s.surface = Surface::create(renderer, "pause", 1280, 720);
     if (!s.surface || !s.bind()) return nullptr;

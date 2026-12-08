@@ -5,11 +5,14 @@
 // With a car on a track the car drives (docs/PHYSICS.md): keys and pad in docs/DRIVING.md. Esc (a pad's Start) pauses it
 // (docs/PAUSE.md).
 
+#include "other_cars.h"
+
 #include "openac/launcher/settings.h"
 
 #include <array>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace openac::app {
 
@@ -20,6 +23,9 @@ struct SceneOptions {
     std::string skin;   // its skin (skins/<name>); empty: the first by name
     std::string game;   // DriveOptions::game
     std::string place = "AC_START_0";
+    int race_laps = 0;               // DriveOptions::race_laps
+    std::vector<OtherCar> opponents; // DriveOptions::opponents
+    OtherCarsOptions other_cars;
     float glide = 0; // DriveOptions::glide
     float follow = 0; // DriveOptions::follow
     std::string weather = "3_clear"; // DriveOptions::weather

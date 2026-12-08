@@ -16,6 +16,7 @@
 #include <cctype>
 #include <cmath>
 #include <future>
+#include <map>
 #include <set>
 
 namespace openac::ui {
@@ -32,6 +33,14 @@ struct Card {
 struct Choice {
     Rml::String id, name, note, picture;
     bool operator==(const Choice&) const = default;
+};
+struct Place { // on the grid
+    Rml::String number, name, livery;
+    bool player = false, right = false; // right: the second of its row
+};
+struct Stepper {
+    Rml::String id, name, value;
+    bool least = false, most = false;
 };
 struct Station {
     Rml::String id, label, value, sub;
@@ -121,7 +130,7 @@ struct LauncherView::State {
     Rml::ElementDocument* document = nullptr;
     Rml::DataModelHandle model;
     Actions actions;
-    bool headset = false, changed = true, scroll_to_chosen = false;
+    bool headset = false, changed = true, scroll_to_chosen = false, scroll_to_you = false, scroll_to_opponent = false;
     Screen screen = Screen::Folder, back_to = Screen::Car;
     launcher::Library library;
     Session session;
@@ -151,6 +160,17 @@ struct LauncherView::State {
     Rml::String car_query, track_query, kind = "all", brand = "all", country = "all", car_hint, track_hint;
     int time = 600, car_letters = 0, track_letters = 0; // (the names' lengths: long ones are set smaller)
     Rml::String clock;
+    // The race.
+    Rml::String mode, lead, fill, grid_count, grid_line, grid_query, choosing_title, chosen_id;
+    std::vector<Choice> modes{{"hotlap", "Hot lap", "", ""}, {"race", "Race", "", ""}};
+    std::vector<Choice> fills{{"car", "Same car", "", ""}, {"class", "Same class", "", ""}, {"chosen", "Choose cars", "", ""}};
+    std::vector<Choice> grid_cars; // to choose an opponent's from
+    std::vector<Stepper> steppers;
+    std::vector<Place> places;
+    int choosing = -1; // the opponent whose car is being chosen
+    std::vector<launcher::GridCar> grid;
+    std::map<std::string, std::vector<std::string>> skins_of;
+    Rml::String grid_cars_for = "\n";
     Rml::String folder, folder_name, folder_found, progress_line, progress_share = "0%", notice, library_line;
     bool folder_usable = false, v_headset = false, base_files = true;
     // What the lists were last made for.
@@ -189,6 +209,27 @@ struct LauncherView::State {
                 if (l.id == session.layout) return &l;
         return nullptr;
     }
+    // How many cars the chosen layout's grid holds, and the session held to it.
+    int grid_places() const {
+        int starts = -1;
+        if (ground_for == session.track + "/" + session.layout && !ground.places.empty())
+            for (starts = 0; has_place("AC_START_" + std::to_string(starts));) ++starts;
+        return launcher::grid_places(starts, layout() ? layout()->boxes : 0);
+    }
+    bool has_place(const std::string& name) const {
+        return std::any_of(ground.places.begin(), ground.places.end(), [&](const ac::TrackPlace& p) { return p.name == name; });
+    }
+    Session fitted() const {
+        Session s = session;
+        launcher::fit_grid(s, grid_places());
+        return s;
+    }
+    void step(const std::string& what, int by);
+    void press_place(size_t at);
+    void choose_fill(const std::string& to);
+    void choose_opponent(const std::string& car);
+    void line_up(); // the grid and its texts
+    void list_grid_cars();
     void pick_car(const std::string& id);
     void describe();  // the session's texts
     void list_cars();
@@ -202,7 +243,8 @@ struct LauncherView::State {
         if (s == Screen::Starting && screen != s) back_to = screen;
         if (s == Screen::Car || s == Screen::Track || s == Screen::Mode) session_screen = s;
         screen = s, v_screen = screen_name(s);
-        if (s == Screen::Mode) read_map();
+        choosing = -1;
+        if (s == Screen::Mode) read_map(), scroll_to_you = true;
         describe();
     }
 };
@@ -224,6 +266,13 @@ bool LauncherView::State::bind() {
             h.RegisterMember("meta", &HsCard::meta), h.RegisterMember("picture", &HsCard::picture), h.RegisterMember("outline", &HsCard::outline),
             h.RegisterMember("status", &HsCard::status), h.RegisterMember("status_text", &HsCard::status_text),
             h.RegisterMember("action", &HsCard::action), h.RegisterMember("chosen", &HsCard::chosen);
+    if (auto h = c.RegisterStruct<Place>())
+        h.RegisterMember("number", &Place::number), h.RegisterMember("name", &Place::name), h.RegisterMember("livery", &Place::livery),
+            h.RegisterMember("player", &Place::player), h.RegisterMember("right", &Place::right);
+    if (auto h = c.RegisterStruct<Stepper>())
+        h.RegisterMember("id", &Stepper::id), h.RegisterMember("name", &Stepper::name), h.RegisterMember("value", &Stepper::value),
+            h.RegisterMember("least", &Stepper::least), h.RegisterMember("most", &Stepper::most);
+    c.RegisterArray<std::vector<Place>>(), c.RegisterArray<std::vector<Stepper>>();
     c.RegisterArray<std::vector<Card>>(), c.RegisterArray<std::vector<Choice>>(), c.RegisterArray<std::vector<Station>>();
     c.RegisterArray<std::vector<HsCard>>();
     bool ok = true;
@@ -243,7 +292,9 @@ bool LauncherView::State::bind() {
         {"hs_base_progress", &hs_base_progress}, {"hs_tab", &hs_tab}, {"hs_which", &hs_which}, {"hs_query", &hs_query},
         {"hs_picked_title", &hs_picked_title}, {"hs_picked_line", &hs_picked_line}, {"hs_send_label", &hs_send_label},
         {"hs_going", &hs_going}, {"hs_going_title", &hs_going_title}, {"hs_going_name", &hs_going_name}, {"hs_going_pct", &hs_going_pct},
-        {"hs_going_share", &hs_going_share}, {"hs_going_line", &hs_going_line}, {"hs_cable_line", &hs_cable_line}, {"hs_going_act", &hs_going_act}};
+        {"hs_going_share", &hs_going_share}, {"hs_going_line", &hs_going_line}, {"hs_cable_line", &hs_cable_line}, {"hs_going_act", &hs_going_act},
+        {"mode", &mode}, {"lead", &lead}, {"fill", &fill}, {"grid_count", &grid_count}, {"grid_line", &grid_line}, {"grid_query", &grid_query},
+        {"choosing_title", &choosing_title}, {"chosen_id", &chosen_id}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items);
     for (const auto& [name, to] : {std::pair{"hs_on", &hs_on}, std::pair{"hs_sending", &hs_sending}, std::pair{"hs_counting", &hs_counting},
@@ -254,12 +305,14 @@ bool LauncherView::State::bind() {
         ok &= c.Bind(name, to);
     const std::pair<const char*, std::vector<Choice>*> choices[] = {{"skins", &skins}, {"layouts", &layouts}, {"weathers", &weathers},
                                                                     {"starts", &starts}, {"kinds", &kinds}, {"brands", &brands},
-                                                                    {"countries", &countries}};
+                                                                    {"countries", &countries}, {"modes", &modes}, {"fills", &fills},
+                                                                    {"grid_cars", &grid_cars}};
     for (const auto& [name, to] : choices) ok &= c.Bind(name, to);
+    ok &= c.Bind("steppers", &steppers) && c.Bind("places", &places) && c.Bind("choosing", &choosing);
     ok &= c.Bind("stations", &stations) && c.Bind("time", &time) && c.Bind("car_letters", &car_letters) && c.Bind("track_letters", &track_letters) && c.Bind("folder_usable", &folder_usable) && c.Bind("headset", &v_headset) && c.Bind("base_files", &base_files);
     for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "pick_weather", "pick_start", "pick_kind", "drive",
                              "cancel", "choose_folder", "use_folder", "look_again", "hs_pick", "hs_tab", "hs_which", "hs_send", "send_base",
-                             "try_again", "back"})
+                             "try_again", "back", "pick_mode", "pick_fill", "less", "more", "press_place", "pick_opponent", "to_grid"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });
@@ -336,6 +389,12 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
     else if (name == "pick_weather") session.weather = arg;
     else if (name == "pick_start") session.start = arg;
     else if (name == "pick_kind") kind = arg;
+    else if (name == "pick_mode") session.mode = arg, choosing = -1, scroll_to_you = true;
+    else if (name == "pick_fill") choose_fill(arg);
+    else if (name == "less" || name == "more") step(arg, name == "more" ? 1 : -1), scroll_to_you |= arg != "laps";
+    else if (name == "press_place") press_place(args.empty() ? 0 : size_t(std::max(args[0].Get<int>(), 0)));
+    else if (name == "pick_opponent") choose_opponent(arg);
+    else if (name == "to_grid") choosing = -1;
     describe();
 }
 
@@ -378,8 +437,12 @@ void LauncherView::State::describe() {
         if (w.id == session.weather) weather = w.name;
     clock = launcher::clock(session.time), car_letters = int(car_name.size()), track_letters = int(track_name.size());
     const std::string sky = joined(weather, clock, ", ");
-    session_line = car_name + " \xC2\xB7 Hot lap \xC2\xB7 " + sky;
-    stations = {{"car", "Car", car_name, skin_name}, {"track", "Track", track_name, track_sub}, {"mode", "Mode", "Hot lap", sky}};
+    if (session.mode == "race") read_map(); // (how many places there are)
+    line_up();
+    const std::string race = count_of(session.laps, "lap", "laps") + ", " + count_of(int(grid.size()), "car", "cars");
+    session_line = car_name + " \xC2\xB7 " + (grid.empty() ? "Hot lap" : "Race, " + race) + " \xC2\xB7 " + sky;
+    stations = {{"car", "Car", car_name, skin_name}, {"track", "Track", track_name, track_sub},
+                {"mode", "Mode", grid.empty() ? "Hot lap" : "Race", grid.empty() ? sky : race}};
     // The places the track has (all of them until they are read).
     starts.clear();
     const Choice all[] = {{"hotlap", "Hot lap start", "A run-up to the line", ""}, {"pits", "Pit box", "An out lap first", ""}, {"grid", "Grid", "Standing, first place", ""}};
@@ -387,6 +450,76 @@ void LauncherView::State::describe() {
         if (ground.places.empty() || std::any_of(ground.places.begin(), ground.places.end(), [&](const ac::TrackPlace& p) { return p.name == launcher::start_place(s.id); }))
             starts.push_back(s);
     if (screen == Screen::Mode) read_map();
+    dirty();
+}
+
+void LauncherView::State::line_up() {
+    mode = session.mode, fill = session.fill;
+    lead = mode == "race" ? "A full grid, a set number of laps." : "Alone on the track, against the clock.";
+    grid.clear(), places.clear(), steppers.clear();
+    if (mode != "race") return;
+    const Session s = fitted();
+    const int most = grid_places();
+    grid = launcher::race_grid(s, library, [&](const std::string& car) -> std::vector<std::string> {
+        const auto [it, fresh] = skins_of.try_emplace(car);
+        if (fresh) it->second = launcher::skin_ids(library.car_folder(car));
+        return it->second;
+    });
+    for (size_t i = 0; i < grid.size(); ++i) {
+        const launcher::GridCar& g = grid[i];
+        const launcher::Car* c = library.car(g.car);
+        const std::string name = c ? c->name : g.car;
+        places.push_back({std::to_string(i + 1), g.player ? "You, " + name : name,
+                          g.skin.empty() ? "" : library.car_folder(g.car) + "/skins/" + g.skin + "/livery.png", g.player, i % 2 == 1});
+    }
+    grid_count = std::to_string(grid.size()), grid_line = "of " + std::to_string(most);
+    steppers = {{"laps", "Laps", std::to_string(s.laps), s.laps <= 1, s.laps >= Session::kMostLaps},
+                {"opponents", "Opponents", std::to_string(s.opponents), s.opponents <= std::min(1, most - 1), s.opponents >= most - 1},
+                {"place", "You start", std::to_string(s.place), s.place <= 1, s.place > s.opponents}};
+    if (choosing >= s.opponents) choosing = -1;
+    if (choosing < 0) return;
+    size_t at = size_t(choosing) + (choosing + 1 >= s.place); // (the player's place passed over)
+    choosing_title = "Place " + std::to_string(at + 1), chosen_id = grid[at].car;
+}
+
+void LauncherView::State::step(const std::string& what, int by) {
+    const Session s = fitted();
+    if (what == "laps") {
+        const int n = s.laps + by; // by fives from 20 on
+        session.laps = std::clamp(by > 0 && s.laps >= 20 ? s.laps / 5 * 5 + 5 : by < 0 && s.laps > 20 ? (s.laps - 1) / 5 * 5 : n, 1, Session::kMostLaps);
+        return;
+    }
+    session.opponents = s.opponents, session.place = s.place;
+    if (what == "opponents") session.opponents += by, session.place += s.place > s.opponents ? by : 0; // (the last stays last)
+    if (what == "place") session.place += by;
+    launcher::fit_grid(session, grid_places());
+}
+
+void LauncherView::State::press_place(size_t at) {
+    const Session s = fitted();
+    if (at >= grid.size() || grid[at].player) return;
+    if (session.fill != "chosen") session.opponents = s.opponents, session.place = int(at) + 1;
+    else choosing = int(at) - (int(at) + 1 > s.place), grid_query.clear(), list_grid_cars(), scroll_to_opponent = true;
+}
+
+void LauncherView::State::choose_fill(const std::string& to) {
+    if (to == "chosen" && session.chosen.empty()) // from the grid as it stands
+        for (const launcher::GridCar& g : grid)
+            if (!g.player) session.chosen.push_back(g.car);
+    session.fill = to;
+}
+
+void LauncherView::State::choose_opponent(const std::string& car) {
+    if (choosing < 0) return;
+    while (session.chosen.size() <= size_t(choosing)) session.chosen.push_back(session.car);
+    session.chosen[size_t(choosing)] = car, choosing = -1;
+}
+
+void LauncherView::State::list_grid_cars() {
+    grid_cars_for = grid_query, grid_cars.clear();
+    for (const launcher::Car& c : library.cars)
+        if (matches(c.name + " " + c.brand + " " + c.group, grid_query))
+            grid_cars.push_back({c.id, c.name, joined(c.kind, c.bhp > 0 ? std::to_string(c.bhp) + " bhp" : "", " \xC2\xB7 "), c.picture});
     dirty();
 }
 
@@ -628,7 +761,7 @@ std::unique_ptr<LauncherView> LauncherView::create(SDL_Renderer* renderer, int w
 void LauncherView::set_library(launcher::Library library, const Session& session) {
     State& s = *s_;
     if (s.ground_coming.valid()) s.ground_coming.get();
-    s.library = std::move(library), s.session = session, s.ground = {}, s.ground_for.clear();
+    s.library = std::move(library), s.session = session, s.ground = {}, s.ground_for.clear(), s.skins_of.clear();
     launcher::settle(s.session, s.library);
     s.weathers.clear(), s.skins.clear(), s.kinds.clear(), s.brands.clear(), s.countries.clear();
     for (const launcher::Weather& w : s.library.weathers) s.weathers.push_back({w.id, w.name, "", ""});
@@ -678,6 +811,7 @@ void LauncherView::set_base_files(bool there) {
 }
 
 const Session& LauncherView::session() const { return s_->session; }
+const std::vector<launcher::GridCar>& LauncherView::grid() const { return s_->grid; }
 
 void LauncherView::show(Screen screen) { s_->set_screen(screen); }
 
@@ -770,6 +904,7 @@ bool LauncherView::update() {
     if (s.cars_for != std::array<Rml::String, 3>{s.car_query, s.kind, s.brand}) s.list_cars();
     if (s.tracks_for != std::array<Rml::String, 2>{s.track_query, s.country}) s.list_tracks();
     if (s.hs_on && s.hs_items_for != std::array<Rml::String, 3>{s.hs_tab, s.hs_which, s.hs_query}) s.list_headset();
+    if (s.choosing >= 0 && s.grid_cars_for != s.grid_query) s.list_grid_cars();
     if (s.screen == Screen::Folder && s.folder != s.folder_for) s.look_at_folder();
     if (s.time != s.session.time) s.session.time = s.time, s.describe();
     // As many cards to a row as fit at the least width they read at.
@@ -785,6 +920,16 @@ bool LauncherView::update() {
         c->Update();
         if (Rml::Element* chosen = s.document->QuerySelector("#cars .card.on")) chosen->ScrollIntoView(Rml::ScrollAlignment::Nearest);
         s.scroll_to_chosen = false;
+    }
+    if (s.scroll_to_you && s.screen == Screen::Mode && s.choosing < 0 && !s.grid.empty()) {
+        c->Update();
+        if (Rml::Element* you = s.document->QuerySelector(".place.you:not(.car)")) you->ScrollIntoView(Rml::ScrollAlignment::Nearest);
+        s.scroll_to_you = false;
+    }
+    if (s.scroll_to_opponent && s.choosing >= 0) {
+        c->Update();
+        if (Rml::Element* car = s.document->QuerySelector(".place.car.you")) car->ScrollIntoView(Rml::ScrollAlignment::Center);
+        s.scroll_to_opponent = false;
     }
     if (const unsigned n = pictures().arrivals(); n != s.arrivals) s.arrivals = n, s.changed = true;
     const bool moving = c->GetNextUpdateDelay() <= 0.02; // (a caret, a scroll under way)

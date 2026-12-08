@@ -120,7 +120,7 @@ are in SI units; the transforms make text in the player's units. Version 1.0 cov
 
 | Namespace | Fields |
 |---|---|
-| `session` | `kind` (hotlap, practice), `track` and `car` (their names from `ui_track.json` and `ui_car.json`, else their folders'), `layout` (its folder), `time_left` (s; negative: no limit) |
+| `session` | `kind` (hotlap, practice, race), `track` and `car` (their names from `ui_track.json` and `ui_car.json`, else their folders'), `layout` (its folder), `time_left` (s; negative: no limit) |
 | `lap` | `number` (0 on the out lap), `time`, `valid`, `invalid_reason` ("", wheels_off, missed_split), `out_lap`, `distance` (0..1 round the lap) |
 | `timing` | `best`, `last` (0: none yet), `last_valid`, `sectors[]` (`time`, `delta`, `state`), `new_best` (4 s after one), `best_gain` (the best against the one before it, negative; 0 for the first) |
 | `delta` | `known`, `seconds` (against the best lap at the same distance, + slower), `trend` (s/s, + losing time now) |

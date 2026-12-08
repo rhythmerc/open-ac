@@ -4,6 +4,7 @@
 
 #include "openac/formats/ac/ac_text.h"
 #include "openac/formats/ac/picture.h"
+#include "openac/launcher/grid.h"
 #include "openac/launcher/library.h"
 #include "openac/launcher/session.h"
 #include "openac/ui/launcher_view.h"
@@ -31,7 +32,7 @@ std::string small_content(const std::string& name) {
     const std::filesystem::path c = gt3r::test::temp_dir(name) / "game" / "content";
     put(c / "cars/zeta/zeta.kn5", "");
     put(c / "cars/zeta/ui/ui_car.json",
-        "\xEF\xBB\xBF{ \"name\" : \"Alpha Z\",\n \"brand\": \"Alpha\", \"description\": \"two\nlines, \\\"class\\\"\", \"class\":\"race\",\n"
+        "\xEF\xBB\xBF{ \"name\" : \"Alpha Z\",\n \"brand\": \"Alpha\", \"description\": \"two\nlines, \\\"class\\\"\", \"class\":\"race\", \"tags\": [\"turbo\", \"#GTE-GT3\", \"#other\"],\n"
         "\"specs\": {\"bhp\": \"350+bhp\", \"torque\": \"--Nm\", \"weight\": \"1,495kg\"}}");
     put(c / "cars/zeta/skins/00_white/ui_skin.json", "{\"skinname\": \"\"}");
     put(c / "cars/zeta/skins/01_racing_blue/ui_skin.json", "{\"skinname\": \"Le Mans\"}");
@@ -66,7 +67,8 @@ TEST(launcher_library) {
     const Library lib = read_library(small_content("launcher-library"));
     CHECK(lib.cars.size() == 2); // the empty folder left out
     CHECK(lib.cars[0].name == "Alpha Z" && lib.cars[0].id == "zeta" && lib.cars[0].brand == "Alpha" && lib.cars[0].kind == "Race");
-    CHECK(lib.cars[0].bhp == 350 && lib.cars[0].weight == 1495);
+    CHECK(lib.cars[0].bhp == 350 && lib.cars[0].weight == 1495 && lib.cars[0].group == "gte-gt3" && lib.cars[1].group.empty());
+    CHECK((skin_ids(lib.car_folder("zeta")) == std::vector<std::string>{"00_white", "01_racing_blue"}));
     CHECK(lib.cars[0].picture == lib.car_folder("zeta") + "/skins/00_white/preview.jpg");
     CHECK(lib.cars[1].name == "bare" && lib.cars[1].bhp == 0 && lib.cars[1].picture.empty());
     const std::vector<Skin> skins = car_skins(lib.car_folder("zeta"));
@@ -126,6 +128,12 @@ TEST(launcher_session) {
     CHECK(r.folder == s.folder && r.car == s.car && r.skin == s.skin && r.track == s.track && r.layout == "indy");
     CHECK(r.time == 615 && clock(r.time) == "10:15" && r.start == "pits" && start_place(r.start) == "AC_PIT_0");
     CHECK(read_session(file + ".none").weather == "3_clear");
+    CHECK(r.mode == "hotlap" && r.fill == "class" && r.chosen.empty());
+    s.mode = "race", s.laps = 12, s.opponents = 3, s.place = 2, s.fill = "chosen", s.chosen = {"bare", "gone"};
+    CHECK(write_session(file, s));
+    r = read_session(file);
+    settle(r, lib);
+    CHECK(r.mode == "race" && r.laps == 12 && r.opponents == 3 && r.place == 2 && r.fill == "chosen" && r.chosen == s.chosen);
     // A session file the app may not write (on the Quest, one pushed over adb) is replaced: its folder is the app's.
     // (Windows replaces no read-only file: there it is the player's choice.)
     namespace fs = std::filesystem;
@@ -138,6 +146,42 @@ TEST(launcher_session) {
     Session none;
     settle(none, Library{}); // nothing to choose from
     CHECK(none.car.empty() && none.track.empty() && none.weather.empty());
+}
+
+TEST(launcher_grid) {
+    Library lib;
+    const auto car = [&](const char* id, const char* group, int bhp, const char* kind = "Street") {
+        Car c;
+        c.id = c.name = id, c.group = group, c.kind = kind, c.bhp = bhp, c.weight = 1000;
+        lib.cars.push_back(c);
+    };
+    car("a", "gt", 500), car("b", "gt", 510), car("c", "gt", 490), car("d", "own", 200), car("e", "", 210), car("f", "", 260), car("g", "", 400);
+    car("h", "", 200, "Race");
+    using Ids = std::vector<std::string>;
+    CHECK((race_class(lib, "b") == Ids{"a", "b", "c"}));
+    CHECK((race_class(lib, "d") == Ids{"d", "e", "f"})); // alone in its group: the nearest of its kind
+    CHECK(race_class(lib, "none").empty());
+
+    const auto skins = [](const std::string& id) { return id == "c" ? Ids{} : Ids{"1", "2", "3"}; };
+    Session s;
+    s.car = "b", s.skin = "2", s.mode = "race", s.opponents = 4, s.place = 3, s.fill = "car";
+    CHECK((race_grid(s, lib, skins) == std::vector<GridCar>{{"b", "3"}, {"b", "1"}, {"b", "2", true}, {"b", "2"}, {"b", "3"}}));
+    s.fill = "class";
+    CHECK((race_grid(s, lib, skins) == std::vector<GridCar>{{"c", ""}, {"a", "1"}, {"b", "2", true}, {"b", "3"}, {"c", ""}}));
+    s.fill = "chosen", s.chosen = {"d", "gone"}; // one not there any more, and those not chosen: the player's
+    const std::vector<GridCar> chosen = race_grid(s, lib, skins);
+    CHECK((chosen == std::vector<GridCar>{{"d", "1"}, {"b", "3"}, {"b", "2", true}, {"b", "1"}, {"b", "2"}}));
+    CHECK(start_place(s, chosen) == "AC_START_2" && start_place(s, {}) == "AC_HOTLAP_START_0");
+
+    CHECK(grid_places(-1, 18) == 18 && grid_places(24, 18) == 18 && grid_places(12, 0) == 12 && grid_places(0, 18) == 1 && grid_places(-1, 0) == 1);
+    s.opponents = 11, s.place = 12;
+    fit_grid(s, 4);
+    CHECK(s.opponents == 3 && s.place == 4); // the last stays the last
+    s.opponents = 11, s.place = 2;
+    fit_grid(s, 18);
+    CHECK(s.opponents == 11 && s.place == 2);
+    fit_grid(s, 1);
+    CHECK(s.opponents == 0 && s.place == 1 && race_grid(s, lib, skins).size() == 1);
 }
 
 TEST(launcher_picture_fitting) {
@@ -250,10 +294,11 @@ TEST(launcher_used) {
     CHECK(s.track == "one" && s.layout.empty());
     u.click(850, 725); // Mode
     CHECK(u.view->screen() == ui::LauncherView::Screen::Mode);
-    u.click(520, 394); // the time's slider, near its end
+    u.click(520, 398); // the time's slider, near its end
     CHECK(s.time > 17 * 60 && s.time <= Session::kLatest && s.time % Session::kStep == 0);
     u.click(1135, 725); // Drive
     CHECK(u.drives == 1);
+    CHECK(u.view->grid().empty());
     u.view->set_notice("Why not");
     u.click(1190, 36); // Content folder
     CHECK(u.view->screen() == ui::LauncherView::Screen::Folder);
@@ -292,6 +337,32 @@ TEST(launcher_headset_setup) {
     CHECK(u.view->screen() == Screen::Car);
     u.click(1180, 735);
     CHECK(u.drives == 1);
+}
+
+TEST(launcher_race_used) {
+    Used u(small_content("launcher-race"));
+    if (!u.view) return;
+    const Session& s = u.view->session();
+    const auto& grid = u.view->grid();
+    u.click(520, 725), u.click(900, 260), u.click(850, 725); // the track of 18 pit boxes, then Mode
+    u.click(355, 110);                                       // Race
+    CHECK(s.mode == "race" && grid.size() == 12 && grid.back().player && grid.back().car == "zeta");
+    CHECK(start_place(s, grid) == "AC_START_11");
+    u.click(710, 212); // a lap more
+    CHECK(s.laps == 6);
+    u.click(886, 212); // an opponent more: the last stays the last
+    CHECK(s.opponents == 12 && grid.size() == 13 && grid.back().player);
+    u.click(720, 323); // the third place: you start there
+    CHECK(s.place == 3 && grid[2].player && grid.size() == 13 && !grid.back().player);
+    u.click(905, 127); // Same car
+    CHECK(s.fill == "car" && grid[0].car == "zeta" && grid[0].skin == "01_racing_blue" && grid[1].skin == "00_white");
+    u.click(1153, 127); // Choose cars: from the grid as it stood
+    CHECK(s.fill == "chosen" && s.chosen.size() == 12 && grid[4].car == "zeta");
+    u.click(720, 375); // the fifth place, then the second car of the list
+    u.click(1060, 180);
+    CHECK(s.chosen[3] == "bare" && grid[4].car == "bare" && grid[2].player);
+    u.click(130, 110); // Hot lap
+    CHECK(s.mode == "hotlap" && grid.empty() && start_place(s, grid) == "AC_HOTLAP_START_0");
 }
 
 // The headset's pointer is a finger that is never quite still.

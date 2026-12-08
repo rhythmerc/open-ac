@@ -48,8 +48,18 @@ std::vector<std::string> read_lines(const std::string& path) {
 
 std::string args_file() { return user_data_folder() + "/args.txt"; }
 
+std::string opponent_arg(const OtherCar& c) { return c.skin.empty() ? c.car : c.car + "/skins/" + c.skin; }
+
+OtherCar opponent_of(const std::string& arg) {
+    std::string path = arg;
+    while (path.size() > 1 && path.back() == '/') path.pop_back();
+    const size_t at = path.rfind("/skins/");
+    if (at == std::string::npos) return {path, ""};
+    return {path.substr(0, at), path.substr(at + 7)};
+}
+
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
-    Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting"};
+    Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--race", "--opponent"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
     Lines out = without(lines, valued, {});
     auto add = [&](const char* key, const std::string& value) {
@@ -61,6 +71,8 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
     std::snprintf(angle, sizeof angle, "%g", double(d.sun_angle));
     add("--sun-angle", angle);
     if (d.linear_lighting) add("--lighting", "linear");
+    if (d.race_laps > 0) add("--race", std::to_string(d.race_laps));
+    for (const OtherCar& c : d.opponents) add("--opponent", opponent_arg(c));
     return out;
 }
 

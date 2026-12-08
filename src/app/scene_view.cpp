@@ -196,6 +196,7 @@ int run_scene(const SceneOptions& options) {
     dopt.cloud_seed = opt.cloud_seed;
     dopt.linear_lighting = opt.linear_lighting;
     dopt.laps = opt.laps;
+    dopt.race_laps = opt.race_laps, dopt.opponents = opt.opponents, dopt.other_cars = opt.other_cars;
     tell_launcher("reading");
     std::unique_ptr<Drive> drive = Drive::load(dopt);
     if (!drive) return 1;
@@ -484,7 +485,7 @@ int run_scene(const SceneOptions& options) {
                     if (to.antialiasing != from.antialiasing) resample = true;
                     keep_settings();
                 };
-                pause = ui::PauseView::create(r, {false, false, drive->session().car, drive->session().track}, std::move(a));
+                pause = ui::PauseView::create(r, {false, false, drive->session().car, drive->session().track, drive->session().kind == "race"}, std::move(a));
             }
             if (!pause) {
                 quit = true; // (Esc still leaves)
@@ -637,6 +638,7 @@ int run_scene(const SceneOptions& options) {
                 views.eye[0] = eye;
                 drive->update_sound({eye, gr::normalize(gr::cross(look - eye, {0, 1, 0}))}, false);
             }
+            drive->look_from(views.eye[0]);
             SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
             render::ForwardRenderer::Stats stats;
             fr.draw_shadows(cmd, drive->items(), views, drive->lighting(), &stats);

@@ -11,6 +11,7 @@ struct Car {
     std::string id; // its folder's name (content/cars/<id>)
     std::string name, brand;
     std::string kind;        // "Street", "Race"; another class as the file has it
+    std::string group;       // the cars it races with: its first tag that starts with '#', in lower case ("gte-gt3"); "" none
     int bhp = 0, weight = 0; // weight in kg; 0: the file does not say
     std::string picture;     // its first skin's preview.jpg; may not exist
 };
@@ -55,6 +56,7 @@ struct Library {
 Library read_library(const std::string& content, const std::string& game_content = "");
 // A car's skins, by folder.
 std::vector<Skin> car_skins(const std::string& car_folder);
+std::vector<std::string> skin_ids(const std::string& car_folder); // their folders' names alone
 
 // `folder` is an install, its content folder, or neither: its content folder, "" without cars and tracks in it.
 std::string content_folder(const std::string& folder);

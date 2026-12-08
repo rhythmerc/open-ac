@@ -3,6 +3,7 @@
 // folder the game is in, the drive starting, and on a PC the headset on its cable (docs/HEADSET_TRANSFER.md). It shows and changes a launcher::Session; what starts the drive, the
 // window and the folder dialog are the app's (src/app/launcher.h). docs/LAUNCHER.md.
 
+#include "openac/launcher/grid.h"
 #include "openac/launcher/library.h"
 #include "openac/launcher/session.h"
 #include "openac/transfer/headset_link.h"
@@ -50,6 +51,8 @@ public:
     // headset's item, which opens the Headset screen.
     void set_headset(const transfer::Snapshot& headset, bool base_files_here);
     const launcher::Session& session() const;
+    // The race's grid as the mode's screen lists it, the first place first; empty for a hot lap.
+    const std::vector<launcher::GridCar>& grid() const;
     void show(Screen screen);
     void leave_starting(); // to the screen Drive was pressed on
     Screen screen() const;

@@ -60,6 +60,18 @@ int metres(const std::string& s) {
     return int(std::lround(n < 100 ? n * 1000 : n));
 }
 
+// ui_car.json's "tags": the first that starts with '#', without it.
+std::string race_tag(const std::string& ui) {
+    size_t at = ui.find("\"tags\"");
+    if (at == std::string::npos || (at = ui.find('[', at)) == std::string::npos) return {};
+    const std::string tags = ui.substr(at, std::min(ui.find(']', at), ui.size()) - at);
+    if ((at = tags.find("\"#")) == std::string::npos) return {};
+    const size_t end = tags.find('"', at + 2);
+    std::string tag = end == std::string::npos ? std::string() : lower(tags.substr(at + 2, end - at - 2));
+    while (!tag.empty() && tag.back() == ' ') tag.pop_back();
+    return tag;
+}
+
 // A folder's name made readable: "06_racing_blue" is "Racing blue".
 std::string from_folder(const std::string& folder) {
     size_t at = 0;
@@ -85,6 +97,7 @@ Car read_car(const std::string& folder, const std::string& id) {
     c.name = ac::ui_json_text(ui, "name"), c.brand = ac::ui_json_text(ui, "brand"), c.kind = ac::ui_json_text(ui, "class");
     if (c.name.empty()) c.name = id;
     if (!c.kind.empty()) c.kind[0] = char(std::toupper(static_cast<unsigned char>(c.kind[0])));
+    c.group = race_tag(ui);
     c.bhp = figure(ac::ui_json_text(ui, "bhp")), c.weight = figure(ac::ui_json_text(ui, "weight"));
     if (const auto skins = folders_in(folder + "/skins"); !skins.empty()) c.picture = folder + "/skins/" + skins.front() + "/preview.jpg";
     return c;
@@ -188,6 +201,8 @@ Library read_library(const std::string& content, const std::string& game_content
     }
     return lib;
 }
+
+std::vector<std::string> skin_ids(const std::string& car_folder) { return folders_in(car_folder + "/skins"); }
 
 std::vector<Skin> car_skins(const std::string& car_folder) {
     std::vector<Skin> out;

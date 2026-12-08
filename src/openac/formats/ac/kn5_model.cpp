@@ -128,7 +128,7 @@ scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std
     scene::Model model;
     std::map<std::string, int> texture_index; // by the picture's name, lower case
     std::map<std::string, const Kn5::Texture*> by_name;
-    for (const Kn5::Texture& t : m.textures) by_name[lower(t.name)] = &t;
+    for (const Kn5::Texture& t : (opt.pictures ? opt.pictures : &m)->textures) by_name[lower(t.name)] = &t;
     auto texture_for = [&](const std::string& name) -> int {
         const std::string low = lower(name);
         if (const auto it = texture_index.find(low); it != texture_index.end()) return it->second;
@@ -141,7 +141,7 @@ scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std
         if (!data)
             notes.push_back("picture " + name + " is not in the model");
         else try {
-                Picture p = shrink_to(decode_picture(*data), opt.max_picture);
+                Picture p = opt.texels ? shrink_to(decode_picture(*data), opt.max_picture) : Picture{};
                 scene::Texture t;
                 t.name = low;
                 t.width = p.width, t.height = p.height;

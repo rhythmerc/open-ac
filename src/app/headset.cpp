@@ -315,10 +315,7 @@ struct DriveScene : HeadsetScene {
             // The hands on the motion wheel (or a held check's steering): the angle as it is.
             drive->advance(c, std::min(dt, 0.1), opt.steer == 0 && !session.wheel_held());
         }
-        if (!opt.sound) return;
-        if (!sound_started) sound_started = true, drive->start_sound();
-        drive->pause_sound(menu_open || loading());
-        // Heard from between the eyes, the seated space's x to the right.
+        // Seen and heard from between the eyes, the seated space's x to the right.
         const gr::Mat4 seat = world_from_seated();
         gr::Vec3 at = seat.transform_point({0, 0, 0}), right = seat.transform_point({1, 0, 0}) - at;
         if (session.eyes_valid()) {
@@ -326,6 +323,10 @@ struct DriveScene : HeadsetScene {
             at = (l.transform_point({0, 0, 0}) + r.transform_point({0, 0, 0})) * 0.5f;
             right = l.transform_point({1, 0, 0}) - l.transform_point({0, 0, 0});
         }
+        drive->look_from(at);
+        if (!opt.sound) return;
+        if (!sound_started) sound_started = true, drive->start_sound();
+        drive->pause_sound(menu_open || loading());
         drive->update_sound({at, gr::normalize(right)}, true);
     }
     // The right controller's beam while the panel shows, over it (a layer of its own): to where it meets the panel, with a
@@ -418,7 +419,7 @@ struct DriveScene : HeadsetScene {
             use_settings(chosen, shown, to);
             shown = to, settle = true;
         };
-        pause = ui::PauseView::create(r, {true, kDebugPanel, drive->session().car, drive->session().track}, std::move(a));
+        pause = ui::PauseView::create(r, {true, kDebugPanel, drive->session().car, drive->session().track, drive->session().kind == "race"}, std::move(a));
     }
     // What the pause screen asked for, where the session is at hand.
     void after_pause(gt3r::xr::Session& session) {

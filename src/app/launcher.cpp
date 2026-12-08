@@ -82,11 +82,19 @@ void take_args(launcher::Session& s, const std::vector<std::string>& args) {
 
 #endif
 
+// The grid's other cars, from its front.
+std::vector<OtherCar> opponents_in(const std::vector<launcher::GridCar>& grid, const launcher::Library& library) {
+    std::vector<OtherCar> out;
+    for (const launcher::GridCar& g : grid)
+        if (!g.player) out.push_back({library.car_folder(g.car), g.skin});
+    return out;
+}
+
 // This program as a drive of `s`.
 class DriveProcess {
 public:
     ~DriveProcess() { end(); }
-    bool start(const LauncherOptions& o, const launcher::Library& library, const launcher::Session& s) {
+    bool start(const LauncherOptions& o, const launcher::Library& library, const launcher::Session& s, const std::vector<launcher::GridCar>& grid) {
         end();
         stage_.clear(), last_line_.clear(), partial_.clear();
         std::vector<std::string> args{program(o.program), "--launched", "--track", library.track_folder(s.track), "--car", library.car_folder(s.car)};
@@ -94,7 +102,9 @@ public:
             if (!value.empty()) args.push_back(key), args.push_back(value);
         };
         add("--layout", s.layout), add("--skin", s.skin), add("--weather", s.weather);
-        add("--time", launcher::clock(s.time)), add("--place", launcher::start_place(s.start));
+        add("--time", launcher::clock(s.time)), add("--place", launcher::start_place(s, grid));
+        if (!grid.empty()) add("--race", std::to_string(s.laps));
+        for (const OtherCar& c : opponents_in(grid, library)) add("--opponent", opponent_arg(c));
         args.insert(args.end(), o.drive.begin(), o.drive.end());
         std::vector<const char*> argv;
         for (const std::string& a : args) argv.push_back(a.c_str());
@@ -306,16 +316,16 @@ int write_shot(const LauncherOptions& o) {
             view->set_headset(made_up_headset(state, library), state != "no-install");
         }
         view->show(screen_of(o.screen)), view->set_progress("Reading the track and the car", 0.6f);
-        bool click = o.click_x >= 0;
-        for (int still = 0; still < 3 || click;) { // until everything asked for is in
+        size_t clicked = 0;
+        for (int still = 0; still < 3 || clicked < o.clicks.size();) { // until everything asked for is in
             view->update();
-            if (click && still >= 3) {
+            if (clicked < o.clicks.size() && still >= 3) {
                 for (const Uint32 type : {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
                     SDL_Event e{};
-                    e.type = type, e.button.button = SDL_BUTTON_LEFT, e.button.x = float(o.click_x), e.button.y = float(o.click_y);
+                    e.type = type, e.button.button = SDL_BUTTON_LEFT, e.button.x = float(o.clicks[clicked].first), e.button.y = float(o.clicks[clicked].second);
                     view->event(e, float(kOver));
                 }
-                click = false, still = 0;
+                ++clicked, still = 0;
             }
             SDL_SetRenderTarget(r, picture);
             SDL_SetRenderDrawColor(r, 10, 15, 24, 255);
@@ -434,13 +444,14 @@ int run_launcher(const LauncherOptions& o) {
             const std::vector<std::string> args = saved_args();
             d.track = library.track_folder(s.track), d.layout = s.layout, d.car = library.car_folder(s.car), d.skin = s.skin;
             d.game = app_game_folder();
-            d.weather = s.weather, d.sun_angle = ac::sun_angle_at(float(s.time) / 60), d.place = launcher::start_place(s.start);
+            d.weather = s.weather, d.sun_angle = ac::sun_angle_at(float(s.time) / 60), d.place = launcher::start_place(s, view->grid());
+            d.race_laps = view->grid().empty() ? 0 : s.laps, d.opponents = opponents_in(view->grid(), library);
             d.linear_lighting = value_of(args, "--lighting") == "linear";
             if (save_args(with_drive(args, d, true))) left = true;
             else view->set_notice("The drive's settings cannot be written.");
 #else
             stage.clear(), stage_since = SDL_GetTicksNS();
-            if (drive.start(o, library, s)) view->show(LauncherView::Screen::Starting);
+            if (drive.start(o, library, s, view->grid())) view->show(LauncherView::Screen::Starting);
             else view->set_notice("The drive did not start: " + drive.last_line());
 #endif
         };

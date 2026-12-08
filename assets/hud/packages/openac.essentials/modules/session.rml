@@ -15,6 +15,7 @@
 <body class="halo" data-model="hud">
   <div class="kind lab" data-if="session.kind == 'hotlap'">HOT LAP</div>
   <div class="kind lab" data-if="session.kind == 'practice'">PRACTICE</div>
+  <div class="kind lab" data-if="session.kind == 'race'">RACE</div>
   <div class="track fig">{{ session.track }}</div>
   <div class="car">{{ session.car }}</div>
 </body>

@@ -54,7 +54,7 @@ INI files: `[SECTION]`, `KEY=VALUE`, `;` or `//` to the line's end a comment, va
 | `drivetrain.ini` | `[TRACTION] TYPE` (RWD, FWD, AWD, AWD2); `[AWD] FRONT_SHARE`; `[GEARS] COUNT`, `GEAR_n`, `GEAR_R`, `FINAL` | |
 | `tyres.ini` | `[COMPOUND_DEFAULT] INDEX`; `[FRONT]` / `[REAR]` (`_n` for compound n) `WIDTH`, `RADIUS`, `RIM_RADIUS`, `DY_REF`, `NAME` | m |
 | `aero.ini` | `[WING_n] CHORD`, `SPAN`, `ANGLE`, `LUT_AOA_CD`, `CD_GAIN` | a wing's drag: its table at its angle x chord x span x gain |
-| `lods.ini` | `[LOD_n] FILE`, `IN`, `OUT` | the detail levels, nearest first |
+| `lods.ini` | `[LOD_n] FILE`, `IN`, `OUT` | the detail levels, nearest first, and the distances each is drawn at (m). Usually four: to 15, 45, 200 and 2000 m. The lower levels' files hold no pictures: their materials name the first one's |
 | `lights.ini` | `[BRAKE_n] NAME` | the brake lamps' meshes |
 | `digital_instruments.ini` | `[RPM_SERIE_n] PREFIX`, `START_INDEX`, `END_INDEX`, `RPM_START`, `RPM_END`; `[WATER_TEMP_n] PREFIX`, `START_TEMP`, `END_TEMP`, `LED_COUNT`; `[FUEL_n] OBJECT_NAME`, `FUEL_SWITCH`; `[ITEM_n] TYPE`, `PARENT`, `POSITION`, `SIZE`, `COLOR`, `ALIGN`, `UNITS` | the cabin's instruments ("Instruments") |
 
@@ -423,6 +423,8 @@ along the line from the first point (metres), u32 its number. Then u32 the point
 
 - `cars/<car>/ui/ui_car.json`: `name`, `brand`, `class` (`street` 103, `race` 75), `specs` with `bhp` and `weight` as
   text: "160bhp", "350+bhp", "500hp", "1,495kg", "--kg" (not said).
+- Its `tags`: 176 of the 178 cars have one that starts with `#`, a finer class than `class`: `#gte-gt3` (18 cars),
+  `#sportscars` (37), `#small sports` (14), `#gt4` (6) ... ; many are a single car's own (`#f2004`).
 - `cars/<car>/skins/<skin>/`: `preview.jpg` (the car in that skin on near-black; 1020x574 or so, 44 at 1920x1080),
   `livery.png` (its colors, 48 to 128 pixels) and `ui_skin.json` (`skinname`, often empty). Every stock skin has the two
   pictures.

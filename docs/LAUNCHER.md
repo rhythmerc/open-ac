@@ -9,10 +9,13 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   name, class and brand.
 - **Track**: the chosen track's name, length and picture with its outline over it, its layouts; beside it every track,
   found by name and country.
-- **Mode**: the weather, the time of day (8:00 to 18:00, as the game has it) and the mode's own settings on the right.
-  Hot lap is the only mode so far; its setting is where the car starts: the hot lap's start (a run-up to the line), the
-  first pit box or the first grid place, shown on the layout's line. A track without one of the places does not offer it.
-  A second mode (races, with a grid to fill) adds the switch between them above the mode's name.
+- **Mode**: Hot lap or Race, the weather, the time of day (8:00 to 18:00, as the game has it) and the mode's own settings
+  on the right.
+  - Hot lap: where the car starts: the hot lap's start (a run-up to the line), the first pit box or the first grid place,
+    shown on the layout's line. A track without one of the places does not offer it.
+  - Race ([RACE.md](RACE.md)): what fills the grid (the same car, the same class, or cars chosen one by one), the laps (by
+    fives from 20), the opponents and the player's place; then the grid itself, each place with its car and livery. A place
+    pressed is where the player starts; with Choose cars it opens the list of cars for it.
 - **The session's bar**, always below: the three choices so far, each opening its screen, and Drive.
 - **Content folder**: on a PC where Assetto Corsa is installed, found by itself in Steam's libraries and asked for when
   it is not. On the Quest the open-ac folder in the headset's storage, chosen once in the system's folder picker
@@ -55,12 +58,12 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
 - A picture of a screen, for a check: `xvfb-run -a build-xr/open-ac --launcher --shot out.png --screen track`
   (`car`, `track`, `mode`, `folder`, `starting`, `reading`, `empty`, `game-files`, `headset`; `--panel` as the Quest
   has it; `--no-base-files` as a headset without the base files has it; `--headset <state>`, a PC's headset on the
-  cable made up (HEADSET_TRANSFER.md "In the code"); `--size 1280x800`; `--click x,y` clicks there first,
-  to open a drop-down).
+  cable made up (HEADSET_TRANSFER.md "In the code"); `--size 1280x800`; `--click x,y` clicks there first, to open a
+  drop-down; several in turn).
 
 ## How it is made
 
-- `src/openac/launcher`: the library (cars, tracks, weathers from the content folder) and the session.
+- `src/openac/launcher`: the library (cars, tracks, weathers from the content folder), the session and a race's grid.
 - `src/openac/ui/launcher_view.h`, `assets/launcher`: the screens, an RmlUi document bound to a data model.
 - `<picture>` (ui/picture_element.h) shows the game's pictures: read, cropped and scaled on threads of their own when
   they come into view. The cars' previews are on near-black; they are screened over the card's color, so the car stands

@@ -5,17 +5,26 @@
 #include "openac/launcher/library.h"
 
 #include <string>
+#include <vector>
 
 namespace openac::launcher {
 
 struct Session {
     std::string folder; // where the game is installed; "" until it is known
     std::string car, skin, track, layout; // folders' names
-    std::string mode = "hotlap";
+    std::string mode = "hotlap"; // or "race"
     std::string weather = "3_clear";
     int time = 10 * 60;        // of day, minutes: 8:00 to 18:00, in quarters of an hour
     std::string start = "hotlap"; // where the car starts: "hotlap" (a run-up to the line), "pits" or "grid"
 
+    // A race, as asked for: a track with fewer places takes fewer (launcher/grid.h).
+    int laps = 5;
+    int opponents = 11;
+    int place = 12;             // the player's on the grid, 1 the first
+    std::string fill = "class"; // the opponents: "car" (the player's), "class" (cars of its class) or "chosen"
+    std::vector<std::string> chosen; // "chosen": each opponent's car, from the front
+
+    static constexpr int kMostLaps = 100;
     static constexpr int kEarliest = 8 * 60, kLatest = 18 * 60, kStep = 15;
 };
 

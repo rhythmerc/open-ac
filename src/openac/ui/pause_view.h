@@ -21,6 +21,7 @@ public:
         bool headset = false;     // the headset's panel: its sizes and its settings
         bool debug_panel = false; // a button for the debug panel
         std::string car, track;   // their names
+        bool race = false;        // a race, not a hot lap
     };
     struct Actions {
         std::function<void()> resume, to_start, recenter, debug;

@@ -35,6 +35,7 @@
   `xvfb-run -a build-xr/open-ac --launcher --shot out.png --screen car|track|mode|folder|starting|reading|empty|game-files [--panel] [--no-base-files]`.
 - **Headset transfer** (docs/HEADSET_TRANSFER.md): the PC launcher's Headset screen sends over MTP (KDE's kmtpd so
   far); its states as pictures: `--screen headset --headset <state>`; `open-ac --headset-files` tries the real one.
+- **Races** (docs/RACE.md): `--race <laps>` and an `--opponent <car folder>[/skins/<skin>]` a car; only the grid so far.
 - **Pause and results** (docs/PAUSE.md): `open-ac --pause-shot out.png --screen <state> [--panel]` without a drive; `--pause <screen>` with
   `--shot` over one (`--shot-panel` for the headset's panel).
 - **Run for a check**: on the GPU, so in the `melee-xr` distrobox: `env -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=x11 xvfb-run -a build-xr/open-ac

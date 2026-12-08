@@ -36,7 +36,10 @@ void settle(Session& s, const Library& library) {
         s.weather = has(library.weathers, "3_clear") ? "3_clear" : library.weathers.empty() ? "" : library.weathers.front().id;
     s.time = std::clamp((s.time + Session::kStep / 2) / Session::kStep * Session::kStep, Session::kEarliest, Session::kLatest);
     if (s.start != "pits" && s.start != "grid") s.start = "hotlap";
-    s.mode = "hotlap"; // the one there is
+    if (s.mode != "race") s.mode = "hotlap";
+    if (s.fill != "car" && s.fill != "chosen") s.fill = "class";
+    s.laps = std::clamp(s.laps, 1, Session::kMostLaps);
+    s.opponents = std::max(s.opponents, 0), s.place = std::max(s.place, 1);
 }
 
 Session read_session(const std::string& path) {
@@ -50,6 +53,12 @@ Session read_session(const std::string& path) {
     };
     text("folder", s.folder), text("car", s.car), text("skin", s.skin), text("track", s.track), text("layout", s.layout);
     text("mode", s.mode), text("weather", s.weather), text("start", s.start);
+    text("fill", s.fill);
+    const auto count = [&](const char* key, int& to) { to = int(std::clamp((*v)[key].as_number(to), 0.0, 999.0)); };
+    count("laps", s.laps), count("opponents", s.opponents), count("place", s.place);
+    if ((*v)["chosen"].is_array())
+        for (const json::Value& c : (*v)["chosen"].as_array())
+            if (c.is_string()) s.chosen.push_back(c.as_string());
     s.time = int(std::clamp((*v)["time"].as_number(s.time), 0.0, 24.0 * 60));
     return s;
 }
@@ -58,6 +67,10 @@ bool write_session(const std::string& path, const Session& s) {
     json::Value v;
     v.set("folder", s.folder), v.set("car", s.car), v.set("skin", s.skin), v.set("track", s.track), v.set("layout", s.layout);
     v.set("mode", s.mode), v.set("weather", s.weather), v.set("time", s.time), v.set("start", s.start);
+    v.set("laps", s.laps), v.set("opponents", s.opponents), v.set("place", s.place), v.set("fill", s.fill);
+    json::Value chosen{json::Value::Array{}};
+    for (const std::string& c : s.chosen) chosen.push(c);
+    v.set("chosen", chosen);
     const std::string text = v.write(2) + "\n";
     return replace_user_file(path, text);
 }

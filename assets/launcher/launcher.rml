@@ -89,7 +89,10 @@
 
 <main id="mode" data-if="screen == 'mode'">
 	<section class="stage">
-		<div><h1>Hot lap</h1><p class="lead">Alone on the track, against the clock.</p></div>
+		<div>
+			<div class="choice modes"><button class="word" data-for="m : modes" data-class-on="m.id == mode" data-event-click="pick_mode(m.id)"><p class="keep">{{m.name}}</p><p class="show">{{m.name}}</p></button></div>
+			<p class="lead">{{lead}}</p>
+		</div>
 		<div data-if="weathers.size > 0">
 			<h2>Weather</h2>
 			<div class="choice"><button class="word" data-for="w : weathers" data-class-on="w.id == weather_id" data-event-click="pick_weather(w.id)"><p class="keep">{{w.name}}</p><p class="show">{{w.name}}</p></button></div>
@@ -99,7 +102,37 @@
 			<div class="time"><div class="clock">{{clock}}</div><input type="range" min="480" max="1080" step="15" data-value="time"/></div>
 		</div>
 	</section>
-	<section class="shelf panel">
+	<section class="shelf panel" data-if="mode == 'race' &amp;&amp; choosing &lt; 0">
+		<div class="grid-head">
+			<h2 class="large">Grid</h2><p class="count">{{grid_count}}</p><p class="quiet">{{grid_line}}</p>
+			<div class="grow"/>
+			<div class="choice"><button class="word" data-for="f : fills" data-class-on="f.id == fill" data-event-click="pick_fill(f.id)"><p class="keep">{{f.name}}</p><p class="show">{{f.name}}</p></button></div>
+		</div>
+		<div class="steppers"><div class="stepper" data-for="s : steppers">
+			<p class="quiet">{{s.name}}</p>
+			<div class="step-row">
+				<button class="nudge" data-class-off="s.least" data-event-click="less(s.id)"><p>−</p></button>
+				<p class="figure">{{s.value}}</p>
+				<button class="nudge" data-class-off="s.most" data-event-click="more(s.id)"><p>+</p></button>
+			</div>
+		</div></div>
+		<div class="grid"><div class="slot" data-for="p, at : places" data-class-right="p.right"><button class="place" data-class-you="p.player" data-event-click="press_place(at)">
+			<p class="number">{{p.number}}</p><p class="name">{{p.name}}</p><picture class="livery" data-attr-src="p.livery"/>
+		</button></div></div>
+	</section>
+	<section class="shelf panel" data-if="mode == 'race' &amp;&amp; choosing &gt;= 0">
+		<div class="grid-head">
+			<h2 class="large">{{choosing_title}}</h2>
+			<input class="search" type="text" data-value="grid_query" data-attr-placeholder="car_hint"/>
+			<button class="link" data-event-click="to_grid">Back to the grid</button>
+		</div>
+		<div class="grid"><div class="slot" data-for="c : grid_cars"><button class="place car" data-class-you="c.id == chosen_id" data-event-click="pick_opponent(c.id)">
+			<picture class="thumb" data-attr-src="c.picture"/><div class="grow"><p class="name">{{c.name}}</p><p class="small">{{c.note}}</p></div>
+		</button></div>
+			<p class="none" data-if="grid_cars.size == 0">No car matches. Clear the search.</p>
+		</div>
+	</section>
+	<section class="shelf panel" data-if="mode != 'race'">
 		<h2 class="large">Start from</h2>
 		<start-map id="start-map"/>
 		<div class="starts"><button class="start" data-for="s : starts" data-class-on="s.id == start_id" data-event-click="pick_start(s.id)"><p class="item">{{s.name}}</p><p class="small">{{s.note}}</p></button></div>

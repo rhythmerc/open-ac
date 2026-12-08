@@ -9,6 +9,7 @@
 namespace openac::app {
 
 struct DriveOptions;
+struct OtherCar;
 struct HeadsetOptions;
 
 // A file's lines that are not empty; none when it cannot be read.
@@ -24,5 +25,9 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
 // args.txt's lines, or the Quest's defaults when there is none; and written back. False (said) when it cannot be.
 std::vector<std::string> saved_args();
 bool save_args(const std::vector<std::string>& lines);
+
+// A race's other car as --opponent has it: its folder, or the folder of the skin it wears (<car>/skins/<skin>).
+std::string opponent_arg(const OtherCar& c);
+OtherCar opponent_of(const std::string& arg);
 
 } // namespace openac::app

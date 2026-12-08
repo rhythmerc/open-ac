@@ -5,6 +5,7 @@
 
 #include "openac/formats/ac/ac_text.h"
 #include "openac/formats/ac/acd.h"
+#include "openac/formats/ac/car_lods.h"
 #include "openac/formats/ac/kn5.h"
 #include "base/file.h"
 #include "openac/formats/ac/instruments.h"
@@ -313,6 +314,39 @@ TEST(ac_model) {
         refused = true;
     }
     CHECK(refused);
+}
+
+TEST(ac_car_levels_from_outside) {
+    const auto lods = ac::read_car_lods("[COCKPIT_HR]\nDISTANCE_SWITCH=7\n[LOD_1]\nFILE=b.kn5\nIN=15\nOUT=45\n[LOD_0]\nFILE=a.kn5\nIN=0\nOUT=15 ; m\n[LOD_2]\nFILE=\nIN=45\nOUT=90\n");
+    CHECK(lods.size() == 2 && lods[0].file == "a.kn5" && lods[0].out == 15 && lods[1].file == "b.kn5" && lods[1].in == 15);
+
+    const ac::Kn5 main = ac::Kn5::parse(small_kn5());
+    ac::Kn5 level = main; // a lower level: the same shape, no pictures of its own
+    level.textures.clear();
+    std::vector<std::string> notes;
+    ac::OutsideModel m = ac::outside_model(level, main, nullptr, notes);
+    // The meshes of each of the three materials joined; the cabin left out: it is switched off, with no finer one to stand
+    // in for.
+    CHECK(m.model.meshes.size() == 3 && m.surfaces.size() == 3);
+    CHECK(m.model.meshes[0].indices.size() == 9 && m.model.meshes[0].vertices.size() == 9 && m.model.meshes[0].primitives[0].index_count == 9);
+    CHECK(m.model.meshes[2].indices.size() == 4 * 3 && m.model.meshes[2].indices.back() < m.model.meshes[2].vertices.size());
+    CHECK(m.model.textures.size() == 2 && m.model.textures[0].rgba.empty());
+    // The main model's pictures, and a skin's in place of one.
+    ac::CarPictures pictures(main, 1024);
+    const std::map<std::string, Bytes> none, skin{{"paint.dds", dxt1(0xF800)}};
+    const auto color = [&](const std::map<std::string, Bytes>& in, size_t t) {
+        pictures.wear(in);
+        gt3r::scene::Model worn = m.model;
+        pictures.dress(worn, notes);
+        return worn.textures[t].rgba.empty() ? 0u : worn.textures[t].rgba.vec()[0] & 0xFFFFFFu;
+    };
+    CHECK(color(none, 0) == 0xFFFFFFu && color(skin, 0) == 0x0000FFu && color(none, 0) == 0xFFFFFFu);
+    CHECK(color(skin, 1) == color(none, 1));
+
+    // With both cabins the plain one shows instead.
+    level.nodes[size_t(level.find("glass"))].name = "COCKPIT_HR";
+    m = ac::outside_model(level, main, nullptr, notes);
+    CHECK(m.model.meshes.size() == 2 && m.model.meshes[1].indices.size() > 4 * 3);
 }
 
 TEST(ac_cabin_simplified_for_the_eye) {

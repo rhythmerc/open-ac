@@ -1,5 +1,8 @@
 #include "drive.h"
 
+#include "car_files.h"
+#include "other_cars.h"
+
 #include "openac/sound/car_sound.h"
 
 #include "openac/base/game_folder.h"
@@ -44,45 +47,6 @@ namespace gr = gt3r::render;
 namespace {
 
 constexpr float kPi = 3.14159265358979f;
-
-std::string base_name(std::string p) {
-    while (p.size() > 1 && (p.back() == '/' || p.back() == '\\')) p.pop_back();
-    const size_t cut = p.find_last_of("/\\");
-    return cut == std::string::npos ? p : p.substr(cut + 1);
-}
-
-// A car folder's model: <folder>/<folder name>.kn5, else its first .kn5 that is not a lower detail level.
-std::string car_model_file(const std::string& folder) {
-    const std::string own = folder + "/" + base_name(folder) + ".kn5";
-    if (gt3r::host_path_exists(own)) return own;
-    for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(folder))
-        if (!e.dir && e.name.size() > 4 && e.name.compare(e.name.size() - 4, 4, ".kn5") == 0 && e.name.find("_lod") == std::string::npos &&
-            e.name != "collider.kn5")
-            return folder + "/" + e.name;
-    return {};
-}
-
-// A skin folder's pictures by lower-case file name.
-std::map<std::string, gt3r::Bytes> skin_pictures(const std::string& car, std::string skin, std::string& chosen) {
-    std::map<std::string, gt3r::Bytes> out;
-    const std::string dir = car + "/skins";
-    if (skin.empty()) {
-        std::vector<std::string> names;
-        for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(dir))
-            if (e.dir) names.push_back(e.name);
-        std::sort(names.begin(), names.end());
-        if (!names.empty()) skin = names.front();
-    }
-    chosen = skin;
-    if (skin.empty()) return out;
-    for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(dir + "/" + skin)) {
-        if (e.dir) continue;
-        std::string low = e.name;
-        for (char& c : low) c = char(std::tolower(static_cast<unsigned char>(c)));
-        if (auto bytes = gt3r::read_host_file(dir + "/" + skin + "/" + e.name)) out[low] = std::move(*bytes);
-    }
-    return out;
-}
 
 size_t picture_bytes(const gt3r::scene::Model& m) {
     size_t n = 0;
@@ -504,13 +468,6 @@ render::Clouds load_clouds(const ac::Weather& w, const std::string& folder, unsi
     return out;
 }
 
-// A folder's own name.
-std::string folder_name(std::string p) {
-    while (!p.empty() && (p.back() == '/' || p.back() == '\\')) p.pop_back();
-    const size_t slash = p.find_last_of("/\\");
-    return slash == std::string::npos ? p : p.substr(slash + 1);
-}
-
 } // namespace
 
 float Drive::steer_lock() const { return sim_ ? sim_->spec().steer_lock : 0.0f; }
@@ -525,8 +482,9 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
         };
         const std::string track = ui_name(opt.track + "/ui/" + (opt.layout.empty() ? "" : opt.layout + "/") + "ui_track.json");
         const std::string car = ui_name(opt.car + "/ui/ui_car.json");
-        d->session_.track = track.empty() ? folder_name(opt.track) : track, d->session_.layout = opt.layout;
-        d->session_.car = car.empty() ? folder_name(opt.car) : car;
+        d->session_.track = track.empty() ? base_name(opt.track) : track, d->session_.layout = opt.layout;
+        d->session_.car = car.empty() ? base_name(opt.car) : car;
+        if (opt.race_laps > 0) d->session_.kind = "race";
     }
     const Uint64 t0 = SDL_GetTicksNS();
     std::optional<ac::TrackLayout> layout;
@@ -551,7 +509,10 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
                                       static_cast<const std::map<std::string, gt3r::Bytes>*>(nullptr), &surfaces, false, opt.max_picture,
                                       CarGauges{}));
     }
-    const std::string car_file = opt.car.empty() ? std::string() : car_model_file(opt.car);
+    std::future<std::unique_ptr<OtherCars>> others_job;
+    if (layout && !opt.opponents.empty()) others_job = std::async(std::launch::async, OtherCars::load, opt.opponents, opt.other_cars);
+    const auto car_data = opt.car.empty() ? decltype(sim::car_data_files(opt.car)){} : sim::car_data_files(opt.car);
+    const std::string car_file = opt.car.empty() ? std::string() : car_model_file(opt.car, car_data ? &*car_data : nullptr);
     if (!opt.car.empty() && car_file.empty()) {
         std::fprintf(stderr, "no car model in %s\n", opt.car.c_str());
         return nullptr;
@@ -755,7 +716,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
         std::printf("timing: %zu line%s%s\n", size_t(d->timer_->state().sector_count), d->timer_->state().sector_count == 1 ? "" : "s",
                     d->timing_line_ ? "" : ", no AI line (no delta)");
         if (!opt.laps.empty() && layout && !opt.car.empty() && opt.glide <= 0 && opt.follow <= 0) {
-            d->best_file_ = hud::best_lap_file(opt.laps, folder_name(opt.car), folder_name(opt.track), layout->layout);
+            d->best_file_ = hud::best_lap_file(opt.laps, base_name(opt.car), base_name(opt.track), layout->layout);
             if (auto best = hud::read_best_lap(d->best_file_)) {
                 d->best_kept_ = best->lap.time;
                 std::printf("best lap here: %s\n", hud::lap_time_text(best->lap.time).c_str());
@@ -773,6 +734,21 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
                     double(pos[2]), double(fwd[0]), double(fwd[1]), double(fwd[2]));
     } else if (!d->track_.empty()) {
         std::printf("no grid spot or pit box: the car at the origin\n");
+    }
+    // The other cars on the grid's places, the player's passed over.
+    if (others_job.valid()) d->others_ = others_job.get();
+    if (d->others_ && d->ground_) {
+        size_t next = 0;
+        for (int n = 0; next < opt.opponents.size(); ++n) {
+            const std::string name = "AC_START_" + std::to_string(n);
+            const auto at = std::find_if(places.begin(), places.end(), [&](const ac::TrackPlace& p) { return p.name == name; });
+            if (at == places.end()) break;
+            if (found && found->name == name) continue;
+            const auto pos = at->position(), fwd = at->forward();
+            d->others_->place(next++, *d->ground_, {pos[0], pos[1], pos[2]}, gr::normalize({fwd[0], 0, fwd[2]}));
+        }
+        std::printf("grid: %zu of %zu other cars have a place\n", next, opt.opponents.size());
+        d->texture_bytes_ += d->others_->texture_bytes();
     }
     // The mirrors' view: the game's settings (system/cfg/assetto_corsa.ini [MIRRORS]).
     if (!opt.car.empty())
@@ -852,11 +828,13 @@ bool Drive::upload(gr::GpuContext& gpu) {
         }
         place_parts();
     }
+    if (others_) ok = others_->upload(gpu, items_) && ok;
     return ok;
 }
 
 void Drive::release_gpu() {
     items_.clear();
+    if (others_) others_->release_gpu();
     gpu_models_.clear();
 }
 

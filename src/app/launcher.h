@@ -17,7 +17,7 @@ struct LauncherOptions {
     // "headset")
     // written; its window is never shown.
     std::string shot, screen = "car";
-    int click_x = -1, click_y = -1; // clicked there first
+    std::vector<std::pair<int, int>> clicks; // clicked there first, in turn
     int width = 1280, height = 800; // the picture's size
     bool headset = false;           // as the Quest's panel has it
     bool no_base_files = false;     // as a headset without Assetto Corsa's base files has it

@@ -105,7 +105,8 @@ scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active { backgrou
 
 /* The mode. */
 #mode .stage { gap: 36dp; }
-#mode h1 { margin-bottom: 10dp; }
+.modes { gap: 0 10dp; margin-bottom: 10dp; }
+.modes .word { height: 58dp; line-height: 58dp; font-family: "Archivo HUD"; font-size: 48dp; letter-spacing: -1.4dp; }
 #mode .lead { font-size: 16dp; }
 .panel { box-sizing: border-box; padding: 24dp; gap: 16dp; border: 1dp var(--oa-hairline); border-radius: 20dp; background-color: var(--oa-surface); }
 start-map { flex: 1 1 0; min-height: 0; color: var(--oa-text); start-dot-color: var(--oa-accent); start-rim-color: var(--oa-surface); }
@@ -114,6 +115,33 @@ start-map { flex: 1 1 0; min-height: 0; color: var(--oa-text); start-dot-color: 
 .start .small { margin-top: 4dp; line-height: 1.4; }
 .start:hover { border-color: var(--oa-text-2); }
 .start.on { border: 2.5dp var(--oa-accent); padding: 13dp 15dp; }
+/* The race's grid: what fills it, its figures, then its places as they stand on the track, the second of a row behind. */
+.grid-head { display: flex; align-items: center; gap: 12dp; flex: 0 0 auto; }
+.grid-head h2, .count { flex: 0 0 auto; }
+.count { font-family: "Archivo HUD"; font-weight: 300; font-size: 28dp; line-height: 1; }
+.grid-head .quiet { white-space: nowrap; }
+.grid-head .choice { flex: 0 0 auto; flex-wrap: nowrap; margin: 0 -11dp 0 0; }
+.grid-head .word { font-size: 17dp; }
+.grid-head .link { flex: 0 0 auto; margin-left: 8dp; }
+.steppers { display: flex; flex: 0 0 auto; gap: 36dp; }
+.step-row { display: flex; align-items: center; margin-left: -14dp; }
+.nudge { flex: 0 0 auto; width: 44dp; height: 48dp; line-height: 46dp; border: 1dp transparent; border-radius: 4dp; font-family: "Archivo Word"; font-weight: 300; font-size: 32dp; text-align: center; color: var(--oa-text-2); }
+.nudge:hover { color: var(--oa-text); }
+.nudge.off { opacity: 0.3; cursor: arrow; }
+.figure { flex: 0 0 auto; width: 66dp; text-align: center; font-family: "Archivo HUD"; font-weight: 300; font-size: 42dp; line-height: 48dp; letter-spacing: -1.6dp; }
+.grid { display: flex; flex-wrap: wrap; align-content: flex-start; flex: 1 1 0; min-height: 0; overflow: hidden auto; margin: 0 -8dp; }
+.slot { box-sizing: border-box; width: 50%; padding: 0 8dp 8dp; }
+.slot.right { padding-top: 14dp; margin-bottom: -14dp; }
+.place { display: flex; align-items: center; height: 44dp; padding: 0 9dp 0 12dp; border: 1dp transparent; border-radius: 12dp; background-color: var(--oa-ground); }
+.place:hover { border-color: var(--oa-text-2); }
+.place.you { border: 2.5dp var(--oa-accent); padding: 0 7.5dp 0 10.5dp; }
+.number { flex: 0 0 auto; width: 44dp; font-family: "Archivo HUD"; font-weight: 300; font-size: 24dp; line-height: 1; color: var(--oa-text-2); }
+.name { flex: 1 1 0; min-width: 0; font-size: 15dp; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.you .name { font-weight: 600; }
+.livery { flex: 0 0 auto; width: 26dp; height: 26dp; margin-left: 8dp; border-radius: 8dp; }
+.place.car { height: 60dp; padding: 0 12dp 0 5dp; }
+.place.car.you { padding: 0 10.5dp 0 3.5dp; }
+.thumb { flex: 0 0 auto; width: 88dp; height: 48dp; margin-right: 12dp; border-radius: 8dp; }
 .time { display: flex; align-items: center; gap: 24dp; }
 .clock { flex: 0 0 auto; width: 250dp; font-family: "Archivo HUD"; font-weight: 300; font-size: 84dp; line-height: 0.9; letter-spacing: -3.4dp; }
 input.range { flex: 1 1 0; min-width: 0; height: 44dp; cursor: pointer; tab-index: auto; }
@@ -268,6 +296,16 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 	#mode .stage { gap: 18dp; }
 	.clock { width: 180dp; font-size: 60dp; letter-spacing: -2.4dp; }
 	.panel { padding: 20dp; }
+	.modes .word { height: 48dp; line-height: 48dp; font-size: 36dp; letter-spacing: -1.1dp; }
+	.grid-head { gap: 10dp; }
+	.grid-head .word { font-size: 16dp; padding: 0 8dp; }
+	.grid-head .word .show { left: 8dp; }
+	.grid-head .choice { margin-right: -9dp; }
+	.steppers { gap: 22dp; }
+	.place { height: 48dp; padding: 0 9dp 0 10dp; }
+	.place.you { padding: 0 7.5dp 0 8.5dp; }
+	.thumb { width: 66dp; height: 40dp; margin-right: 10dp; }
+	.number { width: 36dp; font-size: 22dp; letter-spacing: -0.8dp; }
 	.starts { gap: 8dp; }
 	.start { padding: 11.5dp 12.5dp; }
 	.start.on { padding: 10dp 11dp; }

@@ -24,7 +24,7 @@
 	</section>
 
 	<section class="card" data-if="screen == 'session'">
-		<h2>{{timed ? 'Hot lap' : 'This drive'}}</h2>
+		<h2>{{!timed ? 'This drive' : race ? 'Race' : 'Hot lap'}}</h2>
 		<div class="figures">
 			<p class="hero" data-class-long="hero_long" data-class-quiet="hero_quiet">{{hero}}</p>
 			<div class="beside" data-if="!hero_quiet" data-class-gain="fresh"><p class="word-beside">{{fresh ? 'NEW BEST' : 'BEST'}}</p><p class="figure" data-if="hero_gain != ''">{{hero_gain}}</p></div>

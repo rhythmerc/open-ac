@@ -9,6 +9,8 @@
 // the game's fonts (digital_instruments.ini, content/fonts); those under STEER_HR turn with the wheel. The driver's
 // eyes are car.ini's [GRAPHICS] DRIVEREYES, in the model's frame. Its mirrors are the meshes data/mirrors.ini names.
 
+#include "other_cars.h"
+
 #include "openac/feel/road.h"
 #include "openac/formats/ac/track.h"
 #include "openac/hud/lap_timer.h"
@@ -69,6 +71,11 @@ struct DriveOptions {
     // Where the best laps are kept (hud/best_laps.h): this car's on this layout read at the start and written when it is
     // beaten. Empty: neither (checks; a drive along the AI line by itself is never kept either way).
     std::string laps;
+    // A race (docs/RACE.md): its laps (0: no race), and the other cars, from the grid's first place (AC_START_0) back, the
+    // player's place passed over.
+    int race_laps = 0;
+    std::vector<OtherCar> opponents;
+    OtherCarsOptions other_cars;
     int max_picture = 4096; // pictures larger than this are halved until they fit
 };
 
@@ -127,6 +134,10 @@ public:
     void pause_sound(bool paused); // nothing heard until it is called again with false
     void stop_sound(); // the device closed (before SDL's audio goes); start_sound() opens it again
 
+    // Each frame, before items() is drawn: the other cars at their detail level for eyes at `eyes`.
+    void look_from(const gt3r::render::Vec3& eyes) {
+        if (others_) others_->look_from(eyes, items_);
+    }
     const std::vector<render::ForwardRenderer::Item>& items() const { return items_; }
     const render::Lighting& lighting() const { return light_; }
     const render::Clouds& clouds() const { return clouds_; } // the weather's (none without one)
@@ -176,6 +187,7 @@ private:
 
     std::vector<std::unique_ptr<Loaded>> track_;
     std::unique_ptr<Loaded> car_;
+    std::unique_ptr<OtherCars> others_; // a race's; null without
     std::unique_ptr<sim::TrackCollision> ground_;
     std::unique_ptr<sim::CarSim> sim_;
     std::vector<std::unique_ptr<gt3r::render::GpuModel>> gpu_models_;

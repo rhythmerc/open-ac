@@ -22,7 +22,7 @@ struct TrackMap; // track_map.h
 constexpr int kApiMajor = 1, kApiMinor = 0;
 
 struct SessionValues {
-    std::string kind = "hotlap"; // hotlap, practice
+    std::string kind = "hotlap"; // hotlap, practice, race
     std::string track, layout, car;
     double time_left = -1; // s; negative: no limit
     bool operator==(const SessionValues&) const = default;

@@ -6,8 +6,8 @@ project.
 
 A flat manager (mods, cars, tracks, sessions; a panel on the Quest) starts the drive, in a headset or on a screen.
 
-Status: the beginning. The launcher ([docs/LAUNCHER.md](docs/LAUNCHER.md)) starts hot laps; the plan is
-[docs/PLAN.md](docs/PLAN.md).
+Status: the beginning. The launcher ([docs/LAUNCHER.md](docs/LAUNCHER.md)) starts hot laps, and puts a
+race's cars on the grid (they do not drive yet); the plan is [docs/PLAN.md](docs/PLAN.md).
 
 ## Building
 

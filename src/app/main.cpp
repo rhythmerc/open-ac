@@ -4,7 +4,7 @@
 //                                                        chosen, then driven; its other arguments go to every drive
 //                                                        (open-ac --xr: they drive in a headset). Also --launcher
 //   open-ac --launcher --shot <out.png> [--screen car | track | mode | folder | starting | reading | empty | game-files
-//            | headset] [--size 1280x800] [--panel] [--no-base-files] [--headset <state>] [--click x,y]
+//            | headset] [--size 1280x800] [--panel] [--no-base-files] [--headset <state>] [--click x,y]...
 //                                                        a picture of it, its window not shown (--panel: as on the Quest;
 //                                                        --no-base-files: the headset's without Assetto Corsa's base files;
 //                                                        --headset: a made-up headset on the cable, launcher.h)
@@ -48,6 +48,10 @@
 //                                                        headset also wheel, debug)
 //            [--point u,v]                               in a headset, with --pause: the pointer's beam to this point of
 //                                                        the panel (0..1), without a controller
+//            [--race <laps>] [--opponent <car folder>[/skins/<skin>]]...  a race: the other cars on the grid, from its
+//                                                        front, the car's own place passed over (docs/RACE.md)
+//            [--other-cars <level>,<pixels>]             their most detailed level drawn (0: the main model) and largest
+//                                                        pictures (0,2048; the Quest's 1,1024)
 //            [--laps <folder>]                           where the best laps are kept (else the player's folder)
 //            [--steer-rate <a second>] [--head-yaw <degrees>]  the steering turned on steadily; the head to the right
 //            [--report <seconds>] [--frame-rate <hz>]    drive that long without a window, printing the car's state
@@ -425,8 +429,10 @@ int main(int argc, char** argv) {
         else if (a == "--panel") launcher.headset = true;
         else if (a == "--no-base-files") launcher.no_base_files = true;
         else if (a == "--headset" && i + 1 < argc) launcher.headset_state = argv[++i];
-        else if (a == "--click" && i + 1 < argc) std::sscanf(argv[++i], "%d,%d", &launcher.click_x, &launcher.click_y);
-        else if (a == "--launched") openac::app::set_launched(true);
+        else if (a == "--click" && i + 1 < argc) {
+            auto& [x, y] = launcher.clicks.emplace_back(-1, -1);
+            std::sscanf(argv[++i], "%d,%d", &x, &y);
+        } else if (a == "--launched") openac::app::set_launched(true);
         else if (a == "--xr") xr = true;
         else if (a == "--track" && i + 1 < argc) scene.track = argv[++i];
         else if (a == "--layout" && i + 1 < argc) scene.layout = argv[++i];
@@ -447,6 +453,10 @@ int main(int argc, char** argv) {
         else if (a == "--head-yaw" && i + 1 < argc) scene.head_yaw = float(std::atof(argv[++i]));
         else if (a == "--report" && i + 1 < argc) scene.report = std::atof(argv[++i]);
         else if (a == "--place" && i + 1 < argc) scene.place = argv[++i];
+        else if (a == "--race" && i + 1 < argc) scene.race_laps = std::max(std::atoi(argv[++i]), 0);
+        else if (a == "--opponent" && i + 1 < argc) scene.opponents.push_back(openac::app::opponent_of(argv[++i]));
+        else if (a == "--other-cars" && i + 1 < argc)
+            std::sscanf(argv[++i], "%d,%d", &scene.other_cars.nearest_level, &scene.other_cars.max_picture);
         else if (a == "--glide" && i + 1 < argc) scene.glide = float(std::atof(argv[++i]));
         else if (a == "--follow" && i + 1 < argc) scene.follow = float(std::atof(argv[++i]));
         else if (a == "--sound-out" && i + 1 < argc) scene.sound_out = argv[++i];
@@ -572,6 +582,7 @@ int main(int argc, char** argv) {
         d.track = scene.track, d.layout = scene.layout, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide;
         d.weather = scene.weather, d.sun_angle = scene.sun_angle, d.linear_lighting = scene.linear_lighting;
         d.cloud_seed = scene.cloud_seed, d.game = scene.game;
+        d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars;
         d.max_picture = max_picture;
         // A player's drive, not a check's: the best laps are kept.
         const bool check = !shot.empty() || scene.report > 0 || scene.throttle > 0 || scene.steer != 0 || scene.steer_rate != 0 || headset.frames > 0;
