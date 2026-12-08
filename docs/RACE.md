@@ -82,12 +82,17 @@ car in a drive.
 
 ✔ Magione: each of the install's 178 cars with physics data laps five times without leaving the road.
 
+✔ Five laps of the 41 circuit layouts at hand in 20 varied cars: 817 of 820 runs without leaving the road or being put back (not:
+the Lotus 98T and the Tatuus on the Eiger's `ktrail`, the Cobra once on the Highlands' long layout). The Nordschleife's tourist
+layout is a run to a closed road's end, which all 20 reach. Trento-Bondone, a hill climb: 9 of 20; its hairpins' radius is about
+7 m, and the F2004's tightest turn 14 m.
+
 ## Plan
 
 | | What | Done when |
 |---|---|---|
 | 1 | The grid chosen and standing | ✅ |
-| 2 | A driver that laps any car on any track ("The driver") | ✅ but for the odd car on a first lap; its pace against the game's own AI to be measured (with 7) |
+| 2 | A driver that laps any car on any track ("The driver") | ✅ 817 of 820 runs; its pace against the game's own AI to be measured (with 7) |
 | 3 | The grid drives | 24 cars lap together on the Quest at 36 fps (12 if their physics does not fit), with shadows and no smearing |
 | 4 | Contact, and room for each other | a full grid races ten laps without a pile-up; a car can be passed, and passes |
 | 5 | The race itself | lights, positions, laps counted, a finish and its results |
