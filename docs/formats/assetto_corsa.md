@@ -345,7 +345,11 @@ with layouts has one subfolder per layout, each with its own `data`, and a `mode
 - `models.ini` / `models_<layout>.ini`: `[MODEL_n]` sections, `FILE` (a `.kn5` in the track's folder), `POSITION`
   and `ROTATION` (x,y,z). A track without one is the single `<name>.kn5`. (magione: `magione.kn5` and `100.kn5`.)
 - Places are transform nodes in the models: `AC_START_n` (grid spots), `AC_PIT_n` (pit boxes), `AC_HOTLAP_START_n`,
-  `AC_TIME_n_L` / `_R` (timing lines). A node's +Z is the way a car faces there.
+  `AC_TIME_n_L` / `_R` (timing lines). A node's +Z is the way a car faces there (not a
+  timing line's).
+- ✔ A timing line is crossed the way that has `_L` on the left: so on all 114 lines of the install's layouts, against their
+  AI lines. The nodes' +Z may face back along the road (Monza's and Black Cat County's start) or across it (Vallelunga,
+  Mugello).
 - ✔ Timing lines: `AC_TIME_0` is the start and finish, 3 m along the AI line from its first point (five stock
   circuits checked). `AC_TIME_1`, `AC_TIME_2` are splits in lap order: Spa's at 0.326 and 0.725 of the lap, Monza's at
   0.369 and 0.674, Magione's one at 0.525. Of 15 stock tracks, 12 have three lines, Magione and Zandvoort two, and

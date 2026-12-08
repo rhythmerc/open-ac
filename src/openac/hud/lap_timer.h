@@ -5,7 +5,7 @@
 //
 // A layout's timing lines are its AC_TIME_n_L / _R pairs: line 0 the start and finish, lines 1.. the splits in the
 // order a lap meets them, so a layout of n lines has n sectors. A line counts when the car's center crosses it going
-// the way its nodes face.
+// the way that has its left end on the left.
 
 #include "openac/formats/ac/track.h"
 

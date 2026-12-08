@@ -9,7 +9,8 @@ docs/DESIGN.md and `design/tokens.json`. This page covers the data behind them a
 
 - **Lines**: a layout's `AC_TIME_n_L` / `_R` pairs (`hud::timing_gates`). Line 0 is the start and finish, and lines
   1.. are the splits in lap order, so a layout of n lines has n sectors. A line counts when the car's center crosses
-  the segment between its two nodes, going the way they face (their +Z). The crossing's time is interpolated within
+  the segment between its two nodes, going the way that has `_L` on the left (the nodes' own
+  turn says nothing). The crossing's time is interpolated within
   the step. Lines crossed backwards don't count, nor do splits out of order.
 - **Out lap**: from the car's place until it first crosses the start, with no time and no delta. Putting the car
   back on its place (`Drive::reset`) starts an out lap again; the best and last laps are kept.

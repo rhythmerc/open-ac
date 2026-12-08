@@ -28,7 +28,9 @@ std::vector<Gate> timing_gates(const std::vector<ac::TrackPlace>& places) {
         Gate g;
         g.left = {l->position()[0], l->position()[2]};
         g.right = {r->position()[0], r->position()[2]};
-        const double fx = double(l->forward()[0]) + r->forward()[0], fz = double(l->forward()[2]) + r->forward()[2];
+        // Forward has the left end on its left (+x is left of +z). The way the nodes are turned says nothing: on some stock
+        // tracks they face across the road or back along it.
+        const double fx = g.right[1] - g.left[1], fz = g.left[0] - g.right[0];
         const double len = std::hypot(fx, fz);
         if (len > 1e-6) g.forward = {fx / len, fz / len};
         out.push_back(g);

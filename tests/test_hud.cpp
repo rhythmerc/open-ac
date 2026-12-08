@@ -198,14 +198,15 @@ TEST(hud_timing_gates_from_places) {
     auto place = [](const char* name, float x, float z) {
         ac::TrackPlace p;
         p.name = name;
-        p.matrix = {0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, x, 0, z, 1}; // +z towards +x
+        p.matrix = {0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, x, 0, z, 1}; // turned to face -x, which says nothing
         return p;
     };
-    const auto gates = timing_gates({place("AC_TIME_1_R", 50, -10), place("AC_TIME_0_L", 0, 10), place("AC_START_0", 0, 0),
-                                     place("AC_TIME_0_R", 0, -10), place("AC_TIME_1_L", 50, 10), place("AC_TIME_3_L", 9, 9)});
+    const auto gates = timing_gates({place("AC_TIME_1_R", 50, 10), place("AC_TIME_0_L", 0, -10), place("AC_START_0", 0, 0),
+                                     place("AC_TIME_0_R", 0, 10), place("AC_TIME_1_L", 50, -10), place("AC_TIME_3_L", 9, 9)});
     CHECK(gates.size() == 2); // line 3 without line 2 is not one of them
-    CHECK(gates[0].left[0] == 0 && gates[0].left[1] == 10 && gates[0].right[1] == -10);
+    CHECK(gates[0].left[0] == 0 && gates[0].left[1] == -10 && gates[0].right[1] == 10);
     CHECK(gates[1].left[0] == 50);
+    // Forward is where the left end is on the left: +x here.
     CHECK(near(gates[0].forward[0], 1, 1e-9) && near(gates[0].forward[1], 0, 1e-9));
     CHECK(timing_gates({place("AC_TIME_1_L", 0, 0), place("AC_TIME_1_R", 1, 0)}).empty());
 }
