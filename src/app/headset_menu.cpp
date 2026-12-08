@@ -329,9 +329,16 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
                                   "higher is steadier");
             ImGui::Checkbox("Sharp", &live.taa_sharp);
             ImGui::SetItemTooltip("Less blur while things move; costs more GPU time");
-            ImGui::Checkbox("Upscale", &live.taa_enlarge);
-            ImGui::SetItemTooltip("The frames together shown at 1.25 times the size drawn: more detail around the car, most where it moves "
-                                  "slowly. Costs more GPU time; changing it takes a moment");
+            ImGui::TextUnformatted("Upscale");
+            ImGui::SetItemTooltip("The last frames together shown larger than each is drawn. More detail around the car, most "
+                                  "where it moves slowly. Costs more GPU time; changing it takes a moment");
+            for (const auto& [name, times] : {std::pair{"1x", 1.0f}, std::pair{"1.25", 1.25f}, std::pair{"1.5", 1.5f}}) {
+                if (times > 1) ImGui::SameLine();
+                const bool on = std::fabs(live.taa_enlarge - times) < 0.01f;
+                if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_CheckMark));
+                if (ImGui::Button(name)) live.taa_enlarge = times;
+                if (on) ImGui::PopStyleColor();
+            }
             ImGui::Checkbox("Textures+", &live.taa_textures);
             ImGui::SetItemTooltip("Sharper textures around the car, against TAA's blur; costs more GPU time");
             ImGui::Checkbox("Car too", &live.taa_car);

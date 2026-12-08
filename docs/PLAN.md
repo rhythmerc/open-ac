@@ -210,7 +210,7 @@ bilinearly. Two settings against the softness, both off by default:
 
 - Sharpen (the panel; `--sharpening 1|2`): the compositor's own filters (`XR_FB_composition_layer_settings`; 2 is Meta Quest Super
   Resolution). 0.3 ms of the compositor's time, none of the app's.
-- Upscale, with TAA (the panel; `--taa-enlarge 1.25`): the history and the headset's images 1.25 times the eyes a side, each of
+- Upscaling, with TAA (the panel's Upscale; `--taa-enlarge 1.25`): the history and the headset's images 1.25 or 1.5 times the eyes a side, each of
   their pixels taking the samples the jitter put near it (temporal_upscale.frag). Parked it costs 2 to 4 ms, and it does not hold
   36 a second while moving with the eyes at 1.2.
 
@@ -235,6 +235,23 @@ the place of the compositor's filter, which a PC does not have:
 | 1.3, sharpened | 11.7, 0.7 | 11.9, 0.7 | 12.2, 0.6 |
 | 1.2, Upscale, sharpened | 11.8, 0.7 | 10.8, 0.7 | 9.7, 0.6 |
 | 1.1, Upscale, sharpened | 12.8, 0.8 | 11.6, 0.8 | 11.1, 0.7 |
+
+Upscaling as a way to save time, with Sharpen 2: the same places, and the error through the windows and in the cabin (at 250 km/h,
+12 and standing):
+
+| | Parked, GPU ms | Moving: mean, the most | Through the windows | The cabin |
+|---|---|---|---|---|
+| Eyes at 1.2 | 21.4 | 21.8, 28.2 | 12.1, 12.3, 12.4 | 6.0, 4.9, 4.8 |
+| 1.0, upscaled 1.5 | 21.6 | 22.2, 28.3 | 12.8, 11.8, 10.8 | 6.6, 5.5, 5.4 |
+| 1.0, upscaled 1.25 | 20.9 | 22.2, 27.9 | 13.3, 12.2, 11.2 | 6.7, 5.5, 5.5 |
+| 1.0 | 18.6 | 19.1, 21.9 | 13.6, 13.6, 13.8 | 7.0, 5.8, 5.8 |
+| 0.8, upscaled 1.5 | 18.8 | 19.8, 21.9 | 14.7, 13.2, 12.4 | 8.0, 6.5, 6.5 |
+| 0.8 | 17.8 | 17.8, 19.9 | 15.4, 15.3, 15.3 | 8.3, 6.8, 6.8 |
+
+The upscaling costs about what the pixels it stands in for do, as long as a pixel is this cheap: for the same time, eyes drawn
+larger are better at speed and in the cabin, upscaled ones where the world moves slowly. Heavier pixels would turn that in its
+favor; more geometry would not, since neither draws less of it: from 1.2 to 0.8, less than half the pixels, the frame goes only from
+21.4 to 17.8 ms.
 
 Measured and left out: Snapdragon GSR 2 (1.2 to 1.8 a side: 11 ms more, 27 a second; less like the reference than this
 upscaler in the world, the mirrors and the cabin); the pictures read without the jitter, and a looser clamp where nothing moves, at

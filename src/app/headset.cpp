@@ -502,7 +502,7 @@ struct DriveScene : HeadsetScene {
         live.taa_sharp = chosen.taa_sharp, live.taa_available = taa_available;
         live.taa_textures = chosen.taa_bias < 0, live.taa_car = chosen.taa_car, live.taa_mirrors = chosen.taa_mirrors;
         live.msaa = chosen.msaa, live.mirror_msaa = chosen.mirror_msaa > 1;
-        live.taa_enlarge = chosen.taa_enlarge > 1, live.sharpening = chosen.sharpening, live.can_sharpen = session.can_sharpen();
+        live.taa_enlarge = chosen.taa_enlarge, live.sharpening = chosen.sharpening, live.can_sharpen = session.can_sharpen();
         live.refresh_hz = session.settings().refresh_hz;
         live.refresh_rates = session.refresh_rates();
         live.eye_scale = chosen.eye_scale, live.eye_scale_now = eye_scale_now;
@@ -537,7 +537,7 @@ struct DriveScene : HeadsetScene {
         if (live.taa_textures != (chosen.taa_bias < 0)) chosen.taa_bias = live.taa_textures ? -0.5f : 0.0f;
         chosen.taa_car = live.taa_car, chosen.taa_mirrors = live.taa_mirrors;
         chosen.msaa = live.msaa, chosen.mirror_msaa = live.mirror_msaa ? 4 : 1;
-        if (live.taa_enlarge != (chosen.taa_enlarge > 1)) chosen.taa_enlarge = live.taa_enlarge ? 1.25f : 1.0f;
+        chosen.taa_enlarge = live.taa_enlarge;
         chosen.lock_cue = live.lock_cue, chosen.lock_strength = live.lock_strength;
         chosen.steer_push = live.steer_push, chosen.steer_push_strength = live.steer_push_strength;
         chosen.steer_push_hz = live.steer_push_hz;

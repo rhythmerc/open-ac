@@ -45,7 +45,7 @@ public:
         bool taa_mirrors = true;  // the mirrors' pictures too
         int msaa = 2;             // the eyes' samples (1: none)
         bool mirror_msaa = false; // the mirrors' pictures with four samples
-        bool taa_enlarge = false; // the headset's images larger than the eyes drawn
+        float taa_enlarge = 1;    // the headset's images over the eyes drawn, a side
         int sharpening = 0;       // the compositor sharpens the eyes: 1 cheaply, 2 at its best
         bool can_sharpen = false; // (the headset takes it)
         bool taa_available = true; // (read) it can be drawn
