@@ -304,7 +304,7 @@ TEST(hud_builtin_packages_meet_the_rules) {
             return std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size());
         });
     };
-    for (const char* id : {"openac.check", "openac.essentials"}) {
+    for (const char* id : {"openac.check", "openac.essentials", "openac.debug"}) {
         const Reader read = reader(root + id);
         std::vector<std::string> problems;
         const auto manifest = read("package.json");

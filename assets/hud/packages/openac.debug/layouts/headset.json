@@ -1,0 +1,6 @@
+{
+  "target": "headset",
+  "modules": [
+    { "module": "numbers", "anchor": "bottom", "offset": [0, -48] }
+  ]
+}

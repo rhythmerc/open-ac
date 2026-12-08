@@ -55,7 +55,7 @@ double number(const Rml::VariantList& a, size_t i, double fallback = 0) {
 } // namespace
 
 const std::set<std::string>& HudModel::namespaces() {
-    static const std::set<std::string> names{"session", "lap", "timing", "delta", "car", "inputs", "track", "units"};
+    static const std::set<std::string> names{"session", "lap", "timing", "delta", "car", "inputs", "track", "units", "frame"};
     return names;
 }
 
@@ -111,8 +111,14 @@ std::unique_ptr<HudModel> HudModel::create(Rml::Context* context) {
     if (auto h = c.RegisterStruct<UnitValues>()) {
         h.RegisterMember("speed", &UnitValues::speed), h.RegisterMember("decimal", &UnitValues::decimal);
     }
+    if (auto h = c.RegisterStruct<FrameValues>()) {
+        h.RegisterMember("known", &FrameValues::known), h.RegisterMember("rate", &FrameValues::rate);
+        h.RegisterMember("update", &FrameValues::update), h.RegisterMember("record", &FrameValues::record);
+        h.RegisterMember("panel", &FrameValues::panel);
+    }
     c.Bind("session", &s.session), c.Bind("lap", &s.lap), c.Bind("timing", &s.timing), c.Bind("delta", &s.delta);
     c.Bind("car", &s.car), c.Bind("inputs", &s.inputs), c.Bind("track", &s.track), c.Bind("units", &s.units);
+    c.Bind("frame", &s.frame);
     c.BindCustomDataVariable("settings", Rml::DataVariable(m->settings_definition_.get(), &m->settings_));
 
     // The transforms: the value, then the arguments in brackets. Text in the player's units, which they read here.
@@ -181,7 +187,7 @@ void HudModel::update(const hud::Snapshot& s, const std::set<std::string>* only)
     }
     take("session", s_.session, s.session), take("lap", s_.lap, s.lap), take("timing", s_.timing, s.timing);
     take("delta", s_.delta, s.delta), take("car", s_.car, s.car), take("inputs", s_.inputs, s.inputs);
-    take("track", s_.track, s.track);
+    take("track", s_.track, s.track), take("frame", s_.frame, s.frame);
 }
 
 } // namespace openac::ui

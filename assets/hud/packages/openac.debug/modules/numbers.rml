@@ -1,0 +1,33 @@
+<rml>
+<head>
+<title>The drive's numbers</title>
+<!-- Three lines for checking the drive: the lap (its time, x when it doesn't count, the delta, the best and last), the
+     car (speed, gear, engine speed, the clutch pedal), and the frame's times once measured. -->
+<style>
+body { display: flex; flex-direction: column; align-items: center; row-gap: 4dp; }
+.line { display: flex; flex-direction: row; column-gap: 18dp; font-size: 16dp; line-height: 22dp; }
+.frame { opacity: 0.82; }
+</style>
+</head>
+<body class="halo" data-model="hud">
+  <div class="line">
+    <span data-if="lap.out_lap">out lap</span>
+    <span data-if="!lap.out_lap">lap {{ lap.number }}  {{ lap.time | laptime }}{{ lap.valid ? '' : ' x' }}</span>
+    <span data-if="delta.known">{{ delta.seconds | signed(3) }}</span>
+    <span data-if="timing.best &gt; 0">best {{ timing.best | laptime }}</span>
+    <span data-if="timing.last &gt; 0">last {{ timing.last | laptime }}{{ timing.last_valid ? '' : ' x' }}</span>
+  </div>
+  <div class="line">
+    <span>{{ car.speed | speed }} {{ units.speed == 'mph' ? 'mph' : 'km/h' }}</span>
+    <span>gear {{ car.gear | gear }}</span>
+    <span>{{ car.rpm | integer }} rpm</span>
+    <span>clutch {{ inputs.clutch | percent }}</span>
+  </div>
+  <div class="line frame" data-if="frame.known">
+    <span>{{ frame.rate | format(0) }} fps</span>
+    <span>update {{ frame.update | format(1) }} ms</span>
+    <span>record {{ frame.record | format(1) }} ms</span>
+    <span>panel {{ frame.panel | format(2) }} ms</span>
+  </div>
+</body>
+</rml>

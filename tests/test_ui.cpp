@@ -464,6 +464,25 @@ TEST(ui_essentials_draw_as_stored) {
     }
 }
 
+// The headset's panel as it starts: the essentials, and under them the debug HUD's numbers (openac.debug, loaded as the
+// app loads it), the frame's times measured.
+TEST(ui_debug_numbers_as_stored) {
+    const int w = 1280, h = 720;
+    const auto px = with_renderer(w, h, [&](SDL_Renderer* r) {
+        scene(r, w, h), draw_essentials(r, hud::Target::Headset, essentials_values(), w, h);
+        hud::Snapshot v = essentials_values();
+        v.inputs.clutch = 0.4;
+        v.frame.known = true, v.frame.rate = 72, v.frame.update = 2.31, v.frame.record = 3.87, v.frame.panel = 0.42;
+        ui::HudHost host(r, hud::Target::Headset);
+        CHECK(host.require("openac.debug") && host.use_default_layout("openac.debug"));
+        host.update(v);
+        host.render(w, h);
+        for (const std::string& p : host.problems()) std::printf("    %s\n", p.c_str());
+        CHECK(host.problems().empty());
+    });
+    expect_stored("hud-debug-headset.png", px, w, h);
+}
+
 // The lap and drive modules' other states: the out lap, a lap that stopped counting, a new best, the shift point and
 // the limiter, a locked wheel; in miles an hour.
 TEST(ui_essentials_states_as_stored) {

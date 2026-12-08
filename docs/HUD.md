@@ -120,6 +120,7 @@ are in SI units; the transforms make text in the player's units. Version 1.0 cov
 | `inputs` | `throttle`, `brake`, `clutch` (0..1 pressed), `steer` (-1 left .. 1 right), `lock`, `spin` |
 | `track` | `position` (0..1 round from the start line, on the out lap too), `sectors`, `mapped` (the layout has a map: an AI line and a start line) |
 | `units` | `speed` (kmh, mph), `decimal` |
+| `frame` | `known` (measured yet), `rate` (frames a second), `update`, `record` and `panel` (ms a frame: the drive's update, recording the eyes' GPU work, drawing the HUD's panel); the headset measures them over 5 s, the desktop leaves them unknown |
 
 - **A sector's state**: `pending`, `current` (its time so far), `done` (no best lap to compare with), `faster` or
   `slower` than the best lap's same sector (`delta`, + slower).
@@ -145,7 +146,11 @@ are in SI units; the transforms make text in the player's units. Version 1.0 cov
 `openac.essentials` (assets/hud/packages) is the game's HUD for hot laps, drawn from the design's mockups. It is
 over the drive on a PC and in the headset unless the player has a layout of their own; `--no-hud` turns the HUD off,
 and `--hud-check` puts the check's layout in its place. The headset's layout is the lap and the times alone. There the
-debug numbers are a toggle of their own: `--no-debug-hud`, and the panel's HUD and Debug HUD.
+debug HUD is a toggle of its own: `--no-debug-hud`, and the panel's HUD and Debug HUD.
+
+The debug HUD is the package `openac.debug`, its own layout always (a player's layout doesn't change it): one module,
+`numbers`, at the panel's bottom, in three lines: the lap (its time, x when it doesn't count, the delta, the best and
+last), the car (speed, gear, rpm, the clutch pedal), and the frame's rate and times once measured.
 
 | Module | Shows | Desktop | Headset |
 |---|---|---|---|

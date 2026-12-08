@@ -1,0 +1,19 @@
+{
+  "id": "openac.debug",
+  "version": "1.0.0",
+  "hud_api": "1.0",
+  "name": "Debug HUD",
+  "license": "MIT",
+  "authors": ["open-ac"],
+  "modules": [
+    {
+      "id": "numbers",
+      "name": "The drive's numbers",
+      "document": "modules/numbers.rml",
+      "size": [900, 84],
+      "targets": ["headset"],
+      "reads": ["lap", "delta", "timing", "car", "inputs", "units", "frame"]
+    }
+  ],
+  "layouts": { "headset": "layouts/headset.json" }
+}

@@ -44,9 +44,9 @@ head's own movement on top of it, centered on the head when the drive starts. Th
 half `--wheel-degrees` (90 to 900, 360 by default: 180 degrees each way; at most the car's own turn, twice its
 `STEER_LOCK`) is the car's full lock, and the wheel in the
 car turns as far as the hands do, stopping where they pass that range (and from there back to straight when they let
-go). The stick turns it by the car's own lock (`STEER_LOCK` each way). A panel over the dashboard shows the speed,
-gear, rpm and clutch, and the frame rate and times (the debug HUD; `--no-debug-hud` leaves it out). The
-HUD's packages are a toggle of their own, `--no-hud`.
+go). The stick turns it by the car's own lock (`STEER_LOCK` each way). A panel over the dashboard shows the HUD (the lap
+and delta, the times and sectors; `--no-hud` leaves it out) and under it the debug HUD: the lap, the speed, gear, rpm
+and clutch, and the frame rate and times (`--no-debug-hud` leaves it out). HUD.md.
 
 The left controller's menu button opens the settings panel (and closes it); the drive is paused while it shows. The
 right controller points at it and its trigger clicks (A too, while pointing); its stick scrolls the lists. The left

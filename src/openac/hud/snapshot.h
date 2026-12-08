@@ -91,6 +91,15 @@ struct UnitValues {
     bool operator==(const UnitValues&) const = default;
 };
 
+struct FrameValues {
+    bool known = false;  // measured: the app fills these over a window of frames (the headset's, every 5 s)
+    double rate = 0;     // frames a second
+    double update = 0;   // ms a frame: the drive's update (physics, sound, the scene)
+    double record = 0;   // ms a frame: recording the GPU's work for the eyes
+    double panel = 0;    // ms a frame: drawing the HUD's panel (the HUD and the debug HUD)
+    bool operator==(const FrameValues&) const = default;
+};
+
 struct Snapshot {
     SessionValues session;
     LapValues lap;
@@ -100,6 +109,7 @@ struct Snapshot {
     InputValues inputs;
     TrackValues track;
     UnitValues units;
+    FrameValues frame;
 };
 
 // HUD API 1.0's names, as documents bind them: each namespace's fields (ui::HudModel binds the same), a sector's fields

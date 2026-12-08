@@ -132,9 +132,9 @@ struct HeadsetScene {
     // RmlUi's time on the panel since the last call (its Update and Render, CPU), for the log: "" when none.
     virtual std::string ui_timing() { return ""; }
     virtual void configure(gt3r::xr::Settings&) const {}
-    // The panel over the eyes (the 2D renderer's target is the canvas, cleared; `dt` seconds since the last frame);
-    // false leaves it clear.
-    virtual bool hud(SDL_Renderer*, int, int, const std::string&, gt3r::xr::Session&, double) { return false; }
+    // The panel over the eyes (the 2D renderer's target is the canvas, cleared; `frame` the frame's times, as last
+    // measured; `dt` seconds since the last frame); false leaves it clear.
+    virtual bool hud(SDL_Renderer*, int, int, const hud::FrameValues&, gt3r::xr::Session&, double) { return false; }
     // The right controller points at the panel (its trigger clicks there instead of driving).
     virtual bool pointing() const { return false; }
     // A new scene is ready to take this one's place: swap() then releases this one's GPU work and uploads the new
@@ -222,6 +222,8 @@ struct DriveScene : HeadsetScene {
     std::unique_ptr<HeadsetMenu> menu; // made at its first showing (it needs the 2D renderer)
     std::unique_ptr<ui::HudHost> hud_host; // the HUD on the panel: the player's layout, else openac.essentials' (docs/HUD.md)
     bool hud_tried = false;
+    std::unique_ptr<ui::HudHost> debug_host; // the debug HUD: openac.debug's numbers on the panel
+    bool debug_tried = false;
     bool menu_open = false, again = false;
     std::string status;
     // The drive the panel's Restart chose, read on its own thread while this one shows.
@@ -271,7 +273,7 @@ struct DriveScene : HeadsetScene {
         drive->release_gpu();
         drive->stop_sound(), sound_started = false; // started again by the next update
         menu.reset();
-        hud_host.reset(), hud_tried = false;
+        hud_host.reset(), hud_tried = false, debug_host.reset(), debug_tried = false;
     }
     void event(const SDL_Event& e, gt3r::xr::Session& s) override {
         if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
@@ -414,7 +416,7 @@ struct DriveScene : HeadsetScene {
         return drive->upload(gpu);
     }
 
-    bool hud(SDL_Renderer* r, int w, int h, const std::string& timing, gt3r::xr::Session& session, double dt) override {
+    bool hud(SDL_Renderer* r, int w, int h, const hud::FrameValues& frame, gt3r::xr::Session& session, double dt) override {
         vibration.update(session);
         if (vibration.playing()) {
             if (!feel_quiet) controller_feel.stop(session), feel_quiet = true;
@@ -453,30 +455,28 @@ struct DriveScene : HeadsetScene {
                                    held && chosen.lock_cue, held && chosen.steer_push, held && chosen.tire_cues, lock,
                                    push, tires, road, impacts);
         }
+        hud::Snapshot values;
+        if (chosen.hud || chosen.debug_hud) values = drive->hud_values(), values.frame = frame;
         if (chosen.hud) {
             if (!hud_tried)
                 hud_tried = true, hud_host = ui::HudHost::for_player(r, hud::Target::Headset, user_data_folder() + "/hud",
                                                                      opt.hud_check ? "openac.check" : "openac.essentials");
             if (hud_host) {
                 const Uint64 t0 = SDL_GetTicksNS();
-                hud_host->update(drive->hud_values()), hud_host->render(w, h);
+                hud_host->update(values), hud_host->render(w, h);
                 const double ms = double(SDL_GetTicksNS() - t0) / 1e6;
                 ui_sum += ms, ui_max = std::max(ui_max, ms), ++ui_frames;
             }
         }
         if (chosen.debug_hud) {
-            // Low on the panel, about 0.3 m below the eyes: over the dashboard.
-            const std::string line = drive->status_line();
-            const float scale = 3.0f;
-            SDL_SetRenderScale(r, scale, scale);
-            SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
-            const float y = float(h) * 0.90f / scale;
-            SDL_RenderDebugText(r, (float(w) / scale - 8.0f * float(line.size())) * 0.5f, y, line.c_str());
-            if (const std::string lap = drive->lap_line(); !lap.empty())
-                SDL_RenderDebugText(r, (float(w) / scale - 8.0f * float(lap.size())) * 0.5f, y - 12, lap.c_str());
-            SDL_SetRenderDrawColor(r, 180, 220, 255, 255);
-            SDL_RenderDebugText(r, (float(w) / scale - 8.0f * float(timing.size())) * 0.5f, y + 12, timing.c_str());
-            SDL_SetRenderScale(r, 1, 1);
+            if (!debug_tried) {
+                debug_tried = true, debug_host = std::make_unique<ui::HudHost>(r, hud::Target::Headset);
+                if (!debug_host->require("openac.debug") || !debug_host->use_default_layout("openac.debug")) {
+                    for (const std::string& why : debug_host->problems()) SDL_Log("debug HUD: %s", why.c_str());
+                    debug_host.reset();
+                }
+            }
+            if (debug_host) debug_host->update(values), debug_host->render(w, h);
         }
         session.set_a_clicks(menu_open);
         if (!menu_open) return chosen.hud || chosen.debug_hud;
@@ -670,7 +670,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             double triangles = 0, shadow_triangles = 0;          // summed over the frames drawn
             int frames = 0, late = 0, drawn = 0;
         } win;
-        std::string timing = "";
+        hud::FrameValues frame_values; // the frame times of the last window, for the debug HUD
         Uint64 last_frame = 0, window_start = SDL_GetTicksNS(), last_hud = 0;
         gt3r::s64 last_shown = 0;
         SDL_Renderer* r = gpu->renderer2d();
@@ -916,18 +916,18 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 const std::string ui = scene.ui_timing();
                 SDL_Log("headset: panel %.3f ms a frame (most %.3f)%s%s", win.hud / n, win.hud_most, ui.empty() ? "" : "; ",
                         ui.c_str());
-                std::snprintf(line, sizeof line, "%.0f fps  update %.1f ms  record %.1f ms", n / win.frame, win.update / n, win.record / n);
-                timing = line;
+                frame_values.known = true, frame_values.rate = n / win.frame, frame_values.update = win.update / n;
+                frame_values.record = win.record / n, frame_values.panel = win.hud / n;
                 win = {};
                 window_start = began;
             }
-            // The canvas: the panel over the eyes, transparent but for the scene's numbers.
+            // The canvas: the panel over the eyes, transparent but for the HUD and the debug HUD.
             const Uint64 panel_start = SDL_GetTicksNS();
             SDL_SetRenderTarget(r, session->canvas());
             SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
             SDL_RenderClear(r);
             const Uint64 now = SDL_GetTicksNS();
-            scene.hud(r, session->canvas_width(), session->canvas_height(), timing, *session,
+            scene.hud(r, session->canvas_width(), session->canvas_height(), frame_values, *session,
                       last_hud ? double(now - last_hud) / 1e9 : interval);
             last_hud = now;
             SDL_SetRenderTarget(r, nullptr);
