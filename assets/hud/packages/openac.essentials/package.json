@@ -22,7 +22,7 @@
       "targets": ["desktop", "headset"],
       "reads": ["lap", "delta", "timing"],
       "settings": [
-        { "id": "delta_range", "name": "The delta bar's range, s", "type": "number", "default": 1, "min": 0.1, "max": 5 }
+        { "id": "delta_range", "name": "The delta bar's range, s", "type": "number", "default": 3, "min": 0.1, "max": 5 }
       ]
     },
     {

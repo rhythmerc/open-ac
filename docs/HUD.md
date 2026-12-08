@@ -150,7 +150,7 @@ its own pass.
 | Module | Shows | Desktop | Headset |
 |---|---|---|---|
 | `session` | HOT LAP, the track's and the car's names | top left | off |
-| `lap` | the lap's number and VALID or INVALID, its time, the delta as a bar (±`delta_range` s, 1 by default) and in figures with "to your best". Out lap: OUT LAP, the placeholder time, no delta. A lap that stopped counting: its time struck through, an amber diamond and why ("wheels off the track", "a split missed"), no bar. For 4 s after a new best, NEW BEST on an accent block with its time and its gain | top | top |
+| `lap` | the lap's number and VALID or INVALID, its time, the delta as a bar (±`delta_range` s, 3 by default) and in figures with "to your best". Out lap: OUT LAP, the placeholder time, no delta. A lap that stopped counting: its time struck through, an amber diamond and why ("wheels off the track", "a split missed"), no bar. For 4 s after a new best, NEW BEST on an accent block with its time and its gain | top | top |
 | `times` | BEST and LAST (a last lap that didn't count struck through); a groove a sector: faster fills blue with its gain, slower amber with its loss, one done without a best lap to compare fills chalk with its time, the one under way has a chalk rim, those to come are empty, each with its number | top right | right of the lap |
 | `drive` | ten shift lights (five chalk, five blue, filling toward the shift point; all blue: shift; all amber, flashing twice a second: the limiter), the speed and its unit, the gear on the chalk block, the engine's speed | bottom | off |
 | `pedals` | clutch (narrow, gray), brake and throttle as grooves filled from below, no letters; the brake amber while a wheel locks, the throttle while one spins | bottom right | off |
