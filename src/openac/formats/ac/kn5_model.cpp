@@ -38,20 +38,30 @@ std::array<float, 3> apply(const std::array<float, 16>& m, const float p[3], flo
 // The node's shadow flag and its material's detail pictures (docs/formats/assetto_corsa.md "Materials"):
 //  ksMultilayer, ksMultilayer_fresnel_nm: txMask's four channels weigh txDetailR, G, B and A, tiled multR .. multA
 //      times a metre over the ground (the model's x and z); the base times their sum, times magicMult.
+//  ksMultilayer_objsp: the same, each detail tiled over the mesh's UVs: multR .. multA are pairs (along u, along v).
 //  ksPerPixelMultiMap*: txMaps (red the sun's specular, green its exponent, blue the reflection, times the
 //      material's own); with useDetail 1, the base times txDetail, tiled detailUVMultiplier times.
 //  Any other with fresnelC or fresnelMaxLevel above 0: a reflection from fresnelC, rising with fresnelEXP to at most
-//      fresnelMaxLevel (or fresnelC, if more). ksMultilayer_fresnel_nm's ground reflects nothing in AC's picture.
+//      fresnelMaxLevel (or fresnelC, if more). ksMultilayer_fresnel_nm's ground reflects nothing in AC's picture:
+//      its numbers (and tarmacSpecularMultiplier) weigh the sun's specular by the view, in place of ksSpecular.
+//  ksTree: lit by the sun in the shade too.
+//  ksGrass: txVariation over the ground, its pair `scale` times a metre along x and z: the base times 1 + gain (it - 0.5).
 template <class TextureFor>
 render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, TextureFor&& texture_for) {
     render::MeshSurface s;
     s.casts_shadows = n.casts_shadows;
+    s.takes_shadows = mt.shader != "ksTree";
     s.lod_in = n.lod_in, s.lod_out = n.lod_out;
     const float base = std::clamp(mt.value("fresnelC", 0.0f), 0.0f, 1.0f), max = mt.value("fresnelMaxLevel", 0.0f);
     if ((base > 0 || max > 0) && mt.shader != "ksMultilayer_fresnel_nm") {
         s.fresnel_c = base;
         s.fresnel_max = std::max(base, max);
         s.fresnel_exp = std::max(mt.value("fresnelEXP", 5.0f), 0.0f);
+    }
+    if (mt.shader == "ksMultilayer_fresnel_nm") {
+        s.glare = true;
+        s.glare_c = std::max(mt.value("fresnelC", 0.0f), 0.0f), s.glare_tarmac = std::max(mt.value("tarmacSpecularMultiplier", 0.0f), 0.0f);
+        s.glare_exp = std::max(mt.value("fresnelEXP", 0.0f), 0.0f), s.glare_max = std::max(max, 0.0f);
     }
     auto slot = [&](const char* name) {
         const auto t = mt.textures.find(name);
@@ -62,7 +72,8 @@ render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, Te
         const float v = mt.value(key, 1.0f);
         return v > 0 ? v : 1.0f;
     };
-    if (mt.shader == "ksMultilayer" || mt.shader == "ksMultilayer_fresnel_nm") {
+    const bool at_uvs = mt.shader == "ksMultilayer_objsp";
+    if (mt.shader == "ksMultilayer" || mt.shader == "ksMultilayer_fresnel_nm" || at_uvs) {
         const int mask = slot("txMask");
         int detail[4];
         const char* slots[4] = {"txDetailR", "txDetailG", "txDetailB", "txDetailA"};
@@ -71,8 +82,23 @@ render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, Te
         for (int k = 0; k < 4; ++k) all = (detail[k] = slot(slots[k])) >= 0 && all;
         if (all) {
             s.mask = mask;
-            for (int k = 0; k < 4; ++k) s.detail[k] = detail[k], s.scale[k] = tiling(mults[k]);
+            for (int k = 0; k < 4; ++k) {
+                s.detail[k] = detail[k];
+                if (!at_uvs) s.scale[k] = tiling(mults[k]);
+                else if (const auto v = mt.values.find(mults[k]); v != mt.values.end()) {
+                    if (v->second[1] > 0) s.scale[k] = v->second[1];
+                    if (v->second[2] > 0) s.scale_v[k] = v->second[2];
+                }
+            }
+            s.at_uvs = at_uvs;
             s.gain = mt.value("magicMult", 1.0f);
+        }
+    } else if (mt.shader == "ksGrass") {
+        const auto scale = mt.values.find("scale");
+        if (const int shades = slot("txVariation"); shades >= 0 && scale != mt.values.end()) {
+            s.detail[0] = shades, s.variation = true;
+            s.scale[0] = scale->second[1], s.scale_v[0] = scale->second[2];
+            s.gain = mt.value("gain", 0.0f);
         }
     } else if (mt.shader.rfind("ksPerPixelMultiMap", 0) == 0) {
         s.maps = slot("txMaps");
@@ -197,6 +223,10 @@ scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std
         // 0.5, under its 0.5, and only its dark border band shows in AC).
         if (const float ref = mt.value("ksAlphaRef", 0.0f); ref > 0 && (p.flags & (scene::kAlphaBlend | scene::kAlphaTest)))
             p.flags |= scene::kAlphaTest, p.alpha_ref = ref;
+        // In AC an alpha-tested pixel covers about its alpha's share of the samples, and the faintest none: a card fainter
+        // than 1/8 (Monza 1966's tree_shadow, its threshold 0.001) only casts its shadow.
+        const float shadow_ref = p.alpha_ref;
+        if ((p.flags & scene::kAlphaTest) && !(p.flags & scene::kAlphaBlend) && p.alpha_ref >= 0) p.alpha_ref = std::max(p.alpha_ref, 0.125f);
         // The material's own weights (its shader's values: ksAmbient, ksDiffuse, ksSpecular, ksSpecularEXP and the
         // ksEmissive colour); a missing one takes the value in parentheses.
         p.material.valid = true;
@@ -207,7 +237,10 @@ scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std
             for (int k = 0; k < 3; ++k) p.material.emission[k] = e->second[size_t(k + 1)];
         mesh.primitives.push_back(p);
         model.meshes.push_back(std::move(mesh));
-        if (surfaces) surfaces->push_back(mesh_surface(mt, n, texture_for));
+        if (surfaces) {
+            surfaces->push_back(mesh_surface(mt, n, texture_for));
+            surfaces->back().shadow_ref = shadow_ref;
+        }
     }
     // A picture drawn only by alpha-tested meshes keeps its cover in its smaller mip levels (scene::Texture::alpha_test).
     // One that anything else draws or reads (a blended mesh, an opaque one's mask, a material's detail) is left alone.

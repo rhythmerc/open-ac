@@ -23,7 +23,7 @@ struct Kn5 {
         bool alpha_tested = false;
         u32 depth_mode = 0;
         std::map<std::string, std::array<float, 4>> values; // its shader's numbers by name (ksDiffuse, ...): the first
-                                                            // lane the number; a color's lanes in the rest
+                                                            // lane the number; a color's or a pair's lanes in the rest
         std::map<std::string, std::string> textures;        // slot (txDiffuse, txNormal, ...) -> a texture's name
         float value(const std::string& key, float otherwise) const {
             const auto it = values.find(key);

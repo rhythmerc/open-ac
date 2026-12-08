@@ -769,10 +769,12 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             if (target) {
                 const gr::Mat4 world_from_seated = scene.world_from_seated();
                 render::Views both;
+                render::Lighting lighting = scene.lighting();
+                lighting.fog_round = true;
                 for (int i = 0; i < 2; ++i) {
                     const gt3r::xr::Eye& eye = session->eye(i);
                     const gr::Mat4 eye_world = world_from_seated * eye.pose.matrix();
-                    both.view_proj[i] = eye.projection(scene.near_plane(), 5000.0f) * gr::inverse(eye_world);
+                    both.view_proj[i] = eye.projection(scene.near_plane(), render::kFarPlane) * gr::inverse(eye_world);
                     both.eye[i] = eye_world.transform_point({0, 0, 0});
                 }
                 both.count = 2;
@@ -784,11 +786,11 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 const Uint64 t0 = SDL_GetTicksNS();
                 SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
                 render::ForwardRenderer::Stats stats;
-                fr.draw_shadows(cmd, scene.items(), both, scene.lighting(), &stats); // once for both eyes, whichever way they are drawn
-                fr.draw_reflection(cmd, scene.items(), both, scene.lighting(), &stats);
+                fr.draw_shadows(cmd, scene.items(), both, lighting, &stats); // once for both eyes, whichever way they are drawn
+                fr.draw_reflection(cmd, scene.items(), both, lighting, &stats);
                 std::optional<render::Mirror> mirror = scene.mirror();
                 if (mirror && mirror_temporal && temporal && temporal->mirrors) mirror->temporal = &*mirror_temporal;
-                fr.draw_mirror(cmd, scene.items(), mirror ? &*mirror : nullptr, both, scene.lighting(), &stats);
+                fr.draw_mirror(cmd, scene.items(), mirror ? &*mirror : nullptr, both, lighting, &stats);
                 for (int pass_eye = 0; pass_eye < (views == 2 ? 1 : 2); ++pass_eye) {
                     SDL_GPUColorTargetInfo ct{};
                     ct.texture = msaa ? color_ms : drawn_into;
@@ -820,7 +822,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                         this_pass.eye[0] = both.eye[pass_eye];
                         this_pass.count = 1;
                     }
-                    fr.draw(cmd, pass, scene.items(), this_pass, scene.lighting(), &stats);
+                    fr.draw(cmd, pass, scene.items(), this_pass, lighting, &stats);
                     SDL_EndGPURenderPass(pass);
                 }
                 // Space warp: the frame's motion and depth (depth 1 at the near plane, 0 infinitely far). A camera cut's

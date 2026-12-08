@@ -33,10 +33,10 @@ std::optional<TrackLayout> track_layout(const std::string& root, const std::stri
 
 // The direction towards the sun (world, unit, +Y up) at the race's `sun_angle` (race.ini [LIGHTING] SUN_ANGLE: degrees,
 // 16 an hour, 0 at 13:00, held within -80 .. 80) on a layout with this data/lighting.ini: [LIGHTING] SUN_PITCH_ANGLE
-// (how far the 13:00 sun leans from overhead, degrees) towards SUN_HEADING_ANGLE (degrees). None without the file or
-// the keys. docs/formats/assetto_corsa.md "Tracks".
-std::optional<std::array<float, 3>> sun_direction(std::string_view lighting_ini, float sun_angle);
-std::optional<std::array<float, 3>> track_sun(const TrackLayout& layout, float sun_angle);
+// (how far the 13:00 sun leans from overhead, degrees) towards SUN_HEADING_ANGLE (degrees); without the file or
+// a key, 45 and 0, as AC has it. docs/formats/assetto_corsa.md "Tracks".
+std::array<float, 3> sun_direction(std::string_view lighting_ini, float sun_angle);
+std::array<float, 3> track_sun(const TrackLayout& layout, float sun_angle);
 // SUN_ANGLE for a time of day (hours since midnight).
 inline float sun_angle_at(float hours) { return 16.0f * (hours - 13.0f); }
 

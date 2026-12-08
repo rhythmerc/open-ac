@@ -28,6 +28,7 @@
 //                                                  --glide: carried along that line at this speed;
 //            [--follow <km/h>]                           --follow: driven along it by itself, at up to this speed)
 //            [--cam x,y,z --look x,y,z]                  a track and a car (scene_view.h)
+//            [--sweep <views.txt> --shot <folder>]       a picture from each of the cameras listed (tools/ac-sweep.py)
 //            [--throttle 0..1 --steer -1..1]             inputs held (for checks)
 //            [--report <seconds>] [--frame-rate <hz>]    drive that long without a window, printing the car's state
 //                                                        (in frames of 1/hz s, as a screen or headset would)
@@ -418,6 +419,7 @@ int main(int argc, char** argv) {
         else if (a == "--frame-rate" && i + 1 < argc) scene.frame_rate = std::atof(argv[++i]);
         else if (a == "--cam" && i + 1 < argc) scene.camera = vec3(argv[++i]);
         else if (a == "--look" && i + 1 < argc) scene.look_at = vec3(argv[++i]);
+        else if (a == "--sweep" && i + 1 < argc) scene.sweep = argv[++i];
         else if (a == "--views" && i + 1 < argc) headset.views = std::atoi(argv[++i]);
         else if (a == "--msaa" && i + 1 < argc) scene.msaa = headset.msaa = std::atoi(argv[++i]);
         else if (a == "--size" && i + 1 < argc) sized = std::sscanf(argv[++i], "%dx%d", &scene.width, &scene.height) == 2;

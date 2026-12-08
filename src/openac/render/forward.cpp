@@ -61,6 +61,8 @@ struct FragmentUniforms {
     float maps[4];
     float sky_sun[4];
     float sky_ambient[4];
+    float scale_v[4];
+    float glare[4];
 };
 
 struct SkyVertexUniforms {
@@ -933,7 +935,8 @@ void ForwardRenderer::draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::ve
                         const SDL_GPUTextureSamplerBinding tb{t ? t->texture : ctx_.white_texture(),
                                                               ctx_.sampler(t && t->clamp_u, t && t->clamp_v, t && t->no_mips)};
                         SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
-                        const float ref[4] = {p.alpha_ref >= 0 ? p.alpha_ref : 0.5f, 0, 0, 0};
+                        const float own = surface && surface->shadow_ref >= 0 ? surface->shadow_ref : p.alpha_ref;
+                        const float ref[4] = {own >= 0 ? own : 0.5f, 0, 0, 0};
                         SDL_PushGPUFragmentUniformData(cmd, 0, ref, sizeof(ref));
                     }
                     SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, mesh.index_offset + p.first_index, mesh.vertex_offset, 0);
@@ -1410,11 +1413,11 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.target[1] = blend ? 1.0f : 0.0f;
         fu.target[2] = (into == MirrorPicture ? mirror_coverage_ : !cube && target_.samples != SDL_GPU_SAMPLECOUNT_1) ? 1.0f : 0.0f;
         fu.target[3] = light.linear ? 1.0f : 0.0f;
-        fu.layers[0] = !surface ? 0.0f : surface->mask >= 0 ? 2.0f : 1.0f;
+        fu.layers[0] = !surface ? 0.0f : surface->variation ? 4.0f : surface->mask < 0 ? 1.0f : surface->at_uvs ? 3.0f : 2.0f;
         fu.layers[1] = surface ? surface->gain : 1.0f;
         fu.layers[2] = m.valid && m.diffuse[0] <= 0 && m.ambient[0] > 0 ? 1.0f : 0.0f;
         fu.layers[3] = !cube && reflection_ready() ? 1.0f : 0.0f;
-        for (int k = 0; k < 4; ++k) fu.scale[k] = surface ? surface->scale[k] : 1.0f;
+        for (int k = 0; k < 4; ++k) fu.scale[k] = surface ? surface->scale[k] : 1.0f, fu.scale_v[k] = surface ? surface->scale_v[k] : 1.0f;
         fu.sun_color[0] = light.sun_color.x, fu.sun_color[1] = light.sun_color.y, fu.sun_color[2] = light.sun_color.z;
         const Lighting::Sky& sky = light.sky;
         fu.horizon[0] = sky.horizon.x, fu.horizon[1] = sky.horizon.y, fu.horizon[2] = sky.horizon.z;
@@ -1423,8 +1426,15 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.sky_sun[0] = sky.sun.x, fu.sky_sun[1] = sky.sun.y, fu.sky_sun[2] = sky.sun.z;
         fu.sky_ambient[0] = sky.ambient.x, fu.sky_ambient[1] = sky.ambient.y, fu.sky_ambient[2] = sky.ambient.z;
         fu.sky_ambient[3] = sky.fog;
+        fu.sky_sun[3] = own && !own->takes_shadows ? 1.0f : 0.0f;
+        if (own && own->glare) {
+            fu.material[2] = 0;
+            fu.glare[0] = own->glare_c, fu.glare[1] = own->glare_exp, fu.glare[2] = own->glare_max, fu.glare[3] = own->glare_tarmac;
+        }
+        fu.material[2] *= light.highlight;
+        for (int k : {0, 2, 3}) fu.glare[k] *= light.highlight;
         fu.overhead[3] = std::max(light.fog_distance, 1.0f);
-        fu.fog[0] = light.fog.x, fu.fog[1] = light.fog.y, fu.fog[2] = light.fog.z;
+        fu.fog[0] = light.fog.x, fu.fog[1] = light.fog.y, fu.fog[2] = light.fog.z, fu.fog[3] = light.fog_round ? 1.0f : 0.0f;
         fu.maps[0] = maps ? 1.0f : 0.0f;
         fu.maps[1] = !mirror ? 0.0f : mirror->model ? 2.0f : 1.0f;
         fu.maps[2] = float(mirror_layer);

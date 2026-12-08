@@ -244,6 +244,28 @@ TEST(ac_pictures) {
     CHECK(la.width == 2 && la.height == 1 && la.rgba[0] == 0x11D3D3D3u && la.rgba[1] == 0xFF000000u);
 }
 
+TEST(ac_material_pairs) {
+    // A number, then its 2, 3 and 4 lanes: a pair (a detail's tiling along u and v) is in the 2, a colour in the 3 or 4.
+    Out o;
+    o.raw({'s', 'c', '6', '9', '6', '9'});
+    o.u32_(6), o.u32_(0), o.u32_(0);
+    o.u32_(1), o.str("wall"), o.str("ksMultilayer_objsp"), o.u8_(0), o.u8_(0), o.u32_(0);
+    o.u32_(3);
+    const auto lanes = [&](const char* name, std::array<float, 10> v) {
+        o.str(name);
+        for (float f : v) o.f32(f);
+    };
+    lanes("multR", {0, 15, 80, 0, 0, 0, 0, 0, 0, 0});
+    lanes("three", {0, 9, 9, 1, 2, 3, 0, 0, 0, 0});
+    lanes("four", {0, 9, 9, 1, 2, 3, 4, 5, 6, 7});
+    o.u32_(0);
+    transform_node(o, "track", 0, 0, 0, 0);
+    const ac::Kn5 m = ac::Kn5::parse(o.b);
+    const auto& v = m.materials[0].values;
+    CHECK(v.at("multR")[0] == 0 && v.at("multR")[1] == 15 && v.at("multR")[2] == 80 && v.at("multR")[3] == 0);
+    CHECK(v.at("three")[1] == 1 && v.at("three")[3] == 3 && v.at("four")[1] == 4 && v.at("four")[3] == 6);
+}
+
 TEST(ac_track_places_alone) {
     // A track: its places under moved nodes, after pictures, materials and meshes to pass over.
     Out o;
@@ -448,21 +470,41 @@ TEST(ac_model_surfaces) {
     CHECK(g.casts_shadows && name(g.mask) == "mask.dds" && name(g.detail[0]) == "r.dds" && name(g.detail[3]) == "a.dds");
     // multA 0: taken as 1.
     CHECK(g.scale[0] == 0.5f && g.scale[1] == 0.2f && g.scale[2] == 1 && g.scale[3] == 1 && g.gain == 1.2f);
-    // The ground's fresnel numbers: no reflection.
-    CHECK(g.fresnel_max == 0 && g.maps < 0);
+    // The ground's fresnel numbers: no reflection, the sun's specular by the view.
+    CHECK(g.fresnel_max == 0 && g.maps < 0 && g.glare && !surfaces[1].glare);
+    CHECK(g.takes_shadows);
     CHECK(surfaces[1].layered() && surfaces[1].mask < 0 && name(surfaces[1].detail[0]) == "detail.dds" && surfaces[1].scale[0] == 6);
     CHECK(name(surfaces[1].maps) == "maps.dds" && surfaces[1].fresnel_c == 0.1f && surfaces[1].fresnel_max == 0.5f);
     CHECK(!surfaces[2].layered() && !surfaces[2].casts_shadows && surfaces[2].maps < 0);
-    // Alpha tested at its ksAlphaRef.
+    // Alpha tested at its ksAlphaRef, drawn from 1/8 up; its shadow at the threshold itself.
     const gt3r::scene::Primitive& p = s.meshes[2].primitives[0];
-    CHECK((p.flags & gt3r::scene::kAlphaTest) && p.alpha_ref == 0.075f);
+    CHECK((p.flags & gt3r::scene::kAlphaTest) && p.alpha_ref == 0.125f && surfaces[2].shadow_ref == 0.075f);
+    // A building's or a far hill's: the details over its UVs, its multipliers pairs (along u, along v); 0 taken as 1.
+    ac::Kn5 wall = m;
+    wall.materials[0].shader = "ksMultilayer_objsp";
+    wall.materials[0].values["multR"] = {0, 15, 80, 0};
+    wall.materials[0].values["multG"] = {1.5f, 0, 4, 0};
+    std::vector<render::MeshSurface> walls;
+    ac::kn5_model(wall, {}, notes, &walls);
+    CHECK(walls[0].at_uvs && walls[0].mask >= 0 && walls[0].layered() && !g.at_uvs);
+    CHECK(walls[0].scale[0] == 15 && walls[0].scale_v[0] == 80 && walls[0].scale[1] == 1 && walls[0].scale_v[1] == 4);
+    // Grass: its shades over the ground; trees take no shadows.
+    ac::Kn5 green = m;
+    green.materials[0].shader = "ksGrass";
+    green.materials[0].values = {{"scale", {0, 0.005f, 0.01f, 0}}, {"gain", value(0.75f)}};
+    green.materials[0].textures = {{"txDiffuse", "base.dds"}, {"txVariation", "r.dds"}};
+    green.materials[1].shader = "ksTree";
+    std::vector<render::MeshSurface> plants;
+    ac::kn5_model(green, {}, notes, &plants);
+    CHECK(plants[0].variation && plants[0].layered() && plants[0].mask < 0 && plants[0].gain == 0.75f);
+    CHECK(plants[0].scale[0] == 0.005f && plants[0].scale_v[0] == 0.01f && plants[0].takes_shadows && !plants[1].takes_shadows);
     // Not asked for: the base pictures alone.
     CHECK(ac::kn5_model(m, {}, notes).textures.size() == 2);
 }
 
 TEST(ac_track_sun) {
-    auto near = [](const std::optional<std::array<float, 3>>& v, float x, float y, float z) {
-        return v && std::fabs((*v)[0] - x) < 1e-4f && std::fabs((*v)[1] - y) < 1e-4f && std::fabs((*v)[2] - z) < 1e-4f;
+    auto near = [](const std::array<float, 3>& v, float x, float y, float z) {
+        return std::fabs(v[0] - x) < 1e-4f && std::fabs(v[1] - y) < 1e-4f && std::fabs(v[2] - z) < 1e-4f;
     };
     const char* ini = "[LIGHTING]\nSUN_PITCH_ANGLE=30\nSUN_HEADING_ANGLE=90\n";
     // 13:00: leaned 30 degrees from overhead towards the heading (+X).
@@ -473,7 +515,10 @@ TEST(ac_track_sun) {
     CHECK(near(ac::sun_direction(ini, 120), 0.5f, c80 * c30, s80 * c30));
     CHECK(near(ac::sun_direction(ini, -80), 0.5f, c80 * c30, -s80 * c30));
     CHECK(ac::sun_angle_at(10) == -48 && ac::sun_angle_at(18) == 80);
-    CHECK(!ac::sun_direction("[LIGHTING]\nSUN_PITCH_ANGLE=35\n", 0));
+    // A track without the file (or a key): 45 degrees towards +Z, as AC has it.
+    const float r = std::sqrt(0.5f), c16 = std::cos(16 * 3.14159265f / 180), s16 = std::sin(16 * 3.14159265f / 180);
+    CHECK(near(ac::sun_direction("", 0), 0, r, r) && near(ac::sun_direction("", -16), s16 * r, c16 * r, r));
+    CHECK(near(ac::sun_direction("[LIGHTING]\nSUN_PITCH_ANGLE=30\n", 0), 0, c30, 0.5f));
 }
 
 TEST(ac_ai_line) {

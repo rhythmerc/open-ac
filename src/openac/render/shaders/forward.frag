@@ -2,11 +2,11 @@
 #extension GL_GOOGLE_include_directive : require
 // The forward renderer's fragment shader (render/forward.h). The texture times the vertex colour (and times its
 // material's detail pictures, render/surface.h), lit by one sun (diffuse and Blinn-Phong specular, both dimmed by its
-// shadow maps) and an ambient light (times the sky the vertex sees), weighted by the material's own numbers, plus its
+// shadow maps) and an ambient light (times the sky the vertex sees; all of it on what faces up, half on what faces down), weighted by the material's own numbers, plus its
 // emission (the picture's own colour times it: a lit dial shows its markings); a material with a
 // fresnel reflection (render/surface.h) adds what is around it mirrored about its normal (the reflection map, a cube
 // of the track drawn around the car; before it is drawn, the sky: sky.glsl), more of it the more glancing the view;
-// then the fog towards the fog's colour with the distance. An opaque mesh writes alpha 1 (or maps.w): its picture's alpha is a
+// then the fog towards the fog's colour with the depth. An opaque mesh writes alpha 1 (or maps.w): its picture's alpha is a
 // mask for other uses (a car's paint keeps its reflection weight there). Lit in display space, as AC draws without its
 // post-processing: the pictures' values as stored, the result written as it is (raised to the power 2.2 for a target
 // that encodes sRGB itself, which takes it back); or in linear light (the pictures decoded, the result encoded for the
@@ -43,15 +43,15 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                    // alpha is a mask); z: 1 when the target has several samples and an alpha-tested mesh's alpha is its
                    // pixels' cover; w: 1 when lit in linear light (the picture decoded)
     vec4 layers;   // x: 0 the texture alone, 1 times detail r at the UVs times scale.x, 2 times the four details weighed by
-                   // the mask, each at the model's x and z (metres) times its scale, their alpha the specular's weight;
-                   // y: gain; z: 1 when the material is lit by the ambient light alone (ksDiffuse 0: a display's
+                   // the mask, each at the model's x and z (metres) times its scale, their alpha times the texture's and the gain the specular's weight,
+                   // 3 the same with each at the UVs times its scale and scale_v, 4 times 1 + gain (detail r - 0.5) at
+                   // the model's x and z times scale.x and scale_v.x; y: gain; z: 1 when the material is lit by the ambient light alone (ksDiffuse 0: a display's
                    // backlit picture), which its model's shade does not dim; w: 1 when the reflection map is drawn
     vec4 scale;    // the details' multipliers (r, g, b, a)
     vec4 sun_color; // rgb: the sun's colour (times sun.w); w: added to the pictures' mip level (0; below: sharper)
-    vec4 horizon;  // rgb: the sky's colour at the horizon (display space); w: the fog's share at its full distance
-                   // (0: none)
+    vec4 horizon;  // rgb: the sky's colour at the horizon (display space); w: the most of the fog's share (0: none)
     vec4 overhead; // rgb: the sky's colour straight up (display space); w: the fog's distance, metres
-    vec4 fog;      // rgb: the fog's colour
+    vec4 fog;      // rgb: the fog's colour; w: 1 when it thickens with the distance, 0 with the depth along the view
     vec4 fresnel;  // the reflection's share: x + (1 - x) (1 - n.v)^y, at most z (z 0: none); w: 1 when the picture's
                    // alpha weighs it (an opaque mesh's mask), 0 nothing
     vec4 maps;     // x: 1 when u_mask holds the material's txMaps at the UVs: red times the specular, green times its
@@ -60,8 +60,10 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                    // layer (< 0: the eye drawn's); w: the alpha an opaque mesh writes (1; for
                    // render/temporal.h a moving item's 0; in a mirror's
                    // picture, alpha-tested meshes' too, the depth with 2, a moving item's -1)
-    vec4 sky_sun;     // rgb: the sun's colour in the sky (display space)
+    vec4 sky_sun;     // rgb: the sun's colour in the sky (display space); w: 1 when the mesh takes no shadows
     vec4 sky_ambient; // rgb: the ambient light's in the sky (display space); w: the share of the sky the fog hides
+    vec4 scale_v;     // layers.x 3: the details' multipliers along v
+    vec4 glare;       // the specular's weight by the view, added to material.z: x + w (1 - n.v)^y, at most z (z 0: none)
 };
 
 layout(set = 3, binding = 1) uniform ShadowUniforms {
@@ -175,13 +177,19 @@ void main() {
         const mediump vec3 m = texture(u_mask, v_uv).rgb;
         shine = m.r, exponent = max(material.w * m.g, 1.0), mirror = m.b;
     }
-    if (layers.x > 1.5) {
+    if (layers.x > 3.5) {
+        c.rgb *= 1.0 + layers.y * (texture(u_detail_r, v_model.xz * vec2(scale.x, scale_v.x), sun_color.w).rgb - 0.5);
+    } else if (layers.x > 1.5) {
         const mediump vec4 w = texture(u_mask, v_uv);
-        const vec2 at = v_model.xz;
-        const mediump vec4 d = w.r * texture(u_detail_r, at * scale.x, sun_color.w) + w.g * texture(u_detail_g, at * scale.y, sun_color.w) +
-                       w.b * texture(u_detail_b, at * scale.z, sun_color.w) + w.a * texture(u_detail_a, at * scale.w, sun_color.w);
+        const bool at_uvs = layers.x > 2.5;
+        const vec2 at = at_uvs ? v_uv : v_model.xz;
+        const vec4 along = at.x * scale, across = at.y * (at_uvs ? scale_v : scale);
+        const mediump vec4 d = w.r * texture(u_detail_r, vec2(along.x, across.x), sun_color.w) +
+                       w.g * texture(u_detail_g, vec2(along.y, across.y), sun_color.w) +
+                       w.b * texture(u_detail_b, vec2(along.z, across.z), sun_color.w) +
+                       w.a * texture(u_detail_a, vec2(along.w, across.w), sun_color.w);
         c.rgb *= d.rgb * layers.y;
-        shine = d.a; // the details' alpha
+        shine = d.a * c.a * layers.y; // (c.a: the base's)
     } else if (layers.x > 0.5) {
         // The base's alpha keeps the base where it is 1 and shows the detail where it is 0; there the specular takes
         // the detail's alpha (1 where the base's alpha is 1).
@@ -196,10 +204,20 @@ void main() {
     mediump float lambert = max(dot(n, sun.xyz), 0.0);
     mediump vec3 h = normalize(sun.xyz + v);
     mediump float spec = lambert > 0.0 ? pow(max(dot(n, h), 0.0), exponent) : 0.0;
-    mediump float sunlit = lambert > 0.0 ? sunlight(n, lambert) * sun.w : 0.0;
+    mediump float sunlit = lambert > 0.0 ? (sky_sun.w > 0.5 ? 1.0 : sunlight(n, lambert)) * sun.w : 0.0;
     const mediump vec3 sun_light = sun_color.rgb * sunlit;
-    mediump vec3 lit = base * (ambient.rgb * (material.x * ambient_seen) + sun_light * (material.y * lambert) + emission.rgb) +
-               sun_light * (material.z * shine * spec);
+    mediump float specular = material.z;
+    if (glare.z > 0.0) specular += min(glare.x + glare.w * pow(max(1.0 - max(dot(n, v), 0.0), 1e-3), glare.y), glare.z);
+    // AC's ambient light by the normal's height, in display space (in linear light the same share of what is shown).
+    mediump float from_above = 0.75 + 0.25 * n.y;
+    if (target.w > 0.5) from_above = pow(from_above, 2.2);
+    mediump vec3 lit = base * (ambient.rgb * (material.x * ambient_seen * from_above) + sun_light * (material.y * lambert) + emission.rgb);
+    // The sun's specular: AC's weights are of display space, so it is added there (and back) in linear light too, or a
+    // small weight would turn what is dark grey and burn a road towards the sun white.
+    const mediump vec3 highlight = sun_light * (specular * shine * spec);
+    if (target.w < 0.5) lit += highlight;
+    else if (max(highlight.r, max(highlight.g, highlight.b)) > 1.0 / 512.0)
+        lit = pow(pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2)) + highlight, vec3(2.2));
     if (fresnel.z > 0.0) {
         const mediump float glance = 1.0 - max(dot(n, v), 0.0);
         mediump float share = min(fresnel.x + (1.0 - fresnel.x) * pow(glance, fresnel.y), fresnel.z);
@@ -225,7 +243,19 @@ void main() {
         else
             lit += share * seen;
     }
-    if (horizon.w > 0.0) lit = mix(lit, fog.rgb, horizon.w * (1.0 - exp(-length(v_to_eye) / overhead.w)));
+    if (horizon.w > 0.0) {
+        // tanh(4 z / the fog's distance), z in full precision, held where half precision's exp would overflow.
+        const mediump float x = min(8.0 * (fog.w > 0.5 ? length(v_to_eye) : 1.0 / gl_FragCoord.w) / overhead.w, 10.0);
+        const mediump float share = horizon.w * (1.0 - 2.0 / (exp(x) + 1.0));
+        // AC's share is of display space: in linear light mixed there too (its power taken as 2, for speed), or the haze
+        // would lift what is dark far more than AC's.
+        if (target.w > 0.5) {
+            const mediump vec3 shown = mix(sqrt(max(lit, vec3(0.0))), sqrt(max(fog.rgb, vec3(0.0))), share);
+            lit = shown * shown;
+        } else {
+            lit = mix(lit, fog.rgb, share);
+        }
+    }
     if (target.x != 1.0) lit = pow(max(lit, vec3(0.0)), vec3(target.x));
 #ifdef CUTOUT
     o_color = vec4(lit, target.y > 0.5 ? c.a : maps.w > 1.5 ? gl_FragCoord.z : maps.w < 0.0 ? maps.w : cover);

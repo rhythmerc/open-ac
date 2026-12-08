@@ -149,12 +149,14 @@ Kn5 Kn5::parse(ByteSpan file, bool pictures) {
             const std::string key = r.str();
             std::array<float, 4> lanes{};
             lanes[0] = r.f32();
-            // Then the value as 2, 3 and 4 lanes (a color is in its 3 or 4): kept as the 3, or the 4 when they are not 0.
+            // Then the value as 2, 3 and 4 lanes (a colour is in its 3 or 4, a pair in its 2): those that are not 0 kept,
+            // the 4 first, then the 3.
             float v2[2], v3[3], v4[4];
             for (float& f : v2) f = r.f32();
             for (float& f : v3) f = r.f32();
             for (float& f : v4) f = r.f32();
-            lanes[1] = v3[0], lanes[2] = v3[1], lanes[3] = v3[2];
+            lanes[1] = v2[0], lanes[2] = v2[1];
+            if (v3[0] != 0 || v3[1] != 0 || v3[2] != 0) lanes[1] = v3[0], lanes[2] = v3[1], lanes[3] = v3[2];
             if (v4[0] != 0 || v4[1] != 0 || v4[2] != 0) lanes[1] = v4[0], lanes[2] = v4[1], lanes[3] = v4[2];
             mt.values[key] = lanes;
         }

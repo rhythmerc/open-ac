@@ -765,7 +765,10 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
 
     d->light_.sun_strength = 2.2f;
     d->light_.ambient = {0.55f, 0.62f, 0.72f};
-    if (const auto sun = layout ? ac::track_sun(*layout, opt.sun_angle) : std::nullopt) d->light_.sun = {(*sun)[0], (*sun)[1], (*sun)[2]};
+    if (layout) {
+        const auto sun = ac::track_sun(*layout, opt.sun_angle);
+        d->light_.sun = {sun[0], sun[1], sun[2]};
+    }
     if (!opt.weather.empty() && !opt.track.empty()) {
         std::filesystem::path track = std::filesystem::path(opt.track).lexically_normal();
         if (track.filename().empty()) track = track.parent_path();
@@ -798,6 +801,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
         render::Lighting& lt = d->light_;
         auto decode = [](gr::Vec3 c) { return gr::Vec3{std::pow(c.x, 2.2f), std::pow(c.y, 2.2f), std::pow(c.z, 2.2f)}; };
         lt.linear = true;
+        lt.highlight /= kSun; // the highlights are added in display space, by AC's own sun
         lt.sun_strength *= kSun, lt.ambient = lt.ambient * kAmbient;
         lt.fog = decode(lt.fog);
     }

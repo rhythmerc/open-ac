@@ -290,6 +290,9 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     env = desktop_env()
     found = sorted(glob.glob(os.path.join(a.out, "ac.*")))
+    if not a.ours_only and os.path.exists(os.path.join(a.ac, "dwrite.dll")):
+        # AC would not be vanilla, and this writes the player's race.ini and closes everything in AC's prefix.
+        sys.exit("Custom Shaders Patch is installed: use tools/ac-sweep.py, which runs a vanilla copy of its own")
     ac_shot = found[0] if a.ours_only and found else capture(a, env)
     ours = render(a, env)
     compose(ac_shot, ours, os.path.join(a.out, "compare.png"))

@@ -44,6 +44,10 @@ namespace openac::render {
 
 namespace gr = gt3r::render;
 
+// The views' far plane, metres: beyond anything a track draws (Eiger Nordwand's mountains stand past 5 km), in a window and
+// a headset alike. Depth is reversed, in floats: a farther plane costs no precision.
+inline constexpr float kFarPlane = 100000.0f;
+
 // The views a pass draws: one, or a headset's two eyes in a multiview pass.
 struct Views {
     gr::Mat4 view_proj[2]; // world -> clip
@@ -56,6 +60,7 @@ struct Lighting {
     gr::Vec3 sun{0.35f, 0.85f, 0.4f}; // towards the sun (normalized on use)
     float sun_strength = 1.0f;
     gr::Vec3 sun_color{1, 1, 1};       // times sun_strength
+    float highlight = 1;               // the sun's specular, times this (linear: added in display space)
     gr::Vec3 ambient{0.45f, 0.5f, 0.55f};
     // The sky's colours in display space, as the weather gives them (shaders/sky.glsl): at the horizon, straight up,
     // the sun's (its glow) and the ambient light's (what the fog takes the sky towards); the share of the sky the fog
@@ -69,7 +74,11 @@ struct Lighting {
         float cloud_cover = 0, cloud_cutoff = 0, cloud_color = 0;
     } sky;
     gr::Vec3 fog{0.6f, 0.7f, 0.85f};
-    float fog_blend = 0, fog_distance = 1; // the fog's share towards fog_distance metres away and beyond (0: none)
+    // The fog's share z metres away: fog_blend tanh(4 z / fog_distance) (fog_blend 0: none).
+    float fog_blend = 0, fog_distance = 1;
+    // z is the depth along the view, as AC has it; or the distance from the eye (a headset: the fog stays as it is as
+    // the head turns).
+    bool fog_round = false;
     // Lit in linear light: the pictures decoded first (to the power 2.2), the result encoded for the target, the
     // colours above taken as linear. Else in display space (the pictures' values as stored, the result as it is).
     bool linear = false;

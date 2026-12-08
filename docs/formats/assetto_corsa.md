@@ -123,6 +123,9 @@ shader (`system/shaders/html/<shader>/<shader>.html`) that lists its numbers and
 picture's own colour times it, added to the lit colour (our reading: a cabin's dial faces, ambient and diffuse 0 and
 emissive 3.5 on the BMW M4, are its picture's markings lit; a flat colour would draw them blank).
 
+**Ambient light.** ✔ It falls with the normal's height: times 0.75 + 0.25 n.y (all on what faces up, three quarters on a
+wall, half on what faces down), in display space, the same for the six shaders measured.
+
 **Light.** ✔ AC with its post-processing off (`video.ini` `[POST_PROCESS]` `ENABLED=0`, the install's own setting)
 lights in display space: a picture's values as stored, times the light (the weather's, see "Weather"), written out as
 they come. Checked on the Nordschleife's grid at 10:00 with `3_clear` from the X-Bow's seat, every reflection left
@@ -158,10 +161,11 @@ guardrail and Magione's pit wall, come out near white in ours and grey in AC's p
   (`fresnelC` + (1 - `fresnelC`) (1 - n.v)^`fresnelEXP`, at most `fresnelMaxLevel`; the Nordschleife's `asph shad`:
   0, 6, 1.5) times the details' alpha, the road comes out about 50 levels brighter and bluer. AC's picture is the same
   with its reflection map drawn every frame (`video.ini` `[CUBEMAP]` `FACES_PER_FRAME` 6) as with the install's 0.
-- ❓ The farthest stretch of road checked is brighter in AC's picture than ours (8 levels of red and none of blue on
-  the Nordschleife; 16 of red and 12 of blue on Magione): perhaps the sun's glare on the tarmac, with
-  `tarmacSpecularMultiplier` (1.5 on `asph shad`) its weight. `tarmacSpecularMultiplier` and `txDetailNM` are not
-  used yet.
+- ✔ `_fresnel_nm`'s numbers weigh the sun's specular by the view, in place of `ksSpecular` (which changes nothing: 0 or
+  0.08, the same picture): min(`fresnelC` + `tarmacSpecularMultiplier` (1 - n.v)^`fresnelEXP`, `fresnelMaxLevel`),
+  with `ksSpecularEXP` its exponent. Measured in vanilla AC on flat lanes of our own (`tools/make-test-track.py`'s
+  track with a lane a material), one number changed at a time, n.v 0.03 to 0.6. This is the glare of a road towards
+  a low sun. `txDetailNM` is not used yet.
 - ✔ The ground's base pictures are nearly white: the grass's mean colour 239, 241, 227, the sand and grass's 224, 221,
   213 (the asphalt's and the curbs' are full pictures: grey 117, red and white). Drawn alone, the ground shows white.
 - ✔ The mask's four channels add up to 1 over the UVs the meshes use (93 to 100 % of the points sampled on each of the
@@ -170,12 +174,14 @@ guardrail and Magione's pit wall, come out near white in ours and grey in AC's p
 - ✔ These meshes' UVs run 0.003 to 0.16 units a metre (the asphalt 0.025, a large ground plane 0.003), and `multR` ..
   `multA` are 0.2 to 6. As UV multipliers the details would repeat every 50 m (the asphalt's grain) to 666 m; as
   multipliers of the position in metres, every 0.17 to 5 m.
-- ❓ Drawn so: the base times the details weighed by the mask (the mask at the mesh's UVs; each detail at the model's
-  x and z in metres times its multiplier), times `magicMult` (1.2 on the asphalt, which the detail darkens). The
-  weighed details' alpha weighs the sun's specular. A multiplier of 0 (`multA` on four materials, where the alpha
-  channel weighs little) is taken as 1.
-- ❓ `ksMultilayer_objsp`: the one material checked (walls) has all four multipliers 0 and a full base picture; drawn as
-  its base alone.
+- Drawn so: the base times the details weighed by the mask (the mask at the mesh's UVs; each detail at the model's
+  x and z in metres times its multiplier), times `magicMult` (1.2 on the asphalt, which the detail darkens). ✔ The
+  sun's specular is weighed by the details' alpha times the base's alpha times `magicMult` (the lanes: half an alpha,
+  half the light; `magicMult` 2, twice). A multiplier of 0 (`multA` on four materials, where the alpha channel weighs
+  little) is taken as 1 (❓).
+- ✔ `ksMultilayer_objsp` (walls, far hills, Monza 1966's oval) is the same, with each detail at the mesh's UVs times a
+  pair: `multR` .. `multA` hold the number 0 and their tiling along u and v in the value's 2-lane form (15, 80).
+  Drawn as its base alone, such a mesh is white: Eiger Nordwand's far ground, and the oval.
 
 **`ksPerPixelMultiMap`** (and `_NMDetail`, `_damage_dirt`, `_AT` ...): slots `txDiffuse`, `txNormal`, `txMaps`, `txDetail`
 (`_NMDetail`: and `txNormalDetail`); numbers `fresnelC`, `fresnelEXP`, `fresnelMaxLevel`, `isAdditive`, `useDetail`,
@@ -193,9 +199,14 @@ guardrail and Magione's pit wall, come out near white in ours and grey in AC's p
   soft sheen, as in AC's picture; with the specular whole it shows a white glare AC's picture does not have.
 
 **`ksGrass`** (the blades over the ground): slots `txDiffuse`, `txVariation`; numbers `scale`, `gain`, `boh`; alpha
-tested. Drawn as its base, cut out by its alpha. ✔ On Magione: strips about 0.9 m wide and 0.14 m tall leaning 50 to 60
+tested. ✔ Drawn as its base times 1 + `gain` (v - 0.5), v the `txVariation` colour at the world's x and z in metres
+times the pair `scale` (in the 2-lane form: 0.005, 0.005); measured with four greys and three gains, within 1 %.
+✔ On Magione: strips about 0.9 m wide and 0.14 m tall leaning 50 to 60
 degrees, each a pair of triangles facing each way with the same normals, pointing straight up (1,127,278 triangles in
 77 meshes, drawn to 90 m); seen from either side, a strip is lit as the ground under it.
+
+**`ksTree`**: ✔ the sun lights it whatever stands between (cards in the shade of a wall are as bright as in the sun;
+`ksPerPixelAT` and `ksGrass` ones go dark), by its normals as any other material.
 
 **Faces.** A triangle is seen from its front only: its corners counter-clockwise as seen. A surface meant to be seen
 from both sides is two triangles in the same place, one facing each way. ✔ On Magione: nearly every grass and tree
@@ -226,6 +237,11 @@ depth. No mesh of the stock Abarth, Magione, Imola or Drift sits under a mirrore
   `ksPerPixelMultiMap_AT`, 0.075) has 91 % of its picture's alpha between 0.1 and 0.5 and none above: it stands in
   AC's picture, and cut at 0.5 it would not be there. Of the stock content's 1,658 alpha-tested materials, 1,441 have
   0, taken as 0.5 (❓), and 216 another value.
+- ✔ In vanilla AC (MSAA 4x) what is seen of an alpha-tested `ksPerPixelAT` mesh does not depend on `ksAlphaRef` (0,
+  0.001 and 0.3 draw the same): a pixel covers about (a - 1/16) 16/15 of its samples, none up to alpha 0.08 (lanes of
+  one alpha each, 8 to 255). We keep the threshold, sharpened to a pixel, for its crisper leaves and fences, but draw
+  nothing fainter than 1/8: Monza 1966's `tree_shadow` (alpha at most 31 of 255, `ksAlphaRef` 0.001) is there to cast
+  a tree's shadow, and drawn at its threshold shows a dark box. The shadow keeps the material's threshold.
 - A model's front faces wind counter-clockwise in the renderer's frame. Blended meshes are drawn from their front only:
   from the driver's seat, the outer glass's backs (alpha 0.55, dark) would darken the whole view, which AC's picture
   does not; drawn from the back too (clockwise taken as front), Magione's blended road overlays vanish.
@@ -336,8 +352,14 @@ with layouts has one subfolder per layout, each with its own `data`, and a `mode
   Trento-Bondone (a hill climb) one. The two ends stand 26 to 58 m apart (the same five). Monza also has an
   `AC_TIME_ATTACK_0` (not read).
 
+**`data/camera_facing.ini`** (❓ not drawn yet): `[CAMERA_FACING_n]` `SURFACE` a mesh's name, `ELEMENTS` how many,
+`SIZE` in metres, `TEXTURE` with its `TEXTURE_ROWS` and `TEXTURE_COLUMNS`, `SHADED`, `DIFFUSE`, `AMBIENT`: spectators
+scattered over a hidden mesh, turned to the camera (Monza 1966: 1,500).
+
 **`data/lighting.ini`**: `[LIGHTING]` `SUN_PITCH_ANGLE` and `SUN_HEADING_ANGLE`, in degrees (`track_sun`).
 
+- ✔ Without the file the sun is that of pitch 45, heading 0 (Eiger Nordwand, within 0.2 degrees at sun angles -16, 0
+  and 48).
 - ✔ 19 of the install's 21 tracks have one, in each layout's `data/` folder (38 files): these two keys only. Pitch 5 to
   40, one track's -25; heading -150 to 300.
 - The race's time of day is `race.ini` `[LIGHTING]` `SUN_ANGLE`: 16 degrees an hour, 0 at 13:00 (-80 at 8:00, 80 at
@@ -402,7 +424,9 @@ holds `weather.ini` and `colorCurves.ini` (`read_weather`, `weather_light`: `src
   sun and the ambient light give AC's colours on the Nordschleife's grid (the sun 31 degrees up, `3_clear`): fitted to
   AC's picture, the sun is 5.0, 4.1, 3.2 and the ambient 1.26, against 4.5, 4.0, 3.4 and 1.46 read so. ❓ A colour goes
   from `LOW` to `HIGH` a share 1 - (1 - sin elevation)^`ANGLE_GAMMA` of the way (LOW a sun on the horizon, HIGH one
-  overhead). The fog's colour is `COLOR` x `HDR_OFF_MULT`.
+  overhead). The fog's colour is `COLOR` x `HDR_OFF_MULT`. ✔ Its share is `BLEND` tanh(4 z / `DISTANCE`), z the depth
+  along the view, mixed in display space (0.320, 0.718 and 0.912 measured, 0.319, 0.718 and 0.912 computed; `DISTANCE`
+  8000 and 2000). In the headset z is the distance from the eye instead, or the haze would swim as the head turns.
 - The sky is drawn from them (`src/openac/render/shaders/sky.glsl`), in display space. ✔ Measured against AC's
   pictures (post-processing off, Magione's grid, sky pixels told apart by their direction), with test weathers that
   each give one colour a channel of its own:

@@ -49,6 +49,8 @@ struct SceneOptions {
     float render_scale = 1;   // the frame drawn at so many times the window's size, a side (render::frame_size)
     int width = 1600, height = 900;
     std::optional<std::array<float, 3>> camera, look_at; // a free camera placed so (world)
+    std::string sweep; // a text file of free cameras, a line each: name x y z heading pitch (radians; heading 0 looks along
+                       // +z, towards +x as it grows): --shot is then the folder their pictures go to, <name>.png
     double throttle = 0, steer = 0; // held inputs, on top of the keys and pad (for checks)
     double report = 0;              // > 0: drive this many seconds without a window, printing the car's state
     std::string sound_out;          // with report: the car's sounds, heard from the driver's eyes, into this WAV file
@@ -60,7 +62,7 @@ struct SceneOptions {
     bool cockpit = false;           // start in the car
     bool hud = true;                // the HUD over the drive: the player's layout, else openac.essentials' (docs/HUD.md)
     bool hud_check = false;         // with the layout of openac.check in place of the essentials
-    float fov = 0;                  // the in-car view's height, degrees (0: 1 radian, about AC's own 56)
+    float fov = 0;                  // the view's height, degrees (0: in the car 1 radian, about AC's own 56; else 54)
     bool sound = true;              // the car's sounds (not while taking a shot)
 };
 

@@ -320,7 +320,9 @@ space, as AC draws with its post-processing off (docs/formats/assetto_corsa.md "
 in linear light instead: smoother falloff, blending and edges, its sun and ambient rebalanced to come closest to AC's
 picture. Its reflections are added in display space even so: the materials' shares are of display space, and the same
 share added in linear light shows far more on a dark material (✔ the Abarth's black leather wheel, `ksPerPixelNM` with
-`fresnelMaxLevel` 0.035, turned a metallic grey; added in display space it looks as it does in display lighting).
+`fresnelMaxLevel` 0.035, turned a metallic grey; added in display space it looks as it does in display lighting). The
+sun's highlights are added, and the fog mixed, in display space for the same reason (✔ Monza 1966's dark blue
+billboards, `ksSpecular` 0.075, turned pale grey).
 
 **The reflection map.** A cube of the track around the car (`--reflection-size`, 128 pixels a side by default, 0 for
 the sky alone), centered on the car, holding the colours as drawn. It is drawn with the track's opaque and
@@ -380,7 +382,15 @@ little that is seen and costs 0.7 to 1.4 ms at 72 Hz; neither is done.
 same view in both one above the other: AC on the grid (one car, the clock stopped, a weather and sun angle) from its
 cockpit camera, and open-ac from the driver's eyes at the same spot, both 1600x900. It runs AC by itself: it writes
 the race into the Proton prefix's settings, starts AC, presses F1 and F8 in AC's window (only while that window is the
-active one) and closes it again. `--ours-only` renders our side again against the last capture.
+active one) and closes it again. `--ours-only` renders our side again against the last capture. It refuses an install
+with Custom Shaders Patch.
+
+`tools/ac-sweep.py --out <folder> --track <track> --layout <layout>` compares views all along a track with vanilla AC,
+run apart from the player's install and settings (a copy made of links, without Custom Shaders Patch, its own Proton
+prefix, a headless gamescope), and prints each view's mean difference. At 12:00, `3_clear`, in display lighting:
+Monza 1966 4.9 to 9.9 levels of 255, Eiger Nordwand's short layout 4.4 to 8.2; the rest is mostly the road's grain
+and leaves' edges, a pixel apart. Known to differ: shadows (sharper than AC's), the spectators of `camera_facing.ini`,
+and Eiger's centre line, white towards the sun in AC (`ksPerPixelReflection` with all its fresnel numbers 0).
 
 ## Steering feel
 

@@ -7,6 +7,8 @@ namespace openac::render {
 
 struct MeshSurface {
     bool casts_shadows = true;
+    float shadow_ref = -1;     // the alpha its shadow's pixels must pass; below 0: the same as the mesh's own
+    bool takes_shadows = true; // false: the sun lights it through whatever stands before it (AC's trees)
     // Drawn only from `lod_in` to `lod_out` metres away (the mesh's centre from the eyes); lod_out 0: at any distance.
     float lod_in = 0, lod_out = 0;
     bool drawn_at(float distance) const { return lod_out <= 0 || (distance >= lod_in && distance < lod_out); }
@@ -17,12 +19,22 @@ struct MeshSurface {
     // the mask's red, green, blue and alpha at the mesh's UVs (their weights sum to 1), each tiled over the ground: at
     // the model's x and z in metres times its scale. Without one: detail[0] alone, at the mesh's UVs times scale[0].
     // Either way the base's colour is multiplied by them, then by `gain`; with a mask, the weighted details' alpha
-    // weighs the sun's specular.
+    // times the base's and `gain` weighs the sun's specular.
     int mask = -1;
     int detail[4] = {-1, -1, -1, -1};
     float scale[4] = {1, 1, 1, 1};
+    // With a mask: each detail tiled over the mesh's UVs instead, u times its `scale` and v times its `scale_v`.
+    bool at_uvs = false;
+    float scale_v[4] = {1, 1, 1, 1};
+    // Without a mask: detail[0] is instead a picture of shades over the ground (grass), at the model's x and z in metres
+    // times scale[0] and scale_v[0]: the base's colour times 1 + gain (it - 0.5).
+    bool variation = false;
     float gain = 1;
     bool layered() const { return detail[0] >= 0; }
+    // The sun's specular weight by the view, in place of the material's: glare_c + glare_tarmac (1 - cos)^glare_exp at a
+    // view `cos` from the normal, at most glare_max.
+    bool glare = false;
+    float glare_c = 0, glare_tarmac = 0, glare_exp = 5, glare_max = 0;
     // A picture of weights at the mesh's UVs (texture index; -1 none): red times the sun's specular, green times its
     // exponent, blue the reflection's weight (in place of the base picture's alpha).
     int maps = -1;

@@ -22,7 +22,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace openac::app {
@@ -380,6 +382,19 @@ int run_scene(const SceneOptions& opt) {
         const gr::Vec3 d0 = gr::normalize(target - cam);
         float yaw = std::atan2(d0.x, d0.z), pitch = std::asin(std::clamp(d0.y, -1.0f, 1.0f));
         bool looking = false;
+        struct View {
+            std::string name;
+            gr::Vec3 at;
+            float yaw, pitch;
+        };
+        std::vector<View> sweep;
+        constexpr int kSweepFrames = 8; // drawn at each, so what is drawn over several frames (the reflection) is there
+        if (!opt.sweep.empty()) {
+            std::ifstream in(opt.sweep);
+            for (View v; in >> v.name >> v.at.x >> v.at.y >> v.at.z >> v.yaw >> v.pitch;) sweep.push_back(v);
+            if (sweep.empty()) std::fprintf(stderr, "no views in %s\n", opt.sweep.c_str()), status = 1;
+            camera = Free;
+        }
         Uint64 last = SDL_GetTicksNS();
         double fps_time = 0;
         int fps_frames = 0;
@@ -391,7 +406,7 @@ int run_scene(const SceneOptions& opt) {
         if (taa && !taa->valid()) taa.reset();
         int resets_seen = drive->resets();
         Camera last_camera = camera;
-        for (int frame = 0;; ++frame) {
+        for (int frame = 0; status == 0; ++frame) {
             bool quit = false;
             for (SDL_Event e; SDL_PollEvent(&e);) {
                 if (e.type == SDL_EVENT_QUIT) quit = true;
@@ -414,6 +429,10 @@ int run_scene(const SceneOptions& opt) {
             if (fps_time > 2.0) {
                 std::printf("%.1f fps\n", fps_frames / fps_time);
                 fps_time = 0, fps_frames = 0;
+            }
+            if (!sweep.empty()) {
+                const View& v = sweep[size_t(frame / kSweepFrames)];
+                cam = v.at, yaw = v.yaw, pitch = v.pitch;
             }
             const gr::Vec3 fwd{std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw)};
             if (camera == Free) {
@@ -484,14 +503,14 @@ int run_scene(const SceneOptions& opt) {
                 const gr::Vec3 e = eyes.transform_point({0, 0, 0});
                 const gr::Vec3 ahead = eyes.transform_point({0, 0, 1}), up = eyes.transform_point({0, 1, 0}) - e;
                 const float fov = opt.fov > 0 ? opt.fov * 3.14159265f / 180.0f : 1.0f;
-                views.view_proj[0] = gr::perspective(fov, aspect, near_plane, 20000.0f) * gr::look_at(e, ahead, up);
+                views.view_proj[0] = gr::perspective(fov, aspect, near_plane, render::kFarPlane) * gr::look_at(e, ahead, up);
                 views.eye[0] = e;
                 // Heard from the eyes (their x is the car's left).
                 drive->update_sound({e, gr::normalize(e - eyes.transform_point({1, 0, 0}))}, true);
             } else {
                 const gr::Vec3 eye = camera == Chase ? chase_eye : cam;
                 const gr::Vec3 look = camera == Chase ? chase_look : cam + fwd;
-                views.view_proj[0] = gr::perspective(0.95f, aspect, near_plane, 20000.0f) * gr::look_at(eye, look, {0, 1, 0});
+                views.view_proj[0] = gr::perspective(opt.fov > 0 ? opt.fov * 3.14159265f / 180.0f : 0.95f, aspect, near_plane, render::kFarPlane) * gr::look_at(eye, look, {0, 1, 0});
                 views.eye[0] = eye;
                 drive->update_sound({eye, gr::normalize(gr::cross(look - eye, {0, 1, 0}))}, false);
             }
@@ -566,8 +585,9 @@ int run_scene(const SceneOptions& opt) {
                                                                     opt.hud_check ? "openac.check" : "openac.essentials");
                 if (hud) hud->update(drive->hud_values()), hud->render(ow, oh);
             }
-            if (!opt.shot.empty() && frame >= opt.shot_frame) {
-                std::string path = opt.shot;
+            const bool swept = !sweep.empty() && frame % kSweepFrames == kSweepFrames - 1;
+            if (sweep.empty() ? !opt.shot.empty() && frame >= opt.shot_frame : swept) {
+                std::string path = swept ? opt.shot + "/" + sweep[size_t(frame / kSweepFrames)].name + ".png" : opt.shot;
                 SDL_Surface* s = SDL_RenderReadPixels(r, nullptr);
                 SDL_Surface* rgba = s ? SDL_ConvertSurface(s, SDL_PIXELFORMAT_ABGR8888) : nullptr;
                 bool ok = false;
@@ -576,7 +596,7 @@ int run_scene(const SceneOptions& opt) {
                     for (int y = 0; y < rgba->h; ++y)
                         SDL_memcpy(px.data() + size_t(y) * size_t(rgba->w), static_cast<const Uint8*>(rgba->pixels) + size_t(y) * size_t(rgba->pitch),
                                    size_t(rgba->w) * 4);
-                    if (opt.shot_count > 1) {
+                    if (opt.shot_count > 1 && !swept) {
                         const size_t dot = opt.shot.rfind('.');
                         path = opt.shot.substr(0, dot) + "_" + std::to_string(frame) + (dot == std::string::npos ? "" : opt.shot.substr(dot));
                     }
@@ -586,7 +606,7 @@ int run_scene(const SceneOptions& opt) {
                 if (rgba) SDL_DestroySurface(rgba);
                 std::printf(ok ? "written %s\n" : "cannot write %s\n", path.c_str());
                 status = ok ? 0 : 1;
-                if (!ok || frame >= opt.shot_frame + opt.shot_count - 1) {
+                if (!ok || (swept ? size_t(frame / kSweepFrames) + 1 == sweep.size() : frame >= opt.shot_frame + opt.shot_count - 1)) {
                     SDL_RenderPresent(r);
                     break;
                 }
