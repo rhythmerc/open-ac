@@ -1,5 +1,5 @@
 #pragma once
-// The headset's settings panel (Dear ImGui, drawn with SDL's 2D renderer into the headset's panel canvas): the drive's
+// The headset's debug panel, opened from the pause screen (ui/pause_view.h) in our own builds (Dear ImGui, drawn with SDL's 2D renderer into the headset's panel canvas): the drive's
 // car and skin, track and layout, weather, time of day and lighting, taken up by its Restart button; and the headset's
 // settings: the HUD, the debug HUD of numbers, the mirrors, space warp, the motion wheel's turn (and the controllers' vibration
 // test) and the display's refresh at once, the
@@ -91,7 +91,7 @@ public:
             } parametric[2];
         } vibration;
     };
-    enum class Action { None, Close, Restart, ResetCar, Recenter, Leave }; // Leave: to the launcher
+    enum class Action { None, Back, Restart, ResetCar, Recenter, Leave }; // Leave: to the launcher
 
     // `current`: the drive running now (its track's folder says where the content folder is).
     HeadsetMenu(SDL_Renderer* renderer, const DriveOptions& current);

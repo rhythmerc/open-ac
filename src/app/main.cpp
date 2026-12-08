@@ -5,6 +5,8 @@
 //                                                        (open-ac --xr: they drive in a headset). Also --launcher
 //   open-ac --launcher --shot <out.png> [--screen car | track | mode | folder | starting] [--size 1280x800] [--panel] [--click x,y]
 //                                                        a picture of it, its window not shown (--panel: as on the Quest)
+//   open-ac --pause-shot <out.png> --screen <state> [--panel] [--size 1600x900]
+//                                                        a picture of the pause screen or the results (pause_shot.h)
 //   open-ac <model.kn5 | car folder>                     the model, turning; drag to orbit, wheel to zoom
 //   open-ac <car folder> --unpack <out folder>           the car's data.acd unpacked into a folder
 //   open-ac <model.kn5 | car folder> --nodes             the model's node tree, printed
@@ -34,6 +36,11 @@
 //            [--cam x,y,z --look x,y,z]                  a track and a car (scene_view.h)
 //            [--sweep <views.txt> --shot <folder>]       a picture from each of the cameras listed (tools/ac-sweep.py)
 //            [--throttle 0..1 --steer -1..1]             inputs held (for checks)
+//            [--pause session | view | picture | results]  with --shot: paused, on that screen (docs/PAUSE.md; in a
+//                                                        headset also wheel, debug)
+//            [--point u,v]                               in a headset, with --pause: the pointer's beam to this point of
+//                                                        the panel (0..1), without a controller
+//            [--laps <folder>]                           where the best laps are kept (else the player's folder)
 //            [--steer-rate <a second>] [--head-yaw <degrees>]  the steering turned on steadily; the head to the right
 //            [--report <seconds>] [--frame-rate <hz>]    drive that long without a window, printing the car's state
 //                                                        (in frames of 1/hz s, as a screen or headset would)
@@ -48,7 +55,7 @@
 //            [--time 10:00 | --sun-angle -48]            the time of day (8:00 to 18:00), or race.ini's SUN_ANGLE
 //            [--lighting display | linear]               lit as AC draws (display space), or in linear light
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
-//            --msaa n, --frames n, --copies n, --gpu-time; --shot writes both eyes
+//            --msaa n, --frames n, --copies n, --gpu-time; --shot writes both eyes, --shot-panel <png> the panel over them
 //   open-ac --track <track folder> --car <car folder> --xr   the drive in a VR headset, from the driver's seat;
 //            --no-hud, --no-debug-hud (the drive's numbers), --max-picture n (pictures halved until they fit), --refresh 72|80|90|120, --eye-scale 0.7..1.3,
 //            --foveation 0..3, --space-warp (half the refresh, the headset making the frames between),
@@ -85,6 +92,7 @@
 //   --mute                                               no sound (track scene and headset)
 //   --anisotropy 1|2|4|8|16                              anisotropic texture filtering (default 4)
 
+#include "openac/base/user_data.h"
 #include "openac/formats/ac/ac_text.h"
 #include "openac/formats/ac/acd.h"
 #include "openac/formats/ac/kn5.h"
@@ -102,6 +110,7 @@
 #include "headset_menu.h"
 #include "launched.h"
 #include "launcher.h"
+#include "pause_shot.h"
 #include "scene_view.h"
 #include "sound_from.h"
 
@@ -375,7 +384,7 @@ int main(int argc, char** argv) {
     argv = android_argv.data();
     for (int i = 1; i < argc; ++i) std::printf("%s%s", argv[i], i + 1 < argc ? " " : "\n");
 #endif
-    std::string path, shot, unpack_to, menu_shot_out;
+    std::string path, shot, unpack_to, menu_shot_out, pause_shot_out, laps;
     int shot_frame = 60;
     bool xr = false, nodes = false, to_launcher = false, sized = false;
     openac::app::LauncherOptions launcher;
@@ -390,6 +399,12 @@ int main(int argc, char** argv) {
         std::sscanf(s, "%f,%f,%f", &v[0], &v[1], &v[2]);
         return v;
     };
+    // The pause screen's settings as the player left them, under what the arguments say; a check's picture is not theirs.
+    if (std::none_of(argv + 1, argv + argc, [](const char* a) { return !std::strcmp(a, "--shot") || !std::strcmp(a, "--report"); }) &&
+        !openac::user_data_folder().empty()) {
+        scene.settings = openac::user_data_folder() + "/settings.json";
+        openac::app::use_settings(scene, openac::launcher::read_settings(scene.settings, openac::app::player_settings(scene)));
+    }
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         const int first = i;
@@ -455,7 +470,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-shadows") scene.shadows = headset.shadows = false;
         else if (a == "--reflection-size" && i + 1 < argc) scene.reflection_size = headset.reflection_size = std::clamp(std::atoi(argv[++i]), 0, 1024);
         else if (a == "--mirror-size" && i + 1 < argc) scene.mirror_size = headset.mirror_size = std::clamp(std::atoi(argv[++i]), 0, 4096);
-        else if (a == "--no-mirrors") headset.mirrors = false;
+        else if (a == "--no-mirrors") scene.mirrors = headset.mirrors = false;
         else if (a == "--no-lock-cue") headset.lock_cue = false;
         else if (a == "--lock-strength" && i + 1 < argc) headset.lock_strength = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--lock-warning" && i + 1 < argc) ++i; // (a setting no longer offered: a saved one let go)
@@ -485,6 +500,14 @@ int main(int argc, char** argv) {
             scene.motion_limit = headset.space_warp_limit = std::clamp(float(std::atof(argv[++i])), 0.0f, 64.0f);
         else if (a == "--shot" && i + 1 < argc) shot = argv[++i];
         else if (a == "--menu-shot" && i + 1 < argc) menu_shot_out = argv[++i];
+        else if (a == "--pause-shot" && i + 1 < argc) pause_shot_out = argv[++i];
+        else if (a == "--pause" && i + 1 < argc) scene.pause = headset.pause = argv[++i];
+        else if (a == "--point" && i + 1 < argc) {
+            std::array<float, 2> at{0.5f, 0.5f};
+            std::sscanf(argv[++i], "%f,%f", &at[0], &at[1]);
+            headset.point = at;
+        } else if (a == "--laps" && i + 1 < argc) laps = argv[++i];
+        else if (a == "--shot-panel" && i + 1 < argc) headset.shot_panel = argv[++i];
         else if (a == "--shot-frame" && i + 1 < argc) shot_frame = std::atoi(argv[++i]);
         else if (a == "--shot-motion" && i + 1 < argc) scene.shot_motion = argv[++i];
         else if (a == "--unpack" && i + 1 < argc) unpack_to = argv[++i];
@@ -516,6 +539,7 @@ int main(int argc, char** argv) {
         // The launcher's own arguments aside, what it is given goes to every drive it starts.
         if (a != "--launcher" && a != "--content" && a != "--screen" && a != "--panel" && a != "--click") launcher.drive.insert(launcher.drive.end(), argv + first, argv + i + 1);
     }
+    if (!pause_shot_out.empty()) return openac::app::pause_shot(pause_shot_out, launcher.screen, launcher.headset, scene.width, scene.height);
     // Nothing to open: the launcher.
     const bool nothing = path.empty() && scene.track.empty() && scene.car.empty() && bank_path.empty() && from.telemetry.empty() && sweep_car.empty();
     if (to_launcher || nothing) {
@@ -532,6 +556,10 @@ int main(int argc, char** argv) {
         d.weather = scene.weather, d.sun_angle = scene.sun_angle, d.linear_lighting = scene.linear_lighting;
         d.cloud_seed = scene.cloud_seed;
         d.max_picture = max_picture;
+        // A player's drive, not a check's: the best laps are kept.
+        const bool check = !shot.empty() || scene.report > 0 || scene.throttle > 0 || scene.steer != 0 || scene.steer_rate != 0 || headset.frames > 0;
+        if (laps.empty() && !check && !openac::user_data_folder().empty()) laps = openac::user_data_folder() + "/laps";
+        scene.laps = d.laps = laps;
         if (!menu_shot_out.empty()) return menu_shot(d, menu_shot_out);
         if (!xr) return openac::app::run_scene(scene);
         openac::app::tell_launcher("reading");

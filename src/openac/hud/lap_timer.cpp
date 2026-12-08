@@ -8,10 +8,10 @@ namespace openac::hud {
 
 namespace {
 
-constexpr double kTraceStep = 2.0;  // m between the samples of a lap's trace
 constexpr double kNearLine = 30.0;  // m: further off the line than this, the next search covers all of it
 constexpr double kWindow = 60.0;    // m each way along the line searched near the last place
 constexpr double kNoLineLap = 10.0; // s: without an AI line, the shortest crossing that ends a lap
+constexpr double kSameLine = 1.0;   // m: laps on lines whose lengths differ by more are not compared
 
 } // namespace
 
@@ -50,6 +50,11 @@ double LineProgress::project(size_t from, size_t count, double x, double z, doub
         if (d2 < best_d2) best_d2 = d2, best = a.distance + (b.distance - a.distance) * t;
     }
     return best;
+}
+
+double LineProgress::find(double x, double z) {
+    along_ = -1;
+    return update(x, z);
 }
 
 double LineProgress::update(double x, double z) {
@@ -105,6 +110,41 @@ void LapTimer::restart() {
     trace_.clear();
 }
 
+void LapTimer::set_best(TracedLap best) {
+    const double length = progress_ ? progress_->length() : 0;
+    if (std::abs(best.length - length) > kSameLine) best.length = length, best.trace.clear();
+    if (best.lap.sectors.size() != gates_.size()) best.lap.sectors.clear();
+    state_.best = best.lap, state_.best_before.reset();
+    before_ = best, best_ = std::move(best);
+}
+
+void LapTimer::new_session() {
+    restart();
+    state_.laps.clear(), state_.last.reset(), state_.session_best.reset();
+    state_.best_at = -std::numeric_limits<double>::infinity(), state_.best_before.reset();
+    session_best_.reset(), before_ = best_;
+}
+
+std::vector<double> LapTimer::splits() const {
+    std::vector<double> out;
+    for (size_t i = 1; progress_ && i < gates_.size(); ++i) {
+        LineProgress at = *progress_;
+        const Gate& g = gates_[i];
+        out.push_back(lap_distance(at.find((g.left[0] + g.right[0]) / 2, (g.left[1] + g.right[1]) / 2)) / progress_->length());
+    }
+    return out;
+}
+
+std::vector<LapGap> lap_gap(const TracedLap& lap, const TracedLap& to, size_t most) {
+    std::vector<LapGap> out;
+    const size_t n = std::min(lap.trace.size(), to.trace.size());
+    if (n < 2 || most < 3 || lap.length <= 0 || std::abs(lap.length - to.length) > kSameLine) return out;
+    const size_t every = n / (most - 1) + 1;
+    for (size_t i = 0; i < n; i += every) out.push_back({std::min(double(i) * kTraceStep / lap.length, 1.0), lap.trace[i] - to.trace[i]});
+    out.push_back({1.0, lap.lap.time - to.lap.time});
+    return out;
+}
+
 void LapTimer::start_lap(double at) {
     lap_start_ = at;
     state_.time = 0, state_.valid = true, state_.invalid = Invalid::None, state_.wheels_off = 0;
@@ -127,11 +167,14 @@ void LapTimer::finish_lap(double at) {
         state_.valid = false, state_.invalid = Invalid::MissedSplit;
     }
     lap.valid = state_.valid;
-    state_.last = lap;
-    if (lap.valid && (!state_.best || lap.time < state_.best->time)) {
+    state_.last = lap, state_.laps.push_back(lap);
+    if (!lap.valid) return;
+    const TracedLap traced{lap, progress_ ? progress_->length() : 0, trace_};
+    if (!session_best_ || lap.time < session_best_->lap.time) session_best_ = traced, state_.session_best = lap;
+    if (!state_.best || lap.time < state_.best->time) {
         state_.best_before = state_.best ? std::optional<double>(state_.best->time) : std::nullopt;
         state_.best = lap, state_.best_at = at;
-        best_trace_ = trace_;
+        best_ = traced;
     }
 }
 
@@ -203,9 +246,10 @@ void LapTimer::trace(double x, double z) {
     lap_far_ = std::max(lap_far_, d);
     const size_t reached = size_t(d / kTraceStep);
     while (trace_.size() <= reached) trace_.push_back(state_.time);
-    if (best_trace_.size() >= 2 && reached + 1 < best_trace_.size()) {
+    if (best_ && reached + 1 < best_->trace.size()) {
+        const std::vector<double>& best = best_->trace;
         const double f = d / kTraceStep - double(reached);
-        const double best_here = best_trace_[reached] + (best_trace_[reached + 1] - best_trace_[reached]) * f;
+        const double best_here = best[reached] + (best[reached + 1] - best[reached]) * f;
         state_.delta = state_.time - best_here;
     }
 }

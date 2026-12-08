@@ -13,6 +13,13 @@ docs/DESIGN.md and `design/tokens.json`. This page covers the data behind them a
   the step. Lines crossed backwards don't count, nor do splits out of order.
 - **Out lap**: from the car's place until it first crosses the start, with no time and no delta. Putting the car
   back on its place (`Drive::reset`) starts an out lap again; the best and last laps are kept.
+- **Sessions**: a session's laps are listed (`LapState::laps`) until a new one starts (`LapTimer::new_session`, the pause
+  screen's Restart), which clears them and the last lap but not the best.
+- **The best lap is kept** between drives, for each car on each layout, with its sectors and its trace
+  (`hud/best_laps.h`): `laps/<car>/<track>[@<layout>].json` in the player's folder. So the delta is there from the first
+  timed lap. A lap saved over another AI line or other splits keeps its time, not what can no longer be compared. Laps
+  carried along the line (`--glide`, `--follow`) and checks (`--shot`, `--report`, `--frames`, held inputs) neither
+  read nor write them; `--laps <folder>` is another folder for them.
 - **A lap ends** at the start line once the car has gone at least half the AI line's length round. A crossing before
   that (the car backed over the line and drove over it again) starts the lap anew. Without an AI line, a lap must
   take at least 10 s.
@@ -155,7 +162,7 @@ last), the car (speed, gear, rpm, the clutch pedal), and the frame's rate and ti
 | Module | Shows | Desktop | Headset |
 |---|---|---|---|
 | `session` | HOT LAP, the track's and the car's names | top left | off |
-| `lap` | the lap's number and INVALID when it doesn't count, its time, the delta as a bar (±`delta_range` s, 3 by default) and in figures with "to your best". Out lap: OUT LAP, the placeholder time, no delta. A lap that stopped counting: its time struck through, an amber diamond and why ("wheels off the track", "a split missed"), no bar. For 4 s after a new best, NEW BEST on an accent block with its time and its gain | top | top |
+| `lap` | the lap's number and INVALID when it doesn't count, its time, the delta as a bar (±`delta_range` s, 3 by default) and in figures. Out lap: OUT LAP, the placeholder time, no delta. A lap that stopped counting: its time struck through, an amber diamond and why ("wheels off the track", "a split missed"), no bar. For 4 s after a new best, NEW BEST on an accent block with its time and its gain | top | top |
 | `times` | BEST and LAST (a last lap that didn't count struck through); a groove a sector: faster fills blue with its gain, slower amber with its loss, one done without a best lap to compare fills chalk with its time, the one under way has a chalk rim, those to come are empty, each with its number | top right | right of the lap |
 | `drive` | ten shift lights (five chalk, five blue, filling toward the shift point; all blue: shift; all amber, flashing twice a second: the limiter), the speed and its unit, the gear on the chalk block, the engine's speed | bottom | off |
 | `pedals` | clutch (narrow, gray), brake and throttle as grooves filled from below, no letters; the brake amber while a wheel locks, the throttle while one spins | bottom right | off |
@@ -202,8 +209,8 @@ design asks for, since the halo is a font effect and a meter's track is a border
   `ui::Surface` is one context drawn into one target, with its data model (`ui::HudModel`). `ui::HudHost`
   (src/openac/ui/hud_host.h) is a target's HUD: its packages and their placed modules, a Surface each.
 - **Fonts**: `assets/fonts`, made by `tools/hud-fonts.py` from google/fonts at a fixed commit. They are "Archivo HUD"
-  (300, 600, 800) and "Inter HUD" (400, 500, 600, 700), cut to Latin-1 and General Punctuation, about 30 KB each, and
-  the launcher's "Archivo Item" (600, width 110).
+  (300, 600, 800) and "Inter HUD" (400, 500, 600, 700), cut to Latin-1 and General Punctuation, about 30 KB each,
+  the launcher's "Archivo Item" (600, width 110), and "Archivo Word" (300 and 800, width 104) for choices shown as words.
 - **Files**: RmlUi reads only under the folders `ui::Files` is given, with paths normalized first so a document's `..`
   can't climb out. The app's own files are `assets/`: in the source tree or beside the program on a PC, in the APK's
   assets on the Quest (read through SDL).

@@ -24,7 +24,7 @@ Each role (`color.light.*`, `color.night.*`) has one use:
 | --- | --- |
 | `ground` | The background |
 | `surface` | Cards and panels |
-| `track` | A meter's empty part, a segmented control's well |
+| `track` | A meter's empty part, the launcher's session bar |
 | `hairline` | Rules, and card edges at night |
 | `text`, `text-2`, `text-body` | Text; secondary text; long copy |
 | `index` | The thin index numbers behind names (decoration only) |
@@ -62,6 +62,10 @@ Each role (`color.light.*`, `color.night.*`) has one use:
 - **Tertiary**: underlined text.
 - **Meters**: a round-ended bar, 10 px tall (6 px inside a card), in `track`, filled in `text` shades with the accent
   for what is about to change.
+- **A choice of one**: the choices as words in a row (Archivo, width 104), the chosen one in `text` at weight 800, the
+  others in `text-2` at 300. No pill, box or switch around them; on and off are the words Off and On. Each word keeps
+  its heavy width, so nothing moves when the choice does (`assets/ui/words.rcss`).
+- **An amount**: a gauge of ticks with a needle, and its figure beside it. The launcher's time of day keeps its slider.
 
 ## The HUD
 

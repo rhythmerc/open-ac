@@ -3,6 +3,7 @@
 #include "openac/sound/car_sound.h"
 #include "openac/base/user_data.h"
 #include "openac/ui/hud_host.h"
+#include "openac/ui/pause_view.h"
 
 #if GT3R_XR
 
@@ -116,6 +117,21 @@ bool write_eyes(SDL_GPUDevice* device, SDL_GPUTexture* t, SDL_GPUTextureFormat f
     return ok;
 }
 
+// The 2D renderer's target as a PNG.
+bool write_target(SDL_Renderer* r, const std::string& path) {
+    SDL_Surface* read = SDL_RenderReadPixels(r, nullptr);
+    SDL_Surface* rgba = read ? SDL_ConvertSurface(read, SDL_PIXELFORMAT_ABGR8888) : nullptr;
+    bool ok = false;
+    if (rgba) {
+        const size_t w = size_t(rgba->w), h = size_t(rgba->h);
+        std::vector<gt3r::u32> px(w * h);
+        for (size_t y = 0; y < h; ++y) SDL_memcpy(px.data() + y * w, static_cast<const Uint8*>(rgba->pixels) + y * size_t(rgba->pitch), w * 4);
+        ok = gt3r::write_host_file(path, gt3r::encode_png(gt3r::u32(w), gt3r::u32(h), px));
+    }
+    SDL_DestroySurface(read), SDL_DestroySurface(rgba);
+    return ok;
+}
+
 // What a headset shows: the items each frame, lit, from a seated space placed in the world.
 struct HeadsetScene {
     virtual ~HeadsetScene() = default;
@@ -200,42 +216,17 @@ struct ModelScene : HeadsetScene {
     gr::Mat4 world_from_seated() const override { return seat; }
 };
 
-// The pointer's beam: a thin square tube 1 m long from the origin along -z, glowing (its own light only).
-gt3r::scene::Model beam_model() {
-    gt3r::scene::Model m;
-    m.name = "pointer beam";
-    gt3r::scene::Mesh mesh;
-    const float r = 0.0015f;
-    const float corners[4][2] = {{-r, -r}, {r, -r}, {r, r}, {-r, r}};
-    for (int side = 0; side < 4; ++side) {
-        const float* a = corners[side];
-        const float* b = corners[(side + 1) % 4];
-        const float nx = a[0] + b[0], ny = a[1] + b[1];
-        const gt3r::u32 base = gt3r::u32(mesh.vertices.size());
-        for (const float z : {0.0f, -1.0f})
-            for (const float* c : {a, b}) {
-                gt3r::scene::Vertex v;
-                v.pos[0] = c[0], v.pos[1] = c[1], v.pos[2] = z;
-                v.normal[0] = nx / (2 * r), v.normal[1] = ny / (2 * r);
-                mesh.vertices.push_back(v);
-            }
-        for (const gt3r::u32 i : {0u, 2u, 1u, 1u, 2u, 3u}) mesh.indices.push_back(base + i);
-    }
-    gt3r::scene::Primitive prim;
-    prim.index_count = gt3r::u32(mesh.indices.size());
-    prim.material.valid = true;
-    for (int i = 0; i < 3; ++i) prim.material.ambient[i] = prim.material.diffuse[i] = 0;
-    prim.material.emission[0] = 0.55f, prim.material.emission[1] = 0.85f, prim.material.emission[2] = 1.0f;
-    mesh.primitives.push_back(prim);
-    m.meshes.push_back(std::move(mesh));
-    m.compute_bounds();
-    return m;
-}
-
 // The HUD panel's middle below the eyes, m (xr::Settings::hud_drop): negative, above them.
 constexpr float kHudDrop = -0.03f;
 
-// The drive from the driver's seat, and the settings panel (the left controller's menu button), which pauses it.
+#if defined(OPENAC_DEBUG_PANEL)
+constexpr bool kDebugPanel = true;
+#else
+constexpr bool kDebugPanel = false;
+#endif
+
+// The drive from the driver's seat, and what pauses it: the pause screen (the left controller's menu button), and the debug
+// panel opened from it.
 struct DriveScene : HeadsetScene {
     std::unique_ptr<Drive> drive;
     DriveOptions current;
@@ -243,23 +234,23 @@ struct DriveScene : HeadsetScene {
     HeadsetOptions chosen; // the settings as the panel leaves them (HUD, debug HUD, mirrors, space warp, wheel, refresh, resolution)
     float eye_scale_now;   // the running session's
     DriveInput input;
+    std::unique_ptr<ui::PauseView> pause; // made at its first showing, as the debug panel
+    launcher::PlayerSettings shown;       // the settings as it has them
+    bool pause_new = false;               // paused since the last frame: to open with what the lap is now
+    bool recenter = false, settle = false; // asked for on it: done where the session is at hand
     std::unique_ptr<HeadsetMenu> menu; // made at its first showing (it needs the 2D renderer)
     std::unique_ptr<ui::HudHost> hud_host; // the HUD on the panel: the player's layout, else openac.essentials' (docs/HUD.md)
     bool hud_tried = false;
     std::unique_ptr<ui::HudHost> debug_host; // the debug HUD: openac.debug's numbers on the panel
     bool debug_tried = false;
-    bool menu_open = false, again = false, leaving = false;
+    bool menu_open = false, debug_open = false; // paused; and by the debug panel, not the pause screen
+    bool again = false, leaving = false;
     std::string status;
     // The drive the panel's Restart chose, read on its own thread while this one shows.
     std::thread loader;
     std::atomic<bool> loaded{false};
     std::unique_ptr<Drive> next;
     DriveOptions next_options;
-    // The right controller's beam while the panel shows: to where it meets the panel, else 2 m.
-    std::unique_ptr<gr::GpuModel> beam;
-    std::vector<render::MeshSurface> beam_surfaces{render::MeshSurface{}};
-    std::vector<render::ForwardRenderer::Item> with_beam;
-    bool beam_on = false;
     // The panel's vibration test: its settings, and the signal playing.
     HeadsetMenu::Live::Vibration vibration_settings;
     VibrationTest vibration;
@@ -267,7 +258,9 @@ struct DriveScene : HeadsetScene {
     bool feel_quiet = false;
 
     DriveScene(std::unique_ptr<Drive> d, const DriveOptions& o, const HeadsetOptions& h)
-        : drive(std::move(d)), current(o), opt(h), chosen(h), eye_scale_now(h.eye_scale) {}
+        : drive(std::move(d)), current(o), opt(h), chosen(h), eye_scale_now(h.eye_scale) {
+        if (!opt.pause.empty()) open_pause();
+    }
     ~DriveScene() override {
         if (loader.joinable()) loader.join();
     }
@@ -288,34 +281,30 @@ struct DriveScene : HeadsetScene {
         return c;
     }
     bool upload(gr::GpuContext& gpu) override {
-        beam_surfaces[0].casts_shadows = false;
-        beam = std::make_unique<gr::GpuModel>(gpu, beam_model());
         return drive->upload(gpu);
     }
     void release() override {
-        with_beam.clear(), beam_on = false, beam.reset();
         drive->release_gpu();
         drive->stop_sound(), sound_started = false; // started again by the next update
-        menu.reset();
+        menu.reset(), pause.reset();
         hud_host.reset(), hud_tried = false, debug_host.reset(), debug_tried = false;
     }
     void event(const SDL_Event& e, gt3r::xr::Session& s) override {
         if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
-            if (menu_open) close_menu();
-            else menu_open = true;
+            if (!menu_open) open_pause();
+            else if (debug_open || !pause || pause->screen() != ui::PauseView::Screen::Results) close_menu();
             return;
         }
-        // The panel's own inputs while it shows (pads still come and go).
-        if (menu_open && e.type != SDL_EVENT_GAMEPAD_ADDED && e.type != SDL_EVENT_GAMEPAD_REMOVED) return;
+        // The screen's own inputs while it shows (pads still come and go).
+        if (menu_open && e.type != SDL_EVENT_GAMEPAD_ADDED && e.type != SDL_EVENT_GAMEPAD_REMOVED) {
+            if (pause && !debug_open && !pause_new) pause->event(e), after_pause(s);
+            return;
+        }
         const DriveInput::Action a = input.event(e);
         if (a == DriveInput::Reset) drive->reset();
         if (a == DriveInput::Recenter) s.recenter();
     }
     void update(double dt, const gt3r::xr::Session& session) override {
-        step(dt, session);
-        place_beam(session);
-    }
-    void step(double dt, const gt3r::xr::Session& session) {
         // Paused while the panel shows or a drive is read.
         if (!menu_open && !loading()) {
             sim::Controls c = input.controls(dt, true);
@@ -326,6 +315,7 @@ struct DriveScene : HeadsetScene {
         }
         if (!opt.sound) return;
         if (!sound_started) sound_started = true, drive->start_sound();
+        drive->pause_sound(menu_open || loading());
         // Heard from between the eyes, the seated space's x to the right.
         const gr::Mat4 seat = world_from_seated();
         gr::Vec3 at = seat.transform_point({0, 0, 0}), right = seat.transform_point({1, 0, 0}) - at;
@@ -336,34 +326,30 @@ struct DriveScene : HeadsetScene {
         }
         drive->update_sound({at, gr::normalize(right)}, true);
     }
-    // The beam's place this frame (after update: the seat has moved).
-    void place_beam(const gt3r::xr::Session& session) {
-        beam_on = false;
+    // The right controller's beam while the panel shows, over it (a layer of its own): to where it meets the panel, with a
+    // dot there, else 2 m.
+    void show_beam(gt3r::xr::Session& session) {
+        if (!menu_open) return;
         gt3r::xr::Pose aim;
-        if (!menu_open || !beam || !session.aim(1, aim)) return;
-        float length = 2.0f, u = 0, v = 0;
-        bool pressed = false;
-        if (session.pointer(u, v, pressed)) {
+        const bool tracked = session.aim(1, aim);
+        float u = 0, v = 0;
+        bool pressed = false, on = tracked && session.pointer(u, v, pressed);
+        if (opt.point) aim.pos = {0.2f, -0.35f, -0.35f}, u = (*opt.point)[0], v = (*opt.point)[1], on = true;
+        else if (!tracked) return;
+        gr::Vec3 to = aim.matrix().transform_point({0, 0, -2});
+        if (on) {
             // Where it meets the panel (xr::Session's panel: `hud_drop` below the eyes, `hud_distance` ahead, tilted
             // to face them).
             const gt3r::xr::Settings& s = session.settings();
             const float w = s.hud_width, h = w * float(session.canvas_height()) / float(session.canvas_width());
             const float tilt = -std::atan2(s.hud_drop, s.hud_distance);
-            const gr::Vec3 hit = gr::Vec3{0, -s.hud_drop, -s.hud_distance} + gr::Vec3{1, 0, 0} * ((u - 0.5f) * w) +
-                                 gr::Vec3{0, std::cos(tilt), std::sin(tilt)} * ((0.5f - v) * h);
-            length = gr::length(hit - aim.pos);
+            to = gr::Vec3{0, -s.hud_drop, -s.hud_distance} + gr::Vec3{1, 0, 0} * ((u - 0.5f) * w) +
+                 gr::Vec3{0, std::cos(tilt), std::sin(tilt)} * ((0.5f - v) * h);
         }
-        with_beam = drive->items();
-        render::ForwardRenderer::Item b;
-        b.model = beam.get();
-        b.placement = world_from_seated() * aim.matrix() * gr::scale({1, 1, length});
-        b.surfaces = &beam_surfaces;
-        b.moves = true;
-        with_beam.push_back(b);
-        beam_on = true;
+        session.show_pointer(aim.pos, to, on, {0.93f, 0.95f, 0.98f});
     }
     bool sound_started = false;
-    const std::vector<render::ForwardRenderer::Item>& items() const override { return beam_on ? with_beam : drive->items(); }
+    const std::vector<render::ForwardRenderer::Item>& items() const override { return drive->items(); }
     const render::Lighting& lighting() const override { return drive->lighting(); }
     const render::Clouds* clouds() const override { return &drive->clouds(); }
     std::optional<render::Mirror> mirror() const override {
@@ -404,10 +390,69 @@ struct DriveScene : HeadsetScene {
     bool pointing() const override { return menu_open; }
     bool start_again() const override { return again; }
     bool leave() const override { return leaving; }
+    void open_pause() { menu_open = pause_new = true, debug_open = false; }
     void close_menu() {
-        menu_open = false;
+        menu_open = debug_open = false;
         if (opt.remember) opt.remember(current, chosen);
     }
+
+    void leave_drive() {
+        close_menu();
+        leaving = true;
+        if (opt.leave) opt.leave();
+    }
+    void make_pause(SDL_Renderer* r) {
+        ui::PauseView::Actions a;
+        a.resume = [this] { close_menu(); };
+        a.to_start = [this] { drive->reset(), input.forward(), close_menu(); };
+        a.restart = [this] { drive->new_session(), input.forward(), close_menu(); };
+        a.recenter = [this] { recenter = true; };
+        a.debug = [this] { debug_open = true; };
+        a.exit = [this] { leave_drive(); };
+        a.change = [this](const launcher::PlayerSettings& to) {
+            use_settings(chosen, shown, to);
+            shown = to, settle = true;
+        };
+        pause = ui::PauseView::create(r, {true, kDebugPanel, drive->session().car, drive->session().track}, std::move(a));
+    }
+    // What the pause screen asked for, where the session is at hand.
+    void after_pause(gt3r::xr::Session& session) {
+        if (recenter) session.recenter();
+        if (settle) use_in_session(session);
+        recenter = settle = false;
+    }
+    // The chosen settings that are the session's own.
+    void use_in_session(gt3r::xr::Session& session) {
+        gt3r::xr::Settings s = session.settings();
+        s.wheel_degrees = wheel_turn(), s.refresh_hz = chosen.refresh_hz, s.space_warp = chosen.space_warp, s.sharpening = chosen.sharpen ? 1 : 0;
+        session.set_settings(s);
+        drive->set_wheel_lock(0.5f * float(wheel_turn()));
+    }
+    void draw_pause(SDL_Renderer* r, int w, int h, gt3r::xr::Session& session) {
+        if (!pause) make_pause(r), pause_new = true;
+        if (!pause) { // (said why: the drive goes on)
+            close_menu();
+            return;
+        }
+        if (pause_new) {
+            pause_new = false;
+            shown = player_settings(chosen);
+            pause->open(drive->timer(), shown);
+            if (!opt.pause.empty() && !pause_checked) {
+                pause_checked = true;
+                if (opt.pause == "results") pause->show(ui::PauseView::Screen::Results);
+                else if (opt.pause == "debug") debug_open = true;
+                else if (opt.pause != "session") pause->show(ui::PauseView::Screen::Settings, opt.pause);
+            }
+        }
+        float u = 0, v = 0;
+        bool pressed = false;
+        const bool on = session.pointer(u, v, pressed);
+        pause->pointer(on, u, v, pressed);
+        after_pause(session);
+        if (menu_open && !debug_open) pause->render(w, h), after_pause(session);
+    }
+    bool pause_checked = false; // HeadsetOptions::pause shown
 
     void start_loading(const DriveOptions& o) {
         next_options = o;
@@ -431,13 +476,13 @@ struct DriveScene : HeadsetScene {
         return false;
     }
     bool swap(gr::GpuContext& gpu) override {
-        with_beam.clear(), beam_on = false;
         drive->release_gpu();
         drive->stop_sound(), sound_started = false;
         drive = std::move(next);
         current = next_options;
         drive->set_wheel_lock(0.5f * float(wheel_turn()));
         if (menu) menu->set_current(current);
+        pause.reset(); // (it names the car and the track)
         status.clear();
         close_menu();
         return drive->upload(gpu);
@@ -482,6 +527,10 @@ struct DriveScene : HeadsetScene {
                                    held && chosen.lock_cue, held && chosen.steer_push, held && chosen.tire_cues, lock,
                                    push, tires, road, impacts);
         }
+        session.set_a_clicks(menu_open);
+        if (menu_open && !debug_open) draw_pause(r, w, h, session);
+        show_beam(session);
+        if (menu_open && !debug_open) return true;
         hud::Snapshot values;
         if (chosen.hud || chosen.debug_hud) values = drive->hud_values(), values.frame = frame;
         if (chosen.hud) {
@@ -505,7 +554,6 @@ struct DriveScene : HeadsetScene {
             }
             if (debug_host) debug_host->update(values), debug_host->render(w, h);
         }
-        session.set_a_clicks(menu_open);
         if (!menu_open) return chosen.hud || chosen.debug_hud;
         if (!menu) menu = std::make_unique<HeadsetMenu>(r, current);
         HeadsetMenu::Pointer p;
@@ -581,12 +629,9 @@ struct DriveScene : HeadsetScene {
             live.space_warp != chosen.space_warp || live.sharpen != chosen.sharpen) {
             chosen.wheel_degrees = live.wheel_degrees, chosen.refresh_hz = live.refresh_hz, chosen.space_warp = live.space_warp;
             chosen.sharpen = live.sharpen;
-            gt3r::xr::Settings s = session.settings();
-            s.wheel_degrees = wheel_turn(), s.refresh_hz = live.refresh_hz, s.space_warp = live.space_warp, s.sharpening = live.sharpen ? 1 : 0;
-            session.set_settings(s);
-            drive->set_wheel_lock(0.5f * float(wheel_turn()));
+            use_in_session(session);
         }
-        if (a == HeadsetMenu::Action::Close) close_menu();
+        if (a == HeadsetMenu::Action::Back) open_pause();
         // A new resolution: the session starts again, with the chosen drive (read then).
         if (a == HeadsetMenu::Action::Restart && !loading() && std::fabs(chosen.eye_scale - eye_scale_now) > 1e-3f) {
             next_options = menu->chosen();
@@ -599,9 +644,7 @@ struct DriveScene : HeadsetScene {
         if (a == HeadsetMenu::Action::ResetCar) drive->reset(), close_menu();
         if (a == HeadsetMenu::Action::Recenter) session.recenter();
         if (a == HeadsetMenu::Action::Leave && !loading()) {
-            close_menu();
-            leaving = true;
-            if (opt.leave) opt.leave();
+            leave_drive();
         }
         return true;
     }
@@ -1024,6 +1067,8 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             scene.hud(r, session->canvas_width(), session->canvas_height(), frame_values, *session,
                       last_hud ? double(now - last_hud) / 1e9 : interval);
             last_hud = now;
+            if (!opt.shot_panel.empty() && drawn == opt.shot_frame + 1) // (drawn: this frame's eyes too)
+                std::printf(write_target(r, opt.shot_panel) ? "the panel written to %s\n" : "the panel cannot be written to %s\n", opt.shot_panel.c_str());
             SDL_SetRenderTarget(r, nullptr);
             SDL_RenderPresent(r);
             const double panel_ms = double(SDL_GetTicksNS() - panel_start) / 1e6;

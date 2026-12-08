@@ -91,6 +91,10 @@ else()
   endif()
 endif()
 target_link_libraries(${OPENAC_APP_TARGET} PRIVATE openac revisited::ui openac_imgui)
+option(OPENAC_DEBUG_PANEL "The headset's pause screen has a button for the debug panel (off for a release)" ON)
+if(OPENAC_DEBUG_PANEL)
+  target_compile_definitions(${OPENAC_APP_TARGET} PRIVATE OPENAC_DEBUG_PANEL)
+endif()
 
 # Unit tests, on the engine's test runner (engine/revisited-engine/tests/test_main.cpp).
 if(OPENAC_BUILD_TESTS AND NOT ANDROID AND NOT IOS)

@@ -1,0 +1,9 @@
+/* A choice of one, as words (docs/DESIGN.md "Controls"): the chosen one heavy, the others thin. Each word is there twice:
+   .keep, heavy and not seen, holds its width so nothing moves as the choice does; .show is the one seen.
+     <div class="choice"><button class="word" data-class-on="..."><p class="keep">Off</p><p class="show">Off</p></button> ... </div> */
+.choice { display: flex; flex-wrap: wrap; gap: 4dp; }
+.word { position: relative; height: 44dp; line-height: 44dp; min-width: 56dp; padding: 0 10dp; border: 1dp transparent; border-radius: 4dp; font-family: "Archivo Word"; font-size: 18dp; text-align: center; white-space: nowrap; color: var(--oa-text-2); }
+.word .keep { font-weight: 800; visibility: hidden; }
+.word .show { position: absolute; top: 0; left: 0; width: 100%; font-weight: 300; }
+.word:hover, .word.on { color: var(--oa-text); }
+.word.on .show { font-weight: 800; }

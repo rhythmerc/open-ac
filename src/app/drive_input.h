@@ -22,6 +22,7 @@ public:
     Action event(const SDL_Event& e);
     // This frame's controls; `keys` false leaves the keyboard out (a free camera's keys).
     sim::Controls controls(double dt, bool keys);
+    void forward() { reverse_ = false; } // (the car put back on its place)
 
 private:
     std::vector<SDL_Gamepad*> pads_;

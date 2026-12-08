@@ -102,7 +102,7 @@ private:
 };
 
 // RmlUi started with the interfaces above (the assets folder readable) and the fonts loaded: "Archivo HUD" (300, 600,
-// 800), "Archivo Item" (600) and "Inter HUD" (400, 500, 600, 700). False (logged) when it cannot be; true again if already started.
+// 800), "Archivo Item" (600), "Archivo Word" (300, 800) and "Inter HUD" (400, 500, 600, 700). False (logged) when it cannot be; true again if already started.
 bool start();
 void stop();
 Files& files();

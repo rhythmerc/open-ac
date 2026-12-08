@@ -1,0 +1,126 @@
+#include "pause_shot.h"
+
+#include "openac/ui/pause_view.h"
+#include "openac/ui/rml.h"
+
+#include "base/file.h"
+#include "formats/png_writer.h"
+
+#include <SDL3/SDL.h>
+
+#include <cmath>
+#include <cstdio>
+#include <vector>
+
+namespace openac::app {
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846, kRadius = 400, kLap = 2 * kPi * kRadius, kSplit = 0.49;
+
+std::array<double, 2> place(double share) { return {kRadius * std::sin(2 * kPi * share), kRadius * std::cos(2 * kPi * share)}; }
+
+hud::Gate gate(double share) {
+    const double a = 2 * kPi * share;
+    return {{(kRadius - 20) * std::sin(a), (kRadius - 20) * std::cos(a)}, {(kRadius + 20) * std::sin(a), (kRadius + 20) * std::cos(a)}, {std::cos(a), -std::sin(a)}};
+}
+
+ac::AiLine round_line() {
+    ac::AiLine line;
+    for (int i = 0; i <= 1000; ++i) {
+        const auto p = place(i / 1000.0);
+        ac::AiLine::Point q;
+        q.position = {float(p[0]), 0, float(p[1])}, q.distance = float(kLap * i / 1000);
+        line.points.push_back(q);
+    }
+    return line;
+}
+
+// Laps driven round it: each `seconds` long, quicker here and slower there by `wave`.
+struct Driver {
+    hud::LapTimer& timer;
+    double time = 0;
+    void out_lap() {
+        for (double share = -0.02; share < 0; share += 1e-4) at(share, time += 0.01, 0);
+    }
+    void drive(double seconds, double wave, double part = 1, int off = 0) {
+        const double began = time;
+        for (double share = 0; share <= part; share += 1e-4) {
+            const double t = share + (wave * std::sin(2 * kPi * share) + 0.5 * wave * std::sin(10 * kPi * share)) / seconds;
+            at(share, began + t * seconds, share > 0.3 && share < 0.31 ? off : 0);
+            time = began + t * seconds;
+        }
+    }
+    void at(double share, double t, int off) {
+        const auto p = place(share);
+        timer.step(t, p[0], p[1], off);
+    }
+};
+
+} // namespace
+
+int pause_shot(const std::string& out, const std::string& screen, bool headset, int width, int height) {
+    const ac::AiLine line = round_line();
+    const auto timer = [&] { return std::make_unique<hud::LapTimer>(std::vector<hud::Gate>{gate(0), gate(kSplit)}, &line); };
+    std::unique_ptr<hud::LapTimer> t = timer();
+    const bool fresh = screen == "new" || screen == "results-new";
+    if (screen != "first" && screen != "results-first") { // the best from before
+        auto earlier = timer();
+        Driver d{*earlier};
+        d.out_lap(), d.drive(fresh ? 94.402 : 93.871, 0), d.at(0.001, d.time + 0.1, 0);
+        t->set_best(*earlier->best());
+    }
+    Driver d{*t};
+    d.out_lap();
+    if (screen == "results-long") {
+        for (int i = 0; i < 14; ++i) d.drive(94.2 + 0.9 * std::sin(i * 2.3), 0.1, 1, i % 5 == 4 ? 4 : 0);
+    } else if (fresh) {
+        d.drive(95.322, 0.2), d.drive(93.871, -0.1), d.drive(94.690, 0.1), d.drive(93.6, 0.05, 0.66);
+    } else if (screen == "results-first") {
+        d.drive(95.322, 0.2), d.drive(93.871, -0.1), d.drive(93.6, 0.05, 0.66);
+    } else if (screen != "out" && screen != "first" && screen != "results-none") {
+        d.drive(96.540, 0.1, 1, 4), d.drive(94.218, 0.12), d.drive(95.006, -0.1), d.drive(93.6, 0.05, 0.66, screen == "invalid" ? 4 : 0);
+    }
+
+    if (headset) width = 1280, height = 720;
+    // (as the launcher's pictures: a window's renderer, the window never shown)
+    SDL_Window* window = SDL_Init(SDL_INIT_VIDEO) ? SDL_CreateWindow("open-ac", 64, 64, SDL_WINDOW_HIDDEN) : nullptr;
+    SDL_Renderer* r = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
+    SDL_Texture* picture = r ? SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, width, height) : nullptr;
+    if (!picture) {
+        std::fprintf(stderr, "no renderer: %s\n", SDL_GetError());
+        return 1;
+    }
+    bool ok = false;
+    {
+        auto view = ui::PauseView::create(r, {headset, headset, "Abarth 500 EsseEsse", "Magione"}, {});
+        if (!view) return 1;
+        launcher::PlayerSettings settings;
+        if (headset) settings.antialiasing = launcher::PlayerSettings::Antialiasing::Taa;
+        view->open(screen == "untimed" ? nullptr : t.get(), settings);
+        if (screen == "view" || screen == "picture" || screen == "wheel") view->show(ui::PauseView::Screen::Settings, screen);
+        if (screen.starts_with("results")) view->show(ui::PauseView::Screen::Results);
+        for (int i = 0; i < 3; ++i) { // (the first frames lay it out)
+            SDL_SetRenderTarget(r, picture);
+            SDL_SetRenderDrawColor(r, 110, 125, 120, 255);
+            SDL_RenderClear(r);
+            view->render(width, height);
+        }
+        SDL_Surface* read = SDL_RenderReadPixels(r, nullptr);
+        SDL_Surface* rgba = read ? SDL_ConvertSurface(read, SDL_PIXELFORMAT_ABGR8888) : nullptr;
+        if (rgba) {
+            std::vector<gt3r::u32> px(size_t(width) * size_t(height));
+            for (int y = 0; y < height; ++y)
+                SDL_memcpy(px.data() + size_t(y) * size_t(width), static_cast<const Uint8*>(rgba->pixels) + size_t(y) * size_t(rgba->pitch), size_t(width) * 4);
+            ok = gt3r::write_host_file(out, gt3r::encode_png(gt3r::u32(width), gt3r::u32(height), px));
+        }
+        SDL_DestroySurface(read), SDL_DestroySurface(rgba);
+        SDL_SetRenderTarget(r, nullptr);
+    }
+    ui::stop();
+    SDL_DestroyTexture(picture), SDL_DestroyRenderer(r), SDL_DestroyWindow(window);
+    std::printf(ok ? "written %s\n" : "cannot write %s\n", out.c_str());
+    return ok ? 0 : 1;
+}
+
+} // namespace openac::app

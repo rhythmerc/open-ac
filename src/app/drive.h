@@ -23,6 +23,7 @@
 
 #include <array>
 #include <chrono>
+#include <future>
 #include <memory>
 #include <optional>
 #include <string>
@@ -63,6 +64,9 @@ struct DriveOptions {
     // The clouds' layout (ac::cloud_places' seed): 0, a new one each time a drive is read, as AC lays them out anew
     // each time it starts; else the same one for the same number.
     unsigned cloud_seed = 0;
+    // Where the best laps are kept (hud/best_laps.h): this car's on this layout read at the start and written when it is
+    // beaten. Empty: neither (checks; a drive along the AI line by itself is never kept either way).
+    std::string laps;
     int max_picture = 4096; // pictures larger than this are halved until they fit
 };
 
@@ -118,6 +122,7 @@ public:
     Hit take_hit() { return std::exchange(feel_hit_, {}); }
     // A world point's place across the body: -1 at its right side .. 1 at its left (its half width out, clamped).
     float side_of(const sim::V3& point) const;
+    void pause_sound(bool paused); // nothing heard until it is called again with false
     void stop_sound(); // the device closed (before SDL's audio goes); start_sound() opens it again
 
     const std::vector<render::ForwardRenderer::Item>& items() const { return items_; }
@@ -145,6 +150,10 @@ public:
     std::string status_line() const;
     // The lap's timing over the layout's timing lines (hud::LapTimer); null on a layout without them.
     const hud::LapState* lap() const { return timer_ ? &timer_->state() : nullptr; }
+    const hud::LapTimer* timer() const { return timer_.get(); }
+    // The car on its place and a new session's laps (hud::LapTimer::new_session).
+    void new_session();
+    const hud::SessionValues& session() const { return session_; }
     // "lap 2  1:12.348  -0.214  best 1:41.902" (an invalid lap's time marked "x", the out lap's "out lap"); empty
     // without timing lines.
     std::string lap_line() const;
@@ -191,6 +200,10 @@ private:
     std::optional<ac::AiLine> timing_line_; // the layout's AI line, for the timer
     std::unique_ptr<hud::LapTimer> timer_;
     std::shared_ptr<const hud::TrackMap> map_; // the HUD's map of the layout (with an AI line)
+    std::string best_file_; // where the best lap is kept (DriveOptions::laps); "" not
+    double best_kept_ = 0;  // the time there, s (0: none)
+    std::future<bool> best_writing_;
+    void keep_best(); // the best lap written when it is new
     std::array<bool, 4> wheel_off_{}; // each wheel on a surface that is not valid track, as it last touched
     bool keep_steps_ = false;
     std::vector<feel::WheelStep> wheel_steps_;
@@ -204,7 +217,7 @@ private:
     std::string car_folder_;
     hud::SessionValues session_; // the track's, the layout's and the car's names (their folders')
     std::chrono::steady_clock::time_point sound_clock_;
-    bool sound_clock_set_ = false;
+    bool sound_clock_set_ = false, sound_paused_ = false;
     // In this order: the voices stop before the device closes, the device before the mixer it reads goes.
     std::unique_ptr<sound::Mixer> mixer_;
     std::unique_ptr<sound::AudioOutput> output_;

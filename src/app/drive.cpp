@@ -9,6 +9,7 @@
 #include "openac/formats/ac/picture.h"
 #include "openac/formats/ac/track.h"
 #include "openac/formats/ac/weather.h"
+#include "openac/hud/best_laps.h"
 #include "openac/render/sky_visibility.h"
 #include "openac/sim/car_spec.h"
 
@@ -388,7 +389,10 @@ Drive::~Drive() { release_gpu(); }
 
 bool Drive::start_sound() {
     if (!start_sound_offline()) return false;
-    if (!output_) output_ = sound::AudioOutput::open(*mixer_);
+    if (!output_) {
+        output_ = sound::AudioOutput::open(*mixer_);
+        if (output_ && sound_paused_) output_->pause(true);
+    }
     return output_ != nullptr;
 }
 
@@ -410,14 +414,21 @@ void Drive::mix_sound(float* out, size_t frames) {
     else std::fill(out, out + 2 * frames, 0.0f);
 }
 
+void Drive::pause_sound(bool paused) {
+    if (paused == sound_paused_) return;
+    sound_paused_ = paused;
+    if (output_) output_->pause(paused);
+    sound_clock_set_ = false; // (the pause is not the sound's time)
+}
+
 void Drive::stop_sound() {
     if (sound_) std::printf("sound: started %s\n", sound_->report().c_str());
     sound_.reset();
-    output_.reset();
+    output_.reset(), sound_paused_ = false;
 }
 
 void Drive::update_sound(const sound::Listener& listener, bool inside, double given_dt) {
-    if (!sound_ || !sim_) return;
+    if (!sound_ || !sim_ || sound_paused_) return;
     const sim::CarState& s = sim_->state();
     auto v = [](const sim::V3& p) { return gr::Vec3{float(p.x), float(p.y), float(p.z)}; };
     // Real time since the last call (the sound runs at the listener's pace, whatever the physics did).
@@ -492,6 +503,13 @@ render::Clouds load_clouds(const ac::Weather& w, const std::string& folder, unsi
     return out;
 }
 
+// A folder's own name.
+std::string folder_name(std::string p) {
+    while (!p.empty() && (p.back() == '/' || p.back() == '\\')) p.pop_back();
+    const size_t slash = p.find_last_of("/\\");
+    return slash == std::string::npos ? p : p.substr(slash + 1);
+}
+
 } // namespace
 
 float Drive::steer_lock() const { return sim_ ? sim_->spec().steer_lock : 0.0f; }
@@ -499,11 +517,6 @@ float Drive::steer_lock() const { return sim_ ? sim_->spec().steer_lock : 0.0f; 
 std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     std::unique_ptr<Drive> d(new Drive);
     {
-        const auto base = [](std::string p) {
-            while (!p.empty() && (p.back() == '/' || p.back() == '\\')) p.pop_back();
-            const size_t slash = p.find_last_of("/\\");
-            return slash == std::string::npos ? p : p.substr(slash + 1);
-        };
         // The names the player sees: the car's and the layout's ui_*.json, else the folders'.
         const auto ui_name = [](const std::string& file) {
             const auto bytes = gt3r::read_host_file(file);
@@ -511,8 +524,8 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
         };
         const std::string track = ui_name(opt.track + "/ui/" + (opt.layout.empty() ? "" : opt.layout + "/") + "ui_track.json");
         const std::string car = ui_name(opt.car + "/ui/ui_car.json");
-        d->session_.track = track.empty() ? base(opt.track) : track, d->session_.layout = opt.layout;
-        d->session_.car = car.empty() ? base(opt.car) : car;
+        d->session_.track = track.empty() ? folder_name(opt.track) : track, d->session_.layout = opt.layout;
+        d->session_.car = car.empty() ? folder_name(opt.car) : car;
     }
     const Uint64 t0 = SDL_GetTicksNS();
     std::optional<ac::TrackLayout> layout;
@@ -740,6 +753,14 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
         if (d->timing_line_) d->map_ = hud::make_track_map(*d->timing_line_, d->timer_->start_along(), d->timer_->gates()[0]);
         std::printf("timing: %zu line%s%s\n", size_t(d->timer_->state().sector_count), d->timer_->state().sector_count == 1 ? "" : "s",
                     d->timing_line_ ? "" : ", no AI line (no delta)");
+        if (!opt.laps.empty() && layout && !opt.car.empty() && opt.glide <= 0 && opt.follow <= 0) {
+            d->best_file_ = hud::best_lap_file(opt.laps, folder_name(opt.car), folder_name(opt.track), layout->layout);
+            if (auto best = hud::read_best_lap(d->best_file_)) {
+                d->best_kept_ = best->lap.time;
+                std::printf("best lap here: %s\n", hud::lap_time_text(best->lap.time).c_str());
+                d->timer_->set_best(std::move(*best));
+            }
+        }
     }
     d->start_fwd_ = {0, 0, 1};
     if (found) {
@@ -854,6 +875,24 @@ void Drive::reset() {
     place_parts();
 }
 
+void Drive::new_session() {
+    reset();
+    if (timer_) timer_->new_session();
+}
+
+void Drive::keep_best() {
+    const hud::TracedLap* best = timer_ ? timer_->best() : nullptr;
+    if (best_file_.empty() || !best || (best_kept_ > 0 && best->lap.time >= best_kept_)) return;
+    if (best_writing_.valid() && best_writing_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return; // (next time)
+    best_kept_ = best->lap.time;
+    // (a long lap's file takes some milliseconds: not in a frame's time)
+    best_writing_ = std::async(std::launch::async, [file = best_file_, lap = *best] {
+        const bool ok = hud::write_best_lap(file, lap);
+        if (!ok) std::fprintf(stderr, "the best lap cannot be written to %s\n", file.c_str());
+        return ok;
+    });
+}
+
 void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     if (!sim_) return;
     sim::Controls c = input;
@@ -916,6 +955,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
             wheel_steps_.push_back(w);
         }
     }
+    keep_best();
     car_at_ = gr::Mat4::from(sim_->model_matrix());
     place_parts();
 }

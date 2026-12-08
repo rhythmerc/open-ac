@@ -8,14 +8,19 @@
 //   car's steering wheel (`wheel_degrees` lock to lock is the car's full lock; the wheel in the car turns as the hands
 //   do). A small panel over the dashboard (the debug HUD)
 //   shows the speed, gear and rpm and the frame's times; the times are logged every 5 seconds. The left controller's
-//   menu button opens the settings panel (headset_menu.h), the drive paused while it shows: its Restart reads the
-//   drive it was given while this one stays in view, then drives it; with a new resolution it starts the headset's
-//   session again too (the drive read again).
+//   menu button pauses the drive and opens the pause screen (ui/pause_view.h, docs/PAUSE.md). In our own builds (the CMake
+//   option OPENAC_DEBUG_PANEL) that has a button for the debug panel (headset_menu.h), whose Restart reads the drive it
+//   was given while this one stays in view, then drives it; with a new resolution it starts the headset's session again
+//   too (the drive read again).
+
+#include "openac/launcher/settings.h"
 
 #include "scene/model.h"
 
+#include <array>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace openac::app {
@@ -76,6 +81,11 @@ struct HeadsetOptions {
     bool sharpen = true;      // the headset's compositor sharpens the eyes, where it can (gt3r::xr::Settings::sharpening 1)
     std::string shot;       // a PNG of both eyes side by side, drawn at frame `shot_frame` (into a texture of our own)
     int shot_frame = 60;
+    std::string shot_panel; // and one of the panel over them (the HUD, the pause screen), transparent where it is clear
+    std::string pause;      // paused from the start, on this of the pause screen: session, view, picture, wheel, results or debug (for checks)
+    // With `pause`: the beam from where a right hand would be to this point of the panel (0..1 from its top left), without a
+    // controller (for checks).
+    std::optional<std::array<float, 2>> point;
     double throttle = 0, steer = 0; // the drive's held inputs (for checks)
     // When the settings panel's choices change (a drive started, the panel closed): the drive and these options (the
     // Quest app writes them into args.txt, for the next start).
@@ -83,6 +93,11 @@ struct HeadsetOptions {
     // Called when the drive is left from the panel, before its session ends (not when the headset ends it).
     std::function<void()> leave;
 };
+
+// The settings the pause screen shows as these options; and what changed on it, from `before` to `after`, put into the
+// options (the rest, set finer in the debug panel, left alone).
+launcher::PlayerSettings player_settings(const HeadsetOptions& o);
+void use_settings(HeadsetOptions& o, const launcher::PlayerSettings& before, const launcher::PlayerSettings& after);
 
 // 0 on success; 1 when no headset or no device.
 int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& options);

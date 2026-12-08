@@ -2,6 +2,7 @@
 <head>
 <title>open-ac</title>
 <link type="text/rcss" href="../hud/theme/openac-theme.rcss"/>
+<link type="text/rcss" href="../ui/words.rcss"/>
 <link type="text/rcss" href="launcher.rcss"/>
 </head>
 <body data-model="launcher">
@@ -27,7 +28,7 @@
 	<section class="shelf">
 		<div class="filters">
 			<input class="search" type="text" data-value="car_query" data-attr-placeholder="car_hint"/>
-			<div class="segments" data-if="kinds.size > 1"><button data-for="k : kinds" data-class-on="k.id == kind" data-event-click="pick_kind(k.id)">{{k.name}}</button></div>
+			<div class="choice kinds" data-if="kinds.size > 1"><button class="word" data-for="k : kinds" data-class-on="k.id == kind" data-event-click="pick_kind(k.id)"><p class="keep">{{k.name}}</p><p class="show">{{k.name}}</p></button></div>
 			<select data-if="brands.size > 2" data-value="brand"><option data-for="b : brands" data-attr-value="b.id">{{b.name}}</option></select>
 		</div>
 		<div class="list" id="cars">
@@ -55,7 +56,7 @@
 		</div>
 		<div class="layouts" data-if="layouts.size > 1">
 			<p class="quiet">Layout</p>
-			<div class="chips"><button class="chip" data-for="l : layouts" data-class-on="l.id == layout_id" data-event-click="pick_layout(l.id)">{{l.name}}</button></div>
+			<div class="choice"><button class="word" data-for="l : layouts" data-class-on="l.id == layout_id" data-event-click="pick_layout(l.id)"><p class="keep">{{l.name}}</p><p class="show">{{l.name}}</p></button></div>
 		</div>
 	</section>
 	<section class="shelf">
@@ -79,7 +80,7 @@
 		<div><h1>Hot lap</h1><p class="lead">Alone on the track, against the clock.</p></div>
 		<div data-if="weathers.size > 0">
 			<h2>Weather</h2>
-			<div class="chips"><button class="chip" data-for="w : weathers" data-class-on="w.id == weather_id" data-event-click="pick_weather(w.id)">{{w.name}}</button></div>
+			<div class="choice"><button class="word" data-for="w : weathers" data-class-on="w.id == weather_id" data-event-click="pick_weather(w.id)"><p class="keep">{{w.name}}</p><p class="show">{{w.name}}</p></button></div>
 		</div>
 		<div>
 			<h2>Time of day</h2>

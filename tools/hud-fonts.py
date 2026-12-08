@@ -2,10 +2,10 @@
 """The HUD's and the launcher's fonts (assets/fonts): static instances cut from the design's variable fonts.
 
 RmlUi sets neither a font's variation axes (Archivo's width) nor its OpenType features (tabular figures), so the HUD
-draws from instances with both fixed: Archivo at width 125 (and at 110 for the launcher's item names) and Inter at
-optical size 14, each at the weights the design uses, with tabular figures as the default digits. Each is cut to
-Latin-1, General Punctuation, the minus and the trade mark signs, and renamed ("Archivo HUD", "Archivo Item", "Inter
-HUD") so it is never taken for the full family installed on a PC.
+draws from instances with both fixed: Archivo at width 125 (at 110 for item names, at 104 for the words that are
+chosen between) and Inter at optical size 14, each at the weights the design uses, with tabular figures as the default
+digits. Each is cut to Latin-1, General Punctuation, the minus and the trade mark signs, and renamed ("Archivo HUD",
+"Archivo Item", "Archivo Word", "Inter HUD") so it is never taken for the full family installed on a PC.
 
 Both fonts are under the SIL Open Font License 1.1, which names no Reserved Font Name for either; the license goes
 beside them. Needs fontTools (pip install fonttools). Run: python3 tools/hud-fonts.py [--source <folder>]
@@ -38,6 +38,7 @@ LICENSES = {
 CUTS = [
     ("Archivo[wdth,wght].ttf", "Archivo HUD", {"wdth": 125}, [300, 600, 800]),
     ("Archivo[wdth,wght].ttf", "Archivo Item", {"wdth": 110}, [600]),
+    ("Archivo[wdth,wght].ttf", "Archivo Word", {"wdth": 104}, [300, 800]),
     ("Inter[opsz,wght].ttf", "Inter HUD", {"opsz": 14}, [400, 500, 600, 700]),
 ]
 WEIGHT_NAMES = {300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold", 800: "ExtraBold"}

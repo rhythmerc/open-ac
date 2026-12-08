@@ -7,6 +7,7 @@
 #include "openac/sound/car_sound.h"
 #include "openac/base/user_data.h"
 #include "openac/ui/hud_host.h"
+#include "openac/ui/pause_view.h"
 
 #include "drive.h"
 #include "launched.h"
@@ -159,7 +160,34 @@ bool write_motion(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmd, render::Forw
 
 namespace gr = gt3r::render;
 
-int run_scene(const SceneOptions& opt) {
+launcher::PlayerSettings player_settings(const SceneOptions& o) {
+    using S = launcher::PlayerSettings;
+    S s;
+    s.in_car = o.cockpit, s.hud = o.hud;
+    s.mirrors = !o.mirrors ? S::Mirrors::Off : o.mirror_perspective ? S::Mirrors::Perspective : S::Mirrors::Basic;
+    s.antialiasing = o.taa ? S::Antialiasing::Taa : o.msaa >= 8 ? S::Antialiasing::Msaa8 : o.msaa >= 4 ? S::Antialiasing::Msaa4
+                     : o.msaa >= 2 ? S::Antialiasing::Msaa2 : S::Antialiasing::Off;
+    return s;
+}
+
+void use_settings(SceneOptions& o, const launcher::PlayerSettings& s) {
+    using S = launcher::PlayerSettings;
+    const S now = player_settings(o);
+    o.cockpit = s.in_car, o.hud = s.hud;
+    if (s.mirrors != now.mirrors) o.mirrors = s.mirrors != S::Mirrors::Off, o.mirror_perspective = s.mirrors == S::Mirrors::Perspective;
+    if (s.antialiasing == now.antialiasing) return; // (the arguments' own mixture of them, kept)
+    o.taa = s.antialiasing == S::Antialiasing::Taa, o.taa_car = false;
+    switch (s.antialiasing) {
+    case S::Antialiasing::Off: o.msaa = 1; break;
+    case S::Antialiasing::Msaa2:
+    case S::Antialiasing::Taa: o.msaa = 2; break;
+    case S::Antialiasing::Msaa4: o.msaa = 4; break;
+    case S::Antialiasing::Msaa8: o.msaa = 8; break;
+    }
+}
+
+int run_scene(const SceneOptions& options) {
+    SceneOptions opt = options; // (the pause screen's settings change some of it)
     DriveOptions dopt;
     dopt.track = opt.track, dopt.layout = opt.layout, dopt.car = opt.car, dopt.skin = opt.skin, dopt.place = opt.place, dopt.glide = opt.glide;
     dopt.follow = opt.follow;
@@ -167,6 +195,7 @@ int run_scene(const SceneOptions& opt) {
     dopt.sun_angle = opt.sun_angle;
     dopt.cloud_seed = opt.cloud_seed;
     dopt.linear_lighting = opt.linear_lighting;
+    dopt.laps = opt.laps;
     tell_launcher("reading");
     std::unique_ptr<Drive> drive = Drive::load(dopt);
     if (!drive) return 1;
@@ -353,12 +382,25 @@ int run_scene(const SceneOptions& opt) {
     int status = 0;
     {
         SDL_GPUDevice* device = gpu->device();
-        const SDL_GPUSampleCount samples = gpu->sample_count();
+        // The samples the device has, at most those asked for.
+        const std::vector<int> levels = gpu->msaa_levels();
+        const auto samples_of = [&](int msaa) {
+            int n = 1;
+            for (const int l : levels)
+                if (l <= msaa) n = std::max(n, l);
+            return n >= 8 ? SDL_GPU_SAMPLECOUNT_8 : n >= 4 ? SDL_GPU_SAMPLECOUNT_4 : n >= 2 ? SDL_GPU_SAMPLECOUNT_2 : SDL_GPU_SAMPLECOUNT_1;
+        };
+        SDL_GPUSampleCount samples = samples_of(opt.msaa);
         const SDL_GPUTextureFormat depth_format = gpu->depth_format();
         render::ShadowOptions shadows;
         if (!opt.shadows) shadows.size = 0;
-        render::ForwardRenderer fr(*gpu, {gr::GpuContext::kColorFormat, depth_format, samples, false, 1}, shadows,
-                                   {opt.reflection_size}, {opt.mirror_size});
+        std::optional<render::ForwardRenderer> renderer;
+        const auto make_renderer = [&] {
+            renderer.emplace(*gpu, render::ForwardRenderer::Target{gr::GpuContext::kColorFormat, depth_format, samples, false, 1}, shadows,
+                             render::ReflectionOptions{opt.reflection_size}, render::MirrorOptions{opt.mirror_size});
+        };
+        make_renderer();
+        render::ForwardRenderer& fr = *renderer; // (made again in the same place)
         if (!fr.valid() || !drive->upload(*gpu)) {
             std::fprintf(stderr, "the renderer cannot start: %s\n", SDL_GetError());
             drive->release_gpu(); // before the device goes
@@ -411,17 +453,65 @@ int run_scene(const SceneOptions& opt) {
         gr::Mat4 last_car; // the driver's eyes then
         bool have_last_views = false;
         std::unique_ptr<render::TemporalAA> taa;
-        if (opt.taa && opt.shot_motion.empty()) taa = std::make_unique<render::TemporalAA>(*gpu, gr::GpuContext::kColorFormat, false, 1);
-        if (taa && !taa->valid()) taa.reset();
+        const auto make_taa = [&] {
+            taa.reset();
+            if (opt.taa && opt.shot_motion.empty()) taa = std::make_unique<render::TemporalAA>(*gpu, gr::GpuContext::kColorFormat, false, 1);
+            if (taa && !taa->valid()) taa.reset();
+        };
+        make_taa();
         int resets_seen = drive->resets();
         Camera last_camera = camera;
+        // The pause screen (docs/PAUSE.md), made when it first shows. What it asks for is done between frames.
+        std::unique_ptr<ui::PauseView> pause;
+        bool paused = false, quit = false, resample = false;
+        const auto keep_settings = [&] {
+            if (opt.settings.empty()) return;
+            gt3r::host_make_dir(user_data_folder());
+            if (!launcher::write_settings(opt.settings, player_settings(opt))) std::fprintf(stderr, "%s cannot be written\n", opt.settings.c_str());
+        };
+        const auto resume = [&] { paused = false, drive->pause_sound(false); };
+        const auto open_pause = [&] {
+            if (!pause) {
+                ui::PauseView::Actions a;
+                a.resume = resume;
+                a.to_start = [&] { drive->reset(), input.forward(), resume(); };
+                a.restart = [&] { drive->new_session(), input.forward(), resume(); };
+                a.exit = [&] { quit = true; };
+                a.change = [&](const launcher::PlayerSettings& to) {
+                    const launcher::PlayerSettings from = player_settings(opt);
+                    use_settings(opt, to);
+                    if (to.in_car != from.in_car || camera == Free) camera = to.in_car ? InCar : Chase;
+                    if (to.antialiasing != from.antialiasing) resample = true;
+                    keep_settings();
+                };
+                pause = ui::PauseView::create(r, {false, false, drive->session().car, drive->session().track}, std::move(a));
+            }
+            if (!pause) {
+                quit = true; // (Esc still leaves)
+                return;
+            }
+            paused = true, looking = false;
+            drive->pause_sound(true);
+            pause->open(drive->timer(), player_settings(opt));
+        };
         for (int frame = 0; status == 0; ++frame) {
-            bool quit = false;
             for (SDL_Event e; SDL_PollEvent(&e);) {
+                const bool start = e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_START;
                 if (e.type == SDL_EVENT_QUIT) quit = true;
-                else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) quit = true;
-                else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_C && drive->has_car())
+                else if (paused && e.type != SDL_EVENT_GAMEPAD_ADDED && e.type != SDL_EVENT_GAMEPAD_REMOVED) {
+                    int ww = 0, pw = 0;
+                    SDL_GetWindowSize(window, &ww, nullptr), SDL_GetCurrentRenderOutputSize(r, &pw, nullptr);
+                    if (start && pause->screen() != ui::PauseView::Screen::Results) resume();
+                    else pause->event(e, ww > 0 ? float(pw) / float(ww) : 1.0f);
+                    continue;
+                } else if (start || (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE && !e.key.repeat)) {
+                    if (physics) open_pause();
+                    else if (!start) quit = true;
+                    continue;
+                } else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_C && drive->has_car()) {
                     camera = camera == Chase ? InCar : camera == InCar ? Free : Chase;
+                    if (camera != Free) opt.cockpit = camera == InCar, keep_settings();
+                }
                 else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) looking = true;
                 else if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) looking = false;
                 else if (e.type == SDL_EVENT_MOUSE_MOTION && looking) {
@@ -444,7 +534,7 @@ int run_scene(const SceneOptions& opt) {
                 cam = v.at, yaw = v.yaw, pitch = v.pitch;
             }
             const gr::Vec3 fwd{std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw)};
-            if (camera == Free) {
+            if (camera == Free && !paused) {
                 const bool* keys = SDL_GetKeyboardState(nullptr);
                 const float speed = (keys[SDL_SCANCODE_LSHIFT] ? 60.0f : 12.0f) * dt;
                 const gr::Vec3 right = gr::normalize(gr::cross(fwd, {0, 1, 0}));
@@ -457,7 +547,12 @@ int run_scene(const SceneOptions& opt) {
             }
             // The car: the inputs (the arrows drive unless the camera is free), the physics over this frame's time
             // (a fixed frame for shots).
-            if (physics) {
+            if (!opt.pause.empty() && frame == std::max(opt.shot_frame - 4, 0) && physics) {
+                open_pause();
+                if (pause && opt.pause == "results") pause->show(ui::PauseView::Screen::Results);
+                else if (pause && opt.pause != "session") pause->show(ui::PauseView::Screen::Settings, opt.pause);
+            }
+            if (physics && !paused) {
                 sim::Controls c = held(input.controls(dt, camera != Free));
                 if (opt.steer_rate != 0) c.steer = std::clamp(opt.steer + opt.steer_rate * frame / 60.0, -1.0, 1.0);
                 drive->advance(c, opt.shot.empty() ? std::min(double(dt), 0.1) : 1.0 / 60, opt.steer == 0 && opt.steer_rate == 0);
@@ -477,6 +572,24 @@ int run_scene(const SceneOptions& opt) {
             int out_w = 0, out_h = 0; // the window; w x h: the frame drawn
             SDL_GetCurrentRenderOutputSize(r, &out_w, &out_h);
             if (out_w <= 0 || out_h <= 0) continue;
+            // Another antialiasing from the pause screen: the targets again, and the renderer for other samples.
+            if (resample) {
+                resample = false;
+                SDL_WaitForGPUIdle(device);
+                release_targets(), made = {};
+                make_taa();
+                if (const SDL_GPUSampleCount wanted = samples_of(opt.msaa); wanted != samples) {
+                    samples = wanted;
+                    make_renderer();
+                    if (!fr.valid()) {
+                        std::fprintf(stderr, "the renderer with %d samples: %s\n", opt.msaa, SDL_GetError());
+                        status = 1;
+                        break;
+                    }
+                    fr.set_clouds(drive->clouds());
+                }
+                have_last_views = false;
+            }
             const render::FrameSize size = render::frame_size(out_w, out_h, opt.render_scale, taa != nullptr, 16384, 16384);
             const int w = size.w, h = size.h;
             if (size != made) {
@@ -536,7 +649,7 @@ int run_scene(const SceneOptions& opt) {
             mirror_taa.texture_bias = opt.taa_bias;
             mirror.samples = opt.mirror_msaa;
             mirror.temporal = taa && opt.taa_mirrors ? &mirror_taa : nullptr;
-            fr.draw_mirror(cmd, drive->items(), drive->has_car() ? &mirror : nullptr, views, drive->lighting(), &stats);
+            fr.draw_mirror(cmd, drive->items(), drive->has_car() && opt.mirrors ? &mirror : nullptr, views, drive->lighting(), &stats);
             SDL_GPUColorTargetInfo ct{};
             ct.texture = color_ms ? color_ms : resolve;
             ct.load_op = SDL_GPU_LOADOP_CLEAR;
@@ -591,7 +704,9 @@ int run_scene(const SceneOptions& opt) {
 
             SDL_SetRenderTarget(r, nullptr);
             SDL_RenderTexture(r, frame_tex, nullptr, nullptr);
-            if (opt.hud) {
+            if (paused) {
+                pause->render(out_w, out_h);
+            } else if (opt.hud) {
                 int ow = 0, oh = 0;
                 SDL_GetCurrentRenderOutputSize(r, &ow, &oh);
                 if (!hud_tried)
@@ -630,7 +745,7 @@ int run_scene(const SceneOptions& opt) {
             gpu->frame_presented();
         }
         SDL_WaitForGPUIdle(device);
-        hud.reset();
+        pause.reset(), hud.reset();
         if (physics) std::printf("%s  %s\n", drive->status_line().c_str(), drive->lap_line().c_str());
         release_targets();
         drive->release_gpu();

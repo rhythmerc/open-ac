@@ -183,6 +183,11 @@ std::unique_ptr<AudioOutput> AudioOutput::open(Mixer& mixer) {
     return out;
 }
 
+void AudioOutput::pause(bool paused) {
+    if (paused) SDL_PauseAudioStreamDevice(impl_->stream);
+    else SDL_ResumeAudioStreamDevice(impl_->stream);
+}
+
 AudioOutput::~AudioOutput() {
     if (impl_ && impl_->stream) SDL_DestroyAudioStream(impl_->stream);
 }

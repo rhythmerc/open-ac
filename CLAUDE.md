@@ -28,6 +28,9 @@
   build the same drive runs with `--track <track> --car <car> --xr`.
 - **Shaders**: GLSL in `src/openac/render/shaders`, compiled into committed headers by its `compile_shaders.py`.
 - **Launcher** (docs/LAUNCHER.md): `open-ac` alone; `--track`/`--car` (and `tools/quest.sh run`) skip it. A picture:
-  `xvfb-run -a build/open-ac --launcher --shot out.png --screen car|track|mode|folder|starting [--panel]`.
-- **Run for a check**: `xvfb-run -a build/open-ac <car folder> --shot out.png --shot-frame 30`, then look at the picture.
+  `xvfb-run -a build-xr/open-ac --launcher --shot out.png --screen car|track|mode|folder|starting [--panel]`.
+- **Pause and results** (docs/PAUSE.md): `open-ac --pause-shot out.png --screen <state> [--panel]` without a drive; `--pause <screen>` with
+  `--shot` over one (`--shot-panel` for the headset's panel).
+- **Run for a check**: on the GPU, so in the `melee-xr` distrobox: `env -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=x11 xvfb-run -a build-xr/open-ac
+  <car folder> --shot out.png --shot-frame 30`, then look at the picture. `gt4r` has no GPU driver: it compiles and runs the unit tests.
 - The repository is public.

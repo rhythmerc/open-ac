@@ -71,6 +71,7 @@ class AudioOutput {
 public:
     static std::unique_ptr<AudioOutput> open(Mixer& mixer);
     ~AudioOutput();
+    void pause(bool paused); // the device asks for nothing meanwhile: the mixer stands still
     struct Impl;
 
 private:

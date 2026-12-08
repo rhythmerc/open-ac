@@ -126,7 +126,6 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
     if (pointer.on) io.AddMousePosEvent(pointer.u * float(w), pointer.v * float(h));
     else io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
     io.AddMouseButtonEvent(0, pointer.on && pointer.pressed);
-    io.MouseDrawCursor = pointer.on; // where the beam meets the panel
     // The pads (the controllers' own among them): the left stick moves between controls, A presses, B backs out; the
     // right stick scrolls what the pointer is on.
     int count = 0;
@@ -181,7 +180,7 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
                                 find(weathers_, current_.weather, "") + now)
                                    .c_str());
         ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - 120);
-        if (ImGui::Button("Close", ImVec2(120, 0))) action = Action::Close;
+        if (ImGui::Button("Back", ImVec2(120, 0))) action = Action::Back;
         ImGui::Separator();
 
         const float footer = ImGui::GetFrameHeight() * 1.6f + ImGui::GetStyle().ItemSpacing.y * 3;
@@ -500,7 +499,7 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
     if (vibration_open_) draw_vibration(w, h, live.vibration);
     ImGui::Render();
     ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer_);
-    if (action == Action::Close) scroll_to_ = true;
+    if (action == Action::Back) scroll_to_ = true;
     return action;
 }
 

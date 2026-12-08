@@ -1,0 +1,61 @@
+# Pause and results
+
+Esc, a pad's Start or the left controller's menu button stops the drive where it is: the physics, the lap's clock and the
+sound. The same again goes on. The screen is one RmlUi document (`assets/pause/pause.rml`, `ui::PauseView`) for the
+window and the headset's panel (`@media (theme: headset)`).
+
+## Pause
+
+| | Does | Also |
+|---|---|---|
+| Resume | goes on | Esc, B |
+| Back to the start | the car on its place, an out lap again | Backspace, Y |
+| Recenter (headset) | the seat under the head | X |
+| Settings | the settings, in place of the session | |
+| Debug panel (headset, our own builds) | the ImGui panel with every setting (`headset_menu.h`); its Back returns here | |
+| End session | the results. Without timing lines it says Exit, and leaves | |
+
+Beside them, the session: the lap under way, or the best with how it compares, and the laps so far.
+
+In the headset the right controller's beam and the dot where it meets the panel are layers of their own over the panel
+(`gt3r::xr::Session::show_pointer`): the panel does not cover them, and space warp, which is the eyes' layer's, does not bend
+them.
+
+The debug panel's button is there when the CMake option `OPENAC_DEBUG_PANEL` is on (the default). A release turns it off.
+
+## Settings
+
+They apply at once, behind the screen.
+
+| | PC | Headset |
+|---|---|---|
+| View | Camera, HUD, Mirrors | HUD, Mirrors |
+| Picture | Anti-Aliasing: Off, 2x, 4x, 8xMSAA, TAA | Anti-Aliasing: Off, 2x, 4xMSAA, TAA; Sharpen (with TAA); Dynamic Resolution; Application Space Warp |
+| Wheel | | Wheel turn; haptics: Steering force, Wheel lock, Tires, Road, Hits |
+
+- **Mirrors**: Basic is one picture for all of them; Perspective-Correct is each mirror's own reflection, and in the headset
+  one for each eye.
+- **TAA** keeps 2xMSAA under it. Choosing it in the headset turns Sharpen on; another choice turns it off.
+- **Haptics**: a strength stands for all of its group (Tires: locking, spinning, sliding), shown as the strongest. 0 is off.
+- A setting left alone keeps what the debug panel or the arguments made of it, however fine.
+- **Kept**: on a PC in `settings.json` in the player's folder (arguments win over it; `--shot` and `--report` runs don't
+  read it). On the Quest in `args.txt`, with the debug panel's (android/README.md). A headset on a PC keeps none yet.
+
+- **A new install on the Quest** starts with TAA and Sharpen, Dynamic Resolution and Application Space Warp on, Perspective-Correct
+  mirrors and Native upscaling (the debug panel's). `saved_args` in `src/app/args_file.cpp`; an `args.txt` already there
+  keeps its own.
+
+## Results
+
+The session's best, how it compares with the best from before it (the gap round the lap, and by sector), and every lap.
+Restart starts a new session from the car's place; Exit goes back to the launcher. The best laps and how they are kept:
+[HUD.md](HUD.md), "Timing".
+
+## For a look at it
+
+- Without a drive, on a made-up session: `open-ac --pause-shot out.png --screen <state> [--panel] [--size 1600x900]`; the
+  states are in `src/app/pause_shot.h`.
+- Over a drive: `--pause session | view | picture | results` with `--shot`. In a headset also `wheel` and `debug`, and
+  `--shot-panel <png>` writes the panel, which the eyes' picture doesn't have. `--point u,v` shows the beam to a point of the
+  panel without a controller; only the headset's own capture has it (`adb exec-out screencap -p`).
+- `tests/test_pause.cpp` uses it as a player would.

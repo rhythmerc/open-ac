@@ -208,7 +208,7 @@ that comes nearest; flicker, what is left changing from a frame to the next:
 | 12 km/h | 0.40 px, 2.13 | 0.60, 1.40 | 0.50, 1.60 | 0.45, 1.93 |
 | 250 km/h (as far a frame as 150 at 36 a second) | 0.40 px, 3.91 | 0.70, 4.35 | 0.50, 3.61 | 0.45, 3.48 |
 
-**Dynamic resolution** (Dynamic res in the panel, off by default; `--dynamic-resolution`). Some cars and tracks hold 36 a
+**Dynamic resolution** (the pause screen, on in a new Quest install; `--dynamic-resolution`). Some cars and tracks hold 36 a
 second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution chosen, down to 0.7, by the GPU's load
 (`render/dynamic_resolution.h`).
 - A change makes nothing again: the targets keep the chosen size and a part of them is drawn and shown (the engine's

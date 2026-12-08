@@ -2,7 +2,10 @@
 // A track and a car drawn by the forward renderer in a window (drive.h): the car on the track's first grid spot
 // (AC_START_0, else the first pit box). Cameras, switched with C: chase (behind the car), in the car (the driver's
 // eyes), free (WASD to move, Q/E down and up, the mouse held to look, Shift faster). --shot writes frame n and quits.
-// With a car on a track the car drives (docs/PHYSICS.md): keys and pad in docs/DRIVING.md.
+// With a car on a track the car drives (docs/PHYSICS.md): keys and pad in docs/DRIVING.md. Esc (a pad's Start) pauses it
+// (docs/PAUSE.md).
+
+#include "openac/launcher/settings.h"
 
 #include <array>
 #include <optional>
@@ -27,6 +30,7 @@ struct SceneOptions {
     bool shadows = true; // the sun's shadows
     int reflection_size = 128; // the reflection map's side, texels; 0: reflections of the sky alone
     int mirror_size = 512;     // the mirrors' pictures' longer side, texels (render::MirrorOptions); 0: none
+    bool mirrors = true;       // the car's mirrors show what is behind
     bool mirror_perspective = false; // each mirror its own reflection of the view (render::Mirror)
     std::string shot;
     // With shot: space warp's motion vectors of the shot's frame (ForwardRenderer::draw_motion, from the frame before)
@@ -68,7 +72,14 @@ struct SceneOptions {
     bool hud_check = false;         // with the layout of openac.check in place of the essentials
     float fov = 0;                  // the view's height, degrees (0: in the car 1 radian, about AC's own 56; else 54)
     bool sound = true;              // the car's sounds (not while taking a shot)
+    std::string laps;               // DriveOptions::laps
+    std::string settings;           // the file the pause screen's settings are kept in (launcher/settings.h); "" none
+    std::string pause;              // for a shot: paused, on this of the pause screen: session, view, picture or results
 };
+
+// The settings the pause screen shows as these options, and the options as it left them.
+launcher::PlayerSettings player_settings(const SceneOptions& o);
+void use_settings(SceneOptions& o, const launcher::PlayerSettings& s);
 
 int run_scene(const SceneOptions& options);
 

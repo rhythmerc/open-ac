@@ -25,7 +25,7 @@ The choice is kept in `session.json` in the player's folder (openac/base/user_da
 | The drive is | this program again, with the session's arguments and `--launched` | the immersive activity, described by `args.txt` |
 | While it starts | the launcher shows how far it is, and Cancel | the system's own loading screen (a panel cannot stay beside it) |
 | While it runs | the launcher's window is hidden | the launcher is not running |
-| Back | close the drive's window, or Esc | Launcher, in the panel the left menu button opens |
+| Back | Exit, from the pause screen or the results ([PAUSE.md](PAUSE.md)); or close the drive's window | Exit, the same |
 | It fails | the launcher says why | the launcher opens again and says so; `open-ac.log` has why |
 
 Its own process keeps a drive's memory and failures out of the launcher, and on Android SDL runs one activity a process.
@@ -38,7 +38,7 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
   the launcher.
 - `open-ac [arguments]` with nothing to open is the launcher, and gives the arguments to every drive it starts:
   `open-ac --xr` drives in a headset.
-- A picture of a screen, for a check: `xvfb-run -a build/open-ac --launcher --shot out.png --screen track`
+- A picture of a screen, for a check: `xvfb-run -a build-xr/open-ac --launcher --shot out.png --screen track`
   (`car`, `track`, `mode`, `folder`, `starting`; `--panel` as the Quest has it; `--size 1280x800`; `--click x,y` clicks there first, to open a drop-down).
 
 ## How it is made

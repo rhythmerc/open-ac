@@ -3,7 +3,7 @@
 open-ac for Meta Quest 3 (and 2, Pro, 3S), arm64: drives a car of your Assetto Corsa install on one of its tracks from
 the driver's seat (docs/DRIVING.md "In a headset"). It drives what you put in its storage. The app's icon opens the
 launcher (docs/LAUNCHER.md), a panel in the headset's home; Drive turns it immersive (OpenXR). In the drive, the left
-controller's menu button opens the settings' panel, whose Launcher button goes back.
+controller's menu button opens the pause screen (docs/PAUSE.md), whose Exit (after End session's results) goes back.
 
 ## Two activities
 
@@ -51,7 +51,8 @@ also names each car's events) and the sound levels (`cfg/audio.ini`) to the app'
 `/data/local/tmp`: adb cannot make folders in an app's storage itself),
 `/sdcard/Android/data/org.openac.app/files/assettocorsa/` (the install's own layout). Nothing else reads them, and
 they stay on the headset. The app's icon is in the headset's library (Unknown Sources). Without `args.txt`, a drive
-started without the launcher is the first car on the first track there, by name, with pictures at most 2048 pixels a side.
+started without the launcher is the first car on the first track there, by name, with pictures at most 2048 pixels a side
+and a new install's settings (docs/PAUSE.md).
 
 `tools/quest.sh run <arguments...>` writes them, one a line, to `args.txt` in the app's storage and starts the drive,
 without the launcher:

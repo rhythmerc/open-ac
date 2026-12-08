@@ -54,10 +54,11 @@ picture { box-sizing: border-box; }
 .view .dim { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 20dp; background-color: #0a0f1873; }
 .view .outline { position: absolute; top: 8%; left: 8%; width: 84%; height: 84%; }
 
-.chips { display: flex; flex-wrap: wrap; gap: 8dp; }
-.chip { height: 44dp; line-height: 42dp; padding: 0 17dp; border: 1dp var(--oa-hairline); border-radius: 22dp; font-size: 15dp; font-weight: 600; white-space: nowrap; }
-.chip:hover { border-color: var(--oa-text-2); }
-.chip.on { background-color: var(--oa-text); border-color: var(--oa-text); color: var(--oa-ground); }
+/* The words wrap from the left, the first in line with what is over it. */
+.choice { gap: 0 4dp; margin-left: -11dp; }
+.word { min-width: 0; text-align: left; }
+.word .show { left: 10dp; width: auto; }
+.kinds { flex: 0 0 auto; flex-wrap: nowrap; margin: 0 8dp 0 7dp; }
 
 /* The shelf: filters, then the cards. */
 .filters { display: flex; align-items: center; gap: 8dp; flex: 0 0 auto; }
@@ -66,10 +67,6 @@ input.text:focus { border-color: var(--oa-accent); }
 input.text:placeholder-shown { color: var(--oa-text-2); }
 input selection { background-color: var(--oa-accent); color: var(--oa-on-accent); }
 .search { flex: 1 1 130dp; min-width: 0; }
-.segments { display: flex; flex: 0 0 auto; padding: 4dp; border-radius: 24dp; background-color: var(--oa-track); }
-.segments button { height: 40dp; line-height: 40dp; padding: 0 16dp; border-radius: 20dp; font-size: 15dp; font-weight: 600; }
-.segments button.on { background-color: var(--oa-text); color: var(--oa-ground); }
-
 select { display: inline-block; flex: 0 0 auto; box-sizing: border-box; width: 176dp; height: 44dp; border: 1dp var(--oa-hairline); border-radius: 22dp; background-color: var(--oa-surface); cursor: pointer; tab-index: auto; }
 selectvalue { display: block; width: auto; height: 42dp; line-height: 42dp; margin-right: 34dp; padding-left: 18dp; font-size: 15dp; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 selectarrow { width: 7dp; height: 7dp; margin: 14dp 16dp 0 0; border-width: 0 1.5dp 1.5dp 0; border-color: var(--oa-text-2); transform: rotate(45deg); }

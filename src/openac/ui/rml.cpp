@@ -352,6 +352,7 @@ bool start() {
     };
     static const Face faces[] = {{"fonts/ArchivoHUD-Light.ttf", "Archivo HUD", 300}, {"fonts/ArchivoHUD-SemiBold.ttf", "Archivo HUD", 600},
                                  {"fonts/ArchivoHUD-ExtraBold.ttf", "Archivo HUD", 800}, {"fonts/ArchivoItem-SemiBold.ttf", "Archivo Item", 600},
+                                 {"fonts/ArchivoWord-Light.ttf", "Archivo Word", 300}, {"fonts/ArchivoWord-ExtraBold.ttf", "Archivo Word", 800},
                                  {"fonts/InterHUD-Regular.ttf", "Inter HUD", 400}, {"fonts/InterHUD-Medium.ttf", "Inter HUD", 500},
                                  {"fonts/InterHUD-SemiBold.ttf", "Inter HUD", 600}, {"fonts/InterHUD-Bold.ttf", "Inter HUD", 700}};
     bool fonts = true;

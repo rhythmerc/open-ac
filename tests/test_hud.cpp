@@ -4,9 +4,12 @@
 
 #include "test_framework.h"
 
+#include "openac/hud/best_laps.h"
 #include "openac/hud/lap_timer.h"
 #include "openac/hud/snapshot.h"
 #include "openac/hud/track_map.h"
+
+#include "base/file.h"
 
 #include <cmath>
 #include <functional>
@@ -268,6 +271,64 @@ TEST(hud_snapshot_timing) {
     off.drive(50, 20, nullptr, 3, [](double) { return true; });
     fill_timing(v, t2.state(), t2.now());
     CHECK(!v.lap.valid && v.lap.invalid_reason == "wheels_off");
+}
+
+// A best lap from before the session: the delta from the first timed lap on, the session's laps beside it, and what a
+// new session is driven against.
+TEST(hud_saved_best_and_the_sessions_laps) {
+    const ac::AiLine line = round_line();
+    const std::string file = best_lap_file((gt3r::test::temp_dir("hud-best-laps") / "laps").string(), "some_car", "round", "gp");
+    CHECK(file.ends_with("/some_car/round@gp.json") && best_lap_file("laps", "c", "t", "") == "laps/c/t.json");
+    CHECK(!read_best_lap(file));
+    {
+        LapTimer timer(round_gates(), &line);
+        Run run{timer, 0, -10};
+        run.drive(kLap + 5, 20);
+        CHECK(timer.best() && timer.session_best() && !timer.best_before_session());
+        CHECK(write_best_lap(file, *timer.best()) && write_best_lap(file, *timer.best())); // (over the one there)
+    }
+    const auto saved = read_best_lap(file);
+    CHECK(saved.has_value());
+    if (!saved) return;
+    CHECK(near(saved->lap.time, kLap / 20, 0.003) && saved->lap.sectors.size() == 3);
+    CHECK(near(double(saved->trace.size()), kLap / kTraceStep, 2));
+
+    LapTimer timer(round_gates(), &line);
+    timer.set_best(*saved);
+    CHECK(timer.state().best && timer.state().laps.empty() && !timer.state().session_best);
+    Run run{timer, 0, -10};
+    run.drive(kLap / 2, 18);
+    CHECK(timer.state().delta && near(*timer.state().delta, kLap / 2 / 18 - kLap / 2 / 20, 0.01)); // on the first lap
+    run.drive(kLap, 18);
+    run.drive(2 * kLap, 25, nullptr, 4, [](double at) { return at > kLap + 30 && at < kLap + 40; }); // faster, off the track
+    run.drive(3 * kLap + 1, 19);
+    const LapState& s = timer.state();
+    CHECK(s.laps.size() == 3 && s.laps[0].valid && !s.laps[1].valid && s.laps[2].valid);
+    CHECK(near(s.session_best->time, kLap / 19, 0.003) && near(s.best->time, kLap / 20, 0.003)); // not beaten
+    const auto gap = lap_gap(*timer.session_best(), *timer.best_before_session(), 50);
+    CHECK(gap.size() >= 10 && gap.size() <= 51);
+    CHECK(gap.front().at == 0 && near(gap.front().seconds, 0, 0.002) && gap.back().at == 1);
+    CHECK(near(gap.back().seconds, kLap / 19 - kLap / 20, 0.005));
+    CHECK(near(gap[gap.size() / 2].seconds, gap[gap.size() / 2].at * gap.back().seconds, 0.01)); // steadily slower
+    const std::vector<double> splits = timer.splits();
+    CHECK(splits.size() == 2 && near(splits[0], 1 / 3.0, 0.002) && near(splits[1], 2 / 3.0, 0.002));
+
+    run.drive(4 * kLap + 5, 25); // a new best
+    CHECK(near(s.best->time, kLap / 25, 0.02) && near(*s.best_before, saved->lap.time, 1e-9));
+    CHECK(near(timer.best_before_session()->lap.time, saved->lap.time, 1e-9));
+    timer.new_session();
+    CHECK(s.laps.empty() && !s.last && !s.session_best && s.out_lap() && !timer.session_best());
+    CHECK(near(s.best->time, kLap / 25, 0.02) && near(timer.best_before_session()->lap.time, kLap / 25, 0.02));
+
+    // A lap of another line or other splits keeps its time, not what cannot be compared.
+    TracedLap other = *saved;
+    other.length += 40, other.lap.sectors.pop_back();
+    timer.set_best(other);
+    CHECK(s.best->sectors.empty() && timer.best()->trace.empty() && s.best->time == saved->lap.time);
+    CHECK(lap_gap(*saved, other).empty());
+    // A file that is not one.
+    const std::string text = "{\"version\": 1, \"time_ms\": -3}";
+    CHECK(gt3r::write_host_file(file, gt3r::ByteSpan(reinterpret_cast<const gt3r::u8*>(text.data()), text.size())) && !read_best_lap(file));
 }
 
 TEST(hud_transforms_text) {

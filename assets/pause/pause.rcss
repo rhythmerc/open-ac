@@ -1,0 +1,133 @@
+/* The pause and results screens (docs/PAUSE.md), drawn by ui::PauseView in Showroom's night colors. Sizes are for a view of
+   1600 x 900 dp over the drive on a PC; the headset's panel (1280 x 720 dp) changes some at the end. */
+
+button, input, gauge-ticks, lap-graph { display: block; }
+p, h1, h2, h3 { margin: 0; }
+
+body {
+	width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden;
+	background-color: #0a0f18c7; font-size: 17dp; line-height: 1.4;
+}
+
+button { cursor: pointer; tab-index: auto; focus: auto; nav: auto; box-sizing: border-box; }
+button * { focus: none; }
+button:focus-visible { border-color: var(--oa-text); }
+input { tab-index: auto; nav-up: auto; nav-down: auto; }
+
+h1 { font-family: "Archivo HUD"; font-weight: 800; font-size: 76dp; line-height: 1; letter-spacing: -2.3dp; margin-bottom: 8dp; }
+h2 { font-family: "Archivo HUD"; font-weight: 800; font-size: 28dp; line-height: 1.1; }
+h3 { padding: 18dp 0 10dp; font-size: 15dp; font-weight: 600; line-height: 1.2; letter-spacing: 1.5dp; color: var(--oa-text-body); }
+.where { color: var(--oa-text-body); }
+.grow { flex: 1 1 0; min-width: 0; min-height: 0; }
+.gain { color: var(--oa-accent); }
+.loss { color: var(--oa-caution); }
+
+.sheet { display: flex; box-sizing: border-box; width: 1240dp; }
+#paused { gap: 56dp; }
+.do { display: flex; flex-direction: column; flex: 0 0 400dp; gap: 18dp; }
+.pill { flex: 0 0 auto; height: 64dp; line-height: 62dp; border: 1dp #3a4557; border-radius: 32dp; background-color: var(--oa-surface); text-align: center; font-family: "Archivo HUD"; font-weight: 800; font-size: 26dp; letter-spacing: -0.3dp; }
+.pill:hover { border-color: var(--oa-text-2); }
+.pill.main { border-color: var(--oa-accent); background-color: var(--oa-accent); color: var(--oa-on-accent); }
+.pill.main:hover { border-color: #95b3ff; background-color: #95b3ff; }
+.pill:focus-visible, .pill.main:focus-visible { border: 3dp var(--oa-text); line-height: 58dp; }
+.group { display: flex; flex-direction: column; flex: 0 0 auto; gap: 8dp; }
+.row { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; height: 56dp; padding: 0 22dp; border: 1dp var(--oa-hairline); border-radius: 20dp; background-color: var(--oa-surface); font-family: "Archivo Item"; font-weight: 600; font-size: 18dp; line-height: 1.2; }
+.row:hover { border-color: var(--oa-text-2); }
+.row.on { border-color: var(--oa-text); background-color: var(--oa-text); color: var(--oa-ground); }
+.note { font-family: "Inter HUD"; font-weight: 400; font-size: 15dp; color: var(--oa-text-2); }
+
+.card { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; box-sizing: border-box; min-height: 560dp; padding: 32dp; gap: 28dp; border: 1dp var(--oa-hairline); border-radius: 20dp; background-color: var(--oa-surface); }
+.figures { display: flex; align-items: flex-end; gap: 18dp; height: 92dp; }
+.hero { flex: 0 0 auto; margin-left: -6dp; font-family: "Archivo HUD"; font-weight: 300; font-size: 120dp; line-height: 92dp; letter-spacing: -6dp; white-space: nowrap; }
+.hero.long { font-size: 100dp; letter-spacing: -5dp; }
+.hero.quiet { color: var(--oa-text-2); }
+.beside { font-family: "Archivo HUD"; white-space: nowrap; }
+.word-beside { font-weight: 800; font-size: 24dp; line-height: 1.1; }
+.figure { font-family: "Archivo HUD"; font-weight: 600; font-size: 30dp; line-height: 1.1; }
+.beside .figure { margin-top: 6dp; }
+.off { text-decoration: line-through; }
+.delta { font-weight: 600; color: var(--oa-caution); }
+.delta.gain { color: var(--oa-accent); }
+.delta.plain { font-weight: 400; color: var(--oa-text-body); }
+
+/* The session so far. */
+.lines { display: flex; flex-direction: column; }
+.line { display: flex; align-items: center; gap: 16dp; padding: 14dp 0; border-top: 1dp var(--oa-hairline); }
+.line .name { flex: 1 1 0; min-width: 0; color: var(--oa-text-body); }
+.line .delta { flex: 0 0 auto; width: 118dp; text-align: right; }
+.sectors { display: flex; gap: 28dp; padding-top: 6dp; }
+.sector { flex: 1 1 0; min-width: 0; }
+.bar { box-sizing: border-box; height: 10dp; margin-bottom: 8dp; border-radius: 5dp; background-color: var(--oa-track); }
+.bar.here { border: 1.5dp var(--oa-text); }
+.bar.done { background-color: var(--oa-text); }
+.bar.gained { background-color: var(--oa-accent); }
+.bar.lost { background-color: var(--oa-caution); }
+.under { display: flex; justify-content: space-between; font-size: 15dp; color: var(--oa-text-body); }
+
+/* The settings. */
+.tabs { display: flex; gap: 20dp; margin-left: -8dp; }
+.tabs .word { min-width: 0; padding: 0 8dp; font-family: "Archivo HUD"; font-size: 28dp; letter-spacing: -0.3dp; text-align: left; }
+.tabs .word .show { left: 8dp; }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 24dp; box-sizing: border-box; min-height: 76dp; padding: 8dp 0; border-top: 1dp var(--oa-hairline); font-size: 18dp; }
+.setting.slim { min-height: 70dp; gap: 20dp; }
+.what { flex: 1 1 0; min-width: 0; font-weight: 600; line-height: 1.3; }
+.about { margin-top: 2dp; font-size: 15dp; font-weight: 400; line-height: 1.35; color: var(--oa-text-2); }
+.setting .choice { flex: 0 0 auto; flex-wrap: nowrap; margin-right: -10dp; }
+.slim .what { flex: 0 0 236dp; }
+.gauge { position: relative; flex: 1 1 0; min-width: 0; height: 52dp; }
+gauge-ticks { position: absolute; top: 0; left: 0; width: 100%; height: 100%; color: var(--oa-text); tick-rest-color: #3a4557; }
+.gauge input { position: absolute; top: 0; left: 0; width: 100%; height: 52dp; cursor: pointer; }
+.gauge slidertrack { height: 52dp; }
+.gauge sliderbar { width: 6dp; height: 38dp; margin-top: 3dp; border: 4dp var(--oa-surface); background-color: var(--oa-text); } /* (14 dp across: gauge-ticks starts half of it in) */
+.gauge input:focus-visible sliderbar { background-color: var(--oa-accent); }
+.gauge sliderarrowdec, .gauge sliderarrowinc { width: 0; height: 0; }
+.value { flex: 0 0 auto; width: 92dp; text-align: right; font-family: "Archivo HUD"; font-weight: 300; font-size: 30dp; letter-spacing: -0.9dp; }
+
+/* The session's results. */
+#results { flex-direction: column; gap: 32dp; }
+header { display: flex; flex: 0 0 auto; align-items: center; gap: 12dp; }
+header .pill { width: 220dp; }
+#results .card { flex: 0 0 auto; gap: 24dp; min-height: 0; }
+#results .card.full { height: 540dp; }
+.top { display: flex; flex: 1 0 auto; gap: 48dp; }
+.full .top { min-height: 170dp; }
+.best { display: flex; flex-direction: column; flex: 0 0 auto; gap: 26dp; }
+.graph { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; gap: 10dp; }
+lap-graph { flex: 1 1 0; min-height: 120dp; color: var(--oa-caution); graph-lost-color: #f0b46a38; graph-gained-color: #7fa4ff38; graph-level-color: var(--oa-text-2); graph-split-color: #3a4557; }
+lap-graph.gain { color: var(--oa-accent); }
+.graph .under { justify-content: flex-start; }
+.part { display: flex; flex: 0 0 auto; gap: 12dp; box-sizing: border-box; padding-right: 8dp; white-space: nowrap; overflow: hidden; }
+.table { flex: 0 0 auto; }
+#laps { max-height: 240dp; overflow: hidden auto; } /* (ui::PauseView scrolls it from 5 laps on, 4 in the headset) */
+.scrolls .head { padding-right: 14dp; }
+.lap { display: flex; align-items: center; box-sizing: border-box; height: 60dp; border-top: 1dp var(--oa-hairline); color: var(--oa-text-body); }
+.lap.head { flex: 0 0 auto; height: 32dp; border-top: 0; font-size: 15dp; color: var(--oa-text-2); }
+.lap .n { flex: 0.6 1 0; }
+.lap .cell { flex: 1 1 0; text-align: right; }
+.lap .to-best { flex: 0 0 150dp; }
+.lap .time { font-family: "Archivo HUD"; font-weight: 600; font-size: 24dp; color: var(--oa-text); }
+.lap.fastest .time { font-weight: 800; }
+
+scrollbarvertical { width: 10dp; margin-left: 4dp; }
+scrollbarvertical sliderbar { width: 8dp; min-height: 36dp; border-radius: 5dp; background-color: var(--oa-index); }
+scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active { background-color: var(--oa-text-2); }
+
+@media (theme: headset) {
+	body { background-color: transparent; font-size: 19dp; }
+	h1 { font-size: 48dp; letter-spacing: -1.4dp; }
+	.sheet { padding: 28dp; border-radius: 28dp; background-color: #0a0f18f0; }
+	#paused { gap: 28dp; }
+	.do { flex: 0 0 400dp; gap: 16dp; }
+	.pill { height: 72dp; line-height: 70dp; border-radius: 36dp; }
+	.pill:focus-visible, .pill.main:focus-visible { line-height: 66dp; }
+	.row { height: 60dp; font-size: 20dp; }
+	.note, .about, .under, .lap.head { font-size: 17dp; }
+	.card { min-height: 612dp; padding: 28dp; gap: 22dp; }
+	.hero { font-size: 112dp; letter-spacing: -5.6dp; }
+	.hero.long { font-size: 94dp; letter-spacing: -4.7dp; }
+	.setting { min-height: 80dp; font-size: 20dp; }
+	.word { height: 52dp; line-height: 52dp; font-size: 19dp; }
+	#results { gap: 24dp; }
+	#results .card.full { height: 500dp; }
+	#laps { max-height: 210dp; }
+}

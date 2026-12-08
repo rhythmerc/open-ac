@@ -18,7 +18,6 @@
 #bar .tick { position: absolute; left: 50%; margin-left: -1dp; top: -7dp; width: 2dp; height: 21dp; background-color: var(--oa-text); }
 .under { display: flex; flex-direction: row; align-items: center; column-gap: 10dp; margin-top: 10dp; height: 34dp; }
 #delta { font-weight: 800; font-size: 30dp; line-height: 34dp; }
-.to { font-weight: 500; font-size: 13dp; }
 .why { color: var(--oa-caution); font-weight: 700; font-size: 14dp; }
 .mark { width: 9dp; height: 9dp; margin: 0 3dp; background-color: var(--oa-caution); transform: rotate(45deg); }
 #best { width: auto; padding: 12dp 28dp; row-gap: 4dp; border-radius: 14dp; background-color: var(--oa-accent);
@@ -35,7 +34,6 @@
   #bar { width: 340dp; height: 8dp; margin-top: 10dp; }
   #bar .tick { top: -6dp; height: 18dp; }
   #delta { font-size: 24dp; line-height: 28dp; }
-  .to { display: none; }
   .why { font-size: 15dp; }
   #best .label { font-size: 15dp; line-height: 17dp; }
   #best .t { font-size: 40dp; line-height: 38dp; }
@@ -63,7 +61,6 @@
     </div>
     <div class="under" data-if="lap.valid &amp;&amp; delta.known">
       <span id="delta" class="fig" data-class-gain="delta.seconds &lt; 0" data-class-loss="delta.seconds &gt; 0">{{ delta.seconds | signed(3) }}</span>
-      <span class="to">to your best</span>
     </div>
     <div class="under" data-if="!lap.valid">
       <div class="mark"></div>

@@ -1,6 +1,6 @@
 #pragma once
 // args.txt, the Quest app's arguments (android/README.md): the desktop app's, one a line, in the app's storage
-// (/sdcard/Android/data/org.openac.app/files). The launcher and the headset's settings panel leave the next drive and
+// (/sdcard/Android/data/org.openac.app/files). The launcher, the pause screen and the debug panel leave the next drive and
 // the headset's settings there; tools/quest.sh run writes the whole of it.
 
 #include <string>

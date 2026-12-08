@@ -6,6 +6,7 @@
 #include "openac/ui/picture_element.h"
 #include "openac/ui/pictures.h"
 #include "openac/ui/start_map.h"
+#include "openac/ui/window_input.h"
 
 #include <RmlUi/Core.h>
 #include <SDL3/SDL.h>
@@ -413,36 +414,10 @@ void LauncherView::resize(int width, int height, float dp) {
     s_->dp = dp, s_->changed = true;
 }
 
-static Rml::Input::KeyIdentifier key_of(SDL_Keycode k) {
-    using namespace Rml::Input;
-    if (k >= SDLK_A && k <= SDLK_Z) return KeyIdentifier(KI_A + int(k - SDLK_A));
-    switch (k) {
-    case SDLK_BACKSPACE: return KI_BACK;
-    case SDLK_TAB: return KI_TAB;
-    case SDLK_RETURN: return KI_RETURN;
-    case SDLK_KP_ENTER: return KI_NUMPADENTER;
-    case SDLK_ESCAPE: return KI_ESCAPE;
-    case SDLK_SPACE: return KI_SPACE;
-    case SDLK_DELETE: return KI_DELETE;
-    case SDLK_HOME: return KI_HOME;
-    case SDLK_END: return KI_END;
-    case SDLK_PAGEUP: return KI_PRIOR;
-    case SDLK_PAGEDOWN: return KI_NEXT;
-    case SDLK_LEFT: return KI_LEFT;
-    case SDLK_RIGHT: return KI_RIGHT;
-    case SDLK_UP: return KI_UP;
-    case SDLK_DOWN: return KI_DOWN;
-    default: return KI_UNKNOWN;
-    }
-}
-
 void LauncherView::event(const SDL_Event& e, float scale) {
     State& s = *s_;
     Rml::Context* c = s.surface->context();
-    const SDL_Keymod m = SDL_GetModState();
-    const int mods = (m & SDL_KMOD_CTRL ? Rml::Input::KM_CTRL : 0) | (m & SDL_KMOD_SHIFT ? Rml::Input::KM_SHIFT : 0) |
-                     (m & SDL_KMOD_ALT ? Rml::Input::KM_ALT : 0);
-    const auto button = [](Uint8 b) { return b == SDL_BUTTON_RIGHT ? 1 : b == SDL_BUTTON_MIDDLE ? 2 : 0; };
+    const int mods = key_modifiers();
     const auto touch = [&] {
         const Rml::Vector2i size = c->GetDimensions();
         return Rml::Touch{Rml::TouchId(e.tfinger.fingerID), {e.tfinger.x * float(size.x), e.tfinger.y * float(size.y)}};
@@ -450,19 +425,12 @@ void LauncherView::event(const SDL_Event& e, float scale) {
     s.changed = true;
     switch (e.type) {
     case SDL_EVENT_MOUSE_MOTION:
-        if (!s.touching) c->ProcessMouseMove(int(e.motion.x * scale), int(e.motion.y * scale), mods);
-        break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        if (s.touching) break;
-        s.dragging = false;
-        c->ProcessMouseMove(int(e.button.x * scale), int(e.button.y * scale), mods);
-        c->ProcessMouseButtonDown(button(e.button.button), mods);
-        break;
     case SDL_EVENT_MOUSE_BUTTON_UP:
-        if (!s.touching) c->ProcessMouseButtonUp(button(e.button.button), mods);
+        if (s.touching) break;
+        if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) s.dragging = false;
+        window_input(*c, e, scale);
         break;
-    case SDL_EVENT_MOUSE_WHEEL: c->ProcessMouseWheel(Rml::Vector2f(e.wheel.x, -e.wheel.y), mods); break;
-    case SDL_EVENT_WINDOW_MOUSE_LEAVE: c->ProcessMouseLeave(); break;
     case SDL_EVENT_FINGER_DOWN:
         s.dragging = false, s.holding = s.touching = true, s.passed = {}, s.touched = touch().position, s.touched_at = e.tfinger.timestamp;
         c->ProcessTouchStart(Rml::TouchList{touch()}, mods);
@@ -490,16 +458,10 @@ void LauncherView::event(const SDL_Event& e, float scale) {
         break;
     }
     case SDL_EVENT_FINGER_CANCELED: s.dragging = true, s.holding = s.touching = false, c->ProcessTouchCancel(Rml::TouchList{touch()}); break;
-    case SDL_EVENT_KEY_DOWN:
-        s.dragging = false;
-        if (key_of(e.key.key) != Rml::Input::KI_UNKNOWN) c->ProcessKeyDown(key_of(e.key.key), mods);
-        if (e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER) c->ProcessTextInput('\n');
+    default:
+        if (e.type == SDL_EVENT_KEY_DOWN) s.dragging = false;
+        window_input(*c, e, scale);
         break;
-    case SDL_EVENT_KEY_UP:
-        if (key_of(e.key.key) != Rml::Input::KI_UNKNOWN) c->ProcessKeyUp(key_of(e.key.key), mods);
-        break;
-    case SDL_EVENT_TEXT_INPUT: c->ProcessTextInput(Rml::String(e.text.text)); break;
-    default: break;
     }
 }
 

@@ -14,7 +14,7 @@ Q/E down and up, the mouse held to look, Shift faster). The keys drive unless th
 | Reverse (toggle; taken when slow) | R | B (right face button) | B |
 | Back to the grid spot | Backspace | Y (top face button) | Y |
 | The seat recentered on the head | | X, left stick click | X, left stick click |
-| The settings panel (headset; pauses) | | | left controller's menu button |
+| Pause ([PAUSE.md](PAUSE.md)), and back | Esc | Start | left controller's menu button |
 
 The gearbox and clutch are automatic. The window's title shows the speed, the gear, the rpm and the clutch. The
 steering wheel in the car turns with the steering, by the car's `STEER_LOCK` each way at full lock.

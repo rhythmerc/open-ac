@@ -1,0 +1,151 @@
+// The pause screen (ui/pause_view.h) used as a player would, and the settings kept for a PC (launcher/settings.h).
+
+#include "openac/launcher/settings.h"
+#include "openac/ui/pause_view.h"
+
+#include "base/file.h"
+#include "test_framework.h"
+
+#include <SDL3/SDL.h>
+
+#include <string>
+#include <utility>
+
+using namespace openac;
+using launcher::PlayerSettings;
+using Screen = ui::PauseView::Screen;
+
+namespace {
+
+void write_text(const std::string& file, const std::string& text) {
+    CHECK(gt3r::write_host_file(file, gt3r::ByteSpan(reinterpret_cast<const gt3r::u8*>(text.data()), text.size())));
+}
+
+// The screen in a 1280x720 picture, and what it asked for.
+struct Paused {
+    SDL_Surface* target = SDL_CreateSurface(1280, 720, SDL_PIXELFORMAT_ABGR8888);
+    SDL_Renderer* r = SDL_CreateSoftwareRenderer(target);
+    hud::LapTimer timer{{}, nullptr};
+    std::unique_ptr<ui::PauseView> view;
+    std::string asked; // a letter each
+    PlayerSettings settings;
+    int changes = 0;
+
+    Paused(bool headset, bool timed, bool debug = true) {
+        ui::PauseView::Actions a;
+        a.resume = [this] { asked += 'r'; };
+        a.to_start = [this] { asked += 's'; };
+        a.recenter = [this] { asked += 'c'; };
+        a.debug = [this] { asked += 'd'; };
+        a.restart = [this] { asked += 'n'; };
+        a.exit = [this] { asked += 'x'; };
+        a.change = [this](const PlayerSettings& s) { settings = s, ++changes; };
+        settings.antialiasing = PlayerSettings::Antialiasing::Msaa2, settings.sharpen = false, settings.dynamic_resolution = false;
+        view = ui::PauseView::create(r, {headset, debug, "A car", "A track"}, std::move(a));
+        CHECK(view != nullptr);
+        if (view) view->open(timed ? &timer : nullptr, settings), settle();
+    }
+    ~Paused() {
+        view.reset();
+        SDL_DestroyRenderer(r);
+        SDL_DestroySurface(target);
+    }
+    void settle() {
+        for (int i = 0; i < 3; ++i) view->render(1280, 720);
+    }
+    void key(SDL_Keycode k) {
+        for (const Uint32 type : {SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP}) {
+            SDL_Event e{};
+            e.type = type, e.key.key = k, e.key.down = type == SDL_EVENT_KEY_DOWN;
+            view->event(e);
+        }
+        settle();
+    }
+    void pad(SDL_GamepadButton b) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN, e.gbutton.button = Uint8(b);
+        view->event(e);
+        settle();
+    }
+    // The headset's pointer, in the picture's pixels.
+    void point(float x, float y) {
+        for (const bool pressed : {false, true, false}) view->pointer(true, x / 1280, y / 720, pressed), settle();
+    }
+    std::string take() { return std::exchange(asked, {}); }
+};
+
+} // namespace
+
+TEST(pause_keys_and_pad) {
+    Paused p(false, true);
+    if (!p.view) return;
+    p.key(SDLK_RETURN); // Resume has the focus
+    CHECK(p.take() == "r");
+    p.key(SDLK_BACKSPACE);
+    CHECK(p.take() == "s");
+    p.pad(SDL_GAMEPAD_BUTTON_WEST); // recenters in a headset only
+    CHECK(p.take().empty());
+    p.view->show(Screen::Settings), p.settle();
+    p.key(SDLK_ESCAPE); // out of the settings, then out of the pause
+    CHECK(p.view->screen() == Screen::Session && p.take().empty());
+    p.pad(SDL_GAMEPAD_BUTTON_EAST);
+    CHECK(p.take() == "r");
+    // A session that is over is not gone back to.
+    p.view->show(Screen::Results), p.settle();
+    p.key(SDLK_ESCAPE), p.key(SDLK_BACKSPACE), p.pad(SDL_GAMEPAD_BUTTON_NORTH);
+    CHECK(p.view->screen() == Screen::Results && p.take().empty());
+    p.pad(SDL_GAMEPAD_BUTTON_SOUTH); // Restart has the focus
+    CHECK(p.take() == "n");
+    CHECK(p.changes == 0);
+}
+
+TEST(pause_pointed_at) {
+    Paused p(true, true);
+    if (!p.view) return;
+    p.point(247, 338);
+    CHECK(p.take() == "c");
+    p.point(247, 482);
+    CHECK(p.take() == "d");
+    p.point(247, 414);
+    CHECK(p.view->screen() == Screen::Settings);
+    p.view->show(Screen::Settings, "picture"), p.settle();
+    p.point(1180, 198); // TAA: sharpened unless said otherwise
+    CHECK(p.changes == 1 && p.settings.antialiasing == PlayerSettings::Antialiasing::Taa && p.settings.sharpen);
+    p.point(1180, 198);
+    CHECK(p.changes == 1); // chosen already
+    p.point(1080, 198); // 4xMSAA
+    CHECK(p.changes == 2 && p.settings.antialiasing == PlayerSettings::Antialiasing::Msaa4 && !p.settings.sharpen);
+    p.point(1185, 279);
+    CHECK(p.changes == 3 && p.settings.dynamic_resolution);
+    p.point(247, 635); // End session
+    CHECK(p.view->screen() == Screen::Results && p.take().empty());
+    p.point(1121, 243);
+    CHECK(p.take() == "n");
+    p.point(890, 243);
+    CHECK(p.take() == "x");
+}
+
+// No timing lines: no results to show, it just ends. And a build without the debug panel has no button for it.
+TEST(pause_untimed) {
+    Paused p(true, false, false);
+    if (!p.view) return;
+    p.point(247, 482);
+    CHECK(p.take().empty());
+    p.point(247, 635);
+    CHECK(p.take() == "x" && p.view->screen() != Screen::Results);
+}
+
+TEST(settings_kept) {
+    const std::string file = (gt3r::test::temp_dir("settings") / "settings.json").string();
+    PlayerSettings s;
+    s.in_car = true, s.hud = false, s.mirrors = PlayerSettings::Mirrors::Perspective, s.antialiasing = PlayerSettings::Antialiasing::Taa;
+    CHECK(launcher::read_settings(file, s) == s); // no file yet
+    CHECK(launcher::write_settings(file, s));
+    CHECK(launcher::read_settings(file) == s);
+    write_text(file, "{\"hud\": true, \"mirrors\": \"upside down\"}"); // what it does not say, or not so, stays
+    PlayerSettings t = s;
+    t.hud = true;
+    CHECK(launcher::read_settings(file, s) == t);
+    write_text(file, "not json");
+    CHECK(launcher::read_settings(file, s) == s);
+}

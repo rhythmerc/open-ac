@@ -1,0 +1,137 @@
+<rml>
+<head>
+<title>Paused</title>
+<link type="text/rcss" href="../hud/theme/openac-theme.rcss"/>
+<link type="text/rcss" href="../ui/words.rcss"/>
+<link type="text/rcss" href="pause.rcss"/>
+</head>
+<body data-model="pause">
+
+<div id="paused" class="sheet" data-if="screen != 'results'">
+	<section class="do">
+		<div><h1>Paused</h1><p class="where">{{where}}</p></div>
+		<button id="resume" class="pill main" data-event-click="resume">Resume</button>
+		<div class="group">
+			<button class="row" data-event-click="to_start"><p>Back to the start</p><p class="note">{{headset ? 'Y' : 'Backspace'}}</p></button>
+			<button class="row" data-if="headset" data-event-click="recenter"><p>Recenter</p><p class="note">{{recentered ? 'Done' : 'X'}}</p></button>
+		</div>
+		<div class="group">
+			<button id="settings" class="row" data-class-on="screen == 'settings'" data-event-click="settings"><p>Settings</p></button>
+			<button class="row" data-if="debug" data-event-click="debug"><p>Debug panel</p><p class="note">Our builds only</p></button>
+		</div>
+		<div class="grow"/>
+		<button id="end" class="row" data-event-click="end"><p>{{timed ? 'End session' : 'Exit'}}</p></button>
+	</section>
+
+	<section class="card" data-if="screen == 'session'">
+		<h2>{{timed ? 'Hot lap' : 'This drive'}}</h2>
+		<div class="figures">
+			<p class="hero" data-class-long="hero_long" data-class-quiet="hero_quiet">{{hero}}</p>
+			<div class="beside" data-if="!hero_quiet" data-class-gain="fresh"><p class="word-beside">{{fresh ? 'NEW BEST' : 'BEST'}}</p><p class="figure" data-if="hero_gain != ''">{{hero_gain}}</p></div>
+		</div>
+		<div class="grow"/>
+		<div class="lines">
+			<div class="line" data-for="l : lines"><p class="name">{{l.name}}</p><p class="figure" data-class-off="l.off">{{l.time}}</p><p class="delta" data-class-gain="l.gain">{{l.delta}}</p></div>
+			<div class="line" data-if="waiting"><p class="figure">Out lap</p></div>
+			<div class="sectors" data-if="sectors.size &gt; 0"><div class="sector" data-for="s : sectors">
+				<div class="bar" data-class-here="s.here" data-class-gained="s.done &amp;&amp; s.gain" data-class-lost="s.done &amp;&amp; s.loss" data-class-done="s.done"/>
+				<div class="under"><p>{{s.name}}</p><p class="delta" data-class-gain="s.gain" data-class-plain="!s.gain &amp;&amp; !s.loss">{{s.delta}}</p></div>
+			</div></div>
+		</div>
+	</section>
+
+	<section class="card" data-if="screen == 'settings'">
+		<div class="tabs">
+			<button class="word" data-class-on="tab == 'view'" data-event-click="tab('view')"><p class="keep">View</p><p class="show">View</p></button>
+			<button class="word" data-class-on="tab == 'picture'" data-event-click="tab('picture')"><p class="keep">Picture</p><p class="show">Picture</p></button>
+			<button class="word" data-if="headset" data-class-on="tab == 'wheel'" data-event-click="tab('wheel')"><p class="keep">Wheel</p><p class="show">Wheel</p></button>
+		</div>
+
+		<div data-if="tab == 'view'">
+			<div class="setting" data-if="!headset"><div class="what"><p>Camera</p></div><div class="choice">
+				<button class="word" data-class-on="in_car" data-event-click="set('camera', 'car')"><p class="keep">In the car</p><p class="show">In the car</p></button>
+				<button class="word" data-class-on="!in_car" data-event-click="set('camera', 'behind')"><p class="keep">Behind</p><p class="show">Behind</p></button>
+			</div></div>
+			<div class="setting"><div class="what"><p>HUD</p></div><div class="choice">
+				<button class="word" data-class-on="!hud" data-event-click="set('hud', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="hud" data-event-click="set('hud', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+			</div></div>
+			<div class="setting"><div class="what"><p>Mirrors</p></div><div class="choice">
+				<button class="word" data-class-on="mirrors == 'off'" data-event-click="set('mirrors', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="mirrors == 'basic'" data-event-click="set('mirrors', 'basic')"><p class="keep">Basic</p><p class="show">Basic</p></button>
+				<button class="word" data-class-on="mirrors == 'perspective'" data-event-click="set('mirrors', 'perspective')"><p class="keep">Perspective-Correct</p><p class="show">Perspective-Correct</p></button>
+			</div></div>
+		</div>
+
+		<div data-if="tab == 'picture'">
+			<div class="setting"><div class="what"><p>Anti-Aliasing</p></div><div class="choice">
+				<button class="word" data-class-on="antialiasing == 'off'" data-event-click="set('antialiasing', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="antialiasing == '2x'" data-event-click="set('antialiasing', '2x')"><p class="keep">2xMSAA</p><p class="show">2xMSAA</p></button>
+				<button class="word" data-class-on="antialiasing == '4x'" data-event-click="set('antialiasing', '4x')"><p class="keep">4xMSAA</p><p class="show">4xMSAA</p></button>
+				<button class="word" data-if="!headset" data-class-on="antialiasing == '8x'" data-event-click="set('antialiasing', '8x')"><p class="keep">8xMSAA</p><p class="show">8xMSAA</p></button>
+				<button class="word" data-class-on="antialiasing == 'taa'" data-event-click="set('antialiasing', 'taa')"><p class="keep">TAA</p><p class="show">TAA</p></button>
+			</div></div>
+			<div class="setting" data-if="headset &amp;&amp; antialiasing == 'taa'"><div class="what"><p>Sharpen</p><p class="about">The headset sharpens the picture</p></div><div class="choice">
+				<button class="word" data-class-on="!sharpen" data-event-click="set('sharpen', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="sharpen" data-event-click="set('sharpen', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+			</div></div>
+			<div class="setting" data-if="headset"><div class="what"><p>Dynamic Resolution</p><p class="about">Lower the resolution to hold the frame rate (Recommended)</p></div><div class="choice">
+				<button class="word" data-class-on="!dynamic" data-event-click="set('dynamic', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="dynamic" data-event-click="set('dynamic', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+			</div></div>
+			<div class="setting" data-if="headset"><div class="what"><p>Application Space Warp (ASW)</p><p class="about">Synthesize extra frames from half-frame rate (Recommended)</p></div><div class="choice">
+				<button class="word" data-class-on="!warp" data-event-click="set('warp', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="warp" data-event-click="set('warp', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+			</div></div>
+		</div>
+
+		<div data-if="tab == 'wheel'">
+			<div class="setting slim"><div class="what"><p>Wheel turn</p><p class="about">Your hands, lock to lock</p></div>
+				<div class="gauge"><gauge-ticks min="90" max="900" data-attr-at="wheel"/><input type="range" min="90" max="900" step="10" data-value="wheel"/></div><p class="value">{{wheel}}°</p></div>
+			<h3>HAPTICS</h3>
+			<div class="setting slim"><div class="what"><p>Steering force</p><p class="about">The front tires working</p></div>
+				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="force"/><input type="range" min="0" max="100" step="5" data-value="force"/></div><p class="value">{{force == 0 ? 'Off' : force + '%'}}</p></div>
+			<div class="setting slim"><div class="what"><p>Wheel lock</p><p class="about">The end of the wheel’s turn</p></div>
+				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="lock"/><input type="range" min="0" max="100" step="5" data-value="lock"/></div><p class="value">{{lock == 0 ? 'Off' : lock + '%'}}</p></div>
+			<div class="setting slim"><div class="what"><p>Tires</p><p class="about">Locking, spinning, sliding</p></div>
+				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="tires"/><input type="range" min="0" max="100" step="5" data-value="tires"/></div><p class="value">{{tires == 0 ? 'Off' : tires + '%'}}</p></div>
+			<div class="setting slim"><div class="what"><p>Road</p><p class="about">Bumps, kerbs, rough ground</p></div>
+				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="road"/><input type="range" min="0" max="100" step="5" data-value="road"/></div><p class="value">{{road == 0 ? 'Off' : road + '%'}}</p></div>
+			<div class="setting slim"><div class="what"><p>Hits</p><p class="about">Walls and scrapes</p></div>
+				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="hits"/><input type="range" min="0" max="100" step="5" data-value="hits"/></div><p class="value">{{hits == 0 ? 'Off' : hits + '%'}}</p></div>
+		</div>
+	</section>
+</div>
+
+<div id="results" class="sheet" data-if="screen == 'results'">
+	<header>
+		<div class="grow"><h1>Results</h1><p class="where">{{where}}</p></div>
+		<button id="exit" class="pill" data-event-click="exit">Exit</button>
+		<button id="restart" class="pill main" data-event-click="restart">Restart</button>
+	</header>
+	<section class="card" data-class-full="graphed">
+		<div class="top">
+			<div class="best">
+				<h2>Best this session</h2>
+				<div class="figures">
+					<p class="hero" data-class-long="result_long" data-class-quiet="result_quiet">{{result}}</p>
+					<div class="beside" data-if="!result_quiet" data-class-gain="fresh" data-class-loss="!fresh"><p class="word-beside" data-if="fresh">NEW BEST</p><p class="figure" data-if="result_delta != ''">{{result_delta}}</p></div>
+				</div>
+			</div>
+			<div class="graph" data-if="graphed">
+				<lap-graph id="lap-graph" data-class-gain="fresh"/>
+				<div class="under"><div class="part" data-for="p : parts" data-style-width="p.width"><p>{{p.name}}</p><p class="delta" data-class-gain="p.gain">{{p.delta}}</p></div></div>
+			</div>
+			<div class="best" data-if="result_quiet &amp;&amp; saved != ''"><h2>Best</h2><div class="figures"><p class="hero" data-class-long="saved_long">{{saved}}</p></div></div>
+		</div>
+		<div class="table" data-if="laps.size &gt; 0" data-class-scrolls="scrolls">
+			<div class="lap head"><p class="n">Lap</p><p class="cell" data-for="n : sector_names">{{n}}</p><p class="cell">Time</p><p class="cell to-best">To your best</p></div>
+			<div id="laps"><div class="lap" data-for="l : laps" data-class-fastest="l.best">
+				<p class="n">{{l.name}}</p><p class="cell" data-for="t : l.sectors">{{t}}</p><p class="cell time" data-class-off="l.off">{{l.time}}</p><p class="cell to-best delta" data-class-gain="l.gain">{{l.delta}}</p>
+			</div></div>
+		</div>
+	</section>
+</div>
+
+</body>
+</rml>
