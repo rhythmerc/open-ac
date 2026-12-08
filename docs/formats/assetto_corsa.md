@@ -407,9 +407,13 @@ scattered over a hidden mesh, turned to the camera (Monza 1966: 1,500).
 u32 points, two u32 (0 and 0 on Magione); then each point 20 bytes: f32 x, y, z (the track's frame), f32 its distance
 along the line from the first point (metres), u32 its number. Then u32 the points again and each point's 18 f32
 (not read), then more data (not read).
-- ✔ On Magione, each point's 18: the first 32 .. 61 (a speed in km/h, by its range); the 5th up to 9,787 (large on
-  straights); the 6th and 7th 1.4 .. 9.7 (the road's width either side, by their range); the 13th the distance to the
-  next point; the 14th .. 16th a unit vector along the line.
+- ✔ Each point's 18: the 1st a speed in m/s, the 4th the g across, the 5th the bend's radius in m (large on straights): the
+  1st² / the 5th is the 4th in bends (the median ratio 0.99 to 1.00 on Magione, Spa and Brands Hatch Indy). The 13th is the
+  distance to the next point, the 14th .. 16th a unit vector along the line.
+- By their ranges: the 2nd and 3rd the throttle and the brake (0 .. 1); the 6th and 7th the road's width either side (their
+  sum 10 to 14 m on those tracks for most of the lap). ❓ Which side is which.
+- The speeds and pedals are those of whichever car recorded the line. A mod's may be missing in part: one Eiger layout has no
+  g across. Of 54 layouts' lines, 53 have the 18 values; the drift track's has no points.
 - ✔ AC closes while loading a line whose 18-value count is 0 (its log: a payload index out of bounds); with the count
   equal to the points and a u32 0 after them (`tools/make-test-track.py`), it loads it and gives the track's length.
 - ✔ On Magione: 1,754 points about 1.4 m apart, 2,455 m around, numbered from 0; the last 0.6 m from the first. `pit_lane.ai`
