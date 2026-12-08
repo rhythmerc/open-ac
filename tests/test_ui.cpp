@@ -124,6 +124,14 @@ float middle_x(Rml::Element* e) {
 
 } // namespace
 
+TEST(ui_two_hud_hosts_at_once) {
+    with_renderer(64, 36, [](SDL_Renderer* r) {
+        const auto one = check_host(r, hud::Target::Headset), two = check_host(r, hud::Target::Headset);
+        CHECK(one->problems().empty());
+        CHECK(two->problems().empty());
+    });
+}
+
 TEST(ui_paths_stay_inside_their_folders) {
     CHECK(ui::normal_path("a/./b/../c") == "a/c");
     CHECK(ui::normal_path("/x/hud/pkg/../../fonts/f.ttf") == "/x/fonts/f.ttf");

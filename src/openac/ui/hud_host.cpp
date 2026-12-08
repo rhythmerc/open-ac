@@ -186,7 +186,8 @@ bool HudHost::use_layout(const hud::Layout& layout) {
         auto i = std::make_unique<Instance>();
         i->loaded = loaded, i->module = module, i->placement = placement;
         i->reads.insert(module->reads.begin(), module->reads.end());
-        i->surface = Surface::create(renderer_, "hud-" + std::string(hud::target_name(target_)) + "-" + std::to_string(next_name_++), w, h);
+        static int next_name = 0; // the names unique among all hosts: the headset's HUD and its debug HUD are two
+        i->surface = Surface::create(renderer_, "hud-" + std::string(hud::target_name(target_)) + "-" + std::to_string(next_name++), w, h);
         HudModel* model = i->surface ? i->surface->hud() : nullptr;
         if (!model) {
             problems_.push_back(name + ": no RmlUi context");

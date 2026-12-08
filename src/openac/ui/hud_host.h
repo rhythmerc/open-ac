@@ -84,7 +84,6 @@ private:
     std::set<std::string> tried_; // package ids require() has tried
     bool players_layout_ = false;
     int width_ = 0, height_ = 0;
-    int next_name_ = 0;
 };
 
 } // namespace openac::ui
