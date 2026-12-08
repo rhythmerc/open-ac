@@ -56,7 +56,8 @@ stick and A also move between and press its controls.
   one before stays in view, then drives it from its start; the Quest app writes it into `args.txt`, for the next start.
 - At once: the HUD and the debug HUD on or off, each on its own, the mirrors (`--no-mirrors` starts with them off) and how they are drawn
   (Perspective: each its own reflection, the car in it, `--mirror-perspective`; Stereo: for each eye,
-  `--mirror-stereo`; either, both or neither), space warp, the motion wheel's turn (`--wheel-degrees`; never more than the car's
+  `--mirror-stereo`; either, both or neither), space warp, the upscaling (Native, Quality, Balanced, Performance: how much of the
+  resolution is drawn, `--render-scale`), the motion wheel's turn (`--wheel-degrees`; never more than the car's
   own, twice its `STEER_LOCK`) and the display's refresh. On Restart: the resolution (`--eye-scale`), which starts the
   headset's session again and reads the drive again. The Quest app writes these into `args.txt` too, when the panel
   closes.
@@ -66,7 +67,7 @@ stick and A also move between and press its controls.
 canvas's size, without a headset.
 
 The headset's picture: `--msaa 1|2|4|8` (2 by default), `--eye-scale 0.7..1.3` of its recommended size (1 by default),
-`--render-scale 0.25..1.5` of that drawn (1 by default; on the panel it changes while driving),
+`--render-scale 0.25..1.5` of that drawn (1 by default),
 `--sharpening 0|1` (1 by default: the headset sharpens the picture as it shows it, where it can), `--refresh`,
 `--foveation 0..3` (fewer pixels shaded towards the edges, where the headset has it) and `--space-warp` (frames at half
 the refresh, the headset making the ones between from each frame's motion and depth).

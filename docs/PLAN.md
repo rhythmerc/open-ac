@@ -211,27 +211,29 @@ bilinearly. Two settings against the softness, with the eyes at 1.0 by default:
 - Sharpen, on by default (the panel; `--sharpening 0|1`): the compositor's normal sharpening (`XR_FB_composition_layer_settings`).
   0.3 ms of the compositor's time, none of the app's. Its quality sharpening (Meta Quest Super Resolution) costs the same, but in
   the headset it sharpens too much and leaves rainbow-colored speckles: not offered.
-- Render scale, 1 by default (the panel, while driving; `--render-scale 0.25..1.5`): the eyes drawn at so many times the
-  resolution, a side. Above 1 the headset's images are as large as what is drawn. Below 1 they are too without TAA; with it, its
-  history and the images keep the resolution's size, each of their pixels taking the samples the jitter put near it
-  (temporal_upscale.frag). In the tables "upscaled 1.25" is that: a resolution 1.25 times the eyes drawn.
+- Upscaling, Native by default (the panel, while driving): how much of the resolution is drawn, a side: Native all of it, Quality
+  0.67, Balanced 0.58, Performance 0.5 (`--render-scale`, which takes any share from 0.25 to 1.5). Below 1 TAA's history and the
+  headset's images keep the resolution's size, each of their pixels taking the samples the jitter put near it
+  (temporal_upscale.frag). Without TAA, and above 1, the images are as large as what is drawn. In the tables further down
+  "upscaled 1.25" is a resolution 1.25 times the eyes drawn.
 
-The render scale on the Quest 3 (the Nordschleife at 120 km/h for 18 s, the resolution 1.0, TAA with the car, 2x MSAA, sharpened;
-the GPU's clock chosen by the headset):
+The presets on the Quest 3 (the Nordschleife at 120 km/h, TAA with the car, 2x MSAA, sharpened, the GPU held at 690 MHz, 9 s; each
+held 36 a second), and their error against the reference (Magione on a PC, as further down; at 250 km/h, 12 and standing). The
+display has about 1.25 times the recommended resolution a side:
 
-| Render scale | GPU ms: mean, the most | Seconds under 35 fps | Clock, MHz (mostly) |
-|---|---|---|---|
-| 0.5 | 15.9, 19.2 | 0 | 545 |
-| 0.75 | 17.3, 21.2 | 0 | 599 |
-| 0.9 | 18.9, 22.7 | 1 | 599 |
-| 1 | 17.9, 20.1 | 0 | 640 |
-| 1.1 | 18.8, 21.7 | 0 | 640 |
-| 1.25 | 20.9, 27.5 | 2 | 640 |
-| 1.5 | 25.1, 34.8 | 10 | 640 |
+| Resolution | Upscaling | GPU ms: mean, the most | Through the windows | The cabin |
+|---|---|---|---|---|
+| 1.0 | Native | 18.2, 19.0 (again: 18.1, 19.2) | 13.6, 13.6, 13.8 | 6.6, 5.4, 5.4 |
+| 1.0 | Quality | 17.4, 17.9 | 16.1, 14.4, 13.7 | 7.6, 5.7, 5.6 |
+| 1.0 | Balanced | 16.6, 17.5 | 16.8, 14.9, 14.2 | 8.1, 6.2, 6.0 |
+| 1.0 | Performance | 16.5, 17.3 | 17.6, 15.5, 15.0 | 8.7, 6.7, 6.6 |
+| 1.25 | Native | 21.8, 22.6 | 12.0, 12.4, 12.4 | 5.5, 4.8, 4.6 |
+| 1.25 | Quality | 21.2, 21.8 | 14.4, 13.0, 12.2 | 6.2, 4.8, 4.6 |
+| 1.25 | Balanced | 20.5, 21.2 | 15.1, 13.6, 12.8 | 6.6, 5.2, 5.0 |
+| 1.25 | Performance | 19.6, 20.4 | 15.9, 14.3, 13.6 | 7.2, 5.7, 5.5 |
 
-Just below 1 the upscaling costs more than the pixels it saves. Against the reference (as in the tables below), 0.75 is better than 1
-only standing still, and 0.5 and 0.25 are worse everywhere, but better around the car than the same few pixels stretched; at 0.25
-blocks and dark specks show at the cabin's edges.
+Quality saves less than a millisecond, Performance about two: the upscaling's pass costs most of what the pixels did. Shares closer to
+1 cost more than 1 (0.9: a millisecond). At 0.25 blocks and dark specks show at the cabin's edges.
 
 On the Quest 3 (Magione, TAA, 2x MSAA, the GPU at 640 MHz), parked, and carried at 120 km/h for 18 s ("sharpened": by the quality
 filter):

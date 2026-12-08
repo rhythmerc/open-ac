@@ -473,7 +473,7 @@ int run_scene(const SceneOptions& opt) {
                 break;
             }
             render::Views views;
-            const float aspect = float(w) / float(h);
+            const float aspect = float(out_w) / float(out_h); // (the drawn size is rounded)
             const float near_plane = camera == InCar ? 0.03f : 0.1f;
             if (camera == InCar) {
                 // The driver's eyes, looking ahead along the car, tipped by the car's on-board pitch.

@@ -120,7 +120,6 @@ private:
     std::string skins_of_; // the car skins_ lists
     bool scroll_to_ = true;  // bring the chosen rows into view at the next frame
     bool vibration_open_ = false;
-    int render_percent_ = 0; // the render scale's slider while it is held (0: not)
 };
 
 } // namespace openac::app

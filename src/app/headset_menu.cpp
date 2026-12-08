@@ -20,6 +20,13 @@ namespace fs = std::filesystem;
 
 namespace {
 
+// What is drawn of the resolution, a side: the shares that games' upscalers commonly go by these names.
+struct Upscaling {
+    const char* name;
+    float scale;
+};
+constexpr Upscaling kUpscaling[] = {{"Native", 1.0f}, {"Quality", 0.67f}, {"Balanced", 0.58f}, {"Performance", 0.5f}};
+
 std::string read_text(const std::string& path) {
     const auto bytes = gt3r::read_host_file(path);
     return bytes ? std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size()) : std::string();
@@ -303,17 +310,23 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::Checkbox("Sharpen", &live.sharpen);
             ImGui::SetItemTooltip("The headset sharpens the picture as it shows it");
             ImGui::EndDisabled();
-            // (Taken when the slider is let go: each size makes the eyes' targets again.)
-            ImGui::TextUnformatted("Render scale");
-            int scale = render_percent_ ? render_percent_ : int(std::lround(live.render_scale * 100));
-            char scale_text[32];
-            std::snprintf(scale_text, sizeof scale_text, "%.2fx", double(scale) / 100);
+            ImGui::TextUnformatted("Upscaling");
+            char other[16]; // (--render-scale's, when it is none of them)
+            std::snprintf(other, sizeof other, "%.2fx", double(live.render_scale));
+            const char* preset = other;
+            for (const Upscaling& u : kUpscaling)
+                if (std::fabs(live.render_scale - u.scale) < 0.005f) preset = u.name;
             ImGui::SetNextItemWidth(-1);
-            if (ImGui::SliderInt("##renderscale", &scale, 25, 150, scale_text, ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput))
-                render_percent_ = (scale + 2) / 5 * 5;
-            if (ImGui::IsItemDeactivated() && render_percent_) live.render_scale = float(render_percent_) / 100.0f, render_percent_ = 0;
-            ImGui::SetItemTooltip("The eyes drawn at so many times the resolution below, a side. Under 1 is faster, and TAA makes up "
-                                  "some of the detail; over 1 is sharper and slower. Changing it takes a moment");
+            if (ImGui::BeginCombo("##upscaling", preset)) {
+                for (const Upscaling& u : kUpscaling)
+                    if (ImGui::Selectable(u.name, preset == u.name)) live.render_scale = u.scale;
+                ImGui::EndCombo();
+            }
+            ImGui::SetItemTooltip("How much of the resolution is drawn, TAA making up the rest from the last frames: Native all of it, "
+                                  "Quality 67%% a side, Balanced 58%%, Performance 50%%. Changing it takes a moment");
+            if (live.eye_width > 0)
+                ImGui::TextDisabled("Draws %dx%d", int(std::lround(float(live.eye_width) * live.render_scale)) & ~1,
+                                    int(std::lround(float(live.eye_height) * live.render_scale)) & ~1);
             ImGui::BeginDisabled(!live.taa_available);
             ImGui::Checkbox("TAA (test)", &live.taa);
             ImGui::SetItemTooltip("Temporal antialiasing: each frame blended into the last ones, for steadier fine detail");
@@ -436,7 +449,7 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
             ImGui::SetNextItemWidth(-1);
             if (ImGui::SliderInt("##resolution", &percent, 70, 130, res, ImGuiSliderFlags_AlwaysClamp))
                 live.eye_scale = float(percent / 5 * 5) / 100.0f;
-            ImGui::SetItemTooltip("Each eye's picture, of the headset's own size (on Restart)");
+            ImGui::SetItemTooltip("Each eye's picture, of the headset's own size (on Restart); Upscaling draws a part of it");
             ImGui::EndChild();
             ImGui::EndTable();
         }
