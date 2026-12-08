@@ -76,8 +76,8 @@ ours and is listed under "Our choices", to be compared with the game through the
   slip and 78% of their most force, then falls while their force still grows: the wheel goes light near the limit.
 - **Drawn**: the model at the body's place; each corner's `WHEEL_xx` subtree turned by its spin and steer and
   raised by its travel about the node's place, `DISC_xx` turned and steered, `SUSP_xx` steered and raised.
-- **Aerodynamics**: for each wing, ½ ρ v² × `CHORD` × `SPAN` × the table's coefficient at `ANGLE` × the gain: lift
-  along the body's up, drag against the motion, both at the wing's `POSITION`.
+- **Aerodynamics**: for each wing, ½ ρ v² × `CHORD` × `SPAN` × the table's coefficient at `ANGLE` × the gain: downforce
+  against the body's up (a negative one: lift), drag against the motion, both at the wing's `POSITION`.
 - **Body contacts**: rays from the center of gravity to twelve points on the `INERTIA` box (from the wheels' height
   to the roof) find the ground and walls the body reaches; each pushes back with a stiff, damped spring and
   friction.

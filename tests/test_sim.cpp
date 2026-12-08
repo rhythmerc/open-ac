@@ -438,3 +438,27 @@ TEST(sim_steering_torque_goes_light_at_the_limit) {
     CHECK(force_at_most < 0.97 * most_force);    // while their force still grows
     CHECK(last < 0.8 * most);                    // lighter past it
 }
+
+// A wing's coefficient is downforce when positive, lift when negative: the wheels' load at speed.
+TEST(sim_wings_press_the_car_down) {
+    auto load_at_speed = [](const char* cl) {
+        auto files = small_car_files();
+        files["cl.lut"] = cl;
+        const FlatGround ground;
+        CarSim car(read_car_spec(files, "winged"), ground);
+        car.place({0, 0, 0}, {0, 0, 1});
+        Controls c;
+        c.throttle = 1;
+        run(car, c, 12);
+        double load = 0;
+        for (const WheelState& w : car.state().wheels) load += w.load;
+        return std::pair(load, car.speed());
+    };
+    const auto [none, v0] = load_at_speed("-10|0\n10|0\n");
+    const auto [down, v1] = load_at_speed("-10|1\n10|1\n");
+    const auto [up, v2] = load_at_speed("-10|-0.5\n10|-0.5\n");
+    CHECK(v0 > 25);
+    CHECK(std::fabs(none - (9810)) < 60);
+    CHECK(std::fabs(down - (9810 + 0.61 * 2 * v1 * v1)) < 80); // chord 1 m x span 2 m
+    CHECK(std::fabs(up - (9810 - 0.61 * v2 * v2)) < 80);
+}

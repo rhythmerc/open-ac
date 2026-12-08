@@ -557,6 +557,7 @@ docs/PHYSICS.md says what the simulation does with each.
   `MAX_RPM`; [AUTO_SHIFTER] `UP`, `DOWN` rpm.
 - `brakes.ini` [DATA]: `MAX_TORQUE` N m, `FRONT_SHARE`, `HANDBRAKE_TORQUE`.
 - `aero.ini` [WING_n]: `CHORD`, `SPAN` m (the area is their product); `POSITION` from the center of gravity;
-  `LUT_AOA_CL` / `LUT_AOA_CD` tables by angle of attack (degrees), times `CL_GAIN` / `CD_GAIN`; `ANGLE`. A
-  negative lift coefficient is downforce (a stock car's rear wing table is negative, its front's small and
-  positive; its BODY "wing" carries the drag).
+  `LUT_AOA_CL` / `LUT_AOA_CD` tables by angle of attack (degrees), times `CL_GAIN` / `CD_GAIN`; `ANGLE`. ✔ A
+  positive coefficient is downforce, a negative one lift: the Abarth 500's wings add up to -0.25 m² (coefficient × area), and
+  in the game the load on its wheels falls with speed as -0.29 and -0.31 m² do (two drives up to 107 km/h). The stock race
+  cars' are positive (the F2004's 3.3 m²). The BODY "wing" carries the drag.

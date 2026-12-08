@@ -409,7 +409,7 @@ void CarSim::step(const Controls& c) {
     // At the steering wheel: the front tires' aligning through the steering ratio (+ right; theirs + left).
     s_.steering_torque = -(s_.wheels[0].aligning + s_.wheels[1].aligning) / std::max(1.0f, spec_.steer_ratio);
 
-    // Aerodynamics: each wing's lift along the body's up, its drag against the motion.
+    // Aerodynamics: each wing's downforce against the body's up (negative: lift), its drag against the motion.
     const double v2 = dot(s_.velocity, s_.velocity);
     if (v2 > 0.01) {
         const double q = 0.5 * kAirDensity * v2;
@@ -417,7 +417,7 @@ void CarSim::step(const Controls& c) {
         for (const WingSpec& wing : spec_.wings) {
             const double area = wing.chord * wing.span;
             const double cl = lut(wing.cl, wing.angle) * wing.cl_gain, cd = lut(wing.cd, wing.angle) * wing.cd_gain;
-            apply(up * (q * area * cl) + against * (q * area * cd),
+            apply(against * (q * area * cd) - up * (q * area * cl),
                   s_.position + R * V3{wing.position[0], wing.position[1], wing.position[2]});
         }
     }
