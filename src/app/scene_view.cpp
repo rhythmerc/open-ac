@@ -648,9 +648,9 @@ int run_scene(const SceneOptions& options) {
             render::Mirror mirror = drive->mirror();
             mirror.perspective = opt.mirror_perspective;
             const render::TemporalOptions taa_options{opt.taa_blend, opt.taa_clamp, opt.taa_spread >= 0 ? opt.taa_spread : color_ms && !size.enlarged() ? 0.5f : 1.0f,
-                                                      render::enlarged_bias(opt.taa_bias, size.w, size.shown_w), opt.taa_sharp, opt.taa_car, opt.taa_mirrors};
+                                                      render::enlarged_bias(opt.texture_bias, size.w, size.shown_w), opt.taa_sharp, opt.taa_car, opt.taa_mirrors};
             render::TemporalOptions mirror_taa = taa_options; // (their pictures' size is their own)
-            mirror_taa.texture_bias = opt.taa_bias;
+            mirror_taa.texture_bias = opt.texture_bias;
             mirror.samples = opt.mirror_msaa;
             mirror.temporal = taa && opt.taa_mirrors ? &mirror_taa : nullptr;
             fr.draw_mirror(cmd, drive->items(), drive->has_car() && opt.mirrors ? &mirror : nullptr, views, drive->lighting(), &stats);

@@ -42,7 +42,7 @@ public:
         bool taa = false;         // temporal antialiasing: the new frame's share, the history's clamp, its filter
         float taa_blend = 0.3f, taa_clamp = 1.25f;
         bool taa_sharp = true;
-        bool taa_textures = false; // the world's pictures read half a mip level sharper while it is on
+        float texture_bias = 0;   // the world's pictures' mip bias while TAA is on
         bool taa_car = false;     // the car too
         bool taa_mirrors = true;  // the mirrors' pictures too
         int msaa = 2;             // the eyes' samples (1: none)

@@ -147,8 +147,8 @@ drawn up to a quarter of a pixel off its place each frame and blended into the l
 writes the eyes and the next history together, with space warp's small motion picture for where each pixel was. The car
 is left out, unless asked for (the panel's Car too; `--taa-car`; without MSAA nothing else smooths its edges: the panel
 turns it on with MSAA off), and then all but its mirrors' glass. It needs both eyes in one pass and no foveation. The
-world's pictures can be read half a mip level sharper against its blur (the panel's Textures+; `--taa-bias -0.5`): off,
-since on the headset it makes no difference worth its 0.5 ms. All the measurements below were taken with it on.
+world's pictures can be read up to 1.5 mip levels sharper against its blur (the panel's Textures; `--texture-bias -0.5`), with TAA
+only: without it they shimmer. Off by default. All the measurements below were taken with it on.
 
 The mirrors' pictures have their own (the panel's Mirror TAA, on with TAA; `--no-mirror-taa`): each with its history, drawn
 in half floats with the depth in their alpha, which says where each texel was through the mirror as it was (what they show

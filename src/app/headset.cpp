@@ -375,7 +375,7 @@ struct DriveScene : HeadsetScene {
     float edge_limit() const override { return chosen.space_warp_edges ? chosen.space_warp_limit : 0.0f; }
     std::optional<render::TemporalOptions> temporal() const override {
         if (!chosen.taa) return std::nullopt;
-        return render::TemporalOptions{chosen.taa_blend, chosen.taa_clamp, chosen.taa_spread, chosen.taa_bias, chosen.taa_sharp, chosen.taa_car, chosen.taa_mirrors};
+        return render::TemporalOptions{chosen.taa_blend, chosen.taa_clamp, chosen.taa_spread, chosen.texture_bias, chosen.taa_sharp, chosen.taa_car, chosen.taa_mirrors};
     }
     int msaa() const override { return chosen.msaa; }
     std::optional<render::ReflectionOptions> reflection() const override {
@@ -588,7 +588,7 @@ struct DriveScene : HeadsetScene {
         live.space_warp_limit = chosen.space_warp_limit;
         live.taa = chosen.taa, live.taa_blend = chosen.taa_blend, live.taa_clamp = chosen.taa_clamp;
         live.taa_sharp = chosen.taa_sharp, live.taa_available = taa_available;
-        live.taa_textures = chosen.taa_bias < 0, live.taa_car = chosen.taa_car, live.taa_mirrors = chosen.taa_mirrors;
+        live.texture_bias = chosen.texture_bias, live.taa_car = chosen.taa_car, live.taa_mirrors = chosen.taa_mirrors;
         live.msaa = chosen.msaa, live.mirror_msaa = chosen.mirror_msaa > 1;
         live.reflection_size = chosen.reflection_size, live.reflection_faces = chosen.reflection_faces;
         live.render_scale = chosen.render_scale, live.sharpen = chosen.sharpen, live.can_sharpen = session.can_sharpen();
@@ -626,7 +626,7 @@ struct DriveScene : HeadsetScene {
         chosen.space_warp_limit = live.space_warp_limit;
         chosen.taa = live.taa, chosen.taa_blend = live.taa_blend, chosen.taa_clamp = live.taa_clamp;
         chosen.taa_sharp = live.taa_sharp;
-        if (live.taa_textures != (chosen.taa_bias < 0)) chosen.taa_bias = live.taa_textures ? -0.5f : 0.0f;
+        chosen.texture_bias = live.texture_bias;
         chosen.taa_car = live.taa_car, chosen.taa_mirrors = live.taa_mirrors;
         chosen.msaa = live.msaa, chosen.mirror_msaa = live.mirror_msaa ? 4 : 1;
         chosen.reflection_size = live.reflection_size, chosen.reflection_faces = live.reflection_faces;

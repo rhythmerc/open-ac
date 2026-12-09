@@ -378,8 +378,14 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
                                   "higher is steadier");
             ImGui::Checkbox("Sharp", &live.taa_sharp);
             ImGui::SetItemTooltip("Less blur while things move; costs more GPU time");
-            ImGui::Checkbox("Textures+", &live.taa_textures);
-            ImGui::SetItemTooltip("Sharper textures around the car, against TAA's blur; costs more GPU time");
+            ImGui::TextUnformatted("Textures");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(-1);
+            int sharper = int(std::lround(-live.texture_bias * 4));
+            char level[24];
+            std::snprintf(level, sizeof level, sharper ? "+%.2f" : "Normal", double(sharper) / 4);
+            if (ImGui::SliderInt("##textures", &sharper, 0, 6, level, ImGuiSliderFlags_AlwaysClamp)) live.texture_bias = -float(sharper) / 4;
+            ImGui::SetItemTooltip("Sharper textures around the car, in mip levels, against TAA's blur; costs more GPU time");
             ImGui::Checkbox("Car too", &live.taa_car);
             ImGui::SetItemTooltip("The car's cabin and outline as well as what is around it: smoother, softer, costs more GPU time");
             ImGui::Unindent();
@@ -480,7 +486,7 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
                               int(std::lround(float(live.eye_height) * k)));
             }
             ImGui::SetNextItemWidth(-1);
-            if (ImGui::SliderInt("##resolution", &percent, 70, 130, res, ImGuiSliderFlags_AlwaysClamp))
+            if (ImGui::SliderInt("##resolution", &percent, 70, 150, res, ImGuiSliderFlags_AlwaysClamp))
                 live.eye_scale = float(percent / 5 * 5) / 100.0f;
             ImGui::SetItemTooltip("Each eye's picture, of the headset's own size (on Restart); Upscaling draws a part of it");
             ImGui::BeginDisabled(!live.dynamic_available);

@@ -494,8 +494,8 @@ int main(int argc, char** argv) {
             scene.taa_blend = headset.taa_blend = std::clamp(float(std::atof(argv[++i])), 0.01f, 1.0f);
         else if (a == "--taa-spread" && i + 1 < argc)
             scene.taa_spread = headset.taa_spread = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
-        else if (a == "--taa-bias" && i + 1 < argc)
-            scene.taa_bias = headset.taa_bias = std::clamp(float(std::atof(argv[++i])), -2.0f, 1.0f);
+        else if ((a == "--texture-bias" || a == "--taa-bias") && i + 1 < argc)
+            scene.texture_bias = headset.texture_bias = std::clamp(float(std::atof(argv[++i])), -2.0f, 1.0f);
         else if (a == "--taa-clamp" && i + 1 < argc)
             scene.taa_clamp = headset.taa_clamp = std::clamp(float(std::atof(argv[++i])), 0.0f, 10.0f);
         else if (a == "--anisotropy" && i + 1 < argc) scene.anisotropy = headset.anisotropy = std::atoi(argv[++i]);

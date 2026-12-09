@@ -114,8 +114,8 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
     add("--taa-blend", reach);
     std::snprintf(reach, sizeof reach, "%g", double(h.taa_clamp));
     add("--taa-clamp", reach);
-    std::snprintf(reach, sizeof reach, "%g", double(h.taa_bias));
-    add("--taa-bias", reach);
+    std::snprintf(reach, sizeof reach, "%g", double(h.texture_bias));
+    add("--texture-bias", reach);
     std::snprintf(reach, sizeof reach, "%g", double(h.render_scale));
     add("--render-scale", reach);
     add("--sharpening", h.sharpen ? "1" : "0");

@@ -74,7 +74,7 @@ struct HeadsetOptions {
     float taa_blend = 0.3f, taa_clamp = 1.25f; // render::TemporalOptions
     bool taa_sharp = true;
     float taa_spread = -1;    // the jitter's reach, of a pixel (below 0: half of one, all of one without MSAA)
-    float taa_bias = 0;       // the world's pictures' mip bias while it is on
+    float texture_bias = 0;   // the world's pictures' mip bias while TAA is on (below 0: sharper)
     bool taa_car = false;     // the car too (else only what is around it)
     bool taa_mirrors = true;  // the mirrors' pictures too
     int mirror_msaa = 1;      // the mirrors' pictures' samples (1 or 4)
