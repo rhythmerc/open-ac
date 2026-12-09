@@ -30,6 +30,18 @@ target_include_directories(openac PUBLIC src ${CMAKE_BINARY_DIR}/generated)
 # stb_image (third_party/stb): PNG, JPEG and TGA pictures; stb_truetype (the engine's): readout glyphs.
 target_include_directories(openac SYSTEM PRIVATE third_party/stb ${REVISITED_DIR}/third_party/stb)
 target_link_libraries(openac PUBLIC revisited::engine PRIVATE openac_meshoptimizer)
+# Sending to the headset on Linux through KDE's own MTP service, on D-Bus by GIO (docs/HEADSET_TRANSFER.md): with GIO
+# found, OPENAC_KMTP (openac/transfer/kmtp_device.h).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+  find_package(PkgConfig QUIET)
+  if(PkgConfig_FOUND)
+    pkg_check_modules(OPENAC_GIO QUIET IMPORTED_TARGET gio-2.0 gio-unix-2.0)
+  endif()
+  if(OPENAC_GIO_FOUND)
+    target_link_libraries(openac PRIVATE PkgConfig::OPENAC_GIO)
+    target_compile_definitions(openac PUBLIC OPENAC_KMTP=1)
+  endif()
+endif()
 
 # Dear ImGui (MIT; fetched at a pinned release): the headset's settings panel, drawn with SDL's 2D renderer.
 include(FetchContent)

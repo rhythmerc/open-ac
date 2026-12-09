@@ -20,7 +20,7 @@ is built for it, with nothing of it shown yet. This is the plan; the headset's s
   - Android's MTP service may write in `Android/data` (measured on the Quest 3, Android 14). Files it writes there are
     0664, group `ext_data_rw`, and the folder's default ACL keeps the app able to read and write them
     ([vold, PrepareAppDirFromRoot](https://android.googlesource.com/platform/system/vold/+/refs/heads/android14-release/Utils.cpp)).
-    That the app reads them is still to be measured (Step 1).
+    The app reads them: on a Quest 3, a drive on base files sent this way has its sound.
 - **What MTP does on the Quest 3**:
   - It is off until the player clicks Meta's "USB Detected" notification, once each time the cable goes in.
     Meta's Remote Desktop can take the cable first; then unplug, replug and click again.
@@ -110,10 +110,15 @@ As in the designs:
   - Remove deletes on the headset, after asking.
   - Back up copies an only-on-headset item to the PC's content folder.
 
-The Quest is recognized by its USB vendor, 0x2833 (Oculus VR). Its MTP interface is class 06/01/01, its ADB interface
-ff/42/01 ([MtpDescriptors.cpp](https://android.googlesource.com/platform/frameworks/av/+/refs/heads/android14-release/media/mtp/MtpDescriptors.cpp)).
-Its product ids in each mode are to be measured (Step 1). Public lists give 0x0186 for the Quest 3 without saying the
-mode.
+The Quest is recognized by its USB vendor, 0x2833 (Oculus VR). Measured on a Quest 3 (2026-12-09, USB 3):
+
+- **File access off**: product 0x5018. Its interfaces are Link's (XRSP, Crosswind, Highwind), USB networking (NCM) and
+  ADB (ff/42/01).
+- **File access on**: product 0x5012, with an interface named "MTP" first. Its class is ff/ff/00, vendor-specific, as
+  Android gives MTP; 06/01/01 is its PTP
+  ([MtpDescriptors.cpp](https://android.googlesource.com/platform/frameworks/av/+/refs/heads/android14-release/media/mtp/MtpDescriptors.cpp)).
+  Link's interfaces are vendor-specific too, so the MTP interface is told by its name.
+- 0x5013 was seen once, while switching, with no interface names.
 
 ## Linux
 
@@ -129,7 +134,8 @@ it away (no USB resets, no stopping the service).
   - Paths are the storage's, from `/`.
   - Listing: `getFilesAndFolders2` gives a lister whose `entry` signals carry `(uuustxs)`: id, parent, storage, name,
     size, modification time, and the MIME type (`inode/directory` for a folder).
-  - `createFolder(path)`: the parent must exist.
+  - `createFolder(path)`: the parent must exist. Its answer is the new folder's id, -1 when one is there already; its
+    interface file types it `i`, but kmtpd 26.08 sends a `u` (-1 as 0xFFFFFFFF).
   - `sendFileFromFileDescriptor(fd, path)` takes a regular file's descriptor. Progress comes as `copyProgress`, the
     end as `copyFinished(result)`. These signals belong to the storage, so one file goes at a time.
   - `setFileName(path, name)` renames a file or folder.
@@ -157,11 +163,12 @@ it away (no USB resets, no stopping the service).
     open-ac releases it only when it quits or the cable goes out.
   - Another program holding the device makes the open fail ("busy" on stderr, `LIBMTP_ERROR_CONNECTING`): the
     "Another program has the headset" failure.
-- **Permissions**: systemd's `70-uaccess.rules` gives the desktop's user any device with an MTP interface (06/01/01).
-  No rules of open-ac's own are needed.
+- **Permissions**: kmtpd, running as the desktop's user, opens the Quest with no rules of open-ac's own. Whether libmtp
+  can without them (its interface is vendor-specific, so only libmtp's own udev probe marks it as MTP) is checked with
+  the libmtp route.
 - **The Quest on the bus**, plugged in with file access off: `/sys/bus/usb/devices/*/idVendor` 2833, and no
-  interface folder `<dev>:1.N` with class 06/01/01. sysfs is read every 2 seconds while the launcher is open, without
-  opening the device.
+  interface folder `<dev>:1.N` whose `interface` reads "MTP". sysfs is read every 2 seconds while the launcher is open,
+  without opening the device.
 - **Libraries**: GIO (GLib) for D-Bus and gvfs, and libmtp. Both are LGPL, linked dynamically and found with
   pkg-config, behind the option `OPENAC_MTP`. A build without them has no Headset screen. The `gt4r` box has both;
   `melee-xr` lacks libmtp's development files.
