@@ -364,9 +364,12 @@ billboards, `ksSpecular` 0.075, turned pale grey).
 
 **The reflection map.** A cube of the track around the car (`--reflection-size`, 128 pixels a side by default, 0 for
 the sky alone), centered on the car, holding the colours as drawn. It is drawn with the track's opaque and
-alpha-tested meshes and the sky, one face a frame (all six on the first), and read sharp. Moving items (the car
-itself), blended meshes and meshes too small to cover a few of its pixels at their distance are left out. Its cost on
-the Quest, with the ground no longer reading it, is to be measured again.
+alpha-tested meshes and the sky, one face a frame by default (`--reflection-faces`, 1 to 6; all six on the first),
+with its smaller levels made after each. A material reads it as blurred as its gloss makes it (its specular exponent n
+times its `txMaps` green: the level whose texel spans 90 / n degrees, as measured in AC). Moving items (the car
+itself), blended meshes and meshes too small to cover a few of its pixels at their distance are left out. The headset
+panel sets its size (Sky, 64 to 512) and its faces a frame while driving. Its cost on the Quest, with the ground no
+longer reading it, is to be measured again.
 
 **Mirrors.** A car's mirrors (`data/mirrors.ini`; docs/formats/assetto_corsa.md "Mirrors") show what is behind,
 unlit, drawn only for the mirrors in view in that frame, and as cheaply as it can be: one sample a pixel, no shadows,

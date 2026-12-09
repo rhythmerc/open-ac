@@ -229,6 +229,23 @@ depth. No mesh of the stock Abarth, Magione, Imola or Drift sits under a mirrore
   reflecting; read as a cap of 0 they would not. The
   Abarth's outer glass (`CAR_Vetro`): `fresnelC` 0.1, `fresnelEXP` 2.8, `fresnelMaxLevel` 0.6, a dark green picture
   (mean 2, 19, 11) at alpha 0.55.
+- ✔ How sharp the reflection is follows the material's gloss. Measured in vanilla AC (`[CUBEMAP]` `SIZE` 512,
+  `FACES_PER_FRAME` 6) on flat lanes of our own (`ksPerPixelMultiMap`, `fresnelC` and `fresnelMaxLevel` 1, `txMaps`
+  white) facing a wall of stripes 0.6 degrees wide: at `ksSpecularEXP` 300 and 500 the stripes show sharp, at 150 and
+  200 soft, at 100 faint, at 75 and below only their mean colour, smeared; `txMaps` green 0 or 128 blurs a lane of 20
+  further; `ksPerPixelReflection` at 20 blurs as much. Read so: the map's level whose texel spans about 90 / n
+  degrees, n the exponent times `txMaps` green; drawn so, the lanes step as AC's do. The tracks' shiny surfaces have
+  low exponents (Highlands' cobbles `pave` 20, its asphalt `Road` 15), so they show a soft tint of what is around them,
+  never a mirror image; a car's glass (`CAR_Vetro` 550) stays sharp.
+- ✔ On a track's `ksPerPixelMultiMap` (`fresnelC` 0.3, `fresnelMaxLevel` 0.3, a grey base) the reflection's weight is
+  `txMaps` blue, in proportion (64, 128, 192: 24, 48 and 78 % of white's); its red and green, and the base picture's
+  alpha (0, 0.5 or 1), do not weigh it.
+- ✔ With `isAdditive` 0 a track's `ksPerPixelMultiMap` mixes towards the reflection instead of adding it: lanes of
+  `fresnelC` 0.5 show the sky's colour where the added ones go white. ❓ Not drawn so yet: many cars' materials have
+  `isAdditive` 0 (the Abarth's rims and lamp glass), not measured.
+- ✔ With the install's `FACES_PER_FRAME` 0 (the map drawn once, as the session starts) a track's materials reflect the
+  sky alone: a lane that is a full mirror shows no trace of a wall 25 m high standing in its reflection. With 6 the
+  wall shows, blurred by the lane's gloss.
 - `ksWindscreen` (`INT_Vetro`, the windscreen seen from inside): blended (blend 1), its alpha-tested byte 0, `ksAlphaRef`
   0.5. Its picture is light grey (mean 191) and mostly faint: 56 % of it at alpha 0.1 or less, 35 % from 0.1 to 0.5,
   8 % above (the dark border band). ❓ Read so: a blended material's `ksAlphaRef` above 0 cuts its pixels at or

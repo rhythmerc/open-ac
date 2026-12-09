@@ -319,13 +319,12 @@ SDL_GPUGraphicsPipeline* ForwardRenderer::sky_pipeline(const PipelineTarget& t) 
 void ForwardRenderer::create_reflection_resources(SDL_GPUShader* vs, SDL_GPUShader* fs, SDL_GPUShader* fs_cut) {
     SDL_GPUDevice* device = ctx_.device();
     const SDL_GPUTextureUsageFlags usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    const SDL_GPUTextureFormat format =
-        SDL_GPUTextureSupportsFormat(device, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, SDL_GPU_TEXTURETYPE_CUBE, usage)
-            ? SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT
-            : SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    reflection_format_ = SDL_GPUTextureSupportsFormat(device, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, SDL_GPU_TEXTURETYPE_CUBE, usage)
+                             ? SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT
+                             : SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
     SDL_GPUTextureCreateInfo ci{};
     ci.type = SDL_GPU_TEXTURETYPE_CUBE;
-    ci.format = format;
+    ci.format = reflection_format_;
     ci.usage = usage;
     ci.width = ci.height = 1;
     ci.layer_count_or_depth = 6;
@@ -335,10 +334,40 @@ void ForwardRenderer::create_reflection_resources(SDL_GPUShader* vs, SDL_GPUShad
     si.min_filter = si.mag_filter = SDL_GPU_FILTER_LINEAR;
     si.address_mode_u = si.address_mode_v = si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     reflection_sampler_ = SDL_CreateGPUSampler(device, &si);
-    if (!reflection_blank_ || !reflection_sampler_) LOG_WARN("forward renderer: reflection map: %s", SDL_GetError());
+    // The map's own: between its levels too, a material's gloss picking how blurred it sees it (forward.frag).
+    si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
+    si.max_lod = 16;
+    reflection_levels_ = SDL_CreateGPUSampler(device, &si);
+    if (!reflection_blank_ || !reflection_sampler_ || !reflection_levels_) {
+        LOG_WARN("forward renderer: reflection map: %s", SDL_GetError());
+        return;
+    }
+    const PipelineTarget pt{reflection_format_, target_.depth, SDL_GPU_SAMPLECOUNT_1, 1, false, true};
+    reflection_pipeline_[0] = mesh_pipeline(vs, fs, Opaque, pt);
+    reflection_pipeline_[1] = mesh_pipeline(vs, fs_cut, Cutout, pt);
+    reflection_pipeline_[2] = sky_pipeline(pt);
+    if (!reflection_pipeline_[0] || !reflection_pipeline_[1] || !reflection_pipeline_[2]) {
+        LOG_WARN("forward renderer: reflection map: %s", SDL_GetError());
+        return;
+    }
+    create_reflection_map();
+}
+
+void ForwardRenderer::create_reflection_map() {
+    SDL_GPUDevice* device = ctx_.device();
+    for (SDL_GPUTexture** t : {&reflection_texture_, &reflection_depth_})
+        if (*t) SDL_ReleaseGPUTexture(device, *t), *t = nullptr;
+    reflection_next_ = reflection_faces_ = 0;
     const int size = reflection_options_.size;
-    if (size <= 0 || !reflection_blank_ || !reflection_sampler_) return;
+    if (size <= 0 || !reflection_pipeline_[0] || !reflection_pipeline_[1] || !reflection_pipeline_[2]) return;
+    SDL_GPUTextureCreateInfo ci{};
+    ci.type = SDL_GPU_TEXTURETYPE_CUBE;
+    ci.format = reflection_format_;
+    ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
     ci.width = ci.height = Uint32(size);
+    ci.layer_count_or_depth = 6;
+    ci.num_levels = 1;
+    while ((size >> ci.num_levels) > 0) ++ci.num_levels; // down to 1 x 1
     reflection_texture_ = SDL_CreateGPUTexture(device, &ci);
     SDL_GPUTextureCreateInfo di{};
     di.type = SDL_GPU_TEXTURETYPE_2D;
@@ -348,14 +377,18 @@ void ForwardRenderer::create_reflection_resources(SDL_GPUShader* vs, SDL_GPUShad
     di.layer_count_or_depth = 1;
     di.num_levels = 1;
     reflection_depth_ = SDL_CreateGPUTexture(device, &di);
-    const PipelineTarget pt{format, target_.depth, SDL_GPU_SAMPLECOUNT_1, 1, false, true};
-    reflection_pipeline_[0] = mesh_pipeline(vs, fs, Opaque, pt);
-    reflection_pipeline_[1] = mesh_pipeline(vs, fs_cut, Cutout, pt);
-    reflection_pipeline_[2] = sky_pipeline(pt);
-    if (!reflection_texture_ || !reflection_depth_ || !reflection_pipeline_[0] || !reflection_pipeline_[1] || !reflection_pipeline_[2]) {
+    if (!reflection_texture_ || !reflection_depth_) {
         LOG_WARN("forward renderer: reflection map: %s", SDL_GetError());
-        if (reflection_texture_) SDL_ReleaseGPUTexture(device, reflection_texture_), reflection_texture_ = nullptr;
+        for (SDL_GPUTexture** t : {&reflection_texture_, &reflection_depth_})
+            if (*t) SDL_ReleaseGPUTexture(device, *t), *t = nullptr;
     }
+}
+
+void ForwardRenderer::set_reflection(const ReflectionOptions& reflection) {
+    const bool resize = reflection.size != reflection_options_.size;
+    reflection_options_ = reflection;
+    reflection_options_.faces = std::clamp(reflection_options_.faces, 1, 6);
+    if (resize) create_reflection_map();
 }
 
 void ForwardRenderer::create_mirror_resources(SDL_GPUShader* vs, SDL_GPUShader* vs_mv, SDL_GPUShader* fs, SDL_GPUShader* fs_cut) {
@@ -608,7 +641,7 @@ ForwardRenderer::~ForwardRenderer() {
             for (SDL_GPUGraphicsPipeline* q : {mirror_pipeline_[v][k], mirror_multiview_[v][k]})
                 if (q) SDL_ReleaseGPUGraphicsPipeline(d, q);
     if (mirror_point_) SDL_ReleaseGPUSampler(d, mirror_point_);
-    for (SDL_GPUSampler* sm : {shadow_sampler_, reflection_sampler_, mirror_repeat_, point_sampler_})
+    for (SDL_GPUSampler* sm : {shadow_sampler_, reflection_sampler_, reflection_levels_, mirror_repeat_, point_sampler_})
         if (sm) SDL_ReleaseGPUSampler(d, sm);
 }
 
@@ -988,7 +1021,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
     push_shadow_uniforms(cmd);
     const SDL_GPUTextureSamplerBinding bound_maps[3] = {
         {shadow_texture_, shadow_sampler_},
-        {reflection_ready() ? reflection_texture_ : reflection_blank_, reflection_sampler_},
+        {reflection_ready() ? reflection_texture_ : reflection_blank_, reflection_levels_},
         {mirror_blank_, reflection_sampler_}};
     for (Kind kind : {Opaque, Cutout, Blended}) {
         if (kind == Blended) draw_sky(cmd, pass, views, light, sky_, Eyes); // (its uniforms are slot 0's: each mesh pushes its own)
@@ -1044,7 +1077,7 @@ void ForwardRenderer::draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vect
     const gr::Vec3 c = reflection_centre_;
     // Each face drawn as cube_face() makes it: mirrored, so the pipelines' winding turns (`mirrored`).
     constexpr float kNear = 0.05f;
-    const int faces = reflection_ready() ? 1 : 6;
+    const int faces = reflection_ready() ? std::clamp(reflection_options_.faces, 1, 6) : 6;
     for (int n = 0; n < faces; ++n) {
         const int f = reflection_next_;
         reflection_next_ = (reflection_next_ + 1) % 6;
@@ -1101,6 +1134,7 @@ void ForwardRenderer::draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vect
         draw_sky(cmd, pass, face, light, reflection_pipeline_[2], Cube);
         SDL_EndGPURenderPass(pass);
     }
+    SDL_GenerateMipmapsForGPUTexture(cmd, reflection_texture_); // (each face's own levels: blurred as a material's gloss asks)
 }
 
 void ForwardRenderer::draw_queued(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, SDL_GPUGraphicsPipeline* const pipelines[2],
@@ -1416,7 +1450,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.layers[0] = !surface ? 0.0f : surface->variation ? 4.0f : surface->mask < 0 ? 1.0f : surface->at_uvs ? 3.0f : 2.0f;
         fu.layers[1] = surface ? surface->gain : 1.0f;
         fu.layers[2] = m.valid && m.diffuse[0] <= 0 && m.ambient[0] > 0 ? 1.0f : 0.0f;
-        fu.layers[3] = !cube && reflection_ready() ? 1.0f : 0.0f;
+        fu.layers[3] = !cube && reflection_ready() ? float(reflection_options_.size) : 0.0f; // (its side: the levels' blur)
         for (int k = 0; k < 4; ++k) fu.scale[k] = surface ? surface->scale[k] : 1.0f, fu.scale_v[k] = surface ? surface->scale_v[k] : 1.0f;
         fu.sun_color[0] = light.sun_color.x, fu.sun_color[1] = light.sun_color.y, fu.sun_color[2] = light.sun_color.z;
         const Lighting::Sky& sky = light.sky;

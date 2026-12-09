@@ -315,6 +315,28 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
                 if (ImGui::Button(name) && !on) live.msaa = n, live.taa_car = n == 1;
                 if (on) ImGui::PopStyleColor();
             }
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted("Reflections");
+            ImGui::SetItemTooltip("The reflection map's side, texels: what glass, paint and shiny track surfaces show around "
+                                  "the car. Sky: the sky alone");
+            for (const auto& [name, n] : {std::pair{"Sky", 0}, std::pair{"64", 64}, std::pair{"128", 128}, std::pair{"256", 256}, std::pair{"512", 512}}) {
+                ImGui::SameLine();
+                const bool on = live.reflection_size == n;
+                if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_CheckMark));
+                if (ImGui::Button(name) && !on) live.reflection_size = n;
+                if (on) ImGui::PopStyleColor();
+            }
+            ImGui::BeginDisabled(live.reflection_size <= 0);
+            ImGui::Indent();
+            ImGui::TextUnformatted("Updates");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(-1);
+            ImGui::SliderInt("##reflfaces", &live.reflection_faces, 1, 6, live.reflection_faces >= 6 ? "Every frame" : "%d/6 a frame",
+                             ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("How many of the map's six faces are drawn again each frame: 6 the whole map every frame "
+                                  "(steadiest at speed, costs the most GPU time)");
+            ImGui::Unindent();
+            ImGui::EndDisabled();
             ImGui::BeginDisabled(!live.can_sharpen);
             ImGui::Checkbox("Sharpen", &live.sharpen);
             ImGui::SetItemTooltip("The headset sharpens the picture as it shows it");

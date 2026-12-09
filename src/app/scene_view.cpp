@@ -397,7 +397,7 @@ int run_scene(const SceneOptions& options) {
         std::optional<render::ForwardRenderer> renderer;
         const auto make_renderer = [&] {
             renderer.emplace(*gpu, render::ForwardRenderer::Target{gr::GpuContext::kColorFormat, depth_format, samples, false, 1}, shadows,
-                             render::ReflectionOptions{opt.reflection_size}, render::MirrorOptions{opt.mirror_size});
+                             render::ReflectionOptions{opt.reflection_size, opt.reflection_faces}, render::MirrorOptions{opt.mirror_size});
         };
         make_renderer();
         render::ForwardRenderer& fr = *renderer; // (made again in the same place)

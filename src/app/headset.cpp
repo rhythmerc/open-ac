@@ -159,6 +159,8 @@ struct HeadsetScene {
     bool taa_available = false;
     // The eyes' samples from the next frame on (0: as the run began).
     virtual int msaa() const { return 0; }
+    // The reflection map's size and how often it is drawn (none: HeadsetOptions').
+    virtual std::optional<render::ReflectionOptions> reflection() const { return std::nullopt; }
     // The eyes drawn at so many times the session's size, a side.
     virtual float render_scale() const { return 1; }
     // Dynamic resolution, up to that size (render/dynamic_resolution.h); run() says whether it can be had, and the size drawn
@@ -369,6 +371,9 @@ struct DriveScene : HeadsetScene {
         return render::TemporalOptions{chosen.taa_blend, chosen.taa_clamp, chosen.taa_spread, chosen.taa_bias, chosen.taa_sharp, chosen.taa_car, chosen.taa_mirrors};
     }
     int msaa() const override { return chosen.msaa; }
+    std::optional<render::ReflectionOptions> reflection() const override {
+        return render::ReflectionOptions{chosen.reflection_size, chosen.reflection_faces};
+    }
     float render_scale() const override { return chosen.render_scale; }
     bool dynamic_resolution() const override { return chosen.dynamic_resolution; }
     // Both grips held turn the controllers like the car's own wheel: `wheel_degrees` lock to lock is the car's full
@@ -578,6 +583,7 @@ struct DriveScene : HeadsetScene {
         live.taa_sharp = chosen.taa_sharp, live.taa_available = taa_available;
         live.taa_textures = chosen.taa_bias < 0, live.taa_car = chosen.taa_car, live.taa_mirrors = chosen.taa_mirrors;
         live.msaa = chosen.msaa, live.mirror_msaa = chosen.mirror_msaa > 1;
+        live.reflection_size = chosen.reflection_size, live.reflection_faces = chosen.reflection_faces;
         live.render_scale = chosen.render_scale, live.sharpen = chosen.sharpen, live.can_sharpen = session.can_sharpen();
         live.refresh_hz = session.settings().refresh_hz;
         live.refresh_rates = session.refresh_rates();
@@ -616,6 +622,7 @@ struct DriveScene : HeadsetScene {
         if (live.taa_textures != (chosen.taa_bias < 0)) chosen.taa_bias = live.taa_textures ? -0.5f : 0.0f;
         chosen.taa_car = live.taa_car, chosen.taa_mirrors = live.taa_mirrors;
         chosen.msaa = live.msaa, chosen.mirror_msaa = live.mirror_msaa ? 4 : 1;
+        chosen.reflection_size = live.reflection_size, chosen.reflection_faces = live.reflection_faces;
         chosen.render_scale = live.render_scale, chosen.dynamic_resolution = live.dynamic_resolution;
         chosen.lock_cue = live.lock_cue, chosen.lock_strength = live.lock_strength;
         chosen.steer_push = live.steer_push, chosen.steer_push_strength = live.steer_push_strength;
@@ -720,7 +727,8 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
         std::optional<render::ForwardRenderer> renderer;
         auto make_renderer = [&] {
             renderer.emplace(*gpu, render::ForwardRenderer::Target{format, depth_format, samples, srgb, Uint32(views), foveated}, shadows,
-                             render::ReflectionOptions{opt.reflection_size}, render::MirrorOptions{opt.mirror_size});
+                             scene.reflection().value_or(render::ReflectionOptions{opt.reflection_size, opt.reflection_faces}),
+                             render::MirrorOptions{opt.mirror_size});
         };
         make_renderer();
         render::ForwardRenderer& fr = *renderer; // (made again in the same place)
@@ -804,6 +812,13 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 if (taa) taa->restart();
                 last_frame = 0, last_shown = 0;
                 std::printf("the eyes drawn at %dx%d with %d samples, shown at %dx%d\n", w, h, wanted, size.shown_w, size.shown_h);
+            }
+            // The reflection map's size (made again, between frames) and how many of its faces a frame, as the panel has them.
+            if (const std::optional<render::ReflectionOptions> r = scene.reflection();
+                r && (r->size != fr.reflection().size || r->faces != fr.reflection().faces)) {
+                if (r->size != fr.reflection().size) SDL_WaitForGPUIdle(device);
+                fr.set_reflection(*r);
+                std::printf("the reflection map %d texels a side, %d of its faces a frame\n", r->size, fr.reflection().faces);
             }
             if (!session->begin_frame()) {
                 SDL_Delay(5);

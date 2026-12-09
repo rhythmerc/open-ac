@@ -19,7 +19,8 @@
 // The sky is drawn from the weather's colours with its clouds over it (set_clouds).
 //
 // Reflections (a material's fresnel) show the reflection map: a cube of the track and the sky as seen from the car's
-// middle (draw_reflection), stored as drawn; until it is drawn, the sky alone.
+// middle (draw_reflection), stored as drawn; until it is drawn, the sky alone. A material sees it as blurred as its gloss
+// (its specular exponent n, times its txMaps green) makes it: about 90 / n degrees (docs/formats/assetto_corsa.md).
 //
 // A car's mirrors (MeshSurface::mirror) show what is behind (draw_mirror), unlit, drawn cheaply: one picture they share,
 // or each its own reflection (perspective), for each eye (stereo) or one for both.
@@ -92,6 +93,7 @@ struct ShadowOptions {
 
 struct ReflectionOptions {
     int size = 128; // the reflection map's side, texels; 0: reflections show the sky alone
+    int faces = 1;  // of its six faces, how many are drawn again each frame (1 to 6; 6: all of it every frame)
 };
 
 struct MirrorOptions {
@@ -185,11 +187,14 @@ public:
     void draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light,
                       Stats* stats = nullptr);
     // The reflection map: the items that do not move (the track) and the sky, as seen from the middle of the moving
-    // items' boxes (the car; else the eyes' middle), into a cube, one of its six faces a frame (all six the first
-    // time), drawn as draw() draws them without reflections; meshes covering under about two of its texels, blended
+    // items' boxes (the car; else the eyes' middle), into a cube, ReflectionOptions::faces of its six faces a frame
+    // (all six the first time), drawn as draw() draws them without reflections, then its smaller levels made; meshes covering under about two of its texels, blended
     // ones and the moving items are left out. Once a frame after draw_shadows(), before the passes draw() draws into.
     void draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light,
                          Stats* stats = nullptr);
+    // Its size and how often it is drawn, from now on (a new size: the map made again, the sky alone until it is drawn).
+    void set_reflection(const ReflectionOptions& reflection);
+    const ReflectionOptions& reflection() const { return reflection_options_; }
     // What the mirrors show (`mirror`: null with the mirrors off: they show their own material), drawn only for the
     // mirrors in `views` (the eyes' this frame), as cheaply as it can be: one sample a pixel, no shadows, reflections,
     // blended meshes or mirrors; meshes beyond `mirror.far` or covering under about two texels left out; a mesh with
@@ -298,6 +303,7 @@ private:
     void draw_queued(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, SDL_GPUGraphicsPipeline* const pipelines[2],
                      const Views& views, const Lighting& light, Into into, int* draws, long long* triangles);
     void create_reflection_resources(SDL_GPUShader* vs, SDL_GPUShader* fs, SDL_GPUShader* fs_cut);
+    void create_reflection_map(); // its cube (with its levels) and depth, at reflection_options_.size
     void create_shadow_resources();
     // One layer's map: the items that move (or those that do not), in a square of half-size `half` across the sun at
     // (cx, cy) in its frame (right, up), from depth `top` along the sun's direction l down `range` metres.
@@ -354,7 +360,9 @@ private:
     SDL_GPUTexture* reflection_blank_ = nullptr;
     SDL_GPUTexture* reflection_depth_ = nullptr;
     SDL_GPUSampler* reflection_sampler_ = nullptr;
+    SDL_GPUSampler* reflection_levels_ = nullptr; // the map's, between its levels
     SDL_GPUGraphicsPipeline* reflection_pipeline_[3] = {};
+    SDL_GPUTextureFormat reflection_format_ = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
     int reflection_next_ = 0, reflection_faces_ = 0;
     gr::Vec3 reflection_centre_;
     bool reflection_ready() const { return reflection_faces_ >= 6; }

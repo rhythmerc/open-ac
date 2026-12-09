@@ -29,6 +29,7 @@ struct SceneOptions {
     int anisotropy = 4; // anisotropic texture filtering: 1 (off), 2, 4, 8 or 16
     bool shadows = true; // the sun's shadows
     int reflection_size = 128; // the reflection map's side, texels; 0: reflections of the sky alone
+    int reflection_faces = 1;  // of its six faces, how many drawn again a frame (1 to 6)
     int mirror_size = 512;     // the mirrors' pictures' longer side, texels (render::MirrorOptions); 0: none
     bool mirrors = true;       // the car's mirrors show what is behind
     bool mirror_perspective = false; // each mirror its own reflection of the view (render::Mirror)

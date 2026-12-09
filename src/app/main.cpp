@@ -70,6 +70,7 @@
 //            the headset's options
 //   --no-shadows                                         the sun casts no shadows (track scene and headset)
 //   --reflection-size n                                  the reflection map's side (default 128; 0: the sky alone)
+//   --reflection-faces n                                 of its six faces, how many drawn again a frame (1 to 6; default 1)
 //   --mirror-size n                                      the mirrors' picture's width (default 512; 0: no mirrors)
 //   --no-mirrors                                         the car's mirrors show no picture (headset; the panel's setting)
 //   --mirror-perspective                                 each mirror its own reflection of the eyes' view, the car in it
@@ -469,6 +470,7 @@ int main(int argc, char** argv) {
         else if (a == "--gpu-time") headset.gpu_time = true;
         else if (a == "--no-shadows") scene.shadows = headset.shadows = false;
         else if (a == "--reflection-size" && i + 1 < argc) scene.reflection_size = headset.reflection_size = std::clamp(std::atoi(argv[++i]), 0, 1024);
+        else if (a == "--reflection-faces" && i + 1 < argc) scene.reflection_faces = headset.reflection_faces = std::clamp(std::atoi(argv[++i]), 1, 6);
         else if (a == "--mirror-size" && i + 1 < argc) scene.mirror_size = headset.mirror_size = std::clamp(std::atoi(argv[++i]), 0, 4096);
         else if (a == "--no-mirrors") scene.mirrors = headset.mirrors = false;
         else if (a == "--no-lock-cue") headset.lock_cue = false;

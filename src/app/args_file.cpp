@@ -68,7 +68,7 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
     Lines out = without(
         lines,
         {"--refresh", "--eye-scale", "--wheel-degrees", "--warp-margin", "--warp-reach", "--warp-limit", "--taa-blend", "--taa-clamp", "--taa-bias",
-         "--render-scale", "--sharpening", "--msaa", "--mirror-msaa", "--lock-strength", "--lock-warning", "--steer-push",
+         "--render-scale", "--sharpening", "--msaa", "--mirror-msaa", "--reflection-size", "--reflection-faces", "--lock-strength", "--lock-warning", "--steer-push",
          "--steer-push-hz", "--other-hand", "--lockup-cue", "--spin-cue", "--slide-cue", "--bump-cue", "--surface-cue", "--hit-cue",
          "--scrape-cue"},
         {"--space-warp", "--dynamic-resolution", "--no-hud", "--no-debug-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo", "--warp-edges",
@@ -111,6 +111,8 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
     if (!h.taa_mirrors) out.push_back("--no-mirror-taa");
     add("--msaa", std::to_string(h.msaa));
     add("--mirror-msaa", std::to_string(h.mirror_msaa));
+    add("--reflection-size", std::to_string(h.reflection_size));
+    add("--reflection-faces", std::to_string(h.reflection_faces));
     if (!h.lock_cue) out.push_back("--no-lock-cue");
     char lock[32];
     std::snprintf(lock, sizeof lock, "%g", double(h.lock_strength));

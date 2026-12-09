@@ -46,7 +46,7 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                    // the mask, each at the model's x and z (metres) times its scale, their alpha times the texture's and the gain the specular's weight,
                    // 3 the same with each at the UVs times its scale and scale_v, 4 times 1 + gain (detail r - 0.5) at
                    // the model's x and z times scale.x and scale_v.x; y: gain; z: 1 when the material is lit by the ambient light alone (ksDiffuse 0: a display's
-                   // backlit picture), which its model's shade does not dim; w: 1 when the reflection map is drawn
+                   // backlit picture), which its model's shade does not dim; w: the reflection map's side once it is drawn (else 0)
     vec4 scale;    // the details' multipliers (r, g, b, a)
     vec4 sun_color; // rgb: the sun's colour (times sun.w); w: added to the pictures' mip level (0; below: sharper)
     vec4 horizon;  // rgb: the sky's colour at the horizon (display space); w: the most of the fog's share (0: none)
@@ -231,7 +231,9 @@ void main() {
         }
         share *= mirror * sky_seen;
         mediump vec3 seen;
-        if (layers.w > 0.5) seen = textureLod(u_reflection, r, 0.0).rgb;
+        // As blurred as the material's gloss makes it: about 90 / n degrees for an exponent n, the level whose texel
+        // spans that (layers.w: the map's side). Measured in AC (docs/formats/assetto_corsa.md, "Glass and reflections").
+        if (layers.w > 0.5) seen = textureLod(u_reflection, r, max(log2(layers.w / exponent), 0.0)).rgb;
         else {
             seen = sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sky_sun.rgb, sky_ambient.rgb, sky_ambient.w, vec4(0.0));
             if (target.w > 0.5) seen = pow(seen, vec3(2.2));
