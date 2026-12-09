@@ -1,0 +1,39 @@
+<rml>
+<head>
+<title>Start and finish</title>
+<!-- In a race: the start's five lights until they go out, and a chalk block with the player's place for 8 s after
+     they finish (the counterpart of a new best's accent block). -->
+<style>
+body { display: flex; flex-direction: column; align-items: center; }
+.lights { display: flex; flex-direction: row; column-gap: 18dp; }
+.lamp { width: 46dp; height: 46dp; box-sizing: border-box; border-radius: 23dp; background-color: #0a0f1880; border: 2dp #05080ea6; }
+.lamp.lit { background-color: #ff4b4b; border-color: #7a1010; }
+#done { display: flex; flex-direction: column; align-items: center; row-gap: 2dp; padding: 14dp 36dp 16dp; border-radius: 14dp; }
+#done .label { font-weight: 800; font-size: 14dp; line-height: 16dp; letter-spacing: 2dp; }
+#done .p { font-weight: 300; font-size: 60dp; line-height: 58dp; }
+#done .by { font-weight: 800; font-size: 18dp; line-height: 22dp; }
+@media (theme: headset) {
+  .lamp { width: 40dp; height: 40dp; border-radius: 20dp; }
+  .lights { column-gap: 14dp; }
+  #done .label { font-size: 15dp; }
+  #done .p { font-size: 48dp; line-height: 46dp; }
+}
+</style>
+</head>
+<body data-model="hud">
+  <div class="lights" data-if="race.phase == 'grid' || race.phase == 'lights'">
+    <div class="lamp" data-class-lit="race.lights &gt;= 1"></div>
+    <div class="lamp" data-class-lit="race.lights &gt;= 2"></div>
+    <div class="lamp" data-class-lit="race.lights &gt;= 3"></div>
+    <div class="lamp" data-class-lit="race.lights &gt;= 4"></div>
+    <div class="lamp" data-class-lit="race.lights &gt;= 5"></div>
+  </div>
+  <div id="done" class="solid" data-if="race.finish_shown">
+    <span class="label fig">FINISHED</span>
+    <span class="p fig">P{{ race.position }}</span>
+    <span class="by fig" data-if="race.position &gt; 1 &amp;&amp; race.winner_laps == 0">+{{ race.winner_gap | format(3) }}</span>
+    <span class="by fig" data-if="race.winner_laps == 1">+1 LAP</span>
+    <span class="by fig" data-if="race.winner_laps &gt; 1">+{{ race.winner_laps }} LAPS</span>
+  </div>
+</body>
+</rml>

@@ -6,6 +6,7 @@
 
 #include "base/file.h"
 
+#include <algorithm>
 #include <RmlUi/Core.h>
 
 #include <cmath>
@@ -49,6 +50,7 @@ struct HudHost::Instance {
     Rml::ElementDocument* doc = nullptr;
     hud::Box box;
     bool checked = false;
+    bool shown = true; // in this kind of session (Placement::sessions)
 };
 
 HudHost::HudHost(SDL_Renderer* renderer, hud::Target target) : renderer_(renderer), target_(target) {
@@ -279,8 +281,11 @@ void HudHost::check_text(Instance& i) {
 }
 
 void HudHost::update(const hud::Snapshot& values) {
-    for (const auto& i : instances_)
-        if (HudModel* m = i->surface->hud()) m->update(values, &i->reads);
+    for (const auto& i : instances_) {
+        const auto& kinds = i->placement.sessions;
+        i->shown = kinds.empty() || std::find(kinds.begin(), kinds.end(), values.session.kind) != kinds.end();
+        if (HudModel* m = i->surface->hud(); m && i->shown) m->update(values, &i->reads);
+    }
 }
 
 void HudHost::render(int width, int height) {
@@ -289,6 +294,7 @@ void HudHost::render(int width, int height) {
         for (const auto& i : instances_) i->surface->resize(width, height), place(*i, width, height);
     }
     for (const auto& i : instances_) {
+        if (!i->shown) continue;
         if (!i->checked) i->surface->context()->Update(), check_text(*i);
         i->surface->render();
     }

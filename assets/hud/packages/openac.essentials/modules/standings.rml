@@ -1,0 +1,36 @@
+<rml>
+<head>
+<title>Standings</title>
+<!-- In a race: the cars in order, on a soft plate. By default the leader and the two either side of the player; the
+     player's row has a lighter band and the map's blue dot. Each car's time after the one ahead, or laps down. -->
+<style>
+body { display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end; }
+.plate { width: 360dp; box-sizing: border-box; padding: 8dp 12dp; border-radius: 16dp; background-color: #0a0f189e; border: 1dp #eef1f614; }
+.row { display: flex; flex-direction: row; align-items: center; column-gap: 12dp; height: 31dp; padding: 0 8dp; border-radius: 9dp; }
+.row.all { height: 25dp; }
+.row.me { background-color: #eef1f61f; }
+.row.apart { margin-top: 10dp; }
+.pos { width: 28dp; text-align: right; font-weight: 800; font-size: 17dp; }
+.dot { width: 12dp; height: 12dp; }
+.me .dot { border-radius: 6dp; background-color: var(--oa-accent); border: 2dp var(--oa-ground); }
+.car { flex: 1; font-weight: 500; font-size: 17dp; white-space: nowrap; overflow: hidden; opacity: 0.88; }
+.me .car { font-weight: 800; opacity: 1; }
+.gap { font-weight: 600; font-size: 17dp; opacity: 0.88; }
+</style>
+</head>
+<body class="halo" data-model="hud">
+  <div class="plate" data-if="race.active">
+    <div data-for="s : race.standings">
+      <div class="row" data-if="settings.rows == 'all' || s.near" data-class-me="s.me" data-class-all="settings.rows == 'all'"
+           data-class-apart="settings.rows != 'all' &amp;&amp; s.gap_before">
+        <span class="pos fig">{{ s.position }}</span>
+        <div class="dot"></div>
+        <span class="car">{{ s.car }}</span>
+        <span class="gap fig" data-if="s.position == 1 &amp;&amp; !s.finished">LAP {{ s.lap }}</span>
+        <span class="gap fig" data-if="s.position &gt; 1 &amp;&amp; !s.me &amp;&amp; s.laps_down == 0">+{{ s.interval | format(3) }}</span>
+        <span class="gap fig" data-if="s.position &gt; 1 &amp;&amp; !s.me &amp;&amp; s.laps_down &gt; 0">+{{ s.laps_down }} L</span>
+      </div>
+    </div>
+  </div>
+</body>
+</rml>

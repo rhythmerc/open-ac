@@ -24,7 +24,7 @@ namespace {
 using Rml::Vector2f;
 
 // The mockup's sizes, in dp: the groove, the line, the lap so far, the car's dot and its rim, the start's tick.
-constexpr float kGroove = 9, kLine = 3, kLap = 4, kCar = 6.5f, kCarRim = 3, kTickLong = 20, kTickWide = 5, kTickRim = 1.5f;
+constexpr float kGroove = 9, kLine = 3, kLap = 4, kCar = 6.5f, kOther = 3.6f, kCarRim = 3, kTickLong = 20, kTickWide = 5, kTickRim = 1.5f;
 
 Colour colour(Rml::Element* e, const char* property, float opacity) {
     const Rml::Property* p = e->GetProperty(property);
@@ -105,6 +105,14 @@ void HudMapElement::OnRender() {
         for (size_t i = 0; i <= before && i < map->points.size(); ++i) pts.push_back(place(map->points[i]));
         pts.push_back(place(end));
         stroke(moving, pts, false, kLap * dp, kFeather, chalk);
+    }
+    // The others in the race: smaller, in chalk, the leader brightest.
+    Colour others = chalk;
+    others.red = Rml::byte(others.red * 0.78f), others.green = Rml::byte(others.green * 0.78f), others.blue = Rml::byte(others.blue * 0.78f), others.alpha = Rml::byte(others.alpha * 0.78f);
+    for (size_t i = 0; i < v.track.others.size(); ++i) {
+        const Vector2f o = place(map->at(v.track.others[i]));
+        disc(moving, o, (kOther + kCarRim) * dp, kFeather, rim);
+        disc(moving, o, kOther * dp, kFeather, int(i) == v.track.leader ? chalk : others);
     }
     const Vector2f at = place(map->at(v.track.position));
     disc(moving, at, (kCar + kCarRim) * dp, kFeather, rim);

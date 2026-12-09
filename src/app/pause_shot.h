@@ -6,8 +6,8 @@
 namespace openac::app {
 
 // `screen`: session, new (a new best), invalid, out, first (no best yet), untimed, view, picture, wheel, results,
-// results-new, results-first, results-none or results-long. `headset`: as its panel has it, over a plain gray; else over
-// a gray window of `width` x `height`. 0 when it was written to `out`.
+// results-new, results-first, results-none or results-long; race or race-finishing (a race's results). `headset`: as its
+// panel has it, over a plain gray; else over a gray window of `width` x `height`. 0 when it was written to `out`.
 int pause_shot(const std::string& out, const std::string& screen, bool headset, int width, int height);
 
 } // namespace openac::app

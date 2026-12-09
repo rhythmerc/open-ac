@@ -1,11 +1,17 @@
 {
   "target": "desktop",
   "modules": [
-    { "module": "session", "anchor": "top-left", "offset": [56, 48] },
-    { "module": "lap", "anchor": "top", "offset": [0, 44] },
-    { "module": "times", "anchor": "top-right", "offset": [-56, 48] },
-    { "module": "map", "anchor": "bottom-left", "offset": [48, -44] },
-    { "module": "drive", "anchor": "bottom", "offset": [0, -44] },
-    { "module": "pedals", "anchor": "bottom-right", "offset": [-56, -44] }
+    {"module": "session", "anchor": "top-left", "offset": [56, 48], "sessions": ["hotlap", "practice"]},
+    {"module": "position", "anchor": "top-left", "offset": [56, 40], "sessions": ["race"]},
+    {"module": "lap", "anchor": "top", "offset": [0, 44], "sessions": ["hotlap", "practice"]},
+    {"module": "start", "anchor": "top", "offset": [0, 60], "sessions": ["race"]},
+    {"module": "times", "anchor": "top-right", "offset": [-56, 48]},
+    {"module": "map", "anchor": "bottom-left", "offset": [48, -44]},
+    {"module": "drive", "anchor": "bottom", "offset": [0, -44]},
+    {"module": "pedals", "anchor": "bottom-right", "offset": [-56, -44], "sessions": ["hotlap", "practice"]},
+    {"module": "pedals", "anchor": "bottom-right", "offset": [-452, -44], "sessions": ["race"]},
+    {"module": "standings", "anchor": "bottom-right", "offset": [-56, -44], "sessions": ["race"]},
+    {"module": "alongside", "anchor": "left", "offset": [26, 60], "sessions": ["race"], "settings": {"side": "left"}},
+    {"module": "alongside", "anchor": "right", "offset": [-26, 60], "sessions": ["race"], "settings": {"side": "right"}}
   ]
 }

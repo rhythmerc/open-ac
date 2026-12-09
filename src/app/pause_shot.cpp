@@ -59,6 +59,33 @@ struct Driver {
 
 } // namespace
 
+// Five laps at Brands Hatch Indy, the player third from sixth with the race's fastest lap; `finishing`: the last three
+// still on their last lap.
+static race::Result made_up_race(bool finishing) {
+    struct Car {
+        const char* name;
+        int grid;
+        double time;
+        int down;
+        double best;
+    };
+    const Car cars[] = {{"Lotus Exige 240R", 2, 312.884, 0, 61.402},      {"BMW M3 E30", 1, 1.284, 0, 61.611},
+                        {"Mazda MX-5 NA", 6, 2.317, 0, 61.207},           {"Ferrari 458 Italia", 4, 4.920, 0, 61.488},
+                        {"Abarth 500 EsseEsse", 3, 7.105, 0, 62.310},     {"Alfa Romeo GTA", 5, 9.744, 0, 62.051},
+                        {"BMW Z4 E89", 9, 12.380, 0, 61.930},             {"Toyota GT86", 7, 15.012, 0, 62.442},
+                        {"Audi TT RS", 8, 21.660, 0, 62.871},             {"Ford Mustang 2015", 10, 28.403, 0, 63.119},
+                        {"Lotus Elise SC", 12, 0, 1, 64.205},             {"Alfa Romeo Giulietta QV", 11, 0, 1, 64.880}};
+    race::Result r;
+    r.laps = 5;
+    for (int i = 0; i < 12; ++i) {
+        race::Placing p;
+        p.car = cars[i].name, p.position = i + 1, p.grid = cars[i].grid, p.me = i == 2, p.best = cars[i].best;
+        p.finished = !(finishing && i >= 9), p.laps_down = cars[i].down, p.time = p.finished ? cars[i].time : 0;
+        r.placings.push_back(std::move(p));
+    }
+    return r;
+}
+
 int pause_shot(const std::string& out, const std::string& screen, bool headset, int width, int height) {
     const ac::AiLine line = round_line();
     const auto timer = [&] { return std::make_unique<hud::LapTimer>(std::vector<hud::Gate>{gate(0), gate(kSplit)}, &line); };
@@ -93,13 +120,16 @@ int pause_shot(const std::string& out, const std::string& screen, bool headset, 
     }
     bool ok = false;
     {
-        auto view = ui::PauseView::create(r, {headset, headset, "Abarth 500 EsseEsse", "Magione"}, {});
+        const bool raced = screen.starts_with("race");
+        auto view = raced ? ui::PauseView::create(r, {headset, headset, "Mazda MX-5 NA", "Brands Hatch Indy", true}, {})
+                          : ui::PauseView::create(r, {headset, headset, "Abarth 500 EsseEsse", "Magione"}, {});
         if (!view) return 1;
         launcher::PlayerSettings settings;
         if (headset) settings.antialiasing = launcher::PlayerSettings::Antialiasing::Taa;
         view->open(screen == "untimed" ? nullptr : t.get(), settings);
         if (screen == "view" || screen == "picture" || screen == "wheel") view->show(ui::PauseView::Screen::Settings, screen);
         if (screen.starts_with("results")) view->show(ui::PauseView::Screen::Results);
+        if (raced) view->race(made_up_race(screen == "race-finishing")), view->show(ui::PauseView::Screen::Results);
         for (int i = 0; i < 3; ++i) { // (the first frames lay it out)
             SDL_SetRenderTarget(r, picture);
             SDL_SetRenderDrawColor(r, 110, 125, 120, 255);

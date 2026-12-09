@@ -1,12 +1,13 @@
 <rml>
 <head>
 <title>Times and sectors</title>
-<!-- The best and last laps, and the lap under way's sectors against the best lap's: faster fills blue with the gain,
+<!-- In a race the lap under way first. The best and last laps, and the lap under way's sectors against the best lap's: faster fills blue with the gain,
      slower amber with the loss; one still to come is an empty groove with its number. -->
 <style>
 .row { display: flex; flex-direction: row; justify-content: space-between; align-items: baseline; height: 30dp; }
-.row + .row { margin-top: 6dp; }
+.row { margin-bottom: 6dp; }
 .name { font-size: 12dp; letter-spacing: 2dp; opacity: 0.82; }
+.name.now { opacity: 1; }
 .t { font-size: 24dp; line-height: 30dp; }
 .best { font-weight: 600; }
 .last { font-weight: 400; }
@@ -28,9 +29,10 @@
 </style>
 </head>
 <body class="halo" data-model="hud">
+  <div class="row" data-if="session.kind == 'race'"><span class="name lab now">CURRENT</span><span class="t best fig">{{ lap.time | laptime }}</span></div>
   <div class="row"><span class="name lab">BEST</span><span class="t best fig">{{ timing.best | laptime }}</span></div>
   <div class="row"><span class="name lab">LAST</span><span class="t last fig" data-class-invalid="!timing.last_valid">{{ timing.last | laptime }}</span></div>
-  <div class="sectors">
+  <div class="sectors" data-if="session.kind != 'race'">
     <div data-for="s, i : timing.sectors" class="sector" data-class-faster="s.state == 'faster'" data-class-slower="s.state == 'slower'"
          data-class-done="s.state == 'done'" data-class-current="s.state == 'current'">
       <div class="groove"><div class="fill"></div></div>

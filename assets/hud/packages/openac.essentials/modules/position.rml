@@ -1,0 +1,34 @@
+<rml>
+<head>
+<title>Position and laps</title>
+<!-- In a race: the player's place of how many, places gained or lost lately, and the lap of the race's laps; on the
+     desktop the race and the track under them. -->
+<style>
+.top { display: flex; flex-direction: row; align-items: baseline; column-gap: 6dp; }
+.p { font-weight: 800; font-size: 30dp; }
+.n { font-weight: 300; font-size: 84dp; line-height: 68dp; letter-spacing: -2dp; }
+.of { font-weight: 300; font-size: 30dp; opacity: 0.85; }
+.ch { font-weight: 800; font-size: 30dp; margin-left: 10dp; }
+.laps { font-weight: 800; font-size: 18dp; line-height: 22dp; letter-spacing: 1dp; margin-top: 8dp; }
+.where { font-size: 12dp; line-height: 14dp; letter-spacing: 2dp; opacity: 0.82; margin-top: 6dp; white-space: nowrap; }
+@media (theme: headset) {
+  .p, .of, .ch { font-size: 24dp; }
+  .n { font-size: 64dp; line-height: 52dp; }
+  .laps { font-size: 16dp; }
+  .where { display: none; }
+}
+</style>
+</head>
+<body class="halo" data-model="hud">
+  <div class="top">
+    <span class="p fig">P</span><span class="n fig">{{ race.position }}</span><span class="of fig">/{{ race.cars }}</span>
+    <span class="ch fig gain" data-if="race.change &gt; 0">+{{ race.change }}</span>
+    <span class="ch fig loss" data-if="race.change &lt; 0">−{{ 0 - race.change }}</span>
+  </div>
+  <div class="laps fig" data-if="(race.phase == 'grid' || race.phase == 'lights' || race.phase == 'finished') &amp;&amp; race.laps != 1">{{ race.laps }} LAPS</div>
+  <div class="laps fig" data-if="(race.phase == 'grid' || race.phase == 'lights' || race.phase == 'finished') &amp;&amp; race.laps == 1">1 LAP</div>
+  <div class="laps fig" data-if="race.phase == 'racing' &amp;&amp; !race.final_lap">LAP {{ race.lap }}/{{ race.laps }}</div>
+  <div class="laps fig" data-if="race.final_lap">FINAL LAP</div>
+  <div class="where lab">RACE · {{ session.track | to_upper }}</div>
+</body>
+</rml>

@@ -520,3 +520,52 @@ TEST(ui_essentials_states_as_stored) {
     });
     expect_stored("hud-essentials-states.png", px, w, h);
 }
+
+namespace {
+
+// A race at Magione: lap 3 of 5, the player fourth of twelve and gaining, a car on their left.
+hud::Snapshot race_values() {
+    hud::Snapshot v = essentials_values();
+    v.session.kind = "race";
+    v.lap.number = 3, v.lap.time = 41.207;
+    hud::RaceValues& r = v.race;
+    r.active = true, r.phase = "racing", r.position = 4, r.cars = 12, r.lap = 3, r.laps = 5, r.change = 2, r.alongside = -1;
+    const char* cars[] = {"Lotus Exige 240R", "BMW M3 E30", "Ferrari 458 Italia", "Abarth 500 EsseEsse", "Mazda MX-5 ND",
+                          "Alfa Romeo GTA", "BMW Z4 E89", "Toyota GT86", "Ford Mustang 2015", "Audi TT RS", "Lotus Elise SC", "Fiat 500"};
+    const double gaps[] = {0, 1.284, 0.611, 0.402, 0.733, 2.017, 1.420, 0.398, 3.106, 1.892, 0, 0};
+    for (int i = 0; i < 12; ++i) {
+        hud::StandingValues s;
+        s.position = i + 1, s.car = cars[i], s.interval = gaps[i], s.lap = i < 10 ? 3 : 2, s.laps_down = i == 10 ? 1 : 0;
+        s.me = i == 3, s.near = i == 0 || std::abs(i - 3) <= 2, s.gap_before = false;
+        r.standings.push_back(s);
+    }
+    v.track.others = {0.66, 0.70, 0.64, 0.55, 0.52, 0.40, 0.37, 0.30, 0.22, 0.65, 0.12};
+    v.track.leader = 1;
+    return v;
+}
+
+} // namespace
+
+// The race's modules on the essentials' layouts: racing; then the lights with three lit, and the finish.
+TEST(ui_race_draws_as_stored) {
+    const int w = 1280, h = 720;
+    for (const hud::Target target : {hud::Target::Desktop, hud::Target::Headset}) {
+        const auto px = with_renderer(w, h, [&](SDL_Renderer* r) { scene(r, w, h), draw_essentials(r, target, race_values(), w, h); });
+        expect_stored(std::string("hud-race-") + hud::target_name(target) + ".png", px, w, h);
+    }
+    const auto px = with_renderer(w, h, [&](SDL_Renderer* r) {
+        scene(r, w, h);
+        hud::Snapshot grid = race_values();
+        grid.race.phase = "lights", grid.race.lights = 3, grid.race.change = 0, grid.race.alongside = 0, grid.lap.time = 0;
+        draw_essentials(r, hud::Target::Desktop, grid, w, h,
+                        R"({"target": "desktop", "modules": [{"module": "start", "anchor": "top", "offset": [0, 40]},
+                            {"module": "position", "anchor": "top-left", "offset": [24, 24]}]})");
+        hud::Snapshot done = race_values();
+        done.race.phase = "finished", done.race.finished = done.race.finish_shown = true, done.race.position = 3;
+        done.race.winner_gap = 2.317, done.race.alongside = 0;
+        draw_essentials(r, hud::Target::Desktop, done, w, h,
+                        R"({"target": "desktop", "modules": [{"module": "start", "anchor": "center", "offset": [0, 40]},
+                            {"module": "standings", "anchor": "bottom-right", "offset": [-24, -24], "settings": {"rows": "all"}}]})");
+    });
+    expect_stored("hud-race-states.png", px, w, h);
+}

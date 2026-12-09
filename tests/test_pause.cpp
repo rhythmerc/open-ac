@@ -31,7 +31,7 @@ struct Paused {
     PlayerSettings settings;
     int changes = 0;
 
-    Paused(bool headset, bool timed, bool debug = true) {
+    Paused(bool headset, bool timed, bool debug = true, bool race = false) {
         ui::PauseView::Actions a;
         a.resume = [this] { asked += 'r'; };
         a.to_start = [this] { asked += 's'; };
@@ -41,7 +41,7 @@ struct Paused {
         a.exit = [this] { asked += 'x'; };
         a.change = [this](const PlayerSettings& s) { settings = s, ++changes; };
         settings.antialiasing = PlayerSettings::Antialiasing::Msaa2, settings.sharpen = false, settings.dynamic_resolution = false;
-        view = ui::PauseView::create(r, {headset, debug, "A car", "A track"}, std::move(a));
+        view = ui::PauseView::create(r, {headset, debug, "A car", "A track", race}, std::move(a));
         CHECK(view != nullptr);
         if (view) view->open(timed ? &timer : nullptr, settings), settle();
     }
@@ -133,6 +133,32 @@ TEST(pause_untimed) {
     CHECK(p.take().empty());
     p.point(247, 635);
     CHECK(p.take() == "x" && p.view->screen() != Screen::Results);
+}
+
+// In a race the pause screen only leaves: its results come at the finish, shown over the drive, with Restart and Exit.
+TEST(pause_in_a_race) {
+    Paused p(true, true, true, true);
+    if (!p.view) return;
+    p.point(247, 635); // Exit, not End session
+    CHECK(p.take() == "x" && p.view->screen() != Screen::Results);
+    openac::race::Result result;
+    result.laps = 3;
+    for (int i = 0; i < 3; ++i) {
+        openac::race::Placing c;
+        c.car = "Car " + std::to_string(i + 1), c.position = i + 1, c.grid = 3 - i, c.finished = i < 2, c.me = i == 1;
+        c.time = i == 0 ? 190.5 : 1.25, c.best = 62 + i;
+        result.placings.push_back(c);
+    }
+    p.view->race(result), p.view->show(Screen::Results), p.settle();
+    CHECK(p.view->screen() == Screen::Results);
+    p.pad(SDL_GAMEPAD_BUTTON_SOUTH); // Restart has the focus
+    CHECK(p.take() == "n");
+    result.placings[2].finished = true, result.placings[2].time = 4.5; // the last in: shown again, the focus kept
+    p.view->race(result), p.settle();
+    p.pad(SDL_GAMEPAD_BUTTON_SOUTH);
+    CHECK(p.take() == "n");
+    p.key(SDLK_LEFT), p.key(SDLK_RETURN); // Exit beside it
+    CHECK(p.take() == "x");
 }
 
 TEST(settings_kept) {

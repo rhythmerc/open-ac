@@ -40,6 +40,11 @@ struct LapRow {
     bool off = false, gain = false, best = false;
 };
 
+struct Standing { // a car in a race's results
+    Rml::String pos, car, time, best, moved;
+    bool me = false, racing = false, up = false, down = false, fastest = false;
+};
+
 constexpr const char* kInvalid = "INVALID";
 constexpr const char* kNewBest = "New best";
 constexpr size_t kMostSectors = 5; // in the results' table: with more, the laps' times alone
@@ -83,6 +88,11 @@ struct PauseView::State {
     std::vector<Rml::String> sector_names;
     std::vector<LapRow> laps;
     Rml::String v_mirrors, v_antialiasing;
+    // A race's results.
+    openac::race::Result race_result;
+    Rml::String r_where, r_place, r_of, r_gap_name, r_gap, r_started, r_moved, r_best, r_note;
+    bool r_up = false, r_down = false, r_fastest = false;
+    std::vector<Standing> standings;
 
     bool bind();
     void event(const std::string& name, const Rml::VariantList& args);
@@ -90,6 +100,7 @@ struct PauseView::State {
     void tell(); // the app the settings, when they are others (the sliders write them themselves)
     void describe(const hud::LapTimer* timer);
     void describe_results(const hud::LapTimer& timer);
+    void describe_race();
     void dirty() { model.DirtyAllVariables(), changed = true; }
     void set_screen(Screen s) {
         screen = s, v_screen = screen_name(s);
@@ -122,22 +133,30 @@ bool PauseView::State::bind() {
         h.RegisterMember("name", &LapRow::name), h.RegisterMember("time", &LapRow::time), h.RegisterMember("delta", &LapRow::delta),
             h.RegisterMember("sectors", &LapRow::sectors), h.RegisterMember("off", &LapRow::off), h.RegisterMember("gain", &LapRow::gain),
             h.RegisterMember("best", &LapRow::best);
+    if (auto h = c.RegisterStruct<Standing>())
+        h.RegisterMember("pos", &Standing::pos), h.RegisterMember("car", &Standing::car), h.RegisterMember("time", &Standing::time),
+            h.RegisterMember("best", &Standing::best), h.RegisterMember("moved", &Standing::moved), h.RegisterMember("me", &Standing::me),
+            h.RegisterMember("racing", &Standing::racing), h.RegisterMember("up", &Standing::up), h.RegisterMember("down", &Standing::down),
+            h.RegisterMember("fastest", &Standing::fastest);
+    c.RegisterArray<std::vector<Standing>>();
     c.RegisterArray<std::vector<Line>>(), c.RegisterArray<std::vector<Sector>>(), c.RegisterArray<std::vector<Part>>(), c.RegisterArray<std::vector<LapRow>>();
     bool ok = true;
     const std::pair<const char*, Rml::String*> texts[] = {
         {"screen", &v_screen}, {"tab", &v_tab}, {"where", &where}, {"hero", &hero}, {"hero_gain", &hero_gain}, {"result", &result},
-        {"result_delta", &result_delta}, {"saved", &saved}, {"mirrors", &v_mirrors}, {"antialiasing", &v_antialiasing}};
+        {"result_delta", &result_delta}, {"saved", &saved}, {"mirrors", &v_mirrors}, {"antialiasing", &v_antialiasing},
+        {"r_where", &r_where}, {"r_place", &r_place}, {"r_of", &r_of}, {"r_gap_name", &r_gap_name}, {"r_gap", &r_gap},
+        {"r_started", &r_started}, {"r_moved", &r_moved}, {"r_best", &r_best}, {"r_note", &r_note}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     const std::pair<const char*, bool*> flags[] = {
         {"headset", &v_headset}, {"debug", &v_debug}, {"recentered", &recentered}, {"timed", &timed}, {"race", &race}, {"hero_quiet", &hero_quiet},
         {"hero_long", &hero_long}, {"fresh", &fresh}, {"waiting", &waiting}, {"result_quiet", &result_quiet}, {"result_long", &result_long},
         {"saved_long", &saved_long}, {"graphed", &graphed}, {"scrolls", &scrolls}, {"in_car", &settings.in_car}, {"hud", &settings.hud}, {"sharpen", &settings.sharpen},
-        {"dynamic", &settings.dynamic_resolution}, {"warp", &settings.space_warp}};
+        {"dynamic", &settings.dynamic_resolution}, {"warp", &settings.space_warp}, {"r_up", &r_up}, {"r_down", &r_down}, {"r_fastest", &r_fastest}};
     for (const auto& [name, to] : flags) ok &= c.Bind(name, to);
     const std::pair<const char*, int*> numbers[] = {{"wheel", &settings.wheel_degrees}, {"force", &settings.steering_force}, {"lock", &settings.wheel_lock},
                                                     {"tires", &settings.tires}, {"road", &settings.road}, {"hits", &settings.hits}};
     for (const auto& [name, to] : numbers) ok &= c.Bind(name, to);
-    ok &= c.Bind("lines", &lines) && c.Bind("sectors", &sectors) && c.Bind("parts", &parts) && c.Bind("sector_names", &sector_names) && c.Bind("laps", &laps);
+    ok &= c.Bind("lines", &lines) && c.Bind("sectors", &sectors) && c.Bind("parts", &parts) && c.Bind("sector_names", &sector_names) && c.Bind("laps", &laps) && c.Bind("standings", &standings);
     for (const char* name : {"resume", "to_start", "recenter", "settings", "debug", "end", "exit", "restart", "tab", "set"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) { event(name, args); });
     model = c.GetModelHandle();
@@ -152,7 +171,7 @@ void PauseView::State::event(const std::string& name, const Rml::VariantList& ar
     if (name == "settings") set_screen(screen == Screen::Settings ? Screen::Session : Screen::Settings);
     else if (name == "tab") v_tab = arg(0), dirty();
     else if (name == "set") set(arg(0), arg(1));
-    else if (name == "end" && timed) set_screen(Screen::Results), focus("restart");
+    else if (name == "end" && timed && !race) set_screen(Screen::Results), focus("restart"); // (a race's results come at its end)
     else if (name == "end" || name == "exit") call(actions.exit);
     else if (name == "restart") call(actions.restart);
     else if (name == "resume") call(actions.resume);
@@ -274,6 +293,54 @@ void PauseView::State::describe_results(const hud::LapTimer& timer) {
     scrolls = laps.size() > (options.headset ? 3u : 4u); // (the list's height in pause.rcss)
 }
 
+// A race's results: the player's place and how it came, then everyone.
+void PauseView::State::describe_race() {
+    const openac::race::Result& r = race_result;
+    const std::string laps = std::to_string(r.laps) + (r.laps == 1 ? " lap" : " laps");
+    r_where = options.track.empty() ? laps : options.track + " · " + laps;
+    if (!options.car.empty()) r_where += " · " + options.car;
+    const auto down = [](int n) { return "+" + std::to_string(n) + (n == 1 ? " lap" : " laps"); };
+    const auto after = [&](const openac::race::Placing& p) -> Rml::String {
+        if (p.laps_down > 0) return down(p.laps_down);
+        return p.finished ? hud::signed_text(p.time, 3) : "Last lap";
+    };
+    double fastest = 0;
+    for (const openac::race::Placing& p : r.placings)
+        if (p.best > 0 && (fastest == 0 || p.best < fastest)) fastest = p.best;
+    standings.clear();
+    int racing = 0;
+    const openac::race::Placing* me = nullptr;
+    for (const openac::race::Placing& p : r.placings) {
+        Standing s;
+        s.pos = std::to_string(p.position), s.car = p.car, s.me = p.me;
+        s.racing = !p.finished, racing += !p.finished;
+        s.time = p.position == 1 && p.finished ? hud::lap_time_text(p.time) : after(p);
+        s.best = p.best > 0 ? hud::lap_time_text(p.best) : "–";
+        s.fastest = p.best > 0 && p.best == fastest;
+        const int moved = p.grid > 0 ? p.grid - p.position : 0;
+        s.up = moved > 0, s.down = moved < 0, s.moved = moved == 0 ? "–" : std::to_string(std::abs(moved));
+        if (p.me) me = &p;
+        standings.push_back(std::move(s));
+    }
+    r_note = racing == 0 ? "" : racing == 1 ? "A car is still on its last lap: its place fills in as it finishes."
+                                            : std::to_string(racing) + " cars are still on their last lap: their places fill in as they finish.";
+    r_place = r_of = r_gap_name = r_gap = r_started = r_moved = r_best = "", r_up = r_down = r_fastest = false;
+    if (!me) return;
+    r_place = std::to_string(me->position), r_of = "of " + std::to_string(r.placings.size());
+    if (me->position == 1) {
+        r_gap_name = "Ahead of P2";
+        r_gap = r.placings.size() < 2 ? "–" : r.placings[1].finished || r.placings[1].laps_down > 0 ? after(r.placings[1]) : "Still racing";
+    } else {
+        r_gap_name = "To the winner", r_gap = after(*me);
+    }
+    const int moved = me->grid > 0 ? me->grid - me->position : 0;
+    r_started = me->grid > 0 ? "Started P" + std::to_string(me->grid) : "";
+    r_up = moved > 0, r_down = moved < 0;
+    r_moved = moved == 0 ? "No change" : std::to_string(std::abs(moved)) + (std::abs(moved) == 1 ? " place" : " places");
+    r_best = me->best > 0 ? hud::lap_time_text(me->best) : "No lap";
+    r_fastest = me->best > 0 && me->best == fastest;
+}
+
 void PauseView::State::read_sticks(double dt) {
     int count = 0;
     SDL_JoystickID* ids = SDL_GetGamepads(&count);
@@ -290,7 +357,7 @@ void PauseView::State::read_sticks(double dt) {
     if (std::fabs(scroll) > 0.2f) {
         // What the pointer is on, else the laps.
         Rml::Context* c = surface->context();
-        Rml::Element* list = document->GetElementById("laps");
+        Rml::Element* list = document->GetElementById(race ? "standings" : "laps");
         if (c->GetHoverElement() && pointed) c->ProcessMouseWheel(Rml::Vector2f(0, scroll * float(dt) * 12), 0);
         else if (list) list->SetScrollTop(list->GetScrollTop() + scroll * float(dt) * 900 * c->GetDensityIndependentPixelRatio());
         changed = true;
@@ -336,6 +403,14 @@ void PauseView::open(const hud::LapTimer* timer, const PlayerSettings& settings)
     if (timer) s.describe_results(*timer);
     s.set_screen(Screen::Session);
     s.focus("resume");
+}
+
+void PauseView::race(const openac::race::Result& result) {
+    State& s = *s_;
+    if (result == s.race_result && !s.standings.empty()) return;
+    s.race_result = result;
+    s.describe_race();
+    s.dirty();
 }
 
 void PauseView::show(Screen screen, const std::string& tab) {

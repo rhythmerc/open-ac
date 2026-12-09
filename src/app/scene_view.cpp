@@ -467,13 +467,15 @@ int run_scene(const SceneOptions& options) {
         // The pause screen (docs/PAUSE.md), made when it first shows. What it asks for is done between frames.
         std::unique_ptr<ui::PauseView> pause;
         bool paused = false, quit = false, resample = false;
+        bool live = false;     // a race's results over the drive, which goes on
+        int results_for = -1;  // the drive's resets() when they were shown (once a race)
         const auto keep_settings = [&] {
             if (opt.settings.empty()) return;
             gt3r::host_make_dir(user_data_folder());
             if (!launcher::write_settings(opt.settings, player_settings(opt))) std::fprintf(stderr, "%s cannot be written\n", opt.settings.c_str());
         };
-        const auto resume = [&] { paused = false, drive->pause_sound(false); };
-        const auto open_pause = [&] {
+        const auto resume = [&] { paused = live = false, drive->pause_sound(false); };
+        const auto open_pause = [&](bool over_drive = false) {
             if (!pause) {
                 ui::PauseView::Actions a;
                 a.resume = resume;
@@ -493,15 +495,22 @@ int run_scene(const SceneOptions& options) {
                 quit = true; // (Esc still leaves)
                 return;
             }
-            paused = true, looking = false;
-            drive->pause_sound(true);
+            looking = false;
             pause->open(drive->timer(), player_settings(opt));
+            if (over_drive) {
+                live = true, results_for = drive->resets();
+                pause->race(drive->race_result());
+                pause->show(ui::PauseView::Screen::Results);
+            } else {
+                paused = true, live = false;
+                drive->pause_sound(true);
+            }
         };
         for (int frame = 0; status == 0; ++frame) {
             for (SDL_Event e; SDL_PollEvent(&e);) {
                 const bool start = e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_START;
                 if (e.type == SDL_EVENT_QUIT) quit = true;
-                else if (paused && e.type != SDL_EVENT_GAMEPAD_ADDED && e.type != SDL_EVENT_GAMEPAD_REMOVED) {
+                else if ((paused || live) && e.type != SDL_EVENT_GAMEPAD_ADDED && e.type != SDL_EVENT_GAMEPAD_REMOVED) {
                     int ww = 0, pw = 0;
                     SDL_GetWindowSize(window, &ww, nullptr), SDL_GetCurrentRenderOutputSize(r, &pw, nullptr);
                     if (start && pause->screen() != ui::PauseView::Screen::Results) resume();
@@ -554,6 +563,11 @@ int run_scene(const SceneOptions& options) {
                 open_pause();
                 if (pause && opt.pause == "results") pause->show(ui::PauseView::Screen::Results);
                 else if (pause && opt.pause != "session") pause->show(ui::PauseView::Screen::Settings, opt.pause);
+            }
+            // A race's results once the player is past the flag, over the drive; filled in as the others finish.
+            if (physics && !paused && drive->race_results_due()) {
+                if (!live && results_for != drive->resets()) open_pause(true);
+                else if (live && pause) pause->race(drive->race_result());
             }
             if (physics && !paused) {
                 sim::Controls c = held(input.controls(dt, camera != Free));
@@ -708,7 +722,7 @@ int run_scene(const SceneOptions& options) {
 
             SDL_SetRenderTarget(r, nullptr);
             SDL_RenderTexture(r, frame_tex, nullptr, nullptr);
-            if (paused) {
+            if (paused || live) {
                 pause->render(out_w, out_h);
             } else if (opt.hud) {
                 int ow = 0, oh = 0;

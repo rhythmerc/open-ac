@@ -246,6 +246,8 @@ struct DriveScene : HeadsetScene {
     std::unique_ptr<ui::HudHost> debug_host; // the debug HUD: openac.debug's numbers on the panel
     bool debug_tried = false;
     bool menu_open = false, debug_open = false; // paused; and by the debug panel, not the pause screen
+    bool live = false;     // the menu is a race's results over the drive, which goes on
+    int results_for = -1;  // the drive's resets() when they were shown (once a race)
     bool again = false, leaving = false;
     std::string status;
     // The drive the panel's Restart chose, read on its own thread while this one shows.
@@ -309,7 +311,10 @@ struct DriveScene : HeadsetScene {
     double field_told = 0; // s since the other cars' times were logged
     void update(double dt, const gt3r::xr::Session& session) override {
         // Paused while the panel shows or a drive is read.
-        if (!menu_open && !loading()) {
+        if ((!menu_open || live) && !loading()) {
+            // A race's results once the player is past the flag, over the drive.
+            if (!menu_open && drive->race_results_due() && results_for != drive->resets())
+                menu_open = pause_new = live = true, debug_open = false, results_for = drive->resets();
             sim::Controls c = input.controls(dt, true);
             c.throttle = std::max(c.throttle, opt.throttle);
             if (opt.steer != 0) c.steer = opt.steer;
@@ -332,7 +337,7 @@ struct DriveScene : HeadsetScene {
         drive->look_from(at);
         if (!opt.sound) return;
         if (!sound_started) sound_started = true, drive->start_sound();
-        drive->pause_sound(menu_open || loading());
+        drive->pause_sound((menu_open && !live) || loading());
         drive->update_sound({at, gr::normalize(right)}, true);
     }
     // The right controller's beam while the panel shows, over it (a layer of its own): to where it meets the panel, with a
@@ -404,7 +409,7 @@ struct DriveScene : HeadsetScene {
     bool leave() const override { return leaving; }
     void open_pause() { menu_open = pause_new = true, debug_open = false; }
     void close_menu() {
-        menu_open = debug_open = false;
+        menu_open = debug_open = live = false;
         if (opt.remember) opt.remember(current, chosen);
     }
 
@@ -450,6 +455,7 @@ struct DriveScene : HeadsetScene {
             pause_new = false;
             shown = player_settings(chosen);
             pause->open(drive->timer(), shown);
+            if (live) pause->race(drive->race_result()), pause->show(ui::PauseView::Screen::Results);
             if (!opt.pause.empty() && !pause_checked) {
                 pause_checked = true;
                 if (opt.pause == "results") pause->show(ui::PauseView::Screen::Results);
@@ -457,6 +463,7 @@ struct DriveScene : HeadsetScene {
                 else if (opt.pause != "session") pause->show(ui::PauseView::Screen::Settings, opt.pause);
             }
         }
+        if (live) pause->race(drive->race_result()); // (as the others finish)
         float u = 0, v = 0;
         bool pressed = false;
         const bool on = session.pointer(u, v, pressed);

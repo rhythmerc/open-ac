@@ -20,7 +20,7 @@
 			<button class="row" data-if="debug" data-event-click="debug"><p>Debug panel</p><p class="note">Our builds only</p></button>
 		</div>
 		<div class="grow"/>
-		<button id="end" class="row" data-event-click="end"><p>{{timed ? 'End session' : 'Exit'}}</p></button>
+		<button id="end" class="row" data-event-click="end"><p>{{timed &amp;&amp; !race ? 'End session' : 'Exit'}}</p></button>
 	</section>
 
 	<section class="card" data-if="screen == 'session'">
@@ -105,11 +105,34 @@
 
 <div id="results" class="sheet" data-if="screen == 'results'">
 	<header>
-		<div class="grow"><h1>Results</h1><p class="where">{{where}}</p></div>
+		<div class="grow"><h1>Results</h1><p class="where">{{race ? r_where : where}}</p></div>
 		<button id="exit" class="pill" data-event-click="exit">Exit</button>
 		<button id="restart" class="pill main" data-event-click="restart">Restart</button>
 	</header>
-	<section class="card" data-class-full="graphed">
+	<div class="race" data-if="race">
+		<section class="card mine">
+			<p class="finished">FINISHED</p>
+			<div class="place"><p class="p">P</p><p class="hero">{{r_place}}</p><p class="of">{{r_of}}</p></div>
+			<div class="grow"/>
+			<div class="lines">
+				<div class="line"><p class="name">{{r_gap_name}}</p><p class="figure">{{r_gap}}</p></div>
+				<div class="line" data-if="r_started != ''"><p class="name">{{r_started}}</p>
+					<div class="moved" data-class-gain="r_up" data-class-loss="r_down"><div class="caret" data-if="r_up || r_down" data-class-up="r_up" data-class-down="r_down"/><p class="figure">{{r_moved}}</p></div></div>
+				<div class="line"><p class="name">Best lap</p>
+					<div class="best-lap"><p class="figure" data-class-gain="r_fastest">{{r_best}}</p><p class="note" data-if="r_fastest">Fastest of the race</p></div></div>
+			</div>
+		</section>
+		<section class="card standings">
+			<p class="note loss" data-if="r_note != ''">{{r_note}}</p>
+			<div class="place-row head"><p class="pos">Pos</p><p class="name">Car</p><p class="cell">Time</p><p class="cell">Best lap</p><p class="cell moved-head">From grid</p></div>
+			<div id="standings"><div class="place-row" data-for="s : standings" data-class-me="s.me" data-class-racing="s.racing">
+				<p class="pos">{{s.pos}}</p><div class="car"><div class="dot"/><p>{{s.car}}</p></div>
+				<p class="cell time">{{s.time}}</p><p class="cell" data-class-gain="s.fastest">{{s.best}}</p>
+				<div class="cell moved-col" data-class-gain="s.up" data-class-loss="s.down"><div class="caret" data-if="s.up || s.down" data-class-up="s.up" data-class-down="s.down"/><p>{{s.moved}}</p></div>
+			</div></div>
+		</section>
+	</div>
+	<section class="card" data-if="!race" data-class-full="graphed">
 		<div class="top">
 			<div class="best">
 				<h2>Best this session</h2>

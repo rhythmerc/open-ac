@@ -4,6 +4,8 @@
 #include "openac/formats/ac/kn5.h"
 #include "openac/formats/ac/track.h"
 #include "openac/hud/lap_timer.h"
+#include "openac/race/race.h"
+#include "openac/race/start.h"
 #include "openac/sim/field.h"
 
 #include "base/file.h"
@@ -205,8 +207,13 @@ int run_together(const Road& road, const DriveCheckOptions& opt) {
         if (const auto hit = road.ground->cast(at + sim::V3{0, 3, 0}, {0, -1, 0}, 10)) at = hit->point;
         field.add(specs[size_t(n) % specs.size()], at, {p->forward()[0], 0, p->forward()[2]});
     }
-    field.reset(5, opt.seed);
+    // A race of the laps, from the lights; until they go out the cars stand.
+    field.reset(1e9, opt.seed);
     const size_t n = field.size();
+    const double length = road.line->length(), start = race::start_along(*road.line, road.places);
+    race::Race race({opt.laps, n, length, 1});
+    race.restart(opt.seed);
+    std::vector<double> round(n);
     std::vector<double> way(n), last(n), deepest(n);
     std::vector<sim::Footprint> prints(n);
     std::vector<int> passes(n);
@@ -219,9 +226,18 @@ int run_together(const Road& road, const DriveCheckOptions& opt) {
     long frames = 0;
     const int steps = 14; // (a frame at 36 a second)
     const double most = 12 * 60.0 * opt.laps + 60;
-    for (double first = 0; first < opt.laps * road.line->length() && now < most; ++frames) {
+    for (double first = 0; (road.line->loop() || first < opt.laps * road.line->length()) && now < most; ++frames) {
         field.start(steps, nullptr), field.finish();
         now += steps * sim::CarSim::kStep, work += field.work();
+        if (road.line->loop()) {
+            for (size_t i = 0; i < n; ++i) round[i] = std::fmod(std::fmod(field.driver(i).along() - start, length) + length, length);
+            const bool was = race.started();
+            race.step(steps * sim::CarSim::kStep, round);
+            if (race.started() && !was) field.go();
+            if (race.won() && std::all_of(race.order().begin(), race.order().end(), [&](size_t i) { return race.car(i).finished; })) break;
+        } else if (now > 5) {
+            field.go();
+        }
         for (size_t i = 0; i < n; ++i) {
             const double on = field.driver(i).along() - last[i];
             way[i] += road.line->loop() ? std::remainder(on, road.line->length()) : on, last[i] = field.driver(i).along();
@@ -248,6 +264,18 @@ int run_together(const Road& road, const DriveCheckOptions& opt) {
         bad += !ok, all += field.hits(i), passed += passes[i];
         std::printf("%2zu %-36s %s %5.2f laps  passed %2d  mistakes %2d  put back %d  hit %d times, at most %.1f m/s  %.2f m into another\n", i + 1, names[i % names.size()].c_str(), ok ? "ok  " : "FAIL", way[i] / road.line->length(), passes[i], field.driver(i).whims().mistakes,
                     field.put_back(i), field.hits(i), field.hardest(i), deepest[i]);
+    }
+    if (race.won()) {
+        std::printf("the race, %d laps:\n", opt.laps);
+        for (size_t p = 0; p < n; ++p) {
+            const size_t i = race.order()[p];
+            const race::Car& c = race.car(i);
+            int down = 0;
+            const double gap = p > 0 ? race.gap(i, race.order()[p - 1], down) : 0;
+            std::printf("  P%-2zu %2zu %-36s %s  best %s  %s\n", p + 1, i + 1, names[i % names.size()].c_str(),
+                        c.finished ? hud::lap_time_text(c.finish).c_str() : "  (on track)", hud::lap_time_text(c.best).c_str(),
+                        p == 0 ? "" : down > 0 ? ("+" + std::to_string(down) + " lap" + (down > 1 ? "s" : "")).c_str() : ("+" + std::to_string(gap).substr(0, 5)).c_str());
+        }
     }
     std::printf("%zu cars together for %.0f s, %d not clean, %d passes, %.0f hits; %.2f ms of physics a frame\n", n, now, bad, passed, all / 2, work / double(std::max(frames, 1L)) * 1e3);
     return bad;

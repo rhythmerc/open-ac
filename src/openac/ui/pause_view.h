@@ -1,10 +1,12 @@
 #pragma once
 // The pause screen over a drive that stands still (assets/pause/pause.rml): what to do next beside the session so far or
-// the player's settings; and the session's results once it is ended. The drive, its clock and what the settings change are
+// the player's settings; and the session's results once it is ended, or a race's once the player has finished (over the
+// drive, which goes on). The drive, its clock and what the settings change are
 // the app's (src/app/scene_view.cpp, src/app/headset.cpp). docs/PAUSE.md.
 
 #include "openac/hud/lap_timer.h"
 #include "openac/launcher/settings.h"
+#include "openac/race/race.h"
 
 #include <functional>
 #include <memory>
@@ -39,6 +41,8 @@ public:
     void open(const hud::LapTimer* timer, const launcher::PlayerSettings& settings);
     // `tab` with the settings: "view", "picture" or "wheel" ("": as it was).
     void show(Screen screen, const std::string& tab = "");
+    // A race's results as they stand, for its results screen; again as they change (redrawn only when they do).
+    void race(const openac::race::Result& result);
     Screen screen() const;
 
     // An event of the window (its mouse, its coordinates times `scale` to the pixels drawn) or of a pad. Esc and a pad's B

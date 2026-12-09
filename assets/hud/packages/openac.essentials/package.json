@@ -1,62 +1,215 @@
 {
   "id": "openac.essentials",
   "version": "1.0.0",
-  "hud_api": "1.0",
+  "hud_api": "1.1",
   "name": "Essentials",
   "license": "MIT",
-  "authors": ["open-ac"],
+  "authors": [
+    "open-ac"
+  ],
   "modules": [
     {
       "id": "session",
       "name": "Session",
       "document": "modules/session.rml",
-      "size": [360, 72],
-      "targets": ["desktop", "headset"],
-      "reads": ["session"]
+      "size": [
+        360,
+        72
+      ],
+      "targets": [
+        "desktop",
+        "headset"
+      ],
+      "reads": [
+        "session"
+      ]
     },
     {
       "id": "lap",
       "name": "Lap and delta",
       "document": "modules/lap.rml",
-      "size": [520, 140],
-      "targets": ["desktop", "headset"],
-      "reads": ["lap", "delta", "timing"],
+      "size": [
+        520,
+        140
+      ],
+      "targets": [
+        "desktop",
+        "headset"
+      ],
+      "reads": [
+        "lap",
+        "delta",
+        "timing"
+      ],
       "settings": [
-        { "id": "delta_range", "name": "The delta bar's range, s", "type": "number", "default": 3, "min": 0.1, "max": 5 }
+        {
+          "id": "delta_range",
+          "name": "The delta bar's range, s",
+          "type": "number",
+          "default": 3,
+          "min": 0.1,
+          "max": 5
+        }
       ]
     },
     {
       "id": "times",
       "name": "Times and sectors",
       "document": "modules/times.rml",
-      "size": [280, 112],
-      "targets": ["desktop", "headset"],
-      "reads": ["timing"]
+      "size": [
+        280,
+        112
+      ],
+      "targets": [
+        "desktop",
+        "headset"
+      ],
+      "reads": [
+        "timing",
+        "session",
+        "lap"
+      ]
     },
     {
       "id": "drive",
       "name": "Speed, gear and shift lights",
       "document": "modules/drive.rml",
-      "size": [600, 132],
-      "targets": ["desktop", "headset"],
-      "reads": ["car", "units"]
+      "size": [
+        600,
+        132
+      ],
+      "targets": [
+        "desktop",
+        "headset"
+      ],
+      "reads": [
+        "car",
+        "units"
+      ]
     },
     {
       "id": "map",
       "name": "Track map",
       "document": "modules/map.rml",
-      "size": [240, 200],
-      "targets": ["desktop", "headset"],
-      "reads": ["track", "lap"]
+      "size": [
+        240,
+        200
+      ],
+      "targets": [
+        "desktop",
+        "headset"
+      ],
+      "reads": [
+        "track",
+        "lap"
+      ]
     },
     {
       "id": "pedals",
       "name": "Pedals",
       "document": "modules/pedals.rml",
-      "size": [62, 120],
-      "targets": ["desktop", "headset"],
-      "reads": ["inputs"]
+      "size": [
+        62,
+        120
+      ],
+      "targets": [
+        "desktop",
+        "headset"
+      ],
+      "reads": [
+        "inputs"
+      ]
+    },
+    {
+      "id": "position",
+      "name": "Position and laps",
+      "document": "modules/position.rml",
+      "size": [
+        420,
+        150
+      ],
+      "targets": [
+        "desktop",
+        "headset"
+      ],
+      "reads": [
+        "race",
+        "session"
+      ]
+    },
+    {
+      "id": "start",
+      "name": "Start lights and finish",
+      "document": "modules/start.rml",
+      "size": [
+        340,
+        140
+      ],
+      "targets": [
+        "desktop",
+        "headset"
+      ],
+      "reads": [
+        "race"
+      ]
+    },
+    {
+      "id": "standings",
+      "name": "Standings",
+      "document": "modules/standings.rml",
+      "size": [
+        360,
+        700
+      ],
+      "targets": [
+        "desktop"
+      ],
+      "reads": [
+        "race"
+      ],
+      "settings": [
+        {
+          "id": "rows",
+          "name": "Rows",
+          "type": "enum",
+          "options": [
+            "near",
+            "all"
+          ],
+          "default": "near"
+        }
+      ]
+    },
+    {
+      "id": "alongside",
+      "name": "A car alongside",
+      "document": "modules/alongside.rml",
+      "size": [
+        30,
+        170
+      ],
+      "targets": [
+        "desktop"
+      ],
+      "reads": [
+        "race"
+      ],
+      "settings": [
+        {
+          "id": "side",
+          "name": "Side",
+          "type": "enum",
+          "options": [
+            "left",
+            "right"
+          ],
+          "default": "left"
+        }
+      ]
     }
   ],
-  "layouts": { "desktop": "layouts/desktop.json", "headset": "layouts/headset.json" }
+  "layouts": {
+    "desktop": "layouts/desktop.json",
+    "headset": "layouts/headset.json"
+  }
 }

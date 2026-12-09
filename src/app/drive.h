@@ -19,6 +19,7 @@
 #include "openac/render/forward.h"
 #include "openac/sim/car_sim.h"
 #include "openac/sim/driver.h"
+#include "openac/race/race.h"
 #include "openac/sim/field.h"
 #include "openac/sim/pad_steering.h"
 #include "openac/sim/track_collision.h"
@@ -175,6 +176,10 @@ public:
     // The lap's timing over the layout's timing lines (hud::LapTimer); null on a layout without them.
     const hud::LapState* lap() const { return timer_ ? &timer_->state() : nullptr; }
     const hud::LapTimer* timer() const { return timer_.get(); }
+    // A race (DriveOptions::race_laps): its results as they stand; due to be shown 8 s after the player finished.
+    bool racing() const { return race_ != nullptr; }
+    bool race_results_due() const;
+    race::Result race_result() const;
     // The car on its place and a new session's laps (hud::LapTimer::new_session).
     void new_session();
     const hud::SessionValues& session() const { return session_; }
@@ -225,6 +230,18 @@ private:
     // DriveOptions::follow: the line, what the car can do, its speeds round the line, and who drives it.
     std::optional<sim::RacingLine> racing_line_;
     unsigned race_seed_ = 1;             // another at each start
+    std::unique_ptr<race::Race> race_;   // with DriveOptions::race_laps: car 0 the player, then the field's
+    std::vector<std::string> race_names_; // each car's name, the same way
+    double race_start_ = 0;               // the start line along the racing line, m
+    std::vector<double> race_along_;      // each car's place round the lap from the start line, m
+    double player_along_ = -1;            // the player's place along the line, m
+    bool race_went_ = false;              // the field was let go
+    int race_place_ = 0, race_change_ = 0; // the player's place, and places gained lately
+    double race_change_until_ = 0;        // s of race time until the change is forgotten
+    int race_beside_ = 0;                 // a car beside the player: -1 its left, 1 its right
+    bool cool_down_ = false;              // the player finished: driver_ drives them round slowly
+    void step_race(double seconds);
+    bool held() const;                    // all stand on their brakes: before the start
     std::unique_ptr<sim::Field> field_;  // the other cars moving; null: they stand
     std::vector<size_t> field_cars_;     // each one's number among others_
     FieldTimes field_times_;

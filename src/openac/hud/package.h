@@ -73,6 +73,7 @@ struct Placement {
     Anchor anchor = Anchor::TopLeft;
     double x = 0, y = 0, scale = 1;
     json::Value settings;
+    std::vector<std::string> sessions; // the kinds of session it is shown in (session.kind); empty: all
 };
 
 struct Layout {

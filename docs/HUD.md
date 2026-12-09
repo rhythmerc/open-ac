@@ -68,7 +68,8 @@ example.timing/
   "anchor": "top", "offset": [0, 48], "scale": 1.2, "settings": {"delta_range": 1}}]}`. A module is the package's
   own by its id, or another's as `<package>/<module>`. Anchors: `top-left`, `top`, `top-right`, `left`, `center`,
   `right`, `bottom-left`, `bottom`, `bottom-right`; the module's own matching point lands there, moved by the offset
-  (x right, y down) in reference pixels. Scale 0.25 to 4.
+  (x right, y down) in reference pixels. Scale 0.25 to 4. `"sessions": ["race"]` shows an instance only in those
+  kinds of session (`hotlap`, `practice`, `race`; none: all), so one layout can place modules differently for races.
 - **Reference pixels**: the desktop's are a 1920×1080 screen scaled to the window's height (a wider window gets more
   width, not larger modules); the headset's are its HUD layer's own, 1280×720.
 - **Lengths in dp**: a module's lengths are in `dp`, and each instance has an RmlUi context of its own whose dp is its
@@ -116,7 +117,8 @@ validator. The headset's least text is 15 pixels: the check's 15-pixel labels re
 
 The values a module reads, all in one data model, `hud` (`hud::Snapshot`, bound by `ui::HudModel`). Built once a
 displayed frame by `Drive::hud_values`; a namespace's bindings are updated only when one of its values changed. Values
-are in SI units; the transforms make text in the player's units. Version 1.0 covers hot laps and time trials.
+are in SI units; the transforms make text in the player's units. Version 1.0 covers hot laps and time trials; 1.1 adds
+`race`.
 
 | Namespace | Fields |
 |---|---|
@@ -128,10 +130,14 @@ are in SI units; the transforms make text in the player's units. Version 1.0 cov
 | `inputs` | `throttle`, `brake`, `clutch` (0..1 pressed), `steer` (-1 left .. 1 right), `lock`, `spin` |
 | `track` | `position` (0..1 round from the start line, on the out lap too), `sectors`, `mapped` (the layout has a map: an AI line and a start line) |
 | `units` | `speed` (kmh, mph), `decimal` |
+| `race` | `active`, `phase` (grid, lights, racing, finished: the player has), `lights` (lit, 0..5), `position` and `cars`, `lap` (the player's, 1..) and `laps`, `final_lap`, `change` (places gained +, lost −, for 4 s), `finished`, `finish_shown` (8 s after the player finished), `winner_gap` (s after the winner; 0 when the winner or laps down) and `winner_laps`, `alongside` (−1 a car on the left, 1 right, 0 none), `standings[]` |
 | `frame` | `known` (measured yet), `rate` (frames a second), `update`, `record` and `panel` (ms a frame: the drive's update, recording the eyes' GPU work, drawing the HUD's panel); the headset measures them over 5 s, the desktop leaves them unknown |
 
 - **A sector's state**: `pending`, `current` (its time so far), `done` (no best lap to compare with), `faster` or
   `slower` than the best lap's same sector (`delta`, + slower).
+- **A standing** (`race.standings[]`, in order): `position`, `car` (its name), `interval` (s after the car ahead; 0 when
+  laps down) and `laps_down`, `lap`, `me`, `near` (the leader, and two either side of the player), `gap_before` (rows
+  left out above it, among the near ones), `finished`.
 - **The delta's trend**: its change each physics step, smoothed over half a second: going at 25 m/s where the best
   lap went at 20, -0.25 s/s.
 - **Shift lights**: from 85% of `shift_rpm` (drivetrain.ini's `[AUTO_SHIFTER] UP`, else 95% of the limiter) to 100%.
@@ -151,9 +157,9 @@ are in SI units; the transforms make text in the player's units. Version 1.0 cov
 
 ## The essentials
 
-`openac.essentials` (assets/hud/packages) is the game's HUD for hot laps, drawn from the design's mockups. It is
+`openac.essentials` (assets/hud/packages) is the game's HUD for hot laps and races, drawn from the design's mockups. It is
 over the drive on a PC and in the headset unless the player has a layout of their own; `--no-hud` turns the HUD off,
-and `--hud-check` puts the check's layout in its place. The headset's layout is the lap and the times alone. There the
+and `--hud-check` puts the check's layout in its place. The headset's layout is the lap and the times alone; in a race the position, the lights and the times. There the
 debug HUD is a toggle of its own: `--no-debug-hud`, and the panel's HUD and Debug HUD.
 
 The debug HUD is the package `openac.debug`, its own layout always (a player's layout doesn't change it): one module,
@@ -164,16 +170,22 @@ last), the car (speed, gear, rpm, the clutch pedal), and the frame's rate and ti
 |---|---|---|---|
 | `session` | HOT LAP, the track's and the car's names | top left | off |
 | `lap` | the lap's number and INVALID when it doesn't count, its time, the delta as a bar (±`delta_range` s, 3 by default) and in figures. Out lap: OUT LAP, the placeholder time, no delta. A lap that stopped counting: its time struck through, an amber diamond and why ("wheels off the track", "a split missed"), no bar. For 4 s after a new best, NEW BEST on an accent block with its time and its gain | top | top |
-| `times` | BEST and LAST (a last lap that didn't count struck through); a groove a sector: faster fills blue with its gain, slower amber with its loss, one done without a best lap to compare fills chalk with its time, the one under way has a chalk rim, those to come are empty, each with its number | top right | right of the lap |
+| `times` | in a race CURRENT first, and no sectors. BEST and LAST (a last lap that didn't count struck through); a groove a sector: faster fills blue with its gain, slower amber with its loss, one done without a best lap to compare fills chalk with its time, the one under way has a chalk rim, those to come are empty, each with its number | top right | right of the lap |
 | `drive` | ten shift lights (five chalk, five blue, filling toward the shift point; all blue: shift; all amber, flashing twice a second: the limiter), the speed and its unit, the gear on the chalk block, the engine's speed | bottom | off |
 | `pedals` | clutch (narrow, gray), brake and throttle as grooves filled from below, no letters; the brake amber while a wheel locks, the throttle while one spins | bottom right | off |
-| `map` | the layout from above (`<hud-map>`): its line in a dark groove, the lap so far in chalk, the start line a tick across it, the car a blue dot; nothing without an AI line | bottom left | off |
+| `map` | the layout from above (`<hud-map>`): its line in a dark groove, the lap so far in chalk, the start line a tick across it, the car a blue dot; nothing without an AI line. In a race the other cars too, smaller dots in chalk, the leader's brighter | bottom left | off |
+| `position` | races: P, the place large and thin, /cars; places gained (+, blue) or lost (−, amber) for 4 s; LAP 3/10, FINAL LAP, or 10 LAPS before and after; RACE · the track | top left (in place of `session`) | top left, without the track |
+| `start` | races: the five lights, lit one a second, until all go out; for 8 s after the player finishes, FINISHED on the chalk block with their place and their time after the winner (or laps down) | top (in place of `lap`) | top |
+| `standings` | races: the leader and two either side of the player (`rows`: `all`), each with its time after the one ahead, +1 L laps down, the leader's lap; the player's row lighter, with the map's blue dot; on a soft dark plate | bottom right (the pedals left of it) | off |
+| `alongside` | races: an amber bracket at the screen's edge on the side a car is beside the player (`side`: left, right; one instance each) | left and right edges | off |
 
 - **Sizes**: each module's are the desktop's at 1920×1080. Under `@media (theme: headset)` the lap's time and delta
   are smaller and the labels at least 15 pixels, as the headset's mockup has them.
 - **Pictures**: `ui_essentials_draw_as_stored` draws both layouts with the mockups' values and
   `ui_essentials_states_as_stored` the other states (out lap, invalid, new best, shift, limiter, a locked wheel, mph),
-  against `tests/golden/hud-essentials-*.png`.
+  against `tests/golden/hud-essentials-*.png`; `ui_race_draws_as_stored` a race (racing on both targets, the lights,
+  the finish, all the standings) against `tests/golden/hud-race-*.png`. Those pictures are SDL's software renderer's:
+  its round shapes have slivers across them that the GPU's don't.
 - **Small rounded shapes** (a shift light, a sector's groove, a pedal) set their corners' radius to half their
   thickness: RmlUi rounds a short bar with a larger radius into a point at one end.
 - **The map's element**: `<hud-map>` (`ui::HudMapElement`, src/openac/ui/hud_map.h) is the host's own element, for

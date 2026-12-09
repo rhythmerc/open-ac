@@ -31,6 +31,8 @@ public:
     // Every car back on its first place, standing for `hold` seconds from now on. `seed`: who drives them, the same for the same
     // one (0: all alike, without mistakes).
     void reset(double hold = 0, uint32_t seed = 0);
+    // They go now (the start), however long they were to stand.
+    void go() { hold_ = std::min(hold_, 0.0); }
 
     // Begins to move every car on by `steps` of CarSim::kStep; `player` is seen by the others (null: nobody). Then as many of
     // the player's own steps, each followed by beside(), which moves the cars near enough to touch it and lets them; then

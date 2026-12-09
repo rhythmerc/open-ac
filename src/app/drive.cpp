@@ -15,6 +15,7 @@
 #include "openac/formats/ac/track.h"
 #include "openac/formats/ac/weather.h"
 #include "openac/hud/best_laps.h"
+#include "openac/race/start.h"
 #include "openac/render/sky_visibility.h"
 #include "openac/sim/car_spec.h"
 
@@ -478,12 +479,12 @@ float Drive::steer_lock() const { return sim_ ? sim_->spec().steer_lock : 0.0f; 
 
 std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     std::unique_ptr<Drive> d(new Drive);
+    // The names the player sees: the cars' and the layout's ui_*.json, else the folders'.
+    const auto ui_name = [](const std::string& file) {
+        const auto bytes = gt3r::read_host_file(file);
+        return bytes ? ac::ui_json_name(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size())) : std::string();
+    };
     {
-        // The names the player sees: the car's and the layout's ui_*.json, else the folders'.
-        const auto ui_name = [](const std::string& file) {
-            const auto bytes = gt3r::read_host_file(file);
-            return bytes ? ac::ui_json_name(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size())) : std::string();
-        };
         const std::string track = ui_name(opt.track + "/ui/" + (opt.layout.empty() ? "" : opt.layout + "/") + "ui_track.json");
         const std::string car = ui_name(opt.car + "/ui/ui_car.json");
         d->session_.track = track.empty() ? base_name(opt.track) : track, d->session_.layout = opt.layout;
@@ -775,6 +776,15 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
                 d->field_->add(spec, d->others_->ground_place(i), d->others_->facing(i));
                 d->field_cars_.push_back(i);
             }
+        if (opt.race_laps > 0) {
+            d->race_ = std::make_unique<race::Race>(race::Options{opt.race_laps, d->field_->size() + 1, d->racing_line_->length(), 2});
+            d->race_start_ = race::start_along(*d->racing_line_, places);
+            d->race_names_.push_back(d->session_.car);
+            for (const size_t i : d->field_cars_) {
+                const std::string name = ui_name(opt.opponents[i].car + "/ui/ui_car.json");
+                d->race_names_.push_back(name.empty() ? base_name(opt.opponents[i].car) : name);
+            }
+        }
         std::printf("%zu other cars drive, on %d threads beside this one; made ready in %.0f ms\n", d->field_->size(), threads, double(SDL_GetTicksNS() - t0) * 1e-6);
     }
     if (opt.follow > 0 && d->sim_ && layout) {
@@ -872,6 +882,7 @@ void Drive::reset() {
     ++resets_;
     sim_time_ = 0, steer_input_ = 0, max_rpm_ = 0, held_ = false;
     pad_steering_.reset();
+    if (cool_down_) driver_.reset(), cool_down_ = false; // the player drives again
     if (sim_ && ground_) {
         const gr::Vec3 p = start_pos_;
         const auto hit = ground_->cast({p.x, p.y + 3, p.z}, {0, -1, 0}, 10);
@@ -880,13 +891,20 @@ void Drive::reset() {
         if (driver_) driver_->placed(*sim_);
     }
     if (field_) {
-        field_->reset(kGridHold, race_seed_++);
+        if (race_) race_->restart(race_seed_), race_along_.assign(race_->size(), -1), race_went_ = false, race_place_ = 0, race_change_ = 0, race_beside_ = 0, player_along_ = -1;
+        field_->reset(race_ ? 1e9 : kGridHold, race_seed_++);
         place_field();
     }
     wheel_off_ = {};
     if (timer_) timer_->restart();
     place_parts();
 }
+
+bool Drive::race_results_due() const {
+    return race_ && race_->car(0).finished && race_->time() - race_->car(0).finish >= 8;
+}
+
+race::Result Drive::race_result() const { return race_ ? race_->result(race_names_, 0) : race::Result{}; }
 
 void Drive::new_session() {
     reset();
@@ -938,11 +956,12 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     while (sim_time_ >= sim::CarSim::kStep) {
         if (driver_) {
             const bool horn = c.horn;
-            if (field_ && sim_->state().time < kGridHold) c = {}, c.brake = 1; // with the others
+            if (held()) c = {}, c.brake = 1; // with the others
             else c = driver_->step(*sim_);
             c.horn = horn;
             steer_input_ = c.steer, throttle_ = c.throttle, brake_ = c.brake;
         }
+        if (race_ && held()) c.brake = 1; // (the engine may be revved)
         sim_->step(c);
         if (field_) field_->beside();
         sim_time_ -= sim::CarSim::kStep;
@@ -977,6 +996,51 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         field_->finish();
         field_times_.waited += double(SDL_GetTicksNS() - t0) * 1e-6, field_times_.work += field_->work() * 1e3, ++field_times_.frames;
         place_field();
+        if (race_) step_race(seconds);
+    }
+}
+
+bool Drive::held() const {
+    if (race_) return !race_->started();
+    return field_ && sim_ && sim_->state().time < kGridHold;
+}
+
+void Drive::step_race(double seconds) {
+    const double length = racing_line_->length(), start = race_start_;
+    const auto round = [&](double along) { return std::fmod(std::fmod(along - start, length) + length, length); };
+    const sim::V3 me = sim_->state().position;
+    std::vector<double> along(race_->size());
+    // (the player's place on the line kept from frame to frame, as a driver's is)
+    player_along_ = player_along_ < 0 ? racing_line_->find(me) : racing_line_->near(me, player_along_);
+    along[0] = round(player_along_);
+    for (size_t i = 0; i < field_->size() && i + 1 < along.size(); ++i) along[i + 1] = round(field_->driver(i).along());
+    race_along_ = along;
+    race_->step(seconds, along);
+    if (race_->started() && !race_went_) field_->go(), race_went_ = true;
+    // Past the flag the car is driven round slowly for the player, among the others still finishing.
+    if (race_->car(0).finished && !driver_) {
+        limits_ = std::make_unique<sim::CarLimits>(sim_->spec());
+        sim::PaceOptions easy;
+        easy.corners = 0.7, easy.brakes = 0.7;
+        pace_ = sim::make_pace(*limits_, *racing_line_, easy);
+        driver_ = std::make_unique<sim::Driver>(*racing_line_, *limits_, pace_);
+        driver_->placed(*sim_);
+        cool_down_ = true;
+    }
+    // Places gained or lost, shown a while.
+    const int place = race_->car(0).position;
+    if (race_->started() && race_place_ > 0 && place != race_place_) race_change_ += race_place_ - place, race_change_until_ = race_->time() + 4;
+    if (race_->time() > race_change_until_) race_change_ = 0;
+    race_place_ = place;
+    // A car beside the player: the nearest whose side overlaps the player's.
+    race_beside_ = 0;
+    double nearest = 1e9;
+    const sim::M3 R = sim_->state().rotation.matrix();
+    for (size_t i = 0; i < field_->size(); ++i) {
+        const sim::V3 d = field_->car(i).state().position - me;
+        const double x = sim::dot(d, R.column(0)), z = sim::dot(d, R.column(2));
+        if (std::fabs(z) < 4.2 && std::fabs(x) > 1.0 && std::fabs(x) < 4.0 && std::fabs(d.y) < 2 && std::fabs(x) < nearest)
+            nearest = std::fabs(x), race_beside_ = x > 0 ? -1 : 1;
     }
 }
 
@@ -1108,6 +1172,32 @@ hud::Snapshot Drive::hud_values() const {
     v.session = session_;
     if (timer_) hud::fill_timing(v, timer_->state(), timer_->now());
     v.track.map = map_, v.track.mapped = map_ != nullptr;
+    if (race_ && !race_along_.empty()) {
+        hud::RaceValues& r = v.race;
+        const race::Car& me = race_->car(0);
+        const auto& order = race_->order();
+        r.active = true;
+        r.phase = me.finished ? "finished" : race_->started() ? "racing" : race_->phase() == race::Phase::Lights ? "lights" : "grid";
+        r.lights = race_->lights(), r.position = me.position, r.cars = int(race_->size());
+        r.lap = me.lap, r.laps = race_->laps(), r.final_lap = race_->started() && !me.finished && me.lap == r.laps;
+        r.change = race_change_, r.finished = me.finished, r.finish_shown = me.finished && race_->time() - me.finish < 8;
+        if (order[0] != 0) r.winner_gap = race_->gap(0, order[0], r.winner_laps);
+        r.alongside = race_beside_;
+        const int mine = me.position - 1;
+        for (size_t p = 0; p < order.size(); ++p) {
+            hud::StandingValues st;
+            const size_t i = order[p];
+            st.position = int(p) + 1, st.car = i < race_names_.size() ? race_names_[i] : "";
+            if (p > 0) st.interval = race_->gap(i, order[p - 1], st.laps_down);
+            st.me = i == 0, st.finished = race_->car(i).finished, st.lap = race_->car(i).lap;
+            st.near = p == 0 || std::abs(int(p) - mine) <= 2;
+            st.gap_before = st.near && p > 0 && !(p == 1 || std::abs(int(p) - 1 - mine) <= 2);
+            r.standings.push_back(std::move(st));
+        }
+        const double length = racing_line_->length();
+        for (size_t i = 1; i < race_along_.size(); ++i) v.track.others.push_back(race_along_[i] / length);
+        v.track.leader = order[0] == 0 ? -1 : int(order[0]) - 1;
+    }
     if (!sim_) return v;
     const sim::CarState& s = sim_->state();
     const sim::CarSpec& spec = sim_->spec();

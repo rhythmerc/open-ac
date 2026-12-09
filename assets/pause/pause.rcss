@@ -108,6 +108,46 @@ lap-graph.gain { color: var(--oa-accent); }
 .lap .time { font-family: "Archivo HUD"; font-weight: 600; font-size: 24dp; color: var(--oa-text); }
 .lap.fastest .time { font-weight: 800; }
 
+/* A race's results: the player's place, then everyone (ui::PauseView scrolls them past 12, 12 in the headset). */
+.race { display: flex; flex: 0 0 auto; width: 100%; gap: 28dp; }
+#results .race .mine { flex: 0 0 auto; width: 380dp; min-height: 600dp; gap: 22dp; }
+.finished { font-family: "Archivo HUD"; font-weight: 800; font-size: 15dp; letter-spacing: 1.2dp; color: var(--oa-text-body); }
+.place { display: flex; align-items: flex-end; gap: 10dp; }
+.place .p, .place .of { font-family: "Archivo HUD"; font-size: 36dp; line-height: 1; padding-bottom: 4dp; }
+.place .p { font-weight: 800; }
+.place .of { font-weight: 300; color: var(--oa-text-body); }
+.place .hero { font-size: 132dp; line-height: 106dp; }
+.mine .line { justify-content: space-between; padding: 16dp 0; }
+.mine .line .figure { font-size: 28dp; }
+.moved { display: flex; align-items: center; gap: 10dp; }
+.best-lap { display: flex; flex-direction: column; align-items: flex-end; gap: 2dp; }
+.best-lap .note { color: var(--oa-accent); }
+.caret { flex: 0 0 auto; width: 9dp; height: 9dp; border-top: 3dp var(--oa-text-2); border-left: 3dp var(--oa-text-2); }
+.caret.up { transform: rotate(45deg); margin-top: 6dp; }
+.caret.down { transform: rotate(225deg); margin-bottom: 6dp; }
+.gain .caret { border-color: var(--oa-accent); }
+.loss .caret { border-color: var(--oa-caution); }
+#results .race .standings { flex: 1 1 0; min-height: 600dp; padding: 22dp 18dp 12dp; gap: 8dp; }
+.place-row { display: flex; align-items: center; box-sizing: border-box; height: 44dp; padding: 0 12dp; border-top: 1dp var(--oa-hairline); font-size: 18dp; color: var(--oa-text); }
+.place-row.head { flex: 0 0 auto; height: 32dp; border-top: 0; font-size: 15dp; color: var(--oa-text-2); }
+#standings { max-height: 528dp; overflow: hidden auto; }
+.place-row.me { border-radius: 10dp; background-color: #eef1f614; font-weight: 700; }
+.place-row .pos { flex: 0 0 44dp; box-sizing: border-box; padding-right: 16dp; text-align: right; font-family: "Archivo HUD"; font-weight: 800; }
+.place-row.head .pos { font-family: "Inter HUD"; font-weight: 400; }
+.place-row .car { display: flex; flex: 1 1 0; min-width: 0; align-items: center; gap: 10dp; white-space: nowrap; overflow: hidden; }
+.place-row .name { flex: 1 1 0; min-width: 0; padding-left: 20dp; } /* (past the dot) */
+.place-row .moved-head { flex: 0 0 120dp; }
+.dot { flex: 0 0 10dp; height: 10dp; border-radius: 5dp; }
+.me .dot { background-color: var(--oa-accent); }
+.place-row .cell { flex: 0 0 150dp; text-align: right; }
+.place-row .moved-col { display: flex; flex: 0 0 120dp; align-items: center; justify-content: flex-end; gap: 8dp; color: var(--oa-text-2); }
+.place-row .moved-col.gain { color: var(--oa-accent); font-weight: 600; }
+.place-row .moved-col.loss { color: var(--oa-caution); font-weight: 600; }
+.place-row .time { font-family: "Archivo HUD"; font-weight: 600; }
+.place-row.racing .car, .place-row.racing .time { color: var(--oa-text-2); }
+.place-row.racing .time { font-family: "Inter HUD"; font-weight: 400; }
+.place-row .cell.gain { color: var(--oa-accent); font-weight: 700; }
+
 scrollbarvertical { width: 10dp; margin-left: 4dp; }
 scrollbarvertical sliderbar { width: 8dp; min-height: 36dp; border-radius: 5dp; background-color: var(--oa-index); }
 scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active { background-color: var(--oa-text-2); }
@@ -130,4 +170,14 @@ scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active { backgrou
 	#results { gap: 24dp; }
 	#results .card.full { height: 500dp; }
 	#laps { max-height: 210dp; }
+	.race { gap: 20dp; }
+	#results .race .mine { width: 340dp; min-height: 0; padding: 24dp; gap: 14dp; }
+	#results .race .standings { min-height: 0; padding: 18dp 14dp 10dp; }
+	.place .p, .place .of { font-size: 30dp; }
+	.place .hero { font-size: 104dp; line-height: 84dp; letter-spacing: -5dp; }
+	.mine .line { padding: 12dp 0; }
+	.mine .line .figure { font-size: 24dp; }
+	.place-row { height: 35dp; font-size: 17dp; }
+	.place-row.head { height: 30dp; font-size: 17dp; }
+	#standings { max-height: 420dp; }
 }

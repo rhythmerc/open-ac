@@ -336,6 +336,8 @@ void check_expression(const std::string& expr, Scope& scope, const std::string& 
         if (alias != scope.aliases.rend()) {
             if (alias->second == "timing.sectors" && parts.size() > 1 && !sector_fields().count(parts[1]))
                 problems.push_back(where + ": a sector has no '" + parts[1] + "'");
+            if (alias->second == "race.standings" && parts.size() > 1 && !standing_fields().count(parts[1]))
+                problems.push_back(where + ": a standing has no '" + parts[1] + "'");
             continue;
         }
         const auto ns = fields.find(head);
@@ -348,6 +350,8 @@ void check_expression(const std::string& expr, Scope& scope, const std::string& 
             problems.push_back(where + ": '" + head + "' has no '" + (parts.size() > 1 ? parts[1] : "") + "'");
         else if (head == "timing" && parts[1] == "sectors" && parts.size() > 2 && !sector_fields().count(parts[2]))
             problems.push_back(where + ": a sector has no '" + parts[2] + "'");
+        else if (head == "race" && parts[1] == "standings" && parts.size() > 2 && !standing_fields().count(parts[2]))
+            problems.push_back(where + ": a standing has no '" + parts[2] + "'");
     }
 }
 
@@ -625,6 +629,12 @@ std::optional<Layout> parse_layout(std::string_view text, const std::string& own
         p.scale = mv.has("scale") ? mv["scale"].as_number(1) : 1;
         if (!(p.scale >= 0.25 && p.scale <= 4)) problems.push_back("layout: '" + name + "': 'scale' must be 0.25..4");
         p.settings = mv["settings"];
+        for (const json::Value& k : mv["sessions"].as_array()) {
+            const std::string kind = k.as_string();
+            if (kind != "hotlap" && kind != "practice" && kind != "race")
+                problems.push_back("layout: '" + name + "': no session kind '" + kind + "' (hotlap, practice, race)");
+            p.sessions.push_back(kind);
+        }
         l.modules.push_back(std::move(p));
     }
     if (problems.size() > before) return std::nullopt;

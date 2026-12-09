@@ -1,7 +1,9 @@
 {
   "target": "headset",
   "modules": [
-    { "module": "lap", "anchor": "top", "offset": [0, 40] },
-    { "module": "times", "anchor": "top-right", "offset": [-4, 50] }
+    {"module": "lap", "anchor": "top", "offset": [0, 40], "sessions": ["hotlap", "practice"]},
+    {"module": "start", "anchor": "top", "offset": [0, 52], "sessions": ["race"]},
+    {"module": "position", "anchor": "top-left", "offset": [4, 50], "sessions": ["race"]},
+    {"module": "times", "anchor": "top-right", "offset": [-4, 50]}
   ]
 }

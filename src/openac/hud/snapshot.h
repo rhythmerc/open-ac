@@ -4,7 +4,7 @@
 // Values are in SI units (seconds, meters, m/s, 0..1 for pedals); the formatting helpers below (the model's
 // transforms) turn them into text in the player's units.
 //
-// HUD API 1.0: hot laps and time trials. A minor version only adds fields and transforms; a major version may rename
+// HUD API 1.0: hot laps and time trials; 1.1 adds races (`race`). A minor version only adds fields and transforms; a major version may rename
 // or remove them.
 
 #include "openac/hud/lap_timer.h"
@@ -19,7 +19,7 @@ namespace openac::hud {
 
 struct TrackMap; // track_map.h
 
-constexpr int kApiMajor = 1, kApiMinor = 0;
+constexpr int kApiMajor = 1, kApiMinor = 1;
 
 struct SessionValues {
     std::string kind = "hotlap"; // hotlap, practice, race
@@ -82,7 +82,40 @@ struct TrackValues {
     int sectors = 0;     // the layout's (its timing lines)
     bool mapped = false; // there is a map: the layout has an AI line and a start line
     std::shared_ptr<const TrackMap> map; // what <hud-map> draws (not bound: the element reads it)
+    std::vector<double> others;          // the other cars round the layout, 0..1 (not bound: <hud-map> draws them)
+    int leader = -1;                     // which of them leads the race (-1: none, or the player)
     bool operator==(const TrackValues&) const = default;
+};
+
+// A car in the race's standings (race.standings[]).
+struct StandingValues {
+    int position = 0;
+    std::string car;          // its name (ui_car.json's)
+    double interval = 0;      // s after the car ahead (0 for the leader, or when laps down)
+    int laps_down = 0;        // laps behind the car ahead
+    int lap = 0;              // its lap under way (the last, once finished)
+    bool me = false;          // the player's
+    bool near = false;        // the leader, and the two either side of the player
+    bool gap_before = false;  // among the near ones, cars left out above it
+    bool finished = false;
+    bool operator==(const StandingValues&) const = default;
+};
+
+struct RaceValues {
+    bool active = false;        // a race (session.kind race)
+    std::string phase = "grid"; // grid, lights, racing, finished (the player has)
+    int lights = 0;             // lit, 0..5
+    int position = 0, cars = 0; // the player's place, of how many
+    int lap = 0, laps = 0;      // the player's lap under way, of the race's
+    bool final_lap = false;
+    int change = 0;             // places gained (+) or lost (-) in the last few seconds
+    bool finished = false;      // the player has
+    bool finish_shown = false;  // for 8 s after the player finished
+    double winner_gap = 0;      // s after the winner (0: the winner, or laps down)
+    int winner_laps = 0;        // laps behind the winner
+    int alongside = 0;          // a car beside the player: -1 on its left, 1 on its right, 0 none
+    std::vector<StandingValues> standings;
+    bool operator==(const RaceValues&) const = default;
 };
 
 struct UnitValues {
@@ -110,12 +143,14 @@ struct Snapshot {
     TrackValues track;
     UnitValues units;
     FrameValues frame;
+    RaceValues race;
 };
 
 // HUD API 1.0's names, as documents bind them: each namespace's fields (ui::HudModel binds the same), a sector's fields
 // (timing.sectors[]), and the transforms.
 const std::map<std::string, std::set<std::string>>& api_fields();
 const std::set<std::string>& sector_fields();
+const std::set<std::string>& standing_fields();
 const std::set<std::string>& transform_names();
 
 // The lap, timing, delta and track values from the timer's state; `now` the timer's clock (LapTimer::now).

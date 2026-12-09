@@ -116,9 +116,26 @@ std::unique_ptr<HudModel> HudModel::create(Rml::Context* context) {
         h.RegisterMember("update", &FrameValues::update), h.RegisterMember("record", &FrameValues::record);
         h.RegisterMember("panel", &FrameValues::panel);
     }
+    if (auto h = c.RegisterStruct<StandingValues>()) {
+        h.RegisterMember("position", &StandingValues::position), h.RegisterMember("car", &StandingValues::car);
+        h.RegisterMember("interval", &StandingValues::interval), h.RegisterMember("laps_down", &StandingValues::laps_down);
+        h.RegisterMember("lap", &StandingValues::lap);
+        h.RegisterMember("me", &StandingValues::me), h.RegisterMember("near", &StandingValues::near);
+        h.RegisterMember("gap_before", &StandingValues::gap_before), h.RegisterMember("finished", &StandingValues::finished);
+    }
+    c.RegisterArray<std::vector<StandingValues>>();
+    if (auto h = c.RegisterStruct<RaceValues>()) {
+        h.RegisterMember("active", &RaceValues::active), h.RegisterMember("phase", &RaceValues::phase);
+        h.RegisterMember("lights", &RaceValues::lights), h.RegisterMember("position", &RaceValues::position);
+        h.RegisterMember("cars", &RaceValues::cars), h.RegisterMember("lap", &RaceValues::lap), h.RegisterMember("laps", &RaceValues::laps);
+        h.RegisterMember("final_lap", &RaceValues::final_lap), h.RegisterMember("change", &RaceValues::change);
+        h.RegisterMember("finished", &RaceValues::finished), h.RegisterMember("finish_shown", &RaceValues::finish_shown);
+        h.RegisterMember("winner_gap", &RaceValues::winner_gap), h.RegisterMember("winner_laps", &RaceValues::winner_laps);
+        h.RegisterMember("alongside", &RaceValues::alongside), h.RegisterMember("standings", &RaceValues::standings);
+    }
     c.Bind("session", &s.session), c.Bind("lap", &s.lap), c.Bind("timing", &s.timing), c.Bind("delta", &s.delta);
     c.Bind("car", &s.car), c.Bind("inputs", &s.inputs), c.Bind("track", &s.track), c.Bind("units", &s.units);
-    c.Bind("frame", &s.frame);
+    c.Bind("frame", &s.frame), c.Bind("race", &s.race);
     c.BindCustomDataVariable("settings", Rml::DataVariable(m->settings_definition_.get(), &m->settings_));
 
     // The transforms: the value, then the arguments in brackets. Text in the player's units, which they read here.
@@ -188,6 +205,7 @@ void HudModel::update(const hud::Snapshot& s, const std::set<std::string>* only)
     take("session", s_.session, s.session), take("lap", s_.lap, s.lap), take("timing", s_.timing, s.timing);
     take("delta", s_.delta, s.delta), take("car", s_.car, s.car), take("inputs", s_.inputs, s.inputs);
     take("track", s_.track, s.track), take("frame", s_.frame, s.frame);
+    take("race", s_.race, s.race);
 }
 
 } // namespace openac::ui

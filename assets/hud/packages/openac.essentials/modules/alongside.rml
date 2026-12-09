@@ -1,0 +1,19 @@
+<rml>
+<head>
+<title>Alongside</title>
+<!-- In a race: an amber bracket at the screen's edge on the side where a car is beside the player. One placement for
+     each side (its setting `side`). -->
+<style>
+.rim { position: absolute; top: 0; width: 30dp; height: 170dp; box-sizing: border-box; border: 8dp #05080e8c; }
+.bracket { position: absolute; top: 2dp; width: 26dp; height: 166dp; box-sizing: border-box; border: 4dp var(--oa-caution); }
+.left .rim { left: 0; border-right-width: 0; border-radius: 12dp 0 0 12dp; }
+.left .bracket { left: 2dp; border-right-width: 0; border-radius: 10dp 0 0 10dp; }
+.right .rim { right: 0; border-left-width: 0; border-radius: 0 12dp 12dp 0; }
+.right .bracket { right: 2dp; border-left-width: 0; border-radius: 0 10dp 10dp 0; }
+</style>
+</head>
+<body data-model="hud">
+  <div class="left" data-if="settings.side == 'left' &amp;&amp; race.alongside == -1"><div class="rim"></div><div class="bracket"></div></div>
+  <div class="right" data-if="settings.side == 'right' &amp;&amp; race.alongside == 1"><div class="rim"></div><div class="bracket"></div></div>
+</body>
+</rml>

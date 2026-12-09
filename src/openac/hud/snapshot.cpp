@@ -30,12 +30,19 @@ const std::map<std::string, std::set<std::string>>& api_fields() {
         {"track", {"position", "sectors", "mapped"}},
         {"units", {"speed", "decimal"}},
         {"frame", {"known", "rate", "update", "record", "panel"}},
+        {"race", {"active", "phase", "lights", "position", "cars", "lap", "laps", "final_lap", "change", "finished", "finish_shown",
+                  "winner_gap", "winner_laps", "alongside", "standings"}},
     };
     return fields;
 }
 
 const std::set<std::string>& sector_fields() {
     static const std::set<std::string> fields{"time", "delta", "state"};
+    return fields;
+}
+
+const std::set<std::string>& standing_fields() {
+    static const std::set<std::string> fields{"position", "car", "interval", "laps_down", "lap", "me", "near", "gap_before", "finished"};
     return fields;
 }
 

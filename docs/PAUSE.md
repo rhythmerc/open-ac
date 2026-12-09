@@ -13,7 +13,7 @@ window and the headset's panel (`@media (theme: headset)`).
 | Recenter (headset) | the seat under the head | X |
 | Settings | the settings, in place of the session | |
 | Debug panel (headset, our own builds) | the ImGui panel with every setting (`headset_menu.h`); its Back returns here | |
-| End session | the results. Without timing lines it says Exit, and leaves | |
+| End session | the results. Without timing lines, and in a race, it says Exit, and leaves | |
 
 Beside them, the session: the lap under way, or the best with how it compares, and the laps so far.
 
@@ -51,10 +51,20 @@ The session's best, how it compares with the best from before it (the gap round 
 Restart starts a new session from the car's place; Exit goes back to the launcher. The best laps and how they are kept:
 [HUD.md](HUD.md), "Timing".
 
+### A race's
+
+They open by themselves 8 s after the player crosses the line, over the drive, which goes on: the AI drives the player's car
+round slowly, and the table fills in as the others finish ("3 cars are still on their last lap"). On the left the player's
+place of how many, their time after the winner (the winner: how far ahead of the second), the places gained or lost from the
+grid, and their best lap, marked when it was the race's fastest. On the right every car: its place, name, the winner's race
+time and the others' gaps to the winner (or laps down, or Last lap), its best lap (the fastest in blue), and the places it
+gained (blue, a caret up) or lost (amber, down) from the grid. The player's row is lighter, with the map's blue dot. Past 12
+cars the list scrolls (the right stick). Restart starts the race again from the grid; Exit goes to the launcher.
+
 ## For a look at it
 
 - Without a drive, on a made-up session: `open-ac --pause-shot out.png --screen <state> [--panel] [--size 1600x900]`; the
-  states are in `src/app/pause_shot.h`.
+  states are in `src/app/pause_shot.h` (`race` and `race-finishing`: a made-up race's results).
 - Over a drive: `--pause session | view | picture | results` with `--shot`. In a headset also `wheel` and `debug`, and
   `--shot-panel <png>` writes the panel, which the eyes' picture doesn't have. `--point u,v` shows the beam to a point of the
   panel without a controller; only the headset's own capture has it (`adb exec-out screencap -p`).

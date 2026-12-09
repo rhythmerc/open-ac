@@ -1,8 +1,8 @@
 # Races
 
-So far a race is its cars: the launcher fills the grid, and the others race from it, pass, make mistakes and can be hit. They make
-no sound; nobody sits in them; nothing starts, counts or ends the race's laps. The player drives as on a hot lap, from their
-place, with the same pause screen and results ([PAUSE.md](PAUSE.md)).
+A race is its cars and its referee: the launcher fills the grid; the lights start it; the others race from it, pass, make
+mistakes and can be hit; each car's laps and place are counted to the flag. The other cars make no sound and nobody sits in
+them. The pause screen and the results are in [PAUSE.md](PAUSE.md).
 
 ## The grid
 
@@ -171,6 +171,25 @@ the next (0.4 to 1.5%), how far they wander off the line (up to 0.12 to 0.45 m),
 too much speed into a bend (2.5 to 8.5%), so that the car runs wide by itself, or a line missed by 0.6 to 1.8 m; mostly
 small ones. They go 0.15 to 0.55 s after the start. All of it is drawn anew at each start and Restart; `--race-seed <n>` has the same ones again.
 
+## The race
+
+`src/openac/race`: the referee knows nothing of physics. Each frame it is told how far round the lap each car is, along the
+line they drive, from the start line: the layout's timing line 0 found on that line (`race/start.h`; without one, the pole).
+
+- **The start**: everyone stands on the brakes (the player can rev). From 2 s on a red light comes on each second; the fifth
+  is held 0.4 to 2.4 s, drawn from the race's seed, then all go out and the field goes (`sim::Field::go`).
+- **Distance**: each car's grows with its moves round the lap; from the grid, behind the line, it begins below 0. A move of
+  more than 60 m in a frame (put back on the road) counts nothing. Lap n is from n − 1 laps' length to n.
+- **Places**: by distance covered; a car that finished, by the line it finished on, then by who crossed first.
+- **The flag**: the first to cover the laps wins; then each car finishes as it next crosses the line, so a lapped car ends a
+  lap down.
+- **Gaps**: each car's time is kept every 10 m from a lap before the line; a car's interval is how long ago the car ahead
+  was where it is now; between two that finished, their times; a lap or more behind, laps.
+- **In the HUD**: the API's `race` namespace (docs/HUD.md); a car beside the player is one whose side is 1 to 4 m from
+  theirs and overlaps them along the car.
+- **Without a window**: `--drive-check <laps> --together` races the laps from the lights and prints the order, each car's
+  time, best lap and gap. Brands Hatch Indy, 24 cars of 13 kinds, five laps: all finished, 104 passes, one hit.
+
 ## Plan
 
 | | What | Done when |
@@ -178,8 +197,8 @@ small ones. They go 0.15 to 0.55 s after the start. All of it is drawn anew at e
 | 1 | The grid chosen and standing | ✅ |
 | 2 | A driver that laps any car on any track ("The driver") | ✅ 817 of 820 runs; its pace against the game's own AI to be measured (with 7) |
 | 3 | The grid drives | 24 cars lap together on the Quest at 36 fps, with shadows (✅) and no smearing (✅ in pictures on a PC; to be seen in the headset) |
-| 4 | Contact, and room for each other; drivers who differ and err | a full grid races ten laps without a pile-up; a car can be passed, and passes |
-| 5 | The race itself | lights, positions, laps counted, a finish and its results |
+| 4 | Contact, and room for each other; drivers who differ and err | ✅ a full grid races ten laps without a pile-up; a car can be passed, and passes |
+| 5 | The race itself | ✅ lights, positions, laps counted, a finish and its results |
 | 6 | Other cars heard, and drivers in them | a car alongside is heard where it is |
 | 7 | Strength | the player chooses how fast they are; a race is close at the right setting |
 
@@ -200,9 +219,12 @@ small ones. They go 0.15 to 0.55 s after the start. All of it is drawn anew at e
   - Being lapped (with step 5): no racing the one that laps, no sudden slowing.
   - Strength (step 7): set before the race, never changed during it to keep the field together.
 
-**5. The race itself.** Lights and a held grid; each car's laps by the timer the player's has (`hud::LapTimer`); positions and
-gaps in the HUD API (1.1, which only adds); the flag for everyone once the leader is done; results by place. Restart puts the
-whole grid back.
+**5. The race itself.**
+- ✅ Lights and a held grid; each car's laps, place and gap; the flag for everyone once the leader is done ("The race").
+- ✅ The HUD: the API's `race` (1.1, which only adds); position and laps, the lights and FINISHED, the standings, every car
+  on the map, a bracket for a car alongside (docs/HUD.md "The essentials"). Restart puts the whole grid back.
+- ✅ The results by place, over the drive as the field finishes (docs/PAUSE.md "A race's"); the player's car is driven
+  round slowly once past the flag. In a race the pause screen's End session is Exit.
 
 **6. Heard and seen.** The nearest few cars' engines and tires from their own banks, by distance and with the Doppler shift; a
 driver at the wheel at the near detail levels.
