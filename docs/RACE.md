@@ -28,8 +28,13 @@ it. It is drawn at the detail level `data/lods.ini` has for its distance from th
 the cabin only its driver sees, its meshes of one material joined into one draw. A car that several drive is read once; its
 pictures are shared between its levels and skins.
 
-They are drawn as the track is, not as the player's car is: their shadows are in the track's shadow maps, and they show in
-mirrors and reflections. Cars that move will need more of the renderer (shadows and motion vectors of their own).
+They are drawn as the world is, but as things that go their own way (`Item::travels` in `render/forward.h`):
+
+- **Shadows**: a map of their own around the eyes, drawn every frame one of them is within its reach (`--others-shadows
+  <meters>`, 50; faded out over the last fifth). One plain detail level casts for all the others.
+- **Motion** for TAA and space warp: each car's own, kept by item (cars of one kind share a model).
+- **Wheels** that turn, steer and ride, on the detail levels shown nearer than 45 m; farther, they are part of the body.
+- They show in mirrors, not in the reflections on the player's car.
 
 `--other-cars <level>,<pixels>`: the most detailed level drawn, and their largest pictures. 0,2048 on a PC; 1,1024 on the
 Quest, where the second level stands in for the main model from nearby too.
@@ -121,7 +126,7 @@ Miata alone on a PC went from 36 to 6.7 µs a step at Magione and 21 to 6.9 at S
 |---|---|---|
 | 1 | The grid chosen and standing | ✅ |
 | 2 | A driver that laps any car on any track ("The driver") | ✅ 817 of 820 runs; its pace against the game's own AI to be measured (with 7) |
-| 3 | The grid drives | 24 cars lap together on the Quest at 36 fps (12 if their physics does not fit), with shadows and no smearing |
+| 3 | The grid drives | 24 cars lap together on the Quest at 36 fps (✅ without their shadows), with shadows and no smearing (✅ on a PC; the Quest's frame rate with them to be measured) |
 | 4 | Contact, and room for each other | a full grid races ten laps without a pile-up; a car can be passed, and passes |
 | 5 | The race itself | lights, positions, laps counted, a finish and its results |
 | 6 | Other cars heard, and drivers in them | a car alongside is heard where it is |
@@ -129,9 +134,8 @@ Miata alone on a PC went from 36 to 6.7 µs a step at Magione and 21 to 6.9 at S
 
 **3. The grid drives.**
 - ✅ They drive, 24 on the Quest ("The grid drives").
-- Moving cars in the renderer, which takes everything that moves for the player's car: one shadow map is fitted around all of
-  it, and reflections are taken from its middle. The other cars get shadows of their own (the nearest few; a soft blot under
-  the rest), motion vectors for TAA and space warp, and wheels that turn and steer.
+- ✅ They have shadows and motion of their own, and wheels that turn and steer ("The drive").
+- To do: what their shadows cost on the Quest, and from that how far they reach (nothing is under a car beyond it).
 
 **4. Contact, and room for each other.** The largest step, and the one to tune by driving.
 - Car against car: each car's `colliders.ini` boxes, as an impulse at the point of touch, with the hit's sound and vibration.

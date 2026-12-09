@@ -36,6 +36,8 @@ struct HeadsetOptions {
     int copies = 1;         // the model drawn this many times (a heavier scene)
     bool gpu_time = false;  // every 10th frame waits for the GPU and times its work (stalls that frame)
     bool shadows = true;    // the sun's shadows (their maps drawn once a frame for both eyes)
+    float shadow_reach[3] = {}; // SceneOptions::shadow_reach
+    float others_shadows = -1; // SceneOptions::others_shadows
     int reflection_size = 128; // the reflection map's side, texels; 0: reflections of the sky alone (the panel's setting)
     int reflection_faces = 1;  // of its six faces, how many drawn again a frame (1 to 6; the panel's setting)
     int mirror_size = 512;  // the mirrors' picture's width, texels (render::MirrorOptions); 0: none

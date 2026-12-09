@@ -67,11 +67,13 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
 };
 
 layout(set = 3, binding = 1) uniform ShadowUniforms {
-    mat4 shadow_vp[4]; // world -> each layer's map (x, y -1..1, depth 0..1 from the sun's side)
-    vec4 shadow_texel; // each layer's texel, metres
+    mat4 shadow_vp[5]; // world -> each layer's map (x, y -1..1, depth 0..1 from the sun's side)
+    vec4 shadow_texel; // each layer's texel, metres (the first four's)
     vec4 shadow;       // x: the track's cascades (0: no shadows); y: 1 / the map's size; z, w: faded out from z to w
                        // metres away
     vec4 moving;       // x: the layer of the moving models' map (the car's), -1 none
+    vec4 travelling;   // x: the layer of the travelling models' map (other cars'), -1 none; y: its texel, metres; faded out
+                       // from z to w metres away
 };
 
 // A mirror's own reflection (maps.y 2): world -> its picture's clip space, per layer.
@@ -112,28 +114,31 @@ float filtered_wide(int layer, vec3 c) {
 
 // The point in a layer's map, moved along its normal by a texel or two first (more where the surface turns from the
 // sun), clear of the depths its own surface left there. False when the layer does not hold it.
-bool in_layer(int layer, vec3 n, float ndotl, out vec3 c) {
-    const vec3 p = v_world + n * (shadow_texel[layer] * (1.0 + 2.0 * (1.0 - ndotl)));
+bool in_layer(int layer, float texel, vec3 n, float ndotl, out vec3 c) {
+    const vec3 p = v_world + n * (texel * (1.0 + 2.0 * (1.0 - ndotl)));
     const vec4 q = shadow_vp[layer] * vec4(p, 1.0);
     c = vec3(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5, q.z);
     const float edge = 2.0 * shadow.y;
     return !(any(lessThan(c.xy, vec2(edge))) || any(greaterThan(c.xy, vec2(1.0 - edge))) || c.z > 1.0 || c.z < 0.0);
 }
 
-// How much of the sun reaches this point (0..1): the less of the moving models' map where it holds it and the first of
+// How much of the sun reaches this point (0..1): the least of the moving and the travelling models' maps where they hold it and the first of
 // the track's cascades that holds it. The moving map first: where it is all shadow (in a car, most of the cabin under its
 // own roof) the cascades cannot change it and are not read.
 float sunlight(vec3 n, float ndotl) {
     float lit = 1.0;
     vec3 c;
     const int m = int(moving.x);
-    if (m >= 0 && in_layer(m, n, ndotl, c)) lit = filtered_wide(m, c);
+    if (m >= 0 && in_layer(m, shadow_texel[m], n, ndotl, c)) lit = filtered_wide(m, c);
     if (lit <= 0.0) return lit;
     const int count = int(shadow.x);
     const float dist = length(v_to_eye);
+    const int t = int(travelling.x);
+    if (t >= 0 && dist < travelling.w && in_layer(t, travelling.y, n, ndotl, c))
+        lit = min(lit, mix(filtered(t, c), 1.0, smoothstep(travelling.z, travelling.w, dist)));
     if (count > 0 && dist < shadow.w)
         for (int i = 0; i < count; ++i)
-            if (in_layer(i, n, ndotl, c)) {
+            if (in_layer(i, shadow_texel[i], n, ndotl, c)) {
                 lit = min(lit, mix(filtered(i, c), 1.0, smoothstep(shadow.z, shadow.w, dist)));
                 break;
             }

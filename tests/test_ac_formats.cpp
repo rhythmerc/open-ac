@@ -343,6 +343,22 @@ TEST(ac_car_levels_from_outside) {
     CHECK(color(none, 0) == 0xFFFFFFu && color(skin, 0) == 0x0000FFu && color(none, 0) == 0xFFFFFFu);
     CHECK(color(skin, 1) == color(none, 1));
 
+    // Its wheels apart, each with meshes of its own about its own middle, nothing lost or doubled.
+    const auto triangles = [](const gt3r::scene::Model& model) {
+        size_t n = 0;
+        for (const gt3r::scene::Mesh& mesh : model.meshes) n += mesh.indices.size() / 3;
+        return n;
+    };
+    const ac::OutsideModel t = ac::outside_model(level, main, nullptr, notes, true);
+    CHECK(m.wheels.meshes.empty() && !t.wheels.meshes.empty() && t.wheel_surfaces.size() == t.wheels.meshes.size());
+    CHECK(triangles(t.model) + triangles(t.wheels) == triangles(m.model));
+    for (size_t mesh = 0; mesh < t.wheels.meshes.size(); ++mesh) {
+        int of = 0;
+        for (size_t c = 0; c < 4; ++c) of += t.wheel_meshes[c].size() == t.wheels.meshes.size() && t.wheel_meshes[c][mesh];
+        CHECK(of == 1);
+    }
+    CHECK(t.wheel_middles[0][0] > 0 && t.wheel_middles[1][0] < 0 && t.wheel_middles[0][2] > 0 && t.wheel_middles[2][2] < 0);
+
     // With both cabins the plain one shows instead.
     level.nodes[size_t(level.find("glass"))].name = "COCKPIT_HR";
     m = ac::outside_model(level, main, nullptr, notes);

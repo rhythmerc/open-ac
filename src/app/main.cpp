@@ -505,6 +505,11 @@ int main(int argc, char** argv) {
         else if (a == "--copies" && i + 1 < argc) headset.copies = std::atoi(argv[++i]);
         else if (a == "--gpu-time") headset.gpu_time = true;
         else if (a == "--no-shadows") scene.shadows = headset.shadows = false;
+        else if (a == "--shadow-reach" && i + 1 < argc) {
+            float* r = scene.shadow_reach;
+            if (std::sscanf(argv[++i], "%f,%f,%f", &r[0], &r[1], &r[2]) != 3 || !(r[0] > 0 && r[1] > r[0] && r[2] > r[1])) r[0] = 0;
+            std::copy(r, r + 3, headset.shadow_reach);
+        } else if (a == "--others-shadows" && i + 1 < argc) scene.others_shadows = headset.others_shadows = float(std::atof(argv[++i]));
         else if (a == "--reflection-size" && i + 1 < argc) scene.reflection_size = headset.reflection_size = std::clamp(std::atoi(argv[++i]), 0, 1024);
         else if (a == "--reflection-faces" && i + 1 < argc) scene.reflection_faces = headset.reflection_faces = std::clamp(std::atoi(argv[++i]), 1, 6);
         else if (a == "--mirror-size" && i + 1 < argc) scene.mirror_size = headset.mirror_size = std::clamp(std::atoi(argv[++i]), 0, 4096);

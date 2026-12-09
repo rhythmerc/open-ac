@@ -931,6 +931,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         int steps = 0;
         for (double t = sim_time_; t >= sim::CarSim::kStep; t -= sim::CarSim::kStep) ++steps;
         field_->start(steps, &sim_->state(), sim_->spec().inertia_box[2]);
+        if (driver_) driver_->behind(field_->player_gap(), field_->player_gap_speed());
     }
     while (sim_time_ >= sim::CarSim::kStep) {
         if (driver_) {
@@ -977,7 +978,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
 }
 
 void Drive::place_field() {
-    for (size_t i = 0; i < field_cars_.size(); ++i) others_->move(field_cars_[i], gr::Mat4::from(field_->car(i).model_matrix()), items_);
+    for (size_t i = 0; i < field_cars_.size(); ++i) others_->move(field_cars_[i], field_->car(i), items_);
 }
 
 Drive::FieldTimes Drive::take_field_times() {

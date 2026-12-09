@@ -34,6 +34,10 @@ public:
     void start(int steps, const CarState* player, double player_length = 4.5);
     void finish();
 
+    // The car ahead of the player's, as Driver::behind takes it (for a driver of theirs), as the last stretch began.
+    double player_gap() const { return player_gap_; }
+    double player_gap_speed() const { return player_gap_speed_; }
+
     const CarSim& car(size_t i) const { return cars_[i]->sim; }
     const Driver& driver(size_t i) const { return cars_[i]->driver; }
     int put_back(size_t i) const { return cars_[i]->put_back; } // how often it was, stuck
@@ -67,6 +71,7 @@ private:
     std::vector<std::unique_ptr<Car>> cars_;
     std::vector<Seen> seen_;
     double player_along_ = -1, hold_ = 0;
+    double player_gap_ = std::numeric_limits<double>::infinity(), player_gap_speed_ = 0;
     int steps_ = 0;
 
     std::vector<std::thread> threads_;

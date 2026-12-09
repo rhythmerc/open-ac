@@ -88,10 +88,11 @@ struct CloudVertexUniforms {
 };
 
 struct ShadowUniforms {
-    float view_proj[4][16];
+    float view_proj[5][16];
     float texel[4];
     float shadow[4];
     float moving[4];
+    float travelling[4];
 };
 
 struct ShadowVertexUniforms {
@@ -751,7 +752,7 @@ void ForwardRenderer::create_shadow_resources() {
     ci.format = shadow_format_;
     ci.usage = usage;
     ci.width = ci.height = on ? Uint32(shadow_options_.size) : 1;
-    ci.layer_count_or_depth = on ? Uint32(shadow_options_.cascades + 1) : 1; // and the moving items' layer
+    ci.layer_count_or_depth = on ? Uint32(shadow_options_.cascades + 2) : 1; // and the moving and the travelling items' layers
     ci.num_levels = 1;
     ci.sample_count = SDL_GPU_SAMPLECOUNT_1;
     shadow_texture_ = SDL_CreateGPUTexture(device, &ci);
@@ -814,7 +815,7 @@ void ForwardRenderer::create_shadow_resources() {
 
 void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light,
                                    Stats* stats) {
-    shadow_frame_.moving = -1;
+    shadow_frame_.moving = shadow_frame_.travelling = -1;
     if (!shadows()) {
         shadow_frame_.cascades = 0;
         return;
@@ -856,11 +857,30 @@ void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<
         b.range = 2.0f * b.half + kCasterReach;
         shadow_frame_.view_proj[i] = matrix(b);
         shadow_frame_.texel[i] = 2.0f * b.half / float(size);
-        draw_shadow_layer(cmd, items, i, b, eye, false, stats);
+        draw_shadow_layer(cmd, items, i, b, eye, Of::Track, stats);
         std::copy(cell, cell + 3, shadow_frame_.cell[i]);
         shadow_frame_.drawn[i] = true;
     }
     shadow_frame_.cascades = shadow_options_.cascades;
+    // The travelling items: a square around the eyes, its middle on whole texels, while one of them is in its reach.
+    if (const float reach = shadow_options_.travelling; reach > 0) {
+        const bool any = std::any_of(items.begin(), items.end(), [&](const Item& item) {
+            return kind_of(item) == Of::Travelling && item.casts != Item::Casts::Never &&
+                   gr::length(item.placement.transform_point({0, 0, 0}) - eye) < reach + 10.0f;
+        });
+        if (any) {
+            ShadowBox b{right, up, l, 0, 0, reach, 0, 0};
+            const float texel = 2.0f * reach / float(size);
+            b.cx = std::floor(gr::dot(eye, right) / texel) * texel, b.cy = std::floor(gr::dot(eye, up) / texel) * texel;
+            b.top = gr::dot(eye, l) + reach + 5.0f;
+            b.range = 2.0f * reach + 10.0f;
+            const int layer = shadow_options_.cascades + 1;
+            shadow_frame_.view_proj[layer] = matrix(b);
+            shadow_frame_.texel[layer] = texel;
+            draw_shadow_layer(cmd, items, layer, b, eye, Of::Travelling, stats);
+            shadow_frame_.travelling = layer;
+        }
+    }
     // The moving items: a square across the sun's direction holding them as the sun sees them, whatever way they face (a
     // caster's shadow falls at its own place in the map however far it falls; only the depths reach on to the ground).
     // Their points: each model's box's corners (or its meshes' spheres' extremes where it has none). The square's
@@ -906,12 +926,12 @@ void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<
     const int layer = shadow_options_.cascades;
     shadow_frame_.view_proj[layer] = matrix(b);
     shadow_frame_.texel[layer] = texel;
-    draw_shadow_layer(cmd, items, layer, b, eye, true, stats);
+    draw_shadow_layer(cmd, items, layer, b, eye, Of::Moving, stats);
     shadow_frame_.moving = layer;
 }
 
 void ForwardRenderer::draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, int layer, const ShadowBox& b,
-                                        const gr::Vec3& eye, bool moving, Stats* stats) {
+                                        const gr::Vec3& eye, Of of, Stats* stats) {
     gr::Mat4 m = shadow_frame_.view_proj[layer];
     SDL_GPUDepthStencilTargetInfo dt{};
     dt.texture = shadow_texture_;
@@ -929,7 +949,8 @@ void ForwardRenderer::draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::ve
     for (bool cutout : {false, true}) {
         SDL_BindGPUGraphicsPipeline(pass, cutout ? shadow_cutout_ : shadow_opaque_);
         for (const Item& item : items) {
-            if (item.moves != moving || item.mirrors_only || !item.model || !item.model->valid()) continue;
+            if (kind_of(item) != of || item.casts == Item::Casts::Never || item.mirrors_only || !item.model || !item.model->valid()) continue;
+            if (item.hidden && item.casts != Item::Casts::Always) continue;
             const SDL_GPUBufferBinding vbuf{item.model->vertex_buffer(), 0};
             SDL_BindGPUVertexBuffers(pass, 0, &vbuf, 1);
             const SDL_GPUBufferBinding ibuf{item.model->index_buffer(), 0};
@@ -938,7 +959,7 @@ void ForwardRenderer::draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::ve
             const auto& textures = item.model->textures();
             for (size_t mi = 0; mi < meshes.size(); ++mi) {
                 const gr::GpuModel::MeshInfo& mesh = meshes[mi];
-                if (mesh.lod != 0 || !item.drawn(mi)) continue;
+                if (mesh.lod != 0 || !item.has(mi)) continue;
                 const MeshSurface* surface = item.surfaces && mi < item.surfaces->size() ? &(*item.surfaces)[mi] : nullptr;
                 if (surface && !surface->casts_shadows) continue;
                 bool any = false;
@@ -1045,16 +1066,18 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
 
 void ForwardRenderer::push_shadow_uniforms(SDL_GPUCommandBuffer* cmd, bool none) {
     ShadowUniforms su{};
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 5; ++i)
         for (int k = 0; k < 16; ++k) su.view_proj[i][k] = shadow_frame_.view_proj[i].m[size_t(k)];
-        su.texel[i] = shadow_frame_.texel[i];
-    }
+    for (int i = 0; i < 4; ++i) su.texel[i] = shadow_frame_.texel[i];
     const float reach = shadow_options_.distance[std::max(shadow_options_.cascades, 1) - 1];
     su.shadow[0] = float(shadow_frame_.cascades);
     su.shadow[1] = 1.0f / float(std::max(shadow_options_.size, 1));
     su.shadow[2] = reach * 0.85f, su.shadow[3] = reach;
     su.moving[0] = float(shadow_frame_.moving);
-    if (none) su.shadow[0] = 0, su.moving[0] = -1;
+    su.travelling[0] = float(shadow_frame_.travelling);
+    su.travelling[1] = shadow_frame_.travelling >= 0 ? shadow_frame_.texel[shadow_frame_.travelling] : 0;
+    su.travelling[2] = shadow_options_.travelling * 0.8f, su.travelling[3] = shadow_options_.travelling;
+    if (none) su.shadow[0] = 0, su.moving[0] = su.travelling[0] = -1;
     SDL_PushGPUFragmentUniformData(cmd, 1, &su, sizeof(su));
     const float no_mirror[2][16] = {};
     SDL_PushGPUFragmentUniformData(cmd, 2, no_mirror, sizeof(no_mirror));
@@ -1093,7 +1116,7 @@ void ForwardRenderer::draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vect
         const float least = 1.6f / float(reflection_options_.size);
         for (auto& q : queue_) q.clear();
         for (const Item& item : items) {
-            if (item.moves || !item.model || !item.model->valid()) continue;
+            if (item.moves || item.travels || !item.model || !item.model->valid()) continue;
             for (const gr::GpuModel::MeshInfo& mesh : item.model->meshes()) {
                 if (mesh.lod != 0 || !item.drawn(size_t(&mesh - item.model->meshes().data()))) continue;
                 const gr::Mat4 world = item.placement * mesh.transform;
@@ -1382,7 +1405,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
     const bool eyes_marked = into == Eyes && mark_moving_;
     const MeshSurface* glass = surface_of(*q.item, q.mesh);
     const bool mirror_glass = eyes_marked && q.item->moves && glass && glass->mirror && shown_mirror(q);
-    const bool steady = q.item->moves && (mirror_marked || (eyes_marked && (!jitter_moving_ || mirror_glass)));
+    const bool steady = (q.item->moves || (q.item->travels && mirror_marked)) && (mirror_marked || (eyes_marked && (!jitter_moving_ || mirror_glass)));
     const Views& drawn = !steady ? views : mirror_marked ? *mirror_still_ : still_;
     for (int v = 0; v < 2; ++v) {
         const int src = views.count > 1 ? v : 0;
@@ -1472,7 +1495,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.maps[0] = maps ? 1.0f : 0.0f;
         fu.maps[1] = !mirror ? 0.0f : mirror->model ? 2.0f : 1.0f;
         fu.maps[2] = float(mirror_layer);
-        fu.maps[3] = mirror_marked ? (q.item->moves ? -1.0f : 2.0f) : !eyes_marked || !q.item->moves ? 1.0f : mirror_glass && jitter_moving_ ? 0.4375f : 0.0f;
+        fu.maps[3] = mirror_marked ? (q.item->moves || q.item->travels ? -1.0f : 2.0f) : !eyes_marked || !q.item->moves ? 1.0f : mirror_glass && jitter_moving_ ? 0.4375f : 0.0f;
         fu.sun_color[3] = steady ? 0.0f : mirror_marked ? mirror_bias_ : eyes_marked ? texture_bias_ : 0.0f;
         if (own && own->fresnel_max > 0 && !cube) {
             fu.fresnel[0] = own->fresnel_c, fu.fresnel[1] = own->fresnel_exp, fu.fresnel[2] = own->fresnel_max;
@@ -1561,31 +1584,28 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
     for (int v = 0; v < 2; ++v)
         for (int k = 0; k < 16; ++k)
             vu.view_proj[v][k] = views.view_proj[v].m[size_t(k)], vu.last_view_proj[v][k] = last_views.view_proj[v].m[size_t(k)];
-    world_.clear();
     // Drawn cut out by their pictures' alpha: alpha-tested and blended materials. A blended one without a threshold
     // counts where its alpha is at least kOpaque, or its alpha (or its color times it) differs by kDetail across the texel.
     constexpr float kOpaque = 0.6f, kDetail = 0.25f;
     const auto cut_out = [](const gt3r::scene::Primitive& p) { return (p.flags & (gt3r::scene::kAlphaTest | gt3r::scene::kAlphaBlend)) != 0; };
     for (int cutout = 0; cutout < 2; ++cutout) {
         SDL_BindGPUGraphicsPipeline(pass, motion_[cutout]);
-        for (const Item& item : items) {
-            if (!item.model || !item.model->valid() || item.mirrors_only) continue;
+        for (size_t n = 0; n < items.size(); ++n) {
+            const Item& item = items[n];
+            if (!item.model || !item.model->valid() || item.mirrors_only || item.hidden) continue;
             const auto& meshes = item.model->meshes();
             const auto& textures = item.model->textures();
-            std::vector<gr::Mat4>& now = world_[item.model];
-            now.resize(meshes.size());
-            const auto last = last_world_.find(item.model);
+            const bool had = n < last_at_.size() && last_at_[n].model == item.model;
+            // A turning wheel: kept without its turn (Item::spins), which this frame's puts back.
+            const gr::Mat4 was = !had ? item.placement : item.spins ? carry * last_at_[n].at * item.spin : carry * last_at_[n].at;
             const SDL_GPUBufferBinding vbuf{item.model->vertex_buffer(), 0};
             SDL_BindGPUVertexBuffers(pass, 0, &vbuf, 1);
             const SDL_GPUBufferBinding ibuf{item.model->index_buffer(), 0};
             SDL_BindGPUIndexBuffer(pass, &ibuf, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-            // A turning wheel: kept without its turn (Item::spins), which this frame's puts back.
-            const gr::Mat4 rest = item.spins ? item.placement * gr::inverse(item.spin) : item.placement;
             for (size_t mi = 0; mi < meshes.size(); ++mi) {
                 const gr::GpuModel::MeshInfo& mesh = meshes[mi];
-                const gr::Mat4 world = item.placement * mesh.transform;
-                now[mi] = item.spins ? rest : world;
                 if (mesh.lod != 0 || !item.drawn(mi)) continue;
+                const gr::Mat4 world = item.placement * mesh.transform;
                 bool any = false;
                 for (const gt3r::scene::Primitive& p : mesh.primitives)
                     any = any || cut_out(p) == (cutout != 0);
@@ -1593,8 +1613,7 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                 const gr::Vec3 c = world.transform_point(mesh.center);
                 if (const MeshSurface* surface = surface_of(item, &mesh); surface && !surface->drawn_at(gr::length(c - centre))) continue;
                 if (planes[0].sphere_outside(c, mesh.radius) && planes[1].sphere_outside(c, mesh.radius)) continue;
-                const bool had = last != last_world_.end() && mi < last->second.size();
-                const gr::Mat4 before = !had ? world : item.spins ? carry * last->second[mi] * item.spin * mesh.transform : carry * last->second[mi];
+                const gr::Mat4 before = was * mesh.transform;
                 for (int k = 0; k < 16; ++k) vu.model[k] = world.m[size_t(k)], vu.last_model[k] = before.m[size_t(k)];
                 SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
                 // The depth's mark for temporal antialiasing (a mirror's only near the eyes, where it is told by its size).
@@ -1629,19 +1648,13 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
             }
         }
     }
-    last_world_.swap(world_);
+    last_at_.clear();
+    for (const Item& item : items) last_at_.push_back(place_of(item));
 }
 
 void ForwardRenderer::restart_motion(const std::vector<Item>& items) {
-    last_world_.clear();
-    for (const Item& item : items) {
-        if (!item.model || !item.model->valid() || item.mirrors_only) continue;
-        const auto& meshes = item.model->meshes();
-        std::vector<gr::Mat4>& now = last_world_[item.model];
-        now.resize(meshes.size());
-        const gr::Mat4 rest = item.spins ? item.placement * gr::inverse(item.spin) : item.placement;
-        for (size_t mi = 0; mi < meshes.size(); ++mi) now[mi] = item.spins ? rest : item.placement * meshes[mi].transform;
-    }
+    last_at_.clear();
+    for (const Item& item : items) last_at_.push_back(place_of(item));
 }
 
 SDL_GPURenderPass* ForwardRenderer::begin_motion_edges(SDL_GPUCommandBuffer* cmd, int w, int h, int views, SDL_GPUTextureFormat depth) {

@@ -715,6 +715,8 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
     {
         render::ShadowOptions shadows;
         if (!opt.shadows) shadows.size = 0;
+        if (opt.shadow_reach[0] > 0) std::copy(opt.shadow_reach, opt.shadow_reach + 3, shadows.distance);
+        if (opt.others_shadows >= 0) shadows.travelling = opt.others_shadows;
         // Foveation: the eye passes with the eye image's density map (multiview; not the run's picture, drawn elsewhere).
         const bool foveated = session->foveated() && views == 2 && opt.shot.empty();
         const bool space_warp_ok = views == 2 && opt.shot.empty(); // (the setting may change: Session::space_warp)

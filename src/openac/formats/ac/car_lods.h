@@ -6,6 +6,7 @@
 #include "openac/render/surface.h"
 #include "scene/model.h"
 
+#include <array>
 #include <map>
 #include <string>
 #include <string_view>
@@ -25,15 +26,23 @@ std::vector<CarLod> read_car_lods(std::string_view lods_ini);
 struct OutsideModel {
     gt3r::scene::Model model; // its textures named, their texels not read (`dress`)
     std::vector<render::MeshSurface> surfaces;
+    // With `turning`, its wheels (what is under WHEEL_LF, RF, LR, RR) apart from it, all four in one model: each one's meshes
+    // (nonzero, by mesh) and the middle it turns about. Empty when it has none of its own.
+    gt3r::scene::Model wheels;
+    std::vector<render::MeshSurface> wheel_surfaces;
+    std::array<std::vector<char>, 4> wheel_meshes;
+    std::array<std::array<float, 3>, 4> wheel_middles{};
 };
 // `level`'s model without what only the driver sees (COCKPIT_HR and STEER_HR, where their plain stand-ins COCKPIT_LR and
 // STEER_LR are there to show instead) and the broken glass, its meshes of one material joined into one. The lower levels
 // hold no pictures: `main` is the first level's, whose pictures they name. `extra`: pictures `main` need not have (a
 // skin's, by lower-case name).
-OutsideModel outside_model(const Kn5& level, const Kn5& main, const std::map<std::string, Bytes>* extra, std::vector<std::string>& notes);
+OutsideModel outside_model(const Kn5& level, const Kn5& main, const std::map<std::string, Bytes>* extra, std::vector<std::string>& notes,
+                           bool turning = false);
 
-// The meshes of one material and the same shadow and draw distances joined into one, a draw each.
-void join_meshes(const Kn5& from, gt3r::scene::Model& model, std::vector<render::MeshSurface>& surfaces);
+// The meshes of one material and the same shadow and draw distances joined into one, a draw each. `groups` (a number a node of
+// `from`): only those of one group.
+void join_meshes(const Kn5& from, gt3r::scene::Model& model, std::vector<render::MeshSurface>& surfaces, const std::vector<int>* groups = nullptr);
 
 // A car's pictures, each read once for all its levels and skins: the skin's own, else the car's.
 class CarPictures {

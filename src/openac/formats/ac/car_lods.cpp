@@ -24,8 +24,8 @@ std::vector<CarLod> read_car_lods(std::string_view lods_ini) {
     return out;
 }
 
-void join_meshes(const Kn5& from, scene::Model& model, std::vector<render::MeshSurface>& surfaces) {
-    using Key = std::tuple<u32, bool, float, float>;
+void join_meshes(const Kn5& from, scene::Model& model, std::vector<render::MeshSurface>& surfaces, const std::vector<int>* groups) {
+    using Key = std::tuple<u32, bool, float, float, int>;
     std::map<Key, size_t> joined;
     std::vector<scene::Mesh> meshes;
     std::vector<render::MeshSurface> kept;
@@ -33,7 +33,8 @@ void join_meshes(const Kn5& from, scene::Model& model, std::vector<render::MeshS
         scene::Mesh& m = model.meshes[i];
         const render::MeshSurface& s = surfaces[i];
         const u32 material = m.node >= 0 && size_t(m.node) < from.nodes.size() ? from.nodes[size_t(m.node)].material : ~0u;
-        const auto [it, first] = joined.try_emplace(Key{material, s.casts_shadows, s.lod_in, s.lod_out}, meshes.size());
+        const int group = groups && m.node >= 0 && size_t(m.node) < groups->size() ? (*groups)[size_t(m.node)] : 0;
+        const auto [it, first] = joined.try_emplace(Key{material, s.casts_shadows, s.lod_in, s.lod_out, group}, meshes.size());
         if (first || m.primitives.size() != 1 || material == ~0u) {
             if (!first) it->second = meshes.size();
             meshes.push_back(std::move(m)), kept.push_back(s);
@@ -48,7 +49,8 @@ void join_meshes(const Kn5& from, scene::Model& model, std::vector<render::MeshS
     model.meshes = std::move(meshes), surfaces = std::move(kept);
 }
 
-OutsideModel outside_model(const Kn5& level, const Kn5& main, const std::map<std::string, Bytes>* extra, std::vector<std::string>& notes) {
+OutsideModel outside_model(const Kn5& level, const Kn5& main, const std::map<std::string, Bytes>* extra, std::vector<std::string>& notes,
+                           bool turning) {
     const size_t n = level.nodes.size();
     // What is under the nodes of these names.
     const auto under = [&](auto&& named) {
@@ -71,6 +73,31 @@ OutsideModel outside_model(const Kn5& level, const Kn5& main, const std::map<std
     Kn5ModelOptions opt;
     opt.take = &take, opt.replace = extra, opt.pictures = &main, opt.texels = false;
     OutsideModel out;
+    if (turning) {
+        std::vector<int> corner(n, -1);
+        static const char* names[4] = {"WHEEL_LF", "WHEEL_RF", "WHEEL_LR", "WHEEL_RR"};
+        std::vector<bool> wheels(n, false);
+        bool any = false;
+        for (int c = 0; c < 4; ++c)
+            if (const int root = level.find(names[c]); root >= 0) {
+                const std::array<float, 16> w = level.world(root);
+                out.wheel_middles[size_t(c)] = {w[12], w[13], w[14]};
+                corner[size_t(root)] = c;
+            }
+        for (size_t i = 0; i < n; ++i) {
+            if (corner[i] < 0 && level.nodes[i].parent >= 0) corner[i] = corner[size_t(level.nodes[i].parent)];
+            if (corner[i] >= 0 && take[i]) wheels[i] = true, take[i] = false, any = true;
+        }
+        if (any) {
+            Kn5ModelOptions own = opt;
+            own.take = &wheels;
+            out.wheels = kn5_model(level, own, notes, &out.wheel_surfaces);
+            join_meshes(level, out.wheels, out.wheel_surfaces, &corner);
+            for (size_t c = 0; c < 4; ++c)
+                for (const scene::Mesh& m : out.wheels.meshes)
+                    out.wheel_meshes[c].push_back(m.node >= 0 && corner[size_t(m.node)] == int(c));
+        }
+    }
     out.model = kn5_model(level, opt, notes, &out.surfaces);
     join_meshes(level, out.model, out.surfaces);
     return out;

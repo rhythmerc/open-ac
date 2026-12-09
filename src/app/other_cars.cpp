@@ -29,12 +29,16 @@ struct OtherCars::Model {
     struct Level {
         ac::OutsideModel drawn;
         float in = 0, out = 0;
-        std::unique_ptr<gr::GpuModel> gpu;
+        std::unique_ptr<gr::GpuModel> gpu, wheels;
         gr::Vec3 lo, hi;
+        bool turning() const { return !drawn.wheel_surfaces.empty(); }
+        size_t items() const { return turning() ? 5 : 1; } // the body, then each wheel
     };
     std::vector<Level> levels;
     std::shared_ptr<const sim::CarSpec> spec; // null without data
     float lowest = 0;                         // the model's lowest point
+    // The level that casts every one's shadow: the plainest but one (the plainest is made for 200 m and more).
+    size_t caster() const { return levels.size() > 1 ? levels.size() - 2 : 0; }
 };
 
 namespace {
@@ -89,14 +93,16 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
             Model::Level l;
             l.in = levels[i].in, l.out = levels[i].out;
             if (i == 0 && with_main) {
-                l.drawn = ac::outside_model(main, main, &skins.front(), notes);
+                l.drawn = ac::outside_model(main, main, &skins.front(), notes, l.in < options.turning_to);
             } else {
                 const auto level_bytes = gt3r::read_host_file(levels[i].file);
                 if (!level_bytes) continue;
-                l.drawn = ac::outside_model(ac::Kn5::parse(*level_bytes), main, &skins.front(), notes);
+                l.drawn = ac::outside_model(ac::Kn5::parse(*level_bytes), main, &skins.front(), notes, l.in < options.turning_to);
             }
             if (l.drawn.model.meshes.empty()) continue;
-            render::bake_sky_visibility({&l.drawn.model});
+            std::vector<gt3r::scene::Model*> parts{&l.drawn.model};
+            if (l.turning()) parts.push_back(&l.drawn.wheels);
+            render::bake_sky_visibility(parts);
             const gt3r::scene::Model& m = l.drawn.model;
             l.lo = {m.bounds_min[0], m.bounds_min[1], m.bounds_min[2]}, l.hi = {m.bounds_max[0], m.bounds_max[1], m.bounds_max[2]};
             shapes.push_back(std::move(l));
@@ -111,6 +117,7 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
                 Model::Level l;
                 l.drawn = s.drawn, l.in = s.in, l.out = s.out, l.lo = s.lo, l.hi = s.hi;
                 pictures.dress(l.drawn.model, notes);
+                if (l.turning()) pictures.dress(l.drawn.wheels, notes);
                 m->levels.push_back(std::move(l));
             }
             out->models_[job.to[k]] = std::move(m); // (its own place: no other thread's)
@@ -164,13 +171,21 @@ bool OtherCars::upload(gr::GpuContext& gpu, std::vector<render::ForwardRenderer:
             for (Model::Level& l : m->levels) {
                 l.gpu = std::make_unique<gr::GpuModel>(gpu, l.drawn.model);
                 ok = l.gpu->valid() && ok;
-                l.drawn.model = gt3r::scene::Model{}; // on the GPU now
+                if (l.turning()) l.wheels = std::make_unique<gr::GpuModel>(gpu, l.drawn.wheels), ok = l.wheels->valid() && ok;
+                l.drawn.model = l.drawn.wheels = gt3r::scene::Model{}; // on the GPU now
             }
     for (Placed& p : placed_) {
         p.first_item = items.size(), p.level = -1;
-        for (const Model::Level& l : models_[p.model]->levels) {
-            items.push_back({l.gpu.get(), p.at, &l.drawn.surfaces, false, l.lo, l.hi});
-            items.back().hidden = true; // until look_from()
+        const Model& m = *models_[p.model];
+        for (size_t k = 0; k < m.levels.size(); ++k) {
+            const Model::Level& l = m.levels[k];
+            for (size_t part = 0; part < l.items(); ++part) {
+                items.push_back({part ? l.wheels.get() : l.gpu.get(), p.at, part ? &l.drawn.wheel_surfaces : &l.drawn.surfaces, false, l.lo, l.hi});
+                render::ForwardRenderer::Item& item = items.back();
+                if (part) item.shown = &l.drawn.wheel_meshes[part - 1];
+                item.travels = true, item.hidden = true; // (until look_from())
+                item.casts = k == m.caster() ? render::ForwardRenderer::Item::Casts::Always : render::ForwardRenderer::Item::Casts::Never;
+            }
         }
     }
     return ok;
@@ -178,17 +193,29 @@ bool OtherCars::upload(gr::GpuContext& gpu, std::vector<render::ForwardRenderer:
 
 std::shared_ptr<const sim::CarSpec> OtherCars::spec(size_t i) const { return models_[placed_[i].model]->spec; }
 
-void OtherCars::move(size_t i, const gr::Mat4& at, std::vector<render::ForwardRenderer::Item>& items) {
+void OtherCars::move(size_t i, const sim::CarSim& car, std::vector<render::ForwardRenderer::Item>& items) {
     Placed& p = placed_[i];
-    p.at = at;
-    for (size_t k = 0; k < models_[p.model]->levels.size(); ++k)
-        if (p.first_item + k < items.size()) items[p.first_item + k].placement = at;
+    p.at = gr::Mat4::from(car.model_matrix());
+    size_t n = p.first_item;
+    for (const Model::Level& l : models_[p.model]->levels) {
+        if (n + l.items() > items.size()) return; // (not uploaded yet)
+        items[n++].placement = p.at;
+        if (!l.turning()) continue;
+        for (size_t c = 0; c < 4; ++c) {
+            const sim::WheelState& w = car.state().wheels[c];
+            const gr::Vec3 middle{l.drawn.wheel_middles[c][0], l.drawn.wheel_middles[c][1], l.drawn.wheel_middles[c][2]};
+            render::ForwardRenderer::Item& item = items[n++];
+            item.spins = true;
+            item.spin = gr::translate(middle) * gr::rotate_x(float(w.turn)) * gr::translate(-middle);
+            item.placement = p.at * gr::translate(middle + gr::Vec3{0, float(w.travel), 0}) * gr::rotate_y(float(w.steer)) * gr::translate(-middle) * item.spin;
+        }
+    }
 }
 
 void OtherCars::release_gpu() {
     for (auto& m : models_)
         if (m)
-            for (Model::Level& l : m->levels) l.gpu.reset();
+            for (Model::Level& l : m->levels) l.gpu.reset(), l.wheels.reset();
 }
 
 void OtherCars::look_from(const gr::Vec3& eyes, std::vector<render::ForwardRenderer::Item>& items) {
@@ -201,8 +228,9 @@ void OtherCars::look_from(const gr::Vec3& eyes, std::vector<render::ForwardRende
         for (int i = level; i >= 0; --i)
             if (far < levels[size_t(i)].out) level = i;
         p.level = level;
+        size_t n = p.first_item;
         for (size_t i = 0; i < levels.size(); ++i)
-            if (p.first_item + i < items.size()) items[p.first_item + i].hidden = int(i) != level;
+            for (size_t k = 0; k < levels[i].items() && n < items.size(); ++k) items[n++].hidden = int(i) != level;
     }
 }
 

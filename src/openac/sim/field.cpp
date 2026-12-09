@@ -65,7 +65,7 @@ void Field::look(const CarState* player, double player_length) {
         seen_.push_back({player_along_, off, dot(player->velocity, line_.at(player_along_).forward), player_length, false});
     }
     // Each one's way: from where it is to the line. The nearest ahead on it is the one it keeps its distance from.
-    for (size_t i = 0; i < cars_.size(); ++i) {
+    for (size_t i = 0; i < seen_.size(); ++i) {
         const Seen& me = seen_[i];
         double gap = std::numeric_limits<double>::infinity(), speed = 0;
         for (size_t k = 0; k < seen_.size(); ++k) {
@@ -78,7 +78,8 @@ void Field::look(const CarState* player, double player_length) {
             to -= (o.length + me.length) / 2;
             if (to < gap) gap = to, speed = o.speed;
         }
-        cars_[i]->driver.behind(gap, speed);
+        if (i < cars_.size()) cars_[i]->driver.behind(gap, speed);
+        else player_gap_ = gap, player_gap_speed_ = speed;
     }
 }
 

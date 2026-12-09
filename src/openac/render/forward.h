@@ -11,7 +11,8 @@
 // - the track's (items that do not move): up to three cascades, each a square around the eyes reaching its distance
 //   (both eyes share them), placed on a grid of a quarter of that distance: a cascade is drawn again only when the eyes
 //   cross into another cell of its grid (or the sun moves), at most one in a frame, not every frame;
-// - the moving items' (the car): one more layer around them alone, drawn every frame.
+// - the moving items' (the car): one more layer around them alone, drawn every frame;
+// - the travelling items' (the other cars, Item::travels): one more around the eyes, drawn every frame one is in its reach.
 // Meshes cast shadows by MeshSurface::casts_shadows; alpha-tested ones cut out by their picture's alpha, blended ones
 // none. A mesh with draw distances (MeshSurface::lod_in, lod_out) is drawn only while its centre is that far from the
 // eyes; it casts while the eyes may see it from anywhere in the map's square.
@@ -38,7 +39,6 @@
 #include <SDL3/SDL.h>
 
 #include <cstdint>
-#include <unordered_map>
 #include <vector>
 
 namespace openac::render {
@@ -89,6 +89,7 @@ struct ShadowOptions {
     int size = 2048;                        // each cascade's map, texels a side; 0: no shadows
     int cascades = 3;                       // 1 .. 3
     float distance[3] = {12, 45, 160};      // each cascade's reach, metres around the eyes (the last: where shadows end)
+    float travelling = 50;                  // the travelling items' map's, faded out over its last fifth; 0: they cast none
 };
 
 struct ReflectionOptions {
@@ -170,7 +171,13 @@ public:
         // turn's vectors would point any way.
         bool spins = false;
         gr::Mat4 spin;
-        bool drawn(size_t mesh) const { return !hidden && (!shown || (mesh < shown->size() && (*shown)[mesh])); }
+        // A thing of the world that goes its own way (another car), not with the eyes: drawn as the world is, with its own
+        // motion and its shadow in the travelling items' map; not in the reflection map. (Not with `moves`.)
+        bool travels = false;
+        enum class Casts { AsDrawn, Always, Never };
+        Casts casts = Casts::AsDrawn; // Always: hidden too (one detail level casts for all)
+        bool has(size_t mesh) const { return !shown || (mesh < shown->size() && (*shown)[mesh]); } // (hidden or not)
+        bool drawn(size_t mesh) const { return !hidden && has(mesh); }
     };
     struct Stats {
         int meshes = 0, draws = 0, culled = 0;
@@ -311,8 +318,10 @@ private:
         gr::Vec3 right, up, l;
         float cx, cy, half, top, range;
     };
+    enum class Of { Track, Moving, Travelling };
+    static Of kind_of(const Item& item) { return item.moves ? Of::Moving : item.travels ? Of::Travelling : Of::Track; }
     void draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, int layer, const ShadowBox& box,
-                           const gr::Vec3& eye, bool moving, Stats* stats);
+                           const gr::Vec3& eye, Of of, Stats* stats);
     static const MeshSurface* surface_of(const Item& item, const gr::GpuModel::MeshInfo* mesh) {
         const size_t i = size_t(mesh - item.model->meshes().data());
         return item.surfaces && i < item.surfaces->size() ? &(*item.surfaces)[i] : nullptr;
@@ -329,8 +338,9 @@ private:
     struct ShadowFrame {
         int cascades = 0;     // the track's cascades drawn (0: none yet)
         int moving = -1;      // the moving items' layer this frame (-1: none)
-        gr::Mat4 view_proj[4];
-        float texel[4] = {};
+        int travelling = -1;  // the travelling items'
+        gr::Mat4 view_proj[5];
+        float texel[5] = {};
         bool drawn[3] = {};   // the track's cascade holds the items for cell[i]
         long long cell[3][3] = {};
         int next = 0;         // the cascade first in turn to be drawn again
@@ -413,8 +423,8 @@ private:
                              const Mirror& mirror, bool with_moving, float far, float least, const Lighting& light, Stats* stats);
     const MirrorTarget* shown_mirror(const Queued& q) const; // what a mirror mesh shows this frame (null: none)
     std::vector<Queued> queue_[3]; // by Kind
-    // draw_motion's: its pipelines (opaque, cutout) for the formats they were made for, and each mesh's world the last
-    // call (by model and mesh)
+    // draw_motion's: its pipelines (opaque, cutout) for the formats they were made for, and where each item was the last
+    // call (a turning wheel without its turn), by its place in `items`
     SDL_GPUGraphicsPipeline* motion_[2] = {};
     SDL_GPUTextureFormat motion_formats_[2] = {};
     int motion_views_ = 0;
@@ -431,7 +441,12 @@ private:
     int edge_pipeline_views_ = 0;
     SDL_GPUSampler* point_sampler_ = nullptr;
     bool motion_depth_in_w_ = false;
-    std::unordered_map<const void*, std::vector<gr::Mat4>> last_world_, world_;
+    struct Was {
+        const gr::GpuModel* model = nullptr;
+        gr::Mat4 at;
+    };
+    std::vector<Was> last_at_;
+    static Was place_of(const Item& item) { return {item.model, item.spins ? item.placement * gr::inverse(item.spin) : item.placement}; }
     bool create_motion_pipelines(SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth, int views);
     bool create_edge_pipelines();
 };
