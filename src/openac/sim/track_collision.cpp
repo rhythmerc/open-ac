@@ -17,6 +17,8 @@ std::string upper(std::string s) {
     return s;
 }
 
+constexpr double kBoxMargin = 0.002; // m: more than rounding to float takes, anywhere on a track
+
 // Möller and Trumbore: the distance along the ray, if it crosses the triangle.
 std::optional<double> ray_triangle(const V3& o, const V3& d, const V3& a, const V3& e1, const V3& e2) {
     const V3 p = cross(d, e2);
@@ -114,29 +116,75 @@ void TrackCollision::add_triangle(const V3& a, const V3& b, const V3& c, int sur
 
 void TrackCollision::build(double cell) {
     cell_ = cell;
-    grid_.clear();
+    std::vector<std::pair<long long, unsigned>> in; // each cell a triangle's box is over
     for (unsigned i = 0; i < tris_.size(); ++i) {
         const Tri& t = tris_[i];
         const V3 b = t.a + t.e1, c = t.a + t.e2;
         const long long x0 = (long long)std::floor(std::min({t.a.x, b.x, c.x}) / cell_), x1 = (long long)std::floor(std::max({t.a.x, b.x, c.x}) / cell_);
         const long long z0 = (long long)std::floor(std::min({t.a.z, b.z, c.z}) / cell_), z1 = (long long)std::floor(std::max({t.a.z, b.z, c.z}) / cell_);
         for (long long x = x0; x <= x1; ++x)
-            for (long long z = z0; z <= z1; ++z) grid_[key(x, z)].push_back(i);
+            for (long long z = z0; z <= z1; ++z) in.emplace_back(key(x, z), i);
     }
+    std::sort(in.begin(), in.end());
+    size_t cells = 0;
+    for (size_t i = 0; i < in.size(); ++i) cells += i == 0 || in[i].first != in[i - 1].first;
+    size_t size = 16;
+    while (size < 2 * cells) size *= 2;
+    cells_.assign(size, {});
+    near_.clear(), near_.reserve(in.size());
+    Cell* now = nullptr;
+    for (size_t i = 0; i < in.size(); ++i) {
+        if (i == 0 || in[i].first != in[i - 1].first) {
+            size_t at = place(in[i].first) & (size - 1);
+            while (cells_[at].count) at = (at + 1) & (size - 1);
+            now = &cells_[at];
+            now->key = in[i].first, now->first = unsigned(i);
+        }
+        ++now->count;
+        const Tri& t = tris_[in[i].second];
+        const V3 b = t.a + t.e1, c = t.a + t.e2;
+        const double p[3][3] = {{t.a.x, b.x, c.x}, {t.a.y, b.y, c.y}, {t.a.z, b.z, c.z}};
+        Near n;
+        n.tri = in[i].second;
+        for (int k = 0; k < 3; ++k)
+            n.lo[k] = float(std::min({p[k][0], p[k][1], p[k][2]}) - kBoxMargin), n.hi[k] = float(std::max({p[k][0], p[k][1], p[k][2]}) + kBoxMargin);
+        near_.push_back(n);
+    }
+}
+
+const TrackCollision::Cell* TrackCollision::cell(long long key) const {
+    if (cells_.empty()) return nullptr;
+    const size_t mask = cells_.size() - 1;
+    for (size_t at = place(key) & mask; cells_[at].count; at = (at + 1) & mask)
+        if (cells_[at].key == key) return &cells_[at];
+    return nullptr;
+}
+
+bool TrackCollision::nothing_in(const V3& from, const V3& to) const {
+    const float lo[3] = {float(from.x), float(from.y), float(from.z)}, hi[3] = {float(to.x), float(to.y), float(to.z)};
+    for (long long x = (long long)std::floor(from.x / cell_), x1 = (long long)std::floor(to.x / cell_); x <= x1; ++x)
+        for (long long z = (long long)std::floor(from.z / cell_), z1 = (long long)std::floor(to.z / cell_); z <= z1; ++z)
+            if (const Cell* c = cell(key(x, z)))
+                for (const Near *n = &near_[c->first], *end = n + c->count; n != end; ++n)
+                    if (n->meets(lo, hi)) return false;
+    return true;
 }
 
 std::optional<RayHit> TrackCollision::cast(const V3& o, const V3& d, double max) const {
     const V3 e = o + d * max;
     const long long x0 = (long long)std::floor(std::min(o.x, e.x) / cell_), x1 = (long long)std::floor(std::max(o.x, e.x) / cell_);
     const long long z0 = (long long)std::floor(std::min(o.z, e.z) / cell_), z1 = (long long)std::floor(std::max(o.z, e.z) / cell_);
+    const float lo[3] = {float(std::min(o.x, e.x)), float(std::min(o.y, e.y)), float(std::min(o.z, e.z))};
+    const float hi[3] = {float(std::max(o.x, e.x)), float(std::max(o.y, e.y)), float(std::max(o.z, e.z))};
     double best = std::numeric_limits<double>::infinity();
     const Tri* hit = nullptr;
     for (long long x = x0; x <= x1; ++x)
         for (long long z = z0; z <= z1; ++z) {
-            const auto it = grid_.find(key(x, z));
-            if (it == grid_.end()) continue;
-            for (unsigned i : it->second) {
-                const Tri& t = tris_[i];
+            const Cell* c = cell(key(x, z));
+            if (!c) continue;
+            for (const Near *n = &near_[c->first], *end = n + c->count; n != end; ++n) {
+                if (!n->meets(lo, hi)) continue;
+                const Tri& t = tris_[n->tri];
                 const auto dist = ray_triangle(o, d, t.a, t.e1, t.e2);
                 if (dist && *dist >= 0 && *dist <= max && *dist < best) best = *dist, hit = &t;
             }

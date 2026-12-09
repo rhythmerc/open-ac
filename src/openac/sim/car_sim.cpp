@@ -428,7 +428,14 @@ void CarSim::step(const Controls& c) {
         const double low = std::min(corners_[0].design.y, corners_[2].design.y);
         const double high = low - spec_.front.tyre.radius + spec_.inertia_box[1];
         s_.body_touching = false, s_.body_slide = 0;
-        for (int p = 0; p < 12; ++p) {
+        // (the rays' box along the world's axes: mostly nothing is in it)
+        const double bottom = std::min({low, high, 0.0}), top = std::max({low, high, 0.0});
+        const V3 middle = s_.position + up * ((bottom + top) / 2);
+        auto half = [&](const V3& row) { return std::fabs(row.x) * w + std::fabs(row.y) * (top - bottom) / 2 + std::fabs(row.z) * l; };
+        const V3 size{half(R.r[0]), half(R.r[1]), half(R.r[2])};
+        const bool clear = ground_.nothing_in(middle - size, middle + size);
+        if (clear) body_was_touching_ = {};
+        for (int p = 0; p < 12 && !clear; ++p) {
             const bool was = body_was_touching_[size_t(p)];
             body_was_touching_[size_t(p)] = false;
             const double x = (p & 1) ? w : -w, y = (p & 2) ? high : low;

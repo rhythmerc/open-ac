@@ -7,7 +7,6 @@
 
 #include <optional>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace openac::ac {
@@ -43,6 +42,8 @@ public:
     virtual ~Ground() = default;
     // The nearest hit along `dir` (unit) within `max`.
     virtual std::optional<RayHit> cast(const V3& origin, const V3& dir, double max) const = 0;
+    // Whether nothing at all is in a box, so that no ray in it would hit (false: perhaps).
+    virtual bool nothing_in(const V3& /*lo*/, const V3& /*hi*/) const { return false; }
     virtual const Surface& surface(int index) const = 0;
 };
 
@@ -72,6 +73,7 @@ public:
 
     // Casts take the cells under the ray's span over X and Z: meant for short rays or steep ones.
     std::optional<RayHit> cast(const V3& origin, const V3& dir, double max) const override;
+    bool nothing_in(const V3& lo, const V3& hi) const override;
     const Surface& surface(int index) const override { return surfaces_[size_t(index)]; }
     size_t triangles() const { return tris_.size(); }
     int surface_of_name(const std::string& mesh_name) const; // -1: not physical
@@ -83,9 +85,25 @@ private:
     };
     std::vector<Surface> surfaces_;
     std::vector<Tri> tris_;
+    // The grid: each cell's triangles side by side in `near_`, with the box each is in (a little larger), so that a cast looks at
+    // few triangles themselves. The cells are in an open table (a power of two long), found from their key on.
+    struct Near {
+        float lo[3], hi[3];
+        unsigned tri;
+        bool meets(const float* from, const float* to) const { // (no branch between the six: cheaper than guessing which fails)
+            return int(lo[0] <= to[0]) & int(hi[0] >= from[0]) & int(lo[1] <= to[1]) & int(hi[1] >= from[1]) & int(lo[2] <= to[2]) & int(hi[2] >= from[2]);
+        }
+    };
+    struct Cell {
+        long long key = 0;
+        unsigned first = 0, count = 0; // no triangles: an empty place in the table
+    };
     double cell_ = 4.0;
-    std::unordered_map<long long, std::vector<unsigned>> grid_;
+    std::vector<Near> near_;
+    std::vector<Cell> cells_;
     static long long key(long long cx, long long cz) { return (cx << 32) ^ (cz & 0xffffffffLL); }
+    static size_t place(long long key) { return size_t((static_cast<unsigned long long>(key) * 0x9E3779B97F4A7C15ull) >> 20); }
+    const Cell* cell(long long key) const;
 };
 
 } // namespace openac::sim
