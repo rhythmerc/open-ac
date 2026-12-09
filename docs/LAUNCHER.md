@@ -14,7 +14,11 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   first pit box or the first grid place, shown on the layout's line. A track without one of the places does not offer it.
   A second mode (races, with a grid to fill) adds the switch between them above the mode's name.
 - **The session's bar**, always below: the three choices so far, each opening its screen, and Drive.
-- **Content folder** (PC): where Assetto Corsa is installed. Found by itself in Steam's libraries; asked for when it is not.
+- **Content folder**: on a PC where Assetto Corsa is installed, found by itself in Steam's libraries and asked for when
+  it is not. On the Quest the open-ac folder in the headset's storage, chosen once in the system's folder picker
+  (android/README.md "The open-ac folder"); a folder with cars and tracks in it is used as soon as it is chosen.
+- **Reading your cars and tracks**: while the library is read, on a thread of its own (on the Quest each folder listed
+  is a call to Android's documents provider, 40 to 120 ms; the cars and tracks are read eight at a time).
 
 The choice is kept in `session.json` in the player's folder (openac/base/user_data.h) between runs.
 
@@ -39,7 +43,7 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
 - `open-ac [arguments]` with nothing to open is the launcher, and gives the arguments to every drive it starts:
   `open-ac --xr` drives in a headset.
 - A picture of a screen, for a check: `xvfb-run -a build-xr/open-ac --launcher --shot out.png --screen track`
-  (`car`, `track`, `mode`, `folder`, `starting`; `--panel` as the Quest has it; `--size 1280x800`; `--click x,y` clicks there first, to open a drop-down).
+  (`car`, `track`, `mode`, `folder`, `starting`, `reading`; `--panel` as the Quest has it; `--size 1280x800`; `--click x,y` clicks there first, to open a drop-down).
 
 ## How it is made
 

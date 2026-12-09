@@ -49,6 +49,8 @@ struct DriveOptions {
     std::string layout; // its layout (empty: the first)
     std::string car;    // a car's folder (content/cars/<name>); empty: none
     std::string skin;   // its skin (skins/<name>); empty: the first by name
+    // The install whose own files the drive reads (openac/base/game_folder.h); empty: the one the car is in.
+    std::string game;
     std::string place = "AC_START_0";
     // > 0 with a place along the AI line: the car carried along the line at this speed (km/h) instead of driven, for
     // timing a stretch of the lap as a driver sees it go by.
@@ -56,7 +58,7 @@ struct DriveOptions {
     // > 0 with a place along the AI line: the car driven along the line by itself (Drive::advance's inputs then only
     // the horn), at up to this speed (km/h) and slower where the line's bends ask, for repeatable checks.
     float follow = 0;
-    // The weather's light and sky (content/weather/<name>, beside the track's tracks folder); none found: a plain sky.
+    // The weather's light and sky (the game's content/weather/<name>); none found: a plain sky.
     std::string weather = "3_clear";
     float sun_angle = -48; // the race's time of day as race.ini's SUN_ANGLE (16 degrees an hour, 0 at 13:00): 10:00
     // Lit in linear light (render::Lighting::linear) instead of display space as AC draws.
@@ -214,7 +216,7 @@ private:
     } sound_hit_;
     Hit feel_hit_;
     sim::Controls follow_line() const; // the inputs that keep the car on line_ (along_ updated by advance)
-    std::string car_folder_;
+    std::string car_folder_, game_folder_;
     hud::SessionValues session_; // the track's, the layout's and the car's names (their folders')
     std::chrono::steady_clock::time_point sound_clock_;
     bool sound_clock_set_ = false, sound_paused_ = false;

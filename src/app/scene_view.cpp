@@ -190,7 +190,7 @@ int run_scene(const SceneOptions& options) {
     SceneOptions opt = options; // (the pause screen's settings change some of it)
     DriveOptions dopt;
     dopt.track = opt.track, dopt.layout = opt.layout, dopt.car = opt.car, dopt.skin = opt.skin, dopt.place = opt.place, dopt.glide = opt.glide;
-    dopt.follow = opt.follow;
+    dopt.follow = opt.follow, dopt.game = opt.game;
     dopt.weather = opt.weather;
     dopt.sun_angle = opt.sun_angle;
     dopt.cloud_seed = opt.cloud_seed;

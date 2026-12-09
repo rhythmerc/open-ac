@@ -70,6 +70,7 @@ const char* screen_name(LauncherView::Screen s) {
     case LauncherView::Screen::Mode: return "mode";
     case LauncherView::Screen::Folder: return "folder";
     case LauncherView::Screen::Starting: return "starting";
+    case LauncherView::Screen::Reading: return "reading";
     }
     return "";
 }
@@ -131,7 +132,7 @@ struct LauncherView::State {
     Rml::String car_query, track_query, kind = "all", brand = "all", country = "all", car_hint, track_hint;
     int time = 600, car_letters = 0, track_letters = 0; // (the names' lengths: long ones are set smaller)
     Rml::String clock;
-    Rml::String folder, folder_found, progress_line, progress_share = "0%", notice;
+    Rml::String folder, folder_name, folder_found, progress_line, progress_share = "0%", notice;
     bool folder_usable = false, v_headset = false;
     // What the lists were last made for.
     std::array<Rml::String, 3> cars_for;
@@ -186,7 +187,7 @@ bool LauncherView::State::bind() {
         {"track_picture", &track_picture}, {"track_outline", &track_outline}, {"car_id", &car_id}, {"skin_id", &skin_id},
         {"track_id", &track_id}, {"layout_id", &layout_id}, {"weather_id", &weather_id}, {"start_id", &start_id},
         {"session_line", &session_line}, {"car_query", &car_query}, {"track_query", &track_query}, {"kind", &kind}, {"brand", &brand},
-        {"country", &country}, {"car_hint", &car_hint}, {"track_hint", &track_hint}, {"clock", &clock}, {"folder", &folder},
+        {"country", &country}, {"car_hint", &car_hint}, {"track_hint", &track_hint}, {"clock", &clock}, {"folder", &folder}, {"folder_name", &folder_name},
         {"folder_found", &folder_found}, {"progress_line", &progress_line}, {"progress_share", &progress_share}, {"notice", &notice}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks);
@@ -335,7 +336,8 @@ void LauncherView::State::look_at_folder() {
     folder_for = folder;
     content = launcher::content_folder(folder);
     int n_cars = 0, n_tracks = 0;
-    launcher::count_content(content, n_cars, n_tracks);
+    if (!library.empty() && content == library.content) n_cars = int(library.cars.size()), n_tracks = int(library.tracks.size());
+    else launcher::count_content(content, n_cars, n_tracks);
     folder_usable = n_cars > 0 && n_tracks > 0;
     folder_found = folder_usable     ? "Found here: " + count_of(n_cars, "car", "cars") + ", " + count_of(n_tracks, "track", "tracks")
                    : folder.empty() ? ""
@@ -399,7 +401,10 @@ void LauncherView::leave_starting() {
 
 LauncherView::Screen LauncherView::screen() const { return s_->screen; }
 
-void LauncherView::set_folder(const std::string& path) { s_->folder = path, s_->look_at_folder(); }
+void LauncherView::set_folder(const std::string& path, const std::string& shown) {
+    s_->folder = path, s_->folder_name = shown.empty() ? path : shown;
+    s_->folder_for = "\n", s_->dirty(); // (looked at on its screen: counting the cars and tracks lists each folder)
+}
 
 void LauncherView::set_progress(const std::string& line, float share) {
     s_->progress_line = line, s_->progress_share = std::to_string(int(std::lround(std::clamp(share, 0.0f, 1.0f) * 100))) + "%";

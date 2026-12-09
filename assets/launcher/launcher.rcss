@@ -132,12 +132,15 @@ input.range sliderarrowdec, input.range sliderarrowinc { width: 0; height: 0; }
 .primary { height: 56dp; line-height: 56dp; padding: 0 32dp; border-radius: 28dp; background-color: var(--oa-accent); color: var(--oa-on-accent); font-size: 17dp; font-weight: 600; }
 .primary.off { background-color: var(--oa-track); color: var(--oa-text-2); cursor: arrow; }
 .use { display: flex; align-items: center; gap: 24dp; }
+.use .primary { flex: 0 0 auto; white-space: nowrap; }
 
 /* The drive starting. */
 #starting { flex-direction: column; justify-content: center; gap: 32dp; padding-top: 24dp; padding-bottom: 48dp; }
 .huge { font-size: 96dp; line-height: 0.95; letter-spacing: -2.9dp; margin-bottom: 14dp; }
 .huge.long { font-size: 60dp; letter-spacing: -1.8dp; }
 #starting .booth { width: 720dp; }
+#reading { flex-direction: column; justify-content: center; gap: 32dp; padding-bottom: 48dp; }
+#reading .meter { width: 480dp; }
 .wait { display: flex; align-items: center; gap: 32dp; }
 .meter { height: 10dp; margin-bottom: 10dp; border-radius: 5dp; background-color: var(--oa-track); }
 .meter-fill { height: 10dp; border-radius: 5dp; background-color: var(--oa-accent); transition: width 0.4s cubic-out; }

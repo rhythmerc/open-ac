@@ -38,7 +38,7 @@ struct Weather {
 };
 
 struct Library {
-    std::string content; // the folder holding cars/, tracks/ and weather/
+    std::string content; // the folder holding cars/ and tracks/ (and weather/, unless read_library is given another)
     std::vector<Car> cars;         // by name
     std::vector<Track> tracks;     // by name
     std::vector<Weather> weathers; // by folder
@@ -50,8 +50,9 @@ struct Library {
     std::string track_folder(const std::string& id) const { return content + "/tracks/" + id; }
 };
 
-// What `content` holds. A car's or a track's folder without a model is left out.
-Library read_library(const std::string& content);
+// What `content` holds, its weathers from `game_content`'s weather/ when that is given (the Quest's are in the app's
+// storage, its cars and tracks in the open-ac folder). A car's or a track's folder without a model is left out.
+Library read_library(const std::string& content, const std::string& game_content = "");
 // A car's skins, by folder.
 std::vector<Skin> car_skins(const std::string& car_folder);
 

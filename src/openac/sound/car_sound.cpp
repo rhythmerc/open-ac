@@ -1,5 +1,6 @@
 #include "openac/sound/car_sound.h"
 
+#include "openac/base/game_folder.h"
 #include "openac/formats/ac/ac_text.h"
 #include "openac/sim/car_spec.h"
 
@@ -26,7 +27,8 @@ std::string base_name(std::string p) {
 
 } // namespace
 
-std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer) {
+std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer, const std::string& game) {
+    const std::string game_sfx = game_folder(game, folder) + "/content/sfx";
     const std::string sfx = folder + "/sfx";
     std::string bank_path;
     for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(sfx))
@@ -42,7 +44,7 @@ std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer
         return nullptr;
     }
     auto text = gt3r::read_host_file(sfx + "/GUIDs.txt");
-    if (!text) text = gt3r::read_host_file(folder + "/../../sfx/GUIDs.txt");
+    if (!text) text = gt3r::read_host_file(game_sfx + "/GUIDs.txt");
     if (!text) {
         std::printf("no sound: no GUIDs.txt beside %s or in the game's content/sfx\n", bank_path.c_str());
         return nullptr;
@@ -89,9 +91,9 @@ std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer
     for (const Wanted& w : kEvents)
         if (const fmod::Event* event = find(car, names, prefix + w.name)) s->add(car, *event, w.name, w.kind, w.emitter, w.when);
     // The game's common bank: the surfaces under each wheel, the body's hits and scrapes on the track.
-    const std::string common = folder + "/../../sfx/common.bank";
+    const std::string common = game_sfx + "/common.bank";
     if (auto cb = fmod::read_bank(common, &error)) {
-        const auto common_text = gt3r::read_host_file(folder + "/../../sfx/GUIDs.txt");
+        const auto common_text = gt3r::read_host_file(game_sfx + "/GUIDs.txt");
         const auto common_names = common_text ? fmod::parse_guids(std::string(common_text->begin(), common_text->end()))
                                               : std::vector<std::pair<fmod::Guid, std::string>>{};
         s->sources_.push_back(source(std::move(*cb)));
@@ -123,7 +125,7 @@ std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer
     }
     // Each event through the game's mixer groups (the car's bank routes its events into the common bank's).
     for (Instance& in : s->instances_) in.group_gain = fmod::db_to_gain(s->routing_.volume_db(in.event->input));
-    if (const auto levels = gt3r::read_host_file(folder + "/../../../cfg/audio.ini")) {
+    if (const auto levels = gt3r::read_host_file(game_folder(game, folder) + "/cfg/audio.ini")) {
         const ac::AcIni ini = ac::AcIni::parse(std::string(levels->begin(), levels->end()));
         s->level_master = ini.number("LEVELS", "MASTER", 1), s->level_engine = ini.number("LEVELS", "ENGINE", 1);
         s->level_wind = ini.number("LEVELS", "WIND", 1), s->level_tyres = ini.number("LEVELS", "TYRES", 1);

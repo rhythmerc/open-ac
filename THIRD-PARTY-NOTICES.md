@@ -9,6 +9,7 @@ their own licenses, and the engine's ([engine/revisited-engine/THIRD-PARTY-NOTIC
 | [stb_image](https://github.com/nothings/stb) by Sean Barrett | public domain or MIT | PNG, JPEG and TGA pictures |
 | [Dear ImGui](https://github.com/ocornut/imgui) by Omar Cornut | MIT | the headset's settings panel |
 | [RmlUi](https://github.com/mikke89/RmlUi) by Michael R. P. Ragazzon and contributors | MIT | the HUD |
+| `DocumentTree.java` from GT3 Revisited's Android app: Copyright (c) 2026 Matthew Pulsipher and the GT3 Revisited contributors | MIT (as the engine's [LICENSE](engine/revisited-engine/LICENSE)) | the Quest's open-ac folder |
 | [FreeType](https://freetype.org) | FreeType License | the HUD's text |
 | [Archivo](https://github.com/Omnibus-Type/Archivo) by the Archivo Project Authors | SIL Open Font License 1.1 ([Archivo-OFL.txt](assets/fonts/Archivo-OFL.txt)) | the HUD's figures (instances made by tools/hud-fonts.py) |
 | [Inter](https://github.com/rsms/inter) by the Inter Project Authors | SIL Open Font License 1.1 ([Inter-OFL.txt](assets/fonts/Inter-OFL.txt)) | the HUD's text (instances made by tools/hud-fonts.py) |

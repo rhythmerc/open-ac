@@ -6,9 +6,12 @@
 #include "base/file.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <optional>
+#include <thread>
 
 namespace openac::launcher {
 
@@ -34,6 +37,8 @@ std::string lower(std::string s) {
 bool ends_with(const std::string& s, const std::string& end) {
     return s.size() >= end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0;
 }
+
+constexpr unsigned kReaders = 8; // read_library's threads
 
 bool has_model(const std::string& dir) {
     for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(dir))
@@ -147,16 +152,36 @@ std::string layout_name(const std::string& full, const std::string& track) {
     return rest.empty() ? track : rest;
 }
 
-Library read_library(const std::string& content) {
+Library read_library(const std::string& content, const std::string& game_content) {
     Library lib;
     lib.content = content;
-    for (const std::string& id : folders_in(content + "/cars"))
-        if (const std::string folder = lib.car_folder(id); has_model(folder)) lib.cars.push_back(read_car(folder, id));
-    for (const std::string& id : folders_in(content + "/tracks"))
-        if (const std::string folder = lib.track_folder(id); has_model(folder)) lib.tracks.push_back(read_track(folder, id));
+    // Side by side: on the Quest each file is a call to Android's documents provider, which answers several at once.
+    const std::vector<std::string> car_ids = folders_in(content + "/cars"), track_ids = folders_in(content + "/tracks");
+    std::vector<std::optional<Car>> cars(car_ids.size());
+    std::vector<std::optional<Track>> tracks(track_ids.size());
+    std::atomic<size_t> next{0};
+    const auto work = [&] {
+        for (size_t i; (i = next++) < car_ids.size() + track_ids.size();) {
+            if (i < car_ids.size()) {
+                if (const std::string folder = lib.car_folder(car_ids[i]); has_model(folder)) cars[i] = read_car(folder, car_ids[i]);
+            } else {
+                const size_t t = i - car_ids.size();
+                if (const std::string folder = lib.track_folder(track_ids[t]); has_model(folder)) tracks[t] = read_track(folder, track_ids[t]);
+            }
+        }
+    };
+    std::vector<std::thread> threads;
+    for (unsigned k = 1; k < kReaders; ++k) threads.emplace_back(work);
+    work();
+    for (std::thread& t : threads) t.join();
+    for (std::optional<Car>& c : cars)
+        if (c) lib.cars.push_back(std::move(*c));
+    for (std::optional<Track>& t : tracks)
+        if (t) lib.tracks.push_back(std::move(*t));
     by_name(lib.cars), by_name(lib.tracks);
-    for (const std::string& id : folders_in(content + "/weather")) {
-        const std::string text = read_text(content + "/weather/" + id + "/weather.ini");
+    const std::string weather = (game_content.empty() ? content : game_content) + "/weather";
+    for (const std::string& id : folders_in(weather)) {
+        const std::string text = read_text(weather + "/" + id + "/weather.ini");
         if (text.empty()) continue;
         const auto name = ac::AcIni::parse(text).get("LAUNCHER", "NAME");
         lib.weathers.push_back({id, name && !name->empty() ? *name : from_folder(id)});

@@ -30,6 +30,8 @@
 //   --warp-limit <texels>                                with --warp-edges, the farthest the scenery is moved past the
 //                                                        car, motion texels a frame (12; 0: any)
 //   open-ac --track <track folder> [--layout <name>] [--car <car folder>] [--place AC_PIT_3 | <metres>]
+//            [--game <install folder>]                  (--game: the install whose sounds, fonts, weathers, surfaces
+//                                                        and settings it reads; without, the car's);
 //            [--glide <km/h>]                           (--place: a place the track names, or metres along its AI line;
 //                                                  --glide: carried along that line at this speed;
 //            [--follow <km/h>]                           --follow: driven along it by itself, at up to this speed)
@@ -420,6 +422,7 @@ int main(int argc, char** argv) {
         else if (a == "--layout" && i + 1 < argc) scene.layout = argv[++i];
         else if (a == "--car" && i + 1 < argc) scene.car = argv[++i];
         else if (a == "--skin" && i + 1 < argc) scene.skin = argv[++i];
+        else if (a == "--game" && i + 1 < argc) scene.game = argv[++i];
         else if (a == "--weather" && i + 1 < argc) scene.weather = argv[++i];
         else if (a == "--time" && i + 1 < argc) {
             int hh = 0, mm = 0;
@@ -556,7 +559,7 @@ int main(int argc, char** argv) {
         openac::app::DriveOptions d;
         d.track = scene.track, d.layout = scene.layout, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide;
         d.weather = scene.weather, d.sun_angle = scene.sun_angle, d.linear_lighting = scene.linear_lighting;
-        d.cloud_seed = scene.cloud_seed;
+        d.cloud_seed = scene.cloud_seed, d.game = scene.game;
         d.max_picture = max_picture;
         // A player's drive, not a check's: the best laps are kept.
         const bool check = !shot.empty() || scene.report > 0 || scene.throttle > 0 || scene.steer != 0 || scene.steer_rate != 0 || headset.frames > 0;

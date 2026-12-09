@@ -120,7 +120,8 @@ private:
     std::string name_of_weather(const std::string& name) const;
 
     SDL_Renderer* renderer_;
-    std::string content_;
+    std::string content_;  // the cars' and tracks' folders' folder
+    std::string weather_;  // the game's weathers
     DriveOptions current_, chosen_;
     std::vector<Entry> cars_, skins_, tracks_, weathers_;
     std::string skins_of_; // the car skins_ lists

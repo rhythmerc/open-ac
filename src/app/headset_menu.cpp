@@ -1,5 +1,6 @@
 #include "headset_menu.h"
 
+#include "openac/base/game_folder.h"
 #include "openac/formats/ac/ac_text.h"
 #include "openac/formats/ac/track.h"
 
@@ -59,8 +60,9 @@ HeadsetMenu::HeadsetMenu(SDL_Renderer* renderer, const DriveOptions& current)
         if (layouts.empty()) tracks_.push_back({folder, "", name_of_track(folder, "")});
         for (const std::string& l : layouts) tracks_.push_back({folder, l, name_of_track(folder, l)});
     }
-    for (const std::string& f : folders_in(content_ + "/weather"))
-        if (gt3r::host_path_exists(content_ + "/weather/" + f + "/weather.ini")) weathers_.push_back({f, "", name_of_weather(f)});
+    weather_ = game_folder(current.game, current.track) + "/content/weather";
+    for (const std::string& f : folders_in(weather_))
+        if (gt3r::host_path_exists(weather_ + "/" + f + "/weather.ini")) weathers_.push_back({f, "", name_of_weather(f)});
     list_skins();
 
     IMGUI_CHECKVERSION();
@@ -107,7 +109,7 @@ std::string HeadsetMenu::name_of_track(const std::string& folder, const std::str
 }
 
 std::string HeadsetMenu::name_of_weather(const std::string& name) const {
-    const auto n = ac::AcIni::parse(read_text(content_ + "/weather/" + name + "/weather.ini")).get("LAUNCHER", "NAME");
+    const auto n = ac::AcIni::parse(read_text(weather_ + "/" + name + "/weather.ini")).get("LAUNCHER", "NAME");
     return n && !n->empty() ? *n : name;
 }
 

@@ -8,7 +8,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
-#include <fstream>
+#include <memory>
 
 namespace openac::ac {
 
@@ -106,7 +106,9 @@ namespace {
 // A model file walked from its start, what is not wanted passed over (the layout: kn5.cpp).
 class ModelWalk {
 public:
-    explicit ModelWalk(const std::string& path) : f_(path, std::ios::binary) {}
+    explicit ModelWalk(const std::string& path) : f_(gt3r::File::open(path)) {
+        if (!f_) throw FormatError("not there");
+    }
     std::vector<TrackPlace> places() {
         char magic[6] = {};
         read(magic, 6);
@@ -127,11 +129,11 @@ public:
 private:
     using Matrix = std::array<float, 16>;
     void read(void* to, size_t n) {
-        if (!f_.read(static_cast<char*>(to), std::streamsize(n))) throw FormatError("cut short");
+        if (n > f_->size() - std::min(at_, f_->size())) throw FormatError("cut short");
+        f_->read_at(at_, to, n);
+        at_ += n;
     }
-    void skip(u64 n) {
-        if (n > 0 && !f_.seekg(std::streamoff(n), std::ios::cur)) throw FormatError("cut short");
-    }
+    void skip(u64 n) { at_ += n; } // (past the end: the next read says so)
     u32 u32_() {
         u8 b[4];
         read(b, 4);
@@ -174,7 +176,8 @@ private:
         if (name.compare(0, 3, "AC_") == 0) out_.push_back({name, world});
         for (u32 c = 0; c < children; ++c) node(world, depth + 1);
     }
-    std::ifstream f_;
+    std::unique_ptr<gt3r::File> f_;
+    u64 at_ = 0;
     std::vector<TrackPlace> out_;
 };
 

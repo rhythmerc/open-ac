@@ -63,10 +63,10 @@ struct CarSoundState {
 class CarSound {
 public:
     // The car folder's bank (sfx/*.bank), its events found by their paths in GUIDs.txt (beside the bank, else the
-    // game's content/sfx), its sounds.ini, the game's levels (cfg/audio.ini beside content); the game's common bank
-    // (content/sfx/common.bank: surfaces, collisions) when there is one. Null, the reason printed, when the car has no
-    // bank.
-    static std::unique_ptr<CarSound> load(const std::string& car_folder, Mixer& mixer);
+    // game's content/sfx), its sounds.ini, the game's levels (cfg/audio.ini); the game's common bank
+    // (content/sfx/common.bank: surfaces, collisions) when there is one. The game is `game`, else the install the car
+    // is in (openac/base/game_folder.h). Null, the reason printed, when the car has no bank.
+    static std::unique_ptr<CarSound> load(const std::string& car_folder, Mixer& mixer, const std::string& game = "");
     ~CarSound();
 
     // The car `dt` seconds on.

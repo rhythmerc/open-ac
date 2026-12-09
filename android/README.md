@@ -1,7 +1,7 @@
 # The Meta Quest app
 
 open-ac for Meta Quest 3 (and 2, Pro, 3S), arm64: drives a car of your Assetto Corsa install on one of its tracks from
-the driver's seat (docs/DRIVING.md "In a headset"). It drives what you put in its storage. The app's icon opens the
+the driver's seat (docs/DRIVING.md "In a headset"). It drives what you put in the headset's open-ac folder. The app's icon opens the
 launcher (docs/LAUNCHER.md), a panel in the headset's home; Drive turns it immersive (OpenXR). In the drive, the left
 controller's menu button opens the pause screen (docs/PAUSE.md), whose Exit (after End session's results) goes back.
 
@@ -44,23 +44,38 @@ tools/quest.sh push ~/.local/share/Steam/steamapps/common/assettocorsa abarth500
 tools/quest.sh launcher
 ```
 
-`push` copies the car's and the track's folders, `system/data/surfaces.ini`, the weathers (`content/weather`) and the
-cloud pictures (`content/texture/clouds/cloud*C.dds`), the
-fonts the cars' readouts use (`content/fonts`), the common sound bank (`content/sfx/common.bank` and `GUIDs.txt`, which
-also names each car's events) and the sound levels (`cfg/audio.ini`) to the app's storage (by way of
-`/data/local/tmp`: adb cannot make folders in an app's storage itself),
-`/sdcard/Android/data/org.openac.app/files/assettocorsa/` (the install's own layout). Nothing else reads them, and
-they stay on the headset. The app's icon is in the headset's library (Unknown Sources). Without `args.txt`, a drive
-started without the launcher is the first car on the first track there, by name, with pictures at most 2048 pixels a side
-and a new install's settings (docs/PAUSE.md).
+`push` copies the car's and the track's folders to the open-ac folder, `/sdcard/open-ac/cars` and `tracks` in the
+headset's storage. The game's own files the drive reads beside them go to the app's storage, in the install's layout
+(`Android/data/org.openac.app/files/assettocorsa/`): `system/data/surfaces.ini`, the weathers (`content/weather`), the
+cloud pictures (`content/texture/clouds/cloud*C.dds`), the fonts the cars' readouts use (`content/fonts`), the common
+sound bank (`content/sfx/common.bank` and `GUIDs.txt`, which also names each car's events) and the sound levels
+(`cfg/audio.ini`); the drive reads them there (`--game`, src/openac/base/game_folder.h). Nothing else reads them, and
+they stay on the headset. The app's icon is
+in the headset's library (Unknown Sources). Without `args.txt`, a drive started without the launcher is the first car
+on the first track there, by name, with pictures at most 2048 pixels a side and a new install's settings
+(docs/PAUSE.md).
+
+## The open-ac folder
+
+The cars and tracks are in a folder of the headset's shared storage (its `cars/` and `tracks/`, nothing else), so that they stay when the app is uninstalled and
+reach it however they come: copied from a PC over USB (its file transfer, MTP, which needs no developer mode; or adb),
+or downloaded on the headset. Android lets an app read such a folder only through its documents provider, by an access
+the player gives once: the launcher's first screen, **Choose the folder**, opens the system's folder picker at
+`open-ac`; the folder chosen there is kept (`session.json`) and used from then on, by both activities. An access taken
+back in Android's settings, or a folder gone, brings the screen back.
+
+Native code names the folder's files by paths that start with its tree URI
+(`content://com.android.externalstorage.documents/tree/primary%3Aopen-ac/cars/abarth500/data.acd`); the
+engine's file functions (`base/file.h`, `platform/document_tree.h`) open them through `DocumentTree.java`, which finds
+each name's document (`..` included) and remembers it.
 
 `tools/quest.sh run <arguments...>` writes them, one a line, to `args.txt` in the app's storage and starts the drive,
 without the launcher:
-they are the desktop app's (src/app/main.cpp), and a path that does not start with `/` is in the app's storage. For
-example, a pass per eye and no shadows, at 90 Hz:
+they are the desktop app's (src/app/main.cpp), and a path that does not start with `/` (or `content://`) is in the
+app's storage or else in the open-ac folder. For example, a pass per eye and no shadows, at 90 Hz:
 
 ```bash
-tools/quest.sh run --xr --track assettocorsa/content/tracks/magione --car assettocorsa/content/cars/abarth500 \
+tools/quest.sh run --xr --track tracks/magione --car cars/abarth500 \
     --max-picture 2048 --views 1 --no-shadows --refresh 90
 ```
 

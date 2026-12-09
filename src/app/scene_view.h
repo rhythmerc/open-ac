@@ -18,6 +18,7 @@ struct SceneOptions {
     std::string layout; // its layout (empty: the first)
     std::string car;    // a car's folder (content/cars/<name>); empty: none
     std::string skin;   // its skin (skins/<name>); empty: the first by name
+    std::string game;   // DriveOptions::game
     std::string place = "AC_START_0";
     float glide = 0; // DriveOptions::glide
     float follow = 0; // DriveOptions::follow

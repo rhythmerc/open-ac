@@ -16,10 +16,12 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <future>
 #include <mutex>
 #include <optional>
 
@@ -59,7 +61,11 @@ std::string value_of(const std::vector<std::string>& lines, const std::string& k
     return {};
 }
 
-std::string last_name(const std::string& path) { return std::filesystem::path(path + "/").lexically_normal().parent_path().filename().string(); }
+// A folder's own name, also in the open-ac folder's paths ("content://...", which std::filesystem would change).
+std::string last_name(std::string path) {
+    while (path.size() > 1 && path.back() == '/') path.pop_back();
+    return path.substr(path.rfind('/') + 1);
+}
 
 // The drive args.txt describes, which the headset's settings panel may have changed since the launcher wrote it.
 void take_args(launcher::Session& s, const std::vector<std::string>& args) {
@@ -150,24 +156,44 @@ private:
 
 LauncherView::Screen screen_of(const std::string& name) {
     return name == "track" ? LauncherView::Screen::Track : name == "mode" ? LauncherView::Screen::Mode : name == "folder" ? LauncherView::Screen::Folder
-           : name == "starting" ? LauncherView::Screen::Starting : LauncherView::Screen::Car;
+           : name == "starting" ? LauncherView::Screen::Starting : name == "reading" ? LauncherView::Screen::Reading
+           : LauncherView::Screen::Car;
 }
 
-// The folder with the game in it: as asked, as kept, where Steam has it; the Quest's is in the app's storage.
+// The folder with the game in it: as asked, as kept, where Steam has it. The Quest's is the open-ac folder the player
+// picked (android_app.h), kept; "" before that.
 std::string game_folder(const LauncherOptions& o, const launcher::Session& kept) {
-#if defined(SDL_PLATFORM_ANDROID)
-    return user_data_folder() + "/assettocorsa";
-#endif
     if (!o.folder.empty()) return o.folder;
     if (!launcher::content_folder(kept.folder).empty()) return kept.folder;
+#if defined(SDL_PLATFORM_ANDROID)
+    return {};
+#else
     return launcher::find_install();
+#endif
+}
+
+// What the folder's screen shows of a folder: its path; on the Quest the open-ac folder's name.
+std::string shown(const std::string& folder) {
+#if defined(SDL_PLATFORM_ANDROID)
+    return folder_shown(folder);
+#else
+    return folder;
+#endif
 }
 
 launcher::Library library_in(const std::string& folder) {
     const std::string content = launcher::content_folder(folder);
     if (content.empty()) return {};
+#if defined(SDL_PLATFORM_ANDROID)
+    // Kept out of the headset's gallery: the skins' pictures are not the player's photos.
+    if (!gt3r::host_path_exists(content + "/.nomedia")) gt3r::write_host_file(content + "/.nomedia", {});
+#endif
     const Uint64 t0 = SDL_GetTicksNS();
+#if defined(SDL_PLATFORM_ANDROID)
+    launcher::Library l = launcher::read_library(content, app_game_folder() + "/content");
+#else
     launcher::Library l = launcher::read_library(content);
+#endif
     std::printf("%s: %zu cars, %zu tracks, read in %.0f ms\n", content.c_str(), l.cars.size(), l.tracks.size(), double(SDL_GetTicksNS() - t0) / 1e6);
     return l;
 }
@@ -188,7 +214,7 @@ int write_shot(const LauncherOptions& o) {
         const std::string folder = game_folder(o, s);
         auto view = LauncherView::create(r, w * kOver, h * kOver, o.headset ? 1.25f * kOver : float(kOver), o.headset, {});
         if (!view) return 1;
-        view->set_library(library_in(folder), s), view->set_folder(folder);
+        view->set_library(library_in(folder), s), view->set_folder(folder, shown(folder));
         view->show(screen_of(o.screen)), view->set_progress("Reading the track and the car", 0.6f);
         bool click = o.click_x >= 0;
         for (int still = 0; still < 3 || click;) { // until everything asked for is in
@@ -258,7 +284,13 @@ int run_launcher(const LauncherOptions& o) {
     const bool headset = false;
 #endif
     const float scale0 = std::max(SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay()), 1.0f);
-    SDL_Window* window = SDL_CreateWindow("open-ac", int(1280 * scale0), int(800 * scale0), SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    // (OpenGL ES from the start on the Quest: its renderer would make the window again)
+#if defined(SDL_PLATFORM_ANDROID)
+    const SDL_WindowFlags api = SDL_WINDOW_OPENGL;
+#else
+    const SDL_WindowFlags api = 0;
+#endif
+    SDL_Window* window = SDL_CreateWindow("open-ac", int(1280 * scale0), int(800 * scale0), SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | api);
     SDL_Renderer* r = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
     if (!r) {
         std::fprintf(stderr, "no window: %s\n", SDL_GetError());
@@ -276,7 +308,12 @@ int run_launcher(const LauncherOptions& o) {
         take_args(session, saved_args());
 #endif
         session.folder = game_folder(o, session);
-        launcher::Library library = library_in(session.folder);
+        launcher::Library library;
+        // The library is read on a thread of its own, the reading screen up meanwhile (on the Quest each file is a
+        // call to Android's documents provider). `adopt`: a folder just chosen, used when it has cars and tracks.
+        std::future<launcher::Library> reading;
+        bool adopt = false;
+        Uint64 reading_since = 0;
 
         std::unique_ptr<LauncherView> view;
         DriveProcess drive;
@@ -295,6 +332,7 @@ int run_launcher(const LauncherOptions& o) {
             DriveOptions d;
             const std::vector<std::string> args = saved_args();
             d.track = library.track_folder(s.track), d.layout = s.layout, d.car = library.car_folder(s.car), d.skin = s.skin;
+            d.game = app_game_folder();
             d.weather = s.weather, d.sun_angle = ac::sun_angle_at(float(s.time) / 60), d.place = launcher::start_place(s.start);
             d.linear_lighting = value_of(args, "--lighting") == "linear";
             if (save_args(with_drive(args, d, true))) left = true;
@@ -307,6 +345,10 @@ int run_launcher(const LauncherOptions& o) {
         };
         actions.cancel = [&] { drive.end(), view->leave_starting(); };
         actions.choose_folder = [&] {
+#if defined(SDL_PLATFORM_ANDROID)
+            pick_folder(session.folder);
+            return;
+#endif
             SDL_ShowOpenFolderDialog(
                 [](void*, const char* const* paths, int) {
                     if (!paths || !paths[0]) return; // (given up, or no dialog: the field can be typed in)
@@ -315,14 +357,14 @@ int run_launcher(const LauncherOptions& o) {
                 },
                 nullptr, window, session.folder.empty() ? nullptr : session.folder.c_str(), false);
         };
-        actions.use_folder = [&](const std::string& content) {
-            launcher::Session s = view->session();
-            s.folder = content;
-            library = library_in(content);
-            view->set_library(library, s);
-            session = view->session();
-            save_session(session);
+        const auto read_library_in = [&](const std::string& folder, bool adopting) {
+            if (reading.valid()) reading.wait();
+            reading = std::async(std::launch::async, library_in, folder);
+            adopt = adopting, reading_since = SDL_GetTicksNS();
+            if (view) view->set_progress("", 0), view->show(LauncherView::Screen::Reading);
         };
+        actions.use_folder = [&](const std::string& content) { read_library_in(content, true); };
+        if (!session.folder.empty()) read_library_in(session.folder, false);
 
         int w = 0, h = 0;
         float dp = 0;
@@ -349,8 +391,8 @@ int run_launcher(const LauncherOptions& o) {
                     std::printf("the window %dx%d, %.2f to the design's pixel, %s\n", w, h, double(dp), SDL_GetRendererName(r));
                     view = LauncherView::create(r, w * kOver, h * kOver, dp * kOver, headset, actions);
                     if (!view) break;
-                    view->set_library(library, session), view->set_folder(session.folder);
-                    if (o.screen != "car" && !library.empty()) view->show(screen_of(o.screen));
+                    view->set_library(library, session), view->set_folder(session.folder, shown(session.folder));
+                    if (reading.valid()) view->set_progress("", 0), view->show(LauncherView::Screen::Reading);
                     if (const auto why = gt3r::read_host_file(error_file())) {
                         view->set_notice(std::string(why->begin(), why->end()));
                         gt3r::host_remove(error_file());
@@ -363,7 +405,7 @@ int run_launcher(const LauncherOptions& o) {
                 continue;
             }
             // Waiting when nothing moves.
-            if (idle > 2) SDL_WaitEventTimeout(nullptr, drive.running() || view->reading() ? 15 : 100);
+            if (idle > 2) SDL_WaitEventTimeout(nullptr, drive.running() || view->reading() || reading.valid() ? 15 : 100);
             for (SDL_Event e; SDL_PollEvent(&e);) {
                 if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) quit = true;
                 if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE && view->screen() == LauncherView::Screen::Starting) actions.cancel();
@@ -372,7 +414,44 @@ int run_launcher(const LauncherOptions& o) {
             }
             {
                 std::lock_guard lock(folder_answer().m);
-                if (folder_answer().path) view->set_folder(*folder_answer().path), folder_answer().path.reset();
+                if (folder_answer().path) view->set_folder(*folder_answer().path, shown(*folder_answer().path)), folder_answer().path.reset();
+            }
+#if defined(SDL_PLATFORM_ANDROID)
+            // The picker's answer: a folder with cars and tracks in it is used straight away.
+            if (const auto pick = take_folder_pick()) {
+                idle = 0;
+                if (pick->kind == FolderPick::Picked) {
+                    std::printf("the open-ac folder: %s\n", pick->tree.c_str());
+                    view->set_folder(pick->tree, shown(pick->tree));
+                    read_library_in(pick->tree, true);
+                } else if (pick->kind == FolderPick::NotKept) {
+                    view->set_notice("open-ac cannot keep using that folder: choose one in the headset's storage.");
+                } else if (pick->kind == FolderPick::NoPicker) {
+                    view->set_notice("The headset has no folder picker.");
+                }
+            }
+#endif
+            if (reading.valid()) {
+                if (reading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+                    launcher::Library l = reading.get();
+                    idle = 0;
+                    if (!adopt) {
+                        library = std::move(l);
+                        view->set_library(library, session);
+                        if (o.screen != "car" && !library.empty()) view->show(screen_of(o.screen));
+                    } else if (!l.empty()) {
+                        launcher::Session s = view->session();
+                        s.folder = l.content, library = std::move(l);
+                        view->set_library(library, s);
+                        session = view->session();
+                        save_session(session);
+                    } else {
+                        view->show(LauncherView::Screen::Folder); // (it says what the folder lacks)
+                    }
+                } else {
+                    // How long it takes is not known: the meter comes ever closer to the end.
+                    view->set_progress("", 1 - std::exp(-float(double(SDL_GetTicksNS() - reading_since) / 1e9) / 1.5f));
+                }
             }
             if (drive.running()) {
                 int code = 0;

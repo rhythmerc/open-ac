@@ -2,9 +2,10 @@
 # The Quest app on a headset over adb (android/README.md).
 #   tools/quest.sh install                          the debug APK (android/app/build/outputs/apk/debug/app-debug.apk)
 #   tools/quest.sh push <assettocorsa> <car or track>...  cars and tracks of your install, or of elsewhere by their
-#                                                   folders (.../cars/<car>, .../tracks/<track>), to the app, and the
-#                                                   install's surfaces.ini, weathers, cloud pictures, fonts, common
-#                                                   sound bank and sound levels
+#                                                   folders (.../cars/<car>, .../tracks/<track>), to the headset's
+#                                                   open-ac folder (/sdcard/open-ac), and the install's surfaces.ini,
+#                                                   weathers, cloud pictures, fonts, common sound bank and sound
+#                                                   levels to the app's storage
 #   tools/quest.sh launcher                         opens the launcher, as the app's icon does
 #   tools/quest.sh run [arguments...]               starts a drive without the launcher: with arguments, they go to
 #                                                   args.txt; without, args.txt is removed (the first car on the
@@ -15,6 +16,8 @@ set -e
 cd "$(dirname "$0")/.."
 PKG=org.openac.app
 DIR=/sdcard/Android/data/$PKG/files
+GAME=$DIR/assettocorsa
+LIB=/sdcard/open-ac
 case "$1" in
 install)
   adb install -r android/app/build/outputs/apk/debug/app-debug.apk
@@ -36,33 +39,27 @@ push)
     set -- "$@" "$f"
     n=$((n - 1))
   done
-  # adb push cannot make folders in an app's storage: the files go to /data/local/tmp, the shell copies them in.
+  # The game's own files in the app's storage (adb push cannot make folders there: by way of /data/local/tmp, the
+  # shell copies them in); the cars and tracks in the open-ac folder, which the app reads by the access the player
+  # gives it once.
   tmp=/data/local/tmp/openac-push
   adb shell rm -rf "$tmp"
-  adb shell mkdir -p "$tmp" "$DIR/assettocorsa/content/cars" "$DIR/assettocorsa/content/tracks" \
-    "$DIR/assettocorsa/content/weather" "$DIR/assettocorsa/content/fonts" "$DIR/assettocorsa/content/sfx" \
-    "$DIR/assettocorsa/content/texture/clouds" \
-    "$DIR/assettocorsa/system/data" "$DIR/assettocorsa/cfg"
-  adb push "$ac/system/data/surfaces.ini" "$tmp/"
-  adb push "$ac/cfg/audio.ini" "$tmp/"
-  adb shell mkdir -p "$tmp/sfx"
+  adb shell mkdir -p "$tmp/sfx" "$tmp/clouds" "$GAME/content/weather" "$GAME/content/fonts" "$GAME/content/sfx" \
+    "$GAME/content/texture/clouds" "$GAME/system/data" "$GAME/cfg" "$LIB/cars" "$LIB/tracks"
+  adb push "$ac/system/data/surfaces.ini" "$ac/cfg/audio.ini" "$ac/content/fonts" "$ac/content/weather" "$tmp/"
   adb push "$ac/content/sfx/common.bank" "$ac/content/sfx/GUIDs.txt" "$tmp/sfx/"
-  adb push "$ac/content/fonts" "$tmp/"
-  adb push "$ac/content/weather" "$tmp/"
-  adb shell mkdir -p "$tmp/clouds"
   for f in "$ac"/content/texture/clouds/cloud*C.dds; do [ -f "$f" ] && adb push "$f" "$tmp/clouds/"; done
-  adb shell "cp '$tmp/surfaces.ini' '$DIR/assettocorsa/system/data/' &&
-    cp '$tmp/audio.ini' '$DIR/assettocorsa/cfg/' &&
-    cp -r '$tmp/sfx/.' '$DIR/assettocorsa/content/sfx/' &&
-    cp -r '$tmp/fonts/.' '$DIR/assettocorsa/content/fonts/' &&
-    cp -r '$tmp/weather/.' '$DIR/assettocorsa/content/weather/' &&
-    cp -r '$tmp/clouds/.' '$DIR/assettocorsa/content/texture/clouds/' && rm -rf '$tmp'"
-  for f in "$@"; do # one at a time: each is on the headset twice for a moment
-    name=$(basename "$f")
-    to=$DIR/assettocorsa/content/$(basename "$(dirname "$f")")
-    adb shell mkdir -p "$tmp"
-    adb push "$f" "$tmp/"
-    adb shell "rm -rf '$to/$name' && cp -r '$tmp/$name' '$to/' && rm -rf '$tmp'"
+  adb shell "cp '$tmp/surfaces.ini' '$GAME/system/data/' &&
+    cp '$tmp/audio.ini' '$GAME/cfg/' &&
+    cp -r '$tmp/sfx/.' '$GAME/content/sfx/' &&
+    cp -r '$tmp/fonts/.' '$GAME/content/fonts/' &&
+    cp -r '$tmp/weather/.' '$GAME/content/weather/' &&
+    cp -r '$tmp/clouds/.' '$GAME/content/texture/clouds/' && rm -rf '$tmp'"
+  adb shell touch "$LIB/.nomedia" # (the skins' pictures kept out of the headset's gallery)
+  for f in "$@"; do
+    to=$LIB/$(basename "$(dirname "$f")")
+    adb shell rm -rf "$to/$(basename "$f")"
+    adb push "$f" "$to/"
   done
   ;;
 run)
@@ -90,7 +87,7 @@ stop)
   adb shell am force-stop $PKG
   ;;
 *)
-  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
   ;;
 esac

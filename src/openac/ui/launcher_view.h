@@ -23,7 +23,7 @@ public:
         std::function<void()> choose_folder; // the system's folder dialog wanted
         std::function<void(const std::string& content)> use_folder;
     };
-    enum class Screen { Car, Track, Mode, Folder, Starting };
+    enum class Screen { Car, Track, Mode, Folder, Starting, Reading }; // Reading: the library, set_progress's meter
 
     // On `width` x `height` pixels with `dp` pixels to the design's one. `headset`: the Quest's panel. Null (logged)
     // when RmlUi cannot show it.
@@ -37,9 +37,9 @@ public:
     void show(Screen screen);
     void leave_starting(); // to the screen Drive was pressed on
     Screen screen() const;
-    // The folder's screen: the path in its field.
-    void set_folder(const std::string& path);
-    // The starting screen's line and how far along it is (0..1).
+    // The folder's screen: the path in its field; `shown`, what the headset's screen calls it ("" for the path).
+    void set_folder(const std::string& path, const std::string& shown = "");
+    // The starting screen's line and how far along it is (0..1); the reading screen's meter.
     void set_progress(const std::string& line, float share);
     // A line over the session's bar (why a drive did not start); "" for none. Gone with the next choice.
     void set_notice(const std::string& text);

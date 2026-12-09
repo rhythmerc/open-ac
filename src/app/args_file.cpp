@@ -49,13 +49,13 @@ std::vector<std::string> read_lines(const std::string& path) {
 std::string args_file() { return user_data_folder() + "/args.txt"; }
 
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
-    Lines valued = {"--track", "--layout", "--car", "--skin", "--weather", "--time", "--sun-angle", "--lighting"};
+    Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
     Lines out = without(lines, valued, {});
     auto add = [&](const char* key, const std::string& value) {
         if (!value.empty()) out.push_back(key), out.push_back(value);
     };
-    add("--track", d.track), add("--layout", d.layout), add("--car", d.car), add("--skin", d.skin), add("--weather", d.weather);
+    add("--track", d.track), add("--layout", d.layout), add("--car", d.car), add("--skin", d.skin), add("--game", d.game), add("--weather", d.weather);
     if (place) add("--place", d.place);
     char angle[32];
     std::snprintf(angle, sizeof angle, "%g", double(d.sun_angle));

@@ -7,7 +7,7 @@
 </head>
 <body data-model="launcher">
 
-<header data-if="!headset &amp;&amp; screen != 'starting'">
+<header data-if="!headset &amp;&amp; screen != 'starting' &amp;&amp; screen != 'reading'">
 	<div class="brand">open-ac</div>
 	<button class="link" data-if="screen != 'folder'" data-event-click="go('folder')">Content folder</button>
 </header>
@@ -105,8 +105,13 @@
 		<button class="primary" data-class-off="!folder_usable" data-event-click="use_folder">Use this folder</button>
 		<p>{{folder_found}}</p>
 	</div>
-	<h1 class="big" data-if="headset">No cars or tracks yet</h1>
-	<p class="lead" data-if="headset">open-ac drives the cars and tracks you already own. Copy them here from your PC: the steps are in android/README.md.</p>
+	<h1 class="big" data-if="headset">Choose the open-ac folder</h1>
+	<p class="lead" data-if="headset">open-ac drives the cars and tracks you already own, from a folder named open-ac on the headset. Choose it once.</p>
+	<div class="use" data-if="headset">
+		<button class="primary" data-event-click="choose_folder">Choose the folder</button>
+		<p data-if="folder_name != ''">{{folder_name}}: {{folder_found}}</p>
+	</div>
+	<p class="lead" data-if="headset &amp;&amp; folder_name != '' &amp;&amp; !folder_usable">Copy cars and tracks into it from your PC: the steps are in android/README.md.</p>
 </main>
 
 <main id="starting" data-if="screen == 'starting'">
@@ -118,7 +123,12 @@
 	</div>
 </main>
 
-<div class="notice" data-if="notice != '' &amp;&amp; screen != 'starting'">{{notice}}</div>
+<main id="reading" data-if="screen == 'reading'">
+	<div><h1>Reading your cars and tracks</h1><p class="lead">{{folder_name}}</p></div>
+	<div class="meter"><div class="meter-fill" data-style-width="progress_share"/></div>
+</main>
+
+<div class="notice" data-if="notice != '' &amp;&amp; screen != 'starting' &amp;&amp; screen != 'reading'">{{notice}}</div>
 
 <footer data-if="screen == 'car' || screen == 'track' || screen == 'mode'">
 	<nav><button class="station" data-for="s : stations" data-class-on="s.id == screen" data-event-click="go(s.id)"><p class="small">{{s.label}}</p><p class="value">{{s.value}}</p><p class="small">{{s.sub}}</p></button></nav>

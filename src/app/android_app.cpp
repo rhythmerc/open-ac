@@ -5,8 +5,12 @@
 #include "args_file.h"
 
 #include "openac/base/user_data.h"
+#include "openac/launcher/library.h"
+#include "openac/launcher/session.h"
 
 #include "base/file.h"
+#include "platform/android_activity.h"
+#include "platform/document_tree.h"
 
 #include <SDL3/SDL.h>
 
@@ -17,6 +21,13 @@
 #include <cstdlib>
 
 namespace openac::app {
+
+namespace {
+
+// The open-ac folder the launcher keeps (its session's folder); "" before one is picked.
+std::string library_folder() { return launcher::read_session(user_data_folder() + "/session.json").folder; }
+
+} // namespace
 
 std::vector<std::string> android_arguments(const std::vector<std::string>& given) {
     const std::string dir = user_data_folder();
@@ -44,9 +55,14 @@ std::vector<std::string> android_arguments(const std::vector<std::string>& given
             setenv(name.c_str(), value.c_str(), 1);
             args.erase(args.begin() + long(i), args.begin() + long(i) + 2);
         }
-        // A path that is not absolute is in the app's storage.
-        for (std::string& a : args)
-            if (!a.empty() && a[0] != '-' && a[0] != '/' && gt3r::host_path_exists(dir + "/" + a)) a = dir + "/" + a;
+        if (std::find(args.begin(), args.end(), "--game") == args.end()) args.insert(args.end(), {"--game", app_game_folder()});
+        // A path that is not absolute is in the app's storage, or in the open-ac folder's content ("cars/abarth500").
+        const std::string content = launcher::content_folder(library_folder());
+        for (std::string& a : args) {
+            if (a.empty() || a[0] == '-' || a[0] == '/' || gt3r::platform::is_document_tree_path(a)) continue;
+            if (gt3r::host_path_exists(dir + "/" + a)) a = dir + "/" + a;
+            else if (!content.empty() && gt3r::host_path_exists(content + "/" + a)) a = content + "/" + a;
+        }
         std::printf("arguments from %s\n", args_file().c_str());
         return args;
     }
@@ -57,14 +73,14 @@ std::vector<std::string> android_arguments(const std::vector<std::string>& given
         std::sort(names.begin(), names.end());
         return names.empty() ? std::string() : folder + "/" + names.front();
     };
-    const std::string root = dir + "/assettocorsa/content";
-    const std::string car = first(root + "/cars"), track = first(root + "/tracks");
+    const std::string root = launcher::content_folder(library_folder());
+    const std::string car = root.empty() ? "" : first(root + "/cars"), track = root.empty() ? "" : first(root + "/tracks");
     if (car.empty() || track.empty()) {
-        std::fprintf(stderr, "no car or no track under %s (android/README.md)\n", root.c_str());
+        std::fprintf(stderr, "no car or no track in the open-ac folder (%s; android/README.md)\n", library_folder().c_str());
         return {};
     }
     for (const std::string& a : saved_args()) args.push_back(a);
-    args.insert(args.end(), {"--track", track, "--car", car});
+    args.insert(args.end(), {"--track", track, "--car", car, "--game", app_game_folder()});
     return args;
 }
 
@@ -84,8 +100,54 @@ static void call_activity(const char* name) {
     env->DeleteLocalRef(activity);
 }
 
+std::string app_game_folder() { return user_data_folder() + "/assettocorsa"; }
+
 void start_drive_activity() { call_activity("startDrive"); }
 void open_launcher_activity() { call_activity("openLauncher"); }
+
+void pick_folder(const std::string& start) {
+    gt3r::platform::with_activity_method("pickFolder", "(Ljava/lang/String;)Z", [&](JNIEnv* env, jobject act, jmethodID m) {
+        jstring s = env->NewStringUTF(start.c_str());
+        const bool ok = env->CallBooleanMethod(act, m, s);
+        env->DeleteLocalRef(s);
+        return ok;
+    });
+}
+
+std::optional<FolderPick> take_folder_pick() {
+    const std::string a = gt3r::platform::with_activity_method(
+        "takeFolderPick", "()Ljava/lang/String;", [](JNIEnv* env, jobject act, jmethodID m) {
+            return gt3r::platform::take_java_string(env, static_cast<jstring>(env->CallObjectMethod(act, m)));
+        });
+    if (a.empty()) return std::nullopt;
+    switch (a[0]) {
+    case 'T': return FolderPick{FolderPick::Picked, a.substr(1)};
+    case 'C': return FolderPick{FolderPick::GivenUp, {}};
+    case 'K': return FolderPick{FolderPick::NotKept, {}};
+    default: return FolderPick{FolderPick::NoPicker, {}};
+    }
+}
+
+std::string folder_shown(const std::string& folder) {
+    const std::string tree = gt3r::platform::document_tree_of(folder);
+    if (tree.empty()) return folder;
+    // The tree's document id, percent-encoded after "/tree/": "primary:open-ac", "1234-ABCD:Games/open-ac".
+    std::string id;
+    const std::string encoded = tree.substr(tree.find("/tree/") + 6);
+    for (size_t i = 0; i < encoded.size(); ++i) {
+        if (encoded[i] == '%' && i + 2 < encoded.size()) {
+            id += char(std::strtol(encoded.substr(i + 1, 2).c_str(), nullptr, 16));
+            i += 2;
+        } else {
+            id += encoded[i];
+        }
+    }
+    std::string where = id.substr(id.find(':') + 1) + folder.substr(tree.size()); // "open-ac", "Games/open-ac/content"
+    while (where.size() > 1 && where.back() == '/') where.pop_back();
+    if (where.empty()) return gt3r::platform::document_tree_name(tree);
+    const size_t slash = where.rfind('/');
+    return slash == std::string::npos ? where : where.substr(slash + 1) + " in " + where.substr(0, slash);
+}
 
 } // namespace openac::app
 

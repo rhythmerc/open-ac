@@ -2,6 +2,8 @@
 
 #include "openac/sound/car_sound.h"
 
+#include "openac/base/game_folder.h"
+
 #include "openac/formats/ac/ac_text.h"
 #include "openac/formats/ac/instruments.h"
 #include "openac/formats/ac/kn5.h"
@@ -25,7 +27,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <filesystem>
 #include <future>
 #include <map>
 #include <cstdlib>
@@ -399,7 +400,7 @@ bool Drive::start_sound() {
 bool Drive::start_sound_offline() {
     if (!sim_ || car_folder_.empty()) return false;
     if (!mixer_) mixer_ = std::make_unique<sound::Mixer>(48000);
-    if (!sound_) sound_ = sound::CarSound::load(car_folder_, *mixer_);
+    if (!sound_) sound_ = sound::CarSound::load(car_folder_, *mixer_, game_folder_);
     return sound_ != nullptr;
 }
 
@@ -538,11 +539,11 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
         std::printf("track %s%s%s: %zu models\n", base_name(opt.track).c_str(), layout->layout.empty() ? "" : " / ",
                     layout->layout.c_str(), layout->models.size());
     }
-    // The surfaces: the game's own (system/data/surfaces.ini, three folders above a track's), then the track's.
+    // The surfaces: the game's own (system/data/surfaces.ini), then the track's.
     std::vector<sim::Surface> surfaces;
     std::vector<std::future<std::unique_ptr<Loaded>>> jobs;
     if (layout) {
-        for (const std::string& f : {opt.track + "/../../../system/data/surfaces.ini", layout->data_dir() + "/surfaces.ini"})
+        for (const std::string& f : {game_folder(opt.game, opt.track) + "/system/data/surfaces.ini", layout->data_dir() + "/surfaces.ini"})
             if (const auto text = gt3r::read_host_file(f)) sim::read_surfaces(std::string(text->begin(), text->end()), surfaces);
         std::printf("%zu surfaces\n", surfaces.size());
         for (const ac::TrackLayout::Model& m : layout->models)
@@ -572,7 +573,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
             // The readouts' fonts: content/fonts/<FONT>.txt and its picture, beside the cars' folder; the UI's own font for
             // one the game does not have.
             gauges.fonts[""] = ac::readout_font_from_ttf(gt3r::ByteSpan(gt3r::font_data::kBody, gt3r::font_data::kBody_size));
-            const std::string fonts = (std::filesystem::path(opt.car) / ".." / ".." / "fonts").lexically_normal().string();
+            const std::string fonts = game_folder(opt.game, opt.car) + "/content/fonts";
             for (const ac::Instrument& in : gauges.instruments) {
                 if (in.layouts.empty() || in.font.empty() || gauges.fonts.count(in.font)) continue;
                 std::string lower = in.font;
@@ -714,7 +715,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
                 sim::CarSpec spec = sim::read_car_spec(*files, base_name(opt.car));
                 for (const std::string& n : spec.notes) std::printf("note: physics: %s\n", n.c_str());
                 d->sim_ = std::make_unique<sim::CarSim>(std::move(spec), *d->ground_);
-                d->car_folder_ = opt.car;
+                d->car_folder_ = opt.car, d->game_folder_ = game_folder(opt.game, opt.car);
             }
         } else {
             std::printf("note: %s has no data.acd or data folder: the car stands still\n", opt.car.c_str());
@@ -773,9 +774,9 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     } else if (!d->track_.empty()) {
         std::printf("no grid spot or pit box: the car at the origin\n");
     }
-    // The mirrors' view: the game's settings (system/cfg/assetto_corsa.ini [MIRRORS], three folders above a car's).
+    // The mirrors' view: the game's settings (system/cfg/assetto_corsa.ini [MIRRORS]).
     if (!opt.car.empty())
-        if (const auto text = gt3r::read_host_file(opt.car + "/../../../system/cfg/assetto_corsa.ini")) {
+        if (const auto text = gt3r::read_host_file(game_folder(opt.game, opt.car) + "/system/cfg/assetto_corsa.ini")) {
             const ac::AcIni ini = ac::AcIni::parse(std::string(text->begin(), text->end()));
             d->mirror_.fov = ini.number("MIRRORS", "FOV", d->mirror_.fov);
             d->mirror_.far = ini.number("MIRRORS", "FAR_PLANE", d->mirror_.far);
@@ -791,9 +792,8 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
         d->light_.sun = {sun[0], sun[1], sun[2]};
     }
     if (!opt.weather.empty() && !opt.track.empty()) {
-        std::filesystem::path track = std::filesystem::path(opt.track).lexically_normal();
-        if (track.filename().empty()) track = track.parent_path();
-        const std::string folder = (track.parent_path().parent_path() / "weather" / opt.weather).string();
+        const std::string content = game_folder(opt.game, opt.track) + "/content";
+        const std::string folder = content + "/weather/" + opt.weather;
         if (const auto w = ac::read_weather(folder)) {
             const float elevation = std::asin(std::clamp(gr::normalize(d->light_.sun).y, -1.0f, 1.0f)) * 57.2957795f;
             const ac::WeatherLight l = ac::weather_light(*w, elevation);
@@ -805,7 +805,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
             lt.fog_blend = l.fog_blend, lt.fog_distance = l.fog_distance;
             lt.sky.cloud_cover = w->clouds.cover, lt.sky.cloud_cutoff = w->clouds.cutoff, lt.sky.cloud_color = w->clouds.color;
             if (w->clouds.number > 0 && w->clouds.cover > 0)
-                d->clouds_ = load_clouds(*w, (track.parent_path().parent_path() / "texture" / "clouds").string(),
+                d->clouds_ = load_clouds(*w, content + "/texture/clouds",
                                          opt.cloud_seed ? opt.cloud_seed : unsigned(SDL_GetTicksNS() ^ (SDL_GetTicksNS() >> 32)) | 1u);
             std::printf("weather %s, the sun %.0f degrees up, %zu clouds\n", opt.weather.c_str(), double(elevation),
                         d->clouds_.quads.size());

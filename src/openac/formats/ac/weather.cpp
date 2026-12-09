@@ -2,22 +2,20 @@
 
 #include "openac/formats/ac/ac_text.h"
 
+#include "base/file.h"
+
 #include <algorithm>
 #include <cmath>
-#include <fstream>
 #include <random>
-#include <sstream>
 
 namespace openac::ac {
 
 namespace {
 
 std::optional<std::string> read_file(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f) return std::nullopt;
-    std::ostringstream s;
-    s << f.rdbuf();
-    return s.str();
+    const auto b = gt3r::read_host_file(path);
+    if (!b) return std::nullopt;
+    return std::string(b->begin(), b->end());
 }
 
 // "r,g,b,strength" (some files end a value with spaces or a tab).
