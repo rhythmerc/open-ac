@@ -6,6 +6,7 @@
 #include "openac/formats/ac/ac_text.h"
 #include "openac/formats/ac/acd.h"
 #include "openac/formats/ac/car_lods.h"
+#include "openac/formats/ac/driver.h"
 #include "openac/formats/ac/kn5.h"
 #include "base/file.h"
 #include "openac/formats/ac/instruments.h"
@@ -726,4 +727,53 @@ TEST(ac_car_hull) {
     r = sim::car_reach(spec);
     CHECK(std::fabs(r.side - 1.1) < 1e-4 && std::fabs(r.front - 2.3) < 1e-4 && std::fabs(r.back - 2.1) < 1e-4); // the model's, moved as it is
     for (const auto& p : spec.hull) CHECK(p[1] < 0.91f && p[1] > -0.51f);
+}
+
+// The driver's pose: a .knh tree by name, a .ksanim's frame (a matrix, or a rotation, place and scale), and a model's bones
+// given it.
+TEST(ac_driver_pose) {
+    const auto matrix = [](Out& o, float x, float y, float z) {
+        const float m[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1};
+        for (const float f : m) o.f32(f);
+    };
+    Out knh;
+    knh.str("SCENE_ROOT"), matrix(knh, 0, 0, 0), knh.u32_(2);
+    knh.str("DRIVER:RIG_Center"), matrix(knh, 0.3f, 0.2f, -0.1f), knh.u32_(1);
+    knh.str("DRIVER:RIG_Head"), matrix(knh, 0, 0.5f, 0), knh.u32_(0);
+    knh.str("DRIVER:RIG_Center"), matrix(knh, 9, 9, 9), knh.u32_(0); // (a second of the name: the first is kept)
+    const auto pose = ac::parse_knh(knh.b);
+    CHECK(pose.size() == 3 && pose.at("DRIVER:RIG_Center")[12] == 0.3f && pose.at("DRIVER:RIG_Head")[13] == 0.5f);
+    knh.b.pop_back();
+    bool cut = false;
+    try {
+        ac::parse_knh(knh.b);
+    } catch (const FormatError&) {
+        cut = true;
+    }
+    CHECK(cut);
+
+    // Version 2: three frames of a quarter turn about y, the place moving along x; the middle one taken.
+    Out anim;
+    anim.u32_(2), anim.u32_(1), anim.str("DRIVER:RIG_Center"), anim.u32_(3);
+    const float s = std::sqrt(0.5f);
+    for (int f = 0; f < 3; ++f)
+        for (const float v : {0.0f, s, 0.0f, s, float(f), 0.0f, 0.0f, 1.0f, 1.0f, 2.0f}) anim.f32(v);
+    const auto mid = ac::ksanim_frame(anim.b, 0.5).at("DRIVER:RIG_Center");
+    // A point along +z turned a quarter about +y goes to +x (row vectors: the point times the matrix), scaled by z's 2 first.
+    CHECK(std::fabs(mid[8] - 2) < 1e-5 && std::fabs(mid[10]) < 1e-5 && std::fabs(mid[0]) < 1e-5 && std::fabs(mid[2] + 1) < 1e-5);
+    CHECK(mid[12] == 1 && std::fabs(mid[10]) < 1e-5 && std::fabs(mid[5] - 1) < 1e-5);
+    CHECK(ac::ksanim_frame(anim.b, 0).at("DRIVER:RIG_Center")[12] == 0 && ac::ksanim_frame(anim.b, 1).at("DRIVER:RIG_Center")[12] == 2);
+    Out v1;
+    v1.u32_(1), v1.u32_(1), v1.str("DRIVER:RIG_Head"), v1.u32_(1), matrix(v1, 4, 5, 6);
+    CHECK(ac::ksanim_frame(v1.b, 0.5).at("DRIVER:RIG_Head")[14] == 6);
+
+    // A model's transform of the name posed; its mesh of the same name left as it is.
+    ac::Kn5 m;
+    m.nodes.resize(2);
+    m.nodes[0].name = "DRIVER:RIG_Center";
+    m.nodes[1].name = "DRIVER:RIG_Center", m.nodes[1].kind = ac::Kn5::Node::Mesh, m.nodes[1].parent = 0;
+    m.textures.push_back({"suit.dds", Bytes(100, 1)});
+    const ac::Kn5 posed = ac::posed_driver(m, pose);
+    CHECK(posed.nodes[0].matrix[12] == 0.3f && posed.nodes[1].matrix[12] == 0);
+    CHECK(posed.textures.size() == 1 && posed.textures[0].name == "suit.dds" && posed.textures[0].data.empty());
 }

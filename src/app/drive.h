@@ -80,6 +80,7 @@ struct DriveOptions {
     std::vector<OtherCar> opponents;
     OtherCarsOptions other_cars;
     unsigned race_seed = 0; // who drives the other cars (sim::Field::reset); 0: anyone
+    int heard = 4;          // the other cars heard at once, the nearest (within 150 m); 0: none
     int field_threads = -1; // that move the other cars, beside the one that draws; -1: chosen from the processor
     int max_picture = 4096; // pictures larger than this are halved until they fit
 };
@@ -262,6 +263,7 @@ private:
     struct SoundHit {
         double speed = 0, angle = 0;
         sim::V3 point;
+        bool car = false; // another car's
     } sound_hit_;
     Hit feel_hit_;
     std::string car_folder_, game_folder_;
@@ -272,6 +274,9 @@ private:
     std::unique_ptr<sound::Mixer> mixer_;
     std::unique_ptr<sound::AudioOutput> output_;
     std::unique_ptr<sound::CarSound> sound_;
+    std::vector<std::unique_ptr<sound::CarSound>> field_sounds_; // the other cars' (null: none), after the mixer they play on
+    std::vector<char> field_heard_;                              // each one heard at the last update_sound
+    size_t heard_ = 4;                                           // DriveOptions::heard
 };
 
 } // namespace openac::app

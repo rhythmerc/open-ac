@@ -111,3 +111,18 @@ TEST(contact_on_top) {
     CHECK(r.deepest < 0.1 && pb.low > pa.high - 0.1);                                      // it lies there
     CHECK(pa.low > 0 && a.state().position.y < 0.56 && b.state().rotation.matrix().column(1).y > 0.97); // on its springs
 }
+
+// A touch by another car is told from the ground's (the sound plays another car's hit and scrape for it).
+TEST(contact_told_from_the_ground) {
+    const FlatGround ground;
+    CarSim a(small_car(), ground);
+    a.place({0, 0, 0}, {0, 0, 1});
+    a.step(rolling());
+    CHECK(!a.state().body_touching && !a.state().car_touching);
+    a.touched({0.8, 0.5, 1}, {1, 0, 0}, 3, 2, true);
+    const CarState& s = a.state();
+    CHECK(s.car_touching && s.body_touching && !s.ground_touching && s.impact_by_car);
+    CHECK(std::fabs(s.car_slide - 2) < 1e-9 && std::fabs(s.impact - 3) < 1e-9 && std::fabs(s.car_point.x - 0.8) < 1e-9);
+    a.step(rolling()); // a step on: no longer touching, the hit kept until it is taken
+    CHECK(!a.state().car_touching && a.state().impact_by_car && a.state().impact > 0);
+}

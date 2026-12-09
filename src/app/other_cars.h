@@ -7,10 +7,12 @@
 #include "openac/sim/track_collision.h"
 
 #include "render/math3d.h"
+#include "scene/model.h"
 
 #include <SDL3/SDL_platform_defines.h>
 
 #include <array>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -34,7 +36,8 @@ struct OtherCarsOptions {
     static constexpr bool kLight = false;
 #endif
     int nearest_level = kLight ? 1 : 0;        // the most detailed level drawn (0: the car's main model; 1: the next, from any nearer too)
-    float turning_to = 45;                     // m: the levels shown nearer than this have wheels that turn and steer
+    float turning_to = 45;                     // m: the levels shown nearer than this have wheels that turn and steer, and
+                                               // a driver at the wheel
     int max_picture = kLight ? 1024 : 2048;    // pictures larger than this are halved until they fit
 };
 
@@ -53,6 +56,7 @@ public:
     // `car` is from now on, its wheels too.
     size_t size() const { return placed_.size(); }
     std::shared_ptr<const sim::CarSpec> spec(size_t i) const;
+    const std::string& folder(size_t i) const; // its car's folder
     const sim::V3& ground_place(size_t i) const { return placed_[i].ground; }
     const sim::V3& facing(size_t i) const { return placed_[i].forward; }
     void move(size_t i, const sim::CarSim& car, std::vector<render::ForwardRenderer::Item>& items);
@@ -64,12 +68,25 @@ public:
 private:
     OtherCars() = default;
     struct Model; // a car in a skin
+    // A driver model (content/driver/<name>.kn5), posed in each car that has it: one model of all of them, the pictures
+    // once, each car shown its own.
+    struct Driver {
+        std::vector<gt3r::scene::Model> copies; // each car's, as it sits there (its pictures named, not read)
+        std::vector<std::vector<render::MeshSurface>> copy_surfaces;
+        gt3r::scene::Model model;
+        std::vector<render::MeshSurface> surfaces;
+        std::vector<std::vector<char>> shown; // each copy's meshes in `model`
+        std::unique_ptr<gt3r::render::GpuModel> gpu;
+        gt3r::render::Vec3 lo{1, 1, 1}, hi{0, 0, 0};
+    };
+    std::map<std::string, Driver> drivers_;
     struct Placed {
         size_t model = 0;
         gt3r::render::Mat4 at;
         sim::V3 ground, forward;
         size_t first_item = 0;
-        int level = -1; // shown
+        int level = -1;       // shown
+        int driver_item = -1; // its driver's, -1 none
     };
     std::vector<std::unique_ptr<Model>> models_;
     std::vector<int> model_of_; // each car asked for: its model, -1 none

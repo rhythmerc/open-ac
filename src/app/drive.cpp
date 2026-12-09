@@ -370,11 +370,26 @@ bool Drive::start_sound_offline() {
     if (!sim_ || car_folder_.empty()) return false;
     if (!mixer_) mixer_ = std::make_unique<sound::Mixer>(48000);
     if (!sound_) sound_ = sound::CarSound::load(car_folder_, *mixer_, game_folder_);
+    // The other cars': each kind's read once, its recordings shared by every car of it.
+    if (sound_ && field_ && others_ && field_sounds_.empty()) {
+        const Uint64 t0 = SDL_GetTicksNS();
+        std::map<std::string, std::unique_ptr<sound::CarSound>> kinds;
+        for (size_t i = 0; i < field_cars_.size(); ++i) {
+            const std::string& folder = others_->folder(field_cars_[i]);
+            auto it = kinds.find(folder);
+            if (it == kinds.end()) it = kinds.emplace(folder, sound::CarSound::load(folder, *mixer_, game_folder_, true)).first;
+            field_sounds_.push_back(it->second ? it->second->copy() : nullptr);
+        }
+        field_heard_.assign(field_sounds_.size(), 0);
+        std::printf("sound of other cars: %zu kinds read in %.1f s\n", kinds.size(), double(SDL_GetTicksNS() - t0) * 1e-9);
+    }
     return sound_ != nullptr;
 }
 
 void Drive::trace_sound(std::FILE* f) {
     if (sound_) sound_->trace = f;
+    for (auto& s : field_sounds_)
+        if (s) s->trace = f; // (their events by the same names)
 }
 
 std::string Drive::sound_report() const { return sound_ ? sound_->report() : std::string(); }
@@ -393,33 +408,33 @@ void Drive::pause_sound(bool paused) {
 
 void Drive::stop_sound() {
     if (sound_) std::printf("sound: started %s\n", sound_->report().c_str());
+    field_sounds_.clear(), field_heard_.clear();
     sound_.reset();
     output_.reset(), sound_paused_ = false;
 }
 
-void Drive::update_sound(const sound::Listener& listener, bool inside, double given_dt) {
-    if (!sound_ || !sim_ || sound_paused_) return;
-    const sim::CarState& s = sim_->state();
+namespace {
+
+// A car's state as its sounds take it: its pedals, the way it faces, and the ground's surfaces under it (none: no surface
+// sounds).
+sound::CarSoundState sound_state(const sim::CarSim& sim, double throttle, double brake, const gr::Vec3& forward, const sim::TrackCollision* ground) {
+    const sim::CarState& s = sim.state();
     auto v = [](const sim::V3& p) { return gr::Vec3{float(p.x), float(p.y), float(p.z)}; };
-    // Real time since the last call (the sound runs at the listener's pace, whatever the physics did).
-    const auto now = std::chrono::steady_clock::now();
-    const double dt = given_dt >= 0 ? given_dt : sound_clock_set_ ? std::chrono::duration<double>(now - sound_clock_).count() : 0.0;
-    sound_clock_ = now, sound_clock_set_ = true;
     sound::CarSoundState st;
     st.rpm = s.rpm();
-    st.throttle = throttle_, st.brake = brake_, st.horn = horn_;
+    st.throttle = throttle, st.brake = brake;
     st.gear = s.gear, st.boost = s.boost;
-    st.speed_kmh = sim_->speed() * 3.6;
+    st.speed_kmh = sim.speed() * 3.6;
     st.velocity = v(s.velocity);
     // The driven wheels' rims: the faster axle's (either may be the driven one).
-    const sim::CarSpec& spec = sim_->spec();
+    const sim::CarSpec& spec = sim.spec();
     const double front = (std::fabs(s.wheels[0].omega) + std::fabs(s.wheels[1].omega)) / 2 * spec.front.tyre.radius;
     const double rear = (std::fabs(s.wheels[2].omega) + std::fabs(s.wheels[3].omega)) / 2 * spec.rear.tyre.radius;
     st.drivetrain_kmh = std::max(front, rear) * 3.6;
     st.center = v(s.position);
     st.front_axle = (v(s.wheels[0].hub) + v(s.wheels[1].hub)) * 0.5f;
     st.rear_axle = (v(s.wheels[2].hub) + v(s.wheels[3].hub)) * 0.5f;
-    st.forward = gr::normalize(car_at_.transform_point({0, 0, 1}) - car_at_.transform_point({0, 0, 0}));
+    st.forward = forward;
     st.limiter_rpm = spec.limiter_rpm;
     // Each wheel: its share of the car's weight at rest from the weight's split between the axles.
     const double weight = spec.mass * 9.81;
@@ -433,14 +448,53 @@ void Drive::update_sound(const sound::Listener& listener, bool inside, double gi
         o.slip_ratio = w.slip_ratio, o.slip_angle = w.slip_angle * 180 / kPi;
         o.peak_angle = axle.tyre.friction_limit_angle;
         o.rolling_kmh = std::fabs(w.omega) * axle.tyre.radius * 3.6;
-        o.surface = ground_ && w.contact && w.surface >= 0 ? ground_->surface(w.surface).sound : std::string();
+        o.surface = ground && w.contact && w.surface >= 0 ? ground->surface(w.surface).sound : std::string();
         st.suspension_speed = std::max(st.suspension_speed, std::fabs(w.travel_speed));
     }
-    st.body_touching = s.body_touching, st.body_point = v(s.body_point), st.body_slide_kmh = s.body_slide * 3.6;
+    st.body_touching = s.ground_touching, st.body_point = v(s.body_point), st.body_slide_kmh = s.body_slide * 3.6;
+    st.car_touching = s.car_touching, st.car_point = v(s.car_point), st.car_slide_kmh = s.car_slide * 3.6;
+    return st;
+}
+
+} // namespace
+
+void Drive::update_sound(const sound::Listener& listener, bool inside, double given_dt) {
+    if (!sound_ || !sim_ || sound_paused_) return;
+    // Real time since the last call (the sound runs at the listener's pace, whatever the physics did).
+    const auto now = std::chrono::steady_clock::now();
+    const double dt = given_dt >= 0 ? given_dt : sound_clock_set_ ? std::chrono::duration<double>(now - sound_clock_).count() : 0.0;
+    sound_clock_ = now, sound_clock_set_ = true;
+    auto v = [](const sim::V3& p) { return gr::Vec3{float(p.x), float(p.y), float(p.z)}; };
+    sound::CarSoundState st = sound_state(*sim_, throttle_, brake_, gr::normalize(car_at_.transform_point({0, 0, 1}) - car_at_.transform_point({0, 0, 0})),
+                                          ground_.get());
+    st.horn = horn_;
     st.impact_kmh = sound_hit_.speed * 3.6, st.impact_angle = sound_hit_.angle, st.impact_point = v(sound_hit_.point);
+    st.impact_by_car = sound_hit_.car;
     sound_hit_ = {};
     st.inside = inside;
     sound_->update(st, listener, std::min(dt, 0.25));
+    // The other cars: the nearest few within reach heard, from outside each.
+    if (!field_ || field_sounds_.empty()) return;
+    constexpr float kReach = 150; // m
+    std::vector<std::pair<float, size_t>> near;
+    for (size_t i = 0; i < field_sounds_.size() && i < field_->size(); ++i)
+        if (field_sounds_[i])
+            if (const float d = gr::length(v(field_->car(i).state().position) - listener.position); d < kReach) near.push_back({d, i});
+    std::sort(near.begin(), near.end());
+    near.resize(std::min(near.size(), heard_));
+    for (size_t i = 0; i < field_sounds_.size(); ++i) {
+        if (!field_sounds_[i]) continue;
+        const bool heard = std::any_of(near.begin(), near.end(), [&](const auto& n) { return n.second == i; });
+        if (!heard) {
+            if (field_heard_[i]) field_sounds_[i]->silence(), field_heard_[i] = 0;
+            continue;
+        }
+        const sim::CarSim& car = field_->car(i);
+        const gr::Mat4 at = gr::Mat4::from(car.model_matrix());
+        const sim::Controls& c = field_->driver(i).controls();
+        sound::CarSoundState o = sound_state(car, c.throttle, c.brake, gr::normalize(at.transform_point({0, 0, 1}) - at.transform_point({0, 0, 0})), nullptr);
+        field_sounds_[i]->update(o, listener, std::min(dt, 0.25)), field_heard_[i] = 1;
+    }
 }
 
 namespace {
@@ -769,6 +823,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     if (d->others_ && d->racing_line_ && d->ground_ && opt.glide <= 0) {
         const Uint64 t0 = SDL_GetTicksNS();
         const int threads = opt.field_threads >= 0 ? opt.field_threads : std::clamp(int(std::thread::hardware_concurrency()) / 2 - 1, 0, 3);
+        d->heard_ = size_t(std::max(opt.heard, 0));
         d->race_seed_ = opt.race_seed ? opt.race_seed : unsigned(std::chrono::system_clock::now().time_since_epoch() / std::chrono::milliseconds(1)) % 1000000 + 1;
         d->field_ = std::make_unique<sim::Field>(*d->racing_line_, *d->ground_, threads);
         for (size_t i = 0; i < d->others_->size(); ++i)
@@ -976,7 +1031,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
             timer_->step(s.time, s.position.x, s.position.z, off);
         }
         if (const sim::CarState& s = sim_->state(); s.impact > 0) {
-            if (s.impact > sound_hit_.speed) sound_hit_ = {s.impact, s.impact_angle, s.impact_point};
+            if (s.impact > sound_hit_.speed) sound_hit_ = {s.impact, s.impact_angle, s.impact_point, s.impact_by_car};
             if (keep_steps_ && s.impact > feel_hit_.speed) feel_hit_ = {s.impact, side_of(s.impact_point)};
             sim_->clear_impact();
         }

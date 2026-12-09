@@ -27,7 +27,7 @@ std::string base_name(std::string p) {
 
 } // namespace
 
-std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer, const std::string& game) {
+std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer, const std::string& game, bool other) {
     const std::string game_sfx = game_folder(game, folder) + "/content/sfx";
     const std::string sfx = folder + "/sfx";
     std::string bank_path;
@@ -53,7 +53,7 @@ std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer
 
     std::unique_ptr<CarSound> s(new CarSound(mixer));
     auto source = [&s](fmod::Bank b) {
-        auto src = std::make_unique<Source>();
+        auto src = std::make_shared<Source>();
         src->bank = std::move(b);
         src->events = fmod::read_events(src->bank, &s->routing_);
         src->clips.resize(src->bank.samples.size());
@@ -88,11 +88,22 @@ std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer
                     if (e.id == guid) event = &e;
         return event;
     };
+    // Another car's: what is heard of it from outside, beside one's own.
+    const auto heard_of_others = [](Kind k, When w) {
+        return w != Inside && (k == Engine || k == Turbo || k == Limiter || k == Gear || k == Backfire || k == Skid);
+    };
     for (const Wanted& w : kEvents)
-        if (const fmod::Event* event = find(car, names, prefix + w.name)) s->add(car, *event, w.name, w.kind, w.emitter, w.when);
+        if (!other || heard_of_others(w.kind, w.when))
+            if (const fmod::Event* event = find(car, names, prefix + w.name)) s->add(car, *event, w.name, w.kind, w.emitter, w.when);
+    if (other) { // its events' recordings read now, the rest of the bank let go
+        for (const Instance& in : s->instances_)
+            for (const fmod::Instrument& i : in.event->instruments)
+                for (const int sample : i.samples) s->clip(car, sample);
+        car.bank.bytes = {};
+    }
     // The game's common bank: the surfaces under each wheel, the body's hits and scrapes on the track.
     const std::string common = game_sfx + "/common.bank";
-    if (auto cb = fmod::read_bank(common, &error)) {
+    if (auto cb = other ? std::nullopt : fmod::read_bank(common, &error)) {
         const auto common_text = gt3r::read_host_file(game_sfx + "/GUIDs.txt");
         const auto common_names = common_text ? fmod::parse_guids(std::string(common_text->begin(), common_text->end()))
                                               : std::vector<std::pair<fmod::Guid, std::string>>{};
@@ -108,6 +119,9 @@ std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer
         if (const fmod::Event* hit = find(c, common_names, "event:/collisions/track/hit")) s->add(c, *hit, "hit", Hit, AtImpact, Always);
         if (const fmod::Event* scrape = find(c, common_names, "event:/collisions/track/scrape"))
             s->add(c, *scrape, "scrape", Scrape, AtBody, Always);
+        if (const fmod::Event* hit = find(c, common_names, "event:/collisions/car/hit")) s->add(c, *hit, "car_hit", CarHit, AtImpact, Always);
+        if (const fmod::Event* scrape = find(c, common_names, "event:/collisions/car/scrape"))
+            s->add(c, *scrape, "car_scrape", CarScrape, AtCar, Always);
     }
     if (const auto files = sim::car_data_files(folder)) {
         if (const auto it = files->find("sounds.ini"); it != files->end()) {
@@ -131,7 +145,10 @@ std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer
         s->level_wind = ini.number("LEVELS", "WIND", 1), s->level_tyres = ini.number("LEVELS", "TYRES", 1);
         s->level_surfaces = ini.number("LEVELS", "SURFACES", 1);
     }
-    std::printf("sound: %s, %zu samples; playing", base_name(bank_path).c_str(), car.bank.samples.size());
+    size_t kept = 0;
+    for (const auto& c : car.clips) kept += c ? c->pcm.size() * 2 : 0;
+    if (other) std::printf("sound of other cars: %s, %.1f MB kept; playing", base_name(bank_path).c_str(), double(kept) / 1048576.0);
+    else std::printf("sound: %s, %zu samples; playing", base_name(bank_path).c_str(), car.bank.samples.size());
     std::string last;
     for (const Instance& in : s->instances_)
         if (in.name != last) std::printf(" %s", in.name.c_str()), last = in.name;
@@ -140,6 +157,18 @@ std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer
 }
 
 CarSound::~CarSound() { silence(); }
+
+std::unique_ptr<CarSound> CarSound::copy() const {
+    std::unique_ptr<CarSound> c(new CarSound(*this));
+    for (Instance& in : c->instances_) {
+        in.playing = in.fresh = false, in.time = 0, in.started = 0, in.quiet = 0;
+        std::fill(in.voice.begin(), in.voice.end(), 0), std::fill(in.was_in.begin(), in.was_in.end(), 0);
+    }
+    c->trace = nullptr, c->trace_time_ = 0, c->last_gear_ = 0, c->gear_seen_ = false, c->backfire_armed_ = false;
+    c->ear_seen_ = false;
+    c->random_.seed(unsigned(12345 + 7919 * ++copies_)); // (each its own random pitches)
+    return c;
+}
 
 bool CarSound::set_level(const std::string& name, float value) {
     float* level = name == "master"     ? &level_master
@@ -179,6 +208,7 @@ std::string CarSound::report() const {
 std::shared_ptr<const Clip> CarSound::clip(Source& src, int sample) {
     std::vector<std::shared_ptr<const Clip>>& clips_ = src.clips;
     if (sample < 0 || size_t(sample) >= clips_.size()) return nullptr;
+    if (!clips_[size_t(sample)] && src.bank.bytes.empty()) return nullptr; // (another car's: only its events' kept)
     if (!clips_[size_t(sample)]) {
         const fmod::Sample& s = src.bank.samples[size_t(sample)];
         auto c = std::make_shared<Clip>();
@@ -221,7 +251,7 @@ void CarSound::play(Instance& in, const std::vector<float>& values, float gain, 
     // An event started by something happening (a shift, a backfire, a hit) plays what is in range when it starts;
     // one that runs along (the engine, the turbo) plays a recording that plays once only when its parameter moves
     // into its range (the turbo's blow-off as the boost falls).
-    const bool triggered = in.kind == Gear || in.kind == Backfire || in.kind == Hit;
+    const bool triggered = in.kind == Gear || in.kind == Backfire || in.kind == Hit || in.kind == CarHit;
     const bool first = in.fresh;
     in.fresh = false;
     // The loop region: back to its start, and what starts in it plays again.
@@ -315,6 +345,8 @@ void CarSound::update(const CarSoundState& st, const Listener& ear, double dt) {
     else limiter_decay_ = std::min(limiter_decay_ + float(dt), 10.0f);
     if (st.body_touching) scrape_decay_ = 0;
     else scrape_decay_ = std::min(scrape_decay_ + float(dt), 10.0f);
+    if (st.car_touching) car_scrape_decay_ = 0;
+    else car_scrape_decay_ = std::min(car_scrape_decay_ + float(dt), 10.0f);
     bool backfire = false;
     if (st.throttle >= backfire_trigger_gas) backfire_armed_ = true;
     if (backfire_armed_ && st.throttle <= backfire_max_gas) {
@@ -340,10 +372,15 @@ void CarSound::update(const CarSoundState& st, const Listener& ear, double dt) {
         case Horn: active = st.horn; break;
         case Surface: active = wheel && wheel->contact && wheel->surface == in.surface; break;
         case Scrape: active = scrape_decay_ < 1; break;
+        case CarScrape: active = car_scrape_decay_ < 1; break;
         case Gear:
         case Backfire:
         case Hit:
-            if (heard && (in.kind == Gear ? shifted : in.kind == Backfire ? backfire : st.impact_kmh > 0)) start(in);
+        case CarHit:
+            if (heard && (in.kind == Gear       ? shifted
+                          : in.kind == Backfire ? backfire
+                                                : st.impact_kmh > 0 && st.impact_by_car == (in.kind == CarHit)))
+                start(in);
             // Done once its timeline has run (its voices ring on).
             if (in.playing && in.time > std::max(e.timeline_end, 0.05f)) {
                 std::fill(in.voice.begin(), in.voice.end(), 0);
@@ -367,7 +404,7 @@ void CarSound::update(const CarSoundState& st, const Listener& ear, double dt) {
         default: break;
         }
         if (!active) {
-            if (in.playing && in.kind != Gear && in.kind != Backfire && in.kind != Hit) stop(in);
+            if (in.playing && in.kind != Gear && in.kind != Backfire && in.kind != Hit && in.kind != CarHit) stop(in);
             if (heard) traced(in, 0, 1);
             continue;
         }
@@ -376,6 +413,7 @@ void CarSound::update(const CarSoundState& st, const Listener& ear, double dt) {
                             : in.emitter == AtExhaust ? exhaust
                             : in.emitter == AtBody    ? st.body_point
                             : in.emitter == AtImpact  ? st.impact_point
+                            : in.emitter == AtCar     ? st.car_point
                             : wheel                   ? wheel->hub
                                                       : st.center;
         const gr::Vec3 to = at - ear.position;
@@ -389,12 +427,13 @@ void CarSound::update(const CarSoundState& st, const Listener& ear, double dt) {
             if (p.name == "rpms") v = float(st.rpm);
             else if (p.name == "throttle") v = float(st.throttle);
             else if (p.name == "brake") v = float(st.brake);
-            else if (p.name == "speed") v = float(in.kind == Scrape ? st.body_slide_kmh : st.speed_kmh);
+            else if (p.name == "speed") v = float(in.kind == Scrape ? st.body_slide_kmh : in.kind == CarScrape ? st.car_slide_kmh : st.speed_kmh);
             else if (p.name == "drivetrain_speed") v = float(st.drivetrain_kmh);
             else if (p.name == "boost") v = float(st.boost);
             else if (p.name == "air_pressure") v = float(st.air_pressure);
             else if (p.name == "state") v = gear_state_;
-            else if (p.name == "decay") v = in.kind == Limiter ? limiter_decay_ : in.kind == Scrape ? scrape_decay_ : p.initial;
+            else if (p.name == "decay")
+                v = in.kind == Limiter ? limiter_decay_ : in.kind == Scrape ? scrape_decay_ : in.kind == CarScrape ? car_scrape_decay_ : p.initial;
             else if (p.name == "susp_travel_speed") v = float(st.suspension_speed);
             else if (p.name == "impact_speed") v = float(st.impact_kmh);
             else if (p.name == "impact_angle") v = float(st.impact_angle);

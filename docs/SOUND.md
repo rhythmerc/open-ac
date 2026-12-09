@@ -29,6 +29,8 @@ From the game's common bank (`content/sfx/common.bank`, its paths in the `GUIDs.
 | `surfaces/<sound>` | one at each wheel, while it touches a surface whose `surfaces.ini` `WAV` is `<sound>.wav` (grass, kerb, sand, gravel, extraturf, old, tyre_rolling) | the wheel's hub | `speed` |
 | `collisions/track/hit` | once when the body hits the track or a wall | where it hit | `impact_speed`, `impact_angle` |
 | `collisions/track/scrape` | while the body touches the track, and for 1 s after | where it touches | `speed`, `decay` |
+| `collisions/car/hit` | once when another car hits it | where they met | `impact_speed`, `impact_angle` |
+| `collisions/car/scrape` | while another car touches it, and for 1 s after | where they touch | `speed`, `decay` |
 
 The car's other events (traction control, the door, a missed gear) do not play: the physics has no traction control,
 no doors and no missed shifts.
@@ -77,7 +79,23 @@ one of the common bank's groups (formats/fmod_bank.md). The Abarth 500's interio
 
 The physics reports the body's contacts (`sim/car_sim.h`): whether any of the body's points touches the track this
 step, where, the fastest slide along it, and the strongest hit since the sound last read it (a point that did not
-touch the step before, by how fast it approached).
+touch the step before, by how fast it approached). Another car touching it is told apart (docs/RACE.md "Contact"): it
+plays the car's hit and scrape instead of the track's.
+
+## Other cars
+
+In a race the nearest four other cars within 150 m are heard (`--heard <n>`, 0 none), each from its own bank, from
+outside it: `engine_ext`, `turbo`, `limiter`, `gear_ext`, `backfire_ext` and `skid_ext`, as above, from its pedals as its
+driver gave them, placed where it is and with its Doppler shift. Not its wheels, wind or transmission, nor the common
+bank's surfaces and hits. Each kind of car's bank is read once when the race starts and only those events' recordings
+kept (Brands Hatch with 11 kinds: 154 MB of 16-bit recordings, from 5.6 MB for the Abarth to 34.5 MB for the 787B,
+read in 1.0 s on a PC); the cars of a kind share them.
+
+✔ Heard where they are: on the grid at Brands Hatch Indy, the nearest car alone (the run with it heard less the run
+without) is 5.9 dB louder in the right ear from `AC_START_11`, where it stands ahead and to the right, and 7.8 dB in the
+left from `AC_START_10`, where it stands behind and to the left. As the field drives off ahead in a line, the lean
+goes. At the start their wheelspin and backfires are the loudest of the race (a third of a second near full scale).
+Mixing four cars costs too little to tell apart from a run without them on a PC.
 
 ## Where it comes from
 
@@ -140,8 +158,8 @@ its own pitch at its reference value and in proportion to the parameter, with no
   scale (0.9 plus 0.1 times the hyperbolic tangent of how far over, in tenths), never past it.
 
 Not yet: the bank's effects of kinds 12 and 19, the track cameras' wider distances (`camera_track.ini`
-`DISTANCE_SCALE`), the horn on the headset's own controllers, dirt (`common/dirt`), and other cars (`collisions/car`)
-and objects (`collisions/object`).
+`DISTANCE_SCALE`), the horn on the headset's own controllers, dirt (`common/dirt`), objects (`collisions/object`), and
+other cars touching each other (only the player's car plays the car hit and scrape).
 
 ## Checking against the game
 

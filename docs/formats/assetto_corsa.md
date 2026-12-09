@@ -293,6 +293,51 @@ is named in the reader's notes and its surfaces show white.
 
 The car checked: 34 DDS (DXT5 20, DXT1 9, DXT3 1, uncompressed 4), 10 PNG, 5 JPEG, 68 MB.
 
+## The driver
+
+The game's drivers are models of their own in `content/driver` (`driver.kn5`, `driver_no_HANS.kn5`, `driver_60.kn5`,
+`driver_70.kn5`, `driver_80.kn5`, each with a `_B` level, and others). A car's `driver3d.ini` (in its data) names its
+driver in `[MODEL] NAME`, without the extension: of the 178 of the install's 180 cars that have one, 82 `driver_no_HANS`, 47 `driver`, 25
+`driver_80`, 13 `driver_60`, 11 `driver_70`.
+
+✔ `driver_no_HANS.kn5`: 71 nodes, about 6,900 vertices in 8 meshes, 17 pictures (14 MB as stored). The suit and the gloves
+are skinned meshes (21 and 36 bones), the helmet, its visor and the face plain meshes under the head's bone. The bones are
+transform nodes named `DRIVER:RIG_*` (`RIG_Center`, `RIG_Hips`, `RIG_Head`, `RIG_HAND_L`, the fingers' `HAND_*`) under
+`DRIVER:DRIVER`. Its `_B` level (65 nodes, no pictures: they are the first level's) is rigid pieces hung on the same
+bones.
+
+A car's `driver_base_pos.knh` beside its models poses the driver in that car: a tree of nodes, depth first, each
+
+```
+string name, f32[16] matrix (row vectors, as a kn5 transform's), u32 children, then its children
+```
+
+(the Miata's: 6,019 bytes, `SCENE_ROOT` > `MODEL: steer.fbx` > `FBX: steer.fbx` > `DRIVER:DRIVER` > the same bones as the
+model). ✔ Each of the driver model's transform nodes given the pose's matrix of the same name, the model's meshes built as
+usual (a skinned vertex through its bones' nodes) sit the driver in the seat with their hands on the wheel at its
+center: the Ferrari F2004's, seen beside it on the grid. `driver3d.ini` [MODEL] POSITION (the Miata's 0, 0, 0.5) is not
+needed for that, and not applied. Its `[HIDE_OBJECT_n] NAME`s are the head's meshes (`DRIVER:HELMET`,
+`DRIVER:GEO_Driver_FACE`; `driver_60`'s `HELMET_69_SUB0` and `_SUB1`), as many cars hide them: the car's own driver's
+view, from inside the helmet. Its `[SHIFT_ANIMATION]` moves the arm to the lever; not read.
+
+The car's `animations/steer.ksanim` turns the steering wheel and moves the driver with it (`[STEER_ANIMATION]` LOCK: the
+wheel's turn, degrees, across its frames). A `.ksanim`:
+
+```
+u32 version (1 or 2), u32 nodes, each: string name, u32 frames, then a frame each:
+  1: f32[16], a matrix as a kn5 transform's
+  2: f32 rotation[4] (a quaternion: x, y, z, w), place[3], scale[3]
+```
+
+✔ All 170 of the install's cars that have one (145 of version 2, 25 of version 1) read to their last byte, and move
+the driver's bones. A version 2 frame's matrix for row vectors is the quaternion's rotation turned over (its rows the
+rotated axes), each row times its axis's scale, and the place in 12..14. ✔ The pose file is its middle frame (50 of 100):
+the Ferrari F2004's and the Abarth 500's bones match it to 0.0001; the BMW 1M's to within 0.02 at the right arm and a
+few fingers. The Mazda 787B's pose file holds only `DRIVER:DRIVER`, no bones: its driver, unposed, stood through the
+roof, and the steering's middle frame seats it. With the pose file when it has the bones, else that frame, the
+driver's head lies inside the car's model in 177 of the 178 cars with a driver; the 1957 Maserati 250F's stands above
+its low body, as it should.
+
 ## Instruments (`analog_instruments.ini`, `digital_instruments.ini`)
 
 Needles (`read_analog_instruments`): each section names a node, `OBJECT_NAME` (an `ARROW_` null under `COCKPIT_HR`,

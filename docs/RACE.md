@@ -199,7 +199,7 @@ line they drive, from the start line: the layout's timing line 0 found on that l
 | 3 | The grid drives | 24 cars lap together on the Quest at 36 fps, with shadows (✅) and no smearing (✅ in pictures on a PC; to be seen in the headset) |
 | 4 | Contact, and room for each other; drivers who differ and err | ✅ a full grid races ten laps without a pile-up; a car can be passed, and passes |
 | 5 | The race itself | ✅ lights, positions, laps counted, a finish and its results |
-| 6 | Other cars heard, and drivers in them | a car alongside is heard where it is |
+| 6 | Other cars heard, and drivers in them | ✅ a car alongside is heard where it is |
 | 7 | Strength | the player chooses how fast they are; a race is close at the right setting |
 
 **3. The grid drives.**
@@ -226,8 +226,14 @@ line they drive, from the start line: the layout's timing line 0 found on that l
 - ✅ The results by place, over the drive as the field finishes (docs/PAUSE.md "A race's"); the player's car is driven
   round slowly once past the flag. In a race the pause screen's End session is Exit.
 
-**6. Heard and seen.** The nearest few cars' engines and tires from their own banks, by distance and with the Doppler shift; a
-driver at the wheel at the near detail levels.
+**6. Heard and seen.**
+- ✅ The nearest four cars' engines, shifts, backfires and skids from their own banks, by distance and with the Doppler
+  shift (docs/SOUND.md "Other cars").
+- ✅ The player's car hitting and rubbing another plays the game's car hit and scrape, not the track's.
+- ✅ A driver at the wheel at the levels whose wheels turn (within 45 m): the car's driver model posed by its
+  `driver_base_pos.knh`, else its steering animation's middle frame (docs/formats/assetto_corsa.md "The driver"), one model of all the cars' drivers, its pictures
+  once (at half the cars' size). Still: their hands do not follow the wheel (`steer.ksanim`), and the driver wears the
+  default suit whatever the skin.
 
 **7. Strength.** One setting in the launcher, as a share of what the car can do, with a little spread between drivers.
 

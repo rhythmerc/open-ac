@@ -63,6 +63,11 @@ struct CarState {
     double body_slide = 0;
     double impact = 0, impact_angle = 0;
     V3 impact_point;
+    // Of those, what was another car's (touched()): the ground and walls touching it this step, another car touching it,
+    // where and how fast it slides along it (m/s), and whether the strongest hit was another car's.
+    bool ground_touching = false, car_touching = false, impact_by_car = false;
+    V3 car_point;
+    double car_slide = 0;
     double rpm() const { return engine_omega * 60 / 6.283185307179586; }
 };
 

@@ -427,7 +427,7 @@ void CarSim::step(const Controls& c) {
         const double w = spec_.inertia_box[0] / 2, l = spec_.inertia_box[2] / 2;
         const double low = std::min(corners_[0].design.y, corners_[2].design.y);
         const double high = low - spec_.front.tyre.radius + spec_.inertia_box[1];
-        s_.body_touching = false, s_.body_slide = 0;
+        s_.body_touching = s_.ground_touching = s_.car_touching = false, s_.body_slide = s_.car_slide = 0;
         // (the rays' box along the world's axes: mostly nothing is in it)
         const double bottom = std::min({low, high, 0.0}), top = std::max({low, high, 0.0});
         const V3 middle = s_.position + up * ((bottom + top) / 2);
@@ -456,9 +456,9 @@ void CarSim::step(const Controls& c) {
             apply(f, tip);
             body_was_touching_[size_t(p)] = true;
             if (!s_.body_touching || st > s_.body_slide) s_.body_point = hit->point;
-            s_.body_touching = true, s_.body_slide = std::max(s_.body_slide, st);
+            s_.body_touching = s_.ground_touching = true, s_.body_slide = std::max(s_.body_slide, st);
             if (!was && -vn > s_.impact) {
-                s_.impact = -vn, s_.impact_point = hit->point;
+                s_.impact = -vn, s_.impact_point = hit->point, s_.impact_by_car = false;
                 const double v = length(s_.velocity);
                 s_.impact_angle = v > 1e-3 ? std::acos(std::clamp(dot(s_.velocity / v, -hit->normal), -1.0, 1.0)) * 180 / 3.141592653589793 : 0;
             }
@@ -499,8 +499,10 @@ void CarSim::push(const V3& impulse, const V3& at) {
 void CarSim::touched(const V3& at, const V3& normal, double approach, double slide, bool hit) {
     if (!s_.body_touching || slide > s_.body_slide) s_.body_point = at;
     s_.body_touching = true, s_.body_slide = std::max(s_.body_slide, slide);
+    if (!s_.car_touching || slide > s_.car_slide) s_.car_point = at;
+    s_.car_touching = true, s_.car_slide = std::max(s_.car_slide, slide);
     if (!hit || approach <= s_.impact) return;
-    s_.impact = approach, s_.impact_point = at;
+    s_.impact = approach, s_.impact_point = at, s_.impact_by_car = true;
     const double v = length(s_.velocity);
     s_.impact_angle = v > 1e-3 ? std::acos(std::clamp(std::fabs(dot(s_.velocity / v, normal)), 0.0, 1.0)) * 180 / kPi : 0;
 }

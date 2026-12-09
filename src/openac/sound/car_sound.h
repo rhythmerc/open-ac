@@ -57,6 +57,11 @@ struct CarSoundState {
     double body_slide_kmh = 0;
     double impact_kmh = 0, impact_angle = 0;
     gt3r::render::Vec3 impact_point;
+    // Another car against it: touching, where, how fast they slide along each other (km/h); and whether the hit was one.
+    bool car_touching = false;
+    gt3r::render::Vec3 car_point;
+    double car_slide_kmh = 0;
+    bool impact_by_car = false;
     bool inside = false; // the listener in the car: the interior events, else the exterior ones
 };
 
@@ -66,7 +71,11 @@ public:
     // game's content/sfx), its sounds.ini, the game's levels (cfg/audio.ini); the game's common bank
     // (content/sfx/common.bank: surfaces, collisions) when there is one. The game is `game`, else the install the car
     // is in (openac/base/game_folder.h). Null, the reason printed, when the car has no bank.
-    static std::unique_ptr<CarSound> load(const std::string& car_folder, Mixer& mixer, const std::string& game = "");
+    // `other`: another car's, heard from outside it only: its engine, turbo, limiter, shifts, backfires and skids, without
+    // the common bank; only their recordings kept from its bank, the rest let go.
+    static std::unique_ptr<CarSound> load(const std::string& car_folder, Mixer& mixer, const std::string& game = "", bool other = false);
+    // Another car of the same kind: its own state, the same recordings (shared, read once).
+    std::unique_ptr<CarSound> copy() const;
     ~CarSound();
 
     // The car `dt` seconds on.
@@ -94,9 +103,10 @@ public:
 
 private:
     CarSound(Mixer& m) : mixer_(m) {}
-    enum Emitter { AtCenter, AtEngine, AtExhaust, AtWheel, AtBody, AtImpact };
+    CarSound(const CarSound&) = default;
+    enum Emitter { AtCenter, AtEngine, AtExhaust, AtWheel, AtBody, AtImpact, AtCar };
     enum When { Always, Inside, Outside };
-    enum Kind { Engine, Transmission, Wind, Turbo, Limiter, Gear, Backfire, Wheel, Skid, Bodywork, Surface, Hit, Scrape, Horn };
+    enum Kind { Engine, Transmission, Wind, Turbo, Limiter, Gear, Backfire, Wheel, Skid, Bodywork, Surface, Hit, Scrape, Horn, CarHit, CarScrape };
     // A bank and its events, the recordings decoded as they are first played.
     struct Source {
         fmod::Bank bank;
@@ -130,7 +140,7 @@ private:
               double dt);
 
     Mixer& mixer_;
-    std::vector<std::unique_ptr<Source>> sources_;
+    std::vector<std::shared_ptr<Source>> sources_;
     std::vector<Instance> instances_;
     fmod::Routing routing_;
     EnginePlace engine_place_ = Center;
@@ -145,10 +155,12 @@ private:
     bool gear_seen_ = false, backfire_armed_ = false;
     float limiter_decay_ = 1; // s since the engine was last at its limiter
     float scrape_decay_ = 1;  // s since the body last touched the track
+    float car_scrape_decay_ = 1; // and another car
     gt3r::render::Vec3 last_ear_;
     bool ear_seen_ = false;
     gt3r::render::Vec3 ear_velocity_;
     std::minstd_rand random_{12345};
+    mutable int copies_ = 0;
 };
 
 } // namespace openac::sound

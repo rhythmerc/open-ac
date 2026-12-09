@@ -55,6 +55,7 @@
 //                                                        front, the car's own place passed over (docs/RACE.md)
 //            [--other-cars <level>,<pixels>]             their most detailed level drawn (0: the main model) and largest
 //                                                        pictures (0,2048; the Quest's 1,1024)
+//            [--heard <n>]                               the other cars heard at once, the nearest (4; 0 none)
 //            [--laps <folder>]                           where the best laps are kept (else the player's folder)
 //            [--steer-rate <a second>] [--head-yaw <degrees>]  the steering turned on steadily; the head to the right
 //            [--report <seconds>] [--frame-rate <hz>]    drive that long without a window, printing the car's state
@@ -470,6 +471,7 @@ int main(int argc, char** argv) {
         else if (a == "--opponent" && i + 1 < argc) scene.opponents.push_back(openac::app::opponent_of(argv[++i]));
         else if (a == "--other-cars" && i + 1 < argc)
             std::sscanf(argv[++i], "%d,%d", &scene.other_cars.nearest_level, &scene.other_cars.max_picture);
+        else if (a == "--heard" && i + 1 < argc) scene.heard = std::max(std::atoi(argv[++i]), 0);
         else if (a == "--race-seed" && i + 1 < argc) scene.race_seed = unsigned(std::max(std::atoi(argv[++i]), 0));
         else if (a == "--field-threads" && i + 1 < argc) scene.field_threads = std::atoi(argv[++i]);
         else if (a == "--glide" && i + 1 < argc) scene.glide = float(std::atof(argv[++i]));
@@ -619,7 +621,7 @@ int main(int argc, char** argv) {
         d.track = scene.track, d.layout = scene.layout, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
         d.weather = scene.weather, d.sun_angle = scene.sun_angle, d.linear_lighting = scene.linear_lighting;
         d.cloud_seed = scene.cloud_seed, d.game = scene.game;
-        d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed;
+        d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.heard = scene.heard;
         d.max_picture = max_picture;
         // A player's drive, not a check's: the best laps are kept.
         const bool check = !shot.empty() || scene.report > 0 || scene.throttle > 0 || scene.steer != 0 || scene.steer_rate != 0 || headset.frames > 0;
