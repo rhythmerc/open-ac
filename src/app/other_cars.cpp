@@ -146,6 +146,7 @@ void OtherCars::place(size_t i, const sim::TrackCollision& ground, const gr::Vec
     p.model = size_t(model_of_[i]);
     const auto hit = ground.cast({position.x, position.y + 3, position.z}, {0, -1, 0}, 10);
     const sim::V3 at = hit ? hit->point : sim::V3{position.x, position.y, position.z};
+    p.ground = at, p.forward = {forward.x, 0, forward.z};
     if (m.spec) { // as its own physics stands it there
         sim::CarSim sim(*m.spec, ground);
         sim.place(at, {forward.x, 0, forward.z});
@@ -173,6 +174,15 @@ bool OtherCars::upload(gr::GpuContext& gpu, std::vector<render::ForwardRenderer:
         }
     }
     return ok;
+}
+
+std::shared_ptr<const sim::CarSpec> OtherCars::spec(size_t i) const { return models_[placed_[i].model]->spec; }
+
+void OtherCars::move(size_t i, const gr::Mat4& at, std::vector<render::ForwardRenderer::Item>& items) {
+    Placed& p = placed_[i];
+    p.at = at;
+    for (size_t k = 0; k < models_[p.model]->levels.size(); ++k)
+        if (p.first_item + k < items.size()) items[p.first_item + k].placement = at;
 }
 
 void OtherCars::release_gpu() {

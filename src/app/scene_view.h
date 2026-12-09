@@ -26,6 +26,7 @@ struct SceneOptions {
     int race_laps = 0;               // DriveOptions::race_laps
     std::vector<OtherCar> opponents; // DriveOptions::opponents
     OtherCarsOptions other_cars;
+    int field_threads = -1; // DriveOptions::field_threads
     float glide = 0; // DriveOptions::glide
     float follow = 0; // DriveOptions::follow
     std::string weather = "3_clear"; // DriveOptions::weather

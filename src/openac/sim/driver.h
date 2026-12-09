@@ -6,6 +6,8 @@
 #include "openac/sim/pace.h"
 #include "openac/sim/racing_line.h"
 
+#include <limits>
+
 namespace openac::sim {
 
 class Driver {
@@ -17,6 +19,9 @@ public:
     static constexpr int kEvery = 4;
     const Controls& step(const CarSim& car);
     const Controls& controls() const { return c_; } // the last it gave
+    // The car ahead on its way: `gap` m from its front to that one's back (infinite: none), going `speed` m/s along the line.
+    // From now until told again.
+    void behind(double gap, double speed) { gap_ = gap, gap_speed_ = speed; }
     // After the car was put somewhere else.
     void placed(const CarSim& car);
 
@@ -45,6 +50,7 @@ private:
     double front_load_ = 0;            // N, smoothed
     std::vector<double> care_;         // at each point of the line
     double minded_ = 0;                // m still to go before it minds another mistake
+    double gap_ = std::numeric_limits<double>::infinity(), gap_speed_ = 0; // the car ahead
     Doing doing_ = Doing::Racing;
     double slow_ = 0, reverse_ = 0, stuck_ = 0, far_ = 0; // s not moving, s of reversing left, s without getting on, the furthest it got (m)
     double driven_ = 0; // m since it was placed

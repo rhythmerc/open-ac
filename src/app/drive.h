@@ -19,6 +19,7 @@
 #include "openac/render/forward.h"
 #include "openac/sim/car_sim.h"
 #include "openac/sim/driver.h"
+#include "openac/sim/field.h"
 #include "openac/sim/pad_steering.h"
 #include "openac/sim/track_collision.h"
 
@@ -77,6 +78,7 @@ struct DriveOptions {
     int race_laps = 0;
     std::vector<OtherCar> opponents;
     OtherCarsOptions other_cars;
+    int field_threads = -1; // that move the other cars, beside the one that draws; -1: chosen from the processor
     int max_picture = 4096; // pictures larger than this are halved until they fit
 };
 
@@ -100,6 +102,13 @@ public:
     void set_wheel_lock(float degrees) { wheel_lock_ = degrees; }
     // The car's own steering lock (STEER_LOCK): degrees each way; 0 without a car.
     float steer_lock() const;
+    // The other cars' physics since the last take, a frame: all its threads' time, and what the frame waited for it, ms.
+    struct FieldTimes {
+        double work = 0, waited = 0;
+        int frames = 0;
+    };
+    FieldTimes take_field_times();
+    size_t field_size() const { return field_ ? field_->size() : 0; }
     // The car at rest on its place again.
     void reset();
     // How many times reset() has put the car back: each a cut in what the driver's eyes see.
@@ -182,6 +191,7 @@ public:
 private:
     Drive() = default;
     void place_parts();
+    void place_field();
     double gauge_value(const std::string& input) const;
     // The cabin's water temperature gauge: the physics has no temperatures, so it reads a warm engine's.
     static constexpr double kWaterC = 90;
@@ -213,6 +223,9 @@ private:
     double glide_time_ = 0; // the time the car has glided, s (the timer's clock while it does)
     // DriveOptions::follow: the line, what the car can do, its speeds round the line, and who drives it.
     std::optional<sim::RacingLine> racing_line_;
+    std::unique_ptr<sim::Field> field_;  // the other cars moving; null: they stand
+    std::vector<size_t> field_cars_;     // each one's number among others_
+    FieldTimes field_times_;
     std::unique_ptr<sim::CarLimits> limits_;
     sim::Pace pace_;
     std::unique_ptr<sim::Driver> driver_;

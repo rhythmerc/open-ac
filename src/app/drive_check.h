@@ -10,6 +10,7 @@ struct DriveCheckOptions {
     std::string track, layout;      // the track's folder; its layout (empty: the only one, or each)
     std::vector<std::string> cars;  // folders
     int laps = 5;
+    bool together = false; // all at once from the grid (sim::Field), the cars over again until its places are full
     double trace = 0;               // print the car's state every so many seconds (one car)
 };
 // Prints a line a car; how many did not lap cleanly, or -1 without a track.

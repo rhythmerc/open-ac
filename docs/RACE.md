@@ -87,6 +87,34 @@ the Lotus 98T and the Tatuus on the Eiger's `ktrail`, the Cobra once on the High
 layout is a run to a closed road's end, which all 20 reach. Trento-Bondone, a hill climb: 9 of 20; its hairpins' radius is about
 7 m, and the F2004's tightest turn 14 m.
 
+## The grid drives
+
+`src/openac/sim/field`: each other car is a whole car with the player's physics and a driver of its own. All are moved on by
+the frame's steps on two or three threads while the player's car is, and the frame waits for them. Each sees the others, and
+the player, as they were when the frame's steps began, so the outcome does not depend on the threads.
+
+- A driver slows for the car ahead on its way to the line or along it, to stay 2.5 m and 0.35 s behind. Nobody passes yet: a
+  grid becomes a train behind its slowest. A car beside the road is passed.
+- They stand for 5 s, then go (until there are lights). Restart puts them all back. One that is stuck is put back on the line
+  where nobody is near.
+- Nothing touches yet: the player drives through them.
+
+`--drive-check <laps> --together` fills a layout's grid with `--cars` and drives them at once. ✔ Brands Hatch Indy (five laps,
+13 kinds of car), Spa, Magione, Monza, Laguna Seca and Zandvoort (three laps, those 13 kinds, then all Miatas), 18 to 26 cars:
+none put back, none ever inside another.
+
+**On the Quest 3**, 23 other cars and the player's driven by the AI, 36 fps, `--field-threads` beside the one that draws:
+
+| Brands Hatch Indy | 0 | 1 | 2 (chosen) | 3 |
+|---|---|---|---|---|
+| physics of all 23, ms a frame | 4.5 | 4.5 | 4.5 | 4.8 |
+| the frame waited, ms | 4.5 | 2.2 | 1.4 | 1.3 |
+
+Spa takes the most, 5.9 ms (1.9 waited); the Nordschleife 3.7; Magione 4.1 with the 17 that fit its grid. No late frames but
+in the first seconds. That is a fifth of what was feared: nearly all of a car's step was rays cast at the track. The
+track's triangles are now kept cell by cell with their boxes, and the body's rays are left out when nothing is near it: a
+Miata alone on a PC went from 36 to 6.7 µs a step at Magione and 21 to 6.9 at Spa, with the same laps to the millisecond.
+
 ## Plan
 
 | | What | Done when |
@@ -100,15 +128,10 @@ layout is a run to a closed road's end, which all 20 reach. Trento-Bondone, a hi
 | 7 | Strength | the player chooses how fast they are; a race is close at the right setting |
 
 **3. The grid drives.**
-- Each car has the player's full physics, not a simpler one: same cars, same grip, and contact works between equals. Parked,
-  a car takes about 20 µs a step on a PC (1% of a core). On the Quest the whole update is 0.7 to 0.9 ms a frame with one car
-  parked, and was about 0.4 ms in a drive: at most about 10 ms of one core a frame for 11 more at 36 fps and 20 ms for 23. On
-  two or three other threads, not the one that draws. Measured there before anything is built on it: it decides between 24
-  cars and 12.
+- ✅ They drive, 24 on the Quest ("The grid drives").
 - Moving cars in the renderer, which takes everything that moves for the player's car: one shadow map is fitted around all of
   it, and reflections are taken from its middle. The other cars get shadows of their own (the nearest few; a soft blot under
   the rest), motion vectors for TAA and space warp, and wheels that turn and steer.
-- They keep their distance from the car ahead. Contact is the next step.
 
 **4. Contact, and room for each other.** The largest step, and the one to tune by driving.
 - Car against car: each car's `colliders.ini` boxes, as an impulse at the point of touch, with the hit's sound and vibration.

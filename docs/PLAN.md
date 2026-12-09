@@ -452,7 +452,7 @@ docs/FEEL.md.
 | 4 | The headset: the seat at the car's eyes, the cabin simplified for the eye, its instruments, the steering wheel, controllers and wheels | ⚠️ the Quest app (android/README.md) drives from the seat at DRIVEREYES with the controllers (grips as the wheel), the steering wheel turning, the instruments (needles, lamps, readouts) working; the cabin simplified, wheels to come; its frame times to measure |
 | 4b | The HUD: lap timing, packages of RmlUi documents, the hot-lap set on desktop and headset (HUD.md) | ⚠️ lap timing, its sectors, counting laps and the delta; RmlUi drawing on PC and Quest (0.1 ms a frame on the Quest); HUD API 1.0, packages with their rules, layouts (the player's own over a package's) and the theme from the tokens (a check package); `openac.essentials` on a PC (session, lap and delta, times and sectors, speed and gear with shift lights, pedals, the map); the headset's pass to come |
 | 5 | The car simulation proper: suspension geometry, the tire model, aero, drivetrain, from the car's data | |
-| 6 | Sound, mod installs and updates in the manager, AI cars, online races | ⚠️ sound; a race chosen in the launcher and its cars standing on the grid (RACE.md): nothing drives them yet |
+| 6 | Sound, mod installs and updates in the manager, AI cars, online races | ⚠️ sound; a race chosen in the launcher and its cars lapping in a train (RACE.md): no passing, contact or finish yet |
 
 ## Risks
 

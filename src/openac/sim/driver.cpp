@@ -16,6 +16,8 @@ constexpr double kSpeedGain = 1.8;   // 1/s
 constexpr double kAhead = 0.12;      // s: the bend it steers for, ahead of the car (the steering and tires take as long)
 constexpr double kHands = 1000;      // degrees of the steering wheel a second, at most
 constexpr double kLift = 1.5;        // m/s²: slowed by, running wide
+constexpr double kGapLeast = 2.5, kGapTime = 0.35; // m, s: kept to the car ahead
+constexpr double kGapBrake = 5;      // m/s²: what it counts on to slow for it
 constexpr double kMostSlip = 0.96;   // of the front tires' peak force asked at most
 
 double rad(double d) { return d * kPi / 180; }
@@ -43,6 +45,7 @@ void Driver::remember(double v, double share) {
 
 void Driver::placed(const CarSim& car) {
     along_ = line_.find(car.state().position);
+    gap_ = std::numeric_limits<double>::infinity();
     count_ = 0, steer_ = 0, gas_most_ = brake_most_ = 1, front_load_ = 0;
     doing_ = Doing::Racing, slow_ = reverse_ = stuck_ = 0, far_ = 0, driven_ = 0, since_shift_ = 1;
 }
@@ -171,6 +174,19 @@ void Driver::decide(const CarSim& car) {
         want_speed = std::min(want_speed, std::fabs(aim) > rad(40) ? 5.0 : 12.0), push = 0;
         if (doing_ == Doing::Reversing) want_steer = -want_steer;
     }
+    // Behind another car: no faster than lets it slow to that one's speed before it is too close.
+    bool waits = false;
+    if (std::isfinite(gap_)) {
+        gap_ += (gap_speed_ - vx) * dt;
+        const double ahead_speed = std::max(gap_speed_, 0.0), room = gap_ - kGapLeast - kGapTime * std::max(vx, 0.0);
+        const double most = room > 0 ? std::sqrt(ahead_speed * ahead_speed + 2 * kGapBrake * room) : std::max(0.0, ahead_speed + room);
+        if (most < want_speed) {
+            want_speed = most;
+            push = std::min(push, room > 0.5 && vx > ahead_speed ? -std::min((vx * vx - ahead_speed * ahead_speed) / (2 * room), 9.0) : 0.0);
+            waits = most < 2;
+        }
+        if (waits) stuck_ = 0;
+    }
     const double hands = rad(kHands / std::max(1.0f, spec.steer_ratio)) * dt;
     steer_ = std::clamp(std::clamp(want_steer, -lock, lock), steer_ - hands, steer_ + hands);
     c_.steer = lock > 0 ? -steer_ / lock : 0;
@@ -204,6 +220,7 @@ void Driver::decide(const CarSim& car) {
         const double even = coasts / (full + coasts), give = std::clamp((slide - 0.8) / 0.7, 0.0, 1.0);
         gas += (even - gas) * give, brake *= 1 - 0.85 * give;
     }
+    if (waits && v < 1) gas = 0, brake = std::max(brake, 0.5);
     // Gone round: stop.
     if (v > 3 && std::fabs(std::atan2(vy, vx)) > rad(45)) gas = 0, brake = 1;
     // A shift down: the engine brought up to the gear's revs while the clutch is out.

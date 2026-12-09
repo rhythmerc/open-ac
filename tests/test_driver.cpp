@@ -4,7 +4,7 @@
 #include "small_car.h"
 #include "test_framework.h"
 
-#include "openac/sim/driver.h"
+#include "openac/sim/field.h"
 
 #include <cmath>
 
@@ -162,4 +162,76 @@ TEST(driver_comes_back) {
     const Run r = drive(car, driver, *line, 25 + pace.lap);
     CHECK(r.laps > 0.7 && !r.stuck);
     CHECK(driver.doing() == Driver::Doing::Racing && std::fabs(driver.off_line()) < 1.5);
+}
+
+namespace {
+
+// Twelve cars, the second half faster, on a grid before the line's start: 8 m apart, 3 m either side of it.
+void fill(Field& field, const RacingLine& line) {
+    auto files = small_car_files();
+    const auto slow = std::make_shared<CarSpec>(read_car_spec(files, "slow"));
+    auto quick = std::make_shared<CarSpec>(*slow);
+    for (auto& p : quick->torque) p.second *= 1.5f;
+    for (int i = 0; i < 12; ++i) {
+        const LinePoint p = line.at(line.wrap(-8.0 * i));
+        field.add(i < 6 ? slow : quick, p.position + p.to_left() * (i % 2 ? -3 : 3), p.forward);
+    }
+}
+
+// The least room between two cars' middles.
+double closest(const Field& field) {
+    double least = 1e9;
+    for (size_t i = 0; i < field.size(); ++i)
+        for (size_t k = 0; k < i; ++k) least = std::min(least, length(field.car(i).state().position - field.car(k).state().position));
+    return least;
+}
+
+} // namespace
+
+TEST(field_drives_together) {
+    const auto line = RacingLine::make(oval(), nullptr);
+    const FlatGround ground;
+    std::vector<V3> ends[2];
+    for (int run = 0; run < 2; ++run) {
+        Field field(*line, ground, run * 3);
+        fill(field, *line);
+        field.reset(1);
+        const V3 first = field.car(0).state().position;
+        double least = 1e9, way = 0, last = field.driver(0).along();
+        for (int f = 0; f < 36 * 60; ++f) {
+            field.start(14, nullptr), field.finish();
+            if (f == 30) CHECK(length(field.car(0).state().position - first) < 0.2); // held
+            least = std::min(least, closest(field));
+            way += std::remainder(field.driver(0).along() - last, line->length()), last = field.driver(0).along();
+        }
+        CHECK(way > line->length());
+        CHECK(least > 3.5);
+        for (size_t i = 0; i < field.size(); ++i) {
+            CHECK(field.put_back(i) == 0);
+            ends[run].push_back(field.car(i).state().position);
+        }
+        CHECK(field.work() > 0);
+    }
+    for (size_t i = 0; i < ends[0].size(); ++i) CHECK(length(ends[0][i] - ends[1][i]) == 0); // whatever the threads
+}
+
+TEST(field_minds_the_player) {
+    const auto line = RacingLine::make(oval(), nullptr);
+    const FlatGround ground;
+    for (const double off : {0.0, 4.5}) { // in the way on the line, and beside it
+        Field field(*line, ground, 2);
+        fill(field, *line);
+        CarSim player(read_car_spec(small_car_files(), "player"), ground);
+        const LinePoint p = line->at(80);
+        player.place(p.position + p.to_left() * off, p.forward);
+        double least = 1e9;
+        for (int f = 0; f < 36 * 40; ++f) {
+            field.start(14, &player.state()), field.finish();
+            for (size_t i = 0; i < field.size(); ++i) least = std::min(least, length(field.car(i).state().position - player.state().position));
+        }
+        const double first = field.driver(0).along();
+        if (off == 0) CHECK(first > 60 && first < 78 && least > 4); // waits behind it
+        else CHECK(least < 8 && std::fabs(field.car(0).forward_speed()) > 5);
+        CHECK(field.put_back(0) == 0);
+    }
 }

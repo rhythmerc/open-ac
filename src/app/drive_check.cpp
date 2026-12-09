@@ -4,7 +4,7 @@
 #include "openac/formats/ac/kn5.h"
 #include "openac/formats/ac/track.h"
 #include "openac/hud/lap_timer.h"
-#include "openac/sim/driver.h"
+#include "openac/sim/field.h"
 
 #include "base/file.h"
 
@@ -138,6 +138,63 @@ Result run(const Road& road, const std::string& folder, const DriveCheckOptions&
     return out;
 }
 
+// The grid's places filled with the cars, all driving `laps` of the line at once. The cars not clean: put back, or less than
+// half a lap on.
+int run_together(const Road& road, const DriveCheckOptions& opt) {
+    sim::Field field(*road.line, *road.ground, int(std::clamp(std::thread::hardware_concurrency(), 2u, 8u)) - 1);
+    std::vector<std::shared_ptr<const sim::CarSpec>> specs;
+    std::vector<std::string> names;
+    for (const std::string& folder : opt.cars)
+        if (const auto files = sim::car_data_files(folder)) names.push_back(base_name(folder)), specs.push_back(std::make_shared<sim::CarSpec>(sim::read_car_spec(*files, names.back())));
+    if (specs.empty()) return 0;
+    for (int n = 0;; ++n) {
+        const std::string name = "AC_START_" + std::to_string(n);
+        const auto p = std::find_if(road.places.begin(), road.places.end(), [&](const ac::TrackPlace& q) { return q.name == name; });
+        if (p == road.places.end()) break;
+        sim::V3 at{p->position()[0], p->position()[1], p->position()[2]};
+        if (const auto hit = road.ground->cast(at + sim::V3{0, 3, 0}, {0, -1, 0}, 10)) at = hit->point;
+        field.add(specs[size_t(n) % specs.size()], at, {p->forward()[0], 0, p->forward()[2]});
+    }
+    field.reset(5);
+    const size_t n = field.size();
+    std::vector<double> way(n), last(n), through(n);
+    std::vector<int> touches(n);
+    std::vector<std::vector<char>> in(n, std::vector<char>(n));
+    for (size_t i = 0; i < n; ++i) last[i] = field.driver(i).along();
+    double now = 0, work = 0;
+    long frames = 0;
+    const int steps = 14; // (a frame at 36 a second)
+    const double most = 12 * 60.0 * opt.laps + 60;
+    for (double first = 0; first < opt.laps * road.line->length() && now < most; ++frames) {
+        field.start(steps, nullptr), field.finish();
+        now += steps * sim::CarSim::kStep, work += field.work();
+        for (size_t i = 0; i < n; ++i) {
+            const double on = field.driver(i).along() - last[i];
+            way[i] += road.line->loop() ? std::remainder(on, road.line->length()) : on, last[i] = field.driver(i).along();
+            first = std::max(first, way[i]);
+            for (size_t k = 0; k < i; ++k) { // one inside the other: their boxes seen from this one
+                const sim::CarState &a = field.car(i).state(), &b = field.car(k).state();
+                const sim::V3 d = a.rotation.matrix().transposed() * (b.position - a.position);
+                const auto &p = field.car(i).spec().inertia_box, &q = field.car(k).spec().inertia_box;
+                const bool is = std::fabs(d.x) < 0.45 * (p[0] + q[0]) && std::fabs(d.z) < 0.45 * (p[2] + q[2]) && std::fabs(d.y) < 1.5;
+                if (is && !in[i][k]) ++touches[i], ++touches[k];
+                if (is) through[i] += steps * sim::CarSim::kStep, through[k] += steps * sim::CarSim::kStep;
+                in[i][k] = is;
+            }
+        }
+    }
+    int bad = 0;
+    double all = 0;
+    for (size_t i = 0; i < n; ++i) {
+        const bool ok = field.put_back(i) == 0 && way[i] > road.line->length() / 2;
+        bad += !ok, all += touches[i];
+        std::printf("%2zu %-36s %s %5.2f laps  put back %d  into another %d times, %.1f s\n", i + 1, names[i % names.size()].c_str(), ok ? "ok  " : "FAIL", way[i] / road.line->length(),
+                    field.put_back(i), touches[i], through[i]);
+    }
+    std::printf("%zu cars together for %.0f s, %d not clean, %.0f times one into another; %.2f ms of physics a frame\n", n, now, bad, all / 2, work / double(std::max(frames, 1L)) * 1e3);
+    return bad;
+}
+
 } // namespace
 
 int drive_check(const DriveCheckOptions& opt) {
@@ -155,6 +212,10 @@ int drive_check(const DriveCheckOptions& opt) {
         }
         ++read;
         std::printf("%.0f m%s, %zu timing lines\n", road->line->length(), road->line->loop() ? "" : " from end to end", hud::timing_gates(road->places).size());
+        if (opt.together) {
+            failed += run_together(*road, opt);
+            continue;
+        }
         std::atomic<size_t> next{0};
         std::mutex print;
         int bad = 0;

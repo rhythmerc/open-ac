@@ -1,9 +1,9 @@
 #pragma once
-// The other cars of a race, standing on the grid: each drawn at AC's own detail level for how far it is
-// (formats/ac/car_lods.h), in its own skin. They stand still: no driver, no physics, no sound, nothing to hit yet.
-// docs/RACE.md.
+// The other cars of a race as they are drawn: each at AC's own detail level for how far it is (formats/ac/car_lods.h), in its
+// own skin, where sim::Field has it (a car without data stands on its place). No sound yet, nothing to hit. docs/RACE.md.
 
 #include "openac/render/forward.h"
+#include "openac/sim/car_spec.h"
 #include "openac/sim/track_collision.h"
 
 #include "render/math3d.h"
@@ -48,6 +48,13 @@ public:
     // The models onto the GPU (then gone from main memory), and an item a level of each placed car added to `items`.
     bool upload(gt3r::render::GpuContext& gpu, std::vector<render::ForwardRenderer::Item>& items);
     void release_gpu();
+    // The placed cars, and one's own data (null without), its place on the ground and the way it faces there. move(): drawn at
+    // `at` (the model's placement) from now on.
+    size_t size() const { return placed_.size(); }
+    std::shared_ptr<const sim::CarSpec> spec(size_t i) const;
+    const sim::V3& ground_place(size_t i) const { return placed_[i].ground; }
+    const sim::V3& facing(size_t i) const { return placed_[i].forward; }
+    void move(size_t i, const gt3r::render::Mat4& at, std::vector<render::ForwardRenderer::Item>& items);
     // Each car's level for eyes at `eyes`, in the `items` upload() added to.
     void look_from(const gt3r::render::Vec3& eyes, std::vector<render::ForwardRenderer::Item>& items);
 
@@ -59,6 +66,7 @@ private:
     struct Placed {
         size_t model = 0;
         gt3r::render::Mat4 at;
+        sim::V3 ground, forward;
         size_t first_item = 0;
         int level = -1; // shown
     };

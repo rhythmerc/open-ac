@@ -306,6 +306,7 @@ struct DriveScene : HeadsetScene {
         if (a == DriveInput::Reset) drive->reset();
         if (a == DriveInput::Recenter) s.recenter();
     }
+    double field_told = 0; // s since the other cars' times were logged
     void update(double dt, const gt3r::xr::Session& session) override {
         // Paused while the panel shows or a drive is read.
         if (!menu_open && !loading()) {
@@ -314,6 +315,11 @@ struct DriveScene : HeadsetScene {
             if (opt.steer != 0) c.steer = opt.steer;
             // The hands on the motion wheel (or a held check's steering): the angle as it is.
             drive->advance(c, std::min(dt, 0.1), opt.steer == 0 && !session.wheel_held());
+            if (field_told += dt; field_told >= 5 && drive->field_size() > 0) {
+                const Drive::FieldTimes t = drive->take_field_times();
+                SDL_Log("headset: %zu other cars: %.2f ms of physics a frame over all threads, %.2f ms waited for", drive->field_size(), t.work, t.waited);
+                field_told = 0;
+            }
         }
         // Seen and heard from between the eyes, the seated space's x to the right.
         const gr::Mat4 seat = world_from_seated();

@@ -31,6 +31,7 @@
 #include <cstdio>
 #include <cstring>
 #include <future>
+#include <thread>
 #include <map>
 #include <cstdlib>
 #include <optional>
@@ -45,6 +46,9 @@ namespace openac::app {
 namespace gr = gt3r::render;
 
 namespace {
+
+constexpr double kGridHold = 5; // s the other cars stand before they go, until there are lights
+
 
 constexpr float kPi = 3.14159265358979f;
 
@@ -758,8 +762,20 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
         }
     // Without physics the model's lowest point on the place.
     if (d->car_) d->car_at_ = d->car_at_ * gr::translate({0, -d->car_->model.bounds_min[1], 0});
-    if (opt.follow > 0 && d->sim_ && layout) {
+    if ((opt.follow > 0 || d->others_) && d->sim_ && layout)
         if (const auto line = ac::read_ai_line(*layout)) d->racing_line_ = sim::RacingLine::make(*line, d->ground_.get());
+    if (d->others_ && d->racing_line_ && d->ground_ && opt.glide <= 0) {
+        const Uint64 t0 = SDL_GetTicksNS();
+        const int threads = opt.field_threads >= 0 ? opt.field_threads : std::clamp(int(std::thread::hardware_concurrency()) / 2 - 1, 0, 3);
+        d->field_ = std::make_unique<sim::Field>(*d->racing_line_, *d->ground_, threads);
+        for (size_t i = 0; i < d->others_->size(); ++i)
+            if (const auto spec = d->others_->spec(i)) {
+                d->field_->add(spec, d->others_->ground_place(i), d->others_->facing(i));
+                d->field_cars_.push_back(i);
+            }
+        std::printf("%zu other cars drive, on %d threads beside this one; made ready in %.0f ms\n", d->field_->size(), threads, double(SDL_GetTicksNS() - t0) * 1e-6);
+    }
+    if (opt.follow > 0 && d->sim_ && layout) {
         if (d->racing_line_) {
             d->limits_ = std::make_unique<sim::CarLimits>(d->sim_->spec());
             sim::PaceOptions pace;
@@ -861,6 +877,10 @@ void Drive::reset() {
         car_at_ = gr::Mat4::from(sim_->model_matrix());
         if (driver_) driver_->placed(*sim_);
     }
+    if (field_) {
+        field_->reset(kGridHold);
+        place_field();
+    }
     wheel_off_ = {};
     if (timer_) timer_->restart();
     place_parts();
@@ -906,10 +926,18 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     }
     steer_input_ = c.steer;
     sim_time_ += seconds;
+    // The other cars meanwhile, on their own threads, by as many steps.
+    if (field_) {
+        int steps = 0;
+        for (double t = sim_time_; t >= sim::CarSim::kStep; t -= sim::CarSim::kStep) ++steps;
+        field_->start(steps, &sim_->state(), sim_->spec().inertia_box[2]);
+    }
     while (sim_time_ >= sim::CarSim::kStep) {
         if (driver_) {
             const bool horn = c.horn;
-            c = driver_->step(*sim_), c.horn = horn;
+            if (field_ && sim_->state().time < kGridHold) c = {}, c.brake = 1; // with the others
+            else c = driver_->step(*sim_);
+            c.horn = horn;
             steer_input_ = c.steer, throttle_ = c.throttle, brake_ = c.brake;
         }
         sim_->step(c);
@@ -940,6 +968,22 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     keep_best();
     car_at_ = gr::Mat4::from(sim_->model_matrix());
     place_parts();
+    if (field_) {
+        const Uint64 t0 = SDL_GetTicksNS();
+        field_->finish();
+        field_times_.waited += double(SDL_GetTicksNS() - t0) * 1e-6, field_times_.work += field_->work() * 1e3, ++field_times_.frames;
+        place_field();
+    }
+}
+
+void Drive::place_field() {
+    for (size_t i = 0; i < field_cars_.size(); ++i) others_->move(field_cars_[i], gr::Mat4::from(field_->car(i).model_matrix()), items_);
+}
+
+Drive::FieldTimes Drive::take_field_times() {
+    FieldTimes t = std::exchange(field_times_, {});
+    if (t.frames) t.work /= t.frames, t.waited /= t.frames;
+    return t;
 }
 
 float Drive::side_of(const sim::V3& point) const {
