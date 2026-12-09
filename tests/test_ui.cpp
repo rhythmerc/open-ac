@@ -138,6 +138,13 @@ TEST(ui_paths_stay_inside_their_folders) {
     CHECK(ui::normal_path("../a") == "../a");
     CHECK(ui::normal_path("/../a") == "/a");
     CHECK(ui::normal_path("C:\\x\\y") == "C:/x/y");
+    // From the file that names it, or the folder (an image's, as RmlUi gives it: ending in '/').
+    ui::System sys;
+    Rml::String joined;
+    sys.JoinPath(joined, "/p/pkg/modules/start.rml", "../images/disc.png");
+    CHECK(joined == "/p/pkg/images/disc.png");
+    sys.JoinPath(joined, "/p/pkg/modules/", "../images/disc.png");
+    CHECK(joined == "/p/pkg/images/disc.png");
     ui::Files f;
     f.add_root("/data/hud/pkg/");
     CHECK(f.allowed("/data/hud/pkg/modules/a.rml"));

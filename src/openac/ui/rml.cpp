@@ -284,6 +284,11 @@ void System::JoinPath(Rml::String& out, const Rml::String& document, const Rml::
         out = normal_path(path);
         return;
     }
+    // From the document's folder: `document` a file, or a folder ending in '/' (as RmlUi gives an image's).
+    if (!document.empty() && (document.back() == '/' || document.back() == '\\')) {
+        out = normal_path(document + path);
+        return;
+    }
     const std::string doc = normal_path(document);
     const size_t cut = doc.find_last_of('/');
     out = normal_path(cut == std::string::npos ? path : doc.substr(0, cut) + "/" + path);

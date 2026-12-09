@@ -6,14 +6,19 @@
 <style>
 body { display: flex; flex-direction: column; align-items: center; }
 .lights { display: flex; flex-direction: row; column-gap: 18dp; }
-.lamp { width: 46dp; height: 46dp; box-sizing: border-box; border-radius: 23dp; background-color: #0a0f1880; border: 2dp #05080ea6; }
-.lamp.lit { background-color: #ff4b4b; border-color: #7a1010; }
+/* Each lamp two smoothed pictures, tinted: its glass, and its rim over it (a rounded box's edge would be stepped). */
+.lamp { position: relative; width: 46dp; height: 46dp; }
+.lamp img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.lamp .glass { image-color: #0a0f1880; }
+.lamp .rim { image-color: #05080ea6; }
+.lamp.lit .glass { image-color: #ff4b4b; }
+.lamp.lit .rim { image-color: #7a1010; }
 #done { display: flex; flex-direction: column; align-items: center; row-gap: 2dp; padding: 14dp 36dp 16dp; border-radius: 14dp; }
 #done .label { font-weight: 800; font-size: 14dp; line-height: 16dp; letter-spacing: 2dp; }
 #done .p { font-weight: 300; font-size: 60dp; line-height: 58dp; }
 #done .by { font-weight: 800; font-size: 18dp; line-height: 22dp; }
 @media (theme: headset) {
-  .lamp { width: 40dp; height: 40dp; border-radius: 20dp; }
+  .lamp { width: 40dp; height: 40dp; }
   .lights { column-gap: 14dp; }
   #done .label { font-size: 15dp; }
   #done .p { font-size: 48dp; line-height: 46dp; }
@@ -22,11 +27,11 @@ body { display: flex; flex-direction: column; align-items: center; }
 </head>
 <body data-model="hud">
   <div class="lights" data-if="race.phase == 'grid' || race.phase == 'lights'">
-    <div class="lamp" data-class-lit="race.lights &gt;= 1"></div>
-    <div class="lamp" data-class-lit="race.lights &gt;= 2"></div>
-    <div class="lamp" data-class-lit="race.lights &gt;= 3"></div>
-    <div class="lamp" data-class-lit="race.lights &gt;= 4"></div>
-    <div class="lamp" data-class-lit="race.lights &gt;= 5"></div>
+    <div class="lamp" data-class-lit="race.lights &gt;= 1"><img class="glass" src="../images/disc.png"/><img class="rim" src="../images/ring.png"/></div>
+    <div class="lamp" data-class-lit="race.lights &gt;= 2"><img class="glass" src="../images/disc.png"/><img class="rim" src="../images/ring.png"/></div>
+    <div class="lamp" data-class-lit="race.lights &gt;= 3"><img class="glass" src="../images/disc.png"/><img class="rim" src="../images/ring.png"/></div>
+    <div class="lamp" data-class-lit="race.lights &gt;= 4"><img class="glass" src="../images/disc.png"/><img class="rim" src="../images/ring.png"/></div>
+    <div class="lamp" data-class-lit="race.lights &gt;= 5"><img class="glass" src="../images/disc.png"/><img class="rim" src="../images/ring.png"/></div>
   </div>
   <div id="done" class="solid" data-if="race.finish_shown">
     <span class="label fig">FINISHED</span>
