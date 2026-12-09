@@ -48,7 +48,7 @@ std::string small_content(const std::string& name) {
     }
     put(c / "weather/1_fog/weather.ini", "[LAUNCHER]\nNAME=Fog\n");
     put(c / "weather/3_clear/weather.ini", "[FOG]\nBLEND=1\n");
-    return c.string();
+    return c.generic_string(); // (with '/', as the library joins its paths, on Windows too)
 }
 
 } // namespace
@@ -127,8 +127,11 @@ TEST(launcher_session) {
     CHECK(r.time == 615 && clock(r.time) == "10:15" && r.start == "pits" && start_place(r.start) == "AC_PIT_0");
     CHECK(read_session(file + ".none").weather == "3_clear");
     // A session file the app may not write (on the Quest, one pushed over adb) is replaced: its folder is the app's.
+    // (Windows replaces no read-only file: there it is the player's choice.)
     namespace fs = std::filesystem;
+#if !defined(_WIN32)
     fs::permissions(file, fs::perms::owner_read | fs::perms::group_read | fs::perms::others_read);
+#endif
     s.folder = "content://x/tree/primary%3ADocuments%2Fopen-ac";
     CHECK(write_session(file, s));
     CHECK(read_session(file).folder == s.folder && !fs::exists(file + ".new"));

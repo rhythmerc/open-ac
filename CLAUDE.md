@@ -19,6 +19,10 @@
   (AGPL-3.0), the CSP wiki (no license). CSP's Lua SDK and shaders are MIT: usable with notices.
 - **Build** (in the `gt4r` distrobox): `cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -G Ninja && cmake --build build -j 12`.
 - **Test**: `build/openac_tests` before every commit.
+- **Windows** (cross, in the `melee-xr` distrobox): `cmake -S . -B build-mingw -G Ninja
+  -DCMAKE_TOOLCHAIN_FILE=engine/revisited-engine/cmake/mingw-w64.cmake -DCMAKE_BUILD_TYPE=Release -DGT3R_FETCH_SDL=ON
+  -DCMAKE_EXE_LINKER_FLAGS='-static -static-libgcc -static-libstdc++'`, then `cmake --build build-mingw`. Its tests and
+  pictures run under a Proton's `files/bin/wine` (`xvfb-run` in `melee-xr` for pictures; paths as `Z:/...`).
 - **VR** (in the `melee-xr` distrobox, `~/projects/xr-toolchain/env.sh`): configure with `-DGT3R_XR=ON` (a local
   SDL: `-DFETCHCONTENT_SOURCE_DIR_SDL3=<path>`); with Monado's headless headset running
   (`XRT_COMPOSITOR_NULL=1 SIMULATED_ENABLE=1 monado-service`), `SDL_VIDEO_DRIVER=offscreen build-xr/open-ac <car folder>

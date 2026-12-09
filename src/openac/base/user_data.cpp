@@ -4,19 +4,14 @@
 
 #include <SDL3/SDL.h>
 
-#include <cstdio>
-
 namespace openac {
 
 bool replace_user_file(const std::string& path, std::string_view text) {
     const std::string fresh = path + ".new";
     if (!gt3r::write_host_file(fresh, gt3r::ByteSpan(reinterpret_cast<const gt3r::u8*>(text.data()), text.size())))
         return false;
-    if (std::rename(fresh.c_str(), path.c_str()) == 0) return true;
-    // Windows renames onto no file that is there.
-    std::remove(path.c_str());
-    if (std::rename(fresh.c_str(), path.c_str()) == 0) return true;
-    std::remove(fresh.c_str());
+    if (gt3r::host_rename(fresh, path)) return true; // (the file there replaced)
+    gt3r::host_remove(fresh);
     return false;
 }
 
