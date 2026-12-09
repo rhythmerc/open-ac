@@ -485,6 +485,26 @@ void CarSim::step(const Controls& c) {
     s_.time += dt;
 }
 
+M3 CarSim::inverse_inertia() const {
+    const M3 R = s_.rotation.matrix();
+    return R * inertia_inv_ * R.transposed();
+}
+
+void CarSim::push(const V3& impulse, const V3& at) {
+    s_.velocity += impulse / spec_.mass;
+    const M3 R = s_.rotation.matrix();
+    s_.angular_velocity += R * (inertia_inv_ * (R.transposed() * cross(at - s_.position, impulse)));
+}
+
+void CarSim::touched(const V3& at, const V3& normal, double approach, double slide, bool hit) {
+    if (!s_.body_touching || slide > s_.body_slide) s_.body_point = at;
+    s_.body_touching = true, s_.body_slide = std::max(s_.body_slide, slide);
+    if (!hit || approach <= s_.impact) return;
+    s_.impact = approach, s_.impact_point = at;
+    const double v = length(s_.velocity);
+    s_.impact_angle = v > 1e-3 ? std::acos(std::clamp(std::fabs(dot(s_.velocity / v, normal)), 0.0, 1.0)) * 180 / kPi : 0;
+}
+
 std::array<float, 16> CarSim::model_matrix() const {
     const M3 R = s_.rotation.matrix();
     const V3 t = s_.position + R * V3{spec_.graphics_offset[0], spec_.graphics_offset[1], spec_.graphics_offset[2]};

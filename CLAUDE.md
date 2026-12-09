@@ -35,7 +35,7 @@
   `xvfb-run -a build-xr/open-ac --launcher --shot out.png --screen car|track|mode|folder|starting|reading|empty|game-files [--panel] [--no-base-files]`.
 - **Headset transfer** (docs/HEADSET_TRANSFER.md): the PC launcher's Headset screen sends over MTP (KDE's kmtpd so
   far); its states as pictures: `--screen headset --headset <state>`; `open-ac --headset-files` tries the real one.
-- **Races** (docs/RACE.md): `--race <laps>` and an `--opponent <car folder>[/skins/<skin>]` a car; they drive, no contact or finish yet. The AI driver without a
+- **Races** (docs/RACE.md): `--race <laps>` and an `--opponent <car folder>[/skins/<skin>]` a car; they race, no lights or finish yet (`--race-seed <n>`: the same drivers again). The AI driver without a
   window: `open-ac --drive-check 2 --track <folder> --cars all` (in `gt4r`; `--together`: a full grid at once).
 - **Pause and results** (docs/PAUSE.md): `open-ac --pause-shot out.png --screen <state> [--panel]` without a drive; `--pause <screen>` with
   `--shot` over one (`--shot-panel` for the headset's panel).

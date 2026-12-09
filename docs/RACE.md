@@ -1,8 +1,8 @@
 # Races
 
-So far a race is its grid: the launcher fills it, and the other cars stand on it in the drive. They do not drive, cannot be
-hit and make no sound; nobody sits in them; nothing starts, counts or ends the race's laps. The player drives as on a hot
-lap, from their place, with the same pause screen and results ([PAUSE.md](PAUSE.md)).
+So far a race is its cars: the launcher fills the grid, and the others race from it, pass, make mistakes and can be hit. They make
+no sound; nobody sits in them; nothing starts, counts or ends the race's laps. The player drives as on a hot lap, from their
+place, with the same pause screen and results ([PAUSE.md](PAUSE.md)).
 
 ## The grid
 
@@ -98,15 +98,27 @@ layout is a run to a closed road's end, which all 20 reach. Trento-Bondone, a hi
 the frame's steps on two or three threads while the player's car is, and the frame waits for them. Each sees the others, and
 the player, as they were when the frame's steps began, so the outcome does not depend on the threads.
 
-- A driver slows for the car ahead on its way to the line or along it, to stay 2.5 m and 0.35 s behind. Nobody passes yet: a
-  grid becomes a train behind its slowest. A car beside the road is passed.
 - They stand for 5 s, then go (until there are lights). Restart puts them all back. One that is stuck is put back on the line
   where nobody is near.
-- Nothing touches yet: the player drives through them.
 
 `--drive-check <laps> --together` fills a layout's grid with `--cars` and drives them at once. ✔ Brands Hatch Indy (five laps,
 13 kinds of car), Spa, Magione, Monza, Laguna Seca and Zandvoort (three laps, those 13 kinds, then all Miatas), 18 to 26 cars:
-none put back, none ever inside another.
+none put back. ✔ With contact and passing, ten laps:
+
+| | Cars | Passes | Hits | Hardest, m/s |
+|---|---|---|---|---|
+| Brands Hatch Indy | 24 | 129 | 1 | 3.3 |
+| Spa | 24 | 171 | 0 | |
+| Red Bull Ring | 24 | 174 | 0 | |
+| Monza | 26 | 241 | 6 | 9.3 |
+| Laguna Seca, all Miatas | 24 | 24 | 2 | 3.7 |
+
+None put back, nor in 22 races of three laps on 11 layouts (1769 passes, 17 hits, the hardest 8.1 m/s). Alone, each of the 13 kinds
+of car still laps five times without leaving the road at Brands Hatch, Spa, Magione, Monza, the Red Bull Ring, Zandvoort and Imola,
+and twice round the Nordschleife. What is left is mostly side by side in tight chicanes, and one car into another that brakes harder
+than it can (a driver looks past the car ahead, at the queue it is in and the bend it brakes for, which halved those).
+
+`--seed <n>`: other drivers ("Each their own"); `--trace <s>`: the seconds before each hit.
 
 **On the Quest 3**, 23 other cars and the player's driven by the AI, 36 fps, `--field-threads` beside the one that draws:
 
@@ -120,6 +132,45 @@ in the first seconds. That is a fifth of what was feared: nearly all of a car's 
 track's triangles are now kept cell by cell with their boxes, and the body's rays are left out when nothing is near it: a
 Miata alone on a PC went from 36 to 6.7 µs a step at Magione and 21 to 6.9 at Spa, with the same laps to the millisecond.
 
+## Contact
+
+`src/openac/sim/contact`. A car's shape for others is its `collider.kn5`, a hull of a few dozen points that every car has (without
+one: a box of `INERTIA`'s size). `colliders.ini` is not it: its boxes are thin plates under the car, for the ground.
+
+- **Where they touch**: each hull as it lies, seen from above, and its height. Side by side they are pushed apart level, at both ends
+  of what they share; one on top of the other, up and down, over the area they share.
+- **What it does** (choices of ours): an impulse at each place, at the height of the centers of gravity, 15% of the approach speed
+  given back, friction 0.25. No damage.
+- **When**: every step. Cars near enough to touch before the frame's steps are over are moved step by step together, the player
+  with those beside them; all others each on its own. The outcome is the same for any number of threads.
+- **Heard and felt** as a hit against a wall is.
+- A car without physics data stands on the grid and is not touched.
+
+## Room for each other
+
+`src/openac/sim/passing`. With nobody near, a driver keeps to the line and its pace. With others near it plans its way over the next
+100 to 430 m ten times a second:
+
+- Where each of the others will be: on at their own pace (the player: at the share of this car's pace they go at now), held up if
+  they are, and toward where they are heading across the road.
+- The room that leaves between the road's edges, 0.6 m from each car. Room another means to give counts once it is given. One
+  beside it keeps its room, and so does one it has nearly caught, out of its way.
+- The gentlest way through that room, moving across at no more than 2.5 m/s², and the speed the car can take on it.
+- That for staying behind, for passing on the left and on the right. A pass is begun when it gets the car 4 m further within 6.4 s, and only
+  if it is out of the other's way before it reaches it. Without room for two, the one further back gives way.
+- Behind another it keeps 2.5 m and 0.35 s, sooner on the brakes when that one brakes.
+- **The player** gets more: 3.2 m and half a second, for they may brake earlier than a driver would (6.5 m when they stand, enough to
+  steer round them). It looks at how they move across, and goes down their inside only if it is at their door before the bend.
+- **Off the road**, it stops at the edge until nobody is due there for 4.5 s, less the longer it has waited. One put back gets a place nobody
+  reaches within 4 s.
+
+## Each their own
+
+`src/openac/sim/nature`. Each driver has a pace (97 to 100% of what the driver above would take), how much it varies from one stretch to
+the next (0.4 to 1.5%), how far they wander off the line (up to 0.12 to 0.45 m), and how often they err (once in 5 to 25 km). A mistake is
+too much speed into a bend (2.5 to 8.5%), so that the car runs wide by itself, or a line missed by 0.6 to 1.8 m; mostly
+small ones. They go 0.15 to 0.55 s after the start. All of it is drawn anew at each start and Restart; `--race-seed <n>` has the same ones again.
+
 ## Plan
 
 | | What | Done when |
@@ -127,7 +178,7 @@ Miata alone on a PC went from 36 to 6.7 µs a step at Magione and 21 to 6.9 at S
 | 1 | The grid chosen and standing | ✅ |
 | 2 | A driver that laps any car on any track ("The driver") | ✅ 817 of 820 runs; its pace against the game's own AI to be measured (with 7) |
 | 3 | The grid drives | 24 cars lap together on the Quest at 36 fps, with shadows (✅) and no smearing (✅ in pictures on a PC; to be seen in the headset) |
-| 4 | Contact, and room for each other | a full grid races ten laps without a pile-up; a car can be passed, and passes |
+| 4 | Contact, and room for each other; drivers who differ and err | a full grid races ten laps without a pile-up; a car can be passed, and passes |
 | 5 | The race itself | lights, positions, laps counted, a finish and its results |
 | 6 | Other cars heard, and drivers in them | a car alongside is heard where it is |
 | 7 | Strength | the player chooses how fast they are; a race is close at the right setting |
@@ -139,10 +190,15 @@ Miata alone on a PC went from 36 to 6.7 µs a step at Magione and 21 to 6.9 at S
   (docs/PLAN.md "How far shadows reach"). Nothing is under a car beyond that.
 
 **4. Contact, and room for each other.** The largest step, and the one to tune by driving.
-- Car against car: each car's `colliders.ini` boxes, as an impulse at the point of touch, with the hit's sound and vibration.
-  No damage.
-- Each driver knows who is ahead, behind and alongside, and has the road's width to use: leaves a car's width, moves off the
-  line to pass, brakes earlier behind another, gives way when it is not going to work.
+- ✅ Car against car ("Contact").
+- ✅ Each driver knows who is ahead, behind and alongside, and has the road's width to use ("Room for each other").
+- ✅ No two drive alike, and they make mistakes ("Each their own").
+- To be tuned by racing them. Good practice not built yet (from talks, rule books and what players say of other sims):
+  - Defending: one move, before braking, and a car's width left. Not at all so far, which is fair if tame.
+  - Mistakes where they happen to people: in braking zones, and more often with someone close behind.
+  - The first corner: larger gaps, and fewer passes begun until the field has spread out.
+  - Being lapped (with step 5): no racing the one that laps, no sudden slowing.
+  - Strength (step 7): set before the race, never changed during it to keep the field together.
 
 **5. The race itself.** Lights and a held grid; each car's laps by the timer the player's has (`hud::LapTimer`); positions and
 gaps in the HUD API (1.1, which only adds); the flag for everyone once the leader is done; results by place. Restart puts the

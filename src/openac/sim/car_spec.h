@@ -88,6 +88,7 @@ struct CarSpec {
     float mass = 1200;                       // kg
     std::array<float, 3> inertia_box{1.8f, 1.4f, 4.2f}; // m: width, height, length of the box the inertia is taken from
     std::array<float, 3> graphics_offset{};  // the model from the center of gravity
+    std::vector<std::array<float, 3>> hull;  // the body's corners for other cars, from the center of gravity (read_car_hull)
     float graphics_pitch = 0;                // degrees
     float wheelbase = 2.5f, cg_front = 0.5f; // m; the front's share of the weight
     AxleSpec front, rear;
@@ -117,5 +118,15 @@ struct CarSpec {
 std::optional<std::map<std::string, std::string>> car_data_files(const std::string& folder);
 // The numbers from those files (tires: the default compound).
 CarSpec read_car_spec(const std::map<std::string, std::string>& files, const std::string& name = {});
+// The hull from the car folder's collider.kn5, placed as the car's model is. Without one the spec keeps what read_car_spec
+// gave it, a box of INERTIA's size.
+void read_car_hull(CarSpec& spec, const std::string& folder);
+// The same from such a file's bytes; false, and nothing changed, when it has no body in it.
+bool set_car_hull(CarSpec& spec, ByteSpan collider);
+// How far the hull reaches ahead of the center of gravity and behind it, and to its wider side, m.
+struct CarReach {
+    double front = 0, back = 0, side = 0;
+};
+CarReach car_reach(const CarSpec& spec);
 
 } // namespace openac::sim

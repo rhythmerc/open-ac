@@ -138,6 +138,52 @@ Result run(const Road& road, const std::string& folder, const DriveCheckOptions&
     return out;
 }
 
+// Each hit's last seconds, the two cars side by side (--trace).
+class HitStory {
+public:
+    HitStory(const sim::RacingLine& line, const std::vector<std::string>& names, size_t frames) : line_(line), names_(names), keep_(frames) {}
+
+    void frame(const sim::Field& field, const std::vector<sim::Footprint>& prints, double now) {
+        const size_t n = field.size();
+        was_.resize(n), had_.resize(n);
+        for (size_t i = 0; i < n; ++i) {
+            const sim::Driver& d = field.driver(i);
+            if (was_[i].size() > keep_) was_[i].erase(was_[i].begin());
+            const char does = d.doing() != sim::Driver::Doing::Racing ? 'L' : d.follows() ? 'f' : ' ';
+            was_[i].push_back({d.along(), d.off_line(), d.aim(), field.car(i).forward_speed(), d.passing(), does});
+        }
+        for (size_t i = 0; i < n; ++i)
+            for (size_t k = i + 1; k < n; ++k)
+                if (field.hits(i) != had_[i] && field.hits(k) != had_[k] && sim::apart(prints[i], prints[k]) < 0.6) tell(i, k, now);
+        for (size_t i = 0; i < n; ++i) had_[i] = field.hits(i);
+    }
+
+private:
+    struct Was {
+        double along, off, aim, speed;
+        int side;
+        char does; // L: lost, f: follows
+    };
+
+    void tell(size_t i, size_t k, double now) const {
+        const double along = was_[i].back().along;
+        const sim::LinePoint p = line_.at(along);
+        std::printf("%.1f s, %.0f m, road %.1f + %.1f, bend %.4f: %zu %s and %zu %s\n", now, along, p.left, p.right, p.bend, i + 1, names_[i % names_.size()].c_str(), k + 1,
+                    names_[k % names_.size()].c_str());
+        for (size_t s = 0; s < was_[i].size(); s += 5) {
+            const Was &a = was_[i][s], &b = was_[k][s];
+            std::printf("  %5.2f  %6.1f m  off %5.2f to %5.2f  %5.1f m/s %+d%c | %+6.1f m  off %5.2f to %5.2f  %5.1f m/s %+d%c\n", -double(was_[i].size() - 1 - s) / 36, a.along, a.off, a.aim,
+                        a.speed, a.side, a.does, b.along - a.along, b.off, b.aim, b.speed, b.side, b.does);
+        }
+    }
+
+    const sim::RacingLine& line_;
+    const std::vector<std::string>& names_;
+    size_t keep_;
+    std::vector<std::vector<Was>> was_;
+    std::vector<int> had_;
+};
+
 // The grid's places filled with the cars, all driving `laps` of the line at once. The cars not clean: put back, or less than
 // half a lap on.
 int run_together(const Road& road, const DriveCheckOptions& opt) {
@@ -145,7 +191,11 @@ int run_together(const Road& road, const DriveCheckOptions& opt) {
     std::vector<std::shared_ptr<const sim::CarSpec>> specs;
     std::vector<std::string> names;
     for (const std::string& folder : opt.cars)
-        if (const auto files = sim::car_data_files(folder)) names.push_back(base_name(folder)), specs.push_back(std::make_shared<sim::CarSpec>(sim::read_car_spec(*files, names.back())));
+        if (const auto files = sim::car_data_files(folder)) {
+            names.push_back(base_name(folder));
+            auto spec = std::make_shared<sim::CarSpec>(sim::read_car_spec(*files, names.back()));
+            sim::read_car_hull(*spec, folder), specs.push_back(std::move(spec));
+        }
     if (specs.empty()) return 0;
     for (int n = 0;; ++n) {
         const std::string name = "AC_START_" + std::to_string(n);
@@ -155,12 +205,16 @@ int run_together(const Road& road, const DriveCheckOptions& opt) {
         if (const auto hit = road.ground->cast(at + sim::V3{0, 3, 0}, {0, -1, 0}, 10)) at = hit->point;
         field.add(specs[size_t(n) % specs.size()], at, {p->forward()[0], 0, p->forward()[2]});
     }
-    field.reset(5);
+    field.reset(5, opt.seed);
     const size_t n = field.size();
-    std::vector<double> way(n), last(n), through(n);
-    std::vector<int> touches(n);
-    std::vector<std::vector<char>> in(n, std::vector<char>(n));
-    for (size_t i = 0; i < n; ++i) last[i] = field.driver(i).along();
+    std::vector<double> way(n), last(n), deepest(n);
+    std::vector<sim::Footprint> prints(n);
+    std::vector<int> passes(n);
+    std::vector<std::vector<char>> leads(n, std::vector<char>(n)); // whether one is ahead of another, 6 m apart since
+    for (size_t i = 0; i < n; ++i) last[i] = field.driver(i).along(), way[i] = road.line->loop() ? std::remainder(last[i] - last[0], road.line->length()) : last[i] - last[0];
+    for (size_t i = 0; i < n; ++i)
+        for (size_t k = 0; k < n; ++k) leads[i][k] = way[i] > way[k];
+    HitStory story{*road.line, names, size_t(opt.trace * 36)};
     double now = 0, work = 0;
     long frames = 0;
     const int steps = 14; // (a frame at 36 a second)
@@ -172,26 +226,30 @@ int run_together(const Road& road, const DriveCheckOptions& opt) {
             const double on = field.driver(i).along() - last[i];
             way[i] += road.line->loop() ? std::remainder(on, road.line->length()) : on, last[i] = field.driver(i).along();
             first = std::max(first, way[i]);
-            for (size_t k = 0; k < i; ++k) { // one inside the other: their boxes seen from this one
-                const sim::CarState &a = field.car(i).state(), &b = field.car(k).state();
-                const sim::V3 d = a.rotation.matrix().transposed() * (b.position - a.position);
-                const auto &p = field.car(i).spec().inertia_box, &q = field.car(k).spec().inertia_box;
-                const bool is = std::fabs(d.x) < 0.45 * (p[0] + q[0]) && std::fabs(d.z) < 0.45 * (p[2] + q[2]) && std::fabs(d.y) < 1.5;
-                if (is && !in[i][k]) ++touches[i], ++touches[k];
-                if (is) through[i] += steps * sim::CarSim::kStep, through[k] += steps * sim::CarSim::kStep;
-                in[i][k] = is;
-            }
         }
+        for (size_t i = 0; i < n; ++i)
+            for (size_t k = 0; k < n; ++k)
+                if (way[i] > way[k] + 6 && !leads[i][k]) leads[i][k] = 1, leads[k][i] = 0, ++passes[i];
+        for (size_t i = 0; i < n; ++i) sim::footprint(field.car(i), prints[i]);
+        if (opt.trace > 0) story.frame(field, prints, now);
+        for (size_t i = 0; i < n; ++i)
+            for (size_t k = 0; k < i; ++k) { // the deepest one was in another
+                const sim::V3 d = field.car(i).state().position - field.car(k).state().position;
+                if (std::hypot(d.x, d.z) > 8 || std::fabs(d.y) > 2) continue;
+                const double in = -sim::apart(prints[i], prints[k]);
+                deepest[i] = std::max(deepest[i], in), deepest[k] = std::max(deepest[k], in);
+            }
     }
     int bad = 0;
     double all = 0;
+    int passed = 0;
     for (size_t i = 0; i < n; ++i) {
         const bool ok = field.put_back(i) == 0 && way[i] > road.line->length() / 2;
-        bad += !ok, all += touches[i];
-        std::printf("%2zu %-36s %s %5.2f laps  put back %d  into another %d times, %.1f s\n", i + 1, names[i % names.size()].c_str(), ok ? "ok  " : "FAIL", way[i] / road.line->length(),
-                    field.put_back(i), touches[i], through[i]);
+        bad += !ok, all += field.hits(i), passed += passes[i];
+        std::printf("%2zu %-36s %s %5.2f laps  passed %2d  mistakes %2d  put back %d  hit %d times, at most %.1f m/s  %.2f m into another\n", i + 1, names[i % names.size()].c_str(), ok ? "ok  " : "FAIL", way[i] / road.line->length(), passes[i], field.driver(i).whims().mistakes,
+                    field.put_back(i), field.hits(i), field.hardest(i), deepest[i]);
     }
-    std::printf("%zu cars together for %.0f s, %d not clean, %.0f times one into another; %.2f ms of physics a frame\n", n, now, bad, all / 2, work / double(std::max(frames, 1L)) * 1e3);
+    std::printf("%zu cars together for %.0f s, %d not clean, %d passes, %.0f hits; %.2f ms of physics a frame\n", n, now, bad, passed, all / 2, work / double(std::max(frames, 1L)) * 1e3);
     return bad;
 }
 

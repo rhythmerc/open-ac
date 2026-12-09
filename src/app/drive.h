@@ -78,6 +78,7 @@ struct DriveOptions {
     int race_laps = 0;
     std::vector<OtherCar> opponents;
     OtherCarsOptions other_cars;
+    unsigned race_seed = 0; // who drives the other cars (sim::Field::reset); 0: anyone
     int field_threads = -1; // that move the other cars, beside the one that draws; -1: chosen from the processor
     int max_picture = 4096; // pictures larger than this are halved until they fit
 };
@@ -223,6 +224,7 @@ private:
     double glide_time_ = 0; // the time the car has glided, s (the timer's clock while it does)
     // DriveOptions::follow: the line, what the car can do, its speeds round the line, and who drives it.
     std::optional<sim::RacingLine> racing_line_;
+    unsigned race_seed_ = 1;             // another at each start
     std::unique_ptr<sim::Field> field_;  // the other cars moving; null: they stand
     std::vector<size_t> field_cars_;     // each one's number among others_
     FieldTimes field_times_;

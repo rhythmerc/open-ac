@@ -678,6 +678,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
             }
             if (d->ground_) {
                 sim::CarSpec spec = sim::read_car_spec(*files, base_name(opt.car));
+                sim::read_car_hull(spec, opt.car);
                 for (const std::string& n : spec.notes) std::printf("note: physics: %s\n", n.c_str());
                 d->sim_ = std::make_unique<sim::CarSim>(std::move(spec), *d->ground_);
                 d->car_folder_ = opt.car, d->game_folder_ = game_folder(opt.game, opt.car);
@@ -767,6 +768,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     if (d->others_ && d->racing_line_ && d->ground_ && opt.glide <= 0) {
         const Uint64 t0 = SDL_GetTicksNS();
         const int threads = opt.field_threads >= 0 ? opt.field_threads : std::clamp(int(std::thread::hardware_concurrency()) / 2 - 1, 0, 3);
+        d->race_seed_ = opt.race_seed ? opt.race_seed : unsigned(std::chrono::system_clock::now().time_since_epoch() / std::chrono::milliseconds(1)) % 1000000 + 1;
         d->field_ = std::make_unique<sim::Field>(*d->racing_line_, *d->ground_, threads);
         for (size_t i = 0; i < d->others_->size(); ++i)
             if (const auto spec = d->others_->spec(i)) {
@@ -878,7 +880,7 @@ void Drive::reset() {
         if (driver_) driver_->placed(*sim_);
     }
     if (field_) {
-        field_->reset(kGridHold);
+        field_->reset(kGridHold, race_seed_++);
         place_field();
     }
     wheel_off_ = {};
@@ -930,8 +932,8 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     if (field_) {
         int steps = 0;
         for (double t = sim_time_; t >= sim::CarSim::kStep; t -= sim::CarSim::kStep) ++steps;
-        field_->start(steps, &sim_->state(), sim_->spec().inertia_box[2]);
-        if (driver_) driver_->behind(field_->player_gap(), field_->player_gap_speed());
+        field_->start(steps, sim_.get());
+        if (driver_) driver_->see(field_->player_sees());
     }
     while (sim_time_ >= sim::CarSim::kStep) {
         if (driver_) {
@@ -942,6 +944,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
             steer_input_ = c.steer, throttle_ = c.throttle, brake_ = c.brake;
         }
         sim_->step(c);
+        if (field_) field_->beside();
         sim_time_ -= sim::CarSim::kStep;
         if (timer_) {
             const sim::CarState& s = sim_->state();

@@ -2,6 +2,7 @@
 
 #include "openac/formats/ac/acd.h"
 #include "openac/formats/ac/ac_text.h"
+#include "openac/formats/ac/kn5.h"
 
 #include "base/file.h"
 
@@ -261,7 +262,54 @@ CarSpec read_car_spec(const std::map<std::string, std::string>& data, const std:
             c.wings.push_back(std::move(w));
         }
     }
+    // (the model's origin is on the ground)
+    const float w = c.inertia_box[0] / 2, l = c.inertia_box[2] / 2, y = c.graphics_offset[1];
+    for (int i = 0; i < 8; ++i) c.hull.push_back({i & 1 ? w : -w, i & 2 ? y + std::max(c.inertia_box[1], 0.5f) : y + 0.15f, c.graphics_offset[2] + (i & 4 ? l : -l)});
     return c;
+}
+
+bool set_car_hull(CarSpec& spec, ByteSpan collider) {
+    std::vector<std::array<float, 3>> all;
+    try {
+        const ac::Kn5 k = ac::Kn5::parse(collider, false);
+        for (size_t i = 0; i < k.nodes.size(); ++i) {
+            if (k.nodes[i].vertices.empty()) continue;
+            const std::array<float, 16> m = k.world(int(i));
+            for (const ac::Kn5::Vertex& v : k.nodes[i].vertices) {
+                std::array<float, 3> p{};
+                for (size_t a = 0; a < 3; ++a) p[a] = v.pos[0] * m[a] + v.pos[1] * m[4 + a] + v.pos[2] * m[8 + a] + m[12 + a] + spec.graphics_offset[a];
+                all.push_back(p);
+            }
+        }
+    } catch (const std::exception&) {
+        return false;
+    }
+    // The outermost in directions all round: a few dozen, however fine the file's mesh.
+    std::vector<std::array<float, 3>> hull;
+    for (int up = -2; up <= 2; ++up)
+        for (int round = 0; round < 16; ++round) {
+            const float tilt = float(up) * 0.7853982f, turn = float(round) * 0.3926991f;
+            const float d[3] = {std::cos(tilt) * std::cos(turn), std::sin(tilt), std::cos(tilt) * std::sin(turn)};
+            auto out = [&](const std::array<float, 3>& p) { return p[0] * d[0] + p[1] * d[1] + p[2] * d[2]; };
+            const auto p = std::max_element(all.begin(), all.end(), [&](const auto& a, const auto& b) { return out(a) < out(b); });
+            if (p != all.end() && std::find(hull.begin(), hull.end(), *p) == hull.end()) hull.push_back(*p);
+        }
+    if (hull.size() < 4) return false;
+    std::swap(spec.hull, hull);
+    const CarReach r = car_reach(spec);
+    if (r.side > 0.3 && r.front + r.back > 1 && r.front + r.back < 20 && r.side < 5) return true;
+    std::swap(spec.hull, hull); // (flat, or of some other size than a car's)
+    return false;
+}
+
+void read_car_hull(CarSpec& spec, const std::string& folder) {
+    if (const auto file = gt3r::read_host_file(folder + "/collider.kn5")) set_car_hull(spec, *file);
+}
+
+CarReach car_reach(const CarSpec& spec) {
+    CarReach r;
+    for (const auto& p : spec.hull) r.front = std::max(r.front, double(p[2])), r.back = std::max(r.back, -double(p[2])), r.side = std::max(r.side, std::fabs(double(p[0])));
+    return r;
 }
 
 } // namespace openac::sim

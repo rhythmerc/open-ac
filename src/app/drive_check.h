@@ -11,6 +11,7 @@ struct DriveCheckOptions {
     std::vector<std::string> cars;  // folders
     int laps = 5;
     bool together = false; // all at once from the grid (sim::Field), the cars over again until its places are full
+    unsigned seed = 1;              // together: who drives (sim::Field::reset; 0: all alike)
     double trace = 0;               // print the car's state every so many seconds (one car)
 };
 // Prints a line a car; how many did not lap cleanly, or -1 without a track.

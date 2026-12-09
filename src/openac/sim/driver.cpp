@@ -18,6 +18,8 @@ constexpr double kHands = 1000;      // degrees of the steering wheel a second, 
 constexpr double kLift = 1.5;        // m/s²: slowed by, running wide
 constexpr double kGapLeast = 2.5, kGapTime = 0.35; // m, s: kept to the car ahead
 constexpr double kGapBrake = 5;      // m/s²: what it counts on to slow for it
+constexpr double kRejoin = 4.5;      // s before one coming is there: it does not go onto the road then (less, the longer it has waited)
+constexpr double kPlan = 0.1;        // s between two plans
 constexpr double kMostSlip = 0.96;   // of the front tires' peak force asked at most
 
 double rad(double d) { return d * kPi / 180; }
@@ -25,13 +27,13 @@ double angle(double a) { return std::remainder(a, 2 * kPi); }
 
 } // namespace
 
-Driver::Driver(const RacingLine& line, const CarLimits& limits, const Pace& pace) : line_(line), limits_(limits), pace_(pace) {
+Driver::Driver(const RacingLine& line, const CarLimits& limits, const Pace& pace) : line_(line), limits_(limits), pace_(pace), planner_(line, limits, pace) {
     c_.auto_shift = false;
     care_.assign(line.size(), 1.0);
 }
 
 void Driver::remember(double v, double share) {
-    if (minded_ > 0) return;
+    if (minded_ > 0 || touched_ > 0) return;
     const double before = std::clamp(3.5 * v, 50.0, 250.0), after = 15, ease = 30;
     minded_ = before;
     const long n = long(care_.size()), first = long((along_ - before) / line_.step()), last = long((along_ + after) / line_.step());
@@ -45,9 +47,29 @@ void Driver::remember(double v, double share) {
 
 void Driver::placed(const CarSim& car) {
     along_ = line_.find(car.state().position);
-    gap_ = std::numeric_limits<double>::infinity();
+    whims_ = Whims(nature_);
+    others_.clear(), planner_.clear(), planned_ = kPlan, gone_ = 0, follows_ = false, touched_ = 0;
+    const CarReach r = car_reach(car.spec());
+    half_ = r.side, long_ = r.front + r.back;
     count_ = 0, steer_ = 0, gas_most_ = brake_most_ = 1, front_load_ = 0;
     doing_ = Doing::Racing, slow_ = reverse_ = stuck_ = 0, far_ = 0, driven_ = 0, since_shift_ = 1;
+}
+
+void Driver::see(const std::vector<Other>& others) {
+    // Who is followed stays so until the next plan.
+    std::vector<Other> last;
+    last.swap(others_);
+    others_ = others;
+    for (Other& o : others_) {
+        const auto was = std::find_if(last.begin(), last.end(), [&](const Other& l) { return l.who == o.who; });
+        o.minded = was == last.end() || was->minded;
+    }
+    gone_ = 0;
+}
+
+double Driver::aim() const {
+    if (doing_ != Doing::Racing) return off_;
+    return planner_.active() ? planner_.at(along_ + speed_).off : off_ * 0.25;
 }
 
 const Controls& Driver::step(const CarSim& car) {
@@ -80,6 +102,8 @@ void Driver::decide(const CarSim& car) {
     const double vx = dot(s.velocity, forward), vy = dot(s.velocity, left), turning = dot(s.angular_velocity, up);
     const double v = length(s.velocity);
 
+    touched_ = std::max(0.0, touched_ - dt);
+
     // Where it is.
     const double was = along_;
     along_ = line_.near(s.position, along_);
@@ -88,6 +112,8 @@ void Driver::decide(const CarSim& car) {
     double on = along_ - was;
     if (line_.loop()) on = std::remainder(on, line_.length());
     far_ += on, minded_ = std::max(0.0, minded_ - std::max(on, 0.0)), driven_ += std::max(on, 0.0);
+    whims_.at(driven_);
+    if (whims_.wrong) touched_ = std::max(touched_, 2.0); // (meant to be no better the next time)
     stuck_ = far_ > 5 ? (far_ = 0, 0) : stuck_ + (up.y < 0.3 && v < 2 ? 8 : 1) * dt; // (on its side or roof: sooner)
 
     const LinePoint here = line_.at(along_), ahead = line_.at(along_ + v * kAhead);
@@ -107,9 +133,25 @@ void Driver::decide(const CarSim& car) {
     if (doing_ == Doing::Reversing && (reverse_ -= dt) <= 0 && v < 1.5) doing_ = Doing::Returning;
 
     const double lock = rad(spec.steer_lock / std::max(1.0f, spec.steer_ratio));
+    // Among others: the way past or behind them, made anew a few times a second.
+    speed_ = std::max(vx, 0.0), planned_ += dt;
+    for (Other& o : others_) o.along = line_.wrap(o.along + o.speed * dt), o.speed = std::max(o.speed - o.slows * dt, std::min(o.speed, 0.0));
+    if (doing_ != Doing::Racing) planner_.clear(), planned_ = kPlan;
+    else if (planned_ >= kPlan) {
+        planned_ = 0;
+        const double slope = moving ? std::tan(std::clamp(off_way, -1.0, 1.0)) : 0.0;
+        planner_.make({along_, off_, slope, speed_, long_, half_, whims_.off}, others_, care_);
+    }
+    const bool planned = doing_ == Doing::Racing && planner_.active();
+    const Planner::At now = planned ? planner_.at(along_) : Planner::At{}, soon = planned ? planner_.at(along_ + v * kAhead) : Planner::At{};
+    const double there = std::clamp(whims_.off, std::min(0.0, half_ + 0.2 - here.right), std::max(0.0, here.left - half_ - 0.2)); // without one: near the line
+    const double astray = off_ - (planned ? now.off : there); // m left of where it means to be
+
     double want_steer = 0, want_speed = line_.value(pace_.speed, along_ + v * 0.05), push = line_.value(pace_.push, along_ + v * 0.05);
     const double cares = care(along_ + v * 0.05);
     want_speed *= cares, push *= cares * cares;
+    if (planned) want_speed = planner_.at(along_ + v * 0.05).speed, push = planner_.at(along_ + v * 0.05).push;
+    want_speed *= whims_.speed;
     double over = 0; // how much more the turn asks of the front tires than they have, running wide
     double slide = 0, spins = 0, locks = 0; // the rear tires' slide, the worst wheelspin and locking, 1 at the peak of grip
     for (size_t i = 0; i < 4; ++i) {
@@ -128,11 +170,11 @@ void Driver::decide(const CarSim& car) {
 
     if (doing_ == Doing::Racing) {
         // Wide of the line or sliding, at speed (not on the way to the line from its grid place): minded the next time.
-        if (driven_ > 150 && v > 8 && (std::fabs(off_) > 2 || slide > 1.8)) remember(v, 0.04);
+        if (driven_ > 150 && v > 8 && !planned && (std::fabs(off_) > 2 || slide > 1.8)) remember(v, 0.04);
         // The turn that brings it back to the line and along it: a damped spring across the line, over the line's own bend.
         const double rate = std::min(kReturnRate, v / 6 + 0.2), u = std::max(v, 4.0);
-        const double off = std::clamp(off_, -3.0, 3.0);
-        double bend = ahead.bend - (rate * rate * off + 2 * kReturnDamp * rate * u * std::sin(std::clamp(off_way, -1.2, 1.2))) / (u * u);
+        const double off = std::clamp(astray, -3.0, 3.0);
+        double bend = (planned ? soon.bend : ahead.bend) - (rate * rate * off + 2 * kReturnDamp * rate * u * std::sin(std::clamp(off_way - std::atan(now.slope), -1.2, 1.2))) / (u * u);
         // The front tires' force for that turn, with the bank's pull and what brings the car's own turning to it; the slip
         // that gives it, from the way the front wheels move. In a slide that is opposite lock.
         const double across = spec.mass * (u * u * bend + kGravity * std::sin(here.bank));
@@ -154,7 +196,7 @@ void Driver::decide(const CarSim& car) {
         front_load_ = front_load_ <= 0 ? load : front_load_ + (load - front_load_) * std::min(1.0, dt / 0.04);
         most = 2 * t.dy_ref * t.fz0 * std::pow(std::max(front_load_ / 2, 50.0) / std::max(1.0f, t.fz0), double(t.ls_expy)) * here.grip;
         const double share = std::clamp(force / std::max(most, 1.0), -kMostSlip, kMostSlip);
-        if (off_ * bend < 0) over = std::clamp(std::fabs(force) / std::max(most, 1.0) - kMostSlip, 0.0, 0.5) * 2 * std::clamp((std::fabs(off_) - 0.3) / 0.7, 0.0, 1.0);
+        if (astray * bend < 0) over = std::clamp(std::fabs(force) / std::max(most, 1.0) - kMostSlip, 0.0, 0.5) * 2 * std::clamp((std::fabs(astray) - 0.3) / 0.7, 0.0, 1.0);
         const double slip = std::fabs(share) > 1e-4 ? (1 - std::sqrt(1 - share * share)) / share : 0.5 * share; // of the peak's (tyre_force)
         const double moves = std::atan2(vy + front_to * turning, std::max(vx, 3.0));
         want_steer = moves * std::min(1.0, v / 3) + std::atan(slip * std::tan(rad(std::max(1.0f, t.friction_limit_angle))));
@@ -163,7 +205,7 @@ void Driver::decide(const CarSim& car) {
             want_steer = want_steer * k + std::atan(bend * spec.wheelbase) * (1 - k);
         }
         // Off the line it goes slower than the line's pace: the bend it has to make is tighter.
-        want_speed *= 1 - 0.04 * std::clamp(std::fabs(off_) - 0.7, 0.0, 4.0);
+        want_speed *= 1 - 0.04 * std::clamp(std::fabs(astray) - 0.7, 0.0, 4.0);
     } else {
         // Back to the road: toward a place on the line ahead, slowly.
         const LinePoint to = line_.at(along_ + std::clamp(std::fabs(off_) * 1.2, 10.0, 40.0));
@@ -173,20 +215,61 @@ void Driver::decide(const CarSim& car) {
         want_steer = std::clamp(aim, -lock, lock);
         want_speed = std::min(want_speed, std::fabs(aim) > rad(40) ? 5.0 : 12.0), push = 0;
         if (doing_ == Doing::Reversing) want_steer = -want_steer;
+        // Beside the road it waits for those coming.
+        const double beyond = std::fabs(off_) - wide;
+        bool comes = false;
+        if (doing_ == Doing::Returning && beyond > -1 && beyond < 6)
+            for (const Other& o : others_) {
+                double to = along_ - o.along;
+                if (line_.loop()) to = std::remainder(to, line_.length());
+                comes |= to > -long_ && to < 12 + std::max(kRejoin - 0.15 * waited_, 2.0) * o.speed && o.speed > 5 && std::fabs(o.off) < wide + 1;
+            }
+        if (beyond > -1 && beyond < 4) want_speed = std::min(want_speed, 5.0); // (slow enough to stop before it)
+        waited_ = comes ? waited_ + dt : 0;
+        if (comes) want_speed = 0, stuck_ = std::min(stuck_, 10.0);
     }
     // Behind another car: no faster than lets it slow to that one's speed before it is too close.
     bool waits = false;
-    if (std::isfinite(gap_)) {
-        gap_ += (gap_speed_ - vx) * dt;
-        const double ahead_speed = std::max(gap_speed_, 0.0), room = gap_ - kGapLeast - kGapTime * std::max(vx, 0.0);
+    follows_ = false;
+    for (const Other& o : others_) {
+        double to = o.along - along_;
+        if (line_.loop()) to = std::remainder(to, line_.length());
+        if (to <= 0) continue;
+        const double gap = to - (long_ + o.length) / 2, aside = std::fabs(off_ - o.off) - half_ - o.half, vy_line = v * std::sin(off_way);
+        if (planned && !o.minded) {
+            // One it passes: only when it would be into it before it is beside it.
+            const double parts = (off_ > o.off ? 1 : -1) * vy_line, meets = gap / std::max(vx - o.speed, 0.1);
+            if (gap < 0.3 || aside > 0.15 || aside + parts * meets > 0.15) continue;
+        } else if (gap < -1) continue;
+        else if (aside > 0.3) { // beside its way, and there still when it would reach it
+            const double reach = vx * std::max(gap, 0.0) / std::max(vx - o.speed, 1.0), then = planned ? planner_.at(along_ + std::min(reach, 120.0)).off : 0;
+            if (std::min(std::fabs(then - o.off), std::fabs(then - o.aim)) > half_ + o.half + 0.2) continue;
+        }
+        if (!planned && doing_ == Doing::Racing && (o.off < std::min(off_, 0.0) - half_ - o.half - 0.3 || o.off > std::max(off_, 0.0) + half_ + o.half + 0.3)) continue;
+        const double least = planned && !o.minded ? 0.3 : kGapLeast + (o.person ? o.speed < 3 ? 4 : 0.7 : 0), time = planned && !o.minded ? 0.0 : kGapTime + (o.person ? 0.15 : 0);
+        double ahead_speed = std::max(o.speed - 0.5 * o.slows, 0.0), room = gap - least - time * std::max(vx, 0.0);
+        if (!planned || o.minded) {
+            // Those between the two need their room as well: it sees a queue form before the one ahead has to brake for it.
+            for (const Other& b : others_) {
+                double there = b.along - along_;
+                if (line_.loop()) there = std::remainder(there, line_.length());
+                if (there > 0 && there < to - 1 && (!planned || b.minded) && std::fabs(b.off - o.off) < b.half + o.half) room -= b.length + kGapLeast + kGapTime * ahead_speed;
+            }
+            // One that brakes harder than this one would is taken to go on with it, to the speed the next bend has.
+            if (o.slows > kGapBrake && ahead_speed > 5) {
+                double bend = ahead_speed;
+                for (int i = 1; i <= 6; ++i) bend = std::min(bend, line_.value(o.pace ? o.pace->speed : pace_.speed, o.along + i * ahead_speed * ahead_speed / (12 * o.slows)));
+                ahead_speed = std::sqrt(ahead_speed * ahead_speed - (ahead_speed * ahead_speed - bend * bend) * (1 - kGapBrake / o.slows));
+            }
+        }
         const double most = room > 0 ? std::sqrt(ahead_speed * ahead_speed + 2 * kGapBrake * room) : std::max(0.0, ahead_speed + room);
         if (most < want_speed) {
-            want_speed = most;
+            want_speed = most, follows_ = true;
             push = std::min(push, room > 0.5 && vx > ahead_speed ? -std::min((vx * vx - ahead_speed * ahead_speed) / (2 * room), 9.0) : 0.0);
             waits = most < 2;
         }
-        if (waits) stuck_ = 0;
     }
+    if (waits) stuck_ = std::min(stuck_, 10.0);
     const double hands = rad(kHands / std::max(1.0f, spec.steer_ratio)) * dt;
     steer_ = std::clamp(std::clamp(want_steer, -lock, lock), steer_ - hands, steer_ + hands);
     c_.steer = lock > 0 ? -steer_ / lock : 0;

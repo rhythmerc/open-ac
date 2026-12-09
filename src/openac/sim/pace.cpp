@@ -89,6 +89,7 @@ CarLimits::CarLimits(const CarSpec& spec) : spec_(spec) {
     drag_ /= m;
     ratio_radius_ = std::max(0.05, drive_front * spec.front.tyre.radius + (1 - drive_front) * spec.rear.tyre.radius);
     for (top_ = 5; top_ < 125 && engine(top_) > drag(top_) + rolling(top_); top_ += 0.5) {}
+    for (int i = 0; i < kSpeeds; ++i) pulls_[size_t(i)] = engine(i * kSpeedStep);
 }
 
 double CarLimits::look(const Table& t, double v, double press) {
@@ -133,6 +134,11 @@ double CarLimits::engine(double v) const {
     double most = 0;
     for (int g = 1; g <= int(spec_.gears.size()); ++g) most = std::max(most, engine(v, g));
     return most;
+}
+
+double CarLimits::pulls(double v) const {
+    const double x = std::clamp(v / kSpeedStep, 0.0, kSpeeds - 1.001);
+    return pulls_[size_t(x)] + (pulls_[size_t(x) + 1] - pulls_[size_t(x)]) * (x - std::floor(x));
 }
 
 double CarLimits::coast(double v, int gear) const {

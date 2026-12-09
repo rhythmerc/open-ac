@@ -10,6 +10,7 @@
 #include "base/file.h"
 #include "openac/formats/ac/instruments.h"
 #include "openac/formats/ac/kn5_model.h"
+#include "openac/sim/car_spec.h"
 #include "openac/formats/ac/kn5_simplify.h"
 #include "openac/formats/ac/picture.h"
 #include "openac/formats/ac/track.h"
@@ -714,4 +715,15 @@ TEST(ac_analog_instruments) {
     CHECK(n[3].input.empty() && n[3].angle(n[3].min_value) == -70);
     CHECK(n[4].input == "boost_bar" && n[4].node == "ARROW_TURBO"); // an empty OBJECT_NAME: the guide's name
     CHECK(notes.size() == 1 && notes[0].find("CLOCK") != std::string::npos);
+}
+
+TEST(ac_car_hull) {
+    sim::CarSpec spec = sim::read_car_spec({{"car.ini", "[BASIC]\nGRAPHICS_OFFSET=0,-0.5,0.1\nINERTIA=1.6,1.2,3\n"}});
+    sim::CarReach r = sim::car_reach(spec);
+    CHECK(spec.hull.size() == 8 && std::fabs(r.side - 0.8) < 1e-4 && std::fabs(r.front - 1.6) < 1e-4 && std::fabs(r.back - 1.4) < 1e-4); // INERTIA's box
+    CHECK(!sim::set_car_hull(spec, Bytes{1, 2, 3}) && spec.hull.size() == 8);
+    CHECK(sim::set_car_hull(spec, small_kn5()));
+    r = sim::car_reach(spec);
+    CHECK(std::fabs(r.side - 1.1) < 1e-4 && std::fabs(r.front - 2.3) < 1e-4 && std::fabs(r.back - 2.1) < 1e-4); // the model's, moved as it is
+    for (const auto& p : spec.hull) CHECK(p[1] < 0.91f && p[1] > -0.51f);
 }

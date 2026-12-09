@@ -23,6 +23,7 @@ public:
     // The engine at full throttle: the most it pushes at a speed over its gears, and in one gear (1..; 0 past the limiter).
     double engine(double v) const;
     double engine(double v, int gear) const;
+    double pulls(double v) const;                // engine(v), from a table
     double coast(double v, int gear) const;      // the engine's own braking, throttle shut
     double full_brake() const { return full_brake_; }
     double rpm(double v, int gear) const;
@@ -35,6 +36,7 @@ private:
     static double look(const Table& t, double v, double press);
     CarSpec spec_;
     Table across_{}, brake_{}, drive_{};
+    std::array<double, kSpeeds> pulls_{};
     double drag_ = 0, full_brake_ = 0, ratio_radius_ = 0.3, top_ = 0;
 };
 

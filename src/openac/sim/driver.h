@@ -3,7 +3,9 @@
 // slides, spinning and locked wheels) and nothing of the future but the line. docs/RACE.md "The driver".
 
 #include "openac/sim/car_sim.h"
+#include "openac/sim/nature.h"
 #include "openac/sim/pace.h"
+#include "openac/sim/passing.h"
 #include "openac/sim/racing_line.h"
 
 #include <limits>
@@ -19,9 +21,13 @@ public:
     static constexpr int kEvery = 4;
     const Controls& step(const CarSim& car);
     const Controls& controls() const { return c_; } // the last it gave
-    // The car ahead on its way: `gap` m from its front to that one's back (infinite: none), going `speed` m/s along the line.
-    // From now until told again.
-    void behind(double gap, double speed) { gap_ = gap, gap_speed_ = speed; }
+    // The cars around it, as they are now: until told again it takes them to go on as they do.
+    void see(const std::vector<Other>& others);
+    double aim() const; // m left of the line: where it is going to be in a second
+    bool follows() const { return follows_; } // held up by one ahead
+    int passing() const { return doing_ == Doing::Racing ? planner_.side() : 0; } // 1 on the left, -1 on the right
+    // Another car touches it: what goes wrong in the next seconds is not its own mistake.
+    void touched() { touched_ = 3; }
     // After the car was put somewhere else.
     void placed(const CarSim& car);
 
@@ -33,6 +39,9 @@ public:
 
     // The share of the pace it takes at a place: less where it went wrong before.
     double care(double along) const { return line_.value(care_, along); }
+    // Who it is: from the next placed() on.
+    void set_nature(const Nature& n) { nature_ = n; }
+    const Whims& whims() const { return whims_; }
 
 private:
     void decide(const CarSim& car);
@@ -50,7 +59,16 @@ private:
     double front_load_ = 0;            // N, smoothed
     std::vector<double> care_;         // at each point of the line
     double minded_ = 0;                // m still to go before it minds another mistake
-    double gap_ = std::numeric_limits<double>::infinity(), gap_speed_ = 0; // the car ahead
+    double touched_ = 0;               // s left of what a touch excuses
+    Nature nature_;
+    Whims whims_;
+    double waited_ = 0;                // s beside the road, for those coming
+    Planner planner_;
+    std::vector<Other> others_;
+    double planned_ = 1, gone_ = 0;    // s since its plan was made, and since it was told of the others
+    bool follows_ = false;
+    double speed_ = 0;                 // m/s, forward
+    double half_ = 0.9, long_ = 4.5;   // m: half the car's width, its length
     Doing doing_ = Doing::Racing;
     double slow_ = 0, reverse_ = 0, stuck_ = 0, far_ = 0; // s not moving, s of reversing left, s without getting on, the furthest it got (m)
     double driven_ = 0; // m since it was placed

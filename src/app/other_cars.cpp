@@ -83,7 +83,11 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
         const bool with_main = levels.front().file == car_model_file(job.car, data ? &*data : nullptr);
         levels.front().in = 0;
         std::shared_ptr<const sim::CarSpec> spec;
-        if (data) spec = std::make_shared<sim::CarSpec>(sim::read_car_spec(*data, base_name(job.car)));
+        if (data) {
+            auto read = std::make_shared<sim::CarSpec>(sim::read_car_spec(*data, base_name(job.car)));
+            sim::read_car_hull(*read, job.car);
+            spec = std::move(read);
+        }
         std::string named;
         std::vector<std::map<std::string, Bytes>> skins;
         for (const std::string& s : job.skins) skins.push_back(skin_pictures(job.car, s, named));

@@ -86,6 +86,12 @@ public:
     const CarState& state() const { return s_; }
     void clear_impact() { s_.impact = 0; }
     const CarSpec& spec() const { return spec_; }
+    // For what else touches it (contact.h), between steps: a point of the body's speed, its inverse inertia in the world, an
+    // impulse (N s) at a place, and the touch itself told, as the ground's is in CarState. `hit`: it did not touch before.
+    V3 velocity_at(const V3& at) const { return s_.velocity + cross(s_.angular_velocity, at - s_.position); }
+    M3 inverse_inertia() const;
+    void push(const V3& impulse, const V3& at);
+    void touched(const V3& at, const V3& normal, double approach, double slide, bool hit);
     double speed() const { return length(s_.velocity); }
     double forward_speed() const;
     // Body to world as a column-major 4x4 with GRAPHICS_OFFSET applied: where the car's model goes.

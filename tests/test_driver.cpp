@@ -172,6 +172,7 @@ void fill(Field& field, const RacingLine& line) {
     const auto slow = std::make_shared<CarSpec>(read_car_spec(files, "slow"));
     auto quick = std::make_shared<CarSpec>(*slow);
     for (auto& p : quick->torque) p.second *= 1.5f;
+    for (AxleSpec* a : {&quick->front, &quick->rear}) a->tyre.dy_ref *= 1.2f, a->tyre.dx_ref *= 1.2f;
     for (int i = 0; i < 12; ++i) {
         const LinePoint p = line.at(line.wrap(-8.0 * i));
         field.add(i < 6 ? slow : quick, p.position + p.to_left() * (i % 2 ? -3 : 3), p.forward);
@@ -195,7 +196,7 @@ TEST(field_drives_together) {
     for (int run = 0; run < 2; ++run) {
         Field field(*line, ground, run * 3);
         fill(field, *line);
-        field.reset(1);
+        field.reset(1, 7);
         const V3 first = field.car(0).state().position;
         double least = 1e9, way = 0, last = field.driver(0).along();
         for (int f = 0; f < 36 * 60; ++f) {
@@ -205,12 +206,18 @@ TEST(field_drives_together) {
             way += std::remainder(field.driver(0).along() - last, line->length()), last = field.driver(0).along();
         }
         CHECK(way > line->length());
-        CHECK(least > 3.5);
+        CHECK(least > 1.9); // beside each other
         for (size_t i = 0; i < field.size(); ++i) {
             CHECK(field.put_back(i) == 0);
             ends[run].push_back(field.car(i).state().position);
         }
         CHECK(field.work() > 0);
+        // The second half's faster cars have come past some of the others, and nobody was hit hard.
+        int past = 0;
+        for (size_t i = 6; i < field.size(); ++i)
+            for (size_t k = 0; k < 6; ++k) past += std::remainder(field.driver(i).along() - field.driver(k).along(), line->length()) > 5;
+        CHECK(past >= 3);
+        for (size_t i = 0; i < field.size(); ++i) CHECK(field.hardest(i) < 3);
     }
     for (size_t i = 0; i < ends[0].size(); ++i) CHECK(length(ends[0][i] - ends[1][i]) == 0); // whatever the threads
 }
@@ -226,12 +233,135 @@ TEST(field_minds_the_player) {
         player.place(p.position + p.to_left() * off, p.forward);
         double least = 1e9;
         for (int f = 0; f < 36 * 40; ++f) {
-            field.start(14, &player.state()), field.finish();
+            field.start(14, &player), field.finish();
             for (size_t i = 0; i < field.size(); ++i) least = std::min(least, length(field.car(i).state().position - player.state().position));
         }
-        const double first = field.driver(0).along();
-        if (off == 0) CHECK(first > 60 && first < 78 && least > 4); // waits behind it
-        else CHECK(least < 8 && std::fabs(field.car(0).forward_speed()) > 5);
+        // Standing in the way or beside it, the player is driven round, not into.
+        CHECK(least > 1.8 && least < 8 && std::fabs(field.car(0).forward_speed()) > 5);
+        for (size_t i = 0; i < field.size(); ++i) CHECK(field.hits(i) == 0);
         CHECK(field.put_back(0) == 0);
     }
+}
+
+// The player's car, let go at 12 m/s into the back of one standing on the grid.
+TEST(field_lets_the_player_hit) {
+    const auto line = RacingLine::make(oval(), nullptr);
+    const FlatGround ground;
+    std::vector<V3> ends[2];
+    for (int run = 0; run < 2; ++run) {
+        Field field(*line, ground, run * 3);
+        fill(field, *line);
+        field.reset(1000);
+        CarSim player(read_car_spec(small_car_files(), "player"), ground);
+        const V3 back = field.car(11).state().position, way = line->at(line->wrap(-88)).forward;
+        player.place(back - way * 12, way), player.set_motion(way * 12, {});
+        double hit = 0, deepest = 0;
+        Footprint a, b;
+        for (int f = 0; f < 36 * 4; ++f) {
+            field.start(14, &player);
+            for (int s = 0; s < 14; ++s) {
+                Controls c;
+                c.clutch = 1;
+                player.step(c), field.beside();
+                hit = std::max(hit, player.state().impact), player.clear_impact();
+            }
+            field.finish();
+            footprint(player, a), footprint(field.car(11), b);
+            deepest = std::max(deepest, -apart(a, b));
+        }
+        CHECK(hit > 8 && hit < 12.5);
+        CHECK(deepest < 0.05);
+        CHECK(field.hits(11) >= 1 && field.hits(11) <= 3 && field.hardest(11) == hit && field.hits(0) == 0);
+        const double moved = dot(field.car(11).state().position - back, way);
+        CHECK(moved > 0.5 && moved < 12); // braked, it is pushed on and stops
+        CHECK(dot(player.state().position - field.car(11).state().position, way) < -3.5);
+        for (size_t i = 0; i < field.size(); ++i) ends[run].push_back(field.car(i).state().position);
+        ends[run].push_back(player.state().position);
+    }
+    for (size_t i = 0; i < ends[0].size(); ++i) CHECK(length(ends[0][i] - ends[1][i]) == 0);
+}
+
+TEST(planner_follows_passes_and_leaves_room) {
+    const auto line = RacingLine::make(oval(), nullptr);
+    const CarSpec spec = read_car_spec(small_car_files(), "small");
+    const CarLimits limits(spec);
+    const Pace pace = make_pace(limits, *line);
+    const std::vector<double> care(line->size(), 1.0);
+    Planner p(*line, limits, pace);
+    std::vector<Other> others;
+    Planner::Self me;
+    me.along = line->wrap(-120), me.speed = 25; // on the straight
+    p.make(me, others, care);
+    CHECK(!p.active());
+    me.off = 1.5; // alone and wide is the driver's own business
+    p.make(me, others, care);
+    CHECK(!p.active());
+    me.off = 0;
+    Other o;
+    o.along = line->wrap(-100), o.speed = 24, o.pace = &pace; // as fast as it: followed
+    others = {o};
+    p.make(me, others, care);
+    CHECK(p.active() && p.side() == 0 && others[0].minded);
+    others[0].speed = 12, others[0].pace = nullptr; // slow, and too near to get out of its way: it brakes
+    p.make(me, others, care);
+    CHECK(p.side() == 0 && others[0].minded);
+    others[0].along = line->wrap(-75); // from further off it goes past
+    p.make(me, others, care);
+    CHECK(p.side() != 0 && !others[0].minded);
+    CHECK(p.at(line->wrap(-35)).off * p.side() > 1.7);
+    others[0].along = line->wrap(-119), others[0].off = 1.2, others[0].aim = 0, others[0].speed = 25; // beside it, coming over: room is left
+    p.clear(), p.make(me, others, care);
+    CHECK(p.at(line->wrap(-85)).off < -0.8);
+    for (double s = -120; s < -60; s += 2) CHECK(p.at(line->wrap(s)).off > -(6 - 0.85)); // on the road
+}
+
+TEST(natures_differ_and_repeat) {
+    double least = 2, most = 0;
+    int wrong = 0;
+    for (uint32_t i = 1; i <= 24; ++i) {
+        const Nature n = Nature::of(i);
+        least = std::min(least, n.pace), most = std::max(most, n.pace);
+        Whims a(n), b(n);
+        double last = 0, jump = 0, off = 0;
+        for (double way = 0; way < 20000; way += 1) {
+            a.at(way), b.at(way);
+            CHECK(a.speed == b.speed && a.off == b.off);
+            if (way > 0) jump = std::max(jump, std::fabs(a.off - last));
+            last = a.off, off = std::max(off, std::fabs(a.off));
+            if (a.speed > 1.1 || a.speed < 0.94) CHECK(false);
+        }
+        CHECK(jump < 0.1 && off > 0.05 && off < 2.5);
+        wrong += a.mistakes;
+    }
+    CHECK(most - least > 0.015 && wrong > 20 && wrong < 120);
+    Whims plain;
+    plain.at(5000);
+    CHECK(plain.speed == 1 && plain.off == 0 && plain.mistakes == 0);
+}
+
+// One beside the road lets a train of others go by before it comes back.
+TEST(driver_waits_to_rejoin) {
+    const auto line = RacingLine::make(oval(), nullptr);
+    const FlatGround ground;
+    const CarSpec spec = read_car_spec(small_car_files(), "small");
+    const CarLimits limits(spec);
+    const Pace pace = make_pace(limits, *line);
+    CarSim car(spec, ground);
+    Driver driver(*line, limits, pace);
+    const LinePoint at = line->at(20);
+    car.place(at.position - at.to_left() * 11, at.forward), driver.placed(car); // 5 m off the right edge
+    double coming = line->wrap(-100), came_back = -1;
+    for (int i = 0; i < 500 * 20 && came_back < 0; ++i) {
+        std::vector<Other> others;
+        for (int k = 0; k < 3; ++k) {
+            Other o;
+            o.who = size_t(k), o.along = line->wrap(coming - 15 * k), o.speed = 25, o.pace = &pace;
+            others.push_back(o);
+        }
+        if (i % 14 == 0) driver.see(others);
+        coming = line->wrap(coming + 25 * CarSim::kStep);
+        car.step(driver.step(car));
+        if (driver.off_line() > -4.8) came_back = i * CarSim::kStep;
+    }
+    CHECK(came_back > (100 + 20 + 30) / 25.0 && came_back < 14); // not before the last is by
 }

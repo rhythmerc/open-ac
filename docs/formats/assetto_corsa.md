@@ -11,7 +11,7 @@ Code: `src/openac/formats/ac/` (`acd.*`: the data pack; `kn5.*`: models; `kn5_mo
 |---|---|---|
 | `data/` or `data.acd` | the car's figures: `.ini`, `.lut`, `.rto` text files (below) | ✅ |
 | `<name>.kn5`, `<name>_lod_b.kn5` ... | its model at each detail level (`data/lods.ini` names them) | ✅ |
-| `collider.kn5` | the collision box | no |
+| `collider.kn5` | the collision hull against other cars: one mesh of a few dozen points | ✅ |
 | `skins/<skin>/` | a skin: pictures that replace the model's of the same name, `ui_skin.json`, `preview.jpg`, `livery.png` | ✅ |
 | `ui/ui_car.json` | the menus' texts: name, brand, year, class, the claimed figures | ✅ |
 | `extension/ext_config.ini` | a graphics extension's settings (`CarPaintMaterial`) | the paint's name |
