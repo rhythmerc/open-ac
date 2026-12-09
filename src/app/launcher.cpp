@@ -5,6 +5,7 @@
 #include "drive.h"
 #include "launched.h"
 
+#include "openac/base/game_folder.h"
 #include "openac/base/user_data.h"
 #include "openac/formats/ac/track.h"
 #include "openac/ui/launcher_view.h"
@@ -160,7 +161,9 @@ private:
 LauncherView::Screen screen_of(const std::string& name) {
     return name == "track" ? LauncherView::Screen::Track : name == "mode" ? LauncherView::Screen::Mode : name == "folder" ? LauncherView::Screen::Folder
            : name == "starting" ? LauncherView::Screen::Starting : name == "reading" ? LauncherView::Screen::Reading
-           : LauncherView::Screen::Car;
+           : name == "empty"    ? LauncherView::Screen::Empty
+           : name == "game-files" ? LauncherView::Screen::GameFiles
+                                  : LauncherView::Screen::Car;
 }
 
 // The folder with the game in it: as asked, as kept, where Steam has it. The Quest's is the open-ac folder the player
@@ -227,6 +230,7 @@ int write_shot(const LauncherOptions& o) {
         const std::string folder = game_folder(o, s);
         auto view = LauncherView::create(r, w * kOver, h * kOver, o.headset ? 1.25f * kOver : float(kOver), o.headset, {});
         if (!view) return 1;
+        view->set_base_files(!o.no_base_files);
         view->set_library(library_in(folder), s), view->set_folder(folder, shown(folder));
         view->show(screen_of(o.screen)), view->set_progress("Reading the track and the car", 0.6f);
         bool click = o.click_x >= 0;
@@ -377,6 +381,13 @@ int run_launcher(const LauncherOptions& o) {
             if (view) view->set_progress("", 0), view->show(LauncherView::Screen::Reading);
         };
         actions.use_folder = [&](const std::string& content) { read_library_in(content, true); };
+        actions.look_again = [&] { read_library_in(session.folder, false); };
+#if defined(SDL_PLATFORM_ANDROID)
+        // Assetto Corsa's base files in the app's storage: looked for again every few seconds until they are there
+        // (a PC sends them while the launcher is open).
+        bool base_files = has_base_files(app_game_folder());
+        Uint64 base_files_looked = SDL_GetTicksNS();
+#endif
         if (!session.folder.empty()) read_library_in(session.folder, false);
 
         int w = 0, h = 0;
@@ -404,6 +415,9 @@ int run_launcher(const LauncherOptions& o) {
                     std::printf("the window %dx%d, %.2f to the design's pixel, %s\n", w, h, double(dp), SDL_GetRendererName(r));
                     view = LauncherView::create(r, w * kOver, h * kOver, dp * kOver, headset, actions);
                     if (!view) break;
+#if defined(SDL_PLATFORM_ANDROID)
+                    view->set_base_files(base_files);
+#endif
                     view->set_library(library, session), view->set_folder(session.folder, shown(session.folder));
                     if (reading.valid()) view->set_progress("", 0), view->show(LauncherView::Screen::Reading);
                     if (const auto why = gt3r::read_host_file(error_file())) {
@@ -445,6 +459,12 @@ int run_launcher(const LauncherOptions& o) {
                 }
             }
 #endif
+#if defined(SDL_PLATFORM_ANDROID)
+            if (!base_files && SDL_GetTicksNS() - base_files_looked > 3'000'000'000) {
+                base_files_looked = SDL_GetTicksNS();
+                if ((base_files = has_base_files(app_game_folder()))) view->set_base_files(true), idle = 0;
+            }
+#endif
             if (reading.valid()) {
                 if (reading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
                     launcher::Library l = reading.get();
@@ -459,7 +479,15 @@ int run_launcher(const LauncherOptions& o) {
                         view->set_library(library, s);
                         session = view->session();
                         save_session(session);
+                    } else if (headset && !l.content.empty()) {
+                        // Kept with nothing in it yet: the headset's Empty screen says how to fill it.
+                        launcher::Session s = view->session();
+                        s.folder = l.content, library = std::move(l);
+                        view->set_library(library, s);
+                        session = view->session();
+                        save_session(session);
                     } else {
+                        if (headset) view->set_notice("No cars and tracks folders there: choose the open-ac folder in Documents.");
                         view->show(LauncherView::Screen::Folder); // (it says what the folder lacks)
                     }
                 } else {

@@ -106,12 +106,35 @@
 		<p>{{folder_found}}</p>
 	</div>
 	<h1 class="big" data-if="headset">Choose the open-ac folder</h1>
-	<p class="lead" data-if="headset">open-ac drives the cars and tracks you already own, from the open-ac folder in the headset's Documents. Choose it once.</p>
+	<p class="lead" data-if="headset">open-ac drives the cars and tracks you already own, from a folder on the headset.</p>
 	<div class="use" data-if="headset">
 		<button class="primary" data-event-click="choose_folder">Choose the folder</button>
-		<p data-if="folder_name != ''">{{folder_name}}: {{folder_found}}</p>
+		<p class="quiet">In the picker: Use this folder, then Allow.</p>
 	</div>
-	<p class="lead" data-if="headset &amp;&amp; folder_name != '' &amp;&amp; !folder_usable">Copy cars and tracks into it from your PC: the steps are in android/README.md.</p>
+</main>
+
+<main id="empty" data-if="screen == 'empty'">
+	<h1 class="big">Add your cars and tracks</h1>
+	<div class="ways">
+		<section class="panel way"><h2>From open-ac on your PC</h2><p>Plug the headset in, start open-ac, and click Headset in open-ac's header.</p></section>
+		<section class="panel way"><h2>By hand</h2><p>Copy cars into {{folder_name}}/cars and tracks into {{folder_name}}/tracks.</p><p>Assetto Corsa's base files still come from open-ac on a PC with Assetto Corsa.</p></section>
+	</div>
+	<div class="then">
+		<button class="outlined" data-event-click="look_again">Look again</button>
+		<button class="link" data-event-click="choose_folder">Choose another folder</button>
+	</div>
+</main>
+
+<main id="game-files" data-if="screen == 'game-files'">
+	<div class="heading"><h1 class="big">One more step on your PC</h1><p class="lead">{{library_line}}</p></div>
+	<div class="steps">
+		<section class="panel step"><p class="step-n">1</p><p><span class="strong">Open open-ac</span> on your PC.</p></section>
+		<section class="panel step"><p class="step-n">2</p><p><span class="strong">Plug the headset in</span>, and allow file access when it asks.</p></section>
+		<section class="panel step"><p class="step-n">3</p><p><span class="strong">Press Send base files</span> on its Headset screen. This screen moves on when they arrive.</p></section>
+	</div>
+	<div class="then">
+		<button class="outlined" data-event-click="go('car')">Look at your cars</button>
+	</div>
 </main>
 
 <main id="starting" data-if="screen == 'starting'">
@@ -132,7 +155,8 @@
 
 <footer data-if="screen == 'car' || screen == 'track' || screen == 'mode'">
 	<nav><button class="station" data-for="s : stations" data-class-on="s.id == screen" data-event-click="go(s.id)"><p class="small">{{s.label}}</p><p class="value">{{s.value}}</p><p class="small">{{s.sub}}</p></button></nav>
-	<button class="drive" data-event-click="drive"><p>Drive</p></button>
+	<button class="drive" data-if="base_files" data-event-click="drive"><p>Drive</p></button>
+	<button class="drive finish" data-if="!base_files" data-event-click="drive"><div class="caution-mark"/><p>Finish on your PC</p></button>
 </footer>
 
 </body>

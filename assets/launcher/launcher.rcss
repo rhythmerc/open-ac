@@ -134,6 +134,22 @@ input.range sliderarrowdec, input.range sliderarrowinc { width: 0; height: 0; }
 .use { display: flex; align-items: center; gap: 24dp; }
 .use .primary { flex: 0 0 auto; white-space: nowrap; }
 
+/* The headset's folder empty, and its cars there without Assetto Corsa's base files. */
+#empty, #game-files { flex-direction: column; justify-content: center; gap: 28dp; padding-top: 36dp; padding-bottom: 28dp; }
+.heading { display: flex; flex-direction: column; gap: 14dp; }
+.ways, .steps { display: flex; gap: 16dp; }
+.way, .step { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 10dp; }
+.way h2 { margin-bottom: 0; }
+.way p { font-size: 15dp; line-height: 1.5; color: var(--oa-text-body); word-break: break-word; }
+.step { gap: 12dp; }
+.step p { line-height: 1.5; }
+.step-n { font-family: "Archivo HUD"; font-weight: 300; font-size: 40dp; line-height: 0.9; color: var(--oa-index); }
+.then { display: flex; align-items: center; gap: 20dp; padding-top: 20dp; border-top: 1dp var(--oa-hairline); }
+.drive.finish { width: auto; padding: 0 26dp; gap: 10dp; border: 1.5dp var(--oa-caution); background-color: transparent;
+	color: var(--oa-caution); font-weight: 700; font-size: 17dp; }
+.drive.finish:hover { background-color: var(--oa-surface); }
+.caution-mark { width: 0; height: 0; border-width: 0 7dp 12dp 7dp; border-color: transparent transparent var(--oa-caution) transparent; }
+
 /* The drive starting. */
 #starting { flex-direction: column; justify-content: center; gap: 32dp; padding-top: 24dp; padding-bottom: 48dp; }
 .huge { font-size: 96dp; line-height: 0.95; letter-spacing: -2.9dp; margin-bottom: 14dp; }
@@ -183,6 +199,8 @@ nav { display: flex; flex: 1 1 0; min-width: 0; gap: 4dp; padding: 6dp; border-r
 	.drive { width: 170dp; }
 	.huge { font-size: 72dp; }
 	.big { font-size: 56dp; }
+	#folder { max-width: none; }
+	#folder .lead { max-width: none; }
 	select { width: 150dp; }
 	selectbox { margin-left: -88dp; }
 	selectbox option { height: 48dp; line-height: 48dp; }

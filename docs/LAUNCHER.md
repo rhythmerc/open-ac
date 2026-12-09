@@ -17,6 +17,13 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
 - **Content folder**: on a PC where Assetto Corsa is installed, found by itself in Steam's libraries and asked for when
   it is not. On the Quest the open-ac folder in the headset's storage, chosen once in the system's folder picker
   (android/README.md "The open-ac folder"); a folder with cars and tracks in it is used as soon as it is chosen.
+- **Add your cars and tracks** (the Quest's): the open-ac folder chosen, with no cars or tracks in it yet. It is kept,
+  and the screen says how to fill it: from open-ac on a PC, or by hand into its `cars/` and `tracks/`. Look again reads
+  it again.
+- **One more step on your PC** (the Quest's): cars and tracks there, but not Assetto Corsa's base files, the game's own
+  files a drive needs beside them (`base_files()` in openac/base/game_folder.h; to the player one set, never which of
+  them is missing). open-ac on a PC sends them; the launcher looks for them every 3 seconds and moves on to the car's
+  screen when they are there. Until then Drive is **Finish on your PC**, which opens this screen.
 - **Reading your cars and tracks**: while the library is read, on a thread of its own (on the Quest each folder listed
   is a call to Android's documents provider, 40 to 120 ms; the cars and tracks are read eight at a time).
 
@@ -43,7 +50,9 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
 - `open-ac [arguments]` with nothing to open is the launcher, and gives the arguments to every drive it starts:
   `open-ac --xr` drives in a headset.
 - A picture of a screen, for a check: `xvfb-run -a build-xr/open-ac --launcher --shot out.png --screen track`
-  (`car`, `track`, `mode`, `folder`, `starting`, `reading`; `--panel` as the Quest has it; `--size 1280x800`; `--click x,y` clicks there first, to open a drop-down).
+  (`car`, `track`, `mode`, `folder`, `starting`, `reading`, `empty`, `game-files`; `--panel` as the Quest has it;
+  `--no-base-files` as a headset without the base files has it; `--size 1280x800`; `--click x,y` clicks there first,
+  to open a drop-down).
 
 ## How it is made
 

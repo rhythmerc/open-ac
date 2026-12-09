@@ -22,8 +22,11 @@ public:
         std::function<void()> cancel;        // the drive that is starting given up
         std::function<void()> choose_folder; // the system's folder dialog wanted
         std::function<void(const std::string& content)> use_folder;
+        std::function<void()> look_again; // the headset's folder read again (cars and tracks added to it since)
     };
-    enum class Screen { Car, Track, Mode, Folder, Starting, Reading }; // Reading: the library, set_progress's meter
+    // Reading: the library, set_progress's meter. The headset's own: Empty, its folder chosen with no cars or tracks
+    // in it; GameFiles, cars and tracks there but not Assetto Corsa's base files (set_base_files).
+    enum class Screen { Car, Track, Mode, Folder, Starting, Reading, Empty, GameFiles };
 
     // On `width` x `height` pixels with `dp` pixels to the design's one. `headset`: the Quest's panel. Null (logged)
     // when RmlUi cannot show it.
@@ -31,8 +34,12 @@ public:
     ~LauncherView();
 
     // What there is to choose from, and the choice (settled to it). Shows the car's screen; without cars or tracks the
-    // folder's.
+    // folder's, or on the headset, when the session has a folder, Empty; on the headset without the base files,
+    // GameFiles.
     void set_library(launcher::Library library, const launcher::Session& session);
+    // Whether the drive has Assetto Corsa's base files (openac/base/game_folder.h); true unless told. Without them
+    // Drive is "Finish on your PC", which shows GameFiles; their arrival moves GameFiles on to the car's screen.
+    void set_base_files(bool there);
     const launcher::Session& session() const;
     void show(Screen screen);
     void leave_starting(); // to the screen Drive was pressed on

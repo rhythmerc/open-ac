@@ -13,11 +13,13 @@ struct LauncherOptions {
     std::string program;             // this program's path, as it was started
     std::vector<std::string> drive;  // arguments every drive is given
     std::string folder;              // the game's folder (or its content folder) instead of the one kept or found
-    // For checks: a picture of a screen ("car", "track", "mode", "folder", "starting") written; its window is never shown.
+    // For checks: a picture of a screen ("car", "track", "mode", "folder", "starting", "reading", "empty", "game-files")
+    // written; its window is never shown.
     std::string shot, screen = "car";
     int click_x = -1, click_y = -1; // clicked there first
     int width = 1280, height = 800; // the picture's size
     bool headset = false;           // as the Quest's panel has it
+    bool no_base_files = false;     // as a headset without Assetto Corsa's base files has it
 };
 
 int run_launcher(const LauncherOptions& options);

@@ -182,11 +182,11 @@ struct Used {
     int drives = 0;
     std::string folder;
 
-    explicit Used(const std::string& content) {
+    explicit Used(const std::string& content, bool headset = false) {
         ui::LauncherView::Actions a;
         a.drive = [this] { ++drives; };
         a.use_folder = [this](const std::string& f) { folder = f; };
-        view = ui::LauncherView::create(r, 1280, 800, 1, false, a);
+        view = ui::LauncherView::create(r, 1280, 800, 1, headset, a);
         if (view) view->set_library(read_library(content), {}), settle();
     }
     ~Used() {
@@ -263,6 +263,32 @@ TEST(launcher_used) {
     CHECK(u.folder == other);
     u.view->set_library({}, {}), u.settle(); // nothing to drive: where is it?
     CHECK(u.view->screen() == ui::LauncherView::Screen::Folder);
+}
+
+// The headset's folder chosen and empty; its cars there without Assetto Corsa's base files, and their arrival.
+TEST(launcher_headset_setup) {
+    const std::string content = small_content("launcher-setup");
+    Used u(content, true);
+    CHECK(u.view != nullptr);
+    if (!u.view) return;
+    using Screen = ui::LauncherView::Screen;
+    CHECK(u.view->screen() == Screen::Car); // (the base files there unless told)
+    Session kept;
+    kept.folder = content;
+    u.view->set_library({}, kept), u.settle();
+    CHECK(u.view->screen() == Screen::Empty); // a folder kept with nothing in it
+    u.view->set_library({}, {}), u.settle();
+    CHECK(u.view->screen() == Screen::Folder); // none kept
+    u.view->set_base_files(false);
+    u.view->set_library(read_library(content), kept), u.settle();
+    CHECK(u.view->screen() == Screen::GameFiles);
+    u.view->show(Screen::Car), u.settle();
+    u.click(1180, 735); // Drive's place: Finish on your PC
+    CHECK(u.drives == 0 && u.view->screen() == Screen::GameFiles);
+    u.view->set_base_files(true), u.settle(); // they arrived
+    CHECK(u.view->screen() == Screen::Car);
+    u.click(1180, 735);
+    CHECK(u.drives == 1);
 }
 
 // The headset's pointer is a finger that is never quite still.

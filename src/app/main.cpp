@@ -3,8 +3,10 @@
 //   open-ac [--content <assettocorsa folder>]            the launcher (launcher.h): a car, a track and the session
 //                                                        chosen, then driven; its other arguments go to every drive
 //                                                        (open-ac --xr: they drive in a headset). Also --launcher
-//   open-ac --launcher --shot <out.png> [--screen car | track | mode | folder | starting] [--size 1280x800] [--panel] [--click x,y]
-//                                                        a picture of it, its window not shown (--panel: as on the Quest)
+//   open-ac --launcher --shot <out.png> [--screen car | track | mode | folder | starting | reading | empty | game-files]
+//            [--size 1280x800] [--panel] [--no-base-files] [--click x,y]
+//                                                        a picture of it, its window not shown (--panel: as on the Quest;
+//                                                        --no-base-files: the headset's without Assetto Corsa's base files)
 //   open-ac --pause-shot <out.png> --screen <state> [--panel] [--size 1600x900]
 //                                                        a picture of the pause screen or the results (pause_shot.h)
 //   open-ac <model.kn5 | car folder>                     the model, turning; drag to orbit, wheel to zoom
@@ -415,6 +417,7 @@ int main(int argc, char** argv) {
         else if (a == "--content" && i + 1 < argc) launcher.folder = argv[++i];
         else if (a == "--screen" && i + 1 < argc) launcher.screen = argv[++i];
         else if (a == "--panel") launcher.headset = true;
+        else if (a == "--no-base-files") launcher.no_base_files = true;
         else if (a == "--click" && i + 1 < argc) std::sscanf(argv[++i], "%d,%d", &launcher.click_x, &launcher.click_y);
         else if (a == "--launched") openac::app::set_launched(true);
         else if (a == "--xr") xr = true;
@@ -542,7 +545,8 @@ int main(int argc, char** argv) {
             return 0;
         } else if (path.empty() && a.rfind("--", 0) != 0) path = a; // (an option there was once is left alone)
         // The launcher's own arguments aside, what it is given goes to every drive it starts.
-        if (a != "--launcher" && a != "--content" && a != "--screen" && a != "--panel" && a != "--click") launcher.drive.insert(launcher.drive.end(), argv + first, argv + i + 1);
+        if (a != "--launcher" && a != "--content" && a != "--screen" && a != "--panel" && a != "--click" && a != "--no-base-files")
+            launcher.drive.insert(launcher.drive.end(), argv + first, argv + i + 1);
     }
     if (!pause_shot_out.empty()) return openac::app::pause_shot(pause_shot_out, launcher.screen, launcher.headset, scene.width, scene.height);
     // Nothing to open: the launcher.

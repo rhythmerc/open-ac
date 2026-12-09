@@ -71,6 +71,8 @@ const char* screen_name(LauncherView::Screen s) {
     case LauncherView::Screen::Folder: return "folder";
     case LauncherView::Screen::Starting: return "starting";
     case LauncherView::Screen::Reading: return "reading";
+    case LauncherView::Screen::Empty: return "empty";
+    case LauncherView::Screen::GameFiles: return "game-files";
     }
     return "";
 }
@@ -132,8 +134,8 @@ struct LauncherView::State {
     Rml::String car_query, track_query, kind = "all", brand = "all", country = "all", car_hint, track_hint;
     int time = 600, car_letters = 0, track_letters = 0; // (the names' lengths: long ones are set smaller)
     Rml::String clock;
-    Rml::String folder, folder_name, folder_found, progress_line, progress_share = "0%", notice;
-    bool folder_usable = false, v_headset = false;
+    Rml::String folder, folder_name, folder_found, progress_line, progress_share = "0%", notice, library_line;
+    bool folder_usable = false, v_headset = false, base_files = true;
     // What the lists were last made for.
     std::array<Rml::String, 3> cars_for;
     std::array<Rml::String, 2> tracks_for;
@@ -188,16 +190,17 @@ bool LauncherView::State::bind() {
         {"track_id", &track_id}, {"layout_id", &layout_id}, {"weather_id", &weather_id}, {"start_id", &start_id},
         {"session_line", &session_line}, {"car_query", &car_query}, {"track_query", &track_query}, {"kind", &kind}, {"brand", &brand},
         {"country", &country}, {"car_hint", &car_hint}, {"track_hint", &track_hint}, {"clock", &clock}, {"folder", &folder}, {"folder_name", &folder_name},
-        {"folder_found", &folder_found}, {"progress_line", &progress_line}, {"progress_share", &progress_share}, {"notice", &notice}};
+        {"folder_found", &folder_found}, {"progress_line", &progress_line}, {"progress_share", &progress_share}, {"notice", &notice},
+        {"library_line", &library_line}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks);
     const std::pair<const char*, std::vector<Choice>*> choices[] = {{"skins", &skins}, {"layouts", &layouts}, {"weathers", &weathers},
                                                                     {"starts", &starts}, {"kinds", &kinds}, {"brands", &brands},
                                                                     {"countries", &countries}};
     for (const auto& [name, to] : choices) ok &= c.Bind(name, to);
-    ok &= c.Bind("stations", &stations) && c.Bind("time", &time) && c.Bind("car_letters", &car_letters) && c.Bind("track_letters", &track_letters) && c.Bind("folder_usable", &folder_usable) && c.Bind("headset", &v_headset);
+    ok &= c.Bind("stations", &stations) && c.Bind("time", &time) && c.Bind("car_letters", &car_letters) && c.Bind("track_letters", &track_letters) && c.Bind("folder_usable", &folder_usable) && c.Bind("headset", &v_headset) && c.Bind("base_files", &base_files);
     for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "pick_weather", "pick_start", "pick_kind", "drive",
-                             "cancel", "choose_folder", "use_folder"})
+                             "cancel", "choose_folder", "use_folder", "look_again"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });
@@ -215,17 +218,22 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         if (actions.choose_folder) actions.choose_folder();
         return;
     }
+    if (name == "look_again") {
+        if (actions.look_again) actions.look_again();
+        return;
+    }
     notice.clear();
     if (name == "use_folder") {
         if (folder_usable && actions.use_folder) actions.use_folder(content);
         return;
     }
     if (name == "drive") {
-        if (!library.empty() && actions.drive) actions.drive();
+        if (!base_files) set_screen(Screen::GameFiles); // "Finish on your PC"
+        else if (!library.empty() && actions.drive) actions.drive();
         return;
     }
     if (name == "go") {
-        for (const Screen s : {Screen::Car, Screen::Track, Screen::Mode, Screen::Folder})
+        for (const Screen s : {Screen::Car, Screen::Track, Screen::Mode, Screen::Folder, Screen::GameFiles})
             if (arg == screen_name(s)) set_screen(s);
         return;
     }
@@ -388,7 +396,19 @@ void LauncherView::set_library(launcher::Library library, const Session& session
     if (!s.session.car.empty()) s.pick_car(s.session.car);
     s.list_cars(), s.list_tracks();
     s.scroll_to_chosen = true;
-    s.set_screen(s.library.empty() ? Screen::Folder : Screen::Car);
+    s.library_line = "Your " + count_of(int(s.library.cars.size()), "car", "cars") + " and " +
+                     count_of(int(s.library.tracks.size()), "track", "tracks") +
+                     " are here. To drive them, open-ac also needs Assetto Corsa's base files.";
+    s.set_screen(!s.library.empty()                       ? (s.base_files ? Screen::Car : Screen::GameFiles)
+                 : s.headset && !s.session.folder.empty() ? Screen::Empty
+                                                          : Screen::Folder);
+}
+
+void LauncherView::set_base_files(bool there) {
+    State& s = *s_;
+    if (s.base_files == there) return;
+    s.base_files = there, s.dirty();
+    if (there && s.screen == Screen::GameFiles) s.set_screen(Screen::Car); // (they arrived)
 }
 
 const Session& LauncherView::session() const { return s_->session; }
