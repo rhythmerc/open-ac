@@ -44,8 +44,8 @@ tools/quest.sh push ~/.local/share/Steam/steamapps/common/assettocorsa abarth500
 tools/quest.sh launcher
 ```
 
-`push` copies the car's and the track's folders to the open-ac folder, `/sdcard/open-ac/cars` and `tracks` in the
-headset's storage. The game's own files the drive reads beside them go to the app's storage, in the install's layout
+`push` copies the car's and the track's folders to the open-ac folder, `/sdcard/Documents/open-ac/cars` and `tracks`
+in the headset's storage. The game's own files the drive reads beside them go to the app's storage, in the install's layout
 (`Android/data/org.openac.app/files/assettocorsa/`): `system/data/surfaces.ini`, the weathers (`content/weather`), the
 cloud pictures (`content/texture/clouds/cloud*C.dds`), the fonts the cars' readouts use (`content/fonts`), the common
 sound bank (`content/sfx/common.bank` and `GUIDs.txt`, which also names each car's events) and the sound levels
@@ -57,15 +57,22 @@ on the first track there, by name, with pictures at most 2048 pixels a side and 
 
 ## The open-ac folder
 
-The cars and tracks are in a folder of the headset's shared storage (its `cars/` and `tracks/`, nothing else), so that they stay when the app is uninstalled and
-reach it however they come: copied from a PC over USB (its file transfer, MTP, which needs no developer mode; or adb),
-or downloaded on the headset. Android lets an app read such a folder only through its documents provider, by an access
-the player gives once: the launcher's first screen, **Choose the folder**, opens the system's folder picker at
-`open-ac`; the folder chosen there is kept (`session.json`) and used from then on, by both activities. An access taken
-back in Android's settings, or a folder gone, brings the screen back.
+The cars and tracks are in a folder of the headset's shared storage, `Documents/open-ac` (its `cars/` and `tracks/`,
+nothing else), so that they stay when the app is uninstalled and reach it however they come: copied from a PC over
+USB (its file transfer, MTP, which needs no developer mode; or adb), or downloaded on the headset. Android lets an app
+read such a folder only through its documents provider, by an access the player gives once: the launcher's first
+screen, **Choose the folder**, opens the system's folder picker at `Documents/open-ac`; the folder chosen there is kept
+(`session.json`) and used from then on, by both activities. An access taken back in Android's settings, or a folder
+gone, brings the screen back.
+
+When there is no such folder yet, the app makes it before the picker opens, so that a new player only confirms it: an
+app may not make a folder at the top of the shared storage, but it may add files to `Documents` without any
+permission, through Android's media store, and a `README.txt` saying what goes in the folder makes it. A folder named
+`open-ac` chosen with neither `cars/` nor `tracks/` in it gets both, for a PC to fill; any folder chosen gets a
+`.nomedia`, which keeps the skins' pictures out of the headset's gallery.
 
 Native code names the folder's files by paths that start with its tree URI
-(`content://com.android.externalstorage.documents/tree/primary%3Aopen-ac/cars/abarth500/data.acd`); the
+(`content://com.android.externalstorage.documents/tree/primary%3ADocuments%2Fopen-ac/cars/abarth500/data.acd`); the
 engine's file functions (`base/file.h`, `platform/document_tree.h`) open them through `DocumentTree.java`, which finds
 each name's document (`..` included) and remembers it.
 

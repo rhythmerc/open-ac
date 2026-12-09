@@ -106,7 +106,7 @@
 		<p>{{folder_found}}</p>
 	</div>
 	<h1 class="big" data-if="headset">Choose the open-ac folder</h1>
-	<p class="lead" data-if="headset">open-ac drives the cars and tracks you already own, from a folder named open-ac on the headset. Choose it once.</p>
+	<p class="lead" data-if="headset">open-ac drives the cars and tracks you already own, from the open-ac folder in the headset's Documents. Choose it once.</p>
 	<div class="use" data-if="headset">
 		<button class="primary" data-event-click="choose_folder">Choose the folder</button>
 		<p data-if="folder_name != ''">{{folder_name}}: {{folder_found}}</p>

@@ -3,9 +3,9 @@
 #   tools/quest.sh install                          the debug APK (android/app/build/outputs/apk/debug/app-debug.apk)
 #   tools/quest.sh push <assettocorsa> <car or track>...  cars and tracks of your install, or of elsewhere by their
 #                                                   folders (.../cars/<car>, .../tracks/<track>), to the headset's
-#                                                   open-ac folder (/sdcard/open-ac), and the install's surfaces.ini,
-#                                                   weathers, cloud pictures, fonts, common sound bank and sound
-#                                                   levels to the app's storage
+#                                                   open-ac folder (/sdcard/Documents/open-ac), and the install's
+#                                                   surfaces.ini, weathers, cloud pictures, fonts, common sound bank
+#                                                   and sound levels to the app's storage
 #   tools/quest.sh launcher                         opens the launcher, as the app's icon does
 #   tools/quest.sh run [arguments...]               starts a drive without the launcher: with arguments, they go to
 #                                                   args.txt; without, args.txt is removed (the first car on the
@@ -17,7 +17,7 @@ cd "$(dirname "$0")/.."
 PKG=org.openac.app
 DIR=/sdcard/Android/data/$PKG/files
 GAME=$DIR/assettocorsa
-LIB=/sdcard/open-ac
+LIB=/sdcard/Documents/open-ac
 case "$1" in
 install)
   adb install -r android/app/build/outputs/apk/debug/app-debug.apk

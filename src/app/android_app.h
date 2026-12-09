@@ -30,10 +30,11 @@ std::string app_game_folder();
 
 // The open-ac folder (its cars/ and tracks/, android/README.md): a folder in the device's storage the player gave the
 // app access to once, in the system's folder picker. Its files are read through Android's documents provider by paths
-// that start with its tree URI ("content://.../tree/primary%3Aopen-ac/cars/...", the engine's
+// that start with its tree URI ("content://.../tree/primary%3ADocuments%2Fopen-ac/cars/...", the engine's
 // platform/document_tree.h); the launcher keeps it as the session's folder.
 //
-// The picker opened, at `start` (the folder picked before) or else at the storage's open-ac folder.
+// The picker opened, at `start` (the folder picked before, when it is still there) or else at Documents/open-ac, which is
+// made first when there is none (AppActivity.java).
 void pick_folder(const std::string& start);
 struct FolderPick {
     enum Kind { Picked, GivenUp, NotKept, NoPicker } kind;

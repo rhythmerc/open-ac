@@ -12,6 +12,9 @@
 
 #include "base/file.h"
 #include "formats/png_writer.h"
+#if defined(SDL_PLATFORM_ANDROID)
+#include "platform/document_tree.h"
+#endif
 
 #include <SDL3/SDL.h>
 
@@ -180,6 +183,16 @@ std::string shown(const std::string& folder) {
     return folder;
 #endif
 }
+
+#if defined(SDL_PLATFORM_ANDROID)
+// A folder named open-ac just chosen with neither cars/ nor tracks/ in it (the one the picker offers, made empty): both
+// made, ready for a PC to fill over USB.
+void ready_folder(const std::string& tree) {
+    if (gt3r::platform::document_tree_name(tree) != "open-ac") return;
+    if (gt3r::host_path_exists(tree + "/cars") || gt3r::host_path_exists(tree + "/tracks")) return;
+    gt3r::host_make_dir(tree + "/cars"), gt3r::host_make_dir(tree + "/tracks");
+}
+#endif
 
 launcher::Library library_in(const std::string& folder) {
     const std::string content = launcher::content_folder(folder);
@@ -423,6 +436,7 @@ int run_launcher(const LauncherOptions& o) {
                 if (pick->kind == FolderPick::Picked) {
                     std::printf("the open-ac folder: %s\n", pick->tree.c_str());
                     view->set_folder(pick->tree, shown(pick->tree));
+                    ready_folder(pick->tree);
                     read_library_in(pick->tree, true);
                 } else if (pick->kind == FolderPick::NotKept) {
                     view->set_notice("open-ac cannot keep using that folder: choose one in the headset's storage.");
