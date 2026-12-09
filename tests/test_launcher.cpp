@@ -126,6 +126,12 @@ TEST(launcher_session) {
     CHECK(r.folder == s.folder && r.car == s.car && r.skin == s.skin && r.track == s.track && r.layout == "indy");
     CHECK(r.time == 615 && clock(r.time) == "10:15" && r.start == "pits" && start_place(r.start) == "AC_PIT_0");
     CHECK(read_session(file + ".none").weather == "3_clear");
+    // A session file the app may not write (on the Quest, one pushed over adb) is replaced: its folder is the app's.
+    namespace fs = std::filesystem;
+    fs::permissions(file, fs::perms::owner_read | fs::perms::group_read | fs::perms::others_read);
+    s.folder = "content://x/tree/primary%3ADocuments%2Fopen-ac";
+    CHECK(write_session(file, s));
+    CHECK(read_session(file).folder == s.folder && !fs::exists(file + ".new"));
     Session none;
     settle(none, Library{}); // nothing to choose from
     CHECK(none.car.empty() && none.track.empty() && none.weather.empty());

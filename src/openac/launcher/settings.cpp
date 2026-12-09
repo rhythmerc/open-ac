@@ -1,6 +1,7 @@
 #include "openac/launcher/settings.h"
 
 #include "openac/base/json.h"
+#include "openac/base/user_data.h"
 
 #include "base/file.h"
 
@@ -56,7 +57,7 @@ bool write_settings(const std::string& file, const PlayerSettings& s) {
     v.set("camera", s.in_car ? "car" : "behind"), v.set("hud", s.hud), v.set("mirrors", name_of(s.mirrors));
     v.set("antialiasing", name_of(s.antialiasing));
     const std::string text = v.write(2) + "\n";
-    return gt3r::write_host_file(file, gt3r::ByteSpan(reinterpret_cast<const gt3r::u8*>(text.data()), text.size()));
+    return replace_user_file(file, text);
 }
 
 } // namespace openac::launcher

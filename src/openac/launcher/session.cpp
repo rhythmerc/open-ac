@@ -1,6 +1,7 @@
 #include "openac/launcher/session.h"
 
 #include "openac/base/json.h"
+#include "openac/base/user_data.h"
 
 #include "base/file.h"
 
@@ -58,7 +59,7 @@ bool write_session(const std::string& path, const Session& s) {
     v.set("folder", s.folder), v.set("car", s.car), v.set("skin", s.skin), v.set("track", s.track), v.set("layout", s.layout);
     v.set("mode", s.mode), v.set("weather", s.weather), v.set("time", s.time), v.set("start", s.start);
     const std::string text = v.write(2) + "\n";
-    return gt3r::write_host_file(path, gt3r::ByteSpan(reinterpret_cast<const gt3r::u8*>(text.data()), text.size()));
+    return replace_user_file(path, text);
 }
 
 } // namespace openac::launcher

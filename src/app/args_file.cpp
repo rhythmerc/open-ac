@@ -155,12 +155,8 @@ std::vector<std::string> saved_args() {
 bool save_args(const std::vector<std::string>& lines) {
     std::string text;
     for (const std::string& l : lines) text += l + "\n";
-    // A new file put in its place: args.txt pushed over adb is the shell's, not to be written by the app, but the
-    // folder is.
-    const std::string file = args_file(), fresh = file + ".new";
-    if (gt3r::write_host_file(fresh, gt3r::ByteSpan(reinterpret_cast<const gt3r::u8*>(text.data()), text.size())) &&
-        std::rename(fresh.c_str(), file.c_str()) == 0)
-        return true;
+    const std::string file = args_file();
+    if (replace_user_file(file, text)) return true;
     std::fprintf(stderr, "%s cannot be written\n", file.c_str());
     return false;
 }
