@@ -79,7 +79,7 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
 std::vector<std::string> with_headset(const std::vector<std::string>& lines, const HeadsetOptions& h) {
     Lines out = without(
         lines,
-        {"--refresh", "--eye-scale", "--wheel-degrees", "--warp-margin", "--warp-reach", "--warp-limit", "--taa-blend", "--taa-clamp", "--taa-bias",
+        {"--refresh", "--eye-scale", "--wheel-degrees", "--warp-margin", "--warp-reach", "--warp-limit", "--taa-blend", "--taa-clamp", "--taa-bias", "--texture-bias",
          "--render-scale", "--sharpening", "--msaa", "--mirror-msaa", "--reflection-size", "--reflection-faces", "--lock-strength", "--lock-warning", "--steer-push",
          "--steer-push-hz", "--other-hand", "--lockup-cue", "--spin-cue", "--slide-cue", "--bump-cue", "--surface-cue", "--hit-cue",
          "--scrape-cue"},
