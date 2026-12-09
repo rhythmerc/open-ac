@@ -329,6 +329,20 @@ texels of 8.3 mm) showed its texels as steps along every shadow's edge in the ca
 cost about 0.5 ms at 72 Hz (10.3 -> 10.8 ms at the grid spot, 10.8 -> 11.4 at the hotlap start); four samples a texel
 apart, 0.25 (a faint double edge). Sampling the maps costs about 2 ms of the frame.
 
+**How far shadows reach.** The track's, 300 m (cascades of 12, 60 and 300: `--shadow-reach`); the other cars', 100
+(`--others-shadows`). Quest 3, 36 fps with space warp, eyes at 1.0, TAA over 2x MSAA, driven by the AI for about a minute;
+GPU ms a frame, the mean and the slowest after the first seconds (the frame has 27.7):
+
+| The track's reach (cascades) | 160 m (12, 45, 160) | 300 m (12, 60, 300) | 500 m (12, 75, 500) |
+|---|---|---|---|
+| Brands Hatch Indy, 24 cars | 23.5, 25.7 | 23.5, 25.8 | 23.5, 27.0 |
+| Eiger Nordwand short, alone | 22.6, 25.1 | 22.5, 25.2 | 22.6, 25.2 |
+| Spa, alone | 21.8, 25.9 | 21.9, 25.7 | 21.9, 24.9 |
+| Nordschleife, alone | 23.2, 27.2 | 23.2, 27.2 | 22.8, 28.6 |
+
+At 160 m the inside of the Eiger's tunnel was sunlit until close; from 300 it is dark as it comes into view. The other cars'
+shadows, with those 24 cars: none 22.8 ms, to 50 m 23.5, to 100 m 23.5.
+
 The heaviest stretch of Magione at 72 Hz is the one after the first turn, 150 to 450 m along the AI line, facing the
 pit straight's buildings (`--place <metres>`; `--glide <km/h>` carries the car along the line, for a pass as a driver
 sees it): parked at 350 m, 12.9 ms with the GPU 99% busy (the start, 10.5), 414 draws and 0.58M triangles. There,

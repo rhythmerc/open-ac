@@ -88,8 +88,8 @@ struct Lighting {
 struct ShadowOptions {
     int size = 2048;                        // each cascade's map, texels a side; 0: no shadows
     int cascades = 3;                       // 1 .. 3
-    float distance[3] = {12, 45, 160};      // each cascade's reach, metres around the eyes (the last: where shadows end)
-    float travelling = 50;                  // the travelling items' map's, faded out over its last fifth; 0: they cast none
+    float distance[3] = {12, 60, 300};      // each cascade's reach, metres around the eyes (the last: where shadows end)
+    float travelling = 100;                 // the travelling items' map's, faded out over its last fifth; 0: they cast none
 };
 
 struct ReflectionOptions {

@@ -31,7 +31,7 @@ pictures are shared between its levels and skins.
 They are drawn as the world is, but as things that go their own way (`Item::travels` in `render/forward.h`):
 
 - **Shadows**: a map of their own around the eyes, drawn every frame one of them is within its reach (`--others-shadows
-  <meters>`, 50; faded out over the last fifth). One plain detail level casts for all the others.
+  <meters>`, 100; faded out over the last fifth). One plain detail level casts for all the others.
 - **Motion** for TAA and space warp: each car's own, kept by item (cars of one kind share a model).
 - **Wheels** that turn, steer and ride, on the detail levels shown nearer than 45 m; farther, they are part of the body.
 - They show in mirrors, not in the reflections on the player's car.
@@ -126,7 +126,7 @@ Miata alone on a PC went from 36 to 6.7 µs a step at Magione and 21 to 6.9 at S
 |---|---|---|
 | 1 | The grid chosen and standing | ✅ |
 | 2 | A driver that laps any car on any track ("The driver") | ✅ 817 of 820 runs; its pace against the game's own AI to be measured (with 7) |
-| 3 | The grid drives | 24 cars lap together on the Quest at 36 fps (✅ without their shadows), with shadows and no smearing (✅ on a PC; the Quest's frame rate with them to be measured) |
+| 3 | The grid drives | 24 cars lap together on the Quest at 36 fps, with shadows (✅) and no smearing (✅ in pictures on a PC; to be seen in the headset) |
 | 4 | Contact, and room for each other | a full grid races ten laps without a pile-up; a car can be passed, and passes |
 | 5 | The race itself | lights, positions, laps counted, a finish and its results |
 | 6 | Other cars heard, and drivers in them | a car alongside is heard where it is |
@@ -135,7 +135,8 @@ Miata alone on a PC went from 36 to 6.7 µs a step at Magione and 21 to 6.9 at S
 **3. The grid drives.**
 - ✅ They drive, 24 on the Quest ("The grid drives").
 - ✅ They have shadows and motion of their own, and wheels that turn and steer ("The drive").
-- To do: what their shadows cost on the Quest, and from that how far they reach (nothing is under a car beyond it).
+- ✅ Their shadows reach 100 m: 0.7 ms of the Quest's GPU with 24 cars at Brands Hatch Indy, as much as at 50 m
+  (docs/PLAN.md "How far shadows reach"). Nothing is under a car beyond that.
 
 **4. Contact, and room for each other.** The largest step, and the one to tune by driving.
 - Car against car: each car's `colliders.ini` boxes, as an impulse at the point of touch, with the hit's sound and vibration.
