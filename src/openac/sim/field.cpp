@@ -67,7 +67,10 @@ void Field::look() {
         const Driver& d = c->driver;
         add(c->sim, d.along(), line_.left_of(c->sim.state().position, d.along()));
         Other& o = seen_.back().as;
-        if (d.doing() != Driver::Doing::Racing) continue;
+        if (d.doing() != Driver::Doing::Racing) { // back onto the road, or off it: given the room the player is, for the same reason
+            o.person = true, o.aim = o.off + std::clamp(0.8 * dot(c->sim.state().velocity, line_.at(o.along).to_left()), -2.5, 2.5);
+            continue;
+        }
         o.aim = d.aim(), o.pace = c->pace, o.share = d.care(o.along) * d.whims().speed;
         // Held up itself, it goes on as it is held up.
         if (d.follows()) o.share *= std::clamp(o.speed / std::max(line_.value(c->pace->speed, o.along) * o.share, 1.0), 0.2, 1.0);

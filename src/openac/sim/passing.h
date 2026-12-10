@@ -20,7 +20,8 @@ struct Other {
     const Pace* pace = nullptr;   // how fast it would go on (null: as it goes now)
     double share = 1;             // of that
     size_t who = 0;               // its number: the same from one look to the next
-    bool person = false;          // the player: given more room, for what they do is not known
+    bool person = false;          // the player, or a car not racing (off the road, back onto it): given more room, for what
+                                  // they do is not known
     bool minded = false;          // the plan's: it is followed, not passed
 };
 

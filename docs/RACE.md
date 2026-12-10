@@ -199,8 +199,11 @@ the road plainly goes on past it, the edge is moved out (`sim::RacingLine`, once
   against 80; 4,305 passes against 5,359, the laps covered in the time the same (3.13 to 3.26 a car, as before).
 - **The player** gets more: 3.2 m and half a second, for they may brake earlier than a driver would (6.5 m when they stand, enough to
   steer round them). It looks at how they move across, and goes down their inside only if it is at their door before the bend.
-- **Off the road**, it stops at the edge until nobody is due there for 4.5 s, less the longer it has waited. One put back gets a place nobody
-  reaches within 4 s.
+- **Off the road**, it stops at the edge until nobody is due there for 4.5 s, less the longer it has waited, keeping its
+  distance from the road as it waits (not steering on while it slows). Then it comes back just inside the edge on its own
+  side, not across to the line: racing again there, it crosses as its plan lets it. Others give a car off the road, or
+  coming back onto it, the room they give the player. One put back gets a place nobody reaches within 4 s. ✔ Silverstone,
+  a car slowing onto the road from the grass in front of one at 25 m/s (8.7 m/s hit): none.
 
 ## Each their own
 

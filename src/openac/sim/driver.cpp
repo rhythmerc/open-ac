@@ -21,6 +21,7 @@ constexpr double kGapLeast = 2.5, kGapTime = 0.35; // m, s: kept to the car ahea
 constexpr double kGapBrake = 5;      // m/s²: what it counts on to slow for it
 constexpr double kCloses = 5;        // m/s faster than one it passes: the plan looked at for going in behind it
 constexpr double kNear = 10;         // m: nearer, it is beside it or as good as
+constexpr double kInside = 1.5;      // m inside the road's edge it comes back onto it
 constexpr double kRejoin = 4.5;      // s before one coming is there: it does not go onto the road then (less, the longer it has waited)
 constexpr double kPlan = 0.1;        // s between two plans
 constexpr double kMostSlip = 0.96;   // of the front tires' peak force asked at most
@@ -211,15 +212,7 @@ void Driver::decide(const CarSim& car) {
         // Off the line it goes slower than the line's pace: the bend it has to make is tighter.
         want_speed *= 1 - 0.04 * std::clamp(std::fabs(astray) - 0.7, 0.0, 4.0);
     } else {
-        // Back to the road: toward a place on the line ahead, slowly.
-        const LinePoint to = line_.at(along_ + std::clamp(std::fabs(off_) * 1.2, 10.0, 40.0));
-        const V3 d = to.position - s.position;
-        const double x = dot(d, left), z = dot(d, forward);
-        const double aim = std::atan2(x, z);
-        want_steer = std::clamp(aim, -lock, lock);
-        want_speed = std::min(want_speed, std::fabs(aim) > rad(40) ? 5.0 : 12.0), push = 0;
-        if (doing_ == Doing::Reversing) want_steer = -want_steer;
-        // Beside the road it waits for those coming.
+        // Beside the road it waits for those coming: slowing, and keeping its distance from the road as it does.
         const double beyond = std::fabs(off_) - wide;
         bool comes = false;
         if (doing_ == Doing::Returning && beyond > -1 && beyond < 6)
@@ -228,6 +221,16 @@ void Driver::decide(const CarSim& car) {
                 if (line_.loop()) to = std::remainder(to, line_.length());
                 comes |= to > -long_ && to < 12 + std::max(kRejoin - 0.15 * waited_, 2.0) * o.speed && o.speed > 5 && std::fabs(o.off) < wide + 1;
             }
+        // Back to the road: toward a place ahead just inside its edge on the side it is on, slowly; racing again there, it
+        // goes on across as the plan lets it, not slowly across the others' way.
+        const LinePoint to = line_.at(along_ + std::clamp(std::fabs(off_) * 1.2, 10.0, 40.0));
+        const double edge = comes ? off_ : (off_ > 0 ? 1 : -1) * std::max(std::max(off_ > 0 ? to.left : to.right, 3.0) - kInside, 0.0);
+        const V3 d = to.position + to.to_left() * edge - s.position;
+        const double x = dot(d, left), z = dot(d, forward);
+        const double aim = std::atan2(x, z);
+        want_steer = std::clamp(aim, -lock, lock);
+        want_speed = std::min(want_speed, std::fabs(aim) > rad(40) ? 5.0 : 12.0), push = 0;
+        if (doing_ == Doing::Reversing) want_steer = -want_steer;
         if (beyond > -1 && beyond < 4) want_speed = std::min(want_speed, 5.0); // (slow enough to stop before it)
         waited_ = comes ? waited_ + dt : 0;
         if (comes) want_speed = 0, stuck_ = std::min(stuck_, 10.0);
