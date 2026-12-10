@@ -172,9 +172,9 @@
 	<div class="hs-alone" data-if="hs_plug == 'access'">
 		<h1 class="big">Allow file access</h1>
 		<div class="steps">
-			<section class="panel step"><p class="step-n">1</p><p><span class="strong">Put the headset on</span>, press the Meta button to open the Navigator, and click the Notifications bell.</p></section>
-			<section class="panel step"><p class="step-n">2</p><p><span class="strong">Click USB Detected.</span></p></section>
-			<section class="panel step"><p class="step-n">3</p><p><span class="strong">Leave the headset plugged in</span>, and take it off to continue here.</p><p class="quiet">Waiting for the headset</p></section>
+			<section class="panel step"><p class="step-n">1</p><div class="shot"><img src="launcher/usb-notifications.jpg"/></div><p><span class="strong">Put the headset on</span>, press the Meta button to open the Navigator, and click the Notifications bell.</p></section>
+			<section class="panel step"><p class="step-n">2</p><div class="shot"><img src="launcher/usb-detected.jpg"/></div><p><span class="strong">Click USB Detected.</span></p></section>
+			<section class="panel step"><p class="step-n">3</p><div class="shot waiting"><p class="quiet">Waiting for the headset</p></div><p><span class="strong">Leave the headset plugged in</span>, and take it off to continue here.</p></section>
 		</div>
 		<div class="then"><p><span class="strong">Nothing happened?</span> Unplug the headset, plug it back in, and click USB Detected again.</p></div>
 	</div>

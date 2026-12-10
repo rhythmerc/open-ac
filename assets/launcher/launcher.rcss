@@ -216,6 +216,10 @@ nav { display: flex; flex: 1 1 0; min-width: 0; gap: 4dp; padding: 6dp; border-r
 .hs-band .meter-fill { height: 6dp; }
 .caution-mark.big { border-width: 0 12dp 21dp 12dp; }
 .hs-ready { display: flex; align-items: center; gap: 10dp; flex: 0 0 auto; font-size: 15dp; }
+/* The headset's own screens, cropped to its menu bar's bell and the notification (no one's avatar in them). */
+.shot { display: flex; align-items: center; justify-content: center; height: 120dp; border-radius: 14dp; background-color: #1a1414; overflow: hidden; }
+.shot img { width: 100%; }
+.shot.waiting { background-color: var(--oa-ground); }
 .hs-filters { gap: 20dp; }
 .hs-tabs, .hs-which { flex: 0 0 auto; flex-wrap: nowrap; }
 .hs-tabs .word { font-size: 24dp; }
