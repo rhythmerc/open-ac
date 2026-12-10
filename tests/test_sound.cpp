@@ -2,10 +2,12 @@
 #include "test_framework.h"
 
 #include "openac/formats/fmod/events.h"
+#include "openac/sound/car_sound.h"
 #include "openac/sound/mixer.h"
 
 #include <cmath>
 #include <memory>
+#include <string>
 #include <vector>
 
 using namespace openac;
@@ -117,4 +119,18 @@ TEST(sound_mixer_filters) {
     m.mix(out.data(), 4800);
     m.mix(out.data(), 4800);
     CHECK(std::fabs(out[2 * 4799] - 0.5f * std::pow(10.0f, -12.0f / 20)) < 1e-3f);
+}
+
+// A car's bank among others its sfx folder carries, whatever order the folder lists them in (a headset's content://
+// listing is not by name).
+TEST(car_bank_is_the_cars_own) {
+    const std::string guids = "{1} bank:/showroom\r\n{2} bank:/my_swap\r\n{3} bank:/common\r\n{4} event:/cars/k24/engine_ext\r\n";
+    // Named as the folder, first or last.
+    CHECK(sound::car_bank("k24", {"ks_a.bank", "k24.bank", "z.bank", "GUIDs.txt"}, guids) == "k24.bank");
+    CHECK(sound::car_bank("K24", {"z.bank", "ks_a.bank", "k24.BANK"}, "") == "k24.BANK");
+    // Else the one GUIDs.txt names, the game's common and showroom aside.
+    CHECK(sound::car_bank("other", {"z.bank", "showroom.bank", "My_Swap.bank", "ks_a.bank"}, guids) == "My_Swap.bank");
+    // Else the first by name; none.
+    CHECK(sound::car_bank("other", {"z.bank", "ks_a.bank"}, "") == "ks_a.bank");
+    CHECK(sound::car_bank("other", {"GUIDs.txt"}, guids).empty());
 }

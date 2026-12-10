@@ -17,6 +17,11 @@ for their events (their string table is empty: `STDT` and `STBL` of 0 bytes); a 
 here, then by GUID in whichever bank holds them. Some cars share another's bank: `abarth500_s1` has its own
 `bank:` and `event:` lines with the GUIDs of `abarth500`'s.
 
+✔ A mod's `sfx` folder may hold other banks beside its own (`mazda_miata_na_k24_swap` carries three of Kunos's Miata
+banks next to `mazda_miata_na_k24_swap.bank`, whose events only that one holds). The car's bank is the one named as
+its folder, else the first its `GUIDs.txt` names in a `bank:/` line (`common` and `showroom` aside), else the first
+by name (`sound::car_bank`): never the folder's listing order, which differs on a headset.
+
 ✔ A car folder's events (the pipeline's list): `engine_int`, `engine_ext`, `bodywork`, `gear_int`, `gear_ext`, `wind`,
 `wheel`, `skid_int`, `skid_ext`, `gear_grind`, `backfire_int`, `backfire_ext`, `horn`, `door`, `tractioncontrol_int`,
 `tractioncontrol_ext`, `transmission`, `turbo`, `limiter` (a car may leave out the optional ones).

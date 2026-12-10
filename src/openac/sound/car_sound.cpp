@@ -7,6 +7,7 @@
 #include "base/file.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 
@@ -19,6 +20,11 @@ namespace {
 constexpr float kPi = 3.14159265f;
 constexpr float kSoundSpeed = 343; // m/s
 
+std::string lower(std::string s) {
+    for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
 std::string base_name(std::string p) {
     while (!p.empty() && (p.back() == '/' || p.back() == '\\')) p.pop_back();
     const size_t s = p.find_last_of("/\\");
@@ -27,24 +33,46 @@ std::string base_name(std::string p) {
 
 } // namespace
 
+std::string car_bank(const std::string& car_folder_name, std::vector<std::string> files, const std::string& guids) {
+    std::vector<std::string> banks;
+    for (std::string& f : files)
+        if (f.size() > 5 && lower(f.substr(f.size() - 5)) == ".bank") banks.push_back(std::move(f));
+    std::sort(banks.begin(), banks.end());
+    auto named = [&](const std::string& name) -> std::string {
+        for (const std::string& b : banks)
+            if (lower(b) == lower(name) + ".bank") return b;
+        return {};
+    };
+    if (std::string b = named(car_folder_name); !b.empty()) return b;
+    for (size_t at = guids.find("bank:/"); at != std::string::npos; at = guids.find("bank:/", at + 6)) {
+        const size_t end = guids.find_first_of("\r\n", at);
+        const std::string name = guids.substr(at + 6, end == std::string::npos ? std::string::npos : end - at - 6);
+        if (lower(name) == "common" || lower(name) == "showroom") continue;
+        if (std::string b = named(name); !b.empty()) return b;
+    }
+    return banks.empty() ? std::string() : banks.front();
+}
+
 std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer, const std::string& game, bool other) {
     const std::string game_sfx = game_folder(game, folder) + "/content/sfx";
     const std::string sfx = folder + "/sfx";
-    std::string bank_path;
+    auto text = gt3r::read_host_file(sfx + "/GUIDs.txt");
+    if (!text) text = gt3r::read_host_file(game_sfx + "/GUIDs.txt");
+    std::vector<std::string> banks;
     for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(sfx))
-        if (!e.dir && e.name.size() > 5 && e.name.compare(e.name.size() - 5, 5, ".bank") == 0) bank_path = sfx + "/" + e.name;
-    if (bank_path.empty()) {
+        if (!e.dir) banks.push_back(e.name);
+    const std::string bank_name = car_bank(base_name(folder), std::move(banks), text ? std::string(text->begin(), text->end()) : "");
+    if (bank_name.empty()) {
         std::printf("no sound: %s has no sfx/*.bank\n", folder.c_str());
         return nullptr;
     }
+    const std::string bank_path = sfx + "/" + bank_name;
     std::string error;
     auto bank = fmod::read_bank(bank_path, &error);
     if (!bank) {
         std::printf("no sound: %s: %s\n", bank_path.c_str(), error.c_str());
         return nullptr;
     }
-    auto text = gt3r::read_host_file(sfx + "/GUIDs.txt");
-    if (!text) text = gt3r::read_host_file(game_sfx + "/GUIDs.txt");
     if (!text) {
         std::printf("no sound: no GUIDs.txt beside %s or in the game's content/sfx\n", bank_path.c_str());
         return nullptr;

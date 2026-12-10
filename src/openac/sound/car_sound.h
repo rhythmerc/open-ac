@@ -66,6 +66,11 @@ struct CarSoundState {
     bool inside = false; // the listener in the car: the interior events, else the exterior ones
 };
 
+// Of the .bank files in a car's sfx folder (a mod may carry others: copies, its sources'), the car's: the one named as
+// its folder, else the first its GUIDs.txt names (a bank:/ line, the game's common and showroom aside), else the first by
+// name. Names compared without case; empty: none.
+std::string car_bank(const std::string& car_folder_name, std::vector<std::string> banks, const std::string& guids);
+
 class CarSound {
 public:
     // The car folder's bank (sfx/*.bank), its events found by their paths in GUIDs.txt (beside the bank, else the
