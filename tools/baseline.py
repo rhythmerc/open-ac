@@ -24,6 +24,7 @@ VIEWS = {
     "magione-miata-fog-seat": ["--track", "tracks/magione", "--car", "cars/ks_mazda_miata", "--cockpit", "--weather", "1_heavy_fog", "--time", "9:00"],
     "imola-458-evening-seat": ["--track", "tracks/imola", "--car", "cars/ferrari_458", "--cockpit", "--weather", "7_heavy_clouds", "--time", "17:45"],
     "imola-458-evening-chase": ["--track", "tracks/imola", "--car", "cars/ferrari_458", "--weather", "5_light_clouds", "--time", "17:45"],
+    "imola-miata-braking-chase": ["--track", "tracks/imola", "--car", "cars/ks_mazda_miata", "--weather", "6_mid_clouds", "--time", "17:30", "--brake", "1"],
     "imola-458-morning-linear": ["--track", "tracks/imola", "--car", "cars/ferrari_458", "--cockpit", "--weather", "4_mid_clear", "--time", "8:00", "--lighting", "linear"],
     "srp-heiwajima-flown": ["--track", "tracks/shuto_revival_project_beta", "--layout", "heiwajima_pa_s", "--car", "cars/ks_mazda_miata",
                             "--weather", "3_clear", "--sun-angle", "20", "--cam", "-128,11,1452", "--look", "-150,9,1500", "--stream"],

@@ -206,6 +206,7 @@ int run_scene(const SceneOptions& options) {
     // Held inputs over the keys and pad.
     auto held = [&](sim::Controls c) {
         c.throttle = std::max(c.throttle, opt.throttle);
+        c.brake = std::max(c.brake, opt.brake);
         if (opt.steer != 0) c.steer = opt.steer;
         return c;
     };

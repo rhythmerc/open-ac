@@ -55,7 +55,7 @@ INI files: `[SECTION]`, `KEY=VALUE`, `;` or `//` to the line's end a comment, va
 | `tyres.ini` | `[COMPOUND_DEFAULT] INDEX`; `[FRONT]` / `[REAR]` (`_n` for compound n) `WIDTH`, `RADIUS`, `RIM_RADIUS`, `DY_REF`, `NAME` | m |
 | `aero.ini` | `[WING_n] CHORD`, `SPAN`, `ANGLE`, `LUT_AOA_CD`, `CD_GAIN` | a wing's drag: its table at its angle x chord x span x gain |
 | `lods.ini` | `[LOD_n] FILE`, `IN`, `OUT` | the detail levels, nearest first, and the distances each is drawn at (m). Usually four: to 15, 45, 200 and 2000 m. The lower levels' files hold no pictures: their materials name the first one's. `[DRIVER_HR] DISTANCE_SWITCH` (28 of the install's 178 cars: 25 m, one 20): where the driver's model gives way to its `_B` level ([The driver](#the-driver)) |
-| `lights.ini` | `[BRAKE_n] NAME` | the brake lamps' meshes |
+| `lights.ini` | `[BRAKE_n]`, `[LIGHT_n]` `NAME`, `COLOR`, `OFF_COLOR`; `[HEADER] VERSION` | the lamps: their nodes and emissions ([Lamps](#lamps-lightsini)) |
 | `digital_instruments.ini` | `[RPM_SERIE_n] PREFIX`, `START_INDEX`, `END_INDEX`, `RPM_START`, `RPM_END`; `[WATER_TEMP_n] PREFIX`, `START_TEMP`, `END_TEMP`, `LED_COUNT`; `[FUEL_n] OBJECT_NAME`, `FUEL_SWITCH`; `[ITEM_n] TYPE`, `PARENT`, `POSITION`, `SIZE`, `COLOR`, `ALIGN`, `UNITS` | the cabin's instruments ("Instruments") |
 
 **Torque**: the table's value x (1 + boost); a turbo's boost reaches `MAX_BOOST` (never past `WASTEGATE` when it is set)
@@ -413,6 +413,22 @@ In open-ac the fuel gauges read the tank as `car.ini` `[FUEL] FUEL` fills it (no
 Not read: `analog_instruments.ini`'s `USE_BAR` and `REFRESH`, `digital_instruments.ini`'s `[DIGITAL_n]` sections
 (noted), the texts' `INTENSITY` and `VERSION`; items of the other types (`CLOCK`, `AMBIENT_TEMP`, lap times,
 pressures, ...).
+
+## Lamps (`lights.ini`)
+
+Each `[BRAKE_n]` (a brake lamp) and `[LIGHT_n]` (a lamp lit with the car's lights) names a node in `NAME`: a mesh, or a
+node over meshes, all of which it lights. `COLOR` is the emission it is given while lit (in place of its material's
+`ksEmissive`, so times its picture's colour as that is): large numbers, 35 to 350 for brake lamps in the install's
+cars, since they show through AC's tone curve. A file with `[HEADER] VERSION=2` (or more) also gives a brake lamp an
+`OFF_COLOR`, its emission while the lights are on and the brake is not; with both, the brighter of the two. Unlit, a
+mesh keeps its material's own emission. `[LIGHT_ANIMATION_n]` sections (a pop-up headlamp's `.ksanim`) are not lamps.
+(How the two colours combine is as Content Manager's showroom reads the file, `AcTools.Render/Data/CarData.cs` and
+`Kn5Specific/Utils/CarLight.cs`.)
+
+open-ac lights the brake lamps while the pedal is past 2% (`Drive::kBrakeLit`, not measured in AC) and an AI driver's
+while it brakes past the same; the lights themselves are not switched on yet (they come with the night). A lamp's meshes
+in another car's lower levels, whose meshes of one material are joined into one, are joined only with the others that
+the same lamps light.
 
 ## Tracks
 

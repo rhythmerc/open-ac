@@ -78,7 +78,7 @@ struct SceneOptions {
     float camera_speed = 30;                       // m/s, a frame's time each frame (a shot's: 1/60 s)
     std::string sweep; // a text file of free cameras, a line each: name x y z heading pitch (radians; heading 0 looks along
                        // +z, towards +x as it grows): --shot is then the folder their pictures go to, <name>.png
-    double throttle = 0, steer = 0; // held inputs, on top of the keys and pad (for checks)
+    double throttle = 0, brake = 0, steer = 0; // held inputs, on top of the keys and pad (for checks)
     double steer_rate = 0;          // and the steering turned on by so much a second
     float head_yaw = 0;             // in the car, or the camera flown (camera_to): the head turned to the right, degrees (for checks)
     double report = 0;              // > 0: drive this many seconds without a window, printing the car's state

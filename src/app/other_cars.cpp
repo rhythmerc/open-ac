@@ -3,6 +3,7 @@
 #include "car_files.h"
 
 #include "openac/formats/ac/ac_text.h"
+#include "openac/formats/ac/car_lights.h"
 #include "openac/formats/ac/car_lods.h"
 #include "openac/formats/ac/driver.h"
 #include "openac/formats/ac/kn5_model.h"
@@ -43,6 +44,7 @@ struct OtherCars::Model {
     std::shared_ptr<const sim::CarSpec> spec; // null without data
     float lowest = 0;                         // the model's lowest point
     std::string folder;
+    std::vector<ac::CarLamp> lamps; // data/lights.ini (Level::drawn.lamps_of)
     std::string driver;   // its driver model's name (OtherCars::drivers_), empty none
     int driver_copy = -1; // which of that model's copies is posed in this car
     // The level that casts every one's shadow: the plainest but one (the plainest is made for 200 m and more).
@@ -178,6 +180,11 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
             sim::read_car_hull(*read, job.car);
             spec = std::move(read);
         }
+        std::vector<ac::CarLamp> lamps;
+        if (data)
+            if (const auto li = data->find("lights.ini"); li != data->end()) lamps = ac::read_car_lights(ac::AcIni::parse(li->second));
+        std::vector<std::string> lamp_nodes;
+        for (const ac::CarLamp& lamp : lamps) lamp_nodes.push_back(lamp.node);
         std::string named;
         std::vector<std::map<std::string, Bytes>> skins;
         for (const std::string& s : job.skins) skins.push_back(skin_pictures(job.car, s, named));
@@ -189,11 +196,11 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
             l.in = levels[i].in * detail, l.out = levels[i].out * detail;
             const bool turning = levels[i].in < options.turning_to;
             if (i == 0 && with_main) {
-                l.drawn = ac::outside_model(main, main, &skins.front(), notes, turning);
+                l.drawn = ac::outside_model(main, main, &skins.front(), notes, turning, &lamp_nodes);
             } else {
                 const auto level_bytes = gt3r::read_host_file(levels[i].file);
                 if (!level_bytes) continue;
-                l.drawn = ac::outside_model(ac::Kn5::parse(*level_bytes), main, &skins.front(), notes, turning);
+                l.drawn = ac::outside_model(ac::Kn5::parse(*level_bytes), main, &skins.front(), notes, turning, &lamp_nodes);
             }
             if (l.drawn.model.meshes.empty()) continue;
             std::vector<gt3r::scene::Model*> parts{&l.drawn.model};
@@ -208,6 +215,7 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
         for (size_t k = 0; k < job.skins.size(); ++k) {
             auto m = std::make_unique<Model>();
             m->spec = spec, m->lowest = shapes.front().lo.y, m->folder = job.car, m->driver = driver, m->driver_copy = driver_copy;
+            m->lamps = lamps;
             pictures.wear(skins[k]);
             for (const Model::Level& s : shapes) {
                 Model::Level l;
@@ -335,12 +343,16 @@ bool OtherCars::upload(gr::GpuContext& gpu, std::vector<render::ForwardRenderer:
     for (Placed& p : placed_) {
         p.first_item = items.size(), p.level = -1;
         const Model& m = *models_[p.model];
+        p.glow.assign(m.levels.size(), {});
+        for (size_t k = 0; k < m.levels.size(); ++k)
+            if (!m.lamps.empty()) p.glow[k].resize(m.levels[k].drawn.lamps_of.size());
         for (size_t k = 0; k < m.levels.size(); ++k) {
             const Model::Level& l = m.levels[k];
             for (size_t part = 0; part < l.items(); ++part) {
                 items.push_back({part ? l.wheels.get() : l.gpu.get(), p.at, part ? &l.drawn.wheel_surfaces : &l.drawn.surfaces, false, l.lo, l.hi});
                 render::ForwardRenderer::Item& item = items.back();
                 if (part) item.shown = &l.drawn.wheel_meshes[part - 1];
+                else if (!p.glow[k].empty()) item.glow = &p.glow[k];
                 item.travels = true, item.hidden = true; // (until look_from())
                 item.casts = k == m.caster() ? render::ForwardRenderer::Item::Casts::Always : render::ForwardRenderer::Item::Casts::Never;
             }
@@ -362,8 +374,11 @@ std::shared_ptr<const sim::CarSpec> OtherCars::spec(size_t i) const { return mod
 
 const std::string& OtherCars::folder(size_t i) const { return models_[placed_[i].model]->folder; }
 
-void OtherCars::move(size_t i, const sim::CarSim& car, std::vector<render::ForwardRenderer::Item>& items) {
+void OtherCars::move(size_t i, const sim::CarSim& car, bool braking, std::vector<render::ForwardRenderer::Item>& items) {
     Placed& p = placed_[i];
+    const Model& model = *models_[p.model];
+    for (size_t k = 0; k < p.glow.size(); ++k)
+        ac::lamp_glow(model.lamps, model.levels[k].drawn.lamps_of, braking, false, p.glow[k]);
     p.at = gr::Mat4::from(car.model_matrix());
     if (p.driver_item >= 0 && size_t(p.driver_item) < items.size()) items[size_t(p.driver_item)].placement = p.at;
     size_t n = p.first_item;

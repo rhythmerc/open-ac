@@ -50,7 +50,7 @@ void join_meshes(const Kn5& from, scene::Model& model, std::vector<render::MeshS
 }
 
 OutsideModel outside_model(const Kn5& level, const Kn5& main, const std::map<std::string, Bytes>* extra, std::vector<std::string>& notes,
-                           bool turning) {
+                           bool turning, const std::vector<std::string>* lamps) {
     const size_t n = level.nodes.size();
     // What is under the nodes of these names.
     const auto under = [&](auto&& named) {
@@ -99,7 +99,21 @@ OutsideModel outside_model(const Kn5& level, const Kn5& main, const std::map<std
         }
     }
     out.model = kn5_model(level, opt, notes, &out.surfaces);
-    join_meshes(level, out.model, out.surfaces);
+    // Each node's lamps, and a group for each set of them (0: none), so a lamp's meshes are joined only with its own.
+    std::vector<std::vector<int>> lit(n);
+    std::vector<int> group(n, 0);
+    if (lamps) {
+        std::map<std::vector<int>, int> groups;
+        for (size_t i = 0; i < n; ++i) {
+            if (level.nodes[i].parent >= 0) lit[i] = lit[size_t(level.nodes[i].parent)];
+            for (size_t k = 0; k < lamps->size(); ++k)
+                if (level.nodes[i].name == (*lamps)[k] && std::find(lit[i].begin(), lit[i].end(), int(k)) == lit[i].end()) lit[i].push_back(int(k));
+            if (!lit[i].empty()) group[i] = groups.try_emplace(lit[i], int(groups.size()) + 1).first->second;
+        }
+    }
+    join_meshes(level, out.model, out.surfaces, lamps ? &group : nullptr);
+    if (lamps)
+        for (const scene::Mesh& m : out.model.meshes) out.lamps_of.push_back(m.node >= 0 && size_t(m.node) < n ? lit[size_t(m.node)] : std::vector<int>{});
     return out;
 }
 

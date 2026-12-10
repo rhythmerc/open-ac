@@ -62,7 +62,7 @@
 //            [--cam x,y,z --look x,y,z]                  a track and a car (scene_view.h)
 //            [--cam-to x,y,z [--cam-speed m/s]]          the camera flown on from --cam to there
 //            [--sweep <views.txt> --shot <folder>]       a picture from each of the cameras listed (tools/ac-sweep.py)
-//            [--throttle 0..1 --steer -1..1]             inputs held (for checks)
+//            [--throttle 0..1 --brake 0..1 --steer -1..1] inputs held (for checks)
 //            [--pause session | view | picture | results]  with --shot: paused, on that screen (docs/PAUSE.md; in a
 //                                                        headset also wheel, debug)
 //            [--point u,v]                               in a headset, with --pause: the pointer's beam to this point of
@@ -545,6 +545,7 @@ int main(int argc, char** argv) {
         else if (a == "--lighting" && i + 1 < argc) scene.linear_lighting = std::string(argv[++i]) == "linear";
         else if (a == "--cloud-seed" && i + 1 < argc) scene.cloud_seed = unsigned(std::strtoul(argv[++i], nullptr, 10));
         else if (a == "--throttle" && i + 1 < argc) scene.throttle = std::atof(argv[++i]);
+        else if (a == "--brake" && i + 1 < argc) scene.brake = std::atof(argv[++i]);
         else if (a == "--steer" && i + 1 < argc) scene.steer = std::atof(argv[++i]);
         else if (a == "--steer-rate" && i + 1 < argc) scene.steer_rate = std::atof(argv[++i]);
         else if (a == "--head-yaw" && i + 1 < argc) scene.head_yaw = float(std::atof(argv[++i]));

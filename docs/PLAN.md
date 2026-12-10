@@ -501,8 +501,8 @@ and Eiger's centre line, white towards the sun in AC (`ksPerPixelReflection` wit
 
 **The vanilla baseline.** What is matched to AC is kept as the floor: features past it (24-hour time, lights, weather;
 the Custom Shaders Patch's and Pure's kinds of looks) are enhancements, each switched on its own, and with them off the
-picture is today's. `tools/baseline.py capture` renders eight fixed views (Magione, Imola and the Shutoko Revival
-Project; seat, chase and flown cameras; fog to evening; display and linear lighting) into `~/.cache/open-ac-baseline`,
+picture is today's. `tools/baseline.py capture` renders nine fixed views (Magione, Imola and the Shutoko Revival
+Project; seat, chase and flown cameras; fog to evening; display and linear lighting; a car braking) into `~/.cache/open-ac-baseline`,
 and `tools/baseline.py check` renders them again and fails when a pixel moved more than 2 levels. A shot's frames are
 each 1/60 s (its physics and its chase camera alike), so the same build gives the same pictures; they are made from the
 player's content and never committed.

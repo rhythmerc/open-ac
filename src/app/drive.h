@@ -219,6 +219,8 @@ private:
     double gauge_value(const std::string& input) const;
     // The cabin's water temperature gauge: the physics has no temperatures, so it reads a warm engine's.
     static constexpr double kWaterC = 90;
+    // The brake pedal's travel from which the brake lamps are lit (not measured in AC: the least press that is meant).
+    static constexpr double kBrakeLit = 0.02;
 
     std::vector<std::unique_ptr<Loaded>> track_;
     std::unique_ptr<Loaded> car_;

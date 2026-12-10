@@ -8,6 +8,7 @@
 #include "openac/base/game_folder.h"
 
 #include "openac/formats/ac/ac_text.h"
+#include "openac/formats/ac/car_lights.h"
 #include "openac/formats/ac/instruments.h"
 #include "openac/formats/ac/kn5.h"
 #include "openac/formats/ac/kn5_model.h"
@@ -68,7 +69,9 @@ struct CarGauges {
     std::vector<ac::Needle> needles;
     std::vector<ac::Instrument> instruments;
     std::map<std::string, ac::ReadoutFont> fonts; // the readouts' fonts by name (content/fonts)
+    std::vector<ac::CarLamp> lamps;               // data/lights.ini
 };
+
 
 struct Drive::CarPart {
     enum Kind { Wheel, Disc, Suspension, SteeringWheel, Needle, NeedleMax, Lamp, Readout, MirrorCabin };
@@ -83,6 +86,8 @@ struct Drive::CarPart {
     bool on_wheel = false;   // under the steering wheel (STEER_HR): turns with it
     std::vector<char> shown; // a readout: its glyphs drawn now (one per mesh)
     std::vector<std::vector<int>> readout_first; // a readout's first mesh per layout and place (ac::Readout::first)
+    std::vector<std::vector<int>> lamps_of;      // per mesh, the lamps (gauges.lamps) that light it; empty: none
+    std::vector<std::array<float, 4>> glow;      // per mesh, their emission (render::ForwardRenderer::Item::glow)
 };
 
 struct Drive::Loaded {
@@ -97,6 +102,8 @@ struct Drive::Loaded {
     std::string error;
     std::unique_ptr<sim::TrackCollision> collision; // its physical meshes (a track model's)
     std::vector<std::string> cabin_inside; // the names of the meshes under COCKPIT_HR, when a MirrorCabin stands in
+    std::vector<std::vector<int>> lamps_of;  // a car's: per mesh of `model`, the lamps (gauges.lamps) that light it
+    std::vector<std::array<float, 4>> glow;  // per mesh of `model`, their emission (Item::glow)
 };
 
 namespace {
@@ -342,6 +349,27 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
         }
         opt.take = &body;
         l->model = ac::kn5_model(kn5, opt, l->notes, &l->surfaces);
+        // The lamps' meshes: their node's, or the meshes under it (the body's and the parts' alike).
+        if (!l->gauges.lamps.empty()) {
+            std::vector<std::vector<int>> lit(kn5.nodes.size());
+            std::vector<bool> found(l->gauges.lamps.size(), false);
+            for (size_t i = 0; i < kn5.nodes.size(); ++i) {
+                if (kn5.nodes[i].parent >= 0) lit[i] = lit[size_t(kn5.nodes[i].parent)];
+                for (size_t k = 0; k < l->gauges.lamps.size(); ++k)
+                    if (kn5.nodes[i].name == l->gauges.lamps[k].node) lit[i].push_back(int(k)), found[k] = true;
+            }
+            for (size_t k = 0; k < found.size(); ++k)
+                if (!found[k]) l->notes.push_back("lights.ini: no node " + l->gauges.lamps[k].node);
+            auto of = [&](const gt3r::scene::Model& m, std::vector<std::vector<int>>& out) {
+                bool any = false;
+                out.assign(m.meshes.size(), {});
+                for (size_t k = 0; k < m.meshes.size(); ++k)
+                    if (const int n = m.meshes[k].node; n >= 0 && size_t(n) < lit.size()) out[k] = lit[size_t(n)], any = any || !out[k].empty();
+                if (!any) out.clear();
+            };
+            of(l->model, l->lamps_of);
+            for (Drive::CarPart& p : l->parts) of(p.model, p.lamps_of);
+        }
         if (surfaces) {
             l->collision = std::make_unique<sim::TrackCollision>(*surfaces);
             std::vector<std::string> unnamed;
@@ -651,6 +679,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
                 gauges.needles = ac::read_analog_instruments(ac::AcIni::parse(a->second), *files, notes);
             if (const auto dg = files->find("digital_instruments.ini"); dg != files->end())
                 gauges.instruments = ac::read_digital_instruments(ac::AcIni::parse(dg->second), notes);
+            if (const auto li = files->find("lights.ini"); li != files->end()) gauges.lamps = ac::read_car_lights(ac::AcIni::parse(li->second));
             // The readouts' fonts: content/fonts/<FONT>.txt and its picture, beside the cars' folder; the UI's own font for
             // one the game does not have.
             gauges.fonts[""] = ac::readout_font_from_ttf(gt3r::ByteSpan(gt3r::font_data::kBody, gt3r::font_data::kBody_size));
@@ -1035,8 +1064,12 @@ bool Drive::upload(gr::GpuContext& gpu) {
     if (car_) {
         car_item_ = items_.size();
         ok = add(car_->model, car_at_, &car_->surfaces, true) && ok;
+        car_->glow.assign(car_->lamps_of.size(), {});
+        if (!car_->glow.empty()) items_.back().glow = &car_->glow;
         for (CarPart& p : car_->parts) {
             ok = add(p.model, car_at_, p.surfaces.empty() ? nullptr : &p.surfaces, true) && ok;
+            p.glow.assign(p.lamps_of.size(), {});
+            if (!p.glow.empty()) items_.back().glow = &p.glow;
             if (p.kind == CarPart::Readout) items_.back().shown = &p.shown;
             if (p.kind == CarPart::MirrorCabin) items_.back().mirrors_only = true;
         }
@@ -1275,7 +1308,8 @@ void Drive::step_race(double seconds) {
 }
 
 void Drive::place_field() {
-    for (size_t i = 0; i < field_cars_.size(); ++i) others_->move(field_cars_[i], field_->car(i), items_);
+    for (size_t i = 0; i < field_cars_.size(); ++i)
+        others_->move(field_cars_[i], field_->car(i), field_->driver(i).controls().brake > kBrakeLit, items_);
 }
 
 Drive::FieldTimes Drive::take_field_times() {
@@ -1324,6 +1358,11 @@ void Drive::place_parts() {
             break;
         }
     if (sim_) max_rpm_ = std::max(max_rpm_, sim_->state().rpm());
+    // The lamps: the brake lamps lit while the brake pedal is pressed.
+    const bool braking = sim_ && brake_ > kBrakeLit;
+    if (!car_->lamps_of.empty()) ac::lamp_glow(car_->gauges.lamps, car_->lamps_of, braking, false, car_->glow);
+    for (CarPart& p : car_->parts)
+        if (!p.lamps_of.empty()) ac::lamp_glow(car_->gauges.lamps, p.lamps_of, braking, false, p.glow);
     for (size_t i = 0; i < car_->parts.size(); ++i) {
         CarPart& p = car_->parts[i];
         render::ForwardRenderer::Item& item = items_[car_item_ + 1 + i];

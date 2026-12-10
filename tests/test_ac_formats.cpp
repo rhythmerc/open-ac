@@ -9,6 +9,7 @@
 #include "openac/formats/ac/driver.h"
 #include "openac/formats/ac/kn5.h"
 #include "base/file.h"
+#include "openac/formats/ac/car_lights.h"
 #include "openac/formats/ac/instruments.h"
 #include "openac/formats/ac/kn5_model.h"
 #include "openac/sim/car_spec.h"
@@ -382,6 +383,21 @@ TEST(ac_car_levels_from_outside) {
         CHECK(of == 1);
     }
     CHECK(t.wheel_middles[0][0] > 0 && t.wheel_middles[1][0] < 0 && t.wheel_middles[0][2] > 0 && t.wheel_middles[2][2] < 0);
+
+    // A lamp's meshes kept apart from those of its material that it does not light, and listed; a lamp over a node lights
+    // what is under it.
+    const std::vector<std::string> lamps{"mirror", "WHEEL_LF"};
+    const ac::OutsideModel lit = ac::outside_model(level, main, nullptr, notes, false, &lamps);
+    CHECK(lit.model.meshes.size() == 5 && lit.lamps_of.size() == 5);
+    size_t mirror = 0, tyre = 0;
+    for (size_t k = 0; k < lit.model.meshes.size(); ++k) {
+        const std::string& name = lit.model.meshes[k].name;
+        if (name == "mirror") mirror += lit.lamps_of[k] == std::vector<int>{0} && lit.model.meshes[k].indices.size() == 3;
+        else if (name == "WHEEL_LF_tyre") tyre += lit.lamps_of[k] == std::vector<int>{1} && lit.model.meshes[k].indices.size() == 3;
+        else CHECK(lit.lamps_of[k].empty());
+    }
+    CHECK(mirror == 1 && tyre == 1);
+    CHECK(m.lamps_of.empty());
 
     // With both cabins the plain one shows instead.
     level.nodes[size_t(level.find("glass"))].name = "COCKPIT_HR";
@@ -812,4 +828,29 @@ TEST(ac_driver_pose) {
     const ac::Kn5 posed = ac::posed_driver(m, pose);
     CHECK(posed.nodes[0].matrix[12] == 0.3f && posed.nodes[1].matrix[12] == 0);
     CHECK(posed.textures.size() == 1 && posed.textures[0].name == "suit.dds" && posed.textures[0].data.empty());
+}
+
+TEST(ac_car_lights) {
+    // An old file (no OFF_COLOR read), then a VERSION 2 one; LIGHT_ANIMATION_n is not a lamp.
+    const auto old = ac::read_car_lights(ac::AcIni::parse("[BRAKE_0]\nNAME=LIGHT_BRAKE\nCOLOR=250,0.0,0.0\nOFF_COLOR=9,0,0\n"
+                                                          "[LIGHT_0]\nNAME=LIGHT_FRONT\nCOLOR=252.0,250.0,240\n"
+                                                          "[LIGHT_ANIMATION_0]\nFILE=lights.ksanim\n[LIGHT_1]\nCOLOR=1,1,1\n"));
+    CHECK(old.size() == 2 && old[0].brake && old[0].node == "LIGHT_BRAKE" && old[0].color[0] == 250 && !old[0].off);
+    CHECK(!old[1].brake && old[1].node == "LIGHT_FRONT" && old[1].color[2] == 240);
+    const auto v2 = ac::read_car_lights(ac::AcIni::parse("[HEADER]\nVERSION=2\n[BRAKE_0]\nNAME=REAR\nCOLOR=200,0,0\nOFF_COLOR=50,0,0\n"
+                                                         "[BRAKE_1]\nNAME=CENTRE\nCOLOR=35,0,0\nOFF_COLOR=0,0,0\n"));
+    CHECK(v2.size() == 2 && v2[0].off && (*v2[0].off)[0] == 50);
+    // Its emission: braking COLOR, the lights alone OFF_COLOR, neither the material's own; a light with the lights.
+    CHECK(!ac::lamp_emission(v2[0], false, false) && (*ac::lamp_emission(v2[0], true, false))[0] == 200);
+    CHECK((*ac::lamp_emission(v2[0], false, true))[0] == 50 && (*ac::lamp_emission(v2[0], true, true))[0] == 200);
+    CHECK(!ac::lamp_emission(old[0], false, true) && !ac::lamp_emission(old[1], true, false) && ac::lamp_emission(old[1], false, true));
+    ac::CarLamp dim = v2[0];
+    dim.color = {10, 0, 0};
+    CHECK((*ac::lamp_emission(dim, true, true))[0] == 50); // the brighter of the two
+    // Per mesh, the brightest of the lamps lit over it; none lit, none.
+    std::vector<std::array<float, 4>> glow;
+    ac::lamp_glow({v2[0], v2[1], old[1]}, {{}, {0, 1}, {1}, {2, 0}}, true, false, glow);
+    CHECK(glow.size() == 4 && glow[0][3] == 0 && glow[1][3] == 1 && glow[1][0] == 200 && glow[2][0] == 35 && glow[3][0] == 200);
+    ac::lamp_glow({v2[0], v2[1], old[1]}, {{}, {0, 1}, {1}, {2, 0}}, false, false, glow);
+    CHECK(glow[1][3] == 0 && glow[2][3] == 0 && glow[3][3] == 0);
 }

@@ -1498,6 +1498,8 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.material[2] = m.valid ? m.specular[0] : 0.0f;
         fu.material[3] = m.valid ? m.shininess : 1.0f;
         fu.emission[0] = m.emission[0], fu.emission[1] = m.emission[1], fu.emission[2] = m.emission[2];
+        if (!mirror && q.item->glow && size_t(q.index) < q.item->glow->size())
+            if (const std::array<float, 4>& g = (*q.item->glow)[size_t(q.index)]; g[3] > 0) fu.emission[0] = g[0], fu.emission[1] = g[1], fu.emission[2] = g[2];
         fu.emission[3] = (p.flags & gt3r::scene::kAlphaTest) ? (p.alpha_ref >= 0 ? p.alpha_ref : 0.5f) : -1.0f;
         fu.target[0] = output_power(light, into);
         fu.target[1] = blend ? 1.0f : 0.0f;

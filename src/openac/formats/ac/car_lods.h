@@ -32,13 +32,16 @@ struct OutsideModel {
     std::vector<render::MeshSurface> wheel_surfaces;
     std::array<std::vector<char>, 4> wheel_meshes;
     std::array<std::array<float, 3>, 4> wheel_middles{};
+    // With `lamps`: per mesh of `model`, the lamps (their places in `lamps`) that light it; empty, none.
+    std::vector<std::vector<int>> lamps_of;
 };
 // `level`'s model without what only the driver sees (COCKPIT_HR and STEER_HR, where their plain stand-ins COCKPIT_LR and
 // STEER_LR are there to show instead) and the broken glass, its meshes of one material joined into one. The lower levels
 // hold no pictures: `main` is the first level's, whose pictures they name. `extra`: pictures `main` need not have (a
-// skin's, by lower-case name).
+// skin's, by lower-case name). `lamps`: the nodes of the car's lamps (CarLamp::node), whose meshes are joined only with
+// others the same lamps light.
 OutsideModel outside_model(const Kn5& level, const Kn5& main, const std::map<std::string, Bytes>* extra, std::vector<std::string>& notes,
-                           bool turning = false);
+                           bool turning = false, const std::vector<std::string>* lamps = nullptr);
 
 // The meshes of one material and the same shadow and draw distances joined into one, a draw each. `groups` (a number a node of
 // `from`): only those of one group.

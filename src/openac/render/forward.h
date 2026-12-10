@@ -39,6 +39,7 @@
 #include <SDL3/SDL.h>
 
 #include <cstdint>
+#include <array>
 #include <vector>
 
 namespace openac::render {
@@ -166,6 +167,8 @@ public:
         bool hidden = false;                       // not drawn at all (a lamp that is off)
         bool mirrors_only = false;                 // drawn only into the mirrors' own reflections (a cabin's stand-in)
         const std::vector<char>* shown = nullptr;  // per mesh: drawn when nonzero; null: every mesh (a readout's glyphs)
+        // Per mesh: its materials' emission replaced by rgb when w > 0 (a car's lamp lit); null: their own.
+        const std::vector<std::array<float, 4>>* glow = nullptr;
         // A wheel's turning about its axle, the last of placement's transforms (placement = ... * spin): space warp's
         // motion vectors leave it out (they move it with what carries it, its turn as this frame's), since a fast
         // turn's vectors would point any way.
