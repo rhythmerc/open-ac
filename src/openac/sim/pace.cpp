@@ -150,7 +150,9 @@ double CarLimits::coast(double v, int gear) const {
 Pace make_pace(const CarLimits& car, const RacingLine& line, const PaceOptions& opt) {
     const long n = long(line.size());
     const double ds = line.step();
+    const double corners = opt.corners * opt.strength, brakes = opt.brakes * opt.strength;
     Pace out;
+    out.strength = opt.strength;
     const double top = std::min(car.top_speed(), std::max(opt.most, 2.0));
     out.speed.assign(size_t(n), top), out.push.assign(size_t(n), 0);
     // What the road asks at a speed: how hard the car is pressed on it, and what its tires must hold across.
@@ -164,7 +166,7 @@ Pace make_pace(const CarLimits& car, const RacingLine& line, const PaceOptions& 
     };
     // The share of the tires left for braking or driving beside what the turn takes.
     auto left = [&](const LinePoint& p, double v, const Asked& a) {
-        const double most = car.across(v, a.press) * p.grip * opt.corners;
+        const double most = car.across(v, a.press) * p.grip * corners;
         const double used = most > 0 ? std::min(a.across / most, 1.0) : 1.0;
         return std::sqrt(1 - used * used);
     };
@@ -172,7 +174,7 @@ Pace make_pace(const CarLimits& car, const RacingLine& line, const PaceOptions& 
         const LinePoint& p = line.point(size_t(i));
         auto holds = [&](double v) {
             const Asked a = asked(p, v);
-            return a.press > kLeastPress && a.across <= car.across(v, a.press) * p.grip * opt.corners;
+            return a.press > kLeastPress && a.across <= car.across(v, a.press) * p.grip * corners;
         };
         // The slowest speed that does not hold, found going up: with downforce a faster one may hold again, out of reach.
         double lo = 2, hi = 2;
@@ -193,7 +195,7 @@ Pace make_pace(const CarLimits& car, const RacingLine& line, const PaceOptions& 
         const LinePoint& p = line.point(i);
         const double v = out.speed[j];
         const Asked a = asked(p, v);
-        const double slows = car.brake(v, a.press) * p.grip * opt.brakes * left(p, v, a) + car.drag(v) + kGravity * p.slope;
+        const double slows = car.brake(v, a.press) * p.grip * brakes * left(p, v, a) + car.drag(v) + kGravity * p.slope;
         out.speed[i] = std::min(out.speed[i], std::sqrt(std::max(v * v + 2 * std::max(slows, 0.2) * ds, 0.0)));
     }
     // And forward: no faster than the engine and the driven tires get there.
@@ -202,7 +204,7 @@ Pace make_pace(const CarLimits& car, const RacingLine& line, const PaceOptions& 
         const LinePoint& p = line.point(j);
         const double v = out.speed[j];
         const Asked a = asked(p, v);
-        const double pushes = std::min(car.engine(v), car.drive(v, a.press) * p.grip * opt.brakes * left(p, v, a)) - car.drag(v) - car.rolling(v) - kGravity * p.slope;
+        const double pushes = std::min(car.engine(v), car.drive(v, a.press) * p.grip * brakes * left(p, v, a)) - car.drag(v) - car.rolling(v) - kGravity * p.slope;
         out.speed[i] = std::min(out.speed[i], std::sqrt(std::max(v * v + 2 * pushes * ds, 4.0)));
     }
     for (long i = 0; i < n; ++i) {

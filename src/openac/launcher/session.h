@@ -21,10 +21,12 @@ struct Session {
     int laps = 5;
     int opponents = 11;
     int place = 12;             // the player's on the grid, 1 the first
+    int strength = 95;          // %: the other drivers' (docs/RACE.md "Strength")
     std::string fill = "class"; // the opponents: "car" (the player's), "class" (cars of its class) or "chosen"
     std::vector<std::string> chosen; // "chosen": each opponent's car, from the front
 
     static constexpr int kMostLaps = 100;
+    static constexpr int kWeakest = 70, kStrongest = 100;
     static constexpr int kEarliest = 8 * 60, kLatest = 18 * 60, kStep = 15;
 };
 

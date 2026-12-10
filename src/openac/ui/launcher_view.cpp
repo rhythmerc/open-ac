@@ -391,7 +391,7 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
     else if (name == "pick_kind") kind = arg;
     else if (name == "pick_mode") session.mode = arg, choosing = -1, scroll_to_you = true;
     else if (name == "pick_fill") choose_fill(arg);
-    else if (name == "less" || name == "more") step(arg, name == "more" ? 1 : -1), scroll_to_you |= arg != "laps";
+    else if (name == "less" || name == "more") step(arg, name == "more" ? 1 : -1), scroll_to_you |= arg != "laps" && arg != "strength";
     else if (name == "press_place") press_place(args.empty() ? 0 : size_t(std::max(args[0].Get<int>(), 0)));
     else if (name == "pick_opponent") choose_opponent(arg);
     else if (name == "to_grid") choosing = -1;
@@ -475,7 +475,8 @@ void LauncherView::State::line_up() {
     grid_count = std::to_string(grid.size()), grid_line = "of " + std::to_string(most);
     steppers = {{"laps", "Laps", std::to_string(s.laps), s.laps <= 1, s.laps >= Session::kMostLaps},
                 {"opponents", "Opponents", std::to_string(s.opponents), s.opponents <= std::min(1, most - 1), s.opponents >= most - 1},
-                {"place", "You start", std::to_string(s.place), s.place <= 1, s.place > s.opponents}};
+                {"place", "You start", std::to_string(s.place), s.place <= 1, s.place > s.opponents},
+                {"strength", "Strength", std::to_string(s.strength) + "%", s.strength <= Session::kWeakest, s.strength >= Session::kStrongest}};
     if (choosing >= s.opponents) choosing = -1;
     if (choosing < 0) return;
     size_t at = size_t(choosing) + (choosing + 1 >= s.place); // (the player's place passed over)
@@ -487,6 +488,10 @@ void LauncherView::State::step(const std::string& what, int by) {
     if (what == "laps") {
         const int n = s.laps + by; // by fives from 20 on
         session.laps = std::clamp(by > 0 && s.laps >= 20 ? s.laps / 5 * 5 + 5 : by < 0 && s.laps > 20 ? (s.laps - 1) / 5 * 5 : n, 1, Session::kMostLaps);
+        return;
+    }
+    if (what == "strength") {
+        session.strength = std::clamp(s.strength + by, Session::kWeakest, Session::kStrongest);
         return;
     }
     session.opponents = s.opponents, session.place = s.place;

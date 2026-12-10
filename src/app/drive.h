@@ -80,6 +80,7 @@ struct DriveOptions {
     std::vector<OtherCar> opponents;
     OtherCarsOptions other_cars;
     unsigned race_seed = 0; // who drives the other cars (sim::Field::reset); 0: anyone
+    double strength = 1;    // theirs (sim::PaceOptions::strength), the same all race
     double grid_wait = 2;   // s from the start to the first light (race::Options::before)
     int heard = 4;          // the other cars heard at once, the nearest (within 150 m); 0: none
     int field_threads = -1; // that move the other cars, beside the one that draws; -1: chosen from the processor

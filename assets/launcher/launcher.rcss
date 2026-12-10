@@ -123,12 +123,12 @@ start-map { flex: 1 1 0; min-height: 0; color: var(--oa-text); start-dot-color: 
 .grid-head .choice { flex: 0 0 auto; flex-wrap: nowrap; margin: 0 -11dp 0 0; }
 .grid-head .word { font-size: 17dp; }
 .grid-head .link { flex: 0 0 auto; margin-left: 8dp; }
-.steppers { display: flex; flex: 0 0 auto; gap: 36dp; }
-.step-row { display: flex; align-items: center; margin-left: -14dp; }
-.nudge { flex: 0 0 auto; width: 44dp; height: 48dp; line-height: 46dp; border: 1dp transparent; border-radius: 4dp; font-family: "Archivo Word"; font-weight: 300; font-size: 32dp; text-align: center; color: var(--oa-text-2); }
+.steppers { display: flex; flex: 0 0 auto; gap: 20dp; justify-content: space-between; }
+.step-row { display: flex; align-items: center; margin-left: -10dp; }
+.nudge { flex: 0 0 auto; width: 36dp; height: 48dp; line-height: 46dp; border: 1dp transparent; border-radius: 4dp; font-family: "Archivo Word"; font-weight: 300; font-size: 32dp; text-align: center; color: var(--oa-text-2); }
 .nudge:hover { color: var(--oa-text); }
 .nudge.off { opacity: 0.3; cursor: arrow; }
-.figure { flex: 0 0 auto; width: 66dp; text-align: center; font-family: "Archivo HUD"; font-weight: 300; font-size: 42dp; line-height: 48dp; letter-spacing: -1.6dp; }
+.figure { flex: 0 0 auto; min-width: 66dp; text-align: center; font-family: "Archivo HUD"; font-weight: 300; font-size: 42dp; line-height: 48dp; letter-spacing: -1.6dp; }
 .grid { display: flex; flex-wrap: wrap; align-content: flex-start; flex: 1 1 0; min-height: 0; overflow: hidden auto; margin: 0 -8dp; }
 .slot { box-sizing: border-box; width: 50%; padding: 0 8dp 8dp; }
 .slot.right { padding-top: 14dp; margin-bottom: -14dp; }
@@ -301,7 +301,9 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 	.grid-head .word { font-size: 16dp; padding: 0 8dp; }
 	.grid-head .word .show { left: 8dp; }
 	.grid-head .choice { margin-right: -9dp; }
-	.steppers { gap: 22dp; }
+	.steppers { gap: 16dp; }
+	.figure { min-width: 50dp; font-size: 36dp; }
+	.nudge { width: 30dp; }
 	.place { height: 48dp; padding: 0 9dp 0 10dp; }
 	.place.you { padding: 0 7.5dp 0 8.5dp; }
 	.thumb { width: 66dp; height: 40dp; margin-right: 10dp; }

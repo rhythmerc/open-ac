@@ -459,7 +459,7 @@ int run_launcher(const LauncherOptions& o) {
             d.track = library.track_folder(s.track), d.layout = s.layout, d.car = library.car_folder(s.car), d.skin = s.skin;
             d.game = app_game_folder();
             d.weather = s.weather, d.sun_angle = ac::sun_angle_at(float(s.time) / 60), d.place = launcher::start_place(s, view->grid());
-            d.race_laps = view->grid().empty() ? 0 : s.laps, d.opponents = opponents_in(view->grid(), library);
+            d.race_laps = view->grid().empty() ? 0 : s.laps, d.opponents = opponents_in(view->grid(), library), d.strength = s.strength / 100.0;
             d.linear_lighting = value_of(args, "--lighting") == "linear";
             if (save_args(with_drive(args, d, true))) left = true;
             else view->set_notice("The drive's settings cannot be written.");

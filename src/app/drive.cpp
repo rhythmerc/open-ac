@@ -836,7 +836,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
         const int threads = opt.field_threads >= 0 ? opt.field_threads : std::clamp(int(std::thread::hardware_concurrency()) / 2 - 1, 0, 3);
         d->heard_ = size_t(std::max(opt.heard, 0));
         d->race_seed_ = opt.race_seed ? opt.race_seed : unsigned(std::chrono::system_clock::now().time_since_epoch() / std::chrono::milliseconds(1)) % 1000000 + 1;
-        d->field_ = std::make_unique<sim::Field>(*d->racing_line_, *d->ground_, threads);
+        d->field_ = std::make_unique<sim::Field>(*d->racing_line_, *d->ground_, threads, opt.strength);
         for (size_t i = 0; i < d->others_->size(); ++i)
             if (const auto spec = d->others_->spec(i)) {
                 d->field_->add(spec, d->others_->ground_place(i), d->others_->facing(i));

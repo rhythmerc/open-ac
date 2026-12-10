@@ -18,8 +18,9 @@ namespace openac::sim {
 
 class Field {
 public:
-    // The line and the ground outlive it. `threads`: how many work beside the one that calls finish().
-    Field(const RacingLine& line, const Ground& ground, int threads);
+    // The line and the ground outlive it. `threads`: how many work beside the one that calls finish(). `strength`: the
+    // drivers' (PaceOptions::strength), the same all race.
+    Field(const RacingLine& line, const Ground& ground, int threads, double strength = 1);
     ~Field();
     Field(const Field&) = delete;
     Field& operator=(const Field&) = delete;
@@ -82,6 +83,7 @@ private:
 
     const RacingLine& line_;
     const Ground& ground_;
+    double strength_ = 1;
     std::vector<std::unique_ptr<Kind>> kinds_;
     std::vector<std::unique_ptr<Car>> cars_;
     std::vector<Seen> seen_; // (the player's last)

@@ -513,12 +513,64 @@ docs/FEEL.md.
 | 0 | The repositories; Assetto Corsa's car files read (data packs, models, pictures, text files, instruments); a model viewer | ✅ |
 | 1 | The multiview spike on the Quest; the forward renderer's first pass (opaque, textured, one light) in the viewer, desktop and headset | ⚠️ SDL's multiview (the engine's patch) and the first pass in a headset, checked on Monado; the forward renderer on the desktop (a stock car on a stock track); the Quest's measurement to come |
 | 1b | The manager: the install and mods folder found, cars and tracks listed with their pictures, a session chosen and started; the Quest's panel and the switch to immersive and back | the launcher (LAUNCHER.md) does all but the mods folder |
-| 2 | Tracks: `models.ini`, the track's `.kn5` files, `surfaces.ini`, the AI line and pit boxes; a track in the viewer | ⚠️ models, places, surfaces and collision; the AI line to come |
+| 2 | Tracks: `models.ini`, the track's `.kn5` files, `surfaces.ini`, the AI line and pit boxes; a track in the viewer | ⚠️ models, places, surfaces and collision; the AI line (`fast_lane.ai`, RACE.md "The driver") |
 | 3 | A car driven on a track: the road's surfaces, a first car model (engine, gears, a tire curve from `tyres.ini`), a chase and in-car view | ✅ driven with keys or a pad (PHYSICS.md, DRIVING.md); its wheels turn, steer and ride; chase, in-car and free cameras |
 | 4 | The headset: the seat at the car's eyes, the cabin simplified for the eye, its instruments, the steering wheel, controllers and wheels | ⚠️ the Quest app (android/README.md) drives from the seat at DRIVEREYES with the controllers (grips as the wheel), the steering wheel turning, the instruments (needles, lamps, readouts) working; the cabin simplified, wheels to come; its frame times to measure |
 | 4b | The HUD: lap timing, packages of RmlUi documents, the hot-lap set on desktop and headset (HUD.md) | ⚠️ lap timing, its sectors, counting laps and the delta; RmlUi drawing on PC and Quest (0.1 ms a frame on the Quest); HUD API 1.0, packages with their rules, layouts (the player's own over a package's) and the theme from the tokens (a check package); `openac.essentials` on a PC (session, lap and delta, times and sectors, speed and gear with shift lights, pedals, the map); the headset's pass to come |
 | 5 | The car simulation proper: suspension geometry, the tire model, aero, drivetrain, from the car's data | |
-| 6 | Sound, mod installs and updates in the manager, AI cars, online races | ⚠️ sound; a race chosen in the launcher and its cars lapping in a train (RACE.md): no passing, contact or finish yet |
+| 6 | Sound, mod installs and updates in the manager, AI cars, online races | ⚠️ sound; races (RACE.md): a grid chosen in the launcher races from the lights to the flag, with contact and passing; mod installs and online to come |
+
+## Open
+
+Everything known to be left, in one place; each item's facts are in the document named.
+
+**Races** (RACE.md "Plan"):
+- Mistakes where people make them: in braking zones, and more often with someone close behind.
+- The first corner: larger gaps, fewer passes begun until the field has spread out. Three ways tried were no
+  better (RACE.md "Plan", step 4).
+- Being lapped: no racing the car that laps, no sudden slowing.
+- The driver's pace against the game's own AI, measured.
+- The one hard crash known in 192 races: a pass into a braking zone that fails 20 m back (Monza 1966).
+- Drivers' hands do not follow the wheel (`steer.ksanim`); every driver wears the default suit whatever the skin.
+- The drivers are not among the base files the PC's Headset screen sends (`base_files()`, openac/base/game_folder.h);
+  `tools/quest.sh push` sends them.
+- In the headset: the full grid since contact and passing (smearing, its frame rate), the race's end and its results
+  on the panel, the pause screen.
+- Not planned yet: pit stops, fuel and tire wear, damage, flags and penalties, qualifying, online (the first idea:
+  friends racing on a server of their own, tried first against a local AssettoServer).
+
+**Frame rate on the Quest** ("Dynamic resolution", "A full grid's frame, by part"):
+- A full grid at eyes 1.5 runs 31 to 32 fps, about 3 ms over. Left to cut: space warp's motion pass (3.3 ms, all the
+  geometry again), the mirrors (2.2), TAA (2.2); the other cars' draws (about 22 a car) drawn as instances.
+- A floor for dynamic resolution relative to the size chosen (prototyped, not applied).
+- Whether the GPU's clock lasts through a 20 to 30 minute drive.
+- The treeline dragging against the sky under space warp when the head turns.
+
+**Image** ("Clarity", "The reflection map", "Mirrors"):
+- Our own sharpening after TAA, its strength following the output resolution, tuned by eye in the headset.
+- Mirror TAA makes no visible difference in the headset; its pass does not use the motion buffer.
+- Reflections: six faces a frame measured on the Quest; `isAdditive 0` on car materials; our reflected wall sits lower
+  and wider than the game's.
+- Chrome rims and metal trims too dark; the gauges' emissive light.
+- A write-up on native-resolution TAA for standalone VR, its measurements kept outside the repository.
+- The sun's disc and the clouds' drift (formats/assetto_corsa.md).
+
+**Driving** (PHYSICS.md "Not yet", FEEL.md "Open questions and research"):
+- The gamepad assist's countersteer makes a sliding car nearly impossible to bring through a turn; to be reworked with
+  Advanced Gamepad Assist (MIT, adam10603/AC-Advanced-Gamepad-Assist) as its reference, credited with its notice.
+- Force-feedback wheels, the desktop first.
+- The car simulation proper (milestone 5), and the reference harness that measures it against the game (APPROACH.md).
+
+**Sound** (SOUND.md): checked against recordings of the game (risk "Sound", step 6; other cars' against drive-by
+recordings, tools/ac-driveby-sound.py); the bank's effects of kinds 12 and 19; the tire sound skipping once in the
+Nordschleife's Karussell (never seen again).
+
+**Launcher and the headset's files** (LAUNCHER.md, HEADSET_TRANSFER.md "Steps"):
+- The Headset screen sending to a Quest on the cable, tried live; GNOME's gvfs, libmtp and Windows' WPD routes;
+  Remove and Back up; the switch between USB and ADB.
+- Windows: `open-ac.exe` finds its screens and fonts in `assets/` beside it, so it ships as a zip with that folder.
+- The mods folder; a kept copy of the library, read again behind it.
+- The HUD's headset pass, point-to-point layouts (HUD.md), mod HUDs (the game's and CSP's apps).
 
 ## Risks
 

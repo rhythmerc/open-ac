@@ -153,6 +153,12 @@ TEST(driver_pace_is_the_cars_own) {
     slow.most = 15;
     const Pace s = make_pace(plain, *line, slow);
     CHECK(std::fabs(s.lap - line->length() / 15) < 0.5);
+    // Weaker: a share of the grip, in the bends; the straight's top the same.
+    PaceOptions weaker;
+    weaker.strength = 0.8;
+    const Pace k = make_pace(plain, *line, weaker);
+    const double kbend = line->value(k.speed, 150 + 90);
+    CHECK(k.strength == 0.8 && k.lap > p.lap && std::fabs(kbend * kbend / 60 - 0.8 * 0.94 * plain.across(kbend, 9.81)) < 0.4);
 }
 
 TEST(driver_laps_an_oval) {

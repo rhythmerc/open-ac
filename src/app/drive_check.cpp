@@ -69,7 +69,9 @@ Result run(const Road& road, const std::string& folder, const DriveCheckOptions&
     }
     sim::CarSim car(sim::read_car_spec(*files, name), *road.ground);
     const sim::CarLimits limits(car.spec());
-    const sim::Pace pace = sim::make_pace(limits, *road.line);
+    sim::PaceOptions pace_options;
+    pace_options.strength = opt.strength;
+    const sim::Pace pace = sim::make_pace(limits, *road.line, pace_options);
     sim::Driver driver(*road.line, limits, pace);
     const sim::LinePoint from = road.line->at(0);
     sim::V3 at = from.position, way = from.forward;
@@ -189,7 +191,7 @@ private:
 // The grid's places filled with the cars, all driving `laps` of the line at once. The cars not clean: put back, or less than
 // half a lap on.
 int run_together(const Road& road, const DriveCheckOptions& opt) {
-    sim::Field field(*road.line, *road.ground, int(std::clamp(std::thread::hardware_concurrency(), 2u, 8u)) - 1);
+    sim::Field field(*road.line, *road.ground, int(std::clamp(std::thread::hardware_concurrency(), 2u, 8u)) - 1, opt.strength);
     std::vector<std::shared_ptr<const sim::CarSpec>> specs;
     std::vector<std::string> names;
     for (const std::string& folder : opt.cars)

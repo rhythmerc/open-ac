@@ -128,12 +128,12 @@ TEST(launcher_session) {
     CHECK(r.folder == s.folder && r.car == s.car && r.skin == s.skin && r.track == s.track && r.layout == "indy");
     CHECK(r.time == 615 && clock(r.time) == "10:15" && r.start == "pits" && start_place(r.start) == "AC_PIT_0");
     CHECK(read_session(file + ".none").weather == "3_clear");
-    CHECK(r.mode == "hotlap" && r.fill == "class" && r.chosen.empty());
-    s.mode = "race", s.laps = 12, s.opponents = 3, s.place = 2, s.fill = "chosen", s.chosen = {"bare", "gone"};
+    CHECK(r.mode == "hotlap" && r.fill == "class" && r.chosen.empty() && r.strength == 95);
+    s.mode = "race", s.laps = 12, s.opponents = 3, s.place = 2, s.strength = 81, s.fill = "chosen", s.chosen = {"bare", "gone"};
     CHECK(write_session(file, s));
     r = read_session(file);
     settle(r, lib);
-    CHECK(r.mode == "race" && r.laps == 12 && r.opponents == 3 && r.place == 2 && r.fill == "chosen" && r.chosen == s.chosen);
+    CHECK(r.mode == "race" && r.laps == 12 && r.opponents == 3 && r.place == 2 && r.strength == 81 && r.fill == "chosen" && r.chosen == s.chosen);
     // A session file the app may not write (on the Quest, one pushed over adb) is replaced: its folder is the app's.
     // (Windows replaces no read-only file: there it is the player's choice.)
     namespace fs = std::filesystem;
@@ -350,8 +350,10 @@ TEST(launcher_race_used) {
     CHECK(start_place(s, grid) == "AC_START_11");
     u.click(710, 212); // a lap more
     CHECK(s.laps == 6);
-    u.click(886, 212); // an opponent more: the last stays the last
+    u.click(856, 212); // an opponent more: the last stays the last
     CHECK(s.opponents == 12 && grid.size() == 13 && grid.back().player);
+    u.click(1196, 212), u.click(1062, 212), u.click(1062, 212); // strength: 95% and a point more, then two less
+    CHECK(s.strength == 94 && s.opponents == 12);
     u.click(720, 323); // the third place: you start there
     CHECK(s.place == 3 && grid[2].player && grid.size() == 13 && !grid.back().player);
     u.click(905, 127); // Same car

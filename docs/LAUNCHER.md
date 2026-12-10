@@ -14,7 +14,7 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   - Hot lap: where the car starts: the hot lap's start (a run-up to the line), the first pit box or the first grid place,
     shown on the layout's line. A track without one of the places does not offer it.
   - Race ([RACE.md](RACE.md)): what fills the grid (the same car, the same class, or cars chosen one by one), the laps (by
-    fives from 20), the opponents and the player's place; then the grid itself, each place with its car and livery. A place
+    fives from 20), the opponents, the player's place and the other drivers' strength (70 to 100%: RACE.md "Strength"); then the grid itself, each place with its car and livery. A place
     pressed is where the player starts; with Choose cars it opens the list of cars for it.
 - **The session's bar**, always below: the three choices so far, each opening its screen, and Drive.
 - **Content folder**: on a PC where Assetto Corsa is installed, found by itself in Steam's libraries and asked for when

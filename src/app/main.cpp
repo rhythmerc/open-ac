@@ -9,6 +9,7 @@
 //                                                        --no-base-files: the headset's without Assetto Corsa's base files;
 //                                                        --headset: a made-up headset on the cable, launcher.h)
 //   open-ac --drive-check <laps> --track <folder> [--layout <name>] [--cars <name>,<name>... | all] [--trace [<s>]]
+//            [--together] [--seed <n>] [--strength <percent>]
 //                                                        the layout (else each) lapped by the driver of docs/RACE.md in
 //                                                        each car, without a window: their times and what went wrong
 //   open-ac --pause-shot <out.png> --screen <state> [--panel] [--size 1600x900]
@@ -54,6 +55,7 @@
 //                                                        the panel (0..1), without a controller
 //            [--race <laps>] [--opponent <car folder>[/skins/<skin>]]...  a race: the other cars on the grid, from its
 //                                                        front, the car's own place passed over (docs/RACE.md)
+//            [--strength <percent>]                      the other drivers' strength (100; docs/RACE.md "Strength")
 //            [--other-cars <level>,<pixels>[,<detail>]]  their most detailed level drawn (0: the main model), largest
 //                                                        pictures (0,2048; the Quest's 1,1024) and the levels' distances
 //                                                        scaled (1; the Quest's 0.5)
@@ -483,6 +485,7 @@ int main(int argc, char** argv) {
         else if (a == "--other-drivers" && i + 1 < argc) scene.other_cars.drivers = std::clamp(std::atoi(argv[++i]), 0, 2);
         else if (a == "--heard" && i + 1 < argc) scene.heard = std::max(std::atoi(argv[++i]), 0);
         else if (a == "--race-seed" && i + 1 < argc) scene.race_seed = unsigned(std::max(std::atoi(argv[++i]), 0));
+        else if (a == "--strength" && i + 1 < argc) scene.strength = check.strength = std::clamp(std::atof(argv[++i]), 50.0, 100.0) / 100;
         else if (a == "--grid-wait" && i + 1 < argc) scene.grid_wait = std::max(std::atof(argv[++i]), 0.0);
         else if (a == "--field-threads" && i + 1 < argc) scene.field_threads = std::atoi(argv[++i]);
         else if (a == "--glide" && i + 1 < argc) scene.glide = float(std::atof(argv[++i]));
@@ -635,7 +638,7 @@ int main(int argc, char** argv) {
         d.track = scene.track, d.layout = scene.layout, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
         d.weather = scene.weather, d.sun_angle = scene.sun_angle, d.linear_lighting = scene.linear_lighting;
         d.cloud_seed = scene.cloud_seed, d.game = scene.game;
-        d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.grid_wait = scene.grid_wait, d.heard = scene.heard;
+        d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;
         d.max_picture = max_picture;
         // A player's drive, not a check's: the best laps are kept.
         const bool check = !shot.empty() || scene.report > 0 || scene.throttle > 0 || scene.steer != 0 || scene.steer_rate != 0 || headset.frames > 0;

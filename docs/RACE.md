@@ -215,6 +215,18 @@ too much speed into a bend (2.5 to 8.5%), so that the car runs wide by itself, o
 small ones. They go 0.15 to 0.55 s after the start. All of it is drawn anew at each start and Restart; `--race-seed <n>` has the same ones again; `--grid-wait <s>` holds the grid so long before the first light (2 s), as for
 timing a full grid's frames (docs/PLAN.md).
 
+## Strength
+
+`src/openac/sim/pace` `PaceOptions::strength`. One setting for every other driver, chosen before the race and kept to its
+end: the launcher's Strength (70 to 100%, at first 95; `session.json`'s `strength`), `--strength <percent>` for a drive
+or a drive check. It is a share of the tires' grip they use, in bends and under braking (the pace's 94% across and 88%
+braking times it, and the plan's own 92% and 84%), so a weaker field loses its time in the bends and the braking zones
+and is as fast as its cars on the straights. Each driver's own pace ("Each their own", 97 to 100%) comes on top of it:
+the spread between them.
+
+✔ Magione, two laps alone (`--drive-check 2`), at 100, 95, 90, 85 and 80%: the BMW M4 1:30.1, 1:31.7, 1:33.7, 1:36.0,
+1:38.5; the Mazda MX-5 Cup 1:28.7, 1:29.8, 1:31.3, 1:32.8, 1:34.7. About 2% of a lap for each 5% of strength.
+
 ## The race
 
 `src/openac/race`: the referee knows nothing of physics. Each frame it is told how far round the lap each car is, along the
@@ -248,7 +260,7 @@ line they drive, from the start line: the layout's timing line 0 found on that l
 | 4 | Contact, and room for each other; drivers who differ and err | ✅ a full grid races ten laps without a pile-up; a car can be passed, and passes |
 | 5 | The race itself | ✅ lights, positions, laps counted, a finish and its results |
 | 6 | Other cars heard, and drivers in them | ✅ a car alongside is heard where it is |
-| 7 | Strength | the player chooses how fast they are; a race is close at the right setting |
+| 7 | Strength | ✅ the player chooses how fast they are ("Strength"); a race close at the right setting: to be found by driving |
 
 **3. The grid drives.**
 - ✅ They drive, 24 on the Quest ("The grid drives").
@@ -263,9 +275,11 @@ line they drive, from the start line: the layout's timing line 0 found on that l
 - To be tuned by racing them. Good practice not built yet (from talks, rule books and what players say of other sims):
   - Defending: one move, before braking, and a car's width left. Not at all so far, which is fair if tame.
   - Mistakes where they happen to people: in braking zones, and more often with someone close behind.
-  - The first corner: larger gaps, and fewer passes begun until the field has spread out.
+  - The first corner: larger gaps, and fewer passes begun until the field has spread out. No better than without,
+    over 48 races: room kept for 1.5 s of the mirror's view, no pass begun into a car closing on it, the first lap's
+    gaps doubled with room.
   - Being lapped (with step 5): no racing the one that laps, no sudden slowing.
-  - Strength (step 7): set before the race, never changed during it to keep the field together.
+  - ✅ Strength (step 7): set before the race, never changed during it to keep the field together.
 
 **5. The race itself.**
 - ✅ Lights and a held grid; each car's laps, place and gap; the flag for everyone once the leader is done ("The race").
@@ -288,6 +302,6 @@ line they drive, from the start line: the layout's timing line 0 found on that l
   driver's pieces that share a material are drawn as one. Still: their hands do not follow the wheel (`steer.ksanim`), and the driver wears the
   default suit whatever the skin.
 
-**7. Strength.** One setting in the launcher, as a share of what the car can do, with a little spread between drivers.
+**7. Strength.** ✅ One setting in the launcher, as a share of what the car can do, with a little spread between drivers ("Strength").
 
 Not in this plan: pit stops, fuel and tire wear, damage, flags and penalties, qualifying, online.

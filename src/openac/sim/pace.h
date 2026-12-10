@@ -44,12 +44,14 @@ struct PaceOptions {
     double corners = 0.94; // the share of the tires' grip used across, and braking
     double brakes = 0.88;
     double most = 1000; // m/s: no faster than this
+    double strength = 1; // the drivers': both shares times this (docs/RACE.md "Strength")
 };
 
 struct Pace {
     std::vector<double> speed; // m/s, at each point of the line
     std::vector<double> push;  // m/s² along the line there (- braking)
     double lap = 0;            // s: the whole line at those speeds
+    double strength = 1;       // PaceOptions::strength it was made with
 };
 Pace make_pace(const CarLimits& car, const RacingLine& line, const PaceOptions& options = {});
 

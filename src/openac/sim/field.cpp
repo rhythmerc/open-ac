@@ -15,7 +15,7 @@ constexpr long kApart = 50;       // steps apart before a touch is a hit again
 
 } // namespace
 
-Field::Field(const RacingLine& line, const Ground& ground, int threads) : line_(line), ground_(ground) {
+Field::Field(const RacingLine& line, const Ground& ground, int threads, double strength) : line_(line), ground_(ground), strength_(strength) {
     for (int i = 0; i < threads; ++i) threads_.emplace_back([this] { thread(); });
 }
 
@@ -33,7 +33,9 @@ size_t Field::add(std::shared_ptr<const CarSpec> spec, const V3& at, const V3& f
     auto kind = std::find_if(kinds_.begin(), kinds_.end(), [&](const auto& k) { return k->spec == spec; });
     if (kind == kinds_.end()) {
         const CarLimits limits(*spec);
-        Pace pace = make_pace(limits, line_);
+        PaceOptions options;
+        options.strength = strength_;
+        Pace pace = make_pace(limits, line_, options);
         kinds_.push_back(std::make_unique<Kind>(Kind{spec, limits, std::move(pace)}));
         kind = kinds_.end() - 1;
     }
