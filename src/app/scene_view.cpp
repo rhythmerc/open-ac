@@ -594,7 +594,8 @@ int run_scene(const SceneOptions& options) {
                 const gr::Vec3 body_pos = drive->car_position(), body_fwd = drive->car_heading();
                 const gr::Vec3 want_eye = body_pos - body_fwd * 6.0f + gr::Vec3{0, 2.0f, 0};
                 const gr::Vec3 want_look = body_pos + gr::Vec3{0, 0.6f, 0};
-                const float ease = chase_set ? std::min(1.0f, dt * 6.0f) : 1.0f;
+                const float step = opt.shot.empty() ? dt : 1.0f / 60; // (a shot's frames each 1/60 s, as its physics)
+                const float ease = chase_set ? std::min(1.0f, step * 6.0f) : 1.0f;
                 chase_eye = chase_eye + (want_eye - chase_eye) * ease;
                 chase_look = chase_look + (want_look - chase_look) * ease;
                 chase_set = true;
