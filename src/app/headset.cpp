@@ -157,6 +157,8 @@ struct HeadsetScene {
     virtual float edge_reach() const { return 0.4f; }
     // The farthest the scenery is moved past the car, motion texels a frame (0: any).
     virtual float edge_limit() const { return 0; }
+    // Only near things' edges steady (HeadsetOptions::space_warp_near_only).
+    virtual bool edge_near_only() const { return false; }
     // Space warp's vectors zero, its depth kept: the head's motion alone (HeadsetOptions::warp_head_only).
     virtual bool head_only_motion() const { return false; }
     // Temporal antialiasing's settings this frame (none: off); `taa_available`: run() says whether it can be drawn.
@@ -395,6 +397,7 @@ struct DriveScene : HeadsetScene {
     float edge_reach() const override { return chosen.space_warp_reach; }
     float edge_limit() const override { return chosen.space_warp_edges ? chosen.space_warp_limit : 0.0f; }
     bool head_only_motion() const override { return chosen.warp_head_only; }
+    bool edge_near_only() const override { return chosen.space_warp_near_only; }
     std::optional<render::TemporalOptions> temporal() const override {
         if (!chosen.taa) return std::nullopt;
         return render::TemporalOptions{chosen.taa_blend, chosen.taa_clamp, chosen.taa_spread, chosen.texture_bias, chosen.taa_sharp, chosen.taa_car, chosen.taa_mirrors};
@@ -618,7 +621,7 @@ struct DriveScene : HeadsetScene {
         live.space_warp = chosen.space_warp, live.space_warp_running = session.space_warp();
         live.half_rate = chosen.half_rate, live.warp_head_only = chosen.warp_head_only;
         live.space_warp_edges = chosen.space_warp_edges, live.space_warp_margin = chosen.space_warp_margin;
-        live.space_warp_reach = chosen.space_warp_reach;
+        live.space_warp_reach = chosen.space_warp_reach, live.space_warp_near_only = chosen.space_warp_near_only;
         live.space_warp_limit = chosen.space_warp_limit;
         live.taa = chosen.taa, live.taa_blend = chosen.taa_blend, live.taa_clamp = chosen.taa_clamp;
         live.taa_sharp = chosen.taa_sharp, live.taa_available = taa_available;
@@ -657,7 +660,7 @@ struct DriveScene : HeadsetScene {
         chosen.mirror_perspective = live.mirror_perspective, chosen.mirror_stereo = live.mirror_stereo;
         chosen.space_warp_edges = live.space_warp_edges, chosen.space_warp_margin = live.space_warp_margin;
         chosen.space_warp_reach = live.space_warp_reach, chosen.warp_head_only = live.warp_head_only;
-        chosen.space_warp_limit = live.space_warp_limit;
+        chosen.space_warp_limit = live.space_warp_limit, chosen.space_warp_near_only = live.space_warp_near_only;
         chosen.taa = live.taa, chosen.taa_blend = live.taa_blend, chosen.taa_clamp = live.taa_clamp;
         chosen.taa_sharp = live.taa_sharp;
         chosen.texture_bias = live.texture_bias;
@@ -1061,13 +1064,17 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                         // (`carried`: scene_only's views are in the seated space, where what the car carries stays put.)
                         const bool known = scene_only || have_last_views;
                         if (!edges) SDL_EndGPURenderPass(pass);
-                        else if (!fr.end_motion_edges(cmd, pass, warp.motion, warp.depth,
-                                                      head_only ? render::ForwardRenderer::MotionEdges{margin, margin > 0 ? scene.edge_reach() : 0.0f, scene.near_plane(), 1e-4f,
-                                                                                                    both, both, gr::Mat4{}, motion_y}
-                                                                : render::ForwardRenderer::MotionEdges{margin, margin > 0 ? scene.edge_reach() : 0.0f, scene.near_plane(), known ? scene.edge_limit() : 0.0f,
-                                                       both, scene_only ? both : last_views,
-                                                       scene_only ? gr::Mat4{} : last_seated * gr::inverse(world_from_seated), motion_y}))
-                            std::fprintf(stderr, "space warp's steady edges: %s\n", SDL_GetError());
+                        else {
+                            render::ForwardRenderer::MotionEdges e =
+                                head_only ? render::ForwardRenderer::MotionEdges{margin, margin > 0 ? scene.edge_reach() : 0.0f, scene.near_plane(), 1e-4f,
+                                                                                  both, both, gr::Mat4{}, motion_y}
+                                          : render::ForwardRenderer::MotionEdges{margin, margin > 0 ? scene.edge_reach() : 0.0f, scene.near_plane(),
+                                                                                  known ? scene.edge_limit() : 0.0f, both, scene_only ? both : last_views,
+                                                                                  scene_only ? gr::Mat4{} : last_seated * gr::inverse(world_from_seated), motion_y};
+                            e.slower = !head_only && !scene.edge_near_only();
+                            if (!fr.end_motion_edges(cmd, pass, warp.motion, warp.depth, e))
+                                std::fprintf(stderr, "space warp's steady edges: %s\n", SDL_GetError());
+                        }
                     } else {
                         std::fprintf(stderr, "space warp's pass: %s\n", SDL_GetError());
                     }

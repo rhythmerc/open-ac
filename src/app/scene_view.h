@@ -57,6 +57,7 @@ struct SceneOptions {
     // (normalized device coordinates; w the depth), top row first.
     std::string shot_motion;
     bool motion_edges = false; // those with steady edges (render::ForwardRenderer::begin_motion_edges)
+    bool motion_near_only = false; // only near things' (MotionEdges::slower false)
     int motion_margin = 1;     // their margin, texels of the motion picture, at most
     float motion_reach = 0.4f; // texels of it for each texel a frame of motion apart
     float motion_limit = 12;   // the most texels a frame from what the car carries (ForwardRenderer::MotionEdges; 0: any)
@@ -79,7 +80,7 @@ struct SceneOptions {
                        // +z, towards +x as it grows): --shot is then the folder their pictures go to, <name>.png
     double throttle = 0, steer = 0; // held inputs, on top of the keys and pad (for checks)
     double steer_rate = 0;          // and the steering turned on by so much a second
-    float head_yaw = 0;             // in the car: the head turned to the right, degrees (for checks)
+    float head_yaw = 0;             // in the car, or the camera flown (camera_to): the head turned to the right, degrees (for checks)
     double report = 0;              // > 0: drive this many seconds without a window, printing the car's state
     std::string sound_out;          // with report: the car's sounds, heard from the driver's eyes, into this WAV file
     std::string sound_trace;        // and each event's gain each frame into this CSV file (sound::CarSound::trace)

@@ -43,8 +43,9 @@
 //            --shot-motion <out.png | out.f32>           (a track) and its space warp motion vectors (scene_view.h)
 //   --dynamic-resolution                                 (headset) the eyes drawn smaller while frames don't keep up, up to
 //                                                        --eye-scale; --dynamic-check: another size every 8 frames
-//   --warp-edges                                         space warp's motion steady at near things' edges (headset;
-//                                                        --shot-motion)
+//   --warp-edges                                         space warp's motion steady at edges in depth: the side moving
+//                                                        slower keeps its place (headset; --shot-motion)
+//   --warp-near-only                                     with --warp-edges, only things within 3 m keep theirs
 //   --warp-margin <1..8>                                 how far past their outline, motion texels, at most (1)
 //   --warp-reach <0..2>                                  texels past it for each texel a frame they and what is
 //                                                        beside them move apart (0.4)
@@ -629,6 +630,7 @@ int main(int argc, char** argv) {
         else if (a == "--dynamic-resolution") headset.dynamic_resolution = true;
         else if (a == "--dynamic-check") headset.dynamic_resolution = headset.dynamic_check = true;
         else if (a == "--warp-edges") scene.motion_edges = headset.space_warp_edges = true;
+        else if (a == "--warp-near-only") scene.motion_near_only = headset.space_warp_near_only = true;
         else if (a == "--warp-margin" && i + 1 < argc) scene.motion_margin = headset.space_warp_margin = std::clamp(std::atoi(argv[++i]), 1, 8);
         else if (a == "--warp-reach" && i + 1 < argc)
             scene.motion_reach = headset.space_warp_reach = std::clamp(float(std::atof(argv[++i])), 0.0f, 2.0f);

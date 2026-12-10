@@ -245,9 +245,9 @@ public:
     // A cut (the eyes put somewhere else at once: a car put back on its place): what the next draw_motion takes as the
     // last call's is where `items` are now, so the motion it gives is that since the cut, not across it.
     void restart_motion(const std::vector<Item>& items);
-    // Space warp's motion with steady edges: a near thing's motion (within 3 m of the eyes) reaches past its outline
-    // over what is beside it and farther, `reach` texels for each texel a frame the two move apart, at most `margin`
-    // (1..16).
+    // Space warp's motion with steady edges: across an edge in depth, one side's motion reaches past it over the other
+    // (MotionEdges::slower: the side moving slower), `reach` texels for each texel a frame the two move apart, at most
+    // `margin` (1..16).
     // A pass, of `views` views (1 or 2), on a w x h target of the renderer's own, for draw_motion (its `color`
     // R16G16B16A16_FLOAT, `depth` this one; each texel's depth kept with its motion); end_motion_edges ends it and
     // draws into `motion` and `depth` (w x h, `views` layers; as draw_motion's). `near_plane`: the views'.
@@ -263,6 +263,10 @@ public:
         gr::Mat4 carried;
         float y_sign = 1;
         bool depth_in_w = false; // `motion`'s w the depth (for checks; else 0)
+        // Across an edge in depth, the side moving slower against what the car carries reaches over the other, nearer
+        // or farther (a barrier beside the car passing under the scenery beyond it: the scenery keeps its place); false:
+        // only a thing within 3 m of the eyes, over what is behind it.
+        bool slower = true;
     };
     bool end_motion_edges(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, SDL_GPUTexture* motion, SDL_GPUTexture* depth,
                           const MotionEdges& edges);

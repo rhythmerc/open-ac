@@ -453,7 +453,7 @@ int run_scene(const SceneOptions& options) {
         int fps_frames = 0;
 
         render::Views last_views;
-        gr::Mat4 last_car; // the driver's eyes then
+        gr::Mat4 last_car; // the driver's eyes then (or the camera's frame, out of the car)
         bool have_last_views = false;
         std::unique_ptr<render::TemporalAA> taa;
         const auto make_taa = [&] {
@@ -550,7 +550,7 @@ int run_scene(const SceneOptions& options) {
                 const float left = gr::length(way), step = opt.camera_speed * (opt.shot.empty() ? dt : 1.0f / 60.0f);
                 if (left > 1e-3f) {
                     cam = left <= step ? to : cam + way * (step / left);
-                    yaw = std::atan2(way.x, way.z), pitch = -0.08f;
+                    yaw = std::atan2(way.x, way.z) - opt.head_yaw * 3.14159265f / 180.0f, pitch = -0.08f;
                 }
             }
             const gr::Vec3 fwd{std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw)};
@@ -649,6 +649,7 @@ int run_scene(const SceneOptions& options) {
                 break;
             }
             render::Views views;
+            gr::Mat4 carrier = drive->eyes(); // what carries the eyes (space warp's motion: what moves with them)
             const float aspect = float(out_w) / float(out_h); // (the drawn size is rounded)
             const float near_plane = camera == InCar ? 0.03f : 0.1f;
             if (camera == InCar) {
@@ -666,6 +667,7 @@ int run_scene(const SceneOptions& options) {
                 const gr::Vec3 look = camera == Chase ? chase_look : cam + fwd;
                 views.view_proj[0] = gr::perspective(opt.fov > 0 ? opt.fov * 3.14159265f / 180.0f : 0.95f, aspect, near_plane, render::kFarPlane) * gr::look_at(eye, look, {0, 1, 0});
                 views.eye[0] = eye;
+                carrier = gr::inverse(gr::look_at(eye, look, {0, 1, 0}));
                 drive->update_sound({eye, gr::normalize(gr::cross(look - eye, {0, 1, 0}))}, false);
             }
             drive->look_from(views.eye[0]);
@@ -723,13 +725,14 @@ int run_scene(const SceneOptions& options) {
             }
             if (opt.shot_motion.empty() || !have_last_views) SDL_SubmitGPUCommandBuffer(cmd);
             else {
-                const render::ForwardRenderer::MotionEdges edges{opt.motion_margin, opt.motion_reach, near_plane, opt.motion_limit, views, last_views,
-                                                                 last_car * gr::inverse(drive->eyes()), 1.0f, opt.shot_motion.ends_with(".f32")};
+                render::ForwardRenderer::MotionEdges edges{opt.motion_margin, opt.motion_reach, near_plane, opt.motion_limit, views, last_views,
+                                                           last_car * gr::inverse(carrier), 1.0f, opt.shot_motion.ends_with(".f32")};
+                edges.slower = !opt.motion_near_only;
                 if (!write_motion(device, cmd, fr, drive->items(), views, last_views, w, h, depth_format, opt.motion_edges ? &edges : nullptr,
                                   !opt.shot.empty() && frame >= opt.shot_frame ? opt.shot_motion : std::string()))
                     status = 1;
             }
-            last_views = views, have_last_views = true, last_car = drive->eyes();
+            last_views = views, have_last_views = true, last_car = carrier;
             if (frame == 0)
                 std::printf("frame: %d meshes, %d draws, %d culled; shadows %d draws, %d culled; mirrors %d draws, %lld triangles\n",
                             stats.meshes, stats.draws, stats.culled, stats.shadow_draws, stats.shadow_culled, stats.mirror_draws,

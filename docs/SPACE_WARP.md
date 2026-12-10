@@ -57,7 +57,8 @@ Judging this by eye in the headset is hard, so open-ac draws the same motion pas
 
 ## Steady edges
 
-The idea is to let a near thing's motion (and depth) reach past its outline over what lies beside it, so the warp's
+The idea is to let a near thing's motion (and depth) reach past its outline over what lies beside it (now: one
+side of any edge in depth, the slower; see [The slower side](#the-slower-side)), so the warp's
 interpolation happens out in the scenery instead of across the near thing's edge. The scenery at the seam is then
 moved with the near thing for a few texels: it updates at 36 a second there rather than 72. That is the cost, and the
 rules below are about spending it only where it buys something.
@@ -66,9 +67,10 @@ rules below are about spending it only where it buys something.
 speeds on the headset. At high speed the mirror bent again; four texels held it, but applied to every edge it made
 distant motion visibly less smooth.
 
-**Only near things reach.** A texel can only be taken over by something within 3 m of the eyes (reversed depth:
-`near_plane / 3 m`). That keeps the margin to the cabin's own edges and leaves the world's edges against each other
-alone, which restored the distant motion.
+**Only near things reach** (the first rule; `--warp-near-only` now). A texel could only be taken over by something
+within 3 m of the eyes (reversed depth: `near_plane / 3 m`). That kept the margin to the cabin's own edges and left the
+world's edges against each other alone, which restored the distant motion. It is wrong at a barrier beside the car:
+see [The slower side](#the-slower-side).
 
 **As far as the motions differ.** With every near edge held four texels, the road just above the dashboard, where it
 hardly moves on the screen, visibly updated at half rate. The margin a near thing needs grows with how fast what is
@@ -87,7 +89,7 @@ thing now reaches only over what is at least 1.5 times as far as it is (the gaug
 the road and the scenery beside the mirror sit many times farther). Where both sides are sharp detail, the
 warp's own sharing of the seam is the lesser artifact.
 
-The chosen candidate is the nearest one that reaches; the texel takes its motion and its depth.
+The chosen candidate is the nearest one that reaches (now the slowest); the texel takes its motion and its depth.
 
 ### Two passes, and how to pick in the first
 
@@ -143,6 +145,32 @@ picture, keeps the true motion.
 | 8 | 28.5 | 28.8 |
 
 It costs accuracy where fast scenery has shapes: beside the X-Bow at 200 km/h (a striped kerb) the error goes from 34 to 37.
+
+### The slower side
+
+On the Shutoko Revival Project's elevated roads, a low concrete barrier runs beside the car, 2 to 3 m from the eyes.
+In the warped frames, the buildings just above it were badly bent. The barrier counted as a near thing, so its
+motion reached over the scenery above it. That motion was up to 47 texels a frame along the road, against about one
+for the buildings. A flown camera beside a barrier past Daishi PA at 20 m/s on the desktop (about 43 km/h at the
+headset's 36 frames a second; the true frame between from a run at half the speed) showed it on a grid of every eighth
+texel. The lower rows of windows were sheared into slanted bands.
+
+At the mirror, the side that keeps its place is the mirror, which the car carries. At the barrier it is the scenery.
+In both, the side that moves slower is the one whose shape shows: the barrier slides along its own top edge, so moving
+that edge with the scenery's motion leaves the barrier's outline where it was. So the rule is now: across an edge in
+depth of at least 1.5 times (either side nearer), **the side moving slower, against what the car carries, reaches
+over the other**, as far as Reach and Margin allow. Both passes judge by that speed: the first keeps the slowest
+candidate in the row that reaches, and passes on its speed with its distance.
+
+| RMS error, grid of every eighth texel | Scenery above the barrier | The barrier's top |
+|---|---|---|
+| Not moved | 13.0 | 16.1 |
+| Near things only | 20.6 | 21.3 |
+| The slower side | 6.1 | 17.5 |
+
+In the car, the cabin is carried and is the slower side, as before. Beside the Abarth's mirror at 150 km/h and the
+Ferrari 312/67's at 250 km/h (head turned 30 degrees), the two rules' motion differs on 0.1 and 0.3% of texels, none
+of them within 14 px of the cabin's outline, and the error there is the same.
 
 ## The rest of the motion picture
 
@@ -221,13 +249,15 @@ budget); the frames missed in the second after are the change's own, not taken f
 - The mirrors' pictures move with the mirror, not with what they show. Motion from what they reflect (each pixel's
   reflected point, through the mirror, then and now) may keep their reflections steadier.
 - The two passes' cost on the headset has not been measured on its own.
+- A thin near thing passing across the view (a pole, a sign's post) is now the faster side, so the scenery behind
+  it keeps the seam and the post's own edges bend; untested on the headset.
 - The 1.5 depth ratio, the 3 m near field and the detail threshold were set from these cars; they want checking on
   more cars (open cockpits, cars with their mirrors on the A-pillar, wings in view).
 
 ## Trying it
 
 On the desktop: `--shot-motion <png>` with `--shot`, and `--warp-edges --warp-margin <1..8> --warp-reach <k>`. On the
-headset: the panel's Space warp settings (Steady edges, Margin, Reach, Limit). `--shot-motion <path>.f32` writes the motion and depth as floats, and
+headset: the panel's Space warp settings (Steady edges, Near things only, Margin, Reach, Limit; `--warp-near-only`). `--shot-motion <path>.f32` writes the motion and depth as floats, and
 `--steer-rate`, `--head-yaw` and `--glide` set up a turning wheel, a turned head and a speed. The code: `ForwardRenderer::draw_motion`,
 `begin_motion_edges` and `end_motion_edges` (`src/openac/render/forward.cpp`), and the shaders `motion.frag` and
 `motion_edges.frag`.

@@ -37,7 +37,8 @@ public:
         bool space_warp = false; // half the frames drawn, the headset making the ones between
         bool half_rate = false;  // half the frames drawn, each shown twice (HeadsetOptions::half_rate)
         bool warp_head_only = false; // HeadsetOptions::warp_head_only
-        bool space_warp_edges = false; // its motion steady at near things' edges
+        bool space_warp_edges = false; // its motion steady at edges in depth
+        bool space_warp_near_only = false; // only near things' (HeadsetOptions::space_warp_near_only)
         int space_warp_margin = 1;     // how far past their outline, motion texels, at most
         float space_warp_reach = 0.4f; // texels past it for each texel a frame of motion apart
         float space_warp_limit = 12;   // the farthest the scenery is moved past the car, texels a frame (0: any)

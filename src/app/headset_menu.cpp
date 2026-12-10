@@ -315,15 +315,17 @@ void HeadsetMenu::draw_display(float height, Live& live) {
                           "carried on, so it bends less and shows twice at speed");
     ImGui::BeginDisabled(live.warp_head_only);
     ImGui::Checkbox("Steady edges", &live.space_warp_edges);
-    ImGui::SetItemTooltip("Near things (mirrors, pillars, the wheel) keep their shape at their edges; the scenery "
-                          "beside them bends instead");
+    ImGui::SetItemTooltip("Edges keep their shape on the side moving slower: the mirrors and pillars against the "
+                          "scenery passing them, the scenery beyond a barrier against the barrier passing below it");
     ImGui::BeginDisabled(!live.space_warp_edges);
+    ImGui::Checkbox("Near things only", &live.space_warp_near_only);
+    ImGui::SetItemTooltip("The earlier rule: only what is within 3 m (the car, a barrier beside it) keeps its edges, "
+                          "and bends what is behind it");
     labeled("Margin", [&] { ImGui::SliderInt("##margin", &live.space_warp_margin, 1, 8, "%d", ImGuiSliderFlags_AlwaysClamp); });
-    ImGui::SetItemTooltip("The farthest near things' motion reaches past their outline (within 3 m), in texels of the "
-                          "motion picture");
+    ImGui::SetItemTooltip("The farthest an edge's slower side reaches past it, in texels of the motion picture");
     labeled("Reach", [&] { ImGui::SliderFloat("##reach", &live.space_warp_reach, 0.0f, 1.5f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
-    ImGui::SetItemTooltip("Texels past the outline for each texel a frame the near thing and the scenery beside it move "
-                          "apart: higher holds the mirrors at speed, lower keeps slow scenery (ahead) smooth");
+    ImGui::SetItemTooltip("Texels past the edge for each texel a frame its two sides move apart: higher holds the "
+                          "mirrors at speed, lower keeps slow scenery (ahead) smooth");
     int limit = live.space_warp_limit > 0 ? int(std::lround(live.space_warp_limit)) : 65;
     labeled("Limit", [&] {
         if (ImGui::SliderInt("##limit", &limit, 4, 65, limit > 64 ? "None" : "%d", ImGuiSliderFlags_AlwaysClamp))

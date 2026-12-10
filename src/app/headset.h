@@ -75,7 +75,8 @@ struct HeadsetOptions {
     bool half_rate = false;
     // Space warp's motion the head's alone: its vectors zero, its depth kept (the scenery passing the car not carried on).
     bool warp_head_only = false;
-    bool space_warp_edges = false; // its motion steady at near things' edges (render::ForwardRenderer::begin_motion_edges)
+    bool space_warp_edges = false; // its motion steady at edges in depth (render::ForwardRenderer::begin_motion_edges)
+    bool space_warp_near_only = false; // only near things' edges (MotionEdges::slower false)
     int space_warp_margin = 1;     // how far past their outline, motion texels (1..8), at most
     float space_warp_reach = 0.4f; // texels past it for each texel a frame they and what is beside them move apart
     float space_warp_limit = 12;   // the farthest the scenery is moved past the car, motion texels a frame (0: any)

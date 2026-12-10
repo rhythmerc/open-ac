@@ -1711,7 +1711,7 @@ SDL_GPURenderPass* ForwardRenderer::begin_motion_edges(SDL_GPUCommandBuffer* cmd
         ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
         edge_motion_ = SDL_CreateGPUTexture(device, &ci);
         edge_near_ = SDL_CreateGPUTexture(device, &ci);
-        ci.format = SDL_GPU_TEXTUREFORMAT_R16_FLOAT;
+        ci.format = SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT;
         edge_across_ = SDL_CreateGPUTexture(device, &ci);
         ci.format = depth;
         ci.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
@@ -1763,7 +1763,7 @@ bool ForwardRenderer::create_edge_pipelines() {
         for (int mid = 0; mid < 2; ++mid) {
             SDL_GPUColorTargetDescription target[2] = {};
             target[0].format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
-            target[1].format = SDL_GPU_TEXTUREFORMAT_R16_FLOAT;
+            target[1].format = SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT;
             SDL_GPUGraphicsPipelineCreateInfo pi{};
             pi.vertex_shader = vs;
             pi.fragment_shader = mid ? fs_across : fs;
@@ -1810,16 +1810,17 @@ bool ForwardRenderer::end_motion_edges(SDL_GPUCommandBuffer* cmd, SDL_GPURenderP
     motion_depth_in_w_ = false;
     if (!create_edge_pipelines()) return false;
     const int views = edge_views_;
-    // The near field: what is within kNearField of the eyes (reversed depth: near_plane / distance). A near thing
-    // reaches only over what is at least kBehind times as far (the road and scenery past a mirror or the dashboard;
-    // not the gauges behind a turning steering wheel, whose own detail would be dragged along with it).
+    // Across an edge in depth of at least kBehind times (the road and scenery past a mirror or the dashboard; not the
+    // gauges behind a turning steering wheel, whose own detail would be dragged along with it): the slower side reaches
+    // over the other, or (edges.slower false) a thing within kNearField of the eyes (reversed depth: near_plane /
+    // distance) over what is behind it.
     constexpr float kNearField = 3.0f, kBehind = 1.5f;
     struct {
         float params[4], limit[4], held[2][16];
     } u{{kBehind, float(std::clamp(edges.margin, 1, 16)), std::max(edges.reach, 0.0f), edges.near_plane / kNearField},
-        {std::max(edges.limit, 0.0f), edges.y_sign, edges.depth_in_w ? 1.0f : 0.0f, 0},
+        {std::max(edges.limit, 0.0f), edges.y_sign, edges.depth_in_w ? 1.0f : 0.0f, edges.slower ? 1.0f : 0.0f},
         {}};
-    for (int v = 0; v < 2 && edges.limit > 0; ++v) {
+    for (int v = 0; v < 2 && (edges.limit > 0 || edges.slower); ++v) {
         // About the eye: the world's own coordinates are too large to invert closely.
         const int from = std::min(v, views - 1);
         const gr::Mat4 at_eye = gr::translate(edges.views.eye[from]);
