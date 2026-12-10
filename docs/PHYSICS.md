@@ -64,8 +64,8 @@ ours and is listed under "Our choices", to be compared with the game through the
     on 30% 11 mm/s, the same whether just placed or stopped after driving up in first; at the Nürburgring GP's start
     (0.6%) it stays within 0.1 mm/s. Full throttle in neutral leaves it held; the brake pressed (before the session
     starts) creeps a little less (6 and 9 mm/s).
-- **Steering**: the front wheels turn by the input × `STEER_LOCK` / `STEER_RATIO` (a stick's or the keys' input through
-  the assist, docs/DRIVING.md).
+- **Steering**: the front wheels turn by the input × `STEER_LOCK` / |`STEER_RATIO`| (a stick's or the keys' input through
+  the assist, docs/DRIVING.md; a negative ratio turns them by its size, as the game does: formats "Physics keys").
 - **Steering's force** (felt, not acting on the car: docs/FEEL.md): each front tire's lateral force at its trail
   behind the steering axis, through `STEER_RATIO`, is the torque at the steering wheel. The trail is the tire's own
   and the axis's. The tire's (pneumatic) from the brush model of a tire: a third of the contact patch's half length

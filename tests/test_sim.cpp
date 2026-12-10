@@ -39,7 +39,12 @@ TEST(sim_car_spec_reads_the_files) {
     CHECK(c.torque.size() == 6);
     CHECK(c.wings.size() == 1 && c.wings[0].cd.size() == 2);
     CHECK(std::fabs(c.cg_front - 0.6f) < 1e-6f);
+    CHECK(c.steer_lock == 450 && c.steer_ratio == 15);
     auto files = small_car_files();
+    // A negative ratio (32 of the install's cars) turns the wheels by its size.
+    files["car.ini"] = "[CONTROLS]\nSTEER_LOCK=450\nSTEER_RATIO=-16\n";
+    CHECK(read_car_spec(files).steer_ratio == 16);
+    files = small_car_files();
     files.erase("brakes.ini");
     CHECK(!read_car_spec(files).notes.empty());
 }

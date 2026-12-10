@@ -599,6 +599,9 @@ docs/PHYSICS.md says what the simulation does with each.
   inertia is taken from; `GRAPHICS_OFFSET` moves the 3D model only, from the center of gravity (y about minus the
   center of gravity's height, so the model's origin is at the ground). [CONTROLS]: `STEER_LOCK` degrees of the
   steering wheel from center to full lock, `STEER_RATIO` steering wheel degrees per road wheel degree.
+  ✔ The ratio is negative in 32 of the install's 178 cars (most of the Lotuses, Toyotas and Nissans, the Alfa Romeo GTA's
+  -16): the game turns the wheels by its size. The GTA at a crawl at full lock (450 degrees at its wheel, under 2 degrees of
+  slip) turns at a rate that puts its front wheels at 29 degrees (450 / 16 = 28); taken as written they would turn 450.
 - `suspensions.ini` [BASIC]: `WHEELBASE` m; `CG_LOCATION` the front's share of the weight (0..1). [FRONT] / [REAR]:
   `TRACK` m; `BASEY` the wheel center's height below the center of gravity (negative), so the center of gravity
   sits at the wheel's radius plus |BASEY| over the ground (less the tire's give: checked against GRAPHICS_OFFSET

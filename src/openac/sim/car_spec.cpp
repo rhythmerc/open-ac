@@ -173,6 +173,9 @@ CarSpec read_car_spec(const std::map<std::string, std::string>& data, const std:
         r.opt("BASIC", "GRAPHICS_PITCH_ROTATION", c.graphics_pitch);
         r.get("CONTROLS", "STEER_LOCK", c.steer_lock);
         r.get("CONTROLS", "STEER_RATIO", c.steer_ratio);
+        // Negative in 32 of the install's 178 cars (the GTA's -16): the game turns the wheels by its size
+        // (docs/formats/assetto_corsa.md).
+        c.steer_ratio = std::abs(c.steer_ratio);
     }
     {
         const ac::AcIni ini = ini_of("suspensions.ini");
