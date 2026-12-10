@@ -197,6 +197,17 @@ the road plainly goes on past it, the edge is moved out (`sim::RacingLine`, once
   the road narrows, past a queue braking for it. It is not then held up by it as by one followed. ✔ 96 races on six
   tracks: cars in hits of 6 m/s and more 4 against 22 (Monza's run to its first chicane 0 against 18), all hits 51
   against 80; 4,305 passes against 5,359, the laps covered in the time the same (3.13 to 3.26 a car, as before).
+- **Defending.** With a car close behind (within 0.4 to 1 s, its own measure; a fifth never do) on a straight, it makes
+  one move toward the next bend's inside: for a bend whose slowest point is 8 m/s or more below its speed, begun when it
+  can be made in 1.5 s before the braking and no more than 2 s sooner. It goes at most 3 m in from where it was, within
+  the road, and holds there until the bend's apex (its first point bending within 10% of its most), passing nobody
+  meanwhile; then it races as before. It does not move when the car behind is already half a car inside it, or a little
+  inside and within 3 m (and half a second of its closing): that one is left its room. The others take a car covering at
+  the slowest share of its line's pace that its own way there has (`Planner::slower`), for the inside is slower. Not at
+  the start (while it seeks room). ✔ 192 races on six tracks: 18 defenses a race; 101 hits against 96, cars in hits of
+  6 m/s and more 2 against 4, passes the same (8,697 and 8,731). Moving all the way to the road's edge instead makes
+  447 hits (220 at Silverstone, whose inside before its loop is 13 m from the line: the car covering it is hit there by
+  those coming down the line to the same apex faster).
 - **The player** gets more: 3.2 m and half a second, for they may brake earlier than a driver would (6.5 m when they stand, enough to
   steer round them). It looks at how they move across, and goes down their inside only if it is at their door before the bend.
 - **Off the road**, it stops at the edge until nobody is due there for 4.5 s, less the longer it has waited, keeping its
@@ -210,7 +221,8 @@ the road plainly goes on past it, the edge is moved out (`sim::RacingLine`, once
 `src/openac/sim/nature`. Each driver has a pace (97 to 100% of what the driver above would take), how much it varies from one stretch to
 the next (0.4 to 1.5%), how far they wander off the line (up to 0.12 to 0.45 m), and how often they err (once in 5 to 25 km); among others, how soon they go back to the line before a bend (from its
 braking at 5 to 9 m/s², and 25 to 70 m more) and whether they keep their place across the road on a straight or drift back
-toward the line (most hold; some are drawn up to a third of the way). A mistake is
+toward the line (most hold; some are drawn up to a third of the way), and how close behind a car must be for them to
+defend (0.4 to 1 s; a fifth never). A mistake is
 too much speed into a bend (2.5 to 8.5%), so that the car runs wide by itself, or a line missed by 0.6 to 1.8 m; mostly
 small ones. They go 0.15 to 0.55 s after the start. All of it is drawn anew at each start and Restart; `--race-seed <n>` has the same ones again; `--grid-wait <s>` holds the grid so long before the first light (2 s), as for
 timing a full grid's frames (docs/PLAN.md).
@@ -273,7 +285,7 @@ line they drive, from the start line: the layout's timing line 0 found on that l
 - ✅ Each driver knows who is ahead, behind and alongside, and has the road's width to use ("Room for each other").
 - ✅ No two drive alike, and they make mistakes ("Each their own").
 - To be tuned by racing them. Good practice not built yet (from talks, rule books and what players say of other sims):
-  - Defending: one move, before braking, and a car's width left. Not at all so far, which is fair if tame.
+  - ✅ Defending: one move, before braking, and a car's width left ("Room for each other").
   - Mistakes where they happen to people: in braking zones, and more often with someone close behind.
   - The first corner: larger gaps, and fewer passes begun until the field has spread out. No better than without,
     over 48 races: room kept for 1.5 s of the mirror's view, no pass begun into a car closing on it, the first lap's

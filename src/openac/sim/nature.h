@@ -18,6 +18,7 @@ struct Nature {
     // way (0: they hold where they are across the road).
     double sets_up = 7, turns_in = 40, drifts = 0;
     double seeks = 0; // m more clear road ahead for them to move across to it on a straight (round the back of a queue); 0 never
+    double defends = 0; // s: one so close behind is kept from the next bend's inside (Planner); 0 never
     static Nature of(uint32_t seed); // one drawn; the plain one above drives the same lap every time
 };
 

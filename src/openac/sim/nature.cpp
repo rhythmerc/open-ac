@@ -26,6 +26,7 @@ Nature Nature::of(uint32_t seed) {
     n.pace = between(1, 0.97, 1.0), n.varies = between(2, 0.004, 0.015), n.wanders = between(3, 0.12, 0.45), n.errs = between(4, 0.04, 0.2), n.starts = between(5, 0.15, 0.55);
     n.sets_up = between(6, 5, 9), n.turns_in = between(7, 25, 70), n.drifts = 0.35 * std::pow(mixed(seed, 8, 1), 2); // (most hold)
     n.seeks = mixed(seed, 9, 1) < 0.25 ? 0 : between(10, 20, 80); // (a quarter never)
+    n.defends = mixed(seed, 11, 1) < 0.2 ? 0 : between(12, 0.4, 1.0); // (a fifth never)
     return n;
 }
 

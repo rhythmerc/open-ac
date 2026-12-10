@@ -27,6 +27,13 @@ constexpr double kNoLane = std::numeric_limits<double>::quiet_NaN();
 constexpr double kSeekAhead = 150;   // m: clear road ahead looked for across the road, at most ...
 constexpr double kSeekCost = 4;      // ... less this for each meter across it is
 constexpr double kStops = 0.3;       // m: the least it stops short of one it goes in behind
+// Defending (docs/RACE.md "Defending"): one move to the next bend's inside, begun so that it is made before braking.
+constexpr double kCoverLook = 400;   // m: how far ahead a bend is looked for
+constexpr double kCoverSlower = 8;   // m/s slower at its apex than the car is now, for an inside worth covering
+constexpr double kCoverMove = 1.5;   // s: the move across, before braking
+constexpr double kCoverEarly = 2;    // s: and no sooner than this before it must begin
+constexpr double kCoverNear = 3;     // m behind (and half a second of closing more): a car a little inside is left its room
+constexpr double kCoverAcross = 3;   // m: the most it moves in, from where it was (a car's width and some)
 
 // m it can have moved across after so far and so long.
 double across(double way, double t) { return std::min(0.5 * kAcross * t * t, way * way / (2 * kTightest)); }
@@ -122,7 +129,8 @@ void Planner::smooth(const Self& me, Way& w, const std::array<double, kPoints>& 
         bool changed = round == 0;
         for (int i = 0; i < n; ++i) {
             const double l = lo[size_t(i + 2)], h = hi[size_t(i + 2)];
-            const double to = held_ + (me.drawn - held_) * line[size_t(i + 2)];
+            double to = held_ + (me.drawn - held_) * line[size_t(i + 2)];
+            if (cover_) to = cover_ > 0 ? std::min(h, std::max(to, cover_off_)) : std::max(l, std::min(to, cover_off_));
             // (Within the room others leave, or no further from it than where it is now: a lane it is going to is no excuse.)
             d[size_t(i)] += back, b[size_t(i)] += back * std::clamp(to, std::min(l, std::min(me.off, 0.0)), std::max(h, std::max(me.off, 0.0)));
             if (round > 0) {
@@ -238,6 +246,41 @@ void Planner::try_way(const Self& me, const std::vector<Other>& others, int side
     }
 }
 
+int Planner::defend(const Self& me, const std::vector<Other>& others) {
+    // The next bend, from a straight, and where it bends most.
+    double at = -1;
+    for (double d = 0; d <= kCoverLook && at < 0; d += 5)
+        if (std::fabs(line_.at(me.along + d).bend) > kBend) at = d;
+    if (at <= 0) return 0;
+    const int side = line_.at(me.along + at).bend > 0 ? 1 : -1;
+    double end = at, most = 0;
+    for (; end <= at + 300; end += 5) {
+        const double b = line_.at(me.along + end).bend * side;
+        if (b < kBend / 2) break;
+        most = std::max(most, b);
+    }
+    double apex = at; // (where it first bends nearly its most)
+    while (apex < end && line_.at(me.along + apex).bend * side < 0.9 * most) apex += 5;
+    // Slow enough to brake for, and the move made before the braking, not long before.
+    const double v = me.speed, u = line_.value(pace_.speed, me.along + apex);
+    if (u > v - kCoverSlower) return 0;
+    const double brakes = (v * v - u * u) / (2 * limits_.brake(v, kGravity) * kBrakes * pace_.strength);
+    const double left = apex - brakes - v * kCoverMove;
+    if (left < 0 || left > v * kCoverEarly) return 0;
+    // One close behind, not yet beside it, nor already on the inside.
+    bool threat = false;
+    for (size_t k = 0; k < others.size(); ++k) {
+        const Other& o = others[k];
+        const double gap = -places_[k][0] - (me.length + o.length) / 2, inside = (o.off - me.off) * side;
+        if (gap < 0.5 || gap > me.defends * std::max(v, 10.0)) continue;
+        if (inside > (me.half + o.half) / 2 || (inside > 0.3 && gap < kCoverNear + 0.5 * std::max(0.0, o.speed - v))) return 0;
+        threat = true;
+    }
+    if (!threat) return 0;
+    cover_to_ = line_.wrap(me.along + apex), cover_off_ = me.off + side * kCoverAcross;
+    return side;
+}
+
 void Planner::make(const Self& me, std::vector<Other>& others, const std::vector<double>& care) {
     from_ = me.along, step_ = std::clamp((me.speed * me.speed / 14 + 40) / kPoints, 2.0, 9.0);
     places_.resize(others.size());
@@ -255,6 +298,14 @@ void Planner::make(const Self& me, std::vector<Other>& others, const std::vector
         const double gap = places_[k][0] - (me.length + o.length) / 2;
         near |= places_[k][0] > -(me.length + o.length) / 2 - 8 && (gap < 15 + 0.5 * me.speed || gap < 6 * (mine - o.speed));
     }
+    // Defending: held to the bend's apex; the car passes nobody meanwhile.
+    if (cover_) {
+        double past = me.along - cover_to_;
+        if (line_.loop()) past = std::remainder(past, line_.length());
+        if (past > 0) cover_ = 0;
+    }
+    if (!cover_ && me.defends > 0 && side_ == 0 && (cover_ = defend(me, others))) ++defended_;
+    near |= cover_ != 0;
     if (me.seeks > 0) {
         const LinePoint& here = line_.at(me.along);
         auto clear = [&](double x) {
@@ -291,7 +342,7 @@ void Planner::make(const Self& me, std::vector<Other>& others, const std::vector
     double nearest = std::numeric_limits<double>::infinity();
     for (size_t k = 0; k < others.size(); ++k)
         if (way_.minds[k] && places_[k][0] > 0 && places_[k][0] < nearest) nearest = places_[k][0], first = others[k].who, at = k;
-    if (first != kNobody) {
+    if (first != kNobody && !cover_) {
         // A pass is not given up for a place behind the one it passes that it could not slow to its speed in: it goes on
         // past it, on a side with room if there is one.
         const int was = whom_ == first ? side_ : 0;
@@ -308,6 +359,18 @@ void Planner::make(const Self& me, std::vector<Other>& others, const std::vector
     }
     side_ = best, whom_ = best ? first : kNobody;
     for (size_t k = 0; k < others.size(); ++k) others[k].minded = way_.minds[k];
+}
+
+double Planner::slower() const {
+    if (!cover_ || !active_) return 1;
+    double least = 1;
+    for (int i = 0; i < kPoints; ++i) {
+        double d = from_ + i * step_ - cover_to_;
+        if (line_.loop()) d = std::remainder(d, line_.length());
+        if (d > 0) break;
+        least = std::min(least, way_.speed[size_t(i)] / std::max(line_.value(pace_.speed, from_ + i * step_) * care_[size_t(i)], 1.0));
+    }
+    return std::max(least, 0.2);
 }
 
 Planner::At Planner::at(double along) const {

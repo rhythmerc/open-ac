@@ -145,7 +145,8 @@ void Driver::decide(const CarSim& car) {
     else if (planned_ >= kPlan) {
         planned_ = 0;
         const double slope = moving ? std::tan(std::clamp(off_way, -1.0, 1.0)) : 0.0;
-        planner_.make({along_, off_, slope, speed_, long_, half_, whims_.off, nature_.sets_up, nature_.turns_in, nature_.drifts, starting_ ? nature_.seeks : 0.0}, others_, care_);
+        planner_.make({along_, off_, slope, speed_, long_, half_, whims_.off, nature_.sets_up, nature_.turns_in, nature_.drifts, starting_ ? nature_.seeks : 0.0,
+                       starting_ ? 0.0 : nature_.defends}, others_, care_);
     }
     const bool planned = doing_ == Doing::Racing && planner_.active();
     const Planner::At now = planned ? planner_.at(along_) : Planner::At{}, soon = planned ? planner_.at(along_ + v * kAhead) : Planner::At{};

@@ -348,6 +348,40 @@ TEST(planner_follows_passes_and_leaves_room) {
     for (double s = -120; s < -60; s += 2) CHECK(p.at(line->wrap(s)).off > -(6 - 0.85)); // on the road
 }
 
+// One close behind before a bend: the bend's inside covered, once, before braking; a car already inside is left its room.
+TEST(planner_defends_the_inside) {
+    const auto line = RacingLine::make(oval(), nullptr);
+    const CarSpec spec = read_car_spec(small_car_files(), "small");
+    const CarLimits limits(spec);
+    const Pace pace = make_pace(limits, *line);
+    const std::vector<double> care(line->size(), 1.0);
+    Planner p(*line, limits, pace);
+    Planner::Self me;
+    me.along = 10, me.speed = 35, me.defends = 1; // 140 m from the bend
+    const int side = line->at(150).bend > 0 ? 1 : -1;
+    Other o;
+    o.along = line->wrap(me.along - 12), o.speed = 36, o.pace = &pace;
+    std::vector<Other> others{o};
+    p.make(me, others, care);
+    CHECK(p.covers() == side && p.defended() == 1 && p.side() == 0);
+    CHECK(p.at(130).off * side > 1.5); // across by the braking
+    p.make(me, others, care);
+    CHECK(p.defended() == 1); // the same move, not another
+    me.along = 60;
+    p.clear(), p.make(me, others = {o}, care);
+    CHECK(p.covers() == 0); // braking already: too late
+    me.along = 10;
+    o.off = 1.5 * side, o.along = line->wrap(me.along - 7);
+    p.clear(), p.make(me, others = {o}, care);
+    CHECK(p.covers() == 0); // there already
+    o.off = 0, o.along = line->wrap(me.along - 60);
+    p.clear(), p.make(me, others = {o}, care);
+    CHECK(p.covers() == 0); // too far back
+    o.along = line->wrap(me.along - 12), me.defends = 0;
+    p.clear(), p.make(me, others = {o}, care);
+    CHECK(p.covers() == 0); // one who never does
+}
+
 TEST(natures_differ_and_repeat) {
     double least = 2, most = 0;
     int wrong = 0;

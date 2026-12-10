@@ -36,11 +36,12 @@ public:
         double drawn = 0; // m left of the line: where it goes with nobody in the way
         double sets_up = 7, turns_in = 40, drifts = 0; // back to the line before a bend: Nature's
         double seeks = 0;                              // m more clear road ahead, for another lane on a straight: Nature's (0 never)
+        double defends = 0;                            // s: a car so close behind is covered at the next bend: Nature's (0 never)
     };
     // A plan from here, `care` a share of the speed for each point of the line. Sets `minded` in `others`. None (active() false)
     // when nobody is near and the car is on the line.
     void make(const Self& me, std::vector<Other>& others, const std::vector<double>& care);
-    void clear() { active_ = false, side_ = 0, whom_ = kNobody, seek_ = std::numeric_limits<double>::quiet_NaN(); }
+    void clear() { active_ = false, side_ = 0, whom_ = kNobody, seek_ = std::numeric_limits<double>::quiet_NaN(), cover_ = 0; }
     bool active() const { return active_; }
 
     // The plan at a place along the line.
@@ -50,6 +51,9 @@ public:
     };
     At at(double along) const;
     int side() const { return side_; } // passing: 1 on the left, -1 on the right, 0 not
+    int covers() const { return cover_; } // defending: the inside it holds, 1 the left, -1 the right, 0 not
+    int defended() const { return defended_; } // how often it has, so far
+    double slower() const; // covering: the least share of the line's pace its plan takes it at, to the apex (else 1)
 
 private:
     static constexpr size_t kNobody = size_t(-1);
@@ -62,6 +66,7 @@ private:
     void speeds(const Self& me, Way& w) const;
     void smooth(const Self& me, Way& w, const std::array<double, kPoints>& lo, const std::array<double, kPoints>& hi) const;
     void try_way(const Self& me, const std::vector<Other>& others, int side, Way& w);
+    int defend(const Self& me, const std::vector<Other>& others); // the inside to cover, or 0; cover_to_ set
     double place(size_t other, double t, double& off, const Other& o) const; // where it is then, m ahead of the plan's start
 
     const RacingLine& line_;
@@ -80,6 +85,9 @@ private:
     double held_ = 0;                                // m left of the line: the lane it holds on a straight
     double seek_ = std::numeric_limits<double>::quiet_NaN(); // and the one it is going to, for the clear road ahead (none: NaN)
     mutable std::vector<double> bends_;              // smooth()'s: how much each point of the line ahead is a bend (0..1)
+    int cover_ = 0;                                  // defend()'s side, held until the line passes `cover_to_` (the bend's apex)
+    double cover_to_ = 0, cover_off_ = 0; // and the most in it goes from where it was, m left of the line
+    int defended_ = 0;
 };
 
 } // namespace openac::sim

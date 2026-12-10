@@ -76,6 +76,8 @@ void Field::look() {
         o.aim = d.aim(), o.pace = c->pace, o.share = d.care(o.along) * d.whims().speed;
         // Held up itself, it goes on as it is held up.
         if (d.follows()) o.share *= std::clamp(o.speed / std::max(line_.value(c->pace->speed, o.along) * o.share, 1.0), 0.2, 1.0);
+        // Covering a bend's inside, it goes as slowly as its own way there.
+        o.share *= d.covering();
     }
     if (player_) {
         const V3& at = player_->state().position;

@@ -286,10 +286,10 @@ int run_together(const Road& road, const DriveCheckOptions& opt) {
     }
     int bad = 0;
     double all = 0;
-    int passed = 0;
+    int passed = 0, defended = 0;
     for (size_t i = 0; i < n; ++i) {
         const bool ok = field.put_back(i) == 0 && way[i] > road.line->length() / 2;
-        bad += !ok, all += field.hits(i), passed += passes[i];
+        bad += !ok, all += field.hits(i), passed += passes[i], defended += field.driver(i).defended();
         std::printf("%2zu %-36s %s %5.2f laps  passed %2d  mistakes %2d  put back %d  hit %d times, at most %.1f m/s  %.2f m into another\n", i + 1, names[i % names.size()].c_str(), ok ? "ok  " : "FAIL", way[i] / road.line->length(), passes[i], field.driver(i).whims().mistakes,
                     field.put_back(i), field.hits(i), field.hardest(i), deepest[i]);
     }
@@ -305,7 +305,7 @@ int run_together(const Road& road, const DriveCheckOptions& opt) {
                         p == 0 ? "" : down > 0 ? ("+" + std::to_string(down) + " lap" + (down > 1 ? "s" : "")).c_str() : ("+" + std::to_string(gap).substr(0, 5)).c_str());
         }
     }
-    std::printf("%zu cars together for %.0f s, %d not clean, %d passes, %.0f hits; %.2f ms of physics a frame\n", n, now, bad, passed, all / 2, work / double(std::max(frames, 1L)) * 1e3);
+    std::printf("%zu cars together for %.0f s, %d not clean, %d passes, %d defenses, %.0f hits; %.2f ms of physics a frame\n", n, now, bad, passed, defended, all / 2, work / double(std::max(frames, 1L)) * 1e3);
     return bad;
 }
 

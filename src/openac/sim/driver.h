@@ -26,6 +26,8 @@ public:
     double aim() const; // m left of the line: where it is going to be in a second
     bool follows() const { return follows_; } // held up by one ahead
     int passing() const { return doing_ == Doing::Racing ? planner_.side() : 0; } // 1 on the left, -1 on the right
+    int defended() const { return planner_.defended(); } // how often it has covered a bend's inside
+    double covering() const { return doing_ == Doing::Racing ? planner_.slower() : 1; } // Planner::slower
     // Another car touches it: what goes wrong in the next seconds is not its own mistake.
     void touched() { touched_ = 3; }
     // After the car was put somewhere else: on the grid (`start`), or back on the road.
