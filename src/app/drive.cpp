@@ -582,7 +582,8 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     const Uint64 t0 = SDL_GetTicksNS();
     std::optional<ac::TrackLayout> layout;
     if (!opt.track.empty()) {
-        layout = ac::track_layout(opt.track, opt.layout);
+        // (With a pack, its models whether their files are here or not: the pack may stand for them.)
+        layout = ac::track_layout(opt.track, opt.layout, !opt.pack.empty());
         if (!layout) {
             std::fprintf(stderr, "no track models in %s\n", opt.track.c_str());
             return nullptr;
@@ -602,9 +603,16 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
             std::string why;
             pack = stream::TrackPack::open(opt.pack, &why);
             if (!pack) std::fprintf(stderr, "%s: the track's models instead\n", why.c_str());
-            else if (!pack->fresh(layout->root)) {
-                std::fprintf(stderr, "%s was built from other models: the track's models instead\n", opt.pack.c_str());
+            else if (std::string stale; !pack->fresh(layout->root, &stale)) {
+                std::fprintf(stderr, "%s was built from other models (%s): the track's models instead\n", opt.pack.c_str(), stale.c_str());
                 pack.reset();
+            }
+            if (!pack) { // the models whose files are here
+                layout = ac::track_layout(opt.track, opt.layout);
+                if (!layout) {
+                    std::fprintf(stderr, "no track models in %s\n", opt.track.c_str());
+                    return nullptr;
+                }
             }
         }
         if (!pack)

@@ -160,26 +160,41 @@ Bytes cell_bytes(Gathered& g) {
 } // namespace
 
 u64 file_print(const std::string& path) {
-    std::FILE* f = std::fopen(path.c_str(), "rb");
+    // (By the engine's files: a headset's picked folder too, its content:// paths.)
+    std::unique_ptr<gt3r::File> f;
+    try {
+        f = gt3r::File::open(path);
+    } catch (const std::exception&) {
+    }
     if (!f) return 0;
     std::vector<u8> buf(65536);
     u64 h = 0xcbf29ce484222325ull;
-    size_t n = std::fread(buf.data(), 1, buf.size(), f);
-    h = fnv(buf.data(), n, h);
-    if (std::fseek(f, -long(buf.size()), SEEK_END) == 0) {
-        n = std::fread(buf.data(), 1, buf.size(), f);
-        h = fnv(buf.data(), n, h);
+    const size_t first = size_t(std::min<u64>(f->size(), buf.size()));
+    f->read_at(0, buf.data(), first);
+    h = fnv(buf.data(), first, h);
+    if (f->size() >= buf.size()) {
+        f->read_at(f->size() - buf.size(), buf.data(), buf.size());
+        h = fnv(buf.data(), buf.size(), h);
     }
-    std::fclose(f);
     return h;
 }
 
-std::vector<std::string> track_model_files(const std::string& root) {
+namespace {
+u64 host_file_size(const std::string& path) {
+    try {
+        if (const auto f = gt3r::File::open(path)) return f->size();
+    } catch (const std::exception&) {
+    }
+    return ~u64(0);
+}
+} // namespace
+
+std::vector<std::string> track_model_files(const std::string& root, bool absent_too) {
     std::vector<std::string> layouts = ac::track_layouts(root);
     layouts.insert(layouts.begin(), "");
     std::vector<std::string> out;
     for (const std::string& l : layouts)
-        if (const auto t = ac::track_layout(root, l))
+        if (const auto t = ac::track_layout(root, l, absent_too))
             for (const ac::TrackLayout::Model& m : t->models)
                 if (std::find(out.begin(), out.end(), m.file) == out.end()) out.push_back(m.file);
     return out;
@@ -541,14 +556,23 @@ std::unique_ptr<TrackPack> TrackPack::open(const std::string& path, std::string*
     return p;
 }
 
-bool TrackPack::fresh(const std::string& root) const {
-    const std::vector<std::string> files = track_model_files(root);
-    if (files.size() != sources_.size()) return false;
+bool TrackPack::fresh(const std::string& root, std::string* why) const {
+    auto no = [&](const std::string& text) {
+        if (why) *why = text;
+        return false;
+    };
+    // Every model named and there is one of the pack's; every one of the pack's is named, and is the same or is not
+    // there. (A model named and never there, as some tracks' layouts name, is neither.)
+    const std::vector<std::string> files = track_model_files(root, true);
+    for (const std::string& f : files)
+        if (source_of(f) < 0 && gt3r::host_path_exists(root + "/" + f)) return no(f + " is not in the pack");
     for (const Source& s : sources_) {
-        if (std::find(files.begin(), files.end(), s.file) == files.end()) return false;
-        std::error_code ec;
+        if (std::find(files.begin(), files.end(), s.file) == files.end()) return no(s.file + " is no longer named by a layout");
         const std::string file = root + "/" + s.file;
-        if (fs::file_size(file, ec) != s.size || ec || file_print(file) != s.print) return false;
+        if (!gt3r::host_path_exists(file)) continue; // (a track sent with its pack and without its models: the pack stands for them)
+        if (const u64 size = host_file_size(file); size != s.size)
+            return no(s.file + ": " + std::to_string(size) + " bytes, not " + std::to_string(s.size));
+        if (file_print(file) != s.print) return no(s.file + " has changed");
     }
     return true;
 }

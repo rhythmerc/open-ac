@@ -32,8 +32,9 @@ struct PackBuilt {
     std::vector<std::string> notes;
 };
 
-// The model files of every layout of the track at `root` (as models*.ini name them), each once, in the order found.
-std::vector<std::string> track_model_files(const std::string& root);
+// The model files of every layout of the track at `root` (as models*.ini name them), each once, in the order found
+// (`absent_too`: ac::track_layout's).
+std::vector<std::string> track_model_files(const std::string& root, bool absent_too = false);
 
 // Builds the pack of the track at `root` (every layout's models) into `path` (written beside it and then put in its
 // place). `progress` gets the bytes of models read so far and in all. Throws std::runtime_error (FormatError for a model
@@ -93,8 +94,9 @@ public:
     // Null (and `why`) when the file is not a pack of this version.
     static std::unique_ptr<TrackPack> open(const std::string& path, std::string* why = nullptr);
 
-    // Built from the track's models as they are now (each the same size and print; the same files).
-    bool fresh(const std::string& root) const;
+    // Built from the track's models as they are now (each the same size and print; the same files). A model absent from
+    // the track's folder is taken as the pack's (a track sent with its pack alone, as to a headset).
+    bool fresh(const std::string& root, std::string* why = nullptr) const; // why: the first model that is not
 
     float cell_size() const { return cell_; }
     const std::vector<Source>& sources() const { return sources_; }

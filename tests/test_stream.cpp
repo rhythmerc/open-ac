@@ -97,7 +97,8 @@ std::filesystem::path small_track(const std::string& name) {
     sky.nodes.push_back(strip("dark", 0, 0, 5, 5, 1, 0));
     write(root / "road.kn5", ac::write_kn5(road));
     write(root / "sky.kn5", ac::write_kn5(sky));
-    std::ofstream(root / "models.ini") << "[MODEL_0]\nFILE=road.kn5\nPOSITION=0,0,0\n[MODEL_1]\nFILE=sky.kn5\nPOSITION=0,0,0\n";
+    std::ofstream(root / "models.ini") << "[MODEL_0]\nFILE=road.kn5\nPOSITION=0,0,0\n[MODEL_1]\nFILE=sky.kn5\nPOSITION=0,0,0\n"
+                                      "[MODEL_2]\nFILE=never.kn5\nPOSITION=0,0,0\n"; // (named, never there)
     return root;
 }
 
@@ -197,10 +198,12 @@ TEST(track_pack_cuts_and_reads_back) {
         CHECK((up > 0) == (o1[2] * o2[0] - o1[0] * o2[2] > 0));
         CHECK(n.vertices[0].pos[0] <= 0);
     }
-    // Changed models: not fresh.
+    // Changed models: not fresh; a model gone (the track sent with its pack alone): the pack stands for it.
     {
         std::ofstream(root / "sky.kn5", std::ios::app) << "x";
         CHECK(!pack->fresh(root.string()));
+        std::filesystem::remove(root / "sky.kn5");
+        CHECK(pack->fresh(root.string()));
     }
 }
 

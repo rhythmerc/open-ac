@@ -28,8 +28,9 @@ struct TrackLayout {
 
 // The layouts of the track at `root`: its subfolders holding a data folder, by name; empty for a track of one layout.
 std::vector<std::string> track_layouts(const std::string& root);
-// The layout `layout` (empty: the only one, or the first). None when the folder holds no model for it.
-std::optional<TrackLayout> track_layout(const std::string& root, const std::string& layout);
+// The layout `layout` (empty: the only one, or the first). None when the folder holds no model for it. `absent_too`:
+// its models as named, whether their files are there or not (a track sent with its pack alone: stream/track_pack.h).
+std::optional<TrackLayout> track_layout(const std::string& root, const std::string& layout, bool absent_too = false);
 
 // The direction towards the sun (world, unit, +Y up) at the race's `sun_angle` (race.ini [LIGHTING] SUN_ANGLE: degrees,
 // 16 an hour, 0 at 13:00, held within -80 .. 80) on a layout with this data/lighting.ini: [LIGHTING] SUN_PITCH_ANGLE

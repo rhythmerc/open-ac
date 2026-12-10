@@ -99,6 +99,13 @@ draw distance for the ground's meshes: streamed pieces are not marked as ground 
 
 SRP's pictures include BC7 (DXGI 97 to 99), now read (`third_party/bcdec`, the same texels as Pillow's reader).
 
+✔ On the Quest 3 (2026-12-10): SRP sent as its folder without its models (141 MB) and its pack (2.3 GB) in the app's
+`cache/tracks`; a pack stands for the models a track's folder does not hold (a model there must be the one it was
+built from). From Shibaura's parking area with the player's settings (`--max-picture 2048`, 2x MSAA, space warp):
+the ground in at once, 745 of 956 cells drawn 1.9 s later; parked, 36 fps with none late, the GPU 20.8 ms a frame
+(86%), 0.46M triangles in 341 draws; the app 3.7 GB (3.2 GB of it the GPU's), 1.7 GB left free. Pictures are held as
+RGBA: on the move the free memory is the risk until step 4.
+
 ## Steps
 
 1. ✔ The pack: built from a track's models, read back; its numbers on SRP (cells, pieces, sizes, time to build).

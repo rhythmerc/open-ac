@@ -27,12 +27,12 @@ std::optional<std::string> read_text(const std::string& path) {
 }
 
 // [MODEL_n] FILE, POSITION, ROTATION of a models.ini.
-std::vector<TrackLayout::Model> read_models_ini(const std::string& root, const std::string& text) {
+std::vector<TrackLayout::Model> read_models_ini(const std::string& root, const std::string& text, bool absent_too) {
     const AcIni ini = AcIni::parse(text);
     std::vector<TrackLayout::Model> out;
     for (const std::string& section : ini.sections_starting("MODEL_")) {
         const auto file = ini.get(section, "FILE");
-        if (!file || file->empty() || !gt3r::host_path_exists(root + "/" + *file)) continue;
+        if (!file || file->empty() || (!absent_too && !gt3r::host_path_exists(root + "/" + *file))) continue;
         TrackLayout::Model m;
         m.file = *file;
         if (const auto p = ini.vec3(section, "POSITION")) m.position = *p;
@@ -57,7 +57,7 @@ std::vector<std::string> track_layouts(const std::string& root) {
     return out;
 }
 
-std::optional<TrackLayout> track_layout(const std::string& root, const std::string& layout) {
+std::optional<TrackLayout> track_layout(const std::string& root, const std::string& layout, bool absent_too) {
     TrackLayout t;
     t.root = root;
     t.layout = layout;
@@ -67,10 +67,10 @@ std::optional<TrackLayout> track_layout(const std::string& root, const std::stri
     std::optional<std::string> ini;
     if (!t.layout.empty()) ini = read_text(root + "/models_" + t.layout + ".ini");
     if (!ini) ini = read_text(root + "/models.ini");
-    if (ini) t.models = read_models_ini(root, *ini);
+    if (ini) t.models = read_models_ini(root, *ini, absent_too);
     if (t.models.empty()) {
         const std::string own = base_name(root) + ".kn5";
-        if (gt3r::host_path_exists(root + "/" + own)) t.models.push_back({own, {}, {}});
+        if (absent_too || gt3r::host_path_exists(root + "/" + own)) t.models.push_back({own, {}, {}});
     }
     if (t.models.empty()) return std::nullopt;
     return t;
