@@ -118,7 +118,7 @@ of car still laps five times without leaving the road at Brands Hatch, Spa, Magi
 and twice round the Nordschleife. What is left is mostly side by side in tight chicanes, and one car into another that brakes harder
 than it can (a driver looks past the car ahead, at the queue it is in and the bend it brakes for, which halved those).
 
-`--seed <n>`: other drivers ("Each their own"); `--trace <s>`: the seconds before each hit.
+`--seed <n>`: other drivers ("Each their own"); `--trace [<s>]`: the seconds before each hit (5 alone).
 
 **On the Quest 3**, 23 other cars and the player's driven by the AI, 36 fps, `--field-threads` beside the one that draws:
 
@@ -146,6 +146,27 @@ one: a box of `INERTIA`'s size). `colliders.ini` is not it: its boxes are thin p
 - **Heard and felt** as a hit against a wall is.
 - A car without physics data stands on the grid and is not touched.
 
+## The road's width
+
+The AI file gives the road's width either side of the line (docs/formats/assetto_corsa.md), and mostly that is the road. Where
+the road plainly goes on past it, the edge is moved out (`sim::RacingLine`, once, as the track loads: 4 ms at Monza 1966):
+
+- **Looked for** every 10 m, across from just inside each edge outward in 0.5 m steps, up to 30 m: on as long as the ground is
+  the same physical mesh as the road at the edge, a surface that is valid track (not the pit lane, not a wall), with no step
+  of more than 6 cm from the road's own slope.
+- **Taken** only where it is found for 80 m either side (the least over those 160 m), at least 2 m of it and at most 15 m,
+  coming in and going out over 10 m along for each meter across.
+- **Why the mesh**: run-off of the same surface as the road is its own mesh beside it, from the AI file's edge on (Vallelunga's
+  `02ROAD005` beside `02ROAD002`, 0.3 to 0.5 m lower; Silverstone's `22TARMSIL_A_007` beside `22TARMSIL_A_`); Monza 1966's
+  start straight is the very mesh the line is on, 23.9 m to the right of the line where the file's edge is 8.4 m. Without the
+  mesh and the stretch, 8 of 9 tracks would widen somewhere, up to 30 m; with them, of the install's 58 layouts with a line,
+  Monza 1966's three (the start straight, 528 m, up to 14.5 m; the full layout also where it meets the banking) and Black
+  Cat County's (the highway before a fork, up to 5.5 m).
+- A track that splits its road into patches across it (Spa) is not widened: it fails toward the file's edges.
+- ✔ Monza 1966 road, 3 laps, seeds 7 and 8: 0 not clean, 1 and 0 hits, 74 and 63 passes (30 and 57 with the file's edges); the
+  field keeps the width it starts in, and passes use the rest. The full layout (with the banking) puts back 3 cars a race with
+  or without it.
+
 ## Room for each other
 
 `src/openac/sim/passing`. With nobody near, a driver keeps to the line and its pace. With others near it plans its way over the next
@@ -153,9 +174,18 @@ one: a box of `INERTIA`'s size). `colliders.ini` is not it: its boxes are thin p
 
 - Where each of the others will be: on at their own pace (the player: at the share of this car's pace they go at now), held up if
   they are, and toward where they are heading across the road.
-- The room that leaves between the road's edges, 0.6 m from each car. Room another means to give counts once it is given. One
+- The room that leaves between the road's edges (below), 0.6 m from each car. Room another means to give counts once it is given. One
   beside it keeps its room, and so does one it has nearly caught, out of its way.
-- The gentlest way through that room, moving across at no more than 2.5 m/s², and the speed the car can take on it.
+- The gentlest way through that room, moving across at no more than 2.5 m/s², and the speed the car can take on it. On a
+  straight it keeps where it is across the road (a straight is as fast anywhere across it), and goes back to the line
+  as a bend comes within its braking and turn-in, looked for on the line past the plan's end. So a field keeps its places
+  across the road off a start, side by side, and files into the first corner.
+- Off the start, until its first bend, a driver may look across the road for clearer road ahead (the nearest car ahead
+  across each place, less 4 m for each meter across; a place with a car beside it there, or coming up behind, is taken) and
+  go there when it has 20 to 80 m more, its own measure (a quarter never do): round the back of the herd, as a person from
+  the back of the grid does. The lane it goes to is drawn to within the room the others leave, never past it. ✔ Monza
+  1966 road: the field across -16.4 to -21.6 m of the line 8 s after the lights (-8 to -11 without it). Six tracks, seeds 7 to 14, 48 races: 2,599 passes and 36 hits against 2,312 and 34;
+  the extra at Monza 1966 (7 against 1), where the wide road ends; 5 hits of 7 to 9.5 m/s against 2 of 6 to 7.5.
 - That for staying behind, for passing on the left and on the right. A pass is begun when it gets the car 4 m further within 6.4 s, and only
   if it is out of the other's way before it reaches it. Without room for two, the one further back gives way.
 - Behind another it keeps 2.5 m and 0.35 s, sooner on the brakes when that one brakes.
@@ -167,9 +197,12 @@ one: a box of `INERTIA`'s size). `colliders.ini` is not it: its boxes are thin p
 ## Each their own
 
 `src/openac/sim/nature`. Each driver has a pace (97 to 100% of what the driver above would take), how much it varies from one stretch to
-the next (0.4 to 1.5%), how far they wander off the line (up to 0.12 to 0.45 m), and how often they err (once in 5 to 25 km). A mistake is
+the next (0.4 to 1.5%), how far they wander off the line (up to 0.12 to 0.45 m), and how often they err (once in 5 to 25 km); among others, how soon they go back to the line before a bend (from its
+braking at 5 to 9 m/s², and 25 to 70 m more) and whether they keep their place across the road on a straight or drift back
+toward the line (most hold; some are drawn up to a third of the way). A mistake is
 too much speed into a bend (2.5 to 8.5%), so that the car runs wide by itself, or a line missed by 0.6 to 1.8 m; mostly
-small ones. They go 0.15 to 0.55 s after the start. All of it is drawn anew at each start and Restart; `--race-seed <n>` has the same ones again.
+small ones. They go 0.15 to 0.55 s after the start. All of it is drawn anew at each start and Restart; `--race-seed <n>` has the same ones again; `--grid-wait <s>` holds the grid so long before the first light (2 s), as for
+timing a full grid's frames (docs/PLAN.md).
 
 ## The race
 
@@ -189,8 +222,10 @@ line they drive, from the start line: the layout's timing line 0 found on that l
   was where it is now; between two that finished, their times; a lap or more behind, laps.
 - **In the HUD**: the API's `race` namespace (docs/HUD.md); a car beside the player is one whose side is 1 to 4 m from
   theirs and overlaps them along the car.
-- **Without a window**: `--drive-check <laps> --together` races the laps from the lights and prints the order, each car's
-  time, best lap and gap. Brands Hatch Indy, 24 cars of 13 kinds, five laps: all finished, 104 passes, one hit.
+- **Without a window**: `--drive-check <laps> --together [--trace [<s>]]` races the laps from the lights and prints the order, each car's
+  time, best lap and gap. Brands Hatch Indy, 24 cars of 13 kinds, five laps: all finished, 104 passes, one hit. At 2, 4, 6, 8, 11 and
+  15 s after the lights it prints how the field spreads across the road: from where to where off the line, how many cars
+  are within 1 m of it, and how many are in file (another within 25 m ahead, less than 1.5 m across).
 
 ## Plan
 

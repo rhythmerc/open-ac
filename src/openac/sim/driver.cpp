@@ -8,6 +8,7 @@ namespace openac::sim {
 namespace {
 
 constexpr double kGravity = 9.81, kPi = 3.14159265358979323846;
+constexpr double kFirstBend = 1.0 / 150; // 1/m: the first bend off a start (the end of looking for clear road)
 constexpr double kReturnRate = 1.6;  // 1/s: how fast it comes back to the line
 constexpr double kReturnDamp = 0.95;
 constexpr double kTurnTime = 0.18;   // s the car's turning is brought right in
@@ -45,14 +46,14 @@ void Driver::remember(double v, double share) {
     }
 }
 
-void Driver::placed(const CarSim& car) {
+void Driver::placed(const CarSim& car, bool start) {
     along_ = line_.find(car.state().position);
     whims_ = Whims(nature_);
     others_.clear(), planner_.clear(), planned_ = kPlan, gone_ = 0, follows_ = false, touched_ = 0;
     const CarReach r = car_reach(car.spec());
     half_ = r.side, long_ = r.front + r.back;
     count_ = 0, steer_ = 0, gas_most_ = brake_most_ = 1, front_load_ = 0;
-    doing_ = Doing::Racing, slow_ = reverse_ = stuck_ = 0, far_ = 0, driven_ = 0, since_shift_ = 1;
+    doing_ = Doing::Racing, slow_ = reverse_ = stuck_ = 0, far_ = 0, driven_ = 0, since_shift_ = 1, starting_ = start;
 }
 
 void Driver::see(const std::vector<Other>& others) {
@@ -113,6 +114,7 @@ void Driver::decide(const CarSim& car) {
     if (line_.loop()) on = std::remainder(on, line_.length());
     far_ += on, minded_ = std::max(0.0, minded_ - std::max(on, 0.0)), driven_ += std::max(on, 0.0);
     whims_.at(driven_);
+    if (starting_ && std::fabs(line_.at(along_).bend) > kFirstBend) starting_ = false; // (into the first bend)
     if (whims_.wrong) touched_ = std::max(touched_, 2.0); // (meant to be no better the next time)
     stuck_ = far_ > 5 ? (far_ = 0, 0) : stuck_ + (up.y < 0.3 && v < 2 ? 8 : 1) * dt; // (on its side or roof: sooner)
 
@@ -140,7 +142,7 @@ void Driver::decide(const CarSim& car) {
     else if (planned_ >= kPlan) {
         planned_ = 0;
         const double slope = moving ? std::tan(std::clamp(off_way, -1.0, 1.0)) : 0.0;
-        planner_.make({along_, off_, slope, speed_, long_, half_, whims_.off}, others_, care_);
+        planner_.make({along_, off_, slope, speed_, long_, half_, whims_.off, nature_.sets_up, nature_.turns_in, nature_.drifts, starting_ ? nature_.seeks : 0.0}, others_, care_);
     }
     const bool planned = doing_ == Doing::Racing && planner_.active();
     const Planner::At now = planned ? planner_.at(along_) : Planner::At{}, soon = planned ? planner_.at(along_ + v * kAhead) : Planner::At{};

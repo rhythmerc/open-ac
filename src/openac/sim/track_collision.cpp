@@ -93,6 +93,7 @@ void TrackCollision::add_model(const ac::Kn5& m, const V3& offset, std::vector<s
         const ac::Kn5::Node& node = m.nodes[n];
         if (node.kind != ac::Kn5::Node::Mesh) continue;
         const int surface = surface_of_name(node.name);
+        const int mesh = meshes_++;
         if (surface < 0) {
             if (!node.name.empty() && std::isdigit(static_cast<unsigned char>(node.name[0])))
                 notes.push_back("mesh " + node.name + " starts with digits but names no surface");
@@ -106,12 +107,20 @@ void TrackCollision::add_model(const ac::Kn5& m, const V3& offset, std::vector<s
         };
         for (size_t i = 0; i + 2 < node.indices.size(); i += 3)
             add_triangle(place(node.vertices[node.indices[i]].pos), place(node.vertices[node.indices[i + 1]].pos),
-                         place(node.vertices[node.indices[i + 2]].pos), surface);
+                         place(node.vertices[node.indices[i + 2]].pos), surface, mesh);
     }
 }
 
-void TrackCollision::add_triangle(const V3& a, const V3& b, const V3& c, int surface) {
-    tris_.push_back({a, b - a, c - a, surface});
+void TrackCollision::add_triangle(const V3& a, const V3& b, const V3& c, int surface, int mesh) {
+    tris_.push_back({a, b - a, c - a, surface, mesh});
+}
+
+void TrackCollision::merge(const TrackCollision& other) {
+    const size_t from = tris_.size();
+    tris_.insert(tris_.end(), other.tris_.begin(), other.tris_.end());
+    for (size_t i = from; i < tris_.size(); ++i)
+        if (tris_[i].mesh >= 0) tris_[i].mesh += meshes_; // (each its own number still)
+    meshes_ += other.meshes_;
 }
 
 void TrackCollision::build(double cell) {
@@ -192,7 +201,7 @@ std::optional<RayHit> TrackCollision::cast(const V3& o, const V3& d, double max)
     if (!hit) return std::nullopt;
     V3 n = normalize(cross(hit->e1, hit->e2));
     if (dot(n, d) > 0) n = -n;
-    return RayHit{best, o + d * best, n, hit->surface};
+    return RayHit{best, o + d * best, n, hit->surface, hit->mesh};
 }
 
 } // namespace openac::sim

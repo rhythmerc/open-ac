@@ -6,6 +6,7 @@
 #include "openac/sim/racing_line.h"
 
 #include <array>
+#include <limits>
 #include <vector>
 
 namespace openac::sim {
@@ -32,11 +33,13 @@ public:
         double along = 0, off = 0, slope = 0; // slope: m further left for each meter along
         double speed = 0, length = 4.5, half = 0.9;
         double drawn = 0; // m left of the line: where it goes with nobody in the way
+        double sets_up = 7, turns_in = 40, drifts = 0; // back to the line before a bend: Nature's
+        double seeks = 0;                              // m more clear road ahead, for another lane on a straight: Nature's (0 never)
     };
     // A plan from here, `care` a share of the speed for each point of the line. Sets `minded` in `others`. None (active() false)
     // when nobody is near and the car is on the line.
     void make(const Self& me, std::vector<Other>& others, const std::vector<double>& care);
-    void clear() { active_ = false, side_ = 0, whom_ = kNobody; }
+    void clear() { active_ = false, side_ = 0, whom_ = kNobody, seek_ = std::numeric_limits<double>::quiet_NaN(); }
     bool active() const { return active_; }
 
     // The plan at a place along the line.
@@ -73,6 +76,9 @@ private:
     static constexpr int kTimes = 33;
     static constexpr double kTime = 0.2; // s
     std::vector<std::array<double, kTimes>> places_; // each other car's, m ahead of the plan's start
+    double held_ = 0;                                // m left of the line: the lane it holds on a straight
+    double seek_ = std::numeric_limits<double>::quiet_NaN(); // and the one it is going to, for the clear road ahead (none: NaN)
+    mutable std::vector<double> bends_;              // smooth()'s: how much each point of the line ahead is a bend (0..1)
 };
 
 } // namespace openac::sim

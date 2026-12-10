@@ -105,6 +105,33 @@ TEST(driver_line_on_banked_ground) {
     CHECK(std::fabs(r->at(200).grip - 0.9) < 1e-5 && std::fabs(r->at(200).position.y) < 1e-6);
 }
 
+TEST(driver_line_road_past_the_files_edges) {
+    // A line along +z (+x its left), the file's road 4 m either side. Left, the road's own mesh goes on to 9 m, then on
+    // past a 0.2 m step down to 14 m, then grass; right, run-off of the same surface but its own mesh.
+    TrackCollision ground({{"ROAD", 1.0f}, {"GRASS", 0.6f, 0, false}});
+    auto strip = [&](double x0, double x1, double y, int surface, int mesh) {
+        const V3 a{x0, y, -50}, b{x1, y, -50}, c{x1, y, 500}, d{x0, y, 500};
+        ground.add_triangle(a, b, c, surface, mesh), ground.add_triangle(a, c, d, surface, mesh);
+    };
+    strip(-4.2, 9, 0, 0, 0), strip(9, 14, -0.2, 0, 0), strip(14, 40, -0.2, 1, 1), strip(-30, -4.2, 0, 0, 2);
+    ground.build();
+    ac::AiLine line;
+    for (int i = 0; i < 300; ++i) {
+        ac::AiLine::Point p;
+        p.position = {0, 0.2f, float(i) * 2}, p.distance = float(i) * 2, p.left = 4, p.right = 4;
+        line.points.push_back(p);
+    }
+    const auto r = RacingLine::make(line, &ground);
+    CHECK(r && !r->loop());
+    const LinePoint mid = r->at(300);
+    CHECK(mid.left > 8.4 && mid.left <= 9.01); // to the step, not past it
+    CHECK(std::fabs(mid.right - 4) < 1e-9);    // not onto the run-off
+    // Only where it holds for a stretch, coming in gradually: not at the road's ends.
+    CHECK(std::fabs(r->at(20).left - 4) < 1e-9 && std::fabs(r->at(580).left - 4) < 1e-9);
+    CHECK(r->at(100).left > 4 && r->at(100).left < mid.left);
+    CHECK(r->widened() > 300 && r->widened() < 560 && std::fabs(r->widest() - (mid.left - 4)) < 0.01);
+}
+
 TEST(driver_pace_is_the_cars_own) {
     const auto line = RacingLine::make(oval(), nullptr);
     auto files = small_car_files();

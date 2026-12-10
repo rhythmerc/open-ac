@@ -8,7 +8,7 @@
 //                                                        a picture of it, its window not shown (--panel: as on the Quest;
 //                                                        --no-base-files: the headset's without Assetto Corsa's base files;
 //                                                        --headset: a made-up headset on the cable, launcher.h)
-//   open-ac --drive-check <laps> --track <folder> [--layout <name>] [--cars <name>,<name>... | all] [--trace <s>]
+//   open-ac --drive-check <laps> --track <folder> [--layout <name>] [--cars <name>,<name>... | all] [--trace [<s>]]
 //                                                        the layout (else each) lapped by the driver of docs/RACE.md in
 //                                                        each car, without a window: their times and what went wrong
 //   open-ac --pause-shot <out.png> --screen <state> [--panel] [--size 1600x900]
@@ -473,7 +473,8 @@ int main(int argc, char** argv) {
         else if (a == "--drive-check" && i + 1 < argc) check.laps = std::max(std::atoi(argv[++i]), 1), checks = true;
         else if (a == "--together") check.together = true;
         else if (a == "--cars" && i + 1 < argc) check_cars = argv[++i];
-        else if (a == "--trace" && i + 1 < argc) check.trace = std::atof(argv[++i]);
+        else if (a == "--trace") // (alone, or before another flag: each hit's last 5 s)
+            check.trace = i + 1 < argc && argv[i + 1][0] != '-' ? std::atof(argv[++i]) : 5;
         else if (a == "--seed" && i + 1 < argc) check.seed = unsigned(std::atoi(argv[++i]));
         else if (a == "--race" && i + 1 < argc) scene.race_laps = std::max(std::atoi(argv[++i]), 0);
         else if (a == "--opponent" && i + 1 < argc) scene.opponents.push_back(openac::app::opponent_of(argv[++i]));

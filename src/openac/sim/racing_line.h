@@ -43,13 +43,18 @@ public:
     double near(const V3& at, double from, double reach = 30) const;
     // How far left of the line a place is, m.
     double left_of(const V3& at, double along) const;
+    // Where the road was found wider than the AI file's edges (`ground` given to make()): m of the line, and the most.
+    double widened() const { return widened_; }
+    double widest() const { return widest_; }
 
 private:
     double project(const V3& at, long first, long count) const;
+    void widen(const Ground& ground);
     size_t index(long i) const;
     std::vector<LinePoint> points_;
     double step_ = 2, length_ = 0;
     bool loop_ = true;
+    double widened_ = 0, widest_ = 0;
 };
 
 } // namespace openac::sim

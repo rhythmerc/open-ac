@@ -12,6 +12,16 @@ constexpr double kStep = 2;        // m between points, about
 constexpr double kLoopGap = 40;    // m: a line whose ends are nearer than this is a lap
 constexpr double kBendSpan = 6;    // m either side a bend is taken over: a recorded line wavers
 constexpr double kHeightSpan = 12; // m either side slopes and crests are
+// The road past the AI file's edges (docs/RACE.md "The road's width"): looked for across the road every so often, ...
+constexpr double kWidenEvery = 10; // m along the line
+constexpr double kAcrossStep = 0.5; // m between the looks across
+constexpr double kFurthest = 30;   // m past an edge, at most
+constexpr double kStepUp = 0.06;   // m above or below the road's own slope: a kerb, a step, another level
+// ... and taken only where it holds along a stretch, comes in gradually and is worth having.
+constexpr double kSteady = 80;     // m either side it must be found
+constexpr double kTaper = 0.1;     // m wider for each m along, at most
+constexpr double kLeast = 2;       // m
+constexpr double kWidest = 15;     // m
 
 double turn_between(const V3& a, const V3& b) { // + to the left (from above, +x left of +z)
     return std::atan2(a.z * b.x - a.x * b.z, a.x * b.x + a.z * b.z);
@@ -79,6 +89,69 @@ double RacingLine::left_of(const V3& p, double along) const {
     return dot(p - l.position, l.to_left());
 }
 
+void RacingLine::widen(const Ground& ground) {
+    const long n = std::max(1L, std::lround(length_ / kWidenEvery));
+    const double every = length_ / double(n);
+    const long samples = loop_ ? n : n + 1;
+    // How far the road goes on past each edge: across the same physical mesh as the road at the edge, on a surface that
+    // counts as track (not the pit lane, not a wall), with no step from the road's own slope.
+    std::vector<double> past[2] = {std::vector<double>(size_t(samples)), std::vector<double>(size_t(samples))};
+    for (long i = 0; i < samples; ++i) {
+        const LinePoint p = at(double(i) * every);
+        const V3 to_left = p.to_left();
+        auto look = [&](double x) -> std::optional<RayHit> {
+            auto hit = ground.cast(p.position + to_left * x + V3{0, 3, 0}, {0, -1, 0}, 8);
+            if (!hit || hit->mesh < 0 || hit->surface < 0 || hit->normal.y < 0.5) return std::nullopt;
+            const Surface& s = ground.surface(hit->surface);
+            if (!s.valid_track || s.pitlane || s.wall) return std::nullopt;
+            return hit;
+        };
+        for (int side = 0; side < 2; ++side) {
+            const double dir = side ? 1 : -1, edge = side ? p.left : -p.right;
+            if (dir * edge < 2 * kAcrossStep) continue;
+            const auto a = look(edge - 2 * dir * kAcrossStep), b = look(edge - dir * kAcrossStep);
+            if (!a || !b || a->mesh != b->mesh) continue;
+            double x = edge - dir * kAcrossStep, y = b->point.y, slope = (b->point.y - a->point.y) / kAcrossStep;
+            while (dir * (x - edge) < kFurthest) {
+                const auto c = look(x + dir * kAcrossStep);
+                if (!c || c->mesh != b->mesh || std::fabs(c->point.y - (y + slope * kAcrossStep)) > kStepUp) break;
+                slope = (c->point.y - y) / kAcrossStep, y = c->point.y, x += dir * kAcrossStep;
+            }
+            past[side][size_t(i)] = std::max(0.0, dir * (x - edge));
+        }
+    }
+    auto sample = [&](const std::vector<double>& of, long i) { return loop_ ? of[size_t(((i % samples) + samples) % samples)] : (i < 0 || i >= samples ? 0.0 : of[size_t(i)]); };
+    const long k = std::lround(kSteady / every);
+    std::vector<double> added(points_.size());
+    for (int side = 0; side < 2; ++side) {
+        std::vector<double> w(static_cast<size_t>(samples));
+        for (long i = 0; i < samples; ++i) {
+            double least = kWidest;
+            for (long j = -k; j <= k; ++j) least = std::min(least, sample(past[side], i + j));
+            w[size_t(i)] = least >= kLeast ? least : 0;
+        }
+        for (int round = 0; round < (loop_ ? 2 : 1); ++round) // (around twice: a loop's end tapers into its start)
+            for (long i = 0; i < samples; ++i) {
+                const double before = i > 0 || loop_ ? w[size_t((i - 1 + samples) % samples)] : 0;
+                w[size_t(i)] = std::min(w[size_t(i)], before + kTaper * every);
+            }
+        for (int round = 0; round < (loop_ ? 2 : 1); ++round)
+            for (long i = samples - 1; i >= 0; --i) {
+                const double after = i + 1 < samples || loop_ ? w[size_t((i + 1) % samples)] : 0;
+                w[size_t(i)] = std::min(w[size_t(i)], after + kTaper * every);
+            }
+        for (size_t j = 0; j < points_.size(); ++j) {
+            const double x = double(j) * step_ / every;
+            const long i = long(x);
+            const double t = x - double(i), more = sample(w, i) * (1 - t) + sample(w, i + 1) * t;
+            (side ? points_[j].left : points_[j].right) += more;
+            added[j] = std::max(added[j], more);
+        }
+    }
+    for (const double more : added)
+        if (more > 0.01) widened_ += step_, widest_ = std::max(widest_, more);
+}
+
 std::optional<RacingLine> RacingLine::make(const ac::AiLine& line, const Ground* ground) {
     std::vector<ac::AiLine::Point> raw;
     for (const ac::AiLine::Point& p : line.points) { // (a point twice in one place has no direction)
@@ -143,6 +216,7 @@ std::optional<RacingLine> RacingLine::make(const ac::AiLine& line, const Ground*
         bank[size_t(i)] = sum / double(2 * b + 1);
     }
     for (size_t i = 0; i < bank.size(); ++i) out.points_[i].bank = bank[i];
+    if (ground) out.widen(*ground);
     return out;
 }
 

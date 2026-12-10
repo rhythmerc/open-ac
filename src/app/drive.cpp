@@ -824,7 +824,13 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     // Without physics the model's lowest point on the place.
     if (d->car_) d->car_at_ = d->car_at_ * gr::translate({0, -d->car_->model.bounds_min[1], 0});
     if ((opt.follow > 0 || d->others_) && d->sim_ && layout)
-        if (const auto line = ac::read_ai_line(*layout)) d->racing_line_ = sim::RacingLine::make(*line, d->ground_.get());
+        if (const auto line = ac::read_ai_line(*layout)) {
+            const Uint64 t0 = SDL_GetTicksNS();
+            d->racing_line_ = sim::RacingLine::make(*line, d->ground_.get());
+            if (d->racing_line_ && d->racing_line_->widened() > 0)
+                SDL_Log("racing line: the road wider than the AI file's edges along %.0f m (up to %.1f m more); %.0f ms", d->racing_line_->widened(),
+                        d->racing_line_->widest(), double(SDL_GetTicksNS() - t0) / 1e6);
+        }
     if (d->others_ && d->racing_line_ && d->ground_ && opt.glide <= 0) {
         const Uint64 t0 = SDL_GetTicksNS();
         const int threads = opt.field_threads >= 0 ? opt.field_threads : std::clamp(int(std::thread::hardware_concurrency()) / 2 - 1, 0, 3);

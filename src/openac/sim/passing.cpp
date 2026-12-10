@@ -21,6 +21,11 @@ constexpr double kAcross = 2.5;      // m/s²: how hard it moves across the road
 constexpr double kTightest = 8;      // m: the tightest turn it makes, slow
 constexpr double kTurns = 0.005;     // 1/m: a bend, to those going into it
 constexpr double kDrift = 0.8;       // s: how soon another is where it is going to
+constexpr double kStraight = 0.001;  // 1/m: the line's bend, straight ahead
+constexpr double kBend = 1.0 / 150;  // 1/m: and a bend it must be on the line for
+constexpr double kNoLane = std::numeric_limits<double>::quiet_NaN();
+constexpr double kSeekAhead = 150;   // m: clear road ahead looked for across the road, at most ...
+constexpr double kSeekCost = 4;      // ... less this for each meter across it is
 
 // m it can have moved across after so far and so long.
 double across(double way, double t) { return std::min(0.5 * kAcross * t * t, way * way / (2 * kTightest)); }
@@ -80,6 +85,26 @@ void Planner::smooth(const Self& me, Way& w, const std::array<double, kPoints>& 
     const double back = std::pow(step_ / std::max(me.speed / 1.3, 8.0), 4), hold = 30;
     constexpr int n = kPoints - 2; // (the first two are where the car is and goes)
     const double o0 = me.off, o1 = me.off + std::clamp(me.slope, -0.3, 0.3) * step_;
+    // Where it is drawn to: the line where a bend comes within its braking and turn-in, else across the road where it is
+    // (a straight is as fast anywhere across it: a field keeps its places across the road off a start, not single file).
+    // The bends are looked for on the line itself, past the plan's end: a bend's braking reaches further than the plan.
+    constexpr double kLook = 5; // m between the line's points looked at
+    std::array<double, kPoints> reach{};
+    double furthest = 0;
+    for (int i = 0; i < kPoints; ++i) {
+        const double v = line_.value(pace_.speed, from_ + i * step_);
+        reach[size_t(i)] = v * v / (2 * std::max(me.sets_up, 1.0)) + me.turns_in, furthest = std::max(furthest, i * step_ + reach[size_t(i)]);
+    }
+    const int looks = int(furthest / kLook) + 2;
+    bends_.resize(size_t(looks));
+    for (int k = 0; k < looks; ++k)
+        bends_[size_t(k)] = std::clamp((std::fabs(line_.at(from_ + k * kLook).bend) - kStraight) / (kBend - kStraight), 0.0, 1.0);
+    std::array<double, kPoints> line{};
+    line.fill(std::clamp(me.drifts, 0.0, 1.0));
+    for (int i = 0; i < kPoints; ++i) {
+        const int k0 = int(i * step_ / kLook), k1 = std::min(looks - 1, int((i * step_ + reach[size_t(i)]) / kLook) + 1);
+        for (int k = k0; k <= k1; ++k) line[size_t(i)] = std::max(line[size_t(i)], bends_[size_t(k)]);
+    }
     std::array<double, n> x{};
     std::array<signed char, n> at{};
     for (int round = 0; round < 6; ++round) {
@@ -96,7 +121,9 @@ void Planner::smooth(const Self& me, Way& w, const std::array<double, kPoints>& 
         bool changed = round == 0;
         for (int i = 0; i < n; ++i) {
             const double l = lo[size_t(i + 2)], h = hi[size_t(i + 2)];
-            d[size_t(i)] += back, b[size_t(i)] += back * std::clamp(me.drawn, std::min(l, 0.0), std::max(h, 0.0));
+            const double to = held_ + (me.drawn - held_) * line[size_t(i + 2)];
+            // (Within the room others leave, or no further from it than where it is now: a lane it is going to is no excuse.)
+            d[size_t(i)] += back, b[size_t(i)] += back * std::clamp(to, std::min(l, std::min(me.off, 0.0)), std::max(h, std::max(me.off, 0.0)));
             if (round > 0) {
                 const signed char was = at[size_t(i)];
                 if (x[size_t(i)] < l - 1e-3) at[size_t(i)] = -1;
@@ -149,7 +176,7 @@ void Planner::try_way(const Self& me, const std::vector<Other>& others, int side
             const bool beside = std::fabs(ahead) < both + 0.3 || (ahead > 0 && ahead < both + 1.5 + 0.12 * me.speed && std::fabs(me.off - o.off) > me.half + o.half);
             if (beside) by = me.off > o.off ? 1 : -1;
             else if (ahead < 0) { // behind: in the way only when it is right there, beside the car's way
-                if (-ahead > both + kClear + std::max(0.0, o.speed - me.speed) * 0.5 || std::fabs(me.off - o.off) < 0.7 * room) continue;
+                if (-ahead > both + kClear + std::max(0.0, o.speed - me.speed) * 0.5 ||  std::fabs(me.off - o.off) < 0.7 * room) continue;
                 by = me.off > o.off ? 1 : -1;
             } else if (by == 0 || w.minds[k]) {
                 w.minds[k] = 1;
@@ -227,6 +254,31 @@ void Planner::make(const Self& me, std::vector<Other>& others, const std::vector
         const double gap = places_[k][0] - (me.length + o.length) / 2;
         near |= places_[k][0] > -(me.length + o.length) / 2 - 8 && (gap < 15 + 0.5 * me.speed || gap < 6 * (mine - o.speed));
     }
+    if (me.seeks > 0) {
+        const LinePoint& here = line_.at(me.along);
+        auto clear = [&](double x) {
+            double free = kSeekAhead;
+            for (size_t k = 0; k < others.size(); ++k) {
+                const Other& o = others[k];
+                const double ahead = places_[k][0], room = me.half + o.half + kBeside, both = (me.length + o.length) / 2;
+                if (ahead > free || std::fabs(x - o.off) >= room && std::fabs(x - o.aim) >= room) continue;
+                // One beside it there, or coming up behind it: that lane is taken.
+                if (ahead < both + kClear) {
+                    if (ahead > -both - kClear - 2 * std::max(0.0, o.speed - me.speed)) free = -kSeekAhead;
+                    continue;
+                }
+                free = ahead;
+            }
+            return free - kSeekCost * std::fabs(x - me.off);
+        };
+        const double lo = me.half + kEdge + 0.5 - here.right, hi = std::max(lo, here.left - me.half - kEdge - 0.5), now = clear(me.off);
+        if (!std::isnan(seek_) && (std::fabs(seek_ - me.off) < 0.5 || clear(seek_) < now + 0.5 * me.seeks)) seek_ = kNoLane; // there, or no better now
+        double best = me.off, most = now;
+        for (double x = lo; x <= hi; x += 0.5)
+            if (const double c = clear(x); c > most) most = c, best = x;
+        if (most > now + me.seeks && (std::isnan(seek_) || most > clear(seek_) + 0.5 * me.seeks)) seek_ = best;
+    } else seek_ = kNoLane;
+    held_ = std::isnan(seek_) ? me.off : seek_;
     // Begun for others only, and kept until it is back on the line: alone and wide, the driver sees to it (and remembers it).
     if (!near && (!active_ || (std::fabs(me.off - me.drawn) < 0.6 && std::fabs(me.slope) < 0.05))) return clear();
     active_ = true;

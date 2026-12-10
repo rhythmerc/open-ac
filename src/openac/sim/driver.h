@@ -28,8 +28,8 @@ public:
     int passing() const { return doing_ == Doing::Racing ? planner_.side() : 0; } // 1 on the left, -1 on the right
     // Another car touches it: what goes wrong in the next seconds is not its own mistake.
     void touched() { touched_ = 3; }
-    // After the car was put somewhere else.
-    void placed(const CarSim& car);
+    // After the car was put somewhere else: on the grid (`start`), or back on the road.
+    void placed(const CarSim& car, bool start = true);
 
     double along() const { return along_; }   // where the car is along the line, m
     double off_line() const { return off_; }  // how far left of it, m
@@ -72,6 +72,7 @@ private:
     Doing doing_ = Doing::Racing;
     double slow_ = 0, reverse_ = 0, stuck_ = 0, far_ = 0; // s not moving, s of reversing left, s without getting on, the furthest it got (m)
     double driven_ = 0; // m since it was placed
+    bool starting_ = true; // from the start until the first bend: it looks for clear road round those ahead (Nature's `seeks`)
     double since_shift_ = 1;
     int shifted_ = 0; // the last shift, up or down
 };

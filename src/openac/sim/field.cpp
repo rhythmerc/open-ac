@@ -181,7 +181,7 @@ void Field::free(size_t i) {
         if (k != i && to < 12 && to > -12 - 4 * std::max(seen_[k].as.speed, 0.0)) return;
     }
     const LinePoint p = line_.at(along);
-    c.sim.place(p.position, p.forward), c.driver.placed(c.sim), ++c.put_back;
+    c.sim.place(p.position, p.forward), c.driver.placed(c.sim, false), ++c.put_back;
 }
 
 void Field::move(const std::vector<size_t>& g) {

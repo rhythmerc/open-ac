@@ -13,6 +13,11 @@ struct Nature {
     double wanders = 0;  // m: how far off the line they get without meaning to
     double errs = 0;     // mistakes for each km
     double starts = 0;   // s after the start before they go
+    // Their way among others on a straight (Planner): they go back to the line as a bend comes within its braking at
+    // `sets_up` m/s² and `turns_in` m more (lower and more: sooner), and before that are drawn to it by `drifts` of the
+    // way (0: they hold where they are across the road).
+    double sets_up = 7, turns_in = 40, drifts = 0;
+    double seeks = 0; // m more clear road ahead for them to move across to it on a straight (round the back of a queue); 0 never
     static Nature of(uint32_t seed); // one drawn; the plain one above drives the same lap every time
 };
 

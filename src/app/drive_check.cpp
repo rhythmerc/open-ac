@@ -226,6 +226,31 @@ int run_together(const Road& road, const DriveCheckOptions& opt) {
     long frames = 0;
     const int steps = 14; // (a frame at 36 a second)
     const double most = 12 * 60.0 * opt.laps + 60;
+    // The start: how the cars spread across the road in its first seconds (each car's distance off the line; one in file:
+    // another within 25 m ahead of it, less than 1.5 m across from it).
+    double green = -1;
+    const double looks[] = {2, 4, 6, 8, 11, 15};
+    size_t looked = 0;
+    const auto look_at_start = [&](double since) {
+        int on_line = 0, in_file = 0;
+        double lo = 1e9, hi = -1e9, left = 0, right = 0;
+        for (size_t i = 0; i < n; ++i) {
+            const double off = field.driver(i).off_line();
+            on_line += std::fabs(off) < 1, lo = std::min(lo, off), hi = std::max(hi, off);
+            for (size_t k = 0; k < n; ++k) {
+                const double ahead = road.line->loop() ? std::remainder(field.driver(k).along() - field.driver(i).along(), length)
+                                                       : field.driver(k).along() - field.driver(i).along();
+                if (k != i && ahead > 0 && ahead < 25 && std::fabs(field.driver(k).off_line() - off) < 1.5) {
+                    ++in_file;
+                    break;
+                }
+            }
+        }
+        const sim::LinePoint p = road.line->at(field.driver(race.order().empty() ? 0 : race.order()[0]).along());
+        left = p.left, right = p.right;
+        std::printf("start +%2.0f s: across %4.1f to %4.1f m of the line (the road at the leader %.1f right to %.1f left); within 1 m of the line %2d, in file %2d of %zu\n",
+                    since, lo, hi, -right, left, on_line, in_file, n);
+    };
     for (double first = 0; (road.line->loop() || first < opt.laps * road.line->length()) && now < most; ++frames) {
         field.start(steps, nullptr), field.finish();
         now += steps * sim::CarSim::kStep, work += field.work();
@@ -233,7 +258,8 @@ int run_together(const Road& road, const DriveCheckOptions& opt) {
             for (size_t i = 0; i < n; ++i) round[i] = std::fmod(std::fmod(field.driver(i).along() - start, length) + length, length);
             const bool was = race.started();
             race.step(steps * sim::CarSim::kStep, round);
-            if (race.started() && !was) field.go();
+            if (race.started() && !was) field.go(), green = now;
+            if (green >= 0 && looked < std::size(looks) && now - green >= looks[looked]) look_at_start(looks[looked++]);
             if (race.won() && std::all_of(race.order().begin(), race.order().end(), [&](size_t i) { return race.car(i).finished; })) break;
         } else if (now > 5) {
             field.go();
@@ -297,7 +323,8 @@ int drive_check(const DriveCheckOptions& opt) {
             continue;
         }
         ++read;
-        std::printf("%.0f m%s, %zu timing lines\n", road->line->length(), road->line->loop() ? "" : " from end to end", hud::timing_gates(road->places).size());
+        std::printf("%.0f m%s, %zu timing lines; the road wider than the AI file's edges along %.0f m (up to %.1f m more)\n", road->line->length(),
+                    road->line->loop() ? "" : " from end to end", hud::timing_gates(road->places).size(), road->line->widened(), road->line->widest());
         if (opt.together) {
             failed += run_together(*road, opt);
             continue;

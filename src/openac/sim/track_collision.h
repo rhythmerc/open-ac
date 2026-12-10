@@ -34,6 +34,7 @@ struct RayHit {
     double distance = 0;
     V3 point, normal; // the normal faces the ray's origin
     int surface = -1;
+    int mesh = -1; // which of the track's physical meshes it is on (-1: none known)
 };
 
 // What the car's wheels and body cast their rays against.
@@ -65,9 +66,9 @@ public:
     // A model's physical meshes, the model placed at `offset`. `notes` gets the names that look physical but match
     // no surface.
     void add_model(const ac::Kn5& model, const V3& offset, std::vector<std::string>& notes);
-    void add_triangle(const V3& a, const V3& b, const V3& c, int surface);
+    void add_triangle(const V3& a, const V3& b, const V3& c, int surface, int mesh = -1);
     // Another's triangles (built from the same surfaces).
-    void merge(const TrackCollision& other) { tris_.insert(tris_.end(), other.tris_.begin(), other.tris_.end()); }
+    void merge(const TrackCollision& other);
     // After the last triangle.
     void build(double cell = 4.0);
 
@@ -81,8 +82,9 @@ public:
 private:
     struct Tri {
         V3 a, e1, e2;
-        int surface;
+        int surface, mesh;
     };
+    int meshes_ = 0; // how many add_model and merge have given numbers
     std::vector<Surface> surfaces_;
     std::vector<Tri> tris_;
     // The grid: each cell's triangles side by side in `near_`, with the box each is in (a little larger), so that a cast looks at
