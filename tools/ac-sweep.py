@@ -48,6 +48,13 @@ def acMain(version):
     return "openac_cam"
 def acUpdate(dt):
     global last
+    each = G.get("each")  # (a command's per-frame work, if it left one)
+    if each:
+        try:
+            each(dt)
+        except Exception:
+            G["each"] = None
+            say(traceback.format_exc())
     try:
         if not os.path.exists(HERE + "cmd.py"):
             return
@@ -98,15 +105,16 @@ class Game:
 
     process = display = None
 
-    def start(self, a, limit):
+    def start(self, a, limit, race=None, sink=None, ready="Starting light"):
+        """race: race.ini's text (else one car on the grid); sink: the PulseAudio sink AC plays into (else silent)."""
         signal.signal(signal.SIGALRM, lambda *_: sys.exit(f"AC took more than {limit} s"))
         signal.alarm(limit)
         vanilla(a.ac)
         if subprocess.run(["pgrep", "-x", "steam"], capture_output=True).returncode != 0:
             sys.exit("AC needs Steam running")
         cfg = os.path.join(DOCS, "cfg")
-        open(os.path.join(cfg, "race.ini"), "w").write(acc.RACE.format(track=a.track, layout=a.layout, car=a.car, skin=a.skin,
-                                                                       weather=a.weather, sun_angle=a.sun_angle))
+        open(os.path.join(cfg, "race.ini"), "w").write(race or acc.RACE.format(track=a.track, layout=a.layout, car=a.car, skin=a.skin,
+                                                                               weather=a.weather, sun_angle=a.sun_angle))
         left = {"VIDEO.FULLSCREEN": "0", "VIDEO.WIDTH": WIDTH, "VIDEO.HEIGHT": HEIGHT, "VIDEO.REFRESH": "60", "VIDEO.AASAMPLES": "4",
                 "VIDEO.ANISOTROPIC": "16", "POST_PROCESS.ENABLED": "0"}
         left.update(v.split("=", 1) for v in a.video)
@@ -128,14 +136,17 @@ class Game:
             os.remove(log)
         env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY")}
         env.update(STEAM_COMPAT_DATA_PATH=COMPAT, STEAM_COMPAT_CLIENT_INSTALL_PATH=acc.STEAM, SteamAppId=acc.APP,
-                   SteamGameId=acc.APP, WINEDLLOVERRIDES="winealsa.drv,winepulse.drv=d;dwrite=b")
+                   SteamGameId=acc.APP, WINEDLLOVERRIDES="dwrite=b" if sink else "winealsa.drv,winepulse.drv=d;dwrite=b")
+        if sink:
+            env["PULSE_SINK"] = sink
         self.log = os.path.join(CACHE, "gamescope.log")
         size = ["-W", str(WIDTH), "-H", str(HEIGHT), "-w", str(WIDTH), "-h", str(HEIGHT), "-r", "60"]
         self.process = subprocess.Popen(["gamescope", "--backend", "headless", *size, "--", acc.proton(), "run", "./acs.exe"],
                                         cwd=GAME, env=env, stdin=subprocess.DEVNULL, stdout=open(self.log, "w"),
                                         stderr=subprocess.STDOUT, start_new_session=True)
-        self.wait("the start lights", lambda: os.path.exists(os.path.join(APP, "out.txt")) and os.path.exists(log)
-                  and "Starting light" in open(log, errors="replace").read(), 120)
+        # In the session: the camera app's answers there, and (a race) the start lights in AC's log.
+        self.wait("the session", lambda: os.path.exists(os.path.join(APP, "out.txt")) and (not ready or os.path.exists(log)
+                  and ready in open(log, errors="replace").read()), 120)
         self.display = ":" + re.findall(r"Starting Xwayland on :(\d+)", open(self.log, errors="replace").read())[-1]
 
     def wait(self, what, check, seconds):

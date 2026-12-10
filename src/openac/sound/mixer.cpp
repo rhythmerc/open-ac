@@ -159,6 +159,12 @@ struct AudioOutput::Impl {
     Mixer* mixer = nullptr;
     SDL_AudioStream* stream = nullptr;
     std::vector<float> buffer;
+    // How the device is kept fed, logged every 10 s: the asks, the mix's time, and the asks that came after all that
+    // was given before had played (the sound broken up).
+    Uint64 since = 0, last = 0, mixing = 0, most = 0;
+    double owed = 0; // s of sound given and not yet due at `last`
+    int asks = 0, late = 0;
+    size_t given = 0;
 };
 
 namespace {
@@ -166,9 +172,27 @@ void SDLCALL feed(void* user, SDL_AudioStream* stream, int additional, int) {
     auto* impl = static_cast<AudioOutput::Impl*>(user);
     const size_t frames = size_t(std::max(additional, 0)) / (2 * sizeof(float));
     if (frames == 0) return;
+    const Uint64 t0 = SDL_GetTicksNS();
+    if (impl->last) {
+        impl->owed -= double(t0 - impl->last) * 1e-9;
+        if (impl->owed < -0.002) ++impl->late; // (2 ms of slack for the clocks' jitter)
+        impl->owed = std::max(impl->owed, 0.0);
+    } else {
+        impl->since = t0;
+    }
     impl->buffer.resize(2 * frames);
     impl->mixer->mix(impl->buffer.data(), frames);
     SDL_PutAudioStreamData(stream, impl->buffer.data(), int(impl->buffer.size() * sizeof(float)));
+    const Uint64 t1 = SDL_GetTicksNS();
+    impl->mixing += t1 - t0, impl->most = std::max(impl->most, t1 - t0), ++impl->asks, impl->given += frames;
+    impl->owed += double(frames) / impl->mixer->rate(), impl->last = t0;
+    if (t1 - impl->since >= 10000000000ull) {
+        std::printf("sound: %d asks of %.0f frames, mixed in %.2f ms (at most %.2f), %d late, %zu voices\n", impl->asks,
+                    double(impl->given) / impl->asks, double(impl->mixing) / impl->asks / 1e6, double(impl->most) / 1e6, impl->late,
+                    impl->mixer->voices());
+        std::fflush(stdout);
+        impl->since = t1, impl->mixing = impl->most = 0, impl->asks = impl->late = 0, impl->given = 0;
+    }
 }
 } // namespace
 
@@ -192,7 +216,7 @@ std::unique_ptr<AudioOutput> AudioOutput::open(Mixer& mixer) {
 }
 
 void AudioOutput::pause(bool paused) {
-    if (paused) SDL_PauseAudioStreamDevice(impl_->stream);
+    if (paused) SDL_PauseAudioStreamDevice(impl_->stream), impl_->last = 0, impl_->owed = 0; // (a pause is not late)
     else SDL_ResumeAudioStreamDevice(impl_->stream);
 }
 

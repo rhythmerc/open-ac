@@ -4,6 +4,7 @@
 // interface), turned into sound::CarSoundState and played through open-ac's sound into a WAV file, heard from the
 // driver's seat, so the two can be compared on the same drive.
 
+#include <array>
 #include <string>
 
 namespace openac::app {
@@ -18,6 +19,11 @@ struct SoundFromOptions {
     // The game's levels for the run ("engine=0,tyres=0": sound::CarSound::set_level), over cfg/audio.ini's.
     std::string levels;
     std::string held; // event parameters held ("air_pressure=1.0": sound::CarSound::held)
+    // Heard from a place in the world (the telemetry's WorldPosition and Velocity placing the car, ahead the way it
+    // moves), the right ear towards `right`: from outside, as a camera beside the track hears it. Else the driver's
+    // seat.
+    bool placed = false;
+    std::array<float, 3> at{}, right{-1, 0, 0};
 };
 
 int sound_from(const SoundFromOptions& options);

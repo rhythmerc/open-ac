@@ -22,6 +22,7 @@
 //   open-ac --bank <file.bank> [--bank-values rpms=6000,throttle=1]
 //                                                        an FMOD bank's samples and events (and what they play then)
 //   open-ac --sound-from <telemetry.csv> <car folder> <out.wav> [--from-wall <s>] [--seconds <s>]
+//            [--listen-at x,y,z [--listen-right x,y,z]]  heard from there, outside, the car where the telemetry has it
 //            [--levels engine=0,tyres=0,...] [--hold-parameters air_pressure=1,...] [--sound-trace <csv>]
 //                                                        the car's sounds over a recorded drive (sound_from.h)
 //   open-ac --sound-sweep <car folder> <out.wav> [--sweep-rpm <top> | --sound-hold <rpm>,<throttle>]
@@ -255,6 +256,9 @@ static void list_events(const openac::fmod::Bank& bank, const std::vector<std::p
         for (const Parameter& p : e.parameters) std::printf("    parameter %-12s %g..%g\n", p.name.c_str(), double(p.min), double(p.max));
         if (e.loop) std::printf("    loops %g..%g s\n", double((*e.loop)[0]), double((*e.loop)[1]));
         if (e.doppler > 0) std::printf("    doppler %g\n", double(e.doppler));
+        if (e.spatializer)
+            std::printf("    placed: %g to %g m, extent %g degrees, size %g m\n", double(e.spatializer->min_distance), double(e.spatializer->max_distance),
+                        double(e.spatializer->min_extent), double(e.spatializer->sound_size));
         for (const Event::Placement& pl : e.placements) {
             const Instrument& i = e.instruments[size_t(pl.instrument)];
             const std::string sample = i.samples.empty() ? "-" : bank.samples[size_t(i.samples.front())].name;
@@ -572,6 +576,8 @@ int main(int argc, char** argv) {
         else if (a == "--sound-sweep" && i + 2 < argc) sweep_car = argv[++i], sweep_out = argv[++i];
         else if (a == "--sound-from" && i + 3 < argc) from.telemetry = argv[++i], from.car = argv[++i], from.out = argv[++i];
         else if (a == "--from-wall" && i + 1 < argc) from.start = std::atof(argv[++i]);
+        else if (a == "--listen-at" && i + 1 < argc) from.placed = std::sscanf(argv[++i], "%f,%f,%f", &from.at[0], &from.at[1], &from.at[2]) == 3;
+        else if (a == "--listen-right" && i + 1 < argc) std::sscanf(argv[++i], "%f,%f,%f", &from.right[0], &from.right[1], &from.right[2]);
         else if (a == "--seconds" && i + 1 < argc) from.seconds = std::atof(argv[++i]);
         else if (a == "--levels" && i + 1 < argc) from.levels = scene.sound_levels = argv[++i];
         else if (a == "--hold-parameters" && i + 1 < argc) from.held = argv[++i];

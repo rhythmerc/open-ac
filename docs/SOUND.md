@@ -87,7 +87,10 @@ plays the car's hit and scrape instead of the track's.
 In a race the nearest four other cars within 150 m are heard (`--heard <n>`, 0 none), each from its own bank, from
 outside it: `engine_ext`, `turbo`, `limiter`, `gear_ext`, `backfire_ext` and `skid_ext`, as above, from its pedals as its
 driver gave them, placed where it is and with its Doppler shift. Not its wheels, wind or transmission, nor the common
-bank's surfaces and hits. Each kind of car's bank is read once when the race starts and only those events' recordings
+bank's surfaces and hits. The banks make `turbo`, `limiter`, `gear_ext` and `skid_ext` for the player's own car, with
+no panner (the BMW M4's and the Skyline R34's: none of them placed): another car's are placed as its `engine_ext` is,
+or they would sound at full volume from everywhere at once (a turbo's whine and the blow-off, as if from one's own
+car). Each kind of car's bank is read once when the race starts and only those events' recordings
 kept (Brands Hatch with 11 kinds: 154 MB of 16-bit recordings, from 5.6 MB for the Abarth to 34.5 MB for the 787B,
 read in 1.0 s on a PC); the cars of a kind share them.
 
@@ -95,7 +98,8 @@ read in 1.0 s on a PC); the cars of a kind share them.
 without) is 5.9 dB louder in the right ear from `AC_START_11`, where it stands ahead and to the right, and 7.8 dB in the
 left from `AC_START_10`, where it stands behind and to the left. As the field drives off ahead in a line, the lean
 goes. At the start their wheelspin and backfires are the loudest of the race (a third of a second near full scale).
-Mixing four cars costs too little to tell apart from a run without them on a PC.
+Mixing four cars costs too little to tell apart from a run without them on a PC. On the Quest, a race of 17 with four heard
+mixes 50 to 60 voices in 0.6 to 1.0 ms a 20 ms block (at most 1.9), never late (the drive's log, `sound:` every 10 s).
 
 ## Where it comes from
 

@@ -13,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <random>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -130,6 +131,9 @@ private:
         int started = 0;
         float quiet = 0; // s it has been silent while playing (a skid stops after a while, not at once)
         float group_gain = 1; // the game's mixer groups it plays through (fmod::Routing)
+        // How it is placed in space: the event's own panner, or (another car's event without one, made for the
+        // player's own car) its engine's; none: the same at any distance and direction.
+        std::optional<fmod::Spatializer> placed;
     };
     double trace_time_ = 0;
     std::shared_ptr<const Clip> clip(Source& source, int sample);

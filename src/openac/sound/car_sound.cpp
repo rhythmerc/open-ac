@@ -95,7 +95,16 @@ std::unique_ptr<CarSound> CarSound::load(const std::string& folder, Mixer& mixer
     for (const Wanted& w : kEvents)
         if (!other || heard_of_others(w.kind, w.when))
             if (const fmod::Event* event = find(car, names, prefix + w.name)) s->add(car, *event, w.name, w.kind, w.emitter, w.when);
-    if (other) { // its events' recordings read now, the rest of the bank let go
+    if (other) {
+        // Its events made for the player's own car (the turbo, the limiter, the shifts, the skids: none placed in
+        // space) are heard from where it is, as its engine is; not everywhere at full volume.
+        std::optional<fmod::Spatializer> engine;
+        for (const Instance& in : s->instances_)
+            if (in.kind == Engine && in.placed) engine = in.placed;
+        if (!engine) engine = fmod::Spatializer{fmod::Spatializer::LinearSquared, 6, 350, 0.3f, 120};
+        for (Instance& in : s->instances_)
+            if (!in.placed) in.placed = engine;
+        // Its events' recordings read now, the rest of the bank let go.
         for (const Instance& in : s->instances_)
             for (const fmod::Instrument& i : in.event->instruments)
                 for (const int sample : i.samples) s->clip(car, sample);
@@ -186,7 +195,7 @@ void CarSound::add(Source& source, const fmod::Event& event, const char* name, K
     for (int wheel = 0; wheel < (emitter == AtWheel ? 4 : 1); ++wheel) {
         Instance in;
         in.name = name, in.source = &source, in.event = &event, in.kind = kind, in.emitter = emitter, in.when = when;
-        in.wheel = emitter == AtWheel ? wheel : -1;
+        in.wheel = emitter == AtWheel ? wheel : -1, in.placed = event.spatializer;
         in.voice.assign(event.placements.size(), 0);
         in.was_in.assign(event.placements.size(), 0);
         in.rate_of.assign(event.placements.size(), 1.0f);
@@ -241,6 +250,7 @@ void CarSound::stop(Instance& in) {
 
 void CarSound::silence() {
     for (Instance& in : instances_) stop(in);
+    ear_seen_ = false, ear_velocity_ = {}; // (where the listener was is old news when it is heard again)
 }
 
 void CarSound::play(Instance& in, const std::vector<float>& values, float gain, float left, float right, float doppler,
@@ -325,10 +335,12 @@ void CarSound::update(const CarSoundState& st, const Listener& ear, double dt) {
                      in.surface.c_str(), in.wheel >= 0 ? std::to_string(in.wheel).c_str() : "", double(g), in.started,
                      double(doppler));
     };
-    // The listener's own speed, for the Doppler shift (eased: a camera's or a head's steps are uneven).
+    // The listener's own speed, for the Doppler shift (eased: a camera's or a head's steps are uneven). A step faster
+    // than any car (the drive reset, the view recentered or moved) is a jump, not a speed.
+    constexpr float kFastest = 120; // m/s
     if (ear_seen_ && dt > 1e-4) {
         const gr::Vec3 v = (ear.position - last_ear_) * float(1 / dt);
-        ear_velocity_ = ear_velocity_ + (v - ear_velocity_) * 0.3f;
+        if (gr::length(v) < kFastest) ear_velocity_ = ear_velocity_ + (v - ear_velocity_) * 0.3f;
     }
     last_ear_ = ear.position, ear_seen_ = true;
     const gr::Vec3 ahead = gr::normalize(st.front_axle - st.rear_axle);
@@ -447,8 +459,8 @@ void CarSound::update(const CarSoundState& st, const Listener& ear, double dt) {
         // Placed in space: the panner's distance rolloff; across the ears by the side it is on, less so the wider
         // it sounds (its least extent, or its size seen from here).
         float left = 1, right = 1;
-        if (e.spatializer) {
-            const fmod::Spatializer& sp = *e.spatializer;
+        if (in.placed) {
+            const fmod::Spatializer& sp = *in.placed;
             gain *= sp.gain(distance);
             const float seen = distance > 1e-3f ? 2 * std::atan2(sp.sound_size / 2, distance) * 180 / kPi : 360;
             const float extent = std::clamp(std::max(sp.min_extent, seen), 0.0f, 360.0f);

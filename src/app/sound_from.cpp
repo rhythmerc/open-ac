@@ -121,6 +121,7 @@ int sound_from(const SoundFromOptions& o) {
     std::array<double, 4> last_travel{};
     bool first = true;
     float peak = 0;
+    gr::Vec3 heading{0, 0, 1};
     for (int f = 0; f < int(seconds * kFps); ++f) {
         const double wall = start + double(f) / kFps;
         while (at + 1 < rows.size() && rows[at + 1].wall <= wall) ++at;
@@ -132,10 +133,22 @@ int sound_from(const SoundFromOptions& o) {
         st.speed_kmh = r.one("SpeedKMH");
         st.limiter_rpm = spec.limiter_rpm;
         travelled += st.speed_kmh / 3.6 / kFps;
-        const gr::Vec3 ahead{0, 0, float(travelled)};
-        st.forward = {0, 0, 1}, st.velocity = {0, 0, float(st.speed_kmh / 3.6)};
-        st.center = ahead, st.front_axle = gr::Vec3{0, spec.front.basey, to_front} + ahead;
-        st.rear_axle = gr::Vec3{0, spec.rear.basey, -to_rear} + ahead;
+        // The car's frame in the world: along the track, or (placed) where the telemetry has it, ahead the way it
+        // moves (its last heading kept when it stands).
+        gr::Vec3 ahead{0, 0, float(travelled)};
+        if (o.placed) {
+            const gr::Vec3 v{float(r.at("Velocity", 0)), float(r.at("Velocity", 1)), float(r.at("Velocity", 2))};
+            if (gr::length(v) > 0.5f) heading = gr::normalize(gr::Vec3{v.x, 0, v.z});
+            ahead = {float(r.at("WorldPosition", 0)), float(r.at("WorldPosition", 1)), float(r.at("WorldPosition", 2))};
+            st.velocity = v;
+        } else {
+            st.velocity = {0, 0, float(st.speed_kmh / 3.6)};
+        }
+        const gr::Vec3 z = o.placed ? heading : gr::Vec3{0, 0, 1}, x = gr::normalize(gr::cross({0, 1, 0}, z));
+        const auto in_car = [&](const gr::Vec3& p) { return ahead + x * p.x + gr::Vec3{0, p.y, 0} + z * p.z; };
+        st.forward = z;
+        st.center = ahead, st.front_axle = in_car({0, spec.front.basey, to_front});
+        st.rear_axle = in_car({0, spec.rear.basey, -to_rear});
         double front = 0, rear = 0;
         for (size_t i = 0; i < 4; ++i) {
             const bool is_front = i < 2;
@@ -143,7 +156,7 @@ int sound_from(const SoundFromOptions& o) {
             sound::WheelSoundState& w = st.wheels[i];
             const double load = r.at("Load", i);
             const double radius = r.at("TyreRadius", i, axle.tyre.radius), omega = r.at("WheelAngularSpeed", i);
-            w.hub = hubs[i] + ahead, w.contact = load > 10;
+            w.hub = in_car(hubs[i]), w.contact = load > 10;
             w.load_share = load / std::max(weight * (is_front ? spec.cg_front : 1 - spec.cg_front) / 2, 1.0);
             w.slip_ratio = r.at("SlipRatio", i), w.slip_angle = r.at("SlipAngle", i);
             w.peak_angle = axle.tyre.friction_limit_angle;
@@ -154,10 +167,11 @@ int sound_from(const SoundFromOptions& o) {
             last_travel[i] = travel;
         }
         st.drivetrain_kmh = std::max(front, rear) * 3.6;
-        st.inside = true;
+        st.inside = !o.placed;
         first = false;
         // The driver's seat: left of the middle (x is the car's left), at the eyes' height; the right ear to the right.
-        const sound::Listener ear{gr::Vec3{0.35f, 0.6f, 0.0f} + ahead, {-1, 0, 0}};
+        const sound::Listener ear = o.placed ? sound::Listener{{o.at[0], o.at[1], o.at[2]}, gr::normalize(gr::Vec3{o.right[0], o.right[1], o.right[2]})}
+                                             : sound::Listener{gr::Vec3{0.35f, 0.6f, 0.0f} + ahead, {-1, 0, 0}};
         sound->update(st, ear, 1.0 / kFps);
         mixer.mix(buffer.data(), block);
         for (float x : buffer) peak = std::max(peak, std::fabs(x)), pcm.push_back(gt3r::s16(std::lround(std::clamp(x, -1.0f, 1.0f) * 32767)));
