@@ -19,6 +19,8 @@ constexpr double kHands = 1000;      // degrees of the steering wheel a second, 
 constexpr double kLift = 1.5;        // m/s²: slowed by, running wide
 constexpr double kGapLeast = 2.5, kGapTime = 0.35; // m, s: kept to the car ahead
 constexpr double kGapBrake = 5;      // m/s²: what it counts on to slow for it
+constexpr double kCloses = 5;        // m/s faster than one it passes: the plan looked at for going in behind it
+constexpr double kNear = 10;         // m: nearer, it is beside it or as good as
 constexpr double kRejoin = 4.5;      // s before one coming is there: it does not go onto the road then (less, the longer it has waited)
 constexpr double kPlan = 0.1;        // s between two plans
 constexpr double kMostSlip = 0.96;   // of the front tires' peak force asked at most
@@ -237,11 +239,18 @@ void Driver::decide(const CarSim& car) {
         double to = o.along - along_;
         if (line_.loop()) to = std::remainder(to, line_.length());
         if (to <= 0) continue;
+        bool ahead = false; // one it passes that the plan takes it in behind
         const double gap = to - (long_ + o.length) / 2, aside = std::fabs(off_ - o.off) - half_ - o.half, vy_line = v * std::sin(off_way);
         if (planned && !o.minded) {
-            // One it passes: only when it would be into it before it is beside it.
+            // One it passes: only when it would be into it before it is beside it, going across as it goes; or, coming up
+            // on it fast, as the plan takes it (back to the line for a bend, where the road narrows).
             const double parts = (off_ > o.off ? 1 : -1) * vy_line, meets = gap / std::max(vx - o.speed, 0.1);
-            if (gap < 0.3 || aside > 0.15 || aside + parts * meets > 0.15) continue;
+            if (gap < 0.3) continue;
+            if (aside > 0.15 || aside + parts * meets > 0.15) {
+                const double meets_at = gap + o.speed * meets, then = planner_.at(along_ + std::min(meets_at, 120.0)).off;
+                if (o.person || gap < kNear || vx < o.speed + kCloses || std::min(std::fabs(then - o.off), std::fabs(then - o.aim)) >= half_ + o.half + 0.2) continue;
+                ahead = true;
+            }
         } else if (gap < -1) continue;
         else if (aside > 0.3) { // beside its way, and there still when it would reach it
             const double reach = vx * std::max(gap, 0.0) / std::max(vx - o.speed, 1.0), then = planned ? planner_.at(along_ + std::min(reach, 120.0)).off : 0;
@@ -265,7 +274,9 @@ void Driver::decide(const CarSim& car) {
             }
         }
         const double most = room > 0 ? std::sqrt(ahead_speed * ahead_speed + 2 * kGapBrake * room) : std::max(0.0, ahead_speed + room);
-        if (most < want_speed) {
+        if (ahead) { // (not held up by it, as by one it follows: others are not to take it to be slow)
+            if (most < want_speed) want_speed = most, push = std::min(push, room > 0.5 && vx > ahead_speed ? -std::min((vx * vx - ahead_speed * ahead_speed) / (2 * room), 9.0) : 0.0);
+        } else if (most < want_speed) {
             want_speed = most, follows_ = true;
             push = std::min(push, room > 0.5 && vx > ahead_speed ? -std::min((vx * vx - ahead_speed * ahead_speed) / (2 * room), 9.0) : 0.0);
             waits = most < 2;

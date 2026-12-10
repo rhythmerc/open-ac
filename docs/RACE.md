@@ -192,6 +192,11 @@ the road plainly goes on past it, the edge is moved out (`sim::RacingLine`, once
   the tires' grip): it goes on past on a side with room. ✔ 96 races on six tracks: 80 hits against 98, the passes the
   same (5,359 and 5,316); as many hard ones (22 cars in hits of 6 m/s and more, against 20).
 - Behind another it keeps 2.5 m and 0.35 s, sooner on the brakes when that one brakes.
+- Coming up on one it passes more than 5 m/s faster, from more than 10 m back, it brakes for it as for one it follows
+  (counting on 5 m/s²) when its plan has it in that one's place where it reaches it: back to the line for a bend where
+  the road narrows, past a queue braking for it. It is not then held up by it as by one followed. ✔ 96 races on six
+  tracks: cars in hits of 6 m/s and more 4 against 22 (Monza's run to its first chicane 0 against 18), all hits 51
+  against 80; 4,305 passes against 5,359, the laps covered in the time the same (3.13 to 3.26 a car, as before).
 - **The player** gets more: 3.2 m and half a second, for they may brake earlier than a driver would (6.5 m when they stand, enough to
   steer round them). It looks at how they move across, and goes down their inside only if it is at their door before the bend.
 - **Off the road**, it stops at the edge until nobody is due there for 4.5 s, less the longer it has waited. One put back gets a place nobody
