@@ -18,6 +18,7 @@
 #include "openac/race/start.h"
 #include "openac/render/sky_visibility.h"
 #include "openac/sim/car_spec.h"
+#include "openac/stream/track_pack.h"
 
 #include "base/file.h"
 #include "render/gpu_context.h"
@@ -26,6 +27,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cctype>
 #include <cmath>
@@ -353,6 +355,36 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
     return l;
 }
 
+// A cell of a track's pack (docs/STREAMING.md), placed at its model's `position`: its pieces drawn as the model's own
+// meshes are, each measuring its draw distances from the middle of the mesh it was cut from, and its physical pieces.
+std::unique_ptr<Drive::Loaded> load_cell(const stream::TrackPack& pack, size_t cell, std::array<float, 3> position,
+                                         const std::vector<sim::Surface>& surfaces, int max_picture) {
+    auto l = std::make_unique<Drive::Loaded>();
+    const stream::TrackPack::Cell& c = pack.cells()[cell];
+    l->name = pack.sources()[c.source].file + (c.whole ? " (whole)" : " cell " + std::to_string(c.x) + "," + std::to_string(c.z));
+    l->position = position;
+    try {
+        const stream::TrackPack::CellModel cm = pack.read_cell(cell, true);
+        ac::Kn5ModelOptions opt;
+        opt.max_picture = max_picture;
+        l->model = ac::kn5_model(cm.model, opt, l->notes, &l->surfaces);
+        for (size_t i = 0; i < l->model.meshes.size() && i < l->surfaces.size(); ++i)
+            if (const int node = l->model.meshes[i].node; node >= 0 && size_t(node) < cm.middles.size()) {
+                render::MeshSurface& s = l->surfaces[i];
+                s.lod_from = true;
+                for (size_t k = 0; k < 3; ++k) s.lod_middle[k] = cm.middles[size_t(node)][k];
+            }
+        if (c.physical > 0) {
+            l->collision = std::make_unique<sim::TrackCollision>(surfaces);
+            std::vector<std::string> unnamed;
+            l->collision->add_model(cm.model, {position[0], position[1], position[2]}, unnamed);
+        }
+    } catch (const std::exception& e) {
+        l->error = e.what();
+    }
+    return l;
+}
+
 } // namespace
 
 Drive::~Drive() { release_gpu(); }
@@ -560,14 +592,25 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     // The surfaces: the game's own (system/data/surfaces.ini), then the track's.
     std::vector<sim::Surface> surfaces;
     std::vector<std::future<std::unique_ptr<Loaded>>> jobs;
+    std::unique_ptr<stream::TrackPack> pack;
     if (layout) {
         for (const std::string& f : {game_folder(opt.game, opt.track) + "/system/data/surfaces.ini", layout->data_dir() + "/surfaces.ini"})
             if (const auto text = gt3r::read_host_file(f)) sim::read_surfaces(std::string(text->begin(), text->end()), surfaces);
         std::printf("%zu surfaces\n", surfaces.size());
-        for (const ac::TrackLayout::Model& m : layout->models)
-            jobs.push_back(std::async(std::launch::async, load_kn5, layout->root + "/" + m.file, m.position,
-                                      static_cast<const std::map<std::string, gt3r::Bytes>*>(nullptr), &surfaces, false, opt.max_picture,
-                                      CarGauges{}));
+        if (!opt.pack.empty()) {
+            std::string why;
+            pack = stream::TrackPack::open(opt.pack, &why);
+            if (!pack) std::fprintf(stderr, "%s: the track's models instead\n", why.c_str());
+            else if (!pack->fresh(layout->root)) {
+                std::fprintf(stderr, "%s was built from other models: the track's models instead\n", opt.pack.c_str());
+                pack.reset();
+            }
+        }
+        if (!pack)
+            for (const ac::TrackLayout::Model& m : layout->models)
+                jobs.push_back(std::async(std::launch::async, load_kn5, layout->root + "/" + m.file, m.position,
+                                          static_cast<const std::map<std::string, gt3r::Bytes>*>(nullptr), &surfaces, false, opt.max_picture,
+                                          CarGauges{}));
     }
     std::future<std::unique_ptr<OtherCars>> others_job;
     if (layout && !opt.opponents.empty()) {
@@ -626,6 +669,32 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
                              static_cast<const std::vector<sim::Surface>*>(nullptr), true, opt.max_picture, std::move(gauges));
     }
     for (auto& j : jobs) d->track_.push_back(j.get());
+    if (pack) {
+        // Held whole: every cell of the layout's models, read on as many threads as the processor has.
+        std::vector<std::pair<size_t, std::array<float, 3>>> wanted;
+        auto places = std::make_unique<Loaded>();
+        places->name = "places";
+        for (const ac::TrackLayout::Model& m : layout->models) {
+            const int source = pack->source_of(m.file);
+            if (source < 0) continue;
+            for (size_t c = 0; c < pack->cells().size(); ++c)
+                if (pack->cells()[c].source == gt3r::u32(source)) wanted.push_back({c, m.position});
+            for (const stream::TrackPack::Place& p : pack->places())
+                if (p.source == gt3r::u32(source)) places->places.push_back(p.place);
+        }
+        std::vector<std::unique_ptr<Loaded>> cells(wanted.size());
+        std::atomic<size_t> next{0};
+        std::vector<std::thread> threads(std::max(1u, std::thread::hardware_concurrency()));
+        for (std::thread& t : threads)
+            t = std::thread([&] {
+                for (size_t i; (i = next++) < wanted.size();)
+                    cells[i] = load_cell(*pack, wanted[i].first, wanted[i].second, surfaces, opt.max_picture);
+            });
+        for (std::thread& t : threads) t.join();
+        std::printf("pack %s: %zu cells\n", opt.pack.c_str(), cells.size());
+        d->track_.push_back(std::move(places));
+        for (auto& c : cells) d->track_.push_back(std::move(c));
+    }
     if (car_job) d->car_ = car_job->get();
     if (d->car_) {
         // The sky the car's body, cabin and parts (at rest) see past the car itself.

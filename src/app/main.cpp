@@ -17,6 +17,10 @@
 //   open-ac --headset-files [--send-car <folder> | --send-track <folder> | --send-base <install folder>]
 //                                                        what is on a Quest on the cable, and one item sent to it
 //                                                        (headset_files.h)
+//   open-ac --import-track <track folder> [--cell <m>] [--pack <out.pack>]
+//                                                        the track's pack (docs/STREAMING.md) built, and what is in it
+//   --from-pack | --pack <file.pack>                     (a drive) the track read from its pack (the app's cache's, or
+//                                                        that file) instead of its models
 //   open-ac <model.kn5 | car folder>                     the model, turning; drag to orbit, wheel to zoom
 //   open-ac <car folder> --unpack <out folder>           the car's data.acd unpacked into a folder
 //   open-ac <model.kn5 | car folder> --nodes             the model's node tree, printed
@@ -124,6 +128,7 @@
 #include "openac/formats/ac/track.h"
 #include "openac/formats/fmod/bank.h"
 #include "openac/formats/fmod/events.h"
+#include "openac/stream/track_pack.h"
 #include "openac/sim/car_spec.h"
 #include "openac/sound/car_sound.h"
 
@@ -188,6 +193,59 @@ std::string model_in(const std::string& folder) {
     for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(folder))
         if (!e.dir && ends_with(e.name, ".kn5")) return folder + "/" + e.name;
     return {};
+}
+
+// --import-track: the track's pack built (into the app's cache, or `out`), then its numbers.
+int import_track(const std::string& root, float cell, std::string out) {
+    if (out.empty()) out = openac::stream::track_pack_path(root);
+    if (out.empty()) {
+        std::fprintf(stderr, "no folder for the pack: give --pack <file>\n");
+        return 1;
+    }
+    openac::stream::PackBuilt b;
+    try {
+        openac::stream::PackOptions opt;
+        opt.cell = cell;
+        int shown = -1;
+        b = openac::stream::build_track_pack(root, out, opt, [&](gt3r::u64 done, gt3r::u64 of) {
+            const int pc = of ? int(100 * done / of) : 100;
+            if (pc / 10 != shown / 10) std::printf("  %d%%\n", pc), std::fflush(stdout), shown = pc;
+        });
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "%s\n", e.what());
+        return 1;
+    }
+    for (const std::string& n : b.notes) std::printf("note: %s\n", n.c_str());
+    std::printf("%s: %.0f MB in %.1f s\n", out.c_str(), double(b.bytes) / 1e6, b.seconds);
+    std::printf("%zu models; %zu pictures (%.0f MB; %zu more found again), %zu materials\n", b.sources, b.pictures,
+                double(b.picture_bytes) / 1e6, b.pictures_shared, b.materials);
+    std::printf("%zu meshes cut, %zu whole, %zu left out; %zu pieces in %zu cells; %.2fM triangles (%.2fM physical)\n", b.meshes,
+                b.whole, b.left_out, b.pieces, b.cells, double(b.triangles) / 1e6, double(b.physical_triangles) / 1e6);
+    const auto pack = openac::stream::TrackPack::open(out);
+    if (!pack) return 1;
+    // The cells: how much each holds, and the whole ones.
+    std::vector<gt3r::u64> bytes, tris, pieces;
+    gt3r::u64 whole_bytes = 0, whole_tris = 0;
+    float reach = 0;
+    for (const auto& c : pack->cells()) {
+        if (c.whole) {
+            whole_bytes += c.size, whole_tris += c.triangles;
+            continue;
+        }
+        bytes.push_back(c.size), tris.push_back(c.triangles), pieces.push_back(c.pieces), reach = std::max(reach, c.reach);
+    }
+    auto at = [](std::vector<gt3r::u64> v, double q) {
+        if (v.empty()) return gt3r::u64(0);
+        std::sort(v.begin(), v.end());
+        return v[std::min(v.size() - 1, size_t(q * double(v.size())))];
+    };
+    std::printf("cells of %.0f m: %zu; triangles median %llu, 90%% %llu, most %llu; pieces median %llu, most %llu; "
+                "MB median %.2f, most %.1f; farthest reach %.0f m\n",
+                pack->cell_size(), tris.size(), (unsigned long long)at(tris, 0.5), (unsigned long long)at(tris, 0.9),
+                (unsigned long long)at(tris, 1), (unsigned long long)at(pieces, 0.5), (unsigned long long)at(pieces, 1),
+                double(at(bytes, 0.5)) / 1e6, double(at(bytes, 1)) / 1e6, double(reach));
+    std::printf("whole: %.2fM triangles, %.0f MB\n", double(whole_tris) / 1e6, double(whole_bytes) / 1e6);
+    return 0;
 }
 
 int unpack(const std::string& folder, const std::string& out) {
@@ -416,6 +474,9 @@ int main(int argc, char** argv) {
 #endif
     if (argc > 1 && std::string(argv[1]) == "--headset-files") return openac::app::headset_files(argc, argv);
     std::string path, shot, unpack_to, menu_shot_out, pause_shot_out, laps;
+    std::string import_from, import_pack;
+    float import_cell = 256;
+    bool from_pack = false;
     int shot_frame = 60;
     bool xr = false, nodes = false, to_launcher = false, sized = false;
     openac::app::LauncherOptions launcher;
@@ -573,6 +634,10 @@ int main(int argc, char** argv) {
         else if (a == "--shot-frame" && i + 1 < argc) shot_frame = std::atoi(argv[++i]);
         else if (a == "--shot-motion" && i + 1 < argc) scene.shot_motion = argv[++i];
         else if (a == "--unpack" && i + 1 < argc) unpack_to = argv[++i];
+        else if (a == "--import-track" && i + 1 < argc) import_from = argv[++i];
+        else if (a == "--cell" && i + 1 < argc) import_cell = float(std::atof(argv[++i]));
+        else if (a == "--pack" && i + 1 < argc) import_pack = scene.pack = argv[++i];
+        else if (a == "--from-pack") from_pack = true;
         else if (a == "--nodes") nodes = true;
         else if (a == "--bank" && i + 1 < argc) bank_path = argv[++i];
         else if (a == "--bank-values" && i + 1 < argc) bank_values = argv[++i];
@@ -622,6 +687,8 @@ int main(int argc, char** argv) {
         }
         return openac::app::drive_check(check) == 0 ? 0 : 1;
     }
+    if (!import_from.empty()) return import_track(import_from, import_cell, import_pack);
+    if (from_pack && scene.pack.empty() && !scene.track.empty()) scene.pack = openac::stream::track_pack_path(scene.track);
     if (!pause_shot_out.empty()) return openac::app::pause_shot(pause_shot_out, launcher.screen, launcher.headset, scene.width, scene.height);
     // Nothing to open: the launcher.
     const bool nothing = path.empty() && scene.track.empty() && scene.car.empty() && bank_path.empty() && from.telemetry.empty() && sweep_car.empty();
@@ -635,7 +702,7 @@ int main(int argc, char** argv) {
         scene.shot_frame = shot_frame;
         if (!scene.car.empty() || !path.empty()) scene.car = scene.car.empty() ? path : scene.car;
         openac::app::DriveOptions d;
-        d.track = scene.track, d.layout = scene.layout, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
+        d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
         d.weather = scene.weather, d.sun_angle = scene.sun_angle, d.linear_lighting = scene.linear_lighting;
         d.cloud_seed = scene.cloud_seed, d.game = scene.game;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;

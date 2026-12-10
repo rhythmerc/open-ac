@@ -132,7 +132,9 @@ Kn5 Kn5::parse(ByteSpan file, bool pictures) {
         Texture tx;
         r.u32_(); // in use
         tx.name = r.str();
-        const ByteSpan data = r.take(r.u32_());
+        tx.size = r.u32_();
+        tx.offset = r.at();
+        const ByteSpan data = r.take(tx.size);
         if (pictures) tx.data.assign(data.begin(), data.end());
         out.textures.push_back(std::move(tx));
     }
@@ -170,6 +172,11 @@ Kn5 Kn5::parse(ByteSpan file, bool pictures) {
     }
     read_node(r, out, -1, 0);
     return out;
+}
+
+void Kn5::parse_nodes(ByteSpan data, Kn5& into, int parent) {
+    Reader r(data);
+    read_node(r, into, parent, 0);
 }
 
 std::array<float, 16> Kn5::world(int node) const {

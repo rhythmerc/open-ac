@@ -39,6 +39,13 @@ namespace gr = gt3r::render;
 
 namespace {
 
+// Where a mesh's draw distances are measured from, in the world: its box's middle, or the middle of the mesh a piece
+// was cut from (MeshSurface::lod_from).
+gr::Vec3 lod_point(const gr::Mat4& world, const gr::GpuModel::MeshInfo& mesh, const MeshSurface* s) {
+    if (s && s->lod_from) return world.transform_point({s->lod_middle[0], s->lod_middle[1], s->lod_middle[2]});
+    return world.transform_point(mesh.center);
+}
+
 struct VertexUniforms {
     float view_proj[2][16];
     float model[16];
@@ -972,7 +979,7 @@ void ForwardRenderer::draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::ve
                 const gr::Vec3 c = world.transform_point(mesh.center);
                 const float x = std::fabs(gr::dot(c, b.right) - b.cx), y = std::fabs(gr::dot(c, b.up) - b.cy), z = b.top - gr::dot(c, b.l);
                 // A mesh drawn only at some distances: cast while the eyes, anywhere in the map's square, may see it.
-                const float far = gr::length(c - eye);
+                const float far = gr::length(lod_point(world, mesh, surface) - eye);
                 const bool in_range = !surface || surface->lod_out <= 0 ||
                                       (far + b.half >= surface->lod_in && far - b.half < surface->lod_out);
                 if (!in_range || x > b.half + mesh.radius || y > b.half + mesh.radius || z < -mesh.radius || z > b.range + mesh.radius) {
@@ -1018,7 +1025,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
             const gr::Mat4 world = item.placement * mesh.transform;
             const gr::Vec3 c = world.transform_point(mesh.center);
             const MeshSurface* surface = surface_of(item, &mesh);
-            if (surface && !surface->drawn_at(gr::length(c - centre))) {
+            if (surface && !surface->drawn_at(gr::length(lod_point(world, mesh, surface) - centre))) {
                 if (stats) ++stats->culled;
                 continue;
             }
@@ -1129,7 +1136,7 @@ void ForwardRenderer::draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vect
                 const gr::Vec3 at = world.transform_point(mesh.center);
                 const float far = gr::length(at - c);
                 const MeshSurface* surface = surface_of(item, &mesh);
-                if ((surface && !surface->drawn_at(far)) || mesh.radius < least * far || planes.sphere_outside(at, mesh.radius)) continue;
+                if ((surface && !surface->drawn_at(gr::length(lod_point(world, mesh, surface) - c))) || mesh.radius < least * far || planes.sphere_outside(at, mesh.radius)) continue;
                 bool has[2] = {};
                 for (const gt3r::scene::Primitive& p : mesh.primitives)
                     if (!(p.flags & gt3r::scene::kAlphaBlend)) has[(p.flags & gt3r::scene::kAlphaTest) ? 1 : 0] = true;
@@ -1321,7 +1328,8 @@ void ForwardRenderer::draw_mirror_picture(SDL_GPUCommandBuffer* cmd, MirrorTarge
             const gr::Mat4 world = item.placement * mesh.transform;
             const gr::Vec3 at = world.transform_point(mesh.center);
             const float distance = gr::length(at - eye);
-            if ((surface && !surface->drawn_at(surface->ground ? distance : distance * kFarther)) ||
+            const float lod = surface ? gr::length(lod_point(world, mesh, surface) - eye) : 0;
+            if ((surface && !surface->drawn_at(surface->ground ? lod : lod * kFarther)) ||
                 mesh.radius < least * distance || distance - mesh.radius > far)
                 continue;
             if (planes[0].sphere_outside(at, mesh.radius) && planes[1].sphere_outside(at, mesh.radius)) continue;
@@ -1617,7 +1625,7 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                     any = any || cut_out(p) == (cutout != 0);
                 if (!any) continue;
                 const gr::Vec3 c = world.transform_point(mesh.center);
-                if (const MeshSurface* surface = surface_of(item, &mesh); surface && !surface->drawn_at(gr::length(c - centre))) continue;
+                if (const MeshSurface* surface = surface_of(item, &mesh); surface && !surface->drawn_at(gr::length(lod_point(world, mesh, surface) - centre))) continue;
                 if (planes[0].sphere_outside(c, mesh.radius) && planes[1].sphere_outside(c, mesh.radius)) continue;
                 const gr::Mat4 before = was * mesh.transform;
                 for (int k = 0; k < 16; ++k) vu.model[k] = world.m[size_t(k)], vu.last_model[k] = before.m[size_t(k)];

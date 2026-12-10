@@ -52,6 +52,9 @@ namespace openac::app {
 struct DriveOptions {
     std::string track;  // a track's folder (content/tracks/<name>)
     std::string layout; // its layout (empty: the first)
+    // The track's pack (docs/STREAMING.md) to read it from instead of its models; empty: its models. One built from other
+    // models than the track's now is not read.
+    std::string pack;
     std::string car;    // a car's folder (content/cars/<name>); empty: none
     std::string skin;   // its skin (skins/<name>); empty: the first by name
     // The install whose own files the drive reads (openac/base/game_folder.h); empty: the one the car is in.

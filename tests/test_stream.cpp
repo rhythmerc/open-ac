@@ -1,0 +1,211 @@
+// Track packs (docs/STREAMING.md): a track's models cut into squares of the ground and read back.
+
+#include "test_framework.h"
+
+#include "openac/formats/ac/kn5.h"
+#include "openac/formats/ac/kn5_write.h"
+#include "openac/stream/track_pack.h"
+
+#include <cmath>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+
+namespace ac = openac::ac;
+namespace stream = openac::stream;
+using gt3r::Bytes;
+
+namespace {
+
+// A 4x4 DXT1 picture of one 5:6:5 color.
+Bytes dxt1(gt3r::u16 color) {
+    Bytes b(128 + 8, 0);
+    auto put32 = [&](size_t at, gt3r::u32 v) {
+        for (int k = 0; k < 4; ++k) b[at + size_t(k)] = gt3r::u8(v >> (8 * k));
+    };
+    std::memcpy(b.data(), "DDS ", 4);
+    put32(4, 124), put32(8, 0x1007), put32(12, 4), put32(16, 4), put32(76, 32), put32(80, 4);
+    std::memcpy(b.data() + 84, "DXT1", 4);
+    b[128] = gt3r::u8(color), b[129] = gt3r::u8(color >> 8);
+    return b;
+}
+
+ac::Kn5::Node transform(const std::string& name, int parent, float x, float y, float z, float sx = 1) {
+    ac::Kn5::Node n;
+    n.name = name, n.parent = parent;
+    n.matrix = {sx, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1};
+    return n;
+}
+
+// A strip of road along x from x0 to x1 (in its node's frame), from z 1 to 5, a quad every `step` metres.
+ac::Kn5::Node strip(const std::string& name, int parent, float x0, float x1, float step, gt3r::u32 material, float lod_out) {
+    ac::Kn5::Node n;
+    n.kind = ac::Kn5::Node::Mesh, n.name = name, n.parent = parent, n.material = material, n.lod_out = lod_out;
+    for (float x = x0; x < x1 - 1e-3f; x += step) {
+        const gt3r::u16 v = gt3r::u16(n.vertices.size());
+        for (const auto& [px, pz] : {std::pair{x, 1.0f}, {x, 5.0f}, {x + step, 1.0f}, {x + step, 5.0f}}) {
+            ac::Kn5::Vertex vx{};
+            vx.pos[0] = px, vx.pos[2] = pz, vx.normal[1] = 1;
+            n.vertices.push_back(vx);
+        }
+        for (gt3r::u16 i : {0, 1, 2, 2, 1, 3}) n.indices.push_back(gt3r::u16(v + i));
+    }
+    return n;
+}
+
+ac::Kn5::Material material(const std::string& name, const std::string& picture) {
+    ac::Kn5::Material m;
+    m.name = name, m.shader = "ksPerPixel";
+    m.values["ksDiffuse"] = {0.4f, 0, 0, 0};
+    m.values["ksEmissive"] = {0, 1, 2, 3};
+    if (!picture.empty()) m.textures["txDiffuse"] = picture;
+    return m;
+}
+
+void write(const std::filesystem::path& p, const Bytes& b) {
+    std::ofstream(p, std::ios::binary).write(reinterpret_cast<const char*>(b.data()), std::streamsize(b.size()));
+}
+
+// A track of two models: `road.kn5`, a road 100 m long under a node moved 1000 m along x (its pieces cut every 10 m
+// square), a mirrored copy of a short piece, a physical mesh and the grid's first place; `sky.kn5`, a backdrop drawn at
+// any distance (kept whole), with the same picture as the road's under another name and another picture under the
+// road's picture's name.
+std::filesystem::path small_track(const std::string& name) {
+    const std::filesystem::path root = gt3r::test::temp_dir(name) / "tracks" / "strip";
+    std::filesystem::create_directories(root / "data");
+    ac::Kn5 road;
+    road.textures.push_back({"Asphalt.dds", dxt1(0x1234)});
+    road.materials = {material("asphalt", "asphalt.dds"), material("phys", "")};
+    road.nodes.push_back(transform("root", -1, 0, 0, 0));
+    road.nodes.push_back(transform("moved", 0, 1000, 0, 0));
+    road.nodes.push_back(strip("road", 1, 0, 100, 5, 0, 500)); // node 2
+    road.nodes.push_back(transform("mirrored", 0, 0, 0, 0, -1));
+    road.nodes.push_back(strip("mirror_bit", 3, 0, 5, 5, 0, 500));
+    ac::Kn5::Node phys = strip("1ROAD", 1, 0, 20, 20, 1, 0);
+    phys.visible = false;
+    road.nodes.push_back(phys);
+    road.nodes.push_back(transform("AC_START_0", 0, 1005, 0, 0));
+    road.nodes.push_back(strip("marker", 6, 0, 1, 1, 0, 0)); // a place's marker: left out
+    ac::Kn5 sky;
+    sky.textures.push_back({"other.dds", dxt1(0x1234)});  // the road's picture again
+    sky.textures.push_back({"asphalt.dds", dxt1(0x00ff)}); // another under the same name
+    sky.materials = {material("backdrop", "other.dds"), material("dark", "asphalt.dds")};
+    sky.nodes.push_back(transform("root", -1, 0, 0, 0));
+    sky.nodes.push_back(strip("backdrop", 0, -5000, 5000, 5000, 0, 0));
+    sky.nodes.push_back(strip("dark", 0, 0, 5, 5, 1, 0));
+    write(root / "road.kn5", ac::write_kn5(road));
+    write(root / "sky.kn5", ac::write_kn5(sky));
+    std::ofstream(root / "models.ini") << "[MODEL_0]\nFILE=road.kn5\nPOSITION=0,0,0\n[MODEL_1]\nFILE=sky.kn5\nPOSITION=0,0,0\n";
+    return root;
+}
+
+} // namespace
+
+TEST(kn5_written_reads_back) {
+    ac::Kn5 m;
+    m.textures.push_back({"a.dds", dxt1(0x1234)});
+    m.materials = {material("one", "a.dds")};
+    m.nodes.push_back(transform("root", -1, 0, 0, 0));
+    m.nodes.push_back(transform("moved", 0, 3, 4, 5));
+    m.nodes.push_back(strip("road", 1, 0, 10, 5, 0, 300));
+    m.nodes.push_back(strip("other", 0, 0, 5, 5, 0, 0));
+    const ac::Kn5 r = ac::Kn5::parse(ac::write_kn5(m));
+    CHECK(r.textures.size() == 1 && r.textures[0].name == "a.dds" && r.textures[0].data == m.textures[0].data);
+    CHECK(r.materials.size() == 1 && r.materials[0].values == m.materials[0].values && r.materials[0].textures == m.materials[0].textures);
+    CHECK(r.nodes.size() == 4);
+    CHECK(r.nodes[2].parent == 1 && r.nodes[3].parent == 0 && r.nodes[1].matrix == m.nodes[1].matrix);
+    CHECK(r.nodes[2].indices == m.nodes[2].indices && r.nodes[2].vertices.size() == 8 && r.nodes[2].lod_out == 300);
+    CHECK(r.world(2)[12] == 3);
+}
+
+TEST(track_pack_cuts_and_reads_back) {
+    const std::filesystem::path root = small_track("pack-cut");
+    const std::string path = (root.parent_path() / "strip.pack").string();
+    stream::PackOptions opt;
+    opt.cell = 10;
+    const stream::PackBuilt b = stream::build_track_pack(root.string(), path, opt);
+    CHECK(b.sources == 2);
+    CHECK(b.pictures == 2 && b.pictures_shared == 1); // the road's picture stored once
+    CHECK(b.meshes == 3 && b.whole == 2);             // road, mirror bit, 1ROAD cut; the sky's two whole
+    CHECK(b.left_out == 1);                           // the place's marker
+    CHECK(b.triangles == 40 + 2 + 2 + 4 + 2);
+    const auto pack = stream::TrackPack::open(path);
+    CHECK(pack != nullptr);
+    if (!pack) return;
+    CHECK(pack->fresh(root.string()));
+    CHECK(pack->cell_size() == 10);
+    CHECK(pack->places().size() == 1 && pack->places()[0].place.name == "AC_START_0" && pack->places()[0].place.position()[0] == 1005);
+    // The road: x 1000 .. 1100, a cell every 10 m, two quads each (the 1ROAD's 20 m quad in the cell of its middle).
+    int road_cells = 0, whole = 0;
+    gt3r::u64 tris = 0;
+    for (size_t i = 0; i < pack->cells().size(); ++i) {
+        const auto& c = pack->cells()[i];
+        tris += c.triangles;
+        if (c.whole) {
+            ++whole;
+            CHECK(pack->sources()[c.source].file == "sky.kn5" && c.pieces == 2);
+            continue;
+        }
+        if (c.x >= 100) {
+            ++road_cells;
+            CHECK(c.reach == 500);
+        }
+    }
+    CHECK(road_cells == 10 && whole == 1 && tris == b.triangles);
+    // A cell read: its pieces in the model's frame, the middle of the whole road, its own materials and pictures.
+    for (size_t i = 0; i < pack->cells().size(); ++i) {
+        const auto& c = pack->cells()[i];
+        if (c.whole || c.x != 104) continue;
+        const stream::TrackPack::CellModel m = pack->read_cell(i, true);
+        CHECK(m.model.nodes.size() == 2 && m.model.nodes[1].name == "road" && m.model.nodes[1].parent == 0);
+        CHECK(m.model.nodes[1].indices.size() == 12 && m.model.nodes[1].vertices.size() == 8); // (two quads of their own)
+        CHECK(c.lo[0] == 1040 && c.hi[0] == 1050);
+        for (const auto& v : m.model.nodes[1].vertices) CHECK(v.pos[0] >= 1040 && v.pos[0] <= 1050);
+        CHECK(std::fabs(m.middles[1][0] - 1050) < 1e-3f);
+        CHECK(m.model.materials.size() == 1 && m.model.materials[0].name == "asphalt");
+        CHECK(m.model.materials[0].values.at("ksEmissive") == (std::array<float, 4>{0, 1, 2, 3}));
+        CHECK(m.model.textures.size() == 1 && m.model.textures[0].data == dxt1(0x1234));
+    }
+    // The sky's two pictures named apart: the dark one is not the road's.
+    for (size_t i = 0; i < pack->cells().size(); ++i) {
+        if (!pack->cells()[i].whole) continue;
+        const stream::TrackPack::CellModel m = pack->read_cell(i, true);
+        for (const auto& mt : m.model.materials)
+            if (mt.name == "dark") CHECK(mt.textures.at("txDiffuse") == "asphalt.dds~1");
+        for (const auto& t : m.model.textures)
+            if (t.name == "asphalt.dds~1") CHECK(t.data == dxt1(0x00ff));
+    }
+    // The mirrored bit: at -x, its triangles turned back to face up as drawn.
+    for (size_t i = 0; i < pack->cells().size(); ++i) {
+        const auto& c = pack->cells()[i];
+        if (c.whole || c.x != -1) continue;
+        const stream::TrackPack::CellModel m = pack->read_cell(i, false);
+        CHECK(m.model.nodes.size() == 2 && m.model.textures.size() == 1 && m.model.textures[0].data.empty());
+        const auto& n = m.model.nodes[1];
+        const float* a = n.vertices[n.indices[0]].pos;
+        const float* bb = n.vertices[n.indices[1]].pos;
+        const float* cc = n.vertices[n.indices[2]].pos;
+        const float e1[3] = {bb[0] - a[0], bb[1] - a[1], bb[2] - a[2]}, e2[3] = {cc[0] - a[0], cc[1] - a[1], cc[2] - a[2]};
+        const float up = e1[2] * e2[0] - e1[0] * e2[2]; // the face's normal, its y
+        const ac::Kn5::Node& orig = strip("x", 0, 0, 5, 5, 0, 0);
+        const float* oa = orig.vertices[orig.indices[0]].pos;
+        const float* ob = orig.vertices[orig.indices[1]].pos;
+        const float* oc = orig.vertices[orig.indices[2]].pos;
+        const float o1[3] = {ob[0] - oa[0], 0, ob[2] - oa[2]}, o2[3] = {oc[0] - oa[0], 0, oc[2] - oa[2]};
+        CHECK((up > 0) == (o1[2] * o2[0] - o1[0] * o2[2] > 0));
+        CHECK(n.vertices[0].pos[0] <= 0);
+    }
+    // Changed models: not fresh.
+    {
+        std::ofstream(root / "sky.kn5", std::ios::app) << "x";
+        CHECK(!pack->fresh(root.string()));
+    }
+}
+
+TEST(track_pack_refuses_other_files) {
+    const std::filesystem::path dir = gt3r::test::temp_dir("pack-refuse");
+    write(dir / "junk.pack", Bytes(64, 7));
+    std::string why;
+    CHECK(stream::TrackPack::open((dir / "junk.pack").string(), &why) == nullptr && !why.empty());
+    CHECK(stream::TrackPack::open((dir / "none.pack").string(), &why) == nullptr);
+}

@@ -19,6 +19,7 @@ namespace openac::app {
 struct SceneOptions {
     std::string track;  // a track's folder (content/tracks/<name>)
     std::string layout; // its layout (empty: the first)
+    std::string pack;   // DriveOptions::pack
     std::string car;    // a car's folder (content/cars/<name>); empty: none
     std::string skin;   // its skin (skins/<name>); empty: the first by name
     std::string game;   // DriveOptions::game

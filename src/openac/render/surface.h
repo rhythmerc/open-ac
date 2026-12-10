@@ -12,6 +12,10 @@ struct MeshSurface {
     // Drawn only from `lod_in` to `lod_out` metres away (the mesh's centre from the eyes); lod_out 0: at any distance.
     float lod_in = 0, lod_out = 0;
     bool drawn_at(float distance) const { return lod_out <= 0 || (distance >= lod_in && distance < lod_out); }
+    // Where those distances are measured from, in the mesh's own frame, when not its box's middle: a piece cut from a
+    // larger mesh measures from the whole mesh's middle (docs/STREAMING.md).
+    bool lod_from = false;
+    float lod_middle[3] = {};
     // The ground: a track's mesh lying on its physical ground (any surface of surfaces.ini but walls: the road, kerbs,
     // grass, sand ...) or facing mostly up (terrain with none). The mirrors keep its own draw distances.
     bool ground = false;

@@ -1,0 +1,120 @@
+#pragma once
+// A track's pack (docs/STREAMING.md "The pack"): all of its models' meshes cut into squares of the ground, read a square
+// at a time. Built once from the track's models, kept in the app's cache.
+
+#include "openac/formats/ac/kn5.h"
+#include "openac/formats/ac/track.h"
+
+#include <array>
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace openac::stream {
+
+struct PackOptions {
+    float cell = 256; // m: the side of the squares the meshes are cut into
+};
+
+// What a build did.
+struct PackBuilt {
+    size_t sources = 0;
+    size_t pictures = 0, pictures_shared = 0; // stored, and those found again in another model (stored once)
+    u64 picture_bytes = 0;                    // stored
+    size_t materials = 0;
+    size_t meshes = 0, whole = 0, left_out = 0; // meshes cut, kept whole, neither drawn nor physical
+    size_t cells = 0, pieces = 0;
+    u64 triangles = 0, physical_triangles = 0;
+    u64 bytes = 0; // the pack's size
+    double seconds = 0;
+    std::vector<std::string> notes;
+};
+
+// The model files of every layout of the track at `root` (as models*.ini name them), each once, in the order found.
+std::vector<std::string> track_model_files(const std::string& root);
+
+// Builds the pack of the track at `root` (every layout's models) into `path` (written beside it and then put in its
+// place). `progress` gets the bytes of models read so far and in all. Throws std::runtime_error (FormatError for a model
+// that cannot be read).
+PackBuilt build_track_pack(const std::string& root, const std::string& path, const PackOptions& opt = {},
+                           const std::function<void(u64 done, u64 of)>& progress = {});
+
+// Where the pack of the track at `root` is kept: <user data>/cache/tracks/<its folder's name>.pack; "" without a user
+// data folder.
+std::string track_pack_path(const std::string& root);
+
+class TrackPack {
+public:
+    static constexpr u32 kVersion = 1;
+
+    struct Source {
+        std::string file; // in the track's folder
+        u64 size = 0;
+        u64 print = 0; // a hash of its first and last 64 KiB
+    };
+    struct Picture {
+        std::string name; // the pack's own (the model's, lower case; another model's picture of the same name: "name~n")
+        u64 offset = 0, size = 0;
+    };
+    struct Place {
+        u32 source = 0;
+        ac::TrackPlace place; // in its model's frame
+    };
+    // The pieces of one model in one square of the ground (x*cell .. (x+1)*cell, likewise z, in the model's frame), or
+    // its meshes kept whole (drawn at any distance, skinned): those are always loaded.
+    struct Cell {
+        u32 source = 0;
+        bool whole = false;
+        int x = 0, z = 0;
+        std::array<float, 3> lo{}, hi{}; // its pieces' box, in the model's frame
+        float reach = 0;                 // the farthest of its drawn pieces' draw distances (lod_out)
+        u32 pieces = 0, physical = 0;    // pieces, and of them physical
+        u32 triangles = 0;
+        u64 offset = 0, size = 0;
+    };
+    // A cell read: a model of its own whose root holds the pieces, each a mesh in the source model's frame (its node's
+    // transforms applied), with only the materials they use; its pictures named, their data read when asked.
+    struct CellModel {
+        ac::Kn5 model;
+        // Per node of `model` (the root's too): the middle of the box of the whole mesh the piece was cut from, in the
+        // model's frame; what its draw distance is measured from.
+        std::vector<std::array<float, 3>> middles;
+        std::vector<u32> pictures; // the pack's pictures, in the order of model.textures
+    };
+
+    // Null (and `why`) when the file is not a pack of this version.
+    static std::unique_ptr<TrackPack> open(const std::string& path, std::string* why = nullptr);
+
+    // Built from the track's models as they are now (each the same size and print; the same files).
+    bool fresh(const std::string& root) const;
+
+    float cell_size() const { return cell_; }
+    const std::vector<Source>& sources() const { return sources_; }
+    const std::vector<Picture>& pictures() const { return pictures_; }
+    const std::vector<ac::Kn5::Material>& materials() const { return materials_; }
+    const std::vector<Place>& places() const { return places_; }
+    const std::vector<Cell>& cells() const { return cells_; }
+    int source_of(const std::string& file) const; // -1: none
+
+    // Safe from several threads at once. Throws on a read error.
+    CellModel read_cell(size_t cell, bool pictures) const;
+    Bytes read_picture(size_t picture) const;
+
+private:
+    std::string path_;
+    float cell_ = 256;
+    std::vector<Source> sources_;
+    std::vector<Picture> pictures_;
+    std::map<std::string, u32> picture_index_; // by name
+    std::vector<ac::Kn5::Material> materials_;
+    std::vector<Place> places_;
+    std::vector<Cell> cells_;
+    Bytes read(u64 offset, u64 size) const;
+};
+
+// A file's print: a hash of its first and last 64 KiB (TrackPack::Source::print); 0 when it cannot be read.
+u64 file_print(const std::string& path);
+
+} // namespace openac::stream

@@ -575,7 +575,7 @@ Nordschleife's Karussell (never seen again).
 ## Risks
 
 - **Track size**: tracks of millions of triangles and hundreds of pictures; the Quest needs them simplified and
-  compressed ahead of time, and culled.
+  compressed ahead of time, and culled. Tracks too large to hold: docs/STREAMING.md.
 - **Materials**: content made for a PC renderer and, often, a graphics extension's shaders; each shader we cover is
   work, the rest falls back to plain diffuse.
 - **Physics**: the long pole. Cars drive by numbers made for one simulation; ours reads the same numbers, so cars will

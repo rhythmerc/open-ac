@@ -16,6 +16,7 @@ struct Kn5 {
     struct Texture {
         std::string name;
         Bytes data; // the picture's file as stored: DDS, PNG or JPEG
+        size_t offset = 0, size = 0; // where that file is in the model's (read with or without the pictures)
     };
     struct Material {
         std::string name, shader;   // shader: ksPerPixel, ksPerPixelReflection, ksWindscreen, ...
@@ -61,6 +62,9 @@ struct Kn5 {
     // Throws FormatError. `pictures` false: the textures' names only (their data left empty).
     static Kn5 parse(ByteSpan file, bool pictures = true);
     static bool looks_like(ByteSpan file);
+    // A tree of nodes alone, as a model's file has it after its materials, added to `into.nodes` under `parent` (its
+    // meshes' materials numbered in `into.materials`). Throws FormatError.
+    static void parse_nodes(ByteSpan data, Kn5& into, int parent = -1);
 
     // A node's matrix composed with its parents' (row vectors: a point p maps to p x world).
     std::array<float, 16> world(int node) const;
