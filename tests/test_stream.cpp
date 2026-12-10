@@ -249,9 +249,10 @@ TEST(wanted_cells_by_the_eyes_and_the_cars) {
     CHECK(pack != nullptr);
     if (!pack) return;
     const std::vector<stream::Placed> models = {{0, {}}, {1, {}}};
-    // The road's pieces are seen from within 500 m of its middle (x 1050): eyes at x 1700 see none, at 1500 all.
+    // Measured from their mesh's middle: the road's pieces are seen from within 500 m of x 1050, eyes at x 1700 see
+    // none, at 1500 all.
     stream::CellChoice choice;
-    choice.margin = 100;
+    choice.margin = 100, choice.mesh_middles = true;
     auto count = [&](const std::vector<stream::Wanted>& w, bool whole) {
         int n = 0;
         for (const auto& x : w) n += pack->cells()[x.cell].whole == whole;
@@ -265,4 +266,10 @@ TEST(wanted_cells_by_the_eyes_and_the_cars) {
     const auto car = stream::wanted_cells(*pack, models, {5000, 0, 0}, {{1005, 0, 3}}, choice);
     CHECK(car.size() == 3 && car[0].ground && car[1].ground);
     CHECK(pack->cells()[car[0].cell].x == 100 && car[0].distance == 0);
+    // Each piece from its own (in its cell, 10 m): at x 1655 the cells from x 1050 on, nearest first.
+    choice.mesh_middles = false;
+    const auto own = stream::wanted_cells(*pack, models, {1655, 0, 0}, {}, choice);
+    CHECK(count(own, false) == 5);
+    const auto first = std::find_if(own.begin(), own.end(), [&](const stream::Wanted& w) { return !pack->cells()[w.cell].whole; });
+    CHECK(first != own.end() && pack->cells()[first->cell].x == 109);
 }

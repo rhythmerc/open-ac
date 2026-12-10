@@ -25,6 +25,11 @@ where the player drives on it.
 
 ## Open: what a draw distance is measured from
 
+Pieces of a pack are measured from their own middle (`stream::CellChoice::mesh_middles` for the other rule): measured
+from their mesh's middle, 85,554 triangles within 250 m of Shibaura's parking area were hidden (its road beside it,
+walls, fences, lamps: meshes whose middles are 1 to 3 km away), and seen on the Quest as holes onto the ground below.
+Each piece's own also halves what is wanted there (430 cells against 956; 1.6 GB on the GPU against 2.0).
+
 `MeshSurface::lod_in` / `lod_out` are measured today from the middle of the mesh's box. On tracks whose meshes are small
 that matches the game. On a mesh kilometres across it decides whether it is seen at all. To measure in the game: a test
 track (`tools/make-test-track.py`) with long meshes of known draw distances, driven along. The pack keeps each piece's

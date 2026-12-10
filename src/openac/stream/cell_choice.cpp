@@ -43,8 +43,12 @@ std::vector<Wanted> wanted_cells(const TrackPack& pack, const std::vector<Placed
                     continue;
                 }
             }
-            if (c.seen_lo[0] <= c.seen_hi[0] && to_box(eyes, v(c.seen_lo, m.offset), v(c.seen_hi, m.offset)) <= choice.margin)
-                out.push_back({i, false, float(to_box(eyes, lo, hi))});
+            // Seen from: within each piece's draw distance of its mesh's middle (mesh_middles), else of its own, which is
+            // in the cell's box.
+            const double d = to_box(eyes, lo, hi);
+            const bool seen = choice.mesh_middles ? c.seen_lo[0] <= c.seen_hi[0] && to_box(eyes, v(c.seen_lo, m.offset), v(c.seen_hi, m.offset)) <= choice.margin
+                                                  : c.reach > 0 && d <= c.reach + choice.margin;
+            if (seen) out.push_back({i, false, float(d)});
         }
     std::stable_sort(out.begin(), out.end(), [](const Wanted& a, const Wanted& b) {
         return a.ground != b.ground ? a.ground : a.distance < b.distance;

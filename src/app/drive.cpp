@@ -371,7 +371,7 @@ std::unique_ptr<Drive::Loaded> load_cell(const stream::TrackPack& pack, size_t c
         for (size_t i = 0; i < l->model.meshes.size() && i < l->surfaces.size(); ++i)
             if (const int node = l->model.meshes[i].node; node >= 0 && size_t(node) < cm.middles.size()) {
                 render::MeshSurface& s = l->surfaces[i];
-                s.lod_from = true;
+                s.lod_from = false; // (each piece's draw distance from its own middle: stream::CellChoice::mesh_middles)
                 for (size_t k = 0; k < 3; ++k) s.lod_middle[k] = cm.middles[size_t(node)][k];
                 if (size_t(node) < cm.meshes.size()) s.order = (cm.meshes[size_t(node)] & 0x7fffffffu) + 1;
             }

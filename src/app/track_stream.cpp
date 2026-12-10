@@ -79,7 +79,7 @@ void TrackStream::work() {
                 c->model = ac::kn5_model(cm.model, o, notes, &c->surfaces);
                 for (size_t i = 0; i < c->model.meshes.size() && i < c->surfaces.size(); ++i)
                     if (const int node = c->model.meshes[i].node; node >= 0 && size_t(node) < cm.middles.size()) {
-                        c->surfaces[i].lod_from = true;
+                        c->surfaces[i].lod_from = opt_.choice.mesh_middles;
                         for (size_t k = 0; k < 3; ++k) c->surfaces[i].lod_middle[k] = cm.middles[size_t(node)][k];
                         if (size_t(node) < cm.meshes.size()) c->surfaces[i].order = (cm.meshes[size_t(node)] & 0x7fffffffu) + 1;
                     }

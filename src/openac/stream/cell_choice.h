@@ -19,6 +19,9 @@ struct CellChoice {
     float margin = 100;
     // m across the ground (X and Z) from each car to a cell with physical pieces that it needs loaded.
     float ground_reach = 150;
+    // A piece's draw distance measured from the middle of the mesh it was cut from (MeshSurface::lod_middle), not
+    // from its own: the rule that hides a mesh kilometres long where the player drives on it (docs/STREAMING.md).
+    bool mesh_middles = false;
 };
 
 struct Wanted {
