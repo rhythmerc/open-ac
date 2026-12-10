@@ -115,7 +115,7 @@ struct Mirror {
     bool perspective = false;
     // A picture for each eye (a headset's two views): seen with depth. The shared one from each eye, looking back.
     bool stereo = false;
-    int samples = 1; // 4: the pictures' edges smoothed (drawn with four samples a texel), where the device can
+    int samples = 1; // 2: the pictures' edges smoothed (drawn with two samples a texel), where the device can
     // Temporal antialiasing of the pictures (render/temporal.h), each with its own history; null: none. For the call.
     const TemporalOptions* temporal = nullptr;
 };
@@ -305,7 +305,8 @@ private:
     SDL_GPUGraphicsPipeline* mesh_pipeline(SDL_GPUShader* vs, SDL_GPUShader* fs, Kind kind, const PipelineTarget& t);
     SDL_GPUGraphicsPipeline* sky_pipeline(const PipelineTarget& t);
     // Fragment slot 1's (none: drawn without shadows), and slot 2's mirror matrices zeroed (pushed before a mirror).
-    void push_shadow_uniforms(SDL_GPUCommandBuffer* cmd, bool none = false);
+    // `views`: the pass's, whose eyes the pixels look to.
+    void push_shadow_uniforms(SDL_GPUCommandBuffer* cmd, const Views& views, bool none = false);
     // Each pass's queue: opaque and alpha-tested meshes drawn with these pipelines, nearest first.
     void draw_queued(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, SDL_GPUGraphicsPipeline* const pipelines[2],
                      const Views& views, const Lighting& light, Into into, int* draws, long long* triangles);
@@ -399,6 +400,7 @@ private:
     SDL_GPUSampler* mirror_repeat_ = nullptr; // the shared picture's (the stock mirrors' v runs from -1 to 0)
     // Opaque, cutout, sky; by kMirrorSamples and kMirrorTemporal.
     static constexpr int kMirrorSamples = 1, kMirrorTemporal = 2;
+    static constexpr SDL_GPUSampleCount kMirrorSampleCount = SDL_GPU_SAMPLECOUNT_2; // kMirrorSamples' count
     SDL_GPUGraphicsPipeline* mirror_pipeline_[4][3] = {};  // a layer a pass
     SDL_GPUGraphicsPipeline* mirror_multiview_[4][3] = {}; // both layers in one pass (a multiview target's device)
     // Temporal antialiasing of a picture: a layer a pass, both in one.

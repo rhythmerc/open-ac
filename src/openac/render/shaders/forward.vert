@@ -13,16 +13,15 @@ layout(location = 3) in vec4 a_color;
 layout(set = 1, binding = 0) uniform VertexUniforms {
     mat4 view_proj[2]; // world -> clip, per eye
     mat4 model;        // object -> world (rigid: normals turn with it)
-    vec4 eye_pos[2];   // each eye in the world
+    vec4 eye_pos[2];   // each eye in the world (unused here: the fragment shader has the pass's)
 };
 
-layout(location = 0) out vec3 v_normal;
+layout(location = 0) out mediump vec3 v_normal;
 layout(location = 1) out vec2 v_uv;
-layout(location = 2) out vec4 v_color;
-layout(location = 3) out vec3 v_to_eye;
+layout(location = 2) out mediump vec4 v_color;
 layout(location = 4) out vec3 v_world;
-layout(location = 5) out vec3 v_model; // the position in the model's own frame (metres)
-layout(location = 6) out vec3 v_bent;  // where the vertex sees the sky (world; render/sky_visibility.h)
+layout(location = 5) out vec2 v_model; // the position in the model's own frame (metres), across the ground: x and z
+layout(location = 6) out mediump vec3 v_bent;  // where the vertex sees the sky (world; render/sky_visibility.h)
 layout(location = 7) flat out int v_view; // the eye drawn (0 without multiview)
 
 void main() {
@@ -36,9 +35,8 @@ void main() {
     v_normal = mat3(model) * a_normal;
     v_uv = a_uv;
     v_color = a_color;
-    v_to_eye = eye_pos[view].xyz - world.xyz;
     v_world = world.xyz;
-    v_model = a_pos;
+    v_model = a_pos.xz;
     v_bent = mat3(model) * (a_color.rgb * 2.0 - 1.0);
     v_view = view;
 }

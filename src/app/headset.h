@@ -35,6 +35,10 @@ struct HeadsetOptions {
     int frames = 0;         // quit after this many drawn frames (0: until the headset's session ends)
     int copies = 1;         // the model drawn this many times (a heavier scene)
     bool gpu_time = false;  // every 10th frame waits for the GPU and times its work (stalls that frame)
+    // Each part of a frame on the GPU (shadows, reflection, mirrors, eyes, space warp's motion, antialiasing) in a
+    // command buffer of its own, timed, and their medians logged with the frame rate (not with dynamic resolution,
+    // which goes by whole frames).
+    bool gpu_parts = false;
     bool shadows = true;    // the sun's shadows (their maps drawn once a frame for both eyes)
     float shadow_reach[3] = {}; // SceneOptions::shadow_reach
     float others_shadows = -1; // SceneOptions::others_shadows
@@ -77,7 +81,7 @@ struct HeadsetOptions {
     float texture_bias = 0;   // the world's pictures' mip bias while TAA is on (below 0: sharper)
     bool taa_car = false;     // the car too (else only what is around it)
     bool taa_mirrors = true;  // the mirrors' pictures too
-    int mirror_msaa = 1;      // the mirrors' pictures' samples (1 or 4)
+    int mirror_msaa = 1;      // the mirrors' pictures' samples (1 or 2)
     float render_scale = 1;   // the eyes drawn at so many times `eye_scale`'s size, a side, while driving (render::frame_size)
     bool dynamic_resolution = false; // the eyes drawn smaller while frames don't keep up (render/dynamic_resolution.h)
     bool dynamic_check = false;      // or at another size every 8 frames, whatever the load (for checks)

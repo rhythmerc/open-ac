@@ -233,9 +233,13 @@ line they drive, from the start line: the layout's timing line 0 found on that l
 - ✅ The nearest four cars' engines, shifts, backfires and skids from their own banks, by distance and with the Doppler
   shift (docs/SOUND.md "Other cars").
 - ✅ The player's car hitting and rubbing another plays the game's car hit and scrape, not the track's.
-- ✅ A driver at the wheel at the levels whose wheels turn (within 45 m): the car's driver model posed by its
+- ✅ A driver at the wheel with every level but the plainest (that for 200 m and more: nearer, a driver coming
+  and going is plain to see in an open car): the car's driver model posed by its
   `driver_base_pos.knh`, else its steering animation's middle frame (docs/formats/assetto_corsa.md "The driver"), one model of all the cars' drivers, its pictures
-  once (at half the cars' size). Still: their hands do not follow the wheel (`steer.ksanim`), and the driver wears the
+  once (at half the cars' size). `--other-drivers 0|1|2`: none, the model's plainer level (`<name>_B.kn5`: about 2,000
+  triangles in 22 pieces against 11,500 in 8; the Quest's), the model (a PC's). On the Quest's full grid with 12 or 13 drivers
+  in view, the plainer ones cost nothing measurable and the models 1 ms, all of it in space warp's motion (docs/PLAN.md). Each
+  driver's pieces that share a material are drawn as one. Still: their hands do not follow the wheel (`steer.ksanim`), and the driver wears the
   default suit whatever the skin.
 
 **7. Strength.** One setting in the launcher, as a share of what the car can do, with a little spread between drivers.

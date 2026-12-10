@@ -11,6 +11,7 @@
 #include "openac/sim/car_spec.h"
 
 #include "base/file.h"
+#include "openac/base/game_folder.h"
 #include "render/gpu_context.h"
 #include "render/gpu_model.h"
 
@@ -57,6 +58,35 @@ struct Job {
     std::vector<size_t> to; // where each skin's model goes
 };
 
+// The meshes of `model` (kn5_model's of `file`, `surfaces` one each) that share a material and how they take the light
+// joined into one each: a posed driver's rigid pieces (its _B level: 22 of them in 4 materials) drawn in a few draws.
+// Meshes in a frame of their own (not kn5_model's) are left as they are.
+void join_by_material(const ac::Kn5& file, gt3r::scene::Model& model, std::vector<render::MeshSurface>& surfaces) {
+    static const std::array<float, 16> kSame{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    if (surfaces.size() != model.meshes.size()) return;
+    std::vector<gt3r::scene::Mesh> meshes;
+    std::vector<render::MeshSurface> kept;
+    std::map<std::array<size_t, 3>, size_t> joined; // (material, casts, takes) -> its mesh in `meshes`
+    for (size_t i = 0; i < model.meshes.size(); ++i) {
+        gt3r::scene::Mesh& m = model.meshes[i];
+        const render::MeshSurface& s = surfaces[i];
+        const bool one = m.primitives.size() == 1 && m.transform == kSame && m.node >= 0 && size_t(m.node) < file.nodes.size();
+        const std::array<size_t, 3> key{one ? file.nodes[size_t(m.node)].material : ~size_t(0), s.casts_shadows, s.takes_shadows};
+        const auto at = one ? joined.find(key) : joined.end();
+        if (at == joined.end()) {
+            if (one) joined[key] = meshes.size();
+            meshes.push_back(std::move(m)), kept.push_back(s);
+            continue;
+        }
+        gt3r::scene::Mesh& into = meshes[at->second];
+        const gt3r::u32 base = gt3r::u32(into.vertices.size());
+        into.vertices.insert(into.vertices.end(), m.vertices.begin(), m.vertices.end());
+        for (const gt3r::u32 k : m.indices) into.indices.push_back(base + k);
+        into.primitives[0].index_count = gt3r::u32(into.indices.size());
+    }
+    model.meshes = std::move(meshes), surfaces = std::move(kept);
+}
+
 } // namespace
 
 std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, const OtherCarsOptions& options) {
@@ -80,10 +110,11 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
     // The driver models, each read once (with its pictures, for the copies' names and the one set of them).
     std::mutex driver_lock;
     std::map<std::string, std::shared_ptr<const ac::Kn5>> driver_files;
+    std::map<std::string, std::shared_ptr<const ac::Kn5>> driver_drawn; // the level drawn: driver_files' or its _B
     // The driver at the wheel of a car: its driver3d.ini's model, posed by its driver_base_pos.knh. Its name, empty none.
     const auto seat_driver = [&](const std::string& car, const std::map<std::string, std::string>* data, std::vector<std::string>& notes,
                                  int& copy) -> std::string {
-        if (!data) return {};
+        if (!data || options.drivers <= 0) return {};
         const auto ini = data->find("driver3d.ini");
         const auto pose_bytes = gt3r::read_host_file(car + "/driver_base_pos.knh");
         if (ini == data->end()) return {};
@@ -96,22 +127,27 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
             if (!pose.count("DRIVER:RIG_Center"))
                 if (const auto steer = gt3r::read_host_file(car + "/animations/steer.ksanim")) pose = ac::ksanim_frame(*steer, 0.5);
             if (!pose.count("DRIVER:RIG_Center")) return {}; // (not seated: better none than one standing up)
-            std::shared_ptr<const ac::Kn5> file;
+            std::shared_ptr<const ac::Kn5> file, drawn;
             {
                 std::lock_guard<std::mutex> hold(driver_lock); // (read under the lock: a few at most, each once)
+                const auto read_kn5 = [&](const std::string& n) -> std::shared_ptr<const ac::Kn5> {
+                    auto bytes = gt3r::read_host_file(game_folder(options.game, car) + "/content/driver/" + n + ".kn5");
+                    return bytes ? std::make_shared<const ac::Kn5>(ac::Kn5::parse(*bytes)) : nullptr;
+                };
                 auto& f = driver_files[*name];
-                if (!f) {
-                    auto bytes = gt3r::read_host_file(car + "/../../driver/" + *name + ".kn5");
-                    if (!bytes) throw std::runtime_error("content/driver/" + *name + ".kn5 cannot be read");
-                    f = std::make_shared<const ac::Kn5>(ac::Kn5::parse(*bytes));
-                }
-                file = f;
+                if (!f && !(f = read_kn5(*name))) throw std::runtime_error("content/driver/" + *name + ".kn5 cannot be read");
+                auto& b = driver_drawn[*name];
+                if (!b) b = options.drivers == 1 ? read_kn5(*name + "_B") : f;
+                if (!b) b = f; // (no plainer level: the model itself)
+                file = f, drawn = b;
             }
             ac::Kn5ModelOptions o;
             o.pictures = file.get(), o.texels = false;
             std::vector<render::MeshSurface> surfaces;
-            gt3r::scene::Model posed = ac::kn5_model(ac::posed_driver(*file, pose), o, notes, &surfaces);
+            const ac::Kn5 seated = ac::posed_driver(*drawn, pose);
+            gt3r::scene::Model posed = ac::kn5_model(seated, o, notes, &surfaces);
             if (posed.meshes.empty()) return {};
+            join_by_material(seated, posed, surfaces);
             std::lock_guard<std::mutex> hold(driver_lock);
             Driver& d = out->drivers_[*name];
             copy = int(d.copies.size());
@@ -149,13 +185,15 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
         std::vector<Model::Level> shapes;
         for (size_t i = 0; i < levels.size(); ++i) {
             Model::Level l;
-            l.in = levels[i].in, l.out = levels[i].out;
+            const float detail = std::max(options.detail, 0.05f);
+            l.in = levels[i].in * detail, l.out = levels[i].out * detail;
+            const bool turning = levels[i].in < options.turning_to;
             if (i == 0 && with_main) {
-                l.drawn = ac::outside_model(main, main, &skins.front(), notes, l.in < options.turning_to);
+                l.drawn = ac::outside_model(main, main, &skins.front(), notes, turning);
             } else {
                 const auto level_bytes = gt3r::read_host_file(levels[i].file);
                 if (!level_bytes) continue;
-                l.drawn = ac::outside_model(ac::Kn5::parse(*level_bytes), main, &skins.front(), notes, l.in < options.turning_to);
+                l.drawn = ac::outside_model(ac::Kn5::parse(*level_bytes), main, &skins.front(), notes, turning);
             }
             if (l.drawn.model.meshes.empty()) continue;
             std::vector<gt3r::scene::Model*> parts{&l.drawn.model};
@@ -182,7 +220,22 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
         }
         bytes += pictures.bytes();
         const std::string first = notes.empty() ? "" : ", " + std::to_string(notes.size()) + " notes, e.g. " + notes.front();
-        std::printf("other car %s: %zu levels, %zu skins%s\n", base_name(job.car).c_str(), shapes.size(), job.skins.size(), first.c_str());
+        // Each level: its distances, its draws (the body's and its wheels', each a mesh's primitive) and triangles.
+        std::string each;
+        for (const Model::Level& l : shapes) {
+            size_t draws = 0, triangles = 0;
+            const auto count = [&](const gt3r::scene::Model& m, size_t copies) {
+                for (const gt3r::scene::Mesh& mesh : m.meshes)
+                    for (const gt3r::scene::Primitive& p : mesh.primitives) draws += copies, triangles += copies * p.index_count / 3;
+            };
+            count(l.drawn.model, 1);
+            if (l.turning()) count(l.drawn.wheels, 4);
+            char one[96];
+            std::snprintf(one, sizeof one, "%s%.0f-%.0f m %zu draws %zuk", each.empty() ? "" : ", ", double(l.in), double(l.out), draws, triangles / 1000);
+            each += one;
+        }
+        std::printf("other car %s: %zu levels (%s), %zu skins%s\n", base_name(job.car).c_str(), shapes.size(), each.c_str(), job.skins.size(),
+                    first.c_str());
     };
     const auto work = [&] {
         for (size_t i; (i = next++) < jobs.size();) try {
@@ -201,8 +254,9 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
         std::vector<std::string> notes;
         ac::Kn5ModelOptions o;
         o.max_picture = gt3r::u32(std::max(options.max_picture / 2, 64));
+        o.pictures = driver_files[name].get();
         std::vector<render::MeshSurface> surfaces; // (as the copies were made: their detail pictures too)
-        const gt3r::scene::Model dressed = ac::kn5_model(*driver_files[name], o, notes, &surfaces);
+        const gt3r::scene::Model dressed = ac::kn5_model(*driver_drawn[name], o, notes, &surfaces);
         bool same = true;
         for (const gt3r::scene::Model& c : d.copies) {
             same = same && c.textures.size() == dressed.textures.size();
@@ -230,7 +284,12 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
         d.lo = {d.model.bounds_min[0], d.model.bounds_min[1], d.model.bounds_min[2]};
         d.hi = {d.model.bounds_max[0], d.model.bounds_max[1], d.model.bounds_max[2]};
         d.copies.clear(), d.copy_surfaces.clear();
-        std::printf("driver %s: in %zu cars, %zu meshes\n", name.c_str(), d.shown.size(), d.model.meshes.size());
+        size_t triangles = 0;
+        for (const gt3r::scene::Mesh& m : d.model.meshes)
+            for (const auto& p : m.primitives) triangles += p.index_count / 3;
+        std::printf("driver %s%s: in %zu cars, %zu meshes, %zuk triangles in all\n", name.c_str(),
+                    driver_drawn[name] != driver_files[name] ? " (its _B level)" : "", d.shown.size(), d.model.meshes.size(),
+                    (triangles + 500) / 1000);
     }
     out->texture_bytes_ = bytes;
     std::printf("other cars: %zu, of %zu kinds in %zu skins, read in %.1f s; %.0f MB of pictures\n", cars.size(), jobs.size(),
@@ -286,7 +345,7 @@ bool OtherCars::upload(gr::GpuContext& gpu, std::vector<render::ForwardRenderer:
                 item.casts = k == m.caster() ? render::ForwardRenderer::Item::Casts::Always : render::ForwardRenderer::Item::Casts::Never;
             }
         }
-        // Its driver, with the levels whose wheels turn (inside the car: no shadow of its own).
+        // Its driver (inside the car: no shadow of its own), shown by look_from().
         if (const auto d = drivers_.find(m.driver); d != drivers_.end() && d->second.gpu && m.driver_copy >= 0) {
             const Driver& dr = d->second;
             p.driver_item = int(items.size());
@@ -343,7 +402,9 @@ void OtherCars::look_from(const gr::Vec3& eyes, std::vector<render::ForwardRende
         size_t n = p.first_item;
         for (size_t i = 0; i < levels.size(); ++i)
             for (size_t k = 0; k < levels[i].items() && n < items.size(); ++k) items[n++].hidden = int(i) != level;
-        if (p.driver_item >= 0 && size_t(p.driver_item) < items.size()) items[size_t(p.driver_item)].hidden = !levels[size_t(level)].turning();
+        // Its driver with every level but the plainest (made for 200 m and more): it comes and goes as the car changes too.
+        if (p.driver_item >= 0 && size_t(p.driver_item) < items.size())
+            items[size_t(p.driver_item)].hidden = levels.size() > 1 && size_t(level) == levels.size() - 1;
     }
 }
 

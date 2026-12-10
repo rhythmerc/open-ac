@@ -53,8 +53,11 @@
 //                                                        the panel (0..1), without a controller
 //            [--race <laps>] [--opponent <car folder>[/skins/<skin>]]...  a race: the other cars on the grid, from its
 //                                                        front, the car's own place passed over (docs/RACE.md)
-//            [--other-cars <level>,<pixels>]             their most detailed level drawn (0: the main model) and largest
-//                                                        pictures (0,2048; the Quest's 1,1024)
+//            [--other-cars <level>,<pixels>[,<detail>]]  their most detailed level drawn (0: the main model), largest
+//                                                        pictures (0,2048; the Quest's 1,1024) and the levels' distances
+//                                                        scaled (1; the Quest's 0.5)
+//            [--other-drivers 0|1|2]                     the drivers in them: none, their plainer level (_B; the Quest's),
+//                                                        the models (2)
 //            [--heard <n>]                               the other cars heard at once, the nearest (4; 0 none)
 //            [--laps <folder>]                           where the best laps are kept (else the player's folder)
 //            [--steer-rate <a second>] [--head-yaw <degrees>]  the steering turned on steadily; the head to the right
@@ -71,7 +74,8 @@
 //            [--time 10:00 | --sun-angle -48]            the time of day (8:00 to 18:00), or race.ini's SUN_ANGLE
 //            [--lighting display | linear]               lit as AC draws (display space), or in linear light
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
-//            --msaa n, --frames n, --copies n, --gpu-time; --shot writes both eyes, --shot-panel <png> the panel over them
+//            --msaa n, --frames n, --copies n, --gpu-time, --gpu-parts (each part of a frame timed on the GPU); --shot writes
+//            both eyes, --shot-panel <png> the panel over them
 //   open-ac --track <track folder> --car <car folder> --xr   the drive in a VR headset, from the driver's seat;
 //            --no-hud, --no-debug-hud (the drive's numbers), --max-picture n (pictures halved until they fit), --refresh 72|80|90|120, --eye-scale 0.7..1.3,
 //            --foveation 0..3, --space-warp (half the refresh, the headset making the frames between),
@@ -104,7 +108,7 @@
 //                                                        and the world's pictures read sharper; above 1 it is supersampled
 //   --sharpening 0|1                                     the headset's compositor sharpens the eyes, where it can (1)
 //   --shot-count 4                                       the track scene's pictures of so many frames from --shot-frame on
-//   --mirror-msaa 1|4                                    the mirrors' pictures' samples (1)
+//   --mirror-msaa 1|2                                    the mirrors' pictures' samples (1; 4 is taken as 2)
 //   --msaa 1|2|4|8, --size 1600x900                      the track scene's samples (4) and window
 //   --mute                                               no sound (track scene and headset)
 //   --anisotropy 1|2|4|8|16                              anisotropic texture filtering (default 4)
@@ -470,7 +474,8 @@ int main(int argc, char** argv) {
         else if (a == "--race" && i + 1 < argc) scene.race_laps = std::max(std::atoi(argv[++i]), 0);
         else if (a == "--opponent" && i + 1 < argc) scene.opponents.push_back(openac::app::opponent_of(argv[++i]));
         else if (a == "--other-cars" && i + 1 < argc)
-            std::sscanf(argv[++i], "%d,%d", &scene.other_cars.nearest_level, &scene.other_cars.max_picture);
+            std::sscanf(argv[++i], "%d,%d,%f", &scene.other_cars.nearest_level, &scene.other_cars.max_picture, &scene.other_cars.detail);
+        else if (a == "--other-drivers" && i + 1 < argc) scene.other_cars.drivers = std::clamp(std::atoi(argv[++i]), 0, 2);
         else if (a == "--heard" && i + 1 < argc) scene.heard = std::max(std::atoi(argv[++i]), 0);
         else if (a == "--race-seed" && i + 1 < argc) scene.race_seed = unsigned(std::max(std::atoi(argv[++i]), 0));
         else if (a == "--grid-wait" && i + 1 < argc) scene.grid_wait = std::max(std::atof(argv[++i]), 0.0);
@@ -490,7 +495,7 @@ int main(int argc, char** argv) {
         else if (a == "--taa") scene.taa = headset.taa = true;
         else if (a == "--taa-car") scene.taa_car = headset.taa_car = true;
         else if (a == "--no-mirror-taa") scene.taa_mirrors = headset.taa_mirrors = false;
-        else if (a == "--mirror-msaa" && i + 1 < argc) scene.mirror_msaa = headset.mirror_msaa = std::atoi(argv[++i]) > 1 ? 4 : 1;
+        else if (a == "--mirror-msaa" && i + 1 < argc) scene.mirror_msaa = headset.mirror_msaa = std::atoi(argv[++i]) > 1 ? 2 : 1;
         else if (a == "--render-scale" && i + 1 < argc) scene.render_scale = headset.render_scale = std::clamp(float(std::atof(argv[++i])), 0.25f, 1.5f);
         else if (a == "--sharpening" && i + 1 < argc) headset.sharpen = std::atoi(argv[++i]) != 0;
         else if (a == "--shot-count" && i + 1 < argc) scene.shot_count = std::max(std::atoi(argv[++i]), 1);
@@ -509,6 +514,7 @@ int main(int argc, char** argv) {
         else if (a == "--frames" && i + 1 < argc) headset.frames = std::atoi(argv[++i]);
         else if (a == "--copies" && i + 1 < argc) headset.copies = std::atoi(argv[++i]);
         else if (a == "--gpu-time") headset.gpu_time = true;
+        else if (a == "--gpu-parts") headset.gpu_parts = true;
         else if (a == "--no-shadows") scene.shadows = headset.shadows = false;
         else if (a == "--shadow-reach" && i + 1 < argc) {
             float* r = scene.shadow_reach;

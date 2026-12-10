@@ -15,13 +15,12 @@
 // A mirror shows its picture (render/forward.h draw_mirror) in place of the texture, with no light of its own. Colours and lighting are worked in half
 // precision (mediump: twice as fast on mobile GPUs); positions, texture coordinates and the shadow maps' in full.
 
-layout(location = 0) in vec3 v_normal;
+layout(location = 0) in mediump vec3 v_normal;
 layout(location = 1) in vec2 v_uv;
-layout(location = 2) in vec4 v_color;
-layout(location = 3) in vec3 v_to_eye;
+layout(location = 2) in mediump vec4 v_color;
 layout(location = 4) in vec3 v_world;
-layout(location = 5) in vec3 v_model;
-layout(location = 6) in vec3 v_bent;
+layout(location = 5) in vec2 v_model; // x and z
+layout(location = 6) in mediump vec3 v_bent;
 layout(location = 7) flat in int v_view;
 
 layout(set = 2, binding = 0) uniform mediump sampler2D u_texture;
@@ -74,6 +73,7 @@ layout(set = 3, binding = 1) uniform ShadowUniforms {
     vec4 moving;       // x: the layer of the moving models' map (the car's), -1 none
     vec4 travelling;   // x: the layer of the travelling models' map (other cars'), -1 none; y: its texel, metres; faded out
                        // from z to w metres away
+    vec4 eye_at[2];    // the pass's eyes (world), each view's
 };
 
 // A mirror's own reflection (maps.y 2): world -> its picture's clip space, per layer.
@@ -84,6 +84,9 @@ layout(set = 3, binding = 2) uniform MirrorUniforms {
 layout(location = 0) out vec4 o_color;
 
 #include "sky.glsl"
+
+// From the pixel's place to the eye that sees it.
+vec3 to_eye() { return eye_at[v_view].xyz - v_world; }
 
 // One layer's light at a point (its map's x, y in uv, depth in z): four bilinear comparisons half a texel apart, a 3 x 3
 // texel footprint.
@@ -132,7 +135,7 @@ float sunlight(vec3 n, float ndotl) {
     if (m >= 0 && in_layer(m, shadow_texel[m], n, ndotl, c)) lit = filtered_wide(m, c);
     if (lit <= 0.0) return lit;
     const int count = int(shadow.x);
-    const float dist = length(v_to_eye);
+    const float dist = length(to_eye());
     const int t = int(travelling.x);
     if (t >= 0 && dist < travelling.w && in_layer(t, travelling.y, n, ndotl, c))
         lit = min(lit, mix(filtered(t, c), 1.0, smoothstep(travelling.z, travelling.w, dist)));
@@ -183,11 +186,11 @@ void main() {
         shine = m.r, exponent = max(material.w * m.g, 1.0), mirror = m.b;
     }
     if (layers.x > 3.5) {
-        c.rgb *= 1.0 + layers.y * (texture(u_detail_r, v_model.xz * vec2(scale.x, scale_v.x), sun_color.w).rgb - 0.5);
+        c.rgb *= 1.0 + layers.y * (texture(u_detail_r, v_model * vec2(scale.x, scale_v.x), sun_color.w).rgb - 0.5);
     } else if (layers.x > 1.5) {
         const mediump vec4 w = texture(u_mask, v_uv);
         const bool at_uvs = layers.x > 2.5;
-        const vec2 at = at_uvs ? v_uv : v_model.xz;
+        const vec2 at = at_uvs ? v_uv : v_model;
         const vec4 along = at.x * scale, across = at.y * (at_uvs ? scale_v : scale);
         const mediump vec4 d = w.r * texture(u_detail_r, vec2(along.x, across.x), sun_color.w) +
                        w.g * texture(u_detail_g, vec2(along.y, across.y), sun_color.w) +
@@ -205,7 +208,7 @@ void main() {
     }
     const mediump vec3 base = target.w > 0.5 ? pow(max(c.rgb, vec3(0.0)), vec3(2.2)) : c.rgb;
     mediump vec3 n = normalize(v_normal);
-    mediump vec3 v = normalize(v_to_eye);
+    mediump vec3 v = normalize(to_eye());
     mediump float lambert = max(dot(n, sun.xyz), 0.0);
     mediump vec3 h = normalize(sun.xyz + v);
     mediump float spec = lambert > 0.0 ? pow(max(dot(n, h), 0.0), exponent) : 0.0;
@@ -252,7 +255,7 @@ void main() {
     }
     if (horizon.w > 0.0) {
         // tanh(4 z / the fog's distance), z in full precision, held where half precision's exp would overflow.
-        const mediump float x = min(8.0 * (fog.w > 0.5 ? length(v_to_eye) : 1.0 / gl_FragCoord.w) / overhead.w, 10.0);
+        const mediump float x = min(8.0 * (fog.w > 0.5 ? length(to_eye()) : 1.0 / gl_FragCoord.w) / overhead.w, 10.0);
         const mediump float share = horizon.w * (1.0 - 2.0 / (exp(x) + 1.0));
         // AC's share is of display space: in linear light mixed there too (its power taken as 2, for speed), or the haze
         // would lift what is dark far more than AC's.

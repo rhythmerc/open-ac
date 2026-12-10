@@ -54,7 +54,7 @@ INI files: `[SECTION]`, `KEY=VALUE`, `;` or `//` to the line's end a comment, va
 | `drivetrain.ini` | `[TRACTION] TYPE` (RWD, FWD, AWD, AWD2); `[AWD] FRONT_SHARE`; `[GEARS] COUNT`, `GEAR_n`, `GEAR_R`, `FINAL` | |
 | `tyres.ini` | `[COMPOUND_DEFAULT] INDEX`; `[FRONT]` / `[REAR]` (`_n` for compound n) `WIDTH`, `RADIUS`, `RIM_RADIUS`, `DY_REF`, `NAME` | m |
 | `aero.ini` | `[WING_n] CHORD`, `SPAN`, `ANGLE`, `LUT_AOA_CD`, `CD_GAIN` | a wing's drag: its table at its angle x chord x span x gain |
-| `lods.ini` | `[LOD_n] FILE`, `IN`, `OUT` | the detail levels, nearest first, and the distances each is drawn at (m). Usually four: to 15, 45, 200 and 2000 m. The lower levels' files hold no pictures: their materials name the first one's |
+| `lods.ini` | `[LOD_n] FILE`, `IN`, `OUT` | the detail levels, nearest first, and the distances each is drawn at (m). Usually four: to 15, 45, 200 and 2000 m. The lower levels' files hold no pictures: their materials name the first one's. `[DRIVER_HR] DISTANCE_SWITCH` (28 of the install's 178 cars: 25 m, one 20): where the driver's model gives way to its `_B` level ([The driver](#the-driver)) |
 | `lights.ini` | `[BRAKE_n] NAME` | the brake lamps' meshes |
 | `digital_instruments.ini` | `[RPM_SERIE_n] PREFIX`, `START_INDEX`, `END_INDEX`, `RPM_START`, `RPM_END`; `[WATER_TEMP_n] PREFIX`, `START_TEMP`, `END_TEMP`, `LED_COUNT`; `[FUEL_n] OBJECT_NAME`, `FUEL_SWITCH`; `[ITEM_n] TYPE`, `PARENT`, `POSITION`, `SIZE`, `COLOR`, `ALIGN`, `UNITS` | the cabin's instruments ("Instruments") |
 

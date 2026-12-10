@@ -46,7 +46,7 @@ public:
         bool taa_car = false;     // the car too
         bool taa_mirrors = true;  // the mirrors' pictures too
         int msaa = 2;             // the eyes' samples (1: none)
-        bool mirror_msaa = false; // the mirrors' pictures with four samples
+        bool mirror_msaa = false; // the mirrors' pictures with two samples
         int reflection_size = 128; // the reflection map's side, texels (0: the sky alone)
         int reflection_faces = 1;  // of its six faces, how many drawn again a frame
         float render_scale = 1;   // the eyes drawn at so many times their size, a side

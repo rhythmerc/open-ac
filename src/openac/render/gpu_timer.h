@@ -11,12 +11,15 @@ namespace openac::render {
 struct GpuFrame {
     double ms = 0;  // from its start (or the last one's end, if later) to its end, other programs' work included
     float size = 0; // as given to time()
+    int part = -1;  // as given to time_part(); -1: a whole frame
 };
 
 class GpuTimer {
 public:
     // The frame's command buffer, right after it is acquired.
     bool time(SDL_GPUCommandBuffer* cmd, float size);
+    // Or one part of a frame, by its number (0 to 255), its command buffer of its own.
+    bool time_part(SDL_GPUCommandBuffer* cmd, int part);
     // The frames the GPU is done with since the last call, in order.
     std::vector<GpuFrame> take(SDL_GPUDevice* device);
 

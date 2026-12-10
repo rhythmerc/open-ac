@@ -570,7 +570,11 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
                                       CarGauges{}));
     }
     std::future<std::unique_ptr<OtherCars>> others_job;
-    if (layout && !opt.opponents.empty()) others_job = std::async(std::launch::async, OtherCars::load, opt.opponents, opt.other_cars);
+    if (layout && !opt.opponents.empty()) {
+        OtherCarsOptions o = opt.other_cars;
+        o.game = opt.game;
+        others_job = std::async(std::launch::async, [cars = opt.opponents, o] { return OtherCars::load(cars, o); });
+    }
     const auto car_data = opt.car.empty() ? decltype(sim::car_data_files(opt.car)){} : sim::car_data_files(opt.car);
     const std::string car_file = opt.car.empty() ? std::string() : car_model_file(opt.car, car_data ? &*car_data : nullptr);
     if (!opt.car.empty() && car_file.empty()) {

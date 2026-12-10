@@ -93,6 +93,7 @@ struct ShadowUniforms {
     float shadow[4];
     float moving[4];
     float travelling[4];
+    float eye[2][4]; // each view's eye (world): the pixels' way to it from their place
 };
 
 struct ShadowVertexUniforms {
@@ -410,14 +411,15 @@ void ForwardRenderer::create_mirror_resources(SDL_GPUShader* vs, SDL_GPUShader* 
     // The pictures are kept as a picture is (display space), which the mirrors read as their picture. A mirror's own
     // reflection has its near plane on the mirror: what is behind the mirror (its own housing) is cut away.
     // With temporal antialiasing they are drawn in half floats, the depth in their alpha (the sky's 0, cleared).
-    const bool four = SDL_GPUTextureSupportsSampleCount(device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, SDL_GPU_SAMPLECOUNT_4) &&
-                      SDL_GPUTextureSupportsSampleCount(device, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, SDL_GPU_SAMPLECOUNT_4) &&
-                      SDL_GPUTextureSupportsSampleCount(device, target_.depth, SDL_GPU_SAMPLECOUNT_4);
+    // Several samples: two (four took 0.2 ms more of a Quest 3's frame at a full grid; docs/PLAN.md).
+    const bool several = SDL_GPUTextureSupportsSampleCount(device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, kMirrorSampleCount) &&
+                         SDL_GPUTextureSupportsSampleCount(device, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, kMirrorSampleCount) &&
+                         SDL_GPUTextureSupportsSampleCount(device, target_.depth, kMirrorSampleCount);
     const bool temporal = create_mirror_temporal();
     for (int v = 0; v < 4; ++v) {
-        if (((v & kMirrorSamples) && !four) || ((v & kMirrorTemporal) && !temporal)) continue;
+        if (((v & kMirrorSamples) && !several) || ((v & kMirrorTemporal) && !temporal)) continue;
         PipelineTarget pt{(v & kMirrorTemporal) ? SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT : SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
-                          target_.depth, (v & kMirrorSamples) ? SDL_GPU_SAMPLECOUNT_4 : SDL_GPU_SAMPLECOUNT_1, 1, false, false, true};
+                          target_.depth, (v & kMirrorSamples) ? kMirrorSampleCount : SDL_GPU_SAMPLECOUNT_1, 1, false, false, true};
         pt.coverage = !(v & kMirrorTemporal); // (their alpha is the depth)
         PipelineTarget sky = pt;
         sky.keep_alpha = (v & kMirrorTemporal) != 0;
@@ -499,7 +501,7 @@ ForwardRenderer::MirrorTarget* ForwardRenderer::mirror_picture(const gr::GpuMode
         t->model = model, t->mesh = mesh;
     }
     const bool temporal = mirror.temporal && mirror_drawn_with(kMirrorTemporal, layers);
-    const int samples = mirror.samples > 1 && mirror_drawn_with(kMirrorSamples | (temporal ? kMirrorTemporal : 0), layers) ? 4 : 1;
+    const int samples = mirror.samples > 1 && mirror_drawn_with(kMirrorSamples | (temporal ? kMirrorTemporal : 0), layers) ? 2 : 1;
     auto near_enough = [](int has, int wanted) { return std::abs(has - wanted) * 10 <= has; };
     if (t->pictures[0] && near_enough(t->width, width) && near_enough(t->height, height) && t->layers == layers &&
         t->temporal == temporal && t->samples == samples)
@@ -514,7 +516,7 @@ ForwardRenderer::MirrorTarget* ForwardRenderer::mirror_picture(const gr::GpuMode
         ci.width = Uint32(width), ci.height = Uint32(height);
         ci.layer_count_or_depth = Uint32(layers);
         ci.num_levels = 1;
-        ci.sample_count = count > 1 ? SDL_GPU_SAMPLECOUNT_4 : SDL_GPU_SAMPLECOUNT_1;
+        ci.sample_count = count > 1 ? kMirrorSampleCount : SDL_GPU_SAMPLECOUNT_1;
         return SDL_CreateGPUTexture(device, &ci);
     };
     const SDL_GPUTextureUsageFlags drawn_and_read = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
@@ -1039,7 +1041,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
     std::sort(queue_[Opaque].begin(), queue_[Opaque].end(), nearest_first);
     std::sort(queue_[Cutout].begin(), queue_[Cutout].end(), nearest_first);
     std::sort(queue_[Blended].begin(), queue_[Blended].end(), [](const Queued& a, const Queued& b) { return a.distance > b.distance; });
-    push_shadow_uniforms(cmd);
+    push_shadow_uniforms(cmd, views);
     const SDL_GPUTextureSamplerBinding bound_maps[3] = {
         {shadow_texture_, shadow_sampler_},
         {reflection_ready() ? reflection_texture_ : reflection_blank_, reflection_levels_},
@@ -1064,8 +1066,12 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
     }
 }
 
-void ForwardRenderer::push_shadow_uniforms(SDL_GPUCommandBuffer* cmd, bool none) {
+void ForwardRenderer::push_shadow_uniforms(SDL_GPUCommandBuffer* cmd, const Views& views, bool none) {
     ShadowUniforms su{};
+    for (int v = 0; v < 2; ++v) {
+        const gr::Vec3& e = views.eye[views.count > 1 ? v : 0];
+        su.eye[v][0] = e.x, su.eye[v][1] = e.y, su.eye[v][2] = e.z, su.eye[v][3] = 1;
+    }
     for (int i = 0; i < 5; ++i)
         for (int k = 0; k < 16; ++k) su.view_proj[i][k] = shadow_frame_.view_proj[i].m[size_t(k)];
     for (int i = 0; i < 4; ++i) su.texel[i] = shadow_frame_.texel[i];
@@ -1149,7 +1155,7 @@ void ForwardRenderer::draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vect
             LOG_WARN("forward renderer: reflection pass: %s", SDL_GetError());
             return;
         }
-        push_shadow_uniforms(cmd);
+        push_shadow_uniforms(cmd, face);
         int draws = 0;
         long long triangles = 0;
         draw_queued(cmd, pass, reflection_pipeline_, face, light, Cube, &draws, &triangles);
@@ -1374,7 +1380,7 @@ void ForwardRenderer::draw_mirror_picture(SDL_GPUCommandBuffer* cmd, MirrorTarge
         if (!multiview)
             for (Views* v : {&one, &still}) v->view_proj[0] = v->view_proj[l], v->eye[0] = v->eye[l], v->count = 1;
         SDL_GPUGraphicsPipeline* const* pipelines = multiview ? mirror_multiview_[variant] : mirror_pipeline_[variant];
-        push_shadow_uniforms(cmd, true);
+        push_shadow_uniforms(cmd, one, true);
         int draws = 0;
         long long triangles = 0;
         mirror_still_ = t.temporal ? &still : nullptr, mirror_bias_ = t.temporal ? mirror.temporal->texture_bias : 0.0f;

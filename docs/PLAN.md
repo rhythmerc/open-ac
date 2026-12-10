@@ -142,6 +142,58 @@ mesh drawn (1.7 million triangles), a quarter of the pixels (eyes at 0.5) still 
 within the distances the track gives them (lod in and out: a near model of an object under 20 m, a lighter one from 20
 to 100 m; most of Magione's detail within 90 m): 13.4 -> 10.7 ms. Foveation, which cuts only pixels, saves little.
 
+**A full grid's frame, by part** (2026-12-09; Quest 3 at 690 MHz, Magione from AC_START_17 behind 17 others, eyes at 1.5,
+2x MSAA, TAA, space warp, stereo mirrors in perspective; the grid held: `--grid-wait 120`; each part in a command buffer
+of its own and timed: `--gpu-parts`, which adds about 3 ms in all; medians, ms):
+
+| | eyes | space warp's motion | mirrors | TAA | shadows | reflection |
+|---|---|---|---|---|---|---|
+| full grid, eyes at 1.5 | 22.4 | 3.6 | 2.4 | 2.2 | 0.8 | 0.8 |
+| full grid, eyes at 1.0 | 15.4 | 4.5 | 2.4 | 1.0 | 0.8 | 0.8 |
+| the car alone, 1.5 | 18.4 | 2.6 | 2.4 | 2.2 | 0.6 | 0.7 |
+
+The headset's own figure for the frame: 28-31, 21.9 and 24.8 ms (36 fps needs under 27.8). The eyes: about 5.6 ms a
+unit of size squared and 10 that no size changes, most of it the triangles (0.77M: about 13 ms a million, where the
+draws hardly count: 756 or 741 with the other cars' plainer levels made little difference). The 17 other cars, about 5
+ms: their nearest level (B, within 55 m) 1.5 ms of eyes and motion for 0.11M triangles; their shadows' map, read by
+every pixel within 100 m, 1.1 (to 50 m: 0.2 less; one comparison in place of four: 0.4 less, not taken); the rest
+their pixels. Then, in turn (parts in all, 32.3 at first):
+
+| change | eyes | in all |
+|---|---|---|
+| mirrors with 2 samples, not 4 (Mirror MSAA) | | -0.2 (mirrors 2.2) |
+| the normal, colour and sky's direction passed at half precision | -0.7 | |
+| the way to the eye worked out per pixel from the pass's eyes, not passed | -0.35 | |
+| the other cars' levels at half their distances (`--other-cars 1,1024,0.5`, the Quest's default) | -1.0 | -1.3 (motion -0.35) |
+
+Cutting the track's large meshes into 30 m squares, to cull them in parts, drew 1.5% fewer triangles for six times the
+draws at the grid: what is drawn there is in view. Without parts timed, the full grid at 1.5 went from 30-31 fps to
+31-32 (frames 30.7 to 32 ms on the GPU).
+
+The other cars' drivers (2026-12-09, the same start, eyes at 1.5; their reach stretched to about 50 m with
+`--other-cars 1,1024,2`, so 12 or 13 are in view, where the Quest's own settings show 2; two runs each, alternated):
+
+| drivers | draws | triangles | eyes | motion | in all |
+|---|---|---|---|---|---|
+| none | 894 | 0.90M | 21.7 | 4.1 | 31.7 |
+| the models (`--other-drivers 2`) | 998 | 1.04M | 21.7 | 5.15 | 32.7 |
+| their plainer level (`1`, the Quest's) | 1180 | 0.93M | 21.1 | 4.2 to 4.9 | 31.2 to 31.8 |
+
+The plainer level's 286 more draws cost nothing seen; the eyes are cheaper with drivers than without, likely for the cabin
+they hide. Space warp's motion would not need them at all (they move with their car, as the cabin behind them does), but
+temporal antialiasing reads that pass too: to be looked at with the motion pass's own savings.
+
+Since then each car but the farthest has its driver (every level but the plainest: 15 of the 17 at the start), and each
+driver's pieces that share a material are drawn as one (the plainer level's 22 pieces in 7). Against none, two runs each,
+alternated: 761 draws against 656, the frame's recording on the CPU 4.3 ms against 4.0 (4.7 to 4.8 before the pieces
+were joined), the GPU's parts 30.1 to 30.4 ms against 29.5 to 30.2.
+
+Kept for if the CPU ever limits the frame (not so now): instanced drawing. It saves draws and their submission on the CPU, not
+triangles or pixels, which are what the GPU's frame costs (the squares above: six times the draws for about the same time).
+The case for it is the other cars, the same model many times over, in each pass (eyes, shadows, mirrors, motion), with the
+skins' pictures in an array or picked per car; then the drivers (one model in every car), and wheels or scenery repeated as
+copies, once found. Measure first how much of the CPU's frame submitting the draws takes.
+
 **Temporal antialiasing, an experiment** (the panel's TAA; `--taa`; off by default; render/temporal.h): the world is
 drawn up to a quarter of a pixel off its place each frame and blended into the last ones, 30% the new frame's. One pass
 writes the eyes and the next history together, with space warp's small motion picture for where each pixel was. The car
@@ -152,7 +204,7 @@ only: without it they shimmer. Off by default. All the measurements below were t
 
 The mirrors' pictures have their own (the panel's Mirror TAA, on with TAA; `--no-mirror-taa`): each with its history, drawn
 in half floats with the depth in their alpha, which says where each texel was through the mirror as it was (what they show
-stands still, but the car, which is left out). Mirror MSAA (`--mirror-msaa 4`) draws them with four samples; with
+stands still, but the car, which is left out). Mirror MSAA (`--mirror-msaa 2`) draws them with two samples (four until 2026-12-09, measured below); with
 TAA, alpha-tested meshes in them keep hard edges for TAA to smooth (their alpha is the depth). A picture keeps its size while
 the fit to the glass changes by less than a tenth, for its history.
 

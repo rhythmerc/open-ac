@@ -36,9 +36,18 @@ struct OtherCarsOptions {
     static constexpr bool kLight = false;
 #endif
     int nearest_level = kLight ? 1 : 0;        // the most detailed level drawn (0: the car's main model; 1: the next, from any nearer too)
-    float turning_to = 45;                     // m: the levels shown nearer than this have wheels that turn and steer, and
-                                               // a driver at the wheel
+    float turning_to = 45;                     // m: the levels shown nearer than this have wheels that turn and steer
     int max_picture = kLight ? 1024 : 2048;    // pictures larger than this are halved until they fit
+    // The levels' distances (the car's lods.ini) times this: below 1, the plainer ones nearer (which levels turn their
+    // wheels stays as it was). The Quest's half: 1.5 ms of a full grid's frame (docs/PLAN.md).
+    float detail = kLight ? 0.5f : 1.0f;
+    // The drivers at their wheels: 0 none, 1 their models' plainer level (`<name>_B.kn5`: rigid pieces on the same bones, the
+    // first level's pictures), 2 the models themselves (docs/formats/assetto_corsa.md "The driver"). The Quest's plainer level:
+    // a sixth of the triangles, next to nothing of a full grid's frame where the models took 1 ms (docs/PLAN.md).
+    int drivers = kLight ? 1 : 2;
+    // The install whose content/driver the models are read from (`--game`); empty: the one each car is in
+    // (openac/base/game_folder.h).
+    std::string game;
 };
 
 class OtherCars {
