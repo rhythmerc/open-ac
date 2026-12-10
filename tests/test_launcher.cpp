@@ -116,7 +116,7 @@ TEST(launcher_content_folder) {
 TEST(launcher_session) {
     const Library lib = read_library(small_content("launcher-session"));
     Session s;
-    s.car = "gone", s.skin = "gone", s.track = "two", s.layout = "gone", s.weather = "gone", s.time = 1300, s.start = "?";
+    s.car = "gone", s.skin = "gone", s.track = "two", s.layout = "gone", s.weather = "gone", s.time = 1500, s.start = "?";
     settle(s, lib);
     CHECK(s.car == "zeta" && s.skin == "00_white" && s.track == "two" && s.layout == "gp");
     CHECK(s.weather == "3_clear" && s.time == Session::kLatest && s.start == "hotlap");
@@ -295,7 +295,7 @@ TEST(launcher_used) {
     u.click(850, 725); // Mode
     CHECK(u.view->screen() == ui::LauncherView::Screen::Mode);
     u.click(520, 398); // the time's slider, near its end
-    CHECK(s.time > 17 * 60 && s.time <= Session::kLatest && s.time % Session::kStep == 0);
+    CHECK(s.time > 22 * 60 && s.time <= Session::kLatest && s.time % Session::kStep == 0);
     u.click(1135, 725); // Drive
     CHECK(u.drives == 1);
     CHECK(u.view->grid().empty());

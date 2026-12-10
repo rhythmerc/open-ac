@@ -1,0 +1,69 @@
+# Lighting: the day around the clock, the night, the weather
+
+Assetto Corsa's day runs from 8:00 to 18:00 under one of its weathers; open-ac draws that day as AC does (matched
+picture by picture: `docs/formats/assetto_corsa.md` "Weather", `tools/ac-compare.py`). Everything past it is ours,
+added as **enhancements over a vanilla floor**:
+
+- With every enhancement off, the picture is today's. `tools/baseline.py check` renders fixed views again and fails
+  when a pixel moves (docs/PLAN.md "The vanilla baseline"); it is run before each commit of this work.
+- Each enhancement is one switch: a flag, a toggle in the headset's debug panel, a line in `args.txt`. Presets:
+  **Vanilla** (the default, on the PC and the headset), **Enhanced** and **Custom**.
+- Three kinds:
+  - **Extensions past AC's range** (night hours, rain, headlamp beams): AC has nothing there to keep, so they need no
+    switch of their own. Within AC's range they leave the picture as it was.
+  - **Content-driven** (Custom Shaders Patch's configs: track lights, material changes by time, rain surfaces, car
+    light configs): used only where a track or car has them, behind one "CSP configs" switch.
+  - **Look replacements** (a physical sky by day, exposure that adapts by day, a graded look like Pure's): they change
+    what AC already draws, so each is its own switch, off under Vanilla.
+- Sources (docs/APPROACH.md): CSP's config files are read as data, their keys' meanings from its wiki; its MIT
+  shaders may be consulted for a formula (with notices), but our shaders are our own, made for the headset's budget.
+  Pure is never read: it is matched by looking at it.
+
+## The day around the clock (`src/openac/light/day.h`)
+
+24-hour time is an extension: it is on under Vanilla too, since from 8:00 to 18:00 the picture is exactly AC's.
+
+**The sun's path.** AC's sun angle runs 16 degrees an hour, -80 at 8:00 to 80 at 18:00 (race.ini `SUN_ANGLE`), on the
+track's path (`data/lighting.ini`: `ac::SunPath`). That path is a circle: carried past 80 the sun sets at 90 and rises
+at -90 (270), whatever the track's pitch and heading. open-ac's clock keeps AC's 16 degrees an hour from 8:00 to
+18:00 and spreads the circle's other 200 degrees evenly over the 14 hours from 18:00 to 8:00 (14.3 an hour), so the
+sun sets at about 18:42 and rises at about 7:18 everywhere, and the day has no jump. (Its lowest point is at 1:00,
+twelve hours from AC's noon at 13:00.)
+
+**Above the horizon** (always so from 8:00 to 18:00: the sun is at least 7 degrees up there on every path), the light
+is the weather's at the sun's height, as AC gives it (`ac::weather_light`): nothing else is added.
+
+**Below it**, all ours (`light::day_light`):
+
+- The sun's light is gone 2 degrees down (`sun_color` to 0 from 0 to -2 degrees).
+- The weather's low-sun colours (the sky's, the horizon's, the ambient light's, the fog's) go to the night's by the
+  share of night: 0 at the horizon, 1 at 12 degrees down (a smoothstep), each channel evenly in its logarithm, so the
+  light falls by the same share each degree and the sunset's hues fade into the night's blue. The sun's glow in the
+  sky fades with them and stays where the sun is (`Sky::glow`), so the afterglow is on its side of the sky.
+- The night's colours are our own (`light::NightLook`, display space): an ambient light of 0.16 under a clear sky and
+  0.10 under an overcast one, the horizon 0.05 to 0.06, overhead 0.012 to 0.035, each times a tint (a clear night's
+  blue, an overcast one's grey). How clear it is: the weather's low sun's strength over 20 (3_clear's 40: clear; the
+  overcast weathers' 0: overcast), less for fog. The fog's colour goes to the horizon's. These are set for a picture
+  with no exposure of its own: brighter than a measured night, darker than any day, by eye.
+- The moon is full and opposite the sun (risen as it sets), on the same path. Its light, 0.45, 0.53, 0.72 under a
+  clear sky, comes in from 4 to 12 degrees below the horizon and with its own height to 10 degrees; from 2 degrees
+  down it is the scene's one light in place of the sun's (`Lighting::sun`), shadows and all. Its disc is drawn 1.2
+  degrees across (twice and more the real one, to be seen), less behind clouds.
+- Stars come out from 8 to 16 degrees down: one in fifty of the sky's cells 1/200 across, at a place of its own in
+  it, a few bright and most faint, each about two pixels across; carried with the sky's turn about the path's axis.
+  None behind cloud (a weather with clouds hides them by its `COVER`; 3_clear's `COVER` of 0.9 with no clouds is not
+  cloud) and fewer in fog.
+- The dark sky is dithered half a level, or its gradients show as rings.
+
+**The cars' lamps**: `lights.ini`'s lights (and its brake lamps' `OFF_COLOR`) are on while the sun is below 3 degrees
+(after 18:00 on every path; `Drive::kLightsOn`), the player's and other cars' alike. The brake lamps light whenever
+the brake is pressed (docs/formats/assetto_corsa.md "Lamps").
+
+**Time at runtime**: `--time 21:30` (any hour), `--time-speed 60` (the day's seconds a second: 60, a minute a
+second; 0, still). On the PC, `[` and `]` move it half an hour and `\` steps the pace (still, 60x, 600x, 3600x). In
+the headset, the debug panel's View column has a time slider and the clock's pace. The launcher's time slider and
+the headset's drive menu run from 0:00 to 23:45. The light is worked out again each frame the clock moves; the
+shadows are drawn again as the sun moves.
+
+Next (the order agreed): a time-of-day switch of SRP's materials from its CSP config (content-driven); cheap dynamic
+lights (track lights from CSP configs; clustered, no shadows); headlamp beams; rain and wet roads; rain physics.

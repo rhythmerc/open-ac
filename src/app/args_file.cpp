@@ -8,6 +8,7 @@
 #include "base/file.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace openac::app {
@@ -67,9 +68,10 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
     };
     add("--track", d.track), add("--layout", d.layout), add("--car", d.car), add("--skin", d.skin), add("--game", d.game), add("--weather", d.weather);
     if (place) add("--place", d.place);
-    char angle[32];
-    std::snprintf(angle, sizeof angle, "%g", double(d.sun_angle));
-    add("--sun-angle", angle);
+    const int minutes = int(std::lround(double(d.hours) * 60)) % (24 * 60);
+    char time[16];
+    std::snprintf(time, sizeof time, "%d:%02d", minutes / 60, minutes % 60);
+    add("--time", time);
     if (d.linear_lighting) add("--lighting", "linear");
     if (d.race_laps > 0) add("--race", std::to_string(d.race_laps));
     for (const OtherCar& c : d.opponents) add("--opponent", opponent_arg(c));

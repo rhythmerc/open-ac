@@ -76,20 +76,34 @@ std::optional<TrackLayout> track_layout(const std::string& root, const std::stri
     return t;
 }
 
-std::array<float, 3> sun_direction(std::string_view lighting_ini, float sun_angle) {
+SunPath sun_path(std::string_view lighting_ini) {
     const AcIni ini = AcIni::parse(lighting_ini);
-    const float pitch = ini.number("LIGHTING", "SUN_PITCH_ANGLE", 45.0f), heading = ini.number("LIGHTING", "SUN_HEADING_ANGLE", 0.0f);
+    return {ini.number("LIGHTING", "SUN_PITCH_ANGLE", 45.0f), ini.number("LIGHTING", "SUN_HEADING_ANGLE", 0.0f)};
+}
+
+SunPath track_sun_path(const TrackLayout& layout) { return sun_path(read_text(layout.data_dir() + "/lighting.ini").value_or("")); }
+
+std::array<float, 3> SunPath::at(float sun_angle) const {
     // Overhead leaned by the pitch towards +Z, turned about +Z by the sun's angle (the day's path), then the whole
     // turned from +Z towards +X by the heading (docs/formats/assetto_corsa.md "Tracks").
     constexpr float kDeg = 3.14159265f / 180.0f;
-    const float p = pitch * kDeg, h = heading * kDeg, a = std::clamp(sun_angle, -80.0f, 80.0f) * kDeg;
+    const float p = pitch * kDeg, h = heading * kDeg, a = sun_angle * kDeg;
     const float x = -std::sin(a) * std::cos(p), y = std::cos(a) * std::cos(p), z = std::sin(p);
     return {std::cos(h) * x + std::sin(h) * z, y, -std::sin(h) * x + std::cos(h) * z};
 }
 
-std::array<float, 3> track_sun(const TrackLayout& layout, float sun_angle) {
-    return sun_direction(read_text(layout.data_dir() + "/lighting.ini").value_or(""), sun_angle);
+std::array<float, 3> SunPath::axis() const {
+    // +Z before the heading's turn: (x, y) = (-sin a, cos a), +Y turned towards -X as a grows, is a turn about +Z.
+    constexpr float kDeg = 3.14159265f / 180.0f;
+    const float h = heading * kDeg;
+    return {std::sin(h), 0, std::cos(h)};
 }
+
+std::array<float, 3> sun_direction(std::string_view lighting_ini, float sun_angle) {
+    return sun_path(lighting_ini).at(std::clamp(sun_angle, -80.0f, 80.0f));
+}
+
+std::array<float, 3> track_sun(const TrackLayout& layout, float sun_angle) { return track_sun_path(layout).at(std::clamp(sun_angle, -80.0f, 80.0f)); }
 
 std::vector<TrackPlace> track_places(const Kn5& model) {
     std::vector<TrackPlace> out;

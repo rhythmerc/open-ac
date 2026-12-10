@@ -40,6 +40,8 @@
 - **Streaming** (docs/STREAMING.md): `open-ac --import-track <track folder>` builds its pack in the cache; a drive with
   `--from-pack` reads it held whole, `--stream` streams it (`--cam x,y,z --look x,y,z --cam-to x,y,z --cam-speed m/s`:
   a camera flown over it, the stream's numbers printed each 2 s).
+- **Lighting** (docs/LIGHTING.md): vanilla AC's picture is the floor (`tools/baseline.py check` before each commit of
+  lighting work, in `melee-xr`); `--time` any hour, `--time-speed`; night, moon and stars are ours (`src/openac/light`).
 - **Pause and results** (docs/PAUSE.md): `open-ac --pause-shot out.png --screen <state> [--panel]` without a drive; `--pause <screen>` with
   `--shot` over one (`--shot-panel` for the headset's panel).
 - **Run for a check**: on the GPU, so in the `melee-xr` distrobox: `env -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=x11 xvfb-run -a build-xr/open-ac

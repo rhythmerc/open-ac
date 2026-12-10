@@ -629,6 +629,7 @@ struct DriveScene : HeadsetScene {
         live.msaa = chosen.msaa, live.mirror_msaa = chosen.mirror_msaa > 1;
         live.reflection_size = chosen.reflection_size, live.reflection_faces = chosen.reflection_faces;
         live.render_scale = chosen.render_scale, live.sharpen = chosen.sharpen, live.can_sharpen = session.can_sharpen();
+        live.hours = float(drive->hours()), live.time_speed = float(drive->time_speed());
         live.refresh_hz = session.settings().refresh_hz;
         live.refresh_rates = session.refresh_rates();
         live.dynamic_resolution = chosen.dynamic_resolution;
@@ -656,6 +657,8 @@ struct DriveScene : HeadsetScene {
         }
         vibration_settings = live.vibration;
         vibration_settings.play = vibration_settings.stop = false;
+        if (live.time_moved) drive->set_hours(live.hours);
+        drive->set_time_speed(live.time_speed);
         chosen.hud = live.hud, chosen.debug_hud = live.numbers, chosen.mirrors = live.mirrors, chosen.eye_scale = live.eye_scale;
         chosen.mirror_perspective = live.mirror_perspective, chosen.mirror_stereo = live.mirror_stereo;
         chosen.space_warp_edges = live.space_warp_edges, chosen.space_warp_margin = live.space_warp_margin;

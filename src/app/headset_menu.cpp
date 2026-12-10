@@ -107,7 +107,7 @@ struct Columns {
     }
 };
 
-int quarter_hours(float sun_angle) { return int(std::lround((13.0f + sun_angle / 16.0f) * 4.0f)); }
+int quarter_hours(float hours) { return int(std::lround(hours * 4.0f)) % (24 * 4); }
 
 } // namespace
 
@@ -257,11 +257,11 @@ void HeadsetMenu::draw_drive(float height) {
     list("weathers", weathers_, ImGui::GetContentRegionAvail().y - below - slack,
          [&](const Entry& e) { return e.folder == chosen_.weather; }, [&](const Entry& e) { chosen_.weather = e.folder; });
     ImGui::TextDisabled("Time of day");
-    int t = std::clamp(quarter_hours(chosen_.sun_angle), 8 * 4, 18 * 4);
+    int t = quarter_hours(chosen_.hours);
     char label[32];
     std::snprintf(label, sizeof label, "%d:%02d", t / 4, t % 4 * 15);
     ImGui::SetNextItemWidth(-1);
-    if (ImGui::SliderInt("##time", &t, 8 * 4, 18 * 4, label)) chosen_.sun_angle = ac::sun_angle_at(float(t) / 4.0f);
+    if (ImGui::SliderInt("##time", &t, 0, 24 * 4 - 1, label)) chosen_.hours = float(t) / 4.0f;
     ImGui::TextDisabled("Lighting");
     if (ImGui::RadioButton("As AC draws", !chosen_.linear_lighting)) chosen_.linear_lighting = false;
     if (ImGui::RadioButton("Linear light", chosen_.linear_lighting)) chosen_.linear_lighting = true;
@@ -452,6 +452,26 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     ImGui::EndChild();
 }
 
+// The time of day and the light (docs/LIGHTING.md).
+void HeadsetMenu::draw_light(float height, Live& live) {
+    Columns c({1, 1, 1}, height);
+    c.begin("time");
+    ImGui::TextDisabled("Time");
+    {
+        const int minutes = int(live.hours * 60) % (24 * 60);
+        char label[32];
+        std::snprintf(label, sizeof label, "%d:%02d", minutes / 60, minutes % 60);
+        labeled("Time", [&] { live.time_moved = ImGui::SliderFloat("##hours", &live.hours, 0.0f, 23.99f, label, ImGuiSliderFlags_AlwaysClamp); });
+        ImGui::SetItemTooltip("The time of day: the sun, the sky and the light follow (from 8:00 to 18:00 as AC draws them)");
+        int speed = int(live.time_speed);
+        choices("Clock", {{"Still", 0}, {"1x", 1}, {"60x", 60}, {"600x", 600}, {"3600x", 3600}}, speed);
+        live.time_speed = float(speed);
+        ImGui::SetItemTooltip("How fast the day goes by: the day's seconds a second (60x: a minute a second)");
+    }
+    fit("Time");
+    ImGui::EndChild();
+}
+
 // The motion wheel and what the controllers carry.
 void HeadsetMenu::draw_wheel(float height, Live& live) {
     Columns c({1.0f, 1.0f}, height);
@@ -574,7 +594,7 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
                 if (e.folder == folder && e.layout == layout) return e.name;
             return fs::path(folder).filename().string();
         };
-        const int q = quarter_hours(current_.sun_angle);
+        const int q = quarter_hours(current_.hours);
         char now[96];
         std::snprintf(now, sizeof now, ", %d:%02d", q / 4, q % 4 * 15);
         ImGui::TextDisabled("Driving");
@@ -594,7 +614,7 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
         const bool tabs = ImGui::BeginTabBar("pages");
         ImGui::PopStyleVar();
         if (tabs) {
-            static const char* const kNames[kTabs] = {"Drive", "Display", "Wheel"};
+            static const char* const kNames[kTabs] = {"Drive", "Display", "Light", "Wheel"};
             for (int t = 0; t < kTabs; ++t) {
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, tab_padding);
                 const bool open = ImGui::BeginTabItem(kNames[t], nullptr, show_ == t ? ImGuiTabItemFlags_SetSelected : 0);
@@ -603,6 +623,7 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
                 const float page_h = std::max(ImGui::GetContentRegionAvail().y - footer, ImGui::GetFrameHeight());
                 if (t == 0) draw_drive(page_h);
                 else if (t == 1) draw_display(page_h, live);
+                else if (t == 2) draw_light(page_h, live);
                 else draw_wheel(page_h, live);
                 ImGui::EndTabItem();
             }
@@ -614,7 +635,7 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
         ImGui::Separator();
         const bool changed = chosen_.car != current_.car || chosen_.skin != current_.skin || chosen_.track != current_.track ||
                              chosen_.layout != current_.layout || chosen_.weather != current_.weather ||
-                             chosen_.sun_angle != current_.sun_angle || chosen_.linear_lighting != current_.linear_lighting ||
+                             chosen_.hours != current_.hours || chosen_.linear_lighting != current_.linear_lighting ||
                              std::fabs(live.eye_scale - live.eye_scale_now) > 1e-3f;
         const ImVec2 button(220, ImGui::GetFrameHeight() * 1.6f);
         ImGui::BeginDisabled(busy);

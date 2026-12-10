@@ -86,6 +86,10 @@ struct SkyFragmentUniforms {
     float ambient[4];
     float cloud_light[4];
     float clouds[4];
+    float moon[4];
+    float moon_color[4];
+    float stars[4];
+    float turn[4];
 };
 
 struct CloudVertexUniforms {
@@ -616,8 +620,16 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     const Lighting::Sky& sky = light.sky;
     fu.horizon[0] = sky.horizon.x, fu.horizon[1] = sky.horizon.y, fu.horizon[2] = sky.horizon.z;
     fu.overhead[0] = sky.overhead.x, fu.overhead[1] = sky.overhead.y, fu.overhead[2] = sky.overhead.z;
-    fu.sun[0] = sun.x, fu.sun[1] = sun.y, fu.sun[2] = sun.z;
+    const gr::Vec3 glow = gr::dot(sky.glow, sky.glow) > 0 ? gr::normalize(sky.glow) : sun; // (the sun's, when the moon lights)
+    fu.sun[0] = glow.x, fu.sun[1] = glow.y, fu.sun[2] = glow.z;
     fu.sun_color[0] = sky.sun.x, fu.sun_color[1] = sky.sun.y, fu.sun_color[2] = sky.sun.z;
+    if (gr::dot(sky.moon, sky.moon) > 0 && gr::dot(sky.moon_color, sky.moon_color) > 0) {
+        const gr::Vec3 m = gr::normalize(sky.moon);
+        fu.moon[0] = m.x, fu.moon[1] = m.y, fu.moon[2] = m.z, fu.moon[3] = 1;
+        fu.moon_color[0] = sky.moon_color.x, fu.moon_color[1] = sky.moon_color.y, fu.moon_color[2] = sky.moon_color.z;
+    }
+    fu.stars[0] = sky.turn_axis.x, fu.stars[1] = sky.turn_axis.y, fu.stars[2] = sky.turn_axis.z, fu.stars[3] = sky.stars;
+    fu.turn[0] = sky.turn;
     fu.ambient[0] = sky.ambient.x, fu.ambient[1] = sky.ambient.y, fu.ambient[2] = sky.ambient.z;
     fu.ambient[3] = sky.fog;
     fu.target[0] = output_power(light, into);

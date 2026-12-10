@@ -16,6 +16,7 @@
 #include "openac/formats/ac/track.h"
 #include "openac/formats/ac/weather.h"
 #include "openac/hud/best_laps.h"
+#include "openac/light/day.h"
 #include "openac/race/start.h"
 #include "openac/render/sky_visibility.h"
 #include "openac/sim/car_spec.h"
@@ -1004,48 +1005,59 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     }
     d->reset();
 
-    d->light_.sun_strength = 2.2f;
-    d->light_.ambient = {0.55f, 0.62f, 0.72f};
-    if (layout) {
-        const auto sun = ac::track_sun(*layout, opt.sun_angle);
-        d->light_.sun = {sun[0], sun[1], sun[2]};
-    }
+    d->linear_light_ = opt.linear_lighting;
+    d->time_speed_ = std::max(double(opt.time_speed), 0.0);
+    if (layout) d->sun_path_ = ac::track_sun_path(*layout);
     if (!opt.weather.empty() && !opt.track.empty()) {
         const std::string content = game_folder(opt.game, opt.track) + "/content";
         const std::string folder = content + "/weather/" + opt.weather;
         if (const auto w = ac::read_weather(folder)) {
-            const float elevation = std::asin(std::clamp(gr::normalize(d->light_.sun).y, -1.0f, 1.0f)) * 57.2957795f;
-            const ac::WeatherLight l = ac::weather_light(*w, elevation);
-            auto vec = [](const std::array<float, 3>& a) { return gr::Vec3{a[0], a[1], a[2]}; };
-            render::Lighting& lt = d->light_;
-            lt.sun_strength = 1, lt.sun_color = vec(l.sun), lt.ambient = vec(l.ambient);
-            lt.sky = {vec(l.horizon), vec(l.sky), vec(l.sun), vec(l.ambient), l.sky_fog};
-            lt.fog = vec(l.fog);
-            lt.fog_blend = l.fog_blend, lt.fog_distance = l.fog_distance;
-            lt.sky.cloud_cover = w->clouds.cover, lt.sky.cloud_cutoff = w->clouds.cutoff, lt.sky.cloud_color = w->clouds.color;
+            d->weather_ = *w;
             if (w->clouds.number > 0 && w->clouds.cover > 0)
                 d->clouds_ = load_clouds(*w, content + "/texture/clouds",
                                          opt.cloud_seed ? opt.cloud_seed : unsigned(SDL_GetTicksNS() ^ (SDL_GetTicksNS() >> 32)) | 1u);
-            std::printf("weather %s, the sun %.0f degrees up, %zu clouds\n", opt.weather.c_str(), double(elevation),
-                        d->clouds_.quads.size());
         } else {
             std::printf("no weather %s: a plain sky\n", folder.c_str());
         }
     }
-    if (opt.linear_lighting) {
+    d->set_hours(opt.hours);
+    if (d->weather_)
+        std::printf("weather %s at %d:%02d, the sun %.0f degrees up, %zu clouds\n", opt.weather.c_str(), int(d->hours_),
+                    int(std::fmod(d->hours_, 1.0) * 60), double(light::sun_elevation(d->sun_path_, float(d->hours_))), d->clouds_.quads.size());
+    return d;
+}
+
+void Drive::set_hours(double hours) {
+    hours_ = light::day_hours(float(hours));
+    relight();
+}
+
+void Drive::relight() {
+    const float h = float(hours_);
+    if (weather_) {
+        light_ = light::day_light(*weather_, sun_path_, h);
+    } else {
+        // A plain sky: the sun where the time puts it (held within AC's day), the rest as it is.
+        light_ = render::Lighting{};
+        light_.sun_strength = 2.2f;
+        light_.ambient = {0.55f, 0.62f, 0.72f};
+        const auto sun = sun_path_.at(std::clamp(light::sun_angle_at(h), -80.0f, 80.0f));
+        light_.sun = {sun[0], sun[1], sun[2]};
+    }
+    lights_on_ = light::sun_elevation(sun_path_, h) < kLightsOn;
+    if (linear_light_) {
         // The weather's colours are AC's, for lighting in display space. In linear light the fog's is decoded (the sky
         // is drawn from the display-space colours and decoded after), and the sun and the ambient light rebalanced:
         // scaled so the result comes closest to AC's picture (fitted on the Nordschleife's grid,
         // docs/formats/assetto_corsa.md "Light").
         constexpr float kSun = 1.56f, kAmbient = 0.15f;
-        render::Lighting& lt = d->light_;
+        render::Lighting& lt = light_;
         auto decode = [](gr::Vec3 c) { return gr::Vec3{std::pow(c.x, 2.2f), std::pow(c.y, 2.2f), std::pow(c.z, 2.2f)}; };
         lt.linear = true;
         lt.highlight /= kSun; // the highlights are added in display space, by AC's own sun
         lt.sun_strength *= kSun, lt.ambient = lt.ambient * kAmbient;
         lt.fog = decode(lt.fog);
     }
-    return d;
 }
 
 bool Drive::upload(gr::GpuContext& gpu) {
@@ -1187,6 +1199,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     held_ = !pad;
     c.steer = pad ? pad_steering_.update(input.steer, seconds, *sim_) : input.steer;
     throttle_ = std::clamp(input.throttle, 0.0, 1.0), brake_ = std::clamp(input.brake, 0.0, 1.0), horn_ = input.horn;
+    if (time_speed_ > 0) set_hours(hours_ + seconds * time_speed_ / 3600);
     if (!driver_ && line_ && road()) {
         along_ += glide_ * float(seconds);
         std::array<float, 3> f{};
@@ -1289,6 +1302,7 @@ void Drive::step_race(double seconds) {
         render::Lighting::Sky& sky = faded_.sky;
         sky.horizon = sky.horizon * keep, sky.overhead = sky.overhead * keep, sky.sun = sky.sun * keep, sky.ambient = sky.ambient * keep;
         sky.cloud_color *= keep, sky.fog += (1 - sky.fog) * fade_;
+        sky.moon_color = sky.moon_color * keep, sky.stars *= keep;
     }
     // Places gained or lost, shown a while.
     const int place = race_->car(0).position;
@@ -1309,7 +1323,7 @@ void Drive::step_race(double seconds) {
 
 void Drive::place_field() {
     for (size_t i = 0; i < field_cars_.size(); ++i)
-        others_->move(field_cars_[i], field_->car(i), field_->driver(i).controls().brake > kBrakeLit, items_);
+        others_->move(field_cars_[i], field_->car(i), field_->driver(i).controls().brake > kBrakeLit, lights_on_, items_);
 }
 
 Drive::FieldTimes Drive::take_field_times() {
@@ -1358,11 +1372,11 @@ void Drive::place_parts() {
             break;
         }
     if (sim_) max_rpm_ = std::max(max_rpm_, sim_->state().rpm());
-    // The lamps: the brake lamps lit while the brake pedal is pressed.
+    // The lamps: the brake lamps lit while the brake pedal is pressed, the lights with the sun low.
     const bool braking = sim_ && brake_ > kBrakeLit;
-    if (!car_->lamps_of.empty()) ac::lamp_glow(car_->gauges.lamps, car_->lamps_of, braking, false, car_->glow);
+    if (!car_->lamps_of.empty()) ac::lamp_glow(car_->gauges.lamps, car_->lamps_of, braking, lights_on_, car_->glow);
     for (CarPart& p : car_->parts)
-        if (!p.lamps_of.empty()) ac::lamp_glow(car_->gauges.lamps, p.lamps_of, braking, false, p.glow);
+        if (!p.lamps_of.empty()) ac::lamp_glow(car_->gauges.lamps, p.lamps_of, braking, lights_on_, p.glow);
     for (size_t i = 0; i < car_->parts.size(); ++i) {
         CarPart& p = car_->parts[i];
         render::ForwardRenderer::Item& item = items_[car_item_ + 1 + i];

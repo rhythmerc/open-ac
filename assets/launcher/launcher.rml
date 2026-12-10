@@ -99,7 +99,7 @@
 		</div>
 		<div>
 			<h2>Time of day</h2>
-			<div class="time"><div class="clock">{{clock}}</div><input type="range" min="480" max="1080" step="15" data-value="time"/></div>
+			<div class="time"><div class="clock">{{clock}}</div><input type="range" min="0" max="1425" step="15" data-value="time"/></div>
 		</div>
 	</section>
 	<section class="shelf panel" data-if="mode == 'race' &amp;&amp; choosing &lt; 0">

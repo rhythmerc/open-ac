@@ -14,6 +14,7 @@
 
 #include "openac/feel/road.h"
 #include "openac/formats/ac/track.h"
+#include "openac/formats/ac/weather.h"
 #include "openac/hud/lap_timer.h"
 #include "openac/hud/snapshot.h"
 #include "openac/hud/track_map.h"
@@ -72,7 +73,8 @@ struct DriveOptions {
     float follow = 0;
     // The weather's light and sky (the game's content/weather/<name>); none found: a plain sky.
     std::string weather = "3_clear";
-    float sun_angle = -48; // the race's time of day as race.ini's SUN_ANGLE (16 degrees an hour, 0 at 13:00): 10:00
+    float hours = 10;      // the time of day, hours since midnight (light::day_light)
+    float time_speed = 0;  // the clock's pace: the day's seconds a second (0: it stands still)
     // Lit in linear light (render::Lighting::linear) instead of display space as AC draws.
     bool linear_lighting = false;
     // The clouds' layout (ac::cloud_places' seed): 0, a new one each time a drive is read, as AC lays them out anew
@@ -165,6 +167,14 @@ public:
     const TrackStream* stream() const { return stream_.get(); }
     const std::vector<render::ForwardRenderer::Item>& items() const { return items_; }
     const render::Lighting& lighting() const { return fade_ > 0 ? faded_ : light_; }
+    // The time of day (hours since midnight, 0 <= h < 24) and the clock's pace (the day's seconds a second), as
+    // DriveOptions::hours and time_speed began them: the light follows (light::day_light).
+    double hours() const { return hours_; }
+    void set_hours(double hours);
+    double time_speed() const { return time_speed_; }
+    void set_time_speed(double speed) { time_speed_ = std::max(speed, 0.0); }
+    // The cars' lights on (lights.ini's [LIGHT_n], and its brake lamps' OFF_COLOR): the sun low or down.
+    bool lights_on() const { return lights_on_; }
     const render::Clouds& clouds() const { return clouds_; } // the weather's (none without one)
     bool has_car() const { return car_ != nullptr; }
     sim::CarSim* physics() { return sim_.get(); }
@@ -221,6 +231,8 @@ private:
     static constexpr double kWaterC = 90;
     // The brake pedal's travel from which the brake lamps are lit (not measured in AC: the least press that is meant).
     static constexpr double kBrakeLit = 0.02;
+    // The sun's height (degrees) below which the cars' lights are on (after 18:00: AC's day has them off).
+    static constexpr float kLightsOn = 3;
 
     std::vector<std::unique_ptr<Loaded>> track_;
     std::unique_ptr<Loaded> car_;
@@ -236,6 +248,11 @@ private:
     std::vector<render::ForwardRenderer::Item> items_;
     size_t car_item_ = 0;
     render::Lighting light_;
+    std::optional<ac::Weather> weather_; // the drive's (none: a plain sky)
+    ac::SunPath sun_path_;
+    double hours_ = 10, time_speed_ = 0;
+    bool linear_light_ = false, lights_on_ = false;
+    void relight(); // light_ from the weather and the clock
     render::Clouds clouds_;
     gt3r::render::Mat4 car_at_;
     gt3r::render::Vec3 start_pos_, start_fwd_; // the place

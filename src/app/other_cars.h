@@ -68,8 +68,8 @@ public:
     const std::string& folder(size_t i) const; // its car's folder
     const sim::V3& ground_place(size_t i) const { return placed_[i].ground; }
     const sim::V3& facing(size_t i) const { return placed_[i].forward; }
-    // `braking`: its brake lamps lit.
-    void move(size_t i, const sim::CarSim& car, bool braking, std::vector<render::ForwardRenderer::Item>& items);
+    // `braking`: its brake lamps lit; `lights`: its lights on.
+    void move(size_t i, const sim::CarSim& car, bool braking, bool lights, std::vector<render::ForwardRenderer::Item>& items);
     // Each car's level for eyes at `eyes`, in the `items` upload() added to.
     void look_from(const gt3r::render::Vec3& eyes, std::vector<render::ForwardRenderer::Item>& items);
 

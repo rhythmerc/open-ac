@@ -623,6 +623,19 @@ TEST(ac_track_sun) {
     const float r = std::sqrt(0.5f), c16 = std::cos(16 * 3.14159265f / 180), s16 = std::sin(16 * 3.14159265f / 180);
     CHECK(near(ac::sun_direction("", 0), 0, r, r) && near(ac::sun_direction("", -16), s16 * r, c16 * r, r));
     CHECK(near(ac::sun_direction("[LIGHTING]\nSUN_PITCH_ANGLE=30\n", 0), 0, c30, 0.5f));
+    // The whole circle: set at 90, below at 180, the same at -90 as at 270; turned about its axis.
+    const ac::SunPath path = ac::sun_path(ini);
+    CHECK(std::fabs(path.at(90)[1]) < 1e-6f && path.at(180)[1] < -0.5f && near(path.at(-90), path.at(270)[0], path.at(270)[1], path.at(270)[2]));
+    CHECK(near(path.at(80), ac::sun_direction(ini, 120)[0], ac::sun_direction(ini, 120)[1], ac::sun_direction(ini, 120)[2]));
+    {
+        const auto k = path.axis(), v = path.at(10), w = path.at(40);
+        constexpr float a = 30 * 3.14159265f / 180;
+        const float d = k[0] * v[0] + k[1] * v[1] + k[2] * v[2];
+        const std::array<float, 3> c{k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]};
+        std::array<float, 3> r{};
+        for (int i = 0; i < 3; ++i) r[size_t(i)] = v[size_t(i)] * std::cos(a) + c[size_t(i)] * std::sin(a) + k[size_t(i)] * d * (1 - std::cos(a));
+        CHECK(near(w, r[0], r[1], r[2]));
+    }
 }
 
 TEST(ac_ai_line) {

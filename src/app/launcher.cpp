@@ -8,6 +8,7 @@
 #include "openac/base/game_folder.h"
 #include "openac/base/user_data.h"
 #include "openac/formats/ac/track.h"
+#include "openac/light/day.h"
 #include "openac/transfer/headset_link.h"
 #include "openac/ui/launcher_view.h"
 #include "openac/ui/pause_view.h"
@@ -78,7 +79,7 @@ void take_args(launcher::Session& s, const std::vector<std::string>& args) {
     if (const std::string car = value_of(args, "--car"); !car.empty()) s.car = last_name(car), s.skin = value_of(args, "--skin");
     if (const std::string track = value_of(args, "--track"); !track.empty()) s.track = last_name(track), s.layout = value_of(args, "--layout");
     if (const std::string w = value_of(args, "--weather"); !w.empty()) s.weather = w;
-    if (const std::string a = value_of(args, "--sun-angle"); !a.empty()) s.time = int(std::lround((13 + std::atof(a.c_str()) / 16) * 60));
+    if (const std::string a = value_of(args, "--sun-angle"); !a.empty()) s.time = int(std::lround(light::hours_at(float(std::atof(a.c_str()))) * 60));
 }
 
 #endif
@@ -458,7 +459,7 @@ int run_launcher(const LauncherOptions& o) {
             const std::vector<std::string> args = saved_args();
             d.track = library.track_folder(s.track), d.layout = s.layout, d.car = library.car_folder(s.car), d.skin = s.skin;
             d.game = app_game_folder();
-            d.weather = s.weather, d.sun_angle = ac::sun_angle_at(float(s.time) / 60), d.place = launcher::start_place(s, view->grid());
+            d.weather = s.weather, d.hours = float(s.time) / 60, d.place = launcher::start_place(s, view->grid());
             d.race_laps = view->grid().empty() ? 0 : s.laps, d.opponents = opponents_in(view->grid(), library), d.strength = s.strength / 100.0;
             d.linear_lighting = value_of(args, "--lighting") == "linear";
             if (save_args(with_drive(args, d, true))) left = true;

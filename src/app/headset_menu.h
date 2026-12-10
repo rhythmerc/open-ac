@@ -73,6 +73,9 @@ public:
         bool impacts = true;      // the body's hits and scrapes felt through the controllers
         float hit_cue = 0.5f, scrape_cue = 0.5f;
         float other_hand = 0.5f;  // the cues' share on the hand away from the turn
+        float hours = 10;         // the drive's time of day (Drive::hours): set when `time_moved`
+        bool time_moved = false;
+        float time_speed = 0;     // the clock's pace (Drive::time_speed)
         int refresh_hz = 0;       // the display's refresh (0: fixed)
         std::vector<float> refresh_rates;
         float eye_scale = 1;      // each eye's picture, of the headset's recommended size: on Restart
@@ -99,8 +102,8 @@ public:
     };
     enum class Action { None, Back, Restart, ResetCar, Recenter, Leave }; // Leave: to the launcher
     // Its pages (tabs).
-    enum class Tab { Drive, Display, Wheel };
-    static constexpr int kTabs = 3;
+    enum class Tab { Drive, Display, Light, Wheel };
+    static constexpr int kTabs = 4;
 
     // `current`: the drive running now (its track's folder says where the content folder is).
     HeadsetMenu(SDL_Renderer* renderer, const DriveOptions& current);
@@ -130,6 +133,7 @@ private:
     void list_skins();
     void draw_drive(float height);
     void draw_display(float height, Live& live);
+    void draw_light(float height, Live& live);
     void draw_wheel(float height, Live& live);
     void fit(const char* where, bool height = false); // after a window's content: what ran past it, into cut_off_
     void draw_vibration(int w, int h, Live::Vibration& v);

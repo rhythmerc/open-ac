@@ -192,7 +192,7 @@ int run_scene(const SceneOptions& options) {
     dopt.track = opt.track, dopt.layout = opt.layout, dopt.pack = opt.pack, dopt.stream = opt.stream, dopt.models = opt.models, dopt.car = opt.car, dopt.skin = opt.skin, dopt.place = opt.place, dopt.glide = opt.glide;
     dopt.follow = opt.follow, dopt.game = opt.game;
     dopt.weather = opt.weather;
-    dopt.sun_angle = opt.sun_angle;
+    dopt.hours = opt.hours, dopt.time_speed = opt.time_speed;
     dopt.cloud_seed = opt.cloud_seed;
     dopt.linear_lighting = opt.linear_lighting;
     dopt.laps = opt.laps;
@@ -520,6 +520,16 @@ int run_scene(const SceneOptions& options) {
                     camera = camera == Chase ? InCar : camera == InCar ? Free : Chase;
                     if (camera != Free) opt.cockpit = camera == InCar, keep_settings();
                 }
+                else if (e.type == SDL_EVENT_KEY_DOWN && (e.key.key == SDLK_LEFTBRACKET || e.key.key == SDLK_RIGHTBRACKET)) {
+                    // The time of day half an hour back or on (the light follows).
+                    drive->set_hours(drive->hours() + (e.key.key == SDLK_RIGHTBRACKET ? 0.5 : -0.5));
+                    std::printf("time %d:%02d\n", int(drive->hours()), int(std::fmod(drive->hours(), 1.0) * 60));
+                } else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_BACKSLASH && !e.key.repeat) {
+                    // The clock's pace: still, 60x, 600x, 3600x and still again.
+                    const double s = drive->time_speed();
+                    drive->set_time_speed(s <= 0 ? 60 : s < 600 ? 600 : s < 3600 ? 3600 : 0);
+                    std::printf("the clock at %gx\n", drive->time_speed());
+                }
                 else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) looking = true;
                 else if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) looking = false;
                 else if (e.type == SDL_EVENT_MOUSE_MOTION && looking) {
@@ -773,6 +783,9 @@ int run_scene(const SceneOptions& options) {
                     for (int y = 0; y < rgba->h; ++y)
                         SDL_memcpy(px.data() + size_t(y) * size_t(rgba->w), static_cast<const Uint8*>(rgba->pixels) + size_t(y) * size_t(rgba->pitch),
                                    size_t(rgba->w) * 4);
+                    // Opaque, as the window shows it: the target's alpha holds alpha-tested edges' cover, which a
+                    // picture viewer would show over its own background.
+                    for (gt3r::u32& p : px) p |= 0xFF000000u;
                     if (opt.shot_count > 1 && !swept) {
                         const size_t dot = opt.shot.rfind('.');
                         path = opt.shot.substr(0, dot) + "_" + std::to_string(frame) + (dot == std::string::npos ? "" : opt.shot.substr(dot));

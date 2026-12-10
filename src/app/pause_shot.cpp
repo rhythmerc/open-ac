@@ -121,12 +121,13 @@ int pause_shot(const std::string& out, const std::string& screen, bool headset, 
         return 1;
     }
     bool ok = false;
-    if (screen.starts_with("debug")) { // the headset's debug panel: debug-drive, debug-display, debug-display-half, debug-wheel
+    if (screen.starts_with("debug")) { // the headset's debug panel: debug-drive, debug-display, debug-display-half, debug-light, debug-wheel
         HeadsetMenu menu(r, DriveOptions{});
         HeadsetMenu::Live live = HeadsetMenu::everything_shown();
         if (screen.ends_with("-half")) live.space_warp = false, live.half_rate = true;
         menu.show(screen.starts_with("debug-display") ? HeadsetMenu::Tab::Display
                   : screen == "debug-wheel"           ? HeadsetMenu::Tab::Wheel
+                  : screen == "debug-light"           ? HeadsetMenu::Tab::Light
                                                       : HeadsetMenu::Tab::Drive);
         SDL_SetRenderTarget(r, picture);
         for (int i = 0; i < 3; ++i) { // (the first frames lay it out)

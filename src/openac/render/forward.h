@@ -74,6 +74,13 @@ struct Lighting {
         gr::Vec3 sun{1, 1, 1}, ambient{0.45f, 0.5f, 0.55f};
         float fog = 0;
         float cloud_cover = 0, cloud_cutoff = 0, cloud_color = 0;
+        // Past AC's day (light::day_light): the way to the sun for its glow and disc while the light is the moon's
+        // (zero: Lighting::sun), the way to the moon and its disc's colour (zero: no moon), the stars' brightness (0:
+        // none) and the sky's turn that carries them (about this axis, radians).
+        gr::Vec3 glow{}, moon{}, moon_color{};
+        float stars = 0;
+        gr::Vec3 turn_axis{0, 0, 1};
+        float turn = 0;
     } sky;
     gr::Vec3 fog{0.6f, 0.7f, 0.85f};
     // The fog's share z metres away: fog_blend tanh(4 z / fog_distance) (fog_blend 0: none).

@@ -426,7 +426,7 @@ mesh keeps its material's own emission. `[LIGHT_ANIMATION_n]` sections (a pop-up
 `Kn5Specific/Utils/CarLight.cs`.)
 
 open-ac lights the brake lamps while the pedal is past 2% (`Drive::kBrakeLit`, not measured in AC) and an AI driver's
-while it brakes past the same; the lights themselves are not switched on yet (they come with the night). A lamp's meshes
+while it brakes past the same; the lights are on while the sun is below 3 degrees (`docs/LIGHTING.md`). A lamp's meshes
 in another car's lower levels, whose meshes of one material are joined into one, are joined only with the others that
 the same lamps light.
 

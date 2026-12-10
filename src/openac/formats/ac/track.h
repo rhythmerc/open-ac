@@ -38,6 +38,15 @@ std::optional<TrackLayout> track_layout(const std::string& root, const std::stri
 // a key, 45 and 0, as AC has it. docs/formats/assetto_corsa.md "Tracks".
 std::array<float, 3> sun_direction(std::string_view lighting_ini, float sun_angle);
 std::array<float, 3> track_sun(const TrackLayout& layout, float sun_angle);
+// The same path at any sun angle, around its whole circle: the sun sets at 90 and rises at -90 (270).
+struct SunPath {
+    float pitch = 45, heading = 0; // degrees
+    std::array<float, 3> at(float sun_angle) const;
+    // The axis the path turns about (unit, the way it turns: a sun angle's increase turns the sky about it so).
+    std::array<float, 3> axis() const;
+};
+SunPath sun_path(std::string_view lighting_ini);
+SunPath track_sun_path(const TrackLayout& layout);
 // SUN_ANGLE for a time of day (hours since midnight).
 inline float sun_angle_at(float hours) { return 16.0f * (hours - 13.0f); }
 

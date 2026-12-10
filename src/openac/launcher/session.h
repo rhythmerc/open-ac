@@ -14,7 +14,7 @@ struct Session {
     std::string car, skin, track, layout; // folders' names
     std::string mode = "hotlap"; // or "race"
     std::string weather = "3_clear";
-    int time = 10 * 60;        // of day, minutes: 8:00 to 18:00, in quarters of an hour
+    int time = 10 * 60;        // of day, minutes: 0:00 to 23:45, in quarters of an hour
     std::string start = "hotlap"; // where the car starts: "hotlap" (a run-up to the line), "pits" or "grid"
 
     // A race, as asked for: a track with fewer places takes fewer (launcher/grid.h).
@@ -27,7 +27,7 @@ struct Session {
 
     static constexpr int kMostLaps = 100;
     static constexpr int kWeakest = 70, kStrongest = 100;
-    static constexpr int kEarliest = 8 * 60, kLatest = 18 * 60, kStep = 15;
+    static constexpr int kEarliest = 0, kLatest = 23 * 60 + 45, kStep = 15;
 };
 
 // The place's node in the track's models (docs/formats/assetto_corsa.md "Tracks") for a session's start.

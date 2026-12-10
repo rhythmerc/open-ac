@@ -13,7 +13,7 @@
 //                                                        the layout (else each) lapped by the driver of docs/RACE.md in
 //                                                        each car, without a window: their times and what went wrong
 //   open-ac --pause-shot <out.png> --screen <state> [--panel] [--size 1600x900]
-//                                                        (--screen debug-drive|debug-display|debug-display-half|debug-wheel:
+//                                                        (--screen debug-drive|debug-display|debug-display-half|debug-light|debug-wheel:
 //                                                        the headset's debug panel, every option shown)
 //                                                        a picture of the pause screen or the results (pause_shot.h)
 //   open-ac --headset-files [--send-car <folder> | --send-track <folder> | --send-base <install folder>]
@@ -88,7 +88,9 @@
 //                                                        (in a headset too; there --no-debug-hud leaves out the debug
 //                                                        numbers, apart from it)
 //            [--weather 3_clear]                         the light and sky of content/weather/<name>
-//            [--time 10:00 | --sun-angle -48]            the time of day (8:00 to 18:00), or race.ini's SUN_ANGLE
+//            [--time 10:00 | --sun-angle -48]            the time of day (0:00 to 23:59), or race.ini's SUN_ANGLE
+//            [--time-speed 60]                           the clock's pace, the day's seconds a second (0: still); keys [ and ]
+//                                                        move the time half an hour, \ steps the pace
 //            [--lighting display | linear]               lit as AC draws (display space), or in linear light
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time, --gpu-parts (each part of a frame timed on the GPU); --shot writes
@@ -138,6 +140,7 @@
 #include "openac/formats/ac/kn5.h"
 #include "openac/formats/ac/kn5_model.h"
 #include "openac/formats/ac/track.h"
+#include "openac/light/day.h"
 #include "openac/formats/fmod/bank.h"
 #include "openac/formats/fmod/events.h"
 #include "openac/stream/track_pack.h"
@@ -540,8 +543,9 @@ int main(int argc, char** argv) {
         else if (a == "--time" && i + 1 < argc) {
             int hh = 0, mm = 0;
             std::sscanf(argv[++i], "%d:%d", &hh, &mm);
-            scene.sun_angle = openac::ac::sun_angle_at(float(hh) + float(mm) / 60.0f);
-        } else if (a == "--sun-angle" && i + 1 < argc) scene.sun_angle = float(std::atof(argv[++i]));
+            scene.hours = openac::light::day_hours(float(hh) + float(mm) / 60.0f);
+        } else if (a == "--sun-angle" && i + 1 < argc) scene.hours = openac::light::hours_at(float(std::atof(argv[++i])));
+        else if (a == "--time-speed" && i + 1 < argc) scene.time_speed = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--lighting" && i + 1 < argc) scene.linear_lighting = std::string(argv[++i]) == "linear";
         else if (a == "--cloud-seed" && i + 1 < argc) scene.cloud_seed = unsigned(std::strtoul(argv[++i], nullptr, 10));
         else if (a == "--throttle" && i + 1 < argc) scene.throttle = std::atof(argv[++i]);
@@ -734,7 +738,7 @@ int main(int argc, char** argv) {
         if (!scene.car.empty() || !path.empty()) scene.car = scene.car.empty() ? path : scene.car;
         openac::app::DriveOptions d;
         d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
-        d.weather = scene.weather, d.sun_angle = scene.sun_angle, d.linear_lighting = scene.linear_lighting;
+        d.weather = scene.weather, d.hours = scene.hours, d.time_speed = scene.time_speed, d.linear_lighting = scene.linear_lighting;
         d.cloud_seed = scene.cloud_seed, d.game = scene.game;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;
         d.max_picture = max_picture;

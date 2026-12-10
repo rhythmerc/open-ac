@@ -374,11 +374,11 @@ std::shared_ptr<const sim::CarSpec> OtherCars::spec(size_t i) const { return mod
 
 const std::string& OtherCars::folder(size_t i) const { return models_[placed_[i].model]->folder; }
 
-void OtherCars::move(size_t i, const sim::CarSim& car, bool braking, std::vector<render::ForwardRenderer::Item>& items) {
+void OtherCars::move(size_t i, const sim::CarSim& car, bool braking, bool lights, std::vector<render::ForwardRenderer::Item>& items) {
     Placed& p = placed_[i];
     const Model& model = *models_[p.model];
     for (size_t k = 0; k < p.glow.size(); ++k)
-        ac::lamp_glow(model.lamps, model.levels[k].drawn.lamps_of, braking, false, p.glow[k]);
+        ac::lamp_glow(model.lamps, model.levels[k].drawn.lamps_of, braking, lights, p.glow[k]);
     p.at = gr::Mat4::from(car.model_matrix());
     if (p.driver_item >= 0 && size_t(p.driver_item) < items.size()) items[size_t(p.driver_item)].placement = p.at;
     size_t n = p.first_item;

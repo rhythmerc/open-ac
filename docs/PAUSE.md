@@ -26,7 +26,7 @@ Its pages lay out in columns that scroll up and down; a row of buttons wraps at 
 takes a line of its own when it leaves the slider less than a third. Nothing may run past a column's side: the panel
 measures each column every frame (`HeadsetMenu::cut_off`, logged as `debug panel: cut off: ...`), and the unit test
 `debug_panel_options_all_fit` draws every page with every option shown at the headset's panel size. Pictures:
-`open-ac --pause-shot out.png --screen debug-drive|debug-display|debug-display-half|debug-wheel`.
+`open-ac --pause-shot out.png --screen debug-drive|debug-display|debug-display-half|debug-light|debug-wheel`.
 
 ## Settings
 
