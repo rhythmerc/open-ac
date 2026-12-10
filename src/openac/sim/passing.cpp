@@ -26,6 +26,7 @@ constexpr double kBend = 1.0 / 150;  // 1/m: and a bend it must be on the line f
 constexpr double kNoLane = std::numeric_limits<double>::quiet_NaN();
 constexpr double kSeekAhead = 150;   // m: clear road ahead looked for across the road, at most ...
 constexpr double kSeekCost = 4;      // ... less this for each meter across it is
+constexpr double kStops = 0.3;       // m: the least it stops short of one it goes in behind
 
 // m it can have moved across after so far and so long.
 double across(double way, double t) { return std::min(0.5 * kAcross * t * t, way * way / (2 * kTightest)); }
@@ -286,16 +287,21 @@ void Planner::make(const Self& me, std::vector<Other>& others, const std::vector
     if (!near) others.clear(), places_.clear();
     try_way(me, others, 0, way_);
     int best = 0;
-    size_t first = kNobody; // the one it follows
+    size_t first = kNobody, at = 0; // the one it follows
     double nearest = std::numeric_limits<double>::infinity();
     for (size_t k = 0; k < others.size(); ++k)
-        if (way_.minds[k] && places_[k][0] > 0 && places_[k][0] < nearest) nearest = places_[k][0], first = others[k].who;
+        if (way_.minds[k] && places_[k][0] > 0 && places_[k][0] < nearest) nearest = places_[k][0], first = others[k].who, at = k;
     if (first != kNobody) {
-        double most = way_.gets;
+        // A pass is not given up for a place behind the one it passes that it could not slow to its speed in: it goes on
+        // past it, on a side with room if there is one.
         const int was = whom_ == first ? side_ : 0;
+        const Other& o = others[at];
+        const double room = places_[at][0] - (me.length + o.length) / 2 - kStops, u = std::max(o.speed - 0.5 * o.slows, 0.0);
+        const bool stops = !was || me.speed <= u || (room > 0 && (me.speed * me.speed - u * u) / (2 * room) <= limits_.brake(me.speed, kGravity) * kBrakes);
+        double most = stops ? way_.gets : -std::numeric_limits<double>::infinity();
         for (const int side : {1, -1}) {
             try_way(me, others, side, tried_);
-            if (!tried_.holds) continue;
+            if (!tried_.holds || (!stops && tried_.minds[at])) continue;
             const double gets = tried_.gets - (was == side ? 0 : was ? kAnother : kWorth);
             if (gets > most) most = gets, best = side, std::swap(way_, tried_);
         }

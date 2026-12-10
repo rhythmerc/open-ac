@@ -187,7 +187,10 @@ the road plainly goes on past it, the edge is moved out (`sim::RacingLine`, once
   1966 road: the field across -16.4 to -21.6 m of the line 8 s after the lights (-8 to -11 without it). Six tracks, seeds 7 to 14, 48 races: 2,599 passes and 36 hits against 2,312 and 34;
   the extra at Monza 1966 (7 against 1), where the wide road ends; 5 hits of 7 to 9.5 m/s against 2 of 6 to 7.5.
 - That for staying behind, for passing on the left and on the right. A pass is begun when it gets the car 4 m further within 6.4 s, and only
-  if it is out of the other's way before it reaches it. Without room for two, the one further back gives way.
+  if it is out of the other's way before it reaches it. Without room for two, the one further back gives way. A pass is not
+  given up for the place behind the car it passes when that place is too near to slow to its speed in (braking at 84% of
+  the tires' grip): it goes on past on a side with room. ✔ 96 races on six tracks: 80 hits against 98, the passes the
+  same (5,359 and 5,316); as many hard ones (22 cars in hits of 6 m/s and more, against 20).
 - Behind another it keeps 2.5 m and 0.35 s, sooner on the brakes when that one brakes.
 - **The player** gets more: 3.2 m and half a second, for they may brake earlier than a driver would (6.5 m when they stand, enough to
   steer round them). It looks at how they move across, and goes down their inside only if it is at their door before the bend.
