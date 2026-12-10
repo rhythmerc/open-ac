@@ -70,6 +70,7 @@ struct FragmentUniforms {
     float sky_ambient[4];
     float scale_v[4];
     float glare[4];
+    float emissive[4];
 };
 
 struct SkyVertexUniforms {
@@ -1480,6 +1481,8 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         const bool maps = own && own->maps >= 0; // in the mask's place (a material has one or the other)
         tb[1] = binding(maps ? own->maps : surface ? surface->mask : -1, false);
         for (int k = 0; k < 4; ++k) tb[2 + k] = binding(surface ? surface->detail[k] : -1, true); // details tile
+        const bool emissive = own && own->emissive >= 0; // in detail a's place (a material with one has no mask)
+        if (emissive) tb[5] = binding(own->emissive, false);
         SDL_BindGPUFragmentSamplers(pass, 0, tb, 6);
         gt3r::scene::Material m = p.material;
         if (mirror) {
@@ -1531,6 +1534,8 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
             fu.fresnel[0] = own->fresnel_c, fu.fresnel[1] = own->fresnel_exp, fu.fresnel[2] = own->fresnel_max;
             fu.fresnel[3] = blend ? 0.0f : 1.0f;
         }
+        fu.emissive[0] = !emissive ? 0.0f : own->emissive_red ? 2.0f : 1.0f;
+        fu.emissive[1] = own && own->emissive_plain ? 1.0f : 0.0f;
         SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
         SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, q.mesh->index_offset + p.first_index, q.mesh->vertex_offset, 0);
         if (stats) ++stats->draws, stats->triangles += p.index_count / 3;

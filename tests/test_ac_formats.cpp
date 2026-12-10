@@ -572,6 +572,20 @@ TEST(ac_model_surfaces) {
     ac::kn5_model(green, {}, notes, &plants);
     CHECK(plants[0].variation && plants[0].layered() && plants[0].mask < 0 && plants[0].gain == 0.75f);
     CHECK(plants[0].scale[0] == 0.005f && plants[0].scale_v[0] == 0.01f && plants[0].takes_shadows && !plants[1].takes_shadows);
+    // Custom Shaders Patch's emissive shaders: the emission times txEmissive (its red alone with emChannelsMode 1), and not
+    // times the base with emSkipDiffuseMap 1. Other shaders' emission covers all of the mesh.
+    ac::Kn5 lit = m;
+    lit.materials[1].shader = "ksPerPixelMultiMap_emissive";
+    lit.materials[1].textures["txEmissive"] = "a.dds";
+    lit.materials[2].shader = "ksPerPixelMultiMap_AT_emissive";
+    lit.materials[2].textures["txEmissive"] = "b.dds";
+    lit.materials[2].values["emChannelsMode"] = value(1), lit.materials[2].values["emSkipDiffuseMap"] = value(1);
+    std::vector<render::MeshSurface> glows;
+    const gt3r::scene::Model glowing = ac::kn5_model(lit, {}, notes, &glows);
+    const auto glow_name = [&](int t) { return t >= 0 ? glowing.textures[size_t(t)].name : std::string(); };
+    CHECK(glow_name(glows[1].emissive) == "a.dds" && !glows[1].emissive_red && !glows[1].emissive_plain);
+    CHECK(glow_name(glows[2].emissive) == "b.dds" && glows[2].emissive_red && glows[2].emissive_plain);
+    CHECK(surfaces[1].emissive < 0 && glows[0].emissive < 0);
     // Not asked for: the base pictures alone.
     CHECK(ac::kn5_model(m, {}, notes).textures.size() == 2);
 }

@@ -45,6 +45,10 @@ struct MeshSurface {
     // A picture of weights at the mesh's UVs (texture index; -1 none): red times the sun's specular, green times its
     // exponent, blue the reflection's weight (in place of the base picture's alpha).
     int maps = -1;
+    // A picture its emission is multiplied by, at the mesh's UVs (texture index; -1 none: the emission over all of it):
+    // its colour, or with emissive_red its red alone. emissive_plain: the emission is not also times the base picture.
+    int emissive = -1;
+    bool emissive_red = false, emissive_plain = false;
     // What is around mirrored in it: its share fresnel_c + (1 - fresnel_c) (1 - cos)^fresnel_exp at a view `cos` from
     // the normal, at most fresnel_max (at least fresnel_c; 0: no reflection); on an opaque mesh times the base
     // picture's alpha.

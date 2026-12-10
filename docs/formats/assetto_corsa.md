@@ -198,6 +198,20 @@ guardrail and Magione's pit wall, come out near white in ours and grey in AC's p
   a base of alpha about 0, the `MAT_Carbon` detail's alpha 0.27 on average, `txMaps` white) shows its weave with a
   soft sheen, as in AC's picture; with the specular whole it shows a white glare AC's picture does not have.
 
+**`*_emissive`** (Custom Shaders Patch's `ksPerPixelMultiMap_emissive`, `_AT_emissive`, `_NMDetail_emissive`; not in the
+install's own shaders): the shader they copy with a `txEmissive` slot and numbers `emChannelsMode`, `emSkipDiffuseMap`,
+`emAlphaFromDiffuse`, `emMirrorDir`, `emMirrorOffset`, `emMirrorChannel3As4` (and `2As5`, `1As6`), `ksEmissive1` .. `6`.
+Their documentation (CSP's shader pages, `acc-shaders/docs/ksPerPixelMultiMap_emissive.md`, and the wiki's "Cars –
+Multichannel emissives"): the emission is `ksEmissive` times `txDiffuse` times `txEmissive` (a mask, or a colour);
+`emSkipDiffuseMap` 1 leaves `txDiffuse` out; `emChannelsMode` 1 takes `txEmissive`'s red as `ksEmissive`'s mask and
+green, blue and alpha as `ksEmissive1` .. `3`'s.
+- ✔ The Shutoko Revival Project draws 717 materials with them, all `emChannelsMode` 0, 7 with `emSkipDiffuseMap` 1; its
+  `ksEmissive` goes up to 40 on tunnel walls and 350 on a lamp, masked to the lamps and windows. Drawn without the mask,
+  Heiwajima PA's building and kerbs are white; with it, as their pictures (`kn5_model`'s `MeshSurface::emissive`).
+- ❓ Not drawn: `ksEmissive1` .. `6` (the green, blue and alpha masks and the mirrored channels) and
+  `emAlphaFromDiffuse` (by default these shaders take their alpha from `txNormal`). The track's `ext_config.ini`
+  (`[MATERIAL_ADJUSTMENT_n]`, which turns emission on and off with the sun) is not read.
+
 **`ksGrass`** (the blades over the ground): slots `txDiffuse`, `txVariation`; numbers `scale`, `gain`, `boh`; alpha
 tested. ✔ Drawn as its base times 1 + `gain` (v - 0.5), v the `txVariation` colour at the world's x and z in metres
 times the pair `scale` (in the 2-lane form: 0.005, 0.005); measured with four greys and three gains, within 1 %.

@@ -3,7 +3,7 @@
 // The forward renderer's fragment shader (render/forward.h). The texture times the vertex colour (and times its
 // material's detail pictures, render/surface.h), lit by one sun (diffuse and Blinn-Phong specular, both dimmed by its
 // shadow maps) and an ambient light (times the sky the vertex sees; all of it on what faces up, half on what faces down), weighted by the material's own numbers, plus its
-// emission (the picture's own colour times it: a lit dial shows its markings); a material with a
+// emission (the picture's own colour times it: a lit dial shows its markings; and times an emissive picture's); a material with a
 // fresnel reflection (render/surface.h) adds what is around it mirrored about its normal (the reflection map, a cube
 // of the track drawn around the car; before it is drawn, the sky: sky.glsl), more of it the more glancing the view;
 // then the fog towards the fog's colour with the depth. An opaque mesh writes alpha 1 (or maps.w): its picture's alpha is a
@@ -63,6 +63,8 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 sky_ambient; // rgb: the ambient light's in the sky (display space); w: the share of the sky the fog hides
     vec4 scale_v;     // layers.x 3: the details' multipliers along v
     vec4 glare;       // the specular's weight by the view, added to material.z: x + w (1 - n.v)^y, at most z (z 0: none)
+    vec4 emissive;    // x: the emission times u_detail_a at the UVs: 1 its colour, 2 its red (0: not); y: 1 when the
+                      // emission is not times the picture
 };
 
 layout(set = 3, binding = 1) uniform ShadowUniforms {
@@ -219,7 +221,12 @@ void main() {
     // AC's ambient light by the normal's height, in display space (in linear light the same share of what is shown).
     mediump float from_above = 0.75 + 0.25 * n.y;
     if (target.w > 0.5) from_above = pow(from_above, 2.2);
-    mediump vec3 lit = base * (ambient.rgb * (material.x * ambient_seen * from_above) + sun_light * (material.y * lambert) + emission.rgb);
+    mediump vec3 glow = emission.rgb * (emissive.y > 0.5 ? vec3(1.0) : base);
+    if (emissive.x > 0.5) {
+        const mediump vec4 e = texture(u_detail_a, v_uv, sun_color.w);
+        glow *= emissive.x > 1.5 ? vec3(e.r) : target.w > 0.5 ? pow(max(e.rgb, vec3(0.0)), vec3(2.2)) : e.rgb;
+    }
+    mediump vec3 lit = base * (ambient.rgb * (material.x * ambient_seen * from_above) + sun_light * (material.y * lambert)) + glow;
     // The sun's specular: AC's weights are of display space, so it is added there (and back) in linear light too, or a
     // small weight would turn what is dark grey and burn a road towards the sun white.
     const mediump vec3 highlight = sun_light * (specular * shine * spec);

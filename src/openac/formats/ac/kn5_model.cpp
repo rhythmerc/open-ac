@@ -44,6 +44,9 @@ std::array<float, 3> apply(const std::array<float, 16>& m, const float p[3], flo
 //  Any other with fresnelC or fresnelMaxLevel above 0: a reflection from fresnelC, rising with fresnelEXP to at most
 //      fresnelMaxLevel (or fresnelC, if more). ksMultilayer_fresnel_nm's ground reflects nothing in AC's picture:
 //      its numbers (and tarmacSpecularMultiplier) weigh the sun's specular by the view, in place of ksSpecular.
+//  Custom Shaders Patch's *_emissive (ksPerPixelMultiMap_emissive, _AT_emissive, _NMDetail_emissive): the emission
+//      times txEmissive's colour too, and not times the base picture with emSkipDiffuseMap 1; with emChannelsMode 1,
+//      times txEmissive's red (its green, blue and alpha weigh ksEmissive1 .. 3, not drawn).
 //  ksTree: lit by the sun in the shade too.
 //  ksGrass: txVariation over the ground, its pair `scale` times a metre along x and z: the base times 1 + gain (it - 0.5).
 template <class TextureFor>
@@ -106,6 +109,11 @@ render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, Te
             s.detail[0] = detail;
             for (float& k : s.scale) k = tiling("detailUVMultiplier");
         }
+    }
+    if (const std::string_view sh = mt.shader; sh.size() > 9 && sh.substr(sh.size() - 9) == "_emissive") {
+        s.emissive = slot("txEmissive");
+        s.emissive_red = mt.value("emChannelsMode", 0.0f) > 0.5f;
+        s.emissive_plain = mt.value("emSkipDiffuseMap", 0.0f) > 0.5f;
     }
     return s;
 }
@@ -257,7 +265,7 @@ scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std
         }
     if (surfaces)
         for (const render::MeshSurface& s : *surfaces)
-            for (int t : {s.mask, s.maps, s.detail[0], s.detail[1], s.detail[2], s.detail[3]})
+            for (int t : {s.mask, s.maps, s.emissive, s.detail[0], s.detail[1], s.detail[2], s.detail[3]})
                 if (t >= 0 && size_t(t) < other.size()) other[size_t(t)] = true;
     for (size_t k = 0; k < model.textures.size(); ++k)
         if (tested[k] >= 0 && !other[k]) model.textures[k].alpha_test = tested[k];
