@@ -12,6 +12,10 @@
 #include <string>
 #include <vector>
 
+namespace gt3r {
+class File;
+}
+
 namespace openac::stream {
 
 struct PackOptions {
@@ -45,10 +49,15 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
 // Where the pack of the track at `root` is kept: <user data>/cache/tracks/<its folder's name>.pack; "" without a user
 // data folder.
 std::string track_pack_path(const std::string& root);
+// A track's pack sent with it, in its own folder (a headset's: open-ac's tracks are the player's files there).
+std::string track_folder_pack(const std::string& root);
+// The track's pack there is: its folder's, else the app's cache's (track_pack_path); empty: none.
+std::string find_track_pack(const std::string& root);
 
 class TrackPack {
 public:
     static constexpr u32 kVersion = 2;
+    ~TrackPack();
 
     struct Source {
         std::string file; // in the track's folder
@@ -112,6 +121,7 @@ public:
 
 private:
     std::string path_;
+    std::unique_ptr<gt3r::File> file_; // open while the pack is (a headset's content:// path too)
     float cell_ = 256;
     std::vector<Source> sources_;
     std::vector<Picture> pictures_;

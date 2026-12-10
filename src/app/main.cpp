@@ -22,6 +22,9 @@
 //   --from-pack | --pack <file.pack>                     (a drive) the track read from its pack (the app's cache's, or
 //                                                        that file) instead of its models
 //   --stream                                             (a drive) and streamed from it (docs/STREAMING.md), not held whole
+//                                                        (a track with a pack, its folder's open-ac.pack or the cache's,
+//                                                        is streamed without asking)
+//   --models                                             (a drive) the track's models even when it has a pack
 //   open-ac <model.kn5 | car folder>                     the model, turning; drag to orbit, wheel to zoom
 //   open-ac <car folder> --unpack <out folder>           the car's data.acd unpacked into a folder
 //   open-ac <model.kn5 | car folder> --nodes             the model's node tree, printed
@@ -643,6 +646,7 @@ int main(int argc, char** argv) {
         else if (a == "--pack" && i + 1 < argc) import_pack = scene.pack = argv[++i];
         else if (a == "--from-pack") from_pack = true;
         else if (a == "--stream") from_pack = scene.stream = true;
+        else if (a == "--models") scene.models = true;
         else if (a == "--nodes") nodes = true;
         else if (a == "--bank" && i + 1 < argc) bank_path = argv[++i];
         else if (a == "--bank-values" && i + 1 < argc) bank_values = argv[++i];
@@ -707,7 +711,7 @@ int main(int argc, char** argv) {
         scene.shot_frame = shot_frame;
         if (!scene.car.empty() || !path.empty()) scene.car = scene.car.empty() ? path : scene.car;
         openac::app::DriveOptions d;
-        d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
+        d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
         d.weather = scene.weather, d.sun_angle = scene.sun_angle, d.linear_lighting = scene.linear_lighting;
         d.cloud_seed = scene.cloud_seed, d.game = scene.game;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;

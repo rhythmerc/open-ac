@@ -208,6 +208,15 @@ std::string track_pack_path(const std::string& root) {
     return data + "/cache/tracks/" + name + ".pack";
 }
 
+std::string track_folder_pack(const std::string& root) { return root + "/open-ac.pack"; }
+
+std::string find_track_pack(const std::string& root) {
+    if (root.empty()) return {};
+    if (const std::string here = track_folder_pack(root); gt3r::host_path_exists(here)) return here;
+    if (const std::string cache = track_pack_path(root); !cache.empty() && gt3r::host_path_exists(cache)) return cache;
+    return {};
+}
+
 PackBuilt build_track_pack(const std::string& root, const std::string& path, const PackOptions& opt,
                            const std::function<void(u64, u64)>& progress) {
     const auto t0 = std::chrono::steady_clock::now();
@@ -483,12 +492,16 @@ std::unique_ptr<TrackPack> TrackPack::open(const std::string& path, std::string*
         if (why) *why = w;
         return nullptr;
     };
-    std::FILE* f = std::fopen(path.c_str(), "rb");
-    if (!f) return fail("no pack at " + path);
+    std::unique_ptr<gt3r::File> file;
+    try {
+        file = gt3r::File::open(path);
+    } catch (const std::exception&) {
+    }
+    if (!file) return fail("no pack at " + path);
     u8 head[kHeader];
-    const bool read = std::fread(head, 1, kHeader, f) == kHeader;
-    std::fclose(f);
-    if (!read || std::memcmp(head, kMagic, 8) != 0) return fail("not a track pack");
+    if (file->size() < kHeader) return fail("not a track pack");
+    file->read_at(0, head, kHeader);
+    if (std::memcmp(head, kMagic, 8) != 0) return fail("not a track pack");
     In h(ByteSpan(head, kHeader));
     h.need(8);
     for (int k = 0; k < 8; ++k) h.u8_();
@@ -497,9 +510,9 @@ std::unique_ptr<TrackPack> TrackPack::open(const std::string& path, std::string*
     const u64 directory = h.u64_();
     std::unique_ptr<TrackPack> p(new TrackPack);
     p->path_ = path;
-    std::error_code ec;
-    const u64 size = fs::file_size(path, ec);
-    if (ec || directory < kHeader || directory >= size) return fail("a track pack cut short");
+    const u64 size = file->size();
+    p->file_ = std::move(file);
+    if (directory < kHeader || directory >= size) return fail("a track pack cut short");
     try {
         const Bytes dir = p->read(directory, size - directory);
         In d(dir);
@@ -584,14 +597,16 @@ int TrackPack::source_of(const std::string& file) const {
 }
 
 Bytes TrackPack::read(u64 offset, u64 size) const {
-    std::FILE* f = std::fopen(path_.c_str(), "rb");
-    if (!f) throw std::runtime_error("cannot read " + path_);
     Bytes b(size);
-    const bool ok = seek(f, offset) && std::fread(b.data(), 1, size, f) == size;
-    std::fclose(f);
-    if (!ok) throw std::runtime_error("cannot read " + path_);
+    try {
+        file_->read_at(offset, b.data(), size_t(size));
+    } catch (const std::exception&) {
+        throw std::runtime_error("cannot read " + path_);
+    }
     return b;
 }
+
+TrackPack::~TrackPack() = default;
 
 Bytes TrackPack::read_picture(size_t picture) const { return read(pictures_.at(picture).offset, pictures_.at(picture).size); }
 

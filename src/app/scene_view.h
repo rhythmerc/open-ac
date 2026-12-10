@@ -21,6 +21,7 @@ struct SceneOptions {
     std::string layout; // its layout (empty: the first)
     std::string pack;   // DriveOptions::pack
     bool stream = false; // DriveOptions::stream
+    bool models = false; // DriveOptions::models
     std::string car;    // a car's folder (content/cars/<name>); empty: none
     std::string skin;   // its skin (skins/<name>); empty: the first by name
     std::string game;   // DriveOptions::game

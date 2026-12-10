@@ -3,10 +3,13 @@
 #include "openac/formats/ac/track.h"
 #include "openac/hud/lap_timer.h"
 #include "openac/hud/track_map.h"
+#include "openac/stream/track_pack.h"
 #include "openac/ui/picture_element.h"
 #include "openac/ui/pictures.h"
 #include "openac/ui/start_map.h"
 #include "openac/ui/window_input.h"
+
+#include "base/file.h"
 
 #include <RmlUi/Core.h>
 #include <SDL3/SDL.h>
@@ -111,11 +114,20 @@ struct Ground {
 
 Ground read_ground(const std::string& folder, const std::string& layout) {
     Ground g;
-    const auto l = ac::track_layout(folder, layout);
+    // (A track sent with its pack alone: its models' places from the pack.)
+    std::unique_ptr<stream::TrackPack> pack;
+    if (const std::string at = stream::find_track_pack(folder); !at.empty()) pack = stream::TrackPack::open(at);
+    const auto l = ac::track_layout(folder, layout, pack != nullptr);
     if (!l) return g;
     for (const auto& m : l->models) {
-        const auto p = ac::read_track_places(l->root + "/" + m.file);
-        g.places.insert(g.places.end(), p.begin(), p.end());
+        if (gt3r::host_path_exists(l->root + "/" + m.file)) {
+            const auto p = ac::read_track_places(l->root + "/" + m.file);
+            g.places.insert(g.places.end(), p.begin(), p.end());
+        } else if (pack) {
+            const int source = pack->source_of(m.file);
+            for (const stream::TrackPack::Place& p : pack->places())
+                if (source >= 0 && p.source == unsigned(source)) g.places.push_back(p.place);
+        }
     }
     const auto line = ac::read_ai_line(*l);
     const auto gates = hud::timing_gates(g.places);

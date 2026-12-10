@@ -74,6 +74,12 @@ ones as from its models; 105 pixels of 1.44 million differ by more than 8 levels
 take 360 draws against 340. Held whole, each cell decodes the pictures it uses itself: 2,986 MB of pictures in memory
 against 701 (the GPU's copies are shared by their texels' hash); the streamer shares them.
 
+Where a pack is found: the track's own folder (`open-ac.pack`: a headset's, sent there with the track, its models left
+out), else the app's cache (`--import-track`'s, on a PC whose tracks are the game's install). A track with one is
+streamed without asking (`--models`: its models instead), and the launcher lists a track that has a pack and no models.
+The pack is read through the engine's files, so a headset's `content://` folder serves it: SRP's start took the same
+1.9 s from there as from the app's own storage.
+
 ## The streamer
 
 `--stream` (with `--track`; it reads the pack `--from-pack` would): `src/app/track_stream.h`.

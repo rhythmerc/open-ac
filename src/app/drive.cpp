@@ -565,7 +565,8 @@ render::Clouds load_clouds(const ac::Weather& w, const std::string& folder, unsi
 
 float Drive::steer_lock() const { return sim_ ? sim_->spec().steer_lock : 0.0f; }
 
-std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
+std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
+    DriveOptions opt = given;
     std::unique_ptr<Drive> d(new Drive);
     // The names the player sees: the cars' and the layout's ui_*.json, else the folders'.
     const auto ui_name = [](const std::string& file) {
@@ -580,6 +581,9 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
         if (opt.race_laps > 0) d->session_.kind = "race";
     }
     const Uint64 t0 = SDL_GetTicksNS();
+    // A track's own pack, streamed, unless one is named or its models are asked for.
+    if (opt.pack.empty() && !opt.models && !opt.track.empty())
+        if (std::string found = stream::find_track_pack(opt.track); !found.empty()) opt.pack = std::move(found), opt.stream = true;
     std::optional<ac::TrackLayout> layout;
     if (!opt.track.empty()) {
         // (With a pack, its models whether their files are here or not: the pack may stand for them.)

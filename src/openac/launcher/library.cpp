@@ -40,9 +40,10 @@ bool ends_with(const std::string& s, const std::string& end) {
 
 constexpr unsigned kReaders = 8; // read_library's threads
 
+// A model, or the pack that stands for them (stream/track_pack.h: a track sent with its pack alone).
 bool has_model(const std::string& dir) {
     for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(dir))
-        if (!e.dir && ends_with(lower(e.name), ".kn5")) return true;
+        if (!e.dir && (ends_with(lower(e.name), ".kn5") || lower(e.name) == "open-ac.pack")) return true;
     return false;
 }
 
