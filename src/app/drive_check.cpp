@@ -154,8 +154,19 @@ public:
             const sim::Driver& d = field.driver(i);
             if (was_[i].size() > keep_) was_[i].erase(was_[i].begin());
             const char does = d.doing() != sim::Driver::Doing::Racing ? 'L' : d.follows() ? 'f' : ' ';
-            was_[i].push_back({d.along(), d.off_line(), d.aim(), field.car(i).forward_speed(), d.passing(), does});
+            const sim::CarState& s = field.car(i).state();
+            Was w{d.along(), d.off_line(), d.aim(), field.car(i).forward_speed(), s.velocity.y, d.passing(), does};
+            for (size_t k = 0; k < 4; ++k) w.load[k] = s.wheels[k].load, w.travel[k] = s.wheels[k].travel;
+            w.body = s.body_touching ? s.body_point.y - s.position.y : -9;
+            was_[i].push_back(w);
         }
+        // One thrown up: what it did before.
+        flew_.resize(n, -1e9), back_.resize(n);
+        for (size_t i = 0; i < n; ++i)
+            if (was_[i].back().up > 3 && now - flew_[i] > 5) flew_[i] = now, tell_flight(i, now, "thrown up", 24, 1);
+        // One put back: what it did before it stuck.
+        for (size_t i = 0; i < n; ++i)
+            if (field.put_back(i) != back_[i]) back_[i] = field.put_back(i), tell_flight(i, now, "put back", was_[i].size(), 18);
         for (size_t i = 0; i < n; ++i)
             for (size_t k = i + 1; k < n; ++k)
                 if (field.hits(i) != had_[i] && field.hits(k) != had_[k] && sim::apart(prints[i], prints[k]) < 0.6) tell(i, k, now);
@@ -164,9 +175,11 @@ public:
 
 private:
     struct Was {
-        double along, off, aim, speed;
+        double along, off, aim, speed, up;
         int side;
         char does; // L: lost, f: follows
+        double load[4] = {}, travel[4] = {}; // N; m
+        double body = -9; // m above the center of gravity where the body touches (-9: it does not)
     };
 
     void tell(size_t i, size_t k, double now) const {
@@ -181,15 +194,31 @@ private:
         }
     }
 
+    void tell_flight(size_t i, double now, const char* what, size_t frames, size_t every) const {
+        const double along = was_[i].size() > 1 ? was_[i][was_[i].size() - 2].along : was_[i].back().along;
+        const sim::LinePoint p = line_.at(along);
+        std::printf("%.1f s, %.0f m, road %.1f + %.1f, bend %.4f: %zu %s %s\n", now, along, p.left, p.right, p.bend, i + 1, names_[i % names_.size()].c_str(), what);
+        for (size_t s = was_[i].size() > frames ? was_[i].size() - frames : 0; s < was_[i].size(); s += every) {
+            const Was& a = was_[i][s];
+            std::printf("  %5.2f  %6.1f m  off %5.2f to %5.2f  %5.1f m/s  up %5.2f m/s %+d%c  loads %5.0f %5.0f %5.0f %5.0f  travel %5.3f %5.3f %5.3f %5.3f  body %5.2f\n",
+                        -double(was_[i].size() - 1 - s) / 36, a.along, a.off, a.aim, a.speed, a.up, a.side, a.does, a.load[0], a.load[1], a.load[2], a.load[3],
+                        a.travel[0], a.travel[1], a.travel[2], a.travel[3], a.body);
+        }
+    }
+
     const sim::RacingLine& line_;
     const std::vector<std::string>& names_;
     size_t keep_;
+    std::vector<double> flew_;
+    std::vector<int> back_;
     std::vector<std::vector<Was>> was_;
     std::vector<int> had_;
 };
 
 // The grid's places filled with the cars, all driving `laps` of the line at once. The cars not clean: put back, or less than
 // half a lap on.
+constexpr double kFlies = 3; // m/s up: a car thrown into the air (a kerb's or a crest's lift is less)
+
 int run_together(const Road& road, const DriveCheckOptions& opt) {
     sim::Field field(*road.line, *road.ground, int(std::clamp(std::thread::hardware_concurrency(), 2u, 8u)) - 1, opt.strength);
     std::vector<std::shared_ptr<const sim::CarSpec>> specs;
@@ -216,7 +245,7 @@ int run_together(const Road& road, const DriveCheckOptions& opt) {
     race::Race race({opt.laps, n, length, 1});
     race.restart(opt.seed);
     std::vector<double> round(n);
-    std::vector<double> way(n), last(n), deepest(n);
+    std::vector<double> way(n), last(n), deepest(n), rose(n), rose_at(n); // m/s up at most, and where along the line
     std::vector<sim::Footprint> prints(n);
     std::vector<int> passes(n);
     std::vector<std::vector<char>> leads(n, std::vector<char>(n)); // whether one is ahead of another, 6 m apart since
@@ -275,6 +304,8 @@ int run_together(const Road& road, const DriveCheckOptions& opt) {
             for (size_t k = 0; k < n; ++k)
                 if (way[i] > way[k] + 6 && !leads[i][k]) leads[i][k] = 1, leads[k][i] = 0, ++passes[i];
         for (size_t i = 0; i < n; ++i) sim::footprint(field.car(i), prints[i]);
+        for (size_t i = 0; i < n; ++i)
+            if (const double up = field.car(i).state().velocity.y; up > rose[i]) rose[i] = up, rose_at[i] = field.driver(i).along();
         if (opt.trace > 0) story.frame(field, prints, now);
         for (size_t i = 0; i < n; ++i)
             for (size_t k = 0; k < i; ++k) { // the deepest one was in another
@@ -286,12 +317,12 @@ int run_together(const Road& road, const DriveCheckOptions& opt) {
     }
     int bad = 0;
     double all = 0;
-    int passed = 0, defended = 0;
+    int passed = 0, defended = 0, flew = 0;
     for (size_t i = 0; i < n; ++i) {
         const bool ok = field.put_back(i) == 0 && way[i] > road.line->length() / 2;
-        bad += !ok, all += field.hits(i), passed += passes[i], defended += field.driver(i).defended();
-        std::printf("%2zu %-36s %s %5.2f laps  passed %2d  mistakes %2d  put back %d  hit %d times, at most %.1f m/s  %.2f m into another\n", i + 1, names[i % names.size()].c_str(), ok ? "ok  " : "FAIL", way[i] / road.line->length(), passes[i], field.driver(i).whims().mistakes,
-                    field.put_back(i), field.hits(i), field.hardest(i), deepest[i]);
+        bad += !ok, all += field.hits(i), passed += passes[i], defended += field.driver(i).defended(), flew += rose[i] > kFlies;
+        std::printf("%2zu %-36s %s %5.2f laps  passed %2d  mistakes %2d  put back %d  hit %d times, at most %.1f m/s  %.2f m into another  rose %.1f m/s at %.0f m\n", i + 1, names[i % names.size()].c_str(), ok ? "ok  " : "FAIL", way[i] / road.line->length(), passes[i], field.driver(i).whims().mistakes,
+                    field.put_back(i), field.hits(i), field.hardest(i), deepest[i], rose[i], rose_at[i]);
     }
     if (race.won()) {
         std::printf("the race, %d laps:\n", opt.laps);
@@ -305,7 +336,7 @@ int run_together(const Road& road, const DriveCheckOptions& opt) {
                         p == 0 ? "" : down > 0 ? ("+" + std::to_string(down) + " lap" + (down > 1 ? "s" : "")).c_str() : ("+" + std::to_string(gap).substr(0, 5)).c_str());
         }
     }
-    std::printf("%zu cars together for %.0f s, %d not clean, %d passes, %d defenses, %.0f hits; %.2f ms of physics a frame\n", n, now, bad, passed, defended, all / 2, work / double(std::max(frames, 1L)) * 1e3);
+    std::printf("%zu cars together for %.0f s, %d not clean, %d passes, %d defenses, %.0f hits, %d flew; %.2f ms of physics a frame\n", n, now, bad, passed, defended, all / 2, flew, work / double(std::max(frames, 1L)) * 1e3);
     return bad;
 }
 
@@ -325,8 +356,8 @@ int drive_check(const DriveCheckOptions& opt) {
             continue;
         }
         ++read;
-        std::printf("%.0f m%s, %zu timing lines; the road wider than the AI file's edges along %.0f m (up to %.1f m more)\n", road->line->length(),
-                    road->line->loop() ? "" : " from end to end", hud::timing_gates(road->places).size(), road->line->widened(), road->line->widest());
+        std::printf("%.0f m%s, %zu timing lines; the road wider than the AI file's edges along %.0f m (up to %.1f m more), brought in to a rail or wall along %.0f m\n", road->line->length(),
+                    road->line->loop() ? "" : " from end to end", hud::timing_gates(road->places).size(), road->line->widened(), road->line->widest(), road->line->narrowed());
         if (opt.together) {
             failed += run_together(*road, opt);
             continue;

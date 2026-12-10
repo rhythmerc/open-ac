@@ -90,6 +90,38 @@ TEST(sim_car_settles) {
     CHECK(s.wheels[0].load > s.wheels[2].load); // 60% on the front
 }
 
+// Rolling at 20 m/s with its wheels' line over a strip standing on the road, the body (1 m wide, as an open-wheeler's)
+// between the two: a rail 0.5 m high (over ¾ of the tire's 0.3 m radius) is met side-on, the car going on along the road
+// as before; a kerb 5 cm high is rolled onto.
+TEST(sim_car_rolls_onto_a_kerb_not_a_rail) {
+    for (const double high : {0.5, 0.05}) {
+        TrackCollision ground({{"ROAD", 1.0f}});
+        auto quad = [&](const V3& a, const V3& b, const V3& c, const V3& d) { ground.add_triangle(a, b, c, 0), ground.add_triangle(a, c, d, 0); };
+        quad({-20, 0, -50}, {20, 0, -50}, {20, 0, 500}, {-20, 0, 500});
+        for (const double x : {-0.725, 0.725}) { // under each side's wheels, from 10 m ahead
+            const double x0 = x - 0.1, x1 = x + 0.1, y = high;
+            quad({x0, y, 10}, {x1, y, 10}, {x1, y, 500}, {x0, y, 500});
+            quad({x0, 0, 10}, {x0, y, 10}, {x0, y, 500}, {x0, 0, 500}), quad({x1, 0, 10}, {x1, y, 10}, {x1, y, 500}, {x1, 0, 500});
+            quad({x0, 0, 10}, {x1, 0, 10}, {x1, y, 10}, {x0, y, 10});
+        }
+        ground.build();
+        auto files = small_car_files();
+        const std::string wide = "INERTIA=1.7,", narrow = "INERTIA=1.0,";
+        files["car.ini"].replace(files["car.ini"].find(wide), wide.size(), narrow);
+        CarSim car(read_car_spec(files, "open"), ground);
+        car.place({0, 0, 0}, {0, 0, 1});
+        run(car, {}, 1);
+        car.set_motion({0, 0, 20}, {});
+        double rose = 0, highest = 0;
+        for (int i = 0, n = int(2 / CarSim::kStep); i < n; ++i) {
+            car.step({});
+            rose = std::max(rose, car.state().velocity.y), highest = std::max(highest, car.state().position.y);
+        }
+        if (high > 0.3) CHECK(rose < 0.5 && highest < car.rest_height() + 0.05 && car.state().position.z > 30);
+        else CHECK(highest > car.rest_height() + 0.03 && highest < car.rest_height() + 0.1);
+    }
+}
+
 namespace {
 // A plane rising ahead (+z) by `grade` (rise over run), with one surface: for tests.
 class SlopeGround : public Ground {

@@ -827,9 +827,9 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
         if (const auto line = ac::read_ai_line(*layout)) {
             const Uint64 t0 = SDL_GetTicksNS();
             d->racing_line_ = sim::RacingLine::make(*line, d->ground_.get());
-            if (d->racing_line_ && d->racing_line_->widened() > 0)
-                SDL_Log("racing line: the road wider than the AI file's edges along %.0f m (up to %.1f m more); %.0f ms", d->racing_line_->widened(),
-                        d->racing_line_->widest(), double(SDL_GetTicksNS() - t0) / 1e6);
+            if (d->racing_line_)
+                SDL_Log("racing line: the road wider than the AI file's edges along %.0f m (up to %.1f m more), brought in to a rail or wall along %.0f m; %.0f ms",
+                        d->racing_line_->widened(), d->racing_line_->widest(), d->racing_line_->narrowed(), double(SDL_GetTicksNS() - t0) / 1e6);
         }
     if (d->others_ && d->racing_line_ && d->ground_ && opt.glide <= 0) {
         const Uint64 t0 = SDL_GetTicksNS();

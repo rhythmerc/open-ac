@@ -118,7 +118,9 @@ of car still laps five times without leaving the road at Brands Hatch, Spa, Magi
 and twice round the Nordschleife. What is left is mostly side by side in tight chicanes, and one car into another that brakes harder
 than it can (a driver looks past the car ahead, at the queue it is in and the bend it brakes for, which halved those).
 
-`--seed <n>`: other drivers ("Each their own"); `--trace [<s>]`: the seconds before each hit (5 alone).
+`--seed <n>`: other drivers ("Each their own"); `--trace [<s>]`: the seconds before each hit (5 alone), and before each car
+thrown up (faster than 3 m/s up: its wheels' loads and travel) or put back. Each car's line gives its fastest rise and where,
+the summary how many flew.
 
 **On the Quest 3**, 23 other cars and the player's driven by the AI, 36 fps, `--field-threads` beside the one that draws:
 
@@ -154,15 +156,22 @@ the road plainly goes on past it, the edge is moved out (`sim::RacingLine`, once
 - **Looked for** every 10 m, across from just inside each edge outward in 0.5 m steps, up to 30 m: on as long as the ground is
   the same physical mesh as the road at the edge, a surface that is valid track (not the pit lane, not a wall), with no step
   of more than 6 cm from the road's own slope.
+- **Stopped** at anything standing on the road: between each look and the next, looked along 0.25 and 0.6 m above the
+  ground for a face steeper than 45° (a rail on posts, a wall: thinner than the step between looks).
 - **Taken** only where it is found for 80 m either side (the least over those 160 m), at least 2 m of it and at most 15 m,
   coming in and going out over 10 m along for each meter across.
 - **Why the mesh**: run-off of the same surface as the road is its own mesh beside it, from the AI file's edge on (Vallelunga's
   `02ROAD005` beside `02ROAD002`, 0.3 to 0.5 m lower; Silverstone's `22TARMSIL_A_007` beside `22TARMSIL_A_`); Monza 1966's
   start straight is the very mesh the line is on, 23.9 m to the right of the line where the file's edge is 8.4 m. Without the
   mesh and the stretch, 8 of 9 tracks would widen somewhere, up to 30 m; with them, of the install's 58 layouts with a line,
-  Monza 1966's three (the start straight, 528 m, up to 14.5 m; the full layout also where it meets the banking) and Black
-  Cat County's (the highway before a fork, up to 5.5 m).
+  Monza 1966's three (the start straight, 528 m, up to 13.5 m; the full layout 290 m, up to 4 m, stopped by its
+  guardrails) and Black Cat County's (the highway before a fork, up to 5.5 m).
 - A track that splits its road into patches across it (Spa) is not widened: it fails toward the file's edges.
+- **Brought in** where a rail or a wall stands within the file's edges: walked to from the line across the road's surface
+  every 10 m, looked along the same way; the edge put 0.1 m inside it. Monza 1966 full, 1,122 m: a guardrail 2.2 m left of
+  the line where the file gives 6 m (2.3 to 2.4 km; a car riding that edge ran its wheels onto the rail), and the wall
+  where the road and the banking part (6.0 to 6.3 km). Silverstone's international layout 444 m, the Nordschleife's
+  layouts 8 to 470 m, Silverstone's others and Monza 1966 road under 75 m; none at Monza, Spa, Magione or Brands Hatch.
 - ✔ Monza 1966 road, 3 laps, seeds 7 and 8: 0 not clean, 1 and 0 hits, 74 and 63 passes (30 and 57 with the file's edges); the
   field keeps the width it starts in, and passes use the rest. The full layout (with the banking) puts back 3 cars a race with
   or without it.

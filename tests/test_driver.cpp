@@ -132,6 +132,36 @@ TEST(driver_line_road_past_the_files_edges) {
     CHECK(r->widened() > 300 && r->widened() < 560 && std::fabs(r->widest() - (mid.left - 4)) < 0.01);
 }
 
+TEST(driver_line_road_to_its_rails_and_walls) {
+    // A line along +z (+x its left), the file's road 6 m left and 4 m right. Left, a guardrail on posts (0.3 to 0.7 m up)
+    // 3 m out along 200 to 400 m; the road's mesh ends at 6.2 m. Right, the road's own mesh goes on to 12 m, a wall at 8 m.
+    TrackCollision ground({{"ROAD", 1.0f}});
+    auto strip = [&](double x0, double x1, int mesh) {
+        const V3 a{x0, 0, -50}, b{x1, 0, -50}, c{x1, 0, 700}, d{x0, 0, 700};
+        ground.add_triangle(a, b, c, 0, mesh), ground.add_triangle(a, c, d, 0, mesh);
+    };
+    auto face = [&](double x, double y0, double y1, double z0, double z1) {
+        const V3 a{x, y0, z0}, b{x, y1, z0}, c{x, y1, z1}, d{x, y0, z1};
+        ground.add_triangle(a, b, c, 0, 9), ground.add_triangle(a, c, d, 0, 9);
+    };
+    strip(-12, 6.2, 0), strip(6.2, 12, 1);
+    face(3, 0.3, 0.7, 200, 400), face(3.1, 0.3, 0.7, 200, 400), face(-8, 0, 1, -50, 700);
+    ground.build();
+    ac::AiLine line;
+    for (int i = 0; i < 300; ++i) {
+        ac::AiLine::Point p;
+        p.position = {0, 0.2f, float(i) * 2}, p.distance = float(i) * 2, p.left = 6, p.right = 4;
+        line.points.push_back(p);
+    }
+    const auto r = RacingLine::make(line, &ground);
+    CHECK(r);
+    // Brought in to the rail (less 0.1 m) along it, the file's edge away from it.
+    CHECK(std::fabs(r->at(300).left - 2.9) < 0.01 && std::fabs(r->at(100).left - 6) < 1e-9 && std::fabs(r->at(500).left - 6) < 1e-9);
+    CHECK(r->narrowed() > 195 && r->narrowed() < 225);
+    // Widened up to the wall, not past it.
+    CHECK(r->at(300).right > 7 && r->at(300).right < 8);
+}
+
 TEST(driver_pace_is_the_cars_own) {
     const auto line = RacingLine::make(oval(), nullptr);
     auto files = small_car_files();

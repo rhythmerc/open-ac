@@ -46,6 +46,8 @@ public:
     // Where the road was found wider than the AI file's edges (`ground` given to make()): m of the line, and the most.
     double widened() const { return widened_; }
     double widest() const { return widest_; }
+    // And where a rail or a wall stands within them, the edge brought in to it: m of the line.
+    double narrowed() const { return narrowed_; }
 
 private:
     double project(const V3& at, long first, long count) const;
@@ -54,7 +56,7 @@ private:
     std::vector<LinePoint> points_;
     double step_ = 2, length_ = 0;
     bool loop_ = true;
-    double widened_ = 0, widest_ = 0;
+    double widened_ = 0, widest_ = 0, narrowed_ = 0;
 };
 
 } // namespace openac::sim

@@ -20,6 +20,10 @@ constexpr double kShiftTime = 0.12;     // s with the clutch out at a shift
 constexpr double kBodyStiffness = 400;  // N/m per kg of the car: the body against the ground and walls
 constexpr double kBodyDamping = 40;     // N s/m per kg
 constexpr double kBodyFriction = 0.5;
+// Of the tire's radius: the most a surface may stand above the bottom of a tire on the ground the step before, for the
+// tire to roll onto it (a kerb is less). Higher (a rail's top, a wall's) it meets the tire side-on: the ground is the next
+// surface below. A tire in the air lands on anything.
+constexpr double kClimb = 0.75;
 constexpr double kPi = 3.14159265358979323846;
 
 double rad(double degrees) { return degrees * kPi / 180; }
@@ -235,7 +239,17 @@ void CarSim::step(const Controls& c) {
         WheelState& w = s_.wheels[i];
         const V3 design = s_.position + R * co.design;
         const double reach = ax.bumpstop_up + ax.bumpstop_dn + 2 * t.radius;
-        const auto hit = ground_.cast(design + up * (ax.bumpstop_up + t.radius), -up, reach);
+        const V3 from = design + up * (ax.bumpstop_up + t.radius);
+        auto hit = ground_.cast(from, -up, reach);
+        if (w.contact) {
+            const double bottom = w.hub.y - t.radius;
+            for (int k = 0; k < 4 && hit && hit->point.y - bottom > kClimb * t.radius; ++k) {
+                const double past = hit->distance + 0.02;
+                hit = ground_.cast(from - up * past, -up, reach - past);
+                if (hit) hit->distance += past;
+            }
+            if (hit && hit->point.y - bottom > kClimb * t.radius) hit.reset();
+        }
         double travel = -ax.bumpstop_dn, deflection = 0;
         if (hit) {
             const double x = ax.bumpstop_up + 2 * t.radius - hit->distance; // the tire's deflection at travel 0

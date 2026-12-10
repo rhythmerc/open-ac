@@ -17,6 +17,8 @@ constexpr double kWidenEvery = 10; // m along the line
 constexpr double kAcrossStep = 0.5; // m between the looks across
 constexpr double kFurthest = 30;   // m past an edge, at most
 constexpr double kStepUp = 0.06;   // m above or below the road's own slope: a kerb, a step, another level
+constexpr double kStandsAt[] = {0.25, 0.6}; // m above the road: looked along for a rail or a wall standing on it
+constexpr double kStandsOff = 0.1; // m: the edge kept off one
 // ... and taken only where it holds along a stretch, comes in gradually and is worth having.
 constexpr double kSteady = 80;     // m either side it must be found
 constexpr double kTaper = 0.1;     // m wider for each m along, at most
@@ -115,6 +117,13 @@ void RacingLine::widen(const Ground& ground) {
             while (dir * (x - edge) < kFurthest) {
                 const auto c = look(x + dir * kAcrossStep);
                 if (!c || c->mesh != b->mesh || std::fabs(c->point.y - (y + slope * kAcrossStep)) > kStepUp) break;
+                // Nothing standing between the two looks: a rail or a wall is thinner than the step between them.
+                bool stands = false;
+                for (const double up : kStandsAt) {
+                    const auto w = ground.cast(p.position + to_left * x + V3{0, y - p.position.y + up, 0}, to_left * dir, kAcrossStep + 0.05);
+                    stands |= w && w->normal.y < 0.7;
+                }
+                if (stands) break;
                 slope = (c->point.y - y) / kAcrossStep, y = c->point.y, x += dir * kAcrossStep;
             }
             past[side][size_t(i)] = std::max(0.0, dir * (x - edge));
@@ -150,6 +159,49 @@ void RacingLine::widen(const Ground& ground) {
     }
     for (const double more : added)
         if (more > 0.01) widened_ += step_, widest_ = std::max(widest_, more);
+
+    // A rail or a wall standing within the edges: walked to from the line along the road's surface, looked along at
+    // kStandsAt above it; the edge brought in to it, less kStandsOff. Each look holds for the stretch to either side.
+    std::vector<double> stands[2] = {std::vector<double>(size_t(samples), 1e9), std::vector<double>(size_t(samples), 1e9)};
+    for (long i = 0; i < samples; ++i) {
+        const double along = double(i) * every;
+        const LinePoint p = at(along);
+        const V3 to_left = p.to_left();
+        auto height = [&](double x) -> std::optional<double> {
+            const auto h = ground.cast(p.position + to_left * x + V3{0, 3, 0}, {0, -1, 0}, 8);
+            return h && h->normal.y >= 0.5 ? std::optional<double>(h->point.y) : std::nullopt;
+        };
+        for (int side = 0; side < 2; ++side) {
+            const double dir = side ? 1 : -1, edge = side ? p.left : p.right;
+            double x = 0;
+            std::optional<double> y = height(0);
+            while (y && std::fabs(x) < edge) {
+                const double next = x + dir * kAcrossStep;
+                const std::optional<double> ny = height(next);
+                const V3 run = to_left * (dir * kAcrossStep) + V3{0, ny ? *ny - *y : 0.0, 0};
+                const double len = sim::length(run);
+                double found = 1e9;
+                for (const double up : kStandsAt)
+                    if (const auto w = ground.cast(p.position + to_left * x + V3{0, *y - p.position.y + up, 0}, run / len, len); w && w->normal.y < 0.7)
+                        found = std::min(found, std::fabs(x) + w->distance * kAcrossStep / len);
+                if (found < 1e9) {
+                    stands[side][size_t(i)] = found;
+                    break;
+                }
+                x = next, y = ny;
+            }
+        }
+    }
+    std::vector<char> brought(points_.size());
+    for (int side = 0; side < 2; ++side)
+        for (size_t j = 0; j < points_.size(); ++j) {
+            const long i = long(double(j) * step_ / every);
+            auto look = [&](long k) { return loop_ ? stands[side][size_t(((k % samples) + samples) % samples)] : k < 0 || k >= samples ? 1e9 : stands[side][size_t(k)]; };
+            const double wall = std::min(look(i), look(i + 1)) - kStandsOff;
+            double& edge = side ? points_[j].left : points_[j].right;
+            if (wall < edge) edge = std::max(wall, 0.0), brought[j] = 1;
+        }
+    for (const char b : brought) narrowed_ += b ? step_ : 0;
 }
 
 std::optional<RacingLine> RacingLine::make(const ac::AiLine& line, const Ground* ground) {

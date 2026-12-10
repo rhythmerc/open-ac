@@ -30,6 +30,10 @@ ours and is listed under "Our choices", to be compared with the game through the
   `BUMPSTOP_DN`. The damper's force goes by the travel's speed (the slow rate up to the threshold, the fast one past
   it). The anti-roll bar adds its stiffness × the travel's difference across the axle to the more compressed side
   and takes it from the other. The load on the tire is the tire's deflection × `RATE` plus the damper and the bar.
+  A tire on the ground the step before rolls onto a surface up to ¾ of its radius above its bottom (a kerb); higher
+  (a rail's top, a wall's) it meets side-on, and the ray goes on to the surface below. A tire in the air lands on
+  whatever is under it. (open-ac's: with the ray alone, a wheel running beside a guardrail stood on the rail's top,
+  its spring at the bump stop, and threw the car up at 8 m/s.)
 - **Heave springs** (`[HEAVE_FRONT]`, `[HEAVE_REAR]`; 9 of the install's 178 cars, the prototypes, the Formula 1
   cars and the Tatuus, whose front corners have no spring or damper of their own): a third spring between the
   axle's two wheels, on their mean travel; half its force goes to each wheel. Its keys are the corners' (its
