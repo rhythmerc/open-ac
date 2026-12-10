@@ -157,6 +157,8 @@ struct HeadsetScene {
     virtual float edge_reach() const { return 0.4f; }
     // The farthest the scenery is moved past the car, motion texels a frame (0: any).
     virtual float edge_limit() const { return 0; }
+    // Space warp's vectors zero, its depth kept: the head's motion alone (HeadsetOptions::warp_head_only).
+    virtual bool head_only_motion() const { return false; }
     // Temporal antialiasing's settings this frame (none: off); `taa_available`: run() says whether it can be drawn.
     virtual std::optional<render::TemporalOptions> temporal() const { return std::nullopt; }
     bool taa_available = false;
@@ -392,6 +394,7 @@ struct DriveScene : HeadsetScene {
     int steady_edges() const override { return chosen.space_warp_edges ? std::clamp(chosen.space_warp_margin, 1, 8) : 0; }
     float edge_reach() const override { return chosen.space_warp_reach; }
     float edge_limit() const override { return chosen.space_warp_edges ? chosen.space_warp_limit : 0.0f; }
+    bool head_only_motion() const override { return chosen.warp_head_only; }
     std::optional<render::TemporalOptions> temporal() const override {
         if (!chosen.taa) return std::nullopt;
         return render::TemporalOptions{chosen.taa_blend, chosen.taa_clamp, chosen.taa_spread, chosen.texture_bias, chosen.taa_sharp, chosen.taa_car, chosen.taa_mirrors};
@@ -414,7 +417,7 @@ struct DriveScene : HeadsetScene {
         // The panel's middle just above the eyes (it is 0.84 m high, 1.3 m ahead): the HUD's top set (the lap's time)
         // about 16 degrees above where they look ahead, clear of the road. The settings panel shows there too.
         s.hud_drop = kHudDrop;
-        s.space_warp = chosen.space_warp;
+        s.space_warp = chosen.space_warp, s.half_rate = chosen.half_rate;
         s.sharpening = chosen.sharpen ? 1 : 0;
         drive->set_wheel_lock(0.5f * float(wheel_turn()));
     }
@@ -455,7 +458,8 @@ struct DriveScene : HeadsetScene {
     // The chosen settings that are the session's own.
     void use_in_session(gt3r::xr::Session& session) {
         gt3r::xr::Settings s = session.settings();
-        s.wheel_degrees = wheel_turn(), s.refresh_hz = chosen.refresh_hz, s.space_warp = chosen.space_warp, s.sharpening = chosen.sharpen ? 1 : 0;
+        s.wheel_degrees = wheel_turn(), s.refresh_hz = chosen.refresh_hz, s.space_warp = chosen.space_warp, s.half_rate = chosen.half_rate;
+        s.sharpening = chosen.sharpen ? 1 : 0;
         session.set_settings(s);
         drive->set_wheel_lock(0.5f * float(wheel_turn()));
     }
@@ -612,6 +616,7 @@ struct DriveScene : HeadsetScene {
         live.mirror_perspective = chosen.mirror_perspective, live.mirror_stereo = chosen.mirror_stereo;
         live.car_wheel_degrees = int(std::lround(2.0f * drive->steer_lock()));
         live.space_warp = chosen.space_warp, live.space_warp_running = session.space_warp();
+        live.half_rate = chosen.half_rate, live.warp_head_only = chosen.warp_head_only;
         live.space_warp_edges = chosen.space_warp_edges, live.space_warp_margin = chosen.space_warp_margin;
         live.space_warp_reach = chosen.space_warp_reach;
         live.space_warp_limit = chosen.space_warp_limit;
@@ -651,7 +656,7 @@ struct DriveScene : HeadsetScene {
         chosen.hud = live.hud, chosen.debug_hud = live.numbers, chosen.mirrors = live.mirrors, chosen.eye_scale = live.eye_scale;
         chosen.mirror_perspective = live.mirror_perspective, chosen.mirror_stereo = live.mirror_stereo;
         chosen.space_warp_edges = live.space_warp_edges, chosen.space_warp_margin = live.space_warp_margin;
-        chosen.space_warp_reach = live.space_warp_reach;
+        chosen.space_warp_reach = live.space_warp_reach, chosen.warp_head_only = live.warp_head_only;
         chosen.space_warp_limit = live.space_warp_limit;
         chosen.taa = live.taa, chosen.taa_blend = live.taa_blend, chosen.taa_clamp = live.taa_clamp;
         chosen.taa_sharp = live.taa_sharp;
@@ -669,8 +674,9 @@ struct DriveScene : HeadsetScene {
         chosen.impacts = live.impacts, chosen.hit_cue = live.hit_cue, chosen.scrape_cue = live.scrape_cue;
         chosen.other_hand = live.other_hand;
         if (live.wheel_degrees != chosen.wheel_degrees || live.refresh_hz != session.settings().refresh_hz ||
-            live.space_warp != chosen.space_warp || live.sharpen != chosen.sharpen) {
+            live.space_warp != chosen.space_warp || live.half_rate != chosen.half_rate || live.sharpen != chosen.sharpen) {
             chosen.wheel_degrees = live.wheel_degrees, chosen.refresh_hz = live.refresh_hz, chosen.space_warp = live.space_warp;
+            chosen.half_rate = live.half_rate;
             chosen.sharpen = live.sharpen;
             use_in_session(session);
         }
@@ -712,7 +718,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
     settings.refresh_hz = opt.refresh_hz;
     settings.eye_scale = opt.eye_scale;
     settings.foveation = opt.foveation;
-    settings.space_warp = opt.space_warp;
+    settings.space_warp = opt.space_warp, settings.half_rate = opt.half_rate;
     settings.sharpening = opt.sharpen ? 1 : 0;
     scene.configure(settings);
     std::unique_ptr<gt3r::xr::Session> session =
@@ -869,7 +875,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             if (last_frame) {
                 const double since = double(began - last_frame) / 1e9;
                 win.frame += since, ++win.frames;
-                if (since > interval * (space_warp_ok && session->space_warp() ? 3.0 : 1.5)) ++win.late;
+                if (since > interval * (space_warp_ok ? 1.5 * session->refreshes_per_frame() : 1.5)) ++win.late;
             }
             // The eyes' size this frame, by the load of those before.
             const bool dynamic_on = scene.dynamic_available && scene.dynamic_resolution();
@@ -887,7 +893,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 share = 1 - 0.05f * float(step < 5 ? step : 10 - step);
             } else {
                 dynamic.set_most(chosen_size);
-                const double budget = interval * (space_warp_ok && session->space_warp() ? 2.0 : 1.0) * 1000;
+                const double budget = interval * (space_warp_ok ? session->refreshes_per_frame() : 1) * 1000;
                 const float before = dynamic.size();
                 for (const render::GpuFrame& f : gpu_frames_now)
                     if (f.part < 0) dynamic.drawn(f.ms, f.size);
@@ -1033,7 +1039,9 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     // Steady edges: drawn into the renderer's own target, then near things' motion carried past their
                     // outline into the runtime's.
                     const int margin = scene.steady_edges();
-                    const bool edges = margin > 0 || temporal; // (that target is temporal antialiasing's motion too)
+                    // Head only: the edges pass, every vector held to what a thing still in the seated space has (none).
+                    const bool head_only = scene.head_only_motion();
+                    const bool edges = margin > 0 || temporal || head_only; // (that target is temporal antialiasing's motion too)
                     if (SDL_GPURenderPass* pass = edges ? fr.begin_motion_edges(cmd, warp.width, warp.height, 2, warp.depth_format)
                                                         : SDL_BeginGPURenderPassWithViews(cmd, &mt, 1, &md, 2)) {
                         const SDL_GPUTextureFormat motion_format = edges ? SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT : warp.motion_format;
@@ -1047,7 +1055,9 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                         const bool known = scene_only || have_last_views;
                         if (!edges) SDL_EndGPURenderPass(pass);
                         else if (!fr.end_motion_edges(cmd, pass, warp.motion, warp.depth,
-                                                      {margin, margin > 0 ? scene.edge_reach() : 0.0f, scene.near_plane(), known ? scene.edge_limit() : 0.0f,
+                                                      head_only ? render::ForwardRenderer::MotionEdges{margin, margin > 0 ? scene.edge_reach() : 0.0f, scene.near_plane(), 1e-4f,
+                                                                                                    both, both, gr::Mat4{}, motion_y}
+                                                                : render::ForwardRenderer::MotionEdges{margin, margin > 0 ? scene.edge_reach() : 0.0f, scene.near_plane(), known ? scene.edge_limit() : 0.0f,
                                                        both, scene_only ? both : last_views,
                                                        scene_only ? gr::Mat4{} : last_seated * gr::inverse(world_from_seated), motion_y}))
                             std::fprintf(stderr, "space warp's steady edges: %s\n", SDL_GetError());

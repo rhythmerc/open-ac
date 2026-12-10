@@ -1,9 +1,10 @@
 #pragma once
-// The headset's debug panel, opened from the pause screen (ui/pause_view.h) in our own builds (Dear ImGui, drawn with SDL's 2D renderer into the headset's panel canvas): the drive's
-// car and skin, track and layout, weather, time of day and lighting, taken up by its Restart button; and the headset's
-// settings: the HUD, the debug HUD of numbers, the mirrors, space warp, the motion wheel's turn (and the controllers' vibration
-// test) and the display's refresh at once, the
-// resolution on Restart. It lists what is in
+// The headset's debug panel, opened from the pause screen (ui/pause_view.h) in our own builds (Dear ImGui, drawn with
+// SDL's 2D renderer into the headset's panel canvas), in pages: Drive, the drive's car and skin, track and layout,
+// weather, time of day and lighting, taken up by its Restart button; Display, the frames (refresh, half rate, space
+// warp), the resolution (on Restart), antialiasing and what is shown; Wheel, the motion wheel and what the controllers
+// carry. Each page's columns scroll up and down; nothing in them may run past their sides (cut_off, a unit test).
+// It lists what is in
 // the content folder beside the drive's track (content/cars, content/tracks, content/weather), each by the name its
 // own files give (a car's ui/ui_car.json, a track's or layout's ui_track.json, a weather's [LAUNCHER] NAME), else its
 // folder's.
@@ -34,6 +35,8 @@ public:
         bool mirrors = true;     // the car's mirrors show what is behind
         bool mirror_perspective = false, mirror_stereo = false; // each its own reflection; for each eye
         bool space_warp = false; // half the frames drawn, the headset making the ones between
+        bool half_rate = false;  // half the frames drawn, each shown twice (HeadsetOptions::half_rate)
+        bool warp_head_only = false; // HeadsetOptions::warp_head_only
         bool space_warp_edges = false; // its motion steady at near things' edges
         int space_warp_margin = 1;     // how far past their outline, motion texels, at most
         float space_warp_reach = 0.4f; // texels past it for each texel a frame of motion apart
@@ -94,6 +97,9 @@ public:
         } vibration;
     };
     enum class Action { None, Back, Restart, ResetCar, Recenter, Leave }; // Leave: to the launcher
+    // Its pages (tabs).
+    enum class Tab { Drive, Display, Wheel };
+    static constexpr int kTabs = 3;
 
     // `current`: the drive running now (its track's folder says where the content folder is).
     HeadsetMenu(SDL_Renderer* renderer, const DriveOptions& current);
@@ -108,12 +114,23 @@ public:
     const DriveOptions& chosen() const { return chosen_; }
     // The drive now running (after a restart): what the panel says is driven (no layout given: the track's first).
     void set_current(const DriveOptions& d);
+    // Settings with every option of the panel shown (all turned on, a Quest 3's numbers): for pictures and checks.
+    static Live everything_shown();
+    // Opens a page at the next draw.
+    void show(Tab t) { show_ = int(t); }
+    // What the last draw could not show whole: a column whose content ran past its side, or the panel past its bottom
+    // ("<where>: <n> px past ..."). Empty: everything fits. (A change is logged too: "debug panel: cut off: ...".)
+    const std::vector<std::string>& cut_off() const { return cut_off_; }
 
 private:
     struct Entry {
         std::string folder, layout, name;
     };
     void list_skins();
+    void draw_drive(float height);
+    void draw_display(float height, Live& live);
+    void draw_wheel(float height, Live& live);
+    void fit(const char* where, bool height = false); // after a window's content: what ran past it, into cut_off_
     void draw_vibration(int w, int h, Live::Vibration& v);
     std::string name_of_car(const std::string& folder) const;
     std::string name_of_track(const std::string& folder, const std::string& layout) const;
@@ -127,6 +144,8 @@ private:
     std::string skins_of_; // the car skins_ lists
     bool scroll_to_ = true;  // bring the chosen rows into view at the next frame
     bool vibration_open_ = false;
+    int show_ = -1; // the page to open at the next draw (-1: as it is)
+    std::vector<std::string> cut_off_, cut_logged_;
 };
 
 } // namespace openac::app

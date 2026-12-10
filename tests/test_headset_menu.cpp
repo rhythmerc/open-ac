@@ -1,0 +1,58 @@
+// The headset's debug panel (src/app/headset_menu.h): every option it shows fits its column, on every page.
+#include "test_framework.h"
+
+#include "headset_menu.h"
+
+#include <SDL3/SDL.h>
+
+#include <cstdio>
+
+using namespace openac::app;
+
+namespace {
+
+// Each page drawn on the headset's panel canvas (1280x720), its options all shown; what was cut off printed.
+std::vector<std::string> cut_off_on(HeadsetMenu::Tab tab, HeadsetMenu::Live live) {
+    SDL_Surface* canvas = SDL_CreateSurface(1280, 720, SDL_PIXELFORMAT_RGBA32);
+    SDL_Renderer* r = canvas ? SDL_CreateSoftwareRenderer(canvas) : nullptr;
+    std::vector<std::string> cut{"no renderer"};
+    if (r) {
+        HeadsetMenu menu(r, DriveOptions{});
+        menu.show(tab);
+        for (int i = 0; i < 3; ++i) menu.draw(1280, 720, 1.0 / 72, {}, live, "", false); // (the first frames lay it out)
+        cut = menu.cut_off();
+    }
+    for (const std::string& c : cut) std::printf("  cut off (page %d): %s\n", int(tab), c.c_str());
+    if (r) SDL_DestroyRenderer(r);
+    SDL_DestroySurface(canvas);
+    return cut;
+}
+
+} // namespace
+
+TEST(debug_panel_options_all_fit) {
+    for (int t = 0; t < HeadsetMenu::kTabs; ++t) CHECK(cut_off_on(HeadsetMenu::Tab(t), HeadsetMenu::everything_shown()).empty());
+    HeadsetMenu::Live half = HeadsetMenu::everything_shown(); // (half rate's own note)
+    half.space_warp = false, half.half_rate = true;
+    CHECK(cut_off_on(HeadsetMenu::Tab::Display, half).empty());
+}
+
+// The measure itself: a row wider than its column is caught.
+TEST(debug_panel_cut_off_is_measured) {
+    SDL_Surface* canvas = SDL_CreateSurface(1280, 720, SDL_PIXELFORMAT_RGBA32);
+    SDL_Renderer* r = SDL_CreateSoftwareRenderer(canvas);
+    CHECK(r != nullptr);
+    if (!r) return;
+    {
+        HeadsetMenu menu(r, DriveOptions{});
+        menu.show(HeadsetMenu::Tab::Display);
+        HeadsetMenu::Live live = HeadsetMenu::everything_shown();
+        for (int i = 0; i < 3; ++i) menu.draw(1280, 720, 1.0 / 72, {}, live, "", false);
+        CHECK(menu.cut_off().empty());
+        // Squeezed to a third of its width: the panel's columns can no longer hold their rows.
+        for (int i = 0; i < 3; ++i) menu.draw(520, 720, 1.0 / 72, {}, live, "", false);
+        CHECK(!menu.cut_off().empty());
+    }
+    SDL_DestroyRenderer(r);
+    SDL_DestroySurface(canvas);
+}

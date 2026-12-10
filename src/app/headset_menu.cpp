@@ -7,6 +7,7 @@
 #include "base/file.h"
 
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <imgui_impl_sdlrenderer3.h>
 
 #include <algorithm>
@@ -14,6 +15,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <initializer_list>
 
 namespace openac::app {
 
@@ -42,6 +44,69 @@ std::vector<std::string> folders_in(const std::string& dir) {
 }
 
 // The time of day as race.ini's sun angle says it (16 degrees an hour, 0 at 13:00), in quarters of an hour.
+// A label and a row of buttons, the one of `value` lit: each beside the last when it fits, else on the next line, so a
+// row never runs past its column. True when one was pressed.
+bool choices(const char* label, std::initializer_list<std::pair<const char*, int>> options, int& value) {
+    ImGui::PushID(label);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(label);
+    const ImGuiStyle& style = ImGui::GetStyle();
+    bool pressed = false;
+    for (const auto& [name, n] : options) {
+        ImGui::SameLine();
+        if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(name).x + style.FramePadding.x * 2) ImGui::NewLine();
+        const bool on = value == n;
+        if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_CheckMark));
+        if (ImGui::Button(name) && !on) value = n, pressed = true;
+        if (on) ImGui::PopStyleColor();
+    }
+    ImGui::PopID();
+    return pressed;
+}
+
+// A label, then its slider the rest of the line (`slider` draws it), or the whole next line when the label leaves it
+// less than a third of the column.
+template <class Slider>
+void labeled(const char* label, Slider slider) {
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(label);
+    ImGui::SameLine();
+    if (ImGui::GetContentRegionAvail().x < ImGui::GetCurrentWindow()->WorkRect.GetWidth() / 3) ImGui::NewLine();
+    ImGui::SetNextItemWidth(-1);
+    slider();
+}
+
+// Dim text wrapped at the column's edge.
+void note(const char* text) {
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("%s", text);
+    ImGui::PopStyleColor();
+}
+
+void cue(const char* label, const char* id, float* v, const char* tip) {
+    labeled(label, [&] { ImGui::SliderFloat(id, v, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
+    ImGui::SetItemTooltip("%s", tip);
+}
+
+// The page's columns: `shares` of its width, side by side, each `height` high.
+struct Columns {
+    std::vector<float> widths;
+    size_t at = 0;
+    float height = 0;
+    Columns(std::initializer_list<float> shares, float h) : height(h) {
+        const float spacing = ImGui::GetStyle().ItemSpacing.x;
+        float sum = 0;
+        for (const float s : shares) sum += s;
+        const float room = ImGui::GetContentRegionAvail().x - spacing * float(shares.size() - 1);
+        for (const float s : shares) widths.push_back(std::floor(room * s / sum));
+    }
+    void begin(const char* id) {
+        if (at > 0) ImGui::SameLine();
+        ImGui::BeginChild(id, ImVec2(at + 1 == widths.size() ? 0.0f : widths[at], height));
+        ++at;
+    }
+};
+
 int quarter_hours(float sun_angle) { return int(std::lround((13.0f + sun_angle / 16.0f) * 4.0f)); }
 
 } // namespace
@@ -120,6 +185,340 @@ void HeadsetMenu::list_skins() {
     for (const std::string& s : folders_in(chosen_.car + "/skins")) skins_.push_back({s, "", s});
 }
 
+HeadsetMenu::Live HeadsetMenu::everything_shown() {
+    Live l;
+    l.space_warp = l.space_warp_running = l.space_warp_edges = true;
+    l.taa = l.taa_available = l.can_sharpen = l.sharpen = l.dynamic_available = l.dynamic_resolution = true;
+    l.dynamic_size = 0.85f;
+    l.mirrors = l.mirror_perspective = l.mirror_stereo = true;
+    l.reflection_size = 512, l.reflection_faces = 6, l.msaa = 4;
+    l.wheel_degrees = 900, l.car_wheel_degrees = 540;
+    l.refresh_hz = 90, l.refresh_rates = {72, 80, 90, 120};
+    l.eye_scale = 1.5f, l.eye_scale_now = 1.5f, l.eye_width = 3168, l.eye_height = 3264, l.render_scale = 0.67f;
+    return l;
+}
+
+void HeadsetMenu::fit(const char* where, bool height) {
+    const ImGuiWindow* w = ImGui::GetCurrentWindow();
+    const float across = w->DC.CursorMaxPos.x - w->WorkRect.Max.x;
+    const float down = height ? w->DC.CursorMaxPos.y - w->InnerClipRect.Max.y : 0.0f;
+    char line[96];
+    if (across > 1) std::snprintf(line, sizeof line, "%s: %d px past its side", where, int(std::ceil(across))), cut_off_.push_back(line);
+    if (down > 1) std::snprintf(line, sizeof line, "%s: %d px past its bottom", where, int(std::ceil(down))), cut_off_.push_back(line);
+}
+
+// The drive: its car and skin, track and layout, weather, time of day and lighting (on Restart).
+void HeadsetMenu::draw_drive(float height) {
+    const float row = ImGui::GetFrameHeightWithSpacing();
+    auto list = [&](const char* id, const std::vector<Entry>& entries, float h, auto selected, auto choose) {
+        ImGui::BeginChild(id, ImVec2(0, std::max(h, row)), ImGuiChildFlags_Borders);
+        if (entries.empty()) ImGui::TextDisabled("none here");
+        for (size_t i = 0; i < entries.size(); ++i) {
+            const Entry& e = entries[i];
+            const bool on = selected(e);
+            ImGui::PushID(int(i));
+            if (ImGui::Selectable(e.name.c_str(), on)) choose(e);
+            if (on && scroll_to_) ImGui::SetScrollHereY(0.3f);
+            ImGui::PopID();
+        }
+        fit(id);
+        ImGui::EndChild();
+    };
+    const float slack = 2; // (the lists fill their columns: no scrollbar of the column's own for a rounding)
+    Columns c({1.35f, 1.35f, 1.0f}, height);
+    c.begin("car");
+    ImGui::TextDisabled("Car");
+    list_skins();
+    list("cars", cars_, ImGui::GetContentRegionAvail().y - (skins_.size() > 1 ? row : 0) - slack,
+         [&](const Entry& e) { return e.folder == chosen_.car; }, [&](const Entry& e) { chosen_.car = e.folder, chosen_.skin.clear(); });
+    if (skins_.size() > 1) {
+        ImGui::SetNextItemWidth(-1);
+        const std::string shown = chosen_.skin.empty() ? skins_.front().name : chosen_.skin;
+        if (ImGui::BeginCombo("##skin", shown.c_str())) {
+            for (const Entry& s : skins_)
+                if (ImGui::Selectable(s.name.c_str(), s.folder == shown)) chosen_.skin = s.folder;
+            ImGui::EndCombo();
+        }
+    }
+    fit("Car");
+    ImGui::EndChild();
+
+    c.begin("track");
+    ImGui::TextDisabled("Track");
+    list("tracks", tracks_, ImGui::GetContentRegionAvail().y - slack,
+         [&](const Entry& e) { return e.folder == chosen_.track && e.layout == chosen_.layout; },
+         [&](const Entry& e) { chosen_.track = e.folder, chosen_.layout = e.layout; });
+    fit("Track");
+    ImGui::EndChild();
+
+    c.begin("weather");
+    ImGui::TextDisabled("Weather");
+    const float below = 2 * ImGui::GetTextLineHeightWithSpacing() + 3 * row; // the time and the lighting
+    list("weathers", weathers_, ImGui::GetContentRegionAvail().y - below - slack,
+         [&](const Entry& e) { return e.folder == chosen_.weather; }, [&](const Entry& e) { chosen_.weather = e.folder; });
+    ImGui::TextDisabled("Time of day");
+    int t = std::clamp(quarter_hours(chosen_.sun_angle), 8 * 4, 18 * 4);
+    char label[32];
+    std::snprintf(label, sizeof label, "%d:%02d", t / 4, t % 4 * 15);
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::SliderInt("##time", &t, 8 * 4, 18 * 4, label)) chosen_.sun_angle = ac::sun_angle_at(float(t) / 4.0f);
+    ImGui::TextDisabled("Lighting");
+    if (ImGui::RadioButton("As AC draws", !chosen_.linear_lighting)) chosen_.linear_lighting = false;
+    if (ImGui::RadioButton("Linear light", chosen_.linear_lighting)) chosen_.linear_lighting = true;
+    fit("Weather");
+    ImGui::EndChild();
+}
+
+// The headset's picture: its frames, the resolution and antialiasing, and what is shown.
+void HeadsetMenu::draw_display(float height, Live& live) {
+    Columns c({1.0f, 1.0f, 1.0f}, height);
+    c.begin("frames");
+    ImGui::TextDisabled("Frames");
+    if (live.refresh_rates.size() > 1) {
+        char shown[16];
+        std::snprintf(shown, sizeof shown, "%d Hz", live.refresh_hz);
+        labeled("Refresh", [&] {
+            if (ImGui::BeginCombo("##refresh", shown)) {
+                for (const float rate : live.refresh_rates) {
+                    const int hz = int(std::lround(rate));
+                    char name[16];
+                    std::snprintf(name, sizeof name, "%d Hz", hz);
+                    if (ImGui::Selectable(name, live.refresh_hz == hz)) live.refresh_hz = hz;
+                }
+                ImGui::EndCombo();
+            }
+        });
+    }
+    int mode = live.space_warp ? 2 : live.half_rate ? 1 : 0;
+    const int was = mode;
+    ImGui::RadioButton("Every refresh", &mode, 0);
+    ImGui::SetItemTooltip("A frame drawn for each of the display's refreshes");
+    ImGui::RadioButton("Half, timewarp", &mode, 1);
+    ImGui::SetItemTooltip("Half the frames drawn, each shown twice: the second time the headset turns it to where the "
+                          "head is then. Moving things show twice at speed; nothing bends");
+    if (mode == 1) {
+        ImGui::Indent();
+        note("For the head's movement too: the headset's Settings, Experimental, Positional time warp");
+        ImGui::Unindent();
+    }
+    ImGui::RadioButton("Half, space warp", &mode, 2);
+    ImGui::SetItemTooltip("Half the frames drawn, the headset making the ones between from their motion and depth");
+    if (mode != was) live.space_warp = mode == 2, live.half_rate = mode == 1;
+    if (live.space_warp && !live.space_warp_running) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("(none here)");
+    }
+    ImGui::BeginDisabled(!live.space_warp);
+    ImGui::Indent();
+    ImGui::Checkbox("Head only", &live.warp_head_only);
+    ImGui::SetItemTooltip("Only the head's movement made between frames (from depth): the scenery passing the car is not "
+                          "carried on, so it bends less and shows twice at speed");
+    ImGui::BeginDisabled(live.warp_head_only);
+    ImGui::Checkbox("Steady edges", &live.space_warp_edges);
+    ImGui::SetItemTooltip("Near things (mirrors, pillars, the wheel) keep their shape at their edges; the scenery "
+                          "beside them bends instead");
+    ImGui::BeginDisabled(!live.space_warp_edges);
+    labeled("Margin", [&] { ImGui::SliderInt("##margin", &live.space_warp_margin, 1, 8, "%d", ImGuiSliderFlags_AlwaysClamp); });
+    ImGui::SetItemTooltip("The farthest near things' motion reaches past their outline (within 3 m), in texels of the "
+                          "motion picture");
+    labeled("Reach", [&] { ImGui::SliderFloat("##reach", &live.space_warp_reach, 0.0f, 1.5f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
+    ImGui::SetItemTooltip("Texels past the outline for each texel a frame the near thing and the scenery beside it move "
+                          "apart: higher holds the mirrors at speed, lower keeps slow scenery (ahead) smooth");
+    int limit = live.space_warp_limit > 0 ? int(std::lround(live.space_warp_limit)) : 65;
+    labeled("Limit", [&] {
+        if (ImGui::SliderInt("##limit", &limit, 4, 65, limit > 64 ? "None" : "%d", ImGuiSliderFlags_AlwaysClamp))
+            live.space_warp_limit = limit > 64 ? 0.0f : float(limit);
+    });
+    ImGui::SetItemTooltip("The farthest the scenery is moved past the car, texels a frame: lower holds the car's outline "
+                          "beside a fast road, higher moves that road more smoothly");
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+    ImGui::Unindent();
+    ImGui::EndDisabled();
+    fit("Frames");
+    ImGui::EndChild();
+
+    c.begin("resolution");
+    ImGui::TextDisabled("Resolution");
+    int percent = int(std::lround(live.eye_scale * 100));
+    char res[48];
+    std::snprintf(res, sizeof res, "%d%%%%", percent); // (a format for the slider: its value written in)
+    if (live.eye_width > 0 && live.eye_scale_now > 0) {
+        const float k = live.eye_scale / live.eye_scale_now;
+        std::snprintf(res, sizeof res, "%d%%%%  %dx%d", percent, int(std::lround(float(live.eye_width) * k)),
+                      int(std::lround(float(live.eye_height) * k)));
+    }
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::SliderInt("##resolution", &percent, 70, 150, res, ImGuiSliderFlags_AlwaysClamp)) live.eye_scale = float(percent / 5 * 5) / 100.0f;
+    ImGui::SetItemTooltip("Each eye's picture, of the headset's own size (on Restart); Upscaling draws a part of it");
+    ImGui::BeginDisabled(!live.dynamic_available);
+    ImGui::Checkbox("Dynamic res", &live.dynamic_resolution);
+    ImGui::SetItemTooltip("Draws smaller while the frame rate would drop, and goes back up to the resolution above when "
+                          "there is room");
+    if (live.dynamic_available && live.dynamic_resolution && live.dynamic_size > 0) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("now %d%%", int(std::lround(live.dynamic_size * 100)));
+    }
+    ImGui::EndDisabled();
+    char other[16]; // (--render-scale's, when it is none of them)
+    std::snprintf(other, sizeof other, "%.2fx", double(live.render_scale));
+    const char* preset = other;
+    for (const Upscaling& u : kUpscaling)
+        if (std::fabs(live.render_scale - u.scale) < 0.005f) preset = u.name;
+    labeled("Upscaling", [&] {
+        if (ImGui::BeginCombo("##upscaling", preset)) {
+            for (const Upscaling& u : kUpscaling)
+                if (ImGui::Selectable(u.name, preset == u.name)) live.render_scale = u.scale;
+            ImGui::EndCombo();
+        }
+    });
+    ImGui::SetItemTooltip("How much of the resolution is drawn, TAA making up the rest from the last frames: Native all "
+                          "of it, Quality 67%% a side, Balanced 58%%, Performance 50%%. Changing it takes a moment");
+    if (live.eye_width > 0)
+        ImGui::TextDisabled("Draws %dx%d", int(std::lround(float(live.eye_width) * live.render_scale)) & ~1,
+                            int(std::lround(float(live.eye_height) * live.render_scale)) & ~1);
+    if (choices("MSAA", {{"Off", 1}, {"2x", 2}, {"4x", 4}}, live.msaa)) live.taa_car = live.msaa == 1;
+    ImGui::SetItemTooltip("Samples a pixel: smoother edges. Changing it takes a moment. Without it, TAA takes in the car "
+                          "too, whose edges nothing else smooths");
+    ImGui::BeginDisabled(!live.taa_available);
+    ImGui::Checkbox("TAA (test)", &live.taa);
+    ImGui::SetItemTooltip("Temporal antialiasing: each frame blended into the last ones, for steadier fine detail");
+    ImGui::BeginDisabled(!live.taa);
+    ImGui::Indent();
+    labeled("Blend", [&] { ImGui::SliderFloat("##taablend", &live.taa_blend, 0.04f, 0.5f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
+    ImGui::SetItemTooltip("The new frame's share: lower is steadier, higher smears less");
+    labeled("Clamp", [&] { ImGui::SliderFloat("##taaclamp", &live.taa_clamp, 0.5f, 3.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
+    ImGui::SetItemTooltip("How far the last frames' colors may be from the new one's: lower leaves fewer trails, higher "
+                          "is steadier");
+    ImGui::Checkbox("Sharp", &live.taa_sharp);
+    ImGui::SetItemTooltip("Less blur while things move; costs more GPU time");
+    int sharper = int(std::lround(-live.texture_bias * 4));
+    char level[24];
+    std::snprintf(level, sizeof level, sharper ? "+%.2f" : "Normal", double(sharper) / 4);
+    labeled("Textures", [&] {
+        if (ImGui::SliderInt("##textures", &sharper, 0, 6, level, ImGuiSliderFlags_AlwaysClamp)) live.texture_bias = -float(sharper) / 4;
+    });
+    ImGui::SetItemTooltip("Sharper textures around the car, in mip levels, against TAA's blur; costs more GPU time");
+    ImGui::Checkbox("Car too", &live.taa_car);
+    ImGui::SetItemTooltip("The car's cabin and outline as well as what is around it: smoother, softer, costs more GPU time");
+    ImGui::Unindent();
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+    fit("Resolution");
+    ImGui::EndChild();
+
+    c.begin("view");
+    ImGui::TextDisabled("View");
+    ImGui::Checkbox("HUD", &live.hud);
+    ImGui::SetItemTooltip("The HUD's modules over the dashboard");
+    ImGui::Checkbox("Debug HUD", &live.numbers);
+    ImGui::SetItemTooltip("Speed, gear, rpm and frame times over the dashboard");
+    ImGui::Checkbox("Mirrors", &live.mirrors);
+    ImGui::SetItemTooltip("The car's mirrors show what is behind (a small picture drawn each frame)");
+    ImGui::BeginDisabled(!live.mirrors);
+    ImGui::Indent();
+    ImGui::Checkbox("Perspective", &live.mirror_perspective);
+    ImGui::SetItemTooltip("Each mirror reflects what your eyes would see in it, the car included");
+    ImGui::Checkbox("Stereo", &live.mirror_stereo);
+    ImGui::SetItemTooltip("A picture for each eye: the mirrors show depth");
+    ImGui::Checkbox("Mirror MSAA", &live.mirror_msaa);
+    ImGui::SetItemTooltip("Smoother edges in the mirrors (four samples a pixel)");
+    ImGui::BeginDisabled(!live.taa || !live.taa_available);
+    ImGui::Checkbox("Mirror TAA", &live.taa_mirrors);
+    ImGui::SetItemTooltip("Steadier fine detail in the mirrors (with TAA on)");
+    ImGui::EndDisabled();
+    ImGui::Unindent();
+    ImGui::EndDisabled();
+    choices("Reflections", {{"Sky", 0}, {"64", 64}, {"128", 128}, {"256", 256}, {"512", 512}}, live.reflection_size);
+    ImGui::SetItemTooltip("The reflection map's side, texels: what glass, paint and shiny track surfaces show around the "
+                          "car. Sky: the sky alone");
+    ImGui::BeginDisabled(live.reflection_size <= 0);
+    ImGui::Indent();
+    labeled("Updates", [&] {
+        ImGui::SliderInt("##reflfaces", &live.reflection_faces, 1, 6, live.reflection_faces >= 6 ? "Every frame" : "%d/6 a frame",
+                         ImGuiSliderFlags_AlwaysClamp);
+    });
+    ImGui::SetItemTooltip("How many of the map's six faces are drawn again each frame: 6 the whole map every frame "
+                          "(steadiest at speed, costs the most GPU time)");
+    ImGui::Unindent();
+    ImGui::EndDisabled();
+    ImGui::BeginDisabled(!live.can_sharpen);
+    ImGui::Checkbox("Sharpen", &live.sharpen);
+    ImGui::SetItemTooltip("The headset sharpens the picture as it shows it");
+    ImGui::EndDisabled();
+    fit("View");
+    ImGui::EndChild();
+}
+
+// The motion wheel and what the controllers carry.
+void HeadsetMenu::draw_wheel(float height, Live& live) {
+    Columns c({1.0f, 1.0f}, height);
+    c.begin("wheel");
+    ImGui::TextDisabled("Wheel");
+    labeled("Turn", [&] { ImGui::SliderInt("##wheel", &live.wheel_degrees, 90, 900, "%d\xC2\xB0", ImGuiSliderFlags_AlwaysClamp); });
+    ImGui::SetItemTooltip("The motion wheel's turn from full left to full right");
+    if (live.car_wheel_degrees > 0 && live.car_wheel_degrees < live.wheel_degrees)
+        ImGui::TextDisabled("This car: %d\xC2\xB0 max", live.car_wheel_degrees);
+    ImGui::Checkbox("Lock cue", &live.lock_cue);
+    ImGui::SetItemTooltip("The controllers click as the hands reach the wheel's lock and push back past it");
+    ImGui::BeginDisabled(!live.lock_cue);
+    ImGui::Indent();
+    labeled("Strength", [&] { ImGui::SliderFloat("##lockstrength", &live.lock_strength, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
+    ImGui::Unindent();
+    ImGui::EndDisabled();
+    ImGui::Checkbox("Steering push", &live.steer_push);
+    ImGui::SetItemTooltip("The controllers carry the car's steering force: stronger as the front tires work, lighter as "
+                          "they reach their grip");
+    ImGui::BeginDisabled(!live.steer_push);
+    ImGui::Indent();
+    labeled("Strength", [&] { ImGui::SliderFloat("##pushstrength", &live.steer_push_strength, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
+    labeled("Frequency", [&] { ImGui::SliderFloat("##pushhz", &live.steer_push_hz, 55.0f, 200.0f, "%.0f Hz", ImGuiSliderFlags_AlwaysClamp); });
+    ImGui::SetItemTooltip("The push's frequency: lower reads as a push, higher as a buzz");
+    ImGui::Unindent();
+    ImGui::EndDisabled();
+    ImGui::BeginDisabled(!live.lock_cue && !live.steer_push);
+    labeled("Other hand", [&] { ImGui::SliderFloat("##otherhand", &live.other_hand, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
+    ImGui::SetItemTooltip("How much of the lock's and the push's resistance the hand away from the turn feels");
+    ImGui::EndDisabled();
+    if (ImGui::Button("Vibration test")) vibration_open_ = !vibration_open_;
+    ImGui::SetItemTooltip("Tones, sweeps and clicks on the controllers, to feel how they answer");
+    fit("Wheel");
+    ImGui::EndChild();
+
+    c.begin("cues");
+    ImGui::TextDisabled("Cues");
+    ImGui::Checkbox("Tire cues", &live.tire_cues);
+    ImGui::SetItemTooltip("The controllers tell the tires at their limits, on each tire's side: a faint cue as the limit "
+                          "nears, strong past it");
+    ImGui::BeginDisabled(!live.tire_cues);
+    ImGui::Indent();
+    cue("Lock-up", "##lockup", &live.lockup_cue, "A low judder as a tire brakes past its grip");
+    cue("Wheelspin", "##spin", &live.spin_cue, "A higher buzz as a tire spins past its grip, quicker as it spins up");
+    cue("Rear sliding", "##slide", &live.slide_cue, "A high rough texture as a rear tire slides past its grip");
+    ImGui::Unindent();
+    ImGui::EndDisabled();
+    ImGui::Checkbox("Road", &live.road_feel);
+    ImGui::SetItemTooltip("The controllers carry the road under each front wheel: bumps and kerbs, and the texture of "
+                          "rough surfaces");
+    ImGui::BeginDisabled(!live.road_feel);
+    ImGui::Indent();
+    cue("Bumps", "##bumps", &live.bump_cue, "Each front wheel's quick movements: bumps and raised kerbs");
+    cue("Surfaces", "##surfaces", &live.surface_cue, "The track's own texture for kerbs, drains and rough ground");
+    ImGui::Unindent();
+    ImGui::EndDisabled();
+    ImGui::Checkbox("Impacts", &live.impacts);
+    ImGui::SetItemTooltip("The controllers carry the body's hits and scrapes against walls and the ground, on the side "
+                          "they come from");
+    ImGui::BeginDisabled(!live.impacts);
+    ImGui::Indent();
+    cue("Hits", "##hits", &live.hit_cue, "A knock sized by how hard the body hits; a hard one thumps after");
+    cue("Scrapes", "##scrapes", &live.scrape_cue, "A grind while the body slides along a wall or the ground");
+    ImGui::Unindent();
+    ImGui::EndDisabled();
+    fit("Cues");
+    ImGui::EndChild();
+}
+
 HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& pointer, Live& live, const std::string& status,
                                       bool busy) {
     ImGuiIO& io = ImGui::GetIO();
@@ -186,319 +585,28 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
         ImGui::Separator();
 
         const float footer = ImGui::GetFrameHeight() * 1.6f + ImGui::GetStyle().ItemSpacing.y * 3;
-        const float column_h = ImGui::GetContentRegionAvail().y - footer;
-        auto list = [&](const char* id, const std::vector<Entry>& entries, float height, auto selected, auto choose) {
-            ImGui::BeginChild(id, ImVec2(0, height), ImGuiChildFlags_Borders);
-            if (entries.empty()) ImGui::TextDisabled("none here");
-            for (size_t i = 0; i < entries.size(); ++i) {
-                const Entry& e = entries[i];
-                const bool on = selected(e);
-                ImGui::PushID(int(i));
-                if (ImGui::Selectable(e.name.c_str(), on)) choose(e);
-                if (on && scroll_to_) ImGui::SetScrollHereY(0.3f);
-                ImGui::PopID();
+        cut_off_.clear();
+        // Its pages: each the panel's whole width, in columns that scroll up and down and are measured across (fit).
+        const ImVec2 tab_padding(28, 12); // (tabs big enough to point at: the bar's height and each tab's)
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, tab_padding);
+        const bool tabs = ImGui::BeginTabBar("pages");
+        ImGui::PopStyleVar();
+        if (tabs) {
+            static const char* const kNames[kTabs] = {"Drive", "Display", "Wheel"};
+            for (int t = 0; t < kTabs; ++t) {
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, tab_padding);
+                const bool open = ImGui::BeginTabItem(kNames[t], nullptr, show_ == t ? ImGuiTabItemFlags_SetSelected : 0);
+                ImGui::PopStyleVar();
+                if (!open) continue;
+                const float page_h = std::max(ImGui::GetContentRegionAvail().y - footer, ImGui::GetFrameHeight());
+                if (t == 0) draw_drive(page_h);
+                else if (t == 1) draw_display(page_h, live);
+                else draw_wheel(page_h, live);
+                ImGui::EndTabItem();
             }
-            ImGui::EndChild();
-        };
-        if (ImGui::BeginTable("choices", 4, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerV, ImVec2(0, column_h))) {
-            ImGui::TableSetupColumn("car", ImGuiTableColumnFlags_WidthStretch, 1.35f);
-            ImGui::TableSetupColumn("track", ImGuiTableColumnFlags_WidthStretch, 1.35f);
-            ImGui::TableSetupColumn("weather", ImGuiTableColumnFlags_WidthStretch, 0.95f);
-            ImGui::TableSetupColumn("options", ImGuiTableColumnFlags_WidthStretch, 1.1f);
-            ImGui::TableNextColumn();
-            ImGui::TextDisabled("Car");
-            const float combo_h = ImGui::GetFrameHeightWithSpacing();
-            list("cars", cars_, column_h - ImGui::GetFrameHeightWithSpacing() - (skins_.size() > 1 ? combo_h : 0),
-                 [&](const Entry& e) { return e.folder == chosen_.car; },
-                 [&](const Entry& e) { chosen_.car = e.folder, chosen_.skin.clear(); });
-            list_skins();
-            if (skins_.size() > 1) {
-                ImGui::SetNextItemWidth(-1);
-                const std::string shown = chosen_.skin.empty() ? skins_.front().name : chosen_.skin;
-                if (ImGui::BeginCombo("##skin", shown.c_str())) {
-                    for (const Entry& s : skins_)
-                        if (ImGui::Selectable(s.name.c_str(), s.folder == shown)) chosen_.skin = s.folder;
-                    ImGui::EndCombo();
-                }
-            }
-
-            ImGui::TableNextColumn();
-            ImGui::TextDisabled("Track");
-            list("tracks", tracks_, column_h - ImGui::GetFrameHeightWithSpacing(),
-                 [&](const Entry& e) { return e.folder == chosen_.track && e.layout == chosen_.layout; },
-                 [&](const Entry& e) { chosen_.track = e.folder, chosen_.layout = e.layout; });
-
-            ImGui::TableNextColumn();
-            ImGui::TextDisabled("Weather");
-            const float row = ImGui::GetFrameHeightWithSpacing();
-            list("weathers", weathers_, column_h - row * 6.4f,
-                 [&](const Entry& e) { return e.folder == chosen_.weather; }, [&](const Entry& e) { chosen_.weather = e.folder; });
-            ImGui::TextDisabled("Time of day");
-            int t = std::clamp(quarter_hours(chosen_.sun_angle), 8 * 4, 18 * 4);
-            char label[32];
-            std::snprintf(label, sizeof label, "%d:%02d", t / 4, t % 4 * 15);
-            ImGui::SetNextItemWidth(-1);
-            if (ImGui::SliderInt("##time", &t, 8 * 4, 18 * 4, label)) chosen_.sun_angle = ac::sun_angle_at(float(t) / 4.0f);
-            ImGui::TextDisabled("Lighting");
-            if (ImGui::RadioButton("As AC draws", !chosen_.linear_lighting)) chosen_.linear_lighting = false;
-            if (ImGui::RadioButton("Linear light", chosen_.linear_lighting)) chosen_.linear_lighting = true;
-
-            ImGui::TableNextColumn();
-            ImGui::TextDisabled("Headset");
-            // Its own scrolling area, as tall as the lists: taller content would grow the table past the window's
-            // bottom and take the buttons below with it.
-            ImGui::BeginChild("headset", ImVec2(0, column_h - ImGui::GetFrameHeightWithSpacing()));
-            ImGui::Checkbox("HUD", &live.hud);
-            ImGui::SetItemTooltip("The HUD's modules over the dashboard");
-            ImGui::Checkbox("Debug HUD", &live.numbers);
-            ImGui::SetItemTooltip("Speed, gear, rpm and frame times over the dashboard");
-            ImGui::Checkbox("Mirrors", &live.mirrors);
-            ImGui::SetItemTooltip("The car's mirrors show what is behind (a small picture drawn each frame)");
-            ImGui::BeginDisabled(!live.mirrors);
-            ImGui::Indent();
-            ImGui::Checkbox("Perspective", &live.mirror_perspective);
-            ImGui::SetItemTooltip("Each mirror reflects what your eyes would see in it, the car included");
-            ImGui::Checkbox("Stereo", &live.mirror_stereo);
-            ImGui::SetItemTooltip("A picture for each eye: the mirrors show depth");
-            ImGui::Checkbox("Mirror MSAA", &live.mirror_msaa);
-            ImGui::SetItemTooltip("Smoother edges in the mirrors (four samples a pixel)");
-            ImGui::BeginDisabled(!live.taa || !live.taa_available);
-            ImGui::Checkbox("Mirror TAA", &live.taa_mirrors);
-            ImGui::SetItemTooltip("Steadier fine detail in the mirrors (with TAA on)");
-            ImGui::EndDisabled();
-            ImGui::Unindent();
-            ImGui::EndDisabled();
-            ImGui::Checkbox("Space warp", &live.space_warp);
-            ImGui::SetItemTooltip("Half the frames drawn, the headset making the ones between");
-            if (live.space_warp && !live.space_warp_running) {
-                ImGui::SameLine();
-                ImGui::TextDisabled("(none here)");
-            }
-            ImGui::BeginDisabled(!live.space_warp);
-            ImGui::Indent();
-            ImGui::Checkbox("Steady edges", &live.space_warp_edges);
-            ImGui::SetItemTooltip("Near things (mirrors, pillars, the wheel) keep their shape at their edges; the scenery "
-                                  "beside them bends instead");
-            ImGui::BeginDisabled(!live.space_warp_edges);
-            ImGui::TextUnformatted("Margin");
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(-1);
-            ImGui::SliderInt("##margin", &live.space_warp_margin, 1, 8, "%d", ImGuiSliderFlags_AlwaysClamp);
-            ImGui::SetItemTooltip("The farthest near things' motion reaches past their outline (within 3 m), in "
-                                  "texels of the motion picture");
-            ImGui::TextUnformatted("Reach");
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(-1);
-            ImGui::SliderFloat("##reach", &live.space_warp_reach, 0.0f, 1.5f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-            ImGui::SetItemTooltip("Texels past the outline for each texel a frame the near thing and the scenery beside "
-                                  "it move apart: higher holds the mirrors at speed, lower keeps slow scenery (ahead) "
-                                  "smooth");
-            ImGui::TextUnformatted("Limit");
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(-1);
-            int limit = live.space_warp_limit > 0 ? int(std::lround(live.space_warp_limit)) : 65;
-            if (ImGui::SliderInt("##limit", &limit, 4, 65, limit > 64 ? "None" : "%d", ImGuiSliderFlags_AlwaysClamp))
-                live.space_warp_limit = limit > 64 ? 0.0f : float(limit);
-            ImGui::SetItemTooltip("The farthest the scenery is moved past the car, texels a frame: lower holds the car's "
-                                  "outline beside a fast road, higher moves that road more smoothly");
-            ImGui::EndDisabled();
-            ImGui::SetItemTooltip("The steering wheel turns in the headset's own frames too: smoother, but the dashboard bends "
-                                  "around it");
-            ImGui::Unindent();
-            ImGui::EndDisabled();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted("MSAA");
-            ImGui::SetItemTooltip("Samples a pixel: smoother edges. Changing it takes a moment. Without it, TAA takes in the "
-                                  "car too, whose edges nothing else smooths");
-            for (const auto& [name, n] : {std::pair{"Off", 1}, std::pair{"2x", 2}, std::pair{"4x", 4}}) {
-                ImGui::SameLine();
-                const bool on = live.msaa == n;
-                if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_CheckMark));
-                if (ImGui::Button(name) && !on) live.msaa = n, live.taa_car = n == 1;
-                if (on) ImGui::PopStyleColor();
-            }
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted("Reflections");
-            ImGui::SetItemTooltip("The reflection map's side, texels: what glass, paint and shiny track surfaces show around "
-                                  "the car. Sky: the sky alone");
-            for (const auto& [name, n] : {std::pair{"Sky", 0}, std::pair{"64", 64}, std::pair{"128", 128}, std::pair{"256", 256}, std::pair{"512", 512}}) {
-                ImGui::SameLine();
-                const bool on = live.reflection_size == n;
-                if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_CheckMark));
-                if (ImGui::Button(name) && !on) live.reflection_size = n;
-                if (on) ImGui::PopStyleColor();
-            }
-            ImGui::BeginDisabled(live.reflection_size <= 0);
-            ImGui::Indent();
-            ImGui::TextUnformatted("Updates");
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(-1);
-            ImGui::SliderInt("##reflfaces", &live.reflection_faces, 1, 6, live.reflection_faces >= 6 ? "Every frame" : "%d/6 a frame",
-                             ImGuiSliderFlags_AlwaysClamp);
-            ImGui::SetItemTooltip("How many of the map's six faces are drawn again each frame: 6 the whole map every frame "
-                                  "(steadiest at speed, costs the most GPU time)");
-            ImGui::Unindent();
-            ImGui::EndDisabled();
-            ImGui::BeginDisabled(!live.can_sharpen);
-            ImGui::Checkbox("Sharpen", &live.sharpen);
-            ImGui::SetItemTooltip("The headset sharpens the picture as it shows it");
-            ImGui::EndDisabled();
-            ImGui::TextUnformatted("Upscaling");
-            char other[16]; // (--render-scale's, when it is none of them)
-            std::snprintf(other, sizeof other, "%.2fx", double(live.render_scale));
-            const char* preset = other;
-            for (const Upscaling& u : kUpscaling)
-                if (std::fabs(live.render_scale - u.scale) < 0.005f) preset = u.name;
-            ImGui::SetNextItemWidth(-1);
-            if (ImGui::BeginCombo("##upscaling", preset)) {
-                for (const Upscaling& u : kUpscaling)
-                    if (ImGui::Selectable(u.name, preset == u.name)) live.render_scale = u.scale;
-                ImGui::EndCombo();
-            }
-            ImGui::SetItemTooltip("How much of the resolution is drawn, TAA making up the rest from the last frames: Native all of it, "
-                                  "Quality 67%% a side, Balanced 58%%, Performance 50%%. Changing it takes a moment");
-            if (live.eye_width > 0)
-                ImGui::TextDisabled("Draws %dx%d", int(std::lround(float(live.eye_width) * live.render_scale)) & ~1,
-                                    int(std::lround(float(live.eye_height) * live.render_scale)) & ~1);
-            ImGui::BeginDisabled(!live.taa_available);
-            ImGui::Checkbox("TAA (test)", &live.taa);
-            ImGui::SetItemTooltip("Temporal antialiasing: each frame blended into the last ones, for steadier fine detail");
-            ImGui::BeginDisabled(!live.taa);
-            ImGui::Indent();
-            ImGui::TextUnformatted("Blend");
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(-1);
-            ImGui::SliderFloat("##taablend", &live.taa_blend, 0.04f, 0.5f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-            ImGui::SetItemTooltip("The new frame's share: lower is steadier, higher smears less");
-            ImGui::TextUnformatted("Clamp");
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(-1);
-            ImGui::SliderFloat("##taaclamp", &live.taa_clamp, 0.5f, 3.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-            ImGui::SetItemTooltip("How far the last frames' colors may be from the new one's: lower leaves fewer trails, "
-                                  "higher is steadier");
-            ImGui::Checkbox("Sharp", &live.taa_sharp);
-            ImGui::SetItemTooltip("Less blur while things move; costs more GPU time");
-            ImGui::TextUnformatted("Textures");
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(-1);
-            int sharper = int(std::lround(-live.texture_bias * 4));
-            char level[24];
-            std::snprintf(level, sizeof level, sharper ? "+%.2f" : "Normal", double(sharper) / 4);
-            if (ImGui::SliderInt("##textures", &sharper, 0, 6, level, ImGuiSliderFlags_AlwaysClamp)) live.texture_bias = -float(sharper) / 4;
-            ImGui::SetItemTooltip("Sharper textures around the car, in mip levels, against TAA's blur; costs more GPU time");
-            ImGui::Checkbox("Car too", &live.taa_car);
-            ImGui::SetItemTooltip("The car's cabin and outline as well as what is around it: smoother, softer, costs more GPU time");
-            ImGui::Unindent();
-            ImGui::EndDisabled();
-            ImGui::EndDisabled();
-            ImGui::TextUnformatted("Wheel turn");
-            ImGui::SetNextItemWidth(-1);
-            ImGui::SliderInt("##wheel", &live.wheel_degrees, 90, 900, "%d\xC2\xB0", ImGuiSliderFlags_AlwaysClamp);
-            if (live.car_wheel_degrees > 0 && live.car_wheel_degrees < live.wheel_degrees)
-                ImGui::TextDisabled("This car: %d\xC2\xB0 max", live.car_wheel_degrees);
-            ImGui::Checkbox("Lock cue", &live.lock_cue);
-            ImGui::SetItemTooltip("The controllers click as the hands reach the wheel's lock and push back past it");
-            ImGui::BeginDisabled(!live.lock_cue);
-            ImGui::Indent();
-            ImGui::TextUnformatted("Strength");
-            ImGui::SetNextItemWidth(-1);
-            ImGui::SliderFloat("##lockstrength", &live.lock_strength, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-            ImGui::Unindent();
-            ImGui::EndDisabled();
-            ImGui::Checkbox("Steering push", &live.steer_push);
-            ImGui::SetItemTooltip("The controllers carry the car's steering force: stronger as the front tires work, "
-                                  "lighter as they reach their grip");
-            ImGui::BeginDisabled(!live.steer_push);
-            ImGui::Indent();
-            ImGui::TextUnformatted("Strength");
-            ImGui::SetNextItemWidth(-1);
-            ImGui::SliderFloat("##pushstrength", &live.steer_push_strength, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-            ImGui::TextUnformatted("Frequency");
-            ImGui::SetNextItemWidth(-1);
-            ImGui::SliderFloat("##pushhz", &live.steer_push_hz, 55.0f, 200.0f, "%.0f Hz", ImGuiSliderFlags_AlwaysClamp);
-            ImGui::SetItemTooltip("The push's frequency: lower reads as a push, higher as a buzz");
-            ImGui::Unindent();
-            ImGui::EndDisabled();
-            ImGui::Checkbox("Tire cues", &live.tire_cues);
-            ImGui::SetItemTooltip("The controllers tell the tires at their limits, on each tire's side: a faint cue as "
-                                  "the limit nears, strong past it");
-            ImGui::BeginDisabled(!live.tire_cues);
-            ImGui::Indent();
-            const auto cue = [](const char* label, const char* id, float* v, const char* tip) {
-                ImGui::TextUnformatted(label);
-                ImGui::SetNextItemWidth(-1);
-                ImGui::SliderFloat(id, v, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-                ImGui::SetItemTooltip("%s", tip);
-            };
-            cue("Lock-up", "##lockup", &live.lockup_cue, "A low judder as a tire brakes past its grip");
-            cue("Wheelspin", "##spin", &live.spin_cue, "A higher buzz as a tire spins past its grip, quicker as it spins up");
-            cue("Rear sliding", "##slide", &live.slide_cue, "A high rough texture as a rear tire slides past its grip");
-            ImGui::Unindent();
-            ImGui::EndDisabled();
-            ImGui::Checkbox("Road", &live.road_feel);
-            ImGui::SetItemTooltip("The controllers carry the road under each front wheel: bumps and kerbs, and the "
-                                  "texture of rough surfaces");
-            ImGui::BeginDisabled(!live.road_feel);
-            ImGui::Indent();
-            cue("Bumps", "##bumps", &live.bump_cue, "Each front wheel's quick movements: bumps and raised kerbs");
-            cue("Surfaces", "##surfaces", &live.surface_cue, "The track's own texture for kerbs, drains and rough ground");
-            ImGui::Unindent();
-            ImGui::EndDisabled();
-            ImGui::Checkbox("Impacts", &live.impacts);
-            ImGui::SetItemTooltip("The controllers carry the body's hits and scrapes against walls and the ground, on "
-                                  "the side they come from");
-            ImGui::BeginDisabled(!live.impacts);
-            ImGui::Indent();
-            cue("Hits", "##hits", &live.hit_cue, "A knock sized by how hard the body hits; a hard one thumps after");
-            cue("Scrapes", "##scrapes", &live.scrape_cue, "A grind while the body slides along a wall or the ground");
-            ImGui::Unindent();
-            ImGui::EndDisabled();
-            ImGui::BeginDisabled(!live.lock_cue && !live.steer_push);
-            ImGui::TextUnformatted("Other hand");
-            ImGui::SetNextItemWidth(-1);
-            ImGui::SliderFloat("##otherhand", &live.other_hand, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-            ImGui::SetItemTooltip("How much of the lock's and the push's resistance the hand away from the turn feels");
-            ImGui::EndDisabled();
-            if (ImGui::Button("Vibration test")) vibration_open_ = !vibration_open_;
-            ImGui::SetItemTooltip("Tones, sweeps and clicks on the controllers, to feel how they answer");
-            if (live.refresh_rates.size() > 1) {
-                ImGui::TextUnformatted("Refresh");
-                char shown[16];
-                std::snprintf(shown, sizeof shown, "%d Hz", live.refresh_hz);
-                ImGui::SetNextItemWidth(-1);
-                if (ImGui::BeginCombo("##refresh", shown)) {
-                    for (const float rate : live.refresh_rates) {
-                        const int hz = int(std::lround(rate));
-                        char name[16];
-                        std::snprintf(name, sizeof name, "%d Hz", hz);
-                        if (ImGui::Selectable(name, live.refresh_hz == hz)) live.refresh_hz = hz;
-                    }
-                    ImGui::EndCombo();
-                }
-            }
-            ImGui::TextUnformatted("Resolution");
-            int percent = int(std::lround(live.eye_scale * 100));
-            char res[48];
-            std::snprintf(res, sizeof res, "%d%%%%", percent); // (a format for the slider: its value written in)
-            if (live.eye_width > 0 && live.eye_scale_now > 0) {
-                const float k = live.eye_scale / live.eye_scale_now;
-                std::snprintf(res, sizeof res, "%d%%%%  %dx%d", percent, int(std::lround(float(live.eye_width) * k)),
-                              int(std::lround(float(live.eye_height) * k)));
-            }
-            ImGui::SetNextItemWidth(-1);
-            if (ImGui::SliderInt("##resolution", &percent, 70, 150, res, ImGuiSliderFlags_AlwaysClamp))
-                live.eye_scale = float(percent / 5 * 5) / 100.0f;
-            ImGui::SetItemTooltip("Each eye's picture, of the headset's own size (on Restart); Upscaling draws a part of it");
-            ImGui::BeginDisabled(!live.dynamic_available);
-            ImGui::Checkbox("Dynamic res", &live.dynamic_resolution);
-            ImGui::SetItemTooltip("Draws smaller while the frame rate would drop, and goes back up to the resolution above "
-                                  "when there is room");
-            if (live.dynamic_available && live.dynamic_resolution && live.dynamic_size > 0)
-                ImGui::TextDisabled("Now %d%%", int(std::lround(live.dynamic_size * 100)));
-            ImGui::EndDisabled();
-            ImGui::EndChild();
-            ImGui::EndTable();
+            ImGui::EndTabBar();
         }
+        show_ = -1;
         scroll_to_ = false;
 
         ImGui::Separator();
@@ -524,8 +632,13 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
         ImGui::AlignTextToFramePadding();
         if (!status.empty()) ImGui::TextUnformatted(status.c_str());
         else if (changed) ImGui::TextDisabled("Restart to drive these");
+        fit("panel", true);
     }
     ImGui::End();
+    if (cut_off_ != cut_logged_) { // (once for each change: a new option that does not fit shows at once)
+        cut_logged_ = cut_off_;
+        for (const std::string& c : cut_off_) std::printf("debug panel: cut off: %s\n", c.c_str());
+    }
     if (vibration_open_) draw_vibration(w, h, live.vibration);
     ImGui::Render();
     ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer_);

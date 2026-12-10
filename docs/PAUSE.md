@@ -12,7 +12,7 @@ window and the headset's panel (`@media (theme: headset)`).
 | Back to the start | the car on its place, an out lap again | Backspace, Y |
 | Recenter (headset) | the seat under the head | X |
 | Settings | the settings, in place of the session | |
-| Debug panel (headset, our own builds) | the ImGui panel with every setting (`headset_menu.h`); its Back returns here | |
+| Debug panel (headset, our own builds) | the ImGui panel with every setting (`headset_menu.h`), in pages (Drive, Display, Wheel); its Back returns here | |
 | End session | the results. Without timing lines, and in a race, it says Exit, and leaves | |
 
 Beside them, the session: the lap under way, or the best with how it compares, and the laps so far.
@@ -22,6 +22,11 @@ In the headset the right controller's beam and the dot where it meets the panel 
 them.
 
 The debug panel's button is there when the CMake option `OPENAC_DEBUG_PANEL` is on (the default). A release turns it off.
+Its pages lay out in columns that scroll up and down; a row of buttons wraps at its column's side, and a slider's label
+takes a line of its own when it leaves the slider less than a third. Nothing may run past a column's side: the panel
+measures each column every frame (`HeadsetMenu::cut_off`, logged as `debug panel: cut off: ...`), and the unit test
+`debug_panel_options_all_fit` draws every page with every option shown at the headset's panel size. Pictures:
+`open-ac --pause-shot out.png --screen debug-drive|debug-display|debug-display-half|debug-wheel`.
 
 ## Settings
 

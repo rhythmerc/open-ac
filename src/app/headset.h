@@ -70,6 +70,11 @@ struct HeadsetOptions {
     float other_hand = 0.5f;       // the lock's and the push's share on the hand away from the turn (0..1)
     int foveation = 0;      // 0..3: fewer pixels shaded towards the eyes' edges, when the headset has it (multiview)
     bool space_warp = false; // half the refresh, the headset making the frames between from motion and depth (multiview)
+    // Without space warp: half the refresh, each frame shown twice, the headset turning it to the head's pose the second
+    // time (xr::Settings::half_rate).
+    bool half_rate = false;
+    // Space warp's motion the head's alone: its vectors zero, its depth kept (the scenery passing the car not carried on).
+    bool warp_head_only = false;
     bool space_warp_edges = false; // its motion steady at near things' edges (render::ForwardRenderer::begin_motion_edges)
     int space_warp_margin = 1;     // how far past their outline, motion texels (1..8), at most
     float space_warp_reach = 0.4f; // texels past it for each texel a frame they and what is beside them move apart

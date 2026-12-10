@@ -186,6 +186,28 @@ full frame rate). The frame after a reset goes without its motion and depth (`He
 `Drive::resets`), and its views and meshes' places become the last ones the next frame's motion is from
 (`ForwardRenderer::restart_motion`), so that frame's motion is that since the cut.
 
+## Half rate without space warp, and space warp from the head alone
+
+Two other ways to draw half the frames, to compare with space warp where its bends show (fine detail, such as the
+Shutoko Revival Project's), in the panel's Display page, Frames:
+
+- **Half, timewarp** (`--half-rate`, `xr::Settings::half_rate`): each frame drawn is sent once more at the next
+  `xrWaitFrame`'s display time with the same layers (`Session::begin_frame`), so `xrWaitFrame` paces the frames evenly at
+  half the refresh and the compositor turns the repeat to where the head is then. Nothing bends; what moves past the
+  car shows twice at speed. The compositor moves it with the head's position too only with the headset's own
+  Settings, Experimental, Positional time warp (Horizon OS v83, from the two eyes' pictures, not the app's depth),
+  which the app can neither turn on nor read. Meta documents no swap interval for OpenXR (VrApi had one); a frame
+  that simply misses is shown again with rotation alone, and frames that miss now and then judder. Qualyx runs this
+  way at 36/72 and asks for the same setting.
+- **Head only** (`--warp-head-only`, under Half, space warp): space warp's vectors all zero, its depth kept (the
+  steady-edges pass with what the car carries the identity and a limit of 1e-4 texels). The runtime then makes the
+  frames between from the head's motion and the depth alone, as Meta's own advice for things that should not be
+  carried on has it; the scenery passing the car shows twice at speed, as with timewarp, but the head's movement is
+  made from the app's own depth.
+
+Dynamic resolution and the late-frame count take a frame's budget as two refreshes in either
+(`Session::refreshes_per_frame`). Which feels better at 36/72, 40/80, 45/90 is for trying in the headset.
+
 ## Open
 
 - The warp itself is not documented in the detail needed to know which of the two ways of moving a texel the runtime

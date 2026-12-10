@@ -1,5 +1,7 @@
 #include "pause_shot.h"
 
+#include "headset_menu.h"
+
 #include "openac/ui/pause_view.h"
 #include "openac/ui/rml.h"
 
@@ -109,7 +111,7 @@ int pause_shot(const std::string& out, const std::string& screen, bool headset, 
         d.drive(96.540, 0.1, 1, 4), d.drive(94.218, 0.12), d.drive(95.006, -0.1), d.drive(93.6, 0.05, 0.66, screen == "invalid" ? 4 : 0);
     }
 
-    if (headset) width = 1280, height = 720;
+    if (headset || screen.starts_with("debug")) width = 1280, height = 720; // (the headset's panel canvas)
     // (as the launcher's pictures: a window's renderer, the window never shown)
     SDL_Window* window = SDL_Init(SDL_INIT_VIDEO) ? SDL_CreateWindow("open-ac", 64, 64, SDL_WINDOW_HIDDEN) : nullptr;
     SDL_Renderer* r = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
@@ -119,7 +121,20 @@ int pause_shot(const std::string& out, const std::string& screen, bool headset, 
         return 1;
     }
     bool ok = false;
-    {
+    if (screen.starts_with("debug")) { // the headset's debug panel: debug-drive, debug-display, debug-display-half, debug-wheel
+        HeadsetMenu menu(r, DriveOptions{});
+        HeadsetMenu::Live live = HeadsetMenu::everything_shown();
+        if (screen.ends_with("-half")) live.space_warp = false, live.half_rate = true;
+        menu.show(screen.starts_with("debug-display") ? HeadsetMenu::Tab::Display
+                  : screen == "debug-wheel"           ? HeadsetMenu::Tab::Wheel
+                                                      : HeadsetMenu::Tab::Drive);
+        SDL_SetRenderTarget(r, picture);
+        for (int i = 0; i < 3; ++i) { // (the first frames lay it out)
+            SDL_SetRenderDrawColor(r, 110, 125, 120, 255);
+            SDL_RenderClear(r);
+            menu.draw(width, height, 1.0 / 72, {}, live, "", false);
+        }
+    } else {
         const bool raced = screen.starts_with("race");
         auto view = raced ? ui::PauseView::create(r, {headset, headset, "Mazda MX-5 NA", "Brands Hatch Indy", true}, {})
                           : ui::PauseView::create(r, {headset, headset, "Abarth 500 EsseEsse", "Magione"}, {});
@@ -136,6 +151,8 @@ int pause_shot(const std::string& out, const std::string& screen, bool headset, 
             SDL_RenderClear(r);
             view->render(width, height);
         }
+    }
+    {
         SDL_Surface* read = SDL_RenderReadPixels(r, nullptr);
         SDL_Surface* rgba = read ? SDL_ConvertSurface(read, SDL_PIXELFORMAT_ABGR8888) : nullptr;
         if (rgba) {

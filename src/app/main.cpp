@@ -13,6 +13,8 @@
 //                                                        the layout (else each) lapped by the driver of docs/RACE.md in
 //                                                        each car, without a window: their times and what went wrong
 //   open-ac --pause-shot <out.png> --screen <state> [--panel] [--size 1600x900]
+//                                                        (--screen debug-drive|debug-display|debug-display-half|debug-wheel:
+//                                                        the headset's debug panel, every option shown)
 //                                                        a picture of the pause screen or the results (pause_shot.h)
 //   open-ac --headset-files [--send-car <folder> | --send-track <folder> | --send-base <install folder>]
 //                                                        what is on a Quest on the cable, and one item sent to it
@@ -91,6 +93,8 @@
 //   open-ac --track <track folder> --car <car folder> --xr   the drive in a VR headset, from the driver's seat;
 //            --no-hud, --no-debug-hud (the drive's numbers), --max-picture n (pictures halved until they fit), --refresh 72|80|90|120, --eye-scale 0.7..1.3,
 //            --foveation 0..3, --space-warp (half the refresh, the headset making the frames between),
+//            --half-rate (without space warp: half the refresh, each frame shown twice, turned to the head the second time),
+//            --warp-head-only (space warp's vectors zero: the head's motion alone, from depth),
 //            --wheel-degrees 90..900 (the motion wheel's turn lock to lock, default 360),
 //            --no-lock-cue, --lock-strength 0..1 (the wheel's lock felt through the
 //            controllers: on, 1), --no-steer-push, --steer-push 0..1 (the steering's force felt through them:
@@ -587,6 +591,8 @@ int main(int argc, char** argv) {
         else if (a == "--anisotropy" && i + 1 < argc) scene.anisotropy = headset.anisotropy = std::atoi(argv[++i]);
         else if (a == "--foveation" && i + 1 < argc) headset.foveation = std::atoi(argv[++i]);
         else if (a == "--space-warp") headset.space_warp = true;
+        else if (a == "--half-rate") headset.half_rate = true;
+        else if (a == "--warp-head-only") headset.warp_head_only = true;
         else if (a == "--frames" && i + 1 < argc) headset.frames = std::atoi(argv[++i]);
         else if (a == "--copies" && i + 1 < argc) headset.copies = std::atoi(argv[++i]);
         else if (a == "--gpu-time") headset.gpu_time = true;

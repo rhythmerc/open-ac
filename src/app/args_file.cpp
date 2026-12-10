@@ -83,7 +83,7 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
          "--render-scale", "--sharpening", "--msaa", "--mirror-msaa", "--reflection-size", "--reflection-faces", "--lock-strength", "--lock-warning", "--steer-push",
          "--steer-push-hz", "--other-hand", "--lockup-cue", "--spin-cue", "--slide-cue", "--bump-cue", "--surface-cue", "--hit-cue",
          "--scrape-cue"},
-        {"--space-warp", "--dynamic-resolution", "--no-hud", "--no-debug-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo", "--warp-edges",
+        {"--space-warp", "--half-rate", "--warp-head-only", "--dynamic-resolution", "--no-hud", "--no-debug-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo", "--warp-edges",
          "--taa", "--taa-soft", "--taa-car", "--no-mirror-taa", "--no-lock-cue", "--no-steer-push", "--no-tire-cues",
          "--no-road-feel", "--no-impacts"});
     auto add = [&](const char* key, const std::string& value) {
@@ -95,6 +95,8 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
     add("--eye-scale", scale);
     add("--wheel-degrees", std::to_string(h.wheel_degrees));
     if (h.space_warp) out.push_back("--space-warp");
+    if (h.half_rate) out.push_back("--half-rate");
+    if (h.warp_head_only) out.push_back("--warp-head-only");
     if (h.dynamic_resolution) out.push_back("--dynamic-resolution");
     if (!h.hud) out.push_back("--no-hud");
     if (!h.debug_hud) out.push_back("--no-debug-hud");
