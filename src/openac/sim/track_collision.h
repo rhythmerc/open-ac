@@ -64,8 +64,10 @@ class TrackCollision : public Ground {
 public:
     explicit TrackCollision(std::vector<Surface> surfaces);
     // A model's physical meshes, the model placed at `offset`. `notes` gets the names that look physical but match
-    // no surface.
-    void add_model(const ac::Kn5& model, const V3& offset, std::vector<std::string>& notes);
+    // no surface. `numbers`, when given, holds each node's mesh number (RayHit::mesh) in place of counting them: the
+    // pieces of one mesh cut apart keep one number (openac/stream/track_pack.h).
+    void add_model(const ac::Kn5& model, const V3& offset, std::vector<std::string>& notes,
+                   const std::vector<unsigned>* numbers = nullptr);
     void add_triangle(const V3& a, const V3& b, const V3& c, int surface, int mesh = -1);
     // Another's triangles (built from the same surfaces).
     void merge(const TrackCollision& other);

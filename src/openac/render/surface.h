@@ -16,6 +16,9 @@ struct MeshSurface {
     // larger mesh measures from the whole mesh's middle (docs/STREAMING.md).
     bool lod_from = false;
     float lod_middle[3] = {};
+    // Its place in its track's models' order, 1 up (0: the order of the items and their meshes): pieces of a pack drawn
+    // in many items keep the order of the meshes they were cut from where distances tie.
+    unsigned order = 0;
     // The ground: a track's mesh lying on its physical ground (any surface of surfaces.ini but walls: the road, kerbs,
     // grass, sand ...) or facing mostly up (terrain with none). The mirrors keep its own draw distances.
     bool ground = false;

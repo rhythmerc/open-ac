@@ -47,7 +47,7 @@ std::string track_pack_path(const std::string& root);
 
 class TrackPack {
 public:
-    static constexpr u32 kVersion = 1;
+    static constexpr u32 kVersion = 2;
 
     struct Source {
         std::string file; // in the track's folder
@@ -69,6 +69,10 @@ public:
         bool whole = false;
         int x = 0, z = 0;
         std::array<float, 3> lo{}, hi{}; // its pieces' box, in the model's frame
+        // Where its drawn pieces can be seen from: the box of the spheres about each one's mesh's middle as wide as its
+        // draw distance (lo above hi: none can).
+        std::array<float, 3> seen_lo{}, seen_hi{};
+        std::vector<u32> pictures;       // the pack's pictures its materials use
         float reach = 0;                 // the farthest of its drawn pieces' draw distances (lod_out)
         u32 pieces = 0, physical = 0;    // pieces, and of them physical
         u32 triangles = 0;
@@ -81,6 +85,8 @@ public:
         // Per node of `model` (the root's too): the middle of the box of the whole mesh the piece was cut from, in the
         // model's frame; what its draw distance is measured from.
         std::vector<std::array<float, 3>> middles;
+        // Per node: the number of the mesh it was cut from, the same for each piece of it in the pack (~0: the root).
+        std::vector<u32> meshes;
         std::vector<u32> pictures; // the pack's pictures, in the order of model.textures
     };
 

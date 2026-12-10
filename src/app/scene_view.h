@@ -20,6 +20,7 @@ struct SceneOptions {
     std::string track;  // a track's folder (content/tracks/<name>)
     std::string layout; // its layout (empty: the first)
     std::string pack;   // DriveOptions::pack
+    bool stream = false; // DriveOptions::stream
     std::string car;    // a car's folder (content/cars/<name>); empty: none
     std::string skin;   // its skin (skins/<name>); empty: the first by name
     std::string game;   // DriveOptions::game
@@ -71,6 +72,8 @@ struct SceneOptions {
     float render_scale = 1;   // the frame drawn at so many times the window's size, a side (render::frame_size)
     int width = 1600, height = 900;
     std::optional<std::array<float, 3>> camera, look_at; // a free camera placed so (world)
+    std::optional<std::array<float, 3>> camera_to; // and then flown there, looking that way (a streamed track's check)
+    float camera_speed = 30;                       // m/s, a frame's time each frame (a shot's: 1/60 s)
     std::string sweep; // a text file of free cameras, a line each: name x y z heading pitch (radians; heading 0 looks along
                        // +z, towards +x as it grows): --shot is then the folder their pictures go to, <name>.png
     double throttle = 0, steer = 0; // held inputs, on top of the keys and pad (for checks)

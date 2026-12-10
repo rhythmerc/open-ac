@@ -20,6 +20,9 @@ struct Kn5ModelOptions {
     const std::map<std::string, Bytes>* replace = nullptr;
     const Kn5* pictures = nullptr; // another model holding the pictures this one names (a car's first level); null: itself
     bool texels = true;            // false: the textures named only, their pictures not read
+    // With texels false: a picture the model names is taken even when its data was not read (a track pack's cell, its
+    // pictures loaded apart: openac/stream/track_pack.h).
+    bool unread = false;
 };
 
 // `notes` gets a line for each part left out (skinned meshes, pictures that cannot be read). `surfaces`, when given, gets

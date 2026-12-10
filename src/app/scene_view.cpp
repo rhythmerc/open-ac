@@ -189,7 +189,7 @@ void use_settings(SceneOptions& o, const launcher::PlayerSettings& s) {
 int run_scene(const SceneOptions& options) {
     SceneOptions opt = options; // (the pause screen's settings change some of it)
     DriveOptions dopt;
-    dopt.track = opt.track, dopt.layout = opt.layout, dopt.pack = opt.pack, dopt.car = opt.car, dopt.skin = opt.skin, dopt.place = opt.place, dopt.glide = opt.glide;
+    dopt.track = opt.track, dopt.layout = opt.layout, dopt.pack = opt.pack, dopt.stream = opt.stream, dopt.car = opt.car, dopt.skin = opt.skin, dopt.place = opt.place, dopt.glide = opt.glide;
     dopt.follow = opt.follow, dopt.game = opt.game;
     dopt.weather = opt.weather;
     dopt.sun_angle = opt.sun_angle;
@@ -534,11 +534,24 @@ int run_scene(const SceneOptions& options) {
             fps_time += dt, ++fps_frames;
             if (fps_time > 2.0) {
                 std::printf("%.1f fps\n", fps_frames / fps_time);
+                if (const TrackStream* ts = drive->stream()) {
+                    const TrackStream::Stats st = ts->stats();
+                    std::printf("stream: %zu cells (%zu drawn, %zu reading, %zu near still to draw), %zu pictures (%zu on the GPU), %.0f MB\n",
+                                st.cells, st.drawn, st.reading, st.near_missing, st.pictures, st.pictures_held, st.gpu_mb);
+                }
                 fps_time = 0, fps_frames = 0;
             }
             if (!sweep.empty()) {
                 const View& v = sweep[size_t(frame / kSweepFrames)];
                 cam = v.at, yaw = v.yaw, pitch = v.pitch;
+            }
+            if (camera == Free && opt.camera_to) {
+                const gr::Vec3 to{(*opt.camera_to)[0], (*opt.camera_to)[1], (*opt.camera_to)[2]}, way = to - cam;
+                const float left = gr::length(way), step = opt.camera_speed * (opt.shot.empty() ? dt : 1.0f / 60.0f);
+                if (left > 1e-3f) {
+                    cam = left <= step ? to : cam + way * (step / left);
+                    yaw = std::atan2(way.x, way.z), pitch = -0.08f;
+                }
             }
             const gr::Vec3 fwd{std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw)};
             if (camera == Free && !paused) {
@@ -656,6 +669,7 @@ int run_scene(const SceneOptions& options) {
                 drive->update_sound({eye, gr::normalize(gr::cross(look - eye, {0, 1, 0}))}, false);
             }
             drive->look_from(views.eye[0]);
+            if (gr::Vec3 lo, hi; drive->take_world_change(lo, hi)) fr.world_changed(lo, hi);
             SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
             render::ForwardRenderer::Stats stats;
             fr.draw_shadows(cmd, drive->items(), views, drive->lighting(), &stats);

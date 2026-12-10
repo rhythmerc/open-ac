@@ -7,6 +7,7 @@ their own licenses, and the engine's ([engine/revisited-engine/THIRD-PARTY-NOTIC
 |---|---|---|
 | [meshoptimizer](https://github.com/zeux/meshoptimizer) by Arseny Kapoulkine | MIT ([LICENSE.md](third_party/meshoptimizer/LICENSE.md)) | models brought to a triangle budget |
 | [stb_image](https://github.com/nothings/stb) by Sean Barrett | public domain or MIT | PNG, JPEG and TGA pictures |
+| [bcdec](https://github.com/iOrange/bcdec) by Sergii Kudlai | MIT or public domain ([LICENSE](third_party/bcdec/LICENSE)) | BC7 pictures |
 | [Dear ImGui](https://github.com/ocornut/imgui) by Omar Cornut | MIT | the headset's settings panel |
 | [RmlUi](https://github.com/mikke89/RmlUi) by Michael R. P. Ragazzon and contributors | MIT | the HUD |
 | `DocumentTree.java` from GT3 Revisited's Android app: Copyright (c) 2026 Matthew Pulsipher and the GT3 Revisited contributors | MIT (as the engine's [LICENSE](engine/revisited-engine/LICENSE)) | the Quest's open-ac folder |

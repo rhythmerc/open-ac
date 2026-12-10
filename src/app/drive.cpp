@@ -373,6 +373,7 @@ std::unique_ptr<Drive::Loaded> load_cell(const stream::TrackPack& pack, size_t c
                 render::MeshSurface& s = l->surfaces[i];
                 s.lod_from = true;
                 for (size_t k = 0; k < 3; ++k) s.lod_middle[k] = cm.middles[size_t(node)][k];
+                if (size_t(node) < cm.meshes.size()) s.order = (cm.meshes[size_t(node)] & 0x7fffffffu) + 1;
             }
         if (c.physical > 0) {
             l->collision = std::make_unique<sim::TrackCollision>(surfaces);
@@ -449,7 +450,7 @@ namespace {
 
 // A car's state as its sounds take it: its pedals, the way it faces, and the ground's surfaces under it (none: no surface
 // sounds).
-sound::CarSoundState sound_state(const sim::CarSim& sim, double throttle, double brake, const gr::Vec3& forward, const sim::TrackCollision* ground) {
+sound::CarSoundState sound_state(const sim::CarSim& sim, double throttle, double brake, const gr::Vec3& forward, const sim::Ground* ground) {
     const sim::CarState& s = sim.state();
     auto v = [](const sim::V3& p) { return gr::Vec3{float(p.x), float(p.y), float(p.z)}; };
     sound::CarSoundState st;
@@ -499,7 +500,7 @@ void Drive::update_sound(const sound::Listener& listener, bool inside, double gi
     if (mixer_) mixer_->set_level(1 - fade_); // (a race's end fades it with the picture)
     auto v = [](const sim::V3& p) { return gr::Vec3{float(p.x), float(p.y), float(p.z)}; };
     sound::CarSoundState st = sound_state(*sim_, throttle_, brake_, gr::normalize(car_at_.transform_point({0, 0, 1}) - car_at_.transform_point({0, 0, 0})),
-                                          ground_.get());
+                                          road());
     st.horn = horn_;
     st.impact_kmh = sound_hit_.speed * 3.6, st.impact_angle = sound_hit_.angle, st.impact_point = v(sound_hit_.point);
     st.impact_by_car = sound_hit_.car;
@@ -669,6 +670,24 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
                              static_cast<const std::vector<sim::Surface>*>(nullptr), true, opt.max_picture, std::move(gauges));
     }
     for (auto& j : jobs) d->track_.push_back(j.get());
+    if (pack && opt.stream) {
+        // Streamed: the cells loaded once the car's place is known (below), and as it drives.
+        auto places = std::make_unique<Loaded>();
+        places->name = "places";
+        std::vector<stream::Placed> placed;
+        for (const ac::TrackLayout::Model& m : layout->models) {
+            const int source = pack->source_of(m.file);
+            if (source < 0) continue;
+            placed.push_back({gt3r::u32(source), {m.position[0], m.position[1], m.position[2]}});
+            for (const stream::TrackPack::Place& p : pack->places())
+                if (p.source == gt3r::u32(source)) places->places.push_back(p.place);
+        }
+        TrackStream::Options so;
+        so.max_picture = opt.max_picture;
+        so.threads = std::clamp(int(std::thread::hardware_concurrency()) / 2, 2, 4);
+        d->stream_ = std::make_unique<TrackStream>(std::move(pack), std::move(placed), surfaces, so);
+        d->track_.push_back(std::move(places));
+    }
     if (pack) {
         // Held whole: every cell of the layout's models, read on as many threads as the processor has.
         std::vector<std::pair<size_t, std::array<float, 3>>> wanted;
@@ -805,11 +824,11 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
                 if (const auto e = ini.vec3("GRAPHICS", "DRIVEREYES")) d->eyes_ = {(*e)[0], (*e)[1], (*e)[2]};
                 d->onboard_pitch_ = ini.number("GRAPHICS", "ON_BOARD_PITCH_ANGLE", 0) * kPi / 180;
             }
-            if (d->ground_) {
+            if (d->road()) {
                 sim::CarSpec spec = sim::read_car_spec(*files, base_name(opt.car));
                 sim::read_car_hull(spec, opt.car);
                 for (const std::string& n : spec.notes) std::printf("note: physics: %s\n", n.c_str());
-                d->sim_ = std::make_unique<sim::CarSim>(std::move(spec), *d->ground_);
+                d->sim_ = std::make_unique<sim::CarSim>(std::move(spec), *d->road());
                 d->car_folder_ = opt.car, d->game_folder_ = game_folder(opt.game, opt.car);
             }
         } else {
@@ -868,9 +887,17 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     } else if (!d->track_.empty()) {
         std::printf("no grid spot or pit box: the car at the origin\n");
     }
+    if (d->stream_) {
+        const Uint64 t0 = SDL_GetTicksNS();
+        const sim::V3 at{d->start_pos_.x, d->start_pos_.y, d->start_pos_.z};
+        d->stream_->wait(at, {at});
+        const TrackStream::Stats st = d->stream_->stats();
+        std::printf("streamed: the ground under the car (%zu cells, %zu triangles) in %.1f s\n", st.grounds, d->stream_->ground().triangles(),
+                    double(SDL_GetTicksNS() - t0) * 1e-9);
+    }
     // The other cars on the grid's places, the player's passed over.
     if (others_job.valid()) d->others_ = others_job.get();
-    if (d->others_ && d->ground_) {
+    if (d->others_ && d->road()) {
         size_t next = 0;
         for (int n = 0; next < opt.opponents.size(); ++n) {
             const std::string name = "AC_START_" + std::to_string(n);
@@ -878,7 +905,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
             if (at == places.end()) break;
             if (found && found->name == name) continue;
             const auto pos = at->position(), fwd = at->forward();
-            d->others_->place(next++, *d->ground_, {pos[0], pos[1], pos[2]}, gr::normalize({fwd[0], 0, fwd[2]}));
+            d->others_->place(next++, *d->road(), {pos[0], pos[1], pos[2]}, gr::normalize({fwd[0], 0, fwd[2]}));
         }
         std::printf("grid: %zu of %zu other cars have a place\n", next, opt.opponents.size());
         d->texture_bytes_ += d->others_->texture_bytes();
@@ -895,17 +922,17 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
     if ((opt.follow > 0 || d->others_) && d->sim_ && layout)
         if (const auto line = ac::read_ai_line(*layout)) {
             const Uint64 t0 = SDL_GetTicksNS();
-            d->racing_line_ = sim::RacingLine::make(*line, d->ground_.get());
+            d->racing_line_ = sim::RacingLine::make(*line, d->road());
             if (d->racing_line_)
                 SDL_Log("racing line: the road wider than the AI file's edges along %.0f m (up to %.1f m more), brought in to a rail or wall along %.0f m; %.0f ms",
                         d->racing_line_->widened(), d->racing_line_->widest(), d->racing_line_->narrowed(), double(SDL_GetTicksNS() - t0) / 1e6);
         }
-    if (d->others_ && d->racing_line_ && d->ground_ && opt.glide <= 0) {
+    if (d->others_ && d->racing_line_ && d->road() && opt.glide <= 0) {
         const Uint64 t0 = SDL_GetTicksNS();
         const int threads = opt.field_threads >= 0 ? opt.field_threads : std::clamp(int(std::thread::hardware_concurrency()) / 2 - 1, 0, 3);
         d->heard_ = size_t(std::max(opt.heard, 0));
         d->race_seed_ = opt.race_seed ? opt.race_seed : unsigned(std::chrono::system_clock::now().time_since_epoch() / std::chrono::milliseconds(1)) % 1000000 + 1;
-        d->field_ = std::make_unique<sim::Field>(*d->racing_line_, *d->ground_, threads, opt.strength);
+        d->field_ = std::make_unique<sim::Field>(*d->racing_line_, *d->road(), threads, opt.strength);
         for (size_t i = 0; i < d->others_->size(); ++i)
             if (const auto spec = d->others_->spec(i)) {
                 d->field_->add(spec, d->others_->ground_place(i), d->others_->facing(i));
@@ -1004,10 +1031,48 @@ bool Drive::upload(gr::GpuContext& gpu) {
         place_parts();
     }
     if (others_) ok = others_->upload(gpu, items_) && ok;
+    gpu_ = &gpu;
+    // A streamed track's cells near the car drawn before the first picture, after every other item.
+    if (stream_) {
+        const Uint64 t0 = SDL_GetTicksNS();
+        const sim::V3 at = sim_ ? sim_->state().position : sim::V3{start_pos_.x, start_pos_.y, start_pos_.z};
+        stream_->settle(gpu, items_, at, {at});
+        world_changed_ = false;
+        const TrackStream::Stats st = stream_->stats();
+        std::printf("streamed: %zu of %zu cells drawn, %zu pictures on the GPU (%.0f MB with the meshes) in %.1f s\n", st.drawn, st.cells,
+                    st.pictures_held, st.gpu_mb, double(SDL_GetTicksNS() - t0) * 1e-9);
+    }
     return ok;
 }
 
+void Drive::look_from(const gr::Vec3& eyes) {
+    if (stream_) {
+        std::vector<sim::V3> cars;
+        if (sim_) cars.push_back(sim_->state().position);
+        if (field_)
+            for (size_t i = 0; i < field_->size(); ++i) cars.push_back(field_->car(i).state().position);
+        stream_->want({eyes.x, eyes.y, eyes.z}, cars);
+        sim::V3 lo, hi;
+        if (gpu_ && stream_->upload(*gpu_, items_, &lo, &hi)) {
+            const gr::Vec3 a{float(lo.x), float(lo.y), float(lo.z)}, b{float(hi.x), float(hi.y), float(hi.z)};
+            if (!world_changed_) change_lo_ = a, change_hi_ = b;
+            change_lo_ = {std::min(change_lo_.x, a.x), std::min(change_lo_.y, a.y), std::min(change_lo_.z, a.z)};
+            change_hi_ = {std::max(change_hi_.x, b.x), std::max(change_hi_.y, b.y), std::max(change_hi_.z, b.z)};
+            world_changed_ = true;
+        }
+    }
+    if (others_) others_->look_from(eyes, items_);
+}
+
+bool Drive::take_world_change(gr::Vec3& lo, gr::Vec3& hi) {
+    if (!world_changed_) return false;
+    lo = change_lo_, hi = change_hi_, world_changed_ = false;
+    return true;
+}
+
 void Drive::release_gpu() {
+    if (stream_) stream_->release_gpu();
+    gpu_ = nullptr;
     items_.clear();
     if (others_) others_->release_gpu();
     gpu_models_.clear();
@@ -1018,9 +1083,10 @@ void Drive::reset() {
     sim_time_ = 0, steer_input_ = 0, max_rpm_ = 0, held_ = false;
     pad_steering_.reset();
     fade_ = 0, race_told_ = false;
-    if (sim_ && ground_) {
+    if (sim_ && road()) {
         const gr::Vec3 p = start_pos_;
-        const auto hit = ground_->cast({p.x, p.y + 3, p.z}, {0, -1, 0}, 10);
+        if (stream_) stream_->wait({p.x, p.y, p.z}, {{p.x, p.y, p.z}}); // (its ground there)
+        const auto hit = road()->cast({p.x, p.y + 3, p.z}, {0, -1, 0}, 10);
         sim_->place(hit ? hit->point : sim::V3{p.x, p.y, p.z}, {start_fwd_.x, start_fwd_.y, start_fwd_.z});
         car_at_ = gr::Mat4::from(sim_->model_matrix());
         if (driver_) driver_->placed(*sim_);
@@ -1076,11 +1142,11 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     held_ = !pad;
     c.steer = pad ? pad_steering_.update(input.steer, seconds, *sim_) : input.steer;
     throttle_ = std::clamp(input.throttle, 0.0, 1.0), brake_ = std::clamp(input.brake, 0.0, 1.0), horn_ = input.horn;
-    if (!driver_ && line_ && ground_) {
+    if (!driver_ && line_ && road()) {
         along_ += glide_ * float(seconds);
         std::array<float, 3> f{};
         const auto p = line_->at(along_, &f);
-        const auto hit = ground_->cast({p[0], p[1] + 3, p[2]}, {0, -1, 0}, 10);
+        const auto hit = road()->cast({p[0], p[1] + 3, p[2]}, {0, -1, 0}, 10);
         sim_->place(hit ? hit->point : sim::V3{p[0], p[1], p[2]}, {f[0], 0, f[2]});
         car_at_ = gr::Mat4::from(sim_->model_matrix());
         steer_input_ = c.steer; // (the steering wheel still turns)
@@ -1115,7 +1181,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
             int off = 0;
             for (size_t i = 0; i < 4; ++i) {
                 const sim::WheelState& w = s.wheels[i];
-                if (w.contact && w.surface >= 0 && ground_) wheel_off_[i] = !ground_->surface(w.surface).valid_track;
+                if (w.contact && w.surface >= 0 && road()) wheel_off_[i] = !road()->surface(w.surface).valid_track;
                 off += wheel_off_[i];
             }
             timer_->step(s.time, s.position.x, s.position.z, off);

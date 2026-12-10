@@ -1,0 +1,153 @@
+#pragma once
+// A streamed track (docs/STREAMING.md "The streamer"): the cells of its pack read on threads as the eyes and the cars
+// come near them; a cell's ground goes in as soon as it is read, its meshes are drawn once every picture they use is
+// on the GPU. Each picture is read and uploaded once, and held while any cell drawing it is. Cells no longer wanted
+// are let go after a while. All but the reading on the thread that steps and draws the drive (between physics steps).
+
+#include "openac/render/forward.h"
+#include "openac/render/surface.h"
+#include "openac/stream/cell_choice.h"
+#include "openac/stream/streamed_ground.h"
+#include "openac/stream/track_pack.h"
+
+#include "scene/model.h"
+
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <unordered_map>
+#include <vector>
+
+namespace gt3r::render {
+class GpuContext;
+class GpuModel;
+} // namespace gt3r::render
+
+namespace openac::app {
+
+class TrackStream {
+public:
+    struct Options {
+        stream::CellChoice choice;
+        int threads = 2;
+        double linger = 3;                    // s a cell stays after it is no longer wanted
+        size_t upload_bytes = size_t(48) << 20; // the most of meshes and pictures uploaded a frame (one always)
+        int max_picture = 4096;               // pictures larger are halved until they fit
+        size_t decoded_bytes = size_t(256) << 20; // the most of pictures read and not yet uploaded (more wait to be read)
+        float near = 300;                     // settle: the cells drawn first, metres from the eyes
+    };
+    TrackStream(std::unique_ptr<stream::TrackPack> pack, std::vector<stream::Placed> models, std::vector<sim::Surface> surfaces,
+                const Options& opt);
+    ~TrackStream();
+    TrackStream(const TrackStream&) = delete;
+    TrackStream& operator=(const TrackStream&) = delete;
+
+    const stream::TrackPack& pack() const { return *pack_; }
+    const stream::StreamedGround& ground() const { return ground_; }
+
+    // The cells wanted for the eyes and cars where they are now: reads asked for, finished ones taken (their ground in at
+    // once), cells unwanted for `linger` s let go.
+    void want(const sim::V3& eyes, const std::vector<sim::V3>& cars);
+    // Then until the ground under the cars is in (a start, a car put back): the rest comes as it is read.
+    void wait(const sim::V3& eyes, const std::vector<sim::V3>& cars);
+    // With the GPU: reading and uploading (no budget) until the wanted cells within Options::near of the eyes are
+    // drawn (a start's first picture). Returns upload's box as it does.
+    bool settle(gt3r::render::GpuContext& gpu, std::vector<render::ForwardRenderer::Item>& items, const sim::V3& eyes,
+                const std::vector<sim::V3>& cars, sim::V3* lo = nullptr, sim::V3* hi = nullptr);
+
+    // Pictures and then cells onto the GPU within the frame's budget (a cell once all its pictures are there), their
+    // items added at the end of `items`; the items of cells let go taken out (the last moved into their places). Nothing
+    // else may add items after the first call. Returns whether `items` changed, and the box in the world that did.
+    bool upload(gt3r::render::GpuContext& gpu, std::vector<render::ForwardRenderer::Item>& items, sim::V3* lo = nullptr,
+                sim::V3* hi = nullptr, size_t budget = 0); // budget 0: Options::upload_bytes
+    // The GPU's things let go (the device going, or a new upload of every item): cells are read again when next drawn.
+    void release_gpu();
+
+    struct Stats {
+        size_t cells = 0, drawn = 0, grounds = 0; // read (or being read), drawn, with ground in
+        size_t pictures = 0, pictures_held = 0;   // wanted by cells, on the GPU
+        size_t reading = 0;                       // reads asked for and not yet taken
+        size_t near_missing = 0;                  // wanted within Options::near of the eyes (or a car's ground), not drawn
+        double gpu_mb = 0;                        // meshes' and pictures' bytes uploaded and held (pictures at RGBA, no mips)
+    };
+    Stats stats() const;
+
+private:
+    struct PictureKey {
+        u32 picture;
+        int alpha; // its alpha_test times 65536, -1: none
+        bool operator<(const PictureKey& o) const { return picture != o.picture ? picture < o.picture : alpha < o.alpha; }
+    };
+    struct Picture {
+        int refs = 0;
+        bool asked = false, ready = false;
+        gt3r::scene::Texture texture;                   // read, not yet uploaded (its texels), else its size and hash
+        std::unique_ptr<gt3r::render::GpuModel> holder; // on the GPU: a model of no meshes holding it
+    };
+    struct Cell {
+        size_t index = 0; // in the pack
+        sim::V3 offset;
+        double wanted = 0; // when it last was
+        bool asked = false, read = false;
+        // Read:
+        gt3r::scene::Model model; // its meshes (gone once uploaded), its textures by size and hash
+        std::vector<render::MeshSurface> surfaces;
+        std::vector<PictureKey> pictures; // per texture of the model
+        bool pictures_asked = false;
+        std::shared_ptr<const sim::TrackCollision> collision;
+        size_t mesh_bytes = 0;
+        // Drawn:
+        std::unique_ptr<gt3r::render::GpuModel> gpu;
+        size_t item = ~size_t(0);
+    };
+    struct Job {
+        bool picture = false;
+        size_t cell = 0;    // in the pack
+        PictureKey key{};   // a picture's
+        float alpha = -1;
+    };
+    struct Done {
+        Job job;
+        std::unique_ptr<Cell> cell;
+        gt3r::scene::Texture texture;
+        std::string error;
+    };
+
+    void work();
+    void take_done();
+    void drop(Cell& c);           // its picture holds let go, its GPU model gone (its item taken out by upload)
+    void unref(const PictureKey& k);
+    void decoded_gone(size_t bytes); // pictures read and not uploaded: these bytes less
+
+    std::unique_ptr<stream::TrackPack> pack_;
+    std::vector<stream::Placed> models_;
+    std::vector<sim::Surface> surfaces_;
+    Options opt_;
+    stream::StreamedGround ground_;
+    std::unordered_map<size_t, std::unique_ptr<Cell>> cells_; // by the pack's cell
+    std::vector<stream::Wanted> wanted_; // the last want's, nearest first: the order pictures are asked for and uploaded
+    std::map<PictureKey, Picture> pictures_;
+    std::vector<size_t> drawn_;     // per streamed item (in order after base_): its cell
+    size_t base_ = ~size_t(0);      // the first streamed item's place in the items
+    std::vector<size_t> leaving_;   // cells let go whose items are still to be taken out
+    std::vector<std::unique_ptr<Cell>> gone_; // those cells, kept until then
+    bool changed_ = false;
+    sim::V3 changed_lo_, changed_hi_;
+    size_t held_bytes_ = 0;
+    std::chrono::steady_clock::time_point began_ = std::chrono::steady_clock::now();
+
+    std::mutex mutex_;
+    std::condition_variable work_, done_cv_;
+    std::deque<Job> jobs_;
+    std::vector<Done> done_;
+    size_t busy_ = 0;
+    size_t decoded_ = 0; // bytes of pictures read and not yet uploaded (or dropped)
+    bool quit_ = false;
+    std::vector<std::thread> threads_;
+};
+
+} // namespace openac::app

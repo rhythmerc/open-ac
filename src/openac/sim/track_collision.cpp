@@ -88,12 +88,13 @@ int TrackCollision::surface_of_name(const std::string& name) const {
     return best;
 }
 
-void TrackCollision::add_model(const ac::Kn5& m, const V3& offset, std::vector<std::string>& notes) {
+void TrackCollision::add_model(const ac::Kn5& m, const V3& offset, std::vector<std::string>& notes, const std::vector<unsigned>* numbers) {
     for (size_t n = 0; n < m.nodes.size(); ++n) {
         const ac::Kn5::Node& node = m.nodes[n];
         if (node.kind != ac::Kn5::Node::Mesh) continue;
         const int surface = surface_of_name(node.name);
-        const int mesh = meshes_++;
+        const int counted = meshes_++;
+        const int mesh = numbers && n < numbers->size() ? int((*numbers)[n] & 0x7fffffff) : counted;
         if (surface < 0) {
             if (!node.name.empty() && std::isdigit(static_cast<unsigned char>(node.name[0])))
                 notes.push_back("mesh " + node.name + " starts with digits but names no surface");

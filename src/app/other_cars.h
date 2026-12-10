@@ -57,7 +57,7 @@ public:
     ~OtherCars();
 
     // Car `i` (of those asked for) at rest on the ground at `position`, facing `forward`.
-    void place(size_t i, const sim::TrackCollision& ground, const gt3r::render::Vec3& position, const gt3r::render::Vec3& forward);
+    void place(size_t i, const sim::Ground& ground, const gt3r::render::Vec3& position, const gt3r::render::Vec3& forward);
     // The models onto the GPU (then gone from main memory), and an item a level of each placed car added to `items`.
     bool upload(gt3r::render::GpuContext& gpu, std::vector<render::ForwardRenderer::Item>& items);
     void release_gpu();

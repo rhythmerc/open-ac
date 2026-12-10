@@ -4,6 +4,8 @@
 
 #include "openac/formats/ac/kn5.h"
 #include "openac/formats/ac/kn5_write.h"
+#include "openac/stream/cell_choice.h"
+#include "openac/stream/streamed_ground.h"
 #include "openac/stream/track_pack.h"
 
 #include <cmath>
@@ -208,4 +210,56 @@ TEST(track_pack_refuses_other_files) {
     std::string why;
     CHECK(stream::TrackPack::open((dir / "junk.pack").string(), &why) == nullptr && !why.empty());
     CHECK(stream::TrackPack::open((dir / "none.pack").string(), &why) == nullptr);
+}
+
+TEST(streamed_ground_casts_over_the_cells_in) {
+    using openac::sim::V3;
+    std::vector<openac::sim::Surface> surfaces;
+    openac::sim::read_surfaces("[SURFACE_0]\nKEY=ROAD\nFRICTION=1\n", surfaces);
+    auto quad = [&](double x0, double x1, double y) {
+        auto g = std::make_shared<openac::sim::TrackCollision>(surfaces);
+        g->add_triangle({x0, y, 0}, {x1, y, 0}, {x0, y, 10}, 0, 1);
+        g->add_triangle({x1, y, 0}, {x1, y, 10}, {x0, y, 10}, 0, 1);
+        g->build();
+        return g;
+    };
+    stream::StreamedGround ground(surfaces, 8);
+    ground.add(1, quad(0, 10, 0), {0, 0, 0}, {10, 0, 10});
+    ground.add(2, quad(10, 20, 1), {10, 1, 0}, {20, 1, 10});
+    CHECK(ground.size() == 2 && ground.triangles() == 4);
+    const auto a = ground.cast({5, 5, 5}, {0, -1, 0}, 10), b = ground.cast({15, 5, 5}, {0, -1, 0}, 10);
+    CHECK(a && std::fabs(a->point.y) < 1e-9 && a->mesh == 1);
+    CHECK(b && std::fabs(b->point.y - 1) < 1e-9);
+    CHECK(!ground.cast({25, 5, 5}, {0, -1, 0}, 10));
+    CHECK(ground.nothing_in({30, -1, 0}, {40, 2, 10}) && !ground.nothing_in({5, -1, 2}, {6, 1, 3}));
+    ground.remove(2);
+    CHECK(!ground.cast({15, 5, 5}, {0, -1, 0}, 10) && ground.cast({5, 5, 5}, {0, -1, 0}, 10));
+}
+
+TEST(wanted_cells_by_the_eyes_and_the_cars) {
+    const std::filesystem::path root = small_track("pack-want");
+    const std::string path = (root.parent_path() / "strip.pack").string();
+    stream::PackOptions opt;
+    opt.cell = 10;
+    stream::build_track_pack(root.string(), path, opt);
+    const auto pack = stream::TrackPack::open(path);
+    CHECK(pack != nullptr);
+    if (!pack) return;
+    const std::vector<stream::Placed> models = {{0, {}}, {1, {}}};
+    // The road's pieces are seen from within 500 m of its middle (x 1050): eyes at x 1700 see none, at 1500 all.
+    stream::CellChoice choice;
+    choice.margin = 100;
+    auto count = [&](const std::vector<stream::Wanted>& w, bool whole) {
+        int n = 0;
+        for (const auto& x : w) n += pack->cells()[x.cell].whole == whole;
+        return n;
+    };
+    const auto far = stream::wanted_cells(*pack, models, {1700, 0, 0}, {}, choice);
+    CHECK(count(far, true) == 1 && count(far, false) == 0); // the sky alone
+    const auto near = stream::wanted_cells(*pack, models, {1500, 0, 0}, {}, choice);
+    CHECK(count(near, false) == 10); // the road's ten (the mirrored bit's mesh middle, x -2.5, is too far)
+    // A car at x 1005 far from the eyes: the ground under it (the 1ROAD's cells, 100 and 101) first.
+    const auto car = stream::wanted_cells(*pack, models, {5000, 0, 0}, {{1005, 0, 3}}, choice);
+    CHECK(car.size() == 3 && car[0].ground && car[1].ground);
+    CHECK(pack->cells()[car[0].cell].x == 100 && car[0].distance == 0);
 }

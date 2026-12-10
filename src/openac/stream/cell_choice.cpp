@@ -1,0 +1,55 @@
+#include "openac/stream/cell_choice.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace openac::stream {
+
+namespace {
+
+// How far a point is from a box (0 within it).
+double to_box(const sim::V3& p, const sim::V3& lo, const sim::V3& hi) {
+    const double dx = std::max({lo.x - p.x, 0.0, p.x - hi.x}), dy = std::max({lo.y - p.y, 0.0, p.y - hi.y}),
+                 dz = std::max({lo.z - p.z, 0.0, p.z - hi.z});
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+double across(const sim::V3& p, const sim::V3& lo, const sim::V3& hi) { // over X and Z only
+    const double dx = std::max({lo.x - p.x, 0.0, p.x - hi.x}), dz = std::max({lo.z - p.z, 0.0, p.z - hi.z});
+    return std::sqrt(dx * dx + dz * dz);
+}
+
+sim::V3 v(const std::array<float, 3>& a, const sim::V3& o) { return {a[0] + o.x, a[1] + o.y, a[2] + o.z}; }
+
+} // namespace
+
+std::vector<Wanted> wanted_cells(const TrackPack& pack, const std::vector<Placed>& models, const sim::V3& eyes,
+                                 const std::vector<sim::V3>& cars, const CellChoice& choice) {
+    std::vector<Wanted> out;
+    for (const Placed& m : models)
+        for (size_t i = 0; i < pack.cells().size(); ++i) {
+            const TrackPack::Cell& c = pack.cells()[i];
+            if (c.source != m.source) continue;
+            const sim::V3 lo = v(c.lo, m.offset), hi = v(c.hi, m.offset);
+            if (c.whole) {
+                out.push_back({i, c.physical > 0, 0});
+                continue;
+            }
+            if (c.physical > 0) {
+                double nearest = 1e30;
+                for (const sim::V3& car : cars) nearest = std::min(nearest, across(car, lo, hi));
+                if (nearest <= choice.ground_reach) {
+                    out.push_back({i, true, float(nearest)});
+                    continue;
+                }
+            }
+            if (c.seen_lo[0] <= c.seen_hi[0] && to_box(eyes, v(c.seen_lo, m.offset), v(c.seen_hi, m.offset)) <= choice.margin)
+                out.push_back({i, false, float(to_box(eyes, lo, hi))});
+        }
+    std::stable_sort(out.begin(), out.end(), [](const Wanted& a, const Wanted& b) {
+        return a.ground != b.ground ? a.ground : a.distance < b.distance;
+    });
+    return out;
+}
+
+} // namespace openac::stream

@@ -10,6 +10,7 @@
 // eyes are car.ini's [GRAPHICS] DRIVEREYES, in the model's frame. Its mirrors are the meshes data/mirrors.ini names.
 
 #include "other_cars.h"
+#include "track_stream.h"
 
 #include "openac/feel/road.h"
 #include "openac/formats/ac/track.h"
@@ -55,6 +56,8 @@ struct DriveOptions {
     // The track's pack (docs/STREAMING.md) to read it from instead of its models; empty: its models. One built from other
     // models than the track's now is not read.
     std::string pack;
+    // With a pack: its cells loaded as the eyes and the cars come near them (TrackStream), not held whole.
+    bool stream = false;
     std::string car;    // a car's folder (content/cars/<name>); empty: none
     std::string skin;   // its skin (skins/<name>); empty: the first by name
     // The install whose own files the drive reads (openac/base/game_folder.h); empty: the one the car is in.
@@ -152,17 +155,20 @@ public:
     void pause_sound(bool paused); // nothing heard until it is called again with false
     void stop_sound(); // the device closed (before SDL's audio goes); start_sound() opens it again
 
-    // Each frame, before items() is drawn: the other cars at their detail level for eyes at `eyes`.
-    void look_from(const gt3r::render::Vec3& eyes) {
-        if (others_) others_->look_from(eyes, items_);
-    }
+    // Each frame, before items() is drawn: the other cars at their detail level for eyes at `eyes`; a streamed track's
+    // cells loaded and let go for them and the cars (take_world_change() then has where).
+    void look_from(const gt3r::render::Vec3& eyes);
+    // Where the track's drawn meshes changed since the last take (a box in the world): the renderer's track shadows there
+    // are drawn again (render::ForwardRenderer::world_changed).
+    bool take_world_change(gt3r::render::Vec3& lo, gt3r::render::Vec3& hi);
+    const TrackStream* stream() const { return stream_.get(); }
     const std::vector<render::ForwardRenderer::Item>& items() const { return items_; }
     const render::Lighting& lighting() const { return fade_ > 0 ? faded_ : light_; }
     const render::Clouds& clouds() const { return clouds_; } // the weather's (none without one)
     bool has_car() const { return car_ != nullptr; }
     sim::CarSim* physics() { return sim_.get(); }
     const sim::CarSim* physics() const { return sim_.get(); }
-    const sim::TrackCollision* ground() const { return ground_.get(); }
+    const sim::Ground* ground() const { return road(); }
 
     gt3r::render::Mat4 car_placement() const { return car_at_; } // the car model's, in the world
     // The driver's eyes in the world: x to the car's left, y up, z ahead.
@@ -217,6 +223,11 @@ private:
     std::unique_ptr<Loaded> car_;
     std::unique_ptr<OtherCars> others_; // a race's; null without
     std::unique_ptr<sim::TrackCollision> ground_;
+    std::unique_ptr<TrackStream> stream_; // a streamed track's (before the physics that stands on its ground)
+    const sim::Ground* road() const { return stream_ ? static_cast<const sim::Ground*>(&stream_->ground()) : ground_.get(); }
+    gt3r::render::GpuContext* gpu_ = nullptr; // from upload() to release_gpu()
+    bool world_changed_ = false;
+    gt3r::render::Vec3 change_lo_, change_hi_;
     std::unique_ptr<sim::CarSim> sim_;
     std::vector<std::unique_ptr<gt3r::render::GpuModel>> gpu_models_;
     std::vector<render::ForwardRenderer::Item> items_;

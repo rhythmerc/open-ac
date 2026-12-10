@@ -299,7 +299,7 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
 
 OtherCars::~OtherCars() = default;
 
-void OtherCars::place(size_t i, const sim::TrackCollision& ground, const gr::Vec3& position, const gr::Vec3& forward) {
+void OtherCars::place(size_t i, const sim::Ground& ground, const gr::Vec3& position, const gr::Vec3& forward) {
     if (i >= model_of_.size() || model_of_[i] < 0 || !models_[size_t(model_of_[i])]) return;
     const Model& m = *models_[size_t(model_of_[i])];
     Placed p;

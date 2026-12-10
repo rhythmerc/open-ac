@@ -144,6 +144,8 @@ struct HeadsetScene {
     virtual const std::vector<render::ForwardRenderer::Item>& items() const = 0;
     virtual const render::Lighting& lighting() const = 0;
     virtual const render::Clouds* clouds() const { return nullptr; }
+    // Where the track's items changed since the last take (Drive::take_world_change).
+    virtual bool take_world_change(gr::Vec3& /*lo*/, gr::Vec3& /*hi*/) { return false; }
     // The mirrors' view this frame (render::ForwardRenderer::draw_mirror); none: the mirrors show no picture.
     virtual std::optional<render::Mirror> mirror() const { return std::nullopt; }
     virtual gr::Mat4 world_from_seated() const = 0;
@@ -377,6 +379,7 @@ struct DriveScene : HeadsetScene {
     const std::vector<render::ForwardRenderer::Item> nothing; // (a race's end: black)
     const render::Lighting& lighting() const override { return drive->lighting(); }
     const render::Clouds* clouds() const override { return &drive->clouds(); }
+    bool take_world_change(gr::Vec3& lo, gr::Vec3& hi) override { return drive->take_world_change(lo, hi); }
     std::optional<render::Mirror> mirror() const override {
         if (!chosen.mirrors || !drive->has_car() || ended) return std::nullopt;
         render::Mirror m = drive->mirror();
@@ -959,6 +962,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     gpu_timer.time_part(cmd, part);
                 };
                 render::ForwardRenderer::Stats stats;
+                if (gr::Vec3 lo, hi; scene.take_world_change(lo, hi)) fr.world_changed(lo, hi);
                 fr.draw_shadows(cmd, scene.items(), both, lighting, &stats); // once for both eyes, whichever way they are drawn
                 next_part(1);
                 fr.draw_reflection(cmd, scene.items(), both, lighting, &stats);

@@ -822,6 +822,16 @@ void ForwardRenderer::create_shadow_resources() {
     }
 }
 
+void ForwardRenderer::world_changed(const gr::Vec3& lo, const gr::Vec3& hi) {
+    const gr::Vec3 e = shadow_frame_.eye;
+    const float dx = std::max({lo.x - e.x, 0.0f, e.x - hi.x}), dy = std::max({lo.y - e.y, 0.0f, e.y - hi.y}),
+                dz = std::max({lo.z - e.z, 0.0f, e.z - hi.z});
+    const float away = std::sqrt(dx * dx + dy * dy + dz * dz);
+    // A cascade's square reaches its distance and a quarter of it past the eyes' cell, its casters kCasterReach above.
+    for (int i = 0; i < 3; ++i)
+        if (away < shadow_options_.distance[i] * 1.5f + kCasterReach) shadow_frame_.drawn[i] = false;
+}
+
 void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light,
                                    Stats* stats) {
     shadow_frame_.moving = shadow_frame_.travelling = -1;
@@ -871,6 +881,7 @@ void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<
         shadow_frame_.drawn[i] = true;
     }
     shadow_frame_.cascades = shadow_options_.cascades;
+    shadow_frame_.eye = eye;
     // The travelling items: a square around the eyes, its middle on whole texels, while one of them is in its reach.
     if (const float reach = shadow_options_.travelling; reach > 0) {
         const bool any = std::any_of(items.begin(), items.end(), [&](const Item& item) {
@@ -1039,15 +1050,18 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
             for (const gt3r::scene::Primitive& p : mesh.primitives)
                 has[(p.flags & gt3r::scene::kAlphaBlend) ? Blended : (p.flags & gt3r::scene::kAlphaTest) ? Cutout : Opaque] = true;
             // The distance to the mesh's nearest point (its sphere's), for the order.
-            const Queued q{&item, &mesh, world, std::max(gr::length(c - centre) - mesh.radius, 0.0f), int(&mesh - item.model->meshes().data())};
+            const int mi = int(&mesh - item.model->meshes().data());
+            const Queued q{&item, &mesh, world, std::max(gr::length(c - centre) - mesh.radius, 0.0f), mi, order_of(surface_of(item, &mesh), size_t(&item - items.data()), mi)};
             for (int k = 0; k < 3; ++k)
                 if (has[k]) queue_[k].push_back(q);
         }
     }
-    auto nearest_first = [](const Queued& a, const Queued& b) { return a.distance < b.distance; };
-    std::sort(queue_[Opaque].begin(), queue_[Opaque].end(), nearest_first);
-    std::sort(queue_[Cutout].begin(), queue_[Cutout].end(), nearest_first);
-    std::sort(queue_[Blended].begin(), queue_[Blended].end(), [](const Queued& a, const Queued& b) { return a.distance > b.distance; });
+    std::sort(queue_[Opaque].begin(), queue_[Opaque].end());
+    std::sort(queue_[Cutout].begin(), queue_[Cutout].end());
+    // Farthest first; where they tie (the eyes inside both: sheets over the ground, the groove's), in order: the later on
+    // top. (The game's order there is not measured: docs/STREAMING.md.)
+    std::sort(queue_[Blended].begin(), queue_[Blended].end(),
+              [](const Queued& a, const Queued& b) { return a.distance != b.distance ? a.distance > b.distance : a.order < b.order; });
     push_shadow_uniforms(cmd, views);
     const SDL_GPUTextureSamplerBinding bound_maps[3] = {
         {shadow_texture_, shadow_sampler_},
@@ -1140,7 +1154,8 @@ void ForwardRenderer::draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vect
                 bool has[2] = {};
                 for (const gt3r::scene::Primitive& p : mesh.primitives)
                     if (!(p.flags & gt3r::scene::kAlphaBlend)) has[(p.flags & gt3r::scene::kAlphaTest) ? 1 : 0] = true;
-                const Queued q{&item, &mesh, world, std::max(far - mesh.radius, 0.0f), int(&mesh - item.model->meshes().data())};
+                const int mi = int(&mesh - item.model->meshes().data());
+                const Queued q{&item, &mesh, world, std::max(far - mesh.radius, 0.0f), mi, order_of(surface_of(item, &mesh), size_t(&item - items.data()), mi)};
                 for (int k = 0; k < 2; ++k)
                     if (has[k]) queue_[k].push_back(q);
             }
@@ -1178,7 +1193,7 @@ void ForwardRenderer::draw_queued(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
     const SDL_GPUTextureSamplerBinding bound_maps[3] = {
         {shadow_texture_, shadow_sampler_}, {reflection_blank_, reflection_sampler_}, {mirror_blank_, reflection_sampler_}};
     for (int k = 0; k < 2; ++k) {
-        std::sort(queue_[k].begin(), queue_[k].end(), [](const Queued& a, const Queued& b) { return a.distance < b.distance; });
+        std::sort(queue_[k].begin(), queue_[k].end());
         SDL_BindGPUGraphicsPipeline(pass, pipelines[k]);
         SDL_BindGPUFragmentSamplers(pass, 6, bound_maps, 3);
         const gr::GpuModel* bound = nullptr;
@@ -1336,7 +1351,8 @@ void ForwardRenderer::draw_mirror_picture(SDL_GPUCommandBuffer* cmd, MirrorTarge
             bool has[2] = {};
             for (const gt3r::scene::Primitive& p : mesh.primitives)
                 if (!(p.flags & gt3r::scene::kAlphaBlend)) has[(p.flags & gt3r::scene::kAlphaTest) ? 1 : 0] = true;
-            const Queued q{&item, &mesh, world, std::max(distance - mesh.radius, 0.0f), int(&mesh - item.model->meshes().data())};
+            const int mi = int(&mesh - item.model->meshes().data());
+            const Queued q{&item, &mesh, world, std::max(distance - mesh.radius, 0.0f), mi, order_of(surface_of(item, &mesh), size_t(&item - items.data()), mi)};
             for (int k = 0; k < 2; ++k)
                 if (has[k]) queue_[k].push_back(q);
         }

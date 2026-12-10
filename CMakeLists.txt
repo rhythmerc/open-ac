@@ -27,8 +27,9 @@ target_include_directories(openac_meshoptimizer SYSTEM PUBLIC third_party/meshop
 file(GLOB_RECURSE OPENAC_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/openac/*.cpp)
 add_library(openac STATIC ${OPENAC_SOURCES})
 target_include_directories(openac PUBLIC src ${CMAKE_BINARY_DIR}/generated)
-# stb_image (third_party/stb): PNG, JPEG and TGA pictures; stb_truetype (the engine's): readout glyphs.
-target_include_directories(openac SYSTEM PRIVATE third_party/stb ${REVISITED_DIR}/third_party/stb)
+# stb_image (third_party/stb): PNG, JPEG and TGA pictures; stb_truetype (the engine's): readout glyphs; bcdec
+# (third_party/bcdec, MIT): BC7 pictures.
+target_include_directories(openac SYSTEM PRIVATE third_party/stb third_party/bcdec ${REVISITED_DIR}/third_party/stb)
 target_link_libraries(openac PUBLIC revisited::engine PRIVATE openac_meshoptimizer)
 # Sending to the headset on Linux through KDE's own MTP service, on D-Bus by GIO (docs/HEADSET_TRANSFER.md): with GIO
 # found, OPENAC_KMTP (openac/transfer/kmtp_device.h).
@@ -114,7 +115,7 @@ if(OPENAC_BUILD_TESTS AND NOT ANDROID AND NOT IOS)
   file(GLOB OPENAC_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tests/*.cpp)
   add_executable(openac_tests ${OPENAC_TEST_SOURCES} ${REVISITED_DIR}/tests/test_main.cpp)
   target_include_directories(openac_tests PRIVATE ${REVISITED_DIR}/tests)
-  target_include_directories(openac_tests SYSTEM PRIVATE third_party/stb)
+  target_include_directories(openac_tests SYSTEM PRIVATE third_party/stb third_party/bcdec)
   target_compile_definitions(openac_tests PRIVATE OPENAC_TEST_GOLDEN="${CMAKE_SOURCE_DIR}/tests/golden"
                                                 OPENAC_TEST_DESIGN="${CMAKE_SOURCE_DIR}/design")
   target_link_libraries(openac_tests PRIVATE openac revisited::ui)

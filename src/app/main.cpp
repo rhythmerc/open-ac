@@ -21,6 +21,7 @@
 //                                                        the track's pack (docs/STREAMING.md) built, and what is in it
 //   --from-pack | --pack <file.pack>                     (a drive) the track read from its pack (the app's cache's, or
 //                                                        that file) instead of its models
+//   --stream                                             (a drive) and streamed from it (docs/STREAMING.md), not held whole
 //   open-ac <model.kn5 | car folder>                     the model, turning; drag to orbit, wheel to zoom
 //   open-ac <car folder> --unpack <out folder>           the car's data.acd unpacked into a folder
 //   open-ac <model.kn5 | car folder> --nodes             the model's node tree, printed
@@ -51,6 +52,7 @@
 //                                                  --glide: carried along that line at this speed;
 //            [--follow <km/h>]                           --follow: driven along it by itself, at up to this speed)
 //            [--cam x,y,z --look x,y,z]                  a track and a car (scene_view.h)
+//            [--cam-to x,y,z [--cam-speed m/s]]          the camera flown on from --cam to there
 //            [--sweep <views.txt> --shot <folder>]       a picture from each of the cameras listed (tools/ac-sweep.py)
 //            [--throttle 0..1 --steer -1..1]             inputs held (for checks)
 //            [--pause session | view | picture | results]  with --shot: paused, on that screen (docs/PAUSE.md; in a
@@ -557,6 +559,8 @@ int main(int argc, char** argv) {
         else if (a == "--frame-rate" && i + 1 < argc) scene.frame_rate = std::atof(argv[++i]);
         else if (a == "--cam" && i + 1 < argc) scene.camera = vec3(argv[++i]);
         else if (a == "--look" && i + 1 < argc) scene.look_at = vec3(argv[++i]);
+        else if (a == "--cam-to" && i + 1 < argc) scene.camera_to = vec3(argv[++i]);
+        else if (a == "--cam-speed" && i + 1 < argc) scene.camera_speed = float(std::atof(argv[++i]));
         else if (a == "--sweep" && i + 1 < argc) scene.sweep = argv[++i];
         else if (a == "--views" && i + 1 < argc) headset.views = std::atoi(argv[++i]);
         else if (a == "--msaa" && i + 1 < argc) scene.msaa = headset.msaa = std::atoi(argv[++i]);
@@ -638,6 +642,7 @@ int main(int argc, char** argv) {
         else if (a == "--cell" && i + 1 < argc) import_cell = float(std::atof(argv[++i]));
         else if (a == "--pack" && i + 1 < argc) import_pack = scene.pack = argv[++i];
         else if (a == "--from-pack") from_pack = true;
+        else if (a == "--stream") from_pack = scene.stream = true;
         else if (a == "--nodes") nodes = true;
         else if (a == "--bank" && i + 1 < argc) bank_path = argv[++i];
         else if (a == "--bank-values" && i + 1 < argc) bank_values = argv[++i];
@@ -702,7 +707,7 @@ int main(int argc, char** argv) {
         scene.shot_frame = shot_frame;
         if (!scene.car.empty() || !path.empty()) scene.car = scene.car.empty() ? path : scene.car;
         openac::app::DriveOptions d;
-        d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
+        d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
         d.weather = scene.weather, d.sun_angle = scene.sun_angle, d.linear_lighting = scene.linear_lighting;
         d.cloud_seed = scene.cloud_seed, d.game = scene.game;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;

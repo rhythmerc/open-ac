@@ -1,0 +1,420 @@
+#include "track_stream.h"
+
+#include "openac/formats/ac/kn5_model.h"
+#include "openac/formats/ac/picture.h"
+
+#include "render/gpu_context.h"
+#include "render/gpu_model.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <set>
+
+namespace openac::app {
+
+namespace gr = gt3r::render;
+
+namespace {
+
+std::string lower(std::string s) {
+    for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+int alpha_key(float alpha_test) { return alpha_test < 0 ? -1 : int(std::lround(std::min(alpha_test, 1.0f) * 65536.0f)); }
+
+} // namespace
+
+TrackStream::TrackStream(std::unique_ptr<stream::TrackPack> pack, std::vector<stream::Placed> models, std::vector<sim::Surface> surfaces,
+                         const Options& opt)
+    : pack_(std::move(pack)), models_(std::move(models)), surfaces_(surfaces), opt_(opt), ground_(std::move(surfaces)) {
+    for (int i = 0; i < std::max(1, opt_.threads); ++i) threads_.emplace_back([this] { work(); });
+}
+
+TrackStream::~TrackStream() {
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        quit_ = true;
+    }
+    work_.notify_all();
+    for (std::thread& t : threads_) t.join();
+}
+
+void TrackStream::work() {
+    for (;;) {
+        Job job;
+        {
+            std::unique_lock<std::mutex> lock(mutex_);
+            // A cell's read whenever; a picture's while those read and not yet uploaded are under the most.
+            std::deque<Job>::iterator next;
+            work_.wait(lock, [&] {
+                if (quit_) return true;
+                next = std::find_if(jobs_.begin(), jobs_.end(), [&](const Job& j) { return !j.picture || decoded_ < opt_.decoded_bytes; });
+                return next != jobs_.end();
+            });
+            if (quit_) return;
+            job = *next;
+            jobs_.erase(next);
+            ++busy_;
+        }
+        Done d;
+        d.job = job;
+        try {
+            if (job.picture) {
+                ac::Picture p = ac::shrink_to(ac::decode_picture(pack_->read_picture(job.key.picture)), u32(opt_.max_picture));
+                d.texture.name = pack_->pictures()[job.key.picture].name;
+                d.texture.width = p.width, d.texture.height = p.height;
+                d.texture.rgba = std::move(p.rgba);
+                d.texture.alpha_test = job.alpha;
+                d.texture.hash = d.texture.rgba.hash(); // (made here, once)
+            } else {
+                auto c = std::make_unique<Cell>();
+                c->index = job.cell;
+                const stream::TrackPack::CellModel cm = pack_->read_cell(job.cell, false);
+                ac::Kn5ModelOptions o;
+                o.texels = false, o.unread = true;
+                std::vector<std::string> notes;
+                c->model = ac::kn5_model(cm.model, o, notes, &c->surfaces);
+                for (size_t i = 0; i < c->model.meshes.size() && i < c->surfaces.size(); ++i)
+                    if (const int node = c->model.meshes[i].node; node >= 0 && size_t(node) < cm.middles.size()) {
+                        c->surfaces[i].lod_from = true;
+                        for (size_t k = 0; k < 3; ++k) c->surfaces[i].lod_middle[k] = cm.middles[size_t(node)][k];
+                        if (size_t(node) < cm.meshes.size()) c->surfaces[i].order = (cm.meshes[size_t(node)] & 0x7fffffffu) + 1;
+                    }
+                std::map<std::string, u32> picture_of;
+                for (size_t i = 0; i < cm.model.textures.size() && i < cm.pictures.size(); ++i) picture_of[lower(cm.model.textures[i].name)] = cm.pictures[i];
+                for (const gt3r::scene::Texture& t : c->model.textures) {
+                    const auto it = picture_of.find(t.name);
+                    c->pictures.push_back({it == picture_of.end() ? ~0u : it->second, alpha_key(t.alpha_test)});
+                }
+                for (const gt3r::scene::Mesh& m : c->model.meshes) c->mesh_bytes += m.vertices.size() * sizeof(gt3r::scene::Vertex) + m.indices.size() * 4;
+                if (pack_->cells()[job.cell].physical > 0) {
+                    auto g = std::make_shared<sim::TrackCollision>(surfaces_);
+                    const stream::Placed* placed = nullptr;
+                    for (const stream::Placed& m : models_)
+                        if (m.source == pack_->cells()[job.cell].source) placed = &m;
+                    g->add_model(cm.model, placed ? placed->offset : sim::V3{}, notes, &cm.meshes);
+                    g->build();
+                    c->collision = std::move(g);
+                }
+                d.cell = std::move(c);
+            }
+        } catch (const std::exception& e) {
+            d.error = e.what();
+        }
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            decoded_ += size_t(d.texture.width) * d.texture.height * 4;
+            done_.push_back(std::move(d));
+            --busy_;
+        }
+        done_cv_.notify_all();
+    }
+}
+
+void TrackStream::take_done() {
+    std::vector<Done> done;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        done.swap(done_);
+    }
+    for (Done& d : done) {
+        if (!d.error.empty()) std::fprintf(stderr, "track stream: %s\n", d.error.c_str());
+        if (d.job.picture) {
+            const auto it = pictures_.find(d.job.key);
+            if (it == pictures_.end() || !d.error.empty()) decoded_gone(size_t(d.texture.width) * d.texture.height * 4);
+            if (it == pictures_.end()) continue; // no longer wanted
+            if (d.error.empty()) it->second.texture = std::move(d.texture);
+            it->second.ready = true;
+            continue;
+        }
+        const auto it = cells_.find(d.job.cell);
+        if (it == cells_.end()) continue; // let go meanwhile
+        Cell& c = *it->second;
+        c.read = true;
+        if (!d.cell) continue;
+        c.model = std::move(d.cell->model), c.surfaces = std::move(d.cell->surfaces), c.pictures = std::move(d.cell->pictures);
+        c.collision = std::move(d.cell->collision), c.mesh_bytes = d.cell->mesh_bytes;
+        if (c.collision) {
+            const stream::TrackPack::Cell& pc = pack_->cells()[c.index];
+            ground_.add(int(c.index), c.collision, sim::V3{pc.lo[0], pc.lo[1], pc.lo[2]} + c.offset,
+                        sim::V3{pc.hi[0], pc.hi[1], pc.hi[2]} + c.offset);
+        }
+    }
+    // The pictures of cells read, nearest cell first: held from now, each asked for once.
+    for (const stream::Wanted& w : wanted_) {
+        const auto found = cells_.find(w.cell);
+        if (found == cells_.end()) continue;
+        Cell& c = *found->second;
+        if (!c.read || c.pictures_asked || c.model.meshes.empty()) continue;
+        c.pictures_asked = true;
+        std::set<PictureKey> once(c.pictures.begin(), c.pictures.end());
+        for (const PictureKey& k : once) {
+            if (k.picture == ~0u) continue;
+            Picture& p = pictures_[k];
+            if (p.refs++ == 0 && !p.asked) {
+                p.asked = true;
+                std::lock_guard<std::mutex> lock(mutex_);
+                jobs_.push_back({true, 0, k, k.alpha < 0 ? -1.0f : float(k.alpha) / 65536.0f});
+                work_.notify_one();
+            }
+        }
+    }
+}
+
+void TrackStream::unref(const PictureKey& k) {
+    const auto it = pictures_.find(k);
+    if (it == pictures_.end() || --it->second.refs > 0) return;
+    if (it->second.asked && !it->second.ready) {
+        // Still to be read: its job taken back if it has not begun (else its result is dropped when it comes).
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (auto j = jobs_.begin(); j != jobs_.end(); ++j)
+            if (j->picture && !(j->key < k) && !(k < j->key)) {
+                jobs_.erase(j);
+                break;
+            }
+    }
+    const size_t bytes = size_t(it->second.texture.width) * it->second.texture.height * 4;
+    if (it->second.holder) held_bytes_ -= bytes;
+    else if (it->second.ready) decoded_gone(bytes);
+    pictures_.erase(it);
+}
+
+void TrackStream::decoded_gone(size_t bytes) {
+    if (!bytes) return;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        decoded_ -= std::min(decoded_, bytes);
+    }
+    work_.notify_all();
+}
+
+void TrackStream::drop(Cell& c) {
+    ground_.remove(int(c.index));
+    if (c.pictures_asked) {
+        std::set<PictureKey> once(c.pictures.begin(), c.pictures.end());
+        for (const PictureKey& k : once)
+            if (k.picture != ~0u) unref(k);
+        c.pictures_asked = false;
+    }
+    if (!c.read) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (auto j = jobs_.begin(); j != jobs_.end(); ++j)
+            if (!j->picture && j->cell == c.index) {
+                jobs_.erase(j);
+                break;
+            }
+    }
+}
+
+void TrackStream::want(const sim::V3& eyes, const std::vector<sim::V3>& cars) {
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - began_).count();
+    take_done();
+    wanted_ = stream::wanted_cells(*pack_, models_, eyes, cars, opt_.choice);
+    std::vector<Job> ground_jobs, drawn_jobs;
+    for (const stream::Wanted& w : wanted_) {
+        std::unique_ptr<Cell>& slot = cells_[w.cell];
+        if (!slot) {
+            slot = std::make_unique<Cell>();
+            slot->index = w.cell;
+            for (const stream::Placed& m : models_)
+                if (m.source == pack_->cells()[w.cell].source) slot->offset = m.offset;
+        }
+        slot->wanted = now;
+        if (!slot->asked) {
+            slot->asked = true;
+            (w.ground ? ground_jobs : drawn_jobs).push_back({false, w.cell, {}, -1});
+        }
+    }
+    if (!ground_jobs.empty() || !drawn_jobs.empty()) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (auto j = ground_jobs.rbegin(); j != ground_jobs.rend(); ++j) jobs_.push_front(*j); // (ahead of everything)
+        for (const Job& j : drawn_jobs) jobs_.push_back(j);
+    }
+    work_.notify_all();
+    // Cells unwanted for a while let go; a drawn one's item is taken out by the next upload.
+    for (auto it = cells_.begin(); it != cells_.end();) {
+        Cell& c = *it->second;
+        if (now - c.wanted <= opt_.linger) {
+            ++it;
+            continue;
+        }
+        drop(c);
+        if (c.gpu) leaving_.push_back(c.index), gone_.push_back(std::move(it->second));
+        it = cells_.erase(it);
+    }
+}
+
+void TrackStream::wait(const sim::V3& eyes, const std::vector<sim::V3>& cars) {
+    want(eyes, cars);
+    for (;;) {
+        take_done();
+        bool all = true;
+        for (const stream::Wanted& w : wanted_)
+            if (w.ground)
+                if (const auto c = cells_.find(w.cell); c != cells_.end()) all = all && c->second->read;
+        if (all) return;
+        std::unique_lock<std::mutex> lock(mutex_);
+        done_cv_.wait(lock, [&] { return !done_.empty(); });
+    }
+}
+
+bool TrackStream::settle(gr::GpuContext& gpu, std::vector<render::ForwardRenderer::Item>& items, const sim::V3& eyes,
+                         const std::vector<sim::V3>& cars, sim::V3* lo, sim::V3* hi) {
+    want(eyes, cars);
+    bool changed = false;
+    sim::V3 box_lo{1e30, 1e30, 1e30}, box_hi{-1e30, -1e30, -1e30};
+    for (;;) {
+        take_done();
+        sim::V3 a, b;
+        if (upload(gpu, items, &a, &b, ~size_t(0))) {
+            box_lo = {std::min(box_lo.x, a.x), std::min(box_lo.y, a.y), std::min(box_lo.z, a.z)};
+            box_hi = {std::max(box_hi.x, b.x), std::max(box_hi.y, b.y), std::max(box_hi.z, b.z)};
+            changed = true;
+        }
+        bool all = true;
+        for (const stream::Wanted& w : wanted_)
+            if (w.ground || w.distance <= opt_.near)
+                if (const auto c = cells_.find(w.cell); c != cells_.end())
+                    all = all && c->second->read && (c->second->gpu || c->second->model.meshes.empty());
+        if (all) break;
+        std::unique_lock<std::mutex> lock(mutex_);
+        done_cv_.wait_for(lock, std::chrono::milliseconds(50), [&] { return !done_.empty(); });
+    }
+    if (changed && lo) *lo = box_lo;
+    if (changed && hi) *hi = box_hi;
+    return changed;
+}
+
+bool TrackStream::upload(gr::GpuContext& gpu, std::vector<render::ForwardRenderer::Item>& items, sim::V3* lo, sim::V3* hi, size_t budget) {
+    if (base_ == ~size_t(0)) base_ = items.size();
+    if (budget == 0) budget = opt_.upload_bytes;
+    bool changed = false;
+    sim::V3 box_lo{1e30, 1e30, 1e30}, box_hi{-1e30, -1e30, -1e30};
+    auto grow = [&](const sim::V3& a, const sim::V3& b) {
+        box_lo = {std::min(box_lo.x, a.x), std::min(box_lo.y, a.y), std::min(box_lo.z, a.z)};
+        box_hi = {std::max(box_hi.x, b.x), std::max(box_hi.y, b.y), std::max(box_hi.z, b.z)};
+        changed = true;
+    };
+    // The items of cells let go: the last streamed one moved into each one's place.
+    for (const std::unique_ptr<Cell>& g : gone_) {
+        const size_t at = g->item;
+        if (at == ~size_t(0) || at < base_ || at >= items.size()) continue;
+        const size_t last = items.size() - 1;
+        if (at != last) {
+            items[at] = items[last];
+            drawn_[at - base_] = drawn_[last - base_];
+            if (const auto c = cells_.find(drawn_[at - base_]); c != cells_.end()) c->second->item = at;
+            for (const std::unique_ptr<Cell>& h : gone_)
+                if (h->item == last) h->item = at;
+        }
+        items.pop_back();
+        drawn_.pop_back();
+        const stream::TrackPack::Cell& pc = pack_->cells()[g->index];
+        grow(sim::V3{pc.lo[0], pc.lo[1], pc.lo[2]} + g->offset, sim::V3{pc.hi[0], pc.hi[1], pc.hi[2]} + g->offset);
+        held_bytes_ -= g->mesh_bytes;
+    }
+    gone_.clear();
+    leaving_.clear();
+    // Pictures read, then cells whose pictures are all on the GPU, within the budget (one of either always).
+    size_t spent = 0;
+    for (auto& [key, p] : pictures_) {
+        if (!p.ready || p.holder || p.texture.width == 0) continue;
+        const size_t bytes = size_t(p.texture.width) * p.texture.height * 4;
+        if (spent > 0 && spent + bytes > budget) break;
+        gt3r::scene::Model m;
+        m.textures.push_back(p.texture);
+        p.holder = std::make_unique<gr::GpuModel>(gpu, m);
+        p.texture.rgba = {}; // (on the GPU now: its size and hash are kept)
+        spent += bytes, held_bytes_ += bytes;
+        decoded_gone(bytes);
+    }
+    for (const stream::Wanted& w : wanted_) { // (nearest first)
+        const auto found = cells_.find(w.cell);
+        if (found == cells_.end()) continue;
+        Cell& c = *found->second;
+        if (!c.read || c.gpu || c.model.meshes.empty() || !c.pictures_asked) continue;
+        bool all = true;
+        for (const PictureKey& k : c.pictures) {
+            if (k.picture == ~0u) continue;
+            const auto p = pictures_.find(k);
+            all = all && p != pictures_.end() && (p->second.holder || (p->second.ready && p->second.texture.width == 0));
+        }
+        if (!all) continue;
+        if (spent > 0 && spent + c.mesh_bytes > budget) break;
+        for (size_t t = 0; t < c.model.textures.size() && t < c.pictures.size(); ++t) {
+            gt3r::scene::Texture& tex = c.model.textures[t];
+            const auto p = pictures_.find(c.pictures[t]);
+            if (p == pictures_.end() || !p->second.holder) continue;
+            tex.by_hash = true, tex.hash = p->second.texture.hash;
+            tex.width = p->second.texture.width, tex.height = p->second.texture.height;
+        }
+        c.gpu = std::make_unique<gr::GpuModel>(gpu, c.model);
+        const gr::Vec3 mlo{c.model.bounds_min[0], c.model.bounds_min[1], c.model.bounds_min[2]};
+        const gr::Vec3 mhi{c.model.bounds_max[0], c.model.bounds_max[1], c.model.bounds_max[2]};
+        c.model = gt3r::scene::Model{};
+        c.item = items.size();
+        render::ForwardRenderer::Item item;
+        item.model = c.gpu.get();
+        item.placement = gr::translate({float(c.offset.x), float(c.offset.y), float(c.offset.z)});
+        item.surfaces = &c.surfaces;
+        item.box_lo = mlo, item.box_hi = mhi;
+        items.push_back(item);
+        drawn_.push_back(c.index);
+        spent += c.mesh_bytes, held_bytes_ += c.mesh_bytes;
+        grow(sim::V3{mlo.x, mlo.y, mlo.z} + c.offset, sim::V3{mhi.x, mhi.y, mhi.z} + c.offset);
+    }
+    if (changed && lo) *lo = box_lo;
+    if (changed && hi) *hi = box_hi;
+    return changed;
+}
+
+void TrackStream::release_gpu() {
+    gone_.clear();
+    leaving_.clear();
+    drawn_.clear();
+    base_ = ~size_t(0);
+    held_bytes_ = 0;
+    for (auto& [key, p] : pictures_) {
+        if (!p.holder) continue;
+        p.holder.reset();
+        p.asked = p.ready = false; // (read again)
+        std::lock_guard<std::mutex> lock(mutex_);
+        jobs_.push_back({true, 0, key, key.alpha < 0 ? -1.0f : float(key.alpha) / 65536.0f});
+        p.asked = true;
+    }
+    work_.notify_all();
+    for (auto& [index, cell] : cells_) {
+        Cell& c = *cell;
+        c.item = ~size_t(0);
+        if (!c.gpu) continue;
+        // Its meshes left main memory when they were uploaded: read again (its ground stays until then).
+        c.gpu.reset();
+        drop(c);
+        c.read = false, c.asked = true;
+        std::lock_guard<std::mutex> lock(mutex_);
+        jobs_.push_back({false, c.index, {}, -1});
+    }
+    work_.notify_all();
+}
+
+TrackStream::Stats TrackStream::stats() const {
+    Stats s;
+    for (const auto& [index, c] : cells_) {
+        ++s.cells;
+        s.drawn += c->gpu != nullptr;
+        s.grounds += ground_.has(int(index));
+        s.reading += c->asked && !c->read;
+    }
+    for (const auto& [key, p] : pictures_) ++s.pictures, s.pictures_held += p.holder != nullptr;
+    for (const stream::Wanted& w : wanted_)
+        if (w.ground || w.distance <= opt_.near)
+            if (const auto c = cells_.find(w.cell); c != cells_.end() && !c->second->gpu && !(c->second->read && c->second->model.meshes.empty()))
+                ++s.near_missing;
+    s.gpu_mb = double(held_bytes_) / 1e6;
+    return s;
+}
+
+} // namespace openac::app

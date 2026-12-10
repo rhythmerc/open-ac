@@ -71,20 +71,43 @@ against 701 (the GPU's copies are shared by their texels' hash); the streamer sh
 
 ## The streamer
 
-1. The cells wanted: those of the layout's models whose box is within their farthest draw distance of the eyes, plus a
-   margin for the distance covered while a cell loads (from the speed). The physical cells under and around each car.
-2. Threads read wanted cells from the pack, nearest first, and make them ready to draw; the frame uploads ready ones
-   within a budget of bytes a frame.
-3. Cells not wanted for a while are let go, the farthest first when the memory budget is reached.
-4. A start waits until the cells around its place are loaded. A car never drives over a cell that is not loaded: its
-   physical cells come first.
-5. Pictures are shared between cells and kept while any loaded cell draws them.
+`--stream` (with `--track`; it reads the pack `--from-pack` would): `src/app/track_stream.h`.
+
+1. The cells wanted (`stream/cell_choice.h`): the cells kept whole; each cell whose drawn pieces can be seen from the
+   eyes (the box of the spheres about each piece's mesh's middle, as wide as its draw distance, plus 100 m for what is
+   covered while it loads); the physical cells within 150 m across the ground of each car. The ground's first, then the
+   nearest.
+2. Threads read wanted cells from the pack in that order; a cell's ground (`stream/streamed_ground.h`) is in as soon as
+   it is read. Its pictures are then read, the nearest cell's first, each once however many cells use it, and held on
+   the GPU while any cell drawn uses it. Pictures read and not yet uploaded are held to 256 MB: more wait to be read.
+3. Each frame uploads pictures, then cells whose pictures are all on the GPU, to 48 MB a frame; a cell's item goes at
+   the end of the drive's items. Cells unwanted for 3 s are let go: the last streamed item moves into the place of
+   each one's. The track's shadow cascades that reach where cells came or went are drawn again.
+4. A start waits for the ground under the car; once the GPU is there, for the cells drawn within 300 m of the eyes.
+   A car put back on the road waits for its ground there.
+5. Where meshes' distances tie (the eyes inside both), they are drawn in the order of the models' meshes (the pieces
+   keep their mesh's): for see-through sheets over the ground (a groove's) the later on top. The game's order there is
+   not measured.
+
+✔ SRP, Shibaura's parking area, the Abarth (PC, RTX 3060 Ti, 1600x900): the ground in at once, the first picture's cells
+(677 of the 956 wanted) drawn 1.1 s later, the rest within two seconds. Flown 3 km north at 60 m/s 60 m up: no cell
+within 300 m ever waiting to be drawn; 850 to 965 cells and 900 to 1,100 pictures held, 1.9 to 2.0 GB on the GPU
+(pictures as RGBA, before mipmaps); the process at most 2.3 GB. Of the 956 cells wanted at the parking area 755 are more
+than 2 km away (3.8M triangles, most of the pictures): pieces of meshes kilometres wide whose draw distance is measured
+from their mesh's middle (above). Magione streamed: the same picture as from its models but for 3 pixels (the mirrors'
+draw distance for the ground's meshes: streamed pieces are not marked as ground yet).
+
+SRP's pictures include BC7 (DXGI 97 to 99), now read (`third_party/bcdec`, the same texels as Pillow's reader).
 
 ## Steps
 
 1. ✔ The pack: built from a track's models, read back; its numbers on SRP (cells, pieces, sizes, time to build).
 2. ✔ A stock track drawn from its pack, held whole: the same pictures as read from its models.
-3. The streamer on SRP on the PC: cells in and out, the ground streamed, the start waiting.
+3. ✔ The streamer on SRP on the PC: cells in and out, the ground streamed, the start waiting.
 4. Pictures on the GPU as stored (BC on PCs) and ASTC on the Quest, converted when the pack is built.
 5. The Quest: the pack sent by the Headset screen; memory and frame time measured on SRP.
 6. The draw distance rule measured (above), applied to the pieces.
+
+Open: streamed pieces marked as ground (`MeshSurface::ground`, the mirrors' draw distance); a racing line made over a streamed
+ground (it is made at the start, over only the ground in then); a track's animations; SRP's white walls drawn
+too bright (`isAdditive`, large `sunSpecular`: lighting's work, not streaming's).

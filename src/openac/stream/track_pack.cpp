@@ -134,6 +134,7 @@ std::string lower(std::string s) {
 struct Gathered {
     std::vector<ac::Kn5::Node> pieces;
     std::vector<std::array<float, 3>> middles;
+    std::vector<u32> meshes;
 };
 
 // The tree of a cell: a root holding the pieces.
@@ -148,8 +149,10 @@ Bytes cell_bytes(Gathered& g) {
     }
     Out o;
     o.u32_(u32(g.middles.size()));
-    for (const auto& c : g.middles)
-        for (float f : c) o.f32(f);
+    for (size_t i = 0; i < g.middles.size(); ++i) {
+        for (float f : g.middles[i]) o.f32(f);
+        o.u32_(g.meshes[i]);
+    }
     ac::write_kn5_nodes(m, 0, o.b);
     return std::move(o.b);
 }
@@ -228,7 +231,9 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
     std::vector<TrackPack::Cell> cells;
     std::map<std::pair<u64, u64>, u32> stored;   // a picture's (size, hash) -> its number
     std::map<std::string, int> names_used;        // the pack's picture names, lower case -> how many with that name
+    std::map<std::string, u32> picture_number;    // a picture's number by its name in the pack
     const float cell = opt.cell > 0 ? opt.cell : 256;
+    size_t next_mesh = 0; // each mesh's number in the pack, its pieces' too
 
     for (size_t s = 0; s < files.size(); ++s) {
         const std::string file = root + "/" + files[s];
@@ -252,6 +257,7 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
                 std::string name = low;
                 if (const int n = names_used[low]++; n > 0) name += "~" + std::to_string(n);
                 found = stored.emplace(key, u32(pictures.size())).first;
+                picture_number[name] = u32(pictures.size());
                 pictures.push_back({name, at, t.size});
                 put(data.data(), data.size());
                 built.picture_bytes += t.size;
@@ -335,6 +341,7 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
             base.material = first_material + n.material;
             base.layer = n.layer, base.lod_in = n.lod_in, base.lod_out = n.lod_out;
             const bool whole = (drawn && n.lod_out <= 0) || n.kind == ac::Kn5::Node::SkinnedMesh;
+            const u32 mesh_number = u32(next_mesh++);
             built.triangles += idx.size() / 3;
             if (physical) built.physical_triangles += idx.size() / 3;
 
@@ -375,6 +382,7 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
                 Gathered& g = gathered[sq];
                 g.pieces.push_back(std::move(piece));
                 g.middles.push_back(middle);
+                g.meshes.push_back(mesh_number);
             }
         }
         // The squares written, with their boxes and reaches.
@@ -384,7 +392,15 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
             c.whole = sq == whole_key;
             c.x = c.whole ? 0 : sq.first, c.z = c.whole ? 0 : sq.second;
             c.lo = {1e30f, 1e30f, 1e30f}, c.hi = {-1e30f, -1e30f, -1e30f};
-            for (const ac::Kn5::Node& p : g.pieces) {
+            c.seen_lo = {1e30f, 1e30f, 1e30f}, c.seen_hi = {-1e30f, -1e30f, -1e30f};
+            std::set<u32> used;
+            for (size_t k = 0; k < g.pieces.size(); ++k) {
+                const ac::Kn5::Node& p = g.pieces[k];
+                for (const auto& [slot, picture] : materials[p.material].textures)
+                    if (const auto q = picture_number.find(picture); q != picture_number.end()) used.insert(q->second);
+                if (p.visible && p.renderable && p.active && p.lod_out > 0)
+                    for (size_t a = 0; a < 3; ++a)
+                        c.seen_lo[a] = std::min(c.seen_lo[a], g.middles[k][a] - p.lod_out), c.seen_hi[a] = std::max(c.seen_hi[a], g.middles[k][a] + p.lod_out);
                 for (const ac::Kn5::Vertex& v : p.vertices)
                     for (int a = 0; a < 3; ++a) c.lo[size_t(a)] = std::min(c.lo[size_t(a)], v.pos[a]), c.hi[size_t(a)] = std::max(c.hi[size_t(a)], v.pos[a]);
                 const bool phys = !p.name.empty() && std::isdigit(static_cast<unsigned char>(p.name[0]));
@@ -393,6 +409,7 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
                 c.triangles += u32(p.indices.size() / 3);
             }
             c.pieces = u32(g.pieces.size());
+            c.pictures.assign(used.begin(), used.end());
             built.pieces += c.pieces;
             const Bytes b = cell_bytes(g);
             c.offset = at, c.size = b.size();
@@ -421,6 +438,10 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
         d.u32_(c.source), d.u8_(c.whole), d.u32_(u32(c.x)), d.u32_(u32(c.z));
         for (float f : c.lo) d.f32(f);
         for (float f : c.hi) d.f32(f);
+        for (float f : c.seen_lo) d.f32(f);
+        for (float f : c.seen_hi) d.f32(f);
+        d.u32_(u32(c.pictures.size()));
+        for (u32 q : c.pictures) d.u32_(q);
         d.f32(c.reach), d.u32_(c.pieces), d.u32_(c.physical), d.u32_(c.triangles), d.u64_(c.offset), d.u64_(c.size);
     }
     const u64 directory = at;
@@ -507,6 +528,9 @@ std::unique_ptr<TrackPack> TrackPack::open(const std::string& path, std::string*
             c.source = d.u32_(), c.whole = d.u8_() != 0, c.x = int(d.u32_()), c.z = int(d.u32_());
             for (float& x : c.lo) x = d.f32();
             for (float& x : c.hi) x = d.f32();
+            for (float& x : c.seen_lo) x = d.f32();
+            for (float& x : c.seen_hi) x = d.f32();
+            for (u32 k = d.u32_(), q = 0; q < k; ++q) c.pictures.push_back(d.u32_());
             c.reach = d.f32(), c.pieces = d.u32_(), c.physical = d.u32_(), c.triangles = d.u32_(), c.offset = d.u64_(), c.size = d.u64_();
             if (c.source >= p->sources_.size() || c.offset + c.size > size) return fail("a track pack's cell out of place");
             p->cells_.push_back(c);
@@ -554,7 +578,12 @@ TrackPack::CellModel TrackPack::read_cell(size_t index, bool with_pictures) cons
     CellModel out;
     const u32 n = in.u32_();
     out.middles.push_back({}); // the root's
-    for (u32 i = 0; i < n; ++i) out.middles.push_back({in.f32(), in.f32(), in.f32()});
+    out.meshes.push_back(~0u);
+    for (u32 i = 0; i < n; ++i) {
+        const float x = in.f32(), y = in.f32(), z = in.f32();
+        out.middles.push_back({x, y, z});
+        out.meshes.push_back(in.u32_());
+    }
     // The pieces read against the whole table, then given only the materials and pictures they use.
     ac::Kn5& m = out.model;
     m.version = 6;

@@ -228,12 +228,34 @@ TEST(ac_pictures) {
     bool refused = false;
     try {
         Bytes d = dxt1(0);
-        std::memcpy(d.data() + 84, "BC7X", 4);
+        std::memcpy(d.data() + 84, "BC9X", 4);
         ac::decode_picture(d);
     } catch (const FormatError&) {
         refused = true;
     }
     CHECK(refused);
+    // BC7 (a DX10 header, DXGI 98), one mode 6 block of one color: endpoints of 7 bits and a p-bit, 255 0 0 255 as
+    // 127 0 0 127 with p-bits 1 (so 255 1 1 255), indices 0.
+    {
+        Bytes d = dxt1(0);
+        d.resize(128);
+        std::memcpy(d.data() + 84, "DX10", 4);
+        Out x;
+        x.u32_(98), x.u32_(3), x.u32_(0), x.u32_(1), x.u32_(0);
+        u8 block[16] = {};
+        auto put = [&](int at, int bits, unsigned v) {
+            for (int i = 0; i < bits; ++i)
+                if (v >> i & 1) block[(at + i) / 8] |= u8(1 << ((at + i) % 8));
+        };
+        put(0, 7, 0x40);                                     // mode 6
+        put(7, 7, 127), put(14, 7, 127);                     // red
+        put(49, 7, 127), put(56, 7, 127);                    // alpha
+        put(63, 1, 1), put(64, 1, 1);                        // p-bits
+        d.insert(d.end(), x.b.begin(), x.b.end());
+        d.insert(d.end(), block, block + 16);
+        const ac::Picture bc7 = ac::decode_picture(d);
+        CHECK(bc7.width == 4 && bc7.height == 4 && bc7.rgba[0] == 0xFF0101FFu && bc7.rgba[15] == 0xFF0101FFu);
+    }
     // 16-bit luminance and alpha (a car's inner windscreen): gray, its alpha kept.
     Out o;
     o.raw({'D', 'D', 'S', ' '});

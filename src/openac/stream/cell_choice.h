@@ -1,0 +1,36 @@
+#pragma once
+// Which cells of a track's pack to have loaded (docs/STREAMING.md "The streamer"), from where the eyes and the cars are.
+
+#include "openac/sim/math.h"
+#include "openac/stream/track_pack.h"
+
+#include <vector>
+
+namespace openac::stream {
+
+// One of the layout's models: the pack's source and where the layout places it ([MODEL_n] POSITION).
+struct Placed {
+    u32 source = 0;
+    sim::V3 offset;
+};
+
+struct CellChoice {
+    // m: how far past a cell's seen-from box the eyes may be while it is wanted (the distance covered while it loads).
+    float margin = 100;
+    // m across the ground (X and Z) from each car to a cell with physical pieces that it needs loaded.
+    float ground_reach = 150;
+};
+
+struct Wanted {
+    size_t cell = 0;
+    bool ground = false;  // for a car's ground (needed before any drawn one)
+    float distance = 0;   // from the eyes to its box (0 within), or from the nearest car for the ground's
+};
+
+// The layout's models' cells to have loaded: each kept whole; each whose seen-from box (TrackPack::Cell::seen_lo, hi)
+// the eyes are within `margin` of; each with physical pieces within `ground_reach` of a car. The ground's first, then
+// the rest, each nearest first.
+std::vector<Wanted> wanted_cells(const TrackPack& pack, const std::vector<Placed>& models, const sim::V3& eyes,
+                                 const std::vector<sim::V3>& cars, const CellChoice& choice = {});
+
+} // namespace openac::stream

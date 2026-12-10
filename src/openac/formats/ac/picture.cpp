@@ -13,6 +13,8 @@
 #define STBI_ONLY_TGA
 #define STBI_ONLY_BMP
 #include "stb_image.h"
+#define BCDEC_IMPLEMENTATION
+#include "bcdec.h" // (third_party/bcdec: BC7)
 
 namespace openac::ac {
 
@@ -56,10 +58,10 @@ void lane_block(const u8* b, u8 out[16]) {
     for (int i = 0; i < 16; ++i) out[i] = u8(pal[bits >> (3 * i) & 7]);
 }
 
-enum class Dxt { One, Three, Five, Bc4, Bc5 };
+enum class Dxt { One, Three, Five, Bc4, Bc5, Bc7 };
 
 Picture decode_blocks(ByteSpan d, size_t o, u32 w, u32 h, Dxt kind) {
-    const size_t block = kind == Dxt::One || kind == Dxt::Bc4 ? 8 : 16;
+    const size_t block = kind == Dxt::One || kind == Dxt::Bc4 ? 8 : 16; // (BC7's 16 too)
     const u32 bw = (w + 3) / 4, bh = (h + 3) / 4;
     if (o + size_t(bw) * bh * block > d.size()) throw FormatError("dds: cut short");
     Picture p;
@@ -94,6 +96,7 @@ Picture decode_blocks(ByteSpan d, size_t o, u32 w, u32 h, Dxt kind) {
                 for (int i = 0; i < 16; ++i) px[i] = pack(r[i], g[i], 255, 255); // a normal map's x and y
                 break;
             }
+            case Dxt::Bc7: bcdec_bc7(b, px, 16); break; // (its texels' bytes red, green, blue, alpha: as pack's)
             }
             for (int i = 0; i < 16; ++i) {
                 const u32 x = bx * 4 + i % 4, y = by * 4 + i / 4;
@@ -137,6 +140,7 @@ Picture decode_dds(ByteSpan d) {
             if (format >= 76 && format <= 78) return decode_blocks(d, 148, w, h, Dxt::Five);
             if (format >= 79 && format <= 81) return decode_blocks(d, 148, w, h, Dxt::Bc4);
             if (format >= 82 && format <= 84) return decode_blocks(d, 148, w, h, Dxt::Bc5);
+            if (format >= 97 && format <= 99) return decode_blocks(d, 148, w, h, Dxt::Bc7);
             throw FormatError("dds: DXGI format " + std::to_string(format) + " is not read");
         }
         throw FormatError("dds: format " + f + " is not read");

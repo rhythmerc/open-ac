@@ -272,6 +272,9 @@ public:
     SDL_GPUTexture* motion_texture() const { return edge_motion_; }
     // The track's cascades drawn again at the next draw_shadows (its items changed).
     void invalidate_shadows() { for (bool& d : shadow_frame_.drawn) d = false; }
+    // The track's items changed within this box (a streamed track's cells came or went): the cascades that may reach it
+    // are drawn again.
+    void world_changed(const gr::Vec3& lo, const gr::Vec3& hi);
     // The sky's clouds from now on (none: a clear sky), drawn once into the cloud map (a cube around the eyes: the
     // pictures' shade over each other, each times its alpha, and how much of the sky they hide) and lit as the sky is
     // drawn (Lighting::Sky). Outside any pass; it submits its own work.
@@ -287,7 +290,13 @@ private:
         gr::Mat4 world;
         float distance;
         int index; // the mesh's in its model (Item::surfaces)
+        unsigned long long order = 0; // where distances tie: MeshSurface::order, else the item's place and then the mesh's
+        bool operator<(const Queued& o) const { return distance != o.distance ? distance < o.distance : order < o.order; }
     };
+    // Queued::order for a mesh of the item at `place` in the items.
+    static unsigned long long order_of(const MeshSurface* s, size_t place, int index) {
+        return s && s->order ? s->order : ((unsigned long long)(place + 1) << 32) | unsigned(index);
+    }
     // Into the reflection map or the mirrors' picture: no reflections (nor mirrors) of its own.
     void draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Queued& q, Kind kind, const Views& views,
                    const Lighting& light, Stats* stats, Into into = Eyes);
@@ -346,6 +355,7 @@ private:
         long long cell[3][3] = {};
         int next = 0;         // the cascade first in turn to be drawn again
         gr::Vec3 sun;
+        gr::Vec3 eye;         // where the eyes were at the last draw
     } shadow_frame_;
     SDL_GPUGraphicsPipeline* opaque_ = nullptr;  // depth written, nothing discarded
     SDL_GPUGraphicsPipeline* cutout_ = nullptr;  // depth written; alpha test by the uniforms
