@@ -80,6 +80,7 @@ struct DriveOptions {
     std::vector<OtherCar> opponents;
     OtherCarsOptions other_cars;
     unsigned race_seed = 0; // who drives the other cars (sim::Field::reset); 0: anyone
+    double grid_wait = 2;   // s from the start to the first light (race::Options::before)
     int heard = 4;          // the other cars heard at once, the nearest (within 150 m); 0: none
     int field_threads = -1; // that move the other cars, beside the one that draws; -1: chosen from the processor
     int max_picture = 4096; // pictures larger than this are halved until they fit
@@ -152,7 +153,7 @@ public:
         if (others_) others_->look_from(eyes, items_);
     }
     const std::vector<render::ForwardRenderer::Item>& items() const { return items_; }
-    const render::Lighting& lighting() const { return light_; }
+    const render::Lighting& lighting() const { return fade_ > 0 ? faded_ : light_; }
     const render::Clouds& clouds() const { return clouds_; } // the weather's (none without one)
     bool has_car() const { return car_ != nullptr; }
     sim::CarSim* physics() { return sim_.get(); }
@@ -177,10 +178,15 @@ public:
     // The lap's timing over the layout's timing lines (hud::LapTimer); null on a layout without them.
     const hud::LapState* lap() const { return timer_ ? &timer_->state() : nullptr; }
     const hud::LapTimer* timer() const { return timer_.get(); }
-    // A race (DriveOptions::race_laps): its results as they stand; due to be shown 8 s after the player finished.
+    // A race (DriveOptions::race_laps): its results as they stand. Past the flag the player drives on; kFadeAfter s
+    // later the view fades to black over kFadeTime (race_fade, 0..1, done in lighting() and the sound), and the race
+    // is over: the drive is left for its results (race_final, the others still racing finished at their pace).
+    static constexpr double kFadeAfter = 5, kFadeTime = 1;
     bool racing() const { return race_ != nullptr; }
-    bool race_results_due() const;
+    float race_fade() const;
+    bool race_over() const;
     race::Result race_result() const;
+    race::Result race_final() const;
     // The car on its place and a new session's laps (hud::LapTimer::new_session).
     void new_session();
     const hud::SessionValues& session() const { return session_; }
@@ -240,7 +246,9 @@ private:
     int race_place_ = 0, race_change_ = 0; // the player's place, and places gained lately
     double race_change_until_ = 0;        // s of race time until the change is forgotten
     int race_beside_ = 0;                 // a car beside the player: -1 its left, 1 its right
-    bool cool_down_ = false;              // the player finished: driver_ drives them round slowly
+    float fade_ = 0;                      // race_fade() as it was last applied
+    bool race_told_ = false;              // the player's finish logged
+    render::Lighting faded_;              // light_ going to black by fade_
     void step_race(double seconds);
     bool held() const;                    // all stand on their brakes: before the start
     std::unique_ptr<sim::Field> field_;  // the other cars moving; null: they stand

@@ -89,6 +89,11 @@ size_t Mixer::voices() const {
     return voices_.size();
 }
 
+void Mixer::set_level(float level) {
+    std::lock_guard<std::mutex> g(lock_);
+    level_ = std::clamp(level, 0.0f, 1.0f);
+}
+
 void Mixer::mix(float* out, size_t frames) {
     std::fill(out, out + 2 * frames, 0.0f);
     std::lock_guard<std::mutex> g(lock_);
@@ -140,11 +145,14 @@ void Mixer::mix(float* out, size_t frames) {
     }
     // Stopped voices are gone once their gain has reached nothing.
     std::erase_if(voices_, [](const Voice& v) { return v.stopping && ((v.at_left == 0 && v.at_right == 0) || v.env <= 0); });
-    // A soft knee at 0.9: what is under it unchanged, peaks above rounded off toward full scale (never past it).
+    // A soft knee at 0.9: what is under it unchanged, peaks above rounded off toward full scale (never past it). The
+    // whole at its level first.
     for (size_t i = 0; i < 2 * frames; ++i) {
+        if (level_ != 1 || at_level_ != 1) out[i] *= at_level_ + (level_ - at_level_) * float(i / 2) / n;
         const float x = out[i], a = std::fabs(x);
         if (a > 0.9f) out[i] = std::copysign(0.9f + 0.1f * std::tanh((a - 0.9f) / 0.1f), x);
     }
+    at_level_ = level_;
 }
 
 struct AudioOutput::Impl {

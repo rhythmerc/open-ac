@@ -44,6 +44,9 @@ public:
     bool playing(int voice) const;
     size_t voices() const;
 
+    // The whole mix's level, 0..1 (to it over the next block): a fade.
+    void set_level(float level);
+
     // The next `frames` of the mix, interleaved stereo, -1..1 (peaks over 0.9 rounded off).
     void mix(float* out, size_t frames);
 
@@ -64,6 +67,7 @@ private:
     mutable std::mutex lock_;
     std::vector<Voice> voices_;
     int next_ = 1;
+    float level_ = 1, at_level_ = 1;
 };
 
 // The system's playback device fed by a mixer, from SDL's audio thread. Null when there is no device.

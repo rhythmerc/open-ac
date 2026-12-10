@@ -28,6 +28,7 @@ struct SceneOptions {
     OtherCarsOptions other_cars;
     int field_threads = -1; // DriveOptions::field_threads
     unsigned race_seed = 0; // DriveOptions::race_seed
+    double grid_wait = 2;   // DriveOptions::grid_wait
     int heard = 4;          // DriveOptions::heard
     float glide = 0; // DriveOptions::glide
     float follow = 0; // DriveOptions::follow

@@ -53,13 +53,17 @@ Restart starts a new session from the car's place; Exit goes back to the launche
 
 ### A race's
 
-They open by themselves 8 s after the player crosses the line, over the drive, which goes on: the AI drives the player's car
-round slowly, and the table fills in as the others finish ("3 cars are still on their last lap"). On the left the player's
+Past the flag the player drives on for 5 s, then the view, the HUD and the sound fade to black over a second and the
+drive ends. A drive the launcher started (on the Quest: the immersive view) leaves its results in the player's folder
+(`race-results.json`, src/app/launched.h) and goes back to the launcher, which shows them on its panel or window. The
+others still racing then are finished at their pace (docs/RACE.md "The race"). A drive started straight from the command
+line shows them on black instead. On the left the player's
 place of how many, their time after the winner (the winner: how far ahead of the second), the places gained or lost from the
 grid, and their best lap, marked when it was the race's fastest. On the right every car: its place, name, the winner's race
 time and the others' gaps to the winner (or laps down, or Last lap), its best lap (the fastest in blue), and the places it
 gained (blue, a caret up) or lost (amber, down) from the grid. The player's row is lighter, with the map's blue dot. Past 12
-cars the list scrolls (the right stick). Restart starts the race again from the grid; Exit goes to the launcher.
+cars the list scrolls (the right stick). Continue (the main button, focused) goes on: to the launcher's screens, or out of a drive without one; Retry starts the
+same race again from the grid. The panel takes the pointer as a mouse or a finger.
 
 ## For a look at it
 

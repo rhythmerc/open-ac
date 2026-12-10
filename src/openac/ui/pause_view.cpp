@@ -416,7 +416,7 @@ void PauseView::race(const openac::race::Result& result) {
 void PauseView::show(Screen screen, const std::string& tab) {
     if (!tab.empty()) s_->v_tab = tab;
     s_->set_screen(screen);
-    if (screen == Screen::Results) s_->focus("restart");
+    if (screen == Screen::Results) s_->focus(s_->race ? "continue" : "restart");
 }
 
 PauseView::Screen PauseView::screen() const { return s_->screen; }
@@ -455,6 +455,17 @@ void PauseView::event(const SDL_Event& e, float scale) {
             return;
         default: return;
         }
+    }
+    // A finger (the Quest's panel, a touchscreen) points and presses as the mouse does.
+    if (e.type == SDL_EVENT_FINGER_DOWN || e.type == SDL_EVENT_FINGER_MOTION || e.type == SDL_EVENT_FINGER_UP) {
+        Rml::Context* c = s.surface->context();
+        const Rml::Vector2i size = c->GetDimensions();
+        c->ProcessMouseMove(int(e.tfinger.x * float(size.x)), int(e.tfinger.y * float(size.y)), 0);
+        if (e.type == SDL_EVENT_FINGER_DOWN) c->ProcessMouseButtonDown(0, 0);
+        if (e.type == SDL_EVENT_FINGER_UP) c->ProcessMouseButtonUp(0, 0);
+        s.changed = true;
+        s.tell();
+        return;
     }
     if (window_input(*s.surface->context(), e, scale * kOver)) s.changed = true, s.pointed |= e.type == SDL_EVENT_MOUSE_MOTION;
     s.tell();

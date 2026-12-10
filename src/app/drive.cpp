@@ -464,6 +464,7 @@ void Drive::update_sound(const sound::Listener& listener, bool inside, double gi
     const auto now = std::chrono::steady_clock::now();
     const double dt = given_dt >= 0 ? given_dt : sound_clock_set_ ? std::chrono::duration<double>(now - sound_clock_).count() : 0.0;
     sound_clock_ = now, sound_clock_set_ = true;
+    if (mixer_) mixer_->set_level(1 - fade_); // (a race's end fades it with the picture)
     auto v = [](const sim::V3& p) { return gr::Vec3{float(p.x), float(p.y), float(p.z)}; };
     sound::CarSoundState st = sound_state(*sim_, throttle_, brake_, gr::normalize(car_at_.transform_point({0, 0, 1}) - car_at_.transform_point({0, 0, 0})),
                                           ground_.get());
@@ -832,7 +833,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& opt) {
                 d->field_cars_.push_back(i);
             }
         if (opt.race_laps > 0) {
-            d->race_ = std::make_unique<race::Race>(race::Options{opt.race_laps, d->field_->size() + 1, d->racing_line_->length(), 2});
+            d->race_ = std::make_unique<race::Race>(race::Options{opt.race_laps, d->field_->size() + 1, d->racing_line_->length(), opt.grid_wait});
             d->race_start_ = race::start_along(*d->racing_line_, places);
             d->race_names_.push_back(d->session_.car);
             for (const size_t i : d->field_cars_) {
@@ -937,7 +938,7 @@ void Drive::reset() {
     ++resets_;
     sim_time_ = 0, steer_input_ = 0, max_rpm_ = 0, held_ = false;
     pad_steering_.reset();
-    if (cool_down_) driver_.reset(), cool_down_ = false; // the player drives again
+    fade_ = 0, race_told_ = false;
     if (sim_ && ground_) {
         const gr::Vec3 p = start_pos_;
         const auto hit = ground_->cast({p.x, p.y + 3, p.z}, {0, -1, 0}, 10);
@@ -955,11 +956,21 @@ void Drive::reset() {
     place_parts();
 }
 
-bool Drive::race_results_due() const {
-    return race_ && race_->car(0).finished && race_->time() - race_->car(0).finish >= 8;
+float Drive::race_fade() const {
+    if (!race_ || !race_->car(0).finished) return 0;
+    return float(std::clamp((race_->time() - race_->car(0).finish - kFadeAfter) / kFadeTime, 0.0, 1.0));
 }
 
+bool Drive::race_over() const { return race_ && race_->car(0).finished && race_->time() - race_->car(0).finish >= kFadeAfter + kFadeTime; }
+
 race::Result Drive::race_result() const { return race_ ? race_->result(race_names_, 0) : race::Result{}; }
+
+race::Result Drive::race_final() const {
+    if (!race_) return {};
+    race::Race done = *race_;
+    done.finish_rest();
+    return done.result(race_names_, 0);
+}
 
 void Drive::new_session() {
     reset();
@@ -1072,15 +1083,22 @@ void Drive::step_race(double seconds) {
     race_along_ = along;
     race_->step(seconds, along);
     if (race_->started() && !race_went_) field_->go(), race_went_ = true;
-    // Past the flag the car is driven round slowly for the player, among the others still finishing.
-    if (race_->car(0).finished && !driver_) {
-        limits_ = std::make_unique<sim::CarLimits>(sim_->spec());
-        sim::PaceOptions easy;
-        easy.corners = 0.7, easy.brakes = 0.7;
-        pace_ = sim::make_pace(*limits_, *racing_line_, easy);
-        driver_ = std::make_unique<sim::Driver>(*racing_line_, *limits_, pace_);
-        driver_->placed(*sim_);
-        cool_down_ = true;
+    // Past the flag the player drives on a while, then all fades to black: the light and the sky going to none, and a
+    // black fog closing in from the distance.
+    if (race_->car(0).finished && !race_told_)
+        race_told_ = true, std::printf("race: the player finished P%d, %.3f s from the start, %.1f s of the drive\n", race_->car(0).position,
+                                       race_->car(0).finish, sim_->state().time);
+    fade_ = race_fade();
+    if (fade_ > 0) {
+        const float keep = 1 - fade_;
+        faded_ = light_;
+        faded_.sun_strength *= keep, faded_.highlight *= keep, faded_.ambient = faded_.ambient * keep;
+        const float far = light_.fog_blend > 0 ? std::max(light_.fog_distance, 1.0f) : 20000.0f;
+        faded_.fog = light_.fog * keep, faded_.fog_blend = light_.fog_blend + (1 - light_.fog_blend) * fade_;
+        faded_.fog_distance = std::pow(far, keep);
+        render::Lighting::Sky& sky = faded_.sky;
+        sky.horizon = sky.horizon * keep, sky.overhead = sky.overhead * keep, sky.sun = sky.sun * keep, sky.ambient = sky.ambient * keep;
+        sky.cloud_color *= keep, sky.fog += (1 - sky.fog) * fade_;
     }
     // Places gained or lost, shown a while.
     const int place = race_->car(0).position;

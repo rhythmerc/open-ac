@@ -106,8 +106,10 @@
 <div id="results" class="sheet" data-if="screen == 'results'">
 	<header>
 		<div class="grow"><h1>Results</h1><p class="where">{{race ? r_where : where}}</p></div>
-		<button id="exit" class="pill" data-event-click="exit">Exit</button>
-		<button id="restart" class="pill main" data-event-click="restart">Restart</button>
+		<button id="exit" class="pill" data-if="!race" data-event-click="exit">Exit</button>
+		<button id="restart" class="pill main" data-if="!race" data-event-click="restart">Restart</button>
+		<button id="retry" class="pill" data-if="race" data-event-click="restart">Retry</button>
+		<button id="continue" class="pill main" data-if="race" data-event-click="exit">Continue</button>
 	</header>
 	<div class="race" data-if="race">
 		<section class="card mine">

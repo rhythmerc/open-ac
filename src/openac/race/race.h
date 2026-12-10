@@ -26,6 +26,7 @@ struct Placing {
     std::string car;
     int position = 0, grid = 0;
     bool finished = false, me = false;
+    bool estimated = false; // finished by Race::finish_rest: its time from its pace, not run
     double time = 0;   // s: the winner's race; another's after the winner (0 when laps down or still racing)
     int laps_down = 0; // laps behind the winner
     double best = 0;   // its best lap (0: none)
@@ -43,6 +44,7 @@ struct Car {
     int position = 1;        // 1: in the lead
     int grid = 0;            // its place as the lights went out (0 before)
     bool finished = false;
+    bool estimated = false;  // finished by finish_rest
     double finish = 0;       // s from the start, once finished
     double best = 0, last = 0; // s: its best and last full laps (0: none yet)
 };
@@ -65,6 +67,11 @@ public:
     size_t size() const { return cars_.size(); }
     const std::vector<size_t>& order() const { return order_; } // the cars by position
     bool won() const { return winner_ >= 0; }
+
+    // Once the race is won, each car still racing finished as if it went on at its pace (over the last lap's length
+    // of road) to the line it next crosses: the results when the player leaves before the others are in. A car that has
+    // not moved stays unfinished.
+    void finish_rest();
 
     // The results as they stand, the cars named by `names` (each car's) and `me` the player's.
     Result result(const std::vector<std::string>& names, size_t me) const;

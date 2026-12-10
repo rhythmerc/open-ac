@@ -183,6 +183,8 @@ line they drive, from the start line: the layout's timing line 0 found on that l
 - **Places**: by distance covered; a car that finished, by the line it finished on, then by who crossed first.
 - **The flag**: the first to cover the laps wins; then each car finishes as it next crosses the line, so a lapped car ends a
   lap down.
+- **Left before the others are in**: when the drive ends, each car still racing is finished as if it went on at its pace
+  over the last lap's length of road, at the line it next crosses (`Race::finish_rest`). The player's place stands.
 - **Gaps**: each car's time is kept every 10 m from a lap before the line; a car's interval is how long ago the car ahead
   was where it is now; between two that finished, their times; a lap or more behind, laps.
 - **In the HUD**: the API's `race` namespace (docs/HUD.md); a car beside the player is one whose side is 1 to 4 m from
@@ -223,8 +225,9 @@ line they drive, from the start line: the layout's timing line 0 found on that l
 - ✅ Lights and a held grid; each car's laps, place and gap; the flag for everyone once the leader is done ("The race").
 - ✅ The HUD: the API's `race` (1.1, which only adds); position and laps, the lights and FINISHED, the standings, every car
   on the map, a bracket for a car alongside (docs/HUD.md "The essentials"). Restart puts the whole grid back.
-- ✅ The results by place, over the drive as the field finishes (docs/PAUSE.md "A race's"); the player's car is driven
-  round slowly once past the flag. In a race the pause screen's End session is Exit.
+- ✅ The results by place (docs/PAUSE.md "A race's"). Past the flag the player keeps driving for 5 s; then the view and
+  the sound fade to black over 1 s and the drive is left for the results in the launcher (on the Quest its panel, out of
+  the immersive view): nobody is driven round in a headset. In a race the pause screen's End session is Exit.
 
 **6. Heard and seen.**
 - ✅ The nearest four cars' engines, shifts, backfires and skids from their own banks, by distance and with the Doppler

@@ -246,7 +246,7 @@ struct DriveScene : HeadsetScene {
     std::unique_ptr<ui::HudHost> debug_host; // the debug HUD: openac.debug's numbers on the panel
     bool debug_tried = false;
     bool menu_open = false, debug_open = false; // paused; and by the debug panel, not the pause screen
-    bool live = false;     // the menu is a race's results over the drive, which goes on
+    bool ended = false;    // the menu is a race's results over black, the drive stopped (with no launcher to go to)
     int results_for = -1;  // the drive's resets() when they were shown (once a race)
     bool again = false, leaving = false;
     std::string status;
@@ -310,11 +310,20 @@ struct DriveScene : HeadsetScene {
     }
     double field_told = 0; // s since the other cars' times were logged
     void update(double dt, const gt3r::xr::Session& session) override {
+        // A race over (the player past the flag a while, the view faded): its results in the launcher's panel, out of
+        // the headset's world; without a launcher, on the panel over black.
+        if (!menu_open && !loading() && drive->race_over() && results_for != drive->resets()) {
+            results_for = drive->resets();
+            if (launched()) {
+                if (!keep_race_results({drive->session().car, drive->session().track, drive->race_final()}))
+                    SDL_Log("headset: the race's results cannot be kept for the launcher");
+                leave_drive();
+                return;
+            }
+            menu_open = pause_new = ended = true, debug_open = false;
+        }
         // Paused while the panel shows or a drive is read.
-        if ((!menu_open || live) && !loading()) {
-            // A race's results once the player is past the flag, over the drive.
-            if (!menu_open && drive->race_results_due() && results_for != drive->resets())
-                menu_open = pause_new = live = true, debug_open = false, results_for = drive->resets();
+        if (!menu_open && !loading()) {
             sim::Controls c = input.controls(dt, true);
             c.throttle = std::max(c.throttle, opt.throttle);
             if (opt.steer != 0) c.steer = opt.steer;
@@ -337,7 +346,7 @@ struct DriveScene : HeadsetScene {
         drive->look_from(at);
         if (!opt.sound) return;
         if (!sound_started) sound_started = true, drive->start_sound();
-        drive->pause_sound((menu_open && !live) || loading());
+        drive->pause_sound(menu_open || loading());
         drive->update_sound({at, gr::normalize(right)}, true);
     }
     // The right controller's beam while the panel shows, over it (a layer of its own): to where it meets the panel, with a
@@ -363,11 +372,12 @@ struct DriveScene : HeadsetScene {
         session.show_pointer(aim.pos, to, on, {0.93f, 0.95f, 0.98f});
     }
     bool sound_started = false;
-    const std::vector<render::ForwardRenderer::Item>& items() const override { return drive->items(); }
+    const std::vector<render::ForwardRenderer::Item>& items() const override { return ended ? nothing : drive->items(); }
+    const std::vector<render::ForwardRenderer::Item> nothing; // (a race's end: black)
     const render::Lighting& lighting() const override { return drive->lighting(); }
     const render::Clouds* clouds() const override { return &drive->clouds(); }
     std::optional<render::Mirror> mirror() const override {
-        if (!chosen.mirrors || !drive->has_car()) return std::nullopt;
+        if (!chosen.mirrors || !drive->has_car() || ended) return std::nullopt;
         render::Mirror m = drive->mirror();
         m.perspective = chosen.mirror_perspective, m.stereo = chosen.mirror_stereo, m.samples = chosen.mirror_msaa;
         return m;
@@ -409,7 +419,7 @@ struct DriveScene : HeadsetScene {
     bool leave() const override { return leaving; }
     void open_pause() { menu_open = pause_new = true, debug_open = false; }
     void close_menu() {
-        menu_open = debug_open = live = false;
+        menu_open = debug_open = ended = false;
         if (opt.remember) opt.remember(current, chosen);
     }
 
@@ -455,7 +465,7 @@ struct DriveScene : HeadsetScene {
             pause_new = false;
             shown = player_settings(chosen);
             pause->open(drive->timer(), shown);
-            if (live) pause->race(drive->race_result()), pause->show(ui::PauseView::Screen::Results);
+            if (ended) pause->race(drive->race_final()), pause->show(ui::PauseView::Screen::Results);
             if (!opt.pause.empty() && !pause_checked) {
                 pause_checked = true;
                 if (opt.pause == "results") pause->show(ui::PauseView::Screen::Results);
@@ -463,7 +473,6 @@ struct DriveScene : HeadsetScene {
                 else if (opt.pause != "session") pause->show(ui::PauseView::Screen::Settings, opt.pause);
             }
         }
-        if (live) pause->race(drive->race_result()); // (as the others finish)
         float u = 0, v = 0;
         bool pressed = false;
         const bool on = session.pointer(u, v, pressed);
@@ -572,6 +581,15 @@ struct DriveScene : HeadsetScene {
                 }
             }
             if (debug_host) debug_host->update(values), debug_host->render(w, h);
+        }
+        // A race's end fading out: the panel's colour and alpha both by what is left (a layer seen through).
+        if (const float fade = drive->race_fade(); fade > 0 && (chosen.hud || chosen.debug_hud)) {
+            static const SDL_BlendMode scale = SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BLENDOPERATION_ADD,
+                                                                          SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BLENDOPERATION_ADD);
+            if (!SDL_SetRenderDrawBlendMode(r, scale)) return fade < 0.5f && (chosen.hud || chosen.debug_hud); // (gone halfway)
+            SDL_SetRenderDrawColor(r, 0, 0, 0, Uint8(std::lround(255 * fade)));
+            SDL_RenderFillRect(r, nullptr);
+            SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
         }
         if (!menu_open) return chosen.hud || chosen.debug_hud;
         if (!menu) menu = std::make_unique<HeadsetMenu>(r, current);

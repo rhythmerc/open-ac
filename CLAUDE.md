@@ -32,7 +32,7 @@
   build the same drive runs with `--track <track> --car <car> --xr`.
 - **Shaders**: GLSL in `src/openac/render/shaders`, compiled into committed headers by its `compile_shaders.py`.
 - **Launcher** (docs/LAUNCHER.md): `open-ac` alone; `--track`/`--car` (and `tools/quest.sh run`) skip it. A picture:
-  `xvfb-run -a build-xr/open-ac --launcher --shot out.png --screen car|track|mode|folder|starting|reading|empty|game-files [--panel] [--no-base-files]`.
+  `xvfb-run -a build-xr/open-ac --launcher --shot out.png --screen car|track|mode|folder|starting|reading|empty|game-files|results [--panel] [--no-base-files]`.
 - **Headset transfer** (docs/HEADSET_TRANSFER.md): the PC launcher's Headset screen sends over MTP (KDE's kmtpd so
   far); its states as pictures: `--screen headset --headset <state>`; `open-ac --headset-files` tries the real one.
 - **Races** (docs/RACE.md): `--race <laps>` and an `--opponent <car folder>[/skins/<skin>]` a car; they race from the lights to the flag, counted by `src/openac/race` (`--race-seed <n>`: the same drivers again). The AI driver without a

@@ -56,10 +56,10 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
 - `open-ac [arguments]` with nothing to open is the launcher, and gives the arguments to every drive it starts:
   `open-ac --xr` drives in a headset.
 - A picture of a screen, for a check: `xvfb-run -a build-xr/open-ac --launcher --shot out.png --screen track`
-  (`car`, `track`, `mode`, `folder`, `starting`, `reading`, `empty`, `game-files`, `headset`; `--panel` as the Quest
-  has it; `--no-base-files` as a headset without the base files has it; `--headset <state>`, a PC's headset on the
-  cable made up (HEADSET_TRANSFER.md "In the code"); `--size 1280x800`; `--click x,y` clicks there first, to open a
-  drop-down; several in turn).
+  (`car`, `track`, `mode`, `folder`, `starting`, `reading`, `empty`, `game-files`, `headset`; `results`: a race's, as a
+  drive left them in the player's folder; `--panel` as the Quest has it; `--no-base-files` as a headset without the
+  base files has it; `--headset <state>`, a PC's headset on the cable made up (HEADSET_TRANSFER.md "In the code");
+  `--size 1280x800`; `--click x,y` clicks there first, to open a drop-down; several in turn).
 
 ## How it is made
 

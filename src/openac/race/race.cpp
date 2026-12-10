@@ -104,6 +104,24 @@ void Race::reorder() {
     for (size_t p = 0; p < order_.size(); ++p) cars_[order_[p]].position = int(p) + 1;
 }
 
+void Race::finish_rest() {
+    if (winner_ < 0) return;
+    const double race_time = now_ - go_;
+    for (size_t i = 0; i < cars_.size(); ++i) {
+        Car& c = cars_[i];
+        if (c.finished) continue;
+        // Its pace over the last lap's length of road (a first lap from the grid is longer than a lap).
+        const double from = c.distance - opt_.length, then = at(i, from);
+        const double speed = then >= 0 && now_ - then > 1e-3 ? opt_.length / (now_ - then) : 0;
+        if (speed <= 0.1) continue;
+        const double line = (std::floor(c.distance / opt_.length) + 1) * opt_.length;
+        c.finish = race_time + (line - c.distance) / speed;
+        c.distance = line, c.finished = c.estimated = true;
+        c.lap = std::clamp(int(line / opt_.length), 1, opt_.laps);
+    }
+    reorder();
+}
+
 Result Race::result(const std::vector<std::string>& names, size_t me) const {
     Result r;
     r.laps = opt_.laps;
@@ -111,7 +129,7 @@ Result Race::result(const std::vector<std::string>& names, size_t me) const {
         const Car& c = cars_[i];
         Placing p;
         p.car = i < names.size() ? names[i] : "", p.me = i == me;
-        p.position = c.position, p.grid = c.grid, p.finished = c.finished, p.best = c.best;
+        p.position = c.position, p.grid = c.grid, p.finished = c.finished, p.estimated = c.estimated, p.best = c.best;
         if (winner_ >= 0) {
             const double behind = gap(i, size_t(winner_), p.laps_down);
             p.time = int(i) == winner_ ? c.finish : c.finished && p.laps_down == 0 ? behind : 0;

@@ -10,6 +10,7 @@
 #include "openac/formats/ac/track.h"
 #include "openac/transfer/headset_link.h"
 #include "openac/ui/launcher_view.h"
+#include "openac/ui/pause_view.h"
 #include "openac/ui/pictures.h"
 
 #include "base/file.h"
@@ -308,6 +309,18 @@ int write_shot(const LauncherOptions& o) {
         const std::string folder = game_folder(o, s);
         auto view = LauncherView::create(r, w * kOver, h * kOver, o.headset ? 1.25f * kOver : float(kOver), o.headset, {});
         if (!view) return 1;
+        // A race's results as a drive left them (race-results.json in the player's folder).
+        std::unique_ptr<ui::PauseView> results;
+        if (o.screen == "results") {
+            const std::optional<race::Kept> kept = take_race_results();
+            if (!kept) {
+                std::fprintf(stderr, "no race's results kept\n");
+                return 1;
+            }
+            results = ui::PauseView::create(r, {o.headset, false, kept->car, kept->track, true}, {});
+            if (!results) return 1;
+            results->open(nullptr, {}), results->race(kept->result), results->show(ui::PauseView::Screen::Results);
+        }
         view->set_base_files(!o.no_base_files);
         const launcher::Library library = library_in(folder);
         view->set_library(library, s), view->set_folder(folder, shown(folder));
@@ -330,8 +343,9 @@ int write_shot(const LauncherOptions& o) {
             SDL_SetRenderTarget(r, picture);
             SDL_SetRenderDrawColor(r, 10, 15, 24, 255);
             SDL_RenderClear(r);
-            view->render();
-            still = view->reading() ? 0 : still + 1;
+            if (results) results->render(w * kOver, h * kOver);
+            else view->render();
+            still = view->reading() && !results ? 0 : still + 1;
             SDL_Delay(5);
         }
         SDL_Surface* read = SDL_RenderReadPixels(r, nullptr);
@@ -456,6 +470,22 @@ int run_launcher(const LauncherOptions& o) {
 #endif
         };
         actions.cancel = [&] { drive.end(), view->leave_starting(); };
+        // A race's results, when its drive was left for them (launched.h): over the launcher until Restart (the same
+        // race again) or Exit.
+        std::unique_ptr<ui::PauseView> results;
+        bool results_done = false, results_again = false;
+        const auto show_results = [&] {
+            const std::optional<race::Kept> kept = take_race_results();
+            if (!kept) return;
+            ui::PauseView::Actions a;
+            a.restart = [&] { results_done = results_again = true; };
+            a.exit = [&] { results_done = true; };
+            results = ui::PauseView::create(r, {headset, false, kept->car, kept->track, true}, std::move(a));
+            if (!results) return;
+            results->open(nullptr, {});
+            results->race(kept->result);
+            results->show(ui::PauseView::Screen::Results);
+        };
         actions.choose_folder = [&] {
 #if defined(SDL_PLATFORM_ANDROID)
             pick_folder(session.folder);
@@ -528,6 +558,7 @@ int run_launcher(const LauncherOptions& o) {
                         view->set_notice(std::string(why->begin(), why->end()));
                         gt3r::host_remove(error_file());
                     }
+                    show_results();
                 }
             }
             if (!view) {
@@ -541,7 +572,13 @@ int run_launcher(const LauncherOptions& o) {
                 if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) quit = true;
                 if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE && view->screen() == LauncherView::Screen::Starting) actions.cancel();
                 if ((e.type == SDL_EVENT_WINDOW_EXPOSED || e.type == SDL_EVENT_RENDER_TARGETS_RESET)) idle = 0;
-                view->event(e, SDL_GetWindowPixelDensity(window) * kOver);
+                if (results) results->event(e, SDL_GetWindowPixelDensity(window));
+                else view->event(e, SDL_GetWindowPixelDensity(window) * kOver);
+            }
+            if (results_done) {
+                results.reset(), results_done = false, idle = 0;
+                if (std::exchange(results_again, false)) actions.drive();
+                if (left) break;
             }
             {
                 std::lock_guard lock(folder_answer().m);
@@ -609,6 +646,7 @@ int run_launcher(const LauncherOptions& o) {
                 }
                 if (!on) {
                     view->leave_starting();
+                    show_results();
                     if (stage == "ready") show(true);
                     if (code != 0) view->set_notice((stage == "ready" ? "The drive stopped: " : "The drive did not start: ") + drive.last_line());
                 } else if (stage != "ready") {
@@ -624,8 +662,16 @@ int run_launcher(const LauncherOptions& o) {
                 view->set_headset(link->snapshot(), !install.empty());
                 idle = 0;
             }
-            if (view->update()) idle = 0;
+            if (view->update() || results) idle = 0;
             if (idle++ > 2 || (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN)) continue;
+            if (results) {
+                SDL_SetRenderTarget(r, nullptr);
+                SDL_SetRenderDrawColor(r, 10, 15, 24, 255);
+                SDL_RenderClear(r);
+                results->render(w, h);
+                SDL_RenderPresent(r);
+                continue;
+            }
             SDL_SetRenderTarget(r, frame);
             SDL_SetRenderDrawColor(r, 10, 15, 24, 255);
             SDL_RenderClear(r);
@@ -639,7 +685,7 @@ int run_launcher(const LauncherOptions& o) {
             s.folder = session.folder;
             save_session(s);
         }
-        view.reset();
+        results.reset(), view.reset();
         if (frame) SDL_DestroyTexture(frame);
     }
     ui::pictures().stop();

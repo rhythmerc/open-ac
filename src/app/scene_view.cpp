@@ -196,7 +196,7 @@ int run_scene(const SceneOptions& options) {
     dopt.cloud_seed = opt.cloud_seed;
     dopt.linear_lighting = opt.linear_lighting;
     dopt.laps = opt.laps;
-    dopt.race_laps = opt.race_laps, dopt.opponents = opt.opponents, dopt.other_cars = opt.other_cars, dopt.field_threads = opt.field_threads, dopt.race_seed = opt.race_seed, dopt.heard = opt.heard;
+    dopt.race_laps = opt.race_laps, dopt.opponents = opt.opponents, dopt.other_cars = opt.other_cars, dopt.field_threads = opt.field_threads, dopt.race_seed = opt.race_seed, dopt.grid_wait = opt.grid_wait, dopt.heard = opt.heard;
     tell_launcher("reading");
     std::unique_ptr<Drive> drive = Drive::load(dopt);
     if (!drive) return 1;
@@ -467,15 +467,15 @@ int run_scene(const SceneOptions& options) {
         // The pause screen (docs/PAUSE.md), made when it first shows. What it asks for is done between frames.
         std::unique_ptr<ui::PauseView> pause;
         bool paused = false, quit = false, resample = false;
-        bool live = false;     // a race's results over the drive, which goes on
+        bool ended = false;    // a race's results over black, the drive stopped (with no launcher to go to)
         int results_for = -1;  // the drive's resets() when they were shown (once a race)
         const auto keep_settings = [&] {
             if (opt.settings.empty()) return;
             gt3r::host_make_dir(user_data_folder());
             if (!launcher::write_settings(opt.settings, player_settings(opt))) std::fprintf(stderr, "%s cannot be written\n", opt.settings.c_str());
         };
-        const auto resume = [&] { paused = live = false, drive->pause_sound(false); };
-        const auto open_pause = [&](bool over_drive = false) {
+        const auto resume = [&] { paused = ended = false, drive->pause_sound(false); };
+        const auto open_pause = [&](bool over = false) { // over: a race's results
             if (!pause) {
                 ui::PauseView::Actions a;
                 a.resume = resume;
@@ -497,20 +497,15 @@ int run_scene(const SceneOptions& options) {
             }
             looking = false;
             pause->open(drive->timer(), player_settings(opt));
-            if (over_drive) {
-                live = true, results_for = drive->resets();
-                pause->race(drive->race_result());
-                pause->show(ui::PauseView::Screen::Results);
-            } else {
-                paused = true, live = false;
-                drive->pause_sound(true);
-            }
+            paused = true, ended = over;
+            drive->pause_sound(true);
+            if (over) pause->race(drive->race_final()), pause->show(ui::PauseView::Screen::Results);
         };
         for (int frame = 0; status == 0; ++frame) {
             for (SDL_Event e; SDL_PollEvent(&e);) {
                 const bool start = e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_START;
                 if (e.type == SDL_EVENT_QUIT) quit = true;
-                else if ((paused || live) && e.type != SDL_EVENT_GAMEPAD_ADDED && e.type != SDL_EVENT_GAMEPAD_REMOVED) {
+                else if (paused && e.type != SDL_EVENT_GAMEPAD_ADDED && e.type != SDL_EVENT_GAMEPAD_REMOVED) {
                     int ww = 0, pw = 0;
                     SDL_GetWindowSize(window, &ww, nullptr), SDL_GetCurrentRenderOutputSize(r, &pw, nullptr);
                     if (start && pause->screen() != ui::PauseView::Screen::Results) resume();
@@ -564,10 +559,16 @@ int run_scene(const SceneOptions& options) {
                 if (pause && opt.pause == "results") pause->show(ui::PauseView::Screen::Results);
                 else if (pause && opt.pause != "session") pause->show(ui::PauseView::Screen::Settings, opt.pause);
             }
-            // A race's results once the player is past the flag, over the drive; filled in as the others finish.
-            if (physics && !paused && drive->race_results_due()) {
-                if (!live && results_for != drive->resets()) open_pause(true);
-                else if (live && pause) pause->race(drive->race_result());
+            // A race over (the player past the flag a while, the view faded): its results in the launcher's window, the
+            // drive left; without a launcher, over black.
+            if (physics && !paused && drive->race_over() && results_for != drive->resets()) {
+                results_for = drive->resets();
+                if (launched()) {
+                    if (!keep_race_results({drive->session().car, drive->session().track, drive->race_final()}))
+                        std::fprintf(stderr, "the race's results cannot be kept for the launcher\n");
+                    break;
+                }
+                open_pause(true);
             }
             if (physics && !paused) {
                 sim::Controls c = held(input.controls(dt, camera != Free));
@@ -722,7 +723,11 @@ int run_scene(const SceneOptions& options) {
 
             SDL_SetRenderTarget(r, nullptr);
             SDL_RenderTexture(r, frame_tex, nullptr, nullptr);
-            if (paused || live) {
+            if (ended) { // (black under them)
+                SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+                SDL_RenderClear(r);
+            }
+            if (paused) {
                 pause->render(out_w, out_h);
             } else if (opt.hud) {
                 int ow = 0, oh = 0;
@@ -731,6 +736,12 @@ int run_scene(const SceneOptions& options) {
                     hud_tried = true, hud = ui::HudHost::for_player(r, hud::Target::Desktop, user_data_folder() + "/hud",
                                                                     opt.hud_check ? "openac.check" : "openac.essentials");
                 if (hud) hud->update(drive->hud_values()), hud->render(ow, oh);
+            }
+            if (const float fade = drive->race_fade(); fade > 0 && !paused) { // a race's end, over all of it
+                SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColor(r, 0, 0, 0, Uint8(std::lround(255 * fade)));
+                SDL_RenderFillRect(r, nullptr);
+                SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
             }
             const bool swept = !sweep.empty() && frame % kSweepFrames == kSweepFrames - 1;
             if (sweep.empty() ? !opt.shot.empty() && frame >= opt.shot_frame : swept) {

@@ -1,5 +1,6 @@
 // The race's referee: lights, laps, places, gaps and the finish (src/openac/race).
 
+#include "openac/race/kept.h"
 #include "openac/race/race.h"
 #include "test_framework.h"
 
@@ -67,6 +68,30 @@ TEST(race_laps_places_and_finish) {
     CHECK(r.placings[1].me && std::fabs(r.placings[1].time - (310 / 9.0 - 30.5)) < 0.06);
     CHECK(r.placings[2].laps_down == 1 && r.placings[2].time == 0 && r.placings[2].finished);
     CHECK(std::fabs(r.placings[1].best - 100 / 9.0) < 0.06);
+}
+
+// Left once won: those still racing finished at their pace, at the line each crosses next.
+TEST(race_finished_for_those_left) {
+    Race race({3, 3, 100, 0});
+    std::vector<double> along{95, 90, 85};
+    const std::vector<double> speed{10, 9, 5};
+    while (!race.started()) run(race, along, speed, 100, 0.05);
+    run(race, along, speed, 100, 32);
+    CHECK(race.car(0).finished && !race.car(1).finished && !race.car(2).finished);
+    race.finish_rest();
+    const Car &b = race.car(1), &c = race.car(2);
+    CHECK(b.finished && b.estimated && c.finished && c.estimated && !race.car(0).estimated);
+    CHECK(std::fabs(b.finish - 310 / 9.0) < 0.1); // as if it had gone on
+    CHECK(std::fabs(c.finish - 215 / 5.0) < 0.1 && c.distance == 200);
+    CHECK(b.position == 2 && c.position == 3);
+    const Result r = race.result({"A", "B", "C"}, 0);
+    CHECK(r.placings[1].estimated && std::fabs(r.placings[1].time - (310 / 9.0 - 30.5)) < 0.1);
+    CHECK(r.placings[2].laps_down == 1 && r.placings[2].estimated);
+    // Kept for the launcher, and read back as it was.
+    const Kept kept{"Abarth 500", "Magione", r};
+    const auto back = read_kept(write_kept(kept));
+    CHECK(back && *back == kept);
+    CHECK(!read_kept("{}") && !read_kept("not json"));
 }
 
 TEST(race_gap_in_seconds_and_jumps) {

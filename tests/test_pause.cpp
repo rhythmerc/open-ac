@@ -71,6 +71,14 @@ struct Paused {
     void point(float x, float y) {
         for (const bool pressed : {false, true, false}) view->pointer(true, x / 1280, y / 720, pressed), settle();
     }
+    // A finger's press there (the Quest's panel), on the screen of 1280 x 720.
+    void finger(float x, float y) {
+        for (const Uint32 type : {SDL_EVENT_FINGER_DOWN, SDL_EVENT_FINGER_UP}) {
+            SDL_Event e{};
+            e.type = type, e.tfinger.x = x / 1280, e.tfinger.y = y / 720;
+            view->event(e), settle();
+        }
+    }
     std::string take() { return std::exchange(asked, {}); }
 };
 
@@ -135,7 +143,7 @@ TEST(pause_untimed) {
     CHECK(p.take() == "x" && p.view->screen() != Screen::Results);
 }
 
-// In a race the pause screen only leaves: its results come at the finish, shown over the drive, with Restart and Exit.
+// In a race the pause screen only leaves: its results, after the finish, have Retry and Continue (the main one).
 TEST(pause_in_a_race) {
     Paused p(true, true, true, true);
     if (!p.view) return;
@@ -151,13 +159,17 @@ TEST(pause_in_a_race) {
     }
     p.view->race(result), p.view->show(Screen::Results), p.settle();
     CHECK(p.view->screen() == Screen::Results);
-    p.pad(SDL_GAMEPAD_BUTTON_SOUTH); // Restart has the focus
-    CHECK(p.take() == "n");
+    p.pad(SDL_GAMEPAD_BUTTON_SOUTH); // Continue has the focus
+    CHECK(p.take() == "x");
     result.placings[2].finished = true, result.placings[2].time = 4.5; // the last in: shown again, the focus kept
     p.view->race(result), p.settle();
     p.pad(SDL_GAMEPAD_BUTTON_SOUTH);
+    CHECK(p.take() == "x");
+    p.key(SDLK_LEFT), p.key(SDLK_RETURN); // Retry beside it
     CHECK(p.take() == "n");
-    p.key(SDLK_LEFT), p.key(SDLK_RETURN); // Exit beside it
+    p.finger(890, 170); // and by a finger (the sheet, of three cars, in the middle)
+    CHECK(p.take() == "n");
+    p.finger(1122, 170);
     CHECK(p.take() == "x");
 }
 
