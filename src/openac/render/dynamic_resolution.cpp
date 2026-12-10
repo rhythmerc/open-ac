@@ -21,6 +21,15 @@ void DynamicResolution::set_most(float most) {
     least_ = std::min(most, std::max(kLeast, most * 0.5f));
 }
 
+void DynamicResolution::restart() {
+    if (most_ <= 0) return;
+    const float most = most_, size = size_;
+    const double now = now_;
+    *this = DynamicResolution{};
+    set_most(most);
+    size_ = size, now_ = now, misses_from_ = now + kQuietMs;
+}
+
 const DynamicResolution::Reading& DynamicResolution::reading(int ago) const {
     const int n = int(readings_.size());
     return readings_[size_t((next_ - ago + n) % n)];
@@ -99,6 +108,7 @@ void DynamicResolution::drawn(double gpu_ms, float size) {
 
 float DynamicResolution::frame(double ms, double budget_ms, double cpu_ms) {
     if (ms <= 0 || budget_ms <= 0 || most_ <= 0) return share();
+    if (budget_ms_ > 0 && std::fabs(budget_ms - budget_ms_) > 0.01 * budget_ms_) restart();
     now_ += ms, budget_ms_ = budget_ms;
     if (ms > kPauseMs) { // a load or a pause
         count_ = next_ = 0, before_size_ = 0;
@@ -110,7 +120,7 @@ float DynamicResolution::frame(double ms, double budget_ms, double cpu_ms) {
     const bool timed = count_ > 0;
     const double slow = cost_of_slow();
     // (Not the frames a heavy moment made late, for which it has just gone down.)
-    if (ms > 1.5 * budget_ms && !(timed && now_ - changed_ < kMomentMs)) {
+    if (ms > 1.5 * budget_ms && now_ >= misses_from_ && !(timed && now_ - changed_ < kMomentMs)) {
         late_[0] = late_[1], late_[1] = late_[2], late_[2] = now_;
         const bool gpus = timed ? slow > 0 && slow * pixels(size_) > 0.85 * budget_ms : cpu_ms < 0.8 * budget_ms;
         if (gpus && now_ - late_[0] < kLateMs && brake_at_ <= 0) brake_at_ = now_ + (timed ? kToldMs : 0);

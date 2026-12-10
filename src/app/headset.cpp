@@ -787,6 +787,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
 #endif
         if (scene.dynamic_resolution() && !scene.dynamic_available) std::printf("no dynamic resolution (foveation, or this build's SDL)\n");
         render::DynamicResolution dynamic;
+        int dynamic_shown_as = -1; // space warp (1), half rate (2)
         render::GpuTimer gpu_timer;
         double last_cpu_ms = 0;
         gr::Mat4 last_seated = scene.world_from_seated();
@@ -893,6 +894,12 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 share = 1 - 0.05f * float(step < 5 ? step : 10 - step);
             } else {
                 dynamic.set_most(chosen_size);
+                // Frames shown another way: what it learned of the last forgotten (another refresh rate does so too, by
+                // its budget).
+                if (const int shown_as = (session->space_warp() ? 1 : 0) + (session->half_rate() ? 2 : 0); shown_as != dynamic_shown_as) {
+                    if (dynamic_shown_as >= 0) dynamic.restart();
+                    dynamic_shown_as = shown_as;
+                }
                 const double budget = interval * (space_warp_ok ? session->refreshes_per_frame() : 1) * 1000;
                 const float before = dynamic.size();
                 for (const render::GpuFrame& f : gpu_frames_now)

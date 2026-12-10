@@ -191,9 +191,12 @@ full frame rate). The frame after a reset goes without its motion and depth (`He
 Two other ways to draw half the frames, to compare with space warp where its bends show (fine detail, such as the
 Shutoko Revival Project's), in the panel's Display page, Frames:
 
-- **Half, timewarp** (`--half-rate`, `xr::Settings::half_rate`): each frame drawn is sent once more at the next
-  `xrWaitFrame`'s display time with the same layers (`Session::begin_frame`), so `xrWaitFrame` paces the frames evenly at
-  half the refresh and the compositor turns the repeat to where the head is then. Nothing bends; what moves past the
+- **Half, timewarp** (`--half-rate`, `xr::Settings::half_rate`): each refresh in two sends the last frame's layers again
+  (`Session::begin_frame`), and the next frame is drawn meanwhile for the refresh after it, which `end_frame` waits for
+  and sends it to. `xrWaitFrame` paces the frames evenly at half the refresh, a frame has two refreshes on the CPU and
+  the GPU as with space warp, and the compositor turns the repeat to where the head is then. (Drawn after the repeat,
+  for its own refresh, a frame had one refresh, and missed where space warp's did not.) The poses are predicted a
+  refresh further ahead than at the full rate. Nothing bends; what moves past the
   car shows twice at speed. The compositor moves it with the head's position too only with the headset's own
   Settings, Experimental, Positional time warp (Horizon OS v83, from the two eyes' pictures, not the app's depth),
   which the app can neither turn on nor read. Meta documents no swap interval for OpenXR (VrApi had one); a frame
@@ -206,7 +209,9 @@ Shutoko Revival Project's), in the panel's Display page, Frames:
   made from the app's own depth.
 
 Dynamic resolution and the late-frame count take a frame's budget as two refreshes in either
-(`Session::refreshes_per_frame`). Which feels better at 36/72, 40/80, 45/90 is for trying in the headset.
+(`Session::refreshes_per_frame`). Dynamic resolution forgets what it learned (`DynamicResolution::restart`), all but
+the size, when frames are shown another way: space warp or half rate turned on or off, or another refresh rate (another
+budget); the frames missed in the second after are the change's own, not taken for a full GPU. Which feels better at 36/72, 40/80, 45/90 is for trying in the headset.
 
 ## Open
 

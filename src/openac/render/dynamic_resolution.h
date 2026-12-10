@@ -17,6 +17,7 @@
 // - the brake: frames missed while the GPU is near full and the CPU is not the cause, which the frames' own times do not explain, take it
 //   down two steps, and it stays below for 4 seconds, twice as long (to 30) if that happens again soon.
 // Without the GPU's times the brake is all there is, with holds of 15 to 60 seconds, and a small step up after 2 clean seconds.
+// Frames shown another way (another refresh rate, space warp, half rate) start it again from the size it is at (restart).
 //
 // After the dynamic resolution of melee-pc (docs/quest-xr.md there) and galaxy-quest (docs/TECHNICAL.md), which both climbed in
 // small steps and held for long after missed frames at first, and stayed soft for up to a minute and a half after a heavy moment.
@@ -41,9 +42,13 @@ public:
     void set_most(float most);
     // A frame that has been drawn: its time on the GPU and the size it was drawn at.
     void drawn(double gpu_ms, float size);
-    // A frame begins: `ms` since the last one, `budget_ms` between two that keep up (two refreshes with space warp), the
-    // CPU's time for the last. Returns the size from now on, of the size chosen, a side (1: all of it).
+    // A frame begins: `ms` since the last one, `budget_ms` between two that keep up (two refreshes with space warp or at half
+    // rate), the CPU's time for the last. Returns the size from now on, of the size chosen, a side (1: all of it). Another
+    // budget starts again (restart).
     float frame(double ms, double budget_ms, double cpu_ms);
+    // Frames shown another way (another refresh rate, space warp, half rate): all it learned forgotten but the size, and
+    // the frames missed in the next second taken as the change's own.
+    void restart();
     float share() const { return most_ > 0 ? size_ / most_ : 1.0f; }
     float size() const { return size_; } // of the headset's own
     // The last second's slow frames' time at the size now (below 0: unknown), and why the size last moved, for the log.
@@ -69,6 +74,7 @@ private:
     std::array<Reading, 64> readings_{};
     int count_ = 0, next_ = 0;
     double quiet_until_ = 0;                // not judged: after a load or a pause
+    double misses_from_ = 0;                // missed frames not counted before (restart)
     double changed_ = -1e9;                 // when the size last moved
     double fixed_ = kFixed;
     float before_size_ = 0;                 // and from where (0: nothing to learn from it)

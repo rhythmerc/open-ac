@@ -178,3 +178,31 @@ TEST(dynamic_resolution_brakes_for_misses_the_times_do_not_explain) {
     frames(5, false);
     CHECK(d.share() == 1.0f);
 }
+
+// A long hold after missed frames (the brake's, up to 30 s) is not carried into another way of showing frames.
+TEST(dynamic_resolution_starts_again_when_frames_are_shown_another_way) {
+    const auto held = [](render::DynamicResolution& d) {
+        d.set_most(1.2f);
+        for (int i = 0; i < 5 * 36; ++i) d.drawn(25, d.size()), d.frame(kBudget, kBudget, 5);
+        for (int k = 0; k < 3; ++k) // misses the times do not explain: down, and held longer each time
+            for (int i = 0; i < 2 * 36; ++i) d.drawn(25, d.size()), d.frame(i % 12 == 0 ? 2 * kBudget : kBudget, kBudget, 5);
+        CHECK(d.size() < 1.2f);
+    };
+    const auto frames = [](render::DynamicResolution& d, double seconds, double budget, bool missing = false) {
+        for (int i = 0; i < int(seconds * 1000 / budget); ++i)
+            d.drawn(25 * budget / kBudget, d.size()), d.frame(missing && i < 3 ? 2 * budget : budget, budget, 5);
+    };
+    render::DynamicResolution same;
+    held(same);
+    frames(same, 2, kBudget);
+    CHECK(same.size() < 1.2f); // (still held)
+    render::DynamicResolution restarted;
+    held(restarted);
+    restarted.restart();
+    frames(restarted, 2, kBudget, true); // the change's own misses
+    CHECK(restarted.share() == 1.0f);
+    render::DynamicResolution faster; // another refresh rate: another budget
+    held(faster);
+    frames(faster, 2, 1000.0 / 40, true);
+    CHECK(faster.share() == 1.0f);
+}
