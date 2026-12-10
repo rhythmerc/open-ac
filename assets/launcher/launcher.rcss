@@ -176,6 +176,81 @@ nav { display: flex; flex: 1 1 0; min-width: 0; gap: 4dp; padding: 6dp; border-r
 .drive { flex: 0 0 auto; width: 210dp; display: flex; align-items: center; justify-content: center; border-radius: 48dp; background-color: var(--oa-accent); color: var(--oa-on-accent); font-family: "Archivo HUD"; font-weight: 800; font-size: 28dp; }
 .drive:hover, .primary:hover { background-color: #95b3ff; }
 
+/* The headset on a PC's cable (docs/HEADSET_TRANSFER.md): the header's item, then the Headset screen. */
+.header-end { display: flex; align-items: center; gap: 32dp; }
+.brand-sub { font-weight: 300; }
+.hs-item { display: flex; flex-direction: column; justify-content: center; height: 44dp; font-size: 15dp; font-weight: 500; }
+.hs-line { display: flex; align-items: center; gap: 10dp; }
+.hs-name { text-decoration: underline; }
+.hs-item.here .hs-name { text-decoration: none; font-weight: 700; }
+.hs-state { color: var(--oa-text-2); font-weight: 400; }
+.hs-state.caution, .small.caution, .strong.caution { color: var(--oa-caution); }
+.hs-state.accent { color: var(--oa-accent); font-weight: 600; }
+.hs-dot { flex: 0 0 auto; box-sizing: border-box; width: 10dp; height: 10dp; border-radius: 5dp; border: 1.5dp var(--oa-text-2); }
+.hs-dot.full { border-color: var(--oa-accent); background-color: var(--oa-accent); }
+.hs-thin { height: 4dp; margin: 6dp 0 0 20dp; border-radius: 2dp; background-color: var(--oa-track); }
+.hs-thin-fill { height: 4dp; border-radius: 2dp; background-color: var(--oa-accent); }
+
+#headset { flex-direction: column; gap: 0; padding-top: 6dp; padding-bottom: 14dp; }
+.hs-alone { display: flex; flex-direction: column; justify-content: center; gap: 28dp; flex: 1 1 0; padding-bottom: 48dp; }
+.hs-main { display: flex; flex-direction: column; gap: 14dp; flex: 1 1 0; min-height: 0; }
+.hs-room { display: flex; align-items: flex-end; gap: 56dp; flex: 0 0 auto; padding-bottom: 8dp; }
+.hs-gauge { display: flex; flex-direction: column; gap: 10dp; flex: 1 1 0; min-width: 0; padding-bottom: 4dp; }
+.hs-bar { display: flex; height: 10dp; border-radius: 5dp; background-color: var(--oa-track); overflow: hidden; }
+.hs-seg { flex: 0 0 auto; height: 10dp; }
+.hs-seg.cars { border-radius: 5dp 0 0 5dp; background-color: var(--oa-text); }
+.hs-seg.tracks { background-color: var(--oa-text-2); }
+.hs-seg.other { background-color: var(--oa-index); }
+.hs-seg.arriving { background-color: var(--oa-accent); }
+.hs-legend { display: flex; gap: 24dp; font-size: 14dp; color: var(--oa-text-body); }
+.hs-legend .accent { color: var(--oa-accent); font-weight: 600; }
+.hs-legend .counting { color: var(--oa-text-2); }
+.hs-band { display: flex; align-items: center; gap: 28dp; flex: 0 0 auto; padding: 16dp 16dp 16dp 28dp; border: 1dp var(--oa-hairline); border-radius: 26dp; background-color: var(--oa-surface); }
+.hs-band.caution { border-color: var(--oa-caution); }
+.hs-band .primary { flex: 0 0 auto; }
+.band-title { font-family: "Archivo Item"; font-weight: 700; font-size: 20dp; }
+.band-line { margin-top: 3dp; font-size: 15dp; color: var(--oa-text-body); }
+.band-head { display: flex; justify-content: space-between; align-items: flex-end; }
+.band-pct { font-family: "Archivo HUD"; font-weight: 300; font-size: 34dp; line-height: 1; }
+.hs-band .meter { height: 6dp; margin: 8dp 0; }
+.hs-band .meter-fill { height: 6dp; }
+.caution-mark.big { border-width: 0 12dp 21dp 12dp; }
+.hs-ready { display: flex; align-items: center; gap: 10dp; flex: 0 0 auto; font-size: 15dp; }
+.hs-filters { gap: 20dp; }
+.hs-tabs, .hs-which { flex: 0 0 auto; flex-wrap: nowrap; }
+.hs-tabs .word { font-size: 24dp; }
+.hs-which .word { min-width: 0; font-size: 15dp; }
+.hs-which .word.risk, .hs-which .word.risk:hover { color: var(--oa-caution); }
+.hs-search { flex: 0 1 240dp; }
+#hs-items .cell { height: auto; }
+.hs-card { display: flex; flex-direction: column; gap: 4dp; padding: 12dp 18dp 14dp; height: auto; }
+.hs-card.on, .hs-card.on:hover { padding: 10.5dp 16.5dp 12.5dp; border-color: var(--oa-accent); }
+.hs-card-top { display: flex; justify-content: space-between; align-items: center; height: 30dp; }
+.hs-n { font-family: "Archivo HUD"; font-weight: 300; font-size: 30dp; line-height: 1; color: var(--oa-index); }
+.hs-status { display: flex; align-items: center; gap: 6dp; font-size: 13dp; font-weight: 500; }
+.hs-status .hs-dot { width: 8dp; height: 8dp; border-radius: 4dp; }
+.hs-status.st-on .hs-dot, .hs-status.st-going .hs-dot { border-color: var(--oa-accent); background-color: var(--oa-accent); }
+.hs-status.st-pc { color: var(--oa-text-body); }
+.hs-status.st-risk { color: var(--oa-caution); font-weight: 600; }
+.hs-status.st-risk .hs-dot { border-color: var(--oa-caution); background-color: var(--oa-caution); }
+.hs-status.st-going { color: var(--oa-accent); font-weight: 600; }
+.card .hs-pic { width: 100%; height: 72dp; border-radius: 10dp; }
+.hs-card-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hs-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8dp; min-height: 40dp; }
+.hs-card-foot .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hs-act { flex: 0 0 auto; height: 36dp; line-height: 33dp; padding: 0 16dp; border: 1.5dp var(--oa-text); border-radius: 18dp; font-size: 14dp; font-weight: 600; }
+.hs-act.on { border-color: var(--oa-accent); color: var(--oa-accent); }
+footer.hs-foot { padding: 0 40dp 22dp; }
+.hs-tray { display: flex; flex: 1 1 0; min-width: 0; align-items: center; gap: 28dp; min-height: 72dp; box-sizing: border-box; padding: 10dp 28dp; border-radius: 26dp; background-color: var(--oa-track); }
+.hs-chosen .value { font-family: "Archivo Item"; font-weight: 600; font-size: 20dp; }
+.hs-going { display: flex; flex-direction: column; gap: 5dp; flex: 1 1 0; min-width: 0; padding-left: 28dp; border-left: 1dp #2f3a4c; }
+.hs-going-head { display: flex; justify-content: space-between; align-items: flex-end; font-size: 15dp; }
+.hs-going-head .strong { margin-left: 6dp; }
+.hs-going-pct { font-family: "Archivo HUD"; font-weight: 300; font-size: 22dp; line-height: 1; }
+.hs-going .hs-thin { margin: 0; background-color: var(--oa-ground); }
+.hs-send { width: 300dp; min-height: 64dp; font-size: 22dp; }
+.drive.off, .drive.off:hover { background-color: var(--oa-surface); color: var(--oa-text-2); cursor: arrow; }
+
 @media (theme: headset) {
 	h1 { font-size: 40dp; letter-spacing: -1.2dp; }
 	h1.long { font-size: 32dp; letter-spacing: -0.9dp; }

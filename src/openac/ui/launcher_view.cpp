@@ -36,6 +36,13 @@ struct Choice {
 struct Station {
     Rml::String id, label, value, sub;
 };
+// A car or a track on the Headset screen. status: "on" (on both), "pc" (only here), "risk" (only on the headset),
+// "queued", "sending".
+struct HsCard {
+    Rml::String key, n, name, meta, picture, outline, status, status_text, action;
+    bool chosen = false;
+    bool operator==(const HsCard&) const = default;
+};
 
 std::string lower(std::string s) {
     for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
@@ -61,6 +68,15 @@ std::string kilometres(int metres) {
 
 std::string count_of(int n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); }
 
+// Bytes as "2.5" (GB).
+std::string gb(std::uint64_t bytes, int decimals = 1) {
+    char out[32];
+    std::snprintf(out, sizeof out, "%.*f", decimals, double(bytes) / 1e9);
+    return out;
+}
+
+std::string percent(double share) { return std::to_string(int(std::lround(std::clamp(share, 0.0, 1.0) * 100))) + "%"; }
+
 std::string joined(const std::string& a, const std::string& b, const char* between) { return a.empty() ? b : b.empty() ? a : a + between + b; }
 
 const char* screen_name(LauncherView::Screen s) {
@@ -73,6 +89,7 @@ const char* screen_name(LauncherView::Screen s) {
     case LauncherView::Screen::Reading: return "reading";
     case LauncherView::Screen::Empty: return "empty";
     case LauncherView::Screen::GameFiles: return "game-files";
+    case LauncherView::Screen::Headset: return "headset";
     }
     return "";
 }
@@ -141,6 +158,23 @@ struct LauncherView::State {
     std::array<Rml::String, 2> tracks_for;
     Rml::String folder_for = "\n", content;
 
+    // The headset on a PC's cable (set_headset).
+    bool hs_on = false, base_here = false;
+    transfer::Snapshot hs;
+    std::set<std::string> picked; // keys chosen to send
+    Screen session_screen = Screen::Car; // where Back to the session goes
+    Rml::String hs_plug = "none", hs_name = "Headset", hs_state, hs_tone, hs_send_share = "0%";
+    bool hs_sending = false, hs_counting = false, hs_can_send = false, hs_too_much = false;
+    Rml::String hs_free, hs_room_line, hs_w_cars = "0%", hs_w_tracks = "0%", hs_w_other = "0%", hs_w_arriving = "0%";
+    Rml::String hs_gb_cars, hs_gb_tracks, hs_gb_other, hs_gb_arriving;
+    Rml::String hs_base, hs_base_line, hs_base_share = "0%", hs_base_pct, hs_base_progress;
+    Rml::String hs_tab = "cars", hs_which = "all", hs_query;
+    int hs_n_all = 0, hs_n_on = 0, hs_n_pc = 0, hs_n_risk = 0, hs_pc_cars = 0, hs_pc_tracks = 0;
+    std::vector<HsCard> hs_items;
+    std::array<Rml::String, 3> hs_items_for; // the tab, the filter and the search the cards were made for
+    Rml::String hs_picked_title, hs_picked_line, hs_send_label;
+    Rml::String hs_going_act, hs_going, hs_going_title, hs_going_name, hs_going_pct, hs_going_share = "0%", hs_going_line, hs_cable_line;
+
     std::string ground_for; // the layout the map was asked for
     std::future<Ground> ground_coming;
     Ground ground;
@@ -161,8 +195,12 @@ struct LauncherView::State {
     void list_tracks();
     void look_at_folder();
     void read_map();
+    void describe_headset();
+    void list_headset();
+    std::string item_name(transfer::Kind kind, const std::string& id) const;
     void set_screen(Screen s) {
         if (s == Screen::Starting && screen != s) back_to = screen;
+        if (s == Screen::Car || s == Screen::Track || s == Screen::Mode) session_screen = s;
         screen = s, v_screen = screen_name(s);
         if (s == Screen::Mode) read_map();
         describe();
@@ -181,7 +219,13 @@ bool LauncherView::State::bind() {
     if (auto h = c.RegisterStruct<Station>())
         h.RegisterMember("id", &Station::id), h.RegisterMember("label", &Station::label), h.RegisterMember("value", &Station::value),
             h.RegisterMember("sub", &Station::sub);
+    if (auto h = c.RegisterStruct<HsCard>())
+        h.RegisterMember("key", &HsCard::key), h.RegisterMember("n", &HsCard::n), h.RegisterMember("name", &HsCard::name),
+            h.RegisterMember("meta", &HsCard::meta), h.RegisterMember("picture", &HsCard::picture), h.RegisterMember("outline", &HsCard::outline),
+            h.RegisterMember("status", &HsCard::status), h.RegisterMember("status_text", &HsCard::status_text),
+            h.RegisterMember("action", &HsCard::action), h.RegisterMember("chosen", &HsCard::chosen);
     c.RegisterArray<std::vector<Card>>(), c.RegisterArray<std::vector<Choice>>(), c.RegisterArray<std::vector<Station>>();
+    c.RegisterArray<std::vector<HsCard>>();
     bool ok = true;
     const std::pair<const char*, Rml::String*> texts[] = {
         {"screen", &v_screen}, {"car_name", &car_name}, {"car_bhp", &car_bhp}, {"car_line", &car_line}, {"car_picture", &car_picture},
@@ -191,16 +235,31 @@ bool LauncherView::State::bind() {
         {"session_line", &session_line}, {"car_query", &car_query}, {"track_query", &track_query}, {"kind", &kind}, {"brand", &brand},
         {"country", &country}, {"car_hint", &car_hint}, {"track_hint", &track_hint}, {"clock", &clock}, {"folder", &folder}, {"folder_name", &folder_name},
         {"folder_found", &folder_found}, {"progress_line", &progress_line}, {"progress_share", &progress_share}, {"notice", &notice},
-        {"library_line", &library_line}};
+        {"library_line", &library_line}, {"hs_plug", &hs_plug}, {"hs_name", &hs_name}, {"hs_state", &hs_state}, {"hs_tone", &hs_tone},
+        {"hs_send_share", &hs_send_share}, {"hs_free", &hs_free}, {"hs_room_line", &hs_room_line}, {"hs_w_cars", &hs_w_cars},
+        {"hs_w_tracks", &hs_w_tracks}, {"hs_w_other", &hs_w_other}, {"hs_w_arriving", &hs_w_arriving}, {"hs_gb_cars", &hs_gb_cars},
+        {"hs_gb_tracks", &hs_gb_tracks}, {"hs_gb_other", &hs_gb_other}, {"hs_gb_arriving", &hs_gb_arriving}, {"hs_base", &hs_base},
+        {"hs_base_line", &hs_base_line}, {"hs_base_share", &hs_base_share}, {"hs_base_pct", &hs_base_pct},
+        {"hs_base_progress", &hs_base_progress}, {"hs_tab", &hs_tab}, {"hs_which", &hs_which}, {"hs_query", &hs_query},
+        {"hs_picked_title", &hs_picked_title}, {"hs_picked_line", &hs_picked_line}, {"hs_send_label", &hs_send_label},
+        {"hs_going", &hs_going}, {"hs_going_title", &hs_going_title}, {"hs_going_name", &hs_going_name}, {"hs_going_pct", &hs_going_pct},
+        {"hs_going_share", &hs_going_share}, {"hs_going_line", &hs_going_line}, {"hs_cable_line", &hs_cable_line}, {"hs_going_act", &hs_going_act}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
-    ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks);
+    ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items);
+    for (const auto& [name, to] : {std::pair{"hs_on", &hs_on}, std::pair{"hs_sending", &hs_sending}, std::pair{"hs_counting", &hs_counting},
+                                   std::pair{"hs_can_send", &hs_can_send}, std::pair{"hs_too_much", &hs_too_much}})
+        ok &= c.Bind(name, to);
+    for (const auto& [name, to] : {std::pair{"hs_n_all", &hs_n_all}, std::pair{"hs_n_on", &hs_n_on}, std::pair{"hs_n_pc", &hs_n_pc},
+                                   std::pair{"hs_n_risk", &hs_n_risk}, std::pair{"hs_pc_cars", &hs_pc_cars}, std::pair{"hs_pc_tracks", &hs_pc_tracks}})
+        ok &= c.Bind(name, to);
     const std::pair<const char*, std::vector<Choice>*> choices[] = {{"skins", &skins}, {"layouts", &layouts}, {"weathers", &weathers},
                                                                     {"starts", &starts}, {"kinds", &kinds}, {"brands", &brands},
                                                                     {"countries", &countries}};
     for (const auto& [name, to] : choices) ok &= c.Bind(name, to);
     ok &= c.Bind("stations", &stations) && c.Bind("time", &time) && c.Bind("car_letters", &car_letters) && c.Bind("track_letters", &track_letters) && c.Bind("folder_usable", &folder_usable) && c.Bind("headset", &v_headset) && c.Bind("base_files", &base_files);
     for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "pick_weather", "pick_start", "pick_kind", "drive",
-                             "cancel", "choose_folder", "use_folder", "look_again"})
+                             "cancel", "choose_folder", "use_folder", "look_again", "hs_pick", "hs_tab", "hs_which", "hs_send", "send_base",
+                             "try_again", "back"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });
@@ -222,6 +281,37 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         if (actions.look_again) actions.look_again();
         return;
     }
+    if (name == "hs_tab" || name == "hs_which") {
+        (name == "hs_tab" ? hs_tab : hs_which) = arg;
+        if (name == "hs_tab") hs_which = "all";
+        list_headset();
+        return;
+    }
+    if (name == "hs_pick") {
+        for (const HsCard& c : hs_items)
+            if (c.key == arg && !c.action.empty()) picked.count(arg) ? void(picked.erase(arg)) : void(picked.insert(arg));
+        describe_headset(), list_headset();
+        return;
+    }
+    if (name == "hs_send") {
+        if (!hs_can_send) return;
+        for (const std::string& key : picked)
+            if (actions.send) actions.send(key.rfind("cars/", 0) == 0 ? transfer::Kind::Car : transfer::Kind::Track, key.substr(key.find('/') + 1));
+        picked.clear();
+        return;
+    }
+    if (name == "send_base") {
+        if (actions.send) actions.send(transfer::Kind::BaseFiles, "");
+        return;
+    }
+    if (name == "try_again") {
+        if (actions.try_again) actions.try_again();
+        return;
+    }
+    if (name == "back") {
+        set_screen(library.empty() ? Screen::Folder : session_screen);
+        return;
+    }
     notice.clear();
     if (name == "use_folder") {
         if (folder_usable && actions.use_folder) actions.use_folder(content);
@@ -233,7 +323,7 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         return;
     }
     if (name == "go") {
-        for (const Screen s : {Screen::Car, Screen::Track, Screen::Mode, Screen::Folder, Screen::GameFiles})
+        for (const Screen s : {Screen::Car, Screen::Track, Screen::Mode, Screen::Folder, Screen::GameFiles, Screen::Headset})
             if (arg == screen_name(s)) set_screen(s);
         return;
     }
@@ -340,6 +430,167 @@ void LauncherView::State::list_tracks() {
     dirty();
 }
 
+std::string LauncherView::State::item_name(transfer::Kind kind, const std::string& id) const {
+    if (kind == transfer::Kind::BaseFiles) return "Base files";
+    if (kind == transfer::Kind::Car)
+        if (const launcher::Car* c = library.car(id)) return c->name;
+    if (kind == transfer::Kind::Track)
+        if (const launcher::Track* t = library.track(id)) return t->name;
+    return id;
+}
+
+void LauncherView::State::describe_headset() {
+    using namespace transfer;
+    const Snapshot& h = hs;
+    const bool read = h.plug == Plug::Connected && h.read;
+    hs_plug = h.plug == Plug::None ? "none" : h.plug == Plug::AccessOff ? "access" : h.plug == Plug::Unreachable ? "unreachable" : read ? "connected" : "reading";
+    hs_name = h.plug == Plug::None ? "Headset" : h.name;
+    hs_pc_cars = int(library.cars.size()), hs_pc_tracks = int(library.tracks.size());
+
+    // The queue: the first item going, unless a failure stopped it.
+    const Queued* first = h.queue.empty() ? nullptr : &h.queue.front();
+    const bool going = first && read && (h.failure == Failure::None || h.failure == Failure::NoApp);
+    const double share = going && first->bytes > 0 ? double(h.done) / double(first->bytes) : 0;
+    const std::string left = going && h.seconds_left >= 0 ? " \xC2\xB7 " + time_left(h.seconds_left) : "";
+
+    // The header's item.
+    std::uint64_t on_cars = 0, on_tracks = 0;
+    for (const std::string& id : h.contents.cars)
+        if (const auto n = h.sizes.find(key_of(Kind::Car, id)); n != h.sizes.end()) on_cars += n->second;
+    for (const std::string& id : h.contents.tracks)
+        if (const auto n = h.sizes.find(key_of(Kind::Track, id)); n != h.sizes.end()) on_tracks += n->second;
+    const Figures f = room_figures(h.room, on_cars, on_tracks, h.arriving);
+    hs_sending = going, hs_send_share = percent(share), hs_tone = "quiet";
+    if (h.plug == Plug::None) hs_state.clear();
+    else if (h.plug == Plug::AccessOff) hs_state = "file access off", hs_tone = "caution";
+    else if (h.plug == Plug::Unreachable) hs_state = "held by another program", hs_tone = "caution";
+    else if (!read) hs_state = "reading";
+    else if (going) hs_state = "sending " + percent(share), hs_tone = "accent";
+    else if (!h.contents.base_files) hs_state = "needs base files", hs_tone = "caution";
+    else hs_state = gb(f.free) + " GB free";
+
+    // The room on it.
+    const double capacity = double(std::max<std::uint64_t>(h.room.capacity, 1));
+    const auto width = [&](std::uint64_t n) { return std::to_string(100.0 * double(n) / capacity) + "%"; };
+    hs_free = gb(f.free), hs_room_line = "on " + h.name + " \xC2\xB7 " + gb(h.room.capacity, 0) + " GB in all";
+    hs_w_cars = width(f.cars), hs_w_tracks = width(f.tracks), hs_w_other = width(f.other), hs_w_arriving = width(f.arriving);
+    hs_gb_cars = gb(f.cars), hs_gb_tracks = gb(f.tracks), hs_gb_other = gb(f.other), hs_gb_arriving = f.arriving > 0 ? gb(f.arriving) : "";
+    hs_counting = h.counting;
+
+    // The base files.
+    const auto base_size = h.sizes.find(kBaseFolder);
+    const std::string base_mb = base_size == h.sizes.end() ? "" : std::to_string((base_size->second + 500'000) / 1'000'000) + " MB";
+    const auto base_queued = std::find_if(h.queue.begin(), h.queue.end(), [](const Queued& q) { return q.kind == Kind::BaseFiles; });
+    hs_base_line.clear(), hs_base_progress.clear();
+    if (!h.contents.app) {
+        hs_base = "no-app", hs_base_line = "Open open-ac on the headset once. Then it can take Assetto Corsa's base files from here.";
+    } else if (h.contents.base_files) {
+        hs_base = "ready";
+    } else if (base_queued != h.queue.end()) {
+        const bool now = going && base_queued == h.queue.begin();
+        hs_base = "sending", hs_base_share = percent(now ? share : 0), hs_base_pct = percent(now ? share : 0);
+        hs_base_progress = now ? std::to_string((h.done + 500'000) / 1'000'000) + " of " + base_mb + left
+                               : "After " + item_name(first->kind, first->id);
+    } else if (!base_here) {
+        hs_base = "no-install", hs_base_line = "It needs Assetto Corsa's base files, and open-ac on this PC doesn't know where the game is.";
+    } else {
+        hs_base = "missing", hs_base_line = "It needs Assetto Corsa's base files from your install" + (base_mb.empty() ? "" : ": " + base_mb) + ", once.";
+    }
+
+    // The footer: what is chosen, and what is going.
+    std::uint64_t chosen = 0;
+    for (const std::string& key : picked)
+        if (const auto n = h.sizes.find(key); n != h.sizes.end()) chosen += n->second;
+    const int n = int(picked.size());
+    hs_too_much = n > 0 && chosen + kLeaveFree > f.free;
+    hs_can_send = n > 0 && !hs_too_much;
+    hs_picked_title = std::to_string(n) + " chosen";
+    hs_picked_line = n == 0       ? "Choose what goes to the headset"
+                     : hs_too_much ? gb(chosen) + " GB \xC2\xB7 " + gb(chosen + kLeaveFree - std::min(chosen + kLeaveFree, f.free)) + " GB more than fits"
+                                   : gb(chosen) + " GB \xC2\xB7 leaves " + gb(f.free - chosen) + " GB free";
+    hs_send_label = n == 0 ? "Send" : "Send " + std::to_string(n) + " \xC2\xB7 " + gb(chosen) + " GB";
+    hs_going_act.clear(), hs_going.clear(), hs_going_title.clear(), hs_going_name.clear(), hs_going_pct.clear(), hs_going_line.clear();
+    int behind_n = 0;
+    std::uint64_t behind = 0;
+    for (const Queued& q : h.queue)
+        if (q.kind != Kind::BaseFiles) ++behind_n, behind += q.bytes;
+    const std::string more = h.queue.size() > 1 ? " \xC2\xB7 " + std::to_string(h.queue.size() - 1) + " more" : "";
+    if (h.failure == Failure::NoRoom) {
+        hs_going = "failed", hs_going_title = "Not enough room";
+        hs_going_line = gb(h.short_by) + " GB short", hs_going_act = "Choose fewer";
+    } else if (h.failure == Failure::Failed) {
+        hs_going = "failed", hs_going_title = item_name(first ? first->kind : Kind::Car, h.failed) + " did not arrive";
+        hs_going_line = "The headset refused a file.", hs_going_act = "Try again";
+    } else if (h.failure == Failure::CableOut || (first && !read)) {
+        hs_going = "waiting", hs_going_title = "The cable came out";
+        hs_going_line = std::to_string(h.arrived) + "/" + std::to_string(h.batch) + " arrived \xC2\xB7 the rest go when it's back";
+    } else if (going && first->kind == Kind::BaseFiles && behind_n > 0) {
+        hs_going = "waiting", hs_going_title = "Waiting on base files";
+        hs_going_line = count_of(behind_n, "item", "items") + " \xC2\xB7 " + gb(behind) + " GB";
+    } else if (going && first->kind != Kind::BaseFiles) {
+        hs_going = "sending", hs_going_title = "Transferring", hs_going_name = item_name(first->kind, first->id);
+        hs_going_pct = percent(share), hs_going_share = percent(share);
+        hs_going_line = gb(h.done) + " of " + gb(first->bytes) + " GB" + left + more;
+    }
+    hs_cable_line = h.failure == Failure::CableOut
+                        ? std::to_string(h.arrived) + "/" + std::to_string(h.batch) + " arrived. The others go when it's back; a half-sent one never shows on the headset."
+                        : "";
+}
+
+void LauncherView::State::list_headset() {
+    using namespace transfer;
+    hs_items_for = {hs_tab, hs_which, hs_query};
+    const bool cars_tab = hs_tab != "tracks";
+    const Kind kind = cars_tab ? Kind::Car : Kind::Track;
+    const bool read = hs.plug == Plug::Connected && hs.read;
+    struct Row {
+        std::string id, name, meta, picture, outline;
+        bool here = true, there = false;
+    };
+    std::vector<Row> rows;
+    if (cars_tab)
+        for (const launcher::Car& c : library.cars) rows.push_back({c.id, c.name, c.kind, c.picture, ""});
+    else
+        for (const launcher::Track& t : library.tracks) {
+            const launcher::Layout& l = t.layouts.front();
+            rows.push_back({t.id, t.name, t.layouts.size() > 1 ? count_of(int(t.layouts.size()), "layout", "layouts") : l.length > 0 ? kilometres(l.length) + " km" : "",
+                            l.picture, l.outline});
+        }
+    if (read)
+        for (const std::string& id : cars_tab ? hs.contents.cars : hs.contents.tracks) {
+            const auto row = std::find_if(rows.begin(), rows.end(), [&](const Row& r) { return r.id == id; });
+            if (row != rows.end()) row->there = true;
+            else rows.push_back({id, id, "", "", "", false, true});
+        }
+    std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return lower(a.name) < lower(b.name); });
+    hs_n_all = int(rows.size()), hs_n_on = hs_n_pc = hs_n_risk = 0;
+    for (const Row& r : rows) (r.here && r.there ? hs_n_on : r.here ? hs_n_pc : hs_n_risk)++;
+    hs_items.clear();
+    for (const Row& r : rows) {
+        const std::string which = r.here && r.there ? "on" : r.here ? "pc" : "risk";
+        if (hs_which != "all" && hs_which != which) continue;
+        if (!matches(r.name + " " + r.id, hs_query)) continue;
+        HsCard c;
+        c.key = key_of(kind, r.id), c.name = r.name, c.picture = cars_tab ? r.picture : r.outline;
+        char n[16];
+        std::snprintf(n, sizeof n, "%02d", int(hs_items.size()) + 1);
+        c.n = n;
+        const auto size = hs.sizes.find(c.key);
+        c.meta = joined(r.meta, size != hs.sizes.end() ? gb(size->second) + " GB" : hs.counting && !r.here ? "counting" : "", " \xC2\xB7 ");
+        const auto q = std::find_if(hs.queue.begin(), hs.queue.end(), [&](const Queued& q) { return q.kind == kind && q.id == r.id; });
+        if (q != hs.queue.end()) {
+            const bool now = q == hs.queue.begin() && read && (hs.failure == Failure::None || hs.failure == Failure::NoApp);
+            c.status = now ? "sending" : "queued";
+            c.status_text = now && q->bytes > 0 ? "Sending " + percent(double(hs.done) / double(q->bytes)) : "Waiting";
+        } else {
+            c.status = which, c.status_text = which == "on" ? "On headset" : which == "pc" ? "Only here" : "Only on headset";
+            if (which == "pc" && read) c.chosen = picked.count(c.key) > 0, c.action = c.chosen ? "Chosen" : "Choose";
+        }
+        hs_items.push_back(std::move(c));
+    }
+    dirty();
+}
+
 void LauncherView::State::look_at_folder() {
     folder_for = folder;
     content = launcher::content_folder(folder);
@@ -402,6 +653,21 @@ void LauncherView::set_library(launcher::Library library, const Session& session
     s.set_screen(!s.library.empty()                       ? (s.base_files ? Screen::Car : Screen::GameFiles)
                  : s.headset && !s.session.folder.empty() ? Screen::Empty
                                                           : Screen::Folder);
+}
+
+void LauncherView::set_headset(const transfer::Snapshot& headset, bool base_files_here) {
+    State& s = *s_;
+    s.hs_on = true, s.hs = headset, s.base_here = base_files_here;
+    // What was chosen and has gone, or is going, is not chosen any more.
+    for (auto it = s.picked.begin(); it != s.picked.end();) {
+        const bool cars = it->rfind("cars/", 0) == 0;
+        const std::string id = it->substr(it->find('/') + 1);
+        const auto& there = cars ? headset.contents.cars : headset.contents.tracks;
+        const bool gone = std::find(there.begin(), there.end(), id) != there.end() ||
+                          std::any_of(headset.queue.begin(), headset.queue.end(), [&](const transfer::Queued& q) { return transfer::key_of(q.kind, q.id) == *it; });
+        it = gone ? s.picked.erase(it) : std::next(it);
+    }
+    s.describe_headset(), s.list_headset();
 }
 
 void LauncherView::set_base_files(bool there) {
@@ -503,12 +769,14 @@ bool LauncherView::update() {
     c->Update(); // (typed and slid values in)
     if (s.cars_for != std::array<Rml::String, 3>{s.car_query, s.kind, s.brand}) s.list_cars();
     if (s.tracks_for != std::array<Rml::String, 2>{s.track_query, s.country}) s.list_tracks();
+    if (s.hs_on && s.hs_items_for != std::array<Rml::String, 3>{s.hs_tab, s.hs_which, s.hs_query}) s.list_headset();
     if (s.screen == Screen::Folder && s.folder != s.folder_for) s.look_at_folder();
     if (s.time != s.session.time) s.session.time = s.time, s.describe();
     // As many cards to a row as fit at the least width they read at.
-    for (const char* id : {"cars", "tracks"})
+    for (const char* id : {"cars", "tracks", "hs-items"})
         if (Rml::Element* list = s.document->GetElementById(id); list && list->GetClientWidth() > 0) {
-            const int columns = std::clamp(int(list->GetClientWidth() / ((s.headset ? 240 : 190) * s.dp)), 1, 8);
+            const float least = std::string(id) == "hs-items" ? 260 : s.headset ? 240 : 190;
+            const int columns = std::clamp(int(list->GetClientWidth() / (least * s.dp)), 1, 8);
             if (columns == s.columns) continue;
             for (int n = 1; n <= 8; ++n) s.document->SetClass("cols-" + std::to_string(n), n == columns);
             s.columns = columns, s.changed = true;

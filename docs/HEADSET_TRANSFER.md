@@ -201,15 +201,24 @@ planned.
 ## In the code
 
 - `src/openac/transfer`, all the plan's logic, tested on a PC with no headset:
-  - A device as a small interface: list a folder, make one, send a file (progress, cancel), rename, delete, the
-    room.
-  - The queue: base files first, then the chosen items in order.
-  - Staging and replacing (`.part`, `.old`), resuming after the cable, and the room's figures.
+  - `device.h`: a headset's storage as a small interface: list a folder, make one, send a file (progress, cancel),
+    rename, delete, the room.
+  - `headset_files.h`: what is on the headset, and one item sent: staging and replacing (`.part`, `.old`), resuming
+    after the cable, the room's figures.
+  - `headset_link.h`: the headset looked for every 2 seconds, read, and sent to on a thread of its own; the queue
+    (base files first, then the chosen items in order), sizes counted (this PC's folders, then the headset's own items
+    one at a time while nothing is sent), and the failures. The launcher takes a snapshot of it at most ten times a
+    second.
   - Its tests run against a device kept in memory, which can lose its cable mid-file.
-- **The routes**: one source file each, built only where they apply: `kmtp` (D-Bus through GIO), `gio` (gvfs),
-  `libmtp`, `wpd`. Each runs on a thread of its own, and the launcher reads its state each frame.
-- **The launcher**: the header's item and the Headset screen in `LauncherView`, with `--screen headset-*` pictures.
-  A fake device with chosen states (`--headset none|access|connected|sending|...`) gives them their contents.
+- **The routes**: one source file each, built only where they apply: `kmtp_device` (D-Bus through GIO, with
+  `desktop_finder` reading sysfs for a Quest it does not hold), then `gio` (gvfs), `libmtp`, `wpd`. With file access
+  just turned on, kmtpd takes a few seconds to open the Quest: for 10 seconds that is still "file access off" (its
+  third step, waiting), then "Another program has the headset".
+- **The launcher**: the header's item and the Headset screen in `LauncherView`. A picture of each state:
+  `open-ac --launcher --shot out.png --screen headset --headset <state>`, the headset made up (none, access,
+  unreachable, reading, connected, base-missing, no-install, no-app, base-sending, sending, cable-out, no-room).
+- `open-ac --headset-files [--send-car <folder> | --send-track <folder> | --send-base <install>]`: what is on the
+  headset, and one item sent, from the command line.
 
 ## Steps
 

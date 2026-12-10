@@ -8,6 +8,7 @@
 #include "openac/base/game_folder.h"
 #include "openac/base/user_data.h"
 #include "openac/formats/ac/track.h"
+#include "openac/transfer/headset_link.h"
 #include "openac/ui/launcher_view.h"
 #include "openac/ui/pictures.h"
 
@@ -159,7 +160,7 @@ private:
 };
 
 LauncherView::Screen screen_of(const std::string& name) {
-    return name == "track" ? LauncherView::Screen::Track : name == "mode" ? LauncherView::Screen::Mode : name == "folder" ? LauncherView::Screen::Folder
+    return name == "headset" ? LauncherView::Screen::Headset : name == "track" ? LauncherView::Screen::Track : name == "mode" ? LauncherView::Screen::Mode : name == "folder" ? LauncherView::Screen::Folder
            : name == "starting" ? LauncherView::Screen::Starting : name == "reading" ? LauncherView::Screen::Reading
            : name == "empty"    ? LauncherView::Screen::Empty
            : name == "game-files" ? LauncherView::Screen::GameFiles
@@ -214,6 +215,73 @@ launcher::Library library_in(const std::string& folder) {
     return l;
 }
 
+// The install Assetto Corsa's base files go to the headset from: the one holding `content`, "" when it lacks them.
+std::string install_of(const std::string& content) {
+    const std::string game = std::filesystem::path(content).parent_path().generic_string();
+    return !content.empty() && has_base_files(game) ? game : "";
+}
+
+// What this PC's library sends to a headset.
+std::vector<transfer::PcItem> pc_items(const launcher::Library& l) {
+    std::vector<transfer::PcItem> items;
+    for (const launcher::Car& c : l.cars) items.push_back({transfer::Kind::Car, c.id, l.car_folder(c.id)});
+    for (const launcher::Track& t : l.tracks) items.push_back({transfer::Kind::Track, t.id, l.track_folder(t.id)});
+    return items;
+}
+
+// A headset on the cable made up for a picture (LauncherOptions::headset_state): a third of the library's cars and half
+// its tracks on it, a car and a track of its own, sizes drawn at random.
+transfer::Snapshot made_up_headset(const std::string& state, const launcher::Library& l) {
+    using namespace transfer;
+    Snapshot h;
+    h.plug = state == "none" || state == "cable-out" ? Plug::None
+             : state == "access"                      ? Plug::AccessOff
+             : state == "unreachable"                 ? Plug::Unreachable
+                                                      : Plug::Connected;
+    h.name = h.plug == Plug::None ? "" : "Quest 3";
+    h.read = h.plug == Plug::Connected && state != "reading";
+    h.contents.app = state != "no-app";
+    h.contents.base_files = state != "base-missing" && state != "base-sending" && state != "no-app" && state != "no-install";
+    h.contents.library = kLibrary;
+    std::uint64_t seed = 1;
+    const auto size = [&](std::uint64_t least, std::uint64_t span) {
+        seed = seed * 6364136223846793005ull + 1442695040888963407ull;
+        return least + (seed >> 33) % span;
+    };
+    std::vector<std::string> only_here;
+    for (size_t i = 0; i < l.cars.size(); ++i) {
+        h.sizes[key_of(Kind::Car, l.cars[i].id)] = size(150'000'000, 900'000'000);
+        (i % 3 == 0 ? h.contents.cars : only_here).push_back(l.cars[i].id);
+    }
+    for (size_t i = 0; i < l.tracks.size(); ++i) {
+        h.sizes[key_of(Kind::Track, l.tracks[i].id)] = size(400'000'000, 1'600'000'000);
+        if (i % 2 == 0) h.contents.tracks.push_back(l.tracks[i].id);
+    }
+    h.contents.cars.push_back("their_mod_car"), h.contents.tracks.push_back("their_mod_track");
+    h.sizes["cars/their_mod_car"] = 640'000'000, h.sizes["tracks/their_mod_track"] = 2'200'000'000;
+    std::sort(h.contents.cars.begin(), h.contents.cars.end()), std::sort(h.contents.tracks.begin(), h.contents.tracks.end());
+    h.sizes[kBaseFolder] = 69'000'000;
+    h.room = {110'200'000'000, 24'800'000'000};
+    const auto queue = [&](size_t cars) {
+        for (size_t i = 0; i < cars && i < only_here.size(); ++i)
+            h.queue.push_back({Kind::Car, only_here[i], h.sizes[key_of(Kind::Car, only_here[i])]});
+    };
+    if (state == "sending") {
+        queue(3), h.batch = 4, h.arrived = 1;
+        if (!h.queue.empty()) h.done = h.queue[0].bytes * 62 / 100, h.seconds_left = 4;
+    } else if (state == "base-sending") {
+        h.queue.push_back({Kind::BaseFiles, kBaseFolder, 69'000'000}), queue(2), h.batch = 3;
+        h.done = 27'600'000, h.seconds_left = 1;
+    } else if (state == "cable-out") {
+        queue(4), h.batch = 7, h.arrived = 3, h.failure = Failure::CableOut;
+    } else if (state == "no-room") {
+        h.failure = Failure::NoRoom, h.short_by = 2'100'000'000;
+    }
+    for (const Queued& q : h.queue) h.arriving += q.bytes;
+    h.arriving -= std::min(h.arriving, h.done);
+    return h;
+}
+
 int write_shot(const LauncherOptions& o) {
     const int w = o.width, h = o.height;
     // (SDL's software renderer leaves gaps between large triangles: a window's renderer, the window never shown)
@@ -231,7 +299,12 @@ int write_shot(const LauncherOptions& o) {
         auto view = LauncherView::create(r, w * kOver, h * kOver, o.headset ? 1.25f * kOver : float(kOver), o.headset, {});
         if (!view) return 1;
         view->set_base_files(!o.no_base_files);
-        view->set_library(library_in(folder), s), view->set_folder(folder, shown(folder));
+        const launcher::Library library = library_in(folder);
+        view->set_library(library, s), view->set_folder(folder, shown(folder));
+        if (!o.headset_state.empty() || o.screen == "headset") {
+            const std::string state = o.headset_state.empty() ? "connected" : o.headset_state;
+            view->set_headset(made_up_headset(state, library), state != "no-install");
+        }
         view->show(screen_of(o.screen)), view->set_progress("Reading the track and the car", 0.6f);
         bool click = o.click_x >= 0;
         for (int still = 0; still < 3 || click;) { // until everything asked for is in
@@ -336,6 +409,17 @@ int run_launcher(const LauncherOptions& o) {
         DriveProcess drive;
         Uint64 stage_since = 0;
         std::string stage;
+        // The headset on the cable (a PC's, when a route to one is built in): sending goes on while the player drives.
+        std::unique_ptr<transfer::HeadsetLink> link;
+        unsigned link_seen = ~0u;
+        Uint64 link_shown = 0;
+        std::string install;
+#if !defined(SDL_PLATFORM_ANDROID)
+        if (auto finder = transfer::desktop_finder()) link = std::make_unique<transfer::HeadsetLink>(std::move(finder));
+#endif
+        const auto tell_link = [&] {
+            if (link) install = install_of(library.content), link->set_library(pc_items(library), install), link_seen = ~0u;
+        };
         const auto show = [&](bool on) {
             if (on) SDL_ShowWindow(window), SDL_RaiseWindow(window);
             else SDL_HideWindow(window);
@@ -382,6 +466,15 @@ int run_launcher(const LauncherOptions& o) {
         };
         actions.use_folder = [&](const std::string& content) { read_library_in(content, true); };
         actions.look_again = [&] { read_library_in(session.folder, false); };
+        actions.send = [&](transfer::Kind kind, const std::string& id) {
+            if (link) link->send(kind, id);
+        };
+        actions.unqueue = [&](transfer::Kind kind, const std::string& id) {
+            if (link) link->unqueue(kind, id);
+        };
+        actions.try_again = [&] {
+            if (link) link->try_again();
+        };
 #if defined(SDL_PLATFORM_ANDROID)
         // Assetto Corsa's base files in the app's storage: looked for again every few seconds until they are there
         // (a PC sends them while the launcher is open).
@@ -490,6 +583,7 @@ int run_launcher(const LauncherOptions& o) {
                         if (headset) view->set_notice("No cars and tracks folders there: choose the open-ac folder in Documents.");
                         view->show(LauncherView::Screen::Folder); // (it says what the folder lacks)
                     }
+                    tell_link();
                 } else {
                     // How long it takes is not known: the meter comes ever closer to the end.
                     view->set_progress("", 1 - std::exp(-float(double(SDL_GetTicksNS() - reading_since) / 1e9) / 1.5f));
@@ -512,6 +606,12 @@ int run_launcher(const LauncherOptions& o) {
                     const bool starting = stage == "starting";
                     view->set_progress(starting ? "Starting the drive" : "Reading the track and the car", starting ? 0.8f + 0.2f * t : 0.75f * t);
                 }
+            }
+            // The headset's news, ten times a second at most.
+            if (link && link->changes() != link_seen && SDL_GetTicksNS() - link_shown > 100'000'000) {
+                link_seen = link->changes(), link_shown = SDL_GetTicksNS();
+                view->set_headset(link->snapshot(), !install.empty());
+                idle = 0;
             }
             if (view->update()) idle = 0;
             if (idle++ > 2 || (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN)) continue;

@@ -112,6 +112,14 @@ std::uint64_t Item::bytes() const {
     return n;
 }
 
+std::uint64_t folder_bytes(Device& device, const std::string& folder) {
+    std::map<std::string, std::uint64_t> files;
+    walk(device, folder, "", files);
+    std::uint64_t n = 0;
+    for (const auto& [path, size] : files) n += size;
+    return n;
+}
+
 Item folder_item(Kind kind, const std::string& id, const std::string& folder) {
     Item item{kind, id, {}};
     walk_pc(folder, "", true, item.files);

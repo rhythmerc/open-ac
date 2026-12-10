@@ -8,8 +8,20 @@
 <body data-model="launcher">
 
 <header data-if="!headset &amp;&amp; screen != 'starting' &amp;&amp; screen != 'reading'">
-	<div class="brand">open-ac</div>
-	<button class="link" data-if="screen != 'folder'" data-event-click="go('folder')">Content folder</button>
+	<div class="brand">open-ac<span class="brand-sub" data-if="screen == 'headset'"> Headset</span></div>
+	<div class="header-end">
+		<button class="hs-item" data-if="hs_on" data-class-here="screen == 'headset'" data-event-click="go('headset')">
+			<div class="hs-line">
+				<div class="caution-mark" data-if="hs_tone == 'caution'"/>
+				<div class="hs-dot" data-if="hs_tone != 'caution'" data-class-full="hs_plug == 'connected' || hs_plug == 'reading'"/>
+				<p class="hs-name">{{hs_name}}</p>
+				<p class="hs-state" data-class-caution="hs_tone == 'caution'" data-class-accent="hs_tone == 'accent'">{{hs_state}}</p>
+			</div>
+			<div class="hs-thin" data-if="hs_sending"><div class="hs-thin-fill" data-style-width="hs_send_share"/></div>
+		</button>
+		<button class="link" data-if="screen != 'folder' &amp;&amp; screen != 'headset'" data-event-click="go('folder')">Content folder</button>
+		<button class="link" data-if="screen == 'headset'" data-event-click="back">Back to the session</button>
+	</div>
 </header>
 
 <main id="car" data-if="screen == 'car'">
@@ -151,7 +163,97 @@
 	<div class="meter"><div class="meter-fill" data-style-width="progress_share"/></div>
 </main>
 
+<main id="headset" data-if="screen == 'headset'">
+	<div class="hs-alone" data-if="hs_plug == 'none'">
+		<h1 class="big">Plug in your headset</h1>
+		<div class="figures"><div class="hero">{{hs_pc_cars}}</div><div class="unit"><div class="unit-name">CARS</div><div class="quiet">and {{hs_pc_tracks}} tracks on this PC</div></div></div>
+		<p class="lead" data-if="hs_cable_line != ''"><span class="strong">The cable came out.</span> {{hs_cable_line}}</p>
+	</div>
+	<div class="hs-alone" data-if="hs_plug == 'access'">
+		<h1 class="big">Allow file access</h1>
+		<div class="steps">
+			<section class="panel step"><p class="step-n">1</p><p><span class="strong">Put the headset on</span>, press the Meta button to open the Navigator, and click the Notifications bell.</p></section>
+			<section class="panel step"><p class="step-n">2</p><p><span class="strong">Click USB Detected.</span></p></section>
+			<section class="panel step"><p class="step-n">3</p><p><span class="strong">Leave the headset plugged in</span>, and take it off to continue here.</p><p class="quiet">Waiting for the headset</p></section>
+		</div>
+		<div class="then"><p><span class="strong">Nothing happened?</span> Unplug the headset, plug it back in, and click USB Detected again.</p></div>
+	</div>
+	<div class="hs-alone" data-if="hs_plug == 'unreachable'">
+		<h1 class="big">Another program has the headset</h1>
+		<p class="lead">A file manager may have it open. Close that window, then try again.</p>
+		<div class="then"><button class="outlined" data-event-click="try_again">Try again</button></div>
+	</div>
+	<div class="hs-alone" data-if="hs_plug == 'reading'">
+		<div><h1>Reading {{hs_name}}</h1><p class="lead">Its cars, its tracks and its room.</p></div>
+	</div>
+	<div class="hs-main" data-if="hs_plug == 'connected'">
+		<section class="hs-room">
+			<div class="figures"><div class="hero">{{hs_free}}</div><div class="unit"><div class="unit-name">GB FREE</div><div class="quiet">{{hs_room_line}}</div></div></div>
+			<div class="hs-gauge">
+				<div class="hs-bar"><div class="hs-seg cars" data-style-width="hs_w_cars"/><div class="hs-seg tracks" data-style-width="hs_w_tracks"/><div class="hs-seg other" data-style-width="hs_w_other"/><div class="hs-seg arriving" data-style-width="hs_w_arriving"/></div>
+				<div class="hs-legend"><p>Cars {{hs_gb_cars}} GB</p><p>Tracks {{hs_gb_tracks}} GB</p><p>Other apps {{hs_gb_other}} GB</p><p class="accent" data-if="hs_gb_arriving != ''">Arriving {{hs_gb_arriving}} GB</p><p class="counting" data-if="hs_counting">Counting</p></div>
+			</div>
+		</section>
+		<section class="hs-band caution" data-if="hs_base == 'missing' || hs_base == 'no-install' || hs_base == 'no-app'">
+			<div class="caution-mark big"/>
+			<div class="grow"><p class="band-title">This headset can't drive yet</p><p class="band-line">{{hs_base_line}}</p></div>
+			<button class="primary" data-if="hs_base == 'missing'" data-event-click="send_base">Send base files</button>
+			<button class="outlined" data-if="hs_base == 'no-install'" data-event-click="go('folder')">Select AC folder</button>
+		</section>
+		<section class="hs-band" data-if="hs_base == 'sending'">
+			<div class="grow">
+				<div class="band-head"><p class="band-title">Sending base files</p><p class="band-pct">{{hs_base_pct}}</p></div>
+				<div class="meter"><div class="meter-fill" data-style-width="hs_base_share"/></div>
+				<p class="quiet">{{hs_base_progress}}</p>
+			</div>
+		</section>
+		<div class="hs-ready" data-if="hs_base == 'ready'"><div class="hs-dot full"/><p>Base files ready <span class="quiet">· from your install</span></p></div>
+		<div class="filters hs-filters">
+			<div class="choice hs-tabs">
+				<button class="word" data-class-on="hs_tab == 'cars'" data-event-click="hs_tab('cars')"><p class="keep">Cars</p><p class="show">Cars</p></button>
+				<button class="word" data-class-on="hs_tab == 'tracks'" data-event-click="hs_tab('tracks')"><p class="keep">Tracks</p><p class="show">Tracks</p></button>
+			</div>
+			<div class="choice hs-which">
+				<button class="word" data-class-on="hs_which == 'all'" data-event-click="hs_which('all')"><p class="keep">All {{hs_n_all}}</p><p class="show">All {{hs_n_all}}</p></button>
+				<button class="word" data-class-on="hs_which == 'on'" data-event-click="hs_which('on')"><p class="keep">On headset {{hs_n_on}}</p><p class="show">On headset {{hs_n_on}}</p></button>
+				<button class="word" data-class-on="hs_which == 'pc'" data-event-click="hs_which('pc')"><p class="keep">Only here {{hs_n_pc}}</p><p class="show">Only here {{hs_n_pc}}</p></button>
+				<button class="word risk" data-if="hs_n_risk &gt; 0" data-class-on="hs_which == 'risk'" data-event-click="hs_which('risk')"><p class="keep">Only on headset {{hs_n_risk}}</p><p class="show">Only on headset {{hs_n_risk}}</p></button>
+			</div>
+			<div class="grow"/>
+			<input class="search hs-search" type="text" data-value="hs_query" placeholder="Search"/>
+		</div>
+		<div class="list" id="hs-items">
+			<div class="cell" data-for="c : hs_items"><div class="card hs-card" data-class-on="c.chosen">
+				<div class="hs-card-top">
+					<p class="hs-n">{{c.n}}</p>
+					<div class="hs-status" data-class-st-on="c.status == 'on'" data-class-st-pc="c.status == 'pc'" data-class-st-risk="c.status == 'risk'" data-class-st-going="c.status == 'sending' || c.status == 'queued'"><div class="hs-dot"/><p>{{c.status_text}}</p></div>
+				</div>
+				<picture class="hs-pic" screen="#141b27" data-attr-fit="hs_tab == 'tracks' ? 'contain' : 'cover'" data-attr-src="c.picture"/>
+				<p class="item hs-card-name">{{c.name}}</p>
+				<div class="hs-card-foot"><p class="small">{{c.meta}}</p><button class="hs-act" data-if="c.action != ''" data-class-on="c.chosen" data-event-click="hs_pick(c.key)">{{c.action}}</button></div>
+			</div></div>
+			<p class="none" data-if="hs_items.size == 0">Nothing here matches.</p>
+		</div>
+	</div>
+</main>
+
 <div class="notice" data-if="notice != '' &amp;&amp; screen != 'starting' &amp;&amp; screen != 'reading'">{{notice}}</div>
+
+<footer class="hs-foot" data-if="screen == 'headset' &amp;&amp; hs_plug == 'connected'">
+	<div class="hs-tray">
+		<div class="hs-chosen"><p class="value">{{hs_picked_title}}</p><p class="small" data-class-caution="hs_too_much">{{hs_picked_line}}</p></div>
+		<div class="hs-going" data-if="hs_going == 'sending'">
+			<div class="hs-going-head"><p><span class="quiet">{{hs_going_title}}</span> <span class="strong">{{hs_going_name}}</span></p><p class="hs-going-pct">{{hs_going_pct}}</p></div>
+			<div class="hs-thin"><div class="hs-thin-fill" data-style-width="hs_going_share"/></div>
+			<p class="small">{{hs_going_line}}</p>
+		</div>
+		<div class="hs-going" data-if="hs_going == 'waiting' || hs_going == 'failed'">
+			<p class="strong" data-class-caution="hs_going == 'failed'">{{hs_going_title}}</p><p class="small">{{hs_going_line}}</p>
+		</div>
+		<button class="outlined" data-if="hs_going_act != ''" data-event-click="try_again">{{hs_going_act}}</button>
+	</div>
+	<button class="drive hs-send" data-class-off="!hs_can_send" data-event-click="hs_send"><p>{{hs_send_label}}</p></button>
+</footer>
 
 <footer data-if="screen == 'car' || screen == 'track' || screen == 'mode'">
 	<nav><button class="station" data-for="s : stations" data-class-on="s.id == screen" data-event-click="go(s.id)"><p class="small">{{s.label}}</p><p class="value">{{s.value}}</p><p class="small">{{s.sub}}</p></button></nav>

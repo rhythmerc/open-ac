@@ -24,6 +24,9 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   files a drive needs beside them (`base_files()` in openac/base/game_folder.h; to the player one set, never which of
   them is missing). open-ac on a PC sends them; the launcher looks for them every 3 seconds and moves on to the car's
   screen when they are there. Until then Drive is **Finish on your PC**, which opens this screen.
+- **Headset** (a PC's): the Quest on the USB cable, its room, and its cars and tracks beside this PC's, to send
+  ([HEADSET_TRANSFER.md](HEADSET_TRANSFER.md)). Its item in the header, on every screen, says how the headset is: none,
+  file access off, needs base files, its free room, or sending. Sending goes on while the player drives.
 - **Reading your cars and tracks**: while the library is read, on a thread of its own (on the Quest each folder listed
   is a call to Android's documents provider, 40 to 120 ms; the cars and tracks are read eight at a time).
 
@@ -50,8 +53,9 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
 - `open-ac [arguments]` with nothing to open is the launcher, and gives the arguments to every drive it starts:
   `open-ac --xr` drives in a headset.
 - A picture of a screen, for a check: `xvfb-run -a build-xr/open-ac --launcher --shot out.png --screen track`
-  (`car`, `track`, `mode`, `folder`, `starting`, `reading`, `empty`, `game-files`; `--panel` as the Quest has it;
-  `--no-base-files` as a headset without the base files has it; `--size 1280x800`; `--click x,y` clicks there first,
+  (`car`, `track`, `mode`, `folder`, `starting`, `reading`, `empty`, `game-files`, `headset`; `--panel` as the Quest
+  has it; `--no-base-files` as a headset without the base files has it; `--headset <state>`, a PC's headset on the
+  cable made up (HEADSET_TRANSFER.md "In the code"); `--size 1280x800`; `--click x,y` clicks there first,
   to open a drop-down).
 
 ## How it is made

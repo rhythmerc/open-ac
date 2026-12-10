@@ -1,10 +1,11 @@
 #pragma once
 // The launcher's screens (assets/launcher/launcher.rml): the car, the track and the mode of the next session, the
-// folder the game is in, and the drive starting. It shows and changes a launcher::Session; what starts the drive, the
+// folder the game is in, the drive starting, and on a PC the headset on its cable (docs/HEADSET_TRANSFER.md). It shows and changes a launcher::Session; what starts the drive, the
 // window and the folder dialog are the app's (src/app/launcher.h). docs/LAUNCHER.md.
 
 #include "openac/launcher/library.h"
 #include "openac/launcher/session.h"
+#include "openac/transfer/headset_link.h"
 #include "openac/ui/surface.h"
 
 #include <functional>
@@ -23,10 +24,15 @@ public:
         std::function<void()> choose_folder; // the system's folder dialog wanted
         std::function<void(const std::string& content)> use_folder;
         std::function<void()> look_again; // the headset's folder read again (cars and tracks added to it since)
+        // The Headset screen: an item queued to send, taken off the queue, the queue on again after a failure.
+        std::function<void(transfer::Kind, const std::string& id)> send;
+        std::function<void(transfer::Kind, const std::string& id)> unqueue;
+        std::function<void()> try_again;
     };
     // Reading: the library, set_progress's meter. The headset's own: Empty, its folder chosen with no cars or tracks
-    // in it; GameFiles, cars and tracks there but not Assetto Corsa's base files (set_base_files).
-    enum class Screen { Car, Track, Mode, Folder, Starting, Reading, Empty, GameFiles };
+    // in it; GameFiles, cars and tracks there but not Assetto Corsa's base files (set_base_files). A PC's: Headset, the
+    // headset on the cable (set_headset).
+    enum class Screen { Car, Track, Mode, Folder, Starting, Reading, Empty, GameFiles, Headset };
 
     // On `width` x `height` pixels with `dp` pixels to the design's one. `headset`: the Quest's panel. Null (logged)
     // when RmlUi cannot show it.
@@ -40,6 +46,9 @@ public:
     // Whether the drive has Assetto Corsa's base files (openac/base/game_folder.h); true unless told. Without them
     // Drive is "Finish on your PC", which shows GameFiles; their arrival moves GameFiles on to the car's screen.
     void set_base_files(bool there);
+    // The headset on a PC's cable, and whether this PC's install has the base files: once given, the header has the
+    // headset's item, which opens the Headset screen.
+    void set_headset(const transfer::Snapshot& headset, bool base_files_here);
     const launcher::Session& session() const;
     void show(Screen screen);
     void leave_starting(); // to the screen Drive was pressed on

@@ -50,6 +50,9 @@ struct Item {
     std::uint64_t bytes() const;
 };
 
+// What a folder on the headset holds, in bytes, with the folders in it (one listing a folder: slow over MTP).
+std::uint64_t folder_bytes(Device& device, const std::string& folder);
+
 // Every file of a car's or a track's folder on the PC.
 Item folder_item(Kind kind, const std::string& id, const std::string& folder);
 // Assetto Corsa's base files (openac/base/game_folder.h) from the install at `game`: no files when it lacks any. Of the
