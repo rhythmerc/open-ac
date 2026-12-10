@@ -3,10 +3,14 @@
 #include "openac/base/user_data.h"
 #include "openac/formats/ac/kn5_model.h"
 #include "openac/formats/ac/kn5_write.h"
+#include "openac/formats/ac/picture.h"
+#include "openac/render/surface.h"
+#include "openac/stream/picture_blocks.h"
 
 #include "base/file.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -16,7 +20,9 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <mutex>
 #include <stdexcept>
+#include <thread>
 
 namespace openac::stream {
 
@@ -157,7 +163,183 @@ Bytes cell_bytes(Gathered& g) {
     return std::move(o.b);
 }
 
+struct Directory {
+    float cell = 256;
+    std::vector<TrackPack::Source> sources;
+    std::vector<TrackPack::Picture> pictures;
+    std::vector<ac::Kn5::Material> materials;
+    std::vector<TrackPack::Place> places;
+    std::vector<TrackPack::Cell> cells;
+};
+
+Bytes directory_bytes(const Directory& dir) {
+    Out d;
+    d.f32(dir.cell);
+    d.u32_(u32(dir.sources.size()));
+    for (const auto& s : dir.sources) d.str(s.file), d.u64_(s.size), d.u64_(s.print);
+    d.u32_(u32(dir.pictures.size()));
+    for (const auto& p : dir.pictures) {
+        d.str(p.name), d.u64_(p.offset), d.u64_(p.size);
+        d.u32_(u32(p.forms.size()));
+        for (const TrackPack::Form& f : p.forms)
+            d.u32_(u32(f.alpha)), d.u32_(f.kind), d.u32_(f.width), d.u32_(f.height), d.u32_(f.levels), d.u64_(f.offset), d.u64_(f.size);
+    }
+    ac::write_kn5_materials(dir.materials, d.b);
+    d.u32_(u32(dir.places.size()));
+    for (const auto& p : dir.places) {
+        d.u32_(p.source), d.str(p.place.name);
+        for (float f : p.place.matrix) d.f32(f);
+    }
+    d.u32_(u32(dir.cells.size()));
+    for (const auto& c : dir.cells) {
+        d.u32_(c.source), d.u8_(c.whole), d.u32_(u32(c.x)), d.u32_(u32(c.z));
+        for (float f : c.lo) d.f32(f);
+        for (float f : c.hi) d.f32(f);
+        for (float f : c.seen_lo) d.f32(f);
+        for (float f : c.seen_hi) d.f32(f);
+        d.u32_(u32(c.pictures.size()));
+        for (u32 q : c.pictures) d.u32_(q);
+        d.f32(c.reach), d.u32_(c.pieces), d.u32_(c.physical), d.u32_(c.triangles), d.u64_(c.offset), d.u64_(c.size);
+    }
+    return std::move(d.b);
+}
+
+// A pack's file while it is written (beside it, `.part`): `put` appends; `finish` writes the directory and puts the
+// file in its place. Left unfinished, the part is removed.
+class Writer {
+public:
+    explicit Writer(const std::string& path) : path_(path), part_(path + ".part") {
+        if (const fs::path dir = fs::path(path).parent_path(); !dir.empty()) fs::create_directories(dir);
+        f_ = std::fopen(part_.c_str(), "wb");
+        if (!f_) throw std::runtime_error("cannot write " + part_);
+        Bytes head(kHeader, 0);
+        std::memcpy(head.data(), kMagic, 8);
+        head[8] = u8(TrackPack::kVersion);
+        put(head.data(), head.size());
+    }
+    Writer(const Writer&) = delete;
+    Writer& operator=(const Writer&) = delete;
+    ~Writer() {
+        if (!f_) return;
+        std::fclose(f_);
+        std::error_code ec;
+        fs::remove(part_, ec);
+    }
+    u64 at() const { return at_; }
+    void put(const u8* p, size_t n) {
+        if (n && std::fwrite(p, 1, n, f_) != n) throw std::runtime_error("cannot write " + part_);
+        at_ += n;
+    }
+    // The pack's size.
+    u64 finish(const Directory& dir) {
+        const u64 directory = at_;
+        const Bytes d = directory_bytes(dir);
+        put(d.data(), d.size());
+        Out where;
+        where.u64_(directory);
+        if (!seek(f_, 16) || std::fwrite(where.b.data(), 1, 8, f_) != 8) throw std::runtime_error("cannot write " + part_);
+        std::FILE* f = f_;
+        f_ = nullptr;
+        if (std::fclose(f) != 0) throw std::runtime_error("cannot write " + part_);
+        std::error_code ec;
+        fs::rename(part_, path_, ec);
+        if (ec) throw std::runtime_error("cannot put " + part_ + " in place: " + ec.message());
+        return at_;
+    }
+
+private:
+    std::string path_, part_;
+    std::FILE* f_ = nullptr;
+    u64 at_ = 0;
+};
+
+// The pack at `from` written again to `to`, its pictures prepared as blocks: a form for each alpha test a cell draws
+// a picture with (as the streamer reads the cell), made from the picture's own file.
+void prepare_pictures(const std::string& from, const std::string& to, const PackOptions& opt, PackBuilt& built,
+                      const std::function<void(u64, u64)>& progress) {
+    const auto t0 = std::chrono::steady_clock::now();
+    std::string why;
+    const std::unique_ptr<TrackPack> pack = TrackPack::open(from, &why);
+    if (!pack) throw std::runtime_error(why);
+    // The alpha tests each picture is drawn with, as the streamer reads the cells (app/track_stream.cpp).
+    std::vector<std::set<int>> wanted(pack->pictures().size());
+    for (size_t i = 0; i < pack->cells().size(); ++i) {
+        const TrackPack::CellModel cm = pack->read_cell(i, false);
+        ac::Kn5ModelOptions o;
+        o.texels = false, o.unread = true;
+        std::vector<std::string> notes;
+        std::vector<render::MeshSurface> surfaces;
+        const gt3r::scene::Model model = ac::kn5_model(cm.model, o, notes, &surfaces);
+        std::map<std::string, u32> picture_of;
+        for (size_t k = 0; k < cm.model.textures.size() && k < cm.pictures.size(); ++k) picture_of[lower(cm.model.textures[k].name)] = cm.pictures[k];
+        for (const gt3r::scene::Texture& t : model.textures)
+            if (const auto it = picture_of.find(t.name); it != picture_of.end()) wanted[it->second].insert(alpha_key(t.alpha_test));
+    }
+
+    Writer out(to);
+    Directory dir{pack->cell_size(), pack->sources(), pack->pictures(), pack->materials(), pack->places(), pack->cells()};
+    for (TrackPack::Picture& p : dir.pictures) {
+        if (opt.originals && p.size > 0) {
+            const Bytes b = pack->read(p.offset, p.size);
+            p.offset = out.at();
+            out.put(b.data(), b.size());
+        } else {
+            p.offset = p.size = 0;
+        }
+    }
+    // Each picture's forms, made on several threads and written as each is done.
+    std::mutex mutex;
+    std::atomic<size_t> next{0};
+    size_t done = 0;
+    std::vector<std::string> failed;
+    std::exception_ptr error;
+    const auto work = [&] {
+        for (size_t i; (i = next++) < dir.pictures.size();) {
+            if (wanted[i].empty()) continue;
+            try {
+                const ac::Picture picture = ac::shrink_to(ac::decode_picture(pack->read_picture(i)), opt.max_picture);
+                std::vector<std::pair<int, PictureBlocks>> made;
+                for (const int alpha : wanted[i]) made.emplace_back(alpha, astc_blocks(picture, alpha < 0 ? -1.0f : float(alpha) / 65536.0f));
+                std::lock_guard lock(mutex);
+                for (auto& [alpha, b] : made) {
+                    TrackPack::Form f;
+                    f.alpha = alpha, f.kind = TrackPack::Form::Astc4x4, f.width = b.width, f.height = b.height, f.levels = b.levels;
+                    f.offset = out.at(), f.size = b.data.size();
+                    out.put(b.data.data(), b.data.size());
+                    dir.pictures[i].forms.push_back(f);
+                    ++built.forms, built.form_bytes += f.size;
+                }
+                if (progress) progress(++done, dir.pictures.size());
+            } catch (const FormatError& e) {
+                std::lock_guard lock(mutex);
+                failed.push_back(dir.pictures[i].name + ": " + e.what());
+            } catch (...) {
+                std::lock_guard lock(mutex);
+                if (!error) error = std::current_exception();
+                next = dir.pictures.size();
+            }
+        }
+    };
+    const unsigned threads = opt.threads ? opt.threads : std::max(1u, std::thread::hardware_concurrency());
+    std::vector<std::thread> pool;
+    for (unsigned k = 1; k < threads; ++k) pool.emplace_back(work);
+    work();
+    for (std::thread& t : pool) t.join();
+    if (error) std::rethrow_exception(error);
+    for (const std::string& f : failed) built.notes.push_back("picture " + f + ": not prepared");
+    for (TrackPack::Cell& c : dir.cells) {
+        const Bytes b = pack->read(c.offset, c.size);
+        c.offset = out.at();
+        out.put(b.data(), b.size());
+    }
+    built.bytes = out.finish(dir);
+    built.form_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+}
+
 } // namespace
+
+int alpha_key(float alpha_test) { return alpha_test < 0 ? -1 : int(std::lround(std::min(alpha_test, 1.0f) * 65536.0f)); }
+
 
 u64 file_print(const std::string& path) {
     // (By the engine's files: a headset's picked folder too, its content:// paths.)
@@ -229,24 +411,10 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
         const auto size = fs::file_size(root + "/" + f, ec);
         if (!ec) all += size;
     }
-    const std::string part = path + ".part";
-    if (const fs::path dir = fs::path(path).parent_path(); !dir.empty()) fs::create_directories(dir);
-    std::FILE* out = std::fopen(part.c_str(), "wb");
-    if (!out) throw std::runtime_error("cannot write " + part);
-    u64 at = 0;
-    auto put = [&](const u8* p, size_t n) {
-        if (n && std::fwrite(p, 1, n, out) != n) {
-            std::fclose(out);
-            throw std::runtime_error("cannot write " + part);
-        }
-        at += n;
-    };
-    {
-        Bytes head(kHeader, 0);
-        std::memcpy(head.data(), kMagic, 8);
-        head[8] = u8(TrackPack::kVersion);
-        put(head.data(), head.size());
-    }
+    // Prepared pictures: the pack built first beside it, then written again with them.
+    const std::string first = opt.astc ? path + ".first" : path;
+    Writer out(first);
+    const auto put = [&](const u8* p, size_t n) { out.put(p, n); };
 
     std::vector<TrackPack::Source> sources;
     std::vector<TrackPack::Picture> pictures;
@@ -282,7 +450,7 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
                 if (const int n = names_used[low]++; n > 0) name += "~" + std::to_string(n);
                 found = stored.emplace(key, u32(pictures.size())).first;
                 picture_number[name] = u32(pictures.size());
-                pictures.push_back({name, at, t.size});
+                pictures.push_back({name, out.at(), t.size, {}});
                 put(data.data(), data.size());
                 built.picture_bytes += t.size;
             } else {
@@ -436,7 +604,7 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
             c.pictures.assign(used.begin(), used.end());
             built.pieces += c.pieces;
             const Bytes b = cell_bytes(g);
-            c.offset = at, c.size = b.size();
+            c.offset = out.at(), c.size = b.size();
             put(b.data(), b.size());
             cells.push_back(c);
         }
@@ -444,45 +612,21 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
         if (progress) progress(done, all);
     }
 
-    // The directory, then its place in the header.
-    Out d;
-    d.f32(cell);
-    d.u32_(u32(sources.size()));
-    for (const auto& s : sources) d.str(s.file), d.u64_(s.size), d.u64_(s.print);
-    d.u32_(u32(pictures.size()));
-    for (const auto& p : pictures) d.str(p.name), d.u64_(p.offset), d.u64_(p.size);
-    ac::write_kn5_materials(materials, d.b);
-    d.u32_(u32(places.size()));
-    for (const auto& p : places) {
-        d.u32_(p.source), d.str(p.place.name);
-        for (float f : p.place.matrix) d.f32(f);
+    built.bytes = out.finish({cell, sources, pictures, materials, places, cells});
+    if (opt.astc) {
+        try {
+            prepare_pictures(first, path, opt, built, progress);
+        } catch (...) {
+            std::error_code ec;
+            fs::remove(first, ec);
+            throw;
+        }
+        std::error_code ec;
+        fs::remove(first, ec);
     }
-    d.u32_(u32(cells.size()));
-    for (const auto& c : cells) {
-        d.u32_(c.source), d.u8_(c.whole), d.u32_(u32(c.x)), d.u32_(u32(c.z));
-        for (float f : c.lo) d.f32(f);
-        for (float f : c.hi) d.f32(f);
-        for (float f : c.seen_lo) d.f32(f);
-        for (float f : c.seen_hi) d.f32(f);
-        d.u32_(u32(c.pictures.size()));
-        for (u32 q : c.pictures) d.u32_(q);
-        d.f32(c.reach), d.u32_(c.pieces), d.u32_(c.physical), d.u32_(c.triangles), d.u64_(c.offset), d.u64_(c.size);
-    }
-    const u64 directory = at;
-    put(d.b.data(), d.b.size());
-    Out where;
-    where.u64_(directory);
-    if (!seek(out, 16) || std::fwrite(where.b.data(), 1, 8, out) != 8) {
-        std::fclose(out);
-        throw std::runtime_error("cannot write " + part);
-    }
-    if (std::fclose(out) != 0) throw std::runtime_error("cannot write " + part);
-    std::error_code ec;
-    fs::rename(part, path, ec);
-    if (ec) throw std::runtime_error("cannot put " + part + " in place: " + ec.message());
 
     built.sources = sources.size(), built.pictures = pictures.size(), built.materials = materials.size();
-    built.cells = cells.size(), built.bytes = at;
+    built.cells = cells.size();
     built.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     return built;
 }
@@ -505,7 +649,8 @@ std::unique_ptr<TrackPack> TrackPack::open(const std::string& path, std::string*
     In h(ByteSpan(head, kHeader));
     h.need(8);
     for (int k = 0; k < 8; ++k) h.u8_();
-    if (const u32 v = h.u32_(); v != kVersion) return fail("a track pack of version " + std::to_string(v) + ", not " + std::to_string(kVersion));
+    const u32 version = h.u32_();
+    if (version != kVersion && version != 2) return fail("a track pack of version " + std::to_string(version) + ", not " + std::to_string(kVersion));
     h.u32_();
     const u64 directory = h.u64_();
     std::unique_ptr<TrackPack> p(new TrackPack);
@@ -525,6 +670,13 @@ std::unique_ptr<TrackPack> TrackPack::open(const std::string& path, std::string*
         for (u32 n = d.u32_(), i = 0; i < n; ++i) {
             Picture pic;
             pic.name = d.str(), pic.offset = d.u64_(), pic.size = d.u64_();
+            for (u32 k = version >= 3 ? d.u32_() : 0, q = 0; q < k; ++q) {
+                Form f;
+                f.alpha = int(d.u32_()), f.kind = d.u32_(), f.width = d.u32_(), f.height = d.u32_(), f.levels = d.u32_();
+                f.offset = d.u64_(), f.size = d.u64_();
+                if (f.offset + f.size > size) return fail("a track pack's picture out of place");
+                pic.forms.push_back(f);
+            }
             p->picture_index_.emplace(pic.name, u32(p->pictures_.size()));
             p->pictures_.push_back(std::move(pic));
         }
@@ -608,7 +760,18 @@ Bytes TrackPack::read(u64 offset, u64 size) const {
 
 TrackPack::~TrackPack() = default;
 
-Bytes TrackPack::read_picture(size_t picture) const { return read(pictures_.at(picture).offset, pictures_.at(picture).size); }
+Bytes TrackPack::read_picture(size_t picture) const {
+    const Picture& p = pictures_.at(picture);
+    if (p.size == 0) throw FormatError(p.name + ": its file is not in the pack, only its prepared forms");
+    return read(p.offset, p.size);
+}
+
+const TrackPack::Form* TrackPack::form(size_t picture, int alpha) const {
+    if (picture >= pictures_.size()) return nullptr;
+    for (const Form& f : pictures_[picture].forms)
+        if (f.alpha == alpha) return &f;
+    return nullptr;
+}
 
 TrackPack::CellModel TrackPack::read_cell(size_t index, bool with_pictures) const {
     const Cell& c = cells_.at(index);

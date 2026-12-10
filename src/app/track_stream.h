@@ -12,6 +12,7 @@
 
 #include "scene/model.h"
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -36,7 +37,8 @@ public:
         int threads = 2;
         double linger = 3;                    // s a cell stays after it is no longer wanted
         size_t upload_bytes = size_t(48) << 20; // the most of meshes and pictures uploaded a frame (one always)
-        int max_picture = 4096;               // pictures larger are halved until they fit
+        int max_picture = 4096;               // pictures larger are halved until they fit (a pack's prepared forms:
+                                              // their levels this size and smaller)
         size_t decoded_bytes = size_t(256) << 20; // the most of pictures read and not yet uploaded (more wait to be read)
         float near = 300;                     // settle: the cells drawn first, metres from the eyes
     };
@@ -72,7 +74,8 @@ public:
         size_t pictures = 0, pictures_held = 0;   // wanted by cells, on the GPU
         size_t reading = 0;                       // reads asked for and not yet taken
         size_t near_missing = 0;                  // wanted within Options::near of the eyes (or a car's ground), not drawn
-        double gpu_mb = 0;                        // meshes' and pictures' bytes uploaded and held (pictures at RGBA, no mips)
+        double gpu_mb = 0;                        // meshes' and pictures' bytes uploaded and held (pictures as RGBA without
+                                                  // their mips, or the prepared forms' blocks with theirs)
     };
     Stats stats() const;
 
@@ -85,7 +88,8 @@ private:
     struct Picture {
         int refs = 0;
         bool asked = false, ready = false;
-        gt3r::scene::Texture texture;                   // read, not yet uploaded (its texels), else its size and hash
+        gt3r::scene::Texture texture;                   // read, not yet uploaded (its texels or blocks), else its size and hash
+        size_t bytes = 0;                               // its texels' or blocks'
         std::unique_ptr<gt3r::render::GpuModel> holder; // on the GPU: a model of no meshes holding it
     };
     struct Cell {
@@ -114,6 +118,7 @@ private:
         Job job;
         std::unique_ptr<Cell> cell;
         gt3r::scene::Texture texture;
+        size_t bytes = 0;
         std::string error;
     };
 
@@ -122,6 +127,9 @@ private:
     void drop(Cell& c);           // its picture holds let go, its GPU model gone (its item taken out by upload)
     void unref(const PictureKey& k);
     void decoded_gone(size_t bytes); // pictures read and not uploaded: these bytes less
+    // A picture read: its prepared form's blocks (as they are, or read back where the GPU cannot sample them), else its
+    // file's texels.
+    gt3r::scene::Texture read_picture(const PictureKey& key) const;
 
     std::unique_ptr<stream::TrackPack> pack_;
     std::vector<stream::Placed> models_;
@@ -146,6 +154,9 @@ private:
     std::vector<Done> done_;
     size_t busy_ = 0;
     size_t decoded_ = 0; // bytes of pictures read and not yet uploaded (or dropped)
+    // Whether the GPU samples ASTC 4x4 (known at the first upload; -1 not yet: blocks are read as they are, and read
+    // back there if it cannot).
+    std::atomic<int> astc_{-1};
     bool quit_ = false;
     std::vector<std::thread> threads_;
 };

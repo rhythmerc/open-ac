@@ -20,7 +20,18 @@ namespace openac::stream {
 
 struct PackOptions {
     float cell = 256; // m: the side of the squares the meshes are cut into
+    // Pictures also prepared for a GPU as ASTC 4x4 blocks (a headset's: TrackPack::Form), first halved until neither
+    // side is over `max_picture`.
+    bool astc = false;
+    u32 max_picture = 2048;
+    // The pictures' own files kept too (false with `astc`: a pack for a headset, whose GPU samples the blocks).
+    bool originals = true;
+    // Threads preparing pictures (0: one for each of the machine's).
+    unsigned threads = 0;
 };
+
+// The key of an alpha test (scene::Texture::alpha_test) among a picture's forms: in 1/65536ths, -1 none.
+int alpha_key(float alpha_test);
 
 // What a build did.
 struct PackBuilt {
@@ -30,6 +41,9 @@ struct PackBuilt {
     size_t materials = 0;
     size_t meshes = 0, whole = 0, left_out = 0; // meshes cut, kept whole, neither drawn nor physical
     size_t cells = 0, pieces = 0;
+    size_t forms = 0;     // pictures prepared as blocks (one for each alpha test a picture is drawn with)
+    u64 form_bytes = 0;
+    double form_seconds = 0;
     u64 triangles = 0, physical_triangles = 0;
     u64 bytes = 0; // the pack's size
     double seconds = 0;
@@ -56,7 +70,7 @@ std::string find_track_pack(const std::string& root);
 
 class TrackPack {
 public:
-    static constexpr u32 kVersion = 2;
+    static constexpr u32 kVersion = 3; // (2, without forms, is read too)
     ~TrackPack();
 
     struct Source {
@@ -64,9 +78,19 @@ public:
         u64 size = 0;
         u64 print = 0; // a hash of its first and last 64 KiB
     };
+    // A picture prepared for a GPU: its mip chain's blocks, as drawn with one alpha test (alpha_key's; a picture drawn
+    // with two has a form for each).
+    struct Form {
+        enum Kind : u32 { Astc4x4 = 1 };
+        int alpha = -1;
+        u32 kind = Astc4x4;
+        u32 width = 0, height = 0, levels = 0; // the first level's size; levels down to 1 x 1
+        u64 offset = 0, size = 0;
+    };
     struct Picture {
         std::string name; // the pack's own (the model's, lower case; another model's picture of the same name: "name~n")
-        u64 offset = 0, size = 0;
+        u64 offset = 0, size = 0; // its file (size 0: not kept, its forms only)
+        std::vector<Form> forms;
     };
     struct Place {
         u32 source = 0;
@@ -118,6 +142,12 @@ public:
     // Safe from several threads at once. Throws on a read error.
     CellModel read_cell(size_t cell, bool pictures) const;
     Bytes read_picture(size_t picture) const;
+    // The picture's form for this alpha test (alpha_key), null when it has none.
+    const Form* form(size_t picture, int alpha) const;
+    Bytes read_form(const Form& f) const { return read(f.offset, f.size); }
+
+    // The pack's bytes there. Throws on a read error.
+    Bytes read(u64 offset, u64 size) const;
 
 private:
     std::string path_;
@@ -129,7 +159,6 @@ private:
     std::vector<ac::Kn5::Material> materials_;
     std::vector<Place> places_;
     std::vector<Cell> cells_;
-    Bytes read(u64 offset, u64 size) const;
 };
 
 // A file's print: a hash of its first and last 64 KiB (TrackPack::Source::print); 0 when it cannot be read.

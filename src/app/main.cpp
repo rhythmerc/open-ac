@@ -19,8 +19,10 @@
 //   open-ac --headset-files [--send-car <folder> | --send-track <folder> | --send-base <install folder>]
 //                                                        what is on a Quest on the cable, and one item sent to it
 //                                                        (headset_files.h)
-//   open-ac --import-track <track folder> [--cell <m>] [--pack <out.pack>]
-//                                                        the track's pack (docs/STREAMING.md) built, and what is in it
+//   open-ac --import-track <track folder> [--cell <m>] [--pack <out.pack>] [--for-headset [--max-picture <texels>]]
+//                                                        the track's pack (docs/STREAMING.md) built, and what is in it;
+//                                                        --for-headset: its pictures as ASTC blocks (at most 2048) and
+//                                                        not their files, into the cache's <track>.headset.pack
 //   --from-pack | --pack <file.pack>                     (a drive) the track read from its pack (the app's cache's, or
 //                                                        that file) instead of its models
 //   --stream                                             (a drive) and streamed from it (docs/STREAMING.md), not held whole
@@ -206,20 +208,21 @@ std::string model_in(const std::string& folder) {
 }
 
 // --import-track: the track's pack built (into the app's cache, or `out`), then its numbers.
-int import_track(const std::string& root, float cell, std::string out) {
-    if (out.empty()) out = openac::stream::track_pack_path(root);
+int import_track(const std::string& root, const openac::stream::PackOptions& opt, std::string out) {
+    if (out.empty()) {
+        out = openac::stream::track_pack_path(root);
+        if (opt.astc && out.size() > 5) out = out.substr(0, out.size() - 5) + ".headset.pack";
+    }
     if (out.empty()) {
         std::fprintf(stderr, "no folder for the pack: give --pack <file>\n");
         return 1;
     }
     openac::stream::PackBuilt b;
     try {
-        openac::stream::PackOptions opt;
-        opt.cell = cell;
         int shown = -1;
         b = openac::stream::build_track_pack(root, out, opt, [&](gt3r::u64 done, gt3r::u64 of) {
             const int pc = of ? int(100 * done / of) : 100;
-            if (pc / 10 != shown / 10) std::printf("  %d%%\n", pc), std::fflush(stdout), shown = pc;
+            if (pc / 10 != shown / 10 || pc < shown) std::printf("  %d%%\n", pc), std::fflush(stdout), shown = pc;
         });
     } catch (const std::exception& e) {
         std::fprintf(stderr, "%s\n", e.what());
@@ -229,6 +232,9 @@ int import_track(const std::string& root, float cell, std::string out) {
     std::printf("%s: %.0f MB in %.1f s\n", out.c_str(), double(b.bytes) / 1e6, b.seconds);
     std::printf("%zu models; %zu pictures (%.0f MB; %zu more found again), %zu materials\n", b.sources, b.pictures,
                 double(b.picture_bytes) / 1e6, b.pictures_shared, b.materials);
+    if (opt.astc)
+        std::printf("%zu pictures prepared as ASTC 4x4 (one for each alpha test drawn with), %.0f MB in %.1f s%s\n", b.forms,
+                    double(b.form_bytes) / 1e6, b.form_seconds, opt.originals ? "" : "; their files left out");
     std::printf("%zu meshes cut, %zu whole, %zu left out; %zu pieces in %zu cells; %.2fM triangles (%.2fM physical)\n", b.meshes,
                 b.whole, b.left_out, b.pieces, b.cells, double(b.triangles) / 1e6, double(b.physical_triangles) / 1e6);
     const auto pack = openac::stream::TrackPack::open(out);
@@ -486,6 +492,7 @@ int main(int argc, char** argv) {
     std::string path, shot, unpack_to, menu_shot_out, pause_shot_out, laps;
     std::string import_from, import_pack;
     float import_cell = 256;
+    bool for_headset = false;
     bool from_pack = false;
     int shot_frame = 60;
     bool xr = false, nodes = false, to_launcher = false, sized = false;
@@ -651,6 +658,7 @@ int main(int argc, char** argv) {
         else if (a == "--unpack" && i + 1 < argc) unpack_to = argv[++i];
         else if (a == "--import-track" && i + 1 < argc) import_from = argv[++i];
         else if (a == "--cell" && i + 1 < argc) import_cell = float(std::atof(argv[++i]));
+        else if (a == "--for-headset") for_headset = true;
         else if (a == "--pack" && i + 1 < argc) import_pack = scene.pack = argv[++i];
         else if (a == "--from-pack") from_pack = true;
         else if (a == "--stream") from_pack = scene.stream = true;
@@ -704,7 +712,12 @@ int main(int argc, char** argv) {
         }
         return openac::app::drive_check(check) == 0 ? 0 : 1;
     }
-    if (!import_from.empty()) return import_track(import_from, import_cell, import_pack);
+    if (!import_from.empty()) {
+        openac::stream::PackOptions po;
+        po.cell = import_cell;
+        if (for_headset) po.astc = true, po.originals = false, po.max_picture = gt3r::u32(std::min(max_picture, 2048));
+        return import_track(import_from, po, import_pack);
+    }
     if (from_pack && scene.pack.empty() && !scene.track.empty()) scene.pack = openac::stream::track_pack_path(scene.track);
     if (!pause_shot_out.empty()) return openac::app::pause_shot(pause_shot_out, launcher.screen, launcher.headset, scene.width, scene.height);
     // Nothing to open: the launcher.

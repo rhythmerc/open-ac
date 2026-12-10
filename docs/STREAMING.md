@@ -80,6 +80,46 @@ streamed without asking (`--models`: its models instead), and the launcher lists
 The pack is read through the engine's files, so a headset's `content://` folder serves it: SRP's start took the same
 1.9 s from there as from the app's own storage.
 
+## Pictures as the GPU holds them
+
+Decoded to RGBA, SRP's pictures took most of the Quest's memory (above: 3.2 GB on its GPU while parked). The Quest's
+GPU samples ASTC, so a pack built for a headset (`--import-track <track> --for-headset`, into the cache's
+`<track>.headset.pack`) holds each picture as the GPU will: its mip chain, made as the renderer makes it
+(`gt3r::render::for_each_mip`), each level ASTC 4x4 blocks (Arm's astc-encoder, `third_party/astc-encoder`, Apache 2.0;
+its medium setting), at most 2048 texels a side, and leaves the pictures' files out.
+
+ASTC 4x4 against the DXT the pictures come as, over 40 of SRP's pictures (PSNR of the colours against the decoded
+DXT; a flat picture counted as 60 dB):
+
+| Block | Bits a texel | Median | Worst tenth | 8.6 Mtexels encoded in (12 threads) |
+|---|---|---|---|---|
+| 4x4 | 8 | 59.1 dB | 46.7 dB | 0.07 s fast, 0.13 s medium |
+| 5x5 | 5.1 | 42.7 dB | 36.0 dB | 0.11 s |
+| 6x6 | 3.6 | 39.5 dB | 32.0 dB | 0.19 s |
+| 8x8 | 2 | 35.4 dB | 26.6 dB | 0.28 s |
+
+4x4 is close to exact because DXT is itself 4x4 blocks of two colours. Against RGBA it is a quarter of the memory
+(with the mips that RGBA held without, about a third).
+
+A picture's smaller levels depend on its alpha test (an alpha-tested picture keeps its cover: `scene::Texture::alpha_test`),
+and the alpha test on which cells draw it, so the pack is built as before, then read cell by cell as the streamer reads
+them, and a form is made for each alpha test each picture is drawn with (`TrackPack::Form`; pack version 3, version 2
+still read). For an alpha-tested picture the encoder weighs alpha four times the colours and the cover is kept for a
+threshold 8/255 higher: the cover lifts texels to just over the threshold, and the blocks' error (up to 6/255 in a
+block of four colours) took them back under it.
+
+The streamer uploads a form's blocks as they are where the GPU samples ASTC 4x4 (from the levels no larger than
+`--max-picture`); elsewhere (PCs' GPUs) it reads them back to RGBA. A pack held whole (`--from-pack`) needs the
+pictures' files.
+
+| SRP | pack | pictures | built in | at most in memory |
+|---|---|---|---|---|
+| For a PC | 2,304 MB | the files, 1,000 MB | 11 s | 1.8 GB |
+| For a headset | 2,216 MB | 2,272 forms, 911 MB (with their mips) | 61 s (47 s the forms) | 1.8 GB |
+
+✔ Read back on the PC (RTX 3060 Ti, Heiwajima PA S, 1600x900): 59.4 dB against the pack of files; 0.01% of pixels more
+than 8 levels apart.
+
 ## The streamer
 
 `--stream` (with `--track`; it reads the pack `--from-pack` would): `src/app/track_stream.h`.
@@ -122,7 +162,8 @@ RGBA: on the move the free memory is the risk until step 4.
 1. ✔ The pack: built from a track's models, read back; its numbers on SRP (cells, pieces, sizes, time to build).
 2. ✔ A stock track drawn from its pack, held whole: the same pictures as read from its models.
 3. ✔ The streamer on SRP on the PC: cells in and out, the ground streamed, the start waiting.
-4. Pictures on the GPU as stored (BC on PCs) and ASTC on the Quest, converted when the pack is built.
+4. Pictures on the GPU as the pack holds them: ✔ ASTC 4x4 for the Quest, made when its pack is built (above); BC on
+   PCs (their pictures' own DXT levels, or made) still to do: a PC's memory is not short yet.
 5. The Quest: the pack sent by the Headset screen; memory and frame time measured on SRP.
 6. The draw distance rule measured (above), applied to the pieces.
 

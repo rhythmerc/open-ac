@@ -23,6 +23,16 @@ add_library(openac_meshoptimizer STATIC third_party/meshoptimizer/src/allocator.
             third_party/meshoptimizer/src/vfetchoptimizer.cpp)
 target_include_directories(openac_meshoptimizer SYSTEM PUBLIC third_party/meshoptimizer/src)
 
+# Arm's ASTC encoder (third_party/astc-encoder, Apache 2.0): a track pack's pictures for the Quest (docs/STREAMING.md).
+# On x86-64 with SSE 4.1 and POPCNT (any PC since 2008), else its plain code or NEON (Arm), as its headers find.
+file(GLOB OPENAC_ASTC_SOURCES ${CMAKE_SOURCE_DIR}/third_party/astc-encoder/Source/astcenc_*.cpp)
+add_library(openac_astcenc STATIC ${OPENAC_ASTC_SOURCES})
+target_include_directories(openac_astcenc SYSTEM PUBLIC third_party/astc-encoder/Source)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64" AND NOT MSVC)
+  target_compile_options(openac_astcenc PRIVATE -msse4.1 -mpopcnt)
+endif()
+set_target_properties(openac_astcenc PROPERTIES CXX_VISIBILITY_PRESET hidden)
+
 # The game's library: every src/openac/*.cpp.
 file(GLOB_RECURSE OPENAC_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/openac/*.cpp)
 add_library(openac STATIC ${OPENAC_SOURCES})
@@ -30,7 +40,7 @@ target_include_directories(openac PUBLIC src ${CMAKE_BINARY_DIR}/generated)
 # stb_image (third_party/stb): PNG, JPEG and TGA pictures; stb_truetype (the engine's): readout glyphs; bcdec
 # (third_party/bcdec, MIT): BC7 pictures.
 target_include_directories(openac SYSTEM PRIVATE third_party/stb third_party/bcdec ${REVISITED_DIR}/third_party/stb)
-target_link_libraries(openac PUBLIC revisited::engine PRIVATE openac_meshoptimizer)
+target_link_libraries(openac PUBLIC revisited::engine PRIVATE openac_meshoptimizer openac_astcenc)
 # Sending to the headset on Linux through KDE's own MTP service, on D-Bus by GIO (docs/HEADSET_TRANSFER.md): with GIO
 # found, OPENAC_KMTP (openac/transfer/kmtp_device.h).
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)

@@ -5,6 +5,7 @@
 #include "openac/formats/ac/kn5.h"
 #include "openac/formats/ac/kn5_write.h"
 #include "openac/stream/cell_choice.h"
+#include "openac/stream/picture_blocks.h"
 #include "openac/stream/streamed_ground.h"
 #include "openac/stream/track_pack.h"
 
@@ -205,6 +206,82 @@ TEST(track_pack_cuts_and_reads_back) {
         std::filesystem::remove(root / "sky.kn5");
         CHECK(pack->fresh(root.string()));
     }
+}
+
+// An uncompressed 32-bit DDS of w x h texels (memory order B, G, R, A), each `texel(x, y)` as 0xAARRGGBB.
+template <class F>
+Bytes dds32(gt3r::u32 w, gt3r::u32 h, F texel) {
+    Bytes b(128 + size_t(w) * h * 4, 0);
+    auto put32 = [&](size_t at, gt3r::u32 v) {
+        for (int k = 0; k < 4; ++k) b[at + size_t(k)] = gt3r::u8(v >> (8 * k));
+    };
+    std::memcpy(b.data(), "DDS ", 4);
+    put32(4, 124), put32(8, 0x100f), put32(12, h), put32(16, w), put32(76, 32), put32(80, 0x41), put32(88, 32);
+    put32(92, 0x00ff0000), put32(96, 0x0000ff00), put32(100, 0x000000ff), put32(104, 0xff000000);
+    for (gt3r::u32 y = 0; y < h; ++y)
+        for (gt3r::u32 x = 0; x < w; ++x) put32(128 + (size_t(y) * w + x) * 4, texel(x, y));
+    return b;
+}
+
+TEST(track_pack_prepares_pictures_for_each_alpha_test) {
+    // One 8 x 8 picture, its rows opaque and clear in turn, four colours by quarter: drawn by an alpha-tested material
+    // (threshold 0.6) in one cell and an opaque one in another.
+    const std::filesystem::path root = gt3r::test::temp_dir("pack-astc") / "tracks" / "leaves";
+    std::filesystem::create_directories(root);
+    const auto colour = [](gt3r::u32 x, gt3r::u32 y) { return x < 4 ? (y < 4 ? 0xc02040u : 0x20c040u) : (y < 4 ? 0x2040c0u : 0xc0c020u); };
+    ac::Kn5 m;
+    m.textures.push_back({"leaf.dds", dds32(8, 8, [&](gt3r::u32 x, gt3r::u32 y) { return colour(x, y) | (y % 2 ? 0u : 0xff000000u); })});
+    ac::Kn5::Material tested = material("leaves", "leaf.dds");
+    tested.alpha_tested = true;
+    tested.values["ksAlphaRef"] = {0.6f, 0, 0, 0};
+    m.materials = {tested, material("board", "leaf.dds")};
+    m.nodes.push_back(transform("root", -1, 0, 0, 0));
+    m.nodes.push_back(strip("leaves", 0, 0, 5, 5, 0, 500));
+    m.nodes.push_back(strip("board", 0, 20, 25, 5, 1, 500));
+    write(root / "leaves.kn5", ac::write_kn5(m));
+    std::ofstream(root / "models.ini") << "[MODEL_0]\nFILE=leaves.kn5\nPOSITION=0,0,0\n";
+
+    const std::string path = (root.parent_path() / "leaves.headset.pack").string();
+    stream::PackOptions opt;
+    opt.cell = 10, opt.astc = true, opt.originals = false, opt.threads = 2;
+    const stream::PackBuilt b = stream::build_track_pack(root.string(), path, opt);
+    CHECK(b.forms == 2);
+    CHECK(!std::filesystem::exists(path + ".first") && !std::filesystem::exists(path + ".part"));
+    const auto pack = stream::TrackPack::open(path);
+    CHECK(pack != nullptr);
+    if (!pack) return;
+    CHECK(pack->pictures().size() == 1 && pack->pictures()[0].size == 0); // (its file left out)
+    bool threw = false;
+    try {
+        pack->read_picture(0);
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    CHECK(threw);
+    const int ref = stream::alpha_key(0.6f);
+    const stream::TrackPack::Form* plain = pack->form(0, -1);
+    const stream::TrackPack::Form* cover = pack->form(0, ref);
+    CHECK(plain && cover && !pack->form(0, stream::alpha_key(0.5f)));
+    if (!plain || !cover) return;
+    // 8 x 8 down to 1 x 1: four levels, 4 + 1 + 1 + 1 blocks.
+    CHECK(plain->width == 8 && plain->height == 8 && plain->levels == 4 && plain->size == 7 * 16);
+    const Bytes pb = pack->read_form(*plain), cb = pack->read_form(*cover);
+    const ac::Picture top = stream::astc_picture(pb.data(), pb.size(), 8, 8);
+    int worst = 0;
+    for (gt3r::u32 y = 0; y < 8; ++y)
+        for (gt3r::u32 x = 0; x < 8; ++x) {
+            const gt3r::u32 want = colour(x, y), got = top.rgba[size_t(y) * 8 + x];
+            for (int k = 0; k < 3; ++k) // (ours R, G, B in memory order; the colour as 0xRRGGBB)
+                worst = std::max(worst, std::abs(int((got >> (8 * k)) & 255) - int((want >> (16 - 8 * k)) & 255)));
+            worst = std::max(worst, std::abs(int(got >> 24) - (y % 2 ? 0 : 255)));
+        }
+    CHECK(worst <= 8);
+    // Halved, every texel is half covered (alpha 128): under 0.6 as is (within the blocks' error), lifted over it where
+    // the cover is kept.
+    const ac::Picture plain_half = stream::astc_picture(pb.data() + 64, pb.size() - 64, 4, 4);
+    const ac::Picture cover_half = stream::astc_picture(cb.data() + 64, cb.size() - 64, 4, 4);
+    CHECK(std::abs(int(plain_half.rgba[5] >> 24) - 128) <= 8);
+    CHECK(int(cover_half.rgba[5] >> 24) > 153);
 }
 
 TEST(track_pack_refuses_other_files) {

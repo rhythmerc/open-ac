@@ -2,6 +2,9 @@
 
 #include "openac/formats/ac/kn5_model.h"
 #include "openac/formats/ac/picture.h"
+#include "openac/stream/picture_blocks.h"
+
+#include "base/texel_hash.h"
 
 #include "render/gpu_context.h"
 #include "render/gpu_model.h"
@@ -23,9 +26,47 @@ std::string lower(std::string s) {
     return s;
 }
 
-int alpha_key(float alpha_test) { return alpha_test < 0 ? -1 : int(std::lround(std::min(alpha_test, 1.0f) * 65536.0f)); }
+using stream::alpha_key;
+
+size_t texture_bytes(const gt3r::scene::Texture& t) {
+    return t.block_format ? (t.blocks ? t.blocks->size() : 0) : size_t(t.width) * t.height * 4;
+}
 
 } // namespace
+
+gt3r::scene::Texture TrackStream::read_picture(const PictureKey& k) const {
+    gt3r::scene::Texture t;
+    t.name = pack_->pictures()[k.picture].name;
+    t.alpha_test = k.alpha < 0 ? -1.0f : float(k.alpha) / 65536.0f;
+    const u32 most = u32(std::max(opt_.max_picture, 1));
+    const stream::TrackPack::Form* f = pack_->form(k.picture, k.alpha);
+    if (f && f->kind == stream::TrackPack::Form::Astc4x4 && f->levels > 0) {
+        const Bytes b = pack_->read_form(*f);
+        u32 w = f->width, h = f->height, levels = f->levels;
+        size_t at = 0;
+        while (levels > 1 && (w > most || h > most)) {
+            at += stream::astc_level_bytes(w, h);
+            w = std::max(1u, w / 2), h = std::max(1u, h / 2), --levels;
+        }
+        if (at > b.size()) throw FormatError(t.name + ": its prepared form is cut short");
+        t.width = w, t.height = h;
+        if (astc_ != 0) {
+            t.block_format = int(SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM), t.block_levels = levels;
+            t.blocks = std::make_shared<const std::vector<u8>>(b.begin() + std::ptrdiff_t(at), b.end());
+            t.hash = gt3r::texel_hash(reinterpret_cast<const u32*>(t.blocks->data()), t.blocks->size() / 4);
+            return t;
+        }
+        ac::Picture p = stream::astc_picture(b.data() + at, b.size() - at, w, h);
+        t.rgba = std::move(p.rgba);
+        t.hash = t.rgba.hash();
+        return t;
+    }
+    ac::Picture p = ac::shrink_to(ac::decode_picture(pack_->read_picture(k.picture)), most);
+    t.width = p.width, t.height = p.height;
+    t.rgba = std::move(p.rgba);
+    t.hash = t.rgba.hash(); // (made here, once)
+    return t;
+}
 
 TrackStream::TrackStream(std::unique_ptr<stream::TrackPack> pack, std::vector<stream::Placed> models, std::vector<sim::Surface> surfaces,
                          const Options& opt)
@@ -63,12 +104,8 @@ void TrackStream::work() {
         d.job = job;
         try {
             if (job.picture) {
-                ac::Picture p = ac::shrink_to(ac::decode_picture(pack_->read_picture(job.key.picture)), u32(opt_.max_picture));
-                d.texture.name = pack_->pictures()[job.key.picture].name;
-                d.texture.width = p.width, d.texture.height = p.height;
-                d.texture.rgba = std::move(p.rgba);
-                d.texture.alpha_test = job.alpha;
-                d.texture.hash = d.texture.rgba.hash(); // (made here, once)
+                d.texture = read_picture(job.key);
+                d.bytes = texture_bytes(d.texture);
             } else {
                 auto c = std::make_unique<Cell>();
                 c->index = job.cell;
@@ -106,7 +143,7 @@ void TrackStream::work() {
         }
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            decoded_ += size_t(d.texture.width) * d.texture.height * 4;
+            decoded_ += d.bytes;
             done_.push_back(std::move(d));
             --busy_;
         }
@@ -124,9 +161,9 @@ void TrackStream::take_done() {
         if (!d.error.empty()) std::fprintf(stderr, "track stream: %s\n", d.error.c_str());
         if (d.job.picture) {
             const auto it = pictures_.find(d.job.key);
-            if (it == pictures_.end() || !d.error.empty()) decoded_gone(size_t(d.texture.width) * d.texture.height * 4);
+            if (it == pictures_.end() || !d.error.empty()) decoded_gone(d.bytes);
             if (it == pictures_.end()) continue; // no longer wanted
-            if (d.error.empty()) it->second.texture = std::move(d.texture);
+            if (d.error.empty()) it->second.texture = std::move(d.texture), it->second.bytes = d.bytes;
             it->second.ready = true;
             continue;
         }
@@ -176,7 +213,7 @@ void TrackStream::unref(const PictureKey& k) {
                 break;
             }
     }
-    const size_t bytes = size_t(it->second.texture.width) * it->second.texture.height * 4;
+    const size_t bytes = it->second.bytes;
     if (it->second.holder) held_bytes_ -= bytes;
     else if (it->second.ready) decoded_gone(bytes);
     pictures_.erase(it);
@@ -291,6 +328,9 @@ bool TrackStream::settle(gr::GpuContext& gpu, std::vector<render::ForwardRendere
 bool TrackStream::upload(gr::GpuContext& gpu, std::vector<render::ForwardRenderer::Item>& items, sim::V3* lo, sim::V3* hi, size_t budget) {
     if (base_ == ~size_t(0)) base_ = items.size();
     if (budget == 0) budget = opt_.upload_bytes;
+    if (astc_ < 0)
+        astc_ = SDL_GPUTextureSupportsFormat(gpu.device(), SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM, SDL_GPU_TEXTURETYPE_2D,
+                                             SDL_GPU_TEXTUREUSAGE_SAMPLER) ? 1 : 0;
     bool changed = false;
     sim::V3 box_lo{1e30, 1e30, 1e30}, box_hi{-1e30, -1e30, -1e30};
     auto grow = [&](const sim::V3& a, const sim::V3& b) {
@@ -322,14 +362,29 @@ bool TrackStream::upload(gr::GpuContext& gpu, std::vector<render::ForwardRendere
     size_t spent = 0;
     for (auto& [key, p] : pictures_) {
         if (!p.ready || p.holder || p.texture.width == 0) continue;
-        const size_t bytes = size_t(p.texture.width) * p.texture.height * 4;
-        if (spent > 0 && spent + bytes > budget) break;
+        const size_t read = p.bytes;
+        if (spent > 0 && spent + read > budget) break;
+        if (p.texture.block_format && astc_ == 0) {
+            // Read before the GPU was known, and it cannot sample them: read back.
+            try {
+                ac::Picture q = stream::astc_picture(p.texture.blocks->data(), p.texture.blocks->size(), p.texture.width, p.texture.height);
+                p.texture.block_format = 0, p.texture.block_levels = 0, p.texture.blocks.reset();
+                p.texture.rgba = std::move(q.rgba);
+                p.texture.hash = p.texture.rgba.hash();
+                p.bytes = texture_bytes(p.texture);
+            } catch (const std::exception& e) {
+                std::fprintf(stderr, "track stream: %s: %s\n", p.texture.name.c_str(), e.what());
+                p.texture.width = 0;
+                decoded_gone(read);
+                continue;
+            }
+        }
         gt3r::scene::Model m;
         m.textures.push_back(p.texture);
         p.holder = std::make_unique<gr::GpuModel>(gpu, m);
-        p.texture.rgba = {}; // (on the GPU now: its size and hash are kept)
-        spent += bytes, held_bytes_ += bytes;
-        decoded_gone(bytes);
+        p.texture.rgba = {}, p.texture.blocks.reset(); // (on the GPU now: its size, form and hash are kept)
+        spent += p.bytes, held_bytes_ += p.bytes;
+        decoded_gone(read);
     }
     for (const stream::Wanted& w : wanted_) { // (nearest first)
         const auto found = cells_.find(w.cell);
@@ -350,6 +405,7 @@ bool TrackStream::upload(gr::GpuContext& gpu, std::vector<render::ForwardRendere
             if (p == pictures_.end() || !p->second.holder) continue;
             tex.by_hash = true, tex.hash = p->second.texture.hash;
             tex.width = p->second.texture.width, tex.height = p->second.texture.height;
+            tex.block_format = p->second.texture.block_format, tex.block_levels = p->second.texture.block_levels;
         }
         c.gpu = std::make_unique<gr::GpuModel>(gpu, c.model);
         const gr::Vec3 mlo{c.model.bounds_min[0], c.model.bounds_min[1], c.model.bounds_min[2]};
