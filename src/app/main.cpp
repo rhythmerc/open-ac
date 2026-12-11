@@ -98,7 +98,7 @@
 //            [--headlamps on | off]                      each car's headlamps light what is ahead of it
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time, --gpu-parts (each part of a frame timed on the GPU); --shot writes
-//            both eyes, --shot-panel <png> the panel over them; --lights-per-tile n (the most lights a tile holds: 16, 6 on the Quest)
+//            both eyes, --shot-panel <png> the panel over them; --lights-per-tile n (the most lights a tile holds: 16)
 //   open-ac --track <track folder> --car <car folder> --xr   the drive in a VR headset, from the driver's seat;
 //            --no-hud, --no-debug-hud (the drive's numbers), --max-picture n (pictures halved until they fit), --refresh 72|80|90|120, --eye-scale 0.7..1.3,
 //            --foveation 0..3, --space-warp (half the refresh, the headset making the frames between),
@@ -619,7 +619,7 @@ int main(int argc, char** argv) {
         else if (a == "--copies" && i + 1 < argc) headset.copies = std::atoi(argv[++i]);
         else if (a == "--gpu-time") headset.gpu_time = true;
         else if (a == "--gpu-parts") headset.gpu_parts = true;
-        else if (a == "--lights-per-tile" && i + 1 < argc) headset.lights_per_tile = std::atoi(argv[++i]);
+        else if (a == "--lights-per-tile" && i + 1 < argc) scene.lights_per_tile = headset.lights_per_tile = std::atoi(argv[++i]);
         else if (a == "--no-shadows") scene.shadows = headset.shadows = false;
         else if (a == "--shadow-reach" && i + 1 < argc) {
             float* r = scene.shadow_reach;

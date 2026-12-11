@@ -121,7 +121,21 @@ stands (`Drive::look_from`; cast again each second within 200 m of the eyes unti
 ground is there only near the cars); a car's headlamp's is 6 m under it. The most a light gives each tile is worked
 out once and kept while the light is given each frame (its colour may change). SRP's street lamps (35 m, a 140
 degree cone down from about 8 m up) so light the tiles about their pole instead of every tile within 35 m. A tile
-keeps its brightest 16, 6 on the Quest (`--lights-per-tile`).
+keeps the 16 that light the most of it (their average light over its ground; `--lights-per-tile`), the player's
+own headlamps first: a light left out of a tile ends at its edge.
+
+**Shared by four pixels.** The GPU shades pixels in blocks of 2 x 2, and a pixel can read its neighbours' values
+through the fine derivatives. So each pixel of a block lights itself, by its own normal, with every fourth light of
+its tile, and the four add up what they found: a pixel pays for a quarter of the tile's lights, their detail (the
+lamps' glints in a road's grain, a thin rail's edge) blurred over 2 x 2 pixels. Against each pixel taking every
+light: 0.3 of 255 on average at SRP's parking area, 28 at most on those glints. A block over two tiles takes all
+of its own tile's lights alike, so tile edges show no seam; so does the cut-out shader (trees, fences), which
+discards pixels before the lights are added. (A first try shared the lights' colours and one direction weighted by
+their brightness, each pixel lighting its normal by it: further off, 1 of 255 on average, and the Quest 3's driver
+would not build its pipelines.)
+
+On the Quest a tile first kept only 6, which drew seams where a full tile left out a street lamp's light the next
+tile kept; with the lights shared it keeps 16 again.
 
 **A light's record** is 48 bytes: its middle and reach as floats, which the shader reads first and passes over a
 light out of reach on, then the rest as halves and bytes (`LightGrid::data`).

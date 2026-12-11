@@ -33,6 +33,9 @@ struct Light {
     // The lowest it lights (metres, world y): the ground under it, which a lamp lights nothing past (none: its range
     // down). A tile lists the light only where it reaches something above it (LightTiles).
     float floor = -1e30f;
+    // Kept in a full tile before the rest (the player's own headlamps: a light left out of a tile ends at its edge,
+    // and they light what is right ahead of the eyes).
+    bool kept = false;
 };
 
 // The grid and the lights as the forward shader reads them (forward.frag "lights").
@@ -53,8 +56,8 @@ constexpr float kLeastLight = 0.02f;
 
 // Builds the grid each frame. Each light is listed in the tiles where it gives at least kLeastLight somewhere: the
 // most it gives over a tile (its falloff, cone and flat top, anywhere between its floor and its range) is worked out
-// once for a light standing still and kept while it is given each frame (its colour may change). A tile keeps its
-// `per_tile` brightest.
+// once for a light standing still and kept while it is given each frame (its colour may change). A tile keeps the
+// `per_tile` that light the most of it (render::Light::kept first).
 class LightTiles {
 public:
     LightGrid build(const std::vector<Light>& lights, const gr::Vec3& eyes, int per_tile = LightGrid::kPerTile);
@@ -63,6 +66,7 @@ private:
     struct Reach {
         std::vector<int32_t> x, z; // the world's tiles (its x and z over kTile, floored)
         std::vector<float> most;   // the share of its colour it gives there at most
+        std::vector<float> mean;   // and on average on its ground (which a full tile keeps it by)
         uint32_t used = 0;         // the last build that was given it
     };
     std::unordered_map<uint64_t, Reach> reach_;

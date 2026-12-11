@@ -291,3 +291,27 @@ TEST(render_light_tiles) {
     }
     CHECK(brightest > 8.85f); // the 10th, brightest, among them
 }
+
+TEST(render_light_tiles_kept) {
+    // A tile full of lamps brighter than a kept light still lists the kept one.
+    std::vector<render::Light> lights;
+    for (int i = 0; i < 8; ++i) {
+        render::Light l;
+        l.position = {8 + 0.1f * float(i), 8, 8}, l.color = {5, 5, 5}, l.range = 20;
+        lights.push_back(l);
+    }
+    render::Light mine;
+    mine.position = {8, 1, 8}, mine.color = {0.5f, 0.5f, 0.5f}, mine.range = 20, mine.kept = true;
+    lights.push_back(mine);
+    const render::LightGrid g = render::build_light_grid(lights, {8, 1, 8}, 4);
+    const int tx = int(std::floor((8 - g.origin_x) / render::LightGrid::kTile)), tz = int(std::floor((8 - g.origin_z) / render::LightGrid::kTile));
+    const uint32_t word = g.tiles[size_t(tz) * render::LightGrid::kSide + size_t(tx)];
+    bool found = false;
+    for (uint32_t k = 0; k < (word >> 24); ++k) {
+        const uint32_t i = g.tiles[size_t(render::LightGrid::kSide) * render::LightGrid::kSide + (word & 0xffffff) + k];
+        float y;
+        std::memcpy(&y, &g.data[size_t(i) * render::LightGrid::kVec4s * 4 + 1], 4);
+        found = found || y == 1;
+    }
+    CHECK((word >> 24) == 4 && found);
+}

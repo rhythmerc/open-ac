@@ -104,6 +104,17 @@ float most_in(const Light& l, float x0, float z0, float x1, float z1) {
     return most;
 }
 
+// The light `l` gives the tile on average, on its ground (its floor; none known: 8 m under it): 4 x 4 points over it.
+float mean_in(const Light& l, float x0, float z0, float x1, float z1) {
+    const auto [outer, inner] = cone(l);
+    const float y = l.floor > -1e29f ? l.floor + 0.1f : l.position.y - 8;
+    float sum = 0;
+    for (int j = 0; j < 4; ++j)
+        for (int i = 0; i < 4; ++i)
+            sum += share_at(l, outer, inner, {x0 + (x1 - x0) * (i + 0.5f) / 4, y, z0 + (z1 - z0) * (j + 0.5f) / 4});
+    return sum / 16;
+}
+
 uint64_t key_of(const Light& l) {
     const float f[] = {l.position.x, l.position.y, l.position.z, l.line.x, l.line.y, l.line.z, l.range, l.gradient, l.direction.x,
                        l.direction.y, l.direction.z, l.spot, l.sharpness, l.cutoff, l.cutoff_soft, l.floor};
@@ -145,7 +156,8 @@ LightGrid LightTiles::build(const std::vector<Light>& lights, const gr::Vec3& ey
             for (int z = z0; z <= z1; ++z)
                 for (int x = x0; x <= x1; ++x)
                     if (const float m = most_in(l, float(x) * T, float(z) * T, float(x + 1) * T, float(z + 1) * T); m > 1e-3f)
-                        r.x.push_back(x), r.z.push_back(z), r.most.push_back(m);
+                        r.x.push_back(x), r.z.push_back(z), r.most.push_back(m),
+                            r.mean.push_back(mean_in(l, float(x) * T, float(z) * T, float(x + 1) * T, float(z + 1) * T));
         }
         r.used = build;
         uint32_t index = UINT32_MAX;
@@ -154,7 +166,9 @@ LightGrid LightTiles::build(const std::vector<Light>& lights, const gr::Vec3& ey
             const int x = r.x[i] - ox, z = r.z[i] - oz;
             if (there < kLeastLight || x < 0 || z < 0 || x >= N || z >= N) continue;
             if (index == UINT32_MAX) index = uint32_t(g.count++);
-            in[size_t(z) * N + size_t(x)].push_back({there, index});
+            // A full tile keeps those that light the most of it (a small bright lamp in its corner after a street
+            // lamp lighting all its road), the player's headlamps first.
+            in[size_t(z) * N + size_t(x)].push_back({l.kept ? 1e30f : bright * (r.mean[i] + 0.1f * r.most[i]), index});
         }
         if (index == UINT32_MAX) continue;
         // Its record: its middle and reach (for the shader's first test) as floats, the rest as halves.

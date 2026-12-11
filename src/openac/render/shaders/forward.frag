@@ -157,11 +157,22 @@ float sunlight(vec3 n, float ndotl) {
     return lit;
 }
 
+// Sums `v` over the 2 x 2 pixels shaded together: each one's neighbours' from the fine derivatives (all four must get
+// here, none discarded before).
+highp vec4 quad_sum(highp vec4 v) {
+    const float sx = (int(gl_FragCoord.x) & 1) == 0 ? 1.0 : -1.0, sy = (int(gl_FragCoord.y) & 1) == 0 ? 1.0 : -1.0;
+    const highp vec4 pair = 2.0 * v + sx * dFdxFine(v);
+    return 2.0 * pair + sy * dFdyFine(pair);
+}
+
 // The lights of the pixel's tile at `p` facing `n`, seen along `v`: their diffuse light (render/lights.h light_at) and
 // their highlights (Blinn-Phong at the material's `exponent`, times each light's weight).
 // Lights cast no shadows: where the vertex sees little sky (a cabin under its roof, render/sky_visibility.h), a light
 // counts as far as its direction falls within the cone of sky it sees (as the reflection does below), and a part of
 // it (kLightBounce) for what the cabin's own surfaces throw back.
+// Shared over the 2 x 2 pixels shaded together (not in the cut-out shader, which discards before): each lights itself
+// by every fourth light of the tile, and the four add up what they found, so a pixel pays for a quarter of them (the
+// lights' detail is so blurred over 2 x 2 pixels). A quad over two tiles takes all of its tile's lights alike.
 const mediump float kLightBounce = 0.15;
 void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, mediump float open_sky, inout mediump vec3 diffuse,
                 inout mediump vec3 shines) {
@@ -169,11 +180,21 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
     const mediump float edge = sqrt(1.0 - open_sky);
     const mediump vec3 bent = covered ? normalize(v_bent) : vec3(0.0, 1.0, 0.0);
     const vec2 t = floor((p.xz - lights.xy) / lights.z);
-    if (t.x < 0.0 || t.y < 0.0 || t.x >= lights.w || t.y >= lights.w) return;
+    const bool inside = t.x >= 0.0 && t.y >= 0.0 && t.x < lights.w && t.y < lights.w;
     const uint side = uint(lights.w);
-    const uint word = light_tiles[uint(t.y) * side + uint(t.x)];
+    const uint word = inside ? light_tiles[uint(t.y) * side + uint(t.x)] : 0u;
     const uint count = word >> 24u, start = side * side + (word & 0xffffffu);
-    for (uint i = 0u; i < count; ++i) {
+#ifdef CUTOUT
+    const bool quad = false;
+#else
+    // The quad's tiles alike: the sums of their numbers and of their squares tell (every pixel works out the same).
+    const highp float tile = inside ? t.y * lights.w + t.x : -1.0;
+    const highp vec4 tiles = quad_sum(vec4(tile, tile * tile, 0.0, 0.0));
+    const bool quad = abs(tiles.x * tiles.x - 4.0 * tiles.y) < 0.5;
+#endif
+    const uint first = quad ? uint(int(gl_FragCoord.x) & 1) + 2u * uint(int(gl_FragCoord.y) & 1) : 0u, step = quad ? 4u : 1u;
+    highp vec4 lit = vec4(0.0), shine = vec4(0.0); // their diffuse light and highlights here (rgb)
+    for (uint i = first; i < count; i += step) {
         // Its middle and reach first (as floats): a light out of reach is passed over without the rest read.
         const uint k = light_tiles[start + i] * 3u;
         const uvec4 a = light_data[k];
@@ -203,9 +224,13 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
         if (more.w > 0.0) strength *= 1.0 - smoothstep(more.z * 0.5 - 0.25, more.z * 0.5 - 0.25 + more.w * 0.25, -l.y - dir.y); // a beam's flat top
         if (covered) strength *= mix(kLightBounce, 1.0, smoothstep(edge - 0.15, edge + 0.15, dot(l, bent)));
         const mediump float facing = dot(n, l);
-        diffuse += color * (strength * (1.0 + (max(facing, 0.0) - 1.0) * more.x));
-        if (more.y > 0.0 && facing > 0.0) shines += color * (strength * more.y * 4.0 * pow(max(dot(n, normalize(l + v)), 0.0), exponent));
+        lit.rgb += color * (strength * (1.0 + (max(facing, 0.0) - 1.0) * more.x));
+        if (more.y > 0.0 && facing > 0.0) shine.rgb += color * (strength * more.y * 4.0 * pow(max(dot(n, normalize(l + v)), 0.0), exponent));
     }
+#ifndef CUTOUT
+    if (quad) lit = quad_sum(lit), shine = quad_sum(shine);
+#endif
+    diffuse += lit.rgb, shines += shine.rgb;
 }
 
 void main() {

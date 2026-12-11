@@ -1191,7 +1191,10 @@ void Drive::look_from(const gr::Vec3& eyes) {
     // The cars' headlamps, with their lights on (the road ahead may fall away a little: their floor 6 m down).
     const size_t lamps_end = lights_.size();
     if (look_.headlamps && lights_on_) {
-        if (car_ && sim_) light::add_headlamp_beams(car_->headlamps, car_at_, false, lights_);
+        if (car_ && sim_) {
+            light::add_headlamp_beams(car_->headlamps, car_at_, false, lights_);
+            for (size_t i = lamps_end; i < lights_.size(); ++i) lights_[i].kept = true;
+        }
         if (others_) others_->add_headlamps(eyes, lights_);
         for (size_t i = lamps_end; i < lights_.size(); ++i) lights_[i].floor = lights_[i].position.y - 6;
     }

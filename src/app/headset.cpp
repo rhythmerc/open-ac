@@ -34,6 +34,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <exception>
 #include <memory>
 #include <optional>
@@ -1245,7 +1246,29 @@ int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& opt) {
     return status;
 }
 
+#ifdef SDL_PLATFORM_ANDROID
+namespace {
+// What SDL logs goes to logcat, which keeps only the last minutes: on the Quest the headset's timings (its lines
+// starting "headset:") also go to what the program prints (open-ac.log, android_app.h), the whole drive's kept there.
+// (The rest reaches it already.)
+SDL_LogOutputFunction logcat_out = nullptr;
+void* logcat_data = nullptr;
+void log_also_printed(void* data, int category, SDL_LogPriority priority, const char* message) {
+    if (logcat_out) logcat_out(data, category, priority, message);
+    if (std::strncmp(message, "headset:", 8) != 0) return;
+    std::printf("%s\n", message);
+    std::fflush(stdout);
+}
+} // namespace
+#endif
+
 int run_headset_drive(std::unique_ptr<Drive> drive, const DriveOptions& drive_options, const HeadsetOptions& opt) {
+#ifdef SDL_PLATFORM_ANDROID
+    if (!logcat_out) {
+        SDL_GetLogOutputFunction(&logcat_out, &logcat_data);
+        SDL_SetLogOutputFunction(log_also_printed, logcat_data);
+    }
+#endif
     DriveOptions d = drive_options;
     HeadsetOptions o = opt;
     for (;;) {
