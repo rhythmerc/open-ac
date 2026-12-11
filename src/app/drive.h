@@ -18,6 +18,8 @@
 #include "openac/hud/lap_timer.h"
 #include "openac/hud/snapshot.h"
 #include "openac/hud/track_map.h"
+#include "openac/light/csp_track.h"
+#include "openac/light/look.h"
 #include "openac/render/forward.h"
 #include "openac/sim/car_sim.h"
 #include "openac/sim/driver.h"
@@ -75,6 +77,7 @@ struct DriveOptions {
     std::string weather = "3_clear";
     float hours = 10;      // the time of day, hours since midnight (light::day_light)
     float time_speed = 0;  // the clock's pace: the day's seconds a second (0: it stands still)
+    light::Look look;      // the enhancements over AC's picture (light::Look: Vanilla, all off, by default)
     // Lit in linear light (render::Lighting::linear) instead of display space as AC draws.
     bool linear_lighting = false;
     // The clouds' layout (ac::cloud_places' seed): 0, a new one each time a drive is read, as AC lays them out anew
@@ -175,6 +178,9 @@ public:
     void set_time_speed(double speed) { time_speed_ = std::max(speed, 0.0); }
     // The cars' lights on (lights.ini's [LIGHT_n], and its brake lamps' OFF_COLOR): the sun low or down.
     bool lights_on() const { return lights_on_; }
+    const light::Look& look() const { return look_; }
+    void set_look(const light::Look& look);
+    bool has_csp_config() const { return csp_ != nullptr; }
     const render::Clouds& clouds() const { return clouds_; } // the weather's (none without one)
     bool has_car() const { return car_ != nullptr; }
     sim::CarSim* physics() { return sim_.get(); }
@@ -238,6 +244,8 @@ private:
     std::unique_ptr<Loaded> car_;
     std::unique_ptr<OtherCars> others_; // a race's; null without
     std::unique_ptr<sim::TrackCollision> ground_;
+    // The track's CSP config, read whether or not look_ uses it (before the stream, whose loads mark meshes by it).
+    std::unique_ptr<light::CspTrack> csp_;
     std::unique_ptr<TrackStream> stream_; // a streamed track's (before the physics that stands on its ground)
     const sim::Ground* road() const { return stream_ ? static_cast<const sim::Ground*>(&stream_->ground()) : ground_.get(); }
     gt3r::render::GpuContext* gpu_ = nullptr; // from upload() to release_gpu()
@@ -252,7 +260,10 @@ private:
     ac::SunPath sun_path_;
     double hours_ = 10, time_speed_ = 0;
     bool linear_light_ = false, lights_on_ = false;
-    void relight(); // light_ from the weather and the clock
+    light::Look look_;
+    double csp_clock_ = 0;
+    void relight();                    // light_ from the weather and the clock
+    void update_csp(double seconds);   // the CSP config's conditions `seconds` on, and light_'s use of them
     render::Clouds clouds_;
     gt3r::render::Mat4 car_at_;
     gt3r::render::Vec3 start_pos_, start_fwd_; // the place

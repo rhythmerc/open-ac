@@ -76,6 +76,8 @@ public:
         float hours = 10;         // the drive's time of day (Drive::hours): set when `time_moved`
         bool time_moved = false;
         float time_speed = 0;     // the clock's pace (Drive::time_speed)
+        light::Look look;         // the enhancements over AC's picture (Drive::look)
+        bool has_csp_config = false; // (read) the track has a CSP config
         int refresh_hz = 0;       // the display's refresh (0: fixed)
         std::vector<float> refresh_rates;
         float eye_scale = 1;      // each eye's picture, of the headset's recommended size: on Restart

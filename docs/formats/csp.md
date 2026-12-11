@@ -1,0 +1,81 @@
+# Custom Shaders Patch's configs
+
+Custom Shaders Patch (CSP) reads a config of its own beside a track's or a car's files: a track's is
+`content/tracks/<track>/extension/ext_config.ini` (or one in CSP's own folder, `config/tracks/<track>.ini`, not read
+here). open-ac reads these files as data, under the "CSP configs" switch (docs/LIGHTING.md). Their keys' meanings
+come from CSP's wiki (github.com/ac-custom-shaders-patch/acc-extension-config, its wiki pages "Tracks – Conditions",
+"Tracks – Examples", "General – Filtering"). Its shared conditions are listed in that project's
+`config/tracks/common/conditions.ini`. Never from CSP's program (docs/APPROACH.md). ❓ marks our reading where those
+pages say nothing.
+
+Code: `src/openac/formats/csp` (the file, conditions, material adjustments), `src/openac/light/csp_track.h` (what the
+light does with them). Tests: `tests/test_csp.cpp`, from small strings.
+
+## The file
+
+INI as AC's, with these additions:
+
+- **Sections of one name repeat.** `[CONDITION_...]` and `[MATERIAL_ADJUSTMENT_...]` (or numbered: `_0`, `_25`) are
+  each their own, in the file's order. A key repeated within a section: its last value.
+- **A key may follow its header** on the same line: `[_EXTENSION] DISABLE_SMOOTH_COLLISIONS=1`.
+- **Comments**: `;` or `//` to the end of the line, outside quotes.
+- **Lists**: comma-separated values, each may be quoted (`'...'` or `"..."`, a comma inside kept).
+- **`[INCLUDE] INCLUDE = common/conditions.ini`**: files from CSP's own folder. They are not read. The shared
+  conditions tracks rely on are built in instead (below).
+- Not read: INIpp templates (`[TEMPLATE: ...]`, `@GENERATOR`), the `$` variables, filter expressions in `{ ... }`
+  (a note says how many were skipped).
+
+**Colours** (`VALUE_n` of a colour key, `COLOR`): `r, g, b` or `r, g, b, multiplier`, or `'#rrggbb', multiplier`.
+❓ r, g and b are 0..255 when any of them is above 1, else 0..1. Tracks write both, e.g. SRP has
+`255, 147, 41, 0.7` (a street lamp) and `1, 1, 1, 3` (windows). Read as 0..255, its `1, 1, 1, 3` would light nothing.
+
+## Conditions (`[CONDITION_...]`)
+
+A number each frame, from an input through a table, eased, maybe flashing; lights and material adjustments name
+one by `NAME` to follow it.
+
+| Key | Meaning |
+| --- | --- |
+| `NAME` | Its name. A later condition of the same name replaces an earlier one, a track's own the shared ones. |
+| `INPUT` | `SUN`: the sun's angle from straight up, degrees (0 overhead, 90 at the horizon, past 90 below it). `TIME`: seconds since midnight, rounded; `TIME_SMOOTH` not rounded. `ONE`, `ZERO` (and `NONE`). Others (`AMBIENT`, `FOG`, `RAIN`, `YEAR_PROGRESS`, `FLAG_TYPE`, ...) and expressions in quotes are not read: taken as 0, with a note. |
+| `LUT` | Input to value: `(\|0=0\|88=0\|88=1\|180=1)` (two points at one input: a step), or a file of AC's `.lut` form beside the config. None: the input as it is. |
+| `LAG` | Easing: the share of the last value kept. ❓ Per 60th of a second: open-ac keeps `LAG^(60 t)` after t seconds, so 0.97 leaves a twentieth after about 1.6 s. 0: at once. |
+| `FLASHING_FREQUENCY` | Flashes a second (0: none; ❓ negative: the same, half a cycle later). The value is multiplied by a wave from `FLASHING_MIN_VALUE` to 1. |
+| `FLASHING_SMOOTHNESS` | The wave to this power (❓ 0: fully on wherever the wave is above 0, a square wave); `LINEAR`: straight up and down instead of a sine. |
+| `FLASHING_SKIP_OFF_STATE` | 1: the sine's lower half is not spent off (❓ its absolute value). |
+| `FLASHING_SKIP_DOWNHILL_STATE` | 1: only the rises (❓ a quarter sine, or a ramp with `LINEAR`). |
+| `FLASHING_LUT` | The wave through this table. |
+
+Not read: `LAG_DELAY_ON`, `LAG_DELAY_OFF`, `LAG_DELAY_FUNC`, `SIMULATE_HEATING`, `FLASHING_NOISE_*` (noted),
+`FLASHING_SYNCED`, `INPUT_CHANGE_DELAY`, `INPUT_STAY_FOR`.
+
+**The shared conditions** (CSP's `conditions.ini`, which tracks include), built in:
+
+| Name | |
+| --- | --- |
+| `NIGHT_SMOOTH`, `NIGHT_SMOOTH_HEATING`, `NIGHT_SLOW_HEATING` | `SUN`, on past 88 (the sun 2 degrees up), `LAG` 0.97 |
+| `NIGHT_SHARP` | the same, at once |
+| `SHARP_SUN_A`, `SMOOTH_SUN_A` | on past 85, at once or `LAG` 0.97 |
+| `ALWAYS_ON` | 1 |
+| `HAZARDS` | flashing 4 a second, smoothness 0.3 |
+| `ALL_DAYS` | `SUN`: 1 to 83, 0.15 past 92 |
+
+## Material adjustments (`[MATERIAL_ADJUSTMENT_...]`)
+
+A material's value moved by a condition: `VALUE_n_OFF` with the condition at 0, `VALUE_n` at 1, in between by its
+value. A side not given keeps the material's own.
+
+| Key | Meaning |
+| --- | --- |
+| `MATERIALS`, `MESHES` | The materials and the meshes (by node name) it changes: a list of names, `?` any one character, `*` any run, case ignored. |
+| `CONDITION` | The condition's name. None: always at 1. A name not found: a note, always at 1. |
+| `KEY_n`, `VALUE_n`, `VALUE_n_OFF` | The material's value by name, n from 0. |
+| `ACTIVE` | 0: not used. |
+| `DESCRIPTION` | A comment. |
+
+Read so far: `ksEmissive` (a colour) alone, the glow of lamps, signs and windows that tracks switch on at night. Other
+keys (`ksSpecular`, `ksAlphaRef`, `ksEmissive1`..`6`, ...) are noted and left as the material has them. `SINGLE_FREQUENCY`
+is not read. A mesh takes the first adjustment that names it (❓ CSP may apply several to one material).
+
+The emission is drawn as the material's own is: times the base picture, and for CSP's `*_emissive` shaders times
+`txEmissive` too (docs/formats/assetto_corsa.md "Materials").

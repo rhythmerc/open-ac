@@ -8,6 +8,7 @@
 #include "other_cars.h"
 
 #include "openac/launcher/settings.h"
+#include "openac/light/look.h"
 
 #include <array>
 #include <optional>
@@ -40,6 +41,7 @@ struct SceneOptions {
     float hours = 10;                // DriveOptions::hours
     float time_speed = 0;            // DriveOptions::time_speed
     bool linear_lighting = false;    // DriveOptions::linear_lighting
+    openac::light::Look look;        // DriveOptions::look
     unsigned cloud_seed = 0;         // DriveOptions::cloud_seed
     int msaa = 4;
     int anisotropy = 4; // anisotropic texture filtering: 1 (off), 2, 4, 8 or 16

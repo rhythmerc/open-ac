@@ -61,9 +61,31 @@ the brake is pressed (docs/formats/assetto_corsa.md "Lamps").
 
 **Time at runtime**: `--time 21:30` (any hour), `--time-speed 60` (the day's seconds a second: 60, a minute a
 second; 0, still). On the PC, `[` and `]` move it half an hour and `\` steps the pace (still, 60x, 600x, 3600x). In
-the headset, the debug panel's View column has a time slider and the clock's pace. The launcher's time slider and
+the headset, the debug panel's Light tab has a time slider and the clock's pace. The launcher's time slider and
 the headset's drive menu run from 0:00 to 23:45. The light is worked out again each frame the clock moves; the
 shadows are drawn again as the sun moves.
 
-Next (the order agreed): a time-of-day switch of SRP's materials from its CSP config (content-driven); cheap dynamic
-lights (track lights from CSP configs; clustered, no shadows); headlamp beams; rain and wet roads; rain physics.
+## The switches (`src/openac/light/look.h`)
+
+`light::Look` holds the enhancements' switches. `--preset vanilla | enhanced` sets them all (Vanilla, all off, is the
+default); a switch's own flag after it changes that one alone (Custom). The launcher's `args.txt` keeps them as these
+flags. In the headset, the debug panel's Light tab has the preset and each switch, live.
+
+| Switch | Flag | |
+| --- | --- | --- |
+| CSP configs | `--csp-configs on \| off` | A track's CSP config: its materials' glow by the time of day (below). |
+
+## CSP configs (`src/openac/light/csp_track.h`)
+
+Content-driven: a track with `extension/ext_config.ini` (docs/formats/csp.md). Its config is read with the track
+whether the switch is on or not (its conditions, its material adjustments), and each mesh its adjustments name is
+marked as it loads, streamed cells too. With the switch on, each frame its conditions follow the sun and the clock,
+and the marked meshes' emission is their adjustment's (render::Lighting::glow_adjust); with it off, nothing is
+passed and the picture is the vanilla one.
+
+On SRP (36 adjustments, 17 conditions) its street lamps, signals and signs and its buildings' windows come on as
+the sun sets (`SUN_SMOOTH`: 2 degrees above the horizon, eased over a second or two), its tunnel lights stay on, and
+its warning lamps blink.
+
+Next (the order agreed): cheap dynamic lights (track lights from CSP configs: `[LIGHT_...]`, `[LIGHT_SERIES_...]`;
+clustered, no shadows); headlamp beams; rain and wet roads; rain physics.

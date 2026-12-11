@@ -4,6 +4,7 @@
 // on the GPU. Each picture is read and uploaded once, and held while any cell drawing it is. Cells no longer wanted
 // are let go after a while. All but the reading on the thread that steps and draws the drive (between physics steps).
 
+#include "openac/light/csp_track.h"
 #include "openac/render/forward.h"
 #include "openac/render/surface.h"
 #include "openac/stream/cell_choice.h"
@@ -41,6 +42,7 @@ public:
                                               // their levels this size and smaller)
         size_t decoded_bytes = size_t(256) << 20; // the most of pictures read and not yet uploaded (more wait to be read)
         float near = 300;                     // settle: the cells drawn first, metres from the eyes
+        const light::CspTrack* csp = nullptr; // the track's CSP config: its adjusted meshes marked (kept while streamed)
     };
     TrackStream(std::unique_ptr<stream::TrackPack> pack, std::vector<stream::Placed> models, std::vector<sim::Surface> surfaces,
                 const Options& opt);

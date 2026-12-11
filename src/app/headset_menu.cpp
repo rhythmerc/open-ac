@@ -470,6 +470,25 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     }
     fit("Time");
     ImGui::EndChild();
+
+    c.begin("look");
+    ImGui::TextDisabled("Look");
+    {
+        const std::string name = live.look.name();
+        int preset = name == "vanilla" ? 0 : name == "enhanced" ? 1 : 2;
+        const int was = preset;
+        choices("Preset", {{"Vanilla", 0}, {"Enhanced", 1}}, preset);
+        ImGui::SetItemTooltip("Vanilla: the picture as AC draws it. Enhanced: every enhancement below on");
+        if (preset != was) live.look = preset == 1 ? light::Look::enhanced() : light::Look::vanilla();
+        if (name == "custom") ImGui::TextDisabled("(custom)");
+    }
+    ImGui::BeginDisabled(!live.has_csp_config);
+    ImGui::Checkbox("CSP configs", &live.look.csp_configs);
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip(live.has_csp_config ? "The track's Custom Shaders Patch config: lamps, signs and windows glow by the time of day"
+                                              : "This track has no Custom Shaders Patch config");
+    fit("Look");
+    ImGui::EndChild();
 }
 
 // The motion wheel and what the controllers carry.

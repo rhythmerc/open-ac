@@ -203,7 +203,7 @@ int mirror_planes(gt3r::scene::Model& m, std::vector<render::MeshSurface>& surfa
 
 std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<float, 3> position, const std::map<std::string, gt3r::Bytes>* replace,
                                         const std::vector<sim::Surface>* surfaces, bool car_parts, int max_picture,
-                                        CarGauges gauges) {
+                                        CarGauges gauges, const light::CspTrack* csp) {
     auto l = std::make_unique<Drive::Loaded>();
     l->name = base_name(path);
     l->position = position;
@@ -350,6 +350,7 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
         }
         opt.take = &body;
         l->model = ac::kn5_model(kn5, opt, l->notes, &l->surfaces);
+        if (csp) csp->mark(kn5, l->model, l->surfaces);
         // The lamps' meshes: their node's, or the meshes under it (the body's and the parts' alike).
         if (!l->gauges.lamps.empty()) {
             std::vector<std::vector<int>> lit(kn5.nodes.size());
@@ -387,7 +388,7 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
 // A cell of a track's pack (docs/STREAMING.md), placed at its model's `position`: its pieces drawn as the model's own
 // meshes are, each measuring its draw distances from the middle of the mesh it was cut from, and its physical pieces.
 std::unique_ptr<Drive::Loaded> load_cell(const stream::TrackPack& pack, size_t cell, std::array<float, 3> position,
-                                         const std::vector<sim::Surface>& surfaces, int max_picture) {
+                                         const std::vector<sim::Surface>& surfaces, int max_picture, const light::CspTrack* csp) {
     auto l = std::make_unique<Drive::Loaded>();
     const stream::TrackPack::Cell& c = pack.cells()[cell];
     l->name = pack.sources()[c.source].file + (c.whole ? " (whole)" : " cell " + std::to_string(c.x) + "," + std::to_string(c.z));
@@ -397,6 +398,7 @@ std::unique_ptr<Drive::Loaded> load_cell(const stream::TrackPack& pack, size_t c
         ac::Kn5ModelOptions opt;
         opt.max_picture = max_picture;
         l->model = ac::kn5_model(cm.model, opt, l->notes, &l->surfaces);
+        if (csp) csp->mark(cm.model, l->model, l->surfaces);
         for (size_t i = 0; i < l->model.meshes.size() && i < l->surfaces.size(); ++i)
             if (const int node = l->model.meshes[i].node; node >= 0 && size_t(node) < cm.middles.size()) {
                 render::MeshSurface& s = l->surfaces[i];
@@ -632,6 +634,13 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         for (const std::string& f : {game_folder(opt.game, opt.track) + "/system/data/surfaces.ini", layout->data_dir() + "/surfaces.ini"})
             if (const auto text = gt3r::read_host_file(f)) sim::read_surfaces(std::string(text->begin(), text->end()), surfaces);
         std::printf("%zu surfaces\n", surfaces.size());
+        // Its CSP config, read whatever the look: the switch can turn it on during the drive.
+        std::vector<std::string> notes;
+        d->csp_ = light::CspTrack::read(opt.track, notes);
+        if (d->csp_)
+            std::printf("CSP config: %zu material adjustments, %zu conditions%s\n", d->csp_->adjustments(), d->csp_->conditions(),
+                        opt.look.csp_configs ? "" : " (not used: CSP configs off)");
+        for (const std::string& n : notes) std::printf("note: CSP config: %s\n", n.c_str());
         if (!opt.pack.empty()) {
             std::string why;
             pack = stream::TrackPack::open(opt.pack, &why);
@@ -652,7 +661,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             for (const ac::TrackLayout::Model& m : layout->models)
                 jobs.push_back(std::async(std::launch::async, load_kn5, layout->root + "/" + m.file, m.position,
                                           static_cast<const std::map<std::string, gt3r::Bytes>*>(nullptr), &surfaces, false, opt.max_picture,
-                                          CarGauges{}));
+                                          CarGauges{}, static_cast<const light::CspTrack*>(d->csp_.get())));
     }
     std::future<std::unique_ptr<OtherCars>> others_job;
     if (layout && !opt.opponents.empty()) {
@@ -709,7 +718,8 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             if (const auto c = files->find("car.ini"); c != files->end()) d->fuel_l_ = ac::AcIni::parse(c->second).number("FUEL", "FUEL", 0);
         }
         car_job = std::async(std::launch::async, load_kn5, car_file, std::array<float, 3>{}, &skin_files,
-                             static_cast<const std::vector<sim::Surface>*>(nullptr), true, opt.max_picture, std::move(gauges));
+                             static_cast<const std::vector<sim::Surface>*>(nullptr), true, opt.max_picture, std::move(gauges),
+                             static_cast<const light::CspTrack*>(nullptr));
     }
     for (auto& j : jobs) d->track_.push_back(j.get());
     if (pack && opt.stream) {
@@ -727,6 +737,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         TrackStream::Options so;
         so.max_picture = opt.max_picture;
         so.threads = std::clamp(int(std::thread::hardware_concurrency()) / 2, 2, 4);
+        so.csp = d->csp_.get();
         d->stream_ = std::make_unique<TrackStream>(std::move(pack), std::move(placed), surfaces, so);
         d->track_.push_back(std::move(places));
     }
@@ -749,7 +760,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         for (std::thread& t : threads)
             t = std::thread([&] {
                 for (size_t i; (i = next++) < wanted.size();)
-                    cells[i] = load_cell(*pack, wanted[i].first, wanted[i].second, surfaces, opt.max_picture);
+                    cells[i] = load_cell(*pack, wanted[i].first, wanted[i].second, surfaces, opt.max_picture, d->csp_.get());
             });
         for (std::thread& t : threads) t.join();
         std::printf("pack %s: %zu cells\n", opt.pack.c_str(), cells.size());
@@ -1006,6 +1017,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     d->reset();
 
     d->linear_light_ = opt.linear_lighting;
+    d->look_ = opt.look;
     d->time_speed_ = std::max(double(opt.time_speed), 0.0);
     if (layout) d->sun_path_ = ac::track_sun_path(*layout);
     if (!opt.weather.empty() && !opt.track.empty()) {
@@ -1045,6 +1057,7 @@ void Drive::relight() {
         light_.sun = {sun[0], sun[1], sun[2]};
     }
     lights_on_ = light::sun_elevation(sun_path_, h) < kLightsOn;
+    update_csp(0);
     if (linear_light_) {
         // The weather's colours are AC's, for lighting in display space. In linear light the fog's is decoded (the sky
         // is drawn from the display-space colours and decoded after), and the sun and the ambient light rebalanced:
@@ -1192,7 +1205,21 @@ void Drive::keep_best() {
     });
 }
 
+void Drive::update_csp(double seconds) {
+    if (!csp_) return;
+    csp_clock_ += seconds;
+    const float h = float(hours_);
+    csp_->update({90 - light::sun_elevation(sun_path_, h), float(light::day_hours(h) * 3600), csp_clock_}, float(seconds));
+    light_.glow_adjust = look_.csp_configs ? &csp_->glow() : nullptr;
+}
+
+void Drive::set_look(const light::Look& look) {
+    look_ = look;
+    relight();
+}
+
 void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
+    update_csp(seconds);
     if (!sim_) return;
     sim::Controls c = input;
     if (pad && held_) pad_steering_.release(steer_input_); // the hands let go of the motion wheel

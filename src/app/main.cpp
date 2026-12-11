@@ -92,6 +92,9 @@
 //            [--time-speed 60]                           the clock's pace, the day's seconds a second (0: still); keys [ and ]
 //                                                        move the time half an hour, \ steps the pace
 //            [--lighting display | linear]               lit as AC draws (display space), or in linear light
+//            [--preset vanilla | enhanced]               the enhancements over AC's picture, all off or all on
+//                                                        (docs/LIGHTING.md); after it, each one alone:
+//            [--csp-configs on | off]                    a track's CSP config: its materials' glow by the time of day
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time, --gpu-parts (each part of a frame timed on the GPU); --shot writes
 //            both eyes, --shot-panel <png> the panel over them
@@ -547,6 +550,10 @@ int main(int argc, char** argv) {
         } else if (a == "--sun-angle" && i + 1 < argc) scene.hours = openac::light::hours_at(float(std::atof(argv[++i])));
         else if (a == "--time-speed" && i + 1 < argc) scene.time_speed = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--lighting" && i + 1 < argc) scene.linear_lighting = std::string(argv[++i]) == "linear";
+        else if (a == "--preset" && i + 1 < argc) {
+            if (const auto l = openac::light::Look::preset(argv[++i])) scene.look = *l;
+            else std::fprintf(stderr, "--preset %s: vanilla or enhanced\n", argv[i]);
+        } else if (a == "--csp-configs" && i + 1 < argc) scene.look.csp_configs = std::string(argv[++i]) == "on";
         else if (a == "--cloud-seed" && i + 1 < argc) scene.cloud_seed = unsigned(std::strtoul(argv[++i], nullptr, 10));
         else if (a == "--throttle" && i + 1 < argc) scene.throttle = std::atof(argv[++i]);
         else if (a == "--brake" && i + 1 < argc) scene.brake = std::atof(argv[++i]);
@@ -738,7 +745,7 @@ int main(int argc, char** argv) {
         if (!scene.car.empty() || !path.empty()) scene.car = scene.car.empty() ? path : scene.car;
         openac::app::DriveOptions d;
         d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
-        d.weather = scene.weather, d.hours = scene.hours, d.time_speed = scene.time_speed, d.linear_lighting = scene.linear_lighting;
+        d.weather = scene.weather, d.hours = scene.hours, d.time_speed = scene.time_speed, d.linear_lighting = scene.linear_lighting, d.look = scene.look;
         d.cloud_seed = scene.cloud_seed, d.game = scene.game;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;
         d.max_picture = max_picture;

@@ -114,6 +114,7 @@ void TrackStream::work() {
                 o.texels = false, o.unread = true;
                 std::vector<std::string> notes;
                 c->model = ac::kn5_model(cm.model, o, notes, &c->surfaces);
+                if (opt_.csp) opt_.csp->mark(cm.model, c->model, c->surfaces);
                 for (size_t i = 0; i < c->model.meshes.size() && i < c->surfaces.size(); ++i)
                     if (const int node = c->model.meshes[i].node; node >= 0 && size_t(node) < cm.middles.size()) {
                         c->surfaces[i].lod_from = opt_.choice.mesh_middles;

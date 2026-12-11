@@ -57,8 +57,19 @@ struct Views {
     int count = 1;
 };
 
+// A material's emission set each frame (a track's CSP material adjustment, MeshSurface::adjust): from `off` to `on` by
+// `share`, a side the material's own when its flag says so.
+struct GlowAdjust {
+    gr::Vec3 on{}, off{};
+    bool own_on = false, own_off = true;
+    float share = 0;
+};
+
 // Linear light: 1 lights a white surface to its full brightness.
 struct Lighting {
+    // The emissions set this frame for meshes with MeshSurface::adjust (null: each mesh its material's own); kept by
+    // the caller while drawn.
+    const std::vector<GlowAdjust>* glow_adjust = nullptr;
     gr::Vec3 sun{0.35f, 0.85f, 0.4f}; // towards the sun (normalized on use)
     float sun_strength = 1.0f;
     gr::Vec3 sun_color{1, 1, 1};       // times sun_strength

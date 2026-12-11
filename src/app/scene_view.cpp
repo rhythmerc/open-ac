@@ -195,6 +195,7 @@ int run_scene(const SceneOptions& options) {
     dopt.hours = opt.hours, dopt.time_speed = opt.time_speed;
     dopt.cloud_seed = opt.cloud_seed;
     dopt.linear_lighting = opt.linear_lighting;
+    dopt.look = opt.look;
     dopt.laps = opt.laps;
     dopt.race_laps = opt.race_laps, dopt.opponents = opt.opponents, dopt.other_cars = opt.other_cars, dopt.field_threads = opt.field_threads, dopt.race_seed = opt.race_seed, dopt.grid_wait = opt.grid_wait, dopt.heard = opt.heard;
     tell_launcher("reading");

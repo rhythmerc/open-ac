@@ -462,6 +462,8 @@ int run_launcher(const LauncherOptions& o) {
             d.weather = s.weather, d.hours = float(s.time) / 60, d.place = launcher::start_place(s, view->grid());
             d.race_laps = view->grid().empty() ? 0 : s.laps, d.opponents = opponents_in(view->grid(), library), d.strength = s.strength / 100.0;
             d.linear_lighting = value_of(args, "--lighting") == "linear";
+            if (const auto l = openac::light::Look::preset(value_of(args, "--preset"))) d.look = *l;
+            if (const std::string c = value_of(args, "--csp-configs"); !c.empty()) d.look.csp_configs = c == "on";
             if (save_args(with_drive(args, d, true))) left = true;
             else view->set_notice("The drive's settings cannot be written.");
 #else
