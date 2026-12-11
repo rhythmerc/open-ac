@@ -14,22 +14,50 @@ For SRP: the package from the AssettoServer community (plot3sale's, compiled by 
 Community", v25): 104 lanes, 564 km, 53 junctions. Lane changes were taken out of it (its v12 and v15): its traffic keeps
 to its lane and leaves it only at a junction.
 
-`open-ac --traffic-check --track <folder> [--layout <name>] [--lanes <fast_lane.aip>]` reads a package (the layout's,
-or that file) and measures it against the track: its lanes and junctions, the widest junctions, and each lane's height
+`open-ac --traffic-check --track <folder> [--layout <name>] [--lanes <fast_lane.aip>] [--traffic-seconds <s>]`
+reads a package (the layout's, or that file) and measures it against the track: its lanes and junctions, the widest junctions, and each lane's height
 over the road (from 0 to 1 m above it counts as on it; recorded lanes run about half a metre up). On SRP's main layout:
 103 of the 104 lanes on the road at every point, the jump's 90% (39 m in the air); 8 s and 1.8 GB on a PC.
+`--traffic-seconds` then runs the traffic that long around a player driving the lanes at 100 km/h (below).
 
 ## The plan
 
 The CPU has room (the Quest's frame is the GPU's): traffic moves without the cars' physics, as a server's does.
 
 1. ✔ **The lanes read**: the package, its lanes and junctions (`src/openac/formats/traffic_lanes.h`), checked on SRP.
-2. **Traffic that drives**: cars along the lanes, each keeping its distance from the one ahead (a car-following
-   model) and slowing for bends by their radius; at a junction taking it by its share, signalling. Put on the lanes
-   ahead of the player and out of sight, taken away far behind, a few dozen at a time. A test of its own without a
-   track (lanes made up in the test).
+2. ✔ **Traffic that drives** (`src/openac/traffic/traffic.h`, `tests/test_traffic.cpp`): below.
 3. **The player among them**: they see the player's car as one ahead of them, and the player hits them as solid cars
    moving where the traffic has them.
 4. **Drawn**: stock cars first, with their LOD models (docs/PLAN.md), lamps lit at night; then the cost measured on the
    Quest at Shibaura with 20 to 40 in sight. That number says whether cars without LODs need them made
    (docs/PLAN.md "A full grid's frame").
+
+## How the traffic drives
+
+Without the cars' physics, as a traffic server's: each car is a place along its way and a speed.
+
+- **Its way**: from the lane point it last passed, the points ahead to 250 m on; at each junction it comes to while
+  planning, it takes it by its chance (a joined end always). So it knows its junctions before it gets there, and
+  signals for one from its distance before (75 m; a joined end 150 m) to its distance after, as the package says.
+- **Its speed**: its own top speed, 80 km/h give or take 7.5% (AssettoServer's defaults, which it says are tuned for
+  SRP), pulling away at up to 2.5 m/s². Behind another car it keeps a gap of 3 m and 1.5 s (the intelligent driver
+  model, Treiber, Hennecke and Helbing 2000), braking as it needs, up to 8.5 m/s².
+- **Bends**: the radius (its curvature averaged over 5 points either side) allows v² = g x 0.65 x radius (as
+  AssettoServer has it). A car lifts until reaching that speed by a bend takes 1.5 m/s² of braking, then brakes as it
+  needs to be at it there.
+- **Who is ahead**: the cars heading for the points of its way, and any car of another lane on its way ahead (within
+  2.5 m across it, heading along it): ✔ on SRP lanes run on top of each other before a junction joins them (`j21` on
+  lane 15, `j46` on 18) and two lanes come into one (`j5` into `j4`); without this cars drove through each other there.
+- **Where it is**: a cubic through the two points either side, leaning towards the next ones (scaled by the steps'
+  lengths, so a long junction step doesn't swing wide); the camber between the two points'.
+- **Around the player**: one car each 120 m of lane within 1 km of the player, at most 60; put on lane points 400 to
+  800 m away with no car within 30 m along that lane, at as much speed as the bends ahead let it have; taken away past
+  1 km from a point 100 m ahead of the player.
+- **Lanes' ends**: a lane that ends on another going its way (within 2 m, heading within 45 degrees) without config.yml
+  joining it on goes on onto that lane (✔ on SRP: lane 2 on 18, 10 on 12, `j24` on `j5`, where cars would otherwise
+  vanish on the open road). At any other end the car is gone, as on a server. ✔ On SRP most such ends are the map's
+  edges, but the short exits off the Bayshore and C1 (`j28` to `j40`, taken by half the cars passing) end about 170 m
+  on, 8 to 11 m beside the main lane: a car that takes one vanishes there. Open.
+
+✔ On SRP's main layout, 10 minutes around a player at 100 km/h: 60 cars held from 30 s on, 72 to 78 km/h on average,
+none stopped, none inside another (the closest two 2.3 m apart, side by side). 0.09 ms a step for the 60 on a PC.

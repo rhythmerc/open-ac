@@ -4,10 +4,12 @@
 #include "openac/formats/ac/track.h"
 #include "openac/formats/traffic_lanes.h"
 #include "openac/sim/track_collision.h"
+#include "openac/traffic/traffic.h"
 
 #include "base/file.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <exception>
@@ -15,6 +17,68 @@
 #include <vector>
 
 namespace openac::app {
+
+namespace {
+
+// The traffic around a player who drives the lanes at 100 km/h (a traffic car of its own, as fast as the bends let it),
+// `seconds` at 36 steps a second: every 30 s how many cars, how fast, how many stopped, and the closest two.
+void run_traffic(const TrafficLanes& lanes, double seconds) {
+    traffic::Traffic t(lanes, {}, 1);
+    std::printf("traffic: %d lane ends not joined on go on onto the lane they end on\n", t.ends_carried_on());
+    // The player: the longest lane's start.
+    int longest = 0;
+    for (size_t l = 0; l < lanes.lanes.size(); ++l)
+        if (lanes.lanes[l].points.size() > lanes.lanes[size_t(longest)].points.size()) longest = int(l);
+    traffic::Params solo = t.params();
+    solo.spawn_near = solo.spawn_far = 0;
+    traffic::Traffic player(lanes, solo, 2);
+    player.place(longest, 0, 27.8f, 27.8f);
+    const double dt = 1.0 / 36;
+    size_t overlaps = 0, steps = 0, car_steps = 0, signalling = 0;
+    double closest = 1e9, busy = 0;
+    for (double time = 0; time < seconds; time += dt) {
+        player.step(dt);
+        if (player.cars().empty()) {
+            std::printf("the player's way ended at %.0f s\n", time);
+            break;
+        }
+        const auto& me = player.cars()[0];
+        traffic::Focus f;
+        f.position = me.position;
+        f.velocity = {me.forward[0] * me.speed, me.forward[1] * me.speed, me.forward[2] * me.speed};
+        const auto t0 = std::chrono::steady_clock::now();
+        t.step(dt, &f);
+        busy += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        ++steps;
+        const auto& cars = t.cars();
+        // The closest two cars (centres; under 2 m is one inside another).
+        for (size_t i = 0; i < cars.size(); ++i)
+            for (size_t k = i + 1; k < cars.size(); ++k) {
+                const auto &a = cars[i].position, &b = cars[k].position;
+                const double d = std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+                closest = std::min(closest, d);
+                overlaps += d < 2;
+            }
+        car_steps += cars.size();
+        for (const auto& c : cars) signalling += c.signal != TrafficLanes::Signal::none;
+        if (std::fmod(time + dt / 2, 30.0) < dt) {
+            double mean = 0;
+            float slow = 1e9f;
+            int stopped = 0;
+            for (const auto& c : cars) mean += c.speed, slow = std::min(slow, c.speed), stopped += c.speed < 1;
+            if (!cars.empty()) mean /= double(cars.size());
+            std::printf("  %4.0f s: the player on %s at %.0f km/h; %zu cars (wanted %d), %.0f km/h on average, slowest %.0f, "
+                        "%d stopped; closest two %.1f m apart\n",
+                        time, lanes.lanes[size_t(me.lane)].name.c_str(), me.speed * 3.6, cars.size(), t.wanted(), mean * 3.6,
+                        cars.empty() ? 0.0 : slow * 3.6, stopped, closest);
+            closest = 1e9;
+        }
+    }
+    std::printf("traffic: %zu steps, %.3f ms a step on average, %zu with two cars inside each other (pairs, summed), %.1f%% of car-steps "
+                "signalling\n", steps, steps ? busy * 1000 / double(steps) : 0.0, overlaps, car_steps ? 100.0 * double(signalling) / double(car_steps) : 0.0);
+}
+
+} // namespace
 
 int traffic_check(const TrafficCheckOptions& opt) {
     const auto layout = ac::track_layout(opt.track, opt.layout);
@@ -135,6 +199,7 @@ int traffic_check(const TrafficCheckOptions& opt) {
     auto pct = [&](double f) { return all_heights.empty() ? 0.0 : all_heights[size_t(f * (all_heights.size() - 1))]; };
     std::printf("all: on the road %.1f%%, none under %.1f%%; heights 5%% %+.2f, median %+.2f, 95%% %+.2f m\n", 100.0 * on_all / points,
                 100.0 * missing_all / points, pct(0.05), pct(0.5), pct(0.95));
+    if (opt.seconds > 0) run_traffic(*lanes, opt.seconds);
     return 0;
 }
 

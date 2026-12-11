@@ -8,6 +8,7 @@
 #include "base/gzip.h"
 
 #include <cmath>
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -153,4 +154,155 @@ TEST(traffic_package) {
     CHECK(!parse_traffic_package(zip_of({{"config.yml", text(bad)}, {"fast_lane1.ai", lane_file(2)}}, false), &error));
     CHECK(error.find("ConnectEnd") != std::string::npos);
     CHECK(!parse_traffic_package(zip_of({{"config.yml", text(config)}}, false), &error) && error.find("no lane") != std::string::npos);
+}
+
+// The traffic that drives (src/openac/traffic/traffic.h), on lanes made up here.
+
+#include "openac/traffic/traffic.h"
+
+namespace {
+
+// A straight lane along +x at z, `length` m, a point each 1.5 m, every point's radius `radius`.
+TrafficLanes::Lane straight(const std::string& name, float length, float z = 0, float radius = 5000, float x0 = 0) {
+    TrafficLanes::Lane l;
+    l.name = name;
+    for (float x = 0; x <= length; x += 1.5f) l.points.push_back({{x0 + x, 0.5f, z}, radius, 0});
+    return l;
+}
+
+} // namespace
+
+TEST(traffic_free_road_and_following) {
+    TrafficLanes lanes;
+    lanes.lanes.push_back(straight("a", 3000));
+    traffic::Traffic t(lanes);
+    t.place(0, 0, 0, 25);
+    for (int i = 0; i < 30 * 36; ++i) t.step(1 / 36.0);
+    CHECK(t.cars().size() == 1 && std::fabs(t.cars()[0].speed - 25) < 0.3f); // up to its top speed and held there
+    CHECK(t.cars()[0].forward[0] > 0.99f && std::fabs(t.cars()[0].position[2]) < 1e-3f);
+
+    // A slow car ahead: the faster one closes up and keeps about its gap (3 m + 1.5 s), never touching.
+    t.clear();
+    t.place(0, 200, 10, 10);
+    t.place(0, 0, 25, 25);
+    double least = 1e9;
+    for (int i = 0; i < 60 * 36; ++i) {
+        t.step(1 / 36.0);
+        const auto& c = t.cars();
+        if (c.size() == 2) least = std::min(least, double(c[0].position[0] - c[1].position[0]) - t.params().car_length);
+    }
+    CHECK(t.cars().size() == 2 && least > 2);
+    const double gap = t.cars()[0].position[0] - t.cars()[1].position[0] - t.params().car_length;
+    CHECK(std::fabs(t.cars()[1].speed - 10) < 0.2f && gap > 15 && gap < 21);
+    CHECK(!t.cars()[1].braking);
+
+    // One stopped ahead: the other stops behind it, bumpers apart.
+    t.clear();
+    t.place(0, 300, 0, 0.01f);
+    t.place(0, 0, 25, 25);
+    for (int i = 0; i < 60 * 36; ++i) t.step(1 / 36.0);
+    const double stopped = t.cars()[0].position[0] - t.cars()[1].position[0] - t.params().car_length;
+    CHECK(t.cars()[1].speed < 0.1f && stopped > 1.5 && stopped < 4 && t.cars()[1].braking);
+}
+
+TEST(traffic_bends) {
+    // 600 m straight, 150 m of a 50 m radius, then straight again.
+    TrafficLanes lanes;
+    lanes.lanes.push_back(straight("a", 1500));
+    for (auto& p : lanes.lanes[0].points)
+        if (p.position[0] >= 600 && p.position[0] <= 750) p.radius = 50;
+    traffic::Traffic t(lanes);
+    t.place(0, 0, 25, 25);
+    const float most = std::sqrt(9.80665f * 0.65f * 50); // 17.9 m/s
+    float in_bend = 0, at_500 = 0;
+    for (int i = 0; i < 80 * 36 && !t.cars().empty(); ++i) {
+        t.step(1 / 36.0);
+        const auto& c = t.cars()[0];
+        if (c.position[0] > 610 && c.position[0] < 740) in_bend = std::max(in_bend, c.speed);
+        if (c.position[0] < 500) at_500 = c.speed;
+    }
+    CHECK(in_bend > 0 && in_bend < most + 0.5f && at_500 > 24); // slowed for it, and not long before
+}
+
+TEST(traffic_junctions_and_ends) {
+    // Lane a (600 m) branches at its point 100 onto b (beside it, 3 m over) a quarter of the time, signalling left;
+    // a's end is joined onto c; b and c end.
+    TrafficLanes lanes;
+    lanes.lanes.push_back(straight("a", 600));
+    lanes.lanes.push_back(straight("b", 900, 3, 5000, 160));
+    lanes.lanes.push_back(straight("c", 900, 0, 5000, 610));
+    TrafficLanes::Junction branch;
+    branch.from_lane = 0, branch.from_point = 100, branch.to_lane = 1, branch.to_point = 0, branch.chance = 0.25f;
+    branch.when_taken = TrafficLanes::Signal::left;
+    lanes.junctions.push_back(branch);
+    TrafficLanes::Junction end;
+    end.from_lane = 0, end.from_point = int(lanes.lanes[0].points.size()) - 1, end.to_lane = 2, end.to_point = 0;
+    end.lane_end = true;
+    lanes.junctions.push_back(end);
+
+    int took = 0, went_on = 0, signalled_right = 0, signalled_left_before = 0;
+    traffic::Traffic t(lanes, {}, 7);
+    for (int run = 0; run < 400; ++run) {
+        t.clear();
+        t.place(0, 0, 20, 20);
+        bool left_before = false;
+        for (int i = 0; i < 40 * 10 && !t.cars().empty(); ++i) {
+            t.step(0.1);
+            const auto& c = t.cars()[0];
+            if (c.lane == 0 && c.position[0] > 90 && c.position[0] < 145 && c.signal == TrafficLanes::Signal::left) left_before = true;
+            if (c.signal == TrafficLanes::Signal::right) ++signalled_right;
+            if (c.lane == 1 && c.point > 10) {
+                ++took, signalled_left_before += left_before;
+                break;
+            }
+            if (c.lane == 2 && c.point > 10) {
+                ++went_on;
+                break;
+            }
+        }
+    }
+    CHECK(took + went_on == 400 && took > 70 && took < 130); // a quarter, give or take
+    CHECK(signalled_left_before == took && signalled_right == 0);
+
+    // A lane's end not joined on: the car is gone there.
+    t.clear();
+    t.place(1, 0, 20, 20);
+    for (int i = 0; i < 60 * 10; ++i) t.step(0.1);
+    CHECK(t.cars().empty() && t.ends_carried_on() == 0);
+
+    // One that ends on another lane going its way (0.5 m beside it): it goes on along that one.
+    TrafficLanes onto;
+    onto.lanes.push_back(straight("short", 300, 0.5f));
+    onto.lanes.push_back(straight("long", 1500, 0, 5000, -100));
+    traffic::Traffic u(onto);
+    CHECK(u.ends_carried_on() == 1);
+    u.place(0, 0, 20, 20);
+    for (int i = 0; i < 30 * 10; ++i) u.step(0.1);
+    CHECK(u.cars().size() == 1 && u.cars()[0].lane == 1 && u.cars()[0].position[0] > 500);
+}
+
+TEST(traffic_around_the_focus) {
+    // Four long parallel lanes; the focus in the middle, going along x: cars put on them out of reach of sight's
+    // nearest 400 m, at most what the lanes want, none left past 1 km.
+    TrafficLanes lanes;
+    for (int k = 0; k < 4; ++k) lanes.lanes.push_back(straight("l" + std::to_string(k), 6000, 4.0f * k, 5000, -3000));
+    traffic::Traffic t(lanes, {}, 3);
+    traffic::Focus f;
+    f.velocity = {20, 0, 0};
+    float nearest_new = 1e9f;
+    std::vector<uint32_t> seen;
+    for (int i = 0; i < 30 * 36; ++i) {
+        f.position[0] += 20 / 36.0f;
+        t.step(1 / 36.0, &f);
+        for (const auto& c : t.cars()) {
+            if (std::find(seen.begin(), seen.end(), c.id) == seen.end()) {
+                seen.push_back(c.id);
+                nearest_new = std::min(nearest_new, std::hypot(c.position[0] - f.position[0], c.position[2] - f.position[2]));
+            }
+            CHECK(std::hypot(c.position[0] - f.position[0] - 100, c.position[2]) <= 1000.5f);
+        }
+    }
+    // 4 lanes x about 2 km within 1 km, one car each 120 m: about 66, held to 60.
+    CHECK(t.wanted() == 60 && int(t.cars().size()) > 40 && int(t.cars().size()) <= 60);
+    CHECK(nearest_new >= 380);
 }

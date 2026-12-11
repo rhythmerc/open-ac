@@ -12,9 +12,10 @@
 //            [--together] [--seed <n>] [--strength <percent>]
 //                                                        the layout (else each) lapped by the driver of docs/RACE.md in
 //                                                        each car, without a window: their times and what went wrong
-//   open-ac --traffic-check --track <folder> [--layout <name>] [--lanes <fast_lane.aip>]
+//   open-ac --traffic-check --track <folder> [--layout <name>] [--lanes <fast_lane.aip>] [--traffic-seconds <s>]
 //                                                        the layout's traffic lanes (docs/TRAFFIC.md) read, and how they
-//                                                        sit on its road (traffic_check.h)
+//                                                        sit on its road (traffic_check.h); then the traffic run
+//                                                        that long around a player driving them
 //   open-ac --pause-shot <out.png> --screen <state> [--panel] [--size 1600x900]
 //                                                        (--screen debug-drive|debug-display|debug-display-half|debug-light|debug-wheel:
 //                                                        the headset's debug panel, every option shown)
@@ -580,6 +581,7 @@ int main(int argc, char** argv) {
         else if (a == "--together") check.together = true;
         else if (a == "--traffic-check") traffic_checks = true;
         else if (a == "--lanes" && i + 1 < argc) traffic_check.lanes = argv[++i];
+        else if (a == "--traffic-seconds" && i + 1 < argc) traffic_check.seconds = std::atof(argv[++i]);
         else if (a == "--cars" && i + 1 < argc) check_cars = argv[++i];
         else if (a == "--trace") // (alone, or before another flag: each hit's last 5 s)
             check.trace = i + 1 < argc && argv[i + 1][0] != '-' ? std::atof(argv[++i]) : 5;
