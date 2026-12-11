@@ -3,6 +3,7 @@
 
 #include "openac/render/shaders/generated/cloud_frag.h"
 #include "openac/render/shaders/generated/cloud_vert.h"
+#include "openac/render/lights.h"
 #include "openac/render/shaders/generated/forward_frag.h"
 #include "openac/render/shaders/generated/forward_frag_cutout.h"
 #include "openac/render/shaders/generated/forward_vert.h"
@@ -30,6 +31,7 @@
 
 #include <cstdio>
 #include <algorithm>
+#include <cstring>
 #include <functional>
 #include <cmath>
 
@@ -71,6 +73,7 @@ struct FragmentUniforms {
     float scale_v[4];
     float glare[4];
     float emissive[4];
+    float lights[4]; // the lights' grid (render/lights.h): its corner's x and z, a tile's side, tiles a side (0: none)
 };
 
 struct SkyVertexUniforms {
@@ -178,12 +181,13 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     shadow_options_.cascades = std::clamp(shadow_options_.cascades, 1, 3);
     shadow_options_.size = std::max(shadow_options_.size, 0);
     create_shadow_resources();
+    for (int i = 0; i < 2; ++i) light_buffers_[i] = light_buffer(256), light_sizes_[i] = 256;
     const bool mv = target.views > 1;
     SDL_GPUShader* vs1 = ctx.create_shader(spirv(shaders::forward_vert_spv, sizeof(shaders::forward_vert_spv)), true, 0, 1);
     SDL_GPUShader* vs = mv ? ctx.create_shader(spirv(shaders::forward_vert_multiview_spv, sizeof(shaders::forward_vert_multiview_spv)), true, 0, 1)
                            : vs1;
-    SDL_GPUShader* fs = ctx.create_shader(spirv(shaders::forward_frag_spv, sizeof(shaders::forward_frag_spv)), false, 9, 3);
-    SDL_GPUShader* fs_cut = ctx.create_shader(spirv(shaders::forward_frag_cutout_spv, sizeof(shaders::forward_frag_cutout_spv)), false, 9, 3);
+    SDL_GPUShader* fs = ctx.create_shader(spirv(shaders::forward_frag_spv, sizeof(shaders::forward_frag_spv)), false, 9, 3, 2);
+    SDL_GPUShader* fs_cut = ctx.create_shader(spirv(shaders::forward_frag_cutout_spv, sizeof(shaders::forward_frag_cutout_spv)), false, 9, 3, 2);
     auto release = [&] {
         for (SDL_GPUShader* sh : {vs1, mv ? vs : nullptr, fs, fs_cut})
             if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
@@ -649,6 +653,57 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
 }
 
+SDL_GPUBuffer* ForwardRenderer::light_buffer(Uint32 bytes) {
+    SDL_GPUBufferCreateInfo bi{};
+    bi.usage = SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
+    bi.size = bytes;
+    return SDL_CreateGPUBuffer(ctx_.device(), &bi);
+}
+
+void ForwardRenderer::upload_lights(SDL_GPUCommandBuffer* cmd, const Lighting& light, const Views& views) {
+    std::fill(std::begin(lights_grid_), std::end(lights_grid_), 0.0f);
+    if (!light.lights || light.lights->empty() || views.count < 1) return;
+    const gr::Vec3 eyes = views.count > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
+    const LightGrid g = build_light_grid(*light.lights, eyes);
+    if (g.count == 0) return;
+    SDL_GPUDevice* d = ctx_.device();
+    const Uint32 sizes[2] = {Uint32(g.data.size() * sizeof(float)), Uint32(g.tiles.size() * sizeof(uint32_t))};
+    for (int i = 0; i < 2; ++i)
+        if (sizes[i] > light_sizes_[i]) {
+            Uint32 n = light_sizes_[i];
+            while (n < sizes[i]) n *= 2;
+            SDL_GPUBuffer* b = light_buffer(n);
+            if (!b) return;
+            SDL_ReleaseGPUBuffer(d, light_buffers_[i]);
+            light_buffers_[i] = b, light_sizes_[i] = n;
+        }
+    const Uint32 total = sizes[0] + sizes[1];
+    if (total > light_upload_size_) {
+        if (light_upload_) SDL_ReleaseGPUTransferBuffer(d, light_upload_);
+        Uint32 n = std::max(light_upload_size_, 4096u);
+        while (n < total) n *= 2;
+        SDL_GPUTransferBufferCreateInfo ti{};
+        ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+        ti.size = n;
+        light_upload_ = SDL_CreateGPUTransferBuffer(d, &ti);
+        light_upload_size_ = light_upload_ ? n : 0;
+        if (!light_upload_) return;
+    }
+    auto* at = static_cast<unsigned char*>(SDL_MapGPUTransferBuffer(d, light_upload_, true));
+    if (!at) return;
+    std::memcpy(at, g.data.data(), sizes[0]);
+    std::memcpy(at + sizes[0], g.tiles.data(), sizes[1]);
+    SDL_UnmapGPUTransferBuffer(d, light_upload_);
+    SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
+    for (int i = 0; i < 2; ++i) {
+        const SDL_GPUTransferBufferLocation from{light_upload_, i == 0 ? 0 : sizes[0]};
+        const SDL_GPUBufferRegion to{light_buffers_[i], 0, sizes[i]};
+        SDL_UploadToGPUBuffer(copy, &from, &to, true);
+    }
+    SDL_EndGPUCopyPass(copy);
+    lights_grid_[0] = g.origin_x, lights_grid_[1] = g.origin_z, lights_grid_[2] = LightGrid::kTile, lights_grid_[3] = float(LightGrid::kSide);
+}
+
 ForwardRenderer::~ForwardRenderer() {
     SDL_GPUDevice* d = ctx_.device();
     for (SDL_GPUGraphicsPipeline* p : {opaque_, cutout_, blended_, cutout_marked_, blended_marked_, sky_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
@@ -659,6 +714,9 @@ ForwardRenderer::~ForwardRenderer() {
                               edge_motion_, edge_near_, edge_across_, edge_depth_})
         if (t) SDL_ReleaseGPUTexture(d, t);
     for (MirrorTarget& m : mirrors_) release_mirror(d, m);
+    for (SDL_GPUBuffer* b : light_buffers_)
+        if (b) SDL_ReleaseGPUBuffer(d, b);
+    if (light_upload_) SDL_ReleaseGPUTransferBuffer(d, light_upload_);
     for (int v = 0; v < 4; ++v)
         for (int k = 0; k < 3; ++k)
             for (SDL_GPUGraphicsPipeline* q : {mirror_pipeline_[v][k], mirror_multiview_[v][k]})
@@ -1086,6 +1144,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
         SDL_BindGPUGraphicsPipeline(pass, kind == Opaque ? opaque_ : kind == Cutout ? (marked ? cutout_marked_ : cutout_)
                                                                                     : (marked ? blended_marked_ : blended_));
         SDL_BindGPUFragmentSamplers(pass, 6, bound_maps, 3);
+        SDL_BindGPUFragmentStorageBuffers(pass, 0, light_buffers_, 2);
         const gr::GpuModel* bound = nullptr; // (rebinding after a pipeline change keeps the buffers' state obvious)
         for (const Queued& q : queue_[kind]) {
             if (q.item->model != bound) {
@@ -1209,6 +1268,7 @@ void ForwardRenderer::draw_queued(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
         std::sort(queue_[k].begin(), queue_[k].end());
         SDL_BindGPUGraphicsPipeline(pass, pipelines[k]);
         SDL_BindGPUFragmentSamplers(pass, 6, bound_maps, 3);
+        SDL_BindGPUFragmentStorageBuffers(pass, 0, light_buffers_, 2);
         const gr::GpuModel* bound = nullptr;
         for (const Queued& q : queue_[k]) {
             if (q.item->model != bound) {
@@ -1557,6 +1617,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         }
         fu.emissive[0] = !emissive ? 0.0f : own->emissive_red ? 2.0f : 1.0f;
         fu.emissive[1] = own && own->emissive_plain ? 1.0f : 0.0f;
+        if (!mirror) std::copy(std::begin(lights_grid_), std::end(lights_grid_), fu.lights);
         SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
         SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, q.mesh->index_offset + p.first_index, q.mesh->vertex_offset, 0);
         if (stats) ++stats->draws, stats->triangles += p.index_count / 3;

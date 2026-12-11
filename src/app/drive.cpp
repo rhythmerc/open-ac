@@ -105,6 +105,7 @@ struct Drive::Loaded {
     std::vector<std::string> cabin_inside; // the names of the meshes under COCKPIT_HR, when a MirrorCabin stands in
     std::vector<std::vector<int>> lamps_of;  // a car's: per mesh of `model`, the lamps (gauges.lamps) that light it
     std::vector<std::array<float, 4>> glow;  // per mesh of `model`, their emission (Item::glow)
+    std::vector<light::CspTrack::Lamp> lamps; // a track model's: the CSP config's lights of its meshes
 };
 
 namespace {
@@ -350,7 +351,7 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
         }
         opt.take = &body;
         l->model = ac::kn5_model(kn5, opt, l->notes, &l->surfaces);
-        if (csp) csp->mark(kn5, l->model, l->surfaces);
+        if (csp) csp->mark(kn5, l->model, l->surfaces), l->lamps = csp->lamps_of(kn5);
         // The lamps' meshes: their node's, or the meshes under it (the body's and the parts' alike).
         if (!l->gauges.lamps.empty()) {
             std::vector<std::vector<int>> lit(kn5.nodes.size());
@@ -398,7 +399,7 @@ std::unique_ptr<Drive::Loaded> load_cell(const stream::TrackPack& pack, size_t c
         ac::Kn5ModelOptions opt;
         opt.max_picture = max_picture;
         l->model = ac::kn5_model(cm.model, opt, l->notes, &l->surfaces);
-        if (csp) csp->mark(cm.model, l->model, l->surfaces);
+        if (csp) csp->mark(cm.model, l->model, l->surfaces), l->lamps = csp->lamps_of(cm.model);
         for (size_t i = 0; i < l->model.meshes.size() && i < l->surfaces.size(); ++i)
             if (const int node = l->model.meshes[i].node; node >= 0 && size_t(node) < cm.middles.size()) {
                 render::MeshSurface& s = l->surfaces[i];
@@ -1131,6 +1132,18 @@ void Drive::look_from(const gr::Vec3& eyes) {
         }
     }
     if (others_) others_->look_from(eyes, items_);
+    // The CSP config's lights around the eyes as they shine now.
+    lights_.clear();
+    if (csp_ && look_.csp_configs) {
+        csp_->add_lights(csp_->fixed_lamps(), {}, eyes, lights_);
+        for (const auto& l : track_)
+            if (!l->lamps.empty()) csp_->add_lights(l->lamps, {l->position[0], l->position[1], l->position[2]}, eyes, lights_);
+        if (stream_) {
+            std::vector<std::pair<const std::vector<light::CspTrack::Lamp>*, sim::V3>> cells;
+            stream_->lamps(cells);
+            for (const auto& [lamps, at] : cells) csp_->add_lights(*lamps, {float(at.x), float(at.y), float(at.z)}, eyes, lights_);
+        }
+    }
 }
 
 bool Drive::take_world_change(gr::Vec3& lo, gr::Vec3& hi) {
@@ -1210,6 +1223,7 @@ void Drive::update_csp(double seconds) {
     const float h = float(hours_);
     csp_->update({90 - light::sun_elevation(sun_path_, h), float(light::day_hours(h) * 3600), csp_clock_}, float(seconds));
     light_.glow_adjust = look_.csp_configs ? &csp_->glow() : nullptr;
+    light_.lights = look_.csp_configs ? &lights_ : nullptr;
 }
 
 void Drive::set_look(const light::Look& look) {

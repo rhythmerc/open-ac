@@ -74,7 +74,7 @@ flags. In the headset, the debug panel's Light tab has the preset and each switc
 | Switch | Flag | |
 | --- | --- | --- |
 | Linear light | `--lighting linear \| display` | Lit in linear light, as light adds up, instead of in display space as AC draws (docs/formats/assetto_corsa.md "Light"). |
-| CSP configs | `--csp-configs on \| off` | A track's CSP config: its materials' glow by the time of day (below). |
+| CSP configs | `--csp-configs on \| off` | A track's CSP config: its materials' glow by the time of day, and its lights (below). |
 
 ## CSP configs (`src/openac/light/csp_track.h`)
 
@@ -84,9 +84,34 @@ marked as it loads, streamed cells too. With the switch on, each frame its condi
 and the marked meshes' emission is their adjustment's (render::Lighting::glow_adjust); with it off, nothing is
 passed and the picture is the vanilla one.
 
+Its lights (`[LIGHT_...]`, `[LIGHT_SERIES_...]`) are lights besides the sun (below): those at a place given, read
+with the config, and those of the meshes a light series names, found as each model or cell of the pack loads (its
+vertices' groups; docs/formats/csp.md "Lights"), so on a streamed track they come and go with their cells. Each frame
+those near enough shine by their condition, faded with the distance as their config says.
+
+A config's emission can be far past what the display shows (SRP's street lamp heads: 178): its brightest channel is
+held to 1 and the others kept in proportion, so it keeps its hue.
+
 On SRP (36 adjustments, 17 conditions) its street lamps, signals and signs and its buildings' windows come on as
 the sun sets (`SUN_SMOOTH`: 2 degrees above the horizon, eased over a second or two), its tunnel lights stay on, and
 its warning lamps blink.
 
-Next (the order agreed): cheap dynamic lights (track lights from CSP configs: `[LIGHT_...]`, `[LIGHT_SERIES_...]`;
-clustered, no shadows); headlamp beams; rain and wet roads; rain physics.
+## Dynamic lights (`src/openac/render/lights.h`)
+
+Lights besides the sun: point, spot and line lights, without shadows. Each reaches a range, fading to it, and a spot
+fades to its cone's edge (the wiki's meanings, docs/formats/csp.md "Lights"). Their light is added as the sun's is:
+its colour times the surface's and its diffuse weight, and Blinn-Phong highlights at the material's gloss times
+the light's specular weight. They are added in display space, as the rest of AC's picture is.
+
+**The grid.** The forward shader weighs, per pixel, only the lights of its tile: a grid of 64 x 64 tiles of 16 m
+over the world's x and z, centred on the eyes, rebuilt each frame on the CPU (`render::build_light_grid`). Each tile
+lists the lights that reach it, at most 16 (the brightest at its middle). Being in the world rather than on the
+screen, it serves a headset's two eyes, the mirrors and the reflection map alike, and its build costs nothing per
+view. Lights fade out from 384 to 486 m from the eyes, before the grid's edge. The lights and the tiles go to the
+GPU as two storage buffers each frame (`ForwardRenderer::upload_lights`).
+
+**Cost.** At SRP's Heiwajima parking area by night (about 220 lights near): 6.6 ms on the GPU a frame without them,
+7.3 with them (the desktop VR build, an RTX 3060 Ti, under Monado's simulated headset). Not yet measured on the Quest.
+
+Next (the order agreed): headlamp beams (a car's lights as spots in the same grid); rain and wet roads; rain
+physics.

@@ -6,6 +6,7 @@
 #include "openac/formats/csp/material_adjustments.h"
 #include "openac/light/csp_track.h"
 #include "openac/light/look.h"
+#include "openac/render/lights.h"
 
 #include <cmath>
 
@@ -108,4 +109,92 @@ TEST(light_look) {
     custom.linear = true; // one switch alone
     CHECK(custom.name() == std::string("custom"));
     CHECK(!light::Look::preset("other"));
+}
+
+TEST(render_lights) {
+    namespace gr = gt3r::render;
+    render::Light l;
+    l.position = {0, 10, 0}, l.color = {2, 2, 2}, l.range = 20, l.gradient = 0.5f, l.spot = 90, l.sharpness = 0.5f, l.concentration = 1;
+    const gr::Vec3 up{0, 1, 0};
+    // Straight below, within its full reach: all of it; past the range nothing; outside the cone nothing.
+    CHECK(near(render::light_at(l, {0, 5, 0}, up).x, 2));
+    CHECK(render::light_at(l, {0, -11, 0}, up).x == 0);
+    CHECK(render::light_at(l, {20, 9, 0}, up).x == 0);
+    // Fading past half the range; a wall facing away unlit with concentration 1, lit with 0.
+    const float fading = render::light_at(l, {0, -5, 0}, up).x;
+    CHECK(fading > 0 && fading < 2);
+    CHECK(render::light_at(l, {0, 5, 0}, {0, -1, 0}).x == 0);
+    l.concentration = 0;
+    CHECK(near(render::light_at(l, {0, 5, 0}, {0, -1, 0}).x, 2));
+    // A line light lights from its nearest point.
+    render::Light line;
+    line.position = {0, 2, 0}, line.line = {100, 0, 0}, line.range = 5, line.gradient = 0.9f, line.spot = 0, line.color = {1, 1, 1};
+    CHECK(near(render::light_at(line, {60, 0, 0}, up).x, 1, 0.05f));
+
+    // The grid: each tile lists the lights reaching it, the brightest first kept.
+    std::vector<render::Light> many;
+    for (int i = 0; i < 20; ++i) {
+        render::Light m;
+        m.position = {float(i) * 0.1f, 5, 0}, m.range = 10, m.color = {float(i + 1), 0, 0};
+        many.push_back(m);
+    }
+    render::Light far;
+    far.position = {2000, 5, 0}, far.color = {1, 1, 1};
+    many.push_back(far);
+    const render::LightGrid g = render::build_light_grid(many, {0, 0, 0});
+    CHECK(g.count == 20 && g.data.size() == size_t(20 * render::LightGrid::kVec4s * 4)); // the far one left out
+    const int side = render::LightGrid::kSide;
+    const int tx = int(std::floor((0 - g.origin_x) / render::LightGrid::kTile)), tz = int(std::floor((0 - g.origin_z) / render::LightGrid::kTile));
+    const uint32_t word = g.tiles[size_t(tz) * side + size_t(tx)];
+    CHECK((word >> 24) == uint32_t(render::LightGrid::kPerTile));
+    const uint32_t first = g.tiles[size_t(side) * side + (word & 0xffffff)];
+    CHECK(first == 19); // the brightest
+    CHECK(g.tiles[size_t(tz) * side + size_t(tx + 3)] == 0); // 48 m away: none reach it
+}
+
+TEST(csp_track_lights) {
+    std::vector<std::string> notes;
+    const csp::Ini ini = csp::parse_ini("[LIGHT_SERIES_0]\nMATERIALS=mat_lamp?\nCLUSTER_THRESHOLD=4\nOFFSET=0,-1,0\nCOLOR=255,173,65,0.006\n"
+                                        "RANGE=35\nSPOT=140\nCONDITION=NIGHT_SHARP\nSHADOWS=1\n"
+                                        "[LIGHT_...]\nPOSITION=1,2,3\nDIRECTION=0,0,1\n"
+                                        "[LIGHT_...]\nLINE_FROM=0,5,0\nLINE_TO=10,5,0\nCOLOR_FROM=1,1,1,10\nCOLOR_TO=1,1,1,20\n"
+                                        "[LIGHT_POLLUTION]\nCOLOR=1,1,1\n[LIGHT_...]\nACTIVE=0\nPOSITION=0,0,0\n");
+    const std::vector<csp::LightSpec> l = csp::read_track_lights(ini, notes);
+    CHECK(l.size() == 3 && notes.size() == 1); // SHADOWS not read
+    CHECK(l[0].series && l[0].materials.size() == 1 && near(l[0].color[0], 1.53f) && l[0].cluster == 4 && l[0].spot == 140);
+    CHECK(!l[1].series && l[1].positions.size() == 1 && l[1].directions[0] && (*l[1].directions[0])[2] == 1 && l[1].spot == 120);
+    CHECK(l[2].line_from && l[2].spot == 0 && near(l[2].color[0], 15));
+
+    // The series from a model's meshes: a light at each group of the lamp material's vertices.
+    std::vector<std::string> track_notes;
+    light::CspTrack t("[LIGHT_SERIES_0]\nMATERIALS=mat_lamp?\nCLUSTER_THRESHOLD=4\nOFFSET=0,-1,0\nCONDITION=NIGHT_SHARP\n"
+                      "[LIGHT_...]\nPOSITION=1,2,3\n",
+                      "", track_notes);
+    ac::Kn5 kn5;
+    kn5.materials.resize(2);
+    kn5.materials[0].name = "mat_lamp1", kn5.materials[1].name = "mat_road";
+    kn5.nodes.resize(3);
+    kn5.nodes[0].kind = ac::Kn5::Node::Transform;
+    kn5.nodes[0].matrix[13] = 1; // one metre up (a mesh is in its parent's frame)
+    for (int n : {1, 2}) {
+        ac::Kn5::Node& node = kn5.nodes[size_t(n)];
+        node.kind = ac::Kn5::Node::Mesh, node.parent = 0, node.material = n == 1 ? 0 : 1;
+        for (float x : {0.0f, 0.4f, 30.0f, 30.4f, 60.0f}) node.vertices.push_back({{x, 9, 0}, {0, -1, 0}, {}, {}});
+    }
+    const std::vector<light::CspTrack::Lamp> lamps = t.lamps_of(kn5);
+    CHECK(lamps.size() == 3 && near(lamps[0].position.x, 0.2f) && near(lamps[0].position.y, 9) && near(lamps[2].position.x, 60));
+    CHECK(t.fixed_lamps().size() == 1);
+    std::vector<render::Light> out;
+    t.update({60, 0, 0}, 0); // day: the series off, the other always on
+    t.add_lights(lamps, {100, 0, 0}, {100, 0, 0}, out);
+    t.add_lights(t.fixed_lamps(), {}, {0, 0, 0}, out);
+    CHECK(out.size() == 1);
+    t.update({100, 0, 0}, 0);
+    out.clear();
+    t.add_lights(lamps, {100, 0, 0}, {100, 0, 0}, out);
+    CHECK(out.size() == 3 && near(out[0].position.x, 100.2f));
+    // Far away: faded to nothing (half at FADE_AT 400).
+    out.clear();
+    t.add_lights(lamps, {100, 0, 0}, {1000, 0, 0}, out);
+    CHECK(out.empty());
 }

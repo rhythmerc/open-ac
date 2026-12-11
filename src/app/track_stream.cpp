@@ -114,7 +114,7 @@ void TrackStream::work() {
                 o.texels = false, o.unread = true;
                 std::vector<std::string> notes;
                 c->model = ac::kn5_model(cm.model, o, notes, &c->surfaces);
-                if (opt_.csp) opt_.csp->mark(cm.model, c->model, c->surfaces);
+                if (opt_.csp) opt_.csp->mark(cm.model, c->model, c->surfaces), c->lamps = opt_.csp->lamps_of(cm.model);
                 for (size_t i = 0; i < c->model.meshes.size() && i < c->surfaces.size(); ++i)
                     if (const int node = c->model.meshes[i].node; node >= 0 && size_t(node) < cm.middles.size()) {
                         c->surfaces[i].lod_from = opt_.choice.mesh_middles;
@@ -174,6 +174,7 @@ void TrackStream::take_done() {
         c.read = true;
         if (!d.cell) continue;
         c.model = std::move(d.cell->model), c.surfaces = std::move(d.cell->surfaces), c.pictures = std::move(d.cell->pictures);
+        c.lamps = std::move(d.cell->lamps);
         c.collision = std::move(d.cell->collision), c.mesh_bytes = d.cell->mesh_bytes;
         if (c.collision) {
             const stream::TrackPack::Cell& pc = pack_->cells()[c.index];
@@ -426,6 +427,11 @@ bool TrackStream::upload(gr::GpuContext& gpu, std::vector<render::ForwardRendere
     if (changed && lo) *lo = box_lo;
     if (changed && hi) *hi = box_hi;
     return changed;
+}
+
+void TrackStream::lamps(std::vector<std::pair<const std::vector<light::CspTrack::Lamp>*, sim::V3>>& out) const {
+    for (const auto& [index, c] : cells_)
+        if (c->gpu && !c->lamps.empty()) out.push_back({&c->lamps, c->offset});
 }
 
 void TrackStream::release_gpu() {

@@ -260,6 +260,7 @@ private:
     bool lights_on_ = false;
     light::Look look_;
     double csp_clock_ = 0;
+    std::vector<render::Light> lights_; // this frame's, besides the sun (look_from)
     void relight();                    // light_ from the weather and the clock
     void update_csp(double seconds);   // the CSP config's conditions `seconds` on, and light_'s use of them
     render::Clouds clouds_;

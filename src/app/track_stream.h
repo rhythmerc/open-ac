@@ -70,6 +70,8 @@ public:
                 sim::V3* hi = nullptr, size_t budget = 0); // budget 0: Options::upload_bytes
     // The GPU's things let go (the device going, or a new upload of every item): cells are read again when next drawn.
     void release_gpu();
+    // The CSP config's lights of the cells drawn, each list with its cell's place.
+    void lamps(std::vector<std::pair<const std::vector<light::CspTrack::Lamp>*, sim::V3>>& out) const;
 
     struct Stats {
         size_t cells = 0, drawn = 0, grounds = 0; // read (or being read), drawn, with ground in
@@ -106,6 +108,7 @@ private:
         bool pictures_asked = false;
         std::shared_ptr<const sim::TrackCollision> collision;
         size_t mesh_bytes = 0;
+        std::vector<light::CspTrack::Lamp> lamps; // the CSP config's lights of its meshes (Options::csp)
         // Drawn:
         std::unique_ptr<gt3r::render::GpuModel> gpu;
         size_t item = ~size_t(0);

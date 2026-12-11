@@ -30,6 +30,7 @@
 // colour written as it is (Target::srgb: raised to the power 2.2 first, which the target's encoding takes back); or,
 // with Lighting::linear, in linear light.
 
+#include "openac/render/lights.h"
 #include "openac/render/surface.h"
 
 #include "render/gpu_context.h"
@@ -70,6 +71,9 @@ struct Lighting {
     // The emissions set this frame for meshes with MeshSurface::adjust (null: each mesh its material's own); kept by
     // the caller while drawn.
     const std::vector<GlowAdjust>* glow_adjust = nullptr;
+    // Lights besides the sun, in the world (render/lights.h; null: none): ForwardRenderer::upload_lights takes them to
+    // the GPU once a frame.
+    const std::vector<Light>* lights = nullptr;
     gr::Vec3 sun{0.35f, 0.85f, 0.4f}; // towards the sun (normalized on use)
     float sun_strength = 1.0f;
     gr::Vec3 sun_color{1, 1, 1};       // times sun_strength
@@ -214,6 +218,9 @@ public:
     // frame, before the passes draw() draws into. draw() samples the maps the last call drew; none before the first.
     void draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light,
                       Stats* stats = nullptr);
+    // `light.lights` around the views' eyes, for this frame's draws: once a frame, outside any pass, before them (none
+    // drawn until it is called).
+    void upload_lights(SDL_GPUCommandBuffer* cmd, const Lighting& light, const Views& views);
     // The reflection map: the items that do not move (the track) and the sky, as seen from the middle of the moving
     // items' boxes (the car; else the eyes' middle), into a cube, ReflectionOptions::faces of its six faces a frame
     // (all six the first time), drawn as draw() draws them without reflections, then its smaller levels made; meshes covering under about two of its texels, blended
@@ -396,6 +403,13 @@ private:
     SDL_GPUGraphicsPipeline* cloud_pipeline_ = nullptr; // its pictures into it
     int cloud_size_ = 0;
     bool clouds_ = false; // the cloud map holds clouds
+    // The lights (upload_lights): their data and their grid's tiles, the upload, and the grid's uniform.
+    SDL_GPUBuffer* light_buffers_[2] = {};
+    Uint32 light_sizes_[2] = {};
+    SDL_GPUTransferBuffer* light_upload_ = nullptr;
+    Uint32 light_upload_size_ = 0;
+    float lights_grid_[4] = {};
+    SDL_GPUBuffer* light_buffer(Uint32 bytes);
     float output_power(const Lighting& light, Into into) const; // what the lit colour is raised to as it is written
     void draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light,
                   SDL_GPUGraphicsPipeline* pipeline, Into into);

@@ -686,6 +686,7 @@ int run_scene(const SceneOptions& options) {
             if (gr::Vec3 lo, hi; drive->take_world_change(lo, hi)) fr.world_changed(lo, hi);
             SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
             render::ForwardRenderer::Stats stats;
+            fr.upload_lights(cmd, drive->lighting(), views);
             fr.draw_shadows(cmd, drive->items(), views, drive->lighting(), &stats);
             fr.draw_reflection(cmd, drive->items(), views, drive->lighting(), &stats);
             render::Mirror mirror = drive->mirror();

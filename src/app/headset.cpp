@@ -984,6 +984,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 };
                 render::ForwardRenderer::Stats stats;
                 if (gr::Vec3 lo, hi; scene.take_world_change(lo, hi)) fr.world_changed(lo, hi);
+                fr.upload_lights(cmd, lighting, both);
                 fr.draw_shadows(cmd, scene.items(), both, lighting, &stats); // once for both eyes, whichever way they are drawn
                 next_part(1);
                 fr.draw_reflection(cmd, scene.items(), both, lighting, &stats);

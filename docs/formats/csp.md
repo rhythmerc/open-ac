@@ -85,3 +85,38 @@ is not read. A mesh takes the first adjustment that names it (❓ CSP may apply 
 
 The emission is drawn as the material's own is: times the base picture, and for CSP's `*_emissive` shaders times
 `txEmissive` too (docs/formats/assetto_corsa.md "Materials").
+
+## Lights (`[LIGHT_...]`, `[LIGHT_SERIES_...]`)
+
+From the wiki's "Tracks – Lights". `[LIGHT_...]` (or `[LIGHT_<n>]`) is one light, `[LIGHT_SERIES_...]` many; other
+`LIGHT_` sections (`LIGHT_POLLUTION`, a car's `LIGHT_EXTRA_<n>`) are something else.
+
+**Where:**
+
+| Key | Meaning |
+| --- | --- |
+| `POSITION` | A place (in the world). A series: `POSITION_0`, `POSITION_1`, ..., each with its own `DIRECTION_<n>` if given. |
+| `LINE_FROM`, `LINE_TO` | A line light: lit from its nearest point. Its colours `COLOR_FROM`, `COLOR_TO`: open-ac takes their middle (❓ not a gradient). |
+| `MESH` (single), `MESHES`, `MATERIALS` (series) | The meshes by name or by material (`?`, `*`; `material:<name>` among the meshes). Their vertices are split into groups: each vertex joins the nearest group within `CLUSTER_THRESHOLD` metres (at least 1; ❓ 10 when not given), else starts one. A series has a light at each group, a single light at the largest. ❓ A light sits at its group's box's middle. |
+| `OFFSET` | Added to the place. |
+| `DIRECTION` | Where a spot shines (default straight down). `NORMAL`: its group's vertices' normals summed, plus `DIRECTION_OFFSET` (default `0, -0.4, 0`). |
+
+**How:**
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `COLOR` | `1, 1, 1, 40` | Its colour at full strength (a colour, above). |
+| `SPOT` | 120 (a line: 0) | The cone, degrees across; 0 all around. |
+| `SPOT_SHARPNESS` | 0.3 | 0: brightest in the cone's middle; 1: even up to its edge. |
+| `RANGE` | 40 | Metres: nothing past it. |
+| `RANGE_GRADIENT_OFFSET` | 0.2 | The share of the range at full strength, fading to 0 at the range. |
+| `DIFFUSE_CONCENTRATION` | 0.88 | 1: a surface lit by how squarely it faces the light; 0: all alike, facing away too. |
+| `SPECULAR_MULT` | 0 | Its highlights' weight. |
+| `FADE_AT`, `FADE_SMOOTH` | 400, 50 | Half its strength this far from the eyes, fading over this distance. |
+| `CONDITION` | none | Its strength follows the condition. ❓ None: always on (SRP leaves it out on its tunnel lights). |
+| `ACTIVE` | 1 | 0: not used. |
+
+Not read (noted): shadows (`SHADOWS*`), `VOLUMETRIC_LIGHT`, `LONG_SPECULAR`, `SINGLE_FREQUENCY`, `CONDITION_OFFSET`,
+`RELATIVE_TO`, `UV_FILTER_<n>`, `DIRECTION_ALTER`.
+
+How open-ac draws them: docs/LIGHTING.md "Dynamic lights".

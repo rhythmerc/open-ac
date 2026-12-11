@@ -2,6 +2,10 @@
 
 #include "base/file.h"
 
+#include <algorithm>
+#include <cmath>
+#include <unordered_map>
+
 namespace openac::light {
 
 std::unique_ptr<CspTrack> CspTrack::read(const std::string& track_folder, std::vector<std::string>& notes) {
@@ -12,11 +16,31 @@ std::unique_ptr<CspTrack> CspTrack::read(const std::string& track_folder, std::v
 }
 
 CspTrack::CspTrack(const std::string& text, const std::string& folder, std::vector<std::string>& notes)
-    : conditions_([&] {
-          const csp::Ini ini = csp::parse_ini(text);
-          adjust_ = csp::read_material_adjustments(ini, notes);
-          return csp::read_conditions(ini, folder, notes);
-      }()) {
+    : CspTrack(csp::parse_ini(text), folder, notes) {}
+
+CspTrack::CspTrack(const csp::Ini& ini, const std::string& folder, std::vector<std::string>& notes)
+    : adjust_(csp::read_material_adjustments(ini, notes)), conditions_(csp::read_conditions(ini, folder, notes)),
+      lights_(csp::read_track_lights(ini, notes)) {
+    for (size_t i = 0; i < lights_.size(); ++i) {
+        const csp::LightSpec& l = lights_[i];
+        const int c = l.condition.empty() ? -1 : conditions_.find(l.condition);
+        if (!l.condition.empty() && c < 0) notes.push_back("light " + l.name + ": no condition " + l.condition + " (always on)");
+        light_condition_.push_back(c);
+        auto v = [](const csp::V3& a) { return gt3r::render::Vec3{a[0], a[1], a[2]}; };
+        const gt3r::render::Vec3 offset = v(l.offset);
+        for (size_t k = 0; k < l.positions.size(); ++k) {
+            Lamp p;
+            p.spec = int(i), p.position = v(l.positions[k]) + offset;
+            p.direction = gt3r::render::normalize(v(l.directions[k] ? *l.directions[k] : l.direction));
+            fixed_.push_back(p);
+        }
+        if (l.line_from) {
+            Lamp p;
+            p.spec = int(i), p.position = v(*l.line_from) + offset, p.line = v(*l.line_to) - v(*l.line_from);
+            p.direction = gt3r::render::normalize(v(l.direction));
+            fixed_.push_back(p);
+        }
+    }
     for (const csp::MaterialAdjustment& a : adjust_) {
         const int c = a.condition.empty() ? -1 : conditions_.find(a.condition);
         if (!a.condition.empty() && c < 0) notes.push_back("material adjustment: no condition " + a.condition + " (always on)");
@@ -41,6 +65,105 @@ int CspTrack::mark(const ac::Kn5& kn5, const gt3r::scene::Model& model, std::vec
         if (a >= 0) surfaces[i].adjust = a, ++marked;
     }
     return marked;
+}
+
+std::vector<CspTrack::Lamp> CspTrack::lamps_of(const ac::Kn5& kn5) const {
+    namespace gr = gt3r::render;
+    std::vector<Lamp> out;
+    for (size_t i = 0; i < lights_.size(); ++i) {
+        const csp::LightSpec& l = lights_[i];
+        if (l.meshes.empty() && l.materials.empty()) continue;
+        // Groups of the named meshes' vertices (in the model's frame): each vertex joins the nearest group whose middle
+        // is within `cluster` metres, else starts one (CSP's wiki, "About splitting into groups").
+        struct Group {
+            gr::Vec3 sum{}, lo, hi, normals{};
+            size_t count = 0;
+            gr::Vec3 middle() const { return sum * (1.0f / float(count)); }
+        };
+        std::vector<Group> groups;
+        std::unordered_map<long long, std::vector<int>> near; // by the cell of `cluster` metres a group began in
+        const float c = l.cluster;
+        auto key = [&](long long x, long long y, long long z) { return (x * 73856093LL) ^ (y * 19349663LL) ^ (z * 83492791LL); };
+        for (size_t n = 0; n < kn5.nodes.size(); ++n) {
+            const ac::Kn5::Node& node = kn5.nodes[n];
+            if (node.kind != ac::Kn5::Node::Mesh || node.vertices.empty()) continue;
+            const std::string_view material = node.material < kn5.materials.size() ? std::string_view(kn5.materials[node.material].name) : "";
+            bool named = false;
+            for (const std::string& p : l.meshes) named = named || csp::name_matches(p, node.name);
+            for (const std::string& p : l.materials) named = named || csp::name_matches(p, material);
+            if (!named) continue;
+            const std::array<float, 16> m = kn5.world(int(n));
+            for (const ac::Kn5::Vertex& vx : node.vertices) {
+                const float* q = vx.pos;
+                const gr::Vec3 p{q[0] * m[0] + q[1] * m[4] + q[2] * m[8] + m[12], q[0] * m[1] + q[1] * m[5] + q[2] * m[9] + m[13],
+                                 q[0] * m[2] + q[1] * m[6] + q[2] * m[10] + m[14]};
+                const float* nv = vx.normal;
+                const gr::Vec3 nw{nv[0] * m[0] + nv[1] * m[4] + nv[2] * m[8], nv[0] * m[1] + nv[1] * m[5] + nv[2] * m[9],
+                                  nv[0] * m[2] + nv[1] * m[6] + nv[2] * m[10]};
+                const long long cx = (long long)std::floor(p.x / c), cy = (long long)std::floor(p.y / c), cz = (long long)std::floor(p.z / c);
+                int best = -1;
+                float best_d = c;
+                for (long long dx = -1; dx <= 1; ++dx)
+                    for (long long dy = -1; dy <= 1; ++dy)
+                        for (long long dz = -1; dz <= 1; ++dz) {
+                            const auto it = near.find(key(cx + dx, cy + dy, cz + dz));
+                            if (it == near.end()) continue;
+                            for (int g : it->second)
+                                if (const float d = gr::length(groups[size_t(g)].middle() - p); d < best_d) best_d = d, best = g;
+                        }
+                if (best < 0) {
+                    best = int(groups.size());
+                    groups.push_back({{}, p, p, {}, 0});
+                    near[key(cx, cy, cz)].push_back(best);
+                }
+                Group& g = groups[size_t(best)];
+                g.sum = g.sum + p, g.normals = g.normals + nw, ++g.count;
+                g.lo = {std::min(g.lo.x, p.x), std::min(g.lo.y, p.y), std::min(g.lo.z, p.z)};
+                g.hi = {std::max(g.hi.x, p.x), std::max(g.hi.y, p.y), std::max(g.hi.z, p.z)};
+            }
+        }
+        if (groups.empty()) continue;
+        if (!l.series) {
+            // A single light: the largest group alone.
+            size_t largest = 0;
+            for (size_t g = 1; g < groups.size(); ++g)
+                if (groups[g].count > groups[largest].count) largest = g;
+            groups = {groups[largest]};
+        }
+        const gr::Vec3 offset{l.offset[0], l.offset[1], l.offset[2]};
+        for (const Group& g : groups) {
+            Lamp p;
+            p.spec = int(i);
+            p.position = (g.lo + g.hi) * 0.5f + offset; // (❓ the group's box's middle)
+            const gr::Vec3 along = l.direction_normal && gr::length(g.normals) > 0
+                                       ? gr::normalize(g.normals) + gr::Vec3{l.direction_offset[0], l.direction_offset[1], l.direction_offset[2]}
+                                       : gr::Vec3{l.direction[0], l.direction[1], l.direction[2]};
+            p.direction = gr::length(along) > 0 ? gr::normalize(along) : gr::Vec3{0, -1, 0};
+            out.push_back(p);
+        }
+    }
+    return out;
+}
+
+void CspTrack::add_lights(const std::vector<Lamp>& lamps, const gt3r::render::Vec3& offset, const gt3r::render::Vec3& eyes,
+                          std::vector<render::Light>& out) const {
+    namespace gr = gt3r::render;
+    for (const Lamp& p : lamps) {
+        const csp::LightSpec& l = lights_[size_t(p.spec)];
+        const int c = light_condition_[size_t(p.spec)];
+        const float on = c < 0 ? 1.0f : conditions_.value(c);
+        if (on <= 0) continue;
+        render::Light r;
+        r.position = p.position + offset, r.line = p.line, r.direction = p.direction;
+        // Half its strength at fade_at metres, fading over fade_smooth.
+        const float far = gr::length(r.position + r.line * 0.5f - eyes), half = std::max(l.fade_smooth, 1.0f) * 0.5f;
+        const float t = std::clamp((far - (l.fade_at - half)) / (2 * half), 0.0f, 1.0f), fade = 1 - t * t * (3 - 2 * t);
+        if (fade <= 0) continue;
+        r.color = gr::Vec3{l.color[0], l.color[1], l.color[2]} * (on * fade);
+        r.range = l.range, r.gradient = l.gradient, r.spot = l.spot, r.sharpness = l.sharpness;
+        r.concentration = l.concentration, r.specular = l.specular;
+        out.push_back(r);
+    }
 }
 
 void CspTrack::update(const csp::ConditionInputs& in, float seconds) {

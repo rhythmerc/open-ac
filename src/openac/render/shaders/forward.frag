@@ -66,7 +66,13 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 emissive;    // x: the emission times u_detail_a at the UVs: 1 its colour, 2 its red (0: not); y: 1 when the
                       // emission is not times the picture; z: 1 when the emission is of a brightness past the display's
                       // (a CSP config's): its brightest channel held to 1, the others in proportion, so it keeps its hue
+    vec4 lights;      // the lights' grid (render/lights.h): xy its corner's x and z, z a tile's side, w tiles a side (0: no lights)
 };
+
+// The lights besides the sun (render/lights.h LightGrid): five vec4s a light, and the grid's tiles, each a word
+// (count << 24 | where its list starts after the tiles), then the lists.
+layout(std430, set = 2, binding = 9) readonly buffer LightData { vec4 light_data[]; };
+layout(std430, set = 2, binding = 10) readonly buffer LightTiles { uint light_tiles[]; };
 
 layout(set = 3, binding = 1) uniform ShadowUniforms {
     mat4 shadow_vp[5]; // world -> each layer's map (x, y -1..1, depth 0..1 from the sun's side)
@@ -151,6 +157,33 @@ float sunlight(vec3 n, float ndotl) {
     return lit;
 }
 
+// The lights of the pixel's tile at `p` facing `n`, seen along `v`: their diffuse light (render/lights.h light_at) and
+// their highlights (Blinn-Phong at the material's `exponent`, times each light's weight).
+void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, inout mediump vec3 diffuse, inout mediump vec3 shines) {
+    const vec2 t = floor((p.xz - lights.xy) / lights.z);
+    if (t.x < 0.0 || t.y < 0.0 || t.x >= lights.w || t.y >= lights.w) return;
+    const uint side = uint(lights.w);
+    const uint word = light_tiles[uint(t.y) * side + uint(t.x)];
+    const uint count = word >> 24u, start = side * side + (word & 0xffffffu);
+    for (uint i = 0u; i < count; ++i) {
+        const uint k = light_tiles[start + i] * 5u;
+        const vec4 at = light_data[k], color = light_data[k + 1u], dir = light_data[k + 2u], line = light_data[k + 3u];
+        const vec4 more = light_data[k + 4u];
+        vec3 from = at.xyz;
+        const float len2 = dot(line.xyz, line.xyz);
+        if (len2 > 0.0) from += line.xyz * clamp(dot(p - at.xyz, line.xyz) / len2, 0.0, 1.0);
+        const vec3 to = from - p;
+        const float d = length(to);
+        if (d >= at.w) continue;
+        const mediump vec3 l = to / max(d, 1e-4);
+        mediump float strength = 1.0 - smoothstep(at.w * line.w, at.w, d);
+        if (dir.w < 1.5) strength *= smoothstep(dir.w, more.x, -dot(l, dir.xyz));
+        const mediump float facing = dot(n, l);
+        diffuse += color.rgb * (strength * (1.0 + (max(facing, 0.0) - 1.0) * more.y));
+        if (color.w > 0.0 && facing > 0.0) shines += color.rgb * (strength * color.w * pow(max(dot(n, normalize(l + v)), 0.0), exponent));
+    }
+}
+
 void main() {
     // The vertex colour is the sky it sees past its own model (render/sky_visibility.h: alpha how much, 1 where not
     // worked out; red, green and blue where). The ambient light keeps a part where little sky reaches (the light a
@@ -229,6 +262,11 @@ void main() {
     }
     if (emissive.z > 0.5) glow /= max(max(glow.r, max(glow.g, glow.b)), 1.0);
     mediump vec3 lit = base * (ambient.rgb * (material.x * ambient_seen * from_above) + sun_light * (material.y * lambert)) + glow;
+    if (lights.w > 0.0) {
+        mediump vec3 diffuse = vec3(0.0), shines = vec3(0.0);
+        add_lights(v_world, n, v, exponent, diffuse, shines);
+        lit += base * diffuse * material.y + shines * (specular * shine);
+    }
     // The sun's specular: AC's weights are of display space, so it is added there (and back) in linear light too, or a
     // small weight would turn what is dark grey and burn a road towards the sun white.
     const mediump vec3 highlight = sun_light * (specular * shine * spec);
