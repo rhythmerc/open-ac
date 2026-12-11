@@ -1,0 +1,141 @@
+#include "traffic_check.h"
+
+#include "openac/formats/ac/kn5.h"
+#include "openac/formats/ac/track.h"
+#include "openac/formats/traffic_lanes.h"
+#include "openac/sim/track_collision.h"
+
+#include "base/file.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <exception>
+#include <memory>
+#include <vector>
+
+namespace openac::app {
+
+int traffic_check(const TrafficCheckOptions& opt) {
+    const auto layout = ac::track_layout(opt.track, opt.layout);
+    if (!layout) {
+        std::printf("no track at %s\n", opt.track.c_str());
+        return 1;
+    }
+    std::string error;
+    const auto lanes = opt.lanes.empty() ? read_traffic_lanes(layout->ai_dir(), &error) : [&]() -> std::optional<TrafficLanes> {
+        const auto bytes = gt3r::read_host_file(opt.lanes);
+        if (!bytes) return error = "cannot read " + opt.lanes, std::nullopt;
+        return parse_traffic_package(*bytes, &error);
+    }();
+    if (!lanes) {
+        std::printf("no traffic lanes: %s\n", error.c_str());
+        return 1;
+    }
+    size_t points = 0;
+    double metres = 0;
+    for (const auto& l : lanes->lanes) {
+        points += l.points.size();
+        for (size_t i = 1; i < l.points.size(); ++i) {
+            const auto &a = l.points[i - 1].position, &b = l.points[i].position;
+            metres += std::hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        }
+    }
+    size_t ends = 0;
+    for (const auto& j : lanes->junctions) ends += j.lane_end;
+    std::printf("lanes: %zu (%zu points, %.0f km), junctions: %zu and %zu lane ends joined on; for %s by %s, version %d\n",
+                lanes->lanes.size(), points, metres / 1000, lanes->junctions.size() - ends, ends,
+                lanes->track.empty() ? "(no track named)" : lanes->track.c_str(), lanes->author.c_str(), lanes->version);
+    if (!lanes->track.empty() && lanes->track != std::string(opt.track.substr(opt.track.find_last_of("/\\") + 1)))
+        std::printf("note: the package is for %s\n", lanes->track.c_str());
+
+    // How far each junction jumps: from its point to where it leads.
+    std::vector<std::pair<double, size_t>> jumps;
+    for (size_t k = 0; k < lanes->junctions.size(); ++k) {
+        const auto& j = lanes->junctions[k];
+        const auto &a = lanes->lanes[j.from_lane].points[j.from_point].position, &b = lanes->lanes[j.to_lane].points[j.to_point].position;
+        jumps.push_back({std::hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), k});
+    }
+    std::sort(jumps.rbegin(), jumps.rend());
+    for (size_t k = 0; k < std::min<size_t>(jumps.size(), 5); ++k) {
+        const auto& j = lanes->junctions[jumps[k].second];
+        std::printf("  widest junction %-14s %s@%d -> %s@%d: %.1f m\n", j.name.c_str(), lanes->lanes[j.from_lane].name.c_str(), j.from_point,
+                    lanes->lanes[j.to_lane].name.c_str(), j.to_point, jumps[k].first);
+    }
+
+    // The road: the layout's physical meshes.
+    std::vector<sim::Surface> surfaces;
+    for (const std::string& f : {layout->root + "/../../../system/data/surfaces.ini", layout->data_dir() + "/surfaces.ini"})
+        if (const auto text = gt3r::read_host_file(f)) sim::read_surfaces(std::string(text->begin(), text->end()), surfaces);
+    auto ground = std::make_unique<sim::TrackCollision>(surfaces);
+    std::vector<std::string> notes;
+    for (const auto& m : layout->models) {
+        const auto bytes = gt3r::read_host_file(layout->root + "/" + m.file);
+        if (!bytes) continue;
+        try {
+            ground->add_model(ac::Kn5::parse(*bytes, false), {m.position[0], m.position[1], m.position[2]}, notes);
+        } catch (const std::exception& e) {
+            std::printf("note: %s: %s\n", m.file.c_str(), e.what());
+        }
+    }
+    ground->build();
+    std::printf("road: %zu triangles\n", ground->triangles());
+
+    // Each point's height over what is under it (a ray from 3 m above, 8 m down, walls passed through), and the
+    // longest stretch of a lane not on it: from 0 to 1 m above (a lane recorded by driving runs about half a metre up,
+    // at the car's middle).
+    size_t on_all = 0, missing_all = 0;
+    std::vector<double> all_heights;
+    for (const auto& l : lanes->lanes) {
+        std::vector<double> heights;
+        size_t on = 0, missing = 0, off_road = 0;
+        double run = 0, worst = 0, worst_at = 0, along = 0;
+        for (size_t i = 0; i < l.points.size(); ++i) {
+            const auto& p = l.points[i].position;
+            if (i > 0) {
+                const auto& q = l.points[i - 1].position;
+                along += std::hypot(p[0] - q[0], p[2] - q[2]);
+            }
+            sim::V3 from{p[0], p[1] + 3.0, p[2]};
+            std::optional<sim::RayHit> hit;
+            for (int tries = 0; tries < 4; ++tries) {
+                hit = ground->cast(from, {0, -1, 0}, 8.0 - (p[1] + 3.0 - from.y));
+                if (!hit || !ground->surface(hit->surface).wall) break;
+                from = hit->point + sim::V3{0, -0.01, 0};
+                hit.reset();
+            }
+            bool good = false;
+            if (hit) {
+                const double h = p[1] - hit->point.y;
+                heights.push_back(h);
+                good = h > -0.05 && h < 1.0;
+                if (good) ++on;
+                if (good && !ground->surface(hit->surface).valid_track) ++off_road;
+            } else {
+                ++missing;
+            }
+            if (good) run = 0;
+            else if (i > 0) {
+                const auto& q = l.points[i - 1].position;
+                run += std::hypot(p[0] - q[0], p[2] - q[2]);
+                if (run > worst) worst = run, worst_at = along;
+            }
+        }
+        std::sort(heights.begin(), heights.end());
+        const double median = heights.empty() ? 0 : heights[heights.size() / 2];
+        std::printf("%-20s %6zu pts %s on the road %5.1f%%, none under %4.1f%%, off valid track %4.1f%%, height %+.2f m",
+                    l.name.c_str(), l.points.size(), l.loop ? "loop" : "    ", 100.0 * on / l.points.size(),
+                    100.0 * missing / l.points.size(), 100.0 * off_road / l.points.size(), median);
+        if (worst > 0) std::printf(", longest off %.0f m at %.0f m", worst, worst_at);
+        std::printf("\n");
+        on_all += on, missing_all += missing;
+        all_heights.insert(all_heights.end(), heights.begin(), heights.end());
+    }
+    std::sort(all_heights.begin(), all_heights.end());
+    auto pct = [&](double f) { return all_heights.empty() ? 0.0 : all_heights[size_t(f * (all_heights.size() - 1))]; };
+    std::printf("all: on the road %.1f%%, none under %.1f%%; heights 5%% %+.2f, median %+.2f, 95%% %+.2f m\n", 100.0 * on_all / points,
+                100.0 * missing_all / points, pct(0.05), pct(0.5), pct(0.95));
+    return 0;
+}
+
+} // namespace openac::app

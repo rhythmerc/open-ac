@@ -40,6 +40,8 @@
 - **Streaming** (docs/STREAMING.md): `open-ac --import-track <track folder>` builds its pack in the cache; a drive with
   `--from-pack` reads it held whole, `--stream` streams it (`--cam x,y,z --look x,y,z --cam-to x,y,z --cam-speed m/s`:
   a camera flown over it, the stream's numbers printed each 2 s).
+- **Traffic** (docs/TRAFFIC.md): lanes from a layout's `ai/fast_lane.aip` (a traffic server's package, the player's own;
+  docs/formats/traffic.md); `open-ac --traffic-check --track <folder> [--layout <name>] [--lanes <file.aip>]` checks one.
 - **Lighting** (docs/LIGHTING.md): vanilla AC's picture is the floor (`tools/baseline.py check` before each commit of
   lighting work, in `melee-xr`); `--time` any hour, `--time-speed`; night, moon and stars are ours (`src/openac/light`); enhancements
   behind switches: `--preset vanilla|enhanced`, `--csp-configs on|off` (docs/formats/csp.md), `--headlamps on|off`, `--lights-low on|off`; a place to

@@ -12,6 +12,9 @@
 //            [--together] [--seed <n>] [--strength <percent>]
 //                                                        the layout (else each) lapped by the driver of docs/RACE.md in
 //                                                        each car, without a window: their times and what went wrong
+//   open-ac --traffic-check --track <folder> [--layout <name>] [--lanes <fast_lane.aip>]
+//                                                        the layout's traffic lanes (docs/TRAFFIC.md) read, and how they
+//                                                        sit on its road (traffic_check.h)
 //   open-ac --pause-shot <out.png> --screen <state> [--panel] [--size 1600x900]
 //                                                        (--screen debug-drive|debug-display|debug-display-half|debug-light|debug-wheel:
 //                                                        the headset's debug panel, every option shown)
@@ -161,6 +164,7 @@
 #include "args_file.h"
 #include "drive.h"
 #include "drive_check.h"
+#include "traffic_check.h"
 #include "headset.h"
 #include "headset_menu.h"
 #include "launched.h"
@@ -516,6 +520,8 @@ int main(int argc, char** argv) {
     int max_picture = 4096;
     openac::app::DriveCheckOptions check;
     bool checks = false;
+    bool traffic_checks = false;
+    openac::app::TrafficCheckOptions traffic_check;
     std::string check_cars = "all";
     openac::app::HeadsetOptions headset;
     openac::app::SceneOptions scene;
@@ -572,6 +578,8 @@ int main(int argc, char** argv) {
         else if (a == "--place" && i + 1 < argc) scene.place = argv[++i];
         else if (a == "--drive-check" && i + 1 < argc) check.laps = std::max(std::atoi(argv[++i]), 1), checks = true;
         else if (a == "--together") check.together = true;
+        else if (a == "--traffic-check") traffic_checks = true;
+        else if (a == "--lanes" && i + 1 < argc) traffic_check.lanes = argv[++i];
         else if (a == "--cars" && i + 1 < argc) check_cars = argv[++i];
         else if (a == "--trace") // (alone, or before another flag: each hit's last 5 s)
             check.trace = i + 1 < argc && argv[i + 1][0] != '-' ? std::atof(argv[++i]) : 5;
@@ -723,6 +731,10 @@ int main(int argc, char** argv) {
         if (a != "--launcher" && a != "--content" && a != "--screen" && a != "--panel" && a != "--click" && a != "--no-base-files" &&
             a != "--headset")
             launcher.drive.insert(launcher.drive.end(), argv + first, argv + i + 1);
+    }
+    if (traffic_checks) {
+        traffic_check.track = scene.track, traffic_check.layout = scene.layout;
+        return openac::app::traffic_check(traffic_check);
     }
     if (checks) {
         check.track = scene.track, check.layout = scene.layout;
