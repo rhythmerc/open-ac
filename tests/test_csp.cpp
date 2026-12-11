@@ -34,8 +34,8 @@ TEST(csp_ini) {
 }
 
 TEST(csp_colors) {
-    const auto a = csp::parse_color("255,147,41,0.7"); // above 1: 0..255
-    CHECK(a && near((*a)[0], 0.7f) && near((*a)[1], 147.0f / 255 * 0.7f) && near((*a)[2], 41.0f / 255 * 0.7f));
+    const auto a = csp::parse_color("255,147,41,0.004"); // as written
+    CHECK(a && near((*a)[0], 1.02f) && near((*a)[1], 0.588f) && near((*a)[2], 0.164f));
     const auto b = csp::parse_color("0.5, 0.25, 1");
     CHECK(b && near((*b)[0], 0.5f) && near((*b)[2], 1));
     const auto c = csp::parse_color("'#ffeeaa', 20");
@@ -83,7 +83,7 @@ TEST(csp_material_adjustments) {
                                         "[MATERIAL_ADJUSTMENT_...]\nMESHES=window_?\nKEY_0=ksEmissive\nVALUE_0=0.5,0.5,0.5\n");
     const std::vector<csp::MaterialAdjustment> a = csp::read_material_adjustments(ini, notes);
     CHECK(a.size() == 2 && notes.size() == 1); // ACTIVE=0 left out; ksSpecular not read
-    CHECK(a[0].on && a[0].off && near((*a[0].on)[0], 0.7f) && (*a[0].off)[0] == 0 && a[0].condition == "NIGHT_SHARP");
+    CHECK(a[0].on && a[0].off && near((*a[0].on)[0], 178.5f) && (*a[0].off)[0] == 0 && a[0].condition == "NIGHT_SHARP");
     CHECK(a[1].on && !a[1].off && a[1].condition.empty());
     CHECK(csp::adjustment_for(a, "mat_lamp3_head", "x") == 0 && csp::adjustment_for(a, "mat_x", "window_2") == 1);
     CHECK(csp::adjustment_for(a, "mat_off", "x") < 0);

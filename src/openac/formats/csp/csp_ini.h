@@ -36,8 +36,8 @@ std::vector<std::string> split_values(std::string_view value);
 // A name against one of CSP's patterns: `?` any one character, `*` any run; case ignored.
 bool name_matches(std::string_view pattern, std::string_view name);
 
-// A colour value: "r, g, b" or "r, g, b, multiplier", r, g and b 0..255 when any is above 1, else 0..1 (❓ our
-// reading of the files; docs/formats/csp.md); or "#rrggbb[, multiplier]". None when it is neither.
+// A colour value: "r, g, b" or "r, g, b, multiplier", the numbers as written (255 is 255: docs/formats/csp.md); or
+// "#rrggbb[, multiplier]", each byte 0..1. None when it is neither.
 std::optional<std::array<float, 3>> parse_color(std::string_view value);
 
 } // namespace openac::csp

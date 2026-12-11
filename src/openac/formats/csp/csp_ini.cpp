@@ -155,8 +155,6 @@ std::optional<std::array<float, 3>> parse_color(std::string_view value) {
             c[i] = std::strtof(v[i].c_str(), &end);
             if (end == v[i].c_str()) return std::nullopt;
         }
-        if (std::max({c[0], c[1], c[2]}) > 1)
-            for (float& x : c) x /= 255;
         next = 3;
     }
     if (v.size() > next) {

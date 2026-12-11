@@ -64,7 +64,8 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 scale_v;     // layers.x 3: the details' multipliers along v
     vec4 glare;       // the specular's weight by the view, added to material.z: x + w (1 - n.v)^y, at most z (z 0: none)
     vec4 emissive;    // x: the emission times u_detail_a at the UVs: 1 its colour, 2 its red (0: not); y: 1 when the
-                      // emission is not times the picture
+                      // emission is not times the picture; z: 1 when the emission is of a brightness past the display's
+                      // (a CSP config's): its brightest channel held to 1, the others in proportion, so it keeps its hue
 };
 
 layout(set = 3, binding = 1) uniform ShadowUniforms {
@@ -226,6 +227,7 @@ void main() {
         const mediump vec4 e = texture(u_detail_a, v_uv, sun_color.w);
         glow *= emissive.x > 1.5 ? vec3(e.r) : target.w > 0.5 ? pow(max(e.rgb, vec3(0.0)), vec3(2.2)) : e.rgb;
     }
+    if (emissive.z > 0.5) glow /= max(max(glow.r, max(glow.g, glow.b)), 1.0);
     mediump vec3 lit = base * (ambient.rgb * (material.x * ambient_seen * from_above) + sun_light * (material.y * lambert)) + glow;
     // The sun's specular: AC's weights are of display space, so it is added there (and back) in linear light too, or a
     // small weight would turn what is dark grey and burn a road towards the sun white.

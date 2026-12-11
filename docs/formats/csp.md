@@ -25,9 +25,15 @@ INI as AC's, with these additions:
 - Not read: INIpp templates (`[TEMPLATE: ...]`, `@GENERATOR`), the `$` variables, filter expressions in `{ ... }`
   (a note says how many were skipped).
 
-**Colours** (`VALUE_n` of a colour key, `COLOR`): `r, g, b` or `r, g, b, multiplier`, or `'#rrggbb', multiplier`.
-❓ r, g and b are 0..255 when any of them is above 1, else 0..1. Tracks write both, e.g. SRP has
-`255, 147, 41, 0.7` (a street lamp) and `1, 1, 1, 3` (windows). Read as 0..255, its `1, 1, 1, 3` would light nothing.
+**Colours** (`VALUE_n` of a colour key, `COLOR`): `r, g, b` or `r, g, b, multiplier`, or `'#rrggbb', multiplier`
+(each byte 0..1). The numbers are taken as written, 255 as 255:
+- CSP's Lua SDK (MIT) reads an `rgbm` from a config the same way (`common/ac_extras_ini.lua`).
+- Track authors write 0..255 colours with tiny multipliers that only make sense so. SRP's street lamps cast
+  `255, 173, 65, 0.006` (1.5 at their brightest), its tunnel strips `1, 1, 0.98, 10`.
+- Read as 0..1 when above 1, as AC's own weather colours are, the lamps would cast 0.006, a 1600th of the strips.
+
+❓ What these numbers come to on screen (CSP draws in HDR, with its own exposure) is not measured: open-ac adds them
+to its display-space picture as they are.
 
 ## Conditions (`[CONDITION_...]`)
 

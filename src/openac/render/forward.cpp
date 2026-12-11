@@ -1515,6 +1515,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
             const gr::Vec3 mine{m.emission[0], m.emission[1], m.emission[2]};
             const gr::Vec3 on = a.own_on ? mine : a.on, off = a.own_off ? mine : a.off, e = off + (on - off) * a.share;
             fu.emission[0] = e.x, fu.emission[1] = e.y, fu.emission[2] = e.z;
+            fu.emissive[2] = 1; // (its brightest channel held to 1, the rest in proportion: below)
         }
         if (!mirror && q.item->glow && size_t(q.index) < q.item->glow->size())
             if (const std::array<float, 4>& g = (*q.item->glow)[size_t(q.index)]; g[3] > 0) fu.emission[0] = g[0], fu.emission[1] = g[1], fu.emission[2] = g[2];
