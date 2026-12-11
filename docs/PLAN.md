@@ -600,7 +600,11 @@ Everything known to be left, in one place; each item's facts are in the document
   bins at 2x MSAA. (The meshes drawn at any distance, cut in the pack: 1.25 ms of it.) The eyes' shader in three
   forms by the frame's lights (docs/LIGHTING.md "Lights at low resolution"): at eyes 1.25, 6.7 ms off the frame with
   the lights on, 3.45 without them. Left of the lights' cost in the eyes (3.4 ms): reading the pass's depth about
-  0.8, the nearest texel read again 0.3, the rest their two filtered reads and the arithmetic.
+  0.8, the nearest texel read again 0.3, the rest their two filtered reads and the arithmetic. TAA takes 1.1 ms more
+  with the lights on (3.7 against 2.6 at eyes 1.25), from the picture alone: it leaves the history unread where a
+  pixel and its four neighbours are within kFlat, and without the lights most of the street is near black (on the
+  desktop, 42% of pixels read the history with them, 10% without; on the Quest 5.7 texture reads a pixel against 5.1).
+  By day it costs as with the lights. Its pass is held by texture reads (the pipes 93% busy).
 - A floor for dynamic resolution relative to the size chosen (prototyped, not applied).
 - Whether the GPU's clock lasts through a 20 to 30 minute drive.
 - The treeline dragging against the sky under space warp when the head turns.
