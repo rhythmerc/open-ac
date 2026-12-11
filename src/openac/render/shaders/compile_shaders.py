@@ -29,7 +29,7 @@ SHADERS = [("forward_vert", "forward.vert", []), ("forward_vert_multiview", "for
            ("temporal_frag", "temporal.frag", []), ("temporal_upscale_frag", "temporal_upscale.frag", []),
            ("temporal_mirror_frag", "temporal_mirror.frag", []),
            ("light_low_vert", "light_low.vert", []), ("light_low_vert_multiview", "light_low.vert", ["MULTIVIEW"]),
-           ("light_low_frag", "light_low.frag", [])]
+           ("light_low_frag", "light_low.frag", []), ("light_low_steady_frag", "light_low_steady.frag", [])]
 
 
 def main():

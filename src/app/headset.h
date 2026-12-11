@@ -46,6 +46,7 @@ struct HeadsetOptions {
     // The lights added up at space warp's (or temporal antialiasing's) motion's texels, which each pixel takes at its
     // depth (render::ForwardRenderer::draw_lights_low); off: each pixel adds up its tile's.
     bool lights_low = true;
+    float lights_low_share = 0.15f; // each frame's share of them as they are held steady (1: each frame's alone)
     bool still_head = false; // the eyes held straight ahead (for checks: a simulated headset wobbles)
     float head_turn = 0;     // with still_head: turned this many degrees to the left a frame
     float head_move = 0;     // with still_head: carried this many metres ahead a frame

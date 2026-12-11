@@ -194,6 +194,25 @@ the eyes): the eyes 15.9 ms without lights, 25.7 adding them up, 20.8 taken at l
 pass. The Quest 3's driver makes no pipeline of a shader whose light loop calls a function with `out` parameters,
 so the loop is written out in both shaders.
 
+Held steady (`light_low_steady.frag`, `--lights-low-share <0.01..1>`, 0.15; 1: as before, each frame's alone at the
+texels' middles). In the headset the far road's lamp pools and the cones far down a wall crawled as the head moved,
+a moiré the per-pixel lights hardly show: each texel there spans metres, a pool's edge is squeezed into a texel's
+height, and the light at the texel's middle falls in the pool or out of it as the head moves by a fraction of a texel
+(four lossless frames in a row on the Quest 3, the head held still: the far cones' width changed frame to frame; each
+frame alone looked clean, which is why single captures never showed it). So each frame adds the lights up at another
+point of each texel (the next of eight spread over it, Halton's 2 and 3; its depth there from the plane its
+neighbours' make, the middle's at an outline), and a second pass blends that into what the texels held the last
+frame where the same surface was then (the last frame's views kept; its four texels about that point, those of the
+same surface by depth, within the depth's change across a texel and 2%, weighted as bilinear filtering would), this
+frame's share 0.15. What the last frame held is kept within what this frame's texels of the same surface about it
+hold, so that a light that moves leaves no trail; a moving item (its motion's depth negative), a surface not seen the
+last frame, or the first frame takes this frame's alone. Without the same-surface test, light bled across the car's
+outlines (a lit band along a building's foot above the windscreen's frame). Tried before and not enough: adding each
+texel's lights up at several points over the stretch of surface it spans (no change at 1.5 m apart; a little at
+0.3 m, for more GPU time), and widening each light's edges by that stretch (helped the wall, not the road). On the
+Quest 3 at the wall by SRP's Shibaura parking area (`--place 2444.0,-2.2,-7857.2,-10`): the crawl much less, no
+trails seen; what is left is at speed, where few frames see the same surface.
+
 ## Headlamps (`src/openac/light/headlamps.h`)
 
 AC lights a car's lamps (their meshes glow, docs/formats/assetto_corsa.md "Lamps") but they light nothing. With the

@@ -794,6 +794,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             renderer.emplace(*gpu, render::ForwardRenderer::Target{format, depth_format, samples, srgb, Uint32(views), foveated}, shadows,
                              scene.reflection().value_or(render::ReflectionOptions{opt.reflection_size, opt.reflection_faces}),
                              render::MirrorOptions{opt.mirror_size});
+            renderer->set_lights_low_share(opt.lights_low_share);
         };
         make_renderer();
         render::ForwardRenderer& fr = *renderer; // (made again in the same place)

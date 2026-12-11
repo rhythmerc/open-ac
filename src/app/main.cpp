@@ -100,7 +100,8 @@
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time, --gpu-parts (each part of a frame timed on the GPU); --shot writes
 //            both eyes, --shot-panel <png> the panel over them; --lights-per-tile n (the most lights a tile holds: 16; 0: none),
-//            --lights-low on|off (in the headset, the lights added up at space warp's motion's texels: on), --mirror-lights n
+//            --lights-low on|off (in the headset, the lights added up at space warp's motion's texels: on;
+//            --lights-low-share <0.01..1>: each frame's share as they are held steady, 0.15; 1: each frame's alone), --mirror-lights n
 //            (the most of a tile's lights a mirror's pixel takes: 4; 0: all), --still-head [--head-turn <degrees a frame>]
 //            [--head-move <metres a frame>] [--head-rise <metres a frame>] [--still-world <frame>: the seat held from then]
 //            (the eyes held straight ahead: for checks)
@@ -632,6 +633,7 @@ int main(int argc, char** argv) {
         else if (a == "--head-rise" && i + 1 < argc) headset.head_rise = float(std::atof(argv[++i]));
         else if (a == "--still-world" && i + 1 < argc) headset.still_world = std::atoi(argv[++i]);
         else if (a == "--lights-low" && i + 1 < argc) headset.lights_low = std::string(argv[++i]) != "off";
+        else if (a == "--lights-low-share" && i + 1 < argc) headset.lights_low_share = float(std::atof(argv[++i]));
         else if (a == "--no-shadows") scene.shadows = headset.shadows = false;
         else if (a == "--shadow-reach" && i + 1 < argc) {
             float* r = scene.shadow_reach;

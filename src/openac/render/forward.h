@@ -39,6 +39,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <array>
 #include <vector>
@@ -327,8 +328,11 @@ public:
     // from `views`, the views it was drawn from), outside any pass; the next draw() of the eyes, drawn over the same
     // views into drawn_w x drawn_h pixels from the target's top left, lights each pixel's own normal by those about it,
     // until lights_low_off(). False (and off): not drawn.
+    // Each frame's added up at a new point within each texel and blended into the last frames' (light_low_steady.frag),
+    // this frame's share of it set_lights_low_share's (1: this frame's alone, at the texels' middles).
     bool draw_lights_low(SDL_GPUCommandBuffer* cmd, const Views& views, int drawn_w, int drawn_h);
-    void lights_low_off() { lights_low_on_ = false; }
+    void lights_low_off() { lights_low_on_ = false, low_history_ = false; }
+    void set_lights_low_share(float share) { low_share_ = std::clamp(share, 0.01f, 1.0f); }
     // The track's cascades drawn again at the next draw_shadows (its items changed).
     void invalidate_shadows() { for (bool& d : shadow_frame_.drawn) d = false; }
     // The track's items changed within this box (a streamed track's cells came or went): the cascades that may reach it
@@ -536,10 +540,20 @@ private:
     bool motion_depth_in_w_ = false;
     // draw_lights_low's: its targets (the lights' colour, their directions: as edge_motion_), pipeline (for its views),
     // filtering sampler, and whether the next draw() takes them, drawn at this size.
-    SDL_GPUTexture* low_lit_ = nullptr;
-    SDL_GPUTexture* low_towards_ = nullptr;
-    SDL_GPUTexture* low_depth_ = nullptr; // the depth they were added up at, one channel (the motion's w, decoded)
+    // Each twice: this frame's (low_now_) and the last frame's, which light_low_steady.frag blends this frame's into.
+    SDL_GPUTexture* low_lit_[2] = {};
+    SDL_GPUTexture* low_towards_[2] = {};
+    SDL_GPUTexture* low_depth_[2] = {}; // the depth they were added up at, one channel (the motion's w, decoded)
+    SDL_GPUTexture* low_fresh_lit_ = nullptr; // this frame's alone, before the blending
+    SDL_GPUTexture* low_fresh_towards_ = nullptr;
     int low_w_ = 0, low_h_ = 0, low_layers_ = 0;
+    int low_now_ = 0;
+    bool low_history_ = false; // the last frame's drawn (at these views' size), and its views kept
+    unsigned low_frame_ = 0;
+    float low_share_ = 0.15f;
+    gr::Mat4 low_last_view_proj_[2];
+    gr::Vec3 low_last_eye_[2];
+    SDL_GPUGraphicsPipeline* low_steady_pipeline_ = nullptr;
     SDL_GPUGraphicsPipeline* low_pipeline_ = nullptr;
     int low_pipeline_views_ = 0;
     SDL_GPUSampler* low_sampler_ = nullptr;
