@@ -14,7 +14,7 @@ struct LauncherOptions {
     std::vector<std::string> drive;  // arguments every drive is given
     std::string folder;              // the game's folder (or its content folder) instead of the one kept or found
     // For checks: a picture of a screen ("car", "track", "mode", "folder", "starting", "reading", "empty", "game-files",
-    // "headset")
+    // "headset", "sign-in", "settings")
     // written; its window is never shown.
     std::string shot, screen = "car";
     std::vector<std::pair<int, int>> clicks; // clicked there first, in turn
@@ -25,6 +25,9 @@ struct LauncherOptions {
     // "reading", "connected", "base-missing", "no-install", "no-app", "base-sending", "sending", "cable-out", "no-room".
     // With --screen headset and nothing given: "connected".
     std::string headset_state;
+    // The headset's Steam made up for the picture: "signed-out", "signing-in", "connecting", "signed-in", "expired",
+    // "offline", "downloading" (a car going, one waiting, one failed). Its catalog is the one kept in the user's folder.
+    std::string steam_state;
 };
 
 int run_launcher(const LauncherOptions& options);

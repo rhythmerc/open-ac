@@ -4,8 +4,8 @@ open-ac logs into the player's Steam account and downloads Assetto Corsa's files
 headset needs no PC for the game's own cars and tracks. Each player downloads their own licensed copy from Valve; open-ac
 hosts nothing. Mods are not on Steam and still come from a PC or the headset's own downloads.
 
-So far this is a command-line check on a PC (`open-ac --steam`, src/app/steam_cli.h); the launcher's screens and the
-headset come next.
+The headset's launcher signs in and downloads (below, "In the launcher"); a PC's has no Steam, since its install is
+there. `open-ac --steam` (src/app/steam_cli.h) runs the same steps from the command line.
 
 ## What it does
 
@@ -13,18 +13,33 @@ headset come next.
   gives a refresh token (a JWT for the account, good for about 210 days), kept in the app's own folder
   (`steam/login.json`, readable by its owner only).
 - **The account**: its licenses, then each license's package information, then the app's (Assetto Corsa, 244210): its
-  depots and their current manifests.
+  depots and their current manifests. A DLC's depot is owned when one of the account's packages lists the DLC's app.
 - **A depot's files**: the depot's key from Steam (given only to an account that owns the depot), the manifest's
   request code, then the manifest and its chunks from a content server over HTTPS. Manifests are kept in
-  `cache/steam/manifests/` under the app's folder.
+  `steam/manifests/` under the app's folder.
 - **Any file alone**: a manifest lists every file with its chunks, so one car's or track's files download without the
   rest of the depot.
+
+- **The catalog**: every car and track the account owns, from the manifests of its depots. A later depot's file wins
+  over an earlier one's at the same path (paths compared without case): the base depot carries each DLC car's and
+  track's ui files, the DLC's depot the rest. A folder counts as a car or a track only when the account gets a model
+  (`.kn5`) at its top. The catalog's ui files, the first skin's (by name) preview, livery and ui_skin.json, and each
+  layout's ui_track.json, preview and outline, about 40 MB for 178 cars and 21 tracks, are downloaded into
+  `steam/catalog/` laid out as a content folder, with each layout's `data` folder made empty so the layouts read.
+- **A download**: a car's or a track's files into `<content>/cars/.<id>.part/`, renamed to `<id>` when whole
+  (HEADSET_TRANSFER.md "Arriving whole"); the base files (`base_files()` in openac/base/game_folder.h) the same way into
+  the game folder. Chunks come eight at a time from the least loaded servers, each tried twice on each; files are
+  written as their chunks arrive, in order, with at most 96 MB held. One download at a time; the queue is kept in
+  `steam/downloads.json` and goes on at the next start (on the Quest the launcher ends when a drive starts).
 
 ```
 open-ac --steam login [--qr-png <file>]     the QR code (in the terminal, and as a picture)
 open-ac --steam list                        the depots, which the account owns, their cars and tracks
 open-ac --steam files <path>                the files under a path, with their depots
 open-ac --steam fetch <path> --out <folder> [--compare <install folder>] [--threads <n>]
+open-ac --steam get car|track <id> --out <content folder>
+open-ac --steam get base --out <game folder>
+                                            a download as the launcher does it, the catalog first
 open-ac --steam logout
 ```
 
@@ -86,6 +101,23 @@ Facts from Steam's own message definitions (SteamDatabase/Protobufs) and open cl
   stream, then the plain bytes' CRC-32, their size and "zv") or a zip of one file. Its manifest gives its plain size and
   SHA-1, both checked; a file's SHA-1 is checked once its chunks are in. Assetto Corsa's chunks are all LZMA.
 
+## In the launcher
+
+The headset's launcher (docs/LAUNCHER.md) runs `steam::Service` (src/openac/steam/service.h) on a thread of its own:
+
+- **First start**: Sign in with Steam, its code beside four steps (the Steam app's scanner, the headset off with the
+  proximity sensor covered, the phone a hand's width from a lens, approve), then the open-ac folder. "Not on Steam? Use
+  files from your PC" goes to the folder alone, as before.
+- **Signed in**: the catalog's cars and tracks the library lacks are in the lists, dimmed, with their size. Pointed at,
+  a card shows a download mark over its picture; pressing it chooses it and queues its download. Waiting, going (a bar
+  over the picture) and failed show on the card, the stage and the station. Drive downloads what the session lacks, then
+  waits for it. A race's other cars are the ones downloaded.
+- **The game's files** come from Steam by themselves once signed in, when no PC sent them; the folder screen shows them
+  arriving.
+- **The header**: "N downloading" with its bar opens the downloads (each with Cancel, the speed and time left); Settings
+  has the account (Sign out; "Steam needs reauthentication" when its login ended, Sign in again), the folder and the
+  room used.
+
 ## Libraries
 
 Mbed TLS 3.6 (Apache-2.0; TLS, AES, SHA-1, base64), the LZMA SDK's decoder (public domain, third_party/lzma), QR Code
@@ -96,6 +128,5 @@ authorities: a Linux distribution's bundle, or Android's `/system/etc/security/c
 
 - The headset: its login's QR code is drawn where a phone cannot see it. The way chosen: the player takes the headset
   off, covers the proximity sensor so the picture stays on, and scans through a lens. Untried on a Quest.
-- The launcher: the catalog from the base depot, owned and not, with a download per car and track; downloads into the
-  library folder as `.part` and renamed (docs/HEADSET_TRANSFER.md "Arriving whole").
+- Downloads stop while a drive runs on the Quest (the launcher's process ends) and go on at the next start.
 - Windows' certificate store; a refresh token's renewal before it ends; zstd chunks ("VSZa"), if a depot has them.

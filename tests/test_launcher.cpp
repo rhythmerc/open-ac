@@ -84,6 +84,27 @@ TEST(launcher_library) {
     CHECK(lib.weathers.size() == 2 && lib.weathers[0].name == "Fog" && lib.weathers[1].name == "Clear");
 }
 
+TEST(launcher_library_with_catalog) {
+    // Steam's catalog: a car the library has (in another case), a car and a track it lacks, ui files alone.
+    const std::filesystem::path k = gt3r::test::temp_dir("launcher-catalog") / "catalog";
+    put(k / "cars/ZETA/ui/ui_car.json", "{\"name\": \"Alpha Z\"}");
+    put(k / "cars/kappa/ui/ui_car.json", "{\"name\": \"Kappa\"}");
+    put(k / "tracks/far/ui/ui_track.json", "{\"name\": \"Far\"}");
+    std::filesystem::create_directories(k / "tracks/far/data");
+    const Library catalog = read_library(k.generic_string(), "", false);
+    CHECK(catalog.cars.size() == 2 && catalog.tracks.size() == 1);
+    CHECK(read_library(k.generic_string()).cars.empty()); // (without models, left out as ever)
+
+    const Library lib = with_catalog(read_library(small_content("launcher-catalog-content")), catalog, {{"cars/kappa", 120}, {"tracks/far", 380}});
+    CHECK(lib.cars.size() == 3 && lib.tracks.size() == 3);
+    const Car* kappa = lib.car("kappa");
+    CHECK(kappa && !kappa->here && kappa->bytes == 120 && lib.car_folder("kappa") == k.generic_string() + "/cars/kappa");
+    const Car* zeta = lib.car("zeta");
+    CHECK(zeta && zeta->here && lib.car_folder("zeta") == lib.content + "/cars/zeta");
+    const Track* far = lib.track("far");
+    CHECK(far && !far->here && far->bytes == 380 && far->name == "Far");
+}
+
 TEST(launcher_track_names) {
     const auto shared = [](std::vector<std::string> n) { return shared_name(n); };
     CHECK(shared({"Brands Hatch - GP", "Brands Hatch - Indy"}) == "Brands Hatch");

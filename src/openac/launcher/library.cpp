@@ -11,6 +11,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <optional>
+#include <set>
+#include <set>
 #include <thread>
 
 namespace openac::launcher {
@@ -165,7 +167,7 @@ std::string layout_name(const std::string& full, const std::string& track) {
     return rest.empty() ? track : rest;
 }
 
-Library read_library(const std::string& content, const std::string& game_content) {
+Library read_library(const std::string& content, const std::string& game_content, bool models) {
     Library lib;
     lib.content = content;
     // Side by side: on the Quest each file is a call to Android's documents provider, which answers several at once.
@@ -176,10 +178,10 @@ Library read_library(const std::string& content, const std::string& game_content
     const auto work = [&] {
         for (size_t i; (i = next++) < car_ids.size() + track_ids.size();) {
             if (i < car_ids.size()) {
-                if (const std::string folder = lib.car_folder(car_ids[i]); has_model(folder)) cars[i] = read_car(folder, car_ids[i]);
+                if (const std::string folder = lib.content + "/cars/" + car_ids[i]; !models || has_model(folder)) cars[i] = read_car(folder, car_ids[i]);
             } else {
                 const size_t t = i - car_ids.size();
-                if (const std::string folder = lib.track_folder(track_ids[t]); has_model(folder)) tracks[t] = read_track(folder, track_ids[t]);
+                if (const std::string folder = lib.content + "/tracks/" + track_ids[t]; !models || has_model(folder)) tracks[t] = read_track(folder, track_ids[t]);
             }
         }
     };
@@ -200,6 +202,31 @@ Library read_library(const std::string& content, const std::string& game_content
         lib.weathers.push_back({id, name && !name->empty() ? *name : from_folder(id)});
     }
     return lib;
+}
+
+Library with_catalog(const Library& library, const Library& catalog, const std::map<std::string, u64>& sizes) {
+    Library out = library;
+    std::set<std::string> cars, tracks;
+    for (const Car& c : library.cars) cars.insert(lower(c.id));
+    for (const Track& t : library.tracks) tracks.insert(lower(t.id));
+    const auto size = [&](const std::string& key) {
+        const auto s = sizes.find(key);
+        return s == sizes.end() ? u64(0) : s->second;
+    };
+    for (const Car& c : catalog.cars) {
+        if (cars.count(lower(c.id))) continue;
+        Car more = c;
+        more.here = false, more.bytes = size("cars/" + c.id), more.folder = catalog.content + "/cars/" + c.id;
+        out.cars.push_back(std::move(more));
+    }
+    for (const Track& t : catalog.tracks) {
+        if (tracks.count(lower(t.id))) continue;
+        Track more = t;
+        more.here = false, more.bytes = size("tracks/" + t.id), more.folder = catalog.content + "/tracks/" + t.id;
+        out.tracks.push_back(std::move(more));
+    }
+    by_name(out.cars), by_name(out.tracks);
+    return out;
 }
 
 std::vector<std::string> skin_ids(const std::string& car_folder) { return folders_in(car_folder + "/skins"); }

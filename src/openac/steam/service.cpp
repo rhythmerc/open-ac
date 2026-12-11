@@ -452,6 +452,7 @@ void Service::download_next() {
             if (queue_[i].kind != q.kind || queue_[i].id != q.id) continue;
             if (ok || s_.queue[i].why == "cancelled") {
                 queue_.erase(queue_.begin() + long(i)), s_.queue.erase(s_.queue.begin() + long(i));
+                s_.arrived += ok ? 1 : 0;
             } else {
                 s_.queue[i].state = Download::State::Failed, s_.queue[i].why = why;
                 std::fprintf(stderr, "steam: %s %s: %s\n", kind_name(q.kind), q.id.c_str(), why.c_str());

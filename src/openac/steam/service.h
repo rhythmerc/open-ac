@@ -54,6 +54,7 @@ public:
         int dlc_owned = 0, dlc_total = 0;
         std::vector<Download> queue; // the one going first
         double bytes_per_second = 0;
+        unsigned arrived = 0; // counts the downloads put in place
     };
 
     explicit Service(Options options);

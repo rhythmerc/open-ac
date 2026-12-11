@@ -6,6 +6,7 @@
 #include "launched.h"
 
 #include "openac/base/game_folder.h"
+#include "openac/steam/service.h"
 #include "openac/base/user_data.h"
 #include "openac/formats/ac/track.h"
 #include "openac/transfer/headset_link.h"
@@ -30,6 +31,8 @@
 #include <future>
 #include <mutex>
 #include <optional>
+
+#include <qrcodegen.hpp>
 
 namespace openac::app {
 
@@ -175,6 +178,8 @@ LauncherView::Screen screen_of(const std::string& name) {
            : name == "starting" ? LauncherView::Screen::Starting : name == "reading" ? LauncherView::Screen::Reading
            : name == "empty"    ? LauncherView::Screen::Empty
            : name == "game-files" ? LauncherView::Screen::GameFiles
+           : name == "sign-in"    ? LauncherView::Screen::SignIn
+           : name == "settings"   ? LauncherView::Screen::Settings
                                   : LauncherView::Screen::Car;
 }
 
@@ -224,6 +229,60 @@ launcher::Library library_in(const std::string& folder) {
 #endif
     std::printf("%s: %zu cars, %zu tracks, read in %.0f ms\n", content.c_str(), l.cars.size(), l.tracks.size(), double(SDL_GetTicksNS() - t0) / 1e6);
     return l;
+}
+
+// Steam's (docs/STEAM.md): its login, catalog and queue.
+std::string steam_folder() { return user_data_folder() + "/steam"; }
+
+// Steam's catalog as a library: its ui files and pictures alone.
+launcher::Library catalog_in(const std::string& folder) { return folder.empty() ? launcher::Library{} : launcher::read_library(folder, "", false); }
+
+// The bytes free where the user's files are (0: not known).
+std::uint64_t free_bytes() {
+    std::error_code e;
+    const std::filesystem::space_info s = std::filesystem::space(user_data_folder(), e);
+    return e ? 0 : s.available;
+}
+
+// The sign-in's code as a picture in `folder`, its name new each time (pictures are kept by name); "" for none.
+std::string write_code(const std::string& folder, const std::string& text, unsigned n) {
+    if (text.empty()) return "";
+    const qrcodegen::QrCode qr = qrcodegen::QrCode::encodeText(text.c_str(), qrcodegen::QrCode::Ecc::MEDIUM);
+    const int size = qr.getSize(), scale = 12, side = size * scale;
+    std::vector<u32> pixels(size_t(side) * side);
+    for (int y = 0; y < side; ++y)
+        for (int x = 0; x < side; ++x) pixels[size_t(y) * side + x] = qr.getModule(x / scale, y / scale) ? 0xff000000u : 0xffffffffu;
+    const std::string path = folder + "/code-" + std::to_string(n) + ".png";
+    gt3r::host_make_dir(folder);
+    return gt3r::write_host_file(path, gt3r::encode_png(u32(side), u32(side), pixels)) ? path : "";
+}
+
+// Steam made up for a picture (LauncherOptions::steam_state): racer_one with the catalog kept in the user's folder,
+// each car 120 MB and each track 380 MB; "downloading": the first two cars the library lacks, and a third failed.
+steam::Service::Snapshot made_up_steam(const std::string& state, const launcher::Library& library, const launcher::Library& catalog) {
+    using Account = steam::Service::Account;
+    steam::Service::Snapshot s;
+    s.account = state == "signing-in" ? Account::SigningIn : state == "connecting" ? Account::Connecting : state == "expired" ? Account::Expired
+                : state == "offline"  ? Account::Offline   : state == "signed-out" ? Account::SignedOut : Account::SignedIn;
+    if (s.account != Account::SignedOut && s.account != Account::SigningIn) s.name = "racer_one";
+    if (s.account == Account::Offline) s.problem = "Steam is not answering";
+    s.catalog = s.account == Account::SignedIn && !catalog.content.empty(), s.catalog_folder = catalog.content;
+    s.dlc_owned = 11, s.dlc_total = 13;
+    for (const launcher::Car& c : catalog.cars) s.owned["cars/" + c.id] = 120'000'000;
+    for (const launcher::Track& t : catalog.tracks) s.owned["tracks/" + t.id] = 380'000'000;
+    if (state == "downloading") {
+        std::vector<std::string> missing;
+        for (const launcher::Car& c : catalog.cars)
+            if (!library.car(c.id) && missing.size() < 3) missing.push_back(c.id);
+        using D = steam::Service::Download;
+        for (size_t i = 0; i < missing.size(); ++i) {
+            D d{steam::Service::Kind::Car, missing[i], 120'000'000, i == 0 ? u64(57'000'000) : 0, i == 0 ? D::State::Going : i == 1 ? D::State::Waiting : D::State::Failed, ""};
+            if (i == 2) d.why = "Steam's servers did not answer";
+            s.queue.push_back(d);
+        }
+        s.bytes_per_second = 3'700'000;
+    }
+    return s;
 }
 
 // The install Assetto Corsa's base files go to the headset from: the one holding `content`, "" when it lacks them.
@@ -324,6 +383,11 @@ int write_shot(const LauncherOptions& o) {
         view->set_base_files(!o.no_base_files);
         const launcher::Library library = library_in(folder);
         view->set_library(library, s), view->set_folder(folder, shown(folder));
+        if (!o.steam_state.empty()) {
+            const launcher::Library catalog = catalog_in(steam_folder() + "/catalog");
+            view->set_steam(made_up_steam(o.steam_state, library, catalog), catalog, 61'000'000'000ull);
+            if (o.steam_state == "signing-in") view->set_sign_in_code(write_code(steam_folder(), "https://s.team/q/1/1234567890123456789", 0));
+        }
         if (!o.headset_state.empty() || o.screen == "headset") {
             const std::string state = o.headset_state.empty() ? "connected" : o.headset_state;
             view->set_headset(made_up_headset(state, library), state != "no-install");
@@ -395,7 +459,7 @@ int run_launcher(const LauncherOptions& o) {
 #if defined(SDL_PLATFORM_ANDROID)
     const bool headset = true;
 #else
-    const bool headset = false;
+    const bool headset = o.headset; // (--panel: the headset's launcher, Steam included, in a PC's window)
 #endif
     const float scale0 = std::max(SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay()), 1.0f);
     // (OpenGL ES from the start on the Quest: its renderer would make the window again)
@@ -439,8 +503,18 @@ int run_launcher(const LauncherOptions& o) {
         Uint64 link_shown = 0;
         std::string install;
 #if !defined(SDL_PLATFORM_ANDROID)
-        if (auto finder = transfer::desktop_finder()) link = std::make_unique<transfer::HeadsetLink>(std::move(finder));
+        if (auto finder = transfer::desktop_finder(); finder && !headset) link = std::make_unique<transfer::HeadsetLink>(std::move(finder));
 #endif
+        // Steam, the headset's alone: the catalog read again when it changes, the code drawn while signing in, the
+        // library read again as downloads arrive.
+        std::unique_ptr<steam::Service> steam;
+        if (headset) steam = std::make_unique<steam::Service>(steam::Service::Options{steam_folder()});
+        steam::Service::Snapshot steam_was;
+        launcher::Library catalog;
+        std::future<launcher::Library> catalog_reading, refreshing;
+        unsigned steam_seen = ~0u, codes = 0;
+        Uint64 steam_shown = 0;
+        std::string code_text, code_picture;
         const auto tell_link = [&] {
             if (link) install = install_of(library.content), link->set_library(pc_items(library), install), link_seen = ~0u;
         };
@@ -515,6 +589,24 @@ int run_launcher(const LauncherOptions& o) {
         };
         actions.try_again = [&] {
             if (link) link->try_again();
+        };
+        actions.sign_in = [&] {
+            if (steam) steam->sign_in();
+        };
+        actions.stop_signing_in = [&] {
+            if (steam) steam->stop_signing_in();
+        };
+        actions.sign_out = [&] {
+            if (steam) steam->sign_out();
+        };
+        actions.download = [&](steam::Service::Kind kind, const std::string& id) {
+            if (steam && !library.content.empty()) steam->download(kind, id, library.content);
+        };
+        actions.cancel_download = [&](steam::Service::Kind kind, const std::string& id) {
+            if (steam) steam->cancel(kind, id);
+        };
+        actions.try_downloads_again = [&] {
+            if (steam) steam->try_again();
         };
 #if defined(SDL_PLATFORM_ANDROID)
         // Assetto Corsa's base files in the app's storage: looked for again every few seconds until they are there
@@ -656,6 +748,38 @@ int run_launcher(const LauncherOptions& o) {
                     view->set_progress(starting ? "Starting the drive" : "Reading the track and the car", starting ? 0.8f + 0.2f * t : 0.75f * t);
                 }
             }
+            // Steam's news: four times a second while something downloads, at once otherwise.
+            if (steam && (steam->changes() != steam_seen || (!steam_was.queue.empty() && SDL_GetTicksNS() - steam_shown > 250'000'000))) {
+                steam_seen = steam->changes(), steam_shown = SDL_GetTicksNS();
+                steam::Service::Snapshot now = steam->snapshot();
+                const std::string catalog_folder = now.catalog ? now.catalog_folder : "";
+                if (catalog_folder != catalog.content && !catalog_reading.valid()) catalog_reading = std::async(std::launch::async, catalog_in, catalog_folder);
+                if (now.code != code_text) {
+                    if (!code_picture.empty()) gt3r::host_remove(code_picture);
+                    code_text = now.code, code_picture = write_code(steam_folder(), code_text, ++codes);
+                    view->set_sign_in_code(code_picture);
+                }
+                if (now.arrived != steam_was.arrived && !session.folder.empty() && !refreshing.valid())
+                    refreshing = std::async(std::launch::async, library_in, session.folder);
+#if defined(SDL_PLATFORM_ANDROID)
+                // The game's files, from Steam once signed in when no PC sent them.
+                const bool base_queued = std::any_of(now.queue.begin(), now.queue.end(), [](const auto& d) { return d.kind == steam::Service::Kind::BaseFiles; });
+                if (!base_files && now.account == steam::Service::Account::SignedIn && now.catalog && !base_queued && now.arrived == steam_was.arrived)
+                    steam->download(steam::Service::Kind::BaseFiles, "", app_game_folder());
+#endif
+                view->set_steam(now, catalog, free_bytes());
+                steam_was = std::move(now);
+                idle = 0;
+            }
+            if (catalog_reading.valid() && catalog_reading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+                catalog = catalog_reading.get(), steam_seen = ~0u; // (shown with the next news)
+            }
+            if (refreshing.valid() && refreshing.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+                library = refreshing.get(), view->refresh_library(library), idle = 0;
+#if defined(SDL_PLATFORM_ANDROID)
+                if ((base_files = has_base_files(app_game_folder()))) view->set_base_files(true);
+#endif
+            }
             // The headset's news, ten times a second at most.
             if (link && link->changes() != link_seen && SDL_GetTicksNS() - link_shown > 100'000'000) {
                 link_seen = link->changes(), link_shown = SDL_GetTicksNS();
@@ -685,6 +809,10 @@ int run_launcher(const LauncherOptions& o) {
             s.folder = session.folder;
             save_session(s);
         }
+        if (catalog_reading.valid()) catalog_reading.wait();
+        if (refreshing.valid()) refreshing.wait();
+        if (!code_picture.empty()) gt3r::host_remove(code_picture);
+        steam.reset(); // (a download going pauses; the queue goes on next time)
         results.reset(), view.reset();
         if (frame) SDL_DestroyTexture(frame);
     }

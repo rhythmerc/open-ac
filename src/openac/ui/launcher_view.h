@@ -6,6 +6,7 @@
 #include "openac/launcher/grid.h"
 #include "openac/launcher/library.h"
 #include "openac/launcher/session.h"
+#include "openac/steam/service.h"
 #include "openac/transfer/headset_link.h"
 #include "openac/ui/surface.h"
 
@@ -29,11 +30,17 @@ public:
         std::function<void(transfer::Kind, const std::string& id)> send;
         std::function<void(transfer::Kind, const std::string& id)> unqueue;
         std::function<void()> try_again;
+        // Steam (the headset's, set_steam): the sign-in asked for or given up, the account forgotten; a car or a track
+        // of the catalog downloaded into the library, taken off the queue; the failed ones queued again.
+        std::function<void()> sign_in, stop_signing_in, sign_out;
+        std::function<void(steam::Service::Kind, const std::string& id)> download, cancel_download;
+        std::function<void()> try_downloads_again;
     };
     // Reading: the library, set_progress's meter. The headset's own: Empty, its folder chosen with no cars or tracks
     // in it; GameFiles, cars and tracks there but not Assetto Corsa's base files (set_base_files). A PC's: Headset, the
-    // headset on the cable (set_headset).
-    enum class Screen { Car, Track, Mode, Folder, Starting, Reading, Empty, GameFiles, Headset };
+    // headset on the cable (set_headset). With Steam (set_steam): SignIn, its code to scan; Settings, the account, the
+    // folder and the room on the headset.
+    enum class Screen { Car, Track, Mode, Folder, Starting, Reading, Empty, GameFiles, Headset, SignIn, Settings };
 
     // On `width` x `height` pixels with `dp` pixels to the design's one. `headset`: the Quest's panel. Null (logged)
     // when RmlUi cannot show it.
@@ -44,12 +51,23 @@ public:
     // folder's, or on the headset, when the session has a folder, Empty; on the headset without the base files,
     // GameFiles.
     void set_library(launcher::Library library, const launcher::Session& session);
+    // The library read again (a download arrived): the screen, the choice and the filters kept.
+    void refresh_library(launcher::Library library);
     // Whether the drive has Assetto Corsa's base files (openac/base/game_folder.h); true unless told. Without them
     // Drive is "Finish on your PC", which shows GameFiles; their arrival moves GameFiles on to the car's screen.
     void set_base_files(bool there);
     // The headset on a PC's cable, and whether this PC's install has the base files: once given, the header has the
     // headset's item, which opens the Headset screen.
     void set_headset(const transfer::Snapshot& headset, bool base_files_here);
+    // Steam's account, catalog and downloads (the headset's launcher; never a PC's): once given, the header has the
+    // downloads and Settings, the catalog's cars and tracks are in the lists, not downloaded, and pressing one
+    // downloads it. `catalog`: what Steam's catalog folder holds (read_library without models). `free`: the bytes free
+    // in the headset's storage (0: not known).
+    void set_steam(const steam::Service::Snapshot& steam, const launcher::Library& catalog, u64 free);
+    // The sign-in's code as a picture (a file), to show while signing in.
+    void set_sign_in_code(const std::string& picture);
+    // Whether the library has the session's car and track, so Drive starts it.
+    bool can_drive() const;
     const launcher::Session& session() const;
     // The race's grid as the mode's screen lists it, the first place first; empty for a hot lap.
     const std::vector<launcher::GridCar>& grid() const;

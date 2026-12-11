@@ -24,6 +24,16 @@
 	</div>
 </header>
 
+<header class="panel-head" data-if="headset &amp;&amp; steam_on &amp;&amp; screen != 'starting' &amp;&amp; screen != 'reading' &amp;&amp; screen != 'sign-in' &amp;&amp; screen != 'settings'">
+	<div class="brand">open-ac</div>
+	<div class="grow"/>
+	<button class="dl-chip" data-if="dl_on" data-event-click="downloads('open')">
+		<p>{{dl_label}}</p>
+		<div class="dl-chip-bar"><div class="dl-chip-fill" data-style-width="dl_share"/></div>
+	</button>
+	<button class="link" data-event-click="go('settings')">Settings</button>
+</header>
+
 <main id="car" data-if="screen == 'car'">
 	<section class="stage">
 		<h1 data-class-long="car_letters &gt; 22" data-class-longer="car_letters &gt; 34">{{car_name}}</h1>
@@ -32,7 +42,8 @@
 			<div class="unit"><div class="unit-name" data-if="car_bhp != ''">BHP</div><div class="quiet">{{car_line}}</div></div>
 		</div>
 		<picture class="booth" ratio="2" screen="#141b27" data-attr-src="car_picture"/>
-		<div class="skins" data-if="skins.size > 0">
+		<p class="status" data-if="car_status != ''">{{car_status}}</p>
+		<div class="skins" data-if="skins.size > 0 &amp;&amp; car_status == ''">
 			<p class="quiet">Skin <span class="strong">{{skin_name}}</span></p>
 			<div class="row-scroll"><button class="swatch" data-for="k : skins" data-class-on="k.id == skin_id" data-event-click="pick_skin(k.id)"><picture data-attr-src="k.picture"/></button></div>
 		</div>
@@ -44,8 +55,12 @@
 			<select data-if="brands.size > 2" data-value="brand"><option data-for="b : brands" data-attr-value="b.id">{{b.name}}</option></select>
 		</div>
 		<div class="list" id="cars">
-			<div class="cell" data-for="c : cars"><button class="card" data-class-on="c.id == car_id" data-event-click="pick_car(c.id)">
-				<picture class="booth" ratio="2" screen="#141b27" data-attr-src="c.picture"/>
+			<div class="cell" data-for="c : cars"><button class="card" data-class-on="c.id == car_id" data-class-missing="c.state != ''" data-class-failed="c.state == 'failed'" data-event-click="pick_car(c.id)">
+				<div class="pic"><picture class="booth" ratio="2" screen="#141b27" data-attr-src="c.picture"/>
+					<div class="shade" data-if="c.state != ''"/>
+					<div class="get" data-if="c.state == 'get' || c.state == 'failed'"><div class="get-stem"/><div class="get-head"/><div class="get-tray"/></div>
+					<div class="bar" data-if="c.state == 'going'"><div class="bar-fill" data-style-width="c.share"/></div>
+				</div>
 				<div class="tick"><div class="check"/></div>
 				<div class="words"><p class="item">{{c.name}}</p><p class="small">{{c.meta}}</p></div>
 			</button></div>
@@ -66,6 +81,7 @@
 			<div class="dim"/>
 			<picture class="outline" fit="contain" data-attr-src="track_outline"/>
 		</div>
+		<p class="status" data-if="track_status != ''">{{track_status}}</p>
 		<div class="layouts" data-if="layouts.size > 1">
 			<p class="quiet">Layout</p>
 			<div class="choice"><button class="word" data-for="l : layouts" data-class-on="l.id == layout_id" data-event-click="pick_layout(l.id)"><p class="keep">{{l.name}}</p><p class="show">{{l.name}}</p></button></div>
@@ -77,8 +93,12 @@
 			<select data-if="countries.size > 2" data-value="country"><option data-for="c : countries" data-attr-value="c.id">{{c.name}}</option></select>
 		</div>
 		<div class="list" id="tracks">
-			<div class="cell" data-for="k : tracks"><button class="card" data-class-on="k.id == track_id" data-event-click="pick_track(k.id)">
-				<picture class="photo" ratio="2" data-attr-src="k.picture"/>
+			<div class="cell" data-for="k : tracks"><button class="card" data-class-on="k.id == track_id" data-class-missing="k.state != ''" data-class-failed="k.state == 'failed'" data-event-click="pick_track(k.id)">
+				<div class="pic"><picture class="photo" ratio="2" data-attr-src="k.picture"/>
+					<div class="shade" data-if="k.state != ''"/>
+					<div class="get" data-if="k.state == 'get' || k.state == 'failed'"><div class="get-stem"/><div class="get-head"/><div class="get-tray"/></div>
+					<div class="bar" data-if="k.state == 'going'"><div class="bar-fill" data-style-width="k.share"/></div>
+				</div>
 				<div class="tick"><div class="check"/></div>
 				<div class="words side"><div class="grow"><p class="item">{{k.name}}</p><p class="small">{{k.meta}}</p></div><picture class="glyph" fit="contain" data-attr-src="k.outline"/></div>
 			</button></div>
@@ -150,12 +170,68 @@
 		<button class="primary" data-class-off="!folder_usable" data-event-click="use_folder">Use this folder</button>
 		<p>{{folder_found}}</p>
 	</div>
+	<div class="signed" data-if="headset &amp;&amp; (st_account == 'signed-in' || st_account == 'connecting')"><div class="tick-mark"/><p>Signed in as <span class="strong">{{st_name}}</span></p></div>
 	<h1 class="big" data-if="headset">Choose the open-ac folder</h1>
-	<p class="lead" data-if="headset">open-ac drives the cars and tracks you already own, from a folder on the headset.</p>
+	<p class="lead" data-if="headset &amp;&amp; (st_account == 'signed-in' || st_account == 'connecting')">Your downloads go here, and so do the cars and tracks you add yourself from a PC.</p>
+	<p class="lead" data-if="headset &amp;&amp; st_account != 'signed-in' &amp;&amp; st_account != 'connecting'">open-ac drives the cars and tracks you already own, from a folder on the headset.</p>
 	<div class="use" data-if="headset">
 		<button class="primary" data-event-click="choose_folder">Choose the folder</button>
 		<p class="quiet">In the picker: Use this folder, then Allow.</p>
 	</div>
+	<section class="panel getting" data-if="headset &amp;&amp; base_going">
+		<div class="band-head"><p class="strong">Getting the game's files</p><div class="grow"/><p class="band-pct">{{base_share}}</p></div>
+		<div class="meter"><div class="meter-fill" data-style-width="base_share"/></div>
+		<p class="quiet">{{base_line}}</p>
+	</section>
+</main>
+
+<main id="sign-in" data-if="screen == 'sign-in'">
+	<section class="si-words">
+		<h1 class="big">Sign in with Steam</h1>
+		<p class="lead">open-ac downloads the Assetto Corsa cars and tracks you own, straight to this headset. It never sees your password.</p>
+		<div class="si-step"><p class="step-n">1</p><p>On your phone, open the <span class="strong">Steam app</span>, then the scanner in <span class="strong">Steam Guard</span>.</p></div>
+		<div class="si-step"><p class="step-n">2</p><p><span class="strong">Take the headset off</span> and cover the sensor between the lenses with a finger: the picture stays on.</p></div>
+		<div class="si-step"><p class="step-n">3</p><p><span class="strong">Hold the phone to a lens</span>, a hand's width away, until it reads the code.</p></div>
+		<div class="si-step"><p class="step-n">4</p><p><span class="strong">Approve</span> the sign-in on the phone.</p></div>
+		<p class="si-note"><span class="strong">The sensor</span> is the small window between the lenses. Covered, the headset thinks it's being worn and keeps the code on.</p>
+		<button class="link" data-event-click="skip_steam">Not on Steam? Use files from your PC</button>
+	</section>
+	<section class="si-code">
+		<div class="qr" data-if="st_account == 'signing-in' &amp;&amp; st_code != ''"><picture class="qr-pic" fit="contain" data-attr-src="st_code"/></div>
+		<div class="qr waiting" data-if="st_account == 'signing-in' &amp;&amp; st_code == ''"><p class="quiet">Getting a code</p></div>
+		<div class="qr waiting" data-if="st_account == 'connecting' || st_account == 'signed-in'"><p class="quiet">Signed in. Reading your Steam library.</p></div>
+		<div class="qr waiting" data-if="st_account == 'signed-out' || st_account == 'expired' || st_account == 'offline'">
+			<p class="quiet" data-if="st_problem != ''">{{st_problem}}</p>
+			<button class="primary" data-event-click="sign_in">Show the code</button>
+		</div>
+	</section>
+</main>
+
+<main id="settings" data-if="screen == 'settings'">
+	<div class="set-head"><h1 class="big">Settings</h1><div class="grow"/><button class="outlined" data-event-click="back">Done</button></div>
+	<section class="set-row">
+		<p class="set-name">Steam</p>
+		<div class="grow" data-if="st_account == 'signed-in' || st_account == 'connecting'"><p class="set-value">{{st_name}}</p><p class="quiet">{{st_dlc_line}}</p></div>
+		<div class="grow" data-if="st_account == 'offline'"><p class="set-value">{{st_name}}</p><p class="quiet caution">Steam is not answering</p></div>
+		<div class="grow" data-if="st_account == 'signed-out' || st_account == 'signing-in'"><p class="set-value light">Not signed in</p></div>
+		<div class="grow" data-if="st_account == 'expired'"><p class="set-value">{{st_name}}</p><p class="quiet caution">Steam needs reauthentication</p></div>
+		<button class="outlined" data-if="st_account == 'signed-in' || st_account == 'connecting' || st_account == 'offline'" data-event-click="sign_out">Sign out</button>
+		<button class="primary" data-if="st_account == 'signed-out' || st_account == 'signing-in'" data-event-click="sign_in">Sign in</button>
+		<button class="primary" data-if="st_account == 'expired'" data-event-click="sign_in">Sign in again</button>
+	</section>
+	<section class="set-row">
+		<p class="set-name">open-ac folder</p>
+		<div class="grow"><p class="set-value">{{folder_name}}</p><p class="quiet">Your downloads, and what you add from a PC</p></div>
+		<button class="outlined" data-event-click="choose_folder">Change</button>
+	</section>
+	<section class="set-row">
+		<p class="set-name">Storage</p>
+		<div class="grow"><p class="set-value">{{set_storage_line}}</p><div class="meter set-meter"><div class="meter-fill" data-style-width="set_storage_share"/></div></div>
+	</section>
+	<section class="set-row">
+		<p class="set-name">About</p>
+		<div class="grow"><p class="set-value light">{{app_version}}</p></div>
+	</section>
 </main>
 
 <main id="empty" data-if="screen == 'empty'">
@@ -290,9 +366,27 @@
 
 <footer data-if="screen == 'car' || screen == 'track' || screen == 'mode'">
 	<nav><button class="station" data-for="s : stations" data-class-on="s.id == screen" data-event-click="go(s.id)"><p class="small">{{s.label}}</p><p class="value">{{s.value}}</p><p class="small">{{s.sub}}</p></button></nav>
-	<button class="drive" data-if="base_files" data-event-click="drive"><p>Drive</p></button>
-	<button class="drive finish" data-if="!base_files" data-event-click="drive"><div class="caution-mark"/><p>Finish on your PC</p></button>
+	<button class="drive" data-if="drive_mode == 'drive'" data-event-click="drive"><p>Drive</p></button>
+	<button class="drive finish" data-if="drive_mode == 'finish'" data-event-click="drive"><div class="caution-mark"/><p>Finish on your PC</p></button>
+	<button class="drive worded" data-if="drive_mode == 'get'" data-event-click="drive"><p>{{drive_label}}</p></button>
+	<button class="drive worded off" data-if="drive_mode == 'wait'"><p>{{drive_label}}</p></button>
 </footer>
+
+<div class="sheet" data-if="dl_open">
+	<button class="sheet-dim" data-event-click="downloads('close')"/>
+	<section class="downloads">
+		<div class="dl-head"><h2>Downloads</h2><div class="grow"/><p class="quiet">{{dl_line}}</p></div>
+		<div class="dl-row" data-for="r : dl_rows">
+			<div class="grow">
+				<p class="strong">{{r.name}}</p>
+				<div class="dl-chip-bar" data-if="r.state == 'going'"><div class="dl-chip-fill" data-style-width="r.share"/></div>
+				<p class="small" data-class-caution="r.state == 'failed'">{{r.line}}</p>
+			</div>
+			<button class="outlined dl-cancel" data-event-click="cancel_download(r.key)">Cancel</button>
+		</div>
+		<div class="dl-foot"><button class="outlined" data-if="dl_failed" data-event-click="retry_downloads">Try the failed again</button><div class="grow"/><button class="outlined" data-event-click="downloads('close')">Close</button></div>
+	</section>
+</div>
 
 </body>
 </rml>

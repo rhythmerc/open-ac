@@ -30,6 +30,9 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
 - **Headset** (a PC's): the Quest on the USB cable, its room, and its cars and tracks beside this PC's, to send
   ([HEADSET_TRANSFER.md](HEADSET_TRANSFER.md)). Its item in the header, on every screen, says how the headset is: none,
   file access off, needs base files, its free room, or sending. Sending goes on while the player drives.
+- **Sign in with Steam** (the Quest's, first): its code to scan with the Steam app, then the open-ac folder; the
+  catalog's cars and tracks join the lists, downloaded when pressed ([STEAM.md](STEAM.md) "In the launcher").
+- **Settings** (the Quest's, in its header beside the downloads): the Steam account, the open-ac folder, the room used.
 - **Reading your cars and tracks**: while the library is read, on a thread of its own (on the Quest each folder listed
   is a call to Android's documents provider, 40 to 120 ms; the cars and tracks are read eight at a time).
 
@@ -56,10 +59,15 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
 - `open-ac [arguments]` with nothing to open is the launcher, and gives the arguments to every drive it starts:
   `open-ac --xr` drives in a headset.
 - A picture of a screen, for a check: `xvfb-run -a build-xr/open-ac --launcher --shot out.png --screen track`
-  (`car`, `track`, `mode`, `folder`, `starting`, `reading`, `empty`, `game-files`, `headset`; `results`: a race's, as a
+  (`car`, `track`, `mode`, `folder`, `starting`, `reading`, `empty`, `game-files`, `headset`, `sign-in`, `settings`;
+  `results`: a race's, as a
   drive left them in the player's folder; `--panel` as the Quest has it; `--no-base-files` as a headset without the
   base files has it; `--headset <state>`, a PC's headset on the cable made up (HEADSET_TRANSFER.md "In the code");
-  `--size 1280x800`; `--click x,y` clicks there first, to open a drop-down; several in turn).
+  `--steam-state <state>`, the headset's Steam made up with the catalog kept in the player's folder: `signed-out`,
+  `signing-in`, `connecting`, `signed-in`, `expired`, `offline`, `downloading`; `--size 1280x800`; `--click x,y`
+  clicks there first, to open a drop-down; several in turn).
+- `open-ac --launcher --panel`: the headset's launcher in a PC's window, Steam included (its base files are not
+  downloaded there).
 
 ## How it is made
 
