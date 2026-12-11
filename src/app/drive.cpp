@@ -19,6 +19,7 @@
 #include "openac/formats/ac/weather.h"
 #include "openac/hud/best_laps.h"
 #include "openac/light/day.h"
+#include "openac/light/headlamps.h"
 #include "openac/race/start.h"
 #include "openac/render/sky_visibility.h"
 #include "openac/sim/car_spec.h"
@@ -108,6 +109,7 @@ struct Drive::Loaded {
     std::vector<std::vector<int>> lamps_of;  // a car's: per mesh of `model`, the lamps (gauges.lamps) that light it
     std::vector<std::array<float, 4>> glow;  // per mesh of `model`, their emission (Item::glow)
     std::vector<light::CspTrack::Lamp> lamps; // a track model's: the CSP config's lights of its meshes
+    std::vector<gr::Vec3> headlamps;          // a car's: where its headlamps shine from (light::headlamp_places)
     // A car's ambient shadows (the body's, then the tyres'), an item each, each item showing its own mesh.
     CarShadows shadows;
     size_t shadow_item = 0;
@@ -775,6 +777,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     }
     if (car_job) d->car_ = car_job->get();
     if (d->car_) {
+        d->car_->headlamps = light::headlamp_places(d->car_->model, d->car_->lamps_of, d->car_->gauges.lamps);
         std::vector<std::string> notes;
         d->car_->shadows.pictures = ac::read_ambient_shadows(opt.car, car_data ? &*car_data : nullptr, notes);
         for (const std::string& n : notes) std::printf("note: ambient shadows: %s\n", n.c_str());
@@ -1156,6 +1159,12 @@ void Drive::look_from(const gr::Vec3& eyes) {
             for (const auto& [lamps, at] : cells) csp_->add_lights(*lamps, {float(at.x), float(at.y), float(at.z)}, eyes, lights_);
         }
     }
+    // The cars' headlamps, with their lights on.
+    if (look_.headlamps && lights_on_) {
+        if (car_ && sim_) light::add_headlamp_beams(car_->headlamps, car_at_, false, lights_);
+        if (others_) others_->add_headlamps(eyes, lights_);
+    }
+    light_.lights = lights_.empty() ? nullptr : &lights_;
 }
 
 bool Drive::take_world_change(gr::Vec3& lo, gr::Vec3& hi) {
@@ -1231,12 +1240,12 @@ void Drive::keep_best() {
 }
 
 void Drive::update_csp(double seconds) {
+    light_.lights = lights_.empty() ? nullptr : &lights_; // (look_from() fills them)
     if (!csp_) return;
     csp_clock_ += seconds;
     const float h = float(hours_);
     csp_->update({90 - light::sun_elevation(sun_path_, h), float(light::day_hours(h) * 3600), csp_clock_}, float(seconds));
     light_.glow_adjust = look_.csp_configs ? &csp_->glow() : nullptr;
-    light_.lights = look_.csp_configs ? &lights_ : nullptr;
 }
 
 void Drive::set_look(const light::Look& look) {

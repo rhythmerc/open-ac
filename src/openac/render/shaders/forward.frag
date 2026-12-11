@@ -186,6 +186,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
         const mediump vec3 l = to / max(d, 1e-4);
         mediump float strength = 1.0 - smoothstep(at.w * line.w, at.w, d);
         if (dir.w < 1.5) strength *= smoothstep(dir.w, more.x, -dot(l, dir.xyz));
+        if (more.w > 0.0) strength *= 1.0 - smoothstep(more.z, more.z + more.w, -l.y - dir.y); // a beam's flat top
         if (covered) strength *= mix(kLightBounce, 1.0, smoothstep(edge - 0.15, edge + 0.15, dot(l, bent)));
         const mediump float facing = dot(n, l);
         diffuse += color.rgb * (strength * (1.0 + (max(facing, 0.0) - 1.0) * more.y));

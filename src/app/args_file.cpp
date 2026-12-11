@@ -60,7 +60,7 @@ OtherCar opponent_of(const std::string& arg) {
 }
 
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
-    Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--race", "--opponent"};
+    Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps", "--race", "--opponent"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
     Lines out = without(lines, valued, {});
     auto add = [&](const char* key, const std::string& value) {
@@ -78,6 +78,7 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
     } else if (name == "custom") {
         add("--lighting", d.look.linear ? "linear" : "display");
         add("--csp-configs", d.look.csp_configs ? "on" : "off");
+        add("--headlamps", d.look.headlamps ? "on" : "off");
     }
     if (d.race_laps > 0) add("--race", std::to_string(d.race_laps));
     for (const OtherCar& c : d.opponents) add("--opponent", opponent_arg(c));

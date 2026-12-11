@@ -8,6 +8,7 @@
 #include "openac/formats/ac/car_lods.h"
 #include "openac/formats/ac/driver.h"
 #include "openac/formats/ac/kn5_model.h"
+#include "openac/light/headlamps.h"
 #include "openac/render/sky_visibility.h"
 #include "openac/sim/car_sim.h"
 #include "openac/sim/car_spec.h"
@@ -47,6 +48,7 @@ struct OtherCars::Model {
     std::string folder;
     std::vector<ac::CarLamp> lamps; // data/lights.ini (Level::drawn.lamps_of)
     CarShadows shadows;             // its ambient shadows (each placed car's items share its model)
+    std::vector<gr::Vec3> headlamps; // where its headlamps shine from (light::headlamp_places, its nearest level's)
     std::string driver;   // its driver model's name (OtherCars::drivers_), empty none
     int driver_copy = -1; // which of that model's copies is posed in this car
     // The level that casts every one's shadow: the plainest but one (the plainest is made for 200 m and more).
@@ -219,6 +221,7 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
             auto m = std::make_unique<Model>();
             m->spec = spec, m->lowest = shapes.front().lo.y, m->folder = job.car, m->driver = driver, m->driver_copy = driver_copy;
             m->lamps = lamps;
+            m->headlamps = light::headlamp_places(shapes.front().drawn.model, shapes.front().drawn.lamps_of, lamps);
             m->shadows.pictures = shadows;
             pictures.wear(skins[k]);
             for (const Model::Level& s : shapes) {
@@ -415,6 +418,13 @@ void OtherCars::release_gpu() {
     for (auto& m : models_)
         if (m) m->shadows.release_gpu();
     for (auto& [name, d] : drivers_) d.gpu.reset();
+}
+
+void OtherCars::add_headlamps(const gr::Vec3& eyes, std::vector<render::Light>& lights) const {
+    for (const Placed& p : placed_)
+        if (p.level >= 0)
+            light::add_headlamp_beams(models_[p.model]->headlamps, p.at,
+                                      gr::length(p.at.transform_point({0, 0, 0}) - eyes) > kHeadlampsApart, lights);
 }
 
 void OtherCars::look_from(const gr::Vec3& eyes, std::vector<render::ForwardRenderer::Item>& items) {

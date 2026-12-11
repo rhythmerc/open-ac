@@ -37,6 +37,7 @@ gr::Vec3 light_at(const Light& l, const gr::Vec3& p, const gr::Vec3& n) {
     const gr::Vec3 dir = d > 1e-4f ? to * (1 / d) : gr::Vec3{0, 1, 0};
     float k = 1 - smoothstep(l.range * l.gradient, l.range, d);
     if (const auto [outer, inner] = cone(l); outer < 1.5f) k *= smoothstep(outer, inner, -gr::dot(dir, l.direction));
+    if (l.cutoff_soft > 0) k *= 1 - smoothstep(l.cutoff, l.cutoff + l.cutoff_soft, -dir.y - l.direction.y);
     k *= 1 + (std::max(gr::dot(n, dir), 0.0f) - 1) * l.concentration;
     return l.color * k;
 }
@@ -72,7 +73,7 @@ LightGrid build_light_grid(const std::vector<Light>& lights, const gr::Vec3& eye
             l.color.x, l.color.y, l.color.z, l.specular,
             l.direction.x, l.direction.y, l.direction.z, outer,
             l.line.x, l.line.y, l.line.z, std::clamp(l.gradient, 0.0f, 0.999f),
-            inner, std::clamp(l.concentration, 0.0f, 1.0f), 0, 0};
+            inner, std::clamp(l.concentration, 0.0f, 1.0f), l.cutoff, std::max(l.cutoff_soft, 0.0f)};
         g.data.insert(g.data.end(), std::begin(v), std::end(v));
         for (int z = z0; z <= z1; ++z)
             for (int x = x0; x <= x1; ++x) {

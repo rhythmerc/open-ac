@@ -486,6 +486,8 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::EndDisabled();
     ImGui::SetItemTooltip(live.has_csp_config ? "The track's Custom Shaders Patch config: lamps, signs and windows glow by the time of day"
                                               : "This track has no Custom Shaders Patch config");
+    ImGui::Checkbox("Headlamps", &live.look.headlamps);
+    ImGui::SetItemTooltip("Each car's headlamps light what is ahead of it");
     // (Kept by a restart: the drive menu's next drive takes it.)
     chosen_.look = current_.look = live.look;
     fit("Look");

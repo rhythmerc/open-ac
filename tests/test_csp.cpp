@@ -5,6 +5,7 @@
 #include "openac/formats/csp/csp_ini.h"
 #include "openac/formats/csp/material_adjustments.h"
 #include "openac/light/csp_track.h"
+#include "openac/light/headlamps.h"
 #include "openac/light/look.h"
 #include "openac/render/lights.h"
 
@@ -197,4 +198,51 @@ TEST(csp_track_lights) {
     out.clear();
     t.add_lights(lamps, {100, 0, 0}, {1000, 0, 0}, out);
     CHECK(out.empty());
+}
+
+TEST(light_headlamps) {
+    namespace gr = gt3r::render;
+    // A car 2 m wide and 4 m long (z from -2 to 2), its body one mesh; two lamp meshes at its front, one each side, lit
+    // by a white [LIGHT_0]; a red [LIGHT_1] (a tail lamp's colour) on a mesh at the front too, which counts for none.
+    gt3r::scene::Model m;
+    auto box = [&](gr::Vec3 lo, gr::Vec3 hi) {
+        gt3r::scene::Mesh mesh;
+        for (int i = 0; i < 8; ++i) {
+            gt3r::scene::Vertex v;
+            v.pos[0] = i & 1 ? hi.x : lo.x, v.pos[1] = i & 2 ? hi.y : lo.y, v.pos[2] = i & 4 ? hi.z : lo.z;
+            mesh.vertices.push_back(v);
+        }
+        m.meshes.push_back(mesh);
+    };
+    box({-1, 0, -2}, {1, 1.2f, 2});
+    box({0.5f, 0.5f, 1.8f}, {0.7f, 0.6f, 1.9f});
+    box({-0.7f, 0.5f, 1.8f}, {-0.5f, 0.6f, 1.9f});
+    box({-0.1f, 0.9f, 1.7f}, {0.1f, 1.0f, 1.75f});
+    std::vector<ac::CarLamp> lamps(2);
+    lamps[0].color = {60, 60, 55}, lamps[1].color = {60, 5, 5};
+    const std::vector<std::vector<int>> of{{}, {0}, {0}, {1}};
+    const std::vector<gr::Vec3> at = light::headlamp_places(m, of, lamps);
+    CHECK(at.size() == 2);
+    CHECK(near(at[0].x, 0.6f) && near(at[0].y, 0.55f) && near(at[0].z, 1.95f));
+    CHECK(near(at[1].x, -0.6f) && near(at[1].y, 0.55f) && near(at[1].z, 1.95f));
+    // One side alone: mirrored. None: a stand-in 0.3 m in from the sides at the box's front.
+    const std::vector<gr::Vec3> one = light::headlamp_places(m, {{}, {0}, {}, {}}, lamps);
+    CHECK(one.size() == 2 && near(one[1].x, -0.6f));
+    const std::vector<gr::Vec3> none = light::headlamp_places(m, {}, lamps);
+    CHECK(none.size() == 2 && near(none[0].x, 0.7f) && near(none[0].y, 0.6f) && near(none[0].z, 2.05f));
+
+    // The beams of a car turned to face +x: ahead along +x, a little down; merged, one as bright as both.
+    const gr::Mat4 turned = gr::translate({10, 0, 0}) * gr::rotate_y(3.14159265f / 2);
+    std::vector<render::Light> beams;
+    light::add_headlamp_beams(at, turned, false, beams);
+    CHECK(beams.size() == 2 && beams[0].direction.x > 0.99f && beams[0].direction.y < 0 && near(beams[0].position.x, 11.95f));
+    std::vector<render::Light> merged;
+    light::add_headlamp_beams(at, turned, true, merged);
+    CHECK(merged.size() == 1 && near(merged[0].color.x, 2 * beams[0].color.x) && near(merged[0].position.z, 0, 1e-3f));
+    // Its flat top: the road ahead lit, a sign as high over the beam at the same distance not.
+    const render::Light& b = beams[0];
+    const gr::Vec3 road = b.position + gr::Vec3{15, -0.55f, 0}, sign = b.position + gr::Vec3{15, 3, 0};
+    CHECK(render::light_at(b, road, {0, 1, 0}).x > 0.3f);
+    CHECK(render::light_at(b, sign, {-1, 0, 0}).x == 0);
+    CHECK(light::Look::enhanced().headlamps && !light::Look::vanilla().headlamps);
 }

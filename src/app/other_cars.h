@@ -3,6 +3,7 @@
 // own skin, where sim::Field has it (a car without data stands on its place). No sound yet, nothing to hit. docs/RACE.md.
 
 #include "openac/render/forward.h"
+#include "openac/render/lights.h"
 #include "openac/sim/car_sim.h"
 #include "openac/sim/track_collision.h"
 
@@ -73,6 +74,9 @@ public:
               std::vector<render::ForwardRenderer::Item>& items);
     // Each car's level for eyes at `eyes`, in the `items` upload() added to.
     void look_from(const gt3r::render::Vec3& eyes, std::vector<render::ForwardRenderer::Item>& items);
+    // The shown cars' headlamp beams (light::add_headlamp_beams; one beam a car past kHeadlampsApart from `eyes`).
+    void add_headlamps(const gt3r::render::Vec3& eyes, std::vector<render::Light>& lights) const;
+    static constexpr float kHeadlampsApart = 40;
 
     size_t texture_bytes() const { return texture_bytes_; }
 

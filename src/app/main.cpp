@@ -95,6 +95,7 @@
 //                                                        (docs/LIGHTING.md); after it, each one alone:
 //            [--lighting display | linear]               lit as AC draws (display space), or in linear light
 //            [--csp-configs on | off]                    a track's CSP config: its materials' glow by the time of day
+//            [--headlamps on | off]                      each car's headlamps light what is ahead of it
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time, --gpu-parts (each part of a frame timed on the GPU); --shot writes
 //            both eyes, --shot-panel <png> the panel over them
@@ -554,6 +555,7 @@ int main(int argc, char** argv) {
             if (const auto l = openac::light::Look::preset(argv[++i])) scene.look = *l;
             else std::fprintf(stderr, "--preset %s: vanilla or enhanced\n", argv[i]);
         } else if (a == "--csp-configs" && i + 1 < argc) scene.look.csp_configs = std::string(argv[++i]) == "on";
+        else if (a == "--headlamps" && i + 1 < argc) scene.look.headlamps = std::string(argv[++i]) == "on";
         else if (a == "--cloud-seed" && i + 1 < argc) scene.cloud_seed = unsigned(std::strtoul(argv[++i], nullptr, 10));
         else if (a == "--throttle" && i + 1 < argc) scene.throttle = std::atof(argv[++i]);
         else if (a == "--brake" && i + 1 < argc) scene.brake = std::atof(argv[++i]);

@@ -26,6 +26,9 @@ struct Light {
     float sharpness = 0.3f;       // 0: brightest in the cone's middle, fading to its edge; 1: even up to the edge
     float concentration = 0.88f;  // 1: the surfaces it lights by how squarely they face it; 0: all alike
     float specular = 0;           // its highlights' weight
+    // A beam's flat top (a headlamp's): past `cutoff` above its direction (the sine of the angle, along the world's y)
+    // it fades out over `cutoff_soft` more. 0 soft: none.
+    float cutoff = 0, cutoff_soft = 0;
 };
 
 // The grid and the lights as the forward shader reads them (forward.frag "lights").

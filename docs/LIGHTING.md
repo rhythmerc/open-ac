@@ -75,6 +75,7 @@ flags. In the headset, the debug panel's Light tab has the preset and each switc
 | --- | --- | --- |
 | Linear light | `--lighting linear \| display` | Lit in linear light, as light adds up, instead of in display space as AC draws (docs/formats/assetto_corsa.md "Light"). |
 | CSP configs | `--csp-configs on \| off` | A track's CSP config: its materials' glow by the time of day, and its lights (below). |
+| Headlamps | `--headlamps on \| off` | Each car's headlamps light what is ahead of it, with its lights on (below). |
 
 ## CSP configs (`src/openac/light/csp_track.h`)
 
@@ -115,5 +116,21 @@ GPU as two storage buffers each frame (`ForwardRenderer::upload_lights`).
 **Cost.** At SRP's Heiwajima parking area by night (about 220 lights near): 6.6 ms on the GPU a frame without them,
 7.3 with them (the desktop VR build, an RTX 3060 Ti, under Monado's simulated headset). Not yet measured on the Quest.
 
-Next (the order agreed): headlamp beams (a car's lights as spots in the same grid); rain and wet roads; rain
-physics.
+## Headlamps (`src/openac/light/headlamps.h`)
+
+AC lights a car's lamps (their meshes glow, docs/formats/assetto_corsa.md "Lamps") but they light nothing. With the
+switch, each car with its lights on (the sun below 3 degrees) shines a beam ahead from each headlamp, a spot in the
+lights' grid with the track's lamps:
+
+- **Where.** lights.ini's `[LIGHT_n]` lamps of a whitish `COLOR` (its weakest channel at least 60% of its strongest:
+  no tail lamps or indicators) on meshes in the car's front quarter: the middle of each side's, 5 cm ahead of its
+  front. One side alone is mirrored; none, a stand-in at the front of the car's box, 0.6 m up and 0.3 m in from each
+  side. Found once, from the nearest level's model.
+- **The beam** (tuned by eye, not measured): a spot 56 degrees across, aimed 2.9 degrees down, reaching 60 m, warm
+  white. A low beam lights the road and not what is above it: past 0.9 degrees under level the beam fades out
+  over 1.7 degrees (`render::Light::cutoff`: a flat top, along the world's y). It lights a surface 55% by how squarely
+  it faces the beam (`concentration` 0.55), so the road, which it meets at a glance, is still lit.
+- **Other cars** each shine both beams within 40 m of the eyes, and past that one beam from between them, as bright
+  as both.
+
+Next (the order agreed): rain and wet roads; rain physics.

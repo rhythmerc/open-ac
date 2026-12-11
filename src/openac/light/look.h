@@ -12,11 +12,13 @@ struct Look {
     bool linear = false;
     // A track's Custom Shaders Patch config (extension/ext_config.ini): its materials' glow by the time of day.
     bool csp_configs = false;
+    // Each car's headlamps light what is ahead of it (with its lights on).
+    bool headlamps = false;
 
     static Look vanilla() { return {}; }
     static Look enhanced() {
         Look l;
-        l.linear = true, l.csp_configs = true;
+        l.linear = true, l.csp_configs = true, l.headlamps = true;
         return l;
     }
     // "vanilla", "enhanced"; none for another name.
