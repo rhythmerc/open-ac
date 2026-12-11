@@ -194,6 +194,40 @@ The case for it is the other cars, the same model many times over, in each pass 
 skins' pictures in an array or picked per car; then the drivers (one model in every car), and wheels or scenery repeated as
 copies, once found. Measure first how much of the CPU's frame submitting the draws takes.
 
+**A lit street by night, by the GPU's own counters** (2026-12-11; Quest 3 at 599 MHz, SRP's Tatsumi layout beside the
+parking area, `--place 5752.7,27,-4586.7,111`, 20:45, Enhanced with CSP configs and headlamps, about 4 lights a tile;
+the user's settings: 2x MSAA, TAA, space warp with steady edges, stereo mirrors in perspective). Meta's
+`ovrgpuprofiler` (on the headset) reads the GPU's counters: `-r` each second for the whole GPU; with its detailed
+mode on (`-e`, then the app started again; `-d` puts it back) `-t <seconds> -s <metrics>` gives each render pass (a
+"surface"), its binning and each bin's render, with fragments shaded, instructions and texture reads a fragment, how
+busy the shaders and texture pipes were. Eyes fixed at 1890 x 1980 (`--render-scale 0.75`), ms of each pass's own:
+
+| | eyes | TAA (2520 x 2640) | motion 420 x 440 | mirrors | lights at low resolution | shadows |
+|---|---|---|---|---|---|---|
+| first | 20.9 (binning 2.2) | 6.0 | 2.2 (binning 1.45) | 1.5 + 1.9 (binning 0.8 each) | 0.4 | 0.6 |
+
+The eyes: 12.3M fragments for 7.5M pixels: 1.4M of them opaque meshes hidden later (a first pass of their depth
+alone takes them away but bins the meshes again: no faster), 1.9M cut-out ones (trees, fences: 1.5 ms), 0.85M
+blended (the windshield: 0.45 ms), the rest helper pixels of 2 x 2 blocks; triangles about 1950 pixels on average, so
+small ones are not what costs. 443 instructions a fragment (285 full precision, 219 half, 48 special: pow, exp,
+divisions) and 6.7 texture reads; shaders 82% busy, their arithmetic 30%, texture pipes 62%, waves 56% of what they
+could hold. Each part taken away in turn (eyes ms saved, instructions): the lights at low resolution 5.6 (129; their
+exact sum 9.8); the reflections in linear light 1.7 (66); the sun's or moon's shadows 1.5 (45); the detail pictures
+1.2 (8; texture-bound); linear light as a whole 1.0; the fog and emission next to nothing. The frame's switches
+(linear, lights, lights at low resolution) made constants in a shader of their own: 0.9 ms (5 instructions; the rest
+is work done, not branches skipped). 2x MSAA: 2.2 ms more in the eyes, not from more shading but from twice the bins
+(40 of 384 x 256), each draw replayed in each bin it touches. The mirrors bin about 400K triangles each and reject
+92-94% of them (SRP's meshes are large: one touching the mirror's view sends all of its triangles); a mirror's
+pixels cost about as the eyes' did before their lights were taken at low resolution. Taking small meshes out of the
+motion pass changed nothing (its triangles are the large meshes'). TAA in the real setting follows the size drawn
+(below, 2.2 ms), texture-bound (its texture pipes 92% busy); a softer history (`--taa-soft`) saves a tenth of it.
+
+After 9fa9d18 the eyes are 19.7 ms (394 instructions). With dynamic resolution (the user's setting): eyes at 0.95,
+19.5 ms; mirrors 3.2, motion 2.9, TAA 2.2, shadows 0.6, the lights' pass 0.4; the GPU 26.6 ms, 33 fps, none late.
+Left, each its own piece of work: shaders specialized to the frame's switches and the material's kind (0.9 ms seen
+for the frame's alone), large meshes cut into pieces as the pack is built (all passes bin less), the mirrors drawn
+in turn (each every other frame: about 1.6 ms, at the cost of their own frame rate), the eyes' bins (fewer draws).
+
 **Temporal antialiasing, an experiment** (the panel's TAA; `--taa`; off by default; render/temporal.h): the world is
 drawn up to a quarter of a pixel off its place each frame and blended into the last ones, 30% the new frame's. One pass
 writes the eyes and the next history together, with space warp's small motion picture for where each pixel was. The car
@@ -551,6 +585,9 @@ Everything known to be left, in one place; each item's facts are in the document
 **Frame rate on the Quest** ("Dynamic resolution", "A full grid's frame, by part"):
 - A full grid at eyes 1.5 runs 31 to 32 fps, about 3 ms over. Left to cut: space warp's motion pass (3.3 ms, all the
   geometry again), the mirrors (2.2), TAA (2.2); the other cars' draws (about 22 a car) drawn as instances.
+- A lit street by night ("A lit street by night, by the GPU's own counters"): shaders specialized to the frame's
+  switches and the material's kind (0.9 ms for the frame's alone, measured); SRP's large meshes cut into pieces in its
+  pack (the mirrors reject 92-94% of what they bin); the mirrors drawn in turn; the eyes' 40 bins at 2x MSAA.
 - A floor for dynamic resolution relative to the size chosen (prototyped, not applied).
 - Whether the GPU's clock lasts through a 20 to 30 minute drive.
 - The treeline dragging against the sky under space warp when the head turns.
