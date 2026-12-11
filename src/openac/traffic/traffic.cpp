@@ -140,6 +140,15 @@ uint32_t Traffic::place(int lane, int point, float speed, float top) {
     return cars_.back().id;
 }
 
+void Traffic::bump(uint32_t id, float speed, bool stop) {
+    for (Car& c : cars_)
+        if (c.id == id) {
+            c.speed = std::max(speed, 0.0f);
+            if (stop && c.hold_until <= time_) c.hold_until = time_ + 1 + 2 * double(roll());
+            return;
+        }
+}
+
 void Traffic::plan(Car& c) {
     while (!c.way.empty() && c.way.back().odometer < c.odometer + params_.look_ahead) {
         Car::Step& last = c.way.back();
@@ -338,6 +347,7 @@ void Traffic::spawn_around(const Focus& f, double dt) {
 }
 
 void Traffic::step(double dt, const Focus* focus) {
+    time_ += dt;
     player_ = focus && focus->solid;
     if (focus) player_at_ = focus->position, player_velocity_ = focus->velocity;
     if (focus) spawn_around(*focus, dt);
@@ -367,6 +377,7 @@ void Traffic::step(double dt, const Focus* focus) {
                 const float s = float(std::max(gap, 0.1));
                 a -= params_.accel * (want / s) * (want / s);
             }
+            if (c.hold_until > time_) a = -params_.hard_brake; // hit: stopped a while
             accel[i] = std::clamp(a, -params_.hard_brake, params_.accel);
         }
         for (size_t i = 0; i < cars_.size(); ++i)
@@ -396,6 +407,7 @@ void Traffic::step(double dt, const Focus* focus) {
     for (Car& c : cars_) {
         pose(c);
         // Signalling: for a junction ahead it decided on, from its distance before; else the last one's, a while after.
+        c.hazards = c.hold_until > time_;
         c.signal = c.odometer <= c.signal_after_until ? c.signal_after : TrafficLanes::Signal::none;
         for (size_t k = 1; k < c.way.size(); ++k) {
             const double d = c.way[k].odometer - c.odometer;

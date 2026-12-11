@@ -332,3 +332,25 @@ TEST(traffic_keeps_behind_the_player) {
     for (int i = 0; i < 10 * 36; ++i) t.step(1 / 36.0, &f);
     CHECK(!t.cars().empty() && t.cars()[0].position[0] > 320);
 }
+
+TEST(traffic_bumped) {
+    // A car hit: stopped, hazards on, for 1 to 3 s, then away again.
+    TrafficLanes lanes;
+    lanes.lanes.push_back(straight("a", 3000));
+    traffic::Traffic t(lanes);
+    const uint32_t id = t.place(0, 0, 20, 20);
+    t.step(0.1);
+    t.bump(id, 12, true);
+    double stopped_for = 0;
+    for (int i = 0; i < 100; ++i) {
+        t.step(0.05);
+        if (t.cars()[0].hazards) {
+            stopped_for += 0.05;
+            CHECK(t.cars()[0].speed < 12);
+        }
+    }
+    CHECK(stopped_for >= 1 && stopped_for <= 3.1 && t.cars()[0].speed > 3 && !t.cars()[0].hazards);
+    // Pushed along without a hit: only faster.
+    t.bump(id, 30, false);
+    CHECK(t.cars()[0].speed == 30 && !t.cars()[0].hazards);
+}

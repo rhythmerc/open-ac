@@ -255,6 +255,13 @@ private:
     std::vector<float> traffic_turn_;
     bool traffic_drawn_ = false; // its models uploaded
     void place_traffic(double seconds);
+    // The player's car against the traffic's, each physics step: each traffic car near it a body of its kind's physics stood
+    // where the traffic has it (`since`: s into this frame's step of the traffic), the touch solved as the race's cars'
+    // are, the body's speed after it given back to the traffic (traffic_->bump()).
+    std::vector<std::unique_ptr<sim::CarSim>> traffic_bodies_;
+    std::vector<long> traffic_touched_; // each slot's last touching physics step (a touch again after a while is a hit)
+    long physics_steps_ = 0;
+    void touch_traffic(double since);
     std::unique_ptr<sim::TrackCollision> ground_;
     // The track's CSP config, read whether or not look_ uses it (before the stream, whose loads mark meshes by it).
     std::unique_ptr<light::CspTrack> csp_;

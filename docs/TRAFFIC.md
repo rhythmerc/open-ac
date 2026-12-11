@@ -26,9 +26,8 @@ The CPU has room (the Quest's frame is the GPU's): traffic moves without the car
 
 1. ✔ **The lanes read**: the package, its lanes and junctions (`src/openac/formats/traffic_lanes.h`), checked on SRP.
 2. ✔ **Traffic that drives** (`src/openac/traffic/traffic.h`, `tests/test_traffic.cpp`): below.
-3. **The player among them**: ✔ they keep behind the player's car (a car whose way ahead passes within 2.2 m of it, any
-   way it faces: they queue behind a car stopped across the road). Still to come: the player hitting them, as solid
-   cars moving where the traffic has them.
+3. ✔ **The player among them**: they keep behind the player's car (a car whose way ahead passes within 2.2 m of it,
+   any way it faces: they queue behind a car stopped across the road), and the player hits them (below).
 4. **Drawn** (`--traffic`): ✔ stock cars with their LOD models, as the race's other cars are (src/app/other_cars.h),
    their lamps lit at night and braking. Still to come: the cost measured on the Quest at Shibaura with 20 to 40 in
    sight. That number says whether cars without LODs need them made (docs/PLAN.md "A full grid's frame").
@@ -72,3 +71,16 @@ Without the cars' physics, as a traffic server's: each car is a place along its 
 
 ✔ On SRP's main layout, 10 minutes around a player at 100 km/h: 60 cars held from 30 s on, 72 to 78 km/h on average,
 none stopped, none inside another (the closest two 2.3 m apart, side by side). 0.09 ms a step for the 60 on a PC.
+
+## Hitting them
+
+Each physics step, each traffic car within 12 m of the player is a body of its kind's own physics (its hull, mass and
+inertia), stood where the traffic has it (on along its way since the traffic's last step) and moving at its speed; the
+player's car and it touch and are parted as two race cars are (src/openac/sim/contact.h). The body's speed along its way
+after that is the traffic car's: pushed from behind it goes faster; it never goes backwards (a car pushed back stops
+there). A hit at 1 m/s or more (a touch after half a second without one): it stops, hazards on, 1 to 3 s (AssettoServer's
+defaults), then drives on; across its way it doesn't move (it is held to its lane), so the player's car is the one that
+gives. Logged: "traffic: hit at N km/h".
+
+✔ On the desktop at Shibaura, driving the wrong way into a car that had stopped for the player: a hit at 43 km/h, the
+player's car stopped against it, nose to nose.

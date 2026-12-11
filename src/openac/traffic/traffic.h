@@ -51,6 +51,8 @@ struct Car {
     float accel = 0;                     // m/s², this step
     TrafficLanes::Signal signal = TrafficLanes::Signal::none;
     bool braking = false;
+    bool hazards = false;                // stopped a while after being hit (bump())
+    double hold_until = 0;               // the traffic's clock till which it stays stopped
     int lane = 0, point = 0;             // the lane point it last passed
 
     // Its way: the points ahead, from the one it last passed, with the distance of each along the way.
@@ -75,6 +77,9 @@ public:
     void step(double dt, const Focus* focus = nullptr);
     // A car put on lane `lane`'s point `point` at `speed` (its top speed `top`, or its own when 0); its id.
     uint32_t place(int lane, int point, float speed, float top = 0);
+    // Car `id` hit: its speed along its way now `speed`; if it was a hit (`stop`), it stops and stays stopped, hazards on,
+    // 1 to 3 s (AssettoServer's defaults), then drives on.
+    void bump(uint32_t id, float speed, bool stop);
     void clear() { cars_.clear(), filled_ = false; }
 
     const std::vector<Car>& cars() const { return cars_; }
@@ -118,6 +123,7 @@ private:
     uint32_t next_id_ = 1;
     uint64_t rng_;
     int wanted_ = 0;
+    double time_ = 0; // s, the traffic's clock
     int ends_carried_on_ = 0;
     double spawn_wait_ = 0;
     bool filled_ = false; // the first time's cars put on
