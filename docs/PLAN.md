@@ -225,8 +225,18 @@ motion pass changed nothing (its triangles are the large meshes'). TAA in the re
 After 9fa9d18 the eyes are 19.7 ms (394 instructions). With dynamic resolution (the user's setting): eyes at 0.95,
 19.5 ms; mirrors 3.2, motion 2.9, TAA 2.2, shadows 0.6, the lights' pass 0.4; the GPU 26.6 ms, 33 fps, none late.
 Left, each its own piece of work: shaders specialized to the frame's switches and the material's kind (0.9 ms seen
-for the frame's alone), large meshes cut into pieces as the pack is built (all passes bin less), the mirrors drawn
-in turn (each every other frame: about 1.6 ms, at the cost of their own frame rate), the eyes' bins (fewer draws).
+for the frame's alone), the mirrors drawn in turn (each every other frame: about 1.6 ms, at the cost of their own
+frame rate), the eyes' bins (fewer draws).
+
+What the mirrors bin (counted on the PC at the same place, mirrors in perspective): of each mirror's 115K triangles,
+about half were the meshes drawn at any distance, which the pack kept whole: SRP's scenery and backdrop, 4 to 15 km
+across, in every view and every pass. Cells of 64 m in place of 256 drew 16% fewer in the mirrors and 3% fewer in the
+eyes for three times the draws. Those meshes are now cut too (docs/STREAMING.md "The pack"): the mirrors' triangles
+0.340M -> 0.211M in all, the eyes' 0.403M -> 0.359M, for 2 more draws in the eyes and 9 in the mirrors; the picture
+the same. Most of what is left in a mirror is the car's own meshes behind the driver. On the Quest (as above, eyes
+fixed; both packs the headset's, ASTC pictures; two runs each): the frame's parts 36.15 -> 34.9 ms: the mirrors 3.85
+-> 2.93, the eyes 21.0 -> 20.9 (by the counters 19.5 -> 19.35, binning 2.06 -> 1.95), space warp's motion 3.57 ->
+3.43.
 
 **Temporal antialiasing, an experiment** (the panel's TAA; `--taa`; off by default; render/temporal.h): the world is
 drawn up to a quarter of a pixel off its place each frame and blended into the last ones, 30% the new frame's. One pass
@@ -586,8 +596,8 @@ Everything known to be left, in one place; each item's facts are in the document
 - A full grid at eyes 1.5 runs 31 to 32 fps, about 3 ms over. Left to cut: space warp's motion pass (3.3 ms, all the
   geometry again), the mirrors (2.2), TAA (2.2); the other cars' draws (about 22 a car) drawn as instances.
 - A lit street by night ("A lit street by night, by the GPU's own counters"): shaders specialized to the frame's
-  switches and the material's kind (0.9 ms for the frame's alone, measured); SRP's large meshes cut into pieces in its
-  pack (the mirrors reject 92-94% of what they bin); the mirrors drawn in turn; the eyes' 40 bins at 2x MSAA.
+  switches and the material's kind (0.9 ms for the frame's alone, measured); the mirrors drawn in turn; the eyes' 40
+  bins at 2x MSAA. (The meshes drawn at any distance, cut in the pack: 1.25 ms of it.)
 - A floor for dynamic resolution relative to the size chosen (prototyped, not applied).
 - Whether the GPU's clock lasts through a 20 to 30 minute drive.
 - The treeline dragging against the sky under space warp when the head turns.

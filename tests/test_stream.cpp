@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <set>
 #include <fstream>
 
 namespace ac = openac::ac;
@@ -206,6 +207,50 @@ TEST(track_pack_cuts_and_reads_back) {
         std::filesystem::remove(root / "sky.kn5");
         CHECK(pack->fresh(root.string()));
     }
+}
+
+// A mesh drawn at any distance is kept in the always-loaded cell but cut by its triangles' count across the ground, so
+// each part is culled on its own; one no wider than a cell, and a skinned one, stay one piece.
+TEST(track_pack_cuts_meshes_drawn_at_any_distance) {
+    const std::filesystem::path root = gt3r::test::temp_dir("pack-whole") / "tracks" / "far";
+    std::filesystem::create_directories(root);
+    ac::Kn5 m;
+    m.textures.push_back({"a.dds", dxt1(0x1234)});
+    m.materials = {material("backdrop", "a.dds")};
+    m.nodes.push_back(transform("root", -1, 0, 0, 0));
+    m.nodes.push_back(strip("backdrop", 0, -5000, 5000, 5, 0, 0)); // 4000 triangles, 10 km across
+    m.nodes.push_back(strip("dense", 0, 0, 5, 0.002f, 0, 0));      // 5000 triangles, 5 m across
+    write(root / "far.kn5", ac::write_kn5(m));
+    std::ofstream(root / "models.ini") << "[MODEL_0]\nFILE=far.kn5\nPOSITION=0,0,0\n";
+    const std::string path = (root.parent_path() / "far.pack").string();
+    stream::PackOptions opt;
+    opt.cell = 10;
+    const stream::PackBuilt b = stream::build_track_pack(root.string(), path, opt);
+    CHECK(b.whole == 2 && b.meshes == 0 && b.triangles == 9000);
+    const auto pack = stream::TrackPack::open(path);
+    CHECK(pack != nullptr && pack->cells().size() == 1);
+    if (!pack || pack->cells().size() != 1) return;
+    const auto& c = pack->cells()[0];
+    CHECK(c.whole && c.triangles == 9000 && c.pieces == 5);
+    const stream::TrackPack::CellModel cm = pack->read_cell(0, false);
+    int backdrop = 0, dense = 0;
+    std::set<gt3r::u32> backdrop_meshes; // the mesh each piece was cut from: one
+    for (size_t i = 1; i < cm.model.nodes.size(); ++i) {
+        const ac::Kn5::Node& n = cm.model.nodes[i];
+        float lo = 1e30f, hi = -1e30f;
+        for (const auto& v : n.vertices) lo = std::min(lo, v.pos[0]), hi = std::max(hi, v.pos[0]);
+        CHECK(n.lod_out == 0);
+        if (n.name == "backdrop") backdrop_meshes.insert(cm.meshes[i]);
+        if (n.name == "backdrop") {
+            ++backdrop;
+            CHECK(n.indices.size() == 3000 && hi - lo <= 2505); // a quarter of it
+            CHECK(std::fabs(cm.middles[i][0]) < 1e-3f);          // drawn as the whole mesh is, from its middle
+        } else {
+            ++dense;
+            CHECK(n.indices.size() == 15000);
+        }
+    }
+    CHECK(backdrop == 4 && dense == 1 && backdrop_meshes.size() == 1);
 }
 
 // An uncompressed 32-bit DDS of w x h texels (memory order B, G, R, A), each `texel(x, y)` as 0xAARRGGBB.

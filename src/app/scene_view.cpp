@@ -747,10 +747,11 @@ int run_scene(const SceneOptions& options) {
                     status = 1;
             }
             last_views = views, have_last_views = true, last_car = carrier;
-            if (frame == 0)
-                std::printf("frame: %d meshes, %d draws, %d culled; shadows %d draws, %d culled; mirrors %d draws, %lld triangles\n",
-                            stats.meshes, stats.draws, stats.culled, stats.shadow_draws, stats.shadow_culled, stats.mirror_draws,
-                            stats.mirror_triangles);
+            if (frame == 0 || (!opt.shot.empty() && frame == opt.shot_frame))
+                std::printf("frame %d: %d meshes, %d draws, %d culled, %.3fM triangles; shadows %d draws, %d culled, %.3fM triangles; "
+                            "mirrors %d draws, %.3fM triangles\n",
+                            frame, stats.meshes, stats.draws, stats.culled, stats.triangles / 1e6, stats.shadow_draws, stats.shadow_culled,
+                            stats.shadow_triangles / 1e6, stats.mirror_draws, stats.mirror_triangles / 1e6);
 
             SDL_SetRenderTarget(r, nullptr);
             SDL_RenderTexture(r, frame_tex, nullptr, nullptr);

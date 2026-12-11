@@ -56,6 +56,27 @@ std::array<float, 3> apply(const M16& m, const float p[3], float w) {
     return r;
 }
 
+// A mesh drawn at any distance, cut for culling: its triangles (their first indices, `first` to `last`) split in two at
+// the middle one along the longer side of their middles' box across the ground, again and again until a part holds at
+// most kWholePart of them or is no wider than `least`. Each part's triangles are appended to `parts`.
+constexpr size_t kWholePart = 1024;
+void split_whole(std::vector<u32>::iterator first, std::vector<u32>::iterator last, const std::vector<std::array<float, 2>>& middles,
+                 float least, std::vector<std::vector<u32>>& parts) {
+    float lo[2] = {1e30f, 1e30f}, hi[2] = {-1e30f, -1e30f};
+    for (auto t = first; t != last; ++t)
+        for (int a = 0; a < 2; ++a) lo[a] = std::min(lo[a], middles[*t / 3][size_t(a)]), hi[a] = std::max(hi[a], middles[*t / 3][size_t(a)]);
+    const size_t n = size_t(last - first);
+    const int axis = hi[0] - lo[0] >= hi[1] - lo[1] ? 0 : 1;
+    if (n <= kWholePart || hi[axis] - lo[axis] <= least) {
+        parts.emplace_back(first, last);
+        return;
+    }
+    const auto mid = first + std::ptrdiff_t(n / 2);
+    std::nth_element(first, mid, last, [&](u32 a, u32 b) { return middles[a / 3][size_t(axis)] < middles[b / 3][size_t(axis)]; });
+    split_whole(first, mid, middles, least, parts);
+    split_whole(mid, last, middles, least, parts);
+}
+
 void normalize(float v[3]) {
     const float l = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
     if (l > 0)
@@ -532,25 +553,37 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
             base.renderable = n.renderable;
             base.material = first_material + n.material;
             base.layer = n.layer, base.lod_in = n.lod_in, base.lod_out = n.lod_out;
-            const bool whole = (drawn && n.lod_out <= 0) || n.kind == ac::Kn5::Node::SkinnedMesh;
+            const bool skinned = n.kind == ac::Kn5::Node::SkinnedMesh, whole = (drawn && n.lod_out <= 0) || skinned;
             const u32 mesh_number = u32(next_mesh++);
             built.triangles += idx.size() / 3;
             if (physical) built.physical_triangles += idx.size() / 3;
 
-            // Each triangle to the square under its middle; each square's triangles a piece of their own vertices.
+            // Each triangle to the square under its middle; each square's triangles a piece of their own vertices. A
+            // mesh kept whole (always loaded) is cut too, but by its triangles' count (split_whole), its pieces in the
+            // cell of whole meshes: the passes cull each (a backdrop kilometres across is all in every view otherwise).
             std::map<std::pair<int, int>, std::vector<u32>> by_square;
+            std::vector<std::array<float, 2>> tri_middles(idx.size() / 3);
             for (size_t k = 0; k + 2 < idx.size(); k += 3) {
-                std::pair<int, int> sq = whole_key;
-                if (!whole) {
-                    const float* a = verts[idx[k]].pos;
-                    const float* b = verts[idx[k + 1]].pos;
-                    const float* c = verts[idx[k + 2]].pos;
-                    sq = {int(std::floor((a[0] + b[0] + c[0]) / (3 * cell))), int(std::floor((a[2] + b[2] + c[2]) / (3 * cell)))};
+                const float* a = verts[idx[k]].pos;
+                const float* b = verts[idx[k + 1]].pos;
+                const float* c = verts[idx[k + 2]].pos;
+                tri_middles[k / 3] = {(a[0] + b[0] + c[0]) / 3, (a[2] + b[2] + c[2]) / 3};
+                if (!whole) by_square[{int(std::floor(tri_middles[k / 3][0] / cell)), int(std::floor(tri_middles[k / 3][1] / cell))}].push_back(u32(k));
+            }
+            if (whole) {
+                std::vector<u32> all(idx.size() / 3);
+                for (size_t t = 0; t < all.size(); ++t) all[t] = u32(3 * t);
+                std::vector<std::vector<u32>> parts;
+                if (skinned) parts.push_back(std::move(all));
+                else split_whole(all.begin(), all.end(), tri_middles, cell, parts);
+                for (size_t k = 0; k < parts.size(); ++k) {
+                    std::sort(parts[k].begin(), parts[k].end()); // (the mesh's own order within a part)
+                    by_square[{whole_key.first, int(k)}] = std::move(parts[k]);
                 }
-                by_square[sq].push_back(u32(k));
             }
             whole ? ++built.whole : ++built.meshes;
-            for (const auto& [sq, tris] : by_square) {
+            for (const auto& [key, tris] : by_square) {
+                const std::pair<int, int> sq = whole ? whole_key : key;
                 ac::Kn5::Node piece = base;
                 std::vector<int> remap(verts.size(), -1);
                 std::array<float, 3> plo{1e30f, 1e30f, 1e30f}, phi{-1e30f, -1e30f, -1e30f};
@@ -650,7 +683,7 @@ std::unique_ptr<TrackPack> TrackPack::open(const std::string& path, std::string*
     h.need(8);
     for (int k = 0; k < 8; ++k) h.u8_();
     const u32 version = h.u32_();
-    if (version != kVersion && version != 2) return fail("a track pack of version " + std::to_string(version) + ", not " + std::to_string(kVersion));
+    if (version < 2 || version > kVersion) return fail("a track pack of version " + std::to_string(version) + ", not " + std::to_string(kVersion));
     h.u32_();
     const u64 directory = h.u64_();
     std::unique_ptr<TrackPack> p(new TrackPack);

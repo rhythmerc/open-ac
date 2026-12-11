@@ -48,7 +48,11 @@ On the Quest, the PC's launcher builds it and the Headset screen sends it.
 - **Pieces**: every mesh, its triangles cut into squares of the ground (`cell`, x and z, in its model's frame) by
   each triangle's middle; its vertices in its model's frame (its node's transforms applied), its material, flags, layer
   and draw distances as the mesh had them, and its original mesh's middle. A mesh drawn at any distance (`lod_out` 0)
-  and a skinned mesh are not cut: they are kept whole and always loaded.
+  and a skinned mesh are always loaded, in a cell of their own. A skinned mesh is kept whole; one drawn at any
+  distance is cut by its triangles: in two at the middle one along the longer side across the ground, again until a
+  piece holds at most 1,024 or is no wider than a cell, so each piece is culled on its own (SRP's backdrop and far
+  scenery, kilometres across, were otherwise in every view: half of what a mirror drew). Packs of version 3 kept
+  them whole; they are read as they are.
 - **Cells**: the pieces of one model in one square, side by side, with their box and the farthest draw distance among
   them: what the streamer loads and lets go as one.
 - Physical meshes are pieces too, cut the same way, so the ground under the car streams with what is drawn.
@@ -63,7 +67,7 @@ Built by `open-ac --import-track <track folder> [--cell <m>] [--pack <file>]`; a
 | models | 20 (2 in the folder no layout names) | 2 |
 | pictures | 2,878, 1,000 MB (2,460 found again in another model) | 84, 152 MB |
 | meshes | 4,872 cut, 169 whole, 33 left out | 529 cut, 241 whole, 193 left out (places' markers, hidden) |
-| pieces | 48,172 in 3,944 cells | 978 in 10 cells |
+| pieces | 48,478 in 3,944 cells | 1,103 in 10 cells |
 | triangles | 21.06M, 7.80M of them physical | 2.04M, 0.37M physical |
 | a cell | median 988 triangles, 80 KB; at most 154,469 triangles, 6.2 MB | |
 | kept whole | 0.37M triangles, 25 MB | 0.19M triangles, 14 MB |

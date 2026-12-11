@@ -70,7 +70,8 @@ std::string find_track_pack(const std::string& root);
 
 class TrackPack {
 public:
-    static constexpr u32 kVersion = 3; // (2, without forms, is read too)
+    // (2, without forms, and 3, its meshes drawn at any distance each one piece, are read too)
+    static constexpr u32 kVersion = 4;
     ~TrackPack();
 
     struct Source {
