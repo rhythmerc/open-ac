@@ -813,6 +813,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             return 1;
         }
         if (const render::Clouds* c = scene.clouds()) fr.set_clouds(*c);
+        fr.set_lights_per_tile(opt.lights_per_tile);
         std::printf("eyes %dx%d, %d samples, %s, format %d, %.0f Hz, %s%s%s\n", w, h, int(1 << int(samples)),
                     views == 2 ? "multiview (one pass)" : "a pass per eye", int(format), 1.0 / session->frame_interval(),
                     opt.shadows ? "shadows" : "no shadows", foveated ? ", foveated" : "", space_warp ? ", space warp" : "");

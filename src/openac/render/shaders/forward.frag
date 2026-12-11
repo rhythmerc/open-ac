@@ -71,7 +71,7 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
 
 // The lights besides the sun (render/lights.h LightGrid): five vec4s a light, and the grid's tiles, each a word
 // (count << 24 | where its list starts after the tiles), then the lists.
-layout(std430, set = 2, binding = 9) readonly buffer LightData { vec4 light_data[]; };
+layout(std430, set = 2, binding = 9) readonly buffer LightData { uvec4 light_data[]; }; // render::LightGrid::data
 layout(std430, set = 2, binding = 10) readonly buffer LightTiles { uint light_tiles[]; };
 
 layout(set = 3, binding = 1) uniform ShadowUniforms {
@@ -174,23 +174,37 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
     const uint word = light_tiles[uint(t.y) * side + uint(t.x)];
     const uint count = word >> 24u, start = side * side + (word & 0xffffffu);
     for (uint i = 0u; i < count; ++i) {
-        const uint k = light_tiles[start + i] * 5u;
-        const vec4 at = light_data[k], color = light_data[k + 1u], dir = light_data[k + 2u], line = light_data[k + 3u];
-        const vec4 more = light_data[k + 4u];
-        vec3 from = at.xyz;
-        const float len2 = dot(line.xyz, line.xyz);
-        if (len2 > 0.0) from += line.xyz * clamp(dot(p - at.xyz, line.xyz) / len2, 0.0, 1.0);
+        // Its middle and reach first (as floats): a light out of reach is passed over without the rest read.
+        const uint k = light_tiles[start + i] * 3u;
+        const uvec4 a = light_data[k];
+        const vec3 mid = uintBitsToFloat(a.xyz);
+        const vec3 to_mid = mid - p;
+        const float reach = uintBitsToFloat(a.w);
+        if (dot(to_mid, to_mid) >= reach * reach) continue;
+        // The rest as halves: colour, cone's cosines, direction; line, range, full strength's reach; and as bytes its
+        // concentration, specular weight / 4, flat top * 2 + 0.5 and its softness * 4.
+        const uvec4 b = light_data[k + 1u], c = light_data[k + 2u];
+        const mediump vec2 rg = unpackHalf2x16(b.x), b_outer = unpackHalf2x16(b.y), dir_xy = unpackHalf2x16(b.z), dir_z_inner = unpackHalf2x16(b.w);
+        const vec2 line_xy = unpackHalf2x16(c.x), line_z_range = unpackHalf2x16(c.y);
+        const mediump float full = unpackHalf2x16(c.z).x;
+        const mediump vec4 more = unpackUnorm4x8(c.w);
+        const mediump vec3 color = vec3(rg, b_outer.x), dir = vec3(dir_xy, dir_z_inner.x);
+        const vec3 line = vec3(line_xy, line_z_range.x);
+        const float range = line_z_range.y;
+        vec3 from = mid;
+        const float len2 = dot(line, line);
+        if (len2 > 0.0) from += line * (clamp(dot(p - mid, line) / len2 + 0.5, 0.0, 1.0) - 0.5);
         const vec3 to = from - p;
         const float d = length(to);
-        if (d >= at.w) continue;
+        if (d >= range) continue;
         const mediump vec3 l = to / max(d, 1e-4);
-        mediump float strength = 1.0 - smoothstep(at.w * line.w, at.w, d);
-        if (dir.w < 1.5) strength *= smoothstep(dir.w, more.x, -dot(l, dir.xyz));
-        if (more.w > 0.0) strength *= 1.0 - smoothstep(more.z, more.z + more.w, -l.y - dir.y); // a beam's flat top
+        mediump float strength = 1.0 - smoothstep(full, range, d);
+        if (b_outer.y < 1.5) strength *= smoothstep(b_outer.y, dir_z_inner.y, -dot(l, dir));
+        if (more.w > 0.0) strength *= 1.0 - smoothstep(more.z * 0.5 - 0.25, more.z * 0.5 - 0.25 + more.w * 0.25, -l.y - dir.y); // a beam's flat top
         if (covered) strength *= mix(kLightBounce, 1.0, smoothstep(edge - 0.15, edge + 0.15, dot(l, bent)));
         const mediump float facing = dot(n, l);
-        diffuse += color.rgb * (strength * (1.0 + (max(facing, 0.0) - 1.0) * more.y));
-        if (color.w > 0.0 && facing > 0.0) shines += color.rgb * (strength * color.w * pow(max(dot(n, normalize(l + v)), 0.0), exponent));
+        diffuse += color * (strength * (1.0 + (max(facing, 0.0) - 1.0) * more.x));
+        if (more.y > 0.0 && facing > 0.0) shines += color * (strength * more.y * 4.0 * pow(max(dot(n, normalize(l + v)), 0.0), exponent));
     }
 }
 

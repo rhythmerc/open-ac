@@ -17,6 +17,8 @@
 
 #include "scene/model.h"
 
+#include <SDL3/SDL_platform_defines.h>
+
 #include <array>
 #include <functional>
 #include <memory>
@@ -39,6 +41,13 @@ struct HeadsetOptions {
     // command buffer of its own, timed, and their medians logged with the frame rate (not with dynamic resolution,
     // which goes by whole frames).
     bool gpu_parts = false;
+    // The most lights a tile of the lights' grid holds (render::LightTiles: its brightest): fewer on the Quest, whose
+    // GPU pays about 1.2 ms a light a tile at night on SRP.
+#ifdef SDL_PLATFORM_ANDROID
+    int lights_per_tile = 6;
+#else
+    int lights_per_tile = 16;
+#endif
     bool shadows = true;    // the sun's shadows (their maps drawn once a frame for both eyes)
     float shadow_reach[3] = {}; // SceneOptions::shadow_reach
     float others_shadows = -1; // SceneOptions::others_shadows

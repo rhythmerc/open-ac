@@ -9,6 +9,7 @@
 #include "render/math3d.h"
 
 #include <cstdint>
+#include <unordered_map>
 #include <vector>
 
 namespace openac::render {
@@ -29,24 +30,47 @@ struct Light {
     // A beam's flat top (a headlamp's): past `cutoff` above its direction (the sine of the angle, along the world's y)
     // it fades out over `cutoff_soft` more. 0 soft: none.
     float cutoff = 0, cutoff_soft = 0;
+    // The lowest it lights (metres, world y): the ground under it, which a lamp lights nothing past (none: its range
+    // down). A tile lists the light only where it reaches something above it (LightTiles).
+    float floor = -1e30f;
 };
 
 // The grid and the lights as the forward shader reads them (forward.frag "lights").
 struct LightGrid {
     static constexpr int kSide = 64;      // tiles a side
     static constexpr float kTile = 16;    // metres
-    static constexpr int kPerTile = 16;
-    static constexpr int kVec4s = 5;      // a light's
+    static constexpr int kPerTile = 16;   // the most a tile may hold
+    static constexpr int kVec4s = 3;      // a light's (uvec4s: its middle and reach as floats, the rest as halves)
     float origin_x = 0, origin_z = 0;     // the grid's lower corner
     int count = 0;                        // lights in `data`
-    std::vector<float> data;              // kVec4s vec4s a light
+    std::vector<uint32_t> data;           // kVec4s uvec4s a light
     // kSide x kSide words, row by row along x (count << 24 | where its list starts after them), then the lists.
     std::vector<uint32_t> tiles;
 };
 
-// The grid around `eyes` of the lights that reach into it (their colour 0 left out).
-LightGrid build_light_grid(const std::vector<Light>& lights, const gr::Vec3& eyes);
+// A light's light, below which a tile does not list it (display space: about 1 of 255 on a white surface at most).
+constexpr float kLeastLight = 0.02f;
 
+// Builds the grid each frame. Each light is listed in the tiles where it gives at least kLeastLight somewhere: the
+// most it gives over a tile (its falloff, cone and flat top, anywhere between its floor and its range) is worked out
+// once for a light standing still and kept while it is given each frame (its colour may change). A tile keeps its
+// `per_tile` brightest.
+class LightTiles {
+public:
+    LightGrid build(const std::vector<Light>& lights, const gr::Vec3& eyes, int per_tile = LightGrid::kPerTile);
+
+private:
+    struct Reach {
+        std::vector<int32_t> x, z; // the world's tiles (its x and z over kTile, floored)
+        std::vector<float> most;   // the share of its colour it gives there at most
+        uint32_t used = 0;         // the last build that was given it
+    };
+    std::unordered_map<uint64_t, Reach> reach_;
+    uint32_t builds_ = 0;
+};
+
+// A grid without keeping anything (LightTiles::build).
+LightGrid build_light_grid(const std::vector<Light>& lights, const gr::Vec3& eyes, int per_tile = LightGrid::kPerTile);
 // The light `l` gives a point `p` facing `n` (unit), on a white surface of diffuse weight 1, without highlights: what
 // the shader works out (for tests and checks).
 gr::Vec3 light_at(const Light& l, const gr::Vec3& p, const gr::Vec3& n);

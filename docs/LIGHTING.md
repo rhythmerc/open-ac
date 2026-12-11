@@ -113,8 +113,24 @@ screen, it serves a headset's two eyes, the mirrors and the reflection map alike
 view. Lights fade out from 384 to 486 m from the eyes, before the grid's edge. The lights and the tiles go to the
 GPU as two storage buffers each frame (`ForwardRenderer::upload_lights`).
 
+**What a tile lists** (`render::LightTiles`). A pixel pays for each light of its tile, so a tile lists a light only
+where it gives at least 0.02 (about 1 of 255 on a white surface): the most it gives anywhere over the tile, its
+falloff, cone and flat top tried at the tile's points nearest the light and its beam, from the light's floor up to
+its range. A lamp's floor is the ground under it, cast once on the track's physical meshes and kept by where it
+stands (`Drive::look_from`; cast again each second within 200 m of the eyes until found, as a streamed track's
+ground is there only near the cars); a car's headlamp's is 6 m under it. The most a light gives each tile is worked
+out once and kept while the light is given each frame (its colour may change). SRP's street lamps (35 m, a 140
+degree cone down from about 8 m up) so light the tiles about their pole instead of every tile within 35 m. A tile
+keeps its brightest 16, 6 on the Quest (`--lights-per-tile`).
+
+**A light's record** is 48 bytes: its middle and reach as floats, which the shader reads first and passes over a
+light out of reach on, then the rest as halves and bytes (`LightGrid::data`).
+
 **Cost.** At SRP's Heiwajima parking area by night (about 220 lights near): 6.6 ms on the GPU a frame without them,
-7.3 with them (the desktop VR build, an RTX 3060 Ti, under Monado's simulated headset). Not yet measured on the Quest.
+7.3 with them (the desktop VR build, an RTX 3060 Ti, under Monado's simulated headset). On the Quest 3 (eyes at the
+dynamic resolution's floor, 0.75), before the lists were cut to what each tile is lit by: about 17 ms without them,
+22-23 with 4-5 lights a tile about the eyes, 29-37 with 10-12; about 1.2 ms a light a tile. Cutting the lists took
+that spot from 11.1 lights a tile about the eyes to 5.8 (4.5 with the Quest's 6 at most).
 
 ## Headlamps (`src/openac/light/headlamps.h`)
 

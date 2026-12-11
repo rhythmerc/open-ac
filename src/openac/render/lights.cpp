@@ -1,7 +1,9 @@
 #include "openac/render/lights.h"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
+#include <cstring>
 #include <utility>
 
 namespace openac::render {
@@ -42,12 +44,86 @@ gr::Vec3 light_at(const Light& l, const gr::Vec3& p, const gr::Vec3& n) {
     return l.color * k;
 }
 
-LightGrid build_light_grid(const std::vector<Light>& lights, const gr::Vec3& eyes) {
+namespace {
+
+// IEEE half precision, rounded to nearest (what the shader's unpackHalf2x16 reads).
+uint32_t half_of(float f) {
+    uint32_t x;
+    std::memcpy(&x, &f, 4);
+    const uint32_t sign = (x >> 16) & 0x8000u;
+    const int exp = int((x >> 23) & 0xff) - 127 + 15;
+    uint32_t mant = x & 0x7fffffu;
+    if (exp >= 31) return sign | 0x7bffu; // the largest
+    if (exp <= 0) {
+        if (exp < -10) return sign;
+        mant |= 0x800000u;
+        const int shift = 14 - exp;
+        return sign | ((mant + (1u << (shift - 1))) >> shift);
+    }
+    const uint32_t h = sign | uint32_t(exp) << 10 | (mant >> 13);
+    return h + ((mant >> 12) & 1u); // (a carry into the exponent is right)
+}
+uint32_t halves(float a, float b) { return half_of(a) | half_of(b) << 16; }
+uint32_t unorms(float a, float b, float c, float d) {
+    auto u = [](float v) { return uint32_t(std::lround(std::clamp(v, 0.0f, 1.0f) * 255)); };
+    return u(a) | u(b) << 8 | u(c) << 16 | u(d) << 24;
+}
+uint32_t bits(float f) {
+    uint32_t x;
+    std::memcpy(&x, &f, 4);
+    return x;
+}
+
+// The share of its colour `l` gives at `p` (as light_at, with the surface facing it).
+float share_at(const Light& l, float outer, float inner, const gr::Vec3& p) {
+    const gr::Vec3 to = nearest_on(l, p) - p;
+    const float d = gr::length(to);
+    if (d >= l.range) return 0;
+    const gr::Vec3 dir = d > 1e-4f ? to * (1 / d) : gr::Vec3{0, 1, 0};
+    float k = 1 - smoothstep(l.range * l.gradient, l.range, d);
+    if (outer < 1.5f) k *= smoothstep(outer, inner, -gr::dot(dir, l.direction));
+    if (l.cutoff_soft > 0) k *= 1 - smoothstep(l.cutoff, l.cutoff + l.cutoff_soft, -dir.y - l.direction.y);
+    return k;
+}
+
+// The most `l` gives over the tile from (x0, z0) to (x1, z1), between its floor and its range up: tried at the tile's
+// points nearest to the light and to its beam a third and two thirds of its range out, each from the floor up.
+float most_in(const Light& l, float x0, float z0, float x1, float z1) {
+    const auto [outer, inner] = cone(l);
+    const gr::Vec3 n = nearest_on(l, {0.5f * (x0 + x1), l.position.y, 0.5f * (z0 + z1)});
+    const float lo = std::max(l.floor, n.y - l.range), hi = n.y + l.range;
+    float most = 0;
+    for (const float along : {0.0f, 1 / 3.0f, 2 / 3.0f}) {
+        const gr::Vec3 a = n + l.direction * (along * l.range);
+        const float x = std::clamp(a.x, x0, x1), z = std::clamp(a.z, z0, z1);
+        for (const float y : {lo, std::max(a.y, lo), std::max(n.y, lo), lo + 0.25f * (hi - lo), lo + 0.5f * (hi - lo), hi}) {
+            most = std::max(most, share_at(l, outer, inner, {x, y, z}));
+            if (most >= 1) return 1;
+        }
+    }
+    return most;
+}
+
+uint64_t key_of(const Light& l) {
+    const float f[] = {l.position.x, l.position.y, l.position.z, l.line.x, l.line.y, l.line.z, l.range, l.gradient, l.direction.x,
+                       l.direction.y, l.direction.z, l.spot, l.sharpness, l.cutoff, l.cutoff_soft, l.floor};
+    uint64_t h = 1469598103934665603ull;
+    const auto* b = reinterpret_cast<const unsigned char*>(f);
+    for (size_t i = 0; i < sizeof f; ++i) h = (h ^ b[i]) * 1099511628211ull;
+    return h;
+}
+
+} // namespace
+
+LightGrid LightTiles::build(const std::vector<Light>& lights, const gr::Vec3& eyes, int per_tile) {
     constexpr int N = LightGrid::kSide;
     constexpr float T = LightGrid::kTile;
+    per_tile = std::clamp(per_tile, 1, LightGrid::kPerTile);
+    const uint32_t build = ++builds_;
     LightGrid g;
-    g.origin_x = std::floor(eyes.x / T) * T - N / 2 * T, g.origin_z = std::floor(eyes.z / T) * T - N / 2 * T;
-    // Each tile's lights with their weight at its middle.
+    const int ox = int(std::floor(eyes.x / T)) - N / 2, oz = int(std::floor(eyes.z / T)) - N / 2; // the world's tile at the corner
+    g.origin_x = float(ox) * T, g.origin_z = float(oz) * T;
+    // Each tile's lights with their light there at most.
     std::vector<std::vector<std::pair<float, uint32_t>>> in(size_t(N) * N);
     // Lights fade out towards the grid's edge (from 3/4 of its half side), so none is cut off there.
     const float half = N / 2 * T;
@@ -60,46 +136,58 @@ LightGrid build_light_grid(const std::vector<Light>& lights, const gr::Vec3& eye
         }
         const float bright = std::max({l.color.x, l.color.y, l.color.z});
         if (bright <= 0 || l.range <= 0) continue;
-        const gr::Vec3 a = l.position, b = l.position + l.line;
-        const float lo_x = std::min(a.x, b.x) - l.range, hi_x = std::max(a.x, b.x) + l.range;
-        const float lo_z = std::min(a.z, b.z) - l.range, hi_z = std::max(a.z, b.z) + l.range;
-        const int x0 = std::max(int(std::floor((lo_x - g.origin_x) / T)), 0), x1 = std::min(int(std::floor((hi_x - g.origin_x) / T)), N - 1);
-        const int z0 = std::max(int(std::floor((lo_z - g.origin_z) / T)), 0), z1 = std::min(int(std::floor((hi_z - g.origin_z) / T)), N - 1);
-        if (x0 > x1 || z0 > z1) continue;
-        const uint32_t index = uint32_t(g.count++);
+        // Where it reaches: the tiles within its range, each with the most it gives there (kept while given).
+        Reach& r = reach_[key_of(in_world)];
+        if (r.used == 0) {
+            const gr::Vec3 a = l.position, b = l.position + l.line;
+            const int x0 = int(std::floor((std::min(a.x, b.x) - l.range) / T)), x1 = int(std::floor((std::max(a.x, b.x) + l.range) / T));
+            const int z0 = int(std::floor((std::min(a.z, b.z) - l.range) / T)), z1 = int(std::floor((std::max(a.z, b.z) + l.range) / T));
+            for (int z = z0; z <= z1; ++z)
+                for (int x = x0; x <= x1; ++x)
+                    if (const float m = most_in(l, float(x) * T, float(z) * T, float(x + 1) * T, float(z + 1) * T); m > 1e-3f)
+                        r.x.push_back(x), r.z.push_back(z), r.most.push_back(m);
+        }
+        r.used = build;
+        uint32_t index = UINT32_MAX;
+        for (size_t i = 0; i < r.most.size(); ++i) {
+            const float there = bright * r.most[i];
+            const int x = r.x[i] - ox, z = r.z[i] - oz;
+            if (there < kLeastLight || x < 0 || z < 0 || x >= N || z >= N) continue;
+            if (index == UINT32_MAX) index = uint32_t(g.count++);
+            in[size_t(z) * N + size_t(x)].push_back({there, index});
+        }
+        if (index == UINT32_MAX) continue;
+        // Its record: its middle and reach (for the shader's first test) as floats, the rest as halves.
         const auto [outer, inner] = cone(l);
-        const float v[LightGrid::kVec4s * 4] = {
-            l.position.x, l.position.y, l.position.z, l.range,
-            l.color.x, l.color.y, l.color.z, l.specular,
-            l.direction.x, l.direction.y, l.direction.z, outer,
-            l.line.x, l.line.y, l.line.z, std::clamp(l.gradient, 0.0f, 0.999f),
-            inner, std::clamp(l.concentration, 0.0f, 1.0f), l.cutoff, std::max(l.cutoff_soft, 0.0f)};
+        const gr::Vec3 mid = l.position + l.line * 0.5f;
+        const float reach = l.range + 0.5f * gr::length(l.line);
+        const uint32_t v[LightGrid::kVec4s * 4] = {
+            bits(mid.x), bits(mid.y), bits(mid.z), bits(reach),
+            halves(l.color.x, l.color.y), halves(l.color.z, outer), halves(l.direction.x, l.direction.y), halves(l.direction.z, inner),
+            halves(l.line.x, l.line.y), halves(l.line.z, l.range), halves(l.range * std::clamp(l.gradient, 0.0f, 0.999f), 0),
+            unorms(std::clamp(l.concentration, 0.0f, 1.0f), l.specular / 4, l.cutoff * 2 + 0.5f, l.cutoff_soft * 4)};
         g.data.insert(g.data.end(), std::begin(v), std::end(v));
-        for (int z = z0; z <= z1; ++z)
-            for (int x = x0; x <= x1; ++x) {
-                // The tile's nearest point to the light's nearest point: none of it within the range, left out.
-                const gr::Vec3 mid{g.origin_x + (x + 0.5f) * T, (a.y + b.y) * 0.5f, g.origin_z + (z + 0.5f) * T};
-                const gr::Vec3 near = nearest_on(l, mid);
-                const float dx = std::max(std::fabs(near.x - mid.x) - T / 2, 0.0f), dz = std::max(std::fabs(near.z - mid.z) - T / 2, 0.0f);
-                const float d = std::sqrt(dx * dx + dz * dz);
-                if (d >= l.range) continue;
-                in[size_t(z) * N + size_t(x)].push_back({bright * (1 - d / l.range), index});
-            }
     }
+    // The lights given no more are forgotten.
+    for (auto it = reach_.begin(); it != reach_.end();) it = it->second.used == build ? std::next(it) : reach_.erase(it);
     g.tiles.assign(size_t(N) * N, 0);
     for (size_t t = 0; t < in.size(); ++t) {
         auto& list = in[t];
         if (list.empty()) continue;
-        if (list.size() > size_t(LightGrid::kPerTile)) {
-            std::partial_sort(list.begin(), list.begin() + LightGrid::kPerTile, list.end(),
-                              [](const auto& p, const auto& q) { return p.first > q.first; });
-            list.resize(LightGrid::kPerTile);
+        if (list.size() > size_t(per_tile)) {
+            std::partial_sort(list.begin(), list.begin() + per_tile, list.end(), [](const auto& p, const auto& q) { return p.first > q.first; });
+            list.resize(size_t(per_tile));
         }
         const uint32_t at = uint32_t(g.tiles.size() - size_t(N) * N);
         g.tiles[t] = uint32_t(list.size()) << 24 | at;
         for (const auto& [w, i] : list) g.tiles.push_back(i);
     }
     return g;
+}
+
+LightGrid build_light_grid(const std::vector<Light>& lights, const gr::Vec3& eyes, int per_tile) {
+    LightTiles t;
+    return t.build(lights, eyes, per_tile);
 }
 
 } // namespace openac::render

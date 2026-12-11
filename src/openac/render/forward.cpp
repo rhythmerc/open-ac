@@ -667,7 +667,7 @@ void ForwardRenderer::upload_lights(SDL_GPUCommandBuffer* cmd, const Lighting& l
     if (!light.lights || light.lights->empty() || views.count < 1) return;
     const gr::Vec3 eyes = views.count > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
     const Uint64 t0 = SDL_GetTicksNS();
-    const LightGrid g = build_light_grid(*light.lights, eyes);
+    const LightGrid g = light_tiles_.build(*light.lights, eyes, lights_per_tile_);
     {
         LightStats& s = light_stats_;
         s.build_ms = double(SDL_GetTicksNS() - t0) * 1e-6, s.listed = int(light.lights->size()), s.in_grid = g.count;
@@ -677,14 +677,14 @@ void ForwardRenderer::upload_lights(SDL_GPUCommandBuffer* cmd, const Lighting& l
         for (int z = 0; z < N; ++z)
             for (int x = 0; x < N; ++x) {
                 const int n = int(g.tiles[size_t(z) * N + size_t(x)] >> 24);
-                s.most = std::max(s.most, n), s.full += n >= LightGrid::kPerTile;
+                s.most = std::max(s.most, n), s.full += n >= lights_per_tile_;
                 if (std::abs(x - ex) <= 2 && std::abs(z - ez) <= 2) near += n, ++near_tiles;
             }
         s.near_mean = near_tiles ? float(near) / float(near_tiles) : 0.0f;
     }
     if (g.count == 0) return;
     SDL_GPUDevice* d = ctx_.device();
-    const Uint32 sizes[2] = {Uint32(g.data.size() * sizeof(float)), Uint32(g.tiles.size() * sizeof(uint32_t))};
+    const Uint32 sizes[2] = {Uint32(g.data.size() * sizeof(uint32_t)), Uint32(g.tiles.size() * sizeof(uint32_t))};
     for (int i = 0; i < 2; ++i)
         if (sizes[i] > light_sizes_[i]) {
             Uint32 n = light_sizes_[i];

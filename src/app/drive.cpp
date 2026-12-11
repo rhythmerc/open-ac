@@ -1168,10 +1168,32 @@ void Drive::look_from(const gr::Vec3& eyes) {
             for (const auto& [lamps, at] : cells) csp_->add_lights(*lamps, {float(at.x), float(at.y), float(at.z)}, eyes, lights_);
         }
     }
-    // The cars' headlamps, with their lights on.
+    // Each lamp's floor: the ground under it, cast once and kept by where it stands (the grid lists a light only
+    // where it lights something: render::LightTiles). Where the ground is not there (a streamed track's is only near
+    // the cars) it is cast again each second while within 200 m of the eyes.
+    ++floor_frame_;
+    if (const sim::Ground* g = road())
+        for (render::Light& l : lights_) {
+            const int32_t q[3] = {int32_t(std::lround(l.position.x * 100)), int32_t(std::lround(l.position.y * 100)),
+                                  int32_t(std::lround(l.position.z * 100))};
+            uint64_t key = 1469598103934665603ull;
+            for (const int32_t v : q) key = (key ^ uint32_t(v)) * 1099511628211ull;
+            auto [it, fresh] = floors_.try_emplace(key, Floor{});
+            Floor& f = it->second;
+            const bool near = std::fabs(l.position.x - eyes.x) < 200 && std::fabs(l.position.z - eyes.z) < 200;
+            if (!f.found && near && (fresh || floor_frame_ - f.tried >= 60)) {
+                f.tried = floor_frame_;
+                if (const auto hit = g->cast({l.position.x, l.position.y - 0.1, l.position.z}, {0, -1, 0}, 200))
+                    f.found = true, f.y = float(hit->point.y) - 0.2f;
+            }
+            l.floor = f.y;
+        }
+    // The cars' headlamps, with their lights on (the road ahead may fall away a little: their floor 6 m down).
+    const size_t lamps_end = lights_.size();
     if (look_.headlamps && lights_on_) {
         if (car_ && sim_) light::add_headlamp_beams(car_->headlamps, car_at_, false, lights_);
         if (others_) others_->add_headlamps(eyes, lights_);
+        for (size_t i = lamps_end; i < lights_.size(); ++i) lights_[i].floor = lights_[i].position.y - 6;
     }
     light_.lights = lights_.empty() ? nullptr : &lights_;
     lights_ms_ = double(SDL_GetTicksNS() - lights_t0) * 1e-6;

@@ -37,6 +37,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <unordered_map>
 #include <vector>
 
 namespace gt3r::render {
@@ -260,6 +261,13 @@ private:
     double hours_ = 10, time_speed_ = 0;
     bool lights_on_ = false;
     double lights_ms_ = 0;
+    struct Floor {
+        float y = -1e30f; // none found: its range down
+        bool found = false;
+        uint32_t tried = 0; // the frame it was last cast
+    };
+    std::unordered_map<uint64_t, Floor> floors_; // the ground under each lamp (look_from), by where it stands
+    uint32_t floor_frame_ = 0;
     light::Look look_;
     double csp_clock_ = 0;
     std::vector<render::Light> lights_; // this frame's, besides the sun (look_from)

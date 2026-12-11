@@ -10,6 +10,7 @@
 #include "openac/render/lights.h"
 
 #include <cmath>
+#include <cstring>
 
 using namespace openac;
 
@@ -245,4 +246,48 @@ TEST(light_headlamps) {
     CHECK(render::light_at(b, road, {0, 1, 0}).x > 0.3f);
     CHECK(render::light_at(b, sign, {-1, 0, 0}).x == 0);
     CHECK(light::Look::enhanced().headlamps && !light::Look::vanilla().headlamps);
+}
+
+TEST(render_light_tiles) {
+    namespace gr = gt3r::render;
+    // A street lamp 8 m over the ground, shining down in a 140 degree cone to 35 m.
+    render::Light lamp;
+    lamp.position = {8, 8, 8}, lamp.color = {1.5f, 1, 0.4f}, lamp.range = 35, lamp.gradient = 0.65f, lamp.spot = 140, lamp.sharpness = 0.3f;
+    const gr::Vec3 eyes{8, 1, 8};
+    auto listed = [&](const render::LightGrid& g, float x, float z) {
+        const int tx = int(std::floor((x - g.origin_x) / render::LightGrid::kTile)), tz = int(std::floor((z - g.origin_z) / render::LightGrid::kTile));
+        return (g.tiles[size_t(tz) * render::LightGrid::kSide + size_t(tx)] >> 24) > 0;
+    };
+    // Without a floor: every tile within its range (30 m off is reached 30 m under it); with the ground under it,
+    // only those its cone reaches there (about 22 m about the pole at the most).
+    const render::LightGrid all = render::build_light_grid({lamp}, eyes);
+    CHECK(listed(all, 8, 8) && listed(all, 8 + 30, 8));
+    lamp.floor = 0;
+    const render::LightGrid cut = render::build_light_grid({lamp}, eyes);
+    CHECK(listed(cut, 8, 8) && listed(cut, 8 + 16, 8) && !listed(cut, 8 + 30, 8));
+    // Its record: its middle and reach as floats first.
+    float mid[4];
+    std::memcpy(mid, cut.data.data(), sizeof mid);
+    CHECK(cut.count == 1 && cut.data.size() == size_t(render::LightGrid::kVec4s * 4) && mid[1] == 8 && mid[3] == 35);
+    // Kept: the same light again is listed alike; a tile holds at most as many as it may, its brightest.
+    render::LightTiles tiles;
+    CHECK(tiles.build({lamp}, eyes).tiles == cut.tiles && tiles.build({lamp}, eyes).tiles == cut.tiles);
+    std::vector<render::Light> many;
+    for (int i = 0; i < 10; ++i) {
+        render::Light l = lamp;
+        l.position.x += 0.1f * float(i), l.color = gr::Vec3{1, 1, 1} * float(i + 1);
+        many.push_back(l);
+    }
+    const render::LightGrid capped = tiles.build(many, eyes, 4);
+    const int tx = int(std::floor((8 - capped.origin_x) / render::LightGrid::kTile)), tz = int(std::floor((8 - capped.origin_z) / render::LightGrid::kTile));
+    const uint32_t word = capped.tiles[size_t(tz) * render::LightGrid::kSide + size_t(tx)];
+    CHECK((word >> 24) == 4);
+    float brightest = 0;
+    for (uint32_t k = 0; k < 4; ++k) {
+        const uint32_t i = capped.tiles[size_t(render::LightGrid::kSide) * render::LightGrid::kSide + (word & 0xffffff) + k];
+        float pos_x;
+        std::memcpy(&pos_x, &capped.data[size_t(i) * render::LightGrid::kVec4s * 4], 4);
+        brightest = std::max(brightest, pos_x);
+    }
+    CHECK(brightest > 8.85f); // the 10th, brightest, among them
 }
