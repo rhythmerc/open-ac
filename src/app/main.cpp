@@ -17,6 +17,8 @@
 //   open-ac --headset-files [--send-car <folder> | --send-track <folder> | --send-base <install folder>]
 //                                                        what is on a Quest on the cable, and one item sent to it
 //                                                        (headset_files.h)
+//   open-ac --steam login | list | fetch <path> --out <folder> [--compare <install>] | logout
+//                                                        Assetto Corsa's files from Steam (steam_cli.h)
 //   open-ac <model.kn5 | car folder>                     the model, turning; drag to orbit, wheel to zoom
 //   open-ac <car folder> --unpack <out folder>           the car's data.acd unpacked into a folder
 //   open-ac <model.kn5 | car folder> --nodes             the model's node tree, printed
@@ -136,6 +138,7 @@
 #include "launched.h"
 #include "launcher.h"
 #include "headset_files.h"
+#include "steam_cli.h"
 #include "pause_shot.h"
 #include "scene_view.h"
 #include "sound_from.h"
@@ -415,6 +418,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) std::printf("%s%s", argv[i], i + 1 < argc ? " " : "\n");
 #endif
     if (argc > 1 && std::string(argv[1]) == "--headset-files") return openac::app::headset_files(argc, argv);
+    if (argc > 1 && std::string(argv[1]) == "--steam") return openac::app::steam_cli(argc, argv);
     std::string path, shot, unpack_to, menu_shot_out, pause_shot_out, laps;
     int shot_frame = 60;
     bool xr = false, nodes = false, to_launcher = false, sized = false;

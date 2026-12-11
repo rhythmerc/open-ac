@@ -84,6 +84,23 @@ FetchContent_MakeAvailable(rmlui)
 unset(BUILD_SHARED_LIBS)
 target_link_libraries(openac PUBLIC RmlUi::Core)
 
+# Steam (docs/STEAM.md): Mbed TLS (Apache-2.0; fetched at a pinned LTS release) for TLS, AES and SHA-1; the LZMA SDK's
+# decoder (third_party/lzma, public domain) for depot chunks; QR Code generator (third_party/qrcodegen, MIT) for login.
+set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+set(GEN_FILES OFF CACHE BOOL "" FORCE)
+set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
+set(DISABLE_PACKAGE_CONFIG_AND_INSTALL ON CACHE BOOL "" FORCE)
+FetchContent_Declare(mbedtls
+    URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2
+    URL_HASH SHA256=bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b)
+FetchContent_MakeAvailable(mbedtls)
+add_library(openac_lzma STATIC third_party/lzma/LzmaDec.c)
+target_include_directories(openac_lzma SYSTEM PUBLIC third_party/lzma)
+add_library(openac_qrcodegen STATIC third_party/qrcodegen/qrcodegen.cpp)
+target_include_directories(openac_qrcodegen SYSTEM PUBLIC third_party/qrcodegen)
+target_link_libraries(openac PRIVATE mbedtls mbedx509 mbedcrypto openac_lzma openac_qrcodegen)
+
 # The app's own files (assets/: the HUD's fonts and packages): in the source tree on a PC, packed into the APK on the
 # Quest (android/app/build.gradle).
 if(NOT ANDROID)
@@ -102,7 +119,7 @@ else()
     set_target_properties(open-ac PROPERTIES WIN32_EXECUTABLE TRUE)
   endif()
 endif()
-target_link_libraries(${OPENAC_APP_TARGET} PRIVATE openac revisited::ui openac_imgui)
+target_link_libraries(${OPENAC_APP_TARGET} PRIVATE openac revisited::ui openac_imgui openac_qrcodegen)
 option(OPENAC_DEBUG_PANEL "The headset's pause screen has a button for the debug panel (off for a release)" ON)
 if(OPENAC_DEBUG_PANEL)
   target_compile_definitions(${OPENAC_APP_TARGET} PRIVATE OPENAC_DEBUG_PANEL)
