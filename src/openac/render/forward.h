@@ -175,7 +175,10 @@ public:
     ~ForwardRenderer();
     ForwardRenderer(const ForwardRenderer&) = delete;
     ForwardRenderer& operator=(const ForwardRenderer&) = delete;
-    bool valid() const { return opaque_ && cutout_ && blended_ && shadow_texture_ && shadow_sampler_; }
+    bool valid() const {
+        const EyePipelines& e = eye_pipelines_[TileLights];
+        return e.opaque && e.cutout && e.blended && shadow_texture_ && shadow_sampler_;
+    }
     bool shadows() const { return shadow_opaque_ != nullptr; }
 
     // A model and where it stands.
@@ -416,12 +419,19 @@ private:
         gr::Vec3 sun;
         gr::Vec3 eye;         // where the eyes were at the last draw
     } shadow_frame_;
-    SDL_GPUGraphicsPipeline* opaque_ = nullptr;  // depth written, nothing discarded
-    SDL_GPUGraphicsPipeline* cutout_ = nullptr;  // depth written; alpha test by the uniforms
-    SDL_GPUGraphicsPipeline* blended_ = nullptr; // alpha blended, depth tested, not written
-    // With mark_moving: the same cutout and blended (PipelineTarget::keep_alpha).
-    SDL_GPUGraphicsPipeline* cutout_marked_ = nullptr;
-    SDL_GPUGraphicsPipeline* blended_marked_ = nullptr;
+    // The eyes' pipelines, by how a pass's pixels take the lights (forward.frag): each adding up its tile's; from the
+    // lights at low resolution alone (when the pass has them); none (a frame without lights).
+    enum EyeLights { TileLights, LowLights, NoLights, kEyeLights };
+    struct EyePipelines {
+        SDL_GPUGraphicsPipeline* opaque = nullptr;  // depth written, nothing discarded
+        SDL_GPUGraphicsPipeline* cutout = nullptr;  // depth written; alpha test by the uniforms
+        SDL_GPUGraphicsPipeline* blended = nullptr; // alpha blended, depth tested, not written
+        // With mark_moving: the same cutout and blended (PipelineTarget::keep_alpha).
+        SDL_GPUGraphicsPipeline* cutout_marked = nullptr;
+        SDL_GPUGraphicsPipeline* blended_marked = nullptr;
+    } eye_pipelines_[kEyeLights];
+    // Whether the eyes' pass for these views takes the lights at low resolution (push_shadow_uniforms's low_take.x).
+    bool low_lights_for(const Views& views) const;
     bool mark_moving_ = false, jitter_moving_ = false;
     float texture_bias_ = 0;
     Views still_; // the moving items' views, with mark_moving_

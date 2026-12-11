@@ -14,6 +14,11 @@
 // threshold are discarded; opaque meshes are drawn without it, so the GPU can reject hidden pixels before shading them.
 // A mirror shows its picture (render/forward.h draw_mirror) in place of the texture, with no light of its own. Colours and lighting are worked in half
 // precision (mediump: twice as fast on mobile GPUs); positions, texture coordinates and the shadow maps' in full.
+// The lights (add_lights) in three forms, the renderer choosing one a pass (render/forward.h EyeLights): each pixel
+// adding up its tile's (as built, and the mirrors' and the reflection map's); LIGHTS_LOW: taken from the lights at low
+// resolution alone; NO_LIGHTS: none (a frame without lights). The two others leave out the code they do not run: the
+// shader the smaller, the more of it the GPU keeps running at once (on the Quest 3, 6 ms of the eyes' 22 at 1.25 for
+// the lights at low resolution, as it waits on its pictures).
 
 layout(location = 0) in mediump vec3 v_normal;
 layout(location = 1) in vec2 v_uv;
@@ -194,13 +199,16 @@ float low_slack = 0.0;
 // it); each pixel lighting its own normal by their one direction as far as they agree on it, by half the rest (light
 // from all round). Kept to a few dozen operations a pixel: the eyes' shading is bound by them on the Quest. A pixel
 // with none within a quarter of its depth (a thing over a far farther one, or one their pass leaves out: under about
-// two of their texels) adds up its tile's itself, its 2 x 2 pixels sharing them as below.
+// two of their texels) adds up its tile's itself, its 2 x 2 pixels sharing them as below; under LIGHTS_LOW, which has
+// no tile's lights, it takes the nearest in depth too (a pole thinner than their texels; the road far ahead, its
+// texels each over a long stretch of it), but none where it is behind them all (seen past what their pass drew).
 // Else shared over the 2 x 2 pixels shaded together (not in the cut-out shader, which discards before): each lights
 // itself by every fourth light of the tile, and the four add up what they found, so a pixel pays for a quarter of
 // them (the lights' detail is so blurred over 2 x 2 pixels). A quad over two tiles takes all of its tile's lights alike.
 const mediump float kLightBounce = 0.15;
 void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, mediump float open_sky, inout mediump vec3 diffuse,
                 inout mediump vec3 shines) {
+#ifndef NO_LIGHTS
     const bool covered = open_sky < 0.99;
     const mediump float edge = sqrt(1.0 - open_sky);
     const mediump vec3 bent = covered ? normalize(v_bent) : vec3(0.0, 1.0, 0.0);
@@ -217,8 +225,17 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
         const float least = min(min(apart.x, apart.y), min(apart.z, apart.w));
         const bool filtered = target.y > 0.5 || all(lessThanEqual(apart, vec4(low_slack)));
         own = !filtered && least > 0.25 * gl_FragCoord.z;
+#ifdef LIGHTS_LOW
+        const bool unlit = own && all(lessThan(vec4(gl_FragCoord.z), depths)); // (reversed depth: farther, less)
+        own = false;
+#endif
         if (!own) {
+#ifdef LIGHTS_LOW
+            if (unlit) lit = vec4(0.0), towards = vec4(0.0);
+            else if (!filtered) {
+#else
             if (!filtered) {
+#endif
                 const ivec2 c = ivec2(floor(at.xy * low.zw - 0.5));
                 const ivec2 o = apart.x == least ? ivec2(0, 1) : apart.y == least ? ivec2(1, 1) : apart.z == least ? ivec2(1, 0) : ivec2(0, 0);
                 const ivec3 t = ivec3(clamp(c + o, ivec2(0), ivec2(low.zw) - 1), v_view);
@@ -234,7 +251,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
             low_diffuse = lit.rgb * k;
             if (lit.a > 0.0 && facing > 0.0) low_shines = lit.rgb * (lit.a * per * pow(max(dot(n, normalize(l + v)), 0.0), exponent));
         }
-#ifdef CUTOUT
+#if defined(CUTOUT) || defined(LIGHTS_LOW)
         quad_own = own;
 #else
         quad_own = quad_sum(vec4(own ? 1.0 : 0.0, 0.0, 0.0, 0.0)).x > 0.5;
@@ -244,6 +261,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
             return;
         }
     }
+#ifndef LIGHTS_LOW
     const vec2 t = floor((p.xz - lights.xy) / lights.z);
     const bool inside = t.x >= 0.0 && t.y >= 0.0 && t.x < lights.w && t.y < lights.w;
     const uint side = uint(lights.w);
@@ -296,6 +314,8 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
 #endif
     if (own) diffuse += lit.rgb, shines += shine.rgb;
     else diffuse += low_diffuse, shines += low_shines;
+#endif // LIGHTS_LOW
+#endif // NO_LIGHTS
 }
 
 void main() {

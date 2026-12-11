@@ -15,6 +15,8 @@ OUT = HERE / "generated"
 # (name, source, preprocessor definitions)
 SHADERS = [("forward_vert", "forward.vert", []), ("forward_vert_multiview", "forward.vert", ["MULTIVIEW"]),
            ("forward_frag", "forward.frag", []), ("forward_frag_cutout", "forward.frag", ["CUTOUT"]),
+           ("forward_frag_low", "forward.frag", ["LIGHTS_LOW"]), ("forward_frag_cutout_low", "forward.frag", ["CUTOUT", "LIGHTS_LOW"]),
+           ("forward_frag_unlit", "forward.frag", ["NO_LIGHTS"]), ("forward_frag_cutout_unlit", "forward.frag", ["CUTOUT", "NO_LIGHTS"]),
            ("shadow_vert", "shadow.vert", []), ("shadow_frag", "shadow.frag", []),
            ("shadow_frag_cutout", "shadow.frag", ["CUTOUT"]),
            ("motion_vert", "motion.vert", []), ("motion_vert_multiview", "motion.vert", ["MULTIVIEW"]), ("motion_frag", "motion.frag", []),

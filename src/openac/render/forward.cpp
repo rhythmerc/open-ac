@@ -6,6 +6,10 @@
 #include "openac/render/lights.h"
 #include "openac/render/shaders/generated/forward_frag.h"
 #include "openac/render/shaders/generated/forward_frag_cutout.h"
+#include "openac/render/shaders/generated/forward_frag_cutout_low.h"
+#include "openac/render/shaders/generated/forward_frag_cutout_unlit.h"
+#include "openac/render/shaders/generated/forward_frag_low.h"
+#include "openac/render/shaders/generated/forward_frag_unlit.h"
 #include "openac/render/shaders/generated/forward_vert.h"
 #include "openac/render/shaders/generated/forward_vert_multiview.h"
 #include "openac/render/shaders/generated/light_low_frag.h"
@@ -201,11 +205,18 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
                            : vs1;
     SDL_GPUShader* fs = ctx.create_shader(spirv(shaders::forward_frag_spv, sizeof(shaders::forward_frag_spv)), false, 12, 3, 2);
     SDL_GPUShader* fs_cut = ctx.create_shader(spirv(shaders::forward_frag_cutout_spv, sizeof(shaders::forward_frag_cutout_spv)), false, 12, 3, 2);
+    // The eyes' other forms of it (EyeLights): from the lights at low resolution alone, and without lights.
+    SDL_GPUShader* fs_low = ctx.create_shader(spirv(shaders::forward_frag_low_spv, sizeof(shaders::forward_frag_low_spv)), false, 12, 3, 2);
+    SDL_GPUShader* fs_cut_low =
+        ctx.create_shader(spirv(shaders::forward_frag_cutout_low_spv, sizeof(shaders::forward_frag_cutout_low_spv)), false, 12, 3, 2);
+    SDL_GPUShader* fs_unlit = ctx.create_shader(spirv(shaders::forward_frag_unlit_spv, sizeof(shaders::forward_frag_unlit_spv)), false, 12, 3, 2);
+    SDL_GPUShader* fs_cut_unlit =
+        ctx.create_shader(spirv(shaders::forward_frag_cutout_unlit_spv, sizeof(shaders::forward_frag_cutout_unlit_spv)), false, 12, 3, 2);
     auto release = [&] {
-        for (SDL_GPUShader* sh : {vs1, mv ? vs : nullptr, fs, fs_cut})
+        for (SDL_GPUShader* sh : {vs1, mv ? vs : nullptr, fs, fs_cut, fs_low, fs_cut_low, fs_unlit, fs_cut_unlit})
             if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
     };
-    if (!vs1 || !vs || !fs || !fs_cut) {
+    if (!vs1 || !vs || !fs || !fs_cut || !fs_low || !fs_cut_low || !fs_unlit || !fs_cut_unlit) {
         release();
         return;
     }
@@ -217,13 +228,18 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     }
 #endif
     const PipelineTarget pt{target.color, target.depth, target.samples, target.views, target.density_map, false};
-    opaque_ = mesh_pipeline(vs, fs, Opaque, pt);
-    cutout_ = mesh_pipeline(vs, fs_cut, Cutout, pt);
-    blended_ = mesh_pipeline(vs, fs_cut, Blended, pt);
     PipelineTarget marked = pt;
     marked.keep_alpha = true;
-    cutout_marked_ = mesh_pipeline(vs, fs_cut, Cutout, marked);
-    blended_marked_ = mesh_pipeline(vs, fs_cut, Blended, marked);
+    const std::pair<SDL_GPUShader*, SDL_GPUShader*> forms[kEyeLights] = {{fs, fs_cut}, {fs_low, fs_cut_low}, {fs_unlit, fs_cut_unlit}};
+    for (int e = 0; e < kEyeLights; ++e) {
+        EyePipelines& p = eye_pipelines_[e];
+        const auto [opaque, cut] = forms[e];
+        p.opaque = mesh_pipeline(vs, opaque, Opaque, pt);
+        p.cutout = mesh_pipeline(vs, cut, Cutout, pt);
+        p.blended = mesh_pipeline(vs, cut, Blended, pt);
+        p.cutout_marked = mesh_pipeline(vs, cut, Cutout, marked);
+        p.blended_marked = mesh_pipeline(vs, cut, Blended, marked);
+    }
     sky_ = sky_pipeline(pt);
     create_reflection_resources(vs1, fs, fs_cut);
     create_mirror_resources(vs1, mv ? vs : nullptr, fs, fs_cut);
@@ -735,7 +751,10 @@ void ForwardRenderer::upload_lights(SDL_GPUCommandBuffer* cmd, const Lighting& l
 
 ForwardRenderer::~ForwardRenderer() {
     SDL_GPUDevice* d = ctx_.device();
-    for (SDL_GPUGraphicsPipeline* p : {opaque_, cutout_, blended_, cutout_marked_, blended_marked_, sky_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
+    for (const EyePipelines& e : eye_pipelines_)
+        for (SDL_GPUGraphicsPipeline* p : {e.opaque, e.cutout, e.blended, e.cutout_marked, e.blended_marked})
+            if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
+    for (SDL_GPUGraphicsPipeline* p : {sky_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
                                        reflection_pipeline_[0], reflection_pipeline_[1], reflection_pipeline_[2], cloud_pipeline_,
                                        mirror_temporal_[0], mirror_temporal_[1], edge_pipeline_[0], edge_pipeline_[1], low_pipeline_})
         if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
@@ -1170,11 +1189,15 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
         {shadow_texture_, shadow_sampler_},
         {reflection_ready() ? reflection_texture_ : reflection_blank_, reflection_levels_},
         {mirror_blank_, reflection_sampler_}};
+    // The shader leaving out the lights' code the pass does not run (forward.frag), where it was made.
+    const EyePipelines* eyes = &eye_pipelines_[TileLights];
+    const EyePipelines& chosen = eye_pipelines_[lights_grid_[3] <= 0 ? NoLights : low_lights_for(views) ? LowLights : TileLights];
+    if (chosen.opaque && chosen.cutout && chosen.blended) eyes = &chosen;
     for (Kind kind : {Opaque, Cutout, Blended}) {
         if (kind == Blended) draw_sky(cmd, pass, views, light, sky_, Eyes); // (its uniforms are slot 0's: each mesh pushes its own)
-        const bool marked = mark_moving_ && cutout_marked_ && blended_marked_;
-        SDL_BindGPUGraphicsPipeline(pass, kind == Opaque ? opaque_ : kind == Cutout ? (marked ? cutout_marked_ : cutout_)
-                                                                                    : (marked ? blended_marked_ : blended_));
+        const bool marked = mark_moving_ && eyes->cutout_marked && eyes->blended_marked;
+        SDL_BindGPUGraphicsPipeline(pass, kind == Opaque ? eyes->opaque : kind == Cutout ? (marked ? eyes->cutout_marked : eyes->cutout)
+                                                                                         : (marked ? eyes->blended_marked : eyes->blended));
         SDL_BindGPUFragmentSamplers(pass, 6, bound_maps, 3);
         bind_lights_low(pass, true);
         SDL_BindGPUFragmentStorageBuffers(pass, 0, light_buffers_, 2);
@@ -1192,12 +1215,16 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
     }
 }
 
+bool ForwardRenderer::low_lights_for(const Views& views) const {
+    return lights_low_on_ && low_layers_ == std::max(views.count, 1) && low_drawn_w_ > 0 && low_drawn_h_ > 0;
+}
+
 void ForwardRenderer::push_shadow_uniforms(SDL_GPUCommandBuffer* cmd, const Views& views, bool none, bool eyes, int most_lights) {
     ShadowUniforms su{};
     su.low_take[1] = float(std::max(most_lights, 0)); // (with low_take[0] 0; replaced below where it is 1)
     // The lights at low resolution: in the eyes' pass, when drawn for as many views as it has.
     su.low_take[3] = moon_shadows_ ? 1.0f : 0.0f;
-    if (eyes && lights_low_on_ && low_layers_ == std::max(views.count, 1) && low_drawn_w_ > 0 && low_drawn_h_ > 0) {
+    if (eyes && low_lights_for(views)) {
         su.low[0] = 1.0f / float(low_drawn_w_), su.low[1] = 1.0f / float(low_drawn_h_), su.low[2] = float(low_w_), su.low[3] = float(low_h_);
         su.low_take[0] = 1, su.low_take[1] = 1.5f * std::max(float(low_drawn_w_) / float(low_w_), float(low_drawn_h_) / float(low_h_));
     }

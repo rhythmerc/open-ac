@@ -166,10 +166,17 @@ the mesh is blended (glass, which takes what is behind it), they are filtered. (
 texture of its own, one half float a texel, already decoded; the eyes read it in one gather alongside the filtered
 lights rather than before them, the GPU's wait on it then shared: 0.4 ms on the Quest 3.) Otherwise the pixel takes the one
 nearest in depth. Each pixel lights its own normal by their one direction as far as the lights agree on it, and by
-half the rest (light from all round). A pixel with no texel within a quarter of its depth adds up its tile's lights
-itself, shared over its 2 x 2 pixels as above: a pole or a fence thinner than the pass's texels against the sky,
-far scenery the pass leaves out. That is about 1% of the pixels. The mirrors, the reflection map and a view
-without the pass still add up their tiles' lights; in the headset a mirror's pixel takes at most the first 4 of its
+half the rest (light from all round). A pixel with no texel within a quarter of its depth (a pole or a fence
+thinner than the pass's texels against the sky, the road far ahead where each texel spans a long stretch of it,
+about 1% of the pixels) takes the nearest in depth too, or none where it is behind all four (seen past what the
+pass drew). The eyes' shader then has no code to add up a tile's lights at all, and that is what made the lights
+cost: a shader is given the registers its longest path needs, so the GPU keeps fewer pixels running at once to hide
+its waits on pictures, even where that path never runs. On the Quest 3 at eyes 1.25 by night at SRP's Tatsumi
+parking area, the frame on the GPU 35.3 -> 28.6 ms (the eyes 22.0 -> 16.2); against each such pixel adding up its
+tile's, 0.9% of the pixels differ by more than 8 of 255, in the band of road far ahead (desktop VR, the same place).
+A frame without lights (no lamps, the switches off, the day) draws with a third form that has no lights' code: by
+night with the lights off the frame 26.15 -> 22.7 ms (the eyes 16.1 -> 12.7); the picture the same. The mirrors, the
+reflection map and a view without the pass still add up their tiles' lights; in the headset a mirror's pixel takes at most the first 4 of its
 tile's (the brightest; `--mirror-lights`, 0: all), which on the Quest 3 cut its shading by a tenth.
 
 Against each pixel adding up its own: 2.0 of 255 on average at SRP's Tatsumi parking area by night (desktop VR,
