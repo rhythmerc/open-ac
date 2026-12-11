@@ -177,6 +177,7 @@ public:
     // The cars' lights on (lights.ini's [LIGHT_n], and its brake lamps' OFF_COLOR): the sun low or down.
     bool lights_on() const { return lights_on_; }
     const light::Look& look() const { return look_; }
+    double lights_ms() const { return lights_ms_; } // look_from()'s listing of the lights (the track's, the cars')
     void set_look(const light::Look& look);
     bool has_csp_config() const { return csp_ != nullptr; }
     const render::Clouds& clouds() const { return clouds_; } // the weather's (none without one)
@@ -258,6 +259,7 @@ private:
     ac::SunPath sun_path_;
     double hours_ = 10, time_speed_ = 0;
     bool lights_on_ = false;
+    double lights_ms_ = 0;
     light::Look look_;
     double csp_clock_ = 0;
     std::vector<render::Light> lights_; // this frame's, besides the sun (look_from)

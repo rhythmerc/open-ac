@@ -34,6 +34,7 @@
 #include <cstring>
 #include <functional>
 #include <cmath>
+#include <cstdlib>
 
 namespace openac::render {
 
@@ -662,9 +663,25 @@ SDL_GPUBuffer* ForwardRenderer::light_buffer(Uint32 bytes) {
 
 void ForwardRenderer::upload_lights(SDL_GPUCommandBuffer* cmd, const Lighting& light, const Views& views) {
     std::fill(std::begin(lights_grid_), std::end(lights_grid_), 0.0f);
+    light_stats_ = {};
     if (!light.lights || light.lights->empty() || views.count < 1) return;
     const gr::Vec3 eyes = views.count > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
+    const Uint64 t0 = SDL_GetTicksNS();
     const LightGrid g = build_light_grid(*light.lights, eyes);
+    {
+        LightStats& s = light_stats_;
+        s.build_ms = double(SDL_GetTicksNS() - t0) * 1e-6, s.listed = int(light.lights->size()), s.in_grid = g.count;
+        constexpr int N = LightGrid::kSide;
+        const int ex = int(std::floor((eyes.x - g.origin_x) / LightGrid::kTile)), ez = int(std::floor((eyes.z - g.origin_z) / LightGrid::kTile));
+        int near = 0, near_tiles = 0;
+        for (int z = 0; z < N; ++z)
+            for (int x = 0; x < N; ++x) {
+                const int n = int(g.tiles[size_t(z) * N + size_t(x)] >> 24);
+                s.most = std::max(s.most, n), s.full += n >= LightGrid::kPerTile;
+                if (std::abs(x - ex) <= 2 && std::abs(z - ez) <= 2) near += n, ++near_tiles;
+            }
+        s.near_mean = near_tiles ? float(near) / float(near_tiles) : 0.0f;
+    }
     if (g.count == 0) return;
     SDL_GPUDevice* d = ctx_.device();
     const Uint32 sizes[2] = {Uint32(g.data.size() * sizeof(float)), Uint32(g.tiles.size() * sizeof(uint32_t))};

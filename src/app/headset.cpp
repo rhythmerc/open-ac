@@ -179,6 +179,9 @@ struct HeadsetScene {
     virtual bool cut() { return false; }
     // RmlUi's time on the panel since the last call (its Update and Render, CPU), for the log: "" when none.
     virtual std::string ui_timing() { return ""; }
+    // For the lights' log line: the listing of the lights this frame (CPU, ms), and the look's switches.
+    virtual double lights_ms() const { return 0; }
+    virtual std::string look() const { return ""; }
     virtual void configure(gt3r::xr::Settings&) const {}
     // The panel over the eyes (the 2D renderer's target is the canvas, cleared; `frame` the frame's times, as last
     // measured; `dt` seconds since the last frame); false leaves it clear.
@@ -279,6 +282,11 @@ struct DriveScene : HeadsetScene {
     int resets_seen = 0;
     double ui_sum = 0, ui_max = 0;
     int ui_frames = 0;
+    double lights_ms() const override { return drive->lights_ms(); }
+    std::string look() const override {
+        const light::Look& l = drive->look();
+        return std::string(l.name()) + (l.linear ? " linear" : "") + (l.csp_configs ? " csp" : "") + (l.headlamps ? " headlamps" : "");
+    }
     std::string ui_timing() override {
         if (!ui_frames) return "";
         char line[96];
@@ -820,6 +828,9 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             int loads = 0;
             std::vector<float> gpu_times; // the frames' own, ms
             std::array<std::vector<float>, 6> parts; // --gpu-parts: each part's, ms (kParts)
+            // The lights (ForwardRenderer::light_stats), summed over the frames drawn but `most` and `full`.
+            double listed = 0, in_grid = 0, near_mean = 0, grid_ms = 0, list_ms = 0;
+            int most = 0, full = 0;
             int frames = 0, late = 0, drawn = 0;
         } win;
         static constexpr const char* kParts[] = {"shadows", "reflection", "mirrors", "eyes", "motion", "antialiasing"};
@@ -985,6 +996,12 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 render::ForwardRenderer::Stats stats;
                 if (gr::Vec3 lo, hi; scene.take_world_change(lo, hi)) fr.world_changed(lo, hi);
                 fr.upload_lights(cmd, lighting, both);
+                {
+                    const render::ForwardRenderer::LightStats& ls = fr.light_stats();
+                    win.listed += ls.listed, win.in_grid += ls.in_grid, win.near_mean += ls.near_mean, win.grid_ms += ls.build_ms;
+                    win.most = std::max(win.most, ls.most), win.full = std::max(win.full, ls.full);
+                    win.list_ms += scene.lights_ms();
+                }
                 fr.draw_shadows(cmd, scene.items(), both, lighting, &stats); // once for both eyes, whichever way they are drawn
                 next_part(1);
                 fr.draw_reflection(cmd, scene.items(), both, lighting, &stats);
@@ -1166,6 +1183,12 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     }
                     SDL_Log("headset: GPU parts, median (a tenth over) ms: %s; %.1f in all, eyes at %.2f%s", each.c_str(), sum, win.size / n,
                             gpu_clock().c_str());
+                }
+                if (win.listed > 0) {
+                    const std::string look = scene.look();
+                    SDL_Log("headset: lights %.0f listed, %.0f in the grid; %.1f a tile about the eyes, most %d in a tile, %d tiles full; "
+                            "%.2f ms to list, %.2f ms to grid; look %s",
+                            win.listed / d, win.in_grid / d, win.near_mean / d, win.most, win.full, win.list_ms / d, win.grid_ms / d, look.c_str());
                 }
                 const std::string ui = scene.ui_timing();
                 SDL_Log("headset: panel %.3f ms a frame (most %.3f)%s%s", win.hud / n, win.hud_most, ui.empty() ? "" : "; ",

@@ -221,6 +221,15 @@ public:
     // `light.lights` around the views' eyes, for this frame's draws: once a frame, outside any pass, before them (none
     // drawn until it is called).
     void upload_lights(SDL_GPUCommandBuffer* cmd, const Lighting& light, const Views& views);
+    // The last upload_lights's grid, for the timings' logs: what a pixel weighs is its tile's lights.
+    struct LightStats {
+        int listed = 0, in_grid = 0; // the lights given; those reaching the grid
+        float near_mean = 0;         // lights per tile over the 5 x 5 tiles about the eyes (80 m across)
+        int most = 0;                // the most in a tile (LightGrid::kPerTile at most)
+        int full = 0;                // tiles holding kPerTile (some lights left out)
+        double build_ms = 0;         // the grid's build on the CPU
+    };
+    const LightStats& light_stats() const { return light_stats_; }
     // The reflection map: the items that do not move (the track) and the sky, as seen from the middle of the moving
     // items' boxes (the car; else the eyes' middle), into a cube, ReflectionOptions::faces of its six faces a frame
     // (all six the first time), drawn as draw() draws them without reflections, then its smaller levels made; meshes covering under about two of its texels, blended
@@ -409,6 +418,7 @@ private:
     SDL_GPUTransferBuffer* light_upload_ = nullptr;
     Uint32 light_upload_size_ = 0;
     float lights_grid_[4] = {};
+    LightStats light_stats_;
     SDL_GPUBuffer* light_buffer(Uint32 bytes);
     float output_power(const Lighting& light, Into into) const; // what the lit colour is raised to as it is written
     void draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light,
