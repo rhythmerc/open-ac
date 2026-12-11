@@ -812,6 +812,8 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
         render::GpuTimer gpu_timer;
         double last_cpu_ms = 0;
         gr::Mat4 last_seated = scene.world_from_seated();
+        gr::Mat4 held_seat = last_seated; // (--still-world)
+        int asked_left = 0;              // frames still to write for a `shot-now`
         if (!fr.valid() || !scene.upload(*gpu) || !depth || (msaa && !color_ms)) {
             std::fprintf(stderr, "the renderer cannot start: %s\n", SDL_GetError());
             scene.release();
@@ -937,7 +939,17 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             win.size += scene.dynamic_size;
             last_frame = began;
             session->update_input(interval, scene.pointing());
-            const bool shooting = !opt.shot.empty() && drawn >= opt.shot_frame && drawn < opt.shot_frame + std::max(opt.shot_count, 1);
+            // A picture asked for while driving (for checks on the headset, whose own captures are compressed): a file
+            // `shot-now` put in the user's folder (adb shell touch), looked for twice a second; both eyes of the next
+            // four frames drawn written beside it as shot-<frame>.png, lossless (the head's small motions between them
+            // to be seen), and the file taken away.
+            if (opt.shot.empty() && asked_left == 0 && drawn % 36 == 0) {
+                const std::string ask = openac::user_data_folder() + "/shot-now";
+                if (SDL_GetPathInfo(ask.c_str(), nullptr) && SDL_RemovePath(ask.c_str())) asked_left = 4;
+            }
+            const bool asked = asked_left > 0;
+            if (asked) --asked_left;
+            const bool shooting = asked || (!opt.shot.empty() && drawn >= opt.shot_frame && drawn < opt.shot_frame + std::max(opt.shot_count, 1));
             // The scene moves on by the time between this frame's predicted display and the last one's: real time,
             // whatever frames are missed. A run that takes a picture moves on by the display's interval a frame.
             const gt3r::s64 shown = session->display_time();
@@ -971,7 +983,9 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             SDL_GPUTexture* target = nullptr;
             if (session->eyes_valid()) target = shooting ? shot_target : session->eye_array();
             if (target) {
-                const gr::Mat4 world_from_seated = scene.world_from_seated();
+                // --still-world (for checks): the seat held from that frame on, so that only the head moves.
+                if (opt.still_world <= 0 || drawn <= opt.still_world) held_seat = scene.world_from_seated();
+                const gr::Mat4 world_from_seated = held_seat;
                 render::Views both;
                 render::Lighting lighting = scene.lighting();
                 lighting.fog_round = true;
@@ -979,11 +993,12 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     gt3r::xr::Eye eye = session->eye(i);
                     // --still-head (for checks): the eyes held straight ahead at the head's centre, 64 mm apart (a
                     // simulated headset wobbles); with --head-turn, turned to the left that many degrees each frame
-                    // drawn, with --head-move carried ahead so many metres (the same frames in each run).
+                    // drawn, with --head-move carried ahead so many metres, with --head-rise raised so many (the same frames in each
+                    // run).
                     if (opt.still_head) {
                         const float turn = opt.head_turn * float(drawn) * 3.14159265f / 180.0f, x = i == 0 ? -0.032f : 0.032f;
                         const float ahead = opt.head_move * float(drawn);
-                        eye.pose = gt3r::xr::Pose{{x * std::cos(turn), 0.0f, -x * std::sin(turn) - ahead}, std::cos(turn / 2), 0.0f, std::sin(turn / 2), 0.0f};
+                        eye.pose = gt3r::xr::Pose{{x * std::cos(turn), opt.head_rise * float(drawn), -x * std::sin(turn) - ahead}, std::cos(turn / 2), 0.0f, std::sin(turn / 2), 0.0f};
                     }
                     const gr::Mat4 eye_world = world_from_seated * eye.pose.matrix();
                     both.view_proj[i] = eye.projection(scene.near_plane(), render::kFarPlane) * gr::inverse(eye_world);
@@ -1164,16 +1179,17 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 draws = stats.draws, reflection_draws = stats.reflection_draws;
                 win.triangles += double(stats.triangles), win.shadow_triangles += double(stats.shadow_triangles), ++win.drawn;
                 if (shooting) {
-                    std::string path = opt.shot;
-                    if (opt.shot_count > 1) {
+                    std::string path = asked ? openac::user_data_folder() + "/shot-" + std::to_string(drawn) + ".png" : opt.shot;
+                    if (!asked && opt.shot_count > 1) {
                         const size_t dot = path.rfind('.');
                         path = path.substr(0, dot) + "_" + std::to_string(drawn) + (dot == std::string::npos ? "" : path.substr(dot));
                     }
                     if (!write_eyes(device, shot_target, format, part.shown_w, part.shown_h, path)) {
                         std::fprintf(stderr, "the picture cannot be written to %s\n", path.c_str());
-                        status = 1;
+                        if (!asked) status = 1;
                     } else {
                         std::printf("both eyes written to %s\n", path.c_str());
+                        if (asked) SDL_Log("headset: both eyes written to %s", path.c_str());
                     }
                 }
                 if (++drawn == 1) tell_launcher("ready");
@@ -1220,6 +1236,13 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                             "%.2f ms to list, %.2f ms to grid; look %s; at most %d a tile%s",
                             win.listed / d, win.in_grid / d, win.near_mean / d, win.most, win.full, win.list_ms / d, win.grid_ms / d, look.c_str(),
                             scene.lights_per_tile(), scene.lights_low() ? ", at low resolution" : "");
+                }
+                {
+                    // Where the seat is (for finding a place again: --place x,y,z,degrees puts the car there, so heading).
+                    const gr::Mat4 at = scene.world_from_seated();
+                    const float degrees = std::atan2(-at.m[8], -at.m[10]) * 180.0f / 3.14159265f;
+                    SDL_Log("headset: the seat at %.1f,%.1f,%.1f heading %.0f degrees", double(at.m[12]), double(at.m[13]), double(at.m[14]),
+                            double(degrees));
                 }
                 const std::string ui = scene.ui_timing();
                 SDL_Log("headset: panel %.3f ms a frame (most %.3f)%s%s", win.hud / n, win.hud_most, ui.empty() ? "" : "; ",
