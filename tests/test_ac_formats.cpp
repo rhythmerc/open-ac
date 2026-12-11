@@ -4,6 +4,8 @@
 #include "test_framework.h"
 
 #include "openac/formats/ac/ac_text.h"
+#include "openac/formats/ac/ambient_shadows.h"
+#include "formats/png_writer.h"
 #include "openac/formats/ac/acd.h"
 #include "openac/formats/ac/car_lods.h"
 #include "openac/formats/ac/driver.h"
@@ -22,6 +24,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <cstddef>
 #include <cstring>
 #include <map>
@@ -866,4 +869,37 @@ TEST(ac_car_lights) {
     CHECK(glow.size() == 4 && glow[0][3] == 0 && glow[1][3] == 1 && glow[1][0] == 200 && glow[2][0] == 35 && glow[3][0] == 200);
     ac::lamp_glow({v2[0], v2[1], old[1]}, {{}, {0, 1}, {1}, {2, 0}}, false, false, glow);
     CHECK(glow[1][3] == 0 && glow[2][3] == 0 && glow[3][3] == 0);
+}
+
+TEST(ac_ambient_shadows) {
+    const auto near = [](float a, float b) { return std::fabs(a - b) < 1e-4f; };
+    // A car folder of our own: a body picture (red the shade) and one tyre's, and the body's size in the data.
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "openac-test-ambient-shadows";
+    std::filesystem::create_directories(dir);
+    std::vector<gt3r::u32> px(4 * 4, 0xff000000u);
+    px[5] = 0xff0000b4u; // red 180 inside
+    gt3r::write_host_file((dir / "body_shadow.png").string(), gt3r::encode_png(4, 4, px));
+    gt3r::write_host_file((dir / "tyre_2_shadow.png").string(), gt3r::encode_png(4, 4, px));
+    const std::map<std::string, std::string> data{{"ambient_shadows.ini", "[SETTINGS]\nWIDTH=0.9\nLENGTH=2.2\n"}};
+    std::vector<std::string> notes;
+    const ac::AmbientShadows s = ac::read_ambient_shadows(dir.string(), &data, notes);
+    std::filesystem::remove_all(dir);
+    CHECK(notes.empty() && s.model.meshes.size() == 2 && s.body == 0 && s.tyres[2] == 1 && s.tyres[0] == -1);
+    CHECK(near(s.width, 0.9f) && near(s.length, 2.2f));
+    CHECK(near(s.model.bounds_max[0], 0.9f) && near(s.model.bounds_min[2], -2.2f));
+    // Black, the red as alpha; blended.
+    CHECK(s.model.textures[0].rgba[5] == 0xb4000000u && s.model.textures[0].rgba[0] == 0);
+    CHECK(s.model.meshes[0].primitives[0].flags == gt3r::scene::kAlphaBlend);
+    // The picture's top at the car's front (+z), its left at -x.
+    const gt3r::scene::Vertex& v = s.model.meshes[0].vertices[1]; // (-x, +z)
+    CHECK(v.uv[0] == 0 && v.uv[1] == 0);
+
+    // The ground under four wheels: a plane rising 0.1 m a metre forward, 0.25 m under the model's y 0 at its middle.
+    std::array<gt3r::render::Vec3, 4> middles{{{0.7f, 0.3f, 1.2f}, {-0.7f, 0.3f, 1.2f}, {0.7f, 0.3f, -1.2f}, {-0.7f, 0.3f, -1.2f}}};
+    std::array<float, 4> below{};
+    for (size_t c = 0; c < 4; ++c) below[c] = middles[c].y - (-0.25f + 0.1f * middles[c].z);
+    const ac::GroundPlane g = ac::ground_under(middles, below);
+    CHECK(near(g.y0, -0.25f) && near(g.az, 0.1f) && near(g.ax, 0));
+    const gt3r::render::Vec3 p = ac::tyre_shadow_at(g, middles[0], 0).transform_point({0, 0, 0});
+    CHECK(near(p.x, 0.7f) && near(p.z, 1.2f) && near(p.y, -0.25f + 0.12f + ac::kShadowLift));
 }

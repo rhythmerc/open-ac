@@ -2,12 +2,14 @@
 
 #include "car_files.h"
 #include "other_cars.h"
+#include "car_shadows.h"
 
 #include "openac/sound/car_sound.h"
 
 #include "openac/base/game_folder.h"
 
 #include "openac/formats/ac/ac_text.h"
+#include "openac/formats/ac/ambient_shadows.h"
 #include "openac/formats/ac/car_lights.h"
 #include "openac/formats/ac/instruments.h"
 #include "openac/formats/ac/kn5.h"
@@ -106,6 +108,9 @@ struct Drive::Loaded {
     std::vector<std::vector<int>> lamps_of;  // a car's: per mesh of `model`, the lamps (gauges.lamps) that light it
     std::vector<std::array<float, 4>> glow;  // per mesh of `model`, their emission (Item::glow)
     std::vector<light::CspTrack::Lamp> lamps; // a track model's: the CSP config's lights of its meshes
+    // A car's ambient shadows (the body's, then the tyres'), an item each, each item showing its own mesh.
+    CarShadows shadows;
+    size_t shadow_item = 0;
 };
 
 namespace {
@@ -770,6 +775,9 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     }
     if (car_job) d->car_ = car_job->get();
     if (d->car_) {
+        std::vector<std::string> notes;
+        d->car_->shadows.pictures = ac::read_ambient_shadows(opt.car, car_data ? &*car_data : nullptr, notes);
+        for (const std::string& n : notes) std::printf("note: ambient shadows: %s\n", n.c_str());
         // The sky the car's body, cabin and parts (at rest) see past the car itself.
         const Uint64 t0 = SDL_GetTicksNS();
         std::vector<gt3r::scene::Model*> parts{&d->car_->model};
@@ -1098,6 +1106,10 @@ bool Drive::upload(gr::GpuContext& gpu) {
             if (p.kind == CarPart::Readout) items_.back().shown = &p.shown;
             if (p.kind == CarPart::MirrorCabin) items_.back().mirrors_only = true;
         }
+        // The ambient shadows: an item per picture, laid on the ground by place_parts().
+        car_->shadow_item = items_.size();
+        ok = car_->shadows.upload(gpu) && ok;
+        car_->shadows.add_items(items_, car_at_, true);
         place_parts();
     }
     if (others_) ok = others_->upload(gpu, items_) && ok;
@@ -1157,6 +1169,7 @@ void Drive::release_gpu() {
     gpu_ = nullptr;
     items_.clear();
     if (others_) others_->release_gpu();
+    if (car_) car_->shadows.release_gpu();
     gpu_models_.clear();
 }
 
@@ -1363,7 +1376,7 @@ void Drive::step_race(double seconds) {
 
 void Drive::place_field() {
     for (size_t i = 0; i < field_cars_.size(); ++i)
-        others_->move(field_cars_[i], field_->car(i), field_->driver(i).controls().brake > kBrakeLit, lights_on_, items_);
+        others_->move(field_cars_[i], field_->car(i), field_->driver(i).controls().brake > kBrakeLit, lights_on_, road(), items_);
 }
 
 Drive::FieldTimes Drive::take_field_times() {
@@ -1466,6 +1479,7 @@ void Drive::place_parts() {
         item.spin = gr::translate(p.pivot) * gr::rotate_x(spins ? float(w.turn) : 0.0f) * gr::translate(-p.pivot);
         at = car_at_ * gr::translate(hub) * gr::rotate_y(float(w.steer)) * gr::translate(-p.pivot) * item.spin;
     }
+    car_->shadows.place(items_, car_->shadow_item, car_at_, sim_.get(), road());
 }
 
 gr::Vec3 Drive::car_position() const { return car_at_.transform_point({0, 0, 0}); }

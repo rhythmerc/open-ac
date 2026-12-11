@@ -15,6 +15,7 @@ Code: `src/openac/formats/ac/` (`acd.*`: the data pack; `kn5.*`: models; `kn5_mo
 | `skins/<skin>/` | a skin: pictures that replace the model's of the same name, `ui_skin.json`, `preview.jpg`, `livery.png` | ✅ |
 | `ui/ui_car.json` | the menus' texts: name, brand, year, class, the claimed figures | ✅ |
 | `extension/ext_config.ini` | a graphics extension's settings (`CarPaintMaterial`) | the paint's name |
+| `body_shadow.png`, `tyre_0_shadow.png` .. `tyre_3_shadow.png` | its ambient shadows (below) | ✅ |
 | `sfx/*.bank`, `animations/`, `driver_base_pos.knh` | sounds (docs/formats/fmod_bank.md), animations, the driver's pose | no |
 
 ## The data pack (`data.acd`)
@@ -429,6 +430,24 @@ open-ac lights the brake lamps while the pedal is past 2% (`Drive::kBrakeLit`, n
 while it brakes past the same; the lights are on while the sun is below 3 degrees (`docs/LIGHTING.md`). A lamp's meshes
 in another car's lower levels, whose meshes of one material are joined into one, are joined only with the others that
 the same lamps light.
+
+## Ambient shadows (`body_shadow.png`, `tyre_n_shadow.png`)
+
+The shade a car casts on the ground whatever the light, drawn under it by day and night alike. Gray pictures (the
+install's: 512 x 512 for the body, 64 x 64 for a tyre, full alpha): their red is the shade's strength, 0 at the edges
+and at most 180 under the Miata.
+
+- The body's is a quad flat under the car, `WIDTH` by `LENGTH` metres each way from its middle (`data/ambient_shadows.ini`,
+  `[SETTINGS]`; 1 when not given; the Miata 1.0 by 2.8). The picture's left is at the car's -x, its top at its +z (its
+  front).
+- `tyre_0` .. `tyre_3` (LF, RF, LR, RR): each a quad 0.3 m each way from its wheel's middle, turned with its steering.
+
+Those places are Content Manager's showroom's (`Kn5RenderableCar.AmbientShadows.cs`, `Kn5RenderableCar.Wheels.cs`,
+`AmbientShadow.cs`, `Data/CarData.cs`), whose baked pictures AC draws as its own; its shader draws them black with the
+red as alpha. Not yet measured in AC: their strength (CM's is a setting), whether AC weakens them where the sun's shadow
+already falls (CM's Kunos-like shader does: by the shadow times the sun's brightness), and their height over the
+ground. ❓ open-ac lays them on the track's ground under the wheels (a plane through the ground straight down from each
+wheel's middle), 2 cm over it, at full strength.
 
 ## Tracks
 

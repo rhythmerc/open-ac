@@ -505,7 +505,8 @@ picture is today's. `tools/baseline.py capture` renders nine fixed views (Magion
 Project; seat, chase and flown cameras; fog to evening; display and linear lighting; a car braking) into `~/.cache/open-ac-baseline`,
 and `tools/baseline.py check` renders them again and fails when a pixel moved more than 2 levels. A shot's frames are
 each 1/60 s (its physics and its chase camera alike), so the same build gives the same pictures; they are made from the
-player's content and never committed.
+player's content and never committed. A change that brings the floor itself closer to AC is captured again on purpose,
+its changed views looked at first (2026-12-10: the cars' ambient shadows, docs/formats/assetto_corsa.md).
 
 ## Steering feel
 

@@ -976,10 +976,12 @@ void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<
     // caster's shadow falls at its own place in the map however far it falls; only the depths reach on to the ground).
     // Their points: each model's box's corners (or its meshes' spheres' extremes where it has none). The square's
     // half-size comes from their radius about their middle across the ground and their half-height, each rounded up to
-    // 5 cm, so the map's texel holds still as they turn and ride; its middle on whole texels from frame to frame.
+    // 5 cm, so the map's texel holds still as they turn and ride; its middle on whole texels from frame to frame. Items
+    // that cast nothing (a car's ambient shadows) are not among them.
     std::vector<gr::Vec3> points;
     for (const Item& item : items) {
-        if (!item.moves || item.hidden || item.mirrors_only || !item.model || !item.model->valid()) continue;
+        if (!item.moves || item.hidden || item.mirrors_only || item.casts == Item::Casts::Never || !item.model || !item.model->valid())
+            continue;
         const gr::Vec3 lo = item.box_lo, hi = item.box_hi;
         if (lo.x <= hi.x && lo.y <= hi.y && lo.z <= hi.z) {
             for (int k = 0; k < 8; ++k)
@@ -1185,12 +1187,13 @@ void ForwardRenderer::push_shadow_uniforms(SDL_GPUCommandBuffer* cmd, const View
 void ForwardRenderer::draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views,
                                       const Lighting& light, Stats* stats) {
     if (!reflection_texture_) return;
-    // From the middle of the moving items' boxes (else the eyes'), taken again as each round of the six faces begins.
+    // From the middle of the moving items' boxes (else the eyes'), taken again as each round of the six faces begins;
+    // not those that cast nothing (a car's ambient shadows, on the ground).
     if (reflection_next_ == 0) {
         gr::Vec3 sum{0, 0, 0};
         int n = 0;
         for (const Item& item : items) {
-            if (!item.moves || item.hidden || !item.model || !item.model->valid()) continue;
+            if (!item.moves || item.hidden || item.casts == Item::Casts::Never || !item.model || !item.model->valid()) continue;
             const gr::Vec3 lo = item.box_lo, hi = item.box_hi;
             sum = sum + item.placement.transform_point(lo.x <= hi.x ? (lo + hi) * 0.5f : gr::Vec3{0, 0, 0}), ++n;
         }

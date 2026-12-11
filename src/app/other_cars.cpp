@@ -1,4 +1,5 @@
 #include "other_cars.h"
+#include "car_shadows.h"
 
 #include "car_files.h"
 
@@ -45,6 +46,7 @@ struct OtherCars::Model {
     float lowest = 0;                         // the model's lowest point
     std::string folder;
     std::vector<ac::CarLamp> lamps; // data/lights.ini (Level::drawn.lamps_of)
+    CarShadows shadows;             // its ambient shadows (each placed car's items share its model)
     std::string driver;   // its driver model's name (OtherCars::drivers_), empty none
     int driver_copy = -1; // which of that model's copies is posed in this car
     // The level that casts every one's shadow: the plainest but one (the plainest is made for 200 m and more).
@@ -183,6 +185,7 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
         std::vector<ac::CarLamp> lamps;
         if (data)
             if (const auto li = data->find("lights.ini"); li != data->end()) lamps = ac::read_car_lights(ac::AcIni::parse(li->second));
+        const ac::AmbientShadows shadows = ac::read_ambient_shadows(job.car, data ? &*data : nullptr, notes);
         std::vector<std::string> lamp_nodes;
         for (const ac::CarLamp& lamp : lamps) lamp_nodes.push_back(lamp.node);
         std::string named;
@@ -216,6 +219,7 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
             auto m = std::make_unique<Model>();
             m->spec = spec, m->lowest = shapes.front().lo.y, m->folder = job.car, m->driver = driver, m->driver_copy = driver_copy;
             m->lamps = lamps;
+            m->shadows.pictures = shadows;
             pictures.wear(skins[k]);
             for (const Model::Level& s : shapes) {
                 Model::Level l;
@@ -340,6 +344,8 @@ bool OtherCars::upload(gr::GpuContext& gpu, std::vector<render::ForwardRenderer:
                 if (l.turning()) l.wheels = std::make_unique<gr::GpuModel>(gpu, l.drawn.wheels), ok = l.wheels->valid() && ok;
                 l.drawn.model = l.drawn.wheels = gt3r::scene::Model{}; // on the GPU now
             }
+    for (auto& m : models_)
+        if (m) ok = m->shadows.upload(gpu) && ok;
     for (Placed& p : placed_) {
         p.first_item = items.size(), p.level = -1;
         const Model& m = *models_[p.model];
@@ -366,6 +372,9 @@ bool OtherCars::upload(gr::GpuContext& gpu, std::vector<render::ForwardRenderer:
             item.shown = &dr.shown[size_t(m.driver_copy)];
             item.travels = true, item.hidden = true, item.casts = render::ForwardRenderer::Item::Casts::Never;
         }
+        p.shadow_item = items.size();
+        models_[p.model]->shadows.add_items(items, p.at, false);
+        for (size_t k = p.shadow_item; k < items.size(); ++k) items[k].hidden = true; // (until look_from())
     }
     return ok;
 }
@@ -374,13 +383,15 @@ std::shared_ptr<const sim::CarSpec> OtherCars::spec(size_t i) const { return mod
 
 const std::string& OtherCars::folder(size_t i) const { return models_[placed_[i].model]->folder; }
 
-void OtherCars::move(size_t i, const sim::CarSim& car, bool braking, bool lights, std::vector<render::ForwardRenderer::Item>& items) {
+void OtherCars::move(size_t i, const sim::CarSim& car, bool braking, bool lights, const sim::Ground* ground,
+                     std::vector<render::ForwardRenderer::Item>& items) {
     Placed& p = placed_[i];
     const Model& model = *models_[p.model];
     for (size_t k = 0; k < p.glow.size(); ++k)
         ac::lamp_glow(model.lamps, model.levels[k].drawn.lamps_of, braking, lights, p.glow[k]);
     p.at = gr::Mat4::from(car.model_matrix());
     if (p.driver_item >= 0 && size_t(p.driver_item) < items.size()) items[size_t(p.driver_item)].placement = p.at;
+    if (p.level >= 0) model.shadows.place(items, p.shadow_item, p.at, &car, ground, p.level == 0);
     size_t n = p.first_item;
     for (const Model::Level& l : models_[p.model]->levels) {
         if (n + l.items() > items.size()) return; // (not uploaded yet)
@@ -401,6 +412,8 @@ void OtherCars::release_gpu() {
     for (auto& m : models_)
         if (m)
             for (Model::Level& l : m->levels) l.gpu.reset(), l.wheels.reset();
+    for (auto& m : models_)
+        if (m) m->shadows.release_gpu();
     for (auto& [name, d] : drivers_) d.gpu.reset();
 }
 
@@ -420,6 +433,10 @@ void OtherCars::look_from(const gr::Vec3& eyes, std::vector<render::ForwardRende
         // Its driver with every level but the plainest (made for 200 m and more): it comes and goes as the car changes too.
         if (p.driver_item >= 0 && size_t(p.driver_item) < items.size())
             items[size_t(p.driver_item)].hidden = levels.size() > 1 && size_t(level) == levels.size() - 1;
+        // Its ambient shadows likewise (the tyres' with the nearest level only: move()).
+        const CarShadows& sh = models_[p.model]->shadows;
+        if (sh.pictures.body >= 0 && p.shadow_item + sh.items() <= items.size())
+            items[p.shadow_item + size_t(sh.pictures.body)].hidden = levels.size() > 1 && size_t(level) == levels.size() - 1;
     }
 }
 

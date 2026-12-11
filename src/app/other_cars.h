@@ -69,7 +69,8 @@ public:
     const sim::V3& ground_place(size_t i) const { return placed_[i].ground; }
     const sim::V3& facing(size_t i) const { return placed_[i].forward; }
     // `braking`: its brake lamps lit; `lights`: its lights on.
-    void move(size_t i, const sim::CarSim& car, bool braking, bool lights, std::vector<render::ForwardRenderer::Item>& items);
+    void move(size_t i, const sim::CarSim& car, bool braking, bool lights, const sim::Ground* ground,
+              std::vector<render::ForwardRenderer::Item>& items);
     // Each car's level for eyes at `eyes`, in the `items` upload() added to.
     void look_from(const gt3r::render::Vec3& eyes, std::vector<render::ForwardRenderer::Item>& items);
 
@@ -97,6 +98,7 @@ private:
         size_t first_item = 0;
         int level = -1;       // shown
         int driver_item = -1; // its driver's, -1 none
+        size_t shadow_item = 0; // its ambient shadows' first (CarShadows::items() of them)
         std::vector<std::vector<std::array<float, 4>>> glow; // per level, per mesh: its lamps' emission (Item::glow)
     };
     std::vector<std::unique_ptr<Model>> models_;
