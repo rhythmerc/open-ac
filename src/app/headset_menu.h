@@ -48,6 +48,7 @@ public:
         bool taa_sharp = true;
         float texture_bias = 0;   // the world's pictures' mip bias while TAA is on
         int lights_per_tile = 16; // the most lights a grid's tile keeps (0: none drawn; HeadsetOptions::lights_per_tile)
+        bool lights_low = true;   // HeadsetOptions::lights_low
         bool taa_car = false;     // the car too
         bool taa_mirrors = true;  // the mirrors' pictures too
         int msaa = 2;             // the eyes' samples (1: none)

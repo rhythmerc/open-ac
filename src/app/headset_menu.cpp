@@ -492,6 +492,8 @@ void HeadsetMenu::draw_light(float height, Live& live) {
         ImGui::SliderInt("##lightsper", &live.lights_per_tile, 0, 16, live.lights_per_tile == 0 ? "None" : "%d a tile", ImGuiSliderFlags_AlwaysClamp);
     });
     ImGui::SetItemTooltip("The most lamps and headlamps that light one 16 m square (for measuring their cost; 16 as made)");
+    ImGui::Checkbox("Lights at low resolution", &live.lights_low);
+    ImGui::SetItemTooltip("Lamps and headlamps added up at space warp's smaller picture, each pixel lighting its own surface by them: far cheaper");
     // (Kept by a restart: the drive menu's next drive takes it.)
     chosen_.look = current_.look = live.look;
     fit("Look");

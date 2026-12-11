@@ -71,8 +71,13 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
 
 // The lights besides the sun (render/lights.h LightGrid): five vec4s a light, and the grid's tiles, each a word
 // (count << 24 | where its list starts after the tiles), then the lists.
-layout(std430, set = 2, binding = 9) readonly buffer LightData { uvec4 light_data[]; }; // render::LightGrid::data
-layout(std430, set = 2, binding = 10) readonly buffer LightTiles { uint light_tiles[]; };
+layout(std430, set = 2, binding = 12) readonly buffer LightData { uvec4 light_data[]; }; // render::LightGrid::data
+layout(std430, set = 2, binding = 13) readonly buffer LightTiles { uint light_tiles[]; };
+// The lights at low resolution (light_low.frag; ShadowUniforms low_take.x 1), a layer an eye: their colour and specular
+// weight; their directions and concentration; and the depth they were added up at (the motion's w).
+layout(set = 2, binding = 9) uniform mediump sampler2DArray u_low_lit;
+layout(set = 2, binding = 10) uniform mediump sampler2DArray u_low_towards;
+layout(set = 2, binding = 11) uniform highp sampler2DArray u_low_depth;
 
 layout(set = 3, binding = 1) uniform ShadowUniforms {
     mat4 shadow_vp[5]; // world -> each layer's map (x, y -1..1, depth 0..1 from the sun's side)
@@ -83,6 +88,9 @@ layout(set = 3, binding = 1) uniform ShadowUniforms {
     vec4 travelling;   // x: the layer of the travelling models' map (other cars'), -1 none; y: its texel, metres; faded out
                        // from z to w metres away
     vec4 eye_at[2];    // the pass's eyes (world), each view's
+    vec4 low;          // the lights at low resolution: xy one over the size the eyes are drawn at (pixels); zw their size
+    vec4 low_take;     // x: 1 when the lights are taken from them (else each pixel adds up its tile's); y: the eyes' pixels
+                       // a texel of theirs spans, times 1.5
 };
 
 // A mirror's own reflection (maps.y 2): world -> its picture's clip space, per layer.
@@ -165,20 +173,74 @@ highp vec4 quad_sum(highp vec4 v) {
     return 2.0 * pair + sy * dFdyFine(pair);
 }
 
+// How far apart in depth the lights at low resolution's texels about the pixel may be and still be taken as its
+// surface: the depth's change across a texel of theirs, and 2%. Worked out before anything is discarded (the
+// derivatives), for add_lights.
+float low_slack = 0.0;
+
 // The lights of the pixel's tile at `p` facing `n`, seen along `v`: their diffuse light (render/lights.h light_at) and
 // their highlights (Blinn-Phong at the material's `exponent`, times each light's weight).
 // Lights cast no shadows: where the vertex sees little sky (a cabin under its roof, render/sky_visibility.h), a light
 // counts as far as its direction falls within the cone of sky it sees (as the reflection does below), and a part of
 // it (kLightBounce) for what the cabin's own surfaces throw back.
-// Shared over the 2 x 2 pixels shaded together (not in the cut-out shader, which discards before): each lights itself
-// by every fourth light of the tile, and the four add up what they found, so a pixel pays for a quarter of them (the
-// lights' detail is so blurred over 2 x 2 pixels). A quad over two tiles takes all of its tile's lights alike.
+// With the lights at low resolution (low_take.x 1), taken from their texels about the pixel (where it falls in the eye
+// drawn, as they are drawn over the same view): filtered where all four are at its depth (and on a blended mesh,
+// glass: what is behind it), else the one nearest in depth (a pole thinner than their texels, over what is behind
+// it); each pixel lighting its own normal by their one direction as far as they agree on it, by half the rest (light
+// from all round). Kept to a few dozen operations a pixel: the eyes' shading is bound by them on the Quest. A pixel
+// with none within a quarter of its depth (a thing over a far farther one, or one their pass leaves out: under about
+// two of their texels) adds up its tile's itself, its 2 x 2 pixels sharing them as below.
+// Else shared over the 2 x 2 pixels shaded together (not in the cut-out shader, which discards before): each lights
+// itself by every fourth light of the tile, and the four add up what they found, so a pixel pays for a quarter of
+// them (the lights' detail is so blurred over 2 x 2 pixels). A quad over two tiles takes all of its tile's lights alike.
 const mediump float kLightBounce = 0.15;
 void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, mediump float open_sky, inout mediump vec3 diffuse,
                 inout mediump vec3 shines) {
     const bool covered = open_sky < 0.99;
     const mediump float edge = sqrt(1.0 - open_sky);
     const mediump vec3 bent = covered ? normalize(v_bent) : vec3(0.0, 1.0, 0.0);
+    // The lights at low resolution's, and whether this pixel adds up its tile's itself (none of their texels within a
+    // quarter of its depth) and so whether its 2 x 2 pixels do, sharing them as below.
+    mediump vec3 low_diffuse = vec3(0.0), low_shines = vec3(0.0);
+    bool own = true, quad_own = true;
+    if (low_take.x > 0.5) {
+        const vec3 at = vec3(gl_FragCoord.xy * low.xy, float(v_view));
+        vec4 depths = abs(textureGather(u_low_depth, at, 3)); // ((0, 1), (1, 1), (1, 0), (0, 0))
+        depths = mix(depths, depths * (1.0 / 1024.0), greaterThan(depths, vec4(1.0)));
+        const vec4 apart = abs(depths - gl_FragCoord.z);
+        const float least = min(min(apart.x, apart.y), min(apart.z, apart.w));
+        const bool filtered = target.y > 0.5 || all(lessThanEqual(apart, vec4(low_slack)));
+        own = !filtered && least > 0.25 * gl_FragCoord.z;
+        if (!own) {
+            mediump vec4 lit, towards;
+            if (filtered) {
+                lit = texture(u_low_lit, at), towards = texture(u_low_towards, at);
+            } else {
+                const ivec2 c = ivec2(floor(at.xy * low.zw - 0.5));
+                const ivec2 o = apart.x == least ? ivec2(0, 1) : apart.y == least ? ivec2(1, 1) : apart.z == least ? ivec2(1, 0) : ivec2(0, 0);
+                const ivec3 t = ivec3(clamp(c + o, ivec2(0), ivec2(low.zw) - 1), v_view);
+                lit = texelFetch(u_low_lit, t, 0), towards = texelFetch(u_low_towards, t, 0);
+            }
+            const mediump float bright = max(dot(lit.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-4);
+            const mediump float along = length(towards.xyz);
+            const mediump vec3 l = towards.xyz / max(along, 1e-4);
+            const mediump float agree = min(along / bright, 1.0);
+            const mediump float facing = dot(n, l);
+            mediump float k = 1.0 + (agree * max(facing, 0.0) + 0.5 - 0.5 * agree - 1.0) * min(towards.w / bright, 1.0);
+            if (covered) k *= mix(kLightBounce, 1.0, smoothstep(edge - 0.15, edge + 0.15, dot(l, bent)));
+            low_diffuse = lit.rgb * k;
+            if (lit.a > 0.0 && facing > 0.0) low_shines = lit.rgb * (agree * lit.a / bright * pow(max(dot(n, normalize(l + v)), 0.0), exponent));
+        }
+#ifdef CUTOUT
+        quad_own = own;
+#else
+        quad_own = quad_sum(vec4(own ? 1.0 : 0.0, 0.0, 0.0, 0.0)).x > 0.5;
+#endif
+        if (!quad_own) {
+            diffuse += low_diffuse, shines += low_shines;
+            return;
+        }
+    }
     const vec2 t = floor((p.xz - lights.xy) / lights.z);
     const bool inside = t.x >= 0.0 && t.y >= 0.0 && t.x < lights.w && t.y < lights.w;
     const uint side = uint(lights.w);
@@ -202,8 +264,6 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
         const vec3 to_mid = mid - p;
         const float reach = uintBitsToFloat(a.w);
         if (dot(to_mid, to_mid) >= reach * reach) continue;
-        // The rest as halves: colour, cone's cosines, direction; line, range, full strength's reach; and as bytes its
-        // concentration, specular weight / 4, flat top * 2 + 0.5 and its softness * 4.
         const uvec4 b = light_data[k + 1u], c = light_data[k + 2u];
         const mediump vec2 rg = unpackHalf2x16(b.x), b_outer = unpackHalf2x16(b.y), dir_xy = unpackHalf2x16(b.z), dir_z_inner = unpackHalf2x16(b.w);
         const vec2 line_xy = unpackHalf2x16(c.x), line_z_range = unpackHalf2x16(c.y);
@@ -230,13 +290,15 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
 #ifndef CUTOUT
     if (quad) lit = quad_sum(lit), shine = quad_sum(shine);
 #endif
-    diffuse += lit.rgb, shines += shine.rgb;
+    if (own) diffuse += lit.rgb, shines += shine.rgb;
+    else diffuse += low_diffuse, shines += low_shines;
 }
 
 void main() {
     // The vertex colour is the sky it sees past its own model (render/sky_visibility.h: alpha how much, 1 where not
     // worked out; red, green and blue where). The ambient light keeps a part where little sky reaches (the light a
     // cabin's own surfaces throw back).
+    if (lights.w > 0.0 && low_take.x > 0.5) low_slack = fwidth(gl_FragCoord.z) * low_take.y + gl_FragCoord.z * 0.02; // (before anything is discarded)
     mediump vec4 c;
     if (maps.y > 0.5) {
         const int layer = maps.z >= 0.0 ? int(maps.z) : v_view;

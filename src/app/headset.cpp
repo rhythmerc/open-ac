@@ -183,6 +183,7 @@ struct HeadsetScene {
     virtual double lights_ms() const { return 0; }
     virtual std::string look() const { return ""; }
     virtual int lights_per_tile() const { return render::LightGrid::kPerTile; }
+    virtual bool lights_low() const { return true; }
     virtual void configure(gt3r::xr::Settings&) const {}
     // The panel over the eyes (the 2D renderer's target is the canvas, cleared; `frame` the frame's times, as last
     // measured; `dt` seconds since the last frame); false leaves it clear.
@@ -285,6 +286,7 @@ struct DriveScene : HeadsetScene {
     int ui_frames = 0;
     double lights_ms() const override { return drive->lights_ms(); }
     int lights_per_tile() const override { return chosen.lights_per_tile; }
+    bool lights_low() const override { return chosen.lights_low; }
     std::string look() const override {
         const light::Look& l = drive->look();
         return std::string(l.name()) + (l.linear ? " linear" : "") + (l.csp_configs ? " csp" : "") + (l.headlamps ? " headlamps" : "");
@@ -640,7 +642,7 @@ struct DriveScene : HeadsetScene {
         live.reflection_size = chosen.reflection_size, live.reflection_faces = chosen.reflection_faces;
         live.render_scale = chosen.render_scale, live.sharpen = chosen.sharpen, live.can_sharpen = session.can_sharpen();
         live.hours = float(drive->hours()), live.time_speed = float(drive->time_speed());
-        live.look = drive->look(), live.has_csp_config = drive->has_csp_config(), live.lights_per_tile = chosen.lights_per_tile;
+        live.look = drive->look(), live.has_csp_config = drive->has_csp_config(), live.lights_per_tile = chosen.lights_per_tile, live.lights_low = chosen.lights_low;
         live.refresh_hz = session.settings().refresh_hz;
         live.refresh_rates = session.refresh_rates();
         live.dynamic_resolution = chosen.dynamic_resolution;
@@ -678,7 +680,7 @@ struct DriveScene : HeadsetScene {
         chosen.space_warp_limit = live.space_warp_limit, chosen.space_warp_near_only = live.space_warp_near_only;
         chosen.taa = live.taa, chosen.taa_blend = live.taa_blend, chosen.taa_clamp = live.taa_clamp;
         chosen.taa_sharp = live.taa_sharp;
-        chosen.texture_bias = live.texture_bias, chosen.lights_per_tile = live.lights_per_tile;
+        chosen.texture_bias = live.texture_bias, chosen.lights_per_tile = live.lights_per_tile, chosen.lights_low = live.lights_low;
         chosen.taa_car = live.taa_car, chosen.taa_mirrors = live.taa_mirrors;
         chosen.msaa = live.msaa, chosen.mirror_msaa = live.mirror_msaa ? 2 : 1;
         chosen.reflection_size = live.reflection_size, chosen.reflection_faces = live.reflection_faces;
@@ -829,13 +831,13 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             double gpu = 0, compositor = 0, busy = 0, size = 0;  // the GPU's load as the runtime has it; the eyes' size
             int loads = 0;
             std::vector<float> gpu_times; // the frames' own, ms
-            std::array<std::vector<float>, 6> parts; // --gpu-parts: each part's, ms (kParts)
+            std::array<std::vector<float>, 7> parts; // --gpu-parts: each part's, ms (kParts)
             // The lights (ForwardRenderer::light_stats), summed over the frames drawn but `most` and `full`.
             double listed = 0, in_grid = 0, near_mean = 0, grid_ms = 0, list_ms = 0;
             int most = 0, full = 0;
             int frames = 0, late = 0, drawn = 0;
         } win;
-        static constexpr const char* kParts[] = {"shadows", "reflection", "mirrors", "eyes", "motion", "antialiasing"};
+        static constexpr const char* kParts[] = {"shadows", "reflection", "mirrors", "motion", "lights", "eyes", "antialiasing"};
         hud::FrameValues frame_values; // the frame times of the last window, for the debug HUD
         Uint64 last_frame = 0, window_start = SDL_GetTicksNS(), last_hud = 0;
         gt3r::s64 last_shown = 0;
@@ -905,7 +907,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             if (load.app_ms > 0) win.gpu += load.app_ms, win.compositor += std::max(load.compositor_ms, 0.0), win.busy += std::max(load.busy, 0.0), ++win.loads;
             const std::vector<render::GpuFrame> gpu_frames_now = gpu_timer.take(device); // those the GPU is done with since
             for (const render::GpuFrame& f : gpu_frames_now)
-                (f.part < 0 ? win.gpu_times : win.parts[size_t(std::min(f.part, 5))]).push_back(float(f.ms));
+                (f.part < 0 ? win.gpu_times : win.parts[size_t(std::min(f.part, 6))]).push_back(float(f.ms));
             float share = 1;
             const float chosen_size = opt.eye_scale * scene.render_scale();
             if (!dynamic_on) {
@@ -973,7 +975,10 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 render::Lighting lighting = scene.lighting();
                 lighting.fog_round = true;
                 for (int i = 0; i < 2; ++i) {
-                    const gt3r::xr::Eye& eye = session->eye(i);
+                    gt3r::xr::Eye eye = session->eye(i);
+                    // --still-head (for checks): the eyes held straight ahead at the head's centre, 64 mm apart (a
+                    // simulated headset wobbles).
+                    if (opt.still_head) eye.pose = gt3r::xr::Pose{{i == 0 ? -0.032f : 0.032f, 0.0f, 0.0f}, 1.0f, 0.0f, 0.0f, 0.0f};
                     const gr::Mat4 eye_world = world_from_seated * eye.pose.matrix();
                     both.view_proj[i] = eye.projection(scene.near_plane(), render::kFarPlane) * gr::inverse(eye_world);
                     both.eye[i] = eye_world.transform_point({0, 0, 0});
@@ -1013,46 +1018,12 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 if (mirror && mirror_temporal && temporal && temporal->mirrors) mirror->temporal = &*mirror_temporal;
                 fr.draw_mirror(cmd, scene.items(), mirror ? &*mirror : nullptr, both, lighting, &stats);
                 next_part(3);
-                for (int pass_eye = 0; pass_eye < (views == 2 ? 1 : 2); ++pass_eye) {
-                    SDL_GPUColorTargetInfo ct{};
-                    ct.texture = msaa ? color_ms : drawn_into;
-                    ct.layer_or_depth_plane = Uint32(views == 2 ? 0 : pass_eye);
-                    ct.load_op = SDL_GPU_LOADOP_CLEAR;
-                    ct.clear_color = {0.42f, 0.55f, 0.70f, 1.0f};
-                    ct.store_op = msaa ? SDL_GPU_STOREOP_RESOLVE : SDL_GPU_STOREOP_STORE;
-                    ct.resolve_texture = msaa ? drawn_into : nullptr;
-                    ct.resolve_layer = ct.layer_or_depth_plane;
-                    SDL_GPUDepthStencilTargetInfo dt{};
-                    dt.texture = depth;
-                    dt.layer = Uint8(ct.layer_or_depth_plane);
-                    dt.clear_depth = 0; // reversed depth
-                    dt.load_op = SDL_GPU_LOADOP_CLEAR;
-                    dt.store_op = SDL_GPU_STOREOP_DONT_CARE;
-                    dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
-                    dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-                    if (foveated && !shooting) session->use_foveation(cmd);
-                    if (part != size) render::render_part(cmd, part.w, part.h);
-                    SDL_GPURenderPass* pass = views == 2 ? SDL_BeginGPURenderPassWithViews(cmd, &ct, 1, &dt, 2)
-                                                         : SDL_BeginGPURenderPass(cmd, &ct, 1, &dt);
-                    if (!pass) {
-                        std::fprintf(stderr, "render pass: %s\n", SDL_GetError());
-                        status = 1;
-                        break;
-                    }
-                    render::Views this_pass = jittered; // a pass per eye: that eye alone
-                    if (views == 1) {
-                        this_pass.view_proj[0] = both.view_proj[pass_eye];
-                        this_pass.eye[0] = both.eye[pass_eye];
-                        this_pass.count = 1;
-                    }
-                    fr.draw(cmd, pass, scene.items(), this_pass, lighting, &stats);
-                    SDL_EndGPURenderPass(pass);
-                }
-                next_part(4);
                 // Space warp: the frame's motion and depth (depth 1 at the near plane, 0 infinitely far). A camera cut's
                 // frame goes without them, as Meta's guide to space warp has it: the runtime makes no frames from it,
                 // which would carry everything across the cut. Its views and the meshes' places are then the next
                 // frame's last ones, so the motion after it is that since the cut.
+                // (Drawn before the eyes: the lights at low resolution take its depth.)
+                bool motion_drawn = false; // into the renderer's own target, its depth in w (fr.motion_texture())
                 const bool cut = scene.cut();
                 if (cut && taa) taa->restart();
                 if (cut || (temporal && !taa->has_history())) fr.restart_motion(scene.items());
@@ -1100,24 +1071,66 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                             e.slower = !head_only && !scene.edge_near_only();
                             if (!fr.end_motion_edges(cmd, pass, warp.motion, warp.depth, e))
                                 std::fprintf(stderr, "space warp's steady edges: %s\n", SDL_GetError());
+                            motion_drawn = true;
                         }
                     } else {
                         std::fprintf(stderr, "space warp's pass: %s\n", SDL_GetError());
                     }
                 }
-                next_part(5);
-                // Temporal antialiasing: with space warp's motion, else its own (a fifth of the shown size a side, about
-                // as space warp's is).
-                if (temporal && status == 0) {
-                    if (!warp.motion && taa->has_history()) {
-                        if (SDL_GPURenderPass* pass = fr.begin_motion_edges(cmd, (size.shown_w + 4) / 5, (size.shown_h + 4) / 5, 2, depth_format)) {
-                            fr.draw_motion(cmd, pass, scene.items(), both, last_views, gr::Mat4{}, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
-                                           depth_format, 1.0f);
-                            fr.end_motion(pass);
-                        } else {
-                            taa->restart();
-                        }
+                // Temporal antialiasing's motion without space warp's: its own (a fifth of the shown size a side, about as
+                // space warp's is).
+                if (temporal && status == 0 && !warp.motion && taa->has_history()) {
+                    if (SDL_GPURenderPass* pass = fr.begin_motion_edges(cmd, (size.shown_w + 4) / 5, (size.shown_h + 4) / 5, 2, depth_format)) {
+                        fr.draw_motion(cmd, pass, scene.items(), both, last_views, gr::Mat4{}, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
+                                       depth_format, 1.0f);
+                        fr.end_motion(pass);
+                        motion_drawn = true;
+                    } else {
+                        taa->restart();
                     }
+                }
+                next_part(4);
+                // The lights at low resolution, from the motion's depth (render/forward.h draw_lights_low).
+                if (!(scene.lights_low() && motion_drawn && views == 2 && fr.draw_lights_low(cmd, both, part.w, part.h))) fr.lights_low_off();
+                next_part(5);
+                for (int pass_eye = 0; pass_eye < (views == 2 ? 1 : 2); ++pass_eye) {
+                    SDL_GPUColorTargetInfo ct{};
+                    ct.texture = msaa ? color_ms : drawn_into;
+                    ct.layer_or_depth_plane = Uint32(views == 2 ? 0 : pass_eye);
+                    ct.load_op = SDL_GPU_LOADOP_CLEAR;
+                    ct.clear_color = {0.42f, 0.55f, 0.70f, 1.0f};
+                    ct.store_op = msaa ? SDL_GPU_STOREOP_RESOLVE : SDL_GPU_STOREOP_STORE;
+                    ct.resolve_texture = msaa ? drawn_into : nullptr;
+                    ct.resolve_layer = ct.layer_or_depth_plane;
+                    SDL_GPUDepthStencilTargetInfo dt{};
+                    dt.texture = depth;
+                    dt.layer = Uint8(ct.layer_or_depth_plane);
+                    dt.clear_depth = 0; // reversed depth
+                    dt.load_op = SDL_GPU_LOADOP_CLEAR;
+                    dt.store_op = SDL_GPU_STOREOP_DONT_CARE;
+                    dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+                    dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+                    if (foveated && !shooting) session->use_foveation(cmd);
+                    if (part != size) render::render_part(cmd, part.w, part.h);
+                    SDL_GPURenderPass* pass = views == 2 ? SDL_BeginGPURenderPassWithViews(cmd, &ct, 1, &dt, 2)
+                                                         : SDL_BeginGPURenderPass(cmd, &ct, 1, &dt);
+                    if (!pass) {
+                        std::fprintf(stderr, "render pass: %s\n", SDL_GetError());
+                        status = 1;
+                        break;
+                    }
+                    render::Views this_pass = jittered; // a pass per eye: that eye alone
+                    if (views == 1) {
+                        this_pass.view_proj[0] = both.view_proj[pass_eye];
+                        this_pass.eye[0] = both.eye[pass_eye];
+                        this_pass.count = 1;
+                    }
+                    fr.draw(cmd, pass, scene.items(), this_pass, lighting, &stats);
+                    SDL_EndGPURenderPass(pass);
+                }
+                next_part(6);
+                // Temporal antialiasing: with space warp's motion, else its own.
+                if (temporal && status == 0) {
                     if (!taa->resolve(cmd, fr.motion_texture(), both, last_views, target, *temporal)) {
                         std::fprintf(stderr, "temporal antialiasing: %s\n", SDL_GetError());
                         status = 1;
@@ -1171,7 +1184,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     SDL_Log("headset: frames on the GPU %.1f ms, a tenth over %.1f, most %.1f (%zu timed)%s", double(t[t.size() / 2]),
                             double(t[t.size() * 9 / 10]), double(t.back()), t.size(), gpu_clock().c_str());
                 }
-                if (!win.parts[3].empty()) {
+                if (!win.parts[5].empty()) {
                     std::string each;
                     double sum = 0;
                     for (size_t i = 0; i < win.parts.size(); ++i) {
@@ -1190,9 +1203,9 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 if (win.listed > 0) {
                     const std::string look = scene.look();
                     SDL_Log("headset: lights %.0f listed, %.0f in the grid; %.1f a tile about the eyes, most %d in a tile, %d tiles full; "
-                            "%.2f ms to list, %.2f ms to grid; look %s; at most %d a tile",
+                            "%.2f ms to list, %.2f ms to grid; look %s; at most %d a tile%s",
                             win.listed / d, win.in_grid / d, win.near_mean / d, win.most, win.full, win.list_ms / d, win.grid_ms / d, look.c_str(),
-                            scene.lights_per_tile());
+                            scene.lights_per_tile(), scene.lights_low() ? ", at low resolution" : "");
                 }
                 const std::string ui = scene.ui_timing();
                 SDL_Log("headset: panel %.3f ms a frame (most %.3f)%s%s", win.hud / n, win.hud_most, ui.empty() ? "" : "; ",

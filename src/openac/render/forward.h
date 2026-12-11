@@ -314,6 +314,13 @@ public:
     void end_motion(SDL_GPURenderPass* pass) { SDL_EndGPURenderPass(pass), motion_depth_in_w_ = false; }
     // What begin_motion_edges' last pass drew: a layer a view, R16G16B16A16_FLOAT, the motion and in w its depth.
     SDL_GPUTexture* motion_texture() const { return edge_motion_; }
+    // The lights at low resolution (docs/LIGHTING.md "Lights at low resolution"): this frame's lights (upload_lights)
+    // added up at each texel of the motion begin_motion_edges' last pass drew (its depth in motion_texture()'s w, seen
+    // from `views`, the views it was drawn from), outside any pass; the next draw() of the eyes, drawn over the same
+    // views into drawn_w x drawn_h pixels from the target's top left, lights each pixel's own normal by those about it,
+    // until lights_low_off(). False (and off): not drawn.
+    bool draw_lights_low(SDL_GPUCommandBuffer* cmd, const Views& views, int drawn_w, int drawn_h);
+    void lights_low_off() { lights_low_on_ = false; }
     // The track's cascades drawn again at the next draw_shadows (its items changed).
     void invalidate_shadows() { for (bool& d : shadow_frame_.drawn) d = false; }
     // The track's items changed within this box (a streamed track's cells came or went): the cascades that may reach it
@@ -359,7 +366,10 @@ private:
     SDL_GPUGraphicsPipeline* sky_pipeline(const PipelineTarget& t);
     // Fragment slot 1's (none: drawn without shadows), and slot 2's mirror matrices zeroed (pushed before a mirror).
     // `views`: the pass's, whose eyes the pixels look to.
-    void push_shadow_uniforms(SDL_GPUCommandBuffer* cmd, const Views& views, bool none = false);
+    // `eyes`: the eyes' pass (the lights at low resolution taken where drawn).
+    void push_shadow_uniforms(SDL_GPUCommandBuffer* cmd, const Views& views, bool none = false, bool eyes = false);
+    // The lights at low resolution's textures for the forward shader's samplers 9 to 11 (blanks where not taken).
+    void bind_lights_low(SDL_GPURenderPass* pass, bool eyes);
     // Each pass's queue: opaque and alpha-tested meshes drawn with these pipelines, nearest first.
     void draw_queued(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, SDL_GPUGraphicsPipeline* const pipelines[2],
                      const Views& views, const Lighting& light, Into into, int* draws, long long* triangles);
@@ -507,6 +517,16 @@ private:
     int edge_pipeline_views_ = 0;
     SDL_GPUSampler* point_sampler_ = nullptr;
     bool motion_depth_in_w_ = false;
+    // draw_lights_low's: its targets (the lights' colour, their directions: as edge_motion_), pipeline (for its views),
+    // filtering sampler, and whether the next draw() takes them, drawn at this size.
+    SDL_GPUTexture* low_lit_ = nullptr;
+    SDL_GPUTexture* low_towards_ = nullptr;
+    int low_w_ = 0, low_h_ = 0, low_layers_ = 0;
+    SDL_GPUGraphicsPipeline* low_pipeline_ = nullptr;
+    int low_pipeline_views_ = 0;
+    SDL_GPUSampler* low_sampler_ = nullptr;
+    bool lights_low_on_ = false;
+    int low_drawn_w_ = 0, low_drawn_h_ = 0;
     struct Was {
         const gr::GpuModel* model = nullptr;
         gr::Mat4 at;

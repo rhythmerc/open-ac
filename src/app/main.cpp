@@ -53,10 +53,11 @@
 //                                                        beside them move apart (0.4)
 //   --warp-limit <texels>                                with --warp-edges, the farthest the scenery is moved past the
 //                                                        car, motion texels a frame (12; 0: any)
-//   open-ac --track <track folder> [--layout <name>] [--car <car folder>] [--place AC_PIT_3 | <metres>]
+//   open-ac --track <track folder> [--layout <name>] [--car <car folder>] [--place AC_PIT_3 | <metres> | x,y,z,degrees]
 //            [--game <install folder>]                  (--game: the install whose sounds, fonts, weathers, surfaces
 //                                                        and settings it reads; without, the car's);
-//            [--glide <km/h>]                           (--place: a place the track names, or metres along its AI line;
+//            [--glide <km/h>]                           (--place: a place the track names, metres along its AI line, or a
+//                                                  point and a heading put on the ground under it;
 //                                                  --glide: carried along that line at this speed;
 //            [--follow <km/h>]                           --follow: driven along it by itself, at up to this speed)
 //            [--cam x,y,z --look x,y,z]                  a track and a car (scene_view.h)
@@ -98,7 +99,9 @@
 //            [--headlamps on | off]                      each car's headlamps light what is ahead of it
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time, --gpu-parts (each part of a frame timed on the GPU); --shot writes
-//            both eyes, --shot-panel <png> the panel over them; --lights-per-tile n (the most lights a tile holds: 16; 0: none)
+//            both eyes, --shot-panel <png> the panel over them; --lights-per-tile n (the most lights a tile holds: 16; 0: none),
+//            --lights-low on|off (in the headset, the lights added up at space warp's motion's texels: on), --still-head
+//            (the eyes held straight ahead: for checks)
 //   open-ac --track <track folder> --car <car folder> --xr   the drive in a VR headset, from the driver's seat;
 //            --no-hud, --no-debug-hud (the drive's numbers), --max-picture n (pictures halved until they fit), --refresh 72|80|90|120, --eye-scale 0.7..1.3,
 //            --foveation 0..3, --space-warp (half the refresh, the headset making the frames between),
@@ -620,6 +623,8 @@ int main(int argc, char** argv) {
         else if (a == "--gpu-time") headset.gpu_time = true;
         else if (a == "--gpu-parts") headset.gpu_parts = true;
         else if (a == "--lights-per-tile" && i + 1 < argc) scene.lights_per_tile = headset.lights_per_tile = std::atoi(argv[++i]);
+        else if (a == "--still-head") headset.still_head = true;
+        else if (a == "--lights-low" && i + 1 < argc) headset.lights_low = std::string(argv[++i]) != "off";
         else if (a == "--no-shadows") scene.shadows = headset.shadows = false;
         else if (a == "--shadow-reach" && i + 1 < argc) {
             float* r = scene.shadow_reach;

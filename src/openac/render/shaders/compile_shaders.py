@@ -25,7 +25,9 @@ SHADERS = [("forward_vert", "forward.vert", []), ("forward_vert_multiview", "for
            ("cloud_vert", "cloud.vert", []), ("cloud_frag", "cloud.frag", []),
            ("temporal_vert", "temporal.vert", []), ("temporal_vert_multiview", "temporal.vert", ["MULTIVIEW"]),
            ("temporal_frag", "temporal.frag", []), ("temporal_upscale_frag", "temporal_upscale.frag", []),
-           ("temporal_mirror_frag", "temporal_mirror.frag", [])]
+           ("temporal_mirror_frag", "temporal_mirror.frag", []),
+           ("light_low_vert", "light_low.vert", []), ("light_low_vert_multiview", "light_low.vert", ["MULTIVIEW"]),
+           ("light_low_frag", "light_low.frag", [])]
 
 
 def main():

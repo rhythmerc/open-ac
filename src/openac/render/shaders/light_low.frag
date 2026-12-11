@@ -1,0 +1,71 @@
+#version 450
+// The lights at low resolution (render/forward.h, draw_lights_low; docs/LIGHTING.md "Lights at low resolution"): at
+// each texel of the motion pass (its depth in the motion's w), the lights of its tile added up where the depth puts
+// it, for the forward shader to light each pixel's own normal by. Written: the lights' colour as it reaches there
+// (rgb; before how squarely a surface faces them) and their specular weights times their brightness (a); their
+// directions times their brightness (xyz) and their concentrations times it (w). Nothing drawn there: 0.
+
+layout(location = 0) flat in int v_layer;
+layout(location = 1) in vec2 v_ndc;
+
+layout(set = 2, binding = 0) uniform highp sampler2DArray u_motion; // w: reversed depth (0: nothing), negative for a
+                                                                    // moving item, 1024 times it for a mirror
+layout(std430, set = 2, binding = 1) readonly buffer LightData { uvec4 light_data[]; };
+layout(std430, set = 2, binding = 2) readonly buffer LightTiles { uint light_tiles[]; };
+
+layout(set = 3, binding = 0) uniform LightLowUniforms {
+    mat4 from_clip[2]; // each view's clip space -> the world about its eye
+    vec4 eye[2];       // each view's eye (world)
+    vec4 lights;       // the grid: xy its corner's x and z, z a tile's side, w tiles a side
+};
+
+layout(location = 0) out vec4 o_lit;
+layout(location = 1) out vec4 o_towards;
+
+void main() {
+    o_lit = vec4(0.0), o_towards = vec4(0.0);
+    float z = abs(texelFetch(u_motion, ivec3(ivec2(gl_FragCoord.xy), v_layer), 0).w);
+    if (z > 1.0) z *= 1.0 / 1024.0;
+    if (z <= 0.0 || lights.w <= 0.0) return;
+    const vec4 q = from_clip[v_layer] * vec4(v_ndc, z, 1.0);
+    const vec3 p = q.xyz / q.w + eye[v_layer].xyz;
+    const vec2 t = floor((p.xz - lights.xy) / lights.z);
+    if (t.x < 0.0 || t.y < 0.0 || t.x >= lights.w || t.y >= lights.w) return;
+    const uint side = uint(lights.w);
+    const uint word = light_tiles[uint(t.y) * side + uint(t.x)];
+    const uint count = word >> 24u, start = side * side + (word & 0xffffffu);
+    highp vec4 lit = vec4(0.0), towards = vec4(0.0);
+    // (As forward.frag's add_lights; written out in the loop, not in a function of its own: the Quest 3's driver makes
+    // no pipeline of a shader calling one with out parameters in its loop.)
+    for (uint i = 0u; i < count; ++i) {
+        // Its middle and reach first (as floats): a light out of reach is passed over without the rest read.
+        const uint k = light_tiles[start + i] * 3u;
+        const uvec4 a = light_data[k];
+        const vec3 mid = uintBitsToFloat(a.xyz);
+        const vec3 to_mid = mid - p;
+        const float reach = uintBitsToFloat(a.w);
+        if (dot(to_mid, to_mid) >= reach * reach) continue;
+        const uvec4 b = light_data[k + 1u], c = light_data[k + 2u];
+        const mediump vec2 rg = unpackHalf2x16(b.x), b_outer = unpackHalf2x16(b.y), dir_xy = unpackHalf2x16(b.z), dir_z_inner = unpackHalf2x16(b.w);
+        const vec2 line_xy = unpackHalf2x16(c.x), line_z_range = unpackHalf2x16(c.y);
+        const mediump float full = unpackHalf2x16(c.z).x;
+        const mediump vec4 more = unpackUnorm4x8(c.w);
+        const mediump vec3 color = vec3(rg, b_outer.x), dir = vec3(dir_xy, dir_z_inner.x);
+        const vec3 line = vec3(line_xy, line_z_range.x);
+        const float range = line_z_range.y;
+        vec3 from = mid;
+        const float len2 = dot(line, line);
+        if (len2 > 0.0) from += line * (clamp(dot(p - mid, line) / len2 + 0.5, 0.0, 1.0) - 0.5);
+        const vec3 to = from - p;
+        const float d = length(to);
+        if (d >= range) continue;
+        const mediump vec3 l = to / max(d, 1e-4);
+        mediump float strength = 1.0 - smoothstep(full, range, d);
+        if (b_outer.y < 1.5) strength *= smoothstep(b_outer.y, dir_z_inner.y, -dot(l, dir));
+        if (more.w > 0.0) strength *= 1.0 - smoothstep(more.z * 0.5 - 0.25, more.z * 0.5 - 0.25 + more.w * 0.25, -l.y - dir.y); // a beam's flat top
+        const mediump float bright = strength * dot(color, vec3(0.2126, 0.7152, 0.0722));
+        lit += vec4(color * strength, more.y * 4.0 * bright);
+        towards += vec4(l * bright, more.x * bright);
+    }
+    o_lit = lit, o_towards = towards;
+}

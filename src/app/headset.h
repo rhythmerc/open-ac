@@ -42,6 +42,10 @@ struct HeadsetOptions {
     bool gpu_parts = false;
     // The most lights a tile of the lights' grid holds (render::LightTiles: those lighting the most of it).
     int lights_per_tile = 16;
+    // The lights added up at space warp's (or temporal antialiasing's) motion's texels, which each pixel takes at its
+    // depth (render::ForwardRenderer::draw_lights_low); off: each pixel adds up its tile's.
+    bool lights_low = true;
+    bool still_head = false; // the eyes held straight ahead (for checks: a simulated headset wobbles)
     bool shadows = true;    // the sun's shadows (their maps drawn once a frame for both eyes)
     float shadow_reach[3] = {}; // SceneOptions::shadow_reach
     float others_shadows = -1; // SceneOptions::others_shadows

@@ -915,6 +915,14 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             std::printf("note: no AI line (%s/fast_lane.ai) to place the car on\n", layout->ai_dir().c_str());
         }
     }
+    // Or a point and a heading (x,y,z,degrees: 0 along +z, 90 along +x), put on the ground under it (cast from 2 m
+    // over it, so not onto a deck above) once it is there.
+    bool at_point = false;
+    if (float x, y, z, h; !on_line && std::sscanf(opt.place.c_str(), "%f,%f,%f,%f", &x, &y, &z, &h) == 4) {
+        const float fx = std::sin(h * 3.14159265f / 180), fz = std::cos(h * 3.14159265f / 180);
+        on_line = ac::TrackPlace{opt.place, {fz, 0, -fx, 0, 0, 1, 0, 0, fx, 0, fz, 0, x, y, z, 1}};
+        at_point = true;
+    }
     const ac::TrackPlace* found = on_line ? &*on_line : nullptr;
     for (const auto& l : d->track_)
         for (const ac::TrackPlace& p : l->places)
@@ -960,6 +968,15 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         std::printf("streamed: the ground under the car (%zu cells, %zu triangles) in %.1f s\n", st.grounds, d->stream_->ground().triangles(),
                     double(SDL_GetTicksNS() - t0) * 1e-9);
     }
+    if (at_point)
+        if (const sim::Ground* g = d->road()) {
+            if (const auto hit = g->cast({d->start_pos_.x, d->start_pos_.y + 2.0, d->start_pos_.z}, {0, -1, 0}, 60)) {
+                d->start_pos_.y = float(hit->point.y), d->car_at_.m[13] = float(hit->point.y);
+                std::printf("car on the ground at %.1f m\n", hit->point.y);
+            } else {
+                std::printf("note: no ground under %s\n", opt.place.c_str());
+            }
+        }
     // The other cars on the grid's places, the player's passed over.
     if (others_job.valid()) d->others_ = others_job.get();
     if (d->others_ && d->road()) {

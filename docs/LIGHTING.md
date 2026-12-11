@@ -151,6 +151,26 @@ that spot from 11.1 lights a tile about the eyes to 5.8 (4.5 with the Quest's 6 
 headset: the Light page's "Lights" (the most a tile keeps, 0: none drawn, all else alike); the headset's log gives
 the GPU's time and the lights each 5 seconds, with the setting.
 
+**Lights at low resolution** (`light_low.frag`, `--lights-low on|off`, the Light page's "Lights at low resolution";
+on by default). With space warp or TAA, a motion pass draws each eye's depth at a fifth of its size or so (420 x 440
+on the Quest 3) before the eyes. In a headset that pass now runs first, and a pass over its texels adds up each
+texel's tile's lights at the surface its depth gives: their colour (and specular weight) in one target, their
+direction weighted by brightness (and diffuse weight) in another. The eyes then take them from the texels about
+each pixel. Where all four texels are at the pixel's depth (within the depth's change across a texel, and 2%), or
+the mesh is blended (glass, which takes what is behind it), they are filtered. Otherwise the pixel takes the one
+nearest in depth. Each pixel lights its own normal by their one direction as far as the lights agree on it, and by
+half the rest (light from all round). A pixel with no texel within a quarter of its depth adds up its tile's lights
+itself, shared over its 2 x 2 pixels as above: a pole or a fence thinner than the pass's texels against the sky,
+far scenery the pass leaves out. That is about 1% of the pixels. The mirrors, the reflection map and a view
+without the pass still add up their tiles' lights.
+
+Against each pixel adding up its own: 2.0 of 255 on average at SRP's Tatsumi parking area by night (desktop VR,
+eyes at 4x), the most at the edges of thin things and at the lamps' glints, the paint's highlights softer. On the
+Quest 3 at a lit street beside it (`--place 5752.7,27,-4586.7,111`, eyes 1890 x 1980 fixed, 4.2 lights a tile about
+the eyes): the eyes 15.9 ms without lights, 25.7 adding them up, 20.8 taken at low resolution, plus 0.4 ms for the
+pass. The Quest 3's driver makes no pipeline of a shader whose light loop calls a function with `out` parameters,
+so the loop is written out in both shaders.
+
 ## Headlamps (`src/openac/light/headlamps.h`)
 
 AC lights a car's lamps (their meshes glow, docs/formats/assetto_corsa.md "Lamps") but they light nothing. With the
