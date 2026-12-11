@@ -672,7 +672,8 @@ struct DriveScene : HeadsetScene {
         vibration_settings.play = vibration_settings.stop = false;
         if (live.time_moved) drive->set_hours(live.hours);
         drive->set_time_speed(live.time_speed);
-        if (live.look != drive->look()) drive->set_look(live.look);
+        // (Kept with the drive's options too: what close_menu saves, and what the drive starts again with.)
+        if (live.look != drive->look()) drive->set_look(live.look), current.look = live.look;
         chosen.hud = live.hud, chosen.debug_hud = live.numbers, chosen.mirrors = live.mirrors, chosen.eye_scale = live.eye_scale;
         chosen.mirror_perspective = live.mirror_perspective, chosen.mirror_stereo = live.mirror_stereo;
         chosen.space_warp_edges = live.space_warp_edges, chosen.space_warp_margin = live.space_warp_margin;
