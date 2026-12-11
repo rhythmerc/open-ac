@@ -116,7 +116,10 @@ GPU as two storage buffers each frame (`ForwardRenderer::upload_lights`).
 **What a tile lists** (`render::LightTiles`). A pixel pays for each light of its tile, so a tile lists a light only
 where it gives at least 0.02 (about 1 of 255 on a white surface): the most it gives anywhere over the tile, its
 falloff, cone and flat top tried at the tile's points nearest the light and its beam, from the light's floor up to
-its range. A lamp's floor is the ground under it, cast once on the track's physical meshes and kept by where it
+its range; a spot's also at 5 x 5 points over the tile and at its beam's middle 1.5, 3 and 6 m out, each where the
+beam's middle passes over it. (Tried only at the first, a car's beam crossing a tile's corner, or reaching the road
+just ahead in the tile it stands in, was missed in some tiles as the car moved: on the Quest the road near the car
+flickered along tile edges. Over 256 places and headings, each tile's road tried at 33 x 33 points, none is missed.) A lamp's floor is the ground under it, cast once on the track's physical meshes and kept by where it
 stands (`Drive::look_from`; cast again each second within 200 m of the eyes until found, as a streamed track's
 ground is there only near the cars); a car's headlamp's is 6 m under it. The most a light gives each tile is worked
 out once and kept while the light is given each frame (its colour may change). SRP's street lamps (35 m, a 140
@@ -144,7 +147,9 @@ light out of reach on, then the rest as halves and bytes (`LightGrid::data`).
 7.3 with them (the desktop VR build, an RTX 3060 Ti, under Monado's simulated headset). On the Quest 3 (eyes at the
 dynamic resolution's floor, 0.75), before the lists were cut to what each tile is lit by: about 17 ms without them,
 22-23 with 4-5 lights a tile about the eyes, 29-37 with 10-12; about 1.2 ms a light a tile. Cutting the lists took
-that spot from 11.1 lights a tile about the eyes to 5.8 (4.5 with the Quest's 6 at most).
+that spot from 11.1 lights a tile about the eyes to 5.8 (4.5 with the Quest's 6 at most). To measure them in the
+headset: the Light page's "Lights" (the most a tile keeps, 0: none drawn, all else alike); the headset's log gives
+the GPU's time and the lights each 5 seconds, with the setting.
 
 ## Headlamps (`src/openac/light/headlamps.h`)
 

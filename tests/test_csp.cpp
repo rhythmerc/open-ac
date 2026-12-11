@@ -315,3 +315,34 @@ TEST(render_light_tiles_kept) {
     }
     CHECK((word >> 24) == 4 && found);
 }
+
+TEST(render_light_tiles_beam_reach) {
+    // A headlamp's beam is listed in every tile whose road it lights, wherever the car stands and faces: its light on
+    // the road (0.6 m under it) tried densely over each tile against the tiles that list it.
+    int missed = 0, tried = 0;
+    for (int k = 0; k < 256; ++k) {
+        const float heading = float(k) * 0.37f, px = 0.5f + float(k % 16) * 0.97f, pz = 0.3f + float(k / 16) * 0.99f;
+        render::Light l;
+        l.position = {px, 10.6f, pz}, l.color = {3.0f, 2.8f, 2.5f}, l.range = 60, l.gradient = 0, l.spot = 56, l.sharpness = 0.3f;
+        l.direction = render::gr::normalize(render::gr::Vec3{std::sin(heading), -0.05f, std::cos(heading)}), l.cutoff = 0.035f, l.cutoff_soft = 0.03f;
+        l.floor = 10.6f - 6, l.kept = true;
+        const render::LightGrid g = render::build_light_grid({l}, l.position);
+        constexpr float T = render::LightGrid::kTile;
+        for (int tz = 0; tz < render::LightGrid::kSide; ++tz)
+            for (int tx = 0; tx < render::LightGrid::kSide; ++tx) {
+                const float x0 = g.origin_x + float(tx) * T, z0 = g.origin_z + float(tz) * T;
+                if (std::fabs(x0 + T / 2 - px) > 80 || std::fabs(z0 + T / 2 - pz) > 80) continue;
+                float most = 0;
+                for (int j = 0; j <= 32; ++j)
+                    for (int i = 0; i <= 32; ++i) {
+                        const render::gr::Vec3 p{x0 + T * float(i) / 32, 10, z0 + T * float(j) / 32};
+                        const render::gr::Vec3 c = render::light_at(l, p, render::gr::normalize(l.position - p));
+                        most = std::max(most, std::max({c.x, c.y, c.z}));
+                    }
+                if (most < 2 * render::kLeastLight) continue;
+                ++tried;
+                if ((g.tiles[size_t(tz) * render::LightGrid::kSide + size_t(tx)] >> 24) == 0) ++missed;
+            }
+    }
+    CHECK(missed == 0);
+}

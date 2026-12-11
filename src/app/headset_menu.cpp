@@ -488,6 +488,10 @@ void HeadsetMenu::draw_light(float height, Live& live) {
                                               : "This track has no Custom Shaders Patch config");
     ImGui::Checkbox("Headlamps", &live.look.headlamps);
     ImGui::SetItemTooltip("Each car's headlamps light what is ahead of it");
+    labeled("Lights", [&] {
+        ImGui::SliderInt("##lightsper", &live.lights_per_tile, 0, 16, live.lights_per_tile == 0 ? "None" : "%d a tile", ImGuiSliderFlags_AlwaysClamp);
+    });
+    ImGui::SetItemTooltip("The most lamps and headlamps that light one 16 m square (for measuring their cost; 16 as made)");
     // (Kept by a restart: the drive menu's next drive takes it.)
     chosen_.look = current_.look = live.look;
     fit("Look");

@@ -34,7 +34,6 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <exception>
 #include <memory>
 #include <optional>
@@ -183,6 +182,7 @@ struct HeadsetScene {
     // For the lights' log line: the listing of the lights this frame (CPU, ms), and the look's switches.
     virtual double lights_ms() const { return 0; }
     virtual std::string look() const { return ""; }
+    virtual int lights_per_tile() const { return render::LightGrid::kPerTile; }
     virtual void configure(gt3r::xr::Settings&) const {}
     // The panel over the eyes (the 2D renderer's target is the canvas, cleared; `frame` the frame's times, as last
     // measured; `dt` seconds since the last frame); false leaves it clear.
@@ -284,6 +284,7 @@ struct DriveScene : HeadsetScene {
     double ui_sum = 0, ui_max = 0;
     int ui_frames = 0;
     double lights_ms() const override { return drive->lights_ms(); }
+    int lights_per_tile() const override { return chosen.lights_per_tile; }
     std::string look() const override {
         const light::Look& l = drive->look();
         return std::string(l.name()) + (l.linear ? " linear" : "") + (l.csp_configs ? " csp" : "") + (l.headlamps ? " headlamps" : "");
@@ -639,7 +640,7 @@ struct DriveScene : HeadsetScene {
         live.reflection_size = chosen.reflection_size, live.reflection_faces = chosen.reflection_faces;
         live.render_scale = chosen.render_scale, live.sharpen = chosen.sharpen, live.can_sharpen = session.can_sharpen();
         live.hours = float(drive->hours()), live.time_speed = float(drive->time_speed());
-        live.look = drive->look(), live.has_csp_config = drive->has_csp_config();
+        live.look = drive->look(), live.has_csp_config = drive->has_csp_config(), live.lights_per_tile = chosen.lights_per_tile;
         live.refresh_hz = session.settings().refresh_hz;
         live.refresh_rates = session.refresh_rates();
         live.dynamic_resolution = chosen.dynamic_resolution;
@@ -677,7 +678,7 @@ struct DriveScene : HeadsetScene {
         chosen.space_warp_limit = live.space_warp_limit, chosen.space_warp_near_only = live.space_warp_near_only;
         chosen.taa = live.taa, chosen.taa_blend = live.taa_blend, chosen.taa_clamp = live.taa_clamp;
         chosen.taa_sharp = live.taa_sharp;
-        chosen.texture_bias = live.texture_bias;
+        chosen.texture_bias = live.texture_bias, chosen.lights_per_tile = live.lights_per_tile;
         chosen.taa_car = live.taa_car, chosen.taa_mirrors = live.taa_mirrors;
         chosen.msaa = live.msaa, chosen.mirror_msaa = live.mirror_msaa ? 2 : 1;
         chosen.reflection_size = live.reflection_size, chosen.reflection_faces = live.reflection_faces;
@@ -814,7 +815,6 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             return 1;
         }
         if (const render::Clouds* c = scene.clouds()) fr.set_clouds(*c);
-        fr.set_lights_per_tile(opt.lights_per_tile);
         std::printf("eyes %dx%d, %d samples, %s, format %d, %.0f Hz, %s%s%s\n", w, h, int(1 << int(samples)),
                     views == 2 ? "multiview (one pass)" : "a pass per eye", int(format), 1.0 / session->frame_interval(),
                     opt.shadows ? "shadows" : "no shadows", foveated ? ", foveated" : "", space_warp ? ", space warp" : "");
@@ -1004,6 +1004,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     win.most = std::max(win.most, ls.most), win.full = std::max(win.full, ls.full);
                     win.list_ms += scene.lights_ms();
                 }
+                fr.set_lights_per_tile(scene.lights_per_tile());
                 fr.draw_shadows(cmd, scene.items(), both, lighting, &stats); // once for both eyes, whichever way they are drawn
                 next_part(1);
                 fr.draw_reflection(cmd, scene.items(), both, lighting, &stats);
@@ -1189,8 +1190,9 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 if (win.listed > 0) {
                     const std::string look = scene.look();
                     SDL_Log("headset: lights %.0f listed, %.0f in the grid; %.1f a tile about the eyes, most %d in a tile, %d tiles full; "
-                            "%.2f ms to list, %.2f ms to grid; look %s",
-                            win.listed / d, win.in_grid / d, win.near_mean / d, win.most, win.full, win.list_ms / d, win.grid_ms / d, look.c_str());
+                            "%.2f ms to list, %.2f ms to grid; look %s; at most %d a tile",
+                            win.listed / d, win.in_grid / d, win.near_mean / d, win.most, win.full, win.list_ms / d, win.grid_ms / d, look.c_str(),
+                            scene.lights_per_tile());
                 }
                 const std::string ui = scene.ui_timing();
                 SDL_Log("headset: panel %.3f ms a frame (most %.3f)%s%s", win.hud / n, win.hud_most, ui.empty() ? "" : "; ",
@@ -1246,29 +1248,7 @@ int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& opt) {
     return status;
 }
 
-#ifdef SDL_PLATFORM_ANDROID
-namespace {
-// What SDL logs goes to logcat, which keeps only the last minutes: on the Quest the headset's timings (its lines
-// starting "headset:") also go to what the program prints (open-ac.log, android_app.h), the whole drive's kept there.
-// (The rest reaches it already.)
-SDL_LogOutputFunction logcat_out = nullptr;
-void* logcat_data = nullptr;
-void log_also_printed(void* data, int category, SDL_LogPriority priority, const char* message) {
-    if (logcat_out) logcat_out(data, category, priority, message);
-    if (std::strncmp(message, "headset:", 8) != 0) return;
-    std::printf("%s\n", message);
-    std::fflush(stdout);
-}
-} // namespace
-#endif
-
 int run_headset_drive(std::unique_ptr<Drive> drive, const DriveOptions& drive_options, const HeadsetOptions& opt) {
-#ifdef SDL_PLATFORM_ANDROID
-    if (!logcat_out) {
-        SDL_GetLogOutputFunction(&logcat_out, &logcat_data);
-        SDL_SetLogOutputFunction(log_also_printed, logcat_data);
-    }
-#endif
     DriveOptions d = drive_options;
     HeadsetOptions o = opt;
     for (;;) {

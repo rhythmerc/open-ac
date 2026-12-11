@@ -87,7 +87,10 @@ float share_at(const Light& l, float outer, float inner, const gr::Vec3& p) {
 }
 
 // The most `l` gives over the tile from (x0, z0) to (x1, z1), between its floor and its range up: tried at the tile's
-// points nearest to the light and to its beam a third and two thirds of its range out, each from the floor up.
+// points nearest to the light and to its beam a third and two thirds of its range out, each from the floor up; and a
+// spot's also over the tile, 5 x 5 points from edge to edge and its middle's points 1.5, 3 and 6 m out (a headlamp's
+// beam reaching the road just ahead), each where its beam's middle passes over it (no lower than the floor): so a
+// beam crossing a tile's corner is found wherever the car stands.
 float most_in(const Light& l, float x0, float z0, float x1, float z1) {
     const auto [outer, inner] = cone(l);
     const gr::Vec3 n = nearest_on(l, {0.5f * (x0 + x1), l.position.y, 0.5f * (z0 + z1)});
@@ -99,6 +102,20 @@ float most_in(const Light& l, float x0, float z0, float x1, float z1) {
         for (const float y : {lo, std::max(a.y, lo), std::max(n.y, lo), lo + 0.25f * (hi - lo), lo + 0.5f * (hi - lo), hi}) {
             most = std::max(most, share_at(l, outer, inner, {x, y, z}));
             if (most >= 1) return 1;
+        }
+    }
+    if (outer < 1.5f) {
+        const float across = std::hypot(l.direction.x, l.direction.z);
+        const auto beam_over = [&](float x, float z) {
+            const gr::Vec3 m = nearest_on(l, {x, l.position.y, z});
+            const float y = across > 1e-3f ? m.y + l.direction.y * std::hypot(x - m.x, z - m.z) / across : lo;
+            most = std::max(most, share_at(l, outer, inner, {x, std::clamp(y, lo, hi), z}));
+        };
+        for (int j = 0; j <= 4; ++j)
+            for (int i = 0; i <= 4; ++i) beam_over(x0 + (x1 - x0) * float(i) / 4, z0 + (z1 - z0) * float(j) / 4);
+        for (const float out : {1.5f, 3.0f, 6.0f}) {
+            const gr::Vec3 a = n + l.direction * out;
+            beam_over(std::clamp(a.x, x0, x1), std::clamp(a.z, z0, z1));
         }
     }
     return most;

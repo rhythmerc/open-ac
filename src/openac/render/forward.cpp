@@ -664,7 +664,7 @@ SDL_GPUBuffer* ForwardRenderer::light_buffer(Uint32 bytes) {
 void ForwardRenderer::upload_lights(SDL_GPUCommandBuffer* cmd, const Lighting& light, const Views& views) {
     std::fill(std::begin(lights_grid_), std::end(lights_grid_), 0.0f);
     light_stats_ = {};
-    if (!light.lights || light.lights->empty() || views.count < 1) return;
+    if (!light.lights || light.lights->empty() || views.count < 1 || lights_per_tile_ <= 0) return; // (0 a tile: none)
     const gr::Vec3 eyes = views.count > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
     const Uint64 t0 = SDL_GetTicksNS();
     const LightGrid g = light_tiles_.build(*light.lights, eyes, lights_per_tile_);

@@ -230,7 +230,8 @@ public:
         double build_ms = 0;         // the grid's build on the CPU
     };
     const LightStats& light_stats() const { return light_stats_; }
-    // The most lights a tile holds, its brightest (render::LightTiles): 1 to LightGrid::kPerTile.
+    // The most lights a tile holds, those lighting the most of it (render::LightTiles): up to LightGrid::kPerTile; 0:
+    // none drawn (to measure their cost).
     void set_lights_per_tile(int n) { lights_per_tile_ = n; }
     // The reflection map: the items that do not move (the track) and the sky, as seen from the middle of the moving
     // items' boxes (the car; else the eyes' middle), into a cube, ReflectionOptions::faces of its six faces a frame
