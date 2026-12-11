@@ -289,8 +289,14 @@ TEST(traffic_around_the_focus) {
     traffic::Traffic t(lanes, {}, 3);
     traffic::Focus f;
     f.velocity = {20, 0, 0};
-    float nearest_new = 1e9f;
+    float nearest_new = 1e9f, first_nearest = 1e9f;
     std::vector<uint32_t> seen;
+    t.step(1 / 36.0, &f);
+    const size_t first_count = t.cars().size();
+    for (const auto& c : t.cars()) {
+        seen.push_back(c.id);
+        first_nearest = std::min(first_nearest, std::hypot(c.position[0] - f.position[0], c.position[2] - f.position[2]));
+    }
     for (int i = 0; i < 30 * 36; ++i) {
         f.position[0] += 20 / 36.0f;
         t.step(1 / 36.0, &f);
@@ -302,7 +308,27 @@ TEST(traffic_around_the_focus) {
             CHECK(std::hypot(c.position[0] - f.position[0] - 100, c.position[2]) <= 1000.5f);
         }
     }
-    // 4 lanes x about 2 km within 1 km, one car each 120 m: about 66, held to 60.
+    // 4 lanes x about 2 km within 1 km, one car each 120 m: about 66, held to 60; all there from the first step, none
+    // within 60 m then, and from then on put on 400 m away or more.
     CHECK(t.wanted() == 60 && int(t.cars().size()) > 40 && int(t.cars().size()) <= 60);
-    CHECK(nearest_new >= 380);
+    CHECK(first_count > 40 && first_nearest >= 59 && nearest_new >= 380);
+}
+
+TEST(traffic_keeps_behind_the_player) {
+    // The player stopped across the lane 300 m on: a car comes up and stops behind it; with `solid` off it drives through.
+    TrafficLanes lanes;
+    lanes.lanes.push_back(straight("a", 3000));
+    traffic::Params p;
+    p.max_cars = 0; // (none put on: only the one placed)
+    traffic::Traffic t(lanes, p);
+    traffic::Focus f;
+    f.position = {300, 0.5f, 1.0f}; // a metre off the lane's middle
+    t.place(0, 0, 25, 25);
+    for (int i = 0; i < 40 * 36; ++i) t.step(1 / 36.0, &f);
+    CHECK(t.cars().size() == 1 && t.cars()[0].speed < 0.1f);
+    const float gap = 300 - t.cars()[0].position[0] - t.params().car_length;
+    CHECK(gap > 1.5f && gap < 4);
+    f.solid = false;
+    for (int i = 0; i < 10 * 36; ++i) t.step(1 / 36.0, &f);
+    CHECK(!t.cars().empty() && t.cars()[0].position[0] > 320);
 }

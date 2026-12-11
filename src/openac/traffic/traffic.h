@@ -28,13 +28,17 @@ struct Params {
     // Around the focus: cars put on the lanes from `spawn_near` to `spawn_far` away, taken away past `despawn`, one for
     // every `spacing` metres of lane within `despawn`, at most `max_cars`.
     float spawn_near = 400, spawn_far = 800, despawn = 1000;
+    // The first time (nothing on the roads yet, the drive just started): from this near, out to `despawn`, all at once.
+    float first_near = 60;
     float spacing = 120;
     int max_cars = 60;
 };
 
-// What the traffic is put around: the player's place and how it moves.
+// What the traffic is put around: the player's place and how it moves. The traffic keeps behind the player's car too
+// (`solid`), whichever way it faces: a car whose way ahead passes within 2.2 m of it.
 struct Focus {
     std::array<float, 3> position{}, velocity{};
+    bool solid = true;
 };
 
 struct Car {
@@ -71,7 +75,7 @@ public:
     void step(double dt, const Focus* focus = nullptr);
     // A car put on lane `lane`'s point `point` at `speed` (its top speed `top`, or its own when 0); its id.
     uint32_t place(int lane, int point, float speed, float top = 0);
-    void clear() { cars_.clear(); }
+    void clear() { cars_.clear(), filled_ = false; }
 
     const std::vector<Car>& cars() const { return cars_; }
     const Params& params() const { return params_; }
@@ -116,6 +120,7 @@ private:
     int wanted_ = 0;
     int ends_carried_on_ = 0;
     double spawn_wait_ = 0;
+    bool filled_ = false; // the first time's cars put on
     double step_ = 1.5; // m, the lanes' points apart on average
     // Points by place: a grid of 100 m cells over X and Z, for putting cars on.
     float grid_x0_ = 0, grid_z0_ = 0;
@@ -123,6 +128,9 @@ private:
     std::vector<int> cell_first_, cell_points_;
     // Which cars are heading for each point (filled each step).
     std::vector<int> heading_first_, heading_next_;
+    // The player's car, this step: where, and how fast along the way of the car behind it.
+    bool player_ = false;
+    std::array<float, 3> player_at_{}, player_velocity_{};
 };
 
 } // namespace openac::traffic

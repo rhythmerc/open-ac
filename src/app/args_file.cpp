@@ -60,7 +60,7 @@ OtherCar opponent_of(const std::string& arg) {
 }
 
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
-    Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps", "--race", "--opponent"};
+    Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps", "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
     Lines out = without(lines, valued, {});
     auto add = [&](const char* key, const std::string& value) {
@@ -82,6 +82,12 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
     }
     if (d.race_laps > 0) add("--race", std::to_string(d.race_laps));
     for (const OtherCar& c : d.opponents) add("--opponent", opponent_arg(c));
+    if (d.traffic.cars > 0) {
+        add("--traffic", std::to_string(d.traffic.cars)), add("--traffic-lanes", d.traffic.lanes);
+        std::string kinds;
+        for (const std::string& k : d.traffic.kinds) kinds += (kinds.empty() ? "" : ",") + k;
+        add("--traffic-cars", kinds);
+    }
     return out;
 }
 

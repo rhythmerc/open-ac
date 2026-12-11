@@ -33,6 +33,9 @@
 //                                                        (a track with a pack, its folder's open-ac.pack or the cache's,
 //                                                        is streamed without asking)
 //   --models                                             (a drive) the track's models even when it has a pack
+//   --traffic [<cars>] [--traffic-lanes <fast_lane.aip>] [--traffic-cars <name>,<name>...]
+//                                                        (a drive) traffic on the layout's lanes, at most so many (40)
+//                                                        at once, drawn as those cars (docs/TRAFFIC.md)
 //   open-ac <model.kn5 | car folder>                     the model, turning; drag to orbit, wheel to zoom
 //   open-ac <car folder> --unpack <out folder>           the car's data.acd unpacked into a folder
 //   open-ac <model.kn5 | car folder> --nodes             the model's node tree, printed
@@ -587,6 +590,15 @@ int main(int argc, char** argv) {
             check.trace = i + 1 < argc && argv[i + 1][0] != '-' ? std::atof(argv[++i]) : 5;
         else if (a == "--seed" && i + 1 < argc) check.seed = unsigned(std::atoi(argv[++i]));
         else if (a == "--race" && i + 1 < argc) scene.race_laps = std::max(std::atoi(argv[++i]), 0);
+        else if (a == "--traffic") // (alone, or before another flag: 40)
+            scene.traffic.cars = i + 1 < argc && argv[i + 1][0] != '-' ? std::max(std::atoi(argv[++i]), 0) : 40;
+        else if (a == "--traffic-lanes" && i + 1 < argc) scene.traffic.lanes = argv[++i];
+        else if (a == "--traffic-cars" && i + 1 < argc)
+            for (std::string list = argv[++i]; !list.empty();) {
+                const size_t comma = list.find(',');
+                if (comma != 0) scene.traffic.kinds.push_back(list.substr(0, comma));
+                list = comma == std::string::npos ? "" : list.substr(comma + 1);
+            }
         else if (a == "--opponent" && i + 1 < argc) scene.opponents.push_back(openac::app::opponent_of(argv[++i]));
         else if (a == "--other-cars" && i + 1 < argc)
             std::sscanf(argv[++i], "%d,%d,%f", &scene.other_cars.nearest_level, &scene.other_cars.max_picture, &scene.other_cars.detail);
@@ -778,6 +790,7 @@ int main(int argc, char** argv) {
         d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
         d.weather = scene.weather, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look;
         d.cloud_seed = scene.cloud_seed, d.game = scene.game;
+        d.traffic = scene.traffic;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;
         d.max_picture = max_picture;
         // A player's drive, not a check's: the best laps are kept.

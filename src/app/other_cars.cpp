@@ -411,6 +411,57 @@ void OtherCars::move(size_t i, const sim::CarSim& car, bool braking, bool lights
     }
 }
 
+void OtherCars::move_to(size_t i, const sim::V3& ground_point, const sim::V3& forward, float camber, float wheel_turn, bool braking,
+                        bool lights, const sim::Ground* ground, std::vector<render::ForwardRenderer::Item>& items) {
+    Placed& p = placed_[i];
+    const Model& model = *models_[p.model];
+    if (p.away) p.away = false, p.level = -1; // (look_from() shows a level again)
+    for (size_t k = 0; k < p.glow.size(); ++k)
+        ac::lamp_glow(model.lamps, model.levels[k].drawn.lamps_of, braking, lights, p.glow[k]);
+    // The model's frame: z along `forward`, x to its side (level, then leant by the camber about z), y up from both.
+    const float fl = float(std::sqrt(sim::dot(forward, forward)));
+    const gr::Vec3 z = fl > 0 ? gr::Vec3{float(forward.x) / fl, float(forward.y) / fl, float(forward.z) / fl} : gr::Vec3{0, 0, 1};
+    gr::Vec3 x = gr::normalize(gr::Vec3{z.z, 0, -z.x});
+    gr::Vec3 y = gr::cross(z, x);
+    const float c = std::cos(camber), s = std::sin(camber);
+    const gr::Vec3 xl = x * c + y * s, yl = y * c - x * s;
+    x = xl, y = yl;
+    gr::Mat4 at;
+    at.m[0] = x.x, at.m[1] = x.y, at.m[2] = x.z, at.m[3] = 0;
+    at.m[4] = y.x, at.m[5] = y.y, at.m[6] = y.z, at.m[7] = 0;
+    at.m[8] = z.x, at.m[9] = z.y, at.m[10] = z.z, at.m[11] = 0;
+    at.m[12] = float(ground_point.x) - y.x * model.lowest, at.m[13] = float(ground_point.y) - y.y * model.lowest;
+    at.m[14] = float(ground_point.z) - y.z * model.lowest, at.m[15] = 1;
+    p.at = at;
+    if (p.driver_item >= 0 && size_t(p.driver_item) < items.size()) items[size_t(p.driver_item)].placement = p.at;
+    if (p.level >= 0) model.shadows.place(items, p.shadow_item, p.at, nullptr, ground, false);
+    size_t n = p.first_item;
+    for (const Model::Level& l : model.levels) {
+        if (n + l.items() > items.size()) return; // (not uploaded yet)
+        items[n++].placement = p.at;
+        if (!l.turning()) continue;
+        for (size_t w = 0; w < 4; ++w) {
+            const gr::Vec3 middle{l.drawn.wheel_middles[w][0], l.drawn.wheel_middles[w][1], l.drawn.wheel_middles[w][2]};
+            render::ForwardRenderer::Item& item = items[n++];
+            item.spins = true;
+            item.spin = gr::translate(middle) * gr::rotate_x(wheel_turn) * gr::translate(-middle);
+            item.placement = p.at * item.spin;
+        }
+    }
+}
+
+void OtherCars::hide(size_t i, std::vector<render::ForwardRenderer::Item>& items) {
+    Placed& p = placed_[i];
+    if (p.away) return;
+    p.away = true, p.level = -1;
+    const Model& model = *models_[p.model];
+    size_t n = p.first_item;
+    for (const Model::Level& l : model.levels)
+        for (size_t k = 0; k < l.items() && n < items.size(); ++k) items[n++].hidden = true;
+    if (p.driver_item >= 0 && size_t(p.driver_item) < items.size()) items[size_t(p.driver_item)].hidden = true;
+    for (size_t k = p.shadow_item; k < p.shadow_item + model.shadows.items() && k < items.size(); ++k) items[k].hidden = true;
+}
+
 void OtherCars::release_gpu() {
     for (auto& m : models_)
         if (m)
@@ -422,13 +473,14 @@ void OtherCars::release_gpu() {
 
 void OtherCars::add_headlamps(const gr::Vec3& eyes, std::vector<render::Light>& lights) const {
     for (const Placed& p : placed_)
-        if (p.level >= 0)
+        if (p.level >= 0 && !p.away)
             light::add_headlamp_beams(models_[p.model]->headlamps, p.at,
                                       gr::length(p.at.transform_point({0, 0, 0}) - eyes) > kHeadlampsApart, lights);
 }
 
 void OtherCars::look_from(const gr::Vec3& eyes, std::vector<render::ForwardRenderer::Item>& items) {
     for (Placed& p : placed_) {
+        if (p.away) continue;
         const std::vector<Model::Level>& levels = models_[p.model]->levels;
         const float far = gr::length(p.at.transform_point({0, 0, 0}) - eyes);
         // The level shown is kept a little past its distances, so a head's small movements don't switch it to and fro.

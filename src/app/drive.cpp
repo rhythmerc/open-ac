@@ -43,6 +43,7 @@
 #include <map>
 #include <cstdlib>
 #include <optional>
+#include <filesystem>
 
 namespace gt3r::font_data { // (the engine's UI fonts, embedded: revisited::ui_fonts)
 extern const unsigned char kBody[];
@@ -677,6 +678,53 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         o.game = opt.game;
         others_job = std::async(std::launch::async, [cars = opt.opponents, o] { return OtherCars::load(cars, o); });
     }
+    // Traffic (docs/TRAFFIC.md): the layout's lanes, and the cars drawn on them, read beside the rest. A slot each car
+    // drawn at once, the kinds in turn, each kind in a few of its skins.
+    std::future<std::unique_ptr<OtherCars>> traffic_job;
+    if (layout && opt.traffic.cars > 0) {
+        std::string why;
+        std::optional<TrafficLanes> lanes;
+        if (opt.traffic.lanes.empty()) lanes = read_traffic_lanes(layout->ai_dir(), &why);
+        else if (const auto bytes = gt3r::read_host_file(opt.traffic.lanes)) lanes = parse_traffic_package(*bytes, &why);
+        else why = "cannot read " + opt.traffic.lanes;
+        const std::filesystem::path cars_dir = (std::filesystem::path(opt.track) / ".." / ".." / "cars").lexically_normal();
+        std::vector<std::string> kinds;
+        for (const std::string& k : opt.traffic.kinds) kinds.push_back(k.find('/') == std::string::npos ? (cars_dir / k).string() : k);
+        if (kinds.empty())
+            for (const char* k : {"ks_toyota_ae86", "ks_mazda_miata", "ks_toyota_gt86", "ks_nissan_370z", "ks_audi_a1s1", "abarth500",
+                                  "ks_maserati_quattroporte", "ks_porsche_cayenne"})
+                if (kinds.size() < 4 && gt3r::host_path_exists((cars_dir / k / "data.acd").string())) kinds.push_back((cars_dir / k).string());
+        if (!lanes) {
+            std::printf("traffic: none (%s)\n", why.c_str());
+        } else if (kinds.empty()) {
+            std::printf("traffic: none (no cars to draw it as)\n");
+        } else {
+            d->traffic_lanes_ = std::make_unique<TrafficLanes>(std::move(*lanes));
+            traffic::Params tp;
+            tp.max_cars = opt.traffic.cars;
+            const unsigned seed = unsigned(std::chrono::system_clock::now().time_since_epoch() / std::chrono::milliseconds(1));
+            d->traffic_ = std::make_unique<traffic::Traffic>(*d->traffic_lanes_, tp, seed);
+            const int skins_each = OtherCarsOptions::kLight ? 2 : 3;
+            std::vector<std::vector<std::string>> skins(kinds.size());
+            for (size_t k = 0; k < kinds.size(); ++k) {
+                std::error_code e;
+                for (const auto& s : std::filesystem::directory_iterator(std::filesystem::path(kinds[k]) / "skins", e))
+                    if (s.is_directory()) skins[k].push_back(s.path().filename().string());
+                std::sort(skins[k].begin(), skins[k].end());
+                if (int(skins[k].size()) > skins_each) skins[k].resize(size_t(skins_each));
+            }
+            std::vector<OtherCar> slots;
+            for (int i = 0; i < opt.traffic.cars; ++i) {
+                const size_t k = size_t(i) % kinds.size(), s = size_t(i) / kinds.size();
+                slots.push_back({kinds[k], skins[k].empty() ? std::string() : skins[k][s % skins[k].size()]});
+            }
+            std::printf("traffic: %zu lanes (%s), up to %d cars as %zu kinds\n", d->traffic_lanes_->lanes.size(),
+                        d->traffic_lanes_->author.empty() ? "no author named" : d->traffic_lanes_->author.c_str(), opt.traffic.cars, kinds.size());
+            OtherCarsOptions o = opt.other_cars;
+            o.game = opt.game;
+            traffic_job = std::async(std::launch::async, [slots, o] { return OtherCars::load(slots, o); });
+        }
+    }
     const auto car_data = opt.car.empty() ? decltype(sim::car_data_files(opt.car)){} : sim::car_data_files(opt.car);
     const std::string car_file = opt.car.empty() ? std::string() : car_model_file(opt.car, car_data ? &*car_data : nullptr);
     if (!opt.car.empty() && car_file.empty()) {
@@ -992,6 +1040,15 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         std::printf("grid: %zu of %zu other cars have a place\n", next, opt.opponents.size());
         d->texture_bytes_ += d->others_->texture_bytes();
     }
+    // The traffic's slots, standing at the start until there are cars for them (hidden then: place_traffic()).
+    if (traffic_job.valid()) d->traffic_cars_ = traffic_job.get();
+    if (d->traffic_cars_ && d->road()) {
+        for (int i = 0; i < opt.traffic.cars; ++i) d->traffic_cars_->place(size_t(i), *d->road(), d->start_pos_, d->start_fwd_);
+        d->traffic_slot_.assign(d->traffic_cars_->size(), 0), d->traffic_turn_.assign(d->traffic_cars_->size(), 0);
+        d->texture_bytes_ += d->traffic_cars_->texture_bytes();
+    } else {
+        d->traffic_.reset();
+    }
     // The mirrors' view: the game's settings (system/cfg/assetto_corsa.ini [MIRRORS]).
     if (!opt.car.empty())
         if (const auto text = gt3r::read_host_file(game_folder(opt.game, opt.car) + "/system/cfg/assetto_corsa.ini")) {
@@ -1141,6 +1198,12 @@ bool Drive::upload(gr::GpuContext& gpu) {
         place_parts();
     }
     if (others_) ok = others_->upload(gpu, items_) && ok;
+    if (traffic_cars_) {
+        ok = traffic_cars_->upload(gpu, items_) && ok;
+        for (size_t i = 0; i < traffic_cars_->size(); ++i) traffic_cars_->hide(i, items_);
+        std::fill(traffic_slot_.begin(), traffic_slot_.end(), 0);
+        traffic_drawn_ = true;
+    }
     gpu_ = &gpu;
     // A streamed track's cells near the car drawn before the first picture, after every other item.
     if (stream_) {
@@ -1172,6 +1235,7 @@ void Drive::look_from(const gr::Vec3& eyes) {
         }
     }
     if (others_) others_->look_from(eyes, items_);
+    if (traffic_cars_) traffic_cars_->look_from(eyes, items_);
     // The CSP config's lights around the eyes as they shine now.
     const Uint64 lights_t0 = SDL_GetTicksNS();
     lights_.clear();
@@ -1213,6 +1277,7 @@ void Drive::look_from(const gr::Vec3& eyes) {
             for (size_t i = lamps_end; i < lights_.size(); ++i) lights_[i].kept = true;
         }
         if (others_) others_->add_headlamps(eyes, lights_);
+        if (traffic_cars_) traffic_cars_->add_headlamps(eyes, lights_);
         for (size_t i = lamps_end; i < lights_.size(); ++i) lights_[i].floor = lights_[i].position.y - 6;
     }
     light_.lights = lights_.empty() ? nullptr : &lights_;
@@ -1230,6 +1295,7 @@ void Drive::release_gpu() {
     gpu_ = nullptr;
     items_.clear();
     if (others_) others_->release_gpu();
+    if (traffic_cars_) traffic_cars_->release_gpu(), traffic_drawn_ = false;
     if (car_) car_->shadows.release_gpu();
     gpu_models_.clear();
 }
@@ -1374,6 +1440,14 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     keep_best();
     car_at_ = gr::Mat4::from(sim_->model_matrix());
     place_parts();
+    if (traffic_) {
+        const sim::CarState& s = sim_->state();
+        traffic::Focus f;
+        f.position = {float(s.position.x), float(s.position.y), float(s.position.z)};
+        f.velocity = {float(s.velocity.x), float(s.velocity.y), float(s.velocity.z)};
+        traffic_->step(seconds, &f);
+        place_traffic(seconds);
+    }
     if (field_) {
         const Uint64 t0 = SDL_GetTicksNS();
         field_->finish();
@@ -1432,6 +1506,41 @@ void Drive::step_race(double seconds) {
         const double x = sim::dot(d, R.column(0)), z = sim::dot(d, R.column(2));
         if (std::fabs(z) < 4.2 && std::fabs(x) > 1.0 && std::fabs(x) < 4.0 && std::fabs(d.y) < 2 && std::fabs(x) < nearest)
             nearest = std::fabs(x), race_beside_ = x > 0 ? -1 : 1;
+    }
+}
+
+void Drive::place_traffic(double seconds) {
+    if (!traffic_drawn_) return;
+    const auto& cars = traffic_->cars();
+    // Slots whose car is gone are free; a car without one takes the first free one (none free: not drawn).
+    std::unordered_map<uint32_t, size_t> car_of;
+    for (size_t k = 0; k < cars.size(); ++k) car_of[cars[k].id] = k;
+    std::vector<char> drawn(cars.size(), 0);
+    for (uint32_t& id : traffic_slot_)
+        if (id) {
+            if (const auto it = car_of.find(id); it != car_of.end()) drawn[it->second] = 1;
+            else id = 0;
+        }
+    size_t free = 0;
+    for (size_t k = 0; k < cars.size(); ++k) {
+        if (drawn[k]) continue;
+        while (free < traffic_slot_.size() && traffic_slot_[free]) ++free;
+        if (free == traffic_slot_.size()) break;
+        traffic_slot_[free] = cars[k].id, traffic_turn_[free] = 0;
+    }
+    const sim::Ground* ground = road();
+    for (size_t i = 0; i < traffic_slot_.size(); ++i) {
+        if (!traffic_slot_[i]) {
+            traffic_cars_->hide(i, items_);
+            continue;
+        }
+        const traffic::Car& c = cars[car_of[traffic_slot_[i]]];
+        // Its wheels on the road under the lane (a lane runs about half a metre up; where the road isn't loaded, that).
+        const sim::V3 at{c.position[0], c.position[1], c.position[2]};
+        const auto hit = ground ? ground->cast(at + sim::V3{0, 1.5, 0}, {0, -1, 0}, 4) : std::nullopt;
+        const sim::V3 on = hit ? hit->point : at - sim::V3{0, 0.5, 0};
+        traffic_turn_[i] = std::fmod(traffic_turn_[i] + c.speed * float(seconds) / 0.31f, 6.2831853f);
+        traffic_cars_->move_to(i, on, {c.forward[0], c.forward[1], c.forward[2]}, c.camber, traffic_turn_[i], c.braking, lights_on_, ground, items_);
     }
 }
 

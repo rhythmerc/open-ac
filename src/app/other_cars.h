@@ -30,6 +30,14 @@ struct OtherCar {
     std::string skin; // skins/<name>; empty: the first by name
 };
 
+// Traffic on the track's lanes (docs/TRAFFIC.md): at most `cars` at once (0: none), from the layout's ai/fast_lane.aip
+// (or `lanes`), drawn as these cars' folders (`kinds`; empty: a few of the install's everyday ones).
+struct TrafficOptions {
+    int cars = 0;
+    std::string lanes;
+    std::vector<std::string> kinds;
+};
+
 struct OtherCarsOptions {
 #if defined(SDL_PLATFORM_ANDROID)
     static constexpr bool kLight = true;
@@ -72,6 +80,12 @@ public:
     // `braking`: its brake lamps lit; `lights`: its lights on.
     void move(size_t i, const sim::CarSim& car, bool braking, bool lights, const sim::Ground* ground,
               std::vector<render::ForwardRenderer::Item>& items);
+    // Drawn standing where it is told, without physics (traffic, docs/TRAFFIC.md): its lowest point on `ground_point`,
+    // facing `forward` (pitch too), leaning `camber` radians about it; its wheels turned `wheel_turn` radians.
+    void move_to(size_t i, const sim::V3& ground_point, const sim::V3& forward, float camber, float wheel_turn, bool braking,
+                 bool lights, const sim::Ground* ground, std::vector<render::ForwardRenderer::Item>& items);
+    // Not drawn at all until moved again (move_to()).
+    void hide(size_t i, std::vector<render::ForwardRenderer::Item>& items);
     // Each car's level for eyes at `eyes`, in the `items` upload() added to.
     void look_from(const gt3r::render::Vec3& eyes, std::vector<render::ForwardRenderer::Item>& items);
     // The shown cars' headlamp beams (light::add_headlamp_beams; one beam a car past kHeadlampsApart from `eyes`).
@@ -101,6 +115,7 @@ private:
         sim::V3 ground, forward;
         size_t first_item = 0;
         int level = -1;       // shown
+        bool away = false;    // hidden (hide())
         int driver_item = -1; // its driver's, -1 none
         size_t shadow_item = 0; // its ambient shadows' first (CarShadows::items() of them)
         std::vector<std::vector<std::array<float, 4>>> glow; // per level, per mesh: its lamps' emission (Item::glow)

@@ -196,6 +196,7 @@ int run_scene(const SceneOptions& options) {
     dopt.cloud_seed = opt.cloud_seed;
     dopt.look = opt.look;
     dopt.laps = opt.laps;
+    dopt.traffic = opt.traffic;
     dopt.race_laps = opt.race_laps, dopt.opponents = opt.opponents, dopt.other_cars = opt.other_cars, dopt.field_threads = opt.field_threads, dopt.race_seed = opt.race_seed, dopt.grid_wait = opt.grid_wait, dopt.heard = opt.heard;
     tell_launcher("reading");
     std::unique_ptr<Drive> drive = Drive::load(dopt);

@@ -29,6 +29,7 @@ struct SceneOptions {
     std::string place = "AC_START_0";
     int race_laps = 0;               // DriveOptions::race_laps
     std::vector<OtherCar> opponents; // DriveOptions::opponents
+    TrafficOptions traffic;          // DriveOptions::traffic
     OtherCarsOptions other_cars;
     int field_threads = -1; // DriveOptions::field_threads
     unsigned race_seed = 0; // DriveOptions::race_seed

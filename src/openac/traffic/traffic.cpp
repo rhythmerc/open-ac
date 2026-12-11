@@ -187,9 +187,18 @@ double Traffic::gap_ahead(const Car& c, float& leader_speed) const {
         }
     }
     // Cars of other lanes on its way: lanes run together before a junction joins them, or two lanes come into one.
-    // A car within 2.5 m across this car's way ahead, heading along it, is ahead of it there.
+    // A car within 2.5 m across this car's way ahead, heading along it, is ahead of it there. The player's car within
+    // 2.2 m, any way it faces.
     const double reach = std::min<double>(params_.look_ahead, best + params_.car_length);
-    for (const Car& o : cars_) {
+    for (size_t n = 0; n <= cars_.size(); ++n) {
+        const bool player = n == cars_.size();
+        if (player && !player_) break;
+        Car stand_in;
+        if (player) {
+            stand_in.position = player_at_;
+            stand_in.way.resize(2);
+        }
+        const Car& o = player ? stand_in : cars_[n];
         if (&o == &c || o.way.size() < 2) continue;
         const float dx = o.position[0] - c.position[0], dy = o.position[1] - c.position[1], dz = o.position[2] - c.position[2];
         if (dx * c.forward[0] + dy * c.forward[1] + dz * c.forward[2] < -params_.car_length) continue; // behind
@@ -211,11 +220,17 @@ double Traffic::gap_ahead(const Car& c, float& leader_speed) const {
             const float u = ((o.position[0] - a[0]) * sx + (o.position[1] - a[1]) * sy + (o.position[2] - a[2]) * sz) / len2;
             if (u < 0 || u > 1) continue;
             const float px = a[0] + sx * u - o.position[0], py = a[1] + sy * u - o.position[1], pz = a[2] + sz * u - o.position[2];
-            if (px * px + py * py + pz * pz > 2.5f * 2.5f) continue;
+            const float across = player ? 2.2f : 2.5f;
+            if (px * px + py * py + pz * pz > across * across) continue;
             const float len = std::sqrt(len2);
-            if ((o.forward[0] * sx + o.forward[1] * sy + o.forward[2] * sz) / len < 0.5f) continue; // across or against it
+            float speed = o.speed;
+            if (player) { // its speed along this way
+                speed = std::max(0.0f, (player_velocity_[0] * sx + player_velocity_[1] * sy + player_velocity_[2] * sz) / len);
+            } else if ((o.forward[0] * sx + o.forward[1] * sy + o.forward[2] * sz) / len < 0.5f) {
+                continue; // across or against it
+            }
             const double ahead = c.way[k].odometer + u * (c.way[k + 1].odometer - c.way[k].odometer) - c.odometer;
-            if (ahead > 0 && ahead - params_.car_length < best) best = ahead - params_.car_length, leader_speed = o.speed;
+            if (ahead > 0 && ahead - params_.car_length < best) best = ahead - params_.car_length, leader_speed = speed;
             break;
         }
     }
@@ -273,7 +288,10 @@ void Traffic::spawn_around(const Focus& f, double dt) {
     const int cx = int((f.position[0] - grid_x0_) / kCell), cz = int((f.position[2] - grid_z0_) / kCell);
     size_t near_points = 0;
     std::vector<int> ring; // the points where a car may be put
-    const float near2 = params_.spawn_near * params_.spawn_near, ring2 = params_.spawn_far * params_.spawn_far;
+    const bool first = !filled_;
+    filled_ = true;
+    const float near = first ? params_.first_near : params_.spawn_near, far = first ? params_.despawn : params_.spawn_far;
+    const float near2 = near * near, ring2 = far * far;
     for (int z = std::max(cz - r, 0); z <= std::min(cz + r, grid_h_ - 1); ++z)
         for (int x = std::max(cx - r, 0); x <= std::min(cx + r, grid_w_ - 1); ++x) {
             const size_t cell = size_t(z) * grid_w_ + x;
@@ -288,7 +306,8 @@ void Traffic::spawn_around(const Focus& f, double dt) {
     wanted_ = std::min(params_.max_cars, int(double(near_points) * step_ / params_.spacing));
 
     // A few tries a time, each a lane point in the ring around the focus with no car near it.
-    for (int tries = 0, added = 0; tries < 24 && added < 3 && int(cars_.size()) < wanted_ && !ring.empty(); ++tries) {
+    const int most_tries = first ? 40 * params_.max_cars : 24, most_added = first ? params_.max_cars : 3;
+    for (int tries = 0, added = 0; tries < most_tries && added < most_added && int(cars_.size()) < wanted_ && !ring.empty(); ++tries) {
         const int pick = ring[std::min(size_t(roll() * float(ring.size())), ring.size() - 1)];
         const Point& p = points_[size_t(pick)];
         // No car within 25 m (and a car's length and gap) along the lane, and less than 2 m across it.
@@ -319,6 +338,8 @@ void Traffic::spawn_around(const Focus& f, double dt) {
 }
 
 void Traffic::step(double dt, const Focus* focus) {
+    player_ = focus && focus->solid;
+    if (focus) player_at_ = focus->position, player_velocity_ = focus->velocity;
     if (focus) spawn_around(*focus, dt);
     const int sub = std::max(1, int(std::ceil(dt / 0.05)));
     const double h = dt / sub;

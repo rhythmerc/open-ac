@@ -26,11 +26,22 @@ The CPU has room (the Quest's frame is the GPU's): traffic moves without the car
 
 1. ✔ **The lanes read**: the package, its lanes and junctions (`src/openac/formats/traffic_lanes.h`), checked on SRP.
 2. ✔ **Traffic that drives** (`src/openac/traffic/traffic.h`, `tests/test_traffic.cpp`): below.
-3. **The player among them**: they see the player's car as one ahead of them, and the player hits them as solid cars
-   moving where the traffic has them.
-4. **Drawn**: stock cars first, with their LOD models (docs/PLAN.md), lamps lit at night; then the cost measured on the
-   Quest at Shibaura with 20 to 40 in sight. That number says whether cars without LODs need them made
-   (docs/PLAN.md "A full grid's frame").
+3. **The player among them**: ✔ they keep behind the player's car (a car whose way ahead passes within 2.2 m of it, any
+   way it faces: they queue behind a car stopped across the road). Still to come: the player hitting them, as solid
+   cars moving where the traffic has them.
+4. **Drawn** (`--traffic`): ✔ stock cars with their LOD models, as the race's other cars are (src/app/other_cars.h),
+   their lamps lit at night and braking. Still to come: the cost measured on the Quest at Shibaura with 20 to 40 in
+   sight. That number says whether cars without LODs need them made (docs/PLAN.md "A full grid's frame").
+
+## In a drive
+
+`open-ac --track <folder> --car <folder> --traffic [<cars>] [--traffic-lanes <fast_lane.aip>] [--traffic-cars <name>,...]`:
+at most that many at once (40), from the layout's `ai/fast_lane.aip` or that file, drawn as those cars of the install
+(their folder names), or else the first four of AE86, Miata, GT86, 370Z, A1, 500, Quattroporte, Cayenne the install has;
+each kind in up to 3 of its skins (2 on the Quest). A slot each car drawn at once: a car that comes takes a free slot,
+its model stood where the traffic has it, its lowest point on the road under its lane (half a metre under the lane where
+the road there isn't loaded), its wheels turning with its speed. At the start the roads within 1 km are filled at once
+(from 60 m out); from then on cars come from 400 m away and more.
 
 ## How the traffic drives
 

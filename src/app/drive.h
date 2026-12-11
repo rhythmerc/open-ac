@@ -15,6 +15,7 @@
 #include "openac/feel/road.h"
 #include "openac/formats/ac/track.h"
 #include "openac/formats/ac/weather.h"
+#include "openac/formats/traffic_lanes.h"
 #include "openac/hud/lap_timer.h"
 #include "openac/hud/snapshot.h"
 #include "openac/hud/track_map.h"
@@ -24,6 +25,7 @@
 #include "openac/sim/car_sim.h"
 #include "openac/sim/driver.h"
 #include "openac/race/race.h"
+#include "openac/traffic/traffic.h"
 #include "openac/sim/field.h"
 #include "openac/sim/pad_steering.h"
 #include "openac/sim/track_collision.h"
@@ -90,6 +92,7 @@ struct DriveOptions {
     int race_laps = 0;
     std::vector<OtherCar> opponents;
     OtherCarsOptions other_cars;
+    TrafficOptions traffic;
     unsigned race_seed = 0; // who drives the other cars (sim::Field::reset); 0: anyone
     double strength = 1;    // theirs (sim::PaceOptions::strength), the same all race
     double grid_wait = 2;   // s from the start to the first light (race::Options::before)
@@ -243,6 +246,15 @@ private:
     std::vector<std::unique_ptr<Loaded>> track_;
     std::unique_ptr<Loaded> car_;
     std::unique_ptr<OtherCars> others_; // a race's; null without
+    // Traffic (docs/TRAFFIC.md): its lanes, the cars on them, and the models they are drawn as, a slot each car drawn at
+    // once (the traffic car's id in each, 0 none) and each slot's wheels' turn.
+    std::unique_ptr<TrafficLanes> traffic_lanes_;
+    std::unique_ptr<traffic::Traffic> traffic_;
+    std::unique_ptr<OtherCars> traffic_cars_;
+    std::vector<uint32_t> traffic_slot_;
+    std::vector<float> traffic_turn_;
+    bool traffic_drawn_ = false; // its models uploaded
+    void place_traffic(double seconds);
     std::unique_ptr<sim::TrackCollision> ground_;
     // The track's CSP config, read whether or not look_ uses it (before the stream, whose loads mark meshes by it).
     std::unique_ptr<light::CspTrack> csp_;
