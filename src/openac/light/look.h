@@ -8,13 +8,15 @@
 namespace openac::light {
 
 struct Look {
+    // Lit in linear light (render::Lighting::linear) instead of display space as AC draws.
+    bool linear = false;
     // A track's Custom Shaders Patch config (extension/ext_config.ini): its materials' glow by the time of day.
     bool csp_configs = false;
 
     static Look vanilla() { return {}; }
     static Look enhanced() {
         Look l;
-        l.csp_configs = true;
+        l.linear = true, l.csp_configs = true;
         return l;
     }
     // "vanilla", "enhanced"; none for another name.

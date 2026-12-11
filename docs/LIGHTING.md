@@ -73,6 +73,7 @@ flags. In the headset, the debug panel's Light tab has the preset and each switc
 
 | Switch | Flag | |
 | --- | --- | --- |
+| Linear light | `--lighting linear \| display` | Lit in linear light, as light adds up, instead of in display space as AC draws (docs/formats/assetto_corsa.md "Light"). |
 | CSP configs | `--csp-configs on \| off` | A track's CSP config: its materials' glow by the time of day (below). |
 
 ## CSP configs (`src/openac/light/csp_track.h`)

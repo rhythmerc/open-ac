@@ -253,7 +253,7 @@ void HeadsetMenu::draw_drive(float height) {
 
     c.begin("weather");
     ImGui::TextDisabled("Weather");
-    const float below = 2 * ImGui::GetTextLineHeightWithSpacing() + 3 * row; // the time and the lighting
+    const float below = ImGui::GetTextLineHeightWithSpacing() + row; // the time
     list("weathers", weathers_, ImGui::GetContentRegionAvail().y - below - slack,
          [&](const Entry& e) { return e.folder == chosen_.weather; }, [&](const Entry& e) { chosen_.weather = e.folder; });
     ImGui::TextDisabled("Time of day");
@@ -262,9 +262,6 @@ void HeadsetMenu::draw_drive(float height) {
     std::snprintf(label, sizeof label, "%d:%02d", t / 4, t % 4 * 15);
     ImGui::SetNextItemWidth(-1);
     if (ImGui::SliderInt("##time", &t, 0, 24 * 4 - 1, label)) chosen_.hours = float(t) / 4.0f;
-    ImGui::TextDisabled("Lighting");
-    if (ImGui::RadioButton("As AC draws", !chosen_.linear_lighting)) chosen_.linear_lighting = false;
-    if (ImGui::RadioButton("Linear light", chosen_.linear_lighting)) chosen_.linear_lighting = true;
     fit("Weather");
     ImGui::EndChild();
 }
@@ -482,11 +479,15 @@ void HeadsetMenu::draw_light(float height, Live& live) {
         if (preset != was) live.look = preset == 1 ? light::Look::enhanced() : light::Look::vanilla();
         if (name == "custom") ImGui::TextDisabled("(custom)");
     }
+    ImGui::Checkbox("Linear light", &live.look.linear);
+    ImGui::SetItemTooltip("Lit in linear light, as light adds up, instead of as AC draws");
     ImGui::BeginDisabled(!live.has_csp_config);
     ImGui::Checkbox("CSP configs", &live.look.csp_configs);
     ImGui::EndDisabled();
     ImGui::SetItemTooltip(live.has_csp_config ? "The track's Custom Shaders Patch config: lamps, signs and windows glow by the time of day"
                                               : "This track has no Custom Shaders Patch config");
+    // (Kept by a restart: the drive menu's next drive takes it.)
+    chosen_.look = current_.look = live.look;
     fit("Look");
     ImGui::EndChild();
 }
@@ -654,7 +655,7 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
         ImGui::Separator();
         const bool changed = chosen_.car != current_.car || chosen_.skin != current_.skin || chosen_.track != current_.track ||
                              chosen_.layout != current_.layout || chosen_.weather != current_.weather ||
-                             chosen_.hours != current_.hours || chosen_.linear_lighting != current_.linear_lighting ||
+                             chosen_.hours != current_.hours ||
                              std::fabs(live.eye_scale - live.eye_scale_now) > 1e-3f;
         const ImVec2 button(220, ImGui::GetFrameHeight() * 1.6f);
         ImGui::BeginDisabled(busy);

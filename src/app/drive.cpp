@@ -1016,7 +1016,6 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     }
     d->reset();
 
-    d->linear_light_ = opt.linear_lighting;
     d->look_ = opt.look;
     d->time_speed_ = std::max(double(opt.time_speed), 0.0);
     if (layout) d->sun_path_ = ac::track_sun_path(*layout);
@@ -1058,7 +1057,7 @@ void Drive::relight() {
     }
     lights_on_ = light::sun_elevation(sun_path_, h) < kLightsOn;
     update_csp(0);
-    if (linear_light_) {
+    if (look_.linear) {
         // The weather's colours are AC's, for lighting in display space. In linear light the fog's is decoded (the sky
         // is drawn from the display-space colours and decoded after), and the sun and the ambient light rebalanced:
         // scaled so the result comes closest to AC's picture (fitted on the Nordschleife's grid,

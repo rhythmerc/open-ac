@@ -72,11 +72,12 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
     char time[16];
     std::snprintf(time, sizeof time, "%d:%02d", minutes / 60, minutes % 60);
     add("--time", time);
-    if (d.linear_lighting) add("--lighting", "linear");
-    if (d.look != openac::light::Look::vanilla()) {
-        const std::string name = d.look.name();
-        if (name != "custom") add("--preset", name);
-        else add("--csp-configs", d.look.csp_configs ? "on" : "off");
+    // The look: its preset, or each switch.
+    if (const std::string name = d.look.name(); name == "enhanced") {
+        add("--preset", name);
+    } else if (name == "custom") {
+        add("--lighting", d.look.linear ? "linear" : "display");
+        add("--csp-configs", d.look.csp_configs ? "on" : "off");
     }
     if (d.race_laps > 0) add("--race", std::to_string(d.race_laps));
     for (const OtherCar& c : d.opponents) add("--opponent", opponent_arg(c));

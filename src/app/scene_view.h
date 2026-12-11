@@ -40,7 +40,6 @@ struct SceneOptions {
     std::string weather = "3_clear"; // DriveOptions::weather
     float hours = 10;                // DriveOptions::hours
     float time_speed = 0;            // DriveOptions::time_speed
-    bool linear_lighting = false;    // DriveOptions::linear_lighting
     openac::light::Look look;        // DriveOptions::look
     unsigned cloud_seed = 0;         // DriveOptions::cloud_seed
     int msaa = 4;

@@ -103,5 +103,9 @@ TEST(csp_material_adjustments) {
 TEST(light_look) {
     CHECK(light::Look{}.name() == std::string("vanilla") && !light::Look{}.csp_configs);
     CHECK(light::Look::preset("enhanced")->csp_configs && light::Look::preset("enhanced")->name() == std::string("enhanced"));
+    CHECK(light::Look::preset("enhanced")->linear && !light::Look{}.linear);
+    light::Look custom;
+    custom.linear = true; // one switch alone
+    CHECK(custom.name() == std::string("custom"));
     CHECK(!light::Look::preset("other"));
 }

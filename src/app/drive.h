@@ -78,8 +78,6 @@ struct DriveOptions {
     float hours = 10;      // the time of day, hours since midnight (light::day_light)
     float time_speed = 0;  // the clock's pace: the day's seconds a second (0: it stands still)
     light::Look look;      // the enhancements over AC's picture (light::Look: Vanilla, all off, by default)
-    // Lit in linear light (render::Lighting::linear) instead of display space as AC draws.
-    bool linear_lighting = false;
     // The clouds' layout (ac::cloud_places' seed): 0, a new one each time a drive is read, as AC lays them out anew
     // each time it starts; else the same one for the same number.
     unsigned cloud_seed = 0;
@@ -259,7 +257,7 @@ private:
     std::optional<ac::Weather> weather_; // the drive's (none: a plain sky)
     ac::SunPath sun_path_;
     double hours_ = 10, time_speed_ = 0;
-    bool linear_light_ = false, lights_on_ = false;
+    bool lights_on_ = false;
     light::Look look_;
     double csp_clock_ = 0;
     void relight();                    // light_ from the weather and the clock
