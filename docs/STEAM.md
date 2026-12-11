@@ -65,6 +65,9 @@ Facts from Steam's own message definitions (SteamDatabase/Protobufs) and open cl
 - **QR login**: BeginAuthSessionViaQR (platform SteamClient) gives a challenge URL (`https://s.team/q/1/<n>`, the QR
   code's text), a client id, a request id and a poll interval (5 s). PollAuthSessionStatus gives a new challenge URL
   about every 20 seconds, then, once approved, the refresh token and the account's name.
+- **Only the scanner approves**: the challenge URL opened on the phone does nothing. Tried on an iPhone (iOS 18.7,
+  Safari, the Steam app installed): the link tapped, a tap answered 302 to it, a script redirect, an Android
+  `intent://` naming the Steam app's package, and `steammobile://`; none brought up the approval. Android untried.
 - **Log on**: ClientLogon (5514) with the refresh token as `access_token` and the account's SteamID (the JWT's `sub`) in
   the header; the answer (751) gives the session id for later headers, the heartbeat interval and the cell. Then Steam
   sends the license list (780).
@@ -91,8 +94,8 @@ authorities: a Linux distribution's bundle, or Android's `/system/etc/security/c
 
 ## Open
 
-- The headset: its login's QR code is drawn where a phone cannot see it. Ways to try: casting the headset to a screen,
-  scanning through a lens, opening the `s.team` link on the phone.
+- The headset: its login's QR code is drawn where a phone cannot see it. The way chosen: the player takes the headset
+  off, covers the proximity sensor so the picture stays on, and scans through a lens. Untried on a Quest.
 - The launcher: the catalog from the base depot, owned and not, with a download per car and track; downloads into the
   library folder as `.part` and renamed (docs/HEADSET_TRANSFER.md "Arriving whole").
 - Windows' certificate store; a refresh token's renewal before it ends; zstd chunks ("VSZa"), if a depot has them.
