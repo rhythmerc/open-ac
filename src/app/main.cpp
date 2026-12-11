@@ -101,7 +101,8 @@
 //            --msaa n, --frames n, --copies n, --gpu-time, --gpu-parts (each part of a frame timed on the GPU); --shot writes
 //            both eyes, --shot-panel <png> the panel over them; --lights-per-tile n (the most lights a tile holds: 16; 0: none),
 //            --lights-low on|off (in the headset, the lights added up at space warp's motion's texels: on), --mirror-lights n
-//            (the most of a tile's lights a mirror's pixel takes: 4; 0: all), --still-head
+//            (the most of a tile's lights a mirror's pixel takes: 4; 0: all), --still-head [--head-turn <degrees a frame>]
+//            [--head-move <metres a frame>]
 //            (the eyes held straight ahead: for checks)
 //   open-ac --track <track folder> --car <car folder> --xr   the drive in a VR headset, from the driver's seat;
 //            --no-hud, --no-debug-hud (the drive's numbers), --max-picture n (pictures halved until they fit), --refresh 72|80|90|120, --eye-scale 0.7..1.3,
@@ -626,6 +627,8 @@ int main(int argc, char** argv) {
         else if (a == "--lights-per-tile" && i + 1 < argc) scene.lights_per_tile = headset.lights_per_tile = std::atoi(argv[++i]);
         else if (a == "--mirror-lights" && i + 1 < argc) headset.mirror_lights = std::atoi(argv[++i]);
         else if (a == "--still-head") headset.still_head = true;
+        else if (a == "--head-turn" && i + 1 < argc) headset.head_turn = float(std::atof(argv[++i]));
+        else if (a == "--head-move" && i + 1 < argc) headset.head_move = float(std::atof(argv[++i]));
         else if (a == "--lights-low" && i + 1 < argc) headset.lights_low = std::string(argv[++i]) != "off";
         else if (a == "--no-shadows") scene.shadows = headset.shadows = false;
         else if (a == "--shadow-reach" && i + 1 < argc) {

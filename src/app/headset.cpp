@@ -977,8 +977,13 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 for (int i = 0; i < 2; ++i) {
                     gt3r::xr::Eye eye = session->eye(i);
                     // --still-head (for checks): the eyes held straight ahead at the head's centre, 64 mm apart (a
-                    // simulated headset wobbles).
-                    if (opt.still_head) eye.pose = gt3r::xr::Pose{{i == 0 ? -0.032f : 0.032f, 0.0f, 0.0f}, 1.0f, 0.0f, 0.0f, 0.0f};
+                    // simulated headset wobbles); with --head-turn, turned to the left that many degrees each frame
+                    // drawn, with --head-move carried ahead so many metres (the same frames in each run).
+                    if (opt.still_head) {
+                        const float turn = opt.head_turn * float(drawn) * 3.14159265f / 180.0f, x = i == 0 ? -0.032f : 0.032f;
+                        const float ahead = opt.head_move * float(drawn);
+                        eye.pose = gt3r::xr::Pose{{x * std::cos(turn), 0.0f, -x * std::sin(turn) - ahead}, std::cos(turn / 2), 0.0f, std::sin(turn / 2), 0.0f};
+                    }
                     const gr::Mat4 eye_world = world_from_seated * eye.pose.matrix();
                     both.view_proj[i] = eye.projection(scene.near_plane(), render::kFarPlane) * gr::inverse(eye_world);
                     both.eye[i] = eye_world.transform_point({0, 0, 0});
