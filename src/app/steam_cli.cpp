@@ -21,6 +21,9 @@
 #include "openac/base/user_data.h"
 #include "openac/steam/client.h"
 #include "openac/steam/depot.h"
+#include "openac/steam/fetch.h"
+#include "openac/steam/game.h"
+#include "openac/steam/service.h"
 #include "openac/steam/net.h"
 
 namespace fs = std::filesystem;
@@ -31,11 +34,10 @@ namespace openac::app {
 
 namespace {
 
-constexpr u32 kAssettoCorsa = 244210;
 
 std::string steam_folder() { return user_data_folder() + "/steam"; }
 std::string login_path() { return steam_folder() + "/login.json"; }
-std::string manifest_cache() { return user_data_folder() + "/cache/steam/manifests"; }
+std::string manifest_cache() { return steam_folder() + "/manifests"; }
 
 bool read_file(const std::string& path, Bytes& out) {
     std::ifstream f(path, std::ios::binary);
@@ -162,24 +164,14 @@ int login(const std::string& png) {
 
 // --- the account's depots ---
 
-struct Depot {
-    u32 id = 0;
-    std::string name;
-    u64 manifest = 0;
-    u64 size = 0;
-    u32 dlc_app = 0;
-    bool owned = false;
-    Bytes key;
-};
+u32 g_app = steam::kAssettoCorsa;
 
 struct Session {
     Client client;
-    u32 app = kAssettoCorsa;
-    std::vector<Depot> depots;
-    std::vector<Client::ContentServer> servers;
+    Game game;
 };
 
-bool open_session(Session& s, std::string& error) {
+bool open_session(Session& s, u32 app, std::string& error) {
     std::string account, token;
     if (!load_login(account, token)) {
         error = "not logged in: open-ac --steam login";
@@ -187,94 +179,11 @@ bool open_session(Session& s, std::string& error) {
     }
     if (!s.client.connect(error) || !s.client.log_on(token, error)) return false;
     std::printf("Logged on as %s.\n", account.c_str());
-    const std::vector<Client::License> licenses = s.client.licenses(error);
-    if (licenses.empty()) return false;
-    const std::map<u32, KeyValue> packages = s.client.package_info(licenses, error);
-    // A depot is the account's when a package of its licenses lists it, or lists the DLC app it belongs to.
-    std::set<u32> owned, owned_apps;
-    for (const auto& [id, kv] : packages)
-        for (const KeyValue& p : kv.children) {
-            if (const KeyValue* d = p.find("depotids"))
-                for (const KeyValue& one : d->children) owned.insert(u32(std::strtoul(one.value.c_str(), nullptr, 10)));
-            if (const KeyValue* a = p.find("appids"))
-                for (const KeyValue& one : a->children) owned_apps.insert(u32(std::strtoul(one.value.c_str(), nullptr, 10)));
-        }
-    std::printf("%zu licenses, %zu packages read: %zu depots, %zu apps.\n", licenses.size(), packages.size(),
-                owned.size(), owned_apps.size());
-    const std::map<u32, KeyValue> apps = s.client.app_info({s.app}, error);
-    const auto app = apps.find(s.app);
-    if (app == apps.end()) {
-        if (error.empty()) error = "Steam sent no information for app " + std::to_string(s.app);
-        return false;
-    }
-    const KeyValue* depots = app->second.at("appinfo/depots");
-    if (!depots) {
-        error = "the app's information lists no depots";
-        return false;
-    }
-    for (const KeyValue& d : depots->children) {
-        if (d.key.empty() || !std::isdigit(static_cast<unsigned char>(d.key[0]))) continue; // branches, baselanguages
-        Depot depot;
-        depot.id = u32(std::strtoul(d.key.c_str(), nullptr, 10));
-        depot.name = d.get("name");
-        // manifests/public: a gid of its own (older) or with "gid" and "size" under it
-        std::string gid = d.get("manifests/public/gid");
-        if (gid.empty()) gid = d.get("manifests/public");
-        depot.manifest = std::strtoull(gid.c_str(), nullptr, 10);
-        depot.size = std::strtoull(d.get("manifests/public/size", d.get("maxsize")).c_str(), nullptr, 10);
-        depot.dlc_app = u32(std::strtoul(d.get("dlcappid").c_str(), nullptr, 10));
-        depot.owned = owned.count(depot.id) > 0 || (depot.dlc_app && owned_apps.count(depot.dlc_app) > 0);
-        s.depots.push_back(depot);
-    }
-    s.servers = s.client.content_servers(error);
-    std::stable_sort(s.servers.begin(), s.servers.end(), [](const auto& a, const auto& b) { return a.load < b.load; });
-    if (s.servers.empty()) {
-        if (error.empty()) error = "Steam listed no content servers";
-        return false;
-    }
-    return true;
-}
-
-// From the content servers, in turn until one answers 200.
-HttpResponse cdn_get(Session& s, const std::string& path) {
-    HttpResponse r;
-    for (const Client::ContentServer& server : s.servers) {
-        r = http_get((server.https ? "https://" : "http://") + server.host + path);
-        if (r.status == 200) return r;
-    }
-    return r;
+    return read_game(s.client, app, s.game, error);
 }
 
 std::optional<Manifest> depot_manifest(Session& s, Depot& d, std::string& error) {
-    if (d.key.empty()) {
-        s32 result;
-        const std::optional<Bytes> key = s.client.depot_key(s.app, d.id, result);
-        if (!key) {
-            error = "no key: " + Client::eresult_name(result);
-            return std::nullopt;
-        }
-        d.key = *key;
-    }
-    const std::string cached = manifest_cache() + "/" + std::to_string(d.id) + "_" + std::to_string(d.manifest) + ".manifest";
-    Bytes raw;
-    if (!read_file(cached, raw)) {
-        const u64 code = s.client.manifest_request_code(s.app, d.id, d.manifest, "public", error);
-        if (!code) return std::nullopt;
-        const HttpResponse r = cdn_get(s, "/depot/" + std::to_string(d.id) + "/manifest/" + std::to_string(d.manifest) +
-                                              "/5/" + std::to_string(code));
-        if (r.status != 200) {
-            error = "manifest: " + (r.error.empty() ? "HTTP " + std::to_string(r.status) : r.error);
-            return std::nullopt;
-        }
-        raw = r.body;
-        write_file(cached, raw);
-    }
-    try {
-        return read_manifest(raw, d.key);
-    } catch (const std::exception& e) {
-        error = e.what();
-        return std::nullopt;
-    }
+    return steam::depot_manifest(s.client, s.game, d, manifest_cache(), error);
 }
 
 std::string lower(std::string s) {
@@ -298,17 +207,17 @@ std::set<std::string> items(const Manifest& m, const std::string& kind) {
 int list() {
     Session s;
     std::string error;
-    if (!open_session(s, error)) return std::fprintf(stderr, "%s\n", error.c_str()), 1;
-    std::printf("%zu content servers (cell %u):\n", s.servers.size(), s.client.cell_id());
-    for (const Client::ContentServer& c : s.servers)
+    if (!open_session(s, g_app, error)) return std::fprintf(stderr, "%s\n", error.c_str()), 1;
+    std::printf("%zu content servers (cell %u):\n", s.game.servers.size(), s.client.cell_id());
+    for (const Client::ContentServer& c : s.game.servers)
         std::printf("  %s %s load %d%s\n", c.host.c_str(), c.type.c_str(), c.load, c.https ? " https" : "");
     // Steam's own answer for each depot with files: its key given, or refused.
     std::printf("\n%-8s %-8s %-6s %-14s %10s  %s\n", "depot", "dlc", "owned", "key", "size", "name");
-    for (Depot& d : s.depots) {
+    for (Depot& d : s.game.depots) {
         std::string key = "-";
         if (d.manifest) {
             s32 result;
-            const std::optional<Bytes> k = s.client.depot_key(s.app, d.id, result);
+            const std::optional<Bytes> k = s.client.depot_key(s.game.app, d.id, result);
             key = k ? "given" : Client::eresult_name(result);
             if (k) d.key = *k;
         }
@@ -317,7 +226,7 @@ int list() {
     }
     std::printf("\n");
     size_t cars = 0, tracks = 0;
-    for (Depot& d : s.depots) {
+    for (Depot& d : s.game.depots) {
         if (!d.owned || !d.manifest || d.key.empty()) continue;
         const auto t0 = std::chrono::steady_clock::now();
         const std::optional<Manifest> m = depot_manifest(s, d, error);
@@ -347,11 +256,11 @@ int list() {
 int files(const std::string& prefix_in) {
     Session s;
     std::string error;
-    if (!open_session(s, error)) return std::fprintf(stderr, "%s\n", error.c_str()), 1;
+    if (!open_session(s, g_app, error)) return std::fprintf(stderr, "%s\n", error.c_str()), 1;
     std::string prefix = lower(prefix_in);
     while (!prefix.empty() && prefix.back() == '/') prefix.pop_back();
     prefix += '/';
-    for (Depot& d : s.depots) {
+    for (Depot& d : s.game.depots) {
         if (!d.owned || !d.manifest) continue;
         const std::optional<Manifest> m = depot_manifest(s, d, error);
         if (!m) continue;
@@ -373,7 +282,7 @@ int fetch(const std::string& prefix_in, const std::string& out_folder, const std
     if (out_folder.empty()) return std::fprintf(stderr, "--out <folder> is needed\n"), 1;
     Session s;
     std::string error;
-    if (!open_session(s, error)) return std::fprintf(stderr, "%s\n", error.c_str()), 1;
+    if (!open_session(s, g_app, error)) return std::fprintf(stderr, "%s\n", error.c_str()), 1;
     std::string prefix = lower(prefix_in);
     while (!prefix.empty() && prefix.back() == '/') prefix.pop_back();
     prefix += '/';
@@ -381,7 +290,7 @@ int fetch(const std::string& prefix_in, const std::string& out_folder, const std
     // Each owned depot's files under the path; a path in more than one depot taken from the last (the DLC's).
     std::vector<Manifest> manifests;
     std::map<std::string, Job> files;
-    for (Depot& d : s.depots) {
+    for (Depot& d : s.game.depots) {
         if (!d.owned || !d.manifest) continue;
         std::optional<Manifest> m = depot_manifest(s, d, error);
         if (!m) {
@@ -391,7 +300,7 @@ int fetch(const std::string& prefix_in, const std::string& out_folder, const std
         manifests.push_back(std::move(*m));
     }
     size_t at = 0;
-    for (Depot& d : s.depots) {
+    for (Depot& d : s.game.depots) {
         if (!d.owned || !d.manifest) continue;
         if (at >= manifests.size() || manifests[at].depot != d.id) continue;
         for (const ManifestFile& f : manifests[at].files)
@@ -416,93 +325,18 @@ int fetch(const std::string& prefix_in, const std::string& out_folder, const std
     for (u32 d : from) std::printf(" %u", d);
     std::printf("\n");
 
-    // Every chunk on `threads_wanted` threads, each with its own kept-alive connection; files written as they complete.
-    struct Task {
-        const Job* job;
-        const ChunkRef* chunk;
-    };
-    std::vector<Task> tasks;
-    std::map<const ManifestFile*, Bytes> buffers;
-    std::map<const ManifestFile*, size_t> left;
-    for (const auto& [_, j] : files) {
-        buffers[j.file].resize(size_t(j.file->size));
-        left[j.file] = j.file->chunks.size();
-        for (const ChunkRef& c : j.file->chunks) tasks.push_back({&j, &c});
-    }
-    if (std::getenv("OPENAC_STEAM_TRACE") && !tasks.empty()) // one chunk's URL, to compare with other HTTP clients
-        std::printf("a chunk: https://%s/depot/%u/chunk/%s\n", s.servers[0].host.c_str(), tasks[0].job->depot->id,
-                    hex(tasks[0].chunk->sha).c_str());
-    std::atomic<size_t> next{0};
-    std::atomic<u64> fetched{0}, downloaded{0}, get_us{0}, decode_us{0};
-    std::mutex done_mutex;
-    std::vector<std::string> failures;
-    size_t written = 0, bad = 0;
-    auto finish = [&](const ManifestFile* f) { // with done_mutex held
-        Bytes& b = buffers[f];
-        if (sha1(b) != f->sha) {
-            failures.push_back(f->path + ": its SHA-1 differs from the manifest's");
-            ++bad;
-        } else if (!write_file(out_folder + "/" + f->path, b)) {
-            failures.push_back(f->path + ": could not be written");
-            ++bad;
-        } else {
-            ++written;
-        }
-        Bytes().swap(b);
-    };
-    for (const auto& [_, j] : files) // empty files: no chunks
-        if (j.file->chunks.empty()) finish(j.file);
+    // Every file, written as its chunks arrive (steam/fetch.h).
+    std::vector<FetchFile> wanted;
+    for (const auto& [_, j] : files) wanted.push_back({j.file, &j.depot->key, j.depot->id, out_folder + "/" + j.file->path});
+    FetchProgress progress;
+    std::atomic<bool> never{false};
     const auto t0 = std::chrono::steady_clock::now();
-    auto worker = [&](size_t) {
-        std::map<std::string, std::unique_ptr<HttpClient>> conns;
-        for (size_t i; (i = next.fetch_add(1)) < tasks.size();) {
-            const Task& t = tasks[i];
-            Bytes plain;
-            std::string why;
-            for (size_t attempt = 0; attempt < s.servers.size() * 2 && plain.empty(); ++attempt) {
-                // All on the first server (the least loaded), the others in turn when it fails.
-                const Client::ContentServer& server = s.servers[(attempt / 2) % s.servers.size()];
-                auto& conn = conns[server.host];
-                if (!conn) conn = std::make_unique<HttpClient>(server.host, server.https ? 443 : 80, server.https);
-                const auto g0 = std::chrono::steady_clock::now();
-                const HttpResponse r =
-                    conn->get("/depot/" + std::to_string(t.job->depot->id) + "/chunk/" + hex(t.chunk->sha));
-                get_us += u64(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - g0).count());
-                if (r.status != 200) {
-                    why = server.host + ": " + (r.error.empty() ? "HTTP " + std::to_string(r.status) : r.error);
-                    continue;
-                }
-                downloaded += r.body.size();
-                const auto d0 = std::chrono::steady_clock::now();
-                try {
-                    plain = read_chunk(r.body, t.job->depot->key, *t.chunk);
-                } catch (const std::exception& e) {
-                    why = e.what();
-                }
-                decode_us += u64(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - d0).count());
-            }
-            std::lock_guard lock(done_mutex);
-            if (plain.empty()) {
-                failures.push_back(t.job->file->path + ": a chunk: " + why);
-                continue;
-            }
-            Bytes& b = buffers[t.job->file];
-            if (t.chunk->offset + plain.size() <= b.size())
-                std::memcpy(b.data() + t.chunk->offset, plain.data(), plain.size());
-            fetched += plain.size();
-            if (--left[t.job->file] == 0) finish(t.job->file);
-        }
-    };
-    std::vector<std::thread> threads;
-    for (int i = 0; i < threads_wanted; ++i) threads.emplace_back(worker, i);
-    for (std::thread& t : threads) t.join();
+    const bool ok = fetch_files(s.game.servers, wanted, progress, never, error, threads_wanted);
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    std::printf("Fetched %s (%s over the wire) in %.1f s, %.1f MB/s; %zu files written to %s, %zu failed.\n",
-                megabytes(fetched).c_str(), megabytes(downloaded).c_str(), seconds, double(downloaded) / 1e6 / seconds,
-                written, out_folder.c_str(), bad + (failures.size() - bad));
-    std::printf("Summed over threads: %.1f s waiting on the servers, %.1f s decrypting and decompressing.\n",
-                double(get_us) / 1e6, double(decode_us) / 1e6);
-    for (const std::string& f : failures) std::printf("  %s\n", f.c_str());
+    std::printf("Fetched %s (%s over the wire) in %.1f s, %.1f MB/s, into %s.\n", megabytes(progress.done).c_str(),
+                megabytes(progress.wire).c_str(), seconds, double(progress.wire) / 1e6 / seconds, out_folder.c_str());
+    if (!ok) std::printf("  %s\n", error.c_str());
+    const std::vector<std::string> failures = ok ? std::vector<std::string>{} : std::vector<std::string>{error};
 
     if (!compare.empty()) {
         // Byte for byte against the install: the same files, and any the install has that the depots do not.
@@ -541,28 +375,65 @@ int fetch(const std::string& prefix_in, const std::string& out_folder, const std
     return failures.empty() ? 0 : 1;
 }
 
+// --- the launcher's way ---
+
+// As the headset's launcher does it (steam/service.h): the kept login, the catalog, then one item downloaded into a
+// content folder (or the base files into a game folder).
+int get(const std::string& what, const std::string& id, const std::string& out) {
+    if (out.empty()) return std::fprintf(stderr, "--out <folder> is needed\n"), 1;
+    Service service({steam_folder(), g_app});
+    const Service::Kind kind = what == "car" ? Service::Kind::Car : what == "track" ? Service::Kind::Track : Service::Kind::BaseFiles;
+    bool asked = false;
+    auto said = std::chrono::steady_clock::now();
+    for (;;) {
+        const Service::Snapshot s = service.snapshot();
+        if (s.account == Service::Account::SignedOut) return std::fprintf(stderr, "not logged in: open-ac --steam login\n"), 1;
+        if (s.account == Service::Account::Expired) return std::fprintf(stderr, "Steam refused the kept login: %s\n", s.problem.c_str()), 1;
+        if (s.account == Service::Account::Offline) return std::fprintf(stderr, "Steam did not answer: %s\n", s.problem.c_str()), 1;
+        if (s.account == Service::Account::SignedIn && s.catalog && !asked) {
+            size_t cars = 0;
+            for (const auto& [key, _] : s.owned) cars += key.rfind("cars/", 0) == 0;
+            std::printf("%s: %zu cars, %zu tracks, %d of %d DLC; the catalog in %s\n", s.name.c_str(), cars, s.owned.size() - cars,
+                        s.dlc_owned, s.dlc_total, s.catalog_folder.c_str());
+            service.download(kind, id, out);
+            asked = true;
+            continue;
+        }
+        if (asked) {
+            if (s.queue.empty()) return std::printf("Done.\n"), 0;
+            const Service::Download& d = s.queue.front();
+            if (d.state == Service::Download::State::Failed) return std::fprintf(stderr, "failed: %s\n", d.why.c_str()), 1;
+            if (std::chrono::steady_clock::now() - said > std::chrono::seconds(2)) {
+                said = std::chrono::steady_clock::now();
+                std::printf("  %s of %s, %.1f MB/s\n", megabytes(d.done).c_str(), megabytes(d.bytes).c_str(), s.bytes_per_second / 1e6);
+                std::fflush(stdout);
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+}
+
 } // namespace
 
 int steam_cli(int argc, char** argv) {
     if (argc < 3) {
-        std::fprintf(stderr, "open-ac --steam login | list | fetch <path> --out <folder> [--compare <install>] | logout\n");
+        std::fprintf(stderr, "open-ac --steam login | list | files <path> | fetch <path> --out <folder> [--compare <install>] | get car|track <id> --out <content folder> | get base --out <game folder> | logout\n");
         return 1;
     }
     const std::string what = argv[2];
     std::string png, out, compare, path;
-    u32 app = kAssettoCorsa;
     int threads = 8;
     for (int i = 3; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--qr-png" && i + 1 < argc) png = argv[++i];
         else if (a == "--out" && i + 1 < argc) out = argv[++i];
         else if (a == "--compare" && i + 1 < argc) compare = argv[++i];
-        else if (a == "--app" && i + 1 < argc) app = u32(std::strtoul(argv[++i], nullptr, 10));
+        else if (a == "--app" && i + 1 < argc) g_app = u32(std::strtoul(argv[++i], nullptr, 10));
         else if (a == "--threads" && i + 1 < argc) threads = std::max(1, std::atoi(argv[++i]));
         else if (path.empty()) path = a;
     }
     if (user_data_folder().empty()) return std::fprintf(stderr, "no folder for the app's own files\n"), 1;
-    if (app != kAssettoCorsa) std::printf("(app %u)\n", app);
+    if (g_app != steam::kAssettoCorsa) std::printf("(app %u)\n", g_app);
     if (what == "login") return login(png);
     if (what == "logout") {
         std::error_code ec;
@@ -574,6 +445,10 @@ int steam_cli(int argc, char** argv) {
     if (what == "files") {
         if (path.empty()) return std::fprintf(stderr, "files: which path (content/cars/<car>)?\n"), 1;
         return files(path);
+    }
+    if (what == "get") {
+        if (path.empty() || (path != "base" && argc < 5)) return std::fprintf(stderr, "get: car <id> | track <id> | base, --out <folder>\n"), 1;
+        return get(path, path == "base" ? "" : std::string(argv[4]), out);
     }
     if (what == "fetch") {
         if (path.empty()) return std::fprintf(stderr, "fetch: which path (content/cars/<car>)?\n"), 1;

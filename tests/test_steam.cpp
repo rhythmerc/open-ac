@@ -5,6 +5,7 @@
 #include "base/gzip.h"
 #include "openac/steam/client.h"
 #include "openac/steam/depot.h"
+#include "openac/steam/game.h"
 #include "openac/steam/keyvalues.h"
 #include "openac/steam/net.h"
 #include "openac/steam/protobuf.h"
@@ -274,4 +275,73 @@ TEST(steam_token_claims) {
     CHECK(token_steam_id(token) == 76561197960265729ull);
     CHECK(token_expiry(token) == 1800000000);
     CHECK(token_steam_id("not a token") == 0);
+}
+
+namespace {
+
+Manifest manifest_of(u32 depot, std::vector<std::pair<std::string, u64>> files) {
+    Manifest m;
+    m.depot = depot;
+    for (const auto& [path, size] : files) {
+        ManifestFile f;
+        f.path = path, f.size = size;
+        m.files.push_back(f);
+    }
+    return m;
+}
+
+const CatalogItem* catalog_item(const Catalog& c, const std::string& key) {
+    const auto it = c.items.find(key);
+    return it == c.items.end() ? nullptr : &it->second;
+}
+
+} // namespace
+
+TEST(steam_catalog) {
+    // The game's depot: a car whole, a DLC car's card alone, a track with two layouts, the base files.
+    std::vector<Manifest> m;
+    m.push_back(manifest_of(1, {{"content/cars/abarth500/abarth500.kn5", 100},
+                                {"content/cars/abarth500/ui/ui_car.json", 2},
+                                {"content/cars/abarth500/skins/red/preview.jpg", 5},
+                                {"content/cars/abarth500/skins/blue/preview.jpg", 6},
+                                {"content/cars/abarth500/skins/blue/livery.png", 1},
+                                {"content/cars/ks_dlc_car/ui/dlc_ui_car.json", 3},
+                                {"content/cars/ks_dlc_car/ui/badge.png", 4},
+                                {"content/tracks/ring/ring.kn5", 1000},
+                                {"content/tracks/ring/gp/data/surfaces.ini", 7},
+                                {"content/tracks/ring/short/data/surfaces.ini", 7},
+                                {"content/tracks/ring/ui/gp/ui_track.json", 1},
+                                {"content/tracks/ring/ui/gp/preview.png", 9},
+                                {"content/tracks/ring/ui/short/outline.png", 8},
+                                {"system/data/surfaces.ini", 11},
+                                {"content/fonts/a.txt", 12},
+                                {"content/fontsx/not.txt", 13}}));
+    // A DLC's depot: the DLC car whole, its card again (the DLC's own wins), in another case.
+    m.push_back(manifest_of(2, {{"content/cars/ks_dlc_car/ks_dlc_car.kn5", 200}, {"content/cars/KS_DLC_CAR/ui/badge.png", 40}}));
+    const Catalog c = make_catalog(std::move(m), 1, 2);
+    CHECK(c.items.size() == 3);
+    const CatalogItem* car = catalog_item(c, "cars/abarth500");
+    CHECK(car && car->car && car->id == "abarth500" && car->bytes == 114 && car->files.size() == 5);
+    const CatalogItem* dlc = catalog_item(c, "cars/ks_dlc_car");
+    CHECK(dlc && dlc->bytes == 3 + 40 + 200); // the badge once, the DLC's
+    const CatalogItem* ring = catalog_item(c, "tracks/ring");
+    CHECK(ring && !ring->car);
+    CHECK(layout_folders(*ring) == std::vector<std::string>({"gp", "short"}));
+    CHECK(c.base_files.size() == 2 && c.base_bytes == 23); // not content/fontsx
+    CHECK(c.dlc_owned == 1 && c.dlc_total == 2);
+
+    // What the launcher shows a car by: its ui file, its first skin by name (blue).
+    std::vector<std::string> shown;
+    for (const FileRef* r : show_files(*car)) shown.push_back(path_in_item(r->file->path));
+    std::sort(shown.begin(), shown.end());
+    CHECK(shown == std::vector<std::string>({"skins/blue/livery.png", "skins/blue/preview.jpg", "ui/ui_car.json"}));
+    shown.clear();
+    for (const FileRef* r : show_files(*ring)) shown.push_back(path_in_item(r->file->path));
+    std::sort(shown.begin(), shown.end());
+    CHECK(shown == std::vector<std::string>({"ui/gp/preview.png", "ui/gp/ui_track.json", "ui/short/outline.png"}));
+
+    CHECK(item_key("content/tracks/ring/ui/gp/preview.png") == "tracks/ring");
+    CHECK(item_key("content/cars/") == "");
+    CHECK(item_key("system/data/surfaces.ini") == "");
+    CHECK(path_in_item("content/cars/abarth500/ui/ui_car.json") == "ui/ui_car.json");
 }
