@@ -159,7 +159,15 @@ float sunlight(vec3 n, float ndotl) {
 
 // The lights of the pixel's tile at `p` facing `n`, seen along `v`: their diffuse light (render/lights.h light_at) and
 // their highlights (Blinn-Phong at the material's `exponent`, times each light's weight).
-void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, inout mediump vec3 diffuse, inout mediump vec3 shines) {
+// Lights cast no shadows: where the vertex sees little sky (a cabin under its roof, render/sky_visibility.h), a light
+// counts as far as its direction falls within the cone of sky it sees (as the reflection does below), and a part of
+// it (kLightBounce) for what the cabin's own surfaces throw back.
+const mediump float kLightBounce = 0.15;
+void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, mediump float open_sky, inout mediump vec3 diffuse,
+                inout mediump vec3 shines) {
+    const bool covered = open_sky < 0.99;
+    const mediump float edge = sqrt(1.0 - open_sky);
+    const mediump vec3 bent = covered ? normalize(v_bent) : vec3(0.0, 1.0, 0.0);
     const vec2 t = floor((p.xz - lights.xy) / lights.z);
     if (t.x < 0.0 || t.y < 0.0 || t.x >= lights.w || t.y >= lights.w) return;
     const uint side = uint(lights.w);
@@ -178,6 +186,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
         const mediump vec3 l = to / max(d, 1e-4);
         mediump float strength = 1.0 - smoothstep(at.w * line.w, at.w, d);
         if (dir.w < 1.5) strength *= smoothstep(dir.w, more.x, -dot(l, dir.xyz));
+        if (covered) strength *= mix(kLightBounce, 1.0, smoothstep(edge - 0.15, edge + 0.15, dot(l, bent)));
         const mediump float facing = dot(n, l);
         diffuse += color.rgb * (strength * (1.0 + (max(facing, 0.0) - 1.0) * more.y));
         if (color.w > 0.0 && facing > 0.0) shines += color.rgb * (strength * color.w * pow(max(dot(n, normalize(l + v)), 0.0), exponent));
@@ -264,7 +273,7 @@ void main() {
     mediump vec3 lit = base * (ambient.rgb * (material.x * ambient_seen * from_above) + sun_light * (material.y * lambert)) + glow;
     if (lights.w > 0.0) {
         mediump vec3 diffuse = vec3(0.0), shines = vec3(0.0);
-        add_lights(v_world, n, v, exponent, diffuse, shines);
+        add_lights(v_world, n, v, exponent, open_sky, diffuse, shines);
         lit += base * diffuse * material.y + shines * (specular * shine);
     }
     // The sun's specular: AC's weights are of display space, so it is added there (and back) in linear light too, or a

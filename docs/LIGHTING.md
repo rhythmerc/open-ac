@@ -101,7 +101,9 @@ its warning lamps blink.
 Lights besides the sun: point, spot and line lights, without shadows. Each reaches a range, fading to it, and a spot
 fades to its cone's edge (the wiki's meanings, docs/formats/csp.md "Lights"). Their light is added as the sun's is:
 its colour times the surface's and its diffuse weight, and Blinn-Phong highlights at the material's gloss times
-the light's specular weight. They are added in display space, as the rest of AC's picture is.
+the light's specular weight. They are added in display space, as the rest of AC's picture is. Having no shadows, they would light a cabin through its roof: on a
+model whose vertices know the sky they see (a car's, `render/sky_visibility.h`), a light counts as far as its direction
+falls within that cone of sky (as the reflections do), and 15% of it besides, for what the cabin throws back.
 
 **The grid.** The forward shader weighs, per pixel, only the lights of its tile: a grid of 64 x 64 tiles of 16 m
 over the world's x and z, centred on the eyes, rebuilt each frame on the CPU (`render::build_light_grid`). Each tile
