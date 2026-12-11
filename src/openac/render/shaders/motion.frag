@@ -13,6 +13,7 @@ layout(set = 3, binding = 0) uniform MotionFragmentUniforms {
     vec4 params; // x: y's sign; y: the alpha threshold (CUTOUT); z: what the depth is written into w times (0: not at all; for
                  // render/temporal.h a moving item's -1, a mirror's -1024); w: the detail
                  // that counts (CUTOUT; 0: none)
+    vec4 detail; // x: the bias to the eyes' mip level (CUTOUT; the log of their pixels for each of the target's, negated)
 };
 
 #ifdef CUTOUT
@@ -24,7 +25,8 @@ layout(location = 0) out vec4 o_motion;
 void main() {
 #ifdef CUTOUT
     const vec2 dx = dFdx(v_uv), dy = dFdy(v_uv);
-    if (texture(u_texture, v_uv).a <= params.y) {
+    // (At the eyes' detail: a fence's wires, which this target's own would blur into its holes, where the eyes see them.)
+    if (texture(u_texture, v_uv, detail.x).a <= params.y) {
         if (params.w <= 0.0) discard;
         // Nine looks over the texel, each at a third of its size.
         vec2 lo = vec2(1e9), hi = vec2(-1e9);

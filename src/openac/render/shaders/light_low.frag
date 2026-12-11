@@ -26,10 +26,22 @@ layout(location = 0) out vec4 o_lit;
 layout(location = 1) out vec4 o_towards;
 layout(location = 2) out float o_depth; // the depth (decoded: what is drawn, not its kind), for the eyes to match
 
+// The depth drawn at a texel (0: nothing).
+float depth_at(ivec2 at) {
+    const float z = abs(texelFetch(u_motion, ivec3(at, v_layer), 0).w);
+    return z > 1.0 ? z * (1.0 / 1024.0) : z;
+}
+
 void main() {
     o_lit = vec4(0.0), o_towards = vec4(0.0);
-    float z = abs(texelFetch(u_motion, ivec3(ivec2(gl_FragCoord.xy), v_layer), 0).w);
-    if (z > 1.0) z *= 1.0 / 1024.0;
+    const ivec2 here = ivec2(gl_FragCoord.xy), last = textureSize(u_motion, 0).xy - 1;
+    float z = depth_at(here);
+    // Nothing drawn here: lit as the nearest thing drawn in a texel beside it, at its depth, so that a thing thinner than
+    // a texel against the sky (a fence's wire, a pole, a leaf), which the motion pass draws in few texels or none,
+    // finds a texel at its depth around each of its pixels.
+    if (z <= 0.0)
+        for (int j = -1; j <= 1; ++j)
+            for (int i = -1; i <= 1; ++i) z = max(z, depth_at(clamp(here + ivec2(i, j), ivec2(0), last)));
     o_depth = z;
     if (z <= 0.0 || lights.w <= 0.0) return;
     const vec4 q = from_clip[v_layer] * vec4(v_ndc, z, 1.0);

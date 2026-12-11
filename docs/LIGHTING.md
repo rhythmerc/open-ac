@@ -167,9 +167,17 @@ texture of its own, one half float a texel, already decoded; the eyes read it in
 lights rather than before them, the GPU's wait on it then shared: 0.4 ms on the Quest 3.) Otherwise the pixel takes the one
 nearest in depth. Each pixel lights its own normal by their one direction as far as the lights agree on it, and by
 half the rest (light from all round). A pixel with no texel within a quarter of its depth (a pole or a fence
-thinner than the pass's texels against the sky, the road far ahead where each texel spans a long stretch of it,
-about 1% of the pixels) takes the nearest in depth too, or none where it is behind all four (seen past what the
-pass drew). The eyes' shader then has no code to add up a tile's lights at all, and that is what made the lights
+thinner than the pass's texels, the road just past the hood's outline, whose four texels are the hood's, the road far
+ahead where each texel spans a long stretch of it; about 1% of the pixels) takes the nearest in depth of the sixteen
+texels beside those four (four more gathers of their depth, in that rare branch), or none where even those are not
+within a quarter of its depth and it is behind its four (seen past what the pass drew). Before that search, a band of
+the road along the hood's outline took no light and crawled as the head moved, and a fence against something far
+behind it took the light of what was behind it. Two things keep thin things in the pass's texels: a texel where nothing is drawn (the
+sky) takes the depth of the nearest thing drawn in the eight beside it, and the motion pass tests an alpha-tested or
+blended mesh's alpha at the eyes' detail (its mip level biased by their size over its own), not its own, which
+blurred a chain-link fence's wires into its holes so that no texel held the fence (it was drawn black against the
+sky in blocks of texels). At SRP's Shibaura parking area by night (desktop VR, against each pixel adding up its own),
+the pixels that took no light are 4 to 13 of 255 off where they were 21 to 87. The eyes' shader then has no code to add up a tile's lights at all, and that is what made the lights
 cost: a shader is given the registers its longest path needs, so the GPU keeps fewer pixels running at once to hide
 its waits on pictures, even where that path never runs. On the Quest 3 at eyes 1.25 by night at SRP's Tatsumi
 parking area, the frame on the GPU 35.3 -> 28.6 ms (the eyes 22.0 -> 16.2); against each such pixel adding up its

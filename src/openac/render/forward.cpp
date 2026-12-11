@@ -1762,9 +1762,10 @@ bool ForwardRenderer::create_motion_pipelines(SDL_GPUTextureFormat color, SDL_GP
 
 void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
                                   const Views& last_views, const gr::Mat4& carry, SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth,
-                                  float y_sign) {
+                                  float y_sign, float eyes_per_texel) {
     const int nviews = views.count > 1 ? 2 : 1;
     if (!create_motion_pipelines(color, depth, nviews)) return;
+    const float bias = -std::log2(std::max(eyes_per_texel, 1.0f));
     const Planes planes[2] = {Planes(views.view_proj[0]), Planes(views.view_proj[nviews - 1])};
     const gr::Vec3 centre = (views.eye[0] + views.eye[nviews - 1]) * 0.5f;
     MotionVertexUniforms vu{};
@@ -1820,7 +1821,7 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                     // (A blended one's low threshold is not what hides the world: a windshield's dust at 0.13 passes 0.05.)
                     const bool blended = (p.flags & gt3r::scene::kAlphaBlend) != 0;
                     const float threshold = detail ? kOpaque : p.alpha_ref < 0 ? 0.5f : blended ? std::max(p.alpha_ref, 0.5f) : p.alpha_ref;
-                    float params[4] = {y_sign, threshold, depth_mark, detail ? kDetail : 0.0f};
+                    float params[8] = {y_sign, threshold, depth_mark, detail ? kDetail : 0.0f, bias, 0.0f, 0.0f, 0.0f};
                     if (cutout) {
                         const bool textured = p.texture >= 0 && size_t(p.texture) < textures.size() && textures[size_t(p.texture)].texture;
                         if (detail && !textured) continue; // (a plain blended color: even, glass)

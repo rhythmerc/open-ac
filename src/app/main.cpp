@@ -788,6 +788,7 @@ int main(int argc, char** argv) {
         openac::app::tell_launcher("starting");
         headset.shot = shot;
         headset.shot_frame = shot_frame;
+        headset.shot_count = scene.shot_count;
         headset.throttle = scene.throttle, headset.steer = scene.steer;
 #if defined(SDL_PLATFORM_ANDROID)
         headset.remember = [](const openac::app::DriveOptions& to, const openac::app::HeadsetOptions& h) {
@@ -873,6 +874,7 @@ int main(int argc, char** argv) {
     if (xr) {
         headset.shot = shot;
         headset.shot_frame = shot_frame;
+        headset.shot_count = scene.shot_count;
         return openac::app::run_headset(model, headset);
     }
 

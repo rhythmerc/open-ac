@@ -200,8 +200,9 @@ float low_slack = 0.0;
 // from all round). Kept to a few dozen operations a pixel: the eyes' shading is bound by them on the Quest. A pixel
 // with none within a quarter of its depth (a thing over a far farther one, or one their pass leaves out: under about
 // two of their texels) adds up its tile's itself, its 2 x 2 pixels sharing them as below; under LIGHTS_LOW, which has
-// no tile's lights, it takes the nearest in depth too (a pole thinner than their texels; the road far ahead, its
-// texels each over a long stretch of it), but none where it is behind them all (seen past what their pass drew).
+// no tile's lights, it takes the nearest in depth of the sixteen beside the four (the road just past the hood's outline;
+// a pole thinner than their texels; the road far ahead, its texels each over a long stretch of it), but none where
+// even those are not within a quarter of its depth and it is behind its four (seen past what their pass drew).
 // Else shared over the 2 x 2 pixels shaded together (not in the cut-out shader, which discards before): each lights
 // itself by every fourth light of the tile, and the four add up what they found, so a pixel pays for a quarter of
 // them (the lights' detail is so blurred over 2 x 2 pixels). A quad over two tiles takes all of its tile's lights alike.
@@ -226,21 +227,40 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
         const bool filtered = target.y > 0.5 || all(lessThanEqual(apart, vec4(low_slack)));
         own = !filtered && least > 0.25 * gl_FragCoord.z;
 #ifdef LIGHTS_LOW
-        const bool unlit = own && all(lessThan(vec4(gl_FragCoord.z), depths)); // (reversed depth: farther, less)
+        bool unlit = false;
         own = false;
 #endif
         if (!own) {
-#ifdef LIGHTS_LOW
-            if (unlit) lit = vec4(0.0), towards = vec4(0.0);
-            else if (!filtered) {
-#else
             if (!filtered) {
-#endif
                 const ivec2 c = ivec2(floor(at.xy * low.zw - 0.5));
-                const ivec2 o = apart.x == least ? ivec2(0, 1) : apart.y == least ? ivec2(1, 1) : apart.z == least ? ivec2(1, 0) : ivec2(0, 0);
+                ivec2 o = apart.x == least ? ivec2(0, 1) : apart.y == least ? ivec2(1, 1) : apart.z == least ? ivec2(1, 0) : ivec2(0, 0);
+#ifdef LIGHTS_LOW
+                // None of the four within a quarter of its depth: the nearest in depth of the sixteen beside them (the
+                // road just past the hood's outline, whose four are the hood's; a fence's wire beside its post), one
+                // gather at a time.
+                float best = least;
+                if (best > 0.25 * gl_FragCoord.z) {
+#define LOW_BESIDE(dx, dy)                                                                                                        \
+    {                                                                                                                             \
+        const vec4 d = abs(textureGatherOffset(u_low_depth, at, ivec2(dx, dy), 0) - gl_FragCoord.z);                              \
+        const float m = min(min(d.x, d.y), min(d.z, d.w));                                                                        \
+        if (m < best) best = m, o = ivec2(dx, dy) + (d.x == m ? ivec2(0, 1) : d.y == m ? ivec2(1, 1) : d.z == m ? ivec2(1, 0) : ivec2(0, 0)); \
+    }
+                    LOW_BESIDE(-2, 0)
+                    LOW_BESIDE(2, 0)
+                    LOW_BESIDE(0, -2)
+                    LOW_BESIDE(0, 2)
+#undef LOW_BESIDE
+                    // Still none, and behind them all: seen past what their pass drew, no light of theirs.
+                    unlit = best > 0.25 * gl_FragCoord.z && all(lessThan(vec4(gl_FragCoord.z), depths)); // (reversed depth: farther, less)
+                }
+#endif
                 const ivec3 t = ivec3(clamp(c + o, ivec2(0), ivec2(low.zw) - 1), v_view);
                 lit = texelFetch(u_low_lit, t, 0), towards = texelFetch(u_low_towards, t, 0);
             }
+#ifdef LIGHTS_LOW
+            if (unlit) lit = vec4(0.0), towards = vec4(0.0);
+#endif
             // (light_low.frag: each times the brightness, divided by it here once.)
             const mediump float per = 1.0 / max(dot(lit.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-4);
             const mediump float facing = dot(n, towards.xyz);

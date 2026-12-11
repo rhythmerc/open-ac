@@ -285,10 +285,11 @@ public:
     // (a windshield's dark band), else where their picture hides more than it shows (0.6) or has detail within the texel (a head-up
     // display's figures); where they are even (glass) they leave what is behind them. `carry` takes the last call's
     // world into the one `last_views` see (identity when they are the last frame's own). A mesh not drawn the last call has
-    // only the views' motion.
+    // only the views' motion. `eyes_per_texel`: the eyes' pixels a side for each of the target's; alpha is tested at the eyes'
+    // detail (a fence's wires, which the target's own would blur into its holes, drawn where the eyes see them).
     void draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
                      const Views& last_views, const gr::Mat4& carry, SDL_GPUTextureFormat color, SDL_GPUTextureFormat depth,
-                     float y_sign);
+                     float y_sign, float eyes_per_texel = 1.0f);
     // A cut (the eyes put somewhere else at once: a car put back on its place): what the next draw_motion takes as the
     // last call's is where `items` are now, so the motion it gives is that since the cut, not across it.
     void restart_motion(const std::vector<Item>& items);

@@ -104,6 +104,7 @@ struct HeadsetOptions {
     bool sharpen = true;      // the headset's compositor sharpens the eyes, where it can (gt3r::xr::Settings::sharpening 1)
     std::string shot;       // a PNG of both eyes side by side, drawn at frame `shot_frame` (into a texture of our own)
     int shot_frame = 60;
+    int shot_count = 1;     // above 1: so many frames from shot_frame on, each into shot with "_<frame>" before its ending
     std::string shot_panel; // and one of the panel over them (the HUD, the pause screen), transparent where it is clear
     std::string pause;      // paused from the start, on this of the pause screen: session, view, picture, wheel, results or debug (for checks)
     // With `pause`: the beam from where a right hand would be to this point of the panel (0..1 from its top left), without a

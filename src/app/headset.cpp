@@ -937,7 +937,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             win.size += scene.dynamic_size;
             last_frame = began;
             session->update_input(interval, scene.pointing());
-            const bool shooting = !opt.shot.empty() && drawn == opt.shot_frame;
+            const bool shooting = !opt.shot.empty() && drawn >= opt.shot_frame && drawn < opt.shot_frame + std::max(opt.shot_count, 1);
             // The scene moves on by the time between this frame's predicted display and the last one's: real time,
             // whatever frames are missed. A run that takes a picture moves on by the display's interval a frame.
             const gt3r::s64 shown = session->display_time();
@@ -1059,12 +1059,13 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     if (SDL_GPURenderPass* pass = edges ? fr.begin_motion_edges(cmd, warp.width, warp.height, 2, warp.depth_format)
                                                         : SDL_BeginGPURenderPassWithViews(cmd, &mt, 1, &md, 2)) {
                         const SDL_GPUTextureFormat motion_format = edges ? SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT : warp.motion_format;
+                        const float eyes_per_texel = float(part.w) / float(std::max(warp.width, 1));
                         if (scene_only)
                             fr.draw_motion(cmd, pass, scene.items(), both, both, world_from_seated * gr::inverse(last_seated),
-                                           motion_format, warp.depth_format, motion_y);
+                                           motion_format, warp.depth_format, motion_y, eyes_per_texel);
                         else
                             fr.draw_motion(cmd, pass, scene.items(), both, have_last_views ? last_views : both, gr::Mat4{},
-                                           motion_format, warp.depth_format, motion_y);
+                                           motion_format, warp.depth_format, motion_y, eyes_per_texel);
                         // (`carried`: scene_only's views are in the seated space, where what the car carries stays put.)
                         const bool known = scene_only || have_last_views;
                         if (!edges) SDL_EndGPURenderPass(pass);
@@ -1087,9 +1088,10 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 // Temporal antialiasing's motion without space warp's: its own (a fifth of the shown size a side, about as
                 // space warp's is).
                 if (temporal && status == 0 && !warp.motion && taa->has_history()) {
-                    if (SDL_GPURenderPass* pass = fr.begin_motion_edges(cmd, (size.shown_w + 4) / 5, (size.shown_h + 4) / 5, 2, depth_format)) {
+                    const int motion_w = (size.shown_w + 4) / 5;
+                    if (SDL_GPURenderPass* pass = fr.begin_motion_edges(cmd, motion_w, (size.shown_h + 4) / 5, 2, depth_format)) {
                         fr.draw_motion(cmd, pass, scene.items(), both, last_views, gr::Mat4{}, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
-                                       depth_format, 1.0f);
+                                       depth_format, 1.0f, float(part.w) / float(motion_w));
                         fr.end_motion(pass);
                         motion_drawn = true;
                     } else {
@@ -1162,11 +1164,16 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 draws = stats.draws, reflection_draws = stats.reflection_draws;
                 win.triangles += double(stats.triangles), win.shadow_triangles += double(stats.shadow_triangles), ++win.drawn;
                 if (shooting) {
-                    if (!write_eyes(device, shot_target, format, part.shown_w, part.shown_h, opt.shot)) {
-                        std::fprintf(stderr, "the picture cannot be written to %s\n", opt.shot.c_str());
+                    std::string path = opt.shot;
+                    if (opt.shot_count > 1) {
+                        const size_t dot = path.rfind('.');
+                        path = path.substr(0, dot) + "_" + std::to_string(drawn) + (dot == std::string::npos ? "" : path.substr(dot));
+                    }
+                    if (!write_eyes(device, shot_target, format, part.shown_w, part.shown_h, path)) {
+                        std::fprintf(stderr, "the picture cannot be written to %s\n", path.c_str());
                         status = 1;
                     } else {
-                        std::printf("both eyes written to %s\n", opt.shot.c_str());
+                        std::printf("both eyes written to %s\n", path.c_str());
                     }
                 }
                 if (++drawn == 1) tell_launcher("ready");
