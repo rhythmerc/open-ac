@@ -228,6 +228,18 @@ Left, each its own piece of work: shaders specialized to the frame's switches an
 for the frame's alone), the mirrors drawn in turn (each every other frame: about 1.6 ms, at the cost of their own
 frame rate), the eyes' bins (fewer draws).
 
+Tried after, at the wall by SRP's Shibaura parking area (`--place 2444.0,-2.2,-7857.2,-10`, eyes fixed at 1.25, the
+GPU's own times, each run against the same build without it, and again after): neither kept.
+- A shader for the plain materials (none of details, txMaps, an emissive picture, a reflection, glare, a mirror: their
+  code left out), a third of the eyes' pixels there (the sound wall): no faster (32.93 against 32.85 ms). Changing
+  shader at each draw that needed it (393 changes a frame) cost 1.4 ms more, each change replayed in each of the pass's
+  bins; drawn in a round of their own (one change) it cost nothing and saved nothing. What the eyes take is the work
+  the shader does, not the code it skips: the material's other kinds were not tried.
+- Foveation (the runtime's density map, so without TAA or dynamic resolution, which the map does not fit): the eyes
+  16.88 -> 15.50 ms at level 2, 14.51 at level 3, but the frame (its parts added up) 26.75 -> 26.45 and 25.5, the
+  motion and the lights' pass timed slower beside it. Too little for a density map of our own (an SDL entry point,
+  the map fitted to the size drawn), and level 3 blurs what is seen towards the edges.
+
 What the mirrors bin (counted on the PC at the same place, mirrors in perspective): of each mirror's 115K triangles,
 about half were the meshes drawn at any distance, which the pack kept whole: SRP's scenery and backdrop, 4 to 15 km
 across, in every view and every pass. Cells of 64 m in place of 256 drew 16% fewer in the mirrors and 3% fewer in the
