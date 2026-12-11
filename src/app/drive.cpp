@@ -1079,7 +1079,15 @@ void Drive::relight() {
         auto decode = [](gr::Vec3 c) { return gr::Vec3{std::pow(c.x, 2.2f), std::pow(c.y, 2.2f), std::pow(c.z, 2.2f)}; };
         lt.linear = true;
         lt.highlight /= kSun; // the highlights are added in display space, by AC's own sun
-        lt.sun_strength *= kSun, lt.ambient = lt.ambient * kAmbient;
+        // The fit holds for the day's light. The night's own (light::day_light past AC's day), far dimmer, is decoded
+        // instead, so a surface it lights shows as in display space: the ambient light going to its decoding as the
+        // night comes on, and the moon's light decoded (without the sun's scale; it comes in from 4 degrees down,
+        // after the sun's light is gone).
+        const float elevation = light::sun_elevation(sun_path_, h);
+        const float night = weather_ ? light::night_share(elevation) : 0.0f;
+        lt.ambient = lt.ambient * (kAmbient * (1 - night)) + decode(lt.ambient) * night;
+        if (weather_ && elevation < -2) lt.sun_color = decode(lt.sun_color);
+        else lt.sun_strength *= kSun;
         lt.fog = decode(lt.fog);
     }
 }
@@ -1148,6 +1156,7 @@ void Drive::look_from(const gr::Vec3& eyes) {
     }
     if (others_) others_->look_from(eyes, items_);
     // The CSP config's lights around the eyes as they shine now.
+    const Uint64 lights_t0 = SDL_GetTicksNS();
     lights_.clear();
     if (csp_ && look_.csp_configs) {
         csp_->add_lights(csp_->fixed_lamps(), {}, eyes, lights_);
@@ -1165,6 +1174,7 @@ void Drive::look_from(const gr::Vec3& eyes) {
         if (others_) others_->add_headlamps(eyes, lights_);
     }
     light_.lights = lights_.empty() ? nullptr : &lights_;
+    lights_ms_ = double(SDL_GetTicksNS() - lights_t0) * 1e-6;
 }
 
 bool Drive::take_world_change(gr::Vec3& lo, gr::Vec3& hi) {
