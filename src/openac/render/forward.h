@@ -233,6 +233,10 @@ public:
     // The most lights a tile holds, those lighting the most of it (render::LightTiles): up to LightGrid::kPerTile; 0:
     // none drawn (to measure their cost).
     void set_lights_per_tile(int n) { lights_per_tile_ = n; }
+    // The most of its tile's lights (the first, those lighting the most of it) a mirror's picture takes at a pixel: 0
+    // all of them. (A mirror is small and seen at the side: its pixels cost as the eyes' did before the lights were
+    // taken at low resolution.)
+    void set_mirror_lights(int n) { mirror_lights_ = n; }
     // The reflection map: the items that do not move (the track) and the sky, as seen from the middle of the moving
     // items' boxes (the car; else the eyes' middle), into a cube, ReflectionOptions::faces of its six faces a frame
     // (all six the first time), drawn as draw() draws them without reflections, then its smaller levels made; meshes covering under about two of its texels, blended
@@ -366,8 +370,9 @@ private:
     SDL_GPUGraphicsPipeline* sky_pipeline(const PipelineTarget& t);
     // Fragment slot 1's (none: drawn without shadows), and slot 2's mirror matrices zeroed (pushed before a mirror).
     // `views`: the pass's, whose eyes the pixels look to.
-    // `eyes`: the eyes' pass (the lights at low resolution taken where drawn).
-    void push_shadow_uniforms(SDL_GPUCommandBuffer* cmd, const Views& views, bool none = false, bool eyes = false);
+    // `eyes`: the eyes' pass (the lights at low resolution taken where drawn). `most_lights`: the most of a tile's
+    // lights a pixel takes (0: all).
+    void push_shadow_uniforms(SDL_GPUCommandBuffer* cmd, const Views& views, bool none = false, bool eyes = false, int most_lights = 0);
     // The lights at low resolution's textures for the forward shader's samplers 9 to 11 (blanks where not taken).
     void bind_lights_low(SDL_GPURenderPass* pass, bool eyes);
     // Each pass's queue: opaque and alpha-tested meshes drawn with these pipelines, nearest first.
@@ -434,6 +439,7 @@ private:
     LightStats light_stats_;
     LightTiles light_tiles_;
     int lights_per_tile_ = LightGrid::kPerTile;
+    int mirror_lights_ = 0;
     SDL_GPUBuffer* light_buffer(Uint32 bytes);
     float output_power(const Lighting& light, Into into) const; // what the lit colour is raised to as it is written
     void draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light,
@@ -521,11 +527,14 @@ private:
     // filtering sampler, and whether the next draw() takes them, drawn at this size.
     SDL_GPUTexture* low_lit_ = nullptr;
     SDL_GPUTexture* low_towards_ = nullptr;
+    SDL_GPUTexture* low_depth_ = nullptr; // the depth they were added up at, one channel (the motion's w, decoded)
     int low_w_ = 0, low_h_ = 0, low_layers_ = 0;
     SDL_GPUGraphicsPipeline* low_pipeline_ = nullptr;
     int low_pipeline_views_ = 0;
     SDL_GPUSampler* low_sampler_ = nullptr;
     bool lights_low_on_ = false;
+    // The light is the moon's (Lighting::Sky::glow set): its shadows read the maps once a point, not four times.
+    bool moon_shadows_ = false;
     int low_drawn_w_ = 0, low_drawn_h_ = 0;
     struct Was {
         const gr::GpuModel* model = nullptr;

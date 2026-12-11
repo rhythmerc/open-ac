@@ -1010,6 +1010,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     win.list_ms += scene.lights_ms();
                 }
                 fr.set_lights_per_tile(scene.lights_per_tile());
+                fr.set_mirror_lights(opt.mirror_lights);
                 fr.draw_shadows(cmd, scene.items(), both, lighting, &stats); // once for both eyes, whichever way they are drawn
                 next_part(1);
                 fr.draw_reflection(cmd, scene.items(), both, lighting, &stats);

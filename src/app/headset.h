@@ -42,6 +42,7 @@ struct HeadsetOptions {
     bool gpu_parts = false;
     // The most lights a tile of the lights' grid holds (render::LightTiles: those lighting the most of it).
     int lights_per_tile = 16;
+    int mirror_lights = 4; // render::ForwardRenderer::set_mirror_lights (0: all)
     // The lights added up at space warp's (or temporal antialiasing's) motion's texels, which each pixel takes at its
     // depth (render::ForwardRenderer::draw_lights_low); off: each pixel adds up its tile's.
     bool lights_low = true;

@@ -47,8 +47,10 @@ is the weather's at the sun's height, as AC gives it (`ac::weather_light`): noth
   with no exposure of its own: brighter than a measured night, darker than any day, by eye.
 - The moon is full and opposite the sun (risen as it sets), on the same path. Its light, 0.45, 0.53, 0.72 under a
   clear sky, comes in from 4 to 12 degrees below the horizon and with its own height to 10 degrees; from 2 degrees
-  down it is the scene's one light in place of the sun's (`Lighting::sun`), shadows and all. Its disc is drawn 1.2
-  degrees across (twice and more the real one, to be seen), less behind clouds.
+  down it is the scene's one light in place of the sun's (`Lighting::sun`), shadows and all. Its shadows are read
+  once a point (one bilinear comparison) where the sun's are read four times: by night the eyes' pixels cost 1.5 ms
+  with the sun's filter on the Quest 3, and at the moon's light its softer edge does not show (0.02 of 255 apart on
+  average). Its disc is drawn 1.2 degrees across (twice and more the real one, to be seen), less behind clouds.
 - Stars come out from 8 to 16 degrees down: one in fifty of the sky's cells 1/200 across, at a place of its own in
   it, a few bright and most faint, each about two pixels across; carried with the sky's turn about the path's axis.
   None behind cloud (a weather with clouds hides them by its `COVER`; 3_clear's `COVER` of 0.9 with no clouds is not
@@ -154,15 +156,21 @@ the GPU's time and the lights each 5 seconds, with the setting.
 **Lights at low resolution** (`light_low.frag`, `--lights-low on|off`, the Light page's "Lights at low resolution";
 on by default). With space warp or TAA, a motion pass draws each eye's depth at a fifth of its size or so (420 x 440
 on the Quest 3) before the eyes. In a headset that pass now runs first, and a pass over its texels adds up each
-texel's tile's lights at the surface its depth gives: their colour (and specular weight) in one target, their
-direction weighted by brightness (and diffuse weight) in another. The eyes then take them from the texels about
-each pixel. Where all four texels are at the pixel's depth (within the depth's change across a texel, and 2%), or
-the mesh is blended (glass, which takes what is behind it), they are filtered. Otherwise the pixel takes the one
+texel's tile's lights at the surface its depth gives, and works out there, once a texel, how much of them comes
+from one direction (as far as their directions agree and they are concentrated) and how much whatever way a surface
+faces: their colour and specular weight in one target, that direction and the rest in another, each times the
+lights' brightness there, so that filtered between texels each counts by its light. The eyes then take them from
+the texels about each pixel: a dot product, a maximum and one division by the brightness. (Worked out at each of
+the eyes' pixels instead, the same light cost about 25 more operations a pixel.) Where all four texels are at the pixel's depth (within the depth's change across a texel, and 2%), or
+the mesh is blended (glass, which takes what is behind it), they are filtered. (The pass writes its depth into a
+texture of its own, one half float a texel, already decoded; the eyes read it in one gather alongside the filtered
+lights rather than before them, the GPU's wait on it then shared: 0.4 ms on the Quest 3.) Otherwise the pixel takes the one
 nearest in depth. Each pixel lights its own normal by their one direction as far as the lights agree on it, and by
 half the rest (light from all round). A pixel with no texel within a quarter of its depth adds up its tile's lights
 itself, shared over its 2 x 2 pixels as above: a pole or a fence thinner than the pass's texels against the sky,
 far scenery the pass leaves out. That is about 1% of the pixels. The mirrors, the reflection map and a view
-without the pass still add up their tiles' lights.
+without the pass still add up their tiles' lights; in the headset a mirror's pixel takes at most the first 4 of its
+tile's (the brightest; `--mirror-lights`, 0: all), which on the Quest 3 cut its shading by a tenth.
 
 Against each pixel adding up its own: 2.0 of 255 on average at SRP's Tatsumi parking area by night (desktop VR,
 eyes at 4x), the most at the edges of thin things and at the lamps' glints, the paint's highlights softer. On the

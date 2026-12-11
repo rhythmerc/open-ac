@@ -74,7 +74,7 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
 layout(std430, set = 2, binding = 12) readonly buffer LightData { uvec4 light_data[]; }; // render::LightGrid::data
 layout(std430, set = 2, binding = 13) readonly buffer LightTiles { uint light_tiles[]; };
 // The lights at low resolution (light_low.frag; ShadowUniforms low_take.x 1), a layer an eye: their colour and specular
-// weight; their directions and concentration; and the depth they were added up at (the motion's w).
+// weight; their directions and the rest (each times their brightness); and the depth they were added up at (decoded).
 layout(set = 2, binding = 9) uniform mediump sampler2DArray u_low_lit;
 layout(set = 2, binding = 10) uniform mediump sampler2DArray u_low_towards;
 layout(set = 2, binding = 11) uniform highp sampler2DArray u_low_depth;
@@ -90,7 +90,8 @@ layout(set = 3, binding = 1) uniform ShadowUniforms {
     vec4 eye_at[2];    // the pass's eyes (world), each view's
     vec4 low;          // the lights at low resolution: xy one over the size the eyes are drawn at (pixels); zw their size
     vec4 low_take;     // x: 1 when the lights are taken from them (else each pixel adds up its tile's); y: the eyes' pixels
-                       // a texel of theirs spans, times 1.5
+                       // a texel of theirs spans, times 1.5 (x 0: the most of its tile's lights a pixel takes, 0 all: a
+                       // mirror's); w: 1 when the light is the moon's (its shadows read once)
 };
 
 // A mirror's own reflection (maps.y 2): world -> its picture's clip space, per layer.
@@ -108,6 +109,8 @@ vec3 to_eye() { return eye_at[v_view].xyz - v_world; }
 // One layer's light at a point (its map's x, y in uv, depth in z): four bilinear comparisons half a texel apart, a 3 x 3
 // texel footprint.
 float filtered(int layer, vec3 c) {
+    // The moon's (night, which AC does not draw): one bilinear comparison, its dim light's edge less seen.
+    if (low_take.w > 0.5) return texture(u_shadow, vec4(c.xy, float(layer), c.z));
     const float h = 0.5 * shadow.y;
     float lit = texture(u_shadow, vec4(c.xy + vec2(-h, -h), float(layer), c.z));
     lit += texture(u_shadow, vec4(c.xy + vec2(h, -h), float(layer), c.z));
@@ -121,6 +124,7 @@ float filtered(int layer, vec3 c) {
 // weighted by their sum. The moving items' map, whose texels are a few millimetres and seen up close from the cabin, its
 // edge softened over about a centimetre.
 float filtered_wide(int layer, vec3 c) {
+    if (low_take.w > 0.5) return texture(u_shadow, vec4(c.xy, float(layer), c.z)); // (the moon's: as filtered)
     const float size = 1.0 / shadow.y;
     const vec2 u = c.xy * size, b = floor(u + 0.5), s = u + 0.5 - b;
     const vec2 w0 = 3.0 - 2.0 * s, w1 = 1.0 + 2.0 * s;                 // each pair of texels' share, out of 4
@@ -184,7 +188,8 @@ float low_slack = 0.0;
 // counts as far as its direction falls within the cone of sky it sees (as the reflection does below), and a part of
 // it (kLightBounce) for what the cabin's own surfaces throw back.
 // With the lights at low resolution (low_take.x 1), taken from their texels about the pixel (where it falls in the eye
-// drawn, as they are drawn over the same view): filtered where all four are at its depth (and on a blended mesh,
+// drawn, as they are drawn over the same view; the filtered ones read with the depths, not after them, the GPU's wait
+// shared): filtered where all four are at its depth (and on a blended mesh,
 // glass: what is behind it), else the one nearest in depth (a pole thinner than their texels, over what is behind
 // it); each pixel lighting its own normal by their one direction as far as they agree on it, by half the rest (light
 // from all round). Kept to a few dozen operations a pixel: the eyes' shading is bound by them on the Quest. A pixel
@@ -205,31 +210,29 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
     bool own = true, quad_own = true;
     if (low_take.x > 0.5) {
         const vec3 at = vec3(gl_FragCoord.xy * low.xy, float(v_view));
-        vec4 depths = abs(textureGather(u_low_depth, at, 3)); // ((0, 1), (1, 1), (1, 0), (0, 0))
-        depths = mix(depths, depths * (1.0 / 1024.0), greaterThan(depths, vec4(1.0)));
+        // (The filtered reads made with the depths' rather than after them: few pixels need others.)
+        const vec4 depths = textureGather(u_low_depth, at, 0); // ((0, 1), (1, 1), (1, 0), (0, 0))
+        mediump vec4 lit = texture(u_low_lit, at), towards = texture(u_low_towards, at);
         const vec4 apart = abs(depths - gl_FragCoord.z);
         const float least = min(min(apart.x, apart.y), min(apart.z, apart.w));
         const bool filtered = target.y > 0.5 || all(lessThanEqual(apart, vec4(low_slack)));
         own = !filtered && least > 0.25 * gl_FragCoord.z;
         if (!own) {
-            mediump vec4 lit, towards;
-            if (filtered) {
-                lit = texture(u_low_lit, at), towards = texture(u_low_towards, at);
-            } else {
+            if (!filtered) {
                 const ivec2 c = ivec2(floor(at.xy * low.zw - 0.5));
                 const ivec2 o = apart.x == least ? ivec2(0, 1) : apart.y == least ? ivec2(1, 1) : apart.z == least ? ivec2(1, 0) : ivec2(0, 0);
                 const ivec3 t = ivec3(clamp(c + o, ivec2(0), ivec2(low.zw) - 1), v_view);
                 lit = texelFetch(u_low_lit, t, 0), towards = texelFetch(u_low_towards, t, 0);
             }
-            const mediump float bright = max(dot(lit.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-4);
-            const mediump float along = length(towards.xyz);
-            const mediump vec3 l = towards.xyz / max(along, 1e-4);
-            const mediump float agree = min(along / bright, 1.0);
-            const mediump float facing = dot(n, l);
-            mediump float k = 1.0 + (agree * max(facing, 0.0) + 0.5 - 0.5 * agree - 1.0) * min(towards.w / bright, 1.0);
+            // (light_low.frag: each times the brightness, divided by it here once.)
+            const mediump float per = 1.0 / max(dot(lit.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-4);
+            const mediump float facing = dot(n, towards.xyz);
+            mediump float k = (towards.w + max(facing, 0.0)) * per;
+            const mediump float len2 = dot(towards.xyz, towards.xyz);
+            const mediump vec3 l = len2 > 1e-8 ? towards.xyz * inversesqrt(len2) : n;
             if (covered) k *= mix(kLightBounce, 1.0, smoothstep(edge - 0.15, edge + 0.15, dot(l, bent)));
             low_diffuse = lit.rgb * k;
-            if (lit.a > 0.0 && facing > 0.0) low_shines = lit.rgb * (agree * lit.a / bright * pow(max(dot(n, normalize(l + v)), 0.0), exponent));
+            if (lit.a > 0.0 && facing > 0.0) low_shines = lit.rgb * (lit.a * per * pow(max(dot(n, normalize(l + v)), 0.0), exponent));
         }
 #ifdef CUTOUT
         quad_own = own;
@@ -245,7 +248,8 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
     const bool inside = t.x >= 0.0 && t.y >= 0.0 && t.x < lights.w && t.y < lights.w;
     const uint side = uint(lights.w);
     const uint word = inside ? light_tiles[uint(t.y) * side + uint(t.x)] : 0u;
-    const uint count = word >> 24u, start = side * side + (word & 0xffffffu);
+    const uint listed = word >> 24u, start = side * side + (word & 0xffffffu);
+    const uint count = low_take.x < 0.5 && low_take.y > 0.5 ? min(listed, uint(low_take.y)) : listed;
 #ifdef CUTOUT
     const bool quad = false;
 #else
@@ -396,20 +400,23 @@ void main() {
             sky_seen = smoothstep(edge - 0.15, edge + 0.15, dot(r, normalize(v_bent)));
         }
         share *= mirror * sky_seen;
+        // What is seen there in display space. As blurred as the material's gloss makes it: about 90 / n degrees for an
+        // exponent n, the level whose texel spans that (layers.w: the map's side; drawn as the eyes are, so in linear
+        // light linear). Measured in AC (docs/formats/assetto_corsa.md, "Glass and reflections"). Else the sky's.
         mediump vec3 seen;
-        // As blurred as the material's gloss makes it: about 90 / n degrees for an exponent n, the level whose texel
-        // spans that (layers.w: the map's side). Measured in AC (docs/formats/assetto_corsa.md, "Glass and reflections").
-        if (layers.w > 0.5) seen = textureLod(u_reflection, r, max(log2(layers.w / exponent), 0.0)).rgb;
-        else {
+        if (layers.w > 0.5) {
+            seen = textureLod(u_reflection, r, max(log2(layers.w / exponent), 0.0)).rgb;
+            if (target.w > 0.5) seen = pow(max(seen, vec3(0.0)), vec3(1.0 / 2.2));
+        } else {
             seen = sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sky_sun.rgb, sky_ambient.rgb, sky_ambient.w, vec4(0.0));
-            if (target.w > 0.5) seen = pow(seen, vec3(2.2));
         }
         // AC's shares are of display space: added there (and back) in linear light too, so a dark material shows as
         // little of what is around it as AC draws (in linear light the same share would lift black leather to grey).
-        if (target.w > 0.5)
-            lit = pow(pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2)) + share * pow(max(seen, vec3(0.0)), vec3(1.0 / 2.2)), vec3(2.2));
-        else
+        // (In linear light not at all where it would add under a quarter of a level of 255.)
+        if (target.w < 0.5)
             lit += share * seen;
+        else if (share * max(seen.r, max(seen.g, seen.b)) > 1.0 / 1024.0)
+            lit = pow(pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2)) + share * seen, vec3(2.2));
     }
     if (horizon.w > 0.0) {
         // tanh(4 z / the fog's distance), z in full precision, held where half precision's exp would overflow.

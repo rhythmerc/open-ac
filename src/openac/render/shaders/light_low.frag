@@ -1,9 +1,12 @@
 #version 450
 // The lights at low resolution (render/forward.h, draw_lights_low; docs/LIGHTING.md "Lights at low resolution"): at
 // each texel of the motion pass (its depth in the motion's w), the lights of its tile added up where the depth puts
-// it, for the forward shader to light each pixel's own normal by. Written: the lights' colour as it reaches there
-// (rgb; before how squarely a surface faces them) and their specular weights times their brightness (a); their
-// directions times their brightness (xyz) and their concentrations times it (w). Nothing drawn there: 0.
+// it, for the forward shader to light each pixel's own normal by: as much of them as comes from one direction (b, as
+// far as their directions agree and they are concentrated) by how squarely it faces it, the rest (a) whatever it
+// faces. Written, each times the lights' brightness b there (so that filtered between texels, each counts by its
+// light): the lights' colour as it reaches there (rgb; before how squarely a surface faces them) and their specular
+// weight as far as they agree (a, times b); that direction times b times b (xyz) and a times b (w). Nothing drawn
+// there, or no light: 0.
 
 layout(location = 0) flat in int v_layer;
 layout(location = 1) in vec2 v_ndc;
@@ -21,11 +24,13 @@ layout(set = 3, binding = 0) uniform LightLowUniforms {
 
 layout(location = 0) out vec4 o_lit;
 layout(location = 1) out vec4 o_towards;
+layout(location = 2) out float o_depth; // the depth (decoded: what is drawn, not its kind), for the eyes to match
 
 void main() {
     o_lit = vec4(0.0), o_towards = vec4(0.0);
     float z = abs(texelFetch(u_motion, ivec3(ivec2(gl_FragCoord.xy), v_layer), 0).w);
     if (z > 1.0) z *= 1.0 / 1024.0;
+    o_depth = z;
     if (z <= 0.0 || lights.w <= 0.0) return;
     const vec4 q = from_clip[v_layer] * vec4(v_ndc, z, 1.0);
     const vec3 p = q.xyz / q.w + eye[v_layer].xyz;
@@ -67,5 +72,12 @@ void main() {
         lit += vec4(color * strength, more.y * 4.0 * bright);
         towards += vec4(l * bright, more.x * bright);
     }
-    o_lit = lit, o_towards = towards;
+    // Worked out here once a texel rather than at each of the eyes' pixels (forward.frag add_lights).
+    const float bright = dot(lit.rgb, vec3(0.2126, 0.7152, 0.0722));
+    if (bright <= 1e-6) return;
+    const float along = length(towards.xyz);
+    const float agree = min(along / bright, 1.0), concentrated = min(towards.w / bright, 1.0);
+    const float b = concentrated * agree, a = 1.0 - concentrated * (0.5 + 0.5 * agree);
+    o_lit = vec4(lit.rgb, agree * lit.a);
+    o_towards = vec4(towards.xyz * (b * bright / max(along, 1e-6)), a * bright);
 }
