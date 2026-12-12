@@ -237,7 +237,12 @@ and its pixels take each of them, no tiles, no 2 x 2 sharing (forward.frag `DRAW
 same code as the tile loop's, `LIGHT_BODY`). The mirrors and the reflection map keep their tiles. At the Tatsumi
 parking area by night (desktop, 1600 x 900), against the tiles' picture: 16 lights a draw 1.0 of 255 on average, 1.9%
 of the pixels more than 8 off; 8 lights 3.1, 8.8% (lamps under the overpass left out of its big meshes' lists).
-On the Quest 3: not yet measured.
+On the Quest 3 (the street by SRP's Tatsumi parking area at 20:45, `--place 5752.7,27,-4586.7,111`, eyes fixed at
+1.25, no traffic; the GPU's time a frame, at 640 MHz unless said): the lights at low resolution 24.1 (and 24.1 again
+after the rest); by the draw, 16 lights 30.5, 8 lights 29.5; each pixel its tile's (2 x 2 sharing) 35.2; none 21.9
+(at 545 MHz: less at 640). Uniform data saves about 4.7 ms against the tiles' storage buffers, but a loop over lights
+in the eyes' shader costs 8 ms or more over none however few it takes (16 to 8 saved 1 ms): the cost is the loop's
+being there, its registers, not the lights. Kept as an experiment; the lights at low resolution stay.
 
 ## Headlamps (`src/openac/light/headlamps.h`)
 
