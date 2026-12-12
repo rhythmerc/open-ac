@@ -404,6 +404,8 @@ TEST(launcher_press_or_scroll) {
         for (const SDL_FPoint& p : to) u.finger(SDL_EVENT_FINGER_MOTION, p.x, p.y, ms += step);
         u.finger(SDL_EVENT_FINGER_UP, to.back().x, to.back().y, ms + step);
         u.settle();
+        // Until a scroll's glide ends (RmlUi's, on the real clock: a press during it only stops it).
+        for (int i = 0; i < 400 && u.view->update(); ++i) SDL_Delay(5);
     };
     press({{900, 260}}, 20);
     const std::string there = s.car;
