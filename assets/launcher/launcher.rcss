@@ -49,7 +49,10 @@ picture { box-sizing: border-box; }
 .swatch.on { border: 2.5dp var(--oa-accent); padding: 0; }
 .swatch picture { width: 100%; height: 100%; border-radius: 11dp; }
 
-.view { position: relative; height: 272dp; }
+.view { position: relative; flex: 0 0 auto; height: 272dp; }
+/* A track's layouts take what is left below its picture, scrolled when there are more. */
+.layouts { flex: 1 1 0; min-height: 0; }
+.layouts .choice { flex: 1 1 0; min-height: 0; overflow: hidden auto; align-content: flex-start; }
 .view .photo { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 20dp; }
 .view .dim { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 20dp; background-color: #0a0f1873; }
 .view .outline { position: absolute; top: 8%; left: 8%; width: 84%; height: 84%; }
