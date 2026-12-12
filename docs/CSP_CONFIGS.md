@@ -1,0 +1,52 @@
+# Custom Shaders Patch's configs project
+
+Custom Shaders Patch's community keeps configs for hundreds of tracks and cars, Kunos' own among them, in one
+project: [ac-custom-shaders-patch/acc-extension-config](https://github.com/ac-custom-shaders-patch/acc-extension-config).
+They hold each track's lights by night, its glowing materials and the conditions that switch them (docs/formats/csp.md),
+and models some of them add (light poles, signs). open-ac fetches them at run time into the player's own folder, and
+never ships them: they are their authors' work, credited in the launcher's Settings. The project has no license file
+of its own; its Weather FX base is public domain (its `weather-controllers/base/LICENSE`).
+
+Code: `src/openac/configs` (`repo.h`: the project's list, what to fetch; `service.h`: the fetching, on a thread of its
+own). Tests: `tests/test_configs.cpp`, against a GitHub made up there.
+
+## What is fetched
+
+Measured on 2026-12-12 (commit 2b786743):
+
+| | Files | Size | Fetched |
+|---|---|---|---|
+| The set: every file under `config/` but the models | 885 | 4.4 MB | whole, when the folder has none; 18 s on six connections |
+| A track's extras: the models (`.kn5`) its config names | 1 to 10 a track | 5 KB to 220 MB a track | when the track is chosen (Imola's poles: 280 KB, 0.6 s) |
+| `textures/` (car configs' textures), `lua/`, `fonts/` and the rest | | 250 MB | not yet |
+
+The set counts 350 tracks (`config/tracks/<track>.ini`) and 408 cars (`config/cars/kunos/<car>.ini`,
+`config/cars/mods/...`) with a config, and the shared files they include (`config/tracks/common/conditions.ini`).
+
+A track's extras are the values ending in `.kn5` in its config that name a file beside the configs:
+`[MODEL_REPLACEMENT_0]` ... `INSERT=imola__lights.kn5` is `config/tracks/imola__lights.kn5`. One model
+(`ks_highlands__buildings.kn5`, 107 MB) is kept in Git LFS: GitHub's raw host gives its pointer, and the file comes from
+`media.githubusercontent.com` (its size checked against the pointer's).
+
+## How
+
+- **A check**: one request to GitHub's API (`/repos/<repo>/branches/master`): the newest commit. When it is the held
+  set's, nothing more. Otherwise the commit's tree (`/git/trees/<commit>?recursive=1`, every file with its blob's id and
+  size) says which files changed: the set's, and the extras held. GitHub's API allows 60 requests an hour without an
+  account; a check at each start of the launcher is one.
+- **The first set** comes by itself at the first check. **An update** waits for the player (the launcher's Settings).
+- **Each file** comes from `raw.githubusercontent.com/<repo>/<commit>/<path>`, pinned to the commit so a set never
+  mixes two; its git blob id (SHA-1 of `blob <size>\0` and the file) must be the one the tree lists. Written beside its
+  place (`.part`) and renamed into it.
+- **The folder**: `<user data>/csp-configs` (openac/base/user_data.h), the project's paths under it, with `held.json`
+  (the commit, each file held with its blob id; a Git LFS file's size) and `tree.json` (the held commit's list, for a
+  track's extras later).
+- One job at a time: the set (or its update), or a track's extras. A track chosen before there is a set waits for it.
+  A job that fails keeps what arrived and is tried again by the player.
+
+```
+open-ac --csp-configs check              is the copy the newest? (the set fetched when there is none)
+open-ac --csp-configs update             brought to the newest
+open-ac --csp-configs track <id>         a track's extras
+                      [--folder <dir>]   another copy than the player's
+```
