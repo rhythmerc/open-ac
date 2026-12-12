@@ -324,6 +324,10 @@ public:
         // or farther (a barrier beside the car passing under the scenery beyond it: the scenery keeps its place); false:
         // only a thing within 3 m of the eyes, over what is behind it.
         bool slower = true;
+        // The runtime's targets' size when smaller than the motion drawn (begin_motion_edges' w x h: the lights at low
+        // resolution at a greater detail, docs/LIGHTING.md): each of their texels takes the motion's under its middle,
+        // `margin` and `limit` still counted in theirs. 0: the motion's.
+        int out_w = 0, out_h = 0;
     };
     bool end_motion_edges(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, SDL_GPUTexture* motion, SDL_GPUTexture* depth,
                           const MotionEdges& edges);

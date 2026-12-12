@@ -498,7 +498,7 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::BeginDisabled(!live.lights_low);
     ImGui::Indent();
     {
-        constexpr float scales[] = {0.5f, 0.75f, 1, 1.5f, 2, 3};
+        constexpr float scales[] = {1, 1.5f, 2, 3};
         constexpr int n = int(std::size(scales));
         int step = 0;
         for (int k = 0; k < n; ++k)
@@ -509,8 +509,8 @@ void HeadsetMenu::draw_light(float height, Live& live) {
             if (ImGui::SliderInt("##lightsscale", &step, 0, n - 1, shown, ImGuiSliderFlags_AlwaysClamp)) live.lights_scale = scales[step];
         });
     }
-    ImGui::SetItemTooltip("That picture's size a side, times space warp's: sharper lamp pools and cones above x1, for a depth pass "
-                          "of its own and the lights' cost times the size squared");
+    ImGui::SetItemTooltip("That picture's size a side, times space warp's: sharper lamp pools and cones, the lights' cost times the size "
+                          "squared (space warp's motion drawn at that size too)");
     ImGui::Unindent();
     ImGui::EndDisabled();
     // (Kept by a restart: the drive menu's next drive takes it.)

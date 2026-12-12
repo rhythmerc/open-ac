@@ -2052,10 +2052,13 @@ bool ForwardRenderer::end_motion_edges(SDL_GPUCommandBuffer* cmd, SDL_GPURenderP
     // over the other, or (edges.slower false) a thing within kNearField of the eyes (reversed depth: near_plane /
     // distance) over what is behind it.
     constexpr float kNearField = 3.0f, kBehind = 1.5f;
+    // The motion's texels for each of the runtime's (the motion drawn larger: its distances in its own texels).
+    const float per = edges.out_w > 0 && edges.out_w < edge_w_ ? float(edge_w_) / float(edges.out_w) : 1.0f;
     struct {
-        float params[4], limit[4], held[2][16];
-    } u{{kBehind, float(std::clamp(edges.margin, 1, 16)), std::max(edges.reach, 0.0f), edges.near_plane / kNearField},
-        {std::max(edges.limit, 0.0f), edges.y_sign, edges.depth_in_w ? 1.0f : 0.0f, edges.slower ? 1.0f : 0.0f},
+        float params[4], limit[4], held[2][16], drawn[4];
+    } u{{kBehind, float(std::clamp(edges.margin, 1, 16)) * per, std::max(edges.reach, 0.0f), edges.near_plane / kNearField},
+        {std::max(edges.limit, 0.0f) * per, edges.y_sign, edges.depth_in_w ? 1.0f : 0.0f, edges.slower ? 1.0f : 0.0f},
+        {},
         {}};
     for (int v = 0; v < 2 && (edges.limit > 0 || edges.slower); ++v) {
         // About the eye: the world's own coordinates are too large to invert closely.
@@ -2090,6 +2093,7 @@ bool ForwardRenderer::end_motion_edges(SDL_GPUCommandBuffer* cmd, SDL_GPURenderP
         const SDL_GPUTextureSamplerBinding tb[3] = {
             {edge_motion_, point_sampler_}, {edge_near_, point_sampler_}, {edge_across_, point_sampler_}};
         SDL_BindGPUFragmentSamplers(out, 0, tb, across ? 1 : 3);
+        u.drawn[0] = float(across || per == 1.0f ? edge_w_ : edges.out_w), u.drawn[1] = float(across || per == 1.0f ? edge_h_ : edges.out_h);
         SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof(u));
         SDL_DrawGPUPrimitives(out, 3, 1, 0, 0);
         SDL_EndGPURenderPass(out);

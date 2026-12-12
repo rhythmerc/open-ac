@@ -318,20 +318,28 @@ Tried and dropped:
   pass four times over. The pops and the error the same to the third figure, as with the several points tried
   before.
 
-Their detail (`--lights-scale <0.25..4>`, the Light page's "Detail" under "Lights at low resolution": x0.5, x0.75,
-x1, x1.5, x2, x3; 1 by default, written to args.txt only when another). At x1 they are added up at the motion's own
-texels: space warp's, whose size the headset's runtime gives (about a fifth of the eyes a side), or temporal
-antialiasing's own (a fifth). Any other scale draws a depth pass of their own at that many times the motion's texels
-a side (`ForwardRenderer::begin_lights_depth`: draw_motion again, after the motion's, into a target of the renderer's
-own; only its depth is used), and the lights are added up and held steady at those texels instead: the lamp pools'
-and cones' edges that many times sharper, and the eyes' tests of depth against texels that much closer. Its cost: that
-pass (the scene's geometry once more, both eyes in one pass, little per texel) and the lights' pass times the scale
-squared. On the desktop (desktop VR at SRP's Shibaura
-parking area at 22:00, `--place 2444.0,-2.2,-7857.2,-10`, eyes 1920 x 1080 a side with temporal antialiasing, its
-motion 384 x 216; `--gpu-parts`' "lights", which holds the depth pass too, median ms): x1 0.27, x1.5 1.67, x2 2.27, x3
-4.14, the frame 10.9 -> 11.9, 12.6, 15.2 (the depth pass about the motion pass's 0.93, the rest the lights' texels).
-At x2 the cones far down the wall stand apart where x1 blurs them into one band; near ones look alike. Not yet
-measured on the Quest 3.
+Their detail (`--lights-scale <1..4>`, the Light page's "Detail" under "Lights at low resolution": x1, x1.5, x2, x3;
+1 by default, written to args.txt only when another). At x1 they are added up at the motion's own texels: space
+warp's, whose size the headset's runtime gives (about a fifth of the eyes a side), or temporal antialiasing's own (a
+fifth). Above, the motion pass itself is drawn that many times larger a side, into the renderer's own target, and the
+lights are added up and held steady at its texels: the lamp pools' and cones' edges that many times sharper, and the
+eyes' tests of depth against texels that much closer. Space warp's targets stay the runtime's size: the steady edges'
+pass, which already carries the renderer's motion into them, takes for each of their texels the motion's texel under
+its middle (`MotionEdges::out_w`; its margin and its limit counted in the motion's texels, `per` times theirs).
+Temporal antialiasing reads the motion by where each pixel is, at any size. Its cost: the motion pass's texels and the
+lights' pass, both times the scale squared. On the desktop (desktop VR at SRP's Shibaura parking area at 22:00,
+`--place 2444.0,-2.2,-7857.2,-10`, eyes 1920 x 1080 a side with temporal antialiasing, its motion 384 x 216;
+`--gpu-parts`, median ms, the motion and the lights): x1 0.94 + 0.27; x1.5 1.16 + 0.57; x2 1.32 + 0.86; x3 2.06 +
+2.05; over x1, 0.52, 0.97 and 2.90 ms. At x2 the cones far down the wall stand apart where x1 blurs them into one band;
+near ones look alike.
+
+Before, any scale but 1 drew a depth pass of the lights' own at that size (`ForwardRenderer::begin_lights_depth`:
+draw_motion again, after the motion's; kept as `--lights-own-depth`, an experiment for comparisons): the scene's
+geometry once more, about the motion pass's 0.93 ms on the desktop (x1.5 0.93 + 1.68, x2 0.92 + 2.26, x3 0.93 +
+4.10: each 0.9 ms more than drawing the motion larger), and on the Quest 3 the motion pass's 2.6 to 4.5 ms. The same
+picture: x2 either way at the place above, 0.007 of 255 apart on average, 0.003% of the pixels more than 8 off. x0.5
+and x0.75 are gone: the motion drawn smaller would have coarsened space warp's, and a pass of their own cost more
+than x1. Space warp's path (the steady edges' pass reading the larger motion) is not yet measured on the Quest 3.
 
 **Lights by the draw** (an experiment, `--lights-draw <1..16>`; 0, off, by default). Whether each pixel adding up its
 lights itself costs less when the lights come as uniforms, the same for the whole draw, rather than from its tile's

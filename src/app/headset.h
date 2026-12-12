@@ -50,9 +50,13 @@ struct HeadsetOptions {
     float lights_low_share = 0.15f; // each frame's share of them as they are held steady (1: each frame's alone)
     float lights_low_top = 0.0f;    // render::ForwardRenderer::set_lights_low_top (0: none)
     int lights_car = 0;             // render::ForwardRenderer::set_lights_car (0: as the rest)
-    // Their texels a side, times the motion's (1: the motion's own; else a depth pass of their own at that size, after
-    // the motion's: sharper lamp pools and cones for that pass and the lights' cost times the scale squared).
+    // Their texels a side, times the motion's, 1..4 (1: the motion's own; above, the motion itself drawn that much larger,
+    // space warp's targets taking its texels): sharper lamp pools and cones, the lights' pass's cost times the scale
+    // squared.
     float lights_scale = 1;
+    // An experiment, for comparisons: above x1 too, the lights' depth from a pass of their own (as before the motion was
+    // drawn at their size: docs/LIGHTING.md).
+    bool lights_own_depth = false;
     bool still_head = false; // the eyes held straight ahead (for checks: a simulated headset wobbles)
     float head_turn = 0;     // with still_head: turned this many degrees to the left a frame
     float head_move = 0;     // with still_head: carried this many metres ahead a frame

@@ -37,6 +37,8 @@ layout(set = 3, binding = 0) uniform MotionEdgesUniforms {
                  // z: above 0, the depth kept in w (for checks); w: 1 the slower side reaches, 0 near things only
     mat4 held[2]; // per view: this frame's normalized device coordinates -> the last frame's clip space, for a point
                   // carried with the car
+    vec4 drawn;   // xy: the size of what this pass draws, in pixels (the second pass: the runtime's targets, which may be
+                  // smaller than the motion: each pixel takes the motion's texel under its middle; 0: the motion's size)
 };
 
 layout(location = 0) out vec4 o_motion;
@@ -61,7 +63,9 @@ vec4 carried_at(vec2 at, float depth) {
 void main() {
     const ivec2 size = textureSize(u_motion, 0).xy;
     const ivec2 last = size - 1;
-    const ivec2 p = ivec2(gl_FragCoord.xy);
+    // Where this pixel is (0..1 of the picture), and the motion's texel there. (Distances below are the motion's texels.)
+    const vec2 here = gl_FragCoord.xy / (drawn.x > 0.0 ? drawn.xy : vec2(size));
+    const ivec2 p = min(ivec2(here * vec2(size)), last);
     const int r = int(params.y + 0.5);
     vec4 own = texelFetch(u_motion, ivec3(p, v_layer), 0);
     own.w = depth_of(own.w);
@@ -96,7 +100,7 @@ void main() {
 #else
     vec4 chosen = own;
     if (limit.w > 0.5) {
-        float slowest = length((own.xy - carried_at(gl_FragCoord.xy / vec2(size), own.w).xy) * texels);
+        float slowest = length((own.xy - carried_at(here, own.w).xy) * texels);
         for (int k = -r; k <= r; ++k) {
             const ivec3 q = ivec3(clamp(p + ivec2(0, k), ivec2(0), last), v_layer);
             const vec4 t = texelFetch(u_near, q, 0);
@@ -116,7 +120,7 @@ void main() {
         }
     }
     if (limit.x > 0.0 && chosen.w > 0.0) {
-        const vec4 carried = carried_at(gl_FragCoord.xy / vec2(size), chosen.w);
+        const vec4 carried = carried_at(here, chosen.w);
         const vec3 apart = chosen.xyz - carried.xyz;
         if (carried.w > 0.0) chosen.xyz = carried.xyz + apart * min(1.0, limit.x / max(length(apart.xy * texels), 1e-6));
     }

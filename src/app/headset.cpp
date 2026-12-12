@@ -1060,6 +1060,11 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 // (Drawn before the eyes: the lights at low resolution take its depth.)
                 bool motion_drawn = false; // into the renderer's own target, its depth in w (fr.motion_texture())
                 int motion_w = 0, motion_h = 0; // its size
+                // The lights at low resolution at a greater detail than x1 (the panel's "Detail"): the motion itself drawn
+                // that many times larger a side, the lights added up at its texels (no pass of their own), space warp's
+                // targets taking its texels under theirs (render/forward.h MotionEdges::out_w).
+                const float lights_scale = scene.lights_low() && views == 2 ? scene.lights_scale() : 1.0f;
+                const float motion_scale = opt.lights_own_depth ? 1.0f : std::max(lights_scale, 1.0f);
                 const bool cut = scene.cut();
                 if (cut && taa) taa->restart();
                 if (cut || (temporal && !taa->has_history())) fr.restart_motion(scene.items());
@@ -1084,11 +1089,14 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     const int margin = scene.steady_edges();
                     // Head only: the edges pass, every vector held to what a thing still in the seated space has (none).
                     const bool head_only = scene.head_only_motion();
-                    const bool edges = margin > 0 || temporal || head_only; // (that target is temporal antialiasing's motion too)
-                    if (SDL_GPURenderPass* pass = edges ? fr.begin_motion_edges(cmd, warp.width, warp.height, 2, warp.depth_format)
+                    // (that target is temporal antialiasing's motion too)
+                    const bool edges = margin > 0 || temporal || head_only || motion_scale > 1.0f;
+                    const int mw = std::max(warp.width, int(std::lround(float(warp.width) * motion_scale)));
+                    const int mh = std::max(warp.height, int(std::lround(float(warp.height) * motion_scale)));
+                    if (SDL_GPURenderPass* pass = edges ? fr.begin_motion_edges(cmd, mw, mh, 2, warp.depth_format)
                                                         : SDL_BeginGPURenderPassWithViews(cmd, &mt, 1, &md, 2)) {
                         const SDL_GPUTextureFormat motion_format = edges ? SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT : warp.motion_format;
-                        const float eyes_per_texel = float(part.w) / float(std::max(warp.width, 1));
+                        const float eyes_per_texel = float(part.w) / float(std::max(edges ? mw : warp.width, 1));
                         if (scene_only)
                             fr.draw_motion(cmd, pass, scene.items(), both, both, world_from_seated * gr::inverse(last_seated),
                                            motion_format, warp.depth_format, motion_y, eyes_per_texel);
@@ -1106,9 +1114,10 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                                                                                   known ? scene.edge_limit() : 0.0f, both, scene_only ? both : last_views,
                                                                                   scene_only ? gr::Mat4{} : last_seated * gr::inverse(world_from_seated), motion_y};
                             e.slower = !head_only && !scene.edge_near_only();
+                            if (mw != warp.width || mh != warp.height) e.out_w = warp.width, e.out_h = warp.height;
                             if (!fr.end_motion_edges(cmd, pass, warp.motion, warp.depth, e))
                                 std::fprintf(stderr, "space warp's steady edges: %s\n", SDL_GetError());
-                            motion_drawn = true, motion_w = warp.width, motion_h = warp.height;
+                            motion_drawn = true, motion_w = mw, motion_h = mh;
                         }
                     } else {
                         std::fprintf(stderr, "space warp's pass: %s\n", SDL_GetError());
@@ -1117,7 +1126,8 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 // Temporal antialiasing's motion without space warp's: its own (a fifth of the shown size a side, about as
                 // space warp's is).
                 if (temporal && status == 0 && !warp.motion && taa->has_history()) {
-                    const int taa_w = (size.shown_w + 4) / 5, taa_h = (size.shown_h + 4) / 5;
+                    const int taa_w = int(std::lround(float((size.shown_w + 4) / 5) * motion_scale)),
+                              taa_h = int(std::lround(float((size.shown_h + 4) / 5) * motion_scale));
                     if (SDL_GPURenderPass* pass = fr.begin_motion_edges(cmd, taa_w, taa_h, 2, depth_format)) {
                         fr.draw_motion(cmd, pass, scene.items(), both, last_views, gr::Mat4{}, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
                                        depth_format, 1.0f, float(part.w) / float(taa_w));
@@ -1128,11 +1138,12 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     }
                 }
                 next_part(4);
-                // The lights at low resolution, from the motion's depth (render/forward.h draw_lights_low), or (the panel's
-                // "Detail" other than x1: HeadsetOptions::lights_scale) from a depth pass of their own at that size, drawn
-                // after the motion's (whose last places are then already this frame's: its own motion is not used).
+                // The lights at low resolution, from the motion's depth (render/forward.h draw_lights_low; at a greater detail
+                // than x1 the motion drawn larger, above), or (--lights-own-depth, an experiment for comparisons) from a depth
+                // pass of their own at that size, drawn after the motion's (whose last places are then already this frame's:
+                // its own motion is not used).
                 const bool lights_low = scene.lights_low() && motion_drawn && views == 2;
-                if (const float scale = scene.lights_scale(); lights_low && scale != 1.0f) {
+                if (const float scale = lights_scale; lights_low && opt.lights_own_depth && scale != 1.0f) {
                     const int lw = std::max(16, int(std::lround(float(motion_w) * scale))), lh = std::max(16, int(std::lround(float(motion_h) * scale)));
                     if (SDL_GPURenderPass* pass = fr.begin_lights_depth(cmd, lw, lh, 2, depth_format)) {
                         fr.draw_motion(cmd, pass, scene.items(), both, both, gr::Mat4{}, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, depth_format,

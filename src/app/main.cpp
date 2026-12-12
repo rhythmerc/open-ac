@@ -123,7 +123,8 @@
 //            --lights-low-top <0..1>: a texel's brightest light, where it gives at least that share of its light, each
 //            pixel adds up itself, an experiment, e.g. 0.3; 0: none, the default); --lights-car n: the cars' pixels
 //            from each draw's own list of up to n lights instead (0: off);
-//            --lights-scale <0.25..4>: their texels a side times the motion's, 1; else a depth pass of their own), --mirror-lights n
+//            --lights-scale <1..4>: their texels a side times the motion's, 1; above, the motion drawn larger;
+//            --lights-own-depth: a depth pass of their own instead, for comparisons), --mirror-lights n
 //            (the most of a tile's lights a mirror's pixel takes: 4; 0: all), --still-head [--head-turn <degrees a frame>]
 //            [--head-move <metres a frame>] [--head-rise <metres a frame>] [--still-world <frame>: the seat held from then]
 //            (the eyes held straight ahead: for checks)
@@ -686,7 +687,8 @@ int main(int argc, char** argv) {
         else if (a == "--lights-low-share" && i + 1 < argc) headset.lights_low_share = float(std::atof(argv[++i]));
         else if (a == "--lights-low-top" && i + 1 < argc) headset.lights_low_top = float(std::atof(argv[++i]));
         else if (a == "--lights-car" && i + 1 < argc) headset.lights_car = std::atoi(argv[++i]);
-        else if (a == "--lights-scale" && i + 1 < argc) headset.lights_scale = std::clamp(float(std::atof(argv[++i])), 0.25f, 4.0f);
+        else if (a == "--lights-own-depth") headset.lights_own_depth = true;
+        else if (a == "--lights-scale" && i + 1 < argc) headset.lights_scale = std::clamp(float(std::atof(argv[++i])), 1.0f, 4.0f);
         else if (a == "--no-shadows") scene.shadows = headset.shadows = false;
         else if (a == "--shadow-reach" && i + 1 < argc) {
             float* r = scene.shadow_reach;
