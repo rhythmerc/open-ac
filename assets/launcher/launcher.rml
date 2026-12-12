@@ -224,7 +224,7 @@
 	</section>
 	<section class="set-row">
 		<p class="set-name">open-ac folder</p>
-		<div class="grow"><p class="set-value">{{folder_name}}</p><p class="quiet">Your downloads, and what you add from a PC</p></div>
+		<div class="grow"><p class="set-value set-path"><span data-for="part : folder_parts">{{part}}</span></p><p class="quiet">Your downloads, and what you add from a PC</p></div>
 		<button class="outlined" data-event-click="choose_folder">Change</button>
 	</section>
 	<section class="set-row">

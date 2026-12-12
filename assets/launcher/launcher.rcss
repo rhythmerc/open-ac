@@ -332,6 +332,7 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .set-row { display: flex; align-items: center; gap: 24dp; min-height: 76dp; padding: 10dp 0; border-top: 1dp var(--oa-hairline); }
 .set-name { flex: 0 0 auto; width: 200dp; font-size: 15dp; color: var(--oa-text-2); }
 .set-value { font-family: "Archivo Item"; font-weight: 600; font-size: 20dp; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-value.set-path { white-space: normal; overflow: visible; }
 .set-value.light { font-weight: 400; color: var(--oa-text-body); }
 .quiet.caution { color: var(--oa-caution); }
 .set-meter { width: 360dp; margin: 10dp 0 0; height: 6dp; }

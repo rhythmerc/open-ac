@@ -206,6 +206,7 @@ struct LauncherView::State {
     Rml::String set_storage_line, set_storage_share = "0%", base_line, base_share = "0%";
     bool base_going = false;
     std::vector<DlRow> dl_rows;
+    std::vector<Rml::String> folder_parts;
     bool signed_in() const { return steam_on && steam.account == steam::Service::Account::SignedIn; }
     // The queue's entry for a car or a track; null when it is not queued.
     const steam::Service::Download* queued(steam::Service::Kind kind, const std::string& id) const {
@@ -331,7 +332,7 @@ bool LauncherView::State::bind() {
             h.RegisterMember("least", &Stepper::least), h.RegisterMember("most", &Stepper::most);
     c.RegisterArray<std::vector<Place>>(), c.RegisterArray<std::vector<Stepper>>();
     c.RegisterArray<std::vector<Card>>(), c.RegisterArray<std::vector<Choice>>(), c.RegisterArray<std::vector<Station>>();
-    c.RegisterArray<std::vector<HsCard>>(), c.RegisterArray<std::vector<DlRow>>();
+    c.RegisterArray<std::vector<HsCard>>(), c.RegisterArray<std::vector<DlRow>>(), c.RegisterArray<std::vector<Rml::String>>();
     bool ok = true;
     const std::pair<const char*, Rml::String*> texts[] = {
         {"screen", &v_screen}, {"car_name", &car_name}, {"car_bhp", &car_bhp}, {"car_line", &car_line}, {"car_picture", &car_picture},
@@ -357,7 +358,7 @@ bool LauncherView::State::bind() {
         {"drive_mode", &drive_mode}, {"drive_label", &drive_label}, {"set_storage_line", &set_storage_line},
         {"set_storage_share", &set_storage_share}, {"base_line", &base_line}, {"base_share", &base_share}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
-    ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("dl_rows", &dl_rows);
+    ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("dl_rows", &dl_rows) && c.Bind("folder_parts", &folder_parts);
     for (const auto& [name, to] : {std::pair{"steam_on", &steam_on}, std::pair{"skip_steam", &skip_steam}, std::pair{"dl_open", &dl_open},
                                    std::pair{"dl_on", &dl_on}, std::pair{"dl_failed", &dl_failed}, std::pair{"base_going", &base_going}})
         ok &= c.Bind(name, to);
@@ -1098,6 +1099,13 @@ LauncherView::Screen LauncherView::screen() const { return s_->screen; }
 
 void LauncherView::set_folder(const std::string& path, const std::string& shown) {
     s_->folder = path, s_->folder_name = shown.empty() ? path : shown;
+    // In pieces each ending in '/', for Settings: a line breaks between them (RmlUi breaks only at spaces).
+    s_->folder_parts.clear();
+    for (size_t at = 0; at < s_->folder_name.size();) {
+        const size_t slash = s_->folder_name.find('/', at);
+        const size_t end = slash == std::string::npos ? s_->folder_name.size() : slash + 1;
+        s_->folder_parts.push_back(s_->folder_name.substr(at, end - at)), at = end;
+    }
     s_->folder_for = "\n", s_->dirty(); // (looked at on its screen: counting the cars and tracks lists each folder)
 }
 
