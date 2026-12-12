@@ -27,6 +27,10 @@
 <header class="panel-head" data-if="headset &amp;&amp; steam_on &amp;&amp; screen != 'starting' &amp;&amp; screen != 'reading' &amp;&amp; screen != 'sign-in' &amp;&amp; screen != 'settings'">
 	<div class="brand">open-ac</div>
 	<div class="grow"/>
+	<div class="dl-chip" data-if="st_reading">
+		<p>Reading your Steam library</p>
+		<div class="dl-chip-bar"><div class="dl-chip-fill" data-style-width="st_read_share"/></div>
+	</div>
 	<button class="dl-chip" data-if="dl_on" data-event-click="downloads('open')">
 		<p>{{dl_label}}</p>
 		<div class="dl-chip-bar"><div class="dl-chip-fill" data-style-width="dl_share"/></div>
@@ -35,7 +39,12 @@
 </header>
 
 <main id="car" data-if="screen == 'car'">
-	<section class="stage" data-if="car_id == ''">
+	<section class="stage" data-if="car_id == '' &amp;&amp; st_reading &amp;&amp; cars_here == '0'">
+		<h1>Reading your Steam library</h1>
+		<p class="lead">The cars and tracks you own on Steam appear here in a moment.</p>
+		<div class="meter"><div class="meter-fill" data-style-width="st_read_share"/></div>
+	</section>
+	<section class="stage" data-if="car_id == '' &amp;&amp; !(st_reading &amp;&amp; cars_here == '0')">
 		<h1>Choose a car</h1>
 		<div class="figures">
 			<div class="hero">{{cars_owned}}</div>
@@ -73,7 +82,7 @@
 				<div class="tick"><div class="check"/></div>
 				<div class="words"><p class="item">{{c.name}}</p><p class="small">{{c.meta}}</p></div>
 			</button></div>
-			<p class="none" data-if="cars.size == 0">No car matches. Clear the search or pick another brand.</p>
+			<p class="none" data-if="cars.size == 0 &amp;&amp; !st_reading">No car matches. Clear the search or pick another brand.</p>
 		</div>
 	</section>
 </main>
@@ -120,7 +129,7 @@
 				<div class="tick"><div class="check"/></div>
 				<div class="words side"><div class="grow"><p class="item">{{k.name}}</p><p class="small">{{k.meta}}</p></div><picture class="glyph" fit="contain" data-attr-src="k.outline"/></div>
 			</button></div>
-			<p class="none" data-if="tracks.size == 0">No track matches. Clear the search or pick another country.</p>
+			<p class="none" data-if="tracks.size == 0 &amp;&amp; !st_reading">No track matches. Clear the search or pick another country.</p>
 		</div>
 	</section>
 </main>

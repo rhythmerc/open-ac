@@ -112,6 +112,8 @@ The headset's launcher (docs/LAUNCHER.md) runs `steam::Service` (src/openac/stea
   a card shows a download mark over its picture; pressing it chooses it and queues its download. Waiting, going (a bar
   over the picture) and failed show on the card, the stage and the station. Drive is grayed until the chosen car and
   track, and the game's files, are here. A race's other cars are the ones downloaded.
+- **Reading the library** (after signing in, and each start): "Reading your Steam library" in the header with how far it
+  is (the depots' manifests, then the catalog's files), and on the car's screen while nothing is downloaded yet.
 - **Nothing chosen**: a car and a track are chosen for the player only from what is downloaded. With none yet, the
   stage says "Choose a car" with how many the account owns and how many are on the headset, and the stations "Choose
   one".

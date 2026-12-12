@@ -197,13 +197,13 @@ struct LauncherView::State {
     Rml::String folder_for = "\n", content;
 
     // Steam (set_steam). `installed`: the library as read; `library` is it with the catalog's cars and tracks added.
-    bool steam_on = false, skip_steam = false, dl_open = false, dl_on = false;
+    bool steam_on = false, skip_steam = false, dl_open = false, dl_on = false, st_reading = false;
     steam::Service::Snapshot steam;
     launcher::Library installed, catalog;
     std::uint64_t free_bytes = 0;
     Rml::String st_account = "signed-out", st_name, st_dlc_line, st_problem, st_code;
     Rml::String dl_label, dl_share = "0%", dl_line, car_status, track_status, drive_mode = "drive";
-    Rml::String set_storage_line, set_storage_share = "0%", base_line, base_share = "0%";
+    Rml::String st_read_share = "0%", set_storage_line, set_storage_share = "0%", base_line, base_share = "0%";
     bool base_going = false;
     std::vector<DlRow> dl_rows;
     std::vector<Rml::String> folder_parts;
@@ -356,13 +356,13 @@ bool LauncherView::State::bind() {
         {"choosing_title", &choosing_title}, {"chosen_id", &chosen_id}, {"st_account", &st_account}, {"st_name", &st_name},
         {"st_dlc_line", &st_dlc_line}, {"st_problem", &st_problem}, {"st_code", &st_code}, {"dl_label", &dl_label},
         {"dl_share", &dl_share}, {"dl_line", &dl_line}, {"car_status", &car_status}, {"track_status", &track_status},
-        {"drive_mode", &drive_mode}, {"cars_owned", &cars_owned}, {"cars_here", &cars_here},
+        {"drive_mode", &drive_mode}, {"st_read_share", &st_read_share}, {"cars_owned", &cars_owned}, {"cars_here", &cars_here},
         {"tracks_owned", &tracks_owned}, {"tracks_here", &tracks_here}, {"set_storage_line", &set_storage_line},
         {"set_storage_share", &set_storage_share}, {"base_line", &base_line}, {"base_share", &base_share}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("dl_rows", &dl_rows) && c.Bind("folder_parts", &folder_parts);
     for (const auto& [name, to] : {std::pair{"steam_on", &steam_on}, std::pair{"skip_steam", &skip_steam}, std::pair{"dl_open", &dl_open},
-                                   std::pair{"dl_on", &dl_on}, std::pair{"base_going", &base_going}})
+                                   std::pair{"dl_on", &dl_on}, std::pair{"st_reading", &st_reading}, std::pair{"base_going", &base_going}})
         ok &= c.Bind(name, to);
     for (const auto& [name, to] : {std::pair{"hs_on", &hs_on}, std::pair{"hs_sending", &hs_sending}, std::pair{"hs_counting", &hs_counting},
                                    std::pair{"hs_can_send", &hs_can_send}, std::pair{"hs_too_much", &hs_too_much}})
@@ -893,6 +893,7 @@ LauncherView::Screen LauncherView::State::first_screen() const {
     const bool steam_account = signed_in() || (steam_on && steam.account == Account::Connecting);
     if (steam_on && session.folder.empty()) return !skip_steam && !steam_account ? Screen::SignIn : Screen::Folder;
     if (!library.empty()) return base_files || signed_in() ? Screen::Car : Screen::GameFiles;
+    if (steam_on && st_reading && !session.folder.empty()) return Screen::Car; // (its stage says it is reading)
     if (headset && !session.folder.empty()) return Screen::Empty;
     if (steam_on && !skip_steam && !steam_account) return Screen::SignIn;
     return Screen::Folder;
@@ -952,6 +953,9 @@ void LauncherView::State::describe_steam() {
     st_name = st.name, st_problem = st.problem;
     st_dlc_line = "Owns Assetto Corsa" + (st.dlc_total > 0 ? " and " + std::to_string(st.dlc_owned) + " of " + std::to_string(st.dlc_total) + " DLC" : "");
     if (st.account == Account::Connecting) st_dlc_line = "Reading your Steam library";
+    // Reading the account's library: the header says so, with how far it is, until its cars and tracks are in.
+    st_reading = st.account == Account::Connecting || (st.account == Account::SignedIn && !st.catalog);
+    st_read_share = percent(st_reading ? st.reading : 0);
     // The downloads.
     dl_rows.clear();
     int going = 0, failed = 0;
@@ -1048,7 +1052,7 @@ void LauncherView::set_steam(const steam::Service::Snapshot& steam, const launch
     // The code up at once the first time sign-in is shown.
     if (first && s.screen == Screen::SignIn && (steam.account == Account::SignedOut || steam.account == Account::Expired) && s.actions.sign_in) s.actions.sign_in();
     else if (s.screen == Screen::SignIn && account) s.set_screen(s.first_screen());
-    else if ((s.screen == Screen::Empty || s.screen == Screen::GameFiles) && s.signed_in() && !s.library.empty()) s.set_screen(Screen::Car);
+    else if ((s.screen == Screen::Empty || s.screen == Screen::GameFiles) && ((s.signed_in() && !s.library.empty()) || s.st_reading)) s.set_screen(Screen::Car);
 }
 
 void LauncherView::set_sign_in_code(const std::string& picture) { s_->st_code = picture, s_->dirty(); }

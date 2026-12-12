@@ -221,6 +221,7 @@ Service::Snapshot Service::snapshot() const {
             const double seconds = std::chrono::duration<double>(Clock::now() - progress_->since).count();
             s.bytes_per_second = seconds > 1 ? double(progress_->fetch.wire) / seconds : 0;
         }
+    if (catalog_fetch_ && catalog_bytes_ > 0) s.reading = 0.3 + 0.7 * std::min(1.0, double(catalog_fetch_->done) / double(catalog_bytes_));
     return s;
 }
 
@@ -306,10 +307,21 @@ bool Service::connect_and_read(const std::string& token) {
     // Each owned depot's manifest (its key asked for first); the DLC counted by the keys Steam gives.
     std::vector<Manifest> manifests;
     std::map<u32, bool> dlc; // DLC app -> its key given
+    const auto reached = [&](double share) {
+        {
+            std::lock_guard lock(m_);
+            s_.reading = share;
+        }
+        changed();
+    };
+    int owned = 0, read = 0;
+    for (const Depot& d : game.depots) owned += d.manifest && d.owned;
+    reached(0.05);
     for (Depot& d : game.depots) {
         if (!d.manifest) continue;
         if (d.dlc_app) dlc.try_emplace(d.dlc_app, false);
         if (!d.owned) continue;
+        reached(0.05 + 0.25 * double(read++) / std::max(owned, 1));
         std::optional<Manifest> m = depot_manifest(c, game, d, o_.folder + "/manifests", error);
         if (!m) {
             std::fprintf(stderr, "steam: depot %u: %s\n", d.id, error.c_str());
@@ -327,7 +339,7 @@ bool Service::connect_and_read(const std::string& token) {
     const std::string folder = o_.folder + "/catalog";
     {
         std::lock_guard lock(m_);
-        s_.account = Account::SignedIn, s_.problem.clear(), s_.catalog = false, s_.catalog_folder = folder;
+        s_.account = Account::SignedIn, s_.problem.clear(), s_.catalog = false, s_.catalog_folder = folder, s_.reading = 0.3;
         s_.owned.clear();
         for (const auto& [key, item] : catalog.items) s_.owned[key] = item.bytes;
         s_.base_bytes = catalog.base_bytes, s_.dlc_owned = catalog.dlc_owned, s_.dlc_total = catalog.dlc_total;
@@ -352,15 +364,22 @@ bool Service::connect_and_read(const std::string& token) {
         }
     }
     if (!files.empty()) {
-        FetchProgress p;
+        auto p = std::make_shared<FetchProgress>();
+        u64 bytes = 0;
+        for (const FetchFile& f : files) bytes += f.file->size;
+        {
+            std::lock_guard lock(m_);
+            catalog_fetch_ = p, catalog_bytes_ = bytes;
+        }
         const auto t0 = Clock::now();
         stop_fetch_ = false;
-        if (!fetch_files(game.servers, files, p, stop_fetch_, error, kFetchThreads)) std::fprintf(stderr, "steam: the catalog: %s\n", error.c_str());
-        std::printf("steam: the catalog's %zu files, %.1f MB, in %.1f s\n", files.size(), double(p.done) / 1e6,
+        if (!fetch_files(game.servers, files, *p, stop_fetch_, error, kFetchThreads)) std::fprintf(stderr, "steam: the catalog: %s\n", error.c_str());
+        std::printf("steam: the catalog's %zu files, %.1f MB, in %.1f s\n", files.size(), double(p->done) / 1e6,
                     std::chrono::duration<double>(Clock::now() - t0).count());
     }
     std::lock_guard lock(m_);
-    s_.catalog = true;
+    catalog_fetch_.reset(), catalog_bytes_ = 0;
+    s_.catalog = true, s_.reading = 1;
     changed();
     return true;
 }

@@ -26,7 +26,8 @@ struct LauncherOptions {
     // With --screen headset and nothing given: "connected".
     std::string headset_state;
     // The headset's Steam made up for the picture: "signed-out", "signing-in", "connecting", "signed-in", "expired",
-    // "offline", "downloading" (a car going, one waiting, one failed). Its catalog is the one kept in the user's folder.
+    // "offline", "reading" (its library being read), "downloading" (a car going, one waiting, one failed). Its catalog
+    // is the one kept in the user's folder.
     std::string steam_state;
 };
 

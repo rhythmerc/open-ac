@@ -266,7 +266,8 @@ steam::Service::Snapshot made_up_steam(const std::string& state, const launcher:
                 : state == "offline"  ? Account::Offline   : state == "signed-out" ? Account::SignedOut : Account::SignedIn;
     if (s.account != Account::SignedOut && s.account != Account::SigningIn) s.name = "racer_one";
     if (s.account == Account::Offline) s.problem = "Steam is not answering";
-    s.catalog = s.account == Account::SignedIn && !catalog.content.empty(), s.catalog_folder = catalog.content;
+    s.catalog = s.account == Account::SignedIn && !catalog.content.empty() && state != "reading", s.catalog_folder = catalog.content;
+    s.reading = state == "reading" ? 0.45 : 1;
     s.dlc_owned = 11, s.dlc_total = 13;
     for (const launcher::Car& c : catalog.cars) s.owned["cars/" + c.id] = 120'000'000;
     for (const launcher::Track& t : catalog.tracks) s.owned["tracks/" + t.id] = 380'000'000;
@@ -748,8 +749,10 @@ int run_launcher(const LauncherOptions& o) {
                     view->set_progress(starting ? "Starting the drive" : "Reading the track and the car", starting ? 0.8f + 0.2f * t : 0.75f * t);
                 }
             }
-            // Steam's news: four times a second while something downloads, at once otherwise.
-            if (steam && (steam->changes() != steam_seen || (!steam_was.queue.empty() && SDL_GetTicksNS() - steam_shown > 250'000'000))) {
+            // Steam's news: four times a second while something downloads or the library is read, at once otherwise.
+            const bool steam_busy = !steam_was.queue.empty() || steam_was.account == steam::Service::Account::Connecting ||
+                                    (steam_was.account == steam::Service::Account::SignedIn && !steam_was.catalog);
+            if (steam && (steam->changes() != steam_seen || (steam_busy && SDL_GetTicksNS() - steam_shown > 250'000'000))) {
                 steam_seen = steam->changes(), steam_shown = SDL_GetTicksNS();
                 steam::Service::Snapshot now = steam->snapshot();
                 const std::string catalog_folder = now.catalog ? now.catalog_folder : "";

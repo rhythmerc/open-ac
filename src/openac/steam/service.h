@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "openac/base/types.h"
+#include "openac/steam/fetch.h"
 
 namespace openac::steam {
 
@@ -47,7 +48,10 @@ public:
         std::string code;    // signing in: the QR code's text
         std::string problem; // Offline, or the last sign-in that failed
         // The catalog, once read: every owned car and track by key ("cars/<id>", "tracks/<id>") with its size.
+        // `reading`: how far reading it is, 0 to 1 (the depots' manifests to 0.3, then its files), while Connecting or
+        // SignedIn without it.
         bool catalog = false;
+        double reading = 0;
         std::string catalog_folder; // the folder holding cars/ and tracks/ with their ui files and pictures
         std::map<std::string, u64> owned;
         u64 base_bytes = 0;
@@ -100,6 +104,8 @@ private:
     std::atomic<bool> stop_fetch_{false};
     struct Progress;
     std::shared_ptr<Progress> progress_;
+    std::shared_ptr<FetchProgress> catalog_fetch_; // the catalog's files coming, and their bytes
+    u64 catalog_bytes_ = 0;
     std::thread thread_;
 };
 
