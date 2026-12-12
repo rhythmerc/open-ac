@@ -305,15 +305,30 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .unchosen { position: relative; box-sizing: border-box; height: 230dp; border: 1.5dp var(--oa-hairline); border-radius: 20dp; background-color: transparent; }
 .unchosen .get { display: block; opacity: 0.5; }
 .view.unchosen { height: 272dp; }
-/* With Steam's filter too, all on one row: the search takes what is left. */
-.filters.crowded .search { flex: 1 1 0; min-width: 84dp; padding: 0 14dp; }
-.filters.crowded .kinds { margin: 0 -2dp 0 -2dp; }
-.filters.crowded .word { font-size: 16dp; padding: 0 7dp; }
-.filters.crowded .word .show { left: 7dp; }
-.filters.crowded { gap: 6dp; }
-.filters.crowded .tick-box { gap: 8dp; padding: 0 0 0 4dp; }
-.filters.crowded select { width: 124dp; }
-.filters.crowded selectvalue { padding-left: 14dp; margin-right: 28dp; }
+/* With Steam's catalog, one row: the search, Filters (class and brand, in a panel) and Downloaded only. */
+.filters.crowded { gap: 10dp; }
+.filters.crowded .search { flex: 1 1 0; min-width: 120dp; }
+.shelf { position: relative; }
+.filters-button { display: flex; flex: 0 0 auto; align-items: center; gap: 10dp; box-sizing: border-box; height: 44dp; padding: 0 18dp; border: 1dp var(--oa-hairline); border-radius: 22dp; font-size: 15dp; font-weight: 500; white-space: nowrap; }
+.filters-button:hover { border-color: var(--oa-text-2); }
+.filters-button.open { border-color: var(--oa-accent); }
+.filters-button .count { min-width: 22dp; height: 22dp; line-height: 22dp; padding: 0 6dp; margin-right: -8dp; box-sizing: border-box; border-radius: 11dp; background-color: var(--oa-accent); color: var(--oa-on-accent); font-size: 13dp; font-weight: 700; text-align: center; }
+/* The sliders icon, of lines and rings. */
+.sliders { position: relative; flex: 0 0 auto; width: 18dp; height: 16dp; }
+.sliders .sl-a, .sliders .sl-b { position: absolute; left: 0; width: 18dp; height: 1.6dp; background-color: var(--oa-text); }
+.sliders .sl-a { top: 3.5dp; } .sliders .sl-b { top: 11dp; }
+.sliders .sl-ka, .sliders .sl-kb { position: absolute; box-sizing: border-box; width: 7dp; height: 7dp; border: 1.6dp var(--oa-text); border-radius: 3.5dp; background-color: var(--oa-ground); }
+.sliders .sl-ka { left: 9dp; top: 1dp; } .sliders .sl-kb { left: 2dp; top: 8.5dp; }
+.filters-away { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 4; }
+.filters-panel { position: absolute; top: 56dp; right: 0; z-index: 5; width: 400dp; box-sizing: border-box; padding: 18dp 18dp 14dp; border: 1dp var(--oa-hairline); border-radius: 20dp; background-color: var(--oa-track); display: flex; flex-direction: column; gap: 10dp; }
+.fp-head { font-size: 13dp; font-weight: 600; color: var(--oa-text-2); }
+.fp-pills { display: flex; flex-wrap: wrap; gap: 8dp; }
+.fp-brands { max-height: 158dp; overflow: hidden auto; }
+.pill { display: block; flex: 0 0 auto; box-sizing: border-box; height: 40dp; line-height: 38dp; padding: 0 14dp; border: 1dp var(--oa-hairline); border-radius: 20dp; font-size: 14dp; font-weight: 500; white-space: nowrap; }
+.pill:hover { border-color: var(--oa-text-2); }
+.pill.on { border-color: var(--oa-text); background-color: var(--oa-text); color: var(--oa-ground); }
+.fp-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 4dp; }
+.fp-show { box-sizing: border-box; height: 44dp; line-height: 44dp; padding: 0 22dp; border-radius: 22dp; background-color: var(--oa-accent); color: var(--oa-on-accent); font-size: 15dp; font-weight: 600; }
 /* Downloaded only (with Steam's catalog): a box ticked when on. */
 .tick-box { display: flex; flex: 0 0 auto; align-items: center; gap: 10dp; height: 44dp; padding: 0 6dp; font-size: 15dp; font-weight: 500; white-space: nowrap; }
 .tick-box .box { position: relative; flex: 0 0 auto; box-sizing: border-box; width: 22dp; height: 22dp; border: 1.5dp var(--oa-text-2); border-radius: 6dp; }

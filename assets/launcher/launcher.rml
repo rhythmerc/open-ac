@@ -38,6 +38,8 @@
 	<button class="link" data-event-click="go('settings')">Settings</button>
 </header>
 
+<!-- Over everything but the Filters panel: a press away from it closes it. -->
+<div class="filters-away" data-if="screen == 'car' &amp;&amp; filters_open &amp;&amp; steam_on &amp;&amp; catalog_on" data-event-click="filters"/>
 <main id="car" data-if="screen == 'car'">
 	<section class="stage" data-if="car_id == '' &amp;&amp; st_reading &amp;&amp; cars_here == '0'">
 		<h1>Reading your Steam library</h1>
@@ -69,9 +71,17 @@
 	<section class="shelf">
 		<div class="filters" data-class-crowded="steam_on &amp;&amp; catalog_on">
 			<input class="search" type="text" data-value="car_query" data-attr-placeholder="car_hint"/>
-			<div class="choice kinds" data-if="kinds.size > 1"><button class="word" data-for="k : kinds" data-class-on="k.id == kind" data-event-click="pick_kind(k.id)"><p class="keep">{{k.name}}</p><p class="show">{{k.name}}</p></button></div>
-			<select data-if="brands.size > 2" data-value="brand"><option data-for="b : brands" data-attr-value="b.id">{{b.name}}</option></select>
+			<div class="choice kinds" data-if="kinds.size > 1 &amp;&amp; !(steam_on &amp;&amp; catalog_on)"><button class="word" data-for="k : kinds" data-class-on="k.id == kind" data-event-click="pick_kind(k.id)"><p class="keep">{{k.name}}</p><p class="show">{{k.name}}</p></button></div>
+			<select data-if="brands.size > 2 &amp;&amp; !(steam_on &amp;&amp; catalog_on)" data-value="brand"><option data-for="b : brands" data-attr-value="b.id">{{b.name}}</option></select>
+			<button class="filters-button" data-if="steam_on &amp;&amp; catalog_on" data-class-open="filters_open" data-event-click="filters"><div class="sliders"><div class="sl-a"/><div class="sl-b"/><div class="sl-ka"/><div class="sl-kb"/></div><p>Filters</p><p class="count" data-if="filter_count > 0">{{filter_count}}</p></button>
 			<button class="tick-box" data-if="steam_on &amp;&amp; catalog_on" data-class-on="have == 'here'" data-event-click="downloaded_only"><div class="box"><div class="check"/></div><p>Downloaded only</p></button>
+		</div>
+		<div class="filters-panel" data-if="filters_open &amp;&amp; steam_on &amp;&amp; catalog_on">
+			<p class="fp-head" data-if="kinds.size > 1">Class</p>
+			<div class="fp-pills" data-if="kinds.size > 1"><button class="pill" data-for="k : kinds" data-class-on="k.id == kind" data-event-click="pick_kind(k.id)">{{k.name}}</button></div>
+			<p class="fp-head">Brand</p>
+			<div class="fp-pills fp-brands"><button class="pill" data-for="b : brands" data-class-on="b.id == brand" data-event-click="pick_brand(b.id)">{{b.name}}</button></div>
+			<div class="fp-foot"><button class="link" data-event-click="clear_filters">Clear</button><button class="fp-show" data-event-click="filters">{{filter_show}}</button></div>
 		</div>
 		<div class="list" id="cars">
 			<div class="cell" data-for="c : cars"><button class="card" data-class-on="c.id == car_id" data-class-missing="c.state != ''" data-class-failed="c.state == 'failed'" data-event-click="pick_car(c.id)">

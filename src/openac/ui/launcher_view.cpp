@@ -200,6 +200,9 @@ struct LauncherView::State {
     // Steam (set_steam). `installed`: the library as read; `library` is it with the catalog's cars and tracks added.
     bool steam_on = false, skip_steam = false, dl_open = false, dl_on = false, st_reading = false, catalog_on = false;
     bool sign_in_back = false; // signing in from Settings: Back to it, not the way without Steam
+    bool filters_open = false;  // the cars' Filters (class, brand) open, in the crowded row with Steam
+    int filter_count = 0;       // how many of them are set
+    Rml::String filter_show;    // "Show 12 cars"
     steam::Service::Snapshot steam;
     launcher::Library installed, catalog;
     std::uint64_t free_bytes = 0;
@@ -305,7 +308,7 @@ struct LauncherView::State {
         if (s == Screen::Starting && screen != s) back_to = screen;
         if (s == Screen::Car || s == Screen::Track || s == Screen::Mode) session_screen = s;
         screen = s, v_screen = screen_name(s);
-        choosing = -1;
+        choosing = -1, filters_open = false;
         if (s == Screen::Mode) read_map(), scroll_to_you = true;
         describe();
     }
@@ -365,17 +368,17 @@ bool LauncherView::State::bind() {
         {"dl_share", &dl_share}, {"dl_line", &dl_line}, {"car_status", &car_status}, {"track_status", &track_status},
         {"drive_mode", &drive_mode}, {"st_read_share", &st_read_share}, {"cars_owned", &cars_owned}, {"cars_here", &cars_here},
         {"tracks_owned", &tracks_owned}, {"tracks_here", &tracks_here}, {"set_storage_line", &set_storage_line},
-        {"set_storage_share", &set_storage_share}, {"base_line", &base_line}, {"base_share", &base_share}};
+        {"set_storage_share", &set_storage_share}, {"base_line", &base_line}, {"base_share", &base_share}, {"filter_show", &filter_show}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("dl_rows", &dl_rows) && c.Bind("folder_parts", &folder_parts);
     for (const auto& [name, to] : {std::pair{"steam_on", &steam_on}, std::pair{"skip_steam", &skip_steam}, std::pair{"dl_open", &dl_open},
-                                   std::pair{"dl_on", &dl_on}, std::pair{"st_reading", &st_reading}, std::pair{"catalog_on", &catalog_on}, std::pair{"sign_in_back", &sign_in_back}, std::pair{"base_going", &base_going}})
+                                   std::pair{"dl_on", &dl_on}, std::pair{"st_reading", &st_reading}, std::pair{"catalog_on", &catalog_on}, std::pair{"sign_in_back", &sign_in_back}, std::pair{"filters_open", &filters_open}, std::pair{"base_going", &base_going}})
         ok &= c.Bind(name, to);
     for (const auto& [name, to] : {std::pair{"hs_on", &hs_on}, std::pair{"hs_sending", &hs_sending}, std::pair{"hs_counting", &hs_counting},
                                    std::pair{"hs_can_send", &hs_can_send}, std::pair{"hs_too_much", &hs_too_much}})
         ok &= c.Bind(name, to);
     for (const auto& [name, to] : {std::pair{"hs_n_all", &hs_n_all}, std::pair{"hs_n_on", &hs_n_on}, std::pair{"hs_n_pc", &hs_n_pc},
-                                   std::pair{"hs_n_risk", &hs_n_risk}, std::pair{"hs_pc_cars", &hs_pc_cars}, std::pair{"hs_pc_tracks", &hs_pc_tracks}})
+                                   std::pair{"hs_n_risk", &hs_n_risk}, std::pair{"filter_count", &filter_count}, std::pair{"hs_pc_cars", &hs_pc_cars}, std::pair{"hs_pc_tracks", &hs_pc_tracks}})
         ok &= c.Bind(name, to);
     const std::pair<const char*, std::vector<Choice>*> choices[] = {{"skins", &skins}, {"layouts", &layouts}, {"weathers", &weathers},
                                                                     {"starts", &starts}, {"kinds", &kinds}, {"brands", &brands},
@@ -387,7 +390,7 @@ bool LauncherView::State::bind() {
     for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "pick_weather", "pick_start", "pick_kind", "drive",
                              "cancel", "choose_folder", "use_folder", "look_again", "hs_pick", "hs_tab", "hs_which", "hs_send", "send_base",
                              "try_again", "back", "pick_mode", "pick_fill", "less", "more", "press_place", "pick_opponent", "to_grid",
-                             "sign_in", "skip_steam", "sign_out", "downloads", "cancel_download", "retry_download", "sign_in_back", "downloaded_only"})
+                             "sign_in", "skip_steam", "sign_out", "downloads", "cancel_download", "retry_download", "sign_in_back", "downloaded_only", "filters", "pick_brand", "clear_filters"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });
@@ -415,6 +418,16 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         skip_steam = false;
         if (actions.sign_in) actions.sign_in();
         if (screen != Screen::SignIn) set_screen(Screen::SignIn);
+        return;
+    }
+    if (name == "filters") { // the Filters button, and its panel's Show and backdrop: open or close
+        filters_open = !filters_open, dirty();
+        return;
+    }
+    if (name == "pick_brand" || name == "clear_filters") {
+        if (name == "clear_filters") kind = "all";
+        brand = name == "pick_brand" ? arg : "all";
+        list_cars();
         return;
     }
     if (name == "downloaded_only") {
@@ -690,6 +703,8 @@ void LauncherView::State::list_cars() {
         if (state == "failed") meta = "Could not download";
         cars.push_back({c.id, c.name, meta, c.picture, "", state, share});
     }
+    filter_count = (kind != "all") + (brand != "all");
+    filter_show = "Show " + count_of(int(cars.size()), "car", "cars");
     dirty();
 }
 
@@ -948,7 +963,7 @@ void LauncherView::State::take_library(bool fresh) {
     if (fresh || !all_brands.count(brand)) brand = "all";
     if (fresh || !all_countries.count(country)) country = "all";
     if (fresh) kind = "all", car_query.clear(), track_query.clear();
-    car_hint = catalog_on ? "Search" : "Search " + count_of(int(library.cars.size()), "car", "cars"); // (with Steam: a crowded row)
+    car_hint = "Search " + count_of(int(library.cars.size()), "car", "cars");
     track_hint = "Search " + count_of(int(library.tracks.size()), "track", "tracks");
     skins.clear();
     if (!session.car.empty()) pick_car(session.car);
