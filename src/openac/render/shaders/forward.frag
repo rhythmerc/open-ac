@@ -79,10 +79,13 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
 layout(std430, set = 2, binding = 12) readonly buffer LightData { uvec4 light_data[]; }; // render::LightGrid::data
 layout(std430, set = 2, binding = 13) readonly buffer LightTiles { uint light_tiles[]; };
 // The lights at low resolution (light_low.frag; ShadowUniforms low_take.x 1), a layer an eye: their colour and specular
-// weight; their directions and the rest (each times their brightness); and the depth they were added up at (decoded).
+// weight; their directions and the rest (each times their brightness), without the light that gives the texel the
+// most; and their key: the depth they were added up at (decoded, a half float in the high 16 bits) and that light,
+// plus 1 (the low 16 bits; 0: none), which each pixel adds up itself.
 layout(set = 2, binding = 9) uniform mediump sampler2DArray u_low_lit;
 layout(set = 2, binding = 10) uniform mediump sampler2DArray u_low_towards;
-layout(set = 2, binding = 11) uniform highp sampler2DArray u_low_depth;
+layout(set = 2, binding = 11) uniform highp usampler2DArray u_low_depth;
+vec4 low_depths(uvec4 k) { return vec4(unpackHalf2x16(k.x).y, unpackHalf2x16(k.y).y, unpackHalf2x16(k.z).y, unpackHalf2x16(k.w).y); }
 
 layout(set = 3, binding = 1) uniform ShadowUniforms {
     mat4 shadow_vp[5]; // world -> each layer's map (x, y -1..1, depth 0..1 from the sun's side)
@@ -271,8 +274,13 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
     bool own = true, quad_own = true;
     if (low_take.x > 0.5) {
         const vec3 at = vec3(gl_FragCoord.xy * low.xy, float(v_view));
-        // (The filtered reads made with the depths' rather than after them: few pixels need others.)
-        const vec4 depths = textureGather(u_low_depth, at, 0); // ((0, 1), (1, 1), (1, 0), (0, 0))
+        // The four texels about it: gathered at the point between them, so that they are the four the pixel's own share
+        // of each is worked out for (at the texels' corner the GPU's rounding may take the next row). (The filtered reads
+        // made with them rather than after them: few pixels need others.)
+        const vec2 st = at.xy * low.zw - 0.5, st_floor = floor(st);
+        const vec3 corner = vec3((st_floor + 1.0) / low.zw, at.z);
+        const uvec4 keys = textureGather(u_low_depth, corner, 0); // ((0, 1), (1, 1), (1, 0), (0, 0))
+        const vec4 depths = low_depths(keys);
         mediump vec4 lit = texture(u_low_lit, at), towards = texture(u_low_towards, at);
         const vec4 apart = abs(depths - gl_FragCoord.z);
         const float least = min(min(apart.x, apart.y), min(apart.z, apart.w));
@@ -282,9 +290,15 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
         bool unlit = false;
         own = false;
 #endif
+        // The light each texel left out (its brightest), and how much of each texel the pixel takes.
+        uvec4 tops = keys & 0xffffu;
+        mediump vec4 shares = vec4(0.0);
         if (!own) {
-            if (!filtered) {
-                const ivec2 c = ivec2(floor(at.xy * low.zw - 0.5));
+            if (filtered) {
+                const vec2 f = st - st_floor;
+                shares = vec4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
+            } else {
+                const ivec2 c = ivec2(st_floor);
                 ivec2 o = apart.x == least ? ivec2(0, 1) : apart.y == least ? ivec2(1, 1) : apart.z == least ? ivec2(1, 0) : ivec2(0, 0);
 #ifdef LIGHTS_LOW
                 // None of the four within a quarter of its depth: the nearest in depth of the sixteen beside them (the
@@ -294,7 +308,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
                 if (best > 0.25 * gl_FragCoord.z) {
 #define LOW_BESIDE(dx, dy)                                                                                                        \
     {                                                                                                                             \
-        const vec4 d = abs(textureGatherOffset(u_low_depth, at, ivec2(dx, dy), 0) - gl_FragCoord.z);                              \
+        const vec4 d = abs(low_depths(textureGatherOffset(u_low_depth, corner, ivec2(dx, dy), 0)) - gl_FragCoord.z);                  \
         const float m = min(min(d.x, d.y), min(d.z, d.w));                                                                        \
         if (m < best) best = m, o = ivec2(dx, dy) + (d.x == m ? ivec2(0, 1) : d.y == m ? ivec2(1, 1) : d.z == m ? ivec2(1, 0) : ivec2(0, 0)); \
     }
@@ -309,19 +323,41 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
 #endif
                 const ivec3 t = ivec3(clamp(c + o, ivec2(0), ivec2(low.zw) - 1), v_view);
                 lit = texelFetch(u_low_lit, t, 0), towards = texelFetch(u_low_towards, t, 0);
+                tops = uvec4(texelFetch(u_low_depth, t, 0).x & 0xffffu, 0u, 0u, 0u), shares = vec4(1.0, 0.0, 0.0, 0.0);
             }
 #ifdef LIGHTS_LOW
-            if (unlit) lit = vec4(0.0), towards = vec4(0.0);
+            if (unlit) lit = vec4(0.0), towards = vec4(0.0), tops = uvec4(0u);
 #endif
             // (light_low.frag: each times the brightness, divided by it here once.)
             const mediump float per = 1.0 / max(dot(lit.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-4);
             const mediump float facing = dot(n, towards.xyz);
-            mediump float k = (towards.w + max(facing, 0.0)) * per;
+            mediump float k_one = max(facing, 0.0), k_round = towards.w;
             const mediump float len2 = dot(towards.xyz, towards.xyz);
             const mediump vec3 l = len2 > 1e-8 ? towards.xyz * inversesqrt(len2) : n;
-            if (covered) k *= mix(kLightBounce, 1.0, smoothstep(edge - 0.15, edge + 0.15, dot(l, bent)));
+            // Under cover, the light from their one direction as far as that falls within the sky it sees; that from all
+            // round as far as the sky it sees takes in (its share, as light from all over the sky would: open_sky),
+            // not by their one direction, which points up where they shine from all sides of the car.
+            if (covered)
+                k_one *= mix(kLightBounce, 1.0, smoothstep(edge - 0.15, edge + 0.15, dot(l, bent))), k_round *= mix(kLightBounce, 1.0, open_sky);
+            const mediump float k = (k_round + k_one) * per;
             low_diffuse = lit.rgb * k;
             if (lit.a > 0.0 && facing > 0.0) low_shines = lit.rgb * (lit.a * per * pow(max(dot(n, normalize(l + v)), 0.0), exponent));
+#ifndef LOW_PLAIN
+            // And the light the texels left out (their brightest, where it gives most of their light: never two among
+            // four side by side), exactly here, by the shares of those that left it out: the pools' and cones' edges and
+            // the glints of the light that matters there as sharp as each pixel adding up its own. One light, once,
+            // straight through: a loop would cost the eyes registers.
+            const uint top = max(max(tops.x, tops.y), max(tops.z, tops.w));
+            if (top > 0u) {
+                const mediump float share = dot(shares, vec4(equal(tops, uvec4(top))));
+                const uint i = (top - 1u) * 3u;
+                const uvec4 a = light_data[i], b = light_data[i + 1u], c = light_data[i + 2u];
+                const vec3 mid = uintBitsToFloat(a.xyz);
+                mediump vec4 lit = vec4(0.0), shine = vec4(0.0);
+                for (int once = 0; once < 1; ++once) { LIGHT_BODY(a, b, c) } // (its `continue`: out of range)
+                low_diffuse += lit.rgb * share, low_shines += shine.rgb * share;
+            }
+#endif
         }
 #if defined(CUTOUT) || defined(LIGHTS_LOW)
         quad_own = own;

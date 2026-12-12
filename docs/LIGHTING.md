@@ -213,6 +213,99 @@ texel's lights up at several points over the stretch of surface it spans (no cha
 Quest 3 at the wall by SRP's Shibaura parking area (`--place 2444.0,-2.2,-7857.2,-10`): the crawl much less, no
 trails seen; what is left is at speed, where few frames see the same surface.
 
+Measured against each pixel adding up its own (`--lights-low off`). The setup was desktop VR at SRP's Shibaura wall by
+night: `--place 2444.0,-2.2,-7857.2,-10` (−18 to drive down the lane), 22:00, enhanced, temporal antialiasing with the
+car's (`--taa-car`, blend 0.3, clamp 1.25), MSAA 2, eyes 1920 x 1080, motion 384 x 216. Each case is 16 frames in a
+row (60 to 75, deterministic), on the pixels the lights reach. Two measures:
+
+- **Flicker**: frame to frame, after shifting the last frame onto this one (phase correlation on the per-pixel
+  frames), the change beyond what the per-pixel picture changes.
+- **Pops**: the pixels whose change exceeds it by more than 6 of 255.
+
+| case | head | excess change | pops |
+|---|---|---|---|
+| still | still | −0.02 | 0.23% |
+| slow turn | 0.03°/frame | 0.01 | 1.21% |
+| turn | 0.3°/frame | −0.03 | 1.70% |
+| driving | full throttle, head still | 0.06 | 2.58% |
+
+So the low path flickers no more than the per-pixel one, even at speed. Its difference is in space, not time: the
+mean difference from the per-pixel picture on the lit pixels, and the share more than 8 of 255 off, split into the
+car (its moving items' pixels, from the seat with the head still) and the world beyond it. Before the two changes
+below: still 10.5 (39.7%), the car 16.6, the world 1.63 (4.3%); driving 8.3 (33.1%), the car 11.2, the world 1.88
+(4.5%). It came from three things:
+
+- **The cabin**: by night it took more light at low resolution under the roof (the one direction its texels keep).
+- **The lamp pools and the cones down the wall**: softened from the per-pixel picture's sharp V into blobs.
+- **The cabin's outlines**: vents, console, wheel spokes and the windscreen's frame. The pops are there: the
+  outline's pixels, read filtered, take light from the texels of either side.
+
+The per-pixel picture is the goal for the world, not for the car. A car's cabin adding its lights up at each pixel is
+darker, with bright threads and patches where the edges of its geometry catch a light (a mod's Miata looked awful so);
+at low resolution it is lit evenly, which is wanted. So the car's numbers are only a guide, and the car is judged by
+its pictures.
+
+Kept:
+
+- **Under cover, the all-round part dimmed by how open the sky is** (forward.frag). A texel's light is one direction's
+  part and an all-round part. The all-round part used to be tested, like the direction's, against the cone of open
+  sky about the bent normal, with the lights' averaged direction, which under a roof points anywhere. It now takes
+  `mix(kLightBounce, 1, open_sky)`: a pixel under cover takes about the bounce of it. The car's difference 16.6 ->
+  13.6 still, 11.2 -> 9.2 driving; the world unchanged. Stock cars' cabins at SRP's Tatsumi parking area by night
+  (the lower half of the left eye, linear mean): the AE86 4% darker, the M3 1% brighter, the 911 GT3 R 6% darker, the
+  R34 the same; the Miata's car pixels at the Shibaura wall 7% brighter (their wheel and dash lit where the cone test
+  left them dark). Per-pixel, against before: 10, 32, 19, 5% darker, the Miata 26%.
+- **The top light** (`--lights-low-top <0..1>`, 0.3; 0: none). Each texel of the world leaves out its brightest light
+  where it gives at least that share of the texel's light, and writes its index (plus one) beside its depth, with a
+  mark (a hash of where the light is, as the lights' indices change as lights come and go). The pixel adds that one
+  light up itself, exactly (`LIGHT_BODY`, no loop), weighted by the shares of its four texels that left it out; the
+  rest it reads at low resolution as before. So the pools' and cones' edges are each pixel's own. The steady pass puts
+  the light back (writes the texel's whole light, no light left out) where a texel beside it on the same surface
+  (four sides and four corners, a quarter of the depth) left out another, so a pixel's four texels leave out at most
+  one light. History blends only texels that left out the same light (the same mark), and the clamp the same. A texel
+  keeps the light it left out the last frame while that gives at least half of the brightest, or the choice flips
+  where two lamps' pools meet. The keys are gathered at the corner between the four texels, so the gather's texels are
+  the ones whose shares it weighs (without it, rows of single pixels along the wall where texels' rows round apart).
+  Moving items leave out none (see below). With 0 the eyes draw with a form without the one light's code
+  (`LowPlainLights`, the `LOW_PLAIN` shaders).
+
+- **Moving items' texels added up at their middles**: they have no history to blend the jittered points into, so the
+  point moving over the texel each frame only shimmered.
+
+| case | head | before | cover | cover + top light 0.01 | world before | world after (0.3) |
+|---|---|---|---|---|---|---|
+| still | still | 10.51 (39.7%) | 8.72 (32.9%) | 8.47 (32.1%) | 1.63 (4.32%) | 1.01 (1.92%) |
+| slow turn | 0.03°/frame | 9.85 (37.6%) | | 7.93 (30.4%) | | |
+| turn | 0.3°/frame | 7.69 (29.0%) | 6.69 (26.0%) | 5.91 (22.7%) | | |
+| rise | 2 mm/frame | 8.88 (32.7%) | | 7.19 (25.1%) | | |
+| head down the lane | 0.6 m/frame | 2.81 (5.0%) | | 2.13 (1.8%) | | |
+| driving | full throttle | 8.26 (33.1%) | 6.87 (26.3%) | 6.77 (25.9%) | 1.88 (4.52%) | 1.48 (3.18%) |
+
+The share 0.3 measured the same as 0.01 to the second figure (still 8.46, driving 6.76) and leaves out fewer, so it
+is the default. Flicker the same: still excess 0.01, pops 0.26%; the turns 0.07 and 0.06, 1.22% and 1.70%; driving
+−0.17, 1.55% (2.27% before). Its cost on the desktop (RTX 3060 Ti, desktop VR at the Shibaura wall, eyes 1920 x 1080,
+`--gpu-parts` after 400 frames, median ms): the lights' passes 0.26 -> 0.37 (a fifth target and the steady pass
+reading the whole light), the eyes 7.85 -> 7.99 with 0, 8.15 with 0.3. The eyes' shader 1589 -> 1881 SPIR-V
+instructions in its functions (1663 with 0): a fetch more, three storage loads and one light's code behind a branch.
+On the Quest 3: not yet measured.
+
+Tried and dropped:
+
+- **The top light on moving items too**: the car's difference 13.6 -> 9.4, but the cabin swung frame to frame
+  (driving: excess 1.5, pops 8.9%) and was over-lit: the rest's all-round part under cover, from the texel, is about
+  2.7 times what the left-out light shows it should be, and a moving item's texels have no history to hold the choice.
+- **The car's pixels from each draw's own list** (`--lights-car <n>`, an experiment, 0 by default): moving items drawn
+  with `DRAW_LIGHTS` (up to n lights a draw, as `--lights-draw`), the world at low resolution. The car's difference
+  16.6 -> 0.8 at 8 lights, 1.8 at 4; that is, the per-pixel picture, not the goal for the car. Kept to try on the
+  Quest 3, off.
+- **The outline's pixels read between the pair of same-surface texels** (of the four) with the most weight, rather
+  than the one nearest in depth. It used the same reads: pops 1.21% -> 1.205%, the error 9.85 -> 9.84.
+- **History for the car's own surfaces** through how the seat moved since the last frame. Before, they took this
+  frame's alone, being moving items. Driving: pops 2.58% -> 2.57%.
+- **Each texel's lights added up at 2 x 2 points** (`jitter` spread over each quarter of the texel), the lights'
+  pass four times over. The pops and the error the same to the third figure, as with the several points tried
+  before.
+
 Their detail (`--lights-scale <0.25..4>`, the Light page's "Detail" under "Lights at low resolution": x0.5, x0.75,
 x1, x1.5, x2, x3; 1 by default, written to args.txt only when another). At x1 they are added up at the motion's own
 texels: space warp's, whose size the headset's runtime gives (about a fifth of the eyes a side), or temporal
