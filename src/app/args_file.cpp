@@ -186,7 +186,7 @@ std::vector<std::string> saved_args() {
     // A new install's settings (docs/PAUSE.md): the options themselves start plainer, for checks. TAA as the settings
     // have it: 2xMSAA under it, and Sharpen.
     return {"--xr", "--max-picture", "2048", "--taa", "--msaa", "2", "--sharpening", "1", "--render-scale", "1",
-            "--dynamic-resolution", "--space-warp", "--mirror-perspective", "--mirror-stereo"};
+            "--dynamic-resolution", "--space-warp"};
 }
 
 bool save_args(const std::vector<std::string>& lines) {

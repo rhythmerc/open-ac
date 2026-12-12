@@ -46,9 +46,11 @@ They apply at once, behind the screen.
 - **Kept**: on a PC in `settings.json` in the player's folder (arguments win over it; `--shot` and `--report` runs don't
   read it). On the Quest in `args.txt`, with the debug panel's (android/README.md). A headset on a PC keeps none yet.
 
-- **A new install on the Quest** starts with TAA and Sharpen, Dynamic Resolution and Application Space Warp on, Perspective-Correct
+- **A new install on the Quest** starts with TAA and Sharpen, Dynamic Resolution and Application Space Warp on, Basic
   mirrors and Native upscaling (the debug panel's). `saved_args` in `src/app/args_file.cpp`; an `args.txt` already there
-  keeps its own.
+  keeps its own. Mirrors were Perspective-Correct (and Stereo) until 2026-12-12: in a night drive at SRP with 40 cars of
+  traffic, the eyes' dynamic size held 1.03 on average over 30 minutes with them and 1.22 over the 10 after the switch to
+  Basic, the GPU at 640 MHz in both (the Quest 3's highest level for an app).
 
 ## Results
 
