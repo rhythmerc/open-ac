@@ -689,12 +689,17 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         if (opt.traffic.lanes.empty()) lanes = read_traffic_lanes(layout->traffic_dirs(), &why);
         else if (const auto bytes = gt3r::read_host_file(opt.traffic.lanes)) lanes = parse_traffic_package(*bytes, &why);
         else why = "cannot read " + opt.traffic.lanes;
-        const std::filesystem::path cars_dir = (std::filesystem::path(opt.track) / ".." / ".." / "cars").lexically_normal();
+        // The cars beside the tracks folder, by the path's own text: a headset's picked folder has content:// paths,
+        // whose "//" std::filesystem would fold.
+        std::string cars_dir = opt.track;
+        while (cars_dir.size() > 1 && cars_dir.back() == '/') cars_dir.pop_back();
+        for (int up = 0; up < 2; ++up) cars_dir = cars_dir.rfind('/') == std::string::npos ? "." : cars_dir.substr(0, cars_dir.rfind('/'));
+        cars_dir += "/cars/";
         std::vector<std::string> kinds;
-        for (const std::string& k : opt.traffic.kinds) kinds.push_back(k.find('/') == std::string::npos ? (cars_dir / k).string() : k);
+        for (const std::string& k : opt.traffic.kinds) kinds.push_back(k.find('/') == std::string::npos ? cars_dir + k : k);
         if (kinds.empty())
-            for (const std::string& k : traffic::default_cars([&](const std::string& k) { return gt3r::host_path_exists((cars_dir / k).string()); }))
-                kinds.push_back((cars_dir / k).string());
+            for (const std::string& k : traffic::default_cars([&](const std::string& k) { return gt3r::host_path_exists(cars_dir + k); }))
+                kinds.push_back(cars_dir + k);
         if (!lanes) {
             std::printf("traffic: none (%s)\n", why.c_str());
         } else if (kinds.empty()) {
@@ -717,10 +722,8 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             const int skins_each = OtherCarsOptions::kLight ? 2 : 3;
             std::vector<std::vector<std::string>> skins(kinds.size());
             for (size_t k = 0; k < kinds.size(); ++k) {
-                std::error_code e;
-                for (const auto& s : std::filesystem::directory_iterator(std::filesystem::path(kinds[k]) / "skins", e))
-                    if (s.is_directory()) skins[k].push_back(s.path().filename().string());
-                std::sort(skins[k].begin(), skins[k].end());
+                for (const gt3r::HostDirEntry& s : gt3r::host_dir_entries(kinds[k] + "/skins")) // sorted by name
+                    if (s.dir) skins[k].push_back(s.name);
                 if (int(skins[k].size()) > skins_each) skins[k].resize(size_t(skins_each));
             }
             std::vector<OtherCar> slots;
