@@ -44,7 +44,8 @@ struct OtherCars::Model {
     };
     std::vector<Level> levels;
     std::shared_ptr<const sim::CarSpec> spec; // null without data
-    float lowest = 0;                         // the model's lowest point
+    float lowest = 0;                         // the model's lowest point: its tyres' bottoms, where its wheels are apart
+    std::array<gr::Vec3, 4> wheels{};         // its wheels' middles (LF, RF, LR, RR), in its frame; all 0: not known
     std::string folder;
     std::vector<ac::CarLamp> lamps; // data/lights.ini (Level::drawn.lamps_of)
     CarShadows shadows;             // its ambient shadows (each placed car's items share its model)
@@ -220,6 +221,16 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
         for (size_t k = 0; k < job.skins.size(); ++k) {
             auto m = std::make_unique<Model>();
             m->spec = spec, m->lowest = shapes.front().lo.y, m->folder = job.car, m->driver = driver, m->driver_copy = driver_copy;
+            // A level whose wheels are apart has its bounds without them: its lowest point is then the body's (its splitter,
+            // its floor), and stood on that the tyres sank into the road by the car's ground clearance. The tyres' bottoms.
+            if (const Model::Level& near = shapes.front(); near.turning()) {
+                for (size_t w = 0; w < 4; ++w) {
+                    const auto& c = near.drawn.wheel_middles[w];
+                    m->wheels[w] = {c[0], c[1], c[2]};
+                    const float radius = spec ? (w < 2 ? spec->front.tyre.radius : spec->rear.tyre.radius) : 0.0f;
+                    if (radius > 0) m->lowest = std::min(m->lowest, c[1] - radius);
+                }
+            }
             m->lamps = lamps;
             m->headlamps = light::headlamp_places(shapes.front().drawn.model, shapes.front().drawn.lamps_of, lamps);
             m->shadows.pictures = shadows;
@@ -385,6 +396,8 @@ bool OtherCars::upload(gr::GpuContext& gpu, std::vector<render::ForwardRenderer:
 std::shared_ptr<const sim::CarSpec> OtherCars::spec(size_t i) const { return models_[placed_[i].model]->spec; }
 
 const std::string& OtherCars::folder(size_t i) const { return models_[placed_[i].model]->folder; }
+
+const std::array<gr::Vec3, 4>& OtherCars::wheels(size_t i) const { return models_[placed_[i].model]->wheels; }
 
 void OtherCars::move(size_t i, const sim::CarSim& car, bool braking, bool lights, const sim::Ground* ground,
                      std::vector<render::ForwardRenderer::Item>& items) {

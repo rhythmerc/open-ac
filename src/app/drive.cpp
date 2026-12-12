@@ -42,6 +42,7 @@
 #include <future>
 #include <thread>
 #include <map>
+#include <random>
 #include <cstdlib>
 #include <optional>
 #include <filesystem>
@@ -457,6 +458,17 @@ bool Drive::start_sound_offline() {
         field_heard_.assign(field_sounds_.size(), 0);
         std::printf("sound of other cars: %zu kinds read in %.1f s\n", kinds.size(), double(SDL_GetTicksNS() - t0) * 1e-9);
     }
+    // The traffic's likewise, a copy each slot.
+    if (sound_ && traffic_cars_ && traffic_sounds_.empty()) {
+        std::map<std::string, std::unique_ptr<sound::CarSound>> kinds;
+        for (size_t i = 0; i < traffic_cars_->size(); ++i) {
+            const std::string& folder = traffic_cars_->folder(i);
+            auto it = kinds.find(folder);
+            if (it == kinds.end()) it = kinds.emplace(folder, sound::CarSound::load(folder, *mixer_, game_folder_, true)).first;
+            traffic_sounds_.push_back(it->second ? it->second->copy() : nullptr);
+        }
+        traffic_heard_.assign(traffic_sounds_.size(), 0), traffic_gear_.assign(traffic_sounds_.size(), 1);
+    }
     return sound_ != nullptr;
 }
 
@@ -464,6 +476,8 @@ void Drive::trace_sound(std::FILE* f) {
     if (sound_) sound_->trace = f;
     for (auto& s : field_sounds_)
         if (s) s->trace = f; // (their events by the same names)
+    for (auto& s : traffic_sounds_)
+        if (s) s->trace = f;
 }
 
 std::string Drive::sound_report() const { return sound_ ? sound_->report() : std::string(); }
@@ -483,6 +497,7 @@ void Drive::pause_sound(bool paused) {
 void Drive::stop_sound() {
     if (sound_) std::printf("sound: started %s\n", sound_->report().c_str());
     field_sounds_.clear(), field_heard_.clear();
+    traffic_sounds_.clear(), traffic_heard_.clear(), traffic_gear_.clear();
     sound_.reset();
     output_.reset(), sound_paused_ = false;
 }
@@ -548,6 +563,7 @@ void Drive::update_sound(const sound::Listener& listener, bool inside, double gi
     sound_hit_ = {};
     st.inside = inside;
     sound_->update(st, listener, std::min(dt, 0.25));
+    hear_traffic(listener, std::min(dt, 0.25));
     // The other cars: the nearest few within reach heard, from outside each.
     if (!field_ || field_sounds_.empty()) return;
     constexpr float kReach = 150; // m
@@ -719,11 +735,14 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             tp.max_cars = opt.traffic.cars, tp.spacing = traffic::density_spacing(opt.traffic.density);
             const unsigned seed = unsigned(std::chrono::system_clock::now().time_since_epoch() / std::chrono::milliseconds(1));
             d->traffic_ = std::make_unique<traffic::Traffic>(*d->traffic_lanes_, tp, seed);
+            // Each kind in a few of its skins, a new few each drive (drawn at random from them all).
             const int skins_each = OtherCarsOptions::kLight ? 2 : 3;
             std::vector<std::vector<std::string>> skins(kinds.size());
+            std::mt19937 pick(seed);
             for (size_t k = 0; k < kinds.size(); ++k) {
-                for (const gt3r::HostDirEntry& s : gt3r::host_dir_entries(kinds[k] + "/skins")) // sorted by name
+                for (const gt3r::HostDirEntry& s : gt3r::host_dir_entries(kinds[k] + "/skins"))
                     if (s.dir) skins[k].push_back(s.name);
+                std::shuffle(skins[k].begin(), skins[k].end(), pick);
                 if (int(skins[k].size()) > skins_each) skins[k].resize(size_t(skins_each));
             }
             std::vector<OtherCar> slots;
@@ -1525,8 +1544,65 @@ void Drive::step_race(double seconds) {
     }
 }
 
+// The traffic as heard (docs/TRAFFIC.md): the nearest few within reach, each from its kind's recordings as a race's other
+// car is, its engine's speed from its own speed through its gears (moved without physics, it has no engine of its own):
+// up a gear past a shift point that rises with how hard it pulls away, down below one, its throttle from its pull.
+void Drive::hear_traffic(const sound::Listener& listener, double dt) {
+    if (traffic_sounds_.empty() || !traffic_) return;
+    constexpr float kReach = 120; // m
+    const auto& cars = traffic_->cars();
+    std::unordered_map<uint32_t, size_t> car_of;
+    for (size_t k = 0; k < cars.size(); ++k) car_of[cars[k].id] = k;
+    std::vector<std::pair<float, size_t>> near;
+    for (size_t i = 0; i < traffic_sounds_.size() && i < traffic_slot_.size(); ++i) {
+        if (!traffic_sounds_[i] || !traffic_slot_[i] || !car_of.count(traffic_slot_[i])) continue;
+        const auto& p = cars[car_of[traffic_slot_[i]]].position;
+        if (const float d = gr::length(gr::Vec3{p[0], p[1], p[2]} - listener.position); d < kReach) near.push_back({d, i});
+    }
+    std::sort(near.begin(), near.end());
+    near.resize(std::min(near.size(), heard_));
+    std::vector<char> heard(traffic_sounds_.size(), 0);
+    for (const auto& n : near) heard[n.second] = 1;
+    for (size_t i = 0; i < traffic_sounds_.size(); ++i) {
+        if (!traffic_sounds_[i]) continue;
+        if (!heard[i]) {
+            if (traffic_heard_[i]) traffic_sounds_[i]->silence(), traffic_heard_[i] = 0;
+            continue;
+        }
+        const traffic::Car& c = cars[car_of[traffic_slot_[i]]];
+        const auto spec = traffic_cars_->spec(i);
+        if (!spec || spec->gears.empty()) continue;
+        const sim::CarSpec& sp = *spec;
+        const double radius = std::max(0.2f, sp.rear.tyre.radius);
+        const double wheel_rpm = c.speed / radius * 60 / 6.283185307179586;
+        const double pull = std::clamp(double(c.accel) / 2.5, 0.0, 1.0);
+        const double idle = sp.idle_rpm, top = sp.limiter_rpm > idle ? sp.limiter_rpm : idle + 6000;
+        const double up = idle + (top - idle) * (0.4 + 0.45 * pull), down = idle + (top - idle) * 0.18;
+        int& gear = traffic_gear_[i];
+        gear = std::clamp(gear, 1, int(sp.gears.size()));
+        auto rpm_in = [&](int g) { return wheel_rpm * sp.gears[size_t(g - 1)] * sp.final_drive; };
+        if (gear < int(sp.gears.size()) && rpm_in(gear) > up) ++gear;
+        else if (gear > 1 && rpm_in(gear) < down) --gear;
+        sound::CarSoundState o;
+        o.rpm = std::clamp(rpm_in(gear), idle, top);
+        o.gear = c.speed > 0.3f ? gear : 0;
+        o.throttle = c.braking ? 0.0 : 0.18 + 0.8 * pull;
+        o.brake = c.braking ? std::clamp(-double(c.accel) / 8.5, 0.0, 1.0) : 0.0;
+        o.limiter_rpm = sp.limiter_rpm;
+        o.speed_kmh = c.speed * 3.6, o.drivetrain_kmh = o.speed_kmh;
+        const gr::Vec3 at{c.position[0], c.position[1], c.position[2]}, fwd{c.forward[0], c.forward[1], c.forward[2]};
+        o.velocity = fwd * c.speed, o.forward = fwd;
+        o.center = at, o.front_axle = at + fwd * 1.3f, o.rear_axle = at - fwd * 1.3f;
+        for (size_t w = 0; w < 4; ++w) {
+            sound::WheelSoundState& ws = o.wheels[w];
+            ws.hub = w < 2 ? o.front_axle : o.rear_axle, ws.contact = true, ws.load_share = 1, ws.rolling_kmh = o.speed_kmh;
+        }
+        traffic_sounds_[i]->update(o, listener, dt), traffic_heard_[i] = 1;
+    }
+}
+
 void Drive::place_traffic(double seconds) {
-    if (!traffic_drawn_) return;
+    if (!traffic_cars_) return;
     const auto& cars = traffic_->cars();
     // Slots whose car is gone are free; a car without one takes the first free one (none free: not drawn).
     std::unordered_map<uint32_t, size_t> car_of;
@@ -1544,6 +1620,7 @@ void Drive::place_traffic(double seconds) {
         if (free == traffic_slot_.size()) break;
         traffic_slot_[free] = cars[k].id, traffic_turn_[free] = 0;
     }
+    if (!traffic_drawn_) return; // (the slots taken all the same: heard and touched without a picture)
     const sim::Ground* ground = road();
     for (size_t i = 0; i < traffic_slot_.size(); ++i) {
         if (!traffic_slot_[i]) {
@@ -1553,15 +1630,44 @@ void Drive::place_traffic(double seconds) {
         const traffic::Car& c = cars[car_of[traffic_slot_[i]]];
         // Its wheels on the road under the lane (a lane runs about half a metre up; where the road isn't loaded, that).
         const sim::V3 at{c.position[0], c.position[1], c.position[2]};
+        sim::V3 forward{c.forward[0], c.forward[1], c.forward[2]};
+        float camber = c.camber;
         const auto hit = ground ? ground->cast(at + sim::V3{0, 1.5, 0}, {0, -1, 0}, 4) : std::nullopt;
-        const sim::V3 on = hit ? hit->point : at - sim::V3{0, 0.5, 0};
+        sim::V3 on = hit ? hit->point : at - sim::V3{0, 0.5, 0};
+        // Near enough to be seen as it sits: on the road under each of its four wheels, the plane through them its
+        // lean and pitch (the lane's camber and slope are the recording's, not the road's: on a crowned road or over a
+        // crest a wheel sank into it).
+        const auto& wheels = traffic_cars_->wheels(i);
+        const sim::V3 d = at - sim_->state().position;
+        if (hit && wheels[0].z != 0 && d.x * d.x + d.z * d.z < 150.0 * 150.0) {
+            const sim::V3 z = sim::normalize(sim::V3{forward.x, 0, forward.z}), x{z.z, 0, -z.x};
+            std::array<sim::V3, 4> under;
+            int found = 0;
+            for (size_t w = 0; w < 4; ++w) {
+                const sim::V3 spot = on + x * double(wheels[w].x) + z * double(wheels[w].z);
+                if (const auto h = ground->cast(spot + sim::V3{0, 1.5, 0}, {0, -1, 0}, 3)) under[w] = h->point, ++found;
+            }
+            if (found == 4) {
+                sim::V3 n = sim::cross(under[1] - under[2], under[0] - under[3]); // RF - LR across LF - RR
+                if (n.y < 0) n = n * -1.0;
+                if (const double nl = sim::length(n); nl > 1e-6 && n.y / nl > 0.7) {
+                    n = n * (1 / nl);
+                    const sim::V3 mid = (under[0] + under[1] + under[2] + under[3]) * 0.25;
+                    on.y = mid.y - (n.x * (on.x - mid.x) + n.z * (on.z - mid.z)) / n.y; // the plane, under its middle
+                    forward = sim::normalize(forward - n * sim::dot(forward, n));
+                    const sim::V3 fz = sim::normalize(sim::V3{forward.x, 0, forward.z}), fx{fz.z, 0, -fz.x};
+                    const sim::V3 fy = sim::cross(forward, sim::normalize(fx));
+                    camber = float(std::atan2(-sim::dot(n, fx), sim::dot(n, fy)));
+                }
+            }
+        }
         traffic_turn_[i] = std::fmod(traffic_turn_[i] + c.speed * float(seconds) / 0.31f, 6.2831853f);
-        traffic_cars_->move_to(i, on, {c.forward[0], c.forward[1], c.forward[2]}, c.camber, traffic_turn_[i], c.braking, lights_on_, ground, items_);
+        traffic_cars_->move_to(i, on, forward, camber, traffic_turn_[i], c.braking, lights_on_, ground, items_);
     }
 }
 
 void Drive::touch_traffic(double since) {
-    if (!traffic_drawn_ || !road()) return;
+    if (!traffic_cars_ || !road()) return;
     const auto& cars = traffic_->cars();
     const sim::CarState& me = sim_->state();
     sim::Footprint mine;

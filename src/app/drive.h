@@ -362,6 +362,11 @@ private:
     std::unique_ptr<sound::CarSound> sound_;
     std::vector<std::unique_ptr<sound::CarSound>> field_sounds_; // the other cars' (null: none), after the mixer they play on
     std::vector<char> field_heard_;                              // each one heard at the last update_sound
+    // The traffic's, a copy each slot of its kind's (null: none), each heard at the last update and its gear (hear_traffic()).
+    std::vector<std::unique_ptr<sound::CarSound>> traffic_sounds_;
+    std::vector<char> traffic_heard_;
+    std::vector<int> traffic_gear_;
+    void hear_traffic(const sound::Listener& listener, double dt);
     size_t heard_ = 4;                                           // DriveOptions::heard
 };
 

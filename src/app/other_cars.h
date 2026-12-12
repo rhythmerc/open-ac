@@ -1,6 +1,6 @@
 #pragma once
 // The other cars of a race as they are drawn: each at AC's own detail level for how far it is (formats/ac/car_lods.h), in its
-// own skin, where sim::Field has it (a car without data stands on its place). No sound yet, nothing to hit. docs/RACE.md.
+// own skin, where sim::Field has it (a car without data stands on its place). docs/RACE.md.
 
 #include "openac/render/forward.h"
 #include "openac/render/lights.h"
@@ -76,6 +76,8 @@ public:
     size_t size() const { return placed_.size(); }
     std::shared_ptr<const sim::CarSpec> spec(size_t i) const;
     const std::string& folder(size_t i) const; // its car's folder
+    // Its wheels' middles (LF, RF, LR, RR) in its frame (x to its side, z ahead), all 0 when not known.
+    const std::array<gt3r::render::Vec3, 4>& wheels(size_t i) const;
     const sim::V3& ground_place(size_t i) const { return placed_[i].ground; }
     const sim::V3& facing(size_t i) const { return placed_[i].forward; }
     // `braking`: its brake lamps lit; `lights`: its lights on.
