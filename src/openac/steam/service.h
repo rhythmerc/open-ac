@@ -69,7 +69,7 @@ public:
     // base files (<folder>/system/..., <folder>/content/...). Nothing when it is queued already.
     void download(Kind kind, const std::string& id, const std::string& folder);
     void cancel(Kind kind, const std::string& id);
-    void try_again(); // the failed ones queued again
+    void try_again(Kind kind, const std::string& id); // a failed one queued again
 
     unsigned changes() const { return changes_; } // moves on with each change but the progress of the one going
     Snapshot snapshot() const;

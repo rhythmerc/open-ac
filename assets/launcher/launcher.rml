@@ -385,9 +385,10 @@
 				<div class="dl-chip-bar" data-if="r.state == 'going'"><div class="dl-chip-fill" data-style-width="r.share"/></div>
 				<p class="small" data-class-caution="r.state == 'failed'">{{r.line}}</p>
 			</div>
-			<button class="outlined dl-cancel" data-event-click="cancel_download(r.key)">Cancel</button>
+			<button class="outlined dl-act" data-if="r.state == 'failed'" data-event-click="retry_download(r.key)">Retry</button>
+			<button class="outlined dl-act" data-event-click="cancel_download(r.key)">Cancel</button>
 		</div>
-		<div class="dl-foot"><button class="outlined" data-if="dl_failed" data-event-click="retry_downloads">Try the failed again</button><div class="grow"/><button class="outlined" data-event-click="downloads('close')">Close</button></div>
+		<div class="dl-foot"><div class="grow"/><button class="outlined" data-event-click="downloads('close')">Close</button></div>
 	</section>
 </div>
 

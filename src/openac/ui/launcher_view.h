@@ -31,10 +31,9 @@ public:
         std::function<void(transfer::Kind, const std::string& id)> unqueue;
         std::function<void()> try_again;
         // Steam (the headset's, set_steam): the sign-in asked for or given up, the account forgotten; a car or a track
-        // of the catalog downloaded into the library, taken off the queue; the failed ones queued again.
+        // of the catalog downloaded into the library, taken off the queue, or queued again after it failed.
         std::function<void()> sign_in, stop_signing_in, sign_out;
-        std::function<void(steam::Service::Kind, const std::string& id)> download, cancel_download;
-        std::function<void()> try_downloads_again;
+        std::function<void(steam::Service::Kind, const std::string& id)> download, cancel_download, try_download_again;
     };
     // Reading: the library, set_progress's meter. The headset's own: Empty, its folder chosen with no cars or tracks
     // in it; GameFiles, cars and tracks there but not Assetto Corsa's base files (set_base_files). A PC's: Headset, the

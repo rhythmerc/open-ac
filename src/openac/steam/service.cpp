@@ -204,10 +204,10 @@ void Service::cancel(Kind kind, const std::string& id) {
     }
 }
 
-void Service::try_again() {
+void Service::try_again(Kind kind, const std::string& id) {
     std::lock_guard lock(m_);
     for (Download& d : s_.queue)
-        if (d.state == Download::State::Failed) d.state = Download::State::Waiting, d.why.clear();
+        if (d.kind == kind && d.id == id && d.state == Download::State::Failed) d.state = Download::State::Waiting, d.why.clear();
     changed();
     wake_.notify_all();
 }

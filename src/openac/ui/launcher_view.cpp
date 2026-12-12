@@ -197,7 +197,7 @@ struct LauncherView::State {
     Rml::String folder_for = "\n", content;
 
     // Steam (set_steam). `installed`: the library as read; `library` is it with the catalog's cars and tracks added.
-    bool steam_on = false, skip_steam = false, dl_open = false, dl_on = false, dl_failed = false;
+    bool steam_on = false, skip_steam = false, dl_open = false, dl_on = false;
     steam::Service::Snapshot steam;
     launcher::Library installed, catalog;
     std::uint64_t free_bytes = 0;
@@ -360,7 +360,7 @@ bool LauncherView::State::bind() {
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("dl_rows", &dl_rows) && c.Bind("folder_parts", &folder_parts);
     for (const auto& [name, to] : {std::pair{"steam_on", &steam_on}, std::pair{"skip_steam", &skip_steam}, std::pair{"dl_open", &dl_open},
-                                   std::pair{"dl_on", &dl_on}, std::pair{"dl_failed", &dl_failed}, std::pair{"base_going", &base_going}})
+                                   std::pair{"dl_on", &dl_on}, std::pair{"base_going", &base_going}})
         ok &= c.Bind(name, to);
     for (const auto& [name, to] : {std::pair{"hs_on", &hs_on}, std::pair{"hs_sending", &hs_sending}, std::pair{"hs_counting", &hs_counting},
                                    std::pair{"hs_can_send", &hs_can_send}, std::pair{"hs_too_much", &hs_too_much}})
@@ -378,7 +378,7 @@ bool LauncherView::State::bind() {
     for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "pick_weather", "pick_start", "pick_kind", "drive",
                              "cancel", "choose_folder", "use_folder", "look_again", "hs_pick", "hs_tab", "hs_which", "hs_send", "send_base",
                              "try_again", "back", "pick_mode", "pick_fill", "less", "more", "press_place", "pick_opponent", "to_grid",
-                             "sign_in", "skip_steam", "sign_out", "downloads", "cancel_download", "retry_downloads"})
+                             "sign_in", "skip_steam", "sign_out", "downloads", "cancel_download", "retry_download"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });
@@ -421,13 +421,11 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         dl_open = arg == "open", dirty();
         return;
     }
-    if (name == "cancel_download") {
-        const bool car = arg.rfind("cars/", 0) == 0;
-        if (actions.cancel_download) actions.cancel_download(car ? Kind::Car : Kind::Track, arg.substr(arg.find('/') + 1));
-        return;
-    }
-    if (name == "retry_downloads") {
-        if (actions.try_downloads_again) actions.try_downloads_again();
+    if (name == "cancel_download" || name == "retry_download") { // by key: cars/<id>, tracks/<id>, base/
+        const Kind kind = arg.rfind("cars/", 0) == 0 ? Kind::Car : arg.rfind("tracks/", 0) == 0 ? Kind::Track : Kind::BaseFiles;
+        const std::string id = arg.substr(arg.find('/') + 1);
+        const auto& act = name == "cancel_download" ? actions.cancel_download : actions.try_download_again;
+        if (act) act(kind, id);
         return;
     }
     if (name == "hs_tab" || name == "hs_which") {
@@ -900,7 +898,7 @@ std::string LauncherView::State::status_line(steam::Service::Kind kind, const st
 void LauncherView::State::download(steam::Service::Kind kind, const std::string& id) {
     const steam::Service::Download* d = queued(kind, id);
     if (d && d->state == steam::Service::Download::State::Failed) {
-        if (actions.try_downloads_again) actions.try_downloads_again();
+        if (actions.try_download_again) actions.try_download_again(kind, id);
     } else if (!d && actions.download) {
         actions.download(kind, id);
     }
@@ -981,7 +979,7 @@ void LauncherView::State::describe_steam() {
         if (d.state != State::Failed) ++going, bytes += d.bytes, done += d.done;
         dl_rows.push_back(std::move(r));
     }
-    dl_on = !dl_rows.empty(), dl_failed = failed > 0;
+    dl_on = !dl_rows.empty();
     if (!dl_on) dl_open = false;
     dl_label = going > 0 ? std::to_string(going) + " downloading" : failed > 0 ? count_of(failed, "download failed", "downloads failed") : "";
     dl_share = percent(bytes > 0 ? double(done) / double(bytes) : 0);

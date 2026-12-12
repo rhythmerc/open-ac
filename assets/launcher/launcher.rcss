@@ -343,9 +343,9 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .downloads { position: absolute; top: 68dp; right: 28dp; width: 480dp; max-height: 72%; display: flex; flex-direction: column; box-sizing: border-box; padding: 20dp 24dp; border: 1dp var(--oa-hairline); border-radius: 20dp; background-color: var(--oa-track); overflow: hidden auto; }
 .dl-head { display: flex; align-items: flex-end; padding-bottom: 6dp; }
 .dl-head h2 { margin-bottom: 0; }
-.dl-row { display: flex; align-items: center; gap: 16dp; padding: 12dp 0; border-top: 1dp var(--oa-hairline); }
+.dl-row { display: flex; align-items: center; gap: 10dp; padding: 12dp 0; border-top: 1dp var(--oa-hairline); }
 .dl-row .dl-chip-bar { margin: 6dp 0 4dp; background-color: var(--oa-ground); }
-.dl-cancel { height: 40dp; line-height: 37dp; padding: 0 18dp; font-size: 14dp; }
+.dl-act { height: 40dp; line-height: 37dp; padding: 0 18dp; font-size: 14dp; }
 .dl-foot { display: flex; gap: 12dp; padding-top: 14dp; border-top: 1dp var(--oa-hairline); }
 .dl-foot .outlined { height: 44dp; line-height: 41dp; font-size: 15dp; }
 

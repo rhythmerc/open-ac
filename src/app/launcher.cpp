@@ -605,8 +605,8 @@ int run_launcher(const LauncherOptions& o) {
         actions.cancel_download = [&](steam::Service::Kind kind, const std::string& id) {
             if (steam) steam->cancel(kind, id);
         };
-        actions.try_downloads_again = [&] {
-            if (steam) steam->try_again();
+        actions.try_download_again = [&](steam::Service::Kind kind, const std::string& id) {
+            if (steam) steam->try_again(kind, id);
         };
 #if defined(SDL_PLATFORM_ANDROID)
         // Assetto Corsa's base files in the app's storage: looked for again every few seconds until they are there
