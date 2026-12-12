@@ -1,7 +1,7 @@
 {
   "target": "desktop",
   "modules": [
-    {"module": "session", "anchor": "top-left", "offset": [56, 48], "sessions": ["hotlap", "practice", "freeroam"]},
+    {"module": "session", "anchor": "top-left", "offset": [56, 48], "sessions": ["hotlap", "practice"]},
     {"module": "position", "anchor": "top-left", "offset": [56, 40], "sessions": ["race"]},
     {"module": "lap", "anchor": "top", "offset": [0, 44], "sessions": ["hotlap", "practice"]},
     {"module": "start", "anchor": "top", "offset": [0, 60], "sessions": ["race"]},
