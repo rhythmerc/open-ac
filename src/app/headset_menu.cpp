@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <initializer_list>
+#include <iterator>
 
 namespace openac::app {
 
@@ -494,6 +495,24 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::SetItemTooltip("The most lamps and headlamps that light one 16 m square (for measuring their cost; 16 as made)");
     ImGui::Checkbox("Lights at low resolution", &live.lights_low);
     ImGui::SetItemTooltip("Lamps and headlamps added up at space warp's smaller picture, each pixel lighting its own surface by them: far cheaper");
+    ImGui::BeginDisabled(!live.lights_low);
+    ImGui::Indent();
+    {
+        constexpr float scales[] = {0.5f, 0.75f, 1, 1.5f, 2, 3};
+        constexpr int n = int(std::size(scales));
+        int step = 0;
+        for (int k = 0; k < n; ++k)
+            if (std::fabs(scales[k] - live.lights_scale) < std::fabs(scales[step] - live.lights_scale)) step = k;
+        char shown[24];
+        std::snprintf(shown, sizeof shown, scales[step] == 1 ? "x1 (as made)" : "x%g", double(scales[step]));
+        labeled("Detail", [&] {
+            if (ImGui::SliderInt("##lightsscale", &step, 0, n - 1, shown, ImGuiSliderFlags_AlwaysClamp)) live.lights_scale = scales[step];
+        });
+    }
+    ImGui::SetItemTooltip("That picture's size a side, times space warp's: sharper lamp pools and cones above x1, for a depth pass "
+                          "of its own and the lights' cost times the size squared");
+    ImGui::Unindent();
+    ImGui::EndDisabled();
     // (Kept by a restart: the drive menu's next drive takes it.)
     chosen_.look = current_.look = live.look;
     fit("Look");

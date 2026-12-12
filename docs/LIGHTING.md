@@ -213,6 +213,21 @@ texel's lights up at several points over the stretch of surface it spans (no cha
 Quest 3 at the wall by SRP's Shibaura parking area (`--place 2444.0,-2.2,-7857.2,-10`): the crawl much less, no
 trails seen; what is left is at speed, where few frames see the same surface.
 
+Their detail (`--lights-scale <0.25..4>`, the Light page's "Detail" under "Lights at low resolution": x0.5, x0.75,
+x1, x1.5, x2, x3; 1 by default, written to args.txt only when another). At x1 they are added up at the motion's own
+texels: space warp's, whose size the headset's runtime gives (about a fifth of the eyes a side), or temporal
+antialiasing's own (a fifth). Any other scale draws a depth pass of their own at that many times the motion's texels
+a side (`ForwardRenderer::begin_lights_depth`: draw_motion again, after the motion's, into a target of the renderer's
+own; only its depth is used), and the lights are added up and held steady at those texels instead: the lamp pools'
+and cones' edges that many times sharper, and the eyes' tests of depth against texels that much closer. Its cost: that
+pass (the scene's geometry once more, both eyes in one pass, little per texel) and the lights' pass times the scale
+squared. On the desktop (desktop VR at SRP's Shibaura
+parking area at 22:00, `--place 2444.0,-2.2,-7857.2,-10`, eyes 1920 x 1080 a side with temporal antialiasing, its
+motion 384 x 216; `--gpu-parts`' "lights", which holds the depth pass too, median ms): x1 0.27, x1.5 1.67, x2 2.27, x3
+4.14, the frame 10.9 -> 11.9, 12.6, 15.2 (the depth pass about the motion pass's 0.93, the rest the lights' texels).
+At x2 the cones far down the wall stand apart where x1 blurs them into one band; near ones look alike. Not yet
+measured on the Quest 3.
+
 ## Headlamps (`src/openac/light/headlamps.h`)
 
 AC lights a car's lamps (their meshes glow, docs/formats/assetto_corsa.md "Lamps") but they light nothing. With the

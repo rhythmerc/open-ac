@@ -769,7 +769,7 @@ ForwardRenderer::~ForwardRenderer() {
         if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
     for (SDL_GPUTexture* t : {shadow_texture_, reflection_texture_, reflection_blank_, reflection_depth_, cloud_map_, mirror_blank_,
                               edge_motion_, edge_near_, edge_across_, edge_depth_, low_lit_[0], low_lit_[1], low_towards_[0], low_towards_[1],
-                              low_depth_[0], low_depth_[1], low_fresh_lit_, low_fresh_towards_})
+                              low_depth_[0], low_depth_[1], low_fresh_lit_, low_fresh_towards_, low_source_, low_source_depth_})
         if (t) SDL_ReleaseGPUTexture(d, t);
     for (MirrorTarget& m : mirrors_) release_mirror(d, m);
     for (SDL_GPUBuffer* b : light_buffers_)
@@ -2033,21 +2033,77 @@ void ForwardRenderer::bind_lights_low(SDL_GPURenderPass* pass, bool eyes) {
     SDL_BindGPUFragmentSamplers(pass, 9, tb, 3);
 }
 
+SDL_GPURenderPass* ForwardRenderer::begin_lights_depth(SDL_GPUCommandBuffer* cmd, int w, int h, int views, SDL_GPUTextureFormat depth) {
+    SDL_GPUDevice* device = ctx_.device();
+    views = views > 1 ? 2 : 1;
+#ifndef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER
+    if (views > 1) return nullptr;
+#endif
+    low_source_drawn_ = false;
+    if (w < 1 || h < 1) return nullptr;
+    if (!low_source_ || low_source_w_ != w || low_source_h_ != h || low_source_views_ != views || low_source_format_ != depth) {
+        for (SDL_GPUTexture** t : {&low_source_, &low_source_depth_})
+            if (*t) SDL_ReleaseGPUTexture(device, *t), *t = nullptr;
+        SDL_GPUTextureCreateInfo ci{};
+        ci.type = SDL_GPU_TEXTURETYPE_2D_ARRAY;
+        ci.width = Uint32(w), ci.height = Uint32(h), ci.layer_count_or_depth = Uint32(views), ci.num_levels = 1;
+        ci.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+        ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        low_source_ = SDL_CreateGPUTexture(device, &ci);
+        ci.format = depth;
+        ci.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+        low_source_depth_ = SDL_CreateGPUTexture(device, &ci);
+        low_source_w_ = w, low_source_h_ = h, low_source_views_ = views, low_source_format_ = depth;
+        if (!low_source_ || !low_source_depth_) {
+            LOG_WARN("forward renderer: the lights' own depth targets: %s", SDL_GetError());
+            for (SDL_GPUTexture** t : {&low_source_, &low_source_depth_})
+                if (*t) SDL_ReleaseGPUTexture(device, *t), *t = nullptr;
+            low_source_w_ = low_source_h_ = low_source_views_ = 0;
+            return nullptr;
+        }
+    }
+    SDL_GPUColorTargetInfo mt{};
+    mt.texture = low_source_;
+    mt.load_op = SDL_GPU_LOADOP_CLEAR;
+    mt.clear_color = {0, 0, 0, 0};
+    mt.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPUDepthStencilTargetInfo md{};
+    md.texture = low_source_depth_;
+    md.clear_depth = 0;
+    md.load_op = SDL_GPU_LOADOP_CLEAR;
+    md.store_op = SDL_GPU_STOREOP_DONT_CARE;
+    md.stencil_load_op = SDL_GPU_LOADOP_CLEAR;
+    md.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+    SDL_GPURenderPass* pass = nullptr;
+#ifdef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER
+    if (views > 1) pass = SDL_BeginGPURenderPassWithViews(cmd, &mt, 1, &md, 2);
+    else
+#endif
+        pass = SDL_BeginGPURenderPass(cmd, &mt, 1, &md);
+    motion_depth_in_w_ = pass != nullptr;
+    return pass;
+}
+
 bool ForwardRenderer::draw_lights_low(SDL_GPUCommandBuffer* cmd, const Views& views, int drawn_w, int drawn_h) {
     lights_low_on_ = false;
-    if (!edge_motion_ || lights_grid_[3] <= 0 || views.count < 1) return false;
+    // What they are added up at: begin_lights_depth's pass this frame, else the motion's.
+    const bool own = low_source_drawn_ && low_source_;
+    low_source_drawn_ = false;
+    SDL_GPUTexture* const source = own ? low_source_ : edge_motion_;
+    const int source_w = own ? low_source_w_ : edge_w_, source_h = own ? low_source_h_ : edge_h_;
+    if (!source || lights_grid_[3] <= 0 || views.count < 1) return false;
     SDL_GPUDevice* device = ctx_.device();
-    const int layers = edge_views_;
+    const int layers = own ? low_source_views_ : edge_views_;
     if (layers != std::min(views.count, 2)) return false;
-    // Its targets, as the motion's.
+    // Its targets, as what they are added up at.
     SDL_GPUTexture** const all[8] = {&low_lit_[0], &low_lit_[1], &low_towards_[0], &low_towards_[1], &low_depth_[0], &low_depth_[1],
                                      &low_fresh_lit_, &low_fresh_towards_};
-    if (!low_lit_[0] || low_w_ != edge_w_ || low_h_ != edge_h_ || low_layers_ != layers) {
+    if (!low_lit_[0] || low_w_ != source_w || low_h_ != source_h || low_layers_ != layers) {
         for (SDL_GPUTexture** t : all)
             if (*t) SDL_ReleaseGPUTexture(device, *t), *t = nullptr;
         SDL_GPUTextureCreateInfo ci{};
         ci.type = SDL_GPU_TEXTURETYPE_2D_ARRAY;
-        ci.width = Uint32(edge_w_), ci.height = Uint32(edge_h_), ci.layer_count_or_depth = Uint32(layers), ci.num_levels = 1;
+        ci.width = Uint32(source_w), ci.height = Uint32(source_h), ci.layer_count_or_depth = Uint32(layers), ci.num_levels = 1;
         ci.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
         ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
         for (int k = 0; k < 2; ++k) low_lit_[k] = SDL_CreateGPUTexture(device, &ci), low_towards_[k] = SDL_CreateGPUTexture(device, &ci);
@@ -2055,7 +2111,7 @@ bool ForwardRenderer::draw_lights_low(SDL_GPUCommandBuffer* cmd, const Views& vi
         // (Half a float: the eyes take a texel within 2% of their depth, and a half's steps are a thousandth of it.)
         ci.format = SDL_GPU_TEXTUREFORMAT_R16_FLOAT;
         for (int k = 0; k < 2; ++k) low_depth_[k] = SDL_CreateGPUTexture(device, &ci);
-        low_w_ = edge_w_, low_h_ = edge_h_, low_layers_ = layers, low_history_ = false;
+        low_w_ = source_w, low_h_ = source_h, low_layers_ = layers, low_history_ = false;
         bool made = true;
         for (SDL_GPUTexture** t : all) made = made && *t;
         if (!made) {
@@ -2171,7 +2227,7 @@ bool ForwardRenderer::draw_lights_low(SDL_GPUCommandBuffer* cmd, const Views& vi
     SDL_GPUColorTargetInfo ct[3] = {};
     ct[0].texture = steady ? low_fresh_lit_ : low_lit_[now], ct[1].texture = steady ? low_fresh_towards_ : low_towards_[now];
     ct[2].texture = low_depth_[now];
-    const SDL_GPUTextureSamplerBinding motion{edge_motion_, point_sampler_};
+    const SDL_GPUTextureSamplerBinding motion{source, point_sampler_};
     if (!draw(low_pipeline_, ct, 3, &motion, 1, &u, sizeof(u), true)) return false;
     if (steady) {
         LightSteadyUniforms s{};
@@ -2186,7 +2242,7 @@ bool ForwardRenderer::draw_lights_low(SDL_GPUCommandBuffer* cmd, const Views& vi
         s.params[0] = low_share_, s.params[1] = low_history_ ? 1.0f : 0.0f;
         SDL_GPUColorTargetInfo st[2] = {};
         st[0].texture = low_lit_[now], st[1].texture = low_towards_[now];
-        const SDL_GPUTextureSamplerBinding tb[7] = {{edge_motion_, point_sampler_},       {low_fresh_lit_, point_sampler_},
+        const SDL_GPUTextureSamplerBinding tb[7] = {{source, point_sampler_},             {low_fresh_lit_, point_sampler_},
                                                     {low_fresh_towards_, point_sampler_}, {low_depth_[now], point_sampler_},
                                                     {low_lit_[was], point_sampler_},      {low_towards_[was], point_sampler_},
                                                     {low_depth_[was], point_sampler_}};

@@ -44,7 +44,7 @@
   docs/formats/traffic.md); `open-ac --traffic-check --track <folder> [--layout <name>] [--lanes <file.aip>]` checks one.
 - **Lighting** (docs/LIGHTING.md): vanilla AC's picture is the floor (`tools/baseline.py check` before each commit of
   lighting work, in `melee-xr`); `--time` any hour, `--time-speed`; night, moon and stars are ours (`src/openac/light`); enhancements
-  behind switches: `--preset vanilla|enhanced`, `--csp-configs on|off` (docs/formats/csp.md), `--headlamps on|off`, `--lights-low on|off`; a place to
+  behind switches: `--preset vanilla|enhanced`, `--csp-configs on|off` (docs/formats/csp.md), `--headlamps on|off`, `--lights-low on|off` (`--lights-scale`: their detail); a place to
   start: `--place x,y,z,degrees`.
 - **Pause and results** (docs/PAUSE.md): `open-ac --pause-shot out.png --screen <state> [--panel]` without a drive; `--pause <screen>` with
   `--shot` over one (`--shot-panel` for the headset's panel).

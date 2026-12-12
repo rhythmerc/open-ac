@@ -100,7 +100,7 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
         {"--refresh", "--eye-scale", "--wheel-degrees", "--warp-margin", "--warp-reach", "--warp-limit", "--taa-blend", "--taa-clamp", "--taa-bias", "--texture-bias",
          "--render-scale", "--sharpening", "--msaa", "--mirror-msaa", "--reflection-size", "--reflection-faces", "--lock-strength", "--lock-warning", "--steer-push",
          "--steer-push-hz", "--other-hand", "--lockup-cue", "--spin-cue", "--slide-cue", "--bump-cue", "--surface-cue", "--hit-cue",
-         "--scrape-cue"},
+         "--scrape-cue", "--lights-scale"},
         {"--space-warp", "--half-rate", "--warp-head-only", "--dynamic-resolution", "--no-hud", "--no-debug-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo", "--warp-edges", "--warp-near-only",
          "--taa", "--taa-soft", "--taa-car", "--no-mirror-taa", "--no-lock-cue", "--no-steer-push", "--no-tire-cues",
          "--no-road-feel", "--no-impacts"});
@@ -139,6 +139,10 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
     add("--texture-bias", reach);
     std::snprintf(reach, sizeof reach, "%g", double(h.render_scale));
     add("--render-scale", reach);
+    if (h.lights_scale != 1) { // (written only when chosen: the panel's "Lights' detail")
+        std::snprintf(reach, sizeof reach, "%g", double(h.lights_scale));
+        add("--lights-scale", reach);
+    }
     add("--sharpening", h.sharpen ? "1" : "0");
     if (h.taa_car) out.push_back("--taa-car");
     if (!h.taa_mirrors) out.push_back("--no-mirror-taa");

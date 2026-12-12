@@ -331,6 +331,12 @@ public:
     // Each frame's added up at a new point within each texel and blended into the last frames' (light_low_steady.frag),
     // this frame's share of it set_lights_low_share's (1: this frame's alone, at the texels' middles).
     bool draw_lights_low(SDL_GPUCommandBuffer* cmd, const Views& views, int drawn_w, int drawn_h);
+    // The lights at low resolution at a size of their own rather than the motion's (a headset's "Lights' detail"): a
+    // pass, of `views` views (1 or 2), on a w x h target of the renderer's own (as begin_motion_edges'), for a
+    // draw_motion after the frame's own (its depth alone is used); end_lights_depth ends it, and the next
+    // draw_lights_low adds the lights up at its texels instead of the motion's.
+    SDL_GPURenderPass* begin_lights_depth(SDL_GPUCommandBuffer* cmd, int w, int h, int views, SDL_GPUTextureFormat depth);
+    void end_lights_depth(SDL_GPURenderPass* pass) { SDL_EndGPURenderPass(pass), motion_depth_in_w_ = false, low_source_drawn_ = true; }
     void lights_low_off() { lights_low_on_ = false, low_history_ = false; }
     void set_lights_low_share(float share) { low_share_ = std::clamp(share, 0.01f, 1.0f); }
     // The track's cascades drawn again at the next draw_shadows (its items changed).
@@ -547,6 +553,13 @@ private:
     SDL_GPUTexture* low_fresh_lit_ = nullptr; // this frame's alone, before the blending
     SDL_GPUTexture* low_fresh_towards_ = nullptr;
     int low_w_ = 0, low_h_ = 0, low_layers_ = 0;
+    // begin_lights_depth's targets (the motion with its depth in w; its depth buffer), and whether the next
+    // draw_lights_low takes them
+    SDL_GPUTexture* low_source_ = nullptr;
+    SDL_GPUTexture* low_source_depth_ = nullptr;
+    int low_source_w_ = 0, low_source_h_ = 0, low_source_views_ = 0;
+    SDL_GPUTextureFormat low_source_format_ = SDL_GPU_TEXTUREFORMAT_INVALID;
+    bool low_source_drawn_ = false;
     int low_now_ = 0;
     bool low_history_ = false; // the last frame's drawn (at these views' size), and its views kept
     unsigned low_frame_ = 0;
