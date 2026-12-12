@@ -12,7 +12,8 @@ namespace openac::stream {
 
 class StreamedGround : public sim::Ground {
 public:
-    // `surfaces`: those each cell's collision was made with (the same numbers). `square`: the grid's, m.
+    // `surfaces`: those each cell's collision was made with (sim::TrackCollision's: then WALL, as each cell's has it).
+    // `square`: the grid's, m.
     explicit StreamedGround(std::vector<sim::Surface> surfaces, double square = 64);
 
     // A cell's collision (built), its box in the world (lo <= hi); one already under `key` is replaced.
@@ -24,7 +25,7 @@ public:
 
     std::optional<sim::RayHit> cast(const sim::V3& origin, const sim::V3& dir, double max) const override;
     bool nothing_in(const sim::V3& lo, const sim::V3& hi) const override;
-    const sim::Surface& surface(int index) const override { return surfaces_[size_t(index)]; }
+    const sim::Surface& surface(int index) const override { return sim::surface_in(surfaces_, index); }
 
 private:
     struct Cell {

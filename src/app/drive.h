@@ -169,6 +169,8 @@ public:
     // Each frame, before items() is drawn: the other cars at their detail level for eyes at `eyes`; a streamed track's
     // cells loaded and let go for them and the cars (take_world_change() then has where).
     void look_from(const gt3r::render::Vec3& eyes);
+    // A streamed track: until the ground under the car is in (a run faster than its time, which would outrun the stream).
+    void wait_for_ground();
     // Where the track's drawn meshes changed since the last take (a box in the world): the renderer's track shadows there
     // are drawn again (render::ForwardRenderer::world_changed).
     bool take_world_change(gt3r::render::Vec3& lo, gt3r::render::Vec3& hi);
@@ -268,6 +270,12 @@ private:
     static constexpr uint32_t kLoose = ~uint32_t(0);
     std::vector<long> traffic_loose_at_;
     void step_loose_traffic();
+    // The car's physics gone wild (not a number, or flung): put back where it last was on its wheels (keep_sane(), each
+    // physics step). A wreck gone wild is cleared.
+    static bool sane(const sim::CarState& s);
+    void keep_sane();
+    sim::V3 good_place_, good_forward_;
+    bool have_good_place_ = false;
     long physics_steps_ = 0;
     void touch_traffic(double since);
     std::unique_ptr<sim::TrackCollision> ground_;

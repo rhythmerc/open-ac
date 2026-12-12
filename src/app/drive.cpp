@@ -1253,6 +1253,10 @@ bool Drive::upload(gr::GpuContext& gpu) {
     return ok;
 }
 
+void Drive::wait_for_ground() {
+    if (stream_ && sim_) stream_->wait(sim_->state().position, {sim_->state().position});
+}
+
 void Drive::look_from(const gr::Vec3& eyes) {
     if (stream_) {
         std::vector<sim::V3> cars;
@@ -1447,6 +1451,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         }
         if (race_ && held()) c.brake = 1; // (the engine may be revved)
         sim_->step(c);
+        keep_sane();
         ++physics_steps_;
         if (traffic_) step_loose_traffic(), touch_traffic(seconds - sim_time_ + sim::CarSim::kStep);
         if (field_) field_->beside();
@@ -1699,6 +1704,28 @@ void Drive::place_traffic(double seconds) {
     }
 }
 
+bool Drive::sane(const sim::CarState& s) {
+    const double v = sim::length(s.velocity), w = sim::length(s.angular_velocity);
+    return std::isfinite(s.position.x + s.position.y + s.position.z + v + w) && v < 120 && w < 50;
+}
+
+void Drive::keep_sane() {
+    const sim::CarState& s = sim_->state();
+    if (sane(s)) {
+        bool on = false;
+        for (const sim::WheelState& w : s.wheels) on = on || w.contact;
+        if (on && physics_steps_ % 50 == 0) good_place_ = s.position, good_forward_ = s.rotation.matrix() * sim::V3{0, 0, 1}, have_good_place_ = true;
+        return;
+    }
+    // Gone wild (not a number, or flung faster than any car goes): the drive would show nothing but the sky, or throw
+    // the car about. Put back where it last was on its wheels, at rest.
+    SDL_Log("physics: the car went wild at (%.1f, %.1f, %.1f); put back", s.position.x, s.position.y, s.position.z);
+    const sim::V3 at = have_good_place_ ? good_place_ : sim::V3{start_pos_.x, start_pos_.y, start_pos_.z};
+    const sim::V3 fwd = have_good_place_ ? good_forward_ : sim::V3{start_fwd_.x, start_fwd_.y, start_fwd_.z};
+    if (stream_) stream_->wait(at, {at});
+    sim_->place(at, fwd);
+}
+
 void Drive::step_loose_traffic() {
     for (size_t i = 0; i < traffic_slot_.size(); ++i) {
         if (traffic_slot_[i] != kLoose || !traffic_bodies_[i]) continue;
@@ -1706,6 +1733,10 @@ void Drive::step_loose_traffic() {
         sim::Controls c;
         c.brake = double(physics_steps_ - traffic_loose_at_[i]) * sim::CarSim::kStep > 0.6 ? 0.8 : 0.0;
         traffic_bodies_[i]->step(c);
+        if (!sane(traffic_bodies_[i]->state())) { // (a wreck gone wild: gone)
+            SDL_Log("traffic: a wreck's physics went wild; cleared");
+            traffic_slot_[i] = 0;
+        }
     }
 }
 

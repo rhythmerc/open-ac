@@ -68,11 +68,14 @@ std::optional<RayHit> FlatGround::cast(const V3& o, const V3& d, double max) con
     return RayHit{t, o + d * t, {0, o.y >= y_ ? 1.0 : -1.0, 0}, 0};
 }
 
-TrackCollision::TrackCollision(std::vector<Surface> surfaces) : surfaces_(std::move(surfaces)) {
+std::vector<Surface> with_wall(std::vector<Surface> surfaces) {
     Surface wall;
     wall.key = "WALL", wall.friction = 0.3f, wall.valid_track = false, wall.wall = true;
-    surfaces_.push_back(wall);
+    surfaces.push_back(wall);
+    return surfaces;
 }
+
+TrackCollision::TrackCollision(std::vector<Surface> surfaces) : surfaces_(with_wall(std::move(surfaces))) {}
 
 int TrackCollision::surface_of_name(const std::string& name) const {
     size_t digits = 0;

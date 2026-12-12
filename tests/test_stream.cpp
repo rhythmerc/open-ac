@@ -361,6 +361,32 @@ TEST(streamed_ground_casts_over_the_cells_in) {
     CHECK(!ground.cast({15, 5, 5}, {0, -1, 0}, 10) && ground.cast({5, 5, 5}, {0, -1, 0}, 10));
 }
 
+// A wall's surface is the cells' last, WALL (TrackCollision adds it to the surfaces it is given): the streamed ground's
+// table has it too. Without it a wheel or the body against a barrier on a streamed track read a surface past the
+// table's end, its friction whatever lay there: on SRP the car flew off or went to NaN at the barriers.
+TEST(streamed_ground_knows_the_walls) {
+    using openac::sim::V3;
+    std::vector<openac::sim::Surface> surfaces;
+    openac::sim::read_surfaces("[SURFACE_0]\nKEY=ROAD\nFRICTION=1\n", surfaces);
+    auto g = std::make_shared<openac::sim::TrackCollision>(surfaces);
+    const int wall = g->surface_of_name("1WALL_LEFT");
+    CHECK(wall == 1 && g->surface(wall).wall);
+    g->add_triangle({0, 0, 0}, {0, 2, 0}, {0, 0, 10}, wall, 1); // a wall across x = 0
+    g->add_triangle({0, 2, 0}, {0, 2, 10}, {0, 0, 10}, wall, 1);
+    g->build();
+    stream::StreamedGround ground(surfaces, 8);
+    ground.add(1, g, {0, 0, 0}, {0, 2, 10});
+    const auto hit = ground.cast({-1, 1, 5}, {1, 0, 0}, 2);
+    CHECK(hit && hit->surface == wall);
+    if (hit) {
+        const openac::sim::Surface& s = ground.surface(hit->surface);
+        CHECK(s.wall && s.key == "WALL" && std::fabs(s.friction - 0.3f) < 1e-6f && !s.valid_track);
+    }
+    CHECK(ground.surface(0).key == "ROAD");
+    // A number neither knows: the wall's, not memory past the table.
+    CHECK(ground.surface(57).wall && ground.surface(-3).wall && g->surface(57).wall);
+}
+
 TEST(wanted_cells_by_the_eyes_and_the_cars) {
     const std::filesystem::path root = small_track("pack-want");
     const std::string path = (root.parent_path() / "strip.pack").string();

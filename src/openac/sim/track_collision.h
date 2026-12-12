@@ -60,6 +60,14 @@ private:
     Surface s_;
 };
 
+// The surfaces a track's collision numbers its triangles by: `surfaces`, then WALL (a physical mesh whose name names
+// WALL, or nothing else that fits). Any ground over such triangles takes its table from here, so the numbers agree.
+std::vector<Surface> with_wall(std::vector<Surface> surfaces);
+// `table`'s surface `index`; a number past it (or below 0), its last: WALL.
+inline const Surface& surface_in(const std::vector<Surface>& table, int index) {
+    return index >= 0 && size_t(index) < table.size() ? table[size_t(index)] : table.back();
+}
+
 class TrackCollision : public Ground {
 public:
     explicit TrackCollision(std::vector<Surface> surfaces);
@@ -77,7 +85,7 @@ public:
     // Casts take the cells under the ray's span over X and Z: meant for short rays or steep ones.
     std::optional<RayHit> cast(const V3& origin, const V3& dir, double max) const override;
     bool nothing_in(const V3& lo, const V3& hi) const override;
-    const Surface& surface(int index) const override { return surfaces_[size_t(index)]; }
+    const Surface& surface(int index) const override { return surface_in(surfaces_, index); }
     size_t triangles() const { return tris_.size(); }
     int surface_of_name(const std::string& mesh_name) const; // -1: not physical
 

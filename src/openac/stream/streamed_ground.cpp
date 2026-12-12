@@ -5,7 +5,8 @@
 
 namespace openac::stream {
 
-StreamedGround::StreamedGround(std::vector<sim::Surface> surfaces, double square) : surfaces_(std::move(surfaces)), square_(square) {}
+StreamedGround::StreamedGround(std::vector<sim::Surface> surfaces, double square)
+    : surfaces_(sim::with_wall(std::move(surfaces))), square_(square) {}
 
 void StreamedGround::add(int key, std::shared_ptr<const sim::TrackCollision> ground, const sim::V3& lo, const sim::V3& hi) {
     remove(key);

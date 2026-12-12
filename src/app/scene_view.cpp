@@ -342,6 +342,9 @@ int run_scene(const SceneOptions& options) {
                 for (const sim::WheelState& w : s.wheels) std::printf(" %+.2f/%+.2f", w.peak_x, w.peak_y);
                 std::printf("\n");
             }
+            // The cells a streamed track has near the car (asked for by drawing in a drive with a picture), or past them it
+            // would drive where there is no ground yet.
+            if (paced || i % per_frame == 0) drive->look_from(drive->eyes().transform_point({0, 0, 0})), drive->wait_for_ground();
             if (opt.steer_rate != 0) c.steer = std::clamp(opt.steer + opt.steer_rate * i * frame_dt, -1.0, 1.0); // (as a picture's run turns it)
             drive->advance(c, frame_dt, opt.steer == 0 && opt.steer_rate == 0);
         }

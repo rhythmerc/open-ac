@@ -140,6 +140,8 @@ than 8 levels apart.
    each one's. The track's shadow cascades that reach where cells came or went are drawn again.
 4. A start waits for the ground under the car; once the GPU is there, for the cells drawn within 300 m of the eyes.
    A car put back on the road waits for its ground there.
+   A run faster than its time (`--report`) asks for its cells each frame as a drawn drive does, and waits for the
+   ground under the car: without that its car drove past the cells read at the start and fell.
 5. Where meshes' distances tie (the eyes inside both), they are drawn in the order of the models' meshes (the pieces
    keep their mesh's): for see-through sheets over the ground (a groove's) the later on top. The game's order there is
    not measured.
@@ -151,6 +153,19 @@ within 300 m ever waiting to be drawn; 850 to 965 cells and 900 to 1,100 picture
 than 2 km away (3.8M triangles, most of the pictures): pieces of meshes kilometres wide whose draw distance is measured
 from their mesh's middle (above). Magione streamed: the same picture as from its models but for 3 pixels (the mirrors'
 draw distance for the ground's meshes: streamed pieces are not marked as ground yet).
+
+✘ then ✔ **The walls' surface.** A cell's collision numbers its triangles by the track's surfaces and then WALL
+(`sim::TrackCollision` adds it: a physical mesh named for WALL, or for nothing else that fits); the streamed ground's own
+table had the track's surfaces alone. A wheel or the body against a barrier read a surface past the table's end: its
+friction and damping whatever memory lay there. On SRP, hitting a barrier sent the car flying and spinning, or its
+numbers went to NaN and the headset showed nothing but the dark sky, or nothing happened, as that memory had it; reading
+the surface's name crashed report runs. Both tables now come from `sim::with_wall`, and a number past a table is its
+WALL (`sim::surface_in`). At Shibaura (`--place 2416.5,-2.1,-7839.2,-16`, traffic seeds 9 to 26 at full throttle): before, 9
+of 18 runs crashed and one flung the car at 10 million m/s then NaN within 0.1 s of a 28 km/h hit on the left; after,
+none, nor in 20 runs of the Miata into the barriers by `--place 2444.0,-2.2,-7857.2,-10` (up to 53 km/h).
+
+A car whose physics goes wild anyway (not a number, over 120 m/s, or turning faster than 50 rad/s) is put back where it
+last was on its wheels, at rest, and said in the log; a wreck of the traffic's is cleared (src/app/drive.cpp `keep_sane`).
 
 SRP's pictures include BC7 (DXGI 97 to 99), now read (`third_party/bcdec`, the same texels as Pillow's reader).
 
