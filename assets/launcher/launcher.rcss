@@ -313,7 +313,14 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .si-words .big { margin-bottom: 4dp; }
 .si-step { display: flex; align-items: flex-start; gap: 16dp; font-size: 16dp; line-height: 1.4; color: var(--oa-text-body); }
 .si-step .step-n { flex: 0 0 auto; width: 26dp; font-size: 30dp; }
-.si-note { font-size: 14dp; line-height: 1.5; color: var(--oa-text-2); }
+.si-note { display: flex; align-items: center; gap: 24dp; margin-top: 4dp; padding-top: 16dp; border-top: 1dp var(--oa-hairline); font-size: 14dp; line-height: 1.5; color: var(--oa-text-2); }
+.si-note p { flex: 1 1 0; min-width: 0; }
+/* The inside of the headset: its two lenses and, between them near the top, the sensor. */
+.si-inside { position: relative; flex: 0 0 auto; box-sizing: border-box; width: 176dp; height: 64dp; margin-top: 4dp; border: 1.5dp var(--oa-index); border-radius: 24dp; }
+.si-lens { position: absolute; top: 12dp; width: 40dp; height: 40dp; box-sizing: border-box; border: 1.5dp var(--oa-text-body); border-radius: 24dp; }
+.si-lens.left { left: 26dp; }
+.si-lens.right { right: 26dp; }
+.si-sensor { position: absolute; top: 9dp; left: 83dp; width: 8dp; height: 8dp; border-radius: 4dp; background-color: var(--oa-accent); }
 .si-words .link { align-self: flex-start; }
 .si-code { flex: 0 0 auto; }
 .qr { box-sizing: border-box; width: 380dp; height: 380dp; padding: 20dp; border-radius: 20dp; background-color: #ffffff; }

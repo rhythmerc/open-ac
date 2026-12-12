@@ -106,8 +106,8 @@ Facts from Steam's own message definitions (SteamDatabase/Protobufs) and open cl
 The headset's launcher (docs/LAUNCHER.md) runs `steam::Service` (src/openac/steam/service.h) on a thread of its own:
 
 - **First start**: Sign in with Steam, its code beside four steps (the Steam app's scanner, the headset off with the
-  proximity sensor covered, the phone a hand's width from a lens, approve), then the open-ac folder. "Not on Steam? Use
-  files from your PC" goes to the folder alone, as before.
+  proximity sensor covered, the phone's camera capturing the code through a lens, approve) and a drawing of where the
+  sensor is, then the open-ac folder. "Not on Steam? Use files from your PC" goes to the folder alone, as before.
 - **Signed in**: the catalog's cars and tracks the library lacks are in the lists, dimmed, with their size. Pointed at,
   a card shows a download mark over its picture; pressing it chooses it and queues its download. Waiting, going (a bar
   over the picture) and failed show on the card, the stage and the station. Drive downloads what the session lacks, then
