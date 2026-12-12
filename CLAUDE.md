@@ -47,7 +47,7 @@
   behind switches: `--preset vanilla|enhanced`, `--csp-configs on|off` (docs/formats/csp.md), `--headlamps on|off`, `--lights-low on|off` (`--lights-scale`: their detail); a place to
   start: `--place x,y,z,degrees`.
 - **CSP configs** (docs/CSP_CONFIGS.md): Custom Shaders Patch's configs project fetched at run time, never committed:
-  `open-ac --csp-configs check | update | track <id> [--folder <dir>]`.
+  `open-ac --csp-configs check | update | track <id> [--folder <dir>]`; the launcher's states as pictures: `--csp-state <state>`.
 - **Steam** (docs/STEAM.md): `open-ac --steam login` (a QR code for the Steam phone app), then `list`, `files <path>`,
   `fetch <path> --out <folder> --compare <install>`: Assetto Corsa's files from the player's own account.
 - **Pause and results** (docs/PAUSE.md): `open-ac --pause-shot out.png --screen <state> [--panel]` without a drive; `--pause <screen>` with

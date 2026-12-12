@@ -50,3 +50,24 @@ open-ac --csp-configs update             brought to the newest
 open-ac --csp-configs track <id>         a track's extras
                       [--folder <dir>]   another copy than the player's
 ```
+
+## In the launcher
+
+The PC's and the headset's launcher both start the service: a check as they open, the set fetched when there is none,
+and the chosen track's extras asked for as it is chosen (its config may name none).
+
+- **Downloads**: the configs' jobs join Steam's in the queue, marked CSP (Steam's STEAM): "CSP configs · every track and
+  car", "<track> · CSP extras", "Every track's CSP extras". The headset's header has the queue; a PC's opens it from
+  Drive's hint.
+- **Drive's hint**, over Drive whenever it waits, saying for what: the game's files, the car or the track from Steam
+  (needed: no skip), CSP's first set or the chosen track's extras (optional: **Drive without them**, for that car and
+  track). Several at once: "Waiting for 2 downloads", their names, one bar by size. An optional one that failed leaves
+  Drive on, the hint in amber with **Try again**. Pressing the hint (or the grayed Drive) opens the queue.
+- **Settings** (the headset's): **CSP configs**: Up to date (Check), *n* updates (Update: changes wait for the player),
+  Checking, Not downloaded (Download), Can't reach GitHub (Try again), the set's download failed (Try again); **Track
+  extras**: what is held, and Get all (every track's, 560 MB or so); the credit under **About**.
+- Pictures: `--csp-state first | checking | current | updates | offline | failed | extras | extras-failed` with
+  `--launcher --shot` (as for `--steam-state`, docs/LAUNCHER.md).
+
+The wireframe the user approved (2026-12-12) set these: optional waits skippable, updates by the player's choice, Get
+all kept.

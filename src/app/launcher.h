@@ -29,6 +29,9 @@ struct LauncherOptions {
     // "offline", "reading" (its library being read), "downloading" (a car going, one waiting, one failed). Its catalog
     // is the one kept in the user's folder.
     std::string steam_state;
+    // CSP's configs made up for the picture: "first" (the set coming), "checking", "current", "updates", "offline",
+    // "failed" (the set's download), "extras" (the chosen track's going), "extras-failed".
+    std::string csp_state;
 };
 
 int run_launcher(const LauncherOptions& options);

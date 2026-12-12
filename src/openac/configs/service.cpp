@@ -81,13 +81,25 @@ void Service::want_track(const std::string& id) {
     wake_.notify_all();
 }
 
+void Service::want_all_extras() {
+    std::lock_guard lock(m_);
+    if (std::any_of(s_.queue.begin(), s_.queue.end(), [](const Job& j) { return j.key == "extras" && j.state != Job::State::Failed; })) return;
+    std::erase_if(s_.queue, [](const Job& j) { return j.key == "extras"; });
+    Job j;
+    j.key = "extras", j.bytes = s_.extras_left_bytes;
+    s_.queue.push_back(j);
+    asks_.push_back({Ask::All, ""});
+    changed();
+    wake_.notify_all();
+}
+
 void Service::cancel(const std::string& key) {
     std::lock_guard lock(m_);
     for (const Job& j : s_.queue)
         if (j.key == key && j.state == Job::State::Going) stop_key_ = key, stop_job_ = true;
     std::erase_if(s_.queue, [&](const Job& j) { return j.key == key && j.state != Job::State::Going; });
     std::erase_if(asks_, [&](const Request& r) {
-        return (key == "configs" && r.ask == Ask::Update) || (r.ask == Ask::Track && "tracks/" + r.id == key);
+        return (key == "configs" && r.ask == Ask::Update) || (key == "extras" && r.ask == Ask::All) || (r.ask == Ask::Track && "tracks/" + r.id == key);
     });
     changed();
 }
@@ -98,6 +110,7 @@ void Service::try_again(const std::string& key) {
         std::erase_if(s_.queue, [&](const Job& j) { return j.key == key && j.state == Job::State::Failed; });
     }
     if (key == "configs") update();
+    else if (key == "extras") want_all_extras();
     else if (key.rfind("tracks/", 0) == 0) want_track(key.substr(7));
 }
 
@@ -116,7 +129,10 @@ void Service::publish() {
     s_.commit = held_.commit;
     s_.tracks = tree_ ? count_tracks(*tree_) : 0;
     s_.cars = tree_ ? count_cars(*tree_) : 0;
-    s_.extras_bytes = 0;
+    s_.extras_bytes = 0, s_.extras_left_bytes = 0;
+    if (tree_)
+        for (const Entry& e : tree_->files)
+            if (!in_set(e.path) && e.path.rfind("config/tracks/", 0) == 0 && !held_.files.count(e.path)) s_.extras_left_bytes += e.size;
     if (tree_)
         for (const auto& [path, sha] : held_.files)
             if (!in_set(path))
@@ -172,6 +188,27 @@ void Service::run() {
                 continue;
             }
             if (fetch(job, plan.fetch)) finish_set(*to, plan);
+        } else if (r.ask == Ask::All) {
+            std::vector<Entry> extras;
+            {
+                std::lock_guard lock(m_);
+                if (tree_)
+                    for (const Entry& e : tree_->files)
+                        if (!in_set(e.path) && e.path.rfind("config/tracks/", 0) == 0 && held_.files[e.path] != e.sha) extras.push_back(e);
+                std::erase_if(held_.files, [](const auto& f) { return f.second.empty(); });
+                if (extras.empty()) {
+                    std::erase_if(s_.queue, [](const Job& j) { return j.key == "extras"; });
+                    changed();
+                    continue;
+                }
+            }
+            Job job;
+            job.key = "extras";
+            if (fetch(job, extras)) {
+                std::lock_guard lock(m_);
+                write_text(o_.folder + "/held.json", write_held(held_));
+                publish();
+            }
         } else if (r.ask == Ask::Track) {
             std::vector<Entry> extras;
             {

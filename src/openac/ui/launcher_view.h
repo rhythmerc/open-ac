@@ -3,6 +3,7 @@
 // folder the game is in, the drive starting, and on a PC the headset on its cable (docs/HEADSET_TRANSFER.md). It shows and changes a launcher::Session; what starts the drive, the
 // window and the folder dialog are the app's (src/app/launcher.h). docs/LAUNCHER.md.
 
+#include "openac/configs/service.h"
 #include "openac/launcher/grid.h"
 #include "openac/launcher/library.h"
 #include "openac/launcher/session.h"
@@ -34,6 +35,11 @@ public:
         // of the catalog downloaded into the library, taken off the queue, or queued again after it failed.
         std::function<void()> sign_in, stop_signing_in, sign_out;
         std::function<void(steam::Service::Kind, const std::string& id)> download, cancel_download, try_download_again;
+        // CSP's configs (set_configs): a check, the update, every track's extras; a job given up or tried again (by its
+        // key, configs::Service::Job); a track chosen, whose extras its config may name.
+        std::function<void()> configs_check, configs_update, configs_all_extras;
+        std::function<void(const std::string& key)> configs_cancel, configs_try_again;
+        std::function<void(const std::string& track)> configs_track;
     };
     // Reading: the library, set_progress's meter. The headset's own: Empty, its folder chosen with no cars or tracks
     // in it; GameFiles, cars and tracks there but not Assetto Corsa's base files (set_base_files). A PC's: Headset, the
@@ -63,6 +69,9 @@ public:
     // downloads it. `catalog`: what Steam's catalog folder holds (read_library without models). `free`: the bytes free
     // in the headset's storage (0: not known).
     void set_steam(const steam::Service::Snapshot& steam, const launcher::Library& catalog, u64 free);
+    // CSP's configs (docs/CSP_CONFIGS.md): their jobs join the downloads, Settings has their row, and Drive waits for the
+    // first set and the chosen track's extras, which the player may go without.
+    void set_configs(const configs::Service::Snapshot& configs);
     // The sign-in's code as a picture (a file), to show while signing in.
     void set_sign_in_code(const std::string& picture);
     // Whether the library has the session's car and track, so Drive starts it.

@@ -314,9 +314,20 @@
 		<p class="set-name">Storage</p>
 		<div class="grow"><p class="set-value">{{set_storage_line}}</p><div class="meter set-meter"><div class="meter-fill" data-style-width="set_storage_share"/></div></div>
 	</section>
+	<section class="set-row" data-if="csp_on">
+		<p class="set-name">CSP configs</p>
+		<div class="grow"><p class="set-value">{{csp_head}}</p><p class="quiet" data-class-caution="csp_tone == 'caution'">{{csp_sub}}</p></div>
+		<button class="primary" data-if="csp_do == 'update'" data-event-click="csp(csp_do)">{{csp_act}}</button>
+		<button class="outlined" data-if="csp_act != '' &amp;&amp; csp_do != 'update'" data-event-click="csp(csp_do)">{{csp_act}}</button>
+	</section>
+	<section class="set-row" data-if="csp_on">
+		<p class="set-name">Track extras</p>
+		<div class="grow"><p class="set-value">{{extras_line}}</p><p class="quiet">Light poles, signs and buildings, fetched as you choose a track</p></div>
+		<button class="outlined" data-if="extras_act != ''" data-event-click="extras_all">{{extras_act}}</button>
+	</section>
 	<section class="set-row">
 		<p class="set-name">About</p>
-		<div class="grow"><p class="set-value light">{{app_version}}</p></div>
+		<div class="grow"><p class="set-value light">{{app_version}}</p><p class="quiet" data-if="csp_on">Track and car configs by Custom Shaders Patch's contributors (acc-extension-config)</p></div>
 	</section>
 </main>
 
@@ -452,9 +463,21 @@
 
 <footer data-if="screen == 'car' || screen == 'track' || screen == 'mode'">
 	<nav><button class="station" data-for="s : stations" data-class-on="s.id == screen" data-event-click="go(s.id)"><p class="small">{{s.label}}</p><p class="value">{{s.value}}</p><p class="small">{{s.sub}}</p></button></nav>
-	<button class="drive" data-if="drive_mode == 'drive'" data-event-click="drive"><p>Drive</p></button>
-	<button class="drive finish" data-if="drive_mode == 'finish'" data-event-click="drive"><div class="caution-mark"/><p>Finish on your PC</p></button>
-	<button class="drive off" data-if="drive_mode == 'wait'"><p>Drive</p></button>
+	<div class="drive-at">
+		<!-- Why Drive waits (or what it goes without): pressed, the downloads. -->
+		<div class="hint" data-if="hint_on" data-class-caution="hint_caution">
+			<button class="hint-body" data-event-click="hint_open">
+				<p class="hint-head">{{hint_head}}</p>
+				<div class="hint-bar-line" data-if="hint_bar"><div class="hint-bar"><div class="dl-chip-fill" data-style-width="hint_share"/></div><p class="small">{{hint_amount}}</p></div>
+				<p class="small" data-if="hint_names != ''">{{hint_names}}</p>
+			</button>
+			<button class="hint-link" data-if="hint_skip" data-event-click="hint_skip">Drive without them</button>
+			<button class="hint-link" data-if="hint_retry" data-event-click="hint_retry">Try again</button>
+		</div>
+		<button class="drive" data-if="drive_mode == 'drive'" data-event-click="drive"><p>Drive</p></button>
+		<button class="drive finish" data-if="drive_mode == 'finish'" data-event-click="drive"><div class="caution-mark"/><p>Finish on your PC</p></button>
+		<button class="drive off" data-if="drive_mode == 'wait'" data-event-click="hint_open"><p>Drive</p></button>
+	</div>
 </footer>
 
 <div class="sheet" data-if="dl_open">
@@ -463,7 +486,7 @@
 		<div class="dl-head"><h2>Downloads</h2><div class="grow"/><p class="quiet">{{dl_line}}</p></div>
 		<div class="dl-row" data-for="r : dl_rows">
 			<div class="grow">
-				<p class="strong">{{r.name}}</p>
+				<div class="dl-name"><p class="strong">{{r.name}}</p><p class="dl-from">{{r.from}}</p></div>
 				<div class="dl-chip-bar" data-if="r.state == 'going'"><div class="dl-chip-fill" data-style-width="r.share"/></div>
 				<p class="small" data-class-caution="r.state == 'failed'">{{r.line}}</p>
 			</div>

@@ -44,7 +44,7 @@ public:
         Offline,  // GitHub did not answer (Snapshot::problem); the held set is used
     };
     struct Job {
-        std::string key; // "configs" for the set (or its update), "tracks/<id>" for a track's extras
+        std::string key; // "configs" for the set (or its update), "tracks/<id>" for a track's extras, "extras" for all
         u64 bytes = 0, done = 0;
         int files = 0, files_done = 0;
         enum class State { Waiting, Going, Failed } state = State::Waiting;
@@ -59,7 +59,8 @@ public:
         int update_files = 0;
         u64 update_bytes = 0;
         std::vector<std::string> update_tracks, update_cars;
-        u64 extras_bytes = 0; // the extras held
+        u64 extras_bytes = 0;      // the extras held
+        u64 extras_left_bytes = 0; // every track's extras not held (want_all_extras)
         std::vector<Job> queue; // the one going first
         unsigned arrived = 0;   // counts the jobs done
     };
@@ -73,6 +74,7 @@ public:
     void update(); // the set brought to the newest commit checked
     // A track's extras, when its config names any the folder lacks. Nothing when queued already.
     void want_track(const std::string& id);
+    void want_all_extras(); // every track's extras
     void cancel(const std::string& key);
     void try_again(const std::string& key);
 
@@ -82,7 +84,7 @@ public:
     const Job* job(const Snapshot& s, const std::string& key) const;
 
 private:
-    enum class Ask { Check, Update, Track };
+    enum class Ask { Check, Update, Track, All };
     struct Request {
         Ask ask;
         std::string id;

@@ -569,6 +569,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-base-files") launcher.no_base_files = true;
         else if (a == "--headset" && i + 1 < argc) launcher.headset_state = argv[++i];
         else if (a == "--steam-state" && i + 1 < argc) launcher.steam_state = argv[++i];
+        else if (a == "--csp-state" && i + 1 < argc) launcher.csp_state = argv[++i];
         else if (a == "--click" && i + 1 < argc) {
             auto& [x, y] = launcher.clicks.emplace_back(-1, -1);
             std::sscanf(argv[++i], "%d,%d", &x, &y);

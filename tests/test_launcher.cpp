@@ -260,11 +260,14 @@ struct Used {
     std::unique_ptr<ui::LauncherView> view;
     int drives = 0;
     std::string folder;
+    std::vector<std::string> tracks_asked, retried; // CSP's configs
 
     explicit Used(const std::string& content, bool headset = false) {
         ui::LauncherView::Actions a;
         a.drive = [this] { ++drives; };
         a.use_folder = [this](const std::string& f) { folder = f; };
+        a.configs_track = [this](const std::string& t) { tracks_asked.push_back(t); };
+        a.configs_try_again = [this](const std::string& k) { retried.push_back(k); };
         view = ui::LauncherView::create(r, 1280, 800, 1, headset, a);
         if (view) view->set_library(read_library(content), {}), settle();
     }
@@ -346,6 +349,39 @@ TEST(launcher_used) {
 }
 
 // The headset's folder chosen and empty; its cars there without Assetto Corsa's base files, and their arrival.
+TEST(launcher_waits_for_csp_configs) {
+    Used u(small_content("launcher-csp"));
+    CHECK(u.view != nullptr);
+    if (!u.view) return;
+    using Job = configs::Service::Job;
+    const std::string track = u.view->session().track;
+    // The first set coming: Drive waits, and the chosen track's extras are asked for.
+    configs::Service::Snapshot c;
+    c.queue.push_back({"configs", 4'400'000, 1'000'000, 885, 200, Job::State::Going, ""});
+    u.view->set_configs(c), u.settle();
+    CHECK(!u.view->can_drive());
+    CHECK(u.tracks_asked == std::vector<std::string>{track});
+    // Drive without them.
+    u.click(1028, 638);
+    CHECK(u.view->can_drive());
+    // Arrived; then the track's extras coming: it waits again until they are there.
+    c.queue.clear(), c.commit = "c1", c.set = configs::Service::Set::Current;
+    c.queue.push_back({"tracks/" + track, 31'000'000, 0, 3, 0, Job::State::Waiting, ""});
+    u.view->set_configs(c), u.settle();
+    CHECK(u.view->can_drive()); // (still without them: the same car and track)
+    u.click(520, 725), u.click(900, 260); // another track
+    CHECK(u.view->session().track != track && u.tracks_asked.size() == 2);
+    u.click(680, 260); // back to the first: asked again, and waited for
+    CHECK(u.view->session().track == track && u.tracks_asked.size() == 3);
+    // Failed: Drive goes, and Try again asks for them again.
+    c.queue[0].state = Job::State::Failed, c.queue[0].why = "no answer";
+    u.view->set_configs(c), u.settle();
+    CHECK(u.view->can_drive());
+    c.queue.clear();
+    u.view->set_configs(c), u.settle();
+    CHECK(u.view->can_drive());
+}
+
 TEST(launcher_headset_setup) {
     const std::string content = small_content("launcher-setup");
     Used u(content, true);

@@ -6,6 +6,7 @@
 #include "launched.h"
 
 #include "openac/base/game_folder.h"
+#include "openac/configs/service.h"
 #include "openac/steam/service.h"
 #include "openac/base/user_data.h"
 #include "openac/formats/ac/track.h"
@@ -307,6 +308,35 @@ steam::Service::Snapshot made_up_steam(const std::string& state, const launcher:
     return s;
 }
 
+// CSP's configs made up for a picture (LauncherOptions::csp_state): 350 tracks and 408 cars held, `track`'s extras.
+configs::Service::Snapshot made_up_configs(const std::string& state, const std::string& track, const launcher::Library& library) {
+    using Set = configs::Service::Set;
+    using Job = configs::Service::Job;
+    configs::Service::Snapshot c;
+    const bool none = state == "first" || state == "failed";
+    if (!none) c.commit = "2b786743f0", c.tracks = 350, c.cars = 408, c.extras_bytes = 214'000'000, c.extras_left_bytes = 562'000'000;
+    c.set = state == "checking" ? Set::Checking : state == "offline" ? Set::Offline : state == "updates" ? Set::Updates : none ? Set::Missing : Set::Current;
+    if (state == "offline") c.problem = "Can't reach GitHub";
+    if (state == "updates") {
+        c.update_files = 37, c.update_bytes = 1'200'000;
+        for (const launcher::Track& t : library.tracks)
+            if (c.update_tracks.size() < 3) c.update_tracks.push_back(t.id);
+        c.update_tracks.push_back("imola");
+        c.update_cars = {"ks_porsche_911_gt3_r_2016"};
+    }
+    if (none) {
+        Job j{"configs", 4'370'000, state == "failed" ? 0u : 1'900'000u, 885, state == "failed" ? 0 : 412, state == "failed" ? Job::State::Failed : Job::State::Going, ""};
+        if (state == "failed") j.why = "Can't reach GitHub";
+        c.queue.push_back(j), c.update_bytes = 4'370'000, c.update_files = 885;
+    }
+    if (state == "extras" || state == "extras-failed") {
+        Job j{"tracks/" + track, 31'000'000, 12'000'000, 3, 1, state == "extras" ? Job::State::Going : Job::State::Failed, ""};
+        if (state == "extras-failed") j.why = "GitHub answered 503", j.done = 0;
+        c.queue.push_back(j);
+    }
+    return c;
+}
+
 // The install Assetto Corsa's base files go to the headset from: the one holding `content`, "" when it lacks them.
 std::string install_of(const std::string& content) {
     const std::string game = std::filesystem::path(content).parent_path().generic_string();
@@ -410,6 +440,7 @@ int write_shot(const LauncherOptions& o) {
             view->set_steam(made_up_steam(o.steam_state, library, catalog), catalog, 61'000'000'000ull);
             if (o.steam_state == "signing-in") view->set_sign_in_code(write_code(steam_folder(), "https://s.team/q/1/1234567890123456789", 0));
         }
+        if (!o.csp_state.empty()) view->set_configs(made_up_configs(o.csp_state, s.track, library));
         if (!o.headset_state.empty() || o.screen == "headset") {
             const std::string state = o.headset_state.empty() ? "connected" : o.headset_state;
             view->set_headset(made_up_headset(state, library), state != "no-install");
@@ -531,6 +562,16 @@ int run_launcher(const LauncherOptions& o) {
         // library read again as downloads arrive.
         std::unique_ptr<steam::Service> steam;
         if (headset) steam = std::make_unique<steam::Service>(steam::Service::Options{steam_folder()});
+        // CSP's configs (docs/CSP_CONFIGS.md), a PC's and the headset's: checked as it starts, the set fetched when
+        // there is none; a track's extras when it is chosen.
+        std::unique_ptr<configs::Service> csp;
+        if (const std::string f = configs::default_folder(); !f.empty()) {
+            configs::Service::Options co;
+            co.folder = f;
+            csp = std::make_unique<configs::Service>(std::move(co));
+        }
+        unsigned csp_seen = ~0u;
+        Uint64 csp_shown = 0;
         steam::Service::Snapshot steam_was;
         launcher::Library catalog;
         std::future<launcher::Library> catalog_reading, refreshing;
@@ -633,6 +674,24 @@ int run_launcher(const LauncherOptions& o) {
         };
         actions.try_download_again = [&](steam::Service::Kind kind, const std::string& id) {
             if (steam) steam->try_again(kind, id);
+        };
+        actions.configs_check = [&] {
+            if (csp) csp->check();
+        };
+        actions.configs_update = [&] {
+            if (csp) csp->update();
+        };
+        actions.configs_all_extras = [&] {
+            if (csp) csp->want_all_extras();
+        };
+        actions.configs_cancel = [&](const std::string& key) {
+            if (csp) csp->cancel(key);
+        };
+        actions.configs_try_again = [&](const std::string& key) {
+            if (csp) csp->try_again(key);
+        };
+        actions.configs_track = [&](const std::string& track) {
+            if (csp) csp->want_track(track);
         };
 #if defined(SDL_PLATFORM_ANDROID)
         // Assetto Corsa's base files in the app's storage: looked for again every few seconds until they are there
@@ -799,6 +858,12 @@ int run_launcher(const LauncherOptions& o) {
 #endif
                 view->set_steam(now, catalog, free_bytes());
                 steam_was = std::move(now);
+                idle = 0;
+            }
+            // The configs' news: four times a second while something comes, at once otherwise.
+            if (csp && csp->changes() != csp_seen && SDL_GetTicksNS() - csp_shown > 250'000'000) {
+                csp_seen = csp->changes(), csp_shown = SDL_GetTicksNS();
+                view->set_configs(csp->snapshot());
                 idle = 0;
             }
             if (catalog_reading.valid() && catalog_reading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {

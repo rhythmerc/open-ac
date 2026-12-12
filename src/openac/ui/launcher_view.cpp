@@ -38,9 +38,9 @@ struct Card {
     Rml::String id, name, meta, picture, outline, state, share;
     bool operator==(const Card&) const = default;
 };
-// A row of the downloads: state "going", "waiting" or "failed".
+// A row of the downloads: state "going", "waiting" or "failed"; from "STEAM" or "CSP".
 struct DlRow {
-    Rml::String key, name, state, line, share;
+    Rml::String key, name, state, line, share, from;
     bool operator==(const DlRow&) const = default;
 };
 struct Choice {
@@ -106,6 +106,15 @@ std::string size_of(std::uint64_t bytes) {
     char out[32];
     if (bytes >= 1'000'000'000) std::snprintf(out, sizeof out, "%.1f GB", double(bytes) / 1e9);
     else std::snprintf(out, sizeof out, "%d MB", int((bytes + 500'000) / 1'000'000));
+    return out;
+}
+
+// Finer for what is small: "280 KB", "4.4 MB", then as size_of.
+std::string size_small(std::uint64_t bytes) {
+    char out[32];
+    if (bytes < 1'000'000) std::snprintf(out, sizeof out, "%d KB", int((bytes + 500) / 1000));
+    else if (bytes < 10'000'000) std::snprintf(out, sizeof out, "%.1f MB", double(bytes) / 1e6);
+    else return size_of(bytes);
     return out;
 }
 
@@ -251,6 +260,17 @@ struct LauncherView::State {
     bool base_going = false;
     std::vector<DlRow> dl_rows;
     std::vector<Rml::String> folder_parts;
+    // CSP's configs (set_configs): Settings' rows, and Drive's hint (any wait: Steam's too).
+    bool csp_on = false;
+    configs::Service::Snapshot csp;
+    Rml::String csp_head, csp_sub, csp_act, csp_do, csp_tone, extras_line, extras_act; // csp_do: "check", "update", "retry"
+    bool hint_on = false, hint_bar = false, hint_skip = false, hint_caution = false, hint_retry = false;
+    Rml::String hint_head, hint_names, hint_share = "0%", hint_amount;
+    std::string skipped;     // the car and track whose optional downloads Drive goes without
+    std::string asked_track; // the last track whose extras were asked for
+    std::vector<std::string> hint_failed; // the keys Try again asks for
+    void describe_downloads(); // the queue's rows: Steam's and the configs'
+    void describe_configs();   // Settings' rows
     Rml::String cars_owned, cars_here, tracks_owned, tracks_here; // (the stage with nothing chosen)
     bool signed_in() const { return steam_on && steam.account == steam::Service::Account::SignedIn; }
     // Steam's catalog in the lists: read, or kept from the last start while signing in again (or offline).
@@ -364,7 +384,7 @@ bool LauncherView::State::bind() {
             h.RegisterMember("state", &Card::state), h.RegisterMember("share", &Card::share);
     if (auto h = c.RegisterStruct<DlRow>())
         h.RegisterMember("key", &DlRow::key), h.RegisterMember("name", &DlRow::name), h.RegisterMember("state", &DlRow::state),
-            h.RegisterMember("line", &DlRow::line), h.RegisterMember("share", &DlRow::share);
+            h.RegisterMember("line", &DlRow::line), h.RegisterMember("share", &DlRow::share), h.RegisterMember("from", &DlRow::from);
     if (auto h = c.RegisterStruct<Choice>())
         h.RegisterMember("id", &Choice::id), h.RegisterMember("name", &Choice::name), h.RegisterMember("note", &Choice::note),
             h.RegisterMember("picture", &Choice::picture);
@@ -414,11 +434,15 @@ bool LauncherView::State::bind() {
         {"dl_share", &dl_share}, {"dl_line", &dl_line}, {"car_status", &car_status}, {"track_status", &track_status},
         {"drive_mode", &drive_mode}, {"st_read_share", &st_read_share}, {"cars_owned", &cars_owned}, {"cars_here", &cars_here},
         {"tracks_owned", &tracks_owned}, {"tracks_here", &tracks_here}, {"set_storage_line", &set_storage_line},
-        {"set_storage_share", &set_storage_share}, {"base_line", &base_line}, {"base_share", &base_share}, {"filter_show", &filter_show}};
+        {"set_storage_share", &set_storage_share}, {"base_line", &base_line}, {"base_share", &base_share}, {"filter_show", &filter_show},
+        {"csp_head", &csp_head}, {"csp_sub", &csp_sub}, {"csp_act", &csp_act}, {"csp_do", &csp_do}, {"csp_tone", &csp_tone}, {"extras_line", &extras_line},
+        {"extras_act", &extras_act}, {"hint_head", &hint_head}, {"hint_names", &hint_names}, {"hint_share", &hint_share}, {"hint_amount", &hint_amount}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("dl_rows", &dl_rows) && c.Bind("folder_parts", &folder_parts);
     for (const auto& [name, to] : {std::pair{"steam_on", &steam_on}, std::pair{"skip_steam", &skip_steam}, std::pair{"dl_open", &dl_open},
-                                   std::pair{"dl_on", &dl_on}, std::pair{"st_reading", &st_reading}, std::pair{"catalog_on", &catalog_on}, std::pair{"sign_in_back", &sign_in_back}, std::pair{"filters_open", &filters_open}, std::pair{"base_going", &base_going}})
+                                   std::pair{"dl_on", &dl_on}, std::pair{"st_reading", &st_reading}, std::pair{"catalog_on", &catalog_on}, std::pair{"sign_in_back", &sign_in_back}, std::pair{"filters_open", &filters_open}, std::pair{"base_going", &base_going},
+                                   std::pair{"csp_on", &csp_on}, std::pair{"hint_on", &hint_on}, std::pair{"hint_bar", &hint_bar}, std::pair{"hint_skip", &hint_skip},
+                                   std::pair{"hint_caution", &hint_caution}, std::pair{"hint_retry", &hint_retry}})
         ok &= c.Bind(name, to);
     for (const auto& [name, to] : {std::pair{"hs_on", &hs_on}, std::pair{"hs_sending", &hs_sending}, std::pair{"hs_counting", &hs_counting},
                                    std::pair{"hs_can_send", &hs_can_send}, std::pair{"hs_too_much", &hs_too_much}})
@@ -439,7 +463,8 @@ bool LauncherView::State::bind() {
                              "cancel", "choose_folder", "use_folder", "look_again", "hs_pick", "hs_tab", "hs_which", "hs_send", "send_base",
                              "try_again", "back", "pick_mode", "pick_fill", "less", "more", "press_place", "pick_opponent", "to_grid",
                              "pick_traffic_fill", "pick_density", "press_traffic", "toggle_traffic", "to_traffic",
-                             "sign_in", "skip_steam", "sign_out", "downloads", "cancel_download", "retry_download", "sign_in_back", "downloaded_only", "filters", "pick_brand", "clear_filters"})
+                             "sign_in", "skip_steam", "sign_out", "downloads", "cancel_download", "retry_download", "sign_in_back", "downloaded_only", "filters", "pick_brand", "clear_filters",
+                             "csp", "extras_all", "hint_open", "hint_skip", "hint_retry"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });
@@ -500,6 +525,40 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
     }
     if (name == "downloads") {
         dl_open = arg == "open", dirty();
+        return;
+    }
+    if ((name == "cancel_download" || name == "retry_download") && arg.rfind("csp:", 0) == 0) { // the configs' jobs
+        const auto& act = name == "cancel_download" ? actions.configs_cancel : actions.configs_try_again;
+        if (act) act(arg.substr(4));
+        return;
+    }
+    if (name == "csp") { // Settings: Check, Update, Download, Try again
+        if (arg == "check" && actions.configs_check) actions.configs_check();
+        if (arg == "update" && actions.configs_update) actions.configs_update();
+        if (arg == "retry" && actions.configs_try_again) actions.configs_try_again("configs");
+        return;
+    }
+    if (name == "extras_all") {
+        if (actions.configs_all_extras) actions.configs_all_extras();
+        return;
+    }
+    if (name == "hint_open") { // the downloads it waits for
+        if (dl_on) dl_open = true, dirty();
+        return;
+    }
+    if (name == "hint_skip") { // Drive without what is optional
+        skipped = session.car + "|" + session.track, describe();
+        return;
+    }
+    if (name == "hint_retry") {
+        for (const std::string& key : hint_failed) {
+            if (key.rfind("csp:", 0) == 0) {
+                if (actions.configs_try_again) actions.configs_try_again(key.substr(4));
+            } else if (actions.try_download_again) {
+                const Kind kind = key.rfind("cars/", 0) == 0 ? Kind::Car : key.rfind("tracks/", 0) == 0 ? Kind::Track : Kind::BaseFiles;
+                actions.try_download_again(kind, key.substr(key.find('/') + 1));
+            }
+        }
         return;
     }
     if (name == "cancel_download" || name == "retry_download") { // by key: cars/<id>, tracks/<id>, base/
@@ -653,6 +712,69 @@ void LauncherView::State::describe() {
     // Drive: grayed until the game's files (from Steam once signed in; else Finish on your PC) and the chosen car and
     // track are here. Pressing a card downloads it; the card and the station say how far it is.
     drive_mode = !base_files ? (signed_in() ? "wait" : "finish") : !the_car || !the_track || !car_here || !track_here ? "wait" : "drive";
+    // The chosen track's extras asked for (its config may name none: then nothing comes).
+    if (csp_on && the_track && lower(the_track->id) != asked_track) {
+        asked_track = lower(the_track->id);
+        if (actions.configs_track) actions.configs_track(the_track->id);
+    }
+    // What Drive waits for, and its hint: the game's files, the car and the track (needed), CSP's first set and the
+    // track's extras (optional: Drive may go without them).
+    struct Wait {
+        std::string key, name;
+        std::uint64_t bytes = 0, done = 0;
+        bool needed = false, failed = false, queued = true;
+    };
+    std::vector<Wait> waits;
+    using DState = steam::Service::Download::State;
+    const auto steam_wait = [&](Kind kind, const std::string& id, const std::string& name) {
+        Wait w;
+        w.key = std::string(kind == Kind::Car ? "cars/" : kind == Kind::Track ? "tracks/" : "base/") + id, w.name = name, w.needed = true;
+        if (const steam::Service::Download* d = queued(kind, id)) w.bytes = d->bytes, w.done = d->done, w.failed = d->state == DState::Failed;
+        else w.queued = false;
+        waits.push_back(w);
+    };
+    if (!base_files && signed_in()) steam_wait(Kind::BaseFiles, "", "the game's files");
+    if (the_car && !car_here) steam_wait(Kind::Car, the_car->id, car_name);
+    if (the_track && !track_here) steam_wait(Kind::Track, the_track->id, track_name);
+    if (csp_on) {
+        using JState = configs::Service::Job::State;
+        const auto csp_wait = [&](const std::string& key, const std::string& name) {
+            for (const configs::Service::Job& j : csp.queue)
+                if (j.key == key) waits.push_back({"csp:" + key, name, j.bytes, j.done, false, j.state == JState::Failed, true});
+        };
+        if (csp.commit.empty()) csp_wait("configs", "CSP configs");
+        if (the_track) csp_wait("tracks/" + the_track->id, track_name + "'s extras");
+    }
+    const bool skip = skipped == session.car + "|" + session.track;
+    if (skip) std::erase_if(waits, [](const Wait& w) { return !w.needed; });
+    std::vector<Wait> going, failed;
+    for (const Wait& w : waits) (w.failed ? failed : going).push_back(w);
+    const bool needed_going = std::any_of(going.begin(), going.end(), [](const Wait& w) { return w.needed; });
+    const bool needed_failed = std::any_of(failed.begin(), failed.end(), [](const Wait& w) { return w.needed; });
+    if (drive_mode == "drive" && !going.empty()) drive_mode = "wait"; // (optional ones going)
+    hint_on = false, hint_bar = false, hint_skip = false, hint_caution = false, hint_retry = false;
+    hint_head.clear(), hint_names.clear(), hint_amount.clear(), hint_share = "0%", hint_failed.clear();
+    for (const Wait& w : failed) hint_failed.push_back(w.key);
+    if (drive_mode != "finish" && (!going.empty() || !failed.empty())) {
+        hint_on = true;
+        if (!going.empty() && !needed_failed) {
+            std::uint64_t bytes = 0, done = 0;
+            for (const Wait& w : going) bytes += w.bytes, done += w.done, hint_names = joined(hint_names, w.name, " \xC2\xB7 ");
+            const bool one = going.size() == 1;
+            hint_head = one ? (going[0].queued ? "Waiting for " + going[0].name : going[0].name + " isn't downloaded")
+                            : "Waiting for " + std::to_string(going.size()) + " downloads";
+            if (one) hint_names.clear();
+            hint_bar = bytes > 0, hint_share = percent(bytes > 0 ? double(done) / double(bytes) : 0);
+            hint_amount = bytes > 0 ? size_small(done) + " of " + size_small(bytes) : "";
+            hint_skip = !needed_going;
+        } else { // what failed: needed ones keep Drive off, optional ones leave it on
+            hint_caution = true, hint_retry = true;
+            hint_head = failed.size() == 1 ? failed[0].name + " didn't download" : std::to_string(failed.size()) + " downloads failed";
+            if (failed.size() > 1)
+                for (const Wait& w : failed) hint_names = joined(hint_names, w.name, " \xC2\xB7 ");
+        }
+        if (!hint_head.empty()) hint_head[0] = char(std::toupper(static_cast<unsigned char>(hint_head[0])));
+    }
     // The places the track has (all of them until they are read).
     starts.clear();
     const Choice all[] = {{"hotlap", "Hot lap start", "A run-up to the line", ""}, {"pits", "Pit box", "An out lap first", ""}, {"grid", "Grid", "Standing, first place", ""}};
@@ -1085,36 +1207,7 @@ void LauncherView::State::describe_steam() {
     // Reading the account's library: the header says so, with how far it is, until its cars and tracks are in.
     st_reading = !st.catalog && (st.account == Account::Connecting || st.account == Account::SignedIn);
     st_read_share = percent(st_reading ? st.reading : 0);
-    // The downloads.
-    dl_rows.clear();
-    int going = 0, failed = 0;
-    std::uint64_t bytes = 0, done = 0;
-    for (const steam::Service::Download& d : st.queue) {
-        DlRow r;
-        r.share = "0%";
-        r.key = std::string(d.kind == Kind::Car ? "cars/" : d.kind == Kind::Track ? "tracks/" : "base/") + d.id;
-        r.name = d.kind == Kind::BaseFiles ? "Game files" : d.id;
-        if (d.kind == Kind::Car)
-            if (const launcher::Car* c = library.car(d.id)) r.name = c->name;
-        if (d.kind == Kind::Track)
-            if (const launcher::Track* t = library.track(d.id)) r.name = t->name;
-        const double share = d.bytes > 0 ? double(d.done) / double(d.bytes) : 0;
-        if (d.state == State::Failed) r.state = "failed", r.line = "Could not download: " + d.why, ++failed;
-        else if (d.state == State::Going) r.state = "going", r.share = percent(share), r.line = percent(share) + " \xC2\xB7 " + size_of(d.done) + " of " + size_of(d.bytes);
-        else r.state = "waiting", r.line = "Waiting" + (d.bytes > 0 ? " \xC2\xB7 " + size_of(d.bytes) : "");
-        if (d.state != State::Failed) ++going, bytes += d.bytes, done += d.done;
-        dl_rows.push_back(std::move(r));
-    }
-    dl_on = !dl_rows.empty();
-    if (!dl_on) dl_open = false;
-    dl_label = going > 0 ? std::to_string(going) + " downloading" : failed > 0 ? count_of(failed, "download failed", "downloads failed") : "";
-    dl_share = percent(bytes > 0 ? double(done) / double(bytes) : 0);
-    dl_line.clear();
-    if (st.bytes_per_second > 0 && bytes > done) {
-        char speed[32];
-        std::snprintf(speed, sizeof speed, "%.1f MB/s", st.bytes_per_second / 1e6);
-        dl_line = std::string(speed) + " \xC2\xB7 " + transfer::time_left(double(bytes - done) / st.bytes_per_second);
-    }
+    describe_downloads();
     // The settings: what is downloaded, and the room left.
     std::uint64_t downloaded = 0;
     std::map<std::string, std::uint64_t> sizes;
@@ -1130,6 +1223,100 @@ void LauncherView::State::describe_steam() {
     base_going = base != nullptr && base->state != State::Failed;
     base_share = percent(base && base->bytes > 0 ? double(base->done) / double(base->bytes) : 0);
     base_line = base ? size_of(base->done) + " of " + size_of(base->bytes) : "";
+}
+
+void LauncherView::State::describe_downloads() {
+    using State = steam::Service::Download::State;
+    using Kind = steam::Service::Kind;
+    const steam::Service::Snapshot& st = steam;
+    dl_rows.clear();
+    int going = 0, failed = 0;
+    std::uint64_t bytes = 0, done = 0;
+    for (const steam::Service::Download& d : steam_on ? st.queue : std::vector<steam::Service::Download>{}) {
+        DlRow r;
+        r.share = "0%", r.from = "STEAM";
+        r.key = std::string(d.kind == Kind::Car ? "cars/" : d.kind == Kind::Track ? "tracks/" : "base/") + d.id;
+        r.name = d.kind == Kind::BaseFiles ? "Game files" : d.id;
+        if (d.kind == Kind::Car)
+            if (const launcher::Car* c = library.car(d.id)) r.name = c->name;
+        if (d.kind == Kind::Track)
+            if (const launcher::Track* t = library.track(d.id)) r.name = t->name;
+        const double share = d.bytes > 0 ? double(d.done) / double(d.bytes) : 0;
+        if (d.state == State::Failed) r.state = "failed", r.line = "Could not download: " + d.why, ++failed;
+        else if (d.state == State::Going) r.state = "going", r.share = percent(share), r.line = percent(share) + " \xC2\xB7 " + size_of(d.done) + " of " + size_of(d.bytes);
+        else r.state = "waiting", r.line = "Waiting" + (d.bytes > 0 ? " \xC2\xB7 " + size_of(d.bytes) : "");
+        if (d.state != State::Failed) ++going, bytes += d.bytes, done += d.done;
+        dl_rows.push_back(std::move(r));
+    }
+    const std::uint64_t steam_bytes = bytes, steam_done = done; // (Steam's speed is for its own)
+    using JState = configs::Service::Job::State;
+    for (const configs::Service::Job& j : csp_on ? csp.queue : std::vector<configs::Service::Job>{}) {
+        DlRow r;
+        r.share = "0%", r.from = "CSP", r.key = "csp:" + j.key;
+        if (j.key == "configs") r.name = csp.commit.empty() ? "CSP configs \xC2\xB7 every track and car" : "CSP configs \xC2\xB7 update";
+        else if (j.key == "extras") r.name = "Every track's CSP extras";
+        else {
+            const std::string id = j.key.substr(j.key.find('/') + 1);
+            const launcher::Track* t = library.track(id);
+            r.name = (t ? t->name : id) + " \xC2\xB7 CSP extras";
+        }
+        const double share = j.bytes > 0 ? double(j.done) / double(j.bytes) : 0;
+        const std::string files = j.files > 1 ? std::to_string(j.files_done) + " of " + std::to_string(j.files) + " files \xC2\xB7 " : "";
+        if (j.state == JState::Failed) r.state = "failed", r.line = "Could not download: " + j.why, ++failed;
+        else if (j.state == JState::Going) r.state = "going", r.share = percent(share), r.line = files + size_small(j.done) + " of " + size_small(j.bytes);
+        else r.state = "waiting", r.line = "Waiting" + (j.bytes > 0 ? " \xC2\xB7 " + size_small(j.bytes) : "");
+        if (j.state != JState::Failed) ++going, bytes += j.bytes, done += j.done;
+        dl_rows.push_back(std::move(r));
+    }
+    dl_on = !dl_rows.empty();
+    if (!dl_on) dl_open = false;
+    dl_label = going > 0 ? std::to_string(going) + " downloading" : failed > 0 ? count_of(failed, "download failed", "downloads failed") : "";
+    dl_share = percent(bytes > 0 ? double(done) / double(bytes) : 0);
+    dl_line.clear();
+    if (steam_on && st.bytes_per_second > 0 && steam_bytes > steam_done) {
+        char speed[32];
+        std::snprintf(speed, sizeof speed, "%.1f MB/s", st.bytes_per_second / 1e6);
+        dl_line = std::string(speed) + " \xC2\xB7 " + transfer::time_left(double(steam_bytes - steam_done) / st.bytes_per_second);
+    }
+}
+
+void LauncherView::State::describe_configs() {
+    using Set = configs::Service::Set;
+    using JState = configs::Service::Job::State;
+    const configs::Service::Job* job = nullptr;
+    for (const configs::Service::Job& j : csp.queue)
+        if (j.key == "configs") job = &j;
+    const std::string counts = csp.tracks > 0 ? std::to_string(csp.tracks) + " tracks and " + std::to_string(csp.cars) + " cars" : "";
+    csp_tone.clear(), csp_act.clear(), csp_do.clear();
+    if (job && job->state != JState::Failed) {
+        csp_head = csp.commit.empty() ? "Downloading" : "Updating";
+        csp_sub = std::to_string(job->files_done) + " of " + std::to_string(job->files) + " files \xC2\xB7 " + size_small(job->done) + " of " + size_small(job->bytes);
+    } else if (job) {
+        csp_head = csp.commit.empty() ? "Not downloaded" : "Couldn't update";
+        csp_sub = "Could not download: " + job->why, csp_tone = "caution", csp_act = "Try again", csp_do = "retry";
+    } else if (csp.set == Set::Checking) {
+        csp_head = "Checking for updates", csp_sub = counts.empty() ? "" : counts;
+    } else if (csp.set == Set::Offline) {
+        csp_head = "Can't reach GitHub", csp_tone = "caution", csp_act = "Try again", csp_do = "check";
+        csp_sub = csp.commit.empty() ? "Lights by night need them once" : "Using the set you have \xC2\xB7 " + counts;
+    } else if (csp.set == Set::Missing) {
+        csp_head = "Not downloaded", csp_act = "Download", csp_do = "update";
+        csp_sub = "Night lights for tracks and cars" + (csp.update_bytes > 0 ? " \xC2\xB7 " + size_small(csp.update_bytes) : std::string());
+    } else if (csp.set == Set::Updates) {
+        csp_head = count_of(csp.update_files, "update", "updates") + " \xC2\xB7 " + size_small(csp.update_bytes), csp_act = "Update", csp_do = "update";
+        // Theirs first: the tracks and cars in the library that change.
+        int mine_t = 0, mine_c = 0;
+        for (const std::string& t : csp.update_tracks) mine_t += installed.track(t) != nullptr;
+        for (const std::string& c : csp.update_cars) mine_c += installed.car(c) != nullptr;
+        csp_sub = mine_t + mine_c > 0 ? "Changes to " + count_of(mine_t, "of your tracks", "of your tracks") + " and " + count_of(mine_c, "of your cars", "of your cars")
+                                      : "Changes to " + count_of(int(csp.update_tracks.size()), "track", "tracks") + " and " + count_of(int(csp.update_cars.size()), "car", "cars");
+    } else {
+        csp_head = "Up to date", csp_sub = counts + " \xC2\xB7 checked at launch", csp_act = "Check", csp_do = "check";
+    }
+    extras_line = csp.extras_bytes > 0 ? size_small(csp.extras_bytes) + " of track extras" : "None yet";
+    extras_act = csp.extras_left_bytes > 0 && !csp.commit.empty() ? "Get all \xC2\xB7 " + size_small(csp.extras_left_bytes) : "";
+    for (const configs::Service::Job& j : csp.queue)
+        if (j.key == "extras" && j.state != JState::Failed) extras_act.clear(), extras_line = "Getting all \xC2\xB7 " + size_small(j.done) + " of " + size_small(j.bytes);
 }
 
 LauncherView::LauncherView() : s_(std::make_unique<State>()) {}
@@ -1182,6 +1369,12 @@ void LauncherView::set_steam(const steam::Service::Snapshot& steam, const launch
     if (first && s.screen == Screen::SignIn && (steam.account == Account::SignedOut || steam.account == Account::Expired) && s.actions.sign_in) s.actions.sign_in();
     else if (s.screen == Screen::SignIn && account) s.set_screen(s.first_screen());
     else if ((s.screen == Screen::Empty || s.screen == Screen::GameFiles) && ((s.signed_in() && !s.library.empty()) || s.st_reading)) s.set_screen(Screen::Car);
+}
+
+void LauncherView::set_configs(const configs::Service::Snapshot& configs) {
+    State& s = *s_;
+    s.csp_on = true, s.csp = configs;
+    s.describe_downloads(), s.describe_configs(), s.describe();
 }
 
 void LauncherView::set_sign_in_code(const std::string& picture) { s_->st_code = picture, s_->dirty(); }
