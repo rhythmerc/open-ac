@@ -733,7 +733,8 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             }
             traffic::Params tp;
             tp.max_cars = opt.traffic.cars, tp.spacing = traffic::density_spacing(opt.traffic.density);
-            const unsigned seed = unsigned(std::chrono::system_clock::now().time_since_epoch() / std::chrono::milliseconds(1));
+            const unsigned seed = opt.traffic.seed ? opt.traffic.seed
+                                                   : unsigned(std::chrono::system_clock::now().time_since_epoch() / std::chrono::milliseconds(1));
             d->traffic_ = std::make_unique<traffic::Traffic>(*d->traffic_lanes_, tp, seed);
             // Each kind in a few of its skins, a new few each drive (drawn at random from them all).
             const int skins_each = OtherCarsOptions::kLight ? 2 : 3;
@@ -1078,6 +1079,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         for (int i = 0; i < opt.traffic.cars; ++i) d->traffic_cars_->place(size_t(i), *d->road(), d->start_pos_, d->start_fwd_);
         d->traffic_slot_.assign(d->traffic_cars_->size(), 0), d->traffic_turn_.assign(d->traffic_cars_->size(), 0);
         d->traffic_bodies_.resize(d->traffic_cars_->size()), d->traffic_touched_.assign(d->traffic_cars_->size(), -1000);
+        d->traffic_loose_at_.assign(d->traffic_cars_->size(), 0);
         d->texture_bytes_ += d->traffic_cars_->texture_bytes();
     } else {
         d->traffic_.reset();
@@ -1446,7 +1448,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         if (race_ && held()) c.brake = 1; // (the engine may be revved)
         sim_->step(c);
         ++physics_steps_;
-        if (traffic_) touch_traffic(seconds - sim_time_ + sim::CarSim::kStep);
+        if (traffic_) step_loose_traffic(), touch_traffic(seconds - sim_time_ + sim::CarSim::kStep);
         if (field_) field_->beside();
         sim_time_ -= sim::CarSim::kStep;
         if (timer_) {
@@ -1480,6 +1482,12 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         traffic::Focus f;
         f.position = {float(s.position.x), float(s.position.y), float(s.position.z)};
         f.velocity = {float(s.velocity.x), float(s.velocity.y), float(s.velocity.z)};
+        for (size_t i = 0; i < traffic_slot_.size(); ++i) // the wrecks: gone round, queued behind
+            if (traffic_slot_[i] == kLoose && traffic_bodies_[i]) {
+                const sim::CarState& w = traffic_bodies_[i]->state();
+                f.others.push_back({{float(w.position.x), float(w.position.y), float(w.position.z)},
+                                    {float(w.velocity.x), float(w.velocity.y), float(w.velocity.z)}});
+            }
         traffic_->step(seconds, &f);
         place_traffic(seconds);
     }
@@ -1553,9 +1561,15 @@ void Drive::hear_traffic(const sound::Listener& listener, double dt) {
     const auto& cars = traffic_->cars();
     std::unordered_map<uint32_t, size_t> car_of;
     for (size_t k = 0; k < cars.size(); ++k) car_of[cars[k].id] = k;
+    auto v3 = [](const sim::V3& p) { return gr::Vec3{float(p.x), float(p.y), float(p.z)}; };
     std::vector<std::pair<float, size_t>> near;
     for (size_t i = 0; i < traffic_sounds_.size() && i < traffic_slot_.size(); ++i) {
-        if (!traffic_sounds_[i] || !traffic_slot_[i] || !car_of.count(traffic_slot_[i])) continue;
+        if (!traffic_sounds_[i] || !traffic_slot_[i]) continue;
+        if (traffic_slot_[i] == kLoose) {
+            if (const float d = gr::length(v3(traffic_bodies_[i]->state().position) - listener.position); d < kReach) near.push_back({d, i});
+            continue;
+        }
+        if (!car_of.count(traffic_slot_[i])) continue;
         const auto& p = cars[car_of[traffic_slot_[i]]].position;
         if (const float d = gr::length(gr::Vec3{p[0], p[1], p[2]} - listener.position); d < kReach) near.push_back({d, i});
     }
@@ -1567,6 +1581,14 @@ void Drive::hear_traffic(const sound::Listener& listener, double dt) {
         if (!traffic_sounds_[i]) continue;
         if (!heard[i]) {
             if (traffic_heard_[i]) traffic_sounds_[i]->silence(), traffic_heard_[i] = 0;
+            continue;
+        }
+        if (traffic_slot_[i] == kLoose) { // a wreck, by its physics
+            const sim::CarSim& car = *traffic_bodies_[i];
+            const gr::Mat4 at = gr::Mat4::from(car.model_matrix());
+            const double brake = double(physics_steps_ - traffic_loose_at_[i]) * sim::CarSim::kStep > 0.6 ? 0.8 : 0.0;
+            sound::CarSoundState o = sound_state(car, 0, brake, gr::normalize(at.transform_point({0, 0, 1}) - at.transform_point({0, 0, 0})), nullptr);
+            traffic_sounds_[i]->update(o, listener, dt), traffic_heard_[i] = 1;
             continue;
         }
         const traffic::Car& c = cars[car_of[traffic_slot_[i]]];
@@ -1608,11 +1630,18 @@ void Drive::place_traffic(double seconds) {
     std::unordered_map<uint32_t, size_t> car_of;
     for (size_t k = 0; k < cars.size(); ++k) car_of[cars[k].id] = k;
     std::vector<char> drawn(cars.size(), 0);
-    for (uint32_t& id : traffic_slot_)
+    for (size_t i = 0; i < traffic_slot_.size(); ++i) {
+        uint32_t& id = traffic_slot_[i];
+        if (id == kLoose) { // a wreck: cleared 300 m behind the player
+            const sim::V3 d = traffic_bodies_[i]->state().position - sim_->state().position;
+            if (d.x * d.x + d.z * d.z > 300.0 * 300.0) id = 0;
+            continue;
+        }
         if (id) {
             if (const auto it = car_of.find(id); it != car_of.end()) drawn[it->second] = 1;
             else id = 0;
         }
+    }
     size_t free = 0;
     for (size_t k = 0; k < cars.size(); ++k) {
         if (drawn[k]) continue;
@@ -1625,6 +1654,10 @@ void Drive::place_traffic(double seconds) {
     for (size_t i = 0; i < traffic_slot_.size(); ++i) {
         if (!traffic_slot_[i]) {
             traffic_cars_->hide(i, items_);
+            continue;
+        }
+        if (traffic_slot_[i] == kLoose) {
+            traffic_cars_->move(i, *traffic_bodies_[i], true, lights_on_, ground, items_);
             continue;
         }
         const traffic::Car& c = cars[car_of[traffic_slot_[i]]];
@@ -1666,43 +1699,104 @@ void Drive::place_traffic(double seconds) {
     }
 }
 
+void Drive::step_loose_traffic() {
+    for (size_t i = 0; i < traffic_slot_.size(); ++i) {
+        if (traffic_slot_[i] != kLoose || !traffic_bodies_[i]) continue;
+        // Its driver, shaken: off the throttle at once, on the brakes after a moment.
+        sim::Controls c;
+        c.brake = double(physics_steps_ - traffic_loose_at_[i]) * sim::CarSim::kStep > 0.6 ? 0.8 : 0.0;
+        traffic_bodies_[i]->step(c);
+    }
+}
+
 void Drive::touch_traffic(double since) {
     if (!traffic_cars_ || !road()) return;
     const auto& cars = traffic_->cars();
-    const sim::CarState& me = sim_->state();
-    sim::Footprint mine;
-    bool have_mine = false;
+    // What moves by its own physics: the player's car and the loose ones (npos: the player's).
+    constexpr size_t kPlayer = ~size_t(0);
+    struct Body {
+        sim::CarSim* sim;
+        size_t slot;
+        bool loose;
+        uint32_t id = 0; // a traffic car's
+        sim::V3 forward;
+        float speed = 0;
+    };
+    std::vector<Body> bodies{{sim_.get(), kPlayer, true}};
+    for (size_t i = 0; i < traffic_slot_.size(); ++i)
+        if (traffic_slot_[i] == kLoose && traffic_bodies_[i]) bodies.push_back({traffic_bodies_[i].get(), i, true});
+    const size_t moving = bodies.size();
+    // The traffic's cars near any of those: each a body of its kind's physics stood where the traffic has it.
     for (size_t i = 0; i < traffic_slot_.size(); ++i) {
-        if (!traffic_slot_[i]) continue;
+        if (!traffic_slot_[i] || traffic_slot_[i] == kLoose) continue;
         const auto it = std::find_if(cars.begin(), cars.end(), [&](const traffic::Car& c) { return c.id == traffic_slot_[i]; });
         if (it == cars.end()) continue;
         const traffic::Car& c = *it;
         // Where it is now: on along its way since the traffic's step.
         const sim::V3 fwd{c.forward[0], c.forward[1], c.forward[2]};
         const sim::V3 at = sim::V3{c.position[0], c.position[1], c.position[2]} + fwd * (double(c.speed) * since);
-        const sim::V3 d = at - me.position;
-        if (d.x * d.x + d.z * d.z > 12.0 * 12.0 || std::fabs(d.y) > 4) continue;
+        bool near = false;
+        for (size_t k = 0; k < moving && !near; ++k) {
+            const sim::V3 d = at - bodies[k].sim->state().position;
+            near = d.x * d.x + d.z * d.z < 12.0 * 12.0 && std::fabs(d.y) < 4;
+        }
+        if (!near) continue;
         const auto spec = traffic_cars_->spec(i);
         if (!spec) continue;
         if (!traffic_bodies_[i]) traffic_bodies_[i] = std::make_unique<sim::CarSim>(*spec, *road());
         sim::CarSim& body = *traffic_bodies_[i];
         body.place(at - sim::V3{0, 0.5, 0}, fwd);
         body.set_motion(fwd * double(c.speed), {});
-        if (!have_mine) sim::footprint(*sim_, mine), have_mine = true;
-        sim::Footprint theirs;
-        sim::footprint(body, theirs);
-        const sim::Touch t = sim::touch(mine, theirs, (me.position.y + body.state().position.y) / 2);
-        if (t.count == 0) continue;
-        std::vector<sim::Contact> contacts{{sim_.get(), &body, t}};
-        sim::solve(contacts);
-        const sim::Contact& k = contacts[0];
-        const bool hit = physics_steps_ - traffic_touched_[i] >= 50 && k.approach > 0;
-        traffic_touched_[i] = physics_steps_;
-        sim_->touched(k.touch.points[0], k.touch.normal, k.approach, k.slide, hit);
-        const float after = float(sim::dot(body.state().velocity, fwd));
-        if (hit && k.approach >= 1.0)
-            SDL_Log("traffic: hit at %.0f km/h, the traffic car %.0f -> %.0f km/h", k.approach * 3.6, c.speed * 3.6, after * 3.6);
-        traffic_->bump(c.id, after, hit && k.approach >= 1.0);
+        bodies.push_back({&body, i, false, c.id, fwd, c.speed});
+    }
+    if (bodies.size() < 2) return;
+    std::vector<sim::Footprint> prints(bodies.size());
+    for (size_t k = 0; k < bodies.size(); ++k) sim::footprint(*bodies[k].sim, prints[k]);
+    // Each pair with one of them moving by its physics (the traffic's own keep apart by the traffic).
+    std::vector<sim::Contact> contacts;
+    std::vector<std::pair<size_t, size_t>> who;
+    for (size_t x = 0; x < moving; ++x)
+        for (size_t y = x + 1; y < bodies.size(); ++y) {
+            const sim::V3 d = bodies[y].sim->state().position - bodies[x].sim->state().position;
+            if (d.x * d.x + d.z * d.z > 9.0 * 9.0) continue;
+            const sim::Touch t = sim::touch(prints[x], prints[y], (bodies[x].sim->state().position.y + bodies[y].sim->state().position.y) / 2);
+            if (t.count > 0) contacts.push_back({bodies[x].sim, bodies[y].sim, t}), who.push_back({x, y});
+        }
+    if (contacts.empty()) return;
+    sim::solve(contacts);
+    std::vector<size_t> released;
+    for (size_t n = 0; n < contacts.size(); ++n) {
+        const sim::Contact& k = contacts[n];
+        // A hit: a touch after half a second without one, of either car's slot.
+        bool hit = k.approach > 0;
+        for (const size_t b : {who[n].first, who[n].second})
+            if (const size_t slot = bodies[b].slot; slot != kPlayer) {
+                hit = hit && physics_steps_ - traffic_touched_[slot] >= 50;
+                traffic_touched_[slot] = physics_steps_;
+            }
+        for (const size_t b : {who[n].first, who[n].second}) {
+            const Body& body = bodies[b];
+            if (body.loose) {
+                body.sim->touched(k.touch.points[0], k.touch.normal, k.approach, k.slide, hit);
+                continue;
+            }
+            // A traffic car hit at 1 m/s or more is the traffic's no more: from here on its own physics has it (a wreck
+            // the traffic goes round), from where the touch leaves it. A lighter touch gives its speed along its way back.
+            const float after = float(sim::dot(body.sim->state().velocity, body.forward));
+            if (hit && k.approach >= 1.0) {
+                SDL_Log("traffic: hit at %.0f km/h, the traffic car (%.0f km/h) loose", k.approach * 3.6, body.speed * 3.6);
+                body.sim->touched(k.touch.points[0], k.touch.normal, k.approach, k.slide, hit);
+                released.push_back(b);
+            } else {
+                traffic_->bump(body.id, after, false);
+            }
+        }
+    }
+    for (const size_t b : released) {
+        const Body& body = bodies[b];
+        if (traffic_slot_[body.slot] == kLoose) continue;
+        traffic_->remove(body.id);
+        traffic_slot_[body.slot] = kLoose, traffic_loose_at_[body.slot] = physics_steps_;
     }
 }
 

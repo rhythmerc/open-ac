@@ -37,6 +37,7 @@ struct TrafficOptions {
     std::string lanes;     // the lanes' file; empty: the layout's ai/fast_lane.aip
     std::vector<std::string> kinds; // drawn as these cars (folders, or names in the content's cars); none: the defaults
     std::string density = "normal"; // traffic::density_spacing
+    unsigned seed = 0;              // the same traffic again; 0: new each drive
 };
 
 struct OtherCarsOptions {

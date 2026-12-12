@@ -34,6 +34,7 @@
 //                                                        is streamed without asking)
 //   --models                                             (a drive) the track's models even when it has a pack
 //   --traffic-density light|normal|heavy                 (a drive) a traffic car to each 240, 120 or 60 m of lane
+//   --traffic-seed <n>                                   (a drive) the same traffic again (its drivers, skins, choices)
 //   --free-roam                                          (a drive) no clock: the HUD's free roam, no best lap kept
 //   --traffic [<cars>] [--traffic-lanes <fast_lane.aip>] [--traffic-cars <name>,<name>...]
 //                                                        (a drive) traffic on the layout's lanes, at most so many (40)
@@ -597,6 +598,7 @@ int main(int argc, char** argv) {
         else if (a == "--traffic-lanes" && i + 1 < argc) scene.traffic.lanes = argv[++i];
         else if (a == "--free-roam") scene.free_roam = true;
         else if (a == "--traffic-density" && i + 1 < argc) scene.traffic.density = argv[++i];
+        else if (a == "--traffic-seed" && i + 1 < argc) scene.traffic.seed = unsigned(std::strtoul(argv[++i], nullptr, 10));
         else if (a == "--traffic-cars" && i + 1 < argc)
             for (std::string list = argv[++i]; !list.empty();) {
                 const size_t comma = list.find(',');

@@ -263,6 +263,11 @@ private:
     // are, the body's speed after it given back to the traffic (traffic_->bump()).
     std::vector<std::unique_ptr<sim::CarSim>> traffic_bodies_;
     std::vector<long> traffic_touched_; // each slot's last touching physics step (a touch again after a while is a hit)
+    // A slot whose car was hit loose (kLoose in traffic_slot_): out of the traffic, its body moved by its own physics from
+    // then (the physics step it was let go at), a wreck the traffic goes round, cleared 300 m from the player.
+    static constexpr uint32_t kLoose = ~uint32_t(0);
+    std::vector<long> traffic_loose_at_;
+    void step_loose_traffic();
     long physics_steps_ = 0;
     void touch_traffic(double since);
     std::unique_ptr<sim::TrackCollision> ground_;

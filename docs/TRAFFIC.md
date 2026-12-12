@@ -130,13 +130,24 @@ drivers 64, everyday 78, brisk 90, fast 126. 0.09 ms a step for the 60 on a PC (
 
 ## Hitting them
 
-Each physics step, each traffic car within 12 m of the player is a body of its kind's own physics (its hull, mass and
-inertia), stood where the traffic has it (on along its way since the traffic's last step) and moving at its speed; the
-player's car and it touch and are parted as two race cars are (src/openac/sim/contact.h). The body's speed along its way
-after that is the traffic car's: pushed from behind it goes faster; it never goes backwards (a car pushed back stops
-there). A hit at 1 m/s or more (a touch after half a second without one): it stops, hazards on, 1 to 3 s (AssettoServer's
-defaults), then drives on; across its way it doesn't move (it is held to its lane), so the player's car is the one that
-gives. Logged: "traffic: hit at N km/h".
+Each physics step, each traffic car within 12 m of the player's car or of a loose one (below) is a body of its kind's
+own physics (its hull, mass and inertia), stood where the traffic has it (on along its way since the traffic's last
+step) and moving at its speed; it and the cars moved by their physics touch and are parted as two race cars are
+(src/openac/sim/contact.h), all of a step's touches solved together.
 
-✔ On the desktop at Shibaura, driving the wrong way into a car that had stopped for the player: a hit at 43 km/h, the
-player's car stopped against it, nose to nose.
+- **A touch** (under 1 m/s, or within half a second of the last): the body's speed along its way after it is the
+  traffic car's. Pushed from behind it goes faster; it never goes backwards (a car pushed back stops there).
+- **A hit** (1 m/s or more, after half a second without a touch): the car is the traffic's no more. Its body goes on by
+  its own physics from where the touch left it: spun, pushed off its lane, into the walls. Its driver is off the
+  throttle at once and on the brakes (80%) from 0.6 s on. A loose car is a wreck the traffic goes round and queues behind
+  (`traffic::Focus::others`), it touches the player's car, the other wrecks and the traffic as the player's does (a
+  wreck that hits a traffic car lets that one loose too), it is heard by its physics as a race's car is, its brake lamps
+  lit, and it is cleared once 300 m from the player. Logged: "traffic: hit at N km/h, the traffic car (M km/h) loose".
+
+`--traffic-seed <n>`: the same traffic again (its drivers, skins and choices), to repeat a crash.
+
+✔ On the desktop at Shibaura (`--place 2416.5,-2.1,-7839.2,-16 --traffic-seed 1 --traffic-density heavy`, the wrong
+way at full throttle): a head-on at 92 km/h, the AE86 knocked across its lane, at rest 2 s later; of seeds 1 to 8, five
+crashed (62 to 92 km/h, and a second car at 13 to 15 km/h in two), every wreck at rest on the road. Once, without a seed
+and near the spot where SRP's collision lets cars through (2444, -1.2, -7857), the player's car and the wreck fell
+through the road together after an 87 km/h hit: open.
