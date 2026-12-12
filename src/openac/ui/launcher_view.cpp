@@ -194,7 +194,7 @@ struct LauncherView::State {
     // What the lists were last made for.
     std::array<Rml::String, 4> cars_for;
     std::array<Rml::String, 3> tracks_for;
-    Rml::String have = "all"; // with Steam's catalog: "all", "here" (downloaded) or "get" (not downloaded)
+    Rml::String have = "all"; // with Steam's catalog: "all", or "here" (downloaded only)
     Rml::String folder_for = "\n", content;
 
     // Steam (set_steam). `installed`: the library as read; `library` is it with the catalog's cars and tracks added.
@@ -387,7 +387,7 @@ bool LauncherView::State::bind() {
     for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "pick_weather", "pick_start", "pick_kind", "drive",
                              "cancel", "choose_folder", "use_folder", "look_again", "hs_pick", "hs_tab", "hs_which", "hs_send", "send_base",
                              "try_again", "back", "pick_mode", "pick_fill", "less", "more", "press_place", "pick_opponent", "to_grid",
-                             "sign_in", "skip_steam", "sign_out", "downloads", "cancel_download", "retry_download", "sign_in_back"})
+                             "sign_in", "skip_steam", "sign_out", "downloads", "cancel_download", "retry_download", "sign_in_back", "downloaded_only"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });
@@ -415,6 +415,10 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         skip_steam = false;
         if (actions.sign_in) actions.sign_in();
         if (screen != Screen::SignIn) set_screen(Screen::SignIn);
+        return;
+    }
+    if (name == "downloaded_only") {
+        have = have == "here" ? "all" : "here", dirty();
         return;
     }
     if (name == "sign_in_back") { // the code given up, back to Settings
@@ -676,7 +680,7 @@ void LauncherView::State::list_cars() {
     for (const launcher::Car& c : library.cars) {
         if (kind != "all" && c.kind != kind) continue;
         if (brand != "all" && c.brand != brand) continue;
-        if ((have == "here" && !c.here) || (have == "get" && c.here)) continue;
+        if (have == "here" && !c.here) continue;
         if (!matches(c.name + " " + c.brand, car_query)) continue;
         const auto [state, share] = state_of(steam::Service::Kind::Car, c.id, c.here);
         std::string meta = joined(c.kind, c.bhp > 0 ? std::to_string(c.bhp) + " bhp" : "", " \xC2\xB7 ");
@@ -694,7 +698,7 @@ void LauncherView::State::list_tracks() {
     tracks.clear();
     for (const launcher::Track& t : library.tracks) {
         if (country != "all" && t.country != country) continue;
-        if ((have == "here" && !t.here) || (have == "get" && t.here)) continue;
+        if (have == "here" && !t.here) continue;
         std::string words = t.name + " " + t.country + " " + t.id;
         for (const launcher::Layout& l : t.layouts) words += " " + l.name;
         if (!matches(words, track_query)) continue;

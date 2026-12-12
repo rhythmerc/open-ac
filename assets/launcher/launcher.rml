@@ -71,7 +71,7 @@
 			<input class="search" type="text" data-value="car_query" data-attr-placeholder="car_hint"/>
 			<div class="choice kinds" data-if="kinds.size > 1"><button class="word" data-for="k : kinds" data-class-on="k.id == kind" data-event-click="pick_kind(k.id)"><p class="keep">{{k.name}}</p><p class="show">{{k.name}}</p></button></div>
 			<select data-if="brands.size > 2" data-value="brand"><option data-for="b : brands" data-attr-value="b.id">{{b.name}}</option></select>
-			<select class="have" data-if="steam_on &amp;&amp; catalog_on" data-value="have"><option value="all">All</option><option value="here">Downloaded</option><option value="get">Not downloaded</option></select>
+			<button class="tick-box" data-if="steam_on &amp;&amp; catalog_on" data-class-on="have == 'here'" data-event-click="downloaded_only"><div class="box"><div class="check"/></div><p>Downloaded only</p></button>
 		</div>
 		<div class="list" id="cars">
 			<div class="cell" data-for="c : cars"><button class="card" data-class-on="c.id == car_id" data-class-missing="c.state != ''" data-class-failed="c.state == 'failed'" data-event-click="pick_car(c.id)">
@@ -119,7 +119,7 @@
 		<div class="filters">
 			<input class="search" type="text" data-value="track_query" data-attr-placeholder="track_hint"/>
 			<select data-if="countries.size > 2" data-value="country"><option data-for="c : countries" data-attr-value="c.id">{{c.name}}</option></select>
-			<select class="have" data-if="steam_on &amp;&amp; catalog_on" data-value="have"><option value="all">All</option><option value="here">Downloaded</option><option value="get">Not downloaded</option></select>
+			<button class="tick-box" data-if="steam_on &amp;&amp; catalog_on" data-class-on="have == 'here'" data-event-click="downloaded_only"><div class="box"><div class="check"/></div><p>Downloaded only</p></button>
 		</div>
 		<div class="list" id="tracks">
 			<div class="cell" data-for="k : tracks"><button class="card" data-class-on="k.id == track_id" data-class-missing="k.state != ''" data-class-failed="k.state == 'failed'" data-event-click="pick_track(k.id)">

@@ -309,6 +309,13 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .filters.two-rows { flex-wrap: wrap; row-gap: 10dp; }
 .filters.two-rows .search { flex: 1 1 100%; }
 .filters.two-rows .kinds { margin-right: auto; }
+/* Downloaded only (with Steam's catalog): a box ticked when on. */
+.tick-box { display: flex; flex: 0 0 auto; align-items: center; gap: 10dp; height: 44dp; padding: 0 6dp; font-size: 15dp; font-weight: 500; white-space: nowrap; }
+.tick-box .box { position: relative; flex: 0 0 auto; box-sizing: border-box; width: 22dp; height: 22dp; border: 1.5dp var(--oa-text-2); border-radius: 6dp; }
+.tick-box .check { display: none; left: 6dp; top: 2dp; }
+.tick-box.on .box { border-width: 0; background-color: var(--oa-accent); }
+.tick-box.on .check { display: block; left: 7.5dp; top: 3.5dp; }
+.tick-box:hover .box { border-color: var(--oa-text); }
 .status { font-size: 15dp; line-height: 1.4; color: var(--oa-text-body); }
 
 .signed { display: flex; align-items: center; gap: 10dp; font-size: 16dp; color: var(--oa-text-body); }
@@ -364,7 +371,7 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 	/* Three cards to a row: a line each for the meta, the track's outline on its stage alone. */
 	.card .glyph { display: none; }
 	.words .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	select.have { width: 170dp; }
+
 	.qr { width: 330dp; height: 330dp; }
 	#sign-in { gap: 36dp; }
 	#sign-in .big { font-size: 46dp; }

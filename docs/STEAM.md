@@ -116,7 +116,7 @@ The headset's launcher (docs/LAUNCHER.md) runs `steam::Service` (src/openac/stea
   manifests, then the catalog's files), and on the car's screen while nothing is downloaded yet. The catalog is kept
   (`steam/catalog/`, `steam/catalog.json`: each item's size, the DLC counted): each later start shows it at once and
   reads it again behind it. Signing out removes it, the manifests and the login; what was downloaded stays.
-- **The lists**: three cards to a row on the Quest; All, Downloaded or Not downloaded beside the other filters.
+- **The lists**: three cards to a row on the Quest; Downloaded only, a box to tick, beside the other filters.
 - **Nothing chosen**: a car and a track are chosen for the player only from what is downloaded. With none yet, the
   stage says "Choose a car" with how many the account owns and how many are on the headset, and the stations "Choose
   one".
