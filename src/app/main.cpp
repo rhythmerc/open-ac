@@ -44,7 +44,7 @@
 //                                                        at once, drawn as those cars (docs/TRAFFIC.md)
 //   open-ac --steam login | list | fetch <path> --out <folder> [--compare <install>] | logout
 //                                                        Assetto Corsa's files from Steam (steam_cli.h)
-//   open-ac --csp-configs check | update | track <id> [--folder <dir>]
+//   open-ac --csp-fetch check | update | track <id> [--folder <dir>]
 //                                                        Custom Shaders Patch's configs, fetched (configs_cli.h)
 //   open-ac <model.kn5 | car folder>                     the model, turning; drag to orbit, wheel to zoom
 //   open-ac <car folder> --unpack <out folder>           the car's data.acd unpacked into a folder
@@ -528,7 +528,7 @@ int main(int argc, char** argv) {
 #endif
     if (argc > 1 && std::string(argv[1]) == "--headset-files") return openac::app::headset_files(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--steam") return openac::app::steam_cli(argc, argv);
-    if (argc > 1 && std::string(argv[1]) == "--csp-configs") return openac::app::configs_cli(argc, argv);
+    if (argc > 1 && std::string(argv[1]) == "--csp-fetch") return openac::app::configs_cli(argc, argv);
     std::string path, shot, unpack_to, menu_shot_out, pause_shot_out, laps;
     std::string import_from, import_pack;
     float import_cell = 256;

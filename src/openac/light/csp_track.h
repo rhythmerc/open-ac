@@ -26,8 +26,11 @@ public:
         gt3r::render::Vec3 position, direction{0, -1, 0}, line{};
     };
 
-    // The track folder's extension/ext_config.ini; null without one. Its notes: what it holds that is not read.
-    static std::unique_ptr<CspTrack> read(const std::string& track_folder, std::vector<std::string>& notes);
+    // The track folder's extension/ext_config.ini; without one, the track's in a copy of CSP's configs project
+    // (`configs`: its folder, docs/CSP_CONFIGS.md; config/tracks/<track>.ini, the name without case); null without
+    // either. `from`: the file read. Its notes: what it holds that is not read.
+    static std::unique_ptr<CspTrack> read(const std::string& track_folder, const std::string& configs, std::vector<std::string>& notes,
+                                          std::string* from = nullptr);
     CspTrack(const std::string& text, const std::string& folder, std::vector<std::string>& notes);
 
     // Each mesh of `model` (ac::kn5_model's of `kn5`) that an adjustment names, by its material or its own name:

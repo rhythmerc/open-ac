@@ -3,15 +3,31 @@
 #include "base/file.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <unordered_map>
 
 namespace openac::light {
 
-std::unique_ptr<CspTrack> CspTrack::read(const std::string& track_folder, std::vector<std::string>& notes) {
-    const std::string folder = track_folder + "/extension";
-    const auto bytes = gt3r::read_host_file(folder + "/ext_config.ini");
+std::unique_ptr<CspTrack> CspTrack::read(const std::string& track_folder, const std::string& configs, std::vector<std::string>& notes,
+                                          std::string* from) {
+    // The track's own first: its author's (open-ac's choice: CSP's wiki does not say which wins, docs/CSP_CONFIGS.md).
+    std::string folder = track_folder + "/extension", file = folder + "/ext_config.ini";
+    auto bytes = gt3r::read_host_file(file);
+    if (!bytes && !configs.empty()) {
+        std::string id = track_folder;
+        while (!id.empty() && (id.back() == '/' || id.back() == '\\')) id.pop_back();
+        id = id.substr(id.find_last_of("/\\") + 1);
+        auto lower = [](std::string s) {
+            for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
+            return s;
+        };
+        folder = configs + "/config/tracks";
+        for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(folder))
+            if (!e.dir && lower(e.name) == lower(id) + ".ini") file = folder + "/" + e.name, bytes = gt3r::read_host_file(file);
+    }
     if (!bytes) return nullptr;
+    if (from) *from = file;
     return std::make_unique<CspTrack>(std::string(bytes->begin(), bytes->end()), folder, notes);
 }
 

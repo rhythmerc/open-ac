@@ -45,11 +45,22 @@ A track's extras are the values ending in `.kn5` in its config that name a file 
   A job that fails keeps what arrived and is tried again by the player.
 
 ```
-open-ac --csp-configs check              is the copy the newest? (the set fetched when there is none)
-open-ac --csp-configs update             brought to the newest
-open-ac --csp-configs track <id>         a track's extras
+open-ac --csp-fetch check              is the copy the newest? (the set fetched when there is none)
+open-ac --csp-fetch update             brought to the newest
+open-ac --csp-fetch track <id>         a track's extras
                       [--folder <dir>]   another copy than the player's
 ```
+
+## In a drive
+
+A track's CSP config (docs/formats/csp.md, under the "CSP configs" switch, docs/LIGHTING.md) is its own
+`extension/ext_config.ini` when it has one; without one, the project's `config/tracks/<track>.ini` in the player's copy
+(the name compared without case). The track's own first is open-ac's choice: CSP's wiki does not say which wins when
+both are there. The drive's log names the file read. Measured: Kunos' Brands Hatch has none of its own; with the
+project's, 12 material adjustments, 20 lights and 21 conditions, its stands and pits lit at night.
+
+Not yet: the models a config inserts (`[MODEL_REPLACEMENT_...] INSERT`, the track's extras); the lights that name
+meshes in them find none until they are.
 
 ## In the launcher
 

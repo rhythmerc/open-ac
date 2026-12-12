@@ -1,6 +1,7 @@
 // Custom Shaders Patch's track configs read as data (src/openac/formats/csp): INI, conditions, material adjustments.
 #include "test_framework.h"
 
+#include "base/file.h"
 #include "openac/formats/csp/conditions.h"
 #include "openac/formats/csp/csp_ini.h"
 #include "openac/formats/csp/material_adjustments.h"
@@ -11,6 +12,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 
 using namespace openac;
 
@@ -345,4 +347,27 @@ TEST(render_light_tiles_beam_reach) {
             }
     }
     CHECK(missed == 0);
+}
+
+TEST(csp_track_config_found) {
+    // The track's own config first; without one, the project's (its name without case); without either, none.
+    const std::filesystem::path root = gt3r::test::temp_dir("csp-track-found");
+    const std::string own = (root / "own").generic_string(), bare = (root / "Bare_Track").generic_string();
+    const std::string configs = (root / "csp-configs").generic_string();
+    std::filesystem::create_directories(root / "own" / "extension");
+    std::filesystem::create_directories(root / "Bare_Track");
+    std::filesystem::create_directories(root / "csp-configs" / "config" / "tracks");
+    auto put = [](const std::filesystem::path& p, std::string_view text) {
+        CHECK(gt3r::write_host_file(p.generic_string(), ByteSpan(reinterpret_cast<const u8*>(text.data()), text.size())));
+    };
+    put(root / "own" / "extension" / "ext_config.ini", "[CONDITION_0]\nNAME=MINE\nINPUT=SUN\n");
+    put(root / "csp-configs" / "config" / "tracks" / "own.ini", "[CONDITION_0]\nNAME=THEIRS\n[CONDITION_1]\nNAME=MORE\n");
+    put(root / "csp-configs" / "config" / "tracks" / "bare_track.ini", "[LIGHT_0]\nPOSITION=1,2,3\nCONDITION=NIGHT_SHARP\n");
+    std::vector<std::string> notes;
+    std::string from;
+    const auto a = light::CspTrack::read(own, configs, notes, &from);
+    CHECK(a && from == own + "/extension/ext_config.ini");
+    const auto b = light::CspTrack::read(bare, configs, notes, &from);
+    CHECK(b && b->lights().size() == 1 && from == configs + "/config/tracks/bare_track.ini");
+    CHECK(!light::CspTrack::read(bare, "", notes) && !light::CspTrack::read((root / "none").generic_string(), configs, notes));
 }

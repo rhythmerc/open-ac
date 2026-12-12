@@ -4,6 +4,7 @@
 #include "other_cars.h"
 #include "car_shadows.h"
 
+#include "openac/configs/service.h"
 #include "openac/sound/car_sound.h"
 
 #include "openac/base/game_folder.h"
@@ -663,10 +664,11 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         std::printf("%zu surfaces\n", surfaces.size());
         // Its CSP config, read whatever the look: the switch can turn it on during the drive.
         std::vector<std::string> notes;
-        d->csp_ = light::CspTrack::read(opt.track, notes);
+        std::string csp_file;
+        d->csp_ = light::CspTrack::read(opt.track, configs::default_folder(), notes, &csp_file);
         if (d->csp_)
-            std::printf("CSP config: %zu material adjustments, %zu conditions%s\n", d->csp_->adjustments(), d->csp_->conditions(),
-                        opt.look.csp_configs ? "" : " (not used: CSP configs off)");
+            std::printf("CSP config (%s): %zu material adjustments, %zu lights, %zu conditions%s\n", csp_file.c_str(), d->csp_->adjustments(),
+                        d->csp_->lights().size(), d->csp_->conditions(), opt.look.csp_configs ? "" : " (not used: CSP configs off)");
         for (const std::string& n : notes) std::printf("note: CSP config: %s\n", n.c_str());
         if (!opt.pack.empty()) {
             std::string why;

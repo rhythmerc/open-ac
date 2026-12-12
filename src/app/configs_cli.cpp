@@ -58,7 +58,7 @@ int configs_cli(int argc, char** argv) {
     }
     if (folder.empty()) return std::fprintf(stderr, "no folder for the app's own files\n"), 1;
     if (what != "check" && what != "update" && !(what == "track" && !id.empty()))
-        return std::fprintf(stderr, "open-ac --csp-configs check | update | track <id> [--folder <dir>]\n"), 2;
+        return std::fprintf(stderr, "open-ac --csp-fetch check | update | track <id> [--folder <dir>]\n"), 2;
     configs::Service::Options o;
     o.folder = folder;
     const auto start = std::chrono::steady_clock::now();
