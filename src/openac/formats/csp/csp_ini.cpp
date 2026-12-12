@@ -125,9 +125,9 @@ bool name_matches(std::string_view pattern, std::string_view name) {
     size_t p = 0, n = 0, star = std::string_view::npos, from = 0;
     auto same = [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); };
     while (n < name.size()) {
-        if (p < pattern.size() && (pattern[p] == '?' || same(pattern[p], name[n]))) {
+        if (p < pattern.size() && pattern[p] != '?' && pattern[p] != '*' && same(pattern[p], name[n])) {
             ++p, ++n;
-        } else if (p < pattern.size() && pattern[p] == '*') {
+        } else if (p < pattern.size() && (pattern[p] == '*' || pattern[p] == '?')) {
             star = p++, from = n;
         } else if (star != std::string_view::npos) {
             p = star + 1, n = ++from;
@@ -135,7 +135,7 @@ bool name_matches(std::string_view pattern, std::string_view name) {
             return false;
         }
     }
-    while (p < pattern.size() && pattern[p] == '*') ++p;
+    while (p < pattern.size() && (pattern[p] == '*' || pattern[p] == '?')) ++p;
     return p == pattern.size();
 }
 

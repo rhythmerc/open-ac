@@ -4,10 +4,13 @@
 // model's frame, a primitive per material, the materials' diffuse pictures as textures.
 
 #include "openac/formats/ac/kn5.h"
+#include "openac/formats/ac/picture.h"
 #include "openac/render/surface.h"
 #include "scene/model.h"
 
+#include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -23,6 +26,9 @@ struct Kn5ModelOptions {
     // With texels false: a picture the model names is taken even when its data was not read (a track pack's cell, its
     // pictures loaded apart: openac/stream/track_pack.h).
     bool unread = false;
+    // A picture neither the model nor `pictures` holds, by lower-case name (a model a CSP config inserts: its track's,
+    // docs/CSP_CONFIGS.md); none: left out with a note.
+    std::function<std::optional<Picture>(const std::string&)> more_pictures;
 };
 
 // `notes` gets a line for each part left out (skinned meshes, pictures that cannot be read). `surfaces`, when given, gets

@@ -6,6 +6,7 @@
 #include "openac/formats/ac/kn5.h"
 #include "openac/formats/csp/conditions.h"
 #include "openac/formats/csp/material_adjustments.h"
+#include "openac/formats/csp/model_replacements.h"
 #include "openac/formats/csp/track_lights.h"
 #include "openac/render/forward.h"
 
@@ -50,6 +51,20 @@ public:
     void add_lights(const std::vector<Lamp>& lamps, const gt3r::render::Vec3& offset, const gt3r::render::Vec3& eyes,
                     std::vector<render::Light>& out) const;
     const std::vector<csp::LightSpec>& lights() const { return lights_; }
+    // Model replacements: the models inserted beside the track's model `file` (its file's name, against FILE's pattern;
+    // `first`: the layout's first model, which a replacement naming no file goes with), as paths beside the config;
+    // placed as the model is (the node they go in beside taken as at the model's origin: docs/formats/csp.md).
+    struct Insert {
+        std::string path;  // the model's file
+        std::string after; // the node it goes in beside (INSERT_AFTER), "" none
+    };
+    std::vector<Insert> inserts_for(std::string_view file, bool first) const;
+    // Whether the replacements are used (both helpers give nothing until they are): set before the models are read,
+    // with the "CSP configs" switch on (vanilla's models otherwise).
+    void use_models(bool on) { models_ = on; }
+    // The nodes of `kn5` (the model `file`) its replacements hide, with what is under them; empty when none.
+    std::vector<bool> hidden(const ac::Kn5& kn5, std::string_view file) const;
+    const std::vector<csp::ModelReplacement>& replacements() const { return replace_; }
     size_t adjustments() const { return adjust_.size(); }
     size_t conditions() const { return conditions_.list().size(); }
 
@@ -61,6 +76,9 @@ private:
     std::vector<render::GlowAdjust> glow_;
     std::vector<csp::LightSpec> lights_;
     std::vector<int> light_condition_; // each light's condition (-1: none, always on)
+    std::vector<csp::ModelReplacement> replace_;
+    std::string folder_; // the config's
+    bool models_ = false;
     std::vector<Lamp> fixed_;
 };
 

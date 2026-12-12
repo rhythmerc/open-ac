@@ -5,6 +5,7 @@
 #include "openac/formats/csp/conditions.h"
 #include "openac/formats/csp/csp_ini.h"
 #include "openac/formats/csp/material_adjustments.h"
+#include "openac/formats/csp/model_replacements.h"
 #include "openac/light/csp_track.h"
 #include "openac/light/headlamps.h"
 #include "openac/light/look.h"
@@ -34,7 +35,9 @@ TEST(csp_ini) {
     const std::vector<std::string> m = ini.sections[2].list("MATERIALS");
     CHECK(m.size() == 3 && m[0] == "mat_a?" && m[1] == "mat;b, c" && m[2] == "d");
     CHECK(ini.sections[3].get("KEY_0") == "ksAmbient"); // the last of a key
-    CHECK(csp::name_matches("mat_lamp?_head", "MAT_LAMP7_head") && !csp::name_matches("mat_lamp?_head", "mat_lamp17_head"));
+    // `?` any run (CSP's wiki), as `*`: the whole name.
+    CHECK(csp::name_matches("mat_lamp?_head", "MAT_LAMP7_head") && csp::name_matches("mat_lamp?_head", "mat_lamp17_head"));
+    CHECK(csp::name_matches("?.kn5", "ks_brands_hatch.kn5") && csp::name_matches("?lamp?", "streetlamp_2") && !csp::name_matches("lamp?", "a_lamp"));
     CHECK(csp::name_matches("mat_*_variation", "mat_wall_3_variation") && csp::name_matches("*", "x") && !csp::name_matches("a*b", "ac"));
 }
 
@@ -370,4 +373,36 @@ TEST(csp_track_config_found) {
     const auto b = light::CspTrack::read(bare, configs, notes, &from);
     CHECK(b && b->lights().size() == 1 && from == configs + "/config/tracks/bare_track.ini");
     CHECK(!light::CspTrack::read(bare, "", notes) && !light::CspTrack::read((root / "none").generic_string(), configs, notes));
+}
+
+TEST(csp_model_replacements) {
+    std::vector<std::string> notes;
+    const auto list = csp::read_model_replacements(
+        csp::parse_ini("[MODEL_REPLACEMENT_0]\nFILE=track.kn5\nINSERT=track__poles.kn5\nINSERT_AFTER=nmb\nHIDE=old_lamp?, WALL_1, AC_PIT_0, 1ROAD\n"
+                       "[MODEL_REPLACEMENT_1]\nACTIVE=0\nINSERT=off.kn5\n[MODEL_REPLACEMENT_2]\nINSERT=any.kn5\nINSERT_IN=x\nOFFSET=0,1,0\n"),
+        notes);
+    CHECK(list.size() == 2 && list[0].file == "track.kn5" && list[0].insert == "track__poles.kn5" && list[0].after == "nmb");
+    CHECK(list[0].hide.size() == 4 && list[1].file.empty() && list[1].after == "x");
+    CHECK(notes.size() == 1 && notes[0].find("OFFSET") != std::string::npos);
+    CHECK(csp::hideable("old_lamp1") && !csp::hideable("AC_PIT_0") && !csp::hideable("1ROAD") && !csp::hideable("my_wall_2"));
+
+    // As the track's config uses them: nothing until the models are used; then the first model gets the one naming no file.
+    light::CspTrack t("[MODEL_REPLACEMENT_0]\nFILE=Track.kn5\nINSERT=track__poles.kn5\nINSERT_AFTER=nmb\nHIDE=old_lamp?\n"
+                      "[MODEL_REPLACEMENT_1]\nINSERT=any.kn5\nINSERT_AFTER=x\n",
+                      "/cfg", notes);
+    ac::Kn5 kn5;
+    kn5.nodes.resize(4);
+    kn5.nodes[0].name = "root", kn5.nodes[1].name = "old_lamp1", kn5.nodes[1].parent = 0;
+    kn5.nodes[2].name = "bulb", kn5.nodes[2].parent = 1, kn5.nodes[3].name = "AC_POBJECT", kn5.nodes[3].parent = 0;
+    CHECK(t.inserts_for("track.kn5", true).empty() && t.hidden(kn5, "track.kn5").empty());
+    t.use_models(true);
+    const auto in = t.inserts_for("track.kn5", true);
+    CHECK(in.size() == 2 && in[0].path == "/cfg/track__poles.kn5" && in[0].after == "nmb" && in[1].path == "/cfg/any.kn5" && in[1].after == "x");
+    CHECK(t.inserts_for("other.kn5", false).empty());
+    // FILE as a pattern: `?` any run.
+    light::CspTrack p("[MODEL_REPLACEMENT_0]\nFILE = ?.kn5\nINSERT = a.kn5\nINSERT_AFTER = ZZZ\n", "/cfg", notes);
+    p.use_models(true);
+    CHECK(p.inserts_for("4.kn5", true).size() == 1 && p.inserts_for("ks_brands_hatch.kn5", false).size() == 1);
+    CHECK(t.hidden(kn5, "TRACK.kn5") == (std::vector<bool>{false, true, true, false}));
+    CHECK(t.hidden(kn5, "other.kn5").empty());
 }

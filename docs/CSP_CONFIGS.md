@@ -59,8 +59,13 @@ A track's CSP config (docs/formats/csp.md, under the "CSP configs" switch, docs/
 both are there. The drive's log names the file read. Measured: Kunos' Brands Hatch has none of its own; with the
 project's, 12 material adjustments, 20 lights and 21 conditions, its stands and pits lit at night.
 
-Not yet: the models a config inserts (`[MODEL_REPLACEMENT_...] INSERT`, the track's extras); the lights that name
-meshes in them find none until they are.
+The models a config inserts (`[MODEL_REPLACEMENT_...]`, docs/formats/csp.md), the track's extras, are drawn with it
+when they have been fetched (a note names one that has not): on the track's own models in the host model's job (that
+model, 400 MB at Imola, parsed once for both), and beside a pack with the pack's pictures. Measured: Imola's
+`imola__lights.kn5`, 17 meshes, 3,357 triangles, and the 44 of the config's lights that are on its meshes; Brands
+Hatch's three (one its floodlight towers, whose 50 lights light the straight at night) and 14 nodes hidden; Magione's
+held whole and streamed from its pack as from its models. They are
+drawn only, not in a pack's cells: a streamed track loads its inserts whole at the start (a small file each, so far).
 
 ## In the launcher
 

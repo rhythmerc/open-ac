@@ -147,7 +147,17 @@ scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std
         const auto known = by_name.find(low);
         if (!data && known != by_name.end() && !known->second->data.empty()) data = &known->second->data;
         const bool unread = !data && !opt.texels && opt.unread && known != by_name.end();
-        if (!data && !unread)
+        std::optional<Picture> more;
+        if (!data && !unread && opt.more_pictures) more = opt.more_pictures(low);
+        if (more) {
+            Picture p = shrink_to(std::move(*more), opt.max_picture);
+            scene::Texture t;
+            t.name = low;
+            t.width = p.width, t.height = p.height;
+            t.rgba = std::move(p.rgba);
+            index = int(model.textures.size());
+            model.textures.push_back(std::move(t));
+        } else if (!data && !unread)
             notes.push_back("picture " + name + " is not in the model");
         else try {
                 Picture p = opt.texels && data ? shrink_to(decode_picture(*data), opt.max_picture) : Picture{};

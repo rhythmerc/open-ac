@@ -25,6 +25,7 @@
 #include "openac/render/sky_visibility.h"
 #include "openac/sim/car_spec.h"
 #include "openac/sim/contact.h"
+#include "openac/stream/picture_blocks.h"
 #include "openac/stream/track_pack.h"
 
 #include "base/file.h"
@@ -42,7 +43,9 @@
 #include <cstring>
 #include <future>
 #include <thread>
+#include <functional>
 #include <map>
+#include <set>
 #include <random>
 #include <cstdlib>
 #include <optional>
@@ -117,6 +120,7 @@ struct Drive::Loaded {
     // A car's ambient shadows (the body's, then the tyres'), an item each, each item showing its own mesh.
     CarShadows shadows;
     size_t shadow_item = 0;
+    std::vector<std::unique_ptr<Loaded>> inserted; // a track model's: the models its CSP config inserts beside it
 };
 
 namespace {
@@ -213,9 +217,64 @@ int mirror_planes(gt3r::scene::Model& m, std::vector<render::MeshSurface>& surfa
     return mirrors;
 }
 
+std::string lower_name(std::string s) {
+    for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+// A model a CSP config inserts beside a track's model (docs/CSP_CONFIGS.md), placed as that model is, with the pictures
+// it lacks taken from it (`more`). Drawn only: nothing of it is physical, so a drive's physics is the same with the
+// "CSP configs" switch on or off.
+std::unique_ptr<Drive::Loaded> load_insert(const std::string& path, std::array<float, 3> position,
+                                           std::function<std::optional<ac::Picture>(const std::string&)> more, int max_picture,
+                                           const light::CspTrack& csp) {
+    auto l = std::make_unique<Drive::Loaded>();
+    l->name = base_name(path) + " (CSP config)";
+    l->position = position;
+    const auto bytes = gt3r::read_host_file(path);
+    if (!bytes) {
+        l->error = "cannot be read";
+        return l;
+    }
+    try {
+        const ac::Kn5 kn5 = ac::Kn5::parse(*bytes);
+        ac::Kn5ModelOptions opt;
+        opt.max_picture = max_picture;
+        opt.more_pictures = std::move(more);
+        l->model = ac::kn5_model(kn5, opt, l->notes, &l->surfaces);
+        csp.mark(kn5, l->model, l->surfaces), l->lamps = csp.lamps_of(kn5);
+    } catch (const std::exception& e) {
+        l->error = e.what();
+    }
+    return l;
+}
+
+// The pictures of a track's pack by lower-case name (its file, else a prepared form's first level): an inserted
+// model's from its track's.
+std::function<std::optional<ac::Picture>(const std::string&)> pack_pictures(const stream::TrackPack& pack) {
+    return [&pack](const std::string& name) -> std::optional<ac::Picture> {
+        for (size_t i = 0; i < pack.pictures().size(); ++i) {
+            const stream::TrackPack::Picture& p = pack.pictures()[i];
+            if (p.name != name) continue;
+            try {
+                if (p.size > 0) return ac::decode_picture(pack.read_picture(i));
+                for (const stream::TrackPack::Form& f : p.forms)
+                    if (f.kind == stream::TrackPack::Form::Astc4x4 && f.levels > 0) {
+                        const gt3r::Bytes b = pack.read_form(f);
+                        return stream::astc_picture(b.data(), b.size(), f.width, f.height);
+                    }
+            } catch (const std::exception&) {
+            }
+            return std::nullopt;
+        }
+        return std::nullopt;
+    };
+}
+
 std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<float, 3> position, const std::map<std::string, gt3r::Bytes>* replace,
                                         const std::vector<sim::Surface>* surfaces, bool car_parts, int max_picture,
-                                        CarGauges gauges, const light::CspTrack* csp) {
+                                        CarGauges gauges, const light::CspTrack* csp,
+                                        std::vector<std::pair<light::CspTrack::Insert, bool>> inserts) {
     auto l = std::make_unique<Drive::Loaded>();
     l->name = base_name(path);
     l->position = position;
@@ -360,9 +419,33 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
                 }
             }
         }
+        if (csp) // (CSP's model replacements: what they hide)
+            if (const std::vector<bool> hid = csp->hidden(kn5, l->name); !hid.empty()) {
+                size_t n = 0;
+                for (size_t i = 0; i < hid.size(); ++i)
+                    if (hid[i] && body[i]) body[i] = false, ++n;
+                l->notes.push_back("CSP config: " + std::to_string(n) + " nodes hidden");
+            }
         opt.take = &body;
         l->model = ac::kn5_model(kn5, opt, l->notes, &l->surfaces);
         if (csp) csp->mark(kn5, l->model, l->surfaces), l->lamps = csp->lamps_of(kn5);
+        // The models its CSP config inserts, with its pictures (read here: the model is parsed once): those that go in
+        // beside a node of it, and those that name none when it is the first model they go with (the bool).
+        for (const auto& [in, first] : inserts) {
+            if (in.after.empty() ? !first : kn5.find(in.after) < 0) continue;
+            l->inserted.push_back(load_insert(
+                in.path, position,
+                [&kn5](const std::string& name) -> std::optional<ac::Picture> {
+                    for (const ac::Kn5::Texture& t : kn5.textures)
+                        if (!t.data.empty() && lower_name(t.name) == name) try {
+                                return ac::decode_picture(t.data);
+                            } catch (const std::exception&) {
+                                return std::nullopt;
+                            }
+                    return std::nullopt;
+                },
+                max_picture, *csp));
+        }
         // The lamps' meshes: their node's, or the meshes under it (the body's and the parts' alike).
         if (!l->gauges.lamps.empty()) {
             std::vector<std::vector<int>> lit(kn5.nodes.size());
@@ -409,6 +492,13 @@ std::unique_ptr<Drive::Loaded> load_cell(const stream::TrackPack& pack, size_t c
         const stream::TrackPack::CellModel cm = pack.read_cell(cell, true);
         ac::Kn5ModelOptions opt;
         opt.max_picture = max_picture;
+        std::vector<bool> take; // (CSP's model replacements: what they hide)
+        if (csp)
+            if (const std::vector<bool> hid = csp->hidden(cm.model, pack.sources()[c.source].file); !hid.empty()) {
+                take = ac::active_nodes(cm.model);
+                for (size_t i = 0; i < hid.size() && i < take.size(); ++i) take[i] = take[i] && !hid[i];
+                opt.take = &take;
+            }
         l->model = ac::kn5_model(cm.model, opt, l->notes, &l->surfaces);
         if (csp) csp->mark(cm.model, l->model, l->surfaces), l->lamps = csp->lamps_of(cm.model);
         for (size_t i = 0; i < l->model.meshes.size() && i < l->surfaces.size(); ++i)
@@ -657,6 +747,25 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     // The surfaces: the game's own (system/data/surfaces.ini), then the track's.
     std::vector<sim::Surface> surfaces;
     std::vector<std::future<std::unique_ptr<Loaded>>> jobs;
+    // CSP's model replacements: the models a config inserts beside the layout's model i (a track's extras, fetched with
+    // it: docs/CSP_CONFIGS.md), those that are here.
+    // Each with whether i is the first model it goes with.
+    std::map<std::string, size_t> insert_first; // by path
+    std::set<std::string> inserts_missing;
+    auto csp_inserts = [&](size_t i) {
+        std::vector<std::pair<light::CspTrack::Insert, bool>> out;
+        if (!d->csp_ || !layout) return out;
+        for (light::CspTrack::Insert& in : d->csp_->inserts_for(base_name(layout->models[i].file), i == 0)) {
+            if (!gt3r::host_path_exists(in.path)) {
+                if (inserts_missing.insert(in.path).second)
+                    std::printf("note: CSP config: %s not here (the track's extras: not downloaded)\n", base_name(in.path).c_str());
+                continue;
+            }
+            const bool first = insert_first.emplace(in.path, i).first->second == i;
+            out.emplace_back(std::move(in), first);
+        }
+        return out;
+    };
     std::unique_ptr<stream::TrackPack> pack;
     if (layout) {
         for (const std::string& f : {game_folder(opt.game, opt.track) + "/system/data/surfaces.ini", layout->data_dir() + "/surfaces.ini"})
@@ -666,6 +775,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         std::vector<std::string> notes;
         std::string csp_file;
         d->csp_ = light::CspTrack::read(opt.track, configs::default_folder(), notes, &csp_file);
+        if (d->csp_) d->csp_->use_models(opt.look.csp_configs);
         if (d->csp_)
             std::printf("CSP config (%s): %zu material adjustments, %zu lights, %zu conditions%s\n", csp_file.c_str(), d->csp_->adjustments(),
                         d->csp_->lights().size(), d->csp_->conditions(), opt.look.csp_configs ? "" : " (not used: CSP configs off)");
@@ -687,11 +797,21 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             }
         }
         if (!pack)
-            for (const ac::TrackLayout::Model& m : layout->models)
+            for (size_t i = 0; i < layout->models.size(); ++i) {
+                const ac::TrackLayout::Model& m = layout->models[i];
                 jobs.push_back(std::async(std::launch::async, load_kn5, layout->root + "/" + m.file, m.position,
                                           static_cast<const std::map<std::string, gt3r::Bytes>*>(nullptr), &surfaces, false, opt.max_picture,
-                                          CarGauges{}, static_cast<const light::CspTrack*>(d->csp_.get())));
+                                          CarGauges{}, static_cast<const light::CspTrack*>(d->csp_.get()), csp_inserts(i)));
+            }
     }
+    // A pack's: the models its CSP config inserts, each once, read beside the first model it goes with (the pack has no
+    // node names to look the one it names up in), with its pictures from the pack.
+    if (layout && pack && d->csp_)
+        for (size_t i = 0; i < layout->models.size(); ++i)
+            for (const auto& [in, first] : csp_inserts(i))
+                if (first)
+                    jobs.push_back(std::async(std::launch::async, load_insert, in.path, layout->models[i].position, pack_pictures(*pack),
+                                              opt.max_picture, std::cref(*d->csp_)));
     std::future<std::unique_ptr<OtherCars>> others_job;
     if (layout && !opt.opponents.empty()) {
         OtherCarsOptions o = opt.other_cars;
@@ -810,9 +930,21 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         }
         car_job = std::async(std::launch::async, load_kn5, car_file, std::array<float, 3>{}, &skin_files,
                              static_cast<const std::vector<sim::Surface>*>(nullptr), true, opt.max_picture, std::move(gauges),
-                             static_cast<const light::CspTrack*>(nullptr));
+                             static_cast<const light::CspTrack*>(nullptr), std::vector<std::pair<light::CspTrack::Insert, bool>>{});
     }
-    for (auto& j : jobs) d->track_.push_back(j.get());
+    std::set<std::string> inserted_names;
+    for (auto& j : jobs) {
+        std::unique_ptr<Loaded> l = j.get();
+        std::vector<std::unique_ptr<Loaded>> inserted = std::move(l->inserted);
+        if (l->name.find(" (CSP config)") != std::string::npos) inserted_names.insert(l->name);
+        d->track_.push_back(std::move(l));
+        for (auto& in : inserted)
+            if (inserted_names.insert(in->name).second) d->track_.push_back(std::move(in)); // (once, if two models hold its node)
+    }
+    for (const auto& [path, first] : insert_first)
+        if (!inserted_names.count(base_name(path) + " (CSP config)"))
+            std::printf("note: CSP config: %s not inserted (none of the layout's models holds the node it goes in beside)\n",
+                        base_name(path).c_str());
     if (pack && opt.stream) {
         // Streamed: the cells loaded once the car's place is known (below), and as it drives.
         auto places = std::make_unique<Loaded>();
@@ -888,6 +1020,11 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         const gr::ModelStats st = gr::model_stats(l->model);
         triangles += st.triangles, textures += st.textures;
         d->texture_bytes_ += picture_bytes(l->model);
+        if (l->name.find(" (CSP config)") != std::string::npos && l->error.empty())
+            std::printf("%s: %zu meshes, %zu triangles, %zu lights%s\n", l->name.c_str(), l->model.meshes.size(), size_t(st.triangles),
+                        l->lamps.size(), l->lamps.empty() ? "" : (", the first at " + std::to_string(int(l->lamps[0].position.x + l->position[0])) + "," +
+                                                                  std::to_string(int(l->lamps[0].position.y + l->position[1])) + "," +
+                                                                  std::to_string(int(l->lamps[0].position.z + l->position[2]))).c_str());
     }
     if (d->car_) {
         if (!d->car_->error.empty()) std::fprintf(stderr, "%s: %s\n", d->car_->name.c_str(), d->car_->error.c_str());

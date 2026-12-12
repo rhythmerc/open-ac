@@ -36,7 +36,7 @@ CspTrack::CspTrack(const std::string& text, const std::string& folder, std::vect
 
 CspTrack::CspTrack(const csp::Ini& ini, const std::string& folder, std::vector<std::string>& notes)
     : adjust_(csp::read_material_adjustments(ini, notes)), conditions_(csp::read_conditions(ini, folder, notes)),
-      lights_(csp::read_track_lights(ini, notes)) {
+      lights_(csp::read_track_lights(ini, notes)), replace_(csp::read_model_replacements(ini, notes)), folder_(folder) {
     for (size_t i = 0; i < lights_.size(); ++i) {
         const csp::LightSpec& l = lights_[i];
         const int c = l.condition.empty() ? -1 : conditions_.find(l.condition);
@@ -185,6 +185,38 @@ void CspTrack::add_lights(const std::vector<Lamp>& lamps, const gt3r::render::Ve
 void CspTrack::update(const csp::ConditionInputs& in, float seconds) {
     conditions_.update(in, seconds);
     for (size_t i = 0; i < glow_.size(); ++i) glow_[i].share = condition_of_[i] < 0 ? 1.0f : conditions_.value(condition_of_[i]);
+}
+
+
+std::vector<CspTrack::Insert> CspTrack::inserts_for(std::string_view file, bool first) const {
+    std::vector<Insert> out;
+    if (!models_) return out;
+    for (const csp::ModelReplacement& r : replace_)
+        if (!r.insert.empty() && (r.file.empty() ? first : csp::name_matches(r.file, file))) {
+            const std::string path = folder_ + "/" + r.insert;
+            if (std::find_if(out.begin(), out.end(), [&](const Insert& i) { return i.path == path; }) == out.end()) out.push_back({path, r.after});
+        }
+    return out;
+}
+
+std::vector<bool> CspTrack::hidden(const ac::Kn5& kn5, std::string_view file) const {
+    std::vector<const csp::ModelReplacement*> mine;
+    if (!models_) return {};
+    for (const csp::ModelReplacement& r : replace_)
+        if (!r.hide.empty() && (r.file.empty() || csp::name_matches(r.file, file))) mine.push_back(&r);
+    if (mine.empty()) return {};
+    std::vector<bool> out(kn5.nodes.size(), false);
+    bool any = false;
+    for (size_t i = 0; i < kn5.nodes.size(); ++i) {
+        const ac::Kn5::Node& n = kn5.nodes[i];
+        bool h = n.parent >= 0 && size_t(n.parent) < i && out[size_t(n.parent)];
+        if (!h && csp::hideable(n.name))
+            for (const csp::ModelReplacement* r : mine)
+                for (const std::string& p : r->hide) h = h || csp::name_matches(p, n.name);
+        out[i] = h, any = any || h;
+    }
+    if (!any) return {};
+    return out;
 }
 
 } // namespace openac::light

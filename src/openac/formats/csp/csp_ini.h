@@ -33,7 +33,8 @@ Ini parse_ini(std::string_view text);
 // A value's comma-separated parts, each trimmed and its quotes taken off (a comma inside quotes is kept).
 std::vector<std::string> split_values(std::string_view value);
 
-// A name against one of CSP's patterns: `?` any one character, `*` any run; case ignored.
+// A name against one of CSP's patterns: `?` any run of characters (CSP's wiki, "Scene queries": "any amount of any
+// symbols"), `*` too; the whole name, case ignored.
 bool name_matches(std::string_view pattern, std::string_view name);
 
 // A colour value: "r, g, b" or "r, g, b, multiplier", the numbers as written (255 is 255: docs/formats/csp.md); or

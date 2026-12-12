@@ -112,6 +112,13 @@ void TrackStream::work() {
                 const stream::TrackPack::CellModel cm = pack_->read_cell(job.cell, false);
                 ac::Kn5ModelOptions o;
                 o.texels = false, o.unread = true;
+                std::vector<bool> take; // (CSP's model replacements: what they hide)
+                if (opt_.csp)
+                    if (const std::vector<bool> hid = opt_.csp->hidden(cm.model, pack_->sources()[pack_->cells()[job.cell].source].file); !hid.empty()) {
+                        take = ac::active_nodes(cm.model);
+                        for (size_t i = 0; i < hid.size() && i < take.size(); ++i) take[i] = take[i] && !hid[i];
+                        o.take = &take;
+                    }
                 std::vector<std::string> notes;
                 c->model = ac::kn5_model(cm.model, o, notes, &c->surfaces);
                 if (opt_.csp) opt_.csp->mark(cm.model, c->model, c->surfaces), c->lamps = opt_.csp->lamps_of(cm.model);

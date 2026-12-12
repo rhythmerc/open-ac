@@ -73,7 +73,7 @@ value. A side not given keeps the material's own.
 
 | Key | Meaning |
 | --- | --- |
-| `MATERIALS`, `MESHES` | The materials and the meshes (by node name) it changes: a list of names, `?` any one character, `*` any run, case ignored. |
+| `MATERIALS`, `MESHES` | The materials and the meshes (by node name) it changes: a list of names, `?` any run of characters (the wiki's "Scene queries": "any amount of any symbols"; `*` taken the same), the whole name, case ignored. |
 | `CONDITION` | The condition's name. None: always at 1. A name not found: a note, always at 1. |
 | `KEY_n`, `VALUE_n`, `VALUE_n_OFF` | The material's value by name, n from 0. |
 | `ACTIVE` | 0: not used. |
@@ -120,3 +120,27 @@ Not read (noted): shadows (`SHADOWS*`), `VOLUMETRIC_LIGHT`, `LONG_SPECULAR`, `SI
 `RELATIVE_TO`, `UV_FILTER_<n>`, `DIRECTION_ALTER`.
 
 How open-ac draws them: docs/LIGHTING.md "Dynamic lights".
+
+## Model replacements (`[MODEL_REPLACEMENT_...]`)
+
+From CSP's wiki page "General – Model replacements" (read for facts). A section works with the track's model `FILE` (none:
+the layout's first model), and may:
+
+- `HIDE`: meshes or nodes of it, by name (patterns as `MESHES`), hidden with what is under them. Never one whose name
+  starts with `AC_` or a digit or holds `WALL` (the wiki: so a config cannot be used to cheat).
+- `INSERT`: a model, a `.kn5` beside the config, placed as that model is; `INSERT_AFTER` (or `INSERT_IN`) names the node
+  it goes in beside. `ACTIVE=0` turns the section off.
+
+`FILE` is a pattern like the others: Kunos' Brands Hatch's config says `FILE = ?.kn5` (46 sections across the project's
+track configs do), which every model of a layout matches.
+
+Read so far (src/openac/formats/csp/model_replacements.h): `FILE`, `HIDE`, `INSERT`, `INSERT_AFTER`/`INSERT_IN`, `ACTIVE`.
+Each inserted model goes in once, placed at its track model's origin (each project insert measured so far is
+positioned in the track's own frame): on a track's own models, beside the one that holds the node `INSERT_AFTER` names
+(the first it goes with when it names none; a note when none holds it), its missing pictures that model's by name; on a
+pack, which keeps no node names, beside the first model it goes with, its missing pictures the pack's by name. Not read, with a note: `OFFSET`, `ROTATION`, `SCALE`, `MULTIPLE`, `MERGE`, `SKINS`. In CSP's configs
+project (2026-12): 180 sections over its track configs, 158 inserting, 83 hiding, none moving, scaling or multiplying.
+
+An inserted model is drawn only (none of its meshes is physical), so a drive's physics is the same with the "CSP
+configs" switch on or off; with it off, nothing is hidden or inserted.
+
