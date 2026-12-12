@@ -35,7 +35,7 @@ main { display: flex; flex: 1 1 0; min-height: 0; gap: 40dp; padding: 12dp 40dp 
 
 /* The figure, its unit and the line beside it. */
 .figures { display: flex; align-items: flex-end; gap: 14dp; }
-.hero { font-family: "Archivo HUD"; font-weight: 300; font-size: 96dp; line-height: 0.8; letter-spacing: -4.8dp; padding-right: 4dp; }
+.hero { flex: 0 0 auto; font-family: "Archivo HUD"; font-weight: 300; font-size: 96dp; line-height: 0.8; letter-spacing: -4.8dp; padding-right: 4dp; }
 .unit-name { font-family: "Archivo HUD"; font-weight: 800; font-size: 22dp; line-height: 1.1; }
 
 picture { box-sizing: border-box; }
@@ -286,7 +286,120 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .hs-send { width: 300dp; min-height: 64dp; font-size: 22dp; }
 .drive.off, .drive.off:hover { background-color: var(--oa-surface); color: var(--oa-text-2); cursor: arrow; }
 
+/* Steam (docs/STEAM.md, the headset's alone): the header's downloads, the catalog's cards, sign-in, settings. */
+.panel-head { gap: 28dp; }
+.dl-chip { display: flex; flex-direction: column; justify-content: center; gap: 6dp; height: 44dp; font-size: 15dp; font-weight: 600; }
+.dl-chip-bar { height: 4dp; border-radius: 2dp; background-color: var(--oa-track); }
+.dl-chip-fill { height: 4dp; border-radius: 2dp; background-color: var(--oa-accent); }
+.pic { position: relative; }
+.shade { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 17.5dp 17.5dp 0 0; background-color: #0a0f18a6; }
+.card.missing .words .item { color: var(--oa-text-body); }
+.card.failed .words .small { color: var(--oa-caution); }
+/* Drawn white over the dimmed picture of a card not downloaded yet, while it is pointed at. */
+.get { display: none; position: absolute; top: 50%; left: 50%; width: 56dp; height: 56dp; margin: -28dp 0 0 -28dp; }
+.card:hover .get, .card.on .get { display: block; }
+.get-stem { position: absolute; left: 25dp; top: 2dp; width: 6dp; height: 30dp; border-radius: 3dp; background-color: #ffffff; }
+.get-head { position: absolute; left: 17dp; top: 15dp; width: 16dp; height: 16dp; border-width: 0 6dp 6dp 0; border-color: #ffffff; transform: rotate(45deg); }
+.get-tray { position: absolute; left: 4dp; top: 36dp; width: 36dp; height: 8dp; border-width: 0 6dp 6dp 6dp; border-color: #ffffff; border-radius: 0 0 6dp 6dp; }
+.bar { position: absolute; left: 12dp; right: 12dp; bottom: 10dp; height: 6dp; border-radius: 3dp; background-color: #0a0f18cc; }
+.bar-fill { height: 6dp; border-radius: 3dp; background-color: var(--oa-accent); }
+/* Nothing chosen yet (Steam's first start): the picture's place, empty, with the download mark. */
+.figures .unit { flex: 1 1 0; min-width: 0; }
+.unchosen { position: relative; box-sizing: border-box; height: 230dp; border: 1.5dp var(--oa-hairline); border-radius: 20dp; background-color: transparent; }
+.unchosen .get { display: block; opacity: 0.5; }
+.view.unchosen { height: 272dp; }
+/* With Steam's catalog, one row: the search, Filters (class and brand, in a panel) and Downloaded only. */
+.filters.crowded { gap: 10dp; }
+.filters.crowded .search { flex: 1 1 0; min-width: 120dp; }
+.shelf { position: relative; }
+.filters-button { display: flex; flex: 0 0 auto; align-items: center; gap: 10dp; box-sizing: border-box; height: 44dp; padding: 0 18dp; border: 1dp var(--oa-hairline); border-radius: 22dp; font-size: 15dp; font-weight: 500; white-space: nowrap; }
+.filters-button:hover { border-color: var(--oa-text-2); }
+.filters-button.open { border-color: var(--oa-accent); }
+.filters-button .count { min-width: 22dp; height: 22dp; line-height: 22dp; padding: 0 6dp; margin-right: -8dp; box-sizing: border-box; border-radius: 11dp; background-color: var(--oa-accent); color: var(--oa-on-accent); font-size: 13dp; font-weight: 700; text-align: center; }
+/* The sliders icon, of lines and rings. */
+.sliders { position: relative; flex: 0 0 auto; width: 18dp; height: 16dp; }
+.sliders .sl-a, .sliders .sl-b { position: absolute; left: 0; width: 18dp; height: 1.6dp; background-color: var(--oa-text); }
+.sliders .sl-a { top: 3.5dp; } .sliders .sl-b { top: 11dp; }
+.sliders .sl-ka, .sliders .sl-kb { position: absolute; box-sizing: border-box; width: 7dp; height: 7dp; border: 1.6dp var(--oa-text); border-radius: 3.5dp; background-color: var(--oa-ground); }
+.sliders .sl-ka { left: 9dp; top: 1dp; } .sliders .sl-kb { left: 2dp; top: 8.5dp; }
+.filters-away { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 4; }
+.filters-panel { position: absolute; top: 56dp; right: 0; z-index: 5; width: 400dp; box-sizing: border-box; padding: 18dp 18dp 14dp; border: 1dp var(--oa-hairline); border-radius: 20dp; background-color: var(--oa-track); display: flex; flex-direction: column; gap: 10dp; }
+.fp-head { font-size: 13dp; font-weight: 600; color: var(--oa-text-2); }
+.fp-pills { display: flex; flex-wrap: wrap; gap: 8dp; }
+.fp-brands { max-height: 158dp; overflow: hidden auto; }
+.pill { display: block; flex: 0 0 auto; box-sizing: border-box; height: 40dp; line-height: 38dp; padding: 0 14dp; border: 1dp var(--oa-hairline); border-radius: 20dp; font-size: 14dp; font-weight: 500; white-space: nowrap; }
+.pill:hover { border-color: var(--oa-text-2); }
+.pill.on { border-color: var(--oa-text); background-color: var(--oa-text); color: var(--oa-ground); }
+.fp-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 4dp; }
+.fp-show { box-sizing: border-box; height: 44dp; line-height: 44dp; padding: 0 22dp; border-radius: 22dp; background-color: var(--oa-accent); color: var(--oa-on-accent); font-size: 15dp; font-weight: 600; }
+/* Downloaded only (with Steam's catalog): a box ticked when on. */
+.tick-box { display: flex; flex: 0 0 auto; align-items: center; gap: 10dp; height: 44dp; padding: 0 6dp; font-size: 15dp; font-weight: 500; white-space: nowrap; }
+.tick-box .box { position: relative; flex: 0 0 auto; box-sizing: border-box; width: 22dp; height: 22dp; border: 1.5dp var(--oa-text-2); border-radius: 6dp; }
+.tick-box .check { display: none; left: 6dp; top: 2dp; }
+.tick-box.on .box { border-width: 0; background-color: var(--oa-accent); }
+.tick-box.on .check { display: block; left: 7.5dp; top: 3.5dp; }
+.tick-box:hover .box { border-color: var(--oa-text); }
+.status { font-size: 15dp; line-height: 1.4; color: var(--oa-text-body); }
+
+.signed { display: flex; align-items: center; gap: 10dp; font-size: 16dp; color: var(--oa-text-body); }
+.tick-mark { width: 7dp; height: 13dp; margin: 0 6dp 4dp 4dp; border-width: 0 2.5dp 2.5dp 0; border-color: var(--oa-accent); transform: rotate(45deg); }
+.getting { display: flex; flex-direction: column; gap: 6dp; max-width: 560dp; }
+.getting .meter { margin: 4dp 0 0; }
+
+#sign-in { align-items: center; gap: 48dp; }
+.si-words { display: flex; flex-direction: column; gap: 14dp; flex: 1 1 0; min-width: 0; }
+.si-words .big { margin-bottom: 4dp; }
+.si-step { display: flex; align-items: flex-start; gap: 16dp; font-size: 16dp; line-height: 1.4; color: var(--oa-text-body); }
+.si-step .step-n { flex: 0 0 auto; width: 26dp; font-size: 30dp; }
+.si-note { display: flex; align-items: center; gap: 24dp; margin-top: 4dp; padding-top: 16dp; border-top: 1dp var(--oa-hairline); font-size: 14dp; line-height: 1.5; color: var(--oa-text-2); }
+.si-note p { flex: 1 1 0; min-width: 0; }
+/* The inside of the headset: its two lenses and, between them near the top, the sensor. */
+.si-inside { position: relative; flex: 0 0 auto; box-sizing: border-box; width: 176dp; height: 64dp; margin-top: 4dp; border: 1.5dp var(--oa-index); border-radius: 24dp; }
+.si-lens { position: absolute; top: 12dp; width: 40dp; height: 40dp; box-sizing: border-box; border: 1.5dp var(--oa-text-body); border-radius: 24dp; }
+.si-lens.left { left: 26dp; }
+.si-lens.right { right: 26dp; }
+.si-sensor { position: absolute; top: 9dp; left: 83dp; width: 8dp; height: 8dp; border-radius: 4dp; background-color: var(--oa-accent); }
+.si-words .link { align-self: flex-start; }
+.si-back { align-self: flex-start; margin-bottom: 12dp; height: 44dp; line-height: 41dp; padding: 0 22dp; font-size: 15dp; }
+.si-code { flex: 0 0 auto; }
+.qr { box-sizing: border-box; width: 380dp; height: 380dp; padding: 20dp; border-radius: 20dp; background-color: #ffffff; }
+.qr-pic { width: 100%; height: 100%; }
+.qr.waiting { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18dp; padding: 32dp; border: 1dp var(--oa-hairline); background-color: var(--oa-surface); text-align: center; }
+
+#settings { flex-direction: column; gap: 0; }
+.set-head { display: flex; align-items: center; padding-bottom: 18dp; }
+.set-row { display: flex; align-items: center; gap: 24dp; min-height: 76dp; padding: 10dp 0; border-top: 1dp var(--oa-hairline); }
+.set-name { flex: 0 0 auto; width: 200dp; font-size: 15dp; color: var(--oa-text-2); }
+.set-value { font-family: "Archivo Item"; font-weight: 600; font-size: 20dp; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-value.set-path { white-space: normal; overflow: visible; }
+.set-value.light { font-weight: 400; color: var(--oa-text-body); }
+.quiet.caution { color: var(--oa-caution); }
+.set-meter { width: 360dp; margin: 10dp 0 0; height: 6dp; }
+.set-meter .meter-fill { height: 6dp; }
+
+.sheet { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.sheet-dim { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-color: #0a0f18b3; cursor: arrow; }
+.downloads { position: absolute; top: 68dp; right: 28dp; width: 480dp; max-height: 72%; display: flex; flex-direction: column; box-sizing: border-box; padding: 20dp 24dp; border: 1dp var(--oa-hairline); border-radius: 20dp; background-color: var(--oa-track); overflow: hidden auto; }
+.dl-head { display: flex; align-items: flex-end; padding-bottom: 6dp; }
+.dl-head h2 { margin-bottom: 0; }
+.dl-row { display: flex; align-items: center; gap: 10dp; padding: 12dp 0; border-top: 1dp var(--oa-hairline); }
+.dl-row .dl-chip-bar { margin: 6dp 0 4dp; background-color: var(--oa-ground); }
+.dl-act { height: 40dp; line-height: 37dp; padding: 0 18dp; font-size: 14dp; }
+.dl-foot { display: flex; gap: 12dp; padding-top: 14dp; border-top: 1dp var(--oa-hairline); }
+.dl-foot .outlined { height: 44dp; line-height: 41dp; font-size: 15dp; }
+
 @media (theme: headset) {
+	header.panel-head { padding: 14dp 28dp 0; }
+	.unchosen, .view.unchosen { height: 180dp; }
+	/* Three cards to a row: a line each for the meta, the track's outline on its stage alone. */
+	.card .glyph { display: none; }
+	.words .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+	.qr { width: 330dp; height: 330dp; }
+	#sign-in { gap: 36dp; }
+	#sign-in .big { font-size: 46dp; }
+	.si-words { gap: 10dp; }
+	.si-words .lead { font-size: 16dp; line-height: 1.4; }
 	h1 { font-size: 40dp; letter-spacing: -1.2dp; }
 	h1.long { font-size: 32dp; letter-spacing: -0.9dp; }
 	h1.longer { font-size: 26dp; letter-spacing: -0.7dp; }

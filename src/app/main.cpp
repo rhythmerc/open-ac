@@ -4,10 +4,13 @@
 //                                                        chosen, then driven; its other arguments go to every drive
 //                                                        (open-ac --xr: they drive in a headset). Also --launcher
 //   open-ac --launcher --shot <out.png> [--screen car | track | mode | folder | starting | reading | empty | game-files
-//            | headset] [--size 1280x800] [--panel] [--no-base-files] [--headset <state>] [--click x,y]...
+//            | headset | sign-in | settings] [--size 1280x800] [--panel] [--no-base-files] [--headset <state>]
+//            [--steam-state <state>] [--click x,y]...
 //                                                        a picture of it, its window not shown (--panel: as on the Quest;
 //                                                        --no-base-files: the headset's without Assetto Corsa's base files;
-//                                                        --headset: a made-up headset on the cable, launcher.h)
+//                                                        --headset: a made-up headset on the cable; --steam-state: the
+//                                                        headset's Steam made up, launcher.h). open-ac --launcher --panel:
+//                                                        the headset's launcher, Steam included, in a window
 //   open-ac --drive-check <laps> --track <folder> [--layout <name>] [--cars <name>,<name>... | all] [--trace [<s>]]
 //            [--together] [--seed <n>] [--strength <percent>]
 //                                                        the layout (else each) lapped by the driver of docs/RACE.md in
@@ -39,6 +42,8 @@
 //   --traffic [<cars>] [--traffic-lanes <fast_lane.aip>] [--traffic-cars <name>,<name>...]
 //                                                        (a drive) traffic on the layout's lanes, at most so many (40)
 //                                                        at once, drawn as those cars (docs/TRAFFIC.md)
+//   open-ac --steam login | list | fetch <path> --out <folder> [--compare <install>] | logout
+//                                                        Assetto Corsa's files from Steam (steam_cli.h)
 //   open-ac <model.kn5 | car folder>                     the model, turning; drag to orbit, wheel to zoom
 //   open-ac <car folder> --unpack <out folder>           the car's data.acd unpacked into a folder
 //   open-ac <model.kn5 | car folder> --nodes             the model's node tree, printed
@@ -178,6 +183,7 @@
 #include "launched.h"
 #include "launcher.h"
 #include "headset_files.h"
+#include "steam_cli.h"
 #include "pause_shot.h"
 #include "scene_view.h"
 #include "sound_from.h"
@@ -514,6 +520,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) std::printf("%s%s", argv[i], i + 1 < argc ? " " : "\n");
 #endif
     if (argc > 1 && std::string(argv[1]) == "--headset-files") return openac::app::headset_files(argc, argv);
+    if (argc > 1 && std::string(argv[1]) == "--steam") return openac::app::steam_cli(argc, argv);
     std::string path, shot, unpack_to, menu_shot_out, pause_shot_out, laps;
     std::string import_from, import_pack;
     float import_cell = 256;
@@ -553,6 +560,7 @@ int main(int argc, char** argv) {
         else if (a == "--panel") launcher.headset = true;
         else if (a == "--no-base-files") launcher.no_base_files = true;
         else if (a == "--headset" && i + 1 < argc) launcher.headset_state = argv[++i];
+        else if (a == "--steam-state" && i + 1 < argc) launcher.steam_state = argv[++i];
         else if (a == "--click" && i + 1 < argc) {
             auto& [x, y] = launcher.clicks.emplace_back(-1, -1);
             std::sscanf(argv[++i], "%d,%d", &x, &y);
@@ -751,7 +759,7 @@ int main(int argc, char** argv) {
         } else if (path.empty() && a.rfind("--", 0) != 0) path = a; // (an option there was once is left alone)
         // The launcher's own arguments aside, what it is given goes to every drive it starts.
         if (a != "--launcher" && a != "--content" && a != "--screen" && a != "--panel" && a != "--click" && a != "--no-base-files" &&
-            a != "--headset")
+            a != "--headset" && a != "--steam-state")
             launcher.drive.insert(launcher.drive.end(), argv + first, argv + i + 1);
     }
     if (traffic_checks) {
