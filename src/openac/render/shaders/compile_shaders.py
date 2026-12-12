@@ -16,8 +16,8 @@ OUT = HERE / "generated"
 SHADERS = [("forward_vert", "forward.vert", []), ("forward_vert_multiview", "forward.vert", ["MULTIVIEW"]),
            ("forward_frag", "forward.frag", []), ("forward_frag_cutout", "forward.frag", ["CUTOUT"]),
            ("forward_frag_low", "forward.frag", ["LIGHTS_LOW"]), ("forward_frag_cutout_low", "forward.frag", ["CUTOUT", "LIGHTS_LOW"]),
-           ("forward_frag_low_plain", "forward.frag", ["LIGHTS_LOW", "LOW_PLAIN"]),
-           ("forward_frag_cutout_low_plain", "forward.frag", ["CUTOUT", "LIGHTS_LOW", "LOW_PLAIN"]),
+           ("forward_frag_low_top", "forward.frag", ["LIGHTS_LOW", "LOW_TOP"]),
+           ("forward_frag_cutout_low_top", "forward.frag", ["CUTOUT", "LIGHTS_LOW", "LOW_TOP"]),
            ("forward_frag_unlit", "forward.frag", ["NO_LIGHTS"]), ("forward_frag_cutout_unlit", "forward.frag", ["CUTOUT", "NO_LIGHTS"]),
            ("forward_frag_draw", "forward.frag", ["DRAW_LIGHTS"]), ("forward_frag_cutout_draw", "forward.frag", ["CUTOUT", "DRAW_LIGHTS"]),
            ("shadow_vert", "shadow.vert", []), ("shadow_frag", "shadow.frag", []),
@@ -32,7 +32,8 @@ SHADERS = [("forward_vert", "forward.vert", []), ("forward_vert_multiview", "for
            ("temporal_frag", "temporal.frag", []), ("temporal_upscale_frag", "temporal_upscale.frag", []),
            ("temporal_mirror_frag", "temporal_mirror.frag", []),
            ("light_low_vert", "light_low.vert", []), ("light_low_vert_multiview", "light_low.vert", ["MULTIVIEW"]),
-           ("light_low_frag", "light_low.frag", []), ("light_low_steady_frag", "light_low_steady.frag", [])]
+           ("light_low_frag", "light_low.frag", []), ("light_low_steady_frag", "light_low_steady.frag", []),
+           ("light_low_frag_top", "light_low.frag", ["TOP"]), ("light_low_steady_top_frag", "light_low_steady_top.frag", [])]
 
 
 def main():

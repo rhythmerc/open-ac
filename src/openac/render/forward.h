@@ -444,8 +444,8 @@ private:
     } shadow_frame_;
     // The eyes' pipelines, by how a pass's pixels take the lights (forward.frag): each adding up its tile's; from the
     // lights at low resolution alone (when the pass has them); none (a frame without lights); each draw's list; the
-    // lights at low resolution without any left out for each pixel (set_lights_low_top 0).
-    enum EyeLights { TileLights, LowLights, NoLights, DrawLights, LowPlainLights, kEyeLights };
+    // lights at low resolution with a light left out for each pixel to add up itself (set_lights_low_top).
+    enum EyeLights { TileLights, LowLights, NoLights, DrawLights, LowTopLights, kEyeLights };
     struct EyePipelines {
         SDL_GPUGraphicsPipeline* opaque = nullptr;  // depth written, nothing discarded
         SDL_GPUGraphicsPipeline* cutout = nullptr;  // depth written; alpha test by the uniforms
@@ -569,11 +569,16 @@ private:
     // Each twice: this frame's (low_now_) and the last frame's, which light_low_steady.frag blends this frame's into.
     SDL_GPUTexture* low_lit_[2] = {};
     SDL_GPUTexture* low_towards_[2] = {};
-    SDL_GPUTexture* low_depth_[2] = {}; // their key: the depth they were added up at (the motion's w, decoded) and the light left out
+    SDL_GPUTexture* low_depth_[2] = {}; // the depth they were added up at (the motion's w, decoded)
     SDL_GPUTexture* low_fresh_lit_ = nullptr; // this frame's alone, before the blending
     SDL_GPUTexture* low_fresh_towards_ = nullptr;
-    SDL_GPUTexture* low_fresh_key_[2] = {};           // its key, before a light left out is put back (as low_lit_)
-    SDL_GPUTexture* low_fresh_all_lit_ = nullptr;     // and all the lights, the one left out too
+    // With a light left out (set_lights_low_top), in their place: the depth and that light for the eyes; the key (the
+    // depth, the light and its mark) as held, and as added up, before a light left out is put back; and all the lights,
+    // the one left out too.
+    SDL_GPUTexture* low_eye_[2] = {};
+    SDL_GPUTexture* low_key_[2] = {};
+    SDL_GPUTexture* low_fresh_key_[2] = {};
+    SDL_GPUTexture* low_fresh_all_lit_ = nullptr;
     SDL_GPUTexture* low_fresh_all_towards_ = nullptr;
     int low_w_ = 0, low_h_ = 0, low_layers_ = 0;
     // begin_lights_depth's targets (the motion with its depth in w; its depth buffer), and whether the next
@@ -586,14 +591,17 @@ private:
     int low_now_ = 0;
     bool low_history_ = false; // the last frame's drawn (at these views' size), and its views kept
     bool low_keys_ = false;    // the last frame's fresh keys there (a light left out), and its views kept
+    bool low_top_on_ = false;  // the lights drawn last with a light left out (the eyes then LowTopLights)
     int low_key_now_ = 0;
     unsigned low_frame_ = 0;
     float low_share_ = 0.15f;
-    float low_top_ = 0.3f;
+    float low_top_ = 0.0f;
     gr::Mat4 low_last_view_proj_[2];
     gr::Vec3 low_last_eye_[2];
     SDL_GPUGraphicsPipeline* low_steady_pipeline_ = nullptr;
     SDL_GPUGraphicsPipeline* low_pipeline_ = nullptr;
+    SDL_GPUGraphicsPipeline* low_top_pipeline_ = nullptr; // with a light left out (light_low.frag TOP)
+    SDL_GPUGraphicsPipeline* low_steady_top_pipeline_ = nullptr;
     int low_pipeline_views_ = 0;
     SDL_GPUSampler* low_sampler_ = nullptr;
     bool lights_low_on_ = false;

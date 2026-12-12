@@ -255,19 +255,20 @@ Kept:
   (the lower half of the left eye, linear mean): the AE86 4% darker, the M3 1% brighter, the 911 GT3 R 6% darker, the
   R34 the same; the Miata's car pixels at the Shibaura wall 7% brighter (their wheel and dash lit where the cone test
   left them dark). Per-pixel, against before: 10, 32, 19, 5% darker, the Miata 26%.
-- **The top light** (`--lights-low-top <0..1>`, 0.3; 0: none). Each texel of the world leaves out its brightest light
+- **The top light** (an experiment, `--lights-low-top <0..1>`, e.g. 0.3; 0, none, by default). Each texel of the world leaves out its brightest light
   where it gives at least that share of the texel's light, and writes its index (plus one) beside its depth, with a
   mark (a hash of where the light is, as the lights' indices change as lights come and go). The pixel adds that one
-  light up itself, exactly (`LIGHT_BODY`, no loop), weighted by the shares of its four texels that left it out; the
+  light up itself, exactly (as `LIGHT_BODY`, no loop, half floats past its distance), weighted by the shares of its four texels that left it out; the
   rest it reads at low resolution as before. So the pools' and cones' edges are each pixel's own. The steady pass puts
-  the light back (writes the texel's whole light, no light left out) where a texel beside it on the same surface
+  the light back (writes the texel's whole light, no light left out; `light_low_steady_top.frag`) where a texel beside it on the same surface
   (four sides and four corners, a quarter of the depth) left out another, so a pixel's four texels leave out at most
   one light. History blends only texels that left out the same light (the same mark), and the clamp the same. A texel
   keeps the light it left out the last frame while that gives at least half of the brightest, or the choice flips
-  where two lamps' pools meet. The keys are gathered at the corner between the four texels, so the gather's texels are
-  the ones whose shares it weighs (without it, rows of single pixels along the wall where texels' rows round apart).
-  Moving items leave out none (see below). With 0 the eyes draw with a form without the one light's code
-  (`LowPlainLights`, the `LOW_PLAIN` shaders).
+  where two lamps' pools meet. For the eyes the steady pass writes the depth and the light, both as floats, so that
+  the depths are gathered as without it and the lights by a second gather at the corner between the four texels, so
+  that its texels are the ones whose shares it weighs (without that, rows of single pixels along the wall where
+  texels' rows round apart). Moving items leave out none (see below). It has passes and eyes' shaders of its own
+  (light_low.frag `TOP`, forward.frag `LOW_TOP`, `LowTopLights`); with 0, all is as before it.
 
 - **Moving items' texels added up at their middles**: they have no history to blend the jittered points into, so the
   point moving over the texel each frame only shimmered.
@@ -281,13 +282,20 @@ Kept:
 | head down the lane | 0.6 m/frame | 2.81 (5.0%) | | 2.13 (1.8%) | | |
 | driving | full throttle | 8.26 (33.1%) | 6.87 (26.3%) | 6.77 (25.9%) | 1.88 (4.52%) | 1.48 (3.18%) |
 
-The share 0.3 measured the same as 0.01 to the second figure (still 8.46, driving 6.76) and leaves out fewer, so it
-is the default. Flicker the same: still excess 0.01, pops 0.26%; the turns 0.07 and 0.06, 1.22% and 1.70%; driving
-−0.17, 1.55% (2.27% before). Its cost on the desktop (RTX 3060 Ti, desktop VR at the Shibaura wall, eyes 1920 x 1080,
-`--gpu-parts` after 400 frames, median ms): the lights' passes 0.26 -> 0.37 (a fifth target and the steady pass
-reading the whole light), the eyes 7.85 -> 7.99 with 0, 8.15 with 0.3. The eyes' shader 1589 -> 1881 SPIR-V
-instructions in its functions (1663 with 0): a fetch more, three storage loads and one light's code behind a branch.
-On the Quest 3: not yet measured.
+The share 0.3 measured the same as 0.01 to the second figure (still 8.46, driving 6.76) and leaves out fewer. Flicker
+the same: still excess 0.01, pops 0.26%; the turns 0.07 and 0.06, 1.22% and 1.70%; driving −0.17, 1.55% (2.27%
+before).
+
+Its cost. Its first form had the eyes read the depth from the key in every case (a gather of unsigned words and four
+half floats unpacked, the shares worked out), the light by `LIGHT_BODY` in a loop of one. On the Quest 3 (SRP's
+Tatsumi street at 20:45, eyes 1.25, 640 MHz, `--gpu-parts` median ms) the eyes 16.70 -> 18.66 with 0 and 21.5 with
+0.3, the frame 24.0 -> 25.1 and 28.9: the eyes are short of registers, and what any pixel might need costs them all.
+So now with 0 the passes and the eyes' shader are those from before it, with the cover fix alone (1589 -> 1593 SPIR-V
+instructions in the eyes' functions; on the desktop the eyes 7.64 -> 7.70 and 7.84 -> 7.85 ms, two runs, RTX 3060 Ti,
+desktop VR at the Shibaura wall, eyes 1920 x 1080). The top light's own eyes' shader 1789 (the first form 1881): a
+gather and a fetch more, three storage loads, the light in half floats once its distance is known. Its lights'
+passes on the desktop 0.25 -> 0.37 ms (two more targets, the steady pass reading them). Off by default until the
+Quest 3 shows what it costs; worth keeping only at about 1 ms of the eyes or less.
 
 Tried and dropped:
 
