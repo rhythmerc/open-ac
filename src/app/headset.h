@@ -48,7 +48,7 @@ struct HeadsetOptions {
     // depth (render::ForwardRenderer::draw_lights_low); off: each pixel adds up its tile's.
     bool lights_low = true;
     float lights_low_share = 0.15f; // each frame's share of them as they are held steady (1: each frame's alone)
-    float lights_low_top = 0.3f;    // render::ForwardRenderer::set_lights_low_top (0: none)
+    float lights_low_top = 0;       // render::ForwardRenderer::set_lights_low_top (0: none; 0.3 tried: too dear on the Quest 3)
     int lights_car = 0;             // render::ForwardRenderer::set_lights_car (0: as the rest)
     // Their texels a side, times the motion's (1: the motion's own; else a depth pass of their own at that size, after
     // the motion's: sharper lamp pools and cones for that pass and the lights' cost times the scale squared).

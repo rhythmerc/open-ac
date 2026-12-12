@@ -255,7 +255,7 @@ Kept:
   (the lower half of the left eye, linear mean): the AE86 4% darker, the M3 1% brighter, the 911 GT3 R 6% darker, the
   R34 the same; the Miata's car pixels at the Shibaura wall 7% brighter (their wheel and dash lit where the cone test
   left them dark). Per-pixel, against before: 10, 32, 19, 5% darker, the Miata 26%.
-- **The top light** (`--lights-low-top <0..1>`, 0.3; 0: none). Each texel of the world leaves out its brightest light
+- **The top light** (`--lights-low-top <0..1>`, 0, off; 0.3 the share tried). Each texel of the world leaves out its brightest light
   where it gives at least that share of the texel's light, and writes its index (plus one) beside its depth, with a
   mark (a hash of where the light is, as the lights' indices change as lights come and go). The pixel adds that one
   light up itself, exactly (`LIGHT_BODY`, no loop), weighted by the shares of its four texels that left it out; the
@@ -287,7 +287,11 @@ is the default. Flicker the same: still excess 0.01, pops 0.26%; the turns 0.07 
 `--gpu-parts` after 400 frames, median ms): the lights' passes 0.26 -> 0.37 (a fifth target and the steady pass
 reading the whole light), the eyes 7.85 -> 7.99 with 0, 8.15 with 0.3. The eyes' shader 1589 -> 1881 SPIR-V
 instructions in its functions (1663 with 0): a fetch more, three storage loads and one light's code behind a branch.
-On the Quest 3: not yet measured.
+On the Quest 3 (the street by SRP's Tatsumi parking area at 20:45, eyes fixed at 1.25, no traffic, 640 MHz,
+`--gpu-parts` median ms, frames A/B/A): before, the lights' passes 1.93, the eyes 16.70, the frame 24.0; with 0, the
+passes 0.93, the eyes 18.66, the frame 25.0; with 0.3, the passes 0.97, the eyes 21.5, the frame 28.0 (frames missed).
+So the top light is off by default (0) until it costs far less, and the eyes' 1.9 ms with it off (the key texture's
+reads, the shares) is being brought back down.
 
 Tried and dropped:
 

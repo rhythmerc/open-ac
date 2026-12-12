@@ -119,7 +119,7 @@
 //            --lights-low on|off (in the headset, the lights added up at space warp's motion's texels: on;
 //            --lights-low-share <0.01..1>: each frame's share as they are held steady, 0.15; 1: each frame's alone;
 //            --lights-low-top <0..1>: a texel's brightest light, where it gives at least that share of its light, each
-//            pixel adds up itself, 0.3; 0: none); --lights-car n: the cars' pixels from each draw's own list of up
+//            pixel adds up itself, 0: none; 0.3 the share tried); --lights-car n: the cars' pixels from each draw's own list of up
 //            to n lights instead (0: off);
 //            --lights-scale <0.25..4>: their texels a side times the motion's, 1; else a depth pass of their own), --mirror-lights n
 //            (the most of a tile's lights a mirror's pixel takes: 4; 0: all), --still-head [--head-turn <degrees a frame>]

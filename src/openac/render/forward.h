@@ -589,7 +589,7 @@ private:
     int low_key_now_ = 0;
     unsigned low_frame_ = 0;
     float low_share_ = 0.15f;
-    float low_top_ = 0.3f;
+    float low_top_ = 0;
     gr::Mat4 low_last_view_proj_[2];
     gr::Vec3 low_last_eye_[2];
     SDL_GPUGraphicsPipeline* low_steady_pipeline_ = nullptr;
