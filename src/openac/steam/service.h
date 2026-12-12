@@ -50,8 +50,11 @@ public:
         // The catalog, once read: every owned car and track by key ("cars/<id>", "tracks/<id>") with its size.
         // `reading`: how far reading it is, 0 to 1 (the depots' manifests to 0.3, then its files), while Connecting or
         // SignedIn without it.
+        // The catalog kept from the last start shows at once (`catalog` true while Connecting); `catalog_read` counts
+        // each reading of it that ended, so its folder is read again.
         bool catalog = false;
         double reading = 0;
+        unsigned catalog_read = 0;
         std::string catalog_folder; // the folder holding cars/ and tracks/ with their ui files and pictures
         std::map<std::string, u64> owned;
         u64 base_bytes = 0;
@@ -88,6 +91,7 @@ private:
     bool connect_and_read(const std::string& token);
     void signing_in();
     void download_next();
+    void keep_catalog(); // (locked) what the catalog's folder needs beside it, for the next start
     void keep_queue(); // (m_ held)
     void changed() { ++changes_; }
 

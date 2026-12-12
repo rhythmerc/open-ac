@@ -513,7 +513,7 @@ int run_launcher(const LauncherOptions& o) {
         steam::Service::Snapshot steam_was;
         launcher::Library catalog;
         std::future<launcher::Library> catalog_reading, refreshing;
-        unsigned steam_seen = ~0u, codes = 0;
+        unsigned steam_seen = ~0u, codes = 0, catalog_read_for = 0;
         Uint64 steam_shown = 0;
         std::string code_text, code_picture;
         const auto tell_link = [&] {
@@ -756,7 +756,9 @@ int run_launcher(const LauncherOptions& o) {
                 steam_seen = steam->changes(), steam_shown = SDL_GetTicksNS();
                 steam::Service::Snapshot now = steam->snapshot();
                 const std::string catalog_folder = now.catalog ? now.catalog_folder : "";
-                if (catalog_folder != catalog.content && !catalog_reading.valid()) catalog_reading = std::async(std::launch::async, catalog_in, catalog_folder);
+                // (read again each time Steam has read it again: what the account owns may have changed)
+                if ((catalog_folder != catalog.content || now.catalog_read != catalog_read_for) && !catalog_reading.valid())
+                    catalog_reading = std::async(std::launch::async, catalog_in, catalog_folder), catalog_read_for = now.catalog_read;
                 if (now.code != code_text) {
                     if (!code_picture.empty()) gt3r::host_remove(code_picture);
                     code_text = now.code, code_picture = write_code(steam_folder(), code_text, ++codes);

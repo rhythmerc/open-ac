@@ -67,10 +67,11 @@
 		</div>
 	</section>
 	<section class="shelf">
-		<div class="filters">
+		<div class="filters" data-class-two-rows="steam_on &amp;&amp; catalog_on">
 			<input class="search" type="text" data-value="car_query" data-attr-placeholder="car_hint"/>
 			<div class="choice kinds" data-if="kinds.size > 1"><button class="word" data-for="k : kinds" data-class-on="k.id == kind" data-event-click="pick_kind(k.id)"><p class="keep">{{k.name}}</p><p class="show">{{k.name}}</p></button></div>
 			<select data-if="brands.size > 2" data-value="brand"><option data-for="b : brands" data-attr-value="b.id">{{b.name}}</option></select>
+			<select class="have" data-if="steam_on &amp;&amp; catalog_on" data-value="have"><option value="all">All</option><option value="here">Downloaded</option><option value="get">Not downloaded</option></select>
 		</div>
 		<div class="list" id="cars">
 			<div class="cell" data-for="c : cars"><button class="card" data-class-on="c.id == car_id" data-class-missing="c.state != ''" data-class-failed="c.state == 'failed'" data-event-click="pick_car(c.id)">
@@ -118,6 +119,7 @@
 		<div class="filters">
 			<input class="search" type="text" data-value="track_query" data-attr-placeholder="track_hint"/>
 			<select data-if="countries.size > 2" data-value="country"><option data-for="c : countries" data-attr-value="c.id">{{c.name}}</option></select>
+			<select class="have" data-if="steam_on &amp;&amp; catalog_on" data-value="have"><option value="all">All</option><option value="here">Downloaded</option><option value="get">Not downloaded</option></select>
 		</div>
 		<div class="list" id="tracks">
 			<div class="cell" data-for="k : tracks"><button class="card" data-class-on="k.id == track_id" data-class-missing="k.state != ''" data-class-failed="k.state == 'failed'" data-event-click="pick_track(k.id)">
@@ -214,6 +216,7 @@
 
 <main id="sign-in" data-if="screen == 'sign-in'">
 	<section class="si-words">
+		<button class="outlined si-back" data-if="sign_in_back" data-event-click="sign_in_back"><p>Back</p></button>
 		<h1 class="big">Sign in with Steam</h1>
 		<p class="lead">open-ac downloads the Assetto Corsa cars and tracks you own, straight to this headset. It never sees your password.</p>
 		<div class="si-step"><p class="step-n">1</p><p>On your phone, open the <span class="strong">Steam app</span>, then the scanner in <span class="strong">Steam Guard</span>.</p></div>
@@ -224,7 +227,7 @@
 			<div class="si-inside"><div class="si-lens left"/><div class="si-lens right"/><div class="si-sensor"/></div>
 			<p><span class="strong">The sensor</span> is the small window between the lenses. Covering it keeps the headset screen awake.</p>
 		</div>
-		<button class="link" data-event-click="skip_steam">Not on Steam? Use files from your PC</button>
+		<button class="link" data-if="!sign_in_back" data-event-click="skip_steam">Not on Steam? Use files from your PC</button>
 	</section>
 	<section class="si-code">
 		<div class="qr" data-if="st_account == 'signing-in' &amp;&amp; st_code != ''"><picture class="qr-pic" fit="contain" data-attr-src="st_code"/></div>

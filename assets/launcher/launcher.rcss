@@ -305,6 +305,10 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .unchosen { position: relative; box-sizing: border-box; height: 230dp; border: 1.5dp var(--oa-hairline); border-radius: 20dp; background-color: transparent; }
 .unchosen .get { display: block; opacity: 0.5; }
 .view.unchosen { height: 272dp; }
+/* With Steam's filter too, the search has a row of its own. */
+.filters.two-rows { flex-wrap: wrap; row-gap: 10dp; }
+.filters.two-rows .search { flex: 1 1 100%; }
+.filters.two-rows .kinds { margin-right: auto; }
 .status { font-size: 15dp; line-height: 1.4; color: var(--oa-text-body); }
 
 .signed { display: flex; align-items: center; gap: 10dp; font-size: 16dp; color: var(--oa-text-body); }
@@ -326,6 +330,7 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .si-lens.right { right: 26dp; }
 .si-sensor { position: absolute; top: 9dp; left: 83dp; width: 8dp; height: 8dp; border-radius: 4dp; background-color: var(--oa-accent); }
 .si-words .link { align-self: flex-start; }
+.si-back { align-self: flex-start; margin-bottom: 12dp; height: 44dp; line-height: 41dp; padding: 0 22dp; font-size: 15dp; }
 .si-code { flex: 0 0 auto; }
 .qr { box-sizing: border-box; width: 380dp; height: 380dp; padding: 20dp; border-radius: 20dp; background-color: #ffffff; }
 .qr-pic { width: 100%; height: 100%; }
@@ -356,6 +361,10 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 @media (theme: headset) {
 	header.panel-head { padding: 14dp 28dp 0; }
 	.unchosen, .view.unchosen { height: 180dp; }
+	/* Three cards to a row: a line each for the meta, the track's outline on its stage alone. */
+	.card .glyph { display: none; }
+	.words .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	select.have { width: 170dp; }
 	.qr { width: 330dp; height: 330dp; }
 	#sign-in { gap: 36dp; }
 	#sign-in .big { font-size: 46dp; }

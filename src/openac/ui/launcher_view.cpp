@@ -192,12 +192,14 @@ struct LauncherView::State {
     Rml::String app_version = "open-ac " OPENAC_VERSION, folder, folder_name, folder_found, progress_line, progress_share = "0%", notice, library_line;
     bool folder_usable = false, v_headset = false, base_files = true;
     // What the lists were last made for.
-    std::array<Rml::String, 3> cars_for;
-    std::array<Rml::String, 2> tracks_for;
+    std::array<Rml::String, 4> cars_for;
+    std::array<Rml::String, 3> tracks_for;
+    Rml::String have = "all"; // with Steam's catalog: "all", "here" (downloaded) or "get" (not downloaded)
     Rml::String folder_for = "\n", content;
 
     // Steam (set_steam). `installed`: the library as read; `library` is it with the catalog's cars and tracks added.
-    bool steam_on = false, skip_steam = false, dl_open = false, dl_on = false, st_reading = false;
+    bool steam_on = false, skip_steam = false, dl_open = false, dl_on = false, st_reading = false, catalog_on = false;
+    bool sign_in_back = false; // signing in from Settings: Back to it, not the way without Steam
     steam::Service::Snapshot steam;
     launcher::Library installed, catalog;
     std::uint64_t free_bytes = 0;
@@ -209,6 +211,11 @@ struct LauncherView::State {
     std::vector<Rml::String> folder_parts;
     Rml::String cars_owned, cars_here, tracks_owned, tracks_here; // (the stage with nothing chosen)
     bool signed_in() const { return steam_on && steam.account == steam::Service::Account::SignedIn; }
+    // Steam's catalog in the lists: read, or kept from the last start while signing in again (or offline).
+    bool catalog_shown() const {
+        using Account = steam::Service::Account;
+        return steam_on && steam.catalog && (steam.account == Account::SignedIn || steam.account == Account::Connecting || steam.account == Account::Offline);
+    }
     // The queue's entry for a car or a track; null when it is not queued.
     const steam::Service::Download* queued(steam::Service::Kind kind, const std::string& id) const {
         if (!steam_on) return nullptr;
@@ -340,7 +347,7 @@ bool LauncherView::State::bind() {
         {"skin_name", &skin_name}, {"track_name", &track_name}, {"track_km", &track_km}, {"track_line", &track_line},
         {"track_picture", &track_picture}, {"track_outline", &track_outline}, {"car_id", &car_id}, {"skin_id", &skin_id},
         {"track_id", &track_id}, {"layout_id", &layout_id}, {"weather_id", &weather_id}, {"start_id", &start_id},
-        {"session_line", &session_line}, {"car_query", &car_query}, {"track_query", &track_query}, {"kind", &kind}, {"brand", &brand},
+        {"session_line", &session_line}, {"car_query", &car_query}, {"track_query", &track_query}, {"kind", &kind}, {"brand", &brand}, {"have", &have},
         {"country", &country}, {"car_hint", &car_hint}, {"track_hint", &track_hint}, {"clock", &clock}, {"folder", &folder}, {"folder_name", &folder_name}, {"app_version", &app_version},
         {"folder_found", &folder_found}, {"progress_line", &progress_line}, {"progress_share", &progress_share}, {"notice", &notice},
         {"library_line", &library_line}, {"hs_plug", &hs_plug}, {"hs_name", &hs_name}, {"hs_state", &hs_state}, {"hs_tone", &hs_tone},
@@ -362,7 +369,7 @@ bool LauncherView::State::bind() {
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("dl_rows", &dl_rows) && c.Bind("folder_parts", &folder_parts);
     for (const auto& [name, to] : {std::pair{"steam_on", &steam_on}, std::pair{"skip_steam", &skip_steam}, std::pair{"dl_open", &dl_open},
-                                   std::pair{"dl_on", &dl_on}, std::pair{"st_reading", &st_reading}, std::pair{"base_going", &base_going}})
+                                   std::pair{"dl_on", &dl_on}, std::pair{"st_reading", &st_reading}, std::pair{"catalog_on", &catalog_on}, std::pair{"sign_in_back", &sign_in_back}, std::pair{"base_going", &base_going}})
         ok &= c.Bind(name, to);
     for (const auto& [name, to] : {std::pair{"hs_on", &hs_on}, std::pair{"hs_sending", &hs_sending}, std::pair{"hs_counting", &hs_counting},
                                    std::pair{"hs_can_send", &hs_can_send}, std::pair{"hs_too_much", &hs_too_much}})
@@ -380,7 +387,7 @@ bool LauncherView::State::bind() {
     for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "pick_weather", "pick_start", "pick_kind", "drive",
                              "cancel", "choose_folder", "use_folder", "look_again", "hs_pick", "hs_tab", "hs_which", "hs_send", "send_base",
                              "try_again", "back", "pick_mode", "pick_fill", "less", "more", "press_place", "pick_opponent", "to_grid",
-                             "sign_in", "skip_steam", "sign_out", "downloads", "cancel_download", "retry_download"})
+                             "sign_in", "skip_steam", "sign_out", "downloads", "cancel_download", "retry_download", "sign_in_back"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });
@@ -404,9 +411,15 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
     }
     using Kind = steam::Service::Kind;
     if (name == "sign_in") {
+        if (screen != Screen::SignIn) sign_in_back = screen == Screen::Settings;
         skip_steam = false;
         if (actions.sign_in) actions.sign_in();
         if (screen != Screen::SignIn) set_screen(Screen::SignIn);
+        return;
+    }
+    if (name == "sign_in_back") { // the code given up, back to Settings
+        if (actions.stop_signing_in) actions.stop_signing_in();
+        set_screen(Screen::Settings);
         return;
     }
     if (name == "skip_steam") { // "Not on Steam?": the open-ac folder, filled from a PC
@@ -658,15 +671,16 @@ void LauncherView::State::read_map() {
 }
 
 void LauncherView::State::list_cars() {
-    cars_for = {car_query, kind, brand};
+    cars_for = {car_query, kind, brand, have};
     cars.clear();
     for (const launcher::Car& c : library.cars) {
         if (kind != "all" && c.kind != kind) continue;
         if (brand != "all" && c.brand != brand) continue;
+        if ((have == "here" && !c.here) || (have == "get" && c.here)) continue;
         if (!matches(c.name + " " + c.brand, car_query)) continue;
         const auto [state, share] = state_of(steam::Service::Kind::Car, c.id, c.here);
         std::string meta = joined(c.kind, c.bhp > 0 ? std::to_string(c.bhp) + " bhp" : "", " \xC2\xB7 ");
-        if (state == "get" && c.bytes > 0) meta += " \xC2\xB7 " + size_of(c.bytes);
+        if (state == "get" && c.bytes > 0) meta = joined(c.bhp > 0 ? std::to_string(c.bhp) + " bhp" : "", size_of(c.bytes), " \xC2\xB7 ");
         if (state == "going") meta = "Downloading \xC2\xB7 " + share;
         if (state == "waiting") meta = "Waiting" + (c.bytes > 0 ? " \xC2\xB7 " + size_of(c.bytes) : "");
         if (state == "failed") meta = "Could not download";
@@ -676,10 +690,11 @@ void LauncherView::State::list_cars() {
 }
 
 void LauncherView::State::list_tracks() {
-    tracks_for = {track_query, country};
+    tracks_for = {track_query, country, have};
     tracks.clear();
     for (const launcher::Track& t : library.tracks) {
         if (country != "all" && t.country != country) continue;
+        if ((have == "here" && !t.here) || (have == "get" && t.here)) continue;
         std::string words = t.name + " " + t.country + " " + t.id;
         for (const launcher::Layout& l : t.layouts) words += " " + l.name;
         if (!matches(words, track_query)) continue;
@@ -900,8 +915,9 @@ LauncherView::Screen LauncherView::State::first_screen() const {
 }
 
 void LauncherView::State::take_library(bool fresh) {
-    library = signed_in() && steam.catalog ? launcher::with_catalog(installed, catalog, steam.owned) : installed;
-    catalog_for = (signed_in() && steam.catalog ? catalog.content : "") + "/" + std::to_string(installed.cars.size()) + "/" +
+    library = catalog_shown() ? launcher::with_catalog(installed, catalog, steam.owned) : installed;
+    if (!(catalog_on = catalog_shown())) have = "all";
+    catalog_for = (catalog_shown() ? catalog.content : "") + "/" + std::to_string(installed.cars.size()) + "/" +
                   std::to_string(installed.tracks.size()) + "/" + std::to_string(catalog.cars.size()) + "/" + std::to_string(catalog.tracks.size());
     if (!library.car(session.car)) skins.clear();
     // A car and a track not chosen yet are chosen from what is downloaded, never from Steam's catalog: with none, none
@@ -954,7 +970,7 @@ void LauncherView::State::describe_steam() {
     st_dlc_line = "Owns Assetto Corsa" + (st.dlc_total > 0 ? " and " + std::to_string(st.dlc_owned) + " of " + std::to_string(st.dlc_total) + " DLC" : "");
     if (st.account == Account::Connecting) st_dlc_line = "Reading your Steam library";
     // Reading the account's library: the header says so, with how far it is, until its cars and tracks are in.
-    st_reading = st.account == Account::Connecting || (st.account == Account::SignedIn && !st.catalog);
+    st_reading = !st.catalog && (st.account == Account::Connecting || st.account == Account::SignedIn);
     st_read_share = percent(st_reading ? st.reading : 0);
     // The downloads.
     dl_rows.clear();
@@ -1043,7 +1059,7 @@ void LauncherView::set_steam(const steam::Service::Snapshot& steam, const launch
     State& s = *s_;
     const bool first = !s.steam_on;
     s.steam_on = true, s.steam = steam, s.catalog = catalog, s.free_bytes = free;
-    const std::string made_of = (s.signed_in() && steam.catalog ? catalog.content : "") + "/" + std::to_string(s.installed.cars.size()) + "/" +
+    const std::string made_of = (s.catalog_shown() ? catalog.content : "") + "/" + std::to_string(s.installed.cars.size()) + "/" +
                                 std::to_string(s.installed.tracks.size()) + "/" + std::to_string(catalog.cars.size()) + "/" + std::to_string(catalog.tracks.size());
     if (made_of != s.catalog_for) s.take_library(false);
     s.describe_steam(), s.list_cars(), s.list_tracks(), s.describe();
@@ -1179,8 +1195,8 @@ bool LauncherView::update() {
             s.session.start = s.starts.front().id, s.describe();
     }
     c->Update(); // (typed and slid values in)
-    if (s.cars_for != std::array<Rml::String, 3>{s.car_query, s.kind, s.brand}) s.list_cars();
-    if (s.tracks_for != std::array<Rml::String, 2>{s.track_query, s.country}) s.list_tracks();
+    if (s.cars_for != std::array<Rml::String, 4>{s.car_query, s.kind, s.brand, s.have}) s.list_cars();
+    if (s.tracks_for != std::array<Rml::String, 3>{s.track_query, s.country, s.have}) s.list_tracks();
     if (s.hs_on && s.hs_items_for != std::array<Rml::String, 3>{s.hs_tab, s.hs_which, s.hs_query}) s.list_headset();
     if (s.choosing >= 0 && s.grid_cars_for != s.grid_query) s.list_grid_cars();
     if (s.screen == Screen::Folder && s.folder != s.folder_for) s.look_at_folder();
@@ -1188,7 +1204,7 @@ bool LauncherView::update() {
     // As many cards to a row as fit at the least width they read at.
     for (const char* id : {"cars", "tracks", "hs-items"})
         if (Rml::Element* list = s.document->GetElementById(id); list && list->GetClientWidth() > 0) {
-            const float least = std::string(id) == "hs-items" ? 260 : s.headset ? 240 : 190;
+            const float least = std::string(id) == "hs-items" ? 260 : s.headset ? 180 : 190; // (three to a row on the Quest)
             const int columns = std::clamp(int(list->GetClientWidth() / (least * s.dp)), 1, 8);
             if (columns == s.columns) continue;
             for (int n = 1; n <= 8; ++n) s.document->SetClass("cols-" + std::to_string(n), n == columns);

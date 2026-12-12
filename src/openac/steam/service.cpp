@@ -141,8 +141,18 @@ Service::Service(Options options) : o_(std::move(options)), progress_(std::make_
             d.kind = one.kind, d.id = one.id;
             s_.queue.push_back(d);
         }
-    // Connecting from the start when a login is kept (its thread logs on).
-    if (const Login kept = read_login(o_.folder); !kept.token.empty()) s_.account = Account::Connecting, s_.name = kept.account;
+    // Connecting from the start when a login is kept (its thread logs on), the catalog kept from the last start shown
+    // meanwhile.
+    if (const Login kept = read_login(o_.folder); !kept.token.empty()) {
+        s_.account = Account::Connecting, s_.name = kept.account;
+        if (const auto c = json::parse(text_of(gt3r::read_host_file(o_.folder + "/catalog.json"))); c && (*c)["account"].as_string() == kept.account) {
+            for (const auto& [key, bytes] : (*c)["owned"].as_object()) s_.owned[key] = u64(bytes.as_number());
+            s_.base_bytes = u64((*c)["base_bytes"].as_number()), s_.dlc_owned = int((*c)["dlc_owned"].as_number());
+            s_.dlc_total = int((*c)["dlc_total"].as_number());
+            s_.catalog = !s_.owned.empty(), s_.catalog_folder = o_.folder + "/catalog", s_.reading = 1;
+            for (Download& d : s_.queue) d.bytes = d.kind == Kind::BaseFiles ? s_.base_bytes : s_.owned[(d.kind == Kind::Car ? "cars/" : "tracks/") + d.id];
+        }
+    }
     thread_ = std::thread([this] { run(); });
 }
 
@@ -225,6 +235,15 @@ Service::Snapshot Service::snapshot() const {
     return s;
 }
 
+void Service::keep_catalog() {
+    json::Value c, owned;
+    c.set("account", s_.name);
+    for (const auto& [key, bytes] : s_.owned) owned.set(key, double(bytes));
+    c.set("owned", std::move(owned));
+    c.set("base_bytes", double(s_.base_bytes)), c.set("dlc_owned", s_.dlc_owned), c.set("dlc_total", s_.dlc_total);
+    write_text(o_.folder + "/catalog.json", c.write(1));
+}
+
 void Service::keep_queue() {
     json::Value list;
     for (const Queued& q : queue_) {
@@ -262,8 +281,10 @@ void Service::run() {
             signing_in();
             continue;
         }
-        if (ask == Ask::SignOut) {
+        if (ask == Ask::SignOut) { // (the account's catalog and manifests go too; what was downloaded stays)
             gt3r::host_remove(o_.folder + "/login.json");
+            gt3r::host_remove(o_.folder + "/catalog.json");
+            remove_tree(o_.folder + "/catalog"), remove_tree(o_.folder + "/manifests");
             steam_.reset();
             std::lock_guard lock(m_);
             s_ = Snapshot{};
@@ -339,7 +360,8 @@ bool Service::connect_and_read(const std::string& token) {
     const std::string folder = o_.folder + "/catalog";
     {
         std::lock_guard lock(m_);
-        s_.account = Account::SignedIn, s_.problem.clear(), s_.catalog = false, s_.catalog_folder = folder, s_.reading = 0.3;
+        // (a catalog kept from the last start stays shown while it is read again)
+        s_.account = Account::SignedIn, s_.problem.clear(), s_.catalog_folder = folder, s_.reading = 0.3;
         s_.owned.clear();
         for (const auto& [key, item] : catalog.items) s_.owned[key] = item.bytes;
         s_.base_bytes = catalog.base_bytes, s_.dlc_owned = catalog.dlc_owned, s_.dlc_total = catalog.dlc_total;
@@ -379,7 +401,8 @@ bool Service::connect_and_read(const std::string& token) {
     }
     std::lock_guard lock(m_);
     catalog_fetch_.reset(), catalog_bytes_ = 0;
-    s_.catalog = true, s_.reading = 1;
+    s_.catalog = true, s_.reading = 1, ++s_.catalog_read;
+    keep_catalog();
     changed();
     return true;
 }

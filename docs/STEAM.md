@@ -112,16 +112,19 @@ The headset's launcher (docs/LAUNCHER.md) runs `steam::Service` (src/openac/stea
   a card shows a download mark over its picture; pressing it chooses it and queues its download. Waiting, going (a bar
   over the picture) and failed show on the card, the stage and the station. Drive is grayed until the chosen car and
   track, and the game's files, are here. A race's other cars are the ones downloaded.
-- **Reading the library** (after signing in, and each start): "Reading your Steam library" in the header with how far it
-  is (the depots' manifests, then the catalog's files), and on the car's screen while nothing is downloaded yet.
+- **Reading the library**: after signing in, "Reading your Steam library" in the header with how far it is (the depots'
+  manifests, then the catalog's files), and on the car's screen while nothing is downloaded yet. The catalog is kept
+  (`steam/catalog/`, `steam/catalog.json`: each item's size, the DLC counted): each later start shows it at once and
+  reads it again behind it. Signing out removes it, the manifests and the login; what was downloaded stays.
+- **The lists**: three cards to a row on the Quest; All, Downloaded or Not downloaded beside the other filters.
 - **Nothing chosen**: a car and a track are chosen for the player only from what is downloaded. With none yet, the
   stage says "Choose a car" with how many the account owns and how many are on the headset, and the stations "Choose
   one".
 - **The game's files** come from Steam by themselves once signed in, when no PC sent them; the folder screen shows them
   arriving.
-- **The header**: "N downloading" with its bar opens the downloads (each with Cancel, the speed and time left); Settings
-  has the account (Sign out; "Steam needs reauthentication" when its login ended, Sign in again), the folder and the
-  room used.
+- **The header**: "N downloading" with its bar opens the downloads (each with Cancel, a failed one with Retry, the speed
+  and time left); Settings has the account (Sign out; "Steam needs reauthentication" when its login ended, Sign in
+  again; signing in from there has Back), the folder and the room used.
 
 ## Libraries
 
