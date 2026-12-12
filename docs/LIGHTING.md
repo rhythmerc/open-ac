@@ -294,8 +294,12 @@ So now with 0 the passes and the eyes' shader are those from before it, with the
 instructions in the eyes' functions; on the desktop the eyes 7.64 -> 7.70 and 7.84 -> 7.85 ms, two runs, RTX 3060 Ti,
 desktop VR at the Shibaura wall, eyes 1920 x 1080). The top light's own eyes' shader 1789 (the first form 1881): a
 gather and a fetch more, three storage loads, the light in half floats once its distance is known. Its lights'
-passes on the desktop 0.25 -> 0.37 ms (two more targets, the steady pass reading them). Off by default until the
-Quest 3 shows what it costs; worth keeping only at about 1 ms of the eyes or less.
+passes on the desktop 0.25 -> 0.37 ms (two more targets, the steady pass reading them). On the Quest 3 (the same
+street, A/B/A): with 0 the frame 24.1 ms as before it (the eyes 16.68 against 16.61 and 16.65): the cover fix costs
+nothing. With 0.3 the frame 28.4 to 28.5 and the eyes 21.0 (frames missed): 4.4 ms, the leaner form saving 0.4 of the
+first's 4.8. One light's code in the eyes' shader, even behind a branch few pixels take, costs them as much as a
+quarter of their time: off (0), kept to try. (The lights' passes measured 0.67 to 1.93 ms from one 5 seconds to the
+next in either build, the frame the same: how `--gpu-parts` splits the frame, not a saving.)
 
 Tried and dropped:
 
