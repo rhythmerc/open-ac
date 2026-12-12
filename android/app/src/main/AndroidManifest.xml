@@ -25,6 +25,8 @@
     <uses-permission android:name="org.khronos.openxr.permission.OPENXR_SYSTEM" />
     <!-- Controller vibration -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Steam: signing in and downloading the player's cars and tracks (docs/STEAM.md) -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <queries>
         <provider android:authorities="org.khronos.openxr.runtime_broker;org.khronos.openxr.system_runtime_broker" />
