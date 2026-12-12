@@ -1041,6 +1041,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     win.list_ms += scene.lights_ms();
                 }
                 fr.set_lights_per_tile(scene.lights_per_tile());
+                fr.set_lights_draw(opt.lights_draw);
                 fr.set_mirror_lights(opt.mirror_lights);
                 fr.draw_shadows(cmd, scene.items(), both, lighting, &stats); // once for both eyes, whichever way they are drawn
                 next_part(1);
@@ -1255,9 +1256,10 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 if (win.listed > 0) {
                     const std::string look = scene.look();
                     SDL_Log("headset: lights %.0f listed, %.0f in the grid; %.1f a tile about the eyes, most %d in a tile, %d tiles full; "
-                            "%.2f ms to list, %.2f ms to grid; look %s; at most %d a tile%s",
+                            "%.2f ms to list, %.2f ms to grid; look %s; at most %d a tile%s%s",
                             win.listed / d, win.in_grid / d, win.near_mean / d, win.most, win.full, win.list_ms / d, win.grid_ms / d, look.c_str(),
-                            scene.lights_per_tile(), !scene.lights_low() ? "" : scene.lights_scale() == 1.0f ? ", at low resolution" : scene.low_detail().c_str());
+                            scene.lights_per_tile(), !scene.lights_low() ? "" : scene.lights_scale() == 1.0f ? ", at low resolution" : scene.low_detail().c_str(),
+                            opt.lights_draw > 0 ? (", the eyes' by the draw, " + std::to_string(opt.lights_draw) + " at most").c_str() : "");
                 }
                 {
                     // Where the seat is (for finding a place again: --place x,y,z,degrees puts the car there, so heading).

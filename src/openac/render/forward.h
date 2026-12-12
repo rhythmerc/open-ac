@@ -237,6 +237,10 @@ public:
     // The most lights a tile holds, those lighting the most of it (render::LightTiles): up to LightGrid::kPerTile; 0:
     // none drawn (to measure their cost).
     void set_lights_per_tile(int n) { lights_per_tile_ = n; }
+    // An experiment (docs/LIGHTING.md "Lights by the draw"): the eyes' pixels take up to n lights (1..16) listed for
+    // each draw as uniforms, the brightest near the eyes of those reaching its mesh, in place of their tile's or the
+    // lights at low resolution; 0: as before.
+    void set_lights_draw(int n) { lights_draw_ = std::clamp(n, 0, 16); }
     // The most of its tile's lights (the first, those lighting the most of it) a mirror's picture takes at a pixel: 0
     // all of them. (A mirror is small and seen at the side: its pixels cost as the eyes' did before the lights were
     // taken at low resolution.)
@@ -432,7 +436,7 @@ private:
     } shadow_frame_;
     // The eyes' pipelines, by how a pass's pixels take the lights (forward.frag): each adding up its tile's; from the
     // lights at low resolution alone (when the pass has them); none (a frame without lights).
-    enum EyeLights { TileLights, LowLights, NoLights, kEyeLights };
+    enum EyeLights { TileLights, LowLights, NoLights, DrawLights, kEyeLights };
     struct EyePipelines {
         SDL_GPUGraphicsPipeline* opaque = nullptr;  // depth written, nothing discarded
         SDL_GPUGraphicsPipeline* cutout = nullptr;  // depth written; alpha test by the uniforms
@@ -460,6 +464,11 @@ private:
     LightStats light_stats_;
     LightTiles light_tiles_;
     int lights_per_tile_ = LightGrid::kPerTile;
+    int lights_draw_ = 0;          // set_lights_draw's
+    bool drawing_by_draw_ = false; // this eyes' pass's pipelines are DrawLights': each mesh pushes its list
+    LightGrid grid_;               // the last upload_lights's, for the draws' lists
+    gr::Vec3 grid_eyes_;           // and where the eyes were
+    void push_draw_lights(SDL_GPUCommandBuffer* cmd, const gr::Vec3& centre, float radius);
     int mirror_lights_ = 0;
     SDL_GPUBuffer* light_buffer(Uint32 bytes);
     float output_power(const Lighting& light, Into into) const; // what the lit colour is raised to as it is written

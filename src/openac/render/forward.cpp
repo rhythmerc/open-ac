@@ -10,6 +10,8 @@
 #include "openac/render/shaders/generated/forward_frag_cutout_unlit.h"
 #include "openac/render/shaders/generated/forward_frag_low.h"
 #include "openac/render/shaders/generated/forward_frag_unlit.h"
+#include "openac/render/shaders/generated/forward_frag_draw.h"
+#include "openac/render/shaders/generated/forward_frag_cutout_draw.h"
 #include "openac/render/shaders/generated/forward_vert.h"
 #include "openac/render/shaders/generated/forward_vert_multiview.h"
 #include "openac/render/shaders/generated/light_low_frag.h"
@@ -220,11 +222,15 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     SDL_GPUShader* fs_unlit = ctx.create_shader(spirv(shaders::forward_frag_unlit_spv, sizeof(shaders::forward_frag_unlit_spv)), false, 12, 3, 2);
     SDL_GPUShader* fs_cut_unlit =
         ctx.create_shader(spirv(shaders::forward_frag_cutout_unlit_spv, sizeof(shaders::forward_frag_cutout_unlit_spv)), false, 12, 3, 2);
+    // And from each draw's own list (set_lights_draw): a fourth uniform buffer.
+    SDL_GPUShader* fs_draw = ctx.create_shader(spirv(shaders::forward_frag_draw_spv, sizeof(shaders::forward_frag_draw_spv)), false, 12, 4, 2);
+    SDL_GPUShader* fs_cut_draw =
+        ctx.create_shader(spirv(shaders::forward_frag_cutout_draw_spv, sizeof(shaders::forward_frag_cutout_draw_spv)), false, 12, 4, 2);
     auto release = [&] {
-        for (SDL_GPUShader* sh : {vs1, mv ? vs : nullptr, fs, fs_cut, fs_low, fs_cut_low, fs_unlit, fs_cut_unlit})
+        for (SDL_GPUShader* sh : {vs1, mv ? vs : nullptr, fs, fs_cut, fs_low, fs_cut_low, fs_unlit, fs_cut_unlit, fs_draw, fs_cut_draw})
             if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
     };
-    if (!vs1 || !vs || !fs || !fs_cut || !fs_low || !fs_cut_low || !fs_unlit || !fs_cut_unlit) {
+    if (!vs1 || !vs || !fs || !fs_cut || !fs_low || !fs_cut_low || !fs_unlit || !fs_cut_unlit || !fs_draw || !fs_cut_draw) {
         release();
         return;
     }
@@ -238,7 +244,7 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     const PipelineTarget pt{target.color, target.depth, target.samples, target.views, target.density_map, false};
     PipelineTarget marked = pt;
     marked.keep_alpha = true;
-    const std::pair<SDL_GPUShader*, SDL_GPUShader*> forms[kEyeLights] = {{fs, fs_cut}, {fs_low, fs_cut_low}, {fs_unlit, fs_cut_unlit}};
+    const std::pair<SDL_GPUShader*, SDL_GPUShader*> forms[kEyeLights] = {{fs, fs_cut}, {fs_low, fs_cut_low}, {fs_unlit, fs_cut_unlit}, {fs_draw, fs_cut_draw}};
     for (int e = 0; e < kEyeLights; ++e) {
         EyePipelines& p = eye_pipelines_[e];
         const auto [opaque, cut] = forms[e];
@@ -703,7 +709,7 @@ void ForwardRenderer::upload_lights(SDL_GPUCommandBuffer* cmd, const Lighting& l
     if (!light.lights || light.lights->empty() || views.count < 1 || lights_per_tile_ <= 0) return; // (0 a tile: none)
     const gr::Vec3 eyes = views.count > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
     const Uint64 t0 = SDL_GetTicksNS();
-    const LightGrid g = light_tiles_.build(*light.lights, eyes, lights_per_tile_);
+    LightGrid g = light_tiles_.build(*light.lights, eyes, lights_per_tile_);
     {
         LightStats& s = light_stats_;
         s.build_ms = double(SDL_GetTicksNS() - t0) * 1e-6, s.listed = int(light.lights->size()), s.in_grid = g.count;
@@ -755,6 +761,44 @@ void ForwardRenderer::upload_lights(SDL_GPUCommandBuffer* cmd, const Lighting& l
     }
     SDL_EndGPUCopyPass(copy);
     lights_grid_[0] = g.origin_x, lights_grid_[1] = g.origin_z, lights_grid_[2] = LightGrid::kTile, lights_grid_[3] = float(LightGrid::kSide);
+    if (lights_draw_ > 0) grid_ = std::move(g), grid_eyes_ = eyes;
+}
+
+void ForwardRenderer::push_draw_lights(SDL_GPUCommandBuffer* cmd, const gr::Vec3& centre, float radius) {
+    // The lights of the grid's tiles under the mesh's sphere that reach it, nearest the eyes first, up to lights_draw_.
+    struct List {
+        uint32_t count[4] = {};
+        uint32_t data[16 * LightGrid::kVec4s * 4] = {};
+    } list;
+    const LightGrid& g = grid_;
+    constexpr int N = LightGrid::kSide;
+    auto tile = [&](float v, float o) { return std::clamp(int(std::floor((v - o) / LightGrid::kTile)), 0, N - 1); };
+    const int x0 = tile(centre.x - radius, g.origin_x), x1 = tile(centre.x + radius, g.origin_x);
+    const int z0 = tile(centre.z - radius, g.origin_z), z1 = tile(centre.z + radius, g.origin_z);
+    static thread_local std::vector<std::pair<float, uint32_t>> found;
+    found.clear();
+    if (!g.tiles.empty() && g.count > 0)
+        for (int z = z0; z <= z1; ++z)
+            for (int x = x0; x <= x1; ++x) {
+                const uint32_t word = g.tiles[size_t(z) * N + size_t(x)];
+                const uint32_t n = word >> 24, start = uint32_t(N * N) + (word & 0xffffffu);
+                for (uint32_t i = 0; i < n; ++i) {
+                    const uint32_t k = g.tiles[start + i];
+                    if (std::any_of(found.begin(), found.end(), [&](const auto& f) { return f.second == k; })) continue;
+                    const uint32_t* a = &g.data[size_t(k) * LightGrid::kVec4s * 4];
+                    float m[4];
+                    std::memcpy(m, a, sizeof m);
+                    const gr::Vec3 mid{m[0], m[1], m[2]};
+                    if (gr::length(mid - centre) >= m[3] + radius) continue; // (out of the mesh's reach)
+                    found.push_back({gr::length(mid - grid_eyes_), k});
+                }
+            }
+    const size_t keep = std::min(found.size(), size_t(lights_draw_));
+    std::partial_sort(found.begin(), found.begin() + ptrdiff_t(keep), found.end());
+    list.count[0] = uint32_t(keep);
+    for (size_t i = 0; i < keep; ++i)
+        std::memcpy(&list.data[i * LightGrid::kVec4s * 4], &g.data[size_t(found[i].second) * LightGrid::kVec4s * 4], LightGrid::kVec4s * 16);
+    SDL_PushGPUFragmentUniformData(cmd, 3, &list, Uint32(sizeof(list.count) + keep * LightGrid::kVec4s * 16));
 }
 
 ForwardRenderer::~ForwardRenderer() {
@@ -1201,8 +1245,10 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
         {mirror_blank_, reflection_sampler_}};
     // The shader leaving out the lights' code the pass does not run (forward.frag), where it was made.
     const EyePipelines* eyes = &eye_pipelines_[TileLights];
-    const EyePipelines& chosen = eye_pipelines_[lights_grid_[3] <= 0 ? NoLights : low_lights_for(views) ? LowLights : TileLights];
+    const EyeLights form = lights_grid_[3] <= 0 ? NoLights : lights_draw_ > 0 && !grid_.tiles.empty() ? DrawLights : low_lights_for(views) ? LowLights : TileLights;
+    const EyePipelines& chosen = eye_pipelines_[form];
     if (chosen.opaque && chosen.cutout && chosen.blended) eyes = &chosen;
+    drawing_by_draw_ = eyes == &eye_pipelines_[DrawLights];
     for (Kind kind : {Opaque, Cutout, Blended}) {
         if (kind == Blended) draw_sky(cmd, pass, views, light, sky_, Eyes); // (its uniforms are slot 0's: each mesh pushes its own)
         const bool marked = mark_moving_ && eyes->cutout_marked && eyes->blended_marked;
@@ -1223,6 +1269,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
             draw_mesh(cmd, pass, q, kind, views, light, stats);
         }
     }
+    drawing_by_draw_ = false;
 }
 
 bool ForwardRenderer::low_lights_for(const Views& views) const {
@@ -1597,6 +1644,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
     }
     for (int k = 0; k < 16; ++k) vu.model[k] = q.world.m[size_t(k)];
     SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
+    if (into == Eyes && drawing_by_draw_) push_draw_lights(cmd, q.world.transform_point(q.mesh->center), q.mesh->radius);
     if (stats) ++stats->meshes;
     const gr::Vec3 sun = gr::normalize(light.sun);
     const auto& textures = q.item->model->textures();

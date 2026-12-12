@@ -408,6 +408,7 @@ int run_scene(const SceneOptions& options) {
             renderer.emplace(*gpu, render::ForwardRenderer::Target{gr::GpuContext::kColorFormat, depth_format, samples, false, 1}, shadows,
                              render::ReflectionOptions{opt.reflection_size, opt.reflection_faces}, render::MirrorOptions{opt.mirror_size});
             renderer->set_lights_per_tile(opt.lights_per_tile);
+            renderer->set_lights_draw(opt.lights_draw);
         };
         make_renderer();
         render::ForwardRenderer& fr = *renderer; // (made again in the same place)

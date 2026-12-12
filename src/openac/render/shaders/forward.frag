@@ -99,6 +99,15 @@ layout(set = 3, binding = 1) uniform ShadowUniforms {
                        // mirror's); w: 1 when the light is the moon's (its shadows read once)
 };
 
+#ifdef DRAW_LIGHTS
+// DRAW_LIGHTS (an experiment, `--lights-draw <n>`): the lights the draw's mesh is reached by, brightest near the eyes
+// first (render/forward.h set_lights_draw), as uniforms: the same three uvec4s a light as LightData's.
+layout(set = 3, binding = 3) uniform DrawLights {
+    uvec4 draw_count; // x: the lights listed
+    uvec4 draw_light[16 * 3];
+};
+#endif
+
 // A mirror's own reflection (maps.y 2): world -> its picture's clip space, per layer.
 layout(set = 3, binding = 2) uniform MirrorUniforms {
     mat4 mirror_vp[2];
@@ -207,12 +216,55 @@ float low_slack = 0.0;
 // itself by every fourth light of the tile, and the four add up what they found, so a pixel pays for a quarter of
 // them (the lights' detail is so blurred over 2 x 2 pixels). A quad over two tiles takes all of its tile's lights alike.
 const mediump float kLightBounce = 0.15;
+// One light's diffuse light and highlight at p added to lit and shine (its uvec4s A, B, C: render/lights.h), once it
+// is known to reach p's sphere (`to_mid`, `mid` worked out). A macro, not a function: the Quest 3's driver makes no
+// pipeline of a light loop that calls one with out parameters.
+#define LIGHT_BODY(A, B, C) \
+    const mediump vec2 rg = unpackHalf2x16(B.x), b_outer = unpackHalf2x16(B.y), dir_xy = unpackHalf2x16(B.z), dir_z_inner = unpackHalf2x16(B.w); \
+    const vec2 line_xy = unpackHalf2x16(C.x), line_z_range = unpackHalf2x16(C.y); \
+    const mediump float full = unpackHalf2x16(C.z).x; \
+    const mediump vec4 more = unpackUnorm4x8(C.w); \
+    const mediump vec3 color = vec3(rg, b_outer.x), dir = vec3(dir_xy, dir_z_inner.x); \
+    const vec3 line = vec3(line_xy, line_z_range.x); \
+    const float range = line_z_range.y; \
+    vec3 from = mid; \
+    const float len2 = dot(line, line); \
+    if (len2 > 0.0) from += line * (clamp(dot(p - mid, line) / len2 + 0.5, 0.0, 1.0) - 0.5); \
+    const vec3 to = from - p; \
+    const float d = length(to); \
+    if (d >= range) continue; \
+    const mediump vec3 l = to / max(d, 1e-4); \
+    mediump float strength = 1.0 - smoothstep(full, range, d); \
+    if (b_outer.y < 1.5) strength *= smoothstep(b_outer.y, dir_z_inner.y, -dot(l, dir)); \
+    if (more.w > 0.0) strength *= 1.0 - smoothstep(more.z * 0.5 - 0.25, more.z * 0.5 - 0.25 + more.w * 0.25, -l.y - dir.y); /* a beam's flat top */ \
+    if (covered) strength *= mix(kLightBounce, 1.0, smoothstep(edge - 0.15, edge + 0.15, dot(l, bent))); \
+    const mediump float facing = dot(n, l); \
+    lit.rgb += color * (strength * (1.0 + (max(facing, 0.0) - 1.0) * more.x)); \
+    if (more.y > 0.0 && facing > 0.0) shine.rgb += color * (strength * more.y * 4.0 * pow(max(dot(n, normalize(l + v)), 0.0), exponent));
+
 void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, mediump float open_sky, inout mediump vec3 diffuse,
                 inout mediump vec3 shines) {
 #ifndef NO_LIGHTS
     const bool covered = open_sky < 0.99;
     const mediump float edge = sqrt(1.0 - open_sky);
     const mediump vec3 bent = covered ? normalize(v_bent) : vec3(0.0, 1.0, 0.0);
+#ifdef DRAW_LIGHTS
+    { // The draw's own list, uniform over it: each pixel all of them (no tiles, no 2 x 2 sharing).
+    mediump vec4 lit = vec4(0.0), shine = vec4(0.0);
+    const uint count = min(draw_count.x, 16u);
+    for (uint i = 0u; i < count; ++i) {
+        const uvec4 a = draw_light[i * 3u];
+        const vec3 mid = uintBitsToFloat(a.xyz);
+        const vec3 to_mid = mid - p;
+        const float reach = uintBitsToFloat(a.w);
+        if (dot(to_mid, to_mid) >= reach * reach) continue;
+        const uvec4 b = draw_light[i * 3u + 1u], c = draw_light[i * 3u + 2u];
+        LIGHT_BODY(a, b, c)
+    }
+    diffuse += lit.rgb, shines += shine.rgb;
+    return;
+    }
+#endif
     // The lights at low resolution's, and whether this pixel adds up its tile's itself (none of their texels within a
     // quarter of its depth) and so whether its 2 x 2 pixels do, sharing them as below.
     mediump vec3 low_diffuse = vec3(0.0), low_shines = vec3(0.0);
@@ -307,27 +359,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
         const float reach = uintBitsToFloat(a.w);
         if (dot(to_mid, to_mid) >= reach * reach) continue;
         const uvec4 b = light_data[k + 1u], c = light_data[k + 2u];
-        const mediump vec2 rg = unpackHalf2x16(b.x), b_outer = unpackHalf2x16(b.y), dir_xy = unpackHalf2x16(b.z), dir_z_inner = unpackHalf2x16(b.w);
-        const vec2 line_xy = unpackHalf2x16(c.x), line_z_range = unpackHalf2x16(c.y);
-        const mediump float full = unpackHalf2x16(c.z).x;
-        const mediump vec4 more = unpackUnorm4x8(c.w);
-        const mediump vec3 color = vec3(rg, b_outer.x), dir = vec3(dir_xy, dir_z_inner.x);
-        const vec3 line = vec3(line_xy, line_z_range.x);
-        const float range = line_z_range.y;
-        vec3 from = mid;
-        const float len2 = dot(line, line);
-        if (len2 > 0.0) from += line * (clamp(dot(p - mid, line) / len2 + 0.5, 0.0, 1.0) - 0.5);
-        const vec3 to = from - p;
-        const float d = length(to);
-        if (d >= range) continue;
-        const mediump vec3 l = to / max(d, 1e-4);
-        mediump float strength = 1.0 - smoothstep(full, range, d);
-        if (b_outer.y < 1.5) strength *= smoothstep(b_outer.y, dir_z_inner.y, -dot(l, dir));
-        if (more.w > 0.0) strength *= 1.0 - smoothstep(more.z * 0.5 - 0.25, more.z * 0.5 - 0.25 + more.w * 0.25, -l.y - dir.y); // a beam's flat top
-        if (covered) strength *= mix(kLightBounce, 1.0, smoothstep(edge - 0.15, edge + 0.15, dot(l, bent)));
-        const mediump float facing = dot(n, l);
-        lit.rgb += color * (strength * (1.0 + (max(facing, 0.0) - 1.0) * more.x));
-        if (more.y > 0.0 && facing > 0.0) shine.rgb += color * (strength * more.y * 4.0 * pow(max(dot(n, normalize(l + v)), 0.0), exponent));
+        LIGHT_BODY(a, b, c)
     }
 #ifndef CUTOUT
     if (quad) lit = quad_sum(lit), shine = quad_sum(shine);

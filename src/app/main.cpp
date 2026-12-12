@@ -115,6 +115,7 @@
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time, --gpu-parts (each part of a frame timed on the GPU); --shot writes
 //            both eyes, --shot-panel <png> the panel over them; --lights-per-tile n (the most lights a tile holds: 16; 0: none),
+//            --lights-draw n (an experiment: the eyes' lights from each draw's own list of up to n, 1..16; 0: off),
 //            --lights-low on|off (in the headset, the lights added up at space warp's motion's texels: on;
 //            --lights-low-share <0.01..1>: each frame's share as they are held steady, 0.15; 1: each frame's alone;
 //            --lights-scale <0.25..4>: their texels a side times the motion's, 1; else a depth pass of their own), --mirror-lights n
@@ -663,6 +664,7 @@ int main(int argc, char** argv) {
         else if (a == "--gpu-time") headset.gpu_time = true;
         else if (a == "--gpu-parts") headset.gpu_parts = true;
         else if (a == "--lights-per-tile" && i + 1 < argc) scene.lights_per_tile = headset.lights_per_tile = std::atoi(argv[++i]);
+        else if (a == "--lights-draw" && i + 1 < argc) scene.lights_draw = headset.lights_draw = std::atoi(argv[++i]);
         else if (a == "--mirror-lights" && i + 1 < argc) headset.mirror_lights = std::atoi(argv[++i]);
         else if (a == "--still-head") headset.still_head = true;
         else if (a == "--head-turn" && i + 1 < argc) headset.head_turn = float(std::atof(argv[++i]));

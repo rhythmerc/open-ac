@@ -228,6 +228,17 @@ motion 384 x 216; `--gpu-parts`' "lights", which holds the depth pass too, media
 At x2 the cones far down the wall stand apart where x1 blurs them into one band; near ones look alike. Not yet
 measured on the Quest 3.
 
+**Lights by the draw** (an experiment, `--lights-draw <1..16>`; 0, off, by default). Whether each pixel adding up its
+lights itself costs less when the lights come as uniforms, the same for the whole draw, rather than from its tile's
+list in storage buffers (which the Quest 3's GPU reads through its texture pipe, already busy in the eyes, and whose
+data and loop take registers per pixel). Each mesh drawn into the eyes is given up to n lights as uniforms: those in
+the grid's tiles under its sphere that reach it, the nearest the eyes first (`ForwardRenderer::push_draw_lights`),
+and its pixels take each of them, no tiles, no 2 x 2 sharing (forward.frag `DRAW_LIGHTS`; the light's own work is the
+same code as the tile loop's, `LIGHT_BODY`). The mirrors and the reflection map keep their tiles. At the Tatsumi
+parking area by night (desktop, 1600 x 900), against the tiles' picture: 16 lights a draw 1.0 of 255 on average, 1.9%
+of the pixels more than 8 off; 8 lights 3.1, 8.8% (lamps under the overpass left out of its big meshes' lists).
+On the Quest 3: not yet measured.
+
 ## Headlamps (`src/openac/light/headlamps.h`)
 
 AC lights a car's lamps (their meshes glow, docs/formats/assetto_corsa.md "Lamps") but they light nothing. With the
