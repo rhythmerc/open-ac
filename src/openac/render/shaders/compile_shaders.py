@@ -16,6 +16,8 @@ OUT = HERE / "generated"
 SHADERS = [("forward_vert", "forward.vert", []), ("forward_vert_multiview", "forward.vert", ["MULTIVIEW"]),
            ("forward_frag", "forward.frag", []), ("forward_frag_cutout", "forward.frag", ["CUTOUT"]),
            ("forward_frag_low", "forward.frag", ["LIGHTS_LOW"]), ("forward_frag_cutout_low", "forward.frag", ["CUTOUT", "LIGHTS_LOW"]),
+           ("forward_frag_low_plain", "forward.frag", ["LIGHTS_LOW", "LOW_PLAIN"]),
+           ("forward_frag_cutout_low_plain", "forward.frag", ["CUTOUT", "LIGHTS_LOW", "LOW_PLAIN"]),
            ("forward_frag_unlit", "forward.frag", ["NO_LIGHTS"]), ("forward_frag_cutout_unlit", "forward.frag", ["CUTOUT", "NO_LIGHTS"]),
            ("forward_frag_draw", "forward.frag", ["DRAW_LIGHTS"]), ("forward_frag_cutout_draw", "forward.frag", ["CUTOUT", "DRAW_LIGHTS"]),
            ("shadow_vert", "shadow.vert", []), ("shadow_frag", "shadow.frag", []),

@@ -118,6 +118,9 @@
 //            --lights-draw n (an experiment: the eyes' lights from each draw's own list of up to n, 1..16; 0: off),
 //            --lights-low on|off (in the headset, the lights added up at space warp's motion's texels: on;
 //            --lights-low-share <0.01..1>: each frame's share as they are held steady, 0.15; 1: each frame's alone;
+//            --lights-low-top <0..1>: a texel's brightest light, where it gives at least that share of its light, each
+//            pixel adds up itself, 0.3; 0: none); --lights-car n: the cars' pixels from each draw's own list of up
+//            to n lights instead (0: off);
 //            --lights-scale <0.25..4>: their texels a side times the motion's, 1; else a depth pass of their own), --mirror-lights n
 //            (the most of a tile's lights a mirror's pixel takes: 4; 0: all), --still-head [--head-turn <degrees a frame>]
 //            [--head-move <metres a frame>] [--head-rise <metres a frame>] [--still-world <frame>: the seat held from then]
@@ -673,6 +676,8 @@ int main(int argc, char** argv) {
         else if (a == "--still-world" && i + 1 < argc) headset.still_world = std::atoi(argv[++i]);
         else if (a == "--lights-low" && i + 1 < argc) headset.lights_low = std::string(argv[++i]) != "off";
         else if (a == "--lights-low-share" && i + 1 < argc) headset.lights_low_share = float(std::atof(argv[++i]));
+        else if (a == "--lights-low-top" && i + 1 < argc) headset.lights_low_top = float(std::atof(argv[++i]));
+        else if (a == "--lights-car" && i + 1 < argc) headset.lights_car = std::atoi(argv[++i]);
         else if (a == "--lights-scale" && i + 1 < argc) headset.lights_scale = std::clamp(float(std::atof(argv[++i])), 0.25f, 4.0f);
         else if (a == "--no-shadows") scene.shadows = headset.shadows = false;
         else if (a == "--shadow-reach" && i + 1 < argc) {

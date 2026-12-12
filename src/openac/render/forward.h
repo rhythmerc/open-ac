@@ -241,6 +241,10 @@ public:
     // each draw as uniforms, the brightest near the eyes of those reaching its mesh, in place of their tile's or the
     // lights at low resolution; 0: as before.
     void set_lights_draw(int n) { lights_draw_ = std::clamp(n, 0, 16); }
+    // The moving items' (the cars') pixels take up to n lights listed for each of their draws (as set_lights_draw's) where
+    // the rest of the eyes take the lights at low resolution, whose single direction lights a cabin poorly; 0: as the
+    // rest.
+    void set_lights_car(int n) { lights_car_ = std::clamp(n, 0, 16); }
     // The most of its tile's lights (the first, those lighting the most of it) a mirror's picture takes at a pixel: 0
     // all of them. (A mirror is small and seen at the side: its pixels cost as the eyes' did before the lights were
     // taken at low resolution.)
@@ -341,8 +345,12 @@ public:
     // draw_lights_low adds the lights up at its texels instead of the motion's.
     SDL_GPURenderPass* begin_lights_depth(SDL_GPUCommandBuffer* cmd, int w, int h, int views, SDL_GPUTextureFormat depth);
     void end_lights_depth(SDL_GPURenderPass* pass) { SDL_EndGPURenderPass(pass), motion_depth_in_w_ = false, low_source_drawn_ = true; }
-    void lights_low_off() { lights_low_on_ = false, low_history_ = false; }
+    void lights_low_off() { lights_low_on_ = false, low_history_ = false, low_keys_ = false; }
     void set_lights_low_share(float share) { low_share_ = std::clamp(share, 0.01f, 1.0f); }
+    // A texel's brightest light, where it gives at least this share of the texel's light, is left out of it and each
+    // of the eyes' pixels adds it up itself (light_low.frag, forward.frag add_lights): its pool's and cone's edges and
+    // glints sharp. 0: none, the eyes drawn by a shader without that light's code.
+    void set_lights_low_top(float share) { low_top_ = std::clamp(share, 0.0f, 1.0f); }
     // The track's cascades drawn again at the next draw_shadows (its items changed).
     void invalidate_shadows() { for (bool& d : shadow_frame_.drawn) d = false; }
     // The track's items changed within this box (a streamed track's cells came or went): the cascades that may reach it
@@ -435,8 +443,9 @@ private:
         gr::Vec3 eye;         // where the eyes were at the last draw
     } shadow_frame_;
     // The eyes' pipelines, by how a pass's pixels take the lights (forward.frag): each adding up its tile's; from the
-    // lights at low resolution alone (when the pass has them); none (a frame without lights).
-    enum EyeLights { TileLights, LowLights, NoLights, DrawLights, kEyeLights };
+    // lights at low resolution alone (when the pass has them); none (a frame without lights); each draw's list; the
+    // lights at low resolution without any left out for each pixel (set_lights_low_top 0).
+    enum EyeLights { TileLights, LowLights, NoLights, DrawLights, LowPlainLights, kEyeLights };
     struct EyePipelines {
         SDL_GPUGraphicsPipeline* opaque = nullptr;  // depth written, nothing discarded
         SDL_GPUGraphicsPipeline* cutout = nullptr;  // depth written; alpha test by the uniforms
@@ -465,10 +474,12 @@ private:
     LightTiles light_tiles_;
     int lights_per_tile_ = LightGrid::kPerTile;
     int lights_draw_ = 0;          // set_lights_draw's
+    int lights_car_ = 0;           // set_lights_car's
+    bool form_by_draw_car_ = false; // drawing a moving item by its draw's list, up to lights_car_
     bool drawing_by_draw_ = false; // this eyes' pass's pipelines are DrawLights': each mesh pushes its list
     LightGrid grid_;               // the last upload_lights's, for the draws' lists
     gr::Vec3 grid_eyes_;           // and where the eyes were
-    void push_draw_lights(SDL_GPUCommandBuffer* cmd, const gr::Vec3& centre, float radius);
+    void push_draw_lights(SDL_GPUCommandBuffer* cmd, const gr::Vec3& centre, float radius, int most);
     int mirror_lights_ = 0;
     SDL_GPUBuffer* light_buffer(Uint32 bytes);
     float output_power(const Lighting& light, Into into) const; // what the lit colour is raised to as it is written
@@ -558,9 +569,12 @@ private:
     // Each twice: this frame's (low_now_) and the last frame's, which light_low_steady.frag blends this frame's into.
     SDL_GPUTexture* low_lit_[2] = {};
     SDL_GPUTexture* low_towards_[2] = {};
-    SDL_GPUTexture* low_depth_[2] = {}; // the depth they were added up at, one channel (the motion's w, decoded)
+    SDL_GPUTexture* low_depth_[2] = {}; // their key: the depth they were added up at (the motion's w, decoded) and the light left out
     SDL_GPUTexture* low_fresh_lit_ = nullptr; // this frame's alone, before the blending
     SDL_GPUTexture* low_fresh_towards_ = nullptr;
+    SDL_GPUTexture* low_fresh_key_[2] = {};           // its key, before a light left out is put back (as low_lit_)
+    SDL_GPUTexture* low_fresh_all_lit_ = nullptr;     // and all the lights, the one left out too
+    SDL_GPUTexture* low_fresh_all_towards_ = nullptr;
     int low_w_ = 0, low_h_ = 0, low_layers_ = 0;
     // begin_lights_depth's targets (the motion with its depth in w; its depth buffer), and whether the next
     // draw_lights_low takes them
@@ -571,8 +585,11 @@ private:
     bool low_source_drawn_ = false;
     int low_now_ = 0;
     bool low_history_ = false; // the last frame's drawn (at these views' size), and its views kept
+    bool low_keys_ = false;    // the last frame's fresh keys there (a light left out), and its views kept
+    int low_key_now_ = 0;
     unsigned low_frame_ = 0;
     float low_share_ = 0.15f;
+    float low_top_ = 0.3f;
     gr::Mat4 low_last_view_proj_[2];
     gr::Vec3 low_last_eye_[2];
     SDL_GPUGraphicsPipeline* low_steady_pipeline_ = nullptr;

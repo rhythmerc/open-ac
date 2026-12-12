@@ -804,6 +804,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                              scene.reflection().value_or(render::ReflectionOptions{opt.reflection_size, opt.reflection_faces}),
                              render::MirrorOptions{opt.mirror_size});
             renderer->set_lights_low_share(opt.lights_low_share);
+            renderer->set_lights_low_top(opt.lights_low_top);
         };
         make_renderer();
         render::ForwardRenderer& fr = *renderer; // (made again in the same place)
@@ -1042,6 +1043,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 }
                 fr.set_lights_per_tile(scene.lights_per_tile());
                 fr.set_lights_draw(opt.lights_draw);
+                fr.set_lights_car(opt.lights_car);
                 fr.set_mirror_lights(opt.mirror_lights);
                 fr.draw_shadows(cmd, scene.items(), both, lighting, &stats); // once for both eyes, whichever way they are drawn
                 next_part(1);
