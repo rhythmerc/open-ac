@@ -216,7 +216,7 @@ int run_scene(const SceneOptions& options) {
             std::fprintf(stderr, "--report needs a car with physics on a track\n");
             return 1;
         }
-        const sim::Controls c = held({});
+        sim::Controls c = held({});
         // The sounds, a frame each 1/60 s of the drive, heard from the driver's eyes.
         const bool sounding = !opt.sound_out.empty() && drive->start_sound_offline();
         if (!opt.sound_out.empty() && !sounding) std::fprintf(stderr, "note: the car has no sounds to write\n");
@@ -342,7 +342,8 @@ int run_scene(const SceneOptions& options) {
                 for (const sim::WheelState& w : s.wheels) std::printf(" %+.2f/%+.2f", w.peak_x, w.peak_y);
                 std::printf("\n");
             }
-            drive->advance(c, frame_dt, opt.steer == 0);
+            if (opt.steer_rate != 0) c.steer = std::clamp(opt.steer + opt.steer_rate * i * frame_dt, -1.0, 1.0); // (as a picture's run turns it)
+            drive->advance(c, frame_dt, opt.steer == 0 && opt.steer_rate == 0);
         }
         if (trace) drive->trace_sound(nullptr), std::fclose(trace);
         if (feel) std::fclose(feel);
