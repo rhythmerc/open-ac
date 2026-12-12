@@ -25,6 +25,11 @@ namespace {
 void run_traffic(const TrafficLanes& lanes, double seconds) {
     traffic::Traffic t(lanes, {}, 1);
     std::printf("traffic: %d lane ends not joined on go on onto the lane they end on\n", t.ends_carried_on());
+    std::printf("traffic: %zu of %zu lane points (%.0f%%) with a lane beside them to change onto; the junctions' signals: "
+                "up x forward is the right %d times, the left %d; the oncoming lanes on its side at %d points, the other at %d: "
+                "up x forward taken as the %s\n",
+                t.points_beside(), t.points(), t.points() ? 100.0 * double(t.points_beside()) / double(t.points()) : 0.0,
+                t.handed_votes_right(), t.handed_votes_left(), t.oncoming_cross(), t.oncoming_other(), t.cross_is_right() ? "right" : "left");
     // The player: the longest lane's start.
     int longest = 0;
     for (size_t l = 0; l < lanes.lanes.size(); ++l)
@@ -35,7 +40,9 @@ void run_traffic(const TrafficLanes& lanes, double seconds) {
     player.place(longest, 0, 27.8f, 27.8f);
     const double dt = 1.0 / 36;
     size_t overlaps = 0, steps = 0, car_steps = 0, signalling = 0;
-    double closest = 1e9, busy = 0;
+    double closest = 1e9, closest_all = 1e9, busy = 0, worst_step = 0;
+    double lane_speed[4] = {}, lane_count[4] = {}, driver_speed[5] = {}, driver_count[5] = {};
+    std::vector<double> step_times;
     for (double time = 0; time < seconds; time += dt) {
         player.step(dt);
         if (player.cars().empty()) {
@@ -48,7 +55,9 @@ void run_traffic(const TrafficLanes& lanes, double seconds) {
         f.velocity = {me.forward[0] * me.speed, me.forward[1] * me.speed, me.forward[2] * me.speed};
         const auto t0 = std::chrono::steady_clock::now();
         t.step(dt, &f);
-        busy += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        busy += took;
+        if (time > 5) worst_step = std::max(worst_step, took), step_times.push_back(took);
         ++steps;
         const auto& cars = t.cars();
         // The closest two cars (centres; under 2 m is one inside another).
@@ -56,11 +65,25 @@ void run_traffic(const TrafficLanes& lanes, double seconds) {
             for (size_t k = i + 1; k < cars.size(); ++k) {
                 const auto &a = cars[i].position, &b = cars[k].position;
                 const double d = std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-                closest = std::min(closest, d);
+                closest = std::min(closest, d), closest_all = std::min(closest_all, d);
+                if (d < 2 && overlaps < 5) // (the first few: which lanes, changing or not)
+                    std::printf("  %4.0f s: cars %u and %u %.2f m apart: on %s@%d and %s@%d, %s and %s, %.0f and %.0f km/h\n", time,
+                                cars[i].id, cars[k].id, d, lanes.lanes[size_t(cars[i].lane)].name.c_str(), cars[i].point,
+                                lanes.lanes[size_t(cars[k].lane)].name.c_str(), cars[k].point,
+                                cars[i].change_start >= 0 ? "changing" : "in lane", cars[k].change_start >= 0 ? "changing" : "in lane",
+                                cars[i].speed * 3.6, cars[k].speed * 3.6);
                 overlaps += d < 2;
             }
         car_steps += cars.size();
-        for (const auto& c : cars) signalling += c.signal != TrafficLanes::Signal::none;
+        for (const auto& c : cars) {
+            signalling += c.signal != TrafficLanes::Signal::none;
+            // Speeds by lane (the lanes beside it on the fast side: 0 the fast lane) and by driver, past the first minute.
+            if (time < 60) continue;
+            const int faster = t.lanes_faster(c), slower = t.lanes_slower(c);
+            const int by_lane = faster == 0 ? (slower == 0 ? 0 : 1) : (slower > 0 ? 2 : 3), by_driver = std::clamp(c.driver + 1, 0, 4);
+            lane_speed[by_lane] += c.speed, lane_count[by_lane] += 1;
+            driver_speed[by_driver] += c.speed, driver_count[by_driver] += 1;
+        }
         if (std::fmod(time + dt / 2, 30.0) < dt) {
             double mean = 0;
             float slow = 1e9f;
@@ -74,8 +97,25 @@ void run_traffic(const TrafficLanes& lanes, double seconds) {
             closest = 1e9;
         }
     }
-    std::printf("traffic: %zu steps, %.3f ms a step on average, %zu with two cars inside each other (pairs, summed), %.1f%% of car-steps "
-                "signalling\n", steps, steps ? busy * 1000 / double(steps) : 0.0, overlaps, car_steps ? 100.0 * double(signalling) / double(car_steps) : 0.0);
+    std::sort(step_times.begin(), step_times.end());
+    const double p99 = step_times.empty() ? 0.0 : step_times[size_t(0.99 * double(step_times.size() - 1))];
+    std::printf("traffic: %zu steps, %.3f ms a step on average (99%% under %.2f, the most %.2f), %zu with two cars inside each other "
+                "(pairs, summed), the closest two %.2f m apart, %.1f%% of car-steps signalling\n",
+                steps, steps ? busy * 1000 / double(steps) : 0.0, p99 * 1000, worst_step * 1000, overlaps, closest_all,
+                car_steps ? 100.0 * double(signalling) / double(car_steps) : 0.0);
+    const double minutes = double(steps) / 36 / 60;
+    std::printf("traffic: %zu lane changes, %.1f a minute (%.2f a car a minute)\n", t.lane_changes(), minutes > 0 ? double(t.lane_changes()) / minutes : 0.0,
+                car_steps ? double(t.lane_changes()) / (double(car_steps) / 36 / 60) : 0.0);
+    const char* lanes_named[4] = {"one lane", "fast lane", "middle lanes", "slow lane"};
+    std::printf("traffic: speeds (after the first minute) by lane:");
+    for (int k = 0; k < 4; ++k)
+        std::printf(" %s %.0f km/h (%.0f%%)%s", lanes_named[k], lane_count[k] ? lane_speed[k] / lane_count[k] * 3.6 : 0.0,
+                    car_steps ? 100.0 * lane_count[k] / (lane_count[0] + lane_count[1] + lane_count[2] + lane_count[3] + 1e-9) : 0.0, k < 3 ? "," : "\n");
+    const char* drivers_named[5] = {"placed", "slow", "everyday", "brisk", "fast"};
+    std::printf("traffic: speeds by driver:");
+    for (int k = 1; k < 5; ++k)
+        std::printf(" %s %.0f km/h (%.0f%%)%s", drivers_named[k], driver_count[k] ? driver_speed[k] / driver_count[k] * 3.6 : 0.0,
+                    100.0 * driver_count[k] / (driver_count[1] + driver_count[2] + driver_count[3] + driver_count[4] + 1e-9), k < 4 ? "," : "\n");
 }
 
 } // namespace

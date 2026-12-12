@@ -14,6 +14,10 @@ float distance(const std::array<float, 3>& a, const std::array<float, 3>& b) {
     return std::hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
 }
 
+float dot(const std::array<float, 3>& a, const std::array<float, 3>& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+std::array<float, 3> minus(const std::array<float, 3>& a, const std::array<float, 3>& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
+
 } // namespace
 
 std::vector<std::string> default_cars(const std::function<bool(const std::string&)>& has) {
@@ -130,24 +134,166 @@ Traffic::Traffic(const TrafficLanes& lanes, Params params, uint32_t seed)
     for (const Point& p : points_)
         if (p.next >= 0) total += distance(p.position, points_[p.next].position);
     if (!points_.empty()) step_ = total / double(points_.size());
+    find_beside();
 }
+
+void Traffic::find_beside() {
+    if (points_.empty()) return;
+    auto dir_of = [&](int i) {
+        const Point& p = points_[size_t(i)];
+        const int a = p.next >= 0 ? i : (p.prev >= 0 ? p.prev : i), b = p.next >= 0 ? p.next : i;
+        std::array<float, 3> d = minus(points_[size_t(b)].position, points_[size_t(a)].position);
+        const float l = std::hypot(d[0], d[1], d[2]);
+        return l > 1e-6f ? std::array<float, 3>{d[0] / l, d[1] / l, d[2] / l} : std::array<float, 3>{0, 0, 1};
+    };
+    // Which way is right: a junction signalled left or right leads to that side of the lane it leaves.
+    for (const auto& j : lanes_.junctions) {
+        if (j.lane_end || j.when_taken == TrafficLanes::Signal::none) continue;
+        const int from = lane_first_[size_t(j.from_lane)] + j.from_point, to = lane_first_[size_t(j.to_lane)] + j.to_point;
+        const auto dir = dir_of(from);
+        const auto d = minus(points_[size_t(to)].position, points_[size_t(from)].position);
+        const float s = d[0] * dir[2] - d[2] * dir[0]; // (up x forward) . d
+        if (std::fabs(s) < 0.5f) continue;
+        ((s > 0) == (j.when_taken == TrafficLanes::Signal::right) ? votes_right_ : votes_left_)++;
+    }
+
+    // Points by place in cells of 8 m (sorted by their cell), for the lanes beside each point.
+    constexpr float kFine = 8;
+    const auto cell_key = [&](int ix, int iz) { return (int64_t(iz) << 32) | uint32_t(ix); };
+    std::vector<std::pair<int64_t, int>> fine(points_.size());
+    for (size_t i = 0; i < points_.size(); ++i)
+        fine[i] = {cell_key(int((points_[i].position[0] - grid_x0_) / kFine), int((points_[i].position[2] - grid_z0_) / kFine)), int(i)};
+    std::sort(fine.begin(), fine.end());
+
+    // Oncoming traffic is on the fast lanes' side, whichever side a country drives on: the nearest lane coming the
+    // other way, 6 to 40 m across (each 40th point), is on one side of up x forward or the other.
+    for (size_t i = 0; i < points_.size(); i += 40) {
+        const Point& p = points_[i];
+        const auto dir = dir_of(int(i));
+        const int ix = int((p.position[0] - grid_x0_) / kFine), iz = int((p.position[2] - grid_z0_) / kFine);
+        float best = 1e9f, side = 0;
+        for (int z = iz - 5; z <= iz + 5; ++z)
+            for (int x = ix - 5; x <= ix + 5; ++x) {
+                const int64_t key = cell_key(x, z);
+                for (auto it = std::lower_bound(fine.begin(), fine.end(), std::pair<int64_t, int>{key, -1}); it != fine.end() && it->first == key; ++it) {
+                    const Point& q = points_[size_t(it->second)];
+                    const auto d = minus(q.position, p.position);
+                    if (q.lane == p.lane || std::fabs(d[1]) > 3) continue;
+                    const float along = dot(d, dir);
+                    if (std::fabs(along) > 4) continue;
+                    const float across = std::hypot(d[0] - along * dir[0], d[2] - along * dir[2]);
+                    if (across < 6 || across > 40 || across >= best || dot(dir_of(it->second), dir) > -0.866f) continue;
+                    best = across, side = d[0] * dir[2] - d[2] * dir[0];
+                }
+            }
+        if (best < 1e9f) (side > 0 ? oncoming_cross_ : oncoming_other_)++;
+    }
+    // Which way is right: the junctions' signals when they say clearly, else the oncoming lanes' side with the side of
+    // the road driven on (Params::keep_left), else as the tracks' world has it: up x forward points left (on SRP's
+    // package the oncoming lanes are on that side at 7581 of the 7589 points that have one near).
+    if (std::abs(votes_right_ - votes_left_) >= 3) cross_is_right_ = votes_right_ > votes_left_;
+    else if (std::max(oncoming_cross_, oncoming_other_) >= 20) cross_is_right_ = (oncoming_cross_ > oncoming_other_) == params_.keep_left;
+    const float along_most = std::max(2.0f, float(step_) * 1.2f);
+    for (size_t i = 0; i < points_.size(); ++i) {
+        Point& p = points_[i];
+        const auto dir = dir_of(int(i));
+        const int ix = int((p.position[0] - grid_x0_) / kFine), iz = int((p.position[2] - grid_z0_) / kFine);
+        float best[2] = {1e9f, 1e9f}; // across, for the left and the right
+        for (int z = iz - 1; z <= iz + 1; ++z)
+            for (int x = ix - 1; x <= ix + 1; ++x) {
+                const int64_t key = cell_key(x, z);
+                for (auto it = std::lower_bound(fine.begin(), fine.end(), std::pair<int64_t, int>{key, -1}); it != fine.end() && it->first == key; ++it) {
+                    const Point& q = points_[size_t(it->second)];
+                    if (q.lane == p.lane) continue;
+                    const auto d = minus(q.position, p.position);
+                    if (std::fabs(d[1]) > 1) continue;
+                    const float along = dot(d, dir);
+                    if (std::fabs(along) > along_most) continue;
+                    const float across = std::hypot(d[0] - along * dir[0], d[2] - along * dir[2]);
+                    if (across < params_.beside_near || across > params_.beside_far) continue;
+                    if (dot(dir_of(it->second), dir) < 0.866f) continue;
+                    const bool right = (d[0] * dir[2] - d[2] * dir[0] > 0) == cross_is_right_;
+                    const float score = across + std::fabs(along); // the nearest across, at about the same place along
+                    if (score < best[right]) best[right] = score, (right ? p.right : p.left) = it->second;
+                }
+            }
+    }
+    // How far each lane beside stays beside: on along this lane while the next point has a point of the same lane
+    // beside it.
+    for (size_t l = 0; l < lane_first_.size(); ++l) {
+        const int first = lane_first_[l], n = int(lanes_.lanes[l].points.size());
+        for (int k = n - 1; k >= 0; --k) {
+            Point& p = points_[size_t(first + k)];
+            const Point* next = k + 1 < n ? &points_[size_t(first + k + 1)] : nullptr;
+            const float step = next ? distance(p.position, next->position) : 0;
+            for (int side = 0; side < 2; ++side) {
+                const int nb = side ? p.right : p.left;
+                float& run = side ? p.run_right : p.run_left;
+                if (nb < 0) continue;
+                const int next_nb = next ? (side ? next->right : next->left) : -1;
+                const float next_run = next ? (side ? next->run_right : next->run_left) : -1;
+                run = next_nb >= 0 && points_[size_t(next_nb)].lane == points_[size_t(nb)].lane ? next_run + step : 0;
+            }
+        }
+    }
+    for (Point& p : points_) {
+        points_beside_ += p.run_left >= params_.change_run || p.run_right >= params_.change_run;
+        for (int fast = 0; fast < 2; ++fast) {
+            int at = int(&p - points_.data());
+            uint8_t count = 0;
+            for (; count < 3; ++count) {
+                at = (params_.keep_left == bool(fast)) ? points_[size_t(at)].right : points_[size_t(at)].left;
+                if (at < 0) break;
+            }
+            (fast ? p.faster : p.slower) = count;
+        }
+    }
+}
+
+int Traffic::lanes_faster(const Car& c) const { return c.way.empty() ? 0 : points_[size_t(c.way[0].point)].faster; }
+int Traffic::lanes_slower(const Car& c) const { return c.way.empty() ? 0 : points_[size_t(c.way[0].point)].slower; }
 
 float Traffic::roll() {
     rng_ ^= rng_ >> 12, rng_ ^= rng_ << 25, rng_ ^= rng_ >> 27;
     return float((rng_ * 0x2545F4914F6CDD1Dull) >> 40) / float(1 << 24);
 }
 
+void Traffic::roll_driver(Car& c) {
+    float sum = 0;
+    for (const Driver& d : params_.drivers) sum += d.share;
+    float pick = roll() * sum;
+    size_t k = 0;
+    while (k + 1 < params_.drivers.size() && pick >= params_.drivers[k].share) pick -= params_.drivers[k].share, ++k;
+    const Driver& d = params_.drivers[k];
+    c.driver = int(k);
+    c.top_speed = d.top_speed * (1 - d.spread / 2 + d.spread * roll());
+    c.pull = d.accel * (0.9f + 0.2f * roll());
+    c.headway = d.headway * (0.85f + 0.3f * roll());
+    c.grip = std::sqrt(d.cornering / params_.cornering);
+    c.politeness = d.politeness, c.keep_slow = d.keep_slow, c.weaves = d.weaves;
+    c.signal_lead = params_.change_signal * (1 + roll()) * (d.weaves ? 0.5f : 1);
+}
+
 uint32_t Traffic::place(int lane, int point, float speed, float top) {
     Car c;
     c.id = next_id_++;
     c.kind = int(roll() * 1e6f);
-    c.top_speed = top > 0 ? top : params_.top_speed * (1 - params_.speed_spread / 2 + params_.speed_spread * roll());
+    if (top > 0) {
+        c.top_speed = top, c.pull = params_.accel, c.headway = params_.headway, c.signal_lead = params_.change_signal;
+    } else {
+        roll_driver(c);
+    }
+    c.next_choice = time_ + roll();
     c.speed = speed;
     c.way.push_back({lane_first_[lane] + point, 0, -1, false});
     plan(c);
     pose(c);
     cars_.push_back(std::move(c));
     return cars_.back().id;
+}
+
+void Traffic::remove(uint32_t id) {
+    cars_.erase(std::remove_if(cars_.begin(), cars_.end(), [&](const Car& c) { return c.id == id; }), cars_.end());
 }
 
 void Traffic::bump(uint32_t id, float speed, bool stop) {
@@ -185,10 +331,173 @@ float Traffic::bend_brake(const Car& c) const {
     for (size_t k = 1; k < c.way.size(); ++k) {
         const double d = c.way[k].odometer - c.odometer;
         if (d > params_.look_ahead) break;
-        const double vb = points_[c.way[k].point].bend_speed;
+        const double vb = double(points_[c.way[k].point].bend_speed) * c.grip;
         if (vb * vb < v2) most = std::max(most, float((v2 - vb * vb) / (2 * std::max(d, 1.0))));
     }
     return most;
+}
+
+float Traffic::want_speed(const Car& c) const {
+    const Point& p = points_[size_t(c.way[0].point)];
+    const float lane = c.weaves ? 1 : 1 - params_.slow_lane * float(p.faster);
+    return std::max(std::min(c.top_speed * lane, p.bend_speed * c.grip), 0.1f);
+}
+
+float Traffic::idm(const Car& c, float v, float v0, double gap, float lead_v) const {
+    float a = c.pull * (1 - std::pow(v / std::max(v0, 0.1f), 4.0f));
+    if (gap < 1e8) {
+        const float want = params_.standstill_gap +
+                           std::max(0.0f, v * c.headway + v * (v - lead_v) / (2 * std::sqrt(c.pull * params_.comfortable_brake)));
+        const float s = float(std::max(gap, 0.1));
+        a -= c.pull * (want / s) * (want / s);
+    }
+    return std::max(a, -3 * params_.hard_brake);
+}
+
+Traffic::Around Traffic::around(int point, double along, const Car* self) const {
+    Around out;
+    const float length = params_.car_length;
+    auto consider = [&](double rel, float speed, const Car* who) {
+        if (std::fabs(rel) < length + 0.5) out.beside = true;
+        if (rel > 0) {
+            if (rel - length < out.ahead_gap) out.ahead_gap = std::max(rel - length, 0.0), out.ahead_speed = speed;
+        } else if (-rel - length < out.behind_gap) {
+            out.behind_gap = std::max(-rel - length, 0.0), out.behind_speed = speed, out.behind = who;
+        }
+    };
+    // The cars heading for the lane's points 150 m on and 100 m back (by their ways).
+    const auto cars_heading = [&](int k, double d) {
+        for (int i = heading_first_[size_t(k)]; i >= 0; i = heading_next_[size_t(i)]) {
+            const Car& o = cars_[size_t(i)];
+            if (&o != self) consider(d - (o.way[1].odometer - o.odometer) - along, o.speed, &o);
+        }
+    };
+    double d = 0;
+    for (int k = point, n = 0; k >= 0 && d < along + 150 && n < 400; ++n) {
+        cars_heading(k, d);
+        const int next = points_[size_t(k)].next;
+        if (next < 0 || next == point) break;
+        d += distance(points_[size_t(k)].position, points_[size_t(next)].position);
+        k = next;
+    }
+    d = 0;
+    for (int k = point, n = 0; n < 400;) {
+        const int prev = points_[size_t(k)].prev;
+        if (prev < 0 || prev == point) break;
+        d -= distance(points_[size_t(k)].position, points_[size_t(prev)].position);
+        k = prev;
+        if (d < along - 100) break;
+        cars_heading(k, d);
+    }
+    // By where they are: cars changing lanes (whose ways are already on another lane), the player and the obstacles.
+    const Point& p = points_[size_t(point)];
+    const Point& q = points_[size_t(p.next >= 0 ? p.next : point)];
+    auto dir = minus(q.position, p.position);
+    const float dl = std::hypot(dir[0], dir[1], dir[2]);
+    if (dl <= 1e-6f) return out;
+    for (float& v : dir) v /= dl;
+    auto by_place = [&](const std::array<float, 3>& at, float speed, float across_most, const Car* who) {
+        const auto d = minus(at, p.position);
+        const float a = dot(d, dir);
+        if (a - along > 150 || a - along < -100) return;
+        if (std::hypot(d[0] - a * dir[0], d[1] - a * dir[1], d[2] - a * dir[2]) > across_most) return;
+        consider(a - along, speed, who);
+    };
+    for (const Car& o : cars_)
+        if (&o != self && o.change_start >= 0 && o.lane != p.lane) by_place(o.position, o.speed, 2.5f, &o);
+    for (const Obstacle& o : stand_ins_) by_place(o.position, std::max(0.0f, dot(o.velocity, dir)), 2.2f, nullptr);
+    return out;
+}
+
+void Traffic::choose_lane(Car& c, float gap_now, float lead_now) {
+    c.next_choice = time_ + 0.5 + 0.5 * double(roll());
+    if (c.change_to != 0 || c.hold_until > time_ || c.way.size() < 2) return;
+    // Not just before a junction it has decided on.
+    for (size_t k = 1; k < c.way.size() && c.way[k].odometer - c.odometer < params_.change_before_junction; ++k)
+        if (c.way[k].junction >= 0) return;
+    const Point& here = points_[size_t(c.way[0].point)];
+    const float v = c.speed, v0 = std::max(std::min(c.top_speed, here.bend_speed * c.grip), 0.1f);
+    const float a_now = idm(c, v, v0, gap_now, lead_now);
+    // The car behind it now, and what it would have without it.
+    const Around own = around(c.way[0].point, c.odometer - c.way[0].odometer, &c);
+    float behind_gain = 0;
+    if (own.behind) {
+        const Car& o = *own.behind;
+        const float ov0 = want_speed(o);
+        behind_gain = idm(o, o.speed, ov0, own.behind_gap + params_.car_length + gap_now, lead_now) - idm(o, o.speed, ov0, own.behind_gap, v);
+    }
+    const bool fast_is_right = params_.keep_left;
+    float best = -1e9f;
+    int best_side = 0;
+    for (int side : {-1, 1}) {
+        const int n = side < 0 ? here.left : here.right;
+        const float run = side < 0 ? here.run_left : here.run_right;
+        if (n < 0 || run < params_.change_run) continue;
+        const double along = dot(minus(c.position, points_[size_t(n)].position), [&] {
+            const Point& np = points_[size_t(n)];
+            const Point& nq = points_[size_t(np.next >= 0 ? np.next : n)];
+            auto d = minus(nq.position, np.position);
+            const float l = std::hypot(d[0], d[1], d[2]);
+            return l > 1e-6f ? std::array<float, 3>{d[0] / l, d[1] / l, d[2] / l} : std::array<float, 3>{0, 0, 1};
+        }());
+        const Around there = around(n, along, &c);
+        if (there.beside) continue;
+        // Safe: neither it nor the car it pulls in front of brakes harder than `change_brake` for it.
+        const float a_there = idm(c, v, v0, there.ahead_gap, there.ahead_speed);
+        if (a_there < -params_.change_brake) continue;
+        float new_behind_gain = 0;
+        if (there.behind_gap < 1e8) {
+            Car stand_in; // the player or an obstacle: as an everyday driver
+            const Car& o = there.behind ? *there.behind : stand_in;
+            const float ov = there.behind ? o.speed : there.behind_speed, ov0 = there.behind ? want_speed(o) : std::max(ov, 0.1f);
+            const float after = idm(o, ov, ov0, there.behind_gap, v);
+            if (after < -params_.change_brake) continue;
+            if (there.behind) // (only a traffic car's loss counts against the gain)
+                new_behind_gain = after - idm(o, ov, ov0, there.behind_gap + params_.car_length + there.ahead_gap, there.ahead_speed);
+        }
+        float gain = a_there - a_now + c.politeness * (new_behind_gain + behind_gain);
+        if (!c.weaves) gain += ((side > 0) == fast_is_right ? -1 : 1) * c.keep_slow;
+        if (gain > (c.weaves ? 0.5f : 1.0f) * params_.change_gain && gain > best) best = gain, best_side = side;
+    }
+    if (best_side != 0) c.change_to = best_side, c.change_at = time_ + c.signal_lead;
+}
+
+void Traffic::change_lane(Car& c) {
+    const Point& here = points_[size_t(c.way[0].point)];
+    int n = c.change_to < 0 ? here.left : here.right;
+    if (n < 0) {
+        c.change_to = 0;
+        return;
+    }
+    // Its new way: from the point beside it, at as far along as the car is.
+    double along = 0;
+    for (int tries = 0; tries < 20; ++tries) {
+        const Point& np = points_[size_t(n)];
+        if (np.next < 0) break;
+        const auto seg = minus(points_[size_t(np.next)].position, np.position);
+        const float l = std::hypot(seg[0], seg[1], seg[2]);
+        along = l > 1e-6f ? dot(minus(c.position, np.position), seg) / l : 0;
+        if (along < l) break;
+        n = np.next;
+    }
+    along = std::max(along, 0.0);
+    const std::array<float, 3> was = c.position;
+    std::vector<Car::Step> old = std::move(c.way);
+    c.way = {{n, c.odometer - along, -1, false}};
+    plan(c);
+    if (c.way.size() < 2) { // (nowhere to go there)
+        c.way = std::move(old), c.change_to = 0;
+        return;
+    }
+    c.change_start = -1;
+    pose(c);
+    c.change_from = minus(was, c.position);
+    const float t = std::min(c.speed / 30, 1.0f);
+    const double length = (params_.change_time_slow + (params_.change_time_fast - params_.change_time_slow) * t) * (c.weaves ? 0.75 : 1.0);
+    c.change_start = time_, c.change_until = time_ + length;
+    c.next_choice = c.change_until + params_.change_rest * (c.weaves ? 0.3 : 0.5 + double(roll()));
+    ++c.changes, ++lane_changes_;
+    pose(c);
 }
 
 double Traffic::gap_ahead(const Car& c, float& leader_speed) const {
@@ -206,17 +515,14 @@ double Traffic::gap_ahead(const Car& c, float& leader_speed) const {
         }
     }
     // Cars of other lanes on its way: lanes run together before a junction joins them, or two lanes come into one.
-    // A car within 2.5 m across this car's way ahead, heading along it, is ahead of it there. The player's car within
-    // 2.2 m, any way it faces.
+    // A car within 2.5 m across this car's way ahead, heading along it, is ahead of it there (a car changing lanes is so
+    // on both its lanes). The player's car and the obstacles within 2.2 m, any way they face.
     const double reach = std::min<double>(params_.look_ahead, best + params_.car_length);
-    for (size_t n = 0; n <= cars_.size(); ++n) {
-        const bool player = n == cars_.size();
-        if (player && !player_) break;
-        Car stand_in;
-        if (player) {
-            stand_in.position = player_at_;
-            stand_in.way.resize(2);
-        }
+    Car stand_in;
+    stand_in.way.resize(2);
+    for (size_t n = 0; n < cars_.size() + stand_ins_.size(); ++n) {
+        const bool player = n >= cars_.size();
+        if (player) stand_in.position = stand_ins_[n - cars_.size()].position;
         const Car& o = player ? stand_in : cars_[n];
         if (&o == &c || o.way.size() < 2) continue;
         const float dx = o.position[0] - c.position[0], dy = o.position[1] - c.position[1], dz = o.position[2] - c.position[2];
@@ -244,7 +550,8 @@ double Traffic::gap_ahead(const Car& c, float& leader_speed) const {
             const float len = std::sqrt(len2);
             float speed = o.speed;
             if (player) { // its speed along this way
-                speed = std::max(0.0f, (player_velocity_[0] * sx + player_velocity_[1] * sy + player_velocity_[2] * sz) / len);
+                const auto& pv = stand_ins_[n - cars_.size()].velocity;
+                speed = std::max(0.0f, (pv[0] * sx + pv[1] * sy + pv[2] * sz) / len);
             } else if ((o.forward[0] * sx + o.forward[1] * sy + o.forward[2] * sz) / len < 0.5f) {
                 continue; // across or against it
             }
@@ -253,6 +560,17 @@ double Traffic::gap_ahead(const Car& c, float& leader_speed) const {
             break;
         }
     }
+    // Changing lanes, it is still partly on the lane it leaves: a car ahead of where it is (within 2.2 m across its nose),
+    // heading its way, is ahead of it too.
+    if (c.change_start >= 0)
+        for (const Car& o : cars_) {
+            if (&o == &c) continue;
+            const auto d = minus(o.position, c.position);
+            const float along = dot(d, c.forward);
+            if (along <= 0 || along - params_.car_length >= best || dot(o.forward, c.forward) < 0.5f) continue;
+            const float across = std::hypot(d[0] - along * c.forward[0], d[1] - along * c.forward[1], d[2] - along * c.forward[2]);
+            if (across < 2.2f) best = std::max(along - params_.car_length, 0.0f), leader_speed = o.speed;
+        }
     return best;
 }
 
@@ -285,6 +603,17 @@ void Traffic::pose(Car& c) const {
     const float tl = std::hypot(tangent[0], tangent[1], tangent[2]);
     if (tl > 1e-6f) c.forward = {tangent[0] / tl, tangent[1] / tl, tangent[2] / tl};
     c.camber = p1.camber + (p2.camber - p1.camber) * t;
+    // Changing lanes: where it was against its new lane, less and less (smoothly), its nose along the way it goes.
+    if (c.change_start >= 0 && c.change_until > c.change_start) {
+        const double span = c.change_until - c.change_start;
+        const float u = float(std::clamp((time_ - c.change_start) / span, 0.0, 1.0));
+        const float left = 1 - u * u * (3 - 2 * u), rate = float(6 * u * (1 - u) / span);
+        std::array<float, 3> way{};
+        for (int a = 0; a < 3; ++a)
+            c.position[a] += c.change_from[a] * left, way[a] = c.forward[a] * std::max(c.speed, 1.0f) - c.change_from[a] * rate;
+        const float wl = std::hypot(way[0], way[1], way[2]);
+        if (wl > 1e-6f) c.forward = {way[0] / wl, way[1] / wl, way[2] / wl};
+    }
 }
 
 void Traffic::spawn_around(const Focus& f, double dt) {
@@ -348,50 +677,83 @@ void Traffic::spawn_around(const Focus& f, double dt) {
         if (!clear) continue;
         place(p.lane, p.index, 0);
         Car& c = cars_.back();
-        c.speed = c.top_speed;
-        for (size_t k = 0; k < c.way.size(); ++k) // (as fast as it could be there, for the bends ahead)
-            c.speed = std::min(c.speed, float(std::sqrt(double(points_[c.way[k].point].bend_speed) * points_[c.way[k].point].bend_speed +
-                                                        2.0 * params_.bend_brake * (c.way[k].odometer - c.odometer))));
+        c.speed = want_speed(c);
+        for (size_t k = 0; k < c.way.size(); ++k) { // (as fast as it could be there, for the bends ahead)
+            const double vb = double(points_[c.way[k].point].bend_speed) * c.grip;
+            c.speed = std::min(c.speed, float(std::sqrt(vb * vb + 2.0 * params_.bend_brake * (c.way[k].odometer - c.odometer))));
+        }
         ++added;
     }
 }
 
 void Traffic::step(double dt, const Focus* focus) {
     time_ += dt;
-    player_ = focus && focus->solid;
-    if (focus) player_at_ = focus->position, player_velocity_ = focus->velocity;
+    stand_ins_.clear();
+    if (focus && focus->solid) stand_ins_.push_back({focus->position, focus->velocity});
+    if (focus) stand_ins_.insert(stand_ins_.end(), focus->others.begin(), focus->others.end());
     if (focus) spawn_around(*focus, dt);
+    // Lane changes over: the car on its new lane alone.
+    for (Car& c : cars_)
+        if (c.change_start >= 0 && time_ >= c.change_until) c.change_start = -1, c.change_to = 0;
     const int sub = std::max(1, int(std::ceil(dt / 0.05)));
     const double h = dt / sub;
-    for (int s = 0; s < sub; ++s) {
-        // Who is heading for which point.
+    std::vector<int> listed; // the points heading_first_ holds cars for
+    const auto list_heading = [&] {
         heading_next_.assign(cars_.size(), -1);
+        listed.clear();
         for (size_t i = 0; i < cars_.size(); ++i)
             if (cars_[i].way.size() >= 2) {
                 const int p = cars_[i].way[1].point;
                 heading_next_[i] = heading_first_[p], heading_first_[p] = int(i);
+                listed.push_back(p);
+            }
+    };
+    const auto unlist_heading = [&] {
+        for (int p : listed) heading_first_[size_t(p)] = -1;
+        listed.clear();
+    };
+    for (int s = 0; s < sub; ++s) {
+        // Who is heading for which point.
+        list_heading();
+        // Lane changes signalled long enough: made if still safe, else not.
+        if (s == 0)
+            for (Car& c : cars_) {
+                if (c.change_to == 0 || c.change_start >= 0 || time_ < c.change_at || c.way.size() < 2) continue;
+                const int side = c.change_to;
+                float lead_v = 0;
+                const double gap = gap_ahead(c, lead_v);
+                c.change_to = 0;
+                choose_lane(c, float(std::min(gap, 1e9)), lead_v); // (weighed again: the same side, or none)
+                if (c.change_to != side) {
+                    c.change_to = 0;
+                    continue;
+                }
+                change_lane(c);
+                // (listed on its new lane before the next car weighs its own change: two don't take one gap)
+                if (c.change_start >= 0) unlist_heading(), list_heading();
             }
         std::vector<float> accel(cars_.size(), 0);
         for (size_t i = 0; i < cars_.size(); ++i) {
-            const Car& c = cars_[i];
+            Car& c = cars_[i];
             if (c.way.size() < 2) continue;
-            const float v = c.speed, v0 = std::max(std::min(c.top_speed, points_[c.way[0].point].bend_speed), 0.1f);
-            float a = params_.accel * (1 - std::pow(v / v0, 4.0f));
+            const float v = c.speed, v0 = want_speed(c);
+            float a = c.pull * (1 - std::pow(v / v0, 4.0f));
             // A bend ahead: it lifts until braking for it takes `bend_brake`, then brakes as it needs.
             if (const float need = bend_brake(c); need >= params_.bend_brake) a = std::min(a, -need);
             float lead_v = 0;
             const double gap = gap_ahead(c, lead_v);
             if (gap < 1e8) {
                 const float want = params_.standstill_gap +
-                                   std::max(0.0f, v * params_.headway + v * (v - lead_v) / (2 * std::sqrt(params_.accel * params_.comfortable_brake)));
+                                   std::max(0.0f, v * c.headway + v * (v - lead_v) / (2 * std::sqrt(c.pull * params_.comfortable_brake)));
                 const float s = float(std::max(gap, 0.1));
-                a -= params_.accel * (want / s) * (want / s);
+                a -= c.pull * (want / s) * (want / s);
             }
             if (c.hold_until > time_) a = -params_.hard_brake; // hit: stopped a while
-            accel[i] = std::clamp(a, -params_.hard_brake, params_.accel);
+            accel[i] = std::clamp(a, -params_.hard_brake, std::max(c.pull, params_.accel));
+            // Now and then, weighs changing lanes (signalling first: made when the signal has been on a while).
+            if (s == 0 && time_ >= c.next_choice && c.change_start < 0) choose_lane(c, float(std::min(gap, 1e9)), lead_v);
         }
-        for (size_t i = 0; i < cars_.size(); ++i)
-            if (cars_[i].way.size() >= 2) heading_first_[cars_[i].way[1].point] = -1;
+        unlist_heading();
 
         for (size_t i = 0; i < cars_.size(); ++i) {
             Car& c = cars_[i];
@@ -430,6 +792,8 @@ void Traffic::step(double dt, const Focus* focus) {
                 break;
             }
         }
+        // A lane change, about to be made or under way.
+        if (c.change_to != 0) c.signal = c.change_to < 0 ? TrafficLanes::Signal::left : TrafficLanes::Signal::right;
     }
 }
 

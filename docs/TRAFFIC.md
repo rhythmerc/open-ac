@@ -66,14 +66,50 @@ Without the cars' physics, as a traffic server's: each car is a place along its 
 - **Its way**: from the lane point it last passed, the points ahead to 250 m on; at each junction it comes to while
   planning, it takes it by its chance (a joined end always). So it knows its junctions before it gets there, and
   signals for one from its distance before (75 m; a joined end 150 m) to its distance after, as the package says.
-- **Its speed**: its own top speed, 80 km/h give or take 7.5% (AssettoServer's defaults, which it says are tuned for
-  SRP), pulling away at up to 2.5 m/s². Behind another car it keeps a gap of 3 m and 1.5 s (the intelligent driver
-  model, Treiber, Hennecke and Helbing 2000), braking as it needs, up to 8.5 m/s².
+- **Its driver** (`traffic::Params::drivers`): one of four kinds, by their shares. Each has the speed it wants (give or
+  take half its spread, evenly), how hard it pulls away, the time gap it keeps, how hard it takes bends, how polite it
+  is changing lanes and how strongly it keeps to the slow lane:
+
+  | driver | share | wants, km/h | pulls away | gap | bends (x g) | polite | keeps to the slow lane |
+  |---|---|---|---|---|---|---|---|
+  | slow (a lorry's pace) | 15% | 72 ± 6% | 1.4 m/s² | 1.9 s | 0.60 | 0.5 | 0.55 m/s² |
+  | everyday | 50% | 90 ± 8% | 2.2 | 1.5 | 0.65 | 0.3 | 0.35 |
+  | brisk | 30% | 110 ± 8% | 2.9 | 1.2 | 0.72 | 0.2 | 0.15 |
+  | fast | 5% | 150 ± 13% | 3.8 | 0.8 | 0.85 | 0 | none: passes either side |
+
+  Each car's pull is its kind's give or take 10%, its gap give or take 15%. On a lane with others beside it on the
+  fast side it is content 6% slower for each (a fast driver isn't). (AssettoServer's own traffic: 80 km/h give or
+  take 7.5%, one kind.)
+- **Its speed**: behind another car it keeps a gap of 3 m and its time gap (the intelligent driver model, Treiber,
+  Hennecke and Helbing 2000), braking as it needs, up to 8.5 m/s².
 - **Bends**: the radius (its curvature averaged over 5 points either side) allows v² = g x 0.65 x radius (as
-  AssettoServer has it). A car lifts until reaching that speed by a bend takes 1.5 m/s² of braking, then brakes as it
-  needs to be at it there.
-- **Who is ahead**: the cars heading for the points of its way, and any car of another lane on its way ahead (within
-  2.5 m across it, heading along it): ✔ on SRP lanes run on top of each other before a junction joins them (`j21` on
+  AssettoServer has it; a driver's own bends figure instead). A car lifts until reaching that speed by a bend takes
+  1.5 m/s² of braking, then brakes as it needs to be at it there.
+- **Lanes beside it**: SRP's package has no lane changes of its own (taken out in its v12 and v15), so they come from
+  where the lanes run: at each point, the nearest point of another lane going its way (within 30 degrees), 2.5 to
+  5.5 m across and within a metre up or down, on its left and on its right, and how far on that lane stays beside.
+  Which side is the left: up x forward points left in the tracks' world; the package's junction signals say which
+  when they agree (by 3 or more), else the side the oncoming lanes are on (the nearest lane coming the other way, 6 to
+  40 m across), which is the fast lanes' side wherever one drives. ✔ On SRP: the oncoming lanes on up x forward's
+  side at 7581 of 7589 points (the signals 1 against 1); 87% of the lane points have a lane beside them to change
+  onto. The slow side is the left (`Params::keep_left`, Japan's; the right: false).
+- **Changing lanes** (MOBIL, Kesting, Treiber and Helbing 2007): each 0.5 to 1 s a car weighs the lanes beside it,
+  where that lane stays beside at least 250 m on and no junction it has decided on is within 30 m. A lane is safe if no
+  car is beside it there (within a car's length and half a metre), it would brake no harder than 4 m/s² behind the car
+  ahead there, and the car behind there (a traffic car, the player's or an obstacle) would brake no harder than 4 m/s²
+  for it. It pays when its own acceleration there, against here, plus its politeness times what the cars behind it
+  (there and here) gain or lose, comes to more than 0.2 m/s²: less its keep-to-the-slow-lane figure to go to the fast
+  side, plus it to go back (asymmetric: it passes on the right and goes back left when the slow lane is free enough). A
+  fast driver keeps to neither side and needs 0.1 m/s². It signals 1 to 2 s first (a fast driver half that), weighs
+  it again then, and changes: its way goes over to the lane beside at as far along as it is, and where it was against
+  where that lane has it fades out smoothly (3t² - 2t³) over 4 s at a standstill to 2.6 s from 30 m/s (a fast driver
+  three quarters of that), its nose turned along the way it goes; signalling still. It weighs no other change for 2 to
+  6 s after (a fast driver 1.2 s). While it changes it is on both lanes: the cars of its new lane follow it at once,
+  those of the old one see it there (within 2.5 m across their way), and it keeps behind a car ahead of where it is
+  (within 2.2 m across its nose) as well as its new lane's; two cars don't take one gap in the same step.
+- **Who is ahead**: the cars heading for the points of its way, any car of another lane on its way ahead (within
+  2.5 m across it, heading along it), and the player's car and any obstacle (`Focus::others`: a wreck, a loose car;
+  within 2.2 m across its way, any way they face): ✔ on SRP lanes run on top of each other before a junction joins them (`j21` on
   lane 15, `j46` on 18) and two lanes come into one (`j5` into `j4`); without this cars drove through each other there.
 - **Where it is**: a cubic through the two points either side, leaning towards the next ones (scaled by the steps'
   lengths, so a long junction step doesn't swing wide); the camber between the two points'.
@@ -86,8 +122,11 @@ Without the cars' physics, as a traffic server's: each car is a place along its 
   edges, but the short exits off the Bayshore and C1 (`j28` to `j40`, taken by half the cars passing) end about 170 m
   on, 8 to 11 m beside the main lane: a car that takes one vanishes there. Open.
 
-✔ On SRP's main layout, 10 minutes around a player at 100 km/h: 60 cars held from 30 s on, 72 to 78 km/h on average,
-none stopped, none inside another (the closest two 2.3 m apart, side by side). 0.09 ms a step for the 60 on a PC.
+✔ On SRP's main layout, 10 minutes around a player at 100 km/h: 60 cars held from 30 s on, 81 to 86 km/h on average,
+none stopped, none inside another (the closest two 2.5 m apart). 552 lane changes, 0.9 a car a minute; after the first
+minute the fast lanes 89 km/h on average, the middle ones 84, the slow lanes 75, a road of one lane 67; the slow
+drivers 64, everyday 78, brisk 90, fast 126. 0.09 ms a step for the 60 on a PC (99% of steps under 0.14 ms, the most
+0.35). `--traffic-check` prints these.
 
 ## Hitting them
 

@@ -246,11 +246,11 @@ TEST(traffic_bends) {
 }
 
 TEST(traffic_junctions_and_ends) {
-    // Lane a (600 m) branches at its point 100 onto b (beside it, 3 m over) a quarter of the time, signalling left;
-    // a's end is joined onto c; b and c end.
+    // Lane a (600 m) branches at its point 100 onto b (on its left, 8 m over: too far to change lanes onto) a quarter
+    // of the time, signalling left; a's end is joined onto c; b and c end.
     TrafficLanes lanes;
     lanes.lanes.push_back(straight("a", 600));
-    lanes.lanes.push_back(straight("b", 900, 3, 5000, 160));
+    lanes.lanes.push_back(straight("b", 900, -8, 5000, 160));
     lanes.lanes.push_back(straight("c", 900, 0, 5000, 610));
     TrafficLanes::Junction branch;
     branch.from_lane = 0, branch.from_point = 100, branch.to_lane = 1, branch.to_point = 0, branch.chance = 0.25f;
@@ -326,7 +326,7 @@ TEST(traffic_around_the_focus) {
                 seen.push_back(c.id);
                 nearest_new = std::min(nearest_new, std::hypot(c.position[0] - f.position[0], c.position[2] - f.position[2]));
             }
-            CHECK(std::hypot(c.position[0] - f.position[0] - 100, c.position[2]) <= 1000.5f);
+            CHECK(std::hypot(c.position[0] - f.position[0] - 100, c.position[2]) <= 1002); // (taken away the step after)
         }
     }
     // 4 lanes x about 2 km within 1 km, one car each 120 m: about 66, held to 60; all there from the first step, none
@@ -388,4 +388,185 @@ TEST(traffic_bumped) {
     // Pushed along without a hit: only faster.
     t.bump(id, 30, false);
     CHECK(t.cars()[0].speed == 30 && !t.cars()[0].hazards);
+}
+
+namespace {
+
+// Three lanes along +x, 3.6 m apart: the left of a car going +x is -z (up x forward points left, as in the tracks'
+// world), so with Japan's keep-left the slow lane is the one at z -7.2 and the fast lane the one at z 0.
+TrafficLanes three_lanes(float length = 4000) {
+    TrafficLanes lanes;
+    lanes.lanes.push_back(straight("slow", length, -7.2f));
+    lanes.lanes.push_back(straight("middle", length, -3.6f));
+    lanes.lanes.push_back(straight("fast", length, 0));
+    return lanes;
+}
+
+double closest_pair(const std::vector<traffic::Car>& cars) {
+    double least = 1e9;
+    for (size_t i = 0; i < cars.size(); ++i)
+        for (size_t k = i + 1; k < cars.size(); ++k) {
+            const auto &a = cars[i].position, &b = cars[k].position;
+            least = std::min(least, double(std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])));
+        }
+    return least;
+}
+
+const traffic::Car* car_of(const traffic::Traffic& t, uint32_t id) {
+    for (const auto& c : t.cars())
+        if (c.id == id) return &c;
+    return nullptr;
+}
+
+} // namespace
+
+TEST(traffic_lanes_beside) {
+    const TrafficLanes lanes = three_lanes();
+    traffic::Traffic t(lanes);
+    CHECK(t.points_beside() > t.points() / 2);
+    t.place(0, 100, 20, 20), t.place(1, 100, 20, 20), t.place(2, 100, 20, 20);
+    t.step(0.01);
+    CHECK(t.lanes_faster(t.cars()[0]) == 2 && t.lanes_faster(t.cars()[1]) == 1 && t.lanes_faster(t.cars()[2]) == 0);
+    // Driving on the right: the other way round.
+    traffic::Params right;
+    right.keep_left = false;
+    traffic::Traffic u(lanes, right);
+    u.place(0, 100, 20, 20), u.place(2, 100, 20, 20);
+    u.step(0.01);
+    CHECK(u.lanes_faster(u.cars()[0]) == 0 && u.lanes_faster(u.cars()[1]) == 2);
+    // A lane 8 m over is not beside it.
+    TrafficLanes apart;
+    apart.lanes.push_back(straight("a", 1000, 0));
+    apart.lanes.push_back(straight("b", 1000, 8));
+    CHECK(traffic::Traffic(apart).points_beside() == 0);
+}
+
+TEST(traffic_passes_and_keeps_left) {
+    // A slow car (15 m/s) on the slow lane 300 m ahead of a fast one (30 m/s): the fast one signals right, moves out,
+    // passes and comes back to the slow lane; never within a car's width of it.
+    const TrafficLanes lanes = three_lanes();
+    traffic::Traffic t(lanes, {}, 5);
+    const uint32_t slow = t.place(0, 200, 15, 15), fast = t.place(0, 0, 30, 30);
+    bool signalled_right = false, passed_right = false;
+    double least = 1e9;
+    int lane_after = -1;
+    for (int i = 0; i < 90 * 36; ++i) {
+        t.step(1 / 36.0);
+        const traffic::Car *s = car_of(t, slow), *f = car_of(t, fast);
+        if (!s || !f) break;
+        least = std::min(least, closest_pair(t.cars()));
+        if (f->changes == 0 && f->signal == TrafficLanes::Signal::right) signalled_right = true;
+        if (std::fabs(f->position[0] - s->position[0]) < 2 && f->lane != 0) passed_right = true;
+        if (f->position[0] > s->position[0] + 200) lane_after = f->lane;
+    }
+    const traffic::Car* f = car_of(t, fast);
+    CHECK(f && signalled_right && passed_right && f->changes >= 2 && lane_after == 0);
+    CHECK(least > 3);
+    CHECK(f && t.lane_changes() == size_t(f->changes)); // the slow one, free, stays on the slow lane
+}
+
+TEST(traffic_changes_smoothly) {
+    // A change takes a few seconds, the car's nose turned into it, not a jump.
+    const TrafficLanes lanes = three_lanes();
+    traffic::Traffic t(lanes, {}, 9);
+    t.place(1, 100, 25, 25); // the middle lane, free: back to the slow lane
+    float z = -3.6f, most_step = 0, most_turn = 0;
+    double began = -1, ended = -1;
+    for (int i = 0; i < 30 * 36; ++i) {
+        t.step(1 / 36.0);
+        const auto& c = t.cars()[0];
+        most_step = std::max(most_step, std::fabs(c.position[2] - z)), z = c.position[2];
+        most_turn = std::max(most_turn, -c.forward[2]);
+        if (began < 0 && c.position[2] < -3.65f) began = i / 36.0;
+        if (ended < 0 && c.position[2] < -7.15f) ended = i / 36.0;
+    }
+    CHECK(t.cars()[0].lane == 0 && std::fabs(t.cars()[0].position[2] + 7.2f) < 0.01f);
+    CHECK(began >= 0 && ended - began > 2 && ended - began < 4.5);
+    CHECK(most_step < 0.1f && most_turn > 0.02f && most_turn < 0.2f); // (towards -z, the left, as it moves over)
+}
+
+TEST(traffic_no_change_before_a_junction) {
+    // Junctions on the slow lane each 150 m (never taken): no change off it is begun within 30 m before one.
+    TrafficLanes lanes = three_lanes();
+    for (int p = 100; p + 20 < int(lanes.lanes[0].points.size()); p += 100) {
+        TrafficLanes::Junction j;
+        j.from_lane = 0, j.from_point = p, j.to_lane = 1, j.to_point = p + 10, j.chance = 0;
+        lanes.junctions.push_back(j);
+    }
+    traffic::Traffic t(lanes, {}, 11);
+    for (int k = 0; k < 6; ++k) t.place(0, 150 + 120 * k, 12.0f + k, 12.0f + k); // slow ones ahead
+    for (int k = 0; k < 6; ++k) t.place(0, 20 * k, 28, 28);
+    int bad = 0, made = 0;
+    std::vector<std::pair<uint32_t, std::pair<int, float>>> before; // id, (changes, x)
+    for (int i = 0; i < 120 * 36; ++i) {
+        before.clear();
+        for (const auto& c : t.cars())
+            if (c.lane == 0) before.push_back({c.id, {c.changes, c.position[0]}});
+        t.step(1 / 36.0);
+        for (const auto& c : t.cars())
+            for (const auto& b : before)
+                if (b.first == c.id && c.changes > b.second.first) {
+                    // It left the slow lane at x: the next junction (each 150 m from 150 m) more than 30 m on.
+                    const float x = b.second.second, next = 150.0f * std::ceil((x + 0.01f) / 150.0f);
+                    ++made, bad += next - x < 29;
+                }
+    }
+    CHECK(made > 3 && bad == 0);
+}
+
+TEST(traffic_drivers_differ) {
+    // The traffic's own drivers on three lanes round a focus going along them: some far faster than the rest, the fast
+    // lane quicker than the slow one, lane changes made, none inside another.
+    const TrafficLanes lanes = three_lanes(8000);
+    traffic::Traffic t(lanes, {}, 13);
+    traffic::Focus f;
+    f.position = {1000, 0.5f, -3.6f}, f.velocity = {25, 0, 0};
+    f.solid = false;
+    double least = 1e9, sum[3] = {}, count[3] = {};
+    float fastest = 0, slowest = 1e9f;
+    for (int i = 0; i < 180 * 36; ++i) {
+        f.position[0] += 25 / 36.0f;
+        t.step(1 / 36.0, &f);
+        if (i < 10 * 36) continue;
+        least = std::min(least, closest_pair(t.cars()));
+        for (const auto& c : t.cars()) {
+            fastest = std::max(fastest, c.top_speed), slowest = std::min(slowest, c.top_speed);
+            if (c.change_start < 0) sum[c.lane] += c.speed, ++count[c.lane];
+        }
+    }
+    CHECK(fastest > 125 / 3.6f && slowest < 72 / 3.6f);
+    CHECK(count[0] > 0 && count[2] > 0 && sum[2] / count[2] > sum[0] / count[0] + 1);
+    CHECK(t.lane_changes() > 20 && least > 2.5);
+}
+
+TEST(traffic_obstacles_and_removed) {
+    // A wreck stopped on the slow lane: a car comes up behind it, changes out and passes; one taken away is gone.
+    const TrafficLanes lanes = three_lanes();
+    traffic::Params p;
+    p.max_cars = 0;
+    traffic::Traffic t(lanes, p, 17);
+    traffic::Focus f;
+    f.position = {0, 0.5f, 30}; // (the player off the road, beside the car)
+    f.others.push_back({{600, 0.5f, -7.2f}, {0, 0, 0}});
+    const uint32_t id = t.place(0, 0, 25, 25);
+    double least = 1e9;
+    for (int i = 0; i < 40 * 36 && t.cars().size() == 1; ++i) {
+        t.step(1 / 36.0, &f);
+        const auto& c = t.cars()[0];
+        f.position[0] = c.position[0];
+        least = std::min(least, double(std::hypot(c.position[0] - 600, c.position[2] + 7.2f)));
+    }
+    CHECK(t.cars().size() == 1 && t.cars()[0].position[0] > 700 && t.cars()[0].changes >= 1 && least > 3);
+    t.remove(id);
+    CHECK(t.cars().empty());
+    // One lane (none beside): it stops behind the wreck.
+    TrafficLanes one;
+    one.lanes.push_back(straight("a", 3000));
+    traffic::Traffic u(one, p);
+    traffic::Focus g;
+    g.position = {-500, 0.5f, -20};
+    g.others.push_back({{300, 0.5f, 0.5f}, {0, 0, 0}});
+    u.place(0, 0, 25, 25);
+    for (int i = 0; i < 40 * 36; ++i) u.step(1 / 36.0, &g);
+    CHECK(u.cars()[0].speed < 0.1f && 300 - u.cars()[0].position[0] - p.car_length > 1.5f);
 }
