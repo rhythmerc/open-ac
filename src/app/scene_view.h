@@ -30,6 +30,7 @@ struct SceneOptions {
     int race_laps = 0;               // DriveOptions::race_laps
     std::vector<OtherCar> opponents; // DriveOptions::opponents
     TrafficOptions traffic;          // DriveOptions::traffic
+    bool free_roam = false;          // DriveOptions::free_roam
     OtherCarsOptions other_cars;
     int field_threads = -1; // DriveOptions::field_threads
     unsigned race_seed = 0; // DriveOptions::race_seed

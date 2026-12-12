@@ -33,9 +33,10 @@ struct OtherCar {
 // Traffic on the track's lanes (docs/TRAFFIC.md): at most `cars` at once (0: none), from the layout's ai/fast_lane.aip
 // (or `lanes`), drawn as these cars' folders (`kinds`; empty: a few of the install's everyday ones).
 struct TrafficOptions {
-    int cars = 0;
-    std::string lanes;
-    std::vector<std::string> kinds;
+    int cars = 0;          // at most at once
+    std::string lanes;     // the lanes' file; empty: the layout's ai/fast_lane.aip
+    std::vector<std::string> kinds; // drawn as these cars (folders, or names in the content's cars); none: the defaults
+    std::string density = "normal"; // traffic::density_spacing
 };
 
 struct OtherCarsOptions {

@@ -620,6 +620,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         d->session_.track = track.empty() ? base_name(opt.track) : track, d->session_.layout = opt.layout;
         d->session_.car = car.empty() ? base_name(opt.car) : car;
         if (opt.race_laps > 0) d->session_.kind = "race";
+        else if (opt.free_roam) d->session_.kind = "freeroam", d->free_roam_ = true;
     }
     const Uint64 t0 = SDL_GetTicksNS();
     // A track's own pack, streamed, unless one is named or its models are asked for.
@@ -692,17 +693,25 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         std::vector<std::string> kinds;
         for (const std::string& k : opt.traffic.kinds) kinds.push_back(k.find('/') == std::string::npos ? (cars_dir / k).string() : k);
         if (kinds.empty())
-            for (const char* k : {"ks_toyota_ae86", "ks_mazda_miata", "ks_toyota_gt86", "ks_nissan_370z", "ks_audi_a1s1", "abarth500",
-                                  "ks_maserati_quattroporte", "ks_porsche_cayenne"})
-                if (kinds.size() < 4 && gt3r::host_path_exists((cars_dir / k / "data.acd").string())) kinds.push_back((cars_dir / k).string());
+            for (const std::string& k : traffic::default_cars([&](const std::string& k) { return gt3r::host_path_exists((cars_dir / k).string()); }))
+                kinds.push_back((cars_dir / k).string());
         if (!lanes) {
             std::printf("traffic: none (%s)\n", why.c_str());
         } else if (kinds.empty()) {
             std::printf("traffic: none (no cars to draw it as)\n");
         } else {
             d->traffic_lanes_ = std::make_unique<TrafficLanes>(std::move(*lanes));
+            if (opt.free_roam) { // the map: the lanes, the area round the car
+                std::vector<std::vector<std::array<float, 2>>> roads;
+                for (const TrafficLanes::Lane& l : d->traffic_lanes_->lanes) {
+                    auto& r = roads.emplace_back();
+                    for (const TrafficLanes::Point& p : l.points) r.push_back({p.position[0], p.position[2]});
+                    if (l.loop && !r.empty()) r.push_back(r.front());
+                }
+                d->map_ = hud::make_area_map(roads);
+            }
             traffic::Params tp;
-            tp.max_cars = opt.traffic.cars;
+            tp.max_cars = opt.traffic.cars, tp.spacing = traffic::density_spacing(opt.traffic.density);
             const unsigned seed = unsigned(std::chrono::system_clock::now().time_since_epoch() / std::chrono::milliseconds(1));
             d->traffic_ = std::make_unique<traffic::Traffic>(*d->traffic_lanes_, tp, seed);
             const int skins_each = OtherCarsOptions::kLight ? 2 : 3;
@@ -986,10 +995,10 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     if (auto gates = hud::timing_gates(places); !gates.empty()) {
         if (layout) d->timing_line_ = ac::read_ai_line(*layout);
         d->timer_ = std::make_unique<hud::LapTimer>(std::move(gates), d->timing_line_ ? &*d->timing_line_ : nullptr);
-        if (d->timing_line_) d->map_ = hud::make_track_map(*d->timing_line_, d->timer_->start_along(), d->timer_->gates()[0]);
+        if (d->timing_line_ && !d->map_) d->map_ = hud::make_track_map(*d->timing_line_, d->timer_->start_along(), d->timer_->gates()[0]);
         std::printf("timing: %zu line%s%s\n", size_t(d->timer_->state().sector_count), d->timer_->state().sector_count == 1 ? "" : "s",
                     d->timing_line_ ? "" : ", no AI line (no delta)");
-        if (!opt.laps.empty() && layout && !opt.car.empty() && opt.glide <= 0 && opt.follow <= 0) {
+        if (!opt.laps.empty() && layout && !opt.car.empty() && opt.glide <= 0 && opt.follow <= 0 && !opt.free_roam) {
             d->best_file_ = hud::best_lap_file(opt.laps, base_name(opt.car), base_name(opt.track), layout->layout);
             if (auto best = hud::read_best_lap(d->best_file_)) {
                 d->best_kept_ = best->lap.time;
@@ -1723,6 +1732,13 @@ hud::Snapshot Drive::hud_values() const {
     v.session = session_;
     if (timer_) hud::fill_timing(v, timer_->state(), timer_->now());
     v.track.map = map_, v.track.mapped = map_ != nullptr;
+    if (map_ && map_->area()) {
+        const gr::Vec3 p = car_position(), f = car_heading();
+        v.track.here = {p.x, p.z}, v.track.heading = {f.x, f.z};
+        if (traffic_)
+            for (const traffic::Car& c : traffic_->cars())
+                if (std::hypot(c.position[0] - p.x, c.position[2] - p.z) < map_->radius * 1.1f) v.track.nearby.push_back({c.position[0], c.position[2]});
+    }
     if (race_ && !race_along_.empty()) {
         hud::RaceValues& r = v.race;
         const race::Car& me = race_->car(0);

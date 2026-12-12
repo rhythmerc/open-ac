@@ -28,6 +28,7 @@ protected:
     void OnRender() override;
 
 private:
+    void render_area(const hud::TrackMap& map); // an area's map (TrackMap::area), made each frame
     Rml::Geometry line_;           // the groove, the line and the start's tick: made again when what they hang on changes
     const hud::TrackMap* line_for_ = nullptr;
     std::array<float, 8> line_key_{}; // the box, dp, opacity and colors it was made for

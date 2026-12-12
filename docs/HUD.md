@@ -69,7 +69,7 @@ example.timing/
   own by its id, or another's as `<package>/<module>`. Anchors: `top-left`, `top`, `top-right`, `left`, `center`,
   `right`, `bottom-left`, `bottom`, `bottom-right`; the module's own matching point lands there, moved by the offset
   (x right, y down) in reference pixels. Scale 0.25 to 4. `"sessions": ["race"]` shows an instance only in those
-  kinds of session (`hotlap`, `practice`, `race`; none: all), so one layout can place modules differently for races.
+  kinds of session (`hotlap`, `practice`, `race`, `freeroam`; none: all), so one layout can place modules differently for races.
 - **Reference pixels**: the desktop's are a 1920×1080 screen scaled to the window's height (a wider window gets more
   width, not larger modules); the headset's are its HUD layer's own, 1280×720.
 - **Lengths in dp**: a module's lengths are in `dp`, and each instance has an RmlUi context of its own whose dp is its
@@ -122,7 +122,7 @@ are in SI units; the transforms make text in the player's units. Version 1.0 cov
 
 | Namespace | Fields |
 |---|---|
-| `session` | `kind` (hotlap, practice, race), `track` and `car` (their names from `ui_track.json` and `ui_car.json`, else their folders'), `layout` (its folder), `time_left` (s; negative: no limit) |
+| `session` | `kind` (hotlap, practice, race, freeroam), `track` and `car` (their names from `ui_track.json` and `ui_car.json`, else their folders'), `layout` (its folder), `time_left` (s; negative: no limit) |
 | `lap` | `number` (0 on the out lap), `time`, `valid`, `invalid_reason` ("", wheels_off, missed_split), `out_lap`, `distance` (0..1 round the lap) |
 | `timing` | `best`, `last` (0: none yet), `last_valid`, `sectors[]` (`time`, `delta`, `state`), `new_best` (4 s after one), `best_gain` (the best against the one before it, negative; 0 for the first) |
 | `delta` | `known`, `seconds` (against the best lap at the same distance, + slower), `trend` (s/s, + losing time now) |
@@ -192,6 +192,9 @@ last), the car (speed, gear, rpm, the clutch pedal), and the frame's rate and ti
   what RML can't draw. It reads its context's model directly: `track.map` (`hud::TrackMap`: the layout's AI line
   from the start line round, at points every length/600 m, at least 2, and the start line's ends; made once a drive,
   and not bound), `track.position`, `lap.out_lap` and `lap.distance`, so a module with one reads `track` and `lap`.
+  An area's map (free roam: `TrackMap::area`, docs/TRAFFIC.md) is drawn instead round the car (`track.here`,
+  `track.heading`, `track.nearby`, not bound): a disc in the groove's color, the roads within its radius in the line's,
+  the traffic as the race's small dots, the car at the middle, its heading up; made again each frame.
   It fits the line to its box at one scale, seen from above with the world's -Z up, and draws it as RmlUi geometry:
   mitred strokes and discs with a 1-pixel soft edge, since SDL's geometry has no antialiasing. Sizes are the
   mockup's in dp (groove 9, line 3, lap 4, car 6.5 with a 3 rim, tick 20 by 5 with a 1.5 rim). Its colors are RCSS

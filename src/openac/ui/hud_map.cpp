@@ -55,6 +55,7 @@ void HudMapElement::OnRender() {
     if (!model || !rm) return;
     const hud::Snapshot& v = model->values();
     const hud::TrackMap* map = v.track.map.get();
+    if (map && map->area()) return render_area(*map);
     if (!map || map->points.size() < 3) return;
     const Vector2f size = GetBox().GetSize(Rml::BoxArea::Content);
     const Vector2f origin = GetAbsoluteOffset(Rml::BoxArea::Content);
@@ -118,6 +119,81 @@ void HudMapElement::OnRender() {
     disc(moving, at, (kCar + kCarRim) * dp, kFeather, rim);
     disc(moving, at, kCar * dp, kFeather, car);
     if (!moving.indices.empty()) rm->MakeGeometry(std::move(moving)).Render(origin);
+}
+
+void HudMapElement::render_area(const hud::TrackMap& map) {
+    const hud::Snapshot& v = HudModel::of(GetContext())->values();
+    Rml::RenderManager* rm = GetRenderManager();
+    const Vector2f size = GetBox().GetSize(Rml::BoxArea::Content);
+    const Vector2f origin = GetAbsoluteOffset(Rml::BoxArea::Content);
+    const float dp = GetContext()->GetDensityIndependentPixelRatio();
+    const float opacity = GetComputedValues().opacity();
+    const Colour chalk = GetComputedValues().color().ToPremultiplied(opacity), line = colour(this, "map-line-color", opacity),
+                 groove = colour(this, "map-groove-color", opacity), car = colour(this, "map-car-color", opacity),
+                 rim = colour(this, "map-car-rim-color", opacity);
+    // A disc as wide as the box allows; the area within `radius` m of the car in it, the car's heading up: a point d
+    // (x and z, m, from the car) at (-fz dx + fx dz, -fx dx - fz dz) (the heading turned to (0, -1)), scaled.
+    const float round = std::min(size.x, size.y) / 2, inner = round - kGroove * dp / 2;
+    const float s = inner / map.radius, r2 = map.radius * map.radius;
+    const Vector2f middle(size.x / 2, size.y / 2);
+    const float hx = v.track.here[0], hz = v.track.here[1], fx = v.track.heading[0], fz = v.track.heading[1];
+    const auto place = [&](float dx, float dz) { return Vector2f(-fz * dx + fx * dz, -fx * dx - fz * dz) * s + middle; };
+    Rml::Mesh mesh;
+    disc(mesh, middle, round, kFeather, groove);
+    // Each road in the disc: its runs inside, cut where they cross its edge.
+    std::vector<Vector2f> run;
+    const auto end_run = [&] {
+        if (run.size() >= 2) stroke(mesh, run, false, kLine * dp, kFeather, line);
+        run.clear();
+    };
+    for (size_t k = 0; k < map.roads.size(); ++k) {
+        const auto& b = map.boxes[k];
+        if (b[0] > hx + map.radius || b[2] < hx - map.radius || b[1] > hz + map.radius || b[3] < hz - map.radius) continue;
+        const auto& road = map.roads[k];
+        for (size_t i = 0; i < road.size(); ++i) {
+            const float ax = road[i][0] - hx, az = road[i][1] - hz;
+            const bool in = ax * ax + az * az <= r2;
+            if (i > 0) {
+                const float px = road[i - 1][0] - hx, pz = road[i - 1][1] - hz;
+                const bool was = px * px + pz * pz <= r2;
+                if (in != was || (!in && !was)) {
+                    // Where p + t (a - p) meets the edge: the roots of |p + t d|^2 = r^2 within the step.
+                    const float dx = ax - px, dz = az - pz, qa = dx * dx + dz * dz, qb = 2 * (px * dx + pz * dz), qc = px * px + pz * pz - r2;
+                    const float disc2 = qb * qb - 4 * qa * qc;
+                    if (qa > 0 && disc2 >= 0) {
+                        const float root = std::sqrt(disc2), t0 = (-qb - root) / (2 * qa), t1 = (-qb + root) / (2 * qa);
+                        if (!was && !in) { // through the disc in one step
+                            if (t0 >= 0 && t1 <= 1) {
+                                end_run();
+                                run = {place(px + dx * t0, pz + dz * t0), place(px + dx * t1, pz + dz * t1)};
+                                end_run();
+                            }
+                        } else if (in) { // coming in
+                            end_run();
+                            run.push_back(place(px + dx * std::clamp(t0, 0.f, 1.f), pz + dz * std::clamp(t0, 0.f, 1.f)));
+                        } else { // going out
+                            run.push_back(place(px + dx * std::clamp(t1, 0.f, 1.f), pz + dz * std::clamp(t1, 0.f, 1.f)));
+                            end_run();
+                        }
+                    }
+                }
+            }
+            if (in) run.push_back(place(ax, az));
+        }
+        end_run();
+    }
+    // The traffic near, then the car.
+    Colour others = chalk;
+    others.red = Rml::byte(others.red * 0.78f), others.green = Rml::byte(others.green * 0.78f), others.blue = Rml::byte(others.blue * 0.78f), others.alpha = Rml::byte(others.alpha * 0.78f);
+    for (const auto& o : v.track.nearby) {
+        const float dx = o[0] - hx, dz = o[1] - hz;
+        if (dx * dx + dz * dz > r2) continue;
+        disc(mesh, place(dx, dz), (kOther + kCarRim) * dp, kFeather, rim);
+        disc(mesh, place(dx, dz), kOther * dp, kFeather, others);
+    }
+    disc(mesh, middle, (kCar + kCarRim) * dp, kFeather, rim);
+    disc(mesh, middle, kCar * dp, kFeather, car);
+    rm->MakeGeometry(std::move(mesh)).Render(origin);
 }
 
 } // namespace openac::ui

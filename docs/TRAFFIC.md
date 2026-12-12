@@ -40,7 +40,12 @@ at most that many at once (40), from the layout's `ai/fast_lane.aip` or that fil
 each kind in up to 3 of its skins (2 on the Quest). A slot each car drawn at once: a car that comes takes a free slot,
 its model stood where the traffic has it, its lowest point on the road under its lane (half a metre under the lane where
 the road there isn't loaded), its wheels turning with its speed. At the start the roads within 1 km are filled at once
-(from 60 m out); from then on cars come from 400 m away and more.
+(from 60 m out); from then on cars come from 400 m away and more. `--traffic-density light|normal|heavy`: a car to each
+240, 120 (the default) or 60 m of lane within 1 km, `--traffic` cars at most.
+
+Free roam (`--free-roam`, the launcher's mode: docs/LAUNCHER.md) has no clock. Its map is the lanes': the area within
+350 m of the car, heading up, the lanes thinned to a point each 10 m and cut at the disc's edge, the traffic as dots
+(`hud::make_area_map`).
 
 ## How the traffic drives
 

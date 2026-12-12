@@ -33,6 +33,8 @@
 //                                                        (a track with a pack, its folder's open-ac.pack or the cache's,
 //                                                        is streamed without asking)
 //   --models                                             (a drive) the track's models even when it has a pack
+//   --traffic-density light|normal|heavy                 (a drive) a traffic car to each 240, 120 or 60 m of lane
+//   --free-roam                                          (a drive) no clock: the HUD's free roam, no best lap kept
 //   --traffic [<cars>] [--traffic-lanes <fast_lane.aip>] [--traffic-cars <name>,<name>...]
 //                                                        (a drive) traffic on the layout's lanes, at most so many (40)
 //                                                        at once, drawn as those cars (docs/TRAFFIC.md)
@@ -593,6 +595,8 @@ int main(int argc, char** argv) {
         else if (a == "--traffic") // (alone, or before another flag: 40)
             scene.traffic.cars = i + 1 < argc && argv[i + 1][0] != '-' ? std::max(std::atoi(argv[++i]), 0) : 40;
         else if (a == "--traffic-lanes" && i + 1 < argc) scene.traffic.lanes = argv[++i];
+        else if (a == "--free-roam") scene.free_roam = true;
+        else if (a == "--traffic-density" && i + 1 < argc) scene.traffic.density = argv[++i];
         else if (a == "--traffic-cars" && i + 1 < argc)
             for (std::string list = argv[++i]; !list.empty();) {
                 const size_t comma = list.find(',');
@@ -790,7 +794,7 @@ int main(int argc, char** argv) {
         d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
         d.weather = scene.weather, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look;
         d.cloud_seed = scene.cloud_seed, d.game = scene.game;
-        d.traffic = scene.traffic;
+        d.traffic = scene.traffic, d.free_roam = scene.free_roam;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;
         d.max_picture = max_picture;
         // A player's drive, not a check's: the best laps are kept.

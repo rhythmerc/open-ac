@@ -36,7 +36,12 @@ void settle(Session& s, const Library& library) {
         s.weather = has(library.weathers, "3_clear") ? "3_clear" : library.weathers.empty() ? "" : library.weathers.front().id;
     s.time = std::clamp((s.time + Session::kStep / 2) / Session::kStep * Session::kStep, Session::kEarliest, Session::kLatest);
     if (s.start != "pits" && s.start != "grid") s.start = "hotlap";
-    if (s.mode != "race") s.mode = "hotlap";
+    if (s.mode != "race" && s.mode != "freeroam") s.mode = "hotlap";
+    s.traffic = std::clamp(s.traffic / Session::kTrafficStep * Session::kTrafficStep, 0, Session::kMostTraffic);
+    if (s.traffic_fill != "chosen") s.traffic_fill = "default";
+    if (s.traffic_density != "light" && s.traffic_density != "heavy") s.traffic_density = "normal";
+    s.traffic_cars.erase(std::remove_if(s.traffic_cars.begin(), s.traffic_cars.end(), [&](const std::string& c) { return !library.car(c); }),
+                         s.traffic_cars.end());
     if (s.fill != "car" && s.fill != "chosen") s.fill = "class";
     s.laps = std::clamp(s.laps, 1, Session::kMostLaps);
     s.opponents = std::max(s.opponents, 0), s.place = std::max(s.place, 1);
@@ -54,9 +59,13 @@ Session read_session(const std::string& path) {
     };
     text("folder", s.folder), text("car", s.car), text("skin", s.skin), text("track", s.track), text("layout", s.layout);
     text("mode", s.mode), text("weather", s.weather), text("start", s.start);
-    text("fill", s.fill);
+    text("fill", s.fill), text("traffic_fill", s.traffic_fill), text("traffic_density", s.traffic_density);
     const auto count = [&](const char* key, int& to) { to = int(std::clamp((*v)[key].as_number(to), 0.0, 999.0)); };
     count("laps", s.laps), count("opponents", s.opponents), count("place", s.place), count("strength", s.strength);
+    count("traffic", s.traffic);
+    if ((*v)["traffic_cars"].is_array())
+        for (const json::Value& c : (*v)["traffic_cars"].as_array())
+            if (c.is_string()) s.traffic_cars.push_back(c.as_string());
     if ((*v)["chosen"].is_array())
         for (const json::Value& c : (*v)["chosen"].as_array())
             if (c.is_string()) s.chosen.push_back(c.as_string());
@@ -72,6 +81,10 @@ bool write_session(const std::string& path, const Session& s) {
     json::Value chosen{json::Value::Array{}};
     for (const std::string& c : s.chosen) chosen.push(c);
     v.set("chosen", chosen);
+    v.set("traffic", s.traffic), v.set("traffic_fill", s.traffic_fill), v.set("traffic_density", s.traffic_density);
+    json::Value traffic_cars{json::Value::Array{}};
+    for (const std::string& c : s.traffic_cars) traffic_cars.push(c);
+    v.set("traffic_cars", traffic_cars);
     const std::string text = v.write(2) + "\n";
     return replace_user_file(path, text);
 }

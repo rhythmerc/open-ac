@@ -92,6 +92,9 @@ struct DriveOptions {
     int race_laps = 0;
     std::vector<OtherCar> opponents;
     OtherCarsOptions other_cars;
+    // Free roam (docs/LAUNCHER.md): no clock. The lap timer runs for the map alone; the HUD's session is "freeroam", the
+    // pause screen's an untimed drive, and no best lap is kept.
+    bool free_roam = false;
     TrafficOptions traffic;
     unsigned race_seed = 0; // who drives the other cars (sim::Field::reset); 0: anyone
     double strength = 1;    // theirs (sim::PaceOptions::strength), the same all race
@@ -207,7 +210,7 @@ public:
     std::string status_line() const;
     // The lap's timing over the layout's timing lines (hud::LapTimer); null on a layout without them.
     const hud::LapState* lap() const { return timer_ ? &timer_->state() : nullptr; }
-    const hud::LapTimer* timer() const { return timer_.get(); }
+    const hud::LapTimer* timer() const { return free_roam_ ? nullptr : timer_.get(); }
     // A race (DriveOptions::race_laps): its results as they stand. Past the flag the player drives on; kFadeAfter s
     // later the view fades to black over kFadeTime (race_fade, 0..1, done in lighting() and the sound), and the race
     // is over: the drive is left for its results (race_final, the others still racing finished at their pace).
@@ -350,6 +353,7 @@ private:
     Hit feel_hit_;
     std::string car_folder_, game_folder_;
     hud::SessionValues session_; // the track's, the layout's and the car's names (their folders')
+    bool free_roam_ = false;     // DriveOptions::free_roam
     std::chrono::steady_clock::time_point sound_clock_;
     bool sound_clock_set_ = false, sound_paused_ = false;
     // In this order: the voices stop before the device closes, the device before the mixer it reads goes.

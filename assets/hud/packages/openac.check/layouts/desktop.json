@@ -1,7 +1,7 @@
 {
   "target": "desktop",
   "modules": [
-    { "module": "lap", "anchor": "top", "offset": [0, 48], "scale": 1.2 },
+    { "module": "lap", "anchor": "top", "offset": [0, 48], "scale": 1.2, "sessions": ["hotlap", "practice", "race"] },
     { "module": "drive", "anchor": "bottom", "offset": [0, -48], "scale": 1.2 }
   ]
 }

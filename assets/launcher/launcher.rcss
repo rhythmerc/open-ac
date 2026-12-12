@@ -105,8 +105,8 @@ scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active { backgrou
 
 /* The mode. */
 #mode .stage { gap: 36dp; }
-.modes { gap: 0 10dp; margin-bottom: 10dp; }
-.modes .word { height: 58dp; line-height: 58dp; font-family: "Archivo HUD"; font-size: 48dp; letter-spacing: -1.4dp; }
+.modes { gap: 0; margin-bottom: 10dp; }
+.modes .word { height: 44dp; line-height: 44dp; font-family: "Archivo HUD"; font-size: 30dp; letter-spacing: -0.9dp; }
 #mode .lead { font-size: 16dp; }
 .panel { box-sizing: border-box; padding: 24dp; gap: 16dp; border: 1dp var(--oa-hairline); border-radius: 20dp; background-color: var(--oa-surface); }
 start-map { flex: 1 1 0; min-height: 0; color: var(--oa-text); start-dot-color: var(--oa-accent); start-rim-color: var(--oa-surface); }
@@ -141,6 +141,9 @@ start-map { flex: 1 1 0; min-height: 0; color: var(--oa-text); start-dot-color: 
 .livery { flex: 0 0 auto; width: 26dp; height: 26dp; margin-left: 8dp; border-radius: 8dp; }
 .place.car { height: 60dp; padding: 0 12dp 0 5dp; }
 .place.car.you { padding: 0 10.5dp 0 3.5dp; }
+.place.add { height: 60dp; justify-content: center; background-color: transparent; border-color: var(--oa-track); }
+.place.add .name { flex: 0 0 auto; color: var(--oa-text-2); }
+.lanes { flex: 0 0 auto; margin-top: 8dp; color: var(--oa-text-2); }
 .thumb { flex: 0 0 auto; width: 88dp; height: 48dp; margin-right: 12dp; border-radius: 8dp; }
 .time { display: flex; align-items: center; gap: 24dp; }
 .clock { flex: 0 0 auto; width: 250dp; font-family: "Archivo HUD"; font-weight: 300; font-size: 84dp; line-height: 0.9; letter-spacing: -3.4dp; }
@@ -296,7 +299,7 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 	#mode .stage { gap: 18dp; }
 	.clock { width: 180dp; font-size: 60dp; letter-spacing: -2.4dp; }
 	.panel { padding: 20dp; }
-	.modes .word { height: 48dp; line-height: 48dp; font-size: 36dp; letter-spacing: -1.1dp; }
+	.modes .word { height: 40dp; line-height: 40dp; font-size: 22dp; letter-spacing: -0.6dp; }
 	.grid-head { gap: 10dp; }
 	.grid-head .word { font-size: 16dp; padding: 0 8dp; }
 	.grid-head .word .show { left: 8dp; }

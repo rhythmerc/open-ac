@@ -38,4 +38,22 @@ std::shared_ptr<const TrackMap> make_track_map(const ac::AiLine& line, double st
     return map;
 }
 
+std::shared_ptr<const TrackMap> make_area_map(const std::vector<std::vector<std::array<float, 2>>>& roads, float spacing, float radius) {
+    auto map = std::make_shared<TrackMap>();
+    map->radius = radius;
+    for (const auto& road : roads) {
+        if (road.size() < 2) continue;
+        std::vector<std::array<float, 2>> kept{road.front()};
+        for (size_t i = 1; i + 1 < road.size(); ++i)
+            if (std::hypot(road[i][0] - kept.back()[0], road[i][1] - kept.back()[1]) >= spacing) kept.push_back(road[i]);
+        kept.push_back(road.back());
+        std::array<float, 4> box{kept[0][0], kept[0][1], kept[0][0], kept[0][1]};
+        for (const auto& p : kept)
+            box = {std::min(box[0], p[0]), std::min(box[1], p[1]), std::max(box[2], p[0]), std::max(box[3], p[1])};
+        map->roads.push_back(std::move(kept)), map->boxes.push_back(box);
+    }
+    if (map->roads.empty()) return nullptr;
+    return map;
+}
+
 } // namespace openac::hud

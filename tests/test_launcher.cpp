@@ -134,6 +134,17 @@ TEST(launcher_session) {
     r = read_session(file);
     settle(r, lib);
     CHECK(r.mode == "race" && r.laps == 12 && r.opponents == 3 && r.place == 2 && r.strength == 81 && r.fill == "chosen" && r.chosen == s.chosen);
+    CHECK(r.traffic == 40 && r.traffic_fill == "default" && r.traffic_density == "normal" && r.traffic_cars.empty());
+    // Free roam: its traffic by tens, the cars the content has.
+    s.mode = "freeroam", s.traffic = 37, s.traffic_fill = "chosen", s.traffic_cars = {"bare", "gone"}, s.traffic_density = "heavy";
+    CHECK(write_session(file, s));
+    r = read_session(file);
+    settle(r, lib);
+    CHECK(r.mode == "freeroam" && r.traffic == 30 && r.traffic_fill == "chosen" && r.traffic_density == "heavy");
+    CHECK(r.traffic_cars == std::vector<std::string>{"bare"});
+    s.traffic = 500, s.traffic_density = "?";
+    settle(s, lib);
+    CHECK(s.traffic == Session::kMostTraffic && s.traffic_density == "normal");
     // A session file the app may not write (on the Quest, one pushed over adb) is replaced: its folder is the app's.
     // (Windows replaces no read-only file: there it is the player's choice.)
     namespace fs = std::filesystem;
@@ -294,7 +305,7 @@ TEST(launcher_used) {
     CHECK(s.track == "one" && s.layout.empty());
     u.click(850, 725); // Mode
     CHECK(u.view->screen() == ui::LauncherView::Screen::Mode);
-    u.click(520, 398); // the time's slider, near its end
+    u.click(520, 384); // the time's slider, near its end
     CHECK(s.time > 22 * 60 && s.time <= Session::kLatest && s.time % Session::kStep == 0);
     u.click(1135, 725); // Drive
     CHECK(u.drives == 1);
@@ -345,7 +356,7 @@ TEST(launcher_race_used) {
     const Session& s = u.view->session();
     const auto& grid = u.view->grid();
     u.click(520, 725), u.click(900, 260), u.click(850, 725); // the track of 18 pit boxes, then Mode
-    u.click(355, 110);                                       // Race
+    u.click(235, 104);                                       // Race
     CHECK(s.mode == "race" && grid.size() == 12 && grid.back().player && grid.back().car == "zeta");
     CHECK(start_place(s, grid) == "AC_START_11");
     u.click(710, 212); // a lap more
@@ -365,6 +376,10 @@ TEST(launcher_race_used) {
     CHECK(s.chosen[3] == "bare" && grid[4].car == "bare" && grid[2].player);
     u.click(130, 110); // Hot lap
     CHECK(s.mode == "hotlap" && grid.empty() && start_place(s, grid) == "AC_HOTLAP_START_0");
+    u.click(394, 104); // Free roam: no lanes on this layout, so no traffic to set
+    CHECK(s.mode == "freeroam" && grid.empty() && s.traffic == 40);
+    u.click(1135, 725); // Drive
+    CHECK(u.drives == 1);
 }
 
 // The headset's pointer is a finger that is never quite still.

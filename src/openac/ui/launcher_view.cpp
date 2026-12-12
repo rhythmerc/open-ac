@@ -3,7 +3,9 @@
 #include "openac/formats/ac/track.h"
 #include "openac/hud/lap_timer.h"
 #include "openac/hud/track_map.h"
+#include "openac/formats/traffic_lanes.h"
 #include "openac/stream/track_pack.h"
+#include "openac/traffic/traffic.h"
 #include "openac/ui/picture_element.h"
 #include "openac/ui/pictures.h"
 #include "openac/ui/start_map.h"
@@ -44,6 +46,10 @@ struct Place { // on the grid
 struct Stepper {
     Rml::String id, name, value;
     bool least = false, most = false;
+};
+struct TrafficCar { // free roam's
+    Rml::String id, name, note, picture;
+    bool on = false; // among the chosen
 };
 struct Station {
     Rml::String id, label, value, sub;
@@ -110,6 +116,8 @@ const char* screen_name(LauncherView::Screen s) {
 struct Ground {
     std::shared_ptr<const hud::TrackMap> map;
     std::vector<ac::TrackPlace> places;
+    bool lanes = false; // traffic lanes: the layout's ai/fast_lane.aip (docs/TRAFFIC.md)
+    std::string lanes_line; // whose they are and how much road
 };
 
 Ground read_ground(const std::string& folder, const std::string& layout) {
@@ -119,6 +127,18 @@ Ground read_ground(const std::string& folder, const std::string& layout) {
     if (const std::string at = stream::find_track_pack(folder); !at.empty()) pack = stream::TrackPack::open(at);
     const auto l = ac::track_layout(folder, layout, pack != nullptr);
     if (!l) return g;
+    if (const auto lanes = read_traffic_lanes(l->ai_dir())) {
+        double metres = 0;
+        for (const TrafficLanes::Lane& lane : lanes->lanes)
+            for (size_t i = 1; i < lane.points.size(); ++i) {
+                const auto& a = lane.points[i - 1].position;
+                const auto& b = lane.points[i].position;
+                metres += std::hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+            }
+        g.lanes = !lanes->lanes.empty();
+        g.lanes_line = count_of(int(lanes->lanes.size()), "lane", "lanes") + ", " + std::to_string(int(std::lround(metres / 1000))) + " km";
+        if (!lanes->author.empty()) g.lanes_line = "Lanes by " + lanes->author + " \xC2\xB7 " + g.lanes_line;
+    }
     for (const auto& m : l->models) {
         if (gt3r::host_path_exists(l->root + "/" + m.file)) {
             const auto p = ac::read_track_places(l->root + "/" + m.file);
@@ -174,7 +194,14 @@ struct LauncherView::State {
     Rml::String clock;
     // The race.
     Rml::String mode, lead, fill, grid_count, grid_line, grid_query, choosing_title, chosen_id;
-    std::vector<Choice> modes{{"hotlap", "Hot lap", "", ""}, {"race", "Race", "", ""}};
+    std::vector<Choice> modes{{"hotlap", "Hot lap", "", ""}, {"race", "Race", "", ""}, {"freeroam", "Free roam", "", ""}};
+    // Free roam: the traffic's cars as they will be, and (choosing them) every car.
+    Rml::String traffic_fill, traffic_density, traffic_query, lanes_line;
+    std::vector<Choice> traffic_fills{{"default", "Default", "", ""}, {"chosen", "Choose cars", "", ""}};
+    std::vector<Choice> traffic_densities{{"light", "Light", "", ""}, {"normal", "Normal", "", ""}, {"heavy", "Heavy", "", ""}};
+    std::vector<TrafficCar> traffic_cards, traffic_list;
+    bool traffic_choosing = false, traffic_lanes = true;
+    Rml::String traffic_list_for = "\n";
     std::vector<Choice> fills{{"car", "Same car", "", ""}, {"class", "Same class", "", ""}, {"chosen", "Choose cars", "", ""}};
     std::vector<Choice> grid_cars; // to choose an opponent's from
     std::vector<Stepper> steppers;
@@ -242,6 +269,8 @@ struct LauncherView::State {
     void choose_opponent(const std::string& car);
     void line_up(); // the grid and its texts
     void list_grid_cars();
+    void list_traffic_cars();
+    std::vector<std::string> traffic_kinds() const; // the cars the traffic will be drawn as, by id
     void pick_car(const std::string& id);
     void describe();  // the session's texts
     void list_cars();
@@ -281,6 +310,10 @@ bool LauncherView::State::bind() {
     if (auto h = c.RegisterStruct<Place>())
         h.RegisterMember("number", &Place::number), h.RegisterMember("name", &Place::name), h.RegisterMember("livery", &Place::livery),
             h.RegisterMember("player", &Place::player), h.RegisterMember("right", &Place::right);
+    if (auto h = c.RegisterStruct<TrafficCar>())
+        h.RegisterMember("id", &TrafficCar::id), h.RegisterMember("name", &TrafficCar::name), h.RegisterMember("note", &TrafficCar::note),
+            h.RegisterMember("picture", &TrafficCar::picture), h.RegisterMember("on", &TrafficCar::on);
+    c.RegisterArray<std::vector<TrafficCar>>();
     if (auto h = c.RegisterStruct<Stepper>())
         h.RegisterMember("id", &Stepper::id), h.RegisterMember("name", &Stepper::name), h.RegisterMember("value", &Stepper::value),
             h.RegisterMember("least", &Stepper::least), h.RegisterMember("most", &Stepper::most);
@@ -306,7 +339,8 @@ bool LauncherView::State::bind() {
         {"hs_going", &hs_going}, {"hs_going_title", &hs_going_title}, {"hs_going_name", &hs_going_name}, {"hs_going_pct", &hs_going_pct},
         {"hs_going_share", &hs_going_share}, {"hs_going_line", &hs_going_line}, {"hs_cable_line", &hs_cable_line}, {"hs_going_act", &hs_going_act},
         {"mode", &mode}, {"lead", &lead}, {"fill", &fill}, {"grid_count", &grid_count}, {"grid_line", &grid_line}, {"grid_query", &grid_query},
-        {"choosing_title", &choosing_title}, {"chosen_id", &chosen_id}};
+        {"choosing_title", &choosing_title}, {"chosen_id", &chosen_id}, {"traffic_fill", &traffic_fill}, {"traffic_density", &traffic_density}, {"lanes_line", &lanes_line},
+        {"traffic_query", &traffic_query}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items);
     for (const auto& [name, to] : {std::pair{"hs_on", &hs_on}, std::pair{"hs_sending", &hs_sending}, std::pair{"hs_counting", &hs_counting},
@@ -321,10 +355,13 @@ bool LauncherView::State::bind() {
                                                                     {"grid_cars", &grid_cars}};
     for (const auto& [name, to] : choices) ok &= c.Bind(name, to);
     ok &= c.Bind("steppers", &steppers) && c.Bind("places", &places) && c.Bind("choosing", &choosing);
+    ok &= c.Bind("traffic_densities", &traffic_densities) && c.Bind("traffic_fills", &traffic_fills) && c.Bind("traffic_cards", &traffic_cards) && c.Bind("traffic_list", &traffic_list);
+    ok &= c.Bind("traffic_choosing", &traffic_choosing) && c.Bind("traffic_lanes", &traffic_lanes);
     ok &= c.Bind("stations", &stations) && c.Bind("time", &time) && c.Bind("car_letters", &car_letters) && c.Bind("track_letters", &track_letters) && c.Bind("folder_usable", &folder_usable) && c.Bind("headset", &v_headset) && c.Bind("base_files", &base_files);
     for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "pick_weather", "pick_start", "pick_kind", "drive",
                              "cancel", "choose_folder", "use_folder", "look_again", "hs_pick", "hs_tab", "hs_which", "hs_send", "send_base",
-                             "try_again", "back", "pick_mode", "pick_fill", "less", "more", "press_place", "pick_opponent", "to_grid"})
+                             "try_again", "back", "pick_mode", "pick_fill", "less", "more", "press_place", "pick_opponent", "to_grid",
+                             "pick_traffic_fill", "pick_density", "press_traffic", "toggle_traffic", "to_traffic"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });
@@ -401,7 +438,19 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
     else if (name == "pick_weather") session.weather = arg;
     else if (name == "pick_start") session.start = arg;
     else if (name == "pick_kind") kind = arg;
-    else if (name == "pick_mode") session.mode = arg, choosing = -1, scroll_to_you = true;
+    else if (name == "pick_mode") session.mode = arg, choosing = -1, traffic_choosing = false, scroll_to_you = true;
+    else if (name == "pick_traffic_fill") {
+        if (arg == "chosen" && session.traffic_cars.empty()) session.traffic_cars = traffic_kinds(); // (from the defaults)
+        session.traffic_fill = arg;
+    } else if (name == "pick_density") session.traffic_density = arg;
+    else if (name == "press_traffic" && session.traffic_fill == "chosen") traffic_choosing = true, traffic_query.clear(), list_traffic_cars();
+    else if (name == "toggle_traffic") {
+        auto& t = session.traffic_cars;
+        if (const auto at = std::find(t.begin(), t.end(), arg); at != t.end()) t.erase(at);
+        else t.push_back(arg);
+        for (TrafficCar& c : traffic_list) // (marked where they are: the list does not move under the finger)
+            if (c.id == arg) c.on = !c.on;
+    } else if (name == "to_traffic") traffic_choosing = false;
     else if (name == "pick_fill") choose_fill(arg);
     else if (name == "less" || name == "more") step(arg, name == "more" ? 1 : -1), scroll_to_you |= arg != "laps" && arg != "strength";
     else if (name == "press_place") press_place(args.empty() ? 0 : size_t(std::max(args[0].Get<int>(), 0)));
@@ -449,12 +498,15 @@ void LauncherView::State::describe() {
         if (w.id == session.weather) weather = w.name;
     clock = launcher::clock(session.time), car_letters = int(car_name.size()), track_letters = int(track_name.size());
     const std::string sky = joined(weather, clock, ", ");
-    if (session.mode == "race") read_map(); // (how many places there are)
+    if (session.mode == "race" || session.mode == "freeroam") read_map(); // (how many places there are; the lanes)
     line_up();
     const std::string race = count_of(session.laps, "lap", "laps") + ", " + count_of(int(grid.size()), "car", "cars");
-    session_line = car_name + " \xC2\xB7 " + (grid.empty() ? "Hot lap" : "Race, " + race) + " \xC2\xB7 " + sky;
+    const bool roam = session.mode == "freeroam";
+    const std::string traffic = session.traffic > 0 && traffic_lanes ? std::to_string(session.traffic) + " traffic" : "No traffic";
+    const std::string mode_name = roam ? "Free roam" : grid.empty() ? "Hot lap" : "Race";
+    session_line = car_name + " \xC2\xB7 " + (roam ? "Free roam, " + traffic : grid.empty() ? "Hot lap" : "Race, " + race) + " \xC2\xB7 " + sky;
     stations = {{"car", "Car", car_name, skin_name}, {"track", "Track", track_name, track_sub},
-                {"mode", "Mode", grid.empty() ? "Hot lap" : "Race", grid.empty() ? sky : race}};
+                {"mode", "Mode", mode_name, roam ? traffic + ", " + sky : grid.empty() ? sky : race}};
     // The places the track has (all of them until they are read).
     starts.clear();
     const Choice all[] = {{"hotlap", "Hot lap start", "A run-up to the line", ""}, {"pits", "Pit box", "An out lap first", ""}, {"grid", "Grid", "Standing, first place", ""}};
@@ -467,8 +519,19 @@ void LauncherView::State::describe() {
 
 void LauncherView::State::line_up() {
     mode = session.mode, fill = session.fill;
-    lead = mode == "race" ? "A full grid, a set number of laps." : "Alone on the track, against the clock.";
-    grid.clear(), places.clear(), steppers.clear();
+    lead = mode == "race" ? "A full grid, a set number of laps." : mode == "freeroam" ? "Open roads, no clock, with traffic." : "Alone on the track, against the clock.";
+    grid.clear(), places.clear(), steppers.clear(), traffic_cards.clear();
+    if (mode == "freeroam") {
+        traffic_fill = session.traffic_fill, traffic_density = session.traffic_density;
+        const bool known = ground_for == session.track + "/" + session.layout && !ground_coming.valid();
+        traffic_lanes = !known || ground.lanes, lanes_line = known ? ground.lanes_line : ""; // (until it is known: lanes)
+        steppers = {{"traffic", "Cars at once", session.traffic > 0 ? std::to_string(session.traffic) : "Off", session.traffic <= 0,
+                     session.traffic >= Session::kMostTraffic}};
+        for (const std::string& id : traffic_kinds())
+            if (const launcher::Car* c = library.car(id))
+                traffic_cards.push_back({c->id, c->name, joined(c->kind, c->bhp > 0 ? std::to_string(c->bhp) + " bhp" : "", " \xC2\xB7 "), c->picture, true});
+        return;
+    }
     if (mode != "race") return;
     const Session s = fitted();
     const int most = grid_places();
@@ -496,6 +559,10 @@ void LauncherView::State::line_up() {
 }
 
 void LauncherView::State::step(const std::string& what, int by) {
+    if (what == "traffic") {
+        session.traffic = std::clamp(session.traffic + by * Session::kTrafficStep, 0, Session::kMostTraffic);
+        return;
+    }
     const Session s = fitted();
     if (what == "laps") {
         const int n = s.laps + by; // by fives from 20 on
@@ -537,6 +604,21 @@ void LauncherView::State::list_grid_cars() {
     for (const launcher::Car& c : library.cars)
         if (matches(c.name + " " + c.brand + " " + c.group, grid_query))
             grid_cars.push_back({c.id, c.name, joined(c.kind, c.bhp > 0 ? std::to_string(c.bhp) + " bhp" : "", " \xC2\xB7 "), c.picture});
+    dirty();
+}
+
+std::vector<std::string> LauncherView::State::traffic_kinds() const {
+    if (session.traffic_fill == "chosen") return session.traffic_cars;
+    return traffic::default_cars([&](const std::string& id) { return library.car(id) != nullptr; });
+}
+
+void LauncherView::State::list_traffic_cars() {
+    traffic_list_for = traffic_query, traffic_list.clear();
+    for (const launcher::Car& c : library.cars)
+        if (matches(c.name + " " + c.brand + " " + c.group, traffic_query))
+            traffic_list.push_back({c.id, c.name, joined(c.kind, c.bhp > 0 ? std::to_string(c.bhp) + " bhp" : "", " \xC2\xB7 "), c.picture,
+                                    std::find(session.traffic_cars.begin(), session.traffic_cars.end(), c.id) != session.traffic_cars.end()});
+    std::stable_partition(traffic_list.begin(), traffic_list.end(), [](const TrafficCar& c) { return c.on; }); // the chosen first
     dirty();
 }
 
@@ -922,6 +1004,7 @@ bool LauncherView::update() {
     if (s.tracks_for != std::array<Rml::String, 2>{s.track_query, s.country}) s.list_tracks();
     if (s.hs_on && s.hs_items_for != std::array<Rml::String, 3>{s.hs_tab, s.hs_which, s.hs_query}) s.list_headset();
     if (s.choosing >= 0 && s.grid_cars_for != s.grid_query) s.list_grid_cars();
+    if (s.traffic_choosing && s.traffic_list_for != s.traffic_query) s.list_traffic_cars();
     if (s.screen == Screen::Folder && s.folder != s.folder_for) s.look_at_folder();
     if (s.time != s.session.time) s.session.time = s.time, s.describe();
     // As many cards to a row as fit at the least width they read at.

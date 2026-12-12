@@ -92,6 +92,18 @@ std::vector<OtherCar> opponents_in(const std::vector<launcher::GridCar>& grid, c
     return out;
 }
 
+// Free roam's traffic (none in another mode): so many cars, as the chosen cars or (none chosen) the drive's defaults;
+// `lanes` the lanes' file if not the layout's own.
+TrafficOptions traffic_of(const launcher::Session& s, const launcher::Library& library, const std::string& lanes = "") {
+    TrafficOptions t;
+    if (s.mode != "freeroam" || s.traffic <= 0) return t;
+    t.cars = s.traffic, t.lanes = lanes, t.density = s.traffic_density;
+    if (s.traffic_fill == "chosen")
+        for (const std::string& c : s.traffic_cars)
+            if (library.car(c)) t.kinds.push_back(library.car_folder(c));
+    return t;
+}
+
 // This program as a drive of `s`.
 class DriveProcess {
 public:
@@ -106,6 +118,14 @@ public:
         add("--layout", s.layout), add("--skin", s.skin), add("--weather", s.weather);
         add("--time", launcher::clock(s.time)), add("--place", launcher::start_place(s, grid));
         if (!grid.empty()) add("--race", std::to_string(s.laps));
+        if (s.mode == "freeroam") args.push_back("--free-roam");
+        if (const TrafficOptions t = traffic_of(s, library); t.cars > 0) {
+            add("--traffic", std::to_string(t.cars));
+            std::string kinds;
+            for (const std::string& k : t.kinds) kinds += (kinds.empty() ? "" : ",") + k;
+            add("--traffic-cars", kinds);
+            if (t.density != "normal") add("--traffic-density", t.density);
+        }
         for (const OtherCar& c : opponents_in(grid, library)) add("--opponent", opponent_arg(c));
         args.insert(args.end(), o.drive.begin(), o.drive.end());
         std::vector<const char*> argv;
@@ -461,6 +481,7 @@ int run_launcher(const LauncherOptions& o) {
             d.game = app_game_folder();
             d.weather = s.weather, d.hours = float(s.time) / 60, d.place = launcher::start_place(s, view->grid());
             d.race_laps = view->grid().empty() ? 0 : s.laps, d.opponents = opponents_in(view->grid(), library), d.strength = s.strength / 100.0;
+            d.free_roam = s.mode == "freeroam", d.traffic = traffic_of(s, library, value_of(args, "--traffic-lanes"));
             if (const auto l = openac::light::Look::preset(value_of(args, "--preset"))) d.look = *l;
             if (const std::string l = value_of(args, "--lighting"); !l.empty()) d.look.linear = l == "linear";
             if (const std::string c = value_of(args, "--csp-configs"); !c.empty()) d.look.csp_configs = c == "on";

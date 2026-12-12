@@ -631,8 +631,8 @@ std::optional<Layout> parse_layout(std::string_view text, const std::string& own
         p.settings = mv["settings"];
         for (const json::Value& k : mv["sessions"].as_array()) {
             const std::string kind = k.as_string();
-            if (kind != "hotlap" && kind != "practice" && kind != "race")
-                problems.push_back("layout: '" + name + "': no session kind '" + kind + "' (hotlap, practice, race)");
+            if (kind != "hotlap" && kind != "practice" && kind != "race" && kind != "freeroam")
+                problems.push_back("layout: '" + name + "': no session kind '" + kind + "' (hotlap, practice, race, freeroam)");
             p.sessions.push_back(kind);
         }
         l.modules.push_back(std::move(p));

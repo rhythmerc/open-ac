@@ -22,7 +22,7 @@ struct TrackMap; // track_map.h
 constexpr int kApiMajor = 1, kApiMinor = 1;
 
 struct SessionValues {
-    std::string kind = "hotlap"; // hotlap, practice, race
+    std::string kind = "hotlap"; // hotlap, practice, race, freeroam
     std::string track, layout, car;
     double time_left = -1; // s; negative: no limit
     bool operator==(const SessionValues&) const = default;
@@ -84,6 +84,10 @@ struct TrackValues {
     std::shared_ptr<const TrackMap> map; // what <hud-map> draws (not bound: the element reads it)
     std::vector<double> others;          // the other cars round the layout, 0..1 (not bound: <hud-map> draws them)
     int leader = -1;                     // which of them leads the race (-1: none, or the player)
+    // An area's map (TrackMap::area): where the car is and which way it heads (x and z, m; a unit), and the cars near
+    // it (traffic). Not bound: <hud-map> draws them.
+    std::array<float, 2> here{}, heading{0, 1};
+    std::vector<std::array<float, 2>> nearby;
     bool operator==(const TrackValues&) const = default;
 };
 

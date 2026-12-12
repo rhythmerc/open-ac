@@ -16,6 +16,16 @@ float distance(const std::array<float, 3>& a, const std::array<float, 3>& b) {
 
 } // namespace
 
+std::vector<std::string> default_cars(const std::function<bool(const std::string&)>& has) {
+    std::vector<std::string> out;
+    for (const char* k : {"ks_toyota_ae86", "ks_mazda_miata", "ks_toyota_gt86", "ks_nissan_370z", "ks_audi_a1s1", "abarth500",
+                          "ks_maserati_quattroporte", "ks_porsche_cayenne"})
+        if (out.size() < 4 && has(k)) out.push_back(k);
+    return out;
+}
+
+float density_spacing(const std::string& name) { return name == "light" ? 240.f : name == "heavy" ? 60.f : 120.f; }
+
 Traffic::Traffic(const TrafficLanes& lanes, Params params, uint32_t seed)
     : lanes_(lanes), params_(params), rng_(0x9E3779B97F4A7C15ull ^ (uint64_t(seed) * 0xD1B54A32D192ED03ull)) {
     for (size_t l = 0; l < lanes.lanes.size(); ++l) {

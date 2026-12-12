@@ -9,9 +9,19 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
+#include <string>
 #include <vector>
 
 namespace openac::traffic {
+
+// The cars traffic is drawn as when none are chosen: the first four of a few everyday cars (their folders' names) that
+// `has` says the install has.
+std::vector<std::string> default_cars(const std::function<bool(const std::string&)>& has);
+
+// How close together the traffic is, by name: "light", "normal" or "heavy" as Params::spacing (m of lane to a car); any
+// other name normal's.
+float density_spacing(const std::string& name);
 
 struct Params {
     // A car's own top speed: `top_speed` give or take half of `speed_spread` of it (spread evenly), m/s.

@@ -159,6 +159,7 @@ TEST(traffic_package) {
 // The traffic that drives (src/openac/traffic/traffic.h), on lanes made up here.
 
 #include "openac/traffic/traffic.h"
+#include "openac/hud/track_map.h"
 
 namespace {
 
@@ -331,6 +332,20 @@ TEST(traffic_keeps_behind_the_player) {
     f.solid = false;
     for (int i = 0; i < 10 * 36; ++i) t.step(1 / 36.0, &f);
     CHECK(!t.cars().empty() && t.cars()[0].position[0] > 320);
+}
+
+TEST(traffic_density_and_area_map) {
+    CHECK(traffic::density_spacing("light") == 240 && traffic::density_spacing("normal") == 120 && traffic::density_spacing("heavy") == 60);
+    CHECK(traffic::density_spacing("?") == 120);
+    CHECK(hud::make_area_map({}) == nullptr && hud::make_area_map({{{0, 0}}}) == nullptr);
+    std::vector<std::array<float, 2>> road;
+    for (int i = 0; i <= 100; ++i) road.push_back({float(i), 5}); // 100 m along x, a point a metre
+    const auto map = hud::make_area_map({road, {{0, 0}}}, 10, 300);
+    CHECK(map && map->area() && map->roads.size() == 1 && map->radius == 300);
+    CHECK(map->roads[0].size() == 11 && map->roads[0].back()[0] == 100); // every 10 m, the end kept
+    CHECK(map->boxes[0] == (std::array<float, 4>{0, 5, 100, 5}));
+    const std::vector<std::string> has = traffic::default_cars([](const std::string& k) { return k != "ks_toyota_ae86"; });
+    CHECK(has.size() == 4 && has[0] == "ks_mazda_miata" && has[3] == "ks_audi_a1s1");
 }
 
 TEST(traffic_bumped) {
