@@ -893,7 +893,7 @@ std::string LauncherView::State::status_line(steam::Service::Kind kind, const st
     if (state == "going") return "Downloading " + share + " \xC2\xB7 " + size_of(d->done) + " of " + size_of(d->bytes);
     if (state == "waiting") return "Waiting to download" + (bytes > 0 ? " \xC2\xB7 " + size_of(bytes) : "");
     if (state == "failed") return "Could not download: " + d->why;
-    return "Not on this headset yet" + (bytes > 0 ? " \xC2\xB7 " + size_of(bytes) : "") + " \xC2\xB7 press its card to download";
+    return "Not on this headset yet" + (bytes > 0 ? " \xC2\xB7 " + size_of(bytes) : "");
 }
 
 void LauncherView::State::download(steam::Service::Kind kind, const std::string& id) {
