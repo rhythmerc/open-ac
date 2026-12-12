@@ -686,7 +686,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     if (layout && opt.traffic.cars > 0) {
         std::string why;
         std::optional<TrafficLanes> lanes;
-        if (opt.traffic.lanes.empty()) lanes = read_traffic_lanes(layout->ai_dir(), &why);
+        if (opt.traffic.lanes.empty()) lanes = read_traffic_lanes(layout->traffic_dirs(), &why);
         else if (const auto bytes = gt3r::read_host_file(opt.traffic.lanes)) lanes = parse_traffic_package(*bytes, &why);
         else why = "cannot read " + opt.traffic.lanes;
         const std::filesystem::path cars_dir = (std::filesystem::path(opt.track) / ".." / ".." / "cars").lexically_normal();

@@ -24,6 +24,8 @@ struct TrackLayout {
     std::vector<Model> models;
     std::string data_dir() const; // <root>[/<layout>]/data: surfaces.ini, ...
     std::string ai_dir() const;   // <root>[/<layout>]/ai: fast_lane.ai, pit_lane.ai
+    // Where its traffic lanes may be (docs/TRAFFIC.md): its ai folder, then the track's (the same for a track of one).
+    std::vector<std::string> traffic_dirs() const;
 };
 
 // The layouts of the track at `root`: its subfolders holding a data folder, by name; empty for a track of one layout.

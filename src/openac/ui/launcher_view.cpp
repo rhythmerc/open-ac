@@ -127,7 +127,7 @@ Ground read_ground(const std::string& folder, const std::string& layout) {
     if (const std::string at = stream::find_track_pack(folder); !at.empty()) pack = stream::TrackPack::open(at);
     const auto l = ac::track_layout(folder, layout, pack != nullptr);
     if (!l) return g;
-    if (const auto lanes = read_traffic_lanes(l->ai_dir())) {
+    if (const auto lanes = read_traffic_lanes(l->traffic_dirs())) {
         double metres = 0;
         for (const TrafficLanes::Lane& lane : lanes->lanes)
             for (size_t i = 1; i < lane.points.size(); ++i) {

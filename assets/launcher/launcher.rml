@@ -155,7 +155,7 @@
 				<div class="choice"><button class="word" data-for="d : traffic_densities" data-class-on="d.id == traffic_density" data-event-click="pick_density(d.id)"><p class="keep">{{d.name}}</p><p class="show">{{d.name}}</p></button></div>
 			</div>
 		</div>
-		<p class="none" data-if="!traffic_lanes">This layout has no traffic lanes. A traffic server's fast_lane.aip in its ai folder adds them.</p>
+		<p class="none" data-if="!traffic_lanes">This layout has no traffic lanes. A traffic server's fast_lane.aip in the track's ai folder adds them, or in the layout's for this one alone.</p>
 		<div class="grid" data-if="traffic_lanes"><div class="slot" data-for="c : traffic_cards"><button class="place car" data-event-click="press_traffic">
 			<picture class="thumb" data-attr-src="c.picture"/><div class="grow"><p class="name">{{c.name}}</p><p class="small">{{c.note}}</p></div>
 		</button></div>

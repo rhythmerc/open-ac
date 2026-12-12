@@ -240,10 +240,13 @@ std::optional<TrafficLanes> parse_traffic_package(const gt3r::Bytes& aip, std::s
     return out;
 }
 
-std::optional<TrafficLanes> read_traffic_lanes(const std::string& ai_dir, std::string* error) {
-    const auto bytes = gt3r::read_host_file(ai_dir + "/fast_lane.aip");
-    if (!bytes) return fail(error, "no fast_lane.aip in " + ai_dir);
-    return parse_traffic_package(*bytes, error);
+std::optional<TrafficLanes> read_traffic_lanes(const std::vector<std::string>& ai_dirs, std::string* error) {
+    std::string looked;
+    for (const std::string& dir : ai_dirs) {
+        if (const auto bytes = gt3r::read_host_file(dir + "/fast_lane.aip")) return parse_traffic_package(*bytes, error);
+        looked += (looked.empty() ? "" : " or ") + dir;
+    }
+    return fail(error, "no fast_lane.aip in " + looked);
 }
 
 } // namespace openac

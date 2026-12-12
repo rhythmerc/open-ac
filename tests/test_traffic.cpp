@@ -10,6 +10,8 @@
 #include <cmath>
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -154,6 +156,24 @@ TEST(traffic_package) {
     CHECK(!parse_traffic_package(zip_of({{"config.yml", text(bad)}, {"fast_lane1.ai", lane_file(2)}}, false), &error));
     CHECK(error.find("ConnectEnd") != std::string::npos);
     CHECK(!parse_traffic_package(zip_of({{"config.yml", text(config)}}, false), &error) && error.find("no lane") != std::string::npos);
+}
+
+// The layout's package first, then the track's (one for all its layouts).
+TEST(traffic_package_found) {
+    const std::filesystem::path track = gt3r::test::temp_dir("traffic-found") / "track";
+    const auto put = [](const std::filesystem::path& file, const Bytes& b) {
+        std::filesystem::create_directories(file.parent_path());
+        std::ofstream(file, std::ios::binary).write(reinterpret_cast<const char*>(b.data()), std::streamsize(b.size()));
+    };
+    const std::vector<std::string> dirs{(track / "gp" / "ai").string(), (track / "ai").string()};
+    std::string error;
+    CHECK(!read_traffic_lanes(dirs, &error) && error.find("no fast_lane.aip") != std::string::npos);
+    put(track / "ai" / "fast_lane.aip", zip_of({{"fast_lane1.ai", lane_file(2)}}, false));
+    const auto whole = read_traffic_lanes(dirs);
+    CHECK(whole && whole->lanes.size() == 1);
+    put(track / "gp" / "ai" / "fast_lane.aip", zip_of({{"fast_lane1.ai", lane_file(2)}, {"fast_lane2.ai", lane_file(3)}}, false));
+    const auto own = read_traffic_lanes(dirs);
+    CHECK(own && own->lanes.size() == 2);
 }
 
 // The traffic that drives (src/openac/traffic/traffic.h), on lanes made up here.

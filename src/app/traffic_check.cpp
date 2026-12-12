@@ -87,7 +87,7 @@ int traffic_check(const TrafficCheckOptions& opt) {
         return 1;
     }
     std::string error;
-    const auto lanes = opt.lanes.empty() ? read_traffic_lanes(layout->ai_dir(), &error) : [&]() -> std::optional<TrafficLanes> {
+    const auto lanes = opt.lanes.empty() ? read_traffic_lanes(layout->traffic_dirs(), &error) : [&]() -> std::optional<TrafficLanes> {
         const auto bytes = gt3r::read_host_file(opt.lanes);
         if (!bytes) return error = "cannot read " + opt.lanes, std::nullopt;
         return parse_traffic_package(*bytes, &error);

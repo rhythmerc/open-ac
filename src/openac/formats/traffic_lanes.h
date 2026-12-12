@@ -54,7 +54,8 @@ std::optional<TrafficLanes::Lane> parse_traffic_lane(const gt3r::Bytes& bytes, c
 // file, a lane that won't read, a junction naming a lane or point that isn't there.
 std::optional<TrafficLanes> parse_traffic_package(const gt3r::Bytes& aip, std::string* error = nullptr);
 
-// The layout's ai folder's fast_lane.aip; none without one.
-std::optional<TrafficLanes> read_traffic_lanes(const std::string& ai_dir, std::string* error = nullptr);
+// The first of these folders' fast_lane.aip: the layout's ai folder, then the track's (one package for every layout of
+// it); none without one.
+std::optional<TrafficLanes> read_traffic_lanes(const std::vector<std::string>& ai_dirs, std::string* error = nullptr);
 
 } // namespace openac

@@ -47,6 +47,11 @@ std::vector<TrackLayout::Model> read_models_ini(const std::string& root, const s
 std::string TrackLayout::data_dir() const { return layout.empty() ? root + "/data" : root + "/" + layout + "/data"; }
 std::string TrackLayout::ai_dir() const { return layout.empty() ? root + "/ai" : root + "/" + layout + "/ai"; }
 
+std::vector<std::string> TrackLayout::traffic_dirs() const {
+    if (layout.empty()) return {ai_dir()};
+    return {ai_dir(), root + "/ai"};
+}
+
 std::vector<std::string> track_layouts(const std::string& root) {
     std::vector<std::string> out;
     for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(root))

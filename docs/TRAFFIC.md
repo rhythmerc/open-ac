@@ -7,7 +7,8 @@ runs it on the device itself, from the same lanes a server would use.
 ## Where the lanes come from
 
 A track's community records them and shares a package, `fast_lane.aip`; a track doesn't come with one. The player puts
-it in the layout's `ai` folder, as a server's owner would (docs/formats/traffic.md: what is in it). Like the track itself
+it in the track's `ai` folder (`<track>/ai/fast_lane.aip`), for every layout of it, or in a layout's (`<track>/<layout>/ai`),
+as a server's owner would, for that layout alone; the layout's is read first (docs/formats/traffic.md: what is in it). Like the track itself
 it is the player's, never open-ac's to ship.
 
 For SRP: the package from the AssettoServer community (plot3sale's, compiled by Lay Jeno, "made for the OEM+ Cruising
