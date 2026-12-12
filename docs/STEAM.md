@@ -110,8 +110,11 @@ The headset's launcher (docs/LAUNCHER.md) runs `steam::Service` (src/openac/stea
   sensor is, then the open-ac folder. "Not on Steam? Use files from your PC" goes to the folder alone, as before.
 - **Signed in**: the catalog's cars and tracks the library lacks are in the lists, dimmed, with their size. Pointed at,
   a card shows a download mark over its picture; pressing it chooses it and queues its download. Waiting, going (a bar
-  over the picture) and failed show on the card, the stage and the station. Drive downloads what the session lacks, then
-  waits for it. A race's other cars are the ones downloaded.
+  over the picture) and failed show on the card, the stage and the station. Drive is grayed until the chosen car and
+  track, and the game's files, are here. A race's other cars are the ones downloaded.
+- **Nothing chosen**: a car and a track are chosen for the player only from what is downloaded. With none yet, the
+  stage says "Choose a car" with how many the account owns and how many are on the headset, and the stations "Choose
+  one".
 - **The game's files** come from Steam by themselves once signed in, when no PC sent them; the folder screen shows them
   arriving.
 - **The header**: "N downloading" with its bar opens the downloads (each with Cancel, the speed and time left); Settings

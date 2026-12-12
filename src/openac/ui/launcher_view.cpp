@@ -202,11 +202,12 @@ struct LauncherView::State {
     launcher::Library installed, catalog;
     std::uint64_t free_bytes = 0;
     Rml::String st_account = "signed-out", st_name, st_dlc_line, st_problem, st_code;
-    Rml::String dl_label, dl_share = "0%", dl_line, car_status, track_status, drive_mode = "drive", drive_label;
+    Rml::String dl_label, dl_share = "0%", dl_line, car_status, track_status, drive_mode = "drive";
     Rml::String set_storage_line, set_storage_share = "0%", base_line, base_share = "0%";
     bool base_going = false;
     std::vector<DlRow> dl_rows;
     std::vector<Rml::String> folder_parts;
+    Rml::String cars_owned, cars_here, tracks_owned, tracks_here; // (the stage with nothing chosen)
     bool signed_in() const { return steam_on && steam.account == steam::Service::Account::SignedIn; }
     // The queue's entry for a car or a track; null when it is not queued.
     const steam::Service::Download* queued(steam::Service::Kind kind, const std::string& id) const {
@@ -355,7 +356,8 @@ bool LauncherView::State::bind() {
         {"choosing_title", &choosing_title}, {"chosen_id", &chosen_id}, {"st_account", &st_account}, {"st_name", &st_name},
         {"st_dlc_line", &st_dlc_line}, {"st_problem", &st_problem}, {"st_code", &st_code}, {"dl_label", &dl_label},
         {"dl_share", &dl_share}, {"dl_line", &dl_line}, {"car_status", &car_status}, {"track_status", &track_status},
-        {"drive_mode", &drive_mode}, {"drive_label", &drive_label}, {"set_storage_line", &set_storage_line},
+        {"drive_mode", &drive_mode}, {"cars_owned", &cars_owned}, {"cars_here", &cars_here},
+        {"tracks_owned", &tracks_owned}, {"tracks_here", &tracks_here}, {"set_storage_line", &set_storage_line},
         {"set_storage_share", &set_storage_share}, {"base_line", &base_line}, {"base_share", &base_share}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("dl_rows", &dl_rows) && c.Bind("folder_parts", &folder_parts);
@@ -466,10 +468,7 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
     }
     if (name == "drive") {
         if (drive_mode == "finish") set_screen(Screen::GameFiles); // "Finish on your PC"
-        else if (drive_mode == "get") { // the chosen car and track downloaded first
-            if (const launcher::Car* c = library.car(session.car); c && !c->here) download(Kind::Car, c->id);
-            if (const launcher::Track* t = track(); t && !t->here) download(Kind::Track, t->id);
-        } else if (drive_mode == "drive" && !library.empty() && actions.drive) actions.drive();
+        else if (drive_mode == "drive" && !library.empty() && actions.drive) actions.drive();
         return;
     }
     if (name == "go") {
@@ -554,27 +553,12 @@ void LauncherView::State::describe() {
         const auto [state, share] = state_of(kind, id, here);
         return state == "going" ? "Downloading " + share : state == "waiting" ? "Waiting" : state == "failed" ? "Could not download" : "Not downloaded";
     };
-    stations = {{"car", "Car", car_name, the_car ? station_sub(Kind::Car, the_car->id, car_here, skin_name) : skin_name},
-                {"track", "Track", track_name, the_track ? station_sub(Kind::Track, the_track->id, track_here, track_sub) : track_sub},
+    stations = {{"car", "Car", the_car ? car_name : "Choose one", the_car ? station_sub(Kind::Car, the_car->id, car_here, skin_name) : ""},
+                {"track", "Track", the_track ? track_name : "Choose one", the_track ? station_sub(Kind::Track, the_track->id, track_here, track_sub) : ""},
                 {"mode", "Mode", grid.empty() ? "Hot lap" : "Race", grid.empty() ? sky : race}};
-    // Drive: the game's files first (from a PC, or from Steam on their way), then the car and the track.
-    drive_label.clear();
-    if (!base_files) {
-        const steam::Service::Download* base = queued(Kind::BaseFiles, "");
-        drive_mode = signed_in() ? "wait" : "finish";
-        if (signed_in()) drive_label = base && base->bytes > 0 ? "Game files " + percent(double(base->done) / double(base->bytes)) : "Game files";
-    } else if (!car_here || !track_here) {
-        const steam::Service::Download* c = car_here ? nullptr : queued(Kind::Car, the_car->id);
-        const steam::Service::Download* t = track_here ? nullptr : queued(Kind::Track, the_track->id);
-        const bool failed = (c && c->state == steam::Service::Download::State::Failed) || (t && t->state == steam::Service::Download::State::Failed);
-        if (failed || (!car_here && !c) || (!track_here && !t)) drive_mode = "get", drive_label = failed ? "Try again" : "Download";
-        else {
-            const std::uint64_t bytes = (c ? c->bytes : 0) + (t ? t->bytes : 0), done = (c ? c->done : 0) + (t ? t->done : 0);
-            drive_mode = "wait", drive_label = bytes > 0 && done > 0 ? percent(double(done) / double(bytes)) : "Waiting";
-        }
-    } else {
-        drive_mode = "drive";
-    }
+    // Drive: grayed until the game's files (from Steam once signed in; else Finish on your PC) and the chosen car and
+    // track are here. Pressing a card downloads it; the card and the station say how far it is.
+    drive_mode = !base_files ? (signed_in() ? "wait" : "finish") : !the_car || !the_track || !car_here || !track_here ? "wait" : "drive";
     // The places the track has (all of them until they are read).
     starts.clear();
     const Choice all[] = {{"hotlap", "Hot lap start", "A run-up to the line", ""}, {"pits", "Pit box", "An out lap first", ""}, {"grid", "Grid", "Standing, first place", ""}};
@@ -919,7 +903,16 @@ void LauncherView::State::take_library(bool fresh) {
     catalog_for = (signed_in() && steam.catalog ? catalog.content : "") + "/" + std::to_string(installed.cars.size()) + "/" +
                   std::to_string(installed.tracks.size()) + "/" + std::to_string(catalog.cars.size()) + "/" + std::to_string(catalog.tracks.size());
     if (!library.car(session.car)) skins.clear();
+    // A car and a track not chosen yet are chosen from what is downloaded, never from Steam's catalog: with none, none
+    // (the stage asks for one).
+    const bool car_kept = library.car(session.car) != nullptr, track_kept = library.track(session.track) != nullptr;
+    launcher::Session own = session;
+    launcher::settle(own, installed);
     launcher::settle(session, library);
+    if (!car_kept) session.car = own.car, session.skin = own.skin;
+    if (!track_kept) session.track = own.track, session.layout = own.layout;
+    cars_owned = std::to_string(library.cars.size()), tracks_owned = std::to_string(library.tracks.size());
+    cars_here = std::to_string(installed.cars.size()), tracks_here = std::to_string(installed.tracks.size());
     weathers.clear(), kinds.clear(), brands.clear(), countries.clear();
     for (const launcher::Weather& w : library.weathers) weathers.push_back({w.id, w.name, "", ""});
     std::set<std::string> all_kinds, all_brands, all_countries;

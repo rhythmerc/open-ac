@@ -35,7 +35,16 @@
 </header>
 
 <main id="car" data-if="screen == 'car'">
-	<section class="stage">
+	<section class="stage" data-if="car_id == ''">
+		<h1>Choose a car</h1>
+		<div class="figures">
+			<div class="hero">{{cars_owned}}</div>
+			<div class="unit"><div class="unit-name">CARS</div><div class="quiet">on your Steam account, {{cars_here}} on this headset</div></div>
+		</div>
+		<div class="booth unchosen"><div class="get"><div class="get-stem"/><div class="get-head"/><div class="get-tray"/></div></div>
+		<p class="status">Press a car to download it to this headset.</p>
+	</section>
+	<section class="stage" data-if="car_id != ''">
 		<h1 data-class-long="car_letters &gt; 22" data-class-longer="car_letters &gt; 34">{{car_name}}</h1>
 		<div class="figures">
 			<div class="hero" data-if="car_bhp != ''">{{car_bhp}}</div>
@@ -70,7 +79,16 @@
 </main>
 
 <main id="track" data-if="screen == 'track'">
-	<section class="stage">
+	<section class="stage" data-if="track_id == ''">
+		<h1>Choose a track</h1>
+		<div class="figures">
+			<div class="hero">{{tracks_owned}}</div>
+			<div class="unit"><div class="unit-name">TRACKS</div><div class="quiet">on your Steam account, {{tracks_here}} on this headset</div></div>
+		</div>
+		<div class="view unchosen"><div class="get"><div class="get-stem"/><div class="get-head"/><div class="get-tray"/></div></div>
+		<p class="status">Press a track to download it to this headset.</p>
+	</section>
+	<section class="stage" data-if="track_id != ''">
 		<h1 data-class-long="track_letters &gt; 22" data-class-longer="track_letters &gt; 34">{{track_name}}</h1>
 		<div class="figures">
 			<div class="hero" data-if="track_km != ''">{{track_km}}</div>
@@ -371,8 +389,7 @@
 	<nav><button class="station" data-for="s : stations" data-class-on="s.id == screen" data-event-click="go(s.id)"><p class="small">{{s.label}}</p><p class="value">{{s.value}}</p><p class="small">{{s.sub}}</p></button></nav>
 	<button class="drive" data-if="drive_mode == 'drive'" data-event-click="drive"><p>Drive</p></button>
 	<button class="drive finish" data-if="drive_mode == 'finish'" data-event-click="drive"><div class="caution-mark"/><p>Finish on your PC</p></button>
-	<button class="drive worded" data-if="drive_mode == 'get'" data-event-click="drive"><p>{{drive_label}}</p></button>
-	<button class="drive worded off" data-if="drive_mode == 'wait'"><p>{{drive_label}}</p></button>
+	<button class="drive off" data-if="drive_mode == 'wait'"><p>Drive</p></button>
 </footer>
 
 <div class="sheet" data-if="dl_open">

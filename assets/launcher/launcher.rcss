@@ -35,7 +35,7 @@ main { display: flex; flex: 1 1 0; min-height: 0; gap: 40dp; padding: 12dp 40dp 
 
 /* The figure, its unit and the line beside it. */
 .figures { display: flex; align-items: flex-end; gap: 14dp; }
-.hero { font-family: "Archivo HUD"; font-weight: 300; font-size: 96dp; line-height: 0.8; letter-spacing: -4.8dp; padding-right: 4dp; }
+.hero { flex: 0 0 auto; font-family: "Archivo HUD"; font-weight: 300; font-size: 96dp; line-height: 0.8; letter-spacing: -4.8dp; padding-right: 4dp; }
 .unit-name { font-family: "Archivo HUD"; font-weight: 800; font-size: 22dp; line-height: 1.1; }
 
 picture { box-sizing: border-box; }
@@ -300,7 +300,11 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .get-tray { position: absolute; left: 4dp; top: 36dp; width: 36dp; height: 8dp; border-width: 0 6dp 6dp 6dp; border-color: #ffffff; border-radius: 0 0 6dp 6dp; }
 .bar { position: absolute; left: 12dp; right: 12dp; bottom: 10dp; height: 6dp; border-radius: 3dp; background-color: #0a0f18cc; }
 .bar-fill { height: 6dp; border-radius: 3dp; background-color: var(--oa-accent); }
-.drive.worded { font-size: 22dp; }
+/* Nothing chosen yet (Steam's first start): the picture's place, empty, with the download mark. */
+.figures .unit { flex: 1 1 0; min-width: 0; }
+.unchosen { position: relative; box-sizing: border-box; height: 230dp; border: 1.5dp var(--oa-hairline); border-radius: 20dp; background-color: transparent; }
+.unchosen .get { display: block; opacity: 0.5; }
+.view.unchosen { height: 272dp; }
 .status { font-size: 15dp; line-height: 1.4; color: var(--oa-text-body); }
 
 .signed { display: flex; align-items: center; gap: 10dp; font-size: 16dp; color: var(--oa-text-body); }
@@ -351,6 +355,7 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 
 @media (theme: headset) {
 	header.panel-head { padding: 14dp 28dp 0; }
+	.unchosen, .view.unchosen { height: 180dp; }
 	.qr { width: 330dp; height: 330dp; }
 	#sign-in { gap: 36dp; }
 	#sign-in .big { font-size: 46dp; }
