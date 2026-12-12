@@ -42,7 +42,7 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   catalog's cars and tracks join the lists, downloaded when pressed ([STEAM.md](STEAM.md) "In the launcher").
 - **Settings** (the Quest's, in its header beside the downloads): the Steam account, the open-ac folder, the room used,
   CSP's configs and the track extras ([CSP_CONFIGS.md](CSP_CONFIGS.md) "In the launcher").
-- **Drive's hint**: over Drive whenever it waits, why (a download, Steam's or CSP's); the optional ones skippable.
+- **Drive's hint**: over Drive while it is highlighted and waits, why (a download, Steam's or CSP's); the optional ones skippable.
 - **Reading your cars and tracks**: while the library is read, on a thread of its own (on the Quest each folder listed
   is a call to Android's documents provider, 40 to 120 ms; the cars and tracks are read eight at a time).
 

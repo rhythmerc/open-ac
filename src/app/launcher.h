@@ -4,6 +4,7 @@
 // shows how it starts, hides while it runs and comes back when it ends. On the Quest the drive is the app's immersive
 // activity (android_app.h), described by args.txt.
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,7 @@ struct LauncherOptions {
     // written; its window is never shown.
     std::string shot, screen = "car";
     std::vector<std::pair<int, int>> clicks; // clicked there first, in turn
+    std::optional<std::pair<int, int>> hover; // the pointer there last (what it highlights)
     int width = 1280, height = 800; // the picture's size
     bool headset = false;           // as the Quest's panel has it
     bool no_base_files = false;     // as a headset without Assetto Corsa's base files has it

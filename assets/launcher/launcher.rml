@@ -464,8 +464,9 @@
 <footer data-if="screen == 'car' || screen == 'track' || screen == 'mode'">
 	<nav><button class="station" data-for="s : stations" data-class-on="s.id == screen" data-event-click="go(s.id)"><p class="small">{{s.label}}</p><p class="value">{{s.value}}</p><p class="small">{{s.sub}}</p></button></nav>
 	<div class="drive-at">
-		<!-- Why Drive waits (or what it goes without): pressed, the downloads. -->
-		<div class="hint" data-if="hint_on" data-class-caution="hint_caution">
+		<!-- Why Drive waits (or what it goes without), while Drive is highlighted; pressed, the downloads. Its padding
+		     below keeps the highlight on the way up to it. -->
+		<div class="hint" data-if="hint_on"><div class="hint-box" data-class-caution="hint_caution">
 			<button class="hint-body" data-event-click="hint_open">
 				<p class="hint-head">{{hint_head}}</p>
 				<div class="hint-bar-line" data-if="hint_bar"><div class="hint-bar"><div class="dl-chip-fill" data-style-width="hint_share"/></div><p class="small">{{hint_amount}}</p></div>
@@ -473,7 +474,7 @@
 			</button>
 			<button class="hint-link" data-if="hint_skip" data-event-click="hint_skip">Drive without them</button>
 			<button class="hint-link" data-if="hint_retry" data-event-click="hint_retry">Try again</button>
-		</div>
+		</div></div>
 		<button class="drive" data-if="drive_mode == 'drive'" data-event-click="drive"><p>Drive</p></button>
 		<button class="drive finish" data-if="drive_mode == 'finish'" data-event-click="drive"><div class="caution-mark"/><p>Finish on your PC</p></button>
 		<button class="drive off" data-if="drive_mode == 'wait'" data-event-click="hint_open"><p>Drive</p></button>

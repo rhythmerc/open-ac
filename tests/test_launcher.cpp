@@ -290,6 +290,12 @@ struct Used {
         }
         settle();
     }
+    void move(float x, float y) { // the pointer there, no button
+        SDL_Event e{};
+        e.type = SDL_EVENT_MOUSE_MOTION, e.motion.x = x, e.motion.y = y;
+        view->event(e, 1);
+        settle();
+    }
     void finger(Uint32 type, float x, float y, int ms = 0) {
         SDL_Event e{};
         e.tfinger.timestamp = Uint64(ms) * 1'000'000;
@@ -361,8 +367,11 @@ TEST(launcher_waits_for_csp_configs) {
     u.view->set_configs(c), u.settle();
     CHECK(!u.view->can_drive());
     CHECK(u.tracks_asked == std::vector<std::string>{track});
-    // Drive without them.
-    u.click(1028, 638);
+    // The hint shows only while Drive is highlighted: unhighlighted, its link is not there to press.
+    u.move(600, 300), u.click(1028, 638);
+    CHECK(!u.view->can_drive());
+    // Highlighted, up onto the hint (its padding keeps the highlight on the way), Drive without them.
+    u.move(1135, 725), u.move(1028, 660), u.move(1028, 638), u.click(1028, 638);
     CHECK(u.view->can_drive());
     // Arrived; then the track's extras coming: it waits again until they are there.
     c.queue.clear(), c.commit = "c1", c.set = configs::Service::Set::Current;

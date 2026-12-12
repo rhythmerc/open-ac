@@ -447,8 +447,15 @@ int write_shot(const LauncherOptions& o) {
         }
         view->show(screen_of(o.screen)), view->set_progress("Reading the track and the car", 0.6f);
         size_t clicked = 0;
-        for (int still = 0; still < 3 || clicked < o.clicks.size();) { // until everything asked for is in
+        bool hovered = !o.hover;
+        for (int still = 0; still < 3 || clicked < o.clicks.size() || !hovered;) { // until everything asked for is in
             view->update();
+            if (clicked == o.clicks.size() && !hovered && still >= 3) {
+                SDL_Event e{};
+                e.type = SDL_EVENT_MOUSE_MOTION, e.motion.x = float(o.hover->first), e.motion.y = float(o.hover->second);
+                view->event(e, float(kOver));
+                hovered = true, still = 0;
+            }
             if (clicked < o.clicks.size() && still >= 3) {
                 for (const Uint32 type : {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
                     SDL_Event e{};

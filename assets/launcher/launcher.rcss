@@ -390,12 +390,14 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .dl-from { font-size: 12dp; font-weight: 700; letter-spacing: 0.6dp; color: var(--oa-text-2); }
 /* Drive's hint: over it, why it waits. */
 .drive-at { position: relative; display: flex; flex: 0 0 auto; }
-.hint { position: absolute; right: 0; bottom: 100%; width: 300dp; margin-bottom: 14dp; display: flex; flex-direction: column; gap: 6dp;
-	box-sizing: border-box; padding: 14dp 18dp; border: 1.5dp var(--oa-accent); border-radius: 18dp; background-color: var(--oa-track); }
-.hint.caution { border-color: var(--oa-caution); }
+.hint { display: none; position: absolute; right: 0; bottom: 100%; width: 300dp; padding-bottom: 14dp; }
+.drive-at:hover .hint { display: block; }
+.hint-box { display: flex; flex-direction: column; gap: 6dp; box-sizing: border-box; padding: 14dp 18dp; border: 1.5dp var(--oa-accent);
+	border-radius: 18dp; background-color: var(--oa-track); }
+.hint-box.caution { border-color: var(--oa-caution); }
 .hint-body { display: flex; flex-direction: column; gap: 6dp; }
 .hint-head { font-weight: 700; font-size: 17dp; }
-.hint.caution .hint-head { color: var(--oa-caution); }
+.hint-box.caution .hint-head { color: var(--oa-caution); }
 .hint-bar-line { display: flex; align-items: center; gap: 10dp; }
 .hint-bar { flex: 1 1 0; height: 4dp; border-radius: 2dp; background-color: var(--oa-ground); }
 .hint-link { align-self: flex-start; font-size: 15dp; font-weight: 600; color: var(--oa-accent); }

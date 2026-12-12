@@ -5,7 +5,7 @@
 //                                                        (open-ac --xr: they drive in a headset). Also --launcher
 //   open-ac --launcher --shot <out.png> [--screen car | track | mode | folder | starting | reading | empty | game-files
 //            | headset | sign-in | settings] [--size 1280x800] [--panel] [--no-base-files] [--headset <state>]
-//            [--steam-state <state>] [--click x,y]...
+//            [--steam-state <state>] [--click x,y]... [--hover x,y]
 //                                                        a picture of it, its window not shown (--panel: as on the Quest;
 //                                                        --no-base-files: the headset's without Assetto Corsa's base files;
 //                                                        --headset: a made-up headset on the cable; --steam-state: the
@@ -570,7 +570,10 @@ int main(int argc, char** argv) {
         else if (a == "--headset" && i + 1 < argc) launcher.headset_state = argv[++i];
         else if (a == "--steam-state" && i + 1 < argc) launcher.steam_state = argv[++i];
         else if (a == "--csp-state" && i + 1 < argc) launcher.csp_state = argv[++i];
-        else if (a == "--click" && i + 1 < argc) {
+        else if (a == "--hover" && i + 1 < argc) {
+            auto& h = launcher.hover.emplace(-1, -1);
+            std::sscanf(argv[++i], "%d,%d", &h.first, &h.second);
+        } else if (a == "--click" && i + 1 < argc) {
             auto& [x, y] = launcher.clicks.emplace_back(-1, -1);
             std::sscanf(argv[++i], "%d,%d", &x, &y);
         } else if (a == "--launched") openac::app::set_launched(true);
