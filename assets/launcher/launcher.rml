@@ -67,7 +67,7 @@
 		</div>
 	</section>
 	<section class="shelf">
-		<div class="filters" data-class-two-rows="steam_on &amp;&amp; catalog_on">
+		<div class="filters" data-class-crowded="steam_on &amp;&amp; catalog_on">
 			<input class="search" type="text" data-value="car_query" data-attr-placeholder="car_hint"/>
 			<div class="choice kinds" data-if="kinds.size > 1"><button class="word" data-for="k : kinds" data-class-on="k.id == kind" data-event-click="pick_kind(k.id)"><p class="keep">{{k.name}}</p><p class="show">{{k.name}}</p></button></div>
 			<select data-if="brands.size > 2" data-value="brand"><option data-for="b : brands" data-attr-value="b.id">{{b.name}}</option></select>

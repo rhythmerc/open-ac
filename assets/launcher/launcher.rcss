@@ -305,10 +305,15 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .unchosen { position: relative; box-sizing: border-box; height: 230dp; border: 1.5dp var(--oa-hairline); border-radius: 20dp; background-color: transparent; }
 .unchosen .get { display: block; opacity: 0.5; }
 .view.unchosen { height: 272dp; }
-/* With Steam's filter too, the search has a row of its own. */
-.filters.two-rows { flex-wrap: wrap; row-gap: 10dp; }
-.filters.two-rows .search { flex: 1 1 100%; }
-.filters.two-rows .kinds { margin-right: auto; }
+/* With Steam's filter too, all on one row: the search takes what is left. */
+.filters.crowded .search { flex: 1 1 0; min-width: 84dp; padding: 0 14dp; }
+.filters.crowded .kinds { margin: 0 -2dp 0 -2dp; }
+.filters.crowded .word { font-size: 16dp; padding: 0 7dp; }
+.filters.crowded .word .show { left: 7dp; }
+.filters.crowded { gap: 6dp; }
+.filters.crowded .tick-box { gap: 8dp; padding: 0 0 0 4dp; }
+.filters.crowded select { width: 124dp; }
+.filters.crowded selectvalue { padding-left: 14dp; margin-right: 28dp; }
 /* Downloaded only (with Steam's catalog): a box ticked when on. */
 .tick-box { display: flex; flex: 0 0 auto; align-items: center; gap: 10dp; height: 44dp; padding: 0 6dp; font-size: 15dp; font-weight: 500; white-space: nowrap; }
 .tick-box .box { position: relative; flex: 0 0 auto; box-sizing: border-box; width: 22dp; height: 22dp; border: 1.5dp var(--oa-text-2); border-radius: 6dp; }

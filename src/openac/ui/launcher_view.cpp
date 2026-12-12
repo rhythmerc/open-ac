@@ -948,7 +948,7 @@ void LauncherView::State::take_library(bool fresh) {
     if (fresh || !all_brands.count(brand)) brand = "all";
     if (fresh || !all_countries.count(country)) country = "all";
     if (fresh) kind = "all", car_query.clear(), track_query.clear();
-    car_hint = "Search " + count_of(int(library.cars.size()), "car", "cars");
+    car_hint = catalog_on ? "Search" : "Search " + count_of(int(library.cars.size()), "car", "cars"); // (with Steam: a crowded row)
     track_hint = "Search " + count_of(int(library.tracks.size()), "track", "tracks");
     skins.clear();
     if (!session.car.empty()) pick_car(session.car);
