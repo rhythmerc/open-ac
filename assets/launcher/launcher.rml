@@ -190,7 +190,7 @@
 		<h1 class="big">Sign in with Steam</h1>
 		<p class="lead">open-ac downloads the Assetto Corsa cars and tracks you own, straight to this headset. It never sees your password.</p>
 		<div class="si-step"><p class="step-n">1</p><p>On your phone, open the <span class="strong">Steam app</span>, then the scanner in <span class="strong">Steam Guard</span>.</p></div>
-		<div class="si-step"><p class="step-n">2</p><p><span class="strong">Take the headset off</span> and cover the sensor between the lenses with a finger to keep the screen awake.</p></div>
+		<div class="si-step"><p class="step-n">2</p><p><span class="strong">Take the headset off</span> and <span class="strong">cover the sensor</span> between the lenses with a finger to keep the screen awake.</p></div>
 		<div class="si-step"><p class="step-n">3</p><p>With your phone camera, capture the QR code <span class="strong">through the lens</span>.</p></div>
 		<div class="si-step"><p class="step-n">4</p><p><span class="strong">Approve</span> the sign-in on the phone.</p></div>
 		<div class="si-note">
