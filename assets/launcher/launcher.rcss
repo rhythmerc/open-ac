@@ -35,7 +35,7 @@ main { display: flex; flex: 1 1 0; min-height: 0; gap: 40dp; padding: 12dp 40dp 
 
 /* The figure, its unit and the line beside it. */
 .figures { display: flex; align-items: flex-end; gap: 14dp; }
-.hero { flex: 0 0 auto; font-family: "Archivo HUD"; font-weight: 300; font-size: 96dp; line-height: 0.8; letter-spacing: -4.8dp; padding-right: 4dp; }
+.hero { flex: 0 0 auto; font-family: "Archivo HUD"; font-weight: 300; font-size: 84dp; line-height: 0.8; letter-spacing: -4.2dp; padding-right: 4dp; }
 .unit-name { font-family: "Archivo HUD"; font-weight: 800; font-size: 22dp; line-height: 1.1; }
 
 picture { box-sizing: border-box; }
@@ -49,7 +49,7 @@ picture { box-sizing: border-box; }
 .swatch.on { border: 2.5dp var(--oa-accent); padding: 0; }
 .swatch picture { width: 100%; height: 100%; border-radius: 11dp; }
 
-.view { position: relative; flex: 0 0 auto; height: 272dp; }
+.view { position: relative; flex: 0 0 auto; height: 210dp; }
 /* A track's layouts take what is left below its picture, scrolled when there are more. */
 .layouts { flex: 1 1 0; min-height: 0; }
 .layouts .choice { flex: 1 1 0; min-height: 0; overflow: hidden auto; align-content: flex-start; }
@@ -426,8 +426,8 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 	main { gap: 28dp; padding: 24dp 28dp 16dp; }
 	.stage { flex: 39 1 0; gap: 14dp; }
 	.shelf { flex: 61 1 0; }
-	.hero { font-size: 84dp; letter-spacing: -4.2dp; }
-	.view { height: 180dp; }
+	.hero { font-size: 72dp; letter-spacing: -3.6dp; }
+	.view { height: 152dp; }
 	#mode .stage { gap: 18dp; }
 	.clock { width: 180dp; font-size: 60dp; letter-spacing: -2.4dp; }
 	.panel { padding: 20dp; }
