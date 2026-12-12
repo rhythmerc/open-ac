@@ -9,15 +9,22 @@
 // there, or no light: 0. Added up not at the texel's middle but at `jitter` from it (a fraction of a texel each way, a
 // new one each frame), on the plane its depth and its neighbours' make: light_low_steady.frag adds the frames up, so
 // that each texel holds the light over all of it, not at whichever point of it the head's least motion puts there.
+// With TOP (ForwardRenderer::set_lights_low_top), each texel also leaves its brightest light out for the eyes to add up
+// themselves (o_key); without, the depth alone (o_depth).
 
 layout(location = 0) flat in int v_layer;
 layout(location = 1) in vec2 v_ndc;
 
 layout(set = 2, binding = 0) uniform highp sampler2DArray u_motion; // w: reversed depth (0: nothing), negative for a
                                                                     // moving item, 1024 times it for a mirror
-layout(set = 2, binding = 1) uniform highp usampler2DArray u_last_key; // the last frame's o_key (before light_low_steady.frag)
+#ifdef TOP
+layout(set = 2, binding = 1) uniform highp usampler2DArray u_last_key; // the last frame's o_key (before light_low_steady_top.frag)
 layout(std430, set = 2, binding = 2) readonly buffer LightData { uvec4 light_data[]; };
 layout(std430, set = 2, binding = 3) readonly buffer LightTiles { uint light_tiles[]; };
+#else
+layout(std430, set = 2, binding = 1) readonly buffer LightData { uvec4 light_data[]; };
+layout(std430, set = 2, binding = 2) readonly buffer LightTiles { uint light_tiles[]; };
+#endif
 
 layout(set = 3, binding = 0) uniform LightLowUniforms {
     mat4 from_clip[2]; // each view's clip space -> the world about its eye
@@ -31,6 +38,9 @@ layout(set = 3, binding = 0) uniform LightLowUniforms {
 
 layout(location = 0) out vec4 o_lit;
 layout(location = 1) out vec4 o_towards;
+#ifndef TOP
+layout(location = 2) out float o_depth; // the depth (decoded: what is drawn, not its kind), for the eyes to match
+#else
 // x: the depth (decoded: what is drawn, not its kind), for the eyes to match, as a half float in the high 16 bits; in
 // the low 16, the light left out of o_lit and o_towards, plus 1 (0: none), which the eyes add up exactly at each pixel
 // (forward.frag add_lights): the brightest here where it gives at least `jitter.z` of all the light. y: that light's
@@ -44,6 +54,7 @@ layout(location = 4) out vec4 o_all_towards;
 
 // A light's own mark, from where it is (its middle's bits; never 0).
 uint mark_of(uvec3 at) { return max((at.x * 73856093u) ^ (at.y * 19349663u) ^ (at.z * 83492791u), 1u); }
+#endif
 
 // Lights' sums (lit, towards) as written (o_lit, o_towards): worked out here once a texel rather than at each of the
 // eyes' pixels (forward.frag add_lights).
@@ -66,7 +77,10 @@ float depth_at(ivec2 at) {
 }
 
 void main() {
-    o_lit = vec4(0.0), o_towards = vec4(0.0), o_all_lit = vec4(0.0), o_all_towards = vec4(0.0);
+    o_lit = vec4(0.0), o_towards = vec4(0.0);
+#ifdef TOP
+    o_all_lit = vec4(0.0), o_all_towards = vec4(0.0);
+#endif
     const vec2 per = vec2(dFdx(v_ndc).x, dFdy(v_ndc).y); // a texel in the clip space's x and y (before any texel returns)
     const ivec2 here = ivec2(gl_FragCoord.xy), last = textureSize(u_motion, 0).xy - 1;
     float z = depth_at(here);
@@ -77,7 +91,11 @@ void main() {
     if (z <= 0.0)
         for (int j = -1; j <= 1; ++j)
             for (int i = -1; i <= 1; ++i) z = max(z, depth_at(clamp(here + ivec2(i, j), ivec2(0), last)));
+#ifdef TOP
     o_key = uvec2(packHalf2x16(vec2(0.0, z)), 0u);
+#else
+    o_depth = z;
+#endif
     if (z <= 0.0 || lights.w <= 0.0) return;
     // The depth at `jitter` from the middle: its change a texel along each axis from the texels beside it, where its two
     // sides change alike (a plane's reversed depth changes evenly across the screen, however steeply it is seen), else
@@ -106,6 +124,7 @@ void main() {
     const uint word = light_tiles[uint(t.y) * side + uint(t.x)];
     const uint count = word >> 24u, start = side * side + (word & 0xffffffu);
     highp vec4 lit = vec4(0.0), towards = vec4(0.0);
+#ifdef TOP
     highp vec4 top_lit = vec4(0.0), top_towards = vec4(0.0); // the brightest light's own
     highp float top = 0.0, total = 0.0;
     uint top_light = 0u;
@@ -129,6 +148,7 @@ void main() {
     highp float was_bright = 0.0;
     uint was_light = 0u, top_mark = 0u;
     highp vec4 was_lit = vec4(0.0), was_towards = vec4(0.0);
+#endif
     // (As forward.frag's add_lights; written out in the loop, not in a function of its own: the Quest 3's driver makes
     // no pipeline of a shader calling one with out parameters in its loop.)
     for (uint i = 0u; i < count; ++i) {
@@ -159,11 +179,17 @@ void main() {
         if (more.w > 0.0) strength *= 1.0 - smoothstep(more.z * 0.5 - 0.25, more.z * 0.5 - 0.25 + more.w * 0.25, -l.y - dir.y); // a beam's flat top
         const mediump float bright = strength * dot(color, vec3(0.2126, 0.7152, 0.0722));
         const vec4 its_lit = vec4(color * strength, more.y * 4.0 * bright), its_towards = vec4(l * bright, more.x * bright);
-        lit += its_lit, towards += its_towards, total += bright;
+        lit += its_lit, towards += its_towards;
+#ifdef TOP
+        total += bright;
         if (bright > top) top = bright, top_light = light_tiles[start + i] + 1u, top_lit = its_lit, top_towards = its_towards, top_at = a.xyz;
         if (was_mark != 0u && mark_of(a.xyz) == was_mark)
             was_bright = bright, was_light = light_tiles[start + i] + 1u, was_lit = its_lit, was_towards = its_towards;
+#endif
     }
+#ifndef TOP
+    ENCODE(lit, towards, o_lit, o_towards)
+#else
     if (was_light != 0u && was_light != top_light && was_bright >= 0.5 * top)
         top = was_bright, top_light = was_light, top_lit = was_lit, top_towards = was_towards, top_at = uvec3(0u), top_mark = was_mark;
     // The brightest left out where it gives at least that share of the light; not past what 16 bits hold.
@@ -176,4 +202,5 @@ void main() {
         o_lit = vec4(0.0), o_towards = vec4(0.0);
         ENCODE(lit, towards, o_lit, o_towards)
     }
+#endif
 }
