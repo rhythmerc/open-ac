@@ -2181,7 +2181,7 @@ bool ForwardRenderer::prepare_ground(SDL_GPUCommandBuffer* cmd, const Views& vie
             LOG_WARN("forward renderer: the lights on the ground's maps: %s", SDL_GetError());
             for (SDL_GPUTexture** t : all)
                 if (*t) SDL_ReleaseGPUTexture(device, *t), *t = nullptr;
-            ground_levels_ = 0;
+            ground_levels_ = 0, ground_failed_ = true;
             return false;
         }
     }
@@ -2205,7 +2205,7 @@ bool ForwardRenderer::prepare_ground(SDL_GPUCommandBuffer* cmd, const Views& vie
             if (sh) SDL_ReleaseGPUShader(device, sh);
         if (!ground_fill_pipeline_) {
             LOG_WARN("forward renderer: the lights on the ground's pipeline: %s", SDL_GetError());
-            ground_levels_ = 0;
+            ground_levels_ = 0, ground_failed_ = true;
             return false;
         }
     }

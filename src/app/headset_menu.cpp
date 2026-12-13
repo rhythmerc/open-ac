@@ -493,6 +493,11 @@ void HeadsetMenu::draw_light(float height, Live& live) {
         ImGui::SliderInt("##lightsper", &live.lights_per_tile, 0, 16, live.lights_per_tile == 0 ? "None" : "%d a tile", ImGuiSliderFlags_AlwaysClamp);
     });
     ImGui::SetItemTooltip("The most lamps and headlamps that light one 16 m square (for measuring their cost; 16 as made)");
+    ImGui::Checkbox("Ground lights", &live.ground_lights);
+    ImGui::SetItemTooltip("Lamps and headlamps on the ground added up in maps fixed in the world about the car: steady and fine far down the road");
+    ImGui::SameLine();
+    ImGui::Checkbox("Show", &live.ground_show);
+    ImGui::SetItemTooltip("Tints the pixels that take them, by the map's level: green nearest, then blue, red, yellow");
     ImGui::Checkbox("Lights at low resolution", &live.lights_low);
     ImGui::SetItemTooltip("Lamps and headlamps added up at space warp's smaller picture, each pixel lighting its own surface by them: far cheaper");
     ImGui::BeginDisabled(!live.lights_low);
@@ -511,6 +516,9 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     }
     ImGui::SetItemTooltip("That picture's size a side, times space warp's: sharper lamp pools and cones, the lights' cost times the size "
                           "squared (space warp's motion drawn at that size too)");
+    ImGui::Checkbox("Twice the rows", &live.lights_fine);
+    ImGui::SetItemTooltip("Each frame's light held steady at a grid of twice the rows (light_low_fine.frag): finer down the road, "
+                          "about half a millisecond on the Quest 3");
     ImGui::Unindent();
     ImGui::EndDisabled();
     // (Kept by a restart: the drive menu's next drive takes it.)

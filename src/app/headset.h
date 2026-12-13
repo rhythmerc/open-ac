@@ -50,9 +50,11 @@ struct HeadsetOptions {
     float lights_low_share = 0.15f; // each frame's share of them as they are held steady (1: each frame's alone)
     int lights_low_fine[2] = {1, 1}; // held steady at a grid this many times finer each way (1 x 1: their own)
     bool lights_low_car = true;      // the car's own lights' share held as it moves with the car (else in the world)
-    // The lights on the ground (an experiment, render/forward.h set_ground_lights): levels (0: none), texels a side,
-    // level 0's half side (metres), and metres more a pixel may be off the ground (1e6: all within them, for timing).
-    int ground_levels = 0, ground_size = 512;
+    // The lights on the ground (render/forward.h set_ground_lights): levels (0: none), texels a side, level 0's half
+    // side (metres), and metres more a pixel may be off the ground (1e6: all within them, for timing). `ground_lights`
+    // the debug panel's switch for them, `ground_show` its tint of the pixels that take them.
+    int ground_levels = 5, ground_size = 512;
+    bool ground_lights = true;
     float ground_half = 32, ground_test = 0, ground_rows = 1;
     bool ground_show = false;
     float lights_low_top = 0.0f;    // render::ForwardRenderer::set_lights_low_top (0: none)

@@ -124,8 +124,9 @@
 //            --lights-low-fine <x>x<y>: held steady at a grid that many times finer each way, an experiment (1x2: twice
 //            the rows; 1x1: their own, the default); --lights-low-car on|off: the player's car's own lights held
 //            steady as they move with it (on), or in the world as the rest; --ground-lights <levels>[,<size>[,<half
-//            side>]]: the lights on the ground, maps fixed in the world about the eyes (an experiment; 0, none, the
-//            default; e.g. 5,512,32), --ground-test <metres>: more slack to their height (1e6: every pixel, for timing);
+//            side>]]: the lights on the ground, maps fixed in the world about the eyes (5,512,32; 0: none),
+//            --ground-show: the pixels that take them tinted by level, --ground-test <metres>: more slack to their
+//            height (1e6: every pixel, for timing);
 //            --lights-low-top <0..1>: a texel's brightest light, where it gives at least that share of its light, each
 //            pixel adds up itself, an experiment, e.g. 0.3; 0: none, the default); --lights-car n: the cars' pixels
 //            from each draw's own list of up to n lights instead (0: off);

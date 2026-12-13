@@ -187,6 +187,11 @@ struct HeadsetScene {
     virtual int lights_per_tile() const { return render::LightGrid::kPerTile; }
     virtual bool lights_low() const { return true; }
     virtual float lights_scale() const { return 1; }
+    // The lights on the ground (HeadsetOptions::ground_lights, ground_show): the debug panel's choice.
+    virtual bool ground_lights(bool given) const { return given; }
+    virtual bool ground_show(bool given) const { return given; }
+    // The lights at low resolution's finer grid (HeadsetOptions::lights_low_fine): the debug panel's choice.
+    virtual void lights_fine(int (&grid)[2]) const { (void)grid; }
     // The player's car's placement, whose own lights move with it (render/forward.h set_lights_low_car): none, false.
     virtual bool car_placement(gt3r::render::Mat4&) const { return false; }
     std::string low_detail() const { // (for the log)
@@ -299,6 +304,9 @@ struct DriveScene : HeadsetScene {
     bool lights_low() const override { return chosen.lights_low; }
     float lights_scale() const override { return chosen.lights_scale; }
     bool car_placement(gt3r::render::Mat4& at) const override { return at = drive->car_placement(), true; }
+    bool ground_lights(bool) const override { return chosen.ground_lights; }
+    bool ground_show(bool) const override { return chosen.ground_show; }
+    void lights_fine(int (&grid)[2]) const override { grid[0] = chosen.lights_low_fine[0], grid[1] = chosen.lights_low_fine[1]; }
     std::string look() const override {
         const light::Look& l = drive->look();
         return std::string(l.name()) + (l.linear ? " linear" : "") + (l.csp_configs ? " csp" : "") + (l.headlamps ? " headlamps" : "");
@@ -656,6 +664,8 @@ struct DriveScene : HeadsetScene {
         live.render_scale = chosen.render_scale, live.sharpen = chosen.sharpen, live.can_sharpen = session.can_sharpen();
         live.hours = float(drive->hours()), live.time_speed = float(drive->time_speed());
         live.look = drive->look(), live.has_csp_config = drive->has_csp_config(), live.lights_per_tile = chosen.lights_per_tile, live.lights_low = chosen.lights_low;
+        live.ground_lights = chosen.ground_lights, live.ground_show = chosen.ground_show;
+        live.lights_fine = chosen.lights_low_fine[1] > 1 || chosen.lights_low_fine[0] > 1;
         live.lights_scale = chosen.lights_scale;
         live.refresh_hz = session.settings().refresh_hz;
         live.refresh_rates = session.refresh_rates();
@@ -696,6 +706,9 @@ struct DriveScene : HeadsetScene {
         chosen.taa = live.taa, chosen.taa_blend = live.taa_blend, chosen.taa_clamp = live.taa_clamp;
         chosen.taa_sharp = live.taa_sharp;
         chosen.texture_bias = live.texture_bias, chosen.lights_per_tile = live.lights_per_tile, chosen.lights_low = live.lights_low;
+        chosen.ground_lights = live.ground_lights, chosen.ground_show = live.ground_show;
+        if (live.lights_fine != (chosen.lights_low_fine[1] > 1 || chosen.lights_low_fine[0] > 1))
+            chosen.lights_low_fine[0] = 1, chosen.lights_low_fine[1] = live.lights_fine ? 2 : 1;
         chosen.lights_scale = live.lights_scale;
         chosen.taa_car = live.taa_car, chosen.taa_mirrors = live.taa_mirrors;
         chosen.msaa = live.msaa, chosen.mirror_msaa = live.mirror_msaa ? 2 : 1;
@@ -810,10 +823,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                              scene.reflection().value_or(render::ReflectionOptions{opt.reflection_size, opt.reflection_faces}),
                              render::MirrorOptions{opt.mirror_size});
             renderer->set_lights_low_share(opt.lights_low_share);
-            renderer->set_lights_low_fine(opt.lights_low_fine[0], opt.lights_low_fine[1]);
-            renderer->set_ground_lights(opt.ground_levels, opt.ground_size, opt.ground_half, opt.ground_test);
             renderer->set_ground_rows(opt.ground_rows);
-            renderer->set_ground_show(opt.ground_show);
             renderer->set_lights_low_top(opt.lights_low_top);
         };
         make_renderer();
@@ -1163,6 +1173,13 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     }
                 }
                 if (gr::Mat4 car; lights_low && opt.lights_low_car && scene.car_placement(car)) fr.set_lights_low_car(car);
+                fr.set_ground_lights(scene.ground_lights(opt.ground_lights) ? opt.ground_levels : 0, opt.ground_size, opt.ground_half, opt.ground_test);
+                fr.set_ground_show(scene.ground_show(opt.ground_show));
+                {
+                    int fine[2] = {opt.lights_low_fine[0], opt.lights_low_fine[1]};
+                    scene.lights_fine(fine);
+                    fr.set_lights_low_fine(fine[0], fine[1]);
+                }
                 if (!(lights_low && fr.draw_lights_low(cmd, both, part.w, part.h))) fr.lights_low_off();
                 else fr.prepare_ground(cmd, both, scene.items(), depth_format);
                 next_part(5);

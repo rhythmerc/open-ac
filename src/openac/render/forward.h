@@ -365,7 +365,7 @@ public:
     // slack of their ground's height takes its lights there, fixed in the world, rather than the lights at low
     // resolution. 0 levels: none. `test`: metres more a pixel may be off that height (1e6: every pixel within them).
     void set_ground_lights(int levels, int size, float half_side, float test) {
-        ground_levels_ = std::clamp(levels, 0, 6), ground_size_ = std::clamp(size, 64, 2048), ground_half_ = half_side, ground_test_ = test;
+        ground_levels_ = ground_failed_ ? 0 : std::clamp(levels, 0, 6), ground_size_ = std::clamp(size, 64, 2048), ground_half_ = half_side, ground_test_ = test;
     }
     // Before the eyes' draw (after draw_lights_low): the maps placed about `views`' eyes, each level's height drawn
     // straight down from `items` when its middle moves (their still meshes; depth in `depth_format`), its lights
@@ -643,6 +643,7 @@ private:
     int ground_motion_views_ = 0;
     bool motion_ground_ = false; // draw_motion drawing the ground: still, opaque meshes alone
     bool ground_ready_ = false, ground_show_ = false;
+    bool ground_failed_ = false; // its maps or pipeline refused: not tried again
     gr::Mat4 low_car_, low_last_car_; // set_lights_low_car's, this frame's and the last frame's
     bool low_car_given_ = false, low_last_car_given_ = false;
     // begin_lights_depth's targets (the motion with its depth in w; its depth buffer), and whether the next

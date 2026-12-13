@@ -254,8 +254,8 @@ The Quest 3 at the same place, parked, eyes fixed at 1.25 (GPU ms, median):
 What is left on the grass verge and the guardrail is the eyes taking the nearest texel in depth where the four about a
 pixel are not all of its surface (bumpy ground at a grazing angle): hard steps a texel wide.
 
-**The lights on the ground** (`--ground-lights <levels>[,<size>[,<half side>]]`, an experiment; e.g. 5,512,32; 0,
-none, by default). The lights at low resolution are added up at the motion's texels, which far down the road at a
+**The lights on the ground** (`--ground-lights <levels>[,<size>[,<half side>]]`, 5,512,32 by default; 0: none; the
+debug panel's "Ground lights", and "Show" for `--ground-show`). The lights at low resolution are added up at the motion's texels, which far down the road at a
 grazing angle each span metres of it: however they are held steady, the light there takes a texel's steps, and they
 move as the view does. These are maps over the world's x and z about the eyes instead, their texels fixed in the
 world: a layer a level, level 0 `half side` x 2 metres across (12.5 cm a texel at 32 and 512), each next twice the
