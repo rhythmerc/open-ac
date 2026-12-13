@@ -488,7 +488,7 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::SetItemTooltip("Its sound: the rain around, on the roof from inside, the tyres' spray");
     ImGui::SameLine();
     ImGui::Checkbox("Wiper sound", &live.wiper_sound);
-    ImGui::SetItemTooltip("The wipers' sound: the motor's whine, a thock each stroke, the blade on the glass");
+    ImGui::SetItemTooltip("The wipers' sound: a thock each stroke, the blade on the glass");
     ImGui::Checkbox("Windscreen", &live.look.windscreen);
     ImGui::SetItemTooltip("Drops on the car's windscreen, blown up it at speed, cleared by its wipers");
     ImGui::SameLine();

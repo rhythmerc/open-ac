@@ -136,7 +136,7 @@
 //                                                        the car's windscreen), --side-glass on|off (and on its side,
 //                                                        rear and quarter windows), --wipers auto|off|slow|fast, --wet-grip
 //                                                        on|off (the tyres' grip on a wet road), --rain-sound on|off,
-//                                                        --wiper-sound on|off (the wipers' motor, thocks and blades)
+//                                                        --wiper-sound on|off (the wipers' thocks and blades)
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time, --gpu-parts (each part of a frame timed on the GPU); --shot writes
 //            both eyes, --shot-panel <png> the panel over them; --lights-per-tile n (the most lights a tile holds: 16; 0: none),

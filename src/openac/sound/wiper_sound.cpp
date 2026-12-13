@@ -100,35 +100,6 @@ float smooth(float a, float b, float x) {
     return t * t * (3 - 2 * t);
 }
 
-// The motor at pitch 1, a second. A wiper motor is a brushed DC motor turning a worm (about 50:1 down to the crank's 45
-// to 65 turns a minute), so its armature turns about 40 times a second at the slow speed. What is heard of it: the
-// commutator's tone (its bars passing the brushes: 12 a turn here, so 480 Hz) with sidebands a turn apart (the bars
-// unequal), its harmonics, the worm's mesh near 300 Hz (gearbox noise is about there: the brushless wiper motor patent
-// US 10,442,401), the turn itself, and the brushes' hiss pulsing with the commutation. It sits behind the bulkhead
-// under the scuttle: muffled above 2.5 kHz. The tones' mix ours.
-void hum(std::vector<float>& x, int rate, Random& rng) {
-    const double turn = 40, seconds = double(x.size()) / rate;
-    const struct {
-        double hz, amp;
-    } tones[] = {{turn, 0.2}, {2 * turn, 0.15}, {7 * turn, 0.3}, {11 * turn, 0.3}, {12 * turn, 1.0}, {13 * turn, 0.3}, {24 * turn, 0.35}, {36 * turn, 0.12}};
-    double phase[8];
-    for (double& p : phase) p = rng.unit() * kTau;
-    const double wobble = rng.unit() * kTau;
-    for (size_t i = 0; i < x.size(); ++i) {
-        const double t = double(i) / rate;
-        double v = 0;
-        for (int k = 0; k < 8; ++k) v += tones[k].amp * std::sin(kTau * fit(tones[k].hz, seconds) * t + phase[k]);
-        x[i] = float(v * (1 + 0.15 * std::sin(kTau * turn * t + wobble))); // (rough by the turn)
-    }
-    const double level = rms(x);
-    std::vector<float> brush = band(x.size(), 1500, 5000, rate, rng);
-    for (size_t i = 0; i < x.size(); ++i) {
-        const double c = 0.5 + 0.5 * std::cos(kTau * 12 * turn * double(i) / rate);
-        x[i] += float(0.25 * level * brush[i] * c * c * 2);
-    }
-    filter(x, 0, 2500, 0.7071, rate);
-}
-
 // Slow swells (sines fitting the loop whole), by as much as `depth`: the blade's pressure along its sweep.
 void swell(std::vector<float>& x, double depth, int rate, Random& rng) {
     const double seconds = double(x.size()) / rate;
@@ -161,20 +132,6 @@ void scrape(std::vector<float>& x, int rate, Random& rng) {
     swell(x, 0.25, rate, rng);
 }
 
-// The rubber's stick-slip on dry glass: a squeal about 1 kHz (Frontiers 2024; the most annoying of a wiper's noises, at
-// about 1 kHz, by the Jurnal Mekanikal study) with its harmonics, wavering, broken up by the arm's chatter at 29 Hz.
-void squeal(std::vector<float>& x, int rate, Random& rng) {
-    const double seconds = double(x.size()) / rate, f0 = fit(1000, seconds), waver = fit(3, seconds), chatter = fit(29, seconds);
-    std::vector<float> grit = band(x.size(), 600, 2000, rate, rng);
-    for (size_t i = 0; i < x.size(); ++i) {
-        const double t = double(i) / rate;
-        // (The pitch wavers by 25 Hz about f0: its phase f0 t plus the waver's integral, which is whole round the loop.)
-        const double p = kTau * f0 * t + 25 / waver * (1 - std::cos(kTau * waver * t));
-        const double gate = 0.5 + 0.5 * std::sin(kTau * chatter * t);
-        x[i] = float((std::sin(p) + 0.4 * std::sin(2 * p) + 0.2 * std::sin(3 * p) + 0.2 * grit[i]) * (0.3 + 0.7 * gate * gate));
-    }
-}
-
 } // namespace
 
 int wiper_strokes(double was, double now, double turn) {
@@ -188,39 +145,52 @@ float wiper_water(float drops, float intensity) {
     return 1 - std::exp(-std::max(drops, 0.0f) / 0.15f) * (1 - film);
 }
 
-float wiper_hum_pitch(float out, bool fast) {
-    const float o = std::clamp(out, 0.0f, 1.0f);
-    return fast ? 0.96f + 0.10f * o : 0.80f + 0.20f * o;
-}
-
 WiperMix wiper_mix(const WiperHeard& h) {
     WiperMix m;
     const float dry = 1 - std::clamp(h.water, 0.0f, 1.0f), v = std::max(h.speed, 0.0f);
-    // The motor slows a little against dry glass's friction (ours).
-    m.pitch = wiper_hum_pitch(h.out, h.fast) * (1 - 0.03f * dry);
     if (!h.moving) return m;
-    // Levels, ours by ear: the whine louder at the fast speed, the thock at the slow (as Amman et al. found each to rule
-    // there); the blade's sound as it moves, about 7 dB louder dry (wetness counting for more than speed).
-    m.hum = (h.fast ? 0.016f : 0.011f) * (0.85f + 0.15f * std::min(v / 1.2f, 1.0f));
-    const float move = smooth(0.03f, 0.3f, v) * std::sqrt(std::min(v, 1.5f));
-    m.swish = 0.009f * (1 - dry) * move;
-    m.scrape = 0.02f * dry * move;
-    // Stick-slip below about 0.7 m/s (Huang 2014: none past 0.725), so near each end of a stroke, on dry glass.
-    m.squeal = 0.012f * dry * dry * smooth(0.02f, 0.12f, v) * (1 - smooth(0.3f, 0.725f, v));
+    // The thock: its peak 0.12 (its loudest 20 ms at -29 dBFS: the level the rest is set against), a little louder on
+    // dry glass (ours). The far end's 4 dB quieter (measured, at both speeds), at the fast speed its energy about 300 Hz
+    // against 165 (measured), at the slow about the same (0.95: measured 220 against 236).
     m.thock = (h.fast ? 0.09f : 0.12f) * (0.8f + 0.4f * dry);
-    if (!h.inside) m.hum *= 0.25f, m.swish *= 0.5f, m.scrape *= 0.5f, m.squeal *= 0.5f, m.thock *= 0.35f;
+    // (Played higher it is shorter and its loudest 20 ms less: 0.85 at the fast speed comes out 4 dB under.)
+    m.far_thock = h.fast ? 0.85f : 0.63f, m.far_pitch = h.fast ? 1.6f : 0.95f;
+    // The blade as it moves: dry, about 41 dB under a thock's loudest 20 ms between 1 and 6 kHz (measured: 34 to 42
+    // dB); over water 7 dB under that (ours: not measured; wetness counting for more than speed, Zhang 2010).
+    const float move = smooth(0.03f, 0.3f, v) * std::sqrt(std::min(v, 1.5f));
+    m.scrape = 0.00035f * dry * move;
+    m.swish = 0.00016f * (1 - dry) * move;
+    // The chirp: its loudest 20 ms 30 dB under a thock's (measured), on dry glass, at the slower speeds (at the fast one
+    // none stands apart from the thocks).
+    m.chirp = h.fast ? 0.0f : 0.0016f * dry * dry;
+    if (!h.inside) m.swish *= 0.5f, m.scrape *= 0.5f, m.chirp *= 0.5f, m.thock *= 0.35f;
     return m;
 }
 
 Clip make_wiper_loop(WiperLoop kind, int rate, unsigned seed) {
     Random rng(seed * 7919u + unsigned(kind) * 104729u);
-    std::vector<float> x(size_t((kind == WiperLoop::Hum ? 1 : 2) * rate), 0.0f);
+    std::vector<float> x(size_t(2 * rate), 0.0f);
     switch (kind) {
-    case WiperLoop::Hum: hum(x, rate, rng); break;
     case WiperLoop::Swish: swish(x, rate, rng); break;
     case WiperLoop::Scrape: scrape(x, rate, rng); break;
-    case WiperLoop::Squeal: squeal(x, rate, rng); break;
     case WiperLoop::Count: break;
+    }
+    return to_clip(x, rate);
+}
+
+Clip make_wiper_chirp(int rate, unsigned seed) {
+    // The rubber's chirp on dry glass, as measured: a tone from 2.04 rising to 2.2 kHz, within 10 dB of its loudest for
+    // 150 to 300 ms; a little of its second harmonic and of noise about it (ours).
+    Random rng(seed * 2654435761u + 17u);
+    const double length = 0.3, f0 = rng.between(2000, 2080);
+    std::vector<float> x(size_t(length * rate));
+    Biquad grit(2, f0, 4, rate);
+    double phase = 0;
+    for (size_t i = 0; i < x.size(); ++i) {
+        const double t = double(i) / rate, u = t / length;
+        phase += kTau * f0 * (1 + 0.08 * u) / rate;
+        const double env = std::sin(kPi * std::min(u * 1.6, 1.0)) * (u < 0.625 ? 1.0 : std::exp(-(u - 0.625) * 8));
+        x[i] = float(env * (std::sin(phase) + 0.2 * std::sin(2 * phase) + 0.15 * grit.run(rng.between(-1, 1))));
     }
     return to_clip(x, rate);
 }
@@ -253,6 +223,7 @@ WiperSound::WiperSound(Mixer& mixer, unsigned seed) : mixer_(mixer), random_(see
         loops_[k] = std::move(clip);
     }
     for (int k = 0; k < kThocks; ++k) thocks_[k] = std::make_shared<Clip>(make_wiper_thock(k, mixer.rate(), seed));
+    chirp_ = std::make_shared<Clip>(make_wiper_chirp(mixer.rate(), seed));
 }
 
 WiperSound::~WiperSound() { silence(); }
@@ -272,12 +243,12 @@ void WiperSound::update(const WiperHeard& h, float seconds) {
     water_ += (std::clamp(s.water, 0.0f, 1.0f) - water_) * (1 - std::exp(-dt / 0.08f));
     s.water = water_;
     const WiperMix m = wiper_mix(s);
-    const float target[kLoops] = {m.hum, m.swish, m.scrape, m.squeal};
+    const float target[kLoops] = {m.swish, m.scrape};
     for (int k = 0; k < kLoops; ++k) {
         const float gain = std::min(target[k] / loop_rms_[k], 4.0f);
-        // The motor at its pitch; the scrape a little higher the faster the blade (ours).
-        const float speed = k == int(WiperLoop::Hum) ? m.pitch : k == int(WiperLoop::Scrape) ? 0.9f + 0.15f * std::min(s.speed / 1.5f, 1.0f) : 1.0f;
-        if (gain < 1e-3f) {
+        // The scrape a little higher the faster the blade (ours).
+        const float speed = k == int(WiperLoop::Scrape) ? 0.9f + 0.15f * std::min(s.speed / 1.5f, 1.0f) : 1.0f;
+        if (gain < 1e-5f) { // (the blade is quiet: its loops' gains are small)
             if (voices_[k]) mixer_.stop(voices_[k], 0.08f), voices_[k] = 0;
             continue;
         }
@@ -286,11 +257,22 @@ void WiperSound::update(const WiperHeard& h, float seconds) {
         else
             mixer_.set(voices_[k], gain, gain, speed);
     }
-    // A thock each stroke begun (one of kThocks in turn, a little apart in pitch), its peak the mix's.
+    // A thock each stroke begun (one of kThocks in turn, a little apart in pitch), its peak the mix's: leaving park, or at
+    // the far end (out past a half; of two in one frame, the second), quieter and pitched as the mix has it; the chirp
+    // after the far end's.
     for (int i = 0; i < h.strokes && m.thock > 0; ++i) {
         random_ = random_ * 1664525u + 1013904223u;
-        const float pitch = 0.95f + 0.1f * float(random_ >> 8) * (1.0f / 16777216.0f), gain = m.thock / 0.9f;
+        const bool far = h.strokes > 1 ? i == 1 : h.out >= 0.5f;
+        float pitch = 0.95f + 0.1f * float(random_ >> 8) * (1.0f / 16777216.0f), gain = m.thock / 0.9f;
+        if (far) {
+            pitch *= m.far_pitch, gain *= m.far_thock;
+            if (m.chirp > 0) chirp_in_ = kWiperChirpDelay, chirp_gain_ = m.chirp / 0.9f;
+        }
         mixer_.play(thocks_[next_thock_++ % kThocks], false, 0, gain, gain, pitch);
+    }
+    if (chirp_in_ >= 0 && (chirp_in_ -= dt) < 0) {
+        if (s.moving && m.chirp > 0) mixer_.play(chirp_, false, 0, chirp_gain_, chirp_gain_, 1.0f);
+        chirp_in_ = -1;
     }
 }
 

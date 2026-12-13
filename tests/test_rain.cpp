@@ -289,46 +289,36 @@ TEST(wiper_sound) {
     CHECK(strokes(0.75, 1.0 / 60, 7.5, 5) == 2 * 2);      // intermittent: a cycle, 5 s parked, the next
     CHECK(sound::wiper_strokes(0, 0, 0.5) == 0 && sound::wiper_strokes(0.9, 0, 0.5) == 0);
     CHECK(sound::wiper_strokes(0.45, 0.55, 0.5) == 1 && sound::wiper_strokes(0, 0.01, 0.5) == 1);
-    // The motor's pitch follows the stroke: rising as the blades go out, falling as they come back (the same at the same
-    // place); at the fast speed a narrower range, nearer the top.
-    for (const bool fast : {false, true}) {
-        CHECK(sound::wiper_hum_pitch(0, fast) < sound::wiper_hum_pitch(0.5f, fast));
-        CHECK(sound::wiper_hum_pitch(0.5f, fast) < sound::wiper_hum_pitch(1, fast));
-    }
-    const float slow_range = sound::wiper_hum_pitch(1, false) - sound::wiper_hum_pitch(0, false);
-    const float fast_range = sound::wiper_hum_pitch(1, true) - sound::wiper_hum_pitch(0, true);
-    CHECK(fast_range < 0.6f * slow_range && sound::wiper_hum_pitch(0, true) > sound::wiper_hum_pitch(0.5f, false));
-    CHECK(sound::wiper_hum_pitch(1, true) >= sound::wiper_hum_pitch(1, false));
     // The water the blade meets: none for no drops since it last passed and no rain, more for more; in rain, glass just
     // wiped keeps a film, more in heavier rain.
     CHECK(sound::wiper_water(0, 0) == 0 && sound::wiper_water(0.05f, 0) < sound::wiper_water(0.3f, 0) && sound::wiper_water(2, 0) > 0.99f);
     CHECK(sound::wiper_water(0, 0.1f) < sound::wiper_water(0, 0.3f) && near(sound::wiper_water(0, 0.6f), 0.7, 1e-4));
     CHECK(sound::wiper_water(0.1f, 0.3f) > sound::wiper_water(0.1f, 0));
-    // The blade on the glass: louder the drier (the swish and the scrape together), its squeal only dry and slow (as it
-    // turns at the ends); nothing parked.
+    // The blade on the glass: louder the drier (the swish and the scrape together), far under a thock; its chirp only
+    // dry and at the slower speeds; nothing parked.
     sound::WiperHeard h;
     h.moving = true, h.speed = 1.0f, h.out = 0.5f;
     const auto blade = [&](float water, float speed) {
         sound::WiperHeard x = h;
         x.water = water, x.speed = speed;
         const sound::WiperMix m = sound::wiper_mix(x);
-        return std::sqrt(m.swish * m.swish + m.scrape * m.scrape + m.squeal * m.squeal);
+        return std::sqrt(m.swish * m.swish + m.scrape * m.scrape);
     };
     CHECK(blade(0, 1) > blade(0.5f, 1) && blade(0.5f, 1) > blade(1, 1) && blade(0, 1) > 2 * blade(1, 1));
-    h.water = 0, h.speed = 0.2f;
-    CHECK(sound::wiper_mix(h).squeal > 0);
-    h.speed = 1.0f;
-    CHECK(sound::wiper_mix(h).squeal == 0);
-    h.water = 1, h.speed = 0.2f;
-    CHECK(sound::wiper_mix(h).squeal == 0);
+    CHECK(blade(0, 1) < 0.02f * sound::wiper_mix(h).thock);
+    h.water = 0, h.speed = 0.5f;
+    CHECK(sound::wiper_mix(h).chirp > 0);
+    h.water = 1;
+    CHECK(sound::wiper_mix(h).chirp == 0);
     h.moving = false;
     const sound::WiperMix parked = sound::wiper_mix(h);
-    CHECK(parked.hum == 0 && parked.swish == 0 && parked.scrape == 0 && parked.thock == 0);
-    // The whine louder at the fast speed, the thock at the slow.
-    h.moving = true;
+    CHECK(parked.swish == 0 && parked.scrape == 0 && parked.thock == 0 && parked.chirp == 0);
+    // The thock louder at the slow speed; the far end's quieter, at the fast speed higher; no chirp at the fast speed.
+    h.moving = true, h.water = 0;
     sound::WiperHeard f = h;
     f.fast = true;
-    CHECK(sound::wiper_mix(f).hum > sound::wiper_mix(h).hum && sound::wiper_mix(f).thock < sound::wiper_mix(h).thock);
+    const sound::WiperMix slow_mix = sound::wiper_mix(h), fast_mix = sound::wiper_mix(f);
+    CHECK(fast_mix.thock < slow_mix.thock && slow_mix.far_thock < 0.7f && fast_mix.far_pitch > 1.4f && fast_mix.chirp == 0);
     // Its loops: seamless, not silent, the same for the same seed.
     for (int k = 0; k < int(sound::WiperLoop::Count); ++k) {
         const sound::Clip c = sound::make_wiper_loop(sound::WiperLoop(k), 8000, 3);
@@ -339,13 +329,16 @@ TEST(wiper_sound) {
         CHECK(step > 0 && std::fabs(double(c.pcm[0]) - double(c.pcm.back())) <= step && energy / double(c.pcm.size()) > 1e6);
         CHECK(sound::make_wiper_loop(sound::WiperLoop(k), 8000, 3).pcm == c.pcm);
     }
+    // The chirp: short, the same for the same seed.
+    const sound::Clip chirp = sound::make_wiper_chirp(8000, 3);
+    CHECK(chirp.frames > 0 && chirp.frames <= 8000 * 3 / 10 + 1 && sound::make_wiper_chirp(8000, 3).pcm == chirp.pcm);
     // A thock: short and low, most of it in its first 60 ms.
     const sound::Clip t = sound::make_wiper_thock(0, 8000, 3);
     double early = 0, all = 0;
     for (size_t i = 0; i < t.pcm.size(); ++i) (i < 480 ? early : all) += double(t.pcm[i]) * double(t.pcm[i]);
     CHECK(early > 0.85 * (early + all));
-    // Played as the wipers go: the motor and the blade as they move, a thock a stroke; on a frame parked between cycles
-    // the motor runs on; parked longer, all of it stops.
+    // Played as the wipers go: the blade as it moves, a thock a stroke; on a frame parked between cycles it runs on;
+    // parked longer, all of it stops. On dry glass, the far end's thock, then its chirp.
     sound::Mixer mixer(8000);
     std::vector<float> out(2 * 400);
     {
@@ -356,14 +349,20 @@ TEST(wiper_sound) {
         w.moving = true, w.speed = 1.0f, w.out = 0.3f, w.water = 0.5f, w.strokes = 1;
         wipers.update(w, 0.02f);
         const size_t moving = mixer.voices();
-        CHECK(moving >= 4); // the motor, the swish, the scrape, the thock
+        CHECK(moving >= 3); // the swish, the scrape, the thock
         mixer.mix(out.data(), 400);
         w.moving = false, w.speed = 0, w.out = 0, w.strokes = 0;
         wipers.update(w, 0.02f);
         mixer.mix(out.data(), 400);
-        CHECK(mixer.voices() >= 3);
+        CHECK(mixer.voices() >= 2);
         for (int i = 0; i < 20; ++i) wipers.update(w, 0.02f), mixer.mix(out.data(), 400);
         CHECK(mixer.voices() == 0);
+        w.moving = true, w.speed = 0.5f, w.out = 0.95f, w.water = 0, w.strokes = 1;
+        wipers.update(w, 0.01f);
+        mixer.mix(out.data(), 80);
+        w.strokes = 0;
+        for (int k = 1; k < 50; ++k) wipers.update(w, 0.01f), mixer.mix(out.data(), 80);
+        CHECK(mixer.voices() == 2); // at 0.5 s: the scrape and the chirp (the thock over)
     }
 }
 

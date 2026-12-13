@@ -83,11 +83,12 @@ int rain_sound_cli(int argc, char** argv) {
         // The rain coming on, outside, from nothing to a downpour.
         {"outside-coming-on", 20, [&](double t) { return Moment{0.7f * ramp(t, 1, 18), 1, 0, 0, false}; }},
         // The wipers (sound/wiper_sound.h), from inside a parked car: in a drizzle every 5 s, in light rain slow, in heavy
-        // rain fast, on a dry windscreen, and alone (no rain heard) slow in light rain and fast.
+        // rain fast, on a dry windscreen (slow and fast), and alone (no rain heard) slow in light rain and fast.
         {"wipers-drizzle", 16, [](double) { return Moment{0.08f, 0.6f, 0.05f, 0, true, 1, 5}; }},
         {"wipers-light", 10, [](double) { return Moment{0.3f, 1, 0.25f, 0, true, 1}; }},
         {"wipers-heavy", 10, [](double) { return Moment{0.6f, 1, 0.6f, 0, true, 2}; }},
         {"wipers-dry", 10, [](double) { return Moment{0, 0, 0, 0, true, 1}; }},
+        {"wipers-dry-fast", 10, [](double) { return Moment{0, 0, 0, 0, true, 2}; }},
         {"wipers-alone-slow", 10, [](double) { return Moment{0.3f, 1, 0.25f, 0, true, 1, 0, false}; }},
         {"wipers-alone-fast", 10, [](double) { return Moment{0.6f, 1, 0.6f, 0, true, 2, 0, false}; }},
     };
