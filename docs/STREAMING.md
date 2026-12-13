@@ -132,6 +132,15 @@ its models hold, 1,008 MB of pictures), then 15 fps: the GPU 57.8 ms a frame (ey
 2.3 M triangles a frame; the app 4.4 GB with 0.5 GB of it swapped out, 0.6 GB free. It drives, but it wants its pack:
 its cost is drawing what the whole track holds, not its pictures.
 
+Its headset pack (`--for-headset --max-picture 2048`: 961 MB against 1,481 MB of models; built in 49 s on the PC, 4.9
+minutes of its cores) in the track's folder, the same drive streamed: started in 2.2 s and 0.9 s more for 875 of its 883
+cells; the app 2.0 GB, nothing swapped, 2.6 GB free. The frame did not move: 16 fps, the GPU 54 to 59 ms (eyes 42.6,
+motion 12.9), 2.2 M triangles a frame in 3,379 draws (its pieces), and the CPU's recording 27.2 ms against 10.5. Its
+meshes ask to be drawn to 10 km, so nearly every cell is wanted from anywhere. With the eyes at 0.70 instead of 1.25 the
+eyes took 29.9 ms: about 24 ms of it does not follow the pixels (Kunos' tracks: about 10). The track's cost is its
+triangles in view, which the pack does not cut: that is the draw distance rule's work (step 6 below), or made levels for
+a track's meshes as for other cars'.
+
 ## Pictures as the GPU holds them
 
 Decoded to RGBA, SRP's pictures took most of the Quest's memory (above: 3.2 GB on its GPU while parked). The Quest's
