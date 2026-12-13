@@ -34,17 +34,24 @@ float hash(vec3 p) {
     return fract((p.x + p.y) * p.z);
 }
 
-// The stars towards `d` (in the turning sky's frame): the sky cut into cells 1/200 across, one star in a cell in
-// fifty, somewhere well inside it, its brightness a number of its own to the 6th power (a few bright, many faint);
-// each a soft dot about two pixels across (`pixel`: a pixel's size there).
-mediump float stars_at(vec3 d, float pixel) {
+// The stars towards `d` (in the turning sky's frame), `up` how high it is (the world's, 0 at the horizon): the sky cut
+// into cells 1/200 across, one star in a cell in fifty, somewhere well inside it, its brightness a number of its own to
+// the 6th power (a few bright, many faint); each a soft dot, the faint about a pixel across and the brightest about two
+// (`pixel`: a pixel's size there). Towards the horizon a city's glow drowns them, the faint first: from about 35
+// degrees up all are seen; lower, fewer of the faint, and those left dimmer, down to the brightest few at the horizon.
+mediump float stars_at(vec3 d, float up, float pixel) {
     const float kCells = 200.0;
     const vec3 cell = floor(d * kCells);
     if (hash(cell) < 0.98) return 0.0;
+    const mediump float clear = smoothstep(0.0, 0.57, up); // (sin 35 degrees)
+    const mediump float rank = hash(cell + 71.0);           // (its brightness's own number: the faint low)
+    const mediump float seen = smoothstep(1.0 - clear, 1.0 - clear + 0.15, rank) * (0.35 + 0.65 * clear);
+    if (seen <= 0.0) return 0.0;
     const vec3 place = normalize((cell + 0.25 + 0.5 * vec3(hash(cell + 17.0), hash(cell + 31.0), hash(cell + 47.0))) / kCells);
     const float away = length(d - place) / max(pixel, 1e-5);
-    const mediump float bright = pow(hash(cell + 71.0), 6.0);
-    return (0.3 + 1.2 * bright) * exp(-away * away * 0.7);
+    const mediump float bright = pow(rank, 6.0);
+    const mediump float spread = mix(2.4, 0.8, bright); // (a Gaussian's: half its width's square's inverse, pixels)
+    return seen * (0.45 + 1.2 * bright) * exp(-away * away * spread);
 }
 
 // `v` turned by `a` radians about the unit axis `k`.
@@ -65,7 +72,7 @@ void main() {
     if (stars.w > 0.0 || moon.w > 0.0) {
         mediump vec3 night = vec3(0.0);
         if (stars.w > 0.0 && d.y > -0.05)
-            night += stars.w * stars_at(turned(d, stars.xyz, -turn.x), length(fwidth(d))) * vec3(0.9, 0.95, 1.0);
+            night += stars.w * stars_at(turned(d, stars.xyz, -turn.x), d.y, length(fwidth(d))) * vec3(0.9, 0.95, 1.0);
         if (moon.w > 0.0) {
             // Its disc 1.2 degrees across (more than twice the real one's, to be seen), its edge a pixel soft.
             const float away = length(d - moon.xyz), pixel = max(length(fwidth(d)), 1e-5);
