@@ -33,6 +33,7 @@
 #include "openac/sim/pad_steering.h"
 #include "openac/sim/track_collision.h"
 #include "openac/sound/rain_sound.h"
+#include "openac/sound/wiper_sound.h"
 
 #include "render/math3d.h"
 
@@ -213,6 +214,8 @@ public:
     bool rain_forced() const { return rain_forced_; }
     bool rain_sound() const { return rain_options_.sound; }
     void set_rain_sound(bool on) { rain_options_.sound = on; }
+    bool wiper_sound() const { return rain_options_.wiper_sound; }
+    void set_wiper_sound(bool on) { rain_options_.wiper_sound = on; }
     light::RainOptions::Wipers wipers() const { return rain_options_.wipers; }
     void set_wipers(light::RainOptions::Wipers w) { rain_options_.wipers = w; }
     bool has_car() const { return car_ != nullptr; }
@@ -379,6 +382,10 @@ private:
     std::vector<std::vector<int>> wiper_cells_;
     double wiper_phase_ = 0;
     float wiper_wait_ = 0;
+    // For their sound (sound/wiper_sound.h): how they move through their cycle (none: no wipers), and what they did since
+    // the sound last heard them (its strokes counted until then).
+    render::WiperStroke wiper_stroke_;
+    sound::WiperHeard wiper_heard_;
     bool glass_started_ = false;
     float drift_[2] = {0, 0};      // the drops' speed across and up the glass, m/s, smoothed
     sim::V3 drift_velocity_was_{}; // the car's velocity last frame (its turn's force on them)
@@ -457,6 +464,9 @@ private:
     // The rain's (made on a thread the first time it rains, its loops being synthesized), after the mixer it plays on.
     std::unique_ptr<sound::RainSound> rain_sound_;
     std::future<std::unique_ptr<sound::RainSound>> rain_sound_coming_;
+    // The wipers' (made on a thread once the car has wipers), after the mixer.
+    std::unique_ptr<sound::WiperSound> wiper_sound_;
+    std::future<std::unique_ptr<sound::WiperSound>> wiper_sound_coming_;
     std::vector<std::unique_ptr<sound::CarSound>> field_sounds_; // the other cars' (null: none), after the mixer they play on
     std::vector<char> field_heard_;                              // each one heard at the last update_sound
     // The traffic's, a copy each slot of its kind's (null: none), each heard at the last update and its gear (hear_traffic()).

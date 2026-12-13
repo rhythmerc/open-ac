@@ -498,6 +498,8 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::SameLine();
     ImGui::Checkbox("Spray", &live.look.spray);
     ImGui::SetItemTooltip("The haze the cars ahead throw up off a wet road");
+    ImGui::Checkbox("Wiper sound", &live.wiper_sound);
+    ImGui::SetItemTooltip("The wipers' sound: the motor's whine, a thock each stroke, the blade on the glass");
     ImGui::EndDisabled();
     fit("Time");
     ImGui::EndChild();

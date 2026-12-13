@@ -63,7 +63,7 @@ OtherCar opponent_of(const std::string& arg) {
 
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
     Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps",
-                    "--clouds", "--rain", "--wet", "--rain-drops", "--spray", "--splashes", "--windscreen", "--wet-grip", "--rain-sound", "--wipers",
+                    "--clouds", "--rain", "--wet", "--rain-drops", "--spray", "--splashes", "--windscreen", "--wet-grip", "--rain-sound", "--wipers", "--wiper-sound",
                     "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density"};
     const Lines flags = {"--free-roam"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
@@ -100,6 +100,7 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
     }
     if (!d.rain.grip) add("--wet-grip", "off");
     if (!d.rain.sound) add("--rain-sound", "off");
+    if (!d.rain.wiper_sound) add("--wiper-sound", "off");
     if (d.rain.wipers != light::RainOptions::Wipers::Auto) add("--wipers", light::name_of(d.rain.wipers));
     if (d.race_laps > 0) add("--race", std::to_string(d.race_laps));
     if (d.free_roam) out.push_back("--free-roam");
@@ -143,6 +144,7 @@ void read_look(const std::vector<std::string>& lines, DriveOptions& d) {
     if (const auto w = light::wipers_named(value_of("--wipers"))) d.rain.wipers = *w;
     if (const std::string c = value_of("--wet-grip"); !c.empty()) d.rain.grip = c == "on";
     if (const std::string c = value_of("--rain-sound"); !c.empty()) d.rain.sound = c == "on";
+    if (const std::string c = value_of("--wiper-sound"); !c.empty()) d.rain.wiper_sound = c == "on";
 }
 
 std::vector<std::string> with_headset(const std::vector<std::string>& lines, const HeadsetOptions& h) {

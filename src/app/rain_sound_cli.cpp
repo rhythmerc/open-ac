@@ -2,6 +2,8 @@
 
 #include "openac/sound/mixer.h"
 #include "openac/sound/rain_sound.h"
+#include "openac/sound/wiper_sound.h"
+#include "openac/render/windscreen.h"
 
 #include "base/file.h"
 #include "formats/png_writer.h"
@@ -21,6 +23,36 @@ namespace {
 struct Moment {
     float intensity = 0, wetness = 0, water = 0, speed = 0;
     bool inside = false;
+    int wipers = 0;    // 0 off, 1 slow, 2 fast
+    float pause = 0;   // seconds between their cycles (intermittent)
+    bool rain = true;  // the rain heard (else the wipers alone)
+};
+
+// A wiper as Drive runs one (its cycle 45 or 65 times a minute, the pause between), with a stroke of a blade on an arm:
+// its points 0.35 m from the pivot on average, turned 100 degrees out and back as a crank-rocker does (a cosine), over a
+// glass of 32 strips across the sweep each wiped as the blade passes (the drops they took since, the water it meets).
+struct Wiper {
+    double phase = 0;
+    float wait = 0, clock = 0, wiped[32] = {};
+    sound::WiperHeard heard;
+    void step(const Moment& m, float seconds) {
+        const double per_second = (m.wipers == 2 ? 65.0 : 45.0) / 60.0, was = phase;
+        if (phase > 0 || (m.wipers > 0 && (wait -= seconds) <= 0)) {
+            phase += seconds * per_second;
+            if (phase >= 1) phase = 0, wait = m.pause;
+        }
+        clock += render::windscreen_drop_rate(m.intensity) * seconds;
+        const auto out = [](double p) { return float(0.5 - 0.5 * std::cos(6.283185307 * p)); };
+        const float a = out(was), b = phase > 0 ? out(phase) : 0.0f;
+        double drops = 0;
+        int strips = 0;
+        for (int k = int(std::min(a, b) * 31); k <= int(std::max(a, b) * 31) && phase != was; ++k)
+            drops += std::clamp(clock - wiped[k], 0.0f, 10.0f), ++strips, wiped[k] = clock;
+        if (strips) heard.water = sound::wiper_water(float(drops / strips), m.intensity);
+        heard.moving = phase > 0, heard.fast = m.wipers == 2, heard.out = b, heard.inside = m.inside;
+        heard.speed = heard.moving ? float(0.35 * 1.745 * 3.14159265 * std::fabs(std::sin(6.283185307 * phase)) * per_second) : 0.0f;
+        heard.strokes += sound::wiper_strokes(was, phase, 0.5);
+    }
 };
 
 struct Scene {
@@ -50,18 +82,31 @@ int rain_sound_cli(int argc, char** argv) {
         {"outside-driving", 12, [&](double t) { return Moment{0.3f, 1, 0.3f, 8 + 40 * ramp(t, 1, 10), false}; }},
         // The rain coming on, outside, from nothing to a downpour.
         {"outside-coming-on", 20, [&](double t) { return Moment{0.7f * ramp(t, 1, 18), 1, 0, 0, false}; }},
+        // The wipers (sound/wiper_sound.h), from inside a parked car: in a drizzle every 5 s, in light rain slow, in heavy
+        // rain fast, on a dry windscreen, and alone (no rain heard) slow in light rain and fast.
+        {"wipers-drizzle", 16, [](double) { return Moment{0.08f, 0.6f, 0.05f, 0, true, 1, 5}; }},
+        {"wipers-light", 10, [](double) { return Moment{0.3f, 1, 0.25f, 0, true, 1}; }},
+        {"wipers-heavy", 10, [](double) { return Moment{0.6f, 1, 0.6f, 0, true, 2}; }},
+        {"wipers-dry", 10, [](double) { return Moment{0, 0, 0, 0, true, 1}; }},
+        {"wipers-alone-slow", 10, [](double) { return Moment{0.3f, 1, 0.25f, 0, true, 1, 0, false}; }},
+        {"wipers-alone-fast", 10, [](double) { return Moment{0.6f, 1, 0.6f, 0, true, 2, 0, false}; }},
     };
     constexpr int kRate = 48000, kFps = 60;
     for (const Scene& s : scenes) {
         sound::Mixer mixer(kRate);
         sound::RainSound rain(mixer, 1);
+        sound::WiperSound wipers(mixer, 1);
+        Wiper wiper;
         std::vector<float> block(2 * kRate / kFps);
         std::vector<gt3r::s16> pcm;
         float peak = 0;
         double sum = 0;
         for (int f = 0, n = int(s.seconds * kFps); f < n; ++f) {
             const Moment m = s.at(double(f) / kFps);
-            rain.update({m.intensity, m.wetness, m.water, m.speed, m.inside, false}, 1.0f / kFps);
+            if (m.rain) rain.update({m.intensity, m.wetness, m.water, m.speed, m.inside, false}, 1.0f / kFps);
+            wiper.step(m, 1.0f / kFps);
+            wipers.update(wiper.heard, 1.0f / kFps);
+            wiper.heard.strokes = 0;
             mixer.mix(block.data(), block.size() / 2);
             for (float x : block) {
                 peak = std::max(peak, std::fabs(x)), sum += double(x) * x;

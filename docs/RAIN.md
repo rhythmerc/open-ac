@@ -34,10 +34,11 @@ the picture is AC's (`tools/baseline.py check`); under Enhanced they are on.
 | Wipers | `--wipers auto \| off \| slow \| fast` | The player's car's wipers: as hard as it rains (auto, the default), or held. The panel: "Wipers". Not a look's switch: they run in the rain under either preset. |
 | Wet grip | `--wet-grip on \| off` | The tyres' grip falls on a wet road. |
 | Rain sound | `--rain-sound on \| off` | Its sound. The panel: "Sound". |
+| Wiper sound | `--wiper-sound on \| off` | The player's car's wipers' sound: the motor, a thock each stroke, the blade on the glass. The panel: "Wiper sound". |
 | Shadows without sun | `--dark-shadows on \| off` | Off (the default): the sun's shadow maps are neither drawn nor read while it gives no light. On: drawn anyway, to compare. |
 
 `args.txt` keeps `--rain`, `--wet`, `--rain-drops`, `--spray`, `--splashes` and `--windscreen` (with the look's switches when they are a custom mix, and a forced state when one was given),
-`--wet-grip off`, `--rain-sound off` and `--wipers` when not auto. The debug panel's Force is not kept.
+`--wet-grip off`, `--rain-sound off`, `--wiper-sound off` and `--wipers` when not auto. The debug panel's Force is not kept.
 
 ### The state (`src/openac/light/rain.h`)
 
@@ -204,8 +205,9 @@ VR):
 - **Cars without wipers** (no animation: in one install of about 180 cars, 22, open cars and open-wheelers): the air
   alone clears them, as a treated windscreen on a race car is; nothing sweeps the glass.
 
-Not done: CSP's `[WIPERS]` wobble by the wind and `[WIPERS_TRACE_...]` (which glass a wiper clears), a wiper's sound
-(its motor and the blade's thunk), the glass fogging inside, drops on the side windows and the rear window, a
+Their sound: "Wiper sound" under Sound below.
+
+Not done: CSP's `[WIPERS]` wobble by the wind and `[WIPERS_TRACE_...]` (which glass a wiper clears), the glass fogging inside, drops on the side windows and the rear window, a
 button for the wipers (the panel's Wipers and `--wipers` only), the drops running down the glass when parked.
 
 Cost on the desktop's simulated headset (as below), from the Abarth 500's seat at Magione at rain 0.5: the eyes' pass
@@ -297,8 +299,8 @@ rain's sound needs `--rain-drops on` to know it) the rain around is a fifth as l
 drops are silent.
 
 To listen without a drive: `open-ac --rain-sound-clips <folder>` writes eight scenes (drizzle, light and heavy rain
-outside and inside a parked car, a drive to 200 km/h in heavy rain, passing by outside, the rain coming on). The panel's
-Rain section has a "Sound" box.
+outside and inside a parked car, a drive to 200 km/h in heavy rain, passing by outside, the rain coming on), and six of
+the wipers (below). The panel's Rain section has a "Sound" box.
 
 Sources: van den Doel, "Physically based models for liquid sounds", ACM TAP 2(4) 2005
 (https://www.cs.ubc.ca/~kvdoel/publications/tap05.pdf); Moss et al., "Sounding Liquids", ACM TOG 2010
@@ -313,7 +315,75 @@ BRE IP2/06, rain noise on roofs (ISO 10140-5's artificial rain); the tyre-road n
 (https://www.mdpi.com/2075-4442/12/1/2). Read for their facts and formulas; no code was taken.
 
 A recording would not clearly be better for the rain around or the roof (they repeat, and do not follow the rate or the
-car); it might be for thunder and a wiper's motor, which are not made yet.
+car); it might be for thunder, which is not made yet.
+
+### Wiper sound (`src/openac/sound/wiper_sound.h`; `--wiper-sound`)
+
+The player's car's wipers, made in code too (built 2026-12-13): four seamless mono loops (the motor 1 s, the blade's
+three 2 s) and four thocks, made on a thread once the car has wipers and it rains (about 30 ms on the desktop), played
+through the car's mixer from the cockpit (as the rain's: the same in both ears). Each frame only their gains and speeds
+change: up to four loops and a thock or two more for the audio thread to mix. Heard only from a car whose wipers move
+(their animation split off: a drive started with the look's rain on).
+
+**What a wiper sounds like [V].**
+
+- Ford's listening tests (Amman, Otto and Jones, SAE 931345, 1993) split it in three: **blade scrape, motor whine and
+  reversal thud**. The thud ruled what listeners thought of it at the slow speed, the whine at the fast.
+- Zhang (SAE 2010-01-0749): the reversal noise is impulsive; the wiping noise broadband with tones in it, from the
+  blade's vibration across and against the glass; **how wet the windscreen is changes both far more than the wiping speed
+  does**.
+- Friction-induced wiper noise (Frontiers in Mechanical Engineering 2024, doi 10.3389/fmech.2024.1471045, and its
+  review of the field): **squeal about 1 kHz** at the rubber; **chatter below 100 Hz** in the arm and its supports (29 Hz
+  in their rig); both from the friction falling as the speed rises (mixed lubrication: a water film of a few µm);
+  the reversal noise an impact as the blade's tip meets the glass when the wiping turns.
+- Huang (SAE 2014-01-0021): stick-slip goes with wiping everywhere **except above a wiping speed of about 0.725 m/s**;
+  faster wiping steadies it.
+- The motor: a two-speed wiper motor is commonly a brushed DC motor with three brushes (low speed, high speed and a
+  common one), turning faster on the high one: "for example 45" and "65 cycles per minute" (the multi-speed motor
+  patent US 5,485,049); worm-geared down to the crank. A brushless wiper motor's patent
+  (US 10,442,401) puts its noise at the slots times the turns a second (magnetic noise 150 to 500 Hz, the gearbox's about
+  300 Hz, a conventional motor's about 600 Hz).
+
+**As built.**
+
+- **The stroke**: from the wipers' own animation (`render::wiper_stroke`): at each of its 64 frames how far out the
+  blades are (their points' mean distance from where the first frame, parked, has them) and how far they move to the
+  next, so the blade's speed and where it turns back are the car's (a blade whose points are 0.35 m from its pivot on
+  average, turning 100 degrees: about 1.4 m/s at most slow, 2.1 fast).
+- **The thock**: one as each stroke begins, leaving park and turning back at the far end (two a cycle; none as it parks),
+  counted between frames so none is lost at 36 fps. A thump falling from 160 to 95 Hz (the motor and the linkage taking
+  up the load), the linkage's knock (260 and 700 Hz: what a headset's small speakers still play of it), the lip's flip
+  (a 6 ms burst about 2 kHz); four of them a little apart in pitch. Its peak 0.12 at the slow speed, 0.09 at the fast
+  (the thud ruling the slow), up to 1.3 times on dry glass. Ours, set by ear.
+- **The motor**: the armature about 40 turns a second (a 50:1 worm to the crank's 45), the commutator's 12 bars a turn
+  (480 Hz) with sidebands a turn apart, its harmonics, the worm's mesh at 280 Hz, the turn itself, and the brushes' hiss
+  pulsing with the commutation; muffled above 2.5 kHz (behind the bulkhead). Its pitch rises as the blades go out and
+  falls as they come back (the user's ear: ours): 0.80 to 1.00 of it at the slow speed (383 to 479 Hz, 3.9 semitones),
+  0.96 to 1.06 at the fast (459 to 507 Hz, 1.7 semitones: more even, near the top), 3% lower on dry glass (the load).
+  An rms of 0.011 slow, 0.016 fast (the whine ruling the fast). Held over the frame a steady wipe parks between cycles.
+- **The water the blade meets**: the drops the windscreen's cells it passes took since a blade last passed
+  (`Windscreen::clock` less `wiped`), as 1 - e^(-drops / 0.15), and at least 0.7 of the way to wet on glass just wiped
+  in rain of 0.4 and more (its film; none below 0.05). Ours. So in a drizzle with a wipe every 5 s the stroke out meets
+  wet glass (0.56 on average) and the stroke back dry (0.14); in light rain 0.72; heavy 0.85.
+- **The blade**: a soft swish over water (noise 400 to 2,500 Hz, rms 0.009 wet through) and a scrape on dry glass
+  (noise 700 to 6,000 Hz with a ring at 1.2 kHz, shaken at 29 Hz, rms 0.02 dry: about 7 dB over the swish), crossfaded by
+  the water and rising as the square root of the blade's speed. On dry glass below 0.725 m/s (as the blade slows to turn,
+  about a quarter of a slow cycle) a squeal: 1 kHz wavering by 25 Hz, its harmonics, broken up at 29 Hz, rms up to
+  0.012 as the square of the dryness. Ours, set by ear, from those facts.
+- **From outside** (the chase camera): the motor a quarter as loud, the blade half, the thock a third.
+
+Levels heard (`open-ac --rain-sound-clips`, from inside a parked car): the wipers alone slow in light rain about -36.5 dBFS
+rms (each thock about 5 dB over the rest), fast in heavy rain -34.5; on dry glass -32.5; with the rain, light rain and
+slow wipers -29.4, heavy rain and fast -25.5 (the rain alone -30.4 and -26.1).
+
+Sources: Amman, Otto and Jones, "Sound Quality Analysis of Vehicle Windshield Wiper Systems", SAE 931345, 1993
+(https://saemobilus.sae.org/papers/sound-quality-analysis-vehicle-windshield-wiper-systems-931345); Zhang, "Experimental
+Investigation into Friction Induced Noise of Automotive Wiper System", SAE 2010-01-0749
+(https://saemobilus.sae.org/papers/experimental-investigation-friction-induced-noise-automotive-wiper-system-2010-01-0749);
+Huang, SAE 2014-01-0021 (https://saemobilus.sae.org/content/2014-01-0021); Frontiers in Mechanical Engineering 2024
+(https://www.frontiersin.org/journals/mechanical-engineering/articles/10.3389/fmech.2024.1471045/full); US 10,442,401
+(https://patents.google.com/patent/US10442401B2/en); US 5,485,049 (https://patents.google.com/patent/US5485049A/en).
+Their abstracts and texts read for facts; no code. Not found: a measured spectrum of a car's wipers from the seat.
 
 ---
 

@@ -104,11 +104,11 @@ std::optional<WindscreenGlass> find_windscreen(const gt3r::scene::Model& car, co
     return g;
 }
 
-std::vector<std::vector<int>> wiper_cells(const WindscreenGlass& glass, const std::vector<const gt3r::scene::Model*>& parts,
-                                          const std::vector<std::vector<gr::Mat4>>& frames) {
-    constexpr int kX = Windscreen::kCellsX, kY = Windscreen::kCellsY;
-    // Each part's points at rest in the car's frame: along its triangles' edges every 2 cm (a blade of few vertices
-    // covers its length), at most 1,500 (spread over them).
+namespace {
+
+// Each part's points at rest in the car's frame: along its triangles' edges every 2 cm (a blade of few vertices covers
+// its length), at most 1,500 (spread over them).
+std::vector<std::vector<gr::Vec3>> part_points(const std::vector<const gt3r::scene::Model*>& parts) {
     std::vector<std::vector<gr::Vec3>> points(parts.size());
     for (size_t k = 0; k < parts.size(); ++k) {
         std::vector<gr::Vec3> all;
@@ -124,6 +124,15 @@ std::vector<std::vector<int>> wiper_cells(const WindscreenGlass& glass, const st
         const size_t step = std::max<size_t>(1, all.size() / 1500);
         for (size_t i = 0; i < all.size(); i += step) points[k].push_back(all[i]);
     }
+    return points;
+}
+
+} // namespace
+
+std::vector<std::vector<int>> wiper_cells(const WindscreenGlass& glass, const std::vector<const gt3r::scene::Model*>& parts,
+                                          const std::vector<std::vector<gr::Mat4>>& frames) {
+    constexpr int kX = Windscreen::kCellsX, kY = Windscreen::kCellsY;
+    const std::vector<std::vector<gr::Vec3>> points = part_points(parts);
     const float cw = (glass.hi[0] - glass.lo[0]) / kX, ch = (glass.hi[1] - glass.lo[1]) / kY;
     const auto cell_of = [&](const gr::Vec3& q) {
         if (std::fabs(q.z) > 0.15f) return -1; // (off the glass: the arm's pivot, its linkage under the cowl)
@@ -146,6 +155,28 @@ std::vector<std::vector<int>> wiper_cells(const WindscreenGlass& glass, const st
         out[f].assign(cells.begin(), cells.end());
     }
     return out;
+}
+
+WiperStroke wiper_stroke(const std::vector<const gt3r::scene::Model*>& parts, const std::vector<std::vector<gr::Mat4>>& frames) {
+    WiperStroke s;
+    const std::vector<std::vector<gr::Vec3>> points = part_points(parts);
+    size_t count = 0;
+    for (const auto& p : points) count += p.size();
+    if (frames.empty() || count == 0) return s;
+    // The points' mean distance between where frame `f` and frame `g` have them.
+    const auto mean = [&](size_t f, size_t g) {
+        double sum = 0;
+        for (size_t k = 0; k < points.size() && k < frames[f].size() && k < frames[g].size(); ++k)
+            for (const gr::Vec3& p : points[k]) sum += gr::length(frames[g][k].transform_point(p) - frames[f][k].transform_point(p));
+        return float(sum / double(count));
+    };
+    float far = 0;
+    for (size_t f = 0; f < frames.size(); ++f) {
+        s.out.push_back(mean(0, f)), s.metres.push_back(mean(f, (f + 1) % frames.size()));
+        if (s.out.back() > far) far = s.out.back(), s.turn = double(f) / double(frames.size());
+    }
+    for (float& o : s.out) o = far > 1e-4f ? o / far : 0.0f;
+    return s;
 }
 
 float windscreen_drop_rate(float intensity) {

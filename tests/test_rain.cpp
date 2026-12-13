@@ -14,6 +14,7 @@
 #include "openac/sim/track_collision.h"
 #include "openac/sim/wet_grip.h"
 #include "openac/sound/rain_sound.h"
+#include "openac/sound/wiper_sound.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -267,6 +268,105 @@ TEST(rain_sound_loops) {
     CHECK(mixer.voices() == 0);
 }
 
+TEST(wiper_sound) {
+    // A thock each stroke begun: leaving park and turning back at the far end, two a cycle, whatever the frame's length;
+    // none parked, none as a cycle ends into park.
+    const auto strokes = [](double per_second, double frame, double seconds, double pause) {
+        double phase = 0, wait = 0;
+        int n = 0;
+        for (double t = 0; t < seconds; t += frame) {
+            const double was = phase;
+            if (phase > 0 || (wait -= frame) <= 0) {
+                phase += frame * per_second;
+                if (phase >= 1) phase = 0, wait = pause;
+            }
+            n += sound::wiper_strokes(was, phase, 0.5);
+        }
+        return n;
+    };
+    CHECK(strokes(0.75, 1.0 / 90, 4.3, 0) == 2 * 3 + 1);  // 45 a minute: three cycles whole and a fourth begun
+    CHECK(strokes(0.75, 1.0 / 36, 4.3, 0) == 2 * 3 + 1);  // the same at the Quest's rate
+    CHECK(strokes(0.75, 1.0 / 60, 7.5, 5) == 2 * 2);      // intermittent: a cycle, 5 s parked, the next
+    CHECK(sound::wiper_strokes(0, 0, 0.5) == 0 && sound::wiper_strokes(0.9, 0, 0.5) == 0);
+    CHECK(sound::wiper_strokes(0.45, 0.55, 0.5) == 1 && sound::wiper_strokes(0, 0.01, 0.5) == 1);
+    // The motor's pitch follows the stroke: rising as the blades go out, falling as they come back (the same at the same
+    // place); at the fast speed a narrower range, nearer the top.
+    for (const bool fast : {false, true}) {
+        CHECK(sound::wiper_hum_pitch(0, fast) < sound::wiper_hum_pitch(0.5f, fast));
+        CHECK(sound::wiper_hum_pitch(0.5f, fast) < sound::wiper_hum_pitch(1, fast));
+    }
+    const float slow_range = sound::wiper_hum_pitch(1, false) - sound::wiper_hum_pitch(0, false);
+    const float fast_range = sound::wiper_hum_pitch(1, true) - sound::wiper_hum_pitch(0, true);
+    CHECK(fast_range < 0.6f * slow_range && sound::wiper_hum_pitch(0, true) > sound::wiper_hum_pitch(0.5f, false));
+    CHECK(sound::wiper_hum_pitch(1, true) >= sound::wiper_hum_pitch(1, false));
+    // The water the blade meets: none for no drops since it last passed and no rain, more for more; in rain, glass just
+    // wiped keeps a film, more in heavier rain.
+    CHECK(sound::wiper_water(0, 0) == 0 && sound::wiper_water(0.05f, 0) < sound::wiper_water(0.3f, 0) && sound::wiper_water(2, 0) > 0.99f);
+    CHECK(sound::wiper_water(0, 0.1f) < sound::wiper_water(0, 0.3f) && near(sound::wiper_water(0, 0.6f), 0.7, 1e-4));
+    CHECK(sound::wiper_water(0.1f, 0.3f) > sound::wiper_water(0.1f, 0));
+    // The blade on the glass: louder the drier (the swish and the scrape together), its squeal only dry and slow (as it
+    // turns at the ends); nothing parked.
+    sound::WiperHeard h;
+    h.moving = true, h.speed = 1.0f, h.out = 0.5f;
+    const auto blade = [&](float water, float speed) {
+        sound::WiperHeard x = h;
+        x.water = water, x.speed = speed;
+        const sound::WiperMix m = sound::wiper_mix(x);
+        return std::sqrt(m.swish * m.swish + m.scrape * m.scrape + m.squeal * m.squeal);
+    };
+    CHECK(blade(0, 1) > blade(0.5f, 1) && blade(0.5f, 1) > blade(1, 1) && blade(0, 1) > 2 * blade(1, 1));
+    h.water = 0, h.speed = 0.2f;
+    CHECK(sound::wiper_mix(h).squeal > 0);
+    h.speed = 1.0f;
+    CHECK(sound::wiper_mix(h).squeal == 0);
+    h.water = 1, h.speed = 0.2f;
+    CHECK(sound::wiper_mix(h).squeal == 0);
+    h.moving = false;
+    const sound::WiperMix parked = sound::wiper_mix(h);
+    CHECK(parked.hum == 0 && parked.swish == 0 && parked.scrape == 0 && parked.thock == 0);
+    // The whine louder at the fast speed, the thock at the slow.
+    h.moving = true;
+    sound::WiperHeard f = h;
+    f.fast = true;
+    CHECK(sound::wiper_mix(f).hum > sound::wiper_mix(h).hum && sound::wiper_mix(f).thock < sound::wiper_mix(h).thock);
+    // Its loops: seamless, not silent, the same for the same seed.
+    for (int k = 0; k < int(sound::WiperLoop::Count); ++k) {
+        const sound::Clip c = sound::make_wiper_loop(sound::WiperLoop(k), 8000, 3);
+        CHECK(c.channels == 1 && c.frames >= 8000);
+        double step = 0, energy = 0;
+        for (size_t i = 1; i < c.pcm.size(); ++i) step = std::max(step, std::fabs(double(c.pcm[i]) - double(c.pcm[i - 1])));
+        for (const auto v : c.pcm) energy += double(v) * double(v);
+        CHECK(step > 0 && std::fabs(double(c.pcm[0]) - double(c.pcm.back())) <= step && energy / double(c.pcm.size()) > 1e6);
+        CHECK(sound::make_wiper_loop(sound::WiperLoop(k), 8000, 3).pcm == c.pcm);
+    }
+    // A thock: short and low, most of it in its first 60 ms.
+    const sound::Clip t = sound::make_wiper_thock(0, 8000, 3);
+    double early = 0, all = 0;
+    for (size_t i = 0; i < t.pcm.size(); ++i) (i < 480 ? early : all) += double(t.pcm[i]) * double(t.pcm[i]);
+    CHECK(early > 0.85 * (early + all));
+    // Played as the wipers go: the motor and the blade as they move, a thock a stroke; on a frame parked between cycles
+    // the motor runs on; parked longer, all of it stops.
+    sound::Mixer mixer(8000);
+    std::vector<float> out(2 * 400);
+    {
+        sound::WiperSound wipers(mixer, 1);
+        sound::WiperHeard w;
+        wipers.update(w, 0.02f);
+        CHECK(mixer.voices() == 0);
+        w.moving = true, w.speed = 1.0f, w.out = 0.3f, w.water = 0.5f, w.strokes = 1;
+        wipers.update(w, 0.02f);
+        const size_t moving = mixer.voices();
+        CHECK(moving >= 4); // the motor, the swish, the scrape, the thock
+        mixer.mix(out.data(), 400);
+        w.moving = false, w.speed = 0, w.out = 0, w.strokes = 0;
+        wipers.update(w, 0.02f);
+        mixer.mix(out.data(), 400);
+        CHECK(mixer.voices() >= 3);
+        for (int i = 0; i < 20; ++i) wipers.update(w, 0.02f), mixer.mix(out.data(), 400);
+        CHECK(mixer.voices() == 0);
+    }
+}
+
 // The windscreen (render/windscreen.h): a car of a sloped pane ahead of the eyes and a flat dash below it, and a wiper
 // turning on the pane.
 namespace {
@@ -327,6 +427,16 @@ TEST(windscreen_found_from_the_eyes_and_wiped) {
     const float share = float(count) / float(swept.size());
     CHECK(share > 0.2f && share < 0.45f);
     CHECK(right == 0);
+    // Its stroke, for its sound: parked at the first frame, furthest out at the middle (where it turns back), and along
+    // the way the blade's points move on average as a point 0.35 m from the pivot does (a quarter turn: 0.55 m).
+    const render::WiperStroke stroke = render::wiper_stroke({&blade}, frames);
+    CHECK(stroke.out.size() == 64 && stroke.metres.size() == 64);
+    CHECK(stroke.out[0] == 0 && near(stroke.out[32], 1, 1e-4) && near(stroke.turn, 0.5, 1e-9));
+    CHECK(stroke.out[8] < stroke.out[16] && stroke.out[48] > stroke.out[56]);
+    float path = 0;
+    for (int f = 0; f < 32; ++f) path += stroke.metres[size_t(f)];
+    CHECK(near(path, 0.35 * 3.14159265 / 2, 0.08));
+    CHECK(render::wiper_stroke({}, frames).out.empty());
     // The drops: more the harder it rains, blown up the glass only at speed.
     CHECK(render::windscreen_drop_rate(0) == 0 && render::windscreen_drop_rate(0.5f) > render::windscreen_drop_rate(0.1f));
     CHECK(render::windscreen_flow(5) == 0 && render::windscreen_flow(55) > 0.6f);

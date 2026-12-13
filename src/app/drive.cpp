@@ -641,6 +641,9 @@ void Drive::stop_sound() {
     if (rain_sound_coming_.valid()) rain_sound_coming_.wait();
     rain_sound_coming_ = {};
     rain_sound_.reset();
+    if (wiper_sound_coming_.valid()) wiper_sound_coming_.wait();
+    wiper_sound_coming_ = {};
+    wiper_sound_.reset();
     sound_.reset();
     output_.reset(), sound_paused_ = false;
 }
@@ -725,6 +728,21 @@ void Drive::update_sound(const sound::Listener& listener, bool inside, double gi
         }
         rain_sound_->update(h, float(std::min(dt, 0.25)));
     }
+    // The wipers': made on a thread once the car has wipers and it rains or they move (about 30 ms on the desktop), then
+    // heard as they go.
+    if (rain_options_.wiper_sound && !wiper_stroke_.out.empty() && (rain_.intensity > 0 || wiper_heard_.moving) && !wiper_sound_ &&
+        !wiper_sound_coming_.valid()) {
+        sound::Mixer* mixer = mixer_.get();
+        wiper_sound_coming_ = std::async(std::launch::async, [mixer] { return std::make_unique<sound::WiperSound>(*mixer); });
+    }
+    if (wiper_sound_coming_.valid() && wiper_sound_coming_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) wiper_sound_ = wiper_sound_coming_.get();
+    if (wiper_sound_) {
+        sound::WiperHeard h = wiper_heard_;
+        if (!rain_options_.wiper_sound) h.moving = false, h.strokes = 0;
+        h.strokes = std::min(h.strokes, 2), h.inside = inside;
+        wiper_sound_->update(h, float(std::min(dt, 0.25)));
+    }
+    wiper_heard_.strokes = 0;
     hear_traffic(listener, std::min(dt, 0.25));
     // The other cars: the nearest few within reach heard, from outside each.
     if (!field_ || field_sounds_.empty()) return;
@@ -1532,7 +1550,7 @@ void Drive::update_rain(double seconds) {
 }
 
 void Drive::fit_windscreen() {
-    glass_.reset(), wiper_cells_.clear();
+    glass_.reset(), wiper_cells_.clear(), wiper_stroke_ = {};
     if (!car_) return;
     glass_ = render::find_windscreen(car_->model, eyes_);
     if (!glass_) {
@@ -1552,12 +1570,18 @@ void Drive::fit_windscreen() {
             parts.push_back(&p.model);
             for (size_t f = 0; f < frames.size(); ++f) frames[f].push_back(p.wipe[f]);
         }
-    if (!parts.empty()) wiper_cells_ = render::wiper_cells(*glass_, parts, frames);
+    if (!parts.empty()) wiper_cells_ = render::wiper_cells(*glass_, parts, frames), wiper_stroke_ = render::wiper_stroke(parts, frames);
     std::set<int> swept;
     for (const auto& c : wiper_cells_) swept.insert(c.begin(), c.end());
     std::printf("windscreen: %s, %.2f x %.2f m; %zu wiper parts sweeping %zu of its %d cells%s\n", names.c_str(),
                 double(glass_->hi[0] - glass_->lo[0]), double(glass_->hi[1] - glass_->lo[1]), parts.size(), swept.size(),
                 render::Windscreen::kCellsX * render::Windscreen::kCellsY, parts.empty() ? " (no wipers: the air alone clears it)" : "");
+    if (!wiper_stroke_.out.empty()) {
+        float path = 0, most = 0;
+        for (const float m : wiper_stroke_.metres) path += m, most = std::max(most, m);
+        std::printf("windscreen: the wipers turn back at %.2f of their cycle, their points moving %.2f m a cycle (at most %.2f m/s slow)\n",
+                    wiper_stroke_.turn, double(path), double(most) * wiper_stroke_.metres.size() * 45 / 60);
+    }
 }
 
 void Drive::update_windscreen(double seconds) {
@@ -1595,12 +1619,28 @@ void Drive::update_windscreen(double seconds) {
         glass_started_ = true;
     }
     if (!sheltered) w.clock += render::windscreen_drop_rate(i) * float(seconds);
-    // Where the wipers passed since the last frame: their frames from where they were to where they are.
+    // Where the wipers passed since the last frame: their frames from where they were to where they are. For their
+    // sound, the drops those cells took since a blade last passed (the water it met there).
     if (!wiper_cells_.empty() && (wiper_phase_ != was)) {
         const int n = int(wiper_cells_.size());
         const int from = int(was * n), to = wiper_phase_ > 0 ? int(wiper_phase_ * n) : n - 1; // (a cycle done: to its end)
+        double drops = 0;
+        int cells = 0;
         for (int f = from; f <= to && f < n; ++f)
-            for (const int c : wiper_cells_[size_t(f)]) w.wiped[c] = w.clock;
+            for (const int c : wiper_cells_[size_t(f)]) drops += std::clamp(w.clock - w.wiped[c], 0.0f, 10.0f), ++cells, w.wiped[c] = w.clock;
+        if (cells > 0) wiper_heard_.water = sound::wiper_water(float(drops / cells), sheltered ? 0.0f : i);
+    }
+    // What the sound hears of them: where they are, how fast the blades go, the strokes begun.
+    if (!wiper_stroke_.out.empty()) {
+        sound::WiperHeard& h = wiper_heard_;
+        const int n = int(wiper_stroke_.out.size());
+        const double at = wiper_phase_ * n;
+        const int f = std::min(int(at), n - 1), g = (f + 1) % n;
+        const float t = float(at - f);
+        h.moving = wiper_phase_ > 0, h.fast = mode == W::Fast;
+        h.out = h.moving ? wiper_stroke_.out[size_t(f)] * (1 - t) + wiper_stroke_.out[size_t(g)] * t : 0.0f;
+        h.speed = h.moving ? (wiper_stroke_.metres[size_t(f)] * (1 - t) + wiper_stroke_.metres[size_t(g)] * t) * float(n * per_second) : 0.0f;
+        h.strokes += sound::wiper_strokes(was, wiper_phase_, wiper_stroke_.turn);
     }
     const float speed = sim_ ? float(sim_->speed()) : 0.0f;
     const float wrap = render::Windscreen::kFlowSlots * w.slot;
