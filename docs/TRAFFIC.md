@@ -41,7 +41,10 @@ drawn as those cars of the install (their folder names), or else the first four 
 Quattroporte, Cayenne the install has; each kind in up to 6 of its skins (4 on the Quest), drawn at random from all its
 skins each drive. A slot each car drawn at once, as many as the density wants at the busiest place on the lanes
 (`traffic::Traffic::most_wanted`: each 100 m square of its grid a focus; any track's lanes, not one track's numbers):
-a car that comes takes a free slot, of the kind and in the skin least seen among the cars within 250 m of it (each
+a slot without a car is hidden, its shadow too (one level of each car casts its shadow while hidden, so that it does
+not come and go as the car's levels change: a slot's only while it is out; the empty ones stood where the drive
+started, and at Shibaura heavy traffic cast 2.0M triangles of shadows there, 0.3M without). A car that comes takes a
+free slot, of the kind and in the skin least seen among the cars within 250 m of it (each
 counted by its nearness, one of the same kind in another skin a quarter), its model stood where the traffic has it,
 its tyres' bottoms (its wheels' middles less their radius: a near level's wheels are a model apart, and its body's lowest point, a splitter or the floor,
 had the tyres sunk into the road by the car's ground clearance) on the road under its lane (half a metre under the lane

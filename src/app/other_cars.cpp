@@ -454,7 +454,7 @@ void OtherCars::move_to(size_t i, const sim::V3& ground_point, const sim::V3& fo
                         bool lights, const sim::Ground* ground, std::vector<render::ForwardRenderer::Item>& items) {
     Placed& p = placed_[i];
     const Model& model = *models_[p.model];
-    if (p.away) p.away = false, p.level = -1; // (look_from() shows a level again)
+    if (p.away) p.away = false, p.level = -1, casting(p, true, items); // (look_from() shows a level again)
     for (size_t k = 0; k < p.glow.size(); ++k)
         ac::lamp_glow(model.lamps, model.levels[k].drawn.lamps_of, braking, lights, p.glow[k]);
     // The model's frame: z along `forward`, x to its side (level, then leant by the camber about z), y up from both.
@@ -489,10 +489,22 @@ void OtherCars::move_to(size_t i, const sim::V3& ground_point, const sim::V3& fo
     }
 }
 
+void OtherCars::casting(const Placed& p, bool on, std::vector<render::ForwardRenderer::Item>& items) const {
+    if (!uploaded_) return; // (its items not there yet)
+    const Model& model = *models_[p.model];
+    size_t n = p.first_item;
+    for (size_t k = 0; k < model.levels.size(); ++k)
+        for (size_t part = 0; part < model.levels[k].items() && n < items.size(); ++part, ++n)
+            if (k == model.caster()) items[n].casts = on ? render::ForwardRenderer::Item::Casts::Always : render::ForwardRenderer::Item::Casts::Never;
+}
+
 void OtherCars::hide(size_t i, std::vector<render::ForwardRenderer::Item>& items) {
     Placed& p = placed_[i];
     if (p.away) return;
     p.away = true, p.level = -1;
+    // Not drawn, and no shadow either: its caster level casts while hidden only while it is out (a slot without a car
+    // stands where the drive started, and cast every one's shadow there).
+    casting(p, false, items);
     const Model& model = *models_[p.model];
     size_t n = p.first_item;
     for (const Model::Level& l : model.levels)
