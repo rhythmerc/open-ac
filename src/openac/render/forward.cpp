@@ -18,6 +18,7 @@
 #include "openac/render/shaders/generated/forward_vert_multiview.h"
 #include "openac/render/shaders/generated/light_low_frag.h"
 #include "openac/render/shaders/generated/light_low_steady_frag.h"
+#include "openac/render/shaders/generated/light_low_fine_frag.h"
 #include "openac/render/shaders/generated/light_low_frag_top.h"
 #include "openac/render/shaders/generated/light_low_steady_top_frag.h"
 #include "openac/render/shaders/generated/light_low_vert.h"
@@ -141,7 +142,17 @@ struct LightLowUniforms {
 struct LightSteadyUniforms {
     float from_clip[2][16]; // as LightLowUniforms'
     float to_last[2][16];   // the world about each view's eye -> the last frame's clip space of that view
-    float params[4];        // x: this frame's share; y: 1 if the last frame's are there
+    float params[4];        // x: this frame's share; y: 1 if the last frame's are there; z: 1 if to_car is
+    float to_car[2][16];    // and where the same point about the player's car was (set_lights_low_car; after the
+                            // rest: light_low_steady_top.frag reads them without it)
+};
+
+struct LightFineUniforms {
+    float from_clip[2][16]; // as LightSteadyUniforms'
+    float to_last[2][16];
+    float to_car[2][16];
+    float params[4];
+    float fine[4]; // xy: this frame's points in their coarse texels (LightLowUniforms' jitter); zw: fine texels a coarse one
 };
 
 struct ShadowVertexUniforms {
@@ -1307,8 +1318,8 @@ void ForwardRenderer::push_shadow_uniforms(SDL_GPUCommandBuffer* cmd, const View
     // The lights at low resolution: in the eyes' pass, when drawn for as many views as it has.
     su.low_take[3] = moon_shadows_ ? 1.0f : 0.0f;
     if (eyes && low_lights_for(views)) {
-        su.low[0] = 1.0f / float(low_drawn_w_), su.low[1] = 1.0f / float(low_drawn_h_), su.low[2] = float(low_w_), su.low[3] = float(low_h_);
-        su.low_take[0] = 1, su.low_take[1] = 1.5f * std::max(float(low_drawn_w_) / float(low_w_), float(low_drawn_h_) / float(low_h_));
+        su.low[0] = 1.0f / float(low_drawn_w_), su.low[1] = 1.0f / float(low_drawn_h_), su.low[2] = float(low_tex_w_), su.low[3] = float(low_tex_h_);
+        su.low_take[0] = 1, su.low_take[1] = 1.5f * std::max(float(low_drawn_w_) / float(low_tex_w_), float(low_drawn_h_) / float(low_tex_h_));
     }
     for (int v = 0; v < 2; ++v) {
         const gr::Vec3& e = views.eye[views.count > 1 ? v : 0];
@@ -2174,11 +2185,16 @@ bool ForwardRenderer::draw_lights_low(SDL_GPUCommandBuffer* cmd, const Views& vi
     const int layers = own ? low_source_views_ : edge_views_;
     if (layers != std::min(views.count, 2)) return false;
     // Its targets, as what they are added up at.
-    SDL_GPUTexture** const all[16] = {&low_lit_[0],       &low_lit_[1],       &low_towards_[0],    &low_towards_[1],
+    SDL_GPUTexture** const all[17] = {&low_lit_[0],       &low_lit_[1],       &low_towards_[0],    &low_towards_[1],
                                       &low_depth_[0],     &low_depth_[1],     &low_fresh_lit_,     &low_fresh_towards_,
                                       &low_eye_[0],       &low_eye_[1],       &low_key_[0],        &low_key_[1],
-                                      &low_fresh_key_[0], &low_fresh_key_[1], &low_fresh_all_lit_, &low_fresh_all_towards_};
-    if (!low_lit_[0] || low_w_ != source_w || low_h_ != source_h || low_layers_ != layers) {
+                                      &low_fresh_key_[0], &low_fresh_key_[1], &low_fresh_all_lit_, &low_fresh_all_towards_,
+                                      &low_fresh_depth_};
+    // Held at a finer grid (set_lights_low_fine), not with a light left out.
+    const bool wants_top = low_top_pipeline_ && low_steady_top_pipeline_ && low_top_ > 0.0f;
+    const int fine_x = wants_top ? 1 : low_fine_[0], fine_y = wants_top ? 1 : low_fine_[1];
+    if (!low_lit_[0] || low_w_ != source_w || low_h_ != source_h || low_layers_ != layers || low_made_fine_[0] != fine_x ||
+        low_made_fine_[1] != fine_y) {
         for (SDL_GPUTexture** t : all)
             if (*t) SDL_ReleaseGPUTexture(device, *t), *t = nullptr;
         SDL_GPUTextureCreateInfo ci{};
@@ -2191,8 +2207,17 @@ bool ForwardRenderer::draw_lights_low(SDL_GPUCommandBuffer* cmd, const Views& vi
         low_fresh_all_lit_ = SDL_CreateGPUTexture(device, &ci), low_fresh_all_towards_ = SDL_CreateGPUTexture(device, &ci);
         // The depth as half a float: the eyes take a texel within 2% of their depth, and a half's steps are a
         // thousandth of it.
-        ci.format = SDL_GPU_TEXTUREFORMAT_R16_FLOAT;
+        // (Beside it, the share of the light that is the player's car's own.)
+        ci.format = SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT;
+        low_fresh_depth_ = SDL_CreateGPUTexture(device, &ci);
+        // What the eyes read, at the finer grid where held there.
+        ci.width = Uint32(source_w * fine_x), ci.height = Uint32(source_h * fine_y);
         for (int k = 0; k < 2; ++k) low_depth_[k] = SDL_CreateGPUTexture(device, &ci);
+        ci.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+        for (int k = 0; k < 2; ++k)
+            SDL_ReleaseGPUTexture(device, low_lit_[k]), SDL_ReleaseGPUTexture(device, low_towards_[k]),
+                low_lit_[k] = SDL_CreateGPUTexture(device, &ci), low_towards_[k] = SDL_CreateGPUTexture(device, &ci);
+        ci.width = Uint32(source_w), ci.height = Uint32(source_h);
         // With a light left out: for the eyes, that depth and the light (its number, as a float: whole to 2^24); the
         // key, the depth as half a float beside the light, and its mark.
         ci.format = SDL_GPU_TEXTUREFORMAT_R32G32_FLOAT;
@@ -2200,19 +2225,20 @@ bool ForwardRenderer::draw_lights_low(SDL_GPUCommandBuffer* cmd, const Views& vi
         ci.format = SDL_GPU_TEXTUREFORMAT_R32G32_UINT;
         for (int k = 0; k < 2; ++k) low_key_[k] = SDL_CreateGPUTexture(device, &ci), low_fresh_key_[k] = SDL_CreateGPUTexture(device, &ci);
         low_w_ = source_w, low_h_ = source_h, low_layers_ = layers, low_history_ = low_keys_ = false;
+        low_made_fine_[0] = fine_x, low_made_fine_[1] = fine_y, low_tex_w_ = source_w * fine_x, low_tex_h_ = source_h * fine_y;
         bool made = true;
         for (SDL_GPUTexture** t : all) made = made && *t;
         if (!made) {
             LOG_WARN("forward renderer: the lights at low resolution's targets: %s", SDL_GetError());
             for (SDL_GPUTexture** t : all)
                 if (*t) SDL_ReleaseGPUTexture(device, *t), *t = nullptr;
-            low_w_ = low_h_ = low_layers_ = 0;
+            low_w_ = low_h_ = low_layers_ = low_tex_w_ = low_tex_h_ = 0;
             return false;
         }
     }
     if (!low_pipeline_ && low_pipeline_views_ == layers) return false; // (refused once: not tried each frame)
     if (!low_pipeline_ || low_pipeline_views_ != layers) {
-        for (SDL_GPUGraphicsPipeline** p : {&low_pipeline_, &low_steady_pipeline_, &low_top_pipeline_, &low_steady_top_pipeline_})
+        for (SDL_GPUGraphicsPipeline** p : {&low_pipeline_, &low_steady_pipeline_, &low_top_pipeline_, &low_steady_top_pipeline_, &low_fine_pipeline_})
             if (*p) SDL_ReleaseGPUGraphicsPipeline(device, *p), *p = nullptr;
         SDL_GPUShader* vs =
             layers > 1 ? ctx_.create_shader(spirv(shaders::light_low_vert_multiview_spv, sizeof(shaders::light_low_vert_multiview_spv)), true, 0, 0)
@@ -2223,6 +2249,7 @@ bool ForwardRenderer::draw_lights_low(SDL_GPUCommandBuffer* cmd, const Views& vi
         SDL_GPUShader* fs_top = ctx_.create_shader(spirv(shaders::light_low_frag_top_spv, sizeof(shaders::light_low_frag_top_spv)), false, 2, 1, 2);
         SDL_GPUShader* steady_top =
             ctx_.create_shader(spirv(shaders::light_low_steady_top_frag_spv, sizeof(shaders::light_low_steady_top_frag_spv)), false, 9, 1);
+        SDL_GPUShader* fine = ctx_.create_shader(spirv(shaders::light_low_fine_frag_spv, sizeof(shaders::light_low_fine_frag_spv)), false, 7, 1);
         if (vs && fs) {
             SDL_GPUColorTargetDescription target[5] = {};
             SDL_GPUGraphicsPipelineCreateInfo pi{};
@@ -2249,13 +2276,14 @@ bool ForwardRenderer::draw_lights_low(SDL_GPUCommandBuffer* cmd, const Views& vi
                 return p;
             };
             constexpr SDL_GPUTextureFormat rgba = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
-            low_pipeline_ = make(fs, {rgba, rgba, SDL_GPU_TEXTUREFORMAT_R16_FLOAT});
+            low_pipeline_ = make(fs, {rgba, rgba, SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT});
             low_steady_pipeline_ = make(steady, {rgba, rgba});
             low_top_pipeline_ = make(fs_top, {rgba, rgba, SDL_GPU_TEXTUREFORMAT_R32G32_UINT, rgba, rgba});
             low_steady_top_pipeline_ = make(steady_top, {rgba, rgba, SDL_GPU_TEXTUREFORMAT_R32G32_UINT, SDL_GPU_TEXTUREFORMAT_R32G32_FLOAT});
+            low_fine_pipeline_ = make(fine, {rgba, rgba, SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT});
             if (pi.props) SDL_DestroyProperties(pi.props);
         }
-        for (SDL_GPUShader* sh : {vs, fs, steady, fs_top, steady_top})
+        for (SDL_GPUShader* sh : {vs, fs, steady, fs_top, steady_top, fine})
             if (sh) SDL_ReleaseGPUShader(device, sh);
         low_pipeline_views_ = layers;
         if (!low_pipeline_) {
@@ -2284,8 +2312,12 @@ bool ForwardRenderer::draw_lights_low(SDL_GPUCommandBuffer* cmd, const Views& vi
     // there where a texel beside it left out another: that pass runs for it alone where they are not held steady.
     const bool top = low_top_pipeline_ && low_steady_top_pipeline_ && low_top_ > 0.0f;
     if (top != low_top_on_) low_history_ = low_keys_ = false; // (the last frame's held in the other's targets)
-    const bool blend = (top ? low_steady_top_pipeline_ : low_steady_pipeline_) && low_share_ < 1.0f;
-    const bool steady = blend || top;
+    // Held at a finer grid (set_lights_low_fine; its targets made so above): light_low_fine.frag in
+    // light_low_steady.frag's place, even with each frame's alone (then filtered up to the fine grid).
+    const bool fine = !top && (low_made_fine_[0] > 1 || low_made_fine_[1] > 1);
+    if (fine && !low_fine_pipeline_) return false;
+    const bool blend = (top ? low_steady_top_pipeline_ : fine ? low_fine_pipeline_ : low_steady_pipeline_) && low_share_ < 1.0f;
+    const bool steady = blend || top || fine;
     if (!blend) low_history_ = false;
     const int now = low_history_ ? 1 - low_now_ : low_now_, was = 1 - now;
     // The fresh keys flip each frame the light is left out, the last frame's read by light_low.frag.
@@ -2341,7 +2373,7 @@ bool ForwardRenderer::draw_lights_low(SDL_GPUCommandBuffer* cmd, const Views& vi
         const SDL_GPUTextureSamplerBinding motion[2] = {{source, point_sampler_}, {low_fresh_key_[key_was], point_sampler_}};
         if (!draw(low_top_pipeline_, ct, 5, motion, 2, &u, sizeof(u), true)) return false;
     } else {
-        ct[2].texture = low_depth_[now];
+        ct[2].texture = fine ? low_fresh_depth_ : low_depth_[now];
         const SDL_GPUTextureSamplerBinding motion = {source, point_sampler_};
         if (!draw(low_pipeline_, ct, 3, &motion, 1, &u, sizeof(u), true)) return false;
     }
@@ -2355,7 +2387,22 @@ bool ForwardRenderer::draw_lights_low(SDL_GPUCommandBuffer* cmd, const Views& vi
                                gr::translate(views.eye[from] - low_last_eye_[from]);
             for (int k = 0; k < 16; ++k) s.to_last[v][k] = m.m[size_t(k)];
         }
-        s.params[0] = low_share_, s.params[1] = blend && low_history_ ? 1.0f : 0.0f;
+        // Where the same point about the player's car was: about this frame's eye -> about the car (its middle) -> the
+        // last frame's placement -> the last frame's clip space (each step's translation small).
+        const bool car = low_car_given_ && low_last_car_given_;
+        if (car) {
+            const gr::Vec3 now_at = low_car_.transform_point({0, 0, 0}), was_at = low_last_car_.transform_point({0, 0, 0});
+            gr::Mat4 now_turn = low_car_, was_turn = low_last_car_;
+            for (int r = 0; r < 3; ++r) now_turn.at(r, 3) = 0, was_turn.at(r, 3) = 0;
+            const gr::Mat4 turn = was_turn * gr::inverse(now_turn);
+            for (int v = 0; v < 2; ++v) {
+                const int from = std::min(v, layers - 1);
+                const gr::Mat4 m = low_last_view_proj_[from] * gr::translate(low_last_eye_[from]) * gr::translate(was_at - low_last_eye_[from]) *
+                                   turn * gr::translate(views.eye[from] - now_at);
+                for (int k = 0; k < 16; ++k) s.to_car[v][k] = m.m[size_t(k)];
+            }
+        }
+        s.params[0] = low_share_, s.params[1] = blend && low_history_ ? 1.0f : 0.0f, s.params[2] = car ? 1.0f : 0.0f;
         SDL_GPUColorTargetInfo st[4] = {};
         st[0].texture = low_lit_[now], st[1].texture = low_towards_[now];
         if (top) {
@@ -2365,6 +2412,19 @@ bool ForwardRenderer::draw_lights_low(SDL_GPUCommandBuffer* cmd, const Views& vi
                 {low_fresh_key_[key_now], point_sampler_}, {low_lit_[was], point_sampler_},     {low_towards_[was], point_sampler_},
                 {low_key_[was], point_sampler_},   {low_fresh_all_lit_, point_sampler_}, {low_fresh_all_towards_, point_sampler_}};
             if (!draw(low_steady_top_pipeline_, st, 4, tb, 9, &s, sizeof(s), false)) return false;
+        } else if (fine) {
+            LightFineUniforms fu{};
+            std::memcpy(fu.from_clip, s.from_clip, sizeof(fu.from_clip));
+            std::memcpy(fu.to_last, s.to_last, sizeof(fu.to_last));
+            std::memcpy(fu.to_car, s.to_car, sizeof(fu.to_car));
+            std::memcpy(fu.params, s.params, sizeof(fu.params));
+            fu.fine[0] = u.jitter[0], fu.fine[1] = u.jitter[1], fu.fine[2] = float(low_made_fine_[0]), fu.fine[3] = float(low_made_fine_[1]);
+            st[2].texture = low_depth_[now];
+            const SDL_GPUTextureSamplerBinding tb[7] = {{source, point_sampler_},             {low_fresh_lit_, point_sampler_},
+                                                        {low_fresh_towards_, point_sampler_}, {low_fresh_depth_, point_sampler_},
+                                                        {low_lit_[was], point_sampler_},      {low_towards_[was], point_sampler_},
+                                                        {low_depth_[was], point_sampler_}};
+            if (!draw(low_fine_pipeline_, st, 3, tb, 7, &fu, sizeof(fu), false)) return false;
         } else {
             const SDL_GPUTextureSamplerBinding tb[7] = {{source, point_sampler_},             {low_fresh_lit_, point_sampler_},
                                                         {low_fresh_towards_, point_sampler_}, {low_depth_[now], point_sampler_},
@@ -2373,8 +2433,9 @@ bool ForwardRenderer::draw_lights_low(SDL_GPUCommandBuffer* cmd, const Views& vi
             if (!draw(low_steady_pipeline_, st, 2, tb, 7, &s, sizeof(s), false)) return false;
         }
         for (int v = 0; v < 2; ++v) low_last_view_proj_[v] = views.view_proj[std::min(v, layers - 1)], low_last_eye_[v] = views.eye[std::min(v, layers - 1)];
+        low_last_car_ = low_car_, low_last_car_given_ = low_car_given_;
     }
-    low_now_ = now, low_history_ = blend, low_keys_ = top, low_top_on_ = top;
+    low_now_ = now, low_history_ = blend, low_keys_ = top, low_top_on_ = top, low_car_given_ = false;
     lights_low_on_ = true, low_drawn_w_ = drawn_w, low_drawn_h_ = drawn_h;
     return true;
 }

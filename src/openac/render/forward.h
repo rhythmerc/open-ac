@@ -351,6 +351,15 @@ public:
     void end_lights_depth(SDL_GPURenderPass* pass) { SDL_EndGPURenderPass(pass), motion_depth_in_w_ = false, low_source_drawn_ = true; }
     void lights_low_off() { lights_low_on_ = false, low_history_ = false, low_keys_ = false; }
     void set_lights_low_share(float share) { low_share_ = std::clamp(share, 0.01f, 1.0f); }
+    // Held steady at a grid x by y times as fine as the one they are added up at (light_low_fine.frag): each frame's
+    // points blended into the fine texels near them, so that far down the road, where a texel spans metres, the
+    // light takes finer steps than the texels it is added up at. 1 x 1: off. Not with a light left out
+    // (set_lights_low_top), which then holds them at their own grid.
+    void set_lights_low_fine(int x, int y) { low_fine_[0] = std::clamp(x, 1, 4), low_fine_[1] = std::clamp(y, 1, 4); }
+    // The player's car's placement this frame, before draw_lights_low: its own lights (render::Light::kept) move with
+    // it, and their share of each texel's light is held where the same point was about the car the last frame. Not
+    // given a frame: held in the world as the rest.
+    void set_lights_low_car(const gr::Mat4& at) { low_car_ = at, low_car_given_ = true; }
     // A texel's brightest light, where it gives at least this share of the texel's light, is left out of it and each
     // of the eyes' pixels adds it up itself (light_low.frag, forward.frag add_lights): its pool's and cone's edges and
     // glints sharp. 0: none, the eyes drawn by a shader without that light's code.
@@ -585,6 +594,14 @@ private:
     SDL_GPUTexture* low_fresh_all_lit_ = nullptr;
     SDL_GPUTexture* low_fresh_all_towards_ = nullptr;
     int low_w_ = 0, low_h_ = 0, low_layers_ = 0;
+    // Held at a finer grid (set_lights_low_fine): low_lit_, low_towards_ and low_depth_ at low_tex_w_ x low_tex_h_
+    // (low_w_ x low_h_ times low_made_fine_), this frame's depth at the coarse grid in low_fresh_depth_.
+    int low_fine_[2] = {1, 1}, low_made_fine_[2] = {1, 1};
+    int low_tex_w_ = 0, low_tex_h_ = 0;
+    SDL_GPUTexture* low_fresh_depth_ = nullptr;
+    SDL_GPUGraphicsPipeline* low_fine_pipeline_ = nullptr;
+    gr::Mat4 low_car_, low_last_car_; // set_lights_low_car's, this frame's and the last frame's
+    bool low_car_given_ = false, low_last_car_given_ = false;
     // begin_lights_depth's targets (the motion with its depth in w; its depth buffer), and whether the next
     // draw_lights_low takes them
     SDL_GPUTexture* low_source_ = nullptr;

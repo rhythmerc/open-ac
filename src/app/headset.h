@@ -48,6 +48,8 @@ struct HeadsetOptions {
     // depth (render::ForwardRenderer::draw_lights_low); off: each pixel adds up its tile's.
     bool lights_low = true;
     float lights_low_share = 0.15f; // each frame's share of them as they are held steady (1: each frame's alone)
+    int lights_low_fine[2] = {1, 1}; // held steady at a grid this many times finer each way (1 x 1: their own)
+    bool lights_low_car = true;      // the car's own lights' share held as it moves with the car (else in the world)
     float lights_low_top = 0.0f;    // render::ForwardRenderer::set_lights_low_top (0: none)
     int lights_car = 0;             // render::ForwardRenderer::set_lights_car (0: as the rest)
     // Their texels a side, times the motion's, 1..4 (1: the motion's own; above, the motion itself drawn that much larger,

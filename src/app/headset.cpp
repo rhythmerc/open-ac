@@ -185,6 +185,8 @@ struct HeadsetScene {
     virtual int lights_per_tile() const { return render::LightGrid::kPerTile; }
     virtual bool lights_low() const { return true; }
     virtual float lights_scale() const { return 1; }
+    // The player's car's placement, whose own lights move with it (render/forward.h set_lights_low_car): none, false.
+    virtual bool car_placement(gt3r::render::Mat4&) const { return false; }
     std::string low_detail() const { // (for the log)
         char t[48];
         std::snprintf(t, sizeof t, ", at low resolution x%g", double(lights_scale()));
@@ -294,6 +296,7 @@ struct DriveScene : HeadsetScene {
     int lights_per_tile() const override { return chosen.lights_per_tile; }
     bool lights_low() const override { return chosen.lights_low; }
     float lights_scale() const override { return chosen.lights_scale; }
+    bool car_placement(gt3r::render::Mat4& at) const override { return at = drive->car_placement(), true; }
     std::string look() const override {
         const light::Look& l = drive->look();
         return std::string(l.name()) + (l.linear ? " linear" : "") + (l.csp_configs ? " csp" : "") + (l.headlamps ? " headlamps" : "");
@@ -804,6 +807,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                              scene.reflection().value_or(render::ReflectionOptions{opt.reflection_size, opt.reflection_faces}),
                              render::MirrorOptions{opt.mirror_size});
             renderer->set_lights_low_share(opt.lights_low_share);
+            renderer->set_lights_low_fine(opt.lights_low_fine[0], opt.lights_low_fine[1]);
             renderer->set_lights_low_top(opt.lights_low_top);
         };
         make_renderer();
@@ -1151,6 +1155,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                         fr.end_lights_depth(pass);
                     }
                 }
+                if (gr::Mat4 car; lights_low && opt.lights_low_car && scene.car_placement(car)) fr.set_lights_low_car(car);
                 if (!(lights_low && fr.draw_lights_low(cmd, both, part.w, part.h))) fr.lights_low_off();
                 next_part(5);
                 for (int pass_eye = 0; pass_eye < (views == 2 ? 1 : 2); ++pass_eye) {

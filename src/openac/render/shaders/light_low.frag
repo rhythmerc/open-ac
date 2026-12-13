@@ -39,7 +39,9 @@ layout(set = 3, binding = 0) uniform LightLowUniforms {
 layout(location = 0) out vec4 o_lit;
 layout(location = 1) out vec4 o_towards;
 #ifndef TOP
-layout(location = 2) out float o_depth; // the depth (decoded: what is drawn, not its kind), for the eyes to match
+// x: the depth (decoded: what is drawn, not its kind), for the eyes to match; y: the share of the light that is the
+// player's car's own (its headlamps: the lights marked kept), which moves with the car (light_low_steady.frag).
+layout(location = 2) out vec2 o_depth;
 #else
 // x: the depth (decoded: what is drawn, not its kind), for the eyes to match, as a half float in the high 16 bits; in
 // the low 16, the light left out of o_lit and o_towards, plus 1 (0: none), which the eyes add up exactly at each pixel
@@ -94,7 +96,7 @@ void main() {
 #ifdef TOP
     o_key = uvec2(packHalf2x16(vec2(0.0, z)), 0u);
 #else
-    o_depth = z;
+    o_depth = vec2(z, 0.0);
 #endif
     if (z <= 0.0 || lights.w <= 0.0) return;
     // The depth at `jitter` from the middle: its change a texel along each axis from the texels beside it, where its two
@@ -124,6 +126,9 @@ void main() {
     const uint word = light_tiles[uint(t.y) * side + uint(t.x)];
     const uint count = word >> 24u, start = side * side + (word & 0xffffffu);
     highp vec4 lit = vec4(0.0), towards = vec4(0.0);
+#ifndef TOP
+    highp float own = 0.0, all_bright = 0.0;
+#endif
 #ifdef TOP
     highp vec4 top_lit = vec4(0.0), top_towards = vec4(0.0); // the brightest light's own
     highp float top = 0.0, total = 0.0;
@@ -180,6 +185,10 @@ void main() {
         const mediump float bright = strength * dot(color, vec3(0.2126, 0.7152, 0.0722));
         const vec4 its_lit = vec4(color * strength, more.y * 4.0 * bright), its_towards = vec4(l * bright, more.x * bright);
         lit += its_lit, towards += its_towards;
+#ifndef TOP
+        all_bright += bright;
+        if (unpackHalf2x16(c.z).y > 0.5) own += bright;
+#endif
 #ifdef TOP
         total += bright;
         if (bright > top) top = bright, top_light = light_tiles[start + i] + 1u, top_lit = its_lit, top_towards = its_towards, top_at = a.xyz;
@@ -189,6 +198,7 @@ void main() {
     }
 #ifndef TOP
     ENCODE(lit, towards, o_lit, o_towards)
+    if (all_bright > 1e-6) o_depth.y = own / all_bright;
 #else
     if (was_light != 0u && was_light != top_light && was_bright >= 0.5 * top)
         top = was_bright, top_light = was_light, top_lit = was_lit, top_towards = was_towards, top_at = uvec3(0u), top_mark = was_mark;

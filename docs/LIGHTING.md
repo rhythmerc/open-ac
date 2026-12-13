@@ -215,6 +215,45 @@ texel's lights up at several points over the stretch of surface it spans (no cha
 Quest 3 at the wall by SRP's Shibaura parking area (`--place 2444.0,-2.2,-7857.2,-10`): the crawl much less, no
 trails seen; what is left is at speed, where few frames see the same surface.
 
+**The car's own lights held as they move with it** (`--lights-low-car on|off`, on). Held steady in the world, the
+player's headlamps' light lagged behind the car: their beam moves with it, and each texel kept the light where its
+surface was lit the frames before, so far down the road while driving the beam's far edge smeared ahead into blobs
+a texel high. That was further from each pixel adding up its own than each frame's light alone. Now the light pass
+also writes, beside the depth, the share of each texel's light that is the player's own (the lights marked `kept`,
+flagged in the light's record), and the blend takes that share from where the same point about the car was the last
+frame (the car's placement each frame, `set_lights_low_car`), the rest from where the surface was in the world.
+
+**Held at a finer grid** (`light_low_fine.frag`, `--lights-low-fine <x>x<y>`, an experiment; 1x1, off, by default).
+Each frame's light is still added up once a texel of the motion's, at the next of the eight points, but blended into
+a grid x by y times as fine: each fine texel takes the points that land near it (a Gaussian half a fine texel wide,
+those of its surface among the four coarse texels about it), so that over the frames it holds the light over its own
+stretch, not its coarse texel's. 1x2 doubles the rows, along which the receding road stretches. The eyes read the
+fine grid with the same code.
+
+Measured at Magione's longest straight by night (`--place -25.5,5.3,-382.6,14.2`, 21:30, the Abarth's headlamps the
+only light, desktop VR, eyes 1920 x 1080, motion 384 x 216, temporal antialiasing alone). The figure is the mean
+difference from each pixel adding up its own, out of 255, over six frames in a row:
+
+| case | far road, driving | guardrail and grass, driving | far road, parked |
+|---|---|---|---|
+| held in the world (before) | 2.44 | 2.95 | 1.21 |
+| each frame's alone (`--lights-low-share 1`) | 1.10 | 1.40 | |
+| the car's own held with the car | 1.28 | 1.69 | 1.21 |
+| that and 1x2 | 0.92 | 1.35 | 0.95 |
+| that and 2x2 | 0.84 | 1.64 | |
+
+The Quest 3 at the same place, parked, eyes fixed at 1.25 (GPU ms, median):
+
+| case | the lights' passes | eyes | frame |
+|---|---|---|---|
+| held in the world | 0.54 | 19.31 | 29.2 |
+| the car's own with the car | 0.54 | 19.3 | 29.3 |
+| that and 1x2 | 1.05 | 19.4 | 29.4 to 29.9 |
+| that and 2x2 | 2.08 | 19.65 | 30.4 |
+
+What is left on the grass verge and the guardrail is the eyes taking the nearest texel in depth where the four about a
+pixel are not all of its surface (bumpy ground at a grazing angle): hard steps a texel wide.
+
 Measured against each pixel adding up its own (`--lights-low off`). The setup was desktop VR at SRP's Shibaura wall by
 night: `--place 2444.0,-2.2,-7857.2,-10` (−18 to drive down the lane), 22:00, enhanced, temporal antialiasing with the
 car's (`--taa-car`, blend 0.3, clamp 1.25), MSAA 2, eyes 1920 x 1080, motion 384 x 216. Each case is 16 frames in a

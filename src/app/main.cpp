@@ -121,6 +121,9 @@
 //            --lights-draw n (an experiment: the eyes' lights from each draw's own list of up to n, 1..16; 0: off),
 //            --lights-low on|off (in the headset, the lights added up at space warp's motion's texels: on;
 //            --lights-low-share <0.01..1>: each frame's share as they are held steady, 0.15; 1: each frame's alone;
+//            --lights-low-fine <x>x<y>: held steady at a grid that many times finer each way, an experiment (1x2: twice
+//            the rows; 1x1: their own, the default); --lights-low-car on|off: the player's car's own lights held
+//            steady as they move with it (on), or in the world as the rest;
 //            --lights-low-top <0..1>: a texel's brightest light, where it gives at least that share of its light, each
 //            pixel adds up itself, an experiment, e.g. 0.3; 0: none, the default); --lights-car n: the cars' pixels
 //            from each draw's own list of up to n lights instead (0: off);
@@ -690,6 +693,13 @@ int main(int argc, char** argv) {
         else if (a == "--still-world" && i + 1 < argc) headset.still_world = std::atoi(argv[++i]);
         else if (a == "--lights-low" && i + 1 < argc) headset.lights_low = std::string(argv[++i]) != "off";
         else if (a == "--lights-low-share" && i + 1 < argc) headset.lights_low_share = float(std::atof(argv[++i]));
+        else if (a == "--lights-low-car" && i + 1 < argc) headset.lights_low_car = std::strcmp(argv[++i], "off") != 0;
+        else if (a == "--lights-low-fine" && i + 1 < argc) {
+            const char* v = argv[++i];
+            int x = 1, y = 1;
+            if (std::sscanf(v, "%dx%d", &x, &y) != 2) x = 1, y = std::atoi(v);
+            headset.lights_low_fine[0] = std::clamp(x, 1, 4), headset.lights_low_fine[1] = std::clamp(y, 1, 4);
+        }
         else if (a == "--lights-low-top" && i + 1 < argc) headset.lights_low_top = float(std::atof(argv[++i]));
         else if (a == "--lights-car" && i + 1 < argc) headset.lights_car = std::atoi(argv[++i]);
         else if (a == "--lights-own-depth") headset.lights_own_depth = true;

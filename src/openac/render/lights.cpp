@@ -195,7 +195,7 @@ LightGrid LightTiles::build(const std::vector<Light>& lights, const gr::Vec3& ey
         const uint32_t v[LightGrid::kVec4s * 4] = {
             bits(mid.x), bits(mid.y), bits(mid.z), bits(reach),
             halves(l.color.x, l.color.y), halves(l.color.z, outer), halves(l.direction.x, l.direction.y), halves(l.direction.z, inner),
-            halves(l.line.x, l.line.y), halves(l.line.z, l.range), halves(l.range * std::clamp(l.gradient, 0.0f, 0.999f), 0),
+            halves(l.line.x, l.line.y), halves(l.line.z, l.range), halves(l.range * std::clamp(l.gradient, 0.0f, 0.999f), l.kept ? 1.0f : 0.0f),
             unorms(std::clamp(l.concentration, 0.0f, 1.0f), l.specular / 4, l.cutoff * 2 + 0.5f, l.cutoff_soft * 4)};
         g.data.insert(g.data.end(), std::begin(v), std::end(v));
     }

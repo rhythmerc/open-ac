@@ -34,7 +34,8 @@ struct Light {
     // down). A tile lists the light only where it reaches something above it (LightTiles).
     float floor = -1e30f;
     // Kept in a full tile before the rest (the player's own headlamps: a light left out of a tile ends at its edge,
-    // and they light what is right ahead of the eyes).
+    // and they light what is right ahead of the eyes). Marked so in its record: the lights at low resolution hold
+    // their light steady as it moves with the car (light_low.frag's own share).
     bool kept = false;
 };
 
