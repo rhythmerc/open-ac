@@ -1,6 +1,7 @@
 #include "openac/formats/ac/kn5_model.h"
 
 #include "openac/formats/ac/picture.h"
+#include "openac/render/wet.h"
 
 #include <algorithm>
 #include <cctype>
@@ -55,6 +56,7 @@ render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, Te
     s.casts_shadows = n.casts_shadows;
     s.takes_shadows = mt.shader != "ksTree";
     s.grass = mt.shader == "ksGrass";
+    s.wet = render::wet_kind_named(mt.shader, mt.name, n.name);
     s.lod_in = n.lod_in, s.lod_out = n.lod_out;
     const float base = std::clamp(mt.value("fresnelC", 0.0f), 0.0f, 1.0f), max = mt.value("fresnelMaxLevel", 0.0f);
     if ((base > 0 || max > 0) && mt.shader != "ksMultilayer_fresnel_nm") {

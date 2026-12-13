@@ -1070,16 +1070,19 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         // The ground as drawn (MeshSurface::ground): the meshes with draw distances of which most of a few vertices
         // spread over each lie on the track's physical ground (within 15 cm above or below a surface but a wall, facing
         // up), whatever they are named (a track's physical meshes are often apart from the ones drawn), or face up
-        // (their normals within 45 degrees of straight up: terrain with no surface of its own).
-        int grounds = 0;
+        // (their normals within 45 degrees of straight up: terrain with no surface of its own). And what rain does to
+        // a mesh its names left plain (MeshSurface::wet): lying so on the track (its surfaces valid, or the pit lane)
+        // and mostly facing up, a road's; on the rest of the ground (grass, sand ...), a rough ground's.
+        int grounds = 0, roads = 0, rough = 0;
         for (auto& l : d->track_)
             for (size_t i = 0; i < l->model.meshes.size() && i < l->surfaces.size(); ++i) {
                 const gt3r::scene::Mesh& mesh = l->model.meshes[i];
                 render::MeshSurface& s = l->surfaces[i];
-                if (s.lod_out <= 0 || mesh.vertices.empty()) continue;
+                const bool plain = s.wet == render::MeshSurface::Wet::Plain && !l->model.meshes[i].primitives.empty();
+                if ((s.lod_out <= 0 && !plain) || mesh.vertices.empty()) continue;
                 const auto& m = mesh.transform; // column-major
                 const size_t step = std::max<size_t>(1, mesh.vertices.size() / 24);
-                int tried = 0, on = 0, up = 0;
+                int tried = 0, on = 0, up = 0, on_track = 0;
                 for (size_t k = 0; k < mesh.vertices.size(); k += step, ++tried) {
                     const float* p = mesh.vertices[k].pos;
                     const float* n = mesh.vertices[k].normal;
@@ -1088,11 +1091,18 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
                                      m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13] + l->position[1],
                                      m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14] + l->position[2]};
                     const auto hit = d->ground_->cast(at + sim::V3{0, 0.15, 0}, {0, -1, 0}, 0.3);
-                    on += hit && hit->surface >= 0 && !d->ground_->surface(hit->surface).wall && hit->normal.y > 0.5;
+                    if (hit && hit->surface >= 0 && hit->normal.y > 0.5)
+                        if (const sim::Surface& under = d->ground_->surface(hit->surface); !under.wall)
+                            ++on, on_track += under.valid_track || under.pitlane;
                 }
-                if (tried > 0 && (on * 5 >= tried * 3 || up * 5 >= tried * 3)) s.ground = true, ++grounds;
+                if (tried > 0 && s.lod_out > 0 && (on * 5 >= tried * 3 || up * 5 >= tried * 3)) s.ground = true, ++grounds;
+                if (plain && tried > 0 && on * 5 >= tried * 3) {
+                    const bool road = on_track * 2 >= on && up * 2 >= tried; // (facing up: not a barrier's foot)
+                    s.wet = road ? render::MeshSurface::Wet::Road : render::MeshSurface::Wet::Rough;
+                    ++(road ? roads : rough);
+                }
             }
-        std::printf("track: %d meshes of ground\n", grounds);
+        std::printf("track: %d meshes of ground; wet, %d more as road and %d as rough ground\n", grounds, roads, rough);
     }
     if (d->car_) {
         if (const auto files = sim::car_data_files(opt.car)) {
@@ -1395,6 +1405,9 @@ void Drive::shade_sun() {
     clear.sun_strength = sun_unshaded_ * shade, clear.highlight = highlight_unshaded_ * shade;
     // Under rain, greyer and dimmer (light/rain.h): the weather's light as it is without.
     light::copy_rain_light(light::rain_light(clear, look_.rain ? rain_.intensity : 0.0f), light_);
+    // The track as wet as the rain has left it (render/wet.h).
+    const bool wet = look_.rain && look_.wet;
+    light_.wetness = wet ? rain_.wetness : 0.0f, light_.water = wet ? rain_.water : 0.0f;
 }
 
 void Drive::force_rain(const std::optional<light::RainState>& state) {

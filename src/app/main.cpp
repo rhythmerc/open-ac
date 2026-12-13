@@ -129,7 +129,8 @@
 //                                                        heaviest let fall: --cloud-rain <0..1> (0.5 heavy)
 //            [--rain on | off | <intensity>[,<wetness>,<water>]]  rain (docs/RAIN.md): the weather's, none, or this state now
 //                                                        (wetness 1 and water the intensity where not given; the clouds made
-//                                                        heavy enough); --wet-grip on|off (the tyres' grip on a wet road),
+//                                                        heavy enough); --wet on|off (the track darker, glossier, the road
+//                                                        mirroring), --wet-grip on|off (the tyres' grip on a wet road),
 //                                                        --rain-sound on|off
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time, --gpu-parts (each part of a frame timed on the GPU); --shot writes
@@ -654,7 +655,8 @@ int main(int argc, char** argv) {
             if (v == "on" || v == "off") scene.look.rain = v == "on", scene.rain.forced.reset();
             else if (const auto r = openac::light::rain_named(v.c_str())) scene.look.rain = true, scene.rain.forced = r;
             else std::fprintf(stderr, "--rain %s: on, off or <intensity>[,<wetness>,<water>]\n", v.c_str());
-        } else if (a == "--wet-grip" && i + 1 < argc) scene.rain.grip = std::string(argv[++i]) == "on";
+        } else if (a == "--wet" && i + 1 < argc) scene.look.wet = std::string(argv[++i]) == "on";
+        else if (a == "--wet-grip" && i + 1 < argc) scene.rain.grip = std::string(argv[++i]) == "on";
         else if (a == "--rain-sound" && i + 1 < argc) scene.rain.sound = std::string(argv[++i]) == "on";
         else if (a == "--throttle" && i + 1 < argc) scene.throttle = std::atof(argv[++i]);
         else if (a == "--brake" && i + 1 < argc) scene.brake = std::atof(argv[++i]);

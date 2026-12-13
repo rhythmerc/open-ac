@@ -5,6 +5,7 @@
 #include "openac/render/shaders/generated/cloud_frag.h"
 #include "openac/render/shaders/generated/cloud_vert.h"
 #include "openac/render/lights.h"
+#include "openac/render/wet.h"
 #include "openac/render/shaders/generated/forward_frag.h"
 #include "openac/render/shaders/generated/forward_frag_cutout.h"
 #include "openac/render/shaders/generated/forward_frag_cutout_low.h"
@@ -1809,6 +1810,17 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
             fu.material[2] = 0;
             fu.glare[0] = own->glare_c, fu.glare[1] = own->glare_exp, fu.glare[2] = own->glare_max, fu.glare[3] = own->glare_tarmac;
         }
+        // The material's own reflection (below), or a wet track's: its numbers as rain leaves them (render/wet.h; the
+        // cars as they are).
+        WetMaterial wm;
+        if (own && own->fresnel_max > 0) wm.fresnel_c = own->fresnel_c, wm.fresnel_exp = own->fresnel_exp, wm.fresnel_max = own->fresnel_max, wm.fresnel_alpha = true;
+        if ((light.wetness > 0 || light.water > 0) && own && !mirror && !q.item->moves && !q.item->travels) {
+            wm.ambient = fu.material[0], wm.diffuse = fu.material[1], wm.specular = fu.material[2], wm.exponent = fu.material[3];
+            wm.glare_c = fu.glare[0], wm.glare_exp = fu.glare[1], wm.glare_max = fu.glare[2], wm.glare_tarmac = fu.glare[3];
+            wet_material(wm, own->wet, light.wetness, light.water);
+            fu.material[0] = wm.ambient, fu.material[1] = wm.diffuse, fu.material[2] = wm.specular, fu.material[3] = wm.exponent;
+            fu.glare[0] = wm.glare_c, fu.glare[1] = wm.glare_exp, fu.glare[2] = wm.glare_max, fu.glare[3] = wm.glare_tarmac;
+        }
         fu.material[2] *= light.highlight;
         for (int k : {0, 2, 3}) fu.glare[k] *= light.highlight;
         fu.overhead[3] = std::max(light.fog_distance, 1.0f);
@@ -1818,9 +1830,9 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.maps[2] = float(mirror_layer);
         fu.maps[3] = mirror_marked ? (q.item->moves || q.item->travels ? -1.0f : 2.0f) : !eyes_marked || !q.item->moves ? 1.0f : mirror_glass && jitter_moving_ ? 0.4375f : 0.0f;
         fu.sun_color[3] = steady ? 0.0f : mirror_marked ? mirror_bias_ : eyes_marked ? texture_bias_ : 0.0f;
-        if (own && own->fresnel_max > 0 && !cube) {
-            fu.fresnel[0] = own->fresnel_c, fu.fresnel[1] = own->fresnel_exp, fu.fresnel[2] = own->fresnel_max;
-            fu.fresnel[3] = blend ? 0.0f : 1.0f;
+        if (wm.fresnel_max > 0 && !cube) {
+            fu.fresnel[0] = wm.fresnel_c, fu.fresnel[1] = wm.fresnel_exp, fu.fresnel[2] = wm.fresnel_max;
+            fu.fresnel[3] = blend || !wm.fresnel_alpha ? 0.0f : 1.0f;
         }
         fu.emissive[0] = !emissive ? 0.0f : own->emissive_red ? 2.0f : 1.0f;
         fu.emissive[1] = own && own->emissive_plain ? 1.0f : 0.0f;

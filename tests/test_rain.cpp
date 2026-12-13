@@ -1,5 +1,5 @@
 // Rain (docs/RAIN.md): its state and how it evolves, the light under it, the tyres' grip on a wet road, its sound
-// (src/openac/light/rain.h, src/openac/sim/wet_grip.h, src/openac/sound/rain_sound.h).
+// and the surfaces (src/openac/light/rain.h, src/openac/sim/wet_grip.h, src/openac/sound/rain_sound.h, src/openac/render/wet.h).
 #include "test_framework.h"
 
 #include "small_car.h"
@@ -7,6 +7,7 @@
 #include "openac/light/clouds.h"
 #include "openac/light/look.h"
 #include "openac/light/rain.h"
+#include "openac/render/wet.h"
 #include "openac/sim/car_sim.h"
 #include "openac/sim/track_collision.h"
 #include "openac/sim/wet_grip.h"
@@ -115,6 +116,46 @@ TEST(rain_switches) {
     light::Look l = e;
     l.spray = false;
     CHECK(std::string(l.name()) == "custom");
+}
+
+TEST(wet_surfaces) {
+    using W = render::MeshSurface::Wet;
+    CHECK(render::wet_kind_named("ksMultilayer_fresnel_nm", "asph", "1ROAD") == W::Road);
+    CHECK(render::wet_kind_named("ksPerPixel", "Kerb_red", "x") == W::Road);
+    CHECK(render::wet_kind_named("ksPerPixel", "mat01", "PITLANE_3") == W::Road);
+    CHECK(render::wet_kind_named("ksGrass", "anything", "road") == W::Rough);
+    CHECK(render::wet_kind_named("ksMultilayer_fresnel_nm", "grass_mix", "x") == W::Rough);
+    CHECK(render::wet_kind_named("ksPerPixel", "Sand", "x") == W::Rough);
+    CHECK(render::wet_kind_named("ksPerPixel", "concrete_wall", "BARRIER") == W::Plain);
+    // Dry: as it was.
+    render::WetMaterial dry;
+    dry.ambient = 0.4f, dry.diffuse = 0.6f, dry.specular = 0.2f, dry.exponent = 20;
+    render::WetMaterial m = dry;
+    render::wet_material(m, W::Road, 0, 0);
+    CHECK(m.ambient == dry.ambient && m.diffuse == dry.diffuse && m.specular == dry.specular && m.exponent == dry.exponent && m.fresnel_max == 0);
+    // A wet road: darker by 35%, glossier, mirroring (more on standing water), not weighed by its picture's alpha.
+    render::wet_material(m, W::Road, 1, 0);
+    CHECK(std::fabs(m.diffuse - 0.6f * 0.65f) < 1e-5f && m.exponent >= 60 && m.specular > dry.specular);
+    CHECK(m.fresnel_max > 0.2f && m.fresnel_c == 0.02f && !m.fresnel_alpha);
+    render::WetMaterial puddled = dry;
+    render::wet_material(puddled, W::Road, 1, 1);
+    CHECK(puddled.fresnel_max > m.fresnel_max && puddled.fresnel_max <= 0.6f && puddled.exponent > m.exponent && puddled.diffuse < m.diffuse);
+    // AC's tarmac: its glare raised, not a second specular.
+    render::WetMaterial tarmac = dry;
+    tarmac.specular = 0, tarmac.glare_max = 0.2f;
+    render::wet_material(tarmac, W::Road, 1, 0);
+    CHECK(tarmac.specular == 0 && tarmac.glare_max == 0.5f);
+    // A reflection of its own kept where larger.
+    render::WetMaterial glossy = dry;
+    glossy.fresnel_c = 0.1f, glossy.fresnel_max = 0.8f, glossy.fresnel_alpha = true;
+    render::wet_material(glossy, W::Road, 1, 1);
+    CHECK(glossy.fresnel_max == 0.8f && glossy.fresnel_c == 0.1f && glossy.fresnel_alpha);
+    // Grass darker by half, no shine; the rest darker by 35% and a little glossier.
+    render::WetMaterial grass = dry, wall = dry;
+    render::wet_material(grass, W::Rough, 1, 1);
+    render::wet_material(wall, W::Plain, 1, 1);
+    CHECK(std::fabs(grass.diffuse - 0.3f) < 1e-5f && grass.specular == dry.specular && grass.exponent == dry.exponent && grass.fresnel_max == 0);
+    CHECK(std::fabs(wall.diffuse - 0.39f) < 1e-5f && wall.exponent > dry.exponent && wall.fresnel_max == 0);
 }
 
 TEST(wet_grip) {

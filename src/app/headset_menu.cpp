@@ -476,6 +476,8 @@ void HeadsetMenu::draw_light(float height, Live& live) {
         ImGui::SliderFloat("##rainforce", &live.rain_force, -0.05f, 0.7f, live.rain_force < 0 ? "Weather's" : "%.2f", ImGuiSliderFlags_AlwaysClamp);
     });
     ImGui::SetItemTooltip("Rain this hard now, the road wet through (0.1 drizzle, 0.3 light, 0.5 heavy); at the left, the weather's");
+    ImGui::Checkbox("Wet", &live.look.wet);
+    ImGui::SetItemTooltip("The track darker and glossier as it gets wet, the road mirroring what is around");
     ImGui::EndDisabled();
     fit("Time");
     ImGui::EndChild();

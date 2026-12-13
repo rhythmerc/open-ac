@@ -86,6 +86,7 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
         add("--headlamps", d.look.headlamps ? "on" : "off");
         add("--clouds", light::Look::name_of(d.look.clouds));
         add("--rain", d.look.rain ? "on" : "off");
+        add("--wet", d.look.wet ? "on" : "off");
     }
     // A rain set by hand (after the look: it turns rain on).
     if (d.rain.forced) {
@@ -129,6 +130,7 @@ void read_look(const std::vector<std::string>& lines, DriveOptions& d) {
         if (v == "on" || v == "off") d.look.rain = v == "on", d.rain.forced.reset();
         else if (const auto r = light::rain_named(v.c_str())) d.look.rain = true, d.rain.forced = r;
     }
+    if (const std::string c = value_of("--wet"); !c.empty()) d.look.wet = c == "on";
     if (const std::string c = value_of("--wet-grip"); !c.empty()) d.rain.grip = c == "on";
     if (const std::string c = value_of("--rain-sound"); !c.empty()) d.rain.sound = c == "on";
 }

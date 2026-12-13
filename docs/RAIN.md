@@ -20,17 +20,18 @@ with credit (see "Credits"). No code is taken from any of them.
 
 ## Rain as built
 
-The plan below is built through its phase 0. Rain is past AC's range: under the Vanilla preset every switch is off and
+The plan below is built through its phase 1. Rain is past AC's range: under the Vanilla preset every switch is off and
 the picture is AC's (`tools/baseline.py check`); under Enhanced they are on.
 
 | Switch | Flag | |
 | --- | --- | --- |
 | Rain | `--rain on \| off \| <intensity>[,<wetness>,<water>]` | The weather's rain, none, or this state now (debug: wetness 1 and water the intensity where not given). The headset's debug panel: Light, "Rain" and "Force". |
+| Wet surfaces | `--wet on \| off` | The track darker and glossier as it gets wet, the road mirroring what is around. The panel: "Wet". |
 | Wet grip | `--wet-grip on \| off` | The tyres' grip falls on a wet road. |
 | Rain sound | `--rain-sound on \| off` | Its sound. |
 | Shadows without sun | `--dark-shadows on \| off` | Off (the default): the sun's shadow maps are neither drawn nor read while it gives no light. On: drawn anyway, to compare. |
 
-`args.txt` keeps `--rain` (with the look's switches when they are a custom mix, and a forced state when one was given),
+`args.txt` keeps `--rain` and `--wet` (with the look's switches when they are a custom mix, and a forced state when one was given),
 `--wet-grip off` and `--rain-sound off`. The debug panel's Force is not kept.
 
 ### The state (`src/openac/light/rain.h`)
@@ -73,6 +74,30 @@ the dusk between the sun's light going and the moon's coming), `draw_shadows` dr
 (`shadow.x` 0, no moving or travelling layer): the same picture, the sun's term being 0. The track's cascades drawn
 before are kept and stay good for their cells while the sun stays where it is. The eyes' shader is unchanged: a form
 without the shadows' code (fewer registers) is not built yet.
+
+### Wet surfaces (`src/openac/render/wet.h`)
+
+Each track mesh's material numbers changed on the CPU as it draws (`ForwardRenderer::draw_mesh`), by the wetness and
+water in `Lighting` and the mesh's kind (`MeshSurface::wet`); the eyes' shader is unchanged, the road's mirror its
+existing reflection (the reflection map, else the sky's colours). Cars are left as they are: their cabins are not told
+apart from their bodies, and a wet dashboard would be wrong.
+
+- **Its kind**, from its material and names (`wet_kind_named`): ksGrass and ksTree, or a name with grass, sand, gravel,
+  dirt, terrain, soil, mud, bush, tree, leaf or hedge: **rough ground**; AC's tarmac shader (`ksMultilayer_fresnel_nm`),
+  or a name with road, asphalt, tarmac, kerb, curb or pit lane: **road**; else **plain**. On a track loaded whole, a
+  plain mesh most of whose vertices lie on the physical ground is a road where that ground is the track's (its
+  surfaces valid, or the pit lane) and the mesh faces mostly up, else rough ground.
+- **Road**: darker by 35% as it soaks (CSP's default for most materials) and 15% more under standing water; its
+  specular exponent up to 60 as the film covers its grain, and 120 more on standing water (the reflection's blur
+  follows the exponent); its specular to 0.4 (AC's tarmac: its glare to 0.5 instead); a mirror of water's fresnel
+  (0.02 square on, to the power 5) at most 0.25 wet through plus 0.35 times the standing water, 0.6 at most, not
+  weighed by its picture's alpha. A material's own reflection, where larger, is kept.
+- **Rough ground**: darker by half (between CSP's 35% and its 70% for soaking materials), no shine.
+- **Plain** (walls, buildings, signs): darker by 35%, its exponent up to twice.
+
+Not done yet: CSP configs' `[RAIN_FX]` lists (soaking, smooth and puddle materials), the puddles and dry line of a
+water map (B below), a road with a `txMaps` picture (its blue weighs the reflection, so it mirrors as little wet as dry),
+rain drops on the cars and the windscreen.
 
 ### Grip (`src/openac/sim/wet_grip.h`)
 

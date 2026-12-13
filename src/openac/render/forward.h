@@ -114,6 +114,9 @@ struct Lighting {
     // z is the depth along the view, as AC has it; or the distance from the eye (a headset: the fog stays as it is as
     // the head turns).
     bool fog_round = false;
+    // The rain's (light/rain.h): how wet the surfaces are and how much water stands on the road, 0..1 each; the
+    // materials' numbers changed by them (render/wet.h). Both 0: dry.
+    float wetness = 0, water = 0;
     // Lit in linear light: the pictures decoded first (to the power 2.2), the result encoded for the target, the
     // colours above taken as linear. Else in display space (the pictures' values as stored, the result as it is).
     bool linear = false;
