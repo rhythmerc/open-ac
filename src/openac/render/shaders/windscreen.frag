@@ -47,33 +47,45 @@ float wiped_at(vec2 at) {
     return wiped[k >> 2][k & 3];
 }
 
-void main() {
-    const float slot = frame.x, wrap = axis_x.w;
-    const float stretch = 1.0 + 3.0 * look.x;
-    const vec2 q = vec2(v_glass.x, v_glass.y - frame.y) / slot; // in slots, moving with the flow
-    const ivec2 here = ivec2(floor(q));
-    float cover = 0.0;
-    vec2 lens = vec2(0.0); // where in its drop (-1..1 each way) the point is
-    for (int k = 0; k < 2; ++k) { // this slot and the one below it (a drop drawn out upwards reaches past its own)
-        const ivec2 s = here - ivec2(0, k);
-        const uint row = uint(int(mod(float(s.y), wrap)));
-        const uint id = uint(s.x + 65536) * 4099u + row * 131u;
+// A layer of slots `scale` times frame.x across (its rows a whole number of the flow's wrap), each row moved across by
+// its own amount and each drop anywhere in its slot that keeps it whole: no rows nor columns to be seen. Returns
+// whether a drop covers q0 (in the first layer's slots; the layer moved by `offset` of them), and where in it.
+bool drop_in(vec2 q0, vec2 offset, float scale, uint salt, float stretch, out vec2 lens) {
+    const float rows = max(1.0, floor(axis_x.w / scale + 0.5)), wrap = rows, s_scale = axis_x.w / rows;
+    const vec2 q = (q0 + offset) / s_scale;
+    for (int k = 0; k < 2; ++k) { // this row and the one below it (a drop drawn out reaches past its own)
+        const int sy = int(floor(q.y)) - k;
+        const uint row = uint(int(mod(float(sy), wrap)));
+        const float shift = hash4(row * 977u + salt).x; // (each row's own sideways offset)
+        const int sx = int(floor(q.x + shift));
+        const uint id = (uint(sx + 65536) * 4099u + row * 131u) ^ salt;
         const vec4 h = hash4(id);
         const float given_n = floor(frame.z - h.x); // its last drop given at given_n + h.x on the clock
         const vec4 d = hash4(id ^ (uint(int(given_n) & 0xffffff) * 2654435761u));
-        if (d.x > frame.w) continue;
-        const vec2 centre = vec2(s) + 0.5 + (d.yz - 0.5) * 0.45;
-        const float r = (0.07 + 0.26 * d.w * d.w) * look.y; // (many small, a few large)
+        if (d.x > frame.w * 0.336) continue; // (two layers, 1 + 1 / 0.71^2 the slots: about as many drops as one held)
+        const float r = (0.07 + 0.26 * d.w * d.w) * look.y / s_scale; // (many small, a few large; in this layer's slots)
+        const float m = min(r, 0.45);
+        const vec2 centre = vec2(float(sx) - shift, float(sy)) + m + d.yz * (1.0 - 2.0 * m);
         vec2 rel = q - centre;
         rel.y = rel.y > 0.0 ? rel.y : rel.y / stretch; // (its tail below it, as the air drags it up)
         const vec2 at = rel / r;
         if (dot(at, at) >= 1.0) continue;
         // Wiped since it landed?
-        const vec2 on_glass = vec2(centre.x * slot, centre.y * slot + frame.y);
+        const vec2 on_glass = vec2((centre.x * s_scale - offset.x) * frame.x, (centre.y * s_scale - offset.y) * frame.x + frame.y);
         if (wiped_at(on_glass) >= given_n + h.x) continue;
-        cover = 1.0, lens = at;
-        break;
+        lens = at;
+        return true;
     }
+    return false;
+}
+
+void main() {
+    const float slot = frame.x;
+    const float stretch = 1.0 + 3.0 * look.x;
+    const vec2 q = vec2(v_glass.x, v_glass.y - frame.y) / slot; // in slots, moving with the flow
+    float cover = 0.0;
+    vec2 lens = vec2(0.0); // where in its drop (-1..1 each way) the point is
+    if (drop_in(q, vec2(0.0), 1.0, 0u, stretch, lens) || drop_in(q, vec2(0.37, 0.61), 0.71, 0x5bd1e995u, stretch, lens)) cover = 1.0;
     if (cover <= 0.0) {
         o_color = vec4(0.0); // (blended: nothing changes; cheaper than a discard on a tiler)
         return;
