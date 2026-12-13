@@ -31,12 +31,13 @@ the picture is AC's (`tools/baseline.py check`); under Enhanced they are on.
 | Spray | `--spray on \| off` | The haze the cars ahead throw up off a wet road. The panel: "Spray". |
 | Splashes | `--splashes on \| off` | The rain landing about the eyes: crowns on the ground, ripples on standing water. The panel: "Splashes". |
 | Windscreen | `--windscreen on \| off` | Drops on the player's car's windscreen, blown up it at speed, cleared by its wipers. The panel: "Windscreen". |
+| Side glass | `--side-glass on \| off` | With the windscreen's: drops on the car's other glass seen from the seat (side, rear and quarter windows), dragged back along it at speed. The panel: "Side glass". |
 | Wipers | `--wipers auto \| off \| slow \| fast` | The player's car's wipers: as hard as it rains (auto, the default), or held. The panel: "Wipers". Not a look's switch: they run in the rain under either preset. |
 | Wet grip | `--wet-grip on \| off` | The tyres' grip falls on a wet road. |
 | Rain sound | `--rain-sound on \| off` | Its sound. The panel: "Sound". |
 | Shadows without sun | `--dark-shadows on \| off` | Off (the default): the sun's shadow maps are neither drawn nor read while it gives no light. On: drawn anyway, to compare. |
 
-`args.txt` keeps `--rain`, `--wet`, `--rain-drops`, `--spray`, `--splashes` and `--windscreen` (with the look's switches when they are a custom mix, and a forced state when one was given),
+`args.txt` keeps `--rain`, `--wet`, `--rain-drops`, `--spray`, `--splashes`, `--windscreen` and `--side-glass` (with the look's switches when they are a custom mix, and a forced state when one was given),
 `--wet-grip off`, `--rain-sound off` and `--wipers` when not auto. The debug panel's Force is not kept.
 
 ### The state (`src/openac/light/rain.h`)
@@ -203,14 +204,56 @@ VR):
   the body (and rain turned on during it has still wipers).
 - **Cars without wipers** (no animation: in one install of about 180 cars, 22, open cars and open-wheelers): the air
   alone clears them, as a treated windscreen on a race car is; nothing sweeps the glass.
+- **The other glass** (`--side-glass`, ours, set by eye; `render::find_cabin_glass`): found with the windscreen (none
+  without one), by rays fanned all about from the eyes and 15 cm to each side of them (past the headrest behind):
+  every 15 degrees around, from 15 below level to straight up, to the first triangle within 4 m that is not cut out.
+  Where that is blended and nothing solid lies within 60 cm past it (the car's outside, not a dial's glass in front of
+  its face, nor a badge on the outside of a door), its mesh is hit; the meshes hit twice or more are drawn by the
+  windscreen's pass too (the model's main level; 20 to 60 ms at load on the desktop, the triangles in runs of 16 with
+  their boxes). Of the cars tried: the Abarth 500 (its passenger window; the driver's and the rear quarters are in the
+  windscreen's meshes), Ferrari 458 (both doors' windows and a rear quarter), McLaren 650S GT3 (both side windows and a
+  door's), BMW Z4 GT3, Porsche 911 GT3 R 2016, Audi R8 LMS 2016, Toyota AE86 (doors and rear window), the Shelby Cobra
+  (its tinted sun visors, glass as the model has it); the Mazda MX-5 NA none (its windows down), the Tatuus FA01 none
+  (no windscreen).
+  - **Which glass, a point at a time**: in the shader, a point of these meshes is the windscreen's where it faces within
+    44 degrees of its plane and lies within 15 cm of it (so a side window in the windscreen's mesh is told apart), else
+    placed by the way it faces in the car's frame, projected along the car's axis it faces most: the side glass onto
+    the car's z and y, glass facing ahead or back onto x and y, a roof onto x and z (a triplanar-like projection,
+    linear in the position: no seams within a pane, stretched by at most 1.4 where a pane turns 45 degrees from the
+    axis; a seam where a curved pane changes kind). Glass facing ahead and not the windscreen's (its corners where it
+    wraps round) takes the windscreen's drops and motion, unwiped; behind the eyes it is rear glass. Each kind (and
+    each side) its own hash, so the two side windows do not repeat each other.
+  - **Their drops**: the windscreen's look and slots, their own clock, share and size: rain falls on glass as it
+    faces into the rain's way relative to the car (about 7 m/s down, from ahead as fast as the car goes), so the side
+    glass (leaning in a little) is given 0.35 of the windscreen's drops at rest and 0.17 moving (from 3 to 25 m/s),
+    the rear glass 0.8 and 0.15 (the car's wake), a roof all of them. 42% of the side glass's slots hold one (half as
+    many from 35 m/s, swept off), 55% of the others' (half from 50 m/s), the side glass's 20% smaller. Wet through at
+    the start where the road is, as the windscreen.
+  - **Their motion** (`render::cabin_glass_drift`, in the car's frame from its velocity, acceleration and gravity, then
+    on each kind's two axes): the air drags them back along the side glass (1 m/s at 200 km/h, none below 20 km/h,
+    a seventh of it up) and the roof (0.8 of it); little in the rear glass's wake (0.15); gravity runs them down
+    vertical glass at 2 cm/s while the air is slower than 4 m/s along it (gone by 15 m/s); braking, accelerating and a
+    turn throw them the other way in the glass's plane as on the windscreen (from 0.1 g, 0.5 m/s at 0.7 g; a bump's
+    rise and fall left out). Smoothed over a quarter of a second, drawn out behind as they move (from 2 cm/s, fully
+    from 0.5 m/s).
+  - **Open cars**: no windscreen found, no other glass looked for (an open-wheeler, the Tatuus); a roadster's
+    windscreen found and its windows up or a hard top, those too; its windows down (the MX-5 NA), none.
+- **Fixed with it**: a drop's tail is drawn from the slot ahead of it the way the drops move (it was the one behind,
+  so a tail was cut at its slot's edge), and the wiped grid goes to the shader as how long ago each cell was wiped, a
+  byte each (a slot's last drop is less than one of its clock's steps old, so only that much matters): the uniform
+  block was 4.6 KiB where SDL's GPU binds 4 KiB, and the grid's top rows read as never wiped.
 
 Not done: CSP's `[WIPERS]` wobble by the wind and `[WIPERS_TRACE_...]` (which glass a wiper clears), a wiper's sound
-(its motor and the blade's thunk), the glass fogging inside, drops on the side windows and the rear window, a
-button for the wipers (the panel's Wipers and `--wipers` only), the drops running down the glass when parked.
+(its motor and the blade's thunk), the glass fogging inside, a rear wiper, a button for the wipers (the panel's Wipers
+and `--wipers` only), the drops running down the glass when parked (beyond the other glass's slow crawl).
 
 Cost on the desktop's simulated headset (as below), from the Abarth 500's seat at Magione at rain 0.5: the eyes' pass
 2.36 ms without, 2.38 to 2.40 with (+0.02 to 0.04 ms; the windscreen a quarter of the view). On the Quest about +0.3 to
-0.8 ms (an estimate: a cube read and a few hashes on each of the windscreen's pixels, both eyes), to be measured.
+0.8 ms (an estimate: a cube read and a few hashes on each of the windscreen's pixels, both eyes), to be measured. The
+other glass (2026-12-13, the Abarth at Magione at rain 0.5, the head ahead, two runs each way of 600 frames): the eyes'
+pass 2.23 to 2.38 ms without, 2.28 to 2.41 with in the steadier run (within the noise; the other run 2.40 to 2.66, the
+GPU shared). Its pixels are the side windows at the view's edges, the same shader's work each; on the Quest perhaps
++0.1 to 0.3 ms more when the head turns to them, to be measured.
 
 ### What it costs
 

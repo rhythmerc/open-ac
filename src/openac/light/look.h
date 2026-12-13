@@ -23,14 +23,15 @@ struct Look {
     // wets the road; the surfaces darker and glossier as they get wet (`wet`); falling drops about the eyes
     // (`rain_drops`); the haze thrown up behind cars on a wet road (`spray`); the drops landing on the ground about the
     // eyes, as crowns and on standing water as ripples (`splashes`); drops on the player's car's windscreen, cleared by
-    // its wipers (`windscreen`).
-    bool rain = false, wet = false, rain_drops = false, spray = false, splashes = false, windscreen = false;
+    // its wipers (`windscreen`), and on its other glass seen from the seat: the side, rear and quarter windows
+    // (`side_glass`, with the windscreen's).
+    bool rain = false, wet = false, rain_drops = false, spray = false, splashes = false, windscreen = false, side_glass = false;
 
     static Look vanilla() { return {}; }
     static Look enhanced() {
         Look l;
         l.linear = true, l.csp_configs = true, l.headlamps = true, l.clouds = Clouds::Procedural;
-        l.rain = l.wet = l.rain_drops = l.spray = l.splashes = l.windscreen = true;
+        l.rain = l.wet = l.rain_drops = l.spray = l.splashes = l.windscreen = l.side_glass = true;
         return l;
     }
     // "vanilla", "enhanced"; none for another name.

@@ -378,6 +378,14 @@ private:
     render::Windscreen windscreen_;
     void fit_windscreen();
     void update_windscreen(double seconds);
+    // The car's other glass (render::find_cabin_glass: side, rear and quarter windows), found with the windscreen;
+    // whether the eyes were under a roof this frame (no drops given); its drops' motion each kind, smoothed, and the
+    // car's velocity last frame (the forces on them).
+    std::vector<int> cabin_glass_;
+    bool glass_sheltered_ = false, cabin_started_ = false;
+    float cabin_drift_[render::Windscreen::kKinds][2] = {};
+    sim::V3 cabin_velocity_was_{};
+    void update_cabin_glass(double seconds);
     // The spray thrown up by the cars ahead on a wet road, as thick as it is at the eyes now (0..1; light::spray_fog),
     // and where each car was the frame before (the race's, the traffic's), for their speeds.
     float spray_ = 0;

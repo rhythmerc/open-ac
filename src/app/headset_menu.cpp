@@ -489,15 +489,17 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::SameLine();
     ImGui::Checkbox("Windscreen", &live.look.windscreen);
     ImGui::SetItemTooltip("Drops on the car's windscreen, blown up it at speed, cleared by its wipers");
+    ImGui::Checkbox("Side glass", &live.look.side_glass);
+    ImGui::SetItemTooltip("Drops on the car's side, rear and quarter windows too, dragged back along them at speed");
+    ImGui::SameLine();
+    ImGui::Checkbox("Spray", &live.look.spray);
+    ImGui::SetItemTooltip("The haze the cars ahead throw up off a wet road");
     {
         static const char* modes[] = {"Auto", "Off", "Slow", "Fast"};
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
         ImGui::Combo("Wipers", &live.wipers, modes, 4);
         ImGui::SetItemTooltip("The wipers: as hard as it rains, or held at a speed");
     }
-    ImGui::SameLine();
-    ImGui::Checkbox("Spray", &live.look.spray);
-    ImGui::SetItemTooltip("The haze the cars ahead throw up off a wet road");
     ImGui::EndDisabled();
     fit("Time");
     ImGui::EndChild();

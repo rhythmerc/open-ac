@@ -63,7 +63,7 @@ OtherCar opponent_of(const std::string& arg) {
 
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
     Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps",
-                    "--clouds", "--rain", "--wet", "--rain-drops", "--spray", "--splashes", "--windscreen", "--wet-grip", "--rain-sound", "--wipers",
+                    "--clouds", "--rain", "--wet", "--rain-drops", "--spray", "--splashes", "--windscreen", "--side-glass", "--wet-grip", "--rain-sound", "--wipers",
                     "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density"};
     const Lines flags = {"--free-roam"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
@@ -91,6 +91,7 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
         add("--spray", d.look.spray ? "on" : "off");
         add("--splashes", d.look.splashes ? "on" : "off");
         add("--windscreen", d.look.windscreen ? "on" : "off");
+        add("--side-glass", d.look.side_glass ? "on" : "off");
     }
     // A rain set by hand (after the look: it turns rain on).
     if (d.rain.forced) {
@@ -140,6 +141,7 @@ void read_look(const std::vector<std::string>& lines, DriveOptions& d) {
     if (const std::string c = value_of("--spray"); !c.empty()) d.look.spray = c == "on";
     if (const std::string c = value_of("--splashes"); !c.empty()) d.look.splashes = c == "on";
     if (const std::string c = value_of("--windscreen"); !c.empty()) d.look.windscreen = c == "on";
+    if (const std::string c = value_of("--side-glass"); !c.empty()) d.look.side_glass = c == "on";
     if (const auto w = light::wipers_named(value_of("--wipers"))) d.rain.wipers = *w;
     if (const std::string c = value_of("--wet-grip"); !c.empty()) d.rain.grip = c == "on";
     if (const std::string c = value_of("--rain-sound"); !c.empty()) d.rain.sound = c == "on";
