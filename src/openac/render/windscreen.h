@@ -24,6 +24,8 @@ struct Windscreen {
     float lo[2] = {0, 0}, hi[2] = {0, 0}; // the glass's extent in its frame (x, y)
     float clock = 0;          // drops given a slot in all (its rate the rain's)
     float flow = 0;           // how far the drops have been blown up the glass, metres, modulo kFlowWrap
+    float flow_x = 0;         // and across it (its x), metres, modulo the same
+    float drift = 0;          // the way they move on the glass, radians from its up towards its x (0: straight up)
     float streak = 0;         // how far a drop is drawn out along the way it is blown, 0 .. 1
     float fill = 0.55f;       // the share of the slots holding a drop
     float size = 1;           // the drops' size (larger in heavy rain)

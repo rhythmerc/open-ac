@@ -373,6 +373,8 @@ private:
     double wiper_phase_ = 0;
     float wiper_wait_ = 0;
     bool glass_started_ = false;
+    float drift_[2] = {0, 0};      // the drops' speed across and up the glass, m/s, smoothed
+    sim::V3 drift_velocity_was_{}; // the car's velocity last frame (its turn's force on them)
     render::Windscreen windscreen_;
     void fit_windscreen();
     void update_windscreen(double seconds);

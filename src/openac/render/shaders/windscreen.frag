@@ -1,6 +1,6 @@
 #version 450
 // Rain on the windscreen (render/windscreen.h): which drop, if any, covers this point of the glass, and how it looks.
-// Each slot of the glass's grid (moving up it with the air's flow) holds the last drop the rain gave it, unless a wiper
+// Each slot of the glass's grid (moving up and across it with the air's flow and a turn's force) holds the last drop the rain gave it, unless a wiper
 // has passed over that drop since; a drop is a small lens: the world about the car (the reflection map) seen through it
 // bent and upside down, darker towards its rim, with a glint of the sky. Blended over the glass; the target's alpha taken
 // towards 0 as far as it shows (a moving item's mark).
@@ -19,8 +19,8 @@ layout(set = 3, binding = 0) uniform WindscreenFragmentUniforms {
     vec4 extent;       // xy: the glass's least corner in its frame; zw: its greatest
     vec4 sky;          // rgb: the glint's colour; w: 1 when the reflection map is there (else the sky's colour stands in)
     vec4 axis_x;       // xyz: the glass's across, in the world; w: the slots' flow wrap (slots)
-    vec4 axis_y;       // xyz: its up along it
-    vec4 axis_z;       // xyz: out of it
+    vec4 axis_y;       // xyz: its up along it; w: the drops' flow across it, metres
+    vec4 axis_z;       // xyz: out of it; w: the way they are blown, radians from its up towards its across
     vec4 wiped[288];   // the clock at each wiped cell's last wipe (48 x 24, four a vec4)
 };
 
@@ -50,30 +50,38 @@ float wiped_at(vec2 at) {
 // A layer of slots `scale` times frame.x across (its rows a whole number of the flow's wrap), each row moved across by
 // its own amount and each drop anywhere in its slot that keeps it whole: no rows nor columns to be seen. Returns
 // whether a drop covers q0 (in the first layer's slots; the layer moved by `offset` of them), and where in it.
-bool drop_in(vec2 q0, vec2 offset, float scale, uint salt, float stretch, out vec2 lens) {
+bool drop_in(vec2 q0, vec2 offset, float scale, uint salt, float stretch, vec2 dir, out vec2 lens) {
     const float rows = max(1.0, floor(axis_x.w / scale + 0.5)), wrap = rows, s_scale = axis_x.w / rows;
     const vec2 q = (q0 + offset) / s_scale;
-    for (int k = 0; k < 2; ++k) { // this row and the one below it (a drop drawn out reaches past its own)
-        const int sy = int(floor(q.y)) - k;
+    // Drifting across, a drop's tail reaches back into the slot behind it: here from the one ahead (the way it drifts).
+    const int back = dir.x > 0.05 ? 1 : dir.x < -0.05 ? -1 : 0;
+    for (int k = 0; k < 4; ++k) { // this slot, the one below it and the one its tail comes from across (drawn out past its own)
+        if (k >= 2 && back == 0) break;
+        const int sy = int(floor(q.y)) - (k & 1);
         const uint row = uint(int(mod(float(sy), wrap)));
         const float shift = hash4(row * 977u + salt).x; // (each row's own sideways offset)
-        const int sx = int(floor(q.x + shift));
-        const uint id = (uint(sx + 65536) * 4099u + row * 131u) ^ salt;
+        const int sx = int(floor(q.x + shift)) + (k >= 2 ? back : 0);
+        const uint column = uint(int(mod(float(sx), wrap)));
+        const uint id = (column * 4099u + row * 131u + 65536u * 4099u) ^ salt;
         const vec4 h = hash4(id);
         const float given_n = floor(frame.z - h.x); // its last drop given at given_n + h.x on the clock
         const vec4 d = hash4(id ^ (uint(int(given_n) & 0xffffff) * 2654435761u));
         if (d.x > frame.w * 0.336) continue; // (two layers, 1 + 1 / 0.71^2 the slots: about as many drops as one held)
-        const float r = (0.07 + 0.26 * d.w * d.w) * look.y / s_scale; // (many small, a few large; in this layer's slots)
-        const float m = min(r, 0.45);
+        const float r = min((0.07 + 0.26 * d.w * d.w) * look.y / s_scale, 0.45); // (many small, a few large; in this layer's slots)
+        const float m = r;
+        // Its tail at most as long as reaches the slot behind it (those looked at), not cut off at its edge.
+        const float drawn_out = min(stretch, (1.0 + m) / r);
         const vec2 centre = vec2(float(sx) - shift, float(sy)) + m + d.yz * (1.0 - 2.0 * m);
-        vec2 rel = q - centre;
-        rel.y = rel.y > 0.0 ? rel.y : rel.y / stretch; // (its tail below it, as the air drags it up)
-        const vec2 at = rel / r;
+        // Its tail behind it, the way it is blown (dir): along that way and across it.
+        const vec2 rel = q - centre, side_of = vec2(dir.y, -dir.x);
+        float along = dot(rel, dir);
+        along = along > 0.0 ? along : along / drawn_out;
+        const vec2 at = vec2(dot(rel, side_of), along) / r;
         if (dot(at, at) >= 1.0) continue;
         // Wiped since it landed?
-        const vec2 on_glass = vec2((centre.x * s_scale - offset.x) * frame.x, (centre.y * s_scale - offset.y) * frame.x + frame.y);
+        const vec2 on_glass = vec2((centre.x * s_scale - offset.x) * frame.x + axis_y.w, (centre.y * s_scale - offset.y) * frame.x + frame.y);
         if (wiped_at(on_glass) >= given_n + h.x) continue;
-        lens = at;
+        lens = at.x * side_of + at.y * dir; // (back on the glass's axes)
         return true;
     }
     return false;
@@ -82,10 +90,11 @@ bool drop_in(vec2 q0, vec2 offset, float scale, uint salt, float stretch, out ve
 void main() {
     const float slot = frame.x;
     const float stretch = 1.0 + 3.0 * look.x;
-    const vec2 q = vec2(v_glass.x, v_glass.y - frame.y) / slot; // in slots, moving with the flow
+    const vec2 q = vec2(v_glass.x - axis_y.w, v_glass.y - frame.y) / slot; // in slots, moving with the flow
+    const vec2 dir = vec2(sin(axis_z.w), cos(axis_z.w)); // the way the drops are blown on the glass
     float cover = 0.0;
     vec2 lens = vec2(0.0); // where in its drop (-1..1 each way) the point is
-    if (drop_in(q, vec2(0.0), 1.0, 0u, stretch, lens) || drop_in(q, vec2(0.37, 0.61), 0.71, 0x5bd1e995u, stretch, lens)) cover = 1.0;
+    if (drop_in(q, vec2(0.0), 1.0, 0u, stretch, dir, lens) || drop_in(q, vec2(0.37, 0.61), 0.71, 0x5bd1e995u, stretch, dir, lens)) cover = 1.0;
     if (cover <= 0.0) {
         o_color = vec4(0.0); // (blended: nothing changes; cheaper than a discard on a tiler)
         return;

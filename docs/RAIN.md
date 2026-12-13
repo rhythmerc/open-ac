@@ -180,6 +180,12 @@ VR):
   a wet road the glass starts covered, else clear.
 - **The air**: from 30 km/h the slots move up the glass (0.7 m/s at 200 km/h, smoothly between), drawn out up to four
   times their length below them, as drops dragged up by the air (ours).
+- **Turning** (ours, set by eye; drops sliding across in a turn were one of Driveclub's touches): the drops also
+  drift across the glass, to the turn's outside as its force throws them (from 0.1 g; 0.5 m/s at 0.7 g) and with the
+  air when it meets the car at an angle (its slide), smoothed over a quarter of a second. They are drawn out behind them
+  the way they move, sooner across than up (from 0.03 m/s across), each tail at most a slot long. Their slots are
+  placed without a grid: each row moved across by its own amount, a drop anywhere in its slot that keeps it whole, and
+  a second layer of smaller slots over the first.
 - **The look**: each drop a small lens: the reflection map (the world about the car) seen through it, bent away from
   where in the drop the eye looks (so upside down, as a lens shows it), darker towards its rim, a glint of the sky's
   colour; blended over the glass, the target's alpha taken towards 0 (the moving items' mark).

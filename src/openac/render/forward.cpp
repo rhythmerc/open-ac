@@ -603,6 +603,7 @@ void ForwardRenderer::draw_windscreen(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPa
         out[0] = a.x, out[1] = a.y, out[2] = a.z;
     };
     world_axis(0, fu.axis_x), world_axis(1, fu.axis_y), world_axis(2, fu.axis_z);
+    fu.axis_y[3] = w.flow_x, fu.axis_z[3] = w.drift;
     fu.axis_x[3] = float(Windscreen::kFlowSlots);
     std::copy(std::begin(w.wiped), std::end(w.wiped), fu.wiped);
     const SDL_GPUTextureSamplerBinding world{reflection_ready() ? reflection_texture_ : reflection_blank_, reflection_levels_};

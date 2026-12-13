@@ -1603,12 +1603,28 @@ void Drive::update_windscreen(double seconds) {
     }
     const float speed = sim_ ? float(sim_->speed()) : 0.0f;
     const float wrap = render::Windscreen::kFlowSlots * w.slot;
-    w.flow = std::fmod(w.flow + render::windscreen_flow(speed) * float(seconds), wrap);
+    // The drops' drift: blown up the glass by the air at speed; across it as the air meets the car at an angle (its
+    // slide) and, past 0.1 g, as a turn's force throws them to its outside (0.5 m/s from 0.7 g: set by eye). In the car's frame, then on the glass.
+    float up = render::windscreen_flow(speed), across_car = 0;
+    if (sim_ && seconds > 0) {
+        const sim::CarState& s = sim_->state();
+        const sim::M3 body = s.rotation.matrix(); // (its columns the car's axes in the world)
+        const sim::V3 x = body.column(0), a = (s.velocity - drift_velocity_was_) * (1.0 / seconds);
+        drift_velocity_was_ = s.velocity;
+        const float slide = float(sim::dot(x, s.velocity)) / std::max(speed, 3.0f), push = -float(sim::dot(x, a));
+        across_car = -1.5f * up * slide + std::copysign(0.5f * std::clamp((std::fabs(push) - 1.0f) / 6.0f, 0.0f, 1.0f), push);
+    }
+    const float across = across_car * glass_->from_car.at(0, 0); // (the car's x along the glass's)
+    const float keep = std::exp(-float(seconds) / 0.25f);
+    drift_[0] = drift_[0] * keep + across * (1 - keep), drift_[1] = drift_[1] * keep + up * (1 - keep);
+    w.flow = std::fmod(w.flow + drift_[1] * float(seconds), wrap);
+    w.flow_x = std::fmod(w.flow_x + drift_[0] * float(seconds), wrap);
+    w.drift = std::hypot(drift_[0], drift_[1]) > 0.02f ? std::atan2(drift_[0], std::max(drift_[1], 0.0f)) : 0.0f;
     const auto smooth = [](float a, float b, float x) {
         const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
         return t * t * (3 - 2 * t);
     };
-    w.streak = smooth(12, 45, speed);
+    w.streak = std::max(smooth(12, 45, speed), smooth(0.03f, 0.25f, std::fabs(drift_[0]))); // (across: drawn out sooner)
     w.fill = 0.55f * (1 - 0.5f * smooth(15, 50, speed));
     w.size = 0.8f + 0.5f * std::clamp(i / 0.6f, 0.0f, 1.0f);
     w.to_glass = glass_->from_car;
