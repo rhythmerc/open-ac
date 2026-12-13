@@ -1575,6 +1575,12 @@ void Drive::fit_windscreen() {
     std::printf("windscreen: %s, %.2f x %.2f m; %zu wiper parts sweeping %zu of its %d cells%s\n", names.c_str(),
                 double(glass_->hi[0] - glass_->lo[0]), double(glass_->hi[1] - glass_->lo[1]), parts.size(), swept.size(),
                 render::Windscreen::kCellsX * render::Windscreen::kCellsY, parts.empty() ? " (no wipers: the air alone clears it)" : "");
+    if (!wiper_stroke_.out.empty()) {
+        float path = 0, most = 0;
+        for (const float m : wiper_stroke_.metres) path += m, most = std::max(most, m);
+        std::printf("windscreen: the wipers turn back at %.2f of their cycle, their points moving %.2f m a cycle (at most %.2f m/s slow)\n",
+                    wiper_stroke_.turn, double(path), double(most) * wiper_stroke_.metres.size() * 45 / 60);
+    }
 }
 
 void Drive::update_windscreen(double seconds) {
