@@ -196,6 +196,58 @@ the eyes): the eyes 15.9 ms without lights, 25.7 adding them up, 20.8 taken at l
 pass. The Quest 3's driver makes no pipeline of a shader whose light loop calls a function with `out` parameters,
 so the loop is written out in both shaders.
 
+**Their cost in the eyes, part by part** (2026-12-13). On the Quest 3 at 599 MHz: Barcelona by night (21:30), from the
+back of a grid of 24 cars, with the user's settings (headlamps, CSP configs, the lights on the ground, TAA, MSAA 2) and
+the eyes fixed at 1.25. The figures are `--gpu-parts`' eyes, median ms, each form measured against the same build's
+LIGHTS_LOW, in turn and again after. The eyes took 28.2 ms with the lights at low resolution and 21.2 with no lights'
+code at all; with 311 lights (the track's lamps and the headlamps) or 29 (the headlamps alone) the cost was the same, so
+it is the code, not the lights. Each part was compiled out in turn:
+
+| part left out | eyes saved, ms | registers |
+|---|---|---|
+| the search of the sixteen texels (few pixels take it) | 1.3 | 12 -> 11 |
+| the lights on the ground's look-up | 1.8 | 12 |
+| both | 2.5 | 10 |
+| and the depths' gather and the nearest texel | 4.1 | 10 |
+| and the two filtered reads | 5.6 | 9 |
+| and the arithmetic that lights the normal: no lights' code | 7.1 | 9 |
+
+The registers are the driver's own count, in full-precision registers a pixel (`tools/shader-stats.py`, docs/PLAN.md).
+The per-pixel tile loop took 16. Registers mostly follow the time, but not alone: the arithmetic adds none and still
+costs 1.45 ms.
+
+Since then the eyes' LIGHTS_LOW form waits on its pictures once less and holds fewer values (forward.frag
+`add_lights`):
+
+- **One wait, then one read.** The four depths and the ground's heights are gathered together. Then the pixel makes one
+  read of the light, from wherever it takes it: the ground's maps, the four filtered, or the nearest texel. Before, a
+  pixel at an outline read the four filtered with the depths, threw them away and read the nearest, a wait more; and
+  every pixel the ground's maps reach waited on its heights before its depths.
+- **Values worked out where they are used.** The depth's slack (for opaque meshes; the cut-out ones work it out before
+  they discard) and the cover's direction are worked out where they are used. The test of being behind the four comes
+  before the search.
+
+Registers went 12 -> 11 (the cut-out form 13 -> 12). The eyes went 28.25 -> 27.3 ms (the two builds in turn, A/B/A/B/A);
+the frame's parts 39.4 -> 37.6. The picture is the same to the bit: desktop VR by night at Barcelona's grid, Magione's
+straight and SRP's Tatsumi street, and the baseline.
+
+Tried and not kept, each measured as above:
+
+| change | eyes ms | registers |
+|---|---|---|
+| the lights worked out first in the shader, before the material's pictures | +2.8 | 13 |
+| every light picture read at once, the ground's and the low resolution's | +3.0 | 13 |
+| the form's check that it takes the lights at low resolution, kept as before (it never runs otherwise) | +0.3 | 11 |
+| the depths read as half floats | 0 | 12 |
+| the search as a loop, or one gather at a time | 0 to +0.3 | 11 to 12 |
+| the ground's level picked by constants rather than by an index | 0 | 11 |
+| the fog's distance worked out before the lights | 0 | 11 |
+| 10 registers (the search's gathers chained one after another, one read for the nearest and the filtered alike) | 0 | 10 |
+
+The occupancy's steps are not one a register. What is left is the work itself: two gathers and two filtered reads a
+pixel, and the arithmetic. The lights on the ground's look-up still costs 1.2 ms of the eyes in the new form (its maps
+have no smaller levels, so far down the road a pixel's reads land texels apart).
+
 Held steady (`light_low_steady.frag`, `--lights-low-share <0.01..1>`, 0.15; 1: as before, each frame's alone at the
 texels' middles). In the headset the far road's lamp pools and the cones far down a wall crawled as the head moved,
 a moiré the per-pixel lights hardly show: each texel there spans metres, a pool's edge is squeezed into a texel's

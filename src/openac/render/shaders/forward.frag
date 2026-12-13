@@ -18,7 +18,8 @@
 // adding up its tile's (as built, and the mirrors' and the reflection map's); LIGHTS_LOW: taken from the lights at low
 // resolution alone; NO_LIGHTS: none (a frame without lights). The two others leave out the code they do not run: the
 // shader the smaller, the more of it the GPU keeps running at once (on the Quest 3, 6 ms of the eyes' 22 at 1.25 for
-// the lights at low resolution, as it waits on its pictures).
+// the lights at low resolution, as it waits on its pictures). LIGHTS_LOW's own code is written for the fewest waits
+// and registers (add_lights; docs/LIGHTING.md "Lights at low resolution", its cost in the eyes).
 
 layout(location = 0) in mediump vec3 v_normal;
 layout(location = 1) in vec2 v_uv;
@@ -209,7 +210,8 @@ highp vec4 quad_sum(highp vec4 v) {
 
 // How far apart in depth the lights at low resolution's texels about the pixel may be and still be taken as its
 // surface: the depth's change across a texel of theirs, and 2%. Worked out before anything is discarded (the
-// derivatives), for add_lights.
+// derivatives), for add_lights; where nothing is (LIGHTS_LOW's opaque meshes), add_lights works it out itself, so that
+// it is not held through the material's code.
 float low_slack = 0.0;
 bool ground_shown = false; // (ShadowUniforms ground_more.w: the pixels that took the lights on the ground, tinted by level)
 float ground_tint = 0.0;
@@ -262,7 +264,94 @@ const mediump float kLightBounce = 0.15;
 
 void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, mediump float open_sky, inout mediump vec3 diffuse,
                 inout mediump vec3 shines) {
-#ifndef NO_LIGHTS
+#if defined(LIGHTS_LOW) && !defined(LOW_TOP)
+    // The lights at low resolution alone, as below but in the fewest waits on pictures and the fewest registers (the
+    // eyes are short of them: what any pixel might need, every pixel pays for). One wait for both the depths of the
+    // four texels about the pixel and, where it may take them, the heights of the lights on the ground; then one read
+    // of the light, from where the pixel takes it: the ground's maps, the four filtered, or the one nearest in depth
+    // (before, a pixel at an outline read the four filtered with the depths and then the nearest, a wait more, and
+    // each pixel on the ground waited on its heights before the depths). The form is drawn only where low_take.x is 1
+    // (ForwardRenderer::draw, as push_shadow_uniforms), so that is not asked again here: asked, it cost the Quest 3's
+    // eyes 0.3 ms. On the Quest 3, by night at Barcelona's grid (eyes 1.25), the eyes 28.2 -> 27.3 ms; the picture the
+    // same.
+    const vec3 at = vec3(gl_FragCoord.xy * low.xy, float(v_view));
+#ifdef CUTOUT
+    const float slack = low_slack;
+#else
+    const float slack = fwidth(gl_FragCoord.z) * low_take.y + gl_FragCoord.z * 0.02;
+#endif
+    const vec4 depths = textureGather(u_low_depth, at, 0); // ((0, 1), (1, 1), (1, 0), (0, 0))
+    // On the ground (its map's height within a slack of the pixel's), the lights on the ground at its own place: their
+    // texels fixed in the world, as fine at a grazing angle as square on.
+    bool on_ground = false;
+    vec3 st = vec3(0.0);
+    float level = 0.0;
+    if (ground.x > 0.5 && emissive.w < 0.5) {
+        const vec2 rel = p.xz - ground.zw;
+        level = max(ceil(log2(max(max(abs(rel.x), abs(rel.y)) * ground.y, 1e-6))), 0.0);
+        if (level < ground.x) {
+            const vec4 lv = ground_level[int(level)];
+            st = vec3((p.xz - lv.xy) * lv.z, level);
+            if (ground_more.z < 0.0) st.y = 1.0 - st.y;
+            if (abs(ground_more.z) > 1.5) st.x = 1.0 - st.x;
+            // All four of its texels' heights near the pixel's (not a wall's foot, between its top and the ground).
+            const vec4 h = lv.w + textureGather(u_ground_height, st, 0) * ground_more.y;
+            const vec4 off = abs(p.y - h);
+            on_ground = max(max(off.x, off.y), max(off.z, off.w)) <= 0.25 + 0.002 / lv.z + ground_more.x;
+        }
+    }
+    mediump vec4 lit, towards;
+    if (on_ground) {
+        ground_shown = ground_more.w > 0.5, ground_tint = level;
+        lit = textureLod(u_ground_lit, st, 0.0), towards = textureLod(u_ground_towards, st, 0.0);
+    } else {
+        const vec4 apart = abs(depths - gl_FragCoord.z);
+        if (target.y > 0.5 || all(lessThanEqual(apart, vec4(slack)))) {
+            lit = textureLod(u_low_lit, at, 0.0), towards = textureLod(u_low_towards, at, 0.0); // (one level: as texture)
+        } else {
+            // The one nearest in depth; none of the four within a quarter of its depth: the nearest of the sixteen
+            // beside them (the road just past the hood's outline, whose four are the hood's; a fence's wire beside its
+            // post), one gather at a time; still none, and behind them all: seen past what their pass drew, no light.
+            float best = min(min(apart.x, apart.y), min(apart.z, apart.w));
+            ivec2 o = apart.x == best ? ivec2(0, 1) : apart.y == best ? ivec2(1, 1) : apart.z == best ? ivec2(1, 0) : ivec2(0, 0);
+            bool unlit = false;
+            if (best > 0.25 * gl_FragCoord.z) {
+                const bool behind = all(lessThan(vec4(gl_FragCoord.z), depths)); // (reversed depth: farther, less)
+#define LOW_BESIDE(dx, dy)                                                                                                        \
+    {                                                                                                                             \
+        const vec4 d = abs(textureGatherOffset(u_low_depth, at, ivec2(dx, dy), 0) - gl_FragCoord.z);                              \
+        const float m = min(min(d.x, d.y), min(d.z, d.w));                                                                        \
+        if (m < best) best = m, o = ivec2(dx, dy) + (d.x == m ? ivec2(0, 1) : d.y == m ? ivec2(1, 1) : d.z == m ? ivec2(1, 0) : ivec2(0, 0)); \
+    }
+                LOW_BESIDE(-2, 0)
+                LOW_BESIDE(2, 0)
+                LOW_BESIDE(0, -2)
+                LOW_BESIDE(0, 2)
+#undef LOW_BESIDE
+                unlit = best > 0.25 * gl_FragCoord.z && behind;
+            }
+            const ivec3 t = ivec3(clamp(ivec2(floor(at.xy * low.zw - 0.5)) + o, ivec2(0), ivec2(low.zw) - 1), v_view);
+            lit = texelFetch(u_low_lit, t, 0), towards = texelFetch(u_low_towards, t, 0);
+            if (unlit) lit = vec4(0.0), towards = vec4(0.0);
+        }
+    }
+    // (light_low.frag: each times the brightness, divided by it here once.)
+    const mediump float per = 1.0 / max(dot(lit.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-4);
+    const mediump float facing = dot(n, towards.xyz);
+    mediump float k = (towards.w + max(facing, 0.0)) * per;
+    const mediump float len2 = dot(towards.xyz, towards.xyz);
+    const mediump vec3 l = len2 > 1e-8 ? towards.xyz * inversesqrt(len2) : n;
+    // Under cover, the light from their one direction as far as that falls within the sky it sees; that from all round
+    // as far as the sky it sees takes in (its share, as light from all over the sky would: open_sky), not by their one
+    // direction, which points up where they shine from all sides of the car.
+    if (open_sky < 0.99) {
+        const mediump float edge = sqrt(1.0 - open_sky);
+        k = (towards.w * mix(kLightBounce, 1.0, open_sky) +
+             max(facing, 0.0) * mix(kLightBounce, 1.0, smoothstep(edge - 0.15, edge + 0.15, dot(l, normalize(v_bent))))) * per;
+    }
+    diffuse += lit.rgb * k;
+    if (lit.a > 0.0 && facing > 0.0) shines += lit.rgb * (lit.a * per * pow(max(dot(n, normalize(l + v)), 0.0), exponent));
+#elif !defined(NO_LIGHTS)
     const bool covered = open_sky < 0.99;
     const mediump float edge = sqrt(1.0 - open_sky);
     const mediump vec3 bent = covered ? normalize(v_bent) : vec3(0.0, 1.0, 0.0);
@@ -472,7 +561,9 @@ void main() {
     // The vertex colour is the sky it sees past its own model (render/sky_visibility.h: alpha how much, 1 where not
     // worked out; red, green and blue where). The ambient light keeps a part where little sky reaches (the light a
     // cabin's own surfaces throw back).
+#if !defined(LIGHTS_LOW) || defined(LOW_TOP) || defined(CUTOUT)
     if (lights.w > 0.0 && low_take.x > 0.5) low_slack = fwidth(gl_FragCoord.z) * low_take.y + gl_FragCoord.z * 0.02; // (before anything is discarded)
+#endif
     mediump vec4 c;
     if (maps.y > 0.5) {
         const int layer = maps.z >= 0.0 ? int(maps.z) : v_view;
