@@ -18,6 +18,83 @@ with credit (see "Credits"). No code is taken from any of them.
 
 ---
 
+## Rain as built
+
+The plan below is built through its phase 0. Rain is past AC's range: under the Vanilla preset every switch is off and
+the picture is AC's (`tools/baseline.py check`); under Enhanced they are on.
+
+| Switch | Flag | |
+| --- | --- | --- |
+| Rain | `--rain on \| off \| <intensity>[,<wetness>,<water>]` | The weather's rain, none, or this state now (debug: wetness 1 and water the intensity where not given). The headset's debug panel: Light, "Rain" and "Force". |
+| Wet grip | `--wet-grip on \| off` | The tyres' grip falls on a wet road. |
+| Rain sound | `--rain-sound on \| off` | Its sound. |
+| Shadows without sun | `--dark-shadows on \| off` | Off (the default): the sun's shadow maps are neither drawn nor read while it gives no light. On: drawn anyway, to compare. |
+
+`args.txt` keeps `--rain` (with the look's switches when they are a custom mix, and a forced state when one was given),
+`--wet-grip off` and `--rain-sound off`. The debug panel's Force is not kept.
+
+### The state (`src/openac/light/rain.h`)
+
+Three numbers, as CSP's Lua SDK names its own: **intensity** (0 none, 0.1 drizzle, 0.3 light rain, 0.5 heavy, past it a
+thunderstorm), **wetness** (the surfaces' film, 0 to 1) and **water** (standing water, 0 to 1). Each frame (`Drive::advance`):
+
+- **Where the rain comes from.** The clouds' weather (`render::CloudWeather`) has a `rain` knob: what its heaviest
+  clouds let fall (`--cloud-rain <0..1>`; none of AC's weathers rains). The rain over the car is that knob times how
+  heavily the clouds cover the sky there (`rain_from_clouds`: all of it at 0.9 cover and above, none at 0.6 and below),
+  the cover read from the procedural clouds' weather map at the car (`render::cloud_cover_at`, so a raining cell drifts
+  over with the wind), or the weather's coverage without the procedural clouds. A weather system moves the knob and the
+  cover together.
+- **How it evolves** (`step_rain`), at plugin-dynamic-conditions' rates (see "Credits"):
+  - the intensity eases towards the rain falling over about half a minute (ours);
+  - wetness rises at lerp(0.3, 1.7, intensity) per 3 minutes while it rains (heavy rain: wet through in 3 minutes), and
+    falls at lerp(0.3, 1.7, the road's temperature from 10 to 35 °C) per 15 minutes when it stops (a road at 20 °C:
+    17 minutes);
+  - water goes towards the intensity, up at the first rate per 30 minutes, down at the second per 120 minutes.
+  - There is no road temperature yet: 20 °C.
+- **Forced** (`--rain 0.5`, or the panel's Force): the state set at once and the clouds made heavy enough to hold it
+  (`light::raining_clouds`: at least 0.97 covered, a low, dark, flat sheet), so it keeps raining that hard. The clouds'
+  knobs given by hand (`--cloud-*`) still apply over it.
+
+### The light (`light::rain_light`)
+
+From the weather's light (its sun already shaded by the procedural clouds), uniforms only:
+
+- the sun hidden, all of it from an intensity of 0.2 (`rain_overcast`: smoothstep 0 to 0.2), and its highlights with
+  it (the lamps' highlights stay);
+- the ambient light grey, as bright as before plus a part of the sun's light (scattered down through the cloud), dimmer
+  the harder it rains (to 0.6 at 0.7);
+- the sky's colours grey, its glow about the sun, the moon and the stars gone, the clouds lit less;
+- the fog grey as the horizon and closer: from about 8 km to see through in a drizzle to 1.2 km in heavy rain.
+
+### Shadows when the sun gives no light (`render::ShadowOptions::skip_dark`)
+
+While the sun's strength times its colour is 0 (rain from 0.2; AC's `6_mid_clouds` and `7_heavy_clouds`, whose sun is 0;
+the dusk between the sun's light going and the moon's coming), `draw_shadows` draws no map and the eyes read none
+(`shadow.x` 0, no moving or travelling layer): the same picture, the sun's term being 0. The track's cascades drawn
+before are kept and stay good for their cells while the sun stays where it is. The eyes' shader is unchanged: a form
+without the shadows' code (fewer registers) is not built yet.
+
+### Grip (`src/openac/sim/wet_grip.h`)
+
+The player's car's surface friction times the grip its tyres keep at the road's wetness and water, by the kind of tyre
+read from the compound's name (`Rain`/`Wet`/`Intermediate`; `Semislick`; `Slick`, and `Hard`/`Medium`/`Soft` alone; else
+road tyres). Lost on a road wet through, and per unit of standing water: road tyres 22% and 12%, semislicks 30% and
+25%, slicks 38% and 45%, rain tyres 10% and 5%; kerbs (a surface key with `KERB`) 12% more. These figures are ours,
+plausible and uncalibrated: to be fitted to CSP's rain driven by the reference harness. The other cars (a race's
+field, traffic) and the AI's speeds are not changed yet.
+
+### Sound (`src/openac/sound/rain_sound.h`)
+
+Made in code, no recordings: three seamless stereo loops synthesized on a thread the first time it rains (noise shaped
+by one-pole filters, and drops as damped resonators at random sizes, pitches and times), played through the car's mixer:
+
+- the rain around: fine drops (1.5 to 9 kHz) and a few near (0.7 to 3 kHz) over a hiss; level by the square root of
+  the intensity; from inside the car quieter (0.35) and below 1.1 kHz;
+- the roof's drumming (drops of 250 Hz to 1.4 kHz ringing longer), from inside only;
+- the tyres' hiss on a wet road: by the wetness and the speed (from 2 to 40 m/s), its pitch up with speed.
+
+---
+
 ## 0. What open-ac has today that rain plugs into
 
 - **Vanilla AC has no rain.** Its seven weathers run from `1_heavy_fog` to `7_heavy_clouds`
@@ -474,7 +551,7 @@ the sun's shadows under full overcast [I]. Rain can come close to paying for its
 - The rates at which a track gets wet, dries, and gathers and loses standing water, and the rain intensities by
   weather, come from **plugin-dynamic-conditions** by Custom Shaders Patch's contributors
   (https://github.com/ac-custom-shaders-patch/plugin-dynamic-conditions, Unlicense). The code that uses them credits
-  it too, and THIRD-PARTY-NOTICES.md names it once rain is built.
+  it too (`src/openac/light/rain.cpp`), and THIRD-PARTY-NOTICES.md names it.
 - The meaning of CSP's rain state (`rainIntensity`, `rainWetness`, `rainWater`) is from CSP's Lua SDK (MIT), and the
   water-film thresholds of the wheels' sounds from WeatherFX base (Unlicense), both by Custom Shaders Patch's
   contributors.

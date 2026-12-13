@@ -1,4 +1,5 @@
 #include "openac/sim/car_sim.h"
+#include "openac/sim/wet_grip.h"
 
 #include "openac/formats/ac/ac_text.h"
 
@@ -78,6 +79,14 @@ CarSim::CarSim(CarSpec spec, const Ground& ground) : spec_(std::move(spec)), gro
     inertia_ = diagonal(d);
     inertia_inv_ = diagonal({1 / d.x, 1 / d.y, 1 / d.z});
     s_.engine_omega = rad(spec_.idle_rpm * 6);
+}
+
+void CarSim::set_wet(double wetness, double water) {
+    wetness_ = std::max(wetness, 0.0), water_ = std::max(water, 0.0);
+    for (size_t a = 0; a < 2; ++a) {
+        const TyreKind kind = tyre_kind((a == 0 ? spec_.front : spec_.rear).tyre.name);
+        wet_grip_[a] = wet_grip(wetness_, water_, kind), wet_kerb_[a] = wet_grip(wetness_, water_, kind, true);
+    }
 }
 
 double CarSim::rest_height() const {
@@ -312,8 +321,9 @@ void CarSim::step(const Controls& c) {
         const double camber = std::fabs(rad(corners_[i].axle->static_camber));
         const double camber_factor = 1 - (camber * t.dcamber0 + camber * camber * t.dcamber1);
         const double fz = w.load / std::max(1.0f, t.fz0);
-        k.peak_x = t.dx_ref * t.fz0 * std::pow(fz, double(t.ls_expx)) * camber_factor * surf.friction;
-        k.peak_y = t.dy_ref * t.fz0 * std::pow(fz, double(t.ls_expy)) * camber_factor * surf.friction;
+        const double friction = surf.friction * (wetness_ > 0 || water_ > 0 ? (surf.key.find("KERB") != std::string::npos ? wet_kerb_ : wet_grip_)[i < 2 ? 0 : 1] : 1.0);
+        k.peak_x = t.dx_ref * t.fz0 * std::pow(fz, double(t.ls_expx)) * camber_factor * friction;
+        k.peak_y = t.dy_ref * t.fz0 * std::pow(fz, double(t.ls_expy)) * camber_factor * friction;
     }
     auto fx_at = [&](size_t i, double omega) {
         const Contact& k = ct[i];

@@ -103,6 +103,9 @@ public:
     std::array<float, 16> model_matrix() const;
     // The center of gravity's height over the ground when the car rests (each axle's average).
     double rest_height() const;
+    // The road wet (each 0..1: light::RainState's wetness and standing water): every surface's friction times the grip
+    // its tyres keep there (sim/wet_grip.h). 0, 0: dry.
+    void set_wet(double wetness, double water);
 
 private:
     struct Corner {
@@ -133,6 +136,8 @@ private:
     std::array<Corner, 4> corners_{};
     M3 inertia_, inertia_inv_;
     double shift_wait_ = 0;
+    double wetness_ = 0, water_ = 0;
+    std::array<double, 2> wet_grip_{1, 1}, wet_kerb_{1, 1}; // each axle's (front, rear), on a road and on a kerb
 };
 
 } // namespace openac::sim

@@ -22,6 +22,7 @@
 #include "openac/light/clouds.h"
 #include "openac/light/csp_track.h"
 #include "openac/light/look.h"
+#include "openac/light/rain.h"
 #include "openac/render/forward.h"
 #include "openac/sim/car_sim.h"
 #include "openac/sim/driver.h"
@@ -30,6 +31,7 @@
 #include "openac/sim/field.h"
 #include "openac/sim/pad_steering.h"
 #include "openac/sim/track_collision.h"
+#include "openac/sound/rain_sound.h"
 
 #include "render/math3d.h"
 
@@ -86,6 +88,7 @@ struct DriveOptions {
     // each time it starts; else the same one for the same number.
     unsigned cloud_seed = 0;
     light::CloudOptions clouds; // the procedural clouds (light::Look::clouds)
+    light::RainOptions rain;    // the rain (light::Look::rain; light/rain.h)
     // Where the best laps are kept (hud/best_laps.h): this car's on this layout read at the start and written when it is
     // beaten. Empty: neither (checks; a drive along the AI line by itself is never kept either way).
     std::string laps;
@@ -193,6 +196,12 @@ public:
     bool has_csp_config() const { return csp_ != nullptr; }
     const render::Clouds& clouds() const { return clouds_; } // the weather's (none without one)
     const render::CloudSky& cloud_sky() const { return cloud_sky_; } // the procedural clouds' (render/clouds.h)
+    // The rain as it is now (light/rain.h; none while light::Look::rain is off).
+    const light::RainState& rain() const { return rain_; }
+    // The rain set by hand from now on (as DriveOptions::rain's forced: this state now, the clouds made heavy enough to
+    // hold it), or none: the weather's again.
+    void force_rain(const std::optional<light::RainState>& state);
+    bool rain_forced() const { return rain_forced_; }
     bool has_car() const { return car_ != nullptr; }
     sim::CarSim* physics() { return sim_.get(); }
     const sim::CarSim* physics() const { return sim_.get(); }
@@ -321,7 +330,16 @@ private:
     render::CloudTextures cloud_textures_;
     light::CloudOptions cloud_options_;
     float cloud_shade_ = 1, sun_unshaded_ = 1, highlight_unshaded_ = 1;
-    void shade_sun(); // light_'s sun by cloud_shade_
+    void shade_sun(); // light_'s sun by cloud_shade_, and its light by the rain (from clear_light_, as relight leaves it)
+    render::Lighting clear_light_;
+    // The rain (light/rain.h): its state, how the drive has it, the clouds' weather without it forced (with the knobs
+    // set by hand), and the wetness and water the car's physics was last given.
+    light::RainState rain_;
+    light::RainOptions rain_options_;
+    render::CloudWeather weather_clouds_;
+    bool rain_forced_ = false;
+    float wet_given_[2] = {0, 0};
+    void update_rain(double seconds);
     gt3r::render::Mat4 car_at_;
     gt3r::render::Vec3 start_pos_, start_fwd_; // the place
     gt3r::render::Vec3 eyes_{0, 1.1f, -0.4f};
@@ -386,6 +404,9 @@ private:
     std::unique_ptr<sound::Mixer> mixer_;
     std::unique_ptr<sound::AudioOutput> output_;
     std::unique_ptr<sound::CarSound> sound_;
+    // The rain's (made on a thread the first time it rains, its loops being synthesized), after the mixer it plays on.
+    std::unique_ptr<sound::RainSound> rain_sound_;
+    std::future<std::unique_ptr<sound::RainSound>> rain_sound_coming_;
     std::vector<std::unique_ptr<sound::CarSound>> field_sounds_; // the other cars' (null: none), after the mixer they play on
     std::vector<char> field_heard_;                              // each one heard at the last update_sound
     // The traffic's, a copy each slot of its kind's (null: none), each heard at the last update and its gear (hear_traffic()).

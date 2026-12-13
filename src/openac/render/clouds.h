@@ -27,6 +27,9 @@ struct CloudWeather {
     float thickness = 1800;  // metres from its floor to its top (heaps reach it; sheets fill its lowest part)
     float wind = 5;          // the clouds' drift, m/s
     float wind_heading = 60; // the way they drift towards, degrees from +z towards +x
+    // The rain the clouds let fall where their cover is heavy (light/rain.h; on light::RainState::intensity's scale:
+    // 0.1 drizzle, 0.3 light rain, 0.5 heavy rain); 0 none.
+    float rain = 0;
     bool operator==(const CloudWeather&) const = default;
 };
 
@@ -81,6 +84,9 @@ float cloud_density(const CloudSky& sky, double x, double z, const gr::Vec3& at)
 // How much of the light from `to_light` (unit) reaches (x, z) through the layer (1: none taken), along one ray of a
 // few steps: the clouds' shadow there.
 float cloud_light_through(const CloudSky& sky, double x, double z, const gr::Vec3& to_light, int steps = 8);
+// How much of the sky the clouds cover over (x, z) in the world: the weather's coverage where the weather map gathers
+// them, about 0 to 1 (past 1, overcast with no holes); the weather's coverage alone without their noise.
+float cloud_cover_at(const CloudSky& sky, double x, double z);
 // The extinction a metre of density 1 has (CloudWeather::density 1), per metre: shared with cloud_march.frag.
 inline constexpr float kCloudExtinction = 0.008f;
 

@@ -652,11 +652,7 @@ int run_launcher(const LauncherOptions& o) {
             d.weather = s.weather, d.hours = float(s.time) / 60, d.place = launcher::start_place(s, view->grid());
             d.race_laps = view->grid().empty() ? 0 : s.laps, d.opponents = opponents_in(view->grid(), library), d.strength = s.strength / 100.0;
             d.free_roam = s.mode == "freeroam", d.traffic = traffic_of(s, library, value_of(args, "--traffic-lanes"));
-            if (const auto l = openac::light::Look::preset(value_of(args, "--preset"))) d.look = *l;
-            if (const std::string l = value_of(args, "--lighting"); !l.empty()) d.look.linear = l == "linear";
-            if (const std::string c = value_of(args, "--csp-configs"); !c.empty()) d.look.csp_configs = c == "on";
-            if (const std::string c = value_of(args, "--headlamps"); !c.empty()) d.look.headlamps = c == "on";
-            if (const auto c = openac::light::Look::clouds_named(value_of(args, "--clouds"))) d.look.clouds = *c;
+            read_look(args, d);
             if (save_args(with_drive(args, d, true))) left = true;
             else view->set_notice("The drive's settings cannot be written.");
 #else

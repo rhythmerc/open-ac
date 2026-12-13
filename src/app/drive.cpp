@@ -589,6 +589,9 @@ void Drive::stop_sound() {
     if (sound_) std::printf("sound: started %s\n", sound_->report().c_str());
     field_sounds_.clear(), field_heard_.clear();
     traffic_sounds_.clear(), traffic_heard_.clear(), traffic_gear_.clear();
+    if (rain_sound_coming_.valid()) rain_sound_coming_.wait();
+    rain_sound_coming_ = {};
+    rain_sound_.reset();
     sound_.reset();
     output_.reset(), sound_paused_ = false;
 }
@@ -654,6 +657,16 @@ void Drive::update_sound(const sound::Listener& listener, bool inside, double gi
     sound_hit_ = {};
     st.inside = inside;
     sound_->update(st, listener, std::min(dt, 0.25));
+    // The rain's: its loops made on a thread the first time it rains, then heard as hard as it rains.
+    if (rain_options_.sound && !rain_sound_ && !rain_sound_coming_.valid() && (rain_.intensity > 0 || rain_.wetness > 0)) {
+        sound::Mixer* mixer = mixer_.get(); // (the loops made; no voice played until update)
+        rain_sound_coming_ = std::async(std::launch::async, [mixer] { return std::make_unique<sound::RainSound>(*mixer); });
+    }
+    if (rain_sound_coming_.valid() && rain_sound_coming_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) rain_sound_ = rain_sound_coming_.get();
+    if (rain_sound_) {
+        const bool on = rain_options_.sound;
+        rain_sound_->update(on ? rain_.intensity : 0.0f, on ? rain_.wetness : 0.0f, float(sim_->speed()), inside);
+    }
     hear_traffic(listener, std::min(dt, 0.25));
     // The other cars: the nearest few within reach heard, from outside each.
     if (!field_ || field_sounds_.empty()) return;
@@ -1301,6 +1314,15 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     }
     d->cloud_options_ = opt.clouds;
     opt.clouds.weather.apply(d->cloud_sky_.weather);
+    // The rain: the weather's, or as given (its clouds made heavy enough, the knobs set by hand over them).
+    d->rain_options_ = opt.rain;
+    d->weather_clouds_ = d->cloud_sky_.weather;
+    if (opt.rain.forced) {
+        d->rain_ = *opt.rain.forced, d->rain_forced_ = true;
+        light::raining_clouds(d->cloud_sky_.weather, opt.rain.forced->intensity);
+        opt.clouds.weather.apply(d->cloud_sky_.weather);
+        std::printf("rain: %.2f, the road's wetness %.2f, its water %.2f\n", double(d->rain_.intensity), double(d->rain_.wetness), double(d->rain_.water));
+    }
     d->cloud_sky_.size = opt.clouds.size, d->cloud_sky_.slices = opt.clouds.slices;
     d->set_hours(opt.hours);
     if (d->weather_)
@@ -1361,6 +1383,7 @@ void Drive::relight() {
         lt.fog = decode(lt.fog);
     }
     sun_unshaded_ = light_.sun_strength, highlight_unshaded_ = light_.highlight;
+    clear_light_ = light_;
     shade_sun();
 }
 
@@ -1368,7 +1391,35 @@ void Drive::shade_sun() {
     // In a cloud's shadow the sun's light falls to a sixth of it at most (its light scattered through the cloud
     // stays), and its highlights with it.
     const float shade = light_.sky.procedural ? 0.15f + 0.85f * cloud_shade_ : 1.0f;
-    light_.sun_strength = sun_unshaded_ * shade, light_.highlight = highlight_unshaded_ * shade;
+    render::Lighting clear = clear_light_;
+    clear.sun_strength = sun_unshaded_ * shade, clear.highlight = highlight_unshaded_ * shade;
+    // Under rain, greyer and dimmer (light/rain.h): the weather's light as it is without.
+    light::copy_rain_light(light::rain_light(clear, look_.rain ? rain_.intensity : 0.0f), light_);
+}
+
+void Drive::force_rain(const std::optional<light::RainState>& state) {
+    cloud_sky_.weather = weather_clouds_;
+    rain_forced_ = state.has_value();
+    if (state) {
+        rain_ = *state;
+        light::raining_clouds(cloud_sky_.weather, state->intensity);
+        cloud_options_.weather.apply(cloud_sky_.weather);
+    }
+    relight();
+}
+
+void Drive::update_rain(double seconds) {
+    if (!look_.rain) {
+        rain_ = {};
+    } else {
+        // The rain the clouds let fall over the car, where their cover is heavy.
+        const gr::Vec3 at = car_position();
+        const float cover = render::cloud_cover_at(cloud_sky_, double(at.x), double(at.z));
+        light::step_rain(rain_, light::rain_from_clouds(cloud_sky_.weather.rain, cover), seconds);
+    }
+    // The tyres' grip on the road as wet as it is (given again when it changes).
+    const float wet = rain_options_.grip ? rain_.wetness : 0.0f, water = rain_options_.grip ? rain_.water : 0.0f;
+    if (sim_ && (wet != wet_given_[0] || water != wet_given_[1])) sim_->set_wet(wet, water), wet_given_[0] = wet, wet_given_[1] = water;
 }
 
 bool Drive::upload(gr::GpuContext& gpu) {
@@ -1592,8 +1643,9 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
             through = to.y > 0 ? render::cloud_light_through(cloud_sky_, double(at.x), double(at.z), to) : 1.0f;
         }
         cloud_shade_ += (through - cloud_shade_) * float(std::min(1.0, seconds / 0.2));
-        shade_sun();
     }
+    update_rain(seconds);
+    if (light_.sky.procedural || look_.rain) shade_sun();
     if (!sim_) return;
     sim::Controls c = input;
     if (pad && held_) pad_steering_.release(steer_input_); // the hands let go of the motion wheel

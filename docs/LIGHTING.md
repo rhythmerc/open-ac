@@ -81,6 +81,7 @@ flags. In the headset, the debug panel's Light tab has the preset and each switc
 | CSP configs | `--csp-configs on \| off` | A track's CSP config: its materials' glow by the time of day, and its lights (below). |
 | Headlamps | `--headlamps on \| off` | Each car's headlamps light what is ahead of it, with its lights on (below). |
 | Clouds | `--clouds procedural \| game \| off` | Our own procedural clouds, drifting with the wind, instead of the game's pictures (docs/CLOUDS.md); `off`: none. |
+| Rain | `--rain on \| off \| <intensity>[,<wetness>,<water>]` | Rain from the clouds' weather: a grey light, a wet road (docs/RAIN.md). |
 
 ## CSP configs (`src/openac/light/csp_track.h`)
 

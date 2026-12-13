@@ -1060,7 +1060,9 @@ void ForwardRenderer::world_changed(const gr::Vec3& lo, const gr::Vec3& hi) {
 void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light,
                                    Stats* stats) {
     shadow_frame_.moving = shadow_frame_.travelling = -1;
-    if (!shadows()) {
+    const float sunlight = light.sun_strength * std::max(light.sun_color.x, std::max(light.sun_color.y, light.sun_color.z));
+    if (!shadows() || (shadow_options_.skip_dark && sunlight <= 0)) {
+        // (The track's cascades drawn before are kept: they hold for their cells while the sun stays where it is.)
         shadow_frame_.cascades = 0;
         return;
     }

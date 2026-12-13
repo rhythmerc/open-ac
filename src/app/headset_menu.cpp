@@ -466,6 +466,17 @@ void HeadsetMenu::draw_light(float height, Live& live) {
         live.time_speed = float(speed);
         ImGui::SetItemTooltip("How fast the day goes by: the day's seconds a second (60x: a minute a second)");
     }
+    // Rain (docs/RAIN.md): its switches are the look's, as the rest of the light's.
+    ImGui::Spacing();
+    ImGui::TextDisabled("Rain");
+    ImGui::Checkbox("Rain", &live.look.rain);
+    ImGui::SetItemTooltip("Rain from the clouds' weather: a grey light and a wet road, the tyres' grip less, its sound");
+    ImGui::BeginDisabled(!live.look.rain);
+    labeled("Force", [&] {
+        ImGui::SliderFloat("##rainforce", &live.rain_force, -0.05f, 0.7f, live.rain_force < 0 ? "Weather's" : "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    });
+    ImGui::SetItemTooltip("Rain this hard now, the road wet through (0.1 drizzle, 0.3 light, 0.5 heavy); at the left, the weather's");
+    ImGui::EndDisabled();
     fit("Time");
     ImGui::EndChild();
 

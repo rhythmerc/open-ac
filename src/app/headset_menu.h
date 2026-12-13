@@ -84,6 +84,9 @@ public:
         float time_speed = 0;     // the clock's pace (Drive::time_speed)
         light::Look look;         // the enhancements over AC's picture (Drive::look)
         bool has_csp_config = false; // (read) the track has a CSP config
+        // The rain set by hand, its intensity (light::RainState; the road wet through, its water as much), or -1: the
+        // weather's.
+        float rain_force = -1;
         int refresh_hz = 0;       // the display's refresh (0: fixed)
         std::vector<float> refresh_rates;
         float eye_scale = 1;      // each eye's picture, of the headset's recommended size: on Restart
