@@ -482,6 +482,20 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::Checkbox("Drops", &live.look.rain_drops);
     ImGui::SetItemTooltip("Falling rain: streaks about the eyes");
     ImGui::SameLine();
+    ImGui::Checkbox("Splashes", &live.look.splashes);
+    ImGui::SetItemTooltip("Rain landing about the eyes: crowns on the road, ripples on standing water");
+    ImGui::Checkbox("Sound", &live.rain_sound);
+    ImGui::SetItemTooltip("Its sound: the rain around, on the roof from inside, the tyres' spray");
+    ImGui::SameLine();
+    ImGui::Checkbox("Windscreen", &live.look.windscreen);
+    ImGui::SetItemTooltip("Drops on the car's windscreen, blown up it at speed, cleared by its wipers");
+    {
+        static const char* modes[] = {"Auto", "Off", "Slow", "Fast"};
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+        ImGui::Combo("Wipers", &live.wipers, modes, 4);
+        ImGui::SetItemTooltip("The wipers: as hard as it rains, or held at a speed");
+    }
+    ImGui::SameLine();
     ImGui::Checkbox("Spray", &live.look.spray);
     ImGui::SetItemTooltip("The haze the cars ahead throw up off a wet road");
     ImGui::EndDisabled();

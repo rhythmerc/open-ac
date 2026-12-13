@@ -87,6 +87,8 @@ public:
         // The rain set by hand, its intensity (light::RainState; the road wet through, its water as much), or -1: the
         // weather's.
         float rain_force = -1;
+        bool rain_sound = true; // its sound (Drive::rain_sound)
+        int wipers = 0;         // the wipers' mode (light::RainOptions::Wipers; Drive::wipers)
         int refresh_hz = 0;       // the display's refresh (0: fixed)
         std::vector<float> refresh_rates;
         float eye_scale = 1;      // each eye's picture, of the headset's recommended size: on Restart

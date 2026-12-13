@@ -61,6 +61,8 @@ struct MeshSurface {
     // A car's mirror (its mirrors.ini): it shows what is behind, unlit (ForwardRenderer::draw_mirror), once that is
     // drawn.
     bool mirror = false;
+    // A car's windscreen (render/windscreen.h): drawn again over itself with the rain's drops on it.
+    bool windscreen = false;
     // Its plane, in the mesh's own frame (half_w 0: none): the middle of its glass, the way the glass faces, the
     // directions along its sides and their half-lengths.
     float mirror_centre[3] = {}, mirror_normal[3] = {}, mirror_right[3] = {}, mirror_up[3] = {};

@@ -63,7 +63,7 @@ OtherCar opponent_of(const std::string& arg) {
 
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
     Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps",
-                    "--clouds", "--rain", "--wet", "--rain-drops", "--spray", "--wet-grip", "--rain-sound",
+                    "--clouds", "--rain", "--wet", "--rain-drops", "--spray", "--splashes", "--windscreen", "--wet-grip", "--rain-sound", "--wipers",
                     "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density"};
     const Lines flags = {"--free-roam"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
@@ -89,6 +89,8 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
         add("--wet", d.look.wet ? "on" : "off");
         add("--rain-drops", d.look.rain_drops ? "on" : "off");
         add("--spray", d.look.spray ? "on" : "off");
+        add("--splashes", d.look.splashes ? "on" : "off");
+        add("--windscreen", d.look.windscreen ? "on" : "off");
     }
     // A rain set by hand (after the look: it turns rain on).
     if (d.rain.forced) {
@@ -98,6 +100,7 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
     }
     if (!d.rain.grip) add("--wet-grip", "off");
     if (!d.rain.sound) add("--rain-sound", "off");
+    if (d.rain.wipers != light::RainOptions::Wipers::Auto) add("--wipers", light::name_of(d.rain.wipers));
     if (d.race_laps > 0) add("--race", std::to_string(d.race_laps));
     if (d.free_roam) out.push_back("--free-roam");
     for (const OtherCar& c : d.opponents) add("--opponent", opponent_arg(c));
@@ -135,6 +138,9 @@ void read_look(const std::vector<std::string>& lines, DriveOptions& d) {
     if (const std::string c = value_of("--wet"); !c.empty()) d.look.wet = c == "on";
     if (const std::string c = value_of("--rain-drops"); !c.empty()) d.look.rain_drops = c == "on";
     if (const std::string c = value_of("--spray"); !c.empty()) d.look.spray = c == "on";
+    if (const std::string c = value_of("--splashes"); !c.empty()) d.look.splashes = c == "on";
+    if (const std::string c = value_of("--windscreen"); !c.empty()) d.look.windscreen = c == "on";
+    if (const auto w = light::wipers_named(value_of("--wipers"))) d.rain.wipers = *w;
     if (const std::string c = value_of("--wet-grip"); !c.empty()) d.rain.grip = c == "on";
     if (const std::string c = value_of("--rain-sound"); !c.empty()) d.rain.sound = c == "on";
 }

@@ -18,4 +18,11 @@ float rain_fall_speed(float intensity) {
     return 3.0f + 5.5f * t * t * (3 - 2 * t);
 }
 
+int rain_splash_count(float intensity, float speed) {
+    if (intensity <= 0.005f) return 0;
+    // 6,000 slots at 0.6 (10,000 splashes a second in the square about the eyes), fewer as it eases; a fifth at 50 m/s.
+    const float n = 6000.0f * std::pow(std::min(intensity / 0.6f, 1.2f), 0.7f) / (1.0f + std::max(speed, 0.0f) / 12.0f);
+    return int(std::lround(n));
+}
+
 } // namespace openac::render
