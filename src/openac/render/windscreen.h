@@ -37,6 +37,25 @@ struct Windscreen {
     float wiped[kCellsX * kCellsY] = {};
     // The slots' flow wraps after this many slots (their numbers taken modulo it, so the wrap is seamless).
     static constexpr int kFlowSlots = 4096;
+
+    // The car's other glass (find_cabin_glass: side, rear and quarter windows, a glass roof), drawn by the same pass
+    // with `others` on: no wipers, each point placed by the way it faces in the car's frame (projected along the car's
+    // axis it faces most: the side glass onto the car's z and y, the rear glass onto x and y, a roof onto x and z; glass
+    // facing ahead and not the windscreen's takes the windscreen's drops and motion, unwiped). Each kind its own drops,
+    // motion and clock (GlassKind): fewer on the side glass, sheltered from the rain while moving.
+    bool others = false;
+    enum GlassKind { Side, Rear, Roof, kKinds };
+    struct Other {
+        float flow[2] = {0, 0}; // how far the drops have moved along its two axes, metres, modulo kFlowSlots slots
+        float drift = 0;        // the way they move, radians from its second axis towards its first
+        float streak = 0;       // how far a drop is drawn out (0 .. 1)
+        float clock = 0;        // drops given a slot in all
+        float fill = 0.4f;      // the share of the slots holding one
+        float size = 1;         // their size
+    };
+    Other other[kKinds];
+    float since = 0;            // the clock (each kind's) from which their drops show (very negative: wet through at the start)
+    float eyes_z = 0;           // the eyes in the car's frame, along it (the glass ahead of them and behind)
 };
 
 // The windscreen of a car's model (its frame, as its meshes' vertices are: the car's), found from the driver's `eyes`:
@@ -51,6 +70,30 @@ struct WindscreenGlass {
     std::vector<int> meshes;      // the model's meshes that are its glass
 };
 std::optional<WindscreenGlass> find_windscreen(const gt3r::scene::Model& car, const gr::Vec3& eyes);
+
+// The car's other glass seen from the driver's `eyes` (in the car's frame, as its meshes are): rays fanned all about
+// (every 15 degrees around, from 15 below level to straight up; from the eyes and 15 cm to each side of them, past the
+// seat's headrest) to the first triangle within 4 m that is not cut out; where that is blended (glass) and nothing
+// solid lies within 60 cm past it (the car's outside: not a dial's glass in front of its face), its mesh is hit. The
+// meshes hit at least twice that are not in `skip` (the windscreen's), in the model's order. Its main level only
+// (lod 0). None in an open car with no windows up.
+std::vector<int> find_cabin_glass(const gt3r::scene::Model& car, const gr::Vec3& eyes, const std::vector<int>& skip);
+
+// How the drops move on the car's other glass (Windscreen::Other: their two axes as the shader projects them), in
+// m/s: `velocity` the car's and `accel` its acceleration (less gravity), `down` gravity's way, all in the car's frame
+// (x across, y up, z ahead). The air drags them back along the side glass and the roof (from about 20 km/h; 1 m/s
+// along the side at 200 km/h, a little up as it goes), little on the rear glass in the car's wake; gravity runs them
+// down vertical glass when the air is slow (2 cm/s); braking, accelerating and a turn throw them the other way in the
+// glass's plane (from 0.1 g: 0.5 m/s at 0.7 g, as on the windscreen). Ours, set by eye.
+struct GlassDrift {
+    float along[Windscreen::kKinds][2];
+};
+GlassDrift cabin_glass_drift(const gr::Vec3& velocity, const gr::Vec3& accel, const gr::Vec3& down);
+// The share of the windscreen's drops (windscreen_drop_rate) each kind of other glass is given at `speed` m/s: rain
+// falls on glass as it faces into the rain's way relative to the car (falling at about 7 m/s, coming from ahead as fast
+// as the car goes): side glass (leaning in a little) a third at rest and a sixth moving; the rear glass most at rest
+// and little moving (in the car's wake); a roof all of it.
+float cabin_glass_rate(Windscreen::GlassKind kind, float speed);
 
 // Which cells of the wiped grid (Windscreen::wiped, over `glass`'s extent) the wipers cover at each of their frames:
 // `parts` the wipers' models (at rest, in the car's frame), `frames[f][k]` part k's placement at frame f (the car's frame

@@ -133,7 +133,8 @@
 //                                                        mirroring), --rain-drops on|off (falling streaks), --splashes on|off
 //                                                        (drops landing: crowns, ripples on standing water), --spray on|off
 //                                                        (the haze behind the cars ahead), --windscreen on|off (drops on
-//                                                        the car's windscreen), --wipers auto|off|slow|fast, --wet-grip
+//                                                        the car's windscreen), --side-glass on|off (and on its side,
+//                                                        rear and quarter windows), --wipers auto|off|slow|fast, --wet-grip
 //                                                        on|off (the tyres' grip on a wet road), --rain-sound on|off,
 //                                                        --wiper-sound on|off (the wipers' motor, thocks and blades)
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
@@ -674,6 +675,7 @@ int main(int argc, char** argv) {
         else if (a == "--rain-drops" && i + 1 < argc) scene.look.rain_drops = std::string(argv[++i]) == "on";
         else if (a == "--splashes" && i + 1 < argc) scene.look.splashes = std::string(argv[++i]) == "on";
         else if (a == "--windscreen" && i + 1 < argc) scene.look.windscreen = std::string(argv[++i]) == "on";
+        else if (a == "--side-glass" && i + 1 < argc) scene.look.side_glass = std::string(argv[++i]) == "on";
         else if (a == "--wipers" && i + 1 < argc) {
             const auto w = openac::light::wipers_named(argv[++i]);
             if (!w) {

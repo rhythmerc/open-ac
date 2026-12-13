@@ -441,3 +441,59 @@ TEST(windscreen_found_from_the_eyes_and_wiped) {
     CHECK(render::windscreen_drop_rate(0) == 0 && render::windscreen_drop_rate(0.5f) > render::windscreen_drop_rate(0.1f));
     CHECK(render::windscreen_flow(5) == 0 && render::windscreen_flow(55) > 0.6f);
 }
+
+// The car's other glass (render/windscreen.h find_cabin_glass): a cabin 1.4 m across about the eyes, its windscreen
+// ahead, a window in each door above a solid door, a rear window behind, and what is not the outside glass: a dial's
+// glass over its solid face ahead and below the eyes, a blended badge on the outside of a door (behind it, solid).
+TEST(cabin_glass_found_about_the_eyes) {
+    const gr::Vec3 eyes{0, 1.1f, -0.2f};
+    gt3r::scene::Model car;
+    car.meshes.push_back(quad({-0.7f, 0.9f, 0.8f}, {0.7f, 0.9f, 0.8f}, {0.7f, 1.4f, 0.3f}, {-0.7f, 1.4f, 0.3f}, true)); // 0 windscreen
+    car.meshes.push_back(quad({0.7f, 0.95f, 0.3f}, {0.7f, 0.95f, -1.0f}, {0.7f, 1.4f, -1.0f}, {0.7f, 1.4f, 0.3f}, true)); // 1 window, +x
+    car.meshes.push_back(quad({-0.7f, 0.95f, -1.0f}, {-0.7f, 0.95f, 0.3f}, {-0.7f, 1.4f, 0.3f}, {-0.7f, 1.4f, -1.0f}, true)); // 2 window, -x
+    car.meshes.push_back(quad({0.7f, 0.2f, 0.8f}, {0.7f, 0.2f, -1.6f}, {0.7f, 0.95f, -1.6f}, {0.7f, 0.95f, 0.8f}, false)); // 3 door, +x
+    car.meshes.push_back(quad({-0.7f, 0.2f, -1.6f}, {-0.7f, 0.2f, 0.8f}, {-0.7f, 0.95f, 0.8f}, {-0.7f, 0.95f, -1.6f}, false)); // 4 door, -x
+    car.meshes.push_back(quad({0.7f, 0.9f, -1.6f}, {-0.7f, 0.9f, -1.6f}, {-0.7f, 1.35f, -1.3f}, {0.7f, 1.35f, -1.3f}, true)); // 5 rear window
+    car.meshes.push_back(quad({0.7f, 1.4f, 0.3f}, {-0.7f, 1.4f, 0.3f}, {-0.7f, 1.4f, -1.3f}, {0.7f, 1.4f, -1.3f}, false)); // 6 roof
+    car.meshes.push_back(quad({-0.3f, 0.75f, 0.45f}, {0.3f, 0.75f, 0.45f}, {0.3f, 0.95f, 0.45f}, {-0.3f, 0.95f, 0.45f}, true)); // 7 dial glass
+    car.meshes.push_back(quad({-0.3f, 0.75f, 0.5f}, {0.3f, 0.75f, 0.5f}, {0.3f, 0.95f, 0.5f}, {-0.3f, 0.95f, 0.5f}, false)); // 8 dial face
+    car.meshes.push_back(quad({0.72f, 0.6f, 0.2f}, {0.72f, 0.6f, -0.6f}, {0.72f, 0.9f, -0.6f}, {0.72f, 0.9f, 0.2f}, true)); // 9 badge
+    const auto glass = render::find_windscreen(car, eyes);
+    CHECK(glass.has_value() && glass->meshes == std::vector<int>{0});
+    // The two windows and the rear window; not the windscreen (skipped), the dial's glass nor the badge.
+    CHECK((render::find_cabin_glass(car, eyes, {0}) == std::vector<int>{1, 2, 5}));
+    CHECK((render::find_cabin_glass(car, eyes, {}) == std::vector<int>{0, 1, 2, 5}));
+    // An open car (no windows up, no roof): none.
+    gt3r::scene::Model open;
+    for (const int m : {3, 4, 7, 8}) open.meshes.push_back(car.meshes[size_t(m)]);
+    CHECK(render::find_cabin_glass(open, eyes, {}).empty());
+}
+
+// How the drops move on the other glass (render/windscreen.h cabin_glass_drift): its axes the side glass's the car's z
+// and y, the rear's x and y, the roof's x and z.
+TEST(cabin_glass_drops_moved_by_the_air_gravity_and_braking) {
+    using W = render::Windscreen;
+    const gr::Vec3 down{0, -1, 0}, still{0, 0, 0};
+    // At rest: running down the side and rear glass, still on the roof.
+    const auto rest = render::cabin_glass_drift(still, still, down);
+    CHECK(near(rest.along[W::Side][0], 0, 1e-6) && rest.along[W::Side][1] < -0.01f);
+    CHECK(rest.along[W::Rear][1] < -0.01f && near(rest.along[W::Roof][0], 0, 1e-6) && near(rest.along[W::Roof][1], 0, 1e-6));
+    // At 150 km/h ahead: dragged back along the side glass (and a little up) and the roof, faster than the windscreen's
+    // drops go up it; the rear glass's in the wake still running down.
+    const auto fast = render::cabin_glass_drift({0, 0, 150 / 3.6f}, still, down);
+    CHECK(fast.along[W::Side][0] < -0.5f && fast.along[W::Side][1] > 0 && fast.along[W::Side][1] < 0.2f * -fast.along[W::Side][0]);
+    CHECK(-fast.along[W::Side][0] > render::windscreen_flow(150 / 3.6f));
+    CHECK(fast.along[W::Roof][1] < -0.4f && near(fast.along[W::Roof][0], 0, 1e-6));
+    CHECK(fast.along[W::Rear][1] < 0 && std::fabs(fast.along[W::Rear][0]) < 1e-6f);
+    // Braking hard at 30 km/h: thrown ahead along the side glass and the roof. Turning (the car's acceleration along
+    // -x): thrown across the rear glass to +x; not along the side glass (it presses them on it).
+    const auto braking = render::cabin_glass_drift({0, 0, 30 / 3.6f}, {0, 0, -8}, down);
+    CHECK(braking.along[W::Side][0] > 0.3f && braking.along[W::Roof][1] > 0.3f);
+    const auto turning = render::cabin_glass_drift({0, 0, 30 / 3.6f}, {-7, 0, 0}, down);
+    CHECK(turning.along[W::Rear][0] > 0.3f && std::fabs(turning.along[W::Side][0]) < 0.05f);
+    // The share of the windscreen's drops each kind is given: fewer on the side glass, fewer still moving; the rear
+    // glass few in the wake; a roof all of them.
+    CHECK(render::cabin_glass_rate(W::Side, 0) < 0.5f && render::cabin_glass_rate(W::Side, 30) < render::cabin_glass_rate(W::Side, 0));
+    CHECK(render::cabin_glass_rate(W::Rear, 30) < 0.3f * render::cabin_glass_rate(W::Rear, 0));
+    CHECK(render::cabin_glass_rate(W::Roof, 30) == 1.0f);
+}

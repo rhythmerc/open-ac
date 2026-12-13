@@ -133,13 +133,17 @@ struct WindscreenVertexUniforms {
     float view_proj[2][16];
     float model[16];
     float to_glass[16];
+    float to_car[16];
 };
 struct WindscreenFragmentUniforms {
     float eye[2][4];
     float frame[4], look[4], extent[4], sky[4], axis_x[4], axis_y[4], axis_z[4];
-    float wiped[Windscreen::kCellsX * Windscreen::kCellsY];
+    uint32_t wiped[Windscreen::kCellsX * Windscreen::kCellsY / 4];
+    float car_x[4], car_y[4], car_z[4];
+    float other_flow[Windscreen::kKinds][4], other_drops[Windscreen::kKinds][4];
 };
-static_assert(Windscreen::kCellsX * Windscreen::kCellsY == 288 * 4, "windscreen.frag's array");
+static_assert(Windscreen::kCellsX * Windscreen::kCellsY == 72 * 16, "windscreen.frag's array");
+static_assert(sizeof(WindscreenFragmentUniforms) <= 4096, "a uniform block of SDL's GPU holds 4 KiB");
 
 struct SkyVertexUniforms {
     float inverse_view_proj[2][16]; // clip -> the direction from the eye (the view with the eye at the origin)
@@ -584,7 +588,9 @@ void ForwardRenderer::draw_windscreen(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPa
         const int src = views.count > 1 ? v : 0;
         for (int k = 0; k < 16; ++k) vu.view_proj[v][k] = drawn.view_proj[src].m[size_t(k)];
     }
-    for (int k = 0; k < 16; ++k) vu.model[k] = q.world.m[size_t(k)], vu.to_glass[k] = w.to_glass.m[size_t(k)];
+    // (The mesh's own placement in the car: q.world is the car's times it.)
+    for (int k = 0; k < 16; ++k)
+        vu.model[k] = q.world.m[size_t(k)], vu.to_glass[k] = w.to_glass.m[size_t(k)], vu.to_car[k] = q.mesh->transform.m[size_t(k)];
     WindscreenFragmentUniforms fu{};
     for (int v = 0; v < 2; ++v) {
         const gr::Vec3& e = views.eye[views.count > 1 ? v : 0];
@@ -605,7 +611,26 @@ void ForwardRenderer::draw_windscreen(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPa
     world_axis(0, fu.axis_x), world_axis(1, fu.axis_y), world_axis(2, fu.axis_z);
     fu.axis_y[3] = w.flow_x, fu.axis_z[3] = w.drift;
     fu.axis_x[3] = float(Windscreen::kFlowSlots);
-    std::copy(std::begin(w.wiped), std::end(w.wiped), fu.wiped);
+    // Each cell's last wipe as how long before the clock, a byte: a slot's last drop was given less than one drop's
+    // time ago (its clock's step), so only that much matters.
+    for (int k = 0; k < Windscreen::kCellsX * Windscreen::kCellsY; ++k) {
+        const float ago = std::clamp(w.clock - w.wiped[k], 0.0f, 1.0f);
+        fu.wiped[k >> 2] |= uint32_t(std::lround(ago * 255)) << (8 * (k & 3));
+    }
+    // The other glass: the car's axes in the world (as the glass's above, through the mesh's own placement undone).
+    const gr::Mat4 car = q.world * gr::inverse(q.mesh->transform);
+    const gr::Vec3 o = car.transform_point({0, 0, 0});
+    float* car_axes[3] = {fu.car_x, fu.car_y, fu.car_z};
+    for (int k = 0; k < 3; ++k) {
+        const gr::Vec3 a = gr::normalize(car.transform_point({k == 0 ? 1.0f : 0.0f, k == 1 ? 1.0f : 0.0f, k == 2 ? 1.0f : 0.0f}) - o);
+        car_axes[k][0] = a.x, car_axes[k][1] = a.y, car_axes[k][2] = a.z;
+    }
+    fu.car_x[3] = w.eyes_z, fu.car_y[3] = w.others ? 1.0f : 0.0f, fu.car_z[3] = w.since;
+    for (int k = 0; k < Windscreen::kKinds; ++k) {
+        const Windscreen::Other& g = w.other[k];
+        fu.other_flow[k][0] = g.flow[0], fu.other_flow[k][1] = g.flow[1], fu.other_flow[k][2] = g.drift, fu.other_flow[k][3] = g.streak;
+        fu.other_drops[k][0] = g.clock, fu.other_drops[k][1] = g.fill, fu.other_drops[k][2] = g.size;
+    }
     const SDL_GPUTextureSamplerBinding world{reflection_ready() ? reflection_texture_ : reflection_blank_, reflection_levels_};
     SDL_BindGPUGraphicsPipeline(pass, windscreen_);
     SDL_BindGPUFragmentSamplers(pass, 0, &world, 1);

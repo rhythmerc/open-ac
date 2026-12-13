@@ -28,7 +28,139 @@ float hit(const gr::Vec3& o, const gr::Vec3& d, const gr::Vec3& a, const gr::Vec
     return gr::dot(e2, q) * inv;
 }
 
+// Where a ray from `o` along `d` enters the box lo..hi, its distance (0 from inside); none before `reach`: a negative.
+float enters(const gr::Vec3& o, const gr::Vec3& d, const gr::Vec3& lo, const gr::Vec3& hi, float reach) {
+    float near = 0, far = reach;
+    const float os[3] = {o.x, o.y, o.z}, ds[3] = {d.x, d.y, d.z}, ls[3] = {lo.x, lo.y, lo.z}, hs[3] = {hi.x, hi.y, hi.z};
+    for (int k = 0; k < 3; ++k) {
+        if (std::fabs(ds[k]) < 1e-9f) {
+            if (os[k] < ls[k] || os[k] > hs[k]) return -1;
+            continue;
+        }
+        float a = (ls[k] - os[k]) / ds[k], b = (hs[k] - os[k]) / ds[k];
+        if (a > b) std::swap(a, b);
+        near = std::max(near, a), far = std::min(far, b);
+        if (near > far) return -1;
+    }
+    return near;
+}
+
+float smooth(float a, float b, float x) {
+    const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
+    return t * t * (3 - 2 * t);
+}
+
 } // namespace
+
+std::vector<int> find_cabin_glass(const gt3r::scene::Model& car, const gr::Vec3& eyes, const std::vector<int>& skip) {
+    // The main level's triangles in the car's frame, in runs of 16 (in their order, so mostly near each other) with
+    // their box: blended (glass) or solid; those cut out (a grille, a net) let the rays through.
+    struct Run {
+        gr::Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
+        size_t first = 0, end = 0; // its points in `points`, three a triangle
+        int mesh = 0;
+        bool glass = false;
+    };
+    std::vector<gr::Vec3> points;
+    std::vector<Run> runs;
+    for (size_t mi = 0; mi < car.meshes.size(); ++mi) {
+        const gt3r::scene::Mesh& m = car.meshes[mi];
+        if (m.lod != 0) continue;
+        const gr::Mat4 t = gr::Mat4::from(m.transform);
+        for (const gt3r::scene::Primitive& p : m.primitives) {
+            if (!(p.flags & gt3r::scene::kAlphaBlend) && (p.flags & gt3r::scene::kAlphaTest)) continue;
+            for (gt3r::u32 i = p.first_index; i + 2 < p.first_index + p.index_count && i + 2 < m.indices.size(); i += 3) {
+                if (runs.empty() || runs.back().end - runs.back().first >= 16 * 3 || i == p.first_index) {
+                    Run r;
+                    r.first = r.end = points.size(), r.mesh = int(mi), r.glass = (p.flags & gt3r::scene::kAlphaBlend) != 0;
+                    runs.push_back(r);
+                }
+                Run& r = runs.back();
+                for (int k = 0; k < 3; ++k) {
+                    const gr::Vec3 q = point(m, t, m.indices[i + gt3r::u32(k)]);
+                    points.push_back(q), ++r.end;
+                    r.lo = {std::min(r.lo.x, q.x), std::min(r.lo.y, q.y), std::min(r.lo.z, q.z)};
+                    r.hi = {std::max(r.hi.x, q.x), std::max(r.hi.y, q.y), std::max(r.hi.z, q.z)};
+                }
+            }
+        }
+    }
+    // The nearest triangle along a ray from `o` past `from` and within `reach` (glass or solid as asked): its
+    // distance and mesh (-2 - the mesh where solid).
+    const auto nearest = [&](const gr::Vec3& o, const gr::Vec3& d, float from, float reach, bool glass, bool solid) {
+        std::pair<float, int> best{reach, -1};
+        const gr::Vec3 pad{0.001f, 0.001f, 0.001f};
+        for (const Run& r : runs) {
+            if (!(r.glass ? glass : solid) || enters(o, d, r.lo - pad, r.hi + pad, best.first) < 0) continue;
+            for (size_t i = r.first; i + 2 < r.end; i += 3) {
+                const float x = hit(o, d, points[i], points[i + 1], points[i + 2]);
+                if (x > from && x < best.first) best = {x, r.glass ? r.mesh : -2 - r.mesh};
+            }
+        }
+        return best;
+    };
+    constexpr float kPi = 3.14159265f, kReach = 4.0f, kBeyond = 0.6f;
+    std::map<int, int> count;
+    const auto cast = [&](const gr::Vec3& from, float yaw, float pitch) {
+        const float a = yaw * kPi / 180, b = pitch * kPi / 180;
+        const gr::Vec3 d{std::sin(a) * std::cos(b), std::sin(b), std::cos(a) * std::cos(b)}; // (ahead: +z)
+        const auto [x, mesh] = nearest(from, d, 0.05f, kReach, true, true);
+        if (mesh < 0) return; // (nothing, or the car's inside)
+        if (nearest(from, d, x + 0.005f, x + kBeyond, false, true).second != -1) return; // (glass in front of something: a dial's)
+        ++count[mesh];
+    };
+    // From the eyes and 15 cm to each side of them (past the seat's headrest behind them).
+    for (const float side : {0.0f, -0.15f, 0.15f}) {
+        const gr::Vec3 from = eyes + gr::Vec3{side, 0, 0};
+        for (int yaw = 0; yaw < 360; yaw += 15)
+            for (int pitch = -15; pitch <= 60; pitch += 15) cast(from, float(yaw), float(pitch));
+        cast(from, 0, 90);
+    }
+    std::vector<int> out;
+    for (const auto& [mesh, c] : count)
+        if (c >= 2 && std::find(skip.begin(), skip.end(), mesh) == skip.end()) out.push_back(mesh);
+    return out;
+}
+
+GlassDrift cabin_glass_drift(const gr::Vec3& velocity, const gr::Vec3& accel, const gr::Vec3& down) {
+    // Each kind's two axes in the car's frame (Windscreen::Other): the side glass's its z (ahead) and y, the rear's x
+    // and y, the roof's x and z.
+    static const gr::Vec3 axes[Windscreen::kKinds][2] = {{{0, 0, 1}, {0, 1, 0}}, {{1, 0, 0}, {0, 1, 0}}, {{1, 0, 0}, {0, 0, 1}}};
+    const gr::Vec3 air = -velocity; // (the air past the car, still air)
+    const gr::Vec3 thrown{-accel.x, 0, -accel.z}; // (a bump's rise and fall left out: too quick to move them)
+    GlassDrift out{};
+    for (int k = 0; k < Windscreen::kKinds; ++k) {
+        const gr::Vec3 &a = axes[k][0], &b = axes[k][1];
+        float u = 0, v = 0;
+        // The air along the glass: on the side glass and the roof nearly the car's own speed; in the rear glass's wake
+        // little.
+        const float ax = gr::dot(air, a), ay = gr::dot(air, b), along = std::hypot(ax, ay);
+        const float reach = k == Windscreen::Rear ? 0.15f : k == Windscreen::Roof ? 0.8f : 1.0f;
+        const float pushed = reach * smooth(5.5f, 55, along); // (m/s: none below 20 km/h, all of it at 200 km/h)
+        if (along > 1e-3f) u += pushed * ax / along, v += pushed * ay / along;
+        if (k == Windscreen::Side) v += 0.15f * pushed; // (lifted a little as the air goes up over the side)
+        // Gravity down the glass when the air is slow (larger drops running down; the air holds them at speed).
+        const float run = 0.02f * (1 - smooth(4, 15, along));
+        u += run * gr::dot(down, a), v += run * gr::dot(down, b);
+        // Thrown by braking, accelerating and turning, as on the windscreen.
+        const float tx = gr::dot(thrown, a), ty = gr::dot(thrown, b), force = std::hypot(tx, ty);
+        if (force > 1e-3f) {
+            const float s = 0.5f * std::clamp((force - 1.0f) / 6.0f, 0.0f, 1.0f);
+            u += s * tx / force, v += s * ty / force;
+        }
+        out.along[k][0] = u, out.along[k][1] = v;
+    }
+    return out;
+}
+
+float cabin_glass_rate(Windscreen::GlassKind kind, float speed) {
+    const float moving = smooth(3, 25, speed);
+    switch (kind) {
+    case Windscreen::Side: return 0.35f - 0.18f * moving;
+    case Windscreen::Rear: return 0.8f - 0.65f * moving;
+    default: return 1.0f;
+    }
+}
 
 std::optional<WindscreenGlass> find_windscreen(const gt3r::scene::Model& car, const gr::Vec3& eyes) {
     struct Hit {
