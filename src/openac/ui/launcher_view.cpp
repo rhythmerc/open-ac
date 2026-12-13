@@ -135,9 +135,15 @@ const char* screen_name(LauncherView::Screen s) {
     case LauncherView::Screen::Headset: return "headset";
     case LauncherView::Screen::SignIn: return "sign-in";
     case LauncherView::Screen::Settings: return "settings";
+    case LauncherView::Screen::Mod: return "mod";
     }
     return "";
 }
+
+// A row of the Mod screen: "Car", its name, "new" or "updated".
+struct ModRow {
+    Rml::String what, name, how;
+};
 
 // A layout's line and its places, read on a thread of its own.
 struct Ground {
@@ -268,6 +274,12 @@ struct LauncherView::State {
     Rml::String hint_head, hint_names, hint_share = "0%", hint_amount;
     std::string skipped;     // the car and track whose optional downloads Drive goes without
     std::string asked_track; // the last track whose extras were asked for
+    // A mod's archive (set_mod): the Mod screen's words.
+    ModInstall mod;
+    Rml::String mod_state = "working", mod_title, mod_name, mod_share = "0%", mod_line, mod_left;
+    std::vector<ModRow> mod_rows;
+    std::vector<Rml::String> mod_skipped;
+    void describe_mod();
     std::vector<std::string> hint_failed; // the keys Try again asks for
     void describe_downloads(); // the queue's rows: Steam's and the configs'
     void describe_configs();   // Settings' rows
@@ -403,6 +415,8 @@ bool LauncherView::State::bind() {
         h.RegisterMember("id", &TrafficCar::id), h.RegisterMember("name", &TrafficCar::name), h.RegisterMember("note", &TrafficCar::note),
             h.RegisterMember("picture", &TrafficCar::picture), h.RegisterMember("on", &TrafficCar::on);
     c.RegisterArray<std::vector<TrafficCar>>();
+    if (auto h = c.RegisterStruct<ModRow>()) h.RegisterMember("what", &ModRow::what), h.RegisterMember("name", &ModRow::name), h.RegisterMember("how", &ModRow::how);
+    c.RegisterArray<std::vector<ModRow>>();
     if (auto h = c.RegisterStruct<Stepper>())
         h.RegisterMember("id", &Stepper::id), h.RegisterMember("name", &Stepper::name), h.RegisterMember("value", &Stepper::value),
             h.RegisterMember("least", &Stepper::least), h.RegisterMember("most", &Stepper::most);
@@ -436,9 +450,11 @@ bool LauncherView::State::bind() {
         {"tracks_owned", &tracks_owned}, {"tracks_here", &tracks_here}, {"set_storage_line", &set_storage_line},
         {"set_storage_share", &set_storage_share}, {"base_line", &base_line}, {"base_share", &base_share}, {"filter_show", &filter_show},
         {"csp_head", &csp_head}, {"csp_sub", &csp_sub}, {"csp_act", &csp_act}, {"csp_do", &csp_do}, {"csp_tone", &csp_tone}, {"extras_line", &extras_line},
-        {"extras_act", &extras_act}, {"hint_head", &hint_head}, {"hint_names", &hint_names}, {"hint_share", &hint_share}, {"hint_amount", &hint_amount}};
+        {"extras_act", &extras_act}, {"mod_state", &mod_state}, {"mod_title", &mod_title}, {"mod_name", &mod_name}, {"mod_share", &mod_share},
+        {"mod_line", &mod_line}, {"mod_left", &mod_left}, {"hint_head", &hint_head}, {"hint_names", &hint_names}, {"hint_share", &hint_share}, {"hint_amount", &hint_amount}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("dl_rows", &dl_rows) && c.Bind("folder_parts", &folder_parts);
+    ok &= c.Bind("mod_rows", &mod_rows) && c.Bind("mod_skipped", &mod_skipped);
     for (const auto& [name, to] : {std::pair{"steam_on", &steam_on}, std::pair{"skip_steam", &skip_steam}, std::pair{"dl_open", &dl_open},
                                    std::pair{"dl_on", &dl_on}, std::pair{"st_reading", &st_reading}, std::pair{"catalog_on", &catalog_on}, std::pair{"sign_in_back", &sign_in_back}, std::pair{"filters_open", &filters_open}, std::pair{"base_going", &base_going},
                                    std::pair{"csp_on", &csp_on}, std::pair{"hint_on", &hint_on}, std::pair{"hint_bar", &hint_bar}, std::pair{"hint_skip", &hint_skip},
@@ -464,7 +480,7 @@ bool LauncherView::State::bind() {
                              "try_again", "back", "pick_mode", "pick_fill", "less", "more", "press_place", "pick_opponent", "to_grid",
                              "pick_traffic_fill", "pick_density", "press_traffic", "toggle_traffic", "to_traffic",
                              "sign_in", "skip_steam", "sign_out", "downloads", "cancel_download", "retry_download", "sign_in_back", "downloaded_only", "filters", "pick_brand", "clear_filters",
-                             "csp", "extras_all", "hint_open", "hint_skip", "hint_retry"})
+                             "csp", "extras_all", "hint_open", "hint_skip", "hint_retry", "add_mod"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });
@@ -593,6 +609,10 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
     }
     if (name == "try_again") {
         if (actions.try_again) actions.try_again();
+        return;
+    }
+    if (name == "add_mod") {
+        if (actions.add_mod) actions.add_mod();
         return;
     }
     if (name == "back") {
@@ -1347,6 +1367,67 @@ void LauncherView::refresh_library(launcher::Library library) {
     State& s = *s_;
     s.installed = std::move(library), s.skins_of.clear();
     s.take_library(false);
+    if (s.screen == Screen::Mod) s.describe_mod(), s.dirty(); // (the names of what arrived)
+}
+
+void LauncherView::set_mod(const ModInstall& mod) {
+    State& s = *s_;
+    s.mod = mod;
+    s.describe_mod(), s.dirty();
+}
+
+// The Mod screen's words: what was installed by name (the library's, once read again), a car's skins counted.
+void LauncherView::State::describe_mod() {
+    using M = ModInstall::State;
+    mod_state = mod.state == M::Working ? "working" : mod.state == M::Done ? "done" : "failed";
+    mod_name = mod.name, mod_share = percent(mod.share);
+    const bool any = !mod.added.empty() || !mod.updated.empty();
+    mod_title = mod.state == M::Working ? "Installing" : mod.state == M::Failed ? "Not installed" : any ? "Installed" : "Nothing to install";
+    mod_line = mod.state == M::Working ? "Adding to " + folder_name : mod.state == M::Failed ? mod.error
+               : any                  ? ""
+                                      : "No car, track or skin in it that open-ac knows how to place.";
+    const auto car_name = [&](const std::string& id) {
+        const launcher::Car* c = installed.car(id);
+        return c && !c->name.empty() ? c->name : id;
+    };
+    const auto track_name = [&](const std::string& id) {
+        for (const launcher::Track& t : installed.tracks)
+            if (t.id == id && !t.name.empty()) return t.name;
+        return id;
+    };
+    mod_rows.clear();
+    for (const auto* list : {&mod.added, &mod.updated}) {
+        const char* how = list == &mod.added ? "new" : "updated";
+        std::map<std::string, int> skins; // by car, in their own rows
+        for (const std::string& p : *list) {
+            if (p.rfind("tracks/", 0) == 0) mod_rows.push_back({"Track", track_name(p.substr(7)), how});
+            else if (const size_t at = p.find("/skins/"); at != std::string::npos) ++skins[p.substr(5, at - 5)];
+            else mod_rows.push_back({"Car", car_name(p.substr(5)), how});
+        }
+        for (const auto& [car, n] : skins)
+            mod_rows.push_back({n == 1 ? "Skin" : std::to_string(n) + " skins", "for " + car_name(car), how});
+    }
+    // (a car's skins without the car: one line for them all)
+    mod_skipped.clear();
+    std::map<std::string, int> carless;
+    for (const std::string& why : mod.skipped) {
+        const size_t at = why.find("/skins/");
+        if (why.rfind("cars/", 0) == 0 && at != std::string::npos && why.size() > 13 && why.compare(why.size() - 13, 13, ": no such car") == 0) ++carless[why.substr(5, at - 5)];
+        else mod_skipped.push_back(why);
+    }
+    if (!carless.empty()) {
+        int n = 0;
+        std::string cars;
+        for (const auto& [car, count] : carless) n += count, cars += (cars.empty() ? "" : ", ") + car;
+        mod_skipped.push_back(std::to_string(n) + (n == 1 ? " skin" : " skins") + " for cars not in the folder (" + cars + ")");
+    }
+    mod_left.clear();
+    for (size_t i = 0; i < mod.left.size() && i < 3; ++i) {
+        std::string l = mod.left[i];
+        if (const size_t cut = l.find_last_of('/'); cut != std::string::npos) l = l.substr(cut + 1);
+        mod_left += (i ? ", " : "") + l;
+    }
+    if (mod.left.size() > 3) mod_left += " and " + std::to_string(mod.left.size() - 3) + " more";
 }
 
 void LauncherView::set_steam(const steam::Service::Snapshot& steam, const launcher::Library& catalog, std::uint64_t free) {

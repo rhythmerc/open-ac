@@ -14,6 +14,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 union SDL_Event;
 
@@ -40,12 +41,24 @@ public:
         std::function<void()> configs_check, configs_update, configs_all_extras;
         std::function<void(const std::string& key)> configs_cancel, configs_try_again;
         std::function<void(const std::string& track)> configs_track;
+        // A mod's archive wanted: the system's file dialog (docs/MODS.md).
+        std::function<void()> add_mod;
+    };
+    // A mod's archive being installed, or how it went (the Mod screen).
+    struct ModInstall {
+        enum class State { Working, Done, Failed };
+        State state = State::Working;
+        std::string name;  // the archive's file name
+        float share = 0;   // of its bytes, written (Working)
+        std::string error; // why (Failed)
+        // "cars/<id>", "tracks/<id>", "cars/<car>/skins/<id>"; skipped and left with why or as the archive names them
+        std::vector<std::string> added, updated, skipped, left;
     };
     // Reading: the library, set_progress's meter. The headset's own: Empty, its folder chosen with no cars or tracks
     // in it; GameFiles, cars and tracks there but not Assetto Corsa's base files (set_base_files). A PC's: Headset, the
     // headset on the cable (set_headset). With Steam (set_steam): SignIn, its code to scan; Settings, the account, the
-    // folder and the room on the headset.
-    enum class Screen { Car, Track, Mode, Folder, Starting, Reading, Empty, GameFiles, Headset, SignIn, Settings };
+    // folder and the room on the headset. Mod: a mod's archive being installed (set_mod).
+    enum class Screen { Car, Track, Mode, Folder, Starting, Reading, Empty, GameFiles, Headset, SignIn, Settings, Mod };
 
     // On `width` x `height` pixels with `dp` pixels to the design's one. `headset`: the Quest's panel. Null (logged)
     // when RmlUi cannot show it.
@@ -72,6 +85,8 @@ public:
     // CSP's configs (docs/CSP_CONFIGS.md): their jobs join the downloads, Settings has their row, and Drive waits for the
     // first set and the chosen track's extras, which the player may go without.
     void set_configs(const configs::Service::Snapshot& configs);
+    // A mod's archive being installed, or how it went: shown on the Mod screen (shown with it by the app).
+    void set_mod(const ModInstall& mod);
     // The sign-in's code as a picture (a file), to show while signing in.
     void set_sign_in_code(const std::string& picture);
     // Whether the library has the session's car and track, so Drive starts it.

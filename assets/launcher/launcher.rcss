@@ -189,6 +189,14 @@ input.range sliderarrowdec, input.range sliderarrowinc { width: 0; height: 0; }
 .huge { font-size: 96dp; line-height: 0.95; letter-spacing: -2.9dp; margin-bottom: 14dp; }
 .huge.long { font-size: 60dp; letter-spacing: -1.8dp; }
 #starting .booth { width: 720dp; }
+#mod { flex-direction: column; justify-content: center; gap: 28dp; padding-bottom: 48dp; max-width: 820dp; }
+#mod .meter { width: 480dp; }
+.mod-rows { display: flex; flex-direction: column; gap: 10dp; overflow: hidden auto; max-height: 340dp; }
+.mod-row { display: flex; align-items: baseline; gap: 16dp; padding: 12dp 0; border-top: 1dp var(--oa-hairline); }
+.mod-what { flex: 0 0 auto; width: 140dp; font-size: 15dp; color: var(--oa-text-2); }
+.mod-name { flex: 1 1 0; min-width: 0; font-size: 18dp; font-weight: 600; }
+.mod-how { flex: 0 0 auto; font-size: 15dp; color: var(--oa-text-2); }
+.mod-how.accent { color: var(--oa-accent); }
 #reading { flex-direction: column; justify-content: center; gap: 32dp; padding-bottom: 48dp; }
 #reading .meter { width: 480dp; }
 .wait { display: flex; align-items: center; gap: 32dp; }

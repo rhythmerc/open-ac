@@ -42,6 +42,9 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   catalog's cars and tracks join the lists, downloaded when pressed ([STEAM.md](STEAM.md) "In the launcher").
 - **Settings** (the Quest's, in its header beside the downloads): the Steam account, the open-ac folder, the room used,
   CSP's configs and the track extras ([CSP_CONFIGS.md](CSP_CONFIGS.md) "In the launcher").
+- **Add a mod** (in the header; the Quest's beside Settings): a mod's archive picked in the system's file dialog and
+  installed into the content folder; the Mod screen shows it going in, then what was added or updated and what was left
+  out ([MODS.md](MODS.md)).
 - **Drive's hint**: over Drive while it is highlighted and waits, why (a download, Steam's or CSP's); the optional ones skippable.
 - **Reading your cars and tracks**: while the library is read, on a thread of its own (on the Quest each folder listed
   is a call to Android's documents provider, 40 to 120 ms; the cars and tracks are read eight at a time).
@@ -69,7 +72,8 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
 - `open-ac [arguments]` with nothing to open is the launcher, and gives the arguments to every drive it starts:
   `open-ac --xr` drives in a headset.
 - A picture of a screen, for a check: `xvfb-run -a build-xr/open-ac --launcher --shot out.png --screen track`
-  (`car`, `track`, `mode`, `folder`, `starting`, `reading`, `empty`, `game-files`, `headset`, `sign-in`, `settings`;
+  (`car`, `track`, `mode`, `folder`, `starting`, `reading`, `empty`, `game-files`, `headset`, `sign-in`, `settings`,
+  `mod` with `--mod-state working|done|failed`;
   `results`: a race's, as a
   drive left them in the player's folder; `--panel` as the Quest has it; `--no-base-files` as a headset without the
   base files has it; `--headset <state>`, a PC's headset on the cable made up (HEADSET_TRANSFER.md "In the code");

@@ -13,6 +13,11 @@ their own licenses, and the engine's ([engine/revisited-engine/THIRD-PARTY-NOTIC
 | [RmlUi](https://github.com/mikke89/RmlUi) by Michael R. P. Ragazzon and contributors | MIT | the HUD |
 | `DocumentTree.java` from GT3 Revisited's Android app: Copyright (c) 2026 Matthew Pulsipher and the GT3 Revisited contributors | MIT (as the engine's [LICENSE](engine/revisited-engine/LICENSE)) | the Quest's open-ac folder |
 | [FreeType](https://freetype.org) | FreeType License | the HUD's text |
+| [libarchive](https://www.libarchive.org) by Tim Kientzle and the libarchive contributors (fetched at build time) | BSD 2-Clause | mods' archives (zip, 7z, RAR) read |
+| [XZ Utils](https://tukaani.org/xz/)' liblzma by the XZ Utils authors (fetched at build time) | BSD Zero Clause (0BSD) | 7z's LZMA and LZMA2 |
+| [Mbed TLS](https://www.trustedfirmware.org/projects/mbed-tls/) by the Mbed TLS contributors (fetched at build time) | Apache 2.0 | Steam's TLS, AES and SHA-1 |
+| [LZMA SDK](https://www.7-zip.org/sdk.html)'s decoder by Igor Pavlov (third_party/lzma) | public domain | Steam's depot chunks |
+| [QR Code generator](https://www.nayuki.io/page/qr-code-generator-library) by Project Nayuki (third_party/qrcodegen) | MIT | Steam's sign-in code |
 | [Archivo](https://github.com/Omnibus-Type/Archivo) by the Archivo Project Authors | SIL Open Font License 1.1 ([Archivo-OFL.txt](assets/fonts/Archivo-OFL.txt)) | the HUD's figures (instances made by tools/hud-fonts.py) |
 | [Inter](https://github.com/rsms/inter) by the Inter Project Authors | SIL Open Font License 1.1 ([Inter-OFL.txt](assets/fonts/Inter-OFL.txt)) | the HUD's text (instances made by tools/hud-fonts.py) |
 

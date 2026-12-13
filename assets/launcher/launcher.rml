@@ -19,7 +19,8 @@
 			</div>
 			<div class="hs-thin" data-if="hs_sending"><div class="hs-thin-fill" data-style-width="hs_send_share"/></div>
 		</button>
-		<button class="link" data-if="screen != 'folder' &amp;&amp; screen != 'headset'" data-event-click="go('folder')">Content folder</button>
+		<button class="link" data-if="screen == 'car' || screen == 'track' || screen == 'mode'" data-event-click="add_mod">Add a mod</button>
+		<button class="link" data-if="screen != 'folder' &amp;&amp; screen != 'headset' &amp;&amp; screen != 'mod'" data-event-click="go('folder')">Content folder</button>
 		<button class="link" data-if="screen == 'headset'" data-event-click="back">Back to the session</button>
 	</div>
 </header>
@@ -35,6 +36,7 @@
 		<p>{{dl_label}}</p>
 		<div class="dl-chip-bar"><div class="dl-chip-fill" data-style-width="dl_share"/></div>
 	</button>
+	<button class="link" data-if="screen != 'mod'" data-event-click="add_mod">Add a mod</button>
 	<button class="link" data-event-click="go('settings')">Settings</button>
 </header>
 
@@ -331,6 +333,7 @@
 		<section class="panel way"><h2>By hand</h2><p>Copy cars into {{folder_name}}/cars and tracks into {{folder_name}}/tracks.</p><p>Assetto Corsa's base files still come from open-ac on a PC with Assetto Corsa.</p></section>
 	</div>
 	<div class="then">
+		<button class="outlined" data-event-click="add_mod">Add a mod</button>
 		<button class="outlined" data-event-click="look_again">Look again</button>
 		<button class="link" data-event-click="choose_folder">Choose another folder</button>
 	</div>
@@ -354,6 +357,24 @@
 	<div class="wait">
 		<div class="grow"><div class="meter"><div class="meter-fill" data-style-width="progress_share"/></div><p class="quiet">{{progress_line}}</p></div>
 		<button class="outlined" data-event-click="cancel">Cancel</button>
+	</div>
+</main>
+
+<main id="mod" data-if="screen == 'mod'">
+	<div><h1 class="big">{{mod_title}}</h1><p class="lead">{{mod_name}}</p></div>
+	<div class="mod-wait" data-if="mod_state == 'working'">
+		<div class="meter"><div class="meter-fill" data-style-width="mod_share"/></div>
+		<p class="quiet">{{mod_line}}</p>
+	</div>
+	<p class="quiet caution" data-if="mod_state == 'failed' || (mod_state == 'done' &amp;&amp; mod_line != '')">{{mod_line}}</p>
+	<div class="mod-rows" data-if="mod_state != 'working'">
+		<div class="mod-row" data-for="row : mod_rows"><p class="mod-what">{{row.what}}</p><p class="mod-name">{{row.name}}</p><p class="mod-how" data-class-accent="row.how == 'new'">{{row.how}}</p></div>
+		<p class="quiet caution" data-for="why : mod_skipped">Not installed: {{why}}</p>
+		<p class="quiet" data-if="mod_left != ''">Left in the archive: {{mod_left}}</p>
+	</div>
+	<div class="then" data-if="mod_state != 'working'">
+		<button class="primary" data-event-click="back">Done</button>
+		<button class="outlined" data-event-click="add_mod">Add another</button>
 	</div>
 </main>
 

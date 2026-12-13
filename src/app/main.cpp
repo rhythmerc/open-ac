@@ -47,6 +47,8 @@
 //                                                        Assetto Corsa's files from Steam (steam_cli.h)
 //   open-ac --csp-fetch check | update | track <id> [--folder <dir>]
 //                                                        Custom Shaders Patch's configs, fetched (configs_cli.h)
+//   open-ac --install-mod <archive> [--folder <dir>] [--list]
+//                                                        a mod's archive (zip, 7z, RAR) installed (mods_cli.h)
 //   open-ac <model.kn5 | car folder>                     the model, turning; drag to orbit, wheel to zoom
 //   open-ac <car folder> --unpack <out folder>           the car's data.acd unpacked into a folder
 //   open-ac <model.kn5 | car folder> --nodes             the model's node tree, printed
@@ -203,6 +205,7 @@
 #include "steam_cli.h"
 #include "configs_cli.h"
 #include "pause_shot.h"
+#include "mods_cli.h"
 #include "scene_view.h"
 #include "sound_from.h"
 
@@ -540,6 +543,7 @@ int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--headset-files") return openac::app::headset_files(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--steam") return openac::app::steam_cli(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--csp-fetch") return openac::app::configs_cli(argc, argv);
+    if (argc > 1 && std::string(argv[1]) == "--install-mod") return openac::app::mods_cli(argc, argv);
     std::string path, shot, unpack_to, menu_shot_out, pause_shot_out, laps;
     std::string import_from, import_pack;
     float import_cell = 256;
@@ -585,6 +589,7 @@ int main(int argc, char** argv) {
         else if (a == "--headset" && i + 1 < argc) launcher.headset_state = argv[++i];
         else if (a == "--steam-state" && i + 1 < argc) launcher.steam_state = argv[++i];
         else if (a == "--csp-state" && i + 1 < argc) launcher.csp_state = argv[++i];
+        else if (a == "--mod-state" && i + 1 < argc) launcher.mod_state = argv[++i];
         else if (a == "--hover" && i + 1 < argc) {
             auto& h = launcher.hover.emplace(-1, -1);
             std::sscanf(argv[++i], "%d,%d", &h.first, &h.second);

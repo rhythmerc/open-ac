@@ -11,6 +11,7 @@
 #include "openac/base/user_data.h"
 #include "openac/formats/ac/track.h"
 #include "openac/light/day.h"
+#include "openac/mods/install.h"
 #include "openac/transfer/headset_link.h"
 #include "openac/ui/launcher_view.h"
 #include "openac/ui/pause_view.h"
@@ -25,6 +26,8 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -56,6 +59,48 @@ struct FolderAnswer {
 FolderAnswer& folder_answer() {
     static FolderAnswer a;
     return a;
+}
+// The file dialog's answer for a mod's archive (docs/MODS.md).
+FolderAnswer& mod_answer() {
+    static FolderAnswer a;
+    return a;
+}
+
+// A mod's archive being installed on a thread of its own.
+struct ModJob {
+    std::string name;
+    std::atomic<uint64_t> written{0}, total{0};
+    mods::Installed out;
+    std::string error;
+    bool ok = false;
+};
+
+// An archive's file name from its path, or from a picked document's address (content://...%2FDownload%2Fpack.7z).
+std::string archive_name(const std::string& path) {
+    std::string p;
+    for (size_t i = 0; i < path.size(); ++i) {
+        if (path[i] == '%' && i + 2 < path.size() && std::isxdigit(static_cast<unsigned char>(path[i + 1])) && std::isxdigit(static_cast<unsigned char>(path[i + 2])))
+            p += char(std::stoi(path.substr(i + 1, 2), nullptr, 16)), i += 2;
+        else p += path[i];
+    }
+    const size_t cut = p.find_last_of("/\\:");
+    return cut == std::string::npos ? p : p.substr(cut + 1);
+}
+
+// A mod's install made up for a picture (LauncherOptions::mod_state): "working", "done", "failed".
+LauncherView::ModInstall made_up_mod(const std::string& state) {
+    LauncherView::ModInstall m;
+    m.name = "LA_Canyons_1.2_Main_(200202).7z";
+    if (state == "working") return m.share = 0.42f, m;
+    if (state == "failed") return m.state = LauncherView::ModInstall::State::Failed, m.error = "not a zip, 7z or RAR archive open-ac can read", m;
+    m.state = LauncherView::ModInstall::State::Done;
+    m.added = {"tracks/la_canyons", "cars/ks_alfa_giulia_qv/skins/chp_unit_118", "cars/ks_alfa_giulia_qv/skins/chp_unit_182",
+               "cars/ks_corvette_c7_stingray/skins/chp_unit_14"};
+    m.updated = {"cars/arf_crv"};
+    m.skipped = {"cars/no_such_car/skins/blue: no such car"};
+    m.left = {"Install Guide - Main.pdf", "Layout Guide - LA Canyons.pdf", "MODS/LA Canyons 1.2 - Hide Pit Crew/content/objects3D/pitcrew.kn5",
+              "MODS/LA Canyons 1.2 - Main/description.jsgme", "MODS/LA Canyons 1.2 - Hide Pit Crew/description.jsgme"};
+    return m;
 }
 
 void save_session(const launcher::Session& s) {
@@ -202,6 +247,7 @@ LauncherView::Screen screen_of(const std::string& name) {
            : name == "game-files" ? LauncherView::Screen::GameFiles
            : name == "sign-in"    ? LauncherView::Screen::SignIn
            : name == "settings"   ? LauncherView::Screen::Settings
+           : name == "mod"        ? LauncherView::Screen::Mod
                                   : LauncherView::Screen::Car;
 }
 
@@ -441,6 +487,7 @@ int write_shot(const LauncherOptions& o) {
             if (o.steam_state == "signing-in") view->set_sign_in_code(write_code(steam_folder(), "https://s.team/q/1/1234567890123456789", 0));
         }
         if (!o.csp_state.empty()) view->set_configs(made_up_configs(o.csp_state, s.track, library));
+        if (!o.mod_state.empty() || o.screen == "mod") view->set_mod(made_up_mod(o.mod_state.empty() ? "done" : o.mod_state));
         if (!o.headset_state.empty() || o.screen == "headset") {
             const std::string state = o.headset_state.empty() ? "connected" : o.headset_state;
             view->set_headset(made_up_headset(state, library), state != "no-install");
@@ -700,6 +747,30 @@ int run_launcher(const LauncherOptions& o) {
         actions.configs_track = [&](const std::string& track) {
             if (csp) csp->want_track(track);
         };
+        // A mod's archive: picked in the system's dialog (any file on the Quest, whose picker knows types, not
+        // extensions), then installed on a thread into the library's folder; the library read again after.
+        std::shared_ptr<ModJob> mod_job;
+        std::future<void> mod_running;
+        Uint64 mod_shown = 0;
+        bool mod_refresh = false; // the library to be read again (what a mod added)
+        actions.add_mod = [&] {
+            if (mod_running.valid()) return;
+#if defined(SDL_PLATFORM_ANDROID)
+            const SDL_DialogFileFilter* filters = nullptr;
+            const int filter_count = 0;
+#else
+            static const SDL_DialogFileFilter archives[] = {{"Mod archives (zip, 7z, rar)", "zip;7z;rar"}, {"All files", "*"}};
+            const SDL_DialogFileFilter* filters = archives;
+            const int filter_count = 2;
+#endif
+            SDL_ShowOpenFileDialog(
+                [](void*, const char* const* paths, int) {
+                    if (!paths || !paths[0]) return; // (given up)
+                    std::lock_guard lock(mod_answer().m);
+                    mod_answer().path = paths[0];
+                },
+                nullptr, window, filters, filter_count, nullptr, false);
+        };
 #if defined(SDL_PLATFORM_ANDROID)
         // Assetto Corsa's base files in the app's storage: looked for again every few seconds until they are there
         // (a PC sends them while the launcher is open).
@@ -767,6 +838,45 @@ int run_launcher(const LauncherOptions& o) {
             {
                 std::lock_guard lock(folder_answer().m);
                 if (folder_answer().path) view->set_folder(*folder_answer().path, shown(*folder_answer().path)), folder_answer().path.reset();
+            }
+            // A mod's archive picked: installed; its meter four times a second; the library read again when done.
+            std::optional<std::string> mod_picked;
+            {
+                std::lock_guard lock(mod_answer().m);
+                mod_picked = std::exchange(mod_answer().path, std::nullopt);
+            }
+            if (mod_picked && !mod_running.valid()) {
+                const std::string content = !library.content.empty() ? library.content : session.folder;
+                std::printf("installing %s into %s\n", mod_picked->c_str(), content.c_str());
+                mod_job = std::make_shared<ModJob>();
+                mod_job->name = archive_name(*mod_picked);
+                mod_running = std::async(std::launch::async, [job = mod_job, archive = *mod_picked, content] {
+                    job->ok = mods::install_archive(archive, content, user_data_folder() + "/mod-scratch", job->out, job->error,
+                                                    [&](uint64_t w, uint64_t t) { job->written = w, job->total = t; });
+                });
+                LauncherView::ModInstall m;
+                m.name = mod_job->name;
+                view->set_mod(m), view->show(LauncherView::Screen::Mod);
+                mod_shown = SDL_GetTicksNS(), idle = 0;
+            }
+            if (mod_running.valid()) {
+                const bool finished = mod_running.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+                if (finished || SDL_GetTicksNS() - mod_shown > 250'000'000) {
+                    LauncherView::ModInstall m;
+                    m.name = mod_job->name;
+                    const uint64_t t = mod_job->total;
+                    m.share = t ? float(double(mod_job->written) / double(t)) : 0;
+                    if (finished) {
+                        mod_running.get();
+                        using St = LauncherView::ModInstall::State;
+                        m.state = mod_job->ok ? St::Done : St::Failed, m.error = mod_job->error;
+                        m.added = mod_job->out.added, m.updated = mod_job->out.updated, m.skipped = mod_job->out.skipped, m.left = mod_job->out.left;
+                        std::printf("installed %s: %zu added, %zu updated, %zu skipped%s%s\n", m.name.c_str(), m.added.size(), m.updated.size(),
+                                    m.skipped.size(), m.error.empty() ? "" : ": ", m.error.c_str());
+                        if (!m.added.empty() || !m.updated.empty()) mod_refresh = true;
+                    }
+                    view->set_mod(m), mod_shown = SDL_GetTicksNS(), idle = 0;
+                }
             }
 #if defined(SDL_PLATFORM_ANDROID)
             // The picker's answer: a folder with cars and tracks in it is used straight away.
@@ -876,6 +986,8 @@ int run_launcher(const LauncherOptions& o) {
             if (catalog_reading.valid() && catalog_reading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
                 catalog = catalog_reading.get(), steam_seen = ~0u; // (shown with the next news)
             }
+            if (mod_refresh && !refreshing.valid() && !session.folder.empty())
+                refreshing = std::async(std::launch::async, library_in, session.folder), mod_refresh = false;
             if (refreshing.valid() && refreshing.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
                 library = refreshing.get(), view->refresh_library(library), idle = 0;
 #if defined(SDL_PLATFORM_ANDROID)

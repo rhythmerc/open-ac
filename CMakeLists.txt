@@ -112,6 +112,51 @@ add_library(openac_qrcodegen STATIC third_party/qrcodegen/qrcodegen.cpp)
 target_include_directories(openac_qrcodegen SYSTEM PUBLIC third_party/qrcodegen)
 target_link_libraries(openac PRIVATE mbedtls mbedx509 mbedcrypto openac_lzma openac_qrcodegen)
 
+# Mods' archives (openac/mods): libarchive (BSD-2-Clause) reads zip, 7z and RAR (4 and 5); liblzma from XZ Utils (0BSD)
+# decodes 7z's LZMA and LZMA2; zlib (the engine's) zip's deflate. Both fetched at pinned releases, static, without their
+# programs or anything else they could find on the system.
+set(XZ_TOOL_XZ OFF CACHE BOOL "" FORCE)
+set(XZ_TOOL_XZDEC OFF CACHE BOOL "" FORCE)
+set(XZ_TOOL_LZMADEC OFF CACHE BOOL "" FORCE)
+set(XZ_TOOL_LZMAINFO OFF CACHE BOOL "" FORCE)
+set(XZ_TOOL_SCRIPTS OFF CACHE BOOL "" FORCE)
+set(XZ_TOOL_SYMLINKS OFF CACHE BOOL "" FORCE)
+set(XZ_TOOL_SYMLINKS_LZMA OFF CACHE BOOL "" FORCE)
+set(XZ_NLS OFF CACHE BOOL "" FORCE)
+set(XZ_DOC OFF CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS OFF)
+FetchContent_Declare(xz
+    URL https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.gz
+    URL_HASH SHA256=7393bd41ebac79c9817547f27b599a55db5574978f5902453f5a9e6665fec789
+    EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(xz)
+set(LIBLZMA_INCLUDE_DIR ${xz_SOURCE_DIR}/src/liblzma/api CACHE PATH "" FORCE)
+set(LIBLZMA_LIBRARY liblzma CACHE STRING "" FORCE)
+foreach(has LIBLZMA_HAS_AUTO_DECODER LIBLZMA_HAS_EASY_ENCODER LIBLZMA_HAS_LZMA_PRESET) # (CMake's finder looks for them
+  set(${has} TRUE CACHE BOOL "" FORCE)                                               # in a file, not a target)
+endforeach()
+if(NOT ZLIB_FOUND AND TARGET zlibstatic) # (the engine fetched zlib: libarchive takes that one)
+  set(ZLIB_INCLUDE_DIR "${zlib_SOURCE_DIR};${zlib_BINARY_DIR}" CACHE STRING "" FORCE)
+  set(ZLIB_LIBRARY zlibstatic CACHE STRING "" FORCE)
+endif()
+foreach(off ENABLE_MBEDTLS ENABLE_NETTLE ENABLE_OPENSSL ENABLE_MD ENABLE_LIBB2 ENABLE_LZ4 ENABLE_LZO ENABLE_ZSTD ENABLE_BZip2
+            ENABLE_LIBXML2 ENABLE_BSDXML ENABLE_EXPAT ENABLE_WIN32_XMLLITE ENABLE_PCREPOSIX ENABLE_PCRE2POSIX ENABLE_LIBGCC
+            ENABLE_CNG ENABLE_TAR ENABLE_CPIO ENABLE_CAT ENABLE_UNZIP ENABLE_XATTR ENABLE_ACL ENABLE_ICONV ENABLE_TEST
+            ENABLE_INSTALL ENABLE_WERROR)
+  set(${off} OFF CACHE BOOL "" FORCE)
+endforeach()
+set(ENABLE_LZMA ON CACHE BOOL "" FORCE)
+set(ENABLE_ZLIB ON CACHE BOOL "" FORCE)
+FetchContent_Declare(libarchive
+    URL https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.gz
+    URL_HASH SHA256=900fe9fc7237c2b04f090f3c3648de8fe597525771f5035016537ce2d667d12b
+    EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(libarchive)
+unset(BUILD_SHARED_LIBS)
+target_compile_definitions(archive_static PRIVATE LZMA_API_STATIC)
+target_include_directories(archive_static SYSTEM INTERFACE ${libarchive_SOURCE_DIR}/libarchive)
+target_link_libraries(openac PRIVATE archive_static)
+
 # The app's own files (assets/: the HUD's fonts and packages): in the source tree on a PC, packed into the APK on the
 # Quest (android/app/build.gradle).
 if(NOT ANDROID)
@@ -146,6 +191,6 @@ if(OPENAC_BUILD_TESTS AND NOT ANDROID AND NOT IOS)
   target_include_directories(openac_tests SYSTEM PRIVATE third_party/stb third_party/bcdec)
   target_compile_definitions(openac_tests PRIVATE OPENAC_TEST_GOLDEN="${CMAKE_SOURCE_DIR}/tests/golden"
                                                 OPENAC_TEST_DESIGN="${CMAKE_SOURCE_DIR}/design")
-  target_link_libraries(openac_tests PRIVATE openac revisited::ui openac_imgui)
+  target_link_libraries(openac_tests PRIVATE openac revisited::ui openac_imgui archive_static) # (archive_static: tests write archives)
   add_test(NAME unit COMMAND openac_tests)
 endif()

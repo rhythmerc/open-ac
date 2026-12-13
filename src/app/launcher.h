@@ -15,7 +15,7 @@ struct LauncherOptions {
     std::vector<std::string> drive;  // arguments every drive is given
     std::string folder;              // the game's folder (or its content folder) instead of the one kept or found
     // For checks: a picture of a screen ("car", "track", "mode", "folder", "starting", "reading", "empty", "game-files",
-    // "headset", "sign-in", "settings")
+    // "headset", "sign-in", "settings", "mod")
     // written; its window is never shown.
     std::string shot, screen = "car";
     std::vector<std::pair<int, int>> clicks; // clicked there first, in turn
@@ -34,6 +34,8 @@ struct LauncherOptions {
     // CSP's configs made up for the picture: "first" (the set coming), "checking", "current", "updates", "offline",
     // "failed" (the set's download), "extras" (the chosen track's going), "extras-failed".
     std::string csp_state;
+    // A mod's install made up for the picture (--screen mod): "working", "done" (the default), "failed".
+    std::string mod_state;
 };
 
 int run_launcher(const LauncherOptions& options);
