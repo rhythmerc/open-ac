@@ -79,6 +79,15 @@ render::Lighting rain_light(const render::Lighting& c, float intensity) {
     return l;
 }
 
+void spray_fog(render::Lighting& l, float thickness) {
+    const float s = std::clamp(thickness, 0.0f, 1.0f);
+    if (s <= 0) return;
+    const float grey = 1.1f * (0.3f * l.fog.x + 0.59f * l.fog.y + 0.11f * l.fog.z);
+    l.fog = l.fog + (gr::Vec3{grey, grey, grey} - l.fog) * (0.7f * s);
+    l.fog_blend += (std::max(l.fog_blend, 0.92f) - l.fog_blend) * s;
+    l.fog_distance += (std::min(l.fog_distance, 50.0f) - l.fog_distance) * s;
+}
+
 void copy_rain_light(const render::Lighting& f, render::Lighting& t) {
     t.sun_strength = f.sun_strength, t.highlight = f.highlight, t.ambient = f.ambient;
     t.sky.horizon = f.sky.horizon, t.sky.overhead = f.sky.overhead, t.sky.ambient = f.sky.ambient, t.sky.sun = f.sky.sun;

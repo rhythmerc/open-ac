@@ -340,6 +340,21 @@ private:
     bool rain_forced_ = false;
     float wet_given_[2] = {0, 0};
     void update_rain(double seconds);
+    // The falling drops as drawn (render/rain_drops.h): how far they have fallen in all, where the eyes were last; the
+    // cover grid being cast a few rows a frame (its next heights, its corner, the row next: -1 none).
+    render::RainDrops rain_drops_;
+    double rain_fallen_[3] = {0, 0, 0};
+    gt3r::render::Vec3 rain_eyes_{};
+    bool rain_eyes_known_ = false;
+    float cover_next_[render::RainDrops::kCover * render::RainDrops::kCover] = {};
+    float cover_next_x_ = 0, cover_next_z_ = 0;
+    int cover_row_ = -1;
+    void cast_rain_cover(const gt3r::render::Vec3& eyes);
+    // The spray thrown up by the cars ahead on a wet road, as thick as it is at the eyes now (0..1; light::spray_fog),
+    // and where each car was the frame before (the race's, the traffic's), for their speeds.
+    float spray_ = 0;
+    std::vector<gt3r::render::Vec3> spray_was_[2];
+    void update_spray(double seconds);
     gt3r::render::Mat4 car_at_;
     gt3r::render::Vec3 start_pos_, start_fwd_; // the place
     gt3r::render::Vec3 eyes_{0, 1.1f, -0.4f};

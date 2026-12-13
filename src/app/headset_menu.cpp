@@ -478,6 +478,12 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::SetItemTooltip("Rain this hard now, the road wet through (0.1 drizzle, 0.3 light, 0.5 heavy); at the left, the weather's");
     ImGui::Checkbox("Wet", &live.look.wet);
     ImGui::SetItemTooltip("The track darker and glossier as it gets wet, the road mirroring what is around");
+    ImGui::SameLine();
+    ImGui::Checkbox("Drops", &live.look.rain_drops);
+    ImGui::SetItemTooltip("Falling rain: streaks about the eyes");
+    ImGui::SameLine();
+    ImGui::Checkbox("Spray", &live.look.spray);
+    ImGui::SetItemTooltip("The haze the cars ahead throw up off a wet road");
     ImGui::EndDisabled();
     fit("Time");
     ImGui::EndChild();

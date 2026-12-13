@@ -91,6 +91,9 @@ public:
     // Its wheels' middles (LF, RF, LR, RR) in its frame (x to its side, z ahead), all 0 when not known.
     const std::array<gt3r::render::Vec3, 4>& wheels(size_t i) const;
     const sim::V3& ground_place(size_t i) const { return placed_[i].ground; }
+    // Where car `i` is drawn now (its model -> world: x to its side, z ahead), and whether it is hidden (hide()).
+    const gt3r::render::Mat4& placement(size_t i) const { return placed_[i].at; }
+    bool away(size_t i) const { return placed_[i].away; }
     const sim::V3& facing(size_t i) const { return placed_[i].forward; }
     // `braking`: its brake lamps lit; `lights`: its lights on.
     void move(size_t i, const sim::CarSim& car, bool braking, bool lights, const sim::Ground* ground,

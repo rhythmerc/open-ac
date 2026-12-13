@@ -40,6 +40,10 @@ render::Lighting rain_light(const render::Lighting& clear, float intensity);
 // The parts of the light rain_light changes, from `from` into `to` (the rest of `to` as it is).
 void copy_rain_light(const render::Lighting& from, render::Lighting& to);
 
+// The spray the cars ahead throw up off a wet road, `thickness` 0..1 where the eyes are: the fog greyer (a little
+// brighter than the haze's grey), thicker (towards 0.92 of it) and closer (towards 50 m).
+void spray_fog(render::Lighting& light, float thickness);
+
 // What a drive does with the rain (DriveOptions::rain).
 struct RainOptions {
     // The state at the start and the rain from then on, by hand (--rain <intensity>[,<wetness>,<water>]): the clouds

@@ -7,6 +7,7 @@
 #include "openac/light/clouds.h"
 #include "openac/light/look.h"
 #include "openac/light/rain.h"
+#include "openac/render/rain_drops.h"
 #include "openac/render/wet.h"
 #include "openac/sim/car_sim.h"
 #include "openac/sim/track_collision.h"
@@ -116,6 +117,7 @@ TEST(rain_switches) {
     light::Look l = e;
     l.spray = false;
     CHECK(std::string(l.name()) == "custom");
+    CHECK(render::Lighting{}.rain == nullptr && render::Lighting{}.wetness == 0);
 }
 
 TEST(wet_surfaces) {
@@ -156,6 +158,26 @@ TEST(wet_surfaces) {
     render::wet_material(wall, W::Plain, 1, 1);
     CHECK(std::fabs(grass.diffuse - 0.3f) < 1e-5f && grass.specular == dry.specular && grass.exponent == dry.exponent && grass.fresnel_max == 0);
     CHECK(std::fabs(wall.diffuse - 0.39f) < 1e-5f && wall.exponent > dry.exponent && wall.fresnel_max == 0);
+}
+
+TEST(rain_drops_and_spray) {
+    // More drops as it rains harder, fewer as the eyes go faster; none without rain.
+    CHECK(render::rain_drop_count(0, 0) == 0);
+    const int drizzle = render::rain_drop_count(0.1f, 0), heavy = render::rain_drop_count(0.6f, 0);
+    CHECK(drizzle > 0 && drizzle < heavy && heavy == 20000);
+    CHECK(std::abs(render::rain_drop_count(0.6f, 60) * 3 - heavy) <= 3); // (a third, rounded)
+    CHECK(render::rain_drop_count(1.0f, 0) <= 24000);
+    // Drizzle's drops fall slower than a downpour's.
+    CHECK(render::rain_fall_speed(0.05f) < 4 && render::rain_fall_speed(0.5f) == 8.5f && render::rain_fall_speed(1) == 8.5f);
+    // Spray: none at 0; thick, a greyer, closer fog.
+    render::Lighting l;
+    l.fog = {0.4f, 0.45f, 0.5f}, l.fog_blend = 0.3f, l.fog_distance = 2000;
+    render::Lighting none = l;
+    light::spray_fog(none, 0);
+    CHECK(none.fog_blend == l.fog_blend && none.fog_distance == l.fog_distance && none.fog.x == l.fog.x);
+    light::spray_fog(l, 1);
+    CHECK(std::fabs(l.fog_blend - 0.92f) < 1e-5f && std::fabs(l.fog_distance - 50) < 1e-3f);
+    CHECK(std::fabs(l.fog.x - l.fog.z) < 0.05f);
 }
 
 TEST(wet_grip) {

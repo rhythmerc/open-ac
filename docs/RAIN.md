@@ -20,18 +20,20 @@ with credit (see "Credits"). No code is taken from any of them.
 
 ## Rain as built
 
-The plan below is built through its phase 1. Rain is past AC's range: under the Vanilla preset every switch is off and
+The plan below is built through its phase 2. Rain is past AC's range: under the Vanilla preset every switch is off and
 the picture is AC's (`tools/baseline.py check`); under Enhanced they are on.
 
 | Switch | Flag | |
 | --- | --- | --- |
 | Rain | `--rain on \| off \| <intensity>[,<wetness>,<water>]` | The weather's rain, none, or this state now (debug: wetness 1 and water the intensity where not given). The headset's debug panel: Light, "Rain" and "Force". |
 | Wet surfaces | `--wet on \| off` | The track darker and glossier as it gets wet, the road mirroring what is around. The panel: "Wet". |
+| Falling rain | `--rain-drops on \| off` | Streaks about the eyes. The panel: "Drops". |
+| Spray | `--spray on \| off` | The haze the cars ahead throw up off a wet road. The panel: "Spray". |
 | Wet grip | `--wet-grip on \| off` | The tyres' grip falls on a wet road. |
 | Rain sound | `--rain-sound on \| off` | Its sound. |
 | Shadows without sun | `--dark-shadows on \| off` | Off (the default): the sun's shadow maps are neither drawn nor read while it gives no light. On: drawn anyway, to compare. |
 
-`args.txt` keeps `--rain` and `--wet` (with the look's switches when they are a custom mix, and a forced state when one was given),
+`args.txt` keeps `--rain`, `--wet`, `--rain-drops` and `--spray` (with the look's switches when they are a custom mix, and a forced state when one was given),
 `--wet-grip off` and `--rain-sound off`. The debug panel's Force is not kept.
 
 ### The state (`src/openac/light/rain.h`)
@@ -98,6 +100,53 @@ apart from their bodies, and a wet dashboard would be wrong.
 Not done yet: CSP configs' `[RAIN_FX]` lists (soaking, smooth and puddle materials), the puddles and dry line of a
 water map (B below), a road with a `txMaps` picture (its blue weighs the reflection, so it mirrors as little wet as dry),
 rain drops on the cars and the windscreen.
+
+### Falling rain (`src/openac/render/rain_drops.h`, `shaders/rain.vert`)
+
+Thin streaks drawn in the eyes' pass after the sky and before the blended meshes (the car's glass over them), one
+instanced draw of six vertices a drop and no buffers:
+
+- **Where**: each drop's place hashed from its number, shifted by how far the rain has fallen and blown in all (kept on
+  the CPU in double precision, modulo the box), and wrapped into a box of 30 x 20 x 30 m about the middle of the eyes
+  in world space, so the drops stay put in the world as the head moves. A drop out of the view (with a margin) costs
+  only that test.
+- **How many**: 20,000 at an intensity of 0.6, as intensity^0.7 below it, divided by 1 + speed / 30 m/s (a third at
+  216 km/h).
+- **Its streak**: the way it moves relative to the eyes (its fall, 3 m/s in a drizzle to 8.5 m/s in a downpour, a third
+  of the clouds' wind, less the car's velocity) over 1/30 s, at most 0.6 m. It is a quad turned towards the middle of
+  the eyes (the same shape in both), 2.5 mm wide or about a pixel (1.2 mrad) where that is wider, its alpha less by as
+  much. Fainter towards the box's sides and top, and within a metre of the eyes.
+- **Its light**: added (the background shows through, lighter where it is dark), the haze's colour, plus the player's
+  headlamps' (up to two beams) where it is in one. The target's alpha is taken towards 0 as far as it shows (a moving
+  item's mark: temporal antialiasing takes no history there); there is no motion for space warp.
+- **Shelter**: no drop in the player's car's box (its model's), nor below the track's topmost surface: a 24 x 24 grid of
+  3 m cells about the eyes, each cast down onto the collision from 40 m above them, a few rows a frame, again once the
+  eyes are 9 m from its middle (a bridge, a roof: those with collision; a roof without any does not shelter).
+
+### Spray
+
+Behind a car going faster than 8 m/s on a wet road, within its wake (1.6 m wide, widening 12 cm a metre) up to 70 m
+back, the eyes are in its spray: as thick as the water it throws up (0.35 times the wetness plus 1.3 times the standing
+water, at most 1), how fast it goes (to 35 m/s), how near it is (squared) and how near its wake's middle. The thickest
+car's, eased over a quarter of a second, makes the fog greyer and thicker (towards 0.92) and closer (towards 50 m):
+uniforms only (`light::spray_fog`). The cars are a race's and the traffic's.
+
+### What it costs
+
+Measured with `--xr --gpu-parts` on the desktop's simulated headset (eyes of 320 x 256, multiview, 2 samples; an RTX
+3060 Ti at low clocks, so the shares matter more than the milliseconds), Imola from the seat, rain 0.5:
+
+| | Shadows | Eyes | |
+| --- | --- | --- | --- |
+| Dry | 0.80 | 2.47 | |
+| Rain, nothing else | 0 | 2.21 | the shadow maps skipped: -1.0 ms with the eyes' reads (`--dark-shadows on`: 0.78 and 3.31 with drops) |
+| and wet surfaces | 0 | 2.28 | within the noise |
+| and falling rain | 0 | 2.32 | +0.04 ms (+0.85 before drops out of the view were let go first: vertex work) |
+
+On the Quest 3 these are estimates, to be measured: the shadows skipped while the sun is hidden save about 1 to 2 ms;
+the wet road runs the reflection's branch (a cube read and a power) on the road's pixels, about +0.2 to 0.5 ms; the
+drops, 20,000 instances of six vertices (binned and drawn, both eyes) of which most stop at the view test, about +0.1 to
+0.4 ms; spray nothing.
 
 ### Grip (`src/openac/sim/wet_grip.h`)
 
