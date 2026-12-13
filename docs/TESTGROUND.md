@@ -34,6 +34,15 @@ Each layout places the start; the model is the same.
 Each layout has its own data: a line along the road (`ai/fast_lane.ai`), a camera, the light, the map's frame and the
 pit crew's side.
 
+## Draw distances
+
+The `draw_distance` layout starts on the straight and adds `probes.kn5`: walls 6 m tall standing on the grass, red,
+seen from both sides, each with draw distances (`lodIn`, `lodOut`) and some with a bounding sphere written in their
+file that is not their own, each on a line of its own. `draw_distance/views.txt` holds views (name x y z heading pitch,
+as `tools/ac-sweep.py --views` and `open-ac --sweep` read) that tell the rules for where a distance is measured from
+apart; finer views about each cut were written by hand. What they measured: docs/STREAMING.md, "What a draw distance is
+measured from".
+
 ## In Assetto Corsa
 
 - A session starts on any layout. About half the starts with the static reflections (`[CUBEMAP] FACES_PER_FRAME=0`)

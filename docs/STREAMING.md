@@ -23,17 +23,33 @@ headset's memory. The meshes are also too large for their draw distances to cull
 within 1,600 m of its middle is drawn from nearly everywhere near it, or, if the distance is from its middle, missing
 where the player drives on it.
 
-## Open: what a draw distance is measured from
+## What a draw distance is measured from
 
-Pieces of a pack are measured from their own middle (`stream::CellChoice::mesh_middles` for the other rule): measured
-from their mesh's middle, 85,554 triangles within 250 m of Shibaura's parking area were hidden (its road beside it,
-walls, fences, lamps: meshes whose middles are 1 to 3 km away), and seen on the Quest as holes onto the ground below.
-Each piece's own also halves what is wanted there (430 cells against 956; 1.6 GB on the GPU against 2.0).
+Measured in vanilla AC (2026-12-13) on the test ground's `draw_distance` layout (docs/TESTGROUND.md): walls of known
+draw distances, sizes and stored spheres, seen by AC's free camera from views a few metres apart about each cut
+(`tools/ac-sweep.py --fov`, which gives AC's camera that FOV). A mesh with `lodOut` above 0 is drawn while
 
-`MeshSurface::lod_in` / `lod_out` are measured today from the middle of the mesh's box. On tracks whose meshes are small
-that matches the game. On a mesh kilometres across it decides whether it is seen at all. To measure in the game: a test
-track (`tools/make-test-track.py`) with long meshes of known draw distances, driven along. The pack keeps each piece's
-original mesh's middle, so either rule can be applied to the pieces.
+    d * FOV / 80  >=  lodIn   and   d * FOV / 80  <  max(lodOut, r)
+
+- **d**: from the camera (not the car: every probe is about 1 km from it), in 3D (a wall 200 m across and 280 m below
+  the camera is cut at the 3D distance), to the centre of the bounding sphere the model's file stores for the mesh (a
+  20 m wall whose file puts its sphere 1 km off is not drawn from 100 m; 150 m off, it is), not its box's middle.
+- **r**: that sphere's radius, as the file has it. Only where it passes `lodOut` does it count: walls 20, 100, 200 and
+  400 m long drawn to 300 m are all cut where their centre is (428.6 m at FOV 56); 800 and 1,000 m long (radius 400 and
+  500) at 571 and 714 m, as is a 20 m wall whose file gives it a 600 m radius (857 m). Being inside the sphere hides
+  nothing.
+- **FOV**: the camera's vertical FOV in degrees (`cfg/camera_onboard.ini` for the cockpit). Drawn to 300 m: cut between
+  300 and 302 m at FOV 80, 428 and 430 at 56, 855 and 860 at 28. `lodIn` 100 at FOV 56: not drawn from 140 m, drawn from
+  150 m (142.9).
+
+open-ac until now: from the middle of the mesh's box, without the FOV or the radius. At the cockpit's FOV 56 that draws
+to 0.7 of AC's distances; a long mesh's reach shorter still.
+
+For a pack: a piece is drawn when the mesh it was cut from would be, from that mesh's stored sphere (the pack keeps it).
+SRP's meshes kilometres wide whose middles lie 1 to 3 km away (above, "The case") would by this rule be holes in
+AC too at a headset's FOV (about 100 degrees: 0.8 of `lodOut`; not seen there, worked out); measured from each piece's own middle instead
+(`stream::CellChoice::mesh_middles` off) they are not. Pacific Coast's meshes ask to be drawn to 10 km, and by this
+rule AC draws them so too: its cost is not the rule's to cut.
 
 ## The pack
 
@@ -241,7 +257,7 @@ RGBA: on the move the free memory is the risk until step 4.
 4. Pictures on the GPU as the pack holds them: ✔ ASTC 4x4 for the Quest, made when its pack is built (above); BC on
    PCs (their pictures' own DXT levels, or made) still to do: a PC's memory is not short yet.
 5. The Quest: the pack sent by the Headset screen; memory and frame time measured on SRP.
-6. The draw distance rule measured (above), applied to the pieces.
+6. The draw distance rule: ✔ measured (above); applied to the pieces.
 
 Open: streamed pieces marked as ground (`MeshSurface::ground`, the mirrors' draw distance); a racing line made over a streamed
 ground (it is made at the start, over only the ground in then); a track's animations; SRP's white walls drawn

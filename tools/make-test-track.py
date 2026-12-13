@@ -9,7 +9,8 @@ Its pieces (the track's frame: +Y up, +Z ahead, metres):
   with walls along their raised parts;
 - a skidpad: a ring 12 m wide about a 40 m radius;
 - grass all round, 5 cm below the roads.
-Its layouts each place the start: `straight`, and `hill_05` .. `hill_30` (on the hill of that grade: AC_START_0 halfway
+Its layouts each place the start: `straight`, `draw_distance` (the straight's, with probes.kn5: meshes with draw
+distances, and the views that measure them in draw_distance/views.txt), and `hill_05` .. `hill_30` (on the hill of that grade: AC_START_0 halfway
 up facing uphill, AC_PIT_0 at the same place facing downhill, AC_HOTLAP_START_0 at its foot facing uphill).
 """
 import math, os, struct, sys
@@ -93,6 +94,7 @@ PICTURES = {
     "grass.dds": grid((60, 110, 50), (70, 125, 58), (90, 150, 70)),
     "wall.dds": grid((200, 200, 200), (180, 180, 180), (200, 40, 40)),
     "skidpad.dds": grid((60, 70, 110), (80, 90, 130), (230, 230, 230)),
+    "probe.dds": grid((210, 40, 40), (230, 90, 90), (250, 250, 250)),
 }
 
 
@@ -119,8 +121,9 @@ def transform(name, matrix, children=b"", count=0):
     return struct.pack("<I", 1) + s(name) + struct.pack("<IB", count, 1) + struct.pack("<16f", *matrix) + children
 
 
-def mesh(name, verts, tris, mat, drawn=True):
-    """verts: [(position, normal, uv)]; tris: [(a, b, c)]."""
+def mesh(name, verts, tris, mat, drawn=True, lod=(0.0, 0.0), sphere=None):
+    """verts: [(position, normal, uv)]; tris: [(a, b, c)]. lod: its draw distances (lodIn, lodOut; 0, 0 none); sphere:
+    the bounding sphere written in its place ((x, y, z), r; else the box's middle and the farthest corner from it)."""
     assert len(verts) < 65536
     out = struct.pack("<I", 2) + s(name) + struct.pack("<IB", 0, 1)
     out += struct.pack("<BBB", 1, 1, 0)  # casts shadows, visible, not transparent (as the game's own, drawn or not)
@@ -130,11 +133,13 @@ def mesh(name, verts, tris, mat, drawn=True):
     out += struct.pack("<I", 3 * len(tris))
     for t in tris:
         out += struct.pack("<3H", *t)
-    out += struct.pack("<IIff", mat, 0, 0.0, 0.0)  # (no level of detail: 0, 0)
+    out += struct.pack("<IIff", mat, 0, *lod)
     lo = [min(v[0][i] for v in verts) for i in range(3)]
     hi = [max(v[0][i] for v in verts) for i in range(3)]
     c = [(a + b) / 2 for a, b in zip(lo, hi)]
     r = max(math.dist(c, v[0]) for v in verts)
+    if sphere:
+        c, r = sphere
     out += struct.pack("<4fB", *c, r, 1 if drawn else 0)
     return out
 
@@ -247,6 +252,90 @@ def write_ai_line(path, points, width, speed_kmh=50.0):
     open(path, "wb").write(out + struct.pack("<I", 0))
 
 
+# ---- draw distances: probes, and the views that tell the rules apart (docs/TESTGROUND.md, "Draw distances")
+
+PROBE_H = 6.0
+
+
+def panel(a, b, step=10.0):
+    """A wall PROBE_H tall standing on the grass from (x, z) a to b, seen from both sides: vertices and triangles."""
+    n = max(1, round(math.dist(a, b) / step))
+    rows = [[(a[0] + (b[0] - a[0]) * k / n, GRASS_Y + PROBE_H, a[1] + (b[1] - a[1]) * k / n),
+             (a[0] + (b[0] - a[0]) * k / n, GRASS_Y, a[1] + (b[1] - a[1]) * k / n)] for k in range(n + 1)]
+    side = (b[1] - a[1], 0.0, a[0] - b[0])
+    v, t = strip(rows, facing=lambda p: side)
+    back = [(p, [-c for c in nn], uv) for p, nn, uv in v]
+    return v + back, t + [(x + len(v), z + len(v), y + len(v)) for x, y, z in t]
+
+
+def look(name, eye, at):
+    """A view (name x y z heading pitch, radians, as ac-sweep.py and open-ac --sweep read) from eye toward at."""
+    d = [q - p for p, q in zip(eye, at)]
+    return (name, *eye, math.atan2(d[0], d[2]), math.atan2(d[1], math.hypot(d[0], d[2])))
+
+
+def probes():
+    """The probes' meshes and the views. Each probe tells two rules for the distance apart: from the middle of the
+    mesh's box, from the bounding sphere the file stores, from that sphere's surface, from the box's nearest point, in
+    3D or across the ground, from the camera or from the car (at the straight's start, about 1 km from every probe)."""
+    meshes, views = [], []
+    eye = 1.5
+    def m(name, verts_tris, lod, sphere=None):
+        meshes.append(mesh(name, *verts_tris, 0, lod=lod, sphere=sphere))
+    # long: 1 km along z, drawn to 300 m. From 20 m off its near end its middle is 500 m away, its sphere's surface
+    # and the box's nearest point within 20 m.
+    m("probe_long", panel((-400.0, -800.0), (-400.0, 200.0)), (0.0, 300.0))
+    views.append(look("long_end", (-380.0, eye, -830.0), (-400.0, 3.0, -760.0)))
+    # wide: 800 m along z, drawn to 300 m, seen square on from 350 m: the middle and the nearest point 350 m away,
+    # inside the sphere (radius 400) its surface.
+    m("probe_wide", panel((-400.0, 1000.0), (-400.0, 1800.0)), (0.0, 300.0))
+    views.append(look("wide_side", (-750.0, eye, 1400.0), (-400.0, 3.0, 1400.0)))
+    # stored: 20 m long, drawn to 300 m, its stored sphere 1 km ahead of it: seen from 100 m.
+    m("probe_stored", panel((-710.0, -590.0), (-690.0, -590.0)), (0.0, 300.0), sphere=((-700.0, 3.0, 410.0), 15.0))
+    views.append(look("stored_100", (-700.0, eye, -690.0), (-700.0, 3.0, -590.0)))
+    # high: 20 m long, drawn to 300 m, seen from 280 m up and 200 m across: 342 m in 3D.
+    m("probe_high", panel((-1010.0, -600.0), (-990.0, -600.0)), (0.0, 300.0))
+    views.append(look("high_200_280", (-1000.0, 280.0, -800.0), (-1000.0, 3.0, -600.0)))
+    # near: 20 m long, drawn from 100 m to 1 km: seen from 60 and 160 m.
+    m("probe_near", panel((-1010.0, 400.0), (-990.0, 400.0)), (100.0, 1000.0))
+    for d in (60, 160):
+        views.append(look(f"near_{d:03d}", (-1000.0, eye, 400.0 - d), (-1000.0, 3.0, 400.0)))
+    # edge: 20 m long, drawn to 300 m: seen from its middle's distance in steps about 300 m.
+    m("probe_edge", panel((-1010.0, 1200.0), (-990.0, 1200.0)), (0.0, 300.0))
+    for d in (150, 250, 290, 310, 350, 450, 600):
+        views.append(look(f"edge_{d:03d}", (-1000.0, 3.0, 1200.0 - d), (-1000.0, 3.0, 1200.0)))
+    # The rule the first views fit (the stored sphere's surface; inside it, nearer than lodIn 0) against the box's
+    # nearest point: beside the long wall's middle, inside its sphere; the wide wall from 450 m, 50 m outside its own.
+    views.append(look("long_side_100", (-500.0, eye, -300.0), (-400.0, 3.0, -300.0)))
+    views.append(look("wide_side_450", (-850.0, eye, 1400.0), (-400.0, 3.0, 1400.0)))
+    # The edge finer: the sphere's surface at 300 m falls 310.4 m from its middle.
+    for d in (305, 309, 312, 315, 320):
+        views.append(look(f"edge_{d:03d}", (-1000.0, 3.0, 1200.0 - d), (-1000.0, 3.0, 1200.0)))
+    # Stored spheres moved along the view: 150 m beyond the wall (250 m away, drawn) and 400 m (500 m, not).
+    m("probe_stored150", panel((-1310.0, -300.0), (-1290.0, -300.0)), (0.0, 300.0), sphere=((-1300.0, 3.0, -150.0), 10.0))
+    views.append(look("stored150_100", (-1300.0, eye, -400.0), (-1300.0, 3.0, -300.0)))
+    m("probe_stored400", panel((-1460.0, -300.0), (-1440.0, -300.0)), (0.0, 300.0), sphere=((-1450.0, 3.0, 100.0), 10.0))
+    views.append(look("stored400_100", (-1450.0, eye, -400.0), (-1450.0, 3.0, -300.0)))
+    # A stored radius larger than the wall (200 m) seen from 100 m: inside the sphere.
+    m("probe_big_r", panel((-1310.0, 800.0), (-1290.0, 800.0)), (0.0, 300.0), sphere=((-1300.0, 3.0, 800.0), 200.0))
+    views.append(look("big_r_100", (-1300.0, eye, 700.0), (-1300.0, 3.0, 800.0)))
+    # A small wall stored with a 100 m radius, about its middle, seen from the edge's distances and further: where it is
+    # cut against the edge's tells whether the radius counts (across the straight, nothing else in its views).
+    m("probe_r100", panel((990.0, 1200.0), (1010.0, 1200.0)), (0.0, 300.0), sphere=((1000.0, 2.95, 1200.0), 100.0))
+    for d in (390, 430, 470, 490, 510, 530, 570):
+        views.append(look(f"r100_{d:03d}", (1000.0, 3.0, 1200.0 - d), (1000.0, 3.0, 1200.0)))
+    # The edge's again, alone on its line (x 600) for the views from far that other FOVs want.
+    m("probe_fov", panel((590.0, 1800.0), (610.0, 1800.0)), (0.0, 300.0))
+    # Walls 100, 200 and 400 m long, drawn to 300 m, each on a line of its own: how a mesh's size enters the rule.
+    m("probe_w100", panel((350.0, -900.0), (250.0, -900.0)), (0.0, 300.0))
+    m("probe_w200", panel((1400.0, -900.0), (1200.0, -900.0)), (0.0, 300.0))
+    m("probe_w400", panel((1000.0, 1950.0), (1400.0, 1950.0)), (0.0, 300.0))
+    # A 20 m wall whose file gives it a 600 m radius about its middle: whether the radius that lengthens the reach is
+    # the file's or the geometry's.
+    m("probe_big_stored", panel((-1460.0, 1900.0), (-1440.0, 1900.0)), (0.0, 300.0), sphere=((-1450.0, 2.95, 1900.0), 600.0))
+    return meshes, views
+
+
 def build(out):
     os.makedirs(out, exist_ok=True)
     name = os.path.basename(os.path.normpath(out))
@@ -291,7 +380,7 @@ def build(out):
     open(os.path.join(out, name + ".kn5"), "wb").write(kn5(nodes, mats, pics))
 
     # The layouts: each its start places in a small model of its own.
-    def layout(lname, start, pit, hotlap, line, width):
+    def layout(lname, start, pit, hotlap, line, width, models=()):
         spawn = f"spawn_{lname}.kn5"
         # (With a material and a mesh: a model of places alone stops the game as it draws its first reflections.
         # The mesh a small square under the grass at the start.)
@@ -303,7 +392,8 @@ def build(out):
             [material("marker", "grass.dds")], [("grass.dds", PICTURES["grass.dds"])]))
         open(os.path.join(out, f"models_{lname}.ini"), "w").write(
             f"[MODEL_0]\nFILE={name}.kn5\nPOSITION=0,0,0\nROTATION=0,0,0\n\n"
-            f"[MODEL_1]\nFILE={spawn}\nPOSITION=0,0,0\nROTATION=0,0,0\n")
+            f"[MODEL_1]\nFILE={spawn}\nPOSITION=0,0,0\nROTATION=0,0,0\n" +
+            "".join(f"\n[MODEL_{2 + i}]\nFILE={f}\nPOSITION=0,0,0\nROTATION=0,0,0\n" for i, f in enumerate(models)))
         write_ai_line(os.path.join(out, lname, "ai", "fast_lane.ai"), line, width)
         data = os.path.join(out, lname, "data")
         os.makedirs(data, exist_ok=True)
@@ -339,6 +429,13 @@ def build(out):
 
     layout("straight", ((0, ROAD_Y, -50), (0, 0, 1)), ((0, ROAD_Y, -50), (0, 0, 1)), ((0, ROAD_Y, -90), (0, 0, 1)),
            [(0.0, ROAD_Y, float(z)) for z in range(-90, 1900, 2)], 20.0)
+    # Draw distances: the straight's start, and the probes in a model of their own (their views in the layout's folder).
+    meshes, views = probes()
+    open(os.path.join(out, "probes.kn5"), "wb").write(
+        kn5(meshes, [material("probe", "probe.dds")], [("probe.dds", PICTURES["probe.dds"])]))
+    layout("draw_distance", ((0, ROAD_Y, -50), (0, 0, 1)), ((0, ROAD_Y, -50), (0, 0, 1)), ((0, ROAD_Y, -90), (0, 0, 1)),
+           [(0.0, ROAD_Y, float(z)) for z in range(-90, 1900, 2)], 20.0, models=["probes.kn5"])
+    open(os.path.join(out, "draw_distance", "views.txt"), "w").write("".join("%s %.4f %.4f %.4f %.6f %.6f\n" % v for v in views))
     for i, grade in enumerate(HILLS):
         xc = HILL_X0 + i * HILL_GAP
         g = grade / 100.0

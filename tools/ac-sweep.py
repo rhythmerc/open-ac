@@ -127,6 +127,10 @@ class Game:
             lines.append(f"{key.split('.')[1]}={left.pop(key)}\n" if key in left else line)
         lines += [f"{k.split('.')[1]}={left.pop(k)}\n" for k in list(left) if k.split(".")[0] == section]
         open(os.path.join(cfg, "video.ini"), "w").write("".join(lines))
+        onboard = os.path.join(cfg, "camera_onboard.ini")  # (the copy's own: its free camera keeps the cockpit's FOV)
+        if getattr(a, "fov", None) and os.path.exists(onboard):
+            text = open(onboard).read()
+            open(onboard, "w").write(re.sub(r"(?m)^FOV=.*", f"FOV={a.fov:g}", text))
         assists = os.path.join(cfg, "assists.ini")
         text = open(assists).read()
         open(assists, "w").write(re.sub(r"(?m)^IDEAL_LINE=.*", "IDEAL_LINE=0", text))
@@ -350,7 +354,8 @@ def main():
     p.add_argument("--skin", default="")
     p.add_argument("--weather", default="3_clear")
     p.add_argument("--sun-angle", type=float, default=-48)
-    p.add_argument("--fov", type=float, default=56, help="AC's free camera keeps the cockpit's (cfg/camera_onboard.ini)")
+    p.add_argument("--fov", type=float, default=56, help="both cameras' (AC's free camera keeps the cockpit's: the copy's "
+                   "cfg/camera_onboard.ini is given it)")
     p.add_argument("--video", action="append", default=[])
     p.add_argument("--settle", type=float, default=0.4, help="seconds at each view before its picture")
     p.add_argument("--limit", type=int, default=240, help="AC is closed after so many seconds")
