@@ -17,6 +17,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -58,6 +59,8 @@ public:
     void want(const sim::V3& eyes, const std::vector<sim::V3>& cars);
     // The eyes' render::Views::lod_scale: how far their draw distances reach.
     void set_lod_scale(float scale) { opt_.choice.lod_scale = scale; }
+    // The angle a pixel of the eyes' spans (stream::CellChoice::pixel): which of the cells' made levels are drawn.
+    void set_pixel(float radians) { opt_.choice.pixel = radians; }
     // settle()'s reach (Options::near): how far from the eyes the cells it waits for lie.
     void set_near(float metres) { opt_.near = metres; }
     float near() const { return opt_.near; }
@@ -80,6 +83,7 @@ public:
 
     struct Stats {
         size_t cells = 0, drawn = 0, grounds = 0; // read (or being read), drawn, with ground in
+        size_t levels = 0;                        // of those drawn, made levels
         size_t pictures = 0, pictures_held = 0;   // wanted by cells, on the GPU
         size_t reading = 0;                       // reads asked for and not yet taken
         size_t near_missing = 0;                  // wanted within Options::near of the eyes (or a car's ground), not drawn
@@ -101,8 +105,11 @@ private:
         size_t bytes = 0;                               // its texels' or blocks'
         std::unique_ptr<gt3r::render::GpuModel> holder; // on the GPU: a model of no meshes holding it
     };
+    // A cell at one of its levels (each read, held and drawn on its own): the key of cells_ and drawn_.
+    static size_t key(size_t cell, int level) { return cell * 8 + size_t(level); }
     struct Cell {
         size_t index = 0; // in the pack
+        int level = 0;    // 0: as it is; n: its levels[n - 1] (no ground of its own)
         sim::V3 offset;
         double wanted = 0; // when it last was
         bool asked = false, read = false;
@@ -123,6 +130,7 @@ private:
         size_t cell = 0;    // in the pack
         PictureKey key{};   // a picture's
         float alpha = -1;
+        int level = 0;      // a cell's
     };
     struct Done {
         Job job;
@@ -134,6 +142,8 @@ private:
 
     void work();
     void take_done();
+    // The items of cells let go (gone_) taken out of `items`: the last streamed one moved into each one's place.
+    void take_out(std::vector<render::ForwardRenderer::Item>& items, const std::function<void(const sim::V3&, const sim::V3&)>& grow);
     void drop(Cell& c);           // its picture holds let go, its GPU model gone (its item taken out by upload)
     void unref(const PictureKey& k);
     void decoded_gone(size_t bytes); // pictures read and not uploaded: these bytes less
@@ -146,10 +156,10 @@ private:
     std::vector<sim::Surface> surfaces_;
     Options opt_;
     stream::StreamedGround ground_;
-    std::unordered_map<size_t, std::unique_ptr<Cell>> cells_; // by the pack's cell
+    std::unordered_map<size_t, std::unique_ptr<Cell>> cells_; // by key(): the pack's cell and its level
     std::vector<stream::Wanted> wanted_; // the last want's, nearest first: the order pictures are asked for and uploaded
     std::map<PictureKey, Picture> pictures_;
-    std::vector<size_t> drawn_;     // per streamed item (in order after base_): its cell
+    std::vector<size_t> drawn_;     // per streamed item (in order after base_): its cell's key()
     size_t base_ = ~size_t(0);      // the first streamed item's place in the items
     std::vector<size_t> leaving_;   // cells let go whose items are still to be taken out
     std::vector<std::unique_ptr<Cell>> gone_; // those cells, kept until then

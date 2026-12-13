@@ -28,6 +28,12 @@ struct PackOptions {
     bool originals = true;
     // Threads preparing pictures (0: one for each of the machine's).
     unsigned threads = 0;
+    // Each cell's drawn pieces also simplified for these distances (m, nearest first; TrackPack::Level), none moving by
+    // more than `level_angle` (radians) as seen from there: a pixel of a headset's (about 20 a degree). A level kept
+    // where it holds at most `level_keep` of the last one kept's triangles (else the next is made from the same).
+    std::vector<float> level_distances = {400, 1000, 2500};
+    float level_angle = 0.05f * 3.14159265f / 180;
+    float level_keep = 0.75f;
 };
 
 // The key of an alpha test (scene::Texture::alpha_test) among a picture's forms: in 1/65536ths, -1 none.
@@ -41,6 +47,7 @@ struct PackBuilt {
     size_t materials = 0;
     size_t meshes = 0, whole = 0, left_out = 0; // meshes cut, kept whole, neither drawn nor physical
     size_t cells = 0, pieces = 0;
+    size_t levels = 0; u64 level_triangles = 0; // made levels, and their triangles in all
     size_t forms = 0;     // pictures prepared as blocks (one for each alpha test a picture is drawn with)
     u64 form_bytes = 0;
     double form_seconds = 0;
@@ -71,7 +78,8 @@ std::string find_track_pack(const std::string& root);
 class TrackPack {
 public:
     // (2, without forms, and 3, its meshes drawn at any distance each one piece, are read too)
-    static constexpr u32 kVersion = 4;
+    // (4, without levels, too)
+    static constexpr u32 kVersion = 5;
     ~TrackPack();
 
     struct Source {
@@ -97,8 +105,17 @@ public:
         u32 source = 0;
         ac::TrackPlace place; // in its model's frame
     };
+    // A cell's drawn pieces simplified (docs/STREAMING.md "Made levels"): pieces of the same meshes, fewer triangles,
+    // none moved by more than `error` metres; drawn where that is under a pixel. No physical pieces of their own.
+    struct Level {
+        float error = 0;
+        u32 triangles = 0;
+        u64 offset = 0, size = 0;
+    };
     // The pieces of one model in one square of the ground (x*cell .. (x+1)*cell, likewise z, in the model's frame), or
-    // its meshes kept whole (drawn at any distance, skinned): those are always loaded.
+    // its meshes kept whole (drawn at any distance, skinned): those are always loaded. Since version 5 the whole ones
+    // drawn only (not physical, not skinned) are by square too (x, z the square under each piece's middle), each such
+    // cell with levels of its own; the rest one cell (x, z 0).
     struct Cell {
         u32 source = 0;
         bool whole = false;
@@ -112,6 +129,7 @@ public:
         u32 pieces = 0, physical = 0;    // pieces, and of them physical
         u32 triangles = 0;
         u64 offset = 0, size = 0;
+        std::vector<Level> levels; // coarser each (larger error); none: the cell as it is at any distance
     };
     // A cell read: a model of its own whose root holds the pieces, each a mesh in the source model's frame (its node's
     // transforms applied), with only the materials they use; its pictures named, their data read when asked.
@@ -140,8 +158,8 @@ public:
     const std::vector<Cell>& cells() const { return cells_; }
     int source_of(const std::string& file) const; // -1: none
 
-    // Safe from several threads at once. Throws on a read error.
-    CellModel read_cell(size_t cell, bool pictures) const;
+    // Safe from several threads at once. Throws on a read error. `level`: 0 the cell's pieces, n its levels[n - 1].
+    CellModel read_cell(size_t cell, bool pictures, int level = 0) const;
     Bytes read_picture(size_t picture) const;
     // The picture's form for this alpha test (alpha_key), null when it has none.
     const Form* form(size_t picture, int alpha) const;

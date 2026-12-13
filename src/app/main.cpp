@@ -26,7 +26,7 @@
 //   open-ac --headset-files [--send-car <folder> | --send-track <folder> | --send-base <install folder>]
 //                                                        what is on a Quest on the cable, and one item sent to it
 //                                                        (headset_files.h)
-//   open-ac --import-track <track folder> [--cell <m>] [--pack <out.pack>] [--for-headset [--max-picture <texels>]]
+//   open-ac --import-track <track folder> [--cell <m>] [--cell-levels on|off] [--pack <out.pack>] [--for-headset [--max-picture <texels>]]
 //                                                        the track's pack (docs/STREAMING.md) built, and what is in it;
 //                                                        --for-headset: its pictures as ASTC blocks (at most 2048) and
 //                                                        not their files, into the cache's <track>.headset.pack
@@ -308,6 +308,14 @@ int import_track(const std::string& root, const openac::stream::PackOptions& opt
                     double(b.form_bytes) / 1e6, b.form_seconds, opt.originals ? "" : "; their files left out");
     std::printf("%zu meshes cut, %zu whole, %zu left out; %zu pieces in %zu cells; %.2fM triangles (%.2fM physical)\n", b.meshes,
                 b.whole, b.left_out, b.pieces, b.cells, double(b.triangles) / 1e6, double(b.physical_triangles) / 1e6);
+    if (b.levels)
+        std::printf("%zu made levels of cells (for %s m), %.2fM triangles in all\n", b.levels,
+                    [&] {
+                        std::string t;
+                        for (const float d : opt.level_distances) t += (t.empty() ? "" : ", ") + std::to_string(int(d));
+                        return t;
+                    }().c_str(),
+                    double(b.level_triangles) / 1e6);
     const auto pack = openac::stream::TrackPack::open(out);
     if (!pack) return 1;
     // The cells: how much each holds, and the whole ones.
@@ -568,6 +576,7 @@ int main(int argc, char** argv) {
     std::string path, shot, unpack_to, menu_shot_out, pause_shot_out, laps;
     std::string import_from, import_pack;
     float import_cell = 256;
+    bool import_levels = true;
     bool for_headset = false;
     bool from_pack = false;
     int shot_frame = 60;
@@ -840,6 +849,11 @@ int main(int argc, char** argv) {
         else if (a == "--unpack" && i + 1 < argc) unpack_to = argv[++i];
         else if (a == "--import-track" && i + 1 < argc) import_from = argv[++i];
         else if (a == "--cell" && i + 1 < argc) import_cell = float(std::atof(argv[++i]));
+        else if (a == "--cell-levels" && i + 1 < argc) {
+            const char* v = argv[++i];
+            import_levels = std::strcmp(v, "off") != 0;
+            scene.cell_levels = !import_levels ? 0 : std::strcmp(v, "on") == 0 ? -1 : std::max(std::atoi(v), 1);
+        }
         else if (a == "--for-headset") for_headset = true;
         else if (a == "--pack" && i + 1 < argc) import_pack = scene.pack = argv[++i];
         else if (a == "--from-pack") from_pack = true;
@@ -901,6 +915,7 @@ int main(int argc, char** argv) {
     if (!import_from.empty()) {
         openac::stream::PackOptions po;
         po.cell = import_cell;
+        if (!import_levels) po.level_distances.clear();
         if (for_headset) po.astc = true, po.originals = false, po.max_picture = gt3r::u32(std::min(max_picture, 2048));
         return import_track(import_from, po, import_pack);
     }
@@ -918,7 +933,7 @@ int main(int argc, char** argv) {
         scene.shot_frame = shot_frame;
         if (!scene.car.empty() || !path.empty()) scene.car = scene.car.empty() ? path : scene.car;
         openac::app::DriveOptions d;
-        d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
+        d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.cell_levels = scene.cell_levels, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
         d.weather = scene.weather, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look;
         d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.rain = scene.rain, d.game = scene.game;
         d.traffic = scene.traffic, d.free_roam = scene.free_roam;

@@ -45,7 +45,9 @@ struct DistanceSimplified {
 // few tens of pixels (kn5_simplify.cpp). Its seams move too, as far as those allow; its open edges are held where they
 // are as far as the change allows; its triangles are kept of even sizes. Parts smaller than the change go, and a mesh
 // with nothing left is left empty.
-DistanceSimplified simplify_for_distance(Kn5& model, float distance, float angle);
+// `whole_parts`: no part goes however small, and the open edges stay where they are (a track's cells: foliage of
+// separate cards, and the seams where a cell meets the next, perhaps at another level).
+DistanceSimplified simplify_for_distance(Kn5& model, float distance, float angle, bool whole_parts = false);
 // Changes each time simplify_for_distance makes other meshes from the same model (levels kept from before are made again).
 constexpr int kDistanceSimplifyVersion = 2;
 

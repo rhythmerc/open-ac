@@ -73,6 +73,45 @@ a cell wide (256 m) that stay large on screen. Leaving out what is small on scre
 cutting is the far cells' detail: simpler forms of them, made with the pack (as for cars' levels), each chosen as its
 error stays under a pixel or so where it is.
 
+### Made levels
+
+Each cell's drawn pieces are also simplified when its pack is built (`PackOptions::level_distances`: for 400, 1000 and
+2,500 m), none moving by more than a headset's pixel as seen from there (0.05 degrees: a Quest 3 shows about 20 a degree),
+so by 0.35, 0.87 and 2.2 m (`TrackPack::Level::error`). A level is kept where it holds at most three quarters of the
+last kept one's triangles. The meshes drawn at any distance and drawn only (a backdrop, far hills) are kept whole, as
+before, but in cells by the square under each piece's middle, so that they have levels too. The rest kept whole (physical
+ones, skinned ones) stays one cell without levels: the ground under any car is in as it always was.
+
+- **Which is drawn**: the coarsest level whose error is under a pixel at the cell's nearest point
+  (`stream::level_for`: error <= distance x a pixel's angle). The pixel's angle is the view's vertical FOV over its
+  height: a window's, a headset's eye's (`--cell-levels on`, the default), or as if the view were n pixels high
+  (`--cell-levels <n>`; `off`: none). A cell goes coarser only once that level's error is under 0.8 of a pixel, so one
+  at the edge of two does not swap back and forth. The level drawn stays until the next is on the GPU; that frame the
+  one before is let go (never both drawn). A level has no ground of its own: a car's ground is the cell as it is.
+- **The simplifier**: as for the other cars' made levels (`ac::simplify_for_distance`), but each mesh's open edges stay
+  where they are and no part goes however small (`whole_parts`): a cell's edges meet the next cell's, perhaps at
+  another level, without a crack.
+- **Foliage is kept as it is** (alpha-tested materials, `ksTree`, `ksGrass`). Its cards, flat and back to back, read to
+  the simplifier as closed shapes of no volume, which go at no cost: Pacific Coast's bushes (4.0M of its 7.1M drawn
+  triangles) kept a fifth at 400 m and none at 1 km, the hills bare. Fewer cards far away, each larger (the same
+  cover), is what foliage wants: not done yet.
+
+✔ Pacific Coast (`--import-track`: 9.3 s; 609 levels, 0.80M triangles; the pack 1,534 MB against 1,490), the same 12
+views at a headset's pixel (`--cell-levels 1760`, FOV 96):
+
+| view | without levels | with levels |
+| --- | --- | --- |
+| most (3.0 km along) | 1.94M triangles | 1.18M |
+| 5.0 km | 1.62M | 1.02M |
+| 7.1 km | 1.76M | 1.24M |
+| typical (13.1 km) | 1.50M | 1.12M |
+| 11.1 km | 1.53M | 1.11M |
+| least (15.2 km) | 0.40M | 0.40M |
+
+At most 0.002% of a view's pixels differ by more than 16 levels. With the foliage simplified as the rest, the most
+was 0.84M, the hills losing their bushes (0.65% of a view's pixels). Magione streamed with its levels (14) on and off:
+the same picture (no pixel more than 8 levels apart). Draws are as many as before (each cell's pieces drawn on their own).
+
 ## The pack
 
 Built once per track from all of its models (every layout's), in the app's cache:
@@ -280,6 +319,8 @@ RGBA: on the move the free memory is the risk until step 4.
    PCs (their pictures' own DXT levels, or made) still to do: a PC's memory is not short yet.
 5. The Quest: the pack sent by the Headset screen; memory and frame time measured on SRP.
 6. The draw distance rule: ✔ measured (above); applied to the pieces.
+7. Made levels of cells (above): ✔ in the pack (version 5; 4 read too), chosen by a pixel's error; foliage's still to
+   do (fewer, larger cards far away), then draws merged per cell and material.
 
 Open: streamed pieces marked as ground (`MeshSurface::ground`, the mirrors' draw distance); a racing line made over a streamed
 ground (it is made at the start, over only the ground in then); a track's animations; SRP's white walls drawn

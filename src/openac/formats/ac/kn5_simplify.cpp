@@ -93,7 +93,7 @@ std::vector<bool> on_open_edges(const Prepared& p) {
 }
 
 // The mesh's triangles for a distance's level (simplify_for_distance): `p.result`.
-size_t simplify_for_level(Prepared& p, float angle) {
+size_t simplify_for_level(Prepared& p, float angle, bool whole_parts) {
     const float error = angle * p.distance / p.scale; // (in the mesh's own units)
     // The simplifier weighs a normal or a picture coordinate that changes by d across a triangle as the place moved by d
     // times the triangle's size (times its weight), the same in any frame. A normal weighed by a half and turned by a
@@ -107,7 +107,7 @@ size_t simplify_for_level(Prepared& p, float angle) {
     const std::vector<bool> open = on_open_edges(p);
     std::vector<unsigned char> keep(p.vertices.size(), 0);
     for (size_t v = 0; v < keep.size(); ++v)
-        if (open[v]) keep[v] = meshopt_SimplifyVertex_Priority;
+        if (open[v]) keep[v] = whole_parts ? meshopt_SimplifyVertex_Lock : meshopt_SimplifyVertex_Priority;
     // Its seams (where its normals or picture coordinates part) move as far as those weigh. Its triangles kept of even
     // sizes (a vertex weighs as moved by a tenth of how far it goes: none grows much past ten times the change allowed):
     // the light the car's own shape lets in (render/sky_visibility.h, at each vertex) spread over a long thin triangle
@@ -116,8 +116,8 @@ size_t simplify_for_level(Prepared& p, float angle) {
     const size_t n = meshopt_simplifyWithAttributes(p.result.data(), p.indices.data(), p.indices.size(), &p.vertices[0].pos[0], p.vertices.size(),
                                                     sizeof(Kn5::Vertex), p.attributes.data(), kAttributes * sizeof(float), weights, kAttributes,
                                                     keep.data(), 0, error,
-                                                    meshopt_SimplifyErrorAbsolute | meshopt_SimplifyPermissive | meshopt_SimplifyPrune |
-                                                        meshopt_SimplifyRegularizeLight,
+                                                    meshopt_SimplifyErrorAbsolute | meshopt_SimplifyPermissive |
+                                                        (whole_parts ? 0u : unsigned(meshopt_SimplifyPrune)) | meshopt_SimplifyRegularizeLight,
                                                     nullptr);
     p.result.resize(n);
     return n / 3;
@@ -201,7 +201,7 @@ EyeSimplified simplify_for_eye(Kn5& model, const std::vector<bool>& take, const 
     return out;
 }
 
-DistanceSimplified simplify_for_distance(Kn5& model, float distance, float angle) {
+DistanceSimplified simplify_for_distance(Kn5& model, float distance, float angle, bool whole_parts) {
     DistanceSimplified out;
     for (size_t i = 0; i < model.nodes.size(); ++i) {
         Kn5::Node& n = model.nodes[i];
@@ -211,7 +211,7 @@ DistanceSimplified simplify_for_distance(Kn5& model, float distance, float angle
         p.node = i;
         take_triangles(p, n, std::vector<unsigned>(n.indices.begin(), n.indices.end()), model.world(n.parent));
         p.distance = std::max(distance, 0.05f);
-        out.after += simplify_for_level(p, angle);
+        out.after += simplify_for_level(p, angle, whole_parts);
         put_back(model, p);
     }
     return out;

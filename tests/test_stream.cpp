@@ -228,30 +228,128 @@ TEST(track_pack_cuts_meshes_drawn_at_any_distance) {
     opt.cell = 10;
     const stream::PackBuilt b = stream::build_track_pack(root.string(), path, opt);
     CHECK(b.whole == 2 && b.meshes == 0 && b.triangles == 9000);
+    // Drawn only: kept whole (always loaded), in cells by the square under each piece's middle (the backdrop's quarters,
+    // x -3750 .. 3750, and the dense strip, x 2.5).
+    const auto pack = stream::TrackPack::open(path);
+    CHECK(pack != nullptr && pack->cells().size() == 5);
+    if (!pack) return;
+    int backdrop = 0, dense = 0;
+    std::set<gt3r::u32> backdrop_meshes; // the mesh each piece was cut from: one
+    gt3r::u32 triangles = 0;
+    for (size_t c = 0; c < pack->cells().size(); ++c) {
+        const auto& cell = pack->cells()[c];
+        CHECK(cell.whole && cell.pieces == 1);
+        triangles += cell.triangles;
+        const stream::TrackPack::CellModel cm = pack->read_cell(c, false);
+        for (size_t i = 1; i < cm.model.nodes.size(); ++i) {
+            const ac::Kn5::Node& n = cm.model.nodes[i];
+            float lo = 1e30f, hi = -1e30f;
+            for (const auto& v : n.vertices) lo = std::min(lo, v.pos[0]), hi = std::max(hi, v.pos[0]);
+            CHECK(n.lod_out == 0);
+            CHECK(cell.x == int(std::floor(0.5f * (lo + hi) / 10)));
+            if (n.name == "backdrop") backdrop_meshes.insert(cm.meshes[i]);
+            if (n.name == "backdrop") {
+                ++backdrop;
+                CHECK(n.indices.size() == 3000 && hi - lo <= 2505); // a quarter of it
+                CHECK(std::fabs(cm.middles[i][0]) < 1e-3f);          // drawn as the whole mesh is, from its middle
+            } else {
+                ++dense;
+                CHECK(n.indices.size() == 15000);
+            }
+        }
+    }
+    CHECK(triangles == 9000);
+    CHECK(backdrop == 4 && dense == 1 && backdrop_meshes.size() == 1);
+}
+
+namespace {
+
+// A flat square of ground `side` metres wide at (x, z), a vertex every metre (its inside free to simplify).
+ac::Kn5::Node patch(const std::string& name, float x, float z, int side, gt3r::u32 material, float lod_out) {
+    ac::Kn5::Node n;
+    n.kind = ac::Kn5::Node::Mesh, n.name = name, n.parent = 0, n.material = material, n.lod_out = lod_out;
+    for (int j = 0; j <= side; ++j)
+        for (int i = 0; i <= side; ++i) {
+            ac::Kn5::Vertex v{};
+            v.pos[0] = x + float(i), v.pos[2] = z + float(j), v.normal[1] = 1;
+            v.uv[0] = float(i) / float(side), v.uv[1] = float(j) / float(side);
+            n.vertices.push_back(v);
+        }
+    for (int j = 0; j < side; ++j)
+        for (int i = 0; i < side; ++i) {
+            const auto at = [&](int a, int b) { return gt3r::u16(b * (side + 1) + a); };
+            for (const gt3r::u16 k : {at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)}) n.indices.push_back(k);
+        }
+    return n;
+}
+
+} // namespace
+
+TEST(track_pack_makes_levels_of_cells) {
+    const std::filesystem::path root = gt3r::test::temp_dir("pack-levels") / "tracks" / "hills";
+    std::filesystem::create_directories(root);
+    ac::Kn5 m;
+    m.textures.push_back({"a.dds", dxt1(0x1234)});
+    m.materials = {material("ground", "a.dds"), material("bushes", "a.dds")};
+    m.materials[1].shader = "ksTree";
+    m.nodes.push_back(transform("root", -1, 0, 0, 0));
+    m.nodes.push_back(patch("ground", 0, 0, 60, 0, 5000));  // 7200 triangles, one cell
+    m.nodes.push_back(patch("bushes", 0, 70, 12, 1, 5000)); // 288, foliage: kept as it is
+    write(root / "hills.kn5", ac::write_kn5(m));
+    std::ofstream(root / "models.ini") << "[MODEL_0]\nFILE=hills.kn5\nPOSITION=0,0,0\n";
+    const std::string path = (root.parent_path() / "hills.pack").string();
+    stream::PackOptions opt;
+    const stream::PackBuilt b = stream::build_track_pack(root.string(), path, opt);
+    CHECK(b.levels >= 1);
     const auto pack = stream::TrackPack::open(path);
     CHECK(pack != nullptr && pack->cells().size() == 1);
     if (!pack || pack->cells().size() != 1) return;
     const auto& c = pack->cells()[0];
-    CHECK(c.whole && c.triangles == 9000 && c.pieces == 5);
-    const stream::TrackPack::CellModel cm = pack->read_cell(0, false);
-    int backdrop = 0, dense = 0;
-    std::set<gt3r::u32> backdrop_meshes; // the mesh each piece was cut from: one
+    CHECK(c.triangles == 7488 && !c.levels.empty());
+    float error = 0;
+    for (const auto& l : c.levels) {
+        CHECK(l.error > error && l.triangles < c.triangles);
+        error = l.error;
+    }
+    CHECK(std::fabs(c.levels[0].error - 400 * opt.level_angle) < 1e-4f);
+    // Its first level: the ground simplified, its edges where they were (the cell's seams); the bushes as they were.
+    const stream::TrackPack::CellModel cm = pack->read_cell(0, false, 1);
+    CHECK(cm.model.nodes.size() == 3 && cm.middles.size() == 3);
     for (size_t i = 1; i < cm.model.nodes.size(); ++i) {
         const ac::Kn5::Node& n = cm.model.nodes[i];
-        float lo = 1e30f, hi = -1e30f;
-        for (const auto& v : n.vertices) lo = std::min(lo, v.pos[0]), hi = std::max(hi, v.pos[0]);
-        CHECK(n.lod_out == 0);
-        if (n.name == "backdrop") backdrop_meshes.insert(cm.meshes[i]);
-        if (n.name == "backdrop") {
-            ++backdrop;
-            CHECK(n.indices.size() == 3000 && hi - lo <= 2505); // a quarter of it
-            CHECK(std::fabs(cm.middles[i][0]) < 1e-3f);          // drawn as the whole mesh is, from its middle
-        } else {
-            ++dense;
-            CHECK(n.indices.size() == 15000);
+        if (n.name == "bushes") {
+            CHECK(n.indices.size() == 288 * 3);
+            continue;
         }
+        CHECK(n.name == "ground" && n.indices.size() / 3 < 7200 / 4 && n.lod_out == 5000);
+        int corners = 0;
+        for (const auto& v : n.vertices) corners += (v.pos[0] == 0 || v.pos[0] == 60) && (v.pos[2] == 0 || v.pos[2] == 60);
+        CHECK(corners == 4);
+        std::set<int> edge; // the vertices along its edge z 0: all kept
+        for (const auto& v : n.vertices)
+            if (v.pos[2] == 0) edge.insert(int(v.pos[0]));
+        CHECK(edge.size() == 61);
     }
-    CHECK(backdrop == 4 && dense == 1 && backdrop_meshes.size() == 1);
+    bool threw = false;
+    try {
+        pack->read_cell(0, false, int(c.levels.size()) + 1);
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    CHECK(threw);
+    // Chosen by the error a pixel allows where the eyes are: none with no pixel's angle, the first from where 400 m
+    // of them reach one pixel, the cell as it is near.
+    const std::vector<stream::Placed> models = {{0, {}}};
+    stream::CellChoice choice;
+    auto level_at = [&](double x) {
+        const auto w = stream::wanted_cells(*pack, models, {x, 0, 30}, {}, choice);
+        return w.empty() ? -1 : w[0].level;
+    };
+    CHECK(level_at(-1000) == 0);
+    choice.pixel = opt.level_angle;
+    CHECK(level_at(-30) == 0);
+    CHECK(level_at(-420) == 1);
+    CHECK(stream::level_for(c, 1e9) == int(c.levels.size()));
 }
 
 // An uncompressed 32-bit DDS of w x h texels (memory order B, G, R, A), each `texel(x, y)` as 0xAARRGGBB.

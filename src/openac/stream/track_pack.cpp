@@ -2,6 +2,7 @@
 
 #include "openac/base/user_data.h"
 #include "openac/formats/ac/kn5_model.h"
+#include "openac/formats/ac/kn5_simplify.h"
 #include "openac/formats/ac/kn5_write.h"
 #include "openac/formats/ac/picture.h"
 #include "openac/render/surface.h"
@@ -23,6 +24,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <thread>
+#include <tuple>
 
 namespace openac::stream {
 
@@ -184,6 +186,47 @@ Bytes cell_bytes(Gathered& g) {
     return std::move(o.b);
 }
 
+// Whether a material's pieces are cards of foliage (alpha-tested, or a tree's): their cards, flat and often back to back,
+// read to the simplifier as closed shapes of no volume, which go at no cost; they are kept as they are in a level.
+bool foliage(const ac::Kn5::Material& mt) { return mt.alpha_tested || mt.blend == 2 || mt.shader == "ksTree" || mt.shader == "ksGrass"; }
+
+// A level of the cell (TrackPack::Level): its drawn pieces simplified for `distance` (foliage's kept), those left with
+// no triangles gone.
+Gathered level_of(const Gathered& g, const std::vector<ac::Kn5::Material>& materials, float distance, float angle) {
+    ac::Kn5 m;
+    m.nodes.emplace_back(); // (the root: as placed)
+    std::vector<size_t> from, kept;
+    for (size_t k = 0; k < g.pieces.size(); ++k) {
+        const ac::Kn5::Node& p = g.pieces[k];
+        if (!p.visible || !p.renderable || !p.active || p.indices.size() < 3) continue;
+        if (p.material < materials.size() && foliage(materials[p.material])) {
+            kept.push_back(k);
+            continue;
+        }
+        m.nodes.push_back(p);
+        m.nodes.back().parent = 0;
+        from.push_back(k);
+    }
+    ac::simplify_for_distance(m, distance, angle, true);
+    for (const size_t k : kept) {
+        m.nodes.push_back(g.pieces[k]);
+        from.push_back(k);
+    }
+    // In the cell's order of pieces again.
+    std::vector<size_t> order(from.size());
+    for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return from[a] < from[b]; });
+    Gathered out;
+    for (const size_t i : order) {
+        ac::Kn5::Node& n = m.nodes[i + 1];
+        if (n.indices.size() < 3) continue;
+        out.pieces.push_back(std::move(n));
+        out.middles.push_back(g.middles[from[i]]);
+        out.meshes.push_back(g.meshes[from[i]]);
+    }
+    return out;
+}
+
 struct Directory {
     float cell = 256;
     std::vector<TrackPack::Source> sources;
@@ -221,6 +264,8 @@ Bytes directory_bytes(const Directory& dir) {
         d.u32_(u32(c.pictures.size()));
         for (u32 q : c.pictures) d.u32_(q);
         d.f32(c.reach), d.u32_(c.pieces), d.u32_(c.physical), d.u32_(c.triangles), d.u64_(c.offset), d.u64_(c.size);
+        d.u32_(u32(c.levels.size()));
+        for (const TrackPack::Level& l : c.levels) d.f32(l.error), d.u32_(l.triangles), d.u64_(l.offset), d.u64_(l.size);
     }
     return std::move(d.b);
 }
@@ -352,6 +397,11 @@ void prepare_pictures(const std::string& from, const std::string& to, const Pack
         const Bytes b = pack->read(c.offset, c.size);
         c.offset = out.at();
         out.put(b.data(), b.size());
+        for (TrackPack::Level& l : c.levels) {
+            const Bytes lb = pack->read(l.offset, l.size);
+            l.offset = out.at();
+            out.put(lb.data(), lb.size());
+        }
     }
     built.bytes = out.finish(dir);
     built.form_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
@@ -491,7 +541,9 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
         // The meshes, cut.
         const std::vector<bool> taken = ac::active_nodes(m);
         std::vector<bool> marker(m.nodes.size(), false);
-        std::map<std::pair<int, int>, Gathered> gathered; // by square; the whole ones at (min, min)
+        // By square; the whole ones at (min, min); the drawn-only ones drawn at any distance by square too, at (min +
+        // 1 + x, z) in `always` (their cells kept whole, but each with levels of its own: a backdrop kilometres away).
+        std::map<std::pair<int, int>, Gathered> gathered, always;
         const std::pair<int, int> whole_key{std::numeric_limits<int>::min(), std::numeric_limits<int>::min()};
         for (size_t i = 0; i < m.nodes.size(); ++i) {
             const ac::Kn5::Node& n = m.nodes[i];
@@ -591,6 +643,8 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
             }
             whole ? ++built.whole : ++built.meshes;
             for (const auto& [key, tris] : by_square) {
+                // (a whole mesh's piece by the square under its middle, drawn-only and not skinned: always's)
+                const bool by_square_too = whole && !skinned && !physical;
                 const std::pair<int, int> sq = whole ? whole_key : key;
                 ac::Kn5::Node piece = base;
                 std::vector<int> remap(verts.size(), -1);
@@ -612,18 +666,22 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
                     r += 0.25f * (phi[size_t(a)] - plo[size_t(a)]) * (phi[size_t(a)] - plo[size_t(a)]);
                 }
                 piece.sphere[3] = std::sqrt(r);
-                Gathered& g = gathered[sq];
+                Gathered& g = by_square_too ? always[{int(std::floor(piece.sphere[0] / cell)), int(std::floor(piece.sphere[2] / cell))}] : gathered[sq];
                 g.pieces.push_back(std::move(piece));
                 g.middles.push_back(middle);
                 g.meshes.push_back(mesh_number);
             }
         }
         // The squares written, with their boxes and reaches.
-        for (auto& [sq, g] : gathered) {
+        std::vector<std::tuple<std::pair<int, int>, Gathered*, bool>> written; // (square, pieces, always's)
+        for (auto& [sq, g] : gathered) written.emplace_back(sq, &g, false);
+        for (auto& [sq, g] : always) written.emplace_back(sq, &g, true);
+        for (auto& [sq, gp, by_square] : written) {
+            Gathered& g = *gp;
             TrackPack::Cell c;
             c.source = source;
-            c.whole = sq == whole_key;
-            c.x = c.whole ? 0 : sq.first, c.z = c.whole ? 0 : sq.second;
+            c.whole = by_square || sq == whole_key;
+            c.x = c.whole && !by_square ? 0 : sq.first, c.z = c.whole && !by_square ? 0 : sq.second;
             c.lo = {1e30f, 1e30f, 1e30f}, c.hi = {-1e30f, -1e30f, -1e30f};
             c.seen_lo = {1e30f, 1e30f, 1e30f}, c.seen_hi = {-1e30f, -1e30f, -1e30f};
             std::set<u32> used;
@@ -644,9 +702,35 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
             c.pieces = u32(g.pieces.size());
             c.pictures.assign(used.begin(), used.end());
             built.pieces += c.pieces;
+            // Its levels, from its drawn pieces as they are each time (a simplification of a simplification moves
+            // things by both).
+            std::vector<Gathered> levels;
+            if ((!c.whole && c.reach > 0) || by_square) {
+                u64 last = 0;
+                for (const ac::Kn5::Node& p : g.pieces)
+                    if (p.visible && p.renderable && p.active) last += p.indices.size() / 3;
+                for (const float distance : opt.level_distances) {
+                    if (last < 64) break; // (too few to matter)
+                    Gathered l = level_of(g, materials, distance, opt.level_angle);
+                    u64 t = 0;
+                    for (const ac::Kn5::Node& p : l.pieces) t += p.indices.size() / 3;
+                    if (double(t) > opt.level_keep * double(last)) continue;
+                    TrackPack::Level lv;
+                    lv.error = distance * opt.level_angle, lv.triangles = u32(t);
+                    c.levels.push_back(lv);
+                    levels.push_back(std::move(l));
+                    last = t;
+                }
+            }
             const Bytes b = cell_bytes(g);
             c.offset = out.at(), c.size = b.size();
             put(b.data(), b.size());
+            for (size_t k = 0; k < levels.size(); ++k) {
+                const Bytes lb = cell_bytes(levels[k]);
+                c.levels[k].offset = out.at(), c.levels[k].size = lb.size();
+                put(lb.data(), lb.size());
+                ++built.levels, built.level_triangles += c.levels[k].triangles;
+            }
             cells.push_back(c);
         }
         done += bytes->size();
@@ -754,6 +838,12 @@ std::unique_ptr<TrackPack> TrackPack::open(const std::string& path, std::string*
             for (u32 k = d.u32_(), q = 0; q < k; ++q) c.pictures.push_back(d.u32_());
             c.reach = d.f32(), c.pieces = d.u32_(), c.physical = d.u32_(), c.triangles = d.u32_(), c.offset = d.u64_(), c.size = d.u64_();
             if (c.source >= p->sources_.size() || c.offset + c.size > size) return fail("a track pack's cell out of place");
+            for (u32 k = version >= 5 ? d.u32_() : 0, q = 0; q < k; ++q) {
+                Level l;
+                l.error = d.f32(), l.triangles = d.u32_(), l.offset = d.u64_(), l.size = d.u64_();
+                if (l.offset + l.size > size) return fail("a track pack's level out of place");
+                c.levels.push_back(l);
+            }
             p->cells_.push_back(c);
         }
     } catch (const std::exception& e) {
@@ -814,9 +904,10 @@ const TrackPack::Form* TrackPack::form(size_t picture, int alpha) const {
     return nullptr;
 }
 
-TrackPack::CellModel TrackPack::read_cell(size_t index, bool with_pictures) const {
+TrackPack::CellModel TrackPack::read_cell(size_t index, bool with_pictures, int level) const {
     const Cell& c = cells_.at(index);
-    const Bytes b = read(c.offset, c.size);
+    if (level < 0 || size_t(level) > c.levels.size()) throw std::out_of_range("track pack: no such level of a cell");
+    const Bytes b = level == 0 ? read(c.offset, c.size) : read(c.levels[size_t(level) - 1].offset, c.levels[size_t(level) - 1].size);
     In in(b);
     CellModel out;
     const u32 n = in.u32_();

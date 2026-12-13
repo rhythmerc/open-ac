@@ -186,7 +186,7 @@ void use_settings(SceneOptions& o, const launcher::PlayerSettings& s) {
 int run_scene(const SceneOptions& options) {
     SceneOptions opt = options; // (the pause screen's settings change some of it)
     DriveOptions dopt;
-    dopt.track = opt.track, dopt.layout = opt.layout, dopt.pack = opt.pack, dopt.stream = opt.stream, dopt.models = opt.models, dopt.car = opt.car, dopt.skin = opt.skin, dopt.place = opt.place, dopt.glide = opt.glide;
+    dopt.track = opt.track, dopt.layout = opt.layout, dopt.pack = opt.pack, dopt.stream = opt.stream, dopt.cell_levels = opt.cell_levels, dopt.models = opt.models, dopt.car = opt.car, dopt.skin = opt.skin, dopt.place = opt.place, dopt.glide = opt.glide;
     dopt.follow = opt.follow, dopt.game = opt.game;
     dopt.weather = opt.weather;
     dopt.hours = opt.hours, dopt.time_speed = opt.time_speed;
@@ -198,6 +198,7 @@ int run_scene(const SceneOptions& options) {
     tell_launcher("reading");
     std::unique_ptr<Drive> drive = Drive::load(dopt);
     if (!drive) return 1;
+    drive->set_view_height(opt.height); // (the window's, until a frame is drawn)
     tell_launcher("starting");
     sim::CarSim* physics = drive->physics();
 
@@ -695,6 +696,7 @@ int run_scene(const SceneOptions& options) {
                 carrier = gr::inverse(gr::look_at(eye, look, {0, 1, 0}));
                 drive->update_sound({eye, gr::normalize(gr::cross(look - eye, {0, 1, 0}))}, false);
             }
+            drive->set_view_height(out_h);
             drive->look_from(views.eye[0], views.lod_scale);
             if (gr::Vec3 lo, hi; drive->take_world_change(lo, hi)) fr.world_changed(lo, hi);
             SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);

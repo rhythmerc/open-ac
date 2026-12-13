@@ -68,6 +68,9 @@ struct DriveOptions {
     std::string pack;
     // With a pack: its cells loaded as the eyes and the cars come near them (TrackStream), not held whole.
     bool stream = false;
+    // Streamed: its cells' made levels drawn where their error is under a pixel (docs/STREAMING.md "Made levels"): -1 the
+    // view's own pixels (set_view_height), 0 none, n as if the view were n pixels high.
+    int cell_levels = -1;
     bool models = false; // its models even when it has a pack (--models)
     std::string car;    // a car's folder (content/cars/<name>); empty: none
     std::string skin;   // its skin (skins/<name>); empty: the first by name
@@ -180,6 +183,8 @@ public:
     // A streamed track's cells wanted from these eyes all read and drawn before going on (a sweep's views, to count
     // what is drawn from each).
     void settle_at(const gt3r::render::Vec3& eyes, float lod_scale);
+    // How many pixels high the view is (its vertical FOV over them: a pixel's angle, for a streamed track's levels).
+    void set_view_height(int pixels) { view_height_ = pixels; }
     // Where the track's drawn meshes changed since the last take (a box in the world): the renderer's track shadows there
     // are drawn again (render::ForwardRenderer::world_changed).
     bool take_world_change(gt3r::render::Vec3& lo, gt3r::render::Vec3& hi);
@@ -304,6 +309,8 @@ private:
     // The track's CSP config, read whether or not look_ uses it (before the stream, whose loads mark meshes by it).
     std::unique_ptr<light::CspTrack> csp_;
     std::unique_ptr<TrackStream> stream_; // a streamed track's (before the physics that stands on its ground)
+    int cell_levels_ = -1, view_height_ = 0; // (DriveOptions::cell_levels, set_view_height)
+    float stream_pixel(float lod_scale) const; // a pixel's angle for the stream (0: no levels)
     const sim::Ground* road() const { return stream_ ? static_cast<const sim::Ground*>(&stream_->ground()) : ground_.get(); }
     gt3r::render::GpuContext* gpu_ = nullptr; // from upload() to release_gpu()
     bool world_changed_ = false;

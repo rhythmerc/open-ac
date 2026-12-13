@@ -23,6 +23,13 @@ sim::V3 v(const std::array<float, 3>& a, const sim::V3& o) { return {a[0] + o.x,
 
 } // namespace
 
+int level_for(const TrackPack::Cell& cell, double allowed) {
+    int level = 0;
+    for (size_t k = 0; k < cell.levels.size(); ++k)
+        if (cell.levels[k].error <= allowed) level = int(k) + 1;
+    return level;
+}
+
 std::vector<Wanted> wanted_cells(const TrackPack& pack, const std::vector<Placed>& models, const sim::V3& eyes,
                                  const std::vector<sim::V3>& cars, const CellChoice& choice) {
     std::vector<Wanted> out;
@@ -32,7 +39,9 @@ std::vector<Wanted> wanted_cells(const TrackPack& pack, const std::vector<Placed
             if (c.source != m.source) continue;
             const sim::V3 lo = v(c.lo, m.offset), hi = v(c.hi, m.offset);
             if (c.whole) {
-                out.push_back({i, c.physical > 0, 0});
+                // (drawn at any distance: its levels, where it has them, by its distance)
+                const double d = c.levels.empty() ? 0.0 : to_box(eyes, lo, hi);
+                out.push_back({i, c.physical > 0, float(d), choice.pixel > 0 && c.physical == 0 ? level_for(c, d * choice.pixel) : 0});
                 continue;
             }
             if (c.physical > 0) {
@@ -51,7 +60,7 @@ std::vector<Wanted> wanted_cells(const TrackPack& pack, const std::vector<Placed
             const double grown = std::max(0.0, reach - c.reach);
             const bool seen = choice.mesh_middles ? c.seen_lo[0] <= c.seen_hi[0] && to_box(eyes, v(c.seen_lo, m.offset), v(c.seen_hi, m.offset)) <= choice.margin + grown
                                                   : c.reach > 0 && d <= reach + choice.margin;
-            if (seen) out.push_back({i, false, float(d)});
+            if (seen) out.push_back({i, false, float(d), choice.pixel > 0 ? level_for(c, d * choice.pixel) : 0});
         }
     std::stable_sort(out.begin(), out.end(), [](const Wanted& a, const Wanted& b) {
         return a.ground != b.ground ? a.ground : a.distance < b.distance;

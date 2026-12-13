@@ -387,6 +387,7 @@ struct DriveScene : HeadsetScene {
             at = (l.transform_point({0, 0, 0}) + r.transform_point({0, 0, 0})) * 0.5f;
             right = l.transform_point({1, 0, 0}) - l.transform_point({0, 0, 0});
         }
+        if (session.eyes_valid()) drive->set_view_height(session.eye(0).height);
         drive->look_from(at, session.eyes_valid() ? eyes_lod_scale(session.eye(0)) : 1.0f);
         if (!opt.sound) return;
         if (!sound_started) sound_started = true, drive->start_sound();

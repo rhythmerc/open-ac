@@ -24,13 +24,20 @@ struct CellChoice {
     bool mesh_middles = false;
     // The eyes' vertical FOV over 80 (render::Views::lod_scale): draw distances reach farther by its inverse.
     float lod_scale = 1;
+    // The angle a pixel of the eyes' spans (radians): a cell's made levels (TrackPack::Level) drawn where their error is
+    // under one at the cell's nearest point. 0: none (the cells as they are).
+    float pixel = 0;
 };
 
 struct Wanted {
     size_t cell = 0;
     bool ground = false;  // for a car's ground (needed before any drawn one)
     float distance = 0;   // from the eyes to its box (0 within), or from the nearest car for the ground's
+    int level = 0;        // 0: the cell as it is; n: its levels[n - 1] (the coarsest under a pixel there)
 };
+
+// The coarsest of the cell's levels whose error is at most `allowed` metres (0: the cell as it is).
+int level_for(const TrackPack::Cell& cell, double allowed);
 
 // The layout's models' cells to have loaded: each kept whole; each whose seen-from box (TrackPack::Cell::seen_lo, hi)
 // the eyes are within `margin` of; each with physical pieces within `ground_reach` of a car. The ground's first, then

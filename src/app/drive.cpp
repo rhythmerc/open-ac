@@ -1037,6 +1037,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
                 if (p.source == gt3r::u32(source)) places->places.push_back(p.place);
         }
         TrackStream::Options so;
+        d->cell_levels_ = opt.cell_levels;
         so.max_picture = opt.max_picture;
         so.threads = std::clamp(int(std::thread::hardware_concurrency()) / 2, 2, 4);
         so.csp = d->csp_.get();
@@ -1785,9 +1786,16 @@ bool Drive::upload(gr::GpuContext& gpu) {
     return ok;
 }
 
+float Drive::stream_pixel(float lod_scale) const {
+    const int high = cell_levels_ > 0 ? cell_levels_ : view_height_;
+    if (cell_levels_ == 0 || high <= 0) return 0;
+    return lod_scale * 80.0f * 3.14159265f / 180.0f / float(high); // (lod_scale: the vertical FOV over 80 degrees)
+}
+
 void Drive::settle_at(const gr::Vec3& eyes, float lod_scale) {
     if (!stream_ || !gpu_) return;
     stream_->set_lod_scale(lod_scale);
+    stream_->set_pixel(stream_pixel(lod_scale));
     const float near = stream_->near();
     stream_->set_near(1e9f);
     stream_->settle(*gpu_, items_, {eyes.x, eyes.y, eyes.z}, {{eyes.x, eyes.y, eyes.z}});
@@ -1802,6 +1810,7 @@ void Drive::wait_for_ground() {
 void Drive::look_from(const gr::Vec3& eyes, float lod_scale) {
     if (stream_) {
         stream_->set_lod_scale(lod_scale);
+        stream_->set_pixel(stream_pixel(lod_scale));
         std::vector<sim::V3> cars;
         if (sim_) cars.push_back(sim_->state().position);
         if (field_)
