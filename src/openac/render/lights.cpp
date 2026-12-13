@@ -121,6 +121,19 @@ float most_in(const Light& l, float x0, float z0, float x1, float z1) {
     return most;
 }
 
+// The farthest a spot's cone (`outer`: the cosine of its edge) of length `range` reaches from its apex along the unit axis
+// `e`, and back along it (each 0 or more): along `e` as far as the cone's nearest direction to it goes, the range times
+// the cosine of the angle between them (the whole range when `e` is within the cone).
+std::pair<float, float> cone_reach(const gr::Vec3& direction, float outer, float range, const gr::Vec3& e) {
+    const float edge = std::acos(std::clamp(outer, -1.0f, 1.0f));
+    const auto along = [&](float c) {
+        const float apart = std::acos(std::clamp(c, -1.0f, 1.0f)) - edge;
+        return apart <= 0 ? range : apart >= 1.5707964f ? 0.0f : range * std::cos(apart);
+    };
+    const float c = gr::dot(direction, e);
+    return {along(c), along(-c)};
+}
+
 // The light `l` gives the tile on average, on its ground (its floor; none known: 8 m under it): 4 x 4 points over it.
 float mean_in(const Light& l, float x0, float z0, float x1, float z1) {
     const auto [outer, inner] = cone(l);
@@ -168,8 +181,16 @@ LightGrid LightTiles::build(const std::vector<Light>& lights, const gr::Vec3& ey
         Reach& r = reach_[key_of(in_world)];
         if (r.used == 0) {
             const gr::Vec3 a = l.position, b = l.position + l.line;
-            const int x0 = int(std::floor((std::min(a.x, b.x) - l.range) / T)), x1 = int(std::floor((std::max(a.x, b.x) + l.range) / T));
-            const int z0 = int(std::floor((std::min(a.z, b.z) - l.range) / T)), z1 = int(std::floor((std::max(a.z, b.z) + l.range) / T));
+            float lo_x = std::min(a.x, b.x) - l.range, hi_x = std::max(a.x, b.x) + l.range;
+            float lo_z = std::min(a.z, b.z) - l.range, hi_z = std::max(a.z, b.z) + l.range;
+            // A spot: the box its cone reaches.
+            if (const float outer = cone(l).first; outer < 1.5f && gr::dot(l.line, l.line) <= 0 && !whole_reach) {
+                const auto [px, nx] = cone_reach(l.direction, outer, l.range, {1, 0, 0});
+                const auto [pz, nz] = cone_reach(l.direction, outer, l.range, {0, 0, 1});
+                lo_x = a.x - nx, hi_x = a.x + px, lo_z = a.z - nz, hi_z = a.z + pz;
+            }
+            const int x0 = int(std::floor(lo_x / T)), x1 = int(std::floor(hi_x / T));
+            const int z0 = int(std::floor(lo_z / T)), z1 = int(std::floor(hi_z / T));
             for (int z = z0; z <= z1; ++z)
                 for (int x = x0; x <= x1; ++x)
                     if (const float m = most_in(l, float(x) * T, float(z) * T, float(x + 1) * T, float(z + 1) * T); m > 1e-3f)

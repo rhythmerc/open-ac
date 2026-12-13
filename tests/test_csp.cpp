@@ -297,6 +297,27 @@ TEST(render_light_tiles) {
     CHECK(brightest > 8.85f); // the 10th, brightest, among them
 }
 
+TEST(render_light_tiles_spot_reach_boxed) {
+    namespace gr = gt3r::render;
+    // Spots of many directions, cones and places, headlamps' among them: the tiles tried within their cones' boxes list
+    // the same lights in the same tiles as every tile within their ranges tried.
+    std::vector<render::Light> spots;
+    for (int i = 0; i < 40; ++i) {
+        render::Light l;
+        const float yaw = 0.37f * float(i), pitch = -0.05f - 0.6f * float(i % 7) / 7;
+        l.position = {float(i * 13 % 97) - 48.5f, 0.7f + float(i % 3), float(i * 29 % 89) - 44.25f};
+        l.direction = gr::normalize(gr::Vec3{std::cos(yaw) * std::cos(pitch), std::sin(pitch), std::sin(yaw) * std::cos(pitch)});
+        l.spot = 10.0f + 17.0f * float(i % 10), l.range = 20.0f + 7.0f * float(i % 9), l.color = {1, 1, 1};
+        if (i % 4 == 0) l.cutoff = 0.02f, l.cutoff_soft = 0.03f, l.floor = l.position.y - 6;
+        spots.push_back(l);
+    }
+    const gr::Vec3 eyes{3, 1, -7};
+    render::LightTiles boxed, whole;
+    whole.whole_reach = true;
+    const render::LightGrid b = boxed.build(spots, eyes), w = whole.build(spots, eyes);
+    CHECK(b.count == w.count && b.tiles == w.tiles && b.data == w.data);
+}
+
 TEST(render_light_tiles_kept) {
     // A tile full of lamps brighter than a kept light still lists the kept one.
     std::vector<render::Light> lights;

@@ -62,6 +62,9 @@ constexpr float kLeastLight = 0.02f;
 class LightTiles {
 public:
     LightGrid build(const std::vector<Light>& lights, const gr::Vec3& eyes, int per_tile = LightGrid::kPerTile);
+    // A spot's tiles are tried within the box its cone reaches (a car's headlamps, worked out again each frame as they
+    // move: a sixth of the tiles within their range); `whole_reach` tries every tile within the range (for tests).
+    bool whole_reach = false;
 
 private:
     struct Reach {
