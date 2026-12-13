@@ -45,9 +45,11 @@ uint mix_bits(uint x) {
     x ^= x >> 16;
     return x;
 }
+// Four numbers 0..1 from one hash, a byte each (integer multiplies are slow on a mobile GPU: one hash, not four; a byte
+// is as fine as a drop's place, size and time need), each nudged by half a step.
 vec4 hash4(uint i) {
-    const uint a = mix_bits(i * 4u + 0x9e3779b9u), b = mix_bits(a ^ 0x85ebca6bu), c = mix_bits(b ^ 0xc2b2ae35u), d = mix_bits(c ^ 0x27d4eb2fu);
-    return vec4(uvec4(a, b, c, d) >> 8) * (1.0 / 16777216.0);
+    const uint a = mix_bits(i + 0x9e3779b9u);
+    return (vec4(uvec4(a, a >> 8, a >> 16, a >> 24) & 255u) + 0.5) * (1.0 / 256.0);
 }
 
 // How long ago the wiped cell under `at` was last wiped, in the drops' clock (0 .. 1: 1 a drop or more ago).

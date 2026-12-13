@@ -251,8 +251,12 @@ inside, a rear wiper, a button for the wipers (the panel's Wipers and `--wipers`
 when parked (beyond the other glass's slow crawl).
 
 Cost on the desktop's simulated headset (as below), from the Abarth 500's seat at Magione at rain 0.5: the eyes' pass
-2.36 ms without, 2.38 to 2.40 with (+0.02 to 0.04 ms; the windscreen a quarter of the view). On the Quest about +0.3 to
-0.8 ms (an estimate: a cube read and a few hashes on each of the windscreen's pixels, both eyes), to be measured. The
+2.36 ms without, 2.38 to 2.40 with (+0.02 to 0.04 ms; the windscreen a quarter of the view). ✔ On the Quest (2026-12-13,
+the AE86's seat at the back of a 10-car grid at Highlands, night, rain 0.4, eyes fixed at 1.0, the GPU's own timers): the
+eyes' pass 16.9 ms without, 19.2 to 19.4 with (+2.3 to 2.4 ms); drawn with a shader that writes nothing at once, 17.05:
+its arithmetic, not its draws. Each of its drop's numbers had a hash of its own (four a slot looked at, eight integer
+multiplies each, slow on a mobile GPU); one hash, a byte each, 18.8 to 18.9 (−0.4 ms, the look the same). Its other glass
+there within the noise. The
 other glass (2026-12-13, the Abarth at Magione at rain 0.5, the head ahead, two runs each way of 600 frames): the eyes'
 pass 2.23 to 2.38 ms without, 2.28 to 2.41 with in the steadier run (within the noise; the other run 2.40 to 2.66, the
 GPU shared). Its pixels are the side windows at the view's edges, the same shader's work each; on the Quest perhaps
