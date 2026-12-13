@@ -70,14 +70,15 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 glare;       // the specular's weight by the view, added to material.z: x + w (1 - n.v)^y, at most z (z 0: none)
     vec4 emissive;    // x: the emission times u_detail_a at the UVs: 1 its colour, 2 its red (0: not); y: 1 when the
                       // emission is not times the picture; z: 1 when the emission is of a brightness past the display's
-                      // (a CSP config's): its brightest channel held to 1, the others in proportion, so it keeps its hue
+                      // (a CSP config's): its brightest channel held to 1, the others in proportion, so it keeps its hue;
+                      // w: 1 on a car (moving or travelling), which takes no light from the lights on the ground
     vec4 lights;      // the lights' grid (render/lights.h): xy its corner's x and z, z a tile's side, w tiles a side (0: no lights)
 };
 
 // The lights besides the sun (render/lights.h LightGrid): five vec4s a light, and the grid's tiles, each a word
 // (count << 24 | where its list starts after the tiles), then the lists.
-layout(std430, set = 2, binding = 12) readonly buffer LightData { uvec4 light_data[]; }; // render::LightGrid::data
-layout(std430, set = 2, binding = 13) readonly buffer LightTiles { uint light_tiles[]; };
+layout(std430, set = 2, binding = 15) readonly buffer LightData { uvec4 light_data[]; }; // render::LightGrid::data
+layout(std430, set = 2, binding = 16) readonly buffer LightTiles { uint light_tiles[]; };
 // The lights at low resolution (light_low.frag; ShadowUniforms low_take.x 1), a layer an eye: their colour and specular
 // weight; their directions and the rest (each times their brightness); and the depth they were added up at (decoded).
 // With LOW_TOP, the light that gives the texel the most is left out of the first two, and the depth's y is that
@@ -85,6 +86,13 @@ layout(std430, set = 2, binding = 13) readonly buffer LightTiles { uint light_ti
 layout(set = 2, binding = 9) uniform mediump sampler2DArray u_low_lit;
 layout(set = 2, binding = 10) uniform mediump sampler2DArray u_low_towards;
 layout(set = 2, binding = 11) uniform highp sampler2DArray u_low_depth;
+// The lights on the ground (render/forward.h set_ground_lights): maps over the world's x and z about the eyes, a layer a
+// level, each level twice the last's side: the lights as the low resolution's (their colour and specular weight; their
+// one direction and the rest), added up on the ground's top surface, and that surface's height (from the level's
+// ShadowUniforms ground_level w).
+layout(set = 2, binding = 12) uniform mediump sampler2DArray u_ground_lit;
+layout(set = 2, binding = 13) uniform mediump sampler2DArray u_ground_towards;
+layout(set = 2, binding = 14) uniform highp sampler2DArray u_ground_height;
 
 layout(set = 3, binding = 1) uniform ShadowUniforms {
     mat4 shadow_vp[5]; // world -> each layer's map (x, y -1..1, depth 0..1 from the sun's side)
@@ -99,6 +107,12 @@ layout(set = 3, binding = 1) uniform ShadowUniforms {
     vec4 low_take;     // x: 1 when the lights are taken from them (else each pixel adds up its tile's); y: the eyes' pixels
                        // a texel of theirs spans, times 1.5 (x 0: the most of its tile's lights a pixel takes, 0 all: a
                        // mirror's); w: 1 when the light is the moon's (its shadows read once)
+    vec4 ground;       // the lights on the ground: x their levels (0: none); y one over level 0's half side; zw the
+                       // levels' middle (world x and z)
+    vec4 ground_level[6]; // each level's: xy its corner (world x and z), z one over its side, w the height its map's is from
+    vec4 ground_more;  // x: metres a pixel may be off the ground's height beyond a level's slack and still take them;
+                       // y: the metres from a map's height of 0 to 1 (its w the base); z: 1, or -1 where the maps' rows
+                       // run against the world's z (+-2: and its columns against x); w: 1 to tint the pixels that take them
 };
 
 #ifdef DRAW_LIGHTS
@@ -197,6 +211,8 @@ highp vec4 quad_sum(highp vec4 v) {
 // surface: the depth's change across a texel of theirs, and 2%. Worked out before anything is discarded (the
 // derivatives), for add_lights.
 float low_slack = 0.0;
+bool ground_shown = false; // (ShadowUniforms ground_more.w: the pixels that took the lights on the ground, tinted by level)
+float ground_tint = 0.0;
 
 // The lights of the pixel's tile at `p` facing `n`, seen along `v`: their diffuse light (render/lights.h light_at) and
 // their highlights (Blinn-Phong at the material's `exponent`, times each light's weight).
@@ -273,12 +289,39 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
     bool own = true, quad_own = true;
     if (low_take.x > 0.5) {
         const vec3 at = vec3(gl_FragCoord.xy * low.xy, float(v_view));
-        // (The filtered reads made with the depths' rather than after them: few pixels need others.)
-        const vec4 depths = textureGather(u_low_depth, at, 0); // ((0, 1), (1, 1), (1, 0), (0, 0))
-        mediump vec4 lit = texture(u_low_lit, at), towards = texture(u_low_towards, at);
+        mediump vec4 lit, towards;
+        vec4 depths;
+        bool on_ground = false;
+#ifdef LIGHTS_LOW
+        // On the ground (its map's height within a slack of the pixel's), the lights on the ground at its own place:
+        // their texels fixed in the world, as fine at a grazing angle as square on.
+        if (ground.x > 0.5 && emissive.w < 0.5) {
+            const vec2 rel = p.xz - ground.zw;
+            const float level = max(ceil(log2(max(max(abs(rel.x), abs(rel.y)) * ground.y, 1e-6))), 0.0);
+            if (level < ground.x) {
+                const vec4 lv = ground_level[int(level)];
+                vec3 st = vec3((p.xz - lv.xy) * lv.z, level);
+                if (ground_more.z < 0.0) st.y = 1.0 - st.y;
+                if (abs(ground_more.z) > 1.5) st.x = 1.0 - st.x;
+                // All four of its texels' heights near the pixel's (not a wall's foot, between its top and the ground).
+                const vec4 h = lv.w + textureGather(u_ground_height, st, 0) * ground_more.y;
+                const vec4 off = abs(p.y - h);
+                if (max(max(off.x, off.y), max(off.z, off.w)) <= 0.25 + 0.002 / lv.z + ground_more.x) {
+                    on_ground = true, ground_shown = ground_more.w > 0.5, ground_tint = level;
+                    lit = textureLod(u_ground_lit, st, 0.0), towards = textureLod(u_ground_towards, st, 0.0);
+                }
+            }
+        }
+#endif
+        if (on_ground) depths = vec4(gl_FragCoord.z);
+        else {
+            // (The filtered reads made with the depths' rather than after them: few pixels need others.)
+            depths = textureGather(u_low_depth, at, 0); // ((0, 1), (1, 1), (1, 0), (0, 0))
+            lit = texture(u_low_lit, at), towards = texture(u_low_towards, at);
+        }
         const vec4 apart = abs(depths - gl_FragCoord.z);
         const float least = min(min(apart.x, apart.y), min(apart.z, apart.w));
-        const bool filtered = target.y > 0.5 || all(lessThanEqual(apart, vec4(low_slack)));
+        const bool filtered = on_ground || target.y > 0.5 || all(lessThanEqual(apart, vec4(low_slack)));
         own = !filtered && least > 0.25 * gl_FragCoord.z;
 #ifdef LIGHTS_LOW
         bool unlit = false;
@@ -558,6 +601,7 @@ void main() {
             lit = mix(lit, fog.rgb, share);
         }
     }
+    if (ground_shown) lit = mix(lit, ground_tint < 0.5 ? vec3(0.0, 0.5, 0.0) : ground_tint < 1.5 ? vec3(0.0, 0.0, 0.6) : ground_tint < 2.5 ? vec3(0.6, 0.0, 0.0) : vec3(0.5, 0.5, 0.0), 0.5);
     if (target.x != 1.0) lit = pow(max(lit, vec3(0.0)), vec3(target.x));
 #ifdef CUTOUT
     o_color = vec4(lit, target.y > 0.5 ? c.a : maps.w > 1.5 ? gl_FragCoord.z : maps.w < 0.0 ? maps.w : cover);

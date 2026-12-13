@@ -33,8 +33,16 @@ layout(set = 3, binding = 0) uniform LightLowUniforms {
     vec4 jitter;       // xy: where in the texel, in texels from its middle (0: the middle); z: the share of the light
                        // the brightest must give to be left out for the eyes (0: none left out)
     mat4 to_last[2];         // the world about each eye -> the last frame's clip space of that view
-    vec4 history;            // x: 1 if u_last_key is there
+    vec4 history;            // x: 1 if u_last_key is there; y: GROUND's layer of u_motion
 };
+
+// GROUND: the lights on the ground (render/forward.h set_ground_lights), one level a draw: the motion drawn straight down
+// over it, a layer a level, history's y the layer.
+#ifdef GROUND
+#define SOURCE_LAYER int(history.y)
+#else
+#define SOURCE_LAYER v_layer
+#endif
 
 layout(location = 0) out vec4 o_lit;
 layout(location = 1) out vec4 o_towards;
@@ -74,7 +82,7 @@ uint mark_of(uvec3 at) { return max((at.x * 73856093u) ^ (at.y * 19349663u) ^ (a
 
 // The depth drawn at a texel (0: nothing).
 float depth_at(ivec2 at) {
-    const float z = abs(texelFetch(u_motion, ivec3(at, v_layer), 0).w);
+    const float z = abs(texelFetch(u_motion, ivec3(at, SOURCE_LAYER), 0).w);
     return z > 1.0 ? z * (1.0 / 1024.0) : z;
 }
 
@@ -104,7 +112,7 @@ void main() {
     // (an outline) the side that changes least if that is little, else none (the middle's depth).
     // Not on a moving item (its motion's depth negative), which light_low_steady.frag does not blend over frames: there
     // the point would only change each frame.
-    const bool jittered = drawn && texelFetch(u_motion, ivec3(here, v_layer), 0).w > 0.0 && (jitter.x != 0.0 || jitter.y != 0.0);
+    const bool jittered = drawn && texelFetch(u_motion, ivec3(here, SOURCE_LAYER), 0).w > 0.0 && (jitter.x != 0.0 || jitter.y != 0.0);
     vec2 slope = vec2(0.0);
     if (jittered)
         for (int axis = 0; axis < 2; ++axis) {
@@ -138,7 +146,7 @@ void main() {
     // it gives at least half as much as the brightest, so that where two give about as much the one left out does not
     // change from frame to frame (the eyes adding up one exactly, the other from these texels, a little apart).
     uint was_mark = 0u;
-    if (jitter.z > 0.0 && history.x > 0.5 && texelFetch(u_motion, ivec3(here, v_layer), 0).w >= 0.0) {
+    if (jitter.z > 0.0 && history.x > 0.5 && texelFetch(u_motion, ivec3(here, SOURCE_LAYER), 0).w >= 0.0) {
         const vec4 m = from_clip[v_layer] * vec4(v_ndc, z, 1.0);
         const vec4 c = to_last[v_layer] * vec4(m.xyz / m.w, 1.0);
         if (c.w > 0.0) {
@@ -203,7 +211,7 @@ void main() {
     if (was_light != 0u && was_light != top_light && was_bright >= 0.5 * top)
         top = was_bright, top_light = was_light, top_lit = was_lit, top_towards = was_towards, top_at = uvec3(0u), top_mark = was_mark;
     // The brightest left out where it gives at least that share of the light; not past what 16 bits hold.
-    if (top_light > 0xffffu || top < jitter.z * total || jitter.z <= 0.0 || texelFetch(u_motion, ivec3(here, v_layer), 0).w < 0.0) top_light = 0u;
+    if (top_light > 0xffffu || top < jitter.z * total || jitter.z <= 0.0 || texelFetch(u_motion, ivec3(here, SOURCE_LAYER), 0).w < 0.0) top_light = 0u;
     ENCODE(lit, towards, o_all_lit, o_all_towards)
     o_lit = o_all_lit, o_towards = o_all_towards;
     if (top_light > 0u) {

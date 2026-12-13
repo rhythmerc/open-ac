@@ -811,6 +811,9 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                              render::MirrorOptions{opt.mirror_size});
             renderer->set_lights_low_share(opt.lights_low_share);
             renderer->set_lights_low_fine(opt.lights_low_fine[0], opt.lights_low_fine[1]);
+            renderer->set_ground_lights(opt.ground_levels, opt.ground_size, opt.ground_half, opt.ground_test);
+            renderer->set_ground_rows(opt.ground_rows);
+            renderer->set_ground_show(opt.ground_show);
             renderer->set_lights_low_top(opt.lights_low_top);
         };
         make_renderer();
@@ -1161,6 +1164,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 }
                 if (gr::Mat4 car; lights_low && opt.lights_low_car && scene.car_placement(car)) fr.set_lights_low_car(car);
                 if (!(lights_low && fr.draw_lights_low(cmd, both, part.w, part.h))) fr.lights_low_off();
+                else fr.prepare_ground(cmd, both, scene.items(), depth_format);
                 next_part(5);
                 for (int pass_eye = 0; pass_eye < (views == 2 ? 1 : 2); ++pass_eye) {
                     SDL_GPUColorTargetInfo ct{};

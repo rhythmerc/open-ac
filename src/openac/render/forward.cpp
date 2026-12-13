@@ -19,6 +19,7 @@
 #include "openac/render/shaders/generated/light_low_frag.h"
 #include "openac/render/shaders/generated/light_low_steady_frag.h"
 #include "openac/render/shaders/generated/light_low_fine_frag.h"
+#include "openac/render/shaders/generated/light_low_frag_ground.h"
 #include "openac/render/shaders/generated/light_low_frag_top.h"
 #include "openac/render/shaders/generated/light_low_steady_top_frag.h"
 #include "openac/render/shaders/generated/light_low_vert.h"
@@ -128,6 +129,9 @@ struct ShadowUniforms {
     float low[4];      // the lights at low resolution: one over the size the eyes are drawn at; their size
     float low_take[4]; // x: 1 when taken from them; y: the eyes' pixels a texel of theirs spans, times 1.5 (x 0: the most
                        // of a tile's lights a pixel takes, 0 all); w: 1 moon's shadows
+    float ground[4];   // the lights on the ground: x levels (0: none); y one over level 0's half side; zw the middle
+    float ground_level[6][4]; // each level's corner (x, z), one over its side, its heights' base
+    float ground_more[4];     // x: metres more a pixel may be off the ground's height
 };
 
 struct LightLowUniforms {
@@ -230,23 +234,23 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     SDL_GPUShader* vs1 = ctx.create_shader(spirv(shaders::forward_vert_spv, sizeof(shaders::forward_vert_spv)), true, 0, 1);
     SDL_GPUShader* vs = mv ? ctx.create_shader(spirv(shaders::forward_vert_multiview_spv, sizeof(shaders::forward_vert_multiview_spv)), true, 0, 1)
                            : vs1;
-    SDL_GPUShader* fs = ctx.create_shader(spirv(shaders::forward_frag_spv, sizeof(shaders::forward_frag_spv)), false, 12, 3, 2);
-    SDL_GPUShader* fs_cut = ctx.create_shader(spirv(shaders::forward_frag_cutout_spv, sizeof(shaders::forward_frag_cutout_spv)), false, 12, 3, 2);
+    SDL_GPUShader* fs = ctx.create_shader(spirv(shaders::forward_frag_spv, sizeof(shaders::forward_frag_spv)), false, 15, 3, 2);
+    SDL_GPUShader* fs_cut = ctx.create_shader(spirv(shaders::forward_frag_cutout_spv, sizeof(shaders::forward_frag_cutout_spv)), false, 15, 3, 2);
     // The eyes' other forms of it (EyeLights): from the lights at low resolution alone, and without lights.
-    SDL_GPUShader* fs_low = ctx.create_shader(spirv(shaders::forward_frag_low_spv, sizeof(shaders::forward_frag_low_spv)), false, 12, 3, 2);
+    SDL_GPUShader* fs_low = ctx.create_shader(spirv(shaders::forward_frag_low_spv, sizeof(shaders::forward_frag_low_spv)), false, 15, 3, 2);
     SDL_GPUShader* fs_cut_low =
-        ctx.create_shader(spirv(shaders::forward_frag_cutout_low_spv, sizeof(shaders::forward_frag_cutout_low_spv)), false, 12, 3, 2);
+        ctx.create_shader(spirv(shaders::forward_frag_cutout_low_spv, sizeof(shaders::forward_frag_cutout_low_spv)), false, 15, 3, 2);
     // And without the light the texels left out (set_lights_low_top 0).
-    SDL_GPUShader* fs_low_top = ctx.create_shader(spirv(shaders::forward_frag_low_top_spv, sizeof(shaders::forward_frag_low_top_spv)), false, 12, 3, 2);
+    SDL_GPUShader* fs_low_top = ctx.create_shader(spirv(shaders::forward_frag_low_top_spv, sizeof(shaders::forward_frag_low_top_spv)), false, 15, 3, 2);
     SDL_GPUShader* fs_cut_low_top =
-        ctx.create_shader(spirv(shaders::forward_frag_cutout_low_top_spv, sizeof(shaders::forward_frag_cutout_low_top_spv)), false, 12, 3, 2);
-    SDL_GPUShader* fs_unlit = ctx.create_shader(spirv(shaders::forward_frag_unlit_spv, sizeof(shaders::forward_frag_unlit_spv)), false, 12, 3, 2);
+        ctx.create_shader(spirv(shaders::forward_frag_cutout_low_top_spv, sizeof(shaders::forward_frag_cutout_low_top_spv)), false, 15, 3, 2);
+    SDL_GPUShader* fs_unlit = ctx.create_shader(spirv(shaders::forward_frag_unlit_spv, sizeof(shaders::forward_frag_unlit_spv)), false, 15, 3, 2);
     SDL_GPUShader* fs_cut_unlit =
-        ctx.create_shader(spirv(shaders::forward_frag_cutout_unlit_spv, sizeof(shaders::forward_frag_cutout_unlit_spv)), false, 12, 3, 2);
+        ctx.create_shader(spirv(shaders::forward_frag_cutout_unlit_spv, sizeof(shaders::forward_frag_cutout_unlit_spv)), false, 15, 3, 2);
     // And from each draw's own list (set_lights_draw): a fourth uniform buffer.
-    SDL_GPUShader* fs_draw = ctx.create_shader(spirv(shaders::forward_frag_draw_spv, sizeof(shaders::forward_frag_draw_spv)), false, 12, 4, 2);
+    SDL_GPUShader* fs_draw = ctx.create_shader(spirv(shaders::forward_frag_draw_spv, sizeof(shaders::forward_frag_draw_spv)), false, 15, 4, 2);
     SDL_GPUShader* fs_cut_draw =
-        ctx.create_shader(spirv(shaders::forward_frag_cutout_draw_spv, sizeof(shaders::forward_frag_cutout_draw_spv)), false, 12, 4, 2);
+        ctx.create_shader(spirv(shaders::forward_frag_cutout_draw_spv, sizeof(shaders::forward_frag_cutout_draw_spv)), false, 15, 4, 2);
     auto release = [&] {
         for (SDL_GPUShader* sh : {vs1, mv ? vs : nullptr, fs, fs_cut, fs_low, fs_cut_low, fs_unlit, fs_cut_unlit, fs_draw, fs_cut_draw, fs_low_top, fs_cut_low_top})
             if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
@@ -830,12 +834,14 @@ ForwardRenderer::~ForwardRenderer() {
     for (SDL_GPUGraphicsPipeline* p : {sky_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
                                        reflection_pipeline_[0], reflection_pipeline_[1], reflection_pipeline_[2], cloud_pipeline_,
                                        mirror_temporal_[0], mirror_temporal_[1], edge_pipeline_[0], edge_pipeline_[1], low_pipeline_,
-                                       low_steady_pipeline_, low_top_pipeline_, low_steady_top_pipeline_})
+                                       low_steady_pipeline_, low_top_pipeline_, low_steady_top_pipeline_, low_fine_pipeline_,
+                                       ground_fill_pipeline_, ground_motion_[0], ground_motion_[1]})
         if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
     for (SDL_GPUTexture* t : {shadow_texture_, reflection_texture_, reflection_blank_, reflection_depth_, cloud_map_, mirror_blank_,
                               edge_motion_, edge_near_, edge_across_, edge_depth_, low_lit_[0], low_lit_[1], low_towards_[0], low_towards_[1],
                               low_depth_[0], low_depth_[1], low_fresh_lit_, low_fresh_towards_, low_fresh_key_[0], low_fresh_key_[1], low_fresh_all_lit_,
-                              low_fresh_all_towards_, low_eye_[0], low_eye_[1], low_key_[0], low_key_[1], low_source_, low_source_depth_})
+                              low_fresh_all_towards_, low_eye_[0], low_eye_[1], low_key_[0], low_key_[1], low_source_, low_source_depth_,
+                              low_fresh_depth_, ground_lit_, ground_towards_, ground_height_, ground_source_, ground_depth_})
         if (t) SDL_ReleaseGPUTexture(d, t);
     for (MirrorTarget& m : mirrors_) release_mirror(d, m);
     for (SDL_GPUBuffer* b : light_buffers_)
@@ -1018,6 +1024,13 @@ void ForwardRenderer::create_shadow_resources() {
 }
 
 void ForwardRenderer::world_changed(const gr::Vec3& lo, const gr::Vec3& hi) {
+    // The lights on the ground's heights, for the levels it falls within.
+    for (int level = 0; level < ground_made_levels_ && level < 6; ++level) {
+        const float half = ground_half_ * float(1 << level);
+        if (hi.x >= ground_at_[level][0] - half && lo.x <= ground_at_[level][0] + half && hi.z >= ground_at_[level][1] - half &&
+            lo.z <= ground_at_[level][1] + half)
+            ground_drawn_[level] = false;
+    }
     const gr::Vec3 e = shadow_frame_.eye;
     const float dx = std::max({lo.x - e.x, 0.0f, e.x - hi.x}), dy = std::max({lo.y - e.y, 0.0f, e.y - hi.y}),
                 dz = std::max({lo.z - e.z, 0.0f, e.z - hi.z});
@@ -1314,6 +1327,16 @@ bool ForwardRenderer::low_lights_for(const Views& views) const {
 
 void ForwardRenderer::push_shadow_uniforms(SDL_GPUCommandBuffer* cmd, const Views& views, bool none, bool eyes, int most_lights) {
     ShadowUniforms su{};
+    if (eyes && ground_ready_ && low_lights_for(views)) {
+        // A level from where it reaches on every side of the eyes (its middle up to a sixteenth of its side off them).
+        su.ground[0] = float(ground_levels_), su.ground[1] = 1.0f / (0.875f * ground_half_), su.ground[2] = ground_eye_[0], su.ground[3] = ground_eye_[1];
+        for (int level = 0; level < std::min(ground_levels_, 6); ++level) {
+            const float half = ground_half_ * float(1 << level);
+            su.ground_level[level][0] = ground_corner_[level][0], su.ground_level[level][1] = ground_corner_[level][1];
+            su.ground_level[level][2] = 0.5f / half, su.ground_level[level][3] = ground_bottom_[level];
+        }
+        su.ground_more[0] = ground_test_, su.ground_more[1] = 200.0f, su.ground_more[2] = ground_rows_, su.ground_more[3] = ground_show_ ? 1.0f : 0.0f;
+    }
     su.low_take[1] = float(std::max(most_lights, 0)); // (with low_take[0] 0; replaced below where it is 1)
     // The lights at low resolution: in the eyes' pass, when drawn for as many views as it has.
     su.low_take[3] = moon_shadows_ ? 1.0f : 0.0f;
@@ -1782,6 +1805,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         }
         fu.emissive[0] = !emissive ? 0.0f : own->emissive_red ? 2.0f : 1.0f;
         fu.emissive[1] = own && own->emissive_plain ? 1.0f : 0.0f;
+        fu.emissive[3] = q.item->moves || q.item->travels ? 1.0f : 0.0f; // (off the ground: the lights on it not looked up)
         if (!mirror) std::copy(std::begin(lights_grid_), std::end(lights_grid_), fu.lights);
         SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
         SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, q.mesh->index_offset + p.first_index, q.mesh->vertex_offset, 0);
@@ -1876,6 +1900,7 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
         for (size_t n = 0; n < items.size(); ++n) {
             const Item& item = items[n];
             if (!item.model || !item.model->valid() || item.mirrors_only || item.hidden) continue;
+            if (motion_ground_ && (cutout || item.moves)) continue; // (the ground: what is under trees, not their tops)
             const auto& meshes = item.model->meshes();
             const auto& textures = item.model->textures();
             const bool had = n < last_at_.size() && last_at_[n].model == item.model;
@@ -2117,10 +2142,142 @@ bool ForwardRenderer::end_motion_edges(SDL_GPUCommandBuffer* cmd, SDL_GPURenderP
 void ForwardRenderer::bind_lights_low(SDL_GPURenderPass* pass, bool eyes) {
     const bool on = eyes && lights_low_on_ && low_lit_[low_now_] && low_sampler_ && point_sampler_;
     const int k = low_now_;
-    const SDL_GPUTextureSamplerBinding tb[3] = {{on ? low_lit_[k] : mirror_blank_, on ? low_sampler_ : reflection_sampler_},
+    const bool ground = on && ground_ready_;
+    const SDL_GPUTextureSamplerBinding tb[6] = {{on ? low_lit_[k] : mirror_blank_, on ? low_sampler_ : reflection_sampler_},
                                                 {on ? low_towards_[k] : mirror_blank_, on ? low_sampler_ : reflection_sampler_},
-                                                {on ? (low_top_on_ ? low_eye_[k] : low_depth_[k]) : mirror_blank_, on ? point_sampler_ : reflection_sampler_}};
-    SDL_BindGPUFragmentSamplers(pass, 9, tb, 3);
+                                                {on ? (low_top_on_ ? low_eye_[k] : low_depth_[k]) : mirror_blank_, on ? point_sampler_ : reflection_sampler_},
+                                                {ground ? ground_lit_ : mirror_blank_, ground ? low_sampler_ : reflection_sampler_},
+                                                {ground ? ground_towards_ : mirror_blank_, ground ? low_sampler_ : reflection_sampler_},
+                                                {ground ? ground_height_ : mirror_blank_, ground ? low_sampler_ : reflection_sampler_}};
+    SDL_BindGPUFragmentSamplers(pass, 9, tb, 6);
+}
+
+bool ForwardRenderer::prepare_ground(SDL_GPUCommandBuffer* cmd, const Views& views, const std::vector<Item>& items,
+                                     SDL_GPUTextureFormat depth_format) {
+    ground_ready_ = false;
+    if (ground_levels_ <= 0 || views.count < 1 || !low_sampler_ || !point_sampler_ || lights_grid_[3] <= 0) return false;
+    SDL_GPUDevice* device = ctx_.device();
+    SDL_GPUTexture** const all[5] = {&ground_lit_, &ground_towards_, &ground_height_, &ground_source_, &ground_depth_};
+    if (!ground_lit_ || ground_made_levels_ != ground_levels_ || ground_made_size_ != ground_size_ || ground_depth_format_ != depth_format) {
+        for (SDL_GPUTexture** t : all)
+            if (*t) SDL_ReleaseGPUTexture(device, *t), *t = nullptr;
+        SDL_GPUTextureCreateInfo ci{};
+        ci.type = SDL_GPU_TEXTURETYPE_2D_ARRAY;
+        ci.width = ci.height = Uint32(ground_size_), ci.layer_count_or_depth = Uint32(ground_levels_), ci.num_levels = 1;
+        ci.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+        ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        ground_lit_ = SDL_CreateGPUTexture(device, &ci), ground_towards_ = SDL_CreateGPUTexture(device, &ci);
+        ground_source_ = SDL_CreateGPUTexture(device, &ci);
+        ci.format = SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT;
+        ground_height_ = SDL_CreateGPUTexture(device, &ci);
+        ci.type = SDL_GPU_TEXTURETYPE_2D, ci.layer_count_or_depth = 1;
+        ci.format = depth_format, ci.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+        ground_depth_ = SDL_CreateGPUTexture(device, &ci);
+        ground_made_levels_ = ground_levels_, ground_made_size_ = ground_size_, ground_depth_format_ = depth_format;
+        for (bool& d : ground_drawn_) d = false;
+        bool made = true;
+        for (SDL_GPUTexture** t : all) made = made && *t;
+        if (!made) {
+            LOG_WARN("forward renderer: the lights on the ground's maps: %s", SDL_GetError());
+            for (SDL_GPUTexture** t : all)
+                if (*t) SDL_ReleaseGPUTexture(device, *t), *t = nullptr;
+            ground_levels_ = 0;
+            return false;
+        }
+    }
+    if (!ground_fill_pipeline_) {
+        SDL_GPUShader* vs = ctx_.create_shader(spirv(shaders::light_low_vert_spv, sizeof(shaders::light_low_vert_spv)), true, 0, 0);
+        SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::light_low_frag_ground_spv, sizeof(shaders::light_low_frag_ground_spv)), false, 1, 1, 2);
+        if (vs && fs) {
+            SDL_GPUColorTargetDescription target[3] = {};
+            target[0].format = target[1].format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+            target[2].format = SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT;
+            SDL_GPUGraphicsPipelineCreateInfo pi{};
+            pi.vertex_shader = vs, pi.fragment_shader = fs;
+            pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+            pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+            pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+            pi.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+            pi.target_info.color_target_descriptions = target, pi.target_info.num_color_targets = 3;
+            ground_fill_pipeline_ = SDL_CreateGPUGraphicsPipeline(device, &pi);
+        }
+        for (SDL_GPUShader* sh : {vs, fs})
+            if (sh) SDL_ReleaseGPUShader(device, sh);
+        if (!ground_fill_pipeline_) {
+            LOG_WARN("forward renderer: the lights on the ground's pipeline: %s", SDL_GetError());
+            ground_levels_ = 0;
+            return false;
+        }
+    }
+    const gr::Vec3 eye = (views.eye[0] + views.eye[std::min(views.count, 2) - 1]) * 0.5f;
+    constexpr float kBelow = 100, kAbove = 100; // the heights a level's map holds about the eyes when drawn
+    for (int level = 0; level < ground_levels_; ++level) {
+        const float half = ground_half_ * float(1 << level), side = 2 * half;
+        // Its middle on a grid of an eighth of its side (whole texels): drawn again when the eyes move onto another.
+        const float step = side / 8;
+        const float mx = std::floor(eye.x / step + 0.5f) * step, mz = std::floor(eye.z / step + 0.5f) * step;
+        // Straight down over it: clip x along the world's x, y against its z (so not mirrored), z the height from its
+        // bottom (1 at its top: reversed depth).
+        const auto down = [&](float bottom) {
+            gr::Mat4 m;
+            for (int k = 0; k < 16; ++k) m.m[size_t(k)] = 0;
+            m.at(0, 0) = 1 / half, m.at(0, 3) = -mx / half;
+            m.at(1, 2) = -1 / half, m.at(1, 3) = mz / half;
+            m.at(2, 1) = 1 / (kBelow + kAbove), m.at(2, 3) = -bottom / (kBelow + kAbove);
+            m.at(3, 3) = 1;
+            return m;
+        };
+        if (!ground_drawn_[level] || ground_at_[level][0] != mx || ground_at_[level][1] != mz) {
+            const float bottom = eye.y - kBelow;
+            SDL_GPUColorTargetInfo ct{};
+            ct.texture = ground_source_, ct.layer_or_depth_plane = Uint32(level);
+            ct.load_op = SDL_GPU_LOADOP_CLEAR, ct.clear_color = {0, 0, 0, 0}, ct.store_op = SDL_GPU_STOREOP_STORE;
+            SDL_GPUDepthStencilTargetInfo dt{};
+            dt.texture = ground_depth_, dt.clear_depth = 0, dt.load_op = SDL_GPU_LOADOP_CLEAR, dt.store_op = SDL_GPU_STOREOP_DONT_CARE;
+            dt.stencil_load_op = SDL_GPU_LOADOP_CLEAR, dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+            SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &dt);
+            if (!pass) return false;
+            Views over{};
+            over.count = 1, over.view_proj[0] = over.view_proj[1] = down(bottom), over.eye[0] = over.eye[1] = eye;
+            // Its own motion pipelines (one view; the eyes' are two), the world's still meshes alone, their depth in w.
+            std::swap(motion_, ground_motion_), std::swap(motion_formats_, ground_motion_formats_), std::swap(motion_views_, ground_motion_views_);
+            const bool in_w = motion_depth_in_w_, mark = mark_moving_;
+            const std::vector<Was> last = last_at_;
+            motion_depth_in_w_ = true, mark_moving_ = false, motion_ground_ = true;
+            draw_motion(cmd, pass, items, over, over, gr::Mat4{}, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, depth_format, 1.0f, 1.0f);
+            motion_depth_in_w_ = in_w, mark_moving_ = mark, motion_ground_ = false, last_at_ = last;
+            std::swap(motion_, ground_motion_), std::swap(motion_formats_, ground_motion_formats_), std::swap(motion_views_, ground_motion_views_);
+            SDL_EndGPURenderPass(pass);
+            ground_drawn_[level] = true, ground_at_[level][0] = mx, ground_at_[level][1] = mz, ground_bottom_[level] = bottom;
+        }
+        // Its lights, each frame: light_low.frag at its texels, from the height drawn there.
+        const float bottom = ground_bottom_[level];
+        const gr::Vec3 ref{mx, bottom, mz};
+        LightLowUniforms u{};
+        const gr::Mat4 inv = gr::inverse(down(bottom) * gr::translate(ref));
+        for (int k = 0; k < 16; ++k) u.from_clip[0][k] = u.from_clip[1][k] = inv.m[size_t(k)];
+        u.eye[0][0] = u.eye[1][0] = ref.x, u.eye[0][1] = u.eye[1][1] = ref.y, u.eye[0][2] = u.eye[1][2] = ref.z, u.eye[0][3] = u.eye[1][3] = 1;
+        for (int i = 0; i < 4; ++i) u.lights[i] = lights_grid_[i];
+        u.history[1] = float(level);
+        SDL_GPUColorTargetInfo ct[3] = {};
+        SDL_GPUTexture* const t[3] = {ground_lit_, ground_towards_, ground_height_};
+        for (int i = 0; i < 3; ++i)
+            ct[i].texture = t[i], ct[i].layer_or_depth_plane = Uint32(level), ct[i].load_op = SDL_GPU_LOADOP_DONT_CARE,
+            ct[i].store_op = SDL_GPU_STOREOP_STORE;
+        SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, ct, 3, nullptr);
+        if (!pass) return false;
+        SDL_BindGPUGraphicsPipeline(pass, ground_fill_pipeline_);
+        const SDL_GPUTextureSamplerBinding source{ground_source_, point_sampler_};
+        SDL_BindGPUFragmentSamplers(pass, 0, &source, 1);
+        SDL_BindGPUFragmentStorageBuffers(pass, 0, light_buffers_, 2);
+        SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof(u));
+        SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+        SDL_EndGPURenderPass(pass);
+        ground_corner_[level][0] = mx - half, ground_corner_[level][1] = mz - half;
+    }
+    ground_eye_[0] = eye.x, ground_eye_[1] = eye.z;
+    ground_ready_ = true;
+    return true;
 }
 
 SDL_GPURenderPass* ForwardRenderer::begin_lights_depth(SDL_GPUCommandBuffer* cmd, int w, int h, int views, SDL_GPUTextureFormat depth) {

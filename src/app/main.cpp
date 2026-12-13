@@ -123,7 +123,9 @@
 //            --lights-low-share <0.01..1>: each frame's share as they are held steady, 0.15; 1: each frame's alone;
 //            --lights-low-fine <x>x<y>: held steady at a grid that many times finer each way, an experiment (1x2: twice
 //            the rows; 1x1: their own, the default); --lights-low-car on|off: the player's car's own lights held
-//            steady as they move with it (on), or in the world as the rest;
+//            steady as they move with it (on), or in the world as the rest; --ground-lights <levels>[,<size>[,<half
+//            side>]]: the lights on the ground, maps fixed in the world about the eyes (an experiment; 0, none, the
+//            default; e.g. 5,512,32), --ground-test <metres>: more slack to their height (1e6: every pixel, for timing);
 //            --lights-low-top <0..1>: a texel's brightest light, where it gives at least that share of its light, each
 //            pixel adds up itself, an experiment, e.g. 0.3; 0: none, the default); --lights-car n: the cars' pixels
 //            from each draw's own list of up to n lights instead (0: off);
@@ -694,6 +696,15 @@ int main(int argc, char** argv) {
         else if (a == "--still-world" && i + 1 < argc) headset.still_world = std::atoi(argv[++i]);
         else if (a == "--lights-low" && i + 1 < argc) headset.lights_low = std::string(argv[++i]) != "off";
         else if (a == "--lights-low-share" && i + 1 < argc) headset.lights_low_share = float(std::atof(argv[++i]));
+        else if (a == "--ground-lights" && i + 1 < argc) {
+            const char* v = argv[++i];
+            int levels = 0, size = 512;
+            float half = 32;
+            std::sscanf(v, "%d,%d,%f", &levels, &size, &half);
+            headset.ground_levels = levels, headset.ground_size = size, headset.ground_half = half;
+        } else if (a == "--ground-test" && i + 1 < argc) headset.ground_test = float(std::atof(argv[++i]));
+        else if (a == "--ground-rows" && i + 1 < argc) headset.ground_rows = float(std::atof(argv[++i]));
+        else if (a == "--ground-show") headset.ground_show = true;
         else if (a == "--lights-low-car" && i + 1 < argc) headset.lights_low_car = std::strcmp(argv[++i], "off") != 0;
         else if (a == "--lights-low-fine" && i + 1 < argc) {
             const char* v = argv[++i];

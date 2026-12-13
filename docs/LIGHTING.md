@@ -254,6 +254,41 @@ The Quest 3 at the same place, parked, eyes fixed at 1.25 (GPU ms, median):
 What is left on the grass verge and the guardrail is the eyes taking the nearest texel in depth where the four about a
 pixel are not all of its surface (bumpy ground at a grazing angle): hard steps a texel wide.
 
+**The lights on the ground** (`--ground-lights <levels>[,<size>[,<half side>]]`, an experiment; e.g. 5,512,32; 0,
+none, by default). The lights at low resolution are added up at the motion's texels, which far down the road at a
+grazing angle each span metres of it: however they are held steady, the light there takes a texel's steps, and they
+move as the view does. These are maps over the world's x and z about the eyes instead, their texels fixed in the
+world: a layer a level, level 0 `half side` x 2 metres across (12.5 cm a texel at 32 and 512), each next twice the
+last, up to 512 m each way at five.
+
+- **Heights.** Each level's still, opaque meshes drawn straight down through the motion pass (its depth in w, the
+  height 100 m below to 100 m above the eyes), again only when the eyes move onto the next eighth of its side (the
+  levels' texels fall on the same places), or the track's items change within it. Trees' tops and cars are left out,
+  so the ground under them is drawn.
+- **Light.** `light_low.frag` (GROUND) adds the lights up at each level's texels each frame, from those heights.
+  Moving lights (headlamps) need nothing held. A texel whose tile lists no light is done at once.
+- **The eyes.** A pixel takes the finest level that reaches it on every side (`log2` of its distance along x or z),
+  and its lights there where all four of that level's texels about it are within 0.25 m (and 2 mm a metre of the
+  level's side) of its height. Otherwise it takes the lights at low resolution as before. That covers walls, a
+  wall's foot between its top and the ground, under a bridge, and cars, which do not look (`emissive.w`).
+  `--ground-show` tints the pixels that take them by level (green, blue, red, yellow).
+
+At Magione's straight, measured as above (the mean difference from each pixel adding up its own, of 255, over six
+frames; and how much that difference changes from one frame to the next, the instability beyond the per-pixel
+picture's own):
+
+| case | far road, driving | its change a frame | mid road, driving | its change a frame | far road, parked |
+|---|---|---|---|---|---|
+| held in the world (before) | 2.44 | 0.95 | 1.01 | 0.51 | 1.21 |
+| the car's own held with the car | 1.28 | 0.83 | 0.35 | 0.32 | 1.21 |
+| that and 1x2 | 0.92 | 0.65 | 0.33 | 0.29 | 0.95 |
+| the lights on the ground (5, 512, 32) | 0.40 | 0.33 | 0.13 | 0.19 | 0.65 |
+
+On the Quest 3 (eyes fixed at 1.25, parked): the light passes 0.55 -> 1.02 ms, the eyes +0.3 ms (+0.8 before cars were
+left out of the look-up; +0.9 with every pixel looking and none taking them), about 0.8 ms in all. Driving down the
+straight at full throttle, as many late frames as without; the light passes' tenth over 1.6 -> 2.2 ms (the levels'
+heights drawn again). 4 levels: 0.94 ms; 256 texels a side: 0.73 ms.
+
 Measured against each pixel adding up its own (`--lights-low off`). The setup was desktop VR at SRP's Shibaura wall by
 night: `--place 2444.0,-2.2,-7857.2,-10` (−18 to drive down the lane), 22:00, enhanced, temporal antialiasing with the
 car's (`--taa-car`, blend 0.3, clamp 1.25), MSAA 2, eyes 1920 x 1080, motion 384 x 216. Each case is 16 frames in a

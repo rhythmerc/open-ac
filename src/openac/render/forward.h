@@ -360,6 +360,20 @@ public:
     // it, and their share of each texel's light is held where the same point was about the car the last frame. Not
     // given a frame: held in the world as the rest.
     void set_lights_low_car(const gr::Mat4& at) { low_car_ = at, low_car_given_ = true; }
+    // The lights on the ground (an experiment): maps of `levels` levels over the world's x and z about the eyes, each
+    // size x size texels, level 0 half_side x 2 metres across, each next twice the last; a pixel of the eyes within a
+    // slack of their ground's height takes its lights there, fixed in the world, rather than the lights at low
+    // resolution. 0 levels: none. `test`: metres more a pixel may be off that height (1e6: every pixel within them).
+    void set_ground_lights(int levels, int size, float half_side, float test) {
+        ground_levels_ = std::clamp(levels, 0, 6), ground_size_ = std::clamp(size, 64, 2048), ground_half_ = half_side, ground_test_ = test;
+    }
+    // Before the eyes' draw (after draw_lights_low): the maps placed about `views`' eyes, each level's height drawn
+    // straight down from `items` when its middle moves (their still meshes; depth in `depth_format`), its lights
+    // added up there each frame.
+    bool prepare_ground(SDL_GPUCommandBuffer* cmd, const Views& views, const std::vector<Item>& items, SDL_GPUTextureFormat depth_format);
+    // Whether the ground maps' rows run against the world's z (the eyes read them flipped): -1 so, 1 not.
+    void set_ground_rows(float sign) { ground_rows_ = sign; }
+    void set_ground_show(bool on) { ground_show_ = on; } // the pixels that take them tinted green (a check)
     // A texel's brightest light, where it gives at least this share of the texel's light, is left out of it and each
     // of the eyes' pixels adds it up itself (light_low.frag, forward.frag add_lights): its pool's and cone's edges and
     // glints sharp. 0: none, the eyes drawn by a shader without that light's code.
@@ -369,7 +383,10 @@ public:
     // Meshes of grass and bushes (MeshSurface::grass) drawn, or left out of every pass (the track's cascades drawn
     // again as it changes).
     void set_grass(bool on) {
-        if (on != grass_) grass_ = on, invalidate_shadows();
+        if (on != grass_) {
+            grass_ = on, invalidate_shadows();
+            for (bool& d : ground_drawn_) d = false; // (the lights on the ground's heights)
+        }
     }
     bool grass() const { return grass_; }
     // The track's items changed within this box (a streamed track's cells came or went): the cascades that may reach it
@@ -608,6 +625,24 @@ private:
     int low_tex_w_ = 0, low_tex_h_ = 0;
     SDL_GPUTexture* low_fresh_depth_ = nullptr;
     SDL_GPUGraphicsPipeline* low_fine_pipeline_ = nullptr;
+    // The lights on the ground (set_ground_lights): a layer a level.
+    int ground_levels_ = 0, ground_size_ = 512, ground_made_levels_ = 0, ground_made_size_ = 0;
+    float ground_half_ = 32, ground_test_ = 0, ground_rows_ = 1, ground_eye_[2] = {};
+    float ground_at_[6][2] = {}, ground_corner_[6][2] = {}, ground_bottom_[6] = {}; // each level's middle, corner, base
+    bool ground_drawn_[6] = {};
+    SDL_GPUTexture* ground_lit_ = nullptr;
+    SDL_GPUTexture* ground_towards_ = nullptr;
+    SDL_GPUTexture* ground_height_ = nullptr;
+    SDL_GPUTexture* ground_source_ = nullptr; // each level's motion drawn straight down (its depth in w)
+    SDL_GPUTexture* ground_depth_ = nullptr;
+    SDL_GPUTextureFormat ground_depth_format_ = SDL_GPU_TEXTUREFORMAT_INVALID;
+    SDL_GPUGraphicsPipeline* ground_fill_pipeline_ = nullptr;
+    // draw_motion's pipelines for the ground's one view, swapped in while it is drawn.
+    SDL_GPUGraphicsPipeline* ground_motion_[2] = {};
+    SDL_GPUTextureFormat ground_motion_formats_[2] = {SDL_GPU_TEXTUREFORMAT_INVALID, SDL_GPU_TEXTUREFORMAT_INVALID};
+    int ground_motion_views_ = 0;
+    bool motion_ground_ = false; // draw_motion drawing the ground: still, opaque meshes alone
+    bool ground_ready_ = false, ground_show_ = false;
     gr::Mat4 low_car_, low_last_car_; // set_lights_low_car's, this frame's and the last frame's
     bool low_car_given_ = false, low_last_car_given_ = false;
     // begin_lights_depth's targets (the motion with its depth in w; its depth buffer), and whether the next
