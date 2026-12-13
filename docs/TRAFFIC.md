@@ -30,8 +30,10 @@ The CPU has room (the Quest's frame is the GPU's): traffic moves without the car
 3. ✔ **The player among them**: they keep behind the player's car (a car whose way ahead passes within 2.2 m of it,
    any way it faces: they queue behind a car stopped across the road), and the player hits them (below).
 4. **Drawn** (`--traffic`): ✔ stock cars with their LOD models, as the race's other cars are (src/app/other_cars.h),
-   their lamps lit at night and braking. Still to come: the cost measured on the Quest at Shibaura with 20 to 40 in
-   sight. That number says whether cars without LODs need them made (docs/PLAN.md "A full grid's frame").
+   their lamps lit at night and braking. ✔ On the Quest 3, parked at SRP's Daishi PA by night (4 kinds, 16 skins:
+   189 MB of pictures), 36 fps and no late frame at every density; the CPU's recording a frame and the GPU's frame:
+   heavy capped at 60 10.9 ms and 25.0, light (121 slots) 8.8 and 25.1, normal (242) 12.3 and 25.6, heavy (484)
+   19.5 and 26.8 (of 27.8 ms). The recording grows with the cars on the road ("In a drive", below).
 
 ## In a drive
 

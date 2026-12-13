@@ -339,7 +339,11 @@ geometry once more, about the motion pass's 0.93 ms on the desktop (x1.5 0.93 + 
 4.10: each 0.9 ms more than drawing the motion larger), and on the Quest 3 the motion pass's 2.6 to 4.5 ms. The same
 picture: x2 either way at the place above, 0.007 of 255 apart on average, 0.003% of the pixels more than 8 off. x0.5
 and x0.75 are gone: the motion drawn smaller would have coarsened space warp's, and a pass of their own cost more
-than x1. Space warp's path (the steady edges' pass reading the larger motion) is not yet measured on the Quest 3.
+than x1. ✔ On the Quest 3 (space warp's path: the steady edges' pass reading the larger motion), at the Tatsumi street
+at 20:45, linear, CSP configs and headlamps on, the GPU's parts at 640 MHz: x1 23.8 ms in all (motion 2.46, lights 1.91),
+x1.5 25.8 (3.62, 2.61), x2 28.5 (7.35, 2.32): x1.5 costs 2 ms, x2 is past 36 fps's 27.8. With their own pass
+(`--lights-own-depth`) the GPU ran at 492 to 599 MHz in all four runs of two batches (the larger motion at 640 in
+all), and its frame took 28.0 to 31.2 ms: the larger motion is kept.
 
 **Lights by the draw** (an experiment, `--lights-draw <1..16>`; 0, off, by default). Whether each pixel adding up its
 lights itself costs less when the lights come as uniforms, the same for the whole draw, rather than from its tile's
