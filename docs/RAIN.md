@@ -567,6 +567,11 @@ Costs are Quest GPU ms at eyes 1.25 [I]. Every phase is its own switch (flag, de
 the sun's shadows under full overcast [I]. Rain can come close to paying for itself on Quest. Light rain with sun
 (rare in reality) is the costly case: shadows stay, so cap the particle count there.
 
+**Measured on the Quest 3** (phases 0 to 2, 2026-12-13): Barcelona GP from the grid, 3:30 at night, headlamps, eyes
+1.25, 599 MHz, the player's settings. Dry: the GPU's parts 31.2 ms (eyes 23.3, shadows 0.57), 31 fps. `--rain 0.5`: 29.1
+ms (eyes 21.8, shadows 0.01, clouds 0.11), 32 fps; 77 meshes wet as road and 23 as rough ground. Rain as built costs
+less than dry: the shadows skipped and the eyes' shadow reads with them pay for the wet road and the drops.
+
 ### How it ties to the cloud work
 
 - The weather map's cells (coverage, type, drift with the wind) are the source of rain rate and thunder.
