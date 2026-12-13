@@ -24,6 +24,7 @@
 #include "openac/light/look.h"
 #include "openac/light/rain.h"
 #include "openac/render/forward.h"
+#include "openac/render/windscreen.h"
 #include "openac/sim/car_sim.h"
 #include "openac/sim/driver.h"
 #include "openac/race/race.h"
@@ -204,6 +205,8 @@ public:
     bool rain_forced() const { return rain_forced_; }
     bool rain_sound() const { return rain_options_.sound; }
     void set_rain_sound(bool on) { rain_options_.sound = on; }
+    light::RainOptions::Wipers wipers() const { return rain_options_.wipers; }
+    void set_wipers(light::RainOptions::Wipers w) { rain_options_.wipers = w; }
     bool has_car() const { return car_ != nullptr; }
     sim::CarSim* physics() { return sim_.get(); }
     const sim::CarSim* physics() const { return sim_.get(); }
@@ -359,6 +362,17 @@ private:
     int ground_row_ = -1;
     double splash_clock_ = 0;
     void cast_splash_ground(const gt3r::render::Vec3& eyes);
+    // The rain on the windscreen (render/windscreen.h): the player's car's glass found from the driver's eyes at load
+    // (none: an open car), the wiped grid's cells each of the wipers' frames cover (none: a car without wipers), where
+    // the wipers are in their cycle (0..1) and how long they wait before the next (intermittent), and what is drawn.
+    std::optional<render::WindscreenGlass> glass_;
+    std::vector<std::vector<int>> wiper_cells_;
+    double wiper_phase_ = 0;
+    float wiper_wait_ = 0;
+    bool glass_started_ = false;
+    render::Windscreen windscreen_;
+    void fit_windscreen();
+    void update_windscreen(double seconds);
     // The spray thrown up by the cars ahead on a wet road, as thick as it is at the eyes now (0..1; light::spray_fog),
     // and where each car was the frame before (the race's, the traffic's), for their speeds.
     float spray_ = 0;

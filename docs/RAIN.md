@@ -20,7 +20,7 @@ with credit (see "Credits"). No code is taken from any of them.
 
 ## Rain as built
 
-The plan below is built through its phase 2. Rain is past AC's range: under the Vanilla preset every switch is off and
+The plan below is built through its phase 3 (the windscreen), with the splashes of phase 4. Rain is past AC's range: under the Vanilla preset every switch is off and
 the picture is AC's (`tools/baseline.py check`); under Enhanced they are on.
 
 | Switch | Flag | |
@@ -30,12 +30,14 @@ the picture is AC's (`tools/baseline.py check`); under Enhanced they are on.
 | Falling rain | `--rain-drops on \| off` | Streaks about the eyes. The panel: "Drops". |
 | Spray | `--spray on \| off` | The haze the cars ahead throw up off a wet road. The panel: "Spray". |
 | Splashes | `--splashes on \| off` | The rain landing about the eyes: crowns on the ground, ripples on standing water. The panel: "Splashes". |
+| Windscreen | `--windscreen on \| off` | Drops on the player's car's windscreen, blown up it at speed, cleared by its wipers. The panel: "Windscreen". |
+| Wipers | `--wipers auto \| off \| slow \| fast` | The player's car's wipers: as hard as it rains (auto, the default), or held. The panel: "Wipers". Not a look's switch: they run in the rain under either preset. |
 | Wet grip | `--wet-grip on \| off` | The tyres' grip falls on a wet road. |
 | Rain sound | `--rain-sound on \| off` | Its sound. The panel: "Sound". |
 | Shadows without sun | `--dark-shadows on \| off` | Off (the default): the sun's shadow maps are neither drawn nor read while it gives no light. On: drawn anyway, to compare. |
 
-`args.txt` keeps `--rain`, `--wet`, `--rain-drops`, `--spray` and `--splashes` (with the look's switches when they are a custom mix, and a forced state when one was given),
-`--wet-grip off` and `--rain-sound off`. The debug panel's Force is not kept.
+`args.txt` keeps `--rain`, `--wet`, `--rain-drops`, `--spray`, `--splashes` and `--windscreen` (with the look's switches when they are a custom mix, and a forced state when one was given),
+`--wet-grip off`, `--rain-sound off` and `--wipers` when not auto. The debug panel's Force is not kept.
 
 ### The state (`src/openac/light/rain.h`)
 
@@ -157,6 +159,52 @@ buffers, added light, the moving items' alpha mark, both eyes in one draw):
 Cost on the desktop's simulated headset (as below), Magione at rain 0.6, standing: +0.01 to 0.02 ms on the eyes' pass,
 from the seat and from the chase camera (within the noise). On the Quest about +0.2 to 0.5 ms (an estimate: 6,000
 instances of six vertices, both eyes, most small on screen), to be measured.
+
+### The windscreen (`src/openac/render/windscreen.h`, `shaders/windscreen.vert`, `.frag`; `--windscreen`, `--wipers`)
+
+Drops drawn on the glass itself, so they sit where the glass is for both eyes (no screen-space layer to fuse wrongly in
+VR):
+
+- **Which glass**: found once the car is loaded, from the driver's eyes (`[GRAPHICS] DRIVEREYES`): 28 rays fanned ahead
+  (35 degrees each side, 10 down to 20 up) to the first blended triangle within 2 m; the meshes hit three times or more
+  are the windscreen (`MeshSurface::windscreen`). Its plane: through the hits, facing as their triangles do; its frame
+  x across, y up along it, z out of it; its extent the glass's vertices facing within 45 degrees of it and within 12 cm
+  of the plane (not the side windows or a glass roof of the same mesh). None (an open car, an open-wheeler's small
+  screen) without three hits, or under 50 x 25 cm. Of the cars tried: the Abarth 500, Ferrari 458, BMW M3 E30 and Mazda
+  MX-5 NA found theirs, the Tatuus FA01 none.
+- **Its drops**: the windscreen's meshes drawn a second time over themselves straight after (in the blended queue, the
+  same vertices and depth: an alpha-blended pass of its own pipeline, no depth written). In the glass's frame a grid of
+  1.4 cm slots; each slot takes a new drop now and then (a clock counting drops a slot: 1.1 x intensity^1.1 a second,
+  so one every 2 s at 0.5; none while under a roof), holding the last it took; 55% of the slots hold one (fewer at
+  speed). A drop 2 to 9 mm across (most of them small), larger in heavier rain. At the start of a drive in rain on
+  a wet road the glass starts covered, else clear.
+- **The air**: from 30 km/h the slots move up the glass (0.7 m/s at 200 km/h, smoothly between), drawn out up to four
+  times their length below them, as drops dragged up by the air (ours).
+- **The look**: each drop a small lens: the reflection map (the world about the car) seen through it, bent away from
+  where in the drop the eye looks (so upside down, as a lens shows it), darker towards its rim, a glint of the sky's
+  colour; blended over the glass, the target's alpha taken towards 0 (the moving items' mark).
+- **The wipers**: the nodes the car's `animations/car_wiper.ksanim` moves through its cycle (a file holding still nodes
+  too: only those whose matrix changes), each split off the car as a part, deepest first (a blade turning on its arm),
+  their placement at 64 frames of the cycle precomputed (their world with the frame's matrices, after their world at
+  rest undone). At load, the cells of a 48 x 24 grid over the glass each frame covers, and those between it and the
+  next frame's (points along the parts' triangles' edges every 2 cm, followed between the frames). Each frame of the
+  drive the frames the wipers passed stamp their cells with the drop clock; a drop shows only if it landed after its
+  cell was last wiped. Speeds (FMVSS 104 asks of the two at least 45 cycles a minute for one and at least 15 fewer
+  for the other; EU 1008/2010 one of 10 to 55 and one of at least 45): slow 45 a minute, fast 65; intermittent a cycle
+  every 5 s. Auto: off when dry (at most 0.02), intermittent below 0.12, slow below 0.35, fast from there. Switched
+  off, they finish their cycle and park. Split off only when the drive starts with the look's rain on: split, a few
+  pixels of the car's picture differ from AC's (`tools/baseline.py`, not yet traced), so a Vanilla drive keeps them in
+  the body (and rain turned on during it has still wipers).
+- **Cars without wipers** (no animation: in one install of about 180 cars, 22, open cars and open-wheelers): the air
+  alone clears them, as a treated windscreen on a race car is; nothing sweeps the glass.
+
+Not done: CSP's `[WIPERS]` wobble by the wind and `[WIPERS_TRACE_...]` (which glass a wiper clears), a wiper's sound
+(its motor and the blade's thunk), the glass fogging inside, drops on the side windows and the rear window, a
+button for the wipers (the panel's Wipers and `--wipers` only), the drops running down the glass when parked.
+
+Cost on the desktop's simulated headset (as below), from the Abarth 500's seat at Magione at rain 0.5: the eyes' pass
+2.36 ms without, 2.38 to 2.40 with (+0.02 to 0.04 ms; the windscreen a quarter of the view). On the Quest about +0.3 to
+0.8 ms (an estimate: a cube read and a few hashes on each of the windscreen's pixels, both eyes), to be measured.
 
 ### What it costs
 

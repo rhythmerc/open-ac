@@ -13,6 +13,7 @@
 #include "openac/render/forward.h"
 
 #include <optional>
+#include <string_view>
 
 namespace openac::light {
 
@@ -51,7 +52,25 @@ struct RainOptions {
     std::optional<RainState> forced;
     bool grip = true;  // the tyres' grip falls on a wet road (sim/wet_grip.h)
     bool sound = true; // its sound (sound/rain_sound.h)
+    // The player's car's wipers (docs/RAIN.md "The windscreen"): as hard as it rains (Auto: off when dry, a wipe every
+    // 5 s in a drizzle, Slow from light rain, Fast in heavy rain), or held at a speed.
+    enum class Wipers { Auto, Off, Slow, Fast };
+    Wipers wipers = Wipers::Auto;
 };
+
+// --wipers' value: "auto", "off", "slow", "fast"; none for anything else. And a mode's name.
+inline std::optional<RainOptions::Wipers> wipers_named(std::string_view name) {
+    using W = RainOptions::Wipers;
+    if (name == "auto") return W::Auto;
+    if (name == "off") return W::Off;
+    if (name == "slow") return W::Slow;
+    if (name == "fast") return W::Fast;
+    return std::nullopt;
+}
+inline const char* name_of(RainOptions::Wipers w) {
+    using W = RainOptions::Wipers;
+    return w == W::Off ? "off" : w == W::Slow ? "slow" : w == W::Fast ? "fast" : "auto";
+}
 
 // --rain's value: "<intensity>[,<wetness>,<water>]" (wetness 1 and water the intensity where not given, as after a
 // while of rain); none for anything else.

@@ -9,6 +9,7 @@
 #include "openac/light/rain.h"
 #include "openac/render/rain_drops.h"
 #include "openac/render/wet.h"
+#include "openac/render/windscreen.h"
 #include "openac/sim/car_sim.h"
 #include "openac/sim/track_collision.h"
 #include "openac/sim/wet_grip.h"
@@ -264,4 +265,69 @@ TEST(rain_sound_loops) {
     std::vector<float> out(2 * 8000);
     mixer.mix(out.data(), 8000); // (stopped with the sound)
     CHECK(mixer.voices() == 0);
+}
+
+// The windscreen (render/windscreen.h): a car of a sloped pane ahead of the eyes and a flat dash below it, and a wiper
+// turning on the pane.
+namespace {
+
+gt3r::scene::Mesh quad(const gr::Vec3& a, const gr::Vec3& b, const gr::Vec3& c, const gr::Vec3& d, bool glass) {
+    gt3r::scene::Mesh m;
+    const gr::Vec3 n = gr::normalize(gr::cross(b - a, d - a));
+    for (const gr::Vec3& p : {a, b, c, d}) {
+        gt3r::scene::Vertex v;
+        v.pos[0] = p.x, v.pos[1] = p.y, v.pos[2] = p.z, v.normal[0] = n.x, v.normal[1] = n.y, v.normal[2] = n.z;
+        m.vertices.push_back(v);
+    }
+    m.indices = {0, 1, 2, 0, 2, 3};
+    gt3r::scene::Primitive p;
+    p.index_count = 6, p.flags = glass ? gt3r::scene::kAlphaBlend : 0;
+    m.primitives.push_back(p);
+    return m;
+}
+
+} // namespace
+
+TEST(windscreen_found_from_the_eyes_and_wiped) {
+    // The pane: 1.4 m across, from (y 0.9, z 0.8) up to (y 1.4, z 0.3), so leaning back 45 degrees; the eyes at y 1.1.
+    gt3r::scene::Model car;
+    car.meshes.push_back(quad({-0.7f, 0.9f, 0.8f}, {0.7f, 0.9f, 0.8f}, {0.7f, 1.4f, 0.3f}, {-0.7f, 1.4f, 0.3f}, true));
+    car.meshes.push_back(quad({-0.7f, 0.8f, 0.2f}, {0.7f, 0.8f, 0.2f}, {0.7f, 0.8f, 0.8f}, {-0.7f, 0.8f, 0.8f}, false));
+    const auto glass = render::find_windscreen(car, {0, 1.1f, -0.2f});
+    CHECK(glass.has_value());
+    if (!glass) return;
+    CHECK(glass->meshes.size() == 1 && glass->meshes[0] == 0);
+    // Its frame: z out of it (ahead and up), y up along it, x across; the pane's extent 1.4 m by 0.71 m (and 2 cm more).
+    const gr::Vec3 out = glass->from_car.transform_point({0, 1, 1}) - glass->from_car.transform_point({0, 0, 0});
+    CHECK(near(out.z, std::sqrt(2.0f), 1e-3));
+    CHECK(near(glass->hi[0] - glass->lo[0], 1.44, 1e-3) && near(glass->hi[1] - glass->lo[1], 0.5f * std::sqrt(2.0f) + 0.04f, 1e-3));
+    // No glass ahead (an open car): none.
+    gt3r::scene::Model open;
+    open.meshes.push_back(car.meshes[1]);
+    CHECK(!render::find_windscreen(open, {0, 1.1f, -0.2f}).has_value());
+    // A wiper: a blade along the pane's foot, turned up it about a pivot at its left end, 0 to 90 degrees and back;
+    // the cells it covers at the top of its sweep are the pane's left side, and over its cycle about a quarter of the pane
+    // (the quarter circle of 0.7 m in 1.44 x 0.75 m).
+    gt3r::scene::Model blade;
+    blade.meshes.push_back(quad({-0.7f, 0.92f, 0.78f}, {0.0f, 0.92f, 0.78f}, {0.0f, 0.93f, 0.77f}, {-0.7f, 0.93f, 0.77f}, false));
+    const gr::Vec3 pivot{-0.7f, 0.92f, 0.78f}, axis = gr::normalize({0, 1, 1});
+    std::vector<std::vector<gr::Mat4>> frames;
+    for (int f = 0; f < 64; ++f) {
+        const float a = 3.14159265f / 2 * (f < 32 ? f / 32.0f : (64 - f) / 32.0f), s = std::sin(a / 2);
+        frames.push_back({gr::translate(pivot) * gr::rotate_quat(std::cos(a / 2), axis.x * s, axis.y * s, axis.z * s) * gr::translate(-pivot)});
+    }
+    const auto cells = render::wiper_cells(*glass, {&blade}, frames);
+    CHECK(cells.size() == 64);
+    std::vector<bool> swept(size_t(render::Windscreen::kCellsX * render::Windscreen::kCellsY), false);
+    for (const auto& c : cells)
+        for (const int k : c) swept[size_t(k)] = true;
+    int count = 0, right = 0;
+    for (size_t k = 0; k < swept.size(); ++k)
+        if (swept[k]) ++count, right += int(k % render::Windscreen::kCellsX) >= render::Windscreen::kCellsX * 3 / 4;
+    const float share = float(count) / float(swept.size());
+    CHECK(share > 0.2f && share < 0.45f);
+    CHECK(right == 0);
+    // The drops: more the harder it rains, blown up the glass only at speed.
+    CHECK(render::windscreen_drop_rate(0) == 0 && render::windscreen_drop_rate(0.5f) > render::windscreen_drop_rate(0.1f));
+    CHECK(render::windscreen_flow(5) == 0 && render::windscreen_flow(55) > 0.6f);
 }

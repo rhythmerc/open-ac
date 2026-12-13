@@ -12,6 +12,7 @@
 #include "openac/formats/ac/ac_text.h"
 #include "openac/formats/ac/ambient_shadows.h"
 #include "openac/formats/ac/car_lights.h"
+#include "openac/formats/ac/driver.h"
 #include "openac/formats/ac/instruments.h"
 #include "openac/formats/ac/kn5.h"
 #include "openac/formats/ac/kn5_model.h"
@@ -85,7 +86,7 @@ struct CarGauges {
 
 
 struct Drive::CarPart {
-    enum Kind { Wheel, Disc, Suspension, SteeringWheel, Needle, NeedleMax, Lamp, Readout, MirrorCabin };
+    enum Kind { Wheel, Disc, Suspension, SteeringWheel, Needle, NeedleMax, Lamp, Readout, MirrorCabin, Wiper };
     gt3r::scene::Model model;
     std::vector<render::MeshSurface> surfaces;
     gr::Vec3 pivot;
@@ -99,6 +100,8 @@ struct Drive::CarPart {
     std::vector<std::vector<int>> readout_first; // a readout's first mesh per layout and place (ac::Readout::first)
     std::vector<std::vector<int>> lamps_of;      // per mesh, the lamps (gauges.lamps) that light it; empty: none
     std::vector<std::array<float, 4>> glow;      // per mesh, their emission (render::ForwardRenderer::Item::glow)
+    std::vector<gr::Mat4> wipe;                  // a wiper: its placement in the car at each of kWipeFrames through its cycle
+    static constexpr int kWipeFrames = 64;
 };
 
 struct Drive::Loaded {
@@ -274,7 +277,7 @@ std::function<std::optional<ac::Picture>(const std::string&)> pack_pictures(cons
 std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<float, 3> position, const std::map<std::string, gt3r::Bytes>* replace,
                                         const std::vector<sim::Surface>* surfaces, bool car_parts, int max_picture,
                                         CarGauges gauges, const light::CspTrack* csp,
-                                        std::vector<std::pair<light::CspTrack::Insert, bool>> inserts) {
+                                        std::vector<std::pair<light::CspTrack::Insert, bool>> inserts, bool wipers) {
     auto l = std::make_unique<Drive::Loaded>();
     l->name = base_name(path);
     l->position = position;
@@ -398,6 +401,52 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
             }
             for (const char* name : {"STEER_HR", "STEER_LR"})
                 if (const int root = kn5.find(name); root >= 0) split(root, Part::SteeringWheel, 0);
+            // The wipers (docs/RAIN.md "The windscreen"): the nodes the car's animations/car_wiper.ksanim moves through
+            // its cycle (a file may hold the whole car still: only those whose matrix changes), each a part, the deepest
+            // first (an arm's blade turns on it); each frame's placement in the car (its world as the frame has it, the
+            // animated matrices standing in for the nodes' own, after its world at rest undone). Only with `wipers` (the
+            // look's rain on): split off, a few pixels of the picture differ from AC's (tools/baseline.py; not yet traced).
+            const std::filesystem::path wiper_file = std::filesystem::path(path).parent_path() / "animations" / "car_wiper.ksanim";
+            if (const auto anim = wipers ? gt3r::read_host_file(wiper_file.string()) : std::nullopt) {
+                try {
+                    constexpr int kFrames = Part::kWipeFrames;
+                    std::vector<std::map<std::string, std::array<float, 16>>> frames(kFrames);
+                    for (int f = 0; f < kFrames; ++f) frames[size_t(f)] = ac::ksanim_frame(*anim, double(f) / kFrames);
+                    std::vector<std::pair<int, int>> moved; // depth, node
+                    for (const auto& [name, first] : frames[0]) {
+                        bool moves = false;
+                        for (int f = 1; f < kFrames && !moves; ++f) {
+                            const auto it = frames[size_t(f)].find(name);
+                            if (it == frames[size_t(f)].end()) continue;
+                            for (size_t k = 0; k < 16; ++k) moves = moves || std::fabs(it->second[k] - first[k]) > 1e-4f;
+                        }
+                        const int node = moves ? kn5.find(name) : -1;
+                        if (node < 0) continue;
+                        int depth = 0;
+                        for (int n = node; n >= 0; n = kn5.nodes[size_t(n)].parent) ++depth;
+                        moved.push_back({depth, node});
+                    }
+                    std::sort(moved.begin(), moved.end(), [](auto& a, auto& b) { return a.first > b.first; });
+                    for (const auto& [depth, node] : moved) {
+                        Part* p = split(node, Part::Wiper, 0);
+                        if (!p) continue;
+                        const gr::Mat4 rest_inverse = gr::inverse(gr::Mat4::from(kn5.world(node)));
+                        for (int f = 0; f < kFrames; ++f) {
+                            gr::Mat4 w; // (column vectors: the root's matrix first)
+                            std::vector<int> chain;
+                            for (int n = node; n >= 0; n = kn5.nodes[size_t(n)].parent) chain.push_back(n);
+                            for (auto n = chain.rbegin(); n != chain.rend(); ++n) {
+                                const ac::Kn5::Node& kn = kn5.nodes[size_t(*n)];
+                                const auto it = frames[size_t(f)].find(kn.name);
+                                w = w * gr::Mat4::from(it != frames[size_t(f)].end() ? it->second : kn.matrix);
+                            }
+                            p->wipe.push_back(w * rest_inverse);
+                        }
+                    }
+                } catch (const std::exception& e) {
+                    l->notes.push_back(std::string("wipers: ") + e.what());
+                }
+            }
             // The cabin as seen from outside (COCKPIT_LR, switched off in the nearest level): the mirrors' own
             // reflections show it in place of the cabin seen from inside (COCKPIT_HR), far heavier.
             const int lr = kn5.find("COCKPIT_LR"), hr = kn5.find("COCKPIT_HR");
@@ -823,7 +872,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
                 const ac::TrackLayout::Model& m = layout->models[i];
                 jobs.push_back(std::async(std::launch::async, load_kn5, layout->root + "/" + m.file, m.position,
                                           static_cast<const std::map<std::string, gt3r::Bytes>*>(nullptr), &surfaces, false, opt.max_picture,
-                                          CarGauges{}, static_cast<const light::CspTrack*>(d->csp_.get()), csp_inserts(i)));
+                                          CarGauges{}, static_cast<const light::CspTrack*>(d->csp_.get()), csp_inserts(i), false));
             }
     }
     // A pack's: the models its CSP config inserts, each once, read beside the first model it goes with (the pack has no
@@ -959,7 +1008,8 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         }
         car_job = std::async(std::launch::async, load_kn5, car_file, std::array<float, 3>{}, &skin_files,
                              static_cast<const std::vector<sim::Surface>*>(nullptr), true, opt.max_picture, std::move(gauges),
-                             static_cast<const light::CspTrack*>(nullptr), std::vector<std::pair<light::CspTrack::Insert, bool>>{});
+                             static_cast<const light::CspTrack*>(nullptr), std::vector<std::pair<light::CspTrack::Insert, bool>>{},
+                             opt.look.rain); // (the wipers split off only where it may rain: AC's picture else)
     }
     std::set<std::string> inserted_names;
     for (auto& j : jobs) {
@@ -1159,6 +1209,8 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             std::printf("note: %s has no data.acd or data folder: the car stands still\n", opt.car.c_str());
         }
     }
+
+    d->fit_windscreen();
 
     // The car's place: a distance along the layout's AI line (a number), the named one, else the first grid spot or pit
     // box, else the origin.
@@ -1422,6 +1474,8 @@ void Drive::shade_sun() {
     // The falling drops lit by the rain's sky: its haze's light (the background through them, lighter).
     rain_drops_.color = light_.fog;
     light_.rain = rain_drops_.count > 0 || rain_drops_.splash_count > 0 ? &rain_drops_ : nullptr;
+    windscreen_.sky = light_.fog;
+    light_.windscreen = windscreen_.on ? &windscreen_ : nullptr;
 }
 
 void Drive::force_rain(const std::optional<light::RainState>& state) {
@@ -1473,6 +1527,93 @@ void Drive::update_rain(double seconds) {
         d.car_lo = {1, 1, 1}, d.car_hi = {0, 0, 0};
     }
     update_spray(seconds);
+    update_windscreen(seconds);
+}
+
+void Drive::fit_windscreen() {
+    glass_.reset(), wiper_cells_.clear();
+    if (!car_) return;
+    glass_ = render::find_windscreen(car_->model, eyes_);
+    if (!glass_) {
+        std::printf("windscreen: none found ahead of the eyes (an open car)\n");
+        return;
+    }
+    std::string names;
+    for (const int m : glass_->meshes)
+        if (size_t(m) < car_->surfaces.size()) {
+            car_->surfaces[size_t(m)].windscreen = true;
+            names += (names.empty() ? "" : ", ") + car_->model.meshes[size_t(m)].name;
+        }
+    std::vector<const gt3r::scene::Model*> parts;
+    std::vector<std::vector<gr::Mat4>> frames(CarPart::kWipeFrames);
+    for (const CarPart& p : car_->parts)
+        if (p.kind == CarPart::Wiper && p.wipe.size() == frames.size()) {
+            parts.push_back(&p.model);
+            for (size_t f = 0; f < frames.size(); ++f) frames[f].push_back(p.wipe[f]);
+        }
+    if (!parts.empty()) wiper_cells_ = render::wiper_cells(*glass_, parts, frames);
+    std::set<int> swept;
+    for (const auto& c : wiper_cells_) swept.insert(c.begin(), c.end());
+    std::printf("windscreen: %s, %.2f x %.2f m; %zu wiper parts sweeping %zu of its %d cells%s\n", names.c_str(),
+                double(glass_->hi[0] - glass_->lo[0]), double(glass_->hi[1] - glass_->lo[1]), parts.size(), swept.size(),
+                render::Windscreen::kCellsX * render::Windscreen::kCellsY, parts.empty() ? " (no wipers: the air alone clears it)" : "");
+}
+
+void Drive::update_windscreen(double seconds) {
+    render::Windscreen& w = windscreen_;
+    w.on = false;
+    if (!glass_ || !car_) return;
+    // The wipers: a cycle (out and back) 45 times a minute slow, 65 fast (as FMVSS 104 and EU 1008/2010 ask of the two
+    // speeds: one of at least 45, the other at least 15 fewer); intermittent a cycle every 5 s. Switched off, they finish
+    // their cycle and park.
+    using W = light::RainOptions::Wipers;
+    const float i = rain_.intensity;
+    W mode = rain_options_.wipers;
+    float pause = 0;
+    if (mode == W::Auto) {
+        mode = i <= 0.02f ? W::Off : i < 0.35f ? W::Slow : W::Fast;
+        if (i > 0.02f && i < 0.12f) pause = 5;
+    }
+    const double per_second = (mode == W::Fast ? 65.0 : 45.0) / 60.0;
+    const double was = wiper_phase_;
+    if (wiper_phase_ > 0 || (mode != W::Off && (wiper_wait_ -= float(seconds)) <= 0)) {
+        wiper_phase_ += seconds * per_second;
+        if (wiper_phase_ >= 1) wiper_phase_ = 0, wiper_wait_ = pause;
+    }
+    // The drops: given to the glass as it rains (none under a roof), blown up it at speed.
+    bool sheltered = false;
+    const render::RainDrops& d = rain_drops_;
+    if (d.cell > 0 && rain_eyes_known_) {
+        const int side = render::RainDrops::kCover;
+        const int cx = int(std::floor((rain_eyes_.x - d.cover_x) / d.cell)), cz = int(std::floor((rain_eyes_.z - d.cover_z) / d.cell));
+        if (cx >= 0 && cz >= 0 && cx < side && cz < side) sheltered = d.heights[cz * side + cx] > rain_eyes_.y + 0.5f;
+    }
+    if (!glass_started_ && look_.rain) {
+        // Wet through at the start where the road is (drops on all of it), else clear.
+        std::fill(std::begin(w.wiped), std::end(w.wiped), rain_.wetness > 0.5f && i > 0 ? -1e30f : 0.0f);
+        glass_started_ = true;
+    }
+    if (!sheltered) w.clock += render::windscreen_drop_rate(i) * float(seconds);
+    // Where the wipers passed since the last frame: their frames from where they were to where they are.
+    if (!wiper_cells_.empty() && (wiper_phase_ != was)) {
+        const int n = int(wiper_cells_.size());
+        const int from = int(was * n), to = wiper_phase_ > 0 ? int(wiper_phase_ * n) : n - 1; // (a cycle done: to its end)
+        for (int f = from; f <= to && f < n; ++f)
+            for (const int c : wiper_cells_[size_t(f)]) w.wiped[c] = w.clock;
+    }
+    const float speed = sim_ ? float(sim_->speed()) : 0.0f;
+    const float wrap = render::Windscreen::kFlowSlots * w.slot;
+    w.flow = std::fmod(w.flow + render::windscreen_flow(speed) * float(seconds), wrap);
+    const auto smooth = [](float a, float b, float x) {
+        const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
+        return t * t * (3 - 2 * t);
+    };
+    w.streak = smooth(12, 45, speed);
+    w.fill = 0.55f * (1 - 0.5f * smooth(15, 50, speed));
+    w.size = 0.8f + 0.5f * std::clamp(i / 0.6f, 0.0f, 1.0f);
+    w.to_glass = glass_->from_car;
+    w.lo[0] = glass_->lo[0], w.lo[1] = glass_->lo[1], w.hi[0] = glass_->hi[0], w.hi[1] = glass_->hi[1];
+    w.on = look_.rain && look_.windscreen && w.clock > 0;
 }
 
 void Drive::update_spray(double seconds) {
@@ -2357,6 +2498,11 @@ void Drive::place_parts() {
         }
         if (p.kind == CarPart::MirrorCabin) {
             at = car_at_;
+            continue;
+        }
+        if (p.kind == CarPart::Wiper) {
+            // (Parked: as the model has it, not as the animation's first frame.)
+            at = p.wipe.empty() || wiper_phase_ <= 0 ? car_at_ : car_at_ * p.wipe[size_t(wiper_phase_ * double(p.wipe.size())) % p.wipe.size()];
             continue;
         }
         if (p.kind == CarPart::Readout) {

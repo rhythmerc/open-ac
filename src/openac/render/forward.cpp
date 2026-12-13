@@ -10,6 +10,9 @@
 #include "openac/render/shaders/generated/splash_frag.h"
 #include "openac/render/shaders/generated/splash_vert.h"
 #include "openac/render/shaders/generated/splash_vert_multiview.h"
+#include "openac/render/shaders/generated/windscreen_frag.h"
+#include "openac/render/shaders/generated/windscreen_vert.h"
+#include "openac/render/shaders/generated/windscreen_vert_multiview.h"
 #include "openac/render/lights.h"
 #include "openac/render/wet.h"
 #include "openac/render/shaders/generated/forward_frag.h"
@@ -124,6 +127,19 @@ struct SplashVertexUniforms {
     float ground[RainDrops::kGround * RainDrops::kGround][4];
 };
 static_assert(RainDrops::kGround * RainDrops::kGround == 256, "splash.vert's array");
+
+// shaders/windscreen.vert's and .frag's (std140).
+struct WindscreenVertexUniforms {
+    float view_proj[2][16];
+    float model[16];
+    float to_glass[16];
+};
+struct WindscreenFragmentUniforms {
+    float eye[2][4];
+    float frame[4], look[4], extent[4], sky[4], axis_x[4], axis_y[4], axis_z[4];
+    float wiped[Windscreen::kCellsX * Windscreen::kCellsY];
+};
+static_assert(Windscreen::kCellsX * Windscreen::kCellsY == 288 * 4, "windscreen.frag's array");
 
 struct SkyVertexUniforms {
     float inverse_view_proj[2][16]; // clip -> the direction from the eye (the view with the eye at the origin)
@@ -314,6 +330,7 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     sky_ = sky_pipeline(pt);
     rain_ = rain_pipeline(pt, false);
     splash_ = rain_pipeline(pt, true);
+    windscreen_ = windscreen_pipeline(pt);
     create_reflection_resources(vs1, fs, fs_cut);
     create_mirror_resources(vs1, mv ? vs : nullptr, fs, fs_cut);
     release();
@@ -490,6 +507,112 @@ SDL_GPUGraphicsPipeline* ForwardRenderer::rain_pipeline(const PipelineTarget& t,
     for (SDL_GPUShader* sh : {vs, fs})
         if (sh) SDL_ReleaseGPUShader(ctx_.device(), sh);
     return p;
+}
+
+SDL_GPUGraphicsPipeline* ForwardRenderer::windscreen_pipeline(const PipelineTarget& t) {
+    const bool mv = t.views > 1;
+    SDL_GPUShader* vs = mv ? ctx_.create_shader(spirv(shaders::windscreen_vert_multiview_spv, sizeof(shaders::windscreen_vert_multiview_spv)), true, 0, 1)
+                           : ctx_.create_shader(spirv(shaders::windscreen_vert_spv, sizeof(shaders::windscreen_vert_spv)), true, 0, 1);
+    SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::windscreen_frag_spv, sizeof(shaders::windscreen_frag_spv)), false, 1, 1);
+    SDL_GPUGraphicsPipeline* p = nullptr;
+    if (vs && fs) {
+        SDL_GPUVertexBufferDescription vb{};
+        vb.slot = 0;
+        vb.pitch = sizeof(gt3r::scene::Vertex);
+        vb.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+        SDL_GPUVertexAttribute attrs[2] = {
+            {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, Uint32(offsetof(gt3r::scene::Vertex, pos))},
+            {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, Uint32(offsetof(gt3r::scene::Vertex, normal))},
+        };
+        // Blended over the glass; the target's alpha taken towards 0 as far as a drop shows (the moving items' mark).
+        SDL_GPUColorTargetDescription color{};
+        color.format = t.color;
+        SDL_GPUColorTargetBlendState& b = color.blend_state;
+        b.enable_blend = true;
+        b.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+        b.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+        b.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+        b.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+        b.color_blend_op = b.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+        SDL_GPUGraphicsPipelineCreateInfo pi{};
+        pi.vertex_shader = vs;
+        pi.fragment_shader = fs;
+        pi.vertex_input_state.vertex_buffer_descriptions = &vb;
+        pi.vertex_input_state.num_vertex_buffers = 1;
+        pi.vertex_input_state.vertex_attributes = attrs;
+        pi.vertex_input_state.num_vertex_attributes = 2;
+        pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+        pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+        pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+        // (Its own glass's depth, as near as it can be computed again: pulled a little towards the eye.)
+        pi.rasterizer_state.enable_depth_bias = true;
+        pi.rasterizer_state.depth_bias_constant_factor = 4.0f;
+        pi.rasterizer_state.depth_bias_slope_factor = 1.0f;
+        pi.multisample_state.sample_count = t.samples;
+        pi.depth_stencil_state.enable_depth_test = true;
+        pi.depth_stencil_state.enable_depth_write = false;
+        pi.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER_OR_EQUAL; // reversed depth
+        pi.target_info.color_target_descriptions = &color;
+        pi.target_info.num_color_targets = 1;
+        pi.target_info.has_depth_stencil_target = true;
+        pi.target_info.depth_stencil_format = t.depth;
+#ifdef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER
+        if (mv) {
+            pi.props = SDL_CreateProperties();
+            SDL_SetNumberProperty(pi.props, SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER, t.views);
+#ifdef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_FRAGMENT_DENSITY_MAP_BOOLEAN
+            if (t.density_map) SDL_SetBooleanProperty(pi.props, SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_FRAGMENT_DENSITY_MAP_BOOLEAN, true);
+#endif
+        }
+#endif
+        p = SDL_CreateGPUGraphicsPipeline(ctx_.device(), &pi);
+        if (pi.props) SDL_DestroyProperties(pi.props);
+        if (!p) LOG_WARN("forward renderer: windscreen pipeline: %s", SDL_GetError());
+    }
+    for (SDL_GPUShader* sh : {vs, fs})
+        if (sh) SDL_ReleaseGPUShader(ctx_.device(), sh);
+    return p;
+}
+
+void ForwardRenderer::draw_windscreen(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Queued& q, const Views& views, const Lighting& light) {
+    const Windscreen& w = *light.windscreen;
+    // Placed as its glass was (draw_mesh's views: a moving item's still ones where they are marked unjittered).
+    const bool steady = q.item->moves && mark_moving_ && !jitter_moving_;
+    const Views& drawn = steady ? still_ : views;
+    WindscreenVertexUniforms vu{};
+    for (int v = 0; v < 2; ++v) {
+        const int src = views.count > 1 ? v : 0;
+        for (int k = 0; k < 16; ++k) vu.view_proj[v][k] = drawn.view_proj[src].m[size_t(k)];
+    }
+    for (int k = 0; k < 16; ++k) vu.model[k] = q.world.m[size_t(k)], vu.to_glass[k] = w.to_glass.m[size_t(k)];
+    WindscreenFragmentUniforms fu{};
+    for (int v = 0; v < 2; ++v) {
+        const gr::Vec3& e = views.eye[views.count > 1 ? v : 0];
+        fu.eye[v][0] = e.x, fu.eye[v][1] = e.y, fu.eye[v][2] = e.z;
+    }
+    fu.frame[0] = w.slot, fu.frame[1] = w.flow, fu.frame[2] = w.clock, fu.frame[3] = w.fill;
+    fu.look[0] = w.streak, fu.look[1] = w.size, fu.look[2] = output_power(light, Eyes), fu.look[3] = mark_moving_ ? 1.0f : 0.0f;
+    fu.extent[0] = w.lo[0], fu.extent[1] = w.lo[1], fu.extent[2] = w.hi[0], fu.extent[3] = w.hi[1];
+    fu.sky[0] = w.sky.x, fu.sky[1] = w.sky.y, fu.sky[2] = w.sky.z, fu.sky[3] = reflection_ready() ? 1.0f : 0.0f;
+    // The glass's axes in the world: the rows of to_glass's turn (its inverse's columns, being a turn), as the car is
+    // placed now.
+    const gr::Mat4& g = w.to_glass;
+    const auto world_axis = [&](int row, float* out) {
+        const gr::Vec3 o = q.world.transform_point({0, 0, 0});
+        const gr::Vec3 a = q.world.transform_point({g.at(row, 0), g.at(row, 1), g.at(row, 2)}) - o;
+        out[0] = a.x, out[1] = a.y, out[2] = a.z;
+    };
+    world_axis(0, fu.axis_x), world_axis(1, fu.axis_y), world_axis(2, fu.axis_z);
+    fu.axis_x[3] = float(Windscreen::kFlowSlots);
+    std::copy(std::begin(w.wiped), std::end(w.wiped), fu.wiped);
+    const SDL_GPUTextureSamplerBinding world{reflection_ready() ? reflection_texture_ : reflection_blank_, reflection_levels_};
+    SDL_BindGPUGraphicsPipeline(pass, windscreen_);
+    SDL_BindGPUFragmentSamplers(pass, 0, &world, 1);
+    SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
+    SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
+    for (const gt3r::scene::Primitive& p : q.mesh->primitives)
+        if (p.flags & gt3r::scene::kAlphaBlend)
+            SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, q.mesh->index_offset + p.first_index, q.mesh->vertex_offset, 0);
 }
 
 void ForwardRenderer::create_reflection_resources(SDL_GPUShader* vs, SDL_GPUShader* fs, SDL_GPUShader* fs_cut) {
@@ -996,7 +1119,7 @@ ForwardRenderer::~ForwardRenderer() {
     for (const EyePipelines& e : eye_pipelines_)
         for (SDL_GPUGraphicsPipeline* p : {e.opaque, e.cutout, e.blended, e.cutout_marked, e.blended_marked})
             if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
-    for (SDL_GPUGraphicsPipeline* p : {sky_, rain_, splash_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
+    for (SDL_GPUGraphicsPipeline* p : {sky_, rain_, splash_, windscreen_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
                                        reflection_pipeline_[0], reflection_pipeline_[1], reflection_pipeline_[2], cloud_pipeline_,
                                        mirror_temporal_[0], mirror_temporal_[1], edge_pipeline_[0], edge_pipeline_[1], low_pipeline_,
                                        low_steady_pipeline_, low_top_pipeline_, low_steady_top_pipeline_, low_fine_pipeline_,
@@ -1497,6 +1620,13 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
                 SDL_BindGPUIndexBuffer(pass, &ibuf, SDL_GPU_INDEXELEMENTSIZE_32BIT);
             }
             draw_mesh(cmd, pass, q, kind, views, light, stats);
+            if (kind == Blended && windscreen_ && light.windscreen && light.windscreen->on) {
+                const MeshSurface* s = surface_of(*q.item, q.mesh);
+                if (s && s->windscreen) {
+                    draw_windscreen(cmd, pass, q, views, light);
+                    bind(car_bound ? &by_draw : eyes); // (the buffers stay bound)
+                }
+            }
         }
         if (car_bound) drawing_by_draw_ = form_by_draw_car_ = false;
     }

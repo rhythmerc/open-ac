@@ -132,8 +132,9 @@
 //                                                        heavy enough); --wet on|off (the track darker, glossier, the road
 //                                                        mirroring), --rain-drops on|off (falling streaks), --splashes on|off
 //                                                        (drops landing: crowns, ripples on standing water), --spray on|off
-//                                                        (the haze behind the cars ahead), --wet-grip on|off (the tyres'
-//                                                        grip on a wet road), --rain-sound on|off
+//                                                        (the haze behind the cars ahead), --windscreen on|off (drops on
+//                                                        the car's windscreen), --wipers auto|off|slow|fast, --wet-grip
+//                                                        on|off (the tyres' grip on a wet road), --rain-sound on|off
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time, --gpu-parts (each part of a frame timed on the GPU); --shot writes
 //            both eyes, --shot-panel <png> the panel over them; --lights-per-tile n (the most lights a tile holds: 16; 0: none),
@@ -662,6 +663,15 @@ int main(int argc, char** argv) {
         } else if (a == "--wet" && i + 1 < argc) scene.look.wet = std::string(argv[++i]) == "on";
         else if (a == "--rain-drops" && i + 1 < argc) scene.look.rain_drops = std::string(argv[++i]) == "on";
         else if (a == "--splashes" && i + 1 < argc) scene.look.splashes = std::string(argv[++i]) == "on";
+        else if (a == "--windscreen" && i + 1 < argc) scene.look.windscreen = std::string(argv[++i]) == "on";
+        else if (a == "--wipers" && i + 1 < argc) {
+            const auto w = openac::light::wipers_named(argv[++i]);
+            if (!w) {
+                std::fprintf(stderr, "--wipers: auto, off, slow or fast\n");
+                return 2;
+            }
+            scene.rain.wipers = *w;
+        }
         else if (a == "--spray" && i + 1 < argc) scene.look.spray = std::string(argv[++i]) == "on";
         else if (a == "--wet-grip" && i + 1 < argc) scene.rain.grip = std::string(argv[++i]) == "on";
         else if (a == "--rain-sound" && i + 1 < argc) scene.rain.sound = std::string(argv[++i]) == "on";

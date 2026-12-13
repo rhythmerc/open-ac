@@ -666,6 +666,7 @@ struct DriveScene : HeadsetScene {
         const float rain_force = drive->rain_forced() ? drive->rain().intensity : -1.0f;
         live.rain_force = rain_force;
         live.rain_sound = drive->rain_sound();
+        live.wipers = int(drive->wipers());
         live.look = drive->look(), live.has_csp_config = drive->has_csp_config(), live.lights_per_tile = chosen.lights_per_tile, live.lights_low = chosen.lights_low;
         live.ground_lights = chosen.ground_lights, live.ground_show = chosen.ground_show;
         live.lights_fine = chosen.lights_low_fine[1] > 1 || chosen.lights_low_fine[0] > 1;
@@ -702,6 +703,7 @@ struct DriveScene : HeadsetScene {
         // (Kept with the drive's options too: what close_menu saves, and what the drive starts again with.)
         if (live.look != drive->look()) drive->set_look(live.look), current.look = live.look;
         if (live.rain_sound != drive->rain_sound()) drive->set_rain_sound(live.rain_sound), current.rain.sound = live.rain_sound;
+        if (const auto w = light::RainOptions::Wipers(live.wipers); w != drive->wipers()) drive->set_wipers(w), current.rain.wipers = w;
         if (live.rain_force != rain_force) // (not kept with the drive's options: a check's, for now)
             drive->force_rain(live.rain_force < 0 ? std::nullopt : light::rain_named(std::to_string(live.rain_force).c_str()));
         chosen.hud = live.hud, chosen.debug_hud = live.numbers, chosen.mirrors = live.mirrors, chosen.eye_scale = live.eye_scale;
