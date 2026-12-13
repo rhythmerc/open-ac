@@ -366,6 +366,12 @@ public:
     void set_lights_low_top(float share) { low_top_ = std::clamp(share, 0.0f, 1.0f); }
     // The track's cascades drawn again at the next draw_shadows (its items changed).
     void invalidate_shadows() { for (bool& d : shadow_frame_.drawn) d = false; }
+    // Meshes of grass and bushes (MeshSurface::grass) drawn, or left out of every pass (the track's cascades drawn
+    // again as it changes).
+    void set_grass(bool on) {
+        if (on != grass_) grass_ = on, invalidate_shadows();
+    }
+    bool grass() const { return grass_; }
     // The track's items changed within this box (a streamed track's cells came or went): the cascades that may reach it
     // are drawn again.
     void world_changed(const gr::Vec3& lo, const gr::Vec3& hi);
@@ -430,6 +436,8 @@ private:
     static Of kind_of(const Item& item) { return item.moves ? Of::Moving : item.travels ? Of::Travelling : Of::Track; }
     void draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, int layer, const ShadowBox& box,
                            const gr::Vec3& eye, Of of, Stats* stats);
+    // A mesh left out of every pass whatever its distance (grass while set_grass is off).
+    bool left_out(const MeshSurface* s) const { return s && s->grass && !grass_; }
     static const MeshSurface* surface_of(const Item& item, const gr::GpuModel::MeshInfo* mesh) {
         const size_t i = size_t(mesh - item.model->meshes().data());
         return item.surfaces && i < item.surfaces->size() ? &(*item.surfaces)[i] : nullptr;
@@ -628,6 +636,7 @@ private:
     bool lights_low_on_ = false;
     // The light is the moon's (Lighting::Sky::glow set): its shadows read the maps once a point, not four times.
     bool moon_shadows_ = false;
+    bool grass_ = true; // set_grass
     int low_drawn_w_ = 0, low_drawn_h_ = 0;
     struct Was {
         const gr::GpuModel* model = nullptr;

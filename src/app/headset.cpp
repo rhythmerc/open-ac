@@ -168,6 +168,8 @@ struct HeadsetScene {
     virtual int msaa() const { return 0; }
     // The reflection map's size and how often it is drawn (none: HeadsetOptions').
     virtual std::optional<render::ReflectionOptions> reflection() const { return std::nullopt; }
+    // A track's grass and bushes drawn (render::ForwardRenderer::set_grass; none: HeadsetOptions').
+    virtual std::optional<bool> grass() const { return std::nullopt; }
     // The eyes drawn at so many times the session's size, a side.
     virtual float render_scale() const { return 1; }
     // Dynamic resolution, up to that size (render/dynamic_resolution.h); run() says whether it can be had, and the size drawn
@@ -425,6 +427,7 @@ struct DriveScene : HeadsetScene {
         return render::TemporalOptions{chosen.taa_blend, chosen.taa_clamp, chosen.taa_spread, chosen.texture_bias, chosen.taa_sharp, chosen.taa_car, chosen.taa_mirrors};
     }
     int msaa() const override { return chosen.msaa; }
+    std::optional<bool> grass() const override { return chosen.grass; }
     std::optional<render::ReflectionOptions> reflection() const override {
         return render::ReflectionOptions{chosen.reflection_size, chosen.reflection_faces};
     }
@@ -908,6 +911,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 fr.set_reflection(*r);
                 std::printf("the reflection map %d texels a side, %d of its faces a frame\n", r->size, fr.reflection().faces);
             }
+            fr.set_grass(scene.grass().value_or(opt.grass));
             if (!session->begin_frame()) {
                 SDL_Delay(5);
                 continue;

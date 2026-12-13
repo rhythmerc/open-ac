@@ -1178,7 +1178,7 @@ void ForwardRenderer::draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::ve
                 const gr::GpuModel::MeshInfo& mesh = meshes[mi];
                 if (mesh.lod != 0 || !item.has(mi)) continue;
                 const MeshSurface* surface = item.surfaces && mi < item.surfaces->size() ? &(*item.surfaces)[mi] : nullptr;
-                if (surface && !surface->casts_shadows) continue;
+                if (surface && (!surface->casts_shadows || left_out(surface))) continue;
                 bool any = false;
                 for (const gt3r::scene::Primitive& p : mesh.primitives)
                     any = any || (!(p.flags & gt3r::scene::kAlphaBlend) && ((p.flags & gt3r::scene::kAlphaTest) != 0) == cutout);
@@ -1234,7 +1234,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
             const gr::Mat4 world = item.placement * mesh.transform;
             const gr::Vec3 c = world.transform_point(mesh.center);
             const MeshSurface* surface = surface_of(item, &mesh);
-            if (surface && !surface->drawn_at(gr::length(lod_point(world, mesh, surface) - centre))) {
+            if (left_out(surface) || (surface && !surface->drawn_at(gr::length(lod_point(world, mesh, surface) - centre)))) {
                 if (stats) ++stats->culled;
                 continue;
             }
@@ -1384,7 +1384,7 @@ void ForwardRenderer::draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vect
                 const gr::Vec3 at = world.transform_point(mesh.center);
                 const float far = gr::length(at - c);
                 const MeshSurface* surface = surface_of(item, &mesh);
-                if ((surface && !surface->drawn_at(gr::length(lod_point(world, mesh, surface) - c))) || mesh.radius < least * far || planes.sphere_outside(at, mesh.radius)) continue;
+                if (left_out(surface) || (surface && !surface->drawn_at(gr::length(lod_point(world, mesh, surface) - c))) || mesh.radius < least * far || planes.sphere_outside(at, mesh.radius)) continue;
                 bool has[2] = {};
                 for (const gt3r::scene::Primitive& p : mesh.primitives)
                     if (!(p.flags & gt3r::scene::kAlphaBlend)) has[(p.flags & gt3r::scene::kAlphaTest) ? 1 : 0] = true;
@@ -1575,7 +1575,7 @@ void ForwardRenderer::draw_mirror_picture(SDL_GPUCommandBuffer* cmd, MirrorTarge
         for (const gr::GpuModel::MeshInfo& mesh : item.model->meshes()) {
             if (mesh.lod != 0 || !item.drawn(size_t(&mesh - item.model->meshes().data()))) continue;
             const MeshSurface* surface = surface_of(item, &mesh);
-            if (surface && (surface->mirror || !surface->in_mirrors)) continue;
+            if (surface && (surface->mirror || !surface->in_mirrors || left_out(surface))) continue;
             const gr::Mat4 world = item.placement * mesh.transform;
             const gr::Vec3 at = world.transform_point(mesh.center);
             const float distance = gr::length(at - eye);
@@ -1894,7 +1894,8 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                     any = any || cut_out(p) == (cutout != 0);
                 if (!any) continue;
                 const gr::Vec3 c = world.transform_point(mesh.center);
-                if (const MeshSurface* surface = surface_of(item, &mesh); surface && !surface->drawn_at(gr::length(lod_point(world, mesh, surface) - centre))) continue;
+                if (const MeshSurface* surface = surface_of(item, &mesh);
+                    left_out(surface) || (surface && !surface->drawn_at(gr::length(lod_point(world, mesh, surface) - centre)))) continue;
                 if (planes[0].sphere_outside(c, mesh.radius) && planes[1].sphere_outside(c, mesh.radius)) continue;
                 const gr::Mat4 before = was * mesh.transform;
                 for (int k = 0; k < 16; ++k) vu.model[k] = world.m[size_t(k)], vu.last_model[k] = before.m[size_t(k)];

@@ -165,7 +165,7 @@ launcher::PlayerSettings player_settings(const SceneOptions& o) {
     S s;
     s.in_car = o.cockpit, s.hud = o.hud;
     s.mirrors = !o.mirrors ? S::Mirrors::Off : o.mirror_perspective ? S::Mirrors::Perspective : S::Mirrors::Basic;
-    s.msaa = S::msaa_of(o.msaa), s.taa = o.taa, s.reflections = S::reflections_of(o.reflection_size);
+    s.msaa = S::msaa_of(o.msaa), s.taa = o.taa, s.reflections = S::reflections_of(o.reflection_size), s.grass = o.grass;
     return s;
 }
 
@@ -180,6 +180,7 @@ void use_settings(SceneOptions& o, const launcher::PlayerSettings& s) {
     if (s.msaa != now.msaa) o.msaa = S::samples(s.msaa);
     if (s.taa != now.taa || s.msaa != now.msaa) o.taa_car = s.taa_car();
     if (s.reflections != now.reflections) o.reflection_size = S::texels(s.reflections);
+    o.grass = s.grass;
 }
 
 int run_scene(const SceneOptions& options) {
@@ -405,6 +406,7 @@ int run_scene(const SceneOptions& options) {
                              render::ReflectionOptions{opt.reflection_size, opt.reflection_faces}, render::MirrorOptions{opt.mirror_size});
             renderer->set_lights_per_tile(opt.lights_per_tile);
             renderer->set_lights_draw(opt.lights_draw);
+            renderer->set_grass(opt.grass);
         };
         make_renderer();
         render::ForwardRenderer& fr = *renderer; // (made again in the same place)
@@ -638,6 +640,7 @@ int run_scene(const SceneOptions& options) {
                 have_last_views = false;
             }
             if (reflect_again) reflect_again = false, fr.set_reflection({opt.reflection_size, opt.reflection_faces});
+            fr.set_grass(opt.grass);
             const render::FrameSize size = render::frame_size(out_w, out_h, opt.render_scale, taa != nullptr, 16384, 16384);
             const int w = size.w, h = size.h;
             if (size != made) {

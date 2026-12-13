@@ -20,6 +20,7 @@ struct PlayerSettings {
     bool taa = true;
     bool sharpen = true;            // the headset's (the rest too), with TAA
     Reflections reflections = Reflections::Sky;
+    bool grass = true; // a track's grass and bushes (render::MeshSurface::grass)
     bool dynamic_resolution = true;
     bool space_warp = true;
     // The wheel in the hands: its turn, lock to lock, and how strongly the hands feel each thing, percent.
@@ -48,9 +49,9 @@ bool from_name(const std::string& name, PlayerSettings::Mirrors& to);
 bool from_name(const std::string& name, PlayerSettings::Msaa& to);
 bool from_name(const std::string& name, PlayerSettings::Reflections& to);
 
-// A PC's: the camera, the HUD, the mirrors, the antialiasing and the reflections. What the file does not say is as in
-// `fallback`. A file from before MSAA and TAA were apart ("antialiasing": "off", "2x", "4x", "8x", "taa") is read as it
-// meant: "taa" was TAA over 2xMSAA.
+// A PC's: the camera, the HUD, the mirrors, the antialiasing, the reflections and the grass. What the file does not
+// say is as in `fallback`. A file from before MSAA and TAA were apart ("antialiasing": "off", "2x", "4x", "8x", "taa")
+// is read as it meant: "taa" was TAA over 2xMSAA.
 PlayerSettings read_settings(const std::string& file, const PlayerSettings& fallback = {});
 bool write_settings(const std::string& file, const PlayerSettings& s);
 

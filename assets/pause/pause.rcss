@@ -166,6 +166,7 @@ scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active { backgrou
 	.hero { font-size: 112dp; letter-spacing: -5.6dp; }
 	.hero.long { font-size: 94dp; letter-spacing: -4.7dp; }
 	.setting { min-height: 80dp; font-size: 20dp; }
+	.picture .setting { min-height: 70dp; } /* (its seven rows within the card, as the Wheel tab's) */
 	.word { height: 52dp; line-height: 52dp; font-size: 19dp; }
 	#results { gap: 24dp; }
 	#results .card.full { height: 500dp; }

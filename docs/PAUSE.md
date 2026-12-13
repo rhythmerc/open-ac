@@ -35,7 +35,7 @@ They apply at once, behind the screen.
 | | PC | Headset |
 |---|---|---|
 | View | Camera, HUD, Mirrors | HUD, Mirrors |
-| Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High | MSAA: Off, 2x, 4x; TAA; Sharpen (with TAA); Reflections; Dynamic Resolution; Application Space Warp |
+| Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | MSAA: Off, 2x, 4x; TAA; Sharpen (with TAA); Reflections; Grass and Bushes; Dynamic Resolution; Application Space Warp |
 | Wheel | | Wheel turn; haptics: Steering force, Wheel lock, Tires, Road, Hits |
 
 - **Mirrors**: Basic is one picture for all of them; Perspective-Correct is each mirror's own reflection, and in the headset
@@ -46,6 +46,11 @@ They apply at once, behind the screen.
   (`"antialiasing"`) is read as it meant: TAA was TAA over 2xMSAA.
 - **Reflections**: the reflection map's side, Low 128, Medium 256, High 512 texels (Sky: none, the sky alone). The debug
   panel's finer choices show as the nearest above.
+- **Grass and Bushes**: off, a track's `ksGrass` meshes (`render::MeshSurface::grass`) are drawn in no pass: the eyes,
+  shadows, reflections, mirrors, motion. They are still loaded. A quarter to a half of a stock track's triangles
+  (docs/formats/assetto_corsa.md "ksGrass"); at Magione's start, the eyes' 428,000 triangles became 315,000 and the
+  mirrors' 71,000 49,000, and from the car the grass looks much the same, the ground's own picture under it. On a
+  new player's and as a new Quest install starts: on. `--grass on|off`.
 - **Haptics**: a strength stands for all of its group (Tires: locking, spinning, sliding), shown as the strongest. 0 is off.
 - A setting left alone keeps what the debug panel or the arguments made of it, however fine.
 - **Kept**: on a PC in `settings.json` in the player's folder (arguments win over it; `--shot` and `--report` runs don't

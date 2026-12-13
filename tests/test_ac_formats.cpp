@@ -581,7 +581,7 @@ TEST(ac_model_surfaces) {
     ac::kn5_model(wall, {}, notes, &walls);
     CHECK(walls[0].at_uvs && walls[0].mask >= 0 && walls[0].layered() && !g.at_uvs);
     CHECK(walls[0].scale[0] == 15 && walls[0].scale_v[0] == 80 && walls[0].scale[1] == 1 && walls[0].scale_v[1] == 4);
-    // Grass: its shades over the ground; trees take no shadows.
+    // Grass: its shades over the ground, marked as grass; trees take no shadows.
     ac::Kn5 green = m;
     green.materials[0].shader = "ksGrass";
     green.materials[0].values = {{"scale", {0, 0.005f, 0.01f, 0}}, {"gain", value(0.75f)}};
@@ -591,6 +591,7 @@ TEST(ac_model_surfaces) {
     ac::kn5_model(green, {}, notes, &plants);
     CHECK(plants[0].variation && plants[0].layered() && plants[0].mask < 0 && plants[0].gain == 0.75f);
     CHECK(plants[0].scale[0] == 0.005f && plants[0].scale_v[0] == 0.01f && plants[0].takes_shadows && !plants[1].takes_shadows);
+    CHECK(plants[0].grass && !plants[1].grass); // (the grass switch's: ksGrass alone)
     // Custom Shaders Patch's emissive shaders: the emission times txEmissive (its red alone with emChannelsMode 1), and not
     // times the base with emSkipDiffuseMap 1. Other shaders' emission covers all of the mesh.
     ac::Kn5 lit = m;

@@ -22,7 +22,7 @@ PlayerSettings player_settings(const HeadsetOptions& o) {
     s.in_car = true, s.hud = o.hud;
     s.mirrors = !o.mirrors ? Mirrors::Off : o.mirror_perspective ? Mirrors::Perspective : Mirrors::Basic;
     s.msaa = PlayerSettings::msaa_of(std::min(o.msaa, 4)), s.taa = o.taa;
-    s.reflections = PlayerSettings::reflections_of(o.reflection_size);
+    s.reflections = PlayerSettings::reflections_of(o.reflection_size), s.grass = o.grass;
     s.sharpen = o.sharpen, s.dynamic_resolution = o.dynamic_resolution, s.space_warp = o.space_warp;
     s.wheel_degrees = o.wheel_degrees;
     s.steering_force = percent(o.steer_push, {o.steer_push_strength}), s.wheel_lock = percent(o.lock_cue, {o.lock_strength});
@@ -44,6 +44,7 @@ void use_settings(HeadsetOptions& o, const PlayerSettings& before, const PlayerS
     if (after.msaa != before.msaa) o.msaa = PlayerSettings::samples(after.msaa);
     if (after.taa != before.taa || after.msaa != before.msaa) o.taa_car = after.taa_car();
     if (after.reflections != before.reflections) o.reflection_size = PlayerSettings::texels(after.reflections);
+    if (after.grass != before.grass) o.grass = after.grass;
     if (after.dynamic_resolution != before.dynamic_resolution) o.dynamic_resolution = after.dynamic_resolution;
     if (after.space_warp != before.space_warp) o.space_warp = after.space_warp;
     if (after.wheel_degrees != before.wheel_degrees) o.wheel_degrees = after.wheel_degrees;

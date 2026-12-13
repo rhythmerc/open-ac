@@ -22,6 +22,9 @@ struct MeshSurface {
     // The ground: a track's mesh lying on its physical ground (any surface of surfaces.ini but walls: the road, kerbs,
     // grass, sand ...) or facing mostly up (terrain with none). The mirrors keep its own draw distances.
     bool ground = false;
+    // Cards of grass or bushes beside the track (a ksGrass material): left out while the renderer's grass is off
+    // (ForwardRenderer::set_grass).
+    bool grass = false;
     // Detail pictures (texture indices into the model's textures; -1 none). With a mask: the four details weighted by
     // the mask's red, green, blue and alpha at the mesh's UVs (their weights sum to 1), each tiled over the ground: at
     // the model's x and z in metres times its scale. Without one: detail[0] alone, at the mesh's UVs times scale[0].

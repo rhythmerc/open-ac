@@ -219,6 +219,13 @@ times the pair `scale` (in the 2-lane form: 0.005, 0.005); measured with four gr
 ✔ On Magione: strips about 0.9 m wide and 0.14 m tall leaning 50 to 60
 degrees, each a pair of triangles facing each way with the same normals, pointing straight up (1,127,278 triangles in
 77 meshes, drawn to 90 m); seen from either side, a strip is lit as the ground under it.
+✔ The stock tracks' share of all their triangles (every model of the track's folder; 2026-12-13): Magione 47 %, Monza
+1966 50 %, Zandvoort 47 %, Mugello 39 %, Imola 39 %, Nürburgring 36 %, Silverstone 1967 34 %, Nordschleife 33 %,
+Silverstone 33 %, Spa 32 %, Monza 31 %, Vallelunga 29 %, Barcelona 26 %, Red Bull Ring 25 %, Brands Hatch 23 %,
+Highlands 10 %, the drift track 73 %. Its materials are grass (`grass_BB`, `bbgrass`, `grassbb` ...) or bushes
+(`bushes` at Barcelona, Brands Hatch and Highlands, `BUSHES` at the Red Bull Ring, `bb-bush` at Zandvoort). Black Cat
+County and Laguna Seca draw their grass cards with `ksPerPixelAT` instead; Trento-Bondone and the drag strip have none.
+The settings' Grass and Bushes leaves every `ksGrass` mesh out (docs/PAUSE.md).
 
 **`ksTree`**: ✔ the sun lights it whatever stands between (cards in the shade of a wall are as bright as in the sun;
 `ksPerPixelAT` and `ksGrass` ones go dark), by its normals as any other material.

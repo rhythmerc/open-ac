@@ -50,13 +50,14 @@ PlayerSettings read_settings(const std::string& file, const PlayerSettings& fall
     from_name((*v)["msaa"].as_string(), s.msaa);
     s.taa = (*v)["taa"].as_bool(s.taa);
     from_name((*v)["reflections"].as_string(), s.reflections);
+    s.grass = (*v)["grass"].as_bool(s.grass);
     return s;
 }
 
 bool write_settings(const std::string& file, const PlayerSettings& s) {
     json::Value v;
     v.set("camera", s.in_car ? "car" : "behind"), v.set("hud", s.hud), v.set("mirrors", name_of(s.mirrors));
-    v.set("msaa", name_of(s.msaa)), v.set("taa", s.taa), v.set("reflections", name_of(s.reflections));
+    v.set("msaa", name_of(s.msaa)), v.set("taa", s.taa), v.set("reflections", name_of(s.reflections)), v.set("grass", s.grass);
     const std::string text = v.write(2) + "\n";
     return replace_user_file(file, text);
 }
