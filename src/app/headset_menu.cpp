@@ -482,6 +482,11 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::Checkbox("Drops", &live.look.rain_drops);
     ImGui::SetItemTooltip("Falling rain: streaks about the eyes");
     ImGui::SameLine();
+    ImGui::Checkbox("Splashes", &live.look.splashes);
+    ImGui::SetItemTooltip("Rain landing about the eyes: crowns on the road, ripples on standing water");
+    ImGui::Checkbox("Sound", &live.rain_sound);
+    ImGui::SetItemTooltip("Its sound: the rain around, on the roof from inside, the tyres' spray");
+    ImGui::SameLine();
     ImGui::Checkbox("Spray", &live.look.spray);
     ImGui::SetItemTooltip("The haze the cars ahead throw up off a wet road");
     ImGui::EndDisabled();

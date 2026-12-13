@@ -29,11 +29,12 @@ the picture is AC's (`tools/baseline.py check`); under Enhanced they are on.
 | Wet surfaces | `--wet on \| off` | The track darker and glossier as it gets wet, the road mirroring what is around. The panel: "Wet". |
 | Falling rain | `--rain-drops on \| off` | Streaks about the eyes. The panel: "Drops". |
 | Spray | `--spray on \| off` | The haze the cars ahead throw up off a wet road. The panel: "Spray". |
+| Splashes | `--splashes on \| off` | The rain landing about the eyes: crowns on the ground, ripples on standing water. The panel: "Splashes". |
 | Wet grip | `--wet-grip on \| off` | The tyres' grip falls on a wet road. |
-| Rain sound | `--rain-sound on \| off` | Its sound. |
+| Rain sound | `--rain-sound on \| off` | Its sound. The panel: "Sound". |
 | Shadows without sun | `--dark-shadows on \| off` | Off (the default): the sun's shadow maps are neither drawn nor read while it gives no light. On: drawn anyway, to compare. |
 
-`args.txt` keeps `--rain`, `--wet`, `--rain-drops` and `--spray` (with the look's switches when they are a custom mix, and a forced state when one was given),
+`args.txt` keeps `--rain`, `--wet`, `--rain-drops`, `--spray` and `--splashes` (with the look's switches when they are a custom mix, and a forced state when one was given),
 `--wet-grip off` and `--rain-sound off`. The debug panel's Force is not kept.
 
 ### The state (`src/openac/light/rain.h`)
@@ -131,6 +132,32 @@ water, at most 1), how fast it goes (to 35 m/s), how near it is (squared) and ho
 car's, eased over a quarter of a second, makes the fog greyer and thicker (towards 0.92) and closer (towards 50 m):
 uniforms only (`light::spray_fog`). The cars are a race's and the traffic's.
 
+### Splashes (`shaders/splash.vert`, `.frag`; `--splashes`)
+
+The rain landing about the eyes, drawn just before the falling drops by the same kind of draw (instanced quads, no
+buffers, added light, the moving items' alpha mark, both eyes in one draw):
+
+- **Where**: slots in a square of 18 m about the eyes, each landing a drop every 0.6 s at a place and moment hashed from
+  its number and its cycle, in world coordinates (so a splash stays where it landed as the head moves). 6,000 slots at
+  an intensity of 0.6 (10,000 splashes a second), as intensity^0.7 below it, divided by 1 + speed / 12 m/s (moving, the
+  ground near the car is seen too briefly to need them).
+- **The ground**: a 16 x 16 grid of 1.5 m cells about the eyes, each cast down onto the collision from 40 m above (four
+  rows a frame, again once the eyes are 3 m from its middle), holding its height, its slopes and whether it is road (a
+  track or pit lane surface) or soft ground; walls and anything steeper than 60 degrees hold none. A splash sits on its
+  cell's plane, so it follows kerbs and cambers (on the topmost surface: a roof with collision takes them); none where
+  the cell is empty.
+- **Crowns**: on road (and at half strength on soft ground), an upright quad turned to the eyes, a crown about 3.5 cm high rising and falling back
+  over 0.12 s: a rim and a few drops thrown off it.
+- **Ripples**: on road where there is standing water (as many as `0.9 x water / 0.6` of the splashes), a ring on the
+  ground's plane growing from 6 mm to 3 to 7 cm as the square root of its age over 0.5 s, and a fainter one inside it,
+  fading as it grows; fainter than a crown, and gone where it would be under 3 pixels across.
+- **Their light**: the haze's colour and the player's headlamps' beams (as the falling drops'), 0.9 at most, larger in
+  heavy rain (0.7 to 1.3 times).
+
+Cost on the desktop's simulated headset (as below), Magione at rain 0.6, standing: +0.01 to 0.02 ms on the eyes' pass,
+from the seat and from the chase camera (within the noise). On the Quest about +0.2 to 0.5 ms (an estimate: 6,000
+instances of six vertices, both eyes, most small on screen), to be measured.
+
 ### What it costs
 
 Measured with `--xr --gpu-parts` on the desktop's simulated headset (eyes of 320 x 256, multiview, 2 samples; an RTX
@@ -159,13 +186,80 @@ field, traffic) and the AI's speeds are not changed yet.
 
 ### Sound (`src/openac/sound/rain_sound.h`)
 
-Made in code, no recordings: three seamless stereo loops synthesized on a thread the first time it rains (noise shaped
-by one-pole filters, and drops as damped resonators at random sizes, pitches and times), played through the car's mixer:
+Made in code, no recordings (rebuilt 2026-12-13 from the physics of drops; the first version's noise and fixed-pitch
+rings sounded thin). Every sound is a sum of single drops, as many as land at the rain's rate, of the sizes rain has,
+each heard as what it hits makes of it. Seven seamless stereo loops and twelve one-shot drops, synthesized on a thread
+the first time it rains (about 0.7 s on the desktop), played through the car's mixer.
 
-- the rain around: fine drops (1.5 to 9 kHz) and a few near (0.7 to 3 kHz) over a hiss; level by the square root of
-  the intensity; from inside the car quieter (0.35) and below 1.1 kHz;
-- the roof's drumming (drops of 250 Hz to 1.4 kHz ringing longer), from inside only;
-- the tyres' hiss on a wet road: by the wetness and the speed (from 2 to 40 m/s), its pitch up with speed.
+**The rain, as drops [V].**
+
+- Its rate: `rain_rate` = 40 intensity² mm/h (0.1: 0.4 mm/h; 0.3: 3.6; 0.5: 10; ours [I], to the meteorological
+  classes: light below 2.5, heavy above 7.6).
+- Their sizes: Marshall and Palmer, N(D) = 8000 e^(−ΛD) per m³ per mm, Λ = 4.1 R^−0.21 per mm; landing as N(D) v(D)
+  (the faster large ones land more often than they hang in the air).
+- Their speeds: Gunn and Kinzer's, as Atlas et al. fitted them, v = 9.65 − 10.3 e^(−0.6 D) m/s (D in mm: 2 mm, 6.5 m/s).
+- How many land: the integral of N v (at 10 mm/h about 4,500 a square metre a second, of which 90 over 2.2 mm). Each loop
+  keeps the largest drops within its reach up to a budget a second (1,500 to 8,000) and leaves the rest to a hiss.
+
+**What a drop makes of what it hits [V].**
+
+- **On something firm** (the road, the roof): its force rises as √t to a peak of about 0.85 ρ D² v² at 0.2 D/v and dies
+  away by 2 D/v (Gordillo, Sun and Cheng 2018); what is heard of a firm surface moving with it is the force's rate of
+  change: a sharp click, 0.1 to 1 ms long. Loudness by drop goes as D² v² (a 4 mm drop some 60 dB over a 0.5 mm one),
+  and by distance as 1/r.
+- **A splash's crown**: a short burst of noise about 1.2 to 9 kHz, higher for small drops (ours [I]).
+- **On water** (Medwin, Nystuen and others 1992): drops of 0.8 to 1.1 mm trap a bubble every time and ring at 13 to 16
+  kHz ("type I"); 1.1 to 2.2 mm click only; 2.2 mm and up click loudly and trap a bubble ringing at 2 to 10 kHz, lower for
+  larger drops ("type II"). A bubble of radius r rings at Minnaert's frequency, 3.28 / r Hz, damped at d = 0.13 / r +
+  0.0072 r^−1.5 per second, its pitch rising as f₀ (1 + 0.1 d t) and its loudness as r^1.5 (van den Doel 2005: a 1 mm
+  bubble rings 3 ms, a 3 mm one 11 ms; a fixed decay was the first version's weakness).
+- **On a car's roof**: a 0.7 mm steel panel of 1.8 m² has about 0.8 modes a hertz, dense above a few hundred hertz,
+  and its mobility is even there, so it moves as the force drives it: each drop is heard as its click and a short burst
+  of the panel's upper modes, over 12 drum modes from 60 to 400 Hz rung by where it lands (their shapes, sin(mπx)
+  sin(nπy), there) with a loss factor of 0.08 (the damping pads and headliner turn drumming into duller thuds). Drops on
+  the windscreen tick brighter, from ahead, ringing about 2 kHz (as Farnell's glass). The headliner takes the highs
+  above 4 kHz. These are typical numbers, not one car's [I]; no measured car-roof spectrum was found (SAE's are paywalled).
+- **Through the body**: what is outside is heard inside 15 dB quieter and below 800 Hz (glass's mass law: about 34 dB
+  at 1 kHz, 40 at 2, rising 6 dB an octave) [I from the mass law].
+- **The tyres**: a wet road adds about 10 dB above 1 kHz to the tyres' noise, the same at any speed (Bergmann; Descornet),
+  and the tyres' noise rises as 35 log₁₀ v (close-proximity measurements): the spray's level goes as v^1.75, its pitch
+  as √(v / 30 m/s). Its sound: fine water thrown against the arches and floor (20,000 small clicks a second over a hiss
+  of 1 to 7 kHz), and off standing water a slosh (300 larger splashes a second, 200 to 1,200 Hz, over a hiss swelling
+  at 3 to 8 Hz). How deep the water is stops mattering past about 0.4 mm (Edjeou 2024), so it goes by `water` eased.
+
+**The loops** (each the second of two passes over drops placed round a circle of time, so its end runs into its start;
+each rounded off past 8 times its level):
+
+| Loop | What | Heard |
+| --- | --- | --- |
+| Around, light and heavy | drops within 12 m at 2 and 16 mm/h, two thirds on firm ground and a third on grass and earth (duller), and the rain beyond as a hiss as loud as they are (there are as many drops in each doubling of the distance, each quieter by it) | crossfaded by the rate's logarithm; level ∝ (R / 10)^0.35 (a drizzle 11 dB under a downpour; physics says R^0.5, held closer: ours); inside 15 dB less, below 800 Hz |
+| Puddles | drops on standing water within 8 m at 6 mm/h | by `water`; outside |
+| Roof, light and heavy | the roof and windscreen at 2 and 16 mm/h | inside only |
+| Tyres, tyres on water | at 30 m/s | by wetness and by water, and the speed |
+
+Drops on puddles within a metre or two come one at a time (a bank of twelve, from a high plink to a lower one) at up to
+25 a second, at random waits and pans. Under a roof or a bridge (the falling drops' cover grid over the eyes: the
+rain's sound needs `--rain-drops on` to know it) the rain around is a fifth as loud and duller, and the roof and the near
+drops are silent.
+
+To listen without a drive: `open-ac --rain-sound-clips <folder>` writes eight scenes (drizzle, light and heavy rain
+outside and inside a parked car, a drive to 200 km/h in heavy rain, passing by outside, the rain coming on). The panel's
+Rain section has a "Sound" box.
+
+Sources: van den Doel, "Physically based models for liquid sounds", ACM TAP 2(4) 2005
+(https://www.cs.ubc.ca/~kvdoel/publications/tap05.pdf); Moss et al., "Sounding Liquids", ACM TOG 2010
+(https://gamma.cs.unc.edu/SoundingLiquids/soundingliquids.pdf); Zheng and James, "Harmonic Fluids", 2009
+(https://research.cs.cornell.edu/HarmonicFluids/); Medwin, Nystuen et al. 1992, rain's sound in water (abstract:
+https://staff.washington.edu/jan4/JANystuenWebsite/Publications/j_pubs/mnjso92.html); Gordillo, Sun and Cheng, "Dynamics
+of drop impact on solid surfaces", JFM 2018 (https://arxiv.org/abs/1706.07541); Marshall and Palmer 1948
+(https://en.wikipedia.org/wiki/Raindrop_size_distribution); Verron and Drettakis 2012, procedural rain as chirps, modal
+and noisy impacts and a background (HAL hal-00759818); Farnell, Designing Sound, practical 15 (rain), its patch listing;
+BRE IP2/06, rain noise on roofs (ISO 10140-5's artificial rain); the tyre-road noise review in Designs 2(4) 38, 2018
+(https://www.mdpi.com/2411-9660/2/4/38: Bergmann, Descornet, 35 log v); Edjeou et al. 2024, water depth and tyre noise
+(https://www.mdpi.com/2075-4442/12/1/2). Read for their facts and formulas; no code was taken.
+
+A recording would not clearly be better for the rain around or the roof (they repeat, and do not follow the rate or the
+car); it might be for thunder and a wiper's motor, which are not made yet.
 
 ---
 

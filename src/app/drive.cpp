@@ -664,8 +664,17 @@ void Drive::update_sound(const sound::Listener& listener, bool inside, double gi
     }
     if (rain_sound_coming_.valid() && rain_sound_coming_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) rain_sound_ = rain_sound_coming_.get();
     if (rain_sound_) {
-        const bool on = rain_options_.sound;
-        rain_sound_->update(on ? rain_.intensity : 0.0f, on ? rain_.wetness : 0.0f, float(sim_->speed()), inside);
+        sound::RainHeard h;
+        if (rain_options_.sound) h.intensity = rain_.intensity, h.wetness = rain_.wetness, h.water = rain_.water;
+        h.speed = float(sim_->speed()), h.inside = inside;
+        // Under a roof or a bridge (the falling drops' cover over the eyes, where it is known): no rain about them.
+        const render::RainDrops& d = rain_drops_;
+        if (d.cell > 0) {
+            const int side = render::RainDrops::kCover;
+            const int cx = int(std::floor((listener.position.x - d.cover_x) / d.cell)), cz = int(std::floor((listener.position.z - d.cover_z) / d.cell));
+            if (cx >= 0 && cz >= 0 && cx < side && cz < side) h.sheltered = d.heights[cz * side + cx] > listener.position.y + 0.5f;
+        }
+        rain_sound_->update(h, float(std::min(dt, 0.25)));
     }
     hear_traffic(listener, std::min(dt, 0.25));
     // The other cars: the nearest few within reach heard, from outside each.
@@ -1412,7 +1421,7 @@ void Drive::shade_sun() {
     if (look_.rain && look_.spray && spray_ > 0) light::spray_fog(light_, spray_);
     // The falling drops lit by the rain's sky: its haze's light (the background through them, lighter).
     rain_drops_.color = light_.fog;
-    light_.rain = rain_drops_.count > 0 ? &rain_drops_ : nullptr;
+    light_.rain = rain_drops_.count > 0 || rain_drops_.splash_count > 0 ? &rain_drops_ : nullptr;
 }
 
 void Drive::force_rain(const std::optional<light::RainState>& state) {
@@ -1449,6 +1458,13 @@ void Drive::update_rain(double seconds) {
     const float box[3] = {d.box.x, d.box.y, d.box.z}, fall[3] = {d.fall.x, d.fall.y, d.fall.z};
     for (int k = 0; k < 3; ++k) rain_fallen_[k] = std::fmod(rain_fallen_[k] + double(fall[k]) * seconds, double(box[k]));
     d.offset = {float(rain_fallen_[0]), float(rain_fallen_[1]), float(rain_fallen_[2])};
+    // Where they land: as many as it rains, fewer the faster the eyes go; on firm ground, as many ripples as there is
+    // standing water (all but a tenth of them from a water of 0.6 up; ours), larger in heavier rain.
+    d.splash_count = look_.rain && look_.splashes ? render::rain_splash_count(rain_.intensity, gr::length(d.viewer)) : 0;
+    splash_clock_ = std::fmod(splash_clock_ + seconds, double(d.splash_period) * 4096);
+    d.splash_time = float(splash_clock_);
+    d.ripples = 0.9f * std::clamp(rain_.water / 0.6f, 0.0f, 1.0f);
+    d.splash_size = 0.7f + 0.6f * std::clamp(rain_.intensity / 0.6f, 0.0f, 1.0f);
     // None inside the car.
     if (car_ && car_item_ < items_.size() && items_[car_item_].box_lo.x < items_[car_item_].box_hi.x) {
         d.car_inverse = gr::inverse(car_at_);
@@ -1521,6 +1537,42 @@ void Drive::cast_rain_cover(const gr::Vec3& eyes) {
         std::copy(std::begin(cover_next_), std::end(cover_next_), d.heights);
         d.cover_x = cover_next_x_, d.cover_z = cover_next_z_, d.cell = kCell;
         cover_row_ = -1;
+    }
+}
+
+void Drive::cast_splash_ground(const gr::Vec3& eyes) {
+    // The ground where the drops land about the eyes (render::RainDrops ground): each cell's topmost surface at its middle,
+    // cast down from 40 m over the eyes, its slopes from the surface's normal and its kind from its surface (firm: one
+    // of the track's or the pit lane's; soft: any other but a wall), a few rows a frame, begun again once the eyes are 3
+    // m from its middle (the splashes' square, 18 m, inside its 24 m).
+    constexpr int kSide = render::RainDrops::kGround;
+    constexpr float kCell = 1.5f;
+    render::RainDrops& d = rain_drops_;
+    const sim::Ground* ground = road();
+    if (!ground || d.splash_count <= 0) return;
+    if (ground_row_ < 0) {
+        const float half = kSide * kCell / 2;
+        const bool far = d.ground_cell <= 0 || std::fabs(eyes.x - (d.ground_x + half)) > 3 || std::fabs(eyes.z - (d.ground_z + half)) > 3;
+        if (!far) return;
+        ground_next_x_ = eyes.x - half, ground_next_z_ = eyes.z - half, ground_row_ = 0;
+    }
+    for (int rows = 0; rows < 4 && ground_row_ < kSide; ++rows, ++ground_row_)
+        for (int x = 0; x < kSide; ++x) {
+            float* cell = ground_next_[ground_row_ * kSide + x];
+            const double cx = ground_next_x_ + (x + 0.5) * kCell, cz = ground_next_z_ + (ground_row_ + 0.5) * kCell;
+            const auto hit = ground->cast({cx, double(eyes.y) + 40, cz}, {0, -1, 0}, 140);
+            cell[0] = cell[1] = cell[2] = cell[3] = 0;
+            if (!hit || hit->normal.y < 0.5) continue; // (none, or too steep to stand water on)
+            const sim::Surface* surface = hit->surface >= 0 ? &ground->surface(hit->surface) : nullptr;
+            if (surface && surface->wall) continue;
+            cell[0] = float(hit->point.y);
+            cell[1] = float(-hit->normal.x / hit->normal.y), cell[2] = float(-hit->normal.z / hit->normal.y);
+            cell[3] = surface && (surface->valid_track || surface->pitlane) ? 2.0f : 1.0f;
+        }
+    if (ground_row_ >= kSide) {
+        std::copy(&ground_next_[0][0], &ground_next_[0][0] + kSide * kSide * 4, &d.ground[0][0]);
+        d.ground_x = ground_next_x_, d.ground_z = ground_next_z_, d.ground_cell = kCell;
+        ground_row_ = -1;
     }
 }
 
@@ -1647,6 +1699,7 @@ void Drive::look_from(const gr::Vec3& eyes) {
     // The falling rain about these eyes: under the track's cover, lit by the player's headlamps.
     rain_eyes_ = eyes, rain_eyes_known_ = true;
     cast_rain_cover(eyes);
+    cast_splash_ground(eyes);
     rain_drops_.lamp_count = 0;
     for (size_t i = lamps_end; i < lights_.size() && rain_drops_.lamp_count < render::RainDrops::kLamps; ++i) {
         const render::Light& l = lights_[i];

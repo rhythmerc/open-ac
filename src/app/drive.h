@@ -202,6 +202,8 @@ public:
     // hold it), or none: the weather's again.
     void force_rain(const std::optional<light::RainState>& state);
     bool rain_forced() const { return rain_forced_; }
+    bool rain_sound() const { return rain_options_.sound; }
+    void set_rain_sound(bool on) { rain_options_.sound = on; }
     bool has_car() const { return car_ != nullptr; }
     sim::CarSim* physics() { return sim_.get(); }
     const sim::CarSim* physics() const { return sim_.get(); }
@@ -350,6 +352,13 @@ private:
     float cover_next_x_ = 0, cover_next_z_ = 0;
     int cover_row_ = -1;
     void cast_rain_cover(const gt3r::render::Vec3& eyes);
+    // Where the drops land (render::RainDrops splashes): the ground grid being cast a few rows a frame (as the cover's),
+    // and the splashes' clock.
+    float ground_next_[render::RainDrops::kGround * render::RainDrops::kGround][4] = {};
+    float ground_next_x_ = 0, ground_next_z_ = 0;
+    int ground_row_ = -1;
+    double splash_clock_ = 0;
+    void cast_splash_ground(const gt3r::render::Vec3& eyes);
     // The spray thrown up by the cars ahead on a wet road, as thick as it is at the eyes now (0..1; light::spray_fog),
     // and where each car was the frame before (the race's, the traffic's), for their speeds.
     float spray_ = 0;

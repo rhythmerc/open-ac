@@ -21,14 +21,15 @@ struct Look {
     Clouds clouds = Clouds::Game;
     // Rain (light/rain.h, docs/RAIN.md), past AC's range (it has none): the weather's rain, which greys the light and
     // wets the road; the surfaces darker and glossier as they get wet (`wet`); falling drops about the eyes
-    // (`rain_drops`); the haze thrown up behind cars on a wet road (`spray`).
-    bool rain = false, wet = false, rain_drops = false, spray = false;
+    // (`rain_drops`); the haze thrown up behind cars on a wet road (`spray`); the drops landing on the ground about the
+    // eyes, as crowns and on standing water as ripples (`splashes`).
+    bool rain = false, wet = false, rain_drops = false, spray = false, splashes = false;
 
     static Look vanilla() { return {}; }
     static Look enhanced() {
         Look l;
         l.linear = true, l.csp_configs = true, l.headlamps = true, l.clouds = Clouds::Procedural;
-        l.rain = l.wet = l.rain_drops = l.spray = true;
+        l.rain = l.wet = l.rain_drops = l.spray = l.splashes = true;
         return l;
     }
     // "vanilla", "enhanced"; none for another name.

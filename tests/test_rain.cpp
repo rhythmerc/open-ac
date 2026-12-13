@@ -213,34 +213,53 @@ TEST(wet_grip_stops_a_car_later) {
 }
 
 TEST(rain_sound_loops) {
-    const sound::Clip a = sound::make_rain_loop(sound::RainLoop::Around, 1, 8000, 3);
+    const sound::Clip a = sound::make_rain_loop(sound::RainLoop::AroundHeavy, 1, 8000, 3);
     CHECK(a.channels == 2 && a.frames == 8000 && a.pcm.size() == 16000);
     // Not silent, not clipped, the same for the same seed, another for another.
     int peak = 0;
     double energy = 0;
     for (const auto v : a.pcm) peak = std::max(peak, std::abs(int(v))), energy += double(v) * double(v);
     CHECK(peak > 20000 && peak <= 32767 && energy / double(a.pcm.size()) > 1e5);
-    CHECK(sound::make_rain_loop(sound::RainLoop::Around, 1, 8000, 3).pcm == a.pcm);
-    CHECK(sound::make_rain_loop(sound::RainLoop::Around, 1, 8000, 4).pcm != a.pcm);
-    // Seamless: the step from its last frame to its first no larger than its steps within.
-    double step = 0;
-    for (size_t i = 2; i < a.pcm.size(); i += 2) step = std::max(step, std::fabs(double(a.pcm[i]) - double(a.pcm[i - 2])));
-    CHECK(std::fabs(double(a.pcm[0]) - double(a.pcm[a.pcm.size() - 2])) <= step);
+    CHECK(sound::make_rain_loop(sound::RainLoop::AroundHeavy, 1, 8000, 3).pcm == a.pcm);
+    CHECK(sound::make_rain_loop(sound::RainLoop::AroundHeavy, 1, 8000, 4).pcm != a.pcm);
+    // Seamless, each kind: the step from its last frame to its first no larger than its steps within.
+    for (int k = 0; k < int(sound::RainLoop::Count); ++k) {
+        const sound::Clip c = sound::make_rain_loop(sound::RainLoop(k), 1, 8000, 3);
+        double step = 0;
+        for (size_t i = 2; i < c.pcm.size(); i += 2) step = std::max(step, std::fabs(double(c.pcm[i]) - double(c.pcm[i - 2])));
+        CHECK(step > 0 && std::fabs(double(c.pcm[0]) - double(c.pcm[c.pcm.size() - 2])) <= step);
+    }
+    // Light rain is sparser than heavy: its loudest moments stand further out of its level (a larger crest factor).
+    const auto crest = [](const sound::Clip& c) {
+        double s = 0, p = 0;
+        for (const auto v : c.pcm) s += double(v) * double(v), p = std::max(p, std::fabs(double(v)));
+        return p / std::sqrt(s / double(c.pcm.size()));
+    };
+    CHECK(crest(sound::make_rain_loop(sound::RainLoop::RoofLight, 2, 8000, 3)) > crest(sound::make_rain_loop(sound::RainLoop::RoofHeavy, 2, 8000, 3)));
+    // The rates: drizzle, light, heavy (mm/h).
+    CHECK(sound::rain_rate(0.1f) < 1 && sound::rain_rate(0.3f) > 2.5f && sound::rain_rate(0.3f) < 7.6f && sound::rain_rate(0.5f) > 7.6f);
     // Played as it rains, stopped as it stops.
     sound::Mixer mixer(8000);
     {
         sound::RainSound rain(mixer, 1);
-        rain.update(0, 0, 0, false);
+        rain.update({}, 0.02f);
         CHECK(mixer.voices() == 0);
-        rain.update(0.5f, 1, 30, false);
-        CHECK(mixer.voices() == 2); // the rain around and the tyres (the roof heard from inside)
-        rain.update(0.5f, 1, 30, true);
-        CHECK(mixer.voices() == 3);
+        rain.update({0.5f, 1, 0, 30, false, false}, 0.02f);
+        CHECK(mixer.voices() == 3); // the rain around (light and heavy crossfaded) and the tyres (the roof heard from inside)
+        rain.update({0.5f, 1, 0, 30, true, false}, 0.02f);
+        CHECK(mixer.voices() == 5);
         std::vector<float> out(2 * 4000);
         mixer.mix(out.data(), 4000);
         double sum = 0;
         for (float v : out) sum += std::fabs(v);
         CHECK(sum > 1);
+        // Standing water, outside: the puddles and the tyres' slosh, and drops on the puddles near one at a time.
+        for (int i = 0; i < 50; ++i) rain.update({0.5f, 1, 0.6f, 30, false, false}, 0.02f);
+        CHECK(mixer.voices() > 6);
+        // Under a bridge parked: no roof, no drops near.
+        rain.update({0.5f, 1, 0.6f, 0, true, true}, 0.02f);
+        for (int i = 0; i < 4; ++i) mixer.mix(out.data(), 4000); // (the others faded out over a second)
+        CHECK(mixer.voices() <= 3);
     }
     std::vector<float> out(2 * 8000);
     mixer.mix(out.data(), 8000); // (stopped with the sound)

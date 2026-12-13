@@ -130,7 +130,8 @@
 //            [--rain on | off | <intensity>[,<wetness>,<water>]]  rain (docs/RAIN.md): the weather's, none, or this state now
 //                                                        (wetness 1 and water the intensity where not given; the clouds made
 //                                                        heavy enough); --wet on|off (the track darker, glossier, the road
-//                                                        mirroring), --rain-drops on|off (falling streaks), --spray on|off
+//                                                        mirroring), --rain-drops on|off (falling streaks), --splashes on|off
+//                                                        (drops landing: crowns, ripples on standing water), --spray on|off
 //                                                        (the haze behind the cars ahead), --wet-grip on|off (the tyres'
 //                                                        grip on a wet road), --rain-sound on|off
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
@@ -222,6 +223,7 @@
 #include "pause_shot.h"
 #include "mods_cli.h"
 #include "track_cost_cli.h"
+#include "rain_sound_cli.h"
 #include "scene_view.h"
 #include "sound_from.h"
 
@@ -561,6 +563,7 @@ int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--csp-fetch") return openac::app::configs_cli(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--install-mod") return openac::app::mods_cli(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--track-cost") return openac::app::track_cost_cli(argc, argv);
+    if (argc > 1 && std::string(argv[1]) == "--rain-sound-clips") return openac::app::rain_sound_cli(argc, argv);
     std::string path, shot, unpack_to, menu_shot_out, pause_shot_out, laps;
     std::string import_from, import_pack;
     float import_cell = 256;
@@ -658,6 +661,7 @@ int main(int argc, char** argv) {
             else std::fprintf(stderr, "--rain %s: on, off or <intensity>[,<wetness>,<water>]\n", v.c_str());
         } else if (a == "--wet" && i + 1 < argc) scene.look.wet = std::string(argv[++i]) == "on";
         else if (a == "--rain-drops" && i + 1 < argc) scene.look.rain_drops = std::string(argv[++i]) == "on";
+        else if (a == "--splashes" && i + 1 < argc) scene.look.splashes = std::string(argv[++i]) == "on";
         else if (a == "--spray" && i + 1 < argc) scene.look.spray = std::string(argv[++i]) == "on";
         else if (a == "--wet-grip" && i + 1 < argc) scene.rain.grip = std::string(argv[++i]) == "on";
         else if (a == "--rain-sound" && i + 1 < argc) scene.rain.sound = std::string(argv[++i]) == "on";

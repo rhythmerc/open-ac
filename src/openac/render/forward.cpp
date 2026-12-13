@@ -7,6 +7,9 @@
 #include "openac/render/shaders/generated/rain_frag.h"
 #include "openac/render/shaders/generated/rain_vert.h"
 #include "openac/render/shaders/generated/rain_vert_multiview.h"
+#include "openac/render/shaders/generated/splash_frag.h"
+#include "openac/render/shaders/generated/splash_vert.h"
+#include "openac/render/shaders/generated/splash_vert_multiview.h"
 #include "openac/render/lights.h"
 #include "openac/render/wet.h"
 #include "openac/render/shaders/generated/forward_frag.h"
@@ -112,6 +115,15 @@ static_assert(RainDrops::kLamps == 2 && RainDrops::kCover * RainDrops::kCover ==
 struct RainFragmentUniforms {
     float target[4];
 };
+
+// shaders/splash.vert's (std140).
+struct SplashVertexUniforms {
+    float view_proj[2][16];
+    float head[4], timing[4], look[4], ground_at[4], color[4];
+    float lamp_at[2][4], lamp_dir[2][4], lamp_color[2][4];
+    float ground[RainDrops::kGround * RainDrops::kGround][4];
+};
+static_assert(RainDrops::kGround * RainDrops::kGround == 256, "splash.vert's array");
 
 struct SkyVertexUniforms {
     float inverse_view_proj[2][16]; // clip -> the direction from the eye (the view with the eye at the origin)
@@ -300,7 +312,8 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
         p.blended_marked = mesh_pipeline(vs, cut, Blended, marked);
     }
     sky_ = sky_pipeline(pt);
-    rain_ = rain_pipeline(pt);
+    rain_ = rain_pipeline(pt, false);
+    splash_ = rain_pipeline(pt, true);
     create_reflection_resources(vs1, fs, fs_cut);
     create_mirror_resources(vs1, mv ? vs : nullptr, fs, fs_cut);
     release();
@@ -423,11 +436,19 @@ SDL_GPUGraphicsPipeline* ForwardRenderer::sky_pipeline(const PipelineTarget& t) 
     return p;
 }
 
-SDL_GPUGraphicsPipeline* ForwardRenderer::rain_pipeline(const PipelineTarget& t) {
+SDL_GPUGraphicsPipeline* ForwardRenderer::rain_pipeline(const PipelineTarget& t, bool splashes) {
     const bool mv = t.views > 1;
-    SDL_GPUShader* vs = mv ? ctx_.create_shader(spirv(shaders::rain_vert_multiview_spv, sizeof(shaders::rain_vert_multiview_spv)), true, 0, 1)
-                           : ctx_.create_shader(spirv(shaders::rain_vert_spv, sizeof(shaders::rain_vert_spv)), true, 0, 1);
-    SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::rain_frag_spv, sizeof(shaders::rain_frag_spv)), false, 0, 1);
+    SDL_GPUShader* vs = nullptr;
+    SDL_GPUShader* fs = nullptr;
+    if (splashes) {
+        vs = mv ? ctx_.create_shader(spirv(shaders::splash_vert_multiview_spv, sizeof(shaders::splash_vert_multiview_spv)), true, 0, 1)
+                : ctx_.create_shader(spirv(shaders::splash_vert_spv, sizeof(shaders::splash_vert_spv)), true, 0, 1);
+        fs = ctx_.create_shader(spirv(shaders::splash_frag_spv, sizeof(shaders::splash_frag_spv)), false, 0, 1);
+    } else {
+        vs = mv ? ctx_.create_shader(spirv(shaders::rain_vert_multiview_spv, sizeof(shaders::rain_vert_multiview_spv)), true, 0, 1)
+                : ctx_.create_shader(spirv(shaders::rain_vert_spv, sizeof(shaders::rain_vert_spv)), true, 0, 1);
+        fs = ctx_.create_shader(spirv(shaders::rain_frag_spv, sizeof(shaders::rain_frag_spv)), false, 0, 1);
+    }
     SDL_GPUGraphicsPipeline* p = nullptr;
     if (vs && fs) {
         // Its light added; the alpha taken towards 0 by the fragment's (the moving items' mark), else kept.
@@ -729,6 +750,7 @@ void ForwardRenderer::resolve_mirror(SDL_GPUCommandBuffer* cmd, MirrorTarget& t,
 }
 
 void ForwardRenderer::draw_rain(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light) {
+    draw_splashes(cmd, pass, views, light);
     const RainDrops* r = light.rain;
     if (!rain_ || !r || r->count <= 0) return;
     // Drawn as the moving items are: marked, so without the jitter where they are.
@@ -764,6 +786,38 @@ void ForwardRenderer::draw_rain(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
     SDL_PushGPUVertexUniformData(cmd, 0, &u, sizeof(u));
     SDL_PushGPUFragmentUniformData(cmd, 0, &f, sizeof(f));
     SDL_DrawGPUPrimitives(pass, 6, Uint32(r->count), 0, 0);
+}
+
+void ForwardRenderer::draw_splashes(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light) {
+    const RainDrops* r = light.rain;
+    if (!splash_ || !r || r->splash_count <= 0 || r->ground_cell <= 0) return;
+    const Views& drawn = mark_moving_ && !jitter_moving_ ? still_ : views;
+    SplashVertexUniforms u{};
+    for (int v = 0; v < 2; ++v) {
+        const int src = views.count > 1 ? v : 0;
+        for (int k = 0; k < 16; ++k) u.view_proj[v][k] = drawn.view_proj[src].m[size_t(k)];
+    }
+    const gr::Vec3 head = views.count > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
+    const auto put = [](float* to, const gr::Vec3& v, float w) { to[0] = v.x, to[1] = v.y, to[2] = v.z, to[3] = w; };
+    put(u.head, head, r->splash_time);
+    u.timing[0] = r->splash_side, u.timing[1] = r->splash_period, u.timing[2] = r->crown_life, u.timing[3] = r->ripple_life;
+    u.look[0] = r->ripples, u.look[1] = r->splash_size, u.look[2] = r->splash_alpha, u.look[3] = r->least_angle;
+    u.ground_at[0] = r->ground_x, u.ground_at[1] = r->ground_z, u.ground_at[2] = r->ground_cell, u.ground_at[3] = float(RainDrops::kGround);
+    const int lamps = std::clamp(r->lamp_count, 0, RainDrops::kLamps);
+    put(u.color, r->color, float(lamps));
+    for (int i = 0; i < lamps; ++i) {
+        const RainDrops::Lamp& l = r->lamps[i];
+        put(u.lamp_at[i], l.position, l.range);
+        put(u.lamp_dir[i], l.direction, l.cos_half);
+        put(u.lamp_color[i], l.color, 0);
+    }
+    for (int k = 0; k < RainDrops::kGround * RainDrops::kGround; ++k)
+        for (int j = 0; j < 4; ++j) u.ground[k][j] = r->ground[k][j];
+    const RainFragmentUniforms f{{output_power(light, Eyes), mark_moving_ ? 1.0f : 0.0f, 0, 0}};
+    SDL_BindGPUGraphicsPipeline(pass, splash_);
+    SDL_PushGPUVertexUniformData(cmd, 0, &u, sizeof(u));
+    SDL_PushGPUFragmentUniformData(cmd, 0, &f, sizeof(f));
+    SDL_DrawGPUPrimitives(pass, 6, Uint32(r->splash_count), 0, 0);
 }
 
 float ForwardRenderer::output_power(const Lighting& light, Into into) const {
@@ -942,7 +996,7 @@ ForwardRenderer::~ForwardRenderer() {
     for (const EyePipelines& e : eye_pipelines_)
         for (SDL_GPUGraphicsPipeline* p : {e.opaque, e.cutout, e.blended, e.cutout_marked, e.blended_marked})
             if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
-    for (SDL_GPUGraphicsPipeline* p : {sky_, rain_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
+    for (SDL_GPUGraphicsPipeline* p : {sky_, rain_, splash_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
                                        reflection_pipeline_[0], reflection_pipeline_[1], reflection_pipeline_[2], cloud_pipeline_,
                                        mirror_temporal_[0], mirror_temporal_[1], edge_pipeline_[0], edge_pipeline_[1], low_pipeline_,
                                        low_steady_pipeline_, low_top_pipeline_, low_steady_top_pipeline_, low_fine_pipeline_,

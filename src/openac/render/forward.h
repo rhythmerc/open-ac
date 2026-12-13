@@ -115,7 +115,7 @@ struct Lighting {
     // z is the depth along the view, as AC has it; or the distance from the eye (a headset: the fog stays as it is as
     // the head turns).
     bool fog_round = false;
-    // Falling rain (render/rain_drops.h; null or no drops: none), kept by the caller while drawn.
+    // Falling rain and where it lands (render/rain_drops.h; null or neither: none), kept by the caller while drawn.
     const RainDrops* rain = nullptr;
     // The rain's (light/rain.h): how wet the surfaces are and how much water stands on the road, 0..1 each; the
     // materials' numbers changed by them (render/wet.h). Both 0: dry.
@@ -459,7 +459,7 @@ private:
     };
     SDL_GPUGraphicsPipeline* mesh_pipeline(SDL_GPUShader* vs, SDL_GPUShader* fs, Kind kind, const PipelineTarget& t);
     SDL_GPUGraphicsPipeline* sky_pipeline(const PipelineTarget& t);
-    SDL_GPUGraphicsPipeline* rain_pipeline(const PipelineTarget& t);
+    SDL_GPUGraphicsPipeline* rain_pipeline(const PipelineTarget& t, bool splashes); // the falling drops', or the splashes' 
     // Fragment slot 1's (none: drawn without shadows), and slot 2's mirror matrices zeroed (pushed before a mirror).
     // `views`: the pass's, whose eyes the pixels look to.
     // `eyes`: the eyes' pass (the lights at low resolution taken where drawn). `most_lights`: the most of a tile's
@@ -529,6 +529,7 @@ private:
     Views still_; // the moving items' views, with mark_moving_
     SDL_GPUGraphicsPipeline* sky_ = nullptr;     // at the far depth, depth tested, not written
     SDL_GPUGraphicsPipeline* rain_ = nullptr;    // falling rain: added, depth tested, not written
+    SDL_GPUGraphicsPipeline* splash_ = nullptr;  // and where it lands, alike
     SDL_GPUTexture* cloud_map_ = nullptr;        // set_clouds's cube
     SDL_GPUGraphicsPipeline* cloud_pipeline_ = nullptr; // its pictures into it
     int cloud_size_ = 0;
@@ -557,6 +558,7 @@ private:
                   SDL_GPUGraphicsPipeline* pipeline, Into into);
     // Falling rain over the eyes' pass (light.rain), with `views` (the moving items' where they are drawn still).
     void draw_rain(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light);
+    void draw_splashes(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light);
     // The reflection map: a cube (and a 1 x 1 one bound while drawing it), its depth, its pipelines (opaque, cutout,
     // sky); the face drawn next, how many have been drawn, from where.
     ReflectionOptions reflection_options_;

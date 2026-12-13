@@ -42,6 +42,22 @@ struct RainDrops {
     static constexpr int kLamps = 2;
     Lamp lamps[kLamps];
     int lamp_count = 0;
+    // Where they land (shaders/splash.vert, .frag; docs/RAIN.md "Splashes"): `splash_count` slots, each once a
+    // `splash_period` putting a splash somewhere new in a square `splash_side` metres about the eyes, on the ground of a
+    // grid about them (kGround cells a side of `ground_cell` metres, its corner at (ground_x, ground_z)): each cell's
+    // height at its middle, its slopes along x and z, and its kind (0 none, 1 soft ground, 2 firm: the road, kerbs, the
+    // pit lane). On firm ground, `ripples` of them (standing water's share) ring out as ripples; the rest throw up a
+    // crown. Lit as the drops are, by the same lamps.
+    int splash_count = 0;          // 0: none
+    float splash_time = 0;         // seconds, modulo a whole number of periods
+    float splash_period = 0.6f, splash_side = 18;
+    float crown_life = 0.12f, ripple_life = 0.5f;
+    float ripples = 0;             // 0..1
+    float splash_size = 1;         // their size, by the drops' (larger in heavier rain)
+    float splash_alpha = 0.9f;
+    static constexpr int kGround = 16;
+    float ground_x = 0, ground_z = 0, ground_cell = 0;
+    float ground[kGround * kGround][4] = {};
 };
 
 // How many drops are drawn for rain of `intensity` (light/rain.h) seen at `speed` m/s: more as it rains harder, fewer
@@ -49,5 +65,7 @@ struct RainDrops {
 int rain_drop_count(float intensity, float speed);
 // How fast they fall, m/s: from drizzle's small drops to a downpour's large ones.
 float rain_fall_speed(float intensity);
+// How many splash slots land rain of `intensity` about eyes going at `speed` m/s (fewer the faster: they pass unseen).
+int rain_splash_count(float intensity, float speed);
 
 } // namespace openac::render

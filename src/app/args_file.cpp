@@ -63,7 +63,7 @@ OtherCar opponent_of(const std::string& arg) {
 
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
     Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps",
-                    "--clouds", "--rain", "--wet", "--rain-drops", "--spray", "--wet-grip", "--rain-sound",
+                    "--clouds", "--rain", "--wet", "--rain-drops", "--spray", "--splashes", "--wet-grip", "--rain-sound",
                     "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density"};
     const Lines flags = {"--free-roam"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
@@ -89,6 +89,7 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
         add("--wet", d.look.wet ? "on" : "off");
         add("--rain-drops", d.look.rain_drops ? "on" : "off");
         add("--spray", d.look.spray ? "on" : "off");
+        add("--splashes", d.look.splashes ? "on" : "off");
     }
     // A rain set by hand (after the look: it turns rain on).
     if (d.rain.forced) {
@@ -135,6 +136,7 @@ void read_look(const std::vector<std::string>& lines, DriveOptions& d) {
     if (const std::string c = value_of("--wet"); !c.empty()) d.look.wet = c == "on";
     if (const std::string c = value_of("--rain-drops"); !c.empty()) d.look.rain_drops = c == "on";
     if (const std::string c = value_of("--spray"); !c.empty()) d.look.spray = c == "on";
+    if (const std::string c = value_of("--splashes"); !c.empty()) d.look.splashes = c == "on";
     if (const std::string c = value_of("--wet-grip"); !c.empty()) d.rain.grip = c == "on";
     if (const std::string c = value_of("--rain-sound"); !c.empty()) d.rain.sound = c == "on";
 }
