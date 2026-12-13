@@ -125,8 +125,12 @@ Every Kunos track fits whole with room to spare and draws in the same time as Ba
 streamed: 3.7 GB, 1.7 GB free.) The headers' count is within a fifth of what a drive loads. A track wants its pack on
 the Quest past any of: its pictures (RGBA, as the drive's `--max-picture` has them) and meshes over 2.5 GB together (the
 most of Kunos': Laguna Seca, 2.1 GB); over 10 M triangles (Kunos': 8.5 M); its ground over 10 km across (Kunos': 6.7 km).
-The two large mods above pass the last two; SRP all three. Still to see: a mod past them drawn from its models on the
-Quest, to know how far past them it fails.
+The two large mods above pass the last two; SRP all three.
+
+Pacific Coast (Cruise) from its models on the Quest, the same way: loaded in 4.7 s (8.2 M triangles drawn of the 15.3 M
+its models hold, 1,008 MB of pictures), then 15 fps: the GPU 57.8 ms a frame (eyes 43.1, motion 12.5), 1,748 draws and
+2.3 M triangles a frame; the app 4.4 GB with 0.5 GB of it swapped out, 0.6 GB free. It drives, but it wants its pack:
+its cost is drawing what the whole track holds, not its pictures.
 
 ## Pictures as the GPU holds them
 
