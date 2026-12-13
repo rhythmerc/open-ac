@@ -1,0 +1,480 @@
+# Rain: research and a plan (2026-12-13)
+
+How open-ac could do rain as part of a dynamic weather system, cheaply enough for Quest 3 standalone (Adreno 740,
+36 fps with space warp, a GPU frame already about 22 to 40 ms), and on PC. Covers techniques and costs, what other
+games do, AC/CSP facts, sound, physics, and a phased plan tied to the cloud weather map.
+
+Conventions: **[V]** checked in a source linked here; **[I]** my inference or estimate; **[O]** reported by
+players or the press, not the developer. Quest costs are estimates scaled from open-ac's own measurements
+(docs/PLAN.md, docs/LIGHTING.md, docs/SPACE_WARP.md): eyes about 5.6 ms per eye-scale squared plus 9.8 fixed; TAA (a few texture reads a
+pixel, full screen) 1.0 ms at 1.0 and 2.2 at 1.5; shadows 0.6 to 0.8 ms to draw plus 1.6 to 2.7 ms to sample in
+the eyes (Magione); "any light code in the eyes shader costs about 4 ms even behind a branch" (register pressure).
+Every number marked [I] needs an E1-style A/B on the headset before it is trusted.
+
+Source rules followed: CSP wiki and cup.acstuff.club docs read for facts. CSP's Lua SDK (MIT) and WeatherFX base
+(Unlicense) read for facts. `plugin-dynamic-conditions` (Unlicense: a Content Manager / acServer plugin in C#, in CSP's
+GitHub organisation but not CSP's engine) read for the rates of rain's wetness and water below; reading it was agreed,
+with credit (see "Credits"). No code is taken from any of them.
+
+---
+
+## 0. What open-ac has today that rain plugs into
+
+- **Vanilla AC has no rain.** Its seven weathers run from `1_heavy_fog` to `7_heavy_clouds`
+  (docs/formats/assetto_corsa.md "Weather"). docs/LIGHTING.md already counts rain as an "extension past AC's range":
+  no vanilla floor to keep, but each piece should still have its own switch for cost.
+- **The eyes shader** (`forward.frag`) already holds a **fresnel reflection branch**: the reflection cube is read
+  at a gloss-picked mip, weighted by sky visibility (`v_bent`). Glass, paint and chrome use it; the ground does not
+  ("the ground shows none in AC's picture"). Per-material uniforms in `FragmentUniforms` hold the diffuse, ambient
+  and specular weights, the exponent and the fresnel parameters. **A wet road can be made almost entirely by changing
+  these uniforms on the CPU, with no new shader code.** That is the key cheap path.
+- **The reflection map**: a 128 px cube centred on the car, with one face a frame and a mip chain. It holds the track
+  and the sky but not the cars.
+- **TAA's alpha channel** marks moving items (alpha 0: the history is not used). Rain and spray can write it, so TAA
+  neither ghosts nor erases thin streaks.
+- **The eyes shader comes in forms by frame state** (tile lights, low-res lights, no lights). The same mechanism can
+  build a form without sun shadows (see Phase 0) and, if measured affordable, a WET form.
+- **World-space maps around the eyes**: the ground light maps (`u_ground_*`, `--ground-lights`). This is the same
+  machinery a world-space water/puddle map needs.
+- **Physics**: `track_collision.h` gives each surface a `friction` that multiplies the tyres' peak grip
+  (`car_sim.cpp`: `peak_x/peak_y ... * surf.friction`). That is the hook for wet grip.
+- **Sound**: our own mixer plays FMOD bank events. AC's `common.bank` has no rain events, since vanilla has no rain.
+  CSP ships its own `extension_common` rain events, but that bank is CSP's content and cannot be used. Rain sounds
+  must be our own recordings or CC0.
+- **Animations**: `.ksanim` frames are read (`formats/ac/driver.h` `ksanim_frame`), so wiper animations, where a car
+  has them, can be played.
+- **CSP track configs** are already parsed (`light/csp_track.h`) and can read the `[RAIN_FX]` material lists.
+
+---
+
+## 1. Falling rain in VR
+
+### Options
+
+| Technique | How | Stereo in VR | Cost on a tiler | Used by |
+|---|---|---|---|---|
+| **Screen-space** (a post pass, streaks drawn in 2D) | A full-screen pass scrolls a rain texture, maybe with depth | **Wrong.** The streaks have no depth, so they sit at the screen or at one depth in both eyes. Players report screen-space rain-drop effects "not carrying over" to VR (DCS). | A full-screen pass per eye. Meta and Unity say full-screen effects cost double in VR and should be avoided. | ToyShop-era post rain, DCS's 2D drops |
+| **Textured cylinders/cones around the camera** (2 to 4 layers) | Nested half-cylinders follow the camera. Each scrolls a pre-blurred drop texture at its own speed and scale, with a soft depth test. | **Poor.** Each layer is a curtain at one radius. Stereo shows sheets at 2/5/10/20 m, not drops at their own depths. Lagarde's heightmap "virtual depth" gives a per-pixel depth for the depth test, not stereo disparity. | **Bad on Quest:** every layer shades every pixel it covers, even where the texture is empty. 2 to 4 near-full-screen blended layers is about 1 to 2 ms [I]. | Remember Me (4 layers, PS3 0.40 + 1.29 ms, "the same whatever the strength of the rain") [V] |
+| **GPU particles in a box around the head** ("rain box": instanced streak quads, positions hashed from the instance id plus time, wrapped in a box that follows the camera) | Each drop is a thin quad stretched along its velocity relative to the camera. | **Correct.** Every drop is at its true 3D position, so both eyes agree. Orient each quad toward the head's centre, not each eye, so its shape does not differ between eyes (cf. the Unreal convergence bugs). | Shades only the pixels drops cover. Thin streaks cover 5 to 20% of the screen in total. Vertex cost is about 8k to 20k quads, no CPU work and no buffers. **About 0.2 to 0.5 ms [I].** | NVIDIA SDK 10 "Rain" (GPU particles, quads extruded at draw time) [V]; the "Rain-Box" model [V] |
+
+**Choice: particles.** On a tile-based GPU, cost follows the fragments shaded, not the triangles, and thin streaks
+cover few pixels. That inverts the console-era argument Lagarde made for layers (that particle cost grows with rain
+strength). We cap the count and spend the rest on fog.
+
+### Details for open-ac's pipeline [I]
+
+- **Draw order**: after the opaque and alpha-tested meshes and the sky, **before the blended ones**. The car's glass
+  then blends over rain outside it, and the cockpit's opaque meshes reject hidden drops by early depth (LRZ) for
+  free.
+- **TAA**: write alpha toward 0 (the "moving item" mark), so TAA does not use history there. Otherwise thin, fast
+  streaks smear or vanish under the neighbourhood clamp.
+- **Space warp**: draw no motion for rain (the motion pass stays geometry only). In the repeated frame, rain is
+  carried with whatever is behind it. If each streak spans the drop's motion over 1/36 s (its "exposure"), the
+  repeat reads as continuous. Drawing rain into the motion buffer would bend the background around every streak.
+- **Thin lines under 2x MSAA**: hold each streak at least about 1.2 px wide (the width worked out in the vertex
+  shader from the distance) and scale its alpha down by the same factor. This is the standard thin-line trick, and
+  it avoids crawling.
+- **Shading**: no texture, or one tiny one. Alpha is an analytic falloff across the streak and along it. Colour is
+  the sky's ambient plus a little of the brightest nearby light (a headlamp lights drops in its beam: a dot with the
+  beam's direction, from uniforms, not the light grid). Lit drops in headlamp beams at night are a strong cue.
+- **Density with speed**: the relative velocity is (drop velocity of about 6 to 9 m/s down, plus wind) minus the
+  car's velocity. At 200 km/h streaks fly at the eyes radially. Coverage grows with speed, so scale the count down
+  (for example by 1 / (1 + v / 30 m/s)) and shorten streaks near the eyes. In a closed car at speed, the
+  windscreen carries the effect (section 3), not the falling drops. Keep it subtle for vection comfort.
+- **Box**: about 40 x 40 x 25 m around the head, snapped to a grid so wrapping does not swim. Fade drops by
+  distance. Beyond the box, rain is fog: raise the fog's share and shorten its distance with intensity. That costs
+  nothing, because the fog uniforms already exist.
+- **Shelter** (tunnels, bridges, pit roofs): a top-down **rain occlusion height map** around the car (for example
+  64 x 64 cells of 1 m). It is filled by upward ray casts on the CPU against the track's collision, redone as the
+  car moves, so it costs no GPU time. The vertex shader reads it and collapses drops under cover. CSP's
+  `TRACK_OCCLUDER_BOX_n/WALL_n` (`[RAIN_FX]`) can add covers where the collision lacks them. The same map gives
+  splash heights and the "car under cover" flag for sound.
+- **Splashes** (optional, low priority): a few hundred tiny sprites living about 0.1 s each, phased by instance id,
+  placed on the occlusion map's top surface within about 15 m. About 0.05 to 0.1 ms [I]. They are mostly visible
+  parked or slow. Lagarde used 20/40/60 splashes for light/moderate/heavy rain [V].
+- **Lightning**: a flash is a short rise in the ambient and sky light (uniforms only). A bolt is a quad at infinity
+  drawn with the sky, or into the cloud cube on its next update. Thunder follows after distance / 343 m/s.
+  WeatherFX base draws a bolt quad for 100 ms, fading fast, with a low-res blurred glow [V]. **In VR**, cap flash
+  brightness and rate and offer an off switch (photosensitivity: the whole field of view flashes).
+
+---
+
+## 2. Wet surfaces
+
+### What wet looks like, physically (Lagarde, "Water drop 3b" [V])
+
+- **Darkening** by porosity: `factor = lerp(1, 0.2, porosity)`, `diffuse *= lerp(1, factor, wet)`. One monochrome
+  factor per material. Metals do not darken.
+- **Gloss** toward water: `gloss = lerp(1, gloss, lerp(1, factor, 0.5 * wet))`. Water's F0 (0.02) against a
+  dielectric's (0.04) is not worth modelling. Without a porosity map, use `porosity ≈ saturate(-2.5 * gloss + 1.25)`.
+- **Three zones**: wet porous (darker and glossier), drenched (a thin film: slightly flatter normal, more specular),
+  puddle (a flat normal, pure water).
+- **Drying**: a sigmoid over time. Puddles dry slower than the wet around them. About one minute is a reasonable
+  game compression of real drying times over 30 minutes.
+
+### CSP's documented behaviour (cup.acstuff.club "Rain FX" for tracks [V])
+
+- `[RAIN_FX]` material lists, each with a `*_MESHES` twin:
+  - `PUDDLES_MATERIALS`: roads only (the puddles' physics and look).
+  - `SOAKING_MATERIALS`: darken 70% when wet instead of the normal 35%.
+  - `SMOOTH_MATERIALS`: do not darken and show rain drops (glass, cars, clean metal).
+  - `ROUGH_MATERIALS`: only darker, no reflections or added shine (grass, sand pits, spectators).
+  - `LINES_MATERIALS` and `LINES_FILTER_MATERIALS`: paint lines, no visual change but "much slippier" in physics.
+  - `RELIEF_MATERIALS`: documented as broken.
+  - `STREAM_EDGE_` and `STREAM_POINT_`: where rain drips down.
+  - `TRACK_OCCLUDER_BOX_n` and `TRACK_OCCLUDER_WALL_n`: no rain under them.
+- Puddles come from a **track height map**: low areas get more puddles. Puddles add real-time reflections (CSP has
+  SSLR on PC). Non-road puddle shaders "would not rely on large-scale relief or racing-line offset", which implies
+  road puddles do use a racing-line offset.
+
+### Options for open-ac, by cost
+
+**A. Wetness by uniforms only. No shader change, Quest about +0.5 to 1.5 ms [I].** Each frame, a material's
+uniforms are scaled by wetness and class:
+
+- Diffuse and ambient weights (`material.x/y`) times the darkening. Use CSP's 35% normal and 70% soaking when a
+  config names them. Otherwise use Lagarde's gloss-to-porosity remap from the material's exponent times its txMaps
+  green, or the surfaces.ini class (road, kerb, grass, sand).
+- Exponent and specular weight (`material.w/z`) up (glossier).
+- `fresnel` set to water's (`x` about 0.02, `y` 5, `z` capped about 0.3 to 0.6 by wetness) on road and kerb
+  materials, so the ground takes the existing reflection branch. ROUGH-class materials (grass, sand) only darken.
+- The cost is the reflection branch now running on ground pixels: one `textureLod` on the cube, a `pow`, the
+  sky-cone smoothstep, maybe half the screen. **No new registers**: the code is already compiled in for glass and
+  paint. This is the first thing to A/B.
+- At night, the lights' highlights on the road tighten by themselves: the low-res lights and the ground maps
+  already give `shines` at the material's exponent.
+- Car paint and glass: slightly more gloss and fresnel (SMOOTH: no darkening). Uniforms only.
+
+What A cannot do is vary across the surface. The wet road is uniformly a mirror, which MotoGP's developers found
+looks like a mirror, not a racetrack [V]. In A, the road's own detail and alpha (multimap specular) still break it
+up. Detail-layered roads (`ksMultilayer`) already multiply the specular by the details' alpha, which helps.
+
+**B. Puddles and the dry line, in a world-space water map. Shared by rendering and physics.**
+
+- **Static "puddle potential"**: built once per track and layout, at import or first load, cached like the ground
+  light maps. Take the road and kerb (PUDDLES) surface heights from the physics mesh on a 0.5 m grid, near the
+  driving surfaces only (sparse tiles, as the ground light maps use). Potential = (blurred height - height), clamped
+  (depressions), plus low-frequency noise, times "is road". This matches CSP's "low areas" rule [V]. It is our own
+  method from the documented behaviour.
+- **Dynamic "dry line"**: an array along the AI line (`fast_lane.ai`): about 2 m steps by 5 to 8 bins across. Each
+  car's wheels remove water where they pass. Water is restored by rain and lost by evaporation (section 4). Rasterise
+  it into the water map's window around the car, or read it straight in physics.
+- **How it reaches the picture** (pick by A/B):
+  - **B1, a ground overlay pass** (keeps the eyes shader untouched). Redraw the ground meshes already classified
+    for the mirrors with depth EQUAL and a small shader: read the water map, mix darkening and reflection, add
+    puddle ripples (a tiling 256² ripple normal texture, up to 4 layers by intensity, as Lagarde did [V]). One blend
+    state does darkening and added reflection in a single draw: `src.rgb = reflection * share`, `src.a = darkening`,
+    blend `ONE, SRC_ALPHA`. Cost: the ground's vertices again (road and kerbs: 0.1 to 0.36M triangles, per the
+    mirror measurements) plus about half a screen of cheap fragments, about **0.6 to 1.2 ms [I]**. On a tiler it
+    stays in tile memory with no resolve. It works with MSAA.
+  - **B2, a WET form of the eyes shader** (one more texture read and a normal blend in the ground path). Simpler,
+    but the register-pressure lesson says even small additions to the eyes can cost several ms. Measure it; do not
+    assume.
+- **Reflections**: the 128 px cube centred on the car gives the sky, the horizon and the scenery's colours, which is
+  what a wet road mostly shows. It misses other cars and is wrong close up (parallax). Options:
+  - Accept it. MotoGP only drew the bikes and riders into its reflection [V].
+  - A cheap "dark blob" of the car's ambient shadow already darkens under cars.
+  - A planar reflection is a second scene pass and not affordable on Quest. SSR is not affordable either.
+  - For lamps at night, stretch the wet road's highlight vertically in the **low-res lights pass** (an anisotropic
+    lobe along the view's vertical in screen space). That is the classic wet-asphalt streak of a street lamp or a
+    car's tail lights. It costs nothing in the eyes, about 0.1 to 0.3 ms in the lights pass [I], and is limited by
+    the low-res buffer (fine: streaks are soft vertically).
+
+### Road spray and mist behind cars
+
+The most important racing-rain visual. GT7's spray is "almost blinding like fog" [O]. iRacing simulates "the water
+flung through the air by the tires" and "sucked up by aero" [V]. Ranked by cost:
+
+1. **The fog hack (free).** When the eyes are close behind a car, push the fog's colour toward spray grey and pull
+   its distance in by closeness and that car's speed times water. MotoGP did exactly this, plus lens drops when
+   passing through spray [V]. These are uniforms only. The best value of anything here.
+2. **Spray sprites**: per car, 3 to 6 large soft axial billboards behind each rear wheel and in the wake, sized by
+   speed times water. Overdraw is the danger: right behind a car they fill the screen. Cap screen-filling layers at
+   about 3, and give cars beyond 60 to 80 m one sprite or none. Skip soft-particle depth reads, which are costly on
+   a tiler; fade by camera distance and keep sprites off the road by fading their lower edge. **About 0.2 ms
+   typical, up to about 1 ms right behind a car [I].** Mark TAA alpha 0.
+3. **Wakes** (MotoGP): skidmark-style ribbons that widen and fade in the vertex shader. The CPU recycles them [V].
+   Visible in chase views and to other drivers. Later.
+
+The "bright mist" over a whole wet track in heavy rain is fog. WeatherFX base's "rain haze" is a 9-sample raymarch
+through 3D noise at 40% resolution, a blur at 10%, then a full-screen apply beyond 10 m, used when intensity is
+above 0.2 [V]. That is too costly for Quest. Plain fog stands in.
+
+---
+
+## 3. The windscreen (the VR view)
+
+- **Stereo**: drops must live **on the glass mesh**, not on the screen. They are then at the right depth for both
+  eyes. Head-locked or screen-space drops break in VR (the DCS report). GT7 on PSVR2 was praised for "raindrops
+  moving across the windscreen" [V, UploadVR].
+- **A drop-state texture**: one small render target per car glass (about 256² R8G8: thickness and a flow phase).
+  It is updated at the frame rate (or every other frame) by drawing a few hundred drop quads simulated on the CPU:
+  - Spawn by rain intensity times whether the car is sheltered.
+  - Run down by gravity when slow, up and outward by airflow above about 60 to 80 km/h, leaving streak trails.
+  - Merge drops that touch.
+  - Clear the region the wiper sweeps.
+  - Cost below 0.05 ms [I].
+- **Mapping**: a planar projection in car space onto the windscreen's fitted plane, as the mirrors' glass planes are
+  fitted when a car is read. That avoids depending on the model's UVs.
+- **Shading on the glass draw** (its own pipeline: one or two shader switches a frame, which are negligible; the
+  +1.4 ms measured was for about 393 switches). Each drop is a lens. With no grab pass (copying the scene is costly
+  on a tiler), it reads the **reflection cube** in the refracted direction: real drops show the scene inverted and
+  brighter at the top. Add a dark rim from the drop's normal and the sun's and lights' highlight. About 2 texture
+  reads over the windscreen's pixels: **about 0.3 to 0.6 ms in the cockpit [I].** Glass belongs to a moving item,
+  so TAA takes no history there and nothing ghosts.
+- **Wipers**:
+  - Cars with a wiper animation get it played by our ksanim reader. CSP's car configs add `[WIPERS]` (wobble by
+    wind: `WIND_THRESHOLDS_KMH`, `WIND_OFFSET` ...) and `[WIPERS_TRACE_...]` (which glass a wiper clears) [V,
+    cup.acstuff.club and mods]. Read those as data where present.
+  - Without an animation, use a "virtual wiper": clear the swept arc in the drop state only, or rely on airflow at
+    speed. Race cars run treated glass.
+  - Wiper on/off/speed is one more input. Bind it to a button, and auto by default in VR.
+- **Interior fogging**: a uniform-only haze on the windscreen's glass material that rises with humidity and time and
+  clears with "defog". Cheap, but of doubtful gameplay value. Optional.
+- **Open-wheelers**: no windscreen. Visor drops would sit 2 to 5 cm from the eyes, which cannot be fused in
+  stereo. Skip them, and rely on spray and fog.
+- **Car body**: CSP bakes per-vertex rain occlusion from 256 directional shadow maps (where water reaches), plus a
+  dynamic wetness map. Heat near exhausts and wheels dries. A "drops shader" is used only where a mesh gets over 5%
+  wet [V]. For Quest, gloss and fresnel uniforms on the paint are enough. Body drops are a PC-only extra if ever.
+
+---
+
+## 4. Physics and gameplay
+
+### Facts (no program code read; what is documented or measurable)
+
+- **AC itself**: no rain, so no wet physics. Rain physics is CSP's, and needs Content Manager's "use extended
+  physics" option per third-party guides [O]. RainFX was long a preview-only (Patreon) feature [V, mod pages].
+- **CSP's weather state** (Lua SDK, `ac.ConditionsSet`, MIT [V]): three numbers.
+  - `rainIntensity`: 0 to 1, "0.5 for a good heavy-ish rain, everything above is for more absurd thunderstorms".
+  - `rainWetness`: 0 to 1, "quickly goes to 1 as rain starts pouring, quickly goes to 0 when rain stops".
+  - `rainWater`: "amount of puddles, should slowly move towards rainIntensity value".
+- **How a server evolves them** (`plugin-dynamic-conditions`, Unlicense; see "Credits") [V]:
+  - Wetness rises at `lerp(0.3, 1.7, intensity) / 3 min` while it rains. It falls at
+    `lerp(0.3, 1.7, invlerp(10 °C, 35 °C, road temp)) / 15 min` when dry.
+  - Water moves toward the intensity: up over 30 min, down over 120 min, at the same rate factors.
+  - Water reaches clients through a 1-minute lag buffer.
+  - Intensities by weather: drizzle 0.1 to 0.3, light rain 0.3, rain 0.4, heavy rain 0.5, thunderstorms 0.5 to 0.7
+    (times a random 0.8 to 1.2).
+  - Weather changes only between neighbouring types (clouds to light rain to rain to heavy rain or thunderstorm).
+- **Per-wheel water film**: WeatherFX base's audio reads each wheel's `waterThickness`. It treats over 0.003 (3 mm)
+  as a "puddle hit". The thin-film spray sound runs between 0.0002 and 0.001 (0.2 to 1 mm) and the puddle sound
+  between 0.003 and 0.005 [V]. So CSP models a water depth at each contact, in metres.
+- **Tyres** (CSP wiki "Tyre Types", `TYPE_HINT`) [V]:
+  - `TREADED` (road): "good at driving on water".
+  - `RACING_TREADED`: channels water.
+  - `SEMISLICK`: "some difficulties on wet surfaces".
+  - `SLICK`: "terrible on anything wet".
+  - `RAIN`: actual rain tyres. If a car has none, CSP generates rain tyres.
+  - Unknown names fall back to slick, so such cars are "extra slippery in the rain".
+- **Paint lines** (`LINES_MATERIALS`) are "much slippier" when wet [V].
+- **ACC** (Kunos): "the wet level is dynamic, driven by rain intensity, sun and temperature; the racing line dries
+  faster because cars run over it" [V, UE interview 2019]. Its tyre blog describes a **water film depth that tyres
+  drain by tread, load and speed. A tyre that cannot clear it loses contact (aquaplaning); slicks aquaplane very
+  easily** [V via a secondhand summary]. Coaching sites list track states as green, greasy, damp, wet and flooded
+  [O].
+- **iRacing (Tempest, 2024)**:
+  - Water is physical: track wetness, puddles at low spots, water lifted by aero and flung by tyres [V].
+  - **Rubbered lines hold less water in their texture, so the line gets slick sooner when wet**, and you move off
+    it, coming back as it dries [V].
+  - Falling rain needs forecast weather [V].
+- **rFactor 2**: puddles fill and dry; a dry line forms with how many cars lap. The puddle map is in the specular
+  map's alpha and ripples are automatic [V, Studio 397 docs]. Wet road updates account for drainage, humidity,
+  ambient temperature and sky [O, release notes].
+- **AMS2 / Project CARS 2 (LiveTrack 3)**: water pools on non-porous surfaces and runs to low points; shade dries
+  slower; the dry line comes from wheels removing water [V, PC2 marketing; O, AMS2 forum: puddles rarer since 1.6].
+- **GT7**: puddles where the road is prone to them, slower drying there; the dry line on the AI line; spray off the
+  track computed in the physics; only some tracks get rain [V/O].
+- **Forza Motorsport (2023)**: dynamic weather with wet surfaces and rubbering-in. Players say no puddles or
+  aquaplaning [O]. Forza 6 had physical puddle hydroplaning [V].
+- **Aquaplaning, real world**: NASA's Horne formula, V (knots) ≈ 9 √(tyre pressure, psi), about 6.35 √(kPa) km/h:
+  about 90 km/h at 2 bar, given water deeper than the tread can drain. It is an aircraft-tyre rule, so treat it as
+  the order of magnitude. Wide, low-aspect tyres plane earlier.
+
+### What open-ac's weather state should hold [I]
+
+| Quantity | Unit | Scope | Evolves |
+|---|---|---|---|
+| Rain rate R | mm/h (light < 2.5, moderate 2.5 to 7.6, heavy > 7.6, the meteorological classes Lagarde used) and CSP's 0..1 `rainIntensity` as a view of it | sampled from the cloud weather map at the car (sim) and at the eyes (visuals) | advected with the wind by the map |
+| Wetness w | 0..1 (the surface film) | coarse world grid over the track (64 to 128 m cells: Nordschleife about 40 x 24) | up fast while R > 0 (minutes), down by evaporation (road temperature, sun, wind; tens of minutes, compressed) |
+| Water W | 0..1 or mm of standing water | the same grid, times the static puddle potential at 0.5 m | toward R slowly (tens of minutes), drains slower than w |
+| Dry line D(s, lateral) | 0..1 removed | along the AI line, 2 m x 5 to 8 bins | each wheel pass removes some, rain refills, evaporation as w |
+| Thunder | 0..1 | per cumulonimbus cell in the map | with the cells |
+| Air and road temperature, humidity | | global | already partly there (weather) |
+
+- **Per-wheel water film** h = f(w, W x puddle(x), 1 - D). A film for w alone is about 0.1 to 0.5 mm; puddles are
+  several mm.
+- **Grip multiplier** on `surf.friction`: μ(h, tyre type, speed, surface class). Fit it to observations of CSP
+  (the reference harness, APPROACH.md), not invented.
+  - Slicks fall steeply with h. Rain tyres keep most grip up to a few mm.
+  - Paint lines and kerbs get an extra wet loss.
+  - Optionally the rubbered line gets an extra wet loss (iRacing's fact).
+- **Aquaplaning**: when h exceeds what the tread drains at that speed and load, grip falls toward a small fraction.
+  Use the Horne-like speed threshold scaled by tread and width, then smooth the transition. Feed it to force
+  feedback (a light wheel when the front planes).
+- **The AI** (RACE.md): scale its grip estimate by the same multiplier, so it brakes earlier. Add a wet line (wider
+  where the dry line has not formed), later.
+- **Tyres**: read `TYPE_HINT`. With no RAIN compound, generate one: more grip on water, less dry, and overheating on
+  a dry line. This is a behaviour CSP documents, not its numbers.
+
+---
+
+## 5. Sound
+
+WeatherFX base's (Unlicense) layering, as facts [V]:
+
+- **Events**:
+  - ambient rain, with a thunder variant, crossfaded by "thunder";
+  - car exterior and car interior rain (the roof);
+  - rain on grass and on gravel at the wheels;
+  - wet skids, inside and outside, one per wheel.
+- **Rules**:
+  - Ambient volume follows local rain times camera occlusion (quieter under cover). Its "intensity" parameter is
+    `lerp(0.15, 1, sqrt(local rain))`.
+  - The interior rain (roof drumming) is weighted by `(1 + thunder) * (1 + cloud density)`, and **0.15 for
+    open-wheelers**.
+  - The exterior rain is louder with speed: `0.2 + speed / 200 km/h`.
+  - Dry skid, grass and sand sounds are scaled by `1 - wetness` (a wet track squeals less).
+  - Puddle hits are triggered at wheel water over 3 mm.
+- **For open-ac**: our own or CC0 recordings (freesound CC0). Neither AC's nor CSP's banks can supply rain.
+  - Loops: rain ambience in 3 intensity layers crossfaded; roof drumming (closed cars, from inside); tyre hiss on
+    wet (per wheel, volume by speed times film, pitch by speed); puddle splash transients; wiper motor and thunk;
+    thunder delayed by distance / 343 m/s after its flash; water against the floor at speed.
+  - CPU cost only.
+
+---
+
+## 6. The recommended plan
+
+Costs are Quest GPU ms at eyes 1.25 [I]. Every phase is its own switch (flag, debug panel, args.txt), off under
+`--preset vanilla`. Rain is past AC's range, so the vanilla floor is untouched by construction. Check
+`tools/baseline.py check` stays exact anyway.
+
+### Phase 0: the weather state, and a GPU saving to pay for the rest (net about -1 to -3 ms in full overcast)
+
+- **The state**: rain rate, wetness and water on a coarse grid, the dry line, thunder. It is driven by the cloud
+  weather map, which gains a **precipitation channel** (or derives one from coverage and type: nimbostratus and
+  cumulonimbus rain, cumulus does not). The map is sampled at the car and the eyes each frame; the grid is integrated
+  on the CPU at about 2 Hz. A scripted schedule (forecast) on top, like ACC's and iRacing's, for races.
+- **Overcast light**: sun strength to 0, ambient tint, fog closer, from the map's coverage at the eyes. Uniforms
+  only.
+- **The saving**: when the sun's strength is 0 (heavy overcast, rain; also vanilla's own cloudy weathers, whose sun
+  is already 0), skip the shadow cascades and use an **eyes form without sun-shadow sampling** (the same
+  frame-variant mechanism as the lights' three forms). On Magione the shadows cost 0.6 to 0.8 ms to draw and 1.6 to
+  2.7 ms to sample. MotoGP turned off the sun, shadows and road specular in wet races to fund its rain [V].
+  - A check worth doing even before rain: the vanilla overcast weathers probably pay for shadows they cannot show
+    today.
+- **Lightning flashes and thunder** (uniforms plus sound). **Rain sound** (ambience, roof). Minimal **wet grip**: a
+  global multiplier on `surf.friction` from wetness, with slicks worse.
+- Touches: `light/` (state, overcast), `render/forward.cpp` (variant choice, skipping shadows), `sound/`, `sim/`.
+
+### Phase 1: wet surfaces by uniforms (about +0.5 to 1.5 ms; the first A/B)
+
+- Darkening, gloss and fresnel per material class (section 2A), from `[RAIN_FX]` lists when CSP configs are on,
+  else from surfaces.ini and gloss. Ground materials take the **existing** reflection branch. Paint and glass get
+  glossier.
+- Touches: the CPU's per-draw `FragmentUniforms` only. **No change to `forward.frag`**, so no register risk. Measure
+  whether the reflection branch on ground pixels costs what is estimated. If too much, a cheaper "sky-only
+  reflection" (the analytic sky colour, no cube read) exists in the same branch (`layers.w == 0`).
+
+### Phase 2: falling rain particles and spray fog (about +0.2 to 0.5 ms)
+
+- An instanced streak pass in the eyes' render pass, after the sky and before the blended meshes. It writes the TAA
+  moving mark and no motion. The rain occlusion height map comes from CPU ray casts. Count scales with speed. Fog
+  thickens with intensity. The **spray fog hack** behind cars (free). Headlamp-lit drops.
+- Touches: a new `rain.vert/rain.frag` (tiny, its own pipeline), `forward.cpp` pass order, a CPU height map.
+
+### Phase 3: the windscreen (about +0.3 to 0.6 ms in the cockpit)
+
+- A drop-state RT per car (CPU-simulated drops drawn in). A glass pipeline that reads it and the reflection cube.
+  Wipers from ksanim plus CSP `[WIPERS]`/`[WIPERS_TRACE_]` as data, or a virtual wiper. Airflow streaks at speed.
+- Touches: the car glass draws (their own pipeline), the car loader (fit the glass plane), the input (wipers).
+
+### Phase 4: spray sprites and splashes (about +0.2 typical, up to 1 ms right behind a car)
+
+- Capped axial billboards per car, LOD by distance, TAA mark. Splashes near the eyes at low speed. Later: wakes.
+- Touches: a particle pipeline shared with rain.
+
+### Phase 5: puddles, the dry line, and rain physics proper (about +0.6 to 1.2 ms if B1)
+
+- The static puddle potential from relief at import (cached; streamed tracks per cell, as the ground light maps
+  are). The dry line along the AI line. The world water map around the car shared by physics (per-wheel water
+  film, aquaplaning, `TYPE_HINT` tyres, generated rain tyres, slippery paint lines) and rendering (the B1 overlay
+  pass with ripples, or a measured B2 eyes form).
+- Calibrate grip and aquaplaning against CSP by the reference harness (driving it, measuring).
+- Touches: `stream/` (import), `sim/` (contact water, tyres), `race/` (AI), and a new overlay pipeline over the
+  mirrors' ground meshes.
+
+### Phase 6: polish
+
+- Wet-road light streaks in the low-res lights pass (about +0.1 to 0.3 ms).
+- **Rain shafts and virga** drawn into the cloud cube under raining cells: time-sliced with the clouds, about free,
+  and the "rain over there" cue that ties the weather map to what you see.
+- Interior fogging and defog. Car paint drops on PC only.
+
+**Running total in heavy rain** (phases 1 to 4): about +1.2 to 3.6 ms, against about -1.5 to -3.5 ms from dropping
+the sun's shadows under full overcast [I]. Rain can come close to paying for itself on Quest. Light rain with sun
+(rare in reality) is the costly case: shadows stay, so cap the particle count there.
+
+### How it ties to the cloud work
+
+- The weather map's cells (coverage, type, drift with the wind) are the source of rain rate and thunder.
+  - Rain falls where cells are thick (nimbostratus, cumulonimbus).
+  - The grid's wetness integrates it, so a front crossing the Nordschleife wets one part first, and drying follows
+    behind it.
+- The sky cube (time-sliced) draws rain shafts under raining cells and lightning glow inside cumulonimbus. Overcast
+  light and fog come from coverage overhead.
+- Visual and physical rain read the same state at the same places. That is the rule CSP, iRacing and rF2 converge
+  on: puddles you see are puddles you feel.
+
+---
+
+## Top 5 techniques
+
+1. **Wet roads from per-material uniforms**: darken, gloss up, water fresnel through the **existing** reflection
+   branch. No new eyes-shader code, so no register risk.
+2. **Pay for rain by dropping the sun's shadows when the sun's strength is 0** (an eyes form without shadow
+   sampling plus skipped cascades). This is also likely free money on vanilla's overcast weathers today.
+3. **Stateless GPU streak particles in a head-following box** (stereo-correct, thin, cheap on a tiler). They carry
+   the TAA moving mark and no motion, use a CPU-built rain-occlusion height map, scale count with speed, and leave
+   the distance to fog.
+4. **Windscreen drops on the glass mesh** from a tiny CPU-simulated drop-state texture, shaded as lenses with the
+   reflection cube (no grab pass). Wipers clear the state.
+5. **The spray fog hack** behind cars (MotoGP's: fog colour and distance by closeness), then capped spray sprites.
+
+## Sources
+
+- CSP Rain FX for tracks (cup.acstuff.club): https://cup.acstuff.club/docs/csp/tracks/rainfx
+- CSP wiki, Cars: Rain occlusion tweaks: https://github.com/ac-custom-shaders-patch/acc-extension-config/wiki/Cars-%E2%80%93-Rain-occlusion-tweaks
+- CSP wiki, Cars: Tyre Types: https://github.com/ac-custom-shaders-patch/acc-extension-config/wiki/Cars-%E2%80%93-Tyre-Types
+- CSP wobbly wipers: https://cup.acstuff.club/docs/csp/cars/wobbly-wipers ; `[WIPERS_TRACE_]` in a mod: https://www.overtake.gg/threads/alternative-wipers-for-the-rss-toyama-2-zero-v8.252448/
+- CSP Lua SDK (MIT), `ac.ConditionsSet` rain fields: https://github.com/ac-custom-shaders-patch/acc-lua-sdk/blob/main/common/ac_weatherconditions.lua
+- WeatherFX base (Unlicense): rain haze https://github.com/ac-custom-shaders-patch/acc-weatherfx-base/blob/main/src/render_rain.lua , audio https://github.com/ac-custom-shaders-patch/acc-weatherfx-base/blob/main/src/audio.lua , lightning https://github.com/ac-custom-shaders-patch/acc-weatherfx-base/blob/main/src/render_lightning.lua , conditions https://github.com/ac-custom-shaders-patch/acc-weatherfx-base/blob/main/src/conditions_converter.lua
+- plugin-dynamic-conditions (Unlicense): https://github.com/ac-custom-shaders-patch/plugin-dynamic-conditions/blob/main/LiveConditionsServerPlugin.cs
+- RainFX setup guide (extended physics needed): https://simracingsetup.com/assetto-corsa/assetto-corsa-realistic-rain-install-guide/
+- Lagarde, Water drop 2a (falling rain layers, costs): https://seblagarde.wordpress.com/2012/12/27/water-drop-2a-dynamic-rain-and-its-effects/
+- Lagarde, Water drop 2b (splashes, ripples, costs): https://seblagarde.wordpress.com/2013/01/03/water-drop-2b-dynamic-rain-and-its-effects/
+- Lagarde, Water drop 3b (physically based wet surfaces): https://seblagarde.wordpress.com/2013/04/14/water-drop-3b-physically-based-wet-surfaces/
+- Tatarchuk, ToyShop rain (SIGGRAPH 2006): https://advances.realtimerendering.com/s2006/Chapter3-Artist-Directable_Real-Time_Rain_Rendering_in_City_Environments.pdf
+- NVIDIA SDK 10 Rain sample: https://developer.download.nvidia.com/SDK/10.5/direct3d/samples.html
+- GPU rain "Rain-Box": https://classes.cs.uchicago.edu/archive/2022/fall/23700-1/papers/gpu-rain.pdf
+- Shawn Hargreaves, MotoGP wet effects: https://shawnhargreaves.com/blog/motogp-wet-weather-effects.html ; spray and wakes: https://www.shawnhargreaves.com/blog/motogp-spray-and-wakes.html ; road reflections: https://www.shawnhargreaves.com/blog/motogp-road-reflections.html
+- Meta, Art direction for all-in-one VR performance: https://developers.meta.com/horizon/blog/art-direction-for-all-in-one-vr-performance/
+- VR rain and stereo issues: https://forum.dcs.world/topic/178678-reportedrain-drops-in-vr-not-visible-like-non-vr/page/3/ ; https://forums.unrealengine.com/t/niagara-particles-dont-have-stereoscopic-convergence-in-vr-in-4-24/138050 ; https://forums.unrealengine.com/t/vr-post-process-z-position-rain-fx/1630385/3
+- ACC: https://www.unrealengine.com/en-US/developer-interviews/assetto-corsa-competizione-leans-into-realism-to-create-the-ultimate-racing-sim ; tyre blog summary https://www.overtake.gg/threads/assetto-corsa-competizione-blog-post-2-tyres.159095/ ; wet setup https://coachdaveacademy.com/tutorials/how-to-setup-your-car-for-the-wet-in-assetto-corsa-competizione ; AC EVO weather https://coachdaveacademy.com/tutorials/assetto-corsa-evo-dynamic-weather-explained
+- iRacing weather: https://www.iracing.com/weather/ ; https://coachdaveacademy.com/tutorials/understanding-iracing-tempest-weather-system/
+- rFactor 2: https://docs.studio-397.com/x/rwct ; https://www.overtake.gg/news/rfactor-2-april-release-candidate-brings-fixes-to-sound-and-wet-weather.561/?full=1
+- PC2 / AMS2: https://news.xbox.com/en-us/2017/09/22/project-cars-2-available-now-xbox-one/ ; https://forum.reizastudios.com/threads/lets-talk-about-the-rain-1-6.34673/page-2
+- GT7: https://racinggames.gg/gran-turismo/how-to-get-rain-in-gran-turismo-7/ ; https://gtplanet.net/forum/threads/gran-turismo-7-track-conditions.394429/latest ; PSVR2 review https://uploadvr.com/gran-turismo-7-psvr2-review/
+- Forza: https://news.xbox.com/en-us/2023/01/25/forza-motorsport-delivers-a-generational-leap-in-fidelity-immersion-and-realism/ ; https://forums.forza.net/t/why-are-there-no-puddles-when-it-rains/669486 ; Forza 6 puddles https://kotaku.com/forza-6-puddles-will-ruin-your-day-in-the-best-way-1729537764
+- Aquaplaning (Horne): https://en.wikipedia.org/wiki/Aquaplaning
+
+## Credits
+
+- The rates at which a track gets wet, dries, and gathers and loses standing water, and the rain intensities by
+  weather, come from **plugin-dynamic-conditions** by Custom Shaders Patch's contributors
+  (https://github.com/ac-custom-shaders-patch/plugin-dynamic-conditions, Unlicense). The code that uses them credits
+  it too, and THIRD-PARTY-NOTICES.md names it once rain is built.
+- The meaning of CSP's rain state (`rainIntensity`, `rainWetness`, `rainWater`) is from CSP's Lua SDK (MIT), and the
+  water-film thresholds of the wheels' sounds from WeatherFX base (Unlicense), both by Custom Shaders Patch's
+  contributors.

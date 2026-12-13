@@ -507,4 +507,4 @@ lights' grid with the track's lamps:
 - **Other cars** each shine both beams within 40 m of the eyes, and past that one beam from between them, as bright
   as both.
 
-Next (the order agreed): rain and wet roads; rain physics.
+Next (the order agreed): rain and wet roads; rain physics (research and a plan: [RAIN.md](RAIN.md)).
