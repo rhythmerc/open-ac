@@ -58,14 +58,18 @@ a jump: the weather changed (but its wind), the light turned more than 2 degrees
 clock set), or the eyes moved a kilometre.
 
 Each texel marches its direction through the layer between two shells around the earth (so the layer reaches down to
-the horizon, as clouds do, until 80 km out): 12 steps, each with the coarse density first and the detail only where
-there is cloud; at each step with cloud, two steps towards the light (150 and 600 m), three octaves of scattering
-(each half the light, through half the depth, less forward), plus the sky's light (the ambient light's and the sky's
-colours, less at the layer's floor). The steps start a share of a step along, by a pattern of the texel's own, so their
-layers do not show as bands. Far clouds go into the horizon's colour (most of the way 30 km out). Their light, in
-display space as the sky is: the sun's (or the moon's) times 0.3, and the sky's (0.28 of the ambient light's and 0.25
-of the sky's half way up; 0.45 of that at the floor) — fitted by eye so that a sunlit heap is white and its shade a
-grey, as AC's clouds are.
+the horizon, as clouds do, until 80 km out; at most 6 km into it, its first few hiding the rest): 12 coarse steps
+until one lands in cloud, then back half a step and on in steps of 120 m at most (28 in all), so a cloud's face is
+lit where it is; coarse again after four without cloud. The coarse density first, the detail only where there is
+cloud; the noise read at the mip level of a texel's width there (far clouds would shimmer otherwise). At each step
+with cloud, two steps towards the light (150 and 600 m), three octaves of scattering (each less of the light, through
+less of the depth, less forward), plus the sky's light, less at the layer's floor. The steps start a share of a step
+along, by a pattern of the texel's own that moves each refresh, and each band drawn again goes into what it held by a
+quarter (a running mean: the few steps smooth out over a few refreshes; a jump takes the new alone). Far clouds go
+into the horizon's colour (most of the way 30 km out). Their light, in display space as the sky is: the sun's (or
+the moon's) times 0.22, held to 3.5 at most in its brightest channel (AC's low sun is 9 in `3_clear`: a sunset's
+clouds would be white), and the sky's (0.18 of the ambient light's and 0.2 of the sky's half way up; half that at the
+floor), fitted by eye: a sunlit heap white, its shade a light grey, backlit cores darker with bright rims.
 
 Day, sunset and night follow the weather's colours (`light::day_light`): the clouds are lit by `Lighting::Sky`'s
 `cloud_light` from `cloud_light_dir` (the sun's light, display space, going as the sun sets; the moon's by night),
@@ -80,7 +84,14 @@ on|off`.
 
 ## Cost
 
-See the commit's report (PC: `--gpu-parts`, "clouds"; Quest 3: estimated from the march's texels and samples).
+The desktop VR build (RTX 3060 Ti, Monado's headless headset, `--gpu-parts`' "clouds", Magione, `4_mid_clear`):
+0.36 ms a frame at 16 slices (the GPU idling at a low clock there: the eyes 3.3 ms); the whole cube every frame
+(`--cloud-slices 1`) 1.5 ms at a higher clock (about 2.1 at the same), so a slice is about 0.13 ms of marching and the
+rest the two passes' fixed cost. Each frame marches about 12,000 texels to the end (the face straight down is left
+out, the side faces' lower halves end at once): about 12 coarse steps of two reads (the map, the heaps) and 4 to 8
+in cloud of seven (the detail and two reads each for two steps towards the light), some 60 to 80 texture reads and
+1,500 operations a texel. On the Quest 3 (about an eighth to a tenth of the 3060 Ti's throughput), about 1 ms a frame
+at 16 slices: `--cloud-slices 32` halves it, `--cloud-size 192` takes 0.56 of it. To be measured in the headset.
 
 ## Not yet
 
