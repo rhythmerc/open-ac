@@ -37,7 +37,8 @@
   far); its states as pictures: `--screen headset --headset <state>`; `open-ac --headset-files` tries the real one.
 - **Races** (docs/RACE.md): `--race <laps>` and an `--opponent <car folder>[/skins/<skin>]` a car; they race from the lights to the flag, counted by `src/openac/race` (`--race-seed <n>`: the same drivers again; `--strength <percent>`: theirs). The AI driver without a
   window: `open-ac --drive-check 2 --track <folder> --cars all` (in `gt4r`; `--together`: a full grid races the laps, and its result).
-- **Streaming** (docs/STREAMING.md): `open-ac --import-track <track folder>` builds its pack in the cache; a drive with
+- **Streaming** (docs/STREAMING.md): `open-ac --track-cost <track | install> [--max-picture n]` what tracks cost held
+  whole (from their headers); `open-ac --import-track <track folder>` builds its pack in the cache; a drive with
   `--from-pack` reads it held whole, `--stream` streams it (`--cam x,y,z --look x,y,z --cam-to x,y,z --cam-speed m/s`:
   a camera flown over it, the stream's numbers printed each 2 s).
 - **Traffic** (docs/TRAFFIC.md): `--traffic [<cars>] [--traffic-lanes <file.aip>] [--traffic-density light|normal|heavy] [--traffic-seed <n>]` in a drive, `--free-roam` the launcher's mode; lanes from a layout's `ai/fast_lane.aip`, else the track's (a traffic server's package, the player's own;

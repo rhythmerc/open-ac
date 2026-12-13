@@ -84,6 +84,36 @@ streamed without asking (`--models`: its models instead), and the launcher lists
 The pack is read through the engine's files, so a headset's `content://` folder serves it: SRP's start took the same
 1.9 s from there as from the app's own storage.
 
+## Which tracks want a pack
+
+A track drawn from its models is held whole: every picture decoded, every mesh on the GPU. What decides whether it wants
+its pack is what that would cost, read from its models' headers alone (`stream::track_cost`, src/openac/stream/
+track_cost.h): each picture's size from its DDS, PNG or JPEG header, each mesh's vertex and triangle counts and its
+sphere, the rest of the file skipped. Pictures are counted once a layout by name and size, halved as a drive's
+`--max-picture` would; as a GPU holds them with their mips, RGBA (a model's) and ASTC 4x4 (a headset's pack). How far
+the ground spreads: the physical meshes' (`1ROAD`, `2GRASS`, ...), from their spheres (radii taken to 500 m at most); a
+track's backdrop makes every mesh's span say little (Magione's: 13.6 x 11.2 km, its ground 0.6 x 1.1).
+
+`open-ac --track-cost <track | install> [--max-picture <texels>]` prints it a layout a line. A PC's whole install (31
+tracks, 70 layouts) read in 15 s the first time, its files not yet in the system's cache (SRP 3 s), in milliseconds a
+track after. With `--max-picture 2048`, as the Quest drives:
+
+| track (layout) | models MB | RGBA MB | ASTC MB | triangles | mesh MB | ground km |
+|---|---|---|---|---|---|---|
+| Magione | 304 | 450 | 112 | 2.4 M | 153 | 0.6 x 1.1 |
+| Barcelona (GP) | 362 | 781 | 195 | 3.3 M | 169 | 1.4 x 1.5 |
+| Red Bull Ring (GP) | 504 | 896 | 224 | 4.0 M | 232 | 1.6 x 1.2 |
+| Nordschleife (endurance) | 915 | 1,194 | 298 | 8.5 M | 479 | 6.2 x 6.7 |
+| Highlands (long) | 868 | 1,469 | 367 | 6.4 M | 398 | 3.1 x 3.9 |
+| Laguna Seca | 804 | 1,795 | 449 | 5.4 M | 317 | 1.2 x 1.3 |
+| LA Canyons (a mod) | 951 | 582 | 145 | 11.8 M | 714 | 25.6 x 31.5 (every mesh) |
+| Pacific Coast (a mod) | 1,481 | 1,178 | 295 | 15.3 M | 710 | 25.5 x 25.0 |
+| SRP (Shibaura PA) | 2,978 | 4,548 | 1,137 | 21.1 M | 1,230 | 38.3 x 39.1 |
+
+Kunos' tracks hold their cost in pictures; the large mods in meshes, two to three times the most of Kunos'. A threshold
+on each (pictures as RGBA, meshes, the ground's span) is still to be set from what the Quest holds and draws from
+models.
+
 ## Pictures as the GPU holds them
 
 Decoded to RGBA, SRP's pictures took most of the Quest's memory (above: 3.2 GB on its GPU while parked). The Quest's

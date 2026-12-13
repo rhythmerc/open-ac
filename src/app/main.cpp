@@ -49,6 +49,8 @@
 //                                                        Custom Shaders Patch's configs, fetched (configs_cli.h)
 //   open-ac --install-mod <archive> [--folder <dir>] [--list]
 //                                                        a mod's archive (zip, 7z, RAR) installed (mods_cli.h)
+//   open-ac --track-cost <track folder | install>        what tracks cost held whole, from their headers
+//                                                        (track_cost_cli.h)
 //   open-ac <model.kn5 | car folder>                     the model, turning; drag to orbit, wheel to zoom
 //   open-ac <car folder> --unpack <out folder>           the car's data.acd unpacked into a folder
 //   open-ac <model.kn5 | car folder> --nodes             the model's node tree, printed
@@ -211,6 +213,7 @@
 #include "configs_cli.h"
 #include "pause_shot.h"
 #include "mods_cli.h"
+#include "track_cost_cli.h"
 #include "scene_view.h"
 #include "sound_from.h"
 
@@ -549,6 +552,7 @@ int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--steam") return openac::app::steam_cli(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--csp-fetch") return openac::app::configs_cli(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--install-mod") return openac::app::mods_cli(argc, argv);
+    if (argc > 1 && std::string(argv[1]) == "--track-cost") return openac::app::track_cost_cli(argc, argv);
     std::string path, shot, unpack_to, menu_shot_out, pause_shot_out, laps;
     std::string import_from, import_pack;
     float import_cell = 256;

@@ -7,6 +7,7 @@
 #include "openac/stream/cell_choice.h"
 #include "openac/stream/picture_blocks.h"
 #include "openac/stream/streamed_ground.h"
+#include "openac/stream/track_cost.h"
 #include "openac/stream/track_pack.h"
 
 #include <cmath>
@@ -420,4 +421,22 @@ TEST(wanted_cells_by_the_eyes_and_the_cars) {
     CHECK(count(own, false) == 5);
     const auto first = std::find_if(own.begin(), own.end(), [&](const stream::Wanted& w) { return !pack->cells()[w.cell].whole; });
     CHECK(first != own.end() && pack->cells()[first->cell].x == 109);
+}
+
+TEST(track_cost_from_headers) {
+    const std::filesystem::path root = small_track("track_cost");
+    const std::vector<stream::LayoutCost> layouts = stream::track_cost(root.string());
+    CHECK(layouts.size() == 1 && layouts[0].layout.empty());
+    const stream::LayoutCost& l = layouts[0];
+    // Three pictures (two by the same name in another case, each its own), 4 x 4 each; the meshes' counts as written.
+    CHECK(l.models.size() == 2 && l.pictures == 3 && l.texels == 48 && l.unknown_pictures == 0); // (never.kn5: not there)
+    CHECK(l.meshes == 6 && l.triangles == 40 + 2 + 2 + 2 + 4 + 2 && l.vertices == 104);
+    CHECK(l.rgba_bytes() == 48 * 4 * 4 / 3 && l.astc_bytes() == 48 * 4 / 3);
+    CHECK(l.readable);
+    // Pictures taken to 2 x 2 at most.
+    CHECK(stream::track_cost(root.string(), 2)[0].texels == 12);
+    // Not a model.
+    write(root / "junk.kn5", Bytes{'n', 'o', 'p', 'e', 0, 0, 0, 0, 0, 0});
+    const stream::ModelCost junk = stream::model_cost((root / "junk.kn5").string());
+    CHECK(!junk.readable && !junk.why.empty() && junk.bytes == 10);
 }
