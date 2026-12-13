@@ -240,6 +240,32 @@ GPU's own times, each run against the same build without it, and again after): n
   motion and the lights' pass timed slower beside it. Too little for a density map of our own (an SDL entry point,
   the map fitted to the size drawn), and level 3 blurs what is seen towards the edges.
 
+**A grid at night in the rain, by the GPU's own timers** (2026-12-13; Quest 3 at 640 MHz; Highlands' long layout from
+AC_START_9 behind nine Kunos cars standing, `--grid-wait 600`, the AE86, 22:00, `--rain 0.4`; the user's settings: 2x
+MSAA, TAA, space warp with steady edges, low-resolution lights with ground lights, eyes fixed at 1.0 of 1680 x 1760;
+`--gpu-parts`, medians of 25 s). The user's settings with dynamic resolution step down from 1.25 by 0.05 every few
+seconds (0.95 after a minute, standing); fixed at 1.0 the frame takes 30.3 ms (a repeat 30.6) against 27.7:
+
+| | shadows | reflection | mirrors | motion | lights | eyes | TAA | clouds | all |
+|---|---|---|---|---|---|---|---|---|---|
+| all on | 0.01 | 1.10 | 0.72 | 5.50 | 2.18 | 19.18 | 1.50 | 0.10 | 30.3 |
+| without the nine cars | | | | 4.87 | 1.92 | 16.56 | | | 26.7 |
+| without the windscreen's drops | | | | | | 16.85 | | | 27.9 |
+| without headlamps | | | | | 1.77 | | | | 29.6 |
+| dry | 0.67 | | | | | 18.31 | | 0.51 | 30.4 |
+
+Spray, splashes and the falling drops each within the noise (0.3 ms); the cars' CPU recording 8.2 ms against 5.4 without.
+The windscreen's 2.3 ms is its arithmetic (its shader writing nothing at once: 17.05): ad2aa00 took 0.4 of it.
+
+By `ovrgpuprofiler -t`: the eyes' pass binning 3.69 ms, its bins 13.0 (12.6M fragments, 261 instructions a fragment);
+the motion pass binning 3.06 ms and drawing 0.79 (0.70M fragments). **Binning is about one triangle a clock**: both
+passes bin all 0.91M triangles for two views (1.82M at 640 MHz: 2.8 ms). Tried: its vertices' positions alone (12 bytes
+of the 36) and 16-bit indices for the motion pass's opaque meshes read 26.4 and 21.8 MB a frame against 49.8, the binning
+the same (2.94, 3.19 against 3.12); leaving out meshes under 1 degree across left out 0.02M triangles. Neither kept.
+What would cut it: fewer triangles (the made levels of streamed tracks, docs/STREAMING.md "Made levels", for tracks read
+whole), or one view in the motion pass and the other made from it. The other passes: the lights at low resolution 1.6
+ms (830 instructions a texel), the ground lights' five 512 x 512 passes 1.5, TAA 1.5.
+
 **The eyes' registers, by the driver.** The Quest 3's Vulkan driver reports its own statistics of a pipeline
 (VK_KHR_pipeline_executable_properties): registers a pixel, instructions, texture reads. `tools/shader-stats.py
 low=LIGHTS_LOW cut=LIGHTS_LOW+CUTOUT unlit=NO_LIGHTS` compiles those forms of forward.frag, makes each one's pipeline
