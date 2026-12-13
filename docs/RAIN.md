@@ -18,6 +18,157 @@ with credit (see "Credits"). No code is taken from any of them.
 
 ---
 
+## Rain as built
+
+The plan below is built through its phase 2. Rain is past AC's range: under the Vanilla preset every switch is off and
+the picture is AC's (`tools/baseline.py check`); under Enhanced they are on.
+
+| Switch | Flag | |
+| --- | --- | --- |
+| Rain | `--rain on \| off \| <intensity>[,<wetness>,<water>]` | The weather's rain, none, or this state now (debug: wetness 1 and water the intensity where not given). The headset's debug panel: Light, "Rain" and "Force". |
+| Wet surfaces | `--wet on \| off` | The track darker and glossier as it gets wet, the road mirroring what is around. The panel: "Wet". |
+| Falling rain | `--rain-drops on \| off` | Streaks about the eyes. The panel: "Drops". |
+| Spray | `--spray on \| off` | The haze the cars ahead throw up off a wet road. The panel: "Spray". |
+| Wet grip | `--wet-grip on \| off` | The tyres' grip falls on a wet road. |
+| Rain sound | `--rain-sound on \| off` | Its sound. |
+| Shadows without sun | `--dark-shadows on \| off` | Off (the default): the sun's shadow maps are neither drawn nor read while it gives no light. On: drawn anyway, to compare. |
+
+`args.txt` keeps `--rain`, `--wet`, `--rain-drops` and `--spray` (with the look's switches when they are a custom mix, and a forced state when one was given),
+`--wet-grip off` and `--rain-sound off`. The debug panel's Force is not kept.
+
+### The state (`src/openac/light/rain.h`)
+
+Three numbers, as CSP's Lua SDK names its own: **intensity** (0 none, 0.1 drizzle, 0.3 light rain, 0.5 heavy, past it a
+thunderstorm), **wetness** (the surfaces' film, 0 to 1) and **water** (standing water, 0 to 1). Each frame (`Drive::advance`):
+
+- **Where the rain comes from.** The clouds' weather (`render::CloudWeather`) has a `rain` knob: what its heaviest
+  clouds let fall (`--cloud-rain <0..1>`; none of AC's weathers rains). The rain over the car is that knob times how
+  heavily the clouds cover the sky there (`rain_from_clouds`: all of it at 0.9 cover and above, none at 0.6 and below),
+  the cover read from the procedural clouds' weather map at the car (`render::cloud_cover_at`, so a raining cell drifts
+  over with the wind), or the weather's coverage without the procedural clouds. A weather system moves the knob and the
+  cover together.
+- **How it evolves** (`step_rain`), at plugin-dynamic-conditions' rates (see "Credits"):
+  - the intensity eases towards the rain falling over about half a minute (ours);
+  - wetness rises at lerp(0.3, 1.7, intensity) per 3 minutes while it rains (heavy rain: wet through in 3 minutes), and
+    falls at lerp(0.3, 1.7, the road's temperature from 10 to 35 °C) per 15 minutes when it stops (a road at 20 °C:
+    17 minutes);
+  - water goes towards the intensity, up at the first rate per 30 minutes, down at the second per 120 minutes.
+  - There is no road temperature yet: 20 °C.
+- **Forced** (`--rain 0.5`, or the panel's Force): the state set at once and the clouds made heavy enough to hold it
+  (`light::raining_clouds`: at least 0.97 covered, a low, dark, flat sheet), so it keeps raining that hard. The clouds'
+  knobs given by hand (`--cloud-*`) still apply over it.
+
+### The light (`light::rain_light`)
+
+From the weather's light (its sun already shaded by the procedural clouds), uniforms only:
+
+- the sun hidden, all of it from an intensity of 0.2 (`rain_overcast`: smoothstep 0 to 0.2), and its highlights with
+  it (the lamps' highlights stay);
+- the ambient light grey, as bright as before plus a part of the sun's light (scattered down through the cloud), dimmer
+  the harder it rains (to 0.6 at 0.7);
+- the sky's colours grey, its glow about the sun, the moon and the stars gone, the clouds lit less;
+- the fog grey as the horizon and closer: from about 8 km to see through in a drizzle to 1.2 km in heavy rain.
+
+### Shadows when the sun gives no light (`render::ShadowOptions::skip_dark`)
+
+While the sun's strength times its colour is 0 (rain from 0.2; AC's `6_mid_clouds` and `7_heavy_clouds`, whose sun is 0;
+the dusk between the sun's light going and the moon's coming), `draw_shadows` draws no map and the eyes read none
+(`shadow.x` 0, no moving or travelling layer): the same picture, the sun's term being 0. The track's cascades drawn
+before are kept and stay good for their cells while the sun stays where it is. The eyes' shader is unchanged: a form
+without the shadows' code (fewer registers) is not built yet.
+
+### Wet surfaces (`src/openac/render/wet.h`)
+
+Each track mesh's material numbers changed on the CPU as it draws (`ForwardRenderer::draw_mesh`), by the wetness and
+water in `Lighting` and the mesh's kind (`MeshSurface::wet`); the eyes' shader is unchanged, the road's mirror its
+existing reflection (the reflection map, else the sky's colours). Cars are left as they are: their cabins are not told
+apart from their bodies, and a wet dashboard would be wrong.
+
+- **Its kind**, from its material and names (`wet_kind_named`): ksGrass and ksTree, or a name with grass, sand, gravel,
+  dirt, terrain, soil, mud, bush, tree, leaf or hedge: **rough ground**; AC's tarmac shader (`ksMultilayer_fresnel_nm`),
+  or a name with road, asphalt, tarmac, kerb, curb or pit lane: **road**; else **plain**. On a track loaded whole, a
+  plain mesh most of whose vertices lie on the physical ground is a road where that ground is the track's (its
+  surfaces valid, or the pit lane) and the mesh faces mostly up, else rough ground.
+- **Road**: darker by 35% as it soaks (CSP's default for most materials) and 15% more under standing water; its
+  specular exponent up to 60 as the film covers its grain, and 120 more on standing water (the reflection's blur
+  follows the exponent); its specular to 0.4 (AC's tarmac: its glare to 0.5 instead); a mirror of water's fresnel
+  (0.02 square on, to the power 5) at most 0.25 wet through plus 0.35 times the standing water, 0.6 at most, not
+  weighed by its picture's alpha. A material's own reflection, where larger, is kept.
+- **Rough ground**: darker by half (between CSP's 35% and its 70% for soaking materials), no shine.
+- **Plain** (walls, buildings, signs): darker by 35%, its exponent up to twice.
+
+Not done yet: CSP configs' `[RAIN_FX]` lists (soaking, smooth and puddle materials), the puddles and dry line of a
+water map (B below), a road with a `txMaps` picture (its blue weighs the reflection, so it mirrors as little wet as dry),
+rain drops on the cars and the windscreen.
+
+### Falling rain (`src/openac/render/rain_drops.h`, `shaders/rain.vert`)
+
+Thin streaks drawn in the eyes' pass after the sky and before the blended meshes (the car's glass over them), one
+instanced draw of six vertices a drop and no buffers:
+
+- **Where**: each drop's place hashed from its number, shifted by how far the rain has fallen and blown in all (kept on
+  the CPU in double precision, modulo the box), and wrapped into a box of 30 x 20 x 30 m about the middle of the eyes
+  in world space, so the drops stay put in the world as the head moves. A drop out of the view (with a margin) costs
+  only that test.
+- **How many**: 20,000 at an intensity of 0.6, as intensity^0.7 below it, divided by 1 + speed / 30 m/s (a third at
+  216 km/h).
+- **Its streak**: the way it moves relative to the eyes (its fall, 3 m/s in a drizzle to 8.5 m/s in a downpour, a third
+  of the clouds' wind, less the car's velocity) over 1/30 s, at most 0.6 m. It is a quad turned towards the middle of
+  the eyes (the same shape in both), 2.5 mm wide or about a pixel (1.2 mrad) where that is wider, its alpha less by as
+  much. Fainter towards the box's sides and top, and within a metre of the eyes.
+- **Its light**: added (the background shows through, lighter where it is dark), the haze's colour, plus the player's
+  headlamps' (up to two beams) where it is in one. The target's alpha is taken towards 0 as far as it shows (a moving
+  item's mark: temporal antialiasing takes no history there); there is no motion for space warp.
+- **Shelter**: no drop in the player's car's box (its model's), nor below the track's topmost surface: a 24 x 24 grid of
+  3 m cells about the eyes, each cast down onto the collision from 40 m above them, a few rows a frame, again once the
+  eyes are 9 m from its middle (a bridge, a roof: those with collision; a roof without any does not shelter).
+
+### Spray
+
+Behind a car going faster than 8 m/s on a wet road, within its wake (1.6 m wide, widening 12 cm a metre) up to 70 m
+back, the eyes are in its spray: as thick as the water it throws up (0.35 times the wetness plus 1.3 times the standing
+water, at most 1), how fast it goes (to 35 m/s), how near it is (squared) and how near its wake's middle. The thickest
+car's, eased over a quarter of a second, makes the fog greyer and thicker (towards 0.92) and closer (towards 50 m):
+uniforms only (`light::spray_fog`). The cars are a race's and the traffic's.
+
+### What it costs
+
+Measured with `--xr --gpu-parts` on the desktop's simulated headset (eyes of 320 x 256, multiview, 2 samples; an RTX
+3060 Ti at low clocks, so the shares matter more than the milliseconds), Imola from the seat, rain 0.5:
+
+| | Shadows | Eyes | |
+| --- | --- | --- | --- |
+| Dry | 0.80 | 2.47 | |
+| Rain, nothing else | 0 | 2.21 | the shadow maps skipped: -1.0 ms with the eyes' reads (`--dark-shadows on`: 0.78 and 3.31 with drops) |
+| and wet surfaces | 0 | 2.28 | within the noise |
+| and falling rain | 0 | 2.32 | +0.04 ms (+0.85 before drops out of the view were let go first: vertex work) |
+
+On the Quest 3 these are estimates, to be measured: the shadows skipped while the sun is hidden save about 1 to 2 ms;
+the wet road runs the reflection's branch (a cube read and a power) on the road's pixels, about +0.2 to 0.5 ms; the
+drops, 20,000 instances of six vertices (binned and drawn, both eyes) of which most stop at the view test, about +0.1 to
+0.4 ms; spray nothing.
+
+### Grip (`src/openac/sim/wet_grip.h`)
+
+The player's car's surface friction times the grip its tyres keep at the road's wetness and water, by the kind of tyre
+read from the compound's name (`Rain`/`Wet`/`Intermediate`; `Semislick`; `Slick`, and `Hard`/`Medium`/`Soft` alone; else
+road tyres). Lost on a road wet through, and per unit of standing water: road tyres 22% and 12%, semislicks 30% and
+25%, slicks 38% and 45%, rain tyres 10% and 5%; kerbs (a surface key with `KERB`) 12% more. These figures are ours,
+plausible and uncalibrated: to be fitted to CSP's rain driven by the reference harness. The other cars (a race's
+field, traffic) and the AI's speeds are not changed yet.
+
+### Sound (`src/openac/sound/rain_sound.h`)
+
+Made in code, no recordings: three seamless stereo loops synthesized on a thread the first time it rains (noise shaped
+by one-pole filters, and drops as damped resonators at random sizes, pitches and times), played through the car's mixer:
+
+- the rain around: fine drops (1.5 to 9 kHz) and a few near (0.7 to 3 kHz) over a hiss; level by the square root of
+  the intensity; from inside the car quieter (0.35) and below 1.1 kHz;
+- the roof's drumming (drops of 250 Hz to 1.4 kHz ringing longer), from inside only;
+- the tyres' hiss on a wet road: by the wetness and the speed (from 2 to 40 m/s), its pitch up with speed.
+
+---
+
 ## 0. What open-ac has today that rain plugs into
 
 - **Vanilla AC has no rain.** Its seven weathers run from `1_heavy_fog` to `7_heavy_clouds`
@@ -474,7 +625,7 @@ the sun's shadows under full overcast [I]. Rain can come close to paying for its
 - The rates at which a track gets wet, dries, and gathers and loses standing water, and the rain intensities by
   weather, come from **plugin-dynamic-conditions** by Custom Shaders Patch's contributors
   (https://github.com/ac-custom-shaders-patch/plugin-dynamic-conditions, Unlicense). The code that uses them credits
-  it too, and THIRD-PARTY-NOTICES.md names it once rain is built.
+  it too (`src/openac/light/rain.cpp`), and THIRD-PARTY-NOTICES.md names it.
 - The meaning of CSP's rain state (`rainIntensity`, `rainWetness`, `rainWater`) is from CSP's Lua SDK (MIT), and the
   water-film thresholds of the wheels' sounds from WeatherFX base (Unlicense), both by Custom Shaders Patch's
   contributors.

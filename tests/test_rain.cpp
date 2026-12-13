@@ -1,0 +1,248 @@
+// Rain (docs/RAIN.md): its state and how it evolves, the light under it, the tyres' grip on a wet road, its sound
+// and the surfaces (src/openac/light/rain.h, src/openac/sim/wet_grip.h, src/openac/sound/rain_sound.h, src/openac/render/wet.h).
+#include "test_framework.h"
+
+#include "small_car.h"
+
+#include "openac/light/clouds.h"
+#include "openac/light/look.h"
+#include "openac/light/rain.h"
+#include "openac/render/rain_drops.h"
+#include "openac/render/wet.h"
+#include "openac/sim/car_sim.h"
+#include "openac/sim/track_collision.h"
+#include "openac/sim/wet_grip.h"
+#include "openac/sound/rain_sound.h"
+
+#include <cmath>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+using namespace openac;
+namespace gr = gt3r::render;
+
+namespace {
+
+light::RainState after(light::RainState s, float target, double seconds, float road_c = 20) {
+    for (double t = 0; t < seconds; t += 0.5) light::step_rain(s, target, 0.5, road_c);
+    return s;
+}
+
+bool near(double a, double b, double within) { return std::fabs(a - b) <= within; }
+
+} // namespace
+
+TEST(rain_wets_and_dries_at_the_documented_rates) {
+    // Heavy rain (0.5) on a dry road: wet through in about three minutes (lerp(0.3, 1.7, 0.5) = 1 a 3 minutes), the
+    // intensity there within a minute.
+    const light::RainState start{};
+    light::RainState s = after(start, 0.5f, 60);
+    CHECK(near(s.intensity, 0.5, 0.01) && s.wetness > 0.2f && s.wetness < 0.35f);
+    s = after(start, 0.5f, 200);
+    CHECK(s.wetness == 1.0f);
+    // Standing water towards the intensity at the same factor a 30 minutes: 0.5 of it in 15.
+    CHECK(near(after(start, 0.5f, 450).water, 0.25, 0.02));
+    s = after(start, 0.5f, 1000);
+    CHECK(near(s.water, 0.5, 1e-4) && s.wetness == 1.0f);
+    // Light rain wets more slowly (0.3: 0.86 a 3 minutes).
+    CHECK(after(start, 0.3f, 120).wetness < after(start, 0.5f, 120).wetness);
+    // It stops: the road dries at lerp(0.3, 1.7, the road's temperature from 10 to 35 C) a 15 minutes (20 C: 0.86), the
+    // water at that a 120.
+    light::RainState wet{0, 1, 0.5f};
+    s = after(wet, 0, 600);
+    CHECK(s.intensity == 0 && near(s.wetness, 1 - 0.86 * 600 / 900, 0.01));
+    CHECK(near(s.water, 0.5 - 0.86 * 600 / 7200, 0.005));
+    CHECK(after(wet, 0, 600, 35).wetness < s.wetness); // a hot road dries faster
+    CHECK(after(wet, 0, 1200).wetness == 0);
+    // Nothing moves without time.
+    light::RainState still = wet;
+    light::step_rain(still, 0.5f, 0);
+    CHECK(still == wet);
+}
+
+TEST(rain_falls_under_heavy_cover) {
+    CHECK(light::rain_from_clouds(0.5f, 0.5f) == 0);
+    CHECK(light::rain_from_clouds(0.5f, 0.95f) == 0.5f);
+    CHECK(light::rain_from_clouds(0.5f, 0.75f) > 0 && light::rain_from_clouds(0.5f, 0.75f) < 0.5f);
+    CHECK(light::rain_from_clouds(0, 1) == 0);
+    // None of AC's weathers rains; rain set by hand makes the sky heavy enough to hold it.
+    render::CloudWeather w;
+    w.coverage = 0.35f, w.type = 0.9f, w.base = 1500;
+    CHECK(w.rain == 0);
+    light::raining_clouds(w, 0.4f);
+    CHECK(w.rain == 0.4f && w.coverage >= 0.97f && w.type <= 0.2f && w.base < 1500);
+    CHECK(light::rain_from_clouds(w.rain, render::cloud_cover_at(render::CloudSky{w}, 0, 0)) == 0.4f);
+    light::CloudOverrides o;
+    o.rain = 0.2f;
+    o.apply(w);
+    CHECK(w.rain == 0.2f && o.any());
+}
+
+TEST(rain_named) {
+    const auto a = light::rain_named("0.4");
+    CHECK(a && a->intensity == 0.4f && a->wetness == 1 && a->water == 0.4f);
+    const auto b = light::rain_named("0,0.8,0.2");
+    CHECK(b && b->intensity == 0 && b->wetness == 0.8f && b->water == 0.2f);
+    CHECK(light::rain_named("0")->wetness == 0);
+    CHECK(!light::rain_named("on") && !light::rain_named(""));
+}
+
+TEST(rain_light) {
+    render::Lighting clear;
+    clear.sun_strength = 2, clear.sun_color = {1, 0.95f, 0.9f}, clear.ambient = {0.35f, 0.45f, 0.6f};
+    clear.fog_blend = 0.3f, clear.fog_distance = 20000;
+    // No rain: the light as it is.
+    const render::Lighting dry = light::rain_light(clear, 0);
+    CHECK(dry.sun_strength == clear.sun_strength && dry.ambient.x == clear.ambient.x && dry.fog_distance == clear.fog_distance);
+    // Light rain: the sun partly hidden; from 0.2 all of it, the sky's light grey, the fog closer and thicker.
+    const render::Lighting light_rain = light::rain_light(clear, 0.1f);
+    CHECK(light_rain.sun_strength > 0 && light_rain.sun_strength < clear.sun_strength);
+    const render::Lighting heavy = light::rain_light(clear, 0.5f);
+    CHECK(heavy.sun_strength == 0 && heavy.highlight == clear.highlight); // (the lamps' highlights stay)
+    CHECK(near(heavy.ambient.x, heavy.ambient.z, 1e-4) && heavy.ambient.x > 0.1f);
+    CHECK(heavy.fog_distance < 3000 && heavy.fog_blend > clear.fog_blend);
+    CHECK(near(heavy.sky.horizon.x, heavy.sky.horizon.z, 1e-4));
+    // Only those parts are copied over.
+    render::Lighting into = clear;
+    into.sun = {0, 1, 0};
+    light::copy_rain_light(heavy, into);
+    CHECK(into.sun_strength == 0 && into.sun.y == 1 && into.fog_distance == heavy.fog_distance);
+}
+
+TEST(rain_switches) {
+    const light::Look v = light::Look::vanilla(), e = light::Look::enhanced();
+    CHECK(!v.rain && !v.wet && !v.rain_drops && !v.spray);
+    CHECK(e.rain && e.wet && e.rain_drops && e.spray);
+    light::Look l = e;
+    l.spray = false;
+    CHECK(std::string(l.name()) == "custom");
+    CHECK(render::Lighting{}.rain == nullptr && render::Lighting{}.wetness == 0);
+}
+
+TEST(wet_surfaces) {
+    using W = render::MeshSurface::Wet;
+    CHECK(render::wet_kind_named("ksMultilayer_fresnel_nm", "asph", "1ROAD") == W::Road);
+    CHECK(render::wet_kind_named("ksPerPixel", "Kerb_red", "x") == W::Road);
+    CHECK(render::wet_kind_named("ksPerPixel", "mat01", "PITLANE_3") == W::Road);
+    CHECK(render::wet_kind_named("ksGrass", "anything", "road") == W::Rough);
+    CHECK(render::wet_kind_named("ksMultilayer_fresnel_nm", "grass_mix", "x") == W::Rough);
+    CHECK(render::wet_kind_named("ksPerPixel", "Sand", "x") == W::Rough);
+    CHECK(render::wet_kind_named("ksPerPixel", "concrete_wall", "BARRIER") == W::Plain);
+    // Dry: as it was.
+    render::WetMaterial dry;
+    dry.ambient = 0.4f, dry.diffuse = 0.6f, dry.specular = 0.2f, dry.exponent = 20;
+    render::WetMaterial m = dry;
+    render::wet_material(m, W::Road, 0, 0);
+    CHECK(m.ambient == dry.ambient && m.diffuse == dry.diffuse && m.specular == dry.specular && m.exponent == dry.exponent && m.fresnel_max == 0);
+    // A wet road: darker by 35%, glossier, mirroring (more on standing water), not weighed by its picture's alpha.
+    render::wet_material(m, W::Road, 1, 0);
+    CHECK(std::fabs(m.diffuse - 0.6f * 0.65f) < 1e-5f && m.exponent >= 60 && m.specular > dry.specular);
+    CHECK(m.fresnel_max > 0.2f && m.fresnel_c == 0.02f && !m.fresnel_alpha);
+    render::WetMaterial puddled = dry;
+    render::wet_material(puddled, W::Road, 1, 1);
+    CHECK(puddled.fresnel_max > m.fresnel_max && puddled.fresnel_max <= 0.6f && puddled.exponent > m.exponent && puddled.diffuse < m.diffuse);
+    // AC's tarmac: its glare raised, not a second specular.
+    render::WetMaterial tarmac = dry;
+    tarmac.specular = 0, tarmac.glare_max = 0.2f;
+    render::wet_material(tarmac, W::Road, 1, 0);
+    CHECK(tarmac.specular == 0 && tarmac.glare_max == 0.5f);
+    // A reflection of its own kept where larger.
+    render::WetMaterial glossy = dry;
+    glossy.fresnel_c = 0.1f, glossy.fresnel_max = 0.8f, glossy.fresnel_alpha = true;
+    render::wet_material(glossy, W::Road, 1, 1);
+    CHECK(glossy.fresnel_max == 0.8f && glossy.fresnel_c == 0.1f && glossy.fresnel_alpha);
+    // Grass darker by half, no shine; the rest darker by 35% and a little glossier.
+    render::WetMaterial grass = dry, wall = dry;
+    render::wet_material(grass, W::Rough, 1, 1);
+    render::wet_material(wall, W::Plain, 1, 1);
+    CHECK(std::fabs(grass.diffuse - 0.3f) < 1e-5f && grass.specular == dry.specular && grass.exponent == dry.exponent && grass.fresnel_max == 0);
+    CHECK(std::fabs(wall.diffuse - 0.39f) < 1e-5f && wall.exponent > dry.exponent && wall.fresnel_max == 0);
+}
+
+TEST(rain_drops_and_spray) {
+    // More drops as it rains harder, fewer as the eyes go faster; none without rain.
+    CHECK(render::rain_drop_count(0, 0) == 0);
+    const int drizzle = render::rain_drop_count(0.1f, 0), heavy = render::rain_drop_count(0.6f, 0);
+    CHECK(drizzle > 0 && drizzle < heavy && heavy == 20000);
+    CHECK(std::abs(render::rain_drop_count(0.6f, 60) * 3 - heavy) <= 3); // (a third, rounded)
+    CHECK(render::rain_drop_count(1.0f, 0) <= 24000);
+    // Drizzle's drops fall slower than a downpour's.
+    CHECK(render::rain_fall_speed(0.05f) < 4 && render::rain_fall_speed(0.5f) == 8.5f && render::rain_fall_speed(1) == 8.5f);
+    // Spray: none at 0; thick, a greyer, closer fog.
+    render::Lighting l;
+    l.fog = {0.4f, 0.45f, 0.5f}, l.fog_blend = 0.3f, l.fog_distance = 2000;
+    render::Lighting none = l;
+    light::spray_fog(none, 0);
+    CHECK(none.fog_blend == l.fog_blend && none.fog_distance == l.fog_distance && none.fog.x == l.fog.x);
+    light::spray_fog(l, 1);
+    CHECK(std::fabs(l.fog_blend - 0.92f) < 1e-5f && std::fabs(l.fog_distance - 50) < 1e-3f);
+    CHECK(std::fabs(l.fog.x - l.fog.z) < 0.05f);
+}
+
+TEST(wet_grip) {
+    using sim::TyreKind;
+    CHECK(sim::tyre_kind("Slick Medium") == TyreKind::Slick && sim::tyre_kind("Semislicks") == TyreKind::Semislick);
+    CHECK(sim::tyre_kind("Street") == TyreKind::Treaded && sim::tyre_kind("Rain") == TyreKind::Rain);
+    CHECK(sim::tyre_kind("Medium") == TyreKind::Slick && sim::tyre_kind("Intermediate") == TyreKind::Rain && sim::tyre_kind("") == TyreKind::Treaded);
+    for (TyreKind k : {TyreKind::Treaded, TyreKind::Semislick, TyreKind::Slick, TyreKind::Rain}) CHECK(sim::wet_grip(0, 0, k) == 1);
+    const double road = sim::wet_grip(1, 0.5, TyreKind::Treaded), slick = sim::wet_grip(1, 0.5, TyreKind::Slick), rain = sim::wet_grip(1, 0.5, TyreKind::Rain);
+    CHECK(slick < road && road < rain && rain < 1 && slick > 0.2);
+    CHECK(sim::wet_grip(1, 0, TyreKind::Treaded) > road); // standing water takes more
+    CHECK(sim::wet_grip(1, 0, TyreKind::Treaded, true) < sim::wet_grip(1, 0, TyreKind::Treaded));
+}
+
+TEST(wet_grip_stops_a_car_later) {
+    // From 20 m/s on full brakes, on a dry road and a wet one: the wet stop longer.
+    const auto stop = [](double wetness, double water) {
+        const sim::FlatGround ground;
+        sim::CarSim car(sim::read_car_spec(small_car_files(), "small"), ground);
+        car.place({0, 0, 0}, {0, 0, 1});
+        car.set_wet(wetness, water);
+        for (int i = 0; i < 500; ++i) car.step({}); // settled
+        car.set_motion({0, 0, 20}, {0, 0, 0});
+        sim::Controls c;
+        c.brake = 1;
+        const double z0 = car.state().position.z;
+        for (int i = 0; i < 5000 && car.speed() > 0.5; ++i) car.step(c);
+        return car.state().position.z - z0;
+    };
+    const double dry = stop(0, 0), wet = stop(1, 0.5);
+    CHECK(dry > 5 && wet > dry * 1.15);
+    CHECK(stop(0, 0) == dry); // dry is as it was
+}
+
+TEST(rain_sound_loops) {
+    const sound::Clip a = sound::make_rain_loop(sound::RainLoop::Around, 1, 8000, 3);
+    CHECK(a.channels == 2 && a.frames == 8000 && a.pcm.size() == 16000);
+    // Not silent, not clipped, the same for the same seed, another for another.
+    int peak = 0;
+    double energy = 0;
+    for (const auto v : a.pcm) peak = std::max(peak, std::abs(int(v))), energy += double(v) * double(v);
+    CHECK(peak > 20000 && peak <= 32767 && energy / double(a.pcm.size()) > 1e5);
+    CHECK(sound::make_rain_loop(sound::RainLoop::Around, 1, 8000, 3).pcm == a.pcm);
+    CHECK(sound::make_rain_loop(sound::RainLoop::Around, 1, 8000, 4).pcm != a.pcm);
+    // Seamless: the step from its last frame to its first no larger than its steps within.
+    double step = 0;
+    for (size_t i = 2; i < a.pcm.size(); i += 2) step = std::max(step, std::fabs(double(a.pcm[i]) - double(a.pcm[i - 2])));
+    CHECK(std::fabs(double(a.pcm[0]) - double(a.pcm[a.pcm.size() - 2])) <= step);
+    // Played as it rains, stopped as it stops.
+    sound::Mixer mixer(8000);
+    {
+        sound::RainSound rain(mixer, 1);
+        rain.update(0, 0, 0, false);
+        CHECK(mixer.voices() == 0);
+        rain.update(0.5f, 1, 30, false);
+        CHECK(mixer.voices() == 2); // the rain around and the tyres (the roof heard from inside)
+        rain.update(0.5f, 1, 30, true);
+        CHECK(mixer.voices() == 3);
+        std::vector<float> out(2 * 4000);
+        mixer.mix(out.data(), 4000);
+        double sum = 0;
+        for (float v : out) sum += std::fabs(v);
+        CHECK(sum > 1);
+    }
+    std::vector<float> out(2 * 8000);
+    mixer.mix(out.data(), 8000); // (stopped with the sound)
+    CHECK(mixer.voices() == 0);
+}

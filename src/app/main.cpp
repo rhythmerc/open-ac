@@ -125,7 +125,14 @@
 //                                                        their weather by hand: --cloud-cover <0..1>, --cloud-type <0 stratus
 //                                                        .. 1 cumulus>, --cloud-density <x>, --cloud-base <m>, --cloud-thickness
 //                                                        <m>, --cloud-wind <m/s>[,<degrees>]; --cloud-size <texels a face>
-//                                                        (256), --cloud-slices <n> (16), --cloud-shadows on|off
+//                                                        (256), --cloud-slices <n> (16), --cloud-shadows on|off; the rain their
+//                                                        heaviest let fall: --cloud-rain <0..1> (0.5 heavy)
+//            [--rain on | off | <intensity>[,<wetness>,<water>]]  rain (docs/RAIN.md): the weather's, none, or this state now
+//                                                        (wetness 1 and water the intensity where not given; the clouds made
+//                                                        heavy enough); --wet on|off (the track darker, glossier, the road
+//                                                        mirroring), --rain-drops on|off (falling streaks), --spray on|off
+//                                                        (the haze behind the cars ahead), --wet-grip on|off (the tyres'
+//                                                        grip on a wet road), --rain-sound on|off
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time, --gpu-parts (each part of a frame timed on the GPU); --shot writes
 //            both eyes, --shot-panel <png> the panel over them; --lights-per-tile n (the most lights a tile holds: 16; 0: none),
@@ -161,6 +168,7 @@
 //            scrapes felt through them: on, 0.5 each),
 //            the headset's options
 //   --no-shadows                                         the sun casts no shadows (track scene and headset)
+//   --dark-shadows on|off                                its shadows drawn while it gives no light too (off: left out)
 //   --reflection-size n                                  the reflection map's side (default 128; 0: the sky alone)
 //   --reflection-faces n                                 of its six faces, how many drawn again a frame (1 to 6; default 1)
 //   --grass on|off                                       a track's grass and bushes (its ksGrass meshes; default on)
@@ -642,6 +650,17 @@ int main(int argc, char** argv) {
         } else if (a == "--cloud-size" && i + 1 < argc) scene.clouds.size = std::atoi(argv[++i]);
         else if (a == "--cloud-slices" && i + 1 < argc) scene.clouds.slices = std::atoi(argv[++i]);
         else if (a == "--cloud-shadows" && i + 1 < argc) scene.clouds.shadows = std::string(argv[++i]) == "on";
+        else if (a == "--cloud-rain" && i + 1 < argc) scene.clouds.weather.rain = float(std::atof(argv[++i]));
+        else if (a == "--rain" && i + 1 < argc) {
+            const std::string v = argv[++i];
+            if (v == "on" || v == "off") scene.look.rain = v == "on", scene.rain.forced.reset();
+            else if (const auto r = openac::light::rain_named(v.c_str())) scene.look.rain = true, scene.rain.forced = r;
+            else std::fprintf(stderr, "--rain %s: on, off or <intensity>[,<wetness>,<water>]\n", v.c_str());
+        } else if (a == "--wet" && i + 1 < argc) scene.look.wet = std::string(argv[++i]) == "on";
+        else if (a == "--rain-drops" && i + 1 < argc) scene.look.rain_drops = std::string(argv[++i]) == "on";
+        else if (a == "--spray" && i + 1 < argc) scene.look.spray = std::string(argv[++i]) == "on";
+        else if (a == "--wet-grip" && i + 1 < argc) scene.rain.grip = std::string(argv[++i]) == "on";
+        else if (a == "--rain-sound" && i + 1 < argc) scene.rain.sound = std::string(argv[++i]) == "on";
         else if (a == "--throttle" && i + 1 < argc) scene.throttle = std::atof(argv[++i]);
         else if (a == "--brake" && i + 1 < argc) scene.brake = std::atof(argv[++i]);
         else if (a == "--steer" && i + 1 < argc) scene.steer = std::atof(argv[++i]);
@@ -753,6 +772,7 @@ int main(int argc, char** argv) {
         else if (a == "--lights-own-depth") headset.lights_own_depth = true;
         else if (a == "--lights-scale" && i + 1 < argc) headset.lights_scale = std::clamp(float(std::atof(argv[++i])), 1.0f, 4.0f);
         else if (a == "--no-shadows") scene.shadows = headset.shadows = false;
+        else if (a == "--dark-shadows" && i + 1 < argc) scene.dark_shadows = headset.dark_shadows = std::string(argv[++i]) == "on";
         else if (a == "--shadow-reach" && i + 1 < argc) {
             float* r = scene.shadow_reach;
             if (std::sscanf(argv[++i], "%f,%f,%f", &r[0], &r[1], &r[2]) != 3 || !(r[0] > 0 && r[1] > r[0] && r[2] > r[1])) r[0] = 0;
@@ -886,7 +906,7 @@ int main(int argc, char** argv) {
         openac::app::DriveOptions d;
         d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
         d.weather = scene.weather, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look;
-        d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.game = scene.game;
+        d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.rain = scene.rain, d.game = scene.game;
         d.traffic = scene.traffic, d.free_roam = scene.free_roam;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;
         d.max_picture = max_picture;

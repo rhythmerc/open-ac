@@ -10,6 +10,7 @@
 #include "openac/launcher/settings.h"
 #include "openac/light/clouds.h"
 #include "openac/light/look.h"
+#include "openac/light/rain.h"
 
 #include <array>
 #include <optional>
@@ -46,9 +47,11 @@ struct SceneOptions {
     openac::light::Look look = openac::light::Look::enhanced(); // DriveOptions::look
     unsigned cloud_seed = 0;         // DriveOptions::cloud_seed
     openac::light::CloudOptions clouds; // DriveOptions::clouds
+    openac::light::RainOptions rain;    // DriveOptions::rain
     int msaa = 4;
     int anisotropy = 4; // anisotropic texture filtering: 1 (off), 2, 4, 8 or 16
     bool shadows = true; // the sun's shadows
+    bool dark_shadows = false; // drawn while the sun gives no light too (render::ShadowOptions::skip_dark off)
     int lights_draw = 0;      // an experiment: ForwardRenderer::set_lights_draw (HeadsetOptions::lights_draw)
     int lights_per_tile = 16; // the most lights a tile holds (render::LightTiles; HeadsetOptions::lights_per_tile)
     float shadow_reach[3] = {}; // m: the track's cascades' (render::ShadowOptions::distance; 0: as they are)

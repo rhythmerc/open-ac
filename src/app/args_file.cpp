@@ -62,7 +62,9 @@ OtherCar opponent_of(const std::string& arg) {
 }
 
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
-    Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps", "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density"};
+    Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps",
+                    "--clouds", "--rain", "--wet", "--rain-drops", "--spray", "--wet-grip", "--rain-sound",
+                    "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density"};
     const Lines flags = {"--free-roam"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
     Lines out = without(lines, valued, flags);
@@ -83,7 +85,19 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
         add("--csp-configs", d.look.csp_configs ? "on" : "off");
         add("--headlamps", d.look.headlamps ? "on" : "off");
         add("--clouds", light::Look::name_of(d.look.clouds));
+        add("--rain", d.look.rain ? "on" : "off");
+        add("--wet", d.look.wet ? "on" : "off");
+        add("--rain-drops", d.look.rain_drops ? "on" : "off");
+        add("--spray", d.look.spray ? "on" : "off");
     }
+    // A rain set by hand (after the look: it turns rain on).
+    if (d.rain.forced) {
+        char rain[64];
+        std::snprintf(rain, sizeof rain, "%g,%g,%g", double(d.rain.forced->intensity), double(d.rain.forced->wetness), double(d.rain.forced->water));
+        add("--rain", rain);
+    }
+    if (!d.rain.grip) add("--wet-grip", "off");
+    if (!d.rain.sound) add("--rain-sound", "off");
     if (d.race_laps > 0) add("--race", std::to_string(d.race_laps));
     if (d.free_roam) out.push_back("--free-roam");
     for (const OtherCar& c : d.opponents) add("--opponent", opponent_arg(c));
@@ -97,6 +111,32 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
         if (d.traffic.density != "normal") add("--traffic-density", d.traffic.density);
     }
     return out;
+}
+
+void read_look(const std::vector<std::string>& lines, DriveOptions& d) {
+    const auto value_of = [&](const char* key) {
+        std::string v;
+        for (size_t i = 0; i + 1 < lines.size(); ++i)
+            if (lines[i] == key) v = lines[i + 1];
+        return v;
+    };
+    if (const auto l = light::Look::preset(value_of("--preset"))) d.look = *l;
+    if (const std::string l = value_of("--lighting"); !l.empty()) d.look.linear = l == "linear";
+    if (const std::string c = value_of("--csp-configs"); !c.empty()) d.look.csp_configs = c == "on";
+    if (const std::string c = value_of("--headlamps"); !c.empty()) d.look.headlamps = c == "on";
+    if (const auto c = light::Look::clouds_named(value_of("--clouds"))) d.look.clouds = *c;
+    // --rain: on, off, or a state (the last given wins, as on the command line).
+    for (size_t i = 0; i + 1 < lines.size(); ++i) {
+        if (lines[i] != "--rain") continue;
+        const std::string& v = lines[i + 1];
+        if (v == "on" || v == "off") d.look.rain = v == "on", d.rain.forced.reset();
+        else if (const auto r = light::rain_named(v.c_str())) d.look.rain = true, d.rain.forced = r;
+    }
+    if (const std::string c = value_of("--wet"); !c.empty()) d.look.wet = c == "on";
+    if (const std::string c = value_of("--rain-drops"); !c.empty()) d.look.rain_drops = c == "on";
+    if (const std::string c = value_of("--spray"); !c.empty()) d.look.spray = c == "on";
+    if (const std::string c = value_of("--wet-grip"); !c.empty()) d.rain.grip = c == "on";
+    if (const std::string c = value_of("--rain-sound"); !c.empty()) d.rain.sound = c == "on";
 }
 
 std::vector<std::string> with_headset(const std::vector<std::string>& lines, const HeadsetOptions& h) {

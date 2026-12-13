@@ -241,6 +241,16 @@ float cloud_density(const CloudSky& sky, double x, double z, const gr::Vec3& at)
     return clamp01(remap(n[0] * shape, 1 - cover, 1, 0, 1));
 }
 
+float cloud_cover_at(const CloudSky& sky, double x, double z) {
+    const CloudWeather& w = sky.weather;
+    if (!sky.textures || sky.textures->map.empty()) return w.coverage;
+    if (w.coverage <= 0) return 0;
+    const CloudSky::Offsets o = sky.offsets(x, z);
+    float map[2];
+    sample_map(*sky.textures, o.map[0] / CloudTextures::kMapPeriod, o.map[1] / CloudTextures::kMapPeriod, map);
+    return std::clamp(w.coverage * (0.35f + 1.3f * map[0]) + 0.6f * smoothstep(0.7f, 1, w.coverage), 0.0f, 1.4f);
+}
+
 float cloud_light_through(const CloudSky& sky, double x, double z, const gr::Vec3& to_light, int steps) {
     const CloudWeather& w = sky.weather;
     if (w.coverage <= 0 || steps <= 0) return 1;

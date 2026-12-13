@@ -4,7 +4,11 @@
 
 #include "openac/render/shaders/generated/cloud_frag.h"
 #include "openac/render/shaders/generated/cloud_vert.h"
+#include "openac/render/shaders/generated/rain_frag.h"
+#include "openac/render/shaders/generated/rain_vert.h"
+#include "openac/render/shaders/generated/rain_vert_multiview.h"
 #include "openac/render/lights.h"
+#include "openac/render/wet.h"
 #include "openac/render/shaders/generated/forward_frag.h"
 #include "openac/render/shaders/generated/forward_frag_cutout.h"
 #include "openac/render/shaders/generated/forward_frag_cutout_low.h"
@@ -92,6 +96,21 @@ struct FragmentUniforms {
     float glare[4];
     float emissive[4];
     float lights[4]; // the lights' grid (render/lights.h): its corner's x and z, a tile's side, tiles a side (0: none)
+};
+
+// shaders/rain.vert's and rain.frag's (std140: vec4s and mat4s).
+struct RainVertexUniforms {
+    float view_proj[2][16];
+    float head[4], box[4], offset[4], fall[4], viewer[4];
+    float car[16];
+    float car_lo[4], car_hi[4], cover[4], color[4];
+    float lamp_at[2][4], lamp_dir[2][4], lamp_color[2][4];
+    float heights[RainDrops::kCover * RainDrops::kCover];
+};
+static_assert(RainDrops::kLamps == 2 && RainDrops::kCover * RainDrops::kCover == 144 * 4, "rain.vert's arrays");
+
+struct RainFragmentUniforms {
+    float target[4];
 };
 
 struct SkyVertexUniforms {
@@ -281,6 +300,7 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
         p.blended_marked = mesh_pipeline(vs, cut, Blended, marked);
     }
     sky_ = sky_pipeline(pt);
+    rain_ = rain_pipeline(pt);
     create_reflection_resources(vs1, fs, fs_cut);
     create_mirror_resources(vs1, mv ? vs : nullptr, fs, fs_cut);
     release();
@@ -397,6 +417,54 @@ SDL_GPUGraphicsPipeline* ForwardRenderer::sky_pipeline(const PipelineTarget& t) 
         p = SDL_CreateGPUGraphicsPipeline(ctx_.device(), &pi);
         if (pi.props) SDL_DestroyProperties(pi.props);
         if (!p) LOG_WARN("forward renderer: sky pipeline: %s", SDL_GetError());
+    }
+    for (SDL_GPUShader* sh : {vs, fs})
+        if (sh) SDL_ReleaseGPUShader(ctx_.device(), sh);
+    return p;
+}
+
+SDL_GPUGraphicsPipeline* ForwardRenderer::rain_pipeline(const PipelineTarget& t) {
+    const bool mv = t.views > 1;
+    SDL_GPUShader* vs = mv ? ctx_.create_shader(spirv(shaders::rain_vert_multiview_spv, sizeof(shaders::rain_vert_multiview_spv)), true, 0, 1)
+                           : ctx_.create_shader(spirv(shaders::rain_vert_spv, sizeof(shaders::rain_vert_spv)), true, 0, 1);
+    SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::rain_frag_spv, sizeof(shaders::rain_frag_spv)), false, 0, 1);
+    SDL_GPUGraphicsPipeline* p = nullptr;
+    if (vs && fs) {
+        // Its light added; the alpha taken towards 0 by the fragment's (the moving items' mark), else kept.
+        SDL_GPUColorTargetDescription color{};
+        color.format = t.color;
+        SDL_GPUColorTargetBlendState& b = color.blend_state;
+        b.enable_blend = true;
+        b.src_color_blendfactor = b.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+        b.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+        b.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+        b.color_blend_op = b.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+        SDL_GPUGraphicsPipelineCreateInfo pi{};
+        pi.vertex_shader = vs;
+        pi.fragment_shader = fs;
+        pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+        pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+        pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+        pi.multisample_state.sample_count = t.samples;
+        pi.depth_stencil_state.enable_depth_test = true;
+        pi.depth_stencil_state.enable_depth_write = false;
+        pi.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER_OR_EQUAL; // reversed depth
+        pi.target_info.color_target_descriptions = &color;
+        pi.target_info.num_color_targets = 1;
+        pi.target_info.has_depth_stencil_target = true;
+        pi.target_info.depth_stencil_format = t.depth;
+#ifdef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER
+        if (mv) {
+            pi.props = SDL_CreateProperties();
+            SDL_SetNumberProperty(pi.props, SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER, t.views);
+#ifdef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_FRAGMENT_DENSITY_MAP_BOOLEAN
+            if (t.density_map) SDL_SetBooleanProperty(pi.props, SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_FRAGMENT_DENSITY_MAP_BOOLEAN, true);
+#endif
+        }
+#endif
+        p = SDL_CreateGPUGraphicsPipeline(ctx_.device(), &pi);
+        if (pi.props) SDL_DestroyProperties(pi.props);
+        if (!p) LOG_WARN("forward renderer: rain pipeline: %s", SDL_GetError());
     }
     for (SDL_GPUShader* sh : {vs, fs})
         if (sh) SDL_ReleaseGPUShader(ctx_.device(), sh);
@@ -660,6 +728,44 @@ void ForwardRenderer::resolve_mirror(SDL_GPUCommandBuffer* cmd, MirrorTarget& t,
     t.shown = next, t.last_frame = mirror_frame_;
 }
 
+void ForwardRenderer::draw_rain(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light) {
+    const RainDrops* r = light.rain;
+    if (!rain_ || !r || r->count <= 0) return;
+    // Drawn as the moving items are: marked, so without the jitter where they are.
+    const Views& drawn = mark_moving_ && !jitter_moving_ ? still_ : views;
+    RainVertexUniforms u{};
+    for (int v = 0; v < 2; ++v) {
+        const int src = views.count > 1 ? v : 0;
+        for (int k = 0; k < 16; ++k) u.view_proj[v][k] = drawn.view_proj[src].m[size_t(k)];
+    }
+    const gr::Vec3 head = views.count > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
+    const auto put = [](float* to, const gr::Vec3& v, float w) { to[0] = v.x, to[1] = v.y, to[2] = v.z, to[3] = w; };
+    put(u.head, head, 0);
+    put(u.box, r->box, r->exposure);
+    put(u.offset, r->offset, r->longest);
+    put(u.fall, r->fall, r->width);
+    put(u.viewer, r->viewer, r->least_angle);
+    for (int k = 0; k < 16; ++k) u.car[k] = r->car_inverse.m[size_t(k)];
+    const bool car = r->car_lo.x < r->car_hi.x;
+    put(u.car_lo, r->car_lo, car ? 1.0f : 0.0f);
+    put(u.car_hi, r->car_hi, r->alpha);
+    u.cover[0] = r->cover_x, u.cover[1] = r->cover_z, u.cover[2] = r->cell, u.cover[3] = float(RainDrops::kCover);
+    const int lamps = std::clamp(r->lamp_count, 0, RainDrops::kLamps);
+    put(u.color, r->color, float(lamps));
+    for (int i = 0; i < lamps; ++i) {
+        const RainDrops::Lamp& l = r->lamps[i];
+        put(u.lamp_at[i], l.position, l.range);
+        put(u.lamp_dir[i], l.direction, l.cos_half);
+        put(u.lamp_color[i], l.color, 0);
+    }
+    std::copy(std::begin(r->heights), std::end(r->heights), u.heights);
+    const RainFragmentUniforms f{{output_power(light, Eyes), mark_moving_ ? 1.0f : 0.0f, 0, 0}};
+    SDL_BindGPUGraphicsPipeline(pass, rain_);
+    SDL_PushGPUVertexUniformData(cmd, 0, &u, sizeof(u));
+    SDL_PushGPUFragmentUniformData(cmd, 0, &f, sizeof(f));
+    SDL_DrawGPUPrimitives(pass, 6, Uint32(r->count), 0, 0);
+}
+
 float ForwardRenderer::output_power(const Lighting& light, Into into) const {
     // The reflection map keeps the colours as lit; the mirrors' picture keeps them as a picture is stored (display
     // space). A target that encodes sRGB itself takes linear light: display-space colours are decoded for it, linear
@@ -836,7 +942,7 @@ ForwardRenderer::~ForwardRenderer() {
     for (const EyePipelines& e : eye_pipelines_)
         for (SDL_GPUGraphicsPipeline* p : {e.opaque, e.cutout, e.blended, e.cutout_marked, e.blended_marked})
             if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
-    for (SDL_GPUGraphicsPipeline* p : {sky_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
+    for (SDL_GPUGraphicsPipeline* p : {sky_, rain_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
                                        reflection_pipeline_[0], reflection_pipeline_[1], reflection_pipeline_[2], cloud_pipeline_,
                                        mirror_temporal_[0], mirror_temporal_[1], edge_pipeline_[0], edge_pipeline_[1], low_pipeline_,
                                        low_steady_pipeline_, low_top_pipeline_, low_steady_top_pipeline_, low_fine_pipeline_,
@@ -1060,7 +1166,9 @@ void ForwardRenderer::world_changed(const gr::Vec3& lo, const gr::Vec3& hi) {
 void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light,
                                    Stats* stats) {
     shadow_frame_.moving = shadow_frame_.travelling = -1;
-    if (!shadows()) {
+    const float sunlight = light.sun_strength * std::max(light.sun_color.x, std::max(light.sun_color.y, light.sun_color.z));
+    if (!shadows() || (shadow_options_.skip_dark && sunlight <= 0)) {
+        // (The track's cascades drawn before are kept: they hold for their cells while the sun stays where it is.)
         shadow_frame_.cascades = 0;
         return;
     }
@@ -1307,7 +1415,10 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
     const bool cars = lights_car_ > 0 && (form == LowLights || form == LowTopLights) && eyes == &chosen && !grid_.tiles.empty() &&
                       by_draw.opaque && by_draw.cutout && by_draw.blended;
     for (Kind kind : {Opaque, Cutout, Blended}) {
-        if (kind == Blended) draw_sky(cmd, pass, views, light, sky_, Eyes); // (its uniforms are slot 0's: each mesh pushes its own)
+        if (kind == Blended) {
+            draw_sky(cmd, pass, views, light, sky_, Eyes); // (its uniforms are slot 0's: each mesh pushes its own)
+            draw_rain(cmd, pass, views, light);            // (so are the rain's)
+        }
         const bool marked = mark_moving_ && eyes->cutout_marked && eyes->blended_marked;
         const auto bind = [&](const EyePipelines* p) {
             SDL_BindGPUGraphicsPipeline(pass, kind == Opaque ? p->opaque : kind == Cutout ? (marked ? p->cutout_marked : p->cutout)
@@ -1807,6 +1918,17 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
             fu.material[2] = 0;
             fu.glare[0] = own->glare_c, fu.glare[1] = own->glare_exp, fu.glare[2] = own->glare_max, fu.glare[3] = own->glare_tarmac;
         }
+        // The material's own reflection (below), or a wet track's: its numbers as rain leaves them (render/wet.h; the
+        // cars as they are).
+        WetMaterial wm;
+        if (own && own->fresnel_max > 0) wm.fresnel_c = own->fresnel_c, wm.fresnel_exp = own->fresnel_exp, wm.fresnel_max = own->fresnel_max, wm.fresnel_alpha = true;
+        if ((light.wetness > 0 || light.water > 0) && own && !mirror && !q.item->moves && !q.item->travels) {
+            wm.ambient = fu.material[0], wm.diffuse = fu.material[1], wm.specular = fu.material[2], wm.exponent = fu.material[3];
+            wm.glare_c = fu.glare[0], wm.glare_exp = fu.glare[1], wm.glare_max = fu.glare[2], wm.glare_tarmac = fu.glare[3];
+            wet_material(wm, own->wet, light.wetness, light.water);
+            fu.material[0] = wm.ambient, fu.material[1] = wm.diffuse, fu.material[2] = wm.specular, fu.material[3] = wm.exponent;
+            fu.glare[0] = wm.glare_c, fu.glare[1] = wm.glare_exp, fu.glare[2] = wm.glare_max, fu.glare[3] = wm.glare_tarmac;
+        }
         fu.material[2] *= light.highlight;
         for (int k : {0, 2, 3}) fu.glare[k] *= light.highlight;
         fu.overhead[3] = std::max(light.fog_distance, 1.0f);
@@ -1816,9 +1938,9 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.maps[2] = float(mirror_layer);
         fu.maps[3] = mirror_marked ? (q.item->moves || q.item->travels ? -1.0f : 2.0f) : !eyes_marked || !q.item->moves ? 1.0f : mirror_glass && jitter_moving_ ? 0.4375f : 0.0f;
         fu.sun_color[3] = steady ? 0.0f : mirror_marked ? mirror_bias_ : eyes_marked ? texture_bias_ : 0.0f;
-        if (own && own->fresnel_max > 0 && !cube) {
-            fu.fresnel[0] = own->fresnel_c, fu.fresnel[1] = own->fresnel_exp, fu.fresnel[2] = own->fresnel_max;
-            fu.fresnel[3] = blend ? 0.0f : 1.0f;
+        if (wm.fresnel_max > 0 && !cube) {
+            fu.fresnel[0] = wm.fresnel_c, fu.fresnel[1] = wm.fresnel_exp, fu.fresnel[2] = wm.fresnel_max;
+            fu.fresnel[3] = blend || !wm.fresnel_alpha ? 0.0f : 1.0f;
         }
         fu.emissive[0] = !emissive ? 0.0f : own->emissive_red ? 2.0f : 1.0f;
         fu.emissive[1] = own && own->emissive_plain ? 1.0f : 0.0f;

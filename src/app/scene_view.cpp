@@ -190,7 +190,7 @@ int run_scene(const SceneOptions& options) {
     dopt.follow = opt.follow, dopt.game = opt.game;
     dopt.weather = opt.weather;
     dopt.hours = opt.hours, dopt.time_speed = opt.time_speed;
-    dopt.cloud_seed = opt.cloud_seed, dopt.clouds = opt.clouds;
+    dopt.cloud_seed = opt.cloud_seed, dopt.clouds = opt.clouds, dopt.rain = opt.rain;
     dopt.look = opt.look;
     dopt.laps = opt.laps;
     dopt.traffic = opt.traffic, dopt.free_roam = opt.free_roam;
@@ -400,6 +400,7 @@ int run_scene(const SceneOptions& options) {
         if (!opt.shadows) shadows.size = 0;
         if (opt.shadow_reach[0] > 0) std::copy(opt.shadow_reach, opt.shadow_reach + 3, shadows.distance);
         if (opt.others_shadows >= 0) shadows.travelling = opt.others_shadows;
+        shadows.skip_dark = !opt.dark_shadows;
         std::optional<render::ForwardRenderer> renderer;
         const auto make_renderer = [&] {
             renderer.emplace(*gpu, render::ForwardRenderer::Target{gr::GpuContext::kColorFormat, depth_format, samples, false, 1}, shadows,

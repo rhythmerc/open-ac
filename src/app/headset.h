@@ -72,6 +72,7 @@ struct HeadsetOptions {
     float head_rise = 0;     // with still_head: raised this many metres a frame
     int still_world = 0;     // from this frame drawn on, the seat held where it was (the car's own motion left out)
     bool shadows = true;    // the sun's shadows (their maps drawn once a frame for both eyes)
+    bool dark_shadows = false; // SceneOptions::dark_shadows
     float shadow_reach[3] = {}; // SceneOptions::shadow_reach
     float others_shadows = -1; // SceneOptions::others_shadows
     int reflection_size = 128; // the reflection map's side, texels; 0: reflections of the sky alone (the panel's setting)

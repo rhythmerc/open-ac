@@ -589,6 +589,9 @@ void Drive::stop_sound() {
     if (sound_) std::printf("sound: started %s\n", sound_->report().c_str());
     field_sounds_.clear(), field_heard_.clear();
     traffic_sounds_.clear(), traffic_heard_.clear(), traffic_gear_.clear();
+    if (rain_sound_coming_.valid()) rain_sound_coming_.wait();
+    rain_sound_coming_ = {};
+    rain_sound_.reset();
     sound_.reset();
     output_.reset(), sound_paused_ = false;
 }
@@ -654,6 +657,16 @@ void Drive::update_sound(const sound::Listener& listener, bool inside, double gi
     sound_hit_ = {};
     st.inside = inside;
     sound_->update(st, listener, std::min(dt, 0.25));
+    // The rain's: its loops made on a thread the first time it rains, then heard as hard as it rains.
+    if (rain_options_.sound && !rain_sound_ && !rain_sound_coming_.valid() && (rain_.intensity > 0 || rain_.wetness > 0)) {
+        sound::Mixer* mixer = mixer_.get(); // (the loops made; no voice played until update)
+        rain_sound_coming_ = std::async(std::launch::async, [mixer] { return std::make_unique<sound::RainSound>(*mixer); });
+    }
+    if (rain_sound_coming_.valid() && rain_sound_coming_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) rain_sound_ = rain_sound_coming_.get();
+    if (rain_sound_) {
+        const bool on = rain_options_.sound;
+        rain_sound_->update(on ? rain_.intensity : 0.0f, on ? rain_.wetness : 0.0f, float(sim_->speed()), inside);
+    }
     hear_traffic(listener, std::min(dt, 0.25));
     // The other cars: the nearest few within reach heard, from outside each.
     if (!field_ || field_sounds_.empty()) return;
@@ -1057,16 +1070,19 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         // The ground as drawn (MeshSurface::ground): the meshes with draw distances of which most of a few vertices
         // spread over each lie on the track's physical ground (within 15 cm above or below a surface but a wall, facing
         // up), whatever they are named (a track's physical meshes are often apart from the ones drawn), or face up
-        // (their normals within 45 degrees of straight up: terrain with no surface of its own).
-        int grounds = 0;
+        // (their normals within 45 degrees of straight up: terrain with no surface of its own). And what rain does to
+        // a mesh its names left plain (MeshSurface::wet): lying so on the track (its surfaces valid, or the pit lane)
+        // and mostly facing up, a road's; on the rest of the ground (grass, sand ...), a rough ground's.
+        int grounds = 0, roads = 0, rough = 0;
         for (auto& l : d->track_)
             for (size_t i = 0; i < l->model.meshes.size() && i < l->surfaces.size(); ++i) {
                 const gt3r::scene::Mesh& mesh = l->model.meshes[i];
                 render::MeshSurface& s = l->surfaces[i];
-                if (s.lod_out <= 0 || mesh.vertices.empty()) continue;
+                const bool plain = s.wet == render::MeshSurface::Wet::Plain && !l->model.meshes[i].primitives.empty();
+                if ((s.lod_out <= 0 && !plain) || mesh.vertices.empty()) continue;
                 const auto& m = mesh.transform; // column-major
                 const size_t step = std::max<size_t>(1, mesh.vertices.size() / 24);
-                int tried = 0, on = 0, up = 0;
+                int tried = 0, on = 0, up = 0, on_track = 0;
                 for (size_t k = 0; k < mesh.vertices.size(); k += step, ++tried) {
                     const float* p = mesh.vertices[k].pos;
                     const float* n = mesh.vertices[k].normal;
@@ -1075,11 +1091,18 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
                                      m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13] + l->position[1],
                                      m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14] + l->position[2]};
                     const auto hit = d->ground_->cast(at + sim::V3{0, 0.15, 0}, {0, -1, 0}, 0.3);
-                    on += hit && hit->surface >= 0 && !d->ground_->surface(hit->surface).wall && hit->normal.y > 0.5;
+                    if (hit && hit->surface >= 0 && hit->normal.y > 0.5)
+                        if (const sim::Surface& under = d->ground_->surface(hit->surface); !under.wall)
+                            ++on, on_track += under.valid_track || under.pitlane;
                 }
-                if (tried > 0 && (on * 5 >= tried * 3 || up * 5 >= tried * 3)) s.ground = true, ++grounds;
+                if (tried > 0 && s.lod_out > 0 && (on * 5 >= tried * 3 || up * 5 >= tried * 3)) s.ground = true, ++grounds;
+                if (plain && tried > 0 && on * 5 >= tried * 3) {
+                    const bool road = on_track * 2 >= on && up * 2 >= tried; // (facing up: not a barrier's foot)
+                    s.wet = road ? render::MeshSurface::Wet::Road : render::MeshSurface::Wet::Rough;
+                    ++(road ? roads : rough);
+                }
             }
-        std::printf("track: %d meshes of ground\n", grounds);
+        std::printf("track: %d meshes of ground; wet, %d more as road and %d as rough ground\n", grounds, roads, rough);
     }
     if (d->car_) {
         if (const auto files = sim::car_data_files(opt.car)) {
@@ -1301,6 +1324,15 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     }
     d->cloud_options_ = opt.clouds;
     opt.clouds.weather.apply(d->cloud_sky_.weather);
+    // The rain: the weather's, or as given (its clouds made heavy enough, the knobs set by hand over them).
+    d->rain_options_ = opt.rain;
+    d->weather_clouds_ = d->cloud_sky_.weather;
+    if (opt.rain.forced) {
+        d->rain_ = *opt.rain.forced, d->rain_forced_ = true;
+        light::raining_clouds(d->cloud_sky_.weather, opt.rain.forced->intensity);
+        opt.clouds.weather.apply(d->cloud_sky_.weather);
+        std::printf("rain: %.2f, the road's wetness %.2f, its water %.2f\n", double(d->rain_.intensity), double(d->rain_.wetness), double(d->rain_.water));
+    }
     d->cloud_sky_.size = opt.clouds.size, d->cloud_sky_.slices = opt.clouds.slices;
     d->set_hours(opt.hours);
     if (d->weather_)
@@ -1361,6 +1393,7 @@ void Drive::relight() {
         lt.fog = decode(lt.fog);
     }
     sun_unshaded_ = light_.sun_strength, highlight_unshaded_ = light_.highlight;
+    clear_light_ = light_;
     shade_sun();
 }
 
@@ -1368,7 +1401,127 @@ void Drive::shade_sun() {
     // In a cloud's shadow the sun's light falls to a sixth of it at most (its light scattered through the cloud
     // stays), and its highlights with it.
     const float shade = light_.sky.procedural ? 0.15f + 0.85f * cloud_shade_ : 1.0f;
-    light_.sun_strength = sun_unshaded_ * shade, light_.highlight = highlight_unshaded_ * shade;
+    render::Lighting clear = clear_light_;
+    clear.sun_strength = sun_unshaded_ * shade, clear.highlight = highlight_unshaded_ * shade;
+    // Under rain, greyer and dimmer (light/rain.h): the weather's light as it is without.
+    light::copy_rain_light(light::rain_light(clear, look_.rain ? rain_.intensity : 0.0f), light_);
+    // The track as wet as the rain has left it (render/wet.h).
+    const bool wet = look_.rain && look_.wet;
+    light_.wetness = wet ? rain_.wetness : 0.0f, light_.water = wet ? rain_.water : 0.0f;
+    // The spray behind the cars ahead: a closer, greyer haze (light/rain.h).
+    if (look_.rain && look_.spray && spray_ > 0) light::spray_fog(light_, spray_);
+    // The falling drops lit by the rain's sky: its haze's light (the background through them, lighter).
+    rain_drops_.color = light_.fog;
+    light_.rain = rain_drops_.count > 0 ? &rain_drops_ : nullptr;
+}
+
+void Drive::force_rain(const std::optional<light::RainState>& state) {
+    cloud_sky_.weather = weather_clouds_;
+    rain_forced_ = state.has_value();
+    if (state) {
+        rain_ = *state;
+        light::raining_clouds(cloud_sky_.weather, state->intensity);
+        cloud_options_.weather.apply(cloud_sky_.weather);
+    }
+    relight();
+}
+
+void Drive::update_rain(double seconds) {
+    if (!look_.rain) {
+        rain_ = {};
+    } else {
+        // The rain the clouds let fall over the car, where their cover is heavy.
+        const gr::Vec3 at = car_position();
+        const float cover = render::cloud_cover_at(cloud_sky_, double(at.x), double(at.z));
+        light::step_rain(rain_, light::rain_from_clouds(cloud_sky_.weather.rain, cover), seconds);
+    }
+    // The tyres' grip on the road as wet as it is (given again when it changes).
+    const float wet = rain_options_.grip ? rain_.wetness : 0.0f, water = rain_options_.grip ? rain_.water : 0.0f;
+    if (sim_ && (wet != wet_given_[0] || water != wet_given_[1])) sim_->set_wet(wet, water), wet_given_[0] = wet, wet_given_[1] = water;
+    // The falling drops: as many as it rains, fewer the faster the eyes go; falling at the drops' speed, blown by a
+    // third of the clouds' wind (slower near the ground), the streaks along their way relative to the car.
+    render::RainDrops& d = rain_drops_;
+    const sim::V3 v = sim_ ? sim_->state().velocity : sim::V3{};
+    d.viewer = {float(v.x), float(v.y), float(v.z)};
+    d.count = look_.rain && look_.rain_drops ? render::rain_drop_count(rain_.intensity, gr::length(d.viewer)) : 0;
+    const float heading = cloud_sky_.weather.wind_heading * 3.14159265f / 180, wind = cloud_sky_.weather.wind / 3;
+    d.fall = {wind * std::sin(heading), -render::rain_fall_speed(rain_.intensity), wind * std::cos(heading)};
+    const float box[3] = {d.box.x, d.box.y, d.box.z}, fall[3] = {d.fall.x, d.fall.y, d.fall.z};
+    for (int k = 0; k < 3; ++k) rain_fallen_[k] = std::fmod(rain_fallen_[k] + double(fall[k]) * seconds, double(box[k]));
+    d.offset = {float(rain_fallen_[0]), float(rain_fallen_[1]), float(rain_fallen_[2])};
+    // None inside the car.
+    if (car_ && car_item_ < items_.size() && items_[car_item_].box_lo.x < items_[car_item_].box_hi.x) {
+        d.car_inverse = gr::inverse(car_at_);
+        d.car_lo = items_[car_item_].box_lo, d.car_hi = items_[car_item_].box_hi;
+    } else {
+        d.car_lo = {1, 1, 1}, d.car_hi = {0, 0, 0};
+    }
+    update_spray(seconds);
+}
+
+void Drive::update_spray(double seconds) {
+    float spray = 0;
+    // How much water the tyres throw up: some off a wet road, most off standing water.
+    const float water = std::clamp(0.35f * rain_.wetness + 1.3f * rain_.water, 0.0f, 1.0f);
+    const OtherCars* sets[2] = {others_.get(), traffic_cars_.get()};
+    for (int s = 0; s < 2; ++s) {
+        std::vector<gr::Vec3>& was = spray_was_[s];
+        if (!sets[s]) {
+            was.clear();
+            continue;
+        }
+        const OtherCars& cars = *sets[s];
+        was.resize(cars.size(), gr::Vec3{1e30f, 0, 0});
+        for (size_t i = 0; i < cars.size(); ++i) {
+            const gr::Mat4& m = cars.placement(i);
+            const gr::Vec3 at = m.transform_point({0, 0, 0}), to = m.transform_point({0, 0, 1});
+            const gr::Vec3 ahead{to.x - at.x, 0, to.z - at.z};
+            const float speed = was[i].x > 1e29f || seconds <= 0 || cars.away(i) ? 0.0f : gr::length(at - was[i]) / float(seconds);
+            was[i] = at;
+            if (!look_.rain || !look_.spray || water <= 0 || !rain_eyes_known_ || speed < 5) continue;
+            // The eyes behind it, within its wake (widening as it trails), up to 70 m.
+            const gr::Vec3 to_eyes = rain_eyes_ - at;
+            const float flat = gr::length(ahead);
+            if (flat < 1e-3f) continue;
+            const gr::Vec3 forward = ahead * (1 / flat);
+            const float behind = -(to_eyes.x * forward.x + to_eyes.z * forward.z);
+            if (behind < 1 || behind > 70 || std::fabs(to_eyes.y) > 6) continue;
+            const float side = std::fabs(to_eyes.x * forward.z - to_eyes.z * forward.x), wake = 1.6f + 0.12f * behind;
+            if (side >= wake) continue;
+            const float fast = std::clamp((speed - 8) / 27, 0.0f, 1.0f), near = 1 - behind / 70, across = side / wake;
+            spray = std::max(spray, water * fast * fast * (3 - 2 * fast) * near * near * (1 - across * across));
+        }
+    }
+    // Eased (about a quarter of a second): a car's wake drifts.
+    spray_ += (spray - spray_) * float(1 - std::exp(-std::max(seconds, 0.0) / 0.25));
+    if (spray_ < 1e-4f) spray_ = 0;
+}
+
+void Drive::cast_rain_cover(const gr::Vec3& eyes) {
+    // The track's topmost surface over a grid about the eyes (render::RainDrops cover), cast down from 40 m over them a
+    // few rows a frame, begun again once the eyes are 9 m from its middle.
+    constexpr int kSide = render::RainDrops::kCover;
+    constexpr float kCell = 3;
+    render::RainDrops& d = rain_drops_;
+    const sim::Ground* ground = road();
+    if (!ground || d.count <= 0) return;
+    if (cover_row_ < 0) {
+        const float half = kSide * kCell / 2;
+        const bool far = d.cell <= 0 || std::fabs(eyes.x - (d.cover_x + half)) > 9 || std::fabs(eyes.z - (d.cover_z + half)) > 9;
+        if (!far) return;
+        cover_next_x_ = eyes.x - half, cover_next_z_ = eyes.z - half, cover_row_ = 0;
+    }
+    for (int rows = 0; rows < 6 && cover_row_ < kSide; ++rows, ++cover_row_)
+        for (int x = 0; x < kSide; ++x) {
+            const double cx = cover_next_x_ + (x + 0.5) * kCell, cz = cover_next_z_ + (cover_row_ + 0.5) * kCell;
+            const auto hit = ground->cast({cx, double(eyes.y) + 40, cz}, {0, -1, 0}, 140);
+            cover_next_[cover_row_ * kSide + x] = hit ? float(hit->point.y) : -1e30f;
+        }
+    if (cover_row_ >= kSide) {
+        std::copy(std::begin(cover_next_), std::end(cover_next_), d.heights);
+        d.cover_x = cover_next_x_, d.cover_z = cover_next_z_, d.cell = kCell;
+        cover_row_ = -1;
+    }
 }
 
 bool Drive::upload(gr::GpuContext& gpu) {
@@ -1491,6 +1644,17 @@ void Drive::look_from(const gr::Vec3& eyes) {
     }
     light_.lights = lights_.empty() ? nullptr : &lights_;
     lights_ms_ = double(SDL_GetTicksNS() - lights_t0) * 1e-6;
+    // The falling rain about these eyes: under the track's cover, lit by the player's headlamps.
+    rain_eyes_ = eyes, rain_eyes_known_ = true;
+    cast_rain_cover(eyes);
+    rain_drops_.lamp_count = 0;
+    for (size_t i = lamps_end; i < lights_.size() && rain_drops_.lamp_count < render::RainDrops::kLamps; ++i) {
+        const render::Light& l = lights_[i];
+        if (!l.kept || l.spot <= 0) continue;
+        render::RainDrops::Lamp& lamp = rain_drops_.lamps[rain_drops_.lamp_count++];
+        lamp.position = l.position, lamp.direction = l.direction, lamp.color = l.color * 0.5f;
+        lamp.range = std::min(l.range, 40.0f), lamp.cos_half = std::cos(l.spot * 0.5f * 3.14159265f / 180);
+    }
 }
 
 bool Drive::take_world_change(gr::Vec3& lo, gr::Vec3& hi) {
@@ -1592,8 +1756,9 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
             through = to.y > 0 ? render::cloud_light_through(cloud_sky_, double(at.x), double(at.z), to) : 1.0f;
         }
         cloud_shade_ += (through - cloud_shade_) * float(std::min(1.0, seconds / 0.2));
-        shade_sun();
     }
+    update_rain(seconds);
+    if (light_.sky.procedural || look_.rain) shade_sun();
     if (!sim_) return;
     sim::Controls c = input;
     if (pad && held_) pad_steering_.release(steer_input_); // the hands let go of the motion wheel

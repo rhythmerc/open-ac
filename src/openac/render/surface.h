@@ -66,6 +66,10 @@ struct MeshSurface {
     // Drawn into the mirrors' own reflections (ForwardRenderer::draw_mirror, perspective); false for the cabin as seen
     // from inside, which a plainer stand-in takes the place of there.
     bool in_mirrors = true;
+    // What rain does to it (render/wet.h): a road's (darker, glossier, mirroring), a rough ground's (grass, sand: darker)
+    // or anything else's (a little darker, a little glossier).
+    enum class Wet : unsigned char { Plain, Road, Rough };
+    Wet wet = Wet::Plain;
     // Its emission set each frame from outside (Lighting::glow_adjust: a track's material adjustment), by
     // its place in that list; -1: its material's own.
     int adjust = -1;

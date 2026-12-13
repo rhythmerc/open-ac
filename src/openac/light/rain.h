@@ -1,0 +1,60 @@
+#pragma once
+// Rain (docs/RAIN.md): the weather's state of it, which the light, the surfaces, the falling drops, the sound and the
+// tyres' grip all read. Three numbers, as Custom Shaders Patch's Lua SDK (MIT) names its own:
+//
+// - intensity: how hard it rains: 0 none, 0.1 drizzle, 0.3 light rain, 0.5 heavy rain, past it a thunderstorm;
+// - wetness: the surfaces' film of water, 0 dry to 1 wet through: up within minutes while it rains, down over a quarter
+//   of an hour when it stops;
+// - water: standing water, 0 none to 1: towards the intensity over half an hour, drained over two.
+//
+// The rain comes from the clouds' weather (render::CloudWeather::rain) where their cover is heavy; a weather system
+// moves both. The rates are those of plugin-dynamic-conditions (step_rain).
+
+#include "openac/render/forward.h"
+
+#include <optional>
+
+namespace openac::light {
+
+struct RainState {
+    float intensity = 0, wetness = 0, water = 0;
+    bool operator==(const RainState&) const = default;
+};
+
+// The rain the clouds let fall where their cover is `cover` (0 none, 1 overcast; past 1 thicker), from the weather's
+// `rain` (render::CloudWeather::rain): all of it under a sky at least 0.9 covered, none under 0.6.
+float rain_from_clouds(float rain, float cover);
+
+// The state `seconds` on, its intensity eased towards `target` (over about half a minute), on a road at `road_c`
+// degrees Celsius (drying faster the warmer: 10 to 35 degrees span the rates).
+void step_rain(RainState& state, float target, double seconds, float road_c = 20);
+
+// How much of the sun the rain's clouds hide: 0 none (no rain) to 1 all (0.2 and more).
+float rain_overcast(float intensity);
+
+// The light under the rain: `clear` (the weather's, its sun already shaded by the clouds) with the sun (and so its
+// highlights) hidden by
+// rain_overcast, part of its light turned into the sky's (grey, dimmer the harder it rains), the sky's colours greyer,
+// and the fog closer and grey. `clear` itself for no rain.
+render::Lighting rain_light(const render::Lighting& clear, float intensity);
+// The parts of the light rain_light changes, from `from` into `to` (the rest of `to` as it is).
+void copy_rain_light(const render::Lighting& from, render::Lighting& to);
+
+// The spray the cars ahead throw up off a wet road, `thickness` 0..1 where the eyes are: the fog greyer (a little
+// brighter than the haze's grey), thicker (towards 0.92 of it) and closer (towards 50 m).
+void spray_fog(render::Lighting& light, float thickness);
+
+// What a drive does with the rain (DriveOptions::rain).
+struct RainOptions {
+    // The state at the start and the rain from then on, by hand (--rain <intensity>[,<wetness>,<water>]): the clouds
+    // made heavy enough to hold it. None: the weather's.
+    std::optional<RainState> forced;
+    bool grip = true;  // the tyres' grip falls on a wet road (sim/wet_grip.h)
+    bool sound = true; // its sound (sound/rain_sound.h)
+};
+
+// --rain's value: "<intensity>[,<wetness>,<water>]" (wetness 1 and water the intensity where not given, as after a
+// while of rain); none for anything else.
+std::optional<RainState> rain_named(const char* text);
+
+} // namespace openac::light

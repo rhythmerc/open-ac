@@ -230,10 +230,10 @@ void CloudCache::update(SDL_GPUCommandBuffer* cmd, const CloudSky& sky, const Li
     }
     const Lighting::Sky& s = light.sky;
     const gr::Vec3 to_light = gr::dot(s.cloud_light_dir, s.cloud_light_dir) > 0 ? gr::normalize(s.cloud_light_dir) : gr::normalize(light.sun);
-    // A jump (not a drift): the weather changed (but its wind), the light turned more than 2 degrees or changed by a
+    // A jump (not a drift): the weather changed (but its wind and rain), the light turned more than 2 degrees or changed by a
     // fifth in a frame (the clock set, not running), the eyes moved a kilometre (a new place).
     CloudWeather w = sky.weather, was = weather_;
-    w.wind = was.wind, w.wind_heading = was.wind_heading;
+    w.wind = was.wind, w.wind_heading = was.wind_heading, w.rain = was.rain;
     const float light_change = gr::length(s.cloud_light - light_) / std::max(gr::length(light_), 0.05f);
     if (!(w == was) || gr::dot(to_light, to_light_) < 0.99939f || light_change > 0.2f || gr::length(eyes - eyes_) > 1000) all = true;
     weather_ = sky.weather, to_light_ = to_light, light_ = s.cloud_light, eyes_ = eyes;

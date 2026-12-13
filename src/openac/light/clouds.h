@@ -14,13 +14,18 @@ namespace openac::light {
 // 0.35 of the sky, cumulus), more and flatter as it weakens, and an overcast sheet without one (6_mid_clouds,
 // 7_heavy_clouds), thicker as its ambient light is weaker. Their drift from BASE_SPEED_MULT (0.0015: 4 m/s; 0.004:
 // 10 m/s).
+// None of AC's weathers rains (CloudWeather::rain 0).
 render::CloudWeather cloud_weather(const ac::Weather& weather);
+
+// The weather made heavy enough to let `rain` fall (light/rain.h rain_from_clouds): an overcast, low, dark sheet where
+// it is not one already (nimbostratus); as it is for no rain.
+void raining_clouds(render::CloudWeather& w, float rain);
 
 // The weather's knobs set by hand (flags, the debug panel): each one given replaces the weather's.
 struct CloudOverrides {
-    std::optional<float> coverage, type, density, base, thickness, wind, wind_heading;
+    std::optional<float> coverage, type, density, base, thickness, wind, wind_heading, rain;
     void apply(render::CloudWeather& w) const;
-    bool any() const { return coverage || type || density || base || thickness || wind || wind_heading; }
+    bool any() const { return coverage || type || density || base || thickness || wind || wind_heading || rain; }
 };
 
 // How a drive has them (DriveOptions::clouds; flags --cloud-*): the knobs set by hand, the cache's face (texels) and

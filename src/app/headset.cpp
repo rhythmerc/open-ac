@@ -663,6 +663,8 @@ struct DriveScene : HeadsetScene {
         live.reflection_size = chosen.reflection_size, live.reflection_faces = chosen.reflection_faces;
         live.render_scale = chosen.render_scale, live.sharpen = chosen.sharpen, live.can_sharpen = session.can_sharpen();
         live.hours = float(drive->hours()), live.time_speed = float(drive->time_speed());
+        const float rain_force = drive->rain_forced() ? drive->rain().intensity : -1.0f;
+        live.rain_force = rain_force;
         live.look = drive->look(), live.has_csp_config = drive->has_csp_config(), live.lights_per_tile = chosen.lights_per_tile, live.lights_low = chosen.lights_low;
         live.ground_lights = chosen.ground_lights, live.ground_show = chosen.ground_show;
         live.lights_fine = chosen.lights_low_fine[1] > 1 || chosen.lights_low_fine[0] > 1;
@@ -698,6 +700,8 @@ struct DriveScene : HeadsetScene {
         drive->set_time_speed(live.time_speed);
         // (Kept with the drive's options too: what close_menu saves, and what the drive starts again with.)
         if (live.look != drive->look()) drive->set_look(live.look), current.look = live.look;
+        if (live.rain_force != rain_force) // (not kept with the drive's options: a check's, for now)
+            drive->force_rain(live.rain_force < 0 ? std::nullopt : light::rain_named(std::to_string(live.rain_force).c_str()));
         chosen.hud = live.hud, chosen.debug_hud = live.numbers, chosen.mirrors = live.mirrors, chosen.eye_scale = live.eye_scale;
         chosen.mirror_perspective = live.mirror_perspective, chosen.mirror_stereo = live.mirror_stereo;
         chosen.space_warp_edges = live.space_warp_edges, chosen.space_warp_margin = live.space_warp_margin;
@@ -801,6 +805,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
         if (!opt.shadows) shadows.size = 0;
         if (opt.shadow_reach[0] > 0) std::copy(opt.shadow_reach, opt.shadow_reach + 3, shadows.distance);
         if (opt.others_shadows >= 0) shadows.travelling = opt.others_shadows;
+        shadows.skip_dark = !opt.dark_shadows;
         // Foveation: the eye passes with the eye image's density map (multiview; not the run's picture, drawn elsewhere).
         const bool foveated = session->foveated() && views == 2 && opt.shot.empty();
         const bool space_warp_ok = views == 2 && opt.shot.empty(); // (the setting may change: Session::space_warp)

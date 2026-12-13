@@ -20,7 +20,8 @@ tall heaps), **density** (how much light a metre takes, times the usual), **base
 above the eyes), **wind** (m/s) and its **heading** (degrees from +z towards +x). A weather system changes these over
 time (and the weather's colours, which light them): nothing else needs to know. By hand: `--cloud-cover <0..1>`,
 `--cloud-type <0..1>`, `--cloud-density <x>`, `--cloud-base <m>`, `--cloud-thickness <m>`, `--cloud-wind
-<m/s>[,<degrees>]`, each replacing the weather's.
+<m/s>[,<degrees>]`, each replacing the weather's. An eighth, **rain**, is what the heaviest of them let fall (light/rain.h,
+docs/RAIN.md; `--cloud-rain <0..1>`): it falls where their cover is heavy, and changing it does not draw them again.
 
 From AC's weathers (`light::cloud_weather`, ours, read off the keys as their skies show): none where `[CLOUDS]`
 `NUMBER` is 0 (the clear and foggy ones); else as much of the sky as the weather's sun is weak (its `[SUN]` `HIGH`
