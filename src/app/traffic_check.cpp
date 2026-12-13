@@ -30,6 +30,12 @@ void run_traffic(const TrafficLanes& lanes, double seconds) {
                 "up x forward taken as the %s\n",
                 t.points_beside(), t.points(), t.points() ? 100.0 * double(t.points_beside()) / double(t.points()) : 0.0,
                 t.handed_votes_right(), t.handed_votes_left(), t.oncoming_cross(), t.oncoming_other(), t.cross_is_right() ? "right" : "left");
+    // The most cars each density would want anywhere (a car each of its spacing of lane within 1 km).
+    for (const char* density : {"light", "normal", "heavy"}) {
+        traffic::Params p;
+        p.spacing = traffic::density_spacing(density);
+        std::printf("traffic: %s wants at most %d cars\n", density, traffic::Traffic(lanes, p, 1).most_wanted());
+    }
     // The player: the longest lane's start.
     int longest = 0;
     for (size_t l = 0; l < lanes.lanes.size(); ++l)

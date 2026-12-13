@@ -819,8 +819,9 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         others_job = std::async(std::launch::async, [cars = opt.opponents, o] { return OtherCars::load(cars, o); });
     }
     // Traffic (docs/TRAFFIC.md): the layout's lanes, and the cars drawn on them, read beside the rest. A slot each car
-    // drawn at once, the kinds in turn, each kind in a few of its skins.
+    // drawn at once, the kinds in turn, each kind's skins read among them (a car wears any when it comes: place_traffic()).
     std::future<std::unique_ptr<OtherCars>> traffic_job;
+    int traffic_slots = 0;
     if (layout && opt.traffic.cars > 0) {
         std::string why;
         std::optional<TrafficLanes> lanes;
@@ -858,8 +859,13 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             const unsigned seed = opt.traffic.seed ? opt.traffic.seed
                                                    : unsigned(std::chrono::system_clock::now().time_since_epoch() / std::chrono::milliseconds(1));
             d->traffic_ = std::make_unique<traffic::Traffic>(*d->traffic_lanes_, tp, seed);
+            d->traffic_seed_ = seed;
+            // As many slots as it wants at most anywhere on its lanes (or `cars`, if fewer).
+            const int most = d->traffic_->most_wanted();
+            traffic_slots = std::max(std::min(opt.traffic.cars, most), 1);
+            d->traffic_->params().max_cars = traffic_slots;
             // Each kind in a few of its skins, a new few each drive (drawn at random from them all).
-            const int skins_each = OtherCarsOptions::kLight ? 2 : 3;
+            const int skins_each = OtherCarsOptions::kLight ? 4 : 6;
             std::vector<std::vector<std::string>> skins(kinds.size());
             std::mt19937 pick(seed);
             for (size_t k = 0; k < kinds.size(); ++k) {
@@ -869,12 +875,13 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
                 if (int(skins[k].size()) > skins_each) skins[k].resize(size_t(skins_each));
             }
             std::vector<OtherCar> slots;
-            for (int i = 0; i < opt.traffic.cars; ++i) {
+            for (int i = 0; i < traffic_slots; ++i) {
                 const size_t k = size_t(i) % kinds.size(), s = size_t(i) / kinds.size();
                 slots.push_back({kinds[k], skins[k].empty() ? std::string() : skins[k][s % skins[k].size()]});
             }
-            std::printf("traffic: %zu lanes (%s), up to %d cars as %zu kinds\n", d->traffic_lanes_->lanes.size(),
-                        d->traffic_lanes_->author.empty() ? "no author named" : d->traffic_lanes_->author.c_str(), opt.traffic.cars, kinds.size());
+            std::printf("traffic: %zu lanes (%s), %s, up to %d cars (%d wanted at most) as %zu kinds\n", d->traffic_lanes_->lanes.size(),
+                        d->traffic_lanes_->author.empty() ? "no author named" : d->traffic_lanes_->author.c_str(), opt.traffic.density.c_str(),
+                        traffic_slots, most, kinds.size());
             OtherCarsOptions o = opt.other_cars;
             o.game = opt.game;
             traffic_job = std::async(std::launch::async, [slots, o] { return OtherCars::load(slots, o); });
@@ -1215,7 +1222,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     // The traffic's slots, standing at the start until there are cars for them (hidden then: place_traffic()).
     if (traffic_job.valid()) d->traffic_cars_ = traffic_job.get();
     if (d->traffic_cars_ && d->road()) {
-        for (int i = 0; i < opt.traffic.cars; ++i) d->traffic_cars_->place(size_t(i), *d->road(), d->start_pos_, d->start_fwd_);
+        for (int i = 0; i < traffic_slots; ++i) d->traffic_cars_->place(size_t(i), *d->road(), d->start_pos_, d->start_fwd_);
         d->traffic_slot_.assign(d->traffic_cars_->size(), 0), d->traffic_turn_.assign(d->traffic_cars_->size(), 0);
         d->traffic_bodies_.resize(d->traffic_cars_->size()), d->traffic_touched_.assign(d->traffic_cars_->size(), -1000);
         d->traffic_loose_at_.assign(d->traffic_cars_->size(), 0);
@@ -1786,12 +1793,52 @@ void Drive::place_traffic(double seconds) {
             else id = 0;
         }
     }
-    size_t free = 0;
+    // Its look: a free slot (its kind) and the skin it wears, the look least seen among the cars round it (each within
+    // 250 m counted by its nearness; one of the same kind in another skin a quarter of that).
+    std::vector<size_t>& kind_of = traffic_kind_;
+    if (kind_of.size() != traffic_slot_.size()) { // (once)
+        std::map<std::string, size_t> kinds;
+        kind_of.resize(traffic_slot_.size());
+        for (size_t i = 0; i < kind_of.size(); ++i) kind_of[i] = kinds.emplace(traffic_cars_->folder(i), kinds.size()).first->second;
+    }
+    const auto slot_at = [&](size_t i) -> std::array<float, 3> {
+        if (traffic_slot_[i] == kLoose) {
+            const sim::V3 p = traffic_bodies_[i]->state().position;
+            return {float(p.x), float(p.y), float(p.z)};
+        }
+        return cars[car_of[traffic_slot_[i]]].position;
+    };
     for (size_t k = 0; k < cars.size(); ++k) {
         if (drawn[k]) continue;
-        while (free < traffic_slot_.size() && traffic_slot_[free]) ++free;
-        if (free == traffic_slot_.size()) break;
-        traffic_slot_[free] = cars[k].id, traffic_turn_[free] = 0;
+        struct Near {
+            size_t look, kind;
+            float weight;
+        };
+        std::vector<Near> round;
+        for (size_t i = 0; i < traffic_slot_.size(); ++i) {
+            if (!traffic_slot_[i]) continue;
+            const std::array<float, 3> p = slot_at(i);
+            const float d = std::hypot(p[0] - cars[k].position[0], p[2] - cars[k].position[2]);
+            if (d < 250) round.push_back({traffic_cars_->look(i), kind_of[i], 1 - d / 250});
+        }
+        size_t best_slot = traffic_slot_.size(), best_look = 0;
+        float best = 0;
+        std::vector<char> kind_tried(traffic_slot_.size(), 0);
+        for (size_t i = 0; i < traffic_slot_.size(); ++i) {
+            if (traffic_slot_[i] || kind_tried[kind_of[i]]) continue; // (a free slot of each kind)
+            kind_tried[kind_of[i]] = 1;
+            for (const size_t look : traffic_cars_->looks(i)) {
+                float seen = 0;
+                for (const Near& n : round) seen += n.look == look ? n.weight : n.kind == kind_of[i] ? n.weight * 0.25f : 0;
+                // Ties (none round) broken by the seed, the car and the look.
+                const unsigned h = (traffic_seed_ * 2654435761u) ^ (cars[k].id * 2246822519u) ^ (unsigned(look) * 3266489917u);
+                seen += float((h ^ (h >> 15)) % 1024) * 1e-6f;
+                if (best_slot == traffic_slot_.size() || seen < best) best_slot = i, best_look = look, best = seen;
+            }
+        }
+        if (best_slot == traffic_slot_.size()) break; // none free
+        traffic_slot_[best_slot] = cars[k].id, traffic_turn_[best_slot] = 0;
+        traffic_cars_->wear(best_slot, best_look, items_);
     }
     if (!traffic_drawn_) return; // (the slots taken all the same: heard and touched without a picture)
     const sim::Ground* ground = road();

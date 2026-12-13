@@ -96,12 +96,12 @@ std::vector<OtherCar> opponents_in(const std::vector<launcher::GridCar>& grid, c
     return out;
 }
 
-// Free roam's traffic (none in another mode): so many cars, as the chosen cars or (none chosen) the drive's defaults;
+// Free roam's traffic (none in another mode): as many as its density wants, as the chosen cars or (none chosen) the drive's defaults;
 // `lanes` the lanes' file if not the layout's own.
 TrafficOptions traffic_of(const launcher::Session& s, const launcher::Library& library, const std::string& lanes = "") {
     TrafficOptions t;
-    if (s.mode != "freeroam" || s.traffic <= 0) return t;
-    t.cars = s.traffic, t.lanes = lanes, t.density = s.traffic_density;
+    if (s.mode != "freeroam" || s.traffic_density == "off") return t;
+    t.cars = TrafficOptions::kAll, t.lanes = lanes, t.density = s.traffic_density;
     if (s.traffic_fill == "chosen")
         for (const std::string& c : s.traffic_cars)
             if (library.car(c)) t.kinds.push_back(library.car_folder(c));
@@ -124,7 +124,7 @@ public:
         if (!grid.empty()) add("--race", std::to_string(s.laps));
         if (s.mode == "freeroam") args.push_back("--free-roam");
         if (const TrafficOptions t = traffic_of(s, library); t.cars > 0) {
-            add("--traffic", std::to_string(t.cars));
+            args.push_back("--traffic");
             std::string kinds;
             for (const std::string& k : t.kinds) kinds += (kinds.empty() ? "" : ",") + k;
             add("--traffic-cars", kinds);

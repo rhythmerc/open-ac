@@ -37,9 +37,8 @@ void settle(Session& s, const Library& library) {
     s.time = std::clamp((s.time + Session::kStep / 2) / Session::kStep * Session::kStep, Session::kEarliest, Session::kLatest);
     if (s.start != "pits" && s.start != "grid") s.start = "hotlap";
     if (s.mode != "race" && s.mode != "freeroam") s.mode = "hotlap";
-    s.traffic = std::clamp(s.traffic / Session::kTrafficStep * Session::kTrafficStep, 0, Session::kMostTraffic);
     if (s.traffic_fill != "chosen") s.traffic_fill = "default";
-    if (s.traffic_density != "light" && s.traffic_density != "heavy") s.traffic_density = "normal";
+    if (s.traffic_density != "off" && s.traffic_density != "light" && s.traffic_density != "heavy") s.traffic_density = "normal";
     s.traffic_cars.erase(std::remove_if(s.traffic_cars.begin(), s.traffic_cars.end(), [&](const std::string& c) { return !library.car(c); }),
                          s.traffic_cars.end());
     if (s.fill != "car" && s.fill != "chosen") s.fill = "class";
@@ -62,7 +61,7 @@ Session read_session(const std::string& path) {
     text("fill", s.fill), text("traffic_fill", s.traffic_fill), text("traffic_density", s.traffic_density);
     const auto count = [&](const char* key, int& to) { to = int(std::clamp((*v)[key].as_number(to), 0.0, 999.0)); };
     count("laps", s.laps), count("opponents", s.opponents), count("place", s.place), count("strength", s.strength);
-    count("traffic", s.traffic);
+    if ((*v)["traffic"].is_number() && (*v)["traffic"].as_number(1) <= 0) s.traffic_density = "off"; // (a count once: 0 none)
     if ((*v)["traffic_cars"].is_array())
         for (const json::Value& c : (*v)["traffic_cars"].as_array())
             if (c.is_string()) s.traffic_cars.push_back(c.as_string());
@@ -81,7 +80,7 @@ bool write_session(const std::string& path, const Session& s) {
     json::Value chosen{json::Value::Array{}};
     for (const std::string& c : s.chosen) chosen.push(c);
     v.set("chosen", chosen);
-    v.set("traffic", s.traffic), v.set("traffic_fill", s.traffic_fill), v.set("traffic_density", s.traffic_density);
+    v.set("traffic_fill", s.traffic_fill), v.set("traffic_density", s.traffic_density);
     json::Value traffic_cars{json::Value::Array{}};
     for (const std::string& c : s.traffic_cars) traffic_cars.push(c);
     v.set("traffic_cars", traffic_cars);

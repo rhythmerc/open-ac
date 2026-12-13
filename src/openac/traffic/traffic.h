@@ -167,6 +167,8 @@ public:
     size_t points() const { return points_.size(); }
     // The traffic's own idea of how many cars there should be around the focus, at the last step.
     int wanted() const { return wanted_; }
+    // The most it would want anywhere (each cell of its grid's middle a focus), without `max_cars`: as many as it can draw.
+    int most_wanted() const;
     // How many lanes end on another lane without being joined on, and go on onto it.
     int ends_carried_on() const { return ends_carried_on_; }
     // Lane points with a lane beside them that may be changed onto, and the lane changes made so far.

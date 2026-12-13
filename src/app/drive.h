@@ -258,6 +258,8 @@ private:
     std::unique_ptr<OtherCars> traffic_cars_;
     std::vector<uint32_t> traffic_slot_;
     std::vector<float> traffic_turn_;
+    unsigned traffic_seed_ = 0; // its choices' (--traffic-seed): the looks' ties broken by it too
+    std::vector<size_t> traffic_kind_; // each slot's kind (its car), numbered
     bool traffic_drawn_ = false; // its models uploaded
     void place_traffic(double seconds);
     // The player's car against the traffic's, each physics step: each traffic car near it a body of its kind's physics stood

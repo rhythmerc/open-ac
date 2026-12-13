@@ -36,11 +36,14 @@ The CPU has room (the Quest's frame is the GPU's): traffic moves without the car
 ## In a drive
 
 `open-ac --track <folder> --car <folder> --traffic [<cars>] [--traffic-lanes <fast_lane.aip>] [--traffic-cars <name>,...]`:
-at most that many at once (40), from the layout's `ai/fast_lane.aip` or that file, drawn as those cars of the install
-(their folder names), or else the first four of AE86, Miata, GT86, 370Z, A1, 500, Quattroporte, Cayenne the install has;
-each kind in up to 3 of its skins (2 on the Quest), drawn at random from all its skins each drive. A slot each car drawn
-at once: a car that comes takes a free slot, its model stood where the traffic has it, its tyres' bottoms (its wheels'
-middles less their radius: a near level's wheels are a model apart, and its body's lowest point, a splitter or the floor,
+as many as its density wants (below), or at most `<cars>` at once, from the layout's `ai/fast_lane.aip` or that file,
+drawn as those cars of the install (their folder names), or else the first four of AE86, Miata, GT86, 370Z, A1, 500,
+Quattroporte, Cayenne the install has; each kind in up to 6 of its skins (4 on the Quest), drawn at random from all its
+skins each drive. A slot each car drawn at once, as many as the density wants at the busiest place on the lanes
+(`traffic::Traffic::most_wanted`: each 100 m square of its grid a focus; any track's lanes, not one track's numbers):
+a car that comes takes a free slot, of the kind and in the skin least seen among the cars within 250 m of it (each
+counted by its nearness, one of the same kind in another skin a quarter), its model stood where the traffic has it,
+its tyres' bottoms (its wheels' middles less their radius: a near level's wheels are a model apart, and its body's lowest point, a splitter or the floor,
 had the tyres sunk into the road by the car's ground clearance) on the road under its lane (half a metre under the lane
 where the road there isn't loaded), its wheels turning with its speed. Within 150 m it sits on the road under each of its
 four wheels: the plane through those four points gives its height, pitch and lean (the lane's own camber and slope are
@@ -53,7 +56,9 @@ and final drive (up a gear past a point that rises from 40% to 85% of its range 
 18%), its throttle from its pull (0.18 cruising), its brake from its braking. ✔ At Shibaura, parked among heavy traffic
 for 20 s: the sound 2.5 times as strong as the player's car's alone, the traffic's shifts heard, no limiter, no backfires. At the start the roads within 1 km are filled at once
 (from 60 m out); from then on cars come from 400 m away and more. `--traffic-density light|normal|heavy`: a car to each
-240, 120 (the default) or 60 m of lane within 1 km, `--traffic` cars at most.
+240, 120 (the default) or 60 m of lane within 1 km, no cap but `--traffic <cars>`. SRP's lanes (564 km) want, over the
+100 m squares they cross: light 51 typically (half of them fewer), 87 at the 90th percentile and 121 at the most;
+normal 103, 174 and 242; heavy 206, 349 and 484.
 
 Free roam (`--free-roam`, the launcher's mode: docs/LAUNCHER.md) has no clock. Its map is the lanes': the area within
 350 m of the car, heading up, the lanes thinned to a point each 10 m and cut at the disc's edge, the traffic as dots

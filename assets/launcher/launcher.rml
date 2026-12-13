@@ -201,14 +201,7 @@
 			<div class="grow"/>
 			<div class="choice" data-if="traffic_lanes"><button class="word" data-for="f : traffic_fills" data-class-on="f.id == traffic_fill" data-event-click="pick_traffic_fill(f.id)"><p class="keep">{{f.name}}</p><p class="show">{{f.name}}</p></button></div>
 		</div>
-		<div class="steppers" data-if="traffic_lanes"><div class="stepper" data-for="s : steppers">
-			<p class="quiet">{{s.name}}</p>
-			<div class="step-row">
-				<button class="nudge" data-class-off="s.least" data-event-click="less(s.id)"><p>−</p></button>
-				<p class="figure">{{s.value}}</p>
-				<button class="nudge" data-class-off="s.most" data-event-click="more(s.id)"><p>+</p></button>
-			</div>
-		</div>
+		<div class="steppers" data-if="traffic_lanes">
 			<div class="stepper density">
 				<p class="quiet">Density</p>
 				<div class="choice"><button class="word" data-for="d : traffic_densities" data-class-on="d.id == traffic_density" data-event-click="pick_density(d.id)"><p class="keep">{{d.name}}</p><p class="show">{{d.name}}</p></button></div>

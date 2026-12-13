@@ -25,15 +25,13 @@ struct Session {
     std::string fill = "class"; // the opponents: "car" (the player's), "class" (cars of its class) or "chosen"
     std::vector<std::string> chosen; // "chosen": each opponent's car, from the front
 
-    // Free roam (docs/TRAFFIC.md): how many traffic cars at once (0: none), and as which cars: "default" (a few of the
+    // Free roam (docs/TRAFFIC.md): how dense the traffic is ("off": none), and as which cars: "default" (a few of the
     // install's everyday ones, traffic::default_cars) or "chosen" (`traffic_cars`, by their ids).
-    int traffic = 40;
     std::string traffic_fill = "default";
-    std::string traffic_density = "normal"; // light, normal, heavy (traffic::density_spacing)
+    std::string traffic_density = "normal"; // off, light, normal, heavy (traffic::density_spacing)
     std::vector<std::string> traffic_cars;
 
     static constexpr int kMostLaps = 100;
-    static constexpr int kMostTraffic = 60, kTrafficStep = 10;
     static constexpr int kWeakest = 70, kStrongest = 100;
     static constexpr int kEarliest = 0, kLatest = 23 * 60 + 45, kStep = 15;
 };

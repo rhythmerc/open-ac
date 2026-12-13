@@ -40,8 +40,9 @@
 //   --traffic-seed <n>                                   (a drive) the same traffic again (its drivers, skins, choices)
 //   --free-roam                                          (a drive) no clock: the HUD's free roam, no best lap kept
 //   --traffic [<cars>] [--traffic-lanes <fast_lane.aip>] [--traffic-cars <name>,<name>...]
-//                                                        (a drive) traffic on the layout's lanes, at most so many (40)
-//                                                        at once, drawn as those cars (docs/TRAFFIC.md)
+//                                                        (a drive) traffic on the layout's lanes, as many as its
+//                                                        density wants (or at most <cars> at once), drawn as those cars
+//                                                        (docs/TRAFFIC.md)
 //   open-ac --steam login | list | fetch <path> --out <folder> [--compare <install>] | logout
 //                                                        Assetto Corsa's files from Steam (steam_cli.h)
 //   open-ac --csp-fetch check | update | track <id> [--folder <dir>]
@@ -615,8 +616,8 @@ int main(int argc, char** argv) {
             check.trace = i + 1 < argc && argv[i + 1][0] != '-' ? std::atof(argv[++i]) : 5;
         else if (a == "--seed" && i + 1 < argc) check.seed = unsigned(std::atoi(argv[++i]));
         else if (a == "--race" && i + 1 < argc) scene.race_laps = std::max(std::atoi(argv[++i]), 0);
-        else if (a == "--traffic") // (alone, or before another flag: 40)
-            scene.traffic.cars = i + 1 < argc && argv[i + 1][0] != '-' ? std::max(std::atoi(argv[++i]), 0) : 40;
+        else if (a == "--traffic") // (alone, or before another flag: as many as its density wants)
+            scene.traffic.cars = i + 1 < argc && argv[i + 1][0] != '-' ? std::max(std::atoi(argv[++i]), 0) : openac::app::TrafficOptions::kAll;
         else if (a == "--traffic-lanes" && i + 1 < argc) scene.traffic.lanes = argv[++i];
         else if (a == "--free-roam") scene.free_roam = true;
         else if (a == "--traffic-density" && i + 1 < argc) scene.traffic.density = argv[++i];

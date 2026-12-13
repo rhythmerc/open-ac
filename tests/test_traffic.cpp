@@ -357,6 +357,16 @@ TEST(traffic_keeps_behind_the_player) {
 TEST(traffic_density_and_area_map) {
     CHECK(traffic::density_spacing("light") == 240 && traffic::density_spacing("normal") == 120 && traffic::density_spacing("heavy") == 60);
     CHECK(traffic::density_spacing("?") == 120);
+    { // As many as it wants at most anywhere: a 5 km straight lane, 2 km of it within 1 km of its middle.
+        TrafficLanes lanes;
+        lanes.lanes.push_back(straight("a", 5000));
+        traffic::Params p;
+        p.spacing = 60, p.max_cars = 10;
+        const int most = traffic::Traffic(lanes, p).most_wanted();
+        CHECK(most >= 2000 / 60 && most <= 2200 / 60 + 1); // (the grid's cells: a little more)
+        p.spacing = 240;
+        CHECK(traffic::Traffic(lanes, p).most_wanted() <= most / 4 + 1);
+    }
     CHECK(hud::make_area_map({}) == nullptr && hud::make_area_map({{{0, 0}}}) == nullptr);
     std::vector<std::array<float, 2>> road;
     for (int i = 0; i <= 100; ++i) road.push_back({float(i), 5}); // 100 m along x, a point a metre

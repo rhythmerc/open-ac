@@ -16,12 +16,12 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   - Race ([RACE.md](RACE.md)): what fills the grid (the same car, the same class, or cars chosen one by one), the laps (by
     fives from 20), the opponents, the player's place and the other drivers' strength (70 to 100%: RACE.md "Strength"); then the grid itself, each place with its car and livery. A place
     pressed is where the player starts; with Choose cars it opens the list of cars for it.
-  - Free roam ([TRAFFIC.md](TRAFFIC.md)): no clock, and traffic on the layout's lanes: how many cars at once (by tens to
-    60; Off), its density (Light, Normal, Heavy: a car to each 240, 120 or 60 m of lane) and what it is drawn as: Default
+  - Free roam ([TRAFFIC.md](TRAFFIC.md)): no clock, and traffic on the layout's lanes: its density (Off, Light, Normal,
+    Heavy: a car to each 240, 120 or 60 m of lane, as many as that makes: no cap) and what it is drawn as: Default
     (four everyday cars the install has, `traffic::default_cars`) or Choose cars, a list of every car to mark any number
     in, those marked first. Under them whose lanes they are and how much road they hold, from the package. A layout
     without lanes says so, and where they go; where the track has more than one place to start, they are on the left.
-    The drive is `--free-roam` with `--traffic <cars>`, `--traffic-density` and `--traffic-cars`: on the PC the HUD's
+    The drive is `--free-roam` with `--traffic`, `--traffic-density` and `--traffic-cars`: on the PC the HUD's
     free roam (speed and gear, the pedals, the map of the area round the car, no lap or times),
     on the Quest no HUD; no best lap kept, and the pause screen's untimed drive.
 - **The session's bar**, always below: the three choices so far, each opening its screen, and Drive.

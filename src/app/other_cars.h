@@ -33,7 +33,8 @@ struct OtherCar {
 // Traffic on the track's lanes (docs/TRAFFIC.md): at most `cars` at once (0: none), from the layout's ai/fast_lane.aip
 // (or `lanes`), drawn as these cars' folders (`kinds`; empty: a few of the install's everyday ones).
 struct TrafficOptions {
-    int cars = 0;          // at most at once
+    static constexpr int kAll = 1 << 16; // as many as its density wants (the most anywhere on its lanes, traffic::Traffic::most_wanted)
+    int cars = 0;          // at most at once (0: none; kAll: no cap)
     std::string lanes;     // the lanes' file; empty: the layout's ai/fast_lane.aip
     std::vector<std::string> kinds; // drawn as these cars (folders, or names in the content's cars); none: the defaults
     std::string density = "normal"; // traffic::density_spacing
@@ -77,6 +78,11 @@ public:
     size_t size() const { return placed_.size(); }
     std::shared_ptr<const sim::CarSpec> spec(size_t i) const;
     const std::string& folder(size_t i) const; // its car's folder
+    // The looks (models: a car in a skin) car `i` can wear, its car's in each skin read, and the one it wears. wear(): in
+    // `look` (one of looks(i)) from now on.
+    std::vector<size_t> looks(size_t i) const;
+    size_t look(size_t i) const { return placed_[i].model; }
+    void wear(size_t i, size_t look, std::vector<render::ForwardRenderer::Item>& items);
     // Its wheels' middles (LF, RF, LR, RR) in its frame (x to its side, z ahead), all 0 when not known.
     const std::array<gt3r::render::Vec3, 4>& wheels(size_t i) const;
     const sim::V3& ground_place(size_t i) const { return placed_[i].ground; }
@@ -128,6 +134,7 @@ private:
     std::vector<int> model_of_; // each car asked for: its model, -1 none
     std::vector<Placed> placed_;
     size_t texture_bytes_ = 0;
+    bool uploaded_ = false; // upload() done: the placed cars' items are there
 };
 
 } // namespace openac::app

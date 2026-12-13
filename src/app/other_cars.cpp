@@ -390,12 +390,38 @@ bool OtherCars::upload(gr::GpuContext& gpu, std::vector<render::ForwardRenderer:
         models_[p.model]->shadows.add_items(items, p.at, false);
         for (size_t k = p.shadow_item; k < items.size(); ++k) items[k].hidden = true; // (until look_from())
     }
+    uploaded_ = true;
     return ok;
 }
 
 std::shared_ptr<const sim::CarSpec> OtherCars::spec(size_t i) const { return models_[placed_[i].model]->spec; }
 
 const std::string& OtherCars::folder(size_t i) const { return models_[placed_[i].model]->folder; }
+
+std::vector<size_t> OtherCars::looks(size_t i) const {
+    std::vector<size_t> out;
+    const std::string& car = models_[placed_[i].model]->folder;
+    for (size_t m = 0; m < models_.size(); ++m)
+        if (models_[m] && models_[m]->folder == car) out.push_back(m);
+    return out;
+}
+
+void OtherCars::wear(size_t i, size_t look, std::vector<render::ForwardRenderer::Item>& items) {
+    Placed& p = placed_[i];
+    if (p.model == look || look >= models_.size() || !models_[look] || models_[look]->folder != models_[p.model]->folder) return;
+    p.model = look;
+    // Its items drawn with the skin's model, its levels' shapes the same (its driver and its shadows the car's: kept).
+    size_t n = p.first_item;
+    for (const Model::Level& l : models_[look]->levels) {
+        if (!uploaded_ || n + l.items() > items.size()) return; // (not uploaded yet: upload() takes it)
+        for (size_t part = 0; part < l.items(); ++part) {
+            render::ForwardRenderer::Item& item = items[n++];
+            item.model = part ? l.wheels.get() : l.gpu.get();
+            item.surfaces = part ? &l.drawn.wheel_surfaces : &l.drawn.surfaces;
+            if (part) item.shown = &l.drawn.wheel_meshes[part - 1];
+        }
+    }
+}
 
 const std::array<gr::Vec3, 4>& OtherCars::wheels(size_t i) const { return models_[placed_[i].model]->wheels; }
 

@@ -155,17 +155,26 @@ TEST(launcher_session) {
     r = read_session(file);
     settle(r, lib);
     CHECK(r.mode == "race" && r.laps == 12 && r.opponents == 3 && r.place == 2 && r.strength == 81 && r.fill == "chosen" && r.chosen == s.chosen);
-    CHECK(r.traffic == 40 && r.traffic_fill == "default" && r.traffic_density == "normal" && r.traffic_cars.empty());
-    // Free roam: its traffic by tens, the cars the content has.
-    s.mode = "freeroam", s.traffic = 37, s.traffic_fill = "chosen", s.traffic_cars = {"bare", "gone"}, s.traffic_density = "heavy";
+    CHECK(r.traffic_fill == "default" && r.traffic_density == "normal" && r.traffic_cars.empty());
+    // Free roam: its traffic's density, the cars the content has.
+    s.mode = "freeroam", s.traffic_fill = "chosen", s.traffic_cars = {"bare", "gone"}, s.traffic_density = "heavy";
     CHECK(write_session(file, s));
     r = read_session(file);
     settle(r, lib);
-    CHECK(r.mode == "freeroam" && r.traffic == 30 && r.traffic_fill == "chosen" && r.traffic_density == "heavy");
+    CHECK(r.mode == "freeroam" && r.traffic_fill == "chosen" && r.traffic_density == "heavy");
     CHECK(r.traffic_cars == std::vector<std::string>{"bare"});
-    s.traffic = 500, s.traffic_density = "?";
+    s.traffic_density = "?";
     settle(s, lib);
-    CHECK(s.traffic == Session::kMostTraffic && s.traffic_density == "normal");
+    CHECK(s.traffic_density == "normal");
+    s.traffic_density = "off";
+    settle(s, lib);
+    CHECK(s.traffic_density == "off");
+    { // A session of a count of cars (before the density alone): none is off.
+        const std::string old = file + ".count";
+        const std::string text = R"({"mode": "freeroam", "traffic": 0, "traffic_density": "heavy"})";
+        std::ofstream(old) << text;
+        CHECK(read_session(old).traffic_density == "off");
+    }
     // A session file the app may not write (on the Quest, one pushed over adb) is replaced: its folder is the app's.
     // (Windows replaces no read-only file: there it is the player's choice.)
     namespace fs = std::filesystem;
@@ -443,7 +452,7 @@ TEST(launcher_race_used) {
     u.click(130, 110); // Hot lap
     CHECK(s.mode == "hotlap" && grid.empty() && start_place(s, grid) == "AC_HOTLAP_START_0");
     u.click(394, 104); // Free roam: no lanes on this layout, so no traffic to set
-    CHECK(s.mode == "freeroam" && grid.empty() && s.traffic == 40);
+    CHECK(s.mode == "freeroam" && grid.empty() && s.traffic_density == "normal");
     u.click(1135, 725); // Drive
     CHECK(u.drives == 1);
 }

@@ -250,6 +250,26 @@ void Traffic::find_beside() {
     }
 }
 
+int Traffic::most_wanted() const {
+    if (cell_first_.empty()) return 0;
+    const int r = int(params_.despawn / kCell) + 1;
+    const float far2 = params_.despawn * params_.despawn / (kCell * kCell);
+    size_t most = 0;
+    for (int z = 0; z < grid_h_; ++z)
+        for (int x = 0; x < grid_w_; ++x) {
+            size_t near = 0;
+            for (int dz = -r; dz <= r; ++dz)
+                for (int dx = -r; dx <= r; ++dx) {
+                    const int cx = x + dx, cz = z + dz;
+                    if (cx < 0 || cz < 0 || cx >= grid_w_ || cz >= grid_h_ || float(dx * dx + dz * dz) > far2) continue;
+                    const size_t cell = size_t(cz) * size_t(grid_w_) + size_t(cx);
+                    near += size_t(cell_first_[cell + 1] - cell_first_[cell]);
+                }
+            most = std::max(most, near);
+        }
+    return int(std::ceil(double(most) * step_ / params_.spacing));
+}
+
 int Traffic::lanes_faster(const Car& c) const { return c.way.empty() ? 0 : points_[size_t(c.way[0].point)].faster; }
 int Traffic::lanes_slower(const Car& c) const { return c.way.empty() ? 0 : points_[size_t(c.way[0].point)].slower; }
 

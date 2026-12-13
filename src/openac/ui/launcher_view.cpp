@@ -225,7 +225,7 @@ struct LauncherView::State {
     // Free roam: the traffic's cars as they will be, and (choosing them) every car.
     Rml::String traffic_fill, traffic_density, traffic_query, lanes_line;
     std::vector<Choice> traffic_fills{{"default", "Default", "", ""}, {"chosen", "Choose cars", "", ""}};
-    std::vector<Choice> traffic_densities{{"light", "Light", "", ""}, {"normal", "Normal", "", ""}, {"heavy", "Heavy", "", ""}};
+    std::vector<Choice> traffic_densities{{"off", "Off", "", ""}, {"light", "Light", "", ""}, {"normal", "Normal", "", ""}, {"heavy", "Heavy", "", ""}};
     std::vector<TrafficCar> traffic_cards, traffic_list;
     bool traffic_choosing = false, traffic_lanes = true;
     Rml::String traffic_list_for = "\n";
@@ -692,7 +692,8 @@ void LauncherView::State::describe() {
     line_up();
     const std::string race = count_of(session.laps, "lap", "laps") + ", " + count_of(int(grid.size()), "car", "cars");
     const bool roam = session.mode == "freeroam";
-    const std::string traffic = session.traffic > 0 && traffic_lanes ? std::to_string(session.traffic) + " traffic" : "No traffic";
+    const std::string& dense = session.traffic_density;
+    const std::string traffic = dense != "off" && traffic_lanes ? std::string(1, char(std::toupper(dense[0]))) + dense.substr(1) + " traffic" : "No traffic";
     const std::string mode_name = roam ? "Free roam" : grid.empty() ? "Hot lap" : "Race";
     session_line = car_name + " \xC2\xB7 " + (roam ? "Free roam, " + traffic : grid.empty() ? "Hot lap" : "Race, " + race) + " \xC2\xB7 " + sky;
     using Kind = steam::Service::Kind;
@@ -793,8 +794,6 @@ void LauncherView::State::line_up() {
         traffic_fill = session.traffic_fill, traffic_density = session.traffic_density;
         const bool known = ground_for == session.track + "/" + session.layout && !ground_coming.valid();
         traffic_lanes = !known || ground.lanes, lanes_line = known ? ground.lanes_line : ""; // (until it is known: lanes)
-        steppers = {{"traffic", "Cars at once", session.traffic > 0 ? std::to_string(session.traffic) : "Off", session.traffic <= 0,
-                     session.traffic >= Session::kMostTraffic}};
         for (const std::string& id : traffic_kinds())
             if (const launcher::Car* c = library.car(id))
                 traffic_cards.push_back({c->id, c->name, joined(c->kind, c->bhp > 0 ? std::to_string(c->bhp) + " bhp" : "", " \xC2\xB7 "), c->picture, true});
@@ -827,10 +826,6 @@ void LauncherView::State::line_up() {
 }
 
 void LauncherView::State::step(const std::string& what, int by) {
-    if (what == "traffic") {
-        session.traffic = std::clamp(session.traffic + by * Session::kTrafficStep, 0, Session::kMostTraffic);
-        return;
-    }
     const Session s = fitted();
     if (what == "laps") {
         const int n = s.laps + by; // by fives from 20 on

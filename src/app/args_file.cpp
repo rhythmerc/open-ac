@@ -85,7 +85,9 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
     if (d.free_roam) out.push_back("--free-roam");
     for (const OtherCar& c : d.opponents) add("--opponent", opponent_arg(c));
     if (d.traffic.cars > 0) {
-        add("--traffic", std::to_string(d.traffic.cars)), add("--traffic-lanes", d.traffic.lanes);
+        out.push_back("--traffic");
+        if (d.traffic.cars != TrafficOptions::kAll) out.push_back(std::to_string(d.traffic.cars));
+        add("--traffic-lanes", d.traffic.lanes);
         std::string kinds;
         for (const std::string& k : d.traffic.kinds) kinds += (kinds.empty() ? "" : ",") + k;
         add("--traffic-cars", kinds);
