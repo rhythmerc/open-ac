@@ -1165,6 +1165,7 @@ void ForwardRenderer::world_changed(const gr::Vec3& lo, const gr::Vec3& hi) {
 
 void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light,
                                    Stats* stats) {
+    shadow_lod_scale_ = views.lod_scale;
     shadow_frame_.moving = shadow_frame_.travelling = -1;
     const float sunlight = light.sun_strength * std::max(light.sun_color.x, std::max(light.sun_color.y, light.sun_color.z));
     if (!shadows() || (shadow_options_.skip_dark && sunlight <= 0)) {
@@ -1325,9 +1326,9 @@ void ForwardRenderer::draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::ve
                 const gr::Vec3 c = world.transform_point(mesh.center);
                 const float x = std::fabs(gr::dot(c, b.right) - b.cx), y = std::fabs(gr::dot(c, b.up) - b.cy), z = b.top - gr::dot(c, b.l);
                 // A mesh drawn only at some distances: cast while the eyes, anywhere in the map's square, may see it.
-                const float far = gr::length(lod_point(world, mesh, surface) - eye);
+                const float far = gr::length(lod_point(world, mesh, surface) - eye), k = shadow_lod_scale_;
                 const bool in_range = !surface || surface->lod_out <= 0 ||
-                                      (far + b.half >= surface->lod_in && far - b.half < surface->lod_out);
+                                      (k * (far + b.half) >= surface->lod_in && k * (far - b.half) < surface->lod_out);
                 if (!in_range || x > b.half + mesh.radius || y > b.half + mesh.radius || z < -mesh.radius || z > b.range + mesh.radius) {
                     if (stats && !cutout) ++stats->shadow_culled;
                     continue;
@@ -1372,7 +1373,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
             const gr::Mat4 world = item.placement * mesh.transform;
             const gr::Vec3 c = world.transform_point(mesh.center);
             const MeshSurface* surface = surface_of(item, &mesh);
-            if (left_out(surface) || (surface && !surface->drawn_at(gr::length(lod_point(world, mesh, surface) - centre)))) {
+            if (left_out(surface) || (surface && !surface->drawn_at(views.lod_scale * gr::length(lod_point(world, mesh, surface) - centre)))) {
                 if (stats) ++stats->culled;
                 continue;
             }
@@ -1948,7 +1949,14 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         if (!mirror) std::copy(std::begin(lights_grid_), std::end(lights_grid_), fu.lights);
         SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
         SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, q.mesh->index_offset + p.first_index, q.mesh->vertex_offset, 0);
-        if (stats) ++stats->draws, stats->triangles += p.index_count / 3;
+        if (stats) {
+            ++stats->draws, stats->triangles += p.index_count / 3;
+            if (!cube) {
+                const float d = q.distance, r = q.mesh->radius, degrees = std::atan2(r, d + r) * 57.29578f;
+                stats->by_distance[d < 300 ? 0 : d < 1000 ? 1 : d < 3000 ? 2 : 3] += p.index_count / 3;
+                stats->by_size[degrees < 0.1f ? 0 : degrees < 0.4f ? 1 : degrees < 1.6f ? 2 : 3] += p.index_count / 3;
+            }
+        }
     }
 }
 
@@ -2059,7 +2067,7 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                 if (!any) continue;
                 const gr::Vec3 c = world.transform_point(mesh.center);
                 if (const MeshSurface* surface = surface_of(item, &mesh);
-                    left_out(surface) || (surface && !surface->drawn_at(gr::length(lod_point(world, mesh, surface) - centre)))) continue;
+                    left_out(surface) || (surface && !surface->drawn_at(views.lod_scale * gr::length(lod_point(world, mesh, surface) - centre)))) continue;
                 if (planes[0].sphere_outside(c, mesh.radius) && planes[1].sphere_outside(c, mesh.radius)) continue;
                 const gr::Mat4 before = was * mesh.transform;
                 for (int k = 0; k < 16; ++k) vu.model[k] = world.m[size_t(k)], vu.last_model[k] = before.m[size_t(k)];

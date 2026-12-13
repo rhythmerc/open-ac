@@ -63,7 +63,13 @@ struct Views {
     gr::Mat4 view_proj[2]; // world -> clip
     gr::Vec3 eye[2];       // the eyes in the world
     int count = 1;
+    // Draw distances are AC's at a vertical FOV of 80 degrees: a mesh's distance is weighed by the view's vertical FOV
+    // over 80 (docs/STREAMING.md, "What a draw distance is measured from").
+    float lod_scale = 1;
 };
+
+// Views::lod_scale for a vertical FOV in degrees.
+inline float lod_scale_for(float fov_degrees) { return fov_degrees > 0 ? fov_degrees / 80.0f : 1.0f; }
 
 // A material's emission set each frame (a track's CSP material adjustment, MeshSurface::adjust): from `off` to `on` by
 // `share`, a side the material's own when its flag says so.
@@ -234,6 +240,9 @@ public:
     struct Stats {
         int meshes = 0, draws = 0, culled = 0;
         long long triangles = 0;                 // drawn into the eyes' passes
+        // Those by the distance to the mesh's sphere (within 300 m, 1 km, 3 km, farther) and by its radius's angle from
+        // the eyes (under 0.1, 0.4, 1.6 degrees, more: at a headset's 20 pixels a degree, under 2, 8, 32 pixels).
+        long long by_distance[4] = {}, by_size[4] = {};
         int shadow_draws = 0, shadow_culled = 0; // over every cascade
         long long shadow_triangles = 0;
         int reflection_draws = 0;                // into the reflection map's faces
@@ -481,6 +490,7 @@ private:
     };
     enum class Of { Track, Moving, Travelling };
     static Of kind_of(const Item& item) { return item.moves ? Of::Moving : item.travels ? Of::Travelling : Of::Track; }
+    float shadow_lod_scale_ = 1; // the views' (Views::lod_scale) the shadows are cast for
     void draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, int layer, const ShadowBox& box,
                            const gr::Vec3& eye, Of of, Stats* stats);
     // A mesh left out of every pass whatever its distance (grass while set_grass is off).

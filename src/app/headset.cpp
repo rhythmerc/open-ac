@@ -46,6 +46,11 @@ namespace gr = gt3r::render;
 
 namespace {
 
+// An eye's render::Views::lod_scale: its vertical FOV (AC's draw distances are measured at 80 degrees).
+float eyes_lod_scale(const gt3r::xr::Eye& eye) {
+    return render::lod_scale_for((std::atan(eye.tan_up) - std::atan(eye.tan_down)) * 180.0f / 3.14159265f);
+}
+
 // The GPU's clock for the log, where the system lets an app read it (a Quest's); else empty.
 std::string gpu_clock() {
     long hz = 0;
@@ -382,7 +387,7 @@ struct DriveScene : HeadsetScene {
             at = (l.transform_point({0, 0, 0}) + r.transform_point({0, 0, 0})) * 0.5f;
             right = l.transform_point({1, 0, 0}) - l.transform_point({0, 0, 0});
         }
-        drive->look_from(at);
+        drive->look_from(at, session.eyes_valid() ? eyes_lod_scale(session.eye(0)) : 1.0f);
         if (!opt.sound) return;
         if (!sound_started) sound_started = true, drive->start_sound();
         drive->pause_sound(menu_open || loading());
@@ -1042,6 +1047,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     both.eye[i] = eye_world.transform_point({0, 0, 0});
                 }
                 both.count = 2;
+                both.lod_scale = eyes_lod_scale(session->eye(0));
                 if (!drawn_into) drawn_into = target;
                 if (taa && !temporal) taa->restart();
                 if (temporal) fr.mark_moving(both, temporal->texture_bias, temporal->moving);

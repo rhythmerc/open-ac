@@ -341,7 +341,7 @@ int run_scene(const SceneOptions& options) {
             }
             // The cells a streamed track has near the car (asked for by drawing in a drive with a picture), or past them it
             // would drive where there is no ground yet.
-            if (paced || i % per_frame == 0) drive->look_from(drive->eyes().transform_point({0, 0, 0})), drive->wait_for_ground();
+            if (paced || i % per_frame == 0) drive->look_from(drive->eyes().transform_point({0, 0, 0}), render::lod_scale_for(opt.fov > 0 ? opt.fov : 57.3f)), drive->wait_for_ground();
             if (opt.steer_rate != 0) c.steer = std::clamp(opt.steer + opt.steer_rate * i * frame_dt, -1.0, 1.0); // (as a picture's run turns it)
             drive->advance(c, frame_dt, opt.steer == 0 && opt.steer_rate == 0);
         }
@@ -562,6 +562,7 @@ int run_scene(const SceneOptions& options) {
             if (!sweep.empty()) {
                 const View& v = sweep[size_t(frame / kSweepFrames)];
                 cam = v.at, yaw = v.yaw, pitch = v.pitch;
+                if (frame % kSweepFrames == 0) drive->settle_at(cam, render::lod_scale_for(opt.fov > 0 ? opt.fov : 54.4f));
             }
             if (camera == Free && opt.camera_to) {
                 const gr::Vec3 to{(*opt.camera_to)[0], (*opt.camera_to)[1], (*opt.camera_to)[2]}, way = to - cam;
@@ -681,17 +682,20 @@ int run_scene(const SceneOptions& options) {
                 const float fov = opt.fov > 0 ? opt.fov * 3.14159265f / 180.0f : 1.0f;
                 views.view_proj[0] = gr::perspective(fov, aspect, near_plane, render::kFarPlane) * gr::look_at(e, ahead, up);
                 views.eye[0] = e;
+                views.lod_scale = render::lod_scale_for(fov * 180.0f / 3.14159265f);
                 // Heard from the eyes (their x is the car's left).
                 drive->update_sound({e, gr::normalize(e - eyes.transform_point({1, 0, 0}))}, true);
             } else {
                 const gr::Vec3 eye = camera == Chase ? chase_eye : cam;
                 const gr::Vec3 look = camera == Chase ? chase_look : cam + fwd;
-                views.view_proj[0] = gr::perspective(opt.fov > 0 ? opt.fov * 3.14159265f / 180.0f : 0.95f, aspect, near_plane, render::kFarPlane) * gr::look_at(eye, look, {0, 1, 0});
+                const float fov = opt.fov > 0 ? opt.fov * 3.14159265f / 180.0f : 0.95f;
+                views.view_proj[0] = gr::perspective(fov, aspect, near_plane, render::kFarPlane) * gr::look_at(eye, look, {0, 1, 0});
                 views.eye[0] = eye;
+                views.lod_scale = render::lod_scale_for(fov * 180.0f / 3.14159265f);
                 carrier = gr::inverse(gr::look_at(eye, look, {0, 1, 0}));
                 drive->update_sound({eye, gr::normalize(gr::cross(look - eye, {0, 1, 0}))}, false);
             }
-            drive->look_from(views.eye[0]);
+            drive->look_from(views.eye[0], views.lod_scale);
             if (gr::Vec3 lo, hi; drive->take_world_change(lo, hi)) fr.world_changed(lo, hi);
             SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
             render::ForwardRenderer::Stats stats;
@@ -785,6 +789,14 @@ int run_scene(const SceneOptions& options) {
                 SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
             }
             const bool swept = !sweep.empty() && frame % kSweepFrames == kSweepFrames - 1;
+            if (swept || (sweep.empty() && !opt.shot.empty() && frame == opt.shot_frame)) {
+                const auto m = [](long long t) { return double(t) / 1e6; };
+                std::printf("%s: %.3fM triangles in %d draws; by distance (300 m, 1 km, 3 km, farther) %.3f %.3f %.3f %.3fM; "
+                            "by size (0.1, 0.4, 1.6 degrees, more) %.3f %.3f %.3f %.3fM\n",
+                            swept ? sweep[size_t(frame / kSweepFrames)].name.c_str() : "shot", m(stats.triangles), stats.draws,
+                            m(stats.by_distance[0]), m(stats.by_distance[1]), m(stats.by_distance[2]), m(stats.by_distance[3]),
+                            m(stats.by_size[0]), m(stats.by_size[1]), m(stats.by_size[2]), m(stats.by_size[3]));
+            }
             if (sweep.empty() ? !opt.shot.empty() && frame >= opt.shot_frame : swept) {
                 std::string path = swept ? opt.shot + "/" + sweep[size_t(frame / kSweepFrames)].name + ".png" : opt.shot;
                 SDL_Surface* s = SDL_RenderReadPixels(r, nullptr);

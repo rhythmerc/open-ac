@@ -1576,12 +1576,23 @@ bool Drive::upload(gr::GpuContext& gpu) {
     return ok;
 }
 
+void Drive::settle_at(const gr::Vec3& eyes, float lod_scale) {
+    if (!stream_ || !gpu_) return;
+    stream_->set_lod_scale(lod_scale);
+    const float near = stream_->near();
+    stream_->set_near(1e9f);
+    stream_->settle(*gpu_, items_, {eyes.x, eyes.y, eyes.z}, {{eyes.x, eyes.y, eyes.z}});
+    stream_->set_near(near);
+    world_changed_ = true;
+}
+
 void Drive::wait_for_ground() {
     if (stream_ && sim_) stream_->wait(sim_->state().position, {sim_->state().position});
 }
 
-void Drive::look_from(const gr::Vec3& eyes) {
+void Drive::look_from(const gr::Vec3& eyes, float lod_scale) {
     if (stream_) {
+        stream_->set_lod_scale(lod_scale);
         std::vector<sim::V3> cars;
         if (sim_) cars.push_back(sim_->state().position);
         if (field_)

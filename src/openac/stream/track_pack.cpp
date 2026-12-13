@@ -543,7 +543,15 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
                               world[2] * (world[4] * world[9] - world[5] * world[8]);
             if (det < 0 && bones.empty())
                 for (size_t k = 0; k + 2 < idx.size(); k += 3) std::swap(idx[k + 1], idx[k + 2]);
-            const std::array<float, 3> middle{0.5f * (lo[0] + hi[0]), 0.5f * (lo[1] + hi[1]), 0.5f * (lo[2] + hi[2])};
+            // Its draw distances are measured from its file's sphere's centre (the box's middle without one), and reach
+            // its radius where that is farther (docs/STREAMING.md, "What a draw distance is measured from").
+            std::array<float, 3> middle{0.5f * (lo[0] + hi[0]), 0.5f * (lo[1] + hi[1]), 0.5f * (lo[2] + hi[2])};
+            float lod_out = n.lod_out;
+            if (n.lod_out > 0 && n.sphere[3] > 0 && bones.empty()) {
+                middle = apply(world, n.sphere.data(), 1);
+                const float grow = std::sqrt(world[0] * world[0] + world[1] * world[1] + world[2] * world[2]);
+                lod_out = std::max(lod_out, n.sphere[3] * grow);
+            }
 
             ac::Kn5::Node base;
             base.kind = ac::Kn5::Node::Mesh;
@@ -552,7 +560,7 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
             base.casts_shadows = n.casts_shadows, base.visible = n.visible, base.transparent = n.transparent;
             base.renderable = n.renderable;
             base.material = first_material + n.material;
-            base.layer = n.layer, base.lod_in = n.lod_in, base.lod_out = n.lod_out;
+            base.layer = n.layer, base.lod_in = n.lod_in, base.lod_out = lod_out;
             const bool skinned = n.kind == ac::Kn5::Node::SkinnedMesh, whole = (drawn && n.lod_out <= 0) || skinned;
             const u32 mesh_number = u32(next_mesh++);
             built.triangles += idx.size() / 3;

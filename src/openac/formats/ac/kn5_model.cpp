@@ -58,6 +58,11 @@ render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, Te
     s.grass = mt.shader == "ksGrass";
     s.wet = render::wet_kind_named(mt.shader, mt.name, n.name);
     s.lod_in = n.lod_in, s.lod_out = n.lod_out;
+    if (n.lod_out > 0 && n.sphere[3] > 0) { // (measured from its file's sphere: docs/STREAMING.md)
+        s.lod_from = true;
+        for (size_t k = 0; k < 3; ++k) s.lod_middle[k] = n.sphere[k];
+        s.lod_out = std::max(n.lod_out, n.sphere[3]);
+    }
     const float base = std::clamp(mt.value("fresnelC", 0.0f), 0.0f, 1.0f), max = mt.value("fresnelMaxLevel", 0.0f);
     if ((base > 0 || max > 0) && mt.shader != "ksMultilayer_fresnel_nm") {
         s.fresnel_c = base;

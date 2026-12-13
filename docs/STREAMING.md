@@ -51,6 +51,28 @@ AC too at a headset's FOV (about 100 degrees: 0.8 of `lodOut`; not seen there, w
 (`stream::CellChoice::mesh_middles` off) they are not. Pacific Coast's meshes ask to be drawn to 10 km, and by this
 rule AC draws them so too: its cost is not the rule's to cut.
 
+Applied (both whole tracks and packs): a mesh's distance from its file's sphere's centre, its lodOut raised to that
+sphere's radius (`kn5_model`, and a pack's pieces when it is built), weighed by the view's vertical FOV over 80
+(`render::Views::lod_scale`: the window's `--fov`, a headset's eyes' own; the streamer's reach likewise). The probes'
+244 views then agree with AC's but at a cut's very edge. Magione swept in AC (16 views along the lap): each as near
+AC's picture as before or nearer (the start gantry's top).
+
+### Pacific Coast: what is drawn, by distance
+
+From its pack, streamed, 12 views along Northbound at a headset's FOV (96 degrees; each view's wanted cells all drawn
+first; `open-ac --sweep` prints each view's triangles by distance and by their pieces' size on screen):
+
+| | in view | within 300 m | 300 m to 1 km | 1 to 3 km | farther | pieces under 0.4 degrees |
+| --- | --- | --- | --- | --- | --- | --- |
+| most (3.0 km along) | 1.94 M in 3,697 draws | 0.13 | 0.34 | 0.57 | 0.90 | 0.31 |
+| typical (13.1 km) | 1.50 M in 2,309 | 0.16 | 0.28 | 0.61 | 0.45 | 0.15 |
+| least (15.2 km) | 0.40 M in 251 | 0.25 | 0.15 | 0.01 | 0.00 | 0.00 |
+
+The road about the car is as a Kunos track's (0.12 to 0.25 M within 300 m); two thirds and more lie past 1 km, in pieces
+a cell wide (256 m) that stay large on screen. Leaving out what is small on screen would take a tenth; what wants
+cutting is the far cells' detail: simpler forms of them, made with the pack (as for cars' levels), each chosen as its
+error stays under a pixel or so where it is.
+
 ## The pack
 
 Built once per track from all of its models (every layout's), in the app's cache:

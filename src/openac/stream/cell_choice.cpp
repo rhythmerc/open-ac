@@ -45,9 +45,12 @@ std::vector<Wanted> wanted_cells(const TrackPack& pack, const std::vector<Placed
             }
             // Seen from: within each piece's draw distance of its mesh's middle (mesh_middles), else of its own, which is
             // in the cell's box.
-            const double d = to_box(eyes, lo, hi);
-            const bool seen = choice.mesh_middles ? c.seen_lo[0] <= c.seen_hi[0] && to_box(eyes, v(c.seen_lo, m.offset), v(c.seen_hi, m.offset)) <= choice.margin
-                                                  : c.reach > 0 && d <= c.reach + choice.margin;
+            // A narrow view reaches farther (CellChoice::lod_scale below 1): the seen-from box grown by what the
+            // farthest piece gains; a wide one keeps the box (a little more wanted than drawn).
+            const double d = to_box(eyes, lo, hi), reach = c.reach / std::max(double(choice.lod_scale), 0.1);
+            const double grown = std::max(0.0, reach - c.reach);
+            const bool seen = choice.mesh_middles ? c.seen_lo[0] <= c.seen_hi[0] && to_box(eyes, v(c.seen_lo, m.offset), v(c.seen_hi, m.offset)) <= choice.margin + grown
+                                                  : c.reach > 0 && d <= reach + choice.margin;
             if (seen) out.push_back({i, false, float(d)});
         }
     std::stable_sort(out.begin(), out.end(), [](const Wanted& a, const Wanted& b) {

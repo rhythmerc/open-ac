@@ -56,6 +56,11 @@ public:
     // The cells wanted for the eyes and cars where they are now: reads asked for, finished ones taken (their ground in at
     // once), cells unwanted for `linger` s let go.
     void want(const sim::V3& eyes, const std::vector<sim::V3>& cars);
+    // The eyes' render::Views::lod_scale: how far their draw distances reach.
+    void set_lod_scale(float scale) { opt_.choice.lod_scale = scale; }
+    // settle()'s reach (Options::near): how far from the eyes the cells it waits for lie.
+    void set_near(float metres) { opt_.near = metres; }
+    float near() const { return opt_.near; }
     // Then until the ground under the cars is in (a start, a car put back): the rest comes as it is read.
     void wait(const sim::V3& eyes, const std::vector<sim::V3>& cars);
     // With the GPU: reading and uploading (no budget) until the wanted cells within Options::near of the eyes are

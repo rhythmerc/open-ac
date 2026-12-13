@@ -22,6 +22,8 @@ struct CellChoice {
     // A piece's draw distance measured from the middle of the mesh it was cut from (MeshSurface::lod_middle), not
     // from its own: the rule that hides a mesh kilometres long where the player drives on it (docs/STREAMING.md).
     bool mesh_middles = false;
+    // The eyes' vertical FOV over 80 (render::Views::lod_scale): draw distances reach farther by its inverse.
+    float lod_scale = 1;
 };
 
 struct Wanted {

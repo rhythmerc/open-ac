@@ -9,11 +9,13 @@ struct MeshSurface {
     bool casts_shadows = true;
     float shadow_ref = -1;     // the alpha its shadow's pixels must pass; below 0: the same as the mesh's own
     bool takes_shadows = true; // false: the sun lights it through whatever stands before it (AC's trees)
-    // Drawn only from `lod_in` to `lod_out` metres away (the mesh's centre from the eyes); lod_out 0: at any distance.
+    // Drawn only from `lod_in` to `lod_out` metres away (the mesh's centre from the eyes, weighed by the view's FOV:
+    // Views::lod_scale); lod_out 0: at any distance. A model's file gives each mesh a bounding sphere: AC measures from
+    // its centre (lod_middle), and draws a mesh whose radius passes lod_out as far as the radius (lod_out raised to it).
     float lod_in = 0, lod_out = 0;
     bool drawn_at(float distance) const { return lod_out <= 0 || (distance >= lod_in && distance < lod_out); }
-    // Where those distances are measured from, in the mesh's own frame, when not its box's middle: a piece cut from a
-    // larger mesh measures from the whole mesh's middle (docs/STREAMING.md).
+    // Where those distances are measured from, in the mesh's own frame, when not its box's middle: its file's sphere's
+    // centre; a piece cut from a larger mesh, the whole mesh's (docs/STREAMING.md).
     bool lod_from = false;
     float lod_middle[3] = {};
     // Its place in its track's models' order, 1 up (0: the order of the items and their meshes): pieces of a pack drawn
