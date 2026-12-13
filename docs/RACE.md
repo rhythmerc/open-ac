@@ -28,6 +28,16 @@ it. It is drawn at the detail level `data/lods.ini` has for its distance from th
 the cabin only its driver sees, its meshes of one material joined into one draw. A car that several drive is read once; its
 pictures are shared between its levels and skins.
 
+A car with no lower levels of its own (a mod's single model, no `lods.ini`) is given two made from its model, drawn from 22
+and from 110 m as Kunos' are (times the levels' detail: the Quest's half), each simplified so that nothing moves by more
+than 0.7 mrad seen from where it starts (`formats/ac/kn5_simplify.h` `simplify_for_distance`; `--made-levels
+on|off|<mrad>`). They are kept in the car's folder as Content Manager keeps the levels it makes:
+`<model>_openac_lod_<m>m.kn5` with a `.key` beside it naming the model's size and time and the angle, made again when
+those change. On the Quest a grid of 23 with six of a 308K-triangle mod Miata (no levels: 1.81M triangles a frame) took
+37.1 ms of GPU at eyes 1.25; the Kunos Miata in their place, 27.2 (motion 8.7 to 3.8, eyes 24.6 to 20.4, shadows 1.6 to
+0.7). The Kunos Miata's main model stripped of its levels: 183K triangles, made in 0.3 s on the PC (read back in a few
+ms), 18K from 22 m and 6K from 110 (Kunos' own: 7K and 2K).
+
 They are drawn as the world is, but as things that go their own way (`Item::travels` in `render/forward.h`):
 
 - **Shadows**: a map of their own around the eyes, drawn every frame one of them is within its reach (`--others-shadows

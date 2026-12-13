@@ -451,6 +451,42 @@ TEST(ac_cabin_simplified_for_the_eye) {
     CHECK(!ac::simplify_for_eye(m2, {true, true}, es).fits);
 }
 
+TEST(ac_car_simplified_for_a_distance) {
+    // A flat 40 x 40 grid a metre across, and a speck 2 mm across apart from it, seen from 10 m at a milliradian (1 cm).
+    ac::Kn5 m;
+    m.nodes.push_back({});
+    auto vertex = [](float x, float y, float z) {
+        ac::Kn5::Vertex v{};
+        v.pos[0] = x, v.pos[1] = y, v.pos[2] = z, v.normal[2] = -1;
+        return v;
+    };
+    ac::Kn5::Node grid;
+    grid.kind = ac::Kn5::Node::Mesh, grid.parent = 0;
+    for (int j = 0; j <= 40; ++j)
+        for (int i = 0; i <= 40; ++i) grid.vertices.push_back(vertex(-0.5f + i / 40.0f, -0.5f + j / 40.0f, 1));
+    for (int j = 0; j < 40; ++j)
+        for (int i = 0; i < 40; ++i) {
+            const u16 a = u16(j * 41 + i), b = u16(a + 1), c = u16(a + 41), d = u16(a + 42);
+            grid.indices.insert(grid.indices.end(), {a, c, b, b, c, d});
+        }
+    ac::Kn5::Node speck;
+    speck.kind = ac::Kn5::Node::Mesh, speck.parent = 0;
+    speck.vertices = {vertex(2, 0, 1), vertex(2.002f, 0, 1), vertex(2, 0.002f, 1)};
+    speck.indices = {0, 1, 2};
+    m.nodes.push_back(grid), m.nodes.push_back(speck);
+    const ac::DistanceSimplified done = ac::simplify_for_distance(m, 10, 0.001f);
+    CHECK(done.before == 3200 + 1);
+    // The grid's edges move too: its inside and edges both go, down to a handful.
+    CHECK(m.nodes[1].indices.size() / 3 <= 8 && m.nodes[1].indices.size() / 3 >= 2);
+    CHECK(m.nodes[2].indices.empty() && m.nodes[2].vertices.empty());
+    CHECK(done.after == m.nodes[1].indices.size() / 3);
+    // Seen from 10 cm the same change is a tenth of a millimetre: the speck stays.
+    ac::Kn5 near;
+    near.nodes = {ac::Kn5::Node{}, speck};
+    near.nodes[1].parent = 0;
+    CHECK(ac::simplify_for_distance(near, 0.1f, 0.001f).after == 1);
+}
+
 TEST(ac_skinned_mesh_drawn_as_its_bones_stand) {
     // A lever of two bones: each vertex through its bones' matrices (the bind's inverse) and the bones' places, by
     // its weights.

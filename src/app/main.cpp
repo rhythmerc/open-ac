@@ -92,6 +92,8 @@
 //            [--other-cars <level>,<pixels>[,<detail>]]  their most detailed level drawn (0: the main model), largest
 //                                                        pictures (0,2048; the Quest's 1,1024) and the levels' distances
 //                                                        scaled (1; the Quest's 0.5)
+//            [--made-levels on|off|<mrad>]               a car without lower levels given two made from its model,
+//                                                        nothing moved by more than that angle (on: 0.7)
 //            [--other-drivers 0|1|2]                     the drivers in them: none, their plainer level (_B; the Quest's),
 //                                                        the models (2)
 //            [--heard <n>]                               the other cars heard at once, the nearest (4; 0 none)
@@ -642,7 +644,10 @@ int main(int argc, char** argv) {
         else if (a == "--opponent" && i + 1 < argc) scene.opponents.push_back(openac::app::opponent_of(argv[++i]));
         else if (a == "--other-cars" && i + 1 < argc)
             std::sscanf(argv[++i], "%d,%d,%f", &scene.other_cars.nearest_level, &scene.other_cars.max_picture, &scene.other_cars.detail);
-        else if (a == "--other-drivers" && i + 1 < argc) scene.other_cars.drivers = std::clamp(std::atoi(argv[++i]), 0, 2);
+        else if (a == "--made-levels" && i + 1 < argc) {
+            const std::string v = argv[++i];
+            scene.other_cars.made_levels = v == "off" ? 0.0f : v == "on" ? 0.0007f : float(std::atof(v.c_str())) * 0.001f;
+        } else if (a == "--other-drivers" && i + 1 < argc) scene.other_cars.drivers = std::clamp(std::atoi(argv[++i]), 0, 2);
         else if (a == "--heard" && i + 1 < argc) scene.heard = std::max(std::atoi(argv[++i]), 0);
         else if (a == "--race-seed" && i + 1 < argc) scene.race_seed = unsigned(std::max(std::atoi(argv[++i]), 0));
         else if (a == "--strength" && i + 1 < argc) scene.strength = check.strength = std::clamp(std::atof(argv[++i]), 50.0, 100.0) / 100;

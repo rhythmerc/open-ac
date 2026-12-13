@@ -23,18 +23,53 @@ struct Prepared {
 
 constexpr size_t kAttributes = 5;
 
-// The mesh's triangles allowed to move by `angle` as seen from the eye: `p.result`.
-size_t simplify(Prepared& p, float angle) {
+// The node's triangles `ix` into `p`, each vertex once (the simplifier reads a vertex of another index as a seam), with
+// its normals and picture coordinates and its frame's largest scale (`w`: the frames above it).
+void take_triangles(Prepared& p, const Kn5::Node& n, const std::vector<unsigned>& ix, const std::array<float, 16>& w) {
+    std::vector<unsigned> remap(n.vertices.size());
+    const size_t unique = meshopt_generateVertexRemap(remap.data(), ix.data(), ix.size(), n.vertices.data(), n.vertices.size(), sizeof(Kn5::Vertex));
+    p.vertices.resize(unique);
+    meshopt_remapVertexBuffer(p.vertices.data(), n.vertices.data(), n.vertices.size(), sizeof(Kn5::Vertex), remap.data());
+    p.indices.resize(ix.size());
+    meshopt_remapIndexBuffer(p.indices.data(), ix.data(), ix.size(), remap.data());
+    for (const Kn5::Vertex& v : p.vertices) p.attributes.insert(p.attributes.end(), {v.normal[0], v.normal[1], v.normal[2], v.uv[0], v.uv[1]});
+    p.scale = 0;
+    for (int r = 0; r < 3; ++r) p.scale = std::max(p.scale, std::sqrt(w[r * 4] * w[r * 4] + w[r * 4 + 1] * w[r * 4 + 1] + w[r * 4 + 2] * w[r * 4 + 2]));
+    if (!(p.scale > 1e-6f)) p.scale = 1;
+}
+
+// The mesh as simplified (`p.result`) back into its node, its vertices those still used.
+void put_back(Kn5& model, Prepared& p) {
+    Kn5::Node& n = model.nodes[p.node];
+    if (p.indices.empty() || p.result.empty()) {
+        n.vertices.clear(), n.indices.clear();
+        return;
+    }
+    std::vector<Kn5::Vertex> v(p.vertices.size());
+    const size_t used = meshopt_optimizeVertexFetch(v.data(), p.result.data(), p.result.size(), p.vertices.data(), p.vertices.size(), sizeof(Kn5::Vertex));
+    v.resize(used);
+    n.vertices = std::move(v);
+    n.indices.assign(p.result.begin(), p.result.end()); // (fewer vertices than the mesh had: each fits 16 bits)
+}
+
+// The mesh's triangles allowed to move by `angle` as seen from the eye: `p.result`. `lock`: its open edges stay; else
+// they move, and so do its seams (where its normals or picture coordinates part), as far as those weigh.
+size_t simplify(Prepared& p, float angle, bool lock = true) {
     const float error = angle * p.distance / p.scale; // (in the mesh's own units)
     // A normal turned by 0.5 (about 30 degrees) or the picture moved by 0.02 of its size weigh as the place moved by the
     // change allowed at 1 mrad. (Weighed more, they keep three to four times as many triangles at the same angle on the
     // cabin checked: docs/formats/assetto_corsa.md.)
-    const float wn = 0.002f * p.distance / p.scale, wu = 0.05f * p.distance / p.scale;
+    float wn = 0.002f * p.distance / p.scale, wu = 0.05f * p.distance / p.scale;
+    // A distance's levels: the weights in parts of the mesh's size, as the simplifier weighs positions, and its normals
+    // four times as much (a normal turned by about 7 degrees as the place moved by the change allowed). The cabins'
+    // were tuned by eye as they are.
+    if (!lock)
+        if (const float size = meshopt_simplifyScale(&p.vertices[0].pos[0], p.vertices.size(), sizeof(Kn5::Vertex)); size > 0) wn *= 4 / size, wu /= size;
     const float weights[kAttributes] = {wn, wn, wn, wu, wu};
     p.result.resize(p.indices.size());
     const size_t n = meshopt_simplifyWithAttributes(p.result.data(), p.indices.data(), p.indices.size(), &p.vertices[0].pos[0], p.vertices.size(),
                                                     sizeof(Kn5::Vertex), p.attributes.data(), kAttributes * sizeof(float), weights, kAttributes,
-                                                    nullptr, 0, error, meshopt_SimplifyErrorAbsolute | meshopt_SimplifyLockBorder | meshopt_SimplifyPrune,
+                                                    nullptr, 0, error, meshopt_SimplifyErrorAbsolute | (lock ? meshopt_SimplifyLockBorder : meshopt_SimplifyPermissive) | meshopt_SimplifyPrune,
                                                     nullptr);
     p.result.resize(n);
     return n / 3;
@@ -78,18 +113,8 @@ EyeSimplified simplify_for_eye(Kn5& model, const std::vector<bool>& take, const 
             meshes.push_back(std::move(p));
             continue;
         }
-        // The same vertex written more than once: one (the simplifier reads a vertex of another index as a seam).
-        std::vector<unsigned> remap(n.vertices.size());
-        const size_t unique = meshopt_generateVertexRemap(remap.data(), ix.data(), ix.size(), n.vertices.data(), n.vertices.size(), sizeof(Kn5::Vertex));
-        p.vertices.resize(unique);
-        meshopt_remapVertexBuffer(p.vertices.data(), n.vertices.data(), n.vertices.size(), sizeof(Kn5::Vertex), remap.data());
-        p.indices.resize(ix.size());
-        meshopt_remapIndexBuffer(p.indices.data(), ix.data(), ix.size(), remap.data());
-        for (const Kn5::Vertex& v : p.vertices) p.attributes.insert(p.attributes.end(), {v.normal[0], v.normal[1], v.normal[2], v.uv[0], v.uv[1]});
-        // Its scale (the frames above it) and nearest point.
-        p.scale = 0;
-        for (int r = 0; r < 3; ++r) p.scale = std::max(p.scale, std::sqrt(w[r * 4] * w[r * 4] + w[r * 4 + 1] * w[r * 4 + 1] + w[r * 4 + 2] * w[r * 4 + 2]));
-        if (!(p.scale > 1e-6f)) p.scale = 1;
+        take_triangles(p, n, ix, w);
+        // Its nearest point.
         float nearest = 1e9f;
         for (const Kn5::Vertex& v : p.vertices) {
             const std::array<float, 3> o = place(v);
@@ -122,21 +147,25 @@ EyeSimplified simplify_for_eye(Kn5& model, const std::vector<bool>& take, const 
             kept = run(angle);
         }
     }
-    // The meshes as simplified, their vertices those still used.
-    for (Prepared& p : meshes) {
-        Kn5::Node& n = model.nodes[p.node];
-        if (p.indices.empty()) {
-            n.vertices.clear(), n.indices.clear();
-            continue;
-        }
-        std::vector<Kn5::Vertex> v(p.vertices.size());
-        const size_t used = meshopt_optimizeVertexFetch(v.data(), p.result.data(), p.result.size(), p.vertices.data(), p.vertices.size(), sizeof(Kn5::Vertex));
-        v.resize(used);
-        n.vertices = std::move(v);
-        n.indices.assign(p.result.begin(), p.result.end()); // (fewer vertices than the mesh had: each fits 16 bits)
-    }
+    for (Prepared& p : meshes) put_back(model, p);
     out.after = kept;
     out.angle = angle;
+    return out;
+}
+
+DistanceSimplified simplify_for_distance(Kn5& model, float distance, float angle) {
+    DistanceSimplified out;
+    for (size_t i = 0; i < model.nodes.size(); ++i) {
+        Kn5::Node& n = model.nodes[i];
+        if (n.kind != Kn5::Node::Mesh || n.indices.size() < 3) continue;
+        out.before += n.indices.size() / 3;
+        Prepared p;
+        p.node = i;
+        take_triangles(p, n, std::vector<unsigned>(n.indices.begin(), n.indices.end()), model.world(n.parent));
+        p.distance = std::max(distance, 0.05f);
+        out.after += simplify(p, angle, false);
+        put_back(model, p);
+    }
     return out;
 }
 

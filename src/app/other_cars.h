@@ -53,6 +53,10 @@ struct OtherCarsOptions {
     // The levels' distances (the car's lods.ini) times this: below 1, the plainer ones nearer (which levels turn their
     // wheels stays as it was). The Quest's half: 1.5 ms of a full grid's frame (docs/PLAN.md).
     float detail = kLight ? 0.5f : 1.0f;
+    // A car with no lower levels of its own (no data/lods.ini, a mod's single model) is given two made from its model,
+    // drawn from 22 m and from 110 m as Kunos' are (times `detail`): simplified so that nothing moves by more than this
+    // angle as seen from where each starts (radians; 0: none made). Seven tenths of a milliradian: a pixel at 25 a degree.
+    float made_levels = 0.0007f;
     // The drivers at their wheels: 0 none, 1 their models' plainer level (`<name>_B.kn5`: rigid pieces on the same bones, the
     // first level's pictures), 2 the models themselves (docs/formats/assetto_corsa.md "The driver"). The Quest's plainer level:
     // a sixth of the triangles, next to nothing of a full grid's frame where the models took 1 ms (docs/PLAN.md).

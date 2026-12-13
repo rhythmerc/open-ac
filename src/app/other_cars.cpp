@@ -6,6 +6,8 @@
 #include "openac/formats/ac/ac_text.h"
 #include "openac/formats/ac/car_lights.h"
 #include "openac/formats/ac/car_lods.h"
+#include "openac/formats/ac/kn5_simplify.h"
+#include "openac/formats/ac/kn5_write.h"
 #include "openac/formats/ac/driver.h"
 #include "openac/formats/ac/kn5_model.h"
 #include "openac/light/headlamps.h"
@@ -21,6 +23,8 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <chrono>
+#include <cstring>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -92,6 +96,37 @@ void join_by_material(const ac::Kn5& file, gt3r::scene::Model& model, std::vecto
         into.primitives[0].index_count = gt3r::u32(into.indices.size());
     }
     model.meshes = std::move(meshes), surfaces = std::move(kept);
+}
+
+// `main` (read from `file`) simplified to be seen from `distance` metres at `angle` (ac::simplify_for_distance), kept in
+// the car's folder beside it as Content Manager keeps the levels it makes: `<model>_openac_lod_<distance>m.kn5` (its
+// "_lod" keeping it from being taken for the car's model), and beside that a `.key` naming the model's size and time and
+// the angle it was made for. Read from there when the key matches, else made again.
+ac::Kn5 made_level(const std::string& car, const std::string& file, const ac::Kn5& main, float distance, float angle, int& kept) {
+    const std::string name = base_name(file);
+    std::string stem = name.substr(0, name.size() > 4 ? name.size() - 4 : name.size());
+    char key[160] = "";
+    for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(car))
+        if (e.name == name)
+            std::snprintf(key, sizeof key, "%s %llu %lld %.6f %.2f", name.c_str(), (unsigned long long)e.size, (long long)e.mtime, double(angle),
+                          double(distance));
+    char level[32];
+    std::snprintf(level, sizeof level, "_openac_lod_%.0fm", double(distance));
+    const std::string path = car + "/" + stem + level + ".kn5", key_path = path + ".key";
+    if (key[0])
+        if (const auto said = gt3r::read_host_file(key_path); said && std::string(said->begin(), said->end()) == key)
+            if (const auto bytes = gt3r::read_host_file(path)) try {
+                    ac::Kn5 m = ac::Kn5::parse(*bytes, false);
+                    ++kept;
+                    return m;
+                } catch (const std::exception&) {
+                }
+    ac::Kn5 made;
+    made.version = main.version, made.materials = main.materials, made.nodes = main.nodes;
+    ac::simplify_for_distance(made, distance, angle);
+    if (key[0] && gt3r::write_host_file(path, ac::write_kn5(made)))
+        gt3r::write_host_file(key_path, gt3r::ByteSpan(reinterpret_cast<const gt3r::u8*>(key), std::strlen(key)));
+    return made;
 }
 
 } // namespace
@@ -175,9 +210,18 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
         const auto main_bytes = gt3r::read_host_file(levels.front().file);
         if (!main_bytes) throw std::runtime_error(levels.front().file + " cannot be read");
         const ac::Kn5 main = ac::Kn5::parse(*main_bytes);
+        // A single model: two lower levels made from it (`made_for`: the distance each was simplified for; 0, as it is).
+        std::vector<float> made_for(levels.size(), 0.0f);
+        if (levels.size() == 1 && options.made_levels > 0) {
+            const float far = levels.front().out > 110 ? levels.front().out : 1e9f; // (its lods.ini's lower files missing)
+            levels.front().out = 22;
+            levels.push_back({levels.front().file, 22, 110}), levels.push_back({levels.front().file, 110, far});
+            made_for = {0.0f, 22.0f, 110.0f};
+        }
         // The levels from the nearest wanted, which is then shown from any nearer too.
-        levels.erase(levels.begin(), levels.begin() + std::min(std::max(options.nearest_level, 0), int(levels.size()) - 1));
-        const bool with_main = levels.front().file == car_model_file(job.car, data ? &*data : nullptr);
+        const int skipped = std::min(std::max(options.nearest_level, 0), int(levels.size()) - 1);
+        levels.erase(levels.begin(), levels.begin() + skipped), made_for.erase(made_for.begin(), made_for.begin() + skipped);
+        const bool with_main = levels.front().file == car_model_file(job.car, data ? &*data : nullptr) && made_for.front() == 0;
         levels.front().in = 0;
         std::shared_ptr<const sim::CarSpec> spec;
         if (data) {
@@ -196,6 +240,8 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
         for (const std::string& s : job.skins) skins.push_back(skin_pictures(job.car, s, named));
         // The levels' shapes once, then each skin's pictures on them.
         std::vector<Model::Level> shapes;
+        double made_ms = 0; // making lower levels (or reading those kept)
+        int made_kept = 0;  // of them read as kept
         for (size_t i = 0; i < levels.size(); ++i) {
             Model::Level l;
             const float detail = std::max(options.detail, 0.05f);
@@ -203,6 +249,11 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
             const bool turning = levels[i].in < options.turning_to;
             if (i == 0 && with_main) {
                 l.drawn = ac::outside_model(main, main, &skins.front(), notes, turning, &lamp_nodes);
+            } else if (made_for[i] > 0) {
+                const auto began = std::chrono::steady_clock::now();
+                const ac::Kn5 made = made_level(job.car, levels[i].file, main, made_for[i] * detail, options.made_levels, made_kept);
+                made_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+                l.drawn = ac::outside_model(made, main, &skins.front(), notes, turning, &lamp_nodes);
             } else {
                 const auto level_bytes = gt3r::read_host_file(levels[i].file);
                 if (!level_bytes) continue;
@@ -260,7 +311,9 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
             std::snprintf(one, sizeof one, "%s%.0f-%.0f m %zu draws %zuk", each.empty() ? "" : ", ", double(l.in), double(l.out), draws, triangles / 1000);
             each += one;
         }
-        std::printf("other car %s: %zu levels (%s), %zu skins%s\n", base_name(job.car).c_str(), shapes.size(), each.c_str(), job.skins.size(),
+        char made[48] = "";
+        if (made_ms > 0) std::snprintf(made, sizeof made, ", lower levels %s in %.0f ms", made_kept ? "read" : "made", made_ms);
+        std::printf("other car %s: %zu levels (%s)%s, %zu skins%s\n", base_name(job.car).c_str(), shapes.size(), each.c_str(), made, job.skins.size(),
                     first.c_str());
     };
     const auto work = [&] {

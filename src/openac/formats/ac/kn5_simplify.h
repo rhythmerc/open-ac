@@ -1,6 +1,8 @@
 #pragma once
 // A model's meshes simplified for a place they are seen from: an Assetto Corsa cabin, seen from the driver's eyes, brought
-// to a triangle budget (meshoptimizer's simplifier, third_party/meshoptimizer).
+// to a triangle budget (simplify_for_eye: from porting cars to another game; open-ac does not use it, only its test); a
+// car seen from a distance (simplify_for_distance: the other cars' made levels, app/other_cars.cpp). Both by
+// meshoptimizer's simplifier, third_party/meshoptimizer.
 
 #include "openac/formats/ac/kn5.h"
 
@@ -33,5 +35,14 @@ struct EyeSimplified {
 // where they are (they meet others'); parts smaller than the change allowed may go; normals and picture coordinates
 // weigh in.
 EyeSimplified simplify_for_eye(Kn5& model, const std::vector<bool>& take, const EyeSimplify& opt);
+
+struct DistanceSimplified {
+    size_t before = 0, after = 0; // triangles
+};
+// The model's meshes (not skinned ones) as they are seen from `distance` metres or farther: a car's lower level where it
+// has none of its own. Each is simplified so that nothing moves by more than `angle` (radians) as seen from there: that
+// angle times the distance. Its open edges and seams move too (a gap between meshes as small as that change), its
+// normals and picture coordinates weighing in; parts smaller than it go, and a mesh with nothing left is left empty.
+DistanceSimplified simplify_for_distance(Kn5& model, float distance, float angle);
 
 } // namespace openac::ac
