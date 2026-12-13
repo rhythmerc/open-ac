@@ -452,32 +452,49 @@ TEST(ac_cabin_simplified_for_the_eye) {
 }
 
 TEST(ac_car_simplified_for_a_distance) {
-    // A flat 40 x 40 grid a metre across, and a speck 2 mm across apart from it, seen from 10 m at a milliradian (1 cm).
-    ac::Kn5 m;
-    m.nodes.push_back({});
     auto vertex = [](float x, float y, float z) {
         ac::Kn5::Vertex v{};
         v.pos[0] = x, v.pos[1] = y, v.pos[2] = z, v.normal[2] = -1;
         return v;
     };
-    ac::Kn5::Node grid;
-    grid.kind = ac::Kn5::Node::Mesh, grid.parent = 0;
-    for (int j = 0; j <= 40; ++j)
-        for (int i = 0; i <= 40; ++i) grid.vertices.push_back(vertex(-0.5f + i / 40.0f, -0.5f + j / 40.0f, 1));
-    for (int j = 0; j < 40; ++j)
-        for (int i = 0; i < 40; ++i) {
-            const u16 a = u16(j * 41 + i), b = u16(a + 1), c = u16(a + 41), d = u16(a + 42);
-            grid.indices.insert(grid.indices.end(), {a, c, b, b, c, d});
-        }
-    ac::Kn5::Node speck;
-    speck.kind = ac::Kn5::Node::Mesh, speck.parent = 0;
+    const auto mesh = [] {
+        ac::Kn5::Node n;
+        n.kind = ac::Kn5::Node::Mesh, n.parent = 0;
+        return n;
+    };
+    // A flat 40 x 40 grid a metre across (its normals turned across it by `wave`: a sine of that much once along x), as
+    // a model's only mesh.
+    const auto grid_of = [&](float wave) {
+        ac::Kn5 m;
+        m.nodes = {ac::Kn5::Node{}, mesh()};
+        ac::Kn5::Node& g = m.nodes[1];
+        for (int j = 0; j <= 40; ++j)
+            for (int i = 0; i <= 40; ++i) {
+                ac::Kn5::Vertex v = vertex(-0.5f + i / 40.0f, -0.5f + j / 40.0f, 1);
+                const float a = wave * std::sin(6.2831853f * v.pos[0]), l = std::sqrt(a * a + 1);
+                v.normal[0] = a / l, v.normal[2] = -1 / l;
+                g.vertices.push_back(v);
+            }
+        for (int j = 0; j < 40; ++j)
+            for (int i = 0; i < 40; ++i) {
+                const u16 a = u16(j * 41 + i), b = u16(a + 1), c = u16(a + 41), d = u16(a + 42);
+                g.indices.insert(g.indices.end(), {a, c, b, b, c, d});
+            }
+        return m;
+    };
+    // The grid, and a speck 2 mm across apart from it, seen from 10 m at a milliradian (1 cm).
+    ac::Kn5 m = grid_of(0);
+    ac::Kn5::Node speck = mesh();
     speck.vertices = {vertex(2, 0, 1), vertex(2.002f, 0, 1), vertex(2, 0.002f, 1)};
     speck.indices = {0, 1, 2};
-    m.nodes.push_back(grid), m.nodes.push_back(speck);
+    m.nodes.push_back(speck);
     const ac::DistanceSimplified done = ac::simplify_for_distance(m, 10, 0.001f);
     CHECK(done.before == 3200 + 1);
-    // The grid's edges move too: its inside and edges both go, down to a handful.
-    CHECK(m.nodes[1].indices.size() / 3 <= 8 && m.nodes[1].indices.size() / 3 >= 2);
+    // Its inside goes; its open edges stay where they are (its corners kept).
+    CHECK(m.nodes[1].indices.size() / 3 <= 320 && m.nodes[1].indices.size() / 3 >= 2);
+    int corners = 0;
+    for (const ac::Kn5::Vertex& v : m.nodes[1].vertices) corners += std::fabs(v.pos[0]) == 0.5f && std::fabs(v.pos[1]) == 0.5f;
+    CHECK(corners == 4);
     CHECK(m.nodes[2].indices.empty() && m.nodes[2].vertices.empty());
     CHECK(done.after == m.nodes[1].indices.size() / 3);
     // Seen from 10 cm the same change is a tenth of a millimetre: the speck stays.
@@ -485,6 +502,54 @@ TEST(ac_car_simplified_for_a_distance) {
     near.nodes = {ac::Kn5::Node{}, speck};
     near.nodes[1].parent = 0;
     CHECK(ac::simplify_for_distance(near, 0.1f, 0.001f).after == 1);
+
+    // The grid's normals turned across it by up to 27 degrees, from the same 10 m: the triangles kept give every one of
+    // its vertices' places nearly its own normal (within 6 degrees; weighed as the place alone, 15).
+    ac::Kn5 wavy = grid_of(0.5f);
+    const ac::Kn5::Node before = wavy.nodes[1];
+    ac::simplify_for_distance(wavy, 10, 0.001f);
+    const ac::Kn5::Node& w = wavy.nodes[1];
+    CHECK(w.indices.size() / 3 < 3200 / 8);
+    float worst = 0;
+    for (const ac::Kn5::Vertex& o : before.vertices)
+        for (size_t t = 0; t + 2 < w.indices.size(); t += 3) {
+            const ac::Kn5::Vertex &a = w.vertices[w.indices[t]], &b = w.vertices[w.indices[t + 1]], &c = w.vertices[w.indices[t + 2]];
+            const float d = (b.pos[1] - c.pos[1]) * (a.pos[0] - c.pos[0]) + (c.pos[0] - b.pos[0]) * (a.pos[1] - c.pos[1]);
+            if (std::fabs(d) < 1e-12f) continue;
+            const float u = ((b.pos[1] - c.pos[1]) * (o.pos[0] - c.pos[0]) + (c.pos[0] - b.pos[0]) * (o.pos[1] - c.pos[1])) / d;
+            const float v = ((c.pos[1] - a.pos[1]) * (o.pos[0] - c.pos[0]) + (a.pos[0] - c.pos[0]) * (o.pos[1] - c.pos[1])) / d;
+            if (u < -1e-4f || v < -1e-4f || 1 - u - v < -1e-4f) continue; // (not the triangle over it)
+            float n[3], l = 0, cos = 0;
+            for (int k = 0; k < 3; ++k) n[k] = u * a.normal[k] + v * b.normal[k] + (1 - u - v) * c.normal[k], l += n[k] * n[k];
+            for (int k = 0; k < 3; ++k) cos += n[k] / std::sqrt(l) * o.normal[k];
+            worst = std::max(worst, std::acos(std::min(cos, 1.0f)) * 57.29578f);
+            break;
+        }
+    CHECK(worst < 6);
+
+    // A round open edge: a disc half a metre across, 64 points about it, from 10 m at a milliradian. The 1 cm allowed
+    // would let every fourth of them stand for the rest (a chord 1 cm in from the curve): they all stay.
+    ac::Kn5 disc;
+    disc.nodes = {ac::Kn5::Node{}, mesh()};
+    ac::Kn5::Node& r = disc.nodes[1];
+    r.vertices.push_back(vertex(0, 0, 1));
+    for (int ring = 1; ring <= 4; ++ring)
+        for (int k = 0; k < 64; ++k) {
+            const float a = float(k) * 6.2831853f / 64, radius = 0.5f * float(ring) / 4;
+            r.vertices.push_back(vertex(radius * std::cos(a), radius * std::sin(a), 1));
+        }
+    for (int k = 0; k < 64; ++k) {
+        const u16 a = u16(1 + k), b = u16(1 + (k + 1) % 64);
+        r.indices.insert(r.indices.end(), {0, b, a});
+        for (int ring = 1; ring < 4; ++ring) {
+            const u16 o = u16((ring - 1) * 64), q = u16(ring * 64);
+            r.indices.insert(r.indices.end(), {u16(a + o), u16(b + o), u16(b + q), u16(a + o), u16(b + q), u16(a + q)});
+        }
+    }
+    ac::simplify_for_distance(disc, 10, 0.001f);
+    int outline = 0;
+    for (const ac::Kn5::Vertex& v : r.vertices) outline += std::fabs(std::hypot(v.pos[0], v.pos[1]) - 0.5f) < 1e-4f;
+    CHECK(outline == 64 && r.indices.size() / 3 < 64 * 7 / 2);
 }
 
 TEST(ac_skinned_mesh_drawn_as_its_bones_stand) {

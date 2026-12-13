@@ -52,24 +52,72 @@ void put_back(Kn5& model, Prepared& p) {
     n.indices.assign(p.result.begin(), p.result.end()); // (fewer vertices than the mesh had: each fits 16 bits)
 }
 
-// The mesh's triangles allowed to move by `angle` as seen from the eye: `p.result`. `lock`: its open edges stay; else
-// they move, and so do its seams (where its normals or picture coordinates part), as far as those weigh.
-size_t simplify(Prepared& p, float angle, bool lock = true) {
+// The mesh's triangles allowed to move by `angle` as seen from the eye: `p.result`; its open edges stay.
+size_t simplify(Prepared& p, float angle) {
     const float error = angle * p.distance / p.scale; // (in the mesh's own units)
     // A normal turned by 0.5 (about 30 degrees) or the picture moved by 0.02 of its size weigh as the place moved by the
     // change allowed at 1 mrad. (Weighed more, they keep three to four times as many triangles at the same angle on the
     // cabin checked: docs/formats/assetto_corsa.md.)
-    float wn = 0.002f * p.distance / p.scale, wu = 0.05f * p.distance / p.scale;
-    // A distance's levels: the weights in parts of the mesh's size, as the simplifier weighs positions, and its normals
-    // four times as much (a normal turned by about 7 degrees as the place moved by the change allowed). The cabins'
-    // were tuned by eye as they are.
-    if (!lock)
-        if (const float size = meshopt_simplifyScale(&p.vertices[0].pos[0], p.vertices.size(), sizeof(Kn5::Vertex)); size > 0) wn *= 4 / size, wu /= size;
+    const float wn = 0.002f * p.distance / p.scale, wu = 0.05f * p.distance / p.scale;
     const float weights[kAttributes] = {wn, wn, wn, wu, wu};
     p.result.resize(p.indices.size());
     const size_t n = meshopt_simplifyWithAttributes(p.result.data(), p.indices.data(), p.indices.size(), &p.vertices[0].pos[0], p.vertices.size(),
                                                     sizeof(Kn5::Vertex), p.attributes.data(), kAttributes * sizeof(float), weights, kAttributes,
-                                                    nullptr, 0, error, meshopt_SimplifyErrorAbsolute | (lock ? meshopt_SimplifyLockBorder : meshopt_SimplifyPermissive) | meshopt_SimplifyPrune,
+                                                    nullptr, 0, error, meshopt_SimplifyErrorAbsolute | meshopt_SimplifyLockBorder | meshopt_SimplifyPrune,
+                                                    nullptr);
+    p.result.resize(n);
+    return n / 3;
+}
+
+// Per vertex: on one of the mesh's open edges (an edge of a single triangle, its vertices joined by place, so a seam is
+// not one).
+std::vector<bool> on_open_edges(const Prepared& p) {
+    std::vector<unsigned> place(p.vertices.size());
+    meshopt_generatePositionRemap(place.data(), &p.vertices[0].pos[0], p.vertices.size(), sizeof(Kn5::Vertex));
+    std::vector<unsigned long long> edges;
+    edges.reserve(p.indices.size());
+    for (size_t t = 0; t + 2 < p.indices.size(); t += 3)
+        for (size_t e = 0; e < 3; ++e) {
+            const unsigned a = place[p.indices[t + e]], b = place[p.indices[t + (e + 1) % 3]];
+            edges.push_back((unsigned long long)std::min(a, b) << 32 | std::max(a, b));
+        }
+    std::sort(edges.begin(), edges.end());
+    std::vector<bool> open_place(p.vertices.size(), false), out(p.vertices.size(), false);
+    for (size_t i = 0, j; i < edges.size(); i = j) {
+        for (j = i + 1; j < edges.size() && edges[j] == edges[i]; ++j) {
+        }
+        if (j - i == 1) open_place[edges[i] >> 32] = open_place[edges[i] & 0xffffffffu] = true;
+    }
+    for (size_t v = 0; v < p.vertices.size(); ++v) out[v] = open_place[place[v]];
+    return out;
+}
+
+// The mesh's triangles for a distance's level (simplify_for_distance): `p.result`.
+size_t simplify_for_level(Prepared& p, float angle) {
+    const float error = angle * p.distance / p.scale; // (in the mesh's own units)
+    // The simplifier weighs a normal or a picture coordinate that changes by d across a triangle as the place moved by d
+    // times the triangle's size (times its weight), the same in any frame. A normal weighed by a half and turned by a
+    // fifteenth of a radian (about 4 degrees) across a triangle thirty times the change allowed (thirty pixels, at the
+    // distance it is made for) weighs as all of that change: its shading stays as it was, and its reflections. The picture
+    // likewise, by a thirtieth of its size.
+    constexpr float wn = 0.5f, wu = 1.0f;
+    const float weights[kAttributes] = {wn, wn, wn, wu, wu};
+    // Its open edges held where they are as far as the change allows (where they meet another mesh's, a gap that
+    // shows the sky between a door and its wing otherwise).
+    const std::vector<bool> open = on_open_edges(p);
+    std::vector<unsigned char> keep(p.vertices.size(), 0);
+    for (size_t v = 0; v < keep.size(); ++v)
+        if (open[v]) keep[v] = meshopt_SimplifyVertex_Priority;
+    // Its seams (where its normals or picture coordinates part) move as far as those weigh. Its triangles kept of even
+    // sizes (a vertex weighs as moved by a tenth of how far it goes: none grows much past ten times the change allowed):
+    // the light the car's own shape lets in (render/sky_visibility.h, at each vertex) spread over a long thin triangle
+    // shows as a streak across a panel.
+    p.result.resize(p.indices.size());
+    const size_t n = meshopt_simplifyWithAttributes(p.result.data(), p.indices.data(), p.indices.size(), &p.vertices[0].pos[0], p.vertices.size(),
+                                                    sizeof(Kn5::Vertex), p.attributes.data(), kAttributes * sizeof(float), weights, kAttributes,
+                                                    keep.data(), 0, error,
+                                                    meshopt_SimplifyErrorAbsolute | meshopt_SimplifyPermissive | meshopt_SimplifyPrune |
+                                                        meshopt_SimplifyRegularizeLight,
                                                     nullptr);
     p.result.resize(n);
     return n / 3;
@@ -163,7 +211,7 @@ DistanceSimplified simplify_for_distance(Kn5& model, float distance, float angle
         p.node = i;
         take_triangles(p, n, std::vector<unsigned>(n.indices.begin(), n.indices.end()), model.world(n.parent));
         p.distance = std::max(distance, 0.05f);
-        out.after += simplify(p, angle, false);
+        out.after += simplify_for_level(p, angle);
         put_back(model, p);
     }
     return out;

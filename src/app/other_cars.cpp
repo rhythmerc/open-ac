@@ -100,16 +100,16 @@ void join_by_material(const ac::Kn5& file, gt3r::scene::Model& model, std::vecto
 
 // `main` (read from `file`) simplified to be seen from `distance` metres at `angle` (ac::simplify_for_distance), kept in
 // the car's folder beside it as Content Manager keeps the levels it makes: `<model>_openac_lod_<distance>m.kn5` (its
-// "_lod" keeping it from being taken for the car's model), and beside that a `.key` naming the model's size and time and
-// the angle it was made for. Read from there when the key matches, else made again.
+// "_lod" keeping it from being taken for the car's model), and beside that a `.key` naming the model's size and time, the
+// angle and distance it was made for and the simplifier's version. Read from there when the key matches, else made again.
 ac::Kn5 made_level(const std::string& car, const std::string& file, const ac::Kn5& main, float distance, float angle, int& kept) {
     const std::string name = base_name(file);
     std::string stem = name.substr(0, name.size() > 4 ? name.size() - 4 : name.size());
     char key[160] = "";
     for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(car))
         if (e.name == name)
-            std::snprintf(key, sizeof key, "%s %llu %lld %.6f %.2f", name.c_str(), (unsigned long long)e.size, (long long)e.mtime, double(angle),
-                          double(distance));
+            std::snprintf(key, sizeof key, "%s %llu %lld %.6f %.2f v%d", name.c_str(), (unsigned long long)e.size, (long long)e.mtime, double(angle),
+                          double(distance), ac::kDistanceSimplifyVersion);
     char level[32];
     std::snprintf(level, sizeof level, "_openac_lod_%.0fm", double(distance));
     const std::string path = car + "/" + stem + level + ".kn5", key_path = path + ".key";
@@ -210,13 +210,16 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
         const auto main_bytes = gt3r::read_host_file(levels.front().file);
         if (!main_bytes) throw std::runtime_error(levels.front().file + " cannot be read");
         const ac::Kn5 main = ac::Kn5::parse(*main_bytes);
-        // A single model: two lower levels made from it (`made_for`: the distance each was simplified for; 0, as it is).
+        // A single model: three lower levels made from it, drawn from where Kunos' usually are (15, 45 and 200 m) and each
+        // made for where it starts (`made_for`: the distance each was simplified for; 0, as it is). The Quest's (nearest
+        // level 1, detail a half): the first from 0 to 22.5 m, made for 7.5, as Kunos' second level is drawn there.
         std::vector<float> made_for(levels.size(), 0.0f);
         if (levels.size() == 1 && options.made_levels > 0) {
-            const float far = levels.front().out > 110 ? levels.front().out : 1e9f; // (its lods.ini's lower files missing)
-            levels.front().out = 22;
-            levels.push_back({levels.front().file, 22, 110}), levels.push_back({levels.front().file, 110, far});
-            made_for = {0.0f, 22.0f, 110.0f};
+            const float far = levels.front().out > 200 ? levels.front().out : 1e9f; // (its lods.ini's lower files missing)
+            const std::string file = levels.front().file;
+            levels.front().out = 15;
+            levels.push_back({file, 15, 45}), levels.push_back({file, 45, 200}), levels.push_back({file, 200, far});
+            made_for = {0.0f, 15.0f, 45.0f, 200.0f};
         }
         // The levels from the nearest wanted, which is then shown from any nearer too.
         const int skipped = std::min(std::max(options.nearest_level, 0), int(levels.size()) - 1);

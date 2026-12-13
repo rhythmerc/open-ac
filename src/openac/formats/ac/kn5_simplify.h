@@ -41,8 +41,12 @@ struct DistanceSimplified {
 };
 // The model's meshes (not skinned ones) as they are seen from `distance` metres or farther: a car's lower level where it
 // has none of its own. Each is simplified so that nothing moves by more than `angle` (radians) as seen from there: that
-// angle times the distance. Its open edges and seams move too (a gap between meshes as small as that change), its
-// normals and picture coordinates weighing in; parts smaller than it go, and a mesh with nothing left is left empty.
+// angle times the distance, its normals and picture coordinates weighing in as much as a change of the shading over a
+// few tens of pixels (kn5_simplify.cpp). Its seams move too, as far as those allow; its open edges are held where they
+// are as far as the change allows; its triangles are kept of even sizes. Parts smaller than the change go, and a mesh
+// with nothing left is left empty.
 DistanceSimplified simplify_for_distance(Kn5& model, float distance, float angle);
+// Changes each time simplify_for_distance makes other meshes from the same model (levels kept from before are made again).
+constexpr int kDistanceSimplifyVersion = 2;
 
 } // namespace openac::ac

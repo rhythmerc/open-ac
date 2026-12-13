@@ -92,7 +92,7 @@
 //            [--other-cars <level>,<pixels>[,<detail>]]  their most detailed level drawn (0: the main model), largest
 //                                                        pictures (0,2048; the Quest's 1,1024) and the levels' distances
 //                                                        scaled (1; the Quest's 0.5)
-//            [--made-levels on|off|<mrad>]               a car without lower levels given two made from its model,
+//            [--made-levels on|off|<mrad>]               a car without lower levels given three made from its model,
 //                                                        nothing moved by more than that angle (on: 0.7)
 //            [--other-drivers 0|1|2]                     the drivers in them: none, their plainer level (_B; the Quest's),
 //                                                        the models (2)
