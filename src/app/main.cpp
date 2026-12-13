@@ -134,7 +134,8 @@
 //                                                        (drops landing: crowns, ripples on standing water), --spray on|off
 //                                                        (the haze behind the cars ahead), --windscreen on|off (drops on
 //                                                        the car's windscreen), --wipers auto|off|slow|fast, --wet-grip
-//                                                        on|off (the tyres' grip on a wet road), --rain-sound on|off
+//                                                        on|off (the tyres' grip on a wet road), --rain-sound on|off,
+//                                                        --wiper-sound on|off (the wipers' motor, thocks and blades)
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time, --gpu-parts (each part of a frame timed on the GPU); --shot writes
 //            both eyes, --shot-panel <png> the panel over them; --lights-per-tile n (the most lights a tile holds: 16; 0: none),
@@ -675,6 +676,7 @@ int main(int argc, char** argv) {
         else if (a == "--spray" && i + 1 < argc) scene.look.spray = std::string(argv[++i]) == "on";
         else if (a == "--wet-grip" && i + 1 < argc) scene.rain.grip = std::string(argv[++i]) == "on";
         else if (a == "--rain-sound" && i + 1 < argc) scene.rain.sound = std::string(argv[++i]) == "on";
+        else if (a == "--wiper-sound" && i + 1 < argc) scene.rain.wiper_sound = std::string(argv[++i]) == "on";
         else if (a == "--throttle" && i + 1 < argc) scene.throttle = std::atof(argv[++i]);
         else if (a == "--brake" && i + 1 < argc) scene.brake = std::atof(argv[++i]);
         else if (a == "--steer" && i + 1 < argc) scene.steer = std::atof(argv[++i]);

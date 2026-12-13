@@ -59,6 +59,16 @@ std::optional<WindscreenGlass> find_windscreen(const gt3r::scene::Model& car, co
 std::vector<std::vector<int>> wiper_cells(const WindscreenGlass& glass, const std::vector<const gt3r::scene::Model*>& parts,
                                           const std::vector<std::vector<gr::Mat4>>& frames);
 
+// How the wipers move through their cycle, for their sound (sound/wiper_sound.h), from the same parts and frames: at each
+// frame how far out they are (their points' mean distance from where the first frame, parked, has them: 0 there, 1 at
+// the far end) and how far they move to the next frame (the same mean, metres), and where in the cycle (0..1) they are
+// furthest out (where they turn back). Empty for no parts.
+struct WiperStroke {
+    std::vector<float> out, metres;
+    double turn = 0.5;
+};
+WiperStroke wiper_stroke(const std::vector<const gt3r::scene::Model*>& parts, const std::vector<std::vector<gr::Mat4>>& frames);
+
 // How many drops a slot is given a second by rain of `intensity` (light::RainState): about one in 2 s in heavy rain
 // (0.5), one in 12 s in a drizzle. Ours.
 float windscreen_drop_rate(float intensity);
