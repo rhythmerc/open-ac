@@ -22,7 +22,9 @@ Lines without(const Lines& lines, const Lines& valued, const Lines& flags) {
     auto in = [](const Lines& names, const std::string& l) { return std::find(names.begin(), names.end(), l) != names.end(); };
     Lines out;
     for (size_t i = 0; i < lines.size(); ++i) {
-        if (in(valued, lines[i])) ++i; // and its value
+        // And its value, if it has one: a valued name followed by another flag has none (--traffic alone: as many as its
+        // density wants), and the flag stays.
+        if (in(valued, lines[i])) i += i + 1 < lines.size() && !lines[i + 1].starts_with("--");
         else if (!in(flags, lines[i])) out.push_back(lines[i]);
     }
     return out;
