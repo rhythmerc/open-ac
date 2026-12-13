@@ -44,7 +44,7 @@ def flags(view):
 
 
 def render(name, out):
-    cmd = ["xvfb-run", "-a", "-s", "-screen 0 1400x900x24", os.path.join(ROOT, "build-xr/open-ac")] + flags(VIEWS[name]) + [
+    cmd = ["xvfb-run", "-a", "-s", "-screen 0 1400x900x24", os.path.join(ROOT, "build-xr/open-ac"), "--preset", "vanilla"] + flags(VIEWS[name]) + [
         "--size", "1280x720", "--cloud-seed", "1", "--no-hud", "--mute", "--shot", out, "--shot-frame", "30"]
     env = dict(os.environ, SDL_VIDEO_DRIVER="x11", SDL_AUDIODRIVER="dummy")
     env.pop("WAYLAND_DISPLAY", None)

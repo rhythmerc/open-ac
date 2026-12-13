@@ -80,7 +80,7 @@ struct DriveOptions {
     std::string weather = "3_clear";
     float hours = 10;      // the time of day, hours since midnight (light::day_light)
     float time_speed = 0;  // the clock's pace: the day's seconds a second (0: it stands still)
-    light::Look look;      // the enhancements over AC's picture (light::Look: Vanilla, all off, by default)
+    light::Look look = light::Look::enhanced(); // the enhancements over AC's picture (light::Look; Enhanced by default)
     // The clouds' layout (ac::cloud_places' seed): 0, a new one each time a drive is read, as AC lays them out anew
     // each time it starts; else the same one for the same number.
     unsigned cloud_seed = 0;

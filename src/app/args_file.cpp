@@ -73,10 +73,10 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
     char time[16];
     std::snprintf(time, sizeof time, "%d:%02d", minutes / 60, minutes % 60);
     add("--time", time);
-    // The look: its preset, or each switch.
-    if (const std::string name = d.look.name(); name == "enhanced") {
+    // The look: its preset (Vanilla too: Enhanced is the default), or each switch.
+    if (const std::string name = d.look.name(); name != "custom") {
         add("--preset", name);
-    } else if (name == "custom") {
+    } else {
         add("--lighting", d.look.linear ? "linear" : "display");
         add("--csp-configs", d.look.csp_configs ? "on" : "off");
         add("--headlamps", d.look.headlamps ? "on" : "off");
@@ -185,10 +185,10 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
 
 std::vector<std::string> saved_args() {
     if (gt3r::host_path_exists(args_file())) return read_lines(args_file());
-    // A new install's settings (docs/PAUSE.md): the options themselves start plainer, for checks. TAA as the settings
-    // have it: 2xMSAA under it, and Sharpen.
-    return {"--xr", "--max-picture", "2048", "--taa", "--msaa", "2", "--sharpening", "1", "--render-scale", "1",
-            "--dynamic-resolution", "--space-warp"};
+    // A new install's settings (docs/PAUSE.md, launcher::PlayerSettings): the options themselves start plainer, for
+    // checks. TAA alone (taking in the car too, as nothing else smooths it), Sharpen, reflections of the sky.
+    return {"--xr", "--max-picture", "2048", "--taa", "--taa-car", "--msaa", "1", "--sharpening", "1", "--render-scale", "1",
+            "--reflection-size", "0", "--dynamic-resolution", "--space-warp"};
 }
 
 bool save_args(const std::vector<std::string>& lines) {

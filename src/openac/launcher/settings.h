@@ -8,32 +8,49 @@ namespace openac::launcher {
 
 struct PlayerSettings {
     enum class Mirrors { Off, Basic, Perspective }; // Perspective: each mirror its own reflection; in the headset, for each eye
-    enum class Antialiasing { Off, Msaa2, Msaa4, Msaa8, Taa }; // Taa: with 2xMSAA under it
+    enum class Msaa { Off, X2, X4, X8 };              // samples a pixel (X8 the PC's alone)
+    enum class Reflections { Sky, Low, Medium, High }; // the reflection map: none (the sky alone), 128, 256, 512 texels a side
 
     // View.
     bool in_car = false; // the camera: in the car, or behind it (PC)
     bool hud = true;
     Mirrors mirrors = Mirrors::Basic;
-    // Picture.
-    Antialiasing antialiasing = Antialiasing::Msaa4;
-    bool sharpen = true;            // the headset's (the rest too)
+    // Picture. A new player's: TAA alone (it smooths the car too: what MSAA would), reflections of the sky.
+    Msaa msaa = Msaa::Off;
+    bool taa = true;
+    bool sharpen = true;            // the headset's (the rest too), with TAA
+    Reflections reflections = Reflections::Sky;
     bool dynamic_resolution = true;
     bool space_warp = true;
     // The wheel in the hands: its turn, lock to lock, and how strongly the hands feel each thing, percent.
     int wheel_degrees = 360;
     int steering_force = 35, wheel_lock = 100, tires = 50, road = 50, hits = 50;
 
+    // TAA takes in the car too (its cabin and outline) when nothing else smooths its edges: without MSAA.
+    bool taa_car() const { return taa && msaa == Msaa::Off; }
+    static int samples(Msaa m) { return m == Msaa::X8 ? 8 : m == Msaa::X4 ? 4 : m == Msaa::X2 ? 2 : 1; }
+    static Msaa msaa_of(int samples) { return samples >= 8 ? Msaa::X8 : samples >= 4 ? Msaa::X4 : samples >= 2 ? Msaa::X2 : Msaa::Off; }
+    static int texels(Reflections r) { return r == Reflections::High ? 512 : r == Reflections::Medium ? 256 : r == Reflections::Low ? 128 : 0; }
+    static Reflections reflections_of(int texels) {
+        return texels <= 0 ? Reflections::Sky : texels <= 128 ? Reflections::Low : texels <= 256 ? Reflections::Medium : Reflections::High;
+    }
+
     bool operator==(const PlayerSettings&) const = default;
 };
 
-// "off", "basic", "perspective"; "off", "2x", "4x", "8x", "taa": as the file and the screen's document name them.
+// "off", "basic", "perspective"; "off", "2x", "4x", "8x"; "sky", "low", "medium", "high": as the file and the screen's
+// document name them.
 const char* name_of(PlayerSettings::Mirrors m);
-const char* name_of(PlayerSettings::Antialiasing a);
+const char* name_of(PlayerSettings::Msaa m);
+const char* name_of(PlayerSettings::Reflections r);
 // False, `to` left as it is, when `name` is none of them.
 bool from_name(const std::string& name, PlayerSettings::Mirrors& to);
-bool from_name(const std::string& name, PlayerSettings::Antialiasing& to);
+bool from_name(const std::string& name, PlayerSettings::Msaa& to);
+bool from_name(const std::string& name, PlayerSettings::Reflections& to);
 
-// A PC's: the camera, the HUD, the mirrors and the antialiasing. What the file does not say is as in `fallback`.
+// A PC's: the camera, the HUD, the mirrors, the antialiasing and the reflections. What the file does not say is as in
+// `fallback`. A file from before MSAA and TAA were apart ("antialiasing": "off", "2x", "4x", "8x", "taa") is read as it
+// meant: "taa" was TAA over 2xMSAA.
 PlayerSettings read_settings(const std::string& file, const PlayerSettings& fallback = {});
 bool write_settings(const std::string& file, const PlayerSettings& s);
 

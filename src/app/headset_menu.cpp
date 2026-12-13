@@ -381,7 +381,7 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     ImGui::SetItemTooltip("Samples a pixel: smoother edges. Changing it takes a moment. Without it, TAA takes in the car "
                           "too, whose edges nothing else smooths");
     ImGui::BeginDisabled(!live.taa_available);
-    ImGui::Checkbox("TAA (test)", &live.taa);
+    ImGui::Checkbox("TAA", &live.taa);
     ImGui::SetItemTooltip("Temporal antialiasing: each frame blended into the last ones, for steadier fine detail");
     ImGui::BeginDisabled(!live.taa);
     ImGui::Indent();

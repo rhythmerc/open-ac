@@ -7,7 +7,8 @@ added as **enhancements over a vanilla floor**:
 - With every enhancement off, the picture is today's. `tools/baseline.py check` renders fixed views again and fails
   when a pixel moves (docs/PLAN.md "The vanilla baseline"); it is run before each commit of this work.
 - Each enhancement is one switch: a flag, a toggle in the headset's debug panel, a line in `args.txt`. Presets:
-  **Vanilla** (the default, on the PC and the headset), **Enhanced** and **Custom**.
+  **Vanilla**, **Enhanced** (the default, on the PC and the headset, since 2026-12-12: CSP's configs with it) and
+  **Custom**.
 - Three kinds:
   - **Extensions past AC's range** (night hours, rain, headlamp beams): AC has nothing there to keep, so they need no
     switch of their own. Within AC's range they leave the picture as it was.
@@ -69,8 +70,9 @@ shadows are drawn again as the sun moves.
 
 ## The switches (`src/openac/light/look.h`)
 
-`light::Look` holds the enhancements' switches. `--preset vanilla | enhanced` sets them all (Vanilla, all off, is the
-default); a switch's own flag after it changes that one alone (Custom). The launcher's `args.txt` keeps them as these
+`light::Look` holds the enhancements' switches. `--preset vanilla | enhanced` sets them all (Enhanced, all on, is a drive's
+default; Vanilla, all off, is `Look{}`, and `tools/baseline.py` asks for it); a switch's own flag after it changes that
+one alone (Custom). The launcher's `args.txt` keeps them as these
 flags. In the headset, the debug panel's Light tab has the preset and each switch, live.
 
 | Switch | Flag | |

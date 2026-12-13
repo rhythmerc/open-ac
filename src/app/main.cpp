@@ -559,7 +559,11 @@ int main(int argc, char** argv) {
     if (std::none_of(argv + 1, argv + argc, [](const char* a) { return !std::strcmp(a, "--shot") || !std::strcmp(a, "--report"); }) &&
         !openac::user_data_folder().empty()) {
         scene.settings = openac::user_data_folder() + "/settings.json";
-        openac::app::use_settings(scene, openac::launcher::read_settings(scene.settings, openac::app::player_settings(scene)));
+        // A new player (no file yet): launcher::PlayerSettings's own (TAA alone, reflections of the sky); else what the
+        // file does not say stays as it is.
+        const bool known = gt3r::host_path_exists(scene.settings);
+        openac::app::use_settings(scene, openac::launcher::read_settings(scene.settings, known ? openac::app::player_settings(scene)
+                                                                                               : openac::launcher::PlayerSettings{}));
     }
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];

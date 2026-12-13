@@ -165,8 +165,7 @@ launcher::PlayerSettings player_settings(const SceneOptions& o) {
     S s;
     s.in_car = o.cockpit, s.hud = o.hud;
     s.mirrors = !o.mirrors ? S::Mirrors::Off : o.mirror_perspective ? S::Mirrors::Perspective : S::Mirrors::Basic;
-    s.antialiasing = o.taa ? S::Antialiasing::Taa : o.msaa >= 8 ? S::Antialiasing::Msaa8 : o.msaa >= 4 ? S::Antialiasing::Msaa4
-                     : o.msaa >= 2 ? S::Antialiasing::Msaa2 : S::Antialiasing::Off;
+    s.msaa = S::msaa_of(o.msaa), s.taa = o.taa, s.reflections = S::reflections_of(o.reflection_size);
     return s;
 }
 
@@ -175,15 +174,12 @@ void use_settings(SceneOptions& o, const launcher::PlayerSettings& s) {
     const S now = player_settings(o);
     o.cockpit = s.in_car, o.hud = s.hud;
     if (s.mirrors != now.mirrors) o.mirrors = s.mirrors != S::Mirrors::Off, o.mirror_perspective = s.mirrors == S::Mirrors::Perspective;
-    if (s.antialiasing == now.antialiasing) return; // (the arguments' own mixture of them, kept)
-    o.taa = s.antialiasing == S::Antialiasing::Taa, o.taa_car = false;
-    switch (s.antialiasing) {
-    case S::Antialiasing::Off: o.msaa = 1; break;
-    case S::Antialiasing::Msaa2:
-    case S::Antialiasing::Taa: o.msaa = 2; break;
-    case S::Antialiasing::Msaa4: o.msaa = 4; break;
-    case S::Antialiasing::Msaa8: o.msaa = 8; break;
-    }
+    // Each as asked where it is not as it was (the arguments' own mixture kept): TAA takes in the car too when no MSAA
+    // smooths its edges (PlayerSettings::taa_car).
+    if (s.taa != now.taa) o.taa = s.taa;
+    if (s.msaa != now.msaa) o.msaa = S::samples(s.msaa);
+    if (s.taa != now.taa || s.msaa != now.msaa) o.taa_car = s.taa_car();
+    if (s.reflections != now.reflections) o.reflection_size = S::texels(s.reflections);
 }
 
 int run_scene(const SceneOptions& options) {
@@ -474,7 +470,7 @@ int run_scene(const SceneOptions& options) {
         Camera last_camera = camera;
         // The pause screen (docs/PAUSE.md), made when it first shows. What it asks for is done between frames.
         std::unique_ptr<ui::PauseView> pause;
-        bool paused = false, quit = false, resample = false;
+        bool paused = false, quit = false, resample = false, reflect_again = false;
         bool ended = false;    // a race's results over black, the drive stopped (with no launcher to go to)
         int results_for = -1;  // the drive's resets() when they were shown (once a race)
         const auto keep_settings = [&] {
@@ -494,7 +490,8 @@ int run_scene(const SceneOptions& options) {
                     const launcher::PlayerSettings from = player_settings(opt);
                     use_settings(opt, to);
                     if (to.in_car != from.in_car || camera == Free) camera = to.in_car ? InCar : Chase;
-                    if (to.antialiasing != from.antialiasing) resample = true;
+                    if (to.msaa != from.msaa || to.taa != from.taa) resample = true;
+                    if (to.reflections != from.reflections) reflect_again = true;
                     keep_settings();
                 };
                 pause = ui::PauseView::create(r, {false, false, drive->session().car, drive->session().track, drive->session().kind == "race"}, std::move(a));
@@ -640,6 +637,7 @@ int run_scene(const SceneOptions& options) {
                 }
                 have_last_views = false;
             }
+            if (reflect_again) reflect_again = false, fr.set_reflection({opt.reflection_size, opt.reflection_faces});
             const render::FrameSize size = render::frame_size(out_w, out_h, opt.render_scale, taa != nullptr, 16384, 16384);
             const int w = size.w, h = size.h;
             if (size != made) {

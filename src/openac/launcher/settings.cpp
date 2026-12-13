@@ -10,10 +10,12 @@ namespace openac::launcher {
 namespace {
 
 using Mirrors = PlayerSettings::Mirrors;
-using Antialiasing = PlayerSettings::Antialiasing;
+using Msaa = PlayerSettings::Msaa;
+using Reflections = PlayerSettings::Reflections;
 
 constexpr Mirrors kMirrors[] = {Mirrors::Off, Mirrors::Basic, Mirrors::Perspective};
-constexpr Antialiasing kAntialiasing[] = {Antialiasing::Off, Antialiasing::Msaa2, Antialiasing::Msaa4, Antialiasing::Msaa8, Antialiasing::Taa};
+constexpr Msaa kMsaa[] = {Msaa::Off, Msaa::X2, Msaa::X4, Msaa::X8};
+constexpr Reflections kReflections[] = {Reflections::Sky, Reflections::Low, Reflections::Medium, Reflections::High};
 
 template <class T, size_t N> bool find_name(const std::string& name, const T (&all)[N], T& to) {
     for (const T v : all)
@@ -24,20 +26,14 @@ template <class T, size_t N> bool find_name(const std::string& name, const T (&a
 } // namespace
 
 const char* name_of(Mirrors m) { return m == Mirrors::Off ? "off" : m == Mirrors::Basic ? "basic" : "perspective"; }
-
-const char* name_of(Antialiasing a) {
-    switch (a) {
-    case Antialiasing::Off: return "off";
-    case Antialiasing::Msaa2: return "2x";
-    case Antialiasing::Msaa4: return "4x";
-    case Antialiasing::Msaa8: return "8x";
-    case Antialiasing::Taa: return "taa";
-    }
-    return "";
+const char* name_of(Msaa m) { return m == Msaa::X8 ? "8x" : m == Msaa::X4 ? "4x" : m == Msaa::X2 ? "2x" : "off"; }
+const char* name_of(Reflections r) {
+    return r == Reflections::High ? "high" : r == Reflections::Medium ? "medium" : r == Reflections::Low ? "low" : "sky";
 }
 
 bool from_name(const std::string& name, Mirrors& to) { return find_name(name, kMirrors, to); }
-bool from_name(const std::string& name, Antialiasing& to) { return find_name(name, kAntialiasing, to); }
+bool from_name(const std::string& name, Msaa& to) { return find_name(name, kMsaa, to); }
+bool from_name(const std::string& name, Reflections& to) { return find_name(name, kReflections, to); }
 
 PlayerSettings read_settings(const std::string& file, const PlayerSettings& fallback) {
     PlayerSettings s = fallback;
@@ -48,14 +44,19 @@ PlayerSettings read_settings(const std::string& file, const PlayerSettings& fall
     const std::string& camera = (*v)["camera"].as_string();
     if (camera == "car" || camera == "behind") s.in_car = camera == "car";
     s.hud = (*v)["hud"].as_bool(s.hud);
-    from_name((*v)["mirrors"].as_string(), s.mirrors), from_name((*v)["antialiasing"].as_string(), s.antialiasing);
+    from_name((*v)["mirrors"].as_string(), s.mirrors);
+    if (const std::string& old = (*v)["antialiasing"].as_string(); old == "taa") s.taa = true, s.msaa = Msaa::X2;
+    else if (from_name(old, s.msaa)) s.taa = false;
+    from_name((*v)["msaa"].as_string(), s.msaa);
+    s.taa = (*v)["taa"].as_bool(s.taa);
+    from_name((*v)["reflections"].as_string(), s.reflections);
     return s;
 }
 
 bool write_settings(const std::string& file, const PlayerSettings& s) {
     json::Value v;
     v.set("camera", s.in_car ? "car" : "behind"), v.set("hud", s.hud), v.set("mirrors", name_of(s.mirrors));
-    v.set("antialiasing", name_of(s.antialiasing));
+    v.set("msaa", name_of(s.msaa)), v.set("taa", s.taa), v.set("reflections", name_of(s.reflections));
     const std::string text = v.write(2) + "\n";
     return replace_user_file(file, text);
 }

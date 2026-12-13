@@ -35,20 +35,27 @@ They apply at once, behind the screen.
 | | PC | Headset |
 |---|---|---|
 | View | Camera, HUD, Mirrors | HUD, Mirrors |
-| Picture | Anti-Aliasing: Off, 2x, 4x, 8xMSAA, TAA | Anti-Aliasing: Off, 2x, 4xMSAA, TAA; Sharpen (with TAA); Dynamic Resolution; Application Space Warp |
+| Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High | MSAA: Off, 2x, 4x; TAA; Sharpen (with TAA); Reflections; Dynamic Resolution; Application Space Warp |
 | Wheel | | Wheel turn; haptics: Steering force, Wheel lock, Tires, Road, Hits |
 
 - **Mirrors**: Basic is one picture for all of them; Perspective-Correct is each mirror's own reflection, and in the headset
   one for each eye.
-- **TAA** keeps 2xMSAA under it. Choosing it in the headset turns Sharpen on; another choice turns it off.
+- **MSAA and TAA** are apart: either, both or neither. TAA takes in the car too (its cabin and outline) only without
+  MSAA, which smooths those edges itself (`PlayerSettings::taa_car`; the debug panel's "Car too" can still say
+  otherwise). Turning TAA on in the headset turns Sharpen on; off, off. A settings file from before they were apart
+  (`"antialiasing"`) is read as it meant: TAA was TAA over 2xMSAA.
+- **Reflections**: the reflection map's side, Low 128, Medium 256, High 512 texels (Sky: none, the sky alone). The debug
+  panel's finer choices show as the nearest above.
 - **Haptics**: a strength stands for all of its group (Tires: locking, spinning, sliding), shown as the strongest. 0 is off.
 - A setting left alone keeps what the debug panel or the arguments made of it, however fine.
 - **Kept**: on a PC in `settings.json` in the player's folder (arguments win over it; `--shot` and `--report` runs don't
   read it). On the Quest in `args.txt`, with the debug panel's (android/README.md). A headset on a PC keeps none yet.
 
-- **A new install on the Quest** starts with TAA and Sharpen, Dynamic Resolution and Application Space Warp on, Basic
-  mirrors and Native upscaling (the debug panel's). `saved_args` in `src/app/args_file.cpp`; an `args.txt` already there
-  keeps its own. Mirrors were Perspective-Correct (and Stereo) until 2026-12-12: in a night drive at SRP with 40 cars of
+- **A new player** (2026-12-12): TAA alone (no MSAA), reflections of the sky (`launcher::PlayerSettings`'s own). On a PC
+  without a `settings.json` yet. A new install on the Quest starts so, with Sharpen, Dynamic Resolution and Application
+  Space Warp on, Basic mirrors and Native upscaling (the debug panel's). `saved_args` in `src/app/args_file.cpp`; an
+  `args.txt` already there keeps its own. Reflections of the sky gave the Quest 3's dynamic resolution about a fifth
+  more at a choke point in SRP's city (the user's measure). Mirrors were Perspective-Correct (and Stereo) until 2026-12-12: in a night drive at SRP with 40 cars of
   traffic, the eyes' dynamic size held 1.03 on average over 30 minutes with them and 1.22 over the 10 after the switch to
   Basic, the GPU at 640 MHz in both (the Quest 3's highest level for an app).
 

@@ -64,16 +64,25 @@
 		</div>
 
 		<div data-if="tab == 'picture'">
-			<div class="setting"><div class="what"><p>Anti-Aliasing</p></div><div class="choice">
-				<button class="word" data-class-on="antialiasing == 'off'" data-event-click="set('antialiasing', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
-				<button class="word" data-class-on="antialiasing == '2x'" data-event-click="set('antialiasing', '2x')"><p class="keep">2xMSAA</p><p class="show">2xMSAA</p></button>
-				<button class="word" data-class-on="antialiasing == '4x'" data-event-click="set('antialiasing', '4x')"><p class="keep">4xMSAA</p><p class="show">4xMSAA</p></button>
-				<button class="word" data-if="!headset" data-class-on="antialiasing == '8x'" data-event-click="set('antialiasing', '8x')"><p class="keep">8xMSAA</p><p class="show">8xMSAA</p></button>
-				<button class="word" data-class-on="antialiasing == 'taa'" data-event-click="set('antialiasing', 'taa')"><p class="keep">TAA</p><p class="show">TAA</p></button>
+			<div class="setting"><div class="what"><p>MSAA</p><p class="about">Smoother edges, sampled a pixel at a time</p></div><div class="choice">
+				<button class="word" data-class-on="msaa == 'off'" data-event-click="set('msaa', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="msaa == '2x'" data-event-click="set('msaa', '2x')"><p class="keep">2x</p><p class="show">2x</p></button>
+				<button class="word" data-class-on="msaa == '4x'" data-event-click="set('msaa', '4x')"><p class="keep">4x</p><p class="show">4x</p></button>
+				<button class="word" data-if="!headset" data-class-on="msaa == '8x'" data-event-click="set('msaa', '8x')"><p class="keep">8x</p><p class="show">8x</p></button>
 			</div></div>
-			<div class="setting" data-if="headset &amp;&amp; antialiasing == 'taa'"><div class="what"><p>Sharpen</p><p class="about">The headset sharpens the picture</p></div><div class="choice">
+			<div class="setting"><div class="what"><p>TAA</p><p class="about">Steadier fine detail, from the last frames</p></div><div class="choice">
+				<button class="word" data-class-on="!taa" data-event-click="set('taa', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="taa" data-event-click="set('taa', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+			</div></div>
+			<div class="setting" data-if="headset &amp;&amp; taa"><div class="what"><p>Sharpen</p><p class="about">The headset sharpens the picture</p></div><div class="choice">
 				<button class="word" data-class-on="!sharpen" data-event-click="set('sharpen', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
 				<button class="word" data-class-on="sharpen" data-event-click="set('sharpen', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+			</div></div>
+			<div class="setting"><div class="what"><p>Reflections</p><p class="about">What paint and glass show around the car</p></div><div class="choice">
+				<button class="word" data-class-on="reflections == 'sky'" data-event-click="set('reflections', 'sky')"><p class="keep">Sky</p><p class="show">Sky</p></button>
+				<button class="word" data-class-on="reflections == 'low'" data-event-click="set('reflections', 'low')"><p class="keep">Low</p><p class="show">Low</p></button>
+				<button class="word" data-class-on="reflections == 'medium'" data-event-click="set('reflections', 'medium')"><p class="keep">Medium</p><p class="show">Medium</p></button>
+				<button class="word" data-class-on="reflections == 'high'" data-event-click="set('reflections', 'high')"><p class="keep">High</p><p class="show">High</p></button>
 			</div></div>
 			<div class="setting" data-if="headset"><div class="what"><p>Dynamic Resolution</p><p class="about">Lower the resolution to hold the frame rate (Recommended)</p></div><div class="choice">
 				<button class="word" data-class-on="!dynamic" data-event-click="set('dynamic', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>

@@ -1,6 +1,7 @@
 #pragma once
-// The enhancements over AC's own picture, each one switch (docs/LIGHTING.md): all off under the Vanilla preset (the
-// default), the picture then exactly AC's; on under Enhanced; any other mix is Custom.
+// The enhancements over AC's own picture, each one switch (docs/LIGHTING.md): all off under the Vanilla preset, the
+// picture then exactly AC's; on under Enhanced (a drive's default: DriveOptions::look); any other mix is Custom.
+// Look{} is Vanilla.
 
 #include <optional>
 #include <string_view>

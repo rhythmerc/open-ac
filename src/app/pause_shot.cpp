@@ -140,8 +140,8 @@ int pause_shot(const std::string& out, const std::string& screen, bool headset, 
         auto view = raced ? ui::PauseView::create(r, {headset, headset, "Mazda MX-5 NA", "Brands Hatch Indy", true}, {})
                           : ui::PauseView::create(r, {headset, headset, "Abarth 500 EsseEsse", "Magione"}, {});
         if (!view) return 1;
-        launcher::PlayerSettings settings;
-        if (headset) settings.antialiasing = launcher::PlayerSettings::Antialiasing::Taa;
+        launcher::PlayerSettings settings; // (a new player's)
+        if (!headset) settings.msaa = launcher::PlayerSettings::Msaa::X4, settings.reflections = launcher::PlayerSettings::Reflections::Medium; // (other choices on)
         view->open(screen == "untimed" ? nullptr : t.get(), settings);
         if (screen == "view" || screen == "picture" || screen == "wheel") view->show(ui::PauseView::Screen::Settings, screen);
         if (screen.starts_with("results")) view->show(ui::PauseView::Screen::Results);

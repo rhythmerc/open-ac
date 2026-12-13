@@ -42,7 +42,7 @@ struct SceneOptions {
     std::string weather = "3_clear"; // DriveOptions::weather
     float hours = 10;                // DriveOptions::hours
     float time_speed = 0;            // DriveOptions::time_speed
-    openac::light::Look look;        // DriveOptions::look
+    openac::light::Look look = openac::light::Look::enhanced(); // DriveOptions::look
     unsigned cloud_seed = 0;         // DriveOptions::cloud_seed
     int msaa = 4;
     int anisotropy = 4; // anisotropic texture filtering: 1 (off), 2, 4, 8 or 16

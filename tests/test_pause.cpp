@@ -40,7 +40,7 @@ struct Paused {
         a.restart = [this] { asked += 'n'; };
         a.exit = [this] { asked += 'x'; };
         a.change = [this](const PlayerSettings& s) { settings = s, ++changes; };
-        settings.antialiasing = PlayerSettings::Antialiasing::Msaa2, settings.sharpen = false, settings.dynamic_resolution = false;
+        settings.msaa = PlayerSettings::Msaa::X2, settings.taa = false, settings.sharpen = false, settings.dynamic_resolution = false;
         view = ui::PauseView::create(r, {headset, debug, "A car", "A track", race}, std::move(a));
         CHECK(view != nullptr);
         if (view) view->open(timed ? &timer : nullptr, settings), settle();
@@ -117,14 +117,19 @@ TEST(pause_pointed_at) {
     p.point(247, 414);
     CHECK(p.view->screen() == Screen::Settings);
     p.view->show(Screen::Settings, "picture"), p.settle();
-    p.point(1180, 198); // TAA: sharpened unless said otherwise
-    CHECK(p.changes == 1 && p.settings.antialiasing == PlayerSettings::Antialiasing::Taa && p.settings.sharpen);
-    p.point(1180, 198);
+    p.point(1185, 278); // TAA on: sharpened unless said otherwise
+    CHECK(p.changes == 1 && p.settings.taa && p.settings.sharpen && p.settings.msaa == PlayerSettings::Msaa::X2);
+    CHECK(!p.settings.taa_car()); // (MSAA smooths the car's edges)
+    p.point(1185, 278);
     CHECK(p.changes == 1); // chosen already
-    p.point(1080, 198); // 4xMSAA
-    CHECK(p.changes == 2 && p.settings.antialiasing == PlayerSettings::Antialiasing::Msaa4 && !p.settings.sharpen);
-    p.point(1185, 279);
-    CHECK(p.changes == 3 && p.settings.dynamic_resolution);
+    p.point(1184, 198); // 4xMSAA
+    CHECK(p.changes == 2 && p.settings.msaa == PlayerSettings::Msaa::X4 && p.settings.taa);
+    p.point(1065, 198); // MSAA off: TAA takes in the car
+    CHECK(p.changes == 3 && p.settings.msaa == PlayerSettings::Msaa::Off && p.settings.taa_car());
+    p.point(1090, 438); // Reflections: Medium (below Sharpen, there with TAA)
+    CHECK(p.changes == 4 && p.settings.reflections == PlayerSettings::Reflections::Medium);
+    p.point(1185, 518);
+    CHECK(p.changes == 5 && p.settings.dynamic_resolution);
     p.point(247, 635); // End session
     CHECK(p.view->screen() == Screen::Results && p.take().empty());
     p.point(1121, 243);
@@ -176,7 +181,8 @@ TEST(pause_in_a_race) {
 TEST(settings_kept) {
     const std::string file = (gt3r::test::temp_dir("settings") / "settings.json").string();
     PlayerSettings s;
-    s.in_car = true, s.hud = false, s.mirrors = PlayerSettings::Mirrors::Perspective, s.antialiasing = PlayerSettings::Antialiasing::Taa;
+    s.in_car = true, s.hud = false, s.mirrors = PlayerSettings::Mirrors::Perspective, s.msaa = PlayerSettings::Msaa::X4, s.taa = false;
+    s.reflections = PlayerSettings::Reflections::High;
     CHECK(launcher::read_settings(file, s) == s); // no file yet
     CHECK(launcher::write_settings(file, s));
     CHECK(launcher::read_settings(file) == s);
@@ -186,4 +192,15 @@ TEST(settings_kept) {
     CHECK(launcher::read_settings(file, s) == t);
     write_text(file, "not json");
     CHECK(launcher::read_settings(file, s) == s);
+    // A file from before MSAA and TAA were apart: "taa" was TAA over 2xMSAA, the rest MSAA alone.
+    write_text(file, "{\"antialiasing\": \"taa\"}");
+    t = launcher::read_settings(file, s);
+    CHECK(t.taa && t.msaa == PlayerSettings::Msaa::X2 && !t.taa_car() && t.reflections == s.reflections);
+    write_text(file, "{\"antialiasing\": \"8x\"}");
+    t = launcher::read_settings(file, PlayerSettings{});
+    CHECK(!t.taa && t.msaa == PlayerSettings::Msaa::X8);
+    // A new player's: TAA alone, which takes in the car too; reflections of the sky.
+    const PlayerSettings fresh;
+    CHECK(fresh.taa && fresh.msaa == PlayerSettings::Msaa::Off && fresh.taa_car() && fresh.reflections == PlayerSettings::Reflections::Sky);
+    CHECK(PlayerSettings::texels(PlayerSettings::reflections_of(64)) == 128 && PlayerSettings::reflections_of(0) == PlayerSettings::Reflections::Sky);
 }

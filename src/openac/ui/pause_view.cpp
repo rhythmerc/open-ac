@@ -87,7 +87,7 @@ struct PauseView::State {
     std::vector<Part> parts;
     std::vector<Rml::String> sector_names;
     std::vector<LapRow> laps;
-    Rml::String v_mirrors, v_antialiasing;
+    Rml::String v_mirrors, v_msaa, v_reflections;
     // A race's results.
     openac::race::Result race_result;
     Rml::String r_where, r_place, r_of, r_gap_name, r_gap, r_started, r_moved, r_best, r_note;
@@ -97,6 +97,9 @@ struct PauseView::State {
     bool bind();
     void event(const std::string& name, const Rml::VariantList& args);
     void set(const std::string& key, const std::string& value);
+    void show_names() { // (the document's names of the settings' choices)
+        v_mirrors = name_of(settings.mirrors), v_msaa = name_of(settings.msaa), v_reflections = name_of(settings.reflections);
+    }
     void tell(); // the app the settings, when they are others (the sliders write them themselves)
     void describe(const hud::LapTimer* timer);
     void describe_results(const hud::LapTimer& timer);
@@ -143,14 +146,14 @@ bool PauseView::State::bind() {
     bool ok = true;
     const std::pair<const char*, Rml::String*> texts[] = {
         {"screen", &v_screen}, {"tab", &v_tab}, {"where", &where}, {"hero", &hero}, {"hero_gain", &hero_gain}, {"result", &result},
-        {"result_delta", &result_delta}, {"saved", &saved}, {"mirrors", &v_mirrors}, {"antialiasing", &v_antialiasing},
+        {"result_delta", &result_delta}, {"saved", &saved}, {"mirrors", &v_mirrors}, {"msaa", &v_msaa}, {"reflections", &v_reflections},
         {"r_where", &r_where}, {"r_place", &r_place}, {"r_of", &r_of}, {"r_gap_name", &r_gap_name}, {"r_gap", &r_gap},
         {"r_started", &r_started}, {"r_moved", &r_moved}, {"r_best", &r_best}, {"r_note", &r_note}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     const std::pair<const char*, bool*> flags[] = {
         {"headset", &v_headset}, {"debug", &v_debug}, {"recentered", &recentered}, {"timed", &timed}, {"race", &race}, {"hero_quiet", &hero_quiet},
         {"hero_long", &hero_long}, {"fresh", &fresh}, {"waiting", &waiting}, {"result_quiet", &result_quiet}, {"result_long", &result_long},
-        {"saved_long", &saved_long}, {"graphed", &graphed}, {"scrolls", &scrolls}, {"in_car", &settings.in_car}, {"hud", &settings.hud}, {"sharpen", &settings.sharpen},
+        {"saved_long", &saved_long}, {"graphed", &graphed}, {"scrolls", &scrolls}, {"in_car", &settings.in_car}, {"hud", &settings.hud}, {"sharpen", &settings.sharpen}, {"taa", &settings.taa},
         {"dynamic", &settings.dynamic_resolution}, {"warp", &settings.space_warp}, {"r_up", &r_up}, {"r_down", &r_down}, {"r_fastest", &r_fastest}};
     for (const auto& [name, to] : flags) ok &= c.Bind(name, to);
     const std::pair<const char*, int*> numbers[] = {{"wheel", &settings.wheel_degrees}, {"force", &settings.steering_force}, {"lock", &settings.wheel_lock},
@@ -185,16 +188,14 @@ void PauseView::State::set(const std::string& key, const std::string& value) {
     if (key == "camera") settings.in_car = value == "car";
     else if (key == "hud") settings.hud = value == "on";
     else if (key == "mirrors") launcher::from_name(value, settings.mirrors);
-    else if (key == "antialiasing") {
-        // Sharpening is for TAA's softness: on as TAA is chosen, gone with it.
-        if (launcher::from_name(value, settings.antialiasing) && settings.antialiasing != before.antialiasing)
-            settings.sharpen = settings.antialiasing == PlayerSettings::Antialiasing::Taa;
-    }
+    else if (key == "msaa") launcher::from_name(value, settings.msaa);
+    else if (key == "taa") settings.taa = settings.sharpen = value == "on"; // (sharpening is for TAA's softness: with it)
+    else if (key == "reflections") launcher::from_name(value, settings.reflections);
     else if (key == "sharpen") settings.sharpen = value == "on";
     else if (key == "dynamic") settings.dynamic_resolution = value == "on";
     else if (key == "warp") settings.space_warp = value == "on";
     if (settings == before) return;
-    v_mirrors = name_of(settings.mirrors), v_antialiasing = name_of(settings.antialiasing);
+    show_names();
     tell();
 }
 
@@ -396,7 +397,8 @@ std::unique_ptr<PauseView> PauseView::create(SDL_Renderer* renderer, const Optio
 
 void PauseView::open(const hud::LapTimer* timer, const PlayerSettings& settings) {
     State& s = *s_;
-    s.settings = s.told = settings, s.v_mirrors = name_of(settings.mirrors), s.v_antialiasing = name_of(settings.antialiasing);
+    s.settings = s.told = settings;
+    s.show_names();
     if (!s.options.headset && s.v_tab == "wheel") s.v_tab = "view";
     s.recentered = s.pressed = s.stick_free = false;
     s.describe(timer);
