@@ -212,7 +212,8 @@ it is the code, not the lights. Each part was compiled out in turn:
 | and the two filtered reads | 5.6 | 9 |
 | and the arithmetic that lights the normal: no lights' code | 7.1 | 9 |
 
-The registers are the driver's own count, in full-precision registers a pixel (`tools/shader-stats.py`, docs/PLAN.md).
+The registers are the driver's own count, in full-precision registers a pixel (`tools/shader-stats.py`, docs/PLAN.md
+"The eyes' registers, by the driver").
 The per-pixel tile loop took 16. Registers mostly follow the time, but not alone: the arithmetic adds none and still
 costs 1.45 ms.
 

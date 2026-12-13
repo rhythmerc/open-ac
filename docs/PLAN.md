@@ -240,6 +240,15 @@ GPU's own times, each run against the same build without it, and again after): n
   motion and the lights' pass timed slower beside it. Too little for a density map of our own (an SDL entry point,
   the map fitted to the size drawn), and level 3 blurs what is seen towards the edges.
 
+**The eyes' registers, by the driver.** The Quest 3's Vulkan driver reports its own statistics of a pipeline
+(VK_KHR_pipeline_executable_properties): registers a pixel, instructions, texture reads. `tools/shader-stats.py
+low=LIGHTS_LOW cut=LIGHTS_LOW+CUTOUT unlit=NO_LIGHTS` compiles those forms of forward.frag, makes each one's pipeline
+on the headset as the eyes make it (`tools/shader_stats.c` over adb, outside the app) and prints their counts. It is
+in the melee-xr box, after `~/projects/xr-toolchain/env.sh`, and not while the app is being timed. The driver names the
+fragment shader's executable "Mesh Shader". The eyes' forms in full-precision registers (2026-12-13): the tile loop 16,
+the lights at low resolution 11 (12 before f05dfc3), the cut-out ones 12, without lights 9. The eyes' time follows the
+registers, but not alone (docs/LIGHTING.md, "Their cost in the eyes, part by part").
+
 What the mirrors bin (counted on the PC at the same place, mirrors in perspective): of each mirror's 115K triangles,
 about half were the meshes drawn at any distance, which the pack kept whole: SRP's scenery and backdrop, 4 to 15 km
 across, in every view and every pass. Cells of 64 m in place of 256 drew 16% fewer in the mirrors and 3% fewer in the
