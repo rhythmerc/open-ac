@@ -63,8 +63,8 @@ void main() {
     const vec3 d = normalize(v_dir);
     mediump vec4 over = vec4(0.0);
     if (clouds.x > 0.0) {
-        const mediump vec2 m = texture(cloud_map, d).rg;
-        over = cloud_color(m.r, m.g, cloud_light, clouds.x);
+        const mediump vec4 m = texture(cloud_map, d);
+        over = clouds.y > 0.0 ? m : cloud_color(m.r, m.g, cloud_light, clouds.x); // (y: procedural, the texel as it is)
     }
     mediump vec3 c = sky_color(d, sun.xyz, horizon.rgb, overhead.rgb, sun_color.rgb, ambient.rgb, ambient.w, over);
     // The night's (light::day_light): the stars, carried with the sky's turn, and the moon's disc (about half a

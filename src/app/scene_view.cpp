@@ -190,7 +190,7 @@ int run_scene(const SceneOptions& options) {
     dopt.follow = opt.follow, dopt.game = opt.game;
     dopt.weather = opt.weather;
     dopt.hours = opt.hours, dopt.time_speed = opt.time_speed;
-    dopt.cloud_seed = opt.cloud_seed;
+    dopt.cloud_seed = opt.cloud_seed, dopt.clouds = opt.clouds;
     dopt.look = opt.look;
     dopt.laps = opt.laps;
     dopt.traffic = opt.traffic, dopt.free_roam = opt.free_roam;
@@ -695,6 +695,7 @@ int run_scene(const SceneOptions& options) {
             SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
             render::ForwardRenderer::Stats stats;
             fr.upload_lights(cmd, drive->lighting(), views);
+            fr.update_clouds(cmd, drive->lighting(), views);
             fr.draw_shadows(cmd, drive->items(), views, drive->lighting(), &stats);
             fr.draw_reflection(cmd, drive->items(), views, drive->lighting(), &stats);
             render::Mirror mirror = drive->mirror();

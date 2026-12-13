@@ -82,6 +82,7 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
         add("--lighting", d.look.linear ? "linear" : "display");
         add("--csp-configs", d.look.csp_configs ? "on" : "off");
         add("--headlamps", d.look.headlamps ? "on" : "off");
+        add("--clouds", light::Look::name_of(d.look.clouds));
     }
     if (d.race_laps > 0) add("--race", std::to_string(d.race_laps));
     if (d.free_roam) out.push_back("--free-roam");

@@ -1,4 +1,5 @@
 #include "openac/render/forward.h"
+#include "openac/render/cloud_cache.h"
 #include "openac/render/temporal.h"
 
 #include "openac/render/shaders/generated/cloud_frag.h"
@@ -202,6 +203,8 @@ struct Planes {
 
 gr::ShaderCode spirv(const unsigned char* code, size_t size) { return {code, size, nullptr, nullptr, nullptr, nullptr}; }
 
+} // namespace
+
 // Face f of a cube (+x, -x, +y, -y, +z, -z) seen from c: its texel (s, t), s rightwards and t downwards, is the
 // direction forward + (2s - 1) right - (2t - 1) up. Drawn as a view whose x and y are right and up (y up on the target,
 // its first row at the top) the image is mirrored, so the triangles' winding turns. Depth reversed: 1 at the near
@@ -220,8 +223,6 @@ gr::Mat4 cube_face(int f, const gr::Vec3& c, float near) {
     vp.at(2, 3) = near;
     return vp;
 }
-
-} // namespace
 
 ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, const ShadowOptions& shadows,
                                  const ReflectionOptions& reflection, const MirrorOptions& mirror)
@@ -713,8 +714,12 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     fu.cloud_light[0] = lights.x, fu.cloud_light[1] = lights.y, fu.cloud_light[2] = lights.z;
     fu.cloud_light[3] = 0.5f * sky.cloud_cutoff * std::min(sky.cloud_color, 1.0f);
     fu.clouds[0] = clouds ? sky.cloud_cover : 0.0f;
+    SDL_GPUTexture* cloud_texture = clouds ? cloud_map_ : reflection_blank_;
+    // Procedural clouds: the cache's texel as it is (their light, already times how much they hide, and that share).
+    if (SDL_GPUTexture* cache = sky.procedural && cloud_cache_ ? cloud_cache_->cube() : nullptr)
+        cloud_texture = cache, fu.clouds[0] = 1, fu.clouds[1] = 1;
     SDL_BindGPUGraphicsPipeline(pass, pipeline);
-    const SDL_GPUTextureSamplerBinding map{clouds ? cloud_map_ : reflection_blank_, reflection_sampler_};
+    const SDL_GPUTextureSamplerBinding map{cloud_texture, reflection_sampler_};
     SDL_BindGPUFragmentSamplers(pass, 0, &map, 1);
     SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
     SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
@@ -949,6 +954,18 @@ void ForwardRenderer::set_clouds(const Clouds& clouds) {
     if (!ok) LOG_WARN("forward renderer: clouds: %s", SDL_GetError());
     clouds_ = ok;
 }
+
+void ForwardRenderer::update_clouds(SDL_GPUCommandBuffer* cmd, const Lighting& light, const Views& views) {
+    if (!light.sky.procedural) {
+        if (cloud_cache_) cloud_cache_->update(cmd, {}, light, {}); // (nothing drawn: its count to 0)
+        return;
+    }
+    if (!cloud_cache_) cloud_cache_ = std::make_unique<CloudCache>(ctx_);
+    const gr::Vec3 eyes = views.count > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
+    cloud_cache_->update(cmd, *light.sky.procedural, light, eyes);
+}
+
+int ForwardRenderer::cloud_texels() const { return cloud_cache_ ? cloud_cache_->texels() : 0; }
 
 void ForwardRenderer::create_shadow_resources() {
     SDL_GPUDevice* device = ctx_.device();

@@ -865,13 +865,13 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             double gpu = 0, compositor = 0, busy = 0, size = 0;  // the GPU's load as the runtime has it; the eyes' size
             int loads = 0;
             std::vector<float> gpu_times; // the frames' own, ms
-            std::array<std::vector<float>, 7> parts; // --gpu-parts: each part's, ms (kParts)
+            std::array<std::vector<float>, 8> parts; // --gpu-parts: each part's, ms (kParts)
             // The lights (ForwardRenderer::light_stats), summed over the frames drawn but `most` and `full`.
             double listed = 0, in_grid = 0, near_mean = 0, grid_ms = 0, list_ms = 0;
             int most = 0, full = 0;
             int frames = 0, late = 0, drawn = 0;
         } win;
-        static constexpr const char* kParts[] = {"shadows", "reflection", "mirrors", "motion", "lights", "eyes", "antialiasing"};
+        static constexpr const char* kParts[] = {"shadows", "reflection", "mirrors", "motion", "lights", "eyes", "antialiasing", "clouds"};
         hud::FrameValues frame_values; // the frame times of the last window, for the debug HUD
         Uint64 last_frame = 0, window_start = SDL_GetTicksNS(), last_hud = 0;
         gt3r::s64 last_shown = 0;
@@ -942,7 +942,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             if (load.app_ms > 0) win.gpu += load.app_ms, win.compositor += std::max(load.compositor_ms, 0.0), win.busy += std::max(load.busy, 0.0), ++win.loads;
             const std::vector<render::GpuFrame> gpu_frames_now = gpu_timer.take(device); // those the GPU is done with since
             for (const render::GpuFrame& f : gpu_frames_now)
-                (f.part < 0 ? win.gpu_times : win.parts[size_t(std::min(f.part, 6))]).push_back(float(f.ms));
+                (f.part < 0 ? win.gpu_times : win.parts[size_t(std::min(f.part, 7))]).push_back(float(f.ms));
             float share = 1;
             const float chosen_size = opt.eye_scale * scene.render_scale();
             if (!dynamic_on) {
@@ -1044,7 +1044,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 const render::Views jittered = temporal ? taa->jittered(both, part.w, part.h, *temporal) : both;
                 const Uint64 t0 = SDL_GetTicksNS();
                 SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
-                if (opt.gpu_parts) gpu_timer.time_part(cmd, 0);
+                if (opt.gpu_parts) gpu_timer.time_part(cmd, 7); // (the clouds first)
                 else gpu_timer.time(cmd, scene.dynamic_size);
                 // --gpu-parts: the part so far submitted, the next in a command buffer of its own.
                 const auto next_part = [&](int part) {
@@ -1055,6 +1055,8 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 };
                 render::ForwardRenderer::Stats stats;
                 if (gr::Vec3 lo, hi; scene.take_world_change(lo, hi)) fr.world_changed(lo, hi);
+                fr.update_clouds(cmd, lighting, both); // (a slice of the procedural clouds' cache, both eyes' alike)
+                next_part(0);
                 fr.upload_lights(cmd, lighting, both);
                 {
                     const render::ForwardRenderer::LightStats& ls = fr.light_stats();

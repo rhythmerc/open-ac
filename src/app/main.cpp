@@ -119,6 +119,11 @@
 //            [--lighting display | linear]               lit as AC draws (display space), or in linear light
 //            [--csp-configs on | off]                    a track's CSP config: its materials' glow by the time of day
 //            [--headlamps on | off]                      each car's headlamps light what is ahead of it
+//            [--clouds procedural | game | off]          the sky's clouds: our own (docs/CLOUDS.md), the game's pictures, none;
+//                                                        their weather by hand: --cloud-cover <0..1>, --cloud-type <0 stratus
+//                                                        .. 1 cumulus>, --cloud-density <x>, --cloud-base <m>, --cloud-thickness
+//                                                        <m>, --cloud-wind <m/s>[,<degrees>]; --cloud-size <texels a face>
+//                                                        (256), --cloud-slices <n> (16), --cloud-shadows on|off
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time, --gpu-parts (each part of a frame timed on the GPU); --shot writes
 //            both eyes, --shot-panel <png> the panel over them; --lights-per-tile n (the most lights a tile holds: 16; 0: none),
@@ -617,6 +622,22 @@ int main(int argc, char** argv) {
         } else if (a == "--csp-configs" && i + 1 < argc) scene.look.csp_configs = std::string(argv[++i]) == "on";
         else if (a == "--headlamps" && i + 1 < argc) scene.look.headlamps = std::string(argv[++i]) == "on";
         else if (a == "--cloud-seed" && i + 1 < argc) scene.cloud_seed = unsigned(std::strtoul(argv[++i], nullptr, 10));
+        else if (a == "--clouds" && i + 1 < argc) {
+            if (const auto c = openac::light::Look::clouds_named(argv[++i])) scene.look.clouds = *c;
+            else std::fprintf(stderr, "--clouds %s: procedural, game or off\n", argv[i]);
+        } else if (a == "--cloud-cover" && i + 1 < argc) scene.clouds.weather.coverage = float(std::atof(argv[++i]));
+        else if (a == "--cloud-type" && i + 1 < argc) scene.clouds.weather.type = float(std::atof(argv[++i]));
+        else if (a == "--cloud-density" && i + 1 < argc) scene.clouds.weather.density = float(std::atof(argv[++i]));
+        else if (a == "--cloud-base" && i + 1 < argc) scene.clouds.weather.base = float(std::atof(argv[++i]));
+        else if (a == "--cloud-thickness" && i + 1 < argc) scene.clouds.weather.thickness = float(std::atof(argv[++i]));
+        else if (a == "--cloud-wind" && i + 1 < argc) {
+            float speed = 0, heading = 0;
+            const int n = std::sscanf(argv[++i], "%f,%f", &speed, &heading);
+            if (n >= 1) scene.clouds.weather.wind = speed;
+            if (n >= 2) scene.clouds.weather.wind_heading = heading;
+        } else if (a == "--cloud-size" && i + 1 < argc) scene.clouds.size = std::atoi(argv[++i]);
+        else if (a == "--cloud-slices" && i + 1 < argc) scene.clouds.slices = std::atoi(argv[++i]);
+        else if (a == "--cloud-shadows" && i + 1 < argc) scene.clouds.shadows = std::string(argv[++i]) == "on";
         else if (a == "--throttle" && i + 1 < argc) scene.throttle = std::atof(argv[++i]);
         else if (a == "--brake" && i + 1 < argc) scene.brake = std::atof(argv[++i]);
         else if (a == "--steer" && i + 1 < argc) scene.steer = std::atof(argv[++i]);
@@ -861,7 +882,7 @@ int main(int argc, char** argv) {
         openac::app::DriveOptions d;
         d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
         d.weather = scene.weather, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look;
-        d.cloud_seed = scene.cloud_seed, d.game = scene.game;
+        d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.game = scene.game;
         d.traffic = scene.traffic, d.free_roam = scene.free_roam;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;
         d.max_picture = max_picture;

@@ -1,0 +1,147 @@
+// Procedural clouds, the CPU's half (src/openac/render/clouds.h, src/openac/light/clouds.h).
+#include "test_framework.h"
+
+#include "openac/light/clouds.h"
+#include "openac/light/day.h"
+#include "openac/light/look.h"
+
+#include <cmath>
+#include <cstdio>
+#include <string>
+
+using namespace openac;
+namespace gr = gt3r::render;
+
+namespace {
+
+ac::Weather weather(float sun_high, float ambient_high, int number, float speed) {
+    char curves[512], ini[256];
+    std::snprintf(curves, sizeof curves,
+                  "[HEADER]\nHDR_OFF_MULT=0.25\nANGLE_GAMMA=2\n[HORIZON]\nLOW=255,138,34,1.9\nHIGH=150,170,220,3.5\n"
+                  "[SKY]\nLOW=30,73,167,2.8\nHIGH=30,73,167,3.0\n[SUN]\nLOW=229,140,70,%g\nHIGH=170,160,140,%g\n"
+                  "[AMBIENT]\nLOW=124,124,124,18\nHIGH=105,105,105,%g\n",
+                  double(sun_high * 2), double(sun_high), double(ambient_high));
+    std::snprintf(ini, sizeof ini, "[CLOUDS]\nCOVER=0.9\nNUMBER=%d\nBASE_SPEED_MULT=%g\n[FOG]\nCOLOR=2,2,2\nBLEND=0.8\nDISTANCE=8000\n",
+                  number, double(speed));
+    return *ac::parse_weather(curves, ini);
+}
+
+const render::CloudTextures& textures() {
+    static const render::CloudTextures t = render::make_cloud_textures(32, 64, 1);
+    return t;
+}
+
+} // namespace
+
+TEST(clouds_noise_tiles) {
+    // Each noise repeats after its period, along each axis, and stays in its range.
+    for (int i = 0; i < 50; ++i) {
+        const float x = 0.37f * float(i), y = 1.3f + 0.11f * float(i), z = 2.9f - 0.07f * float(i);
+        const float p = render::tiling_perlin(x, y, z, 4, 9), w = render::tiling_worley(x, y, z, 4, 9);
+        CHECK(std::fabs(p - render::tiling_perlin(x + 4, y, z, 4, 9)) < 1e-4f);
+        CHECK(std::fabs(p - render::tiling_perlin(x, y - 4, z + 8, 4, 9)) < 1e-4f);
+        CHECK(std::fabs(w - render::tiling_worley(x, y + 4, z - 4, 4, 9)) < 1e-4f);
+        CHECK(p > -1.5f && p < 1.5f && w >= 0 && w <= 1);
+    }
+}
+
+TEST(clouds_textures) {
+    const render::CloudTextures& t = textures();
+    CHECK(t.shape_size == 32 && t.shape.size() == 32u * 32 * 32 && t.map_size == 64 && t.map.size() == 64u * 64);
+    // The heaps' channel and the map's spread evenly over 0..1: a tenth of them in each tenth.
+    int tenths[10] = {}, map_tenths[10] = {};
+    for (uint32_t v : t.shape) ++tenths[std::min(9, int((v & 255) / 25.6))];
+    for (uint32_t v : t.map) ++map_tenths[std::min(9, int((v & 255) / 25.6))];
+    for (int i = 0; i < 10; ++i) {
+        CHECK(std::abs(tenths[i] - int(t.shape.size()) / 10) < int(t.shape.size()) / 50);
+        CHECK(std::abs(map_tenths[i] - int(t.map.size()) / 10) < int(t.map.size()) / 25);
+    }
+    // The same seed, the same noise; another, another.
+    const render::CloudTextures again = render::make_cloud_textures(32, 64, 1), other = render::make_cloud_textures(32, 64, 2);
+    CHECK(again.shape == t.shape && again.map == t.map && other.shape != t.shape && again.id != t.id);
+}
+
+TEST(clouds_density_follows_the_weather) {
+    render::CloudSky sky;
+    sky.textures = &textures();
+    // The share of the layer's middle that holds cloud grows with the coverage; none at 0, none outside the layer.
+    auto share = [&](float coverage) {
+        sky.weather.coverage = coverage;
+        int cloudy = 0;
+        for (int i = 0; i < 40; ++i)
+            for (int j = 0; j < 40; ++j)
+                cloudy += render::cloud_density(sky, 0, 0, {float(i) * 410.0f, sky.weather.base + 0.3f * sky.weather.thickness, float(j) * 370.0f}) > 0;
+        return float(cloudy) / 1600;
+    };
+    const float none = share(0), few = share(0.2f), half = share(0.5f), most = share(0.9f);
+    CHECK(none == 0 && few > 0.02f && few < half && half < most && most > 0.8f);
+    sky.weather.coverage = 1;
+    CHECK(render::cloud_density(sky, 0, 0, {0, sky.weather.base - 10, 0}) == 0);
+    CHECK(render::cloud_density(sky, 0, 0, {0, sky.weather.base + sky.weather.thickness + 10, 0}) == 0);
+    // The wind carries them: drifted by d, the clouds at x are those that were at x - d.
+    sky.weather.coverage = 0.6f, sky.weather.wind = 10, sky.weather.wind_heading = 90; // towards +x
+    const gr::Vec3 at{1234, sky.weather.base + 400, -567};
+    const float before = render::cloud_density(sky, 0, 0, at);
+    sky.step(20); // 200 m
+    CHECK(std::fabs(sky.drift_x - 200) < 1e-6 && std::fabs(sky.drift_z) < 1e-6);
+    CHECK(std::fabs(render::cloud_density(sky, 0, 0, {at.x + 200, at.y, at.z}) - before) < 1e-5f);
+    // A place's offsets carry the place: the same clouds read from (x, z) as at that far along from the origin.
+    CHECK(std::fabs(render::cloud_density(sky, 150, 0, {at.x + 50, at.y, at.z}) - render::cloud_density(sky, 0, 0, {at.x + 200, at.y, at.z})) < 1e-5f);
+}
+
+TEST(clouds_shade_the_sun) {
+    render::CloudSky sky;
+    sky.textures = &textures();
+    const gr::Vec3 up = gr::normalize({0.2f, 1, 0.1f});
+    CHECK(render::cloud_light_through(sky, 0, 0, up) == 1); // no clouds
+    sky.weather.coverage = 1, sky.weather.type = 0.2f, sky.weather.density = 2;
+    float most = 0, least = 1;
+    for (int i = 0; i < 20; ++i) {
+        const float t = render::cloud_light_through(sky, double(i) * 900, 0, up);
+        most = std::max(most, t), least = std::min(least, t);
+    }
+    CHECK(most < 0.3f); // overcast: dark everywhere
+    sky.weather.coverage = 0.35f, sky.weather.type = 0.9f, sky.weather.density = 1;
+    most = 0, least = 1;
+    for (int i = 0; i < 60; ++i) {
+        const float t = render::cloud_light_through(sky, double(i) * 700, double(i % 7) * 500, up);
+        most = std::max(most, t), least = std::min(least, t);
+    }
+    CHECK(most > 0.99f && least < 0.3f); // broken: in sun and in shadow by turns
+}
+
+TEST(clouds_from_the_weather) {
+    // None in a weather without clouds; more and flatter as the sun weakens; overcast without one.
+    CHECK(light::cloud_weather(weather(20, 11, 0, 0.0015f)).coverage == 0);
+    const render::CloudWeather sunny = light::cloud_weather(weather(20, 11, 40, 0.0015f)),
+                               weak = light::cloud_weather(weather(6, 15, 50, 0.004f)),
+                               overcast = light::cloud_weather(weather(0, 11, 45, 0.004f)),
+                               heavy = light::cloud_weather(weather(0, 8, 50, 0.004f));
+    CHECK(sunny.coverage > 0.25f && sunny.coverage < 0.45f && sunny.type > 0.8f);
+    CHECK(weak.coverage > sunny.coverage && weak.type < sunny.type);
+    CHECK(overcast.coverage >= 0.9f && overcast.type < 0.3f && heavy.coverage >= overcast.coverage && heavy.density > overcast.density);
+    CHECK(std::fabs(sunny.wind - 3.75f) < 0.01f && std::fabs(weak.wind - 10) < 0.01f);
+    // Set by hand: each knob given replaces the weather's.
+    light::CloudOverrides o;
+    o.coverage = 0.5f, o.wind_heading = 200;
+    render::CloudWeather w = sunny;
+    o.apply(w);
+    CHECK(w.coverage == 0.5f && w.wind_heading == 200 && w.type == sunny.type && w.wind == sunny.wind);
+}
+
+TEST(clouds_switch) {
+    // Vanilla keeps the game's pictures; Enhanced has ours.
+    CHECK(light::Look::vanilla().clouds == light::Look::Clouds::Game);
+    CHECK(light::Look::enhanced().clouds == light::Look::Clouds::Procedural);
+    CHECK(light::Look::clouds_named("off") == light::Look::Clouds::Off && !light::Look::clouds_named("pictures"));
+    CHECK(std::string(light::Look::name_of(light::Look::Clouds::Procedural)) == "procedural");
+    light::Look l = light::Look::enhanced();
+    l.clouds = light::Look::Clouds::Game;
+    CHECK(std::string(l.name()) == "custom");
+    // The light they are lit by: the sun's by day, the moon's by night (display space, as the weather gives it).
+    const ac::Weather w = weather(20, 11, 40, 0.0015f);
+    const ac::SunPath path;
+    const render::Lighting day = light::day_light(w, path, 13), night = light::day_light(w, path, 1);
+    CHECK(day.sky.cloud_light.x == day.sun_color.x && day.sky.cloud_light_dir.y > 0.5f);
+    CHECK(night.sky.cloud_light_dir.y > 0 && gr::dot(night.sky.cloud_light_dir, night.sun) > 0.999f);
+}

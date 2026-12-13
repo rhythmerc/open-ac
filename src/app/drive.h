@@ -19,6 +19,7 @@
 #include "openac/hud/lap_timer.h"
 #include "openac/hud/snapshot.h"
 #include "openac/hud/track_map.h"
+#include "openac/light/clouds.h"
 #include "openac/light/csp_track.h"
 #include "openac/light/look.h"
 #include "openac/render/forward.h"
@@ -84,6 +85,7 @@ struct DriveOptions {
     // The clouds' layout (ac::cloud_places' seed): 0, a new one each time a drive is read, as AC lays them out anew
     // each time it starts; else the same one for the same number.
     unsigned cloud_seed = 0;
+    light::CloudOptions clouds; // the procedural clouds (light::Look::clouds)
     // Where the best laps are kept (hud/best_laps.h): this car's on this layout read at the start and written when it is
     // beaten. Empty: neither (checks; a drive along the AI line by itself is never kept either way).
     std::string laps;
@@ -190,6 +192,7 @@ public:
     void set_look(const light::Look& look);
     bool has_csp_config() const { return csp_ != nullptr; }
     const render::Clouds& clouds() const { return clouds_; } // the weather's (none without one)
+    const render::CloudSky& cloud_sky() const { return cloud_sky_; } // the procedural clouds' (render/clouds.h)
     bool has_car() const { return car_ != nullptr; }
     sim::CarSim* physics() { return sim_.get(); }
     const sim::CarSim* physics() const { return sim_.get(); }
@@ -311,6 +314,14 @@ private:
     void relight();                    // light_ from the weather and the clock
     void update_csp(double seconds);   // the CSP config's conditions `seconds` on, and light_'s use of them
     render::Clouds clouds_;
+    // The procedural clouds (light::Look::Clouds::Procedural): the weather's, their noise (made when first wanted),
+    // how they are drawn, and how much of the sun they let through to the car (cloud_shade_; the sun's strength and
+    // highlight before it, as relight leaves them).
+    render::CloudSky cloud_sky_;
+    render::CloudTextures cloud_textures_;
+    light::CloudOptions cloud_options_;
+    float cloud_shade_ = 1, sun_unshaded_ = 1, highlight_unshaded_ = 1;
+    void shade_sun(); // light_'s sun by cloud_shade_
     gt3r::render::Mat4 car_at_;
     gt3r::render::Vec3 start_pos_, start_fwd_; // the place
     gt3r::render::Vec3 eyes_{0, 1.1f, -0.4f};

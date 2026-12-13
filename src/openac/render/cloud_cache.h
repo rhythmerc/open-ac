@@ -1,0 +1,55 @@
+#pragma once
+// The procedural clouds' cache (docs/CLOUDS.md): a cube of directions around the eyes holding the clouds as the sky
+// takes them (sky.glsl's `clouds`: their light, display space, times how much of the sky they hide, and that share),
+// marched (shaders/cloud_march.frag) a slice at a time: each frame a band of rows of the faces, 1 / CloudSky::slices
+// of the cube, so the whole is drawn again every `slices` frames. Clouds are kilometres away: both eyes see them alike
+// and a car's motion hardly moves them, so the eyes' pixels pay one sample of the cube (the sky's, the reflection
+// map's, the mirrors') and nothing more.
+
+#include "openac/render/clouds.h"
+#include "openac/render/forward.h"
+
+#include "render/gpu_context.h"
+
+#include <SDL3/SDL.h>
+
+namespace openac::render {
+
+class CloudCache {
+public:
+    explicit CloudCache(gr::GpuContext& ctx);
+    ~CloudCache();
+    CloudCache(const CloudCache&) = delete;
+    CloudCache& operator=(const CloudCache&) = delete;
+
+    // This frame's slice, lit by `light` (Lighting::Sky's colours and cloud light), seen from `eyes` (the world): all
+    // of it the first time, or when the weather, its noise, the light or the eyes jump. Outside any pass, before the
+    // passes that draw the sky.
+    void update(SDL_GPUCommandBuffer* cmd, const CloudSky& sky, const Lighting& light, const gr::Vec3& eyes);
+    // The cube (null until it is first drawn, or where it cannot be).
+    SDL_GPUTexture* cube() const { return drawn_ ? cube_ : nullptr; }
+    // Texels marched in the last update (for the timings' logs).
+    int texels() const { return texels_; }
+
+private:
+    bool make(const CloudSky& sky);
+    bool upload(SDL_GPUCommandBuffer* cmd, const CloudTextures& t);
+    gr::GpuContext& ctx_;
+    SDL_GPUTexture* cube_ = nullptr;
+    SDL_GPUTextureFormat format_ = SDL_GPU_TEXTUREFORMAT_INVALID;
+    int size_ = 0;
+    SDL_GPUTexture *shape_ = nullptr, *map_ = nullptr; // the noise, as uploaded
+    unsigned textures_id_ = 0;
+    int t_shape_side_ = 0, t_map_side_ = 0;
+    unsigned refreshes_ = 0;
+    SDL_GPUSampler* repeat_ = nullptr;
+    SDL_GPUGraphicsPipeline* pipeline_ = nullptr;
+    bool drawn_ = false, failed_ = false;
+    int next_band_ = 0; // the next of the 6 x slices bands
+    int texels_ = 0;
+    // What the last update drew from, to tell a jump from a drift.
+    CloudWeather weather_;
+    gr::Vec3 to_light_{}, light_{}, eyes_{};
+};
+
+} // namespace openac::render

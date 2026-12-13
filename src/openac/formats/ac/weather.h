@@ -22,11 +22,13 @@ struct Weather {
     float fog_blend = 0;              // [FOG] BLEND
     float fog_distance = 0;           // [FOG] DISTANCE, metres
     // [CLOUDS]: NUMBER pictures, each on a WIDTH x HEIGHT quad RADIUS away from the eyes; how much of the sky they
-    // hide (COVER); their colour, CUTOFF of it their own (COLOR) and the rest the sun's and the ambient light's.
+    // hide (COVER); their colour, CUTOFF of it their own (COLOR) and the rest the sun's and the ambient light's; their
+    // drift (BASE_SPEED_MULT, 0.0015 .. 0.004; AC's own units).
     struct Clouds {
         float cover = 0, cutoff = 0, color = 0;
         float width = 0, height = 0, radius = 1;
         int number = 0;
+        float speed = 0;
     } clouds;
 };
 

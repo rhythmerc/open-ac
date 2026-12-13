@@ -17,7 +17,8 @@
 // none. A mesh with draw distances (MeshSurface::lod_in, lod_out) is drawn only while its centre is that far from the
 // eyes; it casts while the eyes may see it from anywhere in the map's square.
 //
-// The sky is drawn from the weather's colours with its clouds over it (set_clouds).
+// The sky is drawn from the weather's colours with its clouds over it: the game's pictures (set_clouds), or our own
+// procedural clouds (Lighting::Sky::procedural; render/cloud_cache.h, refreshed a slice a frame by update_clouds).
 //
 // Reflections (a material's fresnel) show the reflection map: a cube of the track and the sky as seen from the car's
 // middle (draw_reflection), stored as drawn; until it is drawn, the sky alone. A material sees it as blurred as its gloss
@@ -42,11 +43,15 @@
 #include <algorithm>
 #include <cstdint>
 #include <array>
+#include <memory>
 #include <vector>
 
 namespace openac::render {
 
 namespace gr = gt3r::render;
+
+struct CloudSky; // render/clouds.h
+class CloudCache; // render/cloud_cache.h
 
 // The views' far plane, metres: beyond anything a track draws (Eiger Nordwand's mountains stand past 5 km), in a window and
 // a headset alike. Depth is reversed, in floats: a farther plane costs no precision.
@@ -97,6 +102,11 @@ struct Lighting {
         float stars = 0;
         gr::Vec3 turn_axis{0, 0, 1};
         float turn = 0;
+        // Procedural clouds instead of the game's pictures (render/clouds.h; null: the pictures, as set_clouds has
+        // them), kept by the caller while drawn; and the light they are lit by (display space: the sun's, or the
+        // moon's by night) from this way (zero: Lighting::sun).
+        const CloudSky* procedural = nullptr;
+        gr::Vec3 cloud_light{}, cloud_light_dir{};
     } sky;
     gr::Vec3 fog{0.6f, 0.7f, 0.85f};
     // The fog's share z metres away: fog_blend tanh(4 z / fog_distance) (fog_blend 0: none).
@@ -160,6 +170,9 @@ struct Clouds {
     std::vector<Quad> quads; // each over those before it
     int size = 1024;         // the cloud map's side, texels
 };
+
+// Face f of a cube (+x, -x, +y, -y, +z, -z) seen from c, as a view to draw it with (forward.cpp).
+gr::Mat4 cube_face(int f, const gr::Vec3& c, float near);
 
 class ForwardRenderer {
 public:
@@ -396,6 +409,11 @@ public:
     // pictures' shade over each other, each times its alpha, and how much of the sky they hide) and lit as the sky is
     // drawn (Lighting::Sky). Outside any pass; it submits its own work.
     void set_clouds(const Clouds& clouds);
+    // The procedural clouds' cache drawn a slice further (all of it at first) for `light.sky.procedural`, seen from the
+    // views' eyes: once a frame, outside any pass, before the passes that draw the sky. Nothing without them.
+    void update_clouds(SDL_GPUCommandBuffer* cmd, const Lighting& light, const Views& views);
+    // Texels of it marched in the last update_clouds (0: none).
+    int cloud_texels() const;
 
 private:
     enum Kind { Opaque, Cutout, Blended };
@@ -502,6 +520,7 @@ private:
     SDL_GPUGraphicsPipeline* cloud_pipeline_ = nullptr; // its pictures into it
     int cloud_size_ = 0;
     bool clouds_ = false; // the cloud map holds clouds
+    std::unique_ptr<CloudCache> cloud_cache_; // the procedural clouds' (made at their first update_clouds)
     // The lights (upload_lights): their data and their grid's tiles, the upload, and the grid's uniform.
     SDL_GPUBuffer* light_buffers_[2] = {};
     Uint32 light_sizes_[2] = {};

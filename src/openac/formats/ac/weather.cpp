@@ -67,6 +67,7 @@ std::optional<Weather> parse_weather(std::string_view color_curves_ini, std::str
     c.radius = wi.number("CLOUDS", "RADIUS", 1.0f);
     if (!(c.radius > 0)) c.radius = 1;
     c.number = int(std::clamp(wi.number("CLOUDS", "NUMBER", 0.0f), 0.0f, 1000.0f));
+    c.speed = std::max(wi.number("CLOUDS", "BASE_SPEED_MULT", 0.0f), 0.0f);
     return w;
 }
 

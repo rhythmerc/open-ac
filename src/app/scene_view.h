@@ -8,6 +8,7 @@
 #include "other_cars.h"
 
 #include "openac/launcher/settings.h"
+#include "openac/light/clouds.h"
 #include "openac/light/look.h"
 
 #include <array>
@@ -44,6 +45,7 @@ struct SceneOptions {
     float time_speed = 0;            // DriveOptions::time_speed
     openac::light::Look look = openac::light::Look::enhanced(); // DriveOptions::look
     unsigned cloud_seed = 0;         // DriveOptions::cloud_seed
+    openac::light::CloudOptions clouds; // DriveOptions::clouds
     int msaa = 4;
     int anisotropy = 4; // anisotropic texture filtering: 1 (off), 2, 4, 8 or 16
     bool shadows = true; // the sun's shadows

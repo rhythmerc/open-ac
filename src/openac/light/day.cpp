@@ -60,6 +60,7 @@ render::Lighting day_light(const ac::Weather& weather, const ac::SunPath& path, 
     lt.fog = vec(l.fog);
     lt.fog_blend = l.fog_blend, lt.fog_distance = l.fog_distance;
     lt.sky.cloud_cover = weather.clouds.cover, lt.sky.cloud_cutoff = weather.clouds.cutoff, lt.sky.cloud_color = weather.clouds.color;
+    lt.sky.cloud_light = lt.sun_color, lt.sky.cloud_light_dir = sun; // (procedural clouds: the sun's light, display space)
     if (elevation >= 0) return lt; // the weather's own day
 
     // The sun below the horizon: its light gone 2 degrees down, the rest going to the night's colours, its glow
@@ -89,6 +90,7 @@ render::Lighting day_light(const ac::Weather& weather, const ac::SunPath& path, 
         lt.sun = moon;
         lt.sun_color = night.moon * (clear * moon_up * smooth((-elevation - 4) / 8));
     }
+    lt.sky.cloud_light = lt.sun_color, lt.sky.cloud_light_dir = lt.sun; // (the sun's going, then the moon's)
     // The stars, and the sky's turn with the day (about the sun's path's axis) that carries them.
     lt.sky.stars = night.stars * smooth((-elevation - 8) / 8) * (1 - cover) * (1 - std::min(1.0f, 2 * l.sky_fog));
     lt.sky.turn_axis = vec(path.axis());

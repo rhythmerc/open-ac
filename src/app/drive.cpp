@@ -1291,6 +1291,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         const std::string folder = content + "/weather/" + opt.weather;
         if (const auto w = ac::read_weather(folder)) {
             d->weather_ = *w;
+            d->cloud_sky_.weather = light::cloud_weather(*w);
             if (w->clouds.number > 0 && w->clouds.cover > 0)
                 d->clouds_ = load_clouds(*w, content + "/texture/clouds",
                                          opt.cloud_seed ? opt.cloud_seed : unsigned(SDL_GetTicksNS() ^ (SDL_GetTicksNS() >> 32)) | 1u);
@@ -1298,6 +1299,9 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             std::printf("no weather %s: a plain sky\n", folder.c_str());
         }
     }
+    d->cloud_options_ = opt.clouds;
+    opt.clouds.weather.apply(d->cloud_sky_.weather);
+    d->cloud_sky_.size = opt.clouds.size, d->cloud_sky_.slices = opt.clouds.slices;
     d->set_hours(opt.hours);
     if (d->weather_)
         std::printf("weather %s at %d:%02d, the sun %.0f degrees up, %zu clouds\n", opt.weather.c_str(), int(d->hours_),
@@ -1323,6 +1327,17 @@ void Drive::relight() {
         light_.sun = {sun[0], sun[1], sun[2]};
     }
     lights_on_ = light::sun_elevation(sun_path_, h) < kLightsOn;
+    // The clouds: the game's pictures (as set_clouds has them), ours (their noise made the first time), or none.
+    if (look_.clouds == light::Look::Clouds::Off) light_.sky.cloud_cover = 0;
+    if (look_.clouds == light::Look::Clouds::Procedural && weather_ && cloud_sky_.weather.coverage > 0) {
+        if (cloud_textures_.shape.empty()) {
+            const Uint64 t0 = SDL_GetTicksNS();
+            cloud_textures_ = render::make_cloud_textures();
+            std::printf("procedural clouds: their noise made in %.0f ms\n", double(SDL_GetTicksNS() - t0) * 1e-6);
+        }
+        cloud_sky_.textures = &cloud_textures_;
+        light_.sky.procedural = &cloud_sky_;
+    }
     update_csp(0);
     if (look_.linear) {
         // The weather's colours are AC's, for lighting in display space. In linear light the fog's is decoded (the sky
@@ -1345,6 +1360,15 @@ void Drive::relight() {
         else lt.sun_strength *= kSun;
         lt.fog = decode(lt.fog);
     }
+    sun_unshaded_ = light_.sun_strength, highlight_unshaded_ = light_.highlight;
+    shade_sun();
+}
+
+void Drive::shade_sun() {
+    // In a cloud's shadow the sun's light falls to a sixth of it at most (its light scattered through the cloud
+    // stays), and its highlights with it.
+    const float shade = light_.sky.procedural ? 0.15f + 0.85f * cloud_shade_ : 1.0f;
+    light_.sun_strength = sun_unshaded_ * shade, light_.highlight = highlight_unshaded_ * shade;
 }
 
 bool Drive::upload(gr::GpuContext& gpu) {
@@ -1558,6 +1582,18 @@ void Drive::set_look(const light::Look& look) {
 
 void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     update_csp(seconds);
+    // The procedural clouds carried by the wind, and their shadow on the car (eased over a fifth of a second, as a
+    // cloud's edge is soft).
+    cloud_sky_.step(seconds);
+    if (light_.sky.procedural) {
+        float through = 1;
+        if (cloud_options_.shadows) {
+            const gr::Vec3 at = car_position(), to = gr::normalize(light_.sky.cloud_light_dir);
+            through = to.y > 0 ? render::cloud_light_through(cloud_sky_, double(at.x), double(at.z), to) : 1.0f;
+        }
+        cloud_shade_ += (through - cloud_shade_) * float(std::min(1.0, seconds / 0.2));
+        shade_sun();
+    }
     if (!sim_) return;
     sim::Controls c = input;
     if (pad && held_) pad_steering_.release(steer_input_); // the hands let go of the motion wheel
@@ -1684,6 +1720,7 @@ void Drive::step_race(double seconds) {
         render::Lighting::Sky& sky = faded_.sky;
         sky.horizon = sky.horizon * keep, sky.overhead = sky.overhead * keep, sky.sun = sky.sun * keep, sky.ambient = sky.ambient * keep;
         sky.cloud_color *= keep, sky.fog += (1 - sky.fog) * fade_;
+        sky.cloud_light = sky.cloud_light * keep;
         sky.moon_color = sky.moon_color * keep, sky.stars *= keep;
     }
     // Places gained or lost, shown a while.
