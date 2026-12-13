@@ -110,9 +110,23 @@ track after. With `--max-picture 2048`, as the Quest drives:
 | Pacific Coast (a mod) | 1,481 | 1,178 | 295 | 15.3 M | 710 | 25.5 x 25.0 |
 | SRP (Shibaura PA) | 2,978 | 4,548 | 1,137 | 21.1 M | 1,230 | 38.3 x 39.1 |
 
-Kunos' tracks hold their cost in pictures; the large mods in meshes, two to three times the most of Kunos'. A threshold
-on each (pictures as RGBA, meshes, the ground's span) is still to be set from what the Quest holds and draws from
-models.
+Kunos' tracks hold their cost in pictures; the large mods in meshes, two to three times the most of Kunos'.
+
+On the Quest 3 (2026-12-13; from their models, `--models`, no other cars, the player's settings, `--max-picture 2048`,
+eyes at 1.25, 599 MHz; memory 40 s in: `dumpsys meminfo`, the system's `MemAvailable`):
+
+| track (layout) | pictures loaded | triangles loaded | app (of it the GPU's) | free | GPU frame |
+|---|---|---|---|---|---|
+| Barcelona (GP) | 804 MB (781 counted) | 2.5 M | 2.1 GB (1.6) | 2.0 GB | 31.1 ms |
+| Highlands (long) | 1,370 MB (1,469 counted) | 4.9 M | 2.5 GB (2.0) | 2.4 GB | 29.2 ms |
+| Nordschleife (endurance) | 1,483 MB (1,194 counted) | 6.6 M | 2.8 GB (2.4) | 1.7 GB | 30.4 ms |
+
+Every Kunos track fits whole with room to spare and draws in the same time as Barcelona: none wants a pack. (SRP,
+streamed: 3.7 GB, 1.7 GB free.) The headers' count is within a fifth of what a drive loads. A track wants its pack on
+the Quest past any of: its pictures (RGBA, as the drive's `--max-picture` has them) and meshes over 2.5 GB together (the
+most of Kunos': Laguna Seca, 2.1 GB); over 10 M triangles (Kunos': 8.5 M); its ground over 10 km across (Kunos': 6.7 km).
+The two large mods above pass the last two; SRP all three. Still to see: a mod past them drawn from its models on the
+Quest, to know how far past them it fails.
 
 ## Pictures as the GPU holds them
 
