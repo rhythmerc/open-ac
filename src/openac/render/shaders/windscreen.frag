@@ -75,6 +75,20 @@ float wiped_ago(vec2 at) {
     return float((wiped[word >> 2][word & 3] >> uint(8 * (k & 3))) & 255u) * (1.0 / 255.0);
 }
 
+// wiped_ago smoothed between the cells' middles (bilinear, the cells at the glass's edge held past it): the film's edge
+// where a wiper passed soft rather than stepping cell by cell.
+float wiped_cell(ivec2 c) {
+    const int k = clamp(c.y, 0, 23) * 48 + clamp(c.x, 0, 47), word = k >> 2;
+    return float((wiped[word >> 2][word & 3] >> uint(8 * (k & 3))) & 255u) * (1.0 / 255.0);
+}
+float wiped_smooth(vec2 at) {
+    const vec2 t = (at - extent.xy) / (extent.zw - extent.xy);
+    if (any(lessThan(t, vec2(0.0))) || any(greaterThanEqual(t, vec2(1.0)))) return 0.0; // (off the windscreen: none)
+    const vec2 g = t * vec2(48.0, 24.0) - 0.5, f = fract(g);
+    const ivec2 c = ivec2(floor(g));
+    return mix(mix(wiped_cell(c), wiped_cell(c + ivec2(1, 0)), f.x), mix(wiped_cell(c + ivec2(0, 1)), wiped_cell(c + ivec2(1, 1)), f.x), f.y);
+}
+
 // How far a drop that sticks and slips lags behind its slots, in slots along the way they move, as they move on steadily
 // (`travel` slots so far): pinned (contact-angle hysteresis holds it) for the first `stick` of each slot they move, then
 // slipping quickly to catch them up; `phase` (0..1) its own. At most `stick` (under a slot: the drop is found in its
@@ -202,17 +216,22 @@ void main() {
     const vec2 dir = vec2(sin(way), cos(way)); // the way the drops are blown on the glass
     const float since = car_z.w;
     // The film of water heavy rain leaves on the glass between the drops (on the windscreen coming back over a third of
-    // a drop's time after a wiper passes: under half a second in a downpour): the world behind it smeared, wavering along the drops' way as the water runs.
+    // a drop's time after a wiper passes: under half a second in a downpour; its edge there soft and wavering, not the
+    // wiped grid's cells): the world behind it smeared, wavering. Its waves held by the glass, swaying as the rain's clock
+    // goes (moving with the drops, they swept across the side glass at the car's speed).
     float sheet = glass == 0 ? film.x : glass == 1 ? film.y : glass == 2 ? film.z : film.w;
-    if (wipes && sheet > 0.0) sheet *= min(wiped_ago(at) * 3.0, 1.0);
     const vec3 view = normalize(v_world - eye[v_view].xyz);
     vec3 under = vec3(0.0);
     float under_a = 0.0;
     if (sheet > 0.004) {
-        const vec2 w = q * vec2(0.35, 0.09);
+        const vec2 w = at / slot * vec2(0.35, 0.09) + 0.6 * vec2(sin(clock * 0.9), cos(clock * 0.7));
         // (two waves each way at angles to each other: no bands)
         const float ripple = 0.6 * sin(w.x + 1.7 * sin(w.y * 2.3 + w.x * 0.5)) + 0.4 * sin(2.7 * w.x - 1.9 * w.y + 1.3 * sin(0.7 * w.x));
         const float waver = 0.6 * sin(w.y * 3.1 + 2.0 * sin(w.x * 1.3)) + 0.4 * sin(1.7 * w.y + 2.2 * w.x);
+        if (wipes) {
+            const vec2 cell = (extent.zw - extent.xy) / vec2(48.0, 24.0);
+            sheet *= min(wiped_smooth(at + vec2(ripple, waver) * cell * 0.35) * 3.0, 1.0);
+        }
         const vec3 smeared = normalize(view + (across * ripple + up * waver) * (0.2 * sheet));
         under = (sky.w > 0.5 ? textureLod(u_world, smeared, 4.0).rgb : sky.rgb * 0.6) * 0.8;
         under_a = sheet * (0.6 + 0.1 * ripple) * fade;

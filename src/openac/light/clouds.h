@@ -41,6 +41,7 @@ struct CloudOptions {
     int size = 256, slices = 32;
     bool temporal = true; // render::CloudSky::temporal (on at 32 slices: 0.23 ms on the Quest at Magione, off at 16 0.46)
     bool shadows = true;
+    bool follow = true;   // render::CloudSky::follow (--cloud-follow)
 };
 
 } // namespace openac::light
