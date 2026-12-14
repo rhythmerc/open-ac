@@ -490,6 +490,13 @@ TEST(cabin_glass_drops_moved_by_the_air_gravity_and_braking) {
     CHECK(braking.along[W::Side][0] > 0.3f && braking.along[W::Roof][1] > 0.3f);
     const auto turning = render::cabin_glass_drift({0, 0, 30 / 3.6f}, {-7, 0, 0}, down);
     CHECK(turning.along[W::Rear][0] > 0.3f && std::fabs(turning.along[W::Side][0]) < 0.05f);
+    // The clinging drops: still at rest (gravity runs only the larger ones), pushed by the air at speed, far slower than
+    // the running ones. A share of them runs: a few at rest, more in heavy rain, most along the side glass at speed.
+    for (int k = 0; k < W::kKinds; ++k) CHECK(rest.cling[k] == 0 && rest.running[k] > 0.05f && rest.running[k] < 0.3f);
+    CHECK(fast.cling[W::Side] > 0.005f && fast.cling[W::Side] < 0.1f * -fast.along[W::Side][0]);
+    const auto pouring = render::cabin_glass_drift(still, still, down, 0.6f);
+    CHECK(pouring.running[W::Side] > rest.running[W::Side] + 0.05f);
+    CHECK(fast.running[W::Side] > 0.4f && fast.running[W::Rear] < fast.running[W::Side]);
     // The share of the windscreen's drops each kind is given: fewer on the side glass, fewer still moving; the rear
     // glass few in the wake; a roof all of them.
     CHECK(render::cabin_glass_rate(W::Side, 0) < 0.5f && render::cabin_glass_rate(W::Side, 30) < render::cabin_glass_rate(W::Side, 0));

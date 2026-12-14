@@ -31,7 +31,7 @@ the picture is AC's (`tools/baseline.py check`); under Enhanced they are on.
 | Spray | `--spray on \| off` | The haze the cars ahead throw up off a wet road. The panel: "Spray". |
 | Splashes | `--splashes on \| off` | The rain landing about the eyes: crowns on the ground, ripples on standing water. The panel: "Splashes". |
 | Windscreen | `--windscreen on \| off` | Drops on the player's car's windscreen, blown up it at speed, cleared by its wipers. The panel: "Windscreen". |
-| Side glass | `--side-glass on \| off` | With the windscreen's: drops on the car's other glass seen from the seat (side, rear and quarter windows), dragged back along it at speed. The panel: "Side glass". |
+| Side glass | `--side-glass on \| off` | With the windscreen's: drops on the car's other glass seen from the seat (side, rear and quarter windows): the small ones clinging, the larger running down it (or dragged back along it at speed), some sticking and slipping. The panel: "Side glass". |
 | Wipers | `--wipers auto \| off \| slow \| fast` | The player's car's wipers: as hard as it rains (auto, the default), or held. The panel: "Wipers". Not a look's switch: they run in the rain under either preset. |
 | Wet grip | `--wet-grip on \| off` | The tyres' grip falls on a wet road. |
 | Rain sound | `--rain-sound on \| off` | Its sound. The panel: "Sound". |
@@ -235,8 +235,33 @@ VR):
     a seventh of it up) and the roof (0.8 of it); little in the rear glass's wake (0.15); gravity runs them down
     vertical glass at 2 cm/s while the air is slower than 4 m/s along it (gone by 15 m/s); braking, accelerating and a
     turn throw them the other way in the glass's plane as on the windscreen (from 0.1 g, 0.5 m/s at 0.7 g; a bump's
-    rise and fall left out). Smoothed over a quarter of a second, drawn out behind as they move (from 2 cm/s, fully
-    from 0.5 m/s).
+    rise and fall left out). Smoothed over a quarter of a second. These are the running drops' (below).
+  - **Running and clinging** (the facts below; the numbers ours, set by eye): a drop on glass stays where it is until
+    a force larger than the glass's hold moves it. The hold is contact-angle hysteresis: the drop's back edge (its
+    receding angle) and front (its advancing angle) differ, and the most it holds is about γ·w·(cos θr − cos θa), γ
+    water's surface tension, w the drop's width (Furmidge's relation [White and Simon]). Gravity's pull grows as its
+    volume (w³), the hold as its width, so only drops past a size run down vertical glass: for angles of 50° and 20°
+    (ours, glass that is not clean) about 12 µL, 6 mm across, near water's capillary length of about 3 mm [capillary
+    length]; raindrops are 0.1 to 9 mm across [rain], so most that land cling, tiny, and the larger (and those grown by
+    merging) run. The air's push grows as a drop's height times its speed squared (it moves a drop past a critical
+    Weber number, ρ_air·U²·h/γ [White and Simon]): drops of 125 µL moved below 9.9 m/s and 200 µL below 7.9 m/s in
+    their tunnel; a drop a quarter as tall needs the air twice as fast, so at speed the larger move first and the
+    small cling longest. Near the force that frees them drops move in jerks, a stick-slip: pinned while the force
+    builds, then the edge jumps on and pins again, the mean speed far below a free slide's; further past it they slide
+    smoothly, their speed growing with how far past it they are (Ca ∝ Bo − Bo_c) [Sbragaglia et al.].
+    So the other glass's drops are in two layers of slots (the windscreen's two, each with its own motion here): the
+    **running** drops, a share of them (12% at rest in a drizzle, 25% in heavy rain from 0.6, up to 60% at speed: from
+    30 to 145 km/h of air along the glass, less in the rear glass's wake), 1.25 times the size, moving as above: the
+    larger half smoothly, drawn out behind them in a short trail (from 5 mm/s), the smaller half sticking and slipping
+    while slow; and the **clinging** drops, the rest, 0.65 times the size, still at rest (gravity moves none of them)
+    and, as the air pushes them from 50 km/h (3 cm/s at 160 km/h along the side glass), sticking and slipping on, not
+    drawn out.
+    A drop that sticks and slips lags behind its slots (which move steadily) by up to a slot: pinned for 60 to 90% of
+    each slot they move (each slot's own: the glass's hold there), then slipping to catch them up at 2.5 to 10 times
+    their speed; each drop its own phase. At 2 cm/s down the glass that is a 1.4 cm slip every 0.7 s, pinned 0.4 to
+    0.6 s of it. Faster than 6 to 15 cm/s the running drops run smoothly (a slip every few frames would flicker), each
+    keeping its lag. In the shader (`slip_lag`) a drop's lag is a function of how far its slots have gone and of the
+    hash it already has; it stays within the slot behind it, so the same slots are looked at as before.
   - **Open cars**: no windscreen found, no other glass looked for (an open-wheeler, the Tatuus); a roadster's
     windscreen found and its windows up or a hard top, those too; its windows down (the MX-5 NA), none.
 - **Fixed with it**: a drop's tail is drawn from the slot ahead of it the way the drops move (it was the one behind,
@@ -247,8 +272,10 @@ VR):
 Their sound: "Wiper sound" under Sound below.
 
 Not done: CSP's `[WIPERS]` wobble by the wind and `[WIPERS_TRACE_...]` (which glass a wiper clears), the glass fogging
-inside, a rear wiper, a button for the wipers (the panel's Wipers and `--wipers` only), the drops running down the glass
-when parked (beyond the other glass's slow crawl).
+inside, a rear wiper, a button for the wipers (the panel's Wipers and `--wipers` only), the windscreen's drops running
+down it when parked (the other glass's do), a running drop taking up the clinging drops in its way and leaving the glass
+clear behind it (each slot's drop knows nothing of another's: it needs a state kept a frame to the next, such as a
+table of each slot's drop).
 
 Cost on the desktop's simulated headset (as below), from the Abarth 500's seat at Magione at rain 0.5: the eyes' pass
 2.36 ms without, 2.38 to 2.40 with (+0.02 to 0.04 ms; the windscreen a quarter of the view). ✔ On the Quest (2026-12-13,
@@ -260,7 +287,10 @@ there within the noise. The
 other glass (2026-12-13, the Abarth at Magione at rain 0.5, the head ahead, two runs each way of 600 frames): the eyes'
 pass 2.23 to 2.38 ms without, 2.28 to 2.41 with in the steadier run (within the noise; the other run 2.40 to 2.66, the
 GPU shared). Its pixels are the side windows at the view's edges, the same shader's work each; on the Quest perhaps
-+0.1 to 0.3 ms more when the head turns to them, to be measured.
++0.1 to 0.3 ms more when the head turns to them, to be measured. Their drops running and clinging (the same place, parked,
+two runs each of 900 frames, the steady windows' medians): the eyes' pass 2.34 to 2.50 ms before, 2.32 to 2.44 after
+with the head ahead; turning slowly to the driver's window, 2.04 to 2.26 before, 2.05 to 2.29 after: within the noise
+(per slot looked at, a fraction, a min and a smoothstep more; on the Quest to be measured).
 
 ### What it costs
 
@@ -893,6 +923,10 @@ less than dry: the shadows skipped and the eyes' shadow reads with them pay for 
 - GT7: https://racinggames.gg/gran-turismo/how-to-get-rain-in-gran-turismo-7/ ; https://gtplanet.net/forum/threads/gran-turismo-7-track-conditions.394429/latest ; PSVR2 review https://uploadvr.com/gran-turismo-7-psvr2-review/
 - Forza: https://news.xbox.com/en-us/2023/01/25/forza-motorsport-delivers-a-generational-leap-in-fidelity-immersion-and-realism/ ; https://forums.forza.net/t/why-are-there-no-puddles-when-it-rains/669486 ; Forza 6 puddles https://kotaku.com/forza-6-puddles-will-ruin-your-day-in-the-best-way-1729537764
 - Aquaplaning (Horne): https://en.wikipedia.org/wiki/Aquaplaning
+- White and Simon, Drop interface and airflow unsteadiness in wind-forced drop depinning (2021; Furmidge's relation, the critical Weber number, their tunnel's drops): https://arxiv.org/abs/2105.03507
+- Sbragaglia, Biferale, Amati, Varagnolo, Ferraro, Mistura and Pierno, Sliding drops across alternating hydrophobic and hydrophilic stripes (stick-slip near the critical angle; Ca ∝ Bo − Bo_c): https://arxiv.org/abs/1310.4803 ; Varagnolo et al., Stick-slip sliding of water drops on chemically heterogeneous surfaces, Phys. Rev. Lett. 111, 066101 (2013): https://arxiv.org/abs/1305.1162
+- Milne and Amirfazli, Drop shedding by shear flow for hydrophilic to superhydrophobic surfaces, Langmuir 25, 14155 (2009) (the review of drops moved by the air White and Simon cite)
+- Capillary length (about 3 mm for water): https://en.wikipedia.org/wiki/Capillary_length ; raindrops 0.1 to 9 mm across: https://en.wikipedia.org/wiki/Rain
 
 ## Credits
 

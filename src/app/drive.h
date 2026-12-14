@@ -397,7 +397,7 @@ private:
     // car's velocity last frame (the forces on them).
     std::vector<int> cabin_glass_;
     bool glass_sheltered_ = false, cabin_started_ = false;
-    float cabin_drift_[render::Windscreen::kKinds][2] = {};
+    float cabin_drift_[render::Windscreen::kKinds][2] = {}, cabin_cling_[render::Windscreen::kKinds] = {};
     sim::V3 cabin_velocity_was_{};
     void update_cabin_glass(double seconds);
     // The spray thrown up by the cars ahead on a wet road, as thick as it is at the eyes now (0..1; light::spray_fog),

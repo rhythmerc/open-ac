@@ -122,7 +122,7 @@ std::vector<int> find_cabin_glass(const gt3r::scene::Model& car, const gr::Vec3&
     return out;
 }
 
-GlassDrift cabin_glass_drift(const gr::Vec3& velocity, const gr::Vec3& accel, const gr::Vec3& down) {
+GlassDrift cabin_glass_drift(const gr::Vec3& velocity, const gr::Vec3& accel, const gr::Vec3& down, float intensity) {
     // Each kind's two axes in the car's frame (Windscreen::Other): the side glass's its z (ahead) and y, the rear's x
     // and y, the roof's x and z.
     static const gr::Vec3 axes[Windscreen::kKinds][2] = {{{0, 0, 1}, {0, 1, 0}}, {{1, 0, 0}, {0, 1, 0}}, {{1, 0, 0}, {0, 0, 1}}};
@@ -149,6 +149,13 @@ GlassDrift cabin_glass_drift(const gr::Vec3& velocity, const gr::Vec3& accel, co
             u += s * tx / force, v += s * ty / force;
         }
         out.along[k][0] = u, out.along[k][1] = v;
+        // The clinging drops: below gravity's reach, moved by the air from a faster flow than the running ones (the
+        // air's push as a drop's height times the air's speed squared: a drop a quarter as tall needs it twice as
+        // fast), sticking and slipping as they go.
+        out.cling[k] = 0.03f * reach * smooth(14, 45, along);
+        // The share running: more in heavier rain (drops merging past the size gravity moves), more at speed.
+        const float rest = 0.12f + 0.13f * std::clamp(intensity / 0.6f, 0.0f, 1.0f);
+        out.running[k] = rest + (0.6f - rest) * reach * smooth(8, 40, along);
     }
     return out;
 }

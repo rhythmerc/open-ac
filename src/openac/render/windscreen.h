@@ -42,16 +42,24 @@ struct Windscreen {
     // with `others` on: no wipers, each point placed by the way it faces in the car's frame (projected along the car's
     // axis it faces most: the side glass onto the car's z and y, the rear glass onto x and y, a roof onto x and z; glass
     // facing ahead and not the windscreen's takes the windscreen's drops and motion, unwiped). Each kind its own drops,
-    // motion and clock (GlassKind): fewer on the side glass, sheltered from the rain while moving.
+    // motion and clock (GlassKind): fewer on the side glass, sheltered from the rain while moving. Its drops in two
+    // layers, each with its own slots: those running (larger, a share of them; the smaller half of them sticking and
+    // slipping while slow) and those clinging (sticking and slipping as their slots creep on, still while they do not).
+    // A drop that sticks and slips lags behind its slots by up to a slot (pinned for most of each slot they move, then
+    // slipping quickly to catch up), by `travel`.
     bool others = false;
     enum GlassKind { Side, Rear, Roof, kKinds };
     struct Other {
-        float flow[2] = {0, 0}; // how far the drops have moved along its two axes, metres, modulo kFlowSlots slots
-        float drift = 0;        // the way they move, radians from its second axis towards its first
-        float streak = 0;       // how far a drop is drawn out (0 .. 1)
-        float clock = 0;        // drops given a slot in all
-        float fill = 0.4f;      // the share of the slots holding one
-        float size = 1;         // their size
+        float flow[2] = {0, 0};   // how far the running drops' slots have moved along its two axes, metres, modulo kFlowSlots slots
+        float cling[2] = {0, 0};  // and the clinging drops' (the same way, slower)
+        float travel[2] = {0, 0}; // how far the running and the clinging drops' slots have gone to stick and slip by, in
+                                  // slots, modulo kFlowSlots
+        float drift = 0;          // the way they move, radians from its second axis towards its first
+        float streak = 0;         // how far a running drop is drawn out (0 .. 1)
+        float clock = 0;          // drops given a slot in all
+        float fill = 0.4f;        // the share of the slots holding one
+        float size = 1;           // their size
+        float running = 0.33f;    // the share of the drops running (the rest clinging)
     };
     Other other[kKinds];
     float since = 0;            // the clock (each kind's) from which their drops show (very negative: wet through at the start)
@@ -81,14 +89,22 @@ std::vector<int> find_cabin_glass(const gt3r::scene::Model& car, const gr::Vec3&
 
 // How the drops move on the car's other glass (Windscreen::Other: their two axes as the shader projects them), in
 // m/s: `velocity` the car's and `accel` its acceleration (less gravity), `down` gravity's way, all in the car's frame
-// (x across, y up, z ahead). The air drags them back along the side glass and the roof (from about 20 km/h; 1 m/s
-// along the side at 200 km/h, a little up as it goes), little on the rear glass in the car's wake; gravity runs them
-// down vertical glass when the air is slow (2 cm/s); braking, accelerating and a turn throw them the other way in the
-// glass's plane (from 0.1 g: 0.5 m/s at 0.7 g, as on the windscreen). Ours, set by eye.
+// (x across, y up, z ahead); `intensity` the rain's (light::RainState). Drops held by the glass (contact-angle
+// hysteresis) until a force larger than its hold moves them: the larger ones run (gravity's pull grows as their volume,
+// the hold as their width; the air's as their height times its speed squared), the smaller cling (docs/RAIN.md "The
+// other glass"). The running drops (`along`): the air drags them back along the side glass and the roof (from about
+// 20 km/h; 1 m/s along the side at 200 km/h, a little up as it goes), little on the rear glass in the car's wake;
+// gravity runs them down vertical glass when the air is slow (2 cm/s); braking, accelerating and a turn throw them the
+// other way in the glass's plane (from 0.1 g: 0.5 m/s at 0.7 g, as on the windscreen). The clinging ones (`cling`,
+// their mean speed the running ones' way): still until the air pushes them (from 50 km/h, 3 cm/s at 160 km/h along the
+// side glass), sticking and slipping. The share running (`running`): 12% at rest in a drizzle to 25% in heavy rain
+// (drops merging into larger ones), up to 60% at speed (the air moving the smaller ones too). Ours, set by eye.
 struct GlassDrift {
     float along[Windscreen::kKinds][2];
+    float cling[Windscreen::kKinds];
+    float running[Windscreen::kKinds];
 };
-GlassDrift cabin_glass_drift(const gr::Vec3& velocity, const gr::Vec3& accel, const gr::Vec3& down);
+GlassDrift cabin_glass_drift(const gr::Vec3& velocity, const gr::Vec3& accel, const gr::Vec3& down, float intensity = 0);
 // The share of the windscreen's drops (windscreen_drop_rate) each kind of other glass is given at `speed` m/s: rain
 // falls on glass as it faces into the rain's way relative to the car (falling at about 7 m/s, coming from ahead as fast
 // as the car goes): side glass (leaning in a little) a third at rest and a sixth moving; the rear glass most at rest

@@ -1617,7 +1617,7 @@ void Drive::update_cabin_glass(double seconds) {
         };
         velocity = local(s.velocity), accel = local(a), down = local({0, -1, 0});
     }
-    const render::GlassDrift drift = render::cabin_glass_drift(velocity, accel, down);
+    const render::GlassDrift drift = render::cabin_glass_drift(velocity, accel, down, i);
     const float keep = std::exp(-float(seconds) / 0.25f), wrap = W::kFlowSlots * w.slot;
     const auto smooth = [](float a, float b, float x) {
         const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
@@ -1632,7 +1632,20 @@ void Drive::update_cabin_glass(double seconds) {
         }
         const float moving = std::hypot(d[0], d[1]);
         g.drift = moving > 0.005f ? std::atan2(d[0], d[1]) : 0.0f;
-        g.streak = smooth(0.02f, 0.5f, moving);
+        // The running drops drawn out behind as they move: a short trail from 5 mm/s, longer as they go faster.
+        g.streak = std::max(0.35f * smooth(0.005f, 0.02f, moving), smooth(0.02f, 0.5f, moving));
+        // The clinging drops' slots creep the same way at their own pace.
+        float& c = cabin_cling_[k];
+        c = c * keep + drift.cling[k] * (1 - keep);
+        if (moving > 1e-4f)
+            for (int a = 0; a < 2; ++a) g.cling[a] = std::fmod(g.cling[a] + d[a] / moving * c * float(seconds), wrap);
+        // How far each layer's slots have gone, to stick and slip by: a slip a slot (in the first layer's), so the
+        // running drops only while slow (from 15 cm/s a slot's slip each tenth of a second would flicker: they run
+        // smoothly, each lagging where it was).
+        const float slots = W::kFlowSlots;
+        g.travel[0] = std::fmod(g.travel[0] + moving * (1 - smooth(0.06f, 0.15f, moving)) * float(seconds) / w.slot, slots);
+        g.travel[1] = std::fmod(g.travel[1] + c * float(seconds) / w.slot, slots);
+        g.running = drift.running[k];
         if (!glass_sheltered_) g.clock += render::windscreen_drop_rate(i) * render::cabin_glass_rate(W::GlassKind(k), speed) * float(seconds);
         // Fewer and smaller on the side glass, fewer still as the air sweeps them off (the side glass sheltered from the
         // rain while moving: half as many from 35 m/s).
