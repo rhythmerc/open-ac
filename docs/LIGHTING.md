@@ -86,6 +86,8 @@ flags. In the headset, the debug panel's Light tab has the preset and each switc
 | Puddles | `--puddles on \| off` | With wet surfaces: water standing where it collects on the road (its dips, its low edges, against kerbs), mirrors; its drained parts damp (docs/RAIN.md "Puddles"). |
 | Falling rain | `--rain-drops on \| off` | Streaks about the eyes (docs/RAIN.md). |
 | Spray | `--spray on \| off` | The haze the cars ahead throw up off a wet road (docs/RAIN.md). |
+| Car glints | `--car-lamp-glints on \| off` | The lamps (headlamps, tail lamps, the track's) glint on the cars' paint, glass and chrome as their mirror shows them; the reflection map's lamps brighter than white ("Lamps on cars" below). |
+| Wet cars | `--car-wet on \| off` | With rain: the cars as wet as the road, their paint mirroring more and more sharply, tyres and trim darker and glossier (docs/RAIN.md "Wet cars"). |
 
 ## The Enhanced weather (`src/openac/light/made_weather.h`)
 
@@ -590,5 +592,56 @@ Not modelled: a car's own high-beam lamps lit brighter (AC's `lights.ini` has on
 every lamp; a CSP car config may name high-beam meshes, which open-ac does not read yet), the high beams lighting the
 falling rain (the drops take the first two of the player's lights, the low beams), and the glare others would see
 (the player's lamps light nothing anyone else sees: the wet road's lamp map leaves them out).
+
+## Lamps on cars (`--car-lamp-glints on | off`; `render::Lighting::car_glints`)
+
+Following a car at night, our headlamps and those behind us should show in its paint, glass and bumper as bright
+glints; in a tunnel the rows of lamps should run along a car's body. Without the switch a car looked matte under any
+lamp, for four reasons, all generic:
+
+- **AC's highlight is made for one sun.** A lamp's highlight (`add_lights`) is the material's Blinn-Phong as AC has
+  it, not normalized: at a paint's exponent (the 458's and the Miata's 50) a lobe about 20 degrees across at
+  `ksSpecular` (0.5 to 1) times the lamp's light there. A broad, dim sheen over a red that the same lamp already lights:
+  no image of the lamp. A small lamp seen in a mirror is far brighter than its light on a matte surface, as its energy
+  comes back in a small solid angle.
+- **The mirror has no lamps in it.** The paint's mirror is the reflection map times its fresnel (the 458's 0.07 square
+  on): the map holds the track only (no cars, so no headlamps), and a CSP config's lamps glow there at most at the
+  display's white (`emissive.z`), which 0.07 makes 18 of 255: nothing.
+- **The lights at low resolution** (the headset's form) carry one direction a texel, the lights' mean as far as they
+  agree, and weigh the highlight by how far they agree: a tunnel's row of lamps ahead and behind averages to one
+  direction overhead, at a part of its weight.
+- **The configs' own weights.** A track light's highlight weighs its `SPECULAR_MULT`, 0 by the wiki's default: SRP
+  gives its tunnel lamps 1 and its street lamps none (the cubemap shows those in CSP). And SRP's tunnel lamps light
+  with `DIFFUSE_CONCENTRATION` 0.15, light from all round, which floods a car evenly: matte. (Left as the configs say.)
+
+With the switch (Enhanced), on a car's meshes in the eyes (`FragmentUniforms::car`):
+
+- **Glints.** Each lamp adds, besides its highlight, a glint: its light (as it reaches the point, times its specular
+  weight) times Blinn-Phong at the glint's exponent, normalized ((m + 8) / 8 as the wet road's lamps, `wet_lamps.h`),
+  added to what the material mirrors, so it takes the mirror's own share: its fresnel, its `txMaps` blue, the sky
+  the point sees (a cabin under its roof shows none), and a wet car's more. As sharp as the reflection: AC blurs a
+  material's reflection about 90 / n degrees at an exponent n (docs/formats/assetto_corsa.md "Glass and reflections"),
+  which Blinn-Phong matches at about 1.6 n^2 (its half-brightness about 106 / n degrees off the mirror direction);
+  held to 256 at most (`kCarGlintMost`: 8 degrees off, 33 times as bright as the plain lobe at its middle), so a
+  lamp's image is a few pixels wide on a curved panel rather than one that flickers from pixel to pixel (a headlamp
+  at 10 m is itself about a degree across, and the lights at low resolution give a direction only about right). Paint, glass and
+  chrome glint; tyres and plastic (fresnel 0.05 or less) hardly, unless wet. The same in every form of the lights: each
+  light of a tile (the light loop: the `pow` once more), and at low resolution from their one direction and weight.
+  No light is in a glint that does not light the point: a low beam's flat top keeps its glints off the car ahead's
+  rear window, as it keeps its glare from the driver (its purpose); high beams light the whole rear and glint there.
+- **The reflection map's lamps** (a CSP config's glow, the tunnel's and the streets' lamps) are held at 8 times the
+  display's white there (`kCubeGlowMost`; in linear light its power 2.2) instead of at white, so a mirror of 0.07
+  still shows them over the paint, and its blur (the material's gloss) spreads them as wide as bright.
+
+Cost: no new branch and no read, a `pow`, a few multiply-adds and one more colour carried from the lights to the
+reflection: +35 instructions of 2,745 in the eyes' LIGHTS_LOW form (SPIR-V after `spirv-opt`; +68 of 2,930 in the
+desktop's). Measured on the desktop (`--xr --gpu-parts`, Monado's simulated headset, eyes 1680 wide, TAA with 2x
+MSAA, the lights at low resolution, SRP's tunnel from the 458's seat at night, before and after twice): the eyes 9.75
+and 9.40 ms before, 9.33 and 9.68 after (medians), no change past the runs' own spread. The headset's own measure is
+still to take. The wet car's numbers cost nothing in the shader but the sky's weight on its colour.
+
+Not done: glints on the reflection map's own cars (they are not drawn into it), lamps' glare outside their cone (a
+low beam's flat top, a spot seen from beside it): the lights at low resolution carry no light that does not light
+the point.
 
 Next (the order agreed): rain and wet roads; rain physics (research and a plan: [RAIN.md](RAIN.md)).

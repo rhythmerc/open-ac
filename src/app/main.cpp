@@ -134,6 +134,8 @@
 //            [--csp-configs on | off]                    a track's CSP config: its materials' glow by the time of day
 //            [--headlamps on | high | off]               each car's headlamps light what is ahead of it (high: the
 //                                                        player's high beams); in a drive, the pad's Y or L steps them
+//            [--car-lamp-glints on | off]                the lamps glint on the cars' paint, glass and chrome as their
+//                                                        mirror shows them (docs/LIGHTING.md "Lamps on cars")
 //            [--clouds procedural | game | off]          the sky's clouds: our own (docs/CLOUDS.md), the game's pictures, none;
 //                                                        their weather by hand: --cloud-cover <0..1>, --cloud-type <0 stratus
 //                                                        .. 1 cumulus>, --cloud-density <x>, --cloud-base <m>, --cloud-thickness
@@ -156,7 +158,9 @@
 //                                                        their look by hand, docs/RAIN.md "Splashes"), --spray on|off
 //                                                        (the haze behind the cars ahead), --windscreen on|off (drops on
 //                                                        the car's windscreen), --side-glass on|off (and on its side,
-//                                                        rear and quarter windows), --wipers auto|off|slow|fast, --wet-grip
+//                                                        rear and quarter windows), --car-wet on|off (the cars wet: their
+//                                                        paint mirroring more, tyres and trim darker and glossier),
+//                                                        --wipers auto|off|slow|fast, --wet-grip
 //                                                        on|off (the tyres' grip on a wet road), --rain-sound on|off,
 //                                                        --rain-sound-spatial on|off (placed about the turning head; off:
 //                                                        as the head faces ahead in the car),
@@ -728,6 +732,8 @@ int main(int argc, char** argv) {
         } else if (a == "--wet" && i + 1 < argc) scene.look.wet = std::string(argv[++i]) == "on";
         else if (a == "--puddles" && i + 1 < argc) scene.look.puddles = std::string(argv[++i]) == "on";
         else if (a == "--steady-reflections" && i + 1 < argc) scene.look.steady_reflections = std::string(argv[++i]) == "on";
+        else if (a == "--car-lamp-glints" && i + 1 < argc) scene.look.car_glints = std::string(argv[++i]) == "on";
+        else if (a == "--car-wet" && i + 1 < argc) scene.look.car_wet = std::string(argv[++i]) == "on";
         else if (a == "--ripples" && i + 1 < argc) scene.look.ripples = std::string(argv[++i]) == "on";
         else if (a == "--rain-drops" && i + 1 < argc) scene.look.rain_drops = std::string(argv[++i]) == "on";
         else if (a == "--splashes" && i + 1 < argc) scene.look.splashes = std::string(argv[++i]) == "on";

@@ -34,6 +34,14 @@ struct Look {
     // The reflection looked up as from where the car is now, its faces drawn a few frames ago taken as moved with it
     // (render::ReflectionOptions::proxy): steady at speed with a face or two drawn a frame.
     bool steady_reflections = false;
+    // The cars' paint, glass and chrome under the lamps (docs/LIGHTING.md "Lamps on cars"): each lamp a glint as the
+    // material's mirror shows it, as sharp as its reflection and normalized (AC's highlights are made for one sun: at
+    // a paint's gloss a lamp's is broad and dim), and the reflection map's lamps brighter than the display's white
+    // (render::Lighting::car_glints).
+    bool car_glints = false;
+    // The cars wet in the rain (docs/RAIN.md "Wet cars"): as wet as the road, their paint, glass and chrome mirroring
+    // more and more sharply, their tyres, rubber and plastics darker and glossier (render::Lighting::car_wetness).
+    bool car_wet = false;
 
     // It rains: the switch on and the procedural clouds to fall from.
     bool raining() const { return rain && clouds == Clouds::Procedural; }
@@ -45,6 +53,7 @@ struct Look {
         l.rain = l.wet = l.puddles = l.rain_drops = l.spray = l.splashes = l.windscreen = l.side_glass = true;
         // (Not `ripples`: 0.9 ms of the eyes' pass on the Quest, wet road in rain; on by hand until it is cheaper.)
         l.steady_reflections = true;
+        l.car_glints = l.car_wet = true;
         return l;
     }
     // "vanilla", "enhanced"; none for another name.

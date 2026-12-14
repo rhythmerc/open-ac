@@ -89,6 +89,13 @@ namespace {
 // by eye).
 constexpr float kRainGroundLight = 0.7f, kSplashGroundLight = 1.0f;
 
+// The lamps' glints on the cars (Lighting::car_glints; docs/LIGHTING.md "Lamps on cars"): their lobe's exponent at most
+// (Blinn-Phong's, at half its brightness 8 degrees off the mirror direction: a lamp's image a few pixels wide on a
+// car's curves, not one that flickers from pixel to pixel), and the brightest a CSP config's
+// glow is held to in the reflection map (display space), past the display's white, so a car's mirror of a tunnel's or
+// a street's lamps shows them brighter than the paint around them.
+constexpr float kCarGlintMost = 256.0f, kCubeGlowMost = 8.0f;
+
 // Where a mesh's draw distances are measured from, in the world: its box's middle, or the middle of the mesh a piece
 // was cut from (MeshSurface::lod_from).
 gr::Vec3 lod_point(const gr::Mat4& world, const gr::GpuModel::MeshInfo& mesh, const MeshSurface* s) {
@@ -128,6 +135,8 @@ struct FragmentUniforms {
                           // none), the height its heights are from
     float puddle_by[4];   // the depths past which water stands and its film is whole; damp, the gloss and the colour times these
     float puddle_look[4]; // standing water: the colour times this, its exponent, its mirror at most, its specular's least weight
+    float car[4];         // a car's: the lamps' glints' exponent at most (1: none) and their weight (Lighting::car_glints);
+                          // wet, its colour times 1 - this (the sky it sees)^2 (WetMaterial::darker)
     float glints[4];      // rain landing on the road (Lighting::Landing): a square metre's drops at once (0: none), the time over
                           // a life, a splash's light (m^2), the finest cells (metres)
     float ripples[4];     // and: the eyes' distance inside which the splashes drawn about them stand for it (0: none), a
@@ -2639,7 +2648,8 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
             const gr::Vec3 mine{m.emission[0], m.emission[1], m.emission[2]};
             const gr::Vec3 on = a.own_on ? mine : a.on, off = a.own_off ? mine : a.off, e = off + (on - off) * a.share;
             fu.emission[0] = e.x, fu.emission[1] = e.y, fu.emission[2] = e.z;
-            fu.emissive[2] = 1; // (its brightest channel held to 1, the rest in proportion: below)
+            // (Its brightest channel held to 1, the rest in proportion; in the reflection map past it, for the cars.)
+            fu.emissive[2] = into == Cube && light.car_glints ? (light.linear ? std::pow(kCubeGlowMost, 2.2f) : kCubeGlowMost) : 1.0f;
         }
         if (!mirror && q.item->glow && size_t(q.index) < q.item->glow->size())
             if (const std::array<float, 4>& g = (*q.item->glow)[size_t(q.index)]; g[3] > 0) fu.emission[0] = g[0], fu.emission[1] = g[1], fu.emission[2] = g[2];
@@ -2667,9 +2677,15 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
             fu.glare[0] = own->glare_c, fu.glare[1] = own->glare_exp, fu.glare[2] = own->glare_max, fu.glare[3] = own->glare_tarmac;
         }
         // The material's own reflection (below), or a wet track's: its numbers as rain leaves them (render/wet.h; the
-        // cars as they are).
+        // cars' with Lighting::car_wetness: wet_car_material).
         WetMaterial wm;
         if (own && own->fresnel_max > 0) wm.fresnel_c = own->fresnel_c, wm.fresnel_exp = own->fresnel_exp, wm.fresnel_max = own->fresnel_max, wm.fresnel_alpha = true;
+        const bool on_car = q.item->moves || q.item->travels;
+        if (light.car_wetness > 0 && on_car && own && !mirror && !cube) {
+            wm.ambient = fu.material[0], wm.diffuse = fu.material[1], wm.specular = fu.material[2], wm.exponent = fu.material[3];
+            wet_car_material(wm, light.car_wetness);
+            fu.material[0] = wm.ambient, fu.material[1] = wm.diffuse, fu.material[2] = wm.specular, fu.material[3] = wm.exponent;
+        }
         if ((light.wetness > 0 || light.water > 0) && own && !mirror && !q.item->moves && !q.item->travels) {
             wm.ambient = fu.material[0], wm.diffuse = fu.material[1], wm.specular = fu.material[2], wm.exponent = fu.material[3];
             wm.glare_c = fu.glare[0], wm.glare_exp = fu.glare[1], wm.glare_max = fu.glare[2], wm.glare_tarmac = fu.glare[3];
@@ -2714,7 +2730,12 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         }
         if (!cube) {
             fu.water[0] = wm.water, fu.water[1] = wm.water_specular * light.highlight;
-            fu.water[2] = wm.water > 0 && wet_lamps_ready_ ? 1.0f : 0.0f; // (the lamps it mirrors: render/wet_lamps.h)
+            fu.water[2] = wm.water > 0 && wet_lamps_ready_ && !on_car ? 1.0f : 0.0f; // (the lamps it mirrors: render/wet_lamps.h)
+            fu.car[0] = on_car && light.car_glints ? kCarGlintMost : 1.0f, fu.car[1] = on_car && light.car_glints ? 1.0f : 0.0f;
+            // (A lamp's glass, whose glow is times its colour, not darker: its light the same in the rain.)
+            fu.car[2] = fu.emission[0] > 0 || fu.emission[1] > 0 || fu.emission[2] > 0 ? 0.0f : wm.darker;
+        } else {
+            fu.car[0] = 1;
         }
         fu.emissive[0] = !emissive ? 0.0f : own->emissive_red ? 2.0f : 1.0f;
         fu.emissive[1] = own && own->emissive_plain ? 1.0f : 0.0f;

@@ -93,8 +93,7 @@ without the shadows' code (fewer registers) is not built yet.
 Each track mesh's material numbers changed on the CPU as it draws (`ForwardRenderer::draw_mesh`), by the wetness and
 water in `Lighting` and the mesh's kind (`MeshSurface::wet`). The road's mirror is the existing reflection (the
 reflection map, else the sky's colours), its share for the water given apart (FragmentUniforms `water`) and the larger
-of the two seen. Cars are left as they are: their cabins are not told
-apart from their bodies, and a wet dashboard would be wrong.
+of the two seen. Cars: "Wet cars" below.
 
 - **Its kind**, first from the physical ground under it (`wet_kind_on_ground`), where there is one: up to 24 of the
   mesh's triangles, each tried at its middle. Where most (60%) lie on a surface but a wall (within 15 cm), the mesh is
@@ -123,6 +122,38 @@ apart from their bodies, and a wet dashboard would be wrong.
 
 Not done yet: CSP configs' `[RAIN_FX]` lists (soaking, smooth and puddle materials), the dry line (B below), rain
 drops on the cars. Puddles: below.
+
+### Wet cars (`render::wet_car_material`; `--car-wet on | off`)
+
+A wet car looks glossier: water fills the clear coat's fine unevenness and lies over everything else, so what is
+around shows in it more and sharper, and rubber and plastic darken and shine. The car is as wet as the road
+(`Lighting::car_wetness`, the rain's wetness; no drying at speed or under a roof yet), its materials' numbers changed
+on the CPU as it draws, as the track's are (render/wet.h):
+
+- **Over everything, a film of water:** water's own mirror (its fresnel, 0.02 square on, at most a half at a glance;
+  the wet road's `water`, weighed by nothing of the material's) and its highlight (a specular weight of 0.25 at least).
+- **Paint, glass and chrome** (a fresnel of 0.3 or more at most; the stock cars' paint 0.5 to 0.6): darker by 15%,
+  their reflection three times as much square on (the 458's 0.07 to 0.21) and rising twice as soon towards a glance
+  (its power halved), at most a full mirror, and twice as sharp (the exponent, which sets the reflection's blur and
+  the lamps' glints, doubled; the sun's highlight half as bright again). So "the cube weighted more": the sky, the
+  stands and the lamps show in a wet car's flanks and hood.
+- **Tyres, rubber, plastics, leather** (0.05 or less): darker by 30% as they soak (about CSP's default 35% for most
+  materials), glossier (an exponent of 40 at least), their own little reflection doubled. Between the two, between.
+- **Not the cabin.** A car's interior is not told apart from its body by its materials (both have plastics, leather,
+  chrome), so the sky each vertex sees decides (render/sky_visibility.h, its colour's alpha `s`): the colour times
+  1 - darker s^2 (FragmentUniforms `car.z`), and the mirrors, as every reflection, only within the sky the vertex sees.
+  (The glass lets the sky through for the light, so a dash under the windscreen darkens a little.)
+
+Chosen by look for the cost, from these candidates:
+
+| | Kept | Why |
+| --- | --- | --- |
+| The reflection weighted more and sharper, water's mirror | yes | Numbers only: no shader change, no cost. The strongest cue. |
+| Tyres, rubber and trim darker and glossier | yes | Numbers, and a multiply-add in the eyes for the sky's weight. |
+| The lamps glinting in it | yes | LIGHTING.md "Lamps on cars": a wet car takes them at its larger share. |
+| Beading on the panels facing up (a normal perturbed by a small picture or a hash, still when parked, streaking back at speed) | no | A read or a hash and derivatives for every car pixel, in the shared eyes' shader (its registers cost every pixel: the first ripples cost 7 ms switched off). At the headset's resolution a bead is under a pixel but on the player's own hood: shimmer. Worth it only as a car-only shader form, later. |
+| Rain landing on the hood and roof (crowns, ripples) | no | The same cost and the same shimmer; the splashes about the eyes (above) already land on the road around. |
+| A sheen on matte parts | in part | Water's mirror and highlight over everything are that sheen. |
 
 ### Lamps on a wet road (`src/openac/render/wet_lamps.h`, `shaders/wet_lamps.frag`; `--wet-lamps <side>`)
 

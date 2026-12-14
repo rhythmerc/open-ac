@@ -494,6 +494,9 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::Checkbox("Ripples", &live.look.ripples);
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("The rain landing on the road farther off: ripples in the water's mirror, splashes in the lamps' light");
+    ImGui::SameLine();
+    ImGui::Checkbox("Cars", &live.look.car_wet);
+    ImGui::SetItemTooltip("The cars wet: paint, glass and chrome mirroring more and more sharply, tyres and trim darker and glossier");
     ImGui::BeginDisabled(!live.look.raining());
     labeled("Force", [&] {
         ImGui::SliderFloat("##rainforce", &live.rain_force, -0.05f, 0.7f, live.rain_force < 0 ? "Weather's" : "%.2f", ImGuiSliderFlags_AlwaysClamp);
@@ -543,6 +546,9 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     }
     ImGui::Checkbox("Linear light", &live.look.linear);
     ImGui::SetItemTooltip("Lit in linear light, as light adds up, instead of as AC draws");
+    ImGui::SameLine();
+    ImGui::Checkbox("Glints", &live.look.car_glints);
+    ImGui::SetItemTooltip("Lamps and headlamps glint on the cars' paint, glass and chrome as sharp as their reflections");
     ImGui::BeginDisabled(!live.has_csp_config);
     ImGui::Checkbox("CSP configs", &live.look.csp_configs);
     ImGui::EndDisabled();

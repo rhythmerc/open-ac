@@ -117,6 +117,25 @@ void wet_material(WetMaterial& m, MeshSurface::Wet kind, float wetness, float wa
     }
 }
 
+void wet_car_material(WetMaterial& m, float wetness) {
+    const float w = std::clamp(wetness, 0.0f, 1.0f);
+    if (w <= 0) return;
+    // How much it mirrors of its own: none to a little (tyres, plastics, leather: a fresnel at most 0.05) to paint's,
+    // glass's and chrome's (0.3 and up).
+    const float mirrors = std::clamp((m.fresnel_max - 0.05f) / 0.25f, 0.0f, 1.0f);
+    if (m.fresnel_max > 0) {
+        const float more = 1 + w * (1 + mirrors);
+        m.fresnel_c = std::min(m.fresnel_c * more, 1.0f);
+        m.fresnel_max = std::min(std::max(m.fresnel_max * more, m.fresnel_c), 1.0f);
+        m.fresnel_exp /= 1 + w * mirrors;
+    }
+    m.exponent = std::max(m.exponent * (1 + w * mirrors), m.exponent + (std::max(m.exponent, 40.0f) - m.exponent) * w);
+    m.specular = std::max(m.specular * (1 + 0.5f * w), m.specular + (std::max(m.specular, 0.25f) - m.specular) * w);
+    m.water_specular = 0.25f * w;
+    m.water = 0.5f * w;
+    m.darker = w * (0.3f - 0.15f * mirrors);
+}
+
 PuddleShading puddle_shading(const WetMaterial& dry, float wetness, float water) {
     PuddleShading p;
     const float w = std::clamp(wetness, 0.0f, 1.0f), standing = std::clamp(water, 0.0f, 1.0f);

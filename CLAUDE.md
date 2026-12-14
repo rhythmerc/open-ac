@@ -45,13 +45,14 @@
   docs/formats/traffic.md); `open-ac --traffic-check --track <folder> [--layout <name>] [--lanes <file.aip>]` checks one.
 - **Lighting** (docs/LIGHTING.md): vanilla AC's picture is the floor (`tools/baseline.py check` before each commit of
   lighting work, in `melee-xr`); `--time` any hour, `--time-speed`; night, moon and stars are ours (`src/openac/light`); enhancements
-  behind switches: `--preset vanilla|enhanced` (enhanced the default), `--csp-configs on|off` (docs/formats/csp.md), `--headlamps on|high|off` (the pad's Y steps them in a drive), `--lights-low on|off` (`--lights-scale`: their detail); a place to
+  behind switches: `--preset vanilla|enhanced` (enhanced the default), `--csp-configs on|off` (docs/formats/csp.md), `--headlamps on|high|off` (the pad's Y steps them in a drive), `--car-lamp-glints on|off` (lamps glinting in the cars' paint, glass
+  and chrome: "Lamps on cars"), `--lights-low on|off` (`--lights-scale`: their detail); a place to
   start: `--place x,y,z,degrees`.
 - **Rain** (docs/RAIN.md): `--rain on|off|<intensity>[,<wetness>,<water>]` (the weather's, none, or forced now), from the
   clouds' `--cloud-rain` (only with the procedural clouds: `--clouds procedural`); `--wet`, `--puddles`, `--ripples`,
   `--rain-drops`, `--rain-lamps`, `--splashes`, `--splash-reach <m>`, `--spray`, `--wet-grip`, `--rain-sound`,
-  `--rain-sound-spatial`, `--wet-lamps <side>`, `--dark-shadows on|off`; `--storm <0..1>` lightning and thunder (Enhanced;
-  `open-ac --thunder-clips <folder>` writes thunder to hear).
+  `--rain-sound-spatial`, `--wet-lamps <side>`, `--dark-shadows on|off`, `--car-wet on|off` (the cars wet: "Wet cars");
+  `--storm <0..1>` lightning and thunder (Enhanced; `open-ac --thunder-clips <folder>` writes thunder to hear).
 - **CSP configs** (docs/CSP_CONFIGS.md): Custom Shaders Patch's configs project fetched at run time, never committed:
   `open-ac --csp-fetch check | update | track <id> [--folder <dir>]`; the launcher's states as pictures: `--csp-state <state>`.
 - **Steam** (docs/STEAM.md): `open-ac --steam login` (a QR code for the Steam phone app), then `list`, `files <path>`,

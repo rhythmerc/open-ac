@@ -3,6 +3,8 @@
 #include "test_framework.h"
 
 #include "small_car.h"
+#include "args_file.h"
+#include "drive.h"
 
 #include "openac/light/clouds.h"
 #include "openac/light/drops.h"
@@ -130,6 +132,19 @@ TEST(rain_switches) {
     l.spray = false;
     CHECK(std::string(l.name()) == "custom");
     CHECK(render::Lighting{}.rain == nullptr && render::Lighting{}.wetness == 0);
+    // The cars' glints and wetness: Enhanced's, not Vanilla's; each a custom look alone; kept by the headset's file.
+    CHECK(e.car_glints && e.car_wet && !v.car_glints && !v.car_wet);
+    CHECK(!render::Lighting{}.car_glints && render::Lighting{}.car_wetness == 0);
+    for (int k = 0; k < 2; ++k) {
+        light::Look c = e;
+        (k == 0 ? c.car_glints : c.car_wet) = false;
+        CHECK(std::string(c.name()) == "custom");
+        app::DriveOptions d;
+        d.look = c;
+        app::DriveOptions back;
+        app::read_look(app::with_drive({}, d, false), back);
+        CHECK(back.look == c);
+    }
 }
 
 TEST(wet_surfaces_by_the_ground_under_them) {
@@ -217,6 +232,31 @@ TEST(wet_surfaces) {
     CHECK(std::fabs(grass.diffuse - 0.3f) < 1e-5f && grass.specular == dry.specular && grass.exponent == dry.exponent && grass.fresnel_max == 0 &&
           grass.water == 0);
     CHECK(std::fabs(wall.diffuse - 0.39f) < 1e-5f && wall.exponent > dry.exponent && wall.fresnel_max == 0 && wall.water == 0);
+}
+
+TEST(wet_cars) {
+    render::WetMaterial paint; // (the Miata's ext_chassis)
+    paint.specular = 0.5f, paint.exponent = 50, paint.fresnel_c = 0.07f, paint.fresnel_exp = 3.5f, paint.fresnel_max = 0.5f, paint.fresnel_alpha = true;
+    render::WetMaterial tyre; // (its ext_tyre)
+    tyre.ambient = 0.3f, tyre.diffuse = 0.4f, tyre.specular = 0.2f, tyre.exponent = 25, tyre.fresnel_exp = 5, tyre.fresnel_max = 0.03f;
+    // Dry: as it was.
+    render::WetMaterial m = paint;
+    render::wet_car_material(m, 0);
+    CHECK(m.fresnel_c == paint.fresnel_c && m.fresnel_max == paint.fresnel_max && m.exponent == paint.exponent && m.water == 0 && m.darker == 0);
+    // Paint wet through: its reflection three times square on, rising sooner, and sharper; water's mirror and
+    // highlight over it; a little darker.
+    render::wet_car_material(m, 1);
+    CHECK(std::fabs(m.fresnel_c - 0.21f) < 1e-5f && m.fresnel_max == 1 && m.fresnel_exp == 1.75f && m.exponent == 100 && m.specular == 0.75f);
+    CHECK(m.water == 0.5f && m.water_specular == 0.25f && std::fabs(m.darker - 0.15f) < 1e-5f && m.fresnel_alpha);
+    // A tyre: darker by 30%, glossier, water's mirror over it.
+    render::WetMaterial t = tyre;
+    render::wet_car_material(t, 1);
+    CHECK(std::fabs(t.darker - 0.3f) < 1e-5f && t.exponent == 40 && t.specular == 0.3f && t.water == 0.5f && t.fresnel_max == 0.06f &&
+          t.fresnel_exp == 5);
+    // Halfway: between.
+    render::WetMaterial half = tyre;
+    render::wet_car_material(half, 0.5f);
+    CHECK(half.darker > 0.1f && half.darker < 0.2f && half.exponent > tyre.exponent && half.exponent < 40 && half.water == 0.25f);
 }
 
 TEST(puddles) {

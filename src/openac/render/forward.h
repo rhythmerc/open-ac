@@ -143,6 +143,14 @@ struct Lighting {
     // collects, damp where it drains. Else it is wet alike all over.
     bool puddles = false;
     bool steady_reflections = false; // light::Look::steady_reflections
+    // The lamps' glints on the cars (light::Look::car_glints; docs/LIGHTING.md "Lamps on cars"): each lamp's highlight
+    // as a car's mirror shows it (its share, as sharp as its reflection, normalized), and the reflection map's lamps
+    // (a CSP config's glow) held at kCubeGlowMost rather than at the display's white.
+    bool car_glints = false;
+    // How wet the cars are (light::Look::car_wet; docs/RAIN.md "Wet cars"), 0..1: their paint, glass and chrome
+    // mirror more and more sharply, their other parts darker and glossier with water's own mirror, as far as they see
+    // the sky. 0: dry.
+    float car_wetness = 0;
     // With the puddles, rain landing on the road past the splashes drawn about the eyes (the eyes' shader's
     // rain_landing; light/drops.h RainLanding): the drops a square metre holds at once (0: none), how long each rings
     // out (seconds), the share of that it splashes, the lamps' light a splash throws back (m^2 of white facing them),
