@@ -82,13 +82,17 @@ int TrackCollision::surface_of_name(const std::string& name) const {
     while (digits < name.size() && std::isdigit(static_cast<unsigned char>(name[digits]))) ++digits;
     if (digits == 0 || digits == name.size()) return -1;
     const std::string rest = upper(name.substr(digits));
-    int best = -1;
-    size_t best_len = 0;
+    // The longest key the name goes on with; else the longest it holds further on (Brands Hatch's pit boxes stand on
+    // 16CNC_PITS, its PITS: docs/formats/assetto_corsa.md "Track surfaces").
+    int best = -1, inside = -1;
+    size_t best_len = 0, inside_len = 0;
     for (size_t i = 0; i < surfaces_.size(); ++i) {
         const std::string& k = surfaces_[i].key;
+        if (k.empty()) continue;
         if (k.size() > best_len && rest.compare(0, k.size(), k) == 0) best = int(i), best_len = k.size();
+        else if (k.size() > inside_len && rest.find(k, 1) != std::string::npos) inside = int(i), inside_len = k.size();
     }
-    return best;
+    return best >= 0 ? best : inside;
 }
 
 void TrackCollision::add_model(const ac::Kn5& m, const V3& offset, std::vector<std::string>& notes, const std::vector<unsigned>* numbers) {

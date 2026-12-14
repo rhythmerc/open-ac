@@ -28,6 +28,7 @@
 #include "openac/render/wet.h"
 #include "openac/sim/car_spec.h"
 #include "openac/sim/contact.h"
+#include "openac/sim/start_place.h"
 #include "openac/stream/picture_blocks.h"
 #include "openac/stream/track_pack.h"
 
@@ -1300,16 +1301,16 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         }
     }
     d->start_fwd_ = {0, 0, 1};
-    if (found) {
-        const auto pos = found->position(), fwd = found->forward();
+    const auto put_at = [&](const ac::TrackPlace& place) {
+        const auto pos = place.position(), fwd = place.forward();
         d->start_pos_ = {pos[0], pos[1], pos[2]};
         d->start_fwd_ = gr::normalize({fwd[0], 0, fwd[2]});
-        d->car_at_ = gr::Mat4::from(found->matrix); // row vectors (p x M) read column-major: the same placement
-        std::printf("car at %s: (%.1f, %.1f, %.1f) facing (%.2f, %.2f, %.2f)\n", found->name.c_str(), double(pos[0]), double(pos[1]),
+        d->car_at_ = gr::Mat4::from(place.matrix); // row vectors (p x M) read column-major: the same placement
+        std::printf("car at %s: (%.1f, %.1f, %.1f) facing (%.2f, %.2f, %.2f)\n", place.name.c_str(), double(pos[0]), double(pos[1]),
                     double(pos[2]), double(fwd[0]), double(fwd[1]), double(fwd[2]));
-    } else if (!d->track_.empty()) {
-        std::printf("no grid spot or pit box: the car at the origin\n");
-    }
+    };
+    if (found) put_at(*found);
+    else if (!d->track_.empty()) std::printf("no grid spot or pit box: the car at the origin\n");
     if (d->stream_) {
         const Uint64 t0 = SDL_GetTicksNS();
         const sim::V3 at{d->start_pos_.x, d->start_pos_.y, d->start_pos_.z};
@@ -1318,6 +1319,21 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         std::printf("streamed: the ground under the car (%zu cells, %zu triangles) in %.1f s\n", st.grounds, d->stream_->ground().triangles(),
                     double(SDL_GetTicksNS() - t0) * 1e-9);
     }
+    // A starting place with no ground under it, where the car would fall and go on falling: the nearest that has one.
+    if (found && sim::is_start_place(found->name))
+        if (const sim::Ground* g = d->road()) {
+            const auto ready = [&](const sim::V3& at) {
+                if (d->stream_) d->stream_->wait(at, {at});
+            };
+            const ac::TrackPlace* stand = sim::start_with_ground(places, *found, *g, ready);
+            if (!stand) {
+                std::printf("note: no ground under %s, nor under any other grid spot or pit box\n", found->name.c_str());
+            } else if (stand->name != found->name) {
+                std::printf("note: no ground under %s: the nearest place with ground taken\n", found->name.c_str());
+                put_at(*stand);
+                found = stand;
+            }
+        }
     if (at_point)
         if (const sim::Ground* g = d->road()) {
             if (const auto hit = g->cast({d->start_pos_.x, d->start_pos_.y + 2.0, d->start_pos_.z}, {0, -1, 0}, 60)) {
@@ -2120,7 +2136,7 @@ void Drive::reset() {
     if (sim_ && road()) {
         const gr::Vec3 p = start_pos_;
         if (stream_) stream_->wait({p.x, p.y, p.z}, {{p.x, p.y, p.z}}); // (its ground there)
-        const auto hit = road()->cast({p.x, p.y + 3, p.z}, {0, -1, 0}, 10);
+        const auto hit = sim::ground_under(*road(), {p.x, p.y, p.z});
         sim_->place(hit ? hit->point : sim::V3{p.x, p.y, p.z}, {start_fwd_.x, start_fwd_.y, start_fwd_.z});
         car_at_ = gr::Mat4::from(sim_->model_matrix());
         if (driver_) driver_->placed(*sim_);

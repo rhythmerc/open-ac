@@ -7,7 +7,11 @@
 
 #include "openac/sim/car_sim.h"
 #include "openac/sim/car_spec.h"
+#include "openac/formats/ac/kn5.h"
+#include "openac/formats/ac/kn5_write.h"
+#include "openac/formats/ac/track.h"
 #include "openac/sim/pad_steering.h"
+#include "openac/sim/start_place.h"
 #include "openac/sim/track_collision.h"
 
 #include <algorithm>
@@ -71,6 +75,117 @@ TEST(sim_surfaces_and_casts) {
     CHECK(hit && std::fabs(hit->distance - 4) < 1e-9 && hit->normal.y > 0.99 && hit->surface == road);
     CHECK(!t.cast({3, 5, 7}, {0, -1, 0}, 3));
     CHECK(!t.cast({30, 5, 7}, {0, -1, 0}, 10));
+}
+
+// A mesh named digits and then a name holding a key further on is physical, as the key it holds; one that goes on
+// with a key takes that one.
+TEST(sim_mesh_holding_a_key_further_on_is_physical) {
+    std::vector<Surface> s;
+    read_surfaces("[SURFACE_0]\nKEY=PITS\nIS_PITLANE=1\n[SURFACE_1]\nKEY=CNCPTS\n[SURFACE_2]\nKEY=KERB\n[SURFACE_3]\nKEY=GRAVEL\n", s);
+    const TrackCollision t(s);
+    CHECK(t.surface_of_name("16CNC_PITS") >= 0 && t.surface(t.surface_of_name("16CNC_PITS")).key == "PITS");
+    CHECK(t.surface(t.surface_of_name("06RDGRAVEL008")).key == "GRAVEL");
+    CHECK(t.surface(t.surface_of_name("2KERB_PITS")).key == "KERB"); // (the key it goes on with first)
+    CHECK(t.surface(t.surface_of_name("3CNCPTS1")).key == "CNCPTS");
+    CHECK(t.surface(t.surface_of_name("07WALL002")).wall);
+    CHECK(t.surface_of_name("CNC_PITS") < 0); // (no digits)
+    CHECK(t.surface_of_name("1TREE") < 0);
+}
+
+namespace {
+
+ac::Kn5::Node kn5_place(const std::string& name, float x, float y, float z) {
+    ac::Kn5::Node n;
+    n.name = name, n.parent = 0;
+    n.matrix = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1};
+    return n;
+}
+
+// A level square of ground from (x0, y, z0) to (x1, y, z1).
+ac::Kn5::Node kn5_floor(const std::string& name, float x0, float x1, float y, float z0, float z1) {
+    ac::Kn5::Node n;
+    n.kind = ac::Kn5::Node::Mesh, n.name = name, n.parent = 0, n.renderable = false;
+    for (const auto& [x, z] : {std::pair{x0, z0}, {x0, z1}, {x1, z0}, {x1, z1}}) {
+        ac::Kn5::Vertex v{};
+        v.pos[0] = x, v.pos[1] = y, v.pos[2] = z, v.normal[1] = 1;
+        n.vertices.push_back(v);
+    }
+    n.indices = {0, 1, 2, 2, 1, 3};
+    return n;
+}
+
+// A made-up track's model: pit boxes on a floor named 16CNC_PITS (the key PITS further on in its name, as Brands
+// Hatch's are), AC_PIT_0 2 m over it; AC_PIT_1 over a gap beside it; a road (1ROAD) further on with the grid's first
+// place on it; a timing line's place over the gap, nearer than any.
+ac::Kn5 pit_track() {
+    ac::Kn5 m;
+    ac::Kn5::Material mt;
+    mt.name = "phys", mt.shader = "ksPerPixel";
+    m.materials = {mt};
+    ac::Kn5::Node root;
+    root.name = "root";
+    m.nodes.push_back(root);
+    m.nodes.push_back(kn5_floor("16CNC_PITS", -10, 10, 0, -5, 5));
+    m.nodes.push_back(kn5_floor("1ROAD", 40, 80, 0.5f, -5, 5));
+    m.nodes.push_back(kn5_place("AC_PIT_0", 0, 2, 0));
+    m.nodes.push_back(kn5_place("AC_PIT_1", 25, 2, 0));
+    m.nodes.push_back(kn5_place("AC_TIME_0_L", 22, 0, 0));
+    m.nodes.push_back(kn5_place("AC_START_0", 60, 0.6f, 0));
+    return ac::Kn5::parse(ac::write_kn5(m));
+}
+
+} // namespace
+
+// The car put at a pit box 2 m over its floor (a mesh holding the key PITS past the start of its name) stands on the
+// floor and stays there.
+TEST(sim_car_stands_in_a_pit_box_over_its_floor) {
+    std::vector<Surface> s;
+    read_surfaces("[SURFACE_0]\nKEY=PITS\nIS_PITLANE=1\n[SURFACE_1]\nKEY=CNCPTS\n", s);
+    read_surfaces("[SURFACE_0]\nKEY=ROAD\n", s);
+    const ac::Kn5 model = pit_track();
+    TrackCollision ground(s);
+    std::vector<std::string> notes;
+    ground.add_model(model, {0, 0, 0}, notes);
+    ground.build();
+    CHECK(notes.empty());
+    const std::vector<ac::TrackPlace> places = ac::track_places(model);
+    const auto pit = std::find_if(places.begin(), places.end(), [](const ac::TrackPlace& p) { return p.name == "AC_PIT_0"; });
+    CHECK(pit != places.end());
+    const auto at = pit->position();
+    const auto hit = ground_under(ground, {at[0], at[1], at[2]});
+    CHECK(hit && std::fabs(hit->point.y) < 1e-6 && ground.surface(hit->surface).pitlane);
+    if (!hit) return;
+    CarSim car(small_car(), ground);
+    car.place(hit->point, {0, 0, 1});
+    run(car, {}, 2);
+    CHECK(std::fabs(car.state().position.y - car.rest_height()) < 0.02);
+    for (const WheelState& w : car.state().wheels) CHECK(w.contact);
+}
+
+// A starting place with no ground under it gives way to the nearest starting place with ground (a timing line's place
+// is not one); one with ground is kept; on no ground at all, none.
+TEST(sim_start_without_ground_gives_way_to_the_nearest_with) {
+    std::vector<Surface> s;
+    read_surfaces("[SURFACE_0]\nKEY=PITS\n[SURFACE_1]\nKEY=ROAD\n", s);
+    const ac::Kn5 model = pit_track();
+    TrackCollision ground(s);
+    std::vector<std::string> notes;
+    ground.add_model(model, {0, 0, 0}, notes);
+    ground.build();
+    const std::vector<ac::TrackPlace> places = ac::track_places(model);
+    const auto named = [&](const char* name) {
+        return &*std::find_if(places.begin(), places.end(), [&](const ac::TrackPlace& p) { return p.name == name; });
+    };
+    CHECK(is_start_place("AC_PIT_12") && is_start_place("AC_HOTLAP_START_0") && is_start_place("AC_START_3"));
+    CHECK(!is_start_place("AC_TIME_0_L"));
+    int looked = 0;
+    const auto ready = [&](const V3&) { ++looked; };
+    CHECK(start_with_ground(places, *named("AC_PIT_1"), ground, ready) == named("AC_PIT_0"));
+    CHECK(looked == 2);
+    CHECK(start_with_ground(places, *named("AC_START_0"), ground) == named("AC_START_0"));
+    TrackCollision nothing(s);
+    nothing.build();
+    CHECK(start_with_ground(places, *named("AC_PIT_0"), nothing) == nullptr);
 }
 
 TEST(sim_car_settles) {

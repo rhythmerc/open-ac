@@ -1,7 +1,7 @@
 #pragma once
 // What a car touches on a track: the models' physical meshes (docs/formats/assetto_corsa.md "Track surfaces"), their
 // triangles in the world, kept in a grid over X and Z for ray casts. A mesh is physical when its name is digits and
-// then a surface's key (the longest key that fits) or WALL.
+// then a surface's key (the longest key that fits) or WALL, or digits and then a name holding one further on.
 
 #include "openac/sim/math.h"
 

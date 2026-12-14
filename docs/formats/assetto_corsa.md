@@ -465,6 +465,12 @@ with layouts has one subfolder per layout, each with its own `data`, and a `mode
 - Places are transform nodes in the models: `AC_START_n` (grid spots), `AC_PIT_n` (pit boxes), `AC_HOTLAP_START_n`,
   `AC_TIME_n_L` / `_R` (timing lines). A node's +Z is the way a car faces there (not a
   timing line's).
+- ✔ A place may stand well over the ground: Brands Hatch's `AC_PIT_0` 1.9 m over its pit box's floor (the game's
+  car rests there at y -9.28, the node at -7.38: its shared memory in a practice started in the pits, measured
+  2026-12-14), Eiger's places 2 to 5.5 m over the road, Black Cat County's pit boxes 4.9 to 7.7 m over its pit
+  lane. open-ac puts a car on the first ground found down from 3 m over the place to 20 m under it. A layout may name
+  pit boxes with no ground under them at all (Eiger's `short`: no physical mesh under its 12 pit boxes); open-ac then
+  starts at the nearest grid spot or pit box that has ground.
 - ✔ A timing line is crossed the way that has `_L` on the left: so on all 114 lines of the install's layouts, against their
   AI lines. The nodes' +Z may face back along the road (Monza's and Black Cat County's start) or across it (Vallelunga,
   Mugello).
@@ -622,6 +628,13 @@ holds `weather.ini` and `colorCurves.ini` (`read_weather`, `weather_light`: `src
 - A mesh is physical when its name is digits and then a surface's key: `10TARMACA5666`, `01SAND003`, `09KERB001`
   (on magione, 270 such meshes, 368 thousand triangles). The digits come first, the key follows, anything after it
   is free. Names that are digits and `WALL` (`07WALL002`) match no key: they are the walls and barriers.
+- ✔ A key further on in the name counts too: Brands Hatch's pit boxes stand on `15CNC_PITS` and `16CNC_PITS` (its
+  keys PITS and CNCPTS; nothing else physical under them), where the game's car rests on the floor (measured
+  2026-12-14, see "Tracks"). open-ac takes the longest key the name goes on with, else the longest it holds further
+  on. In the install's 25 tracks four names go by the second rule: those two, Laguna Seca's `06RDGRAVEL008`
+  (GRAVEL; the only ground under it) and Shutoko Revival Project's `1LAPCUT` (CUT, a collision mesh). The game's log
+  names a mesh that holds two keys (`ERROR: Mesh 02KERBHIGH03 CAN BE: KERB KERBHIGH`, quoted on assettocorsamods.net);
+  which it then takes is unknown.
 - The road's physical meshes are not drawn (their renderable flag is 0); the grass, sand and curbs are drawn and
   physical at once. Walls are not drawn.
 - ❓ The sound and feel keys (community documentation only, unchecked): `SIN_HEIGHT` a bump's height in meters and

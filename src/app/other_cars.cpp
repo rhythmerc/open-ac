@@ -14,6 +14,7 @@
 #include "openac/render/sky_visibility.h"
 #include "openac/sim/car_sim.h"
 #include "openac/sim/car_spec.h"
+#include "openac/sim/start_place.h"
 
 #include "base/file.h"
 #include "openac/base/game_folder.h"
@@ -386,7 +387,7 @@ void OtherCars::place(size_t i, const sim::Ground& ground, const gr::Vec3& posit
     const Model& m = *models_[size_t(model_of_[i])];
     Placed p;
     p.model = size_t(model_of_[i]);
-    const auto hit = ground.cast({position.x, position.y + 3, position.z}, {0, -1, 0}, 10);
+    const auto hit = sim::ground_under(ground, {position.x, position.y, position.z});
     const sim::V3 at = hit ? hit->point : sim::V3{position.x, position.y, position.z};
     p.ground = at, p.forward = {forward.x, 0, forward.z};
     if (m.spec) { // as its own physics stands it there

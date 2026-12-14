@@ -7,6 +7,7 @@
 #include "openac/race/race.h"
 #include "openac/race/start.h"
 #include "openac/sim/field.h"
+#include "openac/sim/start_place.h"
 
 #include "base/file.h"
 
@@ -77,7 +78,7 @@ Result run(const Road& road, const std::string& folder, const DriveCheckOptions&
     sim::V3 at = from.position, way = from.forward;
     for (const ac::TrackPlace& p : road.places)
         if (p.name == "AC_START_0") at = {p.position()[0], p.position()[1], p.position()[2]}, way = {p.forward()[0], 0, p.forward()[2]};
-    if (const auto hit = road.ground->cast(at + sim::V3{0, 3, 0}, {0, -1, 0}, 10)) at = hit->point; // (as Drive::reset)
+    if (const auto hit = sim::ground_under(*road.ground, at)) at = hit->point; // (as Drive::reset)
     car.place(at, way);
     driver.placed(car);
     hud::LapTimer timer(hud::timing_gates(road.places), &*road.file);
@@ -235,7 +236,7 @@ int run_together(const Road& road, const DriveCheckOptions& opt) {
         const auto p = std::find_if(road.places.begin(), road.places.end(), [&](const ac::TrackPlace& q) { return q.name == name; });
         if (p == road.places.end()) break;
         sim::V3 at{p->position()[0], p->position()[1], p->position()[2]};
-        if (const auto hit = road.ground->cast(at + sim::V3{0, 3, 0}, {0, -1, 0}, 10)) at = hit->point;
+        if (const auto hit = sim::ground_under(*road.ground, at)) at = hit->point;
         field.add(specs[size_t(n) % specs.size()], at, {p->forward()[0], 0, p->forward()[2]});
     }
     // A race of the laps, from the lights; until they go out the cars stand.
