@@ -1106,6 +1106,34 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 // targets taking its texels under theirs (render/forward.h MotionEdges::out_w).
                 const float lights_scale = scene.lights_low() && views == 2 ? scene.lights_scale() : 1.0f;
                 const float motion_scale = opt.lights_own_depth ? 1.0f : std::max(lights_scale, 1.0f);
+                // The world's motion drawn once, between the eyes (render/forward.h draw_motion_centre), for a motion of
+                // mw x mh: a view as the first eye's, moved to their middle, wide enough to take in what either eye sees
+                // farther than kNearest (nearer: the car they sit in, drawn in both views after), at the eyes' texels a
+                // degree. `start`: the eyes' reversed depth kNearest ahead.
+                const auto motion_from_centre = [&](int mw, int mh, SDL_GPUTextureFormat depth, const render::Views& last_eyes,
+                                                    const gr::Mat4& carry, float y_sign, float& start) {
+                    if (!opt.motion_centre || views != 2) return false;
+                    constexpr float kNearest = 0.8f, kMargin = 0.03f;
+                    const gt3r::xr::Eye e0 = session->eye(0), e1 = session->eye(1);
+                    const float half = gr::length(both.eye[1] - both.eye[0]) * 0.5f, side = half / kNearest + kMargin;
+                    const float tl = std::min(e0.tan_left, e1.tan_left) - side, tr = std::max(e0.tan_right, e1.tan_right) + side;
+                    const float td = std::min(e0.tan_down, e1.tan_down) - kMargin, tu = std::max(e0.tan_up, e1.tan_up) + kMargin;
+                    const gr::Mat4 eye_proj = e0.projection(scene.near_plane(), render::kFarPlane);
+                    const gr::Mat4 widen = gr::frustum(tl, tr, td, tu, scene.near_plane(), render::kFarPlane) * gr::inverse(eye_proj);
+                    const auto centre_of = [&](const render::Views& v) {
+                        render::Views c = v;
+                        const gr::Vec3 mid = (v.eye[0] + v.eye[1]) * 0.5f;
+                        c.view_proj[0] = c.view_proj[1] = widen * v.view_proj[0] * gr::translate(v.eye[0] - mid);
+                        c.eye[0] = c.eye[1] = mid, c.count = 1;
+                        return c;
+                    };
+                    const int cw = int(std::ceil(float(mw) * (tr - tl) / (e0.tan_right - e0.tan_left)));
+                    const int ch = int(std::ceil(float(mh) * (tu - td) / (e0.tan_up - e0.tan_down)));
+                    const float* p = eye_proj.m.data();
+                    start = (p[10] * -kNearest + p[14]) / (p[11] * -kNearest + p[15]);
+                    return fr.draw_motion_centre(cmd, scene.items(), centre_of(both), centre_of(last_eyes), carry, cw, ch, depth, y_sign,
+                                                 float(part.w) / float(mw));
+                };
                 const bool cut = scene.cut();
                 if (cut && taa) taa->restart();
                 if (cut || (temporal && !taa->has_history())) fr.restart_motion(scene.items());
@@ -1134,16 +1162,19 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     const bool edges = margin > 0 || temporal || head_only || motion_scale > 1.0f;
                     const int mw = std::max(warp.width, int(std::lround(float(warp.width) * motion_scale)));
                     const int mh = std::max(warp.height, int(std::lround(float(warp.height) * motion_scale)));
+                    const gr::Mat4 carry = scene_only ? world_from_seated * gr::inverse(last_seated) : gr::Mat4{};
+                    const render::Views& last_eyes = scene_only ? both : have_last_views ? last_views : both;
+                    float centre_start = 0;
+                    const bool from_centre = edges && motion_from_centre(mw, mh, warp.depth_format, last_eyes, carry, motion_y, centre_start);
                     if (SDL_GPURenderPass* pass = edges ? fr.begin_motion_edges(cmd, mw, mh, 2, warp.depth_format)
                                                         : SDL_BeginGPURenderPassWithViews(cmd, &mt, 1, &md, 2)) {
                         const SDL_GPUTextureFormat motion_format = edges ? SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT : warp.motion_format;
                         const float eyes_per_texel = float(part.w) / float(std::max(edges ? mw : warp.width, 1));
-                        if (scene_only)
-                            fr.draw_motion(cmd, pass, scene.items(), both, both, world_from_seated * gr::inverse(last_seated),
-                                           motion_format, warp.depth_format, motion_y, eyes_per_texel);
-                        else
-                            fr.draw_motion(cmd, pass, scene.items(), both, have_last_views ? last_views : both, gr::Mat4{},
-                                           motion_format, warp.depth_format, motion_y, eyes_per_texel);
+                        // From the centre's: each eye's world from it, then the car they sit in over it.
+                        const bool carried_only = from_centre && fr.reproject_motion(cmd, pass, both, last_eyes, centre_start, motion_y);
+                        if (carried_only) fr.set_motion_items(render::ForwardRenderer::MotionItems::Carried);
+                        fr.draw_motion(cmd, pass, scene.items(), both, last_eyes, carry, motion_format, warp.depth_format, motion_y, eyes_per_texel);
+                        fr.set_motion_items(render::ForwardRenderer::MotionItems::All);
                         // (`carried`: scene_only's views are in the seated space, where what the car carries stays put.)
                         const bool known = scene_only || have_last_views;
                         if (!edges) SDL_EndGPURenderPass(pass);
@@ -1169,9 +1200,14 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 if (temporal && status == 0 && !warp.motion && taa->has_history()) {
                     const int taa_w = int(std::lround(float((size.shown_w + 4) / 5) * motion_scale)),
                               taa_h = int(std::lround(float((size.shown_h + 4) / 5) * motion_scale));
+                    float centre_start = 0;
+                    const bool from_centre = motion_from_centre(taa_w, taa_h, depth_format, last_views, gr::Mat4{}, 1.0f, centre_start);
                     if (SDL_GPURenderPass* pass = fr.begin_motion_edges(cmd, taa_w, taa_h, 2, depth_format)) {
+                        if (from_centre && fr.reproject_motion(cmd, pass, both, last_views, centre_start, 1.0f))
+                            fr.set_motion_items(render::ForwardRenderer::MotionItems::Carried);
                         fr.draw_motion(cmd, pass, scene.items(), both, last_views, gr::Mat4{}, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
                                        depth_format, 1.0f, float(part.w) / float(taa_w));
+                        fr.set_motion_items(render::ForwardRenderer::MotionItems::All);
                         fr.end_motion(pass);
                         motion_drawn = true, motion_w = taa_w, motion_h = taa_h;
                     } else {

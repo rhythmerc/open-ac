@@ -371,6 +371,25 @@ public:
     void end_motion(SDL_GPURenderPass* pass) { SDL_EndGPURenderPass(pass), motion_depth_in_w_ = false; }
     // What begin_motion_edges' last pass drew: a layer a view, R16G16B16A16_FLOAT, the motion and in w its depth.
     SDL_GPUTexture* motion_texture() const { return edge_motion_; }
+    // The motion drawn once for both eyes (a multiview pass bins every triangle once for each view; binning is most of
+    // the motion's time): what is not carried with the eyes drawn (as draw_motion draws) in one view between them,
+    // `centre` (and `last_centre`, its last frame's, as draw_motion's `last_views`), wide enough for both eyes' sight of
+    // what is farther than the nearest it is looked for (reproject_motion), into a w x h target of its own; then in
+    // begin_motion_edges' pass of both eyes, reproject_motion makes each eye's from it, and draw_motion with
+    // MotionItems::Carried draws what is carried with the eyes (the car the eyes sit in) over it in both views.
+    // `eyes_per_texel` as draw_motion's. Returns false when it was not drawn.
+    bool draw_motion_centre(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& centre, const Views& last_centre,
+                            const gr::Mat4& carry, int w, int h, SDL_GPUTextureFormat depth, float y_sign, float eyes_per_texel);
+    // Each eye's motion and depth from draw_motion_centre's (its last call), in begin_motion_edges' pass of both eyes:
+    // along each texel's sight from `start` (the eyes' reversed depth of the nearest point looked for) out, the first
+    // thing the centre's picture shows there (shaders/motion_from_centre.frag), seen from the eye now (`eyes`) and the
+    // last frame (`last_eyes`, as draw_motion's `last_views`). `y_sign` as draw_motion's.
+    bool reproject_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& eyes, const Views& last_eyes, float start,
+                          float y_sign);
+    // Which items draw_motion draws: all; the world's (still or going their own way); those carried with the eyes
+    // (Item::moves and not Item::travels).
+    enum class MotionItems { All, World, Carried };
+    void set_motion_items(MotionItems m) { motion_items_ = m; }
     // The lights at low resolution (docs/LIGHTING.md "Lights at low resolution"): this frame's lights (upload_lights)
     // added up at each texel of the motion begin_motion_edges' last pass drew (its depth in motion_texture()'s w, seen
     // from `views`, the views it was drawn from), outside any pass; the next draw() of the eyes, drawn over the same
@@ -651,6 +670,19 @@ private:
     int edge_w_ = 0, edge_h_ = 0, edge_views_ = 0;
     SDL_GPUTextureFormat edge_depth_format_ = SDL_GPU_TEXTUREFORMAT_INVALID;
     SDL_GPUGraphicsPipeline* edge_pipeline_[2] = {};
+    // draw_motion_centre's: its targets, pipelines (one view) and views; reproject_motion's pipeline (for the edges'
+    // depth format) and draw_motion's choice of items.
+    SDL_GPUTexture* centre_motion_ = nullptr;
+    SDL_GPUTexture* centre_depth_ = nullptr;
+    int centre_w_ = 0, centre_h_ = 0;
+    SDL_GPUTextureFormat centre_depth_format_ = SDL_GPU_TEXTUREFORMAT_INVALID;
+    SDL_GPUGraphicsPipeline* centre_motion_pipelines_[2] = {};
+    SDL_GPUTextureFormat centre_motion_formats_[2] = {SDL_GPU_TEXTUREFORMAT_INVALID, SDL_GPU_TEXTUREFORMAT_INVALID};
+    int centre_motion_views_ = 0;
+    Views centre_views_[2];
+    SDL_GPUGraphicsPipeline* reproject_pipeline_ = nullptr;
+    SDL_GPUTextureFormat reproject_depth_ = SDL_GPU_TEXTUREFORMAT_INVALID;
+    MotionItems motion_items_ = MotionItems::All;
     SDL_GPUTextureFormat edge_pipeline_depth_ = SDL_GPU_TEXTUREFORMAT_INVALID;
     int edge_pipeline_views_ = 0;
     SDL_GPUSampler* point_sampler_ = nullptr;

@@ -40,6 +40,7 @@
 #include "openac/render/shaders/generated/motion_edges_vert.h"
 #include "openac/render/shaders/generated/motion_edges_vert_multiview.h"
 #include "openac/render/shaders/generated/motion_frag.h"
+#include "openac/render/shaders/generated/motion_from_centre_frag.h"
 #include "openac/render/shaders/generated/motion_frag_cutout.h"
 #include "openac/render/shaders/generated/motion_vert.h"
 #include "openac/render/shaders/generated/motion_vert_multiview.h"
@@ -1149,13 +1150,15 @@ ForwardRenderer::~ForwardRenderer() {
                                        reflection_pipeline_[0], reflection_pipeline_[1], reflection_pipeline_[2], cloud_pipeline_,
                                        mirror_temporal_[0], mirror_temporal_[1], edge_pipeline_[0], edge_pipeline_[1], low_pipeline_,
                                        low_steady_pipeline_, low_top_pipeline_, low_steady_top_pipeline_, low_fine_pipeline_,
-                                       ground_fill_pipeline_, ground_motion_[0], ground_motion_[1]})
+                                       ground_fill_pipeline_, ground_motion_[0], ground_motion_[1],
+                                       centre_motion_pipelines_[0], centre_motion_pipelines_[1], reproject_pipeline_})
         if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
     for (SDL_GPUTexture* t : {shadow_texture_, reflection_texture_, reflection_blank_, reflection_depth_, cloud_map_, mirror_blank_,
                               edge_motion_, edge_near_, edge_across_, edge_depth_, low_lit_[0], low_lit_[1], low_towards_[0], low_towards_[1],
                               low_depth_[0], low_depth_[1], low_fresh_lit_, low_fresh_towards_, low_fresh_key_[0], low_fresh_key_[1], low_fresh_all_lit_,
                               low_fresh_all_towards_, low_eye_[0], low_eye_[1], low_key_[0], low_key_[1], low_source_, low_source_depth_,
-                              low_fresh_depth_, ground_lit_, ground_towards_, ground_height_, ground_source_, ground_depth_})
+                              low_fresh_depth_, ground_lit_, ground_towards_, ground_height_, ground_source_, ground_depth_,
+                              centre_motion_, centre_depth_})
         if (t) SDL_ReleaseGPUTexture(d, t);
     for (MirrorTarget& m : mirrors_) release_mirror(d, m);
     for (SDL_GPUBuffer* b : light_buffers_)
@@ -2257,6 +2260,7 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
         for (size_t n = 0; n < items.size(); ++n) {
             const Item& item = items[n];
             if (!item.model || !item.model->valid() || item.mirrors_only || item.hidden) continue;
+            if (motion_items_ != MotionItems::All && (motion_items_ == MotionItems::Carried) != (item.moves && !item.travels)) continue;
             if (motion_ground_ && (cutout || item.moves)) continue; // (the ground: what is under trees, not their tops)
             const auto& meshes = item.model->meshes();
             const auto& textures = item.model->textures();
@@ -2321,6 +2325,109 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
 void ForwardRenderer::restart_motion(const std::vector<Item>& items) {
     last_at_.clear();
     for (const Item& item : items) last_at_.push_back(place_of(item));
+}
+
+bool ForwardRenderer::draw_motion_centre(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& centre,
+                                         const Views& last_centre, const gr::Mat4& carry, int w, int h, SDL_GPUTextureFormat depth,
+                                         float y_sign, float eyes_per_texel) {
+    SDL_GPUDevice* device = ctx_.device();
+    if (!centre_motion_ || centre_w_ != w || centre_h_ != h || centre_depth_format_ != depth) {
+        for (SDL_GPUTexture*& t : {std::ref(centre_motion_), std::ref(centre_depth_)})
+            if (t) SDL_ReleaseGPUTexture(device, t), t = nullptr;
+        SDL_GPUTextureCreateInfo ci{};
+        ci.type = SDL_GPU_TEXTURETYPE_2D;
+        ci.width = Uint32(w), ci.height = Uint32(h), ci.layer_count_or_depth = 1, ci.num_levels = 1;
+        ci.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+        ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        centre_motion_ = SDL_CreateGPUTexture(device, &ci);
+        ci.format = depth, ci.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+        centre_depth_ = SDL_CreateGPUTexture(device, &ci);
+        centre_w_ = w, centre_h_ = h, centre_depth_format_ = depth;
+        if (!centre_motion_ || !centre_depth_) {
+            LOG_WARN("forward renderer: the centre's motion targets: %s", SDL_GetError());
+            for (SDL_GPUTexture*& t : {std::ref(centre_motion_), std::ref(centre_depth_)})
+                if (t) SDL_ReleaseGPUTexture(device, t), t = nullptr;
+            return false;
+        }
+    }
+    SDL_GPUColorTargetInfo mt{};
+    mt.texture = centre_motion_;
+    mt.load_op = SDL_GPU_LOADOP_CLEAR, mt.clear_color = {0, 0, 0, 0}, mt.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPUDepthStencilTargetInfo md{};
+    md.texture = centre_depth_, md.clear_depth = 0, md.load_op = SDL_GPU_LOADOP_CLEAR, md.store_op = SDL_GPU_STOREOP_DONT_CARE;
+    md.stencil_load_op = SDL_GPU_LOADOP_CLEAR, md.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &mt, 1, &md);
+    if (!pass) return false;
+    // Its own pipelines (one view; the eyes' are two), the world's items alone, their depth in w; where each item was
+    // the last frame kept for the eyes' draw_motion after it.
+    std::swap(motion_, centre_motion_pipelines_), std::swap(motion_formats_, centre_motion_formats_), std::swap(motion_views_, centre_motion_views_);
+    const bool in_w = motion_depth_in_w_;
+    const std::vector<Was> last = last_at_;
+    motion_depth_in_w_ = true, motion_items_ = MotionItems::World;
+    draw_motion(cmd, pass, items, centre, last_centre, carry, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, depth, y_sign, eyes_per_texel);
+    motion_depth_in_w_ = in_w, motion_items_ = MotionItems::All, last_at_ = last;
+    std::swap(motion_, centre_motion_pipelines_), std::swap(motion_formats_, centre_motion_formats_), std::swap(motion_views_, centre_motion_views_);
+    SDL_EndGPURenderPass(pass);
+    centre_views_[0] = centre, centre_views_[1] = last_centre;
+    return true;
+}
+
+bool ForwardRenderer::reproject_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& eyes, const Views& last_eyes,
+                                       float start, float y_sign) {
+    if (!centre_motion_ || edge_views_ != 2 || !create_edge_pipelines()) return false;
+    SDL_GPUDevice* device = ctx_.device();
+    if (!reproject_pipeline_ || reproject_depth_ != edge_depth_format_) {
+        if (reproject_pipeline_) SDL_ReleaseGPUGraphicsPipeline(device, reproject_pipeline_), reproject_pipeline_ = nullptr;
+#ifdef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER
+        SDL_GPUShader* vs = ctx_.create_shader(spirv(shaders::motion_edges_vert_multiview_spv, sizeof(shaders::motion_edges_vert_multiview_spv)), true, 0, 0);
+        SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::motion_from_centre_frag_spv, sizeof(shaders::motion_from_centre_frag_spv)), false, 1, 1);
+        if (vs && fs) {
+            SDL_GPUColorTargetDescription target{};
+            target.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+            SDL_GPUGraphicsPipelineCreateInfo pi{};
+            pi.vertex_shader = vs, pi.fragment_shader = fs;
+            pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+            pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+            pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+            pi.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+            pi.depth_stencil_state.enable_depth_test = true;
+            pi.depth_stencil_state.enable_depth_write = true;
+            pi.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_ALWAYS;
+            pi.target_info.color_target_descriptions = &target;
+            pi.target_info.num_color_targets = 1;
+            pi.target_info.has_depth_stencil_target = true;
+            pi.target_info.depth_stencil_format = edge_depth_format_;
+            pi.props = SDL_CreateProperties();
+            SDL_SetNumberProperty(pi.props, SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER, 2);
+            reproject_pipeline_ = SDL_CreateGPUGraphicsPipeline(device, &pi);
+            SDL_DestroyProperties(pi.props);
+            if (!reproject_pipeline_) LOG_WARN("forward renderer: the motion from the centre's pipeline: %s", SDL_GetError());
+        }
+        for (SDL_GPUShader* sh : {vs, fs})
+            if (sh) SDL_ReleaseGPUShader(device, sh);
+#endif
+        reproject_depth_ = edge_depth_format_;
+        if (!reproject_pipeline_) return false;
+    }
+    struct {
+        float to_centre[2][16], eye_now[2][16], eye_last[2][16], centre_from[2][16], params[4], size[4];
+    } u{};
+    const gr::Mat4 from[2] = {gr::inverse(centre_views_[0].view_proj[0]), gr::inverse(centre_views_[1].view_proj[0])};
+    for (int v = 0; v < 2; ++v) {
+        const gr::Mat4 to = centre_views_[0].view_proj[0] * gr::inverse(eyes.view_proj[v]);
+        for (int k = 0; k < 16; ++k)
+            u.to_centre[v][k] = to.m[size_t(k)], u.eye_now[v][k] = eyes.view_proj[v].m[size_t(k)],
+            u.eye_last[v][k] = last_eyes.view_proj[v].m[size_t(k)], u.centre_from[v][k] = from[v].m[size_t(k)];
+    }
+    constexpr float kMostSteps = 16;
+    u.params[0] = start, u.params[1] = kMostSteps, u.params[2] = y_sign;
+    u.size[0] = float(centre_w_), u.size[1] = float(centre_h_), u.size[2] = float(edge_w_), u.size[3] = float(edge_h_);
+    SDL_BindGPUGraphicsPipeline(pass, reproject_pipeline_);
+    const SDL_GPUTextureSamplerBinding tb{centre_motion_, point_sampler_};
+    SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+    SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof(u));
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    return true;
 }
 
 SDL_GPURenderPass* ForwardRenderer::begin_motion_edges(SDL_GPUCommandBuffer* cmd, int w, int h, int views, SDL_GPUTextureFormat depth) {

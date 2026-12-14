@@ -214,6 +214,31 @@ full frame rate). The frame after a reset goes without its motion and depth (`He
 `Drive::resets`), and its views and meshes' places become the last ones the next frame's motion is from
 (`ForwardRenderer::restart_motion`), so that frame's motion is that since the cut.
 
+## The world drawn once, between the eyes
+
+Drawing the motion pass for both eyes bins every triangle of the scene twice, and on the Quest's Adreno binning goes at
+about a triangle a clock a view whatever the vertices weigh: with a grid of ten cars at night in the rain (0.91M
+triangles), binning was 3.15 ms of the pass's 4.8. Halving the bytes read (positions alone, 16-bit indices) did not
+change it; one view instead of two took it to 1.85 ms.
+
+So the world's motion and depth are drawn once (`ForwardRenderer::draw_motion_centre`, `--motion-centre on|off`, on by
+default), into a picture of their own: a view as the first eye's, moved to the middle of the two, its sides opened
+by what half the eyes' distance apart shows of a thing 0.8 m away (and a margin), at the eyes' texels a degree. The
+car the eyes sit in is too near for that, and is still drawn into each eye's motion after.
+
+Each eye's texel then follows its own line of sight through the centre's picture (`ForwardRenderer::reproject_motion`,
+`motion_from_centre.frag`): from 0.8 m out to the far distance, a step a texel of the centre's picture (seven or so at
+the motion's size), it takes the first point where the centre shows something at or nearer than the line, and about as
+near where the line is at that thing's depth exactly, and goes on past things much nearer than the step before (in
+front of the line, which passes behind them). Its point, moved back by the centre's own motion there, gives the
+eye's motion now and before. Where the line meets nothing, it takes the farthest thing it passed (what the centre does
+not see behind something in front of it), unless its own end shows sky; then it is sky.
+
+On the desktop, at 256x208 against both eyes drawn whole: motion within 0.015 texels at the median, 0.1 at the
+99th percentile; about 200 texels of the 53,000 an eye differ between sky and something, single texels both ways along the
+skyline. On the Quest (fixed eyes, the grid above), the motion part went from 5.54 ms to 3.87: the centre's picture
+2.5 ms (binning 1.68), each eye's from it with the car drawn in 1.57 (binning the car 0.62).
+
 ## Half rate without space warp, and space warp from the head alone
 
 Two other ways to draw half the frames, to compare with space warp where its bends show (fine detail, such as the

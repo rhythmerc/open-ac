@@ -57,6 +57,9 @@ struct HeadsetOptions {
     bool ground_lights = true;
     float ground_half = 32, ground_test = 0, ground_rows = 1;
     bool ground_show = false;
+    // Space warp's motion drawn once between the eyes for the world, each eye's made from it, the car the eyes sit in
+    // drawn in both (render/forward.h draw_motion_centre): `--motion-centre on|off`.
+    bool motion_centre = true;
     float lights_low_top = 0.0f;    // render::ForwardRenderer::set_lights_low_top (0: none)
     int lights_car = 0;             // render::ForwardRenderer::set_lights_car (0: as the rest)
     // Their texels a side, times the motion's, 1..4 (1: the motion's own; above, the motion itself drawn that much larger,

@@ -263,7 +263,9 @@ passes bin all 0.91M triangles for two views (1.82M at 640 MHz: 2.8 ms). Tried: 
 of the 36) and 16-bit indices for the motion pass's opaque meshes read 26.4 and 21.8 MB a frame against 49.8, the binning
 the same (2.94, 3.19 against 3.12); leaving out meshes under 1 degree across left out 0.02M triangles. Neither kept.
 What would cut it: fewer triangles (the made levels of streamed tracks, docs/STREAMING.md "Made levels", for tracks read
-whole), or one view in the motion pass and the other made from it. The other passes: the lights at low resolution 1.6
+whole), or one view in the motion pass and the other made from it: done, the world drawn once between the eyes and each eye's
+made from it (docs/SPACE_WARP.md "The world drawn once, between the eyes"), the motion 5.54 ms to 3.87, the frame 30.1
+to 28.6. The other passes: the lights at low resolution 1.6
 ms (830 instructions a texel), the ground lights' five 512 x 512 passes 1.5, TAA 1.5.
 
 **The eyes' registers, by the driver.** The Quest 3's Vulkan driver reports its own statistics of a pipeline
