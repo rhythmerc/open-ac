@@ -205,6 +205,14 @@ void main() {
             light += lamp_color[i].rgb * (in_beam * fade * fade);
         }
     }
+    if (!ripple) {
+        // A crown is clear water: in a lamp it glints, it does not glow white. Its light eased off past a knee (a crown in
+        // a beam brighter by less than the beam), and a ring's crowns, drawn larger to be seen far off, as much fainter
+        // as they are drawn larger (as much light in all as a near one's).
+        const float peak = max(light.r, max(light.g, light.b));
+        light *= 1.0 / (1.0 + peak / 2.5);
+        alpha /= max(ring_look[ring].x, 1.0);
+    }
     gl_Position = view_proj[view] * vec4(world, 1.0);
     v_color = vec4(light, alpha);
 }

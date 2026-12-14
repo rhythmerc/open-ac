@@ -438,7 +438,10 @@ vertex buffer, added light, the moving items' alpha mark, both eyes in one draw)
   Farther, rain on standing water is carried by the puddles' and the water film's own shading.
 - **Their light**: the haze's colour, the track's lamps' on the ground there (the lights on the ground's maps, as the
   falling drops take them, all of it) and the player's headlamps' beams (as the falling drops'), 0.9 at most, larger in
-  heavy rain (0.7 to 1.3 times).
+  heavy rain (0.7 to 1.3 times). A crown is clear water: its light eased off past a knee (1 / (1 + its brightest channel / 2.5)), so in a beam it
+  glints and does not glow white, and a ring's crowns, drawn two and four times the size to be seen far off, as many
+  times fainter (as much light in all as a near one's): in the headset the far crowns in the headlamps read as large
+  white U shapes before.
 - **Past them** (`--ripples`), from 7 m out, the eyes' shader draws the rain landing on the road itself ("Rain landing
   on the road far off" above).
 
