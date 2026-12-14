@@ -66,7 +66,9 @@ thunderstorm), **wetness** (the surfaces' film, 0 to 1) and **water** (standing 
   - water goes towards the intensity, up at the first rate per 30 minutes, down at the second per 120 minutes.
   - There is no road temperature yet: 20 °C.
 - **Forced** (`--rain 0.5`, or the panel's Force): the state set at once and the clouds made heavy enough to hold it
-  (`light::raining_clouds`: at least 0.97 covered, a low, dark, flat sheet), so it keeps raining that hard. The clouds'
+  (`light::raining_clouds`: covered at least `light::rain_cover`, 0.85 in a drizzle to 1 in heavy rain; a low sheet,
+  denser and lower the harder it rains, lumpy underneath (its kind at most 0.3, 0.4 in heavy rain: nimbostratus
+  with stratocumulus' lumps, not a flat sheet), lit as docs/CLOUDS.md has a sheet), so it keeps raining that hard. The clouds'
   knobs given by hand (`--cloud-*`) still apply over it.
 
 ### The light (`light::rain_light`)

@@ -1,5 +1,7 @@
 #include "openac/light/made_weather.h"
 
+#include "openac/light/clouds.h"
+
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
@@ -58,7 +60,7 @@ void set_fog(ac::Weather& w, float km) {
 
 float overcast_share(float cover) { return clamp01((cover - 0.35f) / (0.9f - 0.35f)); }
 
-float cover_with_rain(float cover, float rain) { return rain > 0 ? 1.0f : clamp01(cover); }
+float cover_with_rain(float cover, float rain) { return std::max(clamp01(cover), rain_cover(rain)); }
 
 ac::Weather made_weather(const ac::Weather& clear, const ac::Weather& overcast, float cover) {
     const float t = overcast_share(cover);

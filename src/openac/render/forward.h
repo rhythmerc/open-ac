@@ -138,6 +138,7 @@ struct Lighting {
         // (`flash_dir`, world, unit), the clear sky a little (`flash` 0: none).
         gr::Vec3 flash_dir{0, 1, 0};
         float flash = 0;
+        float night = 0; // the share of night (light::night_share): 0 by day, 1 in the night's depth
     } sky;
     // A lightning bolt (null: none), kept by the caller while drawn: drawn after the sky in the eyes' pass alone.
     const BoltLook* bolt = nullptr;

@@ -104,8 +104,10 @@ TEST(made_weather_clouds_follow_cover_and_rain) {
     CHECK(near(few.coverage, 0.35f) && near(few.type, 0.9f) && near(few.base, 1500) && few.wind == 10);
     CHECK(near(sheet.type, 0.15f) && near(sheet.base, 900) && near(sheet.density, 1));
     CHECK(near(heavy.density, 2) && near(heavy.base, 700) && heavy.coverage == 1);
-    // While it rains, overcast; back to its own cover when it stops.
-    CHECK(light::cover_with_rain(0.4f, 0.5f) == 1 && light::cover_with_rain(0.4f, 0.01f) == 1 && light::cover_with_rain(0.4f, 0) == 0.4f);
+    // While it rains, covered as hard as it rains (a sheet with thin places in a drizzle, overcast in heavy rain); its
+    // own cover if more; back to it when it stops.
+    CHECK(light::cover_with_rain(0.4f, 0.5f) == 1 && near(light::cover_with_rain(0.4f, 0.01f), 0.85f) && light::cover_with_rain(0.4f, 0) == 0.4f);
+    CHECK(light::cover_with_rain(0.4f, 0.3f) > 0.88f && light::cover_with_rain(0.4f, 0.3f) < 1 && light::cover_with_rain(0.97f, 0.05f) == 0.97f && light::cover_with_rain(0.4f, 0.1f) < light::cover_with_rain(0.4f, 0.4f));
     // The Enhanced look: the made weather under the procedural clouds, a forced rain covering the sky.
     light::Look look = light::Look::vanilla();
     light::CloudOptions clouds;

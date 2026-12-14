@@ -30,12 +30,18 @@ void CloudOverrides::apply(render::CloudWeather& w) const {
     if (rain) w.rain = std::max(*rain, 0.0f);
 }
 
+float rain_cover(float rain) {
+    if (rain <= 0) return 0;
+    const float t = std::clamp((rain - 0.1f) / 0.4f, 0.0f, 1.0f);
+    return 0.85f + 0.15f * t * t * (3 - 2 * t);
+}
+
 void raining_clouds(render::CloudWeather& w, float rain) {
     w.rain = std::max(rain, 0.0f);
     if (rain <= 0) return;
     const float heavy = std::clamp(rain / 0.5f, 0.0f, 1.0f);
-    w.coverage = std::max(w.coverage, 0.97f);
-    w.type = std::min(w.type, 0.2f);
+    w.coverage = std::max(w.coverage, rain_cover(rain));
+    w.type = std::min(w.type, 0.3f + 0.1f * heavy);
     w.density = std::max(w.density, 1.5f + heavy);
     w.base = std::min(w.base, 900 - 300 * heavy);
     w.thickness = std::max(w.thickness, 1500.0f);

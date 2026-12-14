@@ -135,7 +135,10 @@ vec4 march(vec3 d) {
         depth *= weather.z;
         // Scattered many times: each octave less of the light, through less of the depth, less forward.
         const float sun = ph0 * exp(-depth) + 0.6 * ph1 * exp(-0.3 * depth) + 0.4 * ph2 * exp(-0.1 * depth);
-        const vec3 light_here = light.rgb * sun + mix(ambient_bottom.rgb, ambient_top.rgb, clamp(h, 0.0, 1.0));
+        // The sky's light, less where cloud stands over the point (the way to the light standing for the way up): a
+        // heap's shaded core and a sheet's thick places darker, its thin ones lighter.
+        const float open_sky = 0.35 + 0.65 * exp(-0.25 * depth);
+        const vec3 light_here = light.rgb * sun + mix(ambient_bottom.rgb, ambient_top.rgb, clamp(h, 0.0, 1.0)) * open_sky;
         const float kept = exp(-dens * weather.z * step);
         lit += through * light_here * (1.0 - kept);
         through *= kept;
@@ -143,6 +146,10 @@ vec4 march(vec3 d) {
         t += step;
     }
     const float hidden = 1.0 - through;
+    // Their colour rolled off from 0.6 towards 1 in each channel, so a sunlit face comes near white (and whiter, as
+    // film goes) without going flat past it, and its shading stays.
+    const vec3 colour = lit / max(hidden, 1e-4);
+    lit = mix(colour, 1.0 - 0.4 * exp((0.6 - colour) / 0.4), greaterThan(colour, vec3(0.6))) * hidden;
     // Far away, into the haze of the horizon.
     const float near = exp(-first * haze.w);
     return vec4(mix(haze.rgb * hidden, lit, near), hidden);

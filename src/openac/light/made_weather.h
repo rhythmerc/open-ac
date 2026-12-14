@@ -43,8 +43,9 @@ void set_fog(ac::Weather& w, float km);
 // up to 0.35 of the sky (4_mid_clear's heaps under 3_clear's colours), all of it from 0.9 (6_mid_clouds: no sun),
 // evenly between.
 float overcast_share(float cover);
-// The cover the sky has while it rains `rain` (light::RainState::intensity): overcast while it rains at all, the
-// rain falling only from a sky 0.9 covered and more (rain_from_clouds); `cover` without rain.
+// The cover the sky has while it rains `rain` (light::RainState::intensity): `cover`, at least light::rain_cover's
+// (0.85 in a drizzle, overcast from heavy rain: the rain falling only from a sky 0.9 covered and more,
+// rain_from_clouds); `cover` without rain.
 float cover_with_rain(float cover, float rain);
 
 // The weather made at `cover`: each of `clear`'s and `overcast`'s colours (each one's rgb / 255 x strength x

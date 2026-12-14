@@ -83,6 +83,7 @@ render::Lighting day_light(const ac::Weather& weather, const ac::SunPath& path, 
     const float cover = weather.clouds.number > 0 ? weather.clouds.cover : 0.0f; // (3_clear's COVER is 0.9, with no clouds)
     const float clear = std::clamp(weather.sun.low[3] / 20.0f, 0.0f, 1.0f) * (1 - std::min(1.0f, 2 * l.sky_fog));
     const float n = night_share(elevation, night.full_night);
+    lt.sky.night = n;
     const gr::Vec3 tint = night.tint_overcast + (night.tint_clear - night.tint_overcast) * clear;
     auto dark = [&](float overcast, float clear_sky) { return tint * (overcast + (clear_sky - overcast) * clear); };
     const gr::Vec3 ambient = dark(night.ambient_overcast, night.ambient_clear), horizon = dark(night.horizon_overcast, night.horizon_clear);

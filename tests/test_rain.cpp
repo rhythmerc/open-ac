@@ -78,7 +78,11 @@ TEST(rain_falls_under_heavy_cover) {
     w.coverage = 0.35f, w.type = 0.9f, w.base = 1500;
     CHECK(w.rain == 0);
     light::raining_clouds(w, 0.4f);
-    CHECK(w.rain == 0.4f && w.coverage >= 0.97f && w.type <= 0.2f && w.base < 1500);
+    CHECK(w.rain == 0.4f && w.coverage >= 0.97f && w.type <= 0.4f && w.base < 1500);
+    // A drizzle's sky a sheet with thin places and a few gaps, still raining under it.
+    render::CloudWeather drizzle;
+    light::raining_clouds(drizzle, 0.1f);
+    CHECK(near(drizzle.coverage, 0.85, 1e-4) && light::rain_from_clouds(drizzle.rain, render::cloud_cover_at(render::CloudSky{drizzle}, 0, 0)) > 0.05f);
     CHECK(light::rain_from_clouds(w.rain, render::cloud_cover_at(render::CloudSky{w}, 0, 0)) == 0.4f);
     light::CloudOverrides o;
     o.rain = 0.2f;

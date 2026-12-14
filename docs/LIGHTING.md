@@ -111,8 +111,10 @@ weather of the game's under it:
   weathers' fog is white). Without it, the blend's own fog (8 km under a clear sky, 12 under an overcast one).
   `--fog-km` sets a weather by name's fog too.
 - **Rain** (`--rain <intensity>`, 0 to 0.7): it rains from the start (docs/RAIN.md "The state"), and while it rains
-  the sky is overcast (`light::cover_with_rain`: the colours and the clouds at a cover of 1, the rain falling only
-  from a sky 0.9 covered and more); its haze adds to the fog, the thicker winning. 0: none.
+  the sky is covered as hard as it rains (`light::cover_with_rain`, `light::rain_cover`: the colours and the clouds
+  at 0.85 in a drizzle, a sheet with thin places and a few gaps, 0.95 in light rain (0.3), overcast from heavy rain
+  (0.5) on; the rain falling only from a sky 0.9 covered and more, so a drizzle thins where the sheet does); its haze
+  adds to the fog, the thicker winning. 0: none.
 - **Wind** (`--wind <km/h>[,<degrees>]`, 0 to 60 on the screens): near the ground, gusting ±25%; the cars' wings meet
   it (docs/PHYSICS.md "Wind"), the rain leans with it, and the clouds drift 2.5 times as fast aloft (docs/CLOUDS.md
   "Wind"). 14.4 km/h towards 60 degrees unless set: the clouds' drift before (`7_heavy_clouds`' 10 m/s). The game's

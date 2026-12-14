@@ -41,6 +41,17 @@ struct CloudMarchUniforms {
 // sky's colour half way up, and kFloor of that on its floor.
 constexpr float kLight = 0.22f, kAmbient = 0.18f, kSkyLight = 0.2f, kFloor = 0.5f;
 constexpr float kBrightest = 3.5f;
+// A sheet's light: under an overcast (AC's has no sun: the light is all the sky's, its colours what the sheet lets
+// through) the sky's light on it goes from kSkyLight of the sky's colour to kSheetLight of it, from a cover of 0.6 to 1
+// (the sheet's floor then near the sky's own colour, AC's overcast sky, not a dark grey under it).
+constexpr float kSheetLight = 1.3f, kSheetFloor = 0.9f;
+// By night, a share darker (their light the moon's and the night sky's: as lit, they read too bright against it).
+constexpr float kNightDim = 0.2f;
+// In heavy rain (render::CloudWeather::rain 0.6), a share darker: the sheet above it kilometres thick (from 0.1, a drizzle's, on).
+constexpr float kRainDim = 0.3f;
+// The lights on the ground under a night's overcast, on its floor (display space; ours, by eye: the sheet's
+// structure just seen over the night's sky, not lit up).
+constexpr gr::Vec3 kGroundGlow{0.22f, 0.19f, 0.16f};
 constexpr int kSteps = 12;           // through the layer
 constexpr float kFarthest = 80000;   // metres marched at most (about 1 degree above the horizon)
 constexpr float kHaze = 1 / 30000.0f; // far clouds into the horizon's colour: most of the way 30 km out
@@ -280,11 +291,17 @@ void CloudCache::update(SDL_GPUCommandBuffer* cmd, const CloudSky& sky, const Li
     // (A low sun's colour is far brighter than a high one's in AC's weathers, 9 against 3.3 in 3_clear's: the clouds
     // take it at most as bright as kBrightest, its hue kept, or a sunset's would be white.)
     const float brightest = std::max({s.cloud_light.x, s.cloud_light.y, s.cloud_light.z});
-    put(u.light, s.cloud_light * (kLight * (brightest > kBrightest ? kBrightest / brightest : 1.0f)));
+    // By night a share darker; the harder it rains, the thicker the sheet above and the less light comes through it.
+    const float night = std::clamp(s.night, 0.0f, 1.0f), wet = std::clamp((cw.rain - 0.1f) / 0.5f, 0.0f, 1.0f);
+    const float dim = (1 - kNightDim * night) * (1 - kRainDim * wet * wet * (3 - 2 * wet));
+    put(u.light, s.cloud_light * (kLight * dim * (brightest > kBrightest ? kBrightest / brightest : 1.0f)));
     const gr::Vec3 sky_light = min1((s.horizon + s.overhead) * 0.75f); // (sky.glsl: 1.5 x the horizon's going to overhead's)
-    const gr::Vec3 top = s.ambient * kAmbient + sky_light * kSkyLight;
+    const float sheet = std::clamp((cw.coverage - 0.6f) / 0.4f, 0.0f, 1.0f), sheet_share = sheet * sheet * (3 - 2 * sheet);
+    const gr::Vec3 top = (s.ambient * kAmbient + sky_light * (kSkyLight + (kSheetLight - kSkyLight) * sheet_share)) * dim;
     put(u.ambient_top, top);
-    put(u.ambient_bottom, top * kFloor);
+    // A sheet's floor nearly as lit as its top (the light comes down through it, scattered all ways); by night lit from
+    // below by the lights on the ground too.
+    put(u.ambient_bottom, top * (kFloor + (kSheetFloor - kFloor) * sheet_share) + kGroundGlow * (night * sheet_share));
     put(u.haze, min1(s.horizon * 1.5f), kHaze);
     u.frame[1] = 1.5707963f / float(size_); // a texel's angle across, radians
     u.frame[2] = float(t_shape_side_);

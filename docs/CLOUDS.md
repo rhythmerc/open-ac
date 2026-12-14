@@ -93,6 +93,21 @@ the moon's) times 0.22, held to 3.5 at most in its brightest channel (AC's low s
 clouds would be white), and the sky's (0.18 of the ambient light's and 0.2 of the sky's half way up; half that at the
 floor), fitted by eye: a sunlit heap white, its shade a light grey, backlit cores darker with bright rims.
 
+- **The sky's light, less under cloud**: times 0.35 + 0.65 exp(-0.25 x the depth towards the light) (the two steps
+  towards it standing for the way up, no step more): a heap's shaded core and base grey, a sheet's thick places darker
+  than its thin ones.
+- **No flat white**: their colour (their light over how much of the sky they hide) rolled off in each channel from
+  0.6 towards 1 (1 - 0.4 exp((0.6 - c) / 0.4)), so a sunlit face comes near white (and whiter, as film goes) with its
+  shading kept. Before, a sunlit face's light came to 1.2 to 1.6 and the sky clipped it to a flat white.
+- **A sheet**: from a cover of 0.6 to 1 the sky's light on the layer's top goes from 0.2 of the sky's colour to 1.3 of
+  it, and the floor's from half the top's to 0.9 of it. AC's overcast (`7_heavy_clouds`) has no sun: its light is all
+  the sky's, its colours what the sheet lets through. Lit only by the clear sky's shares, the sheet's floor was a dark
+  grey under that sky (a third to a quarter of it), and rain's dark sheet showed no structure.
+- **Rain**: the harder it rains, darker (the sheet above it thicker): 0.3 less in heavy rain (`rain` 0.6), from a
+  drizzle's 0.1.
+- **Night**: 0.2 darker at full night (`Lighting::Sky::night`, light::night_share); a night's sheet lit from below by the
+  ground's lights too, a dim warm grey (0.22, 0.19, 0.16 at full night and full cover; ours, by eye).
+
 Day, sunset and night follow the weather's colours (`light::day_light`): the clouds are lit by `Lighting::Sky`'s
 `cloud_light` from `cloud_light_dir` (the sun's light, display space, going as the sun sets; the moon's by night),
 and by the sky's colours, which go to the night's.
