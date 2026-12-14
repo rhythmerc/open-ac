@@ -119,19 +119,26 @@ TEST(pause_pointed_at) {
     p.point(247, 414);
     CHECK(p.view->screen() == Screen::Settings);
     p.view->show(Screen::Settings, "picture"), p.settle();
-    p.point(1185, 264); // TAA on: sharpened unless said otherwise
-    CHECK(p.changes == 1 && p.settings.taa && p.settings.sharpen && p.settings.msaa == PlayerSettings::Msaa::X2);
+    p.point(1112, 264); // TAA on: sharpened unless said otherwise
+    CHECK(p.changes == 1 && p.settings.taa && !p.settings.taa_auto && p.settings.sharpen && p.settings.msaa == PlayerSettings::Msaa::X2);
     CHECK(!p.settings.taa_car()); // (MSAA smooths the car's edges)
-    p.point(1185, 258);
+    p.point(1112, 258);
     CHECK(p.changes == 1); // chosen already
+    p.point(1125, 334); // Sharpen off, then TAA Auto: Sharpen left as it is
+    p.point(1178, 264);
+    CHECK(p.changes == 3 && p.settings.taa && p.settings.taa_auto && !p.settings.sharpen);
+    p.point(1112, 264); // On again
+    CHECK(p.changes == 4 && p.settings.taa && !p.settings.taa_auto && !p.settings.sharpen);
+    p.point(1185, 334);
+    CHECK(p.changes == 5 && p.settings.sharpen);
     p.point(1184, 188); // 4xMSAA
-    CHECK(p.changes == 2 && p.settings.msaa == PlayerSettings::Msaa::X4 && p.settings.taa);
+    CHECK(p.changes == 6 && p.settings.msaa == PlayerSettings::Msaa::X4 && p.settings.taa);
     p.point(1065, 188); // MSAA off: TAA takes in the car
-    CHECK(p.changes == 3 && p.settings.msaa == PlayerSettings::Msaa::Off && p.settings.taa_car());
+    CHECK(p.changes == 7 && p.settings.msaa == PlayerSettings::Msaa::Off && p.settings.taa_car());
     p.point(1125, 398); // Grass and Bushes off (below Sharpen, there with TAA; the headset has no Reflections: 256, fixed)
-    CHECK(p.changes == 4 && !p.settings.grass);
+    CHECK(p.changes == 8 && !p.settings.grass);
     p.point(1185, 468);
-    CHECK(p.changes == 5 && p.settings.dynamic_resolution);
+    CHECK(p.changes == 9 && p.settings.dynamic_resolution);
     p.point(247, 635); // End session
     CHECK(p.view->screen() == Screen::Results && p.take().empty());
     p.point(1121, 243);

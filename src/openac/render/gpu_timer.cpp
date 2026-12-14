@@ -7,14 +7,15 @@ namespace openac::render {
 
 namespace {
 constexpr float kSizes = 10000;          // the size goes along as the command buffer's number
+constexpr Uint64 kTaa = Uint64(1) << 32;  // with temporal antialiasing, above any size's
 constexpr Uint64 kPart = Uint64(1) << 40; // or a part's, above any size's
 }
 
-bool GpuTimer::time(SDL_GPUCommandBuffer* cmd, float size) {
+bool GpuTimer::time(SDL_GPUCommandBuffer* cmd, float size, bool taa) {
 #ifdef SDL_GPU_TIMING
-    return cmd && SDL_TimeGPUCommandBuffer(cmd, Uint64(std::lround(size * kSizes)));
+    return cmd && SDL_TimeGPUCommandBuffer(cmd, Uint64(std::lround(size * kSizes)) + (taa ? kTaa : 0));
 #else
-    (void)cmd, (void)size;
+    (void)cmd, (void)size, (void)taa;
     return false;
 #endif
 }
@@ -41,7 +42,7 @@ std::vector<GpuFrame> GpuTimer::take(SDL_GPUDevice* device) {
         const Uint64 from = std::max(t.begin, last_end_ < t.end ? last_end_ : 0);
         if (t.end > from)
             out.push_back(t.tag >= kPart ? GpuFrame{double(t.end - from) / 1e6, 0, int(t.tag - kPart)}
-                                         : GpuFrame{double(t.end - from) / 1e6, float(t.tag) / kSizes});
+                                         : GpuFrame{double(t.end - from) / 1e6, float(t.tag % kTaa) / kSizes, -1, t.tag >= kTaa});
         last_end_ = t.end;
     }
 #else

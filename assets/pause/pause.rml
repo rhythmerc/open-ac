@@ -70,9 +70,10 @@
 				<button class="word" data-class-on="msaa == '4x'" data-event-click="set('msaa', '4x')"><p class="keep">4x</p><p class="show">4x</p></button>
 				<button class="word" data-if="!headset" data-class-on="msaa == '8x'" data-event-click="set('msaa', '8x')"><p class="keep">8x</p><p class="show">8x</p></button>
 			</div></div>
-			<div class="setting"><div class="what"><p>TAA</p><p class="about">Steadier fine detail, from the last frames</p></div><div class="choice">
+			<div class="setting"><div class="what"><p>TAA</p><p class="about" data-if="!headset">Steadier fine detail, from the last frames</p><p class="about" data-if="headset">Steadier fine detail; Auto: 2x MSAA when resolution drops</p></div><div class="choice">
 				<button class="word" data-class-on="!taa" data-event-click="set('taa', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
-				<button class="word" data-class-on="taa" data-event-click="set('taa', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+				<button class="word" data-class-on="taa &amp;&amp; !taa_auto" data-event-click="set('taa', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+				<button class="word" data-if="headset" data-class-on="taa &amp;&amp; taa_auto" data-event-click="set('taa', 'auto')"><p class="keep">Auto</p><p class="show">Auto</p></button>
 			</div></div>
 			<div class="setting" data-if="headset &amp;&amp; taa"><div class="what"><p>Sharpen</p><p class="about">The headset sharpens the picture</p></div><div class="choice">
 				<button class="word" data-class-on="!sharpen" data-event-click="set('sharpen', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>

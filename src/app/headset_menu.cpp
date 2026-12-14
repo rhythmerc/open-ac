@@ -190,6 +190,7 @@ HeadsetMenu::Live HeadsetMenu::everything_shown() {
     Live l;
     l.space_warp = l.space_warp_running = l.space_warp_edges = true;
     l.taa = l.taa_available = l.can_sharpen = l.sharpen = l.dynamic_available = l.dynamic_resolution = true;
+    l.taa_auto = l.taa_auto_off = true;
     l.dynamic_size = 0.85f;
     l.mirrors = l.mirror_perspective = l.mirror_stereo = true;
     l.reflection_size = 512, l.reflection_faces = 6, l.msaa = 4;
@@ -387,6 +388,15 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     ImGui::SetItemTooltip("Temporal antialiasing: each frame blended into the last ones, for steadier fine detail");
     ImGui::BeginDisabled(!live.taa);
     ImGui::Indent();
+    ImGui::BeginDisabled(!live.dynamic_available || !live.dynamic_resolution);
+    ImGui::Checkbox("Auto", &live.taa_auto);
+    ImGui::SetItemTooltip("With dynamic resolution: 2x MSAA in TAA's place while the resolution would be below 80%% with TAA, "
+                          "and TAA again once it would hold 85%%");
+    if (live.taa_auto && live.taa_auto_off) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("now 2x MSAA");
+    }
+    ImGui::EndDisabled();
     labeled("Blend", [&] { ImGui::SliderFloat("##taablend", &live.taa_blend, 0.04f, 0.5f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
     ImGui::SetItemTooltip("The new frame's share: lower is steadier, higher smears less");
     labeled("Clamp", [&] { ImGui::SliderFloat("##taaclamp", &live.taa_clamp, 0.5f, 3.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });

@@ -388,6 +388,18 @@ second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution
   charger the ceiling is 640 anyway, so compare runs only at the same clock (the log has it).
 - It costs about 12% more battery (50 mAh a minute against 45: some 100 minutes from full against 110), and the battery reached 49 °C
   in 6 minutes instead of 11, nothing throttled. Not yet seen: whether level 6 lasts through a long drive.
+- **TAA Auto** (the pause screen's TAA: Auto; `--taa auto`): below about 0.8 of the size chosen, 2x MSAA without TAA costs less
+  than TAA at the size it leaves, so TAA is given up first. Off where, with it, the size would go below 0.8; back where the slow
+  frames, with TAA's cost added, would fit at 0.85 or more for 3 seconds, straight at that size. TAA's cost over 2x MSAA's is
+  learned at each change (the frames either side, at the size of the change through the cost model), from 1.8 ms at the headset's
+  own size (the table above: 1.9 at 1.0); without it the size climbs right after a change, which is not taken for room. At least
+  10 seconds between changes, twice as long (to 80) when TAA goes off again soon after it came back. The frames carry whether they
+  had TAA (`GpuTimer::time`), and only those drawn as frames are drawn now are judged. A change makes nothing: with MSAA off under
+  TAA, the eyes' 2x targets and the renderer's 2x pipelines are made when Auto is chosen and kept
+  (`ForwardRenderer::prepare_samples`; 2x color and depth, about 95 MB for two eyes of 1680 x 1760), and the mirrors keep their
+  TAA either way. TAA's history starts again as it comes back. Each change and each measure is logged (`taa auto:`).
+  `--taa-auto-check` changes them every 60 frames whatever the load: on Monado's simulated headset (eyes 1680 x 1080, MSAA off
+  under TAA) each change took the targets made ahead in a microsecond of the CPU, nothing waited for, no frame late.
 
 **Clarity.** The Quest 3's lenses show more pixels than the eyes are drawn with at 1.2, and the compositor stretches them
 bilinearly. Two settings against the softness, with the eyes at 1.0 by default:

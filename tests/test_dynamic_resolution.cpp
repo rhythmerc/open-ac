@@ -8,6 +8,8 @@
 #include <cmath>
 #include <deque>
 #include <functional>
+#include <tuple>
+#include <vector>
 
 using namespace openac;
 
@@ -205,4 +207,122 @@ TEST(dynamic_resolution_starts_again_when_frames_are_shown_another_way) {
     held(faster);
     frames(faster, 2, 1000.0 / 40, true);
     CHECK(faster.share() == 1.0f);
+}
+
+// TAA Auto: the made-up GPU's frames cost `taa` ms more at the headset's own size with TAA than with 2x MSAA in its place.
+namespace {
+
+struct AutoRun {
+    int late = 0;
+    std::vector<std::pair<double, bool>> flips; // when (seconds into the run), and to TAA (true) or from it
+    float least_taa = 10, least = 10;           // the least share with TAA on, and at all after the first flip
+    float last = 0;                             // the share at the end
+};
+AutoRun run_auto(render::DynamicResolution& d, double seconds, const std::function<double(double)>& fixed, double taa = 2.0, double pixels = 6.6) {
+    AutoRun r;
+    std::deque<std::tuple<double, float, bool>> told;
+    int changes = d.taa_changes();
+    for (double t = 0; t < seconds;) {
+        const float size = d.size();
+        const bool with = d.taa();
+        const double gpu = fixed(t) + (pixels + (with ? taa : 0)) * size * size, ms = gpu > kBudget ? 2 * kBudget : kBudget;
+        told.push_back({gpu, size, with});
+        if (told.size() > 2) {
+            const auto [g, s, w] = told.front();
+            d.drawn(g, s, w);
+            told.pop_front();
+        }
+        d.frame(ms, kBudget, 5);
+        t += ms / 1000;
+        r.late += ms > kBudget * 1.5;
+        if (d.taa_changes() != changes) changes = d.taa_changes(), r.flips.push_back({t, d.taa()});
+        if (d.taa()) r.least_taa = std::min(r.least_taa, d.share());
+        if (!r.flips.empty()) r.least = std::min(r.least, d.share());
+        r.last = d.share();
+    }
+    return r;
+}
+
+// Chosen 1.2; with TAA a frame at s costs fixed + 8.6 s^2, without it fixed + 6.6 s^2 (kAim: 26.4 ms).
+render::DynamicResolution with_auto() {
+    render::DynamicResolution d;
+    d.set_most(1.2f);
+    d.set_taa_auto(true);
+    return d;
+}
+
+} // namespace
+
+TEST(taa_auto_trades_taa_for_msaa_near_80_percent_and_keeps_it_off_as_the_size_climbs) {
+    render::DynamicResolution d = with_auto();
+    const AutoRun light = run_auto(d, 20, steady(12)); // 24.4 ms at 1.2 with TAA
+    CHECK(light.flips.empty() && d.taa() && d.share() == 1.0f);
+    // TAA would hold 0.75 of the size chosen here, 2x MSAA 0.86.
+    const AutoRun heavy = run_auto(d, 120, steady(19.4));
+    CHECK(heavy.flips.size() == 1 && !d.taa());
+    CHECK(heavy.least_taa >= render::DynamicResolution::kTaaOff - 1e-3f); // TAA went in place of the size below 0.8
+    CHECK(heavy.least >= render::DynamicResolution::kTaaOff - 1e-3f && heavy.last > 0.82f);
+    CHECK(heavy.late <= 10);
+    // What TAA costs, learned from the frames either side of the change: 2 ms at the headset's own size.
+    CHECK(std::fabs(d.taa_ms() - 2.0) < 0.6);
+}
+
+TEST(taa_auto_brings_taa_back_only_where_it_would_hold_85_percent) {
+    render::DynamicResolution d = with_auto();
+    run_auto(d, 20, steady(12));
+    run_auto(d, 60, steady(19.4));
+    CHECK(!d.taa());
+    // TAA would hold 0.80 here: 2x MSAA has room to 0.9 and more, which is not taken for TAA's.
+    const AutoRun close = run_auto(d, 120, steady(18.5));
+    CHECK(close.flips.empty() && !d.taa() && close.last > 0.88f);
+    // Lighter: TAA would hold 0.96. Back after kTaaRoomMs of it, straight at the size it holds.
+    const AutoRun lighter = run_auto(d, 120, steady(15));
+    CHECK(lighter.flips.size() == 1 && d.taa());
+    if (!lighter.flips.empty()) {
+        CHECK(lighter.flips[0].first >= render::DynamicResolution::kTaaRoomMs / 1000 && lighter.flips[0].first < 5);
+        CHECK(d.taa_change().share >= render::DynamicResolution::kTaaOn);
+    }
+    CHECK(lighter.least_taa >= render::DynamicResolution::kTaaOn - 1e-3f && lighter.late <= 3);
+}
+
+TEST(taa_auto_does_not_flip_back_and_forth_at_the_threshold) {
+    // TAA's size about 0.80 (0.74 to 0.80 as the load sways), frame to frame noise.
+    render::DynamicResolution d = with_auto();
+    run_auto(d, 20, steady(12));
+    unsigned seed = 1;
+    const auto noise = [&] { return double((seed = seed * 1103515245u + 12345u) >> 16 & 0x7fff) / 0x7fff - 0.5; };
+    const AutoRun r = run_auto(d, 600, [&](double t) { return 19.0 + 0.6 * std::sin(t * 6.283 / 7) + 0.4 * noise(); });
+    CHECK(r.flips.size() == 1);
+    // A load that swings either side every 8 s, sooner than a hold: the changes spaced by the holds, which grow.
+    render::DynamicResolution e = with_auto();
+    run_auto(e, 20, steady(12));
+    const AutoRun s = run_auto(e, 400, [](double t) { return std::fmod(t, 16) < 8 ? 19.6 : 14.0; });
+    CHECK(s.flips.size() >= 2 && s.flips.size() <= 10);
+    for (size_t i = 1; i < s.flips.size(); ++i) CHECK(s.flips[i].first - s.flips[i - 1].first >= render::DynamicResolution::kTaaHoldMs / 1000 - 0.05);
+    for (size_t i = 3; i < s.flips.size(); ++i) // (TAA turned off again soon after coming back: the holds from then on twice as long)
+        CHECK(s.flips[i].first - s.flips[i - 1].first >= 2 * render::DynamicResolution::kTaaHoldMs / 1000 - 0.05);
+}
+
+TEST(taa_auto_holds_between_changes) {
+    render::DynamicResolution d = with_auto();
+    run_auto(d, 20, steady(12));
+    const AutoRun off = run_auto(d, 3, steady(21));
+    CHECK(off.flips.size() == 1 && !d.taa());
+    // At once very light: TAA would fit anywhere, but not before kTaaHoldMs. Run in quarter seconds until it is back.
+    double since_off = off.flips.empty() ? 0 : 3 - off.flips[0].first;
+    while (!d.taa() && since_off < 30) run_auto(d, 0.25, steady(8)), since_off += 0.25;
+    const double hold = render::DynamicResolution::kTaaHoldMs / 1000;
+    CHECK(d.taa() && since_off >= hold - 0.05 && since_off < hold + 0.5);
+    // Heavy at once: TAA held on for the hold, then off; light again after 15 s: that undoing makes the next hold twice as long.
+    const AutoRun again = run_auto(d, 60, [&](double t) { return t < 15 ? 21 : 8; });
+    CHECK(again.flips.size() == 2);
+    if (again.flips.size() == 2) {
+        CHECK(!again.flips[0].second && again.flips[0].first >= hold - 0.3 && again.flips[0].first < hold + 0.5);
+        CHECK(again.flips[1].second && again.flips[1].first - again.flips[0].first >= 2 * hold - 0.05);
+    }
+    // Without TAA Auto it is always TAA.
+    render::DynamicResolution plain;
+    plain.set_most(1.2f);
+    run_auto(plain, 30, steady(21));
+    CHECK(plain.taa() && plain.taa_changes() == 0);
 }

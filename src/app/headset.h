@@ -129,11 +129,14 @@ struct HeadsetOptions {
     float taa_spread = -1;    // the jitter's reach, of a pixel (below 0: half of one, all of one without MSAA)
     float texture_bias = 0;   // the world's pictures' mip bias while TAA is on (below 0: sharper)
     bool taa_car = false;     // the car too (else only what is around it)
+    bool taa_auto = false;    // with taa and dynamic_resolution: 2x MSAA in its place while the eyes would be below 0.8 of their
+                              // size with it (render/dynamic_resolution.h, TAA Auto)
     bool taa_mirrors = true;  // the mirrors' pictures too
     int mirror_msaa = 1;      // the mirrors' pictures' samples (1 or 2)
     float render_scale = 1;   // the eyes drawn at so many times `eye_scale`'s size, a side, while driving (render::frame_size)
     bool dynamic_resolution = false; // the eyes drawn smaller while frames don't keep up (render/dynamic_resolution.h)
     bool dynamic_check = false;      // or at another size every 8 frames, whatever the load (for checks)
+    bool taa_auto_check = false;     // with taa: TAA and TAA Auto's MSAA in turn every 60 frames, whatever the load (for checks)
     bool sharpen = true;      // the headset's compositor sharpens the eyes, where it can (gt3r::xr::Settings::sharpening 1)
     std::string shot;       // a PNG of both eyes side by side, drawn at frame `shot_frame` (into a texture of our own)
     int shot_frame = 60;

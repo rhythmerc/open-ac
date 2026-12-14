@@ -153,7 +153,7 @@ bool PauseView::State::bind() {
     const std::pair<const char*, bool*> flags[] = {
         {"headset", &v_headset}, {"debug", &v_debug}, {"recentered", &recentered}, {"timed", &timed}, {"race", &race}, {"hero_quiet", &hero_quiet},
         {"hero_long", &hero_long}, {"fresh", &fresh}, {"waiting", &waiting}, {"result_quiet", &result_quiet}, {"result_long", &result_long},
-        {"saved_long", &saved_long}, {"graphed", &graphed}, {"scrolls", &scrolls}, {"in_car", &settings.in_car}, {"hud", &settings.hud}, {"sharpen", &settings.sharpen}, {"taa", &settings.taa}, {"grass", &settings.grass},
+        {"saved_long", &saved_long}, {"graphed", &graphed}, {"scrolls", &scrolls}, {"in_car", &settings.in_car}, {"hud", &settings.hud}, {"sharpen", &settings.sharpen}, {"taa", &settings.taa}, {"taa_auto", &settings.taa_auto}, {"grass", &settings.grass},
         {"dynamic", &settings.dynamic_resolution}, {"warp", &settings.space_warp}, {"r_up", &r_up}, {"r_down", &r_down}, {"r_fastest", &r_fastest}};
     for (const auto& [name, to] : flags) ok &= c.Bind(name, to);
     const std::pair<const char*, int*> numbers[] = {{"wheel", &settings.wheel_degrees}, {"force", &settings.steering_force}, {"lock", &settings.wheel_lock},
@@ -189,7 +189,10 @@ void PauseView::State::set(const std::string& key, const std::string& value) {
     else if (key == "hud") settings.hud = value == "on";
     else if (key == "mirrors") launcher::from_name(value, settings.mirrors);
     else if (key == "msaa") launcher::from_name(value, settings.msaa);
-    else if (key == "taa") settings.taa = settings.sharpen = value == "on"; // (sharpening is for TAA's softness: with it)
+    else if (key == "taa") { // (sharpening is for TAA's softness: on with it, off without)
+        if (value == "off" || !settings.taa) settings.sharpen = value != "off";
+        settings.taa = value != "off", settings.taa_auto = value == "auto";
+    }
     else if (key == "reflections") launcher::from_name(value, settings.reflections);
     else if (key == "grass") settings.grass = value == "on";
     else if (key == "sharpen") settings.sharpen = value == "on";

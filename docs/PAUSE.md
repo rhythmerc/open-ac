@@ -35,7 +35,7 @@ They apply at once, behind the screen.
 | | PC | Headset |
 |---|---|---|
 | View | Camera, HUD, Mirrors | HUD, Mirrors |
-| Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | MSAA: Off, 2x, 4x; TAA; Sharpen (with TAA); Grass and Bushes; Dynamic Resolution; Application Space Warp |
+| Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | MSAA: Off, 2x, 4x; TAA: Off, On, Auto; Sharpen (with TAA); Grass and Bushes; Dynamic Resolution; Application Space Warp |
 | Wheel | | Wheel turn; haptics: Steering force, Wheel lock, Tires, Road, Hits |
 
 - **Mirrors**: Basic is one picture for all of them; Perspective-Correct is each mirror's own reflection, and in the headset
@@ -44,6 +44,10 @@ They apply at once, behind the screen.
   MSAA, which smooths those edges itself (`PlayerSettings::taa_car`; the debug panel's "Car too" can still say
   otherwise). Turning TAA on in the headset turns Sharpen on; off, off. A settings file from before they were apart
   (`"antialiasing"`) is read as it meant: TAA was TAA over 2xMSAA.
+- **TAA Auto** (the headset's): TAA as On while dynamic resolution keeps the eyes at 0.8 or more of their size, 2x MSAA (or the
+  MSAA chosen, if more) in its place below; TAA again once it would hold 0.85 (docs/PLAN.md "TAA Auto",
+  `render/dynamic_resolution.h`). Without Dynamic Resolution it is On. Changing between On and Auto leaves Sharpen as it is.
+  The debug panel's TAA has it as Auto, with "now 2x MSAA" beside it while TAA is off; `--taa auto`, kept as `--taa-auto`.
 - **Reflections**: the reflection map's side, Low 128, Medium 256, High 512 texels (Sky: none, the sky alone); on a PC alone. In the headset it is 256, fixed (128 and 512 looked alike on the Quest; 512 cost more). The debug
   panel's finer choices show as the nearest above.
 - **Grass and Bushes**: off, a track's `ksGrass` meshes (`render::MeshSurface::grass`) are drawn in no pass: the eyes,

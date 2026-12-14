@@ -54,6 +54,8 @@ public:
         bool ground_show = false;  // HeadsetOptions::ground_show
         float lights_scale = 1;   // HeadsetOptions::lights_scale
         bool taa_car = false;     // the car too
+        bool taa_auto = false;    // dynamic resolution may draw with 2x MSAA in its place (HeadsetOptions::taa_auto)
+        bool taa_auto_off = false; // (read) it does now
         bool taa_mirrors = true;  // the mirrors' pictures too
         int msaa = 2;             // the eyes' samples (1: none)
         bool mirror_msaa = false; // the mirrors' pictures with two samples

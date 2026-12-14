@@ -19,6 +19,22 @@
 // Without the GPU's times the brake is all there is, with holds of 15 to 60 seconds, and a small step up after 2 clean seconds.
 // Frames shown another way (another refresh rate, space warp, half rate) start it again from the size it is at (restart).
 //
+// TAA Auto (set_taa_auto): temporal antialiasing given up for 2x MSAA while the GPU is short, in place of the resolution.
+// - TAA goes off where, with it, the size would go below kTaaOff of the size chosen (a step down, the brake, or below
+//   already once the hold is over). The size stays, or goes to what the model expects to fit without TAA's cost.
+// - TAA's cost over 2x MSAA's (taa_ms(), ms at the headset's own size, taken as going with the pixels) is learned at
+//   each change: the median cost per pixel of up to 6 frames before it and of the first 6 after it, both as the model
+//   has them at the size of the change, half way from what it had learned.
+// - TAA comes back when the slow frames (the 90th percentile, as for a step up) with taa_ms() added would fit kAim at
+//   kTaaOn or more of the size chosen, for kTaaRoomMs on end, and the size goes straight there. Its own relief (the size
+//   that climbs once TAA is off) is so not taken for room.
+// - Between two changes kTaaHoldMs at least. TAA turned off again soon after it came back (within the hold and kTaaSoonMs)
+//   makes the next hold twice as long, to kTaaLongestHoldMs; a minute without a change brings it back to kTaaHoldMs.
+// - Frames are told with whether they were drawn with TAA (they come a frame or two late), and only those drawn as frames
+//   are drawn now are judged, so a change starts the window again (as after a load: the readings of the other way
+//   left out). The frames missed in the second after a change are taken as the change's own (as for restart), and the
+//   fixed share is not learned across it.
+//
 // After the dynamic resolution of melee-pc (docs/quest-xr.md there) and galaxy-quest (docs/TECHNICAL.md), which both climbed in
 // small steps and held for long after missed frames at first, and stayed soft for up to a minute and a half after a heavy moment.
 // They keep a table of what each size cost; on a lap the cost goes with the place, not the size, so here it is the last half
@@ -36,12 +52,17 @@ class DynamicResolution {
 public:
     static constexpr double kFull = 0.98, kAim = 0.95, kFixed = 2.1;
     static constexpr float kLeast = 0.7f, kStep = 0.025f;
+    // TAA Auto: of the size chosen; TAA's cost over 2x MSAA's before one is measured (ms at the headset's own size: about
+    // what a Quest 3 took, docs/PLAN.md "Temporal antialiasing"); the holds and the room's time.
+    static constexpr float kTaaOff = 0.8f, kTaaOn = 0.85f;
+    static constexpr double kTaaMs = 1.8;
+    static constexpr double kTaaHoldMs = 10000, kTaaLongestHoldMs = 80000, kTaaSoonMs = 20000, kTaaForgetMs = 60000, kTaaRoomMs = 3000;
 
     // `most`: the size chosen, of the headset's own a side; it goes from there down to kLeast of the headset's (but no more
     // than by half), in steps of kStep. Another `most` starts again there.
     void set_most(float most);
-    // A frame that has been drawn: its time on the GPU and the size it was drawn at.
-    void drawn(double gpu_ms, float size);
+    // A frame that has been drawn: its time on the GPU, the size it was drawn at, and whether with TAA (TAA Auto's).
+    void drawn(double gpu_ms, float size, bool taa = true);
     // A frame begins: `ms` since the last one, `budget_ms` between two that keep up (two refreshes with space warp or at half
     // rate), the CPU's time for the last. Returns the size from now on, of the size chosen, a side (1: all of it). Another
     // budget starts again (restart).
@@ -56,11 +77,45 @@ public:
     const char* why() const { return why_; }
     double fixed() const { return fixed_; } // the part that does not go with the pixels, of that at the headset's own size
 
+    // TAA Auto: whether TAA may be traded for 2x MSAA (with dynamic resolution and TAA both chosen). Turned on, TAA is on.
+    void set_taa_auto(bool on);
+    bool taa_auto() const { return valve_.on; }
+    // Frames are drawn with TAA from the next one on (always without TAA Auto).
+    bool taa() const { return !valve_.on || valve_.taa; }
+    double taa_ms() const { return valve_.taa_ms; } // TAA's cost over 2x MSAA's, ms at the headset's own size, as learned
+    // For the log: the changes so far, and the last; the measures of TAA's cost so far, and the last.
+    struct TaaChange {
+        bool on = true;
+        float share = 1;      // the size of the size chosen as it changed (after it, when TAA came back)
+        float after = 1;      // and right after it
+        double taa_ms = 0;    // TAA's cost at `share`, ms, as learned then
+        float with_taa = 0;   // the size TAA would hold, of the size chosen (going off: as the slow frames had it, 0: unknown)
+        double hold_ms = 0;   // the hold from then on
+    };
+    int taa_changes() const { return valve_.changes; }
+    const TaaChange& taa_change() const { return valve_.last; }
+    int taa_measures() const { return valve_.measures; }
+    double taa_measured_ms() const { return valve_.measured_ms; } // TAA's cost at the change's size, ms
+
 private:
     struct Reading {
         double ms = 0;
         float size = 0;
         double at = 0; // now_ when it came
+        bool taa = true;
+    };
+    // TAA Auto's state: kept through restart() and set_most().
+    struct Valve {
+        bool on = false, taa = true;
+        double taa_ms = kTaaMs;
+        double changed = -1e9, hold_ms = kTaaHoldMs;
+        double room_since = -1;      // since when TAA would have fitted at kTaaOn (below 0: it would not)
+        double before_cost = -1;     // the frames' before the change, a pixel (below 0: nothing to measure)
+        double measure_from = 0;     // when the change was
+        float measure_size = 0;      // and at what size
+        int changes = 0, measures = 0;
+        double measured_ms = 0;
+        TaaChange last;
     };
     const Reading& reading(int ago) const; // 1: the last
     double pixels(float size) const { return fixed_ + double(size) * size; }
@@ -69,6 +124,11 @@ private:
     void change(float to, const char* why);
     void learn();
     double cost_of_slow() const; // below 0: too few readings
+    bool counts(const Reading& r) const { return !valve_.on || r.taa == valve_.taa; } // drawn as frames are drawn now
+    float taa_fitting(double cost) const; // the largest size at kAim with TAA's cost added to a frame without it
+    bool taa_off(float to, double cost); // TAA off in place of a size below kTaaOff (true: done)
+    void taa_change(bool on);
+    void taa_measure();
     float most_ = 0, least_ = 0, size_ = 0;
     double budget_ms_ = 0, now_ = 0;
     std::array<Reading, 64> readings_{};
@@ -84,6 +144,7 @@ private:
     double brake_at_ = 0;                    // when it acts, unless the frames' times explain the misses first (0: not to)
     float ceiling_ = 0;
     const char* why_ = "";
+    Valve valve_;
 };
 
 } // namespace openac::render

@@ -364,27 +364,16 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
         return;
     }
 #endif
-    const PipelineTarget pt{target.color, target.depth, target.samples, target.views, target.density_map, false};
-    PipelineTarget marked = pt;
-    marked.keep_alpha = true;
-    const std::pair<SDL_GPUShader*, SDL_GPUShader*> forms[kEyeLights] = {{fs, fs_cut}, {fs_low, fs_cut_low}, {fs_unlit, fs_cut_unlit}, {fs_draw, fs_cut_draw}, {fs_low_top, fs_cut_low_top}};
-    for (int e = 0; e < kEyeLights; ++e) {
-        EyePipelines& p = eye_pipelines_[e];
-        const auto [opaque, cut] = forms[e];
-        p.opaque = mesh_pipeline(vs, opaque, Opaque, pt);
-        p.cutout = mesh_pipeline(vs, cut, Cutout, pt);
-        p.blended = mesh_pipeline(vs, cut, Blended, pt);
-        p.cutout_marked = mesh_pipeline(vs, cut, Cutout, marked);
-        p.blended_marked = mesh_pipeline(vs, cut, Blended, marked);
-        if (fs_ripples[e]) p.rippling = mesh_pipeline(vs, fs_ripples[e], Opaque, pt);
-    }
-    sky_ = sky_pipeline(pt);
-    rain_ = rain_pipeline(pt, false);
-    splash_ = rain_pipeline(pt, true);
-    windscreen_ = windscreen_pipeline(pt);
+    // The eyes' shaders are kept, for their pipelines with another number of samples (prepare_samples).
+    eye_vs_ = vs;
+    SDL_GPUShader* const forms[kEyeLights][2] = {{fs, fs_cut}, {fs_low, fs_cut_low}, {fs_unlit, fs_cut_unlit}, {fs_draw, fs_cut_draw}, {fs_low_top, fs_cut_low_top}};
+    for (int e = 0; e < kEyeLights; ++e) eye_fs_[e][0] = forms[e][0], eye_fs_[e][1] = forms[e][1], eye_ripples_[e] = fs_ripples[e];
+    EyeSet first;
+    make_eye_set(first, target.samples);
+    swap_eye_set(first); // (first: none)
     create_reflection_resources(vs1, fs, fs_cut);
     create_mirror_resources(vs1, mv ? vs : nullptr, fs, fs_cut);
-    release();
+    if (mv) SDL_ReleaseGPUShader(ctx.device(), vs1);
     // The lamps a wet road mirrors: their map's pass (render/wet_lamps.h), into a layer of half floats.
     SDL_GPUDevice* device = ctx.device();
     const SDL_GPUTextureUsageFlags usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
@@ -1558,8 +1547,68 @@ void ForwardRenderer::push_draw_lights(SDL_GPUCommandBuffer* cmd, const gr::Vec3
     SDL_PushGPUFragmentUniformData(cmd, 3, &list, Uint32(sizeof(list.count) + keep * LightGrid::kVec4s * 16));
 }
 
+bool ForwardRenderer::make_eye_set(EyeSet& set, SDL_GPUSampleCount samples) {
+    release_eye_set(set);
+    const PipelineTarget pt{target_.color, target_.depth, samples, target_.views, target_.density_map, false};
+    PipelineTarget marked = pt;
+    marked.keep_alpha = true;
+    for (int e = 0; e < kEyeLights; ++e) {
+        EyePipelines& p = set.eyes[e];
+        SDL_GPUShader *opaque = eye_fs_[e][0], *cut = eye_fs_[e][1];
+        p.opaque = mesh_pipeline(eye_vs_, opaque, Opaque, pt);
+        p.cutout = mesh_pipeline(eye_vs_, cut, Cutout, pt);
+        p.blended = mesh_pipeline(eye_vs_, cut, Blended, pt);
+        p.cutout_marked = mesh_pipeline(eye_vs_, cut, Cutout, marked);
+        p.blended_marked = mesh_pipeline(eye_vs_, cut, Blended, marked);
+        if (eye_ripples_[e]) p.rippling = mesh_pipeline(eye_vs_, eye_ripples_[e], Opaque, pt);
+    }
+    set.sky = sky_pipeline(pt);
+    set.rain = rain_pipeline(pt, false);
+    set.splash = rain_pipeline(pt, true);
+    set.windscreen = windscreen_pipeline(pt);
+    set.samples = samples;
+    const EyePipelines& e = set.eyes[TileLights];
+    set.made = e.opaque && e.cutout && e.blended;
+    return set.made;
+}
+
+void ForwardRenderer::release_eye_set(EyeSet& set) {
+    SDL_GPUDevice* d = ctx_.device();
+    for (EyePipelines& e : set.eyes)
+        for (SDL_GPUGraphicsPipeline** p : {&e.opaque, &e.cutout, &e.blended, &e.cutout_marked, &e.blended_marked, &e.rippling})
+            if (*p) SDL_ReleaseGPUGraphicsPipeline(d, *p), *p = nullptr;
+    for (SDL_GPUGraphicsPipeline** p : {&set.sky, &set.rain, &set.splash, &set.windscreen})
+        if (*p) SDL_ReleaseGPUGraphicsPipeline(d, *p), *p = nullptr;
+    set.made = false;
+}
+
+void ForwardRenderer::swap_eye_set(EyeSet& set) {
+    std::swap(target_.samples, set.samples);
+    for (int e = 0; e < kEyeLights; ++e) std::swap(eye_pipelines_[e], set.eyes[e]);
+    std::swap(sky_, set.sky), std::swap(rain_, set.rain), std::swap(splash_, set.splash), std::swap(windscreen_, set.windscreen);
+    const EyePipelines& e = set.eyes[TileLights];
+    set.made = e.opaque && e.cutout && e.blended;
+}
+
+bool ForwardRenderer::prepare_samples(SDL_GPUSampleCount samples) {
+    if (samples == target_.samples || (spare_.made && spare_.samples == samples)) return true;
+    return eye_vs_ && make_eye_set(spare_, samples);
+}
+
+bool ForwardRenderer::use_samples(SDL_GPUSampleCount samples) {
+    if (samples == target_.samples) return true;
+    if (!prepare_samples(samples)) return false;
+    swap_eye_set(spare_);
+    return true;
+}
+
 ForwardRenderer::~ForwardRenderer() {
     SDL_GPUDevice* d = ctx_.device();
+    release_eye_set(spare_);
+    if (eye_vs_) SDL_ReleaseGPUShader(d, eye_vs_);
+    for (int e = 0; e < kEyeLights; ++e)
+        for (SDL_GPUShader* sh : {eye_fs_[e][0], eye_fs_[e][1], eye_ripples_[e]})
+            if (sh) SDL_ReleaseGPUShader(d, sh);
     for (const EyePipelines& e : eye_pipelines_)
         for (SDL_GPUGraphicsPipeline* p : {e.opaque, e.cutout, e.blended, e.cutout_marked, e.blended_marked, e.rippling})
             if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);

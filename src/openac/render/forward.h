@@ -232,6 +232,12 @@ public:
         return e.opaque && e.cutout && e.blended && shadow_texture_ && shadow_sampler_;
     }
     bool shadows() const { return shadow_opaque_ != nullptr; }
+    // The eyes' passes drawn with another number of samples (the targets given to them must have it). Their pipelines
+    // for it are made by prepare_samples (or here, if not prepared) and those of the count before kept, so that changing
+    // back and forth between two counts makes nothing (TAA Auto's change: no hitch). False where they cannot be made.
+    bool use_samples(SDL_GPUSampleCount samples);
+    bool prepare_samples(SDL_GPUSampleCount samples);
+    SDL_GPUSampleCount samples() const { return target_.samples; }
     void set_skip_dark_shadows(bool on) { shadow_options_.skip_dark = on; }
 
     // A model and where it stands.
@@ -623,6 +629,21 @@ private:
     void upload_splash_ground(SDL_GPUCommandBuffer* cmd, const Lighting& light);
     SDL_GPUGraphicsPipeline* windscreen_ = nullptr; // the drops on a windscreen: blended over its glass, not written
     SDL_GPUGraphicsPipeline* windscreen_pipeline(const PipelineTarget& t);
+    // The eyes' pipelines for a number of samples: those in use are the members above; another count's are kept
+    // (prepare_samples), and the shaders they are made from.
+    struct EyeSet {
+        SDL_GPUSampleCount samples = SDL_GPU_SAMPLECOUNT_1;
+        EyePipelines eyes[kEyeLights];
+        SDL_GPUGraphicsPipeline *sky = nullptr, *rain = nullptr, *splash = nullptr, *windscreen = nullptr;
+        bool made = false;
+    };
+    EyeSet spare_;
+    SDL_GPUShader* eye_vs_ = nullptr;
+    SDL_GPUShader* eye_fs_[kEyeLights][2] = {}; // opaque, cut-out
+    SDL_GPUShader* eye_ripples_[kEyeLights] = {};
+    bool make_eye_set(EyeSet& set, SDL_GPUSampleCount samples);
+    void release_eye_set(EyeSet& set);
+    void swap_eye_set(EyeSet& set); // with the members in use
     // A windscreen mesh's drops (light.windscreen) over it, just drawn in the eyes' pass by `q` (its buffers bound).
     void draw_windscreen(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Queued& q, const Views& views, const Lighting& light);
     SDL_GPUTexture* cloud_map_ = nullptr;        // set_clouds's cube

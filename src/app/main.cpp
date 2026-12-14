@@ -208,6 +208,10 @@
 //   --taa-spread 0..1, --taa-bias -2..1                  its jitter's reach, of a pixel (0.5; without MSAA 1); added to
 //                                                        the mip levels of the world's pictures while it is on (0)
 //   --taa-car, --no-mirror-taa                           the car too; not the mirrors' pictures
+//   --taa auto, --taa-auto                               TAA Auto (headset, with --dynamic-resolution): 2x MSAA (at least)
+//                                                        in TAA's place while the eyes would be below 0.8 of their size with
+//                                                        it, TAA again once it would hold 0.85 (render/dynamic_resolution.h);
+//                                                        --taa-auto-check: the two in turn every 60 frames (for checks)
 //   --render-scale 0.25..1.5                             what is drawn over the window's size or the headset's eyes', a side (1):
 //                                                        below 1 --taa enlarges it again, the jitter then over all of a pixel
 //                                                        and the world's pictures read sharper; above 1 it is supersampled
@@ -783,7 +787,10 @@ int main(int argc, char** argv) {
         else if (a == "--views" && i + 1 < argc) headset.views = std::atoi(argv[++i]);
         else if (a == "--msaa" && i + 1 < argc) scene.msaa = headset.msaa = std::atoi(argv[++i]);
         else if (a == "--size" && i + 1 < argc) sized = std::sscanf(argv[++i], "%dx%d", &scene.width, &scene.height) == 2;
-        else if (a == "--taa") scene.taa = headset.taa = true;
+        else if (a == "--taa") {
+            scene.taa = headset.taa = true;
+            if (i + 1 < argc && std::string(argv[i + 1]) == "auto") headset.taa_auto = true, ++i;
+        } else if (a == "--taa-auto") scene.taa = headset.taa = headset.taa_auto = true;
         else if (a == "--taa-car") scene.taa_car = headset.taa_car = true;
         else if (a == "--no-mirror-taa") scene.taa_mirrors = headset.taa_mirrors = false;
         else if (a == "--mirror-msaa" && i + 1 < argc) scene.mirror_msaa = headset.mirror_msaa = std::atoi(argv[++i]) > 1 ? 2 : 1;
@@ -878,6 +885,7 @@ int main(int argc, char** argv) {
         else if (a == "--mirror-stereo") headset.mirror_stereo = true;
         else if (a == "--dynamic-resolution") headset.dynamic_resolution = true;
         else if (a == "--dynamic-check") headset.dynamic_resolution = headset.dynamic_check = true;
+        else if (a == "--taa-auto-check") scene.taa = headset.taa = headset.taa_auto_check = true;
         else if (a == "--warp-edges") scene.motion_edges = headset.space_warp_edges = true;
         else if (a == "--warp-near-only") scene.motion_near_only = headset.space_warp_near_only = true;
         else if (a == "--warp-margin" && i + 1 < argc) scene.motion_margin = headset.space_warp_margin = std::clamp(std::atoi(argv[++i]), 1, 8);

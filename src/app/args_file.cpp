@@ -196,7 +196,7 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
          "--steer-push-hz", "--other-hand", "--lockup-cue", "--spin-cue", "--slide-cue", "--bump-cue", "--surface-cue", "--hit-cue",
          "--scrape-cue", "--lights-scale"},
         {"--space-warp", "--half-rate", "--warp-head-only", "--dynamic-resolution", "--no-hud", "--no-debug-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo", "--warp-edges", "--warp-near-only",
-         "--taa", "--taa-soft", "--taa-car", "--no-mirror-taa", "--no-lock-cue", "--no-steer-push", "--no-tire-cues",
+         "--taa", "--taa-auto", "--taa-soft", "--taa-car", "--no-mirror-taa", "--no-lock-cue", "--no-steer-push", "--no-tire-cues",
          "--no-road-feel", "--no-impacts"});
     auto add = [&](const char* key, const std::string& value) {
         if (!value.empty()) out.push_back(key), out.push_back(value);
@@ -224,6 +224,7 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
     std::snprintf(reach, sizeof reach, "%g", double(h.space_warp_limit));
     add("--warp-limit", reach);
     if (h.taa) out.push_back("--taa");
+    if (h.taa && h.taa_auto) out.push_back("--taa-auto");
     if (!h.taa_sharp) out.push_back("--taa-soft");
     std::snprintf(reach, sizeof reach, "%g", double(h.taa_blend));
     add("--taa-blend", reach);
