@@ -389,8 +389,8 @@ second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution
 - It costs about 12% more battery (50 mAh a minute against 45: some 100 minutes from full against 110), and the battery reached 49 °C
   in 6 minutes instead of 11, nothing throttled. Not yet seen: whether level 6 lasts through a long drive.
 - **TAA Auto** (the pause screen's TAA: Auto; `--taa auto`): below about 0.8 of the size chosen, 2x MSAA without TAA costs less
-  than TAA at the size it leaves, so TAA is given up first. Off where, with it, the size would go below 0.8; back where the slow
-  frames, with TAA's cost added, would fit at 0.85 or more for 3 seconds, straight at that size. TAA's cost over 2x MSAA's is
+  than TAA at the size it leaves, so TAA is given up first. Off where, with it, the size would go below 0.75 (0.8 before 2026-12-14); back where the slow
+  frames, with TAA's cost added, would fit at 0.8 or more for 3 seconds, straight at that size. TAA's cost over 2x MSAA's is
   learned at each change (the frames either side, at the size of the change through the cost model), from 1.8 ms at the headset's
   own size (the table above: 1.9 at 1.0); without it the size climbs right after a change, which is not taken for room. At least
   1.5 seconds between changes (to measure the change), never longer: changing quickly as a heavy, varying moment comes and

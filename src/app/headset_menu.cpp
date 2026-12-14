@@ -390,8 +390,8 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     ImGui::Indent();
     ImGui::BeginDisabled(!live.dynamic_available || !live.dynamic_resolution);
     ImGui::Checkbox("Auto", &live.taa_auto);
-    ImGui::SetItemTooltip("With dynamic resolution: 2x MSAA in TAA's place while the resolution would be below 80%% with TAA, "
-                          "and TAA again once it would hold 85%%");
+    ImGui::SetItemTooltip("With dynamic resolution: 2x MSAA in TAA's place while the resolution would be below 75%% with TAA, "
+                          "and TAA again once it would hold 80%%");
     if (live.taa_auto && live.taa_auto_off) {
         ImGui::SameLine();
         ImGui::TextDisabled("now 2x MSAA");

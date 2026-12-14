@@ -56,7 +56,7 @@ public:
     static constexpr float kLeast = 0.7f, kStep = 0.025f;
     // TAA Auto: of the size chosen; TAA's cost over 2x MSAA's before one is measured (ms at the headset's own size: about
     // what a Quest 3 took, docs/PLAN.md "Temporal antialiasing"); the holds and the room's time.
-    static constexpr float kTaaOff = 0.8f, kTaaOn = 0.85f;
+    static constexpr float kTaaOff = 0.75f, kTaaOn = 0.8f; // (0.8 and 0.85 before 2026-12-14: TAA kept lower, by the user)
     static constexpr double kTaaMs = 1.8;
     static constexpr double kTaaHoldMs = 1500, kTaaRoomMs = 3000, kTaaLowMs = 500;
 

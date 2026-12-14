@@ -253,30 +253,30 @@ render::DynamicResolution with_auto() {
 
 } // namespace
 
-TEST(taa_auto_trades_taa_for_msaa_near_80_percent_and_keeps_it_off_as_the_size_climbs) {
+TEST(taa_auto_trades_taa_for_msaa_near_75_percent_and_keeps_it_off_as_the_size_climbs) {
     render::DynamicResolution d = with_auto();
     const AutoRun light = run_auto(d, 20, steady(12)); // 24.4 ms at 1.2 with TAA
     CHECK(light.flips.empty() && d.taa() && d.share() == 1.0f);
-    // TAA would hold 0.75 of the size chosen here, 2x MSAA 0.86.
-    const AutoRun heavy = run_auto(d, 120, steady(19.4));
+    // TAA would hold 0.73 of the size chosen here, 2x MSAA above 0.8.
+    const AutoRun heavy = run_auto(d, 120, steady(20.0));
     CHECK(heavy.flips.size() == 1 && !d.taa());
-    // TAA went in place of the size below 0.8, after half a second there (kTaaLowMs): the size held no lower than
-    // TAA's 0.75 meanwhile.
-    CHECK(heavy.least_taa >= 0.75f - 1e-3f);
-    CHECK(heavy.least >= 0.75f - 1e-3f && heavy.last > 0.82f);
+    // TAA went in place of the size below 0.75, after half a second there (kTaaLowMs): the size held no lower than
+    // TAA's 0.73 meanwhile.
+    CHECK(heavy.least_taa >= 0.729f - 1e-3f);
+    CHECK(heavy.least >= 0.729f - 1e-3f && heavy.last > 0.8f);
     CHECK(heavy.late <= 10);
     // What TAA costs, learned from the frames either side of the change: 2 ms at the headset's own size.
     CHECK(std::fabs(d.taa_ms() - 2.0) < 0.6);
 }
 
-TEST(taa_auto_brings_taa_back_only_where_it_would_hold_85_percent) {
+TEST(taa_auto_brings_taa_back_only_where_it_would_hold_80_percent) {
     render::DynamicResolution d = with_auto();
     run_auto(d, 20, steady(12));
-    run_auto(d, 60, steady(19.4));
+    run_auto(d, 60, steady(20.0));
     CHECK(!d.taa());
-    // TAA would hold 0.80 here: 2x MSAA has room to 0.9 and more, which is not taken for TAA's.
-    const AutoRun close = run_auto(d, 120, steady(18.5));
-    CHECK(close.flips.empty() && !d.taa() && close.last > 0.88f);
+    // TAA would hold 0.77 here: 2x MSAA has room to 0.9, which is not taken for TAA's.
+    const AutoRun close = run_auto(d, 120, steady(18.75));
+    CHECK(close.flips.empty() && !d.taa() && close.last > 0.86f);
     // Lighter: TAA would hold 0.96. Back after kTaaRoomMs of it, straight at the size it holds.
     const AutoRun lighter = run_auto(d, 120, steady(15));
     CHECK(lighter.flips.size() == 1 && d.taa());
@@ -288,18 +288,18 @@ TEST(taa_auto_brings_taa_back_only_where_it_would_hold_85_percent) {
 }
 
 TEST(taa_auto_does_not_flip_back_and_forth_at_the_threshold) {
-    // TAA's size about 0.80 (0.74 to 0.80 as the load sways), frame to frame noise.
+    // TAA's size about 0.75 (0.71 to 0.75 as the load sways), frame to frame noise.
     render::DynamicResolution d = with_auto();
     run_auto(d, 20, steady(12));
     unsigned seed = 1;
     const auto noise = [&] { return double((seed = seed * 1103515245u + 12345u) >> 16 & 0x7fff) / 0x7fff - 0.5; };
-    const AutoRun r = run_auto(d, 600, [&](double t) { return 19.0 + 0.6 * std::sin(t * 6.283 / 7) + 0.4 * noise(); });
+    const AutoRun r = run_auto(d, 600, [&](double t) { return 19.9 + 0.6 * std::sin(t * 6.283 / 7) + 0.4 * noise(); });
     CHECK(r.flips.size() == 1);
     // A load that swings either side every 8 s: TAA follows it, off in each heavy stretch and back in each light one
     // (the holds never grow), the changes spaced by a hold at least.
     render::DynamicResolution e = with_auto();
     run_auto(e, 20, steady(12));
-    const AutoRun s = run_auto(e, 400, [](double t) { return std::fmod(t, 16) < 8 ? 19.6 : 14.0; });
+    const AutoRun s = run_auto(e, 400, [](double t) { return std::fmod(t, 16) < 8 ? 20.25 : 14.0; });
     CHECK(s.flips.size() >= 40 && s.flips.size() <= 52);
     for (size_t i = 1; i < s.flips.size(); ++i) CHECK(s.flips[i].first - s.flips[i - 1].first >= render::DynamicResolution::kTaaHoldMs / 1000 - 0.05);
 }
@@ -341,3 +341,4 @@ TEST(taa_auto_holds_between_changes) {
     run_auto(plain, 30, steady(21));
     CHECK(plain.taa() && plain.taa_changes() == 0);
 }
+
