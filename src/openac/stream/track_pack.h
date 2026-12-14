@@ -6,9 +6,11 @@
 #include "openac/formats/ac/track.h"
 
 #include <array>
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -34,7 +36,19 @@ struct PackOptions {
     std::vector<float> level_distances = {400, 1000, 2500};
     float level_angle = 0.05f * 3.14159265f / 180;
     float level_keep = 0.75f;
+    // Set from another thread to stop a build: it ends at the next model, cell or picture with PackStopped, its files
+    // removed.
+    const std::atomic<bool>* stop = nullptr;
 };
+
+// A build stopped by PackOptions::stop.
+struct PackStopped : std::runtime_error {
+    PackStopped() : std::runtime_error("stopped") {}
+};
+
+// How far a build is: its models cut (`done` and `of` their bytes), then (a headset's) its pictures prepared (`done` of
+// `of` pictures).
+enum class PackStage { Models, Pictures };
 
 // The key of an alpha test (scene::Texture::alpha_test) among a picture's forms: in 1/65536ths, -1 none.
 int alpha_key(float alpha_test);
@@ -66,6 +80,9 @@ std::vector<std::string> track_model_files(const std::string& root, bool absent_
 // that cannot be read).
 PackBuilt build_track_pack(const std::string& root, const std::string& path, const PackOptions& opt = {},
                            const std::function<void(u64 done, u64 of)>& progress = {});
+// The same, telling which stage it is in.
+PackBuilt build_track_pack(const std::string& root, const std::string& path, const PackOptions& opt,
+                           const std::function<void(PackStage, u64 done, u64 of)>& progress);
 
 // Where the pack of the track at `root` is kept: <user data>/cache/tracks/<its folder's name>.pack; "" without a user
 // data folder.

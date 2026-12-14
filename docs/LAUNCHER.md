@@ -56,11 +56,33 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   file access off, needs base files, its free room, or sending. Sending goes on while the player drives.
 - **Sign in with Steam** (the Quest's, first): its code to scan with the Steam app, then the open-ac folder; the
   catalog's cars and tracks join the lists, downloaded when pressed ([STEAM.md](STEAM.md) "In the launcher").
-- **Settings** (the Quest's, in its header beside the downloads): the Steam account, the open-ac folder, the room used,
-  CSP's configs and the track extras ([CSP_CONFIGS.md](CSP_CONFIGS.md) "In the launcher").
-- **Add a mod** (in the header; the Quest's beside Settings): a mod's archive picked in the system's file dialog and
-  installed into the content folder; the Mod screen shows it going in, then what was added or updated and what was left
-  out ([MODS.md](MODS.md)).
+- **Settings** (the Quest's, in its header beside Jobs): the Steam account, the open-ac folder, the room used,
+  CSP's configs and the track extras ([CSP_CONFIGS.md](CSP_CONFIGS.md) "In the launcher"); **Big tracks**, Pack as
+  they arrive (a switch, kept in `session.json`, off at first) and Pack *n* now for the tracks that want it
+  ([STREAMING.md](STREAMING.md) "Packing on the headset").
+- **Add a mod** (in the header; the Quest's beside Settings): a mod's archive picked in the system's file dialog, which
+  opens in the Downloads folder, and queued in Jobs as an install into the content folder ([MODS.md](MODS.md)). Jobs
+  opens; nothing else is shown when it is done.
+- **Jobs** (the header's item, a sheet over the screen): everything that works in the background, a row each: its icon
+  (a box for a pack, an arrow for a download or an install), its name and kind (Pack, Mod, Steam download, CSP configs,
+  Track extras (CSP)), a bar while it goes, and a line: how far ("Packing pictures: 61 of 161", "1.2 of 3.4 GB"),
+  "Waiting: one pack at a time", "Failed: why" in the caution's color, or "Done: 0.2 GB freed" in the accent's (an
+  install's: what it placed by name and what it left in the archive: "Done: LA Canyons, 2 skins for Alfa Romeo Giulia ·
+  Left in the archive: Install Guide.pdf +1"). Going and waiting ones have Cancel; failed ones Retry and Dismiss; done
+  ones Dismiss. Every job that ended stays, done or failed, until it is dismissed or Clear finished takes them all.
+  Over them: "2 going, 1 waiting · 15 GB free". The header's item says what goes ("Jobs · Packing LA Canyons", with its
+  bar), else how many wait, failed or are done, else "Jobs".
+  - Heavy jobs, mods installed and tracks packed, go one at a time in one queue (`launcher::JobQueue`, on a thread of
+    its own); downloads (Steam's, CSP's) go beside them. While a heavy job waits or goes, Drive is grayed with a line
+    under it, "Waiting for Jobs: packing LA Canyons"; pressed, it opens Jobs. Downloads do not hold Drive this way (a
+    car or track the drive needs does, through Drive's hint).
+- **Packing** (the headset's: [STREAMING.md](STREAMING.md) "Packing on the headset"): a track that wants its pack has,
+  on its screen, an amber band, "Packing required", with Pack and Why? (the figures over the headset's), its picture
+  lower to make room; its card a "To pack" mark, and a bar while it packs; the list a To pack only box. Drive says "Pack
+  it first" under it and opens the pack's confirmation: "Pack LA Canyons?", Smoother and Smaller, usually ("Models now
+  1.5 GB; the pack about 1.1 GB."), what is deleted, and the room it needs; Pack queues it and opens Jobs, Not now
+  closes it. A packed track says "Packed for the headset · 1.1 GB · 0.4 GB freed" under its picture, and "packed" on
+  its card.
 - **Drive's hint**: over Drive while it is highlighted and waits, why (a download, Steam's or CSP's); the optional ones skippable.
 - **Reading your cars and tracks**: while the library is read, on a thread of its own (on the Quest each folder listed
   is a call to Android's documents provider, 40 to 120 ms; the cars and tracks are read eight at a time).
@@ -92,7 +114,6 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
   `open-ac --xr` drives in a headset.
 - A picture of a screen, for a check: `xvfb-run -a build-xr/open-ac --launcher --shot out.png --screen track`
   (`car`, `track`, `mode`, `folder`, `starting`, `reading`, `empty`, `game-files`, `headset`, `sign-in`, `settings`,
-  `mod` with `--mod-state working|done|failed`;
   `results`: a race's, as a
   drive left them in the player's folder; `--panel` as the Quest has it, Steam signed in and its header shown
   (`--steam-state none`: without Steam); `--no-base-files` as a headset without the
@@ -100,6 +121,8 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
   `--steam-state <state>`, the headset's Steam made up with the catalog kept in the player's folder: `signed-out`,
   `signing-in`, `connecting`, `signed-in`, `expired`, `offline`, `reading`, `downloading`; `--size 1280x800`; `--click x,y`
   clicks there first, to open a drop-down; several in turn; the Mode screen's prints what does not fit).
+  Jobs and packing made up: `--jobs-state packing|installing|mixed|done`, `--pack-state wants|packed|going|failed|fits`
+  (the chosen track's; of the others every third wants its pack, every fifth is packed), `--sheet jobs|confirm`.
 - `open-ac --launcher --panel`: the headset's launcher in a PC's window, Steam included (its base files are not
   downloaded there).
 
@@ -119,6 +142,9 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
 - The headset's panel is 1024 x 640 dp, and the Quest draws the same text 2 to 5% wider than a PC (seen on the Mode
   screen's words). Its Mode screen is laid out to hold its text 8% wider and 16 dp to spare under its left side, the game's
   weathers a row to a sky (`LauncherView::cut_off`, the test `launcher_mode_fits`).
+- `src/openac/launcher/job_queue.h`: the heavy jobs' queue. `src/app/launcher_jobs.h`: what each job does, and the
+  library's tracks scanned for whether they want their pack (kept in `packs.json` in the player's folder, with the packs
+  queued: a drive started on the Quest ends the launcher, and the pack it was building starts again the next time).
 - `src/app/launcher.h`: the window and the drive's process. The screens are drawn at twice the window's size a side and
   halved, for smooth edges, and only when something changed.
 - On the Quest: `LauncherActivity` (the panel, in the process `:launcher`) and `OpenAcActivity` (the drive). Back to the

@@ -5,13 +5,16 @@
 
 #include "openac/configs/service.h"
 #include "openac/launcher/grid.h"
+#include "openac/launcher/job_queue.h"
 #include "openac/launcher/library.h"
 #include "openac/launcher/session.h"
 #include "openac/steam/service.h"
+#include "openac/stream/pack_jobs.h"
 #include "openac/transfer/headset_link.h"
 #include "openac/ui/surface.h"
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -43,22 +46,26 @@ public:
         std::function<void(const std::string& track)> configs_track;
         // A mod's archive wanted: the system's file dialog (docs/MODS.md).
         std::function<void()> add_mod;
+        // Jobs (set_jobs, by launcher::Job::key): a track packed (by its id); one given up, tried again, or dismissed
+        // once it ended; the finished ones dismissed.
+        std::function<void(const std::string& track)> pack;
+        std::function<void(const std::string& key)> cancel_job, retry_job, dismiss_job;
+        std::function<void()> clear_jobs;
+        // Settings' Big tracks: packed as they arrive, or not.
+        std::function<void(bool)> pack_on_arrival;
     };
-    // A mod's archive being installed, or how it went (the Mod screen).
-    struct ModInstall {
-        enum class State { Working, Done, Failed };
-        State state = State::Working;
-        std::string name;  // the archive's file name
-        float share = 0;   // of its bytes, written (Working)
-        std::string error; // why (Failed)
-        // "cars/<id>", "tracks/<id>", "cars/<car>/skins/<id>"; skipped and left with why or as the archive names them
-        std::vector<std::string> added, updated, skipped, left;
+    // Packing tracks for the headset (set_packing; docs/STREAMING.md "Packing on the headset").
+    struct Packing {
+        std::map<std::string, stream::TrackPacking> tracks; // the library's tracks scanned so far, by id
+        bool models_go = true;   // a pack takes the place of the track's models (the headset's own folder)
+        bool on_arrival = false; // Settings' Big tracks
+        u64 free = 0;            // the bytes free where packs are built (0: not known)
     };
     // Reading: the library, set_progress's meter. The headset's own: Empty, its folder chosen with no cars or tracks
     // in it; GameFiles, cars and tracks there but not Assetto Corsa's base files (set_base_files). A PC's: Headset, the
     // headset on the cable (set_headset). With Steam (set_steam): SignIn, its code to scan; Settings, the account, the
-    // folder and the room on the headset. Mod: a mod's archive being installed (set_mod).
-    enum class Screen { Car, Track, Mode, Folder, Starting, Reading, Empty, GameFiles, Headset, SignIn, Settings, Mod };
+    // folder and the room on the headset.
+    enum class Screen { Car, Track, Mode, Folder, Starting, Reading, Empty, GameFiles, Headset, SignIn, Settings };
 
     // On `width` x `height` pixels with `dp` pixels to the design's one. `headset`: the Quest's panel. Null (logged)
     // when RmlUi cannot show it.
@@ -85,8 +92,15 @@ public:
     // CSP's configs (docs/CSP_CONFIGS.md): their jobs join the downloads, Settings has their row, and Drive waits for the
     // first set and the chosen track's extras, which the player may go without.
     void set_configs(const configs::Service::Snapshot& configs);
-    // A mod's archive being installed, or how it went: shown on the Mod screen (shown with it by the app).
-    void set_mod(const ModInstall& mod);
+    // The heavy jobs (mods installed, tracks packed: launcher/job_queue.h), in Jobs beside the downloads. While one waits
+    // or goes, Drive waits for it.
+    void set_jobs(const std::vector<launcher::Job>& jobs);
+    // The tracks that want packing and those packed (the headset's launcher; never given: no packing).
+    void set_packing(const Packing& packing);
+    // Jobs (the downloads and the heavy jobs) shown over the screen, or closed.
+    void show_jobs(bool open);
+    // The pack's confirmation for the chosen track, over its screen (a picture's).
+    void show_pack_confirm();
     // The sign-in's code as a picture (a file), to show while signing in.
     void set_sign_in_code(const std::string& picture);
     // Whether the library has the session's car and track, so Drive starts it.

@@ -58,6 +58,14 @@ std::array<float, 3> apply(const M16& m, const float p[3], float w) {
     return r;
 }
 
+// Throws PackStopped once `opt.stop` is set.
+void check_stop(const PackOptions& opt) {
+    if (opt.stop && opt.stop->load(std::memory_order_relaxed)) throw PackStopped();
+}
+
+// A file's size through the engine's files (a headset's content:// paths too); 0 when it cannot be read.
+u64 host_file_size(const std::string& path);
+
 // A mesh drawn at any distance, cut for culling: its triangles (their first indices, `first` to `last`) split in two at
 // the middle one along the longer side of their middles' box across the ground, again and again until a part holds at
 // most kWholePart of them or is no wider than `least`. Each part's triangles are appended to `parts`.
@@ -322,7 +330,7 @@ private:
 // The pack at `from` written again to `to`, its pictures prepared as blocks: a form for each alpha test a cell draws
 // a picture with (as the streamer reads the cell), made from the picture's own file.
 void prepare_pictures(const std::string& from, const std::string& to, const PackOptions& opt, PackBuilt& built,
-                      const std::function<void(u64, u64)>& progress) {
+                      const std::function<void(PackStage, u64, u64)>& progress) {
     const auto t0 = std::chrono::steady_clock::now();
     std::string why;
     const std::unique_ptr<TrackPack> pack = TrackPack::open(from, &why);
@@ -330,6 +338,7 @@ void prepare_pictures(const std::string& from, const std::string& to, const Pack
     // The alpha tests each picture is drawn with, as the streamer reads the cells (app/track_stream.cpp).
     std::vector<std::set<int>> wanted(pack->pictures().size());
     for (size_t i = 0; i < pack->cells().size(); ++i) {
+        check_stop(opt);
         const TrackPack::CellModel cm = pack->read_cell(i, false);
         ac::Kn5ModelOptions o;
         o.texels = false, o.unread = true;
@@ -354,6 +363,7 @@ void prepare_pictures(const std::string& from, const std::string& to, const Pack
         }
     }
     // Each picture's forms, made on several threads and written as each is done.
+    const u64 pictures_wanted = u64(std::count_if(wanted.begin(), wanted.end(), [](const std::set<int>& w) { return !w.empty(); }));
     std::mutex mutex;
     std::atomic<size_t> next{0};
     size_t done = 0;
@@ -363,6 +373,7 @@ void prepare_pictures(const std::string& from, const std::string& to, const Pack
         for (size_t i; (i = next++) < dir.pictures.size();) {
             if (wanted[i].empty()) continue;
             try {
+                check_stop(opt);
                 const ac::Picture picture = ac::shrink_to(ac::decode_picture(pack->read_picture(i)), opt.max_picture);
                 std::vector<std::pair<int, PictureBlocks>> made;
                 for (const int alpha : wanted[i]) made.emplace_back(alpha, astc_blocks(picture, alpha < 0 ? -1.0f : float(alpha) / 65536.0f));
@@ -375,7 +386,7 @@ void prepare_pictures(const std::string& from, const std::string& to, const Pack
                     dir.pictures[i].forms.push_back(f);
                     ++built.forms, built.form_bytes += f.size;
                 }
-                if (progress) progress(++done, dir.pictures.size());
+                if (progress) progress(PackStage::Pictures, ++done, pictures_wanted);
             } catch (const FormatError& e) {
                 std::lock_guard lock(mutex);
                 failed.push_back(dir.pictures[i].name + ": " + e.what());
@@ -394,6 +405,7 @@ void prepare_pictures(const std::string& from, const std::string& to, const Pack
     if (error) std::rethrow_exception(error);
     for (const std::string& f : failed) built.notes.push_back("picture " + f + ": not prepared");
     for (TrackPack::Cell& c : dir.cells) {
+        check_stop(opt);
         const Bytes b = pack->read(c.offset, c.size);
         c.offset = out.at();
         out.put(b.data(), b.size());
@@ -472,16 +484,18 @@ std::string find_track_pack(const std::string& root) {
 
 PackBuilt build_track_pack(const std::string& root, const std::string& path, const PackOptions& opt,
                            const std::function<void(u64, u64)>& progress) {
+    if (!progress) return build_track_pack(root, path, opt, std::function<void(PackStage, u64, u64)>());
+    return build_track_pack(root, path, opt, [&](PackStage, u64 done, u64 of) { progress(done, of); });
+}
+
+PackBuilt build_track_pack(const std::string& root, const std::string& path, const PackOptions& opt,
+                           const std::function<void(PackStage, u64, u64)>& progress) {
     const auto t0 = std::chrono::steady_clock::now();
     PackBuilt built;
     const std::vector<std::string> files = track_model_files(root);
     if (files.empty()) throw std::runtime_error("no models in " + root);
     u64 all = 0, done = 0;
-    for (const std::string& f : files) {
-        std::error_code ec;
-        const auto size = fs::file_size(root + "/" + f, ec);
-        if (!ec) all += size;
-    }
+    for (const std::string& f : files) all += host_file_size(root + "/" + f); // (a headset's content:// folder too)
     // Prepared pictures: the pack built first beside it, then written again with them.
     const std::string first = opt.astc ? path + ".first" : path;
     Writer out(first);
@@ -499,6 +513,7 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
     size_t next_mesh = 0; // each mesh's number in the pack, its pieces' too
 
     for (size_t s = 0; s < files.size(); ++s) {
+        check_stop(opt);
         const std::string file = root + "/" + files[s];
         const auto bytes = gt3r::read_host_file(file);
         if (!bytes) {
@@ -677,6 +692,7 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
         for (auto& [sq, g] : gathered) written.emplace_back(sq, &g, false);
         for (auto& [sq, g] : always) written.emplace_back(sq, &g, true);
         for (auto& [sq, gp, by_square] : written) {
+            check_stop(opt);
             Gathered& g = *gp;
             TrackPack::Cell c;
             c.source = source;
@@ -734,7 +750,7 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
             cells.push_back(c);
         }
         done += bytes->size();
-        if (progress) progress(done, all);
+        if (progress) progress(PackStage::Models, done, std::max(all, done));
     }
 
     built.bytes = out.finish({cell, sources, pictures, materials, places, cells});

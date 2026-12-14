@@ -12,6 +12,8 @@
 #include "openac/formats/ac/track.h"
 #include "openac/light/day.h"
 #include "openac/mods/install.h"
+#include "openac/stream/pack_jobs.h"
+#include "launcher_jobs.h"
 #include "openac/transfer/headset_link.h"
 #include "openac/ui/launcher_view.h"
 #include "openac/ui/pause_view.h"
@@ -34,6 +36,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <future>
+#include <map>
 #include <mutex>
 #include <optional>
 
@@ -66,14 +69,29 @@ FolderAnswer& mod_answer() {
     return a;
 }
 
-// A mod's archive being installed on a thread of its own.
-struct ModJob {
-    std::string name;
-    std::atomic<uint64_t> written{0}, total{0};
-    mods::Installed out;
-    std::string error;
-    bool ok = false;
-};
+constexpr bool is_android() {
+#if defined(SDL_PLATFORM_ANDROID)
+    return true;
+#else
+    return false;
+#endif
+}
+
+// Where Add a mod's picker opens: the Downloads folder, where mods most likely are. A PC's from SDL (the XDG user
+// folder on Linux, FOLDERID_Downloads on Windows), else ~/Downloads; the headset's as its documents provider names
+// it (the picker's EXTRA_INITIAL_URI, which SDL's Java sets from the dialog's default location).
+std::string downloads_folder() {
+#if defined(SDL_PLATFORM_ANDROID)
+    return "content://com.android.externalstorage.documents/document/primary%3ADownload";
+#else
+    if (const char* d = SDL_GetUserFolder(SDL_FOLDER_DOWNLOADS); d && *d) return d;
+    if (const char* home = SDL_getenv("HOME"); home && *home) {
+        std::error_code e;
+        if (std::filesystem::is_directory(std::string(home) + "/Downloads", e)) return std::string(home) + "/Downloads/";
+    }
+    return {};
+#endif
+}
 
 // An archive's file name from its path, or from a picked document's address (content://...%2FDownload%2Fpack.7z).
 std::string archive_name(const std::string& path) {
@@ -87,20 +105,70 @@ std::string archive_name(const std::string& path) {
     return cut == std::string::npos ? p : p.substr(cut + 1);
 }
 
-// A mod's install made up for a picture (LauncherOptions::mod_state): "working", "done", "failed".
-LauncherView::ModInstall made_up_mod(const std::string& state) {
-    LauncherView::ModInstall m;
-    m.name = "LA_Canyons_1.2_Main_(200202).7z";
-    if (state == "working") return m.share = 0.42f, m;
-    if (state == "failed") return m.state = LauncherView::ModInstall::State::Failed, m.error = "not a zip, 7z or RAR archive open-ac can read", m;
-    m.state = LauncherView::ModInstall::State::Done;
-    m.added = {"tracks/la_canyons", "cars/ks_alfa_giulia_qv/skins/chp_unit_118", "cars/ks_alfa_giulia_qv/skins/chp_unit_182",
-               "cars/ks_corvette_c7_stingray/skins/chp_unit_14"};
-    m.updated = {"cars/arf_crv"};
-    m.skipped = {"cars/no_such_car/skins/blue: no such car"};
-    m.left = {"Install Guide - Main.pdf", "Layout Guide - LA Canyons.pdf", "MODS/LA Canyons 1.2 - Hide Pit Crew/content/objects3D/pitcrew.kn5",
-              "MODS/LA Canyons 1.2 - Main/description.jsgme", "MODS/LA Canyons 1.2 - Hide Pit Crew/description.jsgme"};
-    return m;
+// Packing made up for a picture (LauncherOptions::pack_state): the chosen track as asked; of the others, every third
+// wants its pack and every fifth is packed. The figures are LA Canyons' (docs/STREAMING.md).
+LauncherView::Packing made_up_packing(const std::string& state, const std::string& chosen, const launcher::Library& l) {
+    LauncherView::Packing p;
+    p.models_go = true, p.on_arrival = true, p.free = 15'200'000'000ull;
+    stream::PackNeed big;
+    big.wants = big.packable = true, big.over_bytes = big.over_triangles = true;
+    big.bytes = 3'100'000'000ull, big.triangles = 11'800'000, big.ground = 7400, big.models = 21;
+    big.model_bytes = 1'500'000'000ull, big.pack_bytes = 1'100'000'000ull, big.work_bytes = 2'700'000'000ull;
+    for (size_t i = 0; i < l.tracks.size(); ++i) {
+        stream::TrackPacking t;
+        if (l.tracks[i].id == chosen) {
+            t.state = state == "packed" ? stream::TrackPacking::State::Packed : stream::TrackPacking::State::Wants;
+            if (state == "fits") t.state = stream::TrackPacking::State::Fits;
+        } else if (i % 3 == 1) t.state = stream::TrackPacking::State::Wants;
+        else if (i % 5 == 4) t.state = stream::TrackPacking::State::Packed;
+        if (t.state == stream::TrackPacking::State::Wants) t.need = big;
+        if (t.state == stream::TrackPacking::State::Packed) t.pack_bytes = 1'100'000'000ull, t.freed = 400'000'000, t.freed_known = true;
+        p.tracks[l.tracks[i].id] = t;
+    }
+    return p;
+}
+
+// Jobs made up for a picture (LauncherOptions::jobs_state, pack_state): see launcher.h.
+std::vector<launcher::Job> made_up_jobs(const std::string& state, const std::string& pack_state, const std::string& chosen, const launcher::Library& l) {
+    using launcher::Job;
+    std::vector<Job> jobs;
+    std::vector<std::string> others; // the tracks that want packing, but the chosen one
+    for (size_t i = 0; i < l.tracks.size(); ++i)
+        if (i % 3 == 1 && l.tracks[i].id != chosen) others.push_back(l.tracks[i].id);
+    const auto pack = [&](const std::string& id, Job::State st) {
+        Job j;
+        j.kind = Job::Kind::Pack, j.id = id, j.state = st;
+        if (st == Job::State::Going) j.step = int(stream::PackStep::Pictures), j.done = 61, j.of = 161, j.share = 0.38f;
+        if (st == Job::State::Done) j.packed.pack_bytes = 1'100'000'000ull, j.packed.removed_bytes = 1'300'000'000ull, j.packed.removed = {"a.kn5"};
+        if (st == Job::State::Failed) j.why = "not enough room: 2.7 GB needed, 1.9 GB free";
+        return j;
+    };
+    const auto install = [&](const std::string& name, Job::State st) {
+        Job j;
+        j.kind = Job::Kind::Install, j.id = "/home/player/Downloads/" + name, j.name = name, j.state = st;
+        if (st == Job::State::Going) j.done = 420'000'000, j.of = 1'010'000'000, j.share = 0.42f;
+        if (st == Job::State::Failed) j.why = "not a zip, 7z or RAR archive open-ac can read";
+        if (st == Job::State::Done) {
+            j.installed.added = {"tracks/" + (l.tracks.empty() ? std::string("la_canyons") : l.tracks.back().id), "cars/ks_alfa_giulia_qv/skins/chp_unit_118",
+                                 "cars/ks_alfa_giulia_qv/skins/chp_unit_182"};
+            j.installed.left = {"Install Guide - Main.pdf", "Layout Guide - LA Canyons.pdf"};
+        }
+        return j;
+    };
+    // The chosen track's own job, as pack_state asks.
+    if (pack_state == "going") jobs.push_back(pack(chosen, Job::State::Going));
+    if (pack_state == "failed") jobs.push_back(pack(chosen, Job::State::Failed));
+    if (state == "packing" || state == "mixed") {
+        if (others.size() > 0 && pack_state != "going") jobs.push_back(pack(others[0], Job::State::Going));
+        if (others.size() > 1) jobs.push_back(pack(others[1], Job::State::Waiting));
+    }
+    if (state == "installing") jobs.push_back(install("LA_Canyons_1.2_Main_(200202).7z", Job::State::Going));
+    if (state == "mixed" || state == "done") {
+        jobs.push_back(install("spa_2024_fixed.rar", Job::State::Failed));
+        if (others.size() > 2) jobs.push_back(pack(others[2], Job::State::Done));
+        jobs.push_back(install("LA_Canyons_1.2_Main_(200202).7z", Job::State::Done));
+    }
+    return jobs;
 }
 
 void save_session(const launcher::Session& s) {
@@ -304,7 +372,6 @@ LauncherView::Screen screen_of(const std::string& name) {
            : name == "game-files" ? LauncherView::Screen::GameFiles
            : name == "sign-in"    ? LauncherView::Screen::SignIn
            : name == "settings"   ? LauncherView::Screen::Settings
-           : name == "mod"        ? LauncherView::Screen::Mod
                                   : LauncherView::Screen::Car;
 }
 
@@ -546,7 +613,10 @@ int write_shot(const LauncherOptions& o) {
             if (steam_state == "signing-in") view->set_sign_in_code(write_code(steam_folder(), "https://s.team/q/1/1234567890123456789", 0));
         }
         if (!o.csp_state.empty()) view->set_configs(made_up_configs(o.csp_state, s.track, library));
-        if (!o.mod_state.empty() || o.screen == "mod") view->set_mod(made_up_mod(o.mod_state.empty() ? "done" : o.mod_state));
+        if (!o.pack_state.empty()) view->set_packing(made_up_packing(o.pack_state, s.track, library));
+        if (!o.jobs_state.empty() || !o.pack_state.empty()) view->set_jobs(made_up_jobs(o.jobs_state, o.pack_state, s.track, library));
+        if (o.sheet == "jobs") view->show_jobs(true);
+        if (o.sheet == "confirm") view->show_pack_confirm();
         if (!o.headset_state.empty() || o.screen == "headset") {
             const std::string state = o.headset_state.empty() ? "connected" : o.headset_state;
             view->set_headset(made_up_headset(state, library), state != "no-install");
@@ -811,14 +881,35 @@ int run_launcher(const LauncherOptions& o) {
         actions.configs_track = [&](const std::string& track) {
             if (csp) csp->want_track(track);
         };
+        // The heavy jobs (docs/LAUNCHER.md "Jobs"): a mod's archive installed, a track packed, one at a time; the
+        // library's tracks scanned for whether they want their pack (the headset's: into the track's own folder).
+        LauncherJobs jobs(headset, headset && is_android());
+        unsigned jobs_seen = ~0u;
+        Uint64 jobs_shown = 0;
+        std::map<std::string, launcher::Job::State> jobs_were; // (an install or a pack done: the library read again)
+        bool jobs_refresh = false;
+        const auto tell_packing = [&] {
+            if (!jobs.packs()) return;
+            LauncherView::Packing p;
+            p.tracks = jobs.tracks(), p.models_go = jobs.models_go(), p.on_arrival = session.pack_on_arrival, p.free = free_bytes();
+            view->set_packing(p);
+        };
+        actions.pack = [&](const std::string& track) {
+            if (library.track(track)) jobs.pack(track, library.track_folder(track));
+        };
+        actions.cancel_job = [&](const std::string& key) { jobs.cancel(key); };
+        actions.retry_job = [&](const std::string& key) { jobs.retry(key); };
+        actions.dismiss_job = [&](const std::string& key) { jobs.dismiss(key); };
+        actions.clear_jobs = [&] { jobs.clear_finished(); };
+        actions.pack_on_arrival = [&](bool on) {
+            launcher::Session s = view->session();
+            s.folder = session.folder, s.pack_on_arrival = on, session = s;
+            save_session(s);
+            if (on) jobs.scan(library, true);
+        };
         // A mod's archive: picked in the system's dialog (any file on the Quest, whose picker knows types, not
-        // extensions), then installed on a thread into the library's folder; the library read again after.
-        std::shared_ptr<ModJob> mod_job;
-        std::future<void> mod_running;
-        Uint64 mod_shown = 0;
-        bool mod_refresh = false; // the library to be read again (what a mod added)
+        // extensions), opened in the Downloads folder; then queued in Jobs, installed into the library's folder.
         actions.add_mod = [&] {
-            if (mod_running.valid()) return;
 #if defined(SDL_PLATFORM_ANDROID)
             const SDL_DialogFileFilter* filters = nullptr;
             const int filter_count = 0;
@@ -827,13 +918,15 @@ int run_launcher(const LauncherOptions& o) {
             const SDL_DialogFileFilter* filters = archives;
             const int filter_count = 2;
 #endif
+            static std::string downloads;
+            downloads = downloads_folder();
             SDL_ShowOpenFileDialog(
                 [](void*, const char* const* paths, int) {
                     if (!paths || !paths[0]) return; // (given up)
                     std::lock_guard lock(mod_answer().m);
                     mod_answer().path = paths[0];
                 },
-                nullptr, window, filters, filter_count, nullptr, false);
+                nullptr, window, filters, filter_count, downloads.empty() ? nullptr : downloads.c_str(), false);
         };
 #if defined(SDL_PLATFORM_ANDROID)
         // Assetto Corsa's base files in the app's storage: looked for again every few seconds until they are there
@@ -903,44 +996,34 @@ int run_launcher(const LauncherOptions& o) {
                 std::lock_guard lock(folder_answer().m);
                 if (folder_answer().path) view->set_folder(*folder_answer().path, shown(*folder_answer().path)), folder_answer().path.reset();
             }
-            // A mod's archive picked: installed; its meter four times a second; the library read again when done.
+            // A mod's archive picked: queued in Jobs, Jobs opened.
             std::optional<std::string> mod_picked;
             {
                 std::lock_guard lock(mod_answer().m);
                 mod_picked = std::exchange(mod_answer().path, std::nullopt);
             }
-            if (mod_picked && !mod_running.valid()) {
+            if (mod_picked) {
                 const std::string content = !library.content.empty() ? library.content : session.folder;
                 std::printf("installing %s into %s\n", mod_picked->c_str(), content.c_str());
-                mod_job = std::make_shared<ModJob>();
-                mod_job->name = archive_name(*mod_picked);
-                mod_running = std::async(std::launch::async, [job = mod_job, archive = *mod_picked, content] {
-                    job->ok = mods::install_archive(archive, content, user_data_folder() + "/mod-scratch", job->out, job->error,
-                                                    [&](uint64_t w, uint64_t t) { job->written = w, job->total = t; });
-                });
-                LauncherView::ModInstall m;
-                m.name = mod_job->name;
-                view->set_mod(m), view->show(LauncherView::Screen::Mod);
-                mod_shown = SDL_GetTicksNS(), idle = 0;
+                jobs.install(*mod_picked, archive_name(*mod_picked), content);
+                view->show_jobs(true), idle = 0;
             }
-            if (mod_running.valid()) {
-                const bool finished = mod_running.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
-                if (finished || SDL_GetTicksNS() - mod_shown > 250'000'000) {
-                    LauncherView::ModInstall m;
-                    m.name = mod_job->name;
-                    const uint64_t t = mod_job->total;
-                    m.share = t ? float(double(mod_job->written) / double(t)) : 0;
-                    if (finished) {
-                        mod_running.get();
-                        using St = LauncherView::ModInstall::State;
-                        m.state = mod_job->ok ? St::Done : St::Failed, m.error = mod_job->error;
-                        m.added = mod_job->out.added, m.updated = mod_job->out.updated, m.skipped = mod_job->out.skipped, m.left = mod_job->out.left;
-                        std::printf("installed %s: %zu added, %zu updated, %zu skipped%s%s\n", m.name.c_str(), m.added.size(), m.updated.size(),
-                                    m.skipped.size(), m.error.empty() ? "" : ": ", m.error.c_str());
-                        if (!m.added.empty() || !m.updated.empty()) mod_refresh = true;
-                    }
-                    view->set_mod(m), mod_shown = SDL_GetTicksNS(), idle = 0;
+            // The jobs' news: four times a second while one goes, at once otherwise; an install or a pack done reads
+            // the library again (what arrived, a track's models gone).
+            if (jobs.changes() != jobs_seen && SDL_GetTicksNS() - jobs_shown > 250'000'000) {
+                jobs_seen = jobs.changes(), jobs_shown = SDL_GetTicksNS();
+                const std::vector<launcher::Job> now = jobs.jobs();
+                for (const launcher::Job& j : now) {
+                    const auto was = jobs_were.find(j.key());
+                    if (j.state == launcher::Job::State::Done && (was == jobs_were.end() || was->second != launcher::Job::State::Done)) jobs_refresh = true;
+                    if (j.kind == launcher::Job::Kind::Install && j.state == launcher::Job::State::Failed && was != jobs_were.end() &&
+                        was->second != launcher::Job::State::Failed && !j.installed.added.empty())
+                        jobs_refresh = true; // (what it wrote before it failed)
                 }
+                jobs_were.clear();
+                for (const launcher::Job& j : now) jobs_were[j.key()] = j.state;
+                view->set_jobs(now), tell_packing();
+                idle = 0;
             }
 #if defined(SDL_PLATFORM_ANDROID)
             // The picker's answer: a folder with cars and tracks in it is used straight away.
@@ -990,6 +1073,7 @@ int run_launcher(const LauncherOptions& o) {
                         view->show(LauncherView::Screen::Folder); // (it says what the folder lacks)
                     }
                     tell_link();
+                    jobs.scan(library, session.pack_on_arrival), tell_packing();
                 } else {
                     // How long it takes is not known: the meter comes ever closer to the end.
                     view->set_progress("", 1 - std::exp(-float(double(SDL_GetTicksNS() - reading_since) / 1e9) / 1.5f));
@@ -1050,10 +1134,11 @@ int run_launcher(const LauncherOptions& o) {
             if (catalog_reading.valid() && catalog_reading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
                 catalog = catalog_reading.get(), steam_seen = ~0u; // (shown with the next news)
             }
-            if (mod_refresh && !refreshing.valid() && !session.folder.empty())
-                refreshing = std::async(std::launch::async, library_in, session.folder), mod_refresh = false;
+            if (jobs_refresh && !refreshing.valid() && !session.folder.empty())
+                refreshing = std::async(std::launch::async, library_in, session.folder), jobs_refresh = false;
             if (refreshing.valid() && refreshing.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
                 library = refreshing.get(), view->refresh_library(library), idle = 0;
+                jobs.scan(library, session.pack_on_arrival);
 #if defined(SDL_PLATFORM_ANDROID)
                 if ((base_files = has_base_files(app_game_folder()))) view->set_base_files(true);
 #endif

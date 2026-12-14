@@ -35,8 +35,15 @@ struct LauncherOptions {
     // CSP's configs made up for the picture: "first" (the set coming), "checking", "current", "updates", "offline",
     // "failed" (the set's download), "extras" (the chosen track's going), "extras-failed".
     std::string csp_state;
-    // A mod's install made up for the picture (--screen mod): "working", "done" (the default), "failed".
-    std::string mod_state;
+    // Jobs made up for the picture (docs/LAUNCHER.md "Jobs"): "packing" (another track packing, one waiting),
+    // "installing" (a mod's archive going), "mixed" (a pack going and one waiting, an install failed, a pack and an
+    // install done), "done" (only finished ones).
+    std::string jobs_state;
+    // The chosen track as packing has it, made up for the picture (the headset's): "wants", "packed", "going",
+    // "failed"; the other tracks some wanting their pack, some packed.
+    std::string pack_state;
+    // A sheet over the screen for the picture: "jobs", "confirm" (the pack's).
+    std::string sheet;
 };
 
 int run_launcher(const LauncherOptions& options);

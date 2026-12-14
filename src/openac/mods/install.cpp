@@ -155,7 +155,7 @@ std::string place_of(const Found& f) {
 }
 
 bool install(const std::string& archive, const std::string& content, const std::string& scratch, int depth, Installed& out, std::string& error,
-             uint64_t& written_before, const std::function<void(uint64_t, uint64_t)>& progress) {
+             uint64_t& written_before, const std::function<void(uint64_t, uint64_t)>& progress, const std::atomic<bool>* stop) {
     const auto files = list_archive(archive, error);
     if (!files) return false;
     const Contents c = find_contents(*files);
@@ -187,7 +187,7 @@ bool install(const std::string& archive, const std::string& content, const std::
         if (!extract_archive(archive, to, error, [&](uint64_t w) {
                 written_before = base + w;
                 if (progress) progress(written_before, base + total);
-            }))
+            }, stop))
             return false;
     }
     for (const std::string& inner : c.archives) {
@@ -197,7 +197,14 @@ bool install(const std::string& archive, const std::string& content, const std::
             continue;
         }
         std::string why;
-        if (!install(taken, content, scratch, depth + 1, out, why, written_before, progress)) out.skipped.push_back(inner + ": " + why);
+        if (!install(taken, content, scratch, depth + 1, out, why, written_before, progress, stop)) {
+            if (stop && stop->load()) {
+                gt3r::host_remove(taken);
+                error = why;
+                return false;
+            }
+            out.skipped.push_back(inner + ": " + why);
+        }
         gt3r::host_remove(taken);
     }
     return true;
@@ -206,7 +213,7 @@ bool install(const std::string& archive, const std::string& content, const std::
 } // namespace
 
 bool install_archive(const std::string& archive, const std::string& content, const std::string& scratch, Installed& out, std::string& error,
-                     const std::function<void(uint64_t written, uint64_t total)>& progress) {
+                     const std::function<void(uint64_t written, uint64_t total)>& progress, const std::atomic<bool>* stop) {
     if (content.empty() || !gt3r::host_is_directory(content)) {
         error = content + ": no such folder";
         return false;
@@ -216,7 +223,7 @@ bool install_archive(const std::string& archive, const std::string& content, con
         return false;
     }
     uint64_t written = 0;
-    return install(archive, content, scratch, 0, out, error, written, progress);
+    return install(archive, content, scratch, 0, out, error, written, progress, stop);
 }
 
 } // namespace openac::mods

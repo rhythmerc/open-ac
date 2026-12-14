@@ -119,6 +119,17 @@ const std::map<std::string, std::vector<Line>>& icons() {
             p.line(19, 16);
         p.seg(9.5f, 16, 14.5f, 16), p.circle(7.2f, 16.2f, 1.9f), p.circle(16.8f, 16.2f, 1.9f);
         m["car"] = std::move(p.lines), p = {};
+        // Jobs (docs/LAUNCHER.md): a pack (a box, its lid's edges), a download (an arrow down onto a tray), done (a
+        // tick), and a caution (a triangle with its mark).
+        p.move(3, 7.5f), p.line(12, 3), p.line(21, 7.5f), p.line(21, 16.5f), p.line(12, 21), p.line(3, 16.5f), p.close();
+        p.move(3, 7.5f), p.line(12, 12), p.line(21, 7.5f), p.seg(12, 12, 12, 21);
+        m["pack"] = std::move(p.lines), p = {};
+        p.seg(12, 3, 12, 15), p.move(6.75f, 10.5f), p.line(12, 15.75f), p.line(17.25f, 10.5f), p.seg(4.5f, 20.25f, 19.5f, 20.25f);
+        m["get"] = std::move(p.lines), p = {};
+        p.move(4.5f, 12.75f), p.line(9, 17.25f), p.line(19.5f, 6.75f);
+        m["check"] = std::move(p.lines), p = {};
+        p.move(12, 2.67f), p.line(22, 20), p.line(2, 20), p.close(), p.seg(12, 9.33f, 12, 14.67f), p.seg(12, 17.6f, 12, 17.73f);
+        m["caution"] = std::move(p.lines), p = {};
         return m;
     }();
     return all;

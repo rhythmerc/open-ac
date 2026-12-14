@@ -5,9 +5,13 @@ folder with `cars/` and `tracks/`: an install's `content/`, or the Quest's open-
 without the player unpacking it.
 
 - **In the launcher**: Add a mod, in the header of the car's, track's and mode's screens (the Quest's beside Settings;
-  its Add your cars and tracks screen too). The system's file dialog picks the archive (on the Quest Android's picker:
-  any file, its picker knows types, not extensions); the Mod screen shows it going in, then what was added, updated, or
-  left out, and the library is read again.
+  its Add your cars and tracks screen too). The system's file dialog picks the archive, opening in the Downloads folder
+  (a PC's from SDL: the XDG user folder on Linux, FOLDERID_Downloads on Windows, else `~/Downloads`; on the Quest
+  Android's picker, any file, its picker knows types, not extensions, at `primary:Download` of the external storage's
+  documents provider, its `EXTRA_INITIAL_URI`). The archive is queued in Jobs as an install ("Mod"), one heavy job at a
+  time with the packs (docs/LAUNCHER.md "Jobs"), Drive waiting meanwhile: its bar, Cancel (what was written stays, the
+  file being written removed), Retry when it fails. Done, its line says what was placed by name and what was left in
+  the archive, until it is dismissed, and the library is read again.
 - **From the command line**: `open-ac --install-mod <archive> [--folder <dir>]`; `--list` says what it holds and writes
   nothing. Without `--folder`: the launcher's folder, else Steam's install.
 
@@ -40,6 +44,7 @@ would leave its folder (`..`, a drive's letter) is skipped.
 - `src/openac/mods/mod_archive.h`: an archive listed and taken out, through SDL's streams (a picked Android document,
   `content://`, reads as a path does; the Quest's open-ac folder is written through its documents provider).
 - `src/openac/mods/install.h`: `find_contents` (what the files hold) and `install_archive`.
-- `src/app/mods_cli.h`: `--install-mod`. The launcher: `add_mod` (src/app/launcher.cpp), `LauncherView::set_mod`.
-- A picture of the Mod screen: `--launcher --shot out.png --screen mod [--mod-state working|done|failed]`.
+- `src/app/mods_cli.h`: `--install-mod`. The launcher: `add_mod` (src/app/launcher.cpp), its install a job of
+  `launcher::JobQueue` (src/app/launcher_jobs.h); `install_archive` stops when asked between two pieces of a file.
+- A picture of an install in Jobs: `--launcher --shot out.png --screen car --jobs-state installing|done --sheet jobs`.
 - tests/test_mods.cpp writes its own zip and 7z archives (RAR cannot be written).

@@ -191,14 +191,6 @@ start-map { flex: 1 1 0; min-height: 0; color: var(--oa-text); start-dot-color: 
 .huge { font-size: 96dp; line-height: 0.95; letter-spacing: -2.9dp; margin-bottom: 14dp; }
 .huge.long { font-size: 60dp; letter-spacing: -1.8dp; }
 #starting .booth { width: 720dp; }
-#mod { flex-direction: column; justify-content: center; gap: 28dp; padding-bottom: 48dp; max-width: 820dp; }
-#mod .meter { width: 480dp; }
-.mod-rows { display: flex; flex-direction: column; gap: 10dp; overflow: hidden auto; max-height: 340dp; }
-.mod-row { display: flex; align-items: baseline; gap: 16dp; padding: 12dp 0; border-top: 1dp var(--oa-hairline); }
-.mod-what { flex: 0 0 auto; width: 140dp; font-size: 15dp; color: var(--oa-text-2); }
-.mod-name { flex: 1 1 0; min-width: 0; font-size: 18dp; font-weight: 600; }
-.mod-how { flex: 0 0 auto; font-size: 15dp; color: var(--oa-text-2); }
-.mod-how.accent { color: var(--oa-accent); }
 #reading { flex-direction: column; justify-content: center; gap: 32dp; padding-bottom: 48dp; }
 #reading .meter { width: 480dp; }
 .wait { display: flex; align-items: center; gap: 32dp; }
@@ -417,6 +409,66 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .dl-foot { display: flex; gap: 12dp; padding-top: 14dp; border-top: 1dp var(--oa-hairline); }
 .dl-foot .outlined { height: 44dp; line-height: 41dp; font-size: 15dp; }
 
+/* Packing (docs/STREAMING.md "Packing on the headset"): the chosen track's band, packed, the cards' marks. With the
+   band the picture is lower, so the band and the layouts fit under it. */
+.stage.packing .view { height: 120dp; }
+.stage.packed .view { height: 160dp; }
+.stage.packing .hero, .stage.packed .hero { font-size: 60dp; letter-spacing: -3dp; }
+.pack-band { display: flex; flex: 0 0 auto; flex-direction: column; gap: 8dp; padding: 14dp 16dp; border: 1dp var(--oa-accent); border-radius: 14dp; background-color: var(--oa-surface); }
+.pack-band.caution { border-color: var(--oa-caution); }
+.pack-head { display: flex; align-items: center; gap: 8dp; }
+.pack-head line-icon { flex: 0 0 auto; width: 18dp; height: 18dp; color: var(--oa-text-2); icon-stroke: 1.6; }
+.pack-band line-icon { color: var(--oa-accent); }
+.pack-band.caution line-icon, .pack-band.caution .pack-title { color: var(--oa-caution); }
+.pack-title { font-weight: 600; font-size: 16dp; }
+.pack-pct { font-size: 15dp; color: var(--oa-text-2); }
+.pack-body { font-size: 14dp; line-height: 1.45; color: var(--oa-text-body); }
+.pack-acts { display: flex; align-items: center; gap: 14dp; margin-top: 2dp; }
+.pack-acts .primary { height: 42dp; line-height: 42dp; padding: 0 22dp; font-size: 15dp; }
+.pack-acts .outlined { height: 42dp; line-height: 39dp; padding: 0 20dp; font-size: 15dp; }
+.pack-acts .link { height: 42dp; line-height: 42dp; font-size: 14dp; color: var(--oa-text-2); }
+.packed { display: flex; flex: 0 0 auto; flex-direction: column; gap: 6dp; }
+.packed .small { line-height: 1.45; }
+.to-pack { position: absolute; top: 8dp; right: 8dp; display: flex; align-items: center; gap: 5dp; padding: 3dp 9dp 3dp 7dp; border-radius: 10dp;
+	background-color: var(--oa-ground); color: var(--oa-caution); font-size: 12dp; font-weight: 600; }
+.to-pack line-icon { width: 13dp; height: 13dp; icon-stroke: 1.8; }
+.drive.with-sub { flex-direction: column; gap: 0; }
+.drive.with-sub p:first-child { margin-bottom: 2dp; }
+.drive-sub { font-family: "Inter HUD"; font-weight: 500; font-size: 12dp; line-height: 1.25; letter-spacing: 0; max-width: 150dp; padding: 0 10dp; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Settings' switch (the wireframe's): on, the knob right on the accent. */
+.switch { position: relative; flex: 0 0 auto; width: 52dp; height: 30dp; border-radius: 15dp; background-color: var(--oa-track); }
+.switch .knob { position: absolute; top: 3dp; left: 3dp; width: 24dp; height: 24dp; border-radius: 12dp; background-color: var(--oa-text-2); }
+.switch.on { background-color: var(--oa-accent); }
+.switch.on .knob { left: 25dp; background-color: var(--oa-ground); }
+.set-long { line-height: 1.45; max-width: 560dp; margin-top: 4dp; }
+/* Jobs: the downloads, mods installed and tracks packed. */
+.jobs { width: 600dp; top: 24dp; max-height: 92%; background-color: var(--oa-surface); }
+.jobs-list { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden auto; }
+.job-mark { flex: 0 0 auto; width: 34dp; height: 34dp; border-radius: 10dp; background-color: var(--oa-ground); margin-right: 4dp; }
+.job-mark line-icon { margin: 8dp; width: 18dp; height: 18dp; color: var(--oa-text-2); icon-stroke: 1.6; }
+.job-kind { font-size: 13dp; color: var(--oa-text-2); white-space: nowrap; }
+.dl-row .small { line-height: 1.35; }
+.small.accent { color: var(--oa-accent); }
+.dl-act { border-color: var(--oa-index); }
+.dl-act.strong-edge { border-color: var(--oa-text); }
+.none-yet { padding: 16dp 0; border-top: 1dp var(--oa-hairline); }
+.dl-foot .link { color: var(--oa-text-2); font-size: 14dp; }
+/* The pack's confirmation, in the middle. */
+.confirm { position: absolute; top: 50%; left: 50%; width: 600dp; margin: -260dp 0 0 -300dp; display: flex; flex-direction: column; gap: 16dp; box-sizing: border-box;
+	padding: 28dp 30dp 24dp; border: 1dp var(--oa-hairline); border-radius: 22dp; background-color: var(--oa-surface); }
+.confirm h2 { font-size: 28dp; margin-bottom: 0; }
+.lead-small { font-size: 15dp; line-height: 1.5; color: var(--oa-text-body); }
+.cf-tiles { display: flex; gap: 10dp; }
+.cf-tile { flex: 1 1 0; min-width: 0; padding: 12dp 14dp; border-radius: 14dp; background-color: var(--oa-ground); }
+.cf-tile .small { margin-top: 4dp; line-height: 1.45; font-size: 13dp; }
+.cf-warn { display: flex; align-items: flex-start; gap: 10dp; }
+.cf-warn line-icon { flex: 0 0 auto; width: 20dp; height: 20dp; margin-top: 1dp; color: var(--oa-text-2); icon-stroke: 1.6; }
+.cf-warn line-icon.caution { color: var(--oa-caution); }
+.cf-warn p { font-size: 14dp; line-height: 1.45; }
+.cf-acts { display: flex; gap: 12dp; padding-top: 14dp; border-top: 1dp var(--oa-hairline); }
+.big-button { height: 46dp; line-height: 46dp; padding: 0 26dp; font-size: 16dp; }
+.outlined.big-button { line-height: 43dp; }
+
 @media (theme: headset) {
 	header.panel-head { padding: 14dp 28dp 0; }
 	.unchosen, .view.unchosen { height: 180dp; }
@@ -438,6 +490,16 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 	.shelf { flex: 61 1 0; }
 	.hero { font-size: 72dp; letter-spacing: -3.6dp; }
 	.view { height: 152dp; }
+	.stage.packing .view { height: 68dp; }
+	.pack-body { font-size: 13.5dp; line-height: 1.4; }
+	.stage.packed .view { height: 112dp; }
+	.stage.packing, .stage.packed { gap: 10dp; }
+	.pack-band { padding: 12dp 14dp; gap: 6dp; }
+	.pack-acts .primary, .pack-acts .outlined, .pack-acts .link { height: 38dp; line-height: 38dp; }
+	.pack-acts .outlined { line-height: 35dp; }
+	.stage.packing .hero, .stage.packed .hero { font-size: 48dp; letter-spacing: -2.4dp; }
+	.stage.packing .layouts .word { font-size: 15dp; }
+	.jobs { right: 28dp; }
 	#mode { gap: 16dp; }
 	#mode .stage { flex: 0 0 410dp; max-width: 410dp; } /* (the race's grid head needs the rest: about 530 dp) */
 	.mode-cards { height: 66dp; gap: 5dp; }

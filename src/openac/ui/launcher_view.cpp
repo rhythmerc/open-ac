@@ -37,14 +37,16 @@ namespace {
 
 // What the document binds.
 // state: "" (in the library), "get" (Steam's, not downloaded), "waiting", "going", "failed"; share: how far it is.
+// pack (a track's): "" or "wants" (its pack wanted), "going" (being packed; pack_share how far).
 struct Card {
-    Rml::String id, name, meta, picture, outline, state, share;
+    Rml::String id, name, meta, picture, outline, state, share, pack, pack_share;
     bool operator==(const Card&) const = default;
 };
-// A row of the downloads: state "going", "waiting" or "failed"; from "STEAM" or "CSP".
-struct DlRow {
-    Rml::String key, name, state, line, share, from;
-    bool operator==(const DlRow&) const = default;
+// A row of Jobs: a download (Steam's, CSP's), a mod installed or a track packed. state "going", "waiting", "failed" or
+// "done"; kind its words ("Pack", "Mod", "Steam download"); icon "pack" or "get"; tone of its line: "", "caution", "done".
+struct JobRow {
+    Rml::String key, name, kind, icon, state, line, share, tone;
+    bool operator==(const JobRow&) const = default;
 };
 struct Choice {
     Rml::String id, name, note, picture;
@@ -143,15 +145,9 @@ const char* screen_name(LauncherView::Screen s) {
     case LauncherView::Screen::Headset: return "headset";
     case LauncherView::Screen::SignIn: return "sign-in";
     case LauncherView::Screen::Settings: return "settings";
-    case LauncherView::Screen::Mod: return "mod";
     }
     return "";
 }
-
-// A row of the Mod screen: "Car", its name, "new" or "updated".
-struct ModRow {
-    Rml::String what, name, how;
-};
 
 // A layout's line and its places, read on a thread of its own.
 struct Ground {
@@ -259,7 +255,7 @@ struct LauncherView::State {
     Rml::String folder_for = "\n", content;
 
     // Steam (set_steam). `installed`: the library as read; `library` is it with the catalog's cars and tracks added.
-    bool steam_on = false, skip_steam = false, dl_open = false, dl_on = false, st_reading = false, catalog_on = false;
+    bool steam_on = false, skip_steam = false, st_reading = false, catalog_on = false;
     bool sign_in_back = false; // signing in from Settings: Back to it, not the way without Steam
     bool filters_open = false;  // the cars' Filters (class, brand) open, in the crowded row with Steam
     int filter_count = 0;       // how many of them are set
@@ -268,10 +264,10 @@ struct LauncherView::State {
     launcher::Library installed, catalog;
     std::uint64_t free_bytes = 0;
     Rml::String st_account = "signed-out", st_name, st_dlc_line, st_problem, st_code;
-    Rml::String dl_label, dl_share = "0%", dl_line, car_status, track_status, drive_mode = "drive";
+    Rml::String car_status, track_status, drive_mode = "drive";
     Rml::String st_read_share = "0%", set_storage_line, set_storage_share = "0%", base_line, base_share = "0%";
     bool base_going = false;
-    std::vector<DlRow> dl_rows;
+    std::vector<JobRow> job_rows;
     std::vector<Rml::String> folder_parts;
     // CSP's configs (set_configs): Settings' rows, and Drive's hint (any wait: Steam's too).
     bool csp_on = false;
@@ -281,14 +277,27 @@ struct LauncherView::State {
     Rml::String hint_head, hint_names, hint_share = "0%", hint_amount;
     std::string skipped;     // the car and track whose optional downloads Drive goes without
     std::string asked_track; // the last track whose extras were asked for
-    // A mod's archive (set_mod): the Mod screen's words.
-    ModInstall mod;
-    Rml::String mod_state = "working", mod_title, mod_name, mod_share = "0%", mod_line, mod_left;
-    std::vector<ModRow> mod_rows;
-    std::vector<Rml::String> mod_skipped;
-    void describe_mod();
     std::vector<std::string> hint_failed; // the keys Try again asks for
-    void describe_downloads(); // the queue's rows: Steam's and the configs'
+    // Jobs: the heavy ones (set_jobs), the downloads (Steam's and the configs'), and the downloads that ended, kept
+    // until dismissed (a key that left its queue without being given up here).
+    std::vector<launcher::Job> heavy;
+    std::vector<JobRow> ended;                 // downloads that ended, latest last
+    std::map<std::string, JobRow> open_rows;   // the downloads waiting or going last time, by key
+    std::set<std::string> given_up;            // downloads given up here (not "done" when they leave)
+    bool jobs_open = false, jobs_bar = false, jobs_finished = false, jobs_any = false;
+    Rml::String jobs_label = "Jobs", jobs_share = "0%", jobs_line;
+    void describe_jobs(); // the rows and the header's item
+    std::string job_line(const launcher::Job& j) const;
+    std::string installed_line(const mods::Installed& m) const;
+    // Packing (set_packing): the chosen track's band, the confirmation, Settings' Big tracks.
+    bool packs_on = false, pack_only = false, why_open = false, confirm_open = false, cf_can = true, cf_short = false, on_arrival = false, models_go = true;
+    Packing packing;
+    Rml::String tp_state, tp_line, tp_share = "0%", tp_pct, tp_why, tp_figures, tp_packed, cf_name, cf_models, cf_pack, cf_warn, cf_time, arrive_line;
+    int to_pack_n = 0;
+    std::string pack_for() const; // the chosen track's pack job's state: "", "waiting", "going", "failed", "done"
+    const launcher::Job* pack_job(const std::string& track) const;
+    void describe_packing(); // the chosen track's band and the confirmation
+    Rml::String drive_sub; // under Drive: why it waits
     void describe_configs();   // Settings' rows
     Rml::String cars_owned, cars_here, tracks_owned, tracks_here; // (the stage with nothing chosen)
     bool signed_in() const { return steam_on && steam.account == steam::Service::Account::SignedIn; }
@@ -401,10 +410,12 @@ bool LauncherView::State::bind() {
     if (auto h = c.RegisterStruct<Card>())
         h.RegisterMember("id", &Card::id), h.RegisterMember("name", &Card::name), h.RegisterMember("meta", &Card::meta),
             h.RegisterMember("picture", &Card::picture), h.RegisterMember("outline", &Card::outline),
-            h.RegisterMember("state", &Card::state), h.RegisterMember("share", &Card::share);
-    if (auto h = c.RegisterStruct<DlRow>())
-        h.RegisterMember("key", &DlRow::key), h.RegisterMember("name", &DlRow::name), h.RegisterMember("state", &DlRow::state),
-            h.RegisterMember("line", &DlRow::line), h.RegisterMember("share", &DlRow::share), h.RegisterMember("from", &DlRow::from);
+            h.RegisterMember("state", &Card::state), h.RegisterMember("share", &Card::share), h.RegisterMember("pack", &Card::pack),
+            h.RegisterMember("pack_share", &Card::pack_share);
+    if (auto h = c.RegisterStruct<JobRow>())
+        h.RegisterMember("key", &JobRow::key), h.RegisterMember("name", &JobRow::name), h.RegisterMember("kind", &JobRow::kind),
+            h.RegisterMember("icon", &JobRow::icon), h.RegisterMember("state", &JobRow::state), h.RegisterMember("line", &JobRow::line),
+            h.RegisterMember("share", &JobRow::share), h.RegisterMember("tone", &JobRow::tone);
     if (auto h = c.RegisterStruct<Choice>())
         h.RegisterMember("id", &Choice::id), h.RegisterMember("name", &Choice::name), h.RegisterMember("note", &Choice::note),
             h.RegisterMember("picture", &Choice::picture);
@@ -423,8 +434,6 @@ bool LauncherView::State::bind() {
         h.RegisterMember("id", &TrafficCar::id), h.RegisterMember("name", &TrafficCar::name), h.RegisterMember("note", &TrafficCar::note),
             h.RegisterMember("picture", &TrafficCar::picture), h.RegisterMember("on", &TrafficCar::on);
     c.RegisterArray<std::vector<TrafficCar>>();
-    if (auto h = c.RegisterStruct<ModRow>()) h.RegisterMember("what", &ModRow::what), h.RegisterMember("name", &ModRow::name), h.RegisterMember("how", &ModRow::how);
-    c.RegisterArray<std::vector<ModRow>>();
     if (auto h = c.RegisterStruct<Stepper>())
         h.RegisterMember("id", &Stepper::id), h.RegisterMember("name", &Stepper::name), h.RegisterMember("value", &Stepper::value),
             h.RegisterMember("least", &Stepper::least), h.RegisterMember("most", &Stepper::most);
@@ -433,7 +442,7 @@ bool LauncherView::State::bind() {
     if (auto h = c.RegisterStruct<WeatherGroup>()) h.RegisterMember("kind", &WeatherGroup::kind), h.RegisterMember("items", &WeatherGroup::items);
     c.RegisterArray<std::vector<WeatherGroup>>();
     c.RegisterArray<std::vector<Card>>(), c.RegisterArray<std::vector<Station>>();
-    c.RegisterArray<std::vector<HsCard>>(), c.RegisterArray<std::vector<DlRow>>(), c.RegisterArray<std::vector<Rml::String>>();
+    c.RegisterArray<std::vector<HsCard>>(), c.RegisterArray<std::vector<JobRow>>(), c.RegisterArray<std::vector<Rml::String>>();
     bool ok = true;
     const std::pair<const char*, Rml::String*> texts[] = {
         {"screen", &v_screen}, {"car_name", &car_name}, {"car_bhp", &car_bhp}, {"car_line", &car_line}, {"car_picture", &car_picture},
@@ -455,20 +464,25 @@ bool LauncherView::State::bind() {
         {"mode", &mode}, {"fill", &fill}, {"grid_count", &grid_count}, {"grid_line", &grid_line}, {"grid_query", &grid_query},
         {"choosing_title", &choosing_title}, {"chosen_id", &chosen_id}, {"traffic_fill", &traffic_fill}, {"traffic_density", &traffic_density}, {"lanes_line", &lanes_line},
         {"traffic_query", &traffic_query}, {"st_account", &st_account}, {"st_name", &st_name},
-        {"st_dlc_line", &st_dlc_line}, {"st_problem", &st_problem}, {"st_code", &st_code}, {"dl_label", &dl_label},
-        {"dl_share", &dl_share}, {"dl_line", &dl_line}, {"car_status", &car_status}, {"track_status", &track_status},
+        {"st_dlc_line", &st_dlc_line}, {"st_problem", &st_problem}, {"st_code", &st_code}, {"jobs_label", &jobs_label},
+        {"jobs_share", &jobs_share}, {"jobs_line", &jobs_line}, {"car_status", &car_status}, {"track_status", &track_status},
         {"drive_mode", &drive_mode}, {"st_read_share", &st_read_share}, {"cars_owned", &cars_owned}, {"cars_here", &cars_here},
         {"tracks_owned", &tracks_owned}, {"tracks_here", &tracks_here}, {"set_storage_line", &set_storage_line},
         {"set_storage_share", &set_storage_share}, {"base_line", &base_line}, {"base_share", &base_share}, {"filter_show", &filter_show},
         {"csp_head", &csp_head}, {"csp_sub", &csp_sub}, {"csp_act", &csp_act}, {"csp_do", &csp_do}, {"csp_tone", &csp_tone}, {"extras_line", &extras_line},
-        {"extras_act", &extras_act}, {"mod_state", &mod_state}, {"mod_title", &mod_title}, {"mod_name", &mod_name}, {"mod_share", &mod_share},
-        {"mod_line", &mod_line}, {"mod_left", &mod_left}, {"hint_head", &hint_head}, {"hint_names", &hint_names}, {"hint_share", &hint_share}, {"hint_amount", &hint_amount},
+        {"extras_act", &extras_act}, {"tp_state", &tp_state}, {"tp_line", &tp_line}, {"tp_share", &tp_share}, {"tp_pct", &tp_pct},
+        {"tp_why", &tp_why}, {"tp_figures", &tp_figures}, {"tp_packed", &tp_packed}, {"cf_name", &cf_name}, {"cf_models", &cf_models},
+        {"cf_pack", &cf_pack}, {"cf_warn", &cf_warn}, {"cf_time", &cf_time}, {"arrive_line", &arrive_line}, {"drive_sub", &drive_sub}, {"hint_head", &hint_head}, {"hint_names", &hint_names}, {"hint_share", &hint_share}, {"hint_amount", &hint_amount},
         {"weather_look", &weather_look}, {"rain_fig", &rain_fig}, {"clouds_fig", &clouds_fig}, {"fog_fig", &fog_fig}, {"wind_fig", &wind_fig}, {"storm_fig", &storm_fig}, {"time_fig", &time_fig}, {"pace", &pace}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
-    ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("dl_rows", &dl_rows) && c.Bind("folder_parts", &folder_parts);
-    ok &= c.Bind("mod_rows", &mod_rows) && c.Bind("mod_skipped", &mod_skipped);
-    for (const auto& [name, to] : {std::pair{"steam_on", &steam_on}, std::pair{"skip_steam", &skip_steam}, std::pair{"dl_open", &dl_open},
-                                   std::pair{"dl_on", &dl_on}, std::pair{"st_reading", &st_reading}, std::pair{"catalog_on", &catalog_on}, std::pair{"sign_in_back", &sign_in_back}, std::pair{"filters_open", &filters_open}, std::pair{"base_going", &base_going},
+    ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("job_rows", &job_rows) && c.Bind("folder_parts", &folder_parts);
+    ok &= c.Bind("to_pack_n", &to_pack_n);
+    for (const auto& [name, to] : {std::pair{"jobs_open", &jobs_open}, std::pair{"jobs_bar", &jobs_bar}, std::pair{"jobs_finished", &jobs_finished},
+                                   std::pair{"jobs_any", &jobs_any}, std::pair{"packs_on", &packs_on}, std::pair{"pack_only", &pack_only},
+                                   std::pair{"why_open", &why_open}, std::pair{"confirm_open", &confirm_open}, std::pair{"cf_can", &cf_can},
+                                   std::pair{"cf_short", &cf_short}, std::pair{"on_arrival", &on_arrival}, std::pair{"models_go", &models_go}})
+        ok &= c.Bind(name, to);
+    for (const auto& [name, to] : {std::pair{"steam_on", &steam_on}, std::pair{"skip_steam", &skip_steam}, std::pair{"st_reading", &st_reading}, std::pair{"catalog_on", &catalog_on}, std::pair{"sign_in_back", &sign_in_back}, std::pair{"filters_open", &filters_open}, std::pair{"base_going", &base_going},
                                    std::pair{"csp_on", &csp_on}, std::pair{"hint_on", &hint_on}, std::pair{"hint_bar", &hint_bar}, std::pair{"hint_skip", &hint_skip},
                                    std::pair{"hint_caution", &hint_caution}, std::pair{"hint_retry", &hint_retry}})
         ok &= c.Bind(name, to);
@@ -496,8 +510,9 @@ bool LauncherView::State::bind() {
                              "cancel", "choose_folder", "use_folder", "look_again", "hs_pick", "hs_tab", "hs_which", "hs_send", "send_base",
                              "try_again", "back", "pick_mode", "pick_fill", "less", "more", "press_place", "pick_opponent", "to_grid",
                              "pick_traffic_fill", "pick_density", "press_traffic", "toggle_traffic", "to_traffic",
-                             "sign_in", "skip_steam", "sign_out", "downloads", "cancel_download", "retry_download", "sign_in_back", "downloaded_only", "filters", "pick_brand", "clear_filters",
-                             "csp", "extras_all", "hint_open", "hint_skip", "hint_retry", "add_mod", "pick_look", "pick_pace"})
+                             "sign_in", "skip_steam", "sign_out", "jobs", "job", "sign_in_back", "downloaded_only", "filters", "pick_brand", "clear_filters",
+                             "csp", "extras_all", "hint_open", "hint_skip", "hint_retry", "add_mod", "pick_look", "pick_pace", "confirm", "pack_why",
+                             "arrival", "pack_all", "pack_only", "pack_retry"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });
@@ -556,13 +571,79 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         if (actions.sign_out) actions.sign_out();
         return;
     }
-    if (name == "downloads") {
-        dl_open = arg == "open", dirty();
+    if (name == "jobs") {
+        jobs_open = arg == "open", confirm_open = false, dirty();
         return;
     }
-    if ((name == "cancel_download" || name == "retry_download") && arg.rfind("csp:", 0) == 0) { // the configs' jobs
-        const auto& act = name == "cancel_download" ? actions.configs_cancel : actions.configs_try_again;
-        if (act) act(arg.substr(4));
+    if (name == "job") { // job('cancel' | 'retry' | 'dismiss' | 'clear', key)
+        const std::string key = args.size() > 1 ? std::string(args[1].Get<Rml::String>()) : std::string();
+        const auto heavy_key = [](const std::string& k) { return k.rfind("pack/", 0) == 0 || k.rfind("mod/", 0) == 0; };
+        const auto download = [&](const std::string& what, const std::string& k) { // Steam's or the configs'
+            const bool csp = k.rfind("csp:", 0) == 0;
+            if (what == "retry") {
+                if (csp && actions.configs_try_again) actions.configs_try_again(k.substr(4));
+                if (!csp && actions.try_download_again) {
+                    const Kind kind = k.rfind("cars/", 0) == 0 ? Kind::Car : k.rfind("tracks/", 0) == 0 ? Kind::Track : Kind::BaseFiles;
+                    actions.try_download_again(kind, k.substr(k.find('/') + 1));
+                }
+                return;
+            }
+            given_up.insert(k); // (cancel, or dismiss a failed one: gone, not done)
+            if (csp && actions.configs_cancel) actions.configs_cancel(k.substr(4));
+            if (!csp && actions.cancel_download) {
+                const Kind kind = k.rfind("cars/", 0) == 0 ? Kind::Car : k.rfind("tracks/", 0) == 0 ? Kind::Track : Kind::BaseFiles;
+                actions.cancel_download(kind, k.substr(k.find('/') + 1));
+            }
+        };
+        if (arg == "clear") {
+            if (actions.clear_jobs) actions.clear_jobs();
+            ended.clear();
+            for (const JobRow& r : job_rows)
+                if (r.state == "failed" && !heavy_key(r.key)) download("dismiss", r.key);
+        } else if (heavy_key(key)) {
+            const auto& act = arg == "cancel" ? actions.cancel_job : arg == "retry" ? actions.retry_job : actions.dismiss_job;
+            if (act) act(key);
+        } else if (key.rfind("done:", 0) == 0) {
+            std::erase_if(ended, [&](const JobRow& r) { return r.key == key; });
+        } else {
+            download(arg, key);
+        }
+        describe_jobs(), dirty();
+        return;
+    }
+    if (name == "confirm") { // the pack's confirmation: opened, closed, or Pack
+        if (arg == "pack") {
+            if (!cf_can) return;
+            if (actions.pack) actions.pack(session.track);
+            confirm_open = false, jobs_open = true;
+        } else {
+            confirm_open = arg == "open", jobs_open = false;
+        }
+        describe_packing(), dirty();
+        return;
+    }
+    if (name == "pack_why") {
+        why_open = !why_open, dirty();
+        return;
+    }
+    if (name == "pack_retry") {
+        if (actions.retry_job) actions.retry_job("pack/" + session.track);
+        return;
+    }
+    if (name == "arrival") {
+        on_arrival = !on_arrival, packing.on_arrival = on_arrival, session.pack_on_arrival = on_arrival;
+        if (actions.pack_on_arrival) actions.pack_on_arrival(on_arrival);
+        describe_packing(), dirty();
+        return;
+    }
+    if (name == "pack_all") { // Settings' Pack n now
+        for (const auto& [id, t] : packing.tracks)
+            if (t.state == stream::TrackPacking::State::Wants && !pack_job(id) && library.track(id) && actions.pack) actions.pack(id);
+        jobs_open = true, dirty();
+        return;
+    }
+    if (name == "pack_only") {
+        pack_only = !pack_only, list_tracks();
         return;
     }
     if (name == "csp") { // Settings: Check, Update, Download, Try again
@@ -575,8 +656,10 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         if (actions.configs_all_extras) actions.configs_all_extras();
         return;
     }
-    if (name == "hint_open") { // the downloads it waits for
-        if (dl_on) dl_open = true, dirty();
+    if (name == "hint_open") { // what it waits for: the pack's confirmation, or Jobs
+        if (drive_sub == "Pack it first") confirm_open = true, describe_packing();
+        else if (jobs_any) jobs_open = true;
+        dirty();
         return;
     }
     if (name == "hint_skip") { // Drive without what is optional
@@ -592,13 +675,6 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
                 actions.try_download_again(kind, key.substr(key.find('/') + 1));
             }
         }
-        return;
-    }
-    if (name == "cancel_download" || name == "retry_download") { // by key: cars/<id>, tracks/<id>, base/
-        const Kind kind = arg.rfind("cars/", 0) == 0 ? Kind::Car : arg.rfind("tracks/", 0) == 0 ? Kind::Track : Kind::BaseFiles;
-        const std::string id = arg.substr(arg.find('/') + 1);
-        const auto& act = name == "cancel_download" ? actions.cancel_download : actions.try_download_again;
-        if (act) act(kind, id);
         return;
     }
     if (name == "hs_tab" || name == "hs_which") {
@@ -643,6 +719,8 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
     }
     if (name == "drive") {
         if (drive_mode == "finish") set_screen(Screen::GameFiles); // "Finish on your PC"
+        else if (drive_mode == "pack") confirm_open = true, describe_packing(), dirty(); // "Pack it first"
+        else if (drive_mode == "jobs") jobs_open = true, dirty();                         // "Waiting for Jobs"
         else if (drive_mode == "drive" && !library.empty() && actions.drive) actions.drive();
         return;
     }
@@ -793,6 +871,22 @@ void LauncherView::State::describe() {
     const bool needed_going = std::any_of(going.begin(), going.end(), [](const Wait& w) { return w.needed; });
     const bool needed_failed = std::any_of(failed.begin(), failed.end(), [](const Wait& w) { return w.needed; });
     if (drive_mode == "drive" && !going.empty()) drive_mode = "wait"; // (optional ones going)
+    // A track that wants its pack is packed first; while a heavy job (a mod installed, a track packed) waits or goes,
+    // Drive waits for it, saying which.
+    drive_sub.clear();
+    describe_packing();
+    if (drive_mode == "drive" && packs_on && (tp_state == "wants" || tp_state == "failed")) drive_mode = "pack", drive_sub = "Pack it first";
+    if (drive_mode == "drive" || drive_mode == "pack") {
+        const launcher::Job* busy = nullptr;
+        for (const launcher::Job& j : heavy)
+            if (j.state == launcher::Job::State::Going || (!busy && j.state == launcher::Job::State::Waiting)) busy = &j;
+        if (busy) {
+            std::string name = busy->kind == launcher::Job::Kind::Pack ? busy->id : busy->name;
+            if (busy->kind == launcher::Job::Kind::Pack)
+                if (const launcher::Track* t = installed.track(busy->id); t && !t->name.empty()) name = t->name;
+            drive_mode = "jobs", drive_sub = std::string(busy->kind == launcher::Job::Kind::Pack ? "packing " : "installing ") + name; // (under "Waiting for Jobs:")
+        }
+    }
     hint_on = false, hint_bar = false, hint_skip = false, hint_caution = false, hint_retry = false;
     hint_head.clear(), hint_names.clear(), hint_amount.clear(), hint_share = "0%", hint_failed.clear();
     for (const Wait& w : failed) hint_failed.push_back(w.key);
@@ -1005,7 +1099,18 @@ void LauncherView::State::list_tracks() {
         if (state == "going") meta = "Downloading \xC2\xB7 " + share;
         if (state == "waiting") meta = "Waiting" + (t.bytes > 0 ? " \xC2\xB7 " + size_of(t.bytes) : "");
         if (state == "failed") meta = "Could not download";
-        tracks.push_back({t.id, t.name, meta, l.picture, l.outline, state, share});
+        // Packing (the headset's): the tracks that want it marked, the one packing with its bar, packed ones said.
+        std::string pack, pack_share = "0%";
+        if (packs_on && t.here) {
+            const auto p = packing.tracks.find(t.id);
+            const launcher::Job* job = pack_job(t.id);
+            if (job && (job->state == launcher::Job::State::Going || job->state == launcher::Job::State::Waiting))
+                pack = "going", pack_share = percent(job->share);
+            else if (p != packing.tracks.end() && p->second.state == stream::TrackPacking::State::Wants) pack = "wants";
+            else if (p != packing.tracks.end() && p->second.state == stream::TrackPacking::State::Packed) meta = joined(meta, "packed", " \xC2\xB7 ");
+        }
+        if (pack_only && pack.empty()) continue;
+        tracks.push_back({t.id, t.name, meta, l.picture, l.outline, state, share, pack, pack_share});
     }
     dirty();
 }
@@ -1279,7 +1384,7 @@ void LauncherView::State::describe_steam() {
     // Reading the account's library: the header says so, with how far it is, until its cars and tracks are in.
     st_reading = !st.catalog && (st.account == Account::Connecting || st.account == Account::SignedIn);
     st_read_share = percent(st_reading ? st.reading : 0);
-    describe_downloads();
+    describe_jobs();
     // The settings: what is downloaded, and the room left.
     std::uint64_t downloaded = 0;
     std::map<std::string, std::uint64_t> sizes;
@@ -1297,16 +1402,38 @@ void LauncherView::State::describe_steam() {
     base_line = base ? size_of(base->done) + " of " + size_of(base->bytes) : "";
 }
 
-void LauncherView::State::describe_downloads() {
-    using State = steam::Service::Download::State;
+// Jobs: the heavy jobs (mods installed, tracks packed) and the downloads (Steam's, CSP's), going first, then waiting,
+// failed and done; the downloads that ended kept as done until dismissed. The header's item says what goes.
+void LauncherView::State::describe_jobs() {
+    using DState = steam::Service::Download::State;
     using Kind = steam::Service::Kind;
+    using JState = configs::Service::Job::State;
     const steam::Service::Snapshot& st = steam;
-    dl_rows.clear();
-    int going = 0, failed = 0;
-    std::uint64_t bytes = 0, done = 0;
+    std::vector<JobRow> rows;
+    std::map<std::string, JobRow> now_open;
+    // The heavy jobs: one goes at a time.
+    const launcher::Job* first = nullptr;
+    for (const launcher::Job& j : heavy)
+        if (j.state == launcher::Job::State::Going) first = &j;
+    for (const launcher::Job& j : heavy) {
+        JobRow r;
+        const bool pack = j.kind == launcher::Job::Kind::Pack;
+        r.key = j.key(), r.icon = pack ? "pack" : "get", r.kind = pack ? "Pack" : "Mod", r.share = percent(j.share);
+        r.name = pack ? j.id : j.name;
+        if (pack)
+            if (const launcher::Track* t = installed.track(j.id); t && !t->name.empty()) r.name = t->name;
+        using S = launcher::Job::State;
+        if (j.state == S::Going) r.state = "going", r.line = job_line(j);
+        else if (j.state == S::Waiting) r.state = "waiting", r.line = first && first->kind == launcher::Job::Kind::Pack && pack ? "Waiting: one pack at a time" : "Waiting: one job at a time";
+        else if (j.state == S::Failed) r.state = "failed", r.tone = "caution", r.line = "Failed: " + j.why;
+        else r.state = "done", r.tone = "done", r.line = job_line(j);
+        rows.push_back(std::move(r));
+    }
+    // Steam's downloads.
+    std::uint64_t steam_bytes = 0, steam_done = 0;
     for (const steam::Service::Download& d : steam_on ? st.queue : std::vector<steam::Service::Download>{}) {
-        DlRow r;
-        r.share = "0%", r.from = "STEAM";
+        JobRow r;
+        r.share = "0%", r.icon = "get", r.kind = d.kind == Kind::BaseFiles ? "Steam download" : "Steam download";
         r.key = std::string(d.kind == Kind::Car ? "cars/" : d.kind == Kind::Track ? "tracks/" : "base/") + d.id;
         r.name = d.kind == Kind::BaseFiles ? "Game files" : d.id;
         if (d.kind == Kind::Car)
@@ -1314,41 +1441,187 @@ void LauncherView::State::describe_downloads() {
         if (d.kind == Kind::Track)
             if (const launcher::Track* t = library.track(d.id)) r.name = t->name;
         const double share = d.bytes > 0 ? double(d.done) / double(d.bytes) : 0;
-        if (d.state == State::Failed) r.state = "failed", r.line = "Could not download: " + d.why, ++failed;
-        else if (d.state == State::Going) r.state = "going", r.share = percent(share), r.line = percent(share) + " \xC2\xB7 " + size_of(d.done) + " of " + size_of(d.bytes);
+        if (d.state == DState::Failed) r.state = "failed", r.tone = "caution", r.line = "Failed: " + d.why;
+        else if (d.state == DState::Going) r.state = "going", r.share = percent(share), r.line = size_of(d.done) + " of " + size_of(d.bytes);
         else r.state = "waiting", r.line = "Waiting" + (d.bytes > 0 ? " \xC2\xB7 " + size_of(d.bytes) : "");
-        if (d.state != State::Failed) ++going, bytes += d.bytes, done += d.done;
-        dl_rows.push_back(std::move(r));
+        if (d.state != DState::Failed) steam_bytes += d.bytes, steam_done += d.done, now_open[r.key] = r;
+        rows.push_back(std::move(r));
     }
-    const std::uint64_t steam_bytes = bytes, steam_done = done; // (Steam's speed is for its own)
-    using JState = configs::Service::Job::State;
+    // The configs' jobs.
     for (const configs::Service::Job& j : csp_on ? csp.queue : std::vector<configs::Service::Job>{}) {
-        DlRow r;
-        r.share = "0%", r.from = "CSP", r.key = "csp:" + j.key;
-        if (j.key == "configs") r.name = csp.commit.empty() ? "CSP configs \xC2\xB7 every track and car" : "CSP configs \xC2\xB7 update";
-        else if (j.key == "extras") r.name = "Every track's CSP extras";
+        JobRow r;
+        r.share = "0%", r.icon = "get", r.key = "csp:" + j.key;
+        if (j.key == "configs") r.name = "Every track and car", r.kind = csp.commit.empty() ? "CSP configs" : "CSP configs update";
+        else if (j.key == "extras") r.name = "Every track", r.kind = "Track extras (CSP)";
         else {
             const std::string id = j.key.substr(j.key.find('/') + 1);
             const launcher::Track* t = library.track(id);
-            r.name = (t ? t->name : id) + " \xC2\xB7 CSP extras";
+            r.name = t ? t->name : id, r.kind = "Track extras (CSP)";
         }
         const double share = j.bytes > 0 ? double(j.done) / double(j.bytes) : 0;
         const std::string files = j.files > 1 ? std::to_string(j.files_done) + " of " + std::to_string(j.files) + " files \xC2\xB7 " : "";
-        if (j.state == JState::Failed) r.state = "failed", r.line = "Could not download: " + j.why, ++failed;
+        if (j.state == JState::Failed) r.state = "failed", r.tone = "caution", r.line = "Failed: " + j.why;
         else if (j.state == JState::Going) r.state = "going", r.share = percent(share), r.line = files + size_small(j.done) + " of " + size_small(j.bytes);
         else r.state = "waiting", r.line = "Waiting" + (j.bytes > 0 ? " \xC2\xB7 " + size_small(j.bytes) : "");
-        if (j.state != JState::Failed) ++going, bytes += j.bytes, done += j.done;
-        dl_rows.push_back(std::move(r));
+        if (j.state != JState::Failed) now_open[r.key] = r;
+        rows.push_back(std::move(r));
     }
-    dl_on = !dl_rows.empty();
-    if (!dl_on) dl_open = false;
-    dl_label = going > 0 ? std::to_string(going) + " downloading" : failed > 0 ? count_of(failed, "download failed", "downloads failed") : "";
-    dl_share = percent(bytes > 0 ? double(done) / double(bytes) : 0);
-    dl_line.clear();
+    // A download that left its queue without failing or being given up here: done, kept until dismissed.
+    for (const auto& [key, r] : open_rows) {
+        if (now_open.count(key) || std::any_of(rows.begin(), rows.end(), [&](const JobRow& o) { return o.key == key; })) continue;
+        if (given_up.erase(key)) continue;
+        JobRow done = r;
+        done.key = "done:" + key, done.state = "done", done.tone = "done", done.share = "100%";
+        done.line = r.key.rfind("csp:", 0) == 0 ? "Done" : "Done" + (r.line.find(" of ") != std::string::npos ? ": " + r.line.substr(r.line.find(" of ") + 4) : std::string());
+        std::erase_if(ended, [&](const JobRow& e) { return e.key == done.key; });
+        ended.push_back(std::move(done));
+    }
+    open_rows = std::move(now_open);
+    for (const JobRow& r : ended) rows.push_back(r);
+    // Going first, then waiting, failed, done (each in the order queued).
+    const auto rank = [](const JobRow& r) { return r.state == "going" ? 0 : r.state == "waiting" ? 1 : r.state == "failed" ? 2 : 3; };
+    std::stable_sort(rows.begin(), rows.end(), [&](const JobRow& a, const JobRow& b) { return rank(a) < rank(b); });
+    int going = 0, waiting = 0, failed = 0, done = 0;
+    for (const JobRow& r : rows) going += r.state == "going", waiting += r.state == "waiting", failed += r.state == "failed", done += r.state == "done";
+    const std::uint64_t free = packs_on && packing.free > 0 ? packing.free : free_bytes;
+    std::string head;
+    if (going) head = std::to_string(going) + " going";
+    if (waiting) head = joined(head, std::to_string(waiting) + " waiting", ", ");
+    if (failed) head = joined(head, std::to_string(failed) + " failed", ", ");
+    if (head.empty() && done) head = std::to_string(done) + " done";
+    if (free > 0) head = joined(head, gb(free) + " GB free", " \xC2\xB7 ");
     if (steam_on && st.bytes_per_second > 0 && steam_bytes > steam_done) {
         char speed[32];
         std::snprintf(speed, sizeof speed, "%.1f MB/s", st.bytes_per_second / 1e6);
-        dl_line = std::string(speed) + " \xC2\xB7 " + transfer::time_left(double(steam_bytes - steam_done) / st.bytes_per_second);
+        head = joined(head, speed, " \xC2\xB7 ");
+    }
+    jobs_line = head, jobs_finished = failed + done > 0;
+    // The header's item: what goes (a heavy job before a download), else what ended.
+    const JobRow* lead = nullptr;
+    for (const JobRow& r : rows)
+        if (r.state == "going" && !lead) lead = &r;
+    for (const JobRow& r : rows)
+        if (r.state == "going" && (r.key.rfind("pack/", 0) == 0 || r.key.rfind("mod/", 0) == 0)) {
+            lead = &r;
+            break;
+        }
+    jobs_bar = lead != nullptr, jobs_share = lead ? lead->share : "0%";
+    const auto verb = [](const JobRow& r) {
+        return r.key.rfind("pack/", 0) == 0 ? "Packing " : r.key.rfind("mod/", 0) == 0 ? "Installing " : "Downloading ";
+    };
+    if (lead) jobs_label = std::string("Jobs \xC2\xB7 ") + verb(*lead) + lead->name + (going > 1 ? " +" + std::to_string(going - 1) : "");
+    else if (waiting) jobs_label = "Jobs \xC2\xB7 " + std::to_string(waiting) + " waiting";
+    else if (failed) jobs_label = "Jobs \xC2\xB7 " + std::to_string(failed) + " failed";
+    else if (done) jobs_label = "Jobs \xC2\xB7 " + std::to_string(done) + " done";
+    else jobs_label = "Jobs";
+    jobs_any = !rows.empty();
+    job_rows = std::move(rows);
+    if (!jobs_any && !packs_on) jobs_open = false;
+}
+
+// A heavy job's line, going or done.
+std::string LauncherView::State::job_line(const launcher::Job& j) const {
+    using S = launcher::Job::State;
+    if (j.kind == launcher::Job::Kind::Install) {
+        if (j.state == S::Going) return j.of > 0 ? "Installing: " + size_of(j.done) + " of " + size_of(j.of) : "Installing";
+        return installed_line(j.installed);
+    }
+    if (j.state == S::Done) {
+        const long long freed = (long long)j.packed.removed_bytes - (long long)j.packed.pack_bytes;
+        if (!j.packed.removed.empty() && freed > 0) return "Done: " + gb(u64(freed)) + " GB freed";
+        if (!j.packed.removed.empty()) return "Done: " + size_of(j.packed.pack_bytes) + ", " + gb(u64(-freed)) + " GB more than its models";
+        return "Done: " + size_of(j.packed.pack_bytes);
+    }
+    switch (stream::PackStep(j.step)) {
+    case stream::PackStep::Models: return j.of > 0 ? "Packing models: " + size_of(j.done) + " of " + size_of(j.of) : "Packing models";
+    case stream::PackStep::Pictures: return "Packing pictures: " + std::to_string(j.done) + " of " + std::to_string(j.of);
+    case stream::PackStep::Placing: return j.of > 0 ? "Placing the pack: " + size_of(j.done) + " of " + size_of(j.of) : "Placing the pack";
+    case stream::PackStep::Removing: return "Removing its models";
+    }
+    return "Packing";
+}
+
+// What an install placed, briefly: by name ("Pacific Coast, 3 skins for Mazda MX-5 NA"), what was left in the archive.
+std::string LauncherView::State::installed_line(const mods::Installed& m) const {
+    const auto car_name = [&](const std::string& id) {
+        const launcher::Car* c = installed.car(id);
+        return c && !c->name.empty() ? c->name : id;
+    };
+    const auto track_name = [&](const std::string& id) {
+        const launcher::Track* t = installed.track(id);
+        return t && !t->name.empty() ? t->name : id;
+    };
+    std::vector<std::string> names;
+    std::map<std::string, int> skins; // by car
+    for (const auto* list : {&m.added, &m.updated})
+        for (const std::string& p : *list) {
+            if (p.rfind("tracks/", 0) == 0) names.push_back(track_name(p.substr(7)));
+            else if (const size_t at = p.find("/skins/"); at != std::string::npos) ++skins[p.substr(5, at - 5)];
+            else if (p.rfind("cars/", 0) == 0) names.push_back(car_name(p.substr(5)));
+        }
+    for (const auto& [car, n] : skins) names.push_back(count_of(n, "skin", "skins") + " for " + car_name(car));
+    std::string line;
+    for (size_t i = 0; i < names.size() && i < 2; ++i) line = joined(line, names[i], ", ");
+    if (names.size() > 2) line += " and " + std::to_string(names.size() - 2) + " more";
+    line = line.empty() ? "Nothing to install: no car, track or skin it knows" : "Done: " + line;
+    if (!m.skipped.empty()) line += " \xC2\xB7 " + std::to_string(m.skipped.size()) + " not installed";
+    if (!m.left.empty()) {
+        std::string l = m.left.front();
+        if (const size_t cut = l.find_last_of('/'); cut != std::string::npos) l = l.substr(cut + 1);
+        line += " \xC2\xB7 Left in the archive: " + l + (m.left.size() > 1 ? " +" + std::to_string(m.left.size() - 1) : "");
+    }
+    return line;
+}
+
+const launcher::Job* LauncherView::State::pack_job(const std::string& track) const {
+    for (const launcher::Job& j : heavy)
+        if (j.kind == launcher::Job::Kind::Pack && j.id == track) return &j;
+    return nullptr;
+}
+
+// The chosen track as packing has it: its band (wants, waiting, going, failed), packed, or nothing; the confirmation's
+// figures; Settings' Big tracks.
+void LauncherView::State::describe_packing() {
+    using T = stream::TrackPacking::State;
+    tp_state.clear(), tp_line.clear(), tp_pct.clear(), tp_why.clear(), tp_packed.clear(), tp_share = "0%";
+    to_pack_n = 0;
+    for (const auto& [id, t] : packing.tracks)
+        if (t.state == T::Wants && !pack_job(id) && installed.track(id)) ++to_pack_n;
+    arrive_line = std::string("Tracks too big for the headset are packed once added, from a mod or a PC: a steady frame rate and usually less room. ") +
+                  (models_go ? "Their .kn5 models are replaced by the pack." : "Their .kn5 models stay; the pack goes in open-ac's cache.") +
+                  (to_pack_n > 0 ? " " + count_of(to_pack_n, "track", "tracks") + " to pack now." : "");
+    if (!packs_on) return;
+    const auto it = packing.tracks.find(session.track);
+    const launcher::Job* job = pack_job(session.track);
+    const stream::TrackPacking* t = it == packing.tracks.end() ? nullptr : &it->second;
+    using S = launcher::Job::State;
+    if (job && job->state == S::Going) tp_state = "going", tp_line = job_line(*job), tp_share = percent(job->share), tp_pct = percent(job->share);
+    else if (job && job->state == S::Waiting) tp_state = "waiting", tp_line = "Waiting in Jobs: one at a time";
+    else if (job && job->state == S::Failed) tp_state = "failed", tp_line = "Failed: " + job->why;
+    else if (t && t->state == T::Packed) {
+        tp_state = "packed";
+        tp_packed = "\xC2\xB7 " + size_of(t->pack_bytes) + (t->freed_known && t->freed > 0 ? " \xC2\xB7 " + gb(u64(t->freed)) + " GB freed" : "");
+    } else if (t && t->state == T::Wants) tp_state = "wants";
+    if (t) { // Why?: the figures over the headset's
+        const stream::PackNeed& n = t->need;
+        char tris[32], ground[32];
+        std::snprintf(tris, sizeof tris, "%.1f M triangles", double(n.triangles) / 1e6);
+        std::snprintf(ground, sizeof ground, "%.1f km across", double(n.ground) / 1000.0);
+        std::string why;
+        if (n.over_bytes) why = joined(why, "Pictures and models " + size_of(n.bytes) + " (" + size_of(stream::kHeadsetMostBytes) + " at most)", ". ");
+        if (n.over_triangles) why = joined(why, std::string(tris) + " (10 M at most)", ". ");
+        if (n.over_ground) why = joined(why, std::string(ground) + " (10 km at most)", ". ");
+        tp_why = why.empty() ? "" : why + ". Packed, only the road around you is held.";
+        // The confirmation.
+        cf_name = "Pack " + track_name + "?";
+        cf_models = "Models now " + size_of(n.model_bytes) + "; the pack about " + size_of(n.pack_bytes) + ".";
+        cf_warn = models_go ? "Its " + count_of(n.models, "model file", "model files") +
+                                  " (.kn5) are deleted once the pack is built. Its layouts, AI lines and other files stay. To go back, add the track again."
+                            : "Its " + count_of(n.models, "model file", "model files") + " (.kn5) stay; the pack is kept in open-ac's cache.";
+        cf_can = packing.free == 0 || packing.free >= n.work_bytes, cf_short = !cf_can;
+        cf_time = "A few minutes, in Jobs. Needs " + size_of(n.work_bytes) + " free while it works; " +
+                  (packing.free > 0 ? (cf_can ? "" : "only ") + gb(packing.free) + " GB free." : "");
+        if (packing.free == 0) cf_time = "A few minutes, in Jobs. Needs " + size_of(n.work_bytes) + " free while it works.";
     }
 }
 
@@ -1424,67 +1697,29 @@ void LauncherView::refresh_library(launcher::Library library) {
     State& s = *s_;
     s.installed = std::move(library), s.skins_of.clear();
     s.take_library(false);
-    if (s.screen == Screen::Mod) s.describe_mod(), s.dirty(); // (the names of what arrived)
+    s.describe_jobs(), s.describe_packing(), s.dirty(); // (the names of what arrived)
 }
 
-void LauncherView::set_mod(const ModInstall& mod) {
+void LauncherView::set_jobs(const std::vector<launcher::Job>& jobs) {
     State& s = *s_;
-    s.mod = mod;
-    s.describe_mod(), s.dirty();
+    s.heavy = jobs;
+    s.describe_jobs(), s.describe_packing(), s.list_tracks(), s.describe();
 }
 
-// The Mod screen's words: what was installed by name (the library's, once read again), a car's skins counted.
-void LauncherView::State::describe_mod() {
-    using M = ModInstall::State;
-    mod_state = mod.state == M::Working ? "working" : mod.state == M::Done ? "done" : "failed";
-    mod_name = mod.name, mod_share = percent(mod.share);
-    const bool any = !mod.added.empty() || !mod.updated.empty();
-    mod_title = mod.state == M::Working ? "Installing" : mod.state == M::Failed ? "Not installed" : any ? "Installed" : "Nothing to install";
-    mod_line = mod.state == M::Working ? "Adding to " + folder_name : mod.state == M::Failed ? mod.error
-               : any                  ? ""
-                                      : "No car, track or skin in it that open-ac knows how to place.";
-    const auto car_name = [&](const std::string& id) {
-        const launcher::Car* c = installed.car(id);
-        return c && !c->name.empty() ? c->name : id;
-    };
-    const auto track_name = [&](const std::string& id) {
-        for (const launcher::Track& t : installed.tracks)
-            if (t.id == id && !t.name.empty()) return t.name;
-        return id;
-    };
-    mod_rows.clear();
-    for (const auto* list : {&mod.added, &mod.updated}) {
-        const char* how = list == &mod.added ? "new" : "updated";
-        std::map<std::string, int> skins; // by car, in their own rows
-        for (const std::string& p : *list) {
-            if (p.rfind("tracks/", 0) == 0) mod_rows.push_back({"Track", track_name(p.substr(7)), how});
-            else if (const size_t at = p.find("/skins/"); at != std::string::npos) ++skins[p.substr(5, at - 5)];
-            else mod_rows.push_back({"Car", car_name(p.substr(5)), how});
-        }
-        for (const auto& [car, n] : skins)
-            mod_rows.push_back({n == 1 ? "Skin" : std::to_string(n) + " skins", "for " + car_name(car), how});
-    }
-    // (a car's skins without the car: one line for them all)
-    mod_skipped.clear();
-    std::map<std::string, int> carless;
-    for (const std::string& why : mod.skipped) {
-        const size_t at = why.find("/skins/");
-        if (why.rfind("cars/", 0) == 0 && at != std::string::npos && why.size() > 13 && why.compare(why.size() - 13, 13, ": no such car") == 0) ++carless[why.substr(5, at - 5)];
-        else mod_skipped.push_back(why);
-    }
-    if (!carless.empty()) {
-        int n = 0;
-        std::string cars;
-        for (const auto& [car, count] : carless) n += count, cars += (cars.empty() ? "" : ", ") + car;
-        mod_skipped.push_back(std::to_string(n) + (n == 1 ? " skin" : " skins") + " for cars not in the folder (" + cars + ")");
-    }
-    mod_left.clear();
-    for (size_t i = 0; i < mod.left.size() && i < 3; ++i) {
-        std::string l = mod.left[i];
-        if (const size_t cut = l.find_last_of('/'); cut != std::string::npos) l = l.substr(cut + 1);
-        mod_left += (i ? ", " : "") + l;
-    }
-    if (mod.left.size() > 3) mod_left += " and " + std::to_string(mod.left.size() - 3) + " more";
+void LauncherView::set_packing(const Packing& packing) {
+    State& s = *s_;
+    s.packs_on = true, s.packing = packing, s.on_arrival = packing.on_arrival, s.models_go = packing.models_go;
+    s.describe_jobs(), s.describe_packing(), s.list_tracks(), s.describe();
+}
+
+void LauncherView::show_jobs(bool open) {
+    s_->jobs_open = open, s_->confirm_open = false;
+    s_->describe_jobs(), s_->dirty();
+}
+
+void LauncherView::show_pack_confirm() {
+    s_->confirm_open = true, s_->jobs_open = false;
+    s_->describe_packing(), s_->dirty();
 }
 
 void LauncherView::set_steam(const steam::Service::Snapshot& steam, const launcher::Library& catalog, std::uint64_t free) {
@@ -1507,7 +1742,7 @@ void LauncherView::set_steam(const steam::Service::Snapshot& steam, const launch
 void LauncherView::set_configs(const configs::Service::Snapshot& configs) {
     State& s = *s_;
     s.csp_on = true, s.csp = configs;
-    s.describe_downloads(), s.describe_configs(), s.describe();
+    s.describe_jobs(), s.describe_configs(), s.describe();
 }
 
 void LauncherView::set_sign_in_code(const std::string& picture) { s_->st_code = picture, s_->dirty(); }

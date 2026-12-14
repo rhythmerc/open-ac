@@ -133,7 +133,7 @@ std::optional<std::vector<ArchiveFile>> list_archive(const std::string& archive,
 }
 
 bool extract_archive(const std::string& archive, const std::function<std::string(const std::string& path)>& to, std::string& error,
-                     const std::function<void(uint64_t written)>& progress) {
+                     const std::function<void(uint64_t written)>& progress, const std::atomic<bool>* stop) {
     const auto r = open(archive, error);
     if (!r) return false;
     uint64_t written = 0;
@@ -165,6 +165,12 @@ bool extract_archive(const std::string& archive, const std::function<std::string
             return false;
         }
         for (;;) {
+            if (stop && stop->load()) { // (the file half written removed; those before it stay)
+                SDL_CloseIO(out);
+                gt3r::host_remove(dest);
+                error = "stopped";
+                return false;
+            }
             const la_ssize_t n = archive_read_data(r->a, buffer.data(), buffer.size());
             if (n == 0) break;
             if (n < 0) {

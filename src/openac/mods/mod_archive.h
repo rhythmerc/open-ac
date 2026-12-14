@@ -3,6 +3,7 @@
 // the whole archive held. The archive may be any host path SDL opens, a picked Android document (content://) too.
 // docs/MODS.md.
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -23,6 +24,7 @@ std::optional<std::vector<ArchiveFile>> list_archive(const std::string& archive,
 // told the bytes written so far after each piece. False, and `error` why, when the archive or a file cannot be read or
 // written (what was written before stays).
 bool extract_archive(const std::string& archive, const std::function<std::string(const std::string& path)>& to, std::string& error,
-                     const std::function<void(uint64_t written)>& progress = {});
+                     const std::function<void(uint64_t written)>& progress = {},
+                     const std::atomic<bool>* stop = nullptr);
 
 } // namespace openac::mods

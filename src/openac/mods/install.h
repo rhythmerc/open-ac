@@ -6,6 +6,7 @@
 
 #include "openac/mods/mod_archive.h"
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -44,8 +45,9 @@ struct Installed {
 // Installs what `archive` holds into `content` (the folder with cars/ and tracks/, made when missing): each car, track and skin written
 // into its folder there over what was there (files of the same name replaced, others kept); archives within it in turn
 // (taken out into `scratch`, a folder of the app's own, then removed). `progress`: the bytes written so far of
-// `total`. False, and `error` why, when it cannot be read or written; what was written stays.
+// `total`. False, and `error` why, when it cannot be read or written; what was written stays. Once `stop` is set it
+// ends between two pieces of a file, that file removed ("stopped").
 bool install_archive(const std::string& archive, const std::string& content, const std::string& scratch, Installed& out, std::string& error,
-                     const std::function<void(uint64_t written, uint64_t total)>& progress = {});
+                     const std::function<void(uint64_t written, uint64_t total)>& progress = {}, const std::atomic<bool>* stop = nullptr);
 
 } // namespace openac::mods

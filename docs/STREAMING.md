@@ -218,6 +218,34 @@ eyes took 29.9 ms: about 24 ms of it does not follow the pixels (Kunos' tracks: 
 triangles in view, which the pack does not cut: that is the draw distance rule's work (step 6 below), or made levels for
 a track's meshes as for other cars'.
 
+## Packing on the headset
+
+The headset's launcher packs a track that wants it, on the headset itself (docs/LAUNCHER.md "Packing" and "Jobs"):
+
+- **Which**: each track of the library is read for its cost as it is read (on a thread of its own: its models'
+  headers, as `--track-cost` does), and wants its pack past the thresholds above (`stream::pack_need`,
+  src/openac/stream/pack_jobs.h: `kHeadsetMostBytes` 2,560 MiB of RGBA pictures and meshes together, the most of its
+  layouts; `kHeadsetMostTriangles` 10 M; `kHeadsetMostGround` 10 km). A track with no model the pack would read does
+  not. What it found is kept in `packs.json` in the player's folder, a track by its folder, with its models' names,
+  sizes and times: read again only when they change.
+- **The pack**: as `--import-track --for-headset` builds it (ASTC, no original pictures, 2,048 texels at most, cell
+  levels on), built in `<player's folder>/cache/tracks/<track>.packing`, then placed in the track's folder as
+  `open-ac.pack` (renamed where the folder is a path; copied in 8 MB pieces and renamed through the documents
+  provider on the Quest), then opened from there and checked fresh against the models it was built from. LA Canyons
+  (1.2 GB, 11.8 M triangles) packed on the Quest in 111 s with cell levels (85 s without; ASTC 73 to 91 s of either).
+- **Its models removed** (the Quest's own folder only): once that pack is built, placed and opened fresh, the `.kn5`
+  files it was built from, each only while its size and its print still match the pack's record of it
+  (`stream::remove_packed_models`); the layouts, AI lines and every other file stay. A pack that failed, was cancelled,
+  or does not open fresh removes nothing. A track whose models are gone is never packed again over its pack (the pack
+  says what it was built from; `pack_track` refuses): a newer open-ac that packs better asks for the track to be added
+  again. On a PC (`--panel`) the pack goes in the cache (`track_pack_path`) and the models stay.
+- **When**: Pack on the track's screen or Pack *n* now in Settings; Pack as they arrive (Settings' Big tracks) packs a
+  track that wants it as it arrives in a content folder already read once (from a mod, a PC, Steam). One pack at a
+  time, with the mods' installs (`launcher::JobQueue`); a drive waits for them. The room it needs is checked first
+  (the models' bytes and the pack's, or twice the pack's: the larger). A drive started on the Quest ends the launcher
+  and the pack with it: the packs queued are kept in `packs.json` and start again the next time, what the last one left
+  in the cache removed.
+
 ## Pictures as the GPU holds them
 
 Decoded to RGBA, SRP's pictures took most of the Quest's memory (above: 3.2 GB on its GPU while parked). The Quest's

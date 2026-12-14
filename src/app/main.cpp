@@ -667,7 +667,9 @@ int main(int argc, char** argv) {
         else if (a == "--headset" && i + 1 < argc) launcher.headset_state = argv[++i];
         else if (a == "--steam-state" && i + 1 < argc) launcher.steam_state = argv[++i];
         else if (a == "--csp-state" && i + 1 < argc) launcher.csp_state = argv[++i];
-        else if (a == "--mod-state" && i + 1 < argc) launcher.mod_state = argv[++i];
+        else if (a == "--jobs-state" && i + 1 < argc) launcher.jobs_state = argv[++i];
+        else if (a == "--pack-state" && i + 1 < argc) launcher.pack_state = argv[++i];
+        else if (a == "--sheet" && i + 1 < argc) launcher.sheet = argv[++i];
         else if (a == "--hover" && i + 1 < argc) {
             auto& h = launcher.hover.emplace(-1, -1);
             std::sscanf(argv[++i], "%d,%d", &h.first, &h.second);
