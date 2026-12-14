@@ -539,7 +539,9 @@ where it was drawn (d / (d + 10 m), 1 the sky), read once at the sphere's way, t
 the sphere alone a face's error grew until it was drawn again and its reflections jumped back each round (seen on the
 headset at one face a frame); with the distance, a face frames old lines up with a new one but for what it could not
 see (and the moving cars, which it does not hold). At night in heavy rain at 82 km/h, one face a frame against all six:
-0.40 levels off on average as drawn, 0.19 so. With all six drawn each frame nothing changes. On the Quest (2026-12-13, the user's settings) the map at
+0.40 levels off on average as drawn, 0.19 so. On the Quest (the user's settings, the grid at night in the rain) the lookup cost 1.35 ms of the eyes' pass read
+at the face's level 1; read at level 3 (distance changes slowly) and left out for materials blurred past about 10
+degrees (exponent under 9), 0.9 ms (22.3 against 21.4 without it); its code alone, off, 0.35. With all six drawn each frame nothing changes. On the Quest (2026-12-13, the user's settings) the map at
 512 drawn two faces a frame took 3.5 ms against 1.1 at 128 and one, the user seeing no difference between the sizes.
 
 **Mirrors.** A car's mirrors (`data/mirrors.ini`; docs/formats/assetto_corsa.md "Mirrors") show what is behind,

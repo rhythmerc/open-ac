@@ -587,8 +587,10 @@ float cube_depth_read(float a) { return a >= 0.999 ? 1e4 : kCubeDepth * a / (1.0
 
 // The way to look up the reflection for a ray going `r` from where the car is now, its face drawn from another place
 // (frames ago, the car moving; cube_at[f] where the car is from there): to where the ray meets what the face shows. First
-// as if that were on a sphere cube_at[0].w about where it was drawn, then at the distance the face holds there.
-vec3 cube_way(vec3 r) {
+// as if that were on a sphere cube_at[0].w about where it was drawn, then, for a reflection sharp enough to show it (its
+// material's exponent 9 or more: blurred less than about 10 degrees), at the distance the face holds there (from its
+// level 3: distance changes slowly).
+vec3 cube_way(vec3 r, float exponent) {
     if (cube_at[0].w <= 0.0) return r;
     const vec3 a = abs(r);
     const int f = a.x >= a.y && a.x >= a.z ? (r.x > 0.0 ? 0 : 1) : a.y >= a.z ? (r.y > 0.0 ? 2 : 3) : (r.z > 0.0 ? 4 : 5);
@@ -596,8 +598,8 @@ vec3 cube_way(vec3 r) {
     const float b = dot(o, r), c = dot(o, o) - b * b; // (the ray's nearest approach to where the face was drawn, squared)
     float d = cube_at[0].w;
     vec3 way = o + (sqrt(max(d * d - c, 0.0)) - b) * r;
-    if (dot(o, o) < 1e-6) return way;
-    d = max(cube_depth_read(textureLod(u_reflection, way, 1.0).a), sqrt(dot(o, o)) + 0.5);
+    if (dot(o, o) < 1e-6 || exponent < 9.0) return way;
+    d = max(cube_depth_read(textureLod(u_reflection, way, 3.0).a), sqrt(dot(o, o)) + 0.5);
     return o + (sqrt(max(d * d - c, 0.0)) - b) * r;
 }
 
@@ -742,7 +744,8 @@ void main() {
         // light linear). Measured in AC (docs/formats/assetto_corsa.md, "Glass and reflections"). Else the sky's.
         mediump vec3 seen;
         if (layers.w > 0.5) {
-            seen = textureLod(u_reflection, cube_way(r), max(log2(layers.w / exponent), 0.0)).rgb;
+            const mediump float level = max(log2(layers.w / exponent), 0.0);
+            seen = textureLod(u_reflection, cube_way(r, exponent), level).rgb;
             if (target.w > 0.5) seen = pow(max(seen, vec3(0.0)), vec3(1.0 / 2.2));
         } else {
             seen = sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sky_sun.rgb, sky_ambient.rgb, sky_ambient.w, vec4(0.0));
