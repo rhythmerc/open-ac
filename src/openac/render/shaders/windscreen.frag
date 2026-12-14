@@ -45,6 +45,8 @@ layout(set = 3, binding = 0) uniform WindscreenFragmentUniforms {
     vec4 dried[9];       // [(glass * 9 + k) / 4][its remainder]: how long the glass has dried since then, seconds
     vec4 slipping;       // how far the clinging drops lag as they stick and slip (0 while still: each drop in its own
                          // slot, so that alone is looked at): x the windscreen's, yzw each kind's
+    vec4 film;           // the water's film over the glass in heavy rain (0 none .. 1 the most): x the windscreen's (as
+                         // far as it has come back since a wiper passed), yzw each kind's
 };
 
 layout(location = 0) out vec4 o_color;
@@ -199,6 +201,22 @@ void main() {
     const vec2 q = (at - flow) / slot, q2 = (at - flow2) / slot; // in slots, moving with each layer's flow
     const vec2 dir = vec2(sin(way), cos(way)); // the way the drops are blown on the glass
     const float since = car_z.w;
+    // The film of water heavy rain leaves on the glass between the drops (on the windscreen coming back over a third of
+    // a drop's time after a wiper passes: under half a second in a downpour): the world behind it smeared, wavering along the drops' way as the water runs.
+    float sheet = glass == 0 ? film.x : glass == 1 ? film.y : glass == 2 ? film.z : film.w;
+    if (wipes && sheet > 0.0) sheet *= min(wiped_ago(at) * 3.0, 1.0);
+    const vec3 view = normalize(v_world - eye[v_view].xyz);
+    vec3 under = vec3(0.0);
+    float under_a = 0.0;
+    if (sheet > 0.004) {
+        const vec2 w = q * vec2(0.35, 0.09);
+        // (two waves each way at angles to each other: no bands)
+        const float ripple = 0.6 * sin(w.x + 1.7 * sin(w.y * 2.3 + w.x * 0.5)) + 0.4 * sin(2.7 * w.x - 1.9 * w.y + 1.3 * sin(0.7 * w.x));
+        const float waver = 0.6 * sin(w.y * 3.1 + 2.0 * sin(w.x * 1.3)) + 0.4 * sin(1.7 * w.y + 2.2 * w.x);
+        const vec3 smeared = normalize(view + (across * ripple + up * waver) * (0.2 * sheet));
+        under = (sky.w > 0.5 ? textureLod(u_world, smeared, 4.0).rgb : sky.rgb * 0.6) * 0.8;
+        under_a = sheet * (0.6 + 0.1 * ripple) * fade;
+    }
     float cover = 0.0;
     vec2 lens = vec2(0.0); // where in its drop (-1..1 each way) the point is
     if (drop_in(q, vec2(0.0), 1.0, salt, stretch, dir, clock, fill1, size1, 0.5, 1.0, travel1, wipes, flow, since, glass,
@@ -206,19 +224,21 @@ void main() {
         drop_in(q2, vec2(0.37, 0.61), 0.71, 0x5bd1e995u ^ salt, stretch2, dir, clock, fill2, size2, 1.0, slip2, travel2,
                 wipes, flow2, since, glass, true, box, 0.0, 0.0, lens)) cover = 1.0;
     if (cover <= 0.0) {
-        o_color = vec4(0.0); // (blended: nothing changes; cheaper than a discard on a tiler)
+        // (blended: nothing changes, or the film alone; cheaper than a discard on a tiler)
+        o_color = vec4(look.z != 1.0 ? pow(max(under, vec3(0.0)), vec3(look.z)) : under, under_a);
         return;
     }
     const float rr = dot(lens, lens);
     const float edge = 1.0 - smoothstep(0.75, 1.0, rr);
     // Through it: the way the eye looks, bent away from where on the drop it is (a lens turns the world upside down).
-    const vec3 view = normalize(v_world - eye[v_view].xyz);
     const vec3 bent = normalize(view - (across * lens.x + up * lens.y) * 0.9);
     vec3 seen = sky.w > 0.5 ? textureLod(u_world, bent, 2.0).rgb : sky.rgb * 0.6;
     seen *= mix(1.0, 0.3, smoothstep(0.35, 1.0, rr)); // darker to its rim
     const vec2 g = lens - vec2(-0.3, 0.4);
     seen += sky.rgb * (0.5 * exp(-dot(g, g) * 30.0)); // a glint of the sky
-    const float a = 0.9 * edge * fade;
+    // Over the film (premultiplied between them, then as the blend takes it).
+    const float drop_a = 0.9 * edge * fade, a = drop_a + under_a * (1.0 - drop_a);
+    seen = a > 0.0 ? (seen * drop_a + under * under_a * (1.0 - drop_a)) / a : seen;
     const vec3 light = look.z != 1.0 ? pow(max(seen, vec3(0.0)), vec3(look.z)) : seen;
     o_color = vec4(light, a);
 }

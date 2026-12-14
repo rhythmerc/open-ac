@@ -209,6 +209,7 @@ struct WindscreenFragmentUniforms {
     float past[Windscreen::kGlasses * Windscreen::kPast][4];
     float dried[Windscreen::kGlasses * Windscreen::kPast / 4][4];
     float slipping[4];
+    float film[4];
 };
 static_assert(Windscreen::kGlasses * Windscreen::kPast == 36, "windscreen.frag's past and dried");
 static_assert(Windscreen::kCellsX * Windscreen::kCellsY == 72 * 16, "windscreen.frag's array");
@@ -232,6 +233,7 @@ struct SkyFragmentUniforms {
     float stars[4];
     float turn[4];
     float storm[4];   // xyz: towards the flash; w: its light
+    float cloud_age[4], cloud_step[4]; // the procedural clouds' cache's bands (CloudCache::Ages)
 };
 
 struct CloudVertexUniforms {
@@ -824,7 +826,7 @@ void ForwardRenderer::draw_windscreen(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPa
         for (int c = 0; c < 4; ++c) fu.other_box[k][c] = w.box[k][c];
     }
     fu.screen_cling[0] = w.cling[0], fu.screen_cling[1] = w.cling[1], fu.screen_cling[2] = w.travel[0], fu.screen_cling[3] = w.travel[1];
-    for (int g = 0; g < Windscreen::kGlasses; ++g) fu.slipping[g] = w.slipping[g];
+    for (int g = 0; g < Windscreen::kGlasses; ++g) fu.slipping[g] = w.slipping[g], fu.film[g] = w.film[g];
     fu.screen_drops[0] = w.running, fu.screen_drops[1] = w.meander, fu.screen_drops[2] = w.life[0], fu.screen_drops[3] = w.life[1];
     for (int g = 0; g < Windscreen::kGlasses; ++g)
         for (int k = 0; k < Windscreen::kPast; ++k) {
@@ -1286,8 +1288,12 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     fu.clouds[0] = clouds ? sky.cloud_cover : 0.0f;
     SDL_GPUTexture* cloud_texture = clouds ? cloud_map_ : reflection_blank_;
     // Procedural clouds: the cache's texel as it is (their light, already times how much they hide, and that share).
-    if (SDL_GPUTexture* cache = sky.procedural && cloud_cache_ ? cloud_cache_->cube() : nullptr)
+    if (SDL_GPUTexture* cache = sky.procedural && cloud_cache_ ? cloud_cache_->cube() : nullptr) {
         cloud_texture = cache, fu.clouds[0] = 1, fu.clouds[1] = 1;
+        const CloudCache::Ages a = cloud_cache_->ages();
+        fu.cloud_age[0] = a.next, fu.cloud_age[1] = a.total, fu.cloud_age[2] = a.slices, fu.cloud_age[3] = a.size;
+        fu.cloud_step[0] = a.step_x, fu.cloud_step[1] = a.step_z, fu.cloud_step[2] = a.height, fu.cloud_step[3] = a.farthest;
+    }
     SDL_BindGPUGraphicsPipeline(pass, pipeline);
     const SDL_GPUTextureSamplerBinding map{cloud_texture, reflection_sampler_};
     SDL_BindGPUFragmentSamplers(pass, 0, &map, 1);

@@ -20,6 +20,10 @@ layout(set = 3, binding = 0) uniform SkyFragmentUniforms {
     vec4 stars;       // xyz: the axis the sky turns about; w: the stars' brightness (0: none)
     vec4 turn;        // x: the sky's turn about it, radians
     vec4 storm;       // xyz: towards a lightning flash (world, unit); w: its light (0: none)
+    vec4 cloud_age;   // the procedural clouds' cache's bands (render/cloud_cache.h Ages): x the next, y how many, z a
+                      // face's, w a face's side, texels
+    vec4 cloud_step;  // xy: metres the clouds moved against the eyes each frame (0: none to follow); z the height and
+                      // w the farthest they are read at, metres
 };
 
 layout(set = 2, binding = 0) uniform mediump samplerCube cloud_map;
@@ -55,6 +59,28 @@ mediump float stars_at(vec3 d, float up, float pixel) {
     return seen * (0.45 + 1.2 * bright) * exp(-away * away * spread);
 }
 
+// Where to read the procedural clouds' cache towards `d`: where what is there now was when its band was last refreshed
+// (render/cloud_cache.h Ages; the clouds at the cache's height, moved by the frames since times the step, as the
+// temporal march reads its history), so a band refreshed a few frames ago shows them where they are now rather than
+// jumping on as it is refreshed.
+vec3 cloud_read(vec3 d) {
+    if (cloud_step.x == 0.0 && cloud_step.y == 0.0) return d;
+    // Its face and row (the cube's faces as cube_face has them: +x -x +y -y +z -z; rows from the top).
+    const vec3 a = abs(d);
+    int face;
+    float t;
+    if (a.x >= a.y && a.x >= a.z) face = d.x > 0.0 ? 0 : 1, t = -d.y / a.x;
+    else if (a.y >= a.z) face = d.y > 0.0 ? 2 : 3, t = d.y > 0.0 ? d.z / a.y : -d.z / a.y;
+    else face = d.z > 0.0 ? 4 : 5, t = -d.y / a.z;
+    const float row = clamp(floor((t + 1.0) * 0.5 * cloud_age.z), 0.0, cloud_age.z - 1.0);
+    const float band = float(face) * cloud_age.z + row;
+    const float ago = floor(mod(cloud_age.x - 1.0 - band + cloud_age.y, cloud_age.y) / 6.0);
+    // (the shell at the height over a round earth, as cloud_march.frag's to_shell)
+    const float r = 6371000.0, h = cloud_step.z, c = h * (2.0 * r + h), b = r * d.y;
+    const float s = min(c / (sqrt(b * b + c) + b), cloud_step.w);
+    return normalize(d * s + vec3(cloud_step.x, 0.0, cloud_step.y) * ago);
+}
+
 // `v` turned by `a` radians about the unit axis `k`.
 vec3 turned(vec3 v, vec3 k, float a) {
     return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a));
@@ -64,7 +90,7 @@ void main() {
     const vec3 d = normalize(v_dir);
     mediump vec4 over = vec4(0.0);
     if (clouds.x > 0.0) {
-        const mediump vec4 m = texture(cloud_map, d);
+        const mediump vec4 m = texture(cloud_map, clouds.y > 0.0 ? cloud_read(d) : d);
         over = clouds.y > 0.0 ? m : cloud_color(m.r, m.g, cloud_light, clouds.x); // (y: procedural, the texel as it is)
     }
     mediump vec3 c = sky_color(d, sun.xyz, horizon.rgb, overhead.rgb, sun_color.rgb, ambient.rgb, ambient.w, over);

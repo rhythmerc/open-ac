@@ -1929,7 +1929,11 @@ void Drive::update_cabin_glass(double seconds) {
         const auto local = [&](const sim::V3& v) {
             return gr::Vec3{float(sim::dot(body.column(0), v)), float(sim::dot(body.column(1), v)), float(sim::dot(body.column(2), v))};
         };
-        velocity = local(s.velocity), accel = local(a), down = local({0, -1, 0});
+        const float ease = std::exp(-float(seconds) / 0.5f); // (a moment's jolt throws none: as the windscreen's)
+        gr::Vec3 la = local(a);
+        if (const float g = gr::length(la); g > 30) la = la * (30 / g); // (a placing's jump: no fling)
+        cabin_accel_ = cabin_accel_ * ease + la * (1 - ease);
+        velocity = local(s.velocity), accel = cabin_accel_, down = local({0, -1, 0});
     }
     const render::GlassDrift drift = render::cabin_glass_drift(velocity, accel, down, i);
     const float keep = std::exp(-float(seconds) / 0.25f), wrap = W::kFlowSlots * w.slot;
@@ -1968,8 +1972,15 @@ void Drive::update_cabin_glass(double seconds) {
         if (!glass_sheltered_) g.clock += render::windscreen_drop_rate(i) * render::cabin_glass_rate(W::GlassKind(k), speed) * float(seconds);
         // Fewer and smaller on the side glass, fewer still as the air sweeps them off (the side glass sheltered from the
         // rain while moving: half as many from 35 m/s).
-        g.fill = k == W::Side ? 0.42f * (1 - 0.5f * smooth(8, 35, speed)) : 0.55f * (1 - 0.5f * smooth(15, 50, speed));
+        // (More in a downpour, not larger: render::downpour.)
+        const float pour = render::downpour(i);
+        g.fill = (k == W::Side ? 0.42f * (1 - 0.5f * smooth(8, 35, speed)) : 0.55f * (1 - 0.5f * smooth(15, 50, speed))) * (1 + 1.1f * pour);
+        g.fill = std::min(g.fill, 0.95f);
         g.size = (k == W::Side ? 0.8f : 1.0f) * (0.8f + 0.5f * std::clamp(i / 0.6f, 0.0f, 1.0f));
+        // Its film (render::glass_film): as on the windscreen, a little less on the roof's glass; it gathers in a few
+        // seconds and goes as the glass dries after the rain (half a minute).
+        const float film = render::glass_film(i, speed) * (k == W::Roof ? 0.7f : 1.0f);
+        w.film[1 + k] += (film - w.film[1 + k]) * (1 - std::exp(-float(seconds) / (film > w.film[1 + k] ? 3.0f : 30.0f)));
     }
     // The eyes in the car's frame, along it (the glass facing ahead and the rear glass told apart).
     w.eyes_z = eyes_.z;
@@ -2061,7 +2072,8 @@ void Drive::update_windscreen(double seconds) {
     const float speed = sim_ ? float(sim_->speed()) : 0.0f;
     const float wrap = render::Windscreen::kFlowSlots * w.slot;
     // The drops' drift: blown up the glass by the air at speed; across it as the air meets the car at an angle (its
-    // slide) and, past 0.1 g, as a turn's force throws them to its outside (0.5 m/s from 0.7 g: set by eye). In the car's frame, then on the glass.
+    // slide) and as a turn's force throws them to its outside (render::thrown_speed, the force eased over half a second).
+    // In the car's frame, then on the glass.
     float up = render::windscreen_flow(speed), across_car = 0;
     // Gravity runs the larger drops down the glass as it leans when the air is slow (as on the other glass: 2 cm/s
     // down vertical glass, gone by 15 m/s; a raked windscreen about half of it).
@@ -2071,8 +2083,10 @@ void Drive::update_windscreen(double seconds) {
         const sim::M3 body = s.rotation.matrix(); // (its columns the car's axes in the world)
         const sim::V3 x = body.column(0), a = (s.velocity - drift_velocity_was_) * (1.0 / seconds);
         drift_velocity_was_ = s.velocity;
-        const float slide = float(sim::dot(x, s.velocity)) / std::max(speed, 3.0f), push = -float(sim::dot(x, a));
-        across_car = -1.5f * up * slide + std::copysign(0.5f * std::clamp((std::fabs(push) - 1.0f) / 6.0f, 0.0f, 1.0f), push);
+        const float slide = float(sim::dot(x, s.velocity)) / std::max(speed, 3.0f);
+        const float ease = std::exp(-float(seconds) / 0.5f);
+        drift_push_ = drift_push_ * ease - std::clamp(float(sim::dot(x, a)), -30.0f, 30.0f) * (1 - ease); // (a placing's jump: no fling)
+        across_car = -1.5f * up * slide + std::copysign(render::thrown_speed(std::fabs(drift_push_)), drift_push_);
         const sim::V3 g{0, -1, 0};
         down = {float(sim::dot(body.column(0), g)), float(sim::dot(body.column(1), g)), float(sim::dot(body.column(2), g))};
     }
@@ -2107,8 +2121,13 @@ void Drive::update_windscreen(double seconds) {
     w.travel[1] = std::fmod(w.travel[1] + screen_cling_ * float(seconds) / w.slot, float(render::Windscreen::kFlowSlots));
     w.slipping[0] = smooth(0, 0.002f, screen_cling_); // (still: each in its own slot)
     // As many on the glass at speed as the air leaves: the running drops leave it past its top edge (GlassPast).
-    w.fill = 0.55f;
+    // In a downpour more, not larger (render::downpour), with a film of water between them that the wipers clear and
+    // that comes back over a drop's time (the shader by Windscreen::wiped); going as the glass dries after the rain.
+    const float pour = render::downpour(i);
+    w.fill = 0.55f + 0.4f * pour;
     w.size = 0.8f + 0.5f * std::clamp(i / 0.6f, 0.0f, 1.0f);
+    const float film = render::glass_film(i, speed);
+    w.film[0] += (film - w.film[0]) * (1 - std::exp(-float(seconds) / (film > w.film[0] ? 3.0f : 30.0f)));
     w.to_glass = glass_->from_car;
     w.lo[0] = glass_->lo[0], w.lo[1] = glass_->lo[1], w.hi[0] = glass_->hi[0], w.hi[1] = glass_->hi[1];
     w.on = look_.raining() && look_.windscreen && w.clock > 0;

@@ -493,6 +493,7 @@ private:
     bool glass_started_ = false;
     float drift_[2] = {0, 0};      // the drops' speed across and up the glass, m/s, smoothed
     sim::V3 drift_velocity_was_{}; // the car's velocity last frame (its turn's force on them)
+    float drift_push_ = 0;         // that force across the car, eased (m/s^2)
     render::Windscreen windscreen_;
     void fit_windscreen();
     void update_windscreen(double seconds);
@@ -503,6 +504,7 @@ private:
     bool glass_sheltered_ = false, cabin_started_ = false;
     float cabin_drift_[render::Windscreen::kKinds][2] = {}, cabin_cling_[render::Windscreen::kKinds] = {};
     sim::V3 cabin_velocity_was_{};
+    gt3r::render::Vec3 cabin_accel_{}; // the car's acceleration in its frame, eased
     void update_cabin_glass(double seconds);
     // The drops' past on each glass (0 the windscreen, 1 + each kind of the other glass; render::GlassPast): where each
     // layer's slots have gone in all and how long the glass has dried, so drops run off its edges and dry away once

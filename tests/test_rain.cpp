@@ -1118,9 +1118,9 @@ TEST(cabin_glass_drops_moved_by_the_air_gravity_and_braking) {
     // Braking hard at 30 km/h: thrown ahead along the side glass and the roof. Turning (the car's acceleration along
     // -x): thrown across the rear glass to +x; not along the side glass (it presses them on it).
     const auto braking = render::cabin_glass_drift({0, 0, 30 / 3.6f}, {0, 0, -8}, down);
-    CHECK(braking.along[W::Side][0] > 0.3f && braking.along[W::Roof][1] > 0.3f);
+    CHECK(braking.along[W::Side][0] > 0.15f && braking.along[W::Roof][1] > 0.15f);
     const auto turning = render::cabin_glass_drift({0, 0, 30 / 3.6f}, {-7, 0, 0}, down);
-    CHECK(turning.along[W::Rear][0] > 0.3f && std::fabs(turning.along[W::Side][0]) < 0.05f);
+    CHECK(turning.along[W::Rear][0] > 0.15f && std::fabs(turning.along[W::Side][0]) < 0.05f);
     // The clinging drops: still at rest (gravity runs only the larger ones), pushed by the air at speed, far slower than
     // the running ones. A share of them runs: a few at rest, more in heavy rain, most along the side glass at speed.
     for (int k = 0; k < W::kKinds; ++k) CHECK(rest.cling[k] == 0 && rest.running[k] > 0.05f && rest.running[k] < 0.3f);

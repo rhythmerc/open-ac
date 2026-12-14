@@ -388,6 +388,11 @@ void CloudCache::update(SDL_GPUCommandBuffer* cmd, const CloudSky& sky, const Li
         SDL_EndGPUCopyPass(copy);
     }
     if (all) drawn_ = true;
+    // (all drawn at once: each band as it is now)
+    ages_.next = float(next_band_), ages_.total = float(total), ages_.slices = float(slices), ages_.size = float(size_);
+    ages_.step_x = all ? 0.0f : float(at_x - at_x_), ages_.step_z = all ? 0.0f : float(at_z - at_z_);
+    ages_.height = u.temporal[2], ages_.farthest = u.layer[3];
+    at_x_ = at_x, at_z_ = at_z;
 }
 
 } // namespace openac::render
