@@ -131,9 +131,9 @@
 //                                                        their weather by hand: --cloud-cover <0..1>, --cloud-type <0 stratus
 //                                                        .. 1 cumulus>, --cloud-density <x>, --cloud-base <m>, --cloud-thickness
 //                                                        <m>, --cloud-wind <m/s>[,<degrees>]; --cloud-size <texels a face>
-//                                                        (256), --cloud-slices <n> (16), --cloud-temporal on|off (each refresh
+//                                                        (256), --cloud-slices <n> (32), --cloud-temporal on|off (each refresh
 //                                                        at its own place in a texel, the last ones moved with the clouds:
-//                                                        off), --cloud-shadows on|off; the rain their heaviest let fall:
+//                                                        on), --cloud-shadows on|off; the rain their heaviest let fall:
 //                                                        --cloud-rain <0..1> (0.5 heavy)
 //            [--rain on | off | <intensity>[,<wetness>,<water>]]  rain (docs/RAIN.md): the weather's, none, or this state now
 //                                                        (wetness 1 and water the intensity where not given; the clouds made

@@ -61,10 +61,10 @@ struct CloudSky {
     const CloudTextures* textures = nullptr;
     double drift_x = 0, drift_z = 0;
     int size = 256;   // the cache's face, texels
-    int slices = 16;  // a face drawn again in this many slices, one each frame (1: all of it every frame)
+    int slices = 32;  // a face drawn again in this many slices, one each frame (1: all of it every frame)
     // Each refresh marched at its own place within each texel and added to the last refreshes' result moved by how far
     // the clouds have gone against the eyes since (docs/CLOUDS.md "Temporal"); off: the texels' middles, blended in place.
-    bool temporal = false;
+    bool temporal = true;
     // The weather carried along by the wind for `seconds`.
     void step(double seconds);
     // Where the textures are read for a place at (x, z) in the world: each texture's corner, metres, wrapped into its

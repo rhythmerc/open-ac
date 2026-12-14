@@ -32,8 +32,8 @@ struct CloudOverrides {
 // its slices (render::CloudSky) and whether they are marched temporally, whether they shade the sun on the car (cheaply: one ray towards it a frame).
 struct CloudOptions {
     CloudOverrides weather;
-    int size = 256, slices = 16;
-    bool temporal = false; // render::CloudSky::temporal
+    int size = 256, slices = 32;
+    bool temporal = true; // render::CloudSky::temporal (on at 32 slices: 0.23 ms on the Quest at Magione, off at 16 0.46)
     bool shadows = true;
 };
 

@@ -8,7 +8,7 @@ moon) and sky. They are a **look replacement** (docs/LIGHTING.md): one switch, o
 | Switch | Flag | |
 | --- | --- | --- |
 | Clouds | `--clouds procedural \| game \| off` | Ours (Enhanced), the game's pictures (Vanilla), or none. The headset's debug panel: Look, "Clouds". |
-| Temporal | `--cloud-temporal on \| off` | Ours marched at a new place in each texel each refresh, mixed with the last refreshes' moved with the clouds ("Temporal"); off. |
+| Temporal | `--cloud-temporal on \| off` | Ours marched at a new place in each texel each refresh, mixed with the last refreshes' moved with the clouds ("Temporal"); on, at 32 slices. |
 
 Ideas from Guerrilla's talks on Horizon Zero Dawn's clouds (SIGGRAPH 2015 and 2017: a weather map of where cloud is,
 a height profile by kind, Perlin-Worley noise wearing it away) and Hillaire's on Frostbite's (SIGGRAPH 2016: light
@@ -55,7 +55,7 @@ which the sky reads once a pixel as it read the game's pictures (sky.frag; the r
 sky too, so they show them). The eyes' pixels pay nothing more.
 
 The cube is drawn again a slice at a time: each frame a band of rows on the faces, 1/16 of its texels (6 x 4096; the
-face straight down is left out after the first frame: 5 x 4096), so all of it every 16 frames (`--cloud-slices <n>`; `--cloud-size <texels>`). The first frame draws all of it, and so does
+face straight down is left out after the first frame: 5 x 4096), so all of it every 16 frames (`--cloud-slices <n>`, 32 by default under temporal: 1/32 a frame; `--cloud-size <texels>`). The first frame draws all of it, and so does
 a jump: the weather changed (but its wind), the light turned more than 2 degrees or changed by a fifth in a frame (the
 clock set), or the eyes moved a kilometre.
 
@@ -82,7 +82,7 @@ Day, sunset and night follow the weather's colours (`light::day_light`): the clo
 `cloud_light` from `cloud_light_dir` (the sun's light, display space, going as the sun sets; the moon's by night),
 and by the sky's colours, which go to the night's.
 
-## Temporal (`--cloud-temporal on|off`, off; `CloudSky::temporal`)
+## Temporal (`--cloud-temporal on|off`, on; `CloudSky::temporal`)
 
 The cache is already the clouds' history: a cube of the world's directions, shared by both eyes, so the head's turn
 and the eyes' own temporal antialiasing never move what it holds, there is nothing at a view's edge it has not seen,
@@ -149,7 +149,9 @@ rest the two passes' fixed cost. Each frame marches about 12,000 texels to the e
 out, the side faces' lower halves end at once): about 12 coarse steps of two reads (the map, the heaps) and 4 to 8
 in cloud of seven (the detail and two reads each for two steps towards the light), some 60 to 80 texture reads and
 1,500 operations a texel. On the Quest 3 (about an eighth to a tenth of the 3060 Ti's throughput), about 1 ms a frame
-at 16 slices: `--cloud-slices 32` halves it, `--cloud-size 192` takes 0.56 of it. To be measured in the headset.
+at 16 slices: `--cloud-slices 32` halves it, `--cloud-size 192` takes 0.56 of it. Measured in the headset (Magione,
+`--gpu-parts`' medians, eyes fixed at 1.0): 0.45 to 0.46 ms off at 16 slices, 0.42 temporal at 16, 0.22 to 0.23
+temporal at 32. **The default: temporal at 32 slices** (each band refreshed every 0.9 s at 36 frames a second).
 
 ## Not yet
 
@@ -158,5 +160,4 @@ at 16 slices: `--cloud-slices 32` halves it, `--cloud-size 192` takes 0.56 of it
 - Lightning, god rays; clouds lit by the city at night (an overcast night over a lit track glows from below); the sun's disc dimmed by the procedural clouds already,
   but the stars and moon still also by the weather's `COVER`.
 - Shadows per place (a shadow map of the layer over the track) instead of one ray from the car.
-- Temporal: measured on the Quest (on, and on with `--cloud-slices 32`, against off); then on by default with the
-  slices it can afford, and fewer steps a refresh (the mean over many refreshes smooths what fewer steps miss).
+- Temporal: fewer steps a refresh (the mean over many refreshes smooths what fewer steps miss).
