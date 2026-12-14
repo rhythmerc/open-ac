@@ -16,12 +16,13 @@ layout(set = 1, binding = 0) uniform SplashVertexUniforms {
     vec4 timing;       // z: a crown's life; w: a ripple's
     vec4 look;         // x: the share of splashes on firm ground that ripple; y: their size; z: their alpha; w: least angle
     vec4 color;        // rgb: their own light; w: lamps
+    vec4 crown;        // x, y: a near crown's height and width at its fullest, metres; z: the knee its light eases past; w: a ripple's alpha, times
     vec4 lamp_at[2];   // xyz: a lamp's place; w: its range
     vec4 lamp_dir[2];  // xyz: where it shines; w: the cosine of half its cone
     vec4 lamp_color[2];
     vec4 ground_at[3];   // a ring's ground grid: xy its corner (x, z); z: a cell's side, metres (0: none); w: cells a side
     vec4 ring_edges[3];  // a ring's fades (the larger distance across the ground): x..y in (x = y: none), z..w out
-    vec4 ring_look[3];   // x: its splashes' size, times the near ones'; y: a slot's period; z: 1 its splashes ripple
+    vec4 ring_look[3];   // x: its splashes' size, times the near ones'; y: a slot's period; z: 1 its splashes ripple; w: its crowns' alpha, times
     vec4 section_at[9];  // a rectangle's corner (x, z from the eyes) and its size
     vec4 section_of[9];  // x: its first slot; y: its slots; z: its ring
     // The lights on the ground (ShadowUniforms' alike): x their levels (0: none); y one over level 0's half side; zw the
@@ -178,6 +179,7 @@ void main() {
         // Too small to see as a ring at its distance (under about 3 pixels across): fainter, not finer.
         const float seen = half_side / (distance * look.w);
         alpha *= 0.45 * (1.0 - age) * (1.0 - age) * smoothstep(1.5, 4.0, seen);
+        alpha *= crown.w;
         v_at = quad;
         v_shape = vec4(1.0, radius / half_side, max(0.14, 1.5 / max(seen, 1e-3)), age);
     } else {
@@ -188,9 +190,9 @@ void main() {
         across = dot(across, across) < 1e-8 ? vec3(1.0, 0.0, 0.0) : normalize(across);
         const float rise = sin(3.14159265 * min(age * 1.2, 1.0));
         const float least = distance * look.w;
-        const float high = max(0.035 * size * rise, least), wide = max(0.03 * size * (0.6 + 0.8 * age), 2.0 * least);
+        const float high = max(crown.x * size * rise, least), wide = max(crown.y * size * (0.6 + 0.8 * age), 2.0 * least);
         world = p + vec3(0.0, 0.004, 0.0) + across * ((q.x - 0.5) * wide) + up * (q.y * high);
-        alpha *= (1.0 - age * age) * min(0.035 * size * rise / high, 1.0) * min(0.03 * size / wide * 2.0, 1.0);
+        alpha *= (1.0 - age * age) * min(crown.x * size * rise / high, 1.0) * min(crown.y * size / wide * 2.0, 1.0);
         v_at = vec2(q.x * 2.0 - 1.0, q.y);
         v_shape = vec4(0.0, 0.0, 0.0, age);
     }
@@ -208,10 +210,10 @@ void main() {
     if (!ripple) {
         // A crown is clear water: in a lamp it glints, it does not glow white. Its light eased off past a knee (a crown in
         // a beam brighter by less than the beam), and a ring's crowns, drawn larger to be seen far off, as much fainter
-        // as they are drawn larger (as much light in all as a near one's).
+        // as they are drawn larger (as much light in all as a near one's; ring_look's w).
         const float peak = max(light.r, max(light.g, light.b));
-        light *= 1.0 / (1.0 + peak / 2.5);
-        alpha /= max(ring_look[ring].x, 1.0);
+        light *= 1.0 / (1.0 + peak / crown.z);
+        alpha *= ring_look[ring].w;
     }
     gl_Position = view_proj[view] * vec4(world, 1.0);
     v_color = vec4(light, alpha);

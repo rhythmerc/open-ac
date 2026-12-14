@@ -90,6 +90,10 @@ public:
         bool rain_sound = true; // its sound (Drive::rain_sound)
         int wipers = 0;         // the wipers' mode (light::RainOptions::Wipers; Drive::wipers)
         bool wiper_sound = true; // their sound (Drive::wiper_sound)
+        // The splashes' look by hand, for tuning by eye (Drive::splash_tuning, splash_reach; kept by a restart, never saved).
+        render::SplashTuning splash;
+        float splash_reach = light::RainOptions{}.splash_reach;
+        bool splash_open = false; // (checks) its window opened
         int refresh_hz = 0;       // the display's refresh (0: fixed)
         std::vector<float> refresh_rates;
         float eye_scale = 1;      // each eye's picture, of the headset's recommended size: on Restart
@@ -151,6 +155,7 @@ private:
     void draw_wheel(float height, Live& live);
     void fit(const char* where, bool height = false); // after a window's content: what ran past it, into cut_off_
     void draw_vibration(int w, int h, Live::Vibration& v);
+    void draw_splash_tuning(int w, int h, Live& live);
     std::string name_of_car(const std::string& folder) const;
     std::string name_of_track(const std::string& folder, const std::string& layout) const;
     std::string name_of_weather(const std::string& name) const;
@@ -162,7 +167,7 @@ private:
     std::vector<Entry> cars_, skins_, tracks_, weathers_;
     std::string skins_of_; // the car skins_ lists
     bool scroll_to_ = true;  // bring the chosen rows into view at the next frame
-    bool vibration_open_ = false;
+    bool vibration_open_ = false, splash_open_ = false;
     int show_ = -1; // the page to open at the next draw (-1: as it is)
     std::vector<std::string> cut_off_, cut_logged_;
 };

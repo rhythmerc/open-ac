@@ -143,7 +143,8 @@
 //                                                        (falling streaks; --rain-lamps on|off: lit by the track's
 //                                                        lamps too), --splashes on|off
 //                                                        (drops landing: crowns, ripples on standing water; --splash-reach
-//                                                        <m>: how far out, 9 to 36, 36), --spray on|off
+//                                                        <m>: how far out, 9 to 36, 36; --splash-tuning name=number,...:
+//                                                        their look by hand, docs/RAIN.md "Splashes"), --spray on|off
 //                                                        (the haze behind the cars ahead), --windscreen on|off (drops on
 //                                                        the car's windscreen), --side-glass on|off (and on its side,
 //                                                        rear and quarter windows), --wipers auto|off|slow|fast, --wet-grip
@@ -717,6 +718,12 @@ int main(int argc, char** argv) {
         else if (a == "--spray" && i + 1 < argc) scene.look.spray = std::string(argv[++i]) == "on";
         else if (a == "--wet-grip" && i + 1 < argc) scene.rain.grip = std::string(argv[++i]) == "on";
         else if (a == "--splash-reach" && i + 1 < argc) scene.rain.splash_reach = float(std::atof(argv[++i]));
+        else if (a == "--splash-tuning" && i + 1 < argc) {
+            if (!openac::render::read_splash_tuning(argv[++i], scene.rain.splash)) {
+                std::fprintf(stderr, "--splash-tuning: name=number,... (%s)\n", openac::render::splash_tuning_text({}).c_str());
+                return 2;
+            }
+        }
         else if (a == "--rain-lamps" && i + 1 < argc) scene.rain.lamp_light = std::string(argv[++i]) == "on";
         else if (a == "--rain-sound" && i + 1 < argc) scene.rain.sound = std::string(argv[++i]) == "on";
         else if (a == "--rain-sound-spatial" && i + 1 < argc) scene.rain.sound_spatial = std::string(argv[++i]) == "on";

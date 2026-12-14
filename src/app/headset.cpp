@@ -680,6 +680,7 @@ struct DriveScene : HeadsetScene {
         live.rain_sound = drive->rain_sound();
         live.wipers = int(drive->wipers());
         live.wiper_sound = drive->wiper_sound();
+        live.splash = drive->splash_tuning(), live.splash_reach = drive->splash_reach();
         live.look = drive->look(), live.has_csp_config = drive->has_csp_config(), live.lights_per_tile = chosen.lights_per_tile, live.lights_low = chosen.lights_low;
         live.ground_lights = chosen.ground_lights, live.ground_show = chosen.ground_show;
         live.lights_fine = chosen.lights_low_fine[1] > 1 || chosen.lights_low_fine[0] > 1;
@@ -718,6 +719,9 @@ struct DriveScene : HeadsetScene {
         if (live.rain_sound != drive->rain_sound()) drive->set_rain_sound(live.rain_sound), current.rain.sound = live.rain_sound;
         if (const auto w = light::RainOptions::Wipers(live.wipers); w != drive->wipers()) drive->set_wipers(w), current.rain.wipers = w;
         if (live.wiper_sound != drive->wiper_sound()) drive->set_wiper_sound(live.wiper_sound), current.rain.wiper_sound = live.wiper_sound;
+        // (Kept by a restart, never saved: args_file writes neither.)
+        if (live.splash != drive->splash_tuning()) drive->set_splash_tuning(live.splash), current.rain.splash = live.splash;
+        if (live.splash_reach != drive->splash_reach()) drive->set_splash_reach(live.splash_reach), current.rain.splash_reach = live.splash_reach;
         if (live.rain_force != rain_force) // (not kept with the drive's options: a check's, for now)
             drive->force_rain(live.rain_force < 0 ? std::nullopt : light::rain_named(std::to_string(live.rain_force).c_str()));
         chosen.hud = live.hud, chosen.debug_hud = live.numbers, chosen.mirrors = live.mirrors, chosen.eye_scale = live.eye_scale;

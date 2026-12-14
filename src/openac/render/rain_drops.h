@@ -11,6 +11,9 @@
 
 #include "render/math3d.h"
 
+#include <string>
+#include <string_view>
+
 namespace openac::render {
 
 namespace gr = gt3r::render;
@@ -27,6 +30,7 @@ struct SplashLayout {
     static constexpr float kNear = 9, kFade = 0.7f, kFarthest = kNear * 4;
     struct Ring {
         float inner = 0, outer = 0; // its edges, metres (inner 0: the near square)
+        float fade_in = 0, fade_out = 0; // where it starts fading in (towards `inner`) and out (towards `outer`), metres
         float scale = 1;            // its splashes' size, times the near ones'
         float period = 0.6f;        // a slot's, seconds
         float rate = 0;             // its splashes a square metre a second
@@ -41,6 +45,28 @@ struct SplashLayout {
     Ring ring[kRings];
     Section section[kSections];
 };
+
+// The splashes' look set by hand (the headset's debug panel; docs/RAIN.md "Splashes"), for tuning by eye: the defaults
+// are the splashes as drawn without it.
+struct SplashTuning {
+    float beam = 1;              // the player's headlamps' light on them, times
+    float beam_range = 1;        // the headlamps' reach for them, times (their light falls as (1 - distance / reach)^2)
+    float crown_alpha = 1, ripple_alpha = 1; // the crowns' and the ripples' alpha, times
+    float ground_light = 1;      // the share of the track's lamps' light on the ground (the lights on the ground's maps) they take
+    float haze_light = 1;        // the share of the haze's colour (their own light) they take
+    float knee = 2.5f;           // a crown's light eased off past this: times 1 / (1 + its brightest channel / knee)
+    float ring_size[SplashLayout::kRings - 1] = {2, 4}; // the rings' splashes' size, times the near ones'
+    float ring_fainter = 1;      // a ring's crowns' alpha over its size to this power (1: as much light in all as a near one's)
+    float fade = SplashLayout::kFade;     // a ring fades in over (fade x its inner edge .. its inner edge), the one within out
+    float outer_fade = SplashLayout::kFade; // the last fades out over (outer_fade x the reach .. the reach)
+    float crown_height = 0.035f, crown_width = 0.03f; // a near crown's at its fullest, metres (before its spread)
+    bool operator==(const SplashTuning&) const = default;
+};
+// As text, --splash-tuning's: "beam=1,beamrange=1,crowns=1,ripples=1,lamps=1,sky=1,knee=2.5,ring2=2,ring3=4,fainter=1,fade=0.7,outer=0.7,
+// height=0.035,width=0.03". And read from it, into `t` (the names not given as they were): false at a name or number
+// it does not know.
+std::string splash_tuning_text(const SplashTuning& t);
+bool read_splash_tuning(std::string_view text, SplashTuning& t);
 
 struct RainDrops {
     int count = 0;                 // drops drawn (0: none)
@@ -84,6 +110,7 @@ struct RainDrops {
     float ripples = 0;             // 0..1
     float splash_size = 1;         // their size, by the drops' (larger in heavier rain)
     float splash_alpha = 0.9f;
+    SplashTuning splash_tuning;    // (set by hand: the headset's debug panel)
     static constexpr int kGround = 16, kGrounds = SplashLayout::kRings;
     float ground_x[kGrounds] = {}, ground_z[kGrounds] = {}, ground_cell[kGrounds] = {};
     float ground[kGrounds][kGround * kGround][4] = {};
@@ -101,8 +128,10 @@ int rain_splash_count(float intensity, float speed);
 // The splashes' rings for rain of `intensity` about eyes going at `speed` m/s, out to `reach` metres (kNear to
 // kFarthest; kNear: the near square alone): the near square's slots each once `near_period` (rain_splash_count of
 // them), the rings' each once `far_period` (a crown's life or a little more: they hold no ripples), each ring's rate
-// fewer the faster as the near square's but by its distance (the far ground ahead stays in view for longer).
-SplashLayout splash_layout(float intensity, float speed, float reach, float near_period = 0.6f, float far_period = 0.15f);
+// fewer the faster as the near square's but by its distance (the far ground ahead stays in view for longer). `tuning`:
+// the rings' sizes and fades (SplashTuning::ring_size, fade, outer_fade).
+SplashLayout splash_layout(float intensity, float speed, float reach, const SplashTuning& tuning = {}, float near_period = 0.6f,
+                           float far_period = 0.15f);
 // How much a ring's splashes show at `r` metres from the eyes (the larger of the two across the ground): 1 within it,
 // eased in and out over its fades (splash.vert's); a ring's weight and the one's within it sum to 1.
 float splash_ring_weight(const SplashLayout::Ring& ring, float r);

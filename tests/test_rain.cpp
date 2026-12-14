@@ -383,6 +383,26 @@ TEST(splash_rings) {
     CHECK(render::splash_layout(0.6f, 0, 100).total == l.total && render::splash_layout(0.6f, 0, 3).total == alone.total);
 }
 
+// The splashes' tuning by hand (the headset's debug panel, --splash-tuning): the defaults lay them out as without it,
+// its text read back as it was, a ring's size and the fades taken into the layout.
+TEST(splash_tuning) {
+    using L = render::SplashLayout;
+    const L plain = render::splash_layout(0.6f, 0, 36);
+    CHECK(plain.ring[0].fade_out == L::kFade * 9 && plain.ring[1].fade_in == L::kFade * 9 && plain.ring[2].fade_out == L::kFade * 36);
+    render::SplashTuning t;
+    CHECK(render::read_splash_tuning(render::splash_tuning_text(t), t) && t == render::SplashTuning{});
+    CHECK(render::read_splash_tuning("crowns=0.5,ring3=6,outer=0.9,sky=0.25,beam=0.6", t));
+    CHECK(t.beam == 0.6f && t.beam_range == 1 && t.crown_alpha == 0.5f && t.ring_size[1] == 6 && t.outer_fade == 0.9f && t.haze_light == 0.25f && t.knee == 2.5f);
+    render::SplashTuning back;
+    CHECK(render::read_splash_tuning(render::splash_tuning_text(t), back) && back == t);
+    CHECK(!render::read_splash_tuning("crowns=", back) && !render::read_splash_tuning("glow=1", back) &&
+          !render::read_splash_tuning("crowns", back) && back == t);
+    const L tuned = render::splash_layout(0.6f, 0, 36, t);
+    CHECK(tuned.ring[2].scale == 6 && tuned.ring[1].scale == 2 && near(tuned.ring[2].fade_out, 0.9f * 36, 1e-4));
+    CHECK(tuned.total == plain.total && tuned.ring[2].rate == plain.ring[2].rate);
+    CHECK(render::splash_ring_weight(tuned.ring[2], 30) == 1 && render::splash_ring_weight(plain.ring[2], 30) < 1);
+}
+
 TEST(wet_grip) {
     using sim::TyreKind;
     CHECK(sim::tyre_kind("Slick Medium") == TyreKind::Slick && sim::tyre_kind("Semislicks") == TyreKind::Semislick);

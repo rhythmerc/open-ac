@@ -153,7 +153,7 @@ struct RainFragmentUniforms {
 // shaders/splash.vert's (std140); its ground grids in a storage buffer (RainDrops::ground, std430).
 struct SplashVertexUniforms {
     float view_proj[2][16];
-    float head[4], motion[4], timing[4], look[4], color[4];
+    float head[4], motion[4], timing[4], look[4], color[4], crown[4];
     float lamp_at[2][4], lamp_dir[2][4], lamp_color[2][4];
     float ground_at[SplashLayout::kRings][4], ring_edges[SplashLayout::kRings][4], ring_look[SplashLayout::kRings][4];
     float section_at[SplashLayout::kSections][4], section_of[SplashLayout::kSections][4];
@@ -1065,19 +1065,23 @@ void ForwardRenderer::draw_splashes(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass
     put(u.motion, r->viewer, float(l.sections));
     u.timing[2] = r->crown_life, u.timing[3] = r->ripple_life;
     u.look[0] = r->ripples, u.look[1] = r->splash_size, u.look[2] = r->splash_alpha, u.look[3] = r->least_angle;
+    const SplashTuning& t = r->splash_tuning;
     const int lamps = std::clamp(r->lamp_count, 0, RainDrops::kLamps);
-    put(u.color, r->color, float(lamps));
+    put(u.color, r->color * t.haze_light, float(lamps));
+    u.crown[0] = t.crown_height, u.crown[1] = t.crown_width, u.crown[2] = t.knee, u.crown[3] = t.ripple_alpha;
     for (int i = 0; i < lamps; ++i) {
         const RainDrops::Lamp& lamp = r->lamps[i];
-        put(u.lamp_at[i], lamp.position, lamp.range);
+        put(u.lamp_at[i], lamp.position, lamp.range * t.beam_range);
         put(u.lamp_dir[i], lamp.direction, lamp.cos_half);
-        put(u.lamp_color[i], lamp.color, 0);
+        put(u.lamp_color[i], lamp.color * t.beam, 0);
     }
     for (int k = 0; k < l.rings; ++k) {
         const SplashLayout::Ring& ring = l.ring[k];
         const float g[4] = {r->ground_x[k], r->ground_z[k], r->ground_cell[k], float(RainDrops::kGround)};
-        const float e[4] = {SplashLayout::kFade * ring.inner, ring.inner, SplashLayout::kFade * ring.outer, ring.outer};
-        const float o[4] = {ring.scale, ring.period, ring.ripples ? 1.0f : 0.0f, 0};
+        const float e[4] = {ring.fade_in, ring.inner, ring.fade_out, ring.outer};
+        // Its crowns' alpha: drawn larger to be seen far off, as much fainter (by default) as they are drawn larger.
+        const float crowns = t.crown_alpha / std::pow(std::max(ring.scale, 1.0f), t.ring_fainter);
+        const float o[4] = {ring.scale, ring.period, ring.ripples ? 1.0f : 0.0f, crowns};
         std::copy(g, g + 4, u.ground_at[k]), std::copy(e, e + 4, u.ring_edges[k]), std::copy(o, o + 4, u.ring_look[k]);
     }
     for (int k = 0; k < l.sections; ++k) {
@@ -1085,7 +1089,7 @@ void ForwardRenderer::draw_splashes(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass
         const float a[4] = {q.x0, q.z0, q.x1 - q.x0, q.z1 - q.z0}, n[4] = {float(q.first), float(q.count), float(q.ring), 0};
         std::copy(a, a + 4, u.section_at[k]), std::copy(n, n + 4, u.section_of[k]);
     }
-    const SDL_GPUTextureSamplerBinding ground = ground_light_uniforms(views, r->lamp_light ? kSplashGroundLight : 0.0f, u.ground);
+    const SDL_GPUTextureSamplerBinding ground = ground_light_uniforms(views, r->lamp_light ? kSplashGroundLight * t.ground_light : 0.0f, u.ground);
     const RainFragmentUniforms f{{output_power(light, Eyes), mark_moving_ ? 1.0f : 0.0f, 0, 0}};
     SDL_BindGPUGraphicsPipeline(pass, splash_);
     SDL_BindGPUVertexSamplers(pass, 0, &ground, 1);

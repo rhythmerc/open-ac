@@ -1582,7 +1582,8 @@ void Drive::update_rain(double seconds) {
     // Where they land: as many as it rains out to the reach, fewer the faster the eyes go (the near ones most); on firm
     // ground near the eyes, as many ripples as there is standing water (all but a tenth of them from a water of 0.6 up;
     // ours), larger in heavier rain.
-    d.splash = look_.raining() && look_.splashes ? render::splash_layout(rain_.intensity, gr::length(d.viewer), rain_options_.splash_reach)
+    d.splash_tuning = rain_options_.splash;
+    d.splash = look_.raining() && look_.splashes ? render::splash_layout(rain_.intensity, gr::length(d.viewer), rain_options_.splash_reach, d.splash_tuning)
                                             : render::SplashLayout{};
     splash_clock_ = std::fmod(splash_clock_ + seconds, double(d.splash.ring[0].period) * 4096);
     d.lamp_light = rain_options_.lamp_light;

@@ -230,6 +230,11 @@ public:
     void set_wiper_sound(bool on) { rain_options_.wiper_sound = on; }
     light::RainOptions::Wipers wipers() const { return rain_options_.wipers; }
     void set_wipers(light::RainOptions::Wipers w) { rain_options_.wipers = w; }
+    // The splashes (render::SplashTuning; render::splash_layout's reach, metres), set by hand from the next frame.
+    const render::SplashTuning& splash_tuning() const { return rain_options_.splash; }
+    void set_splash_tuning(const render::SplashTuning& t) { rain_options_.splash = t; }
+    float splash_reach() const { return rain_options_.splash_reach; }
+    void set_splash_reach(float metres) { rain_options_.splash_reach = metres; }
     bool has_car() const { return car_ != nullptr; }
     sim::CarSim* physics() { return sim_.get(); }
     const sim::CarSim* physics() const { return sim_.get(); }

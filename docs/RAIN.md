@@ -31,7 +31,7 @@ the picture is AC's (`tools/baseline.py check`); under Enhanced they are on.
 | Ripples | `--ripples on \| off` | With puddles: the rain landing on the road past the splashes about the eyes, its rings in the water's mirror (by day the sky's, by night the lamps' streaks) and its splashes catching the lamps' light. Off in both presets for now (its cost). The panel: "Ripples", beside "Rain". |
 | Falling rain | `--rain-drops on \| off` | Streaks about the eyes. The panel: "Drops". `--rain-lamps on \| off` (on): they and the splashes lit by the track's lamps too, to compare. |
 | Spray | `--spray on \| off` | The haze the cars ahead throw up off a wet road. The panel: "Spray". |
-| Splashes | `--splashes on \| off` | The rain landing about the eyes: crowns on the ground, ripples on standing water. The panel: "Splashes". `--splash-reach <m>` (9 to 36, 36): how far out, to compare (9: the near square alone). |
+| Splashes | `--splashes on \| off` | The rain landing about the eyes: crowns on the ground, ripples on standing water. The panel: "Splashes". `--splash-reach <m>` (9 to 36, 36): how far out, to compare (9: the near square alone). `--splash-tuning name=number,...`: their look by hand (below, "Splashes"). |
 | Windscreen | `--windscreen on \| off` | Drops on the player's car's windscreen, blown up it at speed, cleared by its wipers. The panel: "Windscreen". |
 | Side glass | `--side-glass on \| off` | With the windscreen's: drops on the car's other glass seen from the seat (side, rear and quarter windows): the small ones clinging, the larger running down it (or dragged back along it at speed), some sticking and slipping. The panel: "Side glass". |
 | Wipers | `--wipers auto \| off \| slow \| fast` | The player's car's wipers: as hard as it rains (auto, the default), or held. The panel: "Wipers". Not a look's switch: they run in the rain under either preset. |
@@ -447,6 +447,18 @@ vertex buffer, added light, the moving items' alpha mark, both eyes in one draw)
 
 A slot first tests whether it could be in the view with the ground anywhere within 6 m of 1.5 m below the eyes, before
 it reads the ground; then again on its cell's plane.
+
+*Tuning by hand* (`render::SplashTuning`): the headset's debug panel, Light, the "Splash tuning" button on the Rain
+heading's line, opens a window of sliders setting their look from the next frame, for tuning by eye; a restart keeps it,
+nothing saves it. Its sliders, as made in brackets. In the headlamps: Beam light (the player's headlamps' light on them,
+times, 1), Beam range (the headlamps' reach for them, times, 1: their light falls as (1 - distance / reach)^2), Knee
+(2.5). Opacity and size: Crowns and Ripples (their opacity, times, 1, 1), Crown height and width (0.035, 0.03 m). Far
+off: Ring 2 size and Ring 3 size (2, 4), Far fainter (a ring's crowns' opacity over their size to this power, 1), Reach
+(36 m), Ring fade (each ring fading in from this share of its inner edge, 0.7), Outer fade (the last fading out from this
+share of the reach, 0.7). Away from the headlamps: Lamp light (the share of the lights on the ground's they take, 1; the
+drops take 0.7), Sky light (the share of the haze's colour, 1). Reset returns them; Log prints them as arguments
+(`splash tuning: --splash-tuning beam=1,beamrange=1,crowns=1,ripples=1,lamps=1,sky=1,knee=2.5,ring2=2,ring3=4,fainter=1,fade=0.7,outer=0.7,height=0.035,width=0.03 --splash-reach 36`),
+which a drive takes too.
 
 Cost: on the Quest, the near square alone measured at most 0.05 ms on the eyes (19.43 / 19.42 ms with them against
 19.42 / 19.37 without, a 10-car grid at night in rain). With the rings (8,600 instances against 6,000 at 0.6, the rings'

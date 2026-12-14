@@ -58,6 +58,8 @@ struct RainOptions {
     bool wiper_sound = true; // the player's car's wipers' (sound/wiper_sound.h)
     float splash_reach = 36; // how far out the drops land, metres (render::splash_layout: 9 the near square alone)
     bool lamp_light = true;  // the falling drops and the splashes lit by the track's lamps (render::RainDrops::lamp_light)
+    // The splashes' look set by hand (--splash-tuning, the headset's debug panel), for tuning by eye; never saved.
+    render::SplashTuning splash;
     // The player's car's wipers (docs/RAIN.md "The windscreen"): as hard as it rains (Auto: off when dry, a wipe every
     // 5 s in a drizzle, Slow from light rain, Fast in heavy rain), or held at a speed.
     enum class Wipers { Auto, Off, Slow, Fast };

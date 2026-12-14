@@ -196,6 +196,7 @@ HeadsetMenu::Live HeadsetMenu::everything_shown() {
     l.wheel_degrees = 900, l.car_wheel_degrees = 540;
     l.refresh_hz = 90, l.refresh_rates = {72, 80, 90, 120};
     l.eye_scale = 1.5f, l.eye_scale_now = 1.5f, l.eye_width = 3168, l.eye_height = 3264, l.render_scale = 0.67f;
+    l.splash_open = true;
     return l;
 }
 
@@ -470,6 +471,10 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     // Rain (docs/RAIN.md): its switches are the look's, as the rest of the light's.
     ImGui::Spacing();
     ImGui::TextDisabled("Rain");
+    // The splashes' look by hand, in its own window (draw_splash_tuning), from the heading's line.
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Splash tuning")) splash_open_ = !splash_open_;
+    ImGui::SetItemTooltip("Sliders for the splashes' look (in the headlamps, their opacity, the far rings), for tuning by eye: not saved");
     ImGui::BeginDisabled(live.look.clouds != light::Look::Clouds::Procedural);
     ImGui::Checkbox("Rain", &live.look.rain);
     ImGui::EndDisabled();
@@ -779,6 +784,8 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
         for (const std::string& c : cut_off_) std::printf("debug panel: cut off: %s\n", c.c_str());
     }
     if (vibration_open_) draw_vibration(w, h, live.vibration);
+    if (live.splash_open) splash_open_ = true;
+    if (splash_open_) draw_splash_tuning(w, h, live);
     ImGui::Render();
     ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer_);
     if (action == Action::Back) scroll_to_ = true;
@@ -851,6 +858,57 @@ void HeadsetMenu::draw_vibration(int w, int h, Live::Vibration& v) {
                         double(p.max_hz), double(p.ideal_ms), double(p.first_ms));
     }
     if (v.taken < 0.999f) ImGui::TextDisabled("The runtime took %.0f%% of the samples given", double(v.taken) * 100);
+    ImGui::End();
+}
+
+// The splashes' look by hand, for tuning by eye (render::SplashTuning; docs/RAIN.md "Splashes"): each slider from the next
+// frame; not saved.
+void HeadsetMenu::draw_splash_tuning(int w, int h, Live& live) {
+    ImGui::SetNextWindowPos(ImVec2(float(w) * 0.98f, float(h) * 0.5f), ImGuiCond_Appearing, ImVec2(1.0f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(float(w) * 0.36f, 0), ImGuiCond_Appearing);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, float(h) * 0.92f));
+    if (!ImGui::Begin("Splash tuning", &splash_open_, ImGuiWindowFlags_NoCollapse)) {
+        ImGui::End();
+        return;
+    }
+    render::SplashTuning& t = live.splash;
+    const auto slider = [&](const char* label, const char* id, float* v, float lo, float hi, const char* format, const char* tip) {
+        labeled(label, [&] { ImGui::SliderFloat(id, v, lo, hi, format, ImGuiSliderFlags_AlwaysClamp); });
+        ImGui::SetItemTooltip("%s", tip);
+    };
+    ImGui::TextDisabled("In the headlamps");
+    slider("Beam light", "##splashbeam", &t.beam, 0, 1.5f, "%.2f", "Your headlamps' light on the splashes, times (1 as made)");
+    slider("Beam range", "##splashbeamrange", &t.beam_range, 0.25f, 2, "%.2fx",
+           "The headlamps' reach for the splashes, times: their light falls as (1 - distance / reach) squared (1 as made)");
+    slider("Knee", "##splashknee", &t.knee, 0.25f, 5, "%.2f",
+           "A crown's light eased off past this: times 1 / (1 + its brightest channel / knee). Lower: dimmer in bright light (2.5 as made)");
+    ImGui::TextDisabled("Opacity and size");
+    slider("Crowns", "##crownalpha", &t.crown_alpha, 0, 2, "%.2f", "The crowns' opacity, times (1 as made)");
+    slider("Ripples", "##ripplealpha", &t.ripple_alpha, 0, 2, "%.2f", "The ripples' opacity, times (1 as made)");
+    slider("Crown height", "##crownhigh", &t.crown_height, 0.01f, 0.1f, "%.3f m", "A near crown's height at its fullest, before its spread (0.035 as made)");
+    slider("Crown width", "##crownwide", &t.crown_width, 0.01f, 0.1f, "%.3f m", "A near crown's width, before its spread (0.03 as made)");
+    ImGui::TextDisabled("Far off");
+    slider("Ring 2 size", "##ring2size", &t.ring_size[0], 1, 4, "%.2fx", "The splashes 9 to 18 m out, times the near ones' size (2 as made)");
+    slider("Ring 3 size", "##ring3size", &t.ring_size[1], 1, 8, "%.2fx", "The splashes 18 to 36 m out, times the near ones' size (4 as made)");
+    slider("Far fainter", "##ringfainter", &t.ring_fainter, 0, 2, "%.2f",
+           "A ring's crowns' opacity over their size to this power: 1 as much light in all as a near one's (as made), 0 as opaque, 2 fainter still");
+    slider("Reach", "##splashreach", &live.splash_reach, 9, 36, "%.0f m", "How far out the drops land (36 as made; 9: the near square alone)");
+    slider("Ring fade", "##ringfade", &t.fade, 0.3f, 0.95f, "%.2f", "Each ring fades in from this share of its inner edge, the one within out (0.7 as made)");
+    slider("Outer fade", "##outerfade", &t.outer_fade, 0.3f, 0.95f, "%.2f", "The last ring fades out from this share of the reach (0.7 as made)");
+    ImGui::TextDisabled("Away from the headlamps");
+    slider("Lamp light", "##splashlamps", &t.ground_light, 0, 1.5f, "%.2f",
+           "The share of the track's lamps' light on the ground they take (1 as made; the falling drops take 0.7)");
+    slider("Sky light", "##splashsky", &t.haze_light, 0, 1.5f, "%.2f", "The share of the haze's colour they take: their light away from lamps (1 as made)");
+    if (ImGui::Button("Reset")) t = {}, live.splash_reach = light::RainOptions{}.splash_reach;
+    ImGui::SetItemTooltip("Back to the splashes as made");
+    ImGui::SameLine();
+    if (ImGui::Button("Log"))
+        std::printf("splash tuning: --splash-tuning %s --splash-reach %g\n", render::splash_tuning_text(t).c_str(), double(live.splash_reach));
+    ImGui::SetItemTooltip("The values above into open-ac.log, as arguments (\"splash tuning: --splash-tuning ...\")");
+    // (Kept by a restart: the drive menu's next drive takes them.)
+    chosen_.rain.splash = current_.rain.splash = live.splash;
+    chosen_.rain.splash_reach = current_.rain.splash_reach = live.splash_reach;
+    fit("Splash tuning");
     ImGui::End();
 }
 
