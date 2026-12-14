@@ -42,7 +42,8 @@ struct Look {
     static Look enhanced() {
         Look l;
         l.linear = true, l.csp_configs = true, l.headlamps = Headlamps::On, l.clouds = Clouds::Procedural;
-        l.rain = l.wet = l.puddles = l.ripples = l.rain_drops = l.spray = l.splashes = l.windscreen = l.side_glass = true;
+        l.rain = l.wet = l.puddles = l.rain_drops = l.spray = l.splashes = l.windscreen = l.side_glass = true;
+        // (Not `ripples`: 0.9 ms of the eyes' pass on the Quest, wet road in rain; on by hand until it is cheaper.)
         l.steady_reflections = true;
         return l;
     }

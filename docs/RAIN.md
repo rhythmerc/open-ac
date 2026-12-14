@@ -28,7 +28,7 @@ the picture is AC's (`tools/baseline.py check`); under Enhanced they are on.
 | Rain | `--rain on \| off \| <intensity>[,<wetness>,<water>]` | The weather's rain, none, or this state now (debug: wetness 1 and water the intensity where not given). The headset's debug panel: Light, "Rain" and "Force". |
 | Wet surfaces | `--wet on \| off` | The track darker and glossier as it gets wet, the road mirroring what is around. The panel: "Wet". |
 | Puddles | `--puddles on \| off` | With wet surfaces: water standing where it collects on the road (its dips, its low edges, against kerbs), a level mirror; where it drains, damp. The panel: "Puddles", beside "Headlamps". |
-| Ripples | `--ripples on \| off` | With puddles: the rain landing on the road past the splashes about the eyes, its rings in the water's mirror (by day the sky's, by night the lamps' streaks) and its splashes catching the lamps' light. The panel: "Ripples", beside "Rain". |
+| Ripples | `--ripples on \| off` | With puddles: the rain landing on the road past the splashes about the eyes, its rings in the water's mirror (by day the sky's, by night the lamps' streaks) and its splashes catching the lamps' light. Off in both presets for now (its cost). The panel: "Ripples", beside "Rain". |
 | Falling rain | `--rain-drops on \| off` | Streaks about the eyes. The panel: "Drops". |
 | Spray | `--spray on \| off` | The haze the cars ahead throw up off a wet road. The panel: "Spray". |
 | Splashes | `--splashes on \| off` | The rain landing about the eyes: crowns on the ground, ripples on standing water. The panel: "Splashes". |
@@ -283,7 +283,7 @@ water. The map does not see roads off its square (past 128 m the road is wet ali
 
 The splashes (below) draw the rain landing within about 9 m of the eyes as sprites: crowns, and rings on standing
 water. Past them, without this, a puddle in a downpour was still glass, and at night a puddle in the player's own
-headlamps showed nothing but a dark patch. With `--ripples` (on under Enhanced, with the puddles) the eyes' shader
+headlamps showed nothing but a dark patch. With `--ripples` (with the puddles; off under Enhanced too, on by hand: 0.9 ms of the eyes' pass on the Quest, wet road in rain, the other materials' shaders unchanged) the eyes' shader
 draws the rain landing on a wet road's pixels instead, from 7 m out (faded in over 3 m, so the two overlap little).
 
 **What the player's own beam does on wet road and water (facts used)**

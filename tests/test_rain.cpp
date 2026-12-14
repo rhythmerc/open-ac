@@ -118,7 +118,7 @@ TEST(rain_light) {
 TEST(rain_switches) {
     const light::Look v = light::Look::vanilla(), e = light::Look::enhanced();
     CHECK(!v.rain && !v.wet && !v.puddles && !v.ripples && !v.rain_drops && !v.spray);
-    CHECK(e.rain && e.wet && e.puddles && e.ripples && e.rain_drops && e.spray);
+    CHECK(e.rain && e.wet && e.puddles && !e.ripples && e.rain_drops && e.spray); // (ripples on by hand: their cost)
     // It rains only from the procedural clouds (the Enhanced weather), not the game's.
     CHECK(e.raining() && !v.raining());
     light::Look game_clouds = e;
