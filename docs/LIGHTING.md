@@ -87,6 +87,35 @@ flags. In the headset, the debug panel's Light tab has the preset and each switc
 | Falling rain | `--rain-drops on \| off` | Streaks about the eyes (docs/RAIN.md). |
 | Spray | `--spray on \| off` | The haze the cars ahead throw up off a wet road (docs/RAIN.md). |
 
+## The Enhanced weather (`src/openac/light/made_weather.h`)
+
+The launcher's Weather is **Vanilla** (one of the game's weathers by name, under its cloud pictures: `--weather-look
+vanilla`, the look's Clouds at Game) or **Enhanced** (the default: `--weather-look enhanced`, the look's Clouds at
+Procedural). The headset's debug panel's Weather is the same switch. Enhanced is made from three settings, with no
+weather of the game's under it:
+
+- **Clouds** (`--cloud-cover <0..1>`): how much of the sky is cloud. The sky's, the sun's and the ambient light's
+  colours are a blend of the game's clear weather and its overcast one, the install's `3_clear` and `7_heavy_clouds`
+  read where the player has them (never kept in the repository): each colour as the light it gives (rgb / 255 x
+  strength x `HDR_OFF_MULT`), its strength, `HDR_OFF_MULT` and `ANGLE_GAMMA` in between by the same share, so what reads
+  the strengths (the night's clearness) finds them in between. The share follows the game's own weathers: none up to a
+  cover of 0.35 (`4_mid_clear`'s heaps under `3_clear`'s colours), all of it from 0.9 (`6_mid_clouds`: no sun), evenly
+  between. The procedural clouds take the cover as `light::cloud_weather` has the game's weathers at theirs: heaps to
+  0.35, flatter to 0.77, a sheet from 0.9, lower and twice as dense at 1; their drift `7_heavy_clouds`' (10 m/s).
+- **Fog** (`--fog-km <km>`, 12 to 0.5): how far one sees. The game's fog model at that visibility: `DISTANCE` the
+  visibility in metres, `BLEND` from the game's weathers by its logarithm (12 km 0.6, 8 km 0.75, 2.7 km 0.85, 0.9 km
+  and closer 1), so the sky whitens by min(1, 900 / `DISTANCE`) as theirs does (docs/formats/assetto_corsa.md
+  "Weather"). Its colour the blend's, going to a grey of its brightest channel from 8 km to 2.7 km (the game's foggy
+  weathers' fog is white). Without it, the blend's own fog (8 km under a clear sky, 12 under an overcast one).
+  `--fog-km` sets a weather by name's fog too.
+- **Rain** (`--rain <intensity>`, 0 to 0.7): it rains from the start (docs/RAIN.md "The state"), and while it rains
+  the sky is overcast (`light::cover_with_rain`: the colours and the clouds at a cover of 1, the rain falling only
+  from a sky 0.9 covered and more); its haze adds to the fog, the thicker winning. 0: none.
+
+The launcher's time of day and its clock's pace go with it as `--time` and `--time-speed`. `args.txt` keeps
+`--weather-look`, `--cloud-cover`, `--fog-km` and `--time-speed` (`app::with_drive`); the headset's drive menu's
+weather list picks a weather by name instead.
+
 ## CSP configs (`src/openac/light/csp_track.h`)
 
 Content-driven: a track with `extension/ext_config.ini` (docs/formats/csp.md). Its config is read with the track

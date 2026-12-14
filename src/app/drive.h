@@ -22,6 +22,7 @@
 #include "openac/light/clouds.h"
 #include "openac/light/csp_track.h"
 #include "openac/light/look.h"
+#include "openac/light/made_weather.h"
 #include "openac/light/rain.h"
 #include "openac/render/forward.h"
 #include "openac/render/windscreen.h"
@@ -86,6 +87,11 @@ struct DriveOptions {
     float follow = 0;
     // The weather's light and sky (the game's content/weather/<name>); none found: a plain sky.
     std::string weather = "3_clear";
+    // The Enhanced weather (light/made_weather.h): made at its cover from the install's clear and overcast weathers
+    // (3_clear, 7_heavy_clouds) instead of the one named in `weather`; none: the named one.
+    std::optional<light::MadeWeather> made;
+    // The fog at this visibility, km, over the weather's own (light::set_fog); none: the weather's.
+    std::optional<float> fog_km;
     float hours = 10;      // the time of day, hours since midnight (light::day_light)
     float time_speed = 0;  // the clock's pace: the day's seconds a second (0: it stands still)
     light::Look look = light::Look::enhanced(); // the enhancements over AC's picture (light::Look; Enhanced by default)

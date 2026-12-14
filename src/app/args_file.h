@@ -3,6 +3,12 @@
 // (/sdcard/Android/data/org.openac.app/files). The launcher, the pause screen and the debug panel leave the next drive and
 // the headset's settings there; tools/quest.sh run writes the whole of it.
 
+#include "openac/light/clouds.h"
+#include "openac/light/look.h"
+#include "openac/light/made_weather.h"
+#include "openac/light/rain.h"
+
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -16,12 +22,18 @@ struct HeadsetOptions;
 std::vector<std::string> read_lines(const std::string& path);
 std::string args_file(); // args.txt's path
 
-// `lines` with the drive's arguments (track, layout, car, skin, weather, time, lighting, and with `place` where the car
-// starts) those of `d` instead of any there.
+// `lines` with the drive's arguments (track, layout, car, skin, the weather, the time and the clock's pace, lighting,
+// and with `place` where the car starts) those of `d` instead of any there.
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place);
-// The look's lines among `lines` (--preset, then each switch's own; the rain's) read into `d`, as the command line reads
-// them; those not there left as they are.
+// The look's lines among `lines` (--preset, then each switch's own; the rain's; the weather's: --weather-look,
+// --cloud-cover, --fog-km; the clock's pace) read into `d`, as the command line reads them; those not there left as
+// they are.
 void read_look(const std::vector<std::string>& lines, DriveOptions& d);
+// The weather's look as --weather-look gives it, over `look` and whatever order the arguments came in: Enhanced, the
+// weather made (`made`) at --cloud-cover (`clouds`' coverage; overcast while a forced rain falls, and the procedural
+// clouds' cover so too) under the procedural clouds; Vanilla, the weather by name under the game's cloud pictures.
+void use_weather_look(light::WeatherLook w, light::Look& look, light::CloudOptions& clouds, const light::RainOptions& rain,
+                      std::optional<light::MadeWeather>& made);
 // And with the headset's settings those of `h`.
 std::vector<std::string> with_headset(const std::vector<std::string>& lines, const HeadsetOptions& h);
 

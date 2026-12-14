@@ -41,6 +41,12 @@ render::Lighting day_light(const ac::Weather& weather, const ac::SunPath& path, 
 
 // The sun's height at `hours`, degrees.
 float sun_elevation(const ac::SunPath& path, float hours);
+// When the sun rises and sets on `path` (hours, the elevation crossing 0; on the game's paths about 7:18 and 18:42
+// whatever their pitch and heading).
+struct Daylight {
+    float rise = 0, set = 24;
+};
+Daylight daylight(const ac::SunPath& path = {});
 // The share of night at a sun height (degrees): 0 with the sun up, 1 from `full_night` below.
 float night_share(float elevation, float full_night = 12);
 

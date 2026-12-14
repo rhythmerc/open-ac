@@ -46,6 +46,21 @@ float sun_elevation(const ac::SunPath& path, float hours) {
     return std::asin(std::clamp(path.at(sun_angle_at(hours))[1], -1.0f, 1.0f)) / kDeg;
 }
 
+Daylight daylight(const ac::SunPath& path) {
+    // The first hour each way from noon (13:00, AC's) where the sun is down, found to a few seconds.
+    const auto edge = [&](float step) {
+        float up = 13, down = 13;
+        while (std::fabs(down - 13) < 12 && sun_elevation(path, down) >= 0) down += step;
+        if (sun_elevation(path, down) >= 0) return step > 0 ? 24.0f + 13 : 13.0f - 13; // (never down)
+        for (int i = 0; i < 24; ++i) {
+            const float mid = (up + down) / 2;
+            (sun_elevation(path, mid) >= 0 ? up : down) = mid;
+        }
+        return up;
+    };
+    return {day_hours(edge(-0.25f)), std::min(edge(0.25f), 24.0f)};
+}
+
 float night_share(float elevation, float full_night) { return elevation >= 0 ? 0.0f : smooth(-elevation / std::max(full_night, 1.0f)); }
 
 render::Lighting day_light(const ac::Weather& weather, const ac::SunPath& path, float hours, const NightLook& night) {

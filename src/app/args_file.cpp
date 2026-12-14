@@ -64,7 +64,7 @@ OtherCar opponent_of(const std::string& arg) {
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
     Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps",
                     "--clouds", "--rain", "--wet", "--puddles", "--ripples", "--rain-drops", "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--wet-grip", "--rain-sound", "--rain-sound-spatial", "--wipers", "--wiper-sound",
-                    "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density"};
+                    "--weather-look", "--cloud-cover", "--fog-km", "--time-speed", "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density"};
     const Lines flags = {"--free-roam"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
     Lines out = without(lines, valued, flags);
@@ -103,6 +103,20 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
         std::snprintf(rain, sizeof rain, "%g,%g,%g", double(d.rain.forced->intensity), double(d.rain.forced->wetness), double(d.rain.forced->water));
         add("--rain", rain);
     }
+    // The weather: made (after the look and the rain: it sets the look's clouds, and a forced rain covers the sky), or
+    // by name under the game's cloud pictures; the fog over it.
+    const auto number = [](float v) {
+        char text[32];
+        std::snprintf(text, sizeof text, "%g", double(v));
+        return std::string(text);
+    };
+    if (d.made && d.look.clouds == light::Look::Clouds::Procedural) add("--weather-look", "enhanced"), add("--cloud-cover", number(d.made->cover));
+    else {
+        if (d.look.clouds == light::Look::Clouds::Game) add("--weather-look", "vanilla");
+        if (d.clouds.weather.coverage) add("--cloud-cover", number(*d.clouds.weather.coverage));
+    }
+    if (d.fog_km) add("--fog-km", number(*d.fog_km));
+    if (d.time_speed > 0) add("--time-speed", number(d.time_speed));
     if (!d.rain.grip) add("--wet-grip", "off");
     if (!d.rain.sound) add("--rain-sound", "off");
     if (!d.rain.sound_spatial) add("--rain-sound-spatial", "off");
@@ -156,6 +170,22 @@ void read_look(const std::vector<std::string>& lines, DriveOptions& d) {
     if (const std::string c = value_of("--rain-sound"); !c.empty()) d.rain.sound = c == "on";
     if (const std::string c = value_of("--rain-sound-spatial"); !c.empty()) d.rain.sound_spatial = c == "on";
     if (const std::string c = value_of("--wiper-sound"); !c.empty()) d.rain.wiper_sound = c == "on";
+    if (const std::string c = value_of("--cloud-cover"); !c.empty()) d.clouds.weather.coverage = float(std::atof(c.c_str()));
+    if (const std::string c = value_of("--fog-km"); !c.empty()) d.fog_km = float(std::atof(c.c_str()));
+    if (const std::string c = value_of("--time-speed"); !c.empty()) d.time_speed = std::max(float(std::atof(c.c_str())), 0.0f);
+    if (const auto w = light::weather_look_named(value_of("--weather-look"))) use_weather_look(*w, d.look, d.clouds, d.rain, d.made);
+}
+
+void use_weather_look(light::WeatherLook w, light::Look& look, light::CloudOptions& clouds, const light::RainOptions& rain,
+                      std::optional<light::MadeWeather>& made) {
+    if (w == light::WeatherLook::Vanilla) {
+        look.clouds = light::Look::Clouds::Game, made.reset();
+        return;
+    }
+    look.clouds = light::Look::Clouds::Procedural;
+    const float cover = light::cover_with_rain(clouds.weather.coverage.value_or(light::MadeWeather{}.cover), rain.forced ? rain.forced->intensity : 0.0f);
+    made = light::MadeWeather{cover};
+    clouds.weather.coverage = cover;
 }
 
 std::vector<std::string> with_headset(const std::vector<std::string>& lines, const HeadsetOptions& h) {

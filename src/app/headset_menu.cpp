@@ -256,7 +256,8 @@ void HeadsetMenu::draw_drive(float height) {
     ImGui::TextDisabled("Weather");
     const float below = ImGui::GetTextLineHeightWithSpacing() + row; // the time
     list("weathers", weathers_, ImGui::GetContentRegionAvail().y - below - slack,
-         [&](const Entry& e) { return e.folder == chosen_.weather; }, [&](const Entry& e) { chosen_.weather = e.folder; });
+         [&](const Entry& e) { return !chosen_.made && e.folder == chosen_.weather; },
+         [&](const Entry& e) { chosen_.weather = e.folder, chosen_.made.reset(), chosen_.fog_km.reset(); }); // (a weather by name: not the made one)
     ImGui::TextDisabled("Time of day");
     int t = quarter_hours(chosen_.hours);
     char label[32];
@@ -749,7 +750,7 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
 
         ImGui::Separator();
         const bool changed = chosen_.car != current_.car || chosen_.skin != current_.skin || chosen_.track != current_.track ||
-                             chosen_.layout != current_.layout || chosen_.weather != current_.weather ||
+                             chosen_.layout != current_.layout || chosen_.weather != current_.weather || chosen_.made != current_.made ||
                              chosen_.hours != current_.hours ||
                              std::fabs(live.eye_scale - live.eye_scale_now) > 1e-3f;
         const ImVec2 button(220, ImGui::GetFrameHeight() * 1.6f);

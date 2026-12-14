@@ -1409,17 +1409,37 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     d->look_ = opt.look;
     d->time_speed_ = std::max(double(opt.time_speed), 0.0);
     if (layout) d->sun_path_ = ac::track_sun_path(*layout);
-    if (!opt.weather.empty() && !opt.track.empty()) {
+    std::string weather_name = opt.weather;
+    if (!opt.track.empty() && (opt.made || !opt.weather.empty())) {
         const std::string content = game_folder(opt.game, opt.track) + "/content";
-        const std::string folder = content + "/weather/" + opt.weather;
-        if (const auto w = ac::read_weather(folder)) {
-            d->weather_ = *w;
-            d->cloud_sky_.weather = light::cloud_weather(*w);
-            if (w->clouds.number > 0 && w->clouds.cover > 0)
-                d->clouds_ = load_clouds(*w, content + "/texture/clouds",
-                                         opt.cloud_seed ? opt.cloud_seed : unsigned(SDL_GetTicksNS() ^ (SDL_GetTicksNS() >> 32)) | 1u);
-        } else {
-            std::printf("no weather %s: a plain sky\n", folder.c_str());
+        // The Enhanced weather: made at its cover from the install's clear and overcast weathers (light/made_weather.h).
+        if (opt.made) {
+            const auto clear = ac::read_weather(content + "/weather/3_clear"), overcast = ac::read_weather(content + "/weather/7_heavy_clouds");
+            if (clear && overcast) {
+                d->weather_ = light::made_weather(*clear, *overcast, opt.made->cover);
+                d->cloud_sky_.weather = light::made_clouds(opt.made->cover, overcast->clouds.speed * 2500);
+                char name[64];
+                std::snprintf(name, sizeof name, "made at a cover of %.2f", double(opt.made->cover));
+                weather_name = name;
+            } else {
+                std::printf("no 3_clear and 7_heavy_clouds in %s/weather to make the weather from: the one named\n", content.c_str());
+            }
+        }
+        if (!d->weather_ && !opt.weather.empty()) {
+            const std::string folder = content + "/weather/" + opt.weather;
+            if (const auto w = ac::read_weather(folder)) {
+                d->weather_ = *w;
+                d->cloud_sky_.weather = light::cloud_weather(*w);
+                if (w->clouds.number > 0 && w->clouds.cover > 0)
+                    d->clouds_ = load_clouds(*w, content + "/texture/clouds",
+                                             opt.cloud_seed ? opt.cloud_seed : unsigned(SDL_GetTicksNS() ^ (SDL_GetTicksNS() >> 32)) | 1u);
+            } else {
+                std::printf("no weather %s: a plain sky\n", folder.c_str());
+            }
+        }
+        if (d->weather_ && opt.fog_km) {
+            light::set_fog(*d->weather_, *opt.fog_km);
+            std::printf("fog: %.1f km to see through (BLEND %.2f, DISTANCE %.0f)\n", double(*opt.fog_km), double(d->weather_->fog_blend), double(d->weather_->fog_distance));
         }
     }
     d->cloud_options_ = opt.clouds;
@@ -1436,7 +1456,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     d->cloud_sky_.size = opt.clouds.size, d->cloud_sky_.slices = opt.clouds.slices;
     d->set_hours(opt.hours);
     if (d->weather_)
-        std::printf("weather %s at %d:%02d, the sun %.0f degrees up, %zu clouds\n", opt.weather.c_str(), int(d->hours_),
+        std::printf("weather %s at %d:%02d, the sun %.0f degrees up, %zu clouds\n", weather_name.c_str(), int(d->hours_),
                     int(std::fmod(d->hours_, 1.0) * 60), double(light::sun_elevation(d->sun_path_, float(d->hours_))), d->clouds_.quads.size());
     return d;
 }

@@ -113,6 +113,11 @@
 //                                                        (in a headset too; there --no-debug-hud leaves out the debug
 //                                                        numbers, apart from it)
 //            [--weather 3_clear]                         the light and sky of content/weather/<name>
+//            [--weather-look vanilla | enhanced]         the weather by name with the game's cloud pictures, or made
+//                                                        (docs/LIGHTING.md "The Enhanced weather"): its colours blended
+//                                                        from 3_clear's and 7_heavy_clouds' by --cloud-cover, under the
+//                                                        procedural clouds (overcast while --rain <intensity> falls)
+//            [--fog-km <km>]                             the fog at this visibility (12 to 0.5), over the weather's
 //            [--time 10:00 | --sun-angle -48]            the time of day (0:00 to 23:59), or race.ini's SUN_ANGLE
 //            [--time-speed 60]                           the clock's pace, the day's seconds a second (0: still); keys [ and ]
 //                                                        move the time half an hour, \ steps the pace
@@ -605,6 +610,7 @@ int main(int argc, char** argv) {
     std::string check_cars = "all";
     openac::app::HeadsetOptions headset;
     openac::app::SceneOptions scene;
+    std::optional<openac::light::WeatherLook> weather_look; // --weather-look, used once every argument is read
     auto vec3 = [](const char* s) {
         std::array<float, 3> v{};
         std::sscanf(s, "%f,%f,%f", &v[0], &v[1], &v[2]);
@@ -646,6 +652,10 @@ int main(int argc, char** argv) {
         else if (a == "--skin" && i + 1 < argc) scene.skin = argv[++i];
         else if (a == "--game" && i + 1 < argc) scene.game = argv[++i];
         else if (a == "--weather" && i + 1 < argc) scene.weather = argv[++i];
+        else if (a == "--weather-look" && i + 1 < argc) {
+            if (const auto w = openac::light::weather_look_named(argv[++i])) weather_look = *w;
+            else std::fprintf(stderr, "--weather-look %s: vanilla or enhanced\n", argv[i]);
+        } else if (a == "--fog-km" && i + 1 < argc) scene.fog_km = float(std::atof(argv[++i]));
         else if (a == "--time" && i + 1 < argc) {
             int hh = 0, mm = 0;
             std::sscanf(argv[++i], "%d:%d", &hh, &mm);
@@ -918,6 +928,7 @@ int main(int argc, char** argv) {
             a != "--headset" && a != "--steam-state")
             launcher.drive.insert(launcher.drive.end(), argv + first, argv + i + 1);
     }
+    if (weather_look) openac::app::use_weather_look(*weather_look, scene.look, scene.clouds, scene.rain, scene.made);
     if (traffic_checks) {
         traffic_check.track = scene.track, traffic_check.layout = scene.layout;
         return openac::app::traffic_check(traffic_check);
@@ -961,7 +972,7 @@ int main(int argc, char** argv) {
         if (!scene.car.empty() || !path.empty()) scene.car = scene.car.empty() ? path : scene.car;
         openac::app::DriveOptions d;
         d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.cell_levels = scene.cell_levels, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
-        d.weather = scene.weather, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look;
+        d.weather = scene.weather, d.made = scene.made, d.fog_km = scene.fog_km, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look;
         d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.rain = scene.rain, d.game = scene.game;
         d.traffic = scene.traffic, d.free_roam = scene.free_roam;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;

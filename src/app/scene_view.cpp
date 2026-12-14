@@ -188,7 +188,7 @@ int run_scene(const SceneOptions& options) {
     DriveOptions dopt;
     dopt.track = opt.track, dopt.layout = opt.layout, dopt.pack = opt.pack, dopt.stream = opt.stream, dopt.cell_levels = opt.cell_levels, dopt.models = opt.models, dopt.car = opt.car, dopt.skin = opt.skin, dopt.place = opt.place, dopt.glide = opt.glide;
     dopt.follow = opt.follow, dopt.game = opt.game;
-    dopt.weather = opt.weather;
+    dopt.weather = opt.weather, dopt.made = opt.made, dopt.fog_km = opt.fog_km;
     dopt.hours = opt.hours, dopt.time_speed = opt.time_speed;
     dopt.cloud_seed = opt.cloud_seed, dopt.clouds = opt.clouds, dopt.rain = opt.rain;
     dopt.look = opt.look;

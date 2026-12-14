@@ -10,6 +10,7 @@
 #include "openac/launcher/settings.h"
 #include "openac/light/clouds.h"
 #include "openac/light/look.h"
+#include "openac/light/made_weather.h"
 #include "openac/light/rain.h"
 
 #include <array>
@@ -43,6 +44,8 @@ struct SceneOptions {
     float glide = 0; // DriveOptions::glide
     float follow = 0; // DriveOptions::follow
     std::string weather = "3_clear"; // DriveOptions::weather
+    std::optional<openac::light::MadeWeather> made; // DriveOptions::made
+    std::optional<float> fog_km;     // DriveOptions::fog_km
     float hours = 10;                // DriveOptions::hours
     float time_speed = 0;            // DriveOptions::time_speed
     openac::light::Look look = openac::light::Look::enhanced(); // DriveOptions::look
