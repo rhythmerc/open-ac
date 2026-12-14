@@ -85,26 +85,38 @@ without the shadows' code (fewer registers) is not built yet.
 ### Wet surfaces (`src/openac/render/wet.h`)
 
 Each track mesh's material numbers changed on the CPU as it draws (`ForwardRenderer::draw_mesh`), by the wetness and
-water in `Lighting` and the mesh's kind (`MeshSurface::wet`); the eyes' shader is unchanged, the road's mirror its
-existing reflection (the reflection map, else the sky's colours). Cars are left as they are: their cabins are not told
+water in `Lighting` and the mesh's kind (`MeshSurface::wet`). The road's mirror is the existing reflection (the
+reflection map, else the sky's colours), its share for the water given apart (FragmentUniforms `water`) and the larger
+of the two seen. Cars are left as they are: their cabins are not told
 apart from their bodies, and a wet dashboard would be wrong.
 
-- **Its kind**, from its material and names (`wet_kind_named`): ksGrass and ksTree, or a name with grass, sand, gravel,
-  dirt, terrain, soil, mud, bush, tree, leaf or hedge: **rough ground**; AC's tarmac shader (`ksMultilayer_fresnel_nm`),
-  or a name with road, asphalt, tarmac, kerb, curb or pit lane: **road**; else **plain**. On a track loaded whole, a
-  plain mesh most of whose vertices lie on the physical ground is a road where that ground is the track's (its
-  surfaces valid, or the pit lane) and the mesh faces mostly up, else rough ground.
+- **Its kind**, first from the physical ground under it (`wet_kind_on_ground`), where there is one: up to 24 of the
+  mesh's triangles, each tried at its middle. Where most (60%) lie on a surface but a wall (within 15 cm), the mesh is
+  a **road** if most of those surfaces are paved and most of its triangles face up, else **rough ground**. A surface
+  is paved (`paved`) when its FRICTION is 0.85 or more and its DAMPING 0.02 at most. That takes in asphalt, concrete,
+  kerbs, paint and paved run-off, whether IS_VALID_TRACK or not. It leaves out grass (0.6), gravel (0.75 to 0.8, or
+  damped) and sand (damped). What is drawn is often not named for what it is: Highlands' asphalt is a material named
+  `Road` on meshes named `Terrain_LOW_5_SUB1` and the like, and its paved strips `pave` and `concrete`. A mesh off
+  the ground keeps its names' kind, except that one called a road that does not face up (a road sign) is plain. This
+  runs on a track loaded whole or from its pack (against all of its physical meshes) and on each streamed cell of the
+  finest level (against the cell's own). Elsewhere (a streamed cell's coarser levels) the names alone decide.
+- **From its names** (`wet_kind_named`): ksGrass and ksTree are **rough ground**. Then the material's name before the
+  mesh's: a name with grass, sand, gravel, dirt, terrain, soil, mud, bush, tree, leaf or hedge is **rough ground**,
+  and one with road, asphalt, tarmac, kerb, curb or pit lane is a **road**. AC's tarmac shader
+  (`ksMultilayer_fresnel_nm`) is a road unless a name says rough. Anything else is **plain**.
 - **Road**: darker by 35% as it soaks (CSP's default for most materials) and 15% more under standing water; its
   specular exponent up to 60 as the film covers its grain, and 120 more on standing water (the reflection's blur
   follows the exponent); its specular to 0.4 (AC's tarmac: its glare to 0.5 instead); a mirror of water's fresnel
-  (0.02 square on, to the power 5) at most 0.25 wet through plus 0.35 times the standing water, 0.6 at most, not
-  weighed by its picture's alpha. A material's own reflection, where larger, is kept.
+  (0.02 square on, to the power 5) at most 0.25 wet through plus 0.35 times the standing water, 0.6 at most. The water
+  is a film over the material, so its mirror is weighed by neither the picture's alpha nor a `txMaps` picture's blue
+  (Highlands' asphalt and paving: about 0.43 and 0.26 on average). The material's own reflection, where larger, is
+  kept. Likewise its specular (the sun's and the lights') weighs at least 0.4 wet through, however little a `txMaps`
+  red or a detail's alpha leaves of it (AC's tarmac: its glare as above).
 - **Rough ground**: darker by half (between CSP's 35% and its 70% for soaking materials), no shine.
 - **Plain** (walls, buildings, signs): darker by 35%, its exponent up to twice.
 
 Not done yet: CSP configs' `[RAIN_FX]` lists (soaking, smooth and puddle materials), the puddles and dry line of a
-water map (B below), a road with a `txMaps` picture (its blue weighs the reflection, so it mirrors as little wet as dry),
-rain drops on the cars and the windscreen.
+water map (B below), rain drops on the cars and the windscreen.
 
 ### Falling rain (`src/openac/render/rain_drops.h`, `shaders/rain.vert`)
 

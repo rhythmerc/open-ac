@@ -103,6 +103,7 @@ struct FragmentUniforms {
     float glare[4];
     float emissive[4];
     float lights[4]; // the lights' grid (render/lights.h): its corner's x and z, a tile's side, tiles a side (0: none)
+    float water[4];  // a wet road's water (render/wet.h WetMaterial): its mirror's share at most, its specular's least weight
 };
 
 // shaders/rain.vert's and rain.frag's (std140: vec4s and mat4s).
@@ -2157,6 +2158,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
             fu.fresnel[0] = wm.fresnel_c, fu.fresnel[1] = wm.fresnel_exp, fu.fresnel[2] = wm.fresnel_max;
             fu.fresnel[3] = blend || !wm.fresnel_alpha ? 0.0f : 1.0f;
         }
+        if (!cube) fu.water[0] = wm.water, fu.water[1] = wm.water_specular * light.highlight;
         fu.emissive[0] = !emissive ? 0.0f : own->emissive_red ? 2.0f : 1.0f;
         fu.emissive[1] = own && own->emissive_plain ? 1.0f : 0.0f;
         fu.emissive[3] = q.item->moves || q.item->travels ? 1.0f : 0.0f; // (off the ground: the lights on it not looked up)

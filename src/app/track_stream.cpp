@@ -2,6 +2,7 @@
 
 #include "openac/formats/ac/kn5_model.h"
 #include "openac/formats/ac/picture.h"
+#include "openac/render/wet.h"
 #include "openac/stream/picture_blocks.h"
 
 #include "base/texel_hash.h"
@@ -140,8 +141,14 @@ void TrackStream::work() {
                     const stream::Placed* placed = nullptr;
                     for (const stream::Placed& m : models_)
                         if (m.source == pack_->cells()[job.cell].source) placed = &m;
-                    g->add_model(cm.model, placed ? placed->offset : sim::V3{}, notes, &cm.meshes);
+                    const sim::V3 offset = placed ? placed->offset : sim::V3{};
+                    g->add_model(cm.model, offset, notes, &cm.meshes);
                     g->build();
+                    // What rain does to each mesh from the cell's own ground under it (render/wet.h).
+                    const float at[3] = {float(offset.x), float(offset.y), float(offset.z)};
+                    for (size_t i = 0; i < c->model.meshes.size() && i < c->surfaces.size(); ++i)
+                        if (render::MeshSurface& s = c->surfaces[i]; !s.grass && !c->model.meshes[i].primitives.empty())
+                            s.wet = render::wet_kind_on_ground(c->model.meshes[i], at, *g, s.wet);
                     c->collision = std::move(g);
                 }
                 d.cell = std::move(c);

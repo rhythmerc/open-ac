@@ -122,6 +122,47 @@ TEST(rain_switches) {
     CHECK(render::Lighting{}.rain == nullptr && render::Lighting{}.wetness == 0);
 }
 
+TEST(wet_surfaces_by_the_ground_under_them) {
+    using W = render::MeshSurface::Wet;
+    sim::Surface pave{"PAVE", 0.95f}, grass{"GRASS", 0.6f}, sand{"SAND", 0.8f, 0.1f}, runoff{"OUT", 0.96f, 0.012f}, wall{"WALL"};
+    pave.valid_track = runoff.valid_track = false; // (paved whether inside the track's limits or not)
+    wall.wall = true;
+    CHECK(render::paved(pave) && render::paved(runoff) && render::paved({"KERB", 0.92f}));
+    CHECK(!render::paved(grass) && !render::paved(sand) && !render::paved({"GRAVEL", 0.8f}) && !render::paved(wall));
+    // A 10 m square of terrain lying on the ground in 2 triangles a 1 m cell, facing up (or standing, along x and y).
+    auto square = [](float y, bool standing) {
+        gt3r::scene::Mesh m;
+        for (int i = 0; i <= 10; ++i)
+            for (int j = 0; j <= 10; ++j) {
+                gt3r::scene::Vertex v;
+                v.pos[0] = float(i), v.pos[1] = standing ? y + float(j) : y, v.pos[2] = standing ? 0 : float(j);
+                v.normal[standing ? 2 : 1] = 1;
+                m.vertices.push_back(v);
+            }
+        for (gt3r::u32 i = 0; i < 10; ++i)
+            for (gt3r::u32 j = 0; j < 10; ++j) {
+                const gt3r::u32 a = i * 11 + j, b = a + 11;
+                for (gt3r::u32 k : {a, b, a + 1, a + 1, b, b + 1}) m.indices.push_back(k);
+            }
+        m.primitives.push_back({0, gt3r::u32(m.indices.size())});
+        return m;
+    };
+    const float at[3] = {100, 5, -40};
+    const gt3r::scene::Mesh lying = square(0.05f, false), sign = square(2, true), raised = square(3, false);
+    const sim::FlatGround road_under(5, pave), grass_under(5, grass), sand_under(5, sand);
+    // Its names said rough ground (the mesh named for the terrain it was cut from): paved under it, a road.
+    CHECK(render::wet_kind_on_ground(lying, at, road_under, W::Rough) == W::Road);
+    CHECK(render::wet_kind_on_ground(lying, at, road_under, W::Plain) == W::Road);
+    // On grass and sand, rough ground whatever its names.
+    CHECK(render::wet_kind_on_ground(lying, at, grass_under, W::Road) == W::Rough);
+    CHECK(render::wet_kind_on_ground(lying, at, sand_under, W::Plain) == W::Rough);
+    // Off the ground: a sign named for the road is no road; a level mesh up in the air keeps what its names say.
+    CHECK(render::wet_kind_on_ground(sign, at, road_under, W::Road) == W::Plain);
+    CHECK(render::wet_kind_on_ground(sign, at, road_under, W::Plain) == W::Plain);
+    CHECK(render::wet_kind_on_ground(raised, at, road_under, W::Road) == W::Road);
+    CHECK(render::wet_kind_on_ground(raised, at, grass_under, W::Rough) == W::Rough);
+}
+
 TEST(wet_surfaces) {
     using W = render::MeshSurface::Wet;
     CHECK(render::wet_kind_named("ksMultilayer_fresnel_nm", "asph", "1ROAD") == W::Road);
@@ -131,35 +172,41 @@ TEST(wet_surfaces) {
     CHECK(render::wet_kind_named("ksMultilayer_fresnel_nm", "grass_mix", "x") == W::Rough);
     CHECK(render::wet_kind_named("ksPerPixel", "Sand", "x") == W::Rough);
     CHECK(render::wet_kind_named("ksPerPixel", "concrete_wall", "BARRIER") == W::Plain);
+    // The material's name before the mesh's: a road cut into pieces of terrain is a road.
+    CHECK(render::wet_kind_named("ksPerPixelMultiMap_NMDetail", "Road", "Terrain_LOW_5_SUB1") == W::Road);
+    CHECK(render::wet_kind_named("ksPerPixelMultiMap", "pave", "Terrain_LOW_2_SUB2") == W::Rough);
     // Dry: as it was.
     render::WetMaterial dry;
     dry.ambient = 0.4f, dry.diffuse = 0.6f, dry.specular = 0.2f, dry.exponent = 20;
     render::WetMaterial m = dry;
     render::wet_material(m, W::Road, 0, 0);
-    CHECK(m.ambient == dry.ambient && m.diffuse == dry.diffuse && m.specular == dry.specular && m.exponent == dry.exponent && m.fresnel_max == 0);
-    // A wet road: darker by 35%, glossier, mirroring (more on standing water), not weighed by its picture's alpha.
+    CHECK(m.ambient == dry.ambient && m.diffuse == dry.diffuse && m.specular == dry.specular && m.exponent == dry.exponent && m.fresnel_max == 0 &&
+          m.water == 0 && m.water_specular == 0);
+    // A wet road: darker by 35%, glossier, the water mirroring over it (more on standing water); its own reflection
+    // as it was.
     render::wet_material(m, W::Road, 1, 0);
     CHECK(std::fabs(m.diffuse - 0.6f * 0.65f) < 1e-5f && m.exponent >= 60 && m.specular > dry.specular);
-    CHECK(m.fresnel_max > 0.2f && m.fresnel_c == 0.02f && !m.fresnel_alpha);
+    CHECK(m.water > 0.2f && m.fresnel_max == 0 && m.water_specular == 0.4f);
     render::WetMaterial puddled = dry;
     render::wet_material(puddled, W::Road, 1, 1);
-    CHECK(puddled.fresnel_max > m.fresnel_max && puddled.fresnel_max <= 0.6f && puddled.exponent > m.exponent && puddled.diffuse < m.diffuse);
+    CHECK(puddled.water > m.water && puddled.water <= 0.6f && puddled.exponent > m.exponent && puddled.diffuse < m.diffuse);
     // AC's tarmac: its glare raised, not a second specular.
     render::WetMaterial tarmac = dry;
     tarmac.specular = 0, tarmac.glare_max = 0.2f;
     render::wet_material(tarmac, W::Road, 1, 0);
-    CHECK(tarmac.specular == 0 && tarmac.glare_max == 0.5f);
-    // A reflection of its own kept where larger.
+    CHECK(tarmac.specular == 0 && tarmac.glare_max == 0.5f && tarmac.water_specular == 0);
+    // A reflection of its own (weighed by its picture's alpha or its txMaps' blue) kept, the water's over it.
     render::WetMaterial glossy = dry;
     glossy.fresnel_c = 0.1f, glossy.fresnel_max = 0.8f, glossy.fresnel_alpha = true;
     render::wet_material(glossy, W::Road, 1, 1);
-    CHECK(glossy.fresnel_max == 0.8f && glossy.fresnel_c == 0.1f && glossy.fresnel_alpha);
+    CHECK(glossy.fresnel_max == 0.8f && glossy.fresnel_c == 0.1f && glossy.fresnel_alpha && glossy.water == puddled.water);
     // Grass darker by half, no shine; the rest darker by 35% and a little glossier.
     render::WetMaterial grass = dry, wall = dry;
     render::wet_material(grass, W::Rough, 1, 1);
     render::wet_material(wall, W::Plain, 1, 1);
-    CHECK(std::fabs(grass.diffuse - 0.3f) < 1e-5f && grass.specular == dry.specular && grass.exponent == dry.exponent && grass.fresnel_max == 0);
-    CHECK(std::fabs(wall.diffuse - 0.39f) < 1e-5f && wall.exponent > dry.exponent && wall.fresnel_max == 0);
+    CHECK(std::fabs(grass.diffuse - 0.3f) < 1e-5f && grass.specular == dry.specular && grass.exponent == dry.exponent && grass.fresnel_max == 0 &&
+          grass.water == 0);
+    CHECK(std::fabs(wall.diffuse - 0.39f) < 1e-5f && wall.exponent > dry.exponent && wall.fresnel_max == 0 && wall.water == 0);
 }
 
 TEST(rain_drops_and_spray) {

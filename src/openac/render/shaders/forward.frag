@@ -74,6 +74,9 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                       // (a CSP config's): its brightest channel held to 1, the others in proportion, so it keeps its hue;
                       // w: 1 on a car (moving or travelling), which takes no light from the lights on the ground
     vec4 lights;      // the lights' grid (render/lights.h): xy its corner's x and z, z a tile's side, w tiles a side (0: no lights)
+    vec4 water;       // a wet road's water (render/wet.h), whatever weighs the material's own (its txMaps, its details' or
+                      // picture's alpha): x its mirror over the material's, 0.02 + 0.98 (1 - n.v)^5 at most x (0: none);
+                      // y the least weight of the specular (the sun's and the lights'; 0: none)
 };
 
 // The lights besides the sun (render/lights.h LightGrid): five vec4s a light, and the grid's tiles, each a word
@@ -628,6 +631,7 @@ void main() {
     const mediump vec3 sun_light = sun_color.rgb * sunlit;
     mediump float specular = material.z;
     if (glare.z > 0.0) specular += min(glare.x + glare.w * pow(max(1.0 - max(dot(n, v), 0.0), 1e-3), glare.y), glare.z);
+    if (water.y > 0.0) shine = max(shine, water.y / max(specular, 1e-3)); // (the water's highlight: specular x shine at least water.y)
     // AC's ambient light by the normal's height, in display space (in linear light the same share of what is shown).
     mediump float from_above = 0.75 + 0.25 * n.y;
     if (target.w > 0.5) from_above = pow(from_above, 2.2);
@@ -649,9 +653,9 @@ void main() {
     if (target.w < 0.5) lit += highlight;
     else if (max(highlight.r, max(highlight.g, highlight.b)) > 1.0 / 512.0)
         lit = pow(pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2)) + highlight, vec3(2.2));
-    if (fresnel.z > 0.0) {
+    if (fresnel.z > 0.0 || water.x > 0.0) {
         const mediump float glance = 1.0 - max(dot(n, v), 0.0);
-        mediump float share = min(fresnel.x + (1.0 - fresnel.x) * pow(glance, fresnel.y), fresnel.z);
+        mediump float share = fresnel.z > 0.0 ? min(fresnel.x + (1.0 - fresnel.x) * pow(glance, fresnel.y), fresnel.z) : 0.0;
         const vec3 r = reflect(-v, n);
         // The reflection is seen as far as it falls within the cone of open sky the vertex sees: a share s of a
         // cosine-weighted half sky is a cone whose half-angle's cosine is sqrt(1 - s), about where it sees it.
@@ -661,6 +665,7 @@ void main() {
             sky_seen = smoothstep(edge - 0.15, edge + 0.15, dot(r, normalize(v_bent)));
         }
         share *= mirror * sky_seen;
+        if (water.x > 0.0) share = max(share, min(0.02 + 0.98 * pow(glance, 5.0), water.x) * sky_seen);
         // What is seen there in display space. As blurred as the material's gloss makes it: about 90 / n degrees for an
         // exponent n, the level whose texel spans that (layers.w: the map's side; drawn as the eyes are, so in linear
         // light linear). Measured in AC (docs/formats/assetto_corsa.md, "Glass and reflections"). Else the sky's.
