@@ -52,18 +52,19 @@ struct SplashTuning {
     float beam = 1;              // the player's headlamps' light on them, times
     float beam_range = 1;        // the headlamps' reach for them, times (their light falls as (1 - distance / reach)^2)
     float crown_alpha = 1, ripple_alpha = 1; // the crowns' and the ripples' alpha, times
+    float crown_unlit = 0.74f;   // a crown's alpha out of the headlamps' beams, times (crown_alpha full in them; set by eye)
     float ground_light = 1;      // the share of the track's lamps' light on the ground (the lights on the ground's maps) they take
     float haze_light = 1;        // the share of the haze's colour (their own light) they take
-    float knee = 2.5f;           // a crown's light eased off past this: times 1 / (1 + its brightest channel / knee)
+    float knee = 0.8f;           // a crown's light eased off past this: times 1 / (1 + its brightest channel / knee) (set by eye)
     float ring_size[SplashLayout::kRings - 1] = {2, 4}; // the rings' splashes' size, times the near ones'
     float ring_fainter = 1;      // a ring's crowns' alpha over its size to this power (1: as much light in all as a near one's)
     float fade = SplashLayout::kFade;     // a ring fades in over (fade x its inner edge .. its inner edge), the one within out
     float outer_fade = SplashLayout::kFade; // the last fades out over (outer_fade x the reach .. the reach)
-    float crown_height = 0.035f, crown_width = 0.03f; // a near crown's at its fullest, metres (before its spread)
+    float crown_height = 0.022f, crown_width = 0.03f; // a near crown's at its fullest, metres (before its spread; the height set by eye)
     bool operator==(const SplashTuning&) const = default;
 };
-// As text, --splash-tuning's: "beam=1,beamrange=1,crowns=1,ripples=1,lamps=1,sky=1,knee=2.5,ring2=2,ring3=4,fainter=1,fade=0.7,outer=0.7,
-// height=0.035,width=0.03". And read from it, into `t` (the names not given as they were): false at a name or number
+// As text, --splash-tuning's: "beam=1,beamrange=1,crowns=1,unlit=0.74,ripples=1,lamps=1,sky=1,knee=0.8,ring2=2,ring3=4,fainter=1,
+// fade=0.7,outer=0.7,height=0.022,width=0.03". And read from it, into `t` (the names not given as they were): false at a name or number
 // it does not know.
 std::string splash_tuning_text(const SplashTuning& t);
 bool read_splash_tuning(std::string_view text, SplashTuning& t);

@@ -433,7 +433,7 @@ TEST(splash_tuning) {
     render::SplashTuning t;
     CHECK(render::read_splash_tuning(render::splash_tuning_text(t), t) && t == render::SplashTuning{});
     CHECK(render::read_splash_tuning("crowns=0.5,ring3=6,outer=0.9,sky=0.25,beam=0.6", t));
-    CHECK(t.beam == 0.6f && t.beam_range == 1 && t.crown_alpha == 0.5f && t.ring_size[1] == 6 && t.outer_fade == 0.9f && t.haze_light == 0.25f && t.knee == 2.5f);
+    CHECK(t.beam == 0.6f && t.beam_range == 1 && t.crown_alpha == 0.5f && t.ring_size[1] == 6 && t.outer_fade == 0.9f && t.haze_light == 0.25f && t.knee == 0.8f && t.crown_unlit == 0.74f);
     render::SplashTuning back;
     CHECK(render::read_splash_tuning(render::splash_tuning_text(t), back) && back == t);
     CHECK(!render::read_splash_tuning("crowns=", back) && !render::read_splash_tuning("glow=1", back) &&

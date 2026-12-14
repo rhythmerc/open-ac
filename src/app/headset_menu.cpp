@@ -897,11 +897,12 @@ void HeadsetMenu::draw_splash_tuning(int w, int h, Live& live) {
     slider("Beam range", "##splashbeamrange", &t.beam_range, 0.25f, 2, "%.2fx",
            "The headlamps' reach for the splashes, times: their light falls as (1 - distance / reach) squared (1 as made)");
     slider("Knee", "##splashknee", &t.knee, 0.25f, 5, "%.2f",
-           "A crown's light eased off past this: times 1 / (1 + its brightest channel / knee). Lower: dimmer in bright light (2.5 as made)");
+           "A crown's light eased off past this: times 1 / (1 + its brightest channel / knee). Lower: dimmer in bright light (0.8 as made)");
     ImGui::TextDisabled("Opacity and size");
-    slider("Crowns", "##crownalpha", &t.crown_alpha, 0, 2, "%.2f", "The crowns' opacity, times (1 as made)");
+    slider("Crowns", "##crownalpha", &t.crown_alpha, 0, 2, "%.2f", "The crowns' opacity in the headlamps' beams, times (1 as made)");
+    slider("Crowns unlit", "##crownunlit", &t.crown_unlit, 0, 1.5f, "%.2f", "The crowns' opacity out of the headlamps' beams, times (0.74 as made)");
     slider("Ripples", "##ripplealpha", &t.ripple_alpha, 0, 2, "%.2f", "The ripples' opacity, times (1 as made)");
-    slider("Crown height", "##crownhigh", &t.crown_height, 0.01f, 0.1f, "%.3f m", "A near crown's height at its fullest, before its spread (0.035 as made)");
+    slider("Crown height", "##crownhigh", &t.crown_height, 0.01f, 0.1f, "%.3f m", "A near crown's height at its fullest, before its spread (0.022 as made)");
     slider("Crown width", "##crownwide", &t.crown_width, 0.01f, 0.1f, "%.3f m", "A near crown's width, before its spread (0.03 as made)");
     ImGui::TextDisabled("Far off");
     slider("Ring 2 size", "##ring2size", &t.ring_size[0], 1, 4, "%.2fx", "The splashes 9 to 18 m out, times the near ones' size (2 as made)");

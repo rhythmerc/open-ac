@@ -462,16 +462,17 @@ vertex buffer, added light, the moving items' alpha mark, both eyes in one draw)
   anything steeper than 60 degrees hold none. A splash sits on its cell's plane, so it follows kerbs and cambers (on
   the topmost surface: a roof with collision takes them); none where the cell is empty. The grids are a storage buffer
   (12 KiB) uploaded as they change.
-- **Crowns**: on road (and at half strength on soft ground), an upright quad turned to the eyes, a crown about 3.5 cm
-  high (near) rising and falling back over 0.12 s: a rim and a few drops thrown off it.
+- **Crowns**: on road (and at half strength on soft ground), an upright quad turned to the eyes, a crown about 2.2 cm
+  high (near; set by eye in the headset) rising and falling back over 0.12 s: a rim and a few drops thrown off it.
 - **Ripples**: in the near square, on road where there is standing water (as many as `0.9 x water / 0.6` of the
   splashes), a ring on the ground's plane growing from 6 mm to 3 to 7 cm as the square root of its age over 0.5 s, and
   a fainter one inside it, fading as it grows; fainter than a crown, and gone where it would be under 3 pixels across.
   Farther, rain on standing water is carried by the puddles' and the water film's own shading.
 - **Their light**: the haze's colour, the track's lamps' on the ground there (the lights on the ground's maps, as the
   falling drops take them, all of it) and the player's headlamps' beams (as the falling drops'), 0.9 at most, larger in
-  heavy rain (0.7 to 1.3 times). A crown is clear water: its light eased off past a knee (1 / (1 + its brightest channel / 2.5)), so in a beam it
-  glints and does not glow white, and a ring's crowns, drawn two and four times the size to be seen far off, as many
+  heavy rain (0.7 to 1.3 times). A crown is clear water: its light eased off past a knee (1 / (1 + its brightest channel / 0.8), set by eye), so in a beam it
+  glints and does not glow white; opaque in a beam and 0.74 as opaque out of them (lit by the track's lamps; by eye in the
+  headset), fading between as it leaves the beam (its light's share, linear in distance); and a ring's crowns, drawn two and four times the size to be seen far off, as many
   times fainter (as much light in all as a near one's): in the headset the far crowns in the headlamps read as large
   white U shapes before.
 - **Past them** (`--ripples`), from 7 m out, the eyes' shader draws the rain landing on the road itself ("Rain landing
@@ -484,12 +485,13 @@ it reads the ground; then again on its cell's plane.
 heading's line, opens a window of sliders setting their look from the next frame, for tuning by eye; a restart keeps it,
 nothing saves it. Its sliders, as made in brackets. In the headlamps: Beam light (the player's headlamps' light on them,
 times, 1), Beam range (the headlamps' reach for them, times, 1: their light falls as (1 - distance / reach)^2), Knee
-(2.5). Opacity and size: Crowns and Ripples (their opacity, times, 1, 1), Crown height and width (0.035, 0.03 m). Far
+(0.8). Opacity and size: Crowns (their opacity in the beams, times, 1), Crowns unlit (out of them, 0.74: a crown fades
+from the one to the other as it leaves a beam), Ripples (1), Crown height and width (0.022, 0.03 m). Far
 off: Ring 2 size and Ring 3 size (2, 4), Far fainter (a ring's crowns' opacity over their size to this power, 1), Reach
 (36 m), Ring fade (each ring fading in from this share of its inner edge, 0.7), Outer fade (the last fading out from this
 share of the reach, 0.7). Away from the headlamps: Lamp light (the share of the lights on the ground's they take, 1; the
 drops take 0.7), Sky light (the share of the haze's colour, 1). Reset returns them; Log prints them as arguments
-(`splash tuning: --splash-tuning beam=1,beamrange=1,crowns=1,ripples=1,lamps=1,sky=1,knee=2.5,ring2=2,ring3=4,fainter=1,fade=0.7,outer=0.7,height=0.035,width=0.03 --splash-reach 36`),
+(`splash tuning: --splash-tuning beam=1,beamrange=1,crowns=1,unlit=0.74,ripples=1,lamps=1,sky=1,knee=0.8,ring2=2,ring3=4,fainter=1,fade=0.7,outer=0.7,height=0.022,width=0.03 --splash-reach 36`),
 which a drive takes too.
 
 Cost: on the Quest, the near square alone measured at most 0.05 ms on the eyes (19.43 / 19.42 ms with them against

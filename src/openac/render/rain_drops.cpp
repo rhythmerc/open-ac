@@ -75,7 +75,8 @@ struct TuningName {
     int ring; // a ring_size's (-1: none)
 };
 constexpr TuningName kTuning[] = {{"beam", &SplashTuning::beam, -1},           {"beamrange", &SplashTuning::beam_range, -1},
-                                  {"crowns", &SplashTuning::crown_alpha, -1}, {"ripples", &SplashTuning::ripple_alpha, -1},
+                                  {"crowns", &SplashTuning::crown_alpha, -1}, {"unlit", &SplashTuning::crown_unlit, -1},
+                                  {"ripples", &SplashTuning::ripple_alpha, -1},
                                   {"lamps", &SplashTuning::ground_light, -1},  {"sky", &SplashTuning::haze_light, -1},
                                   {"knee", &SplashTuning::knee, -1},           {"ring2", nullptr, 0},
                                   {"ring3", nullptr, 1},                       {"fainter", &SplashTuning::ring_fainter, -1},

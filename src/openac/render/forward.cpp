@@ -1064,6 +1064,7 @@ void ForwardRenderer::draw_splashes(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass
     put(u.head, head, r->splash_time);
     put(u.motion, r->viewer, float(l.sections));
     u.timing[2] = r->crown_life, u.timing[3] = r->ripple_life;
+    u.timing[0] = r->splash_tuning.crown_unlit;
     u.look[0] = r->ripples, u.look[1] = r->splash_size, u.look[2] = r->splash_alpha, u.look[3] = r->least_angle;
     const SplashTuning& t = r->splash_tuning;
     const int lamps = std::clamp(r->lamp_count, 0, RainDrops::kLamps);

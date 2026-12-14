@@ -13,7 +13,7 @@ layout(set = 1, binding = 0) uniform SplashVertexUniforms {
     mat4 view_proj[2]; // world -> clip, per eye
     vec4 head;         // xyz: the middle of the eyes; w: the time, seconds (modulo many periods)
     vec4 motion;       // xyz: the eyes' velocity, m/s (a slot's rectangle is where they were as its splash landed); w: sections
-    vec4 timing;       // z: a crown's life; w: a ripple's
+    vec4 timing;       // x: a crown's alpha out of the headlamps' beams, times (full in them); z: a crown's life; w: a ripple's
     vec4 look;         // x: the share of splashes on firm ground that ripple; y: their size; z: their alpha; w: least angle
     vec4 color;        // rgb: their own light; w: lamps
     vec4 crown;        // x, y: a near crown's height and width at its fullest, metres; z: the knee its light eases past; w: a ripple's alpha, times
@@ -198,6 +198,7 @@ void main() {
     }
     // Its light: the sky's, the track's lamps' on the ground there, and a lamp's where it is in the beam.
     vec3 light = color.rgb + ground_light(p) * ground_more.w;
+    float beamed = 0.0; // how far it is in a beam: a crown there fully opaque, out of them timing.x as opaque
     for (int i = 0; i < int(color.w); ++i) {
         const vec3 d = p - lamp_at[i].xyz;
         const float r = length(d);
@@ -205,6 +206,7 @@ void main() {
             const float in_beam = smoothstep(lamp_dir[i].w, mix(lamp_dir[i].w, 1.0, 0.4), dot(d / max(r, 1e-3), lamp_dir[i].xyz));
             const float fade = 1.0 - r / lamp_at[i].w;
             light += lamp_color[i].rgb * (in_beam * fade * fade);
+            beamed = max(beamed, in_beam * fade);
         }
     }
     if (!ripple) {
@@ -213,7 +215,7 @@ void main() {
         // as they are drawn larger (as much light in all as a near one's; ring_look's w).
         const float peak = max(light.r, max(light.g, light.b));
         light *= 1.0 / (1.0 + peak / crown.z);
-        alpha *= ring_look[ring].w;
+        alpha *= ring_look[ring].w * mix(timing.x, 1.0, beamed);
     }
     gl_Position = view_proj[view] * vec4(world, 1.0);
     v_color = vec4(light, alpha);
