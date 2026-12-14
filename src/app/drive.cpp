@@ -1486,6 +1486,7 @@ void Drive::shade_sun() {
     // The track as wet as the rain has left it (render/wet.h).
     const bool wet = look_.rain && look_.wet;
     light_.wetness = wet ? rain_.wetness : 0.0f, light_.water = wet ? rain_.water : 0.0f;
+    light_.puddles = wet && look_.puddles;
     // The spray behind the cars ahead: a closer, greyer haze (light/rain.h).
     if (look_.rain && look_.spray && spray_ > 0) light::spray_fog(light_, spray_);
     // The falling drops lit by the rain's sky: its haze's light (the background through them, lighter).

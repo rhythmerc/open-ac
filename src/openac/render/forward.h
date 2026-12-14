@@ -129,6 +129,9 @@ struct Lighting {
     // The rain's (light/rain.h): how wet the surfaces are and how much water stands on the road, 0..1 each; the
     // materials' numbers changed by them (render/wet.h). Both 0: dry.
     float wetness = 0, water = 0;
+    // A wet road's water varies over it (ForwardRenderer::draw_puddles; render/wet.h PuddleShading): puddles where it
+    // collects, damp where it drains. Else it is wet alike all over.
+    bool puddles = false;
     // How far the road is under the eyes, metres (0: not known): the plane a wet road mirrors the lamps in
     // (render/wet_lamps.h).
     float road_below = 0;
@@ -291,6 +294,15 @@ public:
     // The lamps a wet road mirrors (render/wet_lamps.h): their map's side, texels (16 to 1024), made by
     // upload_lights each frame the road is wet and lamps shine; 0: none.
     void set_wet_lamps(int side) { wet_lamps_side_ = side > 0 ? std::clamp(side, 16, 1024) : 0; }
+    // Puddles (docs/RAIN.md "Puddles"; Lighting::puddles, while the road is wet): their map over a square of the world
+    // about the eyes, kPuddleTexels a side of kPuddleTexel metres, placed on a grid of an eighth of its side and made
+    // again when the eyes move onto another square of it or the world there changes (world_changed): the still items'
+    // roads (MeshSurface::Wet::Road) drawn straight down, their height, then at each texel how deep water would stand
+    // against the road around it (shaders/puddles.frag). The eyes' road pixels read it once. Once a frame, outside any
+    // pass, before draw().
+    void draw_puddles(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light);
+    static constexpr int kPuddleTexels = 512;
+    static constexpr float kPuddleTexel = 0.5f;
     // The reflection map: the items that do not move (the track) and the sky, as seen from the middle of the moving
     // items' boxes (the car; else the eyes' middle), into a cube, ReflectionOptions::faces of its six faces a frame
     // (all six the first time), drawn as draw() draws them without reflections, then its smaller levels made; meshes covering under about two of its texels, blended
@@ -602,6 +614,19 @@ private:
     SDL_GPUTextureFormat wet_lamps_format_ = SDL_GPU_TEXTUREFORMAT_INVALID;
     bool wet_lamps_ready_ = false;
     void draw_wet_lamps(SDL_GPUCommandBuffer* cmd, const Lighting& light, const Views& views);
+    // The puddles' map (draw_puddles): the roads' heights drawn straight down (a depth target), the map made from them
+    // (a layer of half floats, bound in u_mirror's place for a wet road), their pipelines; where it is and whether it
+    // is drawn, made for this frame, or refused (not tried again).
+    SDL_GPUTexture* puddle_height_ = nullptr;
+    SDL_GPUTexture* puddle_map_ = nullptr;
+    SDL_GPUTextureFormat puddle_depth_format_ = SDL_GPU_TEXTUREFORMAT_INVALID;
+    SDL_GPUGraphicsPipeline* puddle_height_pipeline_ = nullptr;
+    SDL_GPUGraphicsPipeline* puddle_map_pipeline_ = nullptr;
+    SDL_GPUSampler* puddle_point_ = nullptr;
+    float puddle_at_[2] = {}, puddle_ref_ = 0; // its middle (world x and z); the height its heights are from
+    bool puddle_drawn_ = false, puddles_ready_ = false, puddles_failed_ = false;
+    bool slot8_mirror_ = false; // a mirror's picture bound in u_mirror's place this pass (not the puddles' map)
+    bool create_puddles();
     SDL_GPUBuffer* light_buffer(Uint32 bytes);
     float output_power(const Lighting& light, Into into) const; // what the lit colour is raised to as it is written
     void draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light,

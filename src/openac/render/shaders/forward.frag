@@ -37,7 +37,8 @@ layout(set = 2, binding = 4) uniform mediump sampler2D u_detail_b;
 layout(set = 2, binding = 5) uniform mediump sampler2D u_detail_a;
 layout(set = 2, binding = 6) uniform sampler2DArrayShadow u_shadow; // a layer per cascade
 layout(set = 2, binding = 7) uniform mediump samplerCube u_reflection; // the track around the car, as drawn
-layout(set = 2, binding = 8) uniform mediump sampler2DArray u_mirror;  // a mirror's picture: a layer an eye, or one
+layout(set = 2, binding = 8) uniform mediump sampler2DArray u_mirror;  // a mirror's picture: a layer an eye, or one; on a
+                                                                        // wet road (puddle_at.z > 0), the puddles' map
 
 layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 sun;      // xyz: towards the sun (world, unit); w: its strength
@@ -78,6 +79,14 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                       // picture's alpha): x its mirror over the material's, 0.02 + 0.98 (1 - n.v)^5 at most x (0: none);
                       // y the least weight of the specular (the sun's and the lights'; 0: none); z: 1 to add the lamps
                       // it mirrors (u_wet_lamps) at its share
+    vec4 puddle_at;   // puddles (render/wet.h PuddleShading; docs/RAIN.md "Puddles"), their map in u_mirror's layer 0 (r: the
+                      // road's height from w, g: the water's depth there, mm): xy its corner (world x and z), z one over
+                      // its side, metres (0: none), w the height its heights are from (world y)
+    vec4 puddle_by;   // x: the water's depth past which it stands; y: past which its film is whole (below it, damp); z:
+                      // damp, the water's mirror, its specular's least weight and the exponent times this; w: damp, the colour
+                      // times this
+    vec4 puddle_look; // standing water: x the colour times this; y its exponent; z its mirror at most; w its specular's
+                      // least weight
 };
 
 // The lights besides the sun (render/lights.h LightGrid): five vec4s a light, and the grid's tiles, each a word
@@ -625,7 +634,26 @@ void main() {
         c.rgb *= mix(d.rgb, vec3(1.0), x) * layers.y;
         shine *= x * x * y1 * y1 - x * y * y1 + y;
     }
-    const mediump vec3 base = target.w > 0.5 ? pow(max(c.rgb, vec3(0.0)), vec3(2.2)) : c.rgb;
+    // Puddles: where the map has water standing, the road a mirror of water, flat, and darker; where its film is thin
+    // (drained), damp: lighter and less glossy than the wet road's own numbers; between, those numbers. Antialiased by the
+    // depth's change across a pixel.
+    mediump float pooled = 0.0, water_cap = water.x, water_spec = water.y, soak = 1.0;
+    if (puddle_at.z > 0.0) {
+        const vec2 st = (v_world.xz - puddle_at.xy) * puddle_at.z;
+        const mediump vec2 pm = textureLod(u_mirror, vec3(st, 0.0), 0.0).rg;
+        const vec2 rim = abs(st - 0.5);
+        const mediump float inside = abs(v_world.y - puddle_at.w - pm.x) < 0.5 ? clamp((0.5 - max(rim.x, rim.y)) * 10.0, 0.0, 1.0) : 0.0;
+        const mediump float depth = pm.y * inside;
+        const mediump float soft = max(fwidth(depth), 0.5);
+        pooled = clamp((depth - puddle_by.x) / soft, 0.0, 1.0);
+        const mediump float soaked = clamp((depth - puddle_by.y) / (4.0 * soft), 0.0, 1.0);
+        const mediump float gloss = mix(puddle_by.z, 1.0, soaked);
+        exponent = mix(exponent * gloss, puddle_look.y, pooled);
+        water_cap = mix(water.x * gloss, puddle_look.z, pooled);
+        water_spec = mix(water.y * gloss, puddle_look.w, pooled);
+        soak = mix(mix(puddle_by.w, 1.0, soaked), puddle_look.x, pooled);
+    }
+    const mediump vec3 base = (target.w > 0.5 ? pow(max(c.rgb, vec3(0.0)), vec3(2.2)) : c.rgb) * soak;
     mediump vec3 n = normalize(v_normal);
     mediump vec3 v = normalize(to_eye());
     mediump float lambert = max(dot(n, sun.xyz), 0.0);
@@ -635,7 +663,7 @@ void main() {
     const mediump vec3 sun_light = sun_color.rgb * sunlit;
     mediump float specular = material.z;
     if (glare.z > 0.0) specular += min(glare.x + glare.w * pow(max(1.0 - max(dot(n, v), 0.0), 1e-3), glare.y), glare.z);
-    if (water.y > 0.0) shine = max(shine, water.y / max(specular, 1e-3)); // (the water's highlight: specular x shine at least water.y)
+    if (water_spec > 0.0) shine = max(shine, water_spec / max(specular, 1e-3)); // (the water's highlight: specular x shine at least water.y)
     // AC's ambient light by the normal's height, in display space (in linear light the same share of what is shown).
     mediump float from_above = 0.75 + 0.25 * n.y;
     if (target.w > 0.5) from_above = pow(from_above, 2.2);
@@ -657,10 +685,12 @@ void main() {
     if (target.w < 0.5) lit += highlight;
     else if (max(highlight.r, max(highlight.g, highlight.b)) > 1.0 / 512.0)
         lit = pow(pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2)) + highlight, vec3(2.2));
-    if (fresnel.z > 0.0 || water.x > 0.0) {
-        const mediump float glance = 1.0 - max(dot(n, v), 0.0);
+    if (fresnel.z > 0.0 || water_cap > 0.0) {
+        // (Standing water's surface level, whatever the road's camber under it.)
+        const mediump vec3 nw = pooled > 0.0 ? normalize(mix(n, vec3(0.0, 1.0, 0.0), pooled)) : n;
+        const mediump float glance = 1.0 - max(dot(nw, v), 0.0);
         mediump float share = fresnel.z > 0.0 ? min(fresnel.x + (1.0 - fresnel.x) * pow(glance, fresnel.y), fresnel.z) : 0.0;
-        const vec3 r = reflect(-v, n);
+        const vec3 r = reflect(-v, nw);
         // The reflection is seen as far as it falls within the cone of open sky the vertex sees: a share s of a
         // cosine-weighted half sky is a cone whose half-angle's cosine is sqrt(1 - s), about where it sees it.
         mediump float sky_seen = 1.0;
@@ -669,7 +699,7 @@ void main() {
             sky_seen = smoothstep(edge - 0.15, edge + 0.15, dot(r, normalize(v_bent)));
         }
         share *= mirror * sky_seen;
-        const mediump float water_share = water.x > 0.0 ? min(0.02 + 0.98 * pow(glance, 5.0), water.x) : 0.0;
+        const mediump float water_share = water_cap > 0.0 ? min(0.02 + 0.98 * pow(glance, 5.0), water_cap) : 0.0;
         share = max(share, water_share * sky_seen);
         // What is seen there in display space. As blurred as the material's gloss makes it: about 90 / n degrees for an
         // exponent n, the level whose texel spans that (layers.w: the map's side; drawn as the eyes are, so in linear

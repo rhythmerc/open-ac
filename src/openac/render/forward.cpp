@@ -54,6 +54,7 @@
 #include "openac/render/shaders/generated/temporal_vert.h"
 #include "openac/render/shaders/generated/temporal_vert_multiview.h"
 #include "openac/render/shaders/generated/wet_lamps_frag.h"
+#include "openac/render/shaders/generated/puddles_frag.h"
 #include "openac/render/shaders/generated/wet_lamps_vert.h"
 #include "openac/render/wet_lamps.h"
 
@@ -108,6 +109,10 @@ struct FragmentUniforms {
     float lights[4]; // the lights' grid (render/lights.h): its corner's x and z, a tile's side, tiles a side (0: none)
     float water[4];  // a wet road's water (render/wet.h WetMaterial): its mirror's share at most, its specular's least weight;
                      // 1 to add the lamps it mirrors (render/wet_lamps.h)
+    float puddle_at[4];   // puddles (render/wet.h PuddleShading): their map's corner (world x and z), one over its side (0:
+                          // none), the height its heights are from
+    float puddle_by[4];   // the depths past which water stands and its film is whole; damp, the gloss and the colour times these
+    float puddle_look[4]; // standing water: the colour times this, its exponent, its mirror at most, its specular's least weight
 };
 
 // shaders/rain.vert's and rain.frag's (std140: vec4s and mat4s).
@@ -1180,6 +1185,161 @@ void ForwardRenderer::draw_wet_lamps(SDL_GPUCommandBuffer* cmd, const Lighting& 
     wet_lamps_ready_ = true;
 }
 
+// shaders/puddles.frag's (std140).
+struct PuddleMapUniforms {
+    float at[4];     // the map's corner (world x and z), a texel's side, its side in texels
+    float height[4]; // the height at depth 0, the metres from depth 0 to 1, the height the map's heights are from
+};
+
+bool ForwardRenderer::create_puddles() {
+    if (puddle_map_ && puddle_height_ && puddle_height_pipeline_ && puddle_map_pipeline_ && puddle_point_) return true;
+    if (puddles_failed_) return false;
+    puddles_failed_ = true; // (until made)
+    SDL_GPUDevice* device = ctx_.device();
+    // The heights: depth in 32-bit floats (16 bits would hold them to 3 mm over the 200 m drawn).
+    const SDL_GPUTextureUsageFlags depth_usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    if (!SDL_GPUTextureSupportsFormat(device, SDL_GPU_TEXTUREFORMAT_D32_FLOAT, SDL_GPU_TEXTURETYPE_2D, depth_usage)) {
+        LOG_WARN("forward renderer: puddles: no sampled 32-bit depth");
+        return false;
+    }
+    puddle_depth_format_ = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+    SDL_GPUTextureCreateInfo ci{};
+    ci.type = SDL_GPU_TEXTURETYPE_2D;
+    ci.format = puddle_depth_format_;
+    ci.usage = depth_usage;
+    ci.width = ci.height = Uint32(kPuddleTexels);
+    ci.layer_count_or_depth = 1, ci.num_levels = 1;
+    puddle_height_ = SDL_CreateGPUTexture(device, &ci);
+    ci.type = SDL_GPU_TEXTURETYPE_2D_ARRAY; // (in u_mirror's place)
+    ci.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+    ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    puddle_map_ = SDL_CreateGPUTexture(device, &ci);
+    SDL_GPUSamplerCreateInfo si{};
+    si.min_filter = si.mag_filter = SDL_GPU_FILTER_NEAREST;
+    si.address_mode_u = si.address_mode_v = si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    puddle_point_ = SDL_CreateGPUSampler(device, &si);
+    SDL_GPUShader* vs = ctx_.create_shader(spirv(shaders::shadow_vert_spv, sizeof(shaders::shadow_vert_spv)), true, 0, 1);
+    SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::shadow_frag_spv, sizeof(shaders::shadow_frag_spv)), false, 0, 0);
+    SDL_GPUShader* full = ctx_.create_shader(spirv(shaders::wet_lamps_vert_spv, sizeof(shaders::wet_lamps_vert_spv)), true, 0, 0);
+    SDL_GPUShader* map = ctx_.create_shader(spirv(shaders::puddles_frag_spv, sizeof(shaders::puddles_frag_spv)), false, 1, 1);
+    if (vs && fs && full && map && puddle_height_ && puddle_map_ && puddle_point_) {
+        // The roads' tops: their height as depth (1 the highest drawn), the highest kept.
+        SDL_GPUVertexBufferDescription vb{};
+        vb.slot = 0;
+        vb.pitch = sizeof(gt3r::scene::Vertex);
+        vb.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+        SDL_GPUVertexAttribute attrs[2] = {
+            {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, Uint32(offsetof(gt3r::scene::Vertex, pos))},
+            {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, Uint32(offsetof(gt3r::scene::Vertex, uv))},
+        };
+        SDL_GPUGraphicsPipelineCreateInfo pi{};
+        pi.vertex_shader = vs, pi.fragment_shader = fs;
+        pi.vertex_input_state.vertex_buffer_descriptions = &vb, pi.vertex_input_state.num_vertex_buffers = 1;
+        pi.vertex_input_state.vertex_attributes = attrs, pi.vertex_input_state.num_vertex_attributes = 2;
+        pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+        pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+        pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+        pi.depth_stencil_state.enable_depth_test = true;
+        pi.depth_stencil_state.enable_depth_write = true;
+        pi.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER;
+        pi.target_info.num_color_targets = 0;
+        pi.target_info.has_depth_stencil_target = true;
+        pi.target_info.depth_stencil_format = puddle_depth_format_;
+        puddle_height_pipeline_ = SDL_CreateGPUGraphicsPipeline(device, &pi);
+        // The map: one triangle over it.
+        SDL_GPUColorTargetDescription color{};
+        color.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+        SDL_GPUGraphicsPipelineCreateInfo mi{};
+        mi.vertex_shader = full, mi.fragment_shader = map;
+        mi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+        mi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+        mi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+        mi.target_info.color_target_descriptions = &color, mi.target_info.num_color_targets = 1;
+        puddle_map_pipeline_ = SDL_CreateGPUGraphicsPipeline(device, &mi);
+    }
+    for (SDL_GPUShader* sh : {vs, fs, full, map})
+        if (sh) SDL_ReleaseGPUShader(device, sh);
+    if (!puddle_height_ || !puddle_map_ || !puddle_point_ || !puddle_height_pipeline_ || !puddle_map_pipeline_) {
+        LOG_WARN("forward renderer: puddles: %s", SDL_GetError());
+        return false;
+    }
+    puddles_failed_ = false;
+    return true;
+}
+
+void ForwardRenderer::draw_puddles(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light) {
+    puddles_ready_ = false;
+    if (!light.puddles || (light.wetness <= 0 && light.water <= 0) || views.count < 1 || !create_puddles()) return;
+    const gr::Vec3 eye = views.count > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
+    const float half = 0.5f * kPuddleTexels * kPuddleTexel, step = 2 * half / 8;
+    // Its middle on a grid of an eighth of its side (whole texels, so the map's texels stay where they are in the world).
+    const float mx = std::floor(eye.x / step + 0.5f) * step, mz = std::floor(eye.z / step + 0.5f) * step;
+    if (!puddle_drawn_ || puddle_at_[0] != mx || puddle_at_[1] != mz) {
+        constexpr float kBelow = 100, kAbove = 100; // the heights drawn about the eyes
+        const float bottom = eye.y - kBelow;
+        // Straight down over it, as the lights on the ground's (prepare_ground): clip x along the world's x, y against
+        // its z, depth the height from the bottom (1 at the top).
+        gr::Mat4 down;
+        for (int k = 0; k < 16; ++k) down.m[size_t(k)] = 0;
+        down.at(0, 0) = 1 / half, down.at(0, 3) = -mx / half;
+        down.at(1, 2) = -1 / half, down.at(1, 3) = mz / half;
+        down.at(2, 1) = 1 / (kBelow + kAbove), down.at(2, 3) = -bottom / (kBelow + kAbove);
+        down.at(3, 3) = 1;
+        SDL_GPUDepthStencilTargetInfo dt{};
+        dt.texture = puddle_height_, dt.clear_depth = 0, dt.load_op = SDL_GPU_LOADOP_CLEAR, dt.store_op = SDL_GPU_STOREOP_STORE;
+        dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE, dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+        SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, nullptr, 0, &dt);
+        if (!pass) return;
+        SDL_BindGPUGraphicsPipeline(pass, puddle_height_pipeline_);
+        // The still items' roads in the square, at the detail the eyes see them at.
+        for (const Item& item : items) {
+            if (item.moves || item.travels || item.hidden || item.mirrors_only || !item.model || !item.model->valid() || !item.surfaces) continue;
+            bool bound = false;
+            const auto& meshes = item.model->meshes();
+            for (size_t mi = 0; mi < meshes.size(); ++mi) {
+                const gr::GpuModel::MeshInfo& mesh = meshes[mi];
+                if (mesh.lod != 0 || !item.has(mi) || mi >= item.surfaces->size()) continue;
+                const MeshSurface& surface = (*item.surfaces)[mi];
+                if (surface.wet != MeshSurface::Wet::Road || left_out(&surface)) continue;
+                const gr::Mat4 world = item.placement * mesh.transform;
+                const gr::Vec3 c = world.transform_point(mesh.center);
+                if (std::fabs(c.x - mx) > half + mesh.radius || std::fabs(c.z - mz) > half + mesh.radius) continue;
+                if (!surface.drawn_at(views.lod_scale * gr::length(lod_point(world, mesh, &surface) - eye))) continue;
+                if (!bound) {
+                    const SDL_GPUBufferBinding vbuf{item.model->vertex_buffer(), 0};
+                    SDL_BindGPUVertexBuffers(pass, 0, &vbuf, 1);
+                    const SDL_GPUBufferBinding ibuf{item.model->index_buffer(), 0};
+                    SDL_BindGPUIndexBuffer(pass, &ibuf, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+                    bound = true;
+                }
+                ShadowVertexUniforms vu{};
+                for (int k = 0; k < 16; ++k) vu.light_vp[k] = down.m[size_t(k)], vu.model[k] = world.m[size_t(k)];
+                SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
+                for (const gt3r::scene::Primitive& p : mesh.primitives)
+                    if (!(p.flags & gt3r::scene::kAlphaBlend) && p.index_count)
+                        SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, mesh.index_offset + p.first_index, mesh.vertex_offset, 0);
+            }
+        }
+        SDL_EndGPURenderPass(pass);
+        // The map from the heights.
+        SDL_GPUColorTargetInfo ct{};
+        ct.texture = puddle_map_, ct.load_op = SDL_GPU_LOADOP_DONT_CARE, ct.store_op = SDL_GPU_STOREOP_STORE; // (every texel written)
+        pass = SDL_BeginGPURenderPass(cmd, &ct, 1, nullptr);
+        if (!pass) return;
+        PuddleMapUniforms u{};
+        u.at[0] = mx - half, u.at[1] = mz - half, u.at[2] = kPuddleTexel, u.at[3] = float(kPuddleTexels);
+        u.height[0] = bottom, u.height[1] = kBelow + kAbove, u.height[2] = eye.y;
+        SDL_BindGPUGraphicsPipeline(pass, puddle_map_pipeline_);
+        const SDL_GPUTextureSamplerBinding tb{puddle_height_, puddle_point_};
+        SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+        SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof(u));
+        SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+        SDL_EndGPURenderPass(pass);
+        puddle_drawn_ = true, puddle_at_[0] = mx, puddle_at_[1] = mz, puddle_ref_ = eye.y;
+    }
+    puddles_ready_ = true;
+}
+
 void ForwardRenderer::push_draw_lights(SDL_GPUCommandBuffer* cmd, const gr::Vec3& centre, float radius, int most) {
     // The lights of the grid's tiles under the mesh's sphere that reach it, nearest the eyes first, up to lights_draw_.
     struct List {
@@ -1227,14 +1387,15 @@ ForwardRenderer::~ForwardRenderer() {
                                        mirror_temporal_[0], mirror_temporal_[1], edge_pipeline_[0], edge_pipeline_[1], low_pipeline_,
                                        low_steady_pipeline_, low_top_pipeline_, low_steady_top_pipeline_, low_fine_pipeline_,
                                        ground_fill_pipeline_, ground_motion_[0], ground_motion_[1],
-                                       centre_motion_pipelines_[0], centre_motion_pipelines_[1], reproject_pipeline_, wet_lamps_pipeline_})
+                                       centre_motion_pipelines_[0], centre_motion_pipelines_[1], reproject_pipeline_, wet_lamps_pipeline_,
+                                       puddle_height_pipeline_, puddle_map_pipeline_})
         if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
     for (SDL_GPUTexture* t : {shadow_texture_, reflection_texture_, reflection_blank_, reflection_depth_, cloud_map_, mirror_blank_,
                               edge_motion_, edge_near_, edge_across_, edge_depth_, low_lit_[0], low_lit_[1], low_towards_[0], low_towards_[1],
                               low_depth_[0], low_depth_[1], low_fresh_lit_, low_fresh_towards_, low_fresh_key_[0], low_fresh_key_[1], low_fresh_all_lit_,
                               low_fresh_all_towards_, low_eye_[0], low_eye_[1], low_key_[0], low_key_[1], low_source_, low_source_depth_,
                               low_fresh_depth_, ground_lit_, ground_towards_, ground_height_, ground_source_, ground_depth_,
-                              centre_motion_, centre_depth_, wet_lamps_})
+                              centre_motion_, centre_depth_, wet_lamps_, puddle_height_, puddle_map_})
         if (t) SDL_ReleaseGPUTexture(d, t);
     for (MirrorTarget& m : mirrors_) release_mirror(d, m);
     for (SDL_GPUBuffer* b : light_buffers_)
@@ -1245,7 +1406,7 @@ ForwardRenderer::~ForwardRenderer() {
             for (SDL_GPUGraphicsPipeline* q : {mirror_pipeline_[v][k], mirror_multiview_[v][k]})
                 if (q) SDL_ReleaseGPUGraphicsPipeline(d, q);
     if (mirror_point_) SDL_ReleaseGPUSampler(d, mirror_point_);
-    for (SDL_GPUSampler* sm : {shadow_sampler_, reflection_sampler_, reflection_levels_, mirror_repeat_, point_sampler_, low_sampler_})
+    for (SDL_GPUSampler* sm : {shadow_sampler_, reflection_sampler_, reflection_levels_, mirror_repeat_, point_sampler_, low_sampler_, puddle_point_})
         if (sm) SDL_ReleaseGPUSampler(d, sm);
 }
 
@@ -1436,6 +1597,10 @@ void ForwardRenderer::world_changed(const gr::Vec3& lo, const gr::Vec3& hi) {
             lo.z <= ground_at_[level][1] + half)
             ground_drawn_[level] = false;
     }
+    // The puddles' map, where it falls within it.
+    const float half = 0.5f * kPuddleTexels * kPuddleTexel;
+    if (hi.x >= puddle_at_[0] - half && lo.x <= puddle_at_[0] + half && hi.z >= puddle_at_[1] - half && lo.z <= puddle_at_[1] + half)
+        puddle_drawn_ = false;
     const gr::Vec3 e = shadow_frame_.eye;
     const float dx = std::max({lo.x - e.x, 0.0f, e.x - hi.x}), dy = std::max({lo.y - e.y, 0.0f, e.y - hi.y}),
                 dz = std::max({lo.z - e.z, 0.0f, e.z - hi.z});
@@ -1682,10 +1847,11 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
     std::sort(queue_[Blended].begin(), queue_[Blended].end(),
               [](const Queued& a, const Queued& b) { return a.distance != b.distance ? a.distance > b.distance : a.order < b.order; });
     push_shadow_uniforms(cmd, views, false, true);
+    // (In u_mirror's place, the puddles' map: the mirrors bind their pictures there for themselves, draw_mesh.)
     const SDL_GPUTextureSamplerBinding bound_maps[3] = {
         {shadow_texture_, shadow_sampler_},
         {reflection_ready() ? reflection_texture_ : reflection_blank_, reflection_levels_},
-        {mirror_blank_, reflection_sampler_}};
+        {puddles_ready_ ? puddle_map_ : mirror_blank_, reflection_sampler_}};
     // The shader leaving out the lights' code the pass does not run (forward.frag), where it was made.
     const EyePipelines* eyes = &eye_pipelines_[TileLights];
     const EyeLights form = lights_grid_[3] <= 0 ? NoLights : lights_draw_ > 0 && !grid_.tiles.empty() ? DrawLights : low_lights_for(views) ? (low_top_on_ ? LowTopLights : LowLights) : TileLights;
@@ -1707,6 +1873,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
             SDL_BindGPUGraphicsPipeline(pass, kind == Opaque ? p->opaque : kind == Cutout ? (marked ? p->cutout_marked : p->cutout)
                                                                                          : (marked ? p->blended_marked : p->blended));
             SDL_BindGPUFragmentSamplers(pass, 6, bound_maps, 3);
+            slot8_mirror_ = false;
             bind_lights_low(pass, true);
             SDL_BindGPUFragmentStorageBuffers(pass, 0, light_buffers_, 2);
         };
@@ -2146,6 +2313,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
             mirror_layer = mirror->layers > 1 && gr::length(views.eye[0] - mirror->eye[1]) < gr::length(views.eye[0] - mirror->eye[0]) ? 1 : 0;
         const SDL_GPUTextureSamplerBinding mb{mirror->pictures[mirror->shown], mirror->model ? reflection_sampler_ : mirror_repeat_};
         SDL_BindGPUFragmentSamplers(pass, 8, &mb, 1);
+        slot8_mirror_ = true;
         float vp[2][16];
         for (int v = 0; v < 2; ++v)
             for (int k = 0; k < 16; ++k) vp[v][k] = mirror->view_proj[v].m[size_t(k)];
@@ -2215,7 +2383,23 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         if ((light.wetness > 0 || light.water > 0) && own && !mirror && !q.item->moves && !q.item->travels) {
             wm.ambient = fu.material[0], wm.diffuse = fu.material[1], wm.specular = fu.material[2], wm.exponent = fu.material[3];
             wm.glare_c = fu.glare[0], wm.glare_exp = fu.glare[1], wm.glare_max = fu.glare[2], wm.glare_tarmac = fu.glare[3];
-            wet_material(wm, own->wet, light.wetness, light.water);
+            // A road's puddles (draw_puddles), in the eyes: the standing water gathered into them.
+            float water = light.water;
+            if (into == Eyes && puddles_ready_ && own->wet == MeshSurface::Wet::Road) {
+                const PuddleShading ps = puddle_shading(wm, light.wetness, light.water);
+                fu.puddle_at[0] = puddle_at_[0] - 0.5f * kPuddleTexels * kPuddleTexel, fu.puddle_at[1] = puddle_at_[1] - 0.5f * kPuddleTexels * kPuddleTexel;
+                fu.puddle_at[2] = 1.0f / (kPuddleTexels * kPuddleTexel), fu.puddle_at[3] = puddle_ref_;
+                fu.puddle_by[0] = ps.stands, fu.puddle_by[1] = ps.whole, fu.puddle_by[2] = ps.damp_gloss, fu.puddle_by[3] = ps.damp_color;
+                fu.puddle_look[0] = ps.pool_color, fu.puddle_look[1] = ps.pool_exponent, fu.puddle_look[2] = ps.pool_water;
+                fu.puddle_look[3] = ps.pool_specular * light.highlight;
+                water = ps.film_water;
+                if (slot8_mirror_) {
+                    const SDL_GPUTextureSamplerBinding pb{puddle_map_, reflection_sampler_};
+                    SDL_BindGPUFragmentSamplers(pass, 8, &pb, 1);
+                    slot8_mirror_ = false;
+                }
+            }
+            wet_material(wm, own->wet, light.wetness, water);
             fu.material[0] = wm.ambient, fu.material[1] = wm.diffuse, fu.material[2] = wm.specular, fu.material[3] = wm.exponent;
             fu.glare[0] = wm.glare_c, fu.glare[1] = wm.glare_exp, fu.glare[2] = wm.glare_max, fu.glare[3] = wm.glare_tarmac;
         }

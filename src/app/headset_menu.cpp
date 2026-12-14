@@ -527,6 +527,11 @@ void HeadsetMenu::draw_light(float height, Live& live) {
                                               : "This track has no Custom Shaders Patch config");
     ImGui::Checkbox("Headlamps", &live.look.headlamps);
     ImGui::SetItemTooltip("Each car's headlamps light what is ahead of it");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!live.look.rain || !live.look.wet);
+    ImGui::Checkbox("Puddles", &live.look.puddles);
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("In the rain, water standing in the road's dips and low edges, a mirror; its drained parts damp");
     {
         int clouds = int(live.look.clouds);
         choices("Clouds", {{"Game's", 0}, {"Ours", 1}, {"None", 2}}, clouds);

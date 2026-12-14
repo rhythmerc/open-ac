@@ -41,7 +41,8 @@ SHADERS = [("forward_vert", "forward.vert", []), ("forward_vert_multiview", "for
            ("light_low_frag_top", "light_low.frag", ["TOP"]), ("light_low_steady_top_frag", "light_low_steady_top.frag", []),
            ("light_low_fine_frag", "light_low_fine.frag", []),
            ("light_low_frag_ground", "light_low.frag", ["GROUND"]),
-           ("wet_lamps_vert", "wet_lamps.vert", []), ("wet_lamps_frag", "wet_lamps.frag", [])]
+           ("wet_lamps_vert", "wet_lamps.vert", []), ("wet_lamps_frag", "wet_lamps.frag", []),
+           ("puddles_frag", "puddles.frag", [])]
 
 
 def main():

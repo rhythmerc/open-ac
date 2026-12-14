@@ -83,6 +83,7 @@ flags. In the headset, the debug panel's Light tab has the preset and each switc
 | Clouds | `--clouds procedural \| game \| off` | Our own procedural clouds, drifting with the wind, instead of the game's pictures (docs/CLOUDS.md); `off`: none. |
 | Rain | `--rain on \| off \| <intensity>[,<wetness>,<water>]` | Rain from the clouds' weather: a grey light, a wet road (docs/RAIN.md). |
 | Wet surfaces | `--wet on \| off` | The track darker and glossier as it gets wet, the road mirroring what is around (docs/RAIN.md). |
+| Puddles | `--puddles on \| off` | With wet surfaces: water standing where it collects on the road (its dips, its low edges, against kerbs), mirrors; its drained parts damp (docs/RAIN.md "Puddles"). |
 | Falling rain | `--rain-drops on \| off` | Streaks about the eyes (docs/RAIN.md). |
 | Spray | `--spray on \| off` | The haze the cars ahead throw up off a wet road (docs/RAIN.md). |
 

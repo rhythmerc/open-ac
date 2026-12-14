@@ -705,6 +705,7 @@ int run_scene(const SceneOptions& options) {
             fr.upload_lights(cmd, drive->lighting(), views);
             fr.update_clouds(cmd, drive->lighting(), views);
             fr.draw_shadows(cmd, drive->items(), views, drive->lighting(), &stats);
+            fr.draw_puddles(cmd, drive->items(), views, drive->lighting());
             fr.draw_reflection(cmd, drive->items(), views, drive->lighting(), &stats);
             render::Mirror mirror = drive->mirror();
             mirror.perspective = opt.mirror_perspective;

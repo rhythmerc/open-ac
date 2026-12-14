@@ -1088,6 +1088,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 fr.set_lights_car(opt.lights_car);
                 fr.set_mirror_lights(opt.mirror_lights);
                 fr.draw_shadows(cmd, scene.items(), both, lighting, &stats); // once for both eyes, whichever way they are drawn
+                fr.draw_puddles(cmd, scene.items(), both, lighting);
                 next_part(1);
                 fr.draw_reflection(cmd, scene.items(), both, lighting, &stats);
                 next_part(2);

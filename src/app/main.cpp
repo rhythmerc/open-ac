@@ -130,7 +130,9 @@
 //            [--rain on | off | <intensity>[,<wetness>,<water>]]  rain (docs/RAIN.md): the weather's, none, or this state now
 //                                                        (wetness 1 and water the intensity where not given; the clouds made
 //                                                        heavy enough); --wet on|off (the track darker, glossier, the road
-//                                                        mirroring), --rain-drops on|off (falling streaks), --splashes on|off
+//                                                        mirroring), --puddles on|off (with it: water standing in the road's
+//                                                        dips and low edges, its drained parts damp), --rain-drops on|off
+//                                                        (falling streaks), --splashes on|off
 //                                                        (drops landing: crowns, ripples on standing water), --spray on|off
 //                                                        (the haze behind the cars ahead), --windscreen on|off (drops on
 //                                                        the car's windscreen), --side-glass on|off (and on its side,
@@ -673,6 +675,7 @@ int main(int argc, char** argv) {
             else if (const auto r = openac::light::rain_named(v.c_str())) scene.look.rain = true, scene.rain.forced = r;
             else std::fprintf(stderr, "--rain %s: on, off or <intensity>[,<wetness>,<water>]\n", v.c_str());
         } else if (a == "--wet" && i + 1 < argc) scene.look.wet = std::string(argv[++i]) == "on";
+        else if (a == "--puddles" && i + 1 < argc) scene.look.puddles = std::string(argv[++i]) == "on";
         else if (a == "--rain-drops" && i + 1 < argc) scene.look.rain_drops = std::string(argv[++i]) == "on";
         else if (a == "--splashes" && i + 1 < argc) scene.look.splashes = std::string(argv[++i]) == "on";
         else if (a == "--windscreen" && i + 1 < argc) scene.look.windscreen = std::string(argv[++i]) == "on";

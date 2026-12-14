@@ -115,8 +115,9 @@ TEST(rain_light) {
 
 TEST(rain_switches) {
     const light::Look v = light::Look::vanilla(), e = light::Look::enhanced();
-    CHECK(!v.rain && !v.wet && !v.rain_drops && !v.spray);
-    CHECK(e.rain && e.wet && e.rain_drops && e.spray);
+    CHECK(!v.rain && !v.wet && !v.puddles && !v.rain_drops && !v.spray);
+    CHECK(e.rain && e.wet && e.puddles && e.rain_drops && e.spray);
+    CHECK(!render::Lighting{}.puddles);
     light::Look l = e;
     l.spray = false;
     CHECK(std::string(l.name()) == "custom");
@@ -208,6 +209,30 @@ TEST(wet_surfaces) {
     CHECK(std::fabs(grass.diffuse - 0.3f) < 1e-5f && grass.specular == dry.specular && grass.exponent == dry.exponent && grass.fresnel_max == 0 &&
           grass.water == 0);
     CHECK(std::fabs(wall.diffuse - 0.39f) < 1e-5f && wall.exponent > dry.exponent && wall.fresnel_max == 0 && wall.water == 0);
+}
+
+TEST(puddles) {
+    render::WetMaterial dry;
+    dry.ambient = 0.4f, dry.diffuse = 0.6f, dry.specular = 0.2f, dry.exponent = 20;
+    // Dry: none, nothing damp.
+    const render::PuddleShading none = render::puddle_shading(dry, 0, 0);
+    CHECK(none.stands >= 1e4f && none.whole <= -1e4f && none.damp_gloss == 1 && none.pool_color == 1);
+    // Wet through without standing water: no puddles, nothing damp (the film whole wherever the map has it).
+    const render::PuddleShading film = render::puddle_shading(dry, 1, 0);
+    CHECK(film.stands >= 1e4f && film.whole < -40 && film.film_water == 0);
+    // Standing water: puddles in dips the shallower the more of it, from the deepest; the standing water's look
+    // gathered into them, a quarter of it left over the road between.
+    const render::PuddleShading some = render::puddle_shading(dry, 1, 0.3f), more = render::puddle_shading(dry, 1, 0.8f);
+    CHECK(some.stands > more.stands && more.stands > 0 && some.stands < 12);
+    CHECK(std::fabs(more.film_water - 0.2f) < 1e-6f);
+    // Standing water is darker than the wet road around it, a level mirror of water, sharper than the road's gloss.
+    render::WetMaterial wet = dry;
+    render::wet_material(wet, render::MeshSurface::Wet::Road, 1, more.film_water);
+    CHECK(more.pool_color < 1 && more.pool_color > 0.5f && more.pool_water == 1 && more.pool_exponent > wet.exponent);
+    // Drying: the drained parts go damp first (a higher depth past which the film is whole), lighter and less glossy.
+    const render::PuddleShading drying = render::puddle_shading(dry, 0.5f, 0.3f), dryer = render::puddle_shading(dry, 0.2f, 0.1f);
+    CHECK(drying.whole > film.whole && dryer.whole > drying.whole && dryer.whole > 0);
+    CHECK(drying.damp_color > 1 && drying.damp_gloss < 1 && drying.damp_gloss > 0);
 }
 
 TEST(wet_lamps) {

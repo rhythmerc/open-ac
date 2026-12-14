@@ -27,6 +27,7 @@ the picture is AC's (`tools/baseline.py check`); under Enhanced they are on.
 | --- | --- | --- |
 | Rain | `--rain on \| off \| <intensity>[,<wetness>,<water>]` | The weather's rain, none, or this state now (debug: wetness 1 and water the intensity where not given). The headset's debug panel: Light, "Rain" and "Force". |
 | Wet surfaces | `--wet on \| off` | The track darker and glossier as it gets wet, the road mirroring what is around. The panel: "Wet". |
+| Puddles | `--puddles on \| off` | With wet surfaces: water standing where it collects on the road (its dips, its low edges, against kerbs), a level mirror; where it drains, damp. The panel: "Puddles", beside "Headlamps". |
 | Falling rain | `--rain-drops on \| off` | Streaks about the eyes. The panel: "Drops". |
 | Spray | `--spray on \| off` | The haze the cars ahead throw up off a wet road. The panel: "Spray". |
 | Splashes | `--splashes on \| off` | The rain landing about the eyes: crowns on the ground, ripples on standing water. The panel: "Splashes". |
@@ -38,7 +39,7 @@ the picture is AC's (`tools/baseline.py check`); under Enhanced they are on.
 | Wiper sound | `--wiper-sound on \| off` | The player's car's wipers' sound: a thock each stroke, the rubber's chirp on dry glass, the blade on the glass. The panel: "Wiper sound". |
 | Shadows without sun | `--dark-shadows on \| off` | Off (the default): the sun's shadow maps are neither drawn nor read while it gives no light. On: drawn anyway, to compare. |
 
-`args.txt` keeps `--rain`, `--wet`, `--rain-drops`, `--spray`, `--splashes`, `--windscreen` and `--side-glass` (with the look's switches when they are a custom mix, and a forced state when one was given),
+`args.txt` keeps `--rain`, `--wet`, `--puddles`, `--rain-drops`, `--spray`, `--splashes`, `--windscreen` and `--side-glass` (with the look's switches when they are a custom mix, and a forced state when one was given),
 `--wet-grip off`, `--rain-sound off`, `--wiper-sound off` and `--wipers` when not auto. The debug panel's Force is not kept.
 
 ### The state (`src/openac/light/rain.h`)
@@ -115,8 +116,8 @@ apart from their bodies, and a wet dashboard would be wrong.
 - **Rough ground**: darker by half (between CSP's 35% and its 70% for soaking materials), no shine.
 - **Plain** (walls, buildings, signs): darker by 35%, its exponent up to twice.
 
-Not done yet: CSP configs' `[RAIN_FX]` lists (soaking, smooth and puddle materials), the puddles and dry line of a
-water map (B below), rain drops on the cars and the windscreen.
+Not done yet: CSP configs' `[RAIN_FX]` lists (soaking, smooth and puddle materials), the dry line (B below), rain
+drops on the cars. Puddles: below.
 
 ### Lamps on a wet road (`src/openac/render/wet_lamps.h`, `shaders/wet_lamps.frag`; `--wet-lamps <side>`)
 
@@ -165,6 +166,96 @@ through the water's mirror:
 Not done: the cars' tail and brake lamps (not lights in the grid), lit signs and windows (no lights of their own), a
 lamp hidden from the road by something between (the map does not know what is in the way), the streaks broken up by
 the road's grain or ripples (its normal is the mesh's).
+
+### Puddles (`render::ForwardRenderer::draw_puddles`, `shaders/puddles.frag`, `render/wet.h` `PuddleShading`; `--puddles`)
+
+A road in the rain is not wet alike all over. Water runs off it across its slope and stands where the slope does not
+carry it away: in dips, along the low edge of its crossfall, against a raised kerb, in ruts and in the flat spots
+where a crossfall turns over. Where it stands deeper than the road's texture it is a level mirror; where the road
+drains, the film is thin and the road only damp. With `--puddles` (on under Enhanced, with `--wet`) the road's water
+varies so; without, it is wet alike all over, as above.
+
+**What drives it (facts used)**
+
+- *The film's thickness.* The empirical film-thickness equations give the depth of the water over the texture's peaks
+  from the rain's intensity I, the drainage path's length L, its slope S and the texture's depth T. Gallaway's (TTI,
+  1971; FHWA, 1979; metric as Austroads uses it): D = 0.103 T^0.11 L^0.43 I^0.59 / S^0.42 - T (mm, m, mm/h, %, mm).
+  The Road Research Laboratory's (Ross and Russam, 1968): d = 0.015 (L I)^0.5 S^-0.2 (cm, m, cm/h, m/m), with no
+  texture term. For 50 mm/h over a 7 m path at 2% and a 1 mm texture: Gallaway about 0.8 mm over the peaks, RRL about
+  2 mm in all. The film covers a 1 mm texture only past about 19 mm/h (0.5 mm texture: about 7 mm/h); below, the water
+  stays within the texture: the road darkens but is no mirror. So the film thickens with a longer path (the low side,
+  the gutter) far more than it thins with slope (S^-0.42 or S^-0.2).
+- *The road's shape.* Highways are built with a crossfall of 1.5 to 2% (AASHTO's minimum 1.5% since 1984; Gallaway
+  recommended 2%); FIA circuit guidance has asked for 1.5 to 3% on straights. The drainage path runs down the resultant
+  of crossfall and grade: L = W sqrt(1 + (S_grade / S_cross)^2), so a steep grade with little crossfall drains over a
+  long diagonal path. Where a crossfall turns over (a superelevation's transition) the road is flat: highway drainage
+  manuals (Iowa DOT, TxDOT) keep those spots out of sags because that is where "birdbath" ponds form.
+- *Ruts.* FHWA rates ruts under 5 mm good and over 10 mm poor; a rut holds water to its depth less the crossfall times
+  its half width, so at 2.5% crossfall a 10 mm rut holds none and at 0.5% a 2.5 mm one does. Hydroplaning starts
+  at about 2 to 2.5 mm of water at highway speeds (TxDOT). Wheel paths wander laterally with a spread of 20 to 60 cm.
+- *What each state looks like.* ICAO's runway reporting calls water up to 3 mm "wet" and deeper "standing water".
+  Lekner and Dorf (1988) explain why a wet surface is darker: light inside the water film is reflected back by total
+  internal reflection past 49 degrees and gets more chances to be absorbed (Ångström's sand: 0.18 dry, 0.09 wet).
+  Lagarde ("Water drop 3a/3b", 2013) gives puddles a flat normal, water's gloss and water's fresnel over the darkened
+  surface. Road-lighting reflection classes show the change in the driver's view: dry asphalt's average luminance
+  coefficient Q0 is 0.07 to 0.10, wet (CIE 047's W classes) 0.11 to 0.25, the rise being the mirror lobe, not a
+  lighter road.
+- *Drying.* A porous surface dries in two stages, fast while its surface is wet, then slowly; thin films go first, the
+  puddles last. On a circuit the tyres squeeze the water out of the racing line, which dries before the rest (the "dry
+  line"); drying rivers across a track can be nearly the color of the dry road.
+
+**What is built**
+
+- **The map** (`draw_puddles`, once a frame before the eyes, while the road is wet): a square of the world about the
+  eyes, 512 texels of 0.5 m a side (256 m), on a grid of 32 m: made again when the eyes move onto another square or a
+  streamed cell arrives in it (`world_changed`), at no cost otherwise. Two passes: the still items' road meshes
+  (`MeshSurface::Wet::Road`, at the detail the eyes see them at) drawn straight down into a 32-bit depth target, the
+  highest kept (their height); then one triangle over the map (`puddles.frag`), at each texel:
+  - the road's height against the mean of its heights on two rings about it, 1.5 m and 3.5 m, eight points each (only
+    those within 0.5 m of its own height: not a bridge's deck over it), in mm, held to 50 either way. A dip, the low
+    side of the crossfall near the edge (only the road up the slope is around it there: at 2% about 30 mm at the very
+    edge, 5 mm two metres in), and the road against a raised kerb lie below their surroundings: positive. The crown,
+    the high side, a crest and a kerb's top: negative.
+  - less 1 mm per 1% of grade past 2% (from the heights a metre either side), for the faster drainage of a steep road.
+  - plus the pavement's unevenness, which no mesh holds: value noise fixed in the world, up to 4 mm either way over
+    6 m and 1.5 mm over 2.2 m (ours, by eye, the size of the depressions that hold puddles on a level road).
+  - the road's height itself, for the eyes to tell a road under a bridge (not on the map) from the one on it.
+  A texel off the road takes its road neighbours' mean height, so the map filters smoothly to a road's edge.
+- **The eyes** (forward.frag, on a wet road's pixels only, FragmentUniforms `puddle_*`; the map bound in `u_mirror`'s
+  place, which a road never uses: the fragment stage has no seventeenth sampler): one read of the map at the pixel's
+  world x and z (filtered, so the same at both eyes and fixed to the road), the depth where the pixel lies on the
+  map's road (within 0.5 m of its height) and faded out over the map's outer 26 m. Then two thresholds from the rain's
+  state (`puddle_shading`), each softened over the depth's change across a pixel (no stair steps far away):
+  - **standing**: past 1 + 10 (1 - water) mm (11 mm with a little standing water, 6 at 0.5, 1 with all of it), a
+    puddle: the water's mirror to its full fresnel (0.02 square on, to 1 at a glancing view: the road's own cap is
+    0.6), an exponent of 512 (the reflection map's sharpest level, a mirror), the normal level (the reflection and the
+    lamps' streaks straight whatever the camber), its highlight's weight 1, and as dark as a road wet through and
+    standing in water, times 0.8 more (about 0.7 of the wet road's color);
+  - **damp** below 14 - 32 wetness mm (less 150 (wetness - 0.8) past 0.8: about -48 wet through, -2 at half dry,
+    +8 at a fifth): the color and gloss of the road at 0.3 of its wetness (lighter; its mirror, exponent and
+    highlight about a quarter);
+  - between, the wet road's own numbers, but with a quarter of the standing water's look: the rest of it is gathered
+    into the puddles (the film over the texture's peaks only in the heaviest rain).
+- **So**: as the standing water rises the puddles spread from the deepest dips and the low edges outwards and, past
+  about 0.6, into the level road's own depressions; as it falls they shrink back. Drying, the crown and the high side
+  go damp first, the low edges and the dips stay wet, the puddles last (water falls eight times slower than wetness,
+  light/rain.h). The lamps' streaks (above) are read through the same fresnel share, so they are bright in the puddles
+  and dim on the damp crown; the sky's and the reflection map's mirror alike.
+
+**What it costs** (`--xr --gpu-parts` on the desktop's simulated headset, eyes of 416 x 312 at render scale 1.5 with
+4 samples; three rounds each, off against on): the eyes within the noise, Spa in rain 0.7 from behind 0.56 ms both ways
+(the GPU's clocks move it between 0.56 and 0.93 in either), Highlands at night in rain 0.6 from the seat 1.23 to 1.30
+off and on alike. The map's two passes run only when it moves (every 32 m: a draw of the road meshes in the square and
+17 reads a texel over 512 x 512): made every frame they cost 0.04 ms, at Spa and on the streamed Shutoko alike. On the
+Quest 3, to be measured: one filtered read and about fifteen ALU on the wet road's pixels, about +0.1 to 0.3 ms in the
+eyes; the map about 0.3 to 0.6 ms in the frame it is made, every 32 m (once a second or two at speed), not each frame.
+The eyes' registers with it are not counted yet (`tools/shader-stats.py`).
+
+Not done: the dry line and wheel-path ruts from the AI line (the map has room for them: two free channels), ripples in
+the puddles (the splashes' ripples are drawn on standing water about the eyes by `water` alone, not by the map),
+rivulets running down the slope, puddles on rough ground, CSP configs' `PUDDLES_MATERIALS`, the grip of standing water
+(aquaplaning: the physics reads the uniform `water`, not the map), and the other cars' and traffic's wheels clearing
+water. The map does not see roads off its square (past 128 m the road is wet alike).
 
 ### Falling rain (`src/openac/render/rain_drops.h`, `shaders/rain.vert`)
 
@@ -369,6 +460,7 @@ Measured with `--xr --gpu-parts` on the desktop's simulated headset (eyes of 320
 | Rain, nothing else | 0 | 2.21 | the shadow maps skipped: -1.0 ms with the eyes' reads (`--dark-shadows on`: 0.78 and 3.31 with drops) |
 | and wet surfaces | 0 | 2.28 | within the noise |
 | and falling rain | 0 | 2.32 | +0.04 ms (+0.85 before drops out of the view were let go first: vertex work) |
+| and puddles | 0 | | within the noise (measured apart, at Spa and Highlands: "Puddles" above); the map 0.04 ms when made, every 32 m |
 
 On the Quest 3 these are estimates, to be measured: the shadows skipped while the sun is hidden save about 1 to 2 ms;
 the wet road runs the reflection's branch (a cube read and a power) on the road's pixels, about +0.2 to 0.5 ms; the
@@ -989,6 +1081,12 @@ less than dry: the shadows skipped and the eyes' shadow reads with them pay for 
 - GT7: https://racinggames.gg/gran-turismo/how-to-get-rain-in-gran-turismo-7/ ; https://gtplanet.net/forum/threads/gran-turismo-7-track-conditions.394429/latest ; PSVR2 review https://uploadvr.com/gran-turismo-7-psvr2-review/
 - Forza: https://news.xbox.com/en-us/2023/01/25/forza-motorsport-delivers-a-generational-leap-in-fidelity-immersion-and-realism/ ; https://forums.forza.net/t/why-are-there-no-puddles-when-it-rains/669486 ; Forza 6 puddles https://kotaku.com/forza-6-puddles-will-ruin-your-day-in-the-best-way-1729537764
 - Aquaplaning (Horne): https://en.wikipedia.org/wiki/Aquaplaning
+- Puddles: Gallaway's film-thickness study (TTI): https://tti.tamu.edu/tti-publication/effects-of-rainfall-intensity-pavement-cross-slope-surface-texture-and-drainage-length-on-pavement-water-depths ; its metric form's variables (Bentley, Aquaplaning): https://docs.bentley.com/LiveContent/web/OpenRail%20Designer-v13/en/Aquaplaning.html ; Gallaway, RRL (Ross and Russam) and PAVDRN compared: https://www.mdpi.com/2412-3811/9/3/36 ; NCHRP 1-29 (PAVDRN): https://nap.nationalacademies.org/read/6357/chapter/5
+- Puddles: crossfall and drainage path length: FHWA, https://webarchive.library.unt.edu/eot2008/20080916011951/http:/safety.fhwa.dot.gov/geometric/mitigationstrategies/chapter3/3_crossslope.htm ; https://www.crashforensics.com/papers.cfm?PaperID=8 ; FHWA-SA-94-062: https://www.fhwa.dot.gov/pavement/pubs/013241.pdf ; flat spots and birdbaths: Iowa DOT https://iowadot.gov/design-manual/chapter-4-drainage/4a-3-effects-roadway-geometrics-pavement-drainage , TxDOT https://www.txdot.gov/manuals/des/hyd/chapter-10--storm-drains/section-4--pavement-drainage/transverse--cross--slopes.html ; circuits' camber (an older FIA guideline, quoted): https://cliptheapex.com/threads/tilkes-circuit-discussion.1987/
+- Puddles: ruts: 23 CFR 490.313 https://www.law.cornell.edu/cfr/text/23/490.313 ; water held in ruts: https://www.crashforensics.com/papers.cfm?PaperID=55 ; hydroplaning depth: TxDOT https://www.txdot.gov/manuals/des/hyd/chapter-10--storm-drains/section-4--pavement-drainage/hydroplaning.html ; lateral wander: https://ntnu.no/ojs/index.php/BCRRA/article/download/3199/3083/13065
+- Puddles: texture depths (Austroads, TN025): https://dpti.sa.gov.au/__data/assets/word_doc/0006/47526/TN025.doc ; wet and standing water (ICAO's Global Reporting Format, UK CAA): https://www.caa.co.uk/commercial-industry/airports/safety/runways/contaminated-runway-reporting-system ; Lufft MARWIS (damp, wet): https://www.lufft.com/marwis/
+- Puddles: why wet is darker: Lekner and Dorf, Applied Optics 27(7) 1278 (1988): https://opg.optica.org/abstract.cfm?URI=ao-27-7-1278 ; Zhang and Voss (2006): https://web3.physics.miami.edu/~voss/ken/RefPapers/056_ZV_AO_2006.pdf ; Lagarde, Water drop 3a: https://seblagarde.wordpress.com/2013/03/19/water-drop-3a-physically-based-wet-surfaces/ ; Jensen, Legakis and Dorsey, Rendering of wet materials (1999): https://graphics.stanford.edu/~henrik/papers/egwr99 ; road reflection classes (R and W, Q0): https://docs.agi32.com/AGi32/Content/tools/Pavement_surfaces.htm
+- Puddles: drying: two-stage drying of porous media https://eprints.whiterose.ac.uk/143612/ ; the dry line: https://www.hpacademy.com/courses/race-driving-fundamentals/wet-vs-dry-lines-wet-vs-dry-lines/ ; drying rivers nearly the dry road's color: https://www.the-race.com/formula-1/the-invisible-rivers-that-caused-spanish-gp-f1-qualifying-mayhem
 - White and Simon, Drop interface and airflow unsteadiness in wind-forced drop depinning (2021; Furmidge's relation, the critical Weber number, their tunnel's drops): https://arxiv.org/abs/2105.03507
 - Sbragaglia, Biferale, Amati, Varagnolo, Ferraro, Mistura and Pierno, Sliding drops across alternating hydrophobic and hydrophilic stripes (stick-slip near the critical angle; Ca ∝ Bo − Bo_c): https://arxiv.org/abs/1310.4803 ; Varagnolo et al., Stick-slip sliding of water drops on chemically heterogeneous surfaces, Phys. Rev. Lett. 111, 066101 (2013): https://arxiv.org/abs/1305.1162
 - Milne and Amirfazli, Drop shedding by shear flow for hydrophilic to superhydrophobic surfaces, Langmuir 25, 14155 (2009) (the review of drops moved by the air White and Simon cite)

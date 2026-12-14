@@ -117,4 +117,29 @@ void wet_material(WetMaterial& m, MeshSurface::Wet kind, float wetness, float wa
     }
 }
 
+PuddleShading puddle_shading(const WetMaterial& dry, float wetness, float water) {
+    PuddleShading p;
+    const float w = std::clamp(wetness, 0.0f, 1.0f), standing = std::clamp(water, 0.0f, 1.0f);
+    if (w <= 0 && standing <= 0) return p;
+    // Water stands where a dip is deeper than 11 mm with a little standing water, to 1 mm with all of it (the
+    // pavement's own unevenness in the map, up to 5.5 mm either way, then holds it over about half of a level road).
+    if (standing > 0) p.stands = 1 + 10 * (1 - standing);
+    // Between the puddles the film is thinner than where it stands: a quarter of the standing water's gloss and mirror
+    // (a film over the texture's peaks in the heaviest rain, within the texture in most).
+    p.film_water = 0.25f * standing;
+    // The film is whole over the road's drained parts too once it is wet through; drying, they go damp first: below
+    // 2 mm under the road around them half dry, below 8 mm over it at a fifth.
+    p.whole = 14 - 32 * w - (w > 0.8f ? 150 * (w - 0.8f) : 0.0f);
+    WetMaterial wet = dry, damp = dry, pool = dry;
+    wet_material(wet, MeshSurface::Wet::Road, w, p.film_water);
+    wet_material(damp, MeshSurface::Wet::Road, 0.3f * w, 0);
+    wet_material(pool, MeshSurface::Wet::Road, 1, 1);
+    p.damp_gloss = wet.water > 0 ? std::clamp(damp.water / wet.water, 0.0f, 1.0f) : 1.0f;
+    p.damp_color = wet.diffuse > 0 ? damp.diffuse / wet.diffuse : 1.0f;
+    // Under standing water darker still than wet through: light into the water is held by it as into a soaked surface
+    // (wet sand reflects half what dry does, Ångström's measurements as Lekner and Dorf give them).
+    p.pool_color = wet.diffuse > 0 ? 0.8f * pool.diffuse / wet.diffuse : 1.0f;
+    return p;
+}
+
 } // namespace openac::render

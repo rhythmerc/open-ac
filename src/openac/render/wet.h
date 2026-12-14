@@ -59,4 +59,27 @@ struct WetMaterial {
 // `m` wet: `wetness` and `water` 0..1 (both 0: unchanged).
 void wet_material(WetMaterial& m, MeshSurface::Wet kind, float wetness, float water);
 
+// Puddles (docs/RAIN.md "Puddles"): a wet road's water varying over it, by how deep water would stand at each point
+// against the road around it (the puddles' map, shaders/puddles.frag: mm, above 0 where the point lies below its
+// surroundings). Where it is deeper than `stands`, water stands: a mirror of water, level, as dark as a road soaked
+// through. Where it is shallower than `whole`, the film is thin: damp, lighter and less glossy than the wet road.
+// Between, the wet road's own numbers (wet_material) at `film_water`. As the standing water rises the puddles spread from the deepest
+// dips and the low edges; as the road dries its high, drained parts go damp first and the puddles last.
+struct PuddleShading {
+    // The standing water the road shows between the puddles (wet_material's `water`): a share of it, the rest
+    // gathered into them.
+    float film_water = 0;
+    float stands = 1e4f; // mm: past it a puddle (1e4: none)
+    float whole = -1e4f; // mm: below it damp
+    // Damp: the exponent, the water's mirror and its specular's least weight times `damp_gloss`; the colour (its
+    // ambient and diffuse light) times `damp_color`.
+    float damp_gloss = 1, damp_color = 1;
+    // Standing water: the colour times `pool_color`; its exponent, its mirror at most (of water's fresnel) and its
+    // specular's least weight.
+    float pool_color = 1, pool_exponent = 512, pool_water = 1, pool_specular = 1;
+};
+
+// A road's puddles at `wetness` and `water` (0..1, light/rain.h), `dry` its material's numbers before wet_material.
+PuddleShading puddle_shading(const WetMaterial& dry, float wetness, float water);
+
 } // namespace openac::render

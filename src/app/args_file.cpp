@@ -63,7 +63,7 @@ OtherCar opponent_of(const std::string& arg) {
 
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
     Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps",
-                    "--clouds", "--rain", "--wet", "--rain-drops", "--spray", "--splashes", "--windscreen", "--side-glass", "--wet-grip", "--rain-sound", "--wipers", "--wiper-sound",
+                    "--clouds", "--rain", "--wet", "--puddles", "--rain-drops", "--spray", "--splashes", "--windscreen", "--side-glass", "--wet-grip", "--rain-sound", "--wipers", "--wiper-sound",
                     "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density"};
     const Lines flags = {"--free-roam"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
@@ -87,6 +87,7 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
         add("--clouds", light::Look::name_of(d.look.clouds));
         add("--rain", d.look.rain ? "on" : "off");
         add("--wet", d.look.wet ? "on" : "off");
+        add("--puddles", d.look.puddles ? "on" : "off");
         add("--rain-drops", d.look.rain_drops ? "on" : "off");
         add("--spray", d.look.spray ? "on" : "off");
         add("--splashes", d.look.splashes ? "on" : "off");
@@ -138,6 +139,7 @@ void read_look(const std::vector<std::string>& lines, DriveOptions& d) {
         else if (const auto r = light::rain_named(v.c_str())) d.look.rain = true, d.rain.forced = r;
     }
     if (const std::string c = value_of("--wet"); !c.empty()) d.look.wet = c == "on";
+    if (const std::string c = value_of("--puddles"); !c.empty()) d.look.puddles = c == "on";
     if (const std::string c = value_of("--rain-drops"); !c.empty()) d.look.rain_drops = c == "on";
     if (const std::string c = value_of("--spray"); !c.empty()) d.look.spray = c == "on";
     if (const std::string c = value_of("--splashes"); !c.empty()) d.look.splashes = c == "on";
