@@ -34,9 +34,9 @@ void step_rain(RainState& state, float target, double seconds, float road_c = 20
 float rain_overcast(float intensity);
 
 // The light under the rain: `clear` (the weather's, its sun already shaded by the clouds) with the sun (and so its
-// highlights) hidden by
-// rain_overcast, part of its light turned into the sky's (grey, dimmer the harder it rains), the sky's colours greyer,
-// and the fog closer and grey. `clear` itself for no rain.
+// highlights) hidden by rain_overcast, part of its light turned into the ambient light (grey, dimmer the harder it
+// rains), and the fog closer and grey. The sky is left to the procedural clouds the rain falls from. `clear` itself
+// for no rain.
 render::Lighting rain_light(const render::Lighting& clear, float intensity);
 // The parts of the light rain_light changes, from `from` into `to` (the rest of `to` as it is).
 void copy_rain_light(const render::Lighting& from, render::Lighting& to);

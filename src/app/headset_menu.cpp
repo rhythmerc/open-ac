@@ -469,9 +469,11 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     // Rain (docs/RAIN.md): its switches are the look's, as the rest of the light's.
     ImGui::Spacing();
     ImGui::TextDisabled("Rain");
+    ImGui::BeginDisabled(live.look.clouds != light::Look::Clouds::Procedural);
     ImGui::Checkbox("Rain", &live.look.rain);
-    ImGui::SetItemTooltip("Rain from the clouds' weather: a grey light and a wet road, the tyres' grip less, its sound");
-    ImGui::BeginDisabled(!live.look.rain);
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("Rain from the Enhanced weather's clouds: a dimmer light and a wet road, the tyres' grip less, its sound");
+    ImGui::BeginDisabled(!live.look.raining());
     labeled("Force", [&] {
         ImGui::SliderFloat("##rainforce", &live.rain_force, -0.05f, 0.7f, live.rain_force < 0 ? "Weather's" : "%.2f", ImGuiSliderFlags_AlwaysClamp);
     });
@@ -526,7 +528,7 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::SetItemTooltip(live.has_csp_config ? "The track's Custom Shaders Patch config: lamps, signs and windows glow by the time of day"
                                               : "This track has no Custom Shaders Patch config");
     ImGui::SameLine();
-    ImGui::BeginDisabled(!live.look.rain || !live.look.wet);
+    ImGui::BeginDisabled(!live.look.raining() || !live.look.wet);
     ImGui::Checkbox("Puddles", &live.look.puddles);
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("In the rain, water standing in the road's dips and low edges, a mirror; its drained parts damp");
@@ -538,9 +540,9 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     }
     {
         int clouds = int(live.look.clouds);
-        choices("Clouds", {{"Game's", 0}, {"Ours", 1}, {"None", 2}}, clouds);
+        choices("Weather", {{"Vanilla", 0}, {"Enhanced", 1}}, clouds);
         live.look.clouds = light::Look::Clouds(clouds);
-        ImGui::SetItemTooltip("The game's cloud pictures, our own procedural clouds drifting in the wind, or a clear sky");
+        ImGui::SetItemTooltip("Vanilla: the game's cloud pictures. Enhanced: our own procedural clouds drifting in the wind, and the rain they let fall");
     }
     labeled("Lights", [&] {
         ImGui::SliderInt("##lightsper", &live.lights_per_tile, 0, 16, live.lights_per_tile == 0 ? "None" : "%d a tile", ImGuiSliderFlags_AlwaysClamp);

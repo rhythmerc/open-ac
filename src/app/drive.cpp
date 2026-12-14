@@ -1028,7 +1028,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         car_job = std::async(std::launch::async, load_kn5, car_file, std::array<float, 3>{}, &skin_files,
                              static_cast<const std::vector<sim::Surface>*>(nullptr), true, opt.max_picture, std::move(gauges),
                              static_cast<const light::CspTrack*>(nullptr), std::vector<std::pair<light::CspTrack::Insert, bool>>{},
-                             opt.look.rain); // (the wipers split off only where it may rain: AC's picture else)
+                             opt.look.raining()); // (the wipers split off only where it may rain: AC's picture else)
     }
     std::set<std::string> inserted_names;
     for (auto& j : jobs) {
@@ -1482,14 +1482,14 @@ void Drive::shade_sun() {
     render::Lighting clear = clear_light_;
     clear.sun_strength = sun_unshaded_ * shade, clear.highlight = highlight_unshaded_ * shade;
     // Under rain, greyer and dimmer (light/rain.h): the weather's light as it is without.
-    light::copy_rain_light(light::rain_light(clear, look_.rain ? rain_.intensity : 0.0f), light_);
+    light::copy_rain_light(light::rain_light(clear, look_.raining() ? rain_.intensity : 0.0f), light_);
     // The track as wet as the rain has left it (render/wet.h).
-    const bool wet = look_.rain && look_.wet;
+    const bool wet = look_.raining() && look_.wet;
     light_.wetness = wet ? rain_.wetness : 0.0f, light_.water = wet ? rain_.water : 0.0f;
     light_.puddles = wet && look_.puddles;
     light_.steady_reflections = look_.steady_reflections;
     // The spray behind the cars ahead: a closer, greyer haze (light/rain.h).
-    if (look_.rain && look_.spray && spray_ > 0) light::spray_fog(light_, spray_);
+    if (look_.raining() && look_.spray && spray_ > 0) light::spray_fog(light_, spray_);
     // The falling drops lit by the rain's sky: its haze's light (the background through them, lighter).
     rain_drops_.color = light_.fog;
     light_.rain = rain_drops_.count > 0 || rain_drops_.splash_count > 0 ? &rain_drops_ : nullptr;
@@ -1509,7 +1509,7 @@ void Drive::force_rain(const std::optional<light::RainState>& state) {
 }
 
 void Drive::update_rain(double seconds) {
-    if (!look_.rain) {
+    if (!look_.raining()) {
         rain_ = {};
     } else {
         // The rain the clouds let fall over the car, where their cover is heavy.
@@ -1525,7 +1525,7 @@ void Drive::update_rain(double seconds) {
     render::RainDrops& d = rain_drops_;
     const sim::V3 v = sim_ ? sim_->state().velocity : sim::V3{};
     d.viewer = {float(v.x), float(v.y), float(v.z)};
-    d.count = look_.rain && look_.rain_drops ? render::rain_drop_count(rain_.intensity, gr::length(d.viewer)) : 0;
+    d.count = look_.raining() && look_.rain_drops ? render::rain_drop_count(rain_.intensity, gr::length(d.viewer)) : 0;
     const float heading = cloud_sky_.weather.wind_heading * 3.14159265f / 180, wind = cloud_sky_.weather.wind / 3;
     d.fall = {wind * std::sin(heading), -render::rain_fall_speed(rain_.intensity), wind * std::cos(heading)};
     const float box[3] = {d.box.x, d.box.y, d.box.z}, fall[3] = {d.fall.x, d.fall.y, d.fall.z};
@@ -1533,7 +1533,7 @@ void Drive::update_rain(double seconds) {
     d.offset = {float(rain_fallen_[0]), float(rain_fallen_[1]), float(rain_fallen_[2])};
     // Where they land: as many as it rains, fewer the faster the eyes go; on firm ground, as many ripples as there is
     // standing water (all but a tenth of them from a water of 0.6 up; ours), larger in heavier rain.
-    d.splash_count = look_.rain && look_.splashes ? render::rain_splash_count(rain_.intensity, gr::length(d.viewer)) : 0;
+    d.splash_count = look_.raining() && look_.splashes ? render::rain_splash_count(rain_.intensity, gr::length(d.viewer)) : 0;
     splash_clock_ = std::fmod(splash_clock_ + seconds, double(d.splash_period) * 4096);
     d.splash_time = float(splash_clock_);
     d.ripples = 0.9f * std::clamp(rain_.water / 0.6f, 0.0f, 1.0f);
@@ -1600,7 +1600,7 @@ void Drive::update_cabin_glass(double seconds) {
     if (!glass_ || !car_) return;
     using W = render::Windscreen;
     const float i = rain_.intensity, speed = sim_ ? float(sim_->speed()) : 0.0f;
-    if (!cabin_started_ && look_.rain) {
+    if (!cabin_started_ && look_.raining()) {
         w.since = rain_.wetness > 0.5f && i > 0 ? -1e30f : 0.0f; // (wet through at the start where the road is, as the windscreen)
         cabin_started_ = true;
     }
@@ -1685,7 +1685,7 @@ void Drive::update_windscreen(double seconds) {
         const int cx = int(std::floor((rain_eyes_.x - d.cover_x) / d.cell)), cz = int(std::floor((rain_eyes_.z - d.cover_z) / d.cell));
         if (cx >= 0 && cz >= 0 && cx < side && cz < side) sheltered = d.heights[cz * side + cx] > rain_eyes_.y + 0.5f;
     }
-    if (!glass_started_ && look_.rain) {
+    if (!glass_started_ && look_.raining()) {
         // Wet through at the start where the road is (drops on all of it), else clear.
         std::fill(std::begin(w.wiped), std::end(w.wiped), rain_.wetness > 0.5f && i > 0 ? -1e30f : 0.0f);
         glass_started_ = true;
@@ -1743,7 +1743,7 @@ void Drive::update_windscreen(double seconds) {
     w.size = 0.8f + 0.5f * std::clamp(i / 0.6f, 0.0f, 1.0f);
     w.to_glass = glass_->from_car;
     w.lo[0] = glass_->lo[0], w.lo[1] = glass_->lo[1], w.hi[0] = glass_->hi[0], w.hi[1] = glass_->hi[1];
-    w.on = look_.rain && look_.windscreen && w.clock > 0;
+    w.on = look_.raining() && look_.windscreen && w.clock > 0;
 }
 
 void Drive::update_spray(double seconds) {
@@ -1765,7 +1765,7 @@ void Drive::update_spray(double seconds) {
             const gr::Vec3 ahead{to.x - at.x, 0, to.z - at.z};
             const float speed = was[i].x > 1e29f || seconds <= 0 || cars.away(i) ? 0.0f : gr::length(at - was[i]) / float(seconds);
             was[i] = at;
-            if (!look_.rain || !look_.spray || water <= 0 || !rain_eyes_known_ || speed < 5) continue;
+            if (!look_.raining() || !look_.spray || water <= 0 || !rain_eyes_known_ || speed < 5) continue;
             // The eyes behind it, within its wake (widening as it trails), up to 70 m.
             const gr::Vec3 to_eyes = rain_eyes_ - at;
             const float flat = gr::length(ahead);
@@ -2115,7 +2115,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         cloud_shade_ += (through - cloud_shade_) * float(std::min(1.0, seconds / 0.2));
     }
     update_rain(seconds);
-    if (light_.sky.procedural || look_.rain) shade_sun();
+    if (light_.sky.procedural || look_.raining()) shade_sun();
     if (!sim_) return;
     sim::Controls c = input;
     if (pad && held_) pad_steering_.release(steer_input_); // the hands let go of the motion wheel

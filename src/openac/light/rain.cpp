@@ -57,20 +57,13 @@ render::Lighting rain_light(const render::Lighting& c, float intensity) {
     l.sun_strength = c.sun_strength * (1 - o);
     const float sky_light = luminance(c.ambient) + sunlight * o;
     l.ambient = mix(c.ambient, grey(sky_light * lerp(1.0f, 0.6f, heavy)), o);
-    // The sky: grey, its horizon about as bright as before and its top a little less, dimmer the harder it rains; no
-    // glow about the sun, no moon or stars.
-    render::Lighting::Sky& sky = l.sky;
+    // The sky is the procedural clouds' (it rains only from them: light::Look::raining), which cover it and are lit as
+    // they are; it is left as it is.
+    // The fog: the rain's haze, grey as the horizon is bright, closer the harder it rains (about 3 km to see through in
+    // light rain, a few hundred metres in heavy).
     const float horizon = luminance(c.sky.horizon) * lerp(1.0f, 0.55f, heavy);
-    sky.horizon = mix(c.sky.horizon, grey(horizon), o);
-    sky.overhead = mix(c.sky.overhead, grey(horizon * 0.85f), o);
-    sky.ambient = mix(c.sky.ambient, grey(luminance(c.sky.ambient) * lerp(1.0f, 0.6f, heavy)), o);
-    sky.sun = c.sky.sun * (1 - o);
-    sky.moon_color = c.sky.moon_color * (1 - o), sky.stars = c.sky.stars * (1 - o);
-    sky.cloud_light = c.sky.cloud_light * (1 - 0.7f * o);
-    sky.cloud_color = c.sky.cloud_color * lerp(1.0f, 0.6f, heavy * o);
-    // The fog: the rain's haze, grey as the horizon, closer the harder it rains (about 3 km to see through in light
-    // rain, a few hundred metres in heavy).
-    const gr::Vec3 haze = c.linear ? decode(sky.horizon) : sky.horizon;
+    const gr::Vec3 grey_horizon = mix(c.sky.horizon, grey(horizon), o);
+    const gr::Vec3 haze = c.linear ? decode(grey_horizon) : grey_horizon;
     const float thick = smoothstep(0.0f, 0.6f, intensity);
     l.fog = mix(c.fog, haze, o);
     l.fog_blend = std::max(c.fog_blend, lerp(0.35f, 0.9f, thick) * o);
@@ -90,8 +83,6 @@ void spray_fog(render::Lighting& l, float thickness) {
 
 void copy_rain_light(const render::Lighting& f, render::Lighting& t) {
     t.sun_strength = f.sun_strength, t.highlight = f.highlight, t.ambient = f.ambient;
-    t.sky.horizon = f.sky.horizon, t.sky.overhead = f.sky.overhead, t.sky.ambient = f.sky.ambient, t.sky.sun = f.sky.sun;
-    t.sky.moon_color = f.sky.moon_color, t.sky.stars = f.sky.stars, t.sky.cloud_light = f.sky.cloud_light, t.sky.cloud_color = f.sky.cloud_color;
     t.fog = f.fog, t.fog_blend = f.fog_blend, t.fog_distance = f.fog_distance;
 }
 

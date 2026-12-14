@@ -105,7 +105,8 @@ TEST(rain_light) {
     CHECK(heavy.sun_strength == 0 && heavy.highlight == clear.highlight); // (the lamps' highlights stay)
     CHECK(near(heavy.ambient.x, heavy.ambient.z, 1e-4) && heavy.ambient.x > 0.1f);
     CHECK(heavy.fog_distance < 3000 && heavy.fog_blend > clear.fog_blend);
-    CHECK(near(heavy.sky.horizon.x, heavy.sky.horizon.z, 1e-4));
+    // The sky left to the procedural clouds the rain falls from: as it was.
+    CHECK(heavy.sky.horizon.x == clear.sky.horizon.x && heavy.sky.cloud_light.x == clear.sky.cloud_light.x);
     // Only those parts are copied over.
     render::Lighting into = clear;
     into.sun = {0, 1, 0};
@@ -117,6 +118,11 @@ TEST(rain_switches) {
     const light::Look v = light::Look::vanilla(), e = light::Look::enhanced();
     CHECK(!v.rain && !v.wet && !v.puddles && !v.rain_drops && !v.spray);
     CHECK(e.rain && e.wet && e.puddles && e.rain_drops && e.spray);
+    // It rains only from the procedural clouds (the Enhanced weather), not the game's.
+    CHECK(e.raining() && !v.raining());
+    light::Look game_clouds = e;
+    game_clouds.clouds = light::Look::Clouds::Game;
+    CHECK(!game_clouds.raining());
     CHECK(!render::Lighting{}.puddles);
     light::Look l = e;
     l.spray = false;

@@ -17,12 +17,12 @@ struct Look {
     // the player's on high beam (low beams and the high beams' spots; docs/LIGHTING.md "Headlamps"), the others' low.
     enum class Headlamps { Off, On, High };
     Headlamps headlamps = Headlamps::Off;
-    // The sky's clouds: the game's pictures as AC lays them out (Vanilla), our own procedural ones (docs/CLOUDS.md),
-    // or none.
+    // The weather: the sky's clouds the game's pictures as AC lays them out (Vanilla), or our own procedural ones
+    // (Enhanced; docs/CLOUDS.md), which the rain falls from; or none (a clear sky, for comparisons).
     enum class Clouds { Game, Procedural, Off };
     Clouds clouds = Clouds::Game;
-    // Rain (light/rain.h, docs/RAIN.md), past AC's range (it has none): the weather's rain, which greys the light and
-    // wets the road; the surfaces darker and glossier as they get wet (`wet`), with water standing where it collects on
+    // Rain (light/rain.h, docs/RAIN.md), past AC's range (it has none): the procedural clouds' rain (none from the
+    // game's: raining()), which dims the light and wets the road; the surfaces darker and glossier as they get wet (`wet`), with water standing where it collects on
     // the road and its drained parts damp (`puddles`, with `wet`); falling drops about the eyes
     // (`rain_drops`); the haze thrown up behind cars on a wet road (`spray`); the drops landing on the ground about the
     // eyes, as crowns and on standing water as ripples (`splashes`); drops on the player's car's windscreen, cleared by
@@ -32,6 +32,9 @@ struct Look {
     // The reflection looked up as from where the car is now, its faces drawn a few frames ago taken as moved with it
     // (render::ReflectionOptions::proxy): steady at speed with a face or two drawn a frame.
     bool steady_reflections = false;
+
+    // It rains: the switch on and the procedural clouds to fall from.
+    bool raining() const { return rain && clouds == Clouds::Procedural; }
 
     static Look vanilla() { return {}; }
     static Look enhanced() {

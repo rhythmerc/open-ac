@@ -98,6 +98,6 @@ at 16 slices: `--cloud-slices 32` halves it, `--cloud-size 192` takes 0.56 of it
 
 - A weather system driving the knobs (and the weather's colours) over time; a debug panel's sliders for them.
 - The side faces' lower halves are drawn too (their texels end at once, below the horizon, but are rasterized).
-- Rain, lightning, god rays; clouds lit by the city at night; the sun's disc dimmed by the procedural clouds already,
+- Lightning, god rays; clouds lit by the city at night (an overcast night over a lit track glows from below); the sun's disc dimmed by the procedural clouds already,
   but the stars and moon still also by the weather's `COVER`.
 - Shadows per place (a shadow map of the layer over the track) instead of one ray from the car.

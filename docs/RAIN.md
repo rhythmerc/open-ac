@@ -51,7 +51,11 @@ thunderstorm), **wetness** (the surfaces' film, 0 to 1) and **water** (standing 
   clouds let fall (`--cloud-rain <0..1>`; none of AC's weathers rains). The rain over the car is that knob times how
   heavily the clouds cover the sky there (`rain_from_clouds`: all of it at 0.9 cover and above, none at 0.6 and below),
   the cover read from the procedural clouds' weather map at the car (`render::cloud_cover_at`, so a raining cell drifts
-  over with the wind), or the weather's coverage without the procedural clouds. A weather system moves the knob and the
+  over with the wind). It rains only from the procedural clouds: the Weather (the panel's Vanilla | Enhanced, `--clouds
+  game | procedural`) at Enhanced (`light::Look::raining`); with the game's cloud pictures, none. Under rain the sky is
+  the clouds' (raised to cover it where it rains, `raining_clouds`); the rain dims the light and adds its haze, and
+  leaves the sky's colours, the moon, the stars and the clouds' light as they are (they were greyed and dimmed by the
+  rain as well before: under the procedural clouds, a night's overcast went black). A weather system moves the knob and the
   cover together.
 - **How it evolves** (`step_rain`), at plugin-dynamic-conditions' rates (see "Credits"):
   - the intensity eases towards the rain falling over about half a minute (ours);
