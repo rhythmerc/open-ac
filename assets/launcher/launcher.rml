@@ -20,9 +20,10 @@
 			</div>
 			<div class="hs-thin" data-if="hs_sending"><div class="hs-thin-fill" data-style-width="hs_send_share"/></div>
 		</button>
-		<button class="dl-chip" data-if="jobs_any" data-event-click="jobs('open')">
-			<p>{{jobs_label}}</p>
-			<div class="dl-chip-bar" data-if="jobs_bar"><div class="dl-chip-fill" data-style-width="jobs_share"/></div>
+		<button class="jobs-item" data-if="jobs_any" data-event-click="jobs('open')">
+			<p class="jobs-word">Jobs</p>
+			<p class="jobs-sep" data-if="jobs_label != ''">·</p>
+			<div class="jobs-status" data-if="jobs_label != ''"><p>{{jobs_label}}</p><div class="dl-chip-bar" data-if="jobs_bar"><div class="dl-chip-fill" data-style-width="jobs_share"/></div></div>
 		</button>
 		<button class="link" data-if="screen == 'car' || screen == 'track' || screen == 'mode'" data-event-click="add_mod">Add a mod</button>
 		<button class="link" data-if="screen != 'folder' &amp;&amp; screen != 'headset'" data-event-click="go('folder')">Content folder</button>
@@ -37,11 +38,11 @@
 		<p>Reading your Steam library</p>
 		<div class="dl-chip-bar"><div class="dl-chip-fill" data-style-width="st_read_share"/></div>
 	</div>
-	<button class="dl-chip" data-if="jobs_any &amp;&amp; (jobs_bar || jobs_label != 'Jobs')" data-event-click="jobs('open')">
-		<p>{{jobs_label}}</p>
-		<div class="dl-chip-bar" data-if="jobs_bar"><div class="dl-chip-fill" data-style-width="jobs_share"/></div>
+	<button class="jobs-item" data-if="packs_on || jobs_any" data-event-click="jobs('open')">
+		<p class="jobs-word">Jobs</p>
+		<p class="jobs-sep" data-if="jobs_label != ''">·</p>
+		<div class="jobs-status" data-if="jobs_label != ''"><p>{{jobs_label}}</p><div class="dl-chip-bar" data-if="jobs_bar"><div class="dl-chip-fill" data-style-width="jobs_share"/></div></div>
 	</button>
-	<button class="link" data-if="packs_on &amp;&amp; !(jobs_any &amp;&amp; (jobs_bar || jobs_label != 'Jobs'))" data-event-click="jobs('open')">Jobs</button>
 	<button class="link" data-event-click="add_mod">Add a mod</button>
 	<button class="link" data-event-click="go('settings')">Settings</button>
 </header>
@@ -132,13 +133,11 @@
 		<!-- Packing (the headset's): wanted, waiting or going in Jobs, failed; or packed. -->
 		<div class="pack-band" data-if="tp_state != '' &amp;&amp; tp_state != 'packed'" data-class-caution="tp_state == 'wants' || tp_state == 'failed'">
 			<div class="pack-head"><line-icon name="pack"/><p class="pack-title" data-if="tp_state == 'wants'">Packing required</p><p class="pack-title" data-if="tp_state == 'waiting' || tp_state == 'going'">Packing</p><p class="pack-title" data-if="tp_state == 'failed'">Not packed</p><div class="grow"/><p class="pack-pct" data-if="tp_state == 'going'">{{tp_pct}}</p></div>
-			<p class="pack-body" data-if="tp_state == 'wants' &amp;&amp; !why_open">This track needs to be packed by open-ac to perform correctly on this headset.</p>
-			<p class="pack-body" data-if="tp_state == 'wants' &amp;&amp; why_open">{{tp_why}}</p>
+			<p class="pack-body" data-if="tp_state == 'wants'">This track needs to be packed by open-ac to perform correctly on this headset.</p>
 			<div class="hint-bar" data-if="tp_state == 'going'"><div class="dl-chip-fill" data-style-width="tp_share"/></div>
 			<p class="pack-body" data-if="tp_state != 'wants'">{{tp_line}}</p>
-			<div class="pack-acts" data-if="tp_state == 'wants'"><button class="primary" data-event-click="confirm('open')">Pack</button><button class="link" data-event-click="pack_why">{{why_open ? 'Hide' : 'Why?'}}</button></div>
-			<div class="pack-acts" data-if="tp_state == 'failed'"><button class="outlined" data-event-click="pack_retry">Retry</button><button class="link" data-event-click="jobs('open')">Jobs</button></div>
-			<div class="pack-acts" data-if="tp_state == 'waiting' || tp_state == 'going'"><button class="link" data-event-click="jobs('open')">Jobs</button></div>
+			<div class="pack-acts" data-if="tp_state == 'wants'"><button class="primary" data-event-click="pack_now">Pack</button><button class="link" data-event-click="confirm('open')">Why?</button></div>
+			<div class="pack-acts" data-if="tp_state == 'failed'"><button class="outlined small-button" data-event-click="pack_retry">Retry</button></div>
 		</div>
 		<div class="packed" data-if="tp_state == 'packed'">
 			<div class="pack-head"><line-icon name="pack"/><p class="grow"><span class="strong">Packed for the headset</span>&nbsp;<span class="quiet">{{tp_packed}}</span></p></div>
@@ -161,7 +160,7 @@
 					<div class="shade" data-if="k.state != ''"/>
 					<div class="get" data-if="k.state == 'get' || k.state == 'failed'"><div class="get-stem"/><div class="get-head"/><div class="get-tray"/></div>
 					<div class="bar" data-if="k.state == 'going'"><div class="bar-fill" data-style-width="k.share"/></div>
-					<div class="to-pack" data-if="k.pack == 'wants'"><line-icon name="pack"/><p>To pack</p></div>
+					<div class="to-pack" data-if="k.pack == 'wants'"><line-icon name="pack"/><p>Packing required</p></div>
 					<div class="bar" data-if="k.pack == 'going'"><div class="bar-fill" data-style-width="k.pack_share"/></div>
 				</div>
 				<div class="tick"><div class="check"/></div>
@@ -538,7 +537,7 @@
 	<div class="drive-at">
 		<!-- Why Drive waits (or what it goes without), while Drive is highlighted; pressed, the downloads. Its padding
 		     below keeps the highlight on the way up to it. -->
-		<div class="hint" data-if="hint_on"><div class="hint-box" data-class-caution="hint_caution">
+		<div class="hint" data-if="hint_on" data-class-shown="drive_tip"><div class="hint-box" data-class-caution="hint_caution">
 			<button class="hint-body" data-event-click="hint_open">
 				<p class="hint-head">{{hint_head}}</p>
 				<div class="hint-bar-line" data-if="hint_bar"><div class="hint-bar"><div class="dl-chip-fill" data-style-width="hint_share"/></div><p class="small">{{hint_amount}}</p></div>
@@ -546,12 +545,11 @@
 			</button>
 			<button class="hint-link" data-if="hint_skip" data-event-click="hint_skip">Drive without them</button>
 			<button class="hint-link" data-if="hint_retry" data-event-click="hint_retry">Try again</button>
+			<button class="hint-link" data-if="hint_pack" data-event-click="pack_now">Pack now</button>
 		</div></div>
 		<button class="drive" data-if="drive_mode == 'drive'" data-event-click="drive"><p>Drive</p></button>
 		<button class="drive finish" data-if="drive_mode == 'finish'" data-event-click="drive"><div class="caution-mark"/><p>Finish on your PC</p></button>
-		<button class="drive off" data-if="drive_mode == 'wait'" data-event-click="hint_open"><p>Drive</p></button>
-		<button class="drive with-sub" data-if="drive_mode == 'pack'" data-event-click="drive"><p>Drive</p><p class="drive-sub">{{drive_sub}}</p></button>
-		<button class="drive off with-sub" data-if="drive_mode == 'jobs'" data-event-click="drive"><p>Drive</p><p class="drive-sub">Waiting for Jobs:</p><p class="drive-sub">{{drive_sub}}</p></button>
+		<button class="drive off" data-if="drive_mode == 'wait'" data-event-click="drive_tip"><p>Drive</p></button>
 	</div>
 </footer>
 

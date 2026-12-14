@@ -670,7 +670,10 @@ int main(int argc, char** argv) {
         else if (a == "--jobs-state" && i + 1 < argc) launcher.jobs_state = argv[++i];
         else if (a == "--pack-state" && i + 1 < argc) launcher.pack_state = argv[++i];
         else if (a == "--sheet" && i + 1 < argc) launcher.sheet = argv[++i];
-        else if (a == "--hover" && i + 1 < argc) {
+        else if (a == "--wheel" && i + 1 < argc) {
+            auto& w = launcher.wheel.emplace();
+            std::sscanf(argv[++i], "%d,%d,%f", &w.x, &w.y, &w.lines);
+        } else if (a == "--hover" && i + 1 < argc) {
             auto& h = launcher.hover.emplace(-1, -1);
             std::sscanf(argv[++i], "%d,%d", &h.first, &h.second);
         } else if (a == "--click" && i + 1 < argc) {

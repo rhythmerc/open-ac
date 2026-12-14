@@ -163,6 +163,13 @@ std::vector<launcher::Job> made_up_jobs(const std::string& state, const std::str
         if (others.size() > 1) jobs.push_back(pack(others[1], Job::State::Waiting));
     }
     if (state == "installing") jobs.push_back(install("LA_Canyons_1.2_Main_(200202).7z", Job::State::Going));
+    if (state == "many") {
+        for (size_t i = 0; i < others.size() && i < 7; ++i) jobs.push_back(pack(others[i], i == 0 ? Job::State::Going : Job::State::Waiting));
+        jobs.push_back(install("spa_2024_fixed.rar", Job::State::Failed));
+        jobs.push_back(install("pacific_coast_v1.4.7z", Job::State::Waiting));
+        jobs.push_back(install("LA_Canyons_1.2_Main_(200202).7z", Job::State::Done));
+        jobs.push_back(install("nissan_s14_drift_pack.zip", Job::State::Done));
+    }
     if (state == "mixed" || state == "done") {
         jobs.push_back(install("spa_2024_fixed.rar", Job::State::Failed));
         if (others.size() > 2) jobs.push_back(pack(others[2], Job::State::Done));
@@ -623,9 +630,18 @@ int write_shot(const LauncherOptions& o) {
         }
         view->show(screen_of(o.screen)), view->set_progress("Reading the track and the car", 0.6f);
         size_t clicked = 0;
-        bool hovered = !o.hover;
-        for (int still = 0; still < 3 || clicked < o.clicks.size() || !hovered;) { // until everything asked for is in
+        bool hovered = !o.hover, wheeled = !o.wheel;
+        for (int still = 0; still < 3 || clicked < o.clicks.size() || !hovered || !wheeled;) { // until everything asked for is in
             view->update();
+            if (clicked == o.clicks.size() && !wheeled && still >= 3) {
+                SDL_Event e{};
+                e.type = SDL_EVENT_MOUSE_MOTION, e.motion.x = float(o.wheel->x), e.motion.y = float(o.wheel->y);
+                view->event(e, float(kOver));
+                e = {};
+                e.type = SDL_EVENT_MOUSE_WHEEL, e.wheel.y = -o.wheel->lines, e.wheel.mouse_x = float(o.wheel->x), e.wheel.mouse_y = float(o.wheel->y);
+                view->event(e, float(kOver));
+                wheeled = true, still = 0;
+            }
             if (clicked == o.clicks.size() && !hovered && still >= 3) {
                 SDL_Event e{};
                 e.type = SDL_EVENT_MOUSE_MOTION, e.motion.x = float(o.hover->first), e.motion.y = float(o.hover->second);

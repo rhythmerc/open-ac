@@ -199,6 +199,7 @@ struct LauncherView::State {
     bool dragging = false; // scrolling: clicks do nothing
     bool holding = false;  // not moved on yet
     bool touching = false; // down: the mouse SDL may report beside it is the same pointer
+    bool by_touch = false; // the last press a finger's (a touchscreen's)
     Rml::Vector2f touched{}, passed{}; // where it went down; how far it was from there when it moved on
     Uint64 touched_at = 0;
     bool held(Rml::Vector2f at, Uint64 now) const {
@@ -285,19 +286,20 @@ struct LauncherView::State {
     std::map<std::string, JobRow> open_rows;   // the downloads waiting or going last time, by key
     std::set<std::string> given_up;            // downloads given up here (not "done" when they leave)
     bool jobs_open = false, jobs_bar = false, jobs_finished = false, jobs_any = false;
-    Rml::String jobs_label = "Jobs", jobs_share = "0%", jobs_line;
+    Rml::String jobs_label, jobs_share = "0%", jobs_line;
     void describe_jobs(); // the rows and the header's item
     std::string job_line(const launcher::Job& j) const;
     std::string installed_line(const mods::Installed& m) const;
     // Packing (set_packing): the chosen track's band, the confirmation, Settings' Big tracks.
-    bool packs_on = false, pack_only = false, why_open = false, confirm_open = false, cf_can = true, cf_short = false, on_arrival = false, models_go = true;
+    bool packs_on = false, pack_only = false, confirm_open = false, cf_can = true, cf_short = false, on_arrival = false, models_go = true;
     Packing packing;
-    Rml::String tp_state, tp_line, tp_share = "0%", tp_pct, tp_why, tp_figures, tp_packed, cf_name, cf_models, cf_pack, cf_warn, cf_time, arrive_line;
+    Rml::String tp_state, tp_line, tp_share = "0%", tp_pct, tp_figures, tp_packed, cf_name, cf_models, cf_pack, cf_warn, cf_time, arrive_line;
     int to_pack_n = 0;
     std::string pack_for() const; // the chosen track's pack job's state: "", "waiting", "going", "failed", "done"
     const launcher::Job* pack_job(const std::string& track) const;
     void describe_packing(); // the chosen track's band and the confirmation
-    Rml::String drive_sub; // under Drive: why it waits
+    std::string drive_why, busy_line; // Drive grayed by "pack" (the track wants its pack) or "jobs" (a heavy job); its hint's words
+    bool drive_tip = false, hint_pack = false; // the hint shown by a press on grayed Drive; its Pack now
     void describe_configs();   // Settings' rows
     Rml::String cars_owned, cars_here, tracks_owned, tracks_here; // (the stage with nothing chosen)
     bool signed_in() const { return steam_on && steam.account == steam::Service::Account::SignedIn; }
@@ -471,15 +473,15 @@ bool LauncherView::State::bind() {
         {"set_storage_share", &set_storage_share}, {"base_line", &base_line}, {"base_share", &base_share}, {"filter_show", &filter_show},
         {"csp_head", &csp_head}, {"csp_sub", &csp_sub}, {"csp_act", &csp_act}, {"csp_do", &csp_do}, {"csp_tone", &csp_tone}, {"extras_line", &extras_line},
         {"extras_act", &extras_act}, {"tp_state", &tp_state}, {"tp_line", &tp_line}, {"tp_share", &tp_share}, {"tp_pct", &tp_pct},
-        {"tp_why", &tp_why}, {"tp_figures", &tp_figures}, {"tp_packed", &tp_packed}, {"cf_name", &cf_name}, {"cf_models", &cf_models},
-        {"cf_pack", &cf_pack}, {"cf_warn", &cf_warn}, {"cf_time", &cf_time}, {"arrive_line", &arrive_line}, {"drive_sub", &drive_sub}, {"hint_head", &hint_head}, {"hint_names", &hint_names}, {"hint_share", &hint_share}, {"hint_amount", &hint_amount},
+        {"tp_figures", &tp_figures}, {"tp_packed", &tp_packed}, {"cf_name", &cf_name}, {"cf_models", &cf_models},
+        {"cf_pack", &cf_pack}, {"cf_warn", &cf_warn}, {"cf_time", &cf_time}, {"arrive_line", &arrive_line}, {"hint_head", &hint_head}, {"hint_names", &hint_names}, {"hint_share", &hint_share}, {"hint_amount", &hint_amount},
         {"weather_look", &weather_look}, {"rain_fig", &rain_fig}, {"clouds_fig", &clouds_fig}, {"fog_fig", &fog_fig}, {"wind_fig", &wind_fig}, {"storm_fig", &storm_fig}, {"time_fig", &time_fig}, {"pace", &pace}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("job_rows", &job_rows) && c.Bind("folder_parts", &folder_parts);
     ok &= c.Bind("to_pack_n", &to_pack_n);
     for (const auto& [name, to] : {std::pair{"jobs_open", &jobs_open}, std::pair{"jobs_bar", &jobs_bar}, std::pair{"jobs_finished", &jobs_finished},
                                    std::pair{"jobs_any", &jobs_any}, std::pair{"packs_on", &packs_on}, std::pair{"pack_only", &pack_only},
-                                   std::pair{"why_open", &why_open}, std::pair{"confirm_open", &confirm_open}, std::pair{"cf_can", &cf_can},
+                                   std::pair{"drive_tip", &drive_tip}, std::pair{"hint_pack", &hint_pack}, std::pair{"confirm_open", &confirm_open}, std::pair{"cf_can", &cf_can},
                                    std::pair{"cf_short", &cf_short}, std::pair{"on_arrival", &on_arrival}, std::pair{"models_go", &models_go}})
         ok &= c.Bind(name, to);
     for (const auto& [name, to] : {std::pair{"steam_on", &steam_on}, std::pair{"skip_steam", &skip_steam}, std::pair{"st_reading", &st_reading}, std::pair{"catalog_on", &catalog_on}, std::pair{"sign_in_back", &sign_in_back}, std::pair{"filters_open", &filters_open}, std::pair{"base_going", &base_going},
@@ -511,7 +513,7 @@ bool LauncherView::State::bind() {
                              "try_again", "back", "pick_mode", "pick_fill", "less", "more", "press_place", "pick_opponent", "to_grid",
                              "pick_traffic_fill", "pick_density", "press_traffic", "toggle_traffic", "to_traffic",
                              "sign_in", "skip_steam", "sign_out", "jobs", "job", "sign_in_back", "downloaded_only", "filters", "pick_brand", "clear_filters",
-                             "csp", "extras_all", "hint_open", "hint_skip", "hint_retry", "add_mod", "pick_look", "pick_pace", "confirm", "pack_why",
+                             "csp", "extras_all", "hint_open", "hint_skip", "hint_retry", "add_mod", "pick_look", "pick_pace", "confirm", "drive_tip", "pack_now",
                              "arrival", "pack_all", "pack_only", "pack_retry"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
@@ -521,6 +523,7 @@ bool LauncherView::State::bind() {
 }
 
 void LauncherView::State::event(const std::string& name, const Rml::VariantList& args) {
+    if (name != "drive_tip" && name.rfind("hint_", 0) != 0 && name != "pack_now") drive_tip = false; // (a press elsewhere hides Drive's hint)
     const std::string arg = args.empty() ? std::string() : args[0].Get<Rml::String>();
     if (name == "cancel") {
         if (actions.cancel) actions.cancel();
@@ -622,10 +625,6 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         describe_packing(), dirty();
         return;
     }
-    if (name == "pack_why") {
-        why_open = !why_open, dirty();
-        return;
-    }
     if (name == "pack_retry") {
         if (actions.retry_job) actions.retry_job("pack/" + session.track);
         return;
@@ -656,10 +655,20 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         if (actions.configs_all_extras) actions.configs_all_extras();
         return;
     }
-    if (name == "hint_open") { // what it waits for: the pack's confirmation, or Jobs
-        if (drive_sub == "Pack it first") confirm_open = true, describe_packing();
-        else if (jobs_any) jobs_open = true;
-        dirty();
+    if (name == "hint_open") { // what it waits for: Jobs (a pack wanted: the hint's Pack now)
+        if (drive_why != "pack" && jobs_any) jobs_open = true;
+        drive_tip = false, dirty();
+        return;
+    }
+    if (name == "drive_tip") { // grayed Drive pressed on a touchscreen, which does not hover: its hint shown (a PC's mouse
+        // and the headset's pointer hover: the hint is shown while they are over Drive)
+        if (headset || !by_touch) return;
+        drive_tip = hint_on && !drive_tip, dirty();
+        return;
+    }
+    if (name == "pack_now") { // the band's Pack, the hint's Pack now: queued at once
+        if (actions.pack) actions.pack(session.track);
+        drive_tip = false, dirty();
         return;
     }
     if (name == "hint_skip") { // Drive without what is optional
@@ -719,8 +728,6 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
     }
     if (name == "drive") {
         if (drive_mode == "finish") set_screen(Screen::GameFiles); // "Finish on your PC"
-        else if (drive_mode == "pack") confirm_open = true, describe_packing(), dirty(); // "Pack it first"
-        else if (drive_mode == "jobs") jobs_open = true, dirty();                         // "Waiting for Jobs"
         else if (drive_mode == "drive" && !library.empty() && actions.drive) actions.drive();
         return;
     }
@@ -872,11 +879,11 @@ void LauncherView::State::describe() {
     const bool needed_failed = std::any_of(failed.begin(), failed.end(), [](const Wait& w) { return w.needed; });
     if (drive_mode == "drive" && !going.empty()) drive_mode = "wait"; // (optional ones going)
     // A track that wants its pack is packed first; while a heavy job (a mod installed, a track packed) waits or goes,
-    // Drive waits for it, saying which.
-    drive_sub.clear();
+    // Drive waits for it. Either way Drive is grayed, its hint saying why (below).
+    drive_why.clear();
     describe_packing();
-    if (drive_mode == "drive" && packs_on && (tp_state == "wants" || tp_state == "failed")) drive_mode = "pack", drive_sub = "Pack it first";
-    if (drive_mode == "drive" || drive_mode == "pack") {
+    if (drive_mode == "drive" && packs_on && (tp_state == "wants" || tp_state == "failed")) drive_why = "pack";
+    if (drive_mode == "drive") {
         const launcher::Job* busy = nullptr;
         for (const launcher::Job& j : heavy)
             if (j.state == launcher::Job::State::Going || (!busy && j.state == launcher::Job::State::Waiting)) busy = &j;
@@ -884,9 +891,11 @@ void LauncherView::State::describe() {
             std::string name = busy->kind == launcher::Job::Kind::Pack ? busy->id : busy->name;
             if (busy->kind == launcher::Job::Kind::Pack)
                 if (const launcher::Track* t = installed.track(busy->id); t && !t->name.empty()) name = t->name;
-            drive_mode = "jobs", drive_sub = std::string(busy->kind == launcher::Job::Kind::Pack ? "packing " : "installing ") + name; // (under "Waiting for Jobs:")
+            drive_why = "jobs", busy_line = std::string("Waiting for Jobs: ") + (busy->kind == launcher::Job::Kind::Pack ? "packing " : "installing ") + name;
         }
     }
+    if (!drive_why.empty()) drive_mode = "wait";
+    hint_pack = false;
     hint_on = false, hint_bar = false, hint_skip = false, hint_caution = false, hint_retry = false;
     hint_head.clear(), hint_names.clear(), hint_amount.clear(), hint_share = "0%", hint_failed.clear();
     for (const Wait& w : failed) hint_failed.push_back(w.key);
@@ -910,6 +919,10 @@ void LauncherView::State::describe() {
         }
         if (!hint_head.empty()) hint_head[0] = char(std::toupper(static_cast<unsigned char>(hint_head[0])));
     }
+    if (!hint_on && drive_why == "jobs") hint_on = true, hint_head = busy_line;
+    if (!hint_on && drive_why == "pack")
+        hint_on = true, hint_pack = true, hint_head = "Pack it first", hint_names = "This track needs to be packed by open-ac to perform correctly on this headset.";
+    if (!hint_on) drive_tip = false;
     // The places the track has (all of them until they are read).
     starts.clear();
     const Choice all[] = {{"hotlap", "Hot lap start", "A run-up to the line", ""}, {"pits", "Pit box", "An out lap first", ""}, {"grid", "Grid", "Standing, first place", ""}};
@@ -1509,11 +1522,11 @@ void LauncherView::State::describe_jobs() {
     const auto verb = [](const JobRow& r) {
         return r.key.rfind("pack/", 0) == 0 ? "Packing " : r.key.rfind("mod/", 0) == 0 ? "Installing " : "Downloading ";
     };
-    if (lead) jobs_label = std::string("Jobs \xC2\xB7 ") + verb(*lead) + lead->name + (going > 1 ? " +" + std::to_string(going - 1) : "");
-    else if (waiting) jobs_label = "Jobs \xC2\xB7 " + std::to_string(waiting) + " waiting";
-    else if (failed) jobs_label = "Jobs \xC2\xB7 " + std::to_string(failed) + " failed";
-    else if (done) jobs_label = "Jobs \xC2\xB7 " + std::to_string(done) + " done";
-    else jobs_label = "Jobs";
+    if (lead) jobs_label = std::string(verb(*lead)) + lead->name + (going > 1 ? " +" + std::to_string(going - 1) : "");
+    else if (waiting) jobs_label = std::to_string(waiting) + " waiting";
+    else if (failed) jobs_label = std::to_string(failed) + " failed";
+    else if (done) jobs_label = std::to_string(done) + " done";
+    else jobs_label.clear();
     jobs_any = !rows.empty();
     job_rows = std::move(rows);
     if (!jobs_any && !packs_on) jobs_open = false;
@@ -1583,7 +1596,7 @@ const launcher::Job* LauncherView::State::pack_job(const std::string& track) con
 // figures; Settings' Big tracks.
 void LauncherView::State::describe_packing() {
     using T = stream::TrackPacking::State;
-    tp_state.clear(), tp_line.clear(), tp_pct.clear(), tp_why.clear(), tp_packed.clear(), tp_share = "0%";
+    tp_state.clear(), tp_line.clear(), tp_pct.clear(), tp_packed.clear(), tp_share = "0%";
     to_pack_n = 0;
     for (const auto& [id, t] : packing.tracks)
         if (t.state == T::Wants && !pack_job(id) && installed.track(id)) ++to_pack_n;
@@ -1602,16 +1615,8 @@ void LauncherView::State::describe_packing() {
         tp_state = "packed";
         tp_packed = "\xC2\xB7 " + size_of(t->pack_bytes) + (t->freed_known && t->freed > 0 ? " \xC2\xB7 " + gb(u64(t->freed)) + " GB freed" : "");
     } else if (t && t->state == T::Wants) tp_state = "wants";
-    if (t) { // Why?: the figures over the headset's
+    if (t) {
         const stream::PackNeed& n = t->need;
-        char tris[32], ground[32];
-        std::snprintf(tris, sizeof tris, "%.1f M triangles", double(n.triangles) / 1e6);
-        std::snprintf(ground, sizeof ground, "%.1f km across", double(n.ground) / 1000.0);
-        std::string why;
-        if (n.over_bytes) why = joined(why, "Pictures and models " + size_of(n.bytes) + " (" + size_of(stream::kHeadsetMostBytes) + " at most)", ". ");
-        if (n.over_triangles) why = joined(why, std::string(tris) + " (10 M at most)", ". ");
-        if (n.over_ground) why = joined(why, std::string(ground) + " (10 km at most)", ". ");
-        tp_why = why.empty() ? "" : why + ". Packed, only the road around you is held.";
         // The confirmation.
         cf_name = "Pack " + track_name + "?";
         cf_models = "Models now " + size_of(n.model_bytes) + "; the pack about " + size_of(n.pack_bytes) + ".";
@@ -1819,12 +1824,15 @@ void LauncherView::event(const SDL_Event& e, float scale) {
     switch (e.type) {
     case SDL_EVENT_MOUSE_MOTION:
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.which != SDL_TOUCH_MOUSEID && !s.touching) s.by_touch = false;
+        [[fallthrough]];
     case SDL_EVENT_MOUSE_BUTTON_UP:
         if (s.touching) break;
         if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) s.dragging = false;
         window_input(*c, e, scale);
         break;
     case SDL_EVENT_FINGER_DOWN:
+        s.by_touch = true;
         s.dragging = false, s.holding = s.touching = true, s.passed = {}, s.touched = touch().position, s.touched_at = e.tfinger.timestamp;
         c->ProcessTouchStart(Rml::TouchList{touch()}, mods);
         // What is dragged itself (the slider, a scroll bar) follows at once.

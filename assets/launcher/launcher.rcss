@@ -396,12 +396,12 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 /* Drive's hint: over it, why it waits. */
 .drive-at { position: relative; display: flex; flex: 0 0 auto; }
 .hint { display: none; position: absolute; right: 0; bottom: 100%; width: 300dp; padding-bottom: 14dp; }
-.drive-at:hover .hint { display: block; }
+.drive-at:hover .hint, .hint.shown { display: block; }
 .hint-box { display: flex; flex-direction: column; gap: 6dp; box-sizing: border-box; padding: 14dp 18dp; border: 1.5dp var(--oa-accent);
 	border-radius: 18dp; background-color: var(--oa-track); }
 .hint-box.caution { border-color: var(--oa-caution); }
 .hint-body { display: flex; flex-direction: column; gap: 6dp; }
-.hint-head { font-weight: 700; font-size: 17dp; }
+.hint-head { font-weight: 700; font-size: 17dp; word-break: break-word; }
 .hint-box.caution .hint-head { color: var(--oa-caution); }
 .hint-bar-line { display: flex; align-items: center; gap: 10dp; }
 .hint-bar { flex: 1 1 0; height: 4dp; border-radius: 2dp; background-color: var(--oa-ground); }
@@ -429,21 +429,25 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .pack-acts .link { height: 42dp; line-height: 42dp; font-size: 14dp; color: var(--oa-text-2); }
 .packed { display: flex; flex: 0 0 auto; flex-direction: column; gap: 6dp; }
 .packed .small { line-height: 1.45; }
-.to-pack { position: absolute; top: 8dp; right: 8dp; display: flex; align-items: center; gap: 5dp; padding: 3dp 9dp 3dp 7dp; border-radius: 10dp;
+.to-pack { position: absolute; top: 8dp; right: 8dp; white-space: nowrap; display: flex; align-items: center; gap: 5dp; padding: 3dp 9dp 3dp 7dp; border-radius: 10dp;
 	background-color: var(--oa-ground); color: var(--oa-caution); font-size: 12dp; font-weight: 600; }
 .to-pack line-icon { width: 13dp; height: 13dp; icon-stroke: 1.8; }
-.drive.with-sub { flex-direction: column; gap: 0; }
-.drive.with-sub p:first-child { margin-bottom: 2dp; }
-.drive-sub { font-family: "Inter HUD"; font-weight: 500; font-size: 12dp; line-height: 1.25; letter-spacing: 0; max-width: 150dp; padding: 0 10dp; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Settings' switch (the wireframe's): on, the knob right on the accent. */
 .switch { position: relative; flex: 0 0 auto; width: 52dp; height: 30dp; border-radius: 15dp; background-color: var(--oa-track); }
 .switch .knob { position: absolute; top: 3dp; left: 3dp; width: 24dp; height: 24dp; border-radius: 12dp; background-color: var(--oa-text-2); }
 .switch.on { background-color: var(--oa-accent); }
 .switch.on .knob { left: 25dp; background-color: var(--oa-ground); }
 .set-long { line-height: 1.45; max-width: 560dp; margin-top: 4dp; }
-/* Jobs: the downloads, mods installed and tracks packed. */
-.jobs { width: 600dp; top: 24dp; max-height: 92%; background-color: var(--oa-surface); }
-.jobs-list { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden auto; }
+/* Jobs: the header's item (underlined as its other items; what goes beside it, its bar under its words), the sheet. */
+.jobs-item { display: flex; flex: 0 0 auto; align-items: center; gap: 8dp; height: 44dp; font-size: 15dp; font-weight: 500; }
+.jobs-word, .jobs-status p { text-decoration: underline; white-space: nowrap; }
+.jobs-sep { color: var(--oa-text-2); }
+.jobs-status { display: flex; flex-direction: column; gap: 5dp; }
+.jobs-status .dl-chip-bar { height: 4dp; }
+.small-button { height: 36dp; line-height: 33dp; padding: 0 16dp; font-size: 14dp; }
+.jobs { width: 600dp; top: 24dp; max-height: 92%; overflow: hidden; background-color: var(--oa-surface); }
+.jobs-list { display: block; flex: 1 1 auto; min-height: 0; overflow: hidden auto; }
+.jobs-list scrollbarvertical { margin-left: 8dp; }
 .job-mark { flex: 0 0 auto; width: 34dp; height: 34dp; border-radius: 10dp; background-color: var(--oa-ground); margin-right: 4dp; }
 .job-mark line-icon { margin: 8dp; width: 18dp; height: 18dp; color: var(--oa-text-2); icon-stroke: 1.6; }
 .job-kind { font-size: 13dp; color: var(--oa-text-2); white-space: nowrap; }
@@ -497,8 +501,8 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 	.packed .pack-head .strong { font-size: 15dp; }
 	.stage.packing, .stage.packed { gap: 10dp; }
 	.pack-band { padding: 12dp 14dp; gap: 6dp; }
-	.pack-acts .primary, .pack-acts .outlined, .pack-acts .link { height: 38dp; line-height: 38dp; }
-	.pack-acts .outlined { line-height: 35dp; }
+	.pack-acts .primary, .pack-acts .link { height: 38dp; line-height: 38dp; }
+	.pack-acts .small-button { height: 34dp; line-height: 31dp; padding: 0 14dp; }
 	.stage.packing .hero, .stage.packed .hero { font-size: 48dp; letter-spacing: -2.4dp; }
 	.stage.packing .layouts .word { font-size: 15dp; }
 	.jobs { right: 28dp; }

@@ -70,20 +70,23 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   install's: what it placed by name and what it left in the archive: "Done: LA Canyons, 2 skins for Alfa Romeo Giulia ·
   Left in the archive: Install Guide.pdf +1"). Going and waiting ones have Cancel; failed ones Retry and Dismiss; done
   ones Dismiss. Every job that ended stays, done or failed, until it is dismissed or Clear finished takes them all.
-  Over them: "2 going, 1 waiting · 15 GB free". The header's item says what goes ("Jobs · Packing LA Canyons", with its
-  bar), else how many wait, failed or are done, else "Jobs".
+  Over them: "2 going, 1 waiting · 15 GB free"; the list scrolls when they are more than it holds. The header's item,
+  underlined as Add a mod and Settings are: "Jobs", and beside it what goes ("Packing LA Canyons", its bar under those
+  words), else how many wait, failed or are done.
   - Heavy jobs, mods installed and tracks packed, go one at a time in one queue (`launcher::JobQueue`, on a thread of
-    its own); downloads (Steam's, CSP's) go beside them. While a heavy job waits or goes, Drive is grayed with a line
-    under it, "Waiting for Jobs: packing LA Canyons"; pressed, it opens Jobs. Downloads do not hold Drive this way (a
-    car or track the drive needs does, through Drive's hint).
+    its own); downloads (Steam's, CSP's) go beside them. While a heavy job waits or goes, Drive is grayed, its hint
+    "Waiting for Jobs: packing LA Canyons" (pressed, it opens Jobs). Downloads do not hold Drive this way (a car or
+    track the drive needs does, through Drive's hint).
 - **Packing** (the headset's: [STREAMING.md](STREAMING.md) "Packing on the headset"): a track that wants its pack has,
-  on its screen, an amber band, "Packing required", with Pack and Why? (the figures over the headset's), its picture
-  lower to make room; its card a "To pack" mark, and a bar while it packs; the list a To pack only box. Drive says "Pack
-  it first" under it and opens the pack's confirmation: "Pack LA Canyons?", Smoother and Smaller, usually ("Models now
-  1.5 GB; the pack about 1.1 GB."), what is deleted, and the room it needs; Pack queues it and opens Jobs, Not now
-  closes it. A packed track says "Packed for the headset · 1.1 GB · 0.4 GB freed" under its picture, and "packed" on
+  on its screen, an amber band, "Packing required", with Pack (queued at once) and Why?, its picture lower to make room;
+  its card a "Packing required" mark, and a bar while it packs; the list a To pack only box. While it packs the band says how
+  far; if it failed, why, with Retry. Drive is grayed, its hint "Pack it first" with Pack now. Why? opens the pack's
+  explanation: "Pack LA Canyons?", Smoother and Smaller, usually ("Models now 1.5 GB; the pack about 1.1 GB."), what is
+  deleted, and the room it needs; Pack queues it and opens Jobs, Not now closes it. A packed track says "Packed for the headset · 1.1 GB · 0.4 GB freed" under its picture, and "packed" on
   its card.
-- **Drive's hint**: over Drive while it is highlighted and waits, why (a download, Steam's or CSP's); the optional ones skippable.
+- **Drive's hint**: over Drive while the pointer is on it and it waits (the headset's pointer hovers too; on a
+  touchscreen, which does not, pressing grayed Drive shows it), why: a download, Steam's or CSP's (the optional ones
+  skippable), a heavy job in Jobs, or a track to pack first.
 - **Reading your cars and tracks**: while the library is read, on a thread of its own (on the Quest each folder listed
   is a call to Android's documents provider, 40 to 120 ms; the cars and tracks are read eight at a time).
 
@@ -121,7 +124,7 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
   `--steam-state <state>`, the headset's Steam made up with the catalog kept in the player's folder: `signed-out`,
   `signing-in`, `connecting`, `signed-in`, `expired`, `offline`, `reading`, `downloading`; `--size 1280x800`; `--click x,y`
   clicks there first, to open a drop-down; several in turn; the Mode screen's prints what does not fit).
-  Jobs and packing made up: `--jobs-state packing|installing|mixed|done`, `--pack-state wants|packed|going|failed|fits`
+  `--wheel x,y,lines` turns the wheel there after the clicks. Jobs and packing made up: `--jobs-state packing|installing|mixed|done|many`, `--pack-state wants|packed|going|failed|fits`
   (the chosen track's; of the others every third wants its pack, every fifth is packed), `--sheet jobs|confirm`.
 - `open-ac --launcher --panel`: the headset's launcher in a PC's window, Steam included (its base files are not
   downloaded there).
