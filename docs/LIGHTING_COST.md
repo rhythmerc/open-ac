@@ -300,3 +300,15 @@ scale the log reports, headlamps off, on and high.
 The desktop runs here: the desktop VR build (`-DGT3R_XR=ON`) under `XRT_COMPOSITOR_NULL=1 SIMULATED_ENABLE=1
 QWERTY_ENABLE=0 monado-service`, `GT3R_VR_EYE_SIZE=1680`, `open-ac --xr` with the case above and `--taa --msaa 2
 --still-head --gpu-parts --frames 1300`.
+
+## Cars first (`--cars-first on|off`, on)
+
+The eyes' opaque and cut-out queues are sorted nearest first, but the round of meshes no light reaches
+(`--lights-cull-draws`) is drawn before the rest, so far track went in before the car around the eyes. The cars' meshes
+(moving or travelling items) now go first of all: from the seat the car's own body covers much of the view, and what it
+covers is then not shaded. The picture is the same (opaque meshes; the depth test decides).
+
+Quest 3, Highlands at night in rain (0.4), the back of a 10-car grid, eyes fixed at 1.0, the cars' glints and wet look off
+(2026-12-14, two pairs taken in turn): eyes 20.31 / 20.20 ms first, 21.17 / 21.29 not: about **1 ms less**. With the
+cars' glints and wet look on (their own shader form, which drew them first already) the same saving showed as the
+form's apparent gain: 20.98 / 20.96 against 21.36 / 21.32 off.

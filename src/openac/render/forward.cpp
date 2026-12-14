@@ -2248,12 +2248,12 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
             }
             std::stable_partition(queue_[kind].begin(), queue_[kind].end(), [](const Queued& q) { return !q.lit; });
         }
-    // The cars' meshes in their own form (car_form): the opaque and cut-out ones first, so the pipeline changes once or
-    // twice a kind (the nearest still first within each; the cars about the eyes, so as near as anything drawn); the
-    // blended keep their order and change as they go.
+    // The cars' meshes first (set_cars_first), the opaque and cut-out ones: the nearest of all from the seat, so what
+    // they cover is not shaded; and in their own form (car_form) the pipeline then changes once or twice a kind (the
+    // nearest still first within each). The blended keep their order and change as they go.
     for (Kind kind : {Opaque, Cutout})
-        if (light.car_glints || light.car_wetness > 0)
-            std::stable_partition(queue_[kind].begin(), queue_[kind].end(), [&](const Queued& q) { return car_form(q, light); });
+        if (cars_first_ || light.car_glints || light.car_wetness > 0)
+            std::stable_partition(queue_[kind].begin(), queue_[kind].end(), [](const Queued& q) { return q.item->moves || q.item->travels; });
     for (Kind kind : {Opaque, Cutout, Blended}) {
         if (kind == Blended) {
             draw_sky(cmd, pass, views, light, sky_, Eyes); // (its uniforms are slot 0's: each mesh pushes its own)

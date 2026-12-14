@@ -1236,6 +1236,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 fr.set_lights_draw(opt.lights_draw);
                 fr.set_lights_car(opt.lights_car);
                 fr.set_lights_cull_draws(opt.lights_cull_draws);
+                fr.set_cars_first(opt.cars_first);
                 fr.set_lights_bound(opt.lights_bound);
                 fr.set_mirror_lights(opt.mirror_lights);
                 fr.draw_shadows(cmd, scene.items(), both, lighting, &stats); // once for both eyes, whichever way they are drawn

@@ -347,6 +347,10 @@ public:
     // no light of the grid reaches (their sphere against each light's of their tiles, and a spot's cone) drawn with the
     // form without lights' code (NO_LIGHTS), in a round of their own before the rest; off: every mesh takes the lights.
     void set_lights_cull_draws(bool on) { lights_cull_draws_ = on; }
+    // The eyes' opaque and cut-out meshes of the cars (moving or travelling) drawn first, before the track's: from the
+    // seat the car's own body covers much of the view, and the round of meshes no light reaches (above) would put far
+    // track before it. On: about 1 ms less of the eyes on the Quest (docs/LIGHTING_COST.md "Cars first").
+    void set_cars_first(bool on) { cars_first_ = on; }
     // The draws so drawn without lights' code, and all the eyes' opaque and cut-out draws, in the last draw().
     int unlit_draws() const { return unlit_draws_; }
     int lit_draws() const { return lit_draws_; }
@@ -711,6 +715,7 @@ private:
     int lights_draw_ = 0;          // set_lights_draw's
     int lights_car_ = 0;           // set_lights_car's
     bool lights_cull_draws_ = false; // set_lights_cull_draws's
+    bool cars_first_ = true;         // set_cars_first's
     int unlit_draws_ = 0, lit_draws_ = 0;
     // Whether a light of grid_ reaches the sphere at `center` of `radius` (set_lights_cull_draws).
     bool lit_by_grid(const gr::Vec3& center, float radius) const;
