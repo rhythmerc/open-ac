@@ -33,6 +33,17 @@ public:
     SDL_GPUTexture* cube() const { return drawn_ ? cube_ : nullptr; }
     // Texels marched in the last update (for the timings' logs).
     int texels() const { return texels_; }
+    // How old each band is, for the sky to read each where what it holds has moved to since (the clouds drifting on
+    // between its refreshes: at a fast time, hundreds of metres in a turn of the cube, a band jumping as it is
+    // refreshed). The bands go round in order, 6 a frame: band b (face * slices + row band) was refreshed
+    // ((next - 1 - b) mod total) / 6 frames ago, and the clouds have moved `step` metres (x, z) against the eyes each
+    // frame (the last frame's; 0 when all were drawn at once). Read at `height` (as the temporal march's history),
+    // at most `farthest` out.
+    struct Ages {
+        float next = 0, total = 1, slices = 1, size = 1;
+        float step_x = 0, step_z = 0, height = 1000, farthest = 1;
+    };
+    Ages ages() const { return ages_; }
 
 private:
     bool make(const CloudSky& sky);
@@ -63,6 +74,8 @@ private:
     // What the last update drew from, to tell a jump from a drift.
     CloudWeather weather_;
     gr::Vec3 to_light_{}, light_{}, eyes_{};
+    double at_x_ = 0, at_z_ = 0; // where the noise was read for the eyes last frame (Band's)
+    Ages ages_;
 };
 
 } // namespace openac::render
