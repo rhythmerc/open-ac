@@ -10,6 +10,8 @@
 #include "openac/ui/launcher_view.h"
 #include "openac/ui/pictures.h"
 
+#include "traffic_files.h"
+
 #include "args_file.h"
 #include "drive.h"
 
@@ -277,13 +279,13 @@ struct Used {
     std::string folder;
     std::vector<std::string> tracks_asked, retried; // CSP's configs
 
-    explicit Used(const std::string& content, bool headset = false) {
+    explicit Used(const std::string& content, bool headset = false, float dp = 1) {
         ui::LauncherView::Actions a;
         a.drive = [this] { ++drives; };
         a.use_folder = [this](const std::string& f) { folder = f; };
         a.configs_track = [this](const std::string& t) { tracks_asked.push_back(t); };
         a.configs_try_again = [this](const std::string& k) { retried.push_back(k); };
-        view = ui::LauncherView::create(r, 1280, 800, 1, headset, a);
+        view = ui::LauncherView::create(r, 1280, 800, dp, headset, a);
         if (view) view->set_library(read_library(content), {}), settle();
     }
     ~Used() {
@@ -510,6 +512,47 @@ TEST(launcher_mode_weather_used) {
     // No storm yet (its lightning is not drawn): the screen offers none.
     const auto rml = gt3r::read_host_file(std::string(OPENAC_TEST_DESIGN) + "/../assets/launcher/launcher.rml");
     CHECK(rml && std::string(rml->begin(), rml->end()).find("name=\"storm\"") == std::string::npos);
+}
+
+// The Mode screen in each of its states fits: on the headset's panel (1024 x 640 dp, its header shown, as Steam always
+// is there) with room for the Quest's wider text and some to spare under its left side; on a PC's window as it is.
+TEST(launcher_mode_fits) {
+    const std::string content = small_content("launcher-mode-fits");
+    std::filesystem::remove_all(content + "/weather");
+    // The game's weathers' names, its longest sky's three in a row.
+    const char* const weathers[][2] = {{"1_heavy_fog", "Heavy Fog"}, {"2_light_fog", "Light Fog"}, {"3_clear", "Clear"}, {"4_mid_clear", "Mid Clear"},
+                                       {"5_light_clouds", "Light Clouds"}, {"6_mid_clouds", "Mid Clouds"}, {"7_heavy_clouds", "Heavy Clouds"}};
+    for (const auto& [id, name] : weathers) put(std::filesystem::path(content) / "weather" / id / "weather.ini", std::string("[LAUNCHER]\nNAME=") + name + "\n");
+    // Traffic lanes on One; none on Two.
+    const gt3r::Bytes aip = traffic_files::zip_of({{"fast_lane1.ai", traffic_files::lane_file(40)}}, false);
+    put(std::filesystem::path(content) / "tracks/one/ai/fast_lane.aip", std::string(aip.begin(), aip.end()));
+    Session vanilla;
+    vanilla.car = "zeta", vanilla.track = "one", vanilla.weather_look = "vanilla", vanilla.weather = "7_heavy_clouds", vanilla.time = 21 * 60 + 30;
+    Session raining = vanilla, dry = vanilla, race = vanilla, roam = vanilla, lanes = vanilla;
+    raining.weather_look = "enhanced", raining.rain = 0.5f, raining.fog_km = 2.7f, raining.time_speed = 600;
+    dry.weather_look = "enhanced", dry.clouds = 1, dry.fog_km = 12;
+    race.mode = "race", race.time_speed = 60;
+    roam.mode = "freeroam", roam.track = "two", roam.layout = "gp";
+    lanes.mode = "freeroam", lanes.weather_look = "enhanced", lanes.traffic_density = "heavy";
+    steam::Service::Snapshot steam;
+    steam.account = steam::Service::Account::SignedIn, steam.name = "racer_one";
+    for (const bool headset : {true, false}) {
+        Used u(content, headset, headset ? 1.25f : 1);
+        if (!u.view) return;
+        if (headset) u.view->set_steam(steam, {}, 0);
+        for (const Session& s : {vanilla, raining, dry, race, roam, lanes}) {
+            u.view->set_library(read_library(content), s), u.view->show(ui::LauncherView::Screen::Mode), u.settle();
+            using V = ui::LauncherView;
+            const std::vector<std::string> cut = headset ? u.view->cut_off(V::kWiderText, V::kSpare) : u.view->cut_off();
+            for (const std::string& c : cut) std::printf("  %s, %s %s: %s\n", headset ? "panel" : "PC", s.mode.c_str(), s.weather_look.c_str(), c.c_str());
+            CHECK(cut.empty());
+        }
+    }
+    // The measure itself: on a smaller panel (800 x 500 dp) the left side no longer fits.
+    Used narrow(content, true, 1.6f);
+    if (!narrow.view) return;
+    narrow.view->set_library(read_library(content), vanilla), narrow.view->show(ui::LauncherView::Screen::Mode), narrow.settle();
+    CHECK(!narrow.view->cut_off().empty());
 }
 
 TEST(launcher_weather_session) {

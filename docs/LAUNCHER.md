@@ -92,11 +92,12 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
   (`car`, `track`, `mode`, `folder`, `starting`, `reading`, `empty`, `game-files`, `headset`, `sign-in`, `settings`,
   `mod` with `--mod-state working|done|failed`;
   `results`: a race's, as a
-  drive left them in the player's folder; `--panel` as the Quest has it; `--no-base-files` as a headset without the
+  drive left them in the player's folder; `--panel` as the Quest has it, Steam signed in and its header shown
+  (`--steam-state none`: without Steam); `--no-base-files` as a headset without the
   base files has it; `--headset <state>`, a PC's headset on the cable made up (HEADSET_TRANSFER.md "In the code");
   `--steam-state <state>`, the headset's Steam made up with the catalog kept in the player's folder: `signed-out`,
   `signing-in`, `connecting`, `signed-in`, `expired`, `offline`, `reading`, `downloading`; `--size 1280x800`; `--click x,y`
-  clicks there first, to open a drop-down; several in turn).
+  clicks there first, to open a drop-down; several in turn; the Mode screen's prints what does not fit).
 - `open-ac --launcher --panel`: the headset's launcher in a PC's window, Steam included (its base files are not
   downloaded there).
 
@@ -113,6 +114,9 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
   still, and stays a press, until the pointer is 32 dp from where it went down (about 2 degrees; 64 dp in the first
   0.2 s); then the list scrolls from there without a jump. The thumbstick scrolls what is pointed at. On a PC's
   touchscreen: 12 and 24 dp. The slider and the scroll bars follow at once.
+- The headset's panel is 1024 x 640 dp, and the Quest draws the same text 2 to 5% wider than a PC (seen on the Mode
+  screen's words). Its Mode screen is laid out to hold its text 8% wider and 16 dp to spare under its left side, the game's
+  weathers a row to a sky (`LauncherView::cut_off`, the test `launcher_mode_fits`).
 - `src/app/launcher.h`: the window and the drive's process. The screens are drawn at twice the window's size a side and
   halved, for smooth edges, and only when something changed.
 - On the Quest: `LauncherActivity` (the panel, in the process `:launcher`) and `OpenAcActivity` (the drive). Back to the

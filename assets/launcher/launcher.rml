@@ -180,7 +180,7 @@
 		<div class="w-rows vanilla" data-if="weather_look == 'vanilla' &amp;&amp; weathers.size > 0">
 			<div class="v-row" data-for="g : weather_groups">
 				<line-icon data-attr-name="g.kind"/>
-				<div class="choice"><button class="word" data-for="w : g.items" data-class-on="w.id == weather_id" data-event-click="pick_weather(w.id)"><p class="keep">{{w.name}}</p><p class="show">{{w.name}}</p></button></div>
+				<div class="choice" data-class-many="g.items.size > 3"><button class="word" data-for="w : g.items" data-class-on="w.id == weather_id" data-event-click="pick_weather(w.id)"><p class="keep">{{w.name}}</p><p class="show">{{w.name}}</p></button></div>
 			</div>
 		</div>
 		<h2 class="t-head">Time of day</h2>

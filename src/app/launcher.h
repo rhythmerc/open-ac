@@ -29,7 +29,8 @@ struct LauncherOptions {
     std::string headset_state;
     // The headset's Steam made up for the picture: "signed-out", "signing-in", "connecting", "signed-in", "expired",
     // "offline", "reading" (its library being read), "downloading" (a car going, one waiting, one failed). Its catalog
-    // is the one kept in the user's folder.
+    // is the one kept in the user's folder. With --panel and nothing given: "signed-in", as the Quest always has Steam
+    // (its header shown); "none": no Steam.
     std::string steam_state;
     // CSP's configs made up for the picture: "first" (the set coming), "checking", "current", "updates", "offline",
     // "failed" (the set's download), "extras" (the chosen track's going), "extras-failed".

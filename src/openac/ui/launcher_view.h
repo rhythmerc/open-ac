@@ -112,6 +112,13 @@ public:
     void render();
     // Pictures or the track's line still being read.
     bool reading() const;
+    // What does not fit on the open screen, a line each, in dp: a choice of words on two lines or past its row, a
+    // one-line text past its box, a side's rows past its bottom (the Mode screen's left side: nearer it than `spare`).
+    // Each text taken as `wider` times its width: the Quest draws the same text a few percent wider than a PC.
+    // (Made for the Mode screen, the others measured as nothing cut off.) The headset's panel is laid out to hold its
+    // text kWiderText times wider and kSpare dp to spare under its left side.
+    std::vector<std::string> cut_off(float wider = 1, float spare = 0) const;
+    static constexpr float kWiderText = 1.08f, kSpare = 16;
 
 private:
     struct State;

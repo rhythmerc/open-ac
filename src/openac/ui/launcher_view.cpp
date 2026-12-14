@@ -1684,4 +1684,156 @@ void LauncherView::render() { s_->surface->render(); }
 
 bool LauncherView::reading() const { return s_->ground_coming.valid() || pictures().reading(); }
 
+namespace {
+
+struct Edges {
+    float left, top, right, bottom;
+};
+
+Edges content_of(Rml::Element* e) {
+    const Rml::Vector2f at = e->GetAbsoluteOffset(Rml::BoxArea::Content), size = e->GetBox().GetSize(Rml::BoxArea::Content);
+    return {at.x, at.y, at.x + size.x, at.y + size.y};
+}
+
+Edges margins_of(Rml::Element* e) {
+    const Rml::Box& b = e->GetBox();
+    const Rml::Vector2f at = e->GetAbsoluteOffset(Rml::BoxArea::Border), size = b.GetSize(Rml::BoxArea::Border);
+    return {at.x - b.GetEdge(Rml::BoxArea::Margin, Rml::BoxEdge::Left), at.y - b.GetEdge(Rml::BoxArea::Margin, Rml::BoxEdge::Top),
+            at.x + size.x + b.GetEdge(Rml::BoxArea::Margin, Rml::BoxEdge::Right), at.y + size.y + b.GetEdge(Rml::BoxArea::Margin, Rml::BoxEdge::Bottom)};
+}
+
+bool laid_out(Rml::Element* e) { // (in its parent's flow)
+    const Rml::Style::ComputedValues& v = e->GetComputedValues();
+    return v.display() != Rml::Style::Display::None && v.position() != Rml::Style::Position::Absolute && v.position() != Rml::Style::Position::Fixed;
+}
+
+// An element's own text as wide as it is drawn, `wider` times (its spans' padding as it is); -1 when it holds a box.
+float text_width(Rml::Element* e, float wider) {
+    float w = 0;
+    for (int i = 0; i < e->GetNumChildren(); ++i) {
+        Rml::Element* c = e->GetChild(i);
+        if (auto* t = rmlui_dynamic_cast<Rml::ElementText*>(c)) w += wider * float(Rml::ElementUtilities::GetStringWidth(e, t->GetText()));
+        else if (c->GetComputedValues().display() == Rml::Style::Display::Inline) {
+            const float in = text_width(c, wider);
+            if (in < 0) return -1;
+            w += in + c->GetBox().GetEdge(Rml::BoxArea::Padding, Rml::BoxEdge::Left) + c->GetBox().GetEdge(Rml::BoxArea::Padding, Rml::BoxEdge::Right);
+        } else return -1;
+    }
+    return w;
+}
+
+float column_gap(Rml::Element* e) {
+    const Rml::Style::LengthPercentage g = e->GetComputedValues().column_gap();
+    return g.type == Rml::Style::LengthPercentage::Length ? g.value : 0;
+}
+
+bool in_a_row(Rml::Element* e) {
+    const Rml::Style::ComputedValues& v = e->GetComputedValues();
+    return v.display() == Rml::Style::Display::Flex &&
+           (v.flex_direction() == Rml::Style::FlexDirection::Row || v.flex_direction() == Rml::Style::FlexDirection::RowReverse);
+}
+
+// What a row's other boxes take of it beside `e`, their text `wider` (where a box is as wide as its text); the ones
+// that grow take nothing.
+float beside(Rml::Element* e, float wider) {
+    Rml::Element* row = e->GetParentNode();
+    if (!row || !in_a_row(row)) return 0;
+    float taken = 0;
+    for (int i = 0; i < row->GetNumChildren(); ++i) {
+        Rml::Element* c = row->GetChild(i);
+        if (c == e || !laid_out(c)) continue;
+        taken += column_gap(row);
+        if (c->GetComputedValues().flex_grow() > 0) continue;
+        const Edges m = margins_of(c);
+        taken += m.right - m.left;
+        const float t = text_width(c, 1);
+        if (t > 0 && std::abs(c->GetBox().GetSize(Rml::BoxArea::Content).x - t) < 1.5f) taken += (wider - 1) * t;
+    }
+    return taken;
+}
+
+// The width `e` may take with its margins, its text and its row's `wider`: its row's, less the row's other boxes; a
+// column's, or where the column is as wide as what it holds (in a row, not growing), what the column may take.
+float room_for(Rml::Element* e, float wider) {
+    Rml::Element* up = e->GetParentNode();
+    if (!up) return 0;
+    const Edges c = content_of(up);
+    if (in_a_row(up)) return c.right - c.left - beside(e, wider);
+    Rml::Element* row = up->GetParentNode();
+    if (!row || !in_a_row(row) || up->GetComputedValues().flex_grow() > 0) return c.right - c.left;
+    const Edges m = margins_of(up);
+    return room_for(up, wider) - (m.right - m.left - (c.right - c.left));
+}
+
+} // namespace
+
+std::vector<std::string> LauncherView::cut_off(float wider, float spare) const {
+    const State& s = *s_;
+    std::vector<std::string> cut;
+    Rml::Element* main = s.screen == Screen::Mode && s.document ? s.document->GetElementById("mode") : nullptr;
+    if (!main) return cut;
+    s.surface->context()->Update();
+    const auto say = [&](Rml::Element* e, const std::string& text, const char* what, float px) {
+        char line[64];
+        std::snprintf(line, sizeof line, " %s %.1f dp", what, double(px / s.dp));
+        cut.push_back(e->GetAddress(false, false) + (text.empty() ? "" : " \"" + text + "\"") + line);
+    };
+    const auto text_of = [](Rml::Element* e) {
+        for (Rml::Element* c = e; c; c = c->GetNumChildren() > 0 ? c->GetChild(0) : nullptr)
+            if (auto* t = rmlui_dynamic_cast<Rml::ElementText*>(c)) return std::string(t->GetText());
+        return std::string();
+    };
+    // A choice of words: on one line, and within what its row leaves it with its words' text wider.
+    const auto choice = [&](Rml::Element* ch) {
+        std::vector<Rml::Element*> words;
+        for (int i = 0; i < ch->GetNumChildren(); ++i)
+            if (laid_out(ch->GetChild(i))) words.push_back(ch->GetChild(i));
+        if (words.empty()) return;
+        const float top = words.front()->GetAbsoluteOffset(Rml::BoxArea::Border).y;
+        if (std::any_of(words.begin(), words.end(), [&](Rml::Element* w) { return std::abs(w->GetAbsoluteOffset(Rml::BoxArea::Border).y - top) > 1; }))
+            say(ch, text_of(words.back()), "on a second line, its words", 0);
+        const Rml::Box& b = ch->GetBox();
+        float need = b.GetEdge(Rml::BoxArea::Margin, Rml::BoxEdge::Left) + b.GetEdge(Rml::BoxArea::Margin, Rml::BoxEdge::Right) + column_gap(ch) * float(words.size() - 1);
+        for (Rml::Element* w : words) {
+            Rml::Element* keep = w->GetNumChildren() > 0 && w->GetChild(0)->IsClassSet("keep") ? w->GetChild(0) : w;
+            need += w->GetBox().GetSize(Rml::BoxArea::Border).x + (wider - 1) * std::max(text_width(keep, 1), 0.0f);
+        }
+        const float room = room_for(ch, wider);
+        if (need > room + 0.5f) say(ch, text_of(words.back()), "past its row by", need - room);
+    };
+    // A line of text that does not wrap: within its box, or where its box is as wide as the text, within its row.
+    const auto text = [&](Rml::Element* e, float natural) {
+        const Edges c = content_of(e);
+        float room = c.right - c.left;
+        if (std::abs(room - natural) < 1.5f) {
+            const Edges m = margins_of(e);
+            room = room_for(e, wider) - (m.right - m.left - room);
+        }
+        if (const float need = text_width(e, wider); need > room + 0.5f) say(e, text_of(e), "past its box by", need - room);
+    };
+    std::function<void(Rml::Element*)> walk = [&](Rml::Element* e) {
+        if (e->GetComputedValues().display() == Rml::Style::Display::None) return;
+        if (e->IsClassSet("grid")) return; // (its places' long names end in an ellipsis)
+        if (e->IsClassSet("choice")) return choice(e);
+        if (const float t = text_width(e, 1); t > 0) {
+            if (e->GetComputedValues().white_space() == Rml::Style::WhiteSpace::Nowrap) text(e, t);
+            return;
+        }
+        for (int i = 0; i < e->GetNumChildren(); ++i) walk(e->GetChild(i));
+    };
+    walk(main);
+    // Each side's rows within it; the left side's with room to spare.
+    for (int i = 0; i < main->GetNumChildren(); ++i) {
+        Rml::Element* side = main->GetChild(i);
+        if (!laid_out(side)) continue;
+        const float bottom = content_of(side).bottom - (side->IsClassSet("stage") ? spare * s.dp : 0);
+        float lowest = 0;
+        Rml::Element* last = nullptr;
+        for (int k = 0; k < side->GetNumChildren(); ++k)
+            if (Rml::Element* c = side->GetChild(k); laid_out(c) && margins_of(c).bottom > lowest) lowest = margins_of(c).bottom, last = c;
+        if (last && lowest > bottom + 0.5f) say(last, "", "past its side's bottom by", lowest - bottom);
+    }
+    return cut;
+}
+
 } // namespace openac::ui

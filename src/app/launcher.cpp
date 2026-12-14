@@ -509,10 +509,12 @@ int write_shot(const LauncherOptions& o) {
         view->set_base_files(!o.no_base_files);
         const launcher::Library library = library_in(folder);
         view->set_library(library, s), view->set_folder(folder, shown(folder));
-        if (!o.steam_state.empty()) {
+        // (the Quest's launcher always has Steam: its panel's picture too, unless told otherwise)
+        const std::string steam_state = !o.steam_state.empty() ? o.steam_state : o.headset ? "signed-in" : "";
+        if (!steam_state.empty() && steam_state != "none") {
             const launcher::Library catalog = catalog_in(steam_folder() + "/catalog");
-            view->set_steam(made_up_steam(o.steam_state, library, catalog), catalog, 61'000'000'000ull);
-            if (o.steam_state == "signing-in") view->set_sign_in_code(write_code(steam_folder(), "https://s.team/q/1/1234567890123456789", 0));
+            view->set_steam(made_up_steam(steam_state, library, catalog), catalog, 61'000'000'000ull);
+            if (steam_state == "signing-in") view->set_sign_in_code(write_code(steam_folder(), "https://s.team/q/1/1234567890123456789", 0));
         }
         if (!o.csp_state.empty()) view->set_configs(made_up_configs(o.csp_state, s.track, library));
         if (!o.mod_state.empty() || o.screen == "mod") view->set_mod(made_up_mod(o.mod_state.empty() ? "done" : o.mod_state));
@@ -547,6 +549,9 @@ int write_shot(const LauncherOptions& o) {
             still = view->reading() && !results ? 0 : still + 1;
             SDL_Delay(5);
         }
+        // What does not fit (the Mode screen's; the panel's measured with the room it keeps for the Quest's text).
+        for (const std::string& c : o.headset ? view->cut_off(LauncherView::kWiderText, LauncherView::kSpare) : view->cut_off())
+            std::printf("does not fit: %s\n", c.c_str());
         SDL_Surface* read = SDL_RenderReadPixels(r, nullptr);
         target = read ? SDL_ConvertSurface(read, SDL_PIXELFORMAT_ABGR8888) : nullptr;
         SDL_DestroySurface(read);

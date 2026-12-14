@@ -128,7 +128,7 @@ h2.t-head { flex: 0 0 auto; height: 44dp; line-height: 44dp; margin-top: 32dp; }
 .w-row { display: flex; align-items: center; height: 48dp; }
 .w-group { margin-top: 12dp; }
 .w-row line-icon, .v-row line-icon { flex: 0 0 auto; width: 24dp; height: 24dp; color: var(--oa-text); }
-.w-name { flex: 0 0 auto; width: 112dp; margin-left: 14dp; font-size: 16dp; font-weight: 500; }
+.w-name { flex: 0 0 auto; width: 112dp; margin-left: 14dp; font-size: 16dp; font-weight: 500; white-space: nowrap; }
 .w-gauge { position: relative; flex: 1 1 0; min-width: 0; height: 48dp; margin-right: 20dp; }
 .w-gauge ruler { position: absolute; top: 0; left: 0; width: 100%; height: 48dp; color: var(--oa-text); ruler-track-color: #2a3445; ruler-tick-color: #3a4557; ruler-lit-color: var(--oa-text-2); ruler-needle-color: var(--oa-accent); }
 .w-gauge input { position: absolute; top: 0; left: 0; width: 100%; height: 48dp; cursor: pointer; }
@@ -471,15 +471,15 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 	.shelf { flex: 61 1 0; }
 	.hero { font-size: 72dp; letter-spacing: -3.6dp; }
 	.view { height: 152dp; }
-	#mode { gap: 20dp; }
+	#mode { gap: 16dp; }
 	#mode .stage { flex: 0 0 410dp; max-width: 410dp; } /* (the race's grid head needs the rest: about 530 dp) */
-	.mode-cards { height: 66dp; gap: 6dp; }
-	.mode-card { padding: 10dp 6dp; }
-	.mode-card.on { padding: 8.5dp 4.5dp; }
+	.mode-cards { height: 66dp; gap: 5dp; }
+	.mode-card { padding: 10dp 5dp; }
+	.mode-card.on { padding: 8.5dp 3.5dp; }
 	.mc-name { font-size: 16dp; }
-	.mc-line { margin-top: 4dp; font-size: 13dp; }
-	.w-head { height: 40dp; margin-top: 14dp; }
-	h2.t-head { height: 40dp; line-height: 40dp; margin-top: 12dp; }
+	.mc-line { margin-top: 4dp; font-size: 12.5dp; }
+	.w-head { height: 40dp; margin-top: 8dp; }
+	h2.t-head { height: 40dp; line-height: 40dp; margin-top: 8dp; }
 	.w-rows { gap: 0; margin-top: 0; }
 	.w-row { height: 44dp; }
 	.w-group { margin-top: 6dp; }
@@ -489,13 +489,19 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 	.w-fig { width: 74dp; font-size: 24dp; line-height: 44dp; }
 	.t-row, .t-row .w-gauge { height: 54dp; }
 	.vanilla { gap: 2dp; margin-top: 4dp; }
-	.looks .word, .paces .word, .v-row .word { font-size: 16dp; padding: 0 8dp; }
-	.looks .word .show, .paces .word .show, .v-row .word .show { left: 8dp; }
+	.looks .word, .paces .word { font-size: 16dp; padding: 0 8dp; }
+	.looks .word .show, .paces .word .show { left: 8dp; }
+	/* The game's weathers a row to a sky, never wrapped (but a pack's many): its words a size smaller and closer, the
+	   first one's text still in line with the Enhanced rows' names. */
+	.v-row .choice { flex-wrap: nowrap; gap: 0 8dp; margin-left: 6dp; }
+	.v-row .choice.many { flex-wrap: wrap; }
+	.v-row .word { font-size: 15dp; padding: 0 6dp; }
+	.v-row .word .show { left: 6dp; }
 	.panel { padding: 20dp; }
-	.grid-head { gap: 10dp; }
-	.grid-head .word { font-size: 15dp; padding: 0 8dp; }
-	.grid-head .word .show { left: 8dp; }
-	.grid-head .choice { margin-right: -9dp; }
+	.grid-head { gap: 6dp; }
+	.grid-head .word { font-size: 15dp; padding: 0 5dp; }
+	.grid-head .word .show { left: 5dp; }
+	.grid-head .choice { margin-right: -6dp; }
 	.steppers { gap: 16dp; }
 	.figure { min-width: 50dp; font-size: 36dp; }
 	.nudge { width: 30dp; }
