@@ -1469,7 +1469,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         opt.clouds.weather.apply(d->cloud_sky_.weather);
         std::printf("rain: %.2f, the road's wetness %.2f, its water %.2f\n", double(d->rain_.intensity), double(d->rain_.wetness), double(d->rain_.water));
     }
-    d->cloud_sky_.size = opt.clouds.size, d->cloud_sky_.slices = opt.clouds.slices;
+    d->cloud_sky_.size = opt.clouds.size, d->cloud_sky_.slices = opt.clouds.slices, d->cloud_sky_.temporal = opt.clouds.temporal;
     d->set_hours(opt.hours);
     if (d->weather_)
         std::printf("weather %s at %d:%02d, the sun %.0f degrees up, %zu clouds\n", weather_name.c_str(), int(d->hours_),

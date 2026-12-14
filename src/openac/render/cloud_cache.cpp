@@ -1,6 +1,7 @@
 #include "openac/render/cloud_cache.h"
 
 #include "openac/render/shaders/generated/cloud_march_frag.h"
+#include "openac/render/shaders/generated/cloud_march_frag_temporal.h"
 #include "openac/render/shaders/generated/sky_vert.h"
 
 #include "base/log.h"
@@ -31,6 +32,8 @@ struct CloudMarchUniforms {
     float ambient_bottom[4];
     float haze[4];
     float frame[4];
+    float temporal[4]; // (TEMPORAL alone)
+    float shift[4];
 };
 
 // How the weather's light lights the clouds (display space, fitted by eye, docs/CLOUDS.md): the light (the sun's or
@@ -45,6 +48,10 @@ constexpr float kWear = 0.35f;       // how far the detail wears the heaps' edge
 // Each band drawn again goes into what it held by this share (a running mean of the steps' starts, which move each
 // time), so the march's few steps smooth out over a few refreshes; a jump takes the new alone.
 constexpr float kKeepNew = 0.25f;
+// Temporal (CloudSky::temporal): each refresh goes into the last ones' result, moved with the clouds, by this share (a
+// running mean of about 15 refreshes: a texel's whole area and the steps' starts both smoothed, and nothing left
+// behind as the clouds move against the eyes); the clouds are taken to be this far up the layer as they are moved.
+constexpr float kTemporalKeepNew = 0.125f, kTemporalHeight = 0.4f;
 
 // The next mip level of RGBA8 texels: each the mean of the 2 x 2 (x 2) below it.
 std::vector<uint32_t> halved(const std::vector<uint32_t>& t, int side, bool cube) {
@@ -79,10 +86,11 @@ CloudCache::CloudCache(gr::GpuContext& ctx) : ctx_(ctx) {}
 
 CloudCache::~CloudCache() {
     SDL_GPUDevice* d = ctx_.device();
-    for (SDL_GPUTexture* t : {cube_, shape_, map_})
+    for (SDL_GPUTexture* t : {cube_, history_, shape_, map_})
         if (t) SDL_ReleaseGPUTexture(d, t);
     if (repeat_) SDL_ReleaseGPUSampler(d, repeat_);
-    if (pipeline_) SDL_ReleaseGPUGraphicsPipeline(d, pipeline_);
+    for (SDL_GPUGraphicsPipeline* p : {pipeline_, temporal_})
+        if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
 }
 
 bool CloudCache::make(const CloudSky& sky) {
@@ -90,6 +98,7 @@ bool CloudCache::make(const CloudSky& sky) {
     const int size = std::clamp(sky.size, 16, 2048);
     if (!cube_ || size_ != size) {
         if (cube_) SDL_ReleaseGPUTexture(device, cube_), cube_ = nullptr;
+        if (history_) SDL_ReleaseGPUTexture(device, history_), history_ = nullptr;
         // Half floats where the device draws into and samples them (the clouds' light goes past white), else bytes.
         const SDL_GPUTextureUsageFlags usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
         format_ = SDL_GPUTextureSupportsFormat(device, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, SDL_GPU_TEXTURETYPE_CUBE, usage)
@@ -105,7 +114,21 @@ bool CloudCache::make(const CloudSky& sky) {
         cube_ = SDL_CreateGPUTexture(device, &ci);
         size_ = cube_ ? size : 0;
         drawn_ = false;
-        if (pipeline_) SDL_ReleaseGPUGraphicsPipeline(device, pipeline_), pipeline_ = nullptr; // (its format may differ)
+        // (their format may differ)
+        for (SDL_GPUGraphicsPipeline** p : {&pipeline_, &temporal_})
+            if (*p) SDL_ReleaseGPUGraphicsPipeline(device, *p), *p = nullptr;
+    }
+    if (sky.temporal && !history_ && cube_ && !history_failed_) {
+        SDL_GPUTextureCreateInfo ci{};
+        ci.type = SDL_GPU_TEXTURETYPE_CUBE;
+        ci.format = format_;
+        ci.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        ci.width = ci.height = Uint32(size_);
+        ci.layer_count_or_depth = 6;
+        ci.num_levels = 1;
+        history_ = SDL_CreateGPUTexture(device, &ci);
+        if (history_) drawn_ = false; // (the history from a whole cube)
+        else history_failed_ = true, LOG_WARN("procedural clouds: no history (drawn as without): %s", SDL_GetError());
     }
     if (!repeat_) {
         SDL_GPUSamplerCreateInfo si{};
@@ -115,13 +138,16 @@ bool CloudCache::make(const CloudSky& sky) {
         si.max_lod = 16;
         repeat_ = SDL_CreateGPUSampler(device, &si);
     }
-    if (!pipeline_ && cube_) {
+    // The march's pipeline: blended into what the cube holds by a constant (kKeepNew; 1: the new alone), or, temporal,
+    // with the history as a third texture.
+    auto pipeline = [&](const unsigned char* code, size_t bytes, Uint32 samplers) -> SDL_GPUGraphicsPipeline* {
+        SDL_GPUGraphicsPipeline* made = nullptr;
         SDL_GPUShader* vs = ctx_.create_shader(spirv(shaders::sky_vert_spv, sizeof(shaders::sky_vert_spv)), true, 0, 1);
-        SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::cloud_march_frag_spv, sizeof(shaders::cloud_march_frag_spv)), false, 2, 1);
+        SDL_GPUShader* fs = ctx_.create_shader(spirv(code, bytes), false, samplers, 1);
         if (vs && fs) {
             SDL_GPUColorTargetDescription color{};
             color.format = format_;
-            SDL_GPUColorTargetBlendState& b = color.blend_state; // (kKeepNew)
+            SDL_GPUColorTargetBlendState& b = color.blend_state;
             b.enable_blend = true;
             b.src_color_blendfactor = b.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_CONSTANT_COLOR;
             b.dst_color_blendfactor = b.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_CONSTANT_COLOR;
@@ -135,11 +161,15 @@ bool CloudCache::make(const CloudSky& sky) {
             pi.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
             pi.target_info.color_target_descriptions = &color;
             pi.target_info.num_color_targets = 1;
-            pipeline_ = SDL_CreateGPUGraphicsPipeline(device, &pi);
+            made = SDL_CreateGPUGraphicsPipeline(device, &pi);
         }
         for (SDL_GPUShader* sh : {vs, fs})
             if (sh) SDL_ReleaseGPUShader(device, sh);
-    }
+        return made;
+    };
+    if (!pipeline_ && cube_) pipeline_ = pipeline(shaders::cloud_march_frag_spv, sizeof(shaders::cloud_march_frag_spv), 2);
+    if (sky.temporal && !temporal_ && cube_)
+        temporal_ = pipeline(shaders::cloud_march_frag_temporal_spv, sizeof(shaders::cloud_march_frag_temporal_spv), 3);
     return cube_ && repeat_ && pipeline_;
 }
 
@@ -256,26 +286,35 @@ void CloudCache::update(SDL_GPUCommandBuffer* cmd, const CloudSky& sky, const Li
     put(u.ambient_top, top);
     put(u.ambient_bottom, top * kFloor);
     put(u.haze, min1(s.horizon * 1.5f), kHaze);
-    // The steps' start moves each refresh (by the golden ratio's share), so their mean smooths.
-    ++refreshes_;
-    u.frame[0] = all ? 0.0f : std::fmod(0.618034f * float(refreshes_ % 1024), 1.0f);
     u.frame[1] = 1.5707963f / float(size_); // a texel's angle across, radians
     u.frame[2] = float(t_shape_side_);
     u.frame[3] = float(t_map_side_);
+    const bool temporal = sky.temporal && history_ && temporal_; // (else as without)
+    if (temporal != was_temporal_) all = true, was_temporal_ = temporal;
+    u.temporal[2] = cw.base + kTemporalHeight * u.layer[1];
+    // Where the noise is read for the eyes now (CloudSky::offsets, unwrapped): a band's shift is this less its own
+    // last refresh's.
+    const double at_x = double(eyes.x) - sky.drift_x, at_z = double(eyes.z) - sky.drift_z;
 
     const int slices = std::clamp(sky.slices, 1, size_);
-    const int total = 6 * slices, count = all ? total : 6;
+    const int total = 6 * slices;
+    if (int(bands_.size()) != total) bands_.assign(size_t(total), {}), all = true;
+    if (all) bands_.assign(size_t(total), {});
+    const int count = all ? total : 6;
     const int first = all ? 0 : next_band_;
     next_band_ = all ? 0 : (next_band_ + count) % total;
-    const SDL_GPUTextureSamplerBinding textures[2] = {{map_, repeat_}, {shape_, repeat_}};
+    const SDL_GPUTextureSamplerBinding textures[3] = {{map_, repeat_}, {shape_, repeat_}, {history_, repeat_}};
+    struct Rows {
+        int face, row0, row1;
+    };
+    std::vector<Rows> drawn;
     for (int k = 0; k < count;) {
-        // The bands from here on in the same face, together.
+        // The bands from here on in the same face, in one pass.
         const int band = (first + k) % total, face = band / slices, from = band % slices;
         const int to = from + std::min(count - k, slices - from);
         k += to - from;
         // The face straight down (-y) has none: drawn (cleared) the first time alone.
         if (face == 3 && drawn_) continue;
-        const int row0 = from * size_ / slices, row1 = to * size_ / slices;
         SDL_GPUColorTargetInfo ct{};
         ct.texture = cube_;
         ct.layer_or_depth_plane = Uint32(face);
@@ -283,21 +322,53 @@ void CloudCache::update(SDL_GPUCommandBuffer* cmd, const CloudSky& sky, const Li
         ct.store_op = SDL_GPU_STOREOP_STORE;
         SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, nullptr);
         if (!pass) return;
-        SDL_BindGPUGraphicsPipeline(pass, pipeline_);
-        const float keep = all ? 1.0f : kKeepNew;
+        SDL_BindGPUGraphicsPipeline(pass, temporal ? temporal_ : pipeline_);
+        // (temporal: the shader mixes the history in itself, the new written as it is)
+        const float keep = all || temporal ? 1.0f : kKeepNew;
         SDL_SetGPUBlendConstants(pass, SDL_FColor{keep, keep, keep, keep});
-        const SDL_Rect scissor{0, row0, size_, row1 - row0};
-        SDL_SetGPUScissor(pass, &scissor);
         SkyVertexUniforms vu{};
         const gr::Mat4 inv = gr::inverse(cube_face(face, {0, 0, 0}, 0.05f));
         for (int v = 0; v < 2; ++v)
             for (int i = 0; i < 16; ++i) vu.inverse_view_proj[v][i] = inv.m[size_t(i)];
         SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
-        SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof(u));
-        SDL_BindGPUFragmentSamplers(pass, 0, textures, 2);
-        SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+        SDL_BindGPUFragmentSamplers(pass, 0, textures, temporal ? 3 : 2);
+        // Each band its own count of refreshes: the steps' start moves by the golden ratio's share at each (its mean
+        // smooths over a few), and, temporal, the place within the texel by the next of cloud_jitter's.
+        for (int b = from; b < to;) {
+            Band& was_band = bands_[size_t(face * slices + b)];
+            int e = b + 1; // (the bands after it as far as they were refreshed alike: one draw)
+            while (e < to && bands_[size_t(face * slices + e)].refreshes == was_band.refreshes &&
+                   bands_[size_t(face * slices + e)].x == was_band.x && bands_[size_t(face * slices + e)].z == was_band.z)
+                ++e;
+            const unsigned n = was_band.refreshes;
+            u.frame[0] = all ? 0.0f : float(std::fmod(0.6180339887 * double(n % (1u << 20)), 1.0));
+            cloud_jitter(all ? 0 : n, u.temporal[0], u.temporal[1]);
+            // (the mean of all its refreshes until there are enough, then the running mean)
+            u.temporal[3] = all ? 1.0f : std::max(1.0f / float(n + 1), kTemporalKeepNew);
+            u.shift[0] = float(at_x - was_band.x), u.shift[1] = float(at_z - was_band.z);
+            SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof(u));
+            const int row0 = b * size_ / slices, row1 = e * size_ / slices;
+            const SDL_Rect scissor{0, row0, size_, row1 - row0};
+            SDL_SetGPUScissor(pass, &scissor);
+            SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+            for (int i = b; i < e; ++i) bands_[size_t(face * slices + i)] = {n + 1, at_x, at_z};
+            texels_ += size_ * (row1 - row0);
+            b = e;
+        }
         SDL_EndGPURenderPass(pass);
-        texels_ += size_ * (row1 - row0);
+        drawn.push_back({face, from * size_ / slices, to * size_ / slices});
+    }
+    // Temporal: the rows drawn copied into the history, so the two are alike again.
+    if (temporal && !drawn.empty()) {
+        SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
+        for (const Rows& r : drawn) {
+            SDL_GPUTextureLocation src{}, dst{};
+            src.texture = cube_, dst.texture = history_;
+            src.layer = dst.layer = Uint32(r.face);
+            src.y = dst.y = Uint32(r.row0);
+            SDL_CopyGPUTextureToTexture(copy, &src, &dst, Uint32(size_), Uint32(r.row1 - r.row0), 1, false);
+        }
+        SDL_EndGPUCopyPass(copy);
     }
     if (all) drawn_ = true;
 }

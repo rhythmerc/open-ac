@@ -62,6 +62,9 @@ struct CloudSky {
     double drift_x = 0, drift_z = 0;
     int size = 256;   // the cache's face, texels
     int slices = 16;  // a face drawn again in this many slices, one each frame (1: all of it every frame)
+    // Each refresh marched at its own place within each texel and added to the last refreshes' result moved by how far
+    // the clouds have gone against the eyes since (docs/CLOUDS.md "Temporal"); off: the texels' middles, blended in place.
+    bool temporal = false;
     // The weather carried along by the wind for `seconds`.
     void step(double seconds);
     // Where the textures are read for a place at (x, z) in the world: each texture's corner, metres, wrapped into its
@@ -87,6 +90,18 @@ float cloud_light_through(const CloudSky& sky, double x, double z, const gr::Vec
 // How much of the sky the clouds cover over (x, z) in the world: the weather's coverage where the weather map gathers
 // them, about 0 to 1 (past 1, overcast with no holes); the weather's coverage alone without their noise.
 float cloud_cover_at(const CloudSky& sky, double x, double z);
+// The cache made temporal (CloudSky::temporal, docs/CLOUDS.md "Temporal"). The n-th refresh's place within a texel,
+// -0.5 to 0.5 each way: the R2 sequence (from the plastic number, the golden ratio's in two dimensions), whose first n
+// places cover the texel evenly for any n, so a texel's running mean is its whole area's.
+void cloud_jitter(unsigned n, float& x, float& y);
+// How far along a direction going up by `dy` (its y, unit) from the eyes to the shell `height` metres above the ground
+// around the earth (cloud_march.frag's to_shell): the layer is met this far out.
+float cloud_shell_distance(float dy, float height);
+// Where the cache held, at its last refresh, what is now towards `d` (unit): the clouds `height` metres up (met at
+// most `farthest` out) moved by `shift_x`, `shift_z` metres against the eyes since (the drift's place in the noise less
+// the eyes', then less now: the car's travel less the wind's). The clouds are kilometres away: a direction alone.
+gr::Vec3 cloud_history_dir(const gr::Vec3& d, float height, float farthest, float shift_x, float shift_z);
+
 // The extinction a metre of density 1 has (CloudWeather::density 1), per metre: shared with cloud_march.frag.
 inline constexpr float kCloudExtinction = 0.008f;
 

@@ -131,8 +131,10 @@
 //                                                        their weather by hand: --cloud-cover <0..1>, --cloud-type <0 stratus
 //                                                        .. 1 cumulus>, --cloud-density <x>, --cloud-base <m>, --cloud-thickness
 //                                                        <m>, --cloud-wind <m/s>[,<degrees>]; --cloud-size <texels a face>
-//                                                        (256), --cloud-slices <n> (16), --cloud-shadows on|off; the rain their
-//                                                        heaviest let fall: --cloud-rain <0..1> (0.5 heavy)
+//                                                        (256), --cloud-slices <n> (16), --cloud-temporal on|off (each refresh
+//                                                        at its own place in a texel, the last ones moved with the clouds:
+//                                                        off), --cloud-shadows on|off; the rain their heaviest let fall:
+//                                                        --cloud-rain <0..1> (0.5 heavy)
 //            [--rain on | off | <intensity>[,<wetness>,<water>]]  rain (docs/RAIN.md): the weather's, none, or this state now
 //                                                        (wetness 1 and water the intensity where not given; the clouds made
 //                                                        heavy enough); --wet on|off (the track darker, glossier, the road
@@ -696,6 +698,7 @@ int main(int argc, char** argv) {
             if (n >= 2) scene.clouds.weather.wind_heading = heading;
         } else if (a == "--cloud-size" && i + 1 < argc) scene.clouds.size = std::atoi(argv[++i]);
         else if (a == "--cloud-slices" && i + 1 < argc) scene.clouds.slices = std::atoi(argv[++i]);
+        else if (a == "--cloud-temporal" && i + 1 < argc) scene.clouds.temporal = std::string(argv[++i]) == "on";
         else if (a == "--cloud-shadows" && i + 1 < argc) scene.clouds.shadows = std::string(argv[++i]) == "on";
         else if (a == "--cloud-rain" && i + 1 < argc) scene.clouds.weather.rain = float(std::atof(argv[++i]));
         else if (a == "--rain" && i + 1 < argc) {

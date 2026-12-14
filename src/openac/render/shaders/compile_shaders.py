@@ -36,6 +36,7 @@ SHADERS = [("forward_vert", "forward.vert", []), ("forward_vert_multiview", "for
            ("windscreen_vert", "windscreen.vert", []), ("windscreen_vert_multiview", "windscreen.vert", ["MULTIVIEW"]),
            ("windscreen_frag", "windscreen.frag", []),
            ("cloud_vert", "cloud.vert", []), ("cloud_frag", "cloud.frag", []), ("cloud_march_frag", "cloud_march.frag", []),
+           ("cloud_march_frag_temporal", "cloud_march.frag", ["TEMPORAL"]),
            ("temporal_vert", "temporal.vert", []), ("temporal_vert_multiview", "temporal.vert", ["MULTIVIEW"]),
            ("temporal_frag", "temporal.frag", []), ("temporal_upscale_frag", "temporal_upscale.frag", []),
            ("temporal_mirror_frag", "temporal_mirror.frag", []),

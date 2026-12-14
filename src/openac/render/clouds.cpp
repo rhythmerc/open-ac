@@ -264,4 +264,21 @@ float cloud_light_through(const CloudSky& sky, double x, double z, const gr::Vec
     return std::exp(-depth * dt * w.density * kCloudExtinction);
 }
 
+void cloud_jitter(unsigned n, float& x, float& y) {
+    // (in double: n * 1/g loses its fraction in a float after a few thousand refreshes)
+    const double g = 1.32471795724474602596, a1 = 1 / g, a2 = 1 / (g * g);
+    const double k = double(n % (1u << 24));
+    x = float(std::fmod(0.5 + a1 * k, 1.0) - 0.5), y = float(std::fmod(0.5 + a2 * k, 1.0) - 0.5);
+}
+
+float cloud_shell_distance(float dy, float height) {
+    const float r = CloudTextures::kPlanet, c = height * (2 * r + height), b = r * dy;
+    return c / (std::sqrt(b * b + c) + b);
+}
+
+gr::Vec3 cloud_history_dir(const gr::Vec3& d, float height, float farthest, float shift_x, float shift_z) {
+    const float t = std::min(cloud_shell_distance(d.y, height), farthest);
+    return gr::normalize(gr::Vec3{d.x * t + shift_x, d.y * t, d.z * t + shift_z});
+}
+
 } // namespace openac::render

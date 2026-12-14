@@ -29,10 +29,11 @@ struct CloudOverrides {
 };
 
 // How a drive has them (DriveOptions::clouds; flags --cloud-*): the knobs set by hand, the cache's face (texels) and
-// its slices (render::CloudSky), whether they shade the sun on the car (cheaply: one ray towards it a frame).
+// its slices (render::CloudSky) and whether they are marched temporally, whether they shade the sun on the car (cheaply: one ray towards it a frame).
 struct CloudOptions {
     CloudOverrides weather;
     int size = 256, slices = 16;
+    bool temporal = false; // render::CloudSky::temporal
     bool shadows = true;
 };
 

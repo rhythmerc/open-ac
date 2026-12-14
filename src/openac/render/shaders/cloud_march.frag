@@ -4,12 +4,19 @@
 // few steps, each lit by the light (the sun, or the moon) through two steps towards it, its light scattered many times
 // as three octaves of the once-scattered (Hillaire, SIGGRAPH 2016), plus the sky's light from above and less below;
 // far ones go into the horizon's haze. Written as the sky takes it (sky.glsl's `clouds`): their light, display space,
-// already times how much of the sky they hide, and that share in alpha. Drawn with sky.vert (its direction).
+// already times how much of the sky they hide, and that share in alpha. Drawn with sky.vert (its direction). With
+// TEMPORAL (CloudSky::temporal), each refresh marched at its own place within the texel and mixed here with the last
+// refreshes' result, moved with the clouds.
 
 layout(location = 0) in vec3 v_dir;
 
 layout(set = 2, binding = 0) uniform sampler2D weather_map; // r where clouds gather, g their kind's stray
 layout(set = 2, binding = 1) uniform sampler3D shape_noise; // r their heaps, gba Worley's billows
+#ifdef TEMPORAL
+// The cache as the last refreshes left it (render/cloud_cache.h, CloudSky::temporal): a copy, so it is read while the
+// cache is drawn.
+layout(set = 2, binding = 2) uniform samplerCube history_map;
+#endif
 
 layout(set = 3, binding = 0) uniform CloudMarchUniforms {
     vec4 weather;   // x coverage, y kind (0 stratus .. 1 cumulus), z extinction a metre of density 1, w steps
@@ -24,6 +31,11 @@ layout(set = 3, binding = 0) uniform CloudMarchUniforms {
     vec4 haze;      // rgb: the horizon's colour far clouds go into, w: 1 / the distance that takes them most of the way
     vec4 frame;     // x: the steps' start this refresh (0..1), y: a texel's angle (radians), z: the heaps' texels a side,
                     // w: the map's
+#ifdef TEMPORAL
+    vec4 temporal;  // xy: this refresh's place within the texel (texels, -0.5..0.5); z: the height (metres above the
+                    // eyes) the history is moved at; w: the new march's share (1: the history not read)
+    vec4 shift;     // xy: metres the clouds have moved against the eyes since this band's last refresh (x, z)
+#endif
 };
 
 layout(location = 0) out vec4 o_color;
@@ -75,12 +87,11 @@ float phase(float c, float g) {
     return (1.0 - g2) / pow(max(1.0 + g2 - 2.0 * g * c, 1e-4), 1.5);
 }
 
-void main() {
-    o_color = vec4(0.0);
-    const vec3 d = normalize(v_dir);
-    if (d.y < -0.03 || weather.x <= 0.0) return;
+// The clouds towards d (unit): their light, already times how much of the sky they hide, and that share.
+vec4 march(vec3 d) {
+    if (d.y < -0.03 || weather.x <= 0.0) return vec4(0.0);
     const float t0 = to_shell(d.y, layer.x);
-    if (t0 >= layer.w) return;
+    if (t0 >= layer.w) return vec4(0.0);
     // At most 6 km into the layer (low down, the way through it is tens of km: its first few hide the rest, and the
     // steps stay a few hundred metres apart).
     const float t1 = min(min(to_shell(d.y, layer.x + layer.y), layer.w), t0 + 6000.0);
@@ -134,5 +145,25 @@ void main() {
     const float hidden = 1.0 - through;
     // Far away, into the haze of the horizon.
     const float near = exp(-first * haze.w);
-    o_color = vec4(mix(haze.rgb * hidden, lit, near), hidden);
+    return vec4(mix(haze.rgb * hidden, lit, near), hidden);
+}
+
+void main() {
+#ifdef TEMPORAL
+    // Marched from this refresh's place within the texel (v_dir goes one texel's way along x and y by its
+    // derivatives); the last refreshes' result read where what is now at the texel's middle was then: the clouds at
+    // the layer's height, moved by the shift (render/clouds.h cloud_history_dir). Kilometres away, they are moved by a
+    // direction alone, and the cache is in the world's directions: the head's turn does not move them.
+    const vec4 now = march(normalize(v_dir + dFdx(v_dir) * temporal.x + dFdy(v_dir) * temporal.y));
+    if (temporal.w >= 1.0) {
+        o_color = now;
+        return;
+    }
+    const vec3 middle = normalize(v_dir);
+    const float t = min(to_shell(middle.y, temporal.z), layer.w);
+    const vec4 was = texture(history_map, normalize(middle * t + vec3(shift.x, 0.0, shift.y)));
+    o_color = mix(was, now, temporal.w);
+#else
+    o_color = march(normalize(v_dir));
+#endif
 }

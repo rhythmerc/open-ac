@@ -8,6 +8,7 @@ moon) and sky. They are a **look replacement** (docs/LIGHTING.md): one switch, o
 | Switch | Flag | |
 | --- | --- | --- |
 | Clouds | `--clouds procedural \| game \| off` | Ours (Enhanced), the game's pictures (Vanilla), or none. The headset's debug panel: Look, "Clouds". |
+| Temporal | `--cloud-temporal on \| off` | Ours marched at a new place in each texel each refresh, mixed with the last refreshes' moved with the clouds ("Temporal"); off. |
 
 Ideas from Guerrilla's talks on Horizon Zero Dawn's clouds (SIGGRAPH 2015 and 2017: a weather map of where cloud is,
 a height profile by kind, Perlin-Worley noise wearing it away) and Hillaire's on Frostbite's (SIGGRAPH 2016: light
@@ -65,8 +66,13 @@ lit where it is; coarse again after four without cloud. The coarse density first
 cloud; the noise read at the mip level of a texel's width there (far clouds would shimmer otherwise). At each step
 with cloud, two steps towards the light (150 and 600 m), three octaves of scattering (each less of the light, through
 less of the depth, less forward), plus the sky's light, less at the layer's floor. The steps start a share of a step
-along, by a pattern of the texel's own that moves each refresh, and each band drawn again goes into what it held by a
-quarter (a running mean: the few steps smooth out over a few refreshes; a jump takes the new alone). Far clouds go
+along, by a pattern of the texel's own (interleaved gradient noise of its place) that moves by the golden ratio's share
+at each of the band's own refreshes, and each band drawn again goes into what it held by a quarter (a running mean: the
+few steps smooth out over a few refreshes; a jump takes the new alone). The pattern moved by a count of frames at
+first: a band, drawn every 16th frame, then moved by 16 x 0.618, about 0.89 of a step each refresh (nearly where it
+was), so its mean kept the pattern. Where a few coarse steps found or missed a thin cloud by it, the pattern stayed as
+a lattice of light and dark texels at the clouds' edges, each texel 5 to 8 of the eyes' pixels across: the squares
+("Temporal" below has the pictures). Far clouds go
 into the horizon's colour (most of the way 30 km out). Their light, in display space as the sky is: the sun's (or
 the moon's) times 0.22, held to 3.5 at most in its brightest channel (AC's low sun is 9 in `3_clear`: a sunset's
 clouds would be white), and the sky's (0.18 of the ambient light's and 0.2 of the sky's half way up; half that at the
@@ -75,6 +81,57 @@ floor), fitted by eye: a sunlit heap white, its shade a light grey, backlit core
 Day, sunset and night follow the weather's colours (`light::day_light`): the clouds are lit by `Lighting::Sky`'s
 `cloud_light` from `cloud_light_dir` (the sun's light, display space, going as the sun sets; the moon's by night),
 and by the sky's colours, which go to the night's.
+
+## Temporal (`--cloud-temporal on|off`, off; `CloudSky::temporal`)
+
+The cache is already the clouds' history: a cube of the world's directions, shared by both eyes, so the head's turn
+and the eyes' own temporal antialiasing never move what it holds, there is nothing at a view's edge it has not seen,
+and space warp's frames read the sky as the eyes drew it. What it lacked was each texel's whole area (it marched its
+middle alone, so a cloud's edge stepped from texel to texel) and a mean over more refreshes without the clouds
+smearing as they move. Temporal, each band's refresh:
+
+- **Marches from its own place within the texel**: the n-th of the band's refreshes at the n-th place of the R2
+  sequence (`render::cloud_jitter`: from the plastic number, the first n of it spread evenly over the texel for any n),
+  the direction moved that share of a texel along the face (`v_dir`'s derivatives); the steps' start as above.
+- **Mixes it with the last refreshes', moved with the clouds**: a copy of the cube (the rows drawn are copied into it
+  after each frame's passes, so the cube is read as it is drawn into) read where what is now at the texel's middle was
+  at the band's last refresh (`render::cloud_history_dir`): the clouds taken at 0.4 of the way up the layer, moved by
+  how far the noise's place for the eyes has gone since (the car's travel less the wind's drift, kept for each band in
+  double). Kilometres away, a direction moves them: the head's translation does not enter. The new march takes an
+  eighth (a running mean of about 15 refreshes); after a jump, the mean of all the refreshes since until there are
+  eight. A jump (as above) takes the new alone.
+- **No clamp against the new sample's neighbours.** The new march is the noisy one (a thin cloud found or missed), so a
+  clamp to its neighbourhood would keep its noise; the history does not go stale by the view (the cube does not turn
+  with it), only by the clouds' motion (moved), their light (a jump past a fifth or 2 degrees) and their shapes'
+  churn (the detail drifts a fifth faster than the wind: under 2 m/s, a few metres in the mean's 2 to 3 seconds).
+
+The eyes read the cube as before (bilinear, sky.frag): its texels are now the means of their areas, so the edges go
+smoothly instead of in steps. Head turns: nothing to do (the cube is the world's directions; the eyes' antialiasing
+moves the sky by the turn as before). Camera cuts and new places: the eyes moving a kilometre at once is a jump.
+
+Pictures (desktop, 1600x900 at 50 degrees, about 18 pixels a degree as the Quest 3's eyes; a cube texel 6 of them;
+Magione, `--clouds procedural --cloud-cover 0.5`, frame 600): at 14:00, the lattice of squares on a small cloud's edge
+before; the band's own count leaves it soft but a little lumpy; temporal, smooth, as `--cloud-size 1024 --cloud-slices
+1` has it apart from that one's finer grain. At 18:00 against the low sun, the horizon's heaps' edges went in steps of a
+texel before, temporal smooth. With the wind at 60 m/s (as the car's travel at 216 km/h), temporal sits within 4
+pixels of the reference (`--cloud-slices 1`, the clouds hardly moving between refreshes) where the old mean trails by
+12 to 14.
+
+Cost (the desktop VR build on Monado, Magione at 14:00, `--cloud-cover 0.5`, `--gpu-parts`' clouds, medians of runs
+taken in turn): at 16 slices 0.14 ms off, 0.17 to 0.18 temporal, where the two passes' fixed cost is most of it. The
+whole cube each frame (`--cloud-slices 1`, the march nearly all of it, as on the Quest): 1.13 to 1.18 ms off, 1.34 to
+1.41 temporal, so temporal's march costs about 1.19 times as much a texel. Nearly all of that is the history's read
+(1.37 without the moved march; the moved march and the shader's form alone, 1.11); a texture read after the march's
+60 to 80, it seems to be the cache it shares with the noise more than its own work. The copy (1/16 of the cube a frame,
+about 200 KB) is within the runs' spread. Temporal at `--cloud-slices 32` looks as 16 does (the mean over twice as many
+frames, moved) and marches half as many texels: 0.10 to 0.14 ms here, and on the Quest, where the march is the cost,
+about 0.6 of today's (half the texels at 1.19 times each). At 36 frames a second (space warp) a band is refreshed every
+0.9 s at 32 slices; the mean's lag only shows on light changing faster than a jump, as the clock run fast.
+
+What the old mean missed, found by the way: the car's travel moves the clouds overhead across the cube's texels faster
+than the wind (60 m/s under a layer 1.5 km up is about 1.7 texels a refresh at 16 slices, 72 frames a second), and a
+running mean in place trails them by its lag (3 refreshes at a quarter, about 5 texels overhead at speed). Temporal
+moves the history with them.
 
 ## Their shadow (`render::cloud_light_through`)
 
@@ -101,3 +158,5 @@ at 16 slices: `--cloud-slices 32` halves it, `--cloud-size 192` takes 0.56 of it
 - Lightning, god rays; clouds lit by the city at night (an overcast night over a lit track glows from below); the sun's disc dimmed by the procedural clouds already,
   but the stars and moon still also by the weather's `COVER`.
 - Shadows per place (a shadow map of the layer over the track) instead of one ray from the car.
+- Temporal: measured on the Quest (on, and on with `--cloud-slices 32`, against off); then on by default with the
+  slices it can afford, and fewer steps a refresh (the mean over many refreshes smooths what fewer steps miss).

@@ -5,9 +5,11 @@
 #include "openac/light/day.h"
 #include "openac/light/look.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 using namespace openac;
 namespace gr = gt3r::render;
@@ -144,4 +146,61 @@ TEST(clouds_switch) {
     const render::Lighting day = light::day_light(w, path, 13), night = light::day_light(w, path, 1);
     CHECK(day.sky.cloud_light.x == day.sun_color.x && day.sky.cloud_light_dir.y > 0.5f);
     CHECK(night.sky.cloud_light_dir.y > 0 && gr::dot(night.sky.cloud_light_dir, night.sun) > 0.999f);
+}
+
+TEST(clouds_temporal_jitter_covers_texel) {
+    // Each refresh's place within the texel: inside it, the first n spread evenly for any n (no two closer than about
+    // 0.6 of the even spacing 1 / sqrt(n)), the first at its middle, their mean going to it.
+    std::vector<float> xs, ys;
+    for (unsigned n = 0; n < 256; ++n) {
+        float x, y;
+        render::cloud_jitter(n, x, y);
+        CHECK(x >= -0.5f && x < 0.5f && y >= -0.5f && y < 0.5f);
+        xs.push_back(x), ys.push_back(y);
+    }
+    CHECK(xs[0] == 0 && ys[0] == 0);
+    for (size_t count : {4u, 16u, 64u, 256u}) {
+        float closest = 2, mx = 0, my = 0;
+        for (size_t i = 0; i < count; ++i) {
+            mx += xs[i] / float(count), my += ys[i] / float(count);
+            for (size_t j = 0; j < i; ++j) closest = std::min(closest, std::hypot(xs[i] - xs[j], ys[i] - ys[j]));
+        }
+        CHECK(closest * std::sqrt(float(count)) > 0.6f);
+        CHECK(std::fabs(mx) < (count < 64 ? 0.15f : 0.02f) && std::fabs(my) < (count < 64 ? 0.15f : 0.02f));
+    }
+    // (the same after many refreshes: no float's fraction lost)
+    float a, b, c, d;
+    render::cloud_jitter(5, a, b), render::cloud_jitter(5 + (1u << 24), c, d);
+    CHECK(a == c && b == d);
+    render::cloud_jitter(1000003, a, b);
+    CHECK(a >= -0.5f && a < 0.5f && b >= -0.5f && b < 0.5f);
+}
+
+TEST(clouds_temporal_history_follows_clouds) {
+    // The shell around the earth: met straight up at its height, flat-like high up, much farther at the horizon.
+    CHECK(std::fabs(render::cloud_shell_distance(1, 1500) - 1500) < 0.01f);
+    CHECK(std::fabs(render::cloud_shell_distance(0.5f, 1500) - 3000) < 3); // (the earth's curve: a metre or so)
+    CHECK(std::fabs(render::cloud_shell_distance(0, 1500) - std::sqrt(2 * render::CloudTextures::kPlanet * 1500.0f)) < 20);
+    // Unmoved, the history is read where the texel is.
+    const gr::Vec3 d = gr::normalize(gr::Vec3{0.3f, 0.7f, -0.4f});
+    // (the angle between two unit directions, radians: a cache's texel is about 0.006 across)
+    auto angle = [](const gr::Vec3& a, const gr::Vec3& b) { return std::atan2(gr::length(gr::cross(a, b)), gr::dot(a, b)); };
+    CHECK(angle(render::cloud_history_dir(d, 2000, 80000, 0, 0), d) < 1e-5f);
+    // A cloud 2 km up held in the noise, the wind and the eyes moving for a second (the cache's shift: where the noise
+    // is read for the eyes now less then): where it was seen then is where the history is read for where it is now.
+    render::CloudSky sky;
+    sky.weather.wind = 12, sky.weather.wind_heading = 40;
+    const double eyes_then[2] = {100, -50}, eyes_now[2] = {160, -50}; // (the car 60 m/s along x)
+    const double then_x = eyes_then[0] - sky.drift_x, then_z = eyes_then[1] - sky.drift_z;
+    sky.step(1);
+    const double now_x = eyes_now[0] - sky.drift_x, now_z = eyes_now[1] - sky.drift_z;
+    for (const gr::Vec3 place : {gr::Vec3{800, 2000, 1200}, gr::Vec3{-300, 2000, 150}, gr::Vec3{3000, 2000, -2500}}) {
+        // (the cloud's place in the noise, the eyes' place then and now taken from it)
+        const double nx = double(place.x) + then_x, nz = double(place.z) + then_z;
+        const gr::Vec3 was = gr::normalize(place);
+        const gr::Vec3 is = gr::normalize(gr::Vec3{float(nx - now_x), place.y, float(nz - now_z)});
+        const gr::Vec3 read = render::cloud_history_dir(is, 2000, 80000, float(now_x - then_x), float(now_z - then_z));
+        CHECK(angle(read, was) < 1e-4f);
+        CHECK(angle(is, was) > 0.005f); // (it did move, about a texel or more)
+    }
 }
