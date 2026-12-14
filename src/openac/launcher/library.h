@@ -48,6 +48,10 @@ struct Weather {
     std::string id, name;
 };
 
+// The sky a weather is, for the launcher's rows: "fog", "clear" or "clouds", by the words in its folder's name and its
+// own ("1_heavy_fog", "Mid Clear"); clouds for any other.
+std::string weather_kind(const Weather& w);
+
 struct Library {
     std::string content; // the folder holding cars/ and tracks/ (and weather/, unless read_library is given another)
     std::vector<Car> cars;         // by name

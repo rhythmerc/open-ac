@@ -150,17 +150,52 @@
 
 <main id="mode" data-if="screen == 'mode'">
 	<section class="stage">
-		<div>
-			<div class="choice modes"><button class="word" data-for="m : modes" data-class-on="m.id == mode" data-event-click="pick_mode(m.id)"><p class="keep">{{m.name}}</p><p class="show">{{m.name}}</p></button></div>
-			<p class="lead">{{lead}}</p>
-		</div>
-		<div data-if="weathers.size > 0">
+		<div class="mode-cards"><button class="mode-card" data-for="m : modes" data-class-on="m.id == mode" data-event-click="pick_mode(m.id)">
+			<div class="mc-head"><line-icon data-attr-name="m.id"/><p class="mc-name">{{m.name}}</p></div>
+			<p class="mc-line">{{m.note}}</p>
+		</button></div>
+		<div class="w-head">
 			<h2>Weather</h2>
-			<div class="choice"><button class="word" data-for="w : weathers" data-class-on="w.id == weather_id" data-event-click="pick_weather(w.id)"><p class="keep">{{w.name}}</p><p class="show">{{w.name}}</p></button></div>
+			<div class="choice looks" data-if="weathers.size > 0"><button class="word" data-for="k : looks" data-class-on="k.id == weather_look" data-event-click="pick_look(k.id)"><p class="keep">{{k.name}}</p><p class="show">{{k.name}}</p></button></div>
 		</div>
-		<div>
-			<h2>Time of day</h2>
-			<div class="time"><div class="clock">{{clock}}</div><input type="range" min="0" max="1425" step="15" data-value="time"/></div>
+		<!-- The Enhanced weather: rain, (a storm under it, once there is lightning,) the clouds, the fog. -->
+		<div class="w-rows" data-if="weather_look == 'enhanced' || weathers.size == 0">
+			<div class="w-row">
+				<line-icon name="rain"/><p class="w-name">Rain</p>
+				<div class="w-gauge"><ruler data-attr-at="rain_at"/><input type="range" min="0" max="100" step="1" data-value="rain_pct"/></div>
+				<p class="w-fig">{{rain_fig}}<span class="w-unit">%</span></p>
+			</div>
+			<div class="w-row w-group" data-class-held="raining">
+				<line-icon name="clouds"/><p class="w-name">Clouds</p>
+				<div class="w-gauge"><ruler data-attr-at="clouds_at"/><input data-if="!raining" type="range" min="0" max="100" step="1" data-value="clouds_pct"/></div>
+				<p class="w-fig">{{clouds_fig}}<span class="w-unit">%</span></p>
+			</div>
+			<div class="w-row">
+				<line-icon name="fog"/><p class="w-name">Fog</p>
+				<div class="w-gauge"><ruler data-attr-at="fog_at"/><input type="range" min="0" max="100" step="1" data-value="fog_pos"/></div>
+				<p class="w-fig">{{fog_fig}}<span class="w-unit">km</span></p>
+			</div>
+		</div>
+		<!-- The game's weathers, a row for each sky. -->
+		<div class="w-rows vanilla" data-if="weather_look == 'vanilla' &amp;&amp; weathers.size > 0">
+			<div class="v-row" data-for="g : weather_groups">
+				<line-icon data-attr-name="g.kind"/>
+				<div class="choice"><button class="word" data-for="w : g.items" data-class-on="w.id == weather_id" data-event-click="pick_weather(w.id)"><p class="keep">{{w.name}}</p><p class="show">{{w.name}}</p></button></div>
+			</div>
+		</div>
+		<h2 class="t-head">Time of day</h2>
+		<div class="w-rows">
+			<div class="w-row t-row">
+				<line-icon data-attr-name="sun_up ? 'sun' : 'moon'"/><p class="w-name">Time</p>
+				<div class="w-gauge"><ruler ticks="25" major="6" data-attr-at="time_at" data-attr-day-from="day_from" data-attr-day-to="day_to"/><input type="range" min="0" max="1440" step="15" data-value="time"/>
+					<div class="hours"><p class="h-0">00</p><p class="h-6">06</p><p class="h-12">12</p><p class="h-18">18</p><p class="h-24">24</p></div>
+				</div>
+				<p class="w-fig">{{time_fig}}</p>
+			</div>
+			<div class="w-row">
+				<line-icon name="clock"/><p class="w-name">Multiplier</p>
+				<div class="choice paces"><button class="word" data-for="p : paces" data-class-on="p.id == pace" data-event-click="pick_pace(p.id)"><p class="keep">{{p.name}}</p><p class="show">{{p.name}}</p></button></div>
+			</div>
 		</div>
 	</section>
 	<section class="shelf panel" data-if="mode == 'race' &amp;&amp; choosing &lt; 0">

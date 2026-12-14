@@ -64,8 +64,8 @@ the brake is pressed (docs/formats/assetto_corsa.md "Lamps").
 
 **Time at runtime**: `--time 21:30` (any hour), `--time-speed 60` (the day's seconds a second: 60, a minute a
 second; 0, still). On the PC, `[` and `]` move it half an hour and `\` steps the pace (still, 60x, 600x, 3600x). In
-the headset, the debug panel's Light tab has a time slider and the clock's pace. The launcher's time slider and
-the headset's drive menu run from 0:00 to 23:45. The light is worked out again each frame the clock moves; the
+the headset, the debug panel's Light tab has a time slider and the clock's pace. The launcher's day strip (with the
+clock's pace: Still, 1×, 10×, 60×, 600×) and the headset's drive menu run from 0:00 to 23:45. The light is worked out again each frame the clock moves; the
 shadows are drawn again as the sun moves.
 
 ## The switches (`src/openac/light/look.h`)

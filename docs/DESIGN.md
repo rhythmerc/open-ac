@@ -65,7 +65,9 @@ Each role (`color.light.*`, `color.night.*`) has one use:
 - **A choice of one**: the choices as words in a row (Archivo, width 104), the chosen one in `text` at weight 800, the
   others in `text-2` at 300. No pill, box or switch around them; on and off are the words Off and On. Each word keeps
   its heavy width, so nothing moves when the choice does (`assets/ui/words.rcss`).
-- **An amount**: a gauge of ticks with a needle, and its figure beside it. The launcher's time of day keeps its slider.
+- **An amount**: a gauge of ticks with a needle, and its figure beside it. In the launcher's rows a hairline ruler:
+  21 ticks (every fifth taller) lit up to the needle with the line, the needle in the accent; the time of day the same
+  as a strip of 24 hours, solid by day and dotted at night.
 
 ## The HUD
 

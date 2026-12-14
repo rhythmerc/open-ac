@@ -6,7 +6,9 @@
 #include "base/file.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <iterator>
 
 namespace openac::launcher {
 
@@ -18,6 +20,39 @@ std::string clock(int minutes) {
     char out[16];
     std::snprintf(out, sizeof out, "%d:%02d", minutes / 60, minutes % 60);
     return out;
+}
+
+std::string kilometres_shown(float km) {
+    char out[16];
+    if (km >= 9.95f) std::snprintf(out, sizeof out, "%d", int(std::lround(km)));
+    else std::snprintf(out, sizeof out, "%.1f", double(km));
+    std::string t = out;
+    if (t.size() > 2 && t.compare(t.size() - 2, 2, ".0") == 0) t.resize(t.size() - 2);
+    return t;
+}
+
+float fog_ruler(float km) { return 100 * std::log(std::clamp(km, 0.5f, 12.0f) / 12) / std::log(0.5f / 12); }
+
+float fog_on_ruler(int at) {
+    for (const float preset : {8.0f, 2.7f, 0.9f})
+        if (std::fabs(float(at) - fog_ruler(preset)) <= 2) return preset;
+    const float km = 12 * std::pow(0.5f / 12, std::clamp(float(at), 0.0f, 100.0f) / 100);
+    return km >= 9.95f ? std::round(km) : std::max(std::round(km * 10) / 10, 0.5f);
+}
+
+std::string pace_shown(int time_speed) { return time_speed <= 0 ? "Still" : std::to_string(time_speed) + "\xC3\x97"; }
+
+std::string weather_line(const Session& s, const std::string& weather_name) {
+    std::string sky;
+    if (s.weather_look == "vanilla") sky = weather_name;
+    else {
+        const auto percent = [](float share) { return std::to_string(int(std::lround(share * 100))) + "%"; };
+        sky = s.rain > 0 ? "Rain " + percent(s.rain / Session::kMostRain) : "Clouds " + percent(s.clouds);
+        if (s.fog_km < 3.05f) sky += ", fog " + kilometres_shown(s.fog_km) + " km";
+    }
+    std::string line = sky.empty() ? clock(s.time) : sky + ", " + clock(s.time);
+    if (s.time_speed > 0) line += ", " + pace_shown(s.time_speed);
+    return line;
 }
 
 void settle(Session& s, const Library& library) {
@@ -36,6 +71,10 @@ void settle(Session& s, const Library& library) {
         s.weather = has(library.weathers, "3_clear") ? "3_clear" : library.weathers.empty() ? "" : library.weathers.front().id;
     s.time = std::clamp((s.time + Session::kStep / 2) / Session::kStep * Session::kStep, Session::kEarliest, Session::kLatest);
     if (s.start != "pits" && s.start != "grid") s.start = "hotlap";
+    if (s.weather_look != "vanilla") s.weather_look = "enhanced";
+    s.rain = std::clamp(s.rain, 0.0f, Session::kMostRain), s.clouds = std::clamp(s.clouds, 0.0f, 1.0f);
+    s.fog_km = std::clamp(s.fog_km, 0.5f, 12.0f);
+    if (std::find(std::begin(Session::kTimeSpeeds), std::end(Session::kTimeSpeeds), s.time_speed) == std::end(Session::kTimeSpeeds)) s.time_speed = 0;
     if (s.mode != "race" && s.mode != "freeroam") s.mode = "hotlap";
     if (s.traffic_fill != "chosen") s.traffic_fill = "default";
     if (s.traffic_density != "off" && s.traffic_density != "light" && s.traffic_density != "heavy") s.traffic_density = "normal";
@@ -57,7 +96,10 @@ Session read_session(const std::string& path) {
         if ((*v)[key].is_string()) to = (*v)[key].as_string();
     };
     text("folder", s.folder), text("car", s.car), text("skin", s.skin), text("track", s.track), text("layout", s.layout);
-    text("mode", s.mode), text("weather", s.weather), text("start", s.start);
+    text("mode", s.mode), text("weather", s.weather), text("start", s.start), text("weather_look", s.weather_look);
+    const auto amount = [&](const char* key, float& to) { to = float((*v)[key].as_number(to)); };
+    amount("rain", s.rain), amount("clouds", s.clouds), amount("fog_km", s.fog_km);
+    s.time_speed = int((*v)["time_speed"].as_number(s.time_speed));
     text("fill", s.fill), text("traffic_fill", s.traffic_fill), text("traffic_density", s.traffic_density);
     const auto count = [&](const char* key, int& to) { to = int(std::clamp((*v)[key].as_number(to), 0.0, 999.0)); };
     count("laps", s.laps), count("opponents", s.opponents), count("place", s.place), count("strength", s.strength);
@@ -76,6 +118,9 @@ bool write_session(const std::string& path, const Session& s) {
     json::Value v;
     v.set("folder", s.folder), v.set("car", s.car), v.set("skin", s.skin), v.set("track", s.track), v.set("layout", s.layout);
     v.set("mode", s.mode), v.set("weather", s.weather), v.set("time", s.time), v.set("start", s.start);
+    const auto amount = [](float x) { return std::round(double(x) * 1e4) / 1e4; }; // (0.35, not 0.3499999940395355)
+    v.set("weather_look", s.weather_look), v.set("rain", amount(s.rain)), v.set("clouds", amount(s.clouds)), v.set("fog_km", amount(s.fog_km));
+    v.set("time_speed", s.time_speed);
     v.set("laps", s.laps), v.set("opponents", s.opponents), v.set("place", s.place), v.set("strength", s.strength), v.set("fill", s.fill);
     json::Value chosen{json::Value::Array{}};
     for (const std::string& c : s.chosen) chosen.push(c);

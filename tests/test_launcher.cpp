@@ -13,11 +13,13 @@
 #include "args_file.h"
 #include "drive.h"
 
+#include "base/file.h"
 #include "formats/png_writer.h"
 
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 
@@ -348,7 +350,7 @@ TEST(launcher_used) {
     CHECK(s.track == "one" && s.layout.empty());
     u.click(850, 725); // Mode
     CHECK(u.view->screen() == ui::LauncherView::Screen::Mode);
-    u.click(520, 384); // the time's slider, near its end
+    u.click(455, 520); // the day's strip, near its end
     CHECK(s.time > 22 * 60 && s.time <= Session::kLatest && s.time % Session::kStep == 0);
     u.click(1135, 725); // Drive
     CHECK(u.drives == 1);
@@ -435,32 +437,108 @@ TEST(launcher_race_used) {
     const Session& s = u.view->session();
     const auto& grid = u.view->grid();
     u.click(520, 725), u.click(900, 260), u.click(850, 725); // the track of 18 pit boxes, then Mode
-    u.click(235, 104);                                       // Race
+    u.click(310, 118);                                       // Race
     CHECK(s.mode == "race" && grid.size() == 12 && grid.back().player && grid.back().car == "zeta");
     CHECK(start_place(s, grid) == "AC_START_11");
-    u.click(710, 212); // a lap more
+    u.click(771, 212); // a lap more
     CHECK(s.laps == 6);
-    u.click(856, 212); // an opponent more: the last stays the last
+    u.click(907, 212); // an opponent more: the last stays the last
     CHECK(s.opponents == 12 && grid.size() == 13 && grid.back().player);
-    u.click(1196, 212), u.click(1062, 212), u.click(1062, 212); // strength: 95% and a point more, then two less
+    u.click(1211, 212), u.click(1077, 212), u.click(1077, 212); // strength: 95% and a point more, then two less
     CHECK(s.strength == 94 && s.opponents == 12);
-    u.click(720, 323); // the third place: you start there
+    u.click(790, 323); // the third place: you start there
     CHECK(s.place == 3 && grid[2].player && grid.size() == 13 && !grid.back().player);
     u.click(905, 127); // Same car
     CHECK(s.fill == "car" && grid[0].car == "zeta" && grid[0].skin == "01_racing_blue" && grid[1].skin == "00_white");
     u.click(1153, 127); // Choose cars: from the grid as it stood
     CHECK(s.fill == "chosen" && s.chosen.size() == 12 && grid[4].car == "zeta");
-    u.click(720, 375); // the fifth place, then the second car of the list
+    u.click(790, 375); // the fifth place, then the second car of the list
     u.click(1060, 180);
     CHECK(s.chosen[3] == "bare" && grid[4].car == "bare" && grid[2].player);
-    u.click(130, 110); // Hot lap
+    u.click(125, 118); // Hot lap
     CHECK(s.mode == "hotlap" && grid.empty() && start_place(s, grid) == "AC_HOTLAP_START_0");
-    u.click(394, 104); // Free roam: no lanes on this layout, so no traffic to set
+    u.click(494, 118); // Free roam: no lanes on this layout, so no traffic to set
     CHECK(s.mode == "freeroam" && grid.empty() && s.traffic_density == "normal");
     u.click(1115, 534); // the panel is the hot lap's places to start instead: Grid
     CHECK(s.start == "grid" && start_place(s, grid) == "AC_START_0");
     u.click(1135, 725); // Drive
     CHECK(u.drives == 1);
+}
+
+// The Mode screen's left side: the mode's cards, the weather (Vanilla | Enhanced, its rulers) and the time of day.
+TEST(launcher_mode_weather_used) {
+    Used u(small_content("launcher-mode-weather"));
+    if (!u.view) return;
+    const Session& s = u.view->session();
+    u.click(850, 725); // Mode
+    CHECK(u.view->screen() == ui::LauncherView::Screen::Mode && s.mode == "hotlap" && s.weather_look == "enhanced");
+    // Each card chooses its mode, anywhere on it (its name, its line).
+    u.click(310, 131);
+    CHECK(s.mode == "race");
+    u.click(540, 106);
+    CHECK(s.mode == "freeroam");
+    u.click(60, 131);
+    CHECK(s.mode == "hotlap");
+    // The Enhanced weather's rulers: rain near the far end (100 is a downpour, 0.7), the clouds then held overcast.
+    u.click(455, 268);
+    CHECK(s.rain > 0.6f && s.rain <= Session::kMostRain && s.clouds == 0.35f);
+    u.click(300, 332); // (the clouds' ruler takes nothing while it rains)
+    CHECK(s.clouds == 0.35f);
+    u.click(197, 268); // no rain: the clouds' own again, and their ruler
+    CHECK(s.rain == 0);
+    u.click(330, 332);
+    CHECK(s.clouds > 0.45f && s.clouds < 0.55f);
+    // The fog snaps to the game's visibilities near them: Light Fog's 2.7 km.
+    u.click(197 + 0.469f * (462 - 197), 384);
+    CHECK(s.fog_km == 2.7f);
+    // The clock's pace: Still, 1x, 10x, 60x, 600x.
+    u.click(383, 577);
+    CHECK(s.time_speed == 60);
+    u.click(445, 577);
+    CHECK(s.time_speed == 600);
+    u.click(219, 577);
+    CHECK(s.time_speed == 0);
+    // Vanilla: the game's weathers by name, in their rows; Enhanced again.
+    u.click(425, 214);
+    CHECK(s.weather_look == "vanilla");
+    u.click(110, 270); // the first row's first: the fog
+    CHECK(s.weather == "1_fog");
+    u.click(534, 214);
+    CHECK(s.weather_look == "enhanced" && s.weather == "1_fog");
+    u.click(1135, 725); // Drive
+    CHECK(u.drives == 1);
+    // No storm yet (its lightning is not drawn): the screen offers none.
+    const auto rml = gt3r::read_host_file(std::string(OPENAC_TEST_DESIGN) + "/../assets/launcher/launcher.rml");
+    CHECK(rml && std::string(rml->begin(), rml->end()).find("name=\"storm\"") == std::string::npos);
+}
+
+TEST(launcher_weather_session) {
+    const Library lib = read_library(small_content("launcher-weather-session"));
+    Session s;
+    s.weather_look = "?", s.rain = 2, s.clouds = -1, s.fog_km = 40, s.time_speed = 7;
+    settle(s, lib);
+    CHECK(s.weather_look == "enhanced" && s.rain == Session::kMostRain && s.clouds == 0 && s.fog_km == 12 && s.time_speed == 0);
+    s.weather_look = "vanilla", s.rain = 0.5f, s.clouds = 0.45f, s.fog_km = 2.7f, s.time_speed = 60;
+    const std::string file = (gt3r::test::temp_dir("launcher-weather-session-file") / "session.json").string();
+    CHECK(write_session(file, s));
+    Session r = read_session(file);
+    settle(r, lib);
+    CHECK(r.weather_look == "vanilla" && r.rain == 0.5f && r.clouds == 0.45f && r.fog_km == 2.7f && r.time_speed == 60);
+    CHECK(read_session(file + ".none").weather_look == "enhanced");
+    // The bar's line, as the screen has it.
+    s.weather_look = "enhanced", s.time = 22 * 60 + 30;
+    CHECK(weather_line(s, "Clear") == "Rain 71%, fog 2.7 km, 22:30, 60\xC3\x97");
+    s.rain = 0, s.time_speed = 0;
+    CHECK(weather_line(s, "Clear") == "Clouds 45%, fog 2.7 km, 22:30");
+    s.fog_km = 8;
+    CHECK(weather_line(s, "Clear") == "Clouds 45%, 22:30");
+    s.weather_look = "vanilla";
+    CHECK(weather_line(s, "Clear") == "Clear, 22:30");
+    // The fog's ruler: even in the logarithm, the game's visibilities taken near theirs, kilometres as shown.
+    CHECK(fog_on_ruler(0) == 12 && fog_on_ruler(100) == 0.5f && std::fabs(fog_ruler(0.5f) - 100) < 1e-3f && fog_ruler(12) == 0);
+    for (const float km : {8.0f, 2.7f, 0.9f}) CHECK(fog_on_ruler(int(std::lround(fog_ruler(km)))) == km);
+    CHECK(kilometres_shown(12) == "12" && kilometres_shown(8) == "8" && kilometres_shown(2.7f) == "2.7" && kilometres_shown(0.94f) == "0.9");
+    CHECK(pace_shown(0) == "Still" && pace_shown(600) == "600\xC3\x97");
 }
 
 // The headset's pointer is a finger that is never quite still.

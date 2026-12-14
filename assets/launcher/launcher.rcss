@@ -1,7 +1,7 @@
 /* The launcher (docs/LAUNCHER.md), drawn by ui::LauncherView: Showroom's night colors from the HUD's theme. Sizes are
    the wireframe's, for a PC's window of 1280 x 800 dp; the headset's panel (1024 x 640 dp) changes some at the end. */
 
-main, nav, button, picture, start-map { display: block; }
+main, nav, button, picture, start-map, ruler, line-icon { display: block; }
 p, h1, h2 { margin: 0; }
 
 body {
@@ -106,11 +106,52 @@ scrollbarvertical sliderbar { width: 8dp; min-height: 36dp; }
 scrollbarhorizontal sliderbar { height: 6dp; min-width: 36dp; border-radius: 3dp; }
 scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active { background-color: var(--oa-text-2); }
 
-/* The mode. */
-#mode .stage { gap: 36dp; }
-.modes { gap: 0; margin-bottom: 10dp; }
-.modes .word { height: 44dp; line-height: 44dp; font-family: "Archivo HUD"; font-size: 30dp; letter-spacing: -0.9dp; }
-#mode .lead { font-size: 16dp; }
+/* The mode: its cards, then the weather and the time of day as rows: an icon, a name, a ruler (or words), a figure. */
+#mode { gap: 56dp; }
+#mode .stage { flex: 0 0 540dp; max-width: 540dp; gap: 0; }
+.mode-cards { display: flex; flex: 0 0 auto; gap: 12dp; height: 76dp; }
+.mode-card { display: flex; flex-direction: column; justify-content: center; flex: 1 1 0; min-width: 0; padding: 14dp; border: 1dp #2a3445; border-radius: 16dp; }
+.mode-card:hover { border-color: var(--oa-text-2); }
+.mode-card.on { padding: 12.5dp; border: 2.5dp var(--oa-accent); background-color: var(--oa-surface); }
+.mc-head { display: flex; align-items: center; gap: 8dp; }
+.mode-card line-icon { flex: 0 0 auto; width: 20dp; height: 20dp; color: var(--oa-text-2); icon-stroke: 1.9; }
+.mode-card.on line-icon { color: var(--oa-accent); }
+.mc-name { font-family: "Archivo Item"; font-weight: 600; font-size: 17dp; line-height: 1.2; white-space: nowrap; }
+.mode-card.on .mc-name { font-weight: 800; }
+.mc-line { margin-top: 6dp; font-size: 13dp; color: var(--oa-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.w-head { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; height: 44dp; margin-top: 36dp; }
+.w-head h2, h2.t-head { margin: 0; font-size: 19dp; }
+h2.t-head { flex: 0 0 auto; height: 44dp; line-height: 44dp; margin-top: 32dp; }
+.looks { flex: 0 0 auto; flex-wrap: nowrap; gap: 0 6dp; margin: 0 -10dp 0 0; }
+.looks .word, .paces .word, .v-row .word { font-size: 17dp; }
+.w-rows { display: flex; flex: 0 0 auto; flex-direction: column; gap: 4dp; margin-top: 8dp; }
+.w-row { display: flex; align-items: center; height: 48dp; }
+.w-group { margin-top: 12dp; }
+.w-row line-icon, .v-row line-icon { flex: 0 0 auto; width: 24dp; height: 24dp; color: var(--oa-text); }
+.w-name { flex: 0 0 auto; width: 112dp; margin-left: 14dp; font-size: 16dp; font-weight: 500; }
+.w-gauge { position: relative; flex: 1 1 0; min-width: 0; height: 48dp; margin-right: 20dp; }
+.w-gauge ruler { position: absolute; top: 0; left: 0; width: 100%; height: 48dp; color: var(--oa-text); ruler-track-color: #2a3445; ruler-tick-color: #3a4557; ruler-lit-color: var(--oa-text-2); ruler-needle-color: var(--oa-accent); }
+.w-gauge input { position: absolute; top: 0; left: 0; width: 100%; height: 48dp; cursor: pointer; }
+.w-gauge slidertrack { height: 48dp; }
+.w-gauge sliderbar { width: 14dp; height: 48dp; } /* (unseen: the ruler's needle shows where it is, 7 dp in at either end) */
+.w-gauge sliderarrowdec, .w-gauge sliderarrowinc { width: 0; height: 0; }
+.w-fig { flex: 0 0 auto; width: 92dp; text-align: right; font-family: "Archivo HUD"; font-weight: 300; font-size: 28dp; line-height: 48dp; white-space: nowrap; }
+.w-unit { font-family: "Inter HUD"; font-weight: 600; font-size: 14dp; color: var(--oa-text-2); padding-left: 3dp; }
+.held { opacity: 0.5; }
+.held ruler { color: var(--oa-text-2); ruler-lit-color: #6b778a; ruler-needle-color: var(--oa-text-2); }
+.t-row, .t-row .w-gauge { height: 56dp; }
+.hours { position: absolute; top: 40dp; left: 7dp; right: 7dp; height: 14dp; }
+.hours p { position: absolute; top: 0; font-size: 11dp; line-height: 14dp; color: var(--oa-text-2); }
+.h-0 { left: 0; }
+.h-6 { left: 25%; transform: translateX(-50%); }
+.h-12 { left: 50%; transform: translateX(-50%); }
+.h-18 { left: 75%; transform: translateX(-50%); }
+.h-24 { left: 100%; transform: translateX(-100%); }
+.paces { flex: 1 1 0; flex-wrap: nowrap; gap: 0 2dp; margin-left: 4dp; }
+.vanilla { gap: 10dp; margin-top: 12dp; }
+.v-row { display: flex; align-items: center; min-height: 44dp; }
+.v-row line-icon { color: var(--oa-text-2); }
+.v-row .choice { flex: 1 1 0; gap: 0 10dp; margin-left: 4dp; }
 .panel { box-sizing: border-box; padding: 24dp; gap: 16dp; border: 1dp var(--oa-hairline); border-radius: 20dp; background-color: var(--oa-surface); }
 start-map { flex: 1 1 0; min-height: 0; color: var(--oa-text); start-dot-color: var(--oa-accent); start-rim-color: var(--oa-surface); }
 .starts { display: flex; gap: 12dp; }
@@ -149,13 +190,6 @@ start-map { flex: 1 1 0; min-height: 0; color: var(--oa-text); start-dot-color: 
 .lanes { flex: 0 0 auto; margin-top: 8dp; color: var(--oa-text-2); }
 .roam-starts { display: flex; flex-direction: column; flex: 0 0 auto; gap: 10dp; padding-top: 16dp; border-top: 1dp var(--oa-hairline); }
 .thumb { flex: 0 0 auto; width: 88dp; height: 48dp; margin-right: 12dp; border-radius: 8dp; }
-.time { display: flex; align-items: center; gap: 24dp; }
-.clock { flex: 0 0 auto; width: 250dp; font-family: "Archivo HUD"; font-weight: 300; font-size: 84dp; line-height: 0.9; letter-spacing: -3.4dp; }
-input.range { flex: 1 1 0; min-width: 0; height: 44dp; cursor: pointer; tab-index: auto; }
-input.range slidertrack { height: 6dp; margin-top: 19dp; border-radius: 3dp; background-color: var(--oa-track); }
-input.range sliderprogress { height: 6dp; border-radius: 3dp; background-color: var(--oa-text); }
-input.range sliderbar { width: 26dp; height: 26dp; margin-top: 9dp; border-radius: 13dp; background-color: var(--oa-text); }
-input.range sliderarrowdec, input.range sliderarrowinc { width: 0; height: 0; }
 
 /* The game's folder. */
 #folder { flex-direction: column; justify-content: center; gap: 28dp; padding-bottom: 96dp; max-width: 820dp; }
@@ -437,12 +471,29 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 	.shelf { flex: 61 1 0; }
 	.hero { font-size: 72dp; letter-spacing: -3.6dp; }
 	.view { height: 152dp; }
-	#mode .stage { gap: 18dp; }
-	.clock { width: 180dp; font-size: 60dp; letter-spacing: -2.4dp; }
+	#mode { gap: 20dp; }
+	#mode .stage { flex: 0 0 410dp; max-width: 410dp; } /* (the race's grid head needs the rest: about 530 dp) */
+	.mode-cards { height: 66dp; gap: 6dp; }
+	.mode-card { padding: 10dp 6dp; }
+	.mode-card.on { padding: 8.5dp 4.5dp; }
+	.mc-name { font-size: 16dp; }
+	.mc-line { margin-top: 4dp; font-size: 13dp; }
+	.w-head { height: 40dp; margin-top: 14dp; }
+	h2.t-head { height: 40dp; line-height: 40dp; margin-top: 12dp; }
+	.w-rows { gap: 0; margin-top: 0; }
+	.w-row { height: 44dp; }
+	.w-group { margin-top: 6dp; }
+	.w-name { width: 86dp; margin-left: 12dp; font-size: 15dp; }
+	.w-gauge { height: 44dp; margin-right: 12dp; }
+	.w-gauge ruler, .w-gauge input, .w-gauge slidertrack, .w-gauge sliderbar { height: 44dp; }
+	.w-fig { width: 74dp; font-size: 24dp; line-height: 44dp; }
+	.t-row, .t-row .w-gauge { height: 54dp; }
+	.vanilla { gap: 2dp; margin-top: 4dp; }
+	.looks .word, .paces .word, .v-row .word { font-size: 16dp; padding: 0 8dp; }
+	.looks .word .show, .paces .word .show, .v-row .word .show { left: 8dp; }
 	.panel { padding: 20dp; }
-	.modes .word { height: 40dp; line-height: 40dp; font-size: 22dp; letter-spacing: -0.6dp; }
 	.grid-head { gap: 10dp; }
-	.grid-head .word { font-size: 16dp; padding: 0 8dp; }
+	.grid-head .word { font-size: 15dp; padding: 0 8dp; }
 	.grid-head .word .show { left: 8dp; }
 	.grid-head .choice { margin-right: -9dp; }
 	.steppers { gap: 16dp; }

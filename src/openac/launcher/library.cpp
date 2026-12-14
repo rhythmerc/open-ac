@@ -131,6 +131,14 @@ Track read_track(const std::string& folder, const std::string& id) {
 
 } // namespace
 
+std::string weather_kind(const Weather& w) {
+    std::string words = w.id + " " + w.name;
+    for (char& c : words) c = char(std::tolower(static_cast<unsigned char>(c)));
+    if (words.find("fog") != std::string::npos || words.find("mist") != std::string::npos) return "fog";
+    if (words.find("clear") != std::string::npos || words.find("sun") != std::string::npos) return "clear";
+    return "clouds";
+}
+
 const Car* Library::car(const std::string& id) const {
     for (const Car& c : cars)
         if (c.id == id) return &c;

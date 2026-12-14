@@ -9,8 +9,21 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   name, class and brand.
 - **Track**: the chosen track's name, length and picture with its outline over it, its layouts; beside it every track,
   found by name and country.
-- **Mode**: Hot lap, Race or Free roam, the weather, the time of day (8:00 to 18:00, as the game has it) and the mode's own settings
-  on the right.
+- **Mode**: on the left, the mode as three cards (Hot lap "Alone, on the clock", Race "AI grid, laps", Free roam "Open
+  roads, traffic"), the chosen one with the accent's edge; the weather; the time of day. Each setting is a row: its
+  icon, its name, a ruler (a hairline with ticks and a needle, `<ruler>`, ui/launcher_elements.h) or words, and its
+  figure at the right. The mode's own settings on the right.
+  - Weather, **Vanilla | Enhanced** (Enhanced first for a new player; docs/LIGHTING.md "The Enhanced weather"):
+    - Enhanced: **Rain**, 0 to 100% of a downpour (0.7: 71% is 0.5, heavy rain); **Clouds**, 0 to 100% of the sky,
+      held at 100 and dimmed while it rains, its own again when the rain is 0; **Fog**, how far one sees, 12 km down
+      to 0.5 on a ruler even in its logarithm, taking the game's Clear (8 km), Light Fog (2.7) and Heavy Fog (0.9)
+      near theirs; one decimal under 10 km. A storm's row under Rain waits for lightning in the drive.
+    - Vanilla: the game's weathers by name, a row for each sky (fog, clear, clouds: `launcher::weather_kind`).
+  - Time of day: **Time**, a strip of the 24 hours, solid while the sun is up and dotted at night (the drive's own sun,
+    `light::daylight`: on the game's paths it rises about 7:18 and sets about 18:42 at every track), a sun or a moon
+    beside it, the hour as HH:MM, in quarters of an hour; **Multiplier**, the clock's pace: Still, 1×, 10×, 60×, 600×.
+  - The session's bar's mode line follows them: "Rain 71%, 22:30, 60×", "Clouds 35%, fog 2.7 km, 16:45" (the fog
+    where it is under 3 km), or the game's weather's name.
   - Hot lap: where the car starts: the hot lap's start (a run-up to the line), the first pit box or the first grid place,
     shown on the layout's line. A track without one of the places does not offer it.
   - Race ([RACE.md](RACE.md)): what fills the grid (the same car, the same class, or cars chosen one by one), the laps (by
@@ -50,7 +63,10 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
 - **Reading your cars and tracks**: while the library is read, on a thread of its own (on the Quest each folder listed
   is a call to Android's documents provider, 40 to 120 ms; the cars and tracks are read eight at a time).
 
-The choice is kept in `session.json` in the player's folder (openac/base/user_data.h) between runs.
+The choice is kept in `session.json` in the player's folder (openac/base/user_data.h) between runs. A drive is given
+the weather as `--weather-look vanilla` (with `--weather <name>`) or `--weather-look enhanced --cloud-cover <0..1>
+--fog-km <km>` (and `--rain <intensity>` while it rains: the cover then 1), and `--time`, `--time-speed`; on the Quest
+the same in `args.txt`, where the debug panel's Weather (Vanilla | Enhanced) comes back to the launcher as its own.
 
 ## Starting the drive
 

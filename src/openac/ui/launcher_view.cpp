@@ -5,9 +5,12 @@
 #include "openac/formats/ac/track.h"
 #include "openac/hud/lap_timer.h"
 #include "openac/hud/track_map.h"
+#include "openac/light/day.h"
+#include "openac/light/made_weather.h"
 #include "openac/formats/traffic_lanes.h"
 #include "openac/stream/track_pack.h"
 #include "openac/traffic/traffic.h"
+#include "openac/ui/launcher_elements.h"
 #include "openac/ui/picture_element.h"
 #include "openac/ui/pictures.h"
 #include "openac/ui/start_map.h"
@@ -50,6 +53,11 @@ struct Choice {
 struct Place { // on the grid
     Rml::String number, name, livery;
     bool player = false, right = false; // right: the second of its row
+};
+// The game's weathers of one sky (launcher::weather_kind), a row of the Vanilla weather's choices.
+struct WeatherGroup {
+    Rml::String kind; // "fog", "sun", "clouds": its icon
+    std::vector<Choice> items;
 };
 struct Stepper {
     Rml::String id, name, value;
@@ -226,8 +234,18 @@ struct LauncherView::State {
     int time = 600, car_letters = 0, track_letters = 0; // (the names' lengths: long ones are set smaller)
     Rml::String clock;
     // The race.
-    Rml::String mode, lead, fill, grid_count, grid_line, grid_query, choosing_title, chosen_id;
-    std::vector<Choice> modes{{"hotlap", "Hot lap", "", ""}, {"race", "Race", "", ""}, {"freeroam", "Free roam", "", ""}};
+    Rml::String mode, fill, grid_count, grid_line, grid_query, choosing_title, chosen_id;
+    std::vector<Choice> modes{{"hotlap", "Hot lap", "Alone, on the clock", ""}, {"race", "Race", "AI grid, laps", ""}, {"freeroam", "Free roam", "Open roads, traffic", ""}};
+    // The weather and the time of day (docs/LAUNCHER.md "Mode"): its look; the Enhanced weather's rulers (their slid
+    // values, what they were last shown at, where their needles are, their figures); the Vanilla one's rows; the day's
+    // strip (the time's share of the day, the sun up between day_from and day_to); the clock's pace.
+    Rml::String weather_look = "enhanced", rain_fig, clouds_fig, fog_fig, time_fig, pace = "0";
+    int rain_pct = 0, clouds_pct = 35, fog_pos = 0, rain_shown = -1, clouds_shown = -1, fog_shown = -1;
+    float rain_at = 0, clouds_at = 0, fog_at = 0, time_at = 0, day_from = 0, day_to = 1;
+    bool raining = false, sun_up = true;
+    std::vector<Choice> looks{{"vanilla", "Vanilla", "", ""}, {"enhanced", "Enhanced", "", ""}};
+    std::vector<Choice> paces;
+    std::vector<WeatherGroup> weather_groups;
     // Free roam: the traffic's cars as they will be, and (choosing them) every car.
     Rml::String traffic_fill, traffic_density, traffic_query, lanes_line;
     std::vector<Choice> traffic_fills{{"default", "Default", "", ""}, {"chosen", "Choose cars", "", ""}};
@@ -370,6 +388,7 @@ struct LauncherView::State {
     std::vector<std::string> traffic_kinds() const; // the cars the traffic will be drawn as, by id
     void pick_car(const std::string& id);
     void describe();  // the session's texts
+    void describe_weather(); // the weather's and the time's controls
     void list_cars();
     void list_tracks();
     void look_at_folder();
@@ -421,7 +440,10 @@ bool LauncherView::State::bind() {
         h.RegisterMember("id", &Stepper::id), h.RegisterMember("name", &Stepper::name), h.RegisterMember("value", &Stepper::value),
             h.RegisterMember("least", &Stepper::least), h.RegisterMember("most", &Stepper::most);
     c.RegisterArray<std::vector<Place>>(), c.RegisterArray<std::vector<Stepper>>();
-    c.RegisterArray<std::vector<Card>>(), c.RegisterArray<std::vector<Choice>>(), c.RegisterArray<std::vector<Station>>();
+    c.RegisterArray<std::vector<Choice>>();
+    if (auto h = c.RegisterStruct<WeatherGroup>()) h.RegisterMember("kind", &WeatherGroup::kind), h.RegisterMember("items", &WeatherGroup::items);
+    c.RegisterArray<std::vector<WeatherGroup>>();
+    c.RegisterArray<std::vector<Card>>(), c.RegisterArray<std::vector<Station>>();
     c.RegisterArray<std::vector<HsCard>>(), c.RegisterArray<std::vector<DlRow>>(), c.RegisterArray<std::vector<Rml::String>>();
     bool ok = true;
     const std::pair<const char*, Rml::String*> texts[] = {
@@ -441,7 +463,7 @@ bool LauncherView::State::bind() {
         {"hs_picked_title", &hs_picked_title}, {"hs_picked_line", &hs_picked_line}, {"hs_send_label", &hs_send_label},
         {"hs_going", &hs_going}, {"hs_going_title", &hs_going_title}, {"hs_going_name", &hs_going_name}, {"hs_going_pct", &hs_going_pct},
         {"hs_going_share", &hs_going_share}, {"hs_going_line", &hs_going_line}, {"hs_cable_line", &hs_cable_line}, {"hs_going_act", &hs_going_act},
-        {"mode", &mode}, {"lead", &lead}, {"fill", &fill}, {"grid_count", &grid_count}, {"grid_line", &grid_line}, {"grid_query", &grid_query},
+        {"mode", &mode}, {"fill", &fill}, {"grid_count", &grid_count}, {"grid_line", &grid_line}, {"grid_query", &grid_query},
         {"choosing_title", &choosing_title}, {"chosen_id", &chosen_id}, {"traffic_fill", &traffic_fill}, {"traffic_density", &traffic_density}, {"lanes_line", &lanes_line},
         {"traffic_query", &traffic_query}, {"st_account", &st_account}, {"st_name", &st_name},
         {"st_dlc_line", &st_dlc_line}, {"st_problem", &st_problem}, {"st_code", &st_code}, {"dl_label", &dl_label},
@@ -451,7 +473,8 @@ bool LauncherView::State::bind() {
         {"set_storage_share", &set_storage_share}, {"base_line", &base_line}, {"base_share", &base_share}, {"filter_show", &filter_show},
         {"csp_head", &csp_head}, {"csp_sub", &csp_sub}, {"csp_act", &csp_act}, {"csp_do", &csp_do}, {"csp_tone", &csp_tone}, {"extras_line", &extras_line},
         {"extras_act", &extras_act}, {"mod_state", &mod_state}, {"mod_title", &mod_title}, {"mod_name", &mod_name}, {"mod_share", &mod_share},
-        {"mod_line", &mod_line}, {"mod_left", &mod_left}, {"hint_head", &hint_head}, {"hint_names", &hint_names}, {"hint_share", &hint_share}, {"hint_amount", &hint_amount}};
+        {"mod_line", &mod_line}, {"mod_left", &mod_left}, {"hint_head", &hint_head}, {"hint_names", &hint_names}, {"hint_share", &hint_share}, {"hint_amount", &hint_amount},
+        {"weather_look", &weather_look}, {"rain_fig", &rain_fig}, {"clouds_fig", &clouds_fig}, {"fog_fig", &fog_fig}, {"time_fig", &time_fig}, {"pace", &pace}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("dl_rows", &dl_rows) && c.Bind("folder_parts", &folder_parts);
     ok &= c.Bind("mod_rows", &mod_rows) && c.Bind("mod_skipped", &mod_skipped);
@@ -469,9 +492,14 @@ bool LauncherView::State::bind() {
     const std::pair<const char*, std::vector<Choice>*> choices[] = {{"skins", &skins}, {"layouts", &layouts}, {"weathers", &weathers},
                                                                     {"starts", &starts}, {"kinds", &kinds}, {"brands", &brands},
                                                                     {"countries", &countries}, {"modes", &modes}, {"fills", &fills},
-                                                                    {"grid_cars", &grid_cars}};
+                                                                    {"grid_cars", &grid_cars}, {"looks", &looks}, {"paces", &paces}};
     for (const auto& [name, to] : choices) ok &= c.Bind(name, to);
     ok &= c.Bind("steppers", &steppers) && c.Bind("places", &places) && c.Bind("choosing", &choosing);
+    ok &= c.Bind("weather_groups", &weather_groups) && c.Bind("rain_pct", &rain_pct) && c.Bind("clouds_pct", &clouds_pct) && c.Bind("fog_pos", &fog_pos);
+    for (const auto& [name, to] : {std::pair{"rain_at", &rain_at}, std::pair{"clouds_at", &clouds_at}, std::pair{"fog_at", &fog_at},
+                                   std::pair{"time_at", &time_at}, std::pair{"day_from", &day_from}, std::pair{"day_to", &day_to}})
+        ok &= c.Bind(name, to);
+    ok &= c.Bind("raining", &raining) && c.Bind("sun_up", &sun_up);
     ok &= c.Bind("traffic_densities", &traffic_densities) && c.Bind("traffic_fills", &traffic_fills) && c.Bind("traffic_cards", &traffic_cards) && c.Bind("traffic_list", &traffic_list);
     ok &= c.Bind("traffic_choosing", &traffic_choosing) && c.Bind("traffic_lanes", &traffic_lanes);
     ok &= c.Bind("stations", &stations) && c.Bind("time", &time) && c.Bind("car_letters", &car_letters) && c.Bind("track_letters", &track_letters) && c.Bind("folder_usable", &folder_usable) && c.Bind("headset", &v_headset) && c.Bind("base_files", &base_files);
@@ -480,7 +508,7 @@ bool LauncherView::State::bind() {
                              "try_again", "back", "pick_mode", "pick_fill", "less", "more", "press_place", "pick_opponent", "to_grid",
                              "pick_traffic_fill", "pick_density", "press_traffic", "toggle_traffic", "to_traffic",
                              "sign_in", "skip_steam", "sign_out", "downloads", "cancel_download", "retry_download", "sign_in_back", "downloaded_only", "filters", "pick_brand", "clear_filters",
-                             "csp", "extras_all", "hint_open", "hint_skip", "hint_retry", "add_mod"})
+                             "csp", "extras_all", "hint_open", "hint_skip", "hint_retry", "add_mod", "pick_look", "pick_pace"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });
@@ -646,6 +674,8 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         if (const launcher::Track* t = track(); t && !t->here) download(Kind::Track, t->id);
     } else if (name == "pick_layout") session.layout = arg;
     else if (name == "pick_weather") session.weather = arg;
+    else if (name == "pick_look") session.weather_look = arg == "vanilla" ? "vanilla" : "enhanced";
+    else if (name == "pick_pace") session.time_speed = std::atoi(arg.c_str());
     else if (name == "pick_start") session.start = arg;
     else if (name == "pick_kind") kind = arg;
     else if (name == "pick_mode") session.mode = arg, choosing = -1, traffic_choosing = false, scroll_to_you = true;
@@ -707,7 +737,8 @@ void LauncherView::State::describe() {
     for (const Choice& w : weathers)
         if (w.id == session.weather) weather = w.name;
     clock = launcher::clock(session.time), car_letters = int(car_name.size()), track_letters = int(track_name.size());
-    const std::string sky = joined(weather, clock, ", ");
+    const std::string sky = launcher::weather_line(session, weather);
+    describe_weather();
     if (session.mode == "race" || session.mode == "freeroam") read_map(); // (how many places there are; the lanes)
     line_up();
     const std::string race = count_of(session.laps, "lap", "laps") + ", " + count_of(int(grid.size()), "car", "cars");
@@ -806,15 +837,38 @@ void LauncherView::State::describe() {
     dirty();
 }
 
+void LauncherView::State::describe_weather() {
+    weather_look = session.weather_look;
+    raining = session.rain > 0;
+    rain_pct = rain_shown = int(std::lround(session.rain / Session::kMostRain * 100));
+    rain_at = float(rain_pct) / 100, rain_fig = std::to_string(rain_pct);
+    // The clouds overcast while it rains (held at 100, their own value kept for when it stops).
+    clouds_pct = clouds_shown = int(std::lround(session.clouds * 100));
+    clouds_at = light::cover_with_rain(session.clouds, session.rain), clouds_fig = std::to_string(int(std::lround(clouds_at * 100)));
+    fog_at = launcher::fog_ruler(session.fog_km) / 100, fog_pos = fog_shown = int(std::lround(fog_at * 100));
+    fog_fig = launcher::kilometres_shown(session.fog_km);
+    // The day's strip: the sun up from its rising to its setting (the drive's own sun: on the game's paths it rises and
+    // sets at the same hours whatever the track's).
+    time_at = float(session.time) / (24 * 60);
+    char hm[16];
+    std::snprintf(hm, sizeof hm, "%02d:%02d", session.time / 60, session.time % 60);
+    time_fig = hm;
+    const light::Daylight d = light::daylight();
+    day_from = d.rise / 24, day_to = d.set / 24;
+    const float h = float(session.time) / 60;
+    sun_up = d.rise <= d.set ? h >= d.rise && h < d.set : h >= d.rise || h < d.set;
+    pace = std::to_string(session.time_speed);
+    if (paces.empty())
+        for (const int p : Session::kTimeSpeeds) paces.push_back({std::to_string(p), launcher::pace_shown(p), "", ""});
+}
+
 void LauncherView::State::line_up() {
     mode = session.mode, fill = session.fill;
-    lead = mode == "race" ? "A full grid, a set number of laps." : mode == "freeroam" ? "Open roads, no clock, with traffic." : "Alone on the track, against the clock.";
     grid.clear(), places.clear(), steppers.clear(), traffic_cards.clear();
     if (mode == "freeroam") {
         traffic_fill = session.traffic_fill, traffic_density = session.traffic_density;
         const bool known = ground_for == session.track + "/" + session.layout && !ground_coming.valid();
         traffic_lanes = !known || ground.lanes, lanes_line = known ? ground.lanes_line : ""; // (until it is known: lanes)
-        if (!traffic_lanes) lead = "Open roads, no clock.";
         for (const std::string& id : traffic_kinds())
             if (const launcher::Car* c = library.car(id))
                 traffic_cards.push_back({c->id, c->name, joined(c->kind, c->bhp > 0 ? std::to_string(c->bhp) + " bhp" : "", " \xC2\xB7 "), c->picture, true});
@@ -1183,6 +1237,13 @@ void LauncherView::State::take_library(bool fresh) {
     cars_here = std::to_string(installed.cars.size()), tracks_here = std::to_string(installed.tracks.size());
     weathers.clear(), kinds.clear(), brands.clear(), countries.clear();
     for (const launcher::Weather& w : library.weathers) weathers.push_back({w.id, w.name, "", ""});
+    weather_groups.clear();
+    for (const char* kind : {"fog", "clear", "clouds"}) {
+        WeatherGroup g{std::string(kind) == "clear" ? "sun" : kind, {}};
+        for (const launcher::Weather& w : library.weathers)
+            if (launcher::weather_kind(w) == kind) g.items.push_back({w.id, w.name, "", ""});
+        if (!g.items.empty()) weather_groups.push_back(std::move(g));
+    }
     std::set<std::string> all_kinds, all_brands, all_countries;
     for (const launcher::Car& c : library.cars) all_kinds.insert(c.kind), all_brands.insert(c.brand);
     for (const launcher::Track& t : library.tracks) all_countries.insert(t.country);
@@ -1343,7 +1404,7 @@ LauncherView::~LauncherView() {
 
 std::unique_ptr<LauncherView> LauncherView::create(SDL_Renderer* renderer, int width, int height, float dp, bool headset, Actions actions) {
     if (!start()) return nullptr;
-    PictureElement::register_element(), StartMapElement::register_element();
+    PictureElement::register_element(), StartMapElement::register_element(), register_launcher_elements();
     std::unique_ptr<LauncherView> v(new LauncherView);
     State& s = *v->s_;
     s.actions = std::move(actions), s.headset = s.v_headset = headset;
@@ -1584,7 +1645,10 @@ bool LauncherView::update() {
     if (s.choosing >= 0 && s.grid_cars_for != s.grid_query) s.list_grid_cars();
     if (s.traffic_choosing && s.traffic_list_for != s.traffic_query) s.list_traffic_cars();
     if (s.screen == Screen::Folder && s.folder != s.folder_for) s.look_at_folder();
-    if (s.time != s.session.time) s.session.time = s.time, s.describe();
+    if (s.time != s.session.time) s.session.time = std::min(s.time, Session::kLatest), s.describe(); // (the strip runs to 24:00)
+    if (s.rain_pct != s.rain_shown) s.session.rain = float(std::clamp(s.rain_pct, 0, 100)) / 100 * Session::kMostRain, s.describe();
+    if (s.clouds_pct != s.clouds_shown && !s.raining) s.session.clouds = float(std::clamp(s.clouds_pct, 0, 100)) / 100, s.describe();
+    if (s.fog_pos != s.fog_shown) s.session.fog_km = launcher::fog_on_ruler(s.fog_pos), s.describe();
     // As many cards to a row as fit at the least width they read at.
     for (const char* id : {"cars", "tracks", "hs-items"})
         if (Rml::Element* list = s.document->GetElementById(id); list && list->GetClientWidth() > 0) {
