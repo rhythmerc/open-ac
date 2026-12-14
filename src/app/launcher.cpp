@@ -145,13 +145,14 @@ void take_args(launcher::Session& s, const std::vector<std::string>& args) {
     // The debug panel's Weather (the look's clouds) left there: the launcher's Vanilla | Enhanced.
     if (const auto w = light::weather_look_named(value_of(args, "--weather-look"))) s.weather_look = light::name_of(*w);
     // The pause screen's Weather tab left there: under the Enhanced weather its rain (none without a --rain state), then
-    // the cover while dry (overcast in rain: the session's own kept for when it stops), the fog, the storm and the wind.
+    // the cover (rain or not: a storm's rain covers the sky in the drive alone, light::sky_cover), the fog, the storm and
+    // the wind.
     if (value_of(args, "--weather-look") == "enhanced") {
         s.rain = 0; // (the last --rain with a state: a look's own --rain on|off may come before it)
         for (size_t i = 0; i + 1 < args.size(); ++i)
             if (args[i] == "--rain")
                 if (const auto rain = light::rain_named(args[i + 1].c_str())) s.rain = std::clamp(rain->intensity, 0.0f, launcher::Session::kMostRain);
-        if (const std::string c = value_of(args, "--cloud-cover"); !c.empty() && s.rain <= 0) s.clouds = std::clamp(float(std::atof(c.c_str())), 0.0f, 1.0f);
+        if (const std::string c = value_of(args, "--cloud-cover"); !c.empty()) s.clouds = std::clamp(float(std::atof(c.c_str())), 0.0f, 1.0f);
         if (const std::string f = value_of(args, "--fog-km"); !f.empty())
             s.fog_km = std::clamp(float(std::atof(f.c_str())), light::kThickestFog, light::kClearestFog);
     }
@@ -164,13 +165,13 @@ void use_session_weather(const launcher::Session& s, DriveOptions& d) {
     d.weather = s.weather, d.time_speed = float(s.time_speed);
     d.rain.forced.reset(), d.fog_km.reset(), d.wind.reset(), d.storm.reset(), d.clouds.weather.coverage.reset();
     if (s.weather_look == "vanilla") {
-        use_weather_look(light::WeatherLook::Vanilla, d.look, d.clouds, d.rain, d.made);
+        use_weather_look(light::WeatherLook::Vanilla, d.look, d.clouds, d.made);
         return;
     }
     if (s.rain > 0) d.rain.forced = light::RainState{s.rain, 1, s.rain}, d.look.rain = true; // (as --rain <intensity>)
     d.clouds.weather.coverage = s.clouds, d.fog_km = s.fog_km, d.wind = s.wind;
     if (s.rain > 0 && s.storm > 0) d.storm = s.storm;
-    use_weather_look(light::WeatherLook::Enhanced, d.look, d.clouds, d.rain, d.made);
+    use_weather_look(light::WeatherLook::Enhanced, d.look, d.clouds, d.made);
 }
 
 #endif
@@ -208,8 +209,8 @@ public:
         };
         add("--layout", s.layout), add("--skin", s.skin), add("--weather", s.weather);
         add("--time", launcher::clock(s.time)), add("--place", launcher::start_place(s, grid));
-        // The weather: by name under the game's cloud pictures, or made from the launcher's settings (overcast while it
-        // rains); the clock's pace.
+        // The weather: by name under the game's cloud pictures, or made from the launcher's settings (the cover as set,
+        // rain or not: a storm's covers the sky, light::sky_cover in the drive); the clock's pace.
         const auto number = [](float v) {
             char text[32];
             std::snprintf(text, sizeof text, "%g", double(v));
@@ -217,7 +218,7 @@ public:
         };
         if (s.weather_look == "vanilla") add("--weather-look", "vanilla");
         else {
-            add("--weather-look", "enhanced"), add("--cloud-cover", number(light::cover_with_rain(s.clouds, s.rain))), add("--fog-km", number(s.fog_km));
+            add("--weather-look", "enhanced"), add("--cloud-cover", number(s.clouds)), add("--fog-km", number(s.fog_km));
             add("--wind", number(s.wind));
             if (s.rain > 0) add("--rain", number(s.rain));
             if (s.rain > 0 && s.storm > 0) add("--storm", number(s.storm));

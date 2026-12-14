@@ -104,22 +104,24 @@ TEST(made_weather_clouds_follow_cover_and_rain) {
     CHECK(near(few.coverage, 0.35f) && near(few.type, 0.9f) && near(few.base, 1500) && few.wind == 10);
     CHECK(near(sheet.type, 0.15f) && near(sheet.base, 900) && near(sheet.density, 1));
     CHECK(near(heavy.density, 2) && near(heavy.base, 700) && heavy.coverage == 1);
-    // While it rains, covered as hard as it rains (a sheet with thin places in a drizzle, overcast in heavy rain); its
-    // own cover if more; back to it when it stops.
-    CHECK(light::cover_with_rain(0.4f, 0.5f) == 1 && near(light::cover_with_rain(0.4f, 0.01f), 0.85f) && light::cover_with_rain(0.4f, 0) == 0.4f);
-    CHECK(light::cover_with_rain(0.4f, 0.3f) > 0.88f && light::cover_with_rain(0.4f, 0.3f) < 1 && light::cover_with_rain(0.97f, 0.05f) == 0.97f && light::cover_with_rain(0.4f, 0.1f) < light::cover_with_rain(0.4f, 0.4f));
+    // Rain or not, the sky as covered as the Clouds setting has it (a shower in sunshine).
+    CHECK(light::sky_cover(0.4f, 0.5f, 0) == 0.4f && light::sky_cover(0.4f, 0, 0) == 0.4f && light::sky_cover(1.2f, 0.3f, 0) == 1);
+    // A storm's rain covers it as hard as it rains (a sheet with thin places in a drizzle, overcast in heavy rain); its
+    // own cover if more; back to it when the rain or the storm stops.
+    CHECK(light::sky_cover(0.4f, 0.5f, 0.5f) == 1 && near(light::sky_cover(0.4f, 0.01f, 1), 0.85f) && light::sky_cover(0.4f, 0, 1) == 0.4f);
+    CHECK(light::sky_cover(0.4f, 0.3f, 1) > 0.88f && light::sky_cover(0.4f, 0.3f, 1) < 1 && light::sky_cover(0.97f, 0.05f, 1) == 0.97f &&
+          light::sky_cover(0.4f, 0.1f, 1) < light::sky_cover(0.4f, 0.4f, 1));
     // The Enhanced look: the made weather under the procedural clouds, a forced rain covering the sky.
     light::Look look = light::Look::vanilla();
     light::CloudOptions clouds;
-    light::RainOptions rain;
     std::optional<light::MadeWeather> made;
     clouds.weather.coverage = 0.45f;
-    app::use_weather_look(light::WeatherLook::Enhanced, look, clouds, rain, made);
+    app::use_weather_look(light::WeatherLook::Enhanced, look, clouds, made);
     CHECK(made && near(made->cover, 0.45f) && look.clouds == light::Look::Clouds::Procedural);
-    rain.forced = light::rain_named("0.5");
-    app::use_weather_look(light::WeatherLook::Enhanced, look, clouds, rain, made);
-    CHECK(made && made->cover == 1 && clouds.weather.coverage == 1.0f);
-    app::use_weather_look(light::WeatherLook::Vanilla, look, clouds, rain, made);
+    // A forced rain: the cover as it is (a shower in sunshine; a storm's covers the sky in the drive, light::sky_cover).
+    app::use_weather_look(light::WeatherLook::Enhanced, look, clouds, made);
+    CHECK(made && near(made->cover, 0.45f) && near(*clouds.weather.coverage, 0.45f));
+    app::use_weather_look(light::WeatherLook::Vanilla, look, clouds, made);
     CHECK(!made && look.clouds == light::Look::Clouds::Game);
 }
 
@@ -134,11 +136,10 @@ TEST(made_weather_args_round_trip) {
     app::read_look(lines, back);
     CHECK(back.made && near(back.made->cover, 0.6f) && back.fog_km && near(*back.fog_km, 2.7f) && back.time_speed == 60);
     CHECK(back.look == d.look && back.look.clouds == light::Look::Clouds::Procedural);
-    // Raining: kept overcast.
+    // Raining: the cover kept as it was (a shower from a sky with gaps).
     d.rain.forced = light::rain_named("0.3");
-    d.made->cover = 1;
     app::read_look(app::with_drive({}, d, false), back);
-    CHECK(back.made && back.made->cover == 1 && back.rain.forced && near(back.rain.forced->intensity, 0.3f));
+    CHECK(back.made && near(back.made->cover, 0.6f) && back.rain.forced && near(back.rain.forced->intensity, 0.3f));
     // The game's weather by name: the game's cloud pictures, nothing made.
     app::DriveOptions v;
     v.look.clouds = light::Look::Clouds::Game;

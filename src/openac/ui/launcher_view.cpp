@@ -231,7 +231,7 @@ struct LauncherView::State {
     Rml::String weather_look = "enhanced", rain_fig, clouds_fig, fog_fig, wind_fig, storm_fig, time_fig, pace = "0";
     int rain_pct = 0, clouds_pct = 35, fog_pos = 0, wind_kmh = 14, storm_pct = 0, rain_shown = -1, clouds_shown = -1, fog_shown = -1, wind_shown = -1, storm_shown = -1;
     float rain_at = 0, clouds_at = 0, fog_at = 0, wind_at = 0, storm_at = 0, time_at = 0, day_from = 0, day_to = 1;
-    bool raining = false, sun_up = true;
+    bool raining = false, clouds_held = false, sun_up = true;
     std::vector<Choice> looks{{"vanilla", "Vanilla", "", ""}, {"enhanced", "Enhanced", "", ""}};
     std::vector<Choice> paces;
     std::vector<WeatherGroup> weather_groups;
@@ -488,7 +488,7 @@ bool LauncherView::State::bind() {
     for (const auto& [name, to] : {std::pair{"rain_at", &rain_at}, std::pair{"clouds_at", &clouds_at}, std::pair{"fog_at", &fog_at}, std::pair{"wind_at", &wind_at}, std::pair{"storm_at", &storm_at},
                                    std::pair{"time_at", &time_at}, std::pair{"day_from", &day_from}, std::pair{"day_to", &day_to}})
         ok &= c.Bind(name, to);
-    ok &= c.Bind("raining", &raining) && c.Bind("sun_up", &sun_up);
+    ok &= c.Bind("raining", &raining) && c.Bind("clouds_held", &clouds_held) && c.Bind("sun_up", &sun_up);
     ok &= c.Bind("traffic_densities", &traffic_densities) && c.Bind("traffic_fills", &traffic_fills) && c.Bind("traffic_cards", &traffic_cards) && c.Bind("traffic_list", &traffic_list);
     ok &= c.Bind("traffic_choosing", &traffic_choosing) && c.Bind("traffic_lanes", &traffic_lanes);
     ok &= c.Bind("stations", &stations) && c.Bind("time", &time) && c.Bind("car_letters", &car_letters) && c.Bind("track_letters", &track_letters) && c.Bind("folder_usable", &folder_usable) && c.Bind("headset", &v_headset) && c.Bind("base_files", &base_files);
@@ -831,9 +831,11 @@ void LauncherView::State::describe_weather() {
     raining = session.rain > 0;
     rain_pct = rain_shown = int(std::lround(session.rain / Session::kMostRain * 100));
     rain_at = float(rain_pct) / 100, rain_fig = std::to_string(rain_pct);
-    // The clouds overcast while it rains (held at 100, their own value kept for when it stops).
+    // The clouds as set, rain or not (a shower in sunshine); held as a storm's rain covers the sky (light::sky_cover:
+    // dimmed, their own value kept for when it stops).
+    clouds_held = raining && session.storm > 0;
     clouds_pct = clouds_shown = int(std::lround(session.clouds * 100));
-    clouds_at = light::cover_with_rain(session.clouds, session.rain), clouds_fig = std::to_string(int(std::lround(clouds_at * 100)));
+    clouds_at = light::sky_cover(session.clouds, session.rain, session.storm), clouds_fig = std::to_string(int(std::lround(clouds_at * 100)));
     fog_at = launcher::fog_ruler(session.fog_km) / 100, fog_pos = fog_shown = int(std::lround(fog_at * 100));
     fog_fig = launcher::kilometres_shown(session.fog_km);
     // The storm (while it rains: held at its value, dimmed, while dry).
@@ -1642,7 +1644,7 @@ bool LauncherView::update() {
     if (s.screen == Screen::Folder && s.folder != s.folder_for) s.look_at_folder();
     if (s.time != s.session.time) s.session.time = std::min(s.time, Session::kLatest), s.describe(); // (the strip runs to 24:00)
     if (s.rain_pct != s.rain_shown) s.session.rain = float(std::clamp(s.rain_pct, 0, 100)) / 100 * Session::kMostRain, s.describe();
-    if (s.clouds_pct != s.clouds_shown && !s.raining) s.session.clouds = float(std::clamp(s.clouds_pct, 0, 100)) / 100, s.describe();
+    if (s.clouds_pct != s.clouds_shown && !s.clouds_held) s.session.clouds = float(std::clamp(s.clouds_pct, 0, 100)) / 100, s.describe();
     if (s.fog_pos != s.fog_shown) s.session.fog_km = launcher::fog_on_ruler(s.fog_pos), s.describe();
     if (s.storm_pct != s.storm_shown && s.raining) s.session.storm = float(std::clamp(s.storm_pct, 0, 100)) / 100, s.describe();
     if (s.wind_kmh != s.wind_shown) s.session.wind = float(std::clamp(s.wind_kmh, 0, int(Session::kMostWind))), s.describe();

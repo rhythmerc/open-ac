@@ -23,8 +23,6 @@ gr::Vec3 decode(const gr::Vec3& c) { return {std::pow(c.x, 2.2f), std::pow(c.y, 
 
 } // namespace
 
-float rain_from_clouds(float rain, float cover) { return std::max(rain, 0.0f) * smoothstep(0.6f, 0.9f, cover); }
-
 // The rates at which the surfaces get wet and dry and standing water gathers and drains are those of
 // plugin-dynamic-conditions by Custom Shaders Patch's contributors (Unlicense):
 // https://github.com/ac-custom-shaders-patch/plugin-dynamic-conditions
@@ -47,10 +45,15 @@ void step_rain(RainState& s, float target, double seconds, float road_c) {
 
 float rain_overcast(float intensity) { return smoothstep(0.0f, 0.2f, intensity); }
 
-render::Lighting rain_light(const render::Lighting& c, float intensity) {
+float rain_sheet(float cover) { return smoothstep(0.5f, 0.9f, cover); }
+
+render::Lighting rain_light(const render::Lighting& c, float intensity, float cover) {
     if (intensity <= 0) return c;
     render::Lighting l = c;
-    const float o = rain_overcast(intensity);
+    const float rain = rain_overcast(intensity), sheet = rain_sheet(cover);
+    // Under a sheet of cloud, the sun hidden; under heaps with gaps it shines between them (the clouds' own shade over
+    // the car already in `c`: Drive::shade_sun).
+    const float o = rain * sheet;
     const float heavy = smoothstep(0.1f, 0.7f, intensity); // the darker the harder it rains
     // The sun hidden; a part of its light scattered down through the cloud, from all over the sky, grey.
     const float sunlight = luminance(c.sun_color) * c.sun_strength * (c.linear ? 0.06f : 0.1f);
@@ -61,15 +64,17 @@ render::Lighting rain_light(const render::Lighting& c, float intensity) {
     // The sky is the procedural clouds' (it rains only from them: light::Look::raining), which cover it and are lit as
     // they are; it is left as it is.
     // The fog: the rain's haze, grey as the horizon is bright, closer the harder it rains (about 3 km to see through in
-    // light rain, a few hundred metres in heavy).
-    const float horizon = luminance(c.sky.horizon) * lerp(1.0f, 0.55f, heavy);
-    const gr::Vec3 grey_horizon = mix(c.sky.horizon, grey(horizon), o);
+    // light rain, a few hundred metres in heavy). With the sun out, its light scattered by the drops: the horizon's
+    // own colour more, not darkened, a little thinner and further.
+    const float haze_share = rain * lerp(0.6f, 1.0f, sheet);
+    const float horizon = luminance(c.sky.horizon) * lerp(1.0f, 0.55f, heavy * sheet);
+    const gr::Vec3 grey_horizon = mix(c.sky.horizon, grey(horizon), haze_share * lerp(0.4f, 1.0f, sheet));
     const gr::Vec3 haze = c.linear ? decode(grey_horizon) : grey_horizon;
     const float thick = smoothstep(0.0f, 0.6f, intensity);
-    l.fog = mix(c.fog, haze, o);
-    l.fog_blend = std::max(c.fog_blend, lerp(0.35f, 0.9f, thick) * o);
-    const float rain_reach = lerp(8000.0f, 1200.0f, thick), was = c.fog_blend > 0 ? c.fog_distance : rain_reach;
-    l.fog_distance = lerp(was, std::min(was, rain_reach), o);
+    l.fog = mix(c.fog, haze, haze_share);
+    l.fog_blend = std::max(c.fog_blend, lerp(0.35f, 0.9f, thick) * haze_share);
+    const float rain_reach = lerp(8000.0f, 1200.0f, thick) * lerp(1.6f, 1.0f, sheet), was = c.fog_blend > 0 ? c.fog_distance : rain_reach;
+    l.fog_distance = lerp(was, std::min(was, rain_reach), haze_share);
     return l;
 }
 

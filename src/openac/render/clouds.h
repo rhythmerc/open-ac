@@ -27,8 +27,8 @@ struct CloudWeather {
     float thickness = 1800;  // metres from its floor to its top (heaps reach it; sheets fill its lowest part)
     float wind = 5;          // the clouds' drift, m/s
     float wind_heading = 60; // the way they drift towards, degrees from +z towards +x
-    // The rain the clouds let fall where their cover is heavy (light/rain.h; on light::RainState::intensity's scale:
-    // 0.1 drizzle, 0.3 light rain, 0.5 heavy rain); 0 none.
+    // The rain the clouds let fall, over the whole track whatever their cover (light/rain.h; on
+    // light::RainState::intensity's scale: 0.1 drizzle, 0.3 light rain, 0.5 heavy rain); 0 none.
     float rain = 0;
     bool operator==(const CloudWeather&) const = default;
 };

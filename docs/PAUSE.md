@@ -40,11 +40,12 @@ hot lap have the session there as before, and no weather anywhere in the pause s
 - **Weather**: Vanilla | Enhanced on the right of the tabs, then under the Enhanced weather, each the drive's from the next
   frame:
   - **Rain**, 0 to 100% of a downpour (`Drive::set_made_rain`; docs/RAIN.md): the clouds' rain, which the rain eases to
-    over half a minute, the road wetting and drying as it always does (`light::step_rain`): nothing jumps to wet. The sky
-    goes overcast while it rains, as the launcher has it (`light::cover_with_rain`).
-  - **Storm** while it rains, in the Clouds' place (as in the launcher), 0 to 100%: lightning and thunder (`Drive::set_storm`;
+    over a few seconds, the road wetting and drying as it always does (`light::step_rain`): nothing jumps to wet. The sky
+    stays as covered as the Clouds have it (a shower in sunshine); a storm's rain covers it, as the launcher has it
+    (`light::sky_cover`).
+  - **Storm** while it rains, above the Clouds (as in the launcher), 0 to 100%: lightning and thunder (`Drive::set_storm`;
     docs/RAIN.md "Storms").
-  - **Clouds** while it doesn't, 0 to 100% of the sky (`Drive::set_made_cover`): the made weather's colours
+  - **Clouds**, rain or not (held, dimmed, as a storm's rain covers the sky), 0 to 100% of the sky (`Drive::set_made_cover`): the made weather's colours
     (`light::made_weather`) and the procedural clouds (`light::made_clouds`) made again at it; the cloud cache draws its
     cube again.
   - **Fog**, on the launcher's ruler, 12 to 0.5 km to see through (`Drive::set_fog_km`, `light::set_fog`).
@@ -75,7 +76,7 @@ dry: the session's own kept for when the rain stops). A drive that started in ra
 stopping the rain there leaves the sky at 100%. A PC's drive keeps them for its own session alone (the launcher's session
 has its own).
 
-Pictures: `--pause-shot out.png --screen roam` (Enhanced, dry: Clouds), `roam-rain` (Storm in its place), `roam-vanilla`,
+Pictures: `--pause-shot out.png --screen roam` (Enhanced, dry: Clouds), `roam-rain` (Storm above the Clouds, held by its rain), `roam-vanilla`,
 `roam-traffic`, `roam-no-lanes`, `roam-settings` (the settings over free roam: View, Picture and, in a headset, Wheel),
 `--panel` for the headset's.
 

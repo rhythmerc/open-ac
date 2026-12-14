@@ -1457,7 +1457,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             const auto clear = ac::read_weather(content + "/weather/3_clear"), overcast = ac::read_weather(content + "/weather/7_heavy_clouds");
             if (clear && overcast) {
                 d->weather_ = light::made_weather(*clear, *overcast, opt.made->cover);
-                d->made_from_ = MadeFrom{*clear, *overcast}, d->made_cover_ = opt.made->cover; // (overcast if it rains: no other kept)
+                d->made_from_ = MadeFrom{*clear, *overcast}, d->made_cover_ = opt.made->cover;
                 // Its wind near the ground (sim/wind.h), the clouds drifting faster aloft.
                 d->has_wind_ = true;
                 d->wind_.speed = sim::ms_of(std::clamp(opt.wind.value_or(light::kMadeWind), 0.0f, 200.0f));
@@ -1511,6 +1511,8 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     }
     if (d->made_from_) d->made_rain_ = d->cloud_sky_.weather.rain, d->fog_km_ = opt.fog_km;
     d->cloud_sky_.size = opt.clouds.size, d->cloud_sky_.slices = opt.clouds.slices, d->cloud_sky_.temporal = opt.clouds.temporal;
+    // A storm's rain covers the sky (light::sky_cover): made again at that cover.
+    if (d->made_from_ && light::sky_cover(d->made_cover_, d->made_rain_, d->storm_.strength()) != d->made_cover_) d->remake_weather();
     d->set_hours(opt.hours);
     if (d->weather_)
         std::printf("weather %s at %d:%02d, the sun %.0f degrees up, %zu clouds\n", weather_name.c_str(), int(d->hours_),
@@ -1580,8 +1582,9 @@ void Drive::shade_sun() {
     const float shade = light_.sky.procedural ? 0.15f + 0.85f * cloud_shade_ : 1.0f;
     render::Lighting clear = clear_light_;
     clear.sun_strength = sun_unshaded_ * shade, clear.highlight = highlight_unshaded_ * shade;
-    // Under rain, greyer and dimmer (light/rain.h): the weather's light as it is without.
-    light::copy_rain_light(light::rain_light(clear, look_.raining() ? rain_.intensity : 0.0f), light_);
+    // Under rain, hazier; under a sheet of cloud greyer and dimmer, the sun hidden (light/rain.h): the weather's light
+    // as it is without.
+    light::copy_rain_light(light::rain_light(clear, look_.raining() ? rain_.intensity : 0.0f, cloud_sky_.weather.coverage), light_);
     // The track as wet as the rain has left it (render/wet.h).
     const bool wet = look_.raining() && look_.wet;
     light_.wetness = wet ? rain_.wetness : 0.0f, light_.water = wet ? rain_.water : 0.0f;
@@ -1714,6 +1717,14 @@ void Drive::set_made_rain(float intensity) {
     remake_weather();
 }
 
+void Drive::set_storm(float strength) {
+    if (!has_wind_) return;
+    const float was = made_from_ ? light::sky_cover(made_cover_, made_rain_, storm_.strength()) : 0.0f;
+    storm_.set_strength(strength);
+    // (its rain covering the sky, or no longer)
+    if (made_from_ && light::sky_cover(made_cover_, made_rain_, storm_.strength()) != was) remake_weather();
+}
+
 void Drive::set_made_cover(float cover) {
     if (!made_from_) return;
     made_cover_ = std::clamp(cover, 0.0f, 1.0f);
@@ -1727,7 +1738,7 @@ void Drive::set_fog_km(float km) {
 }
 
 void Drive::remake_weather() {
-    const float cover = light::cover_with_rain(made_cover_, made_rain_);
+    const float cover = light::sky_cover(made_cover_, made_rain_, storm_.strength());
     weather_ = light::made_weather(made_from_->clear, made_from_->overcast, cover);
     if (fog_km_) light::set_fog(*weather_, *fog_km_);
     // The clouds at the cover, with the wind's drift and way (as the drive made them), the knobs set by hand over them
@@ -1769,10 +1780,9 @@ void Drive::update_rain(double seconds) {
     if (!look_.raining()) {
         rain_ = {};
     } else {
-        // The rain the clouds let fall over the car, where their cover is heavy.
-        const gr::Vec3 at = car_position();
-        const float cover = render::cloud_cover_at(cloud_sky_, double(at.x), double(at.z));
-        light::step_rain(rain_, light::rain_from_clouds(cloud_sky_.weather.rain, cover), seconds);
+        // The rain the clouds let fall, over the whole track whatever their cover (a shower in sunshine; before
+        // 2026-12-14 only where they covered the sky heavily over the car, which rain held overcast).
+        light::step_rain(rain_, cloud_sky_.weather.rain, seconds);
     }
     // The tyres' grip on the road as wet as it is (given again when it changes).
     const float wet = rain_options_.grip ? rain_.wetness : 0.0f, water = rain_options_.grip ? rain_.water : 0.0f;

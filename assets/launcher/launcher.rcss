@@ -417,6 +417,12 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .dl-foot { display: flex; gap: 12dp; padding-top: 14dp; border-top: 1dp var(--oa-hairline); }
 .dl-foot .outlined { height: 44dp; line-height: 41dp; font-size: 15dp; }
 
+/* While it rains, five weather rows (the storm's above the clouds'): each a little lower, to fit as four do. */
+#mode .w-rows.wet .w-row, #mode .w-rows.wet .w-gauge { height: 38dp; }
+#mode .w-rows.wet .w-gauge ruler, #mode .w-rows.wet .w-gauge input, #mode .w-rows.wet .w-gauge slidertrack, #mode .w-rows.wet .w-gauge sliderbar { height: 38dp; }
+#mode .w-rows.wet .w-fig { line-height: 38dp; }
+#mode .w-rows.wet .w-group { margin-top: 6dp; }
+
 @media (theme: headset) {
 	header.panel-head { padding: 14dp 28dp 0; }
 	.unchosen, .view.unchosen { height: 180dp; }
@@ -456,6 +462,10 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 	.w-gauge ruler, .w-gauge input, .w-gauge slidertrack, .w-gauge sliderbar { height: 39dp; }
 	.w-fig { width: 80dp; font-size: 24dp; line-height: 39dp; }
 	.t-row, .t-row .w-gauge { height: 54dp; }
+	#mode .w-rows.wet .w-row, #mode .w-rows.wet .w-gauge { height: 32dp; }
+	#mode .w-rows.wet .w-gauge ruler, #mode .w-rows.wet .w-gauge input, #mode .w-rows.wet .w-gauge slidertrack, #mode .w-rows.wet .w-gauge sliderbar { height: 32dp; }
+	#mode .w-rows.wet .w-fig { line-height: 32dp; }
+	#mode .w-rows.wet .w-group { margin-top: 2dp; }
 	.vanilla { gap: 2dp; margin-top: 4dp; }
 	.looks .word, .paces .word { font-size: 16dp; padding: 0 8dp; }
 	.looks .word .show, .paces .word .show { left: 8dp; }

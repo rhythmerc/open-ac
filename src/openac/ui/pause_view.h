@@ -35,7 +35,7 @@ public:
             bool made = true;
             std::string named, sky;
             float rain = 0;       // light::RainState::intensity: 0 none to launcher::Session::kMostRain, a downpour
-            float clouds = 0.35f; // the sky's cover without rain, 0..1 (overcast while it rains)
+            float clouds = 0.35f; // the sky's cover, 0..1, rain or not (a storm's rain covers it: light::sky_cover)
             float fog_km = 8;     // how far one sees, light::kClearestFog to kThickestFog
             float storm = 0;      // the thunderstorm's strength, 0..1 (while it rains)
             float wind = 14.4f;   // near the ground, km/h

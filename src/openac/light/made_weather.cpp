@@ -60,7 +60,7 @@ void set_fog(ac::Weather& w, float km) {
 
 float overcast_share(float cover) { return clamp01((cover - 0.35f) / (0.9f - 0.35f)); }
 
-float cover_with_rain(float cover, float rain) { return std::max(clamp01(cover), rain_cover(rain)); }
+float sky_cover(float cover, float rain, float storm) { return rain > 0 && storm > 0 ? std::max(clamp01(cover), rain_cover(rain)) : clamp01(cover); }
 
 ac::Weather made_weather(const ac::Weather& clear, const ac::Weather& overcast, float cover) {
     const float t = overcast_share(cover);

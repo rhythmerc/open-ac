@@ -30,10 +30,9 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
 // they are.
 void read_look(const std::vector<std::string>& lines, DriveOptions& d);
 // The weather's look as --weather-look gives it, over `look` and whatever order the arguments came in: Enhanced, the
-// weather made (`made`) at --cloud-cover (`clouds`' coverage; overcast while a forced rain falls, and the procedural
-// clouds' cover so too) under the procedural clouds; Vanilla, the weather by name under the game's cloud pictures.
-void use_weather_look(light::WeatherLook w, light::Look& look, light::CloudOptions& clouds, const light::RainOptions& rain,
-                      std::optional<light::MadeWeather>& made);
+// weather made (`made`) at --cloud-cover (`clouds`' coverage, rain or not: a storm's rain alone covers the sky, the
+// drive's light::sky_cover) under the procedural clouds; Vanilla, the weather by name under the game's cloud pictures.
+void use_weather_look(light::WeatherLook w, light::Look& look, light::CloudOptions& clouds, std::optional<light::MadeWeather>& made);
 // And with the headset's settings those of `h`.
 std::vector<std::string> with_headset(const std::vector<std::string>& lines, const HeadsetOptions& h);
 

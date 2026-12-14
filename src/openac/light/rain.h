@@ -7,8 +7,10 @@
 //   of an hour when it stops;
 // - water: standing water, 0 none to 1: towards the intensity over half an hour, drained over two.
 //
-// The rain comes from the clouds' weather (render::CloudWeather::rain) where their cover is heavy; a weather system
-// moves both. The rates are those of plugin-dynamic-conditions (step_rain).
+// The rain comes from the clouds' weather (render::CloudWeather::rain), over the whole track whatever their cover (a
+// shower from a sky with gaps, the sun out: before 2026-12-14 it fell only where they covered 0.6 of the sky and more,
+// which was held overcast while it rained); a weather system moves both. The rates are those of
+// plugin-dynamic-conditions (step_rain).
 
 #include "openac/render/forward.h"
 
@@ -22,22 +24,23 @@ struct RainState {
     bool operator==(const RainState&) const = default;
 };
 
-// The rain the clouds let fall where their cover is `cover` (0 none, 1 overcast; past 1 thicker), from the weather's
-// `rain` (render::CloudWeather::rain): all of it under a sky at least 0.9 covered, none under 0.6.
-float rain_from_clouds(float rain, float cover);
-
 // The state `seconds` on, its intensity eased towards `target` (over a few seconds: none 9 s after heavy rain), on a road at `road_c`
 // degrees Celsius (drying faster the warmer: 10 to 35 degrees span the rates).
 void step_rain(RainState& state, float target, double seconds, float road_c = 20);
 
-// How much of the sun the rain's clouds hide: 0 none (no rain) to 1 all (0.2 and more).
+// How much of the sun the rain's clouds hide under an overcast: 0 none (no rain) to 1 all (0.2 and more).
 float rain_overcast(float intensity);
+// How much the rain's clouds are a sheet over the sky at the clouds' cover `cover` (render::CloudWeather::coverage):
+// 0 up to half of it (heaps with the sun out between them: a shower in sunshine), 1 from 0.9 (overcast, as the game's
+// 6_mid_clouds has no sun).
+float rain_sheet(float cover);
 
-// The light under the rain: `clear` (the weather's, its sun already shaded by the clouds) with the sun (and so its
-// highlights) hidden by rain_overcast, part of its light turned into the ambient light (grey, dimmer the harder it
-// rains), and the fog closer and grey. The sky is left to the procedural clouds the rain falls from. `clear` itself
-// for no rain.
-render::Lighting rain_light(const render::Lighting& clear, float intensity);
+// The light under the rain: `clear` (the weather's, its sun already shaded by the clouds over the car) with, under a
+// sheet of cloud (rain_sheet of `cover`), the sun (and so its highlights) hidden by rain_overcast and part of its
+// light turned into the ambient light (grey, dimmer the harder it rains); and the fog closer and greyer, its haze:
+// under an overcast grey and as close as it is the harder it rains, under a sky with gaps (the sun out) lighter, less
+// grey and further. The sky is left to the procedural clouds the rain falls from. `clear` itself for no rain.
+render::Lighting rain_light(const render::Lighting& clear, float intensity, float cover);
 // The parts of the light rain_light changes, from `from` into `to` (the rest of `to` as it is).
 void copy_rain_light(const render::Lighting& from, render::Lighting& to);
 

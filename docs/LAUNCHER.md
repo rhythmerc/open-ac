@@ -15,10 +15,11 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   figure at the right. The mode's own settings on the right.
   - Weather, **Vanilla | Enhanced** (Enhanced first for a new player; docs/LIGHTING.md "The Enhanced weather"):
     - Enhanced: **Rain**, 0 to 100% of a downpour (0.7: 71% is 0.5, heavy rain); **Clouds**, 0 to 100% of the sky,
-      held at 100 and dimmed while it rains, its own again when the rain is 0; **Fog**, how far one sees, 12 km down
+      rain or not (a shower in sunshine; held at 100 and dimmed while it rained before 2026-12-14), held as a storm's
+      rain covers the sky (dimmed, its own again when the storm or the rain is 0); **Fog**, how far one sees, 12 km down
       to 0.5 on a ruler even in its logarithm, taking the game's Clear (8 km), Light Fog (2.7) and Heavy Fog (0.9)
       near theirs; one decimal under 10 km; **Wind**, near the ground, 0 to 60 km/h (14.4 for a new player: the clouds'
-      drift before it could be set; docs/PHYSICS.md "Wind"). **Storm** (0 to 100%: how often lightning strikes and how near; docs/RAIN.md "Storms") under Rain while it rains, in the clouds' place (they are held overcast then).
+      drift before it could be set; docs/PHYSICS.md "Wind"). **Storm** (0 to 100%: how often lightning strikes and how near; docs/RAIN.md "Storms") under Rain while it rains, the Clouds under it.
       On the headset's panel the rows are 39 dp high (44 before Wind) so the four and the clock's two fit.
     - Vanilla: the game's weathers by name, a row for each sky (fog, clear, clouds: `launcher::weather_kind`).
   - Time of day: **Time**, a strip of the 24 hours, solid while the sun is up and dotted at night (the drive's own sun,

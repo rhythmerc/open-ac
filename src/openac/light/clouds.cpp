@@ -40,10 +40,11 @@ void raining_clouds(render::CloudWeather& w, float rain) {
     w.rain = std::max(rain, 0.0f);
     if (rain <= 0) return;
     const float heavy = std::clamp(rain / 0.5f, 0.0f, 1.0f);
-    w.coverage = std::max(w.coverage, rain_cover(rain));
-    w.type = std::min(w.type, 0.3f + 0.1f * heavy);
+    // (a sheet from 0.85 of the sky, as rain_cover's drizzle; heaps up to half of it)
+    const float t = std::clamp((w.coverage - 0.5f) / 0.35f, 0.0f, 1.0f), sheet = t * t * (3 - 2 * t);
+    w.type += (std::min(w.type, 0.3f + 0.1f * heavy) - w.type) * sheet;
     w.density = std::max(w.density, 1.5f + heavy);
-    w.base = std::min(w.base, 900 - 300 * heavy);
+    w.base += (std::min(w.base, 900 - 300 * heavy) - w.base) * sheet;
     w.thickness = std::max(w.thickness, 1500.0f);
 }
 

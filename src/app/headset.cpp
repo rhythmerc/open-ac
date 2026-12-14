@@ -506,13 +506,14 @@ struct DriveScene : HeadsetScene {
             shown = to, settle = true;
         };
         // The Weather tab: the drive's from the next frame, and kept for the next drive (args.txt, which the launcher reads
-        // back): a rain as the launcher starts one (the road wet already), the cover as the sky has it (overcast in rain).
+        // back): a rain as the launcher starts one (the road wet already), the cover as set (rain or not: a storm's rain
+        // covers the sky in the drive alone, light::sky_cover).
         const auto keep_sky = [this] {
             const float rain = drive->made_rain();
             if (rain > 0) current.rain.forced = light::RainState{rain, 1, rain};
             else current.rain.forced.reset();
             current.look.rain = drive->look().rain;
-            const float cover = light::cover_with_rain(drive->made_cover(), rain);
+            const float cover = drive->made_cover();
             if (current.made) current.made->cover = cover;
             current.clouds.weather.coverage = cover;
         };
@@ -529,14 +530,14 @@ struct DriveScene : HeadsetScene {
         a.look = [this, keep_sky](const std::string& look) {
             current.rain.forced.reset(), current.fog_km.reset(), current.wind.reset(), current.storm.reset(), current.clouds.weather.coverage.reset();
             if (look == "vanilla") {
-                use_weather_look(light::WeatherLook::Vanilla, current.look, current.clouds, current.rain, current.made);
+                use_weather_look(light::WeatherLook::Vanilla, current.look, current.clouds, current.made);
                 return;
             }
             if (drive->has_made_weather()) {
                 keep_sky();
                 current.fog_km = drive->fog_km(), current.wind = drive->wind(), current.storm = drive->storm();
             }
-            use_weather_look(light::WeatherLook::Enhanced, current.look, current.clouds, current.rain, current.made);
+            use_weather_look(light::WeatherLook::Enhanced, current.look, current.clouds, current.made);
         };
         // The traffic's density: the drive's from now on (as far as its slots go), and the next drive's (off: none).
         a.density = [this, cars = current.traffic.cars](const std::string& density) {

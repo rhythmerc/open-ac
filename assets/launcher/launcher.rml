@@ -159,9 +159,9 @@
 			<h2>Weather</h2>
 			<div class="choice looks" data-if="weathers.size > 0"><button class="word" data-for="k : looks" data-class-on="k.id == weather_look" data-event-click="pick_look(k.id)"><p class="keep">{{k.name}}</p><p class="show">{{k.name}}</p></button></div>
 		</div>
-		<!-- The Enhanced weather: rain; under it the storm while it rains, else the clouds (held overcast in rain); the
-		     fog; the wind. -->
-		<div class="w-rows" data-if="weather_look == 'enhanced' || weathers.size == 0">
+		<!-- The Enhanced weather: rain; under it the storm while it rains; the clouds (rain or not; held as a storm's rain
+		     covers the sky); the fog; the wind. -->
+		<div class="w-rows" data-class-wet="raining" data-if="weather_look == 'enhanced' || weathers.size == 0">
 			<div class="w-row">
 				<line-icon name="rain"/><p class="w-name">Rain</p>
 				<div class="w-gauge"><ruler data-attr-at="rain_at"/><input type="range" min="0" max="100" step="1" data-value="rain_pct"/></div>
@@ -172,9 +172,9 @@
 				<div class="w-gauge"><ruler data-attr-at="storm_at"/><input data-if="raining" type="range" min="0" max="100" step="1" data-value="storm_pct"/></div>
 				<p class="w-fig">{{storm_fig}}<span class="w-unit">%</span></p>
 			</div>
-			<div class="w-row w-group clouds-row" data-class-held="raining" data-class-wet="raining">
+			<div class="w-row clouds-row" data-class-w-group="!raining" data-class-held="clouds_held">
 				<line-icon name="clouds"/><p class="w-name">Clouds</p>
-				<div class="w-gauge"><ruler data-attr-at="clouds_at"/><input data-if="!raining" type="range" min="0" max="100" step="1" data-value="clouds_pct"/></div>
+				<div class="w-gauge"><ruler data-attr-at="clouds_at"/><input data-if="!clouds_held" type="range" min="0" max="100" step="1" data-value="clouds_pct"/></div>
 				<p class="w-fig">{{clouds_fig}}<span class="w-unit">%</span></p>
 			</div>
 			<div class="w-row">

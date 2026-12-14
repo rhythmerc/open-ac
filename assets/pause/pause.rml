@@ -55,7 +55,8 @@
 		</div>
 
 		<div class="roam-weather" data-if="side == 'weather'">
-			<!-- The Enhanced weather: rain; under it the storm while it rains, else the clouds; the fog; the wind. -->
+			<!-- The Enhanced weather: rain; under it the storm while it rains; the clouds (rain or not; held as a storm's
+			     rain covers the sky); the fog; the wind. -->
 			<div class="w-rows" data-if="made">
 				<div class="w-row">
 					<line-icon name="rain"/><p class="w-name">Rain</p>
@@ -67,9 +68,9 @@
 					<div class="w-gauge"><ruler data-attr-at="storm_at"/><input type="range" min="0" max="100" step="1" data-value="storm"/></div>
 					<p class="w-fig">{{storm_fig}}<span class="w-unit">%</span></p>
 				</div>
-				<div class="w-row w-group" data-if="!raining">
+				<div class="w-row" data-class-w-group="!raining" data-class-held="clouds_held">
 					<line-icon name="clouds"/><p class="w-name">Clouds</p>
-					<div class="w-gauge"><ruler data-attr-at="clouds_at"/><input type="range" min="0" max="100" step="1" data-value="clouds"/></div>
+					<div class="w-gauge"><ruler data-attr-at="clouds_at"/><input data-if="!clouds_held" type="range" min="0" max="100" step="1" data-value="clouds"/></div>
 					<p class="w-fig">{{clouds_fig}}<span class="w-unit">%</span></p>
 				</div>
 				<div class="w-row">

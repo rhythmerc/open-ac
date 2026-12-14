@@ -245,15 +245,14 @@ public:
     void set_wind(float kmh);
     // The thunderstorm (light/storm.h): the Enhanced weather's, 0 none to 1; set from now on (strikes only while it rains).
     float storm() const { return storm_.strength(); }
-    void set_storm(float strength) {
-        if (has_wind_) storm_.set_strength(strength);
-    }
+    // (its rain holding the sky covered: light::sky_cover)
+    void set_storm(float strength);
     // The Enhanced weather (light/made_weather.h; has_wind with it, the game's weathers have neither), its settings as the
     // pause screen's Weather tab has them, each set from now on:
-    // - its rain (light::RainState::intensity, 0 none): the clouds' rain, which the rain eases to over half a minute and
-    //   the road wets and dries by as the rain always does (light::step_rain; nothing jumps), the sky overcast while it
-    //   rains (light::cover_with_rain); rain on in the look if it was off;
-    // - its cover, 0 none to 1 overcast, held overcast while it rains: the weather's colours and the procedural clouds
+    // - its rain (light::RainState::intensity, 0 none): the clouds' rain, which the rain eases to over a few seconds and
+    //   the road wets and dries by as the rain always does (light::step_rain; nothing jumps), the sky as covered as set
+    //   (a storm's rain alone covers it: light::sky_cover); rain on in the look if it was off;
+    // - its cover, 0 none to 1 overcast, rain or not (but a storm's): the weather's colours and the procedural clouds
     //   made again at it (the cloud cache draws them again);
     // - its fog, km to see through (light::set_fog).
     // The cover and rain replace any set by hand (--cloud-cover, --cloud-rain).

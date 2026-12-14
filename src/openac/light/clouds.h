@@ -17,14 +17,15 @@ namespace openac::light {
 // None of AC's weathers rains (CloudWeather::rain 0).
 render::CloudWeather cloud_weather(const ac::Weather& weather);
 
-// How much of the sky is cloud while it rains `rain` (light::RainState::intensity) at least: 0.85 in a drizzle (a
-// sheet with thin places and a few gaps, rain_from_clouds letting all of it fall under most of it and less under the
-// gaps), 0.95 in light rain (0.3), overcast from heavy rain (0.5) on; 0 without rain.
+// How much of the sky is cloud while a thunderstorm rains `rain` (light::RainState::intensity; light::sky_cover) at
+// least: 0.85 in a drizzle (a sheet with thin places and a few gaps), 0.95 in light rain (0.3), overcast from heavy
+// rain (0.5) on; 0 without rain.
 float rain_cover(float rain);
 
-// The weather made heavy enough to let `rain` fall (light/rain.h rain_from_clouds): covered at least rain_cover, a
-// low sheet where it is not one already (nimbostratus), denser and lower the harder it rains, lumpy underneath (its
-// kind at most 0.3, 0.4 in heavy rain: not a flat sheet); as it is for no rain.
+// The weather's clouds made ones that rain `rain`, at the cover they have (rain falls from any sky, light::sky_cover):
+// denser, so darker underneath, the harder it rains; the more of the sky they cover the more they become a low sheet
+// (nimbostratus: lower and flatter the harder it rains, its kind at most 0.3, 0.4 in heavy rain, lumpy underneath),
+// while a sky with gaps keeps its heaps (a shower's cumulus, the sun out between them); as it is for no rain.
 void raining_clouds(render::CloudWeather& w, float rain);
 
 // The weather's knobs set by hand (flags, the debug panel): each one given replaces the weather's.

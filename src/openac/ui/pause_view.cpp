@@ -3,6 +3,7 @@
 #include "openac/hud/snapshot.h"
 #include "openac/launcher/session.h"
 #include "openac/light/day.h"
+#include "openac/light/made_weather.h"
 #include "openac/ui/launcher_elements.h"
 #include "openac/ui/pause_elements.h"
 #include "openac/ui/picture_element.h"
@@ -104,7 +105,7 @@ struct PauseView::State {
     // note; the sliders (Rain and Storm in %, Clouds in % of the sky, Fog on the launcher's ruler, Wind in km/h, the time
     // in minutes) and as the app has them, their rulers' shares and figures; whether it rains (the Storm row in the
     // Clouds' place); the day's strip, the sun up or not, the clock's pace.
-    bool roam = false, v_traffic = false, made = true, raining = false, sun_up = true, looks_fixed = false;
+    bool roam = false, v_traffic = false, made = true, raining = false, clouds_held = false, sun_up = true, looks_fixed = false;
     Rml::String side = "weather", look = "enhanced", drive_look = "enhanced", look_note, named, sky = "sun";
     int v_rain = 0, told_rain = 0, v_clouds = 0, told_clouds = 0, v_fog = 0, told_fog = 0, v_wind = 0, told_wind = 0, v_storm = 0, told_storm = 0;
     int v_time = 0, told_time = 0;
@@ -185,7 +186,7 @@ bool PauseView::State::bind() {
         {"hero_long", &hero_long}, {"fresh", &fresh}, {"waiting", &waiting}, {"result_quiet", &result_quiet}, {"result_long", &result_long},
         {"saved_long", &saved_long}, {"graphed", &graphed}, {"scrolls", &scrolls}, {"in_car", &settings.in_car}, {"hud", &settings.hud}, {"sharpen", &settings.sharpen}, {"taa", &settings.taa}, {"taa_auto", &settings.taa_auto}, {"grass", &settings.grass},
         {"dynamic", &settings.dynamic_resolution}, {"warp", &settings.space_warp}, {"r_up", &r_up}, {"r_down", &r_down}, {"r_fastest", &r_fastest},
-        {"roam", &roam}, {"traffic", &v_traffic}, {"made", &made}, {"raining", &raining}, {"sun_up", &sun_up}, {"looks_fixed", &looks_fixed}};
+        {"roam", &roam}, {"traffic", &v_traffic}, {"made", &made}, {"raining", &raining}, {"clouds_held", &clouds_held}, {"sun_up", &sun_up}, {"looks_fixed", &looks_fixed}};
     for (const auto& [name, to] : flags) ok &= c.Bind(name, to);
     const std::pair<const char*, int*> numbers[] = {{"wheel", &settings.wheel_degrees}, {"force", &settings.steering_force}, {"lock", &settings.wheel_lock},
                                                     {"tires", &settings.tires}, {"road", &settings.road}, {"hits", &settings.hits},
@@ -257,7 +258,8 @@ void PauseView::State::set(const std::string& key, const std::string& value) {
 }
 
 void PauseView::State::tell() {
-    // (each slider the app's from now on: the rain's showing the Storm row or the Clouds', the fog's its visibility)
+    // (each slider the app's from now on: the rain's showing the Storm row, the storm's holding the Clouds', the fog's
+    // its visibility)
     const auto slid = [this](int& v, int& told, const std::function<void(float)>& to, float value) {
         if (v == told) return;
         told = v;
@@ -268,7 +270,7 @@ void PauseView::State::tell() {
     if (roam && made) {
         slid(v_rain, told_rain, actions.rain, float(v_rain) / 100 * launcher::Session::kMostRain);
         if (raining) slid(v_storm, told_storm, actions.storm, float(v_storm) / 100);
-        else slid(v_clouds, told_clouds, actions.clouds, float(v_clouds) / 100);
+        if (!clouds_held) slid(v_clouds, told_clouds, actions.clouds, float(v_clouds) / 100);
         slid(v_fog, told_fog, actions.fog_km, launcher::fog_on_ruler(v_fog));
         slid(v_wind, told_wind, actions.wind, float(v_wind));
     }
@@ -295,11 +297,13 @@ void PauseView::State::weather_now(const Options::Weather& w) {
 }
 
 // Free roam's weather rows as the sliders have them, as the launcher's Mode screen shows them (LauncherView's
-// describe_weather): the clouds overcast while it rains, the storm only then.
+// describe_weather): the storm only while it rains; the clouds as set (rain or not), held as a storm's rain covers the
+// sky.
 void PauseView::State::describe_weather() {
-    raining = v_rain > 0;
+    raining = v_rain > 0, clouds_held = raining && v_storm > 0;
     rain_at = float(v_rain) / 100, rain_fig = std::to_string(v_rain);
-    clouds_at = raining ? 1.0f : float(v_clouds) / 100, clouds_fig = std::to_string(int(std::lround(clouds_at * 100)));
+    clouds_at = light::sky_cover(float(v_clouds) / 100, float(v_rain) / 100 * launcher::Session::kMostRain, float(v_storm) / 100);
+    clouds_fig = std::to_string(int(std::lround(clouds_at * 100)));
     storm_at = float(v_storm) / 100, storm_fig = std::to_string(v_storm);
     fog_at = float(v_fog) / 100, fog_fig = launcher::kilometres_shown(launcher::fog_on_ruler(v_fog));
     wind_at = std::clamp(float(v_wind) / launcher::Session::kMostWind, 0.0f, 1.0f), wind_fig = std::to_string(v_wind);

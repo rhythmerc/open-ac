@@ -70,22 +70,24 @@ TEST(rain_wets_and_dries_at_the_documented_rates) {
     CHECK(still == wet);
 }
 
-TEST(rain_falls_under_heavy_cover) {
-    CHECK(light::rain_from_clouds(0.5f, 0.5f) == 0);
-    CHECK(light::rain_from_clouds(0.5f, 0.95f) == 0.5f);
-    CHECK(light::rain_from_clouds(0.5f, 0.75f) > 0 && light::rain_from_clouds(0.5f, 0.75f) < 0.5f);
-    CHECK(light::rain_from_clouds(0, 1) == 0);
-    // None of AC's weathers rains; rain set by hand makes the sky heavy enough to hold it.
+TEST(raining_clouds_keep_their_cover) {
+    // None of AC's weathers rains; rain set by hand makes the clouds ones that rain, at the cover they have.
     render::CloudWeather w;
     w.coverage = 0.35f, w.type = 0.9f, w.base = 1500;
     CHECK(w.rain == 0);
+    render::CloudWeather shower = w;
+    light::raining_clouds(shower, 0.4f);
+    // A shower from heaps with gaps: as covered, still heaps, as high, denser.
+    CHECK(shower.rain == 0.4f && shower.coverage == 0.35f && shower.type == 0.9f && shower.base == 1500 && shower.density > w.density);
+    // A covered sky: a low sheet, lumpy underneath.
+    w.coverage = 0.95f;
     light::raining_clouds(w, 0.4f);
-    CHECK(w.rain == 0.4f && w.coverage >= 0.97f && w.type <= 0.4f && w.base < 1500);
-    // A drizzle's sky a sheet with thin places and a few gaps, still raining under it.
-    render::CloudWeather drizzle;
-    light::raining_clouds(drizzle, 0.1f);
-    CHECK(near(drizzle.coverage, 0.85, 1e-4) && light::rain_from_clouds(drizzle.rain, render::cloud_cover_at(render::CloudSky{drizzle}, 0, 0)) > 0.05f);
-    CHECK(light::rain_from_clouds(w.rain, render::cloud_cover_at(render::CloudSky{w}, 0, 0)) == 0.4f);
+    CHECK(w.rain == 0.4f && w.coverage == 0.95f && w.type <= 0.4f && w.base < 1000);
+    // A drizzle from no clouds at all: none made (the Clouds setting is the player's).
+    render::CloudWeather none;
+    none.coverage = 0;
+    light::raining_clouds(none, 0.1f);
+    CHECK(none.coverage == 0 && none.rain == 0.1f);
     light::CloudOverrides o;
     o.rain = 0.2f;
     o.apply(w);
@@ -105,18 +107,29 @@ TEST(rain_light) {
     render::Lighting clear;
     clear.sun_strength = 2, clear.sun_color = {1, 0.95f, 0.9f}, clear.ambient = {0.35f, 0.45f, 0.6f};
     clear.fog_blend = 0.3f, clear.fog_distance = 20000;
+    clear.sky.horizon = {0.6f, 0.7f, 0.9f};
     // No rain: the light as it is.
-    const render::Lighting dry = light::rain_light(clear, 0);
+    const render::Lighting dry = light::rain_light(clear, 0, 1);
     CHECK(dry.sun_strength == clear.sun_strength && dry.ambient.x == clear.ambient.x && dry.fog_distance == clear.fog_distance);
-    // Light rain: the sun partly hidden; from 0.2 all of it, the sky's light grey, the fog closer and thicker.
-    const render::Lighting light_rain = light::rain_light(clear, 0.1f);
+    // Under an overcast: light rain hides the sun partly; from 0.2 all of it, the sky's light grey, the fog closer and
+    // thicker.
+    const render::Lighting light_rain = light::rain_light(clear, 0.1f, 0.95f);
     CHECK(light_rain.sun_strength > 0 && light_rain.sun_strength < clear.sun_strength);
-    const render::Lighting heavy = light::rain_light(clear, 0.5f);
+    const render::Lighting heavy = light::rain_light(clear, 0.5f, 0.95f);
     CHECK(heavy.sun_strength == 0 && heavy.highlight == clear.highlight); // (the lamps' highlights stay)
     CHECK(near(heavy.ambient.x, heavy.ambient.z, 1e-4) && heavy.ambient.x > 0.1f);
     CHECK(heavy.fog_distance < 3000 && heavy.fog_blend > clear.fog_blend);
     // The sky left to the procedural clouds the rain falls from: as it was.
     CHECK(heavy.sky.horizon.x == clear.sky.horizon.x && heavy.sky.cloud_light.x == clear.sky.cloud_light.x);
+    // A shower from a sky with gaps (0.35 covered): the sun out (its shadows drawn), the ambient light as it is; a
+    // haze, but lighter, less grey and further than under the overcast.
+    const render::Lighting shower = light::rain_light(clear, 0.5f, 0.35f);
+    CHECK(shower.sun_strength == clear.sun_strength && shower.ambient.x == clear.ambient.x && shower.ambient.z == clear.ambient.z);
+    CHECK(shower.fog_distance > heavy.fog_distance && shower.fog_distance < clear.fog_distance && shower.fog_blend > clear.fog_blend);
+    CHECK(shower.fog_blend < heavy.fog_blend && shower.fog.z - shower.fog.x > heavy.fog.z - heavy.fog.x);
+    // Between, the more covered the darker.
+    const render::Lighting broken = light::rain_light(clear, 0.5f, 0.7f);
+    CHECK(broken.sun_strength > 0 && broken.sun_strength < clear.sun_strength && broken.fog_distance < shower.fog_distance);
     // Only those parts are copied over.
     render::Lighting into = clear;
     into.sun = {0, 1, 0};

@@ -481,12 +481,19 @@ TEST(launcher_mode_weather_used) {
     CHECK(s.mode == "freeroam");
     u.click(60, 131);
     CHECK(s.mode == "hotlap");
-    // The Enhanced weather's rulers: rain near the far end (100 is a downpour, 0.7), the clouds then held overcast.
+    // The Enhanced weather's rulers: rain near the far end (100 is a downpour, 0.7), the clouds as they were.
     u.click(455, 268);
     CHECK(s.rain > 0.6f && s.rain <= Session::kMostRain && s.clouds == 0.35f);
-    // A storm in the clouds' place while it rains: halfway, 50%.
-    u.click(197 + 0.5f * (462 - 197), 332);
-    CHECK(s.clouds == 0.35f && s.storm > 0.47f && s.storm < 0.53f);
+    // While it rains the Storm row under it, the Clouds' under that, still set by hand (a shower in sunshine): the
+    // five rows a little lower.
+    u.click(197 + 0.2f * (462 - 197), 353);
+    CHECK(s.clouds > 0.17f && s.clouds < 0.23f && s.storm == 0);
+    // A storm while it rains: halfway, 50%; its rain then holds the clouds covered, their own value kept.
+    u.click(197 + 0.5f * (462 - 197), 311);
+    CHECK(s.storm > 0.47f && s.storm < 0.53f);
+    const float clouds = s.clouds;
+    u.click(197 + 0.8f * (462 - 197), 353);
+    CHECK(s.clouds == clouds);
     u.click(197, 268); // no rain: the clouds' own again, and their ruler
     CHECK(s.rain == 0);
     u.click(330, 332);

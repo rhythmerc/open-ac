@@ -186,17 +186,16 @@ void read_look(const std::vector<std::string>& lines, DriveOptions& d) {
         if (n >= 2) d.wind_heading = heading;
     }
     if (const std::string c = value_of("--time-speed"); !c.empty()) d.time_speed = std::max(float(std::atof(c.c_str())), 0.0f);
-    if (const auto w = light::weather_look_named(value_of("--weather-look"))) use_weather_look(*w, d.look, d.clouds, d.rain, d.made);
+    if (const auto w = light::weather_look_named(value_of("--weather-look"))) use_weather_look(*w, d.look, d.clouds, d.made);
 }
 
-void use_weather_look(light::WeatherLook w, light::Look& look, light::CloudOptions& clouds, const light::RainOptions& rain,
-                      std::optional<light::MadeWeather>& made) {
+void use_weather_look(light::WeatherLook w, light::Look& look, light::CloudOptions& clouds, std::optional<light::MadeWeather>& made) {
     if (w == light::WeatherLook::Vanilla) {
         look.clouds = light::Look::Clouds::Game, made.reset();
         return;
     }
     look.clouds = light::Look::Clouds::Procedural;
-    const float cover = light::cover_with_rain(clouds.weather.coverage.value_or(light::MadeWeather{}.cover), rain.forced ? rain.forced->intensity : 0.0f);
+    const float cover = std::clamp(clouds.weather.coverage.value_or(light::MadeWeather{}.cover), 0.0f, 1.0f);
     made = light::MadeWeather{cover};
     clouds.weather.coverage = cover;
 }

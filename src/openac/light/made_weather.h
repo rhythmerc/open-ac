@@ -43,10 +43,11 @@ void set_fog(ac::Weather& w, float km);
 // up to 0.35 of the sky (4_mid_clear's heaps under 3_clear's colours), all of it from 0.9 (6_mid_clouds: no sun),
 // evenly between.
 float overcast_share(float cover);
-// The cover the sky has while it rains `rain` (light::RainState::intensity): `cover`, at least light::rain_cover's
-// (0.85 in a drizzle, overcast from heavy rain: the rain falling only from a sky 0.9 covered and more,
-// rain_from_clouds); `cover` without rain.
-float cover_with_rain(float cover, float rain);
+// The cover the sky has at the Clouds setting `cover` while it rains `rain` (light::RainState::intensity) in a
+// thunderstorm of `storm` (light/storm.h, 0 none): `cover` itself, rain or not (a shower can fall from a sky with
+// gaps, the sun out: before 2026-12-14 any rain held the sky overcast); a storm's rain alone holds it covered as
+// hard as it rains (light::rain_cover: 0.85 in a drizzle, overcast from heavy rain), lightning from a sky with clouds.
+float sky_cover(float cover, float rain, float storm);
 
 // The weather made at `cover`: each of `clear`'s and `overcast`'s colours (each one's rgb / 255 x strength x
 // HDR_OFF_MULT) blended by overcast_share, its strength and HDR_OFF_MULT by the same share (so what reads the

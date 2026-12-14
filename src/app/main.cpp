@@ -119,7 +119,7 @@
 //            [--weather-look vanilla | enhanced]         the weather by name with the game's cloud pictures, or made
 //                                                        (docs/LIGHTING.md "The Enhanced weather"): its colours blended
 //                                                        from 3_clear's and 7_heavy_clouds' by --cloud-cover, under the
-//                                                        procedural clouds (overcast while --rain <intensity> falls)
+//                                                        procedural clouds (as covered while --rain falls; a --storm's overcast)
 //            [--fog-km <km>]                             the fog at this visibility (12 to 0.5), over the weather's
 //            [--storm <0..1>]                            the Enhanced weather's thunderstorm while it rains: lightning
 //                                                        (a flash, near ones a bolt) and its thunder 3 s a km later
@@ -985,7 +985,7 @@ int main(int argc, char** argv) {
             a != "--headset" && a != "--steam-state")
             launcher.drive.insert(launcher.drive.end(), argv + first, argv + i + 1);
     }
-    if (weather_look) openac::app::use_weather_look(*weather_look, scene.look, scene.clouds, scene.rain, scene.made);
+    if (weather_look) openac::app::use_weather_look(*weather_look, scene.look, scene.clouds, scene.made);
     if (traffic_checks) {
         traffic_check.track = scene.track, traffic_check.layout = scene.layout;
         return openac::app::traffic_check(traffic_check);

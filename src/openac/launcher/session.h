@@ -18,7 +18,7 @@ struct Session {
     std::string weather_look = "enhanced";
     std::string weather = "3_clear";
     float rain = 0;       // 0 none .. 0.7 a downpour (light::RainState::intensity)
-    float clouds = 0.35f; // the sky's cover, 0..1: overcast while it rains, back to this when it stops
+    float clouds = 0.35f; // the sky's cover, 0..1, rain or not (a storm's rain covers it, light::sky_cover; back to this when it stops)
     float fog_km = 8;     // how far one sees: 12 .. 0.5 km (light::kClearestFog, kThickestFog)
     float storm = 0;      // the thunderstorm while it rains, 0 none .. 1 (light/storm.h)
     float wind = 14.4f;   // the wind near the ground, km/h: 0 .. kMostWind (light::kMadeWind, kMostWind)

@@ -14,8 +14,8 @@ h2.t-head { flex: 0 0 auto; height: 44dp; line-height: 44dp; margin-top: 32dp; }
 .w-rows { display: flex; flex: 0 0 auto; flex-direction: column; gap: 4dp; margin-top: 8dp; }
 .w-row { display: flex; align-items: center; height: 48dp; }
 .w-group { margin-top: 12dp; }
-/* The storm's row while it rains, in the clouds' place (they are held overcast then): one of the two. */
-.storm-row.dry, .clouds-row.wet { display: none; }
+/* The storm's row while it rains alone (above the clouds', which are held as its rain covers the sky). */
+.storm-row.dry { display: none; }
 .w-row line-icon, .v-row line-icon { flex: 0 0 auto; width: 24dp; height: 24dp; color: var(--oa-text); }
 .w-name { flex: 0 0 auto; width: 112dp; margin-left: 14dp; font-size: 16dp; font-weight: 500; white-space: nowrap; }
 .w-gauge { position: relative; flex: 1 1 0; min-width: 0; height: 48dp; margin-right: 20dp; }

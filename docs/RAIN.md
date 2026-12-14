@@ -49,15 +49,18 @@ Three numbers, as CSP's Lua SDK names its own: **intensity** (0 none, 0.1 drizzl
 thunderstorm), **wetness** (the surfaces' film, 0 to 1) and **water** (standing water, 0 to 1). Each frame (`Drive::advance`):
 
 - **Where the rain comes from.** The clouds' weather (`render::CloudWeather`) has a `rain` knob: what its heaviest
-  clouds let fall (`--cloud-rain <0..1>`; none of AC's weathers rains). The rain over the car is that knob times how
-  heavily the clouds cover the sky there (`rain_from_clouds`: all of it at 0.9 cover and above, none at 0.6 and below),
-  the cover read from the procedural clouds' weather map at the car (`render::cloud_cover_at`, so a raining cell drifts
-  over with the wind). It rains only from the procedural clouds: the Weather (the panel's Vanilla | Enhanced, `--clouds
+  clouds let fall (`--cloud-rain <0..1>`; none of AC's weathers rains). It rains that hard over the whole track,
+  whatever the clouds' cover: the Clouds setting and the rain are set apart (a shower can fall with the sun out between
+  heaps of cloud; ours, 2026-12-14). Before, the rain over the car was the knob times how heavily the clouds covered the
+  sky there (all of it at 0.9 cover and above, none at 0.6 and below), and rain held the sky overcast, so it never
+  rained in sunshine. It rains only from the procedural clouds: the Weather (the panel's Vanilla | Enhanced, `--clouds
   game | procedural`) at Enhanced (`light::Look::raining`); with the game's cloud pictures, none. Under rain the sky is
-  the clouds' (raised to cover it where it rains, `raining_clouds`); the rain dims the light and adds its haze, and
-  leaves the sky's colours, the moon, the stars and the clouds' light as they are (they were greyed and dimmed by the
-  rain as well before: under the procedural clouds, a night's overcast went black). A weather system moves the knob and the
-  cover together.
+  the clouds', made ones that rain at the cover they have (`raining_clouds`: denser; a low sheet the more of the sky
+  they cover, heaps where it has gaps); a storm's rain alone covers the sky as hard as it rains (`light::sky_cover`:
+  lightning from a clear sky would read wrong). The rain dims the light (under a sheet) and adds its haze, and leaves
+  the sky's colours, the moon, the stars and the clouds' light as they are (they were greyed and dimmed by the rain as
+  well before: under the procedural clouds, a night's overcast went black). A weather system would move the knob and
+  the cover together.
 - **How it evolves** (`step_rain`), at plugin-dynamic-conditions' rates (see "Credits"):
   - the intensity eases towards the rain falling over a few seconds (2 s to e; heavy rain set to none stops in about
     9 s; ours: it took half a minute before 2026-12-14, which read as the setting not taking);
@@ -66,26 +69,32 @@ thunderstorm), **wetness** (the surfaces' film, 0 to 1) and **water** (standing 
     17 minutes);
   - water goes towards the intensity, up at the first rate per 30 minutes, down at the second per 120 minutes.
   - There is no road temperature yet: 20 °C.
-- **Forced** (`--rain 0.5`, or the panel's Force): the state set at once and the clouds made heavy enough to hold it
-  (`light::raining_clouds`: covered at least `light::rain_cover`, 0.85 in a drizzle to 1 in heavy rain; a low sheet,
-  denser and lower the harder it rains, lumpy underneath (its kind at most 0.3, 0.4 in heavy rain: nimbostratus
-  with stratocumulus' lumps, not a flat sheet), lit as docs/CLOUDS.md has a sheet), so it keeps raining that hard. The clouds'
+- **Forced** (`--rain 0.5`, or the panel's Force): the state set at once and the clouds made ones that rain it, at
+  their cover (`light::raining_clouds`: denser, 1.5 times the usual and twice in heavy rain, so darker underneath;
+  as the cover goes from half the sky to 0.85 more and more a low sheet, lower the harder it rains, lumpy underneath
+  (its kind at most 0.3, 0.4 in heavy rain: nimbostratus with stratocumulus' lumps, not a flat sheet), lit as
+  docs/CLOUDS.md has a sheet; under half the sky their heaps as they are, a shower's cumulus), so it keeps raining that
+  hard. In a storm the sky covered at least `light::rain_cover` (0.85 in a drizzle to 1 in heavy rain). The clouds'
   knobs given by hand (`--cloud-*`) still apply over it.
 
 ### The light (`light::rain_light`)
 
-From the weather's light (its sun already shaded by the procedural clouds), uniforms only:
+From the weather's light (its sun already shaded by the procedural clouds over the car: their shadow), uniforms only,
+each by how much the rain's clouds are a sheet over the sky (`rain_sheet`: none up to half the sky covered, all of it
+from 0.9, smoothstep between; before 2026-12-14 all of it whatever the cover):
 
-- the sun hidden, all of it from an intensity of 0.2 (`rain_overcast`: smoothstep 0 to 0.2), and its highlights with
-  it (the lamps' highlights stay);
-- the ambient light grey, as bright as before plus a part of the sun's light (scattered down through the cloud), dimmer
-  the harder it rains (to 0.6 at 0.7);
-- the sky's colours grey, its glow about the sun, the moon and the stars gone, the clouds lit less;
-- the fog grey as the horizon and closer: from about 8 km to see through in a drizzle to 1.2 km in heavy rain.
+- under the sheet, the sun hidden, all of it from an intensity of 0.2 (`rain_overcast`: smoothstep 0 to 0.2), and its
+  highlights with it (the lamps' highlights stay); under heaps with gaps it shines between them, and its shadows are
+  drawn (a shower in sunshine);
+- under the sheet, the ambient light grey, as bright as before plus a part of the sun's light (scattered down through
+  the cloud), dimmer the harder it rains (to 0.6 at 0.7);
+- the fog the rain's haze, closer the harder it rains: under the sheet grey as the horizon, from about 8 km to see
+  through in a drizzle to 1.2 km in heavy rain; with the sun out lighter (the horizon not darkened), less grey (0.4
+  of the greying), thinner (0.6 of the share) and 1.6 times as far.
 
 ### Shadows when the sun gives no light (`render::ShadowOptions::skip_dark`)
 
-While the sun's strength times its colour is 0 (rain from 0.2; AC's `6_mid_clouds` and `7_heavy_clouds`, whose sun is 0;
+While the sun's strength times its colour is 0 (rain from 0.2 under a sheet of cloud; AC's `6_mid_clouds` and `7_heavy_clouds`, whose sun is 0;
 the dusk between the sun's light going and the moon's coming), `draw_shadows` draws no map and the eyes read none
 (`shadow.x` 0, no moving or travelling layer): the same picture, the sun's term being 0. The track's cascades drawn
 before are kept and stay good for their cells while the sun stays where it is. The eyes' shader is unchanged: a form
@@ -957,8 +966,9 @@ Freesound, both Creative Commons 0 (THIRD-PARTY-NOTICES.md).
 
 ### Storms (`src/openac/light/storm.h`, `src/openac/sound/thunder.h`; `--storm <0..1>`)
 
-The Enhanced weather's thunderstorm while it rains: the launcher's Storm row (in the clouds' place while it rains,
-the clouds being held overcast then), the pause Weather tab's, `--storm` kept in args.txt and the session. None under
+The Enhanced weather's thunderstorm while it rains: the launcher's Storm row (under Rain while it rains, above the
+Clouds', which its rain holds covered as hard as it rains: `light::sky_cover`), the pause Weather tab's, `--storm`
+kept in args.txt and the session. None under
 the game's weathers (vanilla stays AC's).
 
 **When and where** (`light::Storm`, a seeded xorshift: the same strikes for the same seed, the drive's race seed or 1).

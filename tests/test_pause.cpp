@@ -202,8 +202,8 @@ TEST(pause_in_a_race) {
     CHECK(p.take() == "x");
 }
 
-// Free roam: beside the buttons, the weather in the launcher's rows: the rain, then the storm in the clouds' place while
-// it rains, the fog, the wind, the time and the clock's pace, each the drive's at once; Vanilla | Enhanced for the next
+// Free roam: beside the buttons, the weather in the launcher's rows: the rain, then the storm while it rains, the clouds
+// (held while a storm rains), the fog, the wind, the time and the clock's pace, each the drive's at once; Vanilla | Enhanced for the next
 // drive. The settings have no weather. (The headset's panel; a race and a hot lap have the session there.)
 TEST(pause_free_roam_weather) {
     ui::PauseView::Options::Weather sky;
@@ -220,7 +220,9 @@ TEST(pause_free_roam_weather) {
     p.point(1083, 235); // the storm's row now, at its strongest
     CHECK(p.weather == "s1 ");
     p.weather.clear();
-    p.point(663, 287), p.point(1083, 339); // the fog at its clearest, the wind at its strongest
+    p.point(663, 287); // the clouds' under it, held by the storm's rain
+    CHECK(p.weather.empty());
+    p.point(663, 339), p.point(1083, 391); // the fog at its clearest, the wind at its strongest
     CHECK(p.weather == "f12 w60 ");
     p.weather.clear();
     p.point(663, 171), p.point(663, 235); // dry again: the clouds' row back, the sky clear
