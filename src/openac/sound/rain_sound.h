@@ -21,10 +21,6 @@
 
 namespace openac::sound {
 
-// The rain's rate, mm/h, for CSP's intensity (light::RainState::intensity; 0.1 a drizzle, 0.3 light rain, 0.5 heavy):
-// 40 intensity^2 (0.4, 3.6 and 10 mm/h; the meteorological classes: light below 2.5, heavy above 7.6). Ours.
-float rain_rate(float intensity);
-
 // A loop of `seconds` of interleaved stereo at `rate`, seamless, from `seed`.
 enum class RainLoop {
     AroundLight, AroundHeavy, // the rain on the ground about the eyes, at 2 and 16 mm/h

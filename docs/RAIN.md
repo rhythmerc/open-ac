@@ -28,6 +28,7 @@ the picture is AC's (`tools/baseline.py check`); under Enhanced they are on.
 | Rain | `--rain on \| off \| <intensity>[,<wetness>,<water>]` | The weather's rain, none, or this state now (debug: wetness 1 and water the intensity where not given). The headset's debug panel: Light, "Rain" and "Force". |
 | Wet surfaces | `--wet on \| off` | The track darker and glossier as it gets wet, the road mirroring what is around. The panel: "Wet". |
 | Puddles | `--puddles on \| off` | With wet surfaces: water standing where it collects on the road (its dips, its low edges, against kerbs), a level mirror; where it drains, damp. The panel: "Puddles", beside "Headlamps". |
+| Ripples | `--ripples on \| off` | With puddles: the rain landing on the road past the splashes about the eyes, its rings in the water's mirror (by day the sky's, by night the lamps' streaks) and its splashes catching the lamps' light. The panel: "Ripples", beside "Rain". |
 | Falling rain | `--rain-drops on \| off` | Streaks about the eyes. The panel: "Drops". |
 | Spray | `--spray on \| off` | The haze the cars ahead throw up off a wet road. The panel: "Spray". |
 | Splashes | `--splashes on \| off` | The rain landing about the eyes: crowns on the ground, ripples on standing water. The panel: "Splashes". |
@@ -39,7 +40,7 @@ the picture is AC's (`tools/baseline.py check`); under Enhanced they are on.
 | Wiper sound | `--wiper-sound on \| off` | The player's car's wipers' sound: a thock each stroke, the rubber's chirp on dry glass, the blade on the glass. The panel: "Wiper sound". |
 | Shadows without sun | `--dark-shadows on \| off` | Off (the default): the sun's shadow maps are neither drawn nor read while it gives no light. On: drawn anyway, to compare. |
 
-`args.txt` keeps `--rain`, `--wet`, `--puddles`, `--rain-drops`, `--spray`, `--splashes`, `--windscreen` and `--side-glass` (with the look's switches when they are a custom mix, and a forced state when one was given),
+`args.txt` keeps `--rain`, `--wet`, `--puddles`, `--ripples`, `--rain-drops`, `--spray`, `--splashes`, `--windscreen` and `--side-glass` (with the look's switches when they are a custom mix, and a forced state when one was given),
 `--wet-grip off`, `--rain-sound off`, `--wiper-sound off` and `--wipers` when not auto. The debug panel's Force is not kept.
 
 ### The state (`src/openac/light/rain.h`)
@@ -169,7 +170,7 @@ through the water's mirror:
 
 Not done: the cars' tail and brake lamps (not lights in the grid), lit signs and windows (no lights of their own), a
 lamp hidden from the road by something between (the map does not know what is in the way), the streaks broken up by
-the road's grain or ripples (its normal is the mesh's).
+the road's grain (its normal is the mesh's; the rain's ripples break them up: "Rain landing on the road far off").
 
 ### Puddles (`render::ForwardRenderer::draw_puddles`, `shaders/puddles.frag`, `render/wet.h` `PuddleShading`; `--puddles`)
 
@@ -273,11 +274,92 @@ direction, and the road's direction is not known at a pixel: the map's free chan
 water held in a gutter against a kerb (a step is read as level, so a kerb holds none), the lamps' streaks sharper in the
 puddles than on the wet road (one lobe for both: in a puddle it is three times as bright, the same light gathered
 tighter by level water than by the road's grain; their shapes the same), the dry line and wheel-path ruts from the AI line (the map has room
-for them: two free channels), ripples in
-the puddles (the splashes' ripples are drawn on standing water about the eyes by `water` alone, not by the map),
-rivulets running down the slope, puddles on rough ground, CSP configs' `PUDDLES_MATERIALS`, the grip of standing water
+for them: two free channels), the splashes' ripples about the eyes in the puddles alone (they are drawn on standing
+water by `water`, not by the map; past them, "Rain landing on the road far off"), rivulets running down the slope, puddles on rough ground, CSP configs' `PUDDLES_MATERIALS`, the grip of standing water
 (aquaplaning: the physics reads the uniform `water`, not the map), and the other cars' and traffic's wheels clearing
 water. The map does not see roads off its square (past 128 m the road is wet alike).
+
+### Rain landing on the road far off (`shaders/forward.frag` `rain_landing`, `light/drops.h` `RainLanding`; `--ripples`)
+
+The splashes (below) draw the rain landing within about 9 m of the eyes as sprites: crowns, and rings on standing
+water. Past them, without this, a puddle in a downpour was still glass, and at night a puddle in the player's own
+headlamps showed nothing but a dark patch. With `--ripples` (on under Enhanced, with the puddles) the eyes' shader
+draws the rain landing on a wet road's pixels instead, from 7 m out (faded in over 3 m, so the two overlap little).
+
+**What the player's own beam does on wet road and water (facts used)**
+
+- *A level mirror sends the beam away.* The headlamps sit a little below the eyes, so the light that would come back to
+  the driver off a point 10 to 30 m ahead meets the road 2 to 6 degrees above it, and the water's surface would have to
+  face the driver, tilted some 85 degrees, to send it back. Still water returns almost none of the beam; the wet road
+  around it scatters some (the asphalt's grain under the film). So in one's own beam a puddle is darker than the road
+  around it, and that is what was drawn before: the water passes on to the road under it only (1 - F)^2 of its light,
+  F its fresnel share (0.78 at 3 degrees: 5% left), and mirrors a dark sky. The pictures show the dark patches.
+- *Ripples do not turn it back either.* Rings from raindrops are capillary-gravity waves; their slopes are a few to
+  some twenty degrees (ours), nowhere near 85. What ripples change is what the water mirrors: the lamps further off
+  (their streaks), the sky by day, the beam-lit things ahead.
+- *Splashes do.* A drop landing throws up a crater's rim and crown, then a jet, and drops: water facing every way,
+  so some of it faces the lamp and the driver whatever the angle. They catch the beam squarely where the road meets it
+  at a glance. Simulations of a 4.1 mm raindrop landing at 7.2 m/s on a pool ("Fate of secondary droplets produced by
+  high-speed raindrops interacting with a liquid pool", 2026): the drops thrown off are made within about 15 ms, the
+  cavity grows for 20 to 28 ms and starts closing after 37 ms, the runs some 45 ms in all; the drops thrown up fall
+  back over longer.
+- *How many.* Drops land at the integral of N(D) v(D) (Marshall and Palmer's sizes, Gunn and Kinzer's speeds; "Sound"
+  below): of 1.5 mm and more, about 140 a square metre a second at 3.6 mm/h (light rain, intensity 0.3), 450 at 10
+  (heavy, 0.5), 640 at 14 (0.6). A drop that size lands at 5.5 m/s or more; the smaller ones, many more of them,
+  splash little (ours: they are left out).
+- *The rings.* The waves a drop sends out are mixed capillary-gravity waves about the wavenumber of the least group
+  speed (Le Méhauté); on water the slowest waves run at about 0.23 m/s, at a wavelength of 1.7 cm, where gravity and
+  surface tension weigh alike. So a ring spreads some 7 cm in 0.4 s, the splashes' sprites' own reach.
+
+**What is built**
+
+- **Where**, on a wet road's pixels with the puddles (the same branch, after the puddles' two reads; no read more): cells
+  over the road's plane in the puddles' hollows' turned frame, world-anchored. A level's cell is at least four times
+  the longer side of ground a pixel spans (from the screen's derivatives of the world position), the finest 10 cm, each
+  next twice the last; the pixel takes the two levels about its footprint, the next coming in as it nears it (two
+  hashes a pixel, pcg4d: Jarzynski and Olano, JCGT 2020). Each cell takes a drop a life (0.4 s) from a moment of its
+  own (the cells' phases a quasi-random sequence), at a place hashed from the cell and the life within its middle 0.4,
+  as often as the drops of 1.5 mm and more a square metre holds at once (their rate times 0.4 s, `light::rain_landing`:
+  a fortieth at a drizzle's 0.1 to 1.8 at 0.5 in a finest cell). A cell holding more than one at once takes one for
+  all of them, its splash as bright as all, its ring as strong as their root sum. The same in both eyes: the levels
+  from each eye's own footprint, which at the distances they apply differ between the eyes by under a percent.
+- **The splash**, the first quarter of a drop's life (0.1 s), its light fading as the square of what is left: a
+  Gaussian 1.2 cm about where it struck, seen through the pixel's footprint (its covariance and the footprint's, a
+  sigma of 0.4 pixels, added; the result normalized), so it is as bright as its light spread over the road it covers:
+  a few pixels near, a fraction of one far off, the same sum. Its light is the lamps' light reaching the point (the
+  lights' diffuse light, at low resolution or the ground's: their cones, ranges and beams' flat tops, so it splashes
+  only where a beam falls; the street lamps' alike) times as much as 2 cm^2 of white facing them (set by eye: a crown 2
+  cm across and its drops, each face of water returning a few percent), 0.6 on the film and all of it on standing water
+  (where drops throw up crowns and jets), at most 4 times the light, added after the water's mirror (the splash stands
+  above it). By day it adds nothing (no lamps' light).
+- **The ring**, over the drop's life: a crest growing to 7 cm from where it struck as the square root of its age (at
+  most 0.3 of its cell), 8 mm wide, tilting the water's surface radially across it by up to 0.2 (about 11 degrees),
+  weakening as (1 - age)^2. Where the crest is narrower than the ground a pixel spans it is drawn as wide as that and
+  its tilt is cut by as much (no crawl, no aliasing: the crest's band wider than a pixel), and what is lost of its
+  slopes is taken as roughness about it, and across the whole road as half a crest's roughness from a light rain up
+  (a drizzle's in proportion). The tilt (0.4 of it on the film, all on standing water) turns the water's normal for its
+  mirror: the reflection (the sky's colors, or the reflection map), the lamps' streaks (their map read along the
+  tilted mirror direction) and the fresnel share that darkens the road under a puddle. The roughness divides the
+  exponent by 1 + 6 times it: the mirror blurred (a coarser level of the reflection map) and the highlights wider.
+- **So**, by day a far puddle in a downpour is a broken, blurred mirror rather than glass, its outline still there,
+  and by night the streaks of the lamps beyond it break into glitter and the player's own beam shows the rain landing in
+  it as points of light coming and going, in puddles most (the road around is lighter). Near the eyes the sprites
+  carry on.
+
+**What it costs**: on a wet road's pixels with the puddles past 7 m from the eyes while it rains, by day and by night,
+two hashes and some 150 operations (two cells, each a hash, a crest and, while it splashes, a Gaussian), no reads, no
+loops over lights; two halves and a float more held through the lights' code. On the desktop's simulated headset
+(`--xr --gpu-parts`, eyes 416 x 312 at render scale 1.5 with 4 samples, three rounds off against on): within the
+noise, which the GPU's clock states set (the eyes at Highlands by day in rain 0.6 1.84-1.94 ms off, 1.93-2.28 on;
+Magione by night in the beam 2.75-2.86 off, 2.35-2.76 on, each jumping to 3.5-4 ms in the slower state). On the Quest 3,
+to be measured: about +0.3 to 0.6 ms in the eyes (some 1.5 million wet-road pixels at 150 operations, and the
+registers, not yet counted by `tools/shader-stats.py`). One level of cells instead of two would halve it, a ring at a
+level's edge then changing as the eyes come nearer.
+
+Not done: the rings' tilt in the splashes' sprites about the eyes (they are drawn on top, as before), the rain landing
+on a road without the puddles' map (the cells need its branch), wind-driven ripples, ripples on rough ground, the
+splashes lit by the sky by day (they add the lamps' light alone), the beam-lit things ahead mirrored in a puddle (the
+reflection is the sky's or the reflection map's, drawn about the car).
 
 ### Falling rain (`src/openac/render/rain_drops.h`, `shaders/rain.vert`)
 
@@ -330,6 +412,8 @@ buffers, added light, the moving items' alpha mark, both eyes in one draw):
   fading as it grows; fainter than a crown, and gone where it would be under 3 pixels across.
 - **Their light**: the haze's colour and the player's headlamps' beams (as the falling drops'), 0.9 at most, larger in
   heavy rain (0.7 to 1.3 times).
+- **Past them** (`--ripples`), from 7 m out, the eyes' shader draws the rain landing on the road itself ("Rain landing
+  on the road far off" above).
 
 Cost on the desktop's simulated headset (as below), Magione at rain 0.6, standing: +0.01 to 0.02 ms on the eyes' pass,
 from the seat and from the chase camera (within the noise). On the Quest about +0.2 to 0.5 ms (an estimate: 6,000
@@ -483,6 +567,7 @@ Measured with `--xr --gpu-parts` on the desktop's simulated headset (eyes of 320
 | and wet surfaces | 0 | 2.28 | within the noise |
 | and falling rain | 0 | 2.32 | +0.04 ms (+0.85 before drops out of the view were let go first: vertex work) |
 | and puddles | 0 | | +0.01 to 0.04 ms (measured apart, at Spa and Highlands: "Puddles" above); the map 0.04 ms when made, every 32 m |
+| and ripples | 0 | | within the noise (measured apart, at Highlands and Magione: "Rain landing on the road far off" above) |
 
 On the Quest 3 these are estimates, to be measured: the shadows skipped while the sun is hidden save about 1 to 2 ms;
 the wet road runs the reflection's branch (a cube read and a power) on the road's pixels, about +0.2 to 0.5 ms; the
@@ -507,7 +592,7 @@ the first time it rains (about 0.7 s on the desktop), played through the car's m
 
 **The rain, as drops [V].**
 
-- Its rate: `rain_rate` = 40 intensity² mm/h (0.1: 0.4 mm/h; 0.3: 3.6; 0.5: 10; ours [I], to the meteorological
+- Its rate: `rain_rate` (light/drops.h, with the drops' sizes and speeds below) = 40 intensity² mm/h (0.1: 0.4 mm/h; 0.3: 3.6; 0.5: 10; ours [I], to the meteorological
   classes: light below 2.5, heavy above 7.6).
 - Their sizes: Marshall and Palmer, N(D) = 8000 e^(−ΛD) per m³ per mm, Λ = 4.1 R^−0.21 per mm; landing as N(D) v(D)
   (the faster large ones land more often than they hang in the air).
@@ -1113,6 +1198,7 @@ less than dry: the shadows skipped and the eyes' shadow reads with them pay for 
 - Sbragaglia, Biferale, Amati, Varagnolo, Ferraro, Mistura and Pierno, Sliding drops across alternating hydrophobic and hydrophilic stripes (stick-slip near the critical angle; Ca ∝ Bo − Bo_c): https://arxiv.org/abs/1310.4803 ; Varagnolo et al., Stick-slip sliding of water drops on chemically heterogeneous surfaces, Phys. Rev. Lett. 111, 066101 (2013): https://arxiv.org/abs/1305.1162
 - Milne and Amirfazli, Drop shedding by shear flow for hydrophilic to superhydrophobic surfaces, Langmuir 25, 14155 (2009) (the review of drops moved by the air White and Simon cite)
 - Capillary length (about 3 mm for water): https://en.wikipedia.org/wiki/Capillary_length ; raindrops 0.1 to 9 mm across: https://en.wikipedia.org/wiki/Rain
+- Rain landing far off: secondary drops and the cavity of a raindrop landing on a pool (simulations, 2026): https://arxiv.org/abs/2604.10491 ; Le Méhauté, Gravity-capillary rings generated by water drops, J. Fluid Mech. (1988): https://resolve.cambridge.org/core/journals/journal-of-fluid-mechanics/article/abs/gravitycapillary-rings-generated-by-water-drops/329DFD5008A3D8E83EB4D01FAC19ED51 ; the slowest waves on water (0.23 m/s at 1.7 cm): https://en.wikipedia.org/wiki/Capillary_wave ; Jarzynski and Olano, Hash Functions for GPU Rendering, JCGT 9(3) (2020): https://jcgt.org/published/0009/03/02/
 
 ## Credits
 

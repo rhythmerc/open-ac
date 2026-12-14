@@ -22,13 +22,15 @@ struct Look {
     enum class Clouds { Game, Procedural, Off };
     Clouds clouds = Clouds::Game;
     // Rain (light/rain.h, docs/RAIN.md), past AC's range (it has none): the procedural clouds' rain (none from the
-    // game's: raining()), which dims the light and wets the road; the surfaces darker and glossier as they get wet (`wet`), with water standing where it collects on
-    // the road and its drained parts damp (`puddles`, with `wet`); falling drops about the eyes
+    // game's: raining()), which dims the light and wets the road; the surfaces darker and glossier as they get wet
+    // (`wet`), with water standing where it collects on the road and its drained parts damp (`puddles`, with `wet`), the
+    // rain landing on it past the splashes about the eyes, rippling its water and splashing in the lamps' light
+    // (`ripples`, with `puddles`); falling drops about the eyes
     // (`rain_drops`); the haze thrown up behind cars on a wet road (`spray`); the drops landing on the ground about the
     // eyes, as crowns and on standing water as ripples (`splashes`); drops on the player's car's windscreen, cleared by
     // its wipers (`windscreen`), and on its other glass seen from the seat: the side, rear and quarter windows
     // (`side_glass`, with the windscreen's).
-    bool rain = false, wet = false, puddles = false, rain_drops = false, spray = false, splashes = false, windscreen = false, side_glass = false;
+    bool rain = false, wet = false, puddles = false, ripples = false, rain_drops = false, spray = false, splashes = false, windscreen = false, side_glass = false;
     // The reflection looked up as from where the car is now, its faces drawn a few frames ago taken as moved with it
     // (render::ReflectionOptions::proxy): steady at speed with a face or two drawn a frame.
     bool steady_reflections = false;
@@ -40,7 +42,7 @@ struct Look {
     static Look enhanced() {
         Look l;
         l.linear = true, l.csp_configs = true, l.headlamps = Headlamps::On, l.clouds = Clouds::Procedural;
-        l.rain = l.wet = l.puddles = l.rain_drops = l.spray = l.splashes = l.windscreen = l.side_glass = true;
+        l.rain = l.wet = l.puddles = l.ripples = l.rain_drops = l.spray = l.splashes = l.windscreen = l.side_glass = true;
         l.steady_reflections = true;
         return l;
     }
