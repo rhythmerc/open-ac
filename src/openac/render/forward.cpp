@@ -3224,6 +3224,18 @@ bool ForwardRenderer::prepare_ground(SDL_GPUCommandBuffer* cmd, const Views& vie
         u.eye[0][0] = u.eye[1][0] = ref.x, u.eye[0][1] = u.eye[1][1] = ref.y, u.eye[0][2] = u.eye[1][2] = ref.z, u.eye[0][3] = u.eye[1][3] = 1;
         for (int i = 0; i < 4; ++i) u.lights[i] = lights_grid_[i];
         u.history[1] = float(level);
+        // (set_ground_cull) Each eye's four sides about `ref`, a plane a column of to_last, and the margin: two texels.
+        if (ground_cull_) {
+            for (int v = 0; v < 2; ++v) {
+                const Planes planes(views.view_proj[std::min(v, views.count - 1)]);
+                for (int i = 0; i < 4; ++i) {
+                    const float* q = planes.p[i];
+                    u.to_last[v][i * 4 + 0] = q[0], u.to_last[v][i * 4 + 1] = q[1], u.to_last[v][i * 4 + 2] = q[2];
+                    u.to_last[v][i * 4 + 3] = float(double(q[3]) + double(q[0]) * ref.x + double(q[1]) * ref.y + double(q[2]) * ref.z);
+                }
+            }
+            u.history[2] = 1, u.history[3] = 4 * half / float(ground_size_);
+        }
         SDL_GPUColorTargetInfo ct[3] = {};
         SDL_GPUTexture* const t[3] = {ground_lit_, ground_towards_, ground_height_};
         for (int i = 0; i < 3; ++i)

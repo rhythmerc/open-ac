@@ -1243,6 +1243,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 if (gr::Mat4 car; lights_low && opt.lights_low_car && scene.car_placement(car)) fr.set_lights_low_car(car);
                 fr.set_ground_lights(scene.ground_lights(opt.ground_lights) ? opt.ground_levels : 0, opt.ground_size, opt.ground_half, opt.ground_test);
                 fr.set_ground_show(scene.ground_show(opt.ground_show));
+                fr.set_ground_cull(opt.lights_ground_cull);
                 {
                     int fine[2] = {opt.lights_low_fine[0], opt.lights_low_fine[1]};
                     scene.lights_fine(fine);

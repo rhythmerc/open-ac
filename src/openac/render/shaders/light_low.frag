@@ -33,7 +33,8 @@ layout(set = 3, binding = 0) uniform LightLowUniforms {
     vec4 jitter;       // xy: where in the texel, in texels from its middle (0: the middle); z: the share of the light
                        // the brightest must give to be left out for the eyes (0: none left out)
     mat4 to_last[2];         // the world about each eye -> the last frame's clip space of that view
-    vec4 history;            // x: 1 if u_last_key is there; y: GROUND's layer of u_motion
+    vec4 history;            // x: 1 if u_last_key is there; y: GROUND's layer of u_motion; z: 1 to add up only the
+                             // texels within the eyes' sides (GROUND: to_last's columns their planes), w their margin
 };
 
 // GROUND: the lights on the ground (render/forward.h set_ground_lights), one level a draw: the motion drawn straight down
@@ -128,6 +129,14 @@ void main() {
     const vec2 off = jittered ? jitter.xy : vec2(0.0);
     const vec4 q = from_clip[v_layer] * vec4(v_ndc + off * per, max(z + dot(off, slope), 0.5 * z), 1.0);
     const vec3 p = q.xyz / q.w + eye[v_layer].xyz;
+#ifdef GROUND
+    // Only where the eyes may read it this frame (ForwardRenderer::set_ground_cull: history.z 1): within either eye's
+    // four sides (to_last's columns, about the level's reference point), history.w's margin.
+    if (history.z > 0.5) {
+        const vec4 r = vec4(q.xyz / q.w, 1.0);
+        if (any(lessThan(r * to_last[0], vec4(-history.w))) && any(lessThan(r * to_last[1], vec4(-history.w)))) return;
+    }
+#endif
     const vec2 t = floor((p.xz - lights.xy) / lights.z);
     if (t.x < 0.0 || t.y < 0.0 || t.x >= lights.w || t.y >= lights.w) return;
     const uint side = uint(lights.w);

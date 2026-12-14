@@ -471,6 +471,9 @@ public:
     // Whether the ground maps' rows run against the world's z (the eyes read them flipped): -1 so, 1 not.
     void set_ground_rows(float sign) { ground_rows_ = sign; }
     void set_ground_show(bool on) { ground_show_ = on; } // the pixels that take them tinted green (a check)
+    // An experiment (docs/LIGHTING_COST.md): the lights on the ground added up only at the texels within the eyes'
+    // views this frame (their four sides, two texels' margin); the rest left dark, which no pixel of the eyes reads.
+    void set_ground_cull(bool on) { ground_cull_ = on; }
     // A texel's brightest light, where it gives at least this share of the texel's light, is left out of it and each
     // of the eyes' pixels adds it up itself (light_low.frag, forward.frag add_lights): its pool's and cone's edges and
     // glints sharp. 0: none, the eyes drawn by a shader without that light's code.
@@ -800,6 +803,7 @@ private:
     // The lights on the ground (set_ground_lights): a layer a level.
     int ground_levels_ = 0, ground_size_ = 512, ground_made_levels_ = 0, ground_made_size_ = 0;
     float ground_half_ = 32, ground_test_ = 0, ground_rows_ = 1, ground_eye_[2] = {};
+    bool ground_cull_ = false; // set_ground_cull's
     float ground_at_[6][2] = {}, ground_corner_[6][2] = {}, ground_bottom_[6] = {}; // each level's middle, corner, base
     bool ground_drawn_[6] = {};
     SDL_GPUTexture* ground_lit_ = nullptr;
