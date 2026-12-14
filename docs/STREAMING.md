@@ -91,10 +91,23 @@ ones, skinned ones) stays one cell without levels: the ground under any car is i
 - **The simplifier**: as for the other cars' made levels (`ac::simplify_for_distance`), but each mesh's open edges stay
   where they are and no part goes however small (`whole_parts`): a cell's edges meet the next cell's, perhaps at
   another level, without a crack.
-- **Foliage is kept as it is** (alpha-tested materials, `ksTree`, `ksGrass`). Its cards, flat and back to back, read to
-  the simplifier as closed shapes of no volume, which go at no cost: Pacific Coast's bushes (4.0M of its 7.1M drawn
-  triangles) kept a fifth at 400 m and none at 1 km, the hills bare. Fewer cards far away, each larger (the same
-  cover), is what foliage wants: not done yet.
+- **Foliage is thinned** (alpha-tested materials, `ksTree`, `ksGrass`; `stream::thin_foliage`), not simplified: its
+  cards, flat and back to back, read to the simplifier as closed shapes of no volume, which go at no cost (Pacific
+  Coast's bushes, 4.0M of its 7.1M drawn triangles, kept a fifth at 400 m and none at 1 km, the hills bare). Instead
+  fewer cards, each larger, covering as much (stochastic simplification: Cook, Halstead, Planck and Ryu, "Stochastic
+  Simplification of Aggregate Detail", SIGGRAPH 2007). A card is a piece's triangles joined by shared vertices. One
+  narrower than 12 pixels at the level's distance (`kFoliageCardPixels`) is kept with the chance that leaves each kept
+  one 12 pixels wide once enlarged about its middle by the inverse root of that share (at least a tenth kept:
+  `kFoliageLeast`), chosen by a hash of where it is, so a coarser level's cards are among the finer one's.
+
+  Pacific Coast, the 12 views at a headset eye's size (1760 x 1760, FOV 96) against its levels with the foliage kept:
+  0.38 to 1.57M triangles become 0.35 to 1.06M (the busiest views 25 to 41% fewer); at most 0.15% of a view's pixels
+  more than 16 levels apart, none more than 64. Thinned to 6 pixels instead: 10 to 21% fewer, no pixel more than 16
+  apart. The pack 1,778 MB (1,974 levels) against 1,534 (609).
+
+  On the Quest 3 (packed there in 124 s, 1,255 MB; northbound at 14:00, eyes 1.0, five places 2.5 to 22 km along),
+  the GPU's frame with made levels against without: 25.2 to 33.7 ms against 28.3 to 38.8 (with the foliage kept as it
+  was: 26.2 to 37.4 against much the same), 0.70 to 1.33M triangles against 1.08 to 2.09M; 28 to 36 fps.
 
 ✔ Pacific Coast (`--import-track`: 9.3 s; 609 levels, 0.80M triangles; the pack 1,534 MB against 1,490), the same 12
 views at a headset's pixel (`--cell-levels 1760`, FOV 96):

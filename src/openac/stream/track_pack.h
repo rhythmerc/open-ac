@@ -84,6 +84,15 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
 PackBuilt build_track_pack(const std::string& root, const std::string& path, const PackOptions& opt,
                            const std::function<void(PackStage, u64 done, u64 of)>& progress);
 
+// A piece of foliage (cards of leaves, alpha-tested) for a made level drawn where a pixel spans `pixel` metres: fewer
+// cards, each larger, covering as much (stochastic simplification: Cook, Halstead, Planck and Ryu, "Stochastic
+// Simplification of Aggregate Detail", SIGGRAPH 2007). Its cards are its triangles joined by shared vertices; of those
+// under kFoliageCardPixels across there, a share is kept that leaves each that wide once enlarged about its middle by the
+// inverse root of the share (at least kFoliageLeast kept), chosen by where each one is (a coarser level's among a finer
+// one's). The rest as they are.
+constexpr float kFoliageCardPixels = 12, kFoliageLeast = 0.1f;
+ac::Kn5::Node thin_foliage(const ac::Kn5::Node& piece, float pixel);
+
 // Where the pack of the track at `root` is kept: <user data>/cache/tracks/<its folder's name>.pack; "" without a user
 // data folder.
 std::string track_pack_path(const std::string& root);

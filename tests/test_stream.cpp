@@ -538,3 +538,65 @@ TEST(track_cost_from_headers) {
     const stream::ModelCost junk = stream::model_cost((root / "junk.kn5").string());
     CHECK(!junk.readable && !junk.why.empty() && junk.bytes == 10);
 }
+
+TEST(made_levels_thin_foliage_keeping_its_cover) {
+    // 400 cards a metre square (two triangles each, apart) in a 20 x 20 m grid, and one crossed pair sharing an edge.
+    ac::Kn5::Node bush;
+    bush.kind = ac::Kn5::Node::Mesh;
+    auto quad = [&](float x, float z) {
+        const auto v0 = gt3r::u16(bush.vertices.size());
+        for (int k = 0; k < 4; ++k) {
+            ac::Kn5::Vertex v{};
+            v.pos[0] = x + float(k & 1), v.pos[1] = float(k >> 1), v.pos[2] = z;
+            bush.vertices.push_back(v);
+        }
+        for (int i : {0, 1, 2, 1, 3, 2}) bush.indices.push_back(gt3r::u16(v0 + i));
+    };
+    for (int i = 0; i < 20; ++i)
+        for (int j = 0; j < 20; ++j) quad(float(i) * 1.5f, float(j) * 1.5f);
+    auto area = [](const ac::Kn5::Node& n) {
+        double a = 0;
+        for (size_t t = 0; t + 2 < n.indices.size(); t += 3) {
+            const float* p0 = n.vertices[n.indices[t]].pos;
+            const float* p1 = n.vertices[n.indices[t + 1]].pos;
+            const float* p2 = n.vertices[n.indices[t + 2]].pos;
+            const double u[3] = {p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]}, w[3] = {p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]};
+            const double c[3] = {u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]};
+            a += std::sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]) / 2;
+        }
+        return a;
+    };
+    // Near (a pixel of a centimetre): every card as it is.
+    const ac::Kn5::Node near = stream::thin_foliage(bush, 0.01f);
+    CHECK(near.indices.size() == bush.indices.size() && near.vertices.size() == bush.vertices.size());
+    // A card half as wide as kFoliageCardPixels: a quarter kept (each twice the size), covering about as much.
+    const ac::Kn5::Node far = stream::thin_foliage(bush, 2 / stream::kFoliageCardPixels);
+    const size_t cards = far.indices.size() / 6;
+    CHECK(cards > 70 && cards < 130);
+    CHECK(far.vertices.size() == cards * 4); // (only the kept cards' vertices)
+    CHECK(std::fabs(area(far) / area(bush) - 1) < 0.25);
+    // Farther: fewer still (about the least share), and each among the nearer level's (by where they are).
+    const ac::Kn5::Node farther = stream::thin_foliage(bush, 1.0f);
+    CHECK(farther.indices.size() / 6 < cards && double(farther.indices.size() / 6) >= 0.6 * stream::kFoliageLeast * 400);
+    std::set<std::pair<int, int>> kept;
+    auto middle = [](const ac::Kn5::Node& n, size_t c) {
+        float x = 0, z = 0;
+        for (int k = 0; k < 4; ++k) x += n.vertices[c * 4 + size_t(k)].pos[0] / 4, z += n.vertices[c * 4 + size_t(k)].pos[2] / 4;
+        return std::pair<int, int>{int(std::lround(x * 10)), int(std::lround(z * 10))};
+    };
+    for (size_t c = 0; c < cards; ++c) kept.insert(middle(far, c));
+    bool among = true;
+    for (size_t c = 0; c < farther.indices.size() / 6; ++c) among = among && kept.count(middle(farther, c));
+    CHECK(among);
+    // A crossed pair sharing vertices is one card: kept or left whole.
+    ac::Kn5::Node pair;
+    pair.kind = ac::Kn5::Node::Mesh;
+    for (int k = 0; k < 4; ++k) {
+        ac::Kn5::Vertex v{};
+        v.pos[0] = float(k & 1), v.pos[1] = float(k >> 1);
+        pair.vertices.push_back(v);
+    }
+    for (int i : {0, 1, 2, 1, 3, 2}) pair.indices.push_back(gt3r::u16(i));
+    const size_t n = stream::thin_foliage(pair, 1.0f).indices.size();
+    CHECK(n == 0 || n == 6);
+}

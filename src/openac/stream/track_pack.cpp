@@ -195,20 +195,93 @@ Bytes cell_bytes(Gathered& g) {
 }
 
 // Whether a material's pieces are cards of foliage (alpha-tested, or a tree's): their cards, flat and often back to back,
-// read to the simplifier as closed shapes of no volume, which go at no cost; they are kept as they are in a level.
+// read to the simplifier as closed shapes of no volume, which go at no cost; a level thins them instead (thin_foliage).
 bool foliage(const ac::Kn5::Material& mt) { return mt.alpha_tested || mt.blend == 2 || mt.shader == "ksTree" || mt.shader == "ksGrass"; }
 
-// A level of the cell (TrackPack::Level): its drawn pieces simplified for `distance` (foliage's kept), those left with
-// no triangles gone.
+} // namespace
+
+ac::Kn5::Node thin_foliage(const ac::Kn5::Node& p, float pixel) {
+    // Its cards: the triangles joined by shared vertices (a card, a crossed pair, a clump), each one element.
+    const size_t n = p.vertices.size();
+    std::vector<u32> up(n);
+    for (size_t i = 0; i < n; ++i) up[i] = u32(i);
+    auto root = [&](u32 v) {
+        while (up[v] != v) v = up[v] = up[up[v]];
+        return v;
+    };
+    for (size_t t = 0; t + 2 < p.indices.size(); t += 3)
+        for (int k = 1; k < 3; ++k)
+            if (p.indices[t] < n && p.indices[t + k] < n) up[root(p.indices[t + k])] = root(p.indices[t]);
+    struct Card {
+        float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f};
+        bool kept = false;
+        float scale = 1;
+    };
+    std::vector<Card> cards(n);
+    std::vector<char> used(n, 0);
+    for (const u16 i : p.indices)
+        if (i < n) used[i] = 1;
+    for (size_t v = 0; v < n; ++v)
+        if (used[v]) {
+            Card& c = cards[root(u32(v))];
+            for (int a = 0; a < 3; ++a) c.lo[a] = std::min(c.lo[a], p.vertices[v].pos[a]), c.hi[a] = std::max(c.hi[a], p.vertices[v].pos[a]);
+        }
+    for (size_t v = 0; v < n; ++v) {
+        if (!used[v] || root(u32(v)) != v) continue;
+        Card& c = cards[v];
+        const float size = std::max({c.hi[0] - c.lo[0], c.hi[1] - c.lo[1], c.hi[2] - c.lo[2]});
+        // The share kept: as many as leave each card kFoliageCardPixels across, enlarged by the inverse root of it so
+        // that they cover as much as all did; at least kFoliageLeast (enlarged at most 1/sqrt of it).
+        const float across = pixel > 0 ? size / pixel : 1e30f;
+        const float keep = std::clamp(across * across / (kFoliageCardPixels * kFoliageCardPixels), kFoliageLeast, 1.0f);
+        // Which: by a hash of where its middle is (to the centimetre), the same in each level, so that a coarser
+        // level's cards are among the finer one's.
+        const int q[3] = {int(std::lround((c.lo[0] + c.hi[0]) * 50)), int(std::lround((c.lo[1] + c.hi[1]) * 50)),
+                          int(std::lround((c.lo[2] + c.hi[2]) * 50))};
+        u32 h = 2166136261u;
+        for (const int x : q) h = (h ^ u32(x)) * 16777619u, h ^= h >> 15;
+        h *= 0x2c1b3c6du, h ^= h >> 12;
+        c.kept = keep >= 1 || float(h & 0xffffff) / float(0x1000000) < keep;
+        c.scale = 1 / std::sqrt(keep);
+    }
+    ac::Kn5::Node out = p;
+    out.vertices.clear(), out.indices.clear();
+    std::vector<int> to(n, -1);
+    for (size_t t = 0; t + 2 < p.indices.size(); t += 3) {
+        if (p.indices[t] >= n || p.indices[t + 1] >= n || p.indices[t + 2] >= n) continue;
+        const Card& c = cards[root(p.indices[t])];
+        if (!c.kept) continue;
+        for (int k = 0; k < 3; ++k) {
+            const u16 v = p.indices[t + size_t(k)];
+            if (to[v] < 0) {
+                to[v] = int(out.vertices.size());
+                ac::Kn5::Vertex x = p.vertices[v];
+                for (int a = 0; a < 3; ++a) {
+                    const float mid = (c.lo[a] + c.hi[a]) / 2;
+                    x.pos[a] = mid + (x.pos[a] - mid) * c.scale;
+                }
+                out.vertices.push_back(x);
+            }
+            out.indices.push_back(u16(to[v]));
+        }
+    }
+    return out;
+}
+
+namespace {
+
+// A level of the cell (TrackPack::Level): its drawn pieces simplified for `distance`, those left with no triangles
+// gone; its foliage thinned (thin_foliage) for a pixel there.
 Gathered level_of(const Gathered& g, const std::vector<ac::Kn5::Material>& materials, float distance, float angle) {
     ac::Kn5 m;
     m.nodes.emplace_back(); // (the root: as placed)
-    std::vector<size_t> from, kept;
+    std::vector<size_t> from;
+    std::vector<std::pair<size_t, ac::Kn5::Node>> thinned;
     for (size_t k = 0; k < g.pieces.size(); ++k) {
         const ac::Kn5::Node& p = g.pieces[k];
         if (!p.visible || !p.renderable || !p.active || p.indices.size() < 3) continue;
         if (p.material < materials.size() && foliage(materials[p.material])) {
-            kept.push_back(k);
+            thinned.push_back({k, thin_foliage(p, distance * angle)});
             continue;
         }
         m.nodes.push_back(p);
@@ -216,8 +289,9 @@ Gathered level_of(const Gathered& g, const std::vector<ac::Kn5::Material>& mater
         from.push_back(k);
     }
     ac::simplify_for_distance(m, distance, angle, true);
-    for (const size_t k : kept) {
-        m.nodes.push_back(g.pieces[k]);
+    for (auto& [k, node] : thinned) {
+        node.parent = 0;
+        m.nodes.push_back(std::move(node));
         from.push_back(k);
     }
     // In the cell's order of pieces again.
