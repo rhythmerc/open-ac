@@ -106,6 +106,10 @@ public:
     // The road wet (each 0..1: light::RainState's wetness and standing water): every surface's friction times the grip
     // its tyres keep there (sim/wet_grip.h). 0, 0: dry.
     void set_wet(double wetness, double water);
+    // The air's velocity about it, m/s in the world (sim/wind.h Wind::at): its wings meet the car's motion less it. Zero:
+    // still air.
+    void set_wind(const V3& air) { wind_ = air; }
+    const V3& wind() const { return wind_; }
 
 private:
     struct Corner {
@@ -137,6 +141,7 @@ private:
     M3 inertia_, inertia_inv_;
     double shift_wait_ = 0;
     double wetness_ = 0, water_ = 0;
+    V3 wind_;
     std::array<double, 2> wet_grip_{1, 1}, wet_kerb_{1, 1}; // each axle's (front, rear), on a road and on a kerb
 };
 

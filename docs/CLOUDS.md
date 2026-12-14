@@ -30,6 +30,21 @@ strength against `3_clear`'s 20): 0.35 of it in heaps under a full sun (`4_mid_c
 (`5_light_clouds`), an overcast sheet with none (`6_mid_clouds`: 0.9; `7_heavy_clouds`, its ambient light weaker:
 1.0, twice as dense and lower). Their drift from `BASE_SPEED_MULT` (x 2500: 0.0015 is 3.75 m/s, 0.004 is 10 m/s).
 
+### Wind
+
+The Enhanced weather's clouds drift with its wind (docs/PHYSICS.md "Wind"), set near the ground: at the layer, a
+kilometre or two up, `sim::kWindAloft` = 2.5 times as fast, its way the same. A model choice, ours: the wind's speed
+grows with height through the boundary layer (a log or power profile, an exponent of about 1/7 over open ground to 1/3
+over rough ground and cities), and a factor of 2 to 3 between a 10 m wind and one at 1 to 2 km covers the usual cases
+without modelling the layer. The gusts stay near the ground (the cars and the rain have them); the clouds take the mean.
+The made weather's default near the ground, 14.4 km/h, gives the 10 m/s its clouds had before the wind could be set.
+
+Their drift runs with the clock's pace (`Drive::advance`: the frame's seconds times the pace, never less than 1), so a
+day run 60 or 600 times as fast has them race across as a time-lapse does (10 m/s aloft: 0.6 and 6 km a second). The
+cube follows them a band at a time, a quarter new each refresh, so at 600 times they smear along the wind, like a
+time-lapse's long exposure. A wind changed mid-drive (the pause screen's) is not a jump: the cube keeps refreshing a
+band at a time (`CloudCache::update` leaves the wind and the rain out of its test).
+
 ## What they are carved from (`render::make_cloud_textures`)
 
 Made once on the CPU when first wanted (about 0.1 s on the PC's 8 threads), tiling:

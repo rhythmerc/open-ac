@@ -88,6 +88,9 @@ struct PauseView::State {
     std::vector<Rml::String> sector_names;
     std::vector<LapRow> laps;
     Rml::String v_mirrors, v_msaa, v_reflections;
+    // The Weather tab (Options::wind): whether there is one, its Wind (km/h) and as the app has it.
+    bool v_weather = false;
+    int v_wind = 0, told_wind = 0;
     // A race's results.
     openac::race::Result race_result;
     Rml::String r_where, r_place, r_of, r_gap_name, r_gap, r_started, r_moved, r_best, r_note;
@@ -154,10 +157,12 @@ bool PauseView::State::bind() {
         {"headset", &v_headset}, {"debug", &v_debug}, {"recentered", &recentered}, {"timed", &timed}, {"race", &race}, {"hero_quiet", &hero_quiet},
         {"hero_long", &hero_long}, {"fresh", &fresh}, {"waiting", &waiting}, {"result_quiet", &result_quiet}, {"result_long", &result_long},
         {"saved_long", &saved_long}, {"graphed", &graphed}, {"scrolls", &scrolls}, {"in_car", &settings.in_car}, {"hud", &settings.hud}, {"sharpen", &settings.sharpen}, {"taa", &settings.taa}, {"taa_auto", &settings.taa_auto}, {"grass", &settings.grass},
-        {"dynamic", &settings.dynamic_resolution}, {"warp", &settings.space_warp}, {"r_up", &r_up}, {"r_down", &r_down}, {"r_fastest", &r_fastest}};
+        {"dynamic", &settings.dynamic_resolution}, {"warp", &settings.space_warp}, {"r_up", &r_up}, {"r_down", &r_down}, {"r_fastest", &r_fastest},
+        {"weather", &v_weather}};
     for (const auto& [name, to] : flags) ok &= c.Bind(name, to);
     const std::pair<const char*, int*> numbers[] = {{"wheel", &settings.wheel_degrees}, {"force", &settings.steering_force}, {"lock", &settings.wheel_lock},
-                                                    {"tires", &settings.tires}, {"road", &settings.road}, {"hits", &settings.hits}};
+                                                    {"tires", &settings.tires}, {"road", &settings.road}, {"hits", &settings.hits},
+                                                    {"wind", &v_wind}};
     for (const auto& [name, to] : numbers) ok &= c.Bind(name, to);
     ok &= c.Bind("lines", &lines) && c.Bind("sectors", &sectors) && c.Bind("parts", &parts) && c.Bind("sector_names", &sector_names) && c.Bind("laps", &laps) && c.Bind("standings", &standings);
     for (const char* name : {"resume", "to_start", "recenter", "settings", "debug", "end", "exit", "restart", "tab", "set"})
@@ -204,6 +209,11 @@ void PauseView::State::set(const std::string& key, const std::string& value) {
 }
 
 void PauseView::State::tell() {
+    if (v_wind != told_wind) {
+        told_wind = v_wind;
+        dirty();
+        if (actions.wind) actions.wind(float(v_wind));
+    }
     if (settings == told) return;
     told = settings;
     dirty();
@@ -391,6 +401,8 @@ std::unique_ptr<PauseView> PauseView::create(SDL_Renderer* renderer, const Optio
     State& s = *v->s_;
     s.renderer = renderer, s.options = options, s.actions = std::move(actions);
     s.v_headset = options.headset, s.v_debug = options.debug_panel, s.race = options.race;
+    s.v_weather = options.wind && !options.race;
+    s.v_wind = s.told_wind = options.wind ? int(std::lround(*options.wind)) : 0;
     s.where = options.track.empty() ? options.car : options.car.empty() ? options.track : options.car + " at " + options.track;
     s.surface = Surface::create(renderer, "pause", 1280, 720);
     if (!s.surface || !s.bind()) return nullptr;
@@ -403,7 +415,7 @@ void PauseView::open(const hud::LapTimer* timer, const PlayerSettings& settings)
     State& s = *s_;
     s.settings = s.told = settings;
     s.show_names();
-    if (!s.options.headset && s.v_tab == "wheel") s.v_tab = "view";
+    if ((!s.options.headset && s.v_tab == "wheel") || (!s.v_weather && s.v_tab == "weather")) s.v_tab = "view";
     s.recentered = s.pressed = s.stick_free = false;
     s.describe(timer);
     if (timer) s.describe_results(*timer);

@@ -46,6 +46,7 @@ struct SceneOptions {
     std::string weather = "3_clear"; // DriveOptions::weather
     std::optional<openac::light::MadeWeather> made; // DriveOptions::made
     std::optional<float> fog_km;     // DriveOptions::fog_km
+    std::optional<float> wind, wind_heading; // DriveOptions::wind, wind_heading
     float hours = 10;                // DriveOptions::hours
     float time_speed = 0;            // DriveOptions::time_speed
     openac::light::Look look = openac::light::Look::enhanced(); // DriveOptions::look

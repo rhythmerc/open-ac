@@ -1433,7 +1433,14 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             const auto clear = ac::read_weather(content + "/weather/3_clear"), overcast = ac::read_weather(content + "/weather/7_heavy_clouds");
             if (clear && overcast) {
                 d->weather_ = light::made_weather(*clear, *overcast, opt.made->cover);
-                d->cloud_sky_.weather = light::made_clouds(opt.made->cover, overcast->clouds.speed * 2500);
+                // Its wind near the ground (sim/wind.h), the clouds drifting faster aloft.
+                d->has_wind_ = true;
+                d->wind_.speed = sim::ms_of(std::clamp(opt.wind.value_or(light::kMadeWind), 0.0f, 200.0f));
+                d->wind_.heading = opt.wind_heading.value_or(light::kWindHeading);
+                d->cloud_sky_.weather = light::made_clouds(opt.made->cover, float(d->wind_.speed * sim::kWindAloft));
+                d->cloud_sky_.weather.wind_heading = float(d->wind_.heading);
+                std::printf("wind: %.0f km/h near the ground towards %.0f degrees (gusts of %.0f%%), %.1f m/s aloft\n", sim::kmh_of(d->wind_.speed),
+                            d->wind_.heading, sim::kGusts * 100, double(d->cloud_sky_.weather.wind));
                 char name[64];
                 std::snprintf(name, sizeof name, "made at a cover of %.2f", double(opt.made->cover));
                 weather_name = name;
@@ -1561,6 +1568,24 @@ void Drive::shade_sun() {
     light_.windscreen = windscreen_.on ? &windscreen_ : nullptr;
 }
 
+void Drive::set_wind(float kmh) {
+    if (!has_wind_) return;
+    wind_.speed = sim::ms_of(std::clamp(kmh, 0.0f, 200.0f));
+    // The clouds' drift from now on (their weather otherwise as it was: no jump for the cloud cache to draw again), the
+    // knobs set by hand still over it.
+    weather_clouds_.wind = std::min(float(wind_.speed * sim::kWindAloft), 50.0f);
+    cloud_options_.weather.apply(weather_clouds_);
+    cloud_sky_.weather.wind = weather_clouds_.wind;
+    blow();
+}
+
+void Drive::blow() {
+    // (the gusts by the player's car's clock: from 0 each time it is placed, so a session's are the same each time)
+    air_ = has_wind_ ? wind_.at(sim_ ? sim_->state().time : 0.0) : sim::V3{};
+    if (sim_) sim_->set_wind(air_);
+    if (field_) field_->set_wind(air_);
+}
+
 void Drive::force_rain(const std::optional<light::RainState>& state) {
     cloud_sky_.weather = weather_clouds_;
     rain_forced_ = state.has_value();
@@ -1584,14 +1609,13 @@ void Drive::update_rain(double seconds) {
     // The tyres' grip on the road as wet as it is (given again when it changes).
     const float wet = rain_options_.grip ? rain_.wetness : 0.0f, water = rain_options_.grip ? rain_.water : 0.0f;
     if (sim_ && (wet != wet_given_[0] || water != wet_given_[1])) sim_->set_wet(wet, water), wet_given_[0] = wet, wet_given_[1] = water;
-    // The falling drops: as many as it rains, fewer the faster the eyes go; falling at the drops' speed, blown by a
-    // third of the clouds' wind (slower near the ground), the streaks along their way relative to the car.
+    // The falling drops: as many as it rains, fewer the faster the eyes go; falling at the drops' speed, blown by the
+    // wind near the ground (its gusts too), the streaks along their way relative to the car.
     render::RainDrops& d = rain_drops_;
     const sim::V3 v = sim_ ? sim_->state().velocity : sim::V3{};
     d.viewer = {float(v.x), float(v.y), float(v.z)};
     d.count = look_.raining() && look_.rain_drops ? render::rain_drop_count(rain_.intensity, gr::length(d.viewer)) : 0;
-    const float heading = cloud_sky_.weather.wind_heading * 3.14159265f / 180, wind = cloud_sky_.weather.wind / 3;
-    d.fall = {wind * std::sin(heading), -render::rain_fall_speed(rain_.intensity), wind * std::cos(heading)};
+    d.fall = {float(air_.x), -render::rain_fall_speed(rain_.intensity), float(air_.z)};
     const float box[3] = {d.box.x, d.box.y, d.box.z}, fall[3] = {d.fall.x, d.fall.y, d.fall.z};
     for (int k = 0; k < 3; ++k) rain_fallen_[k] = std::fmod(rain_fallen_[k] + double(fall[k]) * seconds, double(box[k]));
     d.offset = {float(rain_fallen_[0]), float(rain_fallen_[1]), float(rain_fallen_[2])};
@@ -2209,9 +2233,11 @@ light::Look::Headlamps Drive::switch_headlamps() {
 
 void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     update_csp(seconds);
+    blow();
     // The procedural clouds carried by the wind, and their shadow on the car (eased over a fifth of a second, as a
     // cloud's edge is soft).
-    cloud_sky_.step(seconds);
+    // (with the clock's pace: a day run 600 times as fast has its clouds race across as fast; never slower than time)
+    cloud_sky_.step(seconds * std::max(time_speed_, 1.0));
     if (light_.sky.procedural) {
         float through = 1;
         if (cloud_options_.shadows) {

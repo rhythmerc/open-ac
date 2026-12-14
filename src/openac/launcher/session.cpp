@@ -74,6 +74,7 @@ void settle(Session& s, const Library& library) {
     if (s.weather_look != "vanilla") s.weather_look = "enhanced";
     s.rain = std::clamp(s.rain, 0.0f, Session::kMostRain), s.clouds = std::clamp(s.clouds, 0.0f, 1.0f);
     s.fog_km = std::clamp(s.fog_km, 0.5f, 12.0f);
+    s.wind = std::clamp(s.wind, 0.0f, Session::kMostWind);
     if (std::find(std::begin(Session::kTimeSpeeds), std::end(Session::kTimeSpeeds), s.time_speed) == std::end(Session::kTimeSpeeds)) s.time_speed = 0;
     if (s.mode != "race" && s.mode != "freeroam") s.mode = "hotlap";
     if (s.traffic_fill != "chosen") s.traffic_fill = "default";
@@ -98,7 +99,7 @@ Session read_session(const std::string& path) {
     text("folder", s.folder), text("car", s.car), text("skin", s.skin), text("track", s.track), text("layout", s.layout);
     text("mode", s.mode), text("weather", s.weather), text("start", s.start), text("weather_look", s.weather_look);
     const auto amount = [&](const char* key, float& to) { to = float((*v)[key].as_number(to)); };
-    amount("rain", s.rain), amount("clouds", s.clouds), amount("fog_km", s.fog_km);
+    amount("rain", s.rain), amount("clouds", s.clouds), amount("fog_km", s.fog_km), amount("wind", s.wind);
     s.time_speed = int((*v)["time_speed"].as_number(s.time_speed));
     text("fill", s.fill), text("traffic_fill", s.traffic_fill), text("traffic_density", s.traffic_density);
     const auto count = [&](const char* key, int& to) { to = int(std::clamp((*v)[key].as_number(to), 0.0, 999.0)); };
@@ -120,6 +121,7 @@ bool write_session(const std::string& path, const Session& s) {
     v.set("mode", s.mode), v.set("weather", s.weather), v.set("time", s.time), v.set("start", s.start);
     const auto amount = [](float x) { return std::round(double(x) * 1e4) / 1e4; }; // (0.35, not 0.3499999940395355)
     v.set("weather_look", s.weather_look), v.set("rain", amount(s.rain)), v.set("clouds", amount(s.clouds)), v.set("fog_km", amount(s.fog_km));
+    v.set("wind", amount(s.wind));
     v.set("time_speed", s.time_speed);
     v.set("laps", s.laps), v.set("opponents", s.opponents), v.set("place", s.place), v.set("strength", s.strength), v.set("fill", s.fill);
     json::Value chosen{json::Value::Array{}};

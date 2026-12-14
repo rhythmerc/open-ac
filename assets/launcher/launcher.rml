@@ -158,7 +158,7 @@
 			<h2>Weather</h2>
 			<div class="choice looks" data-if="weathers.size > 0"><button class="word" data-for="k : looks" data-class-on="k.id == weather_look" data-event-click="pick_look(k.id)"><p class="keep">{{k.name}}</p><p class="show">{{k.name}}</p></button></div>
 		</div>
-		<!-- The Enhanced weather: rain, (a storm under it, once there is lightning,) the clouds, the fog. -->
+		<!-- The Enhanced weather: rain, (a storm under it, once there is lightning,) the clouds, the fog, the wind. -->
 		<div class="w-rows" data-if="weather_look == 'enhanced' || weathers.size == 0">
 			<div class="w-row">
 				<line-icon name="rain"/><p class="w-name">Rain</p>
@@ -174,6 +174,11 @@
 				<line-icon name="fog"/><p class="w-name">Fog</p>
 				<div class="w-gauge"><ruler data-attr-at="fog_at"/><input type="range" min="0" max="100" step="1" data-value="fog_pos"/></div>
 				<p class="w-fig">{{fog_fig}}<span class="w-unit">km</span></p>
+			</div>
+			<div class="w-row">
+				<line-icon name="wind"/><p class="w-name">Wind</p>
+				<div class="w-gauge"><ruler data-attr-at="wind_at"/><input type="range" min="0" max="60" step="1" data-value="wind_kmh"/></div>
+				<p class="w-fig">{{wind_fig}}<span class="w-unit">km/h</span></p>
 			</div>
 		</div>
 		<!-- The game's weathers, a row for each sky. -->

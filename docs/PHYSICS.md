@@ -83,10 +83,49 @@ ours and is listed under "Our choices", to be compared with the game through the
 - **Aerodynamics**: for each wing, ½ ρ v² × `CHORD` × `SPAN` × the table's coefficient at `ANGLE` × the gain: downforce
   against the body's up (a negative one: lift), drag against the motion, both at the wing's `POSITION`. v is the wing's own
   motion, and the downforce only the part across it, as lift is: along the body's up alone, a tumbling car was driven by
-  its own wings, from 180 to 510 km/h in a third of a second.
+  its own wings, from 180 to 510 km/h in a third of a second. The motion is through the air: the wind's velocity taken
+  off it ("Wind" below).
 - **Body contacts**: rays from the center of gravity to twelve points on the `INERTIA` box (from the wheels' height
   to the roof) find the ground and walls the body reaches; each pushes back with a stiff, damped spring and
   friction.
+
+## Wind (`src/openac/sim/wind.h`)
+
+The Enhanced weather's (docs/LIGHTING.md "The Enhanced weather"); the game's own weathers have none.
+
+- **What a wing meets**: its motion less the air's, `velocity + ω × arm − wind`, so a headwind of 10 m/s at 30 m/s is
+  drag at 40 m/s (1.78 times still air's) and a tailwind at 20 (0.44 times); a crosswind's drag pushes the car sideways
+  (the drag is along the air the wing meets), and a wind faster than the car behind it pushes it along. Downforce
+  follows the same speed. In AC's `aero.ini` the body's drag is usually one of the wings, so the body feels it too. No
+  yaw-dependent coefficients: a wing's tables are by its `ANGLE` alone. A car at rest stays held (`kPinSpeed`).
+- **Gusts** (ours): the speed swayed by ±25% (`kGusts`), three slow waves summed (37, 14.3 and 6.1 s long; at most 11%
+  of the mean a second), the way fixed. Timed by the player's car's own clock (`CarState::time`, from 0 each time it
+  is placed), so a session's gusts are the same each time, whatever the frame rate or `--race-seed`. Every car of a race
+  (`sim::Field::set_wind`) meets the same air at the same time; the AI's pace (`sim/pace.h`) knows nothing of it, so
+  its drivers simply feel it (a tailwind lengthens their braking a little, which their braking points correct as for
+  any car).
+- **Set**: `--wind <km/h>[,<degrees>]` (the way it blows towards, from +z towards +x; 60 unless given), the launcher's
+  and the pause screen's Wind (0 to 60 km/h, the way kept). Unset in the Enhanced weather: 14.4 km/h
+  (`light::kMadeWind`): the clouds' drift before the wind could be set (`7_heavy_clouds`' 10 m/s) over the factor
+  aloft, 2.5 (docs/CLOUDS.md "Wind"). Changed mid-drive from the pause screen: from the next frame, clouds included.
+  The falling rain leans with the same air (docs/RAIN.md "The falling drops").
+
+### AC's own wind, for comparison (facts only)
+
+- Kunos added wind in 1.14 (May 2017: "Added wind algorithm"; acServerManager "Added Wind"; Python `getWindSpeed`,
+  `getWindDirection`; 1.14.1 "Added relative wind direction indicator to Realtime App"), per the changelog as
+  copied at assettocorsamods.net/threads/assetto-corsa-v1-14.930.
+- Online, each `[WEATHER_n]` of `server_cfg.ini` has `WIND_BASE_SPEED_MIN` and `WIND_BASE_SPEED_MAX` (a session's
+  speed between them; 0 when absent, at most 40 in hosts' panels), `WIND_BASE_DIRECTION` (degrees, 0 north, 90 east)
+  and `WIND_VARIATION_DIRECTION` (± degrees about it). Read by Content Manager (gro-ove/actools,
+  `AcManager.Tools/Objects/ServerWeatherEntry.cs`, MS-PL, facts only) and described in Shockbyte's guide "How to
+  configure weather settings on your Assetto Corsa server".
+- Offline, `race.ini`'s `[WIND]` has `SPEED_KMH_MIN`, `SPEED_KMH_MAX` (km/h) and `DIRECTION_DEG`, as Content Manager
+  writes them (`AcTools/Processes/Game.Properties.cs`); its own UI shows a direction as a compass point, 0 north
+  (`LocalizationHelper.ToDisplayWindDirection`), and offers it flipped (+180) as "from".
+- Whether the game's wind acts on a car's aero is not documented publicly; community apps (Overtake.gg's "Track
+  Conditions") colour a headwind as more downforce. Not measured by us yet: the reference harness's coast-down in a set
+  wind would tell (docs/APPROACH.md). Ours is the plain relative-air model above either way.
 
 ## Our choices
 

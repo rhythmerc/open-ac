@@ -352,7 +352,7 @@ TEST(launcher_used) {
     CHECK(s.track == "one" && s.layout.empty());
     u.click(850, 725); // Mode
     CHECK(u.view->screen() == ui::LauncherView::Screen::Mode);
-    u.click(455, 520); // the day's strip, near its end
+    u.click(455, 572); // the day's strip, near its end
     CHECK(s.time > 22 * 60 && s.time <= Session::kLatest && s.time % Session::kStep == 0);
     u.click(1135, 725); // Drive
     CHECK(u.drives == 1);
@@ -493,12 +493,15 @@ TEST(launcher_mode_weather_used) {
     // The fog snaps to the game's visibilities near them: Light Fog's 2.7 km.
     u.click(197 + 0.469f * (462 - 197), 384);
     CHECK(s.fog_km == 2.7f);
+    // The wind near the ground, halfway along its ruler: 30 km/h.
+    u.click(197 + 0.5f * (462 - 197), 436);
+    CHECK(s.wind >= 28 && s.wind <= 32);
     // The clock's pace: Still, 1x, 10x, 60x, 600x.
-    u.click(383, 577);
+    u.click(383, 629);
     CHECK(s.time_speed == 60);
-    u.click(445, 577);
+    u.click(445, 629);
     CHECK(s.time_speed == 600);
-    u.click(219, 577);
+    u.click(219, 629);
     CHECK(s.time_speed == 0);
     // Vanilla: the game's weathers by name, in their rows; Enhanced again.
     u.click(425, 214);

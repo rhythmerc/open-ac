@@ -103,6 +103,11 @@ const std::map<std::string, std::vector<Line>>& icons() {
         m["clouds"] = std::move(p.lines), p = {};
         p.seg(4, 8.5f, 20, 8.5f), p.seg(7, 12.5f, 20, 12.5f), p.seg(4, 16.5f, 18, 16.5f);
         m["fog"] = std::move(p.lines), p = {};
+        // Wind: three streams, the top one curling up at its end, the bottom one down.
+        p.move(3, 8.5f), p.line(14, 8.5f), p.arc(2.75f, true, false, 12.05f, 3.81f);
+        p.seg(3, 12.5f, 11, 12.5f);
+        p.move(3, 16.5f), p.line(16, 16.5f), p.arc(2.75f, true, true, 14.05f, 21.19f);
+        m["wind"] = std::move(p.lines), p = {};
         sun(p);
         m["sun"] = std::move(p.lines), p = {};
         p.move(20, 13.5f), p.arc(8.5f, true, true, 10.5f, 4), p.arc(6.5f, false, false, 20, 13.5f), p.close();

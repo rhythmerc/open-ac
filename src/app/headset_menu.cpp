@@ -259,7 +259,7 @@ void HeadsetMenu::draw_drive(float height) {
     const float below = ImGui::GetTextLineHeightWithSpacing() + row; // the time
     list("weathers", weathers_, ImGui::GetContentRegionAvail().y - below - slack,
          [&](const Entry& e) { return !chosen_.made && e.folder == chosen_.weather; },
-         [&](const Entry& e) { chosen_.weather = e.folder, chosen_.made.reset(), chosen_.fog_km.reset(); }); // (a weather by name: not the made one)
+         [&](const Entry& e) { chosen_.weather = e.folder, chosen_.made.reset(), chosen_.fog_km.reset(), chosen_.wind.reset(); }); // (a weather by name: not the made one)
     ImGui::TextDisabled("Time of day");
     int t = quarter_hours(chosen_.hours);
     char label[32];

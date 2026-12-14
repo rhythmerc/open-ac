@@ -20,6 +20,7 @@ struct Session {
     float rain = 0;       // 0 none .. 0.7 a downpour (light::RainState::intensity)
     float clouds = 0.35f; // the sky's cover, 0..1: overcast while it rains, back to this when it stops
     float fog_km = 8;     // how far one sees: 12 .. 0.5 km (light::kClearestFog, kThickestFog)
+    float wind = 14.4f;   // the wind near the ground, km/h: 0 .. kMostWind (light::kMadeWind, kMostWind)
     int time = 10 * 60;        // of day, minutes: 0:00 to 23:45, in quarters of an hour
     int time_speed = 0;        // the clock's pace: the day's seconds a second, one of kTimeSpeeds (0: still)
     std::string start = "hotlap"; // where the car starts: "hotlap" (a run-up to the line), "pits" or "grid"
@@ -42,7 +43,7 @@ struct Session {
     static constexpr int kWeakest = 70, kStrongest = 100;
     static constexpr int kEarliest = 0, kLatest = 23 * 60 + 45, kStep = 15;
     static constexpr int kTimeSpeeds[] = {0, 1, 10, 60, 600};
-    static constexpr float kMostRain = 0.7f;
+    static constexpr float kMostRain = 0.7f, kMostWind = 60;
 };
 
 // The weather's line in the session's bar: the game's weather's name (Vanilla); "Rain 71%" (of a downpour) or

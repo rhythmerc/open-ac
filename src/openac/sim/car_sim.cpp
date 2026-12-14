@@ -433,11 +433,12 @@ void CarSim::step(const Controls& c) {
     // At the steering wheel: the front tires' aligning through the steering ratio (+ right; theirs + left).
     s_.steering_torque = -(s_.wheels[0].aligning + s_.wheels[1].aligning) / std::max(1.0f, spec_.steer_ratio);
 
-    // Aerodynamics, from each wing's own motion: its drag against it, its downforce (negative: lift) against the body's up as
-    // far as that is across it. Neither can push a car along, whichever way up it flies.
+    // Aerodynamics, from each wing's own motion through the air (the wind's taken off it: docs/PHYSICS.md "Wind"): its
+    // drag against it, its downforce (negative: lift) against the body's up as far as that is across it. In still air
+    // neither can push a car along, whichever way up it flies; a wind faster than the car behind it can.
     for (const WingSpec& wing : spec_.wings) {
         const V3 arm = R * V3{wing.position[0], wing.position[1], wing.position[2]};
-        const V3 motion = s_.velocity + cross(s_.angular_velocity, arm);
+        const V3 motion = s_.velocity + cross(s_.angular_velocity, arm) - wind_;
         const double v2 = dot(motion, motion);
         if (v2 < 0.01) continue;
         const double q = 0.5 * kAirDensity * v2 * wing.chord * wing.span;

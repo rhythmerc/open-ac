@@ -19,6 +19,12 @@ struct MadeWeather {
     bool operator==(const MadeWeather&) const = default;
 };
 
+// The wind near the ground unless one is set (DriveOptions::wind, --wind, the launcher's and the pause screen's Wind),
+// km/h: the drift the made clouds had before it could be set (7_heavy_clouds' BASE_SPEED_MULT 0.004 x 2500: 10 m/s
+// aloft) brought down by sim::kWindAloft, 4 m/s. Its range on the screens: none to kMostWind. Its way: towards
+// kWindHeading (degrees from +z towards +x) unless set (--wind <km/h>,<degrees>), the same all session.
+constexpr float kMadeWind = 14.4f, kMostWind = 60, kWindHeading = 60;
+
 // How far one sees through the fog, km, the launcher's range: 12 (the game's clearest, its cloudy weathers') down
 // to 0.5 (past its heaviest fog, 0.9).
 constexpr float kClearestFog = 12, kThickestFog = 0.5f;
@@ -50,7 +56,7 @@ ac::Weather made_weather(const ac::Weather& clear, const ac::Weather& overcast, 
 
 // The procedural clouds at `cover`, as light::cloud_weather has the game's weathers at theirs: heaps (cumulus) up to
 // 0.35 of the sky, flatter to 0.77 (5_light_clouds), a sheet from 0.9, lower and denser to an overcast 1
-// (7_heavy_clouds); none at 0. Their drift `wind` m/s.
+// (7_heavy_clouds); none at 0. Their drift `wind` m/s (the wind aloft: up to 50).
 render::CloudWeather made_clouds(float cover, float wind);
 
 // --weather-look's names: "vanilla" (the game's weather by name, its cloud pictures), "enhanced" (made, the

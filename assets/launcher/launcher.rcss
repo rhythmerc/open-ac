@@ -478,15 +478,16 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 	.mode-card.on { padding: 8.5dp 3.5dp; }
 	.mc-name { font-size: 16dp; }
 	.mc-line { margin-top: 4dp; font-size: 12.5dp; }
-	.w-head { height: 40dp; margin-top: 8dp; }
-	h2.t-head { height: 40dp; line-height: 40dp; margin-top: 8dp; }
+	/* (four weather rows and the clock's two in the panel's height: the rows a little lower than a PC's) */
+	.w-head { height: 40dp; margin-top: 2dp; }
+	h2.t-head { height: 40dp; line-height: 40dp; margin-top: 2dp; }
 	.w-rows { gap: 0; margin-top: 0; }
-	.w-row { height: 44dp; }
-	.w-group { margin-top: 6dp; }
+	.w-row { height: 39dp; }
+	.w-group { margin-top: 4dp; }
 	.w-name { width: 86dp; margin-left: 12dp; font-size: 15dp; }
-	.w-gauge { height: 44dp; margin-right: 12dp; }
-	.w-gauge ruler, .w-gauge input, .w-gauge slidertrack, .w-gauge sliderbar { height: 44dp; }
-	.w-fig { width: 74dp; font-size: 24dp; line-height: 44dp; }
+	.w-gauge { height: 39dp; margin-right: 8dp; }
+	.w-gauge ruler, .w-gauge input, .w-gauge slidertrack, .w-gauge sliderbar { height: 39dp; }
+	.w-fig { width: 80dp; font-size: 24dp; line-height: 39dp; }
 	.t-row, .t-row .w-gauge { height: 54dp; }
 	.vanilla { gap: 2dp; margin-top: 4dp; }
 	.looks .word, .paces .word { font-size: 16dp; padding: 0 8dp; }

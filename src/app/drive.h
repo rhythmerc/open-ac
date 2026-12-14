@@ -33,6 +33,7 @@
 #include "openac/sim/field.h"
 #include "openac/sim/pad_steering.h"
 #include "openac/sim/track_collision.h"
+#include "openac/sim/wind.h"
 #include "openac/sound/rain_sound.h"
 #include "openac/sound/wiper_sound.h"
 
@@ -92,6 +93,9 @@ struct DriveOptions {
     std::optional<light::MadeWeather> made;
     // The fog at this visibility, km, over the weather's own (light::set_fog); none: the weather's.
     std::optional<float> fog_km;
+    // The Enhanced weather's wind near the ground, km/h (--wind; sim/wind.h), and the way it blows towards (degrees from
+    // +z towards +x); none: light::kMadeWind towards light::kWindHeading. The game's weathers have none.
+    std::optional<float> wind, wind_heading;
     float hours = 10;      // the time of day, hours since midnight (light::day_light)
     float time_speed = 0;  // the clock's pace: the day's seconds a second (0: it stands still)
     light::Look look = light::Look::enhanced(); // the enhancements over AC's picture (light::Look; Enhanced by default)
@@ -224,6 +228,11 @@ public:
     // hold it), or none: the weather's again.
     void force_rain(const std::optional<light::RainState>& state);
     bool rain_forced() const { return rain_forced_; }
+    // The wind near the ground (sim/wind.h; km/h, its mean): the Enhanced weather's, none in the game's (has_wind false).
+    // Set from now on: the cars' wings meet it, the clouds drift sim::kWindAloft times as fast, its way unchanged.
+    bool has_wind() const { return has_wind_; }
+    float wind() const { return float(sim::kmh_of(wind_.speed)); }
+    void set_wind(float kmh);
     bool rain_sound() const { return rain_options_.sound; }
     void set_rain_sound(bool on) { rain_options_.sound = on; }
     bool wiper_sound() const { return rain_options_.wiper_sound; }
@@ -374,6 +383,11 @@ private:
     light::RainOptions rain_options_;
     render::CloudWeather weather_clouds_;
     bool rain_forced_ = false;
+    // The wind (sim/wind.h): the Enhanced weather's (has_wind_), still air in the game's; the air it gives now.
+    sim::Wind wind_;
+    bool has_wind_ = false;
+    sim::V3 air_;
+    void blow(); // air_ at the physics' clock, given to every car
     float wet_given_[2] = {0, 0};
     void update_rain(double seconds);
     // The falling drops as drawn (render/rain_drops.h): how far they have fallen in all, where the eyes were last; the

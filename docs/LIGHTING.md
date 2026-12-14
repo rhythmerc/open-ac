@@ -101,7 +101,7 @@ weather of the game's under it:
   the strengths (the night's clearness) finds them in between. The share follows the game's own weathers: none up to a
   cover of 0.35 (`4_mid_clear`'s heaps under `3_clear`'s colours), all of it from 0.9 (`6_mid_clouds`: no sun), evenly
   between. The procedural clouds take the cover as `light::cloud_weather` has the game's weathers at theirs: heaps to
-  0.35, flatter to 0.77, a sheet from 0.9, lower and twice as dense at 1; their drift `7_heavy_clouds`' (10 m/s).
+  0.35, flatter to 0.77, a sheet from 0.9, lower and twice as dense at 1; their drift the wind's aloft (below).
 - **Fog** (`--fog-km <km>`, 12 to 0.5): how far one sees. The game's fog model at that visibility: `DISTANCE` the
   visibility in metres, `BLEND` from the game's weathers by its logarithm (12 km 0.6, 8 km 0.75, 2.7 km 0.85, 0.9 km
   and closer 1), so the sky whitens by min(1, 900 / `DISTANCE`) as theirs does (docs/formats/assetto_corsa.md
@@ -111,9 +111,13 @@ weather of the game's under it:
 - **Rain** (`--rain <intensity>`, 0 to 0.7): it rains from the start (docs/RAIN.md "The state"), and while it rains
   the sky is overcast (`light::cover_with_rain`: the colours and the clouds at a cover of 1, the rain falling only
   from a sky 0.9 covered and more); its haze adds to the fog, the thicker winning. 0: none.
+- **Wind** (`--wind <km/h>[,<degrees>]`, 0 to 60 on the screens): near the ground, gusting ±25%; the cars' wings meet
+  it (docs/PHYSICS.md "Wind"), the rain leans with it, and the clouds drift 2.5 times as fast aloft (docs/CLOUDS.md
+  "Wind"). 14.4 km/h towards 60 degrees unless set: the clouds' drift before (`7_heavy_clouds`' 10 m/s). The game's
+  weathers have none: the cars' air is still under Vanilla.
 
 The launcher's time of day and its clock's pace go with it as `--time` and `--time-speed`. `args.txt` keeps
-`--weather-look`, `--cloud-cover`, `--fog-km` and `--time-speed` (`app::with_drive`); the headset's drive menu's
+`--weather-look`, `--cloud-cover`, `--fog-km`, `--wind` and `--time-speed` (`app::with_drive`); the headset's drive menu's
 weather list picks a weather by name instead.
 
 ## CSP configs (`src/openac/light/csp_track.h`)

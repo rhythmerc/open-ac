@@ -86,7 +86,7 @@ ac::Weather made_weather(const ac::Weather& clear, const ac::Weather& overcast, 
 render::CloudWeather made_clouds(float cover, float wind) {
     render::CloudWeather w;
     w.coverage = clamp01(cover);
-    w.wind = std::clamp(wind, 0.0f, 30.0f);
+    w.wind = std::clamp(wind, 0.0f, 50.0f);
     if (w.coverage <= 0) return w;
     const float c = w.coverage;
     // The game's weathers as light::cloud_weather has them: 4_mid_clear 0.35 (type 0.9), 5_light_clouds 0.77 (0.48),

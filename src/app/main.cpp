@@ -12,7 +12,7 @@
 //                                                        headset's Steam made up, launcher.h). open-ac --launcher --panel:
 //                                                        the headset's launcher, Steam included, in a window
 //   open-ac --drive-check <laps> --track <folder> [--layout <name>] [--cars <name>,<name>... | all] [--trace [<s>]]
-//            [--together] [--seed <n>] [--strength <percent>]
+//            [--together] [--seed <n>] [--strength <percent>] [--wind <km/h>[,<degrees>]]
 //                                                        the layout (else each) lapped by the driver of docs/RACE.md in
 //                                                        each car, without a window: their times and what went wrong
 //   open-ac --traffic-check --track <folder> [--layout <name>] [--lanes <fast_lane.aip>] [--traffic-seconds <s>]
@@ -118,6 +118,9 @@
 //                                                        from 3_clear's and 7_heavy_clouds' by --cloud-cover, under the
 //                                                        procedural clouds (overcast while --rain <intensity> falls)
 //            [--fog-km <km>]                             the fog at this visibility (12 to 0.5), over the weather's
+//            [--wind <km/h>[,<degrees>]]                 the Enhanced weather's wind near the ground (14.4 towards 60
+//                                                        degrees from +z to +x), gusting; the cars feel it, the clouds
+//                                                        drift 2.5 times as fast aloft (docs/PHYSICS.md "Wind")
 //            [--time 10:00 | --sun-angle -48]            the time of day (0:00 to 23:59), or race.ini's SUN_ANGLE
 //            [--time-speed 60]                           the clock's pace, the day's seconds a second (0: still); keys [ and ]
 //                                                        move the time half an hour, \ steps the pace
@@ -667,6 +670,12 @@ int main(int argc, char** argv) {
             if (const auto w = openac::light::weather_look_named(argv[++i])) weather_look = *w;
             else std::fprintf(stderr, "--weather-look %s: vanilla or enhanced\n", argv[i]);
         } else if (a == "--fog-km" && i + 1 < argc) scene.fog_km = float(std::atof(argv[++i]));
+        else if (a == "--wind" && i + 1 < argc) {
+            float speed = 0, heading = 0;
+            const int n = std::sscanf(argv[++i], "%f,%f", &speed, &heading);
+            if (n >= 1) scene.wind = check.wind = std::max(speed, 0.0f);
+            if (n >= 2) scene.wind_heading = check.wind_heading = heading;
+        }
         else if (a == "--time" && i + 1 < argc) {
             int hh = 0, mm = 0;
             std::sscanf(argv[++i], "%d:%d", &hh, &mm);
@@ -997,7 +1006,7 @@ int main(int argc, char** argv) {
         if (!scene.car.empty() || !path.empty()) scene.car = scene.car.empty() ? path : scene.car;
         openac::app::DriveOptions d;
         d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.cell_levels = scene.cell_levels, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
-        d.weather = scene.weather, d.made = scene.made, d.fog_km = scene.fog_km, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look;
+        d.weather = scene.weather, d.made = scene.made, d.fog_km = scene.fog_km, d.wind = scene.wind, d.wind_heading = scene.wind_heading, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look;
         d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.rain = scene.rain, d.game = scene.game;
         d.traffic = scene.traffic, d.free_roam = scene.free_roam;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;

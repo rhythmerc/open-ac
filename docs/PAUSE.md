@@ -37,6 +37,7 @@ They apply at once, behind the screen.
 | View | Camera, HUD, Mirrors | HUD, Mirrors |
 | Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | MSAA: Off, 2x, 4x; TAA: Off, On, Auto; Sharpen (with TAA); Grass and Bushes; Dynamic Resolution; Application Space Warp |
 | Wheel | | Wheel turn; haptics: Steering force, Wheel lock, Tires, Road, Hits |
+| Weather | Wind | Wind |
 
 - **Mirrors**: Basic is one picture for all of them; Perspective-Correct is each mirror's own reflection, and in the headset
   one for each eye.
@@ -56,6 +57,10 @@ They apply at once, behind the screen.
   (docs/formats/assetto_corsa.md "ksGrass"); at Magione's start, the eyes' 428,000 triangles became 315,000 and the
   mirrors' 71,000 49,000, and from the car the grass looks much the same, the ground's own picture under it. On a
   new player's and as a new Quest install starts: on. `--grass on|off`.
+- **Weather**: in a drive under the Enhanced weather, but not a race: **Wind**, near the ground, 0 to 60 km/h
+  (`Drive::set_wind`; docs/PHYSICS.md "Wind"), from the next frame, the clouds' drift with it and no redraw of them. The
+  headset keeps it in `args.txt` as `--wind` for the next drive (and the launcher reads it back); a PC's drive keeps it
+  for its own session alone (the launcher's session has its own).
 - **Haptics**: a strength stands for all of its group (Tires: locking, spinning, sliding), shown as the strongest. 0 is off.
 - A setting left alone keeps what the debug panel or the arguments made of it, however fine.
 - **Kept**: on a PC in `settings.json` in the player's folder (arguments win over it; `--shot` and `--report` runs don't
@@ -96,7 +101,7 @@ same race again from the grid. The panel takes the pointer as a mouse or a finge
 
 - Without a drive, on a made-up session: `open-ac --pause-shot out.png --screen <state> [--panel] [--size 1600x900]`; the
   states are in `src/app/pause_shot.h` (`race` and `race-finishing`: a made-up race's results).
-- Over a drive: `--pause session | view | picture | results` with `--shot`. In a headset also `wheel` and `debug`, and
+- Over a drive: `--pause session | view | picture | weather | results` with `--shot`. In a headset also `wheel` and `debug`, and
   `--shot-panel <png>` writes the panel, which the eyes' picture doesn't have. `--point u,v` shows the beam to a point of the
   panel without a controller; only the headset's own capture has it (`adb exec-out screencap -p`).
 - `tests/test_pause.cpp` uses it as a player would.

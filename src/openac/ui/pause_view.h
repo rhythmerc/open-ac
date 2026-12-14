@@ -10,6 +10,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
 struct SDL_Renderer;
@@ -24,12 +25,16 @@ public:
         bool debug_panel = false; // a button for the debug panel
         std::string car, track;   // their names
         bool race = false;        // a race, not a hot lap
+        // The Enhanced weather's wind as the drive began, km/h (Drive::wind): a Weather tab to change it, but in a race
+        // (none: the game's weather, still air).
+        std::optional<float> wind;
     };
     struct Actions {
         std::function<void()> resume, to_start, recenter, debug;
         std::function<void()> restart; // a new session
         std::function<void()> exit;
         std::function<void(const launcher::PlayerSettings&)> change; // a setting changed: all of them, to apply at once
+        std::function<void(float)> wind;                             // the Weather tab's Wind slid, km/h
     };
     enum class Screen { Session, Settings, Results };
 
@@ -39,7 +44,7 @@ public:
 
     // The drive paused now: its timing as it stands (null: a drive without timing lines) and the settings in use.
     void open(const hud::LapTimer* timer, const launcher::PlayerSettings& settings);
-    // `tab` with the settings: "view", "picture" or "wheel" ("": as it was).
+    // `tab` with the settings: "view", "picture", "wheel" or "weather" ("": as it was).
     void show(Screen screen, const std::string& tab = "");
     // A race's results as they stand, for its results screen; again as they change (redrawn only when they do).
     void race(const openac::race::Result& result);

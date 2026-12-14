@@ -131,18 +131,20 @@ void take_args(launcher::Session& s, const std::vector<std::string>& args) {
     if (const std::string a = value_of(args, "--sun-angle"); !a.empty()) s.time = int(std::lround(light::hours_at(float(std::atof(a.c_str()))) * 60));
     // The debug panel's Weather (the look's clouds) left there: the launcher's Vanilla | Enhanced.
     if (const auto w = light::weather_look_named(value_of(args, "--weather-look"))) s.weather_look = light::name_of(*w);
+    // The pause screen's Wind left there.
+    if (const std::string w = value_of(args, "--wind"); !w.empty()) s.wind = std::clamp(float(std::atof(w.c_str())), 0.0f, launcher::Session::kMostWind);
 }
 
 // The session's weather, time pace and rain over what args.txt had (DriveOptions as the launcher's arguments give them).
 void use_session_weather(const launcher::Session& s, DriveOptions& d) {
     d.weather = s.weather, d.time_speed = float(s.time_speed);
-    d.rain.forced.reset(), d.fog_km.reset(), d.clouds.weather.coverage.reset();
+    d.rain.forced.reset(), d.fog_km.reset(), d.wind.reset(), d.clouds.weather.coverage.reset();
     if (s.weather_look == "vanilla") {
         use_weather_look(light::WeatherLook::Vanilla, d.look, d.clouds, d.rain, d.made);
         return;
     }
     if (s.rain > 0) d.rain.forced = light::RainState{s.rain, 1, s.rain}, d.look.rain = true; // (as --rain <intensity>)
-    d.clouds.weather.coverage = s.clouds, d.fog_km = s.fog_km;
+    d.clouds.weather.coverage = s.clouds, d.fog_km = s.fog_km, d.wind = s.wind;
     use_weather_look(light::WeatherLook::Enhanced, d.look, d.clouds, d.rain, d.made);
 }
 
@@ -191,6 +193,7 @@ public:
         if (s.weather_look == "vanilla") add("--weather-look", "vanilla");
         else {
             add("--weather-look", "enhanced"), add("--cloud-cover", number(light::cover_with_rain(s.clouds, s.rain))), add("--fog-km", number(s.fog_km));
+            add("--wind", number(s.wind));
             if (s.rain > 0) add("--rain", number(s.rain));
         }
         if (s.time_speed > 0) add("--time-speed", std::to_string(s.time_speed));

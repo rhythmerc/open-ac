@@ -14,6 +14,7 @@ struct DriveCheckOptions {
     unsigned seed = 1;              // together: who drives (sim::Field::reset; 0: all alike)
     double strength = 1;            // theirs (sim::PaceOptions::strength)
     double trace = 0;               // print the car's state every so many seconds (one car)
+    float wind = 0, wind_heading = 60; // the air about the cars (--wind <km/h>[,<degrees>]; sim/wind.h), gusting
 };
 // Prints a line a car; how many did not lap cleanly, or -1 without a track.
 int drive_check(const DriveCheckOptions& options);

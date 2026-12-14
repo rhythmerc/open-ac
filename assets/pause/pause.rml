@@ -45,6 +45,7 @@
 			<button class="word" data-class-on="tab == 'view'" data-event-click="tab('view')"><p class="keep">View</p><p class="show">View</p></button>
 			<button class="word" data-class-on="tab == 'picture'" data-event-click="tab('picture')"><p class="keep">Picture</p><p class="show">Picture</p></button>
 			<button class="word" data-if="headset" data-class-on="tab == 'wheel'" data-event-click="tab('wheel')"><p class="keep">Wheel</p><p class="show">Wheel</p></button>
+			<button class="word" data-if="weather" data-class-on="tab == 'weather'" data-event-click="tab('weather')"><p class="keep">Weather</p><p class="show">Weather</p></button>
 		</div>
 
 		<div data-if="tab == 'view'">
@@ -113,6 +114,11 @@
 				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="road"/><input type="range" min="0" max="100" step="5" data-value="road"/></div><p class="value">{{road == 0 ? 'Off' : road + '%'}}</p></div>
 			<div class="setting slim"><div class="what"><p>Hits</p><p class="about">Walls and scrapes</p></div>
 				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="hits"/><input type="range" min="0" max="100" step="5" data-value="hits"/></div><p class="value">{{hits == 0 ? 'Off' : hits + '%'}}</p></div>
+		</div>
+
+		<div data-if="tab == 'weather'">
+			<div class="setting slim"><div class="what"><p>Wind</p><p class="about">Felt by the cars; the clouds drift with it</p></div>
+				<div class="gauge"><gauge-ticks min="0" max="60" data-attr-at="wind"/><input type="range" min="0" max="60" step="1" data-value="wind"/></div><p class="value">{{wind}}<span class="unit">km/h</span></p></div>
 		</div>
 	</section>
 </div>

@@ -39,6 +39,10 @@ public:
     // the player's own steps, each followed by beside(), which moves the cars near enough to touch it and lets them; then
     // finish(), which takes part in the work, before anything else is asked of it.
     void start(int steps, CarSim* player);
+    // The air about every car from the next start() on (CarSim::set_wind); between finish() and start().
+    void set_wind(const V3& air) {
+        for (auto& c : cars_) c->sim.set_wind(air);
+    }
     void beside();
     void finish();
 

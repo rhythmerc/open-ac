@@ -8,6 +8,7 @@
 #include "openac/race/start.h"
 #include "openac/sim/field.h"
 #include "openac/sim/start_place.h"
+#include "openac/sim/wind.h"
 
 #include "base/file.h"
 
@@ -90,7 +91,9 @@ Result run(const Road& road, const std::string& folder, const DriveCheckOptions&
     std::array<bool, 4> wheel_off{};
     double end = most;
     const auto begun = std::chrono::steady_clock::now();
+    const sim::Wind wind{sim::ms_of(opt.wind), opt.wind_heading};
     for (double now = 0; now < most; ++steps) { // (a clock of its own: a car put back begins its own anew)
+        car.set_wind(wind.at(now));
         car.step(driver.step(car));
         now += sim::CarSim::kStep;
         const sim::CarState& s = car.state();
@@ -283,7 +286,9 @@ int run_together(const Road& road, const DriveCheckOptions& opt) {
         std::printf("start +%2.0f s: across %4.1f to %4.1f m of the line (the road at the leader %.1f right to %.1f left); within 1 m of the line %2d, in file %2d of %zu\n",
                     since, lo, hi, -right, left, on_line, in_file, n);
     };
+    const sim::Wind wind{sim::ms_of(opt.wind), opt.wind_heading};
     for (double first = 0; (road.line->loop() || first < opt.laps * road.line->length()) && now < most; ++frames) {
+        field.set_wind(wind.at(now));
         field.start(steps, nullptr), field.finish();
         now += steps * sim::CarSim::kStep, work += field.work();
         if (road.line->loop()) {

@@ -378,7 +378,8 @@ instanced draw of six vertices a drop and no buffers:
 - **How many**: 20,000 at an intensity of 0.6, as intensity^0.7 below it, divided by 1 + speed / 30 m/s (a third at
   216 km/h).
 - **Its streak**: the way it moves relative to the eyes (its fall, 3 m/s in a drizzle to 8.5 m/s in a downpour, a third
-  of the clouds' wind, less the car's velocity) over 1/30 s, at most 0.6 m. It is a quad turned towards the middle of
+  of the wind near the ground with its gusts (docs/PHYSICS.md "Wind"; none under the game's weathers), less the car's
+  velocity) over 1/30 s, at most 0.6 m. It is a quad turned towards the middle of
   the eyes (the same shape in both), 2.5 mm wide or about a pixel (1.2 mrad) where that is wider, its alpha less by as
   much. Fainter towards the box's sides and top, and within a metre of the eyes.
 - **Its light**: added (the background shows through, lighter where it is dark), the haze's colour, plus the track's
