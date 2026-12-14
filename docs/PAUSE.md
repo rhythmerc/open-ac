@@ -35,7 +35,7 @@ They apply at once, behind the screen.
 | | PC | Headset |
 |---|---|---|
 | View | Camera, HUD, Mirrors | HUD, Mirrors |
-| Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | MSAA: Off, 2x, 4x; TAA; Sharpen (with TAA); Reflections; Grass and Bushes; Dynamic Resolution; Application Space Warp |
+| Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | MSAA: Off, 2x, 4x; TAA; Sharpen (with TAA); Grass and Bushes; Dynamic Resolution; Application Space Warp |
 | Wheel | | Wheel turn; haptics: Steering force, Wheel lock, Tires, Road, Hits |
 
 - **Mirrors**: Basic is one picture for all of them; Perspective-Correct is each mirror's own reflection, and in the headset
@@ -44,7 +44,7 @@ They apply at once, behind the screen.
   MSAA, which smooths those edges itself (`PlayerSettings::taa_car`; the debug panel's "Car too" can still say
   otherwise). Turning TAA on in the headset turns Sharpen on; off, off. A settings file from before they were apart
   (`"antialiasing"`) is read as it meant: TAA was TAA over 2xMSAA.
-- **Reflections**: the reflection map's side, Low 128, Medium 256, High 512 texels (Sky: none, the sky alone). The debug
+- **Reflections**: the reflection map's side, Low 128, Medium 256, High 512 texels (Sky: none, the sky alone); on a PC alone. In the headset it is 256, fixed (128 and 512 looked alike on the Quest; 512 cost more). The debug
   panel's finer choices show as the nearest above.
 - **Grass and Bushes**: off, a track's `ksGrass` meshes (`render::MeshSurface::grass`) are drawn in no pass: the eyes,
   shadows, reflections, mirrors, motion. They are still loaded. A quarter to a half of a stock track's triangles

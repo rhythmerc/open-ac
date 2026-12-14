@@ -78,7 +78,7 @@
 				<button class="word" data-class-on="!sharpen" data-event-click="set('sharpen', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
 				<button class="word" data-class-on="sharpen" data-event-click="set('sharpen', 'on')"><p class="keep">On</p><p class="show">On</p></button>
 			</div></div>
-			<div class="setting"><div class="what"><p>Reflections</p><p class="about">What paint and glass show around the car</p></div><div class="choice">
+			<div class="setting" data-if="!headset"><div class="what"><p>Reflections</p><p class="about">What paint and glass show around the car</p></div><div class="choice">
 				<button class="word" data-class-on="reflections == 'sky'" data-event-click="set('reflections', 'sky')"><p class="keep">Sky</p><p class="show">Sky</p></button>
 				<button class="word" data-class-on="reflections == 'low'" data-event-click="set('reflections', 'low')"><p class="keep">Low</p><p class="show">Low</p></button>
 				<button class="word" data-class-on="reflections == 'medium'" data-event-click="set('reflections', 'medium')"><p class="keep">Medium</p><p class="show">Medium</p></button>

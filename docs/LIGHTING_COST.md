@@ -8,8 +8,28 @@ headlamps come on, more on high beam.
 Facts measured on the Quest are from docs/LIGHTING.md and docs/PLAN.md (cited by section). Desktop figures are from the
 desktop VR build under Monado's simulated headset on an RTX 3060 Ti; they only hint at the Quest's (that GPU has
 registers to spare, no tiles to bin, and its clock wanders at the simulated headset's 20 Hz), so each recommendation
-says how to measure it on the headset. Three of them are prototyped behind switches, off by default (the end of this
+says how to measure it on the headset. Three of them are prototyped behind switches (on by default since the Quest measurement below) (the end of this
 page).
+
+## On the Quest (2026-12-14)
+
+Brands Hatch's GP layout at 19:00 under `7_heavy_clouds`, the back of a ten-car grid, the user's settings, eyes fixed at
+1.0, `--gpu-parts` medians (ms):
+
+| | frame | eyes | lights | motion |
+|---|---|---|---|---|
+| headlamps off | 23.7 | 16.95 | 0.77 | 2.99 |
+| low beams | 25.4 | 16.98 | 2.55 | 2.85 |
+| high beams (twice) | 25.6, 25.7 | 17.01 | 2.73 | 2.85 |
+| high, `--lights-bound on` | 25.4 | 17.00 | 2.53 | 2.85 |
+| high, `--lights-cull-draws on` (139 of 544 draws without the lights' code) | 23.1 | 13.58 | 1.46 | 5.05 |
+| high, `--lights-ground-cull on` | 25.6 | 16.97 | 2.73 | 2.85 |
+| high, `--ground-lights 6,256,16` | 25.2 | 16.96 | 2.32 | 2.88 |
+| high, all four | 22.4 | 13.50 | 0.85 | 5.04 |
+
+The headlamps' 2 ms is all in the lights' passes (fixed in size: dynamic resolution takes it out of the eyes). With the
+draws culled the motion part reads 2.2 ms more and the lights part 1.3 less; the parts' timers fall either side of the
+pipeline changes, so only the frame is to be read as a sum. All four are on by default since: the frame 3.3 ms less.
 
 ## The short answer
 
@@ -174,7 +194,7 @@ fixed work is worth about 0.11 of the eyes' area under dynamic resolution (above
 
 ### 1. Smaller ground maps (a flag that exists)
 
-`--ground-lights <levels>,<size>,<half side>` (default 5,512,32). 6,256,16 covers the same 512 m each way with 12.5 cm
+`--ground-lights <levels>,<size>,<half side>` (default 6,256,16 since the Quest measurement; 5,512,32 before). 6,256,16 covers the same 512 m each way with 12.5 cm
 texels within 16 m of the eyes, 25 cm to 32 m, and so on, each level twice the last: a third of the texels and, at the
 grid, 36 to 39% of the evaluations (above). Before (LIGHTING.md, Magione parked, light passes): 5,512,32 1.02 ms, 256
 texels a side 0.73 ms, four levels 0.94 ms. What to look at: the pools' and the beams' edges on the road 16 to 60 m

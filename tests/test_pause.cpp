@@ -128,12 +128,10 @@ TEST(pause_pointed_at) {
     CHECK(p.changes == 2 && p.settings.msaa == PlayerSettings::Msaa::X4 && p.settings.taa);
     p.point(1065, 188); // MSAA off: TAA takes in the car
     CHECK(p.changes == 3 && p.settings.msaa == PlayerSettings::Msaa::Off && p.settings.taa_car());
-    p.point(1090, 398); // Reflections: Medium (below Sharpen, there with TAA)
-    CHECK(p.changes == 4 && p.settings.reflections == PlayerSettings::Reflections::Medium);
-    p.point(1125, 468); // Grass and Bushes off
-    CHECK(p.changes == 5 && !p.settings.grass);
-    p.point(1185, 538);
-    CHECK(p.changes == 6 && p.settings.dynamic_resolution);
+    p.point(1125, 398); // Grass and Bushes off (below Sharpen, there with TAA; the headset has no Reflections: 256, fixed)
+    CHECK(p.changes == 4 && !p.settings.grass);
+    p.point(1185, 468);
+    CHECK(p.changes == 5 && p.settings.dynamic_resolution);
     p.point(247, 635); // End session
     CHECK(p.view->screen() == Screen::Results && p.take().empty());
     p.point(1121, 243);

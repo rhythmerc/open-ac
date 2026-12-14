@@ -167,9 +167,9 @@
 //            pixel adds up itself, an experiment, e.g. 0.3; 0: none, the default); --lights-car n: the cars' pixels
 //            from each draw's own list of up to n lights instead (0: off);
 //            --lights-bound on|off: a spot's first test against the sphere about its cone, not
-//            its range's (an experiment, off; docs/LIGHTING_COST.md);
-//            --lights-cull-draws on|off: the meshes no light reaches drawn without the lights' code (an experiment, off);
-//            --lights-ground-cull on|off: the lights on the ground added up only within the eyes' views (an experiment, off);
+//            its range's (on; docs/LIGHTING_COST.md);
+//            --lights-cull-draws on|off: the meshes no light reaches drawn without the lights' code (on);
+//            --lights-ground-cull on|off: the lights on the ground added up only within the eyes' views (on);
 //            --lights-scale <1..4>: their texels a side times the motion's, 1; above, the motion drawn larger;
 //            --lights-own-depth: a depth pass of their own instead, for comparisons), --mirror-lights n
 //            (the most of a tile's lights a mirror's pixel takes: 4; 0: all), --still-head [--head-turn <degrees a frame>]
@@ -1019,6 +1019,9 @@ int main(int argc, char** argv) {
 #endif
         bool left = false;
         headset.leave = [&left] { left = true; };
+        // In the headset the reflection map is 256 texels a side, whatever was asked (the pause menu has no setting for it;
+        // the debug panel can still change it): 128 and 512 looked alike on the Quest, 512 cost more.
+        headset.reflection_size = 256;
         const int status = openac::app::run_headset_drive(std::move(drive), d, headset);
 #if defined(SDL_PLATFORM_ANDROID)
         if (status != 0) back("The drive did not start in the headset (open-ac.log says why).");

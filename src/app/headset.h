@@ -54,19 +54,19 @@ struct HeadsetOptions {
     // The lights on the ground (render/forward.h set_ground_lights): levels (0: none), texels a side, level 0's half
     // side (metres), and metres more a pixel may be off the ground (1e6: all within them, for timing). `ground_lights`
     // the debug panel's switch for them, `ground_show` its tint of the pixels that take them.
-    int ground_levels = 5, ground_size = 512;
+    int ground_levels = 6, ground_size = 256; // (6 x 256 from 16 m: 0.4 ms less than 5 x 512 from 32 m on the Quest)
     bool ground_lights = true;
     float head_yaw = 0; // the seated space turned to the right, degrees (--head-yaw: a picture looking aside, for checks)
-    float ground_half = 32, ground_test = 0, ground_rows = 1;
+    float ground_half = 16, ground_test = 0, ground_rows = 1;
     bool ground_show = false;
     // Space warp's motion drawn once between the eyes for the world, each eye's made from it, the car the eyes sit in
     // drawn in both (render/forward.h draw_motion_centre): `--motion-centre on|off`.
     bool motion_centre = true;
     float lights_low_top = 0.0f;    // render::ForwardRenderer::set_lights_low_top (0: none)
     int lights_car = 0;             // render::ForwardRenderer::set_lights_car (0: as the rest)
-    bool lights_cull_draws = false; // render::ForwardRenderer::set_lights_cull_draws (docs/LIGHTING_COST.md)
-    bool lights_bound = false;      // render::ForwardRenderer::set_lights_bound (docs/LIGHTING_COST.md)
-    bool lights_ground_cull = false; // render::ForwardRenderer::set_ground_cull (docs/LIGHTING_COST.md)
+    bool lights_cull_draws = true;  // render::ForwardRenderer::set_lights_cull_draws (docs/LIGHTING_COST.md)
+    bool lights_bound = true;       // render::ForwardRenderer::set_lights_bound (docs/LIGHTING_COST.md)
+    bool lights_ground_cull = true;  // render::ForwardRenderer::set_ground_cull (docs/LIGHTING_COST.md)
     // Their texels a side, times the motion's, 1..4 (1: the motion's own; above, the motion itself drawn that much larger,
     // space warp's targets taking its texels): sharper lamp pools and cones, the lights' pass's cost times the scale
     // squared.
