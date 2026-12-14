@@ -354,7 +354,7 @@ TEST(wet_grip_stops_a_car_later) {
 
 TEST(rain_sound_loops) {
     const sound::Clip a = sound::make_rain_loop(sound::RainLoop::AroundHeavy, 1, 8000, 3);
-    CHECK(a.channels == 2 && a.frames == 8000 && a.pcm.size() == 16000);
+    CHECK(a.channels == 4 && a.frames == 8000 && a.pcm.size() == 32000);
     // Not silent, not clipped, the same for the same seed, another for another.
     int peak = 0;
     double energy = 0;
@@ -362,12 +362,30 @@ TEST(rain_sound_loops) {
     CHECK(peak > 20000 && peak <= 32767 && energy / double(a.pcm.size()) > 1e5);
     CHECK(sound::make_rain_loop(sound::RainLoop::AroundHeavy, 1, 8000, 3).pcm == a.pcm);
     CHECK(sound::make_rain_loop(sound::RainLoop::AroundHeavy, 1, 8000, 4).pcm != a.pcm);
-    // Seamless, each kind: the step from its last frame to its first no larger than its steps within.
-    for (int k = 0; k < int(sound::RainLoop::Count); ++k) {
-        const sound::Clip c = sound::make_rain_loop(sound::RainLoop(k), 1, 8000, 3);
-        double step = 0;
-        for (size_t i = 2; i < c.pcm.size(); i += 2) step = std::max(step, std::fabs(double(c.pcm[i]) - double(c.pcm[i - 2])));
-        CHECK(step > 0 && std::fabs(double(c.pcm[0]) - double(c.pcm[c.pcm.size() - 2])) <= step);
+    // Its channels: the rain about the eyes four ways of the world, the roof's halves, the glass's four panels, the
+    // spray's two sides.
+    using L = sound::RainLoop;
+    CHECK(sound::rain_loop_channels(L::Puddles) == 4 && sound::rain_loop_channels(L::RoofLight) == 2 &&
+          sound::rain_loop_channels(L::GlassHeavy) == sound::kRainGlass && sound::rain_loop_channels(L::Tyres) == 2);
+    // Seamless, each kind and channel: the step from its last frame to its first no larger than its steps within. Each
+    // channel heard (none silent), and each its own sound: little alike from one to the next (their correlation small).
+    for (int k = 0; k < int(L::Count); ++k) {
+        const sound::Clip c = sound::make_rain_loop(L(k), 1, 8000, 3);
+        const size_t n = size_t(c.channels);
+        CHECK(c.channels == sound::rain_loop_channels(L(k)));
+        for (size_t ch = 0; ch < n; ++ch) {
+            double step = 0, power = 0;
+            for (size_t i = n + ch; i < c.pcm.size(); i += n) step = std::max(step, std::fabs(double(c.pcm[i]) - double(c.pcm[i - n])));
+            for (size_t i = ch; i < c.pcm.size(); i += n) power += double(c.pcm[i]) * double(c.pcm[i]);
+            CHECK(step > 0 && power > 0 && std::fabs(double(c.pcm[ch]) - double(c.pcm[c.pcm.size() - n + ch])) <= step);
+        }
+        double ab = 0, aa = 0, bb = 0;
+        for (size_t i = 0; i + 1 < c.pcm.size(); i += n) {
+            const double x = c.pcm[i], y = c.pcm[i + 1];
+            ab += x * y, aa += x * x, bb += y * y;
+        }
+        const double correlation = ab / std::sqrt(aa * bb + 1e-9);
+        CHECK(correlation < (k == int(L::Tyres) || k == int(L::TyresWater) || k == int(L::RoofLight) || k == int(L::RoofHeavy) ? 0.8 : 0.3));
     }
     // Light rain is sparser than heavy: its loudest moments stand further out of its level (a larger crest factor).
     const auto crest = [](const sound::Clip& c) {
@@ -375,19 +393,27 @@ TEST(rain_sound_loops) {
         for (const auto v : c.pcm) s += double(v) * double(v), p = std::max(p, std::fabs(double(v)));
         return p / std::sqrt(s / double(c.pcm.size()));
     };
-    CHECK(crest(sound::make_rain_loop(sound::RainLoop::RoofLight, 2, 8000, 3)) > crest(sound::make_rain_loop(sound::RainLoop::RoofHeavy, 2, 8000, 3)));
+    CHECK(crest(sound::make_rain_loop(L::RoofLight, 2, 8000, 3)) > crest(sound::make_rain_loop(L::RoofHeavy, 2, 8000, 3)));
+    CHECK(crest(sound::make_rain_loop(L::GlassLight, 2, 8000, 3)) > crest(sound::make_rain_loop(L::GlassHeavy, 2, 8000, 3)));
     // The rates: drizzle, light, heavy (mm/h).
     CHECK(light::rain_rate(0.1f) < 1 && light::rain_rate(0.3f) > 2.5f && light::rain_rate(0.3f) < 7.6f && light::rain_rate(0.5f) > 7.6f);
-    // Played as it rains, stopped as it stops.
+    // Played as it rains, stopped as it stops: a voice each channel.
     sound::Mixer mixer(8000);
+    std::vector<float> out0(2 * 4000);
     {
         sound::RainSound rain(mixer, 1);
         rain.update({}, 0.02f);
         CHECK(mixer.voices() == 0);
         rain.update({0.5f, 1, 0, 30, false, false}, 0.02f);
-        CHECK(mixer.voices() == 3); // the rain around (light and heavy crossfaded) and the tyres (the roof heard from inside)
+        CHECK(mixer.voices() == 10); // the rain around (light and heavy crossfaded, four ways each) and the tyres (two sides)
         rain.update({0.5f, 1, 0, 30, true, false}, 0.02f);
-        CHECK(mixer.voices() == 5);
+        CHECK(mixer.voices() == 22); // and from inside the roof (two halves) and the glass (four panels), light and heavy
+        sound::RainHeard open{0.5f, 1, 0, 30, true, false};
+        open.roofed = false;
+        rain.update(open, 0.02f);
+        for (int i = 0; i < 4; ++i) mixer.mix(out0.data(), 4000); // (the roof faded out over a second)
+        CHECK(mixer.voices() == 18); // an open car: no roof
+        rain.update({0.5f, 1, 0, 30, true, false}, 0.02f);
         std::vector<float> out(2 * 4000);
         mixer.mix(out.data(), 4000);
         double sum = 0;
@@ -395,15 +421,140 @@ TEST(rain_sound_loops) {
         CHECK(sum > 1);
         // Standing water, outside: the puddles and the tyres' slosh, and drops on the puddles near one at a time.
         for (int i = 0; i < 50; ++i) rain.update({0.5f, 1, 0.6f, 30, false, false}, 0.02f);
-        CHECK(mixer.voices() > 6);
-        // Under a bridge parked: no roof, no drops near.
+        CHECK(mixer.voices() > 16);
+        // Under a bridge parked: no roof, no glass, no drops near.
         rain.update({0.5f, 1, 0.6f, 0, true, true}, 0.02f);
         for (int i = 0; i < 4; ++i) mixer.mix(out.data(), 4000); // (the others faded out over a second)
-        CHECK(mixer.voices() <= 3);
+        CHECK(mixer.voices() <= 12);
     }
     std::vector<float> out(2 * 8000);
     mixer.mix(out.data(), 8000); // (stopped with the sound)
     CHECK(mixer.voices() == 0);
+}
+
+// A sound placed about the head (sound/listener.h ear_gains): louder in the ear on its side, the sides swapped as the
+// head turns, the same in both from straight above, a little quieter from behind.
+TEST(rain_sound_panned_by_the_head) {
+    const sound::Listener ahead{{0, 0, 0}, {-1, 0, 0}, {0, 0, 1}};   // facing +z, the right ear toward -x
+    const sound::Listener left{{0, 0, 0}, {0, 0, 1}, {1, 0, 0}};     // turned 90 degrees to the left (facing +x)
+    const gr::Vec3 to_right{-2, 0, 0}, to_left{2, 0, 0}, above{0, 1, 0}, front{0, 0, 2}, back{0, 0, -2};
+    const sound::EarGains r = sound::ear_gains(ahead, to_right);
+    CHECK(r.right > 1.4f && r.left < 1e-3f);
+    const sound::EarGains l = sound::ear_gains(ahead, to_left);
+    CHECK(l.left > 1.4f && l.right < 1e-3f);
+    // Turned left: what was ahead is to the right, what was to the left ahead (both ears alike).
+    const sound::EarGains t = sound::ear_gains(left, front);
+    CHECK(t.right > 1.4f && t.left < 1e-3f);
+    const sound::EarGains t2 = sound::ear_gains(left, to_left);
+    CHECK(near(t2.left, 1, 1e-4) && near(t2.right, 1, 1e-4));
+    // Above: both ears alike, whichever way it faces; the same power as from the side (equal-power).
+    for (const sound::Listener& e : {ahead, left}) {
+        const sound::EarGains u = sound::ear_gains(e, above);
+        CHECK(near(u.left, u.right, 1e-5) && near(u.left * u.left + u.right * u.right, r.left * r.left + r.right * r.right, 1e-4));
+    }
+    // Behind: both ears alike, 3 dB under ahead; no face known: no difference.
+    const sound::EarGains f = sound::ear_gains(ahead, front), b = sound::ear_gains(ahead, back);
+    CHECK(near(b.left, b.right, 1e-5) && near(20 * std::log10(b.left / f.left), -3, 0.1));
+    const sound::Listener unknown{{0, 0, 0}, {-1, 0, 0}};
+    CHECK(near(sound::ear_gains(unknown, back).left, sound::ear_gains(unknown, front).left, 1e-6));
+    // Nowhere (at the ear itself): both alike.
+    CHECK(sound::ear_gains(ahead, {0, 0, 0}).left == 1 && sound::ear_gains(ahead, {0, 0, 0}).right == 1);
+}
+
+// The rain's sounds placed (sound/rain_sound.h): the rain about the eyes fixed in the world as the head turns, the
+// car's roof and glass on the car, each glass panel by the drops it takes.
+TEST(rain_sound_placed_about_the_head) {
+    using L = sound::RainLoop;
+    const gr::Vec3 eyes{0.37f, 1.1f, -0.2f};
+    const sound::RainCabin cabin = sound::typical_cabin(eyes);
+    const auto heard = [&](float yaw_degrees, const gr::Vec3& velocity, const gr::Mat4& car) {
+        sound::RainHeard h{0.5f, 1, 0, gr::length(velocity), true, false};
+        const float yaw = yaw_degrees * 3.14159265f / 180;
+        const gr::Vec3 right = car.transform_point({-std::cos(yaw), 0, std::sin(yaw)}) - car.transform_point({0, 0, 0});
+        const gr::Vec3 forward = car.transform_point({std::sin(yaw), 0, std::cos(yaw)}) - car.transform_point({0, 0, 0});
+        h.ear = {car.transform_point(eyes), right, forward};
+        sound::place_cabin(h, cabin, car, velocity);
+        return h;
+    };
+    const gr::Mat4 still = gr::Mat4::identity();
+    // The rain about the eyes: its four ways the world's, whichever way the head and the car face; the one toward the
+    // world's +x on the left of a head facing +z, ahead of one turned to face +x.
+    for (int c = 0; c < 4; ++c) {
+        const gr::Vec3 a = sound::rain_heard_from(L::AroundHeavy, c, heard(0, {}, still));
+        const gr::Vec3 b = sound::rain_heard_from(L::AroundHeavy, c, heard(90, {}, gr::rotate_y(1.0f)));
+        CHECK(gr::length(a - b) < 1e-5f);
+    }
+    const gr::Vec3 east = sound::rain_heard_from(L::AroundHeavy, 1, heard(0, {}, still));
+    CHECK(east.x > 5 && sound::ear_gains(heard(0, {}, still).ear, east).left > 1.3f);
+    const sound::EarGains turned = sound::ear_gains(heard(90, {}, still).ear, east);
+    CHECK(near(turned.left, turned.right, 0.05));
+    // The car's: on the car, turning with it. The windscreen ahead of the eyes (to the right of the left seat's: louder
+    // in the right ear), in the right ear alone once the head turns left; the left window in the left ear.
+    const sound::RainHeard h0 = heard(0, {}, still), h90 = heard(90, {}, still);
+    const sound::EarGains w0 = sound::ear_gains(h0.ear, sound::rain_heard_from(L::GlassHeavy, sound::Windscreen, h0));
+    const sound::EarGains w90 = sound::ear_gains(h90.ear, sound::rain_heard_from(L::GlassHeavy, sound::Windscreen, h90));
+    CHECK(w0.right > w0.left && w0.left > 0.3f && w90.right > 1.1f && w90.left < 0.3f);
+    const sound::EarGains window = sound::ear_gains(h0.ear, sound::rain_heard_from(L::GlassHeavy, sound::LeftGlass, h0));
+    CHECK(window.left > 1.2f && window.right < 0.3f);
+    // The roof from a seat in the car's middle: its two halves over the head, together as loud in both ears facing ahead
+    // or to the side, within 1.5 dB turned halfway (one half a little behind); from the left seat too (its halves the
+    // part over the head).
+    for (const float yaw : {0.0f, 90.0f, -45.0f}) {
+        sound::RainHeard m{0.5f, 1, 0, 0, true, false};
+        const float a = yaw * 3.14159265f / 180;
+        m.ear = {{0, 1.1f, -0.2f}, {-std::cos(a), 0, std::sin(a)}, {std::sin(a), 0, std::cos(a)}};
+        sound::place_cabin(m, sound::typical_cabin({0, 1.1f, -0.2f}), still, {});
+        double l = 0, r = 0;
+        for (int c = 0; c < 2; ++c) {
+            const gr::Vec3 d = sound::rain_heard_from(L::RoofHeavy, c, m);
+            const sound::EarGains e = sound::ear_gains(m.ear, d);
+            CHECK(d.y > 0.25f);
+            l += e.left * e.left, r += e.right * e.right;
+        }
+        CHECK(std::fabs(10 * std::log10(l / r)) < (yaw == -45.0f ? 1.5 : 0.01));
+    }
+    const gr::Vec3 over = sound::rain_heard_from(L::RoofLight, 0, h0);
+    CHECK(over.y > 0.25f && near(over.x, 0.25, 1e-4) && near(over.z, 0, 1e-4));
+    // The car turned in the world (by 1 radian): the windscreen still where it is from a head facing ahead in it.
+    const gr::Mat4 yawed = gr::rotate_y(1.0f);
+    const sound::RainHeard hy = heard(0, {}, yawed);
+    const sound::EarGains wy = sound::ear_gains(hy.ear, sound::rain_heard_from(L::GlassHeavy, sound::Windscreen, hy));
+    CHECK(near(wy.left, w0.left, 1e-3) && near(wy.right, w0.right, 1e-3));
+    // The drops each panel takes: level ground's 1 at any speed; the windscreen more the faster, the rear glass less;
+    // a side window more as the car slides toward it.
+    CHECK(near(sound::panel_flux({0, 1, 0}, {0, 0, 0}), 1, 1e-6) && near(sound::panel_flux({0, 1, 0}, {0, 0, 30}), 1, 1e-6));
+    CHECK(sound::panel_flux(cabin.facing[sound::Windscreen], {0, 0, 30}) > 3 * sound::panel_flux(cabin.facing[sound::Windscreen], {}));
+    CHECK(sound::panel_flux(cabin.facing[sound::RearGlass], {0, 0, 10}) == 0);
+    CHECK(sound::panel_flux(cabin.facing[sound::LeftGlass], {5, 0, 20}) > 2 * sound::panel_flux(cabin.facing[sound::RightGlass], {5, 0, 20}));
+    const sound::RainHeard fast = heard(0, {0, 0, 30}, still);
+    CHECK(fast.glass_drops[sound::Windscreen] > 3 * h0.glass_drops[sound::Windscreen]);
+    CHECK(fast.glass_drops[sound::RearGlass] < h0.glass_drops[sound::RearGlass] && fast.glass_drops[sound::RearGlass] > 0);
+    // Heard: the windscreen alone from a seat in the car's middle: in both ears alike facing ahead, in the right ear
+    // turned 90 degrees to the left, in the left turned to the right.
+    const sound::RainCabin middle = sound::typical_cabin({0, 1.1f, -0.2f});
+    const auto ears = [&](float yaw_degrees) {
+        sound::Mixer mixer(8000);
+        sound::RainSound rain(mixer, 1);
+        for (int k = 0; k < int(L::Count); ++k) rain.kind_level[k] = k == int(L::GlassLight) || k == int(L::GlassHeavy) ? 1.0f : 0.0f;
+        std::vector<float> out(2 * 400);
+        double l = 0, r = 0;
+        const float yaw = yaw_degrees * 3.14159265f / 180;
+        sound::RainHeard h{0.5f, 1, 0, 0, true, false};
+        h.ear = {{0, 1.1f, -0.2f}, {-std::cos(yaw), 0, std::sin(yaw)}, {std::sin(yaw), 0, std::cos(yaw)}};
+        sound::place_cabin(h, middle, still, {});
+        for (int g = 1; g < sound::kRainGlass; ++g) h.glass_drops[g] = 0;
+        for (int f = 0; f < 60; ++f) {
+            rain.update(h, 0.05f);
+            mixer.mix(out.data(), 400);
+            if (f >= 10)
+                for (size_t i = 0; i < out.size(); i += 2) l += double(out[i]) * out[i], r += double(out[i + 1]) * out[i + 1];
+        }
+        return 10 * std::log10(r / std::max(l, 1e-12)); // the right ear over the left, dB
+    };
+    const double facing = ears(0), left_turned = ears(90), right_turned = ears(-90);
+    std::printf("    the windscreen alone, the right ear over the left: %.1f dB facing ahead, %.1f turned left, %.1f turned right\n", facing,
+                left_turned, right_turned);
+    CHECK(std::fabs(facing) < 1 && left_turned > 15 && right_turned < -15);
 }
 
 TEST(wiper_sound) {
@@ -600,6 +751,29 @@ TEST(cabin_glass_found_about_the_eyes) {
     // The two windows and the rear window; not the windscreen (skipped), the dial's glass nor the badge.
     CHECK((render::find_cabin_glass(car, eyes, {0}) == std::vector<int>{1, 2, 5}));
     CHECK((render::find_cabin_glass(car, eyes, {}) == std::vector<int>{0, 1, 2, 5}));
+    // Where it is, for the rain's sound on it: the windscreen's extent (1.44 by 0.75 m, facing ahead and up), each window
+    // on its side (1.3 by 0.45 m, facing out), the rear window behind (1.4 by 0.54 m, facing back and up).
+    if (glass) {
+        const render::GlassPanels p = render::glass_panels(car, *glass, {1, 2, 5}, eyes);
+        CHECK(p.roof); // (the roof at 1.4 m, 0.3 m over the eyes)
+        CHECK(near(p.windscreen.area, 1.44 * (0.5 * std::sqrt(2.0) + 0.04), 0.01) && p.windscreen.facing.z > 0.6f && p.windscreen.facing.y > 0.6f);
+        CHECK(near(p.windscreen.middle.z, 0.55, 0.03) && near(p.windscreen.middle.y, 1.15, 0.03));
+        CHECK(near(p.left.area, 1.3 * 0.45, 1e-3) && near(p.left.middle.x, 0.7, 1e-4) && near(p.left.middle.z, -0.35, 1e-3) && p.left.facing.x > 0.99f);
+        CHECK(near(p.right.area, 1.3 * 0.45, 1e-3) && near(p.right.middle.x, -0.7, 1e-4) && p.right.facing.x < -0.99f);
+        CHECK(near(p.rear.area, 1.4 * std::hypot(0.45, 0.3), 1e-3) && near(p.rear.middle.z, -1.45, 1e-3) && p.rear.facing.z < -0.8f && p.rear.facing.y > 0.5f);
+        // All the glass in the windscreen's mesh (one mesh for all): the same panels.
+        gt3r::scene::Model one = car;
+        for (const int m : {1, 2, 5}) {
+            gt3r::scene::Mesh& g = one.meshes[0];
+            const gt3r::scene::Mesh& w = car.meshes[size_t(m)];
+            const gt3r::u32 base = gt3r::u32(g.vertices.size());
+            g.vertices.insert(g.vertices.end(), w.vertices.begin(), w.vertices.end());
+            for (const gt3r::u32 i : w.indices) g.indices.push_back(base + i);
+        }
+        one.meshes[0].primitives[0].index_count = gt3r::u32(one.meshes[0].indices.size());
+        const render::GlassPanels q = render::glass_panels(one, *glass, {}, eyes);
+        CHECK(near(q.left.area, p.left.area, 1e-4) && near(q.right.area, p.right.area, 1e-4) && near(q.rear.area, p.rear.area, 1e-4));
+    }
     // An open car (no windows up, no roof): none.
     gt3r::scene::Model open;
     for (const int m : {3, 4, 7, 8}) open.meshes.push_back(car.meshes[size_t(m)]);

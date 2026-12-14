@@ -119,17 +119,20 @@ void Mixer::mix(float* out, size_t frames) {
             const gt3r::s16* pa = &c.pcm[a * size_t(c.channels)];
             const gt3r::s16* pb = &c.pcm[b * size_t(c.channels)];
             float l = (float(pa[0]) + (float(pb[0]) - float(pa[0])) * f) / 32768.0f;
-            const int rc = c.channels > 1 ? 1 : 0;
-            float r = (float(pa[rc]) + (float(pb[rc]) - float(pa[rc])) * f) / 32768.0f;
-            for (size_t k = 0; k < v.coef.size(); ++k) { // transposed direct form II, each side
+            const bool mono = c.channels == 1;
+            float r = mono ? l : (float(pa[1]) + (float(pb[1]) - float(pa[1])) * f) / 32768.0f;
+            for (size_t k = 0; k < v.coef.size(); ++k) { // transposed direct form II, each side (a mono clip's once)
                 const std::array<float, 5>& q = v.coef[k];
                 std::array<float, 4>& z = v.state[k];
                 const float yl = q[0] * l + z[0];
                 z[0] = q[1] * l - q[3] * yl + z[1], z[1] = q[2] * l - q[4] * yl;
+                l = yl;
+                if (mono) continue;
                 const float yr = q[0] * r + z[2];
                 z[2] = q[1] * r - q[3] * yr + z[3], z[3] = q[2] * r - q[4] * yr;
-                l = yl, r = yr;
+                r = yr;
             }
+            if (mono) r = l;
             out[2 * i] += l * gl, out[2 * i + 1] += r * gr;
             v.pos += step0 + (step1 - step0) * t;
             if (v.pos >= double(end)) {

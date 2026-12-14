@@ -17,6 +17,8 @@
 
 namespace openac::app {
 
+namespace gr = gt3r::render;
+
 namespace {
 
 // What is heard at a time `t` seconds into a scene.
@@ -26,6 +28,7 @@ struct Moment {
     int wipers = 0;    // 0 off, 1 slow, 2 fast
     float pause = 0;   // seconds between their cycles (intermittent)
     bool rain = true;  // the rain heard (else the wipers alone)
+    float yaw = 0;     // degrees the head is turned to the left
 };
 
 // A wiper as Drive runs one (its cycle 45 or 65 times a minute, the pause between), with a stroke of a blade on an arm:
@@ -59,6 +62,8 @@ struct Scene {
     const char* name;
     double seconds;
     std::function<Moment(double)> at;
+    std::vector<sound::RainLoop> alone = {}; // the rain's sounds heard (none: all)
+    bool spatial = true;                     // placed by the head (else as it faces ahead)
 };
 
 } // namespace
@@ -70,6 +75,15 @@ int rain_sound_cli(int argc, char** argv) {
     }
     const std::string folder = argv[2];
     const auto ramp = [](double t, double t0, double t1) { return float(std::clamp((t - t0) / (t1 - t0), 0.0, 1.0)); };
+    // The head turning: ahead, to the left, back, to the right (degrees to the left), each move eased over 2 s.
+    const auto turning = [](double t) {
+        const auto ease = [](double t, double t0) {
+            const double x = std::clamp((t - t0) / 2, 0.0, 1.0);
+            return x * x * (3 - 2 * x);
+        };
+        return float(90 * (ease(t, 2) - ease(t, 6) - ease(t, 8)));
+    };
+    using L = sound::RainLoop;
     const std::vector<Scene> scenes = {
         {"outside-drizzle", 10, [](double) { return Moment{0.1f, 0.6f, 0.05f, 0, false}; }},
         {"outside-light", 10, [](double) { return Moment{0.3f, 1, 0.25f, 0, false}; }},
@@ -91,11 +105,22 @@ int rain_sound_cli(int argc, char** argv) {
         {"wipers-dry-fast", 10, [](double) { return Moment{0, 0, 0, 0, true, 2}; }},
         {"wipers-alone-slow", 10, [](double) { return Moment{0.3f, 1, 0.25f, 0, true, 1, 0, false}; }},
         {"wipers-alone-fast", 10, [](double) { return Moment{0.6f, 1, 0.6f, 0, true, 2, 0, false}; }},
+        // The head turning in heavy rain, parked (its sounds placed about it).
+        {"turning-inside", 12, [&](double t) { return Moment{0.5f, 1, 0.5f, 0, true, 0, 0, true, turning(t)}; }},
+        {"turning-inside-fixed", 12, [&](double t) { return Moment{0.5f, 1, 0.5f, 0, true, 0, 0, true, turning(t)}; }, {}, false},
+        {"turning-glass", 12, [&](double t) { return Moment{0.5f, 1, 0.5f, 0, true, 0, 0, true, turning(t)}; }, {L::GlassLight, L::GlassHeavy}},
+        {"turning-roof", 12, [&](double t) { return Moment{0.5f, 1, 0.5f, 0, true, 0, 0, true, turning(t)}; }, {L::RoofLight, L::RoofHeavy}},
+        {"turning-outside", 12, [&](double t) { return Moment{0.5f, 1, 0.5f, 0, false, 0, 0, true, turning(t)}; }},
     };
+    const gr::Vec3 eyes{0.37f, 1.1f, -0.2f};
+    const sound::RainCabin cabin = sound::typical_cabin(eyes);
     constexpr int kRate = 48000, kFps = 60;
     for (const Scene& s : scenes) {
         sound::Mixer mixer(kRate);
         sound::RainSound rain(mixer, 1);
+        if (!s.alone.empty())
+            for (int k = 0; k < int(sound::RainLoop::Count); ++k)
+                rain.kind_level[k] = std::find(s.alone.begin(), s.alone.end(), sound::RainLoop(k)) != s.alone.end() ? 1.0f : 0.0f;
         sound::WiperSound wipers(mixer, 1);
         Wiper wiper;
         std::vector<float> block(2 * kRate / kFps);
@@ -104,7 +129,14 @@ int rain_sound_cli(int argc, char** argv) {
         double sum = 0;
         for (int f = 0, n = int(s.seconds * kFps); f < n; ++f) {
             const Moment m = s.at(double(f) / kFps);
-            if (m.rain) rain.update({m.intensity, m.wetness, m.water, m.speed, m.inside, false}, 1.0f / kFps);
+            if (m.rain) {
+                sound::RainHeard h{m.intensity, m.wetness, m.water, m.speed, m.inside, false};
+                // The car at the world's middle facing its +z (x its left), the head turned `yaw` to the left.
+                const float yaw = (s.spatial ? m.yaw : 0.0f) * 3.14159265f / 180;
+                h.ear = {eyes, {-std::cos(yaw), 0, std::sin(yaw)}, {std::sin(yaw), 0, std::cos(yaw)}};
+                sound::place_cabin(h, cabin, gr::Mat4::identity(), {0, 0, m.speed});
+                rain.update(h, 1.0f / kFps);
+            }
             wiper.step(m, 1.0f / kFps);
             wipers.update(wiper.heard, 1.0f / kFps);
             wiper.heard.strokes = 0;

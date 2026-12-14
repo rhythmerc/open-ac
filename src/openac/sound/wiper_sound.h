@@ -26,6 +26,8 @@ struct WiperHeard {
                          // (told apart by `out`: under a half, leaving park)
     float water = 1;     // the water on the glass where the blades pass (wiper_water): 0 dry .. 1 wet through
     bool inside = true;  // heard from inside the car
+    // Each ear's gain for the windscreen's place from the head (sound/listener.h ear_gains; both 1: ahead, or not placed).
+    float left = 1, right = 1;
 };
 
 // Strokes begun from `was` to `now` through a cycle (0 parked, else 0..1 out and back, as Drive runs it) that turns back

@@ -52,6 +52,9 @@ struct RainOptions {
     std::optional<RainState> forced;
     bool grip = true;  // the tyres' grip falls on a wet road (sim/wet_grip.h)
     bool sound = true; // its sound (sound/rain_sound.h)
+    // Its sounds placed about the head as it turns (the rain around fixed in the world, the car's roof and glass on the
+    // car); off: placed as the head facing ahead in the car whichever way it turns (for comparisons).
+    bool sound_spatial = true;
     bool wiper_sound = true; // the player's car's wipers' (sound/wiper_sound.h)
     // The player's car's wipers (docs/RAIN.md "The windscreen"): as hard as it rains (Auto: off when dry, a wipe every
     // 5 s in a drizzle, Slow from light rain, Fast in heavy rain), or held at a speed.

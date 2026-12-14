@@ -386,18 +386,19 @@ struct DriveScene : HeadsetScene {
         }
         // Seen and heard from between the eyes, the seated space's x to the right.
         const gr::Mat4 seat = world_from_seated();
-        gr::Vec3 at = seat.transform_point({0, 0, 0}), right = seat.transform_point({1, 0, 0}) - at;
+        gr::Vec3 at = seat.transform_point({0, 0, 0}), right = seat.transform_point({1, 0, 0}) - at, ahead = seat.transform_point({0, 0, -1}) - at;
         if (session.eyes_valid()) {
             const gr::Mat4 l = seat * session.eye(0).pose.matrix(), r = seat * session.eye(1).pose.matrix();
             at = (l.transform_point({0, 0, 0}) + r.transform_point({0, 0, 0})) * 0.5f;
             right = l.transform_point({1, 0, 0}) - l.transform_point({0, 0, 0});
+            ahead = l.transform_point({0, 0, -1}) - l.transform_point({0, 0, 0}); // (a view's ahead its -z)
         }
         if (session.eyes_valid()) drive->set_view_height(session.eye(0).height);
         drive->look_from(at, session.eyes_valid() ? eyes_lod_scale(session.eye(0)) : 1.0f);
         if (!opt.sound) return;
         if (!sound_started) sound_started = true, drive->start_sound();
         drive->pause_sound(menu_open || loading());
-        drive->update_sound({at, gr::normalize(right)}, true);
+        drive->update_sound({at, gr::normalize(right), gr::normalize(ahead)}, true);
     }
     // The right controller's beam while the panel shows, over it (a layer of its own): to where it meets the panel, with a
     // dot there, else 2 m.

@@ -4,6 +4,7 @@
 // headset's head, a camera). docs/SOUND.md.
 
 #include "openac/formats/fmod/events.h"
+#include "openac/sound/listener.h"
 #include "openac/sound/mixer.h"
 
 #include "render/math3d.h"
@@ -18,11 +19,6 @@
 #include <vector>
 
 namespace openac::sound {
-
-struct Listener {
-    gt3r::render::Vec3 position; // world
-    gt3r::render::Vec3 right;    // unit: toward the listener's right ear
-};
 
 struct WheelSoundState {
     gt3r::render::Vec3 hub;   // world

@@ -408,6 +408,10 @@ private:
     float cabin_drift_[render::Windscreen::kKinds][2] = {}, cabin_cling_[render::Windscreen::kKinds] = {};
     sim::V3 cabin_velocity_was_{};
     void update_cabin_glass(double seconds);
+    // The car as the rain is heard on it from inside (its roof, its glass panels and where they face; sound/rain_sound.h),
+    // its own glass found with the windscreen, else a typical car's about the eyes.
+    sound::RainCabin rain_cabin_ = sound::typical_cabin({0, 1.1f, -0.4f});
+    float windscreen_wet() const; // the share of the windscreen holding drops (sound::RainHeard::windscreen_wet)
     // The spray thrown up by the cars ahead on a wet road, as thick as it is at the eyes now (0..1; light::spray_fog),
     // and where each car was the frame before (the race's, the traffic's), for their speeds.
     float spray_ = 0;

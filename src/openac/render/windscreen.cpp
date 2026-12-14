@@ -122,6 +122,67 @@ std::vector<int> find_cabin_glass(const gt3r::scene::Model& car, const gr::Vec3&
     return out;
 }
 
+GlassPanels glass_panels(const gt3r::scene::Model& car, const WindscreenGlass& glass, const std::vector<int>& others, const gr::Vec3& eyes) {
+    GlassPanels out;
+    const gr::Mat4 to_car = gr::inverse(glass.from_car);
+    const gr::Vec3 origin = to_car.transform_point({0, 0, 0});
+    const gr::Vec3 normal = gr::normalize(to_car.transform_point({0, 0, 1}) - origin);
+    out.windscreen.middle = to_car.transform_point({(glass.lo[0] + glass.hi[0]) / 2, (glass.lo[1] + glass.hi[1]) / 2, 0});
+    out.windscreen.facing = normal;
+    out.windscreen.area = (glass.hi[0] - glass.lo[0]) * (glass.hi[1] - glass.lo[1]);
+    struct Sum {
+        gr::Vec3 middle{}, facing{};
+        float area = 0;
+    } sums[3]; // left, right, rear
+    std::set<int> meshes(glass.meshes.begin(), glass.meshes.end());
+    meshes.insert(others.begin(), others.end());
+    for (const int mi : meshes) {
+        if (mi < 0 || size_t(mi) >= car.meshes.size()) continue;
+        const gt3r::scene::Mesh& m = car.meshes[size_t(mi)];
+        if (m.lod != 0) continue;
+        const gr::Mat4 t = gr::Mat4::from(m.transform);
+        for (const gt3r::scene::Primitive& p : m.primitives) {
+            if (!(p.flags & gt3r::scene::kAlphaBlend)) continue;
+            for (gt3r::u32 i = p.first_index; i + 2 < p.first_index + p.index_count && i + 2 < m.indices.size(); i += 3) {
+                const gr::Vec3 a = point(m, t, m.indices[i]), b = point(m, t, m.indices[i + 1]), c = point(m, t, m.indices[i + 2]);
+                const gr::Vec3 middle = (a + b + c) * (1.0f / 3), across = gr::cross(b - a, c - a);
+                const float area = gr::length(across) / 2;
+                if (area < 1e-8f || middle.y < eyes.y - 0.45f || gr::length(middle - eyes) > 2.5f) continue;
+                gr::Vec3 n = across * (0.5f / area);
+                if (gr::dot(n, middle - eyes) < 0) n = -n; // (out of the car: away from the eyes)
+                // The windscreen's own (on its plane, within its extent, facing as it does): counted from its extent.
+                const gr::Vec3 g = glass.from_car.transform_point(middle);
+                if (std::fabs(g.z) < 0.12f && g.x >= glass.lo[0] && g.x <= glass.hi[0] && g.y >= glass.lo[1] && g.y <= glass.hi[1] &&
+                    gr::dot(n, normal) > 0.7071f)
+                    continue;
+                const float ax = std::fabs(n.x), ay = std::fabs(n.y), az = std::fabs(n.z);
+                int kind = -1;
+                if (ax >= ay && ax >= az) kind = n.x > 0 ? 0 : 1;
+                else if (az >= ay && n.z < 0) kind = 2;
+                if (kind < 0) continue;
+                Sum& s = sums[kind];
+                s.middle = s.middle + middle * area, s.facing = s.facing + n * area, s.area += area;
+            }
+        }
+    }
+    for (size_t mi = 0; mi < car.meshes.size() && !out.roof; ++mi) {
+        const gt3r::scene::Mesh& m = car.meshes[mi];
+        if (m.lod != 0) continue;
+        const gr::Mat4 t = gr::Mat4::from(m.transform);
+        for (const gt3r::scene::Primitive& p : m.primitives) {
+            if (!(p.flags & gt3r::scene::kAlphaBlend) && (p.flags & gt3r::scene::kAlphaTest)) continue;
+            for (gt3r::u32 i = p.first_index; i + 2 < p.first_index + p.index_count && i + 2 < m.indices.size() && !out.roof; i += 3) {
+                const float x = hit(eyes, {0, 1, 0}, point(m, t, m.indices[i]), point(m, t, m.indices[i + 1]), point(m, t, m.indices[i + 2]));
+                out.roof = x > 0.05f && x < 1.0f;
+            }
+        }
+    }
+    GlassPanel* panels[3] = {&out.left, &out.right, &out.rear};
+    for (int k = 0; k < 3; ++k)
+        if (sums[k].area > 0) *panels[k] = {sums[k].middle * (1 / sums[k].area), gr::normalize(sums[k].facing), sums[k].area};
+    return out;
+}
+
 GlassDrift cabin_glass_drift(const gr::Vec3& velocity, const gr::Vec3& accel, const gr::Vec3& down, float intensity) {
     // Each kind's two axes in the car's frame (Windscreen::Other): the side glass's its z (ahead) and y, the rear's x
     // and y, the roof's x and z.

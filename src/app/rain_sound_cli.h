@@ -4,7 +4,13 @@
 //
 //   open-ac --rain-sound-clips <folder>      a clip a scene: drizzle, light and heavy rain from outside and from inside a
 //                                      parked car, a drive through it, rain coming on, and the wipers
-//                                      (sound/wiper_sound.h) in a drizzle, light and heavy rain, on dry glass, and alone
+//                                      (sound/wiper_sound.h) in a drizzle, light and heavy rain, on dry glass, and alone;
+//                                      and the head turning in heavy rain (2 s ahead, to 90 degrees left over 2 s, held
+//                                      2 s, back ahead over 2 s, to 90 right over 2 s, held 2 s), inside and outside, the
+//                                      glass alone, the roof alone, and inside not placed by the head (as
+//                                      --rain-sound-spatial off)
+//
+// Heard from the left seat of a car of typical size (sound::typical_cabin), its eyes at (0.37, 1.1, -0.2) in its frame.
 //
 // Not a drive: no window, no car, nothing else heard.
 

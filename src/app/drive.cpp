@@ -717,10 +717,26 @@ void Drive::update_sound(const sound::Listener& listener, bool inside, double gi
         rain_sound_coming_ = std::async(std::launch::async, [mixer] { return std::make_unique<sound::RainSound>(*mixer); });
     }
     if (rain_sound_coming_.valid() && rain_sound_coming_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) rain_sound_ = rain_sound_coming_.get();
+    // The rain's and the wipers' heard from the head as it turns (off: as it faces ahead in the car).
+    sound::Listener rain_ear = listener;
+    if (!rain_options_.sound_spatial) {
+        const gr::Vec3 o = car_at_.transform_point({0, 0, 0});
+        rain_ear.right = gr::normalize(car_at_.transform_point({-1, 0, 0}) - o), rain_ear.forward = gr::normalize(car_at_.transform_point({0, 0, 1}) - o);
+    }
     if (rain_sound_) {
         sound::RainHeard h;
         if (rain_options_.sound) h.intensity = rain_.intensity, h.wetness = rain_.wetness, h.water = rain_.water;
         h.speed = float(sim_->speed()), h.inside = inside;
+        // The car's roof and glass where they are on it, the glass by the drops the rain brings onto each as the car
+        // moves, the spray at each side's wheels.
+        h.ear = rain_ear;
+        const sim::CarState& s = sim_->state();
+        const sim::M3 body = s.rotation.matrix(); // (its columns the car's axes in the world)
+        const gr::Vec3 velocity{float(sim::dot(body.column(0), s.velocity)), float(sim::dot(body.column(1), s.velocity)),
+                                float(sim::dot(body.column(2), s.velocity))};
+        sound::place_cabin(h, rain_cabin_, car_at_, velocity);
+        for (int k = 0; k < 2; ++k) h.wheels[k] = (v(s.wheels[size_t(k)].hub) + v(s.wheels[size_t(k + 2)].hub)) * 0.5f;
+        if (glass_) h.windscreen_wet = windscreen_wet();
         // Under a roof or a bridge (the falling drops' cover over the eyes, where it is known): no rain about them.
         const render::RainDrops& d = rain_drops_;
         if (d.cell > 0) {
@@ -742,6 +758,11 @@ void Drive::update_sound(const sound::Listener& listener, bool inside, double gi
         sound::WiperHeard h = wiper_heard_;
         if (!rain_options_.wiper_sound) h.moving = false, h.strokes = 0;
         h.strokes = std::min(h.strokes, 2), h.inside = inside;
+        // From the windscreen (inside; from outside the car, as before, in both ears alike).
+        if (inside) {
+            const sound::EarGains e = sound::ear_gains(rain_ear, car_at_.transform_point(rain_cabin_.glass[sound::Windscreen]) - rain_ear.position);
+            h.left = e.left, h.right = e.right;
+        }
         wiper_sound_->update(h, float(std::min(dt, 0.25)));
     }
     wiper_heard_.strokes = 0;
@@ -1560,10 +1581,13 @@ void Drive::update_rain(double seconds) {
 
 void Drive::fit_windscreen() {
     glass_.reset(), wiper_cells_.clear(), wiper_stroke_ = {}, cabin_glass_.clear();
+    rain_cabin_ = sound::typical_cabin(eyes_);
     if (!car_) return;
     glass_ = render::find_windscreen(car_->model, eyes_);
     if (!glass_) {
         std::printf("windscreen: none found ahead of the eyes (an open car)\n");
+        rain_cabin_.roofed = false;
+        for (float& a : rain_cabin_.area) a = 0;
         return;
     }
     std::string names;
@@ -1600,6 +1624,36 @@ void Drive::fit_windscreen() {
             names += (names.empty() ? "" : ", ") + car_->model.meshes[size_t(m)].name;
         }
     std::printf("other glass: %s\n", names.empty() ? "none apart from the windscreen's meshes" : names.c_str());
+    // Where the rain is heard on the glass: each panel found, its area held to what a car's has (a pane drawn from both
+    // sides counts twice); no side window found, none (open, or a net); no rear glass found (often hidden from the seat
+    // by the headrest), a typical car's under a roof. No roof over the eyes: an open car, no roof heard.
+    const render::GlassPanels panels = render::glass_panels(car_->model, *glass_, cabin_glass_, eyes_);
+    const render::GlassPanel* found[sound::kRainGlass] = {&panels.windscreen, &panels.left, &panels.right, &panels.rear};
+    const float least[sound::kRainGlass] = {0.5f, 0.12f, 0.12f, 0.2f}, most[sound::kRainGlass] = {1.6f, 0.7f, 0.7f, 1.2f};
+    static const char* const kNames[sound::kRainGlass] = {"windscreen", "left", "right", "rear"};
+    std::string told;
+    rain_cabin_.roofed = panels.roof;
+    for (int g = 0; g < sound::kRainGlass; ++g) {
+        if (found[g]->area < 0.5f * least[g]) { // (none, or a sliver: a mirror's, a corner's)
+            if (g != sound::RearGlass || !panels.roof) rain_cabin_.area[g] = 0;
+            continue;
+        }
+        rain_cabin_.glass[g] = found[g]->middle, rain_cabin_.facing[g] = found[g]->facing;
+        rain_cabin_.area[g] = std::clamp(found[g]->area, least[g], most[g]);
+        char line[96];
+        std::snprintf(line, sizeof line, "%s%s %.2f m^2 at %.2f %.2f %.2f", told.empty() ? "" : ", ",
+                      kNames[g], double(found[g]->area), double(found[g]->middle.x - eyes_.x),
+                      double(found[g]->middle.y - eyes_.y), double(found[g]->middle.z - eyes_.z));
+        told += line;
+    }
+    std::printf("rain sound: %s; the glass from the eyes: %s\n", panels.roof ? "a roof over the eyes" : "no roof (an open car)", told.c_str());
+}
+
+float Drive::windscreen_wet() const {
+    const render::Windscreen& w = windscreen_;
+    double sum = 0;
+    for (const float wiped : w.wiped) sum += 1 - std::exp(-std::max(w.clock - wiped, 0.0f));
+    return float(sum / (render::Windscreen::kCellsX * render::Windscreen::kCellsY));
 }
 
 void Drive::update_cabin_glass(double seconds) {

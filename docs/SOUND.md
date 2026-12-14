@@ -108,7 +108,8 @@ The engine's emitter follows the car's `sounds.ini` `[ENGINE] POSITION`: `front`
 gravity, the backfire 0.5 m behind the middle of the rear axle, the wheels and skids at each hub.
 
 The listener is the camera in the window (the driver's eyes in the in-car view), and the middle of the eyes in the
-headset, its right ear along the head's own right.
+headset, its right ear along the head's own right and its face along the head's ahead (`sound/listener.h`). The rain's
+sounds and the wipers' are placed about it too, from behind a little quieter (docs/RAIN.md "Where it is heard from").
 
 An event whose master bus has a 3D panner is placed in space:
 - Its volume falls with distance by the panner's rolloff, between its least and greatest distance. Linear: from full

@@ -315,7 +315,7 @@ int run_scene(const SceneOptions& options) {
             if (sounding && (paced || i % per_frame == 0)) {
                 const gr::Mat4 eyes = drive->eyes();
                 const gr::Vec3 e = eyes.transform_point({0, 0, 0});
-                drive->update_sound({e, gr::normalize(e - eyes.transform_point({1, 0, 0}))}, true,
+                drive->update_sound({e, gr::normalize(e - eyes.transform_point({1, 0, 0})), gr::normalize(eyes.transform_point({0, 0, 1}) - e)}, true,
                                     paced ? frame_dt : per_frame * sim::CarSim::kStep);
                 drive->mix_sound(block.data(), block.size() / 2);
                 for (float x : block) {
@@ -687,7 +687,7 @@ int run_scene(const SceneOptions& options) {
                 views.eye[0] = e;
                 views.lod_scale = render::lod_scale_for(fov * 180.0f / 3.14159265f);
                 // Heard from the eyes (their x is the car's left).
-                drive->update_sound({e, gr::normalize(e - eyes.transform_point({1, 0, 0}))}, true);
+                drive->update_sound({e, gr::normalize(e - eyes.transform_point({1, 0, 0})), gr::normalize(ahead - e)}, true);
             } else {
                 const gr::Vec3 eye = camera == Chase ? chase_eye : cam;
                 const gr::Vec3 look = camera == Chase ? chase_look : cam + fwd;
@@ -696,7 +696,7 @@ int run_scene(const SceneOptions& options) {
                 views.eye[0] = eye;
                 views.lod_scale = render::lod_scale_for(fov * 180.0f / 3.14159265f);
                 carrier = gr::inverse(gr::look_at(eye, look, {0, 1, 0}));
-                drive->update_sound({eye, gr::normalize(gr::cross(look - eye, {0, 1, 0}))}, false);
+                drive->update_sound({eye, gr::normalize(gr::cross(look - eye, {0, 1, 0})), gr::normalize(look - eye)}, false);
             }
             drive->set_view_height(out_h);
             drive->look_from(views.eye[0], views.lod_scale);

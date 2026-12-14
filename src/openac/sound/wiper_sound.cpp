@@ -258,9 +258,9 @@ void WiperSound::update(const WiperHeard& h, float seconds) {
             continue;
         }
         if (!voices_[k] || !mixer_.playing(voices_[k]))
-            voices_[k] = mixer_.play(loops_[k], true, double(loops_[k]->frames) * 0.29 * k, gain, gain, speed, 0.04f);
+            voices_[k] = mixer_.play(loops_[k], true, double(loops_[k]->frames) * 0.29 * k, gain * h.left, gain * h.right, speed, 0.04f);
         else
-            mixer_.set(voices_[k], gain, gain, speed);
+            mixer_.set(voices_[k], gain * h.left, gain * h.right, speed);
     }
     // A thock each stroke begun (one of kThocks in turn, a little apart in pitch), its peak the mix's: leaving park, or at
     // the far end (out past a half; of two in one frame, the second), quieter and pitched as the mix has it; the chirp
@@ -273,10 +273,10 @@ void WiperSound::update(const WiperHeard& h, float seconds) {
             pitch *= m.far_pitch, gain *= m.far_thock;
             if (m.chirp > 0) chirp_in_ = kWiperChirpDelay, chirp_gain_ = m.chirp / 0.9f;
         }
-        mixer_.play(thocks_[next_thock_++ % kThocks], false, 0, gain, gain, pitch);
+        mixer_.play(thocks_[next_thock_++ % kThocks], false, 0, gain * h.left, gain * h.right, pitch);
     }
     if (chirp_in_ >= 0 && (chirp_in_ -= dt) < 0) {
-        if (s.moving && m.chirp > 0) mixer_.play(chirp_, false, 0, chirp_gain_, chirp_gain_, 1.0f);
+        if (s.moving && m.chirp > 0) mixer_.play(chirp_, false, 0, chirp_gain_ * h.left, chirp_gain_ * h.right, 1.0f);
         chirp_in_ = -1;
     }
 }

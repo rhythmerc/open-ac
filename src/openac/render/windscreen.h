@@ -87,6 +87,23 @@ std::optional<WindscreenGlass> find_windscreen(const gt3r::scene::Model& car, co
 // (lod 0). None in an open car with no windows up.
 std::vector<int> find_cabin_glass(const gt3r::scene::Model& car, const gr::Vec3& eyes, const std::vector<int>& skip);
 
+// Where the car's glass is, for the rain's sound on it (sound/rain_sound.h RainCabin), in the car's frame: the
+// windscreen from `glass`'s extent (its middle, the way it faces out, its area), and the rest of the glass in `glass`'s
+// and `others`' meshes (the main level's blended triangles off the windscreen's plane, within 2.5 m of the `eyes` and
+// no lower than 45 cm under them: not a lamp's glass), each triangle by the way it faces out (away from the eyes) along
+// the car's axis it faces most: across, the side window on that side (x to the car's left); back, the rear glass; up or
+// ahead, left out. Each its middle and the way it faces (both by area) and its area; none found: area 0. And whether
+// the car has a roof over the eyes: anything of the model's main level (not cut out) straight over them within 1 m.
+struct GlassPanel {
+    gr::Vec3 middle{}, facing{};
+    float area = 0;
+};
+struct GlassPanels {
+    GlassPanel windscreen, left, right, rear;
+    bool roof = false;
+};
+GlassPanels glass_panels(const gt3r::scene::Model& car, const WindscreenGlass& glass, const std::vector<int>& others, const gr::Vec3& eyes);
+
 // How the drops move on the car's other glass (Windscreen::Other: their two axes as the shader projects them), in
 // m/s: `velocity` the car's and `accel` its acceleration (less gravity), `down` gravity's way, all in the car's frame
 // (x across, y up, z ahead); `intensity` the rain's (light::RainState). Drops held by the glass (contact-angle

@@ -592,8 +592,9 @@ field, traffic) and the AI's speeds are not changed yet.
 
 Made in code, no recordings (rebuilt 2026-12-13 from the physics of drops; the first version's noise and fixed-pitch
 rings sounded thin). Every sound is a sum of single drops, as many as land at the rain's rate, of the sizes rain has,
-each heard as what it hits makes of it. Seven seamless stereo loops and twelve one-shot drops, synthesized on a thread
-the first time it rains (about 0.7 s on the desktop), played through the car's mixer.
+each heard as what it hits makes of it. Nine seamless loops of two or four channels and twelve one-shot drops,
+synthesized on a thread the first time it rains (about 1.0 s on the desktop), each channel played through the car's
+mixer as a voice of its own, placed where it is heard from (below, "Where it is heard from").
 
 **The rain, as drops [V].**
 
@@ -620,9 +621,10 @@ the first time it rains (about 0.7 s on the desktop), played through the car's m
 - **On a car's roof**: a 0.7 mm steel panel of 1.8 m² has about 0.8 modes a hertz, dense above a few hundred hertz,
   and its mobility is even there, so it moves as the force drives it: each drop is heard as its click and a short burst
   of the panel's upper modes, over 12 drum modes from 60 to 400 Hz rung by where it lands (their shapes, sin(mπx)
-  sin(nπy), there) with a loss factor of 0.08 (the damping pads and headliner turn drumming into duller thuds). Drops on
-  the windscreen tick brighter, from ahead, ringing about 2 kHz (as Farnell's glass). The headliner takes the highs
-  above 4 kHz. These are typical numbers, not one car's [I]; no measured car-roof spectrum was found (SAE's are paywalled).
+  sin(nπy), there) with a loss factor of 0.08 (the damping pads and headliner turn drumming into duller thuds). The
+  headliner takes the highs above 4 kHz. Drops on the glass tick brighter, ringing about 2 kHz (as Farnell's glass):
+  1.8 to 2.6 kHz on the windscreen, 2.3 to 3.2 on the side windows, 2.0 to 2.8 on the rear glass (a smaller plate's
+  modes are higher; ours), with nothing between them and the ear (a low-pass at 6 kHz). These are typical numbers, not one car's [I]; no measured car-roof spectrum was found (SAE's are paywalled).
 - **Through the body**: what is outside is heard inside 15 dB quieter and below 800 Hz (glass's mass law: about 34 dB
   at 1 kHz, 40 at 2, rising 6 dB an octave) [I from the mass law].
 - **The tyres**: a wet road adds about 10 dB above 1 kHz to the tyres' noise, the same at any speed (Bergmann; Descornet),
@@ -636,19 +638,73 @@ each rounded off past 8 times its level):
 
 | Loop | What | Heard |
 | --- | --- | --- |
-| Around, light and heavy | drops within 12 m at 2 and 16 mm/h, two thirds on firm ground and a third on grass and earth (duller), and the rain beyond as a hiss as loud as they are (there are as many drops in each doubling of the distance, each quieter by it) | crossfaded by the rate's logarithm; level ∝ (R / 10)^0.35 (a drizzle 11 dB under a downpour; physics says R^0.5, held closer: ours); inside 15 dB less, below 800 Hz |
-| Puddles | drops on standing water within 8 m at 6 mm/h | by `water`; outside |
-| Roof, light and heavy | the roof and windscreen at 2 and 16 mm/h | inside only |
-| Tyres, tyres on water | at 30 m/s | by wetness and by water, and the speed |
+| Around, light and heavy | drops within 12 m at 2 and 16 mm/h, two thirds on firm ground and a third on grass and earth (duller), and the rain beyond as a hiss as loud as they are (there are as many drops in each doubling of the distance, each quieter by it); four channels, the drops toward the world's +z, +x, −z and −x (each shared at an even power with the next by the way it lies), each its own hiss | crossfaded by the rate's logarithm; level ∝ (R / 10)^0.35 (a drizzle 11 dB under a downpour; physics says R^0.5, held closer: ours); inside a closed car 15 dB less, below 800 Hz |
+| Puddles | drops on standing water within 8 m at 6 mm/h; four channels as the rain around, each drop in one | by `water`; outside (and in an open car) |
+| Roof, light and heavy | the roof's 1.8 m² at 2 and 16 mm/h; two channels, its left and right halves (each drop by where across it lands, each mode in both) | inside, under a roof |
+| Glass, light and heavy | at 2 and 16 mm/h, a channel each panel, each its own drops by its area as made (windscreen 1.1 m², side windows 0.4, rear glass 0.6) | inside; each panel by the drops it takes (below) |
+| Tyres, tyres on water | at 30 m/s; two channels, the left and right wheels' | by wetness and by water, and the speed |
+
+The roof and the glass split the power the roof and windscreen had as one sound (0.045 in heavy rain) as their loops do
+as made from the same drops, 54 to 46 in 100 (the windscreen's as 1.1 m² of level ground's drops); the side and rear
+glass add their own, so a parked car's inside is about 1 dB louder than with the one sound, and with the windscreen
+taking more at speed, 3 to 4 dB louder at 200 km/h.
 
 Drops on puddles within a metre or two come one at a time (a bank of twelve, from a high plink to a lower one) at up to
-25 a second, at random waits and pans. Under a roof or a bridge (the falling drops' cover grid over the eyes: the
-rain's sound needs `--rain-drops on` to know it) the rain around is a fifth as loud and duller, and the roof and the near
-drops are silent.
+25 a second, at random waits, each landing at a random way round the eyes 1 to 2 m out on the ground. Under a roof or
+a bridge (the falling drops' cover grid over the eyes: the rain's sound needs `--rain-drops on` to know it) the rain
+around is a fifth as loud and duller, and the roof, the glass and the near drops are silent.
+
+**Where it is heard from** (`--rain-sound-spatial on|off`; off: placed as though the head faced ahead in the car
+whichever way it turns, for comparisons). Each channel is a voice of its own, its two ears' gains set each frame from
+the way to it from the listener (the driver's eyes on the desktop, the headset's head; `sound/listener.h` `ear_gains`):
+equal-power across the ears by its side against the ears' right (both 1 ahead, above or below), and from behind a
+little quieter, to 3 dB straight behind (the front and back told apart by level; ours, by ear).
+
+- **The rain about the eyes** from its four ways of the world (on the ground 6 m out, 1.2 m under the eyes): turning
+  the head turns the ears in it, so it stays put in the world. Rain falling alike all round sounds alike whichever way
+  the head faces; what moves is each near drop's place.
+- **The drops on puddles near** where each landed, as the head turns while it rings.
+- **The roof**: its part over the head (nearest, so heard most): its halves 0.25 m to each side of the head (within the
+  roof's 1.3 m), 0.3 m over the eyes: the same in both ears facing ahead or to the side.
+- **The glass**: each panel where it is on the car (`render::glass_panels`: the windscreen from its extent, the rest of
+  the glass seen from the seat by the way each triangle faces: across, the window on that side; back, the rear glass;
+  with its middle, the way it faces, its area). Areas held to what a car's has (0.5 to 1.6 m² the windscreen, 0.12 to
+  0.7 a side window, 0.2 to 1.2 the rear: a pane drawn from both sides counts twice); a side window not found (or a
+  sliver), none (open, or a net); the rear glass not found (often hidden from the seat behind the headrest), a typical
+  car's under a roof. Nothing over the eyes within 1 m (an open car): no roof heard, the rain about the eyes as outside,
+  a windscreen still. No windscreen (an open-wheeler): no glass. A car whose glass is not known: `sound::typical_cabin`.
+  Nearer louder: as 1 / √(r² + a²), a large panel's level close to it changing less than a small source's (a = 0.3 m for
+  the glass, 0.5 m for the roof), 1 at the windscreen's distance from the seat and at the roof's from a head under its
+  middle, at most twice (ours). From the left seat of a typical car facing ahead the windscreen's middle is 25 degrees to
+  the right (its ticks 7 dB louder in the right ear), the left window close on the left.
+- **The spray** at the middles of each side's wheels.
+- **The wipers** (below) from the windscreen's middle.
+
+**Each panel's level** from what lands on it: the drops a second on a square metre of a panel facing n on a car moving
+at v (both in the car's frame) are those on level ground at rest times n_y + v·n / 6.5 m/s (the rain's velocity against
+the car into the panel, falling at a 2 mm drop's speed, the sizes heard most), none where it does not reach: the roof
+the same at any speed; a windscreen raked 55 degrees from upright 0.82 at rest and 3.4 at 30 m/s; the rear glass none
+from about 18 km/h but for a tenth of its share at rest (the eddies of the car's wake; ours); a side window more as the
+car slides toward it. The sound's power goes as the drops (their area times that), at most 9 times the windscreen's as
+made. The windscreen 2.5 dB quieter just wiped than wet through (by the share of its cells holding drops, from
+`Windscreen::wiped`: a drop on bare glass clicks, on a drop or a film it also splashes; ours, by ear, not measured).
+
+**What it costs**: the loops are made once, on a thread, in about 1.0 s on the desktop (0.75 s as two-channel loops);
+they take about 17 MB (10 MB before). Mixing: up to 28 rain voices (inside, in standing water, both rates crossfading)
+in 0.15 ms a 20 ms block on the desktop (7 voices, 0.05 ms, before); a mono voice's filters run once, not for each side.
+
+**Measured** (`--rain-sound-clips`' `turning-*` scenes, heavy rain, the left seat; 1 s windows, the right ear over the
+left): the windscreen alone +7 dB facing ahead, +21 turned 90 degrees left, −21 turned right; the roof alone within
+0.5 dB of even throughout; the whole inside within 2 dB of even throughout (the roof, loudest, overhead; the panels
+about the head), its glass band (1.8 to 3.2 kHz) moving from +2 dB to −4 dB as the head turns right, where with the
+sounds placed as the head facing ahead (`turning-inside-fixed`) it stays at +2; outside, the rain about the eyes within
+1 dB of even whichever way the head turns.
 
 To listen without a drive: `open-ac --rain-sound-clips <folder>` writes eight scenes (drizzle, light and heavy rain
-outside and inside a parked car, a drive to 200 km/h in heavy rain, passing by outside, the rain coming on), and six of
-the wipers (below). The panel's Rain section has a "Sound" box.
+outside and inside a parked car, a drive to 200 km/h in heavy rain, passing by outside, the rain coming on), six of
+the wipers (below), and five of the head turning in heavy rain from the left seat of a typical car (ahead, to 90
+degrees left, back, to 90 right: inside, inside placed as the head facing ahead, the glass alone, the roof alone,
+outside). The panel's Rain section has a "Sound" box.
 
 Sources: van den Doel, "Physically based models for liquid sounds", ACM TAP 2(4) 2005
 (https://www.cs.ubc.ca/~kvdoel/publications/tap05.pdf); Moss et al., "Sounding Liquids", ACM TOG 2010
@@ -669,8 +725,8 @@ car); it might be for thunder, which is not made yet.
 
 The player's car's wipers, made in code too (built 2026-12-13, retuned the same day to a recording): two seamless mono
 loops of the blade (2 s each), four thocks and a chirp, made on a thread once the car has wipers and it rains (a few ms
-on the desktop), played through the car's mixer from the cockpit (as the rain's: the same in both ears). Each frame only
-their gains and speeds change. Heard only from a car whose wipers move (their animation split off: a drive started with
+on the desktop), played through the car's mixer from the windscreen's middle (as the rain's glass: placed about the
+head; from outside the car the same in both ears). Each frame only their gains and speeds change. Heard only from a car whose wipers move (their animation split off: a drive started with
 the look's rain on).
 
 **What a wiper sounds like [V].**
