@@ -440,7 +440,8 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .set-long { line-height: 1.45; max-width: 560dp; margin-top: 4dp; }
 /* Jobs: the header's item (underlined as its other items; what goes beside it, its bar under its words), the sheet. */
 .jobs-item { display: flex; flex: 0 0 auto; align-items: center; gap: 8dp; height: 44dp; font-size: 15dp; font-weight: 500; }
-.jobs-word, .jobs-status p { text-decoration: underline; white-space: nowrap; }
+.jobs-word { text-decoration: underline; white-space: nowrap; }
+.jobs-status p { white-space: nowrap; }
 .jobs-sep { color: var(--oa-text-2); }
 .jobs-status { display: flex; flex-direction: column; gap: 5dp; }
 .jobs-status .dl-chip-bar { height: 4dp; }

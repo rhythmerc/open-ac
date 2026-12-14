@@ -71,7 +71,7 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   Left in the archive: Install Guide.pdf +1"). Going and waiting ones have Cancel; failed ones Retry and Dismiss; done
   ones Dismiss. Every job that ended stays, done or failed, until it is dismissed or Clear finished takes them all.
   Over them: "2 going, 1 waiting · 15 GB free"; the list scrolls when they are more than it holds. The header's item,
-  underlined as Add a mod and Settings are: "Jobs", and beside it what goes ("Packing LA Canyons", its bar under those
+  "Jobs" underlined as Add a mod and Settings are, and beside it what goes ("Packing LA Canyons", its bar under those
   words), else how many wait, failed or are done.
   - Heavy jobs, mods installed and tracks packed, go one at a time in one queue (`launcher::JobQueue`, on a thread of
     its own); downloads (Steam's, CSP's) go beside them. While a heavy job waits or goes, Drive is grayed, its hint
