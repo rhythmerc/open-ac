@@ -298,7 +298,10 @@ multiplies each, slow on a mobile GPU); one hash, a byte each, 18.8 to 18.9 (−
 there within the noise. Drops neither drawn out (no streak) nor sticking and slipping lie whole in their slots, and
 then only the slot a pixel is in is looked at, not the one ahead and across: the eyes' pass 19.56 ms before (with the
 other glass's running and clinging drops), 18.84 and 18.45 after (−0.7 to 1.1 ms, parked; the desktop's picture the
-same bit for bit). The
+same bit for bit). The hashes are not what is left: replaced by almost nothing (a multiply and a fract, the drops wrong), 18.32 and
+18.44, within the noise of the real ones; so a table of each slot's drop made once a frame would save at most 0.2 ms for
+speed (it may still be wanted for drops that know of one another, above). What is left is the drops' own pixels (their
+lens, the world's cube map, the rim) and the pass over the glass. The
 other glass (2026-12-13, the Abarth at Magione at rain 0.5, the head ahead, two runs each way of 600 frames): the eyes'
 pass 2.23 to 2.38 ms without, 2.28 to 2.41 with in the steadier run (within the noise; the other run 2.40 to 2.66, the
 GPU shared). Its pixels are the side windows at the view's edges, the same shader's work each; on the Quest perhaps
