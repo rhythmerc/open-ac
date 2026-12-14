@@ -192,11 +192,18 @@ TEST(wet_surfaces_by_the_ground_under_them) {
     CHECK(render::wet_kind_on_ground(sign, at, road_under, W::Plain) == W::Plain);
     CHECK(render::wet_kind_on_ground(raised, at, road_under, W::Road) == W::Road);
     CHECK(render::wet_kind_on_ground(raised, at, grass_under, W::Rough) == W::Rough);
+    // AC's multilayer shader named for nothing: tarmac on paved ground, terrain off it (Black Cat County's mountains,
+    // its material "base" on meshes "EnvHI_018" and the like, far from its ground).
+    CHECK(render::wet_kind_on_ground(lying, at, road_under, W::Layered) == W::Road);
+    CHECK(render::wet_kind_on_ground(lying, at, grass_under, W::Layered) == W::Rough);
+    CHECK(render::wet_kind_on_ground(raised, at, road_under, W::Layered) == W::Rough);
+    CHECK(render::wet_kind_on_ground(gt3r::scene::Mesh{}, at, road_under, W::Layered) == W::Rough);
 }
 
 TEST(wet_surfaces) {
     using W = render::MeshSurface::Wet;
     CHECK(render::wet_kind_named("ksMultilayer_fresnel_nm", "asph", "1ROAD") == W::Road);
+    CHECK(render::wet_kind_named("ksMultilayer_fresnel_nm", "base", "EnvHI_018") == W::Layered);
     CHECK(render::wet_kind_named("ksPerPixel", "Kerb_red", "x") == W::Road);
     CHECK(render::wet_kind_named("ksPerPixel", "mat01", "PITLANE_3") == W::Road);
     CHECK(render::wet_kind_named("ksGrass", "anything", "road") == W::Rough);

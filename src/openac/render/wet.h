@@ -25,7 +25,8 @@ namespace openac::render {
 // The kind of surface a track's mesh is from its material's shader and names, where they say: ksGrass and ksTree:
 // Rough; then the material's name before the mesh's (a track's meshes are often named for the piece of terrain they
 // were cut from, whatever is drawn on them): a name with grass, sand, gravel, dirt ...: Rough, with road, asphalt,
-// tarmac, kerb, curb, pit lane: Road; ksMultilayer_fresnel_nm (AC's tarmac) is Road unless a name says Rough; else
+// tarmac, kerb, curb, pit lane: Road; ksMultilayer_fresnel_nm (AC's tarmac, and many tracks' terrain) is Layered
+// unless a name says which (the ground under it decides: wet_kind_on_ground; drawn as Rough where nothing has); else
 // Plain.
 MeshSurface::Wet wet_kind_named(std::string_view shader, std::string_view material, std::string_view mesh);
 
@@ -38,7 +39,8 @@ bool paved(const sim::Surface& s);
 // triangles spread over it, each tried at its middle (the mesh placed at `offset` in the world). Where most (60%) lie
 // on the ground (within 15 cm above or below a surface but a wall, facing up): Road where most of those are on paved
 // surfaces and most of the triangles face up (their normals within 45 degrees of straight up), else Rough. A mesh
-// off the ground that `named` calls Road and that does not face up (a road sign) is Plain. Otherwise `named`.
+// off the ground that `named` calls Road and that does not face up (a road sign) is Plain; one `named` Layered is
+// Rough (terrain: hills and mountains drawn with the tarmac's shader, off the track's ground). Otherwise `named`.
 MeshSurface::Wet wet_kind_on_ground(const gt3r::scene::Mesh& mesh, const float offset[3], const sim::Ground& ground,
                                     MeshSurface::Wet named);
 

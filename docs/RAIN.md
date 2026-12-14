@@ -110,8 +110,12 @@ of the two seen. Cars: "Wet cars" below.
   finest level (against the cell's own). Elsewhere (a streamed cell's coarser levels) the names alone decide.
 - **From its names** (`wet_kind_named`): ksGrass and ksTree are **rough ground**. Then the material's name before the
   mesh's: a name with grass, sand, gravel, dirt, terrain, soil, mud, bush, tree, leaf or hedge is **rough ground**,
-  and one with road, asphalt, tarmac, kerb, curb or pit lane is a **road**. AC's tarmac shader
-  (`ksMultilayer_fresnel_nm`) is a road unless a name says rough. Anything else is **plain**.
+  and one with road, asphalt, tarmac, kerb, curb or pit lane is a **road**. AC's multilayer shader
+  (`ksMultilayer_fresnel_nm`) with no such name is **layered**: tracks draw their tarmac with it and their terrain too
+  (Black Cat County's hills and mountains: material `base` on meshes `EnvHI_018` and the like). The ground under it
+  decides: a road on paved ground, else rough ground, and rough ground off the ground or where there is none to try
+  (a streamed cell's coarser levels). As a road its far mountains shone like plastic in the wet. Anything else is
+  **plain**.
 - **Road**: darker by 35% as it soaks (CSP's default for most materials) and 15% more under standing water; its
   specular exponent up to 60 as the film covers its grain, and 120 more on standing water (the reflection's blur
   follows the exponent); its specular to 0.4 (AC's tarmac: its glare to 0.5 instead); a mirror of water's fresnel
