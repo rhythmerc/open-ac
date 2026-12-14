@@ -133,6 +133,15 @@ struct Lighting {
     // collects, damp where it drains. Else it is wet alike all over.
     bool puddles = false;
     bool steady_reflections = false; // light::Look::steady_reflections
+    // With the puddles, rain landing on the road past the splashes drawn about the eyes (the eyes' shader's
+    // rain_landing; light/drops.h RainLanding): the drops a square metre holds at once (0: none), how long each rings
+    // out (seconds), the share of that it splashes, the lamps' light a splash throws back (m^2 of white facing them),
+    // its ripple's tilt at most and its crest's radius at most (metres), the finest cells (metres); the eyes' distance
+    // inside which the splashes drawn about them stand for it (metres; 0: none); and the time, seconds.
+    struct Landing {
+        float at_once = 0, life = 0.4f, splash = 0.25f, light = 0, tilt = 0.2f, radius = 0.07f, cell = 0.1f, near = 0;
+        double time = 0;
+    } landing;
     // How far the road is under the eyes, metres (0: not known): the plane a wet road mirrors the lamps in
     // (render/wet_lamps.h).
     float road_below = 0;
@@ -575,7 +584,14 @@ private:
         // With mark_moving: the same cutout and blended (PipelineTarget::keep_alpha).
         SDL_GPUGraphicsPipeline* cutout_marked = nullptr;
         SDL_GPUGraphicsPipeline* blended_marked = nullptr;
+        // A wet road's opaque meshes while rain lands on them (forward.frag RIPPLES; rippling()): a shader of their own,
+        // so no other mesh pays for its code. None for DrawLights (they draw without it).
+        SDL_GPUGraphicsPipeline* rippling = nullptr;
     } eye_pipelines_[kEyeLights];
+    // Whether an opaque mesh in the eyes is drawn with the rain landing on it (Lighting::Landing): a still item's road
+    // (MeshSurface::Wet::Road) with the puddles' map ready.
+    bool rippling(const Queued& q, const Lighting& light) const;
+    bool rippling_bound_ = false; // the eyes' pass has its rippling pipeline bound (draw_mesh gives its uniforms)
     // Whether the eyes' pass for these views takes the lights at low resolution (push_shadow_uniforms's low_take.x).
     bool low_lights_for(const Views& views) const;
     bool mark_moving_ = false, jitter_moving_ = false;

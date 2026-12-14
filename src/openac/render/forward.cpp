@@ -25,6 +25,10 @@
 #include "openac/render/shaders/generated/forward_frag_unlit.h"
 #include "openac/render/shaders/generated/forward_frag_draw.h"
 #include "openac/render/shaders/generated/forward_frag_cutout_draw.h"
+#include "openac/render/shaders/generated/forward_frag_ripples.h"
+#include "openac/render/shaders/generated/forward_frag_low_ripples.h"
+#include "openac/render/shaders/generated/forward_frag_low_top_ripples.h"
+#include "openac/render/shaders/generated/forward_frag_unlit_ripples.h"
 #include "openac/render/shaders/generated/forward_vert.h"
 #include "openac/render/shaders/generated/forward_vert_multiview.h"
 #include "openac/render/shaders/generated/light_low_frag.h"
@@ -61,6 +65,7 @@
 #include "base/log.h"
 #include "scene/model.h"
 
+#include <cstddef>
 #include <cstdio>
 #include <algorithm>
 #include <cstring>
@@ -113,6 +118,10 @@ struct FragmentUniforms {
                           // none), the height its heights are from
     float puddle_by[4];   // the depths past which water stands and its film is whole; damp, the gloss and the colour times these
     float puddle_look[4]; // standing water: the colour times this, its exponent, its mirror at most, its specular's least weight
+    float glints[4];      // rain landing on the road (Lighting::Landing): a square metre's drops at once (0: none), the time over
+                          // a life, a splash's light (m^2), the finest cells (metres)
+    float ripples[4];     // and: the eyes' distance inside which the splashes drawn about them stand for it (0: none), a
+                          // ripple's tilt and radius at most, the share of a life a drop splashes
 };
 
 // shaders/rain.vert's and rain.frag's (std140: vec4s and mat4s).
@@ -316,8 +325,18 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     SDL_GPUShader* fs_draw = ctx.create_shader(spirv(shaders::forward_frag_draw_spv, sizeof(shaders::forward_frag_draw_spv)), false, 16, 4, 2);
     SDL_GPUShader* fs_cut_draw =
         ctx.create_shader(spirv(shaders::forward_frag_cutout_draw_spv, sizeof(shaders::forward_frag_cutout_draw_spv)), false, 16, 4, 2);
+    // And for a wet road's opaque meshes while rain lands on them (RIPPLES), each form but each draw's list: where one
+    // cannot be made, those meshes draw without it.
+    SDL_GPUShader* fs_ripples[kEyeLights] = {
+        ctx.create_shader(spirv(shaders::forward_frag_ripples_spv, sizeof(shaders::forward_frag_ripples_spv)), false, 16, 3, 2),
+        ctx.create_shader(spirv(shaders::forward_frag_low_ripples_spv, sizeof(shaders::forward_frag_low_ripples_spv)), false, 16, 3, 2),
+        ctx.create_shader(spirv(shaders::forward_frag_unlit_ripples_spv, sizeof(shaders::forward_frag_unlit_ripples_spv)), false, 16, 3, 2),
+        nullptr,
+        ctx.create_shader(spirv(shaders::forward_frag_low_top_ripples_spv, sizeof(shaders::forward_frag_low_top_ripples_spv)), false, 16, 3, 2)};
     auto release = [&] {
         for (SDL_GPUShader* sh : {vs1, mv ? vs : nullptr, fs, fs_cut, fs_low, fs_cut_low, fs_unlit, fs_cut_unlit, fs_draw, fs_cut_draw, fs_low_top, fs_cut_low_top})
+            if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
+        for (SDL_GPUShader* sh : fs_ripples)
             if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
     };
     if (!vs1 || !vs || !fs || !fs_cut || !fs_low || !fs_cut_low || !fs_unlit || !fs_cut_unlit || !fs_draw || !fs_cut_draw || !fs_low_top || !fs_cut_low_top) {
@@ -343,6 +362,7 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
         p.blended = mesh_pipeline(vs, cut, Blended, pt);
         p.cutout_marked = mesh_pipeline(vs, cut, Cutout, marked);
         p.blended_marked = mesh_pipeline(vs, cut, Blended, marked);
+        if (fs_ripples[e]) p.rippling = mesh_pipeline(vs, fs_ripples[e], Opaque, pt);
     }
     sky_ = sky_pipeline(pt);
     rain_ = rain_pipeline(pt, false);
@@ -1408,7 +1428,7 @@ void ForwardRenderer::push_draw_lights(SDL_GPUCommandBuffer* cmd, const gr::Vec3
 ForwardRenderer::~ForwardRenderer() {
     SDL_GPUDevice* d = ctx_.device();
     for (const EyePipelines& e : eye_pipelines_)
-        for (SDL_GPUGraphicsPipeline* p : {e.opaque, e.cutout, e.blended, e.cutout_marked, e.blended_marked})
+        for (SDL_GPUGraphicsPipeline* p : {e.opaque, e.cutout, e.blended, e.cutout_marked, e.blended_marked, e.rippling})
             if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
     for (SDL_GPUGraphicsPipeline* p : {sky_, rain_, splash_, windscreen_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
                                        reflection_pipeline_[0], reflection_pipeline_[1], reflection_pipeline_[2], cloud_pipeline_,
@@ -1899,20 +1919,30 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
         }
         const bool marked = mark_moving_ && eyes->cutout_marked && eyes->blended_marked;
         const auto bind = [&](const EyePipelines* p) {
-            SDL_BindGPUGraphicsPipeline(pass, kind == Opaque ? p->opaque : kind == Cutout ? (marked ? p->cutout_marked : p->cutout)
-                                                                                         : (marked ? p->blended_marked : p->blended));
+            SDL_BindGPUGraphicsPipeline(pass, kind == Opaque ? (rippling_bound_ ? p->rippling : p->opaque)
+                                              : kind == Cutout ? (marked ? p->cutout_marked : p->cutout)
+                                                               : (marked ? p->blended_marked : p->blended));
             SDL_BindGPUFragmentSamplers(pass, 6, bound_maps, 3);
             slot8_mirror_ = false;
             bind_lights_low(pass, true);
             SDL_BindGPUFragmentStorageBuffers(pass, 0, light_buffers_, 2);
         };
+        rippling_bound_ = false;
         bind(eyes);
         bool car_bound = false;
         const gr::GpuModel* bound = nullptr; // (rebinding after a pipeline change keeps the buffers' state obvious)
         for (const Queued& q : queue_[kind]) {
             if (cars && q.item->moves != car_bound) {
                 car_bound = q.item->moves, drawing_by_draw_ = form_by_draw_car_ = car_bound;
+                rippling_bound_ = false;
                 bind(car_bound ? &by_draw : eyes);
+            }
+            // A wet road with the rain landing on it: its own shader, bound as the queue goes in and out of them.
+            if (kind == Opaque && !car_bound && eyes->rippling) {
+                if (const bool r = rippling(q, light); r != rippling_bound_) {
+                    rippling_bound_ = r;
+                    bind(eyes);
+                }
             }
             if (q.item->model != bound) {
                 bound = q.item->model;
@@ -1931,8 +1961,16 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
             }
         }
         if (car_bound) drawing_by_draw_ = form_by_draw_car_ = false;
+        rippling_bound_ = false;
     }
     drawing_by_draw_ = false;
+}
+
+bool ForwardRenderer::rippling(const Queued& q, const Lighting& light) const {
+    if (light.landing.at_once <= 0 || light.landing.life <= 0 || !puddles_ready_ || (light.wetness <= 0 && light.water <= 0)) return false;
+    if (q.item->moves || q.item->travels) return false;
+    const MeshSurface* s = surface_of(*q.item, q.mesh);
+    return s && s->wet == MeshSurface::Wet::Road;
 }
 
 bool ForwardRenderer::low_lights_for(const Views& views) const {
@@ -2431,6 +2469,11 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
                 fu.puddle_by[0] = ps.stands, fu.puddle_by[1] = ps.whole, fu.puddle_by[2] = ps.damp_gloss, fu.puddle_by[3] = ps.damp_color;
                 fu.puddle_look[0] = ps.pool_color, fu.puddle_look[1] = ps.pool_exponent, fu.puddle_look[2] = ps.pool_water;
                 fu.puddle_look[3] = ps.pool_specular * light.highlight;
+                // The rain landing on it (drawn with its own shader: rippling()).
+                if (const Lighting::Landing& g = light.landing; rippling_bound_ && kind == Opaque && g.at_once > 0 && g.life > 0) {
+                    fu.glints[0] = g.at_once, fu.glints[1] = float(std::fmod(g.time / g.life, 4096.0)), fu.glints[2] = g.light, fu.glints[3] = g.cell;
+                    fu.ripples[0] = g.near, fu.ripples[1] = g.tilt, fu.ripples[2] = g.radius, fu.ripples[3] = g.splash;
+                }
                 water = ps.film_water;
                 if (slot8_mirror_) {
                     const SDL_GPUTextureSamplerBinding pb{puddle_map_, puddle_sampler_};
@@ -2464,7 +2507,8 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.emissive[1] = own && own->emissive_plain ? 1.0f : 0.0f;
         fu.emissive[3] = q.item->moves || q.item->travels ? 1.0f : 0.0f; // (off the ground: the lights on it not looked up)
         if (!mirror) std::copy(std::begin(lights_grid_), std::end(lights_grid_), fu.lights);
-        SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
+        // (The rain landing's numbers only to its own shader: the others' block ends before them.)
+        SDL_PushGPUFragmentUniformData(cmd, 0, &fu, rippling_bound_ ? sizeof(fu) : Uint32(offsetof(FragmentUniforms, glints)));
         SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, q.mesh->index_offset + p.first_index, q.mesh->vertex_offset, 0);
         if (stats) {
             ++stats->draws, stats->triangles += p.index_count / 3;

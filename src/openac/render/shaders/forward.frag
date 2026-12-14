@@ -19,7 +19,9 @@
 // resolution alone; NO_LIGHTS: none (a frame without lights). The two others leave out the code they do not run: the
 // shader the smaller, the more of it the GPU keeps running at once (on the Quest 3, 6 ms of the eyes' 22 at 1.25 for
 // the lights at low resolution, as it waits on its pictures). LIGHTS_LOW's own code is written for the fewest waits
-// and registers (add_lights; docs/LIGHTING.md "Lights at low resolution", its cost in the eyes).
+// and registers (add_lights; docs/LIGHTING.md "Lights at low resolution", its cost in the eyes). RIPPLES (with any of
+// the eyes' forms but DRAW_LIGHTS and CUTOUT): a wet road's opaque meshes while rain lands on them, past the splashes
+// about the eyes (rain_landing): a form of its own, so no other mesh holds its code or its registers.
 
 layout(location = 0) in mediump vec3 v_normal;
 layout(location = 1) in vec2 v_uv;
@@ -88,6 +90,14 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                       // times this
     vec4 puddle_look; // standing water: x the colour times this; y its exponent; z its mirror at most; w its specular's
                       // least weight
+#ifdef RIPPLES
+    vec4 glints;      // rain landing on a wet road, with the puddles (Lighting::Landing; docs/RAIN.md "Rain landing on the
+                      // road far off"): x the drops a square metre holds at once (0: none); y the time in their lives
+                      // (seconds over a life); z a splash's light, m^2 of white facing the lamp; w the finest cells, metres
+    vec4 ripples;     // x: the eyes' distance (metres) inside which the splashes about them (shaders/splash.*) stand for the
+                      // rain landing (0: none), faded out over the next 3 m; y a ripple's tilt at most; z its crest's radius
+                      // at most, metres; w the share of a drop's life it splashes
+#endif
 };
 
 // The lights besides the sun (render/lights.h LightGrid): five vec4s a light, and the grid's tiles, each a word
@@ -226,6 +236,61 @@ highp vec4 quad_sum(highp vec4 v) {
     const highp vec4 pair = 2.0 * v + sx * dFdxFine(v);
     return 2.0 * pair + sy * dFdyFine(pair);
 }
+
+#ifdef RIPPLES
+// Four 32-bit hashes of four (Jarzynski and Olano's pcg4d, "Hash Functions for GPU Rendering", JCGT 2020).
+uvec4 pcg4d(uvec4 v) {
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * v.w, v.y += v.z * v.x, v.z += v.x * v.y, v.w += v.y * v.z;
+    v ^= v >> 16u;
+    v.x += v.y * v.w, v.y += v.z * v.x, v.z += v.x * v.y, v.w += v.y * v.z;
+    return v;
+}
+
+// Rain landing on a wet road (docs/RAIN.md "Rain landing on the road far off"): at `w` (metres, the road's plane turned
+// as the puddles' hollows are), seen through the pixel's footprint (`jx`, `jy`: the metres a pixel spans across and up
+// the screen). The road is cut into cells at least four times the longer side a pixel spans (glints.w, doubled as often
+// as that takes; so a drop's crest and splash keep to its cell's pixels). Each cell takes a drop a life (glints.y) at a
+// time, from a moment of its own, at a place hashed from the cell and the life (fixed in the world, so the same for
+// both eyes); as often as glints.x drops a square metre at once makes (a cell holding more than one at once: one drop
+// for all of them). Each drop:
+// - throws up a splash for the first part of its life (ripples.w), catching the lamps' light whichever way it comes: a
+//   Gaussian of its own size seen through the pixel's footprint (sigma 0.4 pixels), as bright as its light over the
+//   road it covers, a few pixels near and a part of one far off, its sum the same (`glint`, of the lamps' light);
+// - rings out over its life: a crest growing to ripples.z across as the square root of its age, tilting the water's
+//   surface across it by up to ripples.y (`tilt`). Narrower than a pixel, the crest is drawn as wide as one, its tilt
+//   less by how much wider to the power 0.75, the rest of its slopes taken as a rougher surface (`rough`) about it;
+//   and across the road where the crests are finer than a pixel, the water as rough as their many slopes make it (a
+//   light rain's and heavier: a crest's own; a drizzle's in proportion).
+void rain_landing(vec2 w, vec2 jx, vec2 jy, out vec2 tilt, out float rough, out float glint) {
+    tilt = vec2(0.0), rough = 0.0, glint = 0.0;
+    const float span = sqrt(max(dot(jx, jx), dot(jy, jy)));
+    const float level = max(ceil(log2(4.0 * span / glints.w)), 0.0), cell = glints.w * exp2(level);
+    rough = (1.0 - min(0.008 / span, 1.0)) * min(glints.x * (1.0 / 60.0), 1.0);
+    const vec2 id = floor(w / cell);
+    // (Each cell's lives start at its own moment: the cells' phases a quasi-random sequence, not a hash.)
+    const float cycle = glints.y + fract(dot(id, vec2(0.7548777, 0.5698403)));
+    const float many = glints.x * cell * cell; // drops the cell holds at once
+    const vec4 h = vec4(pcg4d(uvec4(ivec4(ivec2(id), int(floor(cycle)), int(level)))) >> 8u) * (1.0 / 16777216.0);
+    if (h.x >= many) return;
+    const float age = fract(cycle), more = max(many, 1.0);
+    const vec2 d = w - (id + 0.3 + 0.4 * h.yz) * cell;
+    const float splash = 1.0 - age / ripples.w;
+    if (splash > 0.0) {
+        const float s2 = 0.5 * 0.012 * 0.012; // (a splash's crown and drops: about 1.2 cm about where it struck)
+        const float a = s2 + 0.16 * (jx.x * jx.x + jy.x * jy.x), b = 0.16 * (jx.x * jx.y + jy.x * jy.y),
+                    c = s2 + 0.16 * (jx.y * jx.y + jy.y * jy.y);
+        const float det = a * c - b * b;
+        glint = glints.z * more * (0.3 + 1.4 * h.w) * splash * splash *
+                exp(-0.5 * (c * d.x * d.x - 2.0 * b * d.x * d.y + a * d.y * d.y) / det) / (6.2831853 * sqrt(det));
+    }
+    const float r = length(d), wide = max(span, 0.008); // (a crest about 8 mm wide)
+    const float x = (r - min(ripples.z * sqrt(age), 0.3 * cell)) / wide, crest = exp(-x * x);
+    const float fade = sqrt(more) * (1.0 - age) * (1.0 - age), sharp = 0.008 / wide;
+    tilt = d * (ripples.y * fade * pow(sharp, 0.75) * 2.33 * x * crest / max(r, 1e-4));
+    rough += fade * (1.0 - sharp) * crest;
+}
+#endif
 
 // How far apart in depth the lights at low resolution's texels about the pixel may be and still be taken as its
 // surface: the depth's change across a texel of theirs, and 2%. Worked out before anything is discarded (the
@@ -712,11 +777,43 @@ void main() {
     }
     if (emissive.z > 0.5) glow /= max(max(glow.r, max(glow.g, glow.b)), 1.0);
     mediump vec3 lit = base * (ambient.rgb * (material.x * ambient_seen * from_above) + sun_light * (material.y * lambert)) + glow;
+#ifdef RIPPLES
+    mediump vec3 lamps = vec3(0.0); // the lamps' light here, for the rain's splashes (taken after their code)
+#endif
     if (lights.w > 0.0) {
         mediump vec3 diffuse = vec3(0.0), shines = vec3(0.0);
         add_lights(v_world, n, v, exponent, open_sky, diffuse, shines);
         lit += base * diffuse * material.y + shines * (specular * shine);
+#ifdef RIPPLES
+        lamps = diffuse;
+#endif
     }
+#ifdef RIPPLES
+    // The rain landing (rain_landing), worked out after the lights' code so that nothing of it is held through it: its
+    // splashes catch the lamps' light whichever way it comes (their crowns, jets and drops face every way) where the road
+    // itself, met at a glance or under standing water, returns little of it, more of it seen on standing water than on
+    // the film; its ripples tilt the water's surface (fainter on the film) and roughen it where finer than a pixel (the
+    // reflection blurred). From where the splashes drawn about the eyes (shaders/splash.*) end.
+    mediump vec2 ripple = vec2(0.0);
+    mediump vec3 splashes = vec3(0.0);
+    {
+        // (The road's plane turned as the puddles' hollows are; its derivatives here, in uniform control flow.)
+        const vec2 w = vec2(0.8 * v_world.x - 0.6 * v_world.z, 0.6 * v_world.x + 0.8 * v_world.z);
+        const vec2 wx = dFdx(w), wy = dFdy(w);
+        const float beyond = glints.x <= 0.0 || water_cap <= 0.0 ? 0.0 : ripples.x <= 0.0 ? 1.0
+                           : clamp((length(v_world.xz - eye_at[v_view].xz) - ripples.x) / 3.0, 0.0, 1.0);
+        if (beyond > 0.0) {
+            vec2 tilt;
+            float rough, glint;
+            rain_landing(w, wx, wy, tilt, rough, glint);
+            const float share = (0.4 + 0.6 * pooled) * beyond;
+            splashes = lamps * min(glint * (0.6 + 0.4 * pooled) * beyond, 4.0);
+            // (Turned back from the road's turned plane to the world's.)
+            ripple = vec2(0.8 * tilt.x + 0.6 * tilt.y, 0.8 * tilt.y - 0.6 * tilt.x) * share;
+            exponent /= 1.0 + 6.0 * rough * share;
+        }
+    }
+#endif
     // The sun's specular: AC's weights are of display space, so it is added there (and back) in linear light too, or a
     // small weight would turn what is dark grey and burn a road towards the sun white.
     const mediump vec3 highlight = sun_light * (specular * shine * spec);
@@ -725,7 +822,11 @@ void main() {
         lit = pow(pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2)) + highlight, vec3(2.2));
     if (fresnel.z > 0.0 || water_cap > 0.0) {
         // (Standing water's surface level, whatever the road's camber under it.)
+#ifdef RIPPLES
+        const mediump vec3 nw = normalize((pooled > 0.0 ? normalize(mix(n, vec3(0.0, 1.0, 0.0), pooled)) : n) + vec3(ripple.x, 0.0, ripple.y));
+#else
         const mediump vec3 nw = pooled > 0.0 ? normalize(mix(n, vec3(0.0, 1.0, 0.0), pooled)) : n;
+#endif
         const mediump float glance = 1.0 - max(dot(nw, v), 0.0);
         mediump float share = fresnel.z > 0.0 ? min(fresnel.x + (1.0 - fresnel.x) * pow(glance, fresnel.y), fresnel.z) : 0.0;
         const vec3 r = reflect(-v, nw);
@@ -772,6 +873,9 @@ void main() {
         else if (max(added.r, max(added.g, added.b)) > 1.0 / 1024.0)
             lit = pow(pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2)) + added, vec3(2.2));
     }
+#ifdef RIPPLES
+    lit += splashes; // (above the water's mirror)
+#endif
     if (horizon.w > 0.0) {
         // tanh(4 z / the fog's distance), z in full precision, held where half precision's exp would overflow.
         const mediump float x = min(8.0 * (fog.w > 0.5 ? length(to_eye()) : 1.0 / gl_FragCoord.w) / overhead.w, 10.0);
