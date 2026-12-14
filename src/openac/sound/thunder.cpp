@@ -243,9 +243,11 @@ void Thunder::play(int kind, int variant, float distance, const gr::Vec3& toward
     const std::shared_ptr<const Clip>& clip = clips_[size_t(kind * variants_ + variant)];
     if (!clip || clip->frames == 0) return;
     // Each kind as loud as its distance makes it (the clips are each made to the same peak): 1 / distance, the air's
-    // absorption of the far ones' high part already in them; within a kind, 1 / distance from its own.
-    static constexpr float kKind[3] = {1.0f, 0.55f, 0.28f};
-    const float gain = level * kKind[kind] * std::clamp(kDesigned[kind] / std::max(distance, 100.0f), 0.4f, 1.6f);
+    // absorption of the far ones' high part already in them; within a kind, 1 / distance from its own and as the root
+    // of the strike's energy, never past the kind's own (headroom: a strong storm's rumbles overlap, several at once,
+    // under a crack, and the mixer's limiter starts at 0.9).
+    static constexpr float kKind[3] = {0.85f, 0.5f, 0.26f};
+    const float gain = kKind[kind] * std::min(1.0f, std::clamp(kDesigned[kind] / std::max(distance, 100.0f), 0.4f, 1.3f) * std::sqrt(std::max(level, 0.0f)));
     const EarGains e = ear_gains(ear_, toward);
     const float g = gain * level_ * (inside_ ? 0.6f : 1.0f);
     voices_.push_back({mixer_.play(clip, false, 0, e.left * g, e.right * g, 1), toward, gain});

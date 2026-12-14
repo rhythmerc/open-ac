@@ -934,11 +934,17 @@ the clouds being held overcast then), the pause Weather tab's, `--storm` kept in
 the game's weathers (vanilla stays AC's).
 
 **When and where** (`light::Storm`, a seeded xorshift: the same strikes for the same seed, the drive's race seed or 1).
-Strikes come as a Poisson process, 1 a minute at the weakest to 8 at full strength (a strong storm's flash rate near a
-cell is several a minute). Each is placed at a bearing (uniform) and a distance uniform over the area of a ring from the
-nearest a storm comes (6 km weak, 250 m strong) out to 18 km (thunder is heard to about 16 km: NWS), so far strikes are
-the many. A quarter reach the ground (the rest stay within the clouds), with 1 to 4 strokes 40 to 60 ms apart (Poelman's
-mean of 3.67 strokes; a geometric mean of 57 ms between them).
+Strikes come as a Poisson process, 1 a minute at the weakest to 26 at full strength, as the strength to the power 1.5
+(about 10 at half, 4 at a quarter): a severe storm flashes 10 to 30 times a minute and more, most of it within the
+clouds, and within 15 km its thunder rolls almost without a break. Each is placed at a bearing (uniform) and a distance
+uniform over the area of a ring from the nearest a storm comes (6 km weak, 250 m strong) out to 18 km (thunder is heard
+to about 16 km: NWS), so far strikes are the many; but a share of them, 40% at full strength as the strength squared
+(10% at half), is the storm's core over the car, within 3 km. A quarter reach the ground (the core's, 40%), with 1 to 4
+strokes 40 to 60 ms apart (Poelman's mean of 3.67 strokes; a geometric mean of 57 ms between them). So at full strength a
+crack with its bolt (to the ground within 1.5 km) comes about every 75 s (0.78 a minute over an hour), at half almost
+never. No strobe: a strike within 6 km (one whose flash is seen) less than 2.5 s after the last such is taken out to the
+far ring instead. A drive meets the storm already going: the thunder of its last minute's strikes (unseen) still
+arriving.
 
 **Seen**: a strike's flash rises over 2 ms and decays over 60 ms a stroke, the later strokes at 0.75 of the one before;
 as bright as `1 / (distance / 1.5 km)^2` (1 nearer), half within the clouds. A strike to the ground within 6 km is a bolt;
@@ -986,9 +992,13 @@ second), at 24 kHz:
 - **Echoes**: 160 taps of the low part (under 700 Hz) over 4 s, dying away with a time constant of a second (Farnell's
   random multi-tap echo, more of them); a high-pass at 18 Hz; a fast compressor (8 to 1 above 18 dB under the peak,
   0.4 s release, after Fineberg, Walters and Reiss's chain) and a soft clip, each clip made to the same peak.
-- **Levels**: near, mid and far at 1, 0.55 and 0.28, each `1 / distance` from its own (held to 0.4 to 1.6 of it).
+- **Levels**: near, mid and far at 0.85, 0.5 and 0.26, each `1 / distance` from its own and the root of the strike's
+  energy (held to 0.4 of it, and never over the kind's own): headroom for a strong storm's overlapping rumbles under a
+  crack. A minute at full strength peaks at 0.81, nothing reaching the mixer's limiter (0.9); no compressor over the
+  mix (each clip's own is made offline), so nothing pumps.
 
-`open-ac --thunder-clips <folder>` writes single strikes from 300 m to 15 km and a minute of a strong storm.
+`open-ac --thunder-clips <folder>` writes single strikes from 300 m to 15 km and a minute of a storm at full and half
+strength (after a minute and a half unheard), with each minute's peak, what the limiter took and its loudness.
 
 Sources: Ribner and Roy, "Acoustics of thunder: a quasilinear model for tortuous lightning", JASA 72(6) 1911-1925,
 1982 (doi:10.1121/1.388621); Glassner, "The Digital Ceraunoscope: Synthetic Thunder and Lightning", parts 1 and 2,

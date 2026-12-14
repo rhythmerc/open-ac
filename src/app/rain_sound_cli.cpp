@@ -188,35 +188,65 @@ int thunder_clips_cli(int argc, char** argv) {
         const sound::Clip c = sound::make_thunder(o.distance, o.ground, sound::Thunder::kRate, o.seed);
         if (!write(o.name, c.rate, 1, c.pcm)) return 1;
     }
-    // A minute of a strong storm, parked.
-    constexpr int kRate = 48000, kFps = 60;
-    sound::Mixer mixer(kRate);
-    sound::Thunder thunder(mixer, 3, 1);
-    light::Storm storm(1);
-    storm.set_strength(1);
-    std::vector<light::Strike> coming;
-    const sound::Listener ear{{0, 1.1f, 0}, {-1, 0, 0}, {0, 0, 1}};
-    std::vector<float> block(2 * kRate / kFps);
-    std::vector<gt3r::s16> pcm;
-    for (int f = 0; f < 60 * kFps; ++f) {
-        for (const light::Strike& s : storm.step(1.0 / kFps)) coming.push_back(s);
-        for (size_t i = 0; i < coming.size();) {
-            const light::Strike& s = coming[i];
-            if (s.thunder_at() > storm.clock()) {
-                ++i;
-                continue;
-            }
-            const float a = s.bearing * 3.14159265f / 180;
-            thunder.play(int(s.thunder()), s.variant, s.distance, {std::sin(a), 0, std::cos(a)}, s.energy);
-            std::printf("  %5.1f s: a strike %5.0f m off at %3.0f degrees%s, heard %4.1f s later\n", s.at, double(s.distance), double(s.bearing),
-                        s.bolt() ? " (a bolt)" : s.ground ? "" : " (in the clouds)", s.thunder_at() - s.at);
-            coming.erase(coming.begin() + long(i));
+    // A minute of a storm at full and at half strength, parked (after a minute and a half of it unheard: the thunder of
+    // the strikes before already rolling), each strike listed; its peak, how much of it the mixer's limiter took (over
+    // 0.9) and its loudness each half second. At full strength the first seed whose minute has a crack and its bolt.
+    for (const float strength : {1.0f, 0.5f}) {
+        constexpr int kRate = 48000, kFps = 60, kBefore = 90;
+        sound::Mixer mixer(kRate);
+        sound::Thunder thunder(mixer, 3, 1);
+        // (the first seed whose minute heard has a crack and its bolt, at full strength: a minute that shows one)
+        uint32_t seed = 1;
+        for (; strength == 1 && seed < 50; ++seed) {
+            light::Storm trial(seed);
+            trial.set_strength(strength);
+            const std::vector<light::Strike> all = trial.step(kBefore + 55);
+            if (std::any_of(all.begin(), all.end(), [&](const light::Strike& k) { return k.at > kBefore && k.bolt() && k.thunder() == light::ThunderKind::Near; })) break;
         }
-        thunder.update(ear, false);
-        mixer.mix(block.data(), block.size() / 2);
-        for (float x : block) pcm.push_back(gt3r::s16(std::lround(std::clamp(x, -1.0f, 1.0f) * 32767)));
+        light::Storm storm(seed);
+        storm.set_strength(strength);
+        std::vector<light::Strike> coming;
+        const sound::Listener ear{{0, 1.1f, 0}, {-1, 0, 0}, {0, 0, 1}};
+        std::vector<float> block(2 * kRate / kFps);
+        std::vector<gt3r::s16> pcm;
+        float peak = 0;
+        size_t limited = 0;
+        std::vector<double> loudness; // each half second's, dB
+        double sum = 0;
+        int counted = 0;
+        std::printf("a storm at %.0f%% (seed %u):\n", double(strength) * 100, seed);
+        for (int f = 0; f < (kBefore + 60) * kFps; ++f) {
+            const bool heard = f >= kBefore * kFps;
+            for (const light::Strike& s : storm.step(1.0 / kFps)) coming.push_back(s);
+            for (size_t i = 0; i < coming.size();) {
+                const light::Strike& s = coming[i];
+                if (s.thunder_at() > storm.clock()) {
+                    ++i;
+                    continue;
+                }
+                const float a = s.bearing * 3.14159265f / 180;
+                thunder.play(int(s.thunder()), s.variant, s.distance, {std::sin(a), 0, std::cos(a)}, s.energy);
+                if (heard)
+                    std::printf("  %5.1f s: a strike %5.0f m off at %3.0f degrees%s, heard %4.1f s later\n", s.at - kBefore, double(s.distance),
+                                double(s.bearing), s.bolt() ? " (a bolt)" : s.ground ? "" : " (in the clouds)", s.thunder_at() - s.at);
+                coming.erase(coming.begin() + long(i));
+            }
+            thunder.update(ear, false);
+            mixer.mix(block.data(), block.size() / 2);
+            if (!heard) continue;
+            for (float x : block) {
+                peak = std::max(peak, std::fabs(x)), limited += std::fabs(x) > 0.9f;
+                sum += double(x) * x;
+                pcm.push_back(gt3r::s16(std::lround(std::clamp(x, -1.0f, 1.0f) * 32767)));
+            }
+            if (++counted == kFps / 2) loudness.push_back(10 * std::log10(sum / double(block.size() * size_t(counted)) + 1e-12)), sum = 0, counted = 0;
+        }
+        std::sort(loudness.begin(), loudness.end());
+        std::printf("  peak %.2f, %zu samples limited; loudness each half second %.1f dB (a tenth) %.1f (half) %.1f (most)\n", double(peak), limited,
+                    loudness[loudness.size() / 10], loudness[loudness.size() / 2], loudness.back());
+        if (!write(strength == 1 ? "thunder-gen-storm-minute-100" : "thunder-gen-storm-minute-50", kRate, 2, pcm)) return 1;
     }
-    return write("thunder-gen-storm-minute", kRate, 2, pcm) ? 0 : 1;
+    return 0;
 }
 
 } // namespace openac::app

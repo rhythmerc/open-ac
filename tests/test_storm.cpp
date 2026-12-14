@@ -49,8 +49,11 @@ TEST(storm_strikes_the_same_for_a_seed) {
 // As often as the storm is strong: 1 a minute at its weakest to 8 at its strongest.
 TEST(storm_rate) {
     const double weak = double(an_hour(3, 0.01f).size()) / 60, strong = double(an_hour(3, 1).size()) / 60;
+    const double half = double(an_hour(3, 0.5f).size()) / 60;
+    std::printf("  strikes a minute: %.1f weak, %.1f at half, %.1f strong\n", weak, half, strong);
     CHECK(weak > 0.7 && weak < 1.4);
-    CHECK(strong > 7 && strong < 9);
+    CHECK(half > 7.5 && half < 12);
+    CHECK(strong > 23 && strong < 29);
 }
 
 // Thunder after its flash by the distance over the speed of sound: 3 s a kilometre.
@@ -73,10 +76,22 @@ TEST(storm_near_and_far) {
     }
     for (const Strike& s : weak) weak_nearest = std::min(weak_nearest, s.distance);
     const double n = double(strong.size());
-    CHECK(far / n > 0.8);                     // (evenly over the area: (18^2 - 6^2) / (18^2 - 0.25^2), 89%)
-    CHECK(near > 0 && near / n < 0.02);       // (a crack is rare)
-    CHECK(ground / n > 0.18 && ground / n < 0.32); // (a quarter to the ground)
+    CHECK(far / n > 0.5);                     // (the 60% not over the car evenly over the area: 89% of them far)
+    CHECK(near / n > 0.05 && near / n < 0.14); // (cracks: the core's within 1.5 km, a quarter of it)
+    CHECK(ground / n > 0.25 && ground / n < 0.37); // (a quarter to the ground; of the core's, 40%)
     CHECK(weak_nearest > 5000);
+    // At full strength a crack with its bolt every 30 to 90 s; at half, rarely.
+    const auto cracks = [](const std::vector<Strike>& all) {
+        return double(std::count_if(all.begin(), all.end(), [](const Strike& s) { return s.bolt() && s.thunder() == ThunderKind::Near; })) / 60;
+    };
+    const double strong_cracks = cracks(strong), half_cracks = cracks(an_hour(11, 0.5f));
+    std::printf("  cracks with a bolt a minute: %.2f strong, %.2f at half\n", strong_cracks, half_cracks);
+    CHECK(strong_cracks > 0.67 && strong_cracks < 2 && half_cracks < 0.25);
+    // No strobe: flashes near enough to see at least kLeastSeenApart apart.
+    double last = -1e9, closest = 1e9;
+    for (const Strike& s : strong)
+        if (s.distance < kBoltReach) closest = std::min(closest, s.at - last), last = s.at;
+    CHECK(closest >= Storm::kLeastSeenApart - 1e-9);
 }
 
 // A bolt is seen only to the ground and near; a far strike's flash is a faint flicker; thunder's kind by distance.

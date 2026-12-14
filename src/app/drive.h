@@ -436,6 +436,8 @@ private:
     light::Storm storm_;
     std::optional<std::array<float, 4>> storm_strike_;
     double bolt_held_until_ = -1;
+    bool storm_rolled_ = false;  // its minute before met (update_storm) since it last began
+    double storm_started_ = 0;   // its clock then
     std::vector<light::Strike> flashing_, thunder_due_;
     std::optional<light::Strike> bolt_;
     render::BoltLook bolt_look_; // its shape (light/bolt.h) as ways from the eyes, and its light now

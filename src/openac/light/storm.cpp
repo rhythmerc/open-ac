@@ -55,14 +55,20 @@ float Storm::uniform() {
 Strike Storm::next(double after) {
     Strike s;
     // The time to it: a Poisson process at the storm's rate.
-    const float rate = (kRarest + (kMost - kRarest) * strength_) / 60; // a second
+    const float rate = (kRarest + (kMost - kRarest) * std::pow(strength_, 1.5f)) / 60; // a second
     s.at = after - std::log(std::max(1e-6f, 1 - uniform())) / rate;
-    // Where: evenly over the ring from the nearest it comes to kHeardReach (so most are far).
+    // Where: evenly over the ring from the nearest it comes to kHeardReach (so most are far); or, its core's share,
+    // over the ring from the nearest to kCoreReach. One near enough to be seen too soon after the last is farther off.
     const float nearest = kFarthestNear + (kNearestNear - kFarthestNear) * strength_;
-    const float u = uniform();
-    s.distance = std::sqrt(nearest * nearest + u * (kHeardReach * kHeardReach - nearest * nearest));
+    const bool core = uniform() < kCoreShare * strength_ * strength_ && nearest < kCoreReach;
+    const auto ring = [&](float from, float to) { return std::sqrt(from * from + uniform() * (to * to - from * from)); };
+    s.distance = core ? ring(nearest, kCoreReach) : ring(nearest, kHeardReach);
+    if (s.distance < kBoltReach) {
+        if (s.at - last_seen_ < kLeastSeenApart) s.distance = ring(kBoltReach, kHeardReach);
+        else last_seen_ = s.at;
+    }
     s.bearing = 360 * uniform();
-    s.ground = uniform() < 0.25f;
+    s.ground = uniform() < (core ? kCoreGround : kGroundShare);
     s.energy = 0.6f + uniform();
     // Its strokes: one within the clouds; to the ground 1 to 4, 40 to 60 ms apart (each later one less likely).
     s.strokes = 1;

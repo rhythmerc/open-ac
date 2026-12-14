@@ -4,10 +4,13 @@
 // seen, at most a faint flicker of the clouds; the near ones a bolt, a bright flash and a hard crack. The Enhanced
 // weather's alone, while it rains (the game's weathers have none).
 //
-// Ours, from the climatology of thunderstorms: a storm's flashes come a few a minute (more in a strong one), about a
-// quarter of them to the ground and the rest within the clouds; a flash to the ground is a few return strokes some
-// 40 to 60 ms apart; thunder carries 15 to 25 km. Strikes fall evenly over the ground round the car out to kHeardReach,
-// so most are far (a ring's area grows with its radius); a stronger storm comes closer.
+// Ours, from the climatology of thunderstorms: a storm's flashes come from one or two a minute to 20 or 30 in a severe
+// one, most of them within the clouds; a flash to the ground is a few return strokes some 40 to 60 ms apart; thunder
+// carries 15 to 25 km, so under a strong storm it rolls almost without a break. Strikes fall evenly over the ground
+// round the car out to kHeardReach, so most are far (a ring's area grows with its radius); a stronger storm comes
+// closer, and more of it is over the car (its core: kCoreShare of its strikes at full strength within kCoreReach, more
+// of them to the ground), so that at full strength a crack and its bolt come every minute or so. Flashes near enough
+// to be seen come no closer together than kLeastSeenApart (a later one is taken farther off): no strobe.
 
 #include <algorithm>
 #include <array>
@@ -60,15 +63,19 @@ float flash_reach(float distance);
 class Storm {
 public:
     explicit Storm(uint32_t seed = 1) : rng_(seed ? seed : 1) {}
-    // How strong it is, 0 (none) to 1: how often it strikes (kRarest to kMost a minute) and how close it comes (to within
-    // lerp(kFarthestNear, kNearestNear) at the closest).
+    // How strong it is, 0 (none) to 1: how often it strikes (kRarest to kMost a minute, as the strength to the power
+    // 1.5: half strength some 10) and how close it comes (to within lerp(kFarthestNear, kNearestNear) at the closest;
+    // its core's share as the strength squared).
     void set_strength(float strength);
     float strength() const { return strength_; }
     // The strikes from where the clock was to `seconds` later (their flash in that time), the clock then there.
     std::vector<Strike> step(double seconds);
     double clock() const { return clock_; }
 
-    static constexpr float kRarest = 1, kMost = 8;                  // strikes a minute, at strength 0+ and 1
+    static constexpr float kRarest = 1, kMost = 26;                 // strikes a minute, at strength 0+ and 1
+    static constexpr float kCoreShare = 0.4f, kCoreReach = 3000;    // the share over the car at full strength; m
+    static constexpr float kGroundShare = 0.25f, kCoreGround = 0.4f; // to the ground, of all; of the core's
+    static constexpr double kLeastSeenApart = 2.5;                  // s between flashes within kBoltReach
     static constexpr float kFarthestNear = 6000, kNearestNear = 250; // m: the nearest strikes come, at strength 0+ and 1
 
 private:
@@ -78,6 +85,7 @@ private:
     float strength_ = 0;
     double clock_ = 0;
     double next_at_ = -1; // the next strike's time (-1: not drawn yet)
+    double last_seen_ = -1e9; // the last strike's within kBoltReach
     Strike pending_;
 };
 

@@ -1611,9 +1611,17 @@ void Drive::shade_sun() {
 
 void Drive::update_storm(double seconds) {
     // Only while it rains, the Enhanced weather's (the clock stands still otherwise, its strikes none).
-    const bool storming = has_wind_ && look_.raining() && rain_.intensity > 0.05f;
+    const bool storming = has_wind_ && look_.raining() && rain_.intensity > 0.05f && storm_.strength() > 0;
+    // A storm met already going: the thunder of its last minute's strikes (unseen) still on its way, so that a strong
+    // one rolls from the start.
+    if (storming && !storm_rolled_) {
+        for (const light::Strike& k : storm_.step(60))
+            if (k.thunder_at() > storm_.clock()) thunder_due_.push_back(k);
+        storm_started_ = storm_.clock();
+    }
+    storm_rolled_ = storming;
     std::vector<light::Strike> struck = storming ? storm_.step(seconds) : std::vector<light::Strike>{};
-    if (storming && storm_strike_ && storm_.clock() >= (*storm_strike_)[2]) {
+    if (storming && storm_strike_ && storm_.clock() - storm_started_ >= (*storm_strike_)[2]) {
         light::Strike k;
         k.at = storm_.clock(), k.distance = (*storm_strike_)[0], k.bearing = (*storm_strike_)[1], k.ground = true;
         k.strokes = 3, k.stroke_at = {0, 0.05f, 0.11f, 0}, k.seed = 7;
