@@ -493,6 +493,8 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 	.stage.packing .view { height: 68dp; }
 	.pack-body { font-size: 13.5dp; line-height: 1.4; }
 	.stage.packed .view { height: 112dp; }
+	.packed .pack-head .quiet { font-size: 13.5dp; }
+	.packed .pack-head .strong { font-size: 15dp; }
 	.stage.packing, .stage.packed { gap: 10dp; }
 	.pack-band { padding: 12dp 14dp; gap: 6dp; }
 	.pack-acts .primary, .pack-acts .outlined, .pack-acts .link { height: 38dp; line-height: 38dp; }
