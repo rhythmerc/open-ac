@@ -298,7 +298,10 @@ struct LauncherView::State {
     std::string pack_for() const; // the chosen track's pack job's state: "", "waiting", "going", "failed", "done"
     const launcher::Job* pack_job(const std::string& track) const;
     void describe_packing(); // the chosen track's band and the confirmation
-    std::string drive_why, busy_line; // Drive grayed by "pack" (the track wants its pack) or "jobs" (a heavy job); its hint's words
+    std::string drive_why; // Drive grayed by "pack" (the track wants its pack) or "jobs" (a heavy job)
+    // Its hint then (tip_kind "jobs" or "pack"): a title; the job going, how far (tip_pct, "" while it waits) and how
+    // many more wait; or why the track is packed first.
+    Rml::String tip_kind, tip_title, tip_job, tip_pct, tip_share = "0%", tip_more, tip_why;
     bool drive_tip = false, hint_pack = false; // the hint shown by a press on grayed Drive; its Pack now
     void describe_configs();   // Settings' rows
     Rml::String cars_owned, cars_here, tracks_owned, tracks_here; // (the stage with nothing chosen)
@@ -474,7 +477,8 @@ bool LauncherView::State::bind() {
         {"csp_head", &csp_head}, {"csp_sub", &csp_sub}, {"csp_act", &csp_act}, {"csp_do", &csp_do}, {"csp_tone", &csp_tone}, {"extras_line", &extras_line},
         {"extras_act", &extras_act}, {"tp_state", &tp_state}, {"tp_line", &tp_line}, {"tp_share", &tp_share}, {"tp_pct", &tp_pct},
         {"tp_figures", &tp_figures}, {"tp_packed", &tp_packed}, {"cf_name", &cf_name}, {"cf_models", &cf_models},
-        {"cf_pack", &cf_pack}, {"cf_warn", &cf_warn}, {"cf_time", &cf_time}, {"arrive_line", &arrive_line}, {"hint_head", &hint_head}, {"hint_names", &hint_names}, {"hint_share", &hint_share}, {"hint_amount", &hint_amount},
+        {"cf_pack", &cf_pack}, {"tip_kind", &tip_kind}, {"tip_title", &tip_title}, {"tip_job", &tip_job}, {"tip_pct", &tip_pct},
+        {"tip_share", &tip_share}, {"tip_more", &tip_more}, {"tip_why", &tip_why}, {"cf_warn", &cf_warn}, {"cf_time", &cf_time}, {"arrive_line", &arrive_line}, {"hint_head", &hint_head}, {"hint_names", &hint_names}, {"hint_share", &hint_share}, {"hint_amount", &hint_amount},
         {"weather_look", &weather_look}, {"rain_fig", &rain_fig}, {"clouds_fig", &clouds_fig}, {"fog_fig", &fog_fig}, {"wind_fig", &wind_fig}, {"storm_fig", &storm_fig}, {"time_fig", &time_fig}, {"pace", &pace}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("job_rows", &job_rows) && c.Bind("folder_parts", &folder_parts);
@@ -880,18 +884,24 @@ void LauncherView::State::describe() {
     if (drive_mode == "drive" && !going.empty()) drive_mode = "wait"; // (optional ones going)
     // A track that wants its pack is packed first; while a heavy job (a mod installed, a track packed) waits or goes,
     // Drive waits for it. Either way Drive is grayed, its hint saying why (below).
-    drive_why.clear();
+    drive_why.clear(), tip_kind.clear(), tip_job.clear(), tip_pct.clear(), tip_more.clear(), tip_share = "0%";
     describe_packing();
     if (drive_mode == "drive" && packs_on && (tp_state == "wants" || tp_state == "failed")) drive_why = "pack";
     if (drive_mode == "drive") {
         const launcher::Job* busy = nullptr;
-        for (const launcher::Job& j : heavy)
+        int open = 0;
+        for (const launcher::Job& j : heavy) {
             if (j.state == launcher::Job::State::Going || (!busy && j.state == launcher::Job::State::Waiting)) busy = &j;
+            open += j.state == launcher::Job::State::Going || j.state == launcher::Job::State::Waiting;
+        }
         if (busy) {
             std::string name = busy->kind == launcher::Job::Kind::Pack ? busy->id : busy->name;
             if (busy->kind == launcher::Job::Kind::Pack)
                 if (const launcher::Track* t = installed.track(busy->id); t && !t->name.empty()) name = t->name;
-            drive_why = "jobs", busy_line = std::string("Waiting for Jobs: ") + (busy->kind == launcher::Job::Kind::Pack ? "packing " : "installing ") + name;
+            drive_why = "jobs", tip_kind = "jobs", tip_title = "Waiting for Jobs";
+            tip_job = std::string(busy->kind == launcher::Job::Kind::Pack ? "Packing " : "Installing ") + name;
+            if (busy->state == launcher::Job::State::Going) tip_pct = percent(busy->share), tip_share = tip_pct;
+            if (open > 1) tip_more = "+" + std::to_string(open - 1) + " more";
         }
     }
     if (!drive_why.empty()) drive_mode = "wait";
@@ -919,9 +929,11 @@ void LauncherView::State::describe() {
         }
         if (!hint_head.empty()) hint_head[0] = char(std::toupper(static_cast<unsigned char>(hint_head[0])));
     }
-    if (!hint_on && drive_why == "jobs") hint_on = true, hint_head = busy_line;
-    if (!hint_on && drive_why == "pack")
-        hint_on = true, hint_pack = true, hint_head = "Pack it first", hint_names = "This track needs to be packed by open-ac to perform correctly on this headset.";
+    // (a download's hint first, in its own words; else the job's or the pack's)
+    if (hint_on) tip_kind.clear();
+    else if (drive_why == "jobs") hint_on = true;
+    else if (drive_why == "pack")
+        hint_on = true, hint_pack = true, tip_kind = "pack", tip_title = "Pack it first", tip_why = "This track needs to be packed to perform correctly on this headset.";
     if (!hint_on) drive_tip = false;
     // The places the track has (all of them until they are read).
     starts.clear();

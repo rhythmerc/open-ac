@@ -86,7 +86,9 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   its card.
 - **Drive's hint**: over Drive while the pointer is on it and it waits (the headset's pointer hovers too; on a
   touchscreen, which does not, pressing grayed Drive shows it), why: a download, Steam's or CSP's (the optional ones
-  skippable), a heavy job in Jobs, or a track to pack first.
+  skippable), a heavy job in Jobs, or a track to pack first. For Jobs: "Waiting for Jobs", the job going ("Packing
+  Black Cat County") with its bar and percentage, "+2 more" when more wait, and Open Jobs; for a pack: "Pack it
+  first", why, and Pack now.
 - **Reading your cars and tracks**: while the library is read, on a thread of its own (on the Quest each folder listed
   is a call to Android's documents provider, 40 to 120 ms; the cars and tracks are read eight at a time).
 

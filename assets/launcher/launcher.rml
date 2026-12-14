@@ -538,7 +538,16 @@
 		<!-- Why Drive waits (or what it goes without), while Drive is highlighted; pressed, the downloads. Its padding
 		     below keeps the highlight on the way up to it. -->
 		<div class="hint" data-if="hint_on" data-class-shown="drive_tip"><div class="hint-box" data-class-caution="hint_caution">
-			<button class="hint-body" data-event-click="hint_open">
+			<!-- Why Drive waits for Jobs, or for the track's pack: a title, the job going (its progress, how many more), or why. -->
+			<div class="tip" data-if="tip_kind != ''">
+				<p class="tip-title">{{tip_title}}</p>
+				<p class="tip-job" data-if="tip_kind == 'jobs'">{{tip_job}}</p>
+				<div class="hint-bar-line" data-if="tip_pct != ''"><div class="hint-bar"><div class="dl-chip-fill" data-style-width="tip_share"/></div><p class="small">{{tip_pct}}</p></div>
+				<p class="small" data-if="tip_kind == 'pack'">{{tip_why}}</p>
+				<p class="small" data-if="tip_more != ''">{{tip_more}}</p>
+			</div>
+			<button class="hint-link" data-if="tip_kind == 'jobs'" data-event-click="hint_open">Open Jobs</button>
+			<button class="hint-body" data-if="tip_kind == ''" data-event-click="hint_open">
 				<p class="hint-head">{{hint_head}}</p>
 				<div class="hint-bar-line" data-if="hint_bar"><div class="hint-bar"><div class="dl-chip-fill" data-style-width="hint_share"/></div><p class="small">{{hint_amount}}</p></div>
 				<p class="small" data-if="hint_names != ''">{{hint_names}}</p>

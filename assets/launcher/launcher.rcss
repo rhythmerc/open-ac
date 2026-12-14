@@ -405,6 +405,10 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .hint-box.caution .hint-head { color: var(--oa-caution); }
 .hint-bar-line { display: flex; align-items: center; gap: 10dp; }
 .hint-bar { flex: 1 1 0; height: 4dp; border-radius: 2dp; background-color: var(--oa-ground); }
+/* Drive's hint for Jobs and for a pack: its title, the job (its progress, how many more), its link. */
+.tip { display: flex; flex-direction: column; gap: 6dp; }
+.tip-title { font-weight: 700; font-size: 17dp; }
+.tip-job { font-size: 15dp; color: var(--oa-text-body); word-break: break-word; }
 .hint-link { align-self: flex-start; font-size: 15dp; font-weight: 600; color: var(--oa-accent); }
 .dl-foot { display: flex; gap: 12dp; padding-top: 14dp; border-top: 1dp var(--oa-hairline); }
 .dl-foot .outlined { height: 44dp; line-height: 41dp; font-size: 15dp; }
