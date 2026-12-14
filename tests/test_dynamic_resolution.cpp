@@ -173,15 +173,15 @@ TEST(dynamic_resolution_brakes_for_misses_the_times_do_not_explain) {
     };
     frames(5, false);
     CHECK(d.share() == 1.0f);
-    frames(2, true);
-    CHECK(d.size() < 1.2f && d.size() > 1.1f);
-    frames(1, false);
-    CHECK(d.size() < 1.2f);
+    // Misses: down two steps (and held there half a second, longer as they keep coming), never far.
+    float least = 1.2f;
+    for (int i = 0; i < 2 * 36; ++i) d.drawn(25, d.size()), d.frame(i % 12 == 0 ? 2 * kBudget : kBudget, kBudget, 5), least = std::min(least, d.size());
+    CHECK(least < 1.2f && least > 1.1f);
     frames(5, false);
     CHECK(d.share() == 1.0f);
 }
 
-// A long hold after missed frames (the brake's, up to 30 s) is not carried into another way of showing frames.
+// A long hold after missed frames (the brake's, up to 4 s) is not carried into another way of showing frames.
 TEST(dynamic_resolution_starts_again_when_frames_are_shown_another_way) {
     const auto held = [](render::DynamicResolution& d) {
         d.set_most(1.2f);
@@ -196,7 +196,7 @@ TEST(dynamic_resolution_starts_again_when_frames_are_shown_another_way) {
     };
     render::DynamicResolution same;
     held(same);
-    frames(same, 2, kBudget);
+    frames(same, 0.25, kBudget);
     CHECK(same.size() < 1.2f); // (still held)
     render::DynamicResolution restarted;
     held(restarted);
@@ -311,7 +311,7 @@ TEST(taa_auto_holds_between_changes) {
     double since_off = off.flips.empty() ? 0 : 3 - off.flips[0].first;
     while (!d.taa() && since_off < 30) run_auto(d, 0.25, steady(8)), since_off += 0.25;
     const double hold = render::DynamicResolution::kTaaHoldMs / 1000, back = std::max(hold, render::DynamicResolution::kTaaRoomMs / 1000);
-    // (back after the room's time, and the brake's own hold of 4 s where the heavy frames were missed; no TAA hold more)
+    // (back after the room's time, and the brake's own hold where the heavy frames were missed; no TAA hold more)
     CHECK(d.taa() && since_off >= back - 0.05 && since_off < back + 4.5);
     // Heavy at once: TAA held on for the hold, then off; light again after 15 s: back on after the room's time (the
     // hold the same, never longer).

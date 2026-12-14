@@ -214,7 +214,7 @@ float DynamicResolution::frame(double ms, double budget_ms, double cpu_ms) {
     if (brake_at_ > 0 && now_ >= brake_at_) {
         brake_at_ = 0;
         for (double& t : late_) t = -1e9;
-        const double shortest = timed ? 4000 : 15000, longest = timed ? 30000 : 60000;
+        const double shortest = timed ? 500 : 15000, longest = timed ? 4000 : 60000; // (timed: 0.5 s, the user's, 2026-12-14; 4 s before)
         hold_ms_ = hold_ms_ > 0 && now_ < ceiling_until_ + 15000 ? std::min(2 * hold_ms_, longest) : shortest;
         ceiling_ = std::max(size_ - 2 * kStep, least_), ceiling_until_ = now_ + hold_ms_;
         if (taa_off(ceiling_, -1)) ceiling_ = size_; // (in place of the step down, held there as long)

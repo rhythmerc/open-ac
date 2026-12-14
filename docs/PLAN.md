@@ -367,7 +367,7 @@ second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution
 - The rules (`render/dynamic_resolution.h`): a frame's cost is taken as a fixed part and one that goes with the pixels, the split
   learned from the frames either side of each change. Down at once to the size expected to fit when 3 of 5 frames are over 98% of
   the time between two frames; up at once to the largest that would fit the last half second's slow frames in 95%. Missed frames
-  which the times do not explain take it down a little, for 4 seconds or more.
+  which the times do not explain take it down a little, for half a second or more (twice as long again soon, to 4 s).
 - A version with small steps up and holds of 15 seconds took 13 to 18 seconds to be back after a heavy moment (a made-up GPU); this
   one takes half a second.
 - With the first version (2026-12-08, eyes at 1.2, MSAA 2, mirrors in stereo with four samples) the runtime told 20 ms at Monza 1966

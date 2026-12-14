@@ -15,7 +15,7 @@
 // - up when the slow ones of the last half second's frames (the 90th percentile) would fit kAim at a larger one; an up that
 //   has to be undone within a second makes the next wait twice as long, to 4 seconds;
 // - the brake: frames missed while the GPU is near full and the CPU is not the cause, which the frames' own times do not explain, take it
-//   down two steps, and it stays below for 4 seconds, twice as long (to 30) if that happens again soon.
+//   down two steps, and it stays below for half a second, twice as long (to 4 seconds) if that happens again soon.
 // Without the GPU's times the brake is all there is, with holds of 15 to 60 seconds, and a small step up after 2 clean seconds.
 // Frames shown another way (another refresh rate, space warp, half rate) start it again from the size it is at (restart).
 //
