@@ -17,6 +17,7 @@
 #include "openac/sim/wet_grip.h"
 #include "openac/sound/rain_sound.h"
 #include "openac/sound/wiper_sound.h"
+#include "openac/ui/rml.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -709,12 +710,12 @@ TEST(wiper_sound) {
     double early = 0, all = 0;
     for (size_t i = 0; i < t.pcm.size(); ++i) (i < 480 ? early : all) += double(t.pcm[i]) * double(t.pcm[i]);
     CHECK(early > 0.85 * (early + all));
-    // Played as the wipers go: the blade as it moves, a thock a stroke; on a frame parked between cycles it runs on;
-    // parked longer, all of it stops. On dry glass, the far end's thock, then its chirp.
+    // Played as the wipers go (made in code: no recordings): the blade as it moves, a thock a stroke; on a frame parked
+    // between cycles it runs on; parked longer, all of it stops. On dry glass, the far end's thock, then its chirp.
     sound::Mixer mixer(8000);
     std::vector<float> out(2 * 400);
     {
-        sound::WiperSound wipers(mixer, 1);
+        sound::WiperSound wipers(mixer, nullptr, 1);
         sound::WiperHeard w;
         wipers.update(w, 0.02f);
         CHECK(mixer.voices() == 0);
@@ -736,6 +737,143 @@ TEST(wiper_sound) {
         for (int k = 1; k < 50; ++k) wipers.update(w, 0.01f), mixer.mix(out.data(), 80);
         CHECK(mixer.voices() == 2); // at 0.5 s: the scrape and the chirp (the thock over)
     }
+}
+
+namespace {
+
+// The wipers as Drive runs them (45 or 65 cycles a minute, parked a frame between cycles, `pause` s between them
+// intermittent; the blades out as a cosine, turning back at a half), `frame` s a frame for `seconds`: the cues heard.
+std::vector<sound::WiperCue> wiper_cues(bool fast, double frame, double seconds, double pause, float turn = 0.5f) {
+    const double per_second = (fast ? 65.0 : 45.0) / 60;
+    sound::WiperSchedule schedule;
+    std::vector<sound::WiperCue> all, cues;
+    double phase = 0, wait = 0;
+    for (double t = 0; t < seconds; t += frame) {
+        const double was = phase;
+        if (phase > 0 || (wait -= frame) <= 0) {
+            phase += frame * per_second;
+            if (phase >= 1) phase = 0, wait = pause;
+        }
+        sound::WiperHeard h;
+        h.moving = phase > 0, h.fast = fast, h.cycle = float(1 / per_second), h.turn = turn;
+        h.out = h.moving ? float(0.5 - 0.5 * std::cos(6.283185307 * phase)) : 0.0f;
+        h.strokes = sound::wiper_strokes(was, phase, turn);
+        schedule.step(h, cues);
+        all.insert(all.end(), cues.begin(), cues.end());
+    }
+    return all;
+}
+
+int count(const std::vector<sound::WiperCue>& cues, sound::WiperThock thock) {
+    int n = 0;
+    for (const sound::WiperCue& c : cues) n += c.thock == thock;
+    return n;
+}
+
+} // namespace
+
+TEST(wiper_recordings) {
+    using T = sound::WiperThock;
+    // The schedule: at a steady speed a near thock and a stroke out as each cycle begins (the parked frame between
+    // cycles no rest), a far thock and a stroke back at the turn, whatever the frame's length; each stroke as long as
+    // its share of the cycle.
+    for (const double frame : {1.0 / 90, 1.0 / 36}) {
+        const std::vector<sound::WiperCue> c = wiper_cues(false, frame, 4.3, 0);
+        CHECK(count(c, T::SlowNear) == 4 && count(c, T::SlowFar) == 3 && count(c, T::Park) == 0 && c.size() == 7);
+        for (const sound::WiperCue& q : c)
+            CHECK(q.stroke && q.out == (q.thock == T::SlowNear) && near(q.seconds, 2.0 / 3, 1e-3));
+    }
+    // Intermittent: a cycle, the rest's thock as it parks (no stroke), 5 s parked, the next.
+    const std::vector<sound::WiperCue> inter = wiper_cues(false, 1.0 / 60, 7.5, 5);
+    CHECK(count(inter, T::SlowNear) == 2 && count(inter, T::SlowFar) == 2 && count(inter, T::Park) == 1);
+    CHECK(inter.size() == 5 && inter[2].thock == T::Park && !inter[2].stroke);
+    // The fast speed's thocks; a turn short of the middle shares the cycle so (65 a minute: 0.923 s).
+    const std::vector<sound::WiperCue> fast = wiper_cues(true, 1.0 / 72, 2, 0, 0.4f);
+    CHECK(count(fast, T::FastNear) == 3 && count(fast, T::FastFar) == 2 && count(fast, T::SlowNear) == 0);
+    CHECK(near(fast[0].seconds, 0.4 * 60 / 65, 1e-3) && near(fast[1].seconds, 0.6 * 60 / 65, 1e-3));
+    // A long frame in which the turn passed and the cycle ended: the far end's thock, then (parked on) the rest's.
+    {
+        sound::WiperSchedule schedule;
+        std::vector<sound::WiperCue> cues;
+        sound::WiperHeard h;
+        h.moving = true, h.out = 0.8f, h.strokes = 0;
+        schedule.step(h, cues);
+        h.moving = false, h.out = 0, h.strokes = sound::wiper_strokes(0.45, 0, 0.5);
+        schedule.step(h, cues);
+        CHECK(cues.size() == 1 && cues[0].thock == T::SlowFar && !cues[0].out);
+        h.strokes = 0;
+        schedule.step(h, cues);
+        CHECK(cues.size() == 1 && cues[0].thock == T::Park);
+        schedule.step(h, cues);
+        CHECK(cues.empty());
+    }
+    // The clip for a stroke: the speed whose clip is nearest its length, played a little faster or slower to fill it
+    // (0.8 to 1.25 times).
+    const float lengths[2] = {0.667f, 0.462f};
+    sound::WiperFit f = sound::wiper_fit(lengths, 2, 0.667f);
+    CHECK(f.index == 0 && near(f.speed, 1, 1e-4));
+    f = sound::wiper_fit(lengths, 2, 0.6f);
+    CHECK(f.index == 0 && near(f.speed, 0.667 / 0.6, 1e-3));
+    f = sound::wiper_fit(lengths, 2, 0.5f);
+    CHECK(f.index == 1 && near(f.speed, 0.462 / 0.5, 1e-3));
+    f = sound::wiper_fit(lengths, 2, 2.0f);
+    CHECK(f.index == 0 && near(f.speed, 0.8, 1e-4));
+    f = sound::wiper_fit(lengths, 2, 0.2f);
+    CHECK(f.index == 1 && near(f.speed, 1.25, 1e-4));
+    // Their level: a little louder dry; the squeak only on drying glass (none wetter than 0.6), at the slow speed.
+    sound::WiperHeard g;
+    g.moving = true, g.speed = 0.5f;
+    g.water = 0;
+    const sound::WiperMix dry = sound::wiper_mix(g);
+    g.water = 0.7f;
+    const sound::WiperMix wet = sound::wiper_mix(g);
+    g.water = 0, g.fast = true;
+    CHECK(dry.recorded > wet.recorded && wet.recorded > 0 && dry.squeak > 0 && wet.squeak == 0 && sound::wiper_mix(g).squeak == 0);
+    // The recordings (assets/sounds/wipers): all there, mono, the strokes as long as the game's (45 and 65 a minute),
+    // the thocks short; none from a folder without them.
+    CHECK(!sound::load_wiper_clips("no/such/folder"));
+    const std::shared_ptr<const sound::WiperClips> clips = sound::load_wiper_clips(ui::asset("sounds/wipers"));
+    CHECK(clips != nullptr);
+    if (!clips) return;
+    for (int w = 0; w < 2; ++w)
+        for (int t = 0; t < sound::WiperClips::kTakes; ++t) {
+            const sound::Clip& slow = *clips->strokes[0][w][t], &quick = *clips->strokes[1][w][t];
+            CHECK(slow.channels == 1 && near(double(slow.frames) / slow.rate, 40.0 / 60, 0.005));
+            CHECK(quick.channels == 1 && near(double(quick.frames) / quick.rate, 30.0 / 65, 0.005));
+        }
+    for (const auto& t : clips->thocks) CHECK(t && t->channels == 1 && t->frames < t->rate * 3 / 10);
+    CHECK(clips->squeak && clips->squeak->frames < clips->squeak->rate * 6 / 10 && clips->thock_peak > 0.3f);
+    // Played: as loud as the sound made in code (its rms over a few cycles, the rest of the mix the same: within 1 dB),
+    // slow and fast, wet and dry; never more than a few voices (each stroke's let go as the next begins).
+    const auto rms = [&](std::shared_ptr<const sound::WiperClips> with, bool quick, float water) {
+        sound::Mixer m(16000);
+        sound::WiperSound wipers(m, with, 1);
+        const double per_second = (quick ? 65.0 : 45.0) / 60, frame = 1.0 / 50;
+        double phase = 0, sum = 0;
+        std::vector<float> block(2 * 320);
+        size_t n = 0;
+        for (double t = 0; t < 4; t += frame) {
+            const double was = phase;
+            phase += frame * per_second;
+            if (phase >= 1) phase = 0;
+            sound::WiperHeard h;
+            h.moving = phase > 0, h.fast = quick, h.water = water, h.cycle = float(1 / per_second);
+            h.out = h.moving ? float(0.5 - 0.5 * std::cos(6.283185307 * phase)) : 0.0f;
+            h.speed = h.moving ? float(0.35 * 1.745 * 3.14159265 * std::fabs(std::sin(6.283185307 * phase)) * per_second) : 0.0f;
+            h.strokes = sound::wiper_strokes(was, phase, 0.5);
+            wipers.update(h, float(frame));
+            m.mix(block.data(), 320);
+            for (float v : block) sum += double(v) * v, ++n;
+            CHECK(m.voices() <= 8);
+        }
+        return 10 * std::log10(sum / double(n) + 1e-20);
+    };
+    for (const bool quick : {false, true})
+        for (const float water : {0.0f, 1.0f}) {
+            const double made = rms(nullptr, quick, water), recorded = rms(clips, quick, water);
+            std::printf("    wipers %s, %s: made in code %.1f dB, recorded %.1f dB\n", quick ? "fast" : "slow", water > 0 ? "wet" : "dry", made, recorded);
+            CHECK(std::fabs(recorded - made) < 1);
+        }
 }
 
 // The windscreen (render/windscreen.h): a car of a sloped pane ahead of the eyes and a flat dash below it, and a wiper

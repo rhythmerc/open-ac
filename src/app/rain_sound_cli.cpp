@@ -57,6 +57,7 @@ struct Wiper {
         heard.moving = phase > 0, heard.fast = m.wipers == 2, heard.out = b, heard.inside = m.inside;
         heard.speed = heard.moving ? float(0.35 * 1.745 * 3.14159265 * std::fabs(std::sin(6.283185307 * phase)) * per_second) : 0.0f;
         heard.strokes += sound::wiper_strokes(was, phase, 0.5);
+        heard.cycle = float(1 / per_second), heard.turn = 0.5f;
     }
 };
 

@@ -1,12 +1,27 @@
 #include "openac/sound/wiper_sound.h"
 
+#include "openac/ui/rml.h"
+
+#include "base/file.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <mutex>
+#include <optional>
+#include <string>
 #include <vector>
 
+// stb_vorbis's declarations (its implementation: sound/stb_vorbis.cpp).
+#define STB_VORBIS_HEADER_ONLY
+#define STB_VORBIS_NO_STDIO
+#define STB_VORBIS_NO_PUSHDATA_API
+#include "stb_vorbis.c"
+
 // What each part is made from, and where the facts come from, is in docs/RAIN.md "Wiper sound". The levels, the pitch's
-// curve and the mix are ours, set by ear; marked so where they are set.
+// curve and the mix are ours, set by ear; marked so where they are set. The recordings are cut by tools/wiper_clips.py.
 
 namespace openac::sound {
 
@@ -164,11 +179,21 @@ WiperMix wiper_mix(const WiperHeard& h) {
     // The chirp: its loudest 20 ms 30 dB under a thock's (measured), on dry glass, at the slower speeds (at the fast one
     // none stands apart from the thocks).
     m.chirp = h.fast ? 0.0f : 0.0016f * dry * dry;
-    if (!h.inside) m.swish *= 0.5f, m.scrape *= 0.5f, m.chirp *= 0.5f, m.thock *= 0.35f;
+    // The recordings: the slow speed's near thock's peak, a little louder on dry glass as the thock made in code, the
+    // rest as recorded against it; at each speed as loud in rms over its cycles as the sound made in code was (by ear
+    // at that level in the headset: 9 dB over the rain below), wet or dry (within 1 dB: the wiper_recordings test).
+    // The recordings' thocks louder at the fast speed, against the made ones' quieter there, so turned down there 3.5
+    // dB more. The squeak as the glass dries, 18 dB under that thock at its driest (ours: the recording's was louder
+    // than its thocks, the chirp measured on the user's car 30 dB under), at the slower speeds; none on glass wetter
+    // than 0.6 (the drying glass of the recording's end).
+    const float recorded = h.fast ? 0.036f : 0.054f;
+    m.recorded = recorded * (0.8f + 0.4f * dry);
+    m.squeak = h.fast ? 0.0f : 0.125f * recorded * smooth(0.4f, 0.9f, dry);
+    if (!h.inside) m.swish *= 0.5f, m.scrape *= 0.5f, m.chirp *= 0.5f, m.thock *= 0.35f, m.recorded *= 0.35f, m.squeak *= 0.5f;
     // All of it against the rain heard from the seat: 9 dB up (by ear in the headset: at the recording's level the
     // wipers were lost under the rain).
     constexpr float kOverRain = 2.8f;
-    m.swish *= kOverRain, m.scrape *= kOverRain, m.chirp *= kOverRain, m.thock *= kOverRain;
+    m.swish *= kOverRain, m.scrape *= kOverRain, m.chirp *= kOverRain, m.thock *= kOverRain, m.recorded *= kOverRain, m.squeak *= kOverRain;
     return m;
 }
 
@@ -221,12 +246,106 @@ Clip make_wiper_thock(int index, int rate, unsigned seed) {
     return to_clip(x, rate);
 }
 
-WiperSound::WiperSound(Mixer& mixer, unsigned seed) : mixer_(mixer), random_(seed * 2246822519u + 3266489917u) {
+namespace {
+
+// A clip of the recordings: its Ogg Vorbis file decoded whole (the engine's stb_vorbis), mono; null when it is not
+// there or does not decode.
+std::shared_ptr<const Clip> load_clip(const std::string& path) {
+    const std::optional<gt3r::Bytes> bytes = gt3r::read_host_file(path);
+    if (!bytes || bytes->empty()) return nullptr;
+    int channels = 0, rate = 0;
+    short* pcm = nullptr;
+    const int frames = stb_vorbis_decode_memory(bytes->data(), int(bytes->size()), &channels, &rate, &pcm);
+    std::shared_ptr<Clip> c;
+    if (frames > 0 && channels == 1 && rate > 0) {
+        c = std::make_shared<Clip>();
+        c->channels = 1, c->rate = rate, c->frames = gt3r::u32(frames);
+        c->pcm.assign(pcm, pcm + frames);
+    }
+    std::free(pcm);
+    return c;
+}
+
+float clip_peak(const Clip& c) {
+    int peak = 1;
+    for (gt3r::s16 v : c.pcm) peak = std::max(peak, std::abs(int(v)));
+    return float(peak) / 32768.0f;
+}
+
+} // namespace
+
+std::shared_ptr<const WiperClips> load_wiper_clips(const std::string& folder) {
+    auto w = std::make_shared<WiperClips>();
+    const auto get = [&](const std::string& name, std::shared_ptr<const Clip>& into) {
+        into = load_clip(folder.empty() ? name + ".ogg" : folder + "/" + name + ".ogg");
+        return into != nullptr;
+    };
+    static const char* speeds[WiperClips::kSpeeds] = {"slow", "fast"};
+    static const char* ways[2] = {"out", "back"};
+    for (int s = 0; s < WiperClips::kSpeeds; ++s)
+        for (int d = 0; d < 2; ++d)
+            for (int t = 0; t < WiperClips::kTakes; ++t)
+                if (!get(std::string("stroke-") + speeds[s] + "-" + ways[d] + "-" + std::to_string(t + 1), w->strokes[s][d][t])) return nullptr;
+    static const char* thocks[int(WiperThock::Count)] = {"thock-slow-near", "thock-slow-far", "thock-fast-near", "thock-fast-far", "thock-park"};
+    for (int k = 0; k < int(WiperThock::Count); ++k)
+        if (!get(thocks[k], w->thocks[k])) return nullptr;
+    if (!get("chirp", w->squeak)) return nullptr;
+    w->thock_peak = clip_peak(*w->thocks[int(WiperThock::SlowNear)]);
+    return w;
+}
+
+std::shared_ptr<const WiperClips> wiper_clips() {
+    static std::mutex lock;
+    static bool tried = false;
+    static std::shared_ptr<const WiperClips> clips;
+    std::lock_guard<std::mutex> hold(lock);
+    if (!tried) {
+        tried = true;
+        clips = load_wiper_clips(ui::asset("sounds/wipers"));
+        if (!clips) std::fprintf(stderr, "the wipers' recordings are not all there (%s): their sound made in code\n", ui::asset("sounds/wipers").c_str());
+    }
+    return clips;
+}
+
+WiperFit wiper_fit(const float* seconds, int count, float stroke) {
+    WiperFit fit;
+    if (count <= 0 || stroke <= 0) return fit;
+    float best = 1e30f;
+    for (int i = 0; i < count; ++i) {
+        const float off = std::fabs(std::log(std::max(seconds[i], 1e-3f) / stroke));
+        if (off < best) best = off, fit.index = i;
+    }
+    fit.speed = std::clamp(seconds[fit.index] / stroke, 0.8f, 1.25f);
+    return fit;
+}
+
+void WiperSchedule::step(const WiperHeard& h, std::vector<WiperCue>& out) {
+    out.clear();
+    const float cycle = h.cycle > 0 ? h.cycle : 60.0f / (h.fast ? 65.0f : 45.0f), turn = std::clamp(h.turn, 0.2f, 0.8f);
+    const WiperThock near_end = h.fast ? WiperThock::FastNear : WiperThock::SlowNear, far_end = h.fast ? WiperThock::FastFar : WiperThock::SlowFar;
+    // Parked a second frame after a cycle: at rest.
+    if (arriving_ && !h.moving && h.strokes == 0) out.push_back({WiperThock::Park, false, false, 0}), arriving_ = false;
+    for (int i = 0; i < h.strokes; ++i) {
+        // Of two in a frame the second is the far end's; of one, the far end's when out past a half or as the cycle
+        // ended (its turn passed in a long frame).
+        const bool at_far = h.strokes > 1 ? i == 1 : (!h.moving || h.out >= 0.5f);
+        if (at_far) out.push_back({far_end, true, false, cycle * (1 - turn)});
+        else out.push_back({near_end, true, true, cycle * turn}), arriving_ = false;
+    }
+    if (moving_ && !h.moving) arriving_ = true;
+    moving_ = h.moving;
+}
+
+WiperSound::WiperSound(Mixer& mixer, unsigned seed) : WiperSound(mixer, wiper_clips(), seed) {}
+
+WiperSound::WiperSound(Mixer& mixer, std::shared_ptr<const WiperClips> clips, unsigned seed)
+    : mixer_(mixer), clips_(std::move(clips)), random_(seed * 2246822519u + 3266489917u) {
     for (int k = 0; k < kLoops; ++k) {
         auto clip = std::make_shared<Clip>(make_wiper_loop(WiperLoop(k), mixer.rate(), seed));
         loop_rms_[k] = std::max(clip_rms(*clip), 1e-4f);
         loops_[k] = std::move(clip);
     }
+    if (clips_) return;
     for (int k = 0; k < kThocks; ++k) thocks_[k] = std::make_shared<Clip>(make_wiper_thock(k, mixer.rate(), seed));
     chirp_ = std::make_shared<Clip>(make_wiper_chirp(mixer.rate(), seed));
 }
@@ -236,6 +355,7 @@ WiperSound::~WiperSound() { silence(); }
 void WiperSound::silence() {
     for (int& v : voices_)
         if (v) mixer_.stop(v, 0.1f), v = 0;
+    if (stroke_voice_) mixer_.stop(stroke_voice_, 0.1f), stroke_voice_ = 0;
 }
 
 void WiperSound::update(const WiperHeard& h, float seconds) {
@@ -261,6 +381,39 @@ void WiperSound::update(const WiperHeard& h, float seconds) {
             voices_[k] = mixer_.play(loops_[k], true, double(loops_[k]->frames) * 0.29 * k, gain * h.left, gain * h.right, speed, 0.04f);
         else
             mixer_.set(voices_[k], gain * h.left, gain * h.right, speed);
+    }
+    if (clips_) {
+        // The recordings, as the schedule has them: each thock (a little apart in pitch, 3% either way: ours), and with it
+        // its stroke, of the speed whose clip is nearest its length (its takes in turn), fitted to it and 4% longer (a
+        // frame late, the next thock leaves no gap: ours), the last stroke let go (over 30 ms) as the next begins. The
+        // squeak after the far end's thock on drying glass.
+        schedule_.step(h, cues_);
+        WiperHeard r = s; // (as moving: the rest's thock and a cycle's end come parked)
+        r.moving = true;
+        const WiperMix mr = wiper_mix(r);
+        const float gain = mr.recorded / std::max(clips_->thock_peak, 1e-3f);
+        for (const WiperCue& c : cues_) {
+            if (gain <= 0) break;
+            random_ = random_ * 1664525u + 1013904223u;
+            const float pitch = 0.97f + 0.06f * float(random_ >> 8) * (1.0f / 16777216.0f);
+            mixer_.play(clips_->thocks[int(c.thock)], false, 0, gain * h.left, gain * h.right, pitch);
+            if (!c.stroke) continue;
+            const int way = c.out ? 0 : 1, take = int(takes_++ % WiperClips::kTakes);
+            float seconds[WiperClips::kSpeeds];
+            for (int k = 0; k < WiperClips::kSpeeds; ++k) {
+                const Clip& clip = *clips_->strokes[k][way][take];
+                seconds[k] = float(clip.frames) / float(clip.rate);
+            }
+            const WiperFit fit = wiper_fit(seconds, WiperClips::kSpeeds, c.seconds);
+            if (stroke_voice_) mixer_.stop(stroke_voice_, 0.03f);
+            stroke_voice_ = mixer_.play(clips_->strokes[fit.index][way][take], false, 0, gain * h.left, gain * h.right, 0.96f * fit.speed);
+            if (!c.out && mr.squeak > 0) chirp_in_ = kWiperChirpDelay, chirp_gain_ = mr.squeak / 0.89f;
+        }
+        if (chirp_in_ >= 0 && (chirp_in_ -= dt) < 0) {
+            if (s.moving && mr.squeak > 0) mixer_.play(clips_->squeak, false, 0, chirp_gain_ * h.left, chirp_gain_ * h.right, 1.0f);
+            chirp_in_ = -1;
+        }
+        return;
     }
     // A thock each stroke begun (one of kThocks in turn, a little apart in pitch), its peak the mix's: leaving park, or at
     // the far end (out past a half; of two in one frame, the second), quieter and pitched as the mix has it; the chirp

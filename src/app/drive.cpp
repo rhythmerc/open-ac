@@ -1932,6 +1932,7 @@ void Drive::update_windscreen(double seconds) {
         h.out = h.moving ? wiper_stroke_.out[size_t(f)] * (1 - t) + wiper_stroke_.out[size_t(g)] * t : 0.0f;
         h.speed = h.moving ? (wiper_stroke_.metres[size_t(f)] * (1 - t) + wiper_stroke_.metres[size_t(g)] * t) * float(n * per_second) : 0.0f;
         h.strokes += sound::wiper_strokes(was, wiper_phase_, wiper_stroke_.turn);
+        h.cycle = float(1 / per_second), h.turn = float(wiper_stroke_.turn);
     }
     const float speed = sim_ ? float(sim_->speed()) : 0.0f;
     const float wrap = render::Windscreen::kFlowSlots * w.slot;

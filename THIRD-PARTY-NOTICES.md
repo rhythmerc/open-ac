@@ -20,6 +20,8 @@ their own licenses, and the engine's ([engine/revisited-engine/THIRD-PARTY-NOTIC
 | [QR Code generator](https://www.nayuki.io/page/qr-code-generator-library) by Project Nayuki (third_party/qrcodegen) | MIT | Steam's sign-in code |
 | [Archivo](https://github.com/Omnibus-Type/Archivo) by the Archivo Project Authors | SIL Open Font License 1.1 ([Archivo-OFL.txt](assets/fonts/Archivo-OFL.txt)) | the HUD's figures (instances made by tools/hud-fonts.py) |
 | [Inter](https://github.com/rsms/inter) by the Inter Project Authors | SIL Open Font License 1.1 ([Inter-OFL.txt](assets/fonts/Inter-OFL.txt)) | the HUD's text (instances made by tools/hud-fonts.py) |
+| ["Car wipers.wav"](https://freesound.org/s/439248/) by devy32 and ["auto int wipers until dry raw squeak windshield end"](https://freesound.org/s/637171/) by kyles, on Freesound | Creative Commons 0 (no credit required; given) | the wipers' sound: assets/sounds/wipers, cut by tools/wiper_clips.py |
+| [stb_vorbis](https://github.com/nothings/stb) by Sean Barrett (the engine's copy, built in src/openac/sound/stb_vorbis.cpp) | public domain or MIT | the wipers' recordings decoded (Ogg Vorbis) |
 | [plugin-dynamic-conditions](https://github.com/ac-custom-shaders-patch/plugin-dynamic-conditions) by Custom Shaders Patch's contributors | Unlicense | facts, not code: the rates at which rain wets a track and it dries, and standing water gathers and drains (src/openac/light/rain.cpp) |
 
 Portions of this software are copyright © 2024 The FreeType Project (https://freetype.org). All rights reserved.
