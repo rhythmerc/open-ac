@@ -175,6 +175,8 @@ struct HeadsetScene {
     // run() says whether it does now.
     virtual bool taa_auto() const { return false; }
     bool taa_auto_off = false;
+    // The compositor's sharpening chosen (none: the session's own, as it began).
+    virtual std::optional<bool> sharpen() const { return std::nullopt; }
     // The reflection map's size and how often it is drawn (none: HeadsetOptions').
     virtual std::optional<render::ReflectionOptions> reflection() const { return std::nullopt; }
     // A track's grass and bushes drawn (render::ForwardRenderer::set_grass; none: HeadsetOptions').
@@ -452,6 +454,7 @@ struct DriveScene : HeadsetScene {
     }
     int msaa() const override { return chosen.msaa; }
     bool taa_auto() const override { return chosen.taa && chosen.taa_auto; }
+    std::optional<bool> sharpen() const override { return chosen.sharpen; }
     std::optional<bool> grass() const override { return chosen.grass; }
     std::optional<render::ReflectionOptions> reflection() const override {
         return render::ReflectionOptions{chosen.reflection_size, chosen.reflection_faces, chosen.reflection_proxy};
@@ -953,6 +956,16 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             dynamic.set_taa_auto(taa_auto && !taa_checked);
             const bool taa_now = scene.temporal().has_value() && (taa_checked ? frame / 60 % 2 == 0 : dynamic.taa());
             scene.taa_auto_off = taa_auto && !taa_now;
+            // The compositor's sharpening with TAA alone: the plain MSAA picture TAA Auto draws in its place looks worse
+            // sharpened (by eye, in the headset).
+            if (const std::optional<bool> sharpen = scene.sharpen()) {
+                const int sharpening = *sharpen && !scene.taa_auto_off ? 1 : 0;
+                if (session->settings().sharpening != sharpening) {
+                    gt3r::xr::Settings s = session->settings();
+                    s.sharpening = sharpening;
+                    session->set_settings(s);
+                }
+            }
             if (scene.msaa() > 0) msaa_chosen = scene.msaa();
             const int auto_msaa = std::max(msaa_chosen, 2);
             const int wanted = scene.taa_auto_off ? auto_msaa : msaa_chosen;

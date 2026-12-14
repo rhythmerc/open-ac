@@ -46,7 +46,7 @@ They apply at once, behind the screen.
   (`"antialiasing"`) is read as it meant: TAA was TAA over 2xMSAA.
 - **TAA Auto** (the headset's): TAA as On while dynamic resolution keeps the eyes at 0.8 or more of their size, 2x MSAA (or the
   MSAA chosen, if more) in its place below; TAA again once it would hold 0.85 (docs/PLAN.md "TAA Auto",
-  `render/dynamic_resolution.h`). Without Dynamic Resolution it is On. Changing between On and Auto leaves Sharpen as it is.
+  `render/dynamic_resolution.h`). Without Dynamic Resolution it is On. Changing between On and Auto leaves Sharpen as it is; while Auto draws with MSAA in TAA's place the compositor's sharpening is off (the plain MSAA picture looks worse sharpened), and back as chosen with TAA.
   The debug panel's TAA has it as Auto, with "now 2x MSAA" beside it while TAA is off; `--taa auto`, kept as `--taa-auto`.
 - **Reflections**: the reflection map's side, Low 128, Medium 256, High 512 texels (Sky: none, the sky alone); on a PC alone. In the headset it is 256, fixed (128 and 512 looked alike on the Quest; 512 cost more). The debug
   panel's finer choices show as the nearest above.
