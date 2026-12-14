@@ -301,6 +301,9 @@ public:
     // the rest of the eyes take the lights at low resolution, whose single direction lights a cabin poorly; 0: as the
     // rest.
     void set_lights_car(int n) { lights_car_ = std::clamp(n, 0, 16); }
+    // An experiment (docs/LIGHTING_COST.md; LightTiles::bound_spots): spots' records carry the sphere about their cone,
+    // tested first.
+    void set_lights_bound(bool on) { light_tiles_.bound_spots = on; }
     // The most of its tile's lights (the first, those lighting the most of it) a mirror's picture takes at a pixel: 0
     // all of them. (A mirror is small and seen at the side: its pixels cost as the eyes' did before the lights were
     // taken at low resolution.)

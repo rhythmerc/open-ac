@@ -211,12 +211,24 @@ LightGrid LightTiles::build(const std::vector<Light>& lights, const gr::Vec3& ey
         if (index == UINT32_MAX) continue;
         // Its record: its middle and reach (for the shader's first test) as floats, the rest as halves.
         const auto [outer, inner] = cone(l);
-        const gr::Vec3 mid = l.position + l.line * 0.5f;
-        const float reach = l.range + 0.5f * gr::length(l.line);
+        gr::Vec3 mid = l.position + l.line * 0.5f, line = l.line;
+        float reach = l.range + 0.5f * gr::length(l.line);
+        uint32_t full = half_of(l.range * std::clamp(l.gradient, 0.0f, 0.999f));
+        // (bound_spots) The smallest sphere about a spot's cone and cap: through its apex and its cap's rim, its middle
+        // on its axis, up to 45 degrees off it; past, through the rim alone. Where it is not much smaller, as before.
+        if (bound_spots && outer < 1.5f && gr::dot(l.line, l.line) <= 0) {
+            const float half_angle = std::acos(std::clamp(outer, -1.0f, 1.0f));
+            const float along = half_angle <= 0.7853982f ? l.range / (2 * outer) : l.range * outer;
+            const float radius = half_angle <= 0.7853982f ? along : l.range * std::sin(half_angle);
+            if (outer > 0 && radius < 0.9f * l.range) {
+                const gr::Vec3 center = l.position + l.direction * along;
+                mid = center, reach = radius + 0.05f, line = l.position - center, full |= 0x8000u;
+            }
+        }
         const uint32_t v[LightGrid::kVec4s * 4] = {
             bits(mid.x), bits(mid.y), bits(mid.z), bits(reach),
             halves(l.color.x, l.color.y), halves(l.color.z, outer), halves(l.direction.x, l.direction.y), halves(l.direction.z, inner),
-            halves(l.line.x, l.line.y), halves(l.line.z, l.range), halves(l.range * std::clamp(l.gradient, 0.0f, 0.999f), l.kept ? 1.0f : 0.0f),
+            halves(line.x, line.y), halves(line.z, l.range), full | half_of(l.kept ? 1.0f : 0.0f) << 16,
             unorms(std::clamp(l.concentration, 0.0f, 1.0f), l.specular / 4, l.cutoff * 2 + 0.5f, l.cutoff_soft * 4)};
         g.data.insert(g.data.end(), std::begin(v), std::end(v));
     }

@@ -65,6 +65,11 @@ public:
     // A spot's tiles are tried within the box its cone reaches (a car's headlamps, worked out again each frame as they
     // move: a sixth of the tiles within their range); `whole_reach` tries every tile within the range (for tests).
     bool whole_reach = false;
+    // An experiment (docs/LIGHTING_COST.md): a spot's record carries the smallest sphere about its cone (and its cap)
+    // as its middle and reach, which the shaders test first, and the way from there to its apex in place of a line
+    // (marked by the sign of its full reach's half): a texel behind a headlamp or beside its beam passed over on that
+    // first test, without its other two thirds read. Off: its apex's sphere of its range.
+    bool bound_spots = false;
 
 private:
     struct Reach {

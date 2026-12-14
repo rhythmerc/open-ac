@@ -326,14 +326,15 @@ const mediump float kLightBounce = 0.15;
 #define LIGHT_BODY(A, B, C) \
     const mediump vec2 rg = unpackHalf2x16(B.x), b_outer = unpackHalf2x16(B.y), dir_xy = unpackHalf2x16(B.z), dir_z_inner = unpackHalf2x16(B.w); \
     const vec2 line_xy = unpackHalf2x16(C.x), line_z_range = unpackHalf2x16(C.y); \
-    const mediump float full = unpackHalf2x16(C.z).x; \
+    const mediump float full = abs(unpackHalf2x16(C.z).x); \
     const mediump vec4 more = unpackUnorm4x8(C.w); \
     const mediump vec3 color = vec3(rg, b_outer.x), dir = vec3(dir_xy, dir_z_inner.x); \
     const vec3 line = vec3(line_xy, line_z_range.x); \
     const float range = line_z_range.y; \
     vec3 from = mid; \
     const float len2 = dot(line, line); \
-    if (len2 > 0.0) from += line * (clamp(dot(p - mid, line) / len2 + 0.5, 0.0, 1.0) - 0.5); \
+    if ((C.z & 0x8000u) != 0u) from += line; /* a spot's apex from its bounding sphere's middle (LightTiles::bound_spots) */ \
+    else if (len2 > 0.0) from += line * (clamp(dot(p - mid, line) / len2 + 0.5, 0.0, 1.0) - 0.5); \
     const vec3 to = from - p; \
     const float d = length(to); \
     if (d >= range) continue; \
@@ -575,14 +576,15 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
                 const vec3 line = vec3(line_xy, line_z_range.x);
                 vec3 from = uintBitsToFloat(a.xyz);
                 const float line2 = dot(line, line);
-                if (line2 > 0.0) from += line * (clamp(dot(p - from, line) / line2 + 0.5, 0.0, 1.0) - 0.5);
+                if ((c.z & 0x8000u) != 0u) from += line; // (LightTiles::bound_spots)
+                else if (line2 > 0.0) from += line * (clamp(dot(p - from, line) / line2 + 0.5, 0.0, 1.0) - 0.5);
                 const mediump vec3 to = from - p;
                 const mediump float d = length(to), range = line_z_range.y;
                 if (d < range) {
                     const mediump vec2 rg = unpackHalf2x16(b.x), b_outer = unpackHalf2x16(b.y), dir_xy = unpackHalf2x16(b.z), dir_z_inner = unpackHalf2x16(b.w);
                     const mediump vec4 more = unpackUnorm4x8(c.w);
                     const mediump vec3 its = to / max(d, 1e-4), dir = vec3(dir_xy, dir_z_inner.x);
-                    mediump float strength = share * (1.0 - smoothstep(unpackHalf2x16(c.z).x, range, d));
+                    mediump float strength = share * (1.0 - smoothstep(abs(unpackHalf2x16(c.z).x), range, d));
                     if (b_outer.y < 1.5) strength *= smoothstep(b_outer.y, dir_z_inner.y, -dot(its, dir));
                     if (more.w > 0.0) strength *= 1.0 - smoothstep(more.z * 0.5 - 0.25, more.z * 0.5 - 0.25 + more.w * 0.25, -its.y - dir.y); // a beam's flat top
                     if (covered) strength *= mix(kLightBounce, 1.0, smoothstep(edge - 0.15, edge + 0.15, dot(its, bent)));

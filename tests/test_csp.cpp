@@ -365,6 +365,59 @@ TEST(render_light_tiles_spot_reach_boxed) {
     CHECK(b.count == w.count && b.tiles == w.tiles && b.data == w.data);
 }
 
+TEST(render_light_tiles_bound_spots) {
+    namespace gr = gt3r::render;
+    // LightTiles::bound_spots: a narrow spot's record carries the sphere about its cone (smaller than its range's), every
+    // point it lights inside it, and its apex from there within a few centimeters; a wide one's as before; the tiles the
+    // same either way.
+    const auto half = [](uint32_t h) {
+        const int e = int((h >> 10) & 0x1f);
+        const float m = float(h & 0x3ff), v = e == 0 ? m * std::ldexp(1.0f, -24) : (1 + m / 1024) * std::ldexp(1.0f, e - 15);
+        return (h & 0x8000u) ? -v : v;
+    };
+    std::vector<render::Light> spots;
+    for (int i = 0; i < 12; ++i) {
+        render::Light l;
+        const float yaw = 0.53f * float(i), pitch = -0.05f - 0.1f * float(i % 4);
+        l.position = {float(i * 7 % 23) - 11.5f, 0.6f + 0.1f * float(i % 3), float(i * 11 % 19) - 9.5f};
+        l.direction = gr::normalize(gr::Vec3{std::cos(yaw) * std::cos(pitch), std::sin(pitch), std::sin(yaw) * std::cos(pitch)});
+        l.spot = i % 3 == 0 ? 30.0f : i % 3 == 1 ? 56.0f : 140.0f, l.range = i % 3 == 0 ? 150.0f : 60.0f, l.color = {1, 1, 1};
+        l.sharpness = i % 3 == 0 ? 0.0f : 0.3f, l.gradient = 0;
+        spots.push_back(l);
+    }
+    const gr::Vec3 eyes{0, 1, 0};
+    render::LightTiles plain, bound;
+    bound.bound_spots = true;
+    const render::LightGrid a = plain.build(spots, eyes), b = bound.build(spots, eyes);
+    CHECK(a.count == b.count && a.tiles == b.tiles);
+    for (int i = 0; i < b.count; ++i) {
+        const uint32_t* r = &b.data[size_t(i) * render::LightGrid::kVec4s * 4];
+        float m[4];
+        std::memcpy(m, r, sizeof m);
+        const gr::Vec3 mid{m[0], m[1], m[2]};
+        const bool marked = (r[10] & 0x8000u) != 0;
+        const render::Light& l = spots[size_t(i)];
+        CHECK(marked == (l.spot < 100));
+        if (!marked) {
+            CHECK(gr::length(mid - l.position) < 1e-3f && near(m[3], l.range));
+            continue;
+        }
+        const gr::Vec3 apex = mid + gr::Vec3{half(r[8] & 0xffff), half(r[8] >> 16), half(r[9] & 0xffff)};
+        CHECK(gr::length(apex - l.position) < 0.1f);
+        CHECK(m[3] < 0.6f * l.range);
+        int lit = 0, outside = 0;
+        for (int z = -40; z <= 40; ++z)
+            for (int y = -10; y <= 10; ++y)
+                for (int x = -40; x <= 40; ++x) {
+                    const gr::Vec3 p = l.position + gr::Vec3{float(x), float(y), float(z)} * (l.range / 40);
+                    if (render::light_at(l, p, -l.direction).x <= 0) continue;
+                    ++lit;
+                    if (gr::length(p - mid) >= m[3]) ++outside;
+                }
+        CHECK(lit > 100 && outside == 0);
+    }
+}
+
 TEST(render_light_tiles_kept) {
     // A tile full of lamps brighter than a kept light still lists the kept one.
     std::vector<render::Light> lights;

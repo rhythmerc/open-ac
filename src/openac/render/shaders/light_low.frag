@@ -175,14 +175,15 @@ void main() {
         const uvec4 b = light_data[k + 1u], c = light_data[k + 2u];
         const mediump vec2 rg = unpackHalf2x16(b.x), b_outer = unpackHalf2x16(b.y), dir_xy = unpackHalf2x16(b.z), dir_z_inner = unpackHalf2x16(b.w);
         const vec2 line_xy = unpackHalf2x16(c.x), line_z_range = unpackHalf2x16(c.y);
-        const mediump float full = unpackHalf2x16(c.z).x;
+        const mediump float full = abs(unpackHalf2x16(c.z).x);
         const mediump vec4 more = unpackUnorm4x8(c.w);
         const mediump vec3 color = vec3(rg, b_outer.x), dir = vec3(dir_xy, dir_z_inner.x);
         const vec3 line = vec3(line_xy, line_z_range.x);
         const float range = line_z_range.y;
         vec3 from = mid;
         const float len2 = dot(line, line);
-        if (len2 > 0.0) from += line * (clamp(dot(p - mid, line) / len2 + 0.5, 0.0, 1.0) - 0.5);
+        if ((c.z & 0x8000u) != 0u) from += line; // (a spot's apex from its bounding sphere's middle: LightTiles::bound_spots)
+        else if (len2 > 0.0) from += line * (clamp(dot(p - mid, line) / len2 + 0.5, 0.0, 1.0) - 0.5);
         const vec3 to = from - p;
         const float d = length(to);
         if (d >= range) continue;
