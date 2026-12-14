@@ -267,7 +267,8 @@ it is made, every 32 m (once a second or two at speed), not each frame. The eyes
 Not done: puddles drawn out along the road (worn wheel paths run along it; the hollows' tile is the same in every
 direction, and the road's direction is not known at a pixel: the map's free channels could hold it, from the AI line),
 water held in a gutter against a kerb (a step is read as level, so a kerb holds none), the lamps' streaks sharper in the
-puddles than on the wet road (one lobe for both), the dry line and wheel-path ruts from the AI line (the map has room
+puddles than on the wet road (one lobe for both: in a puddle it is three times as bright, the same light gathered
+tighter by level water than by the road's grain; their shapes the same), the dry line and wheel-path ruts from the AI line (the map has room
 for them: two free channels), ripples in
 the puddles (the splashes' ripples are drawn on standing water about the eyes by `water` alone, not by the map),
 rivulets running down the slope, puddles on rough ground, CSP configs' `PUDDLES_MATERIALS`, the grip of standing water

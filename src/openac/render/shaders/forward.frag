@@ -729,7 +729,10 @@ void main() {
         if (water.z > 0.5) {
             const mediump vec3 up = vec3(r.x, max(r.y, 0.0), r.z);
             const mediump vec2 o = up.xz / max(abs(up.x) + up.y + abs(up.z), 1e-4);
-            added += water_share * textureLod(u_wet_lamps, vec3(vec2(o.x + o.y, o.x - o.y) * 0.5 + 0.5, 0.0), 0.0).rgb;
+            // In a puddle brighter: standing water's level glassy surface gathers a lamp's image tight where the wet
+            // road's grain spreads it over the broad lobe the map holds (the same light, in a third the solid angle).
+            added += water_share * (1.0 + 2.0 * pooled) *
+                     textureLod(u_wet_lamps, vec3(vec2(o.x + o.y, o.x - o.y) * 0.5 + 0.5, 0.0), 0.0).rgb;
         }
         // AC's shares are of display space: added there (and back) in linear light too, so a dark material shows as
         // little of what is around it as AC draws (in linear light the same share would lift black leather to grey).
