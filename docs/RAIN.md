@@ -118,6 +118,54 @@ apart from their bodies, and a wet dashboard would be wrong.
 Not done yet: CSP configs' `[RAIN_FX]` lists (soaking, smooth and puddle materials), the puddles and dry line of a
 water map (B below), rain drops on the cars and the windscreen.
 
+### Lamps on a wet road (`src/openac/render/wet_lamps.h`, `shaders/wet_lamps.frag`; `--wet-lamps <side>`)
+
+At night a wet road shows each bright lamp (street lamps, oncoming headlamps) as a long streak stretched towards the
+viewer: the lamp's light reflected off the water by every point between the viewer and the lamp's foot whose slope
+turns it to the eye. At a glancing view a lobe even in all directions about the mirror direction becomes a thin
+vertical streak on the screen: across it the lobe's angle shrinks by the sine of the view's angle to the road (19 to 1
+at 3 degrees). Without this a wet road at night showed almost nothing of the lamps:
+
+- **The mirror had nothing bright to show.** With reflections of the sky (the players' default) the water mirrors
+  the sky's colors, dark at night. The reflection map, where there is one, holds the track as drawn (no cars): a lamp's
+  head is a texel or less at 128 a side, its emission held to 1, averaged away by the level a wet road's gloss picks.
+- **The lights' highlights did not reach the streak.** A track light's highlight weighs its config's
+  `SPECULAR_MULT`, 0 by the wiki's default: SRP's lamps give none, Highlands' 0.15. And a light's highlight is its
+  light where it lights the point: the streak's points nearer the viewer lie outside the lamp's cone and range, in the
+  dark between pools, where it gives nothing (the lights at low resolution alike). The highlight is also Blinn-Phong
+  as AC's, not normalized, so the wet road's sharper exponent narrows it without making it brighter.
+- (Highlands' config gives its street lamps a color of 12.75, made for CSP's own exposure: the road under them is lit
+  almost evenly and near white, so little stands out on it. Not changed here.)
+
+So each frame the road is wet and lamps shine, a map of the lamps the road mirrors is made, and the eyes add it
+through the water's mirror:
+
+- **The map**: 128 x 128 half floats (`--wet-lamps`, 0: none), the upper half of the sphere of directions folded as
+  an octahedron's onto the square (a direction's x and z over the sum of its components' sizes, turned 45 degrees: no
+  seam; a texel about 0.7 degrees along the horizon and 1.4 up from it, finer than the lobe, about 10 degrees across
+  on standing water). Each texel stands for a mirrored direction; the point of the road's plane under the eyes whose
+  mirror direction it is lies on the ray from the eyes mirrored through that plane (exact
+  for every point of the plane, near or far). There, for each lamp, the water's highlight towards the eyes:
+  Blinn-Phong at the water's exponent (60, and 120 more on standing water, as the road's material), normalized
+  ((n + 8) / 8 pi) times pi (the lights' diffuse light is added without its 1 / pi), times the light reaching the
+  point: its color (held to 2 at its brightest channel, its hue kept), in full within half its range and falling off
+  as the inverse square past it, times how squarely the road faces it. A spot gives its cone's light, or outside it
+  its lens's glare, 0.8 of it as far as the point is in front of the lens (a street lamp's head is seen from far
+  along the road, an oncoming car's headlamps from anywhere ahead of it). One pass, one triangle, a loop over the lamps.
+- **Which lamps**: up to 48, the brightest as seen from the eyes (color, the inverse square past their reach, their
+  glare towards the eyes), not the player's own headlamps (which shine away from the eyes; their light on the road
+  ahead is the lights' own), none under the road under the eyes. A track's lamps and the other cars' and the traffic's
+  headlamps alike. The road's plane: the ground under the eyes, cast down each frame (`Lighting::road_below`).
+- **The eyes**: on a wet road's pixels (FragmentUniforms `water.z`), in the reflection's branch they already take,
+  one read of the map at the reflection's direction, times the water's fresnel share (its `water.x`), added with what
+  the road mirrors. Not weighed by the sky the point sees (a tunnel's lamps are under its roof). Its pixels' own
+  normal picks the direction, so a cambered road bends the streaks. Per pixel, so the lights at low resolution do not
+  blur it.
+
+Not done: the cars' tail and brake lamps (not lights in the grid), lit signs and windows (no lights of their own), a
+lamp hidden from the road by something between (the map does not know what is in the way), the streaks broken up by
+the road's grain or ripples (its normal is the mesh's).
+
 ### Falling rain (`src/openac/render/rain_drops.h`, `shaders/rain.vert`)
 
 Thin streaks drawn in the eyes' pass after the sky and before the blended meshes (the car's glass over them), one

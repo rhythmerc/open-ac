@@ -129,6 +129,9 @@ struct Lighting {
     // The rain's (light/rain.h): how wet the surfaces are and how much water stands on the road, 0..1 each; the
     // materials' numbers changed by them (render/wet.h). Both 0: dry.
     float wetness = 0, water = 0;
+    // How far the road is under the eyes, metres (0: not known): the plane a wet road mirrors the lamps in
+    // (render/wet_lamps.h).
+    float road_below = 0;
     // Lit in linear light: the pictures decoded first (to the power 2.2), the result encoded for the target, the
     // colours above taken as linear. Else in display space (the pictures' values as stored, the result as it is).
     bool linear = false;
@@ -285,6 +288,9 @@ public:
     // all of them. (A mirror is small and seen at the side: its pixels cost as the eyes' did before the lights were
     // taken at low resolution.)
     void set_mirror_lights(int n) { mirror_lights_ = n; }
+    // The lamps a wet road mirrors (render/wet_lamps.h): their map's side, texels (16 to 1024), made by
+    // upload_lights each frame the road is wet and lamps shine; 0: none.
+    void set_wet_lamps(int side) { wet_lamps_side_ = side > 0 ? std::clamp(side, 16, 1024) : 0; }
     // The reflection map: the items that do not move (the track) and the sky, as seen from the middle of the moving
     // items' boxes (the car; else the eyes' middle), into a cube, ReflectionOptions::faces of its six faces a frame
     // (all six the first time), drawn as draw() draws them without reflections, then its smaller levels made; meshes covering under about two of its texels, blended
@@ -588,6 +594,14 @@ private:
     gr::Vec3 grid_eyes_;           // and where the eyes were
     void push_draw_lights(SDL_GPUCommandBuffer* cmd, const gr::Vec3& centre, float radius, int most);
     int mirror_lights_ = 0;
+    // The lamps a wet road mirrors (set_wet_lamps): their map (a layer), its pipeline, whether this frame's is made.
+    int wet_lamps_side_ = 128;
+    int wet_lamps_made_ = 0; // the map's side as made
+    SDL_GPUTexture* wet_lamps_ = nullptr;
+    SDL_GPUGraphicsPipeline* wet_lamps_pipeline_ = nullptr;
+    SDL_GPUTextureFormat wet_lamps_format_ = SDL_GPU_TEXTUREFORMAT_INVALID;
+    bool wet_lamps_ready_ = false;
+    void draw_wet_lamps(SDL_GPUCommandBuffer* cmd, const Lighting& light, const Views& views);
     SDL_GPUBuffer* light_buffer(Uint32 bytes);
     float output_power(const Lighting& light, Into into) const; // what the lit colour is raised to as it is written
     void draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light,

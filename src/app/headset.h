@@ -44,6 +44,7 @@ struct HeadsetOptions {
     int lights_per_tile = 16;
     int lights_draw = 0; // an experiment: the eyes' lights from each draw's list of up to this many (render::ForwardRenderer::set_lights_draw)
     int mirror_lights = 4; // render::ForwardRenderer::set_mirror_lights (0: all)
+    int wet_lamps = 128;   // the side of the map of lamps a wet road mirrors (render::ForwardRenderer::set_wet_lamps; 0: none)
     // The lights added up at space warp's (or temporal antialiasing's) motion's texels, which each pixel takes at its
     // depth (render::ForwardRenderer::draw_lights_low); off: each pixel adds up its tile's.
     bool lights_low = true;

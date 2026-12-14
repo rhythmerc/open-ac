@@ -76,13 +76,14 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 lights;      // the lights' grid (render/lights.h): xy its corner's x and z, z a tile's side, w tiles a side (0: no lights)
     vec4 water;       // a wet road's water (render/wet.h), whatever weighs the material's own (its txMaps, its details' or
                       // picture's alpha): x its mirror over the material's, 0.02 + 0.98 (1 - n.v)^5 at most x (0: none);
-                      // y the least weight of the specular (the sun's and the lights'; 0: none)
+                      // y the least weight of the specular (the sun's and the lights'; 0: none); z: 1 to add the lamps
+                      // it mirrors (u_wet_lamps) at its share
 };
 
 // The lights besides the sun (render/lights.h LightGrid): five vec4s a light, and the grid's tiles, each a word
 // (count << 24 | where its list starts after the tiles), then the lists.
-layout(std430, set = 2, binding = 15) readonly buffer LightData { uvec4 light_data[]; }; // render::LightGrid::data
-layout(std430, set = 2, binding = 16) readonly buffer LightTiles { uint light_tiles[]; };
+layout(std430, set = 2, binding = 16) readonly buffer LightData { uvec4 light_data[]; }; // render::LightGrid::data
+layout(std430, set = 2, binding = 17) readonly buffer LightTiles { uint light_tiles[]; };
 // The lights at low resolution (light_low.frag; ShadowUniforms low_take.x 1), a layer an eye: their colour and specular
 // weight; their directions and the rest (each times their brightness); and the depth they were added up at (decoded).
 // With LOW_TOP, the light that gives the texel the most is left out of the first two, and the depth's y is that
@@ -97,6 +98,9 @@ layout(set = 2, binding = 11) uniform highp sampler2DArray u_low_depth;
 layout(set = 2, binding = 12) uniform mediump sampler2DArray u_ground_lit;
 layout(set = 2, binding = 13) uniform mediump sampler2DArray u_ground_towards;
 layout(set = 2, binding = 14) uniform highp sampler2DArray u_ground_height;
+// The lamps a wet road mirrors (render/wet_lamps.h): their highlights on water towards the eyes, by the direction
+// mirrored (the upper half of the sphere folded as an octahedron's onto the square); one layer.
+layout(set = 2, binding = 15) uniform mediump sampler2DArray u_wet_lamps;
 
 layout(set = 3, binding = 1) uniform ShadowUniforms {
     mat4 shadow_vp[5]; // world -> each layer's map (x, y -1..1, depth 0..1 from the sun's side)
@@ -665,7 +669,8 @@ void main() {
             sky_seen = smoothstep(edge - 0.15, edge + 0.15, dot(r, normalize(v_bent)));
         }
         share *= mirror * sky_seen;
-        if (water.x > 0.0) share = max(share, min(0.02 + 0.98 * pow(glance, 5.0), water.x) * sky_seen);
+        const mediump float water_share = water.x > 0.0 ? min(0.02 + 0.98 * pow(glance, 5.0), water.x) : 0.0;
+        share = max(share, water_share * sky_seen);
         // What is seen there in display space. As blurred as the material's gloss makes it: about 90 / n degrees for an
         // exponent n, the level whose texel spans that (layers.w: the map's side; drawn as the eyes are, so in linear
         // light linear). Measured in AC (docs/formats/assetto_corsa.md, "Glass and reflections"). Else the sky's.
@@ -676,13 +681,21 @@ void main() {
         } else {
             seen = sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sky_sun.rgb, sky_ambient.rgb, sky_ambient.w, vec4(0.0));
         }
+        mediump vec3 added = share * seen;
+        // The lamps the water mirrors: their highlights by the mirrored direction, at the water's share, whatever sky
+        // the point sees (a tunnel's lamps are under its roof; a direction under the horizon taken as on it).
+        if (water.z > 0.5) {
+            const mediump vec3 up = vec3(r.x, max(r.y, 0.0), r.z);
+            const mediump vec2 o = up.xz / max(abs(up.x) + up.y + abs(up.z), 1e-4);
+            added += water_share * textureLod(u_wet_lamps, vec3(vec2(o.x + o.y, o.x - o.y) * 0.5 + 0.5, 0.0), 0.0).rgb;
+        }
         // AC's shares are of display space: added there (and back) in linear light too, so a dark material shows as
         // little of what is around it as AC draws (in linear light the same share would lift black leather to grey).
         // (In linear light not at all where it would add under a quarter of a level of 255.)
         if (target.w < 0.5)
-            lit += share * seen;
-        else if (share * max(seen.r, max(seen.g, seen.b)) > 1.0 / 1024.0)
-            lit = pow(pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2)) + share * seen, vec3(2.2));
+            lit += added;
+        else if (max(added.r, max(added.g, added.b)) > 1.0 / 1024.0)
+            lit = pow(pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2)) + added, vec3(2.2));
     }
     if (horizon.w > 0.0) {
         // tanh(4 z / the fog's distance), z in full precision, held where half precision's exp would overflow.

@@ -53,6 +53,9 @@
 #include "openac/render/shaders/generated/temporal_mirror_frag.h"
 #include "openac/render/shaders/generated/temporal_vert.h"
 #include "openac/render/shaders/generated/temporal_vert_multiview.h"
+#include "openac/render/shaders/generated/wet_lamps_frag.h"
+#include "openac/render/shaders/generated/wet_lamps_vert.h"
+#include "openac/render/wet_lamps.h"
 
 #include "base/log.h"
 #include "scene/model.h"
@@ -103,7 +106,8 @@ struct FragmentUniforms {
     float glare[4];
     float emissive[4];
     float lights[4]; // the lights' grid (render/lights.h): its corner's x and z, a tile's side, tiles a side (0: none)
-    float water[4];  // a wet road's water (render/wet.h WetMaterial): its mirror's share at most, its specular's least weight
+    float water[4];  // a wet road's water (render/wet.h WetMaterial): its mirror's share at most, its specular's least weight;
+                     // 1 to add the lamps it mirrors (render/wet_lamps.h)
 };
 
 // shaders/rain.vert's and rain.frag's (std140: vec4s and mat4s).
@@ -288,23 +292,23 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     SDL_GPUShader* vs1 = ctx.create_shader(spirv(shaders::forward_vert_spv, sizeof(shaders::forward_vert_spv)), true, 0, 1);
     SDL_GPUShader* vs = mv ? ctx.create_shader(spirv(shaders::forward_vert_multiview_spv, sizeof(shaders::forward_vert_multiview_spv)), true, 0, 1)
                            : vs1;
-    SDL_GPUShader* fs = ctx.create_shader(spirv(shaders::forward_frag_spv, sizeof(shaders::forward_frag_spv)), false, 15, 3, 2);
-    SDL_GPUShader* fs_cut = ctx.create_shader(spirv(shaders::forward_frag_cutout_spv, sizeof(shaders::forward_frag_cutout_spv)), false, 15, 3, 2);
+    SDL_GPUShader* fs = ctx.create_shader(spirv(shaders::forward_frag_spv, sizeof(shaders::forward_frag_spv)), false, 16, 3, 2);
+    SDL_GPUShader* fs_cut = ctx.create_shader(spirv(shaders::forward_frag_cutout_spv, sizeof(shaders::forward_frag_cutout_spv)), false, 16, 3, 2);
     // The eyes' other forms of it (EyeLights): from the lights at low resolution alone, and without lights.
-    SDL_GPUShader* fs_low = ctx.create_shader(spirv(shaders::forward_frag_low_spv, sizeof(shaders::forward_frag_low_spv)), false, 15, 3, 2);
+    SDL_GPUShader* fs_low = ctx.create_shader(spirv(shaders::forward_frag_low_spv, sizeof(shaders::forward_frag_low_spv)), false, 16, 3, 2);
     SDL_GPUShader* fs_cut_low =
-        ctx.create_shader(spirv(shaders::forward_frag_cutout_low_spv, sizeof(shaders::forward_frag_cutout_low_spv)), false, 15, 3, 2);
+        ctx.create_shader(spirv(shaders::forward_frag_cutout_low_spv, sizeof(shaders::forward_frag_cutout_low_spv)), false, 16, 3, 2);
     // And without the light the texels left out (set_lights_low_top 0).
-    SDL_GPUShader* fs_low_top = ctx.create_shader(spirv(shaders::forward_frag_low_top_spv, sizeof(shaders::forward_frag_low_top_spv)), false, 15, 3, 2);
+    SDL_GPUShader* fs_low_top = ctx.create_shader(spirv(shaders::forward_frag_low_top_spv, sizeof(shaders::forward_frag_low_top_spv)), false, 16, 3, 2);
     SDL_GPUShader* fs_cut_low_top =
-        ctx.create_shader(spirv(shaders::forward_frag_cutout_low_top_spv, sizeof(shaders::forward_frag_cutout_low_top_spv)), false, 15, 3, 2);
-    SDL_GPUShader* fs_unlit = ctx.create_shader(spirv(shaders::forward_frag_unlit_spv, sizeof(shaders::forward_frag_unlit_spv)), false, 15, 3, 2);
+        ctx.create_shader(spirv(shaders::forward_frag_cutout_low_top_spv, sizeof(shaders::forward_frag_cutout_low_top_spv)), false, 16, 3, 2);
+    SDL_GPUShader* fs_unlit = ctx.create_shader(spirv(shaders::forward_frag_unlit_spv, sizeof(shaders::forward_frag_unlit_spv)), false, 16, 3, 2);
     SDL_GPUShader* fs_cut_unlit =
-        ctx.create_shader(spirv(shaders::forward_frag_cutout_unlit_spv, sizeof(shaders::forward_frag_cutout_unlit_spv)), false, 15, 3, 2);
+        ctx.create_shader(spirv(shaders::forward_frag_cutout_unlit_spv, sizeof(shaders::forward_frag_cutout_unlit_spv)), false, 16, 3, 2);
     // And from each draw's own list (set_lights_draw): a fourth uniform buffer.
-    SDL_GPUShader* fs_draw = ctx.create_shader(spirv(shaders::forward_frag_draw_spv, sizeof(shaders::forward_frag_draw_spv)), false, 15, 4, 2);
+    SDL_GPUShader* fs_draw = ctx.create_shader(spirv(shaders::forward_frag_draw_spv, sizeof(shaders::forward_frag_draw_spv)), false, 16, 4, 2);
     SDL_GPUShader* fs_cut_draw =
-        ctx.create_shader(spirv(shaders::forward_frag_cutout_draw_spv, sizeof(shaders::forward_frag_cutout_draw_spv)), false, 15, 4, 2);
+        ctx.create_shader(spirv(shaders::forward_frag_cutout_draw_spv, sizeof(shaders::forward_frag_cutout_draw_spv)), false, 16, 4, 2);
     auto release = [&] {
         for (SDL_GPUShader* sh : {vs1, mv ? vs : nullptr, fs, fs_cut, fs_low, fs_cut_low, fs_unlit, fs_cut_unlit, fs_draw, fs_cut_draw, fs_low_top, fs_cut_low_top})
             if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
@@ -340,6 +344,30 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     create_reflection_resources(vs1, fs, fs_cut);
     create_mirror_resources(vs1, mv ? vs : nullptr, fs, fs_cut);
     release();
+    // The lamps a wet road mirrors: their map's pass (render/wet_lamps.h), into a layer of half floats.
+    SDL_GPUDevice* device = ctx.device();
+    const SDL_GPUTextureUsageFlags usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    if (SDL_GPUTextureSupportsFormat(device, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, SDL_GPU_TEXTURETYPE_2D_ARRAY, usage)) {
+        wet_lamps_format_ = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+        SDL_GPUShader* wvs = ctx.create_shader(spirv(shaders::wet_lamps_vert_spv, sizeof(shaders::wet_lamps_vert_spv)), true, 0, 0);
+        SDL_GPUShader* wfs = ctx.create_shader(spirv(shaders::wet_lamps_frag_spv, sizeof(shaders::wet_lamps_frag_spv)), false, 0, 1);
+        if (wvs && wfs) {
+            SDL_GPUColorTargetDescription color{};
+            color.format = wet_lamps_format_;
+            SDL_GPUGraphicsPipelineCreateInfo pi{};
+            pi.vertex_shader = wvs;
+            pi.fragment_shader = wfs;
+            pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+            pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+            pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+            pi.target_info.color_target_descriptions = &color;
+            pi.target_info.num_color_targets = 1;
+            wet_lamps_pipeline_ = SDL_CreateGPUGraphicsPipeline(device, &pi);
+            if (!wet_lamps_pipeline_) LOG_WARN("forward renderer: wet lamps' pipeline: %s", SDL_GetError());
+        }
+        for (SDL_GPUShader* sh : {wvs, wfs})
+            if (sh) SDL_ReleaseGPUShader(device, sh);
+    }
 }
 
 SDL_GPUGraphicsPipeline* ForwardRenderer::mesh_pipeline(SDL_GPUShader* vs, SDL_GPUShader* fs, Kind kind, const PipelineTarget& t) {
@@ -1048,6 +1076,7 @@ SDL_GPUBuffer* ForwardRenderer::light_buffer(Uint32 bytes) {
 void ForwardRenderer::upload_lights(SDL_GPUCommandBuffer* cmd, const Lighting& light, const Views& views) {
     std::fill(std::begin(lights_grid_), std::end(lights_grid_), 0.0f);
     light_stats_ = {};
+    draw_wet_lamps(cmd, light, views);
     if (!light.lights || light.lights->empty() || views.count < 1 || lights_per_tile_ <= 0) return; // (0 a tile: none)
     const gr::Vec3 eyes = views.count > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
     const Uint64 t0 = SDL_GetTicksNS();
@@ -1106,6 +1135,51 @@ void ForwardRenderer::upload_lights(SDL_GPUCommandBuffer* cmd, const Lighting& l
     if (lights_draw_ > 0 || lights_car_ > 0) grid_ = std::move(g), grid_eyes_ = eyes;
 }
 
+void ForwardRenderer::draw_wet_lamps(SDL_GPUCommandBuffer* cmd, const Lighting& light, const Views& views) {
+    wet_lamps_ready_ = false;
+    if (wet_lamps_side_ <= 0 || !wet_lamps_pipeline_ || (light.water <= 0 && light.wetness <= 0) || !light.lights || light.lights->empty() ||
+        light.road_below <= 0 || views.count < 1)
+        return;
+    const gr::Vec3 eyes = views.count > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
+    const std::vector<WetLamp> lamps = pick_wet_lamps(*light.lights, eyes, eyes.y - light.road_below);
+    if (lamps.empty()) return;
+    SDL_GPUDevice* device = ctx_.device();
+    if (!wet_lamps_ || wet_lamps_made_ != wet_lamps_side_) {
+        if (wet_lamps_) SDL_ReleaseGPUTexture(device, wet_lamps_), wet_lamps_ = nullptr;
+        SDL_GPUTextureCreateInfo ci{};
+        ci.type = SDL_GPU_TEXTURETYPE_2D_ARRAY;
+        ci.format = wet_lamps_format_;
+        ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        ci.width = ci.height = Uint32(wet_lamps_side_);
+        ci.layer_count_or_depth = 1;
+        ci.num_levels = 1;
+        wet_lamps_ = SDL_CreateGPUTexture(device, &ci);
+        wet_lamps_made_ = wet_lamps_side_;
+        if (!wet_lamps_) {
+            LOG_WARN("forward renderer: wet lamps' map: %s", SDL_GetError());
+            return;
+        }
+    }
+    WetLampsUniforms u{};
+    u.eye[0] = kWetLampGlare, u.eye[3] = light.road_below;
+    // Water's highlight, as wet as the film and its standing water make the road; normalized, (n + 8) / 8 pi.
+    const float n = wet_lamps_exponent(light.water);
+    u.gloss[0] = n, u.gloss[1] = (n + 8) / (8 * 3.14159265f) * kWetLampGain * std::clamp(light.wetness + light.water, 0.0f, 1.0f);
+    u.gloss[2] = float(lamps.size()), u.gloss[3] = 1.0f / float(wet_lamps_side_);
+    std::copy(lamps.begin(), lamps.end(), u.lamp);
+    SDL_GPUColorTargetInfo ct{};
+    ct.texture = wet_lamps_;
+    ct.load_op = SDL_GPU_LOADOP_DONT_CARE; // (every texel written)
+    ct.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, nullptr);
+    if (!pass) return;
+    SDL_BindGPUGraphicsPipeline(pass, wet_lamps_pipeline_);
+    SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof(u));
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+    wet_lamps_ready_ = true;
+}
+
 void ForwardRenderer::push_draw_lights(SDL_GPUCommandBuffer* cmd, const gr::Vec3& centre, float radius, int most) {
     // The lights of the grid's tiles under the mesh's sphere that reach it, nearest the eyes first, up to lights_draw_.
     struct List {
@@ -1153,14 +1227,14 @@ ForwardRenderer::~ForwardRenderer() {
                                        mirror_temporal_[0], mirror_temporal_[1], edge_pipeline_[0], edge_pipeline_[1], low_pipeline_,
                                        low_steady_pipeline_, low_top_pipeline_, low_steady_top_pipeline_, low_fine_pipeline_,
                                        ground_fill_pipeline_, ground_motion_[0], ground_motion_[1],
-                                       centre_motion_pipelines_[0], centre_motion_pipelines_[1], reproject_pipeline_})
+                                       centre_motion_pipelines_[0], centre_motion_pipelines_[1], reproject_pipeline_, wet_lamps_pipeline_})
         if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
     for (SDL_GPUTexture* t : {shadow_texture_, reflection_texture_, reflection_blank_, reflection_depth_, cloud_map_, mirror_blank_,
                               edge_motion_, edge_near_, edge_across_, edge_depth_, low_lit_[0], low_lit_[1], low_towards_[0], low_towards_[1],
                               low_depth_[0], low_depth_[1], low_fresh_lit_, low_fresh_towards_, low_fresh_key_[0], low_fresh_key_[1], low_fresh_all_lit_,
                               low_fresh_all_towards_, low_eye_[0], low_eye_[1], low_key_[0], low_key_[1], low_source_, low_source_depth_,
                               low_fresh_depth_, ground_lit_, ground_towards_, ground_height_, ground_source_, ground_depth_,
-                              centre_motion_, centre_depth_})
+                              centre_motion_, centre_depth_, wet_lamps_})
         if (t) SDL_ReleaseGPUTexture(d, t);
     for (MirrorTarget& m : mirrors_) release_mirror(d, m);
     for (SDL_GPUBuffer* b : light_buffers_)
@@ -2158,7 +2232,10 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
             fu.fresnel[0] = wm.fresnel_c, fu.fresnel[1] = wm.fresnel_exp, fu.fresnel[2] = wm.fresnel_max;
             fu.fresnel[3] = blend || !wm.fresnel_alpha ? 0.0f : 1.0f;
         }
-        if (!cube) fu.water[0] = wm.water, fu.water[1] = wm.water_specular * light.highlight;
+        if (!cube) {
+            fu.water[0] = wm.water, fu.water[1] = wm.water_specular * light.highlight;
+            fu.water[2] = wm.water > 0 && wet_lamps_ready_ ? 1.0f : 0.0f; // (the lamps it mirrors: render/wet_lamps.h)
+        }
         fu.emissive[0] = !emissive ? 0.0f : own->emissive_red ? 2.0f : 1.0f;
         fu.emissive[1] = own && own->emissive_plain ? 1.0f : 0.0f;
         fu.emissive[3] = q.item->moves || q.item->travels ? 1.0f : 0.0f; // (off the ground: the lights on it not looked up)
@@ -2610,13 +2687,14 @@ void ForwardRenderer::bind_lights_low(SDL_GPURenderPass* pass, bool eyes) {
     const bool on = eyes && lights_low_on_ && low_lit_[low_now_] && low_sampler_ && point_sampler_;
     const int k = low_now_;
     const bool ground = on && ground_ready_;
-    const SDL_GPUTextureSamplerBinding tb[6] = {{on ? low_lit_[k] : mirror_blank_, on ? low_sampler_ : reflection_sampler_},
+    const SDL_GPUTextureSamplerBinding tb[7] = {{on ? low_lit_[k] : mirror_blank_, on ? low_sampler_ : reflection_sampler_},
                                                 {on ? low_towards_[k] : mirror_blank_, on ? low_sampler_ : reflection_sampler_},
                                                 {on ? (low_top_on_ ? low_eye_[k] : low_depth_[k]) : mirror_blank_, on ? point_sampler_ : reflection_sampler_},
                                                 {ground ? ground_lit_ : mirror_blank_, ground ? low_sampler_ : reflection_sampler_},
                                                 {ground ? ground_towards_ : mirror_blank_, ground ? low_sampler_ : reflection_sampler_},
-                                                {ground ? ground_height_ : mirror_blank_, ground ? low_sampler_ : reflection_sampler_}};
-    SDL_BindGPUFragmentSamplers(pass, 9, tb, 6);
+                                                {ground ? ground_height_ : mirror_blank_, ground ? low_sampler_ : reflection_sampler_},
+                                                {eyes && wet_lamps_ready_ ? wet_lamps_ : mirror_blank_, reflection_sampler_}};
+    SDL_BindGPUFragmentSamplers(pass, 9, tb, 7);
 }
 
 bool ForwardRenderer::prepare_ground(SDL_GPUCommandBuffer* cmd, const Views& views, const std::vector<Item>& items,

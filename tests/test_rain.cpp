@@ -9,6 +9,7 @@
 #include "openac/light/rain.h"
 #include "openac/render/rain_drops.h"
 #include "openac/render/wet.h"
+#include "openac/render/wet_lamps.h"
 #include "openac/render/windscreen.h"
 #include "openac/sim/car_sim.h"
 #include "openac/sim/track_collision.h"
@@ -207,6 +208,41 @@ TEST(wet_surfaces) {
     CHECK(std::fabs(grass.diffuse - 0.3f) < 1e-5f && grass.specular == dry.specular && grass.exponent == dry.exponent && grass.fresnel_max == 0 &&
           grass.water == 0);
     CHECK(std::fabs(wall.diffuse - 0.39f) < 1e-5f && wall.exponent > dry.exponent && wall.fresnel_max == 0 && wall.water == 0);
+}
+
+TEST(wet_lamps) {
+    // The map's directions: the upper half of the sphere folded onto the square and back, the zenith at its middle, the
+    // horizon on its edge.
+    for (const gr::Vec3 r : {gr::Vec3{0, 1, 0}, gr::normalize(gr::Vec3{0.3f, 0.05f, -0.9f}), gr::normalize(gr::Vec3{-0.7f, 0.4f, 0.2f}),
+                             gr::normalize(gr::Vec3{0.1f, 0.01f, 1})}) {
+        float u = 0, v = 0;
+        render::wet_lamps_uv(r, u, v);
+        CHECK(u >= 0 && u <= 1 && v >= 0 && v <= 1);
+        CHECK(gr::length(render::wet_lamps_direction(u, v) - r) < 1e-4f);
+    }
+    float u = 0, v = 0;
+    render::wet_lamps_uv({0, 1, 0}, u, v);
+    CHECK(near(u, 0.5, 1e-6) && near(v, 0.5, 1e-6));
+    render::wet_lamps_uv({1, 0, 0}, u, v);
+    CHECK(near(u, 1, 1e-6) && near(v, 1, 1e-6));
+    // Which lamps: not the player's own headlamps, not those under the road, the brightest as seen first.
+    std::vector<render::Light> lights(4);
+    lights[0].position = {0, 8, 30}, lights[0].color = {1, 0.7f, 0.3f}, lights[0].range = 35, lights[0].spot = 140;
+    lights[1].position = {0, 1, 2}, lights[1].color = {2, 2, 2}, lights[1].kept = true, lights[1].spot = 56;
+    lights[1].direction = {0, 0, 1};
+    lights[2].position = {5, -3, 20}, lights[2].color = {1, 1, 1};
+    lights[3].position = {0, 8, 60}, lights[3].color = {1, 0.7f, 0.3f}, lights[3].range = 35, lights[3].spot = 140;
+    const std::vector<render::WetLamp> picked = render::pick_wet_lamps(lights, {0, 1.1f, 0}, 0);
+    CHECK(picked.size() == 2);
+    CHECK(picked.size() == 2 && picked[0].at[2] == 30 && picked[1].at[2] == 60 && picked[0].at[1] == 8 - 1.1f);
+    // A spot's glare: in its cone as its light, outside it a share as far as it faces the point, none behind it.
+    render::Light street;
+    street.spot = 140, street.direction = {0, -1, 0};
+    CHECK(near(render::wet_lamp_glare(street, {0, -1, 0}), 1, 1e-6));
+    const float side = render::wet_lamp_glare(street, gr::normalize(gr::Vec3{1, -0.3f, 0}));
+    CHECK(side > 0 && side < 1);
+    CHECK(render::wet_lamp_glare(street, {0, 1, 0}) == 0);
+    CHECK(render::wet_lamps_exponent(0) == 60 && render::wet_lamps_exponent(1) == 180);
 }
 
 TEST(rain_drops_and_spray) {

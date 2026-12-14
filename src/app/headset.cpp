@@ -840,6 +840,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                              scene.reflection().value_or(render::ReflectionOptions{opt.reflection_size, opt.reflection_faces}),
                              render::MirrorOptions{opt.mirror_size});
             renderer->set_lights_low_share(opt.lights_low_share);
+            renderer->set_wet_lamps(opt.wet_lamps);
             renderer->set_ground_rows(opt.ground_rows);
             renderer->set_lights_low_top(opt.lights_low_top);
         };

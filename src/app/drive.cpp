@@ -1983,6 +1983,10 @@ void Drive::look_from(const gr::Vec3& eyes, float lod_scale) {
         for (size_t i = lamps_end; i < lights_.size(); ++i) lights_[i].floor = lights_[i].position.y - 6;
     }
     light_.lights = lights_.empty() ? nullptr : &lights_;
+    // The road under the eyes: the plane a wet road mirrors the lamps in (render/wet_lamps.h).
+    light_.road_below = 0;
+    if (const sim::Ground* g = road(); g && (light_.wetness > 0 || light_.water > 0))
+        if (const auto hit = g->cast({eyes.x, eyes.y, eyes.z}, {0, -1, 0}, 30)) light_.road_below = eyes.y - float(hit->point.y);
     lights_ms_ = double(SDL_GetTicksNS() - lights_t0) * 1e-6;
     // The falling rain about these eyes: under the track's cover, lit by the player's headlamps.
     rain_eyes_ = eyes, rain_eyes_known_ = true;
