@@ -814,6 +814,7 @@ void LauncherView::State::line_up() {
         traffic_fill = session.traffic_fill, traffic_density = session.traffic_density;
         const bool known = ground_for == session.track + "/" + session.layout && !ground_coming.valid();
         traffic_lanes = !known || ground.lanes, lanes_line = known ? ground.lanes_line : ""; // (until it is known: lanes)
+        if (!traffic_lanes) lead = "Open roads, no clock.";
         for (const std::string& id : traffic_kinds())
             if (const launcher::Car* c = library.car(id))
                 traffic_cards.push_back({c->id, c->name, joined(c->kind, c->bhp > 0 ? std::to_string(c->bhp) + " bhp" : "", " \xC2\xB7 "), c->picture, true});

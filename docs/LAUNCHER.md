@@ -19,8 +19,9 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   - Free roam ([TRAFFIC.md](TRAFFIC.md)): no clock, and traffic on the layout's lanes: its density (Off, Light, Normal,
     Heavy: a car to each 240, 120 or 60 m of lane, as many as that makes: no cap) and what it is drawn as: Default
     (four everyday cars the install has, `traffic::default_cars`) or Choose cars, a list of every car to mark any number
-    in, those marked first. Under them whose lanes they are and how much road they hold, from the package. A layout
-    without lanes says so, and where they go; where the track has more than one place to start, they are on the left.
+    in, those marked first. Under them whose lanes they are and how much road they hold, from the package, then where
+    the car starts, where the track has more than one place. A layout without lanes has no traffic to set: the panel is
+    the hot lap's places to start, and under them a line that the layout has no lanes, and where they go.
     The drive is `--free-roam` with `--traffic`, `--traffic-density` and `--traffic-cars`: on the PC the HUD's
     free roam (speed and gear, the pedals, the map of the area round the car, no lap or times),
     on the Quest no HUD; no best lap kept, and the pause screen's untimed drive.

@@ -158,10 +158,6 @@
 			<h2>Weather</h2>
 			<div class="choice"><button class="word" data-for="w : weathers" data-class-on="w.id == weather_id" data-event-click="pick_weather(w.id)"><p class="keep">{{w.name}}</p><p class="show">{{w.name}}</p></button></div>
 		</div>
-		<div data-if="mode == 'freeroam' &amp;&amp; starts.size &gt; 1">
-			<h2>Start from</h2>
-			<div class="choice"><button class="word" data-for="s : starts" data-class-on="s.id == start_id" data-event-click="pick_start(s.id)"><p class="keep">{{s.name}}</p><p class="show">{{s.name}}</p></button></div>
-		</div>
 		<div>
 			<h2>Time of day</h2>
 			<div class="time"><div class="clock">{{clock}}</div><input type="range" min="0" max="1425" step="15" data-value="time"/></div>
@@ -197,25 +193,28 @@
 			<p class="none" data-if="grid_cars.size == 0">No car matches. Clear the search.</p>
 		</div>
 	</section>
-	<section class="shelf panel" data-if="mode == 'freeroam' &amp;&amp; !traffic_choosing">
+	<section class="shelf panel" data-if="mode == 'freeroam' &amp;&amp; traffic_lanes &amp;&amp; !traffic_choosing">
 		<div class="grid-head">
 			<h2 class="large">Traffic</h2>
 			<div class="grow"/>
-			<div class="choice" data-if="traffic_lanes"><button class="word" data-for="f : traffic_fills" data-class-on="f.id == traffic_fill" data-event-click="pick_traffic_fill(f.id)"><p class="keep">{{f.name}}</p><p class="show">{{f.name}}</p></button></div>
+			<div class="choice"><button class="word" data-for="f : traffic_fills" data-class-on="f.id == traffic_fill" data-event-click="pick_traffic_fill(f.id)"><p class="keep">{{f.name}}</p><p class="show">{{f.name}}</p></button></div>
 		</div>
-		<div class="steppers" data-if="traffic_lanes">
+		<div class="steppers">
 			<div class="stepper density">
 				<p class="quiet">Density</p>
 				<div class="choice"><button class="word" data-for="d : traffic_densities" data-class-on="d.id == traffic_density" data-event-click="pick_density(d.id)"><p class="keep">{{d.name}}</p><p class="show">{{d.name}}</p></button></div>
 			</div>
 		</div>
-		<p class="none" data-if="!traffic_lanes">This layout has no traffic lanes. A traffic server's fast_lane.aip in the track's ai folder adds them, or in the layout's for this one alone.</p>
-		<div class="grid" data-if="traffic_lanes"><div class="slot" data-for="c : traffic_cards"><button class="place car" data-event-click="press_traffic">
+		<div class="grid"><div class="slot" data-for="c : traffic_cards"><button class="place car" data-event-click="press_traffic">
 			<picture class="thumb" data-attr-src="c.picture"/><div class="grow"><p class="name">{{c.name}}</p><p class="small">{{c.note}}</p></div>
 		</button></div>
 			<div class="slot" data-if="traffic_fill == 'chosen'"><button class="place add" data-event-click="press_traffic"><p class="name">Add or remove cars</p></button></div>
 		</div>
 		<p class="small lanes" data-if="lanes_line != ''">{{lanes_line}}</p>
+		<div class="roam-starts" data-if="starts.size &gt; 1">
+			<p class="quiet">Start from</p>
+			<div class="starts"><button class="start" data-for="s : starts" data-class-on="s.id == start_id" data-event-click="pick_start(s.id)"><p class="item">{{s.name}}</p><p class="small">{{s.note}}</p></button></div>
+		</div>
 	</section>
 	<section class="shelf panel" data-if="mode == 'freeroam' &amp;&amp; traffic_choosing">
 		<div class="grid-head">
@@ -229,10 +228,11 @@
 			<p class="none" data-if="traffic_list.size == 0">No car matches. Clear the search.</p>
 		</div>
 	</section>
-	<section class="shelf panel" data-if="mode == 'hotlap'">
+	<section class="shelf panel" data-if="mode == 'hotlap' || (mode == 'freeroam' &amp;&amp; !traffic_lanes)">
 		<h2 class="large">Start from</h2>
 		<start-map id="start-map"/>
 		<div class="starts"><button class="start" data-for="s : starts" data-class-on="s.id == start_id" data-event-click="pick_start(s.id)"><p class="item">{{s.name}}</p><p class="small">{{s.note}}</p></button></div>
+		<p class="small lanes" data-if="mode == 'freeroam'">No traffic: this layout has no lanes. A traffic server's fast_lane.aip in the track's ai folder adds them, or in the layout's for this one alone.</p>
 	</section>
 </main>
 

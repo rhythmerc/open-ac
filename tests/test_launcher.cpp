@@ -457,6 +457,8 @@ TEST(launcher_race_used) {
     CHECK(s.mode == "hotlap" && grid.empty() && start_place(s, grid) == "AC_HOTLAP_START_0");
     u.click(394, 104); // Free roam: no lanes on this layout, so no traffic to set
     CHECK(s.mode == "freeroam" && grid.empty() && s.traffic_density == "normal");
+    u.click(1115, 534); // the panel is the hot lap's places to start instead: Grid
+    CHECK(s.start == "grid" && start_place(s, grid) == "AC_START_0");
     u.click(1135, 725); // Drive
     CHECK(u.drives == 1);
 }
