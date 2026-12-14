@@ -35,7 +35,8 @@ MeshSurface::Wet wet_kind_named(std::string_view shader, std::string_view materi
     if (rough(mat)) return MeshSurface::Wet::Rough;
     if (road(mat)) return MeshSurface::Wet::Road;
     if (rough(node)) return MeshSurface::Wet::Rough;
-    if (shader == "ksMultilayer_fresnel_nm" || road(node)) return MeshSurface::Wet::Road;
+    if (road(node)) return MeshSurface::Wet::Road;
+    if (shader == "ksMultilayer_fresnel_nm") return MeshSurface::Wet::Layered;
     return MeshSurface::Wet::Plain;
 }
 
@@ -43,8 +44,11 @@ bool paved(const sim::Surface& s) { return !s.wall && s.friction >= 0.85f && s.d
 
 MeshSurface::Wet wet_kind_on_ground(const gt3r::scene::Mesh& mesh, const float offset[3], const sim::Ground& ground,
                                     MeshSurface::Wet named) {
+    // (A layered mesh the ground can't tell is terrain: a track's mountains are off its ground and drawn with the same
+    // shader as its tarmac.)
+    const MeshSurface::Wet unsure = named == MeshSurface::Wet::Layered ? MeshSurface::Wet::Rough : named;
     const size_t triangles = mesh.indices.size() / 3;
-    if (triangles == 0) return named;
+    if (triangles == 0) return unsure;
     const auto& m = mesh.transform; // column-major
     auto world = [&](const float* p) {
         return sim::V3{m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12] + offset[0], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13] + offset[1],
@@ -73,10 +77,10 @@ MeshSurface::Wet wet_kind_on_ground(const gt3r::scene::Mesh& mesh, const float o
         if (hit && hit->surface >= 0 && hit->normal.y > 0.5)
             if (const sim::Surface& under = ground.surface(hit->surface); !under.wall) ++on, on_paved += paved(under);
     }
-    if (tried == 0) return named;
+    if (tried == 0) return unsure;
     if (on * 5 >= tried * 3) return on_paved * 2 >= on && up * 2 >= tried ? MeshSurface::Wet::Road : MeshSurface::Wet::Rough;
     if (named == MeshSurface::Wet::Road && up * 2 < tried) return MeshSurface::Wet::Plain;
-    return named;
+    return unsure;
 }
 
 void wet_material(WetMaterial& m, MeshSurface::Wet kind, float wetness, float water) {
@@ -90,7 +94,8 @@ void wet_material(WetMaterial& m, MeshSurface::Wet kind, float wetness, float wa
         m.exponent *= 1 + w;
         break;
     }
-    case MeshSurface::Wet::Rough: {
+    case MeshSurface::Wet::Rough:
+    case MeshSurface::Wet::Layered: {
         // Grass, sand, gravel: darker by half (between CSP's 35% and its soaking materials' 70%), no shine.
         const float d = 1 - 0.5f * w;
         m.ambient *= d, m.diffuse *= d;

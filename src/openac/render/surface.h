@@ -71,8 +71,10 @@ struct MeshSurface {
     // from inside, which a plainer stand-in takes the place of there.
     bool in_mirrors = true;
     // What rain does to it (render/wet.h): a road's (darker, glossier, mirroring), a rough ground's (grass, sand: darker)
-    // or anything else's (a little darker, a little glossier).
-    enum class Wet : unsigned char { Plain, Road, Rough };
+    // or anything else's (a little darker, a little glossier). Layered: AC's multilayer shader with no name saying what
+    // it is, which tracks use for their tarmac and for their terrain alike: a road where the ground under it is paved,
+    // else (off the ground, or no ground to try) rough ground.
+    enum class Wet : unsigned char { Plain, Road, Rough, Layered };
     Wet wet = Wet::Plain;
     // Its emission set each frame from outside (Lighting::glow_adjust: a track's material adjustment), by
     // its place in that list; -1: its material's own.
