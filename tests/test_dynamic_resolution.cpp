@@ -293,14 +293,13 @@ TEST(taa_auto_does_not_flip_back_and_forth_at_the_threshold) {
     const auto noise = [&] { return double((seed = seed * 1103515245u + 12345u) >> 16 & 0x7fff) / 0x7fff - 0.5; };
     const AutoRun r = run_auto(d, 600, [&](double t) { return 19.0 + 0.6 * std::sin(t * 6.283 / 7) + 0.4 * noise(); });
     CHECK(r.flips.size() == 1);
-    // A load that swings either side every 8 s, sooner than a hold: the changes spaced by the holds, which grow.
+    // A load that swings either side every 8 s: TAA follows it, off in each heavy stretch and back in each light one
+    // (the holds never grow), the changes spaced by a hold at least.
     render::DynamicResolution e = with_auto();
     run_auto(e, 20, steady(12));
     const AutoRun s = run_auto(e, 400, [](double t) { return std::fmod(t, 16) < 8 ? 19.6 : 14.0; });
-    CHECK(s.flips.size() >= 2 && s.flips.size() <= 10);
+    CHECK(s.flips.size() >= 40 && s.flips.size() <= 52);
     for (size_t i = 1; i < s.flips.size(); ++i) CHECK(s.flips[i].first - s.flips[i - 1].first >= render::DynamicResolution::kTaaHoldMs / 1000 - 0.05);
-    for (size_t i = 3; i < s.flips.size(); ++i) // (TAA turned off again soon after coming back: the holds from then on twice as long)
-        CHECK(s.flips[i].first - s.flips[i - 1].first >= 2 * render::DynamicResolution::kTaaHoldMs / 1000 - 0.05);
 }
 
 TEST(taa_auto_holds_between_changes) {
@@ -311,14 +310,16 @@ TEST(taa_auto_holds_between_changes) {
     // At once very light: TAA would fit anywhere, but not before kTaaHoldMs. Run in quarter seconds until it is back.
     double since_off = off.flips.empty() ? 0 : 3 - off.flips[0].first;
     while (!d.taa() && since_off < 30) run_auto(d, 0.25, steady(8)), since_off += 0.25;
-    const double hold = render::DynamicResolution::kTaaHoldMs / 1000;
-    CHECK(d.taa() && since_off >= hold - 0.05 && since_off < hold + 0.5);
-    // Heavy at once: TAA held on for the hold, then off; light again after 15 s: that undoing makes the next hold twice as long.
+    const double hold = render::DynamicResolution::kTaaHoldMs / 1000, back = std::max(hold, render::DynamicResolution::kTaaRoomMs / 1000);
+    // (back after the room's time, and the brake's own hold of 4 s where the heavy frames were missed; no TAA hold more)
+    CHECK(d.taa() && since_off >= back - 0.05 && since_off < back + 4.5);
+    // Heavy at once: TAA held on for the hold, then off; light again after 15 s: back on after the room's time (the
+    // hold the same, never longer).
     const AutoRun again = run_auto(d, 60, [&](double t) { return t < 15 ? 21 : 8; });
     CHECK(again.flips.size() == 2);
     if (again.flips.size() == 2) {
         CHECK(!again.flips[0].second && again.flips[0].first >= hold - 0.3 && again.flips[0].first < hold + 0.5);
-        CHECK(again.flips[1].second && again.flips[1].first - again.flips[0].first >= 2 * hold - 0.05);
+        CHECK(again.flips[1].second && again.flips[1].first >= 15 && again.flips[1].first < 15 + back + 4.5);
     }
     // Without TAA Auto it is always TAA.
     render::DynamicResolution plain;

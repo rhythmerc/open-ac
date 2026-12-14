@@ -83,9 +83,7 @@ bool DynamicResolution::taa_off(float to, double cost) {
 
 void DynamicResolution::taa_change(bool on) {
     Valve& v = valve_;
-    const double since = now_ - v.changed;
-    if (since > v.hold_ms + kTaaForgetMs) v.hold_ms = kTaaHoldMs;
-    else if (!on && v.changes > 0 && since < v.hold_ms + kTaaSoonMs) v.hold_ms = std::min(2 * v.hold_ms, kTaaLongestHoldMs);
+    v.hold_ms = kTaaHoldMs;
     // The last frames drawn the way they were: what the change is measured against (taa_measure).
     std::array<double, 64> costs;
     int n = 0;

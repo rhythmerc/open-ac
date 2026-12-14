@@ -393,7 +393,9 @@ second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution
   frames, with TAA's cost added, would fit at 0.85 or more for 3 seconds, straight at that size. TAA's cost over 2x MSAA's is
   learned at each change (the frames either side, at the size of the change through the cost model), from 1.8 ms at the headset's
   own size (the table above: 1.9 at 1.0); without it the size climbs right after a change, which is not taken for room. At least
-  10 seconds between changes, twice as long (to 80) when TAA goes off again soon after it came back. The frames carry whether they
+  1.5 seconds between changes (to measure the change), never longer: changing quickly as a heavy, varying moment comes and
+  goes is the point (2x MSAA at the larger size looks better than TAA at the threshold; the 10 s hold doubling to 80 s
+  of before was taken out 2026-12-14). The frames carry whether they
   had TAA (`GpuTimer::time`), and only those drawn as frames are drawn now are judged. A change makes nothing: with MSAA off under
   TAA, the eyes' 2x targets and the renderer's 2x pipelines are made when Auto is chosen and kept
   (`ForwardRenderer::prepare_samples`; 2x color and depth, about 95 MB for two eyes of 1680 x 1760), and the mirrors keep their

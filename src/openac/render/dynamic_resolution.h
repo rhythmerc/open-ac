@@ -28,8 +28,9 @@
 // - TAA comes back when the slow frames (the 90th percentile, as for a step up) with taa_ms() added would fit kAim at
 //   kTaaOn or more of the size chosen, for kTaaRoomMs on end, and the size goes straight there. Its own relief (the size
 //   that climbs once TAA is off) is so not taken for room.
-// - Between two changes kTaaHoldMs at least. TAA turned off again soon after it came back (within the hold and kTaaSoonMs)
-//   makes the next hold twice as long, to kTaaLongestHoldMs; a minute without a change brings it back to kTaaHoldMs.
+// - Between two changes kTaaHoldMs at least: long enough to measure the change (kTaaFrames after it), no longer. It
+//   never grows: changing quickly as a heavy, varying moment comes and goes is the point (the user, 2026-12-14: 2x
+//   MSAA at the larger size always looks better than TAA at the threshold).
 // - Frames are told with whether they were drawn with TAA (they come a frame or two late), and only those drawn as frames
 //   are drawn now are judged, so a change starts the window again (as after a load: the readings of the other way
 //   left out). The frames missed in the second after a change are taken as the change's own (as for restart), and the
@@ -56,7 +57,7 @@ public:
     // what a Quest 3 took, docs/PLAN.md "Temporal antialiasing"); the holds and the room's time.
     static constexpr float kTaaOff = 0.8f, kTaaOn = 0.85f;
     static constexpr double kTaaMs = 1.8;
-    static constexpr double kTaaHoldMs = 10000, kTaaLongestHoldMs = 80000, kTaaSoonMs = 20000, kTaaForgetMs = 60000, kTaaRoomMs = 3000;
+    static constexpr double kTaaHoldMs = 1500, kTaaRoomMs = 3000;
 
     // `most`: the size chosen, of the headset's own a side; it goes from there down to kLeast of the headset's (but no more
     // than by half), in steps of kStep. Another `most` starts again there.
