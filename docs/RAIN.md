@@ -942,11 +942,27 @@ mean of 3.67 strokes; a geometric mean of 57 ms between them).
 
 **Seen**: a strike's flash rises over 2 ms and decays over 60 ms a stroke, the later strokes at 0.75 of the one before;
 as bright as `1 / (distance / 1.5 km)^2` (1 nearer), half within the clouds. A strike to the ground within 6 km is a bolt;
-beyond it (or within the clouds) only the flash: far ones a faint glow of the clouds, nothing drawn. Both by uniforms
-alone: the flash adds to the ambient light and the haze (`Drive::shade_sun`), so the road, the wet film and the puddles
-take it as they take the rest; the sky shader (`sky.frag`) lights the clouds from within, most towards the strike, at
-read time (the cloud cube refreshes a band at a time, too slow for a flash), and draws the bolt as eight points from the
-clouds' floor down to the ground, a line a pixel or two wide with a glow. Nothing in `forward.frag`.
+beyond it (or within the clouds) only the flash: far ones a faint glow of the clouds, nothing drawn. The flash by
+uniforms alone: it adds to the ambient light and the haze (`Drive::shade_sun`), so the road, the wet film and the puddles
+take it as they take the rest; the sky shader (`sky.frag`) lights the clouds from within, most towards the strike (a
+bolt's: where it leaves the clouds), at read time (the cloud cube refreshes a band at a time, too slow for a flash).
+Nothing in `forward.frag`.
+
+**The bolt** (`light/bolt.h`, `shaders/bolt.vert`, `.frag`; `ForwardRenderer::draw_bolt`). Its shape, made once a
+strike on the CPU from its seed: the main channel from the clouds' floor (its top up to a fifth of its height aside of
+where it strikes) down to the ground by recursive midpoint displacement, 6 levels (64 segments; each middle moved aside
+by up to 0.28 of its segment's length, the same roughness at every scale), and 2 to 5 branches off its upper two thirds,
+16 segments each, reaching 35 to 55 degrees from straight down a sixth to a third of its height and fading to their tips,
+most forking once more (8). Drawn as ribbons, one instance a segment (six vertices, no vertex buffer, its ends in the
+uniforms as ways from the eyes): built on the sphere of ways and drawn at infinity at the far depth, so it is the same in
+both eyes, does not swim as the head moves, and shows only where the sky does. A thin core at least a pixel wide (the
+angle a pixel spans from `fwidth`) in a wide soft glow (some 45 m about it, at least a few pixels), a little
+blue-violet; one more instance a soft glow about where it leaves the clouds. Written as the brighter of it and what is
+there (MAX: the ribbons' overlaps at their joints add nothing) and marked as moving for TAA (no history: it lasts a few
+frames). Its light (`Strike::channel`): each return stroke re-lights the same channel (up at once, falling over 60 ms),
+the branches the first alone (the leader's); after the last stroke it lingers faint (an eighth, falling over 100 ms) and
+is dark 0.6 s after it. Nothing is drawn without a bolt; not in the mirrors or the reflections (their passes would each
+need it). `--storm-strike <m>,<degrees>,<s>[,<hold s>]` places one for checks (held: kept lit, for timing).
 
 **Heard**: each strike's thunder `distance / 343 m/s` after its flash (3 s a km), panned by its bearing (the mixer's
 level panning), quieter inside the car. Three kinds: near (within 1.5 km: a crack), mid (to 6 km), far (low booms and

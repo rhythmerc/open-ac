@@ -4,6 +4,9 @@
 
 #include "openac/render/shaders/generated/cloud_frag.h"
 #include "openac/render/shaders/generated/cloud_vert.h"
+#include "openac/render/shaders/generated/bolt_frag.h"
+#include "openac/render/shaders/generated/bolt_vert.h"
+#include "openac/render/shaders/generated/bolt_vert_multiview.h"
 #include "openac/render/shaders/generated/rain_frag.h"
 #include "openac/render/shaders/generated/rain_vert.h"
 #include "openac/render/shaders/generated/rain_vert_multiview.h"
@@ -159,6 +162,13 @@ struct RainFragmentUniforms {
     float target[4];
 };
 
+// shaders/bolt.vert's (std140).
+struct BoltVertexUniforms {
+    float view_proj[2][16];
+    float look[4], top[4], parts[4];
+    float seg[2 * BoltLook::kMostSegments][4];
+};
+
 // shaders/splash.vert's (std140); its ground grids in a storage buffer (RainDrops::ground, std430).
 struct SplashVertexUniforms {
     float view_proj[2][16];
@@ -206,7 +216,6 @@ struct SkyFragmentUniforms {
     float stars[4];
     float turn[4];
     float storm[4];   // xyz: towards the flash; w: its light
-    float bolt[Lighting::Sky::kBoltPoints][4]; // xyz: its points' ways; [0].w its light
 };
 
 struct CloudVertexUniforms {
@@ -582,6 +591,78 @@ SDL_GPUGraphicsPipeline* ForwardRenderer::rain_pipeline(const PipelineTarget& t,
     for (SDL_GPUShader* sh : {vs, fs})
         if (sh) SDL_ReleaseGPUShader(ctx_.device(), sh);
     return p;
+}
+
+SDL_GPUGraphicsPipeline* ForwardRenderer::bolt_pipeline(const PipelineTarget& t) {
+    const bool mv = t.views > 1;
+    SDL_GPUShader* vs = mv ? ctx_.create_shader(spirv(shaders::bolt_vert_multiview_spv, sizeof(shaders::bolt_vert_multiview_spv)), true, 0, 1)
+                           : ctx_.create_shader(spirv(shaders::bolt_vert_spv, sizeof(shaders::bolt_vert_spv)), true, 0, 1);
+    SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::bolt_frag_spv, sizeof(shaders::bolt_frag_spv)), false, 0, 1);
+    SDL_GPUGraphicsPipeline* p = nullptr;
+    if (vs && fs) {
+        // The brighter of it and what is there (its ribbons overlapping at the joints add nothing); the alpha the lesser
+        // (0 where it shows, when marked; else kept).
+        SDL_GPUColorTargetDescription color{};
+        color.format = t.color;
+        SDL_GPUColorTargetBlendState& b = color.blend_state;
+        b.enable_blend = true;
+        b.src_color_blendfactor = b.dst_color_blendfactor = b.src_alpha_blendfactor = b.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+        b.color_blend_op = SDL_GPU_BLENDOP_MAX, b.alpha_blend_op = SDL_GPU_BLENDOP_MIN;
+        SDL_GPUGraphicsPipelineCreateInfo pi{};
+        pi.vertex_shader = vs;
+        pi.fragment_shader = fs;
+        pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+        pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+        pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+        pi.multisample_state.sample_count = t.samples;
+        pi.depth_stencil_state.enable_depth_test = true;
+        pi.depth_stencil_state.enable_depth_write = false;
+        pi.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER_OR_EQUAL; // only where the depth is still the far 0
+        pi.target_info.color_target_descriptions = &color;
+        pi.target_info.num_color_targets = 1;
+        pi.target_info.has_depth_stencil_target = true;
+        pi.target_info.depth_stencil_format = t.depth;
+#ifdef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER
+        if (mv) {
+            pi.props = SDL_CreateProperties();
+            SDL_SetNumberProperty(pi.props, SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_VIEW_COUNT_NUMBER, t.views);
+#ifdef SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_FRAGMENT_DENSITY_MAP_BOOLEAN
+            if (t.density_map) SDL_SetBooleanProperty(pi.props, SDL_PROP_GPU_GRAPHICSPIPELINE_CREATE_FRAGMENT_DENSITY_MAP_BOOLEAN, true);
+#endif
+        }
+#endif
+        p = SDL_CreateGPUGraphicsPipeline(ctx_.device(), &pi);
+        if (pi.props) SDL_DestroyProperties(pi.props);
+        if (!p) LOG_WARN("forward renderer: bolt pipeline: %s", SDL_GetError());
+    }
+    for (SDL_GPUShader* sh : {vs, fs})
+        if (sh) SDL_ReleaseGPUShader(ctx_.device(), sh);
+    return p;
+}
+
+void ForwardRenderer::draw_bolt(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light) {
+    const BoltLook* b = light.bolt;
+    if (!bolt_ || !b || b->segments.empty() || (b->main_light <= 0 && b->branch_light <= 0 && b->top_light <= 0)) return;
+    BoltVertexUniforms u{};
+    for (int v = 0; v < 2; ++v) {
+        const int src = views.count > 1 ? v : 0;
+        for (int k = 0; k < 16; ++k) u.view_proj[v][k] = views.view_proj[src].m[size_t(k)];
+    }
+    const int n = std::min(int(b->segments.size()), BoltLook::kMostSegments);
+    u.look[0] = b->main_light, u.look[1] = b->branch_light, u.look[2] = b->glow, u.look[3] = float(n);
+    u.top[0] = b->top.x, u.top[1] = b->top.y, u.top[2] = b->top.z, u.top[3] = b->top_glow;
+    u.parts[0] = float(std::min(b->main, n)), u.parts[1] = b->top_light;
+    for (int i = 0; i < n; ++i)
+        for (int e = 0; e < 2; ++e) {
+            const BoltLook::End& end = b->segments[size_t(i)][size_t(e)];
+            float* s = u.seg[2 * i + e];
+            s[0] = end.way.x, s[1] = end.way.y, s[2] = end.way.z, s[3] = end.light;
+        }
+    const RainFragmentUniforms f{{output_power(light, Eyes), mark_moving_ ? 1.0f : 0.0f, b->glow, 0}};
+    SDL_BindGPUGraphicsPipeline(pass, bolt_);
+    SDL_PushGPUVertexUniformData(cmd, 0, &u, sizeof(u));
+    SDL_PushGPUFragmentUniformData(cmd, 0, &f, sizeof(f));
+    SDL_DrawGPUPrimitives(pass, 6, Uint32(n + (b->top_light > 0 ? 1 : 0)), 0, 0);
 }
 
 SDL_GPUGraphicsPipeline* ForwardRenderer::windscreen_pipeline(const PipelineTarget& t) {
@@ -1144,11 +1225,6 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     fu.stars[0] = sky.turn_axis.x, fu.stars[1] = sky.turn_axis.y, fu.stars[2] = sky.turn_axis.z, fu.stars[3] = sky.stars;
     fu.turn[0] = sky.turn;
     if (sky.flash > 0) fu.storm[0] = sky.flash_dir.x, fu.storm[1] = sky.flash_dir.y, fu.storm[2] = sky.flash_dir.z, fu.storm[3] = sky.flash;
-    if (sky.bolt > 0) {
-        for (int i = 0; i < Lighting::Sky::kBoltPoints; ++i)
-            fu.bolt[i][0] = sky.bolt_points[size_t(i)].x, fu.bolt[i][1] = sky.bolt_points[size_t(i)].y, fu.bolt[i][2] = sky.bolt_points[size_t(i)].z;
-        fu.bolt[0][3] = sky.bolt;
-    }
     fu.ambient[0] = sky.ambient.x, fu.ambient[1] = sky.ambient.y, fu.ambient[2] = sky.ambient.z;
     fu.ambient[3] = sky.fog;
     fu.target[0] = output_power(light, into);
@@ -1582,6 +1658,7 @@ bool ForwardRenderer::make_eye_set(EyeSet& set, SDL_GPUSampleCount samples) {
     }
     set.sky = sky_pipeline(pt);
     set.rain = rain_pipeline(pt, false);
+    set.bolt = bolt_pipeline(pt);
     set.splash = rain_pipeline(pt, true);
     set.windscreen = windscreen_pipeline(pt);
     set.samples = samples;
@@ -1595,7 +1672,7 @@ void ForwardRenderer::release_eye_set(EyeSet& set) {
     for (EyePipelines& e : set.eyes)
         for (SDL_GPUGraphicsPipeline** p : {&e.opaque, &e.cutout, &e.blended, &e.cutout_marked, &e.blended_marked, &e.rippling})
             if (*p) SDL_ReleaseGPUGraphicsPipeline(d, *p), *p = nullptr;
-    for (SDL_GPUGraphicsPipeline** p : {&set.sky, &set.rain, &set.splash, &set.windscreen})
+    for (SDL_GPUGraphicsPipeline** p : {&set.sky, &set.rain, &set.splash, &set.windscreen, &set.bolt})
         if (*p) SDL_ReleaseGPUGraphicsPipeline(d, *p), *p = nullptr;
     set.made = false;
 }
@@ -1604,6 +1681,7 @@ void ForwardRenderer::swap_eye_set(EyeSet& set) {
     std::swap(target_.samples, set.samples);
     for (int e = 0; e < kEyeLights; ++e) std::swap(eye_pipelines_[e], set.eyes[e]);
     std::swap(sky_, set.sky), std::swap(rain_, set.rain), std::swap(splash_, set.splash), std::swap(windscreen_, set.windscreen);
+    std::swap(bolt_, set.bolt);
     const EyePipelines& e = set.eyes[TileLights];
     set.made = e.opaque && e.cutout && e.blended;
 }
@@ -1630,7 +1708,7 @@ ForwardRenderer::~ForwardRenderer() {
     for (const EyePipelines& e : eye_pipelines_)
         for (SDL_GPUGraphicsPipeline* p : {e.opaque, e.cutout, e.blended, e.cutout_marked, e.blended_marked, e.rippling})
             if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
-    for (SDL_GPUGraphicsPipeline* p : {sky_, rain_, splash_, windscreen_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
+    for (SDL_GPUGraphicsPipeline* p : {sky_, rain_, splash_, windscreen_, bolt_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
                                        reflection_pipeline_[0], reflection_pipeline_[1], reflection_pipeline_[2], cloud_pipeline_,
                                        mirror_temporal_[0], mirror_temporal_[1], edge_pipeline_[0], edge_pipeline_[1], low_pipeline_,
                                        low_steady_pipeline_, low_top_pipeline_, low_steady_top_pipeline_, low_fine_pipeline_,
@@ -2132,6 +2210,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
     for (Kind kind : {Opaque, Cutout, Blended}) {
         if (kind == Blended) {
             draw_sky(cmd, pass, views, light, sky_, Eyes); // (its uniforms are slot 0's: each mesh pushes its own)
+            draw_bolt(cmd, pass, views, light);            // (and the bolt's)
             draw_rain(cmd, pass, views, light);            // (so are the rain's)
         }
         const bool marked = mark_moving_ && eyes->cutout_marked && eyes->blended_marked;

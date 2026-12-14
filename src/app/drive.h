@@ -24,6 +24,7 @@
 #include "openac/light/look.h"
 #include "openac/light/made_weather.h"
 #include "openac/light/rain.h"
+#include "openac/light/bolt.h"
 #include "openac/light/storm.h"
 #include "openac/render/forward.h"
 #include "openac/render/windscreen.h"
@@ -102,8 +103,9 @@ struct DriveOptions {
     // how near; --storm); none: 0.
     std::optional<float> storm;
     // For a check: a strike to the ground this far (m) the way given (degrees from +z towards +x) this many seconds into
-    // the drive's storm clock, whatever the storm's own (--storm-strike <m>,<degrees>,<s>; it needs rain and --storm).
-    std::optional<std::array<float, 3>> storm_strike;
+    // the drive's storm clock, whatever the storm's own (--storm-strike <m>,<degrees>,<s>[,<hold s>]; it needs rain and
+    // --storm); its bolt kept fully lit for the last that long (0: as it goes; for timing it).
+    std::optional<std::array<float, 4>> storm_strike;
     float hours = 10;      // the time of day, hours since midnight (light::day_light)
     float time_speed = 0;  // the clock's pace: the day's seconds a second (0: it stands still)
     light::Look look = light::Look::enhanced(); // the enhancements over AC's picture (light::Look; Enhanced by default)
@@ -429,14 +431,15 @@ private:
     sim::V3 air_;
     void blow(); // air_ at the physics' clock, given to every car
     // The thunderstorm (light/storm.h): its strikes, those still flashing (1.5 s) and those whose thunder is still to be
-    // heard; the bolt seen now (the nearest strike's to the ground within light::kBoltReach) and its points from the
+    // heard; the bolt seen now (the nearest strike's to the ground within light::kBoltReach) and its shape from the
     // car's eyes; lightning's light on the sky and scene now.
     light::Storm storm_;
-    std::optional<std::array<float, 3>> storm_strike_;
+    std::optional<std::array<float, 4>> storm_strike_;
+    double bolt_held_until_ = -1;
     std::vector<light::Strike> flashing_, thunder_due_;
     std::optional<light::Strike> bolt_;
-    std::array<gt3r::render::Vec3, render::Lighting::Sky::kBoltPoints> bolt_points_{};
-    float flash_ = 0, bolt_light_ = 0;
+    render::BoltLook bolt_look_; // its shape (light/bolt.h) as ways from the eyes, and its light now
+    float flash_ = 0;
     gt3r::render::Vec3 flash_dir_{0, 1, 0};
     void update_storm(double seconds);
     float wet_given_[2] = {0, 0};

@@ -1601,7 +1601,7 @@ void Drive::shade_sun() {
     // Lightning (light/storm.h): the sky's flash and bolt as it is drawn, and the scene lit by the flash through the
     // ambient light and the haze (uniforms alone: the wet road and the puddles take it as they take the rest).
     light_.sky.flash = 1.2f * flash_, light_.sky.flash_dir = flash_dir_;
-    light_.sky.bolt = bolt_light_, light_.sky.bolt_points = bolt_points_;
+    light_.bolt = bolt_ ? &bolt_look_ : nullptr;
     if (flash_ > 0) {
         const gr::Vec3 white{0.8f, 0.85f, 1.0f};
         light_.ambient = light_.ambient + white * (0.6f * flash_);
@@ -1617,27 +1617,30 @@ void Drive::update_storm(double seconds) {
         light::Strike k;
         k.at = storm_.clock(), k.distance = (*storm_strike_)[0], k.bearing = (*storm_strike_)[1], k.ground = true;
         k.strokes = 3, k.stroke_at = {0, 0.05f, 0.11f, 0}, k.seed = 7;
+        if ((*storm_strike_)[3] > 0) bolt_held_until_ = k.at + (*storm_strike_)[3];
         struck.push_back(k), storm_strike_.reset();
     }
     for (const light::Strike& k : struck) {
         flashing_.push_back(k), thunder_due_.push_back(k);
         if (!k.bolt() || (bolt_ && bolt_->distance < k.distance && storm_.clock() - bolt_->at < 0.5)) continue;
-        // Its bolt: from the clouds' floor over where it struck down to the ground, kinked at random along its way
-        // (each point off the line by up to a tenth of its length), seen from the car's eyes.
+        // Its bolt (light/bolt.h): from the clouds' floor down to where it struck (its top a little aside of it), seen
+        // from the car's eyes; its glows as wide as some tens and hundreds of metres there, at least a few pixels.
         bolt_ = k;
         const float a = k.bearing * 3.14159265f / 180;
         const gr::Vec3 eyes = car_position() + gr::Vec3{0, 1.2f, 0};
         const gr::Vec3 ground = car_position() + gr::Vec3{std::sin(a), 0, std::cos(a)} * k.distance;
-        const gr::Vec3 top = ground + gr::Vec3{0, std::max(cloud_sky_.weather.base, 400.0f), 0};
-        uint32_t r = k.seed | 1u;
-        const auto uniform = [&r] { return r ^= r << 13, r ^= r >> 17, r ^= r << 5, float(r >> 8) / float(1u << 24) * 2 - 1; };
-        const float tall = gr::length(top - ground);
-        for (int i = 0; i < render::Lighting::Sky::kBoltPoints; ++i) {
-            const float t = float(i) / float(render::Lighting::Sky::kBoltPoints - 1);
-            gr::Vec3 p = top + (ground - top) * t;
-            if (i > 0 && i < render::Lighting::Sky::kBoltPoints - 1) p = p + gr::Vec3{uniform(), 0.3f * uniform(), uniform()} * (0.1f * tall);
-            bolt_points_[size_t(i)] = gr::normalize(p - eyes);
-        }
+        const float tall = std::max(cloud_sky_.weather.base, 400.0f), lean = float((k.seed * 2654435761u) >> 8) / float(1u << 24) * 6.2831853f;
+        const gr::Vec3 top = ground + gr::Vec3{std::cos(lean) * 0.2f * tall, tall, std::sin(lean) * 0.2f * tall};
+        const light::Bolt shape = light::make_bolt(top, ground, k.seed);
+        bolt_look_.segments.clear();
+        for (const auto* part : {&shape.main, &shape.branches})
+            for (const light::BoltSegment& g : *part)
+                if (bolt_look_.segments.size() < size_t(render::BoltLook::kMostSegments))
+                    bolt_look_.segments.push_back({render::BoltLook::End{gr::normalize(g.a - eyes), g.light_a}, render::BoltLook::End{gr::normalize(g.b - eyes), g.light_b}});
+        bolt_look_.main = int(shape.main.size());
+        bolt_look_.top = gr::normalize(top - eyes);
+        bolt_look_.glow = std::clamp(45.0f / k.distance, 0.004f, 0.03f);
+        bolt_look_.top_glow = std::clamp(600.0f / k.distance, 0.05f, 0.35f);
     }
     // The light now: every strike still flashing, summed; the way the brightest struck (the clouds over it lit most).
     const double now = storm_.clock();
@@ -1653,12 +1656,17 @@ void Drive::update_storm(double seconds) {
     }
     flash_ = std::min(flash_, 2.0f);
     flashing_.erase(std::remove_if(flashing_.begin(), flashing_.end(), [&](const light::Strike& k) { return now - k.at > 1.5; }), flashing_.end());
-    // The bolt as bright as its strokes (its flash without the distance's dimming), fainter the farther.
-    bolt_light_ = 0;
+    // The bolt: its channel re-lit by each return stroke, the branches by the first alone, lingering faint after the
+    // last (light::Strike::channel); fainter the farther. The clouds lit most about where it leaves them.
+    bolt_look_.main_light = bolt_look_.branch_light = bolt_look_.top_light = 0;
     if (bolt_) {
-        bolt_light_ = std::min(1.0f, bolt_->flash(now) / std::max(light::flash_reach(bolt_->distance) * bolt_->energy, 1e-3f)) *
-                      (1 - 0.5f * bolt_->distance / light::kBoltReach);
-        if (now - bolt_->at > 1.5) bolt_.reset();
+        const float far = 1 - 0.5f * bolt_->distance / light::kBoltReach;
+        bolt_look_.main_light = bolt_->channel(now) * far;
+        bolt_look_.branch_light = bolt_->channel(now, true) * far;
+        bolt_look_.top_light = std::min(1.0f, bolt_->flash(now) / std::max(light::flash_reach(bolt_->distance) * bolt_->energy, 1e-3f)) * far;
+        if (bolt_->flash(now) >= brightest * 0.5f) flash_dir_ = bolt_look_.top;
+        if (now < bolt_held_until_) bolt_look_.main_light = bolt_look_.branch_light = bolt_look_.top_light = 1;
+        else if (now - bolt_->at > bolt_->channel_ends()) bolt_.reset();
     }
     // (a thunder not played within 5 s of its time, the sound off or not ready: let go)
     thunder_due_.erase(std::remove_if(thunder_due_.begin(), thunder_due_.end(), [&](const light::Strike& k) { return k.thunder_at() < now - 5; }), thunder_due_.end());

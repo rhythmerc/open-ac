@@ -9,6 +9,7 @@
 // 40 to 60 ms apart; thunder carries 15 to 25 km. Strikes fall evenly over the ground round the car out to kHeardReach,
 // so most are far (a ring's area grows with its radius); a stronger storm comes closer.
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -43,6 +44,12 @@ struct Strike {
     // some 60 ms (its continuing current), as bright as its energy over the square of its distance (half for one within
     // the clouds, which they muffle), so that a strike 10 km off is a faint flicker.
     float flash(double t) const;
+    // Its bolt's own light `t` s on the storm's clock, 0..1, whatever its distance: each return stroke re-lighting the
+    // same channel (up at once, falling over about 60 ms), and after the last the channel lingering faint (an eighth,
+    // falling over 100 ms: seen for some 150 to 200). The branches (`branches` true) are the leader's, lit by the first stroke alone.
+    float channel(double t, bool branches = false) const;
+    // When its bolt is dark again, s after `at`.
+    double channel_ends() const { return double(stroke_at[size_t(std::clamp(strokes, 1, 4) - 1)]) + 0.6; }
 };
 inline constexpr int kThunderVariants = 3;
 

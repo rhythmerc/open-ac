@@ -81,6 +81,23 @@ struct GlowAdjust {
     float share = 0;
 };
 
+// A lightning bolt as drawn (shaders/bolt.vert; light/bolt.h its shape): its segments' ends as ways from the eyes
+// (world, unit) with their light (0..1), the main channel's first; each part's light now; the glow about the channel
+// (radians) and about where it leaves the clouds. Drawn as ribbons at infinity, only while lit.
+struct BoltLook {
+    static constexpr int kMostSegments = 184;
+    struct End {
+        gr::Vec3 way;
+        float light = 1;
+    };
+    std::vector<std::array<End, 2>> segments;
+    int main = 0;
+    float main_light = 0, branch_light = 0;
+    float glow = 0.006f;
+    gr::Vec3 top{0, 1, 0};
+    float top_glow = 0.12f, top_light = 0;
+};
+
 // Linear light: 1 lights a white surface to its full brightness.
 struct Lighting {
     // The emissions set this frame for meshes with MeshSurface::adjust (null: each mesh its material's own); kept by
@@ -118,14 +135,12 @@ struct Lighting {
         gr::Vec3 cloud_light{}, cloud_light_dir{};
         // A thunderstorm's lightning (light/storm.h), added as the sky is drawn (never into the clouds' cube, which is
         // refreshed a band at a time): its flash lighting the clouds from within, brightest the way it struck
-        // (`flash_dir`, world, unit), the clear sky a little (`flash` 0: none); and a bolt under them, kBoltPoints ways
-        // from the eyes (world, unit) from the clouds' floor down to the ground, `bolt` its light (0: none).
-        static constexpr int kBoltPoints = 8;
+        // (`flash_dir`, world, unit), the clear sky a little (`flash` 0: none).
         gr::Vec3 flash_dir{0, 1, 0};
         float flash = 0;
-        std::array<gr::Vec3, kBoltPoints> bolt_points{};
-        float bolt = 0;
     } sky;
+    // A lightning bolt (null: none), kept by the caller while drawn: drawn after the sky in the eyes' pass alone.
+    const BoltLook* bolt = nullptr;
     gr::Vec3 fog{0.6f, 0.7f, 0.85f};
     // The fog's share z metres away: fog_blend tanh(4 z / fog_distance) (fog_blend 0: none).
     float fog_blend = 0, fog_distance = 1;
@@ -559,6 +574,7 @@ private:
     };
     SDL_GPUGraphicsPipeline* mesh_pipeline(SDL_GPUShader* vs, SDL_GPUShader* fs, Kind kind, const PipelineTarget& t);
     SDL_GPUGraphicsPipeline* sky_pipeline(const PipelineTarget& t);
+    SDL_GPUGraphicsPipeline* bolt_pipeline(const PipelineTarget& t);
     SDL_GPUGraphicsPipeline* rain_pipeline(const PipelineTarget& t, bool splashes); // the falling drops', or the splashes' 
     // Fragment slot 1's (none: drawn without shadows), and slot 2's mirror matrices zeroed (pushed before a mirror).
     // `views`: the pass's, whose eyes the pixels look to.
@@ -637,6 +653,7 @@ private:
     Views still_; // the moving items' views, with mark_moving_
     SDL_GPUGraphicsPipeline* sky_ = nullptr;     // at the far depth, depth tested, not written
     SDL_GPUGraphicsPipeline* rain_ = nullptr;    // falling rain: added, depth tested, not written
+    SDL_GPUGraphicsPipeline* bolt_ = nullptr;    // a lightning bolt: the brighter kept, at the far depth, not written
     SDL_GPUGraphicsPipeline* splash_ = nullptr;  // and where it lands, alike
     // The splashes' ground grids (RainDrops::ground), uploaded by upload_lights as their version changes, and that version.
     SDL_GPUBuffer* splash_ground_ = nullptr;
@@ -651,7 +668,7 @@ private:
     struct EyeSet {
         SDL_GPUSampleCount samples = SDL_GPU_SAMPLECOUNT_1;
         EyePipelines eyes[kEyeLights];
-        SDL_GPUGraphicsPipeline *sky = nullptr, *rain = nullptr, *splash = nullptr, *windscreen = nullptr;
+        SDL_GPUGraphicsPipeline *sky = nullptr, *rain = nullptr, *splash = nullptr, *windscreen = nullptr, *bolt = nullptr;
         bool made = false;
     };
     EyeSet spare_;
@@ -717,6 +734,7 @@ private:
                   SDL_GPUGraphicsPipeline* pipeline, Into into);
     // Falling rain over the eyes' pass (light.rain), with `views` (the moving items' where they are drawn still).
     void draw_rain(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light);
+    void draw_bolt(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light);
     void draw_splashes(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light);
     // The lights on the ground for the falling drops' and the splashes' vertices (taking `share` of their light), and
     // the map to bind: none (and a blank map) where they are not drawn for `views`.

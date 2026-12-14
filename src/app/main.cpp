@@ -121,7 +121,8 @@
 //            [--storm <0..1>]                            the Enhanced weather's thunderstorm while it rains: lightning
 //                                                        (a flash, near ones a bolt) and its thunder 3 s a km later
 //                                                        (docs/RAIN.md "Storms"); --thunder-clips <folder>: hear it;
-//                                                        --storm-strike <m>,<degrees>,<s>: one there then (a check)
+//                                                        --storm-strike <m>,<degrees>,<s>[,<hold s>]: one there then
+//                                                        (a check; held: its bolt kept lit that long, for timing)
 //            [--wind <km/h>[,<degrees>]]                 the Enhanced weather's wind near the ground (14.4 towards 60
 //                                                        degrees from +z to +x), gusting; the cars feel it, the clouds
 //                                                        drift 2.5 times as fast aloft (docs/PHYSICS.md "Wind")
@@ -681,8 +682,8 @@ int main(int argc, char** argv) {
         } else if (a == "--fog-km" && i + 1 < argc) scene.fog_km = float(std::atof(argv[++i]));
         else if (a == "--storm" && i + 1 < argc) scene.storm = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--storm-strike" && i + 1 < argc) {
-            std::array<float, 3> v{};
-            if (std::sscanf(argv[++i], "%f,%f,%f", &v[0], &v[1], &v[2]) == 3) scene.storm_strike = v;
+            std::array<float, 4> v{};
+            if (std::sscanf(argv[++i], "%f,%f,%f,%f", &v[0], &v[1], &v[2], &v[3]) >= 3) scene.storm_strike = v;
         }
         else if (a == "--wind" && i + 1 < argc) {
             float speed = 0, heading = 0;

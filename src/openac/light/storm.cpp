@@ -24,6 +24,21 @@ float Strike::flash(double t) const {
     return std::min(sum, 1.5f) * energy * flash_reach(distance) * (ground ? 1.0f : 0.5f);
 }
 
+float Strike::channel(double t, bool branches) const {
+    const double since = t - at;
+    if (since < 0 || since > channel_ends()) return 0;
+    float sum = 0;
+    const int n = branches ? 1 : std::clamp(strokes, 1, 4);
+    for (int k = 0; k < n; ++k) {
+        const double s = since - double(stroke_at[size_t(k)]);
+        if (s < 0) continue;
+        sum += float(std::min(1.0, s / 0.002) * std::exp(-s / 0.06)) * (k == 0 ? 1.0f : 0.85f);
+    }
+    const double last = since - double(stroke_at[size_t(n - 1)]);
+    if (last > 0) sum = std::max(sum, float(0.12 * std::exp(-last / 0.1)));
+    return std::min(sum, 1.0f);
+}
+
 void Storm::set_strength(float strength) {
     strength = std::clamp(strength, 0.0f, 1.0f);
     if (strength == strength_) return;

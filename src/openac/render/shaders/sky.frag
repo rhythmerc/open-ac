@@ -20,7 +20,6 @@ layout(set = 3, binding = 0) uniform SkyFragmentUniforms {
     vec4 stars;       // xyz: the axis the sky turns about; w: the stars' brightness (0: none)
     vec4 turn;        // x: the sky's turn about it, radians
     vec4 storm;       // xyz: towards a lightning flash (world, unit); w: its light (0: none)
-    vec4 bolt[8];     // xyz: a bolt's points' ways, from the clouds' floor down; [0].w: its light (0: none)
 };
 
 layout(set = 2, binding = 0) uniform mediump samplerCube cloud_map;
@@ -69,25 +68,13 @@ void main() {
         over = clouds.y > 0.0 ? m : cloud_color(m.r, m.g, cloud_light, clouds.x); // (y: procedural, the texel as it is)
     }
     mediump vec3 c = sky_color(d, sun.xyz, horizon.rgb, overhead.rgb, sun_color.rgb, ambient.rgb, ambient.w, over);
-    // Lightning (Lighting::Sky's flash and bolt; uniforms alone, read here rather than baked into the clouds' cube):
-    // the clouds lit from within, most the way it struck, the clear sky a little; the bolt a line a pixel or two wide
-    // with a glow, dimmed by the fog.
+    // Lightning (Lighting::Sky's flash; uniforms alone, read here rather than baked into the clouds' cube): the clouds
+    // lit from within, most the way it struck (a bolt's: where it leaves them), the clear sky a little. The bolt itself
+    // is drawn after (shaders/bolt.vert).
     if (storm.w > 0.0) {
         const mediump float toward = max(dot(d, storm.xyz), 0.0);
         const mediump float near = toward * toward * toward * toward;
         c += vec3(0.8, 0.85, 1.0) * storm.w * (0.12 + 0.88 * near) * (0.3 + 0.7 * over.a);
-    }
-    if (bolt[0].w > 0.0) {
-        float away = 1e3;
-        for (int i = 0; i < 7; ++i) {
-            const vec3 a = bolt[i].xyz, ab = bolt[i + 1].xyz - a;
-            const float t = clamp(dot(d - a, ab) / max(dot(ab, ab), 1e-8), 0.0, 1.0);
-            away = min(away, length(d - a - ab * t));
-        }
-        const float pixel = max(length(fwidth(d)), 1e-5);
-        const mediump float core = clamp(1.6 - away / pixel, 0.0, 1.0), glow = exp(-away / (pixel * 8.0 + 0.004));
-        const mediump float seen = bolt[0].w * (1.0 - 0.7 * ambient.w);
-        c = mix(c, vec3(0.95, 0.95, 1.0), core * min(seen, 1.0)) + vec3(0.55, 0.6, 1.0) * glow * 0.5 * seen;
     }
     // The night's (light::day_light): the stars, carried with the sky's turn, and the moon's disc (about half a
     // degree across) with a faint glow around it; behind the clouds and the fog.

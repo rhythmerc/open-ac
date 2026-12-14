@@ -4,6 +4,7 @@
 #include "test_framework.h"
 
 #include "openac/launcher/session.h"
+#include "openac/light/bolt.h"
 #include "openac/light/storm.h"
 #include "openac/sound/thunder.h"
 #include "args_file.h"
@@ -15,6 +16,7 @@
 
 using namespace openac;
 using namespace openac::light;
+namespace gr = gt3r::render;
 
 namespace {
 
@@ -140,4 +142,38 @@ TEST(storm_args_round_trip) {
     s.storm = 3;
     launcher::settle(s, launcher::Library{});
     CHECK(s.storm == 1);
+}
+
+// A bolt's shape (light/bolt.h): the same for a seed; its main channel 64 segments joined end to end from the top to
+// the ground, wandering (longer than the straight line, never far off it); its branches below where they leave it,
+// fading to their tips; no more than the renderer takes.
+TEST(bolt_shape) {
+    const gr::Vec3 top{100, 700, 2000}, ground{0, 0, 2000};
+    const light::Bolt b = light::make_bolt(top, ground, 7), again = light::make_bolt(top, ground, 7), other = light::make_bolt(top, ground, 8);
+    CHECK(b.main.size() == 64 && b.main.front().a.x == top.x && b.main.back().b.y == ground.y);
+    CHECK(again.main[20].b.x == b.main[20].b.x && other.main[20].b.x != b.main[20].b.x);
+    float along = 0, off = 0;
+    for (size_t i = 0; i < b.main.size(); ++i) {
+        if (i > 0) CHECK(gr::length(b.main[i].a - b.main[i - 1].b) < 1e-3f);
+        along += gr::length(b.main[i].b - b.main[i].a);
+        const gr::Vec3 p = b.main[i].b, d = gr::normalize(ground - top);
+        off = std::max(off, gr::length((p - top) - d * gr::dot(p - top, d)));
+    }
+    const float straight = gr::length(top - ground);
+    std::printf("  bolt: %.0f m along %.0f m straight, %.0f m off it at most, %zu branch segments\n", double(along), double(straight), double(off), b.branches.size());
+    CHECK(along > 1.15f * straight && along < 3 * straight && off > 15 && off < 0.35f * straight);
+    CHECK(b.branches.size() >= 32 && b.main.size() + b.branches.size() <= size_t(light::kMostBoltSegments));
+    for (const light::BoltSegment& s : b.branches) CHECK(s.b.y <= s.a.y + 60 && s.light_b <= s.light_a + 1e-4f);
+}
+
+// A bolt's light: each return stroke re-lights it, the branches the first alone; faint after the last, dark soon.
+TEST(bolt_strokes) {
+    Strike k;
+    k.at = 10, k.ground = true, k.distance = 2000, k.strokes = 3, k.stroke_at = {0, 0.05f, 0.11f, 0};
+    CHECK(k.channel(9.9) == 0 && k.channel(10.003) > 0.9f);
+    CHECK(k.channel(10.045) < k.channel(10.053)); // (the second stroke)
+    CHECK(k.channel(10.053, true) < 0.6f * k.channel(10.053)); // (the branches not re-lit)
+    const float linger = k.channel(10.11 + 0.15);
+    CHECK(linger > 0.01f && linger < 0.12f);
+    CHECK(k.channel(10.11 + 0.6) == 0 && k.channel_ends() < 1);
 }
