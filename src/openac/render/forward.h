@@ -304,6 +304,13 @@ public:
     // An experiment (docs/LIGHTING_COST.md; LightTiles::bound_spots): spots' records carry the sphere about their cone,
     // tested first.
     void set_lights_bound(bool on) { light_tiles_.bound_spots = on; }
+    // An experiment (docs/LIGHTING_COST.md): with the lights at low resolution, the eyes' opaque and cut-out meshes that
+    // no light of the grid reaches (their sphere against each light's of their tiles, and a spot's cone) drawn with the
+    // form without lights' code (NO_LIGHTS), in a round of their own before the rest; off: every mesh takes the lights.
+    void set_lights_cull_draws(bool on) { lights_cull_draws_ = on; }
+    // The draws so drawn without lights' code, and all the eyes' opaque and cut-out draws, in the last draw().
+    int unlit_draws() const { return unlit_draws_; }
+    int lit_draws() const { return lit_draws_; }
     // The most of its tile's lights (the first, those lighting the most of it) a mirror's picture takes at a pixel: 0
     // all of them. (A mirror is small and seen at the side: its pixels cost as the eyes' did before the lights were
     // taken at low resolution.)
@@ -503,6 +510,7 @@ private:
         float distance;
         int index; // the mesh's in its model (Item::surfaces)
         unsigned long long order = 0; // where distances tie: MeshSurface::order, else the item's place and then the mesh's
+        bool lit = true; // some light of the grid reaches its sphere (set_lights_cull_draws; else not asked)
         bool operator<(const Queued& o) const { return distance != o.distance ? distance < o.distance : order < o.order; }
     };
     // Queued::order for a mesh of the item at `place` in the items.
@@ -630,6 +638,10 @@ private:
     int lights_per_tile_ = LightGrid::kPerTile;
     int lights_draw_ = 0;          // set_lights_draw's
     int lights_car_ = 0;           // set_lights_car's
+    bool lights_cull_draws_ = false; // set_lights_cull_draws's
+    int unlit_draws_ = 0, lit_draws_ = 0;
+    // Whether a light of grid_ reaches the sphere at `center` of `radius` (set_lights_cull_draws).
+    bool lit_by_grid(const gr::Vec3& center, float radius) const;
     bool form_by_draw_car_ = false; // drawing a moving item by its draw's list, up to lights_car_
     bool drawing_by_draw_ = false; // this eyes' pass's pipelines are DrawLights': each mesh pushes its list
     LightGrid grid_;               // the last upload_lights's, for the draws' lists

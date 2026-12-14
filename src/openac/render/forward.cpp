@@ -1228,7 +1228,67 @@ void ForwardRenderer::upload_lights(SDL_GPUCommandBuffer* cmd, const Lighting& l
     }
     SDL_EndGPUCopyPass(copy);
     lights_grid_[0] = g.origin_x, lights_grid_[1] = g.origin_z, lights_grid_[2] = LightGrid::kTile, lights_grid_[3] = float(LightGrid::kSide);
-    if (lights_draw_ > 0 || lights_car_ > 0) grid_ = std::move(g), grid_eyes_ = eyes;
+    if (lights_draw_ > 0 || lights_car_ > 0 || lights_cull_draws_) grid_ = std::move(g), grid_eyes_ = eyes;
+}
+
+namespace {
+float float_of_half(uint32_t h) {
+    const uint32_t sign = (h & 0x8000u) << 16, exp = (h >> 10) & 0x1fu, mant = h & 0x3ffu;
+    uint32_t x;
+    if (exp == 0) {
+        if (mant == 0) x = sign;
+        else {
+            int e = -1;
+            uint32_t m = mant;
+            do ++e, m <<= 1;
+            while ((m & 0x400u) == 0);
+            x = sign | uint32_t(127 - 15 - e) << 23 | (m & 0x3ffu) << 13;
+        }
+    } else if (exp == 31) x = sign | 0x7f800000u | mant << 13;
+    else x = sign | (exp + 127 - 15) << 23 | mant << 13;
+    float f;
+    std::memcpy(&f, &x, 4);
+    return f;
+}
+} // namespace
+
+bool ForwardRenderer::lit_by_grid(const gr::Vec3& center, float radius) const {
+    const LightGrid& g = grid_;
+    if (g.tiles.empty() || g.count <= 0) return false;
+    constexpr int N = LightGrid::kSide;
+    auto tile = [&](float v, float o) { return std::clamp(int(std::floor((v - o) / LightGrid::kTile)), 0, N - 1); };
+    const int x0 = tile(center.x - radius, g.origin_x), x1 = tile(center.x + radius, g.origin_x);
+    const int z0 = tile(center.z - radius, g.origin_z), z1 = tile(center.z + radius, g.origin_z);
+    for (int z = z0; z <= z1; ++z)
+        for (int x = x0; x <= x1; ++x) {
+            const uint32_t word = g.tiles[size_t(z) * N + size_t(x)];
+            const uint32_t n = word >> 24, start = uint32_t(N * N) + (word & 0xffffffu);
+            for (uint32_t i = 0; i < n; ++i) {
+                const uint32_t* a = &g.data[size_t(g.tiles[start + i]) * LightGrid::kVec4s * 4];
+                float m[4];
+                std::memcpy(m, a, sizeof m);
+                const gr::Vec3 mid{m[0], m[1], m[2]};
+                const gr::Vec3 to = center - mid;
+                const float d = gr::length(to);
+                if (d >= m[3] + radius) continue; // (its sphere out of the mesh's)
+                // A spot without a line: its cone against the sphere (the angle to the sphere's middle, less the angle
+                // the sphere spans, within the cone's half angle). Its flat top and its floor not asked: more draws lit.
+                const float outer = float_of_half(a[5] >> 16);
+                const gr::Vec3 line{float_of_half(a[8] & 0xffffu), float_of_half(a[8] >> 16), float_of_half(a[9] & 0xffffu)};
+                const bool bound = (a[10] & 0x8000u) != 0; // (its middle its bounding sphere's, `line` from it to the apex)
+                if (outer >= 1.5f || (!bound && gr::dot(line, line) > 0)) return true;
+                const gr::Vec3 apex = bound ? mid + line : mid;
+                const gr::Vec3 v = center - apex;
+                const float dv = gr::length(v);
+                if (dv <= radius + 0.1f) return true;
+                const gr::Vec3 dir{float_of_half(a[6] & 0xffffu), float_of_half(a[6] >> 16), float_of_half(a[7] & 0xffffu)};
+                const float dl = std::max(gr::length(dir), 1e-6f);
+                const float apart = std::acos(std::clamp(gr::dot(v, dir) / (dv * dl), -1.0f, 1.0f));
+                const float spans = std::asin(std::clamp(radius / dv, 0.0f, 1.0f));
+                if (apart - spans <= std::acos(std::clamp(outer, -1.0f, 1.0f)) + 0.02f) return true;
+            }
+        }
+    return false;
 }
 
 void ForwardRenderer::draw_wet_lamps(SDL_GPUCommandBuffer* cmd, const Lighting& light, const Views& views) {
@@ -1983,13 +2043,30 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
     const EyePipelines& by_draw = eye_pipelines_[DrawLights];
     const bool cars = lights_car_ > 0 && (form == LowLights || form == LowTopLights) && eyes == &chosen && !grid_.tiles.empty() &&
                       by_draw.opaque && by_draw.cutout && by_draw.blended;
+    // The meshes no light reaches without the lights' code (set_lights_cull_draws), in a round of their own before the
+    // rest of their kind (one change of pipeline a kind; the blended keep their order and the lights: glass takes those
+    // of what is behind it).
+    const EyePipelines& unlit = eye_pipelines_[NoLights];
+    const bool cull = lights_cull_draws_ && !cars && form == LowLights && eyes == &chosen && !grid_.tiles.empty() && unlit.opaque &&
+                      unlit.cutout && unlit.cutout_marked;
+    unlit_draws_ = lit_draws_ = 0;
+    if (cull)
+        for (Kind kind : {Opaque, Cutout}) {
+            for (Queued& q : queue_[kind]) {
+                q.lit = lit_by_grid(q.world.transform_point(q.mesh->center), q.mesh->radius);
+                ++(q.lit ? lit_draws_ : unlit_draws_);
+            }
+            std::stable_partition(queue_[kind].begin(), queue_[kind].end(), [](const Queued& q) { return !q.lit; });
+        }
     for (Kind kind : {Opaque, Cutout, Blended}) {
         if (kind == Blended) {
             draw_sky(cmd, pass, views, light, sky_, Eyes); // (its uniforms are slot 0's: each mesh pushes its own)
             draw_rain(cmd, pass, views, light);            // (so are the rain's)
         }
         const bool marked = mark_moving_ && eyes->cutout_marked && eyes->blended_marked;
+        const EyePipelines* now = eyes; // (the set bound)
         const auto bind = [&](const EyePipelines* p) {
+            now = p;
             SDL_BindGPUGraphicsPipeline(pass, kind == Opaque ? (rippling_bound_ ? p->rippling : p->opaque)
                                               : kind == Cutout ? (marked ? p->cutout_marked : p->cutout)
                                                                : (marked ? p->blended_marked : p->blended));
@@ -2008,11 +2085,15 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
                 rippling_bound_ = false;
                 bind(car_bound ? &by_draw : eyes);
             }
+            if (cull && kind != Blended && (q.lit ? now != eyes : now != &unlit)) {
+                rippling_bound_ = false;
+                bind(q.lit ? eyes : &unlit);
+            }
             // A wet road with the rain landing on it: its own shader, bound as the queue goes in and out of them.
-            if (kind == Opaque && !car_bound && eyes->rippling) {
+            if (kind == Opaque && !car_bound && now->rippling) {
                 if (const bool r = rippling(q, light); r != rippling_bound_) {
                     rippling_bound_ = r;
-                    bind(eyes);
+                    bind(now);
                 }
             }
             if (q.item->model != bound) {
@@ -2027,7 +2108,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
                 const MeshSurface* s = surface_of(*q.item, q.mesh);
                 if (s && s->windscreen) {
                     draw_windscreen(cmd, pass, q, views, light);
-                    bind(car_bound ? &by_draw : eyes); // (the buffers stay bound)
+                    bind(now); // (the buffers stay bound)
                 }
             }
         }

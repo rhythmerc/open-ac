@@ -168,6 +168,7 @@
 //            from each draw's own list of up to n lights instead (0: off);
 //            --lights-bound on|off: a spot's first test against the sphere about its cone, not
 //            its range's (an experiment, off; docs/LIGHTING_COST.md);
+//            --lights-cull-draws on|off: the meshes no light reaches drawn without the lights' code (an experiment, off);
 //            --lights-scale <1..4>: their texels a side times the motion's, 1; above, the motion drawn larger;
 //            --lights-own-depth: a depth pass of their own instead, for comparisons), --mirror-lights n
 //            (the most of a tile's lights a mirror's pixel takes: 4; 0: all), --still-head [--head-turn <degrees a frame>]
@@ -828,6 +829,7 @@ int main(int argc, char** argv) {
         }
         else if (a == "--lights-low-top" && i + 1 < argc) headset.lights_low_top = float(std::atof(argv[++i]));
         else if (a == "--lights-car" && i + 1 < argc) headset.lights_car = std::atoi(argv[++i]);
+        else if (a == "--lights-cull-draws" && i + 1 < argc) headset.lights_cull_draws = std::strcmp(argv[++i], "on") == 0;
         else if (a == "--lights-bound" && i + 1 < argc) headset.lights_bound = std::strcmp(argv[++i], "on") == 0;
         else if (a == "--lights-own-depth") headset.lights_own_depth = true;
         else if (a == "--lights-scale" && i + 1 < argc) headset.lights_scale = std::clamp(float(std::atof(argv[++i])), 1.0f, 4.0f);

@@ -892,6 +892,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             std::array<std::vector<float>, 8> parts; // --gpu-parts: each part's, ms (kParts)
             // The lights (ForwardRenderer::light_stats), summed over the frames drawn but `most` and `full`.
             double listed = 0, in_grid = 0, near_mean = 0, grid_ms = 0, list_ms = 0;
+            double unlit_draws = 0, lit_draws = 0; // (set_lights_cull_draws: the last frame's, added up)
             int most = 0, full = 0;
             int frames = 0, late = 0, drawn = 0;
         } win;
@@ -1086,12 +1087,14 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 {
                     const render::ForwardRenderer::LightStats& ls = fr.light_stats();
                     win.listed += ls.listed, win.in_grid += ls.in_grid, win.near_mean += ls.near_mean, win.grid_ms += ls.build_ms;
+                    win.unlit_draws += fr.unlit_draws(), win.lit_draws += fr.lit_draws();
                     win.most = std::max(win.most, ls.most), win.full = std::max(win.full, ls.full);
                     win.list_ms += scene.lights_ms();
                 }
                 fr.set_lights_per_tile(scene.lights_per_tile());
                 fr.set_lights_draw(opt.lights_draw);
                 fr.set_lights_car(opt.lights_car);
+                fr.set_lights_cull_draws(opt.lights_cull_draws);
                 fr.set_lights_bound(opt.lights_bound);
                 fr.set_mirror_lights(opt.mirror_lights);
                 fr.draw_shadows(cmd, scene.items(), both, lighting, &stats); // once for both eyes, whichever way they are drawn
@@ -1369,6 +1372,9 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                             scene.lights_per_tile(), !scene.lights_low() ? "" : scene.lights_scale() == 1.0f ? ", at low resolution" : scene.low_detail().c_str(),
                             opt.lights_draw > 0 ? (", the eyes' by the draw, " + std::to_string(opt.lights_draw) + " at most").c_str() : "");
                 }
+                if (opt.lights_cull_draws)
+                    SDL_Log("headset: draws without the lights' code %.0f, with them %.0f (the eyes' opaque and cut-out)", win.unlit_draws / d,
+                            win.lit_draws / d);
                 {
                     // Where the seat is (for finding a place again: --place x,y,z,degrees puts the car there, so heading).
                     const gr::Mat4 at = scene.world_from_seated();

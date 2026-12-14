@@ -64,6 +64,7 @@ struct HeadsetOptions {
     bool motion_centre = true;
     float lights_low_top = 0.0f;    // render::ForwardRenderer::set_lights_low_top (0: none)
     int lights_car = 0;             // render::ForwardRenderer::set_lights_car (0: as the rest)
+    bool lights_cull_draws = false; // render::ForwardRenderer::set_lights_cull_draws (docs/LIGHTING_COST.md)
     bool lights_bound = false;      // render::ForwardRenderer::set_lights_bound (docs/LIGHTING_COST.md)
     // Their texels a side, times the motion's, 1..4 (1: the motion's own; above, the motion itself drawn that much larger,
     // space warp's targets taking its texels): sharper lamp pools and cones, the lights' pass's cost times the scale
