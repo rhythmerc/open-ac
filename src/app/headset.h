@@ -86,7 +86,9 @@ struct HeadsetOptions {
     int reflection_size = 128; // the reflection map's side, texels; 0: reflections of the sky alone (the panel's setting)
     int reflection_faces = 1;  // of its six faces, how many drawn again a frame (1 to 6; the panel's setting)
     float reflection_proxy = 15; // render::ReflectionOptions::proxy (`--reflection-proxy <metres>`, 0: as drawn)
-    bool grass = true;      // a track's grass and bushes (render::MeshSurface::grass; the settings' Grass and Bushes)
+    // A track's grass and bushes (render::MeshSurface::grass; the settings' Grass and Bushes). Off in the headset: 2.1 ms
+    // of the frame at Magione on the Quest (eyes, reflection and mirrors), 0.6 at Brands Hatch.
+    bool grass = false;
     int mirror_size = 512;  // the mirrors' picture's width, texels (render::MirrorOptions); 0: none
     bool mirrors = true;    // the car's mirrors show what is behind (the panel's settings, render::Mirror):
     bool mirror_perspective = false; // each its own reflection, the car in it

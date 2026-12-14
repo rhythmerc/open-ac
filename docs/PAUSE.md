@@ -50,7 +50,8 @@ They apply at once, behind the screen.
   The debug panel's TAA has it as Auto, with "now 2x MSAA" beside it while TAA is off; `--taa auto`, kept as `--taa-auto`.
 - **Reflections**: the reflection map's side, Low 128, Medium 256, High 512 texels (Sky: none, the sky alone); on a PC alone. In the headset it is 256, fixed (128 and 512 looked alike on the Quest; 512 cost more). The debug
   panel's finer choices show as the nearest above.
-- **Grass and Bushes**: off, a track's `ksGrass` meshes (`render::MeshSurface::grass`) are drawn in no pass: the eyes,
+- **Grass and Bushes** (off by default in the headset, 2026-12-14: on the Quest it cost 2.1 ms of the frame at Magione,
+  0.6 at Brands Hatch; on a PC on): off, a track's `ksGrass` meshes (`render::MeshSurface::grass`) are drawn in no pass: the eyes,
   shadows, reflections, mirrors, motion. They are still loaded. A quarter to a half of a stock track's triangles
   (docs/formats/assetto_corsa.md "ksGrass"); at Magione's start, the eyes' 428,000 triangles became 315,000 and the
   mirrors' 71,000 49,000, and from the car the grass looks much the same, the ground's own picture under it. On a
