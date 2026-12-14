@@ -503,11 +503,26 @@ struct DriveScene : HeadsetScene {
             use_settings(chosen, shown, to);
             shown = to, settle = true;
         };
-        a.wind = [this](float kmh) { drive->set_wind(kmh), current.wind = kmh; }; // (kept for the next drive)
+        // The Weather tab: the drive's from the next frame, and kept for the next drive (args.txt, which the launcher reads
+        // back): a rain as the launcher starts one (the road wet already), the cover as the sky has it (overcast in rain).
+        const auto keep_sky = [this] {
+            const float rain = drive->made_rain();
+            if (rain > 0) current.rain.forced = light::RainState{rain, 1, rain};
+            else current.rain.forced.reset();
+            current.look.rain = drive->look().rain;
+            const float cover = light::cover_with_rain(drive->made_cover(), rain);
+            if (current.made) current.made->cover = cover;
+            current.clouds.weather.coverage = cover;
+        };
+        a.rain = [this, keep_sky](float intensity) { drive->set_made_rain(intensity), keep_sky(); };
+        a.clouds = [this, keep_sky](float cover) { drive->set_made_cover(cover), keep_sky(); };
+        a.fog_km = [this](float km) { drive->set_fog_km(km), current.fog_km = km; };
+        a.wind = [this](float kmh) { drive->set_wind(kmh), current.wind = kmh; };
         a.storm = [this](float strength) { drive->set_storm(strength), current.storm = strength; };
-        pause = ui::PauseView::create(r, {true, kDebugPanel, drive->session().car, drive->session().track, drive->session().kind == "race",
-                                          drive->has_wind() ? std::optional<float>(drive->wind()) : std::nullopt,
-                                          drive->has_wind() ? std::optional<float>(drive->storm()) : std::nullopt}, std::move(a));
+        std::optional<ui::PauseView::Options::Weather> weather;
+        if (drive->has_made_weather()) weather = {drive->made_rain(), drive->made_cover(), drive->fog_km(), drive->storm(), drive->wind()};
+        pause = ui::PauseView::create(r, {true, kDebugPanel, drive->session().car, drive->session().track, drive->session().kind == "race", weather},
+                                      std::move(a));
     }
     // What the pause screen asked for, where the session is at hand.
     void after_pause(gt3r::xr::Session& session) {

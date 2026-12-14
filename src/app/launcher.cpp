@@ -131,7 +131,17 @@ void take_args(launcher::Session& s, const std::vector<std::string>& args) {
     if (const std::string a = value_of(args, "--sun-angle"); !a.empty()) s.time = int(std::lround(light::hours_at(float(std::atof(a.c_str()))) * 60));
     // The debug panel's Weather (the look's clouds) left there: the launcher's Vanilla | Enhanced.
     if (const auto w = light::weather_look_named(value_of(args, "--weather-look"))) s.weather_look = light::name_of(*w);
-    // The pause screen's Wind left there.
+    // The pause screen's Weather tab left there: under the Enhanced weather its rain (none without a --rain state), then
+    // the cover while dry (overcast in rain: the session's own kept for when it stops), the fog, the storm and the wind.
+    if (value_of(args, "--weather-look") == "enhanced") {
+        s.rain = 0; // (the last --rain with a state: a look's own --rain on|off may come before it)
+        for (size_t i = 0; i + 1 < args.size(); ++i)
+            if (args[i] == "--rain")
+                if (const auto rain = light::rain_named(args[i + 1].c_str())) s.rain = std::clamp(rain->intensity, 0.0f, launcher::Session::kMostRain);
+        if (const std::string c = value_of(args, "--cloud-cover"); !c.empty() && s.rain <= 0) s.clouds = std::clamp(float(std::atof(c.c_str())), 0.0f, 1.0f);
+        if (const std::string f = value_of(args, "--fog-km"); !f.empty())
+            s.fog_km = std::clamp(float(std::atof(f.c_str())), light::kThickestFog, light::kClearestFog);
+    }
     if (const std::string w = value_of(args, "--storm"); !w.empty()) s.storm = std::clamp(float(std::atof(w.c_str())), 0.0f, 1.0f);
     if (const std::string w = value_of(args, "--wind"); !w.empty()) s.wind = std::clamp(float(std::atof(w.c_str())), 0.0f, launcher::Session::kMostWind);
 }
@@ -629,7 +639,11 @@ int run_launcher(const LauncherOptions& o) {
     {
         launcher::Session session = launcher::read_session(session_file());
 #if defined(SDL_PLATFORM_ANDROID)
-        take_args(session, saved_args());
+        // (only what a drive left since the launcher last kept the session: not an older drive's over settings changed since)
+        SDL_PathInfo args_info{}, session_info{};
+        if (!SDL_GetPathInfo(session_file().c_str(), &session_info) ||
+            (SDL_GetPathInfo(args_file().c_str(), &args_info) && args_info.modify_time >= session_info.modify_time))
+            take_args(session, saved_args());
 #endif
         session.folder = game_folder(o, session);
         launcher::Library library;

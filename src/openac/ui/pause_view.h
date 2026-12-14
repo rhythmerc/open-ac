@@ -25,18 +25,24 @@ public:
         bool debug_panel = false; // a button for the debug panel
         std::string car, track;   // their names
         bool race = false;        // a race, not a hot lap
-        // The Enhanced weather's wind as the drive began, km/h (Drive::wind): a Weather tab to change it, but in a race
-        // (none: the game's weather, still air).
-        std::optional<float> wind;
-        std::optional<float> storm; // the thunderstorm's strength, 0..1, beside it (while it rains)
+        // The Enhanced weather as the drive has it (Drive::has_made_weather): a Weather tab to change it, a race's too;
+        // none under the game's weathers (Vanilla), and no tab.
+        struct Weather {
+            float rain = 0;       // light::RainState::intensity: 0 none to launcher::Session::kMostRain, a downpour
+            float clouds = 0.35f; // the sky's cover without rain, 0..1 (overcast while it rains)
+            float fog_km = 8;     // how far one sees, light::kClearestFog to kThickestFog
+            float storm = 0;      // the thunderstorm's strength, 0..1 (while it rains)
+            float wind = 14.4f;   // near the ground, km/h
+        };
+        std::optional<Weather> weather;
     };
     struct Actions {
         std::function<void()> resume, to_start, recenter, debug;
         std::function<void()> restart; // a new session
         std::function<void()> exit;
         std::function<void(const launcher::PlayerSettings&)> change; // a setting changed: all of them, to apply at once
-        std::function<void(float)> wind;                             // the Weather tab's Wind slid, km/h
-        std::function<void(float)> storm;                            // its Storm slid, 0..1
+        // The Weather tab's sliders slid, each as Options::Weather has it.
+        std::function<void(float)> rain, clouds, fog_km, storm, wind;
     };
     enum class Screen { Session, Settings, Results };
 

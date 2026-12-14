@@ -246,6 +246,22 @@ public:
     void set_storm(float strength) {
         if (has_wind_) storm_.set_strength(strength);
     }
+    // The Enhanced weather (light/made_weather.h; has_wind with it, the game's weathers have neither), its settings as the
+    // pause screen's Weather tab has them, each set from now on:
+    // - its rain (light::RainState::intensity, 0 none): the clouds' rain, which the rain eases to over half a minute and
+    //   the road wets and dries by as the rain always does (light::step_rain; nothing jumps), the sky overcast while it
+    //   rains (light::cover_with_rain); rain on in the look if it was off;
+    // - its cover, 0 none to 1 overcast, held overcast while it rains: the weather's colours and the procedural clouds
+    //   made again at it (the cloud cache draws them again);
+    // - its fog, km to see through (light::set_fog).
+    // The cover and rain replace any set by hand (--cloud-cover, --cloud-rain).
+    bool has_made_weather() const { return made_from_.has_value(); }
+    float made_rain() const { return made_rain_; }
+    float made_cover() const { return made_cover_; }
+    float fog_km() const;
+    void set_made_rain(float intensity);
+    void set_made_cover(float cover);
+    void set_fog_km(float km);
     // Lightning's light on the sky and the scene now (Lighting::Sky::flash), for checks.
     float flash() const { return flash_; }
     bool rain_sound() const { return rain_options_.sound; }
@@ -398,6 +414,15 @@ private:
     light::RainOptions rain_options_;
     render::CloudWeather weather_clouds_;
     bool rain_forced_ = false;
+    // The Enhanced weather's makings (has_made_weather): the install's clear and overcast weathers, the cover without
+    // rain, the clouds' rain, the fog; and weather_, the clouds' weather and the light made again from them.
+    struct MadeFrom {
+        ac::Weather clear, overcast;
+    };
+    std::optional<MadeFrom> made_from_;
+    float made_cover_ = 0, made_rain_ = 0;
+    std::optional<float> fog_km_;
+    void remake_weather();
     // The wind (sim/wind.h): the Enhanced weather's (has_wind_), still air in the game's; the air it gives now.
     sim::Wind wind_;
     bool has_wind_ = false;

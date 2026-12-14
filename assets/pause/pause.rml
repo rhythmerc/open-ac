@@ -116,10 +116,18 @@
 				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="hits"/><input type="range" min="0" max="100" step="5" data-value="hits"/></div><p class="value">{{hits == 0 ? 'Off' : hits + '%'}}</p></div>
 		</div>
 
+		<!-- The Enhanced weather, as the launcher has it: the rain; under it the storm while it rains, else the clouds (held
+		     overcast in rain); the fog; the wind. -->
 		<div data-if="tab == 'weather'">
-			<div class="setting slim"><div class="what"><p>Storm</p><p class="about">Lightning and thunder in rain</p></div>
-				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="storm"/><input type="range" min="0" max="100" step="5" data-value="storm"/></div><p class="value">{{storm}}<span class="unit">%</span></p></div>
-			<div class="setting slim"><div class="what"><p>Wind</p><p class="about">Felt by the cars; the clouds drift with it</p></div>
+			<div class="setting slim"><div class="what"><p>Rain</p><p class="about">Wets and dries the road</p></div>
+				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="rain"/><input type="range" min="0" max="100" step="1" data-value="rain"/></div><p class="value">{{rain}}<span class="unit">%</span></p></div>
+			<div class="setting slim" data-if="raining"><div class="what"><p>Storm</p><p class="about">Lightning and thunder</p></div>
+				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="storm"/><input type="range" min="0" max="100" step="1" data-value="storm"/></div><p class="value">{{storm}}<span class="unit">%</span></p></div>
+			<div class="setting slim" data-if="!raining"><div class="what"><p>Clouds</p><p class="about">Overcast while it rains</p></div>
+				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="clouds"/><input type="range" min="0" max="100" step="1" data-value="clouds"/></div><p class="value">{{clouds}}<span class="unit">%</span></p></div>
+			<div class="setting slim"><div class="what"><p>Fog</p><p class="about">How far you can see</p></div>
+				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="fog"/><input type="range" min="0" max="100" step="1" data-value="fog"/></div><p class="value">{{fog_fig}}<span class="unit">km</span></p></div>
+			<div class="setting slim"><div class="what"><p>Wind</p><p class="about">Felt by cars and clouds</p></div>
 				<div class="gauge"><gauge-ticks min="0" max="60" data-attr-at="wind"/><input type="range" min="0" max="60" step="1" data-value="wind"/></div><p class="value">{{wind}}<span class="unit">km/h</span></p></div>
 		</div>
 	</section>

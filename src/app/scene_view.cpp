@@ -499,11 +499,15 @@ int run_scene(const SceneOptions& options) {
                     if (to.reflections != from.reflections) reflect_again = true;
                     keep_settings();
                 };
+                // The Weather tab: the drive's from the next frame (this drive's alone: the launcher's session has its own).
+                a.rain = [&](float intensity) { drive->set_made_rain(intensity); };
+                a.clouds = [&](float cover) { drive->set_made_cover(cover); };
+                a.fog_km = [&](float km) { drive->set_fog_km(km); };
                 a.wind = [&](float kmh) { drive->set_wind(kmh); };
                 a.storm = [&](float strength) { drive->set_storm(strength); };
-                pause = ui::PauseView::create(r, {false, false, drive->session().car, drive->session().track, drive->session().kind == "race",
-                                                  drive->has_wind() ? std::optional<float>(drive->wind()) : std::nullopt,
-                                                  drive->has_wind() ? std::optional<float>(drive->storm()) : std::nullopt}, std::move(a));
+                std::optional<ui::PauseView::Options::Weather> weather;
+                if (drive->has_made_weather()) weather = {drive->made_rain(), drive->made_cover(), drive->fog_km(), drive->storm(), drive->wind()};
+                pause = ui::PauseView::create(r, {false, false, drive->session().car, drive->session().track, drive->session().kind == "race", weather}, std::move(a));
             }
             if (!pause) {
                 quit = true; // (Esc still leaves)

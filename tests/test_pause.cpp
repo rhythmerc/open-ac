@@ -8,6 +8,8 @@
 
 #include <SDL3/SDL.h>
 
+#include <cstdio>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -30,8 +32,9 @@ struct Paused {
     std::string asked; // a letter each
     PlayerSettings settings;
     int changes = 0;
+    std::string weather; // the Weather tab's sliders slid: a letter and its value each
 
-    Paused(bool headset, bool timed, bool debug = true, bool race = false) {
+    Paused(bool headset, bool timed, bool debug = true, bool race = false, std::optional<ui::PauseView::Options::Weather> sky = std::nullopt) {
         ui::PauseView::Actions a;
         a.resume = [this] { asked += 'r'; };
         a.to_start = [this] { asked += 's'; };
@@ -40,8 +43,16 @@ struct Paused {
         a.restart = [this] { asked += 'n'; };
         a.exit = [this] { asked += 'x'; };
         a.change = [this](const PlayerSettings& s) { settings = s, ++changes; };
+        const auto slid = [this](char what) {
+            return [this, what](float v) {
+                char text[32];
+                std::snprintf(text, sizeof text, "%c%g ", what, double(v));
+                weather += text;
+            };
+        };
+        a.rain = slid('r'), a.clouds = slid('c'), a.fog_km = slid('f'), a.storm = slid('s'), a.wind = slid('w');
         settings.msaa = PlayerSettings::Msaa::X2, settings.taa = false, settings.sharpen = false, settings.dynamic_resolution = false;
-        view = ui::PauseView::create(r, {headset, debug, "A car", "A track", race}, std::move(a));
+        view = ui::PauseView::create(r, {headset, debug, "A car", "A track", race, sky}, std::move(a));
         CHECK(view != nullptr);
         if (view) view->open(timed ? &timer : nullptr, settings), settle();
     }
@@ -185,6 +196,37 @@ TEST(pause_in_a_race) {
     CHECK(p.take() == "n");
     p.finger(1122, 170);
     CHECK(p.take() == "x");
+}
+
+// The Enhanced weather's tab, a race's too: the rain, then the storm in the clouds' place while it rains, the fog, the
+// wind; each slider the drive's at once. Under the game's weather (none given) there is no tab.
+TEST(pause_weather_tab) {
+    {
+        Paused p(true, true, true, true, ui::PauseView::Options::Weather{0, 0.45f, 2.7f, 0.37f, 14});
+        if (!p.view) return;
+        p.point(247, 414);  // Settings
+        p.point(1013, 110); // its Weather tab
+        CHECK(p.weather.empty()); // (nothing sent by showing it)
+        p.point(1085, 262); // the clouds' row, dry: overcast
+        CHECK(p.weather == "c1 ");
+        p.weather.clear();
+        p.point(1085, 192); // the rain, a downpour
+        CHECK(p.weather == "r0.7 ");
+        p.weather.clear();
+        p.point(1085, 262); // the storm's row now, at its strongest
+        CHECK(p.weather == "s1 ");
+        p.weather.clear();
+        p.point(769, 332), p.point(1082, 402); // the fog at its clearest, the wind at its strongest
+        CHECK(p.weather == "f12 w60 ");
+        p.weather.clear();
+        p.point(769, 192), p.point(769, 262); // dry again: the clouds' row back, the sky clear
+        CHECK(p.weather == "r0 c0 ");
+        CHECK(p.changes == 0 && p.take().empty());
+    }
+    Paused vanilla(true, true, true, true);
+    if (!vanilla.view) return;
+    vanilla.point(247, 414), vanilla.point(1013, 110), vanilla.point(1082, 262), vanilla.point(1082, 192);
+    CHECK(vanilla.weather.empty());
 }
 
 TEST(settings_kept) {

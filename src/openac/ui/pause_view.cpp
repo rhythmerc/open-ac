@@ -1,6 +1,7 @@
 #include "openac/ui/pause_view.h"
 
 #include "openac/hud/snapshot.h"
+#include "openac/launcher/session.h"
 #include "openac/ui/pause_elements.h"
 #include "openac/ui/surface.h"
 #include "openac/ui/window_input.h"
@@ -88,9 +89,12 @@ struct PauseView::State {
     std::vector<Rml::String> sector_names;
     std::vector<LapRow> laps;
     Rml::String v_mirrors, v_msaa, v_reflections;
-    // The Weather tab (Options::wind): whether there is one, its Wind (km/h) and as the app has it.
-    bool v_weather = false;
-    int v_wind = 0, told_wind = 0, v_storm = 0, told_storm = 0;
+    // The Weather tab (Options::weather): whether there is one; its sliders (Rain and Storm in %, Clouds in % of the
+    // sky, Fog on the launcher's ruler, Wind in km/h) and as the app has them; whether it rains (the Storm row in the
+    // Clouds' place) and the fog's visibility shown.
+    bool v_weather = false, raining = false;
+    int v_rain = 0, told_rain = 0, v_clouds = 0, told_clouds = 0, v_fog = 0, told_fog = 0, v_wind = 0, told_wind = 0, v_storm = 0, told_storm = 0;
+    Rml::String fog_fig;
     // A race's results.
     openac::race::Result race_result;
     Rml::String r_where, r_place, r_of, r_gap_name, r_gap, r_started, r_moved, r_best, r_note;
@@ -151,18 +155,18 @@ bool PauseView::State::bind() {
         {"screen", &v_screen}, {"tab", &v_tab}, {"where", &where}, {"hero", &hero}, {"hero_gain", &hero_gain}, {"result", &result},
         {"result_delta", &result_delta}, {"saved", &saved}, {"mirrors", &v_mirrors}, {"msaa", &v_msaa}, {"reflections", &v_reflections},
         {"r_where", &r_where}, {"r_place", &r_place}, {"r_of", &r_of}, {"r_gap_name", &r_gap_name}, {"r_gap", &r_gap},
-        {"r_started", &r_started}, {"r_moved", &r_moved}, {"r_best", &r_best}, {"r_note", &r_note}};
+        {"r_started", &r_started}, {"r_moved", &r_moved}, {"r_best", &r_best}, {"r_note", &r_note}, {"fog_fig", &fog_fig}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     const std::pair<const char*, bool*> flags[] = {
         {"headset", &v_headset}, {"debug", &v_debug}, {"recentered", &recentered}, {"timed", &timed}, {"race", &race}, {"hero_quiet", &hero_quiet},
         {"hero_long", &hero_long}, {"fresh", &fresh}, {"waiting", &waiting}, {"result_quiet", &result_quiet}, {"result_long", &result_long},
         {"saved_long", &saved_long}, {"graphed", &graphed}, {"scrolls", &scrolls}, {"in_car", &settings.in_car}, {"hud", &settings.hud}, {"sharpen", &settings.sharpen}, {"taa", &settings.taa}, {"taa_auto", &settings.taa_auto}, {"grass", &settings.grass},
         {"dynamic", &settings.dynamic_resolution}, {"warp", &settings.space_warp}, {"r_up", &r_up}, {"r_down", &r_down}, {"r_fastest", &r_fastest},
-        {"weather", &v_weather}};
+        {"weather", &v_weather}, {"raining", &raining}};
     for (const auto& [name, to] : flags) ok &= c.Bind(name, to);
     const std::pair<const char*, int*> numbers[] = {{"wheel", &settings.wheel_degrees}, {"force", &settings.steering_force}, {"lock", &settings.wheel_lock},
                                                     {"tires", &settings.tires}, {"road", &settings.road}, {"hits", &settings.hits},
-                                                    {"wind", &v_wind}, {"storm", &v_storm}};
+                                                    {"rain", &v_rain}, {"clouds", &v_clouds}, {"fog", &v_fog}, {"wind", &v_wind}, {"storm", &v_storm}};
     for (const auto& [name, to] : numbers) ok &= c.Bind(name, to);
     ok &= c.Bind("lines", &lines) && c.Bind("sectors", &sectors) && c.Bind("parts", &parts) && c.Bind("sector_names", &sector_names) && c.Bind("laps", &laps) && c.Bind("standings", &standings);
     for (const char* name : {"resume", "to_start", "recenter", "settings", "debug", "end", "exit", "restart", "tab", "set"})
@@ -209,16 +213,19 @@ void PauseView::State::set(const std::string& key, const std::string& value) {
 }
 
 void PauseView::State::tell() {
-    if (v_storm != told_storm) {
-        told_storm = v_storm;
+    // (each slider the app's from now on: the rain's showing the Storm row or the Clouds', the fog's its visibility)
+    const auto slid = [this](int& v, int& told, const std::function<void(float)>& to, float value) {
+        if (v == told) return;
+        told = v;
+        raining = v_rain > 0, fog_fig = launcher::kilometres_shown(launcher::fog_on_ruler(v_fog));
         dirty();
-        if (actions.storm) actions.storm(float(v_storm) / 100);
-    }
-    if (v_wind != told_wind) {
-        told_wind = v_wind;
-        dirty();
-        if (actions.wind) actions.wind(float(v_wind));
-    }
+        if (to) to(value);
+    };
+    slid(v_rain, told_rain, actions.rain, float(v_rain) / 100 * launcher::Session::kMostRain);
+    if (raining) slid(v_storm, told_storm, actions.storm, float(v_storm) / 100);
+    else slid(v_clouds, told_clouds, actions.clouds, float(v_clouds) / 100);
+    slid(v_fog, told_fog, actions.fog_km, launcher::fog_on_ruler(v_fog));
+    slid(v_wind, told_wind, actions.wind, float(v_wind));
     if (settings == told) return;
     told = settings;
     dirty();
@@ -406,9 +413,16 @@ std::unique_ptr<PauseView> PauseView::create(SDL_Renderer* renderer, const Optio
     State& s = *v->s_;
     s.renderer = renderer, s.options = options, s.actions = std::move(actions);
     s.v_headset = options.headset, s.v_debug = options.debug_panel, s.race = options.race;
-    s.v_weather = options.wind && !options.race;
-    s.v_wind = s.told_wind = options.wind ? int(std::lround(*options.wind)) : 0;
-    s.v_storm = s.told_storm = options.storm ? int(std::lround(*options.storm * 100)) : 0;
+    if (const auto& w = options.weather) {
+        s.v_weather = true, s.raining = w->rain > 0;
+        const int rain = int(std::lround(std::clamp(w->rain / launcher::Session::kMostRain, 0.0f, 1.0f) * 100));
+        s.v_rain = s.told_rain = s.raining ? std::max(rain, 1) : 0; // (a drizzle under 1% still rains)
+        s.v_clouds = s.told_clouds = int(std::lround(std::clamp(w->clouds, 0.0f, 1.0f) * 100));
+        s.v_fog = s.told_fog = int(std::lround(launcher::fog_ruler(w->fog_km)));
+        s.fog_fig = launcher::kilometres_shown(w->fog_km);
+        s.v_storm = s.told_storm = int(std::lround(std::clamp(w->storm, 0.0f, 1.0f) * 100));
+        s.v_wind = s.told_wind = int(std::lround(w->wind));
+    }
     s.where = options.track.empty() ? options.car : options.car.empty() ? options.track : options.car + " at " + options.track;
     s.surface = Surface::create(renderer, "pause", 1280, 720);
     if (!s.surface || !s.bind()) return nullptr;

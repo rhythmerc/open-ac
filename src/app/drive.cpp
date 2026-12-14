@@ -1456,6 +1456,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             const auto clear = ac::read_weather(content + "/weather/3_clear"), overcast = ac::read_weather(content + "/weather/7_heavy_clouds");
             if (clear && overcast) {
                 d->weather_ = light::made_weather(*clear, *overcast, opt.made->cover);
+                d->made_from_ = MadeFrom{*clear, *overcast}, d->made_cover_ = opt.made->cover; // (overcast if it rains: no other kept)
                 // Its wind near the ground (sim/wind.h), the clouds drifting faster aloft.
                 d->has_wind_ = true;
                 d->wind_.speed = sim::ms_of(std::clamp(opt.wind.value_or(light::kMadeWind), 0.0f, 200.0f));
@@ -1504,6 +1505,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         opt.clouds.weather.apply(d->cloud_sky_.weather);
         std::printf("rain: %.2f, the road's wetness %.2f, its water %.2f\n", double(d->rain_.intensity), double(d->rain_.wetness), double(d->rain_.water));
     }
+    if (d->made_from_) d->made_rain_ = d->cloud_sky_.weather.rain, d->fog_km_ = opt.fog_km;
     d->cloud_sky_.size = opt.clouds.size, d->cloud_sky_.slices = opt.clouds.slices, d->cloud_sky_.temporal = opt.clouds.temporal;
     d->set_hours(opt.hours);
     if (d->weather_)
@@ -1671,6 +1673,47 @@ void Drive::set_wind(float kmh) {
     cloud_options_.weather.apply(weather_clouds_);
     cloud_sky_.weather.wind = weather_clouds_.wind;
     blow();
+}
+
+float Drive::fog_km() const {
+    if (fog_km_) return *fog_km_;
+    return weather_ ? std::clamp(weather_->fog_distance / 1000, light::kThickestFog, light::kClearestFog) : light::kClearestFog;
+}
+
+void Drive::set_made_rain(float intensity) {
+    if (!made_from_) return;
+    made_rain_ = std::clamp(intensity, 0.0f, 1.0f);
+    look_.rain = look_.rain || made_rain_ > 0;
+    remake_weather();
+}
+
+void Drive::set_made_cover(float cover) {
+    if (!made_from_) return;
+    made_cover_ = std::clamp(cover, 0.0f, 1.0f);
+    remake_weather();
+}
+
+void Drive::set_fog_km(float km) {
+    if (!made_from_) return;
+    fog_km_ = std::clamp(km, light::kThickestFog, light::kClearestFog);
+    remake_weather();
+}
+
+void Drive::remake_weather() {
+    const float cover = light::cover_with_rain(made_cover_, made_rain_);
+    weather_ = light::made_weather(made_from_->clear, made_from_->overcast, cover);
+    if (fog_km_) light::set_fog(*weather_, *fog_km_);
+    // The clouds at the cover, with the wind's drift and way (as the drive made them), the knobs set by hand over them
+    // but the cover and the rain, which are these now; then made heavy enough to let the rain fall. The rain itself
+    // (rain_) eases to it in update_rain. The same weather again (the fog changed alone) is no jump for the cloud cache.
+    cloud_options_.weather.coverage.reset(), cloud_options_.weather.rain.reset();
+    weather_clouds_ = light::made_clouds(cover, float(wind_.speed * sim::kWindAloft));
+    weather_clouds_.wind_heading = float(wind_.heading);
+    cloud_options_.weather.apply(weather_clouds_);
+    cloud_sky_.weather = weather_clouds_;
+    light::raining_clouds(cloud_sky_.weather, made_rain_);
+    cloud_options_.weather.apply(cloud_sky_.weather);
+    relight();
 }
 
 void Drive::blow() {

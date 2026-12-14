@@ -37,7 +37,7 @@ They apply at once, behind the screen.
 | View | Camera, HUD, Mirrors | HUD, Mirrors |
 | Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | MSAA: Off, 2x, 4x; TAA: Off, On, Auto; Sharpen (with TAA); Grass and Bushes; Dynamic Resolution; Application Space Warp |
 | Wheel | | Wheel turn; haptics: Steering force, Wheel lock, Tires, Road, Hits |
-| Weather | Storm, Wind | Storm, Wind |
+| Weather | Rain, Storm (while it rains) or Clouds, Fog, Wind | the same |
 
 - **Mirrors**: Basic is one picture for all of them; Perspective-Correct is each mirror's own reflection, and in the headset
   one for each eye.
@@ -57,11 +57,26 @@ They apply at once, behind the screen.
   (docs/formats/assetto_corsa.md "ksGrass"); at Magione's start, the eyes' 428,000 triangles became 315,000 and the
   mirrors' 71,000 49,000, and from the car the grass looks much the same, the ground's own picture under it. On a
   new player's and as a new Quest install starts: on. `--grass on|off`.
-- **Weather**: in a drive under the Enhanced weather, but not a race: **Storm**, 0 (Off) to 100%, lightning and thunder
-  while it rains (`Drive::set_storm`; docs/RAIN.md "Storms"), kept as `--storm` like the wind; **Wind**, near the ground, 0 to 60 km/h
-  (`Drive::set_wind`; docs/PHYSICS.md "Wind"), from the next frame, the clouds' drift with it and no redraw of them. The
-  headset keeps it in `args.txt` as `--wind` for the next drive (and the launcher reads it back); a PC's drive keeps it
-  for its own session alone (the launcher's session has its own).
+- **Weather**: in any drive under the Enhanced weather, a race's too (none under Vanilla, as the Wheel tab is none on a
+  PC); the launcher's Enhanced weather screen's rows, in its order, each the drive's from the next frame:
+  - **Rain**, 0 to 100% of a downpour (`Drive::set_made_rain`; docs/RAIN.md): the clouds' rain, which the rain eases to
+    over half a minute, the road wetting and drying as it always does (`light::step_rain`): nothing jumps to wet. The sky
+    goes overcast while it rains, as the launcher has it (`light::cover_with_rain`).
+  - **Storm** while it rains, in the Clouds' place (as in the launcher), 0 to 100%: lightning and thunder (`Drive::set_storm`;
+    docs/RAIN.md "Storms").
+  - **Clouds** while it doesn't, 0 to 100% of the sky (`Drive::set_made_cover`): the made weather's colours
+    (`light::made_weather`) and the procedural clouds (`light::made_clouds`) made again at it; the cloud cache draws its
+    cube again.
+  - **Fog**, on the launcher's ruler, 12 to 0.5 km to see through (`Drive::set_fog_km`, `light::set_fog`).
+  - **Wind**, near the ground, 0 to 60 km/h (`Drive::set_wind`; docs/PHYSICS.md "Wind"), the clouds' drift with it and no
+    redraw of them.
+
+  The headset keeps them in `args.txt` for the next drive (`--rain` as the launcher starts one, the road wet already;
+  `--cloud-cover`, `--fog-km`, `--storm`, `--wind`), and the launcher reads them back into its session when args.txt is
+  newer than it (a cover while dry: the session's own kept for when the rain stops). A drive that started in rain has
+  no cover of its own beside overcast: stopping the rain there leaves the sky at 100%. A PC's drive keeps them for its
+  own session alone (the launcher's session has its own). Pictures: `--pause-shot out.png --screen weather` (dry: Clouds)
+  or `weather-rain` (Storm in its place), `--panel` for the headset's.
 - **Haptics**: a strength stands for all of its group (Tires: locking, spinning, sliding), shown as the strongest. 0 is off.
 - A setting left alone keeps what the debug panel or the arguments made of it, however fine.
 - **Kept**: on a PC in `settings.json` in the player's folder (arguments win over it; `--shot` and `--report` runs don't

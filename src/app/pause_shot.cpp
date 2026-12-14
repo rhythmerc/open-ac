@@ -137,13 +137,17 @@ int pause_shot(const std::string& out, const std::string& screen, bool headset, 
         }
     } else {
         const bool raced = screen.starts_with("race");
-        auto view = raced ? ui::PauseView::create(r, {headset, headset, "Mazda MX-5 NA", "Brands Hatch Indy", true}, {})
-                          : ui::PauseView::create(r, {headset, headset, "Abarth 500 EsseEsse", "Magione", false, 14.4f, 0.4f}, {});
+        // (the Enhanced weather: dry with some cloud and a light haze, or a heavy rain with a storm in it)
+        ui::PauseView::Options::Weather weather{0, 0.45f, 2.7f, 0, 14.4f};
+        if (screen == "weather-rain") weather = {0.49f, 0.45f, 2.7f, 0.4f, 22};
+        auto view = raced ? ui::PauseView::create(r, {headset, headset, "Mazda MX-5 NA", "Brands Hatch Indy", true, weather}, {})
+                          : ui::PauseView::create(r, {headset, headset, "Abarth 500 EsseEsse", "Magione", false, weather}, {});
         if (!view) return 1;
         launcher::PlayerSettings settings; // (a new player's)
         if (!headset) settings.msaa = launcher::PlayerSettings::Msaa::X4, settings.reflections = launcher::PlayerSettings::Reflections::Medium; // (other choices on)
         view->open(screen == "untimed" ? nullptr : t.get(), settings);
         if (screen == "view" || screen == "picture" || screen == "wheel" || screen == "weather") view->show(ui::PauseView::Screen::Settings, screen);
+        if (screen == "weather-rain") view->show(ui::PauseView::Screen::Settings, "weather");
         if (screen.starts_with("results")) view->show(ui::PauseView::Screen::Results);
         if (raced) view->race(made_up_race(screen == "race-finishing")), view->show(ui::PauseView::Screen::Results);
         for (int i = 0; i < 3; ++i) { // (the first frames lay it out)
