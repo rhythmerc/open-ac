@@ -672,6 +672,19 @@ void Traffic::spawn_around(const Focus& f, double dt) {
             }
         }
     wanted_ = std::min(params_.max_cars, int(double(near_points) * step_ / params_.spacing));
+    // More than that (the spacing made wider, or fewer cars allowed, as the drive goes on): the farthest of its own taken
+    // away, one a time, and only out past `spawn_near` (out of sight, as cars are put on), the rest left to drive on out of reach.
+    if (int(cars_.size()) > wanted_) {
+        const float near_out = params_.spawn_near * params_.spawn_near;
+        size_t far_one = cars_.size();
+        float far_d2 = near_out;
+        for (size_t i = 0; i < cars_.size(); ++i) {
+            const float dx = cars_[i].position[0] - f.position[0], dz = cars_[i].position[2] - f.position[2], d2 = dx * dx + dz * dz;
+            if (cars_[i].spawned && d2 > far_d2) far_d2 = d2, far_one = i;
+        }
+        if (far_one < cars_.size()) cars_.erase(cars_.begin() + std::ptrdiff_t(far_one));
+        return;
+    }
 
     // A few tries a time, each a lane point in the ring around the focus with no car near it.
     const int most_tries = first ? 40 * params_.max_cars : 24, most_added = first ? params_.max_cars : 3;
@@ -697,6 +710,7 @@ void Traffic::spawn_around(const Focus& f, double dt) {
         if (!clear) continue;
         place(p.lane, p.index, 0);
         Car& c = cars_.back();
+        c.spawned = true;
         c.speed = want_speed(c);
         for (size_t k = 0; k < c.way.size(); ++k) { // (as fast as it could be there, for the bends ahead)
             const double vb = double(points_[c.way[k].point].bend_speed) * c.grip;

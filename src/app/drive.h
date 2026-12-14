@@ -264,6 +264,19 @@ public:
     void set_made_rain(float intensity);
     void set_made_cover(float cover);
     void set_fog_km(float km);
+    // The game's weather by name (DriveOptions::weather) when the drive has it and not the Enhanced one: its folder's
+    // name and the one its weather.ini gives (as the launcher shows it); both empty otherwise.
+    const std::string& named_weather() const { return named_weather_; }
+    const std::string& named_weather_name() const { return named_weather_name_; }
+    // Traffic (docs/TRAFFIC.md), when the drive has it: its lanes, the cars it is drawn as (their folders, each once), and
+    // how dense it is ("off", "light", "normal", "heavy"; traffic::density_spacing), changed from now on: more cars put on
+    // out of sight, or the farthest out of sight taken away (traffic::Params), never more than the slots made at the
+    // start for the density it began at (as many as that wants at most anywhere).
+    bool has_traffic() const { return traffic_ != nullptr; }
+    const TrafficLanes* traffic_lanes() const { return traffic_ ? traffic_lanes_.get() : nullptr; }
+    const std::vector<std::string>& traffic_kinds() const { return traffic_kind_folders_; }
+    const std::string& traffic_density() const { return traffic_density_; }
+    void set_traffic_density(const std::string& density);
     // Lightning's light on the sky and the scene now (Lighting::Sky::flash), for checks.
     float flash() const { return flash_; }
     bool rain_sound() const { return rain_options_.sound; }
@@ -347,6 +360,9 @@ private:
     std::vector<float> traffic_turn_;
     unsigned traffic_seed_ = 0; // its choices' (--traffic-seed): the looks' ties broken by it too
     std::vector<size_t> traffic_kind_; // each slot's kind (its car), numbered
+    std::vector<std::string> traffic_kind_folders_; // the kinds' folders
+    std::string traffic_density_ = "normal";
+    std::string named_weather_, named_weather_name_;
     bool traffic_drawn_ = false; // its models uploaded
     void place_traffic(double seconds);
     // The player's car against the traffic's, each physics step: each traffic car near it a body of its kind's physics stood

@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 struct SDL_Renderer;
 union SDL_Event;
@@ -25,24 +26,45 @@ public:
         bool debug_panel = false; // a button for the debug panel
         std::string car, track;   // their names
         bool race = false;        // a race, not a hot lap
-        // The Enhanced weather as the drive has it (Drive::has_made_weather): a Weather tab to change it, a race's too;
-        // none under the game's weathers (Vanilla), and no tab.
+        // Free roam (none in a race or a hot lap): beside the buttons, while the settings are not shown, the weather and
+        // the time of day, and with traffic its density, as tabs in the launcher's rows (assets/ui/weather.rcss), each the
+        // drive's at once.
         struct Weather {
+            // The Enhanced weather (Drive::has_made_weather), its rows; else the game's weather by name, `named`, its sky
+            // `sky` ("fog", "sun" or "clouds", as the launcher's rows have them), which a drive does not change.
+            bool made = true;
+            std::string named, sky;
             float rain = 0;       // light::RainState::intensity: 0 none to launcher::Session::kMostRain, a downpour
             float clouds = 0.35f; // the sky's cover without rain, 0..1 (overcast while it rains)
             float fog_km = 8;     // how far one sees, light::kClearestFog to kThickestFog
             float storm = 0;      // the thunderstorm's strength, 0..1 (while it rains)
             float wind = 14.4f;   // near the ground, km/h
+            float hours = 10;     // the time of day
+            int time_speed = 0;   // the clock's pace, one of launcher::Session::kTimeSpeeds (0: still)
         };
         std::optional<Weather> weather;
+        struct TrafficCar {
+            std::string name, note, picture; // its name, "Street · 122 bhp", its first skin's preview (may not exist)
+        };
+        struct Traffic {
+            std::string density = "normal"; // off, light, normal, heavy
+            std::vector<TrafficCar> cars;   // the cars it is drawn as
+            std::string lanes;              // their credit (lanes_credit)
+        };
+        std::optional<Traffic> traffic; // free roam on lanes: a Traffic tab
     };
     struct Actions {
         std::function<void()> resume, to_start, recenter, debug;
         std::function<void()> restart; // a new session
         std::function<void()> exit;
         std::function<void(const launcher::PlayerSettings&)> change; // a setting changed: all of them, to apply at once
-        // The Weather tab's sliders slid, each as Options::Weather has it.
-        std::function<void(float)> rain, clouds, fog_km, storm, wind;
+        // Free roam's Weather tab, each as Options::Weather has it: its sliders slid, the clock set (hours), its pace.
+        std::function<void(float)> rain, clouds, fog_km, storm, wind, hours;
+        std::function<void(int)> time_speed;
+        // Vanilla | Enhanced picked ("vanilla", "enhanced"), for the next drive (the drive keeps its own). None: the
+        // choice is shown as the drive has it, not to be changed here.
+        std::function<void(const std::string&)> look;
+        std::function<void(const std::string&)> density; // the Traffic tab's
     };
     enum class Screen { Session, Settings, Results };
 
@@ -52,7 +74,10 @@ public:
 
     // The drive paused now: its timing as it stands (null: a drive without timing lines) and the settings in use.
     void open(const hud::LapTimer* timer, const launcher::PlayerSettings& settings);
-    // `tab` with the settings: "view", "picture", "wheel" or "weather" ("": as it was).
+    // Free roam's weather as the drive has it now (its clock moved on since), before open().
+    void weather(const Options::Weather& now);
+    // `tab` with the settings: "view", "picture" or "wheel"; with the session in free roam: "weather" or "traffic" ("": as
+    // it was).
     void show(Screen screen, const std::string& tab = "");
     // A race's results as they stand, for its results screen; again as they change (redrawn only when they do).
     void race(const openac::race::Result& result);

@@ -3,6 +3,7 @@
 <title>open-ac</title>
 <link type="text/rcss" href="../hud/theme/openac-theme.rcss"/>
 <link type="text/rcss" href="../ui/words.rcss"/>
+<link type="text/rcss" href="../ui/weather.rcss"/>
 <link type="text/rcss" href="launcher.rcss"/>
 </head>
 <body data-model="launcher">

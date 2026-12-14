@@ -106,7 +106,7 @@ scrollbarvertical sliderbar { width: 8dp; min-height: 36dp; }
 scrollbarhorizontal sliderbar { height: 6dp; min-width: 36dp; border-radius: 3dp; }
 scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active { background-color: var(--oa-text-2); }
 
-/* The mode: its cards, then the weather and the time of day as rows: an icon, a name, a ruler (or words), a figure. */
+/* The mode: its cards, then the weather and the time of day as rows (../ui/weather.rcss, shared with the pause screen). */
 #mode { gap: 56dp; }
 #mode .stage { flex: 0 0 540dp; max-width: 540dp; gap: 0; }
 .mode-cards { display: flex; flex: 0 0 auto; gap: 12dp; height: 76dp; }
@@ -119,41 +119,6 @@ scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active { backgrou
 .mc-name { font-family: "Archivo Item"; font-weight: 600; font-size: 17dp; line-height: 1.2; white-space: nowrap; }
 .mode-card.on .mc-name { font-weight: 800; }
 .mc-line { margin-top: 6dp; font-size: 13dp; color: var(--oa-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.w-head { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; height: 44dp; margin-top: 36dp; }
-.w-head h2, h2.t-head { margin: 0; font-size: 19dp; }
-h2.t-head { flex: 0 0 auto; height: 44dp; line-height: 44dp; margin-top: 32dp; }
-.looks { flex: 0 0 auto; flex-wrap: nowrap; gap: 0 6dp; margin: 0 -10dp 0 0; }
-.looks .word, .paces .word, .v-row .word { font-size: 17dp; }
-.w-rows { display: flex; flex: 0 0 auto; flex-direction: column; gap: 4dp; margin-top: 8dp; }
-.w-row { display: flex; align-items: center; height: 48dp; }
-.w-group { margin-top: 12dp; }
-/* The storm's row while it rains, in the clouds' place (they are held overcast then): one of the two. */
-.storm-row.dry, .clouds-row.wet { display: none; }
-.w-row line-icon, .v-row line-icon { flex: 0 0 auto; width: 24dp; height: 24dp; color: var(--oa-text); }
-.w-name { flex: 0 0 auto; width: 112dp; margin-left: 14dp; font-size: 16dp; font-weight: 500; white-space: nowrap; }
-.w-gauge { position: relative; flex: 1 1 0; min-width: 0; height: 48dp; margin-right: 20dp; }
-.w-gauge ruler { position: absolute; top: 0; left: 0; width: 100%; height: 48dp; color: var(--oa-text); ruler-track-color: #2a3445; ruler-tick-color: #3a4557; ruler-lit-color: var(--oa-text-2); ruler-needle-color: var(--oa-accent); }
-.w-gauge input { position: absolute; top: 0; left: 0; width: 100%; height: 48dp; cursor: pointer; }
-.w-gauge slidertrack { height: 48dp; }
-.w-gauge sliderbar { width: 14dp; height: 48dp; } /* (unseen: the ruler's needle shows where it is, 7 dp in at either end) */
-.w-gauge sliderarrowdec, .w-gauge sliderarrowinc { width: 0; height: 0; }
-.w-fig { flex: 0 0 auto; width: 92dp; text-align: right; font-family: "Archivo HUD"; font-weight: 300; font-size: 28dp; line-height: 48dp; white-space: nowrap; }
-.w-unit { font-family: "Inter HUD"; font-weight: 600; font-size: 14dp; color: var(--oa-text-2); padding-left: 3dp; }
-.held { opacity: 0.5; }
-.held ruler { color: var(--oa-text-2); ruler-lit-color: #6b778a; ruler-needle-color: var(--oa-text-2); }
-.t-row, .t-row .w-gauge { height: 56dp; }
-.hours { position: absolute; top: 40dp; left: 7dp; right: 7dp; height: 14dp; }
-.hours p { position: absolute; top: 0; font-size: 11dp; line-height: 14dp; color: var(--oa-text-2); }
-.h-0 { left: 0; }
-.h-6 { left: 25%; transform: translateX(-50%); }
-.h-12 { left: 50%; transform: translateX(-50%); }
-.h-18 { left: 75%; transform: translateX(-50%); }
-.h-24 { left: 100%; transform: translateX(-100%); }
-.paces { flex: 1 1 0; flex-wrap: nowrap; gap: 0 2dp; margin-left: 4dp; }
-.vanilla { gap: 10dp; margin-top: 12dp; }
-.v-row { display: flex; align-items: center; min-height: 44dp; }
-.v-row line-icon { color: var(--oa-text-2); }
-.v-row .choice { flex: 1 1 0; gap: 0 10dp; margin-left: 4dp; }
 .panel { box-sizing: border-box; padding: 24dp; gap: 16dp; border: 1dp var(--oa-hairline); border-radius: 20dp; background-color: var(--oa-surface); }
 start-map { flex: 1 1 0; min-height: 0; color: var(--oa-text); start-dot-color: var(--oa-accent); start-rim-color: var(--oa-surface); }
 .starts { display: flex; gap: 12dp; }

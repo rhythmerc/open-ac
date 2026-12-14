@@ -58,4 +58,8 @@ std::optional<TrafficLanes> parse_traffic_package(const gt3r::Bytes& aip, std::s
 // it); none without one.
 std::optional<TrafficLanes> read_traffic_lanes(const std::vector<std::string>& ai_dirs, std::string* error = nullptr);
 
+// Whose the lanes are and how much road they make, as the launcher and the pause screen credit them: "Lanes by <author> ·
+// 104 lanes, 564 km" (without "Lanes by ..." when the package names none).
+std::string lanes_credit(const TrafficLanes& lanes);
+
 } // namespace openac

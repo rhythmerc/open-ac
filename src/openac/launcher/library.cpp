@@ -93,19 +93,6 @@ void by_name(std::vector<T>& v) {
     std::stable_sort(v.begin(), v.end(), [](const T& a, const T& b) { return lower(a.name) < lower(b.name); });
 }
 
-Car read_car(const std::string& folder, const std::string& id) {
-    const std::string ui = read_text(folder + "/ui/ui_car.json");
-    Car c;
-    c.id = id;
-    c.name = ac::ui_json_text(ui, "name"), c.brand = ac::ui_json_text(ui, "brand"), c.kind = ac::ui_json_text(ui, "class");
-    if (c.name.empty()) c.name = id;
-    if (!c.kind.empty()) c.kind[0] = char(std::toupper(static_cast<unsigned char>(c.kind[0])));
-    c.group = race_tag(ui);
-    c.bhp = figure(ac::ui_json_text(ui, "bhp")), c.weight = figure(ac::ui_json_text(ui, "weight"));
-    if (const auto skins = folders_in(folder + "/skins"); !skins.empty()) c.picture = folder + "/skins/" + skins.front() + "/preview.jpg";
-    return c;
-}
-
 Track read_track(const std::string& folder, const std::string& id) {
     Track t;
     t.id = id;
@@ -130,6 +117,19 @@ Track read_track(const std::string& folder, const std::string& id) {
 }
 
 } // namespace
+
+Car read_car(const std::string& folder, const std::string& id) {
+    const std::string ui = read_text(folder + "/ui/ui_car.json");
+    Car c;
+    c.id = id;
+    c.name = ac::ui_json_text(ui, "name"), c.brand = ac::ui_json_text(ui, "brand"), c.kind = ac::ui_json_text(ui, "class");
+    if (c.name.empty()) c.name = id;
+    if (!c.kind.empty()) c.kind[0] = char(std::toupper(static_cast<unsigned char>(c.kind[0])));
+    c.group = race_tag(ui);
+    c.bhp = figure(ac::ui_json_text(ui, "bhp")), c.weight = figure(ac::ui_json_text(ui, "weight"));
+    if (const auto skins = folders_in(folder + "/skins"); !skins.empty()) c.picture = folder + "/skins/" + skins.front() + "/preview.jpg";
+    return c;
+}
 
 std::string weather_kind(const Weather& w) {
     std::string words = w.id + " " + w.name;

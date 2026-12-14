@@ -1,0 +1,43 @@
+/* The weather and the time of day as rows: an icon, a name, a ruler (or words), a figure (docs/DESIGN.md "Controls"). The
+   launcher's Mode screen and the pause screen's Weather tab (free roam) share them, so the two stay the same:
+     <div class="w-rows"><div class="w-row"><line-icon name="rain"/><p class="w-name">Rain</p>
+       <div class="w-gauge"><ruler data-attr-at="..."/><input type="range" .../></div><p class="w-fig">50<span class="w-unit">%</span></p></div></div>
+   Each document's headset theme sizes them for its own panel. */
+
+ruler, line-icon { display: block; }
+
+.w-head { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; height: 44dp; margin-top: 36dp; }
+.w-head h2, h2.t-head { margin: 0; font-size: 19dp; }
+h2.t-head { flex: 0 0 auto; height: 44dp; line-height: 44dp; margin-top: 32dp; }
+.looks { flex: 0 0 auto; flex-wrap: nowrap; gap: 0 6dp; margin: 0 -10dp 0 0; }
+.looks .word, .paces .word, .v-row .word { font-size: 17dp; }
+.w-rows { display: flex; flex: 0 0 auto; flex-direction: column; gap: 4dp; margin-top: 8dp; }
+.w-row { display: flex; align-items: center; height: 48dp; }
+.w-group { margin-top: 12dp; }
+/* The storm's row while it rains, in the clouds' place (they are held overcast then): one of the two. */
+.storm-row.dry, .clouds-row.wet { display: none; }
+.w-row line-icon, .v-row line-icon { flex: 0 0 auto; width: 24dp; height: 24dp; color: var(--oa-text); }
+.w-name { flex: 0 0 auto; width: 112dp; margin-left: 14dp; font-size: 16dp; font-weight: 500; white-space: nowrap; }
+.w-gauge { position: relative; flex: 1 1 0; min-width: 0; height: 48dp; margin-right: 20dp; }
+.w-gauge ruler { position: absolute; top: 0; left: 0; width: 100%; height: 48dp; color: var(--oa-text); ruler-track-color: #2a3445; ruler-tick-color: #3a4557; ruler-lit-color: var(--oa-text-2); ruler-needle-color: var(--oa-accent); }
+.w-gauge input { position: absolute; top: 0; left: 0; width: 100%; height: 48dp; cursor: pointer; }
+.w-gauge slidertrack { height: 48dp; }
+.w-gauge sliderbar { width: 14dp; height: 48dp; } /* (unseen: the ruler's needle shows where it is, 7 dp in at either end) */
+.w-gauge sliderarrowdec, .w-gauge sliderarrowinc { width: 0; height: 0; }
+.w-fig { flex: 0 0 auto; width: 92dp; text-align: right; font-family: "Archivo HUD"; font-weight: 300; font-size: 28dp; line-height: 48dp; white-space: nowrap; }
+.w-unit { font-family: "Inter HUD"; font-weight: 600; font-size: 14dp; color: var(--oa-text-2); padding-left: 3dp; }
+.held { opacity: 0.5; }
+.held ruler { color: var(--oa-text-2); ruler-lit-color: #6b778a; ruler-needle-color: var(--oa-text-2); }
+.t-row, .t-row .w-gauge { height: 56dp; }
+.hours { position: absolute; top: 40dp; left: 7dp; right: 7dp; height: 14dp; }
+.hours p { position: absolute; top: 0; font-size: 11dp; line-height: 14dp; color: var(--oa-text-2); }
+.h-0 { left: 0; }
+.h-6 { left: 25%; transform: translateX(-50%); }
+.h-12 { left: 50%; transform: translateX(-50%); }
+.h-18 { left: 75%; transform: translateX(-50%); }
+.h-24 { left: 100%; transform: translateX(-100%); }
+.paces { flex: 1 1 0; flex-wrap: nowrap; gap: 0 2dp; margin-left: 4dp; }
+.vanilla { gap: 10dp; margin-top: 12dp; }
+.v-row { display: flex; align-items: center; min-height: 44dp; }
+.v-row line-icon { color: var(--oa-text-2); }
+.v-row .choice { flex: 1 1 0; gap: 0 10dp; margin-left: 4dp; }

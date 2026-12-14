@@ -996,6 +996,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
                                                    : unsigned(std::chrono::system_clock::now().time_since_epoch() / std::chrono::milliseconds(1));
             d->traffic_ = std::make_unique<traffic::Traffic>(*d->traffic_lanes_, tp, seed);
             d->traffic_seed_ = seed;
+            d->traffic_kind_folders_ = kinds, d->traffic_density_ = opt.traffic.density;
             // As many slots as it wants at most anywhere on its lanes (or `cars`, if fewer).
             const int most = d->traffic_->most_wanted();
             traffic_slots = std::max(std::min(opt.traffic.cars, most), 1);
@@ -1481,6 +1482,9 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             const std::string folder = content + "/weather/" + opt.weather;
             if (const auto w = ac::read_weather(folder)) {
                 d->weather_ = *w;
+                d->named_weather_ = opt.weather;
+                if (const auto text = gt3r::read_host_file(folder + "/weather.ini"))
+                    d->named_weather_name_ = ac::AcIni::parse(std::string(text->begin(), text->end())).get("LAUNCHER", "NAME").value_or("");
                 d->cloud_sky_.weather = light::cloud_weather(*w);
                 if (w->clouds.number > 0 && w->clouds.cover > 0)
                     d->clouds_ = load_clouds(*w, content + "/texture/clouds",
@@ -1689,6 +1693,13 @@ void Drive::set_wind(float kmh) {
     cloud_options_.weather.apply(weather_clouds_);
     cloud_sky_.weather.wind = weather_clouds_.wind;
     blow();
+}
+
+void Drive::set_traffic_density(const std::string& density) {
+    if (!traffic_) return;
+    traffic_density_ = density;
+    // (off: no car wanted anywhere, the last of them taken away as they get out of sight)
+    traffic_->params().spacing = density == "off" ? 1e9f : traffic::density_spacing(density);
 }
 
 float Drive::fog_km() const {

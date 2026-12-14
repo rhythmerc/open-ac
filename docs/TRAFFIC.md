@@ -63,7 +63,9 @@ for 20 s: the sound 2.5 times as strong as the player's car's alone, the traffic
 (from 60 m out); from then on cars come from 400 m away and more. `--traffic-density light|normal|heavy`: a car to each
 240, 120 (the default) or 60 m of lane within 1 km, no cap but `--traffic <cars>`. SRP's lanes (564 km) want, over the
 100 m squares they cross: light 51 typically (half of them fewer), 87 at the 90th percentile and 121 at the most;
-normal 103, 174 and 242; heavy 206, 349 and 484.
+normal 103, 174 and 242; heavy 206, 349 and 484. The pause screen's Traffic tab changes the density in a drive
+(docs/PAUSE.md "Free roam"): more cars come from 400 m away as ever, up to the slots the drive made at the start; with
+fewer wanted the farthest past 400 m is taken away each half second.
 
 Free roam (`--free-roam`, the launcher's mode: docs/LAUNCHER.md) has no clock. Its map is the lanes': the area within
 350 m of the car, heading up, the lanes thinned to a point each 10 m and cut at the disc's edge, the traffic as dots

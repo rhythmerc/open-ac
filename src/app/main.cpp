@@ -88,7 +88,7 @@
 //            [--sweep <views.txt> --shot <folder>]       a picture from each of the cameras listed (tools/ac-sweep.py)
 //            [--throttle 0..1 --brake 0..1 --steer -1..1] inputs held (for checks)
 //            [--pause session | view | picture | results]  with --shot: paused, on that screen (docs/PAUSE.md; in a
-//                                                        headset also wheel, debug)
+//                                                        headset also wheel, debug; in free roam weather, traffic)
 //            [--point u,v]                               in a headset, with --pause: the pointer's beam to this point of
 //                                                        the panel (0..1), without a controller
 //            [--race <laps>] [--opponent <car folder>[/skins/<skin>]]...  a race: the other cars on the grid, from its

@@ -78,6 +78,8 @@ Library read_library(const std::string& content, const std::string& game_content
 // The library and Steam's catalog as one: the catalog's cars and tracks the library lacks (by id, without case) added,
 // not here, their folders the catalog's; `sizes` gives each one's size by key ("cars/<id>", "tracks/<id>").
 Library with_catalog(const Library& library, const Library& catalog, const std::map<std::string, u64>& sizes);
+// A car's ui_car.json (name, class, bhp...) and its first skin's picture, from its folder; `id` its id.
+Car read_car(const std::string& folder, const std::string& id);
 // A car's skins, by folder.
 std::vector<Skin> car_skins(const std::string& car_folder);
 std::vector<std::string> skin_ids(const std::string& car_folder); // their folders' names alone

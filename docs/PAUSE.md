@@ -15,7 +15,8 @@ window and the headset's panel (`@media (theme: headset)`).
 | Debug panel (headset, our own builds) | the ImGui panel with every setting (`headset_menu.h`), in pages (Drive, Display, Wheel); its Back returns here | |
 | End session | the results. Without timing lines, and in a race, it says Exit, and leaves | |
 
-Beside them, the session: the lap under way, or the best with how it compares, and the laps so far.
+Beside them, the session: the lap under way, or the best with how it compares, and the laps so far. In free roam, the
+weather and the traffic instead (below).
 
 In the headset the right controller's beam and the dot where it meets the panel are layers of their own over the panel
 (`gt3r::xr::Session::show_pointer`): the panel does not cover them, and space warp, which is the eyes' layer's, does not bend
@@ -28,6 +29,56 @@ measures each column every frame (`HeadsetMenu::cut_off`, logged as `debug panel
 `debug_panel_options_all_fit` draws every page with every option shown at the headset's panel size. Pictures:
 `open-ac --pause-shot out.png --screen debug-drive|debug-display|debug-display-half|debug-light|debug-wheel`.
 
+## Free roam
+
+Beside the buttons, while the settings are not shown, tabs: **Weather** and **Traffic** (Traffic only on a layout with
+traffic lanes and a drive with traffic; else the Weather alone, under its name). They are the launcher's Mode screen's rows
+(`assets/ui/weather.rcss`, the launcher's and the pause screen's both, and `<line-icon>`, `<ruler>` of
+`ui/launcher_elements.h`), as the approved wireframe ("Free roam pause: weather and traffic tabs") has them. A race and a
+hot lap have the session there as before, and no weather anywhere in the pause screen.
+
+- **Weather**: Vanilla | Enhanced on the right of the tabs, then under the Enhanced weather, each the drive's from the next
+  frame:
+  - **Rain**, 0 to 100% of a downpour (`Drive::set_made_rain`; docs/RAIN.md): the clouds' rain, which the rain eases to
+    over half a minute, the road wetting and drying as it always does (`light::step_rain`): nothing jumps to wet. The sky
+    goes overcast while it rains, as the launcher has it (`light::cover_with_rain`).
+  - **Storm** while it rains, in the Clouds' place (as in the launcher), 0 to 100%: lightning and thunder (`Drive::set_storm`;
+    docs/RAIN.md "Storms").
+  - **Clouds** while it doesn't, 0 to 100% of the sky (`Drive::set_made_cover`): the made weather's colours
+    (`light::made_weather`) and the procedural clouds (`light::made_clouds`) made again at it; the cloud cache draws its
+    cube again.
+  - **Fog**, on the launcher's ruler, 12 to 0.5 km to see through (`Drive::set_fog_km`, `light::set_fog`).
+  - **Wind**, near the ground, 0 to 60 km/h (`Drive::set_wind`; docs/PHYSICS.md "Wind"), the clouds' drift with it and no
+    redraw of them.
+
+  Under the game's weather (Vanilla) its name alone, with its sky's icon: a drive keeps the weather it was started with.
+  Then the time of day, under either: **Time** on the launcher's day strip (`Drive::set_hours`, in quarters of an hour) and
+  **Multiplier**, the clock's pace: Still, 1×, 10×, 60×, 600× (`Drive::set_time_speed`). Opening the pause screen again
+  shows the clock where it has got to.
+
+  **Vanilla | Enhanced** is not changed in a drive (2026-12-14): the game's weathers bring their cloud pictures to read
+  and upload and the look's clouds and rain with them, more than a pause should do. In a headset a pick is kept for the
+  next drive, which the launcher reads back ("Changes on restart" beside it while it differs from the drive's); a PC's
+  drive keeps nothing for its launcher, so there the choice is shown as the drive has it, "Set in the launcher".
+- **Traffic**: **Density**, Off, Light, Normal, Heavy, the drive's from now on (`Drive::set_traffic_density`,
+  `traffic::Params::spacing`): a denser one puts more cars on out of sight (400 to 800 m off, as ever), a lighter one takes
+  the farthest past 400 m away, one each half second, the rest left to drive on out of reach; Off wants none. A drive has as
+  many traffic cars' slots as its starting density wants at most anywhere (docs/TRAFFIC.md), so a denser one than that is
+  held to them until the next drive. Then **Active cars**, the cars the traffic is drawn as (their pictures, names, class
+  and power; to read, not to change), and the lanes' credit (`lanes_credit`). A drive started with traffic Off has no
+  traffic, so no tab.
+
+The headset keeps all of it in `args.txt` for the next drive (`--rain` as the launcher starts one, the road wet already;
+`--cloud-cover`, `--fog-km`, `--storm`, `--wind`, `--time`, `--time-speed`, `--weather-look`, `--traffic-density`, and no
+`--traffic` for Off), and the Quest's launcher reads them back into its session when args.txt is newer than it (a cover while
+dry: the session's own kept for when the rain stops). A drive that started in rain has no cover of its own beside overcast:
+stopping the rain there leaves the sky at 100%. A PC's drive keeps them for its own session alone (the launcher's session
+has its own).
+
+Pictures: `--pause-shot out.png --screen roam` (Enhanced, dry: Clouds), `roam-rain` (Storm in its place), `roam-vanilla`,
+`roam-traffic`, `roam-no-lanes`, `roam-settings` (the settings over free roam: View, Picture and, in a headset, Wheel),
+`--panel` for the headset's.
+
 ## Settings
 
 They apply at once, behind the screen.
@@ -37,7 +88,6 @@ They apply at once, behind the screen.
 | View | Camera, HUD, Mirrors | HUD, Mirrors |
 | Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | MSAA: Off, 2x, 4x; TAA: Off, On, Auto; Sharpen (with TAA); Grass and Bushes; Dynamic Resolution; Application Space Warp |
 | Wheel | | Wheel turn; haptics: Steering force, Wheel lock, Tires, Road, Hits |
-| Weather | Rain, Storm (while it rains) or Clouds, Fog, Wind | the same |
 
 - **Mirrors**: Basic is one picture for all of them; Perspective-Correct is each mirror's own reflection, and in the headset
   one for each eye.
@@ -57,26 +107,6 @@ They apply at once, behind the screen.
   (docs/formats/assetto_corsa.md "ksGrass"); at Magione's start, the eyes' 428,000 triangles became 315,000 and the
   mirrors' 71,000 49,000, and from the car the grass looks much the same, the ground's own picture under it. On a
   new player's and as a new Quest install starts: on. `--grass on|off`.
-- **Weather**: in any drive under the Enhanced weather, a race's too (none under Vanilla, as the Wheel tab is none on a
-  PC); the launcher's Enhanced weather screen's rows, in its order, each the drive's from the next frame:
-  - **Rain**, 0 to 100% of a downpour (`Drive::set_made_rain`; docs/RAIN.md): the clouds' rain, which the rain eases to
-    over half a minute, the road wetting and drying as it always does (`light::step_rain`): nothing jumps to wet. The sky
-    goes overcast while it rains, as the launcher has it (`light::cover_with_rain`).
-  - **Storm** while it rains, in the Clouds' place (as in the launcher), 0 to 100%: lightning and thunder (`Drive::set_storm`;
-    docs/RAIN.md "Storms").
-  - **Clouds** while it doesn't, 0 to 100% of the sky (`Drive::set_made_cover`): the made weather's colours
-    (`light::made_weather`) and the procedural clouds (`light::made_clouds`) made again at it; the cloud cache draws its
-    cube again.
-  - **Fog**, on the launcher's ruler, 12 to 0.5 km to see through (`Drive::set_fog_km`, `light::set_fog`).
-  - **Wind**, near the ground, 0 to 60 km/h (`Drive::set_wind`; docs/PHYSICS.md "Wind"), the clouds' drift with it and no
-    redraw of them.
-
-  The headset keeps them in `args.txt` for the next drive (`--rain` as the launcher starts one, the road wet already;
-  `--cloud-cover`, `--fog-km`, `--storm`, `--wind`), and the launcher reads them back into its session when args.txt is
-  newer than it (a cover while dry: the session's own kept for when the rain stops). A drive that started in rain has
-  no cover of its own beside overcast: stopping the rain there leaves the sky at 100%. A PC's drive keeps them for its
-  own session alone (the launcher's session has its own). Pictures: `--pause-shot out.png --screen weather` (dry: Clouds)
-  or `weather-rain` (Storm in its place), `--panel` for the headset's.
 - **Haptics**: a strength stands for all of its group (Tires: locking, spinning, sliding), shown as the strongest. 0 is off.
 - A setting left alone keeps what the debug panel or the arguments made of it, however fine.
 - **Kept**: on a PC in `settings.json` in the player's folder (arguments win over it; `--shot` and `--report` runs don't
@@ -116,8 +146,9 @@ same race again from the grid. The panel takes the pointer as a mouse or a finge
 ## For a look at it
 
 - Without a drive, on a made-up session: `open-ac --pause-shot out.png --screen <state> [--panel] [--size 1600x900]`; the
-  states are in `src/app/pause_shot.h` (`race` and `race-finishing`: a made-up race's results).
-- Over a drive: `--pause session | view | picture | weather | results` with `--shot`. In a headset also `wheel` and `debug`, and
+  states are in `src/app/pause_shot.h` (`race-pause`: a race's pause; `race` and `race-finishing`: a made-up race's
+  results).
+- Over a drive: `--pause session | view | picture | results` with `--shot`, in free roam also `weather` and `traffic`. In a headset also `wheel` and `debug`, and
   `--shot-panel <png>` writes the panel, which the eyes' picture doesn't have. `--point u,v` shows the beam to a point of the
   panel without a controller; only the headset's own capture has it (`adb exec-out screencap -p`).
 - `tests/test_pause.cpp` uses it as a player would.

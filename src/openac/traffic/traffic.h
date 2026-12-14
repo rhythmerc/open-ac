@@ -79,7 +79,9 @@ struct Params {
     float car_length = 4.5f;      // m
     float look_ahead = 250;       // m, how far a car plans its way and looks for bends and cars
     // Around the focus: cars put on the lanes from `spawn_near` to `spawn_far` away, taken away past `despawn`, one for
-    // every `spacing` metres of lane within `despawn`, at most `max_cars`.
+    // every `spacing` metres of lane within `despawn`, at most `max_cars`. Either changed as it runs (a density changed in
+    // the pause screen): more are put on as ever; with fewer wanted, the farthest it put on itself past `spawn_near` taken
+    // away, one each half a second.
     float spawn_near = 400, spawn_far = 800, despawn = 1000;
     // The first time (nothing on the roads yet, the drive just started): from this near, out to `despawn`, all at once.
     float first_near = 60;
@@ -113,6 +115,7 @@ struct Car {
     TrafficLanes::Signal signal = TrafficLanes::Signal::none;
     bool braking = false;
     bool hazards = false;                // stopped a while after being hit (bump())
+    bool spawned = false;                // put on by the traffic around the focus (not place()d by hand)
     double hold_until = 0;               // the traffic's clock till which it stays stopped
     int lane = 0, point = 0;             // the lane point it last passed
 

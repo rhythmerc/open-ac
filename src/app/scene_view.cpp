@@ -12,6 +12,7 @@
 #include "drive.h"
 #include "launched.h"
 #include "drive_input.h"
+#include "pause_roam.h"
 
 #include "base/file.h"
 #include "formats/png_writer.h"
@@ -499,21 +500,25 @@ int run_scene(const SceneOptions& options) {
                     if (to.reflections != from.reflections) reflect_again = true;
                     keep_settings();
                 };
-                // The Weather tab: the drive's from the next frame (this drive's alone: the launcher's session has its own).
+                // Free roam's Weather and Traffic tabs: the drive's from the next frame (this drive's alone: the launcher's
+                // session has its own, and its Vanilla | Enhanced, which is not offered here).
                 a.rain = [&](float intensity) { drive->set_made_rain(intensity); };
                 a.clouds = [&](float cover) { drive->set_made_cover(cover); };
                 a.fog_km = [&](float km) { drive->set_fog_km(km); };
                 a.wind = [&](float kmh) { drive->set_wind(kmh); };
                 a.storm = [&](float strength) { drive->set_storm(strength); };
-                std::optional<ui::PauseView::Options::Weather> weather;
-                if (drive->has_made_weather()) weather = {drive->made_rain(), drive->made_cover(), drive->fog_km(), drive->storm(), drive->wind()};
-                pause = ui::PauseView::create(r, {false, false, drive->session().car, drive->session().track, drive->session().kind == "race", weather}, std::move(a));
+                a.hours = [&](float hours) { drive->set_hours(hours); };
+                a.time_speed = [&](int speed) { drive->set_time_speed(speed); };
+                a.density = [&](const std::string& density) { drive->set_traffic_density(density); };
+                pause = ui::PauseView::create(r, {false, false, drive->session().car, drive->session().track, drive->session().kind == "race",
+                                                  roam_weather(*drive), roam_traffic(*drive)}, std::move(a));
             }
             if (!pause) {
                 quit = true; // (Esc still leaves)
                 return;
             }
             looking = false;
+            if (const auto w = roam_weather(*drive)) pause->weather(*w); // (the clock moved on since)
             pause->open(drive->timer(), player_settings(opt));
             paused = true, ended = over;
             drive->pause_sound(true);
@@ -600,6 +605,7 @@ int run_scene(const SceneOptions& options) {
             if (!opt.pause.empty() && frame == std::max(opt.shot_frame - 4, 0) && physics) {
                 open_pause();
                 if (pause && opt.pause == "results") pause->show(ui::PauseView::Screen::Results);
+                else if (pause && (opt.pause == "weather" || opt.pause == "traffic")) pause->show(ui::PauseView::Screen::Session, opt.pause);
                 else if (pause && opt.pause != "session") pause->show(ui::PauseView::Screen::Settings, opt.pause);
             }
             // A race over (the player past the flag a while, the view faded): its results in the launcher's window, the

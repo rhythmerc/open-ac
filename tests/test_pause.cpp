@@ -32,9 +32,10 @@ struct Paused {
     std::string asked; // a letter each
     PlayerSettings settings;
     int changes = 0;
-    std::string weather; // the Weather tab's sliders slid: a letter and its value each
+    std::string weather; // free roam's tabs: a letter and its value each, as they were changed
 
-    Paused(bool headset, bool timed, bool debug = true, bool race = false, std::optional<ui::PauseView::Options::Weather> sky = std::nullopt) {
+    Paused(bool headset, bool timed, bool debug = true, bool race = false, std::optional<ui::PauseView::Options::Weather> sky = std::nullopt,
+           std::optional<ui::PauseView::Options::Traffic> traffic = std::nullopt, bool looks = true) {
         ui::PauseView::Actions a;
         a.resume = [this] { asked += 'r'; };
         a.to_start = [this] { asked += 's'; };
@@ -50,9 +51,12 @@ struct Paused {
                 weather += text;
             };
         };
-        a.rain = slid('r'), a.clouds = slid('c'), a.fog_km = slid('f'), a.storm = slid('s'), a.wind = slid('w');
+        a.rain = slid('r'), a.clouds = slid('c'), a.fog_km = slid('f'), a.storm = slid('s'), a.wind = slid('w'), a.hours = slid('h');
+        a.time_speed = [this](int v) { weather += "x" + std::to_string(v) + " "; };
+        a.density = [this](const std::string& v) { weather += "d" + v + " "; };
+        if (looks) a.look = [this](const std::string& v) { weather += "l" + v + " "; };
         settings.msaa = PlayerSettings::Msaa::X2, settings.taa = false, settings.sharpen = false, settings.dynamic_resolution = false;
-        view = ui::PauseView::create(r, {headset, debug, "A car", "A track", race, sky}, std::move(a));
+        view = ui::PauseView::create(r, {headset, debug, "A car", "A track", race, sky, traffic}, std::move(a));
         CHECK(view != nullptr);
         if (view) view->open(timed ? &timer : nullptr, settings), settle();
     }
@@ -198,35 +202,75 @@ TEST(pause_in_a_race) {
     CHECK(p.take() == "x");
 }
 
-// The Enhanced weather's tab, a race's too: the rain, then the storm in the clouds' place while it rains, the fog, the
-// wind; each slider the drive's at once. Under the game's weather (none given) there is no tab.
-TEST(pause_weather_tab) {
-    {
-        Paused p(true, true, true, true, ui::PauseView::Options::Weather{0, 0.45f, 2.7f, 0.37f, 14});
-        if (!p.view) return;
-        p.point(247, 414);  // Settings
-        p.point(1013, 110); // its Weather tab
-        CHECK(p.weather.empty()); // (nothing sent by showing it)
-        p.point(1085, 262); // the clouds' row, dry: overcast
-        CHECK(p.weather == "c1 ");
-        p.weather.clear();
-        p.point(1085, 192); // the rain, a downpour
-        CHECK(p.weather == "r0.7 ");
-        p.weather.clear();
-        p.point(1085, 262); // the storm's row now, at its strongest
-        CHECK(p.weather == "s1 ");
-        p.weather.clear();
-        p.point(769, 332), p.point(1082, 402); // the fog at its clearest, the wind at its strongest
-        CHECK(p.weather == "f12 w60 ");
-        p.weather.clear();
-        p.point(769, 192), p.point(769, 262); // dry again: the clouds' row back, the sky clear
-        CHECK(p.weather == "r0 c0 ");
-        CHECK(p.changes == 0 && p.take().empty());
-    }
-    Paused vanilla(true, true, true, true);
-    if (!vanilla.view) return;
-    vanilla.point(247, 414), vanilla.point(1013, 110), vanilla.point(1082, 262), vanilla.point(1082, 192);
-    CHECK(vanilla.weather.empty());
+// Free roam: beside the buttons, the weather in the launcher's rows: the rain, then the storm in the clouds' place while
+// it rains, the fog, the wind, the time and the clock's pace, each the drive's at once; Vanilla | Enhanced for the next
+// drive. The settings have no weather. (The headset's panel; a race and a hot lap have the session there.)
+TEST(pause_free_roam_weather) {
+    ui::PauseView::Options::Weather sky;
+    sky.clouds = 0.45f, sky.fog_km = 2.7f, sky.storm = 0.37f, sky.wind = 14, sky.hours = 18.25f;
+    Paused p(true, false, true, false, sky);
+    if (!p.view) return;
+    CHECK(p.weather.empty()); // (nothing sent by showing it)
+    p.point(1083, 235); // the clouds' row, dry: overcast
+    CHECK(p.weather == "c1 ");
+    p.weather.clear();
+    p.point(1083, 171); // the rain, a downpour
+    CHECK(p.weather == "r0.7 ");
+    p.weather.clear();
+    p.point(1083, 235); // the storm's row now, at its strongest
+    CHECK(p.weather == "s1 ");
+    p.weather.clear();
+    p.point(663, 287), p.point(1083, 339); // the fog at its clearest, the wind at its strongest
+    CHECK(p.weather == "f12 w60 ");
+    p.weather.clear();
+    p.point(663, 171), p.point(663, 235); // dry again: the clouds' row back, the sky clear
+    CHECK(p.weather == "r0 c0 ");
+    p.weather.clear();
+    p.point(663, 407), p.point(861, 463); // midnight, the clock at 60x
+    CHECK(p.weather == "h0 x60 ");
+    p.weather.clear();
+    p.point(1054, 105), p.point(1157, 105); // Vanilla for the next drive, then Enhanced again
+    CHECK(p.weather == "lvanilla lenhanced ");
+    p.weather.clear();
+    p.point(740, 105); // no Traffic tab without traffic: still the weather
+    p.point(1083, 171);
+    CHECK(p.weather == "r0.7 ");
+    p.weather.clear();
+    // The settings in its place: View, Picture, Wheel, and no Weather after them.
+    p.point(247, 414);
+    CHECK(p.view->screen() == Screen::Settings);
+    p.point(1000, 110), p.point(1083, 171), p.point(1083, 235);
+    CHECK(p.weather.empty());
+    p.key(SDLK_ESCAPE); // back: the weather again
+    CHECK(p.view->screen() == Screen::Session);
+    p.point(663, 171);
+    CHECK(p.weather == "r0 " && p.changes == 0 && p.take().empty());
+    p.view.reset(); // (one pause screen at a time)
+    // A drive whose Vanilla | Enhanced cannot be kept (a PC's): shown, not changed.
+    Paused pc(true, false, true, false, sky, std::nullopt, false);
+    if (!pc.view) return;
+    pc.point(1054, 105);
+    CHECK(pc.weather.empty());
+}
+
+// Free roam on lanes: a Traffic tab, its density the drive's at once; its cars to read.
+TEST(pause_free_roam_traffic) {
+    ui::PauseView::Options::Traffic traffic{"normal", {{"A traffic car", "Street \xC2\xB7 100 bhp", ""}}, "Lanes by someone \xC2\xB7 2 lanes, 3 km"};
+    Paused p(true, false, true, false, ui::PauseView::Options::Weather{}, traffic);
+    if (!p.view) return;
+    p.point(740, 105); // Traffic
+    p.point(913, 171), p.point(913, 171), p.point(687, 171); // Heavy (once), then Off
+    CHECK(p.weather == "dheavy doff ");
+    p.weather.clear();
+    p.view->show(Screen::Session, "weather"), p.settle();
+    p.point(1083, 171);
+    CHECK(p.weather == "r0.7 ");
+    p.view.reset();
+    // No traffic tab outside free roam: a race has its session there.
+    Paused race(true, true, true, true);
+    if (!race.view) return;
+    race.point(740, 105), race.point(913, 171), race.point(1083, 171);
+    CHECK(race.weather.empty());
 }
 
 TEST(settings_kept) {

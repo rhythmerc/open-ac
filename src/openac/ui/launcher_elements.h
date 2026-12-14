@@ -7,7 +7,7 @@
 //   from the element's, where a slider's bar of 14 dp has its middle at either end. Styled with `color` (the line's
 //   lit part), `ruler-track-color`, `ruler-tick-color`, `ruler-lit-color` and `ruler-needle-color`.
 // - <line-icon name>: a small drawing in strokes, 24 units a side fitted to the element: "hotlap" (a stopwatch), "race"
-//   (a flag), "freeroam" (a road), "rain", "storm", "clouds", "fog", "sun", "moon", "clock". In `color`; the
+//   (a flag), "freeroam" (a road), "rain", "storm", "clouds", "fog", "sun", "moon", "clock", "car" (traffic). In `color`; the
 //   stroke's width `icon-stroke` units (1.75).
 
 #include <RmlUi/Core/Element.h>

@@ -249,4 +249,17 @@ std::optional<TrafficLanes> read_traffic_lanes(const std::vector<std::string>& a
     return fail(error, "no fast_lane.aip in " + looked);
 }
 
+std::string lanes_credit(const TrafficLanes& lanes) {
+    double metres = 0;
+    for (const TrafficLanes::Lane& lane : lanes.lanes)
+        for (size_t i = 1; i < lane.points.size(); ++i) {
+            const auto& a = lane.points[i - 1].position;
+            const auto& b = lane.points[i].position;
+            metres += std::hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        }
+    const size_t n = lanes.lanes.size();
+    std::string line = std::to_string(n) + (n == 1 ? " lane, " : " lanes, ") + std::to_string(int(std::lround(metres / 1000))) + " km";
+    return lanes.author.empty() ? line : "Lanes by " + lanes.author + " \xC2\xB7 " + line;
+}
+
 } // namespace openac

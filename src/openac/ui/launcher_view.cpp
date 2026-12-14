@@ -168,18 +168,7 @@ Ground read_ground(const std::string& folder, const std::string& layout) {
     if (const std::string at = stream::find_track_pack(folder); !at.empty()) pack = stream::TrackPack::open(at);
     const auto l = ac::track_layout(folder, layout, pack != nullptr);
     if (!l) return g;
-    if (const auto lanes = read_traffic_lanes(l->traffic_dirs())) {
-        double metres = 0;
-        for (const TrafficLanes::Lane& lane : lanes->lanes)
-            for (size_t i = 1; i < lane.points.size(); ++i) {
-                const auto& a = lane.points[i - 1].position;
-                const auto& b = lane.points[i].position;
-                metres += std::hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-            }
-        g.lanes = !lanes->lanes.empty();
-        g.lanes_line = count_of(int(lanes->lanes.size()), "lane", "lanes") + ", " + std::to_string(int(std::lround(metres / 1000))) + " km";
-        if (!lanes->author.empty()) g.lanes_line = "Lanes by " + lanes->author + " \xC2\xB7 " + g.lanes_line;
-    }
+    if (const auto lanes = read_traffic_lanes(l->traffic_dirs())) g.lanes = !lanes->lanes.empty(), g.lanes_line = lanes_credit(*lanes);
     for (const auto& m : l->models) {
         if (gt3r::host_path_exists(l->root + "/" + m.file)) {
             const auto p = ac::read_track_places(l->root + "/" + m.file);

@@ -136,20 +136,37 @@ int pause_shot(const std::string& out, const std::string& screen, bool headset, 
             menu.draw(width, height, 1.0 / 72, {}, live, "", false);
         }
     } else {
-        const bool raced = screen.starts_with("race");
-        // (the Enhanced weather: dry with some cloud and a light haze, or a heavy rain with a storm in it)
-        ui::PauseView::Options::Weather weather{0, 0.45f, 2.7f, 0, 14.4f};
-        if (screen == "weather-rain") weather = {0.49f, 0.45f, 2.7f, 0.4f, 22};
-        auto view = raced ? ui::PauseView::create(r, {headset, headset, "Mazda MX-5 NA", "Brands Hatch Indy", true, weather}, {})
-                          : ui::PauseView::create(r, {headset, headset, "Abarth 500 EsseEsse", "Magione", false, weather}, {});
+        const bool raced = screen.starts_with("race"), roam = screen.starts_with("roam");
+        // Free roam's tabs: the Enhanced weather dry with some cloud and a light haze at dusk, or a heavy rain with a storm
+        // in it at night; the game's weather by name; traffic on lanes but for roam-no-lanes.
+        std::optional<ui::PauseView::Options::Weather> weather;
+        std::optional<ui::PauseView::Options::Traffic> traffic;
+        if (roam) {
+            weather = ui::PauseView::Options::Weather{};
+            weather->clouds = 0.45f, weather->fog_km = 2.7f, weather->hours = 18.25f;
+            if (screen == "roam-rain") weather->rain = 0.49f, weather->storm = 0.4f, weather->wind = 22, weather->hours = 22.5f, weather->time_speed = 60;
+            if (screen == "roam-vanilla") weather->made = false, weather->named = "Mid Clear", weather->sky = "sun", weather->hours = 10;
+            if (screen != "roam-no-lanes")
+                traffic = ui::PauseView::Options::Traffic{"heavy",
+                                                          {{"Toyota AE86", "Street \xC2\xB7 122 bhp", ""}, {"Mazda MX-5 NA", "Street \xC2\xB7 113 bhp", ""},
+                                                           {"Toyota GT86", "Street \xC2\xB7 200 bhp", ""}, {"Nissan 370Z Nismo", "Street \xC2\xB7 344 bhp", ""}},
+                                                          "Lanes by a lane maker \xC2\xB7 104 lanes, 564 km"};
+        }
+        ui::PauseView::Actions a;
+        if (headset) a.look = [](const std::string&) {}; // (the headset keeps Vanilla | Enhanced for the next drive; a PC doesn't)
+        auto view = raced ? ui::PauseView::create(r, {headset, headset, "Mazda MX-5 NA", "Brands Hatch Indy", true}, {})
+                    : roam ? ui::PauseView::create(r, {headset, headset, "Mazda MX-5 NA", roam && traffic ? "Shutoko Revival Project" : "Highlands", false, weather, traffic},
+                                                   std::move(a))
+                           : ui::PauseView::create(r, {headset, headset, "Abarth 500 EsseEsse", "Magione", false}, {});
         if (!view) return 1;
         launcher::PlayerSettings settings; // (a new player's)
         if (!headset) settings.msaa = launcher::PlayerSettings::Msaa::X4, settings.reflections = launcher::PlayerSettings::Reflections::Medium; // (other choices on)
-        view->open(screen == "untimed" ? nullptr : t.get(), settings);
-        if (screen == "view" || screen == "picture" || screen == "wheel" || screen == "weather") view->show(ui::PauseView::Screen::Settings, screen);
-        if (screen == "weather-rain") view->show(ui::PauseView::Screen::Settings, "weather");
+        view->open(screen == "untimed" || roam ? nullptr : t.get(), settings);
+        if (screen == "view" || screen == "picture" || screen == "wheel") view->show(ui::PauseView::Screen::Settings, screen);
+        if (screen == "roam-traffic") view->show(ui::PauseView::Screen::Session, "traffic");
+        if (screen == "roam-settings") view->show(ui::PauseView::Screen::Settings, "view");
         if (screen.starts_with("results")) view->show(ui::PauseView::Screen::Results);
-        if (raced) view->race(made_up_race(screen == "race-finishing")), view->show(ui::PauseView::Screen::Results);
+        if (raced && screen != "race-pause") view->race(made_up_race(screen == "race-finishing")), view->show(ui::PauseView::Screen::Results);
         for (int i = 0; i < 3; ++i) { // (the first frames lay it out)
             SDL_SetRenderTarget(r, picture);
             SDL_SetRenderDrawColor(r, 110, 125, 120, 255);

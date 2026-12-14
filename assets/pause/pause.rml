@@ -3,6 +3,7 @@
 <title>Paused</title>
 <link type="text/rcss" href="../hud/theme/openac-theme.rcss"/>
 <link type="text/rcss" href="../ui/words.rcss"/>
+<link type="text/rcss" href="../ui/weather.rcss"/>
 <link type="text/rcss" href="pause.rcss"/>
 </head>
 <body data-model="pause">
@@ -23,7 +24,7 @@
 		<button id="end" class="row" data-event-click="end"><p>{{timed &amp;&amp; !race ? 'End session' : 'Exit'}}</p></button>
 	</section>
 
-	<section class="card" data-if="screen == 'session'">
+	<section class="card" data-if="screen == 'session' &amp;&amp; !roam">
 		<h2>{{!timed ? 'This drive' : race ? 'Race' : 'Hot lap'}}</h2>
 		<div class="figures">
 			<p class="hero" data-class-long="hero_long" data-class-quiet="hero_quiet">{{hero}}</p>
@@ -40,12 +41,89 @@
 		</div>
 	</section>
 
+	<!-- Free roam: the weather and the time of day, and the traffic on lanes, as tabs; the launcher's rows (../ui/weather.rcss). -->
+	<section class="card roam" data-if="screen == 'session' &amp;&amp; roam">
+		<div class="roam-head">
+			<div class="tabs" data-if="traffic">
+				<button class="word" data-class-on="side == 'weather'" data-event-click="side('weather')"><p class="keep">Weather</p><p class="show">Weather</p></button>
+				<button class="word" data-class-on="side == 'traffic'" data-event-click="side('traffic')"><p class="keep">Traffic</p><p class="show">Traffic</p></button>
+			</div>
+			<h2 data-if="!traffic">Weather</h2>
+			<div class="grow"/>
+			<p class="look-note" data-if="side == 'weather' &amp;&amp; look_note != ''">{{look_note}}</p>
+			<div class="choice looks" data-if="side == 'weather'" data-class-fixed="looks_fixed"><button class="word" data-for="k : looks" data-class-on="k.id == look" data-event-click="pick_look(k.id)"><p class="keep">{{k.name}}</p><p class="show">{{k.name}}</p></button></div>
+		</div>
+
+		<div class="roam-weather" data-if="side == 'weather'">
+			<!-- The Enhanced weather: rain; under it the storm while it rains, else the clouds; the fog; the wind. -->
+			<div class="w-rows" data-if="made">
+				<div class="w-row">
+					<line-icon name="rain"/><p class="w-name">Rain</p>
+					<div class="w-gauge"><ruler data-attr-at="rain_at"/><input type="range" min="0" max="100" step="1" data-value="rain"/></div>
+					<p class="w-fig">{{rain_fig}}<span class="w-unit">%</span></p>
+				</div>
+				<div class="w-row w-group" data-if="raining">
+					<line-icon name="storm"/><p class="w-name">Storm</p>
+					<div class="w-gauge"><ruler data-attr-at="storm_at"/><input type="range" min="0" max="100" step="1" data-value="storm"/></div>
+					<p class="w-fig">{{storm_fig}}<span class="w-unit">%</span></p>
+				</div>
+				<div class="w-row w-group" data-if="!raining">
+					<line-icon name="clouds"/><p class="w-name">Clouds</p>
+					<div class="w-gauge"><ruler data-attr-at="clouds_at"/><input type="range" min="0" max="100" step="1" data-value="clouds"/></div>
+					<p class="w-fig">{{clouds_fig}}<span class="w-unit">%</span></p>
+				</div>
+				<div class="w-row">
+					<line-icon name="fog"/><p class="w-name">Fog</p>
+					<div class="w-gauge"><ruler data-attr-at="fog_at"/><input type="range" min="0" max="100" step="1" data-value="fog"/></div>
+					<p class="w-fig">{{fog_fig}}<span class="w-unit">km</span></p>
+				</div>
+				<div class="w-row">
+					<line-icon name="wind"/><p class="w-name">Wind</p>
+					<div class="w-gauge"><ruler data-attr-at="wind_at"/><input type="range" min="0" max="60" step="1" data-value="wind"/></div>
+					<p class="w-fig">{{wind_fig}}<span class="w-unit">km/h</span></p>
+				</div>
+			</div>
+			<!-- The game's weather by name: the drive's own, which it keeps. -->
+			<div class="w-rows vanilla" data-if="!made">
+				<div class="v-row"><line-icon data-attr-name="sky"/><div class="choice"><p class="word on"><span class="keep">{{named}}</span><span class="show">{{named}}</span></p></div></div>
+			</div>
+			<div class="w-rows times">
+				<div class="w-row t-row">
+					<line-icon data-attr-name="sun_up ? 'sun' : 'moon'"/><p class="w-name">Time</p>
+					<div class="w-gauge"><ruler ticks="25" major="6" data-attr-at="time_at" data-attr-day-from="day_from" data-attr-day-to="day_to"/><input type="range" min="0" max="1440" step="15" data-value="time"/>
+						<div class="hours"><p class="h-0">00</p><p class="h-6">06</p><p class="h-12">12</p><p class="h-18">18</p><p class="h-24">24</p></div>
+					</div>
+					<p class="w-fig">{{time_fig}}</p>
+				</div>
+				<div class="w-row">
+					<line-icon name="clock"/><p class="w-name">Multiplier</p>
+					<div class="choice paces"><button class="word" data-for="p : paces" data-class-on="p.id == pace" data-event-click="pick_pace(p.id)"><p class="keep">{{p.name}}</p><p class="show">{{p.name}}</p></button></div>
+				</div>
+			</div>
+		</div>
+
+		<!-- The traffic: its density; the cars it is drawn as, to read; whose lanes. -->
+		<div class="roam-traffic" data-if="side == 'traffic'">
+			<div class="w-rows">
+				<div class="w-row">
+					<line-icon name="car"/><p class="w-name">Density</p>
+					<div class="choice paces"><button class="word" data-for="d : densities" data-class-on="d.id == density" data-event-click="pick_density(d.id)"><p class="keep">{{d.name}}</p><p class="show">{{d.name}}</p></button></div>
+				</div>
+			</div>
+			<div class="cars-head"><p>ACTIVE CARS</p><p class="count">{{car_count}}</p></div>
+			<div id="traffic-cars"><div class="t-slot" data-for="c : traffic_cars"><div class="t-car">
+				<picture class="thumb" data-attr-src="c.picture"/><div class="t-words"><p class="t-name">{{c.name}}</p><p class="t-note">{{c.note}}</p></div>
+			</div></div></div>
+			<div class="grow"/>
+			<p class="lanes" data-if="lanes_line != ''">{{lanes_line}}</p>
+		</div>
+	</section>
+
 	<section class="card" data-if="screen == 'settings'">
 		<div class="tabs">
 			<button class="word" data-class-on="tab == 'view'" data-event-click="tab('view')"><p class="keep">View</p><p class="show">View</p></button>
 			<button class="word" data-class-on="tab == 'picture'" data-event-click="tab('picture')"><p class="keep">Picture</p><p class="show">Picture</p></button>
 			<button class="word" data-if="headset" data-class-on="tab == 'wheel'" data-event-click="tab('wheel')"><p class="keep">Wheel</p><p class="show">Wheel</p></button>
-			<button class="word" data-if="weather" data-class-on="tab == 'weather'" data-event-click="tab('weather')"><p class="keep">Weather</p><p class="show">Weather</p></button>
 		</div>
 
 		<div data-if="tab == 'view'">
@@ -114,21 +192,6 @@
 				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="road"/><input type="range" min="0" max="100" step="5" data-value="road"/></div><p class="value">{{road == 0 ? 'Off' : road + '%'}}</p></div>
 			<div class="setting slim"><div class="what"><p>Hits</p><p class="about">Walls and scrapes</p></div>
 				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="hits"/><input type="range" min="0" max="100" step="5" data-value="hits"/></div><p class="value">{{hits == 0 ? 'Off' : hits + '%'}}</p></div>
-		</div>
-
-		<!-- The Enhanced weather, as the launcher has it: the rain; under it the storm while it rains, else the clouds (held
-		     overcast in rain); the fog; the wind. -->
-		<div data-if="tab == 'weather'">
-			<div class="setting slim"><div class="what"><p>Rain</p><p class="about">Wets and dries the road</p></div>
-				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="rain"/><input type="range" min="0" max="100" step="1" data-value="rain"/></div><p class="value">{{rain}}<span class="unit">%</span></p></div>
-			<div class="setting slim" data-if="raining"><div class="what"><p>Storm</p><p class="about">Lightning and thunder</p></div>
-				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="storm"/><input type="range" min="0" max="100" step="1" data-value="storm"/></div><p class="value">{{storm}}<span class="unit">%</span></p></div>
-			<div class="setting slim" data-if="!raining"><div class="what"><p>Clouds</p><p class="about">Overcast while it rains</p></div>
-				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="clouds"/><input type="range" min="0" max="100" step="1" data-value="clouds"/></div><p class="value">{{clouds}}<span class="unit">%</span></p></div>
-			<div class="setting slim"><div class="what"><p>Fog</p><p class="about">How far you can see</p></div>
-				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="fog"/><input type="range" min="0" max="100" step="1" data-value="fog"/></div><p class="value">{{fog_fig}}<span class="unit">km</span></p></div>
-			<div class="setting slim"><div class="what"><p>Wind</p><p class="about">Felt by cars and clouds</p></div>
-				<div class="gauge"><gauge-ticks min="0" max="60" data-attr-at="wind"/><input type="range" min="0" max="60" step="1" data-value="wind"/></div><p class="value">{{wind}}<span class="unit">km/h</span></p></div>
 		</div>
 	</section>
 </div>

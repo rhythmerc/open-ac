@@ -114,6 +114,11 @@ const std::map<std::string, std::vector<Line>>& icons() {
         m["moon"] = std::move(p.lines), p = {};
         p.circle(12, 12, 8.5f), p.move(12, 7.5f), p.line(12, 12), p.line(15, 14);
         m["clock"] = std::move(p.lines), p = {};
+        // A car from the side: its body over the wheels, the gap between them.
+        p.move(5, 16), p.line(3.5f, 16), p.line(3.5f, 12.8f), p.line(6, 8.5f), p.line(15.5f, 8.5f), p.line(19, 12.7f), p.line(20.5f, 13.3f), p.line(20.5f, 16),
+            p.line(19, 16);
+        p.seg(9.5f, 16, 14.5f, 16), p.circle(7.2f, 16.2f, 1.9f), p.circle(16.8f, 16.2f, 1.9f);
+        m["car"] = std::move(p.lines), p = {};
         return m;
     }();
     return all;

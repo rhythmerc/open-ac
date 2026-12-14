@@ -7,10 +7,12 @@
 
 #if GT3R_XR
 
+#include "args_file.h"
 #include "drive.h"
 #include "launched.h"
 #include "drive_input.h"
 #include "headset_menu.h"
+#include "pause_roam.h"
 #include "controller_feel.h"
 #include "vibration.h"
 #include "openac/render/dynamic_resolution.h"
@@ -519,10 +521,31 @@ struct DriveScene : HeadsetScene {
         a.fog_km = [this](float km) { drive->set_fog_km(km), current.fog_km = km; };
         a.wind = [this](float kmh) { drive->set_wind(kmh), current.wind = kmh; };
         a.storm = [this](float strength) { drive->set_storm(strength), current.storm = strength; };
-        std::optional<ui::PauseView::Options::Weather> weather;
-        if (drive->has_made_weather()) weather = {drive->made_rain(), drive->made_cover(), drive->fog_km(), drive->storm(), drive->wind()};
-        pause = ui::PauseView::create(r, {true, kDebugPanel, drive->session().car, drive->session().track, drive->session().kind == "race", weather},
-                                      std::move(a));
+        a.hours = [this](float hours) { drive->set_hours(hours), current.hours = float(drive->hours()); };
+        a.time_speed = [this](int speed) { drive->set_time_speed(speed), current.time_speed = float(speed); };
+        // Vanilla | Enhanced: for the next drive alone (this one keeps its own): the game's weather by name with nothing
+        // set over it, as the launcher starts one; or the Enhanced weather at this drive's settings (its defaults when this
+        // drive has the game's).
+        a.look = [this, keep_sky](const std::string& look) {
+            current.rain.forced.reset(), current.fog_km.reset(), current.wind.reset(), current.storm.reset(), current.clouds.weather.coverage.reset();
+            if (look == "vanilla") {
+                use_weather_look(light::WeatherLook::Vanilla, current.look, current.clouds, current.rain, current.made);
+                return;
+            }
+            if (drive->has_made_weather()) {
+                keep_sky();
+                current.fog_km = drive->fog_km(), current.wind = drive->wind(), current.storm = drive->storm();
+            }
+            use_weather_look(light::WeatherLook::Enhanced, current.look, current.clouds, current.rain, current.made);
+        };
+        // The traffic's density: the drive's from now on (as far as its slots go), and the next drive's (off: none).
+        a.density = [this, cars = current.traffic.cars](const std::string& density) {
+            drive->set_traffic_density(density);
+            current.traffic.density = density == "off" ? "normal" : density;
+            current.traffic.cars = density == "off" ? 0 : cars;
+        };
+        pause = ui::PauseView::create(r, {true, kDebugPanel, drive->session().car, drive->session().track, drive->session().kind == "race",
+                                          roam_weather(*drive), roam_traffic(*drive)}, std::move(a));
     }
     // What the pause screen asked for, where the session is at hand.
     void after_pause(gt3r::xr::Session& session) {
@@ -547,12 +570,14 @@ struct DriveScene : HeadsetScene {
         if (pause_new) {
             pause_new = false;
             shown = player_settings(chosen);
+            if (const auto w = roam_weather(*drive)) pause->weather(*w); // (the clock moved on since)
             pause->open(drive->timer(), shown);
             if (ended) pause->race(drive->race_final()), pause->show(ui::PauseView::Screen::Results);
             if (!opt.pause.empty() && !pause_checked) {
                 pause_checked = true;
                 if (opt.pause == "results") pause->show(ui::PauseView::Screen::Results);
                 else if (opt.pause == "debug") debug_open = true;
+                else if (opt.pause == "weather" || opt.pause == "traffic") pause->show(ui::PauseView::Screen::Session, opt.pause); // (free roam's)
                 else if (opt.pause != "session") pause->show(ui::PauseView::Screen::Settings, opt.pause);
             }
         }

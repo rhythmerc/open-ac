@@ -129,6 +129,19 @@ void take_args(launcher::Session& s, const std::vector<std::string>& args) {
     if (const std::string track = value_of(args, "--track"); !track.empty()) s.track = last_name(track), s.layout = value_of(args, "--layout");
     if (const std::string w = value_of(args, "--weather"); !w.empty()) s.weather = w;
     if (const std::string a = value_of(args, "--sun-angle"); !a.empty()) s.time = int(std::lround(light::hours_at(float(std::atof(a.c_str()))) * 60));
+    // The pause screen's time of day and the clock's pace left there (in quarters of an hour, as the launcher's strip), and
+    // free roam's traffic density (no traffic: off).
+    int hour = 0, minute = 0;
+    if (std::sscanf(value_of(args, "--time").c_str(), "%d:%d", &hour, &minute) == 2)
+        s.time = std::clamp(int(std::lround((hour * 60 + minute) / 15.0)) * 15, 0, launcher::Session::kLatest);
+    if (std::find(args.begin(), args.end(), "--free-roam") != args.end()) {
+        const std::string pace = value_of(args, "--time-speed");
+        s.time_speed = 0;
+        for (const int p : launcher::Session::kTimeSpeeds)
+            if (!pace.empty() && p == std::atoi(pace.c_str())) s.time_speed = p;
+        const std::string density = value_of(args, "--traffic-density");
+        s.traffic_density = std::find(args.begin(), args.end(), "--traffic") == args.end() ? "off" : density.empty() ? "normal" : density;
+    }
     // The debug panel's Weather (the look's clouds) left there: the launcher's Vanilla | Enhanced.
     if (const auto w = light::weather_look_named(value_of(args, "--weather-look"))) s.weather_look = light::name_of(*w);
     // The pause screen's Weather tab left there: under the Enhanced weather its rain (none without a --rain state), then
