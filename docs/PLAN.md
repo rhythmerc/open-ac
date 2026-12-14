@@ -534,7 +534,12 @@ the car on a wet road (at 100 km/h and 36 frames a second, a face six frames old
 (`light::Look::steady_reflections`, `--steady-reflections on|off`) each face keeps where it was drawn from, and a
 material looks it up as from where the car is now: to where its ray, from there, meets a sphere 15 m about where the
 face was drawn (`--reflection-proxy <metres>`, 0 as drawn; `ForwardRenderer::draw_reflection`, forward.frag
-`cube_way`). With all six drawn each frame nothing changes. On the Quest (2026-12-13, the user's settings) the map at
+`cube_way`), then at the distance the face holds there: each face writes in its alpha how far what it shows is from
+where it was drawn (d / (d + 10 m), 1 the sky), read once at the sphere's way, the ray taken on to that distance. With
+the sphere alone a face's error grew until it was drawn again and its reflections jumped back each round (seen on the
+headset at one face a frame); with the distance, a face frames old lines up with a new one but for what it could not
+see (and the moving cars, which it does not hold). At night in heavy rain at 82 km/h, one face a frame against all six:
+0.40 levels off on average as drawn, 0.19 so. With all six drawn each frame nothing changes. On the Quest (2026-12-13, the user's settings) the map at
 512 drawn two faces a frame took 3.5 ms against 1.1 at 128 and one, the user seeing no difference between the sizes.
 
 **Mirrors.** A car's mirrors (`data/mirrors.ini`; docs/formats/assetto_corsa.md "Mirrors") show what is behind,

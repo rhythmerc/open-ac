@@ -576,15 +576,29 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
 #endif // NO_LIGHTS
 }
 
-// The way to look up the reflection for a ray going `r`: as from where the car is now, where its face was drawn from
-// another place (frames ago, the car moving): to where the ray meets the sphere what the faces show is taken as on.
+// The reflection's faces hold, in their alpha, how far what they show is from where they were drawn (maps.w 3: the
+// reflection drawn, render::ForwardRenderer::draw_reflection): d / (d + kCubeDepth), 1 the sky (none: as far as can be).
+const float kCubeDepth = 10.0;
+float cube_depth_written() {
+    const float d = distance(v_world, eye_at[0].xyz);
+    return d / (d + kCubeDepth);
+}
+float cube_depth_read(float a) { return a >= 0.999 ? 1e4 : kCubeDepth * a / (1.0 - a); }
+
+// The way to look up the reflection for a ray going `r` from where the car is now, its face drawn from another place
+// (frames ago, the car moving; cube_at[f] where the car is from there): to where the ray meets what the face shows. First
+// as if that were on a sphere cube_at[0].w about where it was drawn, then at the distance the face holds there.
 vec3 cube_way(vec3 r) {
     if (cube_at[0].w <= 0.0) return r;
     const vec3 a = abs(r);
     const int f = a.x >= a.y && a.x >= a.z ? (r.x > 0.0 ? 0 : 1) : a.y >= a.z ? (r.y > 0.0 ? 2 : 3) : (r.z > 0.0 ? 4 : 5);
     const vec3 o = cube_at[f].xyz;
-    const float b = dot(o, r), radius = cube_at[0].w;
-    return o + (sqrt(max(b * b - dot(o, o) + radius * radius, 0.0)) - b) * r;
+    const float b = dot(o, r), c = dot(o, o) - b * b; // (the ray's nearest approach to where the face was drawn, squared)
+    float d = cube_at[0].w;
+    vec3 way = o + (sqrt(max(d * d - c, 0.0)) - b) * r;
+    if (dot(o, o) < 1e-6) return way;
+    d = max(cube_depth_read(textureLod(u_reflection, way, 1.0).a), sqrt(dot(o, o)) + 0.5);
+    return o + (sqrt(max(d * d - c, 0.0)) - b) * r;
 }
 
 void main() {
@@ -771,8 +785,8 @@ void main() {
     if (ground_shown) lit = mix(lit, ground_tint < 0.5 ? vec3(0.0, 0.5, 0.0) : ground_tint < 1.5 ? vec3(0.0, 0.0, 0.6) : ground_tint < 2.5 ? vec3(0.6, 0.0, 0.0) : vec3(0.5, 0.5, 0.0), 0.5);
     if (target.x != 1.0) lit = pow(max(lit, vec3(0.0)), vec3(target.x));
 #ifdef CUTOUT
-    o_color = vec4(lit, target.y > 0.5 ? c.a : maps.w > 1.5 ? gl_FragCoord.z : maps.w < 0.0 ? maps.w : cover);
+    o_color = vec4(lit, target.y > 0.5 ? c.a : maps.w > 2.5 ? cube_depth_written() : maps.w > 1.5 ? gl_FragCoord.z : maps.w < 0.0 ? maps.w : cover);
 #else
-    o_color = vec4(lit, maps.w > 1.5 ? gl_FragCoord.z : maps.w);
+    o_color = vec4(lit, maps.w > 2.5 ? cube_depth_written() : maps.w > 1.5 ? gl_FragCoord.z : maps.w);
 #endif
 }
