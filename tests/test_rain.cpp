@@ -59,6 +59,8 @@ TEST(rain_wets_and_dries_at_the_documented_rates) {
     light::RainState wet{0, 1, 0.5f};
     s = after(wet, 0, 600);
     CHECK(s.intensity == 0 && near(s.wetness, 1 - 0.86 * 600 / 900, 0.01));
+    // The rain itself stops within seconds of being set to none (heavy: under 10 s).
+    CHECK(after(light::RainState{0.5f, 1, 0.5f}, 0, 10).intensity == 0 && after(light::RainState{0.5f, 1, 0.5f}, 0, 3).intensity > 0);
     CHECK(near(s.water, 0.5 - 0.86 * 600 / 7200, 0.005));
     CHECK(after(wet, 0, 600, 35).wetness < s.wetness); // a hot road dries faster
     CHECK(after(wet, 0, 1200).wetness == 0);
@@ -1047,6 +1049,45 @@ TEST(cabin_glass_found_about_the_eyes) {
 
 // How the drops move on the other glass (render/windscreen.h cabin_glass_drift): its axes the side glass's the car's z
 // and y, the rear's x and y, the roof's x and z.
+TEST(glass_drops_dry_and_run_off_once_the_rain_stops) {
+    using W = render::Windscreen;
+    render::GlassPast past;
+    render::GlassPast::State now;
+    float travel[W::kPast][4], dried[W::kPast];
+    // Raining: the clock moving 0.5 a second, the running drops' slots 0.1 m/s up, the glass not drying.
+    for (int i = 0; i < 100; ++i) {
+        now.clock += 0.05, now.run[1] += 0.01;
+        past.record(now);
+    }
+    past.table(now, travel, dried);
+    // A drop given a whole drop back (2 s): its slot 0.2 m on since; one given now, none; none dried.
+    CHECK(near(travel[W::kPast - 1][1], 0.2, 1e-3) && near(travel[0][1], 0, 1e-6) && near(travel[4][1], 0.1, 1e-3));
+    CHECK(dried[0] == 0 && dried[W::kPast - 1] == 0);
+    // It stops: the clock stands; a minute of drying and running on. Every drop dries alike, the newest too; its slot
+    // moves on 0.6 m more (off a windscreen).
+    for (int i = 0; i < 600; ++i) {
+        now.dry += render::glass_drying(0, 0) * 0.1, now.run[1] += 0.001;
+        past.record(now);
+    }
+    past.table(now, travel, dried);
+    CHECK(near(dried[0], 60, 0.1) && near(dried[W::kPast - 1], 60, 0.1));
+    CHECK(near(travel[0][1], 0.6, 1e-3) && near(travel[W::kPast - 1][1], 0.8, 1e-3));
+    // It rains again for half a drop: the drops given now are new, the older keep their drying (none comes back).
+    for (int i = 0; i < 10; ++i) {
+        now.clock += 0.05;
+        past.record(now);
+    }
+    past.table(now, travel, dried);
+    CHECK(dried[0] < 0.1f && dried[2] < 0.1f && near(dried[W::kPast - 1], 60, 0.1) && dried[6] > 59);
+    // The glass dries only as the rain stops, faster at speed.
+    CHECK(render::glass_drying(0.5f, 0) == 0 && render::glass_drying(0, 0) == 1 && render::glass_drying(0, 15) == 2);
+    // The windscreen's clinging drops: still at rest, creeping at speed (far slower than the running ones go up); more
+    // of them running at speed and in heavy rain.
+    const render::ScreenCling rest = render::windscreen_cling(0, 0.2f), fast = render::windscreen_cling(150 / 3.6f, 0.2f);
+    CHECK(rest.speed == 0 && fast.speed > 0.01f && fast.speed < 0.1f * render::windscreen_flow(150 / 3.6f));
+    CHECK(rest.running < 0.3f && fast.running > 0.4f && render::windscreen_cling(0, 0.6f).running > rest.running);
+}
+
 TEST(cabin_glass_drops_moved_by_the_air_gravity_and_braking) {
     using W = render::Windscreen;
     const gr::Vec3 down{0, -1, 0}, still{0, 0, 0};

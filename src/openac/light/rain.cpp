@@ -35,8 +35,9 @@ float rain_from_clouds(float rain, float cover) { return std::max(rain, 0.0f) * 
 void step_rain(RainState& s, float target, double seconds, float road_c) {
     const float dt = float(std::max(seconds, 0.0));
     target = std::max(target, 0.0f);
-    s.intensity += (target - s.intensity) * (1 - std::exp(-dt / 10.0f));
-    if (target <= 0 && s.intensity < 1e-3f) s.intensity = 0;
+    // (Eased over a few seconds: 2 s to e; 10 s before 2026-12-14, a rain set to none took half a minute to stop.)
+    s.intensity += (target - s.intensity) * (1 - std::exp(-dt / 2.0f));
+    if (target <= 0 && s.intensity < 5e-3f) s.intensity = 0;
     const float wetting = lerp(0.3f, 1.7f, clamp01(s.intensity)), drying = lerp(0.3f, 1.7f, clamp01((road_c - 10) / 25));
     if (s.intensity > 0.01f) s.wetness = std::min(1.0f, s.wetness + wetting / 180 * dt);
     else s.wetness = std::max(0.0f, s.wetness - drying / 900 * dt);

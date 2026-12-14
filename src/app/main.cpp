@@ -14,6 +14,8 @@
 //   open-ac --drive-check <laps> --track <folder> [--layout <name>] [--cars <name>,<name>... | all] [--trace [<s>]]
 //            [--together] [--seed <n>] [--strength <percent>] [--wind <km/h>[,<degrees>]]
 //            [--rain <intensity>,<wetness>,<water>]  (the road as wet as that all along)
+//            [--rain-stop <seconds>]                     a check: the forced rain lifted that far into the drive (as
+//                                                        the pause's Rain set to none), to see the glass clear
 //                                                        the layout (else each) lapped by the driver of docs/RACE.md in
 //                                                        each car, without a window: their times and what went wrong
 //   open-ac --traffic-check --track <folder> [--layout <name>] [--lanes <fast_lane.aip>] [--traffic-seconds <s>]
@@ -732,7 +734,8 @@ int main(int argc, char** argv) {
             if (v == "on" || v == "off") scene.look.rain = v == "on", scene.rain.forced.reset();
             else if (const auto r = openac::light::rain_named(v.c_str())) scene.look.rain = true, scene.rain.forced = r, check.wetness = r->wetness, check.water = r->water;
             else std::fprintf(stderr, "--rain %s: on, off or <intensity>[,<wetness>,<water>]\n", v.c_str());
-        } else if (a == "--wet" && i + 1 < argc) scene.look.wet = std::string(argv[++i]) == "on";
+        } else if (a == "--rain-stop" && i + 1 < argc) scene.rain.stop_after = std::atof(argv[++i]);
+        else if (a == "--wet" && i + 1 < argc) scene.look.wet = std::string(argv[++i]) == "on";
         else if (a == "--puddles" && i + 1 < argc) scene.look.puddles = std::string(argv[++i]) == "on";
         else if (a == "--steady-reflections" && i + 1 < argc) scene.look.steady_reflections = std::string(argv[++i]) == "on";
         else if (a == "--car-lamp-glints" && i + 1 < argc) scene.look.car_glints = std::string(argv[++i]) == "on";

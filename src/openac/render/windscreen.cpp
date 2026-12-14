@@ -389,4 +389,91 @@ float windscreen_flow(float speed) {
     return 0.7f * t * t * (3 - 2 * t);
 }
 
+ScreenCling windscreen_cling(float speed, float intensity) {
+    ScreenCling c;
+    c.speed = 0.04f * smooth(14, 45, speed);
+    const float rest = 0.12f + 0.13f * std::clamp(intensity / 0.6f, 0.0f, 1.0f);
+    c.running = rest + (0.6f - rest) * smooth(8, 40, speed);
+    return c;
+}
+
+float glass_drying(float intensity, float speed) {
+    return (1 - smooth(0, 0.03f, intensity)) * (1 + std::max(speed, 0.0f) / 15);
+}
+
+void GlassPast::record(const State& now) {
+    // A new entry each 1/64 of a drop the clock moves (none while it stands still: the drops given keep the time they
+    // were given); back a drop and a little more.
+    if (entries_.empty() || now.clock > moved_.clock) moved_ = now; // (when it last moved: the newest drops' time)
+    if (entries_.empty() || now.clock >= entries_.back().clock + 1.0 / 64) entries_.push_back(now);
+    while (entries_.size() > 2 && entries_[1].clock < now.clock - 1.1) entries_.pop_front();
+}
+
+GlassPast::State GlassPast::at(double clock, const State& now) const {
+    if (entries_.empty()) return now;
+    if (clock >= moved_.clock) return moved_;
+    if (clock <= entries_.front().clock) return entries_.front();
+    // The last entry at or before it, and the next (or now): straight between them.
+    size_t i = entries_.size() - 1;
+    while (i > 0 && entries_[i].clock > clock) --i;
+    const State* a = &entries_[i];
+    const State* b = i + 1 < entries_.size() ? &entries_[i + 1] : &moved_;
+    const double span = b->clock - a->clock, t = span > 1e-9 ? std::clamp((clock - a->clock) / span, 0.0, 1.0) : 1.0;
+    State s;
+    s.clock = clock, s.dry = a->dry + (b->dry - a->dry) * t;
+    for (int k = 0; k < 2; ++k)
+        s.run[k] = a->run[k] + (b->run[k] - a->run[k]) * t, s.cling[k] = a->cling[k] + (b->cling[k] - a->cling[k]) * t;
+    return s;
+}
+
+void GlassPast::table(const State& now, float past[Windscreen::kPast][4], float dried[Windscreen::kPast]) const {
+    for (int k = 0; k < Windscreen::kPast; ++k) {
+        const State s = at(now.clock - double(k) / (Windscreen::kPast - 1), now);
+        past[k][0] = float(now.run[0] - s.run[0]), past[k][1] = float(now.run[1] - s.run[1]);
+        past[k][2] = float(now.cling[0] - s.cling[0]), past[k][3] = float(now.cling[1] - s.cling[1]);
+        dried[k] = float(now.dry - s.dry);
+    }
+}
+
+void glass_boxes(const gt3r::scene::Model& car, const WindscreenGlass& glass, const std::vector<int>& meshes, float eyes_z,
+                 float box[Windscreen::kKinds][4]) {
+    float lo[Windscreen::kKinds][2], hi[Windscreen::kKinds][2];
+    for (int k = 0; k < Windscreen::kKinds; ++k) lo[k][0] = lo[k][1] = 1e9f, hi[k][0] = hi[k][1] = -1e9f;
+    const gr::Mat4& g = glass.from_car;
+    for (const int mi : meshes) {
+        if (mi < 0 || size_t(mi) >= car.meshes.size()) continue;
+        const gt3r::scene::Mesh& m = car.meshes[size_t(mi)];
+        const gr::Mat4 t = gr::Mat4::from(m.transform);
+        const gr::Vec3 o = t.transform_point({0, 0, 0});
+        for (const gt3r::scene::Primitive& p : m.primitives) {
+            if (!(p.flags & gt3r::scene::kAlphaBlend)) continue;
+            for (gt3r::u32 i = p.first_index; i < p.first_index + p.index_count && i < m.indices.size(); ++i) {
+                const gt3r::u32 v = m.indices[i];
+                const gr::Vec3 q = point(m, t, v);
+                const float* nv = m.vertices[v].normal;
+                const gr::Vec3 n = gr::normalize(t.transform_point({nv[0], nv[1], nv[2]}) - o);
+                // The windscreen's own (as the shader tells it: facing as its plane, on it).
+                const gr::Vec3 gn = g.transform_point(n) - g.transform_point({0, 0, 0}), gq = g.transform_point(q);
+                if (std::fabs(gn.z) >= 0.72f && std::fabs(gq.z) <= 0.15f) continue;
+                const float ax = std::fabs(n.x), ay = std::fabs(n.y), az = std::fabs(n.z);
+                int kind;
+                float a, b;
+                if (ax >= ay && ax >= az) kind = Windscreen::Side, a = q.z, b = q.y;
+                else if (ay >= az) kind = Windscreen::Roof, a = q.x, b = q.z;
+                else if (q.z < eyes_z) kind = Windscreen::Rear, a = q.x, b = q.y;
+                else continue; // (facing ahead: the windscreen's drops, no edges kept)
+                lo[kind][0] = std::min(lo[kind][0], a), lo[kind][1] = std::min(lo[kind][1], b);
+                hi[kind][0] = std::max(hi[kind][0], a), hi[kind][1] = std::max(hi[kind][1], b);
+            }
+        }
+    }
+    for (int k = 0; k < Windscreen::kKinds; ++k) {
+        if (lo[k][0] > hi[k][0]) {
+            box[k][0] = box[k][1] = -1e9f, box[k][2] = box[k][3] = 1e9f;
+            continue;
+        }
+        box[k][0] = lo[k][0] - 0.01f, box[k][1] = lo[k][1] - 0.01f, box[k][2] = hi[k][0] + 0.01f, box[k][3] = hi[k][1] + 0.01f;
+    }
+}
+
 } // namespace openac::render

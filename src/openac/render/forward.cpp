@@ -204,7 +204,13 @@ struct WindscreenFragmentUniforms {
     uint32_t wiped[Windscreen::kCellsX * Windscreen::kCellsY / 4];
     float car_x[4], car_y[4], car_z[4];
     float other_flow[Windscreen::kKinds][4], other_drops[Windscreen::kKinds][4], other_cling[Windscreen::kKinds][4];
+    float screen_cling[4], screen_drops[4];
+    float other_box[Windscreen::kKinds][4];
+    float past[Windscreen::kGlasses * Windscreen::kPast][4];
+    float dried[Windscreen::kGlasses * Windscreen::kPast / 4][4];
+    float slipping[4];
 };
+static_assert(Windscreen::kGlasses * Windscreen::kPast == 36, "windscreen.frag's past and dried");
 static_assert(Windscreen::kCellsX * Windscreen::kCellsY == 72 * 16, "windscreen.frag's array");
 static_assert(sizeof(WindscreenFragmentUniforms) <= 4096, "a uniform block of SDL's GPU holds 4 KiB");
 
@@ -815,7 +821,17 @@ void ForwardRenderer::draw_windscreen(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPa
         fu.other_flow[k][0] = g.flow[0], fu.other_flow[k][1] = g.flow[1], fu.other_flow[k][2] = g.drift, fu.other_flow[k][3] = g.streak;
         fu.other_drops[k][0] = g.clock, fu.other_drops[k][1] = g.fill, fu.other_drops[k][2] = g.size, fu.other_drops[k][3] = g.running;
         fu.other_cling[k][0] = g.cling[0], fu.other_cling[k][1] = g.cling[1], fu.other_cling[k][2] = g.travel[0], fu.other_cling[k][3] = g.travel[1];
+        for (int c = 0; c < 4; ++c) fu.other_box[k][c] = w.box[k][c];
     }
+    fu.screen_cling[0] = w.cling[0], fu.screen_cling[1] = w.cling[1], fu.screen_cling[2] = w.travel[0], fu.screen_cling[3] = w.travel[1];
+    for (int g = 0; g < Windscreen::kGlasses; ++g) fu.slipping[g] = w.slipping[g];
+    fu.screen_drops[0] = w.running, fu.screen_drops[1] = w.meander, fu.screen_drops[2] = w.life[0], fu.screen_drops[3] = w.life[1];
+    for (int g = 0; g < Windscreen::kGlasses; ++g)
+        for (int k = 0; k < Windscreen::kPast; ++k) {
+            const int at = g * Windscreen::kPast + k;
+            for (int c = 0; c < 4; ++c) fu.past[at][c] = w.past[g][k][c];
+            fu.dried[at >> 2][at & 3] = w.dried[g][k];
+        }
     const SDL_GPUTextureSamplerBinding world{reflection_ready() ? reflection_texture_ : reflection_blank_, reflection_levels_};
     SDL_BindGPUGraphicsPipeline(pass, windscreen_);
     SDL_BindGPUFragmentSamplers(pass, 0, &world, 1);

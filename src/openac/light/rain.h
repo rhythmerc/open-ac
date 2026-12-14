@@ -26,7 +26,7 @@ struct RainState {
 // `rain` (render::CloudWeather::rain): all of it under a sky at least 0.9 covered, none under 0.6.
 float rain_from_clouds(float rain, float cover);
 
-// The state `seconds` on, its intensity eased towards `target` (over about half a minute), on a road at `road_c`
+// The state `seconds` on, its intensity eased towards `target` (over a few seconds: none 9 s after heavy rain), on a road at `road_c`
 // degrees Celsius (drying faster the warmer: 10 to 35 degrees span the rates).
 void step_rain(RainState& state, float target, double seconds, float road_c = 20);
 
@@ -50,6 +50,7 @@ struct RainOptions {
     // The state at the start and the rain from then on, by hand (--rain <intensity>[,<wetness>,<water>]): the clouds
     // made heavy enough to hold it. None: the weather's.
     std::optional<RainState> forced;
+    double stop_after = -1; // --rain-stop: the forced rain lifted this many seconds into the drive (below 0: never)
     bool grip = true;  // the tyres' grip falls on a wet road (sim/wet_grip.h)
     bool sound = true; // its sound (sound/rain_sound.h)
     // Its sounds placed about the head as it turns (the rain around fixed in the world, the car's roof and glass on the

@@ -505,6 +505,15 @@ private:
     float cabin_drift_[render::Windscreen::kKinds][2] = {}, cabin_cling_[render::Windscreen::kKinds] = {};
     sim::V3 cabin_velocity_was_{};
     void update_cabin_glass(double seconds);
+    // The drops' past on each glass (0 the windscreen, 1 + each kind of the other glass; render::GlassPast): where each
+    // layer's slots have gone in all and how long the glass has dried, so drops run off its edges and dry away once
+    // the rain stops; the windscreen's cells the wipers sweep (Auto: a last wipe after the rain); the windscreen's
+    // clinging drops' speed, smoothed.
+    render::GlassPast glass_past_[render::Windscreen::kGlasses];
+    render::GlassPast::State glass_now_[render::Windscreen::kGlasses];
+    std::vector<int> swept_cells_;
+    float screen_cling_ = 0;
+    void update_glass_past(double seconds);
     // The car as the rain is heard on it from inside (its roof, its glass panels and where they face; sound/rain_sound.h),
     // its own glass found with the windscreen, else a typical car's about the eyes.
     sound::RainCabin rain_cabin_ = sound::typical_cabin({0, 1.1f, -0.4f});

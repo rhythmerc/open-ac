@@ -36,6 +36,15 @@ layout(set = 3, binding = 0) uniform WindscreenFragmentUniforms {
     vec4 other_drops[3]; // x their clock; y the share of slots filled; z the drops' size; w the share of them running
     vec4 other_cling[3]; // xy how far the clinging drops' slots have moved, metres; z how far the running drops' slots
                          // have gone to stick and slip by, w the clinging ones', in slots (modulo the flow's wrap)
+    vec4 screen_cling;   // the windscreen's: xy how far its clinging drops' slots have moved, metres; zw as other_cling's
+    vec4 screen_drops;   // x the share of the windscreen's drops running; y how far a running drop wanders across its
+                         // way (of its slot); z, w a drop's life drying, seconds: z plus w times its size (0..1)
+    vec4 other_box[3];   // each kind's extent on its two axes (lo xy, hi zw)
+    vec4 past[36];       // [glass * 9 + k] (0 the windscreen, 1 + each kind): how far the running (xy) and clinging (zw)
+                         // drops' slots have moved since its clock was k / 8 of a drop back, metres
+    vec4 dried[9];       // [(glass * 9 + k) / 4][its remainder]: how long the glass has dried since then, seconds
+    vec4 slipping;       // how far the clinging drops lag as they stick and slip (0 while still: each drop in its own
+                         // slot, so that alone is looked at): x the windscreen's, yzw each kind's
 };
 
 layout(location = 0) out vec4 o_color;
@@ -79,9 +88,13 @@ float slip_lag(float travel, float phase, float stick) {
 // `clock`, `fill` (the share of its slots holding one) and `size` the layer's drops; on the windscreen (`wipes`) a drop
 // shows unless wiped since it landed (`flow` where its slots have moved), elsewhere if it landed after `since`. The
 // drops smaller than `jerky` (0..1 of their sizes' range) stick and slip as their slots go `travel` (in the first
-// layer's slots; slip_lag); the others move with their slots.
+// layer's slots; slip_lag); the others move with their slots. `glass` (0 the windscreen, 1 + each kind) and `second`
+// (the clinging layer) find the drop's past: where it landed (a drop that came onto the glass from off `box`, past an
+// edge, is not drawn) and how far it has dried (shrinking until gone). `wander`: how far a drop wanders across its way
+// as it goes (a running drop following the glass's flaws; `along` how far along its way this point is, metres).
 bool drop_in(vec2 q0, vec2 offset, float scale, uint salt, float stretch, vec2 dir, float clock, float fill, float size,
-             float jerky, float travel, bool wipes, vec2 flow, float since, out vec2 lens) {
+             float jerky, float slip, float travel, bool wipes, vec2 flow, float since, int glass, bool second, vec4 box,
+             float wander, float along, out vec2 lens) {
     const float rows = max(1.0, floor(axis_x.w / scale + 0.5)), wrap = rows, s_scale = axis_x.w / rows;
     const vec2 q = (q0 + offset) / s_scale;
     const float gone = travel / s_scale; // (in this layer's slots: a whole number of them in the wrap)
@@ -89,7 +102,7 @@ bool drop_in(vec2 q0, vec2 offset, float scale, uint salt, float stretch, vec2 d
     // and, drifting across, across.
     const int back = dir.x > 0.05 ? 1 : dir.x < -0.05 ? -1 : 0, ahead = dir.y < 0.0 ? -1 : 1;
     // Drops neither drawn out nor lagging lie whole in their own slots: this slot alone.
-    const bool reaches = stretch > 1.0 || jerky > 0.0;
+    const bool reaches = stretch > 1.0 || jerky > 0.0 && slip > 0.0;
     for (int k = 0; k < 4; ++k) { // this slot, the one ahead of it and the one its tail comes from across (drawn out past its own)
         if (k >= 2 && back == 0 || k >= 1 && !reaches) break;
         const int sy = int(floor(q.y)) + ahead * (k & 1);
@@ -105,22 +118,37 @@ bool drop_in(vec2 q0, vec2 offset, float scale, uint salt, float stretch, vec2 d
         const float r = min((0.07 + 0.26 * d.w * d.w) * size / s_scale, 0.45); // (many small, a few large; in this layer's slots)
         const float m = r;
         // Sticking and slipping: each drop its own phase, each slot (the glass there) its own hold.
-        const float lag = d.w < jerky ? slip_lag(gone, fract(h.y + d.y), 0.6 + 0.3 * h.z) : 0.0;
+        const float lag = d.w < jerky ? slip * slip_lag(gone, fract(h.y + d.y), 0.6 + 0.3 * h.z) : 0.0;
         // Its tail at most as long as reaches the slot behind it (those looked at), not cut off at its edge.
         const float drawn_out = min(stretch, (1.0 + m - lag) / r);
-        const vec2 centre = vec2(float(sx) - shift, float(sy)) + m + d.yz * (1.0 - 2.0 * m) - lag * dir;
+        vec2 place = d.yz;
+        if (wander > 0.0) place.x = clamp(place.x + wander * abs(dir.y) * sin(along * 125.66 + 6.283 * h.w), 0.0, 1.0);
+        const vec2 centre = vec2(float(sx) - shift, float(sy)) + m + place * (1.0 - 2.0 * m) - lag * dir;
         // Its tail behind it, the way it is blown (dir): along that way and across it.
         const vec2 rel = q - centre, side_of = vec2(dir.y, -dir.x);
         float along = dot(rel, dir);
         along = along > 0.0 ? along : along / drawn_out;
         const vec2 at = vec2(dot(rel, side_of), along) / r;
         if (dot(at, at) >= 1.0) continue;
+        // Its past, from when it landed (less than a drop of the clock ago): how long the glass has dried since (it
+        // shrinks as d^2 falls at a steady rate, gone after its life, the larger lasting longer) and how far its slot
+        // has moved since (it landed where its slot was then: off the glass, it came on past an edge, and is not drawn).
+        const float landed = given_n + h.x;
+        const float x = clamp(clock - landed, 0.0, 1.0) * 8.0;
+        const int i0 = min(int(x), 7), b = glass * 9 + i0, b1 = b + 1;
+        const float t = x - float(i0);
+        const float dry = mix(dried[b >> 2][b & 3], dried[b1 >> 2][b1 & 3], t);
+        const float left = 1.0 - dry / (screen_drops.z + screen_drops.w * d.w);
+        if (dot(at, at) >= left) continue;
+        const vec4 p = mix(past[b], past[b1], t);
+        const vec2 on_glass = (centre * s_scale - offset) * frame.x + flow;
+        const vec2 from = on_glass - (second ? p.zw : p.xy);
+        if (any(lessThan(from, box.xy)) || any(greaterThan(from, box.zw))) continue;
         // Wiped since it landed (or there before the drive)?
         if (wipes) {
-            const vec2 on_glass = (centre * s_scale - offset) * frame.x + flow;
-            if (wiped_ago(on_glass) <= clock - (given_n + h.x)) continue; // (the drop given less than a drop's time ago)
-        } else if (since >= given_n + h.x) continue;
-        lens = at.x * side_of + at.y * dir; // (back on the glass's axes)
+            if (wiped_ago(on_glass) <= clock - landed) continue; // (the drop given less than a drop's time ago)
+        } else if (since >= landed) continue;
+        lens = (at.x * side_of + at.y * dir) * inversesqrt(max(left, 1e-3)); // (back on the glass's axes, -1..1 of what is left)
         return true;
     }
     return false;
@@ -136,11 +164,13 @@ void main() {
     bool wipes = true;
     uint salt = 0u;
     float fade = 1.0;
-    // The second layer's: on the windscreen the same; on the other glass the clinging drops. (Two layers, 1 + 1 / 0.71^2
-    // the slots: a third of the share in each, about as many drops as one held.)
-    vec2 flow2 = flow;
-    float fill1 = fill * 0.336, fill2 = fill1, size1 = size, size2 = size, jerky1 = 0.0, jerky2 = 0.0, travel1 = 0.0, travel2 = 0.0;
-    bool cling = false;
+    // Two layers on every glass: the first (half as many slots as the second) the drops running, `running` of them,
+    // larger; the smaller half of them sticking and slipping. The second the drops clinging, smaller: all sticking and
+    // slipping (still while their slots are), not drawn out.
+    vec2 flow2 = screen_cling.xy;
+    float running = screen_drops.x, travel1 = screen_cling.z, travel2 = screen_cling.w, slip2 = slipping.x;
+    int glass = 0;
+    vec4 box = extent;
     if (car_y.w < 0.5) {
         fade = smoothstep(0.6, 0.85, v_facing); // (the windscreen's alone: its mesh's other glass left clear)
     } else if (v_facing < 0.72 || abs(v_glass.z) > 0.15) {
@@ -155,27 +185,26 @@ void main() {
             at = v_car.xy, across = car_x.xyz, up = car_y.xyz, salt = 0x1b873593u;
             if (v_car.z < car_x.w) kind = 1, salt = 0x4cf5ad43u;
         }
+        box = vec4(-1e9, -1e9, 1e9, 1e9); // (glass facing ahead, the windscreen's drops: no edges kept)
         if (kind >= 0) {
-            // The first layer (half as many slots as the second) the drops running, `running` of them, larger; the
-            // smaller half of them sticking and slipping. The second the drops clinging, smaller: all sticking and
-            // slipping (still while their slots are), not drawn out.
             flow = other_flow[kind].xy, way = other_flow[kind].z, streak = other_flow[kind].w;
-            clock = other_drops[kind].x, size = other_drops[kind].z;
-            const float running = other_drops[kind].w;
-            fill1 = other_drops[kind].y * running, fill2 = other_drops[kind].y * (1.0 - running) * 0.504;
-            size1 = size * 1.25, size2 = size * 0.65, jerky1 = 0.5, jerky2 = 1.0, cling = true;
+            clock = other_drops[kind].x, fill = other_drops[kind].y, size = other_drops[kind].z, running = other_drops[kind].w;
             flow2 = other_cling[kind].xy, travel1 = other_cling[kind].z, travel2 = other_cling[kind].w;
+            glass = kind + 1, box = other_box[kind], slip2 = slipping[kind + 1];
         }
     }
-    const float stretch = 1.0 + 3.0 * streak, stretch2 = cling ? 1.0 : stretch;
+    // (1 + 1 / 0.71^2 the slots: about as many drops as one layer would hold at `fill`.)
+    const float fill1 = fill * running, fill2 = fill * (1.0 - running) * 0.504, size1 = size * 1.25, size2 = size * 0.65;
+    const float stretch = 1.0 + 3.0 * streak, stretch2 = 1.0;
     const vec2 q = (at - flow) / slot, q2 = (at - flow2) / slot; // in slots, moving with each layer's flow
     const vec2 dir = vec2(sin(way), cos(way)); // the way the drops are blown on the glass
     const float since = car_z.w;
     float cover = 0.0;
     vec2 lens = vec2(0.0); // where in its drop (-1..1 each way) the point is
-    if (drop_in(q, vec2(0.0), 1.0, salt, stretch, dir, clock, fill1, size1, jerky1, travel1, wipes, flow, since, lens) ||
-        drop_in(q2, vec2(0.37, 0.61), 0.71, 0x5bd1e995u ^ salt, stretch2, dir, clock, fill2, size2,
-                jerky2, travel2, wipes, flow, since, lens)) cover = 1.0;
+    if (drop_in(q, vec2(0.0), 1.0, salt, stretch, dir, clock, fill1, size1, 0.5, 1.0, travel1, wipes, flow, since, glass,
+                false, box, screen_drops.y, dot(at, dir), lens) ||
+        drop_in(q2, vec2(0.37, 0.61), 0.71, 0x5bd1e995u ^ salt, stretch2, dir, clock, fill2, size2, 1.0, slip2, travel2,
+                wipes, flow2, since, glass, true, box, 0.0, 0.0, lens)) cover = 1.0;
     if (cover <= 0.0) {
         o_color = vec4(0.0); // (blended: nothing changes; cheaper than a discard on a tiler)
         return;

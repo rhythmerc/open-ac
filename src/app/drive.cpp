@@ -1762,6 +1762,10 @@ void Drive::force_rain(const std::optional<light::RainState>& state) {
 }
 
 void Drive::update_rain(double seconds) {
+    if (rain_options_.stop_after >= 0 && (rain_options_.stop_after -= seconds) < 0) {
+        std::printf("rain: stopped (--rain-stop)\n");
+        force_rain(std::nullopt);
+    }
     if (!look_.raining()) {
         rain_ = {};
     } else {
@@ -1806,10 +1810,12 @@ void Drive::update_rain(double seconds) {
     update_spray(seconds);
     update_windscreen(seconds);
     update_cabin_glass(seconds);
+    update_glass_past(seconds);
 }
 
 void Drive::fit_windscreen() {
-    glass_.reset(), wiper_cells_.clear(), wiper_stroke_ = {}, cabin_glass_.clear();
+    glass_.reset(), wiper_cells_.clear(), wiper_stroke_ = {}, cabin_glass_.clear(), swept_cells_.clear();
+    for (int g = 0; g < render::Windscreen::kGlasses; ++g) glass_past_[g].reset(), glass_now_[g] = {};
     rain_cabin_ = sound::typical_cabin(eyes_);
     if (!car_) return;
     glass_ = render::find_windscreen(car_->model, eyes_);
@@ -1835,6 +1841,7 @@ void Drive::fit_windscreen() {
     if (!parts.empty()) wiper_cells_ = render::wiper_cells(*glass_, parts, frames), wiper_stroke_ = render::wiper_stroke(parts, frames);
     std::set<int> swept;
     for (const auto& c : wiper_cells_) swept.insert(c.begin(), c.end());
+    swept_cells_.assign(swept.begin(), swept.end());
     std::printf("windscreen: %s, %.2f x %.2f m; %zu wiper parts sweeping %zu of its %d cells%s\n", names.c_str(),
                 double(glass_->hi[0] - glass_->lo[0]), double(glass_->hi[1] - glass_->lo[1]), parts.size(), swept.size(),
                 render::Windscreen::kCellsX * render::Windscreen::kCellsY, parts.empty() ? " (no wipers: the air alone clears it)" : "");
@@ -1853,6 +1860,11 @@ void Drive::fit_windscreen() {
             names += (names.empty() ? "" : ", ") + car_->model.meshes[size_t(m)].name;
         }
     std::printf("other glass: %s\n", names.empty() ? "none apart from the windscreen's meshes" : names.c_str());
+    {
+        std::vector<int> all = glass_->meshes;
+        all.insert(all.end(), cabin_glass_.begin(), cabin_glass_.end());
+        render::glass_boxes(car_->model, *glass_, all, eyes_.z, windscreen_.box);
+    }
     // Where the rain is heard on the glass: each panel found, its area held to what a car's has (a pane drawn from both
     // sides counts twice); no side window found, none (open, or a net); no rear glass found (often hidden from the seat
     // by the headrest), a typical car's under a roof. No roof over the eyes: an open car, no roof heard.
@@ -1882,7 +1894,8 @@ float Drive::windscreen_wet() const {
     const render::Windscreen& w = windscreen_;
     double sum = 0;
     for (const float wiped : w.wiped) sum += 1 - std::exp(-std::max(w.clock - wiped, 0.0f));
-    return float(sum / (render::Windscreen::kCellsX * render::Windscreen::kCellsY));
+    const float drying = std::clamp(1 - w.dried[0][0] / w.life[0], 0.0f, 1.0f); // (drying as the rain stops)
+    return float(sum / (render::Windscreen::kCellsX * render::Windscreen::kCellsY)) * drying;
 }
 
 void Drive::update_cabin_glass(double seconds) {
@@ -1917,9 +1930,10 @@ void Drive::update_cabin_glass(double seconds) {
     for (int k = 0; k < W::kKinds; ++k) {
         W::Other& g = w.other[k];
         float* d = cabin_drift_[k];
+        render::GlassPast::State& now = glass_now_[1 + k];
         for (int a = 0; a < 2; ++a) {
             d[a] = d[a] * keep + drift.along[k][a] * (1 - keep);
-            g.flow[a] = std::fmod(g.flow[a] + d[a] * float(seconds), wrap);
+            g.flow[a] = std::fmod(g.flow[a] + d[a] * float(seconds), wrap), now.run[a] += d[a] * seconds;
         }
         const float moving = std::hypot(d[0], d[1]);
         g.drift = moving > 0.005f ? std::atan2(d[0], d[1]) : 0.0f;
@@ -1929,13 +1943,17 @@ void Drive::update_cabin_glass(double seconds) {
         float& c = cabin_cling_[k];
         c = c * keep + drift.cling[k] * (1 - keep);
         if (moving > 1e-4f)
-            for (int a = 0; a < 2; ++a) g.cling[a] = std::fmod(g.cling[a] + d[a] / moving * c * float(seconds), wrap);
+            for (int a = 0; a < 2; ++a) {
+                const float step = d[a] / moving * c * float(seconds);
+                g.cling[a] = std::fmod(g.cling[a] + step, wrap), now.cling[a] += step;
+            }
         // How far each layer's slots have gone, to stick and slip by: a slip a slot (in the first layer's), so the
         // running drops only while slow (from 15 cm/s a slot's slip each tenth of a second would flicker: they run
         // smoothly, each lagging where it was).
         const float slots = W::kFlowSlots;
         g.travel[0] = std::fmod(g.travel[0] + moving * (1 - smooth(0.06f, 0.15f, moving)) * float(seconds) / w.slot, slots);
         g.travel[1] = std::fmod(g.travel[1] + c * float(seconds) / w.slot, slots);
+        w.slipping[1 + k] = smooth(0, 0.002f, c);
         g.running = drift.running[k];
         if (!glass_sheltered_) g.clock += render::windscreen_drop_rate(i) * render::cabin_glass_rate(W::GlassKind(k), speed) * float(seconds);
         // Fewer and smaller on the side glass, fewer still as the air sweeps them off (the side glass sheltered from the
@@ -1945,6 +1963,22 @@ void Drive::update_cabin_glass(double seconds) {
     }
     // The eyes in the car's frame, along it (the glass facing ahead and the rear glass told apart).
     w.eyes_z = eyes_.z;
+}
+
+void Drive::update_glass_past(double seconds) {
+    render::Windscreen& w = windscreen_;
+    if (!glass_ || !car_) return;
+    const float speed = sim_ ? float(sim_->speed()) : 0.0f;
+    const double dry = render::glass_drying(rain_.intensity, speed) * std::max(seconds, 0.0);
+    bool gone = true; // (every glass's newest drops dried away: nothing to draw)
+    for (int g = 0; g < render::Windscreen::kGlasses; ++g) {
+        render::GlassPast::State& now = glass_now_[g];
+        now.clock = g == 0 ? w.clock : w.other[g - 1].clock, now.dry += dry;
+        glass_past_[g].record(now);
+        glass_past_[g].table(now, w.past[g], w.dried[g]);
+        gone = gone && w.dried[g][0] > w.life[0] + w.life[1];
+    }
+    if (gone) w.on = w.others = false;
 }
 
 void Drive::update_windscreen(double seconds) {
@@ -1961,6 +1995,13 @@ void Drive::update_windscreen(double seconds) {
     if (mode == W::Auto) {
         mode = i <= 0.02f ? W::Off : i < 0.35f ? W::Slow : W::Fast;
         if (i > 0.02f && i < 0.12f) pause = 5;
+        // The rain stopped with drops left where they sweep (a sixth of their cells' slots or more, not dried): a last
+        // wipe or two, as a rain sensor sees them.
+        if (mode == W::Off && !swept_cells_.empty() && windscreen_.dried[0][0] < 30) {
+            double left = 0;
+            for (const int c : swept_cells_) left += std::clamp(windscreen_.clock - windscreen_.wiped[c], 0.0f, 1.0f);
+            if (left > swept_cells_.size() / 6.0) mode = W::Slow, pause = 1.5f;
+        }
     }
     const double per_second = (mode == W::Fast ? 65.0 : 45.0) / 60.0;
     const double was = wiper_phase_;
@@ -2012,6 +2053,9 @@ void Drive::update_windscreen(double seconds) {
     // The drops' drift: blown up the glass by the air at speed; across it as the air meets the car at an angle (its
     // slide) and, past 0.1 g, as a turn's force throws them to its outside (0.5 m/s from 0.7 g: set by eye). In the car's frame, then on the glass.
     float up = render::windscreen_flow(speed), across_car = 0;
+    // Gravity runs the larger drops down the glass as it leans when the air is slow (as on the other glass: 2 cm/s
+    // down vertical glass, gone by 15 m/s; a raked windscreen about half of it).
+    gr::Vec3 down{0, -1, 0};
     if (sim_ && seconds > 0) {
         const sim::CarState& s = sim_->state();
         const sim::M3 body = s.rotation.matrix(); // (its columns the car's axes in the world)
@@ -2019,19 +2063,41 @@ void Drive::update_windscreen(double seconds) {
         drift_velocity_was_ = s.velocity;
         const float slide = float(sim::dot(x, s.velocity)) / std::max(speed, 3.0f), push = -float(sim::dot(x, a));
         across_car = -1.5f * up * slide + std::copysign(0.5f * std::clamp((std::fabs(push) - 1.0f) / 6.0f, 0.0f, 1.0f), push);
+        const sim::V3 g{0, -1, 0};
+        down = {float(sim::dot(body.column(0), g)), float(sim::dot(body.column(1), g)), float(sim::dot(body.column(2), g))};
     }
-    const float across = across_car * glass_->from_car.at(0, 0); // (the car's x along the glass's)
+    const gr::Mat4& fc = glass_->from_car;
+    const float run = 0.02f * (1 - std::clamp((speed - 4) / 11, 0.0f, 1.0f));
+    const float across = across_car * fc.at(0, 0) + run * (fc.at(0, 0) * down.x + fc.at(0, 1) * down.y + fc.at(0, 2) * down.z);
+    up += run * (fc.at(1, 0) * down.x + fc.at(1, 1) * down.y + fc.at(1, 2) * down.z);
     const float keep = std::exp(-float(seconds) / 0.25f);
     drift_[0] = drift_[0] * keep + across * (1 - keep), drift_[1] = drift_[1] * keep + up * (1 - keep);
     w.flow = std::fmod(w.flow + drift_[1] * float(seconds), wrap);
     w.flow_x = std::fmod(w.flow_x + drift_[0] * float(seconds), wrap);
-    w.drift = std::hypot(drift_[0], drift_[1]) > 0.02f ? std::atan2(drift_[0], std::max(drift_[1], 0.0f)) : 0.0f;
+    const float moving = std::hypot(drift_[0], drift_[1]);
+    w.drift = moving > 0.005f ? std::atan2(drift_[0], drift_[1]) : 0.0f;
     const auto smooth = [](float a, float b, float x) {
         const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
         return t * t * (3 - 2 * t);
     };
-    w.streak = std::max(smooth(12, 45, speed), smooth(0.03f, 0.25f, std::fabs(drift_[0]))); // (across: drawn out sooner)
-    w.fill = 0.55f * (1 - 0.5f * smooth(15, 50, speed));
+    // The running drops drawn out as they go (a short trail running down slowly), the clinging ones creeping the same
+    // way at their own pace, sticking and slipping, as on the other glass.
+    w.streak = std::max({smooth(12, 45, speed), smooth(0.03f, 0.25f, std::fabs(drift_[0])), 0.35f * smooth(0.005f, 0.02f, moving)});
+    const render::ScreenCling cl = render::windscreen_cling(speed, i);
+    screen_cling_ = screen_cling_ * keep + cl.speed * (1 - keep);
+    w.running = cl.running;
+    render::GlassPast::State& now = glass_now_[0];
+    now.run[0] += drift_[0] * seconds, now.run[1] += drift_[1] * seconds;
+    if (moving > 1e-4f)
+        for (int a = 0; a < 2; ++a) {
+            const float step = drift_[a] / moving * screen_cling_ * float(seconds);
+            w.cling[a] = std::fmod(w.cling[a] + step, wrap), now.cling[a] += step;
+        }
+    w.travel[0] = std::fmod(w.travel[0] + moving * (1 - smooth(0.06f, 0.15f, moving)) * float(seconds) / w.slot, float(render::Windscreen::kFlowSlots));
+    w.travel[1] = std::fmod(w.travel[1] + screen_cling_ * float(seconds) / w.slot, float(render::Windscreen::kFlowSlots));
+    w.slipping[0] = smooth(0, 0.002f, screen_cling_); // (still: each in its own slot)
+    // As many on the glass at speed as the air leaves: the running drops leave it past its top edge (GlassPast).
+    w.fill = 0.55f;
     w.size = 0.8f + 0.5f * std::clamp(i / 0.6f, 0.0f, 1.0f);
     w.to_glass = glass_->from_car;
     w.lo[0] = glass_->lo[0], w.lo[1] = glass_->lo[1], w.hi[0] = glass_->hi[0], w.hi[1] = glass_->hi[1];

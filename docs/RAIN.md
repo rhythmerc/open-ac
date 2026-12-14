@@ -59,7 +59,8 @@ thunderstorm), **wetness** (the surfaces' film, 0 to 1) and **water** (standing 
   rain as well before: under the procedural clouds, a night's overcast went black). A weather system moves the knob and the
   cover together.
 - **How it evolves** (`step_rain`), at plugin-dynamic-conditions' rates (see "Credits"):
-  - the intensity eases towards the rain falling over about half a minute (ours);
+  - the intensity eases towards the rain falling over a few seconds (2 s to e; heavy rain set to none stops in about
+    9 s; ours: it took half a minute before 2026-12-14, which read as the setting not taking);
   - wetness rises at lerp(0.3, 1.7, intensity) per 3 minutes while it rains (heavy rain: wet through in 3 minutes), and
     falls at lerp(0.3, 1.7, the road's temperature from 10 to 35 °C) per 15 minutes when it stops (a road at 20 °C:
     17 minutes);
@@ -520,8 +521,8 @@ VR):
 - **Its drops**: the windscreen's meshes drawn a second time over themselves straight after (in the blended queue, the
   same vertices and depth: an alpha-blended pass of its own pipeline, no depth written). In the glass's frame a grid of
   1.4 cm slots; each slot takes a new drop now and then (a clock counting drops a slot: 1.1 x intensity^1.1 a second,
-  so one every 2 s at 0.5; none while under a roof), holding the last it took; 55% of the slots hold one (fewer at
-  speed). A drop 2 to 9 mm across (most of them small), larger in heavier rain. At the start of a drive in rain on
+  so one every 2 s at 0.5; none while under a roof), holding the last it took; 55% of the slots hold one (those
+  that landed off the glass and came on with the air not drawn: below). A drop 2 to 9 mm across (most of them small), larger in heavier rain. At the start of a drive in rain on
   a wet road the glass starts covered, else clear.
 - **The air**: from 30 km/h the slots move up the glass (0.7 m/s at 200 km/h, smoothly between), drawn out up to four
   times their length below them, as drops dragged up by the air (ours).
@@ -607,6 +608,31 @@ VR):
     hash it already has; it stays within the slot behind it, so the same slots are looked at as before.
   - **Open cars**: no windscreen found, no other glass looked for (an open-wheeler, the Tatuus); a roadster's
     windscreen found and its windows up or a hard top, those too; its windows down (the MX-5 NA), none.
+- **The windscreen's drops running and clinging, running off and drying** (2026-12-14, ours, set by eye):
+  - *Two layers there too*, as the other glass's (below): the running drops (12% to 25% at rest, 60% at speed:
+    `render::windscreen_cling`), larger, the smaller half of them sticking and slipping while slow, wandering a little
+    across their way as they go (a fifth of a slot, every 5 cm of glass: its flaws), and the clinging drops, smaller,
+    still at rest and creeping up it at speed (from 50 km/h, 4 cm/s at 160 km/h), sticking and slipping. Gravity runs
+    the running drops down the glass as it leans while the air is slow (2 cm/s down vertical glass, gone by 15 m/s).
+    The share of slots filled no longer falls at speed: the air clears the running drops off the top itself (below).
+  - *Off its edges*: a slot shows its last drop, given within one of the clock's steps; the clock moves only while it
+    rains. For each glass (`render::GlassPast`) how far each layer's slots had moved, and how long the glass had dried,
+    when the clock last passed each value, kept back a drop: 9 steps to the shader, read at the drop's own moment. Where
+    a drop landed is where its slot was then; off the glass (the windscreen's extent, the other glass's box on its
+    axes, `render::glass_boxes`) it came on past an edge and is not drawn. So the running drops go off the top at speed
+    and off the bottom at rest, and none comes in behind them once the rain stops (before, the slots wrapped round and
+    brought their old drops back on: the glass never cleared). At speed in the rain there are as many on the glass as
+    land in the time it takes to cross it.
+  - *Drying* (`render::glass_drying`): the glass dries only as the rain stops (none from 0.03), twice as fast at
+    54 km/h; a drop shrinks as its d² falls at a steady rate (the d² law of evaporation), gone after 60 to 180 s at rest
+    (the larger last longer). Drops given after it rains again are new; the old ones keep their drying (they do not come
+    back). Every glass's newest drops dried away: the pass is not drawn.
+  - *A last wipe*: Auto wipers, the rain stopped, wipe again (a stroke each 1.5 s) while a sixth of the slots they sweep
+    hold drops not yet dried: so the glass is wiped clear, and only what lies outside their sweep, the clinging drops
+    mostly, lingers and dries.
+  - The clinging layer looks at the slots about it only as its drops stick and slip (`slipping`): still, each drop
+    lies in its own slot.
+  - Check: `--rain <i,w,water> --rain-stop <seconds>` lifts the forced rain that far into a drive.
 - **Fixed with it**: a drop's tail is drawn from the slot ahead of it the way the drops move (it was the one behind,
   so a tail was cut at its slot's edge), and the wiped grid goes to the shader as how long ago each cell was wiped, a
   byte each (a slot's last drop is less than one of its clock's steps old, so only that much matters): the uniform
@@ -615,8 +641,7 @@ VR):
 Their sound: "Wiper sound" under Sound below.
 
 Not done: CSP's `[WIPERS]` wobble by the wind and `[WIPERS_TRACE_...]` (which glass a wiper clears), the glass fogging
-inside, a rear wiper, a button for the wipers (the panel's Wipers and `--wipers` only), the windscreen's drops running
-down it when parked (the other glass's do), a running drop taking up the clinging drops in its way and leaving the glass
+inside, a rear wiper, a button for the wipers (the panel's Wipers and `--wipers` only), a running drop taking up the clinging drops in its way and leaving the glass
 clear behind it (each slot's drop knows nothing of another's: it needs a state kept a frame to the next, such as a
 table of each slot's drop).
 
