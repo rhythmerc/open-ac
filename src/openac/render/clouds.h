@@ -65,6 +65,8 @@ struct CloudSky {
     // Each refresh marched at its own place within each texel and added to the last refreshes' result moved by how far
     // the clouds have gone against the eyes since (docs/CLOUDS.md "Temporal"); off: the texels' middles, blended in place.
     bool temporal = true;
+    // The sky reading each band of the cache where its clouds have drifted since it was refreshed (CloudCache::ages).
+    bool follow = true;
     // The weather carried along by the wind for `seconds`.
     void step(double seconds);
     // Where the textures are read for a place at (x, z) in the world: each texture's corner, metres, wrapped into its

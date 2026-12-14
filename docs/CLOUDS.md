@@ -39,14 +39,14 @@ over rough ground and cities), and a factor of 2 to 3 between a 10 m wind and on
 without modelling the layer. The gusts stay near the ground (the cars and the rain have them); the clouds take the mean.
 The made weather's default near the ground, 14.4 km/h, gives the 10 m/s its clouds had before the wind could be set.
 
-Their drift runs with the clock's pace (`Drive::advance`: the frame's seconds times the pace, never less than 1), so a
-day run 60 or 600 times as fast has them race across as a time-lapse does (10 m/s aloft: 0.6 and 6 km a second). The
-cube follows them a band at a time, a quarter new each refresh, so at 600 times they smear along the wind, like a
-time-lapse's long exposure. Between a band's refreshes the sky reads it where what it holds has moved to since
-(`sky.frag`'s `cloud_read`, from `CloudCache::ages`: the bands go round in order, 6 a frame, so a band's age is known
-from its place, and the clouds moved by the last frame's step times that many frames, at the height the temporal march
-moves its history at); before 2026-12-14 a band held still until refreshed, then jumped on, plainly so at 60 times and
-more. A wind changed mid-drive (the pause screen's) is not a jump: the cube keeps refreshing a
+Their drift runs at the wind's own pace whatever the clock's (`Drive::advance`): a day run 60 or 600 times as fast
+keeps its clouds drifting as at 1x. Until 2026-12-14 they ran with the clock's pace, racing across as a time-lapse
+does; the cube followed them a band at a time (32 frames a round), so they jumped band by band, and read where each
+band's clouds had drifted since (below) its faces' edges broke apart. Between a band's refreshes the sky reads it where
+what it holds has moved to since (`sky.frag`'s `cloud_read`, from `CloudCache::ages`: the bands go round in order, 6 a
+frame, so a band's age is known from its place, and the clouds moved by the last frame's step times that many frames,
+at the height the temporal march moves its history at; `--cloud-follow on|off`): at 1x a band is otherwise a frame
+behind at most 32 frames, the clouds judder a fraction of a texel as each is refreshed. A wind changed mid-drive (the pause screen's) is not a jump: the cube keeps refreshing a
 band at a time (`CloudCache::update` leaves the wind and the rain out of its test).
 
 ## What they are carved from (`render::make_cloud_textures`)

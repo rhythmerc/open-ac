@@ -146,7 +146,8 @@
 //                                                        <m>, --cloud-wind <m/s>[,<degrees>]; --cloud-size <texels a face>
 //                                                        (256), --cloud-slices <n> (32), --cloud-temporal on|off (each refresh
 //                                                        at its own place in a texel, the last ones moved with the clouds:
-//                                                        on), --cloud-shadows on|off; the rain their heaviest let fall:
+//                                                        on), --cloud-follow on|off (the sky reading each band where its clouds
+//                                                        have drifted since: on), --cloud-shadows on|off; the rain their heaviest let fall:
 //                                                        --cloud-rain <0..1> (0.5 heavy)
 //            [--rain on | off | <intensity>[,<wetness>,<water>]]  rain (docs/RAIN.md): the weather's, none, or this state now
 //                                                        (wetness 1 and water the intensity where not given; the clouds made
@@ -169,6 +170,7 @@
 //                                                        --rain-sound-spatial on|off (placed about the turning head; off:
 //                                                        as the head faces ahead in the car),
 //                                                        --wiper-sound on|off (the wipers' thocks and blades)
+//                                                        --glass-film on|off (heavy rain's film of water on the glass: on)
 //   open-ac <model.kn5 | car folder> --xr                in a VR headset (GT3R_XR builds; headset.h): --views 1|2,
 //            --msaa n, --frames n, --copies n, --gpu-time, --gpu-parts (each part of a frame timed on the GPU); --shot writes
 //            both eyes, --shot-panel <png> the panel over them; --lights-per-tile n (the most lights a tile holds: 16; 0: none),
@@ -727,6 +729,7 @@ int main(int argc, char** argv) {
         } else if (a == "--cloud-size" && i + 1 < argc) scene.clouds.size = std::atoi(argv[++i]);
         else if (a == "--cloud-slices" && i + 1 < argc) scene.clouds.slices = std::atoi(argv[++i]);
         else if (a == "--cloud-temporal" && i + 1 < argc) scene.clouds.temporal = std::string(argv[++i]) == "on";
+        else if (a == "--cloud-follow" && i + 1 < argc) scene.clouds.follow = std::string(argv[++i]) == "on";
         else if (a == "--cloud-shadows" && i + 1 < argc) scene.clouds.shadows = std::string(argv[++i]) == "on";
         else if (a == "--cloud-rain" && i + 1 < argc) scene.clouds.weather.rain = float(std::atof(argv[++i]));
         else if (a == "--rain" && i + 1 < argc) {
@@ -766,6 +769,7 @@ int main(int argc, char** argv) {
         else if (a == "--rain-sound" && i + 1 < argc) scene.rain.sound = std::string(argv[++i]) == "on";
         else if (a == "--rain-sound-spatial" && i + 1 < argc) scene.rain.sound_spatial = std::string(argv[++i]) == "on";
         else if (a == "--wiper-sound" && i + 1 < argc) scene.rain.wiper_sound = std::string(argv[++i]) == "on";
+        else if (a == "--glass-film" && i + 1 < argc) scene.rain.glass_film = std::string(argv[++i]) == "on";
         else if (a == "--throttle" && i + 1 < argc) scene.throttle = std::atof(argv[++i]);
         else if (a == "--brake" && i + 1 < argc) scene.brake = std::atof(argv[++i]);
         else if (a == "--steer" && i + 1 < argc) scene.steer = std::atof(argv[++i]);

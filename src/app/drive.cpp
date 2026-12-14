@@ -1510,7 +1510,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         std::printf("rain: %.2f, the road's wetness %.2f, its water %.2f\n", double(d->rain_.intensity), double(d->rain_.wetness), double(d->rain_.water));
     }
     if (d->made_from_) d->made_rain_ = d->cloud_sky_.weather.rain, d->fog_km_ = opt.fog_km;
-    d->cloud_sky_.size = opt.clouds.size, d->cloud_sky_.slices = opt.clouds.slices, d->cloud_sky_.temporal = opt.clouds.temporal;
+    d->cloud_sky_.size = opt.clouds.size, d->cloud_sky_.slices = opt.clouds.slices, d->cloud_sky_.temporal = opt.clouds.temporal, d->cloud_sky_.follow = opt.clouds.follow;
     // A storm's rain covers the sky (light::sky_cover): made again at that cover.
     if (d->made_from_ && light::sky_cover(d->made_cover_, d->made_rain_, d->storm_.strength()) != d->made_cover_) d->remake_weather();
     d->set_hours(opt.hours);
@@ -1979,7 +1979,7 @@ void Drive::update_cabin_glass(double seconds) {
         g.size = (k == W::Side ? 0.8f : 1.0f) * (0.8f + 0.5f * std::clamp(i / 0.6f, 0.0f, 1.0f));
         // Its film (render::glass_film): as on the windscreen, a little less on the roof's glass; it gathers in a few
         // seconds and goes as the glass dries after the rain (half a minute).
-        const float film = render::glass_film(i, speed) * (k == W::Roof ? 0.7f : 1.0f);
+        const float film = rain_options_.glass_film ? render::glass_film(i, speed) * (k == W::Roof ? 0.7f : 1.0f) : 0.0f;
         w.film[1 + k] += (film - w.film[1 + k]) * (1 - std::exp(-float(seconds) / (film > w.film[1 + k] ? 3.0f : 30.0f)));
     }
     // The eyes in the car's frame, along it (the glass facing ahead and the rear glass told apart).
@@ -2126,7 +2126,7 @@ void Drive::update_windscreen(double seconds) {
     const float pour = render::downpour(i);
     w.fill = 0.55f + 0.4f * pour;
     w.size = 0.8f + 0.5f * std::clamp(i / 0.6f, 0.0f, 1.0f);
-    const float film = render::glass_film(i, speed);
+    const float film = rain_options_.glass_film ? render::glass_film(i, speed) : 0.0f;
     w.film[0] += (film - w.film[0]) * (1 - std::exp(-float(seconds) / (film > w.film[0] ? 3.0f : 30.0f)));
     w.to_glass = glass_->from_car;
     w.lo[0] = glass_->lo[0], w.lo[1] = glass_->lo[1], w.hi[0] = glass_->hi[0], w.hi[1] = glass_->hi[1];
@@ -2497,8 +2497,9 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     blow();
     // The procedural clouds carried by the wind, and their shadow on the car (eased over a fifth of a second, as a
     // cloud's edge is soft).
-    // (with the clock's pace: a day run 600 times as fast has its clouds race across as fast; never slower than time)
-    cloud_sky_.step(seconds * std::max(time_speed_, 1.0));
+    // (at the wind's own pace whatever the clock's: before 2026-12-14 with the clock's, a day run 600 times as fast had its
+    // clouds race across, the cache's bands breaking apart at its faces' edges as they followed)
+    cloud_sky_.step(seconds);
     if (light_.sky.procedural) {
         float through = 1;
         if (cloud_options_.shadows) {

@@ -2406,6 +2406,13 @@ void ForwardRenderer::draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vect
     if (!reflection_texture_) return;
     moon_shadows_ = gr::dot(light.sky.glow, light.sky.glow) > 0;
     reflection_steady_ = light.steady_reflections;
+    // (Logged as it changes: whether the reflection is looked up as from where the car is now, and why not.)
+    if (const int state = !reflection_steady_ ? 0 : reflection_options_.proxy <= 0 ? 1 : !reflection_ready() ? 2 : 3; state != reflection_said_) {
+        static const char* const kSaid[] = {"as drawn (steady reflections off)", "as drawn (no proxy sphere)", "as drawn until its six faces are",
+                                            "as from where the car is now"};
+        LOG_INFO("reflection: looked up %s (%d faces a frame, %.0f m)", kSaid[state], reflection_options_.faces, double(reflection_options_.proxy));
+        reflection_said_ = state;
+    }
     // From the middle of the moving items' boxes (else the eyes'), taken again as each round of the six faces begins, or
     // each frame when looked up as from where the car is now (each face remembering its own; ReflectionOptions::proxy);
     // not those that cast nothing (a car's ambient shadows, on the ground).

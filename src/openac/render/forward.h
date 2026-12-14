@@ -771,6 +771,7 @@ private:
     int reflection_next_ = 0, reflection_faces_ = 0;
     gr::Vec3 reflection_centre_;     // where the faces are drawn from now
     gr::Vec3 reflection_face_at_[6]; // where each face was drawn from
+    int reflection_said_ = -1;      // the last state draw_reflection logged
     bool reflection_steady_ = false; // looked up as from where the car is now (Lighting::steady_reflections)
     bool reflection_ready() const { return reflection_faces_ >= 6; }
     // The mirrors' pictures: each a texture of one layer or two (an eye each) and its depth, the views it was drawn
