@@ -17,7 +17,8 @@ if [ ! -d third_party/SDL-xr ]; then
   git -C third_party/SDL-xr checkout -q FETCH_HEAD
 fi
 patches="sdl-main-vulkan-amd-fullscreen.patch sdl-haptic-infinite.patch sdl-main-gpu-multiview.patch
-         sdl-main-gpu-xr-foveation.patch sdl-main-gpu-render-area.patch sdl-main-gpu-timing.patch"
+         sdl-main-gpu-xr-foveation.patch sdl-main-gpu-render-area.patch sdl-main-gpu-timing.patch
+         sdl-main-gpu-track-buffers.patch"
 # The patches build on each other: when any has changed, all again on the commit as it is.
 stamp=$(for patch in $patches; do cat "$engine/cmake/patches/$patch"; done | sha256sum | cut -d' ' -f1)
 if [ "$(cat third_party/SDL-xr/.git/engine-patches 2>/dev/null)" != "$stamp" ]; then
