@@ -320,6 +320,69 @@ TEST(rain_drops_and_spray) {
     CHECK(std::fabs(l.fog.x - l.fog.z) < 0.05f);
 }
 
+TEST(splash_rings) {
+    using L = render::SplashLayout;
+    // The near square alone at a reach of 9 m: the near count, in one 18 m square.
+    const L alone = render::splash_layout(0.6f, 0, 9);
+    CHECK(alone.rings == 1 && alone.sections == 1 && alone.total == 6000 && alone.total == render::rain_splash_count(0.6f, 0));
+    CHECK(alone.section[0].x0 == -9 && alone.section[0].x1 == 9 && alone.section[0].z0 == -9 && alone.section[0].z1 == 9);
+    CHECK(render::splash_layout(0, 0, 36).total == 0);
+    // Out to 36 m: two rings, each twice as far out, its splashes twice the size, a quarter as dense, crowns alone.
+    const L l = render::splash_layout(0.6f, 0, 36);
+    CHECK(l.rings == 3 && l.sections == 9);
+    CHECK(l.ring[1].inner == 9 && l.ring[1].outer == 18 && l.ring[2].inner == 18 && l.ring[2].outer == 36);
+    CHECK(l.ring[1].scale == 2 && l.ring[2].scale == 4 && l.ring[0].ripples && !l.ring[1].ripples && !l.ring[2].ripples);
+    CHECK(near(l.ring[1].rate * 4, l.ring[0].rate, 1e-3) && near(l.ring[2].rate * 16, l.ring[0].rate, 1e-3));
+    // Each ring's slots tile it without gaps or overlaps (a pinwheel about the square within, from where it fades in),
+    // as many as its rate over its area for its period; the slots numbered in turn.
+    int next = 0;
+    for (int k = 0; k < l.sections; ++k) {
+        const L::Section& q = l.section[k];
+        CHECK(q.first == next && q.count > 0);
+        next += q.count;
+        const L::Ring& r = l.ring[q.ring];
+        CHECK(std::abs(q.count - r.rate * (q.x1 - q.x0) * (q.z1 - q.z0) * r.period) <= 0.5f);
+    }
+    CHECK(next == l.total);
+    for (int ring = 1; ring < 3; ++ring) {
+        float area = 0;
+        for (int k = 0; k < l.sections; ++k)
+            if (l.section[k].ring == ring) area += (l.section[k].x1 - l.section[k].x0) * (l.section[k].z1 - l.section[k].z0);
+        const float a = L::kFade * l.ring[ring].inner, b = l.ring[ring].outer;
+        CHECK(near(area, 4 * b * b - 4 * a * a, 1e-2));
+        for (float x = -b + 0.25f; x < b; x += 0.5f)
+            for (float z = -b + 0.25f; z < b; z += 0.5f) {
+                int in = 0;
+                for (int k = 0; k < l.sections; ++k) {
+                    const L::Section& q = l.section[k];
+                    in += q.ring == ring && x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1;
+                }
+                CHECK(in == (std::max(std::fabs(x), std::fabs(z)) > a ? 1 : 0));
+            }
+    }
+    // Their share of the view the same at every distance out to where the last fades (the rings' weights sum to 1 and
+    // each splash's size squared times its rate is the near square's), then fading out by the reach.
+    for (float r = 0; r <= 36; r += 0.25f) {
+        float cover = 0, weights = 0;
+        for (int k = 0; k < l.rings; ++k) {
+            const float w = render::splash_ring_weight(l.ring[k], r);
+            weights += w, cover += w * l.ring[k].rate * l.ring[k].scale * l.ring[k].scale;
+        }
+        if (r <= L::kFade * 36) CHECK(near(weights, 1, 1e-5) && near(cover, l.ring[0].rate, l.ring[0].rate * 1e-3));
+        else CHECK(weights < 1);
+    }
+    CHECK(render::splash_ring_weight(l.ring[2], 36) == 0 && render::splash_ring_weight(l.ring[1], 5) == 0);
+    // Their count: the rings' crowns each about a fifth of the near square's slots (a short period, no ripples), so the
+    // whole about 1.4 times the near square alone; faster, the near square's fall most (the far ground stays in view).
+    CHECK(l.total > 8000 && l.total < 9000);
+    const L fast = render::splash_layout(0.6f, 48, 36);
+    CHECK(fast.section[0].count == render::rain_splash_count(0.6f, 48));
+    CHECK(near(fast.ring[1].rate * 3, l.ring[1].rate, 1e-3) && near(fast.ring[2].rate * 2, l.ring[2].rate, 1e-3));
+    CHECK(fast.ring[2].rate * fast.ring[2].scale * fast.ring[2].scale > fast.ring[0].rate * 2);
+    // Reach clamped: past 36 m as at 36, under 9 as at 9.
+    CHECK(render::splash_layout(0.6f, 0, 100).total == l.total && render::splash_layout(0.6f, 0, 3).total == alone.total);
+}
+
 TEST(wet_grip) {
     using sim::TyreKind;
     CHECK(sim::tyre_kind("Slick Medium") == TyreKind::Slick && sim::tyre_kind("Semislicks") == TyreKind::Semislick);

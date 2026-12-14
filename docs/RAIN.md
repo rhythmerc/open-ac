@@ -29,9 +29,9 @@ the picture is AC's (`tools/baseline.py check`); under Enhanced they are on.
 | Wet surfaces | `--wet on \| off` | The track darker and glossier as it gets wet, the road mirroring what is around. The panel: "Wet". |
 | Puddles | `--puddles on \| off` | With wet surfaces: water standing where it collects on the road (its dips, its low edges, against kerbs), a level mirror; where it drains, damp. The panel: "Puddles", beside "Headlamps". |
 | Ripples | `--ripples on \| off` | With puddles: the rain landing on the road past the splashes about the eyes, its rings in the water's mirror (by day the sky's, by night the lamps' streaks) and its splashes catching the lamps' light. Off in both presets for now (its cost). The panel: "Ripples", beside "Rain". |
-| Falling rain | `--rain-drops on \| off` | Streaks about the eyes. The panel: "Drops". |
+| Falling rain | `--rain-drops on \| off` | Streaks about the eyes. The panel: "Drops". `--rain-lamps on \| off` (on): they and the splashes lit by the track's lamps too, to compare. |
 | Spray | `--spray on \| off` | The haze the cars ahead throw up off a wet road. The panel: "Spray". |
-| Splashes | `--splashes on \| off` | The rain landing about the eyes: crowns on the ground, ripples on standing water. The panel: "Splashes". |
+| Splashes | `--splashes on \| off` | The rain landing about the eyes: crowns on the ground, ripples on standing water. The panel: "Splashes". `--splash-reach <m>` (9 to 36, 36): how far out, to compare (9: the near square alone). |
 | Windscreen | `--windscreen on \| off` | Drops on the player's car's windscreen, blown up it at speed, cleared by its wipers. The panel: "Windscreen". |
 | Side glass | `--side-glass on \| off` | With the windscreen's: drops on the car's other glass seen from the seat (side, rear and quarter windows): the small ones clinging, the larger running down it (or dragged back along it at speed), some sticking and slipping. The panel: "Side glass". |
 | Wipers | `--wipers auto \| off \| slow \| fast` | The player's car's wipers: as hard as it rains (auto, the default), or held. The panel: "Wipers". Not a look's switch: they run in the rain under either preset. |
@@ -381,8 +381,13 @@ instanced draw of six vertices a drop and no buffers:
   of the clouds' wind, less the car's velocity) over 1/30 s, at most 0.6 m. It is a quad turned towards the middle of
   the eyes (the same shape in both), 2.5 mm wide or about a pixel (1.2 mrad) where that is wider, its alpha less by as
   much. Fainter towards the box's sides and top, and within a metre of the eyes.
-- **Its light**: added (the background shows through, lighter where it is dark), the haze's colour, plus the player's
-  headlamps' (up to two beams) where it is in one. The target's alpha is taken towards 0 as far as it shows (a moving
+- **Its light**: added (the background shows through, lighter where it is dark), the haze's colour, plus the track's
+  lamps' as they reach the ground below it, plus the player's headlamps' (up to two beams) where it is in one. The
+  lamps' light is the lights on the ground's (`ForwardRenderer::set_ground_lights`: maps of the lights added up on the
+  ground's top surface about the eyes, there with the lights at low resolution, as on the Quest): one texture read a
+  drop, 0.7 of it, fading out from 4 to 10 m over the ground (a lamp post's height); without those maps (the desktop's
+  window) the drops take the haze's and the headlamps' alone. So under a lot's lamps the rain shows all about the
+  eyes, not only in the headlamps. The target's alpha is taken towards 0 as far as it shows (a moving
   item's mark: temporal antialiasing takes no history there); there is no motion for space warp.
 - **Shelter**: no drop in the player's car's box (its model's), nor below the track's topmost surface: a 24 x 24 grid of
   3 m cells about the eyes, each cast down onto the collision from 40 m above them, a few rows a frame, again once the
@@ -396,33 +401,58 @@ water, at most 1), how fast it goes (to 35 m/s), how near it is (squared) and ho
 car's, eased over a quarter of a second, makes the fog greyer and thicker (towards 0.92) and closer (towards 50 m):
 uniforms only (`light::spray_fog`). The cars are a race's and the traffic's.
 
-### Splashes (`shaders/splash.vert`, `.frag`; `--splashes`)
+### Splashes (`shaders/splash.vert`, `.frag`, `src/openac/render/rain_drops.h`; `--splashes`, `--splash-reach <m>`)
 
 The rain landing about the eyes, drawn just before the falling drops by the same kind of draw (instanced quads, no
-buffers, added light, the moving items' alpha mark, both eyes in one draw):
+vertex buffer, added light, the moving items' alpha mark, both eyes in one draw):
 
-- **Where**: slots in a square of 18 m about the eyes, each landing a drop every 0.6 s at a place and moment hashed from
-  its number and its cycle, in world coordinates (so a splash stays where it landed as the head moves). 6,000 slots at
-  an intensity of 0.6 (10,000 splashes a second), as intensity^0.7 below it, divided by 1 + speed / 12 m/s (moving, the
-  ground near the car is seen too briefly to need them).
-- **The ground**: a 16 x 16 grid of 1.5 m cells about the eyes, each cast down onto the collision from 40 m above (four
-  rows a frame, again once the eyes are 3 m from its middle), holding its height, its slopes and whether it is road (a
-  track or pit lane surface) or soft ground; walls and anything steeper than 60 degrees hold none. A splash sits on its
-  cell's plane, so it follows kerbs and cambers (on the topmost surface: a roof with collision takes them); none where
-  the cell is empty.
-- **Crowns**: on road (and at half strength on soft ground), an upright quad turned to the eyes, a crown about 3.5 cm high rising and falling back
-  over 0.12 s: a rim and a few drops thrown off it.
-- **Ripples**: on road where there is standing water (as many as `0.9 x water / 0.6` of the splashes), a ring on the
-  ground's plane growing from 6 mm to 3 to 7 cm as the square root of its age over 0.5 s, and a fainter one inside it,
-  fading as it grows; fainter than a crown, and gone where it would be under 3 pixels across.
-- **Their light**: the haze's colour and the player's headlamps' beams (as the falling drops'), 0.9 at most, larger in
+- **Where**: a near square and rings about it out to the reach (`--splash-reach`, 9 to 36 m, 36; 9: the near square
+  alone). Distances here are the larger of the two across the ground from the eyes.
+  - *The near square*: slots in a square of 18 m about the eyes, each landing a drop every 0.6 s. 6,000 slots at an
+    intensity of 0.6 (10,000 splashes a second), as intensity^0.7 below it, divided by 1 + speed / 12 m/s (moving, the
+    ground near the car is seen too briefly to need them). It fades out from 6.3 to 9 m.
+  - *The rings*: 9 to 18 m and 18 to 36 m, each fading in over 0.7 to 1 times its inner edge as the one within fades
+    out (their weights sum to 1), the last fading out from 25 to 36 m. Each ring's splashes are a quarter as dense as
+    the one within's and twice the size (2 and 4 times the near ones'), so they cover as much of the view at every
+    distance (density times size squared constant, `(9 / r)^2` times `(r / 9)^2` in steps) and stay several pixels
+    tall on the Quest (a crown about 14 cm high at 36 m: about 4 mrad, 5 pixels at 20 a degree). Crowns alone (no
+    ripples), so a slot lands a drop every 0.15 s (a crown lives 0.12 s): about 1,300 slots a ring at 0.6, the whole
+    about 8,600 instances (1.4 times the near square alone). Moving, a ring's are divided by 1 + speed / (12 m/s times
+    its size), 1 + speed / 24 and 1 + speed / 48: the far ground ahead stays in view for longer.
+  - *A slot*: its place and moment hashed from its number and its cycle, wrapped into its rectangle (the near square;
+    a ring's four rectangles, a pinwheel around the square within from where it fades in, so they tile it with no hole
+    and no overlap) about where the eyes were as its drop landed (their velocity times its age back), in world
+    coordinates: a splash stays where it landed as the head moves, the same in both eyes, and a rectangle's wrap never
+    moves one in its life (a steady velocity).
+- **The ground**: a 16 x 16 grid for each ring, its cells 1.5, 3 and 6 m (24, 48 and 96 m about the eyes), each cell
+  cast down onto the collision from 40 m above (four rows a frame, again once the eyes are two cells from its middle),
+  holding its height, its slopes and whether it is road (a track or pit lane surface) or soft ground; walls and
+  anything steeper than 60 degrees hold none. A splash sits on its cell's plane, so it follows kerbs and cambers (on
+  the topmost surface: a roof with collision takes them); none where the cell is empty. The grids are a storage buffer
+  (12 KiB) uploaded as they change.
+- **Crowns**: on road (and at half strength on soft ground), an upright quad turned to the eyes, a crown about 3.5 cm
+  high (near) rising and falling back over 0.12 s: a rim and a few drops thrown off it.
+- **Ripples**: in the near square, on road where there is standing water (as many as `0.9 x water / 0.6` of the
+  splashes), a ring on the ground's plane growing from 6 mm to 3 to 7 cm as the square root of its age over 0.5 s, and
+  a fainter one inside it, fading as it grows; fainter than a crown, and gone where it would be under 3 pixels across.
+  Farther, rain on standing water is carried by the puddles' and the water film's own shading.
+- **Their light**: the haze's colour, the track's lamps' on the ground there (the lights on the ground's maps, as the
+  falling drops take them, all of it) and the player's headlamps' beams (as the falling drops'), 0.9 at most, larger in
   heavy rain (0.7 to 1.3 times).
 - **Past them** (`--ripples`), from 7 m out, the eyes' shader draws the rain landing on the road itself ("Rain landing
   on the road far off" above).
 
-Cost on the desktop's simulated headset (as below), Magione at rain 0.6, standing: +0.01 to 0.02 ms on the eyes' pass,
-from the seat and from the chase camera (within the noise). On the Quest about +0.2 to 0.5 ms (an estimate: 6,000
-instances of six vertices, both eyes, most small on screen), to be measured.
+A slot first tests whether it could be in the view with the ground anywhere within 6 m of 1.5 m below the eyes, before
+it reads the ground; then again on its cell's plane.
+
+Cost: on the Quest, the near square alone measured at most 0.05 ms on the eyes (19.43 / 19.42 ms with them against
+19.42 / 19.37 without, a 10-car grid at night in rain). With the rings (8,600 instances against 6,000 at 0.6, the rings'
+mostly alive within their short period but most out of the view before the ground is read) and the drops lit by the
+lamps (a texture read for each vertex of a drop in the view), an estimate of 0.05 to 0.1 ms more, to be measured
+(`--splash-reach 9 --rain-lamps off` is the near square alone, unlit, as before). On the desktop's simulated headset
+the difference is within the noise (its GPU's clocks move the eyes' pass between about 0.6 and 4.9 ms from one
+second to the next at 20 Hz); with ten times the splashes, the rings added about 0.3 ms, and with five times the
+drops, their lamps' light about 0.15 ms: about 0.03 ms each at the real counts.
 
 ### The windscreen (`src/openac/render/windscreen.h`, `shaders/windscreen.vert`, `.frag`; `--windscreen`, `--wipers`)
 

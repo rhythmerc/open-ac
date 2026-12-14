@@ -6,13 +6,41 @@
 // towards the middle of the eyes (the same shape for both) and at least about a pixel wide, fainter as thinner. Their
 // light is added (the background shows through, lighter); the target's alpha marked as a moving item's (temporal
 // antialiasing takes no history there). No drop falls inside the car's box nor under the track's topmost surface (a
-// bridge, a roof). The drops in the player's headlamps' beams are lit by them.
+// bridge, a roof). The drops are lit by the track's lamps (the lights on the ground below them, where the renderer has
+// them) and, in their beams, by the player's headlamps.
 
 #include "render/math3d.h"
 
 namespace openac::render {
 
 namespace gr = gt3r::render;
+
+// Where the rain lands about the eyes (docs/RAIN.md "Splashes"): a near square (the splashes' full count, `kNear`
+// metres each way) and rings about it out to the reach, each twice as far out as the last, its splashes a quarter as
+// dense and twice the size (so they cover as much of the view), drawn as crowns alone. Distances are the larger of the
+// two across the ground (x, z) from the eyes: a ring fades in over [kFade x its inner edge, its inner edge] as the one
+// within fades out, and out towards its outer edge (the last one's: the reach). Each ring's slots lie in rectangles
+// about the eyes (the near square; four about each ring, a pinwheel around the square within): a slot puts a splash
+// at a place hashed from its number and its cycle, wrapped into its rectangle in world coordinates.
+struct SplashLayout {
+    static constexpr int kRings = 3, kSections = 1 + 4 * (kRings - 1);
+    static constexpr float kNear = 9, kFade = 0.7f, kFarthest = kNear * 4;
+    struct Ring {
+        float inner = 0, outer = 0; // its edges, metres (inner 0: the near square)
+        float scale = 1;            // its splashes' size, times the near ones'
+        float period = 0.6f;        // a slot's, seconds
+        float rate = 0;             // its splashes a square metre a second
+        bool ripples = true;        // its splashes on standing water ripple (else crowns alone)
+    };
+    // A rectangle (x0..x1, z0..z1 metres from the eyes) and its slots (first..first + count - 1 of the draw's).
+    struct Section {
+        float x0 = 0, z0 = 0, x1 = 0, z1 = 0;
+        int first = 0, count = 0, ring = 0;
+    };
+    int rings = 0, sections = 0, total = 0;
+    Ring ring[kRings];
+    Section section[kSections];
+};
 
 struct RainDrops {
     int count = 0;                 // drops drawn (0: none)
@@ -42,22 +70,24 @@ struct RainDrops {
     static constexpr int kLamps = 2;
     Lamp lamps[kLamps];
     int lamp_count = 0;
-    // Where they land (shaders/splash.vert, .frag; docs/RAIN.md "Splashes"): `splash_count` slots, each once a
-    // `splash_period` putting a splash somewhere new in a square `splash_side` metres about the eyes, on the ground of a
-    // grid about them (kGround cells a side of `ground_cell` metres, its corner at (ground_x, ground_z)): each cell's
-    // height at its middle, its slopes along x and z, and its kind (0 none, 1 soft ground, 2 firm: the road, kerbs, the
-    // pit lane). On firm ground, `ripples` of them (standing water's share) ring out as ripples; the rest throw up a
-    // crown. Lit as the drops are, by the same lamps.
-    int splash_count = 0;          // 0: none
-    float splash_time = 0;         // seconds, modulo a whole number of periods
-    float splash_period = 0.6f, splash_side = 18;
+    bool lamp_light = true; // lit by the track's lamps too (the lights on the ground below them, where they are drawn)
+    // Where they land (shaders/splash.vert, .frag; docs/RAIN.md "Splashes"): the slots of `splash` (rings about the
+    // eyes, splash_layout), each once its ring's period putting a splash somewhere new in its rectangle about the eyes,
+    // on the ground of its ring's grid (kGround cells a side of `ground_cell[g]` metres, its corner at (ground_x[g],
+    // ground_z[g])): each cell's height at its middle, its slopes along x and z, and its kind (0 none, 1 soft ground, 2
+    // firm: the road, kerbs, the pit lane); `ground_version` counts the grids' changes. On firm ground in the near
+    // square, `ripples` of them (standing water's share) ring out as ripples; the rest throw up a crown. Lit as the drops
+    // are, by the same lamps.
+    SplashLayout splash;
+    float splash_time = 0;         // seconds, modulo a whole number of every ring's periods
     float crown_life = 0.12f, ripple_life = 0.5f;
     float ripples = 0;             // 0..1
     float splash_size = 1;         // their size, by the drops' (larger in heavier rain)
     float splash_alpha = 0.9f;
-    static constexpr int kGround = 16;
-    float ground_x = 0, ground_z = 0, ground_cell = 0;
-    float ground[kGround * kGround][4] = {};
+    static constexpr int kGround = 16, kGrounds = SplashLayout::kRings;
+    float ground_x[kGrounds] = {}, ground_z[kGrounds] = {}, ground_cell[kGrounds] = {};
+    float ground[kGrounds][kGround * kGround][4] = {};
+    unsigned ground_version = 0;
 };
 
 // How many drops are drawn for rain of `intensity` (light/rain.h) seen at `speed` m/s: more as it rains harder, fewer
@@ -65,7 +95,16 @@ struct RainDrops {
 int rain_drop_count(float intensity, float speed);
 // How fast they fall, m/s: from drizzle's small drops to a downpour's large ones.
 float rain_fall_speed(float intensity);
-// How many splash slots land rain of `intensity` about eyes going at `speed` m/s (fewer the faster: they pass unseen).
+// How many splash slots land rain of `intensity` in the near square about eyes going at `speed` m/s (fewer the faster:
+// they pass unseen).
 int rain_splash_count(float intensity, float speed);
+// The splashes' rings for rain of `intensity` about eyes going at `speed` m/s, out to `reach` metres (kNear to
+// kFarthest; kNear: the near square alone): the near square's slots each once `near_period` (rain_splash_count of
+// them), the rings' each once `far_period` (a crown's life or a little more: they hold no ripples), each ring's rate
+// fewer the faster as the near square's but by its distance (the far ground ahead stays in view for longer).
+SplashLayout splash_layout(float intensity, float speed, float reach, float near_period = 0.6f, float far_period = 0.15f);
+// How much a ring's splashes show at `r` metres from the eyes (the larger of the two across the ground): 1 within it,
+// eased in and out over its fades (splash.vert's); a ring's weight and the one's within it sum to 1.
+float splash_ring_weight(const SplashLayout::Ring& ring, float r);
 
 } // namespace openac::render

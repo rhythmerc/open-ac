@@ -1,6 +1,7 @@
 #version 450
 // Falling rain (render/rain_drops.h): a streak a drop, six vertices each, its place hashed from its number. No vertex
-// buffer. MULTIVIEW: both eyes in one draw, the eye from gl_ViewIndex.
+// buffer; lit by the sky, the track's lamps (the lights on the ground below it, where they are) and the player's
+// headlamps. MULTIVIEW: both eyes in one draw, the eye from gl_ViewIndex.
 #ifdef MULTIVIEW
 #extension GL_EXT_multiview : require
 #endif
@@ -20,8 +21,17 @@ layout(set = 1, binding = 0) uniform RainVertexUniforms {
     vec4 lamp_at[2];   // xyz: a lamp's place; w: its range
     vec4 lamp_dir[2];  // xyz: where it shines; w: the cosine of half its cone
     vec4 lamp_color[2];
+    // The lights on the ground (ShadowUniforms' alike): x their levels (0: none); y one over level 0's half side; zw the
+    // levels' middle (world x and z); each level's corner (xy) and one over its side (z); z of ground_more: -1 where the
+    // maps' rows run against the world's z (+-2: and its columns against x); w: how much of their light this takes.
+    vec4 ground;
+    vec4 ground_level[6];
+    vec4 ground_more;
     vec4 heights[144]; // the cover grid's heights, four a vec4 (24 x 24)
 };
+
+// The lights on the ground's colour (forward.frag's u_ground_lit), a layer a level.
+layout(set = 0, binding = 0) uniform mediump sampler2DArray u_ground_lit;
 
 layout(location = 0) out vec2 v_at;    // x: across the streak, -1 .. 1; y: along it, 0 at its tail .. 1 at the drop
 layout(location = 1) out vec4 v_color; // rgb: its light; a: its alpha
@@ -38,6 +48,20 @@ uint mix_bits(uint x) {
 vec3 hash3(uint i) {
     const uint a = mix_bits(i * 3u + 0x9e3779b9u), b = mix_bits(a ^ 0x85ebca6bu), c = mix_bits(b ^ 0xc2b2ae35u);
     return vec3(uvec3(a, b, c) >> 8) * (1.0 / 16777216.0);
+}
+
+// The track's lights reaching the ground below `p` (render/forward.h set_ground_lights: the lights on the ground's
+// maps about the eyes, a layer a level, each level twice the last's side), their colour; none where there are none.
+vec3 ground_light(vec3 p) {
+    if (ground.x < 0.5) return vec3(0.0);
+    const vec2 rel = p.xz - ground.zw;
+    const float level = max(ceil(log2(max(max(abs(rel.x), abs(rel.y)) * ground.y, 1e-6))), 0.0);
+    if (level >= ground.x) return vec3(0.0);
+    const vec4 lv = ground_level[int(level)];
+    vec3 st = vec3((p.xz - lv.xy) * lv.z, level);
+    if (ground_more.z < 0.0) st.y = 1.0 - st.y;
+    if (abs(ground_more.z) > 1.5) st.x = 1.0 - st.x;
+    return textureLod(u_ground_lit, st, 0.0).rgb;
 }
 
 void hidden() {
@@ -75,15 +99,18 @@ void main() {
             return;
         }
     }
+    float above = p.y - head.y + 1.5; // (its height over the ground: about the eyes' less 1.5 m where none is known)
     if (cover.z > 0.0) {
         const ivec2 c = ivec2(floor((p.xz - cover.xy) / cover.z));
         const int side = int(cover.w);
         if (all(greaterThanEqual(c, ivec2(0))) && all(lessThan(c, ivec2(side)))) {
             const int k = c.y * side + c.x;
-            if (p.y < heights[k >> 2][k & 3]) {
+            const float top = heights[k >> 2][k & 3];
+            if (p.y < top) {
                 hidden();
                 return;
             }
+            if (top > -1e29) above = p.y - top;
         }
     }
     // The streak: the way it moved relative to the eyes, at most `longest`.
@@ -101,8 +128,9 @@ void main() {
     const vec3 from_head = abs(p - head.xyz) / (0.5 * box.xyz);
     float alpha = car_hi.w * (fall.w / width) * (1.0 - smoothstep(0.6, 1.0, max(max(from_head.x, from_head.z), from_head.y))) *
                   smoothstep(0.25, 1.0, distance);
-    // Its light: the sky's, and a lamp's where it is in the beam.
-    vec3 light = color.rgb;
+    // Its light: the sky's, the track's lamps' as they reach the ground below it (fading above a lamp post's height),
+    // and a lamp's where it is in the beam.
+    vec3 light = color.rgb + ground_light(p) * (ground_more.w * (1.0 - smoothstep(4.0, 10.0, above)));
     for (int i = 0; i < int(color.w); ++i) {
         const vec3 d = p - lamp_at[i].xyz;
         const float r = length(d);

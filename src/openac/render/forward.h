@@ -53,6 +53,7 @@ namespace openac::render {
 namespace gr = gt3r::render;
 
 struct CloudSky; // render/clouds.h
+struct GroundLightUniforms; // (forward.cpp: rain.vert's and splash.vert's)
 class CloudCache; // render/cloud_cache.h
 
 // The views' far plane, metres: beyond anything a track draws (Eiger Nordwand's mountains stand past 5 km), in a window and
@@ -277,8 +278,8 @@ public:
     // and none after a call while the sun gives no light (ShadowOptions::skip_dark).
     void draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light,
                       Stats* stats = nullptr);
-    // `light.lights` around the views' eyes, for this frame's draws: once a frame, outside any pass, before them (none
-    // drawn until it is called).
+    // `light.lights` around the views' eyes, for this frame's draws (and the splashes' ground, light.rain, when it has
+    // changed): once a frame, outside any pass, before them (none drawn until it is called).
     void upload_lights(SDL_GPUCommandBuffer* cmd, const Lighting& light, const Views& views);
     // The last upload_lights's grid, for the timings' logs: what a pixel weighs is its tile's lights.
     struct LightStats {
@@ -600,6 +601,12 @@ private:
     SDL_GPUGraphicsPipeline* sky_ = nullptr;     // at the far depth, depth tested, not written
     SDL_GPUGraphicsPipeline* rain_ = nullptr;    // falling rain: added, depth tested, not written
     SDL_GPUGraphicsPipeline* splash_ = nullptr;  // and where it lands, alike
+    // The splashes' ground grids (RainDrops::ground), uploaded by upload_lights as their version changes, and that version.
+    SDL_GPUBuffer* splash_ground_ = nullptr;
+    SDL_GPUTransferBuffer* splash_ground_upload_ = nullptr;
+    unsigned splash_ground_version_ = 0;
+    bool splash_ground_ready_ = false;
+    void upload_splash_ground(SDL_GPUCommandBuffer* cmd, const Lighting& light);
     SDL_GPUGraphicsPipeline* windscreen_ = nullptr; // the drops on a windscreen: blended over its glass, not written
     SDL_GPUGraphicsPipeline* windscreen_pipeline(const PipelineTarget& t);
     // A windscreen mesh's drops (light.windscreen) over it, just drawn in the eyes' pass by `q` (its buffers bound).
@@ -655,6 +662,9 @@ private:
     // Falling rain over the eyes' pass (light.rain), with `views` (the moving items' where they are drawn still).
     void draw_rain(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light);
     void draw_splashes(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light);
+    // The lights on the ground for the falling drops' and the splashes' vertices (taking `share` of their light), and
+    // the map to bind: none (and a blank map) where they are not drawn for `views`.
+    SDL_GPUTextureSamplerBinding ground_light_uniforms(const Views& views, float share, GroundLightUniforms& u) const;
     // The reflection map: a cube (and a 1 x 1 one bound while drawing it), its depth, its pipelines (opaque, cutout,
     // sky); the face drawn next, how many have been drawn, from where.
     ReflectionOptions reflection_options_;

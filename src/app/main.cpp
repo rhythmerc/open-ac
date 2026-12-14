@@ -135,8 +135,10 @@
 //                                                        dips and low edges, its drained parts damp), --ripples on|off (with
 //                                                        them: the rain landing on the road farther off, its ripples in
 //                                                        the water's mirror, its splashes in the lamps' light), --rain-drops on|off
-//                                                        (falling streaks), --splashes on|off
-//                                                        (drops landing: crowns, ripples on standing water), --spray on|off
+//                                                        (falling streaks; --rain-lamps on|off: lit by the track's
+//                                                        lamps too), --splashes on|off
+//                                                        (drops landing: crowns, ripples on standing water; --splash-reach
+//                                                        <m>: how far out, 9 to 36, 36), --spray on|off
 //                                                        (the haze behind the cars ahead), --windscreen on|off (drops on
 //                                                        the car's windscreen), --side-glass on|off (and on its side,
 //                                                        rear and quarter windows), --wipers auto|off|slow|fast, --wet-grip
@@ -700,6 +702,8 @@ int main(int argc, char** argv) {
         }
         else if (a == "--spray" && i + 1 < argc) scene.look.spray = std::string(argv[++i]) == "on";
         else if (a == "--wet-grip" && i + 1 < argc) scene.rain.grip = std::string(argv[++i]) == "on";
+        else if (a == "--splash-reach" && i + 1 < argc) scene.rain.splash_reach = float(std::atof(argv[++i]));
+        else if (a == "--rain-lamps" && i + 1 < argc) scene.rain.lamp_light = std::string(argv[++i]) == "on";
         else if (a == "--rain-sound" && i + 1 < argc) scene.rain.sound = std::string(argv[++i]) == "on";
         else if (a == "--rain-sound-spatial" && i + 1 < argc) scene.rain.sound_spatial = std::string(argv[++i]) == "on";
         else if (a == "--wiper-sound" && i + 1 < argc) scene.rain.wiper_sound = std::string(argv[++i]) == "on";
@@ -707,7 +711,7 @@ int main(int argc, char** argv) {
         else if (a == "--brake" && i + 1 < argc) scene.brake = std::atof(argv[++i]);
         else if (a == "--steer" && i + 1 < argc) scene.steer = std::atof(argv[++i]);
         else if (a == "--steer-rate" && i + 1 < argc) scene.steer_rate = std::atof(argv[++i]);
-        else if (a == "--head-yaw" && i + 1 < argc) scene.head_yaw = float(std::atof(argv[++i]));
+        else if (a == "--head-yaw" && i + 1 < argc) scene.head_yaw = headset.head_yaw = float(std::atof(argv[++i]));
         else if (a == "--report" && i + 1 < argc) scene.report = std::atof(argv[++i]);
         else if (a == "--place" && i + 1 < argc) scene.place = argv[++i];
         else if (a == "--drive-check" && i + 1 < argc) check.laps = std::max(std::atoi(argv[++i]), 1), checks = true;

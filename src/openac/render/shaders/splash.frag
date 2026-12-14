@@ -1,5 +1,5 @@
 #version 450
-// Rain landing (render/rain_drops.h RainSplashes): a ripple's ring (and a fainter one inside it, following), or a crown's
+// Rain landing (render/rain_drops.h SplashLayout): a ripple's ring (and a fainter one inside it, following), or a crown's
 // rim of water and the drops thrown off its top; their light added, the target's alpha taken towards 0 as far as it
 // shows (a moving item's mark: temporal antialiasing takes no history there).
 

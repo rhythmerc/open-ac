@@ -375,11 +375,11 @@ private:
     float cover_next_x_ = 0, cover_next_z_ = 0;
     int cover_row_ = -1;
     void cast_rain_cover(const gt3r::render::Vec3& eyes);
-    // Where the drops land (render::RainDrops splashes): the ground grid being cast a few rows a frame (as the cover's),
-    // and the splashes' clock.
-    float ground_next_[render::RainDrops::kGround * render::RainDrops::kGround][4] = {};
-    float ground_next_x_ = 0, ground_next_z_ = 0;
-    int ground_row_ = -1;
+    // Where the drops land (render::RainDrops splashes): each ring's ground grid being cast a few rows a frame (as the
+    // cover's), and the splashes' clock.
+    float ground_next_[render::RainDrops::kGrounds][render::RainDrops::kGround * render::RainDrops::kGround][4] = {};
+    float ground_next_x_[render::RainDrops::kGrounds] = {}, ground_next_z_[render::RainDrops::kGrounds] = {};
+    int ground_row_[render::RainDrops::kGrounds] = {-1, -1, -1};
     double splash_clock_ = 0;
     double landing_clock_ = 0; // the rain landing on the road (Lighting::Landing), seconds
     void cast_splash_ground(const gt3r::render::Vec3& eyes);

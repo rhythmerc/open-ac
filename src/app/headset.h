@@ -56,6 +56,7 @@ struct HeadsetOptions {
     // the debug panel's switch for them, `ground_show` its tint of the pixels that take them.
     int ground_levels = 5, ground_size = 512;
     bool ground_lights = true;
+    float head_yaw = 0; // the seated space turned to the right, degrees (--head-yaw: a picture looking aside, for checks)
     float ground_half = 32, ground_test = 0, ground_rows = 1;
     bool ground_show = false;
     // Space warp's motion drawn once between the eyes for the world, each eye's made from it, the car the eyes sit in

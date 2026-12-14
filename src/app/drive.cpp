@@ -1520,7 +1520,7 @@ void Drive::shade_sun() {
     if (look_.raining() && look_.spray && spray_ > 0) light::spray_fog(light_, spray_);
     // The falling drops lit by the rain's sky: its haze's light (the background through them, lighter).
     rain_drops_.color = light_.fog;
-    light_.rain = rain_drops_.count > 0 || rain_drops_.splash_count > 0 ? &rain_drops_ : nullptr;
+    light_.rain = rain_drops_.count > 0 || rain_drops_.splash.total > 0 ? &rain_drops_ : nullptr;
     windscreen_.sky = light_.fog;
     light_.windscreen = windscreen_.on ? &windscreen_ : nullptr;
 }
@@ -1559,10 +1559,13 @@ void Drive::update_rain(double seconds) {
     const float box[3] = {d.box.x, d.box.y, d.box.z}, fall[3] = {d.fall.x, d.fall.y, d.fall.z};
     for (int k = 0; k < 3; ++k) rain_fallen_[k] = std::fmod(rain_fallen_[k] + double(fall[k]) * seconds, double(box[k]));
     d.offset = {float(rain_fallen_[0]), float(rain_fallen_[1]), float(rain_fallen_[2])};
-    // Where they land: as many as it rains, fewer the faster the eyes go; on firm ground, as many ripples as there is
-    // standing water (all but a tenth of them from a water of 0.6 up; ours), larger in heavier rain.
-    d.splash_count = look_.raining() && look_.splashes ? render::rain_splash_count(rain_.intensity, gr::length(d.viewer)) : 0;
-    splash_clock_ = std::fmod(splash_clock_ + seconds, double(d.splash_period) * 4096);
+    // Where they land: as many as it rains out to the reach, fewer the faster the eyes go (the near ones most); on firm
+    // ground near the eyes, as many ripples as there is standing water (all but a tenth of them from a water of 0.6 up;
+    // ours), larger in heavier rain.
+    d.splash = look_.raining() && look_.splashes ? render::splash_layout(rain_.intensity, gr::length(d.viewer), rain_options_.splash_reach)
+                                            : render::SplashLayout{};
+    splash_clock_ = std::fmod(splash_clock_ + seconds, double(d.splash.ring[0].period) * 4096);
+    d.lamp_light = rain_options_.lamp_light;
     landing_clock_ = std::fmod(landing_clock_ + seconds, 4096.0);
     d.splash_time = float(splash_clock_);
     d.ripples = 0.9f * std::clamp(rain_.water / 0.6f, 0.0f, 1.0f);
@@ -1874,38 +1877,42 @@ void Drive::cast_rain_cover(const gr::Vec3& eyes) {
 }
 
 void Drive::cast_splash_ground(const gr::Vec3& eyes) {
-    // The ground where the drops land about the eyes (render::RainDrops ground): each cell's topmost surface at its middle,
-    // cast down from 40 m over the eyes, its slopes from the surface's normal and its kind from its surface (firm: one
-    // of the track's or the pit lane's; soft: any other but a wall), a few rows a frame, begun again once the eyes are 3
-    // m from its middle (the splashes' square, 18 m, inside its 24 m).
+    // The ground where the drops land about the eyes (render::RainDrops ground), a grid for each of the splashes' rings
+    // (1.5 m cells for the near square, then twice the size each ring): each cell's topmost surface at its middle, cast
+    // down from 40 m over the eyes, its slopes from the surface's normal and its kind from its surface (firm: one of the
+    // track's or the pit lane's; soft: any other but a wall), a few rows a frame, begun again once the eyes are two
+    // cells from its middle (each ring, out to 9, 18, 36 m, inside its grid's 12, 24, 48 m).
     constexpr int kSide = render::RainDrops::kGround;
-    constexpr float kCell = 1.5f;
     render::RainDrops& d = rain_drops_;
     const sim::Ground* ground = road();
-    if (!ground || d.splash_count <= 0) return;
-    if (ground_row_ < 0) {
-        const float half = kSide * kCell / 2;
-        const bool far = d.ground_cell <= 0 || std::fabs(eyes.x - (d.ground_x + half)) > 3 || std::fabs(eyes.z - (d.ground_z + half)) > 3;
-        if (!far) return;
-        ground_next_x_ = eyes.x - half, ground_next_z_ = eyes.z - half, ground_row_ = 0;
-    }
-    for (int rows = 0; rows < 4 && ground_row_ < kSide; ++rows, ++ground_row_)
-        for (int x = 0; x < kSide; ++x) {
-            float* cell = ground_next_[ground_row_ * kSide + x];
-            const double cx = ground_next_x_ + (x + 0.5) * kCell, cz = ground_next_z_ + (ground_row_ + 0.5) * kCell;
-            const auto hit = ground->cast({cx, double(eyes.y) + 40, cz}, {0, -1, 0}, 140);
-            cell[0] = cell[1] = cell[2] = cell[3] = 0;
-            if (!hit || hit->normal.y < 0.5) continue; // (none, or too steep to stand water on)
-            const sim::Surface* surface = hit->surface >= 0 ? &ground->surface(hit->surface) : nullptr;
-            if (surface && surface->wall) continue;
-            cell[0] = float(hit->point.y);
-            cell[1] = float(-hit->normal.x / hit->normal.y), cell[2] = float(-hit->normal.z / hit->normal.y);
-            cell[3] = surface && (surface->valid_track || surface->pitlane) ? 2.0f : 1.0f;
+    if (!ground || d.splash.total <= 0) return;
+    for (int g = 0; g < d.splash.rings; ++g) {
+        const float cell_m = 1.5f * float(1 << g), half = kSide * cell_m / 2;
+        int& row = ground_row_[g];
+        if (row < 0) {
+            const bool far = d.ground_cell[g] <= 0 || std::fabs(eyes.x - (d.ground_x[g] + half)) > 2 * cell_m ||
+                             std::fabs(eyes.z - (d.ground_z[g] + half)) > 2 * cell_m;
+            if (!far) continue;
+            ground_next_x_[g] = eyes.x - half, ground_next_z_[g] = eyes.z - half, row = 0;
         }
-    if (ground_row_ >= kSide) {
-        std::copy(&ground_next_[0][0], &ground_next_[0][0] + kSide * kSide * 4, &d.ground[0][0]);
-        d.ground_x = ground_next_x_, d.ground_z = ground_next_z_, d.ground_cell = kCell;
-        ground_row_ = -1;
+        for (int rows = 0; rows < 4 && row < kSide; ++rows, ++row)
+            for (int x = 0; x < kSide; ++x) {
+                float* cell = ground_next_[g][row * kSide + x];
+                const double cx = ground_next_x_[g] + (x + 0.5) * cell_m, cz = ground_next_z_[g] + (row + 0.5) * cell_m;
+                const auto hit = ground->cast({cx, double(eyes.y) + 40, cz}, {0, -1, 0}, 140);
+                cell[0] = cell[1] = cell[2] = cell[3] = 0;
+                if (!hit || hit->normal.y < 0.5) continue; // (none, or too steep to stand water on)
+                const sim::Surface* surface = hit->surface >= 0 ? &ground->surface(hit->surface) : nullptr;
+                if (surface && surface->wall) continue;
+                cell[0] = float(hit->point.y);
+                cell[1] = float(-hit->normal.x / hit->normal.y), cell[2] = float(-hit->normal.z / hit->normal.y);
+                cell[3] = surface && (surface->valid_track || surface->pitlane) ? 2.0f : 1.0f;
+            }
+        if (row >= kSide) {
+            std::copy(&ground_next_[g][0][0], &ground_next_[g][0][0] + kSide * kSide * 4, &d.ground[g][0][0]);
+            d.ground_x[g] = ground_next_x_[g], d.ground_z[g] = ground_next_z_[g], d.ground_cell[g] = cell_m;
+            ++d.ground_version, row = -1;
+        }
     }
 }
 

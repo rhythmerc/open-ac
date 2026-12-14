@@ -77,7 +77,17 @@ namespace openac::render {
 
 namespace gr = gt3r::render;
 
+// The lights on the ground as rain.vert and splash.vert read them (ShadowUniforms' ground, ground_level, ground_more;
+// ground_more w: how much of their light they take).
+struct GroundLightUniforms {
+    float ground[4], level[6][4], more[4];
+};
+
 namespace {
+
+// How much of the light the track's lamps give the ground below them the falling drops and the splashes take (ours,
+// by eye).
+constexpr float kRainGroundLight = 0.7f, kSplashGroundLight = 1.0f;
 
 // Where a mesh's draw distances are measured from, in the world: its box's middle, or the middle of the mesh a piece
 // was cut from (MeshSurface::lod_from).
@@ -131,6 +141,7 @@ struct RainVertexUniforms {
     float car[16];
     float car_lo[4], car_hi[4], cover[4], color[4];
     float lamp_at[2][4], lamp_dir[2][4], lamp_color[2][4];
+    GroundLightUniforms ground;
     float heights[RainDrops::kCover * RainDrops::kCover];
 };
 static_assert(RainDrops::kLamps == 2 && RainDrops::kCover * RainDrops::kCover == 144 * 4, "rain.vert's arrays");
@@ -139,14 +150,17 @@ struct RainFragmentUniforms {
     float target[4];
 };
 
-// shaders/splash.vert's (std140).
+// shaders/splash.vert's (std140); its ground grids in a storage buffer (RainDrops::ground, std430).
 struct SplashVertexUniforms {
     float view_proj[2][16];
-    float head[4], timing[4], look[4], ground_at[4], color[4];
+    float head[4], motion[4], timing[4], look[4], color[4];
     float lamp_at[2][4], lamp_dir[2][4], lamp_color[2][4];
-    float ground[RainDrops::kGround * RainDrops::kGround][4];
+    float ground_at[SplashLayout::kRings][4], ring_edges[SplashLayout::kRings][4], ring_look[SplashLayout::kRings][4];
+    float section_at[SplashLayout::kSections][4], section_of[SplashLayout::kSections][4];
+    GroundLightUniforms ground;
 };
-static_assert(RainDrops::kGround * RainDrops::kGround == 256, "splash.vert's array");
+static_assert(SplashLayout::kRings == 3 && SplashLayout::kSections == 9 && RainDrops::kGrounds == 3, "splash.vert's arrays");
+static_assert(sizeof(SplashVertexUniforms) <= 4096 && sizeof(RainVertexUniforms) <= 4096, "a uniform block SDL binds whole");
 
 // shaders/windscreen.vert's and .frag's (std140).
 struct WindscreenVertexUniforms {
@@ -519,12 +533,12 @@ SDL_GPUGraphicsPipeline* ForwardRenderer::rain_pipeline(const PipelineTarget& t,
     SDL_GPUShader* vs = nullptr;
     SDL_GPUShader* fs = nullptr;
     if (splashes) {
-        vs = mv ? ctx_.create_shader(spirv(shaders::splash_vert_multiview_spv, sizeof(shaders::splash_vert_multiview_spv)), true, 0, 1)
-                : ctx_.create_shader(spirv(shaders::splash_vert_spv, sizeof(shaders::splash_vert_spv)), true, 0, 1);
+        vs = mv ? ctx_.create_shader(spirv(shaders::splash_vert_multiview_spv, sizeof(shaders::splash_vert_multiview_spv)), true, 1, 1, 1)
+                : ctx_.create_shader(spirv(shaders::splash_vert_spv, sizeof(shaders::splash_vert_spv)), true, 1, 1, 1);
         fs = ctx_.create_shader(spirv(shaders::splash_frag_spv, sizeof(shaders::splash_frag_spv)), false, 0, 1);
     } else {
-        vs = mv ? ctx_.create_shader(spirv(shaders::rain_vert_multiview_spv, sizeof(shaders::rain_vert_multiview_spv)), true, 0, 1)
-                : ctx_.create_shader(spirv(shaders::rain_vert_spv, sizeof(shaders::rain_vert_spv)), true, 0, 1);
+        vs = mv ? ctx_.create_shader(spirv(shaders::rain_vert_multiview_spv, sizeof(shaders::rain_vert_multiview_spv)), true, 1, 1)
+                : ctx_.create_shader(spirv(shaders::rain_vert_spv, sizeof(shaders::rain_vert_spv)), true, 1, 1);
         fs = ctx_.create_shader(spirv(shaders::rain_frag_spv, sizeof(shaders::rain_frag_spv)), false, 0, 1);
     }
     SDL_GPUGraphicsPipeline* p = nullptr;
@@ -956,6 +970,19 @@ void ForwardRenderer::resolve_mirror(SDL_GPUCommandBuffer* cmd, MirrorTarget& t,
     t.shown = next, t.last_frame = mirror_frame_;
 }
 
+SDL_GPUTextureSamplerBinding ForwardRenderer::ground_light_uniforms(const Views& views, float share, GroundLightUniforms& u) const {
+    u = {};
+    if (share <= 0 || !ground_ready_ || !low_lights_for(views) || !ground_lit_ || !low_sampler_) return {mirror_blank_, reflection_sampler_};
+    u.ground[0] = float(std::min(ground_levels_, 6)), u.ground[1] = 1.0f / (0.875f * ground_half_);
+    u.ground[2] = ground_eye_[0], u.ground[3] = ground_eye_[1];
+    for (int level = 0; level < std::min(ground_levels_, 6); ++level) {
+        const float half = ground_half_ * float(1 << level);
+        u.level[level][0] = ground_corner_[level][0], u.level[level][1] = ground_corner_[level][1], u.level[level][2] = 0.5f / half;
+    }
+    u.more[2] = ground_rows_, u.more[3] = share;
+    return {ground_lit_, low_sampler_};
+}
+
 void ForwardRenderer::draw_rain(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light) {
     draw_splashes(cmd, pass, views, light);
     const RainDrops* r = light.rain;
@@ -988,16 +1015,44 @@ void ForwardRenderer::draw_rain(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         put(u.lamp_color[i], l.color, 0);
     }
     std::copy(std::begin(r->heights), std::end(r->heights), u.heights);
+    const SDL_GPUTextureSamplerBinding ground = ground_light_uniforms(views, r->lamp_light ? kRainGroundLight : 0.0f, u.ground);
     const RainFragmentUniforms f{{output_power(light, Eyes), mark_moving_ ? 1.0f : 0.0f, 0, 0}};
     SDL_BindGPUGraphicsPipeline(pass, rain_);
+    SDL_BindGPUVertexSamplers(pass, 0, &ground, 1);
     SDL_PushGPUVertexUniformData(cmd, 0, &u, sizeof(u));
     SDL_PushGPUFragmentUniformData(cmd, 0, &f, sizeof(f));
     SDL_DrawGPUPrimitives(pass, 6, Uint32(r->count), 0, 0);
 }
 
+void ForwardRenderer::upload_splash_ground(SDL_GPUCommandBuffer* cmd, const Lighting& light) {
+    const RainDrops* r = light.rain;
+    if (!splash_ || !r || r->splash.total <= 0 || (splash_ground_ready_ && r->ground_version == splash_ground_version_)) return;
+    SDL_GPUDevice* d = ctx_.device();
+    constexpr Uint32 bytes = sizeof(r->ground);
+    if (!splash_ground_) {
+        splash_ground_ = light_buffer(bytes);
+        SDL_GPUTransferBufferCreateInfo ti{};
+        ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+        ti.size = bytes;
+        splash_ground_upload_ = SDL_CreateGPUTransferBuffer(d, &ti);
+    }
+    if (!splash_ground_ || !splash_ground_upload_) return;
+    void* at = SDL_MapGPUTransferBuffer(d, splash_ground_upload_, true);
+    if (!at) return;
+    std::memcpy(at, r->ground, bytes);
+    SDL_UnmapGPUTransferBuffer(d, splash_ground_upload_);
+    SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
+    const SDL_GPUTransferBufferLocation from{splash_ground_upload_, 0};
+    const SDL_GPUBufferRegion to{splash_ground_, 0, bytes};
+    SDL_UploadToGPUBuffer(copy, &from, &to, true);
+    SDL_EndGPUCopyPass(copy);
+    splash_ground_version_ = r->ground_version, splash_ground_ready_ = true;
+}
+
 void ForwardRenderer::draw_splashes(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light) {
     const RainDrops* r = light.rain;
-    if (!splash_ || !r || r->splash_count <= 0 || r->ground_cell <= 0) return;
+    if (!splash_ || !r || r->splash.total <= 0 || !splash_ground_ready_) return;
+    const SplashLayout& l = r->splash;
     const Views& drawn = mark_moving_ && !jitter_moving_ ? still_ : views;
     SplashVertexUniforms u{};
     for (int v = 0; v < 2; ++v) {
@@ -1007,24 +1062,37 @@ void ForwardRenderer::draw_splashes(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass
     const gr::Vec3 head = views.count > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
     const auto put = [](float* to, const gr::Vec3& v, float w) { to[0] = v.x, to[1] = v.y, to[2] = v.z, to[3] = w; };
     put(u.head, head, r->splash_time);
-    u.timing[0] = r->splash_side, u.timing[1] = r->splash_period, u.timing[2] = r->crown_life, u.timing[3] = r->ripple_life;
+    put(u.motion, r->viewer, float(l.sections));
+    u.timing[2] = r->crown_life, u.timing[3] = r->ripple_life;
     u.look[0] = r->ripples, u.look[1] = r->splash_size, u.look[2] = r->splash_alpha, u.look[3] = r->least_angle;
-    u.ground_at[0] = r->ground_x, u.ground_at[1] = r->ground_z, u.ground_at[2] = r->ground_cell, u.ground_at[3] = float(RainDrops::kGround);
     const int lamps = std::clamp(r->lamp_count, 0, RainDrops::kLamps);
     put(u.color, r->color, float(lamps));
     for (int i = 0; i < lamps; ++i) {
-        const RainDrops::Lamp& l = r->lamps[i];
-        put(u.lamp_at[i], l.position, l.range);
-        put(u.lamp_dir[i], l.direction, l.cos_half);
-        put(u.lamp_color[i], l.color, 0);
+        const RainDrops::Lamp& lamp = r->lamps[i];
+        put(u.lamp_at[i], lamp.position, lamp.range);
+        put(u.lamp_dir[i], lamp.direction, lamp.cos_half);
+        put(u.lamp_color[i], lamp.color, 0);
     }
-    for (int k = 0; k < RainDrops::kGround * RainDrops::kGround; ++k)
-        for (int j = 0; j < 4; ++j) u.ground[k][j] = r->ground[k][j];
+    for (int k = 0; k < l.rings; ++k) {
+        const SplashLayout::Ring& ring = l.ring[k];
+        const float g[4] = {r->ground_x[k], r->ground_z[k], r->ground_cell[k], float(RainDrops::kGround)};
+        const float e[4] = {SplashLayout::kFade * ring.inner, ring.inner, SplashLayout::kFade * ring.outer, ring.outer};
+        const float o[4] = {ring.scale, ring.period, ring.ripples ? 1.0f : 0.0f, 0};
+        std::copy(g, g + 4, u.ground_at[k]), std::copy(e, e + 4, u.ring_edges[k]), std::copy(o, o + 4, u.ring_look[k]);
+    }
+    for (int k = 0; k < l.sections; ++k) {
+        const SplashLayout::Section& q = l.section[k];
+        const float a[4] = {q.x0, q.z0, q.x1 - q.x0, q.z1 - q.z0}, n[4] = {float(q.first), float(q.count), float(q.ring), 0};
+        std::copy(a, a + 4, u.section_at[k]), std::copy(n, n + 4, u.section_of[k]);
+    }
+    const SDL_GPUTextureSamplerBinding ground = ground_light_uniforms(views, r->lamp_light ? kSplashGroundLight : 0.0f, u.ground);
     const RainFragmentUniforms f{{output_power(light, Eyes), mark_moving_ ? 1.0f : 0.0f, 0, 0}};
     SDL_BindGPUGraphicsPipeline(pass, splash_);
+    SDL_BindGPUVertexSamplers(pass, 0, &ground, 1);
+    SDL_BindGPUVertexStorageBuffers(pass, 0, &splash_ground_, 1);
     SDL_PushGPUVertexUniformData(cmd, 0, &u, sizeof(u));
     SDL_PushGPUFragmentUniformData(cmd, 0, &f, sizeof(f));
-    SDL_DrawGPUPrimitives(pass, 6, Uint32(r->splash_count), 0, 0);
+    SDL_DrawGPUPrimitives(pass, 6, Uint32(l.total), 0, 0);
 }
 
 float ForwardRenderer::output_power(const Lighting& light, Into into) const {
@@ -1104,6 +1172,7 @@ void ForwardRenderer::upload_lights(SDL_GPUCommandBuffer* cmd, const Lighting& l
     std::fill(std::begin(lights_grid_), std::end(lights_grid_), 0.0f);
     light_stats_ = {};
     draw_wet_lamps(cmd, light, views);
+    upload_splash_ground(cmd, light);
     if (!light.lights || light.lights->empty() || views.count < 1 || lights_per_tile_ <= 0) return; // (0 a tile: none)
     const gr::Vec3 eyes = views.count > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
     const Uint64 t0 = SDL_GetTicksNS();
@@ -1449,6 +1518,8 @@ ForwardRenderer::~ForwardRenderer() {
     for (SDL_GPUBuffer* b : light_buffers_)
         if (b) SDL_ReleaseGPUBuffer(d, b);
     if (light_upload_) SDL_ReleaseGPUTransferBuffer(d, light_upload_);
+    if (splash_ground_) SDL_ReleaseGPUBuffer(d, splash_ground_);
+    if (splash_ground_upload_) SDL_ReleaseGPUTransferBuffer(d, splash_ground_upload_);
     for (int v = 0; v < 4; ++v)
         for (int k = 0; k < 3; ++k)
             for (SDL_GPUGraphicsPipeline* q : {mirror_pipeline_[v][k], mirror_multiview_[v][k]})

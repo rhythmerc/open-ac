@@ -435,7 +435,7 @@ struct DriveScene : HeadsetScene {
         return m;
     }
     // The seated space (-z ahead, x right) at the eyes (z ahead, x to the car's left): turned half a turn.
-    gr::Mat4 world_from_seated() const override { return drive->eyes() * gr::rotate_y(3.14159265f); }
+    gr::Mat4 world_from_seated() const override { return drive->eyes() * gr::rotate_y(3.14159265f * (1 - opt.head_yaw / 180)); }
     float near_plane() const override { return 0.02f; }
     int steady_edges() const override { return chosen.space_warp_edges ? std::clamp(chosen.space_warp_margin, 1, 8) : 0; }
     float edge_reach() const override { return chosen.space_warp_reach; }
