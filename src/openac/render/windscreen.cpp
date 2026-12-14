@@ -206,7 +206,7 @@ GlassDrift cabin_glass_drift(const gr::Vec3& velocity, const gr::Vec3& accel, co
         // Thrown by braking, accelerating and turning, as on the windscreen.
         const float tx = gr::dot(thrown, a), ty = gr::dot(thrown, b), force = std::hypot(tx, ty);
         if (force > 1e-3f) {
-            const float s = 0.5f * std::clamp((force - 1.0f) / 6.0f, 0.0f, 1.0f);
+            const float s = thrown_speed(force);
             u += s * tx / force, v += s * ty / force;
         }
         out.along[k][0] = u, out.along[k][1] = v;
@@ -220,6 +220,12 @@ GlassDrift cabin_glass_drift(const gr::Vec3& velocity, const gr::Vec3& accel, co
     }
     return out;
 }
+
+float downpour(float intensity) { return smooth(0.3f, 0.7f, intensity); }
+
+float glass_film(float intensity, float speed) { return downpour(intensity) * (1 - 0.35f * smooth(15, 50, speed)); }
+
+float thrown_speed(float force) { return 0.25f * smooth(1.5f, 9.0f, force); }
 
 float cabin_glass_rate(Windscreen::GlassKind kind, float speed) {
     const float moving = smooth(3, 25, speed);
@@ -259,7 +265,9 @@ std::optional<WindscreenGlass> find_windscreen(const gt3r::scene::Model& car, co
                     }
                 }
             }
-            if (found.mesh >= 0) hits.push_back(found);
+            // (Glass facing the side, a side window the rays at the sides reach: not the windscreen, nor its plane. Counted,
+            // it tilted the plane towards that side; the far side's glass and wiper then lay off it, never wiped: the RX-7's.)
+            if (found.mesh >= 0 && std::fabs(found.normal.x) < 0.6f) hits.push_back(found);
         }
     std::map<int, int> count;
     for (const Hit& h : hits) ++count[h.mesh];

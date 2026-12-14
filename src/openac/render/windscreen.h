@@ -87,6 +87,9 @@ struct Windscreen {
     float dried[kGlasses][kPast] = {};
     float life[2] = {60, 120};  // a drop's life drying, seconds: the first plus the second times its size (0..1)
     float meander = 0.2f;       // how far a running drop wanders across its way as it goes (of its slot)
+    // The water's film over each glass in heavy rain (glass_film; 0 none .. 1 the most): the windscreen's, then each
+    // kind's. The windscreen's comes back over a third of a drop's time after a wiper passes.
+    float film[1 + kKinds] = {};
 };
 
 // The past of one glass's drop clock (Windscreen::past and dried): what each layer's slots had moved and how long the
@@ -165,10 +168,15 @@ GlassPanels glass_panels(const gt3r::scene::Model& car, const WindscreenGlass& g
 // other glass"). The running drops (`along`): the air drags them back along the side glass and the roof (from about
 // 20 km/h; 1 m/s along the side at 200 km/h, a little up as it goes), little on the rear glass in the car's wake;
 // gravity runs them down vertical glass when the air is slow (2 cm/s); braking, accelerating and a turn throw them the
-// other way in the glass's plane (from 0.1 g: 0.5 m/s at 0.7 g, as on the windscreen). The clinging ones (`cling`,
+// other way in the glass's plane (thrown_speed, as on the windscreen). The clinging ones (`cling`,
 // their mean speed the running ones' way): still until the air pushes them (from 50 km/h, 3 cm/s at 160 km/h along the
 // side glass), sticking and slipping. The share running (`running`): 12% at rest in a drizzle to 25% in heavy rain
 // (drops merging into larger ones), up to 60% at speed (the air moving the smaller ones too). Ours, set by eye.
+// How fast a braking, accelerating or turning car's force (`force`, m/s^2 in the glass's plane; eased over half a
+// second by the caller: a moment's jolt moves none) throws the running drops along the glass: from 0.15 g, 0.2 m/s
+// at 0.7 g, 0.25 m/s past 0.9 g. Set by eye (2026-12-14: half of what it was, which the headset showed too quick).
+float thrown_speed(float force);
+
 struct GlassDrift {
     float along[Windscreen::kKinds][2];
     float cling[Windscreen::kKinds];
@@ -210,6 +218,14 @@ struct ScreenCling {
     float speed = 0, running = 0;
 };
 ScreenCling windscreen_cling(float speed, float intensity);
+// How far the rain of `intensity` is towards the heaviest the weather gives (0 to light rain, 0.3; 1 from 0.7, a
+// downpour): more drops on the glass (not larger: large drops close to the eyes look comical), and a film of water between them (glass_film), so that a downpour
+// is hard to see through. Ours, set by eye (2026-12-14: at most a twentieth of the glass was covered).
+float downpour(float intensity);
+// The film of water over the glass in rain of `intensity` (0 none .. 1 the most; from light rain on, downpour) at
+// `speed` m/s (thinner as the air sweeps it: two thirds of it from 180 km/h).
+float glass_film(float intensity, float speed);
+
 // How fast the glass dries (Windscreen::dried's seconds a second): only as the rain stops (none in rain of 0.03 or
 // more), faster with the air past it (`speed` m/s: twice at 54 km/h).
 float glass_drying(float intensity, float speed);

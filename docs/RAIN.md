@@ -512,7 +512,9 @@ Drops drawn on the glass itself, so they sit where the glass is for both eyes (n
 VR):
 
 - **Which glass**: found once the car is loaded, from the driver's eyes (`[GRAPHICS] DRIVEREYES`): 28 rays fanned ahead
-  (35 degrees each side, 10 down to 20 up) to the first blended triangle within 2 m; the meshes hit three times or more
+  (35 degrees each side, 10 down to 20 up) to the first blended triangle within 2 m, glass facing the side (its normal
+  more than 0.6 across) left out (a side window the outer rays reach: counted, it tilted the plane towards that side and
+  the far side's glass and wiper lay off it, never wiped: the Mazda RX-7's); the meshes hit three times or more
   are the windscreen (`MeshSurface::windscreen`). Its plane: through the hits, facing as their triangles do; its frame
   x across, y up along it, z out of it; its extent the glass's vertices facing within 45 degrees of it and within 12 cm
   of the plane (not the side windows or a glass roof of the same mesh). None (an open car, an open-wheeler's small
@@ -522,12 +524,20 @@ VR):
   same vertices and depth: an alpha-blended pass of its own pipeline, no depth written). In the glass's frame a grid of
   1.4 cm slots; each slot takes a new drop now and then (a clock counting drops a slot: 1.1 x intensity^1.1 a second,
   so one every 2 s at 0.5; none while under a roof), holding the last it took; 55% of the slots hold one (those
-  that landed off the glass and came on with the air not drawn: below). A drop 2 to 9 mm across (most of them small), larger in heavier rain. At the start of a drive in rain on
+  that landed off the glass and came on with the air not drawn: below), up to 95% in a downpour (`render::downpour`:
+  from light rain, 0.3, to 0.7, the weather's most). A drop 2 to 9 mm across (most of them small), larger in heavier
+  rain up to heavy (0.6), no larger past it (large drops close to the eyes look comical: more, not larger).
+- **The film** (ours, set by eye; 2026-12-14: before it, at most a twentieth of the glass was covered at the weather's
+  most, easy to see through): heavy rain leaves a film of water between the drops (`render::glass_film`: from light
+  rain to all of it at 0.7, a third less from 180 km/h): the world behind it smeared (the reflection map at a coarse
+  level, bent by two crossed waves moving with the drops) over up to 0.7 of the view. On the windscreen it comes back
+  over a third of a drop's time after a wiper passes (under half a second in a downpour); on the other glass it stays
+  (a little less on a glass roof). It gathers over a few seconds and goes over about half a minute as the rain stops. At the start of a drive in rain on
   a wet road the glass starts covered, else clear.
 - **The air**: from 30 km/h the slots move up the glass (0.7 m/s at 200 km/h, smoothly between), drawn out up to four
   times their length below them, as drops dragged up by the air (ours).
 - **Turning** (ours, set by eye; drops sliding across in a turn were one of Driveclub's touches): the drops also
-  drift across the glass, to the turn's outside as its force throws them (from 0.1 g; 0.5 m/s at 0.7 g) and with the
+  drift across the glass, to the turn's outside as its force throws them (`render::thrown_speed`, the force eased over half a second: from 0.15 g, 0.2 m/s at 0.7 g; half of what it was before 2026-12-14, too quick in the headset) and with the
   air when it meets the car at an angle (its slide), smoothed over a quarter of a second. They are drawn out behind them
   the way they move, sooner across than up (from 0.03 m/s across), each tail at most a slot long. Their slots are
   placed without a grid: each row moved across by its own amount, a drop anywhere in its slot that keeps it whole, and
@@ -578,7 +588,7 @@ VR):
     on each kind's two axes): the air drags them back along the side glass (1 m/s at 200 km/h, none below 20 km/h,
     a seventh of it up) and the roof (0.8 of it); little in the rear glass's wake (0.15); gravity runs them down
     vertical glass at 2 cm/s while the air is slower than 4 m/s along it (gone by 15 m/s); braking, accelerating and a
-    turn throw them the other way in the glass's plane as on the windscreen (from 0.1 g, 0.5 m/s at 0.7 g; a bump's
+    turn throw them the other way in the glass's plane as on the windscreen (`render::thrown_speed`, eased; a bump's
     rise and fall left out). Smoothed over a quarter of a second. These are the running drops' (below).
   - **Running and clinging** (the facts below; the numbers ours, set by eye): a drop on glass stays where it is until
     a force larger than the glass's hold moves it. The hold is contact-angle hysteresis: the drop's back edge (its

@@ -209,6 +209,7 @@ struct WindscreenFragmentUniforms {
     float past[Windscreen::kGlasses * Windscreen::kPast][4];
     float dried[Windscreen::kGlasses * Windscreen::kPast / 4][4];
     float slipping[4];
+    float film[4];
 };
 static_assert(Windscreen::kGlasses * Windscreen::kPast == 36, "windscreen.frag's past and dried");
 static_assert(Windscreen::kCellsX * Windscreen::kCellsY == 72 * 16, "windscreen.frag's array");
@@ -824,7 +825,7 @@ void ForwardRenderer::draw_windscreen(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPa
         for (int c = 0; c < 4; ++c) fu.other_box[k][c] = w.box[k][c];
     }
     fu.screen_cling[0] = w.cling[0], fu.screen_cling[1] = w.cling[1], fu.screen_cling[2] = w.travel[0], fu.screen_cling[3] = w.travel[1];
-    for (int g = 0; g < Windscreen::kGlasses; ++g) fu.slipping[g] = w.slipping[g];
+    for (int g = 0; g < Windscreen::kGlasses; ++g) fu.slipping[g] = w.slipping[g], fu.film[g] = w.film[g];
     fu.screen_drops[0] = w.running, fu.screen_drops[1] = w.meander, fu.screen_drops[2] = w.life[0], fu.screen_drops[3] = w.life[1];
     for (int g = 0; g < Windscreen::kGlasses; ++g)
         for (int k = 0; k < Windscreen::kPast; ++k) {
