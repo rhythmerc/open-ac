@@ -283,7 +283,10 @@ the AE86's seat at the back of a 10-car grid at Highlands, night, rain 0.4, eyes
 eyes' pass 16.9 ms without, 19.2 to 19.4 with (+2.3 to 2.4 ms); drawn with a shader that writes nothing at once, 17.05:
 its arithmetic, not its draws. Each of its drop's numbers had a hash of its own (four a slot looked at, eight integer
 multiplies each, slow on a mobile GPU); one hash, a byte each, 18.8 to 18.9 (−0.4 ms, the look the same). Its other glass
-there within the noise. The
+there within the noise. Drops neither drawn out (no streak) nor sticking and slipping lie whole in their slots, and
+then only the slot a pixel is in is looked at, not the one ahead and across: the eyes' pass 19.56 ms before (with the
+other glass's running and clinging drops), 18.84 and 18.45 after (−0.7 to 1.1 ms, parked; the desktop's picture the
+same bit for bit). The
 other glass (2026-12-13, the Abarth at Magione at rain 0.5, the head ahead, two runs each way of 600 frames): the eyes'
 pass 2.23 to 2.38 ms without, 2.28 to 2.41 with in the steadier run (within the noise; the other run 2.40 to 2.66, the
 GPU shared). Its pixels are the side windows at the view's edges, the same shader's work each; on the Quest perhaps

@@ -88,8 +88,10 @@ bool drop_in(vec2 q0, vec2 offset, float scale, uint salt, float stretch, vec2 d
     // A drop's tail reaches back into the slot behind it: here from the one ahead (the way it moves), up or down it
     // and, drifting across, across.
     const int back = dir.x > 0.05 ? 1 : dir.x < -0.05 ? -1 : 0, ahead = dir.y < 0.0 ? -1 : 1;
+    // Drops neither drawn out nor lagging lie whole in their own slots: this slot alone.
+    const bool reaches = stretch > 1.0 || jerky > 0.0;
     for (int k = 0; k < 4; ++k) { // this slot, the one ahead of it and the one its tail comes from across (drawn out past its own)
-        if (k >= 2 && back == 0) break;
+        if (k >= 2 && back == 0 || k >= 1 && !reaches) break;
         const int sy = int(floor(q.y)) + ahead * (k & 1);
         const uint row = uint(int(mod(float(sy), wrap)));
         const float shift = hash4(row * 977u + salt).x; // (each row's own sideways offset)
