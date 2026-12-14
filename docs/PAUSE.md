@@ -61,8 +61,11 @@ They apply at once, behind the screen.
   read it). On the Quest in `args.txt`, with the debug panel's (android/README.md). A headset on a PC keeps none yet.
 
 - **A new player** (2026-12-12): TAA alone (no MSAA), reflections of the sky (`launcher::PlayerSettings`'s own). On a PC
-  without a `settings.json` yet. A new install on the Quest starts so, with Sharpen, Dynamic Resolution and Application
-  Space Warp on, Basic mirrors and Native upscaling (the debug panel's). `saved_args` in `src/app/args_file.cpp`; an
+  without a `settings.json` yet. A new install on the Quest (2026-12-14, the user's own settings) starts with TAA over 2x
+  MSAA (the car left to the MSAA), the eyes at 1.25 of the headset's size, Sharpen, Dynamic Resolution and Application
+  Space Warp on with steady edges (margin 8), a texture bias of -1 under TAA, no debug HUD, the user's haptics (steering
+  push 0.5, the far hand 0.54, lock-up, spin and slide cues 0.25, surfaces 0.23), Basic mirrors and Native upscaling
+  (the debug panel's); reflections at 256, fixed. `saved_args` in `src/app/args_file.cpp`; an
   `args.txt` already there keeps its own. Reflections of the sky gave the Quest 3's dynamic resolution about a fifth
   more at a choke point in SRP's city (the user's measure). Mirrors were Perspective-Correct (and Stereo) until 2026-12-12: in a night drive at SRP with 40 cars of
   traffic, the eyes' dynamic size held 1.03 on average over 30 minutes with them and 1.22 over the 10 after the switch to

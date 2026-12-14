@@ -280,8 +280,8 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
 std::vector<std::string> saved_args() {
     if (gt3r::host_path_exists(args_file())) return read_lines(args_file());
     // A new install's settings (docs/PAUSE.md, launcher::PlayerSettings): the options themselves start plainer, for
-    // checks. TAA alone (taking in the car too, as nothing else smooths it), Sharpen, reflections of the sky.
-    return {"--xr", "--max-picture", "2048", "--taa", "--taa-car", "--msaa", "1", "--sharpening", "1", "--render-scale", "1",
+    // checks. TAA over 2x MSAA (the car left to the MSAA: PlayerSettings::taa_car), Sharpen.
+    return {"--xr", "--max-picture", "2048", "--taa", "--msaa", "2", "--sharpening", "1", "--render-scale", "1",
             "--reflection-size", "0", "--dynamic-resolution", "--space-warp"};
 }
 

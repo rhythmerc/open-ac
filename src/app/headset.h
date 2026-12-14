@@ -93,24 +93,24 @@ struct HeadsetOptions {
     bool mirror_stereo = false;      // for each eye
     bool hud = true;        // the HUD's packages on the panel (docs/HUD.md)
     bool hud_check = false; // the layout of openac.check in place of openac.essentials'
-    bool debug_hud = true;  // the debug HUD: the drive's numbers on the panel
+    bool debug_hud = false;  // the debug HUD: the drive's numbers on the panel
     bool sound = true;      // the car's sounds, heard from the head
     int refresh_hz = 72;    // the display's refresh, when the headset offers it (72, 80, 90, 120)
-    float eye_scale = 1.0f; // the eyes' resolution, of the headset's recommended size (0.7 .. 1.3)
+    float eye_scale = 1.25f; // the eyes' resolution, of the headset's recommended size (0.7 .. 1.3)
     int wheel_degrees = 360; // the motion wheel: the hands' turn from full left to full right (90 .. 900), at most the
                              // car's own (twice its STEER_LOCK)
     bool lock_cue = true;   // the wheel's lock felt through the controllers (feel::WheelLockCue)
     float lock_strength = 1; // its strength (0..1)
     bool steer_push = true;        // the steering's force felt through the controllers (feel::steering_push)
-    float steer_push_strength = 0.35f; // its strength (0..1)
+    float steer_push_strength = 0.5f; // its strength (0..1)
     float steer_push_hz = 80;      // its frequency (Hz, 55..200: the parametric vibration's range)
     bool tire_cues = true;         // the tires at their limits felt through the controllers (feel::tire_cues)
-    float lockup_cue = 0.5f, spin_cue = 0.5f, slide_cue = 0.5f; // each one's strength (0..1)
+    float lockup_cue = 0.25f, spin_cue = 0.25f, slide_cue = 0.25f; // each one's strength (0..1)
     bool road_feel = true;         // the road felt through the controllers (feel/road.h)
-    float bump_cue = 0.5f, surface_cue = 0.5f; // the bumps' and the surfaces' strengths (0..1)
+    float bump_cue = 0.5f, surface_cue = 0.23f; // the bumps' and the surfaces' strengths (0..1)
     bool impacts = true;           // the body's hits and scrapes felt through the controllers (feel/impacts.h)
     float hit_cue = 0.5f, scrape_cue = 0.5f; // the hits' and the scrapes' strengths (0..1)
-    float other_hand = 0.5f;       // the lock's and the push's share on the hand away from the turn (0..1)
+    float other_hand = 0.54f;       // the lock's and the push's share on the hand away from the turn (0..1)
     int foveation = 0;      // 0..3: fewer pixels shaded towards the eyes' edges, when the headset has it (multiview)
     bool space_warp = false; // half the refresh, the headset making the frames between from motion and depth (multiview)
     // Without space warp: half the refresh, each frame shown twice, the headset turning it to the head's pose the second
@@ -118,16 +118,16 @@ struct HeadsetOptions {
     bool half_rate = false;
     // Space warp's motion the head's alone: its vectors zero, its depth kept (the scenery passing the car not carried on).
     bool warp_head_only = false;
-    bool space_warp_edges = false; // its motion steady at edges in depth (render::ForwardRenderer::begin_motion_edges)
+    bool space_warp_edges = true;  // its motion steady at edges in depth (render::ForwardRenderer::begin_motion_edges)
     bool space_warp_near_only = false; // only near things' edges (MotionEdges::slower false)
-    int space_warp_margin = 1;     // how far past their outline, motion texels (1..8), at most
+    int space_warp_margin = 8;     // how far past their outline, motion texels (1..8), at most
     float space_warp_reach = 0.4f; // texels past it for each texel a frame they and what is beside them move apart
     float space_warp_limit = 12;   // the farthest the scenery is moved past the car, motion texels a frame (0: any)
     bool taa = false;       // temporal antialiasing (render/temporal.h; multiview, not with foveation), an experiment:
     float taa_blend = 0.3f, taa_clamp = 1.25f; // render::TemporalOptions
     bool taa_sharp = true;
     float taa_spread = -1;    // the jitter's reach, of a pixel (below 0: half of one, all of one without MSAA)
-    float texture_bias = 0;   // the world's pictures' mip bias while TAA is on (below 0: sharper)
+    float texture_bias = -1;   // the world's pictures' mip bias while TAA is on (below 0: sharper)
     bool taa_car = false;     // the car too (else only what is around it)
     bool taa_auto = false;    // with taa and dynamic_resolution: 2x MSAA in its place while the eyes would be below 0.8 of their
                               // size with it (render/dynamic_resolution.h, TAA Auto)
