@@ -9,7 +9,7 @@ window and the headset's panel (`@media (theme: headset)`).
 | | Does | Also |
 |---|---|---|
 | Resume | goes on | Esc, B |
-| Back to the start | the car on its place, an out lap again | Backspace, Y |
+| Back to the start | the car on its place, an out lap again | Backspace |
 | Recenter (headset) | the seat under the head | X |
 | Settings | the settings, in place of the session | |
 | Debug panel (headset, our own builds) | the ImGui panel with every setting (`headset_menu.h`), in pages (Drive, Display, Wheel); its Back returns here | |

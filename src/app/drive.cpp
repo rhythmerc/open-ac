@@ -1975,13 +1975,15 @@ void Drive::look_from(const gr::Vec3& eyes, float lod_scale) {
         }
     // The cars' headlamps, with their lights on (the road ahead may fall away a little: their floor 6 m down).
     const size_t lamps_end = lights_.size();
-    if (look_.headlamps && lights_on_) {
-        if (car_ && sim_) {
-            light::add_headlamp_beams(car_->headlamps, car_at_, false, lights_);
+    if (look_.headlamps != light::Look::Headlamps::Off) {
+        if (car_ && sim_ && own_lights_on()) {
+            light::add_headlamp_beams(car_->headlamps, car_at_, false, lights_, look_.headlamps == light::Look::Headlamps::High);
             for (size_t i = lamps_end; i < lights_.size(); ++i) lights_[i].kept = true;
         }
-        if (others_) others_->add_headlamps(eyes, lights_);
-        if (traffic_cars_) traffic_cars_->add_headlamps(eyes, lights_);
+        if (lights_on_) {
+            if (others_) others_->add_headlamps(eyes, lights_);
+            if (traffic_cars_) traffic_cars_->add_headlamps(eyes, lights_);
+        }
         for (size_t i = lamps_end; i < lights_.size(); ++i) lights_[i].floor = lights_[i].position.y - 6;
     }
     light_.lights = lights_.empty() ? nullptr : &lights_;
@@ -2089,6 +2091,14 @@ void Drive::update_csp(double seconds) {
 void Drive::set_look(const light::Look& look) {
     look_ = look;
     relight();
+}
+
+light::Look::Headlamps Drive::switch_headlamps() {
+    const light::DriverLamps now = light::next({own_lights_on(), look_.headlamps});
+    own_lights_ = now.lit;
+    look_.headlamps = now.beams; // (read by look_from alone: nothing to light again)
+    place_parts();               // (the lamps' glow)
+    return light::shown(now);
 }
 
 void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
@@ -2617,11 +2627,12 @@ void Drive::place_parts() {
             break;
         }
     if (sim_) max_rpm_ = std::max(max_rpm_, sim_->state().rpm());
-    // The lamps: the brake lamps lit while the brake pedal is pressed, the lights with the sun low.
-    const bool braking = sim_ && brake_ > kBrakeLit;
-    if (!car_->lamps_of.empty()) ac::lamp_glow(car_->gauges.lamps, car_->lamps_of, braking, lights_on_, car_->glow);
+    // The lamps: the brake lamps lit while the brake pedal is pressed, the lights with the sun low (or as the driver
+    // switched them).
+    const bool braking = sim_ && brake_ > kBrakeLit, lit = own_lights_on();
+    if (!car_->lamps_of.empty()) ac::lamp_glow(car_->gauges.lamps, car_->lamps_of, braking, lit, car_->glow);
     for (CarPart& p : car_->parts)
-        if (!p.lamps_of.empty()) ac::lamp_glow(car_->gauges.lamps, p.lamps_of, braking, lights_on_, p.glow);
+        if (!p.lamps_of.empty()) ac::lamp_glow(car_->gauges.lamps, p.lamps_of, braking, lit, p.glow);
     for (size_t i = 0; i < car_->parts.size(); ++i) {
         CarPart& p = car_->parts[i];
         render::ForwardRenderer::Item& item = items_[car_item_ + 1 + i];

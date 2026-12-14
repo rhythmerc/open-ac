@@ -12,7 +12,7 @@
 		<div><h1>Paused</h1><p class="where">{{where}}</p></div>
 		<button id="resume" class="pill main" data-event-click="resume">Resume</button>
 		<div class="group">
-			<button class="row" data-event-click="to_start"><p>Back to the start</p><p class="note">{{headset ? 'Y' : 'Backspace'}}</p></button>
+			<button class="row" data-event-click="to_start"><p>Back to the start</p><p class="note" data-if="!headset">Backspace</p></button>
 			<button class="row" data-if="headset" data-event-click="recenter"><p>Recenter</p><p class="note">{{recentered ? 'Done' : 'X'}}</p></button>
 		</div>
 		<div class="group">

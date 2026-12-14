@@ -120,7 +120,8 @@
 //                                                        (docs/LIGHTING.md); after it, each one alone:
 //            [--lighting display | linear]               lit as AC draws (display space), or in linear light
 //            [--csp-configs on | off]                    a track's CSP config: its materials' glow by the time of day
-//            [--headlamps on | off]                      each car's headlamps light what is ahead of it
+//            [--headlamps on | high | off]               each car's headlamps light what is ahead of it (high: the
+//                                                        player's high beams); in a drive, the pad's Y or L steps them
 //            [--clouds procedural | game | off]          the sky's clouds: our own (docs/CLOUDS.md), the game's pictures, none;
 //                                                        their weather by hand: --cloud-cover <0..1>, --cloud-type <0 stratus
 //                                                        .. 1 cumulus>, --cloud-density <x>, --cloud-base <m>, --cloud-thickness
@@ -650,7 +651,10 @@ int main(int argc, char** argv) {
             if (const auto l = openac::light::Look::preset(argv[++i])) scene.look = *l;
             else std::fprintf(stderr, "--preset %s: vanilla or enhanced\n", argv[i]);
         } else if (a == "--csp-configs" && i + 1 < argc) scene.look.csp_configs = std::string(argv[++i]) == "on";
-        else if (a == "--headlamps" && i + 1 < argc) scene.look.headlamps = std::string(argv[++i]) == "on";
+        else if (a == "--headlamps" && i + 1 < argc) {
+            if (const auto h = openac::light::Look::headlamps_named(argv[++i])) scene.look.headlamps = *h;
+            else std::fprintf(stderr, "--headlamps %s: on, high or off\n", argv[i]);
+        }
         else if (a == "--cloud-seed" && i + 1 < argc) scene.cloud_seed = unsigned(std::strtoul(argv[++i], nullptr, 10));
         else if (a == "--clouds" && i + 1 < argc) {
             if (const auto c = openac::light::Look::clouds_named(argv[++i])) scene.look.clouds = *c;

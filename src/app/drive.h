@@ -200,6 +200,12 @@ public:
     void set_time_speed(double speed) { time_speed_ = std::max(speed, 0.0); }
     // The cars' lights on (lights.ini's [LIGHT_n], and its brake lamps' OFF_COLOR): the sun low or down.
     bool lights_on() const { return lights_on_; }
+    // The player's lights: with the others' until the driver switches them (switch_headlamps), then as switched for the
+    // rest of the drive.
+    bool own_lights_on() const { return own_lights_.value_or(lights_on_); }
+    // The driver's switch (the pad's Y, L): off, on (low beams), high beams, off again (light::next). It sets the
+    // look's headlamps (on or high) and the player's lights; returns what it shows now.
+    light::Look::Headlamps switch_headlamps();
     const light::Look& look() const { return look_; }
     double lights_ms() const { return lights_ms_; } // look_from()'s listing of the lights (the track's, the cars')
     void set_look(const light::Look& look);
@@ -327,6 +333,7 @@ private:
     ac::SunPath sun_path_;
     double hours_ = 10, time_speed_ = 0;
     bool lights_on_ = false;
+    std::optional<bool> own_lights_; // the player's lights as the driver switched them (none: with lights_on_)
     double lights_ms_ = 0;
     struct Floor {
         float y = -1e30f; // none found: its range down

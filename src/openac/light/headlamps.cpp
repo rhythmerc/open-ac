@@ -20,6 +20,16 @@ constexpr float kConcentration = 0.55f; // the road, seen by the beam at a glanc
 constexpr gr::Vec3 kColor{3.0f, 2.8f, 2.5f}; // warm white
 constexpr float kAhead = 0.05f;        // in front of the lamp's glass
 
+// A high beam's spot, added to the low beam (docs/LIGHTING.md "High beams": shaped by published figures for real
+// headlamps, its brightness by their ratios and by eye). Aimed at the horizon with no flat top, a narrower cone
+// brightest in its middle (the hot spot), reaching two and a half times as far.
+constexpr float kHighCone = 30;           // degrees across
+constexpr float kHighSharpness = 0;       // brightest in the middle, fading to the cone's edge
+constexpr float kHighDown = 0.005f;       // 0.3 degrees down (about the horizon)
+constexpr float kHighRange = 150;         // metres
+constexpr float kHighConcentration = 0.4f; // the road far ahead, met at a glance, lit
+constexpr gr::Vec3 kHighColor{3.3f, 3.15f, 2.9f}; // a little whiter and brighter than the low beam at its middle
+
 gr::Vec3 transformed(const gt3r::scene::Mesh& m, const float* p) {
     const auto& t = m.transform; // column-major
     return {t[0] * p[0] + t[4] * p[1] + t[8] * p[2] + t[12], t[1] * p[0] + t[5] * p[1] + t[9] * p[2] + t[13],
@@ -76,25 +86,44 @@ std::vector<gr::Vec3> headlamp_places(const gt3r::scene::Model& model, const std
     return out;
 }
 
-void add_headlamp_beams(const std::vector<gr::Vec3>& places, const gr::Mat4& at, bool merged, std::vector<render::Light>& out) {
+void add_headlamp_beams(const std::vector<gr::Vec3>& places, const gr::Mat4& at, bool merged, std::vector<render::Light>& out, bool high) {
     if (places.empty()) return;
-    render::Light l;
-    l.direction = gr::normalize(at.transform_point({0, -kDown, 1}) - at.transform_point({0, 0, 0}));
-    l.spot = kCone, l.sharpness = kSharpness, l.range = kRange, l.gradient = kGradient, l.color = kColor;
-    l.cutoff = kCutoff, l.cutoff_soft = kCutoffSoft, l.concentration = kConcentration;
-    l.specular = 1;
-    if (merged) {
-        gr::Vec3 mid{};
-        for (const gr::Vec3& p : places) mid = mid + p;
-        l.position = at.transform_point(mid * (1.0f / float(places.size())));
-        l.color = kColor * float(places.size());
-        out.push_back(l);
-        return;
+    render::Light low;
+    low.direction = gr::normalize(at.transform_point({0, -kDown, 1}) - at.transform_point({0, 0, 0}));
+    low.spot = kCone, low.sharpness = kSharpness, low.range = kRange, low.gradient = kGradient, low.color = kColor;
+    low.cutoff = kCutoff, low.cutoff_soft = kCutoffSoft, low.concentration = kConcentration;
+    low.specular = 1;
+    render::Light far = low;
+    far.direction = gr::normalize(at.transform_point({0, -kHighDown, 1}) - at.transform_point({0, 0, 0}));
+    far.spot = kHighCone, far.sharpness = kHighSharpness, far.range = kHighRange, far.color = kHighColor;
+    far.cutoff = far.cutoff_soft = 0, far.concentration = kHighConcentration;
+    for (render::Light* l : {&low, &far}) {
+        if (l == &far && !high) break;
+        if (merged) {
+            gr::Vec3 mid{};
+            for (const gr::Vec3& p : places) mid = mid + p;
+            l->position = at.transform_point(mid * (1.0f / float(places.size())));
+            l->color = l->color * float(places.size());
+            out.push_back(*l);
+            continue;
+        }
+        for (const gr::Vec3& p : places) {
+            l->position = at.transform_point(p);
+            out.push_back(*l);
+        }
     }
-    for (const gr::Vec3& p : places) {
-        l.position = at.transform_point(p);
-        out.push_back(l);
+}
+
+Look::Headlamps shown(const DriverLamps& l) { return l.lit ? l.beams : Look::Headlamps::Off; }
+
+DriverLamps next(const DriverLamps& l) {
+    using H = Look::Headlamps;
+    switch (shown(l)) {
+    case H::Off: return {true, H::On};
+    case H::On: return {true, H::High};
+    case H::High: return {false, H::On};
     }
+    return l;
 }
 
 } // namespace openac::light

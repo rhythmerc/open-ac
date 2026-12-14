@@ -26,10 +26,11 @@ DriveInput::Action DriveInput::event(const SDL_Event& e) {
         if (e.key.repeat) return None;
         if (e.key.key == SDLK_R) reverse_ = !reverse_;
         if (e.key.key == SDLK_BACKSPACE) return reverse_ = false, Reset;
+        if (e.key.key == SDLK_L) return Headlamps;
         return None;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
         if (e.gbutton.button == SDL_GAMEPAD_BUTTON_EAST) reverse_ = !reverse_;
-        if (e.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH) return reverse_ = false, Reset;
+        if (e.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH) return Headlamps; // (a headset's left controller's Y too)
         if (e.gbutton.button == SDL_GAMEPAD_BUTTON_WEST || e.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_STICK) return Recenter;
         return None;
     default:

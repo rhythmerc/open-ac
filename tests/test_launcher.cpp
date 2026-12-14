@@ -10,10 +10,14 @@
 #include "openac/ui/launcher_view.h"
 #include "openac/ui/pictures.h"
 
+#include "args_file.h"
+#include "drive.h"
+
 #include "formats/png_writer.h"
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
@@ -489,4 +493,30 @@ TEST(launcher_press_or_scroll) {
     CHECK(s.car == first);
     press({{680, 260}}, 20);
     CHECK(s.car != first); // another row is there now
+}
+
+TEST(args_file_headlamps) {
+    using H = light::Look::Headlamps;
+    // Each of the three kept and read back, under a preset (high beams keep Enhanced, as its own line after it) and
+    // in a custom look; a line for the headlamps alone read over the preset's.
+    for (const light::Look base : {light::Look::enhanced(), light::Look::vanilla(), [] {
+             light::Look l = light::Look::enhanced();
+             l.linear = false;
+             return l;
+         }()})
+        for (const H h : {H::Off, H::On, H::High}) {
+            app::DriveOptions d;
+            d.look = base, d.look.headlamps = h;
+            const std::vector<std::string> lines = app::with_drive({"--headlamps", "on", "--xr"}, d, false);
+            app::DriveOptions back;
+            back.look = light::Look::vanilla();
+            app::read_look(lines, back);
+            CHECK(back.look == d.look);
+            CHECK(std::count(lines.begin(), lines.end(), "--xr") == 1 && std::count(lines.begin(), lines.end(), "--headlamps") <= 1);
+        }
+    app::DriveOptions d;
+    app::read_look({"--preset", "enhanced", "--headlamps", "high"}, d);
+    CHECK(d.look.headlamps == H::High && std::string(d.look.name()) == "enhanced");
+    app::read_look({"--headlamps", "dazzling"}, d); // (not a state: left as it was)
+    CHECK(d.look.headlamps == H::High);
 }

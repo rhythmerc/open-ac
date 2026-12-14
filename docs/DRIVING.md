@@ -12,7 +12,8 @@ Q/E down and up, the mouse held to look, Shift faster). The keys drive unless th
 | Steer | Left / Right | left stick | left stick, or both grips held: turn the controllers like the wheel |
 | Handbrake | Space | A (bottom face button) | A |
 | Reverse (toggle; taken when slow) | R | B (right face button) | B |
-| Back to the grid spot | Backspace | Y (top face button) | Y |
+| Back to the grid spot | Backspace | | |
+| Headlamps: off, on, high beams ([LIGHTING.md](LIGHTING.md#headlamps-srcopenaclightheadlampsh)) | L | Y (top face button) | Y |
 | The seat recentered on the head | | X, left stick click | X, left stick click |
 | Pause ([PAUSE.md](PAUSE.md)), and back | Esc | Start | left controller's menu button |
 
@@ -62,7 +63,7 @@ stick and A also move between and press its controls.
   own, twice its `STEER_LOCK`) and the display's refresh. On Restart: the resolution (`--eye-scale`), which starts the
   headset's session again and reads the drive again. The Quest app writes these into `args.txt` too, when the panel
   closes.
-- Reset car (as Y), Recenter (as X).
+- Reset car (Backspace on the keyboard; the pause screen's Back to the start), Recenter (as X).
 
 `--menu-shot <png>` (with `--track` and `--car`; any build) draws the panel, open on that drive, into a picture of its
 canvas's size, without a headset.

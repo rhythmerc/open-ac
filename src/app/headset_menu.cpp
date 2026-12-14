@@ -525,13 +525,17 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::EndDisabled();
     ImGui::SetItemTooltip(live.has_csp_config ? "The track's Custom Shaders Patch config: lamps, signs and windows glow by the time of day"
                                               : "This track has no Custom Shaders Patch config");
-    ImGui::Checkbox("Headlamps", &live.look.headlamps);
-    ImGui::SetItemTooltip("Each car's headlamps light what is ahead of it");
     ImGui::SameLine();
     ImGui::BeginDisabled(!live.look.rain || !live.look.wet);
     ImGui::Checkbox("Puddles", &live.look.puddles);
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("In the rain, water standing in the road's dips and low edges, a mirror; its drained parts damp");
+    {
+        int headlamps = int(live.look.headlamps);
+        choices("Headlamps", {{"Off", 0}, {"On", 1}, {"High", 2}}, headlamps);
+        live.look.headlamps = light::Look::Headlamps(headlamps);
+        ImGui::SetItemTooltip("Each car's headlamps light what is ahead of it; High: yours on high beam (Y steps them in a drive)");
+    }
     {
         int clouds = int(live.look.clouds);
         choices("Clouds", {{"Game's", 0}, {"Ours", 1}, {"None", 2}}, clouds);

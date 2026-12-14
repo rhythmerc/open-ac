@@ -545,7 +545,8 @@ int run_scene(const SceneOptions& options) {
                     yaw -= e.motion.xrel * 0.004f;
                     pitch = std::clamp(pitch - e.motion.yrel * 0.004f, -1.5f, 1.5f);
                 }
-                if (input.event(e) == DriveInput::Reset) drive->reset();
+                if (const DriveInput::Action a = input.event(e); a == DriveInput::Reset) drive->reset();
+                else if (a == DriveInput::Headlamps) std::printf("headlamps %s\n", light::Look::name_of(drive->switch_headlamps()));
             }
             if (quit) break;
             const Uint64 now = SDL_GetTicksNS();

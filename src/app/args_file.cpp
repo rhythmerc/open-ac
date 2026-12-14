@@ -80,10 +80,11 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
     // The look: its preset (Vanilla too: Enhanced is the default), or each switch.
     if (const std::string name = d.look.name(); name != "custom") {
         add("--preset", name);
+        if (d.look.headlamps == light::Look::Headlamps::High) add("--headlamps", "high"); // (the preset's are on)
     } else {
         add("--lighting", d.look.linear ? "linear" : "display");
         add("--csp-configs", d.look.csp_configs ? "on" : "off");
-        add("--headlamps", d.look.headlamps ? "on" : "off");
+        add("--headlamps", light::Look::name_of(d.look.headlamps));
         add("--clouds", light::Look::name_of(d.look.clouds));
         add("--rain", d.look.rain ? "on" : "off");
         add("--wet", d.look.wet ? "on" : "off");
@@ -130,7 +131,7 @@ void read_look(const std::vector<std::string>& lines, DriveOptions& d) {
     if (const auto l = light::Look::preset(value_of("--preset"))) d.look = *l;
     if (const std::string l = value_of("--lighting"); !l.empty()) d.look.linear = l == "linear";
     if (const std::string c = value_of("--csp-configs"); !c.empty()) d.look.csp_configs = c == "on";
-    if (const std::string c = value_of("--headlamps"); !c.empty()) d.look.headlamps = c == "on";
+    if (const auto h = light::Look::headlamps_named(value_of("--headlamps"))) d.look.headlamps = *h;
     if (const auto c = light::Look::clouds_named(value_of("--clouds"))) d.look.clouds = *c;
     // --rain: on, off, or a state (the last given wins, as on the command line).
     for (size_t i = 0; i + 1 < lines.size(); ++i) {

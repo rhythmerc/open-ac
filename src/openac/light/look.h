@@ -13,8 +13,10 @@ struct Look {
     bool linear = false;
     // A track's Custom Shaders Patch config (extension/ext_config.ini): its materials' glow by the time of day.
     bool csp_configs = false;
-    // Each car's headlamps light what is ahead of it (with its lights on).
-    bool headlamps = false;
+    // Each car's headlamps light what is ahead of it (with its lights on): Off, none (AC's picture); On, low beams; High,
+    // the player's on high beam (low beams and the high beams' spots; docs/LIGHTING.md "Headlamps"), the others' low.
+    enum class Headlamps { Off, On, High };
+    Headlamps headlamps = Headlamps::Off;
     // The sky's clouds: the game's pictures as AC lays them out (Vanilla), our own procedural ones (docs/CLOUDS.md),
     // or none.
     enum class Clouds { Game, Procedural, Off };
@@ -34,7 +36,7 @@ struct Look {
     static Look vanilla() { return {}; }
     static Look enhanced() {
         Look l;
-        l.linear = true, l.csp_configs = true, l.headlamps = true, l.clouds = Clouds::Procedural;
+        l.linear = true, l.csp_configs = true, l.headlamps = Headlamps::On, l.clouds = Clouds::Procedural;
         l.rain = l.wet = l.puddles = l.rain_drops = l.spray = l.splashes = l.windscreen = l.side_glass = true;
         l.steady_reflections = true;
         return l;
@@ -53,9 +55,22 @@ struct Look {
         return std::nullopt;
     }
     static const char* name_of(Clouds c) { return c == Clouds::Procedural ? "procedural" : c == Clouds::Off ? "off" : "game"; }
+    // --headlamps's names: "off", "on", "high"; none for another.
+    static std::optional<Headlamps> headlamps_named(std::string_view name) {
+        if (name == "off") return Headlamps::Off;
+        if (name == "on") return Headlamps::On;
+        if (name == "high") return Headlamps::High;
+        return std::nullopt;
+    }
+    static const char* name_of(Headlamps h) { return h == Headlamps::High ? "high" : h == Headlamps::On ? "on" : "off"; }
     bool operator==(const Look&) const = default;
-    // "vanilla", "enhanced" or "custom".
-    const char* name() const { return *this == vanilla() ? "vanilla" : *this == enhanced() ? "enhanced" : "custom"; }
+    // "vanilla", "enhanced" or "custom". The high beams are the driver's to switch (a drive's Y) and leave the preset
+    // as it is: Enhanced with them is still Enhanced.
+    const char* name() const {
+        Look l = *this;
+        if (l.headlamps == Headlamps::High) l.headlamps = Headlamps::On;
+        return l == vanilla() ? "vanilla" : l == enhanced() ? "enhanced" : "custom";
+    }
 };
 
 } // namespace openac::light

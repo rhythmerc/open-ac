@@ -91,6 +91,8 @@ TEST(pause_keys_and_pad) {
     CHECK(p.take() == "r");
     p.key(SDLK_BACKSPACE);
     CHECK(p.take() == "s");
+    p.pad(SDL_GAMEPAD_BUTTON_NORTH); // Y is the drive's headlamps' switch, not the start's
+    CHECK(p.take().empty());
     p.pad(SDL_GAMEPAD_BUTTON_WEST); // recenters in a headset only
     CHECK(p.take().empty());
     p.view->show(Screen::Settings), p.settle();

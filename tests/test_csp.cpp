@@ -250,7 +250,54 @@ TEST(light_headlamps) {
     const gr::Vec3 road = b.position + gr::Vec3{15, -0.55f, 0}, sign = b.position + gr::Vec3{15, 3, 0};
     CHECK(render::light_at(b, road, {0, 1, 0}).x > 0.3f);
     CHECK(render::light_at(b, sign, {-1, 0, 0}).x == 0);
-    CHECK(light::Look::enhanced().headlamps && !light::Look::vanilla().headlamps);
+    CHECK(light::Look::enhanced().headlamps == light::Look::Headlamps::On && light::Look::vanilla().headlamps == light::Look::Headlamps::Off);
+}
+
+TEST(light_high_beams) {
+    namespace gr = gt3r::render;
+    using H = light::Look::Headlamps;
+    // Two lamps of a car facing +z: high beams add a spot each after the low beams.
+    const std::vector<gr::Vec3> at{{0.6f, 0.6f, 2}, {-0.6f, 0.6f, 2}};
+    std::vector<render::Light> low, high, merged;
+    light::add_headlamp_beams(at, gr::Mat4{}, false, low);
+    light::add_headlamp_beams(at, gr::Mat4{}, false, high, true);
+    light::add_headlamp_beams(at, gr::Mat4{}, true, merged, true);
+    CHECK(low.size() == 2 && high.size() == 4 && merged.size() == 2);
+    const render::Light &dip = high[0], &main = high[2];
+    CHECK(dip.range == low[0].range && dip.spot == low[0].spot);
+    // Aimed at the horizon, a narrower cone, no flat top, reaching more than twice as far.
+    CHECK(main.direction.y > dip.direction.y && std::asin(-main.direction.y) < 0.6f * 3.14159265f / 180);
+    CHECK(main.spot < dip.spot && main.cutoff_soft == 0 && main.range >= 2 * dip.range);
+    CHECK(near(merged[1].color.x, 2 * main.color.x));
+    // A sign 4 m up 60 m ahead: dark under the low beam's flat top, lit by the high beam. The road 100 m ahead: past
+    // the low beam's reach, lit by the high beam; its hot spot brighter at its middle than the low beam's.
+    const gr::Vec3 sign{0.6f, 4, 62}, road{0.6f, 0, 102};
+    CHECK(render::light_at(dip, sign, {0, 0, -1}).x == 0 && render::light_at(main, sign, {0, 0, -1}).x > 0.5f);
+    CHECK(render::light_at(dip, road, {0, 1, 0}).x == 0 && render::light_at(main, road, {0, 1, 0}).x > 0.1f);
+    const gr::Vec3 ahead{0.6f, 0.6f, 22};
+    CHECK(render::light_at(main, ahead, {0, 0, -1}).x > render::light_at(dip, ahead, {0, 0, -1}).x);
+
+    // The driver's switch: off, on, high, off; lit without beams (AC's own picture) shows off and goes to on.
+    light::DriverLamps l{false, H::On};
+    CHECK(light::shown(l) == H::Off);
+    l = light::next(l);
+    CHECK(l.lit && l.beams == H::On && light::shown(l) == H::On);
+    l = light::next(l);
+    CHECK(l.lit && l.beams == H::High && light::shown(l) == H::High);
+    l = light::next(l);
+    CHECK(!l.lit && l.beams == H::On && light::shown(l) == H::Off);
+    CHECK(light::next({true, H::Off}) == (light::DriverLamps{true, H::On}));
+    CHECK(light::next({false, H::High}) == (light::DriverLamps{true, H::On}));
+
+    // The setting's names; high beams keep the preset (Enhanced), and on Vanilla they are Custom.
+    CHECK(light::Look::headlamps_named("high") == H::High && light::Look::headlamps_named("on") == H::On &&
+          light::Look::headlamps_named("off") == H::Off && !light::Look::headlamps_named("bright"));
+    light::Look e = light::Look::enhanced();
+    e.headlamps = H::High;
+    CHECK(std::string(e.name()) == "enhanced" && e != light::Look::enhanced());
+    light::Look v = light::Look::vanilla();
+    v.headlamps = H::High;
+    CHECK(std::string(v.name()) == "custom");
 }
 
 TEST(render_light_tiles) {

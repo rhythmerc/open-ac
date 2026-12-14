@@ -450,9 +450,6 @@ void PauseView::event(const SDL_Event& e, float scale) {
         case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return s.key(KI_RIGHT);
         case SDL_GAMEPAD_BUTTON_SOUTH: return s.key(KI_RETURN);
         case SDL_GAMEPAD_BUTTON_EAST: return back();
-        case SDL_GAMEPAD_BUTTON_NORTH:
-            if (paused) s.event("to_start", {});
-            return;
         case SDL_GAMEPAD_BUTTON_WEST:
             if (paused && s.options.headset) s.event("recenter", {});
             return;

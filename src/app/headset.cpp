@@ -314,7 +314,7 @@ struct DriveScene : HeadsetScene {
     void lights_fine(int (&grid)[2]) const override { grid[0] = chosen.lights_low_fine[0], grid[1] = chosen.lights_low_fine[1]; }
     std::string look() const override {
         const light::Look& l = drive->look();
-        return std::string(l.name()) + (l.linear ? " linear" : "") + (l.csp_configs ? " csp" : "") + (l.headlamps ? " headlamps" : "");
+        return std::string(l.name()) + (l.linear ? " linear" : "") + (l.csp_configs ? " csp" : "") + (l.headlamps == light::Look::Headlamps::Off ? "" : l.headlamps == light::Look::Headlamps::High ? " high-beams" : " headlamps");
     }
     std::string ui_timing() override {
         if (!ui_frames) return "";
@@ -351,6 +351,11 @@ struct DriveScene : HeadsetScene {
         const DriveInput::Action a = input.event(e);
         if (a == DriveInput::Reset) drive->reset();
         if (a == DriveInput::Recenter) s.recenter();
+        if (a == DriveInput::Headlamps) {
+            const light::Look::Headlamps h = drive->switch_headlamps();
+            current.look = drive->look(); // (kept for the next drive: the beams, not the lights switched off)
+            std::printf("headlamps %s\n", light::Look::name_of(h));
+        }
     }
     double field_told = 0; // s since the other cars' times were logged
     void update(double dt, const gt3r::xr::Session& session) override {

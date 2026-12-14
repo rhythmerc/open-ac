@@ -79,7 +79,7 @@ flags. In the headset, the debug panel's Light tab has the preset and each switc
 | --- | --- | --- |
 | Linear light | `--lighting linear \| display` | Lit in linear light, as light adds up, instead of in display space as AC draws (docs/formats/assetto_corsa.md "Light"). |
 | CSP configs | `--csp-configs on \| off` | A track's CSP config: its materials' glow by the time of day, and its lights (below). |
-| Headlamps | `--headlamps on \| off` | Each car's headlamps light what is ahead of it, with its lights on (below). |
+| Headlamps | `--headlamps on \| high \| off` | Each car's headlamps light what is ahead of it, with its lights on; `high`: the player's on high beam (below). Not part of a preset's identity: Enhanced with high beams is still Enhanced. |
 | Clouds | `--clouds procedural \| game \| off` | Our own procedural clouds, drifting with the wind, instead of the game's pictures (docs/CLOUDS.md); `off`: none. |
 | Rain | `--rain on \| off \| <intensity>[,<wetness>,<water>]` | Rain from the clouds' weather: a grey light, a wet road (docs/RAIN.md). |
 | Wet surfaces | `--wet on \| off` | The track darker and glossier as it gets wet, the road mirroring what is around (docs/RAIN.md). |
@@ -511,6 +511,46 @@ lights' grid with the track's lamps:
   over 1.7 degrees (`render::Light::cutoff`: a flat top, along the world's y). It lights a surface 55% by how squarely
   it faces the beam (`concentration` 0.55), so the road, which it meets at a glance, is still lit.
 - **Other cars** each shine both beams within 40 m of the eyes, and past that one beam from between them, as bright
-  as both.
+  as both. They are always on low beam.
+
+**The driver's switch.** The pad's Y (in a headset, the left controller's Y; L on the keyboard) steps the player's
+headlamps: off, on (low beams), on with high beams, off again (`light::next`). Off turns the player's lights off
+for the rest of the drive: no beams, and its `lights.ini` lamps (tail lamps included) dark. On and high turn them
+on whatever the time of day. Until the first press they follow the sun as the other cars' do. The switch sets the
+look's headlamps (`on` or `high`; off leaves them `on`, for the other cars and the next time), so the headset's
+debug panel shows it and `args.txt` keeps it for the next drive. Nothing is drawn over the picture for it; the
+beams themselves show it.
+
+### High beams
+
+A high beam is the low beam's light and a spot of its own besides, from each headlamp (2 more lights for the player's
+car, within a tile's 16; no change to the shaders). Its shape follows published figures for real headlamps; its
+brightness, in this renderer's display-space light that fades linearly-smooth to a range rather than as the square of
+the distance, is set by those figures' ratios and checked by eye:
+
+- **The low beam's cutoff** is a horizontal line just under level: aimed down 1 to 1.75% (0.57 to 1.0 degrees) on an
+  unladen car (EU Directive 82/244/EEC), 1.3% (0.74 degrees) for lamps up to 850 mm
+  high and 2% above where the maker marks none (the UK's Road Vehicles Lighting Regulations 1989, Schedule 4). The
+  low beam here fades out from 0.9 degrees under level, its hot spot under the horizon (2.9 degrees down).
+- **The high beam** has no cutoff: it is aimed at the horizon (0.3 degrees down here), its hot spot in the middle.
+  Its intensity is capped far above a low beam's: 140,000 cd a side in Europe, 75,000 in the United States since
+  1978 (37,500 before; Wikipedia, "Headlamp").
+- **Reach.** The Insurance Institute for Highway Safety measures how far a car's beams light the road to 5 lux:
+  a well-rated system's high beams reach nearly 500 ft (about 150 m) on a straightaway, its low beams up to about
+  400 ft (120 m) on the right side and 130 ft (40 m) for a poor one; a poor system's high beams fall short of 400 ft
+  (IIHS, "New ratings show most headlights need improvement", 2016; "About our tests: headlights").
+
+The spot (`kHigh...` in `light/headlamps.cpp`): 30 degrees across (half the low beam's spread: the sides stay the
+low beam's), brightest in its middle and fading to its edge, 0.3 degrees down, reaching 150 m (two and a half times
+the low beam's 60), at its middle 1.1 times the low beam's colour and a little whiter, lighting a surface 40% by how
+squarely it faces it (`concentration` 0.4) so the road far ahead, met at a glance, is lit. So the road at 100 m,
+dark under the low beam, is lit about as the low beam lights it at 35 m; signs, trees and the crests above the
+cutoff light up; and at the lamps' height 20 m ahead, on the low beam's cutoff, the high beam alone gives about three
+times the low beam's light.
+
+Not modelled: a car's own high-beam lamps lit brighter (AC's `lights.ini` has one set of lights, `[LIGHT_n]`, for
+every lamp; a CSP car config may name high-beam meshes, which open-ac does not read yet), the high beams lighting the
+falling rain (the drops take the first two of the player's lights, the low beams), and the glare others would see
+(the player's lamps light nothing anyone else sees: the wet road's lamp map leaves them out).
 
 Next (the order agreed): rain and wet roads; rain physics (research and a plan: [RAIN.md](RAIN.md)).
