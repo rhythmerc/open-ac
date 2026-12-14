@@ -305,9 +305,9 @@ bool ground_shown = false; // (ShadowUniforms ground_more.w: the pixels that too
 float ground_tint = 0.0;
 
 // The lights of the pixel's tile at `p` facing `n`, seen along `v`: their diffuse light (render/lights.h light_at) and
-// their highlights (Blinn-Phong at the material's `exponent`, times each light's weight); and their glints (`glints`:
-// the same at `glint_exp`, for the caller to normalize and weigh as the material's mirror: docs/LIGHTING.md "Lamps on
-// cars").
+// their highlights (Blinn-Phong at the material's `exponent`, times each light's weight); and their glints
+// (`lamp_glints`: the same at `glint_exp`, for the caller to normalize and weigh as the material's mirror:
+// docs/LIGHTING.md "Lamps on cars").
 // Lights cast no shadows: where the vertex sees little sky (a cabin under its roof, render/sky_visibility.h), a light
 // counts as far as its direction falls within the cone of sky it sees (as the reflection does below), and a part of
 // it (kLightBounce) for what the cabin's own surfaces throw back.
@@ -326,6 +326,13 @@ float ground_tint = 0.0;
 // itself by every fourth light of the tile, and the four add up what they found, so a pixel pays for a quarter of
 // them (the lights' detail is so blurred over 2 x 2 pixels). A quad over two tiles takes all of its tile's lights alike.
 const mediump float kLightBounce = 0.15;
+// The glints' code (`glint_exp`, `lamp_glints`) in the cars' form alone (CARS, bound for the cars' meshes: Lighting::
+// car_glints, car_wetness): the track's pixels pay nothing for it (the shared form's registers cost every pixel).
+#ifdef CARS
+#define CAR_ONLY(s) s
+#else
+#define CAR_ONLY(s)
+#endif
 // One light's diffuse light and highlight at p added to lit and shine (its uvec4s A, B, C: render/lights.h), once it
 // is known to reach p's sphere (`to_mid`, `mid` worked out). A macro, not a function: the Quest 3's driver makes no
 // pipeline of a light loop that calls one with out parameters.
@@ -354,11 +361,11 @@ const mediump float kLightBounce = 0.15;
     if (more.y > 0.0 && facing > 0.0) { \
         const mediump float nh = max(dot(n, normalize(l + v)), 0.0); \
         shine.rgb += color * (strength * more.y * 4.0 * pow(nh, exponent)); \
-        glint += color * (strength * more.y * 4.0 * pow(nh, glint_exp)); \
+        CAR_ONLY(glint += color * (strength * more.y * 4.0 * pow(nh, glint_exp));) \
     }
 
 void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, mediump float glint_exp, mediump float open_sky,
-                inout mediump vec3 diffuse, inout mediump vec3 shines, inout mediump vec3 glints) {
+                inout mediump vec3 diffuse, inout mediump vec3 shines, inout mediump vec3 lamp_glints) {
 #if defined(LIGHTS_LOW) && !defined(LOW_TOP)
     // The lights at low resolution alone, as below but in the fewest waits on pictures and the fewest registers (the
     // eyes are short of them: what any pixel might need, every pixel pays for). One wait for both the depths of the
@@ -448,7 +455,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
     if (lit.a > 0.0 && facing > 0.0) {
         const mediump float nh = max(dot(n, normalize(l + v)), 0.0);
         shines += lit.rgb * (lit.a * per * pow(nh, exponent));
-        glints += lit.rgb * (lit.a * per * pow(nh, glint_exp));
+        CAR_ONLY(lamp_glints += lit.rgb * (lit.a * per * pow(nh, glint_exp));)
     }
 #elif !defined(NO_LIGHTS)
     const bool covered = open_sky < 0.99;
@@ -468,7 +475,8 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
         const uvec4 b = draw_light[i * 3u + 1u], c = draw_light[i * 3u + 2u];
         LIGHT_BODY(a, b, c)
     }
-    diffuse += lit.rgb, shines += shine.rgb, glints += glint;
+    diffuse += lit.rgb, shines += shine.rgb;
+    CAR_ONLY(lamp_glints += glint;)
     return;
     }
 #endif
@@ -582,7 +590,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
             if (lit.a > 0.0 && facing > 0.0) {
                 const mediump float nh = max(dot(n, normalize(l + v)), 0.0);
                 low_shines = lit.rgb * (lit.a * per * pow(nh, exponent));
-                low_glints = lit.rgb * (lit.a * per * pow(nh, glint_exp));
+                CAR_ONLY(low_glints = lit.rgb * (lit.a * per * pow(nh, glint_exp));)
             }
 #ifdef LOW_TOP
             // And that light exactly here: the pools' and cones' edges and the glints of the light that matters there as
@@ -613,7 +621,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
                     if (more.y > 0.0 && faces > 0.0) {
                         const mediump float nh = max(dot(n, normalize(its + v)), 0.0);
                         low_shines += color * (more.y * 4.0 * pow(nh, exponent));
-                        low_glints += color * (more.y * 4.0 * pow(nh, glint_exp));
+                        CAR_ONLY(low_glints += color * (more.y * 4.0 * pow(nh, glint_exp));)
                     }
                 }
             }
@@ -625,7 +633,8 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
         quad_own = quad_sum(vec4(own ? 1.0 : 0.0, 0.0, 0.0, 0.0)).x > 0.5;
 #endif
         if (!quad_own) {
-            diffuse += low_diffuse, shines += low_shines, glints += low_glints;
+            diffuse += low_diffuse, shines += low_shines;
+            CAR_ONLY(lamp_glints += low_glints;)
             return;
         }
     }
@@ -659,10 +668,12 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
         LIGHT_BODY(a, b, c)
     }
 #ifndef CUTOUT
-    if (quad) lit = quad_sum(lit), shine = quad_sum(shine), glint = quad_sum(vec4(glint, 0.0)).rgb;
+    if (quad) lit = quad_sum(lit), shine = quad_sum(shine);
+    CAR_ONLY(if (quad) glint = quad_sum(vec4(glint, 0.0)).rgb;)
 #endif
-    if (own) diffuse += lit.rgb, shines += shine.rgb, glints += glint;
-    else diffuse += low_diffuse, shines += low_shines, glints += low_glints;
+    if (own) diffuse += lit.rgb, shines += shine.rgb;
+    else diffuse += low_diffuse, shines += low_shines;
+    CAR_ONLY(lamp_glints += own ? glint : low_glints;)
 #endif // LIGHTS_LOW
 #endif // NO_LIGHTS
 }
@@ -760,8 +771,9 @@ void main() {
     // lighter and less glossy than the wet road's own numbers; between, those numbers. Antialiased by the depth's change
     // across a pixel; far off, where the hollows' mipmaps average them away, the edge widens by as much as they vary
     // (3 mm), so the share of the road under water stays about what it is near.
-    // (A wet car darker as far as it sees the sky: car.z, 0 dry or not a car.)
-    mediump float pooled = 0.0, water_cap = water.x, water_spec = water.y, soak = 1.0 - car.z * open_sky * open_sky;
+    // (A wet car darker as far as it sees the sky: car.z, 0 dry; the cars' form alone.)
+    mediump float pooled = 0.0, water_cap = water.x, water_spec = water.y, soak = 1.0;
+    CAR_ONLY(soak -= car.z * open_sky * open_sky;)
     if (puddle_at.z > 0.0) {
         const vec2 st = (v_world.xz - puddle_at.xy) * puddle_at.z;
         const mediump vec2 pm = textureLod(u_mirror, vec3(st, 0.0), 0.0).rg;
@@ -812,10 +824,10 @@ void main() {
     // up to car.x, normalized ((m + 8) / 8: the same light whatever the lobe) and added to what it mirrors (below).
     // (The exponent held first: its square past half floats' range.)
     const mediump float glint_sharp = min(exponent, 160.0), glint_exp = min(glint_sharp * glint_sharp * 1.6, car.x);
-    mediump vec3 glints = vec3(0.0);
+    mediump vec3 lamp_glints = vec3(0.0); // (not `glints`: the rain landing's uniforms, below)
     if (lights.w > 0.0) {
         mediump vec3 diffuse = vec3(0.0), shines = vec3(0.0);
-        add_lights(v_world, n, v, exponent, glint_exp, open_sky, diffuse, shines, glints);
+        add_lights(v_world, n, v, exponent, glint_exp, open_sky, diffuse, shines, lamp_glints);
         lit += base * diffuse * material.y + shines * (specular * shine);
 #ifdef RIPPLES
         lamps = diffuse;
@@ -888,7 +900,8 @@ void main() {
         // at a glance a puddle is all mirror.
         if (pooled > 0.0) lit *= 1.0 - pooled * water_share * (2.0 - water_share);
         // (The glints held where a lamp's colour past the display's would carry the sum past half floats' range.)
-        mediump vec3 added = share * (seen + min(glints * (car.y * (glint_exp + 8.0) * 0.125), vec3(32.0)));
+        mediump vec3 added = share * seen;
+        CAR_ONLY(added += share * min(lamp_glints * (car.y * (glint_exp + 8.0) * 0.125), vec3(32.0));)
         // The lamps the water mirrors: their highlights by the mirrored direction, at the water's share, whatever sky
         // the point sees (a tunnel's lamps are under its roof; a direction under the horizon taken as on it).
         if (water.z > 0.5) {

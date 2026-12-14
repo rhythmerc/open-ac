@@ -153,7 +153,7 @@ Chosen by look for the cost, from these candidates:
 | The reflection weighted more and sharper, water's mirror | yes | Numbers only: no shader change, no cost. The strongest cue. |
 | Tyres, rubber and trim darker and glossier | yes | Numbers, and a multiply-add in the eyes for the sky's weight. |
 | The lamps glinting in it | yes | LIGHTING.md "Lamps on cars": a wet car takes them at its larger share. |
-| Beading on the panels facing up (a normal perturbed by a small picture or a hash, still when parked, streaking back at speed) | no | A read or a hash and derivatives for every car pixel, in the shared eyes' shader (its registers cost every pixel: the first ripples cost 7 ms switched off). At the headset's resolution a bead is under a pixel but on the player's own hood: shimmer. Worth it only as a car-only shader form, later. |
+| Beading on the panels facing up (a normal perturbed by a small picture or a hash, still when parked, streaking back at speed) | no | A read or a hash and derivatives for every car pixel, in the shared eyes' shader (its registers cost every pixel: the first ripples cost 7 ms switched off). At the headset's resolution a bead is under a pixel but on the player's own hood: shimmer. Worth it only in the cars' shader form (forward.frag `CARS`), later. |
 | Rain landing on the hood and roof (crowns, ripples) | no | The same cost and the same shimmer; the splashes about the eyes (above) already land on the road around. |
 | A sheen on matte parts | in part | Water's mirror and highlight over everything are that sheen. |
 

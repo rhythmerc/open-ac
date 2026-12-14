@@ -635,12 +635,32 @@ With the switch (Enhanced), on a car's meshes in the eyes (`FragmentUniforms::ca
   display's white there (`kCubeGlowMost`; in linear light its power 2.2) instead of at white, so a mirror of 0.07
   still shows them over the paint, and its blur (the material's gloss) spreads them as wide as bright.
 
-Cost: no new branch and no read, a `pow`, a few multiply-adds and one more colour carried from the lights to the
-reflection: +35 instructions of 2,745 in the eyes' LIGHTS_LOW form (SPIR-V after `spirv-opt`; +68 of 2,930 in the
-desktop's). Measured on the desktop (`--xr --gpu-parts`, Monado's simulated headset, eyes 1680 wide, TAA with 2x
-MSAA, the lights at low resolution, SRP's tunnel from the 458's seat at night, before and after twice): the eyes 9.75
-and 9.40 ms before, 9.33 and 9.68 after (medians), no change past the runs' own spread. The headset's own measure is
-still to take. The wet car's numbers cost nothing in the shader but the sky's weight on its colour.
+Cost: in a shader form of the cars' own (forward.frag `CARS`, each of the eyes' forms and its cut-out one;
+`ForwardRenderer::car_form`), bound for a car's meshes (moving or travelling) while their lamps glint or they are wet,
+the cars' opaque and cut-out meshes drawn first so the pipeline changes once or twice a kind; the track's pixels pay
+nothing (its forms' instructions exactly as before the glints). The track takes no glints: the road mirrors the lamps
+on its own (render/wet_lamps.h), and the rest is too rough or too far to show one. The cars' form: no new branch and no
+read, a `pow`, a few multiply-adds and one more colour carried from the lights to the reflection. SPIR-V instructions
+after `spirv-opt`, the shared form and the cars':
+
+| Form | Shared | Cars' |
+| --- | --- | --- |
+| Tiles (desktop) | 2,930 | 3,006 |
+| LIGHTS_LOW (headset) | 2,745 | 2,784 |
+| LIGHTS_LOW, cut-out | 2,813 | 2,852 |
+| LOW_TOP | 3,121 | 3,176 |
+| Each draw's list | 2,459 | 2,504 |
+| No lights | 2,127 | 2,133 |
+
+The first version, in the shared form, cost the Quest 3 0.33 ms in the eyes at Highlands at night in the rain with
+ten cars (21.45 to 21.78 ms, two pairs alike): every pixel paid for it. (It also hid the rain landing on the road far
+off: its local `glints` took the place of the uniforms of that name.) On the desktop (`--xr --gpu-parts`, Monado's
+simulated headset, eyes 1680 wide, TAA with 2x MSAA, Imola at night in the rain behind a 458, the shared form and the
+cars' alternated three times) the eyes took about 8.8 ms before and 7.9 to 8.0 after (the steady runs' medians;
+the GPU shared with other work, one run of each too noisy to count). Pictures off the headset alike to the level
+(Imola at night, behind and following, in the rain by day and night, SRP's tunnel). The rear-view mirrors draw everything in the
+cars' form (the cars behind glint in them; the pass is small). The wet car's numbers cost nothing in the shader but
+the sky's weight on its colour.
 
 Not done: glints on the reflection map's own cars (they are not drawn into it), lamps' glare outside their cone (a
 low beam's flat top, a spot seen from beside it): the lights at low resolution carry no light that does not light

@@ -642,7 +642,19 @@ private:
         // A wet road's opaque meshes while rain lands on them (forward.frag RIPPLES; rippling()): a shader of their own,
         // so no other mesh pays for its code. None for DrawLights (they draw without it).
         SDL_GPUGraphicsPipeline* rippling = nullptr;
+        // The cars' meshes (forward.frag CARS; car_form()): the same five in a shader of their own, the lamps' glints
+        // and a wet car's colour, so the track's pixels pay nothing for that code.
+        struct {
+            SDL_GPUGraphicsPipeline *opaque = nullptr, *cutout = nullptr, *blended = nullptr, *cutout_marked = nullptr,
+                                    *blended_marked = nullptr;
+        } car;
     } eye_pipelines_[kEyeLights];
+    // Whether a mesh in the eyes is drawn in the cars' form: a car's (moving or travelling) while their lamps glint or
+    // they are wet.
+    static bool car_form(const Queued& q, const Lighting& light) {
+        return (q.item->moves || q.item->travels) && (light.car_glints || light.car_wetness > 0);
+    }
+    bool car_form_bound_ = false; // the eyes' pass has its cars' pipelines bound
     // Whether an opaque mesh in the eyes is drawn with the rain landing on it (Lighting::Landing): a still item's road
     // (MeshSurface::Wet::Road) with the puddles' map ready.
     bool rippling(const Queued& q, const Lighting& light) const;
@@ -676,6 +688,7 @@ private:
     SDL_GPUShader* eye_vs_ = nullptr;
     SDL_GPUShader* eye_fs_[kEyeLights][2] = {}; // opaque, cut-out
     SDL_GPUShader* eye_ripples_[kEyeLights] = {};
+    SDL_GPUShader* eye_car_fs_[kEyeLights][2] = {}; // opaque, cut-out
     bool make_eye_set(EyeSet& set, SDL_GPUSampleCount samples);
     void release_eye_set(EyeSet& set);
     void swap_eye_set(EyeSet& set); // with the members in use

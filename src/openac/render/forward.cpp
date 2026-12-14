@@ -32,6 +32,16 @@
 #include "openac/render/shaders/generated/forward_frag_low_ripples.h"
 #include "openac/render/shaders/generated/forward_frag_low_top_ripples.h"
 #include "openac/render/shaders/generated/forward_frag_unlit_ripples.h"
+#include "openac/render/shaders/generated/forward_frag_car.h"
+#include "openac/render/shaders/generated/forward_frag_cutout_car.h"
+#include "openac/render/shaders/generated/forward_frag_low_car.h"
+#include "openac/render/shaders/generated/forward_frag_cutout_low_car.h"
+#include "openac/render/shaders/generated/forward_frag_unlit_car.h"
+#include "openac/render/shaders/generated/forward_frag_cutout_unlit_car.h"
+#include "openac/render/shaders/generated/forward_frag_draw_car.h"
+#include "openac/render/shaders/generated/forward_frag_cutout_draw_car.h"
+#include "openac/render/shaders/generated/forward_frag_low_top_car.h"
+#include "openac/render/shaders/generated/forward_frag_cutout_low_top_car.h"
 #include "openac/render/shaders/generated/forward_vert.h"
 #include "openac/render/shaders/generated/forward_vert_multiview.h"
 #include "openac/render/shaders/generated/light_low_frag.h"
@@ -367,11 +377,27 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
         ctx.create_shader(spirv(shaders::forward_frag_unlit_ripples_spv, sizeof(shaders::forward_frag_unlit_ripples_spv)), false, 16, 3, 2),
         nullptr,
         ctx.create_shader(spirv(shaders::forward_frag_low_top_ripples_spv, sizeof(shaders::forward_frag_low_top_ripples_spv)), false, 16, 3, 2)};
+    // And for the cars' meshes (CARS: the lamps' glints, a wet car's colour; Lighting::car_glints, car_wetness), each
+    // form, opaque and cut-out: the rest pay nothing for their code. Where one cannot be made, the cars draw without it.
+    SDL_GPUShader* fs_car[kEyeLights][2] = {
+        {ctx.create_shader(spirv(shaders::forward_frag_car_spv, sizeof(shaders::forward_frag_car_spv)), false, 16, 3, 2),
+         ctx.create_shader(spirv(shaders::forward_frag_cutout_car_spv, sizeof(shaders::forward_frag_cutout_car_spv)), false, 16, 3, 2)},
+        {ctx.create_shader(spirv(shaders::forward_frag_low_car_spv, sizeof(shaders::forward_frag_low_car_spv)), false, 16, 3, 2),
+         ctx.create_shader(spirv(shaders::forward_frag_cutout_low_car_spv, sizeof(shaders::forward_frag_cutout_low_car_spv)), false, 16, 3, 2)},
+        {ctx.create_shader(spirv(shaders::forward_frag_unlit_car_spv, sizeof(shaders::forward_frag_unlit_car_spv)), false, 16, 3, 2),
+         ctx.create_shader(spirv(shaders::forward_frag_cutout_unlit_car_spv, sizeof(shaders::forward_frag_cutout_unlit_car_spv)), false, 16, 3, 2)},
+        {ctx.create_shader(spirv(shaders::forward_frag_draw_car_spv, sizeof(shaders::forward_frag_draw_car_spv)), false, 16, 4, 2),
+         ctx.create_shader(spirv(shaders::forward_frag_cutout_draw_car_spv, sizeof(shaders::forward_frag_cutout_draw_car_spv)), false, 16, 4, 2)},
+        {ctx.create_shader(spirv(shaders::forward_frag_low_top_car_spv, sizeof(shaders::forward_frag_low_top_car_spv)), false, 16, 3, 2),
+         ctx.create_shader(spirv(shaders::forward_frag_cutout_low_top_car_spv, sizeof(shaders::forward_frag_cutout_low_top_car_spv)), false, 16, 3, 2)}};
     auto release = [&] {
         for (SDL_GPUShader* sh : {vs1, mv ? vs : nullptr, fs, fs_cut, fs_low, fs_cut_low, fs_unlit, fs_cut_unlit, fs_draw, fs_cut_draw, fs_low_top, fs_cut_low_top})
             if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
         for (SDL_GPUShader* sh : fs_ripples)
             if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
+        for (auto& form : fs_car)
+            for (SDL_GPUShader* sh : form)
+                if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
     };
     if (!vs1 || !vs || !fs || !fs_cut || !fs_low || !fs_cut_low || !fs_unlit || !fs_cut_unlit || !fs_draw || !fs_cut_draw || !fs_low_top || !fs_cut_low_top) {
         release();
@@ -387,12 +413,18 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     // The eyes' shaders are kept, for their pipelines with another number of samples (prepare_samples).
     eye_vs_ = vs;
     SDL_GPUShader* const forms[kEyeLights][2] = {{fs, fs_cut}, {fs_low, fs_cut_low}, {fs_unlit, fs_cut_unlit}, {fs_draw, fs_cut_draw}, {fs_low_top, fs_cut_low_top}};
-    for (int e = 0; e < kEyeLights; ++e) eye_fs_[e][0] = forms[e][0], eye_fs_[e][1] = forms[e][1], eye_ripples_[e] = fs_ripples[e];
+    for (int e = 0; e < kEyeLights; ++e) {
+        eye_fs_[e][0] = forms[e][0], eye_fs_[e][1] = forms[e][1], eye_ripples_[e] = fs_ripples[e];
+        if (fs_car[e][0] && fs_car[e][1]) eye_car_fs_[e][0] = fs_car[e][0], eye_car_fs_[e][1] = fs_car[e][1];
+        else for (SDL_GPUShader*& sh : fs_car[e]) if (sh) SDL_ReleaseGPUShader(ctx.device(), sh), sh = nullptr;
+    }
     EyeSet first;
     make_eye_set(first, target.samples);
     swap_eye_set(first); // (first: none)
     create_reflection_resources(vs1, fs, fs_cut);
-    create_mirror_resources(vs1, mv ? vs : nullptr, fs, fs_cut);
+    // (The mirrors' in the cars' form, whatever they show: the cars behind glint in them; the pass is small.)
+    create_mirror_resources(vs1, mv ? vs : nullptr, fs_car[TileLights][0] ? fs_car[TileLights][0] : fs,
+                            fs_car[TileLights][1] ? fs_car[TileLights][1] : fs_cut);
     if (mv) SDL_ReleaseGPUShader(ctx.device(), vs1);
     // The lamps a wet road mirrors: their map's pass (render/wet_lamps.h), into a layer of half floats.
     SDL_GPUDevice* device = ctx.device();
@@ -1655,6 +1687,13 @@ bool ForwardRenderer::make_eye_set(EyeSet& set, SDL_GPUSampleCount samples) {
         p.cutout_marked = mesh_pipeline(eye_vs_, cut, Cutout, marked);
         p.blended_marked = mesh_pipeline(eye_vs_, cut, Blended, marked);
         if (eye_ripples_[e]) p.rippling = mesh_pipeline(eye_vs_, eye_ripples_[e], Opaque, pt);
+        if (SDL_GPUShader *car = eye_car_fs_[e][0], *car_cut = eye_car_fs_[e][1]; car && car_cut) {
+            p.car.opaque = mesh_pipeline(eye_vs_, car, Opaque, pt);
+            p.car.cutout = mesh_pipeline(eye_vs_, car_cut, Cutout, pt);
+            p.car.blended = mesh_pipeline(eye_vs_, car_cut, Blended, pt);
+            p.car.cutout_marked = mesh_pipeline(eye_vs_, car_cut, Cutout, marked);
+            p.car.blended_marked = mesh_pipeline(eye_vs_, car_cut, Blended, marked);
+        }
     }
     set.sky = sky_pipeline(pt);
     set.rain = rain_pipeline(pt, false);
@@ -1670,7 +1709,8 @@ bool ForwardRenderer::make_eye_set(EyeSet& set, SDL_GPUSampleCount samples) {
 void ForwardRenderer::release_eye_set(EyeSet& set) {
     SDL_GPUDevice* d = ctx_.device();
     for (EyePipelines& e : set.eyes)
-        for (SDL_GPUGraphicsPipeline** p : {&e.opaque, &e.cutout, &e.blended, &e.cutout_marked, &e.blended_marked, &e.rippling})
+        for (SDL_GPUGraphicsPipeline** p : {&e.opaque, &e.cutout, &e.blended, &e.cutout_marked, &e.blended_marked, &e.rippling,
+                                            &e.car.opaque, &e.car.cutout, &e.car.blended, &e.car.cutout_marked, &e.car.blended_marked})
             if (*p) SDL_ReleaseGPUGraphicsPipeline(d, *p), *p = nullptr;
     for (SDL_GPUGraphicsPipeline** p : {&set.sky, &set.rain, &set.splash, &set.windscreen, &set.bolt})
         if (*p) SDL_ReleaseGPUGraphicsPipeline(d, *p), *p = nullptr;
@@ -1703,10 +1743,11 @@ ForwardRenderer::~ForwardRenderer() {
     release_eye_set(spare_);
     if (eye_vs_) SDL_ReleaseGPUShader(d, eye_vs_);
     for (int e = 0; e < kEyeLights; ++e)
-        for (SDL_GPUShader* sh : {eye_fs_[e][0], eye_fs_[e][1], eye_ripples_[e]})
+        for (SDL_GPUShader* sh : {eye_fs_[e][0], eye_fs_[e][1], eye_ripples_[e], eye_car_fs_[e][0], eye_car_fs_[e][1]})
             if (sh) SDL_ReleaseGPUShader(d, sh);
     for (const EyePipelines& e : eye_pipelines_)
-        for (SDL_GPUGraphicsPipeline* p : {e.opaque, e.cutout, e.blended, e.cutout_marked, e.blended_marked, e.rippling})
+        for (SDL_GPUGraphicsPipeline* p : {e.opaque, e.cutout, e.blended, e.cutout_marked, e.blended_marked, e.rippling, e.car.opaque,
+                                           e.car.cutout, e.car.blended, e.car.cutout_marked, e.car.blended_marked})
             if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
     for (SDL_GPUGraphicsPipeline* p : {sky_, rain_, splash_, windscreen_, bolt_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
                                        reflection_pipeline_[0], reflection_pipeline_[1], reflection_pipeline_[2], cloud_pipeline_,
@@ -2207,6 +2248,12 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
             }
             std::stable_partition(queue_[kind].begin(), queue_[kind].end(), [](const Queued& q) { return !q.lit; });
         }
+    // The cars' meshes in their own form (car_form): the opaque and cut-out ones first, so the pipeline changes once or
+    // twice a kind (the nearest still first within each; the cars about the eyes, so as near as anything drawn); the
+    // blended keep their order and change as they go.
+    for (Kind kind : {Opaque, Cutout})
+        if (light.car_glints || light.car_wetness > 0)
+            std::stable_partition(queue_[kind].begin(), queue_[kind].end(), [&](const Queued& q) { return car_form(q, light); });
     for (Kind kind : {Opaque, Cutout, Blended}) {
         if (kind == Blended) {
             draw_sky(cmd, pass, views, light, sky_, Eyes); // (its uniforms are slot 0's: each mesh pushes its own)
@@ -2217,28 +2264,34 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
         const EyePipelines* now = eyes; // (the set bound)
         const auto bind = [&](const EyePipelines* p) {
             now = p;
-            SDL_BindGPUGraphicsPipeline(pass, kind == Opaque ? (rippling_bound_ ? p->rippling : p->opaque)
-                                              : kind == Cutout ? (marked ? p->cutout_marked : p->cutout)
-                                                               : (marked ? p->blended_marked : p->blended));
+            const auto& c = p->car;
+            const bool car = car_form_bound_ && c.opaque && c.cutout && c.blended && (!marked || (c.cutout_marked && c.blended_marked));
+            SDL_BindGPUGraphicsPipeline(pass, kind == Opaque ? (rippling_bound_ ? p->rippling : car ? c.opaque : p->opaque)
+                                              : kind == Cutout ? (marked ? (car ? c.cutout_marked : p->cutout_marked) : car ? c.cutout : p->cutout)
+                                                               : (marked ? (car ? c.blended_marked : p->blended_marked) : car ? c.blended : p->blended));
             SDL_BindGPUFragmentSamplers(pass, 6, bound_maps, 3);
             slot8_mirror_ = false;
             bind_lights_low(pass, true);
             SDL_BindGPUFragmentStorageBuffers(pass, 0, light_buffers_, 2);
         };
-        rippling_bound_ = false;
+        rippling_bound_ = car_form_bound_ = false;
         bind(eyes);
         bool car_bound = false;
         const gr::GpuModel* bound = nullptr; // (rebinding after a pipeline change keeps the buffers' state obvious)
         for (const Queued& q : queue_[kind]) {
+            // A car's mesh in the cars' form (car_form), the rest not: bound as the queue goes in and out of them.
+            bool rebind = car_form(q, light) != car_form_bound_;
+            if (rebind) car_form_bound_ = !car_form_bound_, rippling_bound_ = false;
             if (cars && q.item->moves != car_bound) {
                 car_bound = q.item->moves, drawing_by_draw_ = form_by_draw_car_ = car_bound;
-                rippling_bound_ = false;
+                rippling_bound_ = rebind = false;
                 bind(car_bound ? &by_draw : eyes);
             }
             if (cull && kind != Blended && (q.lit ? now != eyes : now != &unlit)) {
-                rippling_bound_ = false;
+                rippling_bound_ = rebind = false;
                 bind(q.lit ? eyes : &unlit);
             }
+            if (rebind) bind(now);
             // A wet road with the rain landing on it: its own shader, bound as the queue goes in and out of them.
             if (kind == Opaque && !car_bound && now->rippling) {
                 if (const bool r = rippling(q, light); r != rippling_bound_) {
@@ -2263,7 +2316,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
             }
         }
         if (car_bound) drawing_by_draw_ = form_by_draw_car_ = false;
-        rippling_bound_ = false;
+        rippling_bound_ = car_form_bound_ = false;
     }
     drawing_by_draw_ = false;
 }
