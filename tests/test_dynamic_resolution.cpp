@@ -260,8 +260,10 @@ TEST(taa_auto_trades_taa_for_msaa_near_80_percent_and_keeps_it_off_as_the_size_c
     // TAA would hold 0.75 of the size chosen here, 2x MSAA 0.86.
     const AutoRun heavy = run_auto(d, 120, steady(19.4));
     CHECK(heavy.flips.size() == 1 && !d.taa());
-    CHECK(heavy.least_taa >= render::DynamicResolution::kTaaOff - 1e-3f); // TAA went in place of the size below 0.8
-    CHECK(heavy.least >= render::DynamicResolution::kTaaOff - 1e-3f && heavy.last > 0.82f);
+    // TAA went in place of the size below 0.8, after half a second there (kTaaLowMs): the size held no lower than
+    // TAA's 0.75 meanwhile.
+    CHECK(heavy.least_taa >= 0.75f - 1e-3f);
+    CHECK(heavy.least >= 0.75f - 1e-3f && heavy.last > 0.82f);
     CHECK(heavy.late <= 10);
     // What TAA costs, learned from the frames either side of the change: 2 ms at the headset's own size.
     CHECK(std::fabs(d.taa_ms() - 2.0) < 0.6);
@@ -300,6 +302,18 @@ TEST(taa_auto_does_not_flip_back_and_forth_at_the_threshold) {
     const AutoRun s = run_auto(e, 400, [](double t) { return std::fmod(t, 16) < 8 ? 19.6 : 14.0; });
     CHECK(s.flips.size() >= 40 && s.flips.size() <= 52);
     for (size_t i = 1; i < s.flips.size(); ++i) CHECK(s.flips[i].first - s.flips[i - 1].first >= render::DynamicResolution::kTaaHoldMs / 1000 - 0.05);
+}
+
+TEST(taa_auto_keeps_taa_through_a_moments_spike) {
+    // A spike (cars spawning): the size steps down below kTaaOff for less than kTaaLowMs and climbs back, TAA kept.
+    render::DynamicResolution d = with_auto();
+    run_auto(d, 20, steady(12));
+    const AutoRun spike = run_auto(d, 10, [](double t) { return t < 0.25 ? 30 : 12; });
+    CHECK(spike.flips.empty() && d.taa());
+    // Heavy for good: off, but not before kTaaLowMs below.
+    const AutoRun heavy = run_auto(d, 5, steady(21));
+    CHECK(heavy.flips.size() == 1 && !d.taa());
+    if (!heavy.flips.empty()) CHECK(heavy.flips[0].first >= render::DynamicResolution::kTaaLowMs / 1000 - 0.05);
 }
 
 TEST(taa_auto_holds_between_changes) {

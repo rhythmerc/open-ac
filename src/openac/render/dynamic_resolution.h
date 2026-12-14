@@ -21,7 +21,8 @@
 //
 // TAA Auto (set_taa_auto): temporal antialiasing given up for 2x MSAA while the GPU is short, in place of the resolution.
 // - TAA goes off where, with it, the size would go below kTaaOff of the size chosen (a step down, the brake, or below
-//   already once the hold is over). The size stays, or goes to what the model expects to fit without TAA's cost.
+//   already once the hold is over), once every frame for kTaaLowMs would have fitted below it with TAA (each at its own
+//   cost): a moment's spike (cars spawning) steps the size down with TAA kept, and the size climbs back. The size stays, or goes to what the model expects to fit without TAA's cost.
 // - TAA's cost over 2x MSAA's (taa_ms(), ms at the headset's own size, taken as going with the pixels) is learned at
 //   each change: the median cost per pixel of up to 6 frames before it and of the first 6 after it, both as the model
 //   has them at the size of the change, half way from what it had learned.
@@ -57,7 +58,7 @@ public:
     // what a Quest 3 took, docs/PLAN.md "Temporal antialiasing"); the holds and the room's time.
     static constexpr float kTaaOff = 0.8f, kTaaOn = 0.85f;
     static constexpr double kTaaMs = 1.8;
-    static constexpr double kTaaHoldMs = 1500, kTaaRoomMs = 3000;
+    static constexpr double kTaaHoldMs = 1500, kTaaRoomMs = 3000, kTaaLowMs = 500;
 
     // `most`: the size chosen, of the headset's own a side; it goes from there down to kLeast of the headset's (but no more
     // than by half), in steps of kStep. Another `most` starts again there.
@@ -111,6 +112,7 @@ private:
         double taa_ms = kTaaMs;
         double changed = -1e9, hold_ms = kTaaHoldMs;
         double room_since = -1;      // since when TAA would have fitted at kTaaOn (below 0: it would not)
+        double low_since = -1;       // since when each frame would have fitted below kTaaOff with TAA (below 0: one did not)
         double before_cost = -1;     // the frames' before the change, a pixel (below 0: nothing to measure)
         double measure_from = 0;     // when the change was
         float measure_size = 0;      // and at what size

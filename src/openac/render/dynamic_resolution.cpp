@@ -48,7 +48,7 @@ void DynamicResolution::set_taa_auto(bool on) {
     Valve& v = valve_;
     if (on == v.on) return;
     if (v.on && !v.taa) count_ = next_ = 0, before_size_ = 0; // (frames drawn with TAA again: those without it forgotten)
-    v.on = on, v.taa = true, v.changed = -1e9, v.hold_ms = kTaaHoldMs, v.room_since = v.before_cost = -1;
+    v.on = on, v.taa = true, v.changed = -1e9, v.hold_ms = kTaaHoldMs, v.room_since = v.low_since = v.before_cost = -1;
 }
 
 const DynamicResolution::Reading& DynamicResolution::reading(int ago) const {
@@ -71,7 +71,8 @@ float DynamicResolution::taa_fitting(double cost) const {
 
 bool DynamicResolution::taa_off(float to, double cost) {
     Valve& v = valve_;
-    if (!v.on || !v.taa || to >= kTaaOff * most_ - 1e-4f || now_ - v.changed < v.hold_ms) return false;
+    if (!v.on || !v.taa) return false;
+    if (to >= kTaaOff * most_ - 1e-4f || v.low_since < 0 || now_ - v.low_since < kTaaLowMs || now_ - v.changed < v.hold_ms) return false;
     taa_change(false);
     v.last = {false, share(), share(), v.taa_ms * size_ * size_, to / most_, v.hold_ms};
     // What a frame at this size costs without TAA, a pixel: down to the size that fits that, if any.
@@ -91,7 +92,7 @@ void DynamicResolution::taa_change(bool on) {
         if (counts(reading(i))) costs[size_t(n++)] = cost(reading(i));
     v.before_cost = n >= 3 ? median(costs, n) : -1;
     v.measure_from = now_, v.measure_size = size_;
-    v.taa = on, v.changed = now_, v.room_since = -1;
+    v.taa = on, v.changed = now_, v.room_since = v.low_since = -1;
     ++v.changes;
     // Judged from the frames drawn this way alone (counts), none yet; the frames missed in the next second the change's own.
     changed_ = now_, misses_from_ = now_ + kQuietMs, brake_at_ = 0, before_size_ = 0;
@@ -205,6 +206,13 @@ float DynamicResolution::frame(double ms, double budget_ms, double cpu_ms) {
     if (now_ < quiet_until_) return share();
     const bool timed = count_ > 0;
     const double slow = cost_of_slow();
+    // TAA Auto: since when each frame, at its own cost, would have fitted below kTaaOff with TAA (without the GPU's
+    // times: the size has been below it). One that would not starts it again: a spike is not a sustained load.
+    if (Valve& v = valve_; v.on && v.taa) {
+        const float fit = timed ? fitting(cost(reading(1))) : size_;
+        if (fit >= kTaaOff * most_ - 1e-4f) v.low_since = -1;
+        else if (v.low_since < 0) v.low_since = now_;
+    }
     // (Not the frames a heavy moment made late, for which it has just gone down.)
     if (ms > 1.5 * budget_ms && now_ >= misses_from_ && !(timed && now_ - changed_ < kMomentMs)) {
         late_[0] = late_[1], late_[1] = late_[2], late_[2] = now_;
