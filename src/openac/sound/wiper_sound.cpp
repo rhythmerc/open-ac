@@ -149,7 +149,8 @@ WiperMix wiper_mix(const WiperHeard& h) {
     WiperMix m;
     const float dry = 1 - std::clamp(h.water, 0.0f, 1.0f), v = std::max(h.speed, 0.0f);
     if (!h.moving) return m;
-    // The thock: its peak 0.12 (its loudest 20 ms at -29 dBFS: the level the rest is set against), a little louder on
+    // The thock: its peak 0.12 before the level against the rain below (its loudest 20 ms at -29 dBFS: the level the
+    // rest is set against), a little louder on
     // dry glass (ours). The far end's 4 dB quieter (measured, at both speeds), at the fast speed its energy about 300 Hz
     // against 165 (measured), at the slow about the same (0.95: measured 220 against 236).
     m.thock = (h.fast ? 0.09f : 0.12f) * (0.8f + 0.4f * dry);
@@ -164,6 +165,10 @@ WiperMix wiper_mix(const WiperHeard& h) {
     // none stands apart from the thocks).
     m.chirp = h.fast ? 0.0f : 0.0016f * dry * dry;
     if (!h.inside) m.swish *= 0.5f, m.scrape *= 0.5f, m.chirp *= 0.5f, m.thock *= 0.35f;
+    // All of it against the rain heard from the seat: 9 dB up (by ear in the headset: at the recording's level the
+    // wipers were lost under the rain).
+    constexpr float kOverRain = 2.8f;
+    m.swish *= kOverRain, m.scrape *= kOverRain, m.chirp *= kOverRain, m.thock *= kOverRain;
     return m;
 }
 

@@ -618,7 +618,8 @@ fast and intermittent; analysed against its own wipers parked (`scipy`, spectrog
 - **The thock**: one as each stroke begins, leaving park and turning back at the far end (two a cycle; none as it parks),
   counted between frames so none is lost at 36 fps. A thump falling from 160 to 95 Hz, the linkage's knock (260 and 700
   Hz), the lip's flip (a 6 ms burst about 2 kHz); four of them a little apart in pitch. Its peak 0.12 at the slow speed,
-  0.09 at the fast, up to 1.3 times on dry glass (ours, by ear: the user's "thock good"). The far end's is the quieter
+  0.09 at the fast, up to 1.3 times on dry glass (ours, by ear: the user's "thock good"), and all of the wipers' sound
+  2.8 times that (9 dB) against the rain from the seat (in the headset they were lost under the rain). The far end's is the quieter
   (measured; which of the two ends is which is not: ours), 0.63 of it slow, 0.85 fast (played 1.6 times higher there, so
   shorter: 4 dB under in its 20 ms peak), pitched 0.95 slow and 1.6 fast (measured).
 - **The motor**: none (measured: not heard). The first build's whine, its pitch following the blades out and back, was
