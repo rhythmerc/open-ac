@@ -1192,7 +1192,7 @@ struct PuddleMapUniforms {
 };
 
 bool ForwardRenderer::create_puddles() {
-    if (puddle_map_ && puddle_height_ && puddle_height_pipeline_ && puddle_map_pipeline_ && puddle_point_) return true;
+    if (puddle_map_ && puddle_height_ && puddle_height_pipeline_ && puddle_map_pipeline_ && puddle_point_ && puddle_sampler_) return true;
     if (puddles_failed_) return false;
     puddles_failed_ = true; // (until made)
     SDL_GPUDevice* device = ctx_.device();
@@ -1210,19 +1210,27 @@ bool ForwardRenderer::create_puddles() {
     ci.width = ci.height = Uint32(kPuddleTexels);
     ci.layer_count_or_depth = 1, ci.num_levels = 1;
     puddle_height_ = SDL_CreateGPUTexture(device, &ci);
-    ci.type = SDL_GPU_TEXTURETYPE_2D_ARRAY; // (in u_mirror's place)
+    // The map (layer 0) and the pavement's hollows (layer 1, its mipmaps read far off), in u_mirror's place.
+    ci.type = SDL_GPU_TEXTURETYPE_2D_ARRAY;
     ci.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
     ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    ci.layer_count_or_depth = 2;
+    ci.num_levels = 1;
+    for (int side = kPuddleTexels; side > 1; side /= 2) ++ci.num_levels;
     puddle_map_ = SDL_CreateGPUTexture(device, &ci);
     SDL_GPUSamplerCreateInfo si{};
     si.min_filter = si.mag_filter = SDL_GPU_FILTER_NEAREST;
     si.address_mode_u = si.address_mode_v = si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     puddle_point_ = SDL_CreateGPUSampler(device, &si);
+    si.min_filter = si.mag_filter = SDL_GPU_FILTER_LINEAR, si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
+    si.address_mode_u = si.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_REPEAT; // (the hollows' tile; the map fades out
+    si.max_lod = 16;                                                            // before its edge)
+    puddle_sampler_ = SDL_CreateGPUSampler(device, &si);
     SDL_GPUShader* vs = ctx_.create_shader(spirv(shaders::shadow_vert_spv, sizeof(shaders::shadow_vert_spv)), true, 0, 1);
     SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::shadow_frag_spv, sizeof(shaders::shadow_frag_spv)), false, 0, 0);
     SDL_GPUShader* full = ctx_.create_shader(spirv(shaders::wet_lamps_vert_spv, sizeof(shaders::wet_lamps_vert_spv)), true, 0, 0);
     SDL_GPUShader* map = ctx_.create_shader(spirv(shaders::puddles_frag_spv, sizeof(shaders::puddles_frag_spv)), false, 1, 1);
-    if (vs && fs && full && map && puddle_height_ && puddle_map_ && puddle_point_) {
+    if (vs && fs && full && map && puddle_height_ && puddle_map_ && puddle_point_ && puddle_sampler_) {
         // The roads' tops: their height as depth (1 the highest drawn), the highest kept.
         SDL_GPUVertexBufferDescription vb{};
         vb.slot = 0;
@@ -1259,7 +1267,7 @@ bool ForwardRenderer::create_puddles() {
     }
     for (SDL_GPUShader* sh : {vs, fs, full, map})
         if (sh) SDL_ReleaseGPUShader(device, sh);
-    if (!puddle_height_ || !puddle_map_ || !puddle_point_ || !puddle_height_pipeline_ || !puddle_map_pipeline_) {
+    if (!puddle_height_ || !puddle_map_ || !puddle_point_ || !puddle_sampler_ || !puddle_height_pipeline_ || !puddle_map_pipeline_) {
         LOG_WARN("forward renderer: puddles: %s", SDL_GetError());
         return false;
     }
@@ -1274,6 +1282,24 @@ void ForwardRenderer::draw_puddles(SDL_GPUCommandBuffer* cmd, const std::vector<
     const float half = 0.5f * kPuddleTexels * kPuddleTexel, step = 2 * half / 8;
     // Its middle on a grid of an eighth of its side (whole texels, so the map's texels stay where they are in the world).
     const float mx = std::floor(eye.x / step + 0.5f) * step, mz = std::floor(eye.z / step + 0.5f) * step;
+    if (!puddle_hollows_) {
+        // The pavement's hollows, once (puddles.frag, layer 1), and their mipmaps.
+        SDL_GPUColorTargetInfo ct{};
+        ct.texture = puddle_map_, ct.layer_or_depth_plane = 1;
+        ct.load_op = SDL_GPU_LOADOP_DONT_CARE, ct.store_op = SDL_GPU_STOREOP_STORE;
+        SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, nullptr);
+        if (!pass) return;
+        PuddleMapUniforms u{};
+        u.at[3] = float(kPuddleTexels), u.height[3] = 1;
+        SDL_BindGPUGraphicsPipeline(pass, puddle_map_pipeline_);
+        const SDL_GPUTextureSamplerBinding tb{puddle_height_, puddle_point_}; // (not read)
+        SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+        SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof(u));
+        SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+        SDL_EndGPURenderPass(pass);
+        SDL_GenerateMipmapsForGPUTexture(cmd, puddle_map_);
+        puddle_hollows_ = true;
+    }
     if (!puddle_drawn_ || puddle_at_[0] != mx || puddle_at_[1] != mz) {
         constexpr float kBelow = 100, kAbove = 100; // the heights drawn about the eyes
         const float bottom = eye.y - kBelow;
@@ -1406,7 +1432,8 @@ ForwardRenderer::~ForwardRenderer() {
             for (SDL_GPUGraphicsPipeline* q : {mirror_pipeline_[v][k], mirror_multiview_[v][k]})
                 if (q) SDL_ReleaseGPUGraphicsPipeline(d, q);
     if (mirror_point_) SDL_ReleaseGPUSampler(d, mirror_point_);
-    for (SDL_GPUSampler* sm : {shadow_sampler_, reflection_sampler_, reflection_levels_, mirror_repeat_, point_sampler_, low_sampler_, puddle_point_})
+    for (SDL_GPUSampler* sm : {shadow_sampler_, reflection_sampler_, reflection_levels_, mirror_repeat_, point_sampler_, low_sampler_, puddle_point_,
+                             puddle_sampler_})
         if (sm) SDL_ReleaseGPUSampler(d, sm);
 }
 
@@ -1851,7 +1878,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
     const SDL_GPUTextureSamplerBinding bound_maps[3] = {
         {shadow_texture_, shadow_sampler_},
         {reflection_ready() ? reflection_texture_ : reflection_blank_, reflection_levels_},
-        {puddles_ready_ ? puddle_map_ : mirror_blank_, reflection_sampler_}};
+        {puddles_ready_ ? puddle_map_ : mirror_blank_, puddles_ready_ ? puddle_sampler_ : reflection_sampler_}};
     // The shader leaving out the lights' code the pass does not run (forward.frag), where it was made.
     const EyePipelines* eyes = &eye_pipelines_[TileLights];
     const EyeLights form = lights_grid_[3] <= 0 ? NoLights : lights_draw_ > 0 && !grid_.tiles.empty() ? DrawLights : low_lights_for(views) ? (low_top_on_ ? LowTopLights : LowLights) : TileLights;
@@ -2394,7 +2421,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
                 fu.puddle_look[3] = ps.pool_specular * light.highlight;
                 water = ps.film_water;
                 if (slot8_mirror_) {
-                    const SDL_GPUTextureSamplerBinding pb{puddle_map_, reflection_sampler_};
+                    const SDL_GPUTextureSamplerBinding pb{puddle_map_, puddle_sampler_};
                     SDL_BindGPUFragmentSamplers(pass, 8, &pb, 1);
                     slot8_mirror_ = false;
                 }

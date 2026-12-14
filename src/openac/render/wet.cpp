@@ -121,9 +121,10 @@ PuddleShading puddle_shading(const WetMaterial& dry, float wetness, float water)
     PuddleShading p;
     const float w = std::clamp(wetness, 0.0f, 1.0f), standing = std::clamp(water, 0.0f, 1.0f);
     if (w <= 0 && standing <= 0) return p;
-    // Water stands where a dip is deeper than 11 mm with a little standing water, to 1 mm with all of it (the
-    // pavement's own unevenness in the map, up to 5.5 mm either way, then holds it over about half of a level road).
-    if (standing > 0) p.stands = 1 + 10 * (1 - standing);
+    // Water stands where the road and the pavement's hollows hold more than 7 mm with none standing, to -1 mm with all
+    // of it: the hollows (puddles.frag, a standard deviation of 3 mm with the wide unevenness) then hold water over
+    // about 3% of a level road at a tenth, 10% at 0.3, 30% at 0.6 and 60% at all of it, the deepest first.
+    if (standing > 0) p.stands = 7 - 8 * standing;
     // Between the puddles the film is thinner than where it stands: a quarter of the standing water's gloss and mirror
     // (a film over the texture's peaks in the heaviest rain, within the texture in most).
     p.film_water = 0.25f * standing;

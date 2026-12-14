@@ -80,7 +80,8 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                       // y the least weight of the specular (the sun's and the lights'; 0: none); z: 1 to add the lamps
                       // it mirrors (u_wet_lamps) at its share
     vec4 puddle_at;   // puddles (render/wet.h PuddleShading; docs/RAIN.md "Puddles"), their map in u_mirror's layer 0 (r: the
-                      // road's height from w, g: the water's depth there, mm): xy its corner (world x and z), z one over
+                      // road's height from w, g: the water's depth there, mm; layer 1 the pavement's hollows, mm, a tile of
+                      // 16 m repeated over the world, mipmapped): xy its corner (world x and z), z one over
                       // its side, metres (0: none), w the height its heights are from (world y)
     vec4 puddle_by;   // x: the water's depth past which it stands; y: past which its film is whole (below it, damp); z:
                       // damp, the water's mirror, its specular's least weight and the exponent times this; w: damp, the colour
@@ -634,18 +635,26 @@ void main() {
         c.rgb *= mix(d.rgb, vec3(1.0), x) * layers.y;
         shine *= x * x * y1 * y1 - x * y * y1 + y;
     }
-    // Puddles: where the map has water standing, the road a mirror of water, flat, and darker; where its film is thin
-    // (drained), damp: lighter and less glossy than the wet road's own numbers; between, those numbers. Antialiased by the
-    // depth's change across a pixel.
+    // Puddles: where the water collected (the map's depth, where the road lies in a hollow, plus the pavement's own small
+    // hollows) is past its level, the road a mirror of water, flat, and darker; where its film is thin (drained), damp:
+    // lighter and less glossy than the wet road's own numbers; between, those numbers. Antialiased by the depth's change
+    // across a pixel; far off, where the hollows' mipmaps average them away, the edge widens by as much as they vary
+    // (3 mm), so the share of the road under water stays about what it is near.
     mediump float pooled = 0.0, water_cap = water.x, water_spec = water.y, soak = 1.0;
     if (puddle_at.z > 0.0) {
         const vec2 st = (v_world.xz - puddle_at.xy) * puddle_at.z;
         const mediump vec2 pm = textureLod(u_mirror, vec3(st, 0.0), 0.0).rg;
         const vec2 rim = abs(st - 0.5);
         const mediump float inside = abs(v_world.y - puddle_at.w - pm.x) < 0.5 ? clamp((0.5 - max(rim.x, rim.y)) * 10.0, 0.0, 1.0) : 0.0;
-        const mediump float depth = pm.y * inside;
-        const mediump float soft = max(fwidth(depth), 0.5);
-        pooled = clamp((depth - puddle_by.x) / soft, 0.0, 1.0);
+        // The hollows' tile turned (by a 3-4-5 triangle) against the world's axes, so a road along one does not meet
+        // its repeat every 16 m.
+        const vec2 q = vec2(0.8 * v_world.x - 0.6 * v_world.z, 0.6 * v_world.x + 0.8 * v_world.z) * (1.0 / 16.0);
+        const mediump float hollow = texture(u_mirror, vec3(q, 1.0)).r;
+        const vec2 qx = dFdx(q), qy = dFdy(q);
+        const mediump float apart = sqrt(max(dot(qx, qx), dot(qy, qy))) * 16.0; // metres a pixel spans
+        const mediump float depth = (pm.y + hollow) * inside;
+        const mediump float soft = max(fwidth(depth), 0.05) + 6.0 * clamp(apart * 2.0 - 0.1, 0.0, 1.0);
+        pooled = clamp((depth - puddle_by.x) / soft + 0.5, 0.0, 1.0) * inside;
         const mediump float soaked = clamp((depth - puddle_by.y) / (4.0 * soft), 0.0, 1.0);
         const mediump float gloss = mix(puddle_by.z, 1.0, soaked);
         exponent = mix(exponent * gloss, puddle_look.y, pooled);
@@ -711,6 +720,9 @@ void main() {
         } else {
             seen = sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sky_sun.rgb, sky_ambient.rgb, sky_ambient.w, vec4(0.0));
         }
+        // Standing water passes on to what is under it only what its surface does not mirror, on the way in and out:
+        // at a glance a puddle is all mirror.
+        if (pooled > 0.0) lit *= 1.0 - pooled * water_share * (2.0 - water_share);
         mediump vec3 added = share * seen;
         // The lamps the water mirrors: their highlights by the mirrored direction, at the water's share, whatever sky
         // the point sees (a tunnel's lamps are under its roof; a direction under the horizon taken as on it).

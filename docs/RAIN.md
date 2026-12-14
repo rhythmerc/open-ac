@@ -170,9 +170,10 @@ the road's grain or ripples (its normal is the mesh's).
 ### Puddles (`render::ForwardRenderer::draw_puddles`, `shaders/puddles.frag`, `render/wet.h` `PuddleShading`; `--puddles`)
 
 A road in the rain is not wet alike all over. Water runs off it across its slope and stands where the slope does not
-carry it away: in dips, along the low edge of its crossfall, against a raised kerb, in ruts and in the flat spots
-where a crossfall turns over. Where it stands deeper than the road's texture it is a level mirror; where the road
-drains, the film is thin and the road only damp. With `--puddles` (on under Enhanced, with `--wet`) the road's water
+carry it away: in hollows, the pavement's own small ones scattered over a lane (settlement, patches, worn wheel paths)
+and the road's larger ones (dips, sags, ruts, the flat spots where a crossfall turns over). A plain slope holds none,
+however long: its film is thicker on the low side but still runs off. Where water stands deeper than the road's
+texture it is a level mirror with a sharp edge; where the road drains, the film is thin and the road only damp. With `--puddles` (on under Enhanced, with `--wet`) the road's water
 varies so; without, it is wet alike all over, as above.
 
 **What drives it (facts used)**
@@ -206,52 +207,68 @@ varies so; without, it is wet alike all over, as above.
 
 **What is built**
 
-- **The map** (`draw_puddles`, once a frame before the eyes, while the road is wet): a square of the world about the
-  eyes, 512 texels of 0.5 m a side (256 m), on a grid of 32 m: made again when the eyes move onto another square or a
-  streamed cell arrives in it (`world_changed`), at no cost otherwise. Two passes: the still items' road meshes
-  (`MeshSurface::Wet::Road`, at the detail the eyes see them at) drawn straight down into a 32-bit depth target, the
-  highest kept (their height); then one triangle over the map (`puddles.frag`), at each texel:
-  - the road's height against the mean of its heights on two rings about it, 1.5 m and 3.5 m, eight points each (only
-    those within 0.5 m of its own height: not a bridge's deck over it), in mm, held to 50 either way. A dip, the low
-    side of the crossfall near the edge (only the road up the slope is around it there: at 2% about 30 mm at the very
-    edge, 5 mm two metres in), and the road against a raised kerb lie below their surroundings: positive. The crown,
-    the high side, a crest and a kerb's top: negative.
+- **The map** (`draw_puddles`, once a frame before the eyes, while the road is wet), layer 0: a square of the world
+  about the eyes, 512 texels of 0.5 m a side (256 m), on a grid of 32 m: made again when the eyes move onto another
+  square or a streamed cell arrives in it (`world_changed`), at no cost otherwise. Two passes: the still items' road
+  meshes (`MeshSurface::Wet::Road`, at the detail the eyes see them at) drawn straight down into a 32-bit depth target,
+  the highest kept (their height); then one triangle over the map (`puddles.frag`), at each texel:
+  - how far the road there lies below the road around it, in mm (held to 50 either way), from its heights on two
+    rings, 1.5 m and 3.5 m, eight points each, taken in opposite pairs: a pair's mean less the texel's height. That is
+    0 on any plane, so a crossfall or a grade holds nothing; above 0 in a hollow (a dip, a sag), below on a crest. A
+    pair with an end off the road (or more than 0.5 m from the texel's height: a bridge's deck) counts as level, and so
+    does one more than 20 mm off its line: a step (a kerb's face, a strip of road laid over another), not a hollow.
+    (Against the mean of all the road around, the low edge of every crossfall would read 30 to 50 mm deep, with road
+    on its uphill side only: long strips of water along the edges.)
   - less 1 mm per 1% of grade past 2% (from the heights a metre either side), for the faster drainage of a steep road.
-  - plus the pavement's unevenness, which no mesh holds: value noise fixed in the world, up to 4 mm either way over
-    6 m and 1.5 mm over 2.2 m (ours, by eye, the size of the depressions that hold puddles on a level road).
+  - plus a wide unevenness, value noise fixed in the world, up to 3 mm either way over 6 m (ours), so the small hollows
+    below fill more in some stretches than others and their tile's repeat does not show.
   - the road's height itself, for the eyes to tell a road under a bridge (not on the map) from the one on it.
-  A texel off the road takes its road neighbours' mean height, so the map filters smoothly to a road's edge.
+  A texel off the road takes its road neighbours' mean height and holds nothing, so the map filters smoothly to an edge.
+- **The pavement's small hollows**, layer 1, made once: a 16 m tile of gradient noise in four octaves (2 m, 1 m,
+  0.5 m, 0.25 m cells, the finer weak so a puddle's outline is smooth; ours, by eye, against photographs of wet
+  streets), a standard deviation of 2.8 mm (FHWA's ruts and a patched lane's settlement are of that order), mipmapped,
+  read repeated over the world and turned against its axes (a 3-4-5 triangle) so a straight road does not meet its
+  repeat every 16 m.
 - **The eyes** (forward.frag, on a wet road's pixels only, FragmentUniforms `puddle_*`; the map bound in `u_mirror`'s
-  place, which a road never uses: the fragment stage has no seventeenth sampler): one read of the map at the pixel's
-  world x and z (filtered, so the same at both eyes and fixed to the road), the depth where the pixel lies on the
-  map's road (within 0.5 m of its height) and faded out over the map's outer 26 m. Then two thresholds from the rain's
-  state (`puddle_shading`), each softened over the depth's change across a pixel (no stair steps far away):
-  - **standing**: past 1 + 10 (1 - water) mm (11 mm with a little standing water, 6 at 0.5, 1 with all of it), a
-    puddle: the water's mirror to its full fresnel (0.02 square on, to 1 at a glancing view: the road's own cap is
-    0.6), an exponent of 512 (the reflection map's sharpest level, a mirror), the normal level (the reflection and the
-    lamps' streaks straight whatever the camber), its highlight's weight 1, and as dark as a road wet through and
-    standing in water, times 0.8 more (about 0.7 of the wet road's color);
+  place, which a road never uses: the fragment stage has no seventeenth sampler): two reads, the map at the pixel's
+  world x and z and the hollows' tile there (filtered, so the same at both eyes and fixed to the road). The depth is
+  their sum where the pixel lies on the map's road (within 0.5 m of its height), faded out over the map's outer 26 m.
+  Then two thresholds from the rain's state (`puddle_shading`):
+  - **standing**: past 7 - 8 water mm (6.2 at a tenth, 4.6 at 0.3, 2.2 at 0.6, -1 with all of it: about 3%, 10%,
+    30% and 60% of a level road under water), a puddle: the water's mirror to its full fresnel (0.02 square on, to 1
+    at a glancing view: the road's own cap is 0.6), an exponent of 512 (the reflection map's sharpest level, a mirror),
+    the normal level (the reflection and the lamps' streaks straight whatever the camber), its highlight's weight 1,
+    as dark as a road wet through and standing in water, times 0.8 more (about 0.7 of the wet road's color), and what
+    lights it from under the water times what the surface lets through, in and out ((1 - F)^2 with F the mirror's
+    share: at a glance a puddle is all mirror, dark where it mirrors a dark sky). Its edge is as sharp as a pixel (the
+    depth's change across one); far off, where the hollows' mipmaps average them away, it widens by up to 6 mm (from
+    0.05 to 0.55 m a pixel), so the share of the road under water stays about what it is near instead of all or none.
   - **damp** below 14 - 32 wetness mm (less 150 (wetness - 0.8) past 0.8: about -48 wet through, -2 at half dry,
     +8 at a fifth): the color and gloss of the road at 0.3 of its wetness (lighter; its mirror, exponent and
     highlight about a quarter);
   - between, the wet road's own numbers, but with a quarter of the standing water's look: the rest of it is gathered
     into the puddles (the film over the texture's peaks only in the heaviest rain).
-- **So**: as the standing water rises the puddles spread from the deepest dips and the low edges outwards and, past
-  about 0.6, into the level road's own depressions; as it falls they shrink back. Drying, the crown and the high side
-  go damp first, the low edges and the dips stay wet, the puddles last (water falls eight times slower than wetness,
-  light/rain.h). The lamps' streaks (above) are read through the same fresnel share, so they are bright in the puddles
-  and dim on the damp crown; the sky's and the reflection map's mirror alike.
+- **So**: in a light rain a few small puddles stand in the deepest spots; as the standing water rises they spread and
+  merge, more in the road's own dips and sags; as it falls they shrink back. Drying, the road's high parts go damp
+  first and the puddles last (water falls eight times slower than wetness, light/rain.h). The lamps' streaks (above)
+  are read through the same fresnel share, so they are bright in the puddles and dim on the damp road; the sky's and
+  the reflection map's mirror alike.
 
 **What it costs** (`--xr --gpu-parts` on the desktop's simulated headset, eyes of 416 x 312 at render scale 1.5 with
-4 samples; three rounds each, off against on): the eyes within the noise, Spa in rain 0.7 from behind 0.56 ms both ways
-(the GPU's clocks move it between 0.56 and 0.93 in either), Highlands at night in rain 0.6 from the seat 1.23 to 1.30
-off and on alike. The map's two passes run only when it moves (every 32 m: a draw of the road meshes in the square and
-17 reads a texel over 512 x 512): made every frame they cost 0.04 ms, at Spa and on the streamed Shutoko alike. On the
-Quest 3, to be measured: one filtered read and about fifteen ALU on the wet road's pixels, about +0.1 to 0.3 ms in the
-eyes; the map about 0.3 to 0.6 ms in the frame it is made, every 32 m (once a second or two at speed), not each frame.
-The eyes' registers with it are not counted yet (`tools/shader-stats.py`).
+4 samples; three rounds each, off against on): the eyes 0.01 to 0.04 ms more, Spa in rain 0.7 from behind 0.55-0.56
+off against 0.56-0.58 on (the GPU's clocks move either between 0.56 and 0.93), Highlands at night in rain 0.6 from the
+seat 1.26-1.28 against 1.28-1.31. The map's two passes run only when it moves (every 32 m: a draw of the road meshes in
+the square and 17 reads a texel over 512 x 512): made every frame they cost 0.04 ms, at Spa and on the streamed
+Shutoko alike. The hollows' tile and its mipmaps are made once. On the Quest 3, to be measured: two filtered reads and
+about twenty ALU on the wet road's pixels, about +0.2 to 0.4 ms in the eyes; the map about 0.3 to 0.6 ms in the frame
+it is made, every 32 m (once a second or two at speed), not each frame. The eyes' registers with it are not counted yet
+(`tools/shader-stats.py`).
 
-Not done: the dry line and wheel-path ruts from the AI line (the map has room for them: two free channels), ripples in
+Not done: puddles drawn out along the road (worn wheel paths run along it; the hollows' tile is the same in every
+direction, and the road's direction is not known at a pixel: the map's free channels could hold it, from the AI line),
+water held in a gutter against a kerb (a step is read as level, so a kerb holds none), the lamps' streaks sharper in the
+puddles than on the wet road (one lobe for both), the dry line and wheel-path ruts from the AI line (the map has room
+for them: two free channels), ripples in
 the puddles (the splashes' ripples are drawn on standing water about the eyes by `water` alone, not by the map),
 rivulets running down the slope, puddles on rough ground, CSP configs' `PUDDLES_MATERIALS`, the grip of standing water
 (aquaplaning: the physics reads the uniform `water`, not the map), and the other cars' and traffic's wheels clearing
@@ -460,7 +477,7 @@ Measured with `--xr --gpu-parts` on the desktop's simulated headset (eyes of 320
 | Rain, nothing else | 0 | 2.21 | the shadow maps skipped: -1.0 ms with the eyes' reads (`--dark-shadows on`: 0.78 and 3.31 with drops) |
 | and wet surfaces | 0 | 2.28 | within the noise |
 | and falling rain | 0 | 2.32 | +0.04 ms (+0.85 before drops out of the view were let go first: vertex work) |
-| and puddles | 0 | | within the noise (measured apart, at Spa and Highlands: "Puddles" above); the map 0.04 ms when made, every 32 m |
+| and puddles | 0 | | +0.01 to 0.04 ms (measured apart, at Spa and Highlands: "Puddles" above); the map 0.04 ms when made, every 32 m |
 
 On the Quest 3 these are estimates, to be measured: the shadows skipped while the sun is hidden save about 1 to 2 ms;
 the wet road runs the reflection's branch (a cube read and a power) on the road's pixels, about +0.2 to 0.5 ms; the

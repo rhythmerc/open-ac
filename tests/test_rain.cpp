@@ -223,7 +223,8 @@ TEST(puddles) {
     // Standing water: puddles in dips the shallower the more of it, from the deepest; the standing water's look
     // gathered into them, a quarter of it left over the road between.
     const render::PuddleShading some = render::puddle_shading(dry, 1, 0.3f), more = render::puddle_shading(dry, 1, 0.8f);
-    CHECK(some.stands > more.stands && more.stands > 0 && some.stands < 12);
+    CHECK(some.stands > more.stands && some.stands > 3 && some.stands < 12);
+    CHECK(render::puddle_shading(dry, 1, 1).stands < 0); // (all of it: over more than half a level road)
     CHECK(std::fabs(more.film_water - 0.2f) < 1e-6f);
     // Standing water is darker than the wet road around it, a level mirror of water, sharper than the road's gloss.
     render::WetMaterial wet = dry;

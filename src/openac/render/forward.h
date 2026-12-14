@@ -297,9 +297,9 @@ public:
     // Puddles (docs/RAIN.md "Puddles"; Lighting::puddles, while the road is wet): their map over a square of the world
     // about the eyes, kPuddleTexels a side of kPuddleTexel metres, placed on a grid of an eighth of its side and made
     // again when the eyes move onto another square of it or the world there changes (world_changed): the still items'
-    // roads (MeshSurface::Wet::Road) drawn straight down, their height, then at each texel how deep water would stand
-    // against the road around it (shaders/puddles.frag). The eyes' road pixels read it once. Once a frame, outside any
-    // pass, before draw().
+    // roads (MeshSurface::Wet::Road) drawn straight down, their height, then at each texel how deep water would collect
+    // against the road around it (shaders/puddles.frag); and once, the pavement's small hollows over a tile repeated over
+    // the world. The eyes' road pixels read each once. Once a frame, outside any pass, before draw().
     void draw_puddles(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light);
     static constexpr int kPuddleTexels = 512;
     static constexpr float kPuddleTexel = 0.5f;
@@ -623,8 +623,9 @@ private:
     SDL_GPUGraphicsPipeline* puddle_height_pipeline_ = nullptr;
     SDL_GPUGraphicsPipeline* puddle_map_pipeline_ = nullptr;
     SDL_GPUSampler* puddle_point_ = nullptr;
+    SDL_GPUSampler* puddle_sampler_ = nullptr; // the eyes': filtered, mipmapped, repeated (the hollows' tile)
     float puddle_at_[2] = {}, puddle_ref_ = 0; // its middle (world x and z); the height its heights are from
-    bool puddle_drawn_ = false, puddles_ready_ = false, puddles_failed_ = false;
+    bool puddle_drawn_ = false, puddle_hollows_ = false, puddles_ready_ = false, puddles_failed_ = false;
     bool slot8_mirror_ = false; // a mirror's picture bound in u_mirror's place this pass (not the puddles' map)
     bool create_puddles();
     SDL_GPUBuffer* light_buffer(Uint32 bytes);
