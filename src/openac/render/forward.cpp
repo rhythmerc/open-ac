@@ -195,6 +195,8 @@ struct ShadowUniforms {
     float ground[4];   // the lights on the ground: x levels (0: none); y one over level 0's half side; zw the middle
     float ground_level[6][4]; // each level's corner (x, z), one over its side, its heights' base
     float ground_more[4];     // x: metres more a pixel may be off the ground's height
+    float cube_at[6][4];      // the reflection's faces (+x -x +y -y +z -z): where the car is now from where each was
+                              // drawn; [0][3] the sphere they are looked up on, metres (0: as drawn)
 };
 
 struct LightLowUniforms {
@@ -1950,6 +1952,13 @@ void ForwardRenderer::push_shadow_uniforms(SDL_GPUCommandBuffer* cmd, const View
         su.ground_more[0] = ground_test_, su.ground_more[1] = 200.0f, su.ground_more[2] = ground_rows_, su.ground_more[3] = ground_show_ ? 1.0f : 0.0f;
     }
     su.low_take[1] = float(std::max(most_lights, 0)); // (with low_take[0] 0; replaced below where it is 1)
+    if (reflection_steady_ && reflection_ready() && reflection_options_.proxy > 0) {
+        for (int f = 0; f < 6; ++f) {
+            const gr::Vec3 d = reflection_centre_ - reflection_face_at_[f];
+            su.cube_at[f][0] = d.x, su.cube_at[f][1] = d.y, su.cube_at[f][2] = d.z;
+        }
+        su.cube_at[0][3] = reflection_options_.proxy;
+    }
     // The lights at low resolution: in the eyes' pass, when drawn for as many views as it has.
     su.low_take[3] = moon_shadows_ ? 1.0f : 0.0f;
     if (eyes && low_lights_for(views)) {
@@ -1981,9 +1990,11 @@ void ForwardRenderer::draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vect
                                       const Lighting& light, Stats* stats) {
     if (!reflection_texture_) return;
     moon_shadows_ = gr::dot(light.sky.glow, light.sky.glow) > 0;
-    // From the middle of the moving items' boxes (else the eyes'), taken again as each round of the six faces begins;
+    reflection_steady_ = light.steady_reflections;
+    // From the middle of the moving items' boxes (else the eyes'), taken again as each round of the six faces begins, or
+    // each frame when looked up as from where the car is now (each face remembering its own; ReflectionOptions::proxy);
     // not those that cast nothing (a car's ambient shadows, on the ground).
-    if (reflection_next_ == 0) {
+    if (reflection_next_ == 0 || (reflection_steady_ && reflection_options_.proxy > 0)) {
         gr::Vec3 sum{0, 0, 0};
         int n = 0;
         for (const Item& item : items) {
@@ -2002,6 +2013,7 @@ void ForwardRenderer::draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vect
         reflection_next_ = (reflection_next_ + 1) % 6;
         reflection_faces_ = std::min(reflection_faces_ + 1, 6);
         const gr::Mat4 vp = cube_face(f, c, kNear);
+        reflection_face_at_[f] = c;
         Views face;
         face.view_proj[0] = face.view_proj[1] = vp;
         face.eye[0] = face.eye[1] = c;

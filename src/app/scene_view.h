@@ -59,6 +59,7 @@ struct SceneOptions {
     float others_shadows = -1; // m: how far the other cars cast theirs (render::ShadowOptions::travelling; -1: as it is)
     int reflection_size = 128; // the reflection map's side, texels; 0: reflections of the sky alone
     int reflection_faces = 1;  // of its six faces, how many drawn again a frame (1 to 6)
+    float reflection_proxy = 15; // looked up as from where the car is now, on a sphere this many metres about it (0: as drawn)
     int wet_lamps = 128;       // the side of the map of lamps a wet road mirrors (render::ForwardRenderer::set_wet_lamps; 0: none)
     bool grass = true;         // a track's grass and bushes (render::MeshSurface::grass)
     int mirror_size = 512;     // the mirrors' pictures' longer side, texels (render::MirrorOptions); 0: none

@@ -676,6 +676,7 @@ int main(int argc, char** argv) {
             else std::fprintf(stderr, "--rain %s: on, off or <intensity>[,<wetness>,<water>]\n", v.c_str());
         } else if (a == "--wet" && i + 1 < argc) scene.look.wet = std::string(argv[++i]) == "on";
         else if (a == "--puddles" && i + 1 < argc) scene.look.puddles = std::string(argv[++i]) == "on";
+        else if (a == "--steady-reflections" && i + 1 < argc) scene.look.steady_reflections = std::string(argv[++i]) == "on";
         else if (a == "--rain-drops" && i + 1 < argc) scene.look.rain_drops = std::string(argv[++i]) == "on";
         else if (a == "--splashes" && i + 1 < argc) scene.look.splashes = std::string(argv[++i]) == "on";
         else if (a == "--windscreen" && i + 1 < argc) scene.look.windscreen = std::string(argv[++i]) == "on";
@@ -811,6 +812,8 @@ int main(int argc, char** argv) {
             std::copy(r, r + 3, headset.shadow_reach);
         } else if (a == "--others-shadows" && i + 1 < argc) scene.others_shadows = headset.others_shadows = float(std::atof(argv[++i]));
         else if (a == "--wet-lamps" && i + 1 < argc) scene.wet_lamps = headset.wet_lamps = std::clamp(std::atoi(argv[++i]), 0, 1024);
+        else if (a == "--reflection-proxy" && i + 1 < argc)
+            scene.reflection_proxy = headset.reflection_proxy = std::clamp(float(std::atof(argv[++i])), 0.0f, 1000.0f);
         else if (a == "--reflection-size" && i + 1 < argc) scene.reflection_size = headset.reflection_size = std::clamp(std::atoi(argv[++i]), 0, 1024);
         else if (a == "--grass" && i + 1 < argc) scene.grass = headset.grass = std::strcmp(argv[++i], "off") != 0;
         else if (a == "--reflection-faces" && i + 1 < argc) scene.reflection_faces = headset.reflection_faces = std::clamp(std::atoi(argv[++i]), 1, 6);

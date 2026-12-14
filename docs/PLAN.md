@@ -529,7 +529,13 @@ with its smaller levels made after each. A material reads it as blurred as its g
 times its `txMaps` green: the level whose texel spans 90 / n degrees, as measured in AC). Moving items (the car
 itself), blended meshes and meshes too small to cover a few of its pixels at their distance are left out. The headset
 panel sets its size (Sky, 64 to 512) and its faces a frame while driving. Its cost on the Quest, with the ground no
-longer reading it, is to be measured again.
+longer reading it, is to be measured again. Drawn a face or two a frame, a face is up to five frames old, and at speed what it shows dragged behind
+the car on a wet road (at 100 km/h and 36 frames a second, a face six frames old was drawn 4.6 m back). Under Enhanced
+(`light::Look::steady_reflections`, `--steady-reflections on|off`) each face keeps where it was drawn from, and a
+material looks it up as from where the car is now: to where its ray, from there, meets a sphere 15 m about where the
+face was drawn (`--reflection-proxy <metres>`, 0 as drawn; `ForwardRenderer::draw_reflection`, forward.frag
+`cube_way`). With all six drawn each frame nothing changes. On the Quest (2026-12-13, the user's settings) the map at
+512 drawn two faces a frame took 3.5 ms against 1.1 at 128 and one, the user seeing no difference between the sizes.
 
 **Mirrors.** A car's mirrors (`data/mirrors.ini`; docs/formats/assetto_corsa.md "Mirrors") show what is behind,
 unlit, drawn only for the mirrors in view in that frame, and as cheaply as it can be: one sample a pixel, no shadows,

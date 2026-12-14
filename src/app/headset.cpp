@@ -443,7 +443,7 @@ struct DriveScene : HeadsetScene {
     int msaa() const override { return chosen.msaa; }
     std::optional<bool> grass() const override { return chosen.grass; }
     std::optional<render::ReflectionOptions> reflection() const override {
-        return render::ReflectionOptions{chosen.reflection_size, chosen.reflection_faces};
+        return render::ReflectionOptions{chosen.reflection_size, chosen.reflection_faces, chosen.reflection_proxy};
     }
     float render_scale() const override { return chosen.render_scale; }
     bool dynamic_resolution() const override { return chosen.dynamic_resolution; }
@@ -837,7 +837,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
         std::optional<render::ForwardRenderer> renderer;
         auto make_renderer = [&] {
             renderer.emplace(*gpu, render::ForwardRenderer::Target{format, depth_format, samples, srgb, Uint32(views), foveated}, shadows,
-                             scene.reflection().value_or(render::ReflectionOptions{opt.reflection_size, opt.reflection_faces}),
+                             scene.reflection().value_or(render::ReflectionOptions{opt.reflection_size, opt.reflection_faces, opt.reflection_proxy}),
                              render::MirrorOptions{opt.mirror_size});
             renderer->set_lights_low_share(opt.lights_low_share);
             renderer->set_wet_lamps(opt.wet_lamps);

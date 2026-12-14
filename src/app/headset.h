@@ -81,6 +81,7 @@ struct HeadsetOptions {
     float others_shadows = -1; // SceneOptions::others_shadows
     int reflection_size = 128; // the reflection map's side, texels; 0: reflections of the sky alone (the panel's setting)
     int reflection_faces = 1;  // of its six faces, how many drawn again a frame (1 to 6; the panel's setting)
+    float reflection_proxy = 15; // render::ReflectionOptions::proxy (`--reflection-proxy <metres>`, 0: as drawn)
     bool grass = true;      // a track's grass and bushes (render::MeshSurface::grass; the settings' Grass and Bushes)
     int mirror_size = 512;  // the mirrors' picture's width, texels (render::MirrorOptions); 0: none
     bool mirrors = true;    // the car's mirrors show what is behind (the panel's settings, render::Mirror):

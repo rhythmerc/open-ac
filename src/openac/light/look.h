@@ -27,12 +27,16 @@ struct Look {
     // its wipers (`windscreen`), and on its other glass seen from the seat: the side, rear and quarter windows
     // (`side_glass`, with the windscreen's).
     bool rain = false, wet = false, puddles = false, rain_drops = false, spray = false, splashes = false, windscreen = false, side_glass = false;
+    // The reflection looked up as from where the car is now, its faces drawn a few frames ago taken as moved with it
+    // (render::ReflectionOptions::proxy): steady at speed with a face or two drawn a frame.
+    bool steady_reflections = false;
 
     static Look vanilla() { return {}; }
     static Look enhanced() {
         Look l;
         l.linear = true, l.csp_configs = true, l.headlamps = true, l.clouds = Clouds::Procedural;
         l.rain = l.wet = l.puddles = l.rain_drops = l.spray = l.splashes = l.windscreen = l.side_glass = true;
+        l.steady_reflections = true;
         return l;
     }
     // "vanilla", "enhanced"; none for another name.

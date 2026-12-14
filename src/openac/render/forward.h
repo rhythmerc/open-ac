@@ -132,6 +132,7 @@ struct Lighting {
     // A wet road's water varies over it (ForwardRenderer::draw_puddles; render/wet.h PuddleShading): puddles where it
     // collects, damp where it drains. Else it is wet alike all over.
     bool puddles = false;
+    bool steady_reflections = false; // light::Look::steady_reflections
     // How far the road is under the eyes, metres (0: not known): the plane a wet road mirrors the lamps in
     // (render/wet_lamps.h).
     float road_below = 0;
@@ -153,6 +154,9 @@ struct ShadowOptions {
 struct ReflectionOptions {
     int size = 128; // the reflection map's side, texels; 0: reflections show the sky alone
     int faces = 1;  // of its six faces, how many are drawn again each frame (1 to 6; 6: all of it every frame)
+    // Looked up as from where the car is now, not where each face was drawn: what it shows taken as on a sphere of this
+    // radius about the car, metres (0: as drawn). A face drawn frames ago then does not drag behind at speed.
+    float proxy = 15.0f;
 };
 
 struct MirrorOptions {
@@ -646,7 +650,9 @@ private:
     SDL_GPUGraphicsPipeline* reflection_pipeline_[3] = {};
     SDL_GPUTextureFormat reflection_format_ = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
     int reflection_next_ = 0, reflection_faces_ = 0;
-    gr::Vec3 reflection_centre_;
+    gr::Vec3 reflection_centre_;     // where the faces are drawn from now
+    gr::Vec3 reflection_face_at_[6]; // where each face was drawn from
+    bool reflection_steady_ = false; // looked up as from where the car is now (Lighting::steady_reflections)
     bool reflection_ready() const { return reflection_faces_ >= 6; }
     // The mirrors' pictures: each a texture of one layer or two (an eye each) and its depth, the views it was drawn
     // with this frame and the eyes each layer is for, and the mirror it is (perspective; model null: the shared one).

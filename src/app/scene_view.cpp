@@ -405,7 +405,7 @@ int run_scene(const SceneOptions& options) {
         std::optional<render::ForwardRenderer> renderer;
         const auto make_renderer = [&] {
             renderer.emplace(*gpu, render::ForwardRenderer::Target{gr::GpuContext::kColorFormat, depth_format, samples, false, 1}, shadows,
-                             render::ReflectionOptions{opt.reflection_size, opt.reflection_faces}, render::MirrorOptions{opt.mirror_size});
+                             render::ReflectionOptions{opt.reflection_size, opt.reflection_faces, opt.reflection_proxy}, render::MirrorOptions{opt.mirror_size});
             renderer->set_lights_per_tile(opt.lights_per_tile);
             renderer->set_wet_lamps(opt.wet_lamps);
             renderer->set_lights_draw(opt.lights_draw);
@@ -643,7 +643,7 @@ int run_scene(const SceneOptions& options) {
                 }
                 have_last_views = false;
             }
-            if (reflect_again) reflect_again = false, fr.set_reflection({opt.reflection_size, opt.reflection_faces});
+            if (reflect_again) reflect_again = false, fr.set_reflection({opt.reflection_size, opt.reflection_faces, opt.reflection_proxy});
             fr.set_grass(opt.grass);
             const render::FrameSize size = render::frame_size(out_w, out_h, opt.render_scale, taa != nullptr, 16384, 16384);
             const int w = size.w, h = size.h;

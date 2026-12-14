@@ -131,6 +131,8 @@ layout(set = 3, binding = 1) uniform ShadowUniforms {
     vec4 ground_more;  // x: metres a pixel may be off the ground's height beyond a level's slack and still take them;
                        // y: the metres from a map's height of 0 to 1 (its w the base); z: 1, or -1 where the maps' rows
                        // run against the world's z (+-2: and its columns against x); w: 1 to tint the pixels that take them
+    vec4 cube_at[6];   // the reflection's faces (+x -x +y -y +z -z): where the car is now from where each was drawn;
+                       // [0].w the radius of the sphere what they show is taken as on, metres (0: looked up as drawn)
 };
 
 #ifdef DRAW_LIGHTS
@@ -574,6 +576,17 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
 #endif // NO_LIGHTS
 }
 
+// The way to look up the reflection for a ray going `r`: as from where the car is now, where its face was drawn from
+// another place (frames ago, the car moving): to where the ray meets the sphere what the faces show is taken as on.
+vec3 cube_way(vec3 r) {
+    if (cube_at[0].w <= 0.0) return r;
+    const vec3 a = abs(r);
+    const int f = a.x >= a.y && a.x >= a.z ? (r.x > 0.0 ? 0 : 1) : a.y >= a.z ? (r.y > 0.0 ? 2 : 3) : (r.z > 0.0 ? 4 : 5);
+    const vec3 o = cube_at[f].xyz;
+    const float b = dot(o, r), radius = cube_at[0].w;
+    return o + (sqrt(max(b * b - dot(o, o) + radius * radius, 0.0)) - b) * r;
+}
+
 void main() {
     // The vertex colour is the sky it sees past its own model (render/sky_visibility.h: alpha how much, 1 where not
     // worked out; red, green and blue where). The ambient light keeps a part where little sky reaches (the light a
@@ -715,7 +728,7 @@ void main() {
         // light linear). Measured in AC (docs/formats/assetto_corsa.md, "Glass and reflections"). Else the sky's.
         mediump vec3 seen;
         if (layers.w > 0.5) {
-            seen = textureLod(u_reflection, r, max(log2(layers.w / exponent), 0.0)).rgb;
+            seen = textureLod(u_reflection, cube_way(r), max(log2(layers.w / exponent), 0.0)).rgb;
             if (target.w > 0.5) seen = pow(max(seen, vec3(0.0)), vec3(1.0 / 2.2));
         } else {
             seen = sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sky_sun.rgb, sky_ambient.rgb, sky_ambient.w, vec4(0.0));
