@@ -113,10 +113,6 @@ struct FragmentUniforms {
                           // none), the height its heights are from
     float puddle_by[4];   // the depths past which water stands and its film is whole; damp, the gloss and the colour times these
     float puddle_look[4]; // standing water: the colour times this, its exponent, its mirror at most, its specular's least weight
-    float glints[4];      // rain landing on the road (Lighting::Landing): a square metre's drops at once (0: none), the time over
-                          // a life, a splash's light (m^2), the finest cells (metres)
-    float ripples[4];     // and: the eyes' distance inside which the splashes drawn about them stand for it (0: none), a
-                          // ripple's tilt and radius at most, the share of a life a drop splashes
 };
 
 // shaders/rain.vert's and rain.frag's (std140: vec4s and mat4s).
@@ -2435,11 +2431,6 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
                 fu.puddle_by[0] = ps.stands, fu.puddle_by[1] = ps.whole, fu.puddle_by[2] = ps.damp_gloss, fu.puddle_by[3] = ps.damp_color;
                 fu.puddle_look[0] = ps.pool_color, fu.puddle_look[1] = ps.pool_exponent, fu.puddle_look[2] = ps.pool_water;
                 fu.puddle_look[3] = ps.pool_specular * light.highlight;
-                // The rain landing on it.
-                if (const Lighting::Landing& g = light.landing; g.at_once > 0 && g.life > 0) {
-                    fu.glints[0] = g.at_once, fu.glints[1] = float(std::fmod(g.time / g.life, 4096.0)), fu.glints[2] = g.light, fu.glints[3] = g.cell;
-                    fu.ripples[0] = g.near, fu.ripples[1] = g.tilt, fu.ripples[2] = g.radius, fu.ripples[3] = g.splash;
-                }
                 water = ps.film_water;
                 if (slot8_mirror_) {
                     const SDL_GPUTextureSamplerBinding pb{puddle_map_, puddle_sampler_};

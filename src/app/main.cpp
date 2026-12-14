@@ -132,9 +132,7 @@
 //                                                        (wetness 1 and water the intensity where not given; the clouds made
 //                                                        heavy enough); --wet on|off (the track darker, glossier, the road
 //                                                        mirroring), --puddles on|off (with it: water standing in the road's
-//                                                        dips and low edges, its drained parts damp), --ripples on|off (with
-//                                                        them: the rain landing on the road farther off, its ripples in
-//                                                        the water's mirror, its splashes in the lamps' light), --rain-drops on|off
+//                                                        dips and low edges, its drained parts damp), --rain-drops on|off
 //                                                        (falling streaks), --splashes on|off
 //                                                        (drops landing: crowns, ripples on standing water), --spray on|off
 //                                                        (the haze behind the cars ahead), --windscreen on|off (drops on
@@ -683,7 +681,6 @@ int main(int argc, char** argv) {
         } else if (a == "--wet" && i + 1 < argc) scene.look.wet = std::string(argv[++i]) == "on";
         else if (a == "--puddles" && i + 1 < argc) scene.look.puddles = std::string(argv[++i]) == "on";
         else if (a == "--steady-reflections" && i + 1 < argc) scene.look.steady_reflections = std::string(argv[++i]) == "on";
-        else if (a == "--ripples" && i + 1 < argc) scene.look.ripples = std::string(argv[++i]) == "on";
         else if (a == "--rain-drops" && i + 1 < argc) scene.look.rain_drops = std::string(argv[++i]) == "on";
         else if (a == "--splashes" && i + 1 < argc) scene.look.splashes = std::string(argv[++i]) == "on";
         else if (a == "--windscreen" && i + 1 < argc) scene.look.windscreen = std::string(argv[++i]) == "on";

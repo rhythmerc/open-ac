@@ -473,11 +473,6 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::Checkbox("Rain", &live.look.rain);
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("Rain from the Enhanced weather's clouds: a dimmer light and a wet road, the tyres' grip less, its sound");
-    ImGui::SameLine();
-    ImGui::BeginDisabled(!live.look.raining() || !live.look.wet || !live.look.puddles);
-    ImGui::Checkbox("Ripples", &live.look.ripples);
-    ImGui::EndDisabled();
-    ImGui::SetItemTooltip("The rain landing on the road farther off: ripples in the water's mirror, splashes in the lamps' light");
     ImGui::BeginDisabled(!live.look.raining());
     labeled("Force", [&] {
         ImGui::SliderFloat("##rainforce", &live.rain_force, -0.05f, 0.7f, live.rain_force < 0 ? "Weather's" : "%.2f", ImGuiSliderFlags_AlwaysClamp);

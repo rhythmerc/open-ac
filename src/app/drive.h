@@ -381,7 +381,6 @@ private:
     float ground_next_x_ = 0, ground_next_z_ = 0;
     int ground_row_ = -1;
     double splash_clock_ = 0;
-    double landing_clock_ = 0; // the rain landing on the road (Lighting::Landing), seconds
     void cast_splash_ground(const gt3r::render::Vec3& eyes);
     // The rain on the windscreen (render/windscreen.h): the player's car's glass found from the driver's eyes at load
     // (none: an open car), the wiped grid's cells each of the wipers' frames cover (none: a car without wipers), where

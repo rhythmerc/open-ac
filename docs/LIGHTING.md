@@ -512,9 +512,6 @@ lights' grid with the track's lamps:
   it faces the beam (`concentration` 0.55), so the road, which it meets at a glance, is still lit.
 - **Other cars** each shine both beams within 40 m of the eyes, and past that one beam from between them, as bright
   as both. They are always on low beam.
-- **On a wet road** the beam lights the road under the film and little of standing water (a level mirror sends it away:
-  a puddle in it is darker than the road around), and the rain's splashes catch it (RAIN.md "Rain landing on the road
-  far off").
 
 **The driver's switch.** The pad's Y (in a headset, the left controller's Y; L on the keyboard) steps the player's
 headlamps: off, on (low beams), on with high beams, off again (`light::next`). Off turns the player's lights off

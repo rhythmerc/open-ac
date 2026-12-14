@@ -1,7 +1,5 @@
 #include "openac/sound/rain_sound.h"
 
-#include "openac/light/drops.h"
-
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -36,11 +34,19 @@ struct Random {
 
 // --- Rain as drops ---
 
-using light::fall_speed;
-using light::mp_lambda;
-constexpr double kLargest = light::kLargestDrop;
-// Drops landing a second on a square metre with a diameter of `d0` mm and more.
-double flux(double rate, double d0) { return light::drops_landing(rate, d0); }
+// A drop's speed as it lands, m/s, by its diameter in mm (Atlas et al.'s fit to Gunn and Kinzer's measurements).
+double fall_speed(double d) { return std::max(0.0, 9.65 - 10.3 * std::exp(-0.6 * d)); }
+// Marshall and Palmer: N(D) = 8000 exp(-lambda D) drops per m^3 per mm of diameter, lambda = 4.1 R^-0.21 per mm.
+double mp_lambda(double rate) { return 4.1 * std::pow(std::max(rate, 0.05), -0.21); }
+constexpr double kLargest = 6; // mm: larger drops break up
+// Drops landing a second on a square metre with a diameter of `d0` mm and more: the integral of N(D) v(D).
+double flux(double rate, double d0) {
+    const double lambda = mp_lambda(rate);
+    double sum = 0;
+    constexpr double step = 0.01;
+    for (double d = d0 + step / 2; d < kLargest; d += step) sum += 8000 * std::exp(-lambda * d) * fall_speed(d) * step;
+    return sum;
+}
 // The least diameter that lets `per_second` drops land a second on `area` m^2 (at least 0.3 mm: smaller ones are too
 // faint to count, their part left to the hiss).
 double least_size(double rate, double area, double per_second) {
@@ -385,6 +391,8 @@ float smooth(float a, float b, float x) {
 
 } // namespace
 
+float rain_rate(float intensity) { return 40 * intensity * intensity; }
+
 Clip make_rain_loop(RainLoop kind, double seconds, int rate, unsigned seed) {
     Loop l(rate, size_t(std::max(seconds, 0.5) * rate));
     Random rng(seed * 7919u + unsigned(kind) * 104729u);
@@ -436,7 +444,7 @@ void RainSound::silence() {
 }
 
 void RainSound::update(const RainHeard& h, float seconds) {
-    const float rate = light::rain_rate(std::max(h.intensity, 0.0f)), wet = std::clamp(h.wetness, 0.0f, 1.0f);
+    const float rate = rain_rate(std::max(h.intensity, 0.0f)), wet = std::clamp(h.wetness, 0.0f, 1.0f);
     const float water = smooth(0.05f, 0.6f, h.water);
     // How loud each is, as an rms of the mix (0..1). Sound power goes with the rate (as many more drops, of a like
     // spread of sizes), the level with its square root; held closer (to the power 0.35: a drizzle 11 dB under a

@@ -21,7 +21,6 @@
 #include "openac/formats/ac/weather.h"
 #include "openac/hud/best_laps.h"
 #include "openac/light/day.h"
-#include "openac/light/drops.h"
 #include "openac/light/headlamps.h"
 #include "openac/race/start.h"
 #include "openac/render/sky_visibility.h"
@@ -1489,12 +1488,6 @@ void Drive::shade_sun() {
     light_.wetness = wet ? rain_.wetness : 0.0f, light_.water = wet ? rain_.water : 0.0f;
     light_.puddles = wet && look_.puddles;
     light_.steady_reflections = look_.steady_reflections;
-    // The rain landing on the road past the splashes drawn about the eyes (light/drops.h): inside 7 m they stand for it.
-    const light::RainLanding g = light_.puddles && look_.ripples ? light::rain_landing(rain_.intensity) : light::RainLanding{};
-    light_.landing.at_once = g.at_once, light_.landing.life = g.life, light_.landing.splash = g.splash, light_.landing.light = g.light;
-    light_.landing.tilt = g.tilt, light_.landing.radius = g.radius, light_.landing.cell = g.cell;
-    light_.landing.near = look_.splashes ? 7.0f : 0.0f;
-    light_.landing.time = landing_clock_;
     // The spray behind the cars ahead: a closer, greyer haze (light/rain.h).
     if (look_.raining() && look_.spray && spray_ > 0) light::spray_fog(light_, spray_);
     // The falling drops lit by the rain's sky: its haze's light (the background through them, lighter).
@@ -1542,7 +1535,6 @@ void Drive::update_rain(double seconds) {
     // standing water (all but a tenth of them from a water of 0.6 up; ours), larger in heavier rain.
     d.splash_count = look_.raining() && look_.splashes ? render::rain_splash_count(rain_.intensity, gr::length(d.viewer)) : 0;
     splash_clock_ = std::fmod(splash_clock_ + seconds, double(d.splash_period) * 4096);
-    landing_clock_ = std::fmod(landing_clock_ + seconds, 4096.0);
     d.splash_time = float(splash_clock_);
     d.ripples = 0.9f * std::clamp(rain_.water / 0.6f, 0.0f, 1.0f);
     d.splash_size = 0.7f + 0.6f * std::clamp(rain_.intensity / 0.6f, 0.0f, 1.0f);

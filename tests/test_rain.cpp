@@ -5,7 +5,6 @@
 #include "small_car.h"
 
 #include "openac/light/clouds.h"
-#include "openac/light/drops.h"
 #include "openac/light/look.h"
 #include "openac/light/rain.h"
 #include "openac/render/rain_drops.h"
@@ -117,14 +116,14 @@ TEST(rain_light) {
 
 TEST(rain_switches) {
     const light::Look v = light::Look::vanilla(), e = light::Look::enhanced();
-    CHECK(!v.rain && !v.wet && !v.puddles && !v.ripples && !v.rain_drops && !v.spray);
-    CHECK(e.rain && e.wet && e.puddles && e.ripples && e.rain_drops && e.spray);
+    CHECK(!v.rain && !v.wet && !v.puddles && !v.rain_drops && !v.spray);
+    CHECK(e.rain && e.wet && e.puddles && e.rain_drops && e.spray);
     // It rains only from the procedural clouds (the Enhanced weather), not the game's.
     CHECK(e.raining() && !v.raining());
     light::Look game_clouds = e;
     game_clouds.clouds = light::Look::Clouds::Game;
     CHECK(!game_clouds.raining());
-    CHECK(!render::Lighting{}.puddles && render::Lighting{}.landing.at_once == 0);
+    CHECK(!render::Lighting{}.puddles);
     light::Look l = e;
     l.spray = false;
     CHECK(std::string(l.name()) == "custom");
@@ -243,28 +242,6 @@ TEST(puddles) {
     CHECK(drying.damp_color > 1 && drying.damp_gloss < 1 && drying.damp_gloss > 0);
 }
 
-TEST(rain_landing_far) {
-    // Drops landing: Marshall and Palmer's sizes at Gunn and Kinzer's speeds. At 10 mm/h about 4,500 a square metre a
-    // second, of which about 90 over 2.2 mm (docs/RAIN.md "Sound"); more of every size the harder it rains.
-    CHECK(light::drops_landing(10, 0) > 4000 && light::drops_landing(10, 0) < 5200);
-    CHECK(light::drops_landing(10, 2.2) > 70 && light::drops_landing(10, 2.2) < 120);
-    CHECK(light::drops_landing(40, 1.5) > light::drops_landing(10, 1.5) && light::drops_landing(10, 1.5) > light::drops_landing(1, 1.5));
-    CHECK(light::fall_speed(2) > 6 && light::fall_speed(2) < 7);
-    // Rain landing on the road: none without rain; a drizzle's few drops, heavy rain's many: those of 1.5 mm and more,
-    // each ringing out for 0.4 s (heavy rain at 0.5: some 180 a square metre at once), a splash for the first tenth of a
-    // second or so.
-    CHECK(light::rain_landing(0).at_once == 0);
-    const light::RainLanding drizzle = light::rain_landing(0.1f), light_rain = light::rain_landing(0.3f), heavy = light::rain_landing(0.5f);
-    CHECK(drizzle.at_once > 0 && drizzle.at_once < 5);
-    CHECK(light_rain.at_once > 5 * drizzle.at_once && heavy.at_once > 2 * light_rain.at_once);
-    CHECK(heavy.at_once > 120 && heavy.at_once < 240 && heavy.light > 0);
-    CHECK(heavy.life * heavy.splash > 0.05f && heavy.life * heavy.splash < 0.2f);
-    // A ripple's crest a few centimetres across, tilting the water by a few degrees; a light rain's finest cells hold
-    // under one drop at a time.
-    CHECK(heavy.radius > 0.02f && heavy.radius < 0.15f && heavy.tilt > 0 && heavy.tilt < 0.5f);
-    CHECK(light_rain.at_once * heavy.cell * heavy.cell < 1);
-}
-
 TEST(wet_lamps) {
     // The map's directions: the upper half of the sphere folded onto the square and back, the zenith at its middle, the
     // horizon on its edge.
@@ -377,7 +354,7 @@ TEST(rain_sound_loops) {
     };
     CHECK(crest(sound::make_rain_loop(sound::RainLoop::RoofLight, 2, 8000, 3)) > crest(sound::make_rain_loop(sound::RainLoop::RoofHeavy, 2, 8000, 3)));
     // The rates: drizzle, light, heavy (mm/h).
-    CHECK(light::rain_rate(0.1f) < 1 && light::rain_rate(0.3f) > 2.5f && light::rain_rate(0.3f) < 7.6f && light::rain_rate(0.5f) > 7.6f);
+    CHECK(sound::rain_rate(0.1f) < 1 && sound::rain_rate(0.3f) > 2.5f && sound::rain_rate(0.3f) < 7.6f && sound::rain_rate(0.5f) > 7.6f);
     // Played as it rains, stopped as it stops.
     sound::Mixer mixer(8000);
     {
