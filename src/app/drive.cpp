@@ -647,6 +647,9 @@ void Drive::stop_sound() {
     if (wiper_sound_coming_.valid()) wiper_sound_coming_.wait();
     wiper_sound_coming_ = {};
     wiper_sound_.reset();
+    if (thunder_coming_.valid()) thunder_coming_.wait();
+    thunder_coming_ = {};
+    thunder_.reset();
     sound_.reset();
     output_.reset(), sound_paused_ = false;
 }
@@ -767,6 +770,26 @@ void Drive::update_sound(const sound::Listener& listener, bool inside, double gi
         wiper_sound_->update(h, float(std::min(dt, 0.25)));
     }
     wiper_heard_.strokes = 0;
+    // The thunder: its clips made on a thread when a storm first strikes (about half a second on a desktop's core);
+    // each strike's heard its distance / 343 m/s after its flash, from the way it struck.
+    if (rain_options_.sound && !thunder_ && !thunder_coming_.valid() && !thunder_due_.empty()) {
+        sound::Mixer* mixer = mixer_.get();
+        thunder_coming_ = std::async(std::launch::async, [mixer] { return std::make_unique<sound::Thunder>(*mixer); });
+    }
+    if (thunder_coming_.valid() && thunder_coming_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) thunder_ = thunder_coming_.get();
+    if (thunder_) {
+        for (size_t i = 0; i < thunder_due_.size();) {
+            const light::Strike& k = thunder_due_[i];
+            if (k.thunder_at() > storm_.clock()) {
+                ++i;
+                continue;
+            }
+            const float a = k.bearing * 3.14159265f / 180;
+            if (rain_options_.sound) thunder_->play(int(k.thunder()), k.variant, k.distance, {std::sin(a), 0.1f, std::cos(a)}, k.energy);
+            thunder_due_.erase(thunder_due_.begin() + long(i));
+        }
+        thunder_->update(listener, inside);
+    }
     hear_traffic(listener, std::min(dt, 0.25));
     // The other cars: the nearest few within reach heard, from outside each.
     if (!field_ || field_sounds_.empty()) return;
@@ -1439,6 +1462,11 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
                 d->wind_.heading = opt.wind_heading.value_or(light::kWindHeading);
                 d->cloud_sky_.weather = light::made_clouds(opt.made->cover, float(d->wind_.speed * sim::kWindAloft));
                 d->cloud_sky_.weather.wind_heading = float(d->wind_.heading);
+                // Its thunderstorm, while it rains (the same strikes for the same race seed).
+                d->storm_ = light::Storm(opt.race_seed ? opt.race_seed : 1u);
+                d->storm_.set_strength(opt.storm.value_or(0.0f));
+                d->storm_strike_ = opt.storm_strike;
+                if (d->storm_.strength() > 0) std::printf("storm: %.0f%%, while it rains\n", double(d->storm_.strength()) * 100);
                 std::printf("wind: %.0f km/h near the ground towards %.0f degrees (gusts of %.0f%%), %.1f m/s aloft\n", sim::kmh_of(d->wind_.speed),
                             d->wind_.heading, sim::kGusts * 100, double(d->cloud_sky_.weather.wind));
                 char name[64];
@@ -1566,6 +1594,70 @@ void Drive::shade_sun() {
     light_.rain = rain_drops_.count > 0 || rain_drops_.splash.total > 0 ? &rain_drops_ : nullptr;
     windscreen_.sky = light_.fog;
     light_.windscreen = windscreen_.on ? &windscreen_ : nullptr;
+    // Lightning (light/storm.h): the sky's flash and bolt as it is drawn, and the scene lit by the flash through the
+    // ambient light and the haze (uniforms alone: the wet road and the puddles take it as they take the rest).
+    light_.sky.flash = 1.2f * flash_, light_.sky.flash_dir = flash_dir_;
+    light_.sky.bolt = bolt_light_, light_.sky.bolt_points = bolt_points_;
+    if (flash_ > 0) {
+        const gr::Vec3 white{0.8f, 0.85f, 1.0f};
+        light_.ambient = light_.ambient + white * (0.6f * flash_);
+        light_.fog = light_.fog + white * (0.25f * flash_);
+    }
+}
+
+void Drive::update_storm(double seconds) {
+    // Only while it rains, the Enhanced weather's (the clock stands still otherwise, its strikes none).
+    const bool storming = has_wind_ && look_.raining() && rain_.intensity > 0.05f;
+    std::vector<light::Strike> struck = storming ? storm_.step(seconds) : std::vector<light::Strike>{};
+    if (storming && storm_strike_ && storm_.clock() >= (*storm_strike_)[2]) {
+        light::Strike k;
+        k.at = storm_.clock(), k.distance = (*storm_strike_)[0], k.bearing = (*storm_strike_)[1], k.ground = true;
+        k.strokes = 3, k.stroke_at = {0, 0.05f, 0.11f, 0}, k.seed = 7;
+        struck.push_back(k), storm_strike_.reset();
+    }
+    for (const light::Strike& k : struck) {
+        flashing_.push_back(k), thunder_due_.push_back(k);
+        if (!k.bolt() || (bolt_ && bolt_->distance < k.distance && storm_.clock() - bolt_->at < 0.5)) continue;
+        // Its bolt: from the clouds' floor over where it struck down to the ground, kinked at random along its way
+        // (each point off the line by up to a tenth of its length), seen from the car's eyes.
+        bolt_ = k;
+        const float a = k.bearing * 3.14159265f / 180;
+        const gr::Vec3 eyes = car_position() + gr::Vec3{0, 1.2f, 0};
+        const gr::Vec3 ground = car_position() + gr::Vec3{std::sin(a), 0, std::cos(a)} * k.distance;
+        const gr::Vec3 top = ground + gr::Vec3{0, std::max(cloud_sky_.weather.base, 400.0f), 0};
+        uint32_t r = k.seed | 1u;
+        const auto uniform = [&r] { return r ^= r << 13, r ^= r >> 17, r ^= r << 5, float(r >> 8) / float(1u << 24) * 2 - 1; };
+        const float tall = gr::length(top - ground);
+        for (int i = 0; i < render::Lighting::Sky::kBoltPoints; ++i) {
+            const float t = float(i) / float(render::Lighting::Sky::kBoltPoints - 1);
+            gr::Vec3 p = top + (ground - top) * t;
+            if (i > 0 && i < render::Lighting::Sky::kBoltPoints - 1) p = p + gr::Vec3{uniform(), 0.3f * uniform(), uniform()} * (0.1f * tall);
+            bolt_points_[size_t(i)] = gr::normalize(p - eyes);
+        }
+    }
+    // The light now: every strike still flashing, summed; the way the brightest struck (the clouds over it lit most).
+    const double now = storm_.clock();
+    flash_ = 0;
+    float brightest = 0;
+    for (const light::Strike& k : flashing_) {
+        const float f = k.flash(now);
+        flash_ += f;
+        if (f > brightest) {
+            const float a = k.bearing * 3.14159265f / 180;
+            brightest = f, flash_dir_ = gr::normalize(gr::Vec3{std::sin(a), 0.35f, std::cos(a)});
+        }
+    }
+    flash_ = std::min(flash_, 2.0f);
+    flashing_.erase(std::remove_if(flashing_.begin(), flashing_.end(), [&](const light::Strike& k) { return now - k.at > 1.5; }), flashing_.end());
+    // The bolt as bright as its strokes (its flash without the distance's dimming), fainter the farther.
+    bolt_light_ = 0;
+    if (bolt_) {
+        bolt_light_ = std::min(1.0f, bolt_->flash(now) / std::max(light::flash_reach(bolt_->distance) * bolt_->energy, 1e-3f)) *
+                      (1 - 0.5f * bolt_->distance / light::kBoltReach);
+        if (now - bolt_->at > 1.5) bolt_.reset();
+    }
+    // (a thunder not played within 5 s of its time, the sound off or not ready: let go)
+    thunder_due_.erase(std::remove_if(thunder_due_.begin(), thunder_due_.end(), [&](const light::Strike& k) { return k.thunder_at() < now - 5; }), thunder_due_.end());
 }
 
 void Drive::set_wind(float kmh) {
@@ -2247,6 +2339,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         cloud_shade_ += (through - cloud_shade_) * float(std::min(1.0, seconds / 0.2));
     }
     update_rain(seconds);
+    update_storm(seconds);
     if (light_.sky.procedural || look_.raining()) shade_sun();
     if (!sim_) return;
     sim::Controls c = input;

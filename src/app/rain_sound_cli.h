@@ -18,4 +18,11 @@ namespace openac::app {
 
 int rain_sound_cli(int argc, char** argv);
 
+// Thunder (sound/thunder.h) into WAV files, to listen to:
+//
+//   open-ac --thunder-clips <folder>   one strike each from 300 m (a crack) out to 15 km (a low rumble), to the ground
+//                                      and within the clouds; and a minute of a strong storm (light/storm.h, seed 1)
+//                                      heard from a car parked facing +z, each thunder its delay after its flash
+int thunder_clips_cli(int argc, char** argv);
+
 } // namespace openac::app

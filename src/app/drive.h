@@ -24,6 +24,7 @@
 #include "openac/light/look.h"
 #include "openac/light/made_weather.h"
 #include "openac/light/rain.h"
+#include "openac/light/storm.h"
 #include "openac/render/forward.h"
 #include "openac/render/windscreen.h"
 #include "openac/sim/car_sim.h"
@@ -35,6 +36,7 @@
 #include "openac/sim/track_collision.h"
 #include "openac/sim/wind.h"
 #include "openac/sound/rain_sound.h"
+#include "openac/sound/thunder.h"
 #include "openac/sound/wiper_sound.h"
 
 #include "render/math3d.h"
@@ -96,6 +98,12 @@ struct DriveOptions {
     // The Enhanced weather's wind near the ground, km/h (--wind; sim/wind.h), and the way it blows towards (degrees from
     // +z towards +x); none: light::kMadeWind towards light::kWindHeading. The game's weathers have none.
     std::optional<float> wind, wind_heading;
+    // The Enhanced weather's thunderstorm while it rains, 0 (none) to 1 (light/storm.h: how often lightning strikes and
+    // how near; --storm); none: 0.
+    std::optional<float> storm;
+    // For a check: a strike to the ground this far (m) the way given (degrees from +z towards +x) this many seconds into
+    // the drive's storm clock, whatever the storm's own (--storm-strike <m>,<degrees>,<s>; it needs rain and --storm).
+    std::optional<std::array<float, 3>> storm_strike;
     float hours = 10;      // the time of day, hours since midnight (light::day_light)
     float time_speed = 0;  // the clock's pace: the day's seconds a second (0: it stands still)
     light::Look look = light::Look::enhanced(); // the enhancements over AC's picture (light::Look; Enhanced by default)
@@ -233,6 +241,13 @@ public:
     bool has_wind() const { return has_wind_; }
     float wind() const { return float(sim::kmh_of(wind_.speed)); }
     void set_wind(float kmh);
+    // The thunderstorm (light/storm.h): the Enhanced weather's, 0 none to 1; set from now on (strikes only while it rains).
+    float storm() const { return storm_.strength(); }
+    void set_storm(float strength) {
+        if (has_wind_) storm_.set_strength(strength);
+    }
+    // Lightning's light on the sky and the scene now (Lighting::Sky::flash), for checks.
+    float flash() const { return flash_; }
     bool rain_sound() const { return rain_options_.sound; }
     void set_rain_sound(bool on) { rain_options_.sound = on; }
     bool wiper_sound() const { return rain_options_.wiper_sound; }
@@ -388,6 +403,17 @@ private:
     bool has_wind_ = false;
     sim::V3 air_;
     void blow(); // air_ at the physics' clock, given to every car
+    // The thunderstorm (light/storm.h): its strikes, those still flashing (1.5 s) and those whose thunder is still to be
+    // heard; the bolt seen now (the nearest strike's to the ground within light::kBoltReach) and its points from the
+    // car's eyes; lightning's light on the sky and scene now.
+    light::Storm storm_;
+    std::optional<std::array<float, 3>> storm_strike_;
+    std::vector<light::Strike> flashing_, thunder_due_;
+    std::optional<light::Strike> bolt_;
+    std::array<gt3r::render::Vec3, render::Lighting::Sky::kBoltPoints> bolt_points_{};
+    float flash_ = 0, bolt_light_ = 0;
+    gt3r::render::Vec3 flash_dir_{0, 1, 0};
+    void update_storm(double seconds);
     float wet_given_[2] = {0, 0};
     void update_rain(double seconds);
     // The falling drops as drawn (render/rain_drops.h): how far they have fallen in all, where the eyes were last; the
@@ -512,6 +538,9 @@ private:
     // The wipers' (made on a thread once the car has wipers), after the mixer.
     std::unique_ptr<sound::WiperSound> wiper_sound_;
     std::future<std::unique_ptr<sound::WiperSound>> wiper_sound_coming_;
+    // The thunder's (made on a thread the first time a storm strikes), after the mixer.
+    std::unique_ptr<sound::Thunder> thunder_;
+    std::future<std::unique_ptr<sound::Thunder>> thunder_coming_;
     std::vector<std::unique_ptr<sound::CarSound>> field_sounds_; // the other cars' (null: none), after the mixer they play on
     std::vector<char> field_heard_;                              // each one heard at the last update_sound
     // The traffic's, a copy each slot of its kind's (null: none), each heard at the last update and its gear (hear_traffic()).

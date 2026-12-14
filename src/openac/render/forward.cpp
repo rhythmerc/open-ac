@@ -196,6 +196,8 @@ struct SkyFragmentUniforms {
     float moon_color[4];
     float stars[4];
     float turn[4];
+    float storm[4];   // xyz: towards the flash; w: its light
+    float bolt[Lighting::Sky::kBoltPoints][4]; // xyz: its points' ways; [0].w its light
 };
 
 struct CloudVertexUniforms {
@@ -1131,6 +1133,12 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     }
     fu.stars[0] = sky.turn_axis.x, fu.stars[1] = sky.turn_axis.y, fu.stars[2] = sky.turn_axis.z, fu.stars[3] = sky.stars;
     fu.turn[0] = sky.turn;
+    if (sky.flash > 0) fu.storm[0] = sky.flash_dir.x, fu.storm[1] = sky.flash_dir.y, fu.storm[2] = sky.flash_dir.z, fu.storm[3] = sky.flash;
+    if (sky.bolt > 0) {
+        for (int i = 0; i < Lighting::Sky::kBoltPoints; ++i)
+            fu.bolt[i][0] = sky.bolt_points[size_t(i)].x, fu.bolt[i][1] = sky.bolt_points[size_t(i)].y, fu.bolt[i][2] = sky.bolt_points[size_t(i)].z;
+        fu.bolt[0][3] = sky.bolt;
+    }
     fu.ambient[0] = sky.ambient.x, fu.ambient[1] = sky.ambient.y, fu.ambient[2] = sky.ambient.z;
     fu.ambient[3] = sky.fog;
     fu.target[0] = output_power(light, into);

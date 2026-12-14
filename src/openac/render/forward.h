@@ -116,6 +116,15 @@ struct Lighting {
         // moon's by night) from this way (zero: Lighting::sun).
         const CloudSky* procedural = nullptr;
         gr::Vec3 cloud_light{}, cloud_light_dir{};
+        // A thunderstorm's lightning (light/storm.h), added as the sky is drawn (never into the clouds' cube, which is
+        // refreshed a band at a time): its flash lighting the clouds from within, brightest the way it struck
+        // (`flash_dir`, world, unit), the clear sky a little (`flash` 0: none); and a bolt under them, kBoltPoints ways
+        // from the eyes (world, unit) from the clouds' floor down to the ground, `bolt` its light (0: none).
+        static constexpr int kBoltPoints = 8;
+        gr::Vec3 flash_dir{0, 1, 0};
+        float flash = 0;
+        std::array<gr::Vec3, kBoltPoints> bolt_points{};
+        float bolt = 0;
     } sky;
     gr::Vec3 fog{0.6f, 0.7f, 0.85f};
     // The fog's share z metres away: fog_blend tanh(4 z / fog_distance) (fog_blend 0: none).

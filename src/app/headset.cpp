@@ -504,8 +504,10 @@ struct DriveScene : HeadsetScene {
             shown = to, settle = true;
         };
         a.wind = [this](float kmh) { drive->set_wind(kmh), current.wind = kmh; }; // (kept for the next drive)
+        a.storm = [this](float strength) { drive->set_storm(strength), current.storm = strength; };
         pause = ui::PauseView::create(r, {true, kDebugPanel, drive->session().car, drive->session().track, drive->session().kind == "race",
-                                          drive->has_wind() ? std::optional<float>(drive->wind()) : std::nullopt}, std::move(a));
+                                          drive->has_wind() ? std::optional<float>(drive->wind()) : std::nullopt,
+                                          drive->has_wind() ? std::optional<float>(drive->storm()) : std::nullopt}, std::move(a));
     }
     // What the pause screen asked for, where the session is at hand.
     void after_pause(gt3r::xr::Session& session) {

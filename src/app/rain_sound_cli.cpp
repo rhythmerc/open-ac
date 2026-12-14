@@ -7,6 +7,8 @@
 
 #include "base/file.h"
 #include "formats/png_writer.h"
+#include "openac/light/storm.h"
+#include "openac/sound/thunder.h"
 
 #include <algorithm>
 #include <cmath>
@@ -156,6 +158,64 @@ int rain_sound_cli(int argc, char** argv) {
                     10 * std::log10(sum / double(std::max<size_t>(pcm.size(), 1)) + 1e-12));
     }
     return 0;
+}
+
+int thunder_clips_cli(int argc, char** argv) {
+    if (argc < 3) {
+        std::fprintf(stderr, "open-ac --thunder-clips <folder>\n");
+        return 1;
+    }
+    const std::string folder = argv[2];
+    gt3r::host_make_dir(folder);
+    const auto write = [&](const std::string& name, int rate, int channels, const std::vector<gt3r::s16>& pcm) {
+        const std::string out = folder + "/" + name + ".wav";
+        if (!gt3r::write_host_file(out, gt3r::encode_wav(rate, channels, pcm))) return std::fprintf(stderr, "cannot write %s\n", out.c_str()), false;
+        std::printf("%-34s %5.1f s\n", name.c_str(), double(pcm.size()) / channels / rate);
+        return true;
+    };
+    struct One {
+        const char* name;
+        float distance;
+        bool ground;
+        unsigned seed;
+    };
+    const One ones[] = {{"thunder-gen-near-crack-300m", 300, true, 1},  {"thunder-gen-near-crack-600m", 600, true, 2},
+                        {"thunder-gen-mid-2km", 2000, true, 3},         {"thunder-gen-mid-4km", 4000, true, 4},
+                        {"thunder-gen-distant-9km", 9000, true, 5},     {"thunder-gen-distant-15km", 15000, true, 6},
+                        {"thunder-gen-intracloud-5km", 5000, false, 7}};
+    for (const One& o : ones) {
+        const sound::Clip c = sound::make_thunder(o.distance, o.ground, sound::Thunder::kRate, o.seed);
+        if (!write(o.name, c.rate, 1, c.pcm)) return 1;
+    }
+    // A minute of a strong storm, parked.
+    constexpr int kRate = 48000, kFps = 60;
+    sound::Mixer mixer(kRate);
+    sound::Thunder thunder(mixer, 3, 1);
+    light::Storm storm(1);
+    storm.set_strength(1);
+    std::vector<light::Strike> coming;
+    const sound::Listener ear{{0, 1.1f, 0}, {-1, 0, 0}, {0, 0, 1}};
+    std::vector<float> block(2 * kRate / kFps);
+    std::vector<gt3r::s16> pcm;
+    for (int f = 0; f < 60 * kFps; ++f) {
+        for (const light::Strike& s : storm.step(1.0 / kFps)) coming.push_back(s);
+        for (size_t i = 0; i < coming.size();) {
+            const light::Strike& s = coming[i];
+            if (s.thunder_at() > storm.clock()) {
+                ++i;
+                continue;
+            }
+            const float a = s.bearing * 3.14159265f / 180;
+            thunder.play(int(s.thunder()), s.variant, s.distance, {std::sin(a), 0, std::cos(a)}, s.energy);
+            std::printf("  %5.1f s: a strike %5.0f m off at %3.0f degrees%s, heard %4.1f s later\n", s.at, double(s.distance), double(s.bearing),
+                        s.bolt() ? " (a bolt)" : s.ground ? "" : " (in the clouds)", s.thunder_at() - s.at);
+            coming.erase(coming.begin() + long(i));
+        }
+        thunder.update(ear, false);
+        mixer.mix(block.data(), block.size() / 2);
+        for (float x : block) pcm.push_back(gt3r::s16(std::lround(std::clamp(x, -1.0f, 1.0f) * 32767)));
+    }
+    return write("thunder-gen-storm-minute", kRate, 2, pcm) ? 0 : 1;
 }
 
 } // namespace openac::app

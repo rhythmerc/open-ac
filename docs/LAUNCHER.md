@@ -18,7 +18,7 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
       held at 100 and dimmed while it rains, its own again when the rain is 0; **Fog**, how far one sees, 12 km down
       to 0.5 on a ruler even in its logarithm, taking the game's Clear (8 km), Light Fog (2.7) and Heavy Fog (0.9)
       near theirs; one decimal under 10 km; **Wind**, near the ground, 0 to 60 km/h (14.4 for a new player: the clouds'
-      drift before it could be set; docs/PHYSICS.md "Wind"). A storm's row under Rain waits for lightning in the drive.
+      drift before it could be set; docs/PHYSICS.md "Wind"). **Storm** (0 to 100%: how often lightning strikes and how near; docs/RAIN.md "Storms") under Rain while it rains, in the clouds' place (they are held overcast then).
       On the headset's panel the rows are 39 dp high (44 before Wind) so the four and the clock's two fit.
     - Vanilla: the game's weathers by name, a row for each sky (fog, clear, clouds: `launcher::weather_kind`).
   - Time of day: **Time**, a strip of the 24 hours, solid while the sun is up and dotted at night (the drive's own sun,

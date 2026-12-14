@@ -117,6 +117,8 @@
 		</div>
 
 		<div data-if="tab == 'weather'">
+			<div class="setting slim"><div class="what"><p>Storm</p><p class="about">Lightning and thunder in rain</p></div>
+				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="storm"/><input type="range" min="0" max="100" step="5" data-value="storm"/></div><p class="value">{{storm}}<span class="unit">%</span></p></div>
 			<div class="setting slim"><div class="what"><p>Wind</p><p class="about">Felt by the cars; the clouds drift with it</p></div>
 				<div class="gauge"><gauge-ticks min="0" max="60" data-attr-at="wind"/><input type="range" min="0" max="60" step="1" data-value="wind"/></div><p class="value">{{wind}}<span class="unit">km/h</span></p></div>
 		</div>

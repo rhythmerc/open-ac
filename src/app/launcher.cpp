@@ -132,19 +132,21 @@ void take_args(launcher::Session& s, const std::vector<std::string>& args) {
     // The debug panel's Weather (the look's clouds) left there: the launcher's Vanilla | Enhanced.
     if (const auto w = light::weather_look_named(value_of(args, "--weather-look"))) s.weather_look = light::name_of(*w);
     // The pause screen's Wind left there.
+    if (const std::string w = value_of(args, "--storm"); !w.empty()) s.storm = std::clamp(float(std::atof(w.c_str())), 0.0f, 1.0f);
     if (const std::string w = value_of(args, "--wind"); !w.empty()) s.wind = std::clamp(float(std::atof(w.c_str())), 0.0f, launcher::Session::kMostWind);
 }
 
 // The session's weather, time pace and rain over what args.txt had (DriveOptions as the launcher's arguments give them).
 void use_session_weather(const launcher::Session& s, DriveOptions& d) {
     d.weather = s.weather, d.time_speed = float(s.time_speed);
-    d.rain.forced.reset(), d.fog_km.reset(), d.wind.reset(), d.clouds.weather.coverage.reset();
+    d.rain.forced.reset(), d.fog_km.reset(), d.wind.reset(), d.storm.reset(), d.clouds.weather.coverage.reset();
     if (s.weather_look == "vanilla") {
         use_weather_look(light::WeatherLook::Vanilla, d.look, d.clouds, d.rain, d.made);
         return;
     }
     if (s.rain > 0) d.rain.forced = light::RainState{s.rain, 1, s.rain}, d.look.rain = true; // (as --rain <intensity>)
     d.clouds.weather.coverage = s.clouds, d.fog_km = s.fog_km, d.wind = s.wind;
+    if (s.rain > 0 && s.storm > 0) d.storm = s.storm;
     use_weather_look(light::WeatherLook::Enhanced, d.look, d.clouds, d.rain, d.made);
 }
 
@@ -195,6 +197,7 @@ public:
             add("--weather-look", "enhanced"), add("--cloud-cover", number(light::cover_with_rain(s.clouds, s.rain))), add("--fog-km", number(s.fog_km));
             add("--wind", number(s.wind));
             if (s.rain > 0) add("--rain", number(s.rain));
+            if (s.rain > 0 && s.storm > 0) add("--storm", number(s.storm));
         }
         if (s.time_speed > 0) add("--time-speed", std::to_string(s.time_speed));
         if (!grid.empty()) add("--race", std::to_string(s.laps));

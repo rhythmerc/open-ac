@@ -188,7 +188,7 @@ int run_scene(const SceneOptions& options) {
     DriveOptions dopt;
     dopt.track = opt.track, dopt.layout = opt.layout, dopt.pack = opt.pack, dopt.stream = opt.stream, dopt.cell_levels = opt.cell_levels, dopt.models = opt.models, dopt.car = opt.car, dopt.skin = opt.skin, dopt.place = opt.place, dopt.glide = opt.glide;
     dopt.follow = opt.follow, dopt.game = opt.game;
-    dopt.weather = opt.weather, dopt.made = opt.made, dopt.fog_km = opt.fog_km, dopt.wind = opt.wind, dopt.wind_heading = opt.wind_heading;
+    dopt.weather = opt.weather, dopt.made = opt.made, dopt.fog_km = opt.fog_km, dopt.wind = opt.wind, dopt.wind_heading = opt.wind_heading, dopt.storm = opt.storm, dopt.storm_strike = opt.storm_strike;
     dopt.hours = opt.hours, dopt.time_speed = opt.time_speed;
     dopt.cloud_seed = opt.cloud_seed, dopt.clouds = opt.clouds, dopt.rain = opt.rain;
     dopt.look = opt.look;
@@ -500,8 +500,10 @@ int run_scene(const SceneOptions& options) {
                     keep_settings();
                 };
                 a.wind = [&](float kmh) { drive->set_wind(kmh); };
+                a.storm = [&](float strength) { drive->set_storm(strength); };
                 pause = ui::PauseView::create(r, {false, false, drive->session().car, drive->session().track, drive->session().kind == "race",
-                                                  drive->has_wind() ? std::optional<float>(drive->wind()) : std::nullopt}, std::move(a));
+                                                  drive->has_wind() ? std::optional<float>(drive->wind()) : std::nullopt,
+                                                  drive->has_wind() ? std::optional<float>(drive->storm()) : std::nullopt}, std::move(a));
             }
             if (!pause) {
                 quit = true; // (Esc still leaves)

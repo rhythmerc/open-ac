@@ -118,6 +118,10 @@
 //                                                        from 3_clear's and 7_heavy_clouds' by --cloud-cover, under the
 //                                                        procedural clouds (overcast while --rain <intensity> falls)
 //            [--fog-km <km>]                             the fog at this visibility (12 to 0.5), over the weather's
+//            [--storm <0..1>]                            the Enhanced weather's thunderstorm while it rains: lightning
+//                                                        (a flash, near ones a bolt) and its thunder 3 s a km later
+//                                                        (docs/RAIN.md "Storms"); --thunder-clips <folder>: hear it;
+//                                                        --storm-strike <m>,<degrees>,<s>: one there then (a check)
 //            [--wind <km/h>[,<degrees>]]                 the Enhanced weather's wind near the ground (14.4 towards 60
 //                                                        degrees from +z to +x), gusting; the cars feel it, the clouds
 //                                                        drift 2.5 times as fast aloft (docs/PHYSICS.md "Wind")
@@ -604,6 +608,7 @@ int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--install-mod") return openac::app::mods_cli(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--track-cost") return openac::app::track_cost_cli(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--rain-sound-clips") return openac::app::rain_sound_cli(argc, argv);
+    if (argc > 1 && std::string(argv[1]) == "--thunder-clips") return openac::app::thunder_clips_cli(argc, argv);
     std::string path, shot, unpack_to, menu_shot_out, pause_shot_out, laps;
     std::string import_from, import_pack;
     float import_cell = 256;
@@ -670,6 +675,11 @@ int main(int argc, char** argv) {
             if (const auto w = openac::light::weather_look_named(argv[++i])) weather_look = *w;
             else std::fprintf(stderr, "--weather-look %s: vanilla or enhanced\n", argv[i]);
         } else if (a == "--fog-km" && i + 1 < argc) scene.fog_km = float(std::atof(argv[++i]));
+        else if (a == "--storm" && i + 1 < argc) scene.storm = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
+        else if (a == "--storm-strike" && i + 1 < argc) {
+            std::array<float, 3> v{};
+            if (std::sscanf(argv[++i], "%f,%f,%f", &v[0], &v[1], &v[2]) == 3) scene.storm_strike = v;
+        }
         else if (a == "--wind" && i + 1 < argc) {
             float speed = 0, heading = 0;
             const int n = std::sscanf(argv[++i], "%f,%f", &speed, &heading);
@@ -1006,7 +1016,7 @@ int main(int argc, char** argv) {
         if (!scene.car.empty() || !path.empty()) scene.car = scene.car.empty() ? path : scene.car;
         openac::app::DriveOptions d;
         d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.cell_levels = scene.cell_levels, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
-        d.weather = scene.weather, d.made = scene.made, d.fog_km = scene.fog_km, d.wind = scene.wind, d.wind_heading = scene.wind_heading, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look;
+        d.weather = scene.weather, d.made = scene.made, d.fog_km = scene.fog_km, d.wind = scene.wind, d.wind_heading = scene.wind_heading, d.storm = scene.storm, d.storm_strike = scene.storm_strike, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look;
         d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.rain = scene.rain, d.game = scene.game;
         d.traffic = scene.traffic, d.free_roam = scene.free_roam;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;

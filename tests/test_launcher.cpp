@@ -484,8 +484,9 @@ TEST(launcher_mode_weather_used) {
     // The Enhanced weather's rulers: rain near the far end (100 is a downpour, 0.7), the clouds then held overcast.
     u.click(455, 268);
     CHECK(s.rain > 0.6f && s.rain <= Session::kMostRain && s.clouds == 0.35f);
-    u.click(300, 332); // (the clouds' ruler takes nothing while it rains)
-    CHECK(s.clouds == 0.35f);
+    // A storm in the clouds' place while it rains: halfway, 50%.
+    u.click(197 + 0.5f * (462 - 197), 332);
+    CHECK(s.clouds == 0.35f && s.storm > 0.47f && s.storm < 0.53f);
     u.click(197, 268); // no rain: the clouds' own again, and their ruler
     CHECK(s.rain == 0);
     u.click(330, 332);
@@ -512,9 +513,6 @@ TEST(launcher_mode_weather_used) {
     CHECK(s.weather_look == "enhanced" && s.weather == "1_fog");
     u.click(1135, 725); // Drive
     CHECK(u.drives == 1);
-    // No storm yet (its lightning is not drawn): the screen offers none.
-    const auto rml = gt3r::read_host_file(std::string(OPENAC_TEST_DESIGN) + "/../assets/launcher/launcher.rml");
-    CHECK(rml && std::string(rml->begin(), rml->end()).find("name=\"storm\"") == std::string::npos);
 }
 
 // The Mode screen in each of its states fits: on the headset's panel (1024 x 640 dp, its header shown, as Steam always
@@ -532,7 +530,7 @@ TEST(launcher_mode_fits) {
     Session vanilla;
     vanilla.car = "zeta", vanilla.track = "one", vanilla.weather_look = "vanilla", vanilla.weather = "7_heavy_clouds", vanilla.time = 21 * 60 + 30;
     Session raining = vanilla, dry = vanilla, race = vanilla, roam = vanilla, lanes = vanilla;
-    raining.weather_look = "enhanced", raining.rain = 0.5f, raining.fog_km = 2.7f, raining.time_speed = 600;
+    raining.weather_look = "enhanced", raining.rain = 0.5f, raining.storm = 1, raining.fog_km = 2.7f, raining.time_speed = 600;
     dry.weather_look = "enhanced", dry.clouds = 1, dry.fog_km = 12;
     race.mode = "race", race.time_speed = 60;
     roam.mode = "freeroam", roam.track = "two", roam.layout = "gp";

@@ -90,7 +90,7 @@ struct PauseView::State {
     Rml::String v_mirrors, v_msaa, v_reflections;
     // The Weather tab (Options::wind): whether there is one, its Wind (km/h) and as the app has it.
     bool v_weather = false;
-    int v_wind = 0, told_wind = 0;
+    int v_wind = 0, told_wind = 0, v_storm = 0, told_storm = 0;
     // A race's results.
     openac::race::Result race_result;
     Rml::String r_where, r_place, r_of, r_gap_name, r_gap, r_started, r_moved, r_best, r_note;
@@ -162,7 +162,7 @@ bool PauseView::State::bind() {
     for (const auto& [name, to] : flags) ok &= c.Bind(name, to);
     const std::pair<const char*, int*> numbers[] = {{"wheel", &settings.wheel_degrees}, {"force", &settings.steering_force}, {"lock", &settings.wheel_lock},
                                                     {"tires", &settings.tires}, {"road", &settings.road}, {"hits", &settings.hits},
-                                                    {"wind", &v_wind}};
+                                                    {"wind", &v_wind}, {"storm", &v_storm}};
     for (const auto& [name, to] : numbers) ok &= c.Bind(name, to);
     ok &= c.Bind("lines", &lines) && c.Bind("sectors", &sectors) && c.Bind("parts", &parts) && c.Bind("sector_names", &sector_names) && c.Bind("laps", &laps) && c.Bind("standings", &standings);
     for (const char* name : {"resume", "to_start", "recenter", "settings", "debug", "end", "exit", "restart", "tab", "set"})
@@ -209,6 +209,11 @@ void PauseView::State::set(const std::string& key, const std::string& value) {
 }
 
 void PauseView::State::tell() {
+    if (v_storm != told_storm) {
+        told_storm = v_storm;
+        dirty();
+        if (actions.storm) actions.storm(float(v_storm) / 100);
+    }
     if (v_wind != told_wind) {
         told_wind = v_wind;
         dirty();
@@ -403,6 +408,7 @@ std::unique_ptr<PauseView> PauseView::create(SDL_Renderer* renderer, const Optio
     s.v_headset = options.headset, s.v_debug = options.debug_panel, s.race = options.race;
     s.v_weather = options.wind && !options.race;
     s.v_wind = s.told_wind = options.wind ? int(std::lround(*options.wind)) : 0;
+    s.v_storm = s.told_storm = options.storm ? int(std::lround(*options.storm * 100)) : 0;
     s.where = options.track.empty() ? options.car : options.car.empty() ? options.track : options.car + " at " + options.track;
     s.surface = Surface::create(renderer, "pause", 1280, 720);
     if (!s.surface || !s.bind()) return nullptr;

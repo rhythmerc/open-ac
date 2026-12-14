@@ -765,7 +765,7 @@ BRE IP2/06, rain noise on roofs (ISO 10140-5's artificial rain); the tyre-road n
 (https://www.mdpi.com/2075-4442/12/1/2). Read for their facts and formulas; no code was taken.
 
 A recording would not clearly be better for the rain around or the roof (they repeat, and do not follow the rate or the
-car); it might be for thunder, which is not made yet.
+car); for thunder see Storms below.
 
 ### Wiper sound (`src/openac/sound/wiper_sound.h`; `--wiper-sound`)
 
@@ -838,6 +838,62 @@ Huang, SAE 2014-01-0021 (https://saemobilus.sae.org/content/2014-01-0021); Front
 (https://www.frontiersin.org/journals/mechanical-engineering/articles/10.3389/fmech.2024.1471045/full); US 10,442,401
 (https://patents.google.com/patent/US10442401B2/en); US 5,485,049 (https://patents.google.com/patent/US5485049A/en).
 Their abstracts and texts read for facts; no code. Not found: a measured spectrum of a car's wipers from the seat, but for ours above.
+
+### Storms (`src/openac/light/storm.h`, `src/openac/sound/thunder.h`; `--storm <0..1>`)
+
+The Enhanced weather's thunderstorm while it rains: the launcher's Storm row (in the clouds' place while it rains,
+the clouds being held overcast then), the pause Weather tab's, `--storm` kept in args.txt and the session. None under
+the game's weathers (vanilla stays AC's).
+
+**When and where** (`light::Storm`, a seeded xorshift: the same strikes for the same seed, the drive's race seed or 1).
+Strikes come as a Poisson process, 1 a minute at the weakest to 8 at full strength (a strong storm's flash rate near a
+cell is several a minute). Each is placed at a bearing (uniform) and a distance uniform over the area of a ring from the
+nearest a storm comes (6 km weak, 250 m strong) out to 18 km (thunder is heard to about 16 km: NWS), so far strikes are
+the many. A quarter reach the ground (the rest stay within the clouds), with 1 to 4 strokes 40 to 60 ms apart (Poelman's
+mean of 3.67 strokes; a geometric mean of 57 ms between them).
+
+**Seen**: a strike's flash rises over 2 ms and decays over 60 ms a stroke, the later strokes at 0.75 of the one before;
+as bright as `1 / (distance / 1.5 km)^2` (1 nearer), half within the clouds. A strike to the ground within 6 km is a bolt;
+beyond it (or within the clouds) only the flash: far ones a faint glow of the clouds, nothing drawn. Both by uniforms
+alone: the flash adds to the ambient light and the haze (`Drive::shade_sun`), so the road, the wet film and the puddles
+take it as they take the rest; the sky shader (`sky.frag`) lights the clouds from within, most towards the strike, at
+read time (the cloud cube refreshes a band at a time, too slow for a flash), and draws the bolt as eight points from the
+clouds' floor down to the ground, a line a pixel or two wide with a glow. Nothing in `forward.frag`.
+
+**Heard**: each strike's thunder `distance / 343 m/s` after its flash (3 s a km), panned by its bearing (the mixer's
+level panning), quieter inside the car. Three kinds: near (within 1.5 km: a crack), mid (to 6 km), far (low booms and
+rumble, no bolt). Their clips, three of each, are made in code on a thread the first time a storm strikes (about half a
+second), at 24 kHz:
+
+- **The channel**: a random walk of 3 m segments (Glassner's), from the ground up to the clouds' floor (1.5 to 2.5 km)
+  with 3 to 6 branches reaching down, then 2 to 6 km level through the clouds with a fork (for a strike within the
+  clouds, that part alone, 3 to 5 km up). Each step within about 30 degrees of a mean way that turns every few tens of
+  metres (tortuosity at two scales).
+- **The waves**: each segment emits an N-wave of 4 to 9 ms (half a period of 2 to 4.5 ms, lengthening with the distance
+  travelled), arriving `r / 343` s later at `length / r` (Ribner and Roy's quasilinear model: a tortuous line of N-wave
+  sources). Where the channel runs across the line to the ear its waves arrive together, a clap; along it, they spread
+  into rumble; the rumble lasts about `(r_max - r_min) / c`.
+- **Refraction**: in a storm sound's paths bend upwards over an arc of about 55 km (Glassner, after Few): the channel
+  lower than `d^2 / (2 * 55 km)` over the level distance d is not heard (faded over a band about it), so a far strike's
+  ground stroke is lost and its thunder is the channel in the clouds.
+- **The air**: the waves in ten bands by distance, each low-passed (fourth order) at the frequency the air takes 6 dB from
+  over that distance, by ISO 9613-2's octave absorption at 20 degrees and 70% humidity (0.1 dB/km at 63 Hz, 5 at 1 kHz,
+  22.9 at 4 kHz, 76.6 at 8 kHz): about 3.6 kHz at 300 m, 140 Hz at 15 km. Near strikes keep a crack; far ones are low.
+- **Echoes**: 160 taps of the low part (under 700 Hz) over 4 s, dying away with a time constant of a second (Farnell's
+  random multi-tap echo, more of them); a high-pass at 18 Hz; a fast compressor (8 to 1 above 18 dB under the peak,
+  0.4 s release, after Fineberg, Walters and Reiss's chain) and a soft clip, each clip made to the same peak.
+- **Levels**: near, mid and far at 1, 0.55 and 0.28, each `1 / distance` from its own (held to 0.4 to 1.6 of it).
+
+`open-ac --thunder-clips <folder>` writes single strikes from 300 m to 15 km and a minute of a strong storm.
+
+Sources: Ribner and Roy, "Acoustics of thunder: a quasilinear model for tortuous lightning", JASA 72(6) 1911-1925,
+1982 (doi:10.1121/1.388621); Glassner, "The Digital Ceraunoscope: Synthetic Thunder and Lightning", parts 1 and 2,
+IEEE CG&A 20(2) and 20(3), 2000; Few, "Power spectrum of thunder", JGR 74, 1969 (the 55 km arc via Glassner); Farnell,
+Designing Sound, MIT Press 2010, practical 17 (thunder); Fineberg, Walters and Reiss, "Advances in Thunder Sound
+Synthesis", AES 152nd Convention 2022 (arXiv:2204.08026; its listening test puts a recording first, physically informed
+layers next, Farnell's after); ISO 9613-2:1996 table 2; NWS lightning safety (thunder heard to about 10 miles); Poelman
+et al., stroke counts and intervals. Read for their facts and formulas; no code was taken. Recordings (Freesound, CC0
+only) were offered to compare; none is in the repository.
 
 ---
 
@@ -916,7 +972,8 @@ strength). We cap the count and spend the rest on fog.
   placed on the occlusion map's top surface within about 15 m. About 0.05 to 0.1 ms [I]. They are mostly visible
   parked or slow. Lagarde used 20/40/60 splashes for light/moderate/heavy rain [V].
 - **Lightning**: a flash is a short rise in the ambient and sky light (uniforms only). A bolt is a quad at infinity
-  drawn with the sky, or into the cloud cube on its next update. Thunder follows after distance / 343 m/s.
+  drawn with the sky, or into the cloud cube on its next update. Thunder follows after distance / 343 m/s. (Built:
+  "Storms" above; the bolt drawn by the sky shader from uniforms.)
   WeatherFX base draws a bolt quad for 100 ms, fading fast, with a low-res blurred glow [V]. **In VR**, cap flash
   brightness and rate and offer an off switch (photosensitivity: the whole field of view flashes).
 

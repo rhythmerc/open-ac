@@ -28,6 +28,7 @@ public:
         // The Enhanced weather's wind as the drive began, km/h (Drive::wind): a Weather tab to change it, but in a race
         // (none: the game's weather, still air).
         std::optional<float> wind;
+        std::optional<float> storm; // the thunderstorm's strength, 0..1, beside it (while it rains)
     };
     struct Actions {
         std::function<void()> resume, to_start, recenter, debug;
@@ -35,6 +36,7 @@ public:
         std::function<void()> exit;
         std::function<void(const launcher::PlayerSettings&)> change; // a setting changed: all of them, to apply at once
         std::function<void(float)> wind;                             // the Weather tab's Wind slid, km/h
+        std::function<void(float)> storm;                            // its Storm slid, 0..1
     };
     enum class Screen { Session, Settings, Results };
 

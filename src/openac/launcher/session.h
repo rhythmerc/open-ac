@@ -20,6 +20,7 @@ struct Session {
     float rain = 0;       // 0 none .. 0.7 a downpour (light::RainState::intensity)
     float clouds = 0.35f; // the sky's cover, 0..1: overcast while it rains, back to this when it stops
     float fog_km = 8;     // how far one sees: 12 .. 0.5 km (light::kClearestFog, kThickestFog)
+    float storm = 0;      // the thunderstorm while it rains, 0 none .. 1 (light/storm.h)
     float wind = 14.4f;   // the wind near the ground, km/h: 0 .. kMostWind (light::kMadeWind, kMostWind)
     int time = 10 * 60;        // of day, minutes: 0:00 to 23:45, in quarters of an hour
     int time_speed = 0;        // the clock's pace: the day's seconds a second, one of kTimeSpeeds (0: still)
@@ -46,7 +47,8 @@ struct Session {
     static constexpr float kMostRain = 0.7f, kMostWind = 60;
 };
 
-// The weather's line in the session's bar: the game's weather's name (Vanilla); "Rain 71%" (of a downpour) or
+// The weather's line in the session's bar: the game's weather's name (Vanilla); "Rain 71%" (of a downpour; "Storm, rain
+// 71%" with a storm) or
 // "Clouds 35%", with the fog's visibility where it is a fog (under 3 km); then the time, and the clock's pace when it
 // goes ("Rain 71%, 22:30, 60×").
 std::string weather_line(const Session& s, const std::string& weather_name);

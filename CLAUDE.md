@@ -50,7 +50,8 @@
 - **Rain** (docs/RAIN.md): `--rain on|off|<intensity>[,<wetness>,<water>]` (the weather's, none, or forced now), from the
   clouds' `--cloud-rain` (only with the procedural clouds: `--clouds procedural`); `--wet`, `--puddles`, `--ripples`,
   `--rain-drops`, `--rain-lamps`, `--splashes`, `--splash-reach <m>`, `--spray`, `--wet-grip`, `--rain-sound`,
-  `--rain-sound-spatial`, `--wet-lamps <side>`, `--dark-shadows on|off`.
+  `--rain-sound-spatial`, `--wet-lamps <side>`, `--dark-shadows on|off`; `--storm <0..1>` lightning and thunder (Enhanced;
+  `open-ac --thunder-clips <folder>` writes thunder to hear).
 - **CSP configs** (docs/CSP_CONFIGS.md): Custom Shaders Patch's configs project fetched at run time, never committed:
   `open-ac --csp-fetch check | update | track <id> [--folder <dir>]`; the launcher's states as pictures: `--csp-state <state>`.
 - **Steam** (docs/STEAM.md): `open-ac --steam login` (a QR code for the Steam phone app), then `list`, `files <path>`,

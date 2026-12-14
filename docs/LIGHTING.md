@@ -115,9 +115,11 @@ weather of the game's under it:
   it (docs/PHYSICS.md "Wind"), the rain leans with it, and the clouds drift 2.5 times as fast aloft (docs/CLOUDS.md
   "Wind"). 14.4 km/h towards 60 degrees unless set: the clouds' drift before (`7_heavy_clouds`' 10 m/s). The game's
   weathers have none: the cars' air is still under Vanilla.
+- **Storm** (`--storm <0..1>`, 0 to 100% on the screens): while it rains, lightning (a flash through the ambient light,
+  the haze and the sky; a bolt within 6 km) and its thunder 3 s a km later (docs/RAIN.md "Storms"). None unless set.
 
 The launcher's time of day and its clock's pace go with it as `--time` and `--time-speed`. `args.txt` keeps
-`--weather-look`, `--cloud-cover`, `--fog-km`, `--wind` and `--time-speed` (`app::with_drive`); the headset's drive menu's
+`--weather-look`, `--cloud-cover`, `--fog-km`, `--wind`, `--storm` and `--time-speed` (`app::with_drive`); the headset's drive menu's
 weather list picks a weather by name instead.
 
 ## CSP configs (`src/openac/light/csp_track.h`)

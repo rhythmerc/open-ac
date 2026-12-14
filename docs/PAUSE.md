@@ -37,7 +37,7 @@ They apply at once, behind the screen.
 | View | Camera, HUD, Mirrors | HUD, Mirrors |
 | Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | MSAA: Off, 2x, 4x; TAA: Off, On, Auto; Sharpen (with TAA); Grass and Bushes; Dynamic Resolution; Application Space Warp |
 | Wheel | | Wheel turn; haptics: Steering force, Wheel lock, Tires, Road, Hits |
-| Weather | Wind | Wind |
+| Weather | Storm, Wind | Storm, Wind |
 
 - **Mirrors**: Basic is one picture for all of them; Perspective-Correct is each mirror's own reflection, and in the headset
   one for each eye.
@@ -57,7 +57,8 @@ They apply at once, behind the screen.
   (docs/formats/assetto_corsa.md "ksGrass"); at Magione's start, the eyes' 428,000 triangles became 315,000 and the
   mirrors' 71,000 49,000, and from the car the grass looks much the same, the ground's own picture under it. On a
   new player's and as a new Quest install starts: on. `--grass on|off`.
-- **Weather**: in a drive under the Enhanced weather, but not a race: **Wind**, near the ground, 0 to 60 km/h
+- **Weather**: in a drive under the Enhanced weather, but not a race: **Storm**, 0 (Off) to 100%, lightning and thunder
+  while it rains (`Drive::set_storm`; docs/RAIN.md "Storms"), kept as `--storm` like the wind; **Wind**, near the ground, 0 to 60 km/h
   (`Drive::set_wind`; docs/PHYSICS.md "Wind"), from the next frame, the clouds' drift with it and no redraw of them. The
   headset keeps it in `args.txt` as `--wind` for the next drive (and the launcher reads it back); a PC's drive keeps it
   for its own session alone (the launcher's session has its own).

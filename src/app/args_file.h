@@ -26,7 +26,7 @@ std::string args_file(); // args.txt's path
 // and with `place` where the car starts) those of `d` instead of any there.
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place);
 // The look's lines among `lines` (--preset, then each switch's own; the rain's; the weather's: --weather-look,
-// --cloud-cover, --fog-km, --wind; the clock's pace) read into `d`, as the command line reads them; those not there left as
+// --cloud-cover, --fog-km, --wind, --storm; the clock's pace) read into `d`, as the command line reads them; those not there left as
 // they are.
 void read_look(const std::vector<std::string>& lines, DriveOptions& d);
 // The weather's look as --weather-look gives it, over `look` and whatever order the arguments came in: Enhanced, the

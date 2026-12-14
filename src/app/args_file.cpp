@@ -64,7 +64,7 @@ OtherCar opponent_of(const std::string& arg) {
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
     Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps",
                     "--clouds", "--rain", "--wet", "--puddles", "--ripples", "--rain-drops", "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--wet-grip", "--rain-sound", "--rain-sound-spatial", "--wipers", "--wiper-sound",
-                    "--weather-look", "--cloud-cover", "--fog-km", "--wind", "--time-speed", "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density"};
+                    "--weather-look", "--cloud-cover", "--fog-km", "--wind", "--storm", "--time-speed", "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density"};
     const Lines flags = {"--free-roam"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
     Lines out = without(lines, valued, flags);
@@ -116,6 +116,7 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
         if (d.clouds.weather.coverage) add("--cloud-cover", number(*d.clouds.weather.coverage));
     }
     if (d.fog_km) add("--fog-km", number(*d.fog_km));
+    if (d.storm) add("--storm", number(*d.storm));
     if (d.wind) add("--wind", d.wind_heading ? number(*d.wind) + "," + number(*d.wind_heading) : number(*d.wind));
     if (d.time_speed > 0) add("--time-speed", number(d.time_speed));
     if (!d.rain.grip) add("--wet-grip", "off");
@@ -173,6 +174,7 @@ void read_look(const std::vector<std::string>& lines, DriveOptions& d) {
     if (const std::string c = value_of("--wiper-sound"); !c.empty()) d.rain.wiper_sound = c == "on";
     if (const std::string c = value_of("--cloud-cover"); !c.empty()) d.clouds.weather.coverage = float(std::atof(c.c_str()));
     if (const std::string c = value_of("--fog-km"); !c.empty()) d.fog_km = float(std::atof(c.c_str()));
+    if (const std::string c = value_of("--storm"); !c.empty()) d.storm = std::clamp(float(std::atof(c.c_str())), 0.0f, 1.0f);
     if (const std::string c = value_of("--wind"); !c.empty()) {
         float speed = 0, heading = 0;
         const int n = std::sscanf(c.c_str(), "%f,%f", &speed, &heading);

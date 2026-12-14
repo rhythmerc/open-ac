@@ -239,9 +239,9 @@ struct LauncherView::State {
     // The weather and the time of day (docs/LAUNCHER.md "Mode"): its look; the Enhanced weather's rulers (their slid
     // values, what they were last shown at, where their needles are, their figures); the Vanilla one's rows; the day's
     // strip (the time's share of the day, the sun up between day_from and day_to); the clock's pace.
-    Rml::String weather_look = "enhanced", rain_fig, clouds_fig, fog_fig, wind_fig, time_fig, pace = "0";
-    int rain_pct = 0, clouds_pct = 35, fog_pos = 0, wind_kmh = 14, rain_shown = -1, clouds_shown = -1, fog_shown = -1, wind_shown = -1;
-    float rain_at = 0, clouds_at = 0, fog_at = 0, wind_at = 0, time_at = 0, day_from = 0, day_to = 1;
+    Rml::String weather_look = "enhanced", rain_fig, clouds_fig, fog_fig, wind_fig, storm_fig, time_fig, pace = "0";
+    int rain_pct = 0, clouds_pct = 35, fog_pos = 0, wind_kmh = 14, storm_pct = 0, rain_shown = -1, clouds_shown = -1, fog_shown = -1, wind_shown = -1, storm_shown = -1;
+    float rain_at = 0, clouds_at = 0, fog_at = 0, wind_at = 0, storm_at = 0, time_at = 0, day_from = 0, day_to = 1;
     bool raining = false, sun_up = true;
     std::vector<Choice> looks{{"vanilla", "Vanilla", "", ""}, {"enhanced", "Enhanced", "", ""}};
     std::vector<Choice> paces;
@@ -474,7 +474,7 @@ bool LauncherView::State::bind() {
         {"csp_head", &csp_head}, {"csp_sub", &csp_sub}, {"csp_act", &csp_act}, {"csp_do", &csp_do}, {"csp_tone", &csp_tone}, {"extras_line", &extras_line},
         {"extras_act", &extras_act}, {"mod_state", &mod_state}, {"mod_title", &mod_title}, {"mod_name", &mod_name}, {"mod_share", &mod_share},
         {"mod_line", &mod_line}, {"mod_left", &mod_left}, {"hint_head", &hint_head}, {"hint_names", &hint_names}, {"hint_share", &hint_share}, {"hint_amount", &hint_amount},
-        {"weather_look", &weather_look}, {"rain_fig", &rain_fig}, {"clouds_fig", &clouds_fig}, {"fog_fig", &fog_fig}, {"wind_fig", &wind_fig}, {"time_fig", &time_fig}, {"pace", &pace}};
+        {"weather_look", &weather_look}, {"rain_fig", &rain_fig}, {"clouds_fig", &clouds_fig}, {"fog_fig", &fog_fig}, {"wind_fig", &wind_fig}, {"storm_fig", &storm_fig}, {"time_fig", &time_fig}, {"pace", &pace}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("dl_rows", &dl_rows) && c.Bind("folder_parts", &folder_parts);
     ok &= c.Bind("mod_rows", &mod_rows) && c.Bind("mod_skipped", &mod_skipped);
@@ -495,8 +495,8 @@ bool LauncherView::State::bind() {
                                                                     {"grid_cars", &grid_cars}, {"looks", &looks}, {"paces", &paces}};
     for (const auto& [name, to] : choices) ok &= c.Bind(name, to);
     ok &= c.Bind("steppers", &steppers) && c.Bind("places", &places) && c.Bind("choosing", &choosing);
-    ok &= c.Bind("weather_groups", &weather_groups) && c.Bind("rain_pct", &rain_pct) && c.Bind("clouds_pct", &clouds_pct) && c.Bind("fog_pos", &fog_pos) && c.Bind("wind_kmh", &wind_kmh);
-    for (const auto& [name, to] : {std::pair{"rain_at", &rain_at}, std::pair{"clouds_at", &clouds_at}, std::pair{"fog_at", &fog_at}, std::pair{"wind_at", &wind_at},
+    ok &= c.Bind("weather_groups", &weather_groups) && c.Bind("rain_pct", &rain_pct) && c.Bind("clouds_pct", &clouds_pct) && c.Bind("fog_pos", &fog_pos) && c.Bind("wind_kmh", &wind_kmh) && c.Bind("storm_pct", &storm_pct);
+    for (const auto& [name, to] : {std::pair{"rain_at", &rain_at}, std::pair{"clouds_at", &clouds_at}, std::pair{"fog_at", &fog_at}, std::pair{"wind_at", &wind_at}, std::pair{"storm_at", &storm_at},
                                    std::pair{"time_at", &time_at}, std::pair{"day_from", &day_from}, std::pair{"day_to", &day_to}})
         ok &= c.Bind(name, to);
     ok &= c.Bind("raining", &raining) && c.Bind("sun_up", &sun_up);
@@ -847,6 +847,9 @@ void LauncherView::State::describe_weather() {
     clouds_at = light::cover_with_rain(session.clouds, session.rain), clouds_fig = std::to_string(int(std::lround(clouds_at * 100)));
     fog_at = launcher::fog_ruler(session.fog_km) / 100, fog_pos = fog_shown = int(std::lround(fog_at * 100));
     fog_fig = launcher::kilometres_shown(session.fog_km);
+    // The storm (while it rains: held at its value, dimmed, while dry).
+    storm_pct = storm_shown = int(std::lround(session.storm * 100));
+    storm_at = float(storm_pct) / 100, storm_fig = std::to_string(storm_pct);
     // The wind near the ground, in whole km/h.
     wind_kmh = wind_shown = int(std::lround(session.wind));
     wind_at = std::clamp(session.wind / Session::kMostWind, 0.0f, 1.0f), wind_fig = std::to_string(wind_kmh);
@@ -1652,6 +1655,7 @@ bool LauncherView::update() {
     if (s.rain_pct != s.rain_shown) s.session.rain = float(std::clamp(s.rain_pct, 0, 100)) / 100 * Session::kMostRain, s.describe();
     if (s.clouds_pct != s.clouds_shown && !s.raining) s.session.clouds = float(std::clamp(s.clouds_pct, 0, 100)) / 100, s.describe();
     if (s.fog_pos != s.fog_shown) s.session.fog_km = launcher::fog_on_ruler(s.fog_pos), s.describe();
+    if (s.storm_pct != s.storm_shown && s.raining) s.session.storm = float(std::clamp(s.storm_pct, 0, 100)) / 100, s.describe();
     if (s.wind_kmh != s.wind_shown) s.session.wind = float(std::clamp(s.wind_kmh, 0, int(Session::kMostWind))), s.describe();
     // As many cards to a row as fit at the least width they read at.
     for (const char* id : {"cars", "tracks", "hs-items"})
