@@ -276,6 +276,45 @@ the spread between them.
 ✔ Magione, two laps alone (`--drive-check 2`), at 100, 95, 90, 85 and 80%: the BMW M4 1:30.1, 1:31.7, 1:33.7, 1:36.0,
 1:38.5; the Mazda MX-5 Cup 1:28.7, 1:29.8, 1:31.3, 1:32.8, 1:34.7. About 2% of a lap for each 5% of strength.
 
+## In the wet
+
+`src/openac/sim/field` `set_wet`, `pace` `PaceOptions::grip`, `kerb`. Every car of a race has the player's wet grip
+(docs/RAIN.md "Grip": `Drive::update_rain` gives the field the same `RainState` as the player's car each frame), and its
+driver plans for it:
+
+- **The pace** of each kind of car is made for the grip its tyres keep (`wet_grip` of the car: the worse axle's
+  compound), on the road and on a kerb (the line's points know a `KERB` surface under them): every bend's speed, every
+  braking and every exit's drive from that share of the surface's grip, as for the dry. Less again by a margin, 5% of
+  each unit of grip lost (`kWetMargin`): in the wet a driver keeps more in hand. The planner's ways past others and
+  its braking for those ahead the same (`Pace::on`, `Pace::wet`).
+- **Made again** only as the grip passes a step of 0.02 (`kWetStep`, rounded down): the road wets and dries over
+  minutes, so a field's paces are made a dozen times as it wets through (a few ms each, between two stretches of
+  steps). The drivers keep reading the same `Pace`.
+- **Hands and feet**: the steering asks the front tyres for what they have on the road as wet as it is now; the
+  throttle goes on over 0.1 s plus 1.5 s for each unit of grip lost and the brake comes off as gently (1.0 s), before
+  what wheelspin, locking and a slide leave of either; it brakes for a car ahead at the wet's share of 5 m/s².
+- **Dry** is exactly as before: the same numbers to the last digit (`--drive-check`, alone and `--together`).
+- **The wind** is left to the drivers' feel: at 40 km/h a lap changes by under 0.5% and nobody leaves the road, so the
+  pace does not fold in the headwind and tailwind (future work: the air along the line in `CarLimits`' lookups).
+
+`--drive-check` takes `--rain <intensity>,<wetness>,<water>` (the road that wet all along). 12 cars, two laps alone,
+and a grid of four kinds racing three laps (`--together --seed 3`), before (the field given the grip, the drivers not
+planning for it) and after:
+
+| | Magione | Vallelunga club | Brands Hatch Indy |
+| --- | --- | --- | --- |
+| dry | 0 offs, as before | 0 offs, as before | 0 offs, as before |
+| damp (0.5, 0): before | 1 off; +5% | 0 offs; +5% | 0 offs; +3% |
+| damp: after | 0 offs; +6 to 11% | 0 offs; +6 to 7% | 0 offs; +5 to 6% |
+| wet through, water 0.5: before | 150 offs, 41 put back, no lap | 169 offs, 19 put back | 116 offs, 14 put back |
+| wet: after | 0 offs; +19 to 61% | 0 offs; +26 to 28% | 0 offs; +23 to 25% |
+| race, wet: before | 14 of 18 not clean, 106 hits, never finished | 17 of 24, 240 hits | 13 of 24, 566 hits |
+| race, wet: after | 0 not clean, 0 hits | 0, 0 hits | 0, 0 hits |
+
+The wet's time is the physics' grip: slicks keep 0.39 of it wet through with water standing (Magione's +61% the Lotus
+Exos, road tyres' +19% the 488 GTB). Planning for 20% more grip than there is still lapped Magione clean, only 3 to 7%
+faster: the drivers are near what the cars allow, not timid.
+
 ## The race
 
 `src/openac/race`: the referee knows nothing of physics. Each frame it is told how far round the lap each car is, along the

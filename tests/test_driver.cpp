@@ -5,6 +5,7 @@
 #include "test_framework.h"
 
 #include "openac/sim/field.h"
+#include "openac/sim/wet_grip.h"
 
 #include <cmath>
 
@@ -225,6 +226,71 @@ TEST(driver_comes_back) {
     const Run r = drive(car, driver, *line, 25 + pace.lap);
     CHECK(r.laps > 0.7 && !r.stuck);
     CHECK(driver.doing() == Driver::Doing::Racing && std::fabs(driver.off_line()) < 1.5);
+}
+
+TEST(driver_pace_in_the_wet) {
+    // The grip planned for in steps, at or under the grip there is; dry stays dry.
+    CHECK(wet_step(1) == 1 && wet_step(1.2) == 1 && std::fabs(wet_step(0.739) - 0.72) < 1e-9 && std::fabs(wet_step(0.72) - 0.72) < 1e-9);
+    CHECK(wet_step(0) == kWetStep);
+    // A car's wet grip is its worse axle's: slicks behind, road tyres in front.
+    auto files = small_car_files();
+    const CarSpec road = read_car_spec(files, "road");
+    CarSpec mixed = road;
+    mixed.rear.tyre.name = "Slick";
+    CHECK(wet_grip(road, 1, 0.5) == wet_grip(1, 0.5, TyreKind::Treaded));
+    CHECK(wet_grip(mixed, 1, 0.5) == wet_grip(1, 0.5, TyreKind::Slick) && wet_grip(mixed, 1, 0.5, true) < wet_grip(mixed, 1, 0.5));
+
+    const auto line = RacingLine::make(oval(), nullptr);
+    const CarLimits limits(road);
+    const Pace dry = make_pace(limits, *line);
+    PaceOptions same;
+    same.grip = same.kerb = 1;
+    const Pace again = make_pace(limits, *line, same);
+    CHECK(again.speed == dry.speed && again.lap == dry.lap); // (dry exactly as before)
+    LinePoint p;
+    p.grip = 0.9;
+    CHECK(dry.on(p) == 0.9 && dry.wet() == 1);
+    // Wet: the bend at the grip left, less the margin; braking sooner for it; slower round, the straight's top the same.
+    PaceOptions wet;
+    wet.grip = 0.7, wet.kerb = 0.6;
+    const Pace w = make_pace(limits, *line, wet);
+    const double share = 0.7 * (1 - kWetMargin * 0.3), bend = line->value(w.speed, 150 + 90);
+    CHECK(w.grip == 0.7 && w.kerb == 0.6 && std::fabs(w.wet() - share) < 1e-12);
+    CHECK(std::fabs(bend * bend / 60 - share * 0.94 * limits.across(bend, 9.81)) < 0.4);
+    CHECK(w.lap > dry.lap * 1.08 && w.lap < dry.lap * 1.3);
+    CHECK(line->value(w.speed, 100) < line->value(dry.speed, 100) - 1); // the brakes on before the dry pace's
+    CHECK(std::fabs(bend / line->value(dry.speed, 150 + 90) - std::sqrt(share)) < 0.02);
+    // A kerb under the line takes the kerb's grip.
+    p.grip = 1, p.kerb = 1;
+    CHECK(std::fabs(w.on(p) - 0.6 * (1 - kWetMargin * 0.4)) < 1e-12);
+    p.kerb = 0.5;
+    CHECK(std::fabs(w.on(p) - 0.65 * (1 - kWetMargin * 0.35)) < 1e-12);
+}
+
+TEST(driver_laps_in_the_wet) {
+    // Slicks on a road wet through with water standing: a lap at the wet pace, clean, and slower than dry.
+    const auto line = RacingLine::make(oval(), nullptr);
+    const FlatGround ground;
+    CarSpec slick = read_car_spec(small_car_files(), "slick");
+    slick.front.tyre.name = slick.rear.tyre.name = "Slick";
+    double laps[2] = {};
+    for (int wet = 0; wet < 2; ++wet) {
+        CarSim car(slick, ground);
+        car.set_wet(wet, wet * 0.5);
+        const CarLimits limits(car.spec());
+        PaceOptions options;
+        options.grip = wet_step(wet_grip(car.spec(), wet, wet * 0.5)), options.kerb = wet_step(wet_grip(car.spec(), wet, wet * 0.5, true));
+        const Pace pace = make_pace(limits, *line, options);
+        CHECK(car.grip_left(0) == (wet ? wet_grip(1, 0.5, TyreKind::Slick) : 1.0));
+        Driver driver(*line, limits, pace);
+        const LinePoint from = line->at(0);
+        car.place(from.position, from.forward);
+        driver.placed(car);
+        const Run r = drive(car, driver, *line, 120);
+        CHECK(r.worst < 1.5 && !r.stuck);
+        laps[wet] = r.laps;
+    }
+    CHECK(laps[1] < laps[0] * 0.9 && laps[1] > laps[0] * 0.5);
 }
 
 namespace {
@@ -461,4 +527,32 @@ TEST(driver_waits_to_rejoin) {
         if (driver.off_line() > -4.8) came_back = i * CarSim::kStep;
     }
     CHECK(came_back > (100 + 20 + 30) / 25.0 && came_back < 14); // not before the last is by
+}
+
+// The road wets mid-race: every car's grip falls with it and the drivers plan for it, the same whatever the threads; set
+// dry again, all as it was.
+TEST(field_races_in_the_wet) {
+    const auto line = RacingLine::make(oval(), nullptr);
+    const FlatGround ground;
+    std::vector<V3> ends[3];
+    double ways[3] = {};
+    for (int run = 0; run < 3; ++run) {
+        Field field(*line, ground, run == 1 ? 3 : 0);
+        fill(field, *line);
+        field.reset(1, 7);
+        double way = 0, last = field.driver(0).along();
+        for (int f = 0; f < 36 * 60; ++f) {
+            if (f == 36 * 5) field.set_wet(run < 2 ? 1 : 0, run < 2 ? 0.5 : 0); // (run 2: dry all along)
+            field.start(14, nullptr), field.finish();
+            way += std::remainder(field.driver(0).along() - last, line->length()), last = field.driver(0).along();
+        }
+        if (run < 2) CHECK(field.car(0).grip_left(0) < 0.8);
+        for (size_t i = 0; i < field.size(); ++i) {
+            CHECK(field.put_back(i) == 0 && field.hardest(i) < 3);
+            ends[run].push_back(field.car(i).state().position);
+        }
+        ways[run] = way;
+    }
+    for (size_t i = 0; i < ends[0].size(); ++i) CHECK(length(ends[0][i] - ends[1][i]) == 0);
+    CHECK(ways[0] < ways[2] * 0.95 && ways[0] > line->length());
 }

@@ -15,6 +15,7 @@ struct DriveCheckOptions {
     double strength = 1;            // theirs (sim::PaceOptions::strength)
     double trace = 0;               // print the car's state every so many seconds (one car)
     float wind = 0, wind_heading = 60; // the air about the cars (--wind <km/h>[,<degrees>]; sim/wind.h), gusting
+    float wetness = 0, water = 0;   // the road (--rain <intensity>,<wetness>,<water>; sim/wet_grip.h), all along
 };
 // Prints a line a car; how many did not lap cleanly, or -1 without a track.
 int drive_check(const DriveCheckOptions& options);

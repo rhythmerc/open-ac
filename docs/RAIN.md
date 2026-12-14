@@ -664,8 +664,9 @@ The player's car's surface friction times the grip its tyres keep at the road's 
 read from the compound's name (`Rain`/`Wet`/`Intermediate`; `Semislick`; `Slick`, and `Hard`/`Medium`/`Soft` alone; else
 road tyres). Lost on a road wet through, and per unit of standing water: road tyres 22% and 12%, semislicks 30% and
 25%, slicks 38% and 45%, rain tyres 10% and 5%; kerbs (a surface key with `KERB`) 12% more. These figures are ours,
-plausible and uncalibrated: to be fitted to CSP's rain driven by the reference harness. The other cars (a race's
-field, traffic) and the AI's speeds are not changed yet.
+plausible and uncalibrated: to be fitted to CSP's rain driven by the reference harness. A race's other cars get the
+same grip (`sim::Field::set_wet`, from the same `RainState` each frame) and their drivers plan for it (docs/RACE.md
+"In the wet"); traffic's cars not yet.
 
 ### Sound (`src/openac/sound/rain_sound.h`)
 

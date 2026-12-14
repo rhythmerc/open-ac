@@ -58,6 +58,7 @@ private:
     double along_ = -1, off_ = 0;
     double steer_ = 0;                 // rad, the front wheels', + left
     double gas_most_ = 1, brake_most_ = 1; // what wheelspin and locking leave
+    double gas_was_ = 0, brake_was_ = 0;   // the last given (in the wet each changes only so fast)
     double front_load_ = 0;            // N, smoothed
     std::vector<double> care_;         // at each point of the line
     double minded_ = 0;                // m still to go before it minds another mistake

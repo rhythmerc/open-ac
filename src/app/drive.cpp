@@ -1762,6 +1762,7 @@ void Drive::update_rain(double seconds) {
     // The tyres' grip on the road as wet as it is (given again when it changes).
     const float wet = rain_options_.grip ? rain_.wetness : 0.0f, water = rain_options_.grip ? rain_.water : 0.0f;
     if (sim_ && (wet != wet_given_[0] || water != wet_given_[1])) sim_->set_wet(wet, water), wet_given_[0] = wet, wet_given_[1] = water;
+    if (field_) field_->set_wet(wet, water); // (the others' too; their pace made again as their grip changes)
     // The falling drops: as many as it rains, fewer the faster the eyes go; falling at the drops' speed, blown by the
     // wind near the ground (its gusts too), the streaks along their way relative to the car.
     render::RainDrops& d = rain_drops_;

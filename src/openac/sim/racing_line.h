@@ -18,6 +18,7 @@ struct LinePoint {
     double bank = 0;          // rad: the road's left side up
     double crest = 0;         // 1/m: + over a crest, - through a dip
     double grip = 1;          // the surface's friction
+    double kerb = 0;          // 1 on a kerb (a surface keyed KERB: slipperier wet, sim/wet_grip.h), between them 0..1
     double left = 0, right = 0; // m: the road either side
     V3 to_left() const { return {forward.z, 0, -forward.x}; }
 };

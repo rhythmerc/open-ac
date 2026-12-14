@@ -58,7 +58,7 @@ LinePoint RacingLine::at(double along) const {
     p.position = a.position * u + b.position * t;
     p.forward = normalize(a.forward * u + b.forward * t);
     p.bend = a.bend * u + b.bend * t, p.slope = a.slope * u + b.slope * t, p.bank = a.bank * u + b.bank * t;
-    p.crest = a.crest * u + b.crest * t, p.grip = a.grip * u + b.grip * t;
+    p.crest = a.crest * u + b.crest * t, p.grip = a.grip * u + b.grip * t, p.kerb = a.kerb * u + b.kerb * t;
     p.left = a.left * u + b.left * t, p.right = a.right * u + b.right * t;
     return p;
 }
@@ -249,7 +249,10 @@ std::optional<RacingLine> RacingLine::make(const ac::AiLine& line, const Ground*
             if (const auto hit = ground->cast(p.position + V3{0, 1.5, 0}, {0, -1, 0}, 6); hit && hit->normal.y > 0.3) {
                 p.position.y = hit->point.y;
                 p.bank = -std::asin(std::clamp(dot(hit->normal, p.to_left()), -1.0, 1.0));
-                if (hit->surface >= 0) p.grip = ground->surface(hit->surface).friction;
+                if (hit->surface >= 0) {
+                    const Surface& surface = ground->surface(hit->surface);
+                    p.grip = surface.friction, p.kerb = surface.key.find("KERB") != std::string::npos ? 1 : 0;
+                }
             }
     // Bends, slopes and crests over a stretch either side; the bank's mean over the same as the bends'.
     const long b = std::max(1L, std::lround(kBendSpan / out.step_)), h = std::max(1L, std::lround(kHeightSpan / out.step_));

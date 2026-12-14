@@ -45,13 +45,34 @@ struct PaceOptions {
     double brakes = 0.88;
     double most = 1000; // m/s: no faster than this
     double strength = 1; // the drivers': both shares times this (docs/RACE.md "Strength")
+    // The road wet: the grip the car's tyres keep on it and on a kerb (sim/wet_grip.h wet_grip of the car, through
+    // wet_step), times each point's surface. 1, 1: dry. docs/RACE.md "In the wet".
+    double grip = 1, kerb = 1;
 };
+
+// The steps the wet grip is planned in (each kind of car's pace made again as it passes one, sim::Field::set_wet), and
+// the step at or under a grip (1 stays 1).
+inline constexpr double kWetStep = 0.02;
+double wet_step(double grip);
+
+// In the wet a driver keeps more in hand (docs/RACE.md "In the wet"): the share of the grip it plans to use less this
+// for each unit of grip lost, and its feet the gentler (Driver).
+inline constexpr double kWetMargin = 0.05;
 
 struct Pace {
     std::vector<double> speed; // m/s, at each point of the line
     std::vector<double> push;  // m/s² along the line there (- braking)
     double lap = 0;            // s: the whole line at those speeds
     double strength = 1;       // PaceOptions::strength it was made with
+    double grip = 1, kerb = 1; // and its wet grip
+    // The share of the grip planned for at a point of the line: its surface's, wet, with the margin the wet asks (the
+    // strength not in it).
+    double on(const LinePoint& p) const {
+        const double wet = grip + (kerb - grip) * p.kerb;
+        return grip >= 1 && kerb >= 1 ? p.grip : p.grip * wet * (1 - kWetMargin * (1 - wet));
+    }
+    // The same where it has no point: on the road (the line's grip 1).
+    double wet() const { return grip >= 1 ? 1.0 : grip * (1 - kWetMargin * (1 - grip)); }
 };
 Pace make_pace(const CarLimits& car, const RacingLine& line, const PaceOptions& options = {});
 

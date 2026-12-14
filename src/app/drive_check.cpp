@@ -8,6 +8,7 @@
 #include "openac/race/start.h"
 #include "openac/sim/field.h"
 #include "openac/sim/start_place.h"
+#include "openac/sim/wet_grip.h"
 #include "openac/sim/wind.h"
 
 #include "base/file.h"
@@ -70,9 +71,12 @@ Result run(const Road& road, const std::string& folder, const DriveCheckOptions&
         return {line, true};
     }
     sim::CarSim car(sim::read_car_spec(*files, name), *road.ground);
+    car.set_wet(opt.wetness, opt.water);
     const sim::CarLimits limits(car.spec());
     sim::PaceOptions pace_options;
     pace_options.strength = opt.strength;
+    pace_options.grip = sim::wet_step(sim::wet_grip(car.spec(), opt.wetness, opt.water));
+    pace_options.kerb = sim::wet_step(sim::wet_grip(car.spec(), opt.wetness, opt.water, true));
     const sim::Pace pace = sim::make_pace(limits, *road.line, pace_options);
     sim::Driver driver(*road.line, limits, pace);
     const sim::LinePoint from = road.line->at(0);
@@ -242,6 +246,7 @@ int run_together(const Road& road, const DriveCheckOptions& opt) {
         if (const auto hit = sim::ground_under(*road.ground, at)) at = hit->point;
         field.add(specs[size_t(n) % specs.size()], at, {p->forward()[0], 0, p->forward()[2]});
     }
+    field.set_wet(opt.wetness, opt.water);
     // A race of the laps, from the lights; until they go out the cars stand.
     field.reset(1e9, opt.seed);
     const size_t n = field.size();

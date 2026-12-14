@@ -25,6 +25,8 @@ constexpr double kInside = 1.5;      // m inside the road's edge it comes back o
 constexpr double kRejoin = 4.5;      // s before one coming is there: it does not go onto the road then (less, the longer it has waited)
 constexpr double kPlan = 0.1;        // s between two plans
 constexpr double kMostSlip = 0.96;   // of the front tires' peak force asked at most
+constexpr double kGasOn = 0.1, kGasOnWet = 1.5; // s from no throttle to full in the wet, and more for each unit of grip lost
+constexpr double kBrakeOff = 0.1, kBrakeOffWet = 1.0; // and from full braking to none
 
 double rad(double d) { return d * kPi / 180; }
 double angle(double a) { return std::remainder(a, 2 * kPi); }
@@ -55,7 +57,7 @@ void Driver::placed(const CarSim& car, bool start) {
     others_.clear(), planner_.clear(), planned_ = kPlan, gone_ = 0, follows_ = false, touched_ = 0;
     const CarReach r = car_reach(car.spec());
     half_ = r.side, long_ = r.front + r.back;
-    count_ = 0, steer_ = 0, gas_most_ = brake_most_ = 1, front_load_ = 0;
+    count_ = 0, steer_ = 0, gas_most_ = brake_most_ = 1, front_load_ = 0, gas_was_ = brake_was_ = 0;
     doing_ = Doing::Racing, slow_ = reverse_ = stuck_ = 0, far_ = 0, driven_ = 0, since_shift_ = 1, starting_ = start;
 }
 
@@ -201,6 +203,7 @@ void Driver::decide(const CarSim& car) {
         const double load = s.wheels[0].load + s.wheels[1].load;
         front_load_ = front_load_ <= 0 ? load : front_load_ + (load - front_load_) * std::min(1.0, dt / 0.04);
         most = 2 * t.dy_ref * t.fz0 * std::pow(std::max(front_load_ / 2, 50.0) / std::max(1.0f, t.fz0), double(t.ls_expy)) * here.grip;
+        if (pace_.grip < 1) most *= car.grip_left(0) + (car.grip_left(0, true) - car.grip_left(0)) * here.kerb; // (as wet as the road is now)
         const double share = std::clamp(force / std::max(most, 1.0), -kMostSlip, kMostSlip);
         if (astray * bend < 0) over = std::clamp(std::fabs(force) / std::max(most, 1.0) - kMostSlip, 0.0, 0.5) * 2 * std::clamp((std::fabs(astray) - 0.3) / 0.7, 0.0, 1.0);
         const double slip = std::fabs(share) > 1e-4 ? (1 - std::sqrt(1 - share * share)) / share : 0.5 * share; // of the peak's (tyre_force)
@@ -236,7 +239,8 @@ void Driver::decide(const CarSim& car) {
         waited_ = comes ? waited_ + dt : 0;
         if (comes) want_speed = 0, stuck_ = std::min(stuck_, 10.0);
     }
-    // Behind another car: no faster than lets it slow to that one's speed before it is too close.
+    // Behind another car: no faster than lets it slow to that one's speed before it is too close (less hard in the wet).
+    const double gap_brake = kGapBrake * pace_.wet();
     bool waits = false;
     follows_ = false;
     for (const Other& o : others_) {
@@ -271,13 +275,13 @@ void Driver::decide(const CarSim& car) {
                 if (there > 0 && there < to - 1 && (!planned || b.minded) && std::fabs(b.off - o.off) < b.half + o.half) room -= b.length + kGapLeast + kGapTime * ahead_speed;
             }
             // One that brakes harder than this one would is taken to go on with it, to the speed the next bend has.
-            if (o.slows > kGapBrake && ahead_speed > 5) {
+            if (o.slows > gap_brake && ahead_speed > 5) {
                 double bend = ahead_speed;
                 for (int i = 1; i <= 6; ++i) bend = std::min(bend, line_.value(o.pace ? o.pace->speed : pace_.speed, o.along + i * ahead_speed * ahead_speed / (12 * o.slows)));
-                ahead_speed = std::sqrt(ahead_speed * ahead_speed - (ahead_speed * ahead_speed - bend * bend) * (1 - kGapBrake / o.slows));
+                ahead_speed = std::sqrt(ahead_speed * ahead_speed - (ahead_speed * ahead_speed - bend * bend) * (1 - gap_brake / o.slows));
             }
         }
-        const double most = room > 0 ? std::sqrt(ahead_speed * ahead_speed + 2 * kGapBrake * room) : std::max(0.0, ahead_speed + room);
+        const double most = room > 0 ? std::sqrt(ahead_speed * ahead_speed + 2 * gap_brake * room) : std::max(0.0, ahead_speed + room);
         if (ahead) { // (not held up by it, as by one it follows: others are not to take it to be slow)
             if (most < want_speed) want_speed = most, push = std::min(push, room > 0.5 && vx > ahead_speed ? -std::min((vx * vx - ahead_speed * ahead_speed) / (2 * room), 9.0) : 0.0);
         } else if (most < want_speed) {
@@ -309,6 +313,12 @@ void Driver::decide(const CarSim& car) {
     double gas = std::clamp((needs + coasts) / (full + coasts), 0.0, 1.0);
     double brake = needs < -coasts ? std::clamp((-needs - coasts) / std::max(limits_.full_brake(), 0.5), 0.0, 1.0) : 0.0;
     if (vx < 2 && want_speed > 3) brake = 0;
+    // In the wet the throttle goes on gently, more so the less grip there is, and the brake comes off as gently into the
+    // turn (from 1 m/s up: not pulling away), before what wheelspin, locking and a slide leave of either.
+    if (const double loss = 1 - pace_.grip; loss > 0 && v > 1) {
+        gas = std::min(gas, gas_was_ + dt / (kGasOn + kGasOnWet * loss));
+        if (const double held = brake_was_ - dt / (kBrakeOff + kBrakeOffWet * loss); held > brake) brake = held, gas = 0;
+    }
     // Feet: off the throttle as the driven wheels spin or the rear slides, off the brake as a wheel locks, then on again.
     gas_most_ = std::clamp(gas_most_ + (spins > 0.95 ? -8 * std::min(spins - 0.95, 1.0) - 1 : 2.5) * dt, 0.08, 1.0);
     if (spins > 0.95) gas_most_ = std::min(gas_most_, gas + 0.02);
@@ -325,7 +335,7 @@ void Driver::decide(const CarSim& car) {
     if (v > 3 && std::fabs(std::atan2(vy, vx)) > rad(45)) gas = 0, brake = 1;
     // A shift down: the engine brought up to the gear's revs while the clutch is out.
     if (since_shift_ < 0.16 && shifted_ < 0 && s.gear > 0 && s.rpm() < limits_.rpm(v, s.gear)) gas = std::max(gas, 0.7);
-    c_.throttle = gas, c_.brake = brake;
+    c_.throttle = gas, c_.brake = brake, gas_was_ = gas, brake_was_ = brake;
     const double busy = std::fabs(ahead.bend) * v * v / std::max(limits_.across(v, kGravity), 1.0);
     if (const int g = gear(car, std::max(vx, 0.0), busy); g != s.gear && since_shift_ > (s.gear < 1 ? 0.15 : 0.3)) c_.shift = shifted_ = g > s.gear ? 1 : -1, since_shift_ = 0;
 }

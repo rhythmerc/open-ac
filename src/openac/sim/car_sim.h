@@ -106,6 +106,8 @@ public:
     // The road wet (each 0..1: light::RainState's wetness and standing water): every surface's friction times the grip
     // its tyres keep there (sim/wet_grip.h). 0, 0: dry.
     void set_wet(double wetness, double water);
+    // The share of the friction an axle's tyres (0 the front, 1 the rear) keep on the road as wet as it is set, or a kerb.
+    double grip_left(size_t axle, bool kerb = false) const { return (kerb ? wet_kerb_ : wet_grip_)[std::min<size_t>(axle, 1)]; }
     // The air's velocity about it, m/s in the world (sim/wind.h Wind::at): its wings meet the car's motion less it. Zero:
     // still air.
     void set_wind(const V3& air) { wind_ = air; }

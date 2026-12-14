@@ -9,6 +9,8 @@
 
 namespace openac::sim {
 
+struct CarSpec;
+
 enum class TyreKind { Treaded, Semislick, Slick, Rain };
 
 // From a compound's name (tyres.ini NAME): "Rain", "Wet" or "Intermediate"; "Semislick"; "Slick" (and "Hard", "Medium",
@@ -18,5 +20,7 @@ TyreKind tyre_kind(std::string_view name);
 // The grip left, 0..1, at a road's wetness and standing water (each 0..1) for that kind of tyre; a kerb's paint
 // (`kerb`) a little less.
 double wet_grip(double wetness, double water, TyreKind kind, bool kerb = false);
+// A car's: the lesser of its two axles' (each its own compound's), as the driver plans for it (sim/pace.h).
+double wet_grip(const CarSpec& spec, double wetness, double water, bool kerb = false);
 
 } // namespace openac::sim

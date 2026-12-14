@@ -43,6 +43,10 @@ public:
     void set_wind(const V3& air) {
         for (auto& c : cars_) c->sim.set_wind(air);
     }
+    // The road as wet as this from the next start() on (CarSim::set_wet, each 0..1); between finish() and start(). Each kind
+    // of car's pace is made again for the grip its tyres keep when that has changed by a step (kWetStep): docs/RACE.md "In
+    // the wet".
+    void set_wet(double wetness, double water);
     void beside();
     void finish();
 
@@ -76,6 +80,7 @@ private:
         Other as;
         double length = 0;
     };
+    PaceOptions pace_options(const CarSpec& spec) const; // a kind's, for the road as wet as it is
     void look();
     void group();
     CarSim& sim(size_t i) { return i < cars_.size() ? cars_[i]->sim : *player_; }
@@ -88,6 +93,7 @@ private:
     const RacingLine& line_;
     const Ground& ground_;
     double strength_ = 1;
+    double wetness_ = 0, water_ = 0;
     std::vector<std::unique_ptr<Kind>> kinds_;
     std::vector<std::unique_ptr<Car>> cars_;
     std::vector<Seen> seen_; // (the player's last)

@@ -1,5 +1,7 @@
 #include "openac/sim/wet_grip.h"
 
+#include "openac/sim/car_spec.h"
+
 #include <algorithm>
 #include <cctype>
 #include <string>
@@ -32,6 +34,10 @@ double wet_grip(double wetness, double water, TyreKind kind, bool kerb) {
     double grip = 1 - film * wetness - standing * water;
     if (kerb) grip *= 1 - 0.12 * wetness;
     return std::clamp(grip, 0.2, 1.0);
+}
+
+double wet_grip(const CarSpec& spec, double wetness, double water, bool kerb) {
+    return std::min(wet_grip(wetness, water, tyre_kind(spec.front.tyre.name), kerb), wet_grip(wetness, water, tyre_kind(spec.rear.tyre.name), kerb));
 }
 
 } // namespace openac::sim

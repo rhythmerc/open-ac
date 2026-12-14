@@ -1,5 +1,7 @@
 #include "openac/sim/field.h"
 
+#include "openac/sim/wet_grip.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -33,18 +35,35 @@ size_t Field::add(std::shared_ptr<const CarSpec> spec, const V3& at, const V3& f
     auto kind = std::find_if(kinds_.begin(), kinds_.end(), [&](const auto& k) { return k->spec == spec; });
     if (kind == kinds_.end()) {
         const CarLimits limits(*spec);
-        PaceOptions options;
-        options.strength = strength_;
-        Pace pace = make_pace(limits, line_, options);
+        Pace pace = make_pace(limits, line_, pace_options(*spec));
         kinds_.push_back(std::make_unique<Kind>(Kind{spec, limits, std::move(pace)}));
         kind = kinds_.end() - 1;
     }
     auto car = std::make_unique<Car>(**kind, line_, ground_);
     car->pace = &(*kind)->pace;
     car->at = at, car->forward = forward;
-    car->sim.place(at, forward), car->driver.placed(car->sim);
+    car->sim.set_wet(wetness_, water_), car->sim.place(at, forward), car->driver.placed(car->sim);
     cars_.push_back(std::move(car));
     return cars_.size() - 1;
+}
+
+void Field::set_wet(double wetness, double water) {
+    if (wetness == wetness_ && water == water_) return;
+    wetness_ = wetness, water_ = water;
+    for (auto& c : cars_) c->sim.set_wet(wetness, water);
+    // Each kind's pace for its tyres' grip, made again only as that passes a step (the road wets and dries over minutes):
+    // the drivers and their plans keep reading the same Pace.
+    for (auto& k : kinds_) {
+        const PaceOptions options = pace_options(*k->spec);
+        if (options.grip != k->pace.grip || options.kerb != k->pace.kerb) k->pace = make_pace(k->limits, line_, options);
+    }
+}
+
+PaceOptions Field::pace_options(const CarSpec& spec) const {
+    PaceOptions options;
+    options.strength = strength_;
+    options.grip = wet_step(wet_grip(spec, wetness_, water_)), options.kerb = wet_step(wet_grip(spec, wetness_, water_, true));
+    return options;
 }
 
 void Field::reset(double hold, uint32_t seed) {
