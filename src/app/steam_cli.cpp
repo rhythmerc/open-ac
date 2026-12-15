@@ -222,7 +222,8 @@ int list() {
             if (k) d.key = *k;
         }
         std::printf("%-8u %-8s %-6s %-14s %10s  %s\n", d.id, d.dlc_app ? std::to_string(d.dlc_app).c_str() : "-",
-                    d.owned ? "yes" : "no", key.c_str(), megabytes(d.size).c_str(), d.name.c_str());
+                    d.owned ? "yes" : "no", key.c_str(), megabytes(d.size).c_str(),
+                    (d.name + (d.dlc_app && !d.dlc_sold ? " (a DLC not sold: counted only owned)" : "")).c_str());
     }
     std::printf("\n");
     size_t cars = 0, tracks = 0;
