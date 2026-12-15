@@ -77,6 +77,8 @@ struct DriveOptions {
     // Streamed: its cells' made levels drawn where their error is under a pixel (docs/STREAMING.md "Made levels"): -1 the
     // view's own pixels (set_view_height), 0 none, n as if the view were n pixels high.
     int cell_levels = -1;
+    // Streamed: no cell drawn past this many metres from the eyes (0: as far as each piece's own draw distance).
+    float draw_limit = 0;
     bool models = false; // its models even when it has a pack (--models)
     std::string car;    // a car's folder (content/cars/<name>); empty: none
     std::string skin;   // its skin (skins/<name>); empty: the first by name

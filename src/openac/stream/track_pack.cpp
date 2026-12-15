@@ -348,6 +348,8 @@ Bytes directory_bytes(const Directory& dir) {
         d.f32(c.reach), d.u32_(c.pieces), d.u32_(c.physical), d.u32_(c.triangles), d.u64_(c.offset), d.u64_(c.size);
         d.u32_(u32(c.levels.size()));
         for (const TrackPack::Level& l : c.levels) d.f32(l.error), d.u32_(l.triangles), d.u64_(l.offset), d.u64_(l.size);
+        d.f32(c.block_from), d.u32_(c.block), d.u32_(u32(c.members.size()));
+        for (u32 m : c.members) d.u32_(m);
     }
     return std::move(d.b);
 }
@@ -776,13 +778,10 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
         std::vector<std::tuple<std::pair<int, int>, Gathered*, bool>> written; // (square, pieces, always's)
         for (auto& [sq, g] : gathered) written.emplace_back(sq, &g, false);
         for (auto& [sq, g] : always) written.emplace_back(sq, &g, true);
-        for (auto& [sq, gp, by_square] : written) {
-            check_stop(opt);
-            Gathered& g = *gp;
-            TrackPack::Cell c;
-            c.source = source;
-            c.whole = by_square || sq == whole_key;
-            c.x = c.whole && !by_square ? 0 : sq.first, c.z = c.whole && !by_square ? 0 : sq.second;
+        // A cell written: its box, where it is seen from, its pictures and counts, then its pieces and (`levels`) its
+        // levels for `distances` (at most level_keep of the last one kept each), each from its pieces as they are (a
+        // simplification of a simplification moves things by both). Its number among the cells.
+        const auto write_cell = [&](Gathered& g, TrackPack::Cell c, const std::vector<float>& distances, bool levels) {
             c.lo = {1e30f, 1e30f, 1e30f}, c.hi = {-1e30f, -1e30f, -1e30f};
             c.seen_lo = {1e30f, 1e30f, 1e30f}, c.seen_hi = {-1e30f, -1e30f, -1e30f};
             std::set<u32> used;
@@ -803,14 +802,12 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
             c.pieces = u32(g.pieces.size());
             c.pictures.assign(used.begin(), used.end());
             built.pieces += c.pieces;
-            // Its levels, from its drawn pieces as they are each time (a simplification of a simplification moves
-            // things by both).
-            std::vector<Gathered> levels;
-            if ((!c.whole && c.reach > 0) || by_square) {
+            std::vector<Gathered> made;
+            if (levels) {
                 u64 last = 0;
                 for (const ac::Kn5::Node& p : g.pieces)
                     if (p.visible && p.renderable && p.active) last += p.indices.size() / 3;
-                for (const float distance : opt.level_distances) {
+                for (const float distance : distances) {
                     if (last < 64) break; // (too few to matter)
                     Gathered l = level_of(g, materials, distance, opt.level_angle);
                     u64 t = 0;
@@ -819,20 +816,91 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
                     TrackPack::Level lv;
                     lv.error = distance * opt.level_angle, lv.triangles = u32(t);
                     c.levels.push_back(lv);
-                    levels.push_back(std::move(l));
+                    made.push_back(std::move(l));
                     last = t;
                 }
             }
             const Bytes b = cell_bytes(g);
             c.offset = out.at(), c.size = b.size();
             put(b.data(), b.size());
-            for (size_t k = 0; k < levels.size(); ++k) {
-                const Bytes lb = cell_bytes(levels[k]);
+            for (size_t k = 0; k < made.size(); ++k) {
+                const Bytes lb = cell_bytes(made[k]);
                 c.levels[k].offset = out.at(), c.levels[k].size = lb.size();
                 put(lb.data(), lb.size());
                 ++built.levels, built.level_triangles += c.levels[k].triangles;
             }
-            cells.push_back(c);
+            cells.push_back(std::move(c));
+            return u32(cells.size() - 1);
+        };
+        // The blocks' members as they are written: each one's drawn pieces as from block_from (level_of), by block.
+        struct Block {
+            std::vector<u32> members;
+            std::vector<Gathered> parts;
+        };
+        std::map<std::pair<int, int>, Block> blocks;
+        for (auto& [sq, gp, by_square] : written) {
+            check_stop(opt);
+            Gathered& g = *gp;
+            TrackPack::Cell c;
+            c.source = source;
+            c.whole = by_square || sq == whole_key;
+            c.x = c.whole && !by_square ? 0 : sq.first, c.z = c.whole && !by_square ? 0 : sq.second;
+            // (the meshes kept whole and not by square: always as they are)
+            const bool member = opt.block > 0 && (!c.whole || by_square) &&
+                                std::any_of(g.pieces.begin(), g.pieces.end(), [](const ac::Kn5::Node& p) { return p.visible && p.renderable && p.active; });
+            Gathered far;
+            if (member) far = level_of(g, materials, opt.block_from, opt.level_angle);
+            bool has_reach = false;
+            for (const ac::Kn5::Node& p : g.pieces) has_reach = has_reach || (p.visible && p.renderable && p.active && p.lod_out > 0);
+            const u32 at = write_cell(g, c, opt.level_distances, (!c.whole && has_reach) || by_square);
+            if (member && !far.pieces.empty()) {
+                const int per = std::max(1, int(std::lround(opt.block / cell)));
+                const auto floor_div = [](int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); };
+                Block& bk = blocks[{floor_div(c.x, per), floor_div(c.z, per)}];
+                bk.members.push_back(at);
+                bk.parts.push_back(std::move(far));
+            }
+        }
+        // The blocks: each mesh's pieces in it joined (a piece to at most 65,536 vertices), drawn only.
+        std::vector<float> block_distances;
+        for (const float d : opt.block_level_distances)
+            if (d > opt.block_from) block_distances.push_back(d);
+        for (auto& [bsq, bk] : blocks) {
+            check_stop(opt);
+            if (bk.members.size() < 2) continue; // (one cell: nothing to join)
+            Gathered g;
+            std::map<u32, size_t> open; // a mesh's piece being joined into
+            for (Gathered& part : bk.parts)
+                for (size_t k = 0; k < part.pieces.size(); ++k) {
+                    ac::Kn5::Node& p = part.pieces[k];
+                    const u32 mesh = part.meshes[k] & ~TrackPack::kDrawnCopy;
+                    const auto it = open.find(mesh);
+                    if (it == open.end() || g.pieces[it->second].vertices.size() + p.vertices.size() > 65536) {
+                        open[mesh] = g.pieces.size();
+                        g.pieces.push_back(std::move(p));
+                        g.middles.push_back(part.middles[k]);
+                        g.meshes.push_back(mesh | TrackPack::kDrawnCopy); // (never the ground: the members hold it)
+                        continue;
+                    }
+                    ac::Kn5::Node& n = g.pieces[it->second];
+                    const size_t base = n.vertices.size();
+                    n.vertices.insert(n.vertices.end(), p.vertices.begin(), p.vertices.end());
+                    for (const u16 i : p.indices) n.indices.push_back(u16(base + i));
+                }
+            for (ac::Kn5::Node& n : g.pieces) { // (its sphere about all of it)
+                std::array<float, 3> lo{1e30f, 1e30f, 1e30f}, hi{-1e30f, -1e30f, -1e30f};
+                for (const ac::Kn5::Vertex& v : n.vertices)
+                    for (int a = 0; a < 3; ++a) lo[size_t(a)] = std::min(lo[size_t(a)], v.pos[a]), hi[size_t(a)] = std::max(hi[size_t(a)], v.pos[a]);
+                float r = 0;
+                for (int a = 0; a < 3; ++a) n.sphere[size_t(a)] = 0.5f * (lo[size_t(a)] + hi[size_t(a)]), r += 0.25f * (hi[size_t(a)] - lo[size_t(a)]) * (hi[size_t(a)] - lo[size_t(a)]);
+                n.sphere[3] = std::sqrt(r);
+            }
+            TrackPack::Cell c;
+            c.source = source, c.x = bsq.first, c.z = bsq.second;
+            c.block_from = opt.block_from, c.members = bk.members;
+            const u32 at = write_cell(g, c, block_distances, true);
+            for (const u32 m : bk.members) cells[m].block = at;
+            ++built.blocks;
         }
         done += bytes->size();
         if (progress) progress(PackStage::Models, done, std::max(all, done));
@@ -945,7 +1013,16 @@ std::unique_ptr<TrackPack> TrackPack::open(const std::string& path, std::string*
                 if (l.offset + l.size > size) return fail("a track pack's level out of place");
                 c.levels.push_back(l);
             }
+            if (version >= 6) {
+                c.block_from = d.f32(), c.block = d.u32_();
+                for (u32 k = d.u32_(), q = 0; q < k; ++q) c.members.push_back(d.u32_());
+            }
             p->cells_.push_back(c);
+        }
+        for (const Cell& c : p->cells_) {
+            bool fits = c.block == ~0u || (c.block < p->cells_.size() && p->cells_[c.block].is_block());
+            for (const u32 m : c.members) fits = fits && m < p->cells_.size() && !p->cells_[m].is_block();
+            if (!fits) return fail("a track pack's block out of place");
         }
     } catch (const std::exception& e) {
         return fail(std::string("a track pack that cannot be read: ") + e.what());

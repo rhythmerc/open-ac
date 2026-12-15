@@ -129,6 +129,7 @@ TEST(track_pack_cuts_and_reads_back) {
     const std::string path = (root.parent_path() / "strip.pack").string();
     stream::PackOptions opt;
     opt.cell = 10;
+    opt.block = 0; // (no blocks: the cells counted)
     const stream::PackBuilt b = stream::build_track_pack(root.string(), path, opt);
     CHECK(b.sources == 2);
     CHECK(b.pictures == 2 && b.pictures_shared == 1); // the road's picture stored once
@@ -226,6 +227,7 @@ TEST(track_pack_cuts_meshes_drawn_at_any_distance) {
     const std::string path = (root.parent_path() / "far.pack").string();
     stream::PackOptions opt;
     opt.cell = 10;
+    opt.block = 0; // (no blocks: the cells counted)
     const stream::PackBuilt b = stream::build_track_pack(root.string(), path, opt);
     CHECK(b.whole == 2 && b.meshes == 0 && b.triangles == 9000);
     // Drawn only: kept whole (always loaded), in cells by the square under each piece's middle (the backdrop's quarters,
@@ -640,4 +642,57 @@ TEST(made_levels_thin_foliage_keeping_its_cover) {
     for (int i : {0, 1, 2, 1, 3, 2}) pair.indices.push_back(gt3r::u16(i));
     const size_t n = stream::thin_foliage(pair, 1.0f).indices.size();
     CHECK(n == 0 || n == 6);
+}
+
+TEST(track_pack_blocks_stand_for_far_cells) {
+    // The road's ten 10 m cells in blocks of 40 m (three: 4, 4 and 2 cells), drawn from 30 m off.
+    const std::filesystem::path root = small_track("pack-blocks");
+    const std::string path = (root.parent_path() / "strip.pack").string();
+    stream::PackOptions opt;
+    opt.cell = 10, opt.block = 40, opt.block_from = 30, opt.block_level_distances = {};
+    const stream::PackBuilt b = stream::build_track_pack(root.string(), path, opt);
+    CHECK(b.blocks == 3);
+    const auto pack = stream::TrackPack::open(path);
+    CHECK(pack != nullptr);
+    if (!pack) return;
+    size_t members = 0;
+    for (size_t i = 0; i < pack->cells().size(); ++i) {
+        const stream::TrackPack::Cell& c = pack->cells()[i];
+        if (!c.is_block()) continue;
+        CHECK(c.physical == 0 && c.members.size() >= 2);
+        for (const gt3r::u32 m : c.members) {
+            CHECK(pack->cells()[m].block == i && !pack->cells()[m].is_block());
+            ++members;
+        }
+    }
+    CHECK(members == 10);
+    std::vector<stream::Placed> models;
+    for (size_t s = 0; s < pack->sources().size(); ++s) models.push_back({gt3r::u32(s), {}});
+    // 300 m to the side: the blocks in the road's cells' place.
+    const openac::sim::V3 far{1050, 0, 300};
+    auto wanted = stream::wanted_cells(*pack, models, far, {});
+    size_t blocks = 0, cut = 0;
+    for (const stream::Wanted& w : wanted) {
+        const stream::TrackPack::Cell& c = pack->cells()[w.cell];
+        blocks += c.is_block(), cut += c.block != ~0u;
+    }
+    CHECK(blocks == 3 && cut == 0);
+    // At the road's start: the first block's square too near, its members wanted; the others' blocks.
+    wanted = stream::wanted_cells(*pack, models, {1001, 0, 2}, {});
+    blocks = cut = 0;
+    for (const stream::Wanted& w : wanted) {
+        const stream::TrackPack::Cell& c = pack->cells()[w.cell];
+        blocks += c.is_block(), cut += c.block != ~0u;
+    }
+    CHECK(blocks == 2 && cut == 4);
+    // Blocks off: the cells as they are.
+    stream::CellChoice none;
+    none.blocks = false;
+    blocks = 0;
+    for (const stream::Wanted& w : stream::wanted_cells(*pack, models, far, {}, none)) blocks += pack->cells()[w.cell].is_block();
+    CHECK(blocks == 0);
+    // A limit: nothing drawn past it (the sky's backdrop, kept whole, included).
+    stream::CellChoice near;
+    near.limit = 100;
+    CHECK(stream::wanted_cells(*pack, models, {1050, 0, 2000}, {}, near).empty());
 }

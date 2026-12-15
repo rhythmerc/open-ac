@@ -27,6 +27,10 @@ struct CellChoice {
     // The angle a pixel of the eyes' spans (radians): a cell's made levels (TrackPack::Level) drawn where their error is
     // under one at the cell's nearest point. 0: none (the cells as they are).
     float pixel = 0;
+    // No cell drawn wanted past this many metres from the eyes (0: none left out).
+    float limit = 0;
+    // A pack's blocks (TrackPack::Cell::block_from) wanted in their members' place, where far enough.
+    bool blocks = true;
 };
 
 struct Wanted {
@@ -40,8 +44,9 @@ struct Wanted {
 int level_for(const TrackPack::Cell& cell, double allowed);
 
 // The layout's models' cells to have loaded: each kept whole; each whose seen-from box (TrackPack::Cell::seen_lo, hi)
-// the eyes are within `margin` of; each with physical pieces within `ground_reach` of a car. The ground's first, then
-// the rest, each nearest first.
+// the eyes are within `margin` of; each with physical pieces within `ground_reach` of a car; a block in place of its
+// members wanted where the eyes are at least its block_from off and none of them is wanted for a car's ground (each
+// piece in it still drawn by its own draw distance). The ground's first, then the rest, each nearest first.
 std::vector<Wanted> wanted_cells(const TrackPack& pack, const std::vector<Placed>& models, const sim::V3& eyes,
                                  const std::vector<sim::V3>& cars, const CellChoice& choice = {});
 

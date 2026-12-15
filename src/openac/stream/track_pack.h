@@ -36,6 +36,10 @@ struct PackOptions {
     std::vector<float> level_distances = {400, 1000, 2500};
     float level_angle = 0.05f * 3.14159265f / 180;
     float level_keep = 0.75f;
+    // Blocks (TrackPack::Cell::block_from): squares of `block` metres (0: none) of a model's cells, drawn from
+    // `block_from` metres off as one, with levels of their own for `block_level_distances` (those past block_from).
+    float block = 2048, block_from = 1024;
+    std::vector<float> block_level_distances = {2500, 6000, 15000};
     // Set from another thread to stop a build: it ends at the next model, cell or picture with PackStopped, its files
     // removed.
     const std::atomic<bool>* stop = nullptr;
@@ -62,6 +66,7 @@ struct PackBuilt {
     size_t meshes = 0, whole = 0, left_out = 0; // meshes cut, kept whole, neither drawn nor physical
     size_t cells = 0, pieces = 0;
     size_t levels = 0; u64 level_triangles = 0; // made levels, and their triangles in all
+    size_t blocks = 0; // TrackPack::Cell::block_from
     size_t forms = 0;     // pictures prepared as blocks (one for each alpha test a picture is drawn with)
     u64 form_bytes = 0;
     double form_seconds = 0;
@@ -105,7 +110,7 @@ class TrackPack {
 public:
     // (2, without forms, and 3, its meshes drawn at any distance each one piece, are read too)
     // (4, without levels, too)
-    static constexpr u32 kVersion = 5;
+    static constexpr u32 kVersion = 6;
     static constexpr u32 kDrawnCopy = 0x80000000u; // CellModel::meshes
     ~TrackPack();
 
@@ -157,6 +162,14 @@ public:
         u32 triangles = 0;
         u64 offset = 0, size = 0;
         std::vector<Level> levels; // coarser each (larger error); none: the cell as it is at any distance
+        // Since version 6, a block (block_from > 0): its members' drawn pieces from that distance, those cut from one
+        // mesh joined into one piece (its name, material, draw distance and middle kept), so a far square of many
+        // cells is drawn in a draw a mesh and material, not one a cell. Wanted in their place where the eyes are
+        // block_from or more from it (stream::wanted_cells); never itself physical. `block`: a member's block.
+        float block_from = 0;
+        std::vector<u32> members;
+        u32 block = ~0u;
+        bool is_block() const { return block_from > 0; }
     };
     // A cell read: a model of its own whose root holds the pieces, each a mesh in the source model's frame (its node's
     // transforms applied), with only the materials they use; its pictures named, their data read when asked.

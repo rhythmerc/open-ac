@@ -21,6 +21,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <thread>
 #include <unordered_map>
 #include <vector>
@@ -125,6 +126,7 @@ private:
         // Drawn:
         std::unique_ptr<gt3r::render::GpuModel> gpu;
         size_t item = ~size_t(0);
+        bool hidden = false; // drawn, but a block stands for it, or it for its block's members (show_blocks)
     };
     struct Job {
         bool picture = false;
@@ -161,6 +163,13 @@ private:
     stream::StreamedGround ground_;
     std::unordered_map<size_t, std::unique_ptr<Cell>> cells_; // by key(): the pack's cell and its level
     std::vector<stream::Wanted> wanted_; // the last want's, nearest first: the order pictures are asked for and uploaded
+    std::set<size_t> wanted_cells_;      // its cells
+    // Whether any level of the pack's cell is on the GPU.
+    bool on_gpu(size_t cell) const;
+    // A block (stream::TrackPack::Cell::block_from) and its members never drawn together: a block on the GPU is drawn
+    // while it is wanted, or while a member wanted is not on the GPU yet; its members on the GPU are hidden while it is
+    // drawn.
+    void show_blocks(std::vector<render::ForwardRenderer::Item>& items);
     std::map<PictureKey, Picture> pictures_;
     std::vector<size_t> drawn_;     // per streamed item (in order after base_): its cell's key()
     size_t base_ = ~size_t(0);      // the first streamed item's place in the items

@@ -362,6 +362,7 @@ int import_track(const std::string& root, const openac::stream::PackOptions& opt
                         return t;
                     }().c_str(),
                     double(b.level_triangles) / 1e6);
+    if (b.blocks) std::printf("%zu blocks of %.0f m, drawn from %.0f m off\n", b.blocks, double(opt.block), double(opt.block_from));
     const auto pack = openac::stream::TrackPack::open(out);
     if (!pack) return 1;
     // The cells: how much each holds, and the whole ones.
@@ -369,6 +370,7 @@ int import_track(const std::string& root, const openac::stream::PackOptions& opt
     gt3r::u64 whole_bytes = 0, whole_tris = 0;
     float reach = 0;
     for (const auto& c : pack->cells()) {
+        if (c.is_block()) continue;
         if (c.whole) {
             whole_bytes += c.size, whole_tris += c.triangles;
             continue;
@@ -964,6 +966,7 @@ int main(int argc, char** argv) {
         else if (a == "--from-pack") from_pack = true;
         else if (a == "--stream") from_pack = scene.stream = true;
         else if (a == "--models") scene.models = true;
+        else if (a == "--draw-limit" && i + 1 < argc) scene.draw_limit = float(std::atof(argv[++i]));
         else if (a == "--nodes") nodes = true;
         else if (a == "--bank" && i + 1 < argc) bank_path = argv[++i];
         else if (a == "--bank-values" && i + 1 < argc) bank_values = argv[++i];
@@ -1039,7 +1042,7 @@ int main(int argc, char** argv) {
         scene.shot_frame = shot_frame;
         if (!scene.car.empty() || !path.empty()) scene.car = scene.car.empty() ? path : scene.car;
         openac::app::DriveOptions d;
-        d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.cell_levels = scene.cell_levels, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
+        d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.cell_levels = scene.cell_levels, d.draw_limit = scene.draw_limit, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
         d.weather = scene.weather, d.made = scene.made, d.fog_km = scene.fog_km, d.wind = scene.wind, d.wind_heading = scene.wind_heading, d.storm = scene.storm, d.storm_strike = scene.storm_strike, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look;
         d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.rain = scene.rain, d.game = scene.game;
         d.traffic = scene.traffic, d.free_roam = scene.free_roam;

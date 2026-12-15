@@ -129,6 +129,27 @@ At most 0.002% of a view's pixels differ by more than 16 levels. With the foliag
 was 0.84M, the hills losing their bushes (0.65% of a view's pixels). Magione streamed with its levels (14) on and off:
 the same picture (no pixel more than 8 levels apart). Draws are as many as before (each cell's pieces drawn on their own).
 
+### Far blocks
+
+AC's rule (a mesh drawn as far as its radius where that is past its draw distance) draws the far pieces of
+kilometres-long meshes: at Shibaura (Shutoko Revival Project) 1,593 cells wanted, not 324, 85% of their draws 1 to 8 km
+off, each piece of each mesh in each 256 m cell a draw of its own. A pack's **blocks** (`TrackPack::Cell::block_from`,
+`PackOptions::block`, `block_from`, `block_level_distances`) join them: a model's cells in each 2048 m square, each one's
+pieces as simplified for 1024 m, those cut from the same mesh joined into one piece (to 65,536 vertices), so each keeps
+its mesh's name, material and draw distance (CSP configs and AC's rule as before); levels of their own at 2.5, 6 and 15
+km. A block stands for its members wanted where the eyes are 1024 m or more from its square (not from its pieces'
+box: SRP's long triangles bring that within 1 km of eyes kilometres from the square) and none of them is a car's
+ground. The streamer never draws a block and its members together: a block wanted keeps its members drawn until it is
+on the GPU, and the other way round.
+
+Shibaura on the PC (1280 x 720, its frame's draws after culling): 5,466 draws without blocks, 2,278 with them, the same
+picture (no pixel more than 16 levels apart); the triangles 1.04M to 1.13M (a block brings its members not wanted on
+their own). Tatsumi 886 to 823. SRP's pack 2.9 GB to 3.7 GB.
+
+`--draw-limit <m>` leaves out the cells drawn (never a car's ground) past that from the eyes: Shibaura's draws without
+and with blocks at 3 km 2,717 / 1,888, 2 km 1,678 / 1,706, 1.5 km 1,282 / 1,267 (blocks start 1 km off, so a near limit
+leaves them little).
+
 ## The pack
 
 Built once per track from all of its models (every layout's), in the app's cache:

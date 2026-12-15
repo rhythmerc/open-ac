@@ -1105,6 +1105,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         TrackStream::Options so;
         d->cell_levels_ = opt.cell_levels;
         so.max_picture = opt.max_picture;
+        so.choice.limit = opt.draw_limit;
         so.threads = std::clamp(int(std::thread::hardware_concurrency()) / 2, 2, 4);
         so.csp = d->csp_.get();
         d->stream_ = std::make_unique<TrackStream>(std::move(pack), std::move(placed), surfaces, so);
@@ -1119,7 +1120,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             const int source = pack->source_of(m.file);
             if (source < 0) continue;
             for (size_t c = 0; c < pack->cells().size(); ++c)
-                if (pack->cells()[c].source == gt3r::u32(source)) wanted.push_back({c, m.position});
+                if (pack->cells()[c].source == gt3r::u32(source) && !pack->cells()[c].is_block()) wanted.push_back({c, m.position});
             for (const stream::TrackPack::Place& p : pack->places())
                 if (p.source == gt3r::u32(source)) places->places.push_back(p.place);
         }
