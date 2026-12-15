@@ -2,6 +2,7 @@
 #include "test_framework.h"
 
 #include "openac/light/day.h"
+#include "openac/light/time_zones.h"
 
 #include <cmath>
 
@@ -62,4 +63,63 @@ TEST(light_night) {
     overcast.sun.low[3] = overcast.sun.high[3] = 0, overcast.clouds.cover = 1, overcast.clouds.number = 20;
     const render::Lighting dark = light::day_light(overcast, path, 23);
     CHECK(dark.sun_color.x == 0 && dark.sky.stars == 0);
+}
+
+TEST(light_sun_place) {
+    // The configs' track places: by folder name without case; the heading only where given.
+    const char* ini = "; ### Kunos ###\n[imola]\nHEADING_ANGLE=0\nLATITUDE=44.361229\nLONGITUDE=11.71248\nTIMEZONE=Europe/Berlin\n"
+                      "[some_mod]\nLATITUDE=35.670479\nLONGITUDE=139.740921\nTIMEZONE=Asia/Tokyo\n[broken]\nNAME=x\n";
+    const auto imola = csp::track_place(ini, "Imola"), mod = csp::track_place(ini, "some_mod");
+    CHECK(imola && std::fabs(imola->latitude - 44.361229) < 1e-9 && imola->time_zone == "Europe/Berlin" && imola->heading == 0.0f);
+    CHECK(mod && !mod->heading && !csp::track_place(ini, "broken") && !csp::track_place(ini, "none"));
+    // The zone's offset on 20 March (US summer time begun, Sydney's not ended); a zone not known: the longitude's hour.
+    CHECK(light::equinox_utc_offset("America/Los_Angeles") == -420 && light::equinox_utc_offset("Australia/Sydney") == 660);
+    CHECK(light::equinox_utc_offset("Asia/Kolkata") == 330 && !light::equinox_utc_offset("Asia/Yeda"));
+    CHECK(light::sun_place(mod, 24).heading == 24 && light::sun_place(mod, 24).utc_minutes == 540 && light::sun_place(imola, 165).heading == 0);
+    csp::TrackPlace odd = *mod;
+    odd.time_zone = "Nowhere/Here";
+    CHECK(light::sun_place(odd, 0).utc_minutes == 540); // (139.7 degrees east: UTC+9.3, to the hour)
+    const light::SunPlace none = light::sun_place(std::nullopt, 0);
+    CHECK(none.latitude == 0 && none.longitude == 0 && none.utc_minutes == 0);
+
+    // CSP's sun as its Lua SDK gave it in AC (tools/ac-sweep.py --csp, 2026-12-15: ac.getSim().lightDirection, its
+    // place, real heading and time), towards the sun, against ours at the same place (within 0.2 degrees).
+    struct Seen {
+        double lat, lon;
+        float utc_hours, heading, hours;
+        gt3r::render::Vec3 towards;
+    };
+    const Seen seen[] = {
+        {0, 0, 0, 0, 10, {0.539396f, 0.842052f, 0.001249f}},                                 // madrid_2026 (not in CSP's)
+        {44.340649, 11.713987, 1, 1.756969f, 10, {0.603936f, 0.577957f, 0.548842f}},         // imola
+        {44.340649, 11.713987, 1, 1.756969f, 15, {-0.613544f, 0.554997f, 0.561731f}},        // imola at 15:00
+        {43.130337, 12.239875, 1, 2.390144f, 10, {0.602114f, 0.593692f, 0.533843f}},         // magione
+        {36.584347, -121.753281, -7, 0.759724f, 10, {0.764017f, 0.523262f, 0.377459f}},      // ks_laguna_seca (UTC-7 in March)
+        {35.670479, 139.740921, 9, 24, 10, {0.638741f, 0.715512f, 0.282934f}},               // SRP (its lighting.ini's heading)
+    };
+    for (const Seen& s : seen) {
+        light::SkyPath path;
+        path.place = light::SunPlace{s.lat, s.lon, s.utc_hours * 60, s.heading};
+        const gt3r::render::Vec3 v = path.sun(s.hours);
+        const float cosine = v.x * s.towards.x + v.y * s.towards.y + v.z * s.towards.z;
+        CHECK(std::acos(std::min(cosine, 1.0f)) * 180 / 3.14159265f < 0.2f);
+        // The moon opposite; the sky's turn about its axis carries the sun along its way.
+        const gt3r::render::Vec3 m = path.moon(s.hours);
+        CHECK(std::fabs(m.x + v.x) < 1e-6f && std::fabs(m.y + v.y) < 1e-6f);
+        const gt3r::render::Vec3 a = path.axis(), later = path.sun(s.hours + 1.5f);
+        const float t = path.turn(s.hours + 1.5f) - path.turn(s.hours), c = std::cos(t), sn = std::sin(t);
+        const gt3r::render::Vec3 axv{a.y * v.z - a.z * v.y, a.z * v.x - a.x * v.z, a.x * v.y - a.y * v.x};
+        const float ad = a.x * v.x + a.y * v.y + a.z * v.z;
+        const gt3r::render::Vec3 r{v.x * c + axv.x * sn + a.x * ad * (1 - c), v.y * c + axv.y * sn + a.y * ad * (1 - c),
+                                   v.z * c + axv.z * sn + a.z * ad * (1 - c)};
+        CHECK(std::fabs(r.x - later.x) < 2e-3f && std::fabs(r.y - later.y) < 2e-3f && std::fabs(r.z - later.z) < 2e-3f);
+    }
+    // At the equator on the equinox: up at about 6:10, down at 18:10 (the sun's time against the clock's).
+    light::SkyPath equator;
+    equator.place = light::SunPlace{};
+    const light::Daylight d = light::daylight(equator);
+    CHECK(std::fabs(d.rise - 6.17f) < 0.05f && std::fabs(d.set - 18.17f) < 0.05f);
+    // Without a place, the game's path as before.
+    const ac::SunPath game = ac::sun_path("[LIGHTING]\nSUN_PITCH_ANGLE=35\nSUN_HEADING_ANGLE=165\n");
+    CHECK(same(light::SkyPath(game).sun(10), game.at(-48)));
 }

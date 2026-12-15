@@ -126,6 +126,27 @@ The launcher's time of day and its clock's pace go with it as `--time` and `--ti
 `--weather-look`, `--cloud-cover`, `--fog-km`, `--wind`, `--storm` and `--time-speed` (`app::with_drive`); the headset's drive menu's
 weather list picks a weather by name instead.
 
+### The sun's place (`light::SkyPath`, `light::sun_place`)
+
+Under the Enhanced weather the sun is placed as Custom Shaders Patch places it, not on AC's path (16 degrees an hour
+along `data/lighting.ini`'s pitch and heading). Measured 2026-12-15 in AC with CSP (tools/ac-sweep.py --csp: a Lua app
+of ours writes `ac.getSim().lightDirection`, the time, the track's place, `ac.getRealTrackHeadingAngle()` and the time
+zone, CSP's Lua SDK for apps) at madrid_2026, imola (10:00, 15:00), magione, ks_laguna_seca and SRP's heiwajima_pa_s:
+
+- The sky's sun at the track's latitude and longitude, its seasons held at the equinox (`equinoxSunTrajectory`: "as if
+  current date is 20th of March", seasons off): declination -0.05 degrees, the sun's time the clock's + 4 minutes a
+  degree of longitude - the time zone's offset - 10.5 minutes. Fitted to all six within 0.2 degrees (four within 0.06).
+- The time zone's offset on 20 March, not today's: ks_laguna_seca (America/Los_Angeles) reports UTC-8 in December, but
+  its sun fits only at UTC-7 (summer time from mid March). From the tz database (`tools/make-time-zones.py`, every IANA
+  zone; a name not in it: the longitude's hour, our choice).
+- The place: a mod's from CSP's configs project, `config/data_track_params.ini` (SRP's exactly); Kunos's from CSP's own
+  database, a kilometre or two from that file's and turned 0.8 to 2.4 degrees (that file says 0): we take the file's,
+  the sun within a degree. A track in neither (madrid_2026): latitude and longitude 0 at UTC (CSP's: the sun overhead at
+  noon, up at 6:10). The track's geotags (`ui_track.json`) are not read: madrid's put right changed nothing.
+- North: the compass reads atan2(x, -z) + the heading; the heading the file's `HEADING_ANGLE`, else the layout's
+  `lighting.ini` `SUN_HEADING_ANGLE` (SRP: 24, CSP's reading 24; madrid without one: 0).
+- The moon opposite the sun; the stars turn about the celestial pole with the sun's hour.
+
 ## CSP configs (`src/openac/light/csp_track.h`)
 
 Content-driven: a track with `extension/ext_config.ini` (docs/formats/csp.md). Its config is read with the track

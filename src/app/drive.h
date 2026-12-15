@@ -21,6 +21,7 @@
 #include "openac/hud/track_map.h"
 #include "openac/light/clouds.h"
 #include "openac/light/csp_track.h"
+#include "openac/light/day.h"
 #include "openac/light/look.h"
 #include "openac/light/made_weather.h"
 #include "openac/light/rain.h"
@@ -410,7 +411,7 @@ private:
     size_t car_item_ = 0;
     render::Lighting light_;
     std::optional<ac::Weather> weather_; // the drive's (none: a plain sky)
-    ac::SunPath sun_path_;
+    light::SkyPath sun_path_; // the game's, or the sun from the track's place (the Enhanced weather)
     double hours_ = 10, time_speed_ = 0;
     bool lights_on_ = false;
     std::optional<bool> own_lights_; // the player's lights as the driver switched them (none: with lights_on_)

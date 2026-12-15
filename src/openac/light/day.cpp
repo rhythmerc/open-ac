@@ -1,5 +1,7 @@
 #include "openac/light/day.h"
 
+#include "openac/light/time_zones.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -42,11 +44,65 @@ float sun_angle_at(float hours) {
 
 float hours_at(float sun_angle) { return 13 + std::clamp(sun_angle, -80.0f, 80.0f) / 16; }
 
-float sun_elevation(const ac::SunPath& path, float hours) {
-    return std::asin(std::clamp(path.at(sun_angle_at(hours))[1], -1.0f, 1.0f)) / kDeg;
+namespace {
+
+// The sun at a place on 20 March (measured against CSP: docs/LIGHTING.md "The sun's place"): its declination and the
+// sun's time against the clock's, as fitted to CSP's sun at four tracks (within 0.06 degrees).
+constexpr double kDeclination = -0.05; // degrees
+constexpr double kSolarShift = -10.5;  // minutes
+constexpr double kPi = 3.14159265358979323846;
+
+// The sun's hour angle (radians, 0 at its highest, growing through the day) at the clock's `hours`.
+double hour_angle(const SunPlace& p, float hours) {
+    const double solar = double(hours) * 60 + 4 * p.longitude - p.utc_minutes + kSolarShift; // minutes
+    return (solar / 4 - 180) * kPi / 180;
+}
+// A direction given east, north and up, in the world (+X east and -Z north with no heading).
+gr::Vec3 world(const SunPlace& p, double east, double north, double up) {
+    const double h = p.heading * kPi / 180;
+    // The compass reads atan2(x, -z) + heading: the world's azimuth is the compass's less the heading.
+    const double x = east * std::cos(h) - north * std::sin(h), z = -(north * std::cos(h) + east * std::sin(h));
+    return {float(x), float(up), float(z)};
 }
 
-Daylight daylight(const ac::SunPath& path) {
+} // namespace
+
+gr::Vec3 SkyPath::sun(float hours) const {
+    if (!place) return vec(game.at(sun_angle_at(hours)));
+    const double ha = hour_angle(*place, hours), lat = place->latitude * kPi / 180, d = kDeclination * kPi / 180;
+    return world(*place, -std::cos(d) * std::sin(ha), std::cos(lat) * std::sin(d) - std::sin(lat) * std::cos(d) * std::cos(ha),
+                 std::sin(lat) * std::sin(d) + std::cos(lat) * std::cos(d) * std::cos(ha));
+}
+
+gr::Vec3 SkyPath::moon(float hours) const {
+    if (!place) return vec(game.at(sun_angle_at(hours) + 180));
+    return sun(hours) * -1.0f;
+}
+
+gr::Vec3 SkyPath::axis() const {
+    if (!place) return vec(game.axis());
+    // The sky turns westwards: about the south celestial pole, right-handed (the north one below the horizon).
+    const double lat = place->latitude * kPi / 180;
+    return world(*place, 0, -std::cos(lat), -std::sin(lat));
+}
+
+float SkyPath::turn(float hours) const { return place ? float(hour_angle(*place, hours)) : sun_angle_at(hours) * kDeg; }
+
+SunPlace sun_place(const std::optional<csp::TrackPlace>& at, float lighting_heading) {
+    SunPlace p;
+    p.heading = lighting_heading;
+    if (!at) return p;
+    p.latitude = at->latitude, p.longitude = at->longitude;
+    // The zone's offset on 20 March; a zone not known: the longitude's hour (our choice: CSP's not measured).
+    if (const std::optional<int> m = equinox_utc_offset(at->time_zone)) p.utc_minutes = float(*m);
+    else p.utc_minutes = float(std::lround(at->longitude / 15) * 60);
+    if (at->heading) p.heading = *at->heading;
+    return p;
+}
+
+float sun_elevation(const SkyPath& path, float hours) { return std::asin(std::clamp(path.sun(hours).y, -1.0f, 1.0f)) / kDeg; }
+
+Daylight daylight(const SkyPath& path) {
     // The first hour each way from noon (13:00, AC's) where the sun is down, found to a few seconds.
     const auto edge = [&](float step) {
         float up = 13, down = 13;
@@ -63,9 +119,8 @@ Daylight daylight(const ac::SunPath& path) {
 
 float night_share(float elevation, float full_night) { return elevation >= 0 ? 0.0f : smooth(-elevation / std::max(full_night, 1.0f)); }
 
-render::Lighting day_light(const ac::Weather& weather, const ac::SunPath& path, float hours, const NightLook& night) {
-    const float angle = sun_angle_at(hours);
-    const gr::Vec3 sun = vec(path.at(angle));
+render::Lighting day_light(const ac::Weather& weather, const SkyPath& path, float hours, const NightLook& night) {
+    const gr::Vec3 sun = path.sun(hours);
     const float elevation = std::asin(std::clamp(sun.y, -1.0f, 1.0f)) / kDeg;
     const ac::WeatherLight l = ac::weather_light(weather, elevation); // (its low colours with the sun below)
     render::Lighting lt;
@@ -97,7 +152,7 @@ render::Lighting day_light(const ac::Weather& weather, const ac::SunPath& path, 
 
     // The moon opposite the sun (a full moon, risen as the sun sets), its light coming in from 4 degrees down as the
     // sun's is gone, as clear as the night is.
-    const gr::Vec3 moon = vec(path.at(angle + 180));
+    const gr::Vec3 moon = path.moon(hours);
     const float moon_up = std::clamp(moon.y / std::sin(10 * kDeg), 0.0f, 1.0f);
     lt.sky.glow = sun;
     lt.sky.moon = moon;
@@ -109,8 +164,8 @@ render::Lighting day_light(const ac::Weather& weather, const ac::SunPath& path, 
     lt.sky.cloud_light = lt.sun_color, lt.sky.cloud_light_dir = lt.sun; // (the sun's going, then the moon's)
     // The stars, and the sky's turn with the day (about the sun's path's axis) that carries them.
     lt.sky.stars = night.stars * smooth((-elevation - 8) / 8) * (1 - cover) * (1 - std::min(1.0f, 2 * l.sky_fog));
-    lt.sky.turn_axis = vec(path.axis());
-    lt.sky.turn = angle * kDeg;
+    lt.sky.turn_axis = path.axis();
+    lt.sky.turn = path.turn(hours);
     return lt;
 }
 

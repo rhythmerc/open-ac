@@ -5,7 +5,10 @@
 
 #include "openac/formats/ac/track.h"
 #include "openac/formats/ac/weather.h"
+#include "openac/formats/csp/track_params.h"
 #include "openac/render/forward.h"
+
+#include <optional>
 
 namespace openac::light {
 
@@ -19,6 +22,38 @@ float sun_angle_at(float hours);
 float hours_at(float sun_angle);
 // A time taken around the day, into 0 <= hours < 24.
 float day_hours(float hours);
+
+// Where in the world the sun is placed from: the Enhanced weather's sun, as Custom Shaders Patch places it (measured:
+// docs/LIGHTING.md "The sun's place"): the track's latitude and longitude, its time zone's offset on 20 March, and how
+// its model is turned from north.
+struct SunPlace {
+    double latitude = 0, longitude = 0; // degrees, north and east
+    float utc_minutes = 0;              // the time zone's offset from UTC
+    float heading = 0;                  // degrees: the compass's reading towards -Z (north there at 0), growing clockwise
+};
+
+// The sun's and the moon's way across the sky, and the stars' turn: the game's path (its sun angle from the time of
+// day, ac::SunPath), or with a place, the sun as the sky has it there on 20 March (seasons held at the equinox, as CSP
+// has them unless a date is set), at the clock's time.
+struct SkyPath {
+    ac::SunPath game;
+    std::optional<SunPlace> place;
+    SkyPath() = default;
+    SkyPath(const ac::SunPath& p) : game(p) {} // (the game's)
+    // Towards the sun at `hours` (world, unit, +Y up), around the whole day.
+    gr::Vec3 sun(float hours) const;
+    // Towards the moon: opposite the sun (a full moon).
+    gr::Vec3 moon(float hours) const;
+    // The axis the sky turns about through the day, and how far it has turned at `hours` (radians): turned so about it,
+    // right-handed, the sun at one time goes to where it is at another.
+    gr::Vec3 axis() const;
+    float turn(float hours) const;
+};
+
+// The sun's place for a track as CSP has it: where its configs put it (csp::track_place; without it, CSP's own: 0 and 0
+// at UTC), turned by their HEADING_ANGLE if they give one, else by `lighting_heading` (the layout's data/lighting.ini
+// SUN_HEADING_ANGLE, measured at SRP).
+SunPlace sun_place(const std::optional<csp::TrackPlace>& at, float lighting_heading);
 
 // How the night looks (display space): its colours under a clear sky and an overcast one (between them by how strong
 // the weather's low sun is: 3_clear's 40 and more is clear, the overcast's 0 is overcast; fog counts as cloud), each
@@ -37,16 +72,16 @@ struct NightLook {
 // after, as for any weather). From 8:00 to 18:00 (the sun above the horizon) exactly the weather's at the sun's
 // height; with the sun below it, its low-sun colours going towards the night's, the sun's light gone 2 degrees down
 // and the moon's (opposite it) taking its place in `sun`.
-render::Lighting day_light(const ac::Weather& weather, const ac::SunPath& path, float hours, const NightLook& night = {});
+render::Lighting day_light(const ac::Weather& weather, const SkyPath& path, float hours, const NightLook& night = {});
 
 // The sun's height at `hours`, degrees.
-float sun_elevation(const ac::SunPath& path, float hours);
+float sun_elevation(const SkyPath& path, float hours);
 // When the sun rises and sets on `path` (hours, the elevation crossing 0; on the game's paths about 7:18 and 18:42
 // whatever their pitch and heading).
 struct Daylight {
     float rise = 0, set = 24;
 };
-Daylight daylight(const ac::SunPath& path = {});
+Daylight daylight(const SkyPath& path = {});
 // The share of night at a sun height (degrees): 0 with the sun up, 1 from `full_night` below.
 float night_share(float elevation, float full_night = 12);
 

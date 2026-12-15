@@ -20,6 +20,7 @@
 #include "openac/formats/ac/track.h"
 #include "openac/formats/ac/weather.h"
 #include "openac/hud/best_laps.h"
+#include "openac/formats/csp/track_params.h"
 #include "openac/light/day.h"
 #include "openac/light/drops.h"
 #include "openac/light/headlamps.h"
@@ -1486,6 +1487,16 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
                 if (d->storm_.strength() > 0) std::printf("storm: %.0f%%, while it rains\n", double(d->storm_.strength()) * 100);
                 std::printf("wind: %.0f km/h near the ground towards %.0f degrees (gusts of %.0f%%), %.1f m/s aloft\n", sim::kmh_of(d->wind_.speed),
                             d->wind_.heading, sim::kGusts * 100, double(d->cloud_sky_.weather.wind));
+                // Its sun where the sky has it at the track's place on the equinox, as CSP places it (light::SkyPath):
+                // the place from CSP's configs (docs/LIGHTING.md "The sun's place").
+                const std::string id = base_name(opt.track);
+                std::optional<csp::TrackPlace> at;
+                if (const auto ini = gt3r::read_host_file(configs::default_folder() + "/config/data_track_params.ini"))
+                    at = csp::track_place(std::string_view(reinterpret_cast<const char*>(ini->data()), ini->size()), id);
+                d->sun_path_.place = light::sun_place(at, d->sun_path_.game.heading);
+                const light::SunPlace& sp = *d->sun_path_.place;
+                std::printf("sun: placed at %.4f, %.4f (%s), UTC%+.1f h on the equinox, north turned %.1f degrees\n", sp.latitude, sp.longitude,
+                            at ? "CSP's configs" : "not in CSP's configs: CSP's own 0, 0", double(sp.utc_minutes) / 60, double(sp.heading));
                 char name[64];
                 std::snprintf(name, sizeof name, "made at a cover of %.2f", double(opt.made->cover));
                 weather_name = name;
@@ -1547,7 +1558,7 @@ void Drive::relight() {
         light_ = render::Lighting{};
         light_.sun_strength = 2.2f;
         light_.ambient = {0.55f, 0.62f, 0.72f};
-        const auto sun = sun_path_.at(std::clamp(light::sun_angle_at(h), -80.0f, 80.0f));
+        const auto sun = sun_path_.game.at(std::clamp(light::sun_angle_at(h), -80.0f, 80.0f));
         light_.sun = {sun[0], sun[1], sun[2]};
     }
     lights_on_ = light::sun_elevation(sun_path_, h) < kLightsOn;

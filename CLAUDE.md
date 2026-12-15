@@ -58,7 +58,8 @@
   `--content`: mods unpacked outside the install (`open-ac --install-mod <archive> --folder <dir>`). Steam must run.
   Both in linear light: CSP through a post-processing filter that adds nothing (`--pp-neutral`; CSP's linear light needs
   post-processing on), open-ac `--lighting linear`; `--csp-display` the old way. `--csp-set file.ini:SECTION.KEY=value`:
-  a CSP setting in the copy. CSP's sun follows the hour and the track's place, ours AC's sun angle: line them up.
+  a CSP setting in the copy. Ours under the Enhanced weather, whose sun is placed as CSP's (docs/LIGHTING.md "The sun's
+  place"); a Lua app in the copy writes CSP's sun, time and track place to `csp_sun.txt`.
 - **CSP configs** (docs/CSP_CONFIGS.md): Custom Shaders Patch's configs project fetched at run time, never committed:
   `open-ac --csp-fetch check | update | track <id> [--folder <dir>]`; the launcher's states as pictures: `--csp-state <state>`.
 - **Steam** (docs/STEAM.md): `open-ac --steam login` (a QR code for the Steam phone app), then `list`, `files <path>`,

@@ -25,7 +25,8 @@ state/lua/wfx_impl/base__settings.ini:LINEAR_COLOR_SPACE.DEV_MODE=1. Each run st
 --pp-neutral [SECTION.KEY=value]: AC's post-processing on through a filter that adds nothing (no auto exposure, the
 linear tonemap, gamma 2.2, no glare, depth of field, sun rays or shimmer): CSP's linear light (WeatherFX's default) is
 only drawn with post-processing on; without it CSP lights in display space. With --csp the default, and open-ac drawn
-in linear light too; --csp-display: post-processing off and open-ac as its preset has it.
+in linear light too, under the Enhanced weather (clear: the sun placed as CSP places it); --csp-display:
+post-processing off and open-ac as its preset and the named weather have it.
 --content <folder>: a folder with cars/ and tracks/ (a mod unpacked outside the install, open-ac --install-mod --folder)
 whose cars and tracks the copy has too, and open-ac is given from there.
 
@@ -138,6 +139,15 @@ def vanilla(ac, more=()):
     for d in ("cfg", "screens", "logs"):
         os.makedirs(os.path.join(DOCS, d), exist_ok=True)
     shutil.copytree(os.path.join(ac, "cfg"), os.path.join(DOCS, "cfg"), dirs_exist_ok=True)
+    if CSP:  # (a Lua app of ours reading CSP's sun: SUN_APP)
+        sun_app = os.path.join(GAME, "apps/lua/openac_sun")
+        shutil.rmtree(sun_app, ignore_errors=True)
+        os.makedirs(sun_app)
+        open(os.path.join(sun_app, "manifest.ini"), "w").write(SUN_MANIFEST)
+        open(os.path.join(sun_app, "openac_sun.lua"), "w").write(SUN_APP)
+        log = os.path.join(DOCS, "logs/openac_sun.txt")
+        if os.path.exists(log):
+            os.remove(log)
     if CSP:  # (the player's CSP settings, copied afresh, then --csp-set's)
         shutil.rmtree(os.path.join(DOCS, "cfg/extension"), ignore_errors=True)
         if os.path.isdir(os.path.join(acc.DOCS, "cfg/extension")):
@@ -173,6 +183,38 @@ def csp_set(setting):
         else:
             lines += [f"[{section}]", f"{key}={value}"]
     open(path, "w").write("\n".join(lines) + "\n")
+
+
+# With --csp: what CSP says of its sun, once a second, into Documents/Assetto Corsa/logs/openac_sun.txt (copied to the
+# output folder as csp_sun.txt). Through CSP's Lua SDK for apps (MIT): ac.getSim()'s time and light, the track's place.
+SUN_MANIFEST = """[ABOUT]
+NAME = open-ac sun
+AUTHOR = open-ac
+VERSION = 1.0
+DESCRIPTION = Writes CSP's sun, time and track place for open-ac's harness.
+
+[CORE]
+LAZY = NONE
+"""
+SUN_APP = r"""local lines, wait = {}, 0
+local function f(v) return v == nil and 'nil' or tostring(v) end
+function script.update(dt)
+  wait = wait + ac.getUI().dt
+  if wait < 1 then return end
+  wait = 0
+  local ok, line = pcall(function()
+    local s = ac.getSim()
+    local d, c = s.lightDirection, ac.getTrackCoordinatesDeg()
+    return string.format('seconds %.1f timestamp %s day %s equinox %s explicit_date %s light %.6f %.6f %.6f '
+      .. 'sun_angle %s pitch %s heading %s lat %.6f lon %.6f real_heading %s compass_z %s compass_x %s tz %s',
+      s.timeTotalSeconds, f(s.timestamp), f(s.dayOfYear), f(s.equinoxSunTrajectory), f(s.explicitDateSet), d.x, d.y, d.z,
+      f(ac.getSunAngle()), f(ac.getSunPitchAngle()), f(ac.getSunHeadingAngle()), c.x, c.y, f(ac.getRealTrackHeadingAngle()),
+      f(ac.getCompassAngle(vec3(0, 0, 1))), f(ac.getCompassAngle(vec3(1, 0, 0))), f(ac.getTimeZoneOffset()))
+  end)
+  lines[#lines + 1] = ok and line or ('error ' .. tostring(line))
+  io.save(ac.getFolder(ac.FolderID.ACDocuments) .. '/logs/openac_sun.txt', table.concat(lines, '\n') .. '\n')
+end
+"""
 
 
 # --pp-neutral's filter: AC's default with nothing of its own (its every key kept: AC stops at one missing); gamma 2.2,
@@ -509,10 +551,15 @@ def main():
     open(listed, "w").write("".join("%s %.4f %.4f %.4f %.6f %.6f\n" % v for v in views))
     if not a.ours_only:
         capture(a, views)
-    run_ours(a, ["--track", os.path.join(content_of(a, "tracks", a.track), "tracks", a.track), *(["--layout", a.layout] if a.layout else []),
+        if a.csp and os.path.exists(os.path.join(DOCS, "logs/openac_sun.txt")):
+            shutil.copy(os.path.join(DOCS, "logs/openac_sun.txt"), os.path.join(a.out, "csp_sun.txt"))
+            print(open(os.path.join(a.out, "csp_sun.txt")).read().strip().splitlines()[-1])
+    # (--game: the install's weathers and the rest, the track or car being from a --content folder or not)
+    run_ours(a, ["--game", a.ac, "--track", os.path.join(content_of(a, "tracks", a.track), "tracks", a.track), *(["--layout", a.layout] if a.layout else []),
                  "--car", os.path.join(content_of(a, "cars", a.car), "cars", a.car), "--skin", a.skin, "--place", "AC_START_0", "--weather", a.weather, "--sun-angle",
                  str(a.sun_angle), "--cloud-seed", "1", "--no-hud", "--fov", str(a.fov), "--size", f"{WIDTH}x{HEIGHT}", "--sweep", listed,
-                 "--shot", os.path.join(a.out, "ours"), *extra, *(["--lighting", "linear"] if a.csp and not a.csp_display else [])])
+                 "--shot", os.path.join(a.out, "ours"), *(["--weather-look", "enhanced", "--cloud-cover", "0"] if a.csp and not a.csp_display else []), *extra,
+                 *(["--lighting", "linear"] if a.csp and not a.csp_display else [])])
     compose(a, views)
     print(os.path.join(a.out, "sheet.jpg"))
 

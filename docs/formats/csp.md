@@ -182,9 +182,12 @@ space" on, but it is only drawn with AC's post-processing on: with it off, its s
 pictures (CSP lights in display space). With AC's default filter (auto exposure, its tonemap) madrid at midday is nearly
 black (the road 3 levels of 255). Through a filter that adds nothing (AC's default.ini with auto exposure, glare, depth
 of field, sun rays, shimmer, aberration and vignetting off, the linear tonemap at exposure 1) its pictures hold linear
-values (the road 8): at gamma 2.2 they are encoded for the display (the road 48 to 50, the sky 60/96/135; ours, linear:
-32 to 34, 55/81/129; 14 to 18 levels apart over two views where they were 60 apart). The harness's default. CSP's sun
-there is not where AC's sun angle puts ours (the kerbs and walls lit the other way): ❓ to line up.
+values (the road 8): at gamma 2.2 they are encoded for the display (the road 48 to 50, the sky 60/96/135). The
+harness's default. Ours against it (madrid, two views, 10:00, clear): 41 to 43 levels apart with `3_clear` and AC's sun
+angle, 39 to 41 under the Enhanced weather with the sun placed as CSP's (docs/LIGHTING.md "The sun's place"; the kerbs
+and walls lit as CSP lights them); ours' sky far brighter (about 130/170/255) and the road 56 to 60. (Numbers given here
+before, 14 to 18 apart, were ours without a weather: a track outside the install looked for the weathers beside itself;
+the harness now gives the install with `--game`.)
 
 On madrid_2026 (2026-12-15, AC with CSP through tools/ac-sweep.py --csp): its `2DCROWD?` mesh adjustment hides the
 stands' purple crowd cards; its trees' `ksAlphaRef` 0.001 (they are alpha tested at 1 as shipped: only fully opaque
