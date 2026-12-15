@@ -1,7 +1,8 @@
 # Multiplayer
 
 Players driving together: free roam (with its traffic) and races. It is open-ac's own, players of open-ac with each
-other, not Assetto Corsa's servers. Nothing here is built yet; this is the design, technical side first (the UX next).
+other, not Assetto Corsa's servers. This is the design, technical side first (the UX next); built so far: the links and
+the session clock (milestone 0) and the lobby service's part (milestone 2's `game`).
 
 ## Decisions
 
@@ -95,16 +96,29 @@ meet, the code's hash its key, with public STUN), not for now.
 ## The transport (in the engine)
 
 UDP, getting through routers, reliable channels beside the unreliable one, a MAC on every packet, the shared clock:
-none of it is open-ac's, so it goes into revisited-engine as its net module. Xelee's (C, `src/pc/net_*.c` there) is the
-design to follow: a small header and a BLAKE2b MAC on each datagram, keys for each pair derived from both nonces and
-both public keys, reliable stop-and-wait lanes for messages that must arrive, punching from the addresses the service
-hands out. Its own thread, so a frame's work never waits on the network.
+none of it is open-ac's, so it is in revisited-engine: `net::Node` (`engine/revisited-engine/src/net/node.h`, its wire
+format in the header). One socket, any number of links; each has a reliable ordered channel (numbered, acknowledged,
+sent again after 1.5 round trips) and an unreliable one; HMAC-SHA-256 cut to 8 bytes on every datagram, keyed by the
+lobby's secret and both sides' nonces (Xelee's way, with the SHA-256 the engine has instead of BLAKE2b); punching from
+the addresses the service hands out; another protocol refused; its own thread, so a frame's work never waits on the
+network. open-ac's datagrams begin `OACN`.
+
+✔ **Checked** (milestone 0): the engine's tests on loopback, each node on a simulated clock of its own: every reliable
+message in order through 25% loss with reordering; garbage and a wrong secret open nothing. Between processes,
+`open-ac --net-check host` and `--net-check connect <address>` (`src/app/net_check_cli.h`): a host and two guests, 20 ms
+each way simulated with 4 ms of jitter, the cars' states 30 a second arriving 21 to 26 ms old by the shared clock (the
+one-way time), every reliable message in order, 3.2 KB/s each way a link.
 
 ## The session clock
 
-Each machine estimates the host's clock from pings (NTP's way: several at joining, the one with the least round trip
-kept; again every 10 s). Everything timed hangs from it: the time of day, the clouds' drift, the gusts, lightning, a
-race's lights, the laps' times, how old each car's state is.
+Each machine estimates the host's clock from pings (NTP's way: every 100 ms for the first 8, then every second; of the
+last 32, the one with the least round trip, the most symmetric, kept). It is stepped when it first locks, then slewed at
+5 ms a second, never going back. Everything timed hangs from it: the time of day, the clouds' drift, the gusts,
+lightning, a race's lights, the laps' times, how old each car's state is.
+
+✔ In the engine's tests: within 0.5 ms of the host's on a steady 60 ms round trip; within 2.5 ms over 20 s with up to
+10 ms of jitter each way and 5% lost. Like any clock set this way it can't see a link slower one way than the other:
+half the difference is its error (one way 25 ms and the other 1 ms: 12 ms off).
 
 ## The players' cars
 
@@ -206,7 +220,7 @@ the key identifies a player, and the host can kick and ban them. Anything strong
 
 | | | |
 |---|---|---|
-| 0 | The transport and the session clock in the engine, tested between two processes | |
+| 0 | The transport and the session clock in the engine, tested between two processes | ✔ 2026-12-15 (`net::Node`, `--net-check`) |
 | 1 | Two cars in free roam on a home network (`--host`, `--connect`): states, prediction, contact | |
 | 2 | Lobbies by code through the lobby service, the relay in it; the launcher's host and join | the service's `game` ✔ 2026-12-15 |
 | 3 | The host's conditions: the record, the session clock's weather, late joiners | |

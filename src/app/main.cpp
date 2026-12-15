@@ -54,6 +54,8 @@
 //                                                        a mod's archive (zip, 7z, RAR) installed (mods_cli.h)
 //   open-ac --track-cost <track folder | install>        what tracks cost held whole, from their headers
 //                                                        (track_cost_cli.h)
+//   open-ac --net-check host | connect <address>         two machines linked as multiplayer links them: round trips,
+//                                                        loss, the session clock (net_check_cli.h)
 //   open-ac <model.kn5 | car folder>                     the model, turning; drag to orbit, wheel to zoom
 //   open-ac <car folder> --unpack <out folder>           the car's data.acd unpacked into a folder
 //   open-ac <model.kn5 | car folder> --nodes             the model's node tree, printed
@@ -282,6 +284,7 @@
 #include "pause_shot.h"
 #include "mods_cli.h"
 #include "track_cost_cli.h"
+#include "net_check_cli.h"
 #include "rain_sound_cli.h"
 #include "scene_view.h"
 #include "sound_from.h"
@@ -636,6 +639,7 @@ int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--csp-fetch") return openac::app::configs_cli(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--install-mod") return openac::app::mods_cli(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--track-cost") return openac::app::track_cost_cli(argc, argv);
+    if (argc > 1 && std::string(argv[1]) == "--net-check") return openac::app::net_check_cli(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--rain-sound-clips") return openac::app::rain_sound_cli(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--thunder-clips") return openac::app::thunder_clips_cli(argc, argv);
     std::string path, shot, unpack_to, menu_shot_out, pause_shot_out, laps;

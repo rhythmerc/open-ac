@@ -66,9 +66,10 @@
   `fetch <path> --out <folder> --compare <install>`: Assetto Corsa's files from the player's own account.
 - **Mods** (docs/MODS.md): `open-ac --install-mod <archive> [--folder <dir>] [--list]` (zip, 7z, RAR via libarchive);
   the launcher's Add a mod; its screen as a picture: `--screen mod --mod-state working|done|failed`.
-- **Multiplayer** (docs/MULTIPLAYER.md): designed, not built; each player's car theirs, every guest linked to the host, which leads and passes cars on.
-  Lobbies through the lobby service (`~/projects/lobby-service`, rhythmerc/lobby-service; XeleeNet's server, open-ac
-  its `game=open-ac`).
+- **Multiplayer** (docs/MULTIPLAYER.md): each player's car theirs, every guest linked to the host, which leads and passes cars on.
+  Links and the session clock: the engine's `net::Node`; `open-ac --net-check host [--port n]` and `--net-check connect
+  <address>` (`--loss`, `--latency`, `--jitter`) link two processes or machines. Lobbies through the lobby service
+  (`~/projects/lobby-service`, rhythmerc/lobby-service; XeleeNet's server, open-ac its `game=open-ac`).
 - **Pause and results** (docs/PAUSE.md): `open-ac --pause-shot out.png --screen <state> [--panel]` without a drive; `--pause <screen>` with
   `--shot` over one (`--shot-panel` for the headset's panel).
 - **Run for a check**: on the GPU, so in the `melee-xr` distrobox: `env -u WAYLAND_DISPLAY SDL_VIDEO_DRIVER=x11 xvfb-run -a build-xr/open-ac
