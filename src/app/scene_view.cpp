@@ -187,7 +187,7 @@ void use_settings(SceneOptions& o, const launcher::PlayerSettings& s) {
 int run_scene(const SceneOptions& options) {
     SceneOptions opt = options; // (the pause screen's settings change some of it)
     DriveOptions dopt;
-    dopt.track = opt.track, dopt.layout = opt.layout, dopt.pack = opt.pack, dopt.stream = opt.stream, dopt.cell_levels = opt.cell_levels, dopt.draw_limit = opt.draw_limit, dopt.models = opt.models, dopt.car = opt.car, dopt.skin = opt.skin, dopt.place = opt.place, dopt.glide = opt.glide;
+    dopt.track = opt.track, dopt.layout = opt.layout, dopt.pack = opt.pack, dopt.stream = opt.stream, dopt.cell_levels = opt.cell_levels, dopt.draw_limit = opt.draw_limit, dopt.blocks = opt.blocks, dopt.models = opt.models, dopt.car = opt.car, dopt.skin = opt.skin, dopt.place = opt.place, dopt.glide = opt.glide;
     dopt.follow = opt.follow, dopt.game = opt.game;
     dopt.weather = opt.weather, dopt.made = opt.made, dopt.fog_km = opt.fog_km, dopt.wind = opt.wind, dopt.wind_heading = opt.wind_heading, dopt.storm = opt.storm, dopt.storm_strike = opt.storm_strike;
     dopt.hours = opt.hours, dopt.time_speed = opt.time_speed;

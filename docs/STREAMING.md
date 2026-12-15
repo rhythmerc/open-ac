@@ -167,7 +167,7 @@ with the old pack. With the two levels (and their far levels freed), no limit: t
 Shibaura 27.2 ms, 36 fps, 1,333 draws (0.78M triangles, recording 14.6 ms, not 19.9); Tatsumi 20.2 ms, 36 fps, 678
 draws; the app 2.2 GB at Shibaura.
 
-`--draw-limit <m>` leaves out the cells drawn (never a car's ground) past that from the eyes: Shibaura's draws without
+`--blocks off` draws the cells themselves at any distance, never a block (to tell a block's look from its cells'). `--draw-limit <m>` leaves out the cells drawn (never a car's ground) past that from the eyes: Shibaura's draws without
 and with blocks at 3 km 2,717 / 1,888, 2 km 1,678 / 1,706, 1.5 km 1,282 / 1,267 (blocks start 1 km off, so a near limit
 leaves them little).
 

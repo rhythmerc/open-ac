@@ -971,6 +971,7 @@ int main(int argc, char** argv) {
         else if (a == "--stream") from_pack = scene.stream = true;
         else if (a == "--models") scene.models = true;
         else if (a == "--draw-limit" && i + 1 < argc) scene.draw_limit = float(std::atof(argv[++i]));
+        else if (a == "--blocks" && i + 1 < argc) scene.blocks = std::string(argv[++i]) != "off";
         else if (a == "--nodes") nodes = true;
         else if (a == "--bank" && i + 1 < argc) bank_path = argv[++i];
         else if (a == "--bank-values" && i + 1 < argc) bank_values = argv[++i];
@@ -1046,7 +1047,7 @@ int main(int argc, char** argv) {
         scene.shot_frame = shot_frame;
         if (!scene.car.empty() || !path.empty()) scene.car = scene.car.empty() ? path : scene.car;
         openac::app::DriveOptions d;
-        d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.cell_levels = scene.cell_levels, d.draw_limit = scene.draw_limit, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
+        d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.cell_levels = scene.cell_levels, d.draw_limit = scene.draw_limit, d.blocks = scene.blocks, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
         d.weather = scene.weather, d.made = scene.made, d.fog_km = scene.fog_km, d.wind = scene.wind, d.wind_heading = scene.wind_heading, d.storm = scene.storm, d.storm_strike = scene.storm_strike, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look;
         d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.rain = scene.rain, d.game = scene.game;
         d.traffic = scene.traffic, d.free_roam = scene.free_roam;

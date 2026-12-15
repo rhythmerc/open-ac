@@ -79,6 +79,8 @@ struct DriveOptions {
     int cell_levels = -1;
     // Streamed: no cell drawn past this many metres from the eyes (0: as far as each piece's own draw distance).
     float draw_limit = 0;
+    // Streamed: a pack's far blocks drawn for their cells (--blocks off: the cells always, to tell them apart).
+    bool blocks = true;
     bool models = false; // its models even when it has a pack (--models)
     std::string car;    // a car's folder (content/cars/<name>); empty: none
     std::string skin;   // its skin (skins/<name>); empty: the first by name

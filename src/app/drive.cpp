@@ -1106,6 +1106,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         d->cell_levels_ = opt.cell_levels;
         so.max_picture = opt.max_picture;
         so.choice.limit = opt.draw_limit;
+        so.choice.blocks = opt.blocks;
         so.threads = std::clamp(int(std::thread::hardware_concurrency()) / 2, 2, 4);
         so.csp = d->csp_.get();
         d->stream_ = std::make_unique<TrackStream>(std::move(pack), std::move(placed), surfaces, so);

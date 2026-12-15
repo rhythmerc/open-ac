@@ -27,6 +27,7 @@ struct SceneOptions {
     bool stream = false; // DriveOptions::stream
     int cell_levels = -1; // DriveOptions::cell_levels
     float draw_limit = 0; // DriveOptions::draw_limit
+    bool blocks = true; // DriveOptions::blocks
     bool models = false; // DriveOptions::models
     std::string car;    // a car's folder (content/cars/<name>); empty: none
     std::string skin;   // its skin (skins/<name>); empty: the first by name
