@@ -204,6 +204,8 @@ public:
     // Each frame, before items() is drawn: the other cars at their detail level for eyes at `eyes`; a streamed track's
     // cells loaded and let go for them and the cars (take_world_change() then has where).
     void look_from(const gt3r::render::Vec3& eyes, float lod_scale = 1); // (render::Views::lod_scale)
+    // For a log: the traffic's and a race's cars shown at each detail level (OtherCars::shown_by_level); "" with none.
+    std::string cars_shown() const;
     // A streamed track: until the ground under the car is in (a run faster than its time, which would outrun the stream).
     void wait_for_ground();
     // A streamed track's cells wanted from these eyes all read and drawn before going on (a sweep's views, to count

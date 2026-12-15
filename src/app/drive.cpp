@@ -2348,6 +2348,15 @@ void Drive::wait_for_ground() {
     if (stream_ && sim_) stream_->wait(sim_->state().position, {sim_->state().position});
 }
 
+std::string Drive::cars_shown() const {
+    std::string out;
+    if (traffic_cars_)
+        if (const std::string t = traffic_cars_->shown_by_level(); !t.empty()) out = "traffic " + t;
+    if (others_)
+        if (const std::string o = others_->shown_by_level(); !o.empty()) out += (out.empty() ? "" : "; ") + ("race " + o);
+    return out;
+}
+
 void Drive::look_from(const gr::Vec3& eyes, float lod_scale) {
     if (stream_) {
         stream_->set_lod_scale(lod_scale);

@@ -203,6 +203,7 @@ struct HeadsetScene {
     // For the lights' log line: the listing of the lights this frame (CPU, ms), and the look's switches.
     virtual double lights_ms() const { return 0; }
     virtual std::string look() const { return ""; }
+    virtual std::string cars_shown() const { return ""; } // Drive::cars_shown
     virtual int lights_per_tile() const { return render::LightGrid::kPerTile; }
     virtual bool lights_low() const { return true; }
     virtual float lights_scale() const { return 1; }
@@ -327,6 +328,7 @@ struct DriveScene : HeadsetScene {
     bool ground_lights(bool) const override { return chosen.ground_lights; }
     bool ground_show(bool) const override { return chosen.ground_show; }
     void lights_fine(int (&grid)[2]) const override { grid[0] = chosen.lights_low_fine[0], grid[1] = chosen.lights_low_fine[1]; }
+    std::string cars_shown() const override { return drive->cars_shown(); }
     std::string look() const override {
         const light::Look& l = drive->look();
         return std::string(l.name()) + (l.linear ? " linear" : "") + (l.csp_configs ? " csp" : "") + (l.headlamps == light::Look::Headlamps::Off ? "" : l.headlamps == light::Look::Headlamps::High ? " high-beams" : " headlamps");
@@ -1540,6 +1542,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                             scene.lights_per_tile(), !scene.lights_low() ? "" : scene.lights_scale() == 1.0f ? ", at low resolution" : scene.low_detail().c_str(),
                             opt.lights_draw > 0 ? (", the eyes' by the draw, " + std::to_string(opt.lights_draw) + " at most").c_str() : "");
                 }
+                if (const std::string cars = scene.cars_shown(); !cars.empty()) SDL_Log("headset: cars %s", cars.c_str());
                 if (opt.lights_cull_draws)
                     SDL_Log("headset: draws without the lights' code %.0f, with them %.0f (the eyes' opaque and cut-out)", win.unlit_draws / d,
                             win.lit_draws / d);

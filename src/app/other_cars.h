@@ -109,6 +109,9 @@ public:
     // The shown cars' headlamp beams (light::add_headlamp_beams; one beam a car past kHeadlampsApart from `eyes`).
     void add_headlamps(const gt3r::render::Vec3& eyes, std::vector<render::Light>& lights) const;
     static constexpr float kHeadlampsApart = 40;
+    // For a log: the cars shown, how many at each level (nearest first), how many within 30 m of the eyes look_from() was
+    // last given, and the nearest's distance there. "" with none shown.
+    std::string shown_by_level() const;
 
     size_t texture_bytes() const { return texture_bytes_; }
 
@@ -145,6 +148,7 @@ private:
     std::vector<Placed> placed_;
     size_t texture_bytes_ = 0;
     bool uploaded_ = false; // upload() done: the placed cars' items are there
+    gt3r::render::Vec3 eyes_{};  // look_from()'s last
 };
 
 } // namespace openac::app

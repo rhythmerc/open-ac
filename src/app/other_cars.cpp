@@ -310,7 +310,7 @@ std::unique_ptr<OtherCars> OtherCars::load(const std::vector<OtherCar>& cars, co
                     for (const gt3r::scene::Primitive& p : mesh.primitives) draws += copies, triangles += copies * p.index_count / 3;
             };
             count(l.drawn.model, 1);
-            if (l.turning()) count(l.drawn.wheels, 4);
+            if (l.turning()) count(l.drawn.wheels, 1); // (its four items each draw their own wheel's meshes of it)
             char one[96];
             std::snprintf(one, sizeof one, "%s%.0f-%.0f m %zu draws %zuk", each.empty() ? "" : ", ", double(l.in), double(l.out), draws, triangles / 1000);
             each += one;
@@ -587,6 +587,7 @@ void OtherCars::add_headlamps(const gr::Vec3& eyes, std::vector<render::Light>& 
 }
 
 void OtherCars::look_from(const gr::Vec3& eyes, std::vector<render::ForwardRenderer::Item>& items) {
+    eyes_ = eyes;
     for (Placed& p : placed_) {
         if (p.away) continue;
         const std::vector<Model::Level>& levels = models_[p.model]->levels;
@@ -608,6 +609,26 @@ void OtherCars::look_from(const gr::Vec3& eyes, std::vector<render::ForwardRende
         if (sh.pictures.body >= 0 && p.shadow_item + sh.items() <= items.size())
             items[p.shadow_item + size_t(sh.pictures.body)].hidden = levels.size() > 1 && size_t(level) == levels.size() - 1;
     }
+}
+
+std::string OtherCars::shown_by_level() const {
+    std::vector<int> at;
+    int shown = 0, near = 0;
+    float nearest = 1e9f;
+    for (const Placed& p : placed_) {
+        if (p.away || p.level < 0) continue;
+        ++shown;
+        if (size_t(p.level) >= at.size()) at.resize(size_t(p.level) + 1);
+        ++at[size_t(p.level)];
+        const float far = gr::length(p.at.transform_point({0, 0, 0}) - eyes_);
+        nearest = std::min(nearest, far), near += far < 30;
+    }
+    if (shown == 0) return "";
+    std::string each;
+    for (size_t i = 0; i < at.size(); ++i) each += (i ? " " : "") + std::to_string(at[i]);
+    char out[160];
+    std::snprintf(out, sizeof out, "%d shown, by level %s; %d within 30 m, the nearest %.0f m", shown, each.c_str(), near, double(nearest));
+    return out;
 }
 
 } // namespace openac::app
