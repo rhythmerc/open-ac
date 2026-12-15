@@ -1771,12 +1771,12 @@ ForwardRenderer::~ForwardRenderer() {
         for (SDL_GPUGraphicsPipeline* p : {e.opaque, e.cutout, e.blended, e.cutout_marked, e.blended_marked, e.rippling, e.car.opaque,
                                            e.car.cutout, e.car.blended, e.car.cutout_marked, e.car.blended_marked})
             if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
-    for (SDL_GPUGraphicsPipeline* p : {sky_, rain_, splash_, windscreen_, bolt_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1],
+    for (SDL_GPUGraphicsPipeline* p : {sky_, rain_, splash_, windscreen_, bolt_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1], motion_[2], motion_[3],
                                        reflection_pipeline_[0], reflection_pipeline_[1], reflection_pipeline_[2], cloud_pipeline_,
                                        mirror_temporal_[0], mirror_temporal_[1], edge_pipeline_[0], edge_pipeline_[1], low_pipeline_,
                                        low_steady_pipeline_, low_top_pipeline_, low_steady_top_pipeline_, low_fine_pipeline_,
-                                       ground_fill_pipeline_, ground_motion_[0], ground_motion_[1],
-                                       centre_motion_pipelines_[0], centre_motion_pipelines_[1], reproject_pipeline_, wet_lamps_pipeline_,
+                                       ground_fill_pipeline_, ground_motion_[0], ground_motion_[1], ground_motion_[2], ground_motion_[3],
+                                       centre_motion_pipelines_[0], centre_motion_pipelines_[1], centre_motion_pipelines_[2], centre_motion_pipelines_[3], reproject_pipeline_, wet_lamps_pipeline_,
                                        puddle_height_pipeline_, puddle_map_pipeline_})
         if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
     for (SDL_GPUTexture* t : {shadow_texture_, reflection_texture_, reflection_blank_, reflection_depth_, cloud_map_, mirror_blank_,
@@ -3012,15 +3012,22 @@ bool ForwardRenderer::create_motion_pipelines(SDL_GPUTextureFormat color, SDL_GP
             }
 #endif
             motion_[cutout] = SDL_CreateGPUGraphicsPipeline(device, &pi);
-            if (pi.props) SDL_DestroyProperties(pi.props);
             if (!motion_[cutout]) LOG_WARN("forward renderer: motion pipeline: %s", SDL_GetError());
+            SDL_GPUColorTargetDescription thin_target = target;
+            thin_target.blend_state.enable_color_write_mask = true;
+            thin_target.blend_state.color_write_mask = SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G | SDL_GPU_COLORCOMPONENT_B;
+            pi.target_info.color_target_descriptions = &thin_target;
+            pi.depth_stencil_state.enable_depth_write = false;
+            motion_[2 + cutout] = SDL_CreateGPUGraphicsPipeline(device, &pi);
+            if (!motion_[2 + cutout]) LOG_WARN("forward renderer: motion pipeline (thin): %s", SDL_GetError());
+            if (pi.props) SDL_DestroyProperties(pi.props);
         }
     }
     for (SDL_GPUShader* sh : {vs, fs, fs_cut})
         if (sh) SDL_ReleaseGPUShader(device, sh);
     }
     motion_formats_[0] = color, motion_formats_[1] = depth, motion_views_ = views;
-    return motion_[0] && motion_[1];
+    return motion_[0] && motion_[1] && motion_[2] && motion_[3];
 }
 
 void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const std::vector<Item>& items, const Views& views,
@@ -3039,13 +3046,22 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
     // counts where its alpha is at least kOpaque, or its alpha (or its color times it) differs by kDetail across the texel.
     constexpr float kOpaque = 0.6f, kDetail = 0.25f;
     const auto cut_out = [](const gt3r::scene::Primitive& p) { return (p.flags & (gt3r::scene::kAlphaTest | gt3r::scene::kAlphaBlend)) != 0; };
-    for (int cutout = 0; cutout < 2; ++cutout) {
-        SDL_BindGPUGraphicsPipeline(pass, motion_[cutout]);
+    // The world's thin parts after the rest (MeshSurface::thin_tail): their motion over what is behind them, its depth kept.
+    const auto thin_tail = [&](const Item& item, const gr::GpuModel::MeshInfo& mesh) -> Uint32 {
+        const MeshSurface* s = surface_of(item, &mesh);
+        return motion_thin_apart_ && s && !s->ground && !item.moves && !item.travels && mesh.primitives.size() == 1 ? s->thin_tail : 0u;
+    };
+    for (int round = 0; round < 4; ++round) {
+        const int cutout = round & 1;
+        const bool thin_round = round >= 2;
+        if (thin_round && (motion_ground_ || !motion_thin_apart_)) break; // (the ground's heights: under the wires, the road)
+        SDL_BindGPUGraphicsPipeline(pass, motion_[round]);
         for (size_t n = 0; n < items.size(); ++n) {
             const Item& item = items[n];
             if (!item.model || !item.model->valid() || item.mirrors_only || item.hidden) continue;
             if (motion_items_ != MotionItems::All && (motion_items_ == MotionItems::Carried) != (item.moves && !item.travels)) continue;
             if (motion_ground_ && (cutout || item.moves)) continue; // (the ground: what is under trees, not their tops)
+            if (thin_round && (item.moves || item.travels)) continue;
             const auto& meshes = item.model->meshes();
             const auto& textures = item.model->textures();
             const bool had = n < last_at_.size() && last_at_[n].model == item.model;
@@ -3082,6 +3098,8 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
             for (size_t mi = 0; mi < meshes.size(); ++mi) {
                 const gr::GpuModel::MeshInfo& mesh = meshes[mi];
                 if (mesh.lod != 0 || !item.drawn(mi)) continue;
+                const Uint32 tail = std::min(thin_tail(item, mesh), mesh.primitives.empty() ? 0u : mesh.primitives[0].index_count);
+                if (thin_round ? tail == 0 : !mesh.primitives.empty() && tail == mesh.primitives[0].index_count) continue;
                 const gr::Mat4 world = item.placement * mesh.transform;
                 bool any = false;
                 for (const gt3r::scene::Primitive& p : mesh.primitives)
@@ -3120,18 +3138,21 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                         const gr::GpuModel::TextureInfo* t = textured ? &textures[size_t(p.texture)] : nullptr;
                         tb = {t ? t->texture : ctx_.white_texture(), ctx_.sampler(t && t->clamp_u, t && t->clamp_v, t && t->no_mips)};
                     }
-                    const bool single = may_join && mesh.primitives.size() == 1;
+                    // (Of a mesh with thin parts, its own range this round: the rest first, the thin ones after.)
+                    const Uint32 from = p.first_index + (thin_round ? p.index_count - tail : 0), many = thin_round ? tail : p.index_count - tail;
+                    if (!many) continue;
+                    const bool single = may_join && mesh.primitives.size() == 1 && tail == 0;
                     if (held.open && held.joinable && single && held.mesh + 1 == mi && meshes[held.mesh].joins(mesh) &&
-                        mesh.index_offset + p.first_index == held.first + held.count && mesh.vertex_offset == held.vertex_offset &&
+                        mesh.index_offset + from == held.first + held.count && mesh.vertex_offset == held.vertex_offset &&
                         std::memcmp(&held.vu, &vu, sizeof(vu)) == 0 && std::memcmp(held.params, params, sizeof(params)) == 0 &&
                         (!cutout || (held.tb.texture == tb.texture && held.tb.sampler == tb.sampler))) {
-                        held.count += p.index_count, held.mesh = mi; // (drawn with the held one)
+                        held.count += many, held.mesh = mi; // (drawn with the held one)
                         continue;
                     }
                     flush();
                     held.vu = vu, std::copy(std::begin(params), std::end(params), held.params);
                     held.tb = tb, held.textured = cutout != 0;
-                    held.first = mesh.index_offset + p.first_index, held.count = p.index_count, held.vertex_offset = mesh.vertex_offset;
+                    held.first = mesh.index_offset + from, held.count = many, held.vertex_offset = mesh.vertex_offset;
                     held.mesh = mi, held.open = true, held.joinable = single;
                 }
             }

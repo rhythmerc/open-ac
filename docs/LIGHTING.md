@@ -313,6 +313,27 @@ texel's lights up at several points over the stretch of surface it spans (no cha
 Quest 3 at the wall by SRP's Shibaura parking area (`--place 2444.0,-2.2,-7857.2,-10`): the crawl much less, no
 trails seen; what is left is at speed, where few frames see the same surface.
 
+**Thin parts** (`ac::thin_listed`, `ac::thin_parts_last`, `ForwardRenderer::set_motion_thin_apart`). At Daikoku's bridge
+(Tsurumi Tsubasa, SRP) by night, the stays crossing the floodlit towers took the motion pass's texels: a stay under a
+texel wide still holds each texel it crosses, so the towers' pixels found few texels of their own and took light from
+one or two over, in blocks that moved as the stays crossed the texels (seen on the Quest 3; on the PC with TAA).
+Workaround, for a list of meshes by name (one so far: `bayshore_chunk2_geo_daikoku_baybridge01_`, which holds the
+deck's girders and the stays together):
+
+- **At load** (`kn5_model`): a listed mesh's thin parts' triangles move to the end of its indices
+  (`MeshSurface::thin_tail`). A part is its triangles joined by their corners' places; thin: under 0.75 m of spread
+  across, at least 8 times that and 5 m along, leaning 10 to 70 degrees (the stays: 0.51 m across, 20 to 70 m along,
+  half up; not the girders). A rule over every mesh was tried first: telling stays from posts, lamps' arms, rails and
+  walls took a limit for each, fitted to this bridge.
+- **The motion pass**, only with the lights at low resolution: those tails drawn after the rest, the depth tested but
+  not written and the target's w (the depth the lights are added up at) left to what is behind; their motion still
+  written for temporal antialiasing and space warp. The towers keep their texels.
+- **The eyes**: a pixel nearer than all four of its texels by more than 5% of its distance takes none of their light
+  (a stay over the lit tower, which otherwise took the tower's light and glowed across it).
+
+At the bridge's top by night (desktop VR, eyes 1920 x 1080 a side, TAA on), the towers as each pixel adding up its own
+lights shows them; what is left is where the stays meet the deck beside the street lamps, whose heads' texels they take.
+
 **The car's own lights held as they move with it** (`--lights-low-car on|off`, on). Held steady in the world, the
 player's headlamps' light lagged behind the car: their beam moves with it, and each texel kept the light where its
 surface was lit the frames before, so far down the road while driving the beam's far edge smeared ahead into blobs

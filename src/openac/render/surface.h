@@ -24,6 +24,11 @@ struct MeshSurface {
     // The ground: a track's mesh lying on its physical ground (any surface of surfaces.ini but walls: the road, kerbs,
     // grass, sand ...) or facing mostly up (terrain with none). The mirrors keep its own draw distances.
     bool ground = false;
+    // Its thin parts (ac::thin_parts_last: a bridge's stay): so many indices at the
+    // end of its one primitive. Still in the world, they are drawn into the motion pass last and leave the depth there to
+    // what is behind them (ForwardRenderer::draw_motion): the lights at low resolution are added up at that, not at a
+    // wire across a texel of a bridge's tower (docs/LIGHTING.md).
+    unsigned thin_tail = 0;
     // Cards of grass or bushes beside the track (a ksGrass material): left out while the renderer's grass is off
     // (ForwardRenderer::set_grass).
     bool grass = false;
@@ -103,7 +108,8 @@ inline bool same_look(const MeshSurface& a, const MeshSurface& b) {
            a.fresnel_exp == b.fresnel_exp && a.fresnel_max == b.fresnel_max && !a.mirror && !b.mirror && !a.windscreen && !b.windscreen &&
            a.in_mirrors == b.in_mirrors && a.wet == b.wet && a.adjust == b.adjust;
 }
-// (Grows when MeshSurface does: a reminder to add its new field to same_look.)
-static_assert(sizeof(MeshSurface) == 220, "a field added to MeshSurface: add it to same_look");
+// (Grows when MeshSurface does: a reminder to add its new field to same_look. thin_tail is not of its look: the eyes draw
+// a joined run whole, the motion pass each mesh's own ranges.)
+static_assert(sizeof(MeshSurface) == 228, "a field added to MeshSurface: add it to same_look");
 
 } // namespace openac::render

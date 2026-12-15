@@ -1025,3 +1025,39 @@ TEST(ac_track_layout_files_in_any_case) {
     const auto plain = ac::track_layout(root.string(), "");
     CHECK(plain && plain->models.size() == 1);
 }
+
+TEST(thin_parts_sorted_last) {
+    // A tower's face (a 20 x 100 m quad) and a stay (a 0.4 m square tube 80 m long, leaning half up) in one mesh: the
+    // stay's triangles end its indices; a street lamp's upright post would not count, nor a level rail.
+    gt3r::scene::Mesh mesh;
+    const auto vertex = [&](float x, float y, float z) {
+        gt3r::scene::Vertex v{};
+        v.pos[0] = x, v.pos[1] = y, v.pos[2] = z;
+        mesh.vertices.push_back(v);
+        return gt3r::u32(mesh.vertices.size() - 1);
+    };
+    const auto quad = [&](gt3r::u32 a, gt3r::u32 b, gt3r::u32 c, gt3r::u32 d) { mesh.indices.insert(mesh.indices.end(), {a, b, c, a, c, d}); };
+    quad(vertex(0, 0, 0), vertex(20, 0, 0), vertex(20, 100, 0), vertex(0, 100, 0));
+    const auto rod = [&](float x0, float y0, float z0, float x1, float y1, float z1) {
+        gt3r::u32 e[2][4];
+        for (int end = 0; end < 2; ++end)
+            for (int k = 0; k < 4; ++k) {
+                const float dx = (k & 1) ? 0.2f : -0.2f, dz = (k & 2) ? 0.2f : -0.2f;
+                e[end][k] = end ? vertex(x1 + dx, y1, z1 + dz) : vertex(x0 + dx, y0, z0 + dz);
+            }
+        const int ring[4] = {0, 1, 3, 2};
+        for (int k = 0; k < 4; ++k) quad(e[0][ring[k]], e[0][ring[(k + 1) % 4]], e[1][ring[(k + 1) % 4]], e[1][ring[k]]);
+    };
+    rod(40, 0, 10, 40 + 69.3f, 40, 10); // (80 m, half up: 30 degrees)
+    const size_t face = 6;
+    CHECK(openac::ac::thin_parts_last(mesh) == 24);
+    CHECK(mesh.indices.size() == face + 24);
+    for (size_t k = 0; k < mesh.indices.size(); ++k) CHECK((mesh.indices[k] < 4) == (k < face)); // (the face's 4 corners first)
+    gt3r::scene::Mesh posts = mesh;
+    posts.indices.resize(face);
+    mesh = posts;
+    rod(60, 0, 20, 60, 12, 20);    // an upright post
+    rod(0, 0, 30, 80, 2, 30);      // a rail along a road climbing 2.5%
+    CHECK(openac::ac::thin_parts_last(mesh) == 0);
+    CHECK(openac::ac::thin_listed("bayshore_chunk2_geo_daikoku_baybridge01_") && !openac::ac::thin_listed("any_mesh"));
+}

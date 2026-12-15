@@ -321,7 +321,8 @@ float ground_tint = 0.0;
 // two of their texels) adds up its tile's itself, its 2 x 2 pixels sharing them as below; under LIGHTS_LOW, which has
 // no tile's lights, it takes the nearest in depth of the sixteen beside the four (the road just past the hood's outline;
 // a pole thinner than their texels; the road far ahead, its texels each over a long stretch of it), but none where
-// even those are not within a quarter of its depth and it is behind its four (seen past what their pass drew).
+// even those are not within a quarter of its depth and it is behind its four (seen past what their pass drew) or before
+// them (a bridge's stay their pass leaves out: ac::thin_parts_last).
 // Else shared over the 2 x 2 pixels shaded together (not in the cut-out shader, which discards before): each lights
 // itself by every fourth light of the tile, and the four add up what they found, so a pixel pays for a quarter of
 // them (the lights' detail is so blurred over 2 x 2 pixels). A quad over two tiles takes all of its tile's lights alike.
@@ -414,10 +415,12 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
             // The one nearest in depth; none of the four within a quarter of its depth: the nearest of the sixteen
             // beside them (the road just past the hood's outline, whose four are the hood's; a fence's wire beside its
             // post), one gather at a time; still none, and behind them all: seen past what their pass drew, no light.
+            // Before all four by more than 5% of its distance (a bridge's stay their pass leaves out, ac::thin_parts_last,
+            // over the lit tower behind it): none either.
             float best = min(min(apart.x, apart.y), min(apart.z, apart.w));
             ivec2 o = apart.x == best ? ivec2(0, 1) : apart.y == best ? ivec2(1, 1) : apart.z == best ? ivec2(1, 0) : ivec2(0, 0);
-            bool unlit = false;
-            if (best > 0.25 * gl_FragCoord.z) {
+            bool unlit = all(greaterThan(vec4(gl_FragCoord.z), depths * 1.05));
+            if (!unlit && best > 0.25 * gl_FragCoord.z) {
                 const bool behind = all(lessThan(vec4(gl_FragCoord.z), depths)); // (reversed depth: farther, less)
 #define LOW_BESIDE(dx, dy)                                                                                                        \
     {                                                                                                                             \
@@ -538,8 +541,11 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
                 // None of the four within a quarter of its depth: the nearest in depth of the sixteen beside them (the
                 // road just past the hood's outline, whose four are the hood's; a fence's wire beside its post), one
                 // gather at a time.
+                // Before all four by more than 5% of its distance (a bridge's stay their pass leaves out,
+                // ac::thin_parts_last, over the lit tower behind it): none of their light.
+                unlit = all(greaterThan(vec4(gl_FragCoord.z), depths * 1.05)); // (reversed depth: nearer, more)
                 float best = least;
-                if (best > 0.25 * gl_FragCoord.z) {
+                if (!unlit && best > 0.25 * gl_FragCoord.z) {
 #define LOW_BESIDE(dx, dy)                                                                                                        \
     {                                                                                                                             \
         const vec4 d = abs(textureGatherOffset(u_low_depth, at, ivec2(dx, dy), 0) - gl_FragCoord.z);                              \

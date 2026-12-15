@@ -1256,6 +1256,9 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 // frame's last ones, so the motion after it is that since the cut.
                 // (Drawn before the eyes: the lights at low resolution take its depth.)
                 bool motion_drawn = false; // into the renderer's own target, its depth in w (fr.motion_texture())
+                // The listed meshes' thin parts drawn apart, their depth left to what is behind them, only for the lights
+                // at low resolution that are added up at it (ForwardRenderer::set_motion_thin_apart).
+                fr.set_motion_thin_apart(scene.lights_low() && views == 2);
                 int motion_w = 0, motion_h = 0; // its size
                 // The lights at low resolution at a greater detail than x1 (the panel's "Detail"): the motion itself drawn
                 // that many times larger a side, the lights added up at its texels (no pass of their own), space warp's

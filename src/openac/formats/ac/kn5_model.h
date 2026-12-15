@@ -11,6 +11,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <string_view>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,14 @@ struct Kn5ModelOptions {
 // the model's textures too; docs/formats/assetto_corsa.md "Materials").
 gt3r::scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std::string>& notes,
                              std::vector<render::MeshSurface>* surfaces = nullptr);
+
+// Its thin parts' triangles moved to the end of its indices (each part: triangles joined by their corners' places; thin:
+// a rod, under 0.75 m of spread across and 8 times that along (5 m at least), leaning 10 to 70 degrees: a bridge's
+// stay), the rest in
+// their order; returns how many indices they are (render::MeshSurface::thin_tail).
+gt3r::u32 thin_parts_last(gt3r::scene::Mesh& mesh);
+// Whether a mesh's thin parts are sorted last (kn5_model): those on a list of a few tracks' meshes by name.
+bool thin_listed(std::string_view mesh);
 
 // The active nodes: a node and its children are taken while every node above them is active.
 std::vector<bool> active_nodes(const Kn5& m);

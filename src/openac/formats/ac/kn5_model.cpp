@@ -7,6 +7,7 @@
 #include <cctype>
 #include <cmath>
 #include <map>
+#include <unordered_map>
 
 namespace openac::ac {
 
@@ -50,6 +51,109 @@ std::array<float, 3> apply(const std::array<float, 16>& m, const float p[3], flo
 //      times txEmissive's red (its green, blue and alpha weigh ksEmissive1 .. 3, not drawn).
 //  ksTree: lit by the sun in the shade too.
 //  ksGrass: txVariation over the ground, its pair `scale` times a metre along x and z: the base times 1 + gain (it - 0.5).
+} // namespace
+
+bool thin_listed(std::string_view mesh) {
+    // A track's meshes known to hold stays in front of what the lamps light (docs/LIGHTING.md "Thin parts"): a list,
+    // not a rule over every mesh (one that told these stays from posts, lamps' arms, rails and walls everywhere was a
+    // stack of limits fitted to them). Their names only.
+    static constexpr std::string_view kListed[] = {
+        "bayshore_chunk2_geo_daikoku_baybridge01_", // Shutoko Revival Project: Daikoku's bridge (Tsurumi Tsubasa), its stays
+    };
+    for (const std::string_view l : kListed)
+        if (mesh == l) return true;
+    return false;
+}
+
+u32 thin_parts_last(scene::Mesh& mesh) {
+    // Its parts: triangles joined by a corner's place (to the millimetre; a seam's vertices are one place).
+    const size_t nv = mesh.vertices.size(), nt = mesh.indices.size() / 3;
+    if (nt == 0) return 0;
+    std::vector<u32> up(nv);
+    for (size_t v = 0; v < nv; ++v) up[v] = u32(v);
+    const auto root = [&](u32 v) {
+        while (up[v] != v) v = up[v] = up[up[v]];
+        return v;
+    };
+    const auto join = [&](u32 a, u32 b) {
+        a = root(a), b = root(b);
+        if (a != b) up[std::max(a, b)] = std::min(a, b);
+    };
+    {
+        std::unordered_map<std::uint64_t, u32> at;
+        at.reserve(nv);
+        for (size_t v = 0; v < nv; ++v) {
+            const float* q = mesh.vertices[v].pos;
+            const auto mm = [](float x) { return std::uint64_t(std::uint32_t(std::int32_t(std::lround(double(x) * 1000.0)))) & 0x1fffffu; };
+            const auto [it, fresh] = at.try_emplace(mm(q[0]) | mm(q[1]) << 21 | mm(q[2]) << 42, u32(v));
+            if (!fresh) join(u32(v), it->second);
+        }
+    }
+    for (size_t t = 0; t < nt; ++t) {
+        const u32* x = &mesh.indices[t * 3];
+        if (x[0] >= nv || x[1] >= nv || x[2] >= nv) continue;
+        join(x[0], x[1]), join(x[0], x[2]);
+    }
+    // Each part's spread: its vertices' covariance. Thin where it is much longer than it is wide (its second axis's
+    // spread under kWide, its first at least kLonger times that) and leaning (its length between kLeaning and kUpright
+    // of the way up, about 10 to 70 degrees: a bridge's stay; not a barrier, a rail or a kerb along the road, nor a post,
+    // which the lights at low resolution must find where they are: a street lamp's post, beside its own bright lamp).
+    // Long too (its spread along at least kLong, about 17 m: not a street lamp's arm, beside its own lamp). Daikoku's stays
+    // (SRP): 0.51 m across (0.14 deep: flat), 20 to 70 along, half up.
+    constexpr double kWide = 0.75, kLonger = 8, kLeaning = 0.17, kUpright = 0.94, kLong = 5;
+    struct Part {
+        double n = 0, s[3] = {}, ss[6] = {};
+    };
+    std::unordered_map<u32, Part> parts;
+    for (size_t v = 0; v < nv; ++v) {
+        Part& p = parts[root(u32(v))];
+        const double x = mesh.vertices[v].pos[0], y = mesh.vertices[v].pos[1], z = mesh.vertices[v].pos[2];
+        p.n += 1, p.s[0] += x, p.s[1] += y, p.s[2] += z;
+        p.ss[0] += x * x, p.ss[1] += y * y, p.ss[2] += z * z, p.ss[3] += x * y, p.ss[4] += x * z, p.ss[5] += y * z;
+    }
+    std::unordered_map<u32, bool> thin;
+    for (auto& [r, p] : parts) {
+        const double m[3] = {p.s[0] / p.n, p.s[1] / p.n, p.s[2] / p.n};
+        double c[3][3];
+        c[0][0] = p.ss[0] / p.n - m[0] * m[0], c[1][1] = p.ss[1] / p.n - m[1] * m[1], c[2][2] = p.ss[2] / p.n - m[2] * m[2];
+        c[0][1] = c[1][0] = p.ss[3] / p.n - m[0] * m[1], c[0][2] = c[2][0] = p.ss[4] / p.n - m[0] * m[2], c[1][2] = c[2][1] = p.ss[5] / p.n - m[1] * m[2];
+        // Its two largest spreads: the first by power iteration, the second likewise with the first taken out.
+        const auto largest = [](const double (&a)[3][3], double (&u)[3]) {
+            u[0] = 0.577, u[1] = 0.578, u[2] = 0.579;
+            double l = 0;
+            for (int it = 0; it < 32; ++it) {
+                double w[3];
+                for (int i = 0; i < 3; ++i) w[i] = a[i][0] * u[0] + a[i][1] * u[1] + a[i][2] * u[2];
+                l = std::sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
+                if (!(l > 1e-12)) return 0.0;
+                for (int i = 0; i < 3; ++i) u[i] = w[i] / l;
+            }
+            return l;
+        };
+        double u[3], u2[3];
+        const double l1 = largest(c, u);
+        double c2[3][3];
+        for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j) c2[i][j] = c[i][j] - l1 * u[i] * u[j];
+        const double l2 = largest(c2, u2);
+        thin[r] = p.n >= 3 && std::sqrt(l2) < kWide && std::sqrt(l1) >= std::max(kLonger * std::sqrt(l2), kLong) && std::fabs(u[1]) >= kLeaning && std::fabs(u[1]) <= kUpright;
+    }
+    std::vector<u32> wide, slim;
+    wide.reserve(mesh.indices.size());
+    for (size_t t = 0; t < nt; ++t) {
+        const u32* x = &mesh.indices[t * 3];
+        auto& to = x[0] < nv && thin[root(x[0])] ? slim : wide;
+        to.insert(to.end(), x, x + 3);
+    }
+    if (slim.empty()) return 0;
+    wide.insert(wide.end(), slim.begin(), slim.end());
+    wide.insert(wide.end(), mesh.indices.begin() + std::ptrdiff_t(nt * 3), mesh.indices.end());
+    mesh.indices = std::move(wide);
+    return u32(slim.size());
+}
+
+namespace {
+
 template <class TextureFor>
 render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, TextureFor&& texture_for) {
     render::MeshSurface s;
@@ -239,6 +343,7 @@ scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std
                           world[2] * (world[4] * world[9] - world[5] * world[8]);
         if (det < 0)
             for (size_t k = 0; k + 2 < mesh.indices.size(); k += 3) std::swap(mesh.indices[k + 1], mesh.indices[k + 2]);
+        const u32 thin_tail = thin_listed(n.name) ? thin_parts_last(mesh) : 0;
         const Kn5::Material& mt = m.materials[n.material];
         scene::Primitive p;
         p.index_count = u32(mesh.indices.size());
@@ -267,6 +372,7 @@ scene::Model kn5_model(const Kn5& m, const Kn5ModelOptions& opt, std::vector<std
         if (surfaces) {
             surfaces->push_back(mesh_surface(mt, n, texture_for));
             surfaces->back().shadow_ref = shadow_ref;
+            surfaces->back().thin_tail = surfaces->back().ground ? 0u : thin_tail;
         }
     }
     // A picture drawn only by alpha-tested meshes keeps its cover in its smaller mip levels (scene::Texture::alpha_test).

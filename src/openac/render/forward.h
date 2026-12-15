@@ -467,6 +467,10 @@ public:
     // metres from the eyes (to their sphere): their pixels take the motion and depth of what is behind them, the ground
     // they stand on. 0: all drawn. (An experiment: foliage is half a busy track's triangles, binned again there.)
     void set_motion_cutout_reach(float m) { motion_cutout_reach_ = m; }
+    // The world's thin parts (MeshSurface::thin_tail) drawn after the rest, their motion over what is behind them and
+    // its depth kept, for the lights at low resolution added up at that depth (docs/LIGHTING.md "Thin parts"); off
+    // (the default), drawn with their meshes as anything else.
+    void set_motion_thin_apart(bool on) { motion_thin_apart_ = on; }
     // The eyes' opaque and cut-out meshes of a model laid out joined (GpuModel::Layout::Joined), side by side and drawn
     // alike (a track pack's pieces of one material in a cell), drawn in one call; each still culled on its own first
     // (`--join-draws on|off`, on by default).
@@ -844,7 +848,9 @@ private:
     std::vector<Queued> queue_[3]; // by Kind
     // draw_motion's: its pipelines (opaque, cutout) for the formats they were made for, and where each item was the last
     // call (a turning wheel without its turn), by its place in `items`
-    SDL_GPUGraphicsPipeline* motion_[2] = {};
+    // (2 and 3: the same for the world's thin meshes, MeshSurface::thin, drawn after the rest: the depth tested, not
+    // written, and the target's w, the depth kept with the motion, left as it was)
+    SDL_GPUGraphicsPipeline* motion_[4] = {};
     SDL_GPUTextureFormat motion_formats_[2] = {};
     int motion_views_ = 0;
     // begin_motion_edges': its targets (the motion with each texel's depth in w while it is open; the across pass's)
@@ -862,7 +868,7 @@ private:
     SDL_GPUTexture* centre_depth_ = nullptr;
     int centre_w_ = 0, centre_h_ = 0;
     SDL_GPUTextureFormat centre_depth_format_ = SDL_GPU_TEXTUREFORMAT_INVALID;
-    SDL_GPUGraphicsPipeline* centre_motion_pipelines_[2] = {};
+    SDL_GPUGraphicsPipeline* centre_motion_pipelines_[4] = {};
     SDL_GPUTextureFormat centre_motion_formats_[2] = {SDL_GPU_TEXTUREFORMAT_INVALID, SDL_GPU_TEXTUREFORMAT_INVALID};
     int centre_motion_views_ = 0;
     Views centre_views_[2];
@@ -910,7 +916,7 @@ private:
     SDL_GPUTextureFormat ground_depth_format_ = SDL_GPU_TEXTUREFORMAT_INVALID;
     SDL_GPUGraphicsPipeline* ground_fill_pipeline_ = nullptr;
     // draw_motion's pipelines for the ground's one view, swapped in while it is drawn.
-    SDL_GPUGraphicsPipeline* ground_motion_[2] = {};
+    SDL_GPUGraphicsPipeline* ground_motion_[4] = {};
     SDL_GPUTextureFormat ground_motion_formats_[2] = {SDL_GPU_TEXTUREFORMAT_INVALID, SDL_GPU_TEXTUREFORMAT_INVALID};
     int ground_motion_views_ = 0;
     bool motion_ground_ = false; // draw_motion drawing the ground: still, opaque meshes alone
@@ -943,6 +949,7 @@ private:
     int low_pipeline_views_ = 0;
     SDL_GPUSampler* low_sampler_ = nullptr;
     bool lights_low_on_ = false;
+    bool motion_thin_apart_ = false; // set_motion_thin_apart
     // The light is the moon's (Lighting::Sky::glow set): its shadows read the maps once a point, not four times.
     bool moon_shadows_ = false;
     bool grass_ = true; // set_grass
