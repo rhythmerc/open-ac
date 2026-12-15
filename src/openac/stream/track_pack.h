@@ -36,10 +36,16 @@ struct PackOptions {
     std::vector<float> level_distances = {400, 1000, 2500};
     float level_angle = 0.05f * 3.14159265f / 180;
     float level_keep = 0.75f;
-    // Blocks (TrackPack::Cell::block_from): squares of `block` metres (0: none) of a model's cells, drawn from
-    // `block_from` metres off as one, with levels of their own for `block_level_distances` (those past block_from).
-    float block = 2048, block_from = 1024;
-    std::vector<float> block_level_distances = {2500, 6000, 15000};
+    // Blocks (TrackPack::Cell::block_from), smallest first: squares of `size` metres of a model's cells, drawn from
+    // `from` metres off as one, with levels of their own for `level_distances` (those past `from`). Each level's
+    // members are the level below's in its square: its blocks, and its cells in none. Empty: no blocks. (Shibaura's
+    // far draws, modelled: one level of 2048 m from 1024 m 10,600, these 7,500.)
+    struct BlockLevel {
+        float size = 0, from = 0;
+        std::vector<float> level_distances;
+    };
+    // (The nearer's levels stop at 1 km: past 1.5 km the farther ones stand for them.)
+    std::vector<BlockLevel> blocks = {{1024, 512, {1000}}, {4096, 1536, {2500, 6000, 15000}}};
     // Set from another thread to stop a build: it ends at the next model, cell or picture with PackStopped, its files
     // removed.
     const std::atomic<bool>* stop = nullptr;
@@ -165,7 +171,8 @@ public:
         // Since version 6, a block (block_from > 0): its members' drawn pieces from that distance, those cut from one
         // mesh joined into one piece (its name, material, draw distance and middle kept), so a far square of many
         // cells is drawn in a draw a mesh and material, not one a cell. Wanted in their place where the eyes are
-        // block_from or more from it (stream::wanted_cells); never itself physical. `block`: a member's block.
+        // block_from or more from its square, its cells' squares together (stream::wanted_cells); never itself
+        // physical. Its members: cells, or smaller blocks (and cells in none). `block`: a member's block.
         float block_from = 0;
         std::vector<u32> members;
         u32 block = ~0u;

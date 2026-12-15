@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 
 namespace openac::stream {
 
@@ -21,6 +22,20 @@ double across(const sim::V3& p, const sim::V3& lo, const sim::V3& hi) { // over 
 }
 
 sim::V3 v(const std::array<float, 3>& a, const sim::V3& o) { return {a[0] + o.x, a[1] + o.y, a[2] + o.z}; }
+
+// A block's square across x and z: its cells' squares together (a member block's, its own).
+void square(const TrackPack& pack, u32 b, std::array<float, 3>& lo, std::array<float, 3>& hi) {
+    const double size = pack.cell_size();
+    for (const u32 mi : pack.cells()[b].members) {
+        const TrackPack::Cell& mc = pack.cells()[mi];
+        if (mc.is_block()) {
+            square(pack, mi, lo, hi);
+            continue;
+        }
+        lo[0] = std::min(lo[0], float(mc.x * size)), hi[0] = std::max(hi[0], float((mc.x + 1) * size));
+        lo[2] = std::min(lo[2], float(mc.z * size)), hi[2] = std::max(hi[2], float((mc.z + 1) * size));
+    }
+}
 
 } // namespace
 
@@ -65,44 +80,55 @@ std::vector<Wanted> wanted_cells(const TrackPack& pack, const std::vector<Placed
                                                   : c.reach > 0 && d <= reach + choice.margin;
             if (seen && (choice.limit <= 0 || d <= choice.limit)) out.push_back({i, false, float(d), choice.pixel > 0 ? level_for(c, d * choice.pixel) : 0});
         }
-        // Blocks in their members' place: where the eyes are block_from or more from the block, and none of its members
-        // wanted is a car's ground.
+        // Blocks in their members' place, the smallest level first: where the eyes are its block_from or more from
+        // its square and none of its members wanted is a car's ground; a block whose members stay keeps the blocks
+        // above it out (never a block over a cell drawn).
         if (!choice.blocks) continue;
-        std::map<u32, bool> blocks; // a block of a member wanted, and whether it can stand for them
-        for (size_t k = first; k < out.size(); ++k)
-            if (const u32 b = pack.cells()[out[k].cell].block; b != ~0u) {
-                auto [it, fresh] = blocks.emplace(b, true);
-                if (out[k].ground) it->second = false;
+        std::set<u32> kept_out;
+        float last = 0;
+        for (;;) {
+            float level = 0; // the next level's block_from among the wanted entries' blocks
+            for (size_t k = first; k < out.size(); ++k)
+                if (const u32 b = pack.cells()[out[k].cell].block; b != ~0u) {
+                    const float f = pack.cells()[b].block_from;
+                    if (f > last && (level == 0 || f < level)) level = f;
+                }
+            if (level == 0) break;
+            last = level;
+            std::map<u32, bool> can; // the level's blocks of entries wanted, and whether each can stand for them
+            for (size_t k = first; k < out.size(); ++k)
+                if (const u32 b = pack.cells()[out[k].cell].block; b != ~0u && pack.cells()[b].block_from == level) {
+                    auto [it, fresh] = can.emplace(b, !kept_out.count(b));
+                    if (out[k].ground) it->second = false;
+                }
+            std::map<u32, double> used; // those standing in, and their distance
+            for (auto& [b, ok] : can) {
+                if (ok) {
+                    // (from its square, its cells' squares together: its pieces' box reaches as far as their
+                    // triangles do, SRP's km long within 1 km of eyes kilometres from the square)
+                    std::array<float, 3> lo{1e30f, pack.cells()[b].lo[1], 1e30f}, hi{-1e30f, pack.cells()[b].hi[1], -1e30f};
+                    square(pack, b, lo, hi);
+                    const double d = to_box(eyes, v(lo, m.offset), v(hi, m.offset));
+                    ok = d >= pack.cells()[b].block_from && (choice.limit <= 0 || d <= choice.limit);
+                    if (ok) used[b] = d; // (its level by its square's distance too: its box's would keep the finest)
+                    else if (choice.limit > 0 && d > choice.limit) used[b] = -1; // (past the limit: neither it nor its members)
+                }
+                if (!ok && !used.count(b))
+                    for (u32 up = pack.cells()[b].block; up != ~0u; up = pack.cells()[up].block) kept_out.insert(up);
             }
-        std::map<u32, double> used; // the blocks standing in, and their distance
-        for (const auto& [b, can] : blocks) {
-            if (!can) continue;
-            // (from its square, its members' squares together: its pieces' box reaches as far as their triangles do,
-            // SRP's km long within 1 km of eyes kilometres from the square)
-            const TrackPack::Cell& bc = pack.cells()[b];
-            const double size = pack.cell_size();
-            std::array<float, 3> lo{1e30f, bc.lo[1], 1e30f}, hi{-1e30f, bc.hi[1], -1e30f};
-            for (const u32 mi : bc.members) {
-                const TrackPack::Cell& mc = pack.cells()[mi];
-                lo[0] = std::min(lo[0], float(mc.x * size)), hi[0] = std::max(hi[0], float((mc.x + 1) * size));
-                lo[2] = std::min(lo[2], float(mc.z * size)), hi[2] = std::max(hi[2], float((mc.z + 1) * size));
+            if (used.empty()) continue;
+            size_t kept = first;
+            for (size_t k = first; k < out.size(); ++k) {
+                const u32 b = pack.cells()[out[k].cell].block;
+                if (b != ~0u && used.count(b)) continue;
+                out[kept++] = out[k];
             }
-            const double d = to_box(eyes, v(lo, m.offset), v(hi, m.offset));
-            if (d >= bc.block_from) used[b] = to_box(eyes, v(bc.lo, m.offset), v(bc.hi, m.offset));
-            if (used.count(b) && choice.limit > 0 && d > choice.limit) used[b] = -1; // (past the limit: neither it nor its members)
-        }
-        if (used.empty()) continue;
-        size_t kept = first;
-        for (size_t k = first; k < out.size(); ++k) {
-            const u32 b = pack.cells()[out[k].cell].block;
-            if (b != ~0u && used.count(b)) continue;
-            out[kept++] = out[k];
-        }
-        out.resize(kept);
-        for (const auto& [b, d] : used) {
-            if (d < 0) continue;
-            const TrackPack::Cell& bc = pack.cells()[b];
-            out.push_back({b, false, float(d), choice.pixel > 0 ? level_for(bc, d * choice.pixel) : 0});
+            out.resize(kept);
+            for (const auto& [b, d] : used) {
+                if (d < 0) continue;
+                const TrackPack::Cell& bc = pack.cells()[b];
+                out.push_back({b, false, float(d), choice.pixel > 0 ? level_for(bc, d * choice.pixel) : 0});
+            }
         }
     }
     std::stable_sort(out.begin(), out.end(), [](const Wanted& a, const Wanted& b) {

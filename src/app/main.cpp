@@ -362,7 +362,11 @@ int import_track(const std::string& root, const openac::stream::PackOptions& opt
                         return t;
                     }().c_str(),
                     double(b.level_triangles) / 1e6);
-    if (b.blocks) std::printf("%zu blocks of %.0f m, drawn from %.0f m off\n", b.blocks, double(opt.block), double(opt.block_from));
+    if (b.blocks) {
+        std::string levels;
+        for (const auto& l : opt.blocks) levels += (levels.empty() ? "" : ", ") + std::to_string(int(l.size)) + " m from " + std::to_string(int(l.from)) + " m off";
+        std::printf("%zu blocks (%s)\n", b.blocks, levels.c_str());
+    }
     const auto pack = openac::stream::TrackPack::open(out);
     if (!pack) return 1;
     // The cells: how much each holds, and the whole ones.

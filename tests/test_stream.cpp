@@ -129,7 +129,7 @@ TEST(track_pack_cuts_and_reads_back) {
     const std::string path = (root.parent_path() / "strip.pack").string();
     stream::PackOptions opt;
     opt.cell = 10;
-    opt.block = 0; // (no blocks: the cells counted)
+    opt.blocks = {}; // (no blocks: the cells counted)
     const stream::PackBuilt b = stream::build_track_pack(root.string(), path, opt);
     CHECK(b.sources == 2);
     CHECK(b.pictures == 2 && b.pictures_shared == 1); // the road's picture stored once
@@ -227,7 +227,7 @@ TEST(track_pack_cuts_meshes_drawn_at_any_distance) {
     const std::string path = (root.parent_path() / "far.pack").string();
     stream::PackOptions opt;
     opt.cell = 10;
-    opt.block = 0; // (no blocks: the cells counted)
+    opt.blocks = {}; // (no blocks: the cells counted)
     const stream::PackBuilt b = stream::build_track_pack(root.string(), path, opt);
     CHECK(b.whole == 2 && b.meshes == 0 && b.triangles == 9000);
     // Drawn only: kept whole (always loaded), in cells by the square under each piece's middle (the backdrop's quarters,
@@ -279,6 +279,7 @@ TEST(track_pack_draws_physical_meshes_at_any_distance_by_square) {
     const std::string path = (root.parent_path() / "rocky.pack").string();
     stream::PackOptions opt;
     opt.cell = 10;
+    opt.blocks = {}; // (the cells counted)
     const stream::PackBuilt b = stream::build_track_pack(root.string(), path, opt);
     CHECK(b.whole == 1 && b.triangles == 4000 && b.physical_triangles == 4000);
     const auto pack = stream::TrackPack::open(path);
@@ -534,6 +535,7 @@ TEST(wanted_cells_by_the_eyes_and_the_cars) {
     const std::string path = (root.parent_path() / "strip.pack").string();
     stream::PackOptions opt;
     opt.cell = 10;
+    opt.blocks = {}; // (the cells themselves: track_pack_blocks_* for blocks)
     stream::build_track_pack(root.string(), path, opt);
     const auto pack = stream::TrackPack::open(path);
     CHECK(pack != nullptr);
@@ -649,7 +651,7 @@ TEST(track_pack_blocks_stand_for_far_cells) {
     const std::filesystem::path root = small_track("pack-blocks");
     const std::string path = (root.parent_path() / "strip.pack").string();
     stream::PackOptions opt;
-    opt.cell = 10, opt.block = 40, opt.block_from = 30, opt.block_level_distances = {};
+    opt.cell = 10, opt.blocks = {{40, 30, {}}};
     const stream::PackBuilt b = stream::build_track_pack(root.string(), path, opt);
     CHECK(b.blocks == 3);
     const auto pack = stream::TrackPack::open(path);
@@ -695,4 +697,34 @@ TEST(track_pack_blocks_stand_for_far_cells) {
     stream::CellChoice near;
     near.limit = 100;
     CHECK(stream::wanted_cells(*pack, models, {1050, 0, 2000}, {}, near).empty());
+}
+
+TEST(track_pack_blocks_in_levels) {
+    // Blocks of 20 m from 15 m (five, two cells each), and of 40 m from 30 m over them (two: the last 40 m square holds
+    // one block of the level below, nothing to join).
+    const std::filesystem::path root = small_track("pack-block-levels");
+    const std::string path = (root.parent_path() / "strip.pack").string();
+    stream::PackOptions opt;
+    opt.cell = 10, opt.blocks = {{20, 15, {}}, {40, 30, {}}};
+    CHECK(stream::build_track_pack(root.string(), path, opt).blocks == 7);
+    const auto pack = stream::TrackPack::open(path);
+    CHECK(pack != nullptr);
+    if (!pack) return;
+    std::vector<stream::Placed> models;
+    for (size_t s = 0; s < pack->sources().size(); ++s) models.push_back({gt3r::u32(s), {}});
+    const auto kinds = [&](const openac::sim::V3& eyes, size_t& small, size_t& big, size_t& cut) {
+        small = big = cut = 0;
+        for (const stream::Wanted& w : stream::wanted_cells(*pack, models, eyes, {})) {
+            const stream::TrackPack::Cell& c = pack->cells()[w.cell];
+            small += c.block_from == 15, big += c.block_from == 30, cut += c.block != ~0u && !c.is_block();
+        }
+    };
+    size_t small = 0, big = 0, cut = 0;
+    kinds({1050, 0, 300}, small, big, cut); // far: the two big ones and the small one in none
+    CHECK(big == 2 && small == 1 && cut == 0);
+    kinds({1001, 0, 2}, small, big, cut); // at the start: its own cells, the next small block, the last big one and the lone small one
+    CHECK(cut == 2 && small >= 1 && big == 1);
+    // Each block's members point back at it.
+    for (size_t i = 0; i < pack->cells().size(); ++i)
+        for (const gt3r::u32 m : pack->cells()[i].members) CHECK(pack->cells()[m].block == i);
 }

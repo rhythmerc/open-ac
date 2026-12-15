@@ -310,23 +310,24 @@ void TrackStream::want(const sim::V3& eyes, const std::vector<sim::V3>& cars) {
         // Until it is drawn, the level drawn before stays (upload lets it go as this one goes in).
         if (!slot->gpu && shown >= 0 && shown != w.level) cells_[key(w.cell, shown)]->wanted = now;
     }
-    // A block wanted and not drawn yet keeps its members drawn meanwhile; one drawn and no longer wanted stays while a
-    // member wanted is not drawn yet (show_blocks).
+    // A block wanted and not drawn yet keeps what it stands for drawn meanwhile (its members on the GPU, else theirs);
+    // one drawn and no longer wanted stays while something wanted under it is not drawn yet (show_blocks).
     wanted_cells_.clear();
     for (const stream::Wanted& w : wanted_) wanted_cells_.insert(w.cell);
-    for (const stream::Wanted& w : wanted_) {
-        const stream::TrackPack::Cell& pc = pack_->cells()[w.cell];
-        if (!pc.is_block() || on_gpu(w.cell)) continue;
-        for (const u32 m : pc.members)
+    std::function<void(size_t)> keep_below = [&](size_t b) {
+        for (const u32 m : pack_->cells()[b].members) {
+            if (!on_gpu(m)) {
+                if (pack_->cells()[m].is_block()) keep_below(m);
+                continue;
+            }
             for (size_t l = 0; l <= pack_->cells()[m].levels.size(); ++l)
                 if (const auto f = cells_.find(key(m, int(l))); f != cells_.end() && f->second->gpu) f->second->wanted = now;
-    }
-    for (auto& [k, c] : cells_) {
-        const stream::TrackPack::Cell& pc = pack_->cells()[c->index];
-        if (!pc.is_block() || !c->gpu || wanted_cells_.count(c->index)) continue;
-        for (const u32 m : pc.members)
-            if (wanted_cells_.count(m) && !on_gpu(m)) c->wanted = now;
-    }
+        }
+    };
+    for (const stream::Wanted& w : wanted_)
+        if (pack_->cells()[w.cell].is_block() && !on_gpu(w.cell)) keep_below(w.cell);
+    for (auto& [k, c] : cells_)
+        if (pack_->cells()[c->index].is_block() && c->gpu && !wanted_cells_.count(c->index) && uncovered(c->index)) c->wanted = now;
     if (!ground_jobs.empty() || !drawn_jobs.empty()) {
         std::lock_guard<std::mutex> lock(mutex_);
         for (auto j = ground_jobs.rbegin(); j != ground_jobs.rend(); ++j) jobs_.push_front(*j); // (ahead of everything)
@@ -513,6 +514,14 @@ bool TrackStream::on_gpu(size_t cell) const {
     return false;
 }
 
+bool TrackStream::uncovered(size_t block) const {
+    for (const u32 m : pack_->cells()[block].members) {
+        if (wanted_cells_.count(m) && !on_gpu(m)) return true;
+        if (pack_->cells()[m].is_block() && uncovered(m)) return true;
+    }
+    return false;
+}
+
 void TrackStream::show_blocks(std::vector<render::ForwardRenderer::Item>& items) {
     auto set = [&](Cell& c, bool hidden) {
         c.hidden = hidden;
@@ -520,17 +529,22 @@ void TrackStream::show_blocks(std::vector<render::ForwardRenderer::Item>& items)
     };
     for (auto& [k, c] : cells_)
         if (c->gpu) set(*c, false);
+    std::vector<size_t> drawn; // the blocks drawn: wanted, or standing for something wanted not drawn yet
     for (auto& [k, c] : cells_) {
-        const stream::TrackPack::Cell& pc = pack_->cells()[c->index];
-        if (!pc.is_block() || !c->gpu) continue;
-        bool drawn = wanted_cells_.count(c->index) > 0;
-        for (const u32 m : pc.members) drawn = drawn || (wanted_cells_.count(m) && !on_gpu(m));
-        set(*c, !drawn);
-        if (!drawn) continue;
-        for (const u32 m : pc.members)
+        if (!pack_->cells()[c->index].is_block() || !c->gpu) continue;
+        const bool is = wanted_cells_.count(c->index) > 0 || uncovered(c->index);
+        set(*c, !is);
+        if (is) drawn.push_back(c->index);
+    }
+    // Everything under a block drawn hidden, at any depth.
+    std::function<void(size_t)> hide_below = [&](size_t b) {
+        for (const u32 m : pack_->cells()[b].members) {
             for (size_t l = 0; l <= pack_->cells()[m].levels.size(); ++l)
                 if (const auto f = cells_.find(key(m, int(l))); f != cells_.end() && f->second->gpu) set(*f->second, true);
-    }
+            if (pack_->cells()[m].is_block()) hide_below(m);
+        }
+    };
+    for (const size_t b : drawn) hide_below(b);
 }
 
 void TrackStream::lamps(std::vector<std::pair<const std::vector<light::CspTrack::Lamp>*, sim::V3>>& out) const {

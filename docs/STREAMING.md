@@ -133,18 +133,37 @@ the same picture (no pixel more than 8 levels apart). Draws are as many as befor
 
 AC's rule (a mesh drawn as far as its radius where that is past its draw distance) draws the far pieces of
 kilometres-long meshes: at Shibaura (Shutoko Revival Project) 1,593 cells wanted, not 324, 85% of their draws 1 to 8 km
-off, each piece of each mesh in each 256 m cell a draw of its own. A pack's **blocks** (`TrackPack::Cell::block_from`,
-`PackOptions::block`, `block_from`, `block_level_distances`) join them: a model's cells in each 2048 m square, each one's
-pieces as simplified for 1024 m, those cut from the same mesh joined into one piece (to 65,536 vertices), so each keeps
-its mesh's name, material and draw distance (CSP configs and AC's rule as before); levels of their own at 2.5, 6 and 15
-km. A block stands for its members wanted where the eyes are 1024 m or more from its square (not from its pieces'
-box: SRP's long triangles bring that within 1 km of eyes kilometres from the square) and none of them is a car's
-ground. The streamer never draws a block and its members together: a block wanted keeps its members drawn until it is
-on the GPU, and the other way round.
+off, each piece of each mesh in each 256 m cell a draw of its own. A pack's **blocks** (`TrackPack::Cell::block_from`, `PackOptions::blocks`) join them, in levels: a model's cells in
+each 1024 m square, used 512 m off and more; those blocks (and the cells in none) in each 4096 m square, used 1536 m
+off. A block holds its cells' pieces as simplified for its distance, those cut from the same mesh joined into one piece
+(to 65,536 vertices) and laid out by material (the renderer's joined draws), so each keeps its mesh's name, material and
+draw distance (CSP configs and AC's rule as before); levels of its own past that, made with their open edges free to
+move and parts smaller than the change allowed gone (a cell's keep its open edges where they are, against gaps between
+meshes near the eyes; SRP's buildings are open façades, so held its blocks' levels kept nearly every triangle: its
+largest blocks freed, 38 to 72% fewer at 2.5 km, 72 to 89% at 6 km, 95% at 15 km). A block's level is chosen by the
+distance to its square. It stands for its members wanted where
+the eyes are that far from its square, its cells' squares together (not from its pieces' box: SRP's long triangles
+bring that within 1 km of eyes kilometres from the square), and none of them is a car's ground; the smaller level
+first, and a block whose members stay keeps the blocks above it out (never a block over a cell drawn). The streamer
+never draws a block with anything under it: a block wanted keeps what it stands for drawn until it is on the GPU, and
+the other way round. Shibaura's far draws before culling, modelled (`blockmodel`, pieces counted by mesh): 20,900
+without blocks, 10,600 with one level of 2048 m from 1024 m, 7,500 with these two (Tatsumi 18,200, 7,800, 5,700).
 
-Shibaura on the PC (1280 x 720, its frame's draws after culling): 5,466 draws without blocks, 2,278 with them, the same
-picture (no pixel more than 16 levels apart); the triangles 1.04M to 1.13M (a block brings its members not wanted on
+With one level (2048 m from 1024 m), Shibaura on the PC (1280 x 720, its frame's draws after culling): 5,466 draws
+without blocks, 2,278 with them, the same picture (no pixel more than 16 levels apart); the triangles 1.04M to 1.13M (a block brings its members not wanted on
 their own). Tatsumi 886 to 823. SRP's pack 2.9 GB to 3.7 GB.
+
+On the Quest (the user's settings, eyes 1.0, rain and traffic off; GPU ms and fps, draws), one level of blocks against
+the old pack of 2026-12-11 (before AC's rule, which left the far pieces out):
+
+| place | old pack | blocks | blocks, 3 km limit | blocks, 2 km limit |
+| --- | --- | --- | --- | --- |
+| pit | 20.3, 36, 351 | 19.8, 36, 405 | 20.1, 36, 349 | 20.0, 36, 345 |
+| Shibaura | 22.9, 36, 831 | 27.6, 34, 1,902 | 26.0, 36, 1,748 | 24.1, 36, 1,530 |
+| Tatsumi | 21.0, 36, 557 | 20.0, 36, 975 | 20.5, 36, 972 | 20.9, 36, 886 |
+
+(The same pack without blocks at Shibaura: 33.0 ms, 24 fps, 3,985 draws.) The app 2.4 GB at Shibaura with blocks, 1.6
+with the old pack.
 
 `--draw-limit <m>` leaves out the cells drawn (never a car's ground) past that from the eyes: Shibaura's draws without
 and with blocks at 3 km 2,717 / 1,888, 2 km 1,678 / 1,706, 1.5 km 1,282 / 1,267 (blocks start 1 km off, so a near limit

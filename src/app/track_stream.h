@@ -170,6 +170,8 @@ private:
     // while it is wanted, or while a member wanted is not on the GPU yet; its members on the GPU are hidden while it is
     // drawn.
     void show_blocks(std::vector<render::ForwardRenderer::Item>& items);
+    // Whether something wanted under a block (at any depth) is not on the GPU yet.
+    bool uncovered(size_t block) const;
     std::map<PictureKey, Picture> pictures_;
     std::vector<size_t> drawn_;     // per streamed item (in order after base_): its cell's key()
     size_t base_ = ~size_t(0);      // the first streamed item's place in the items
