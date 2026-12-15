@@ -1234,6 +1234,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 }
                 fr.set_lights_per_tile(scene.lights_per_tile());
                 fr.set_lights_draw(opt.lights_draw);
+                fr.set_motion_cutout_reach(opt.motion_foliage);
                 fr.set_lights_car(opt.lights_car);
                 fr.set_lights_cull_draws(opt.lights_cull_draws);
                 fr.set_cars_first(opt.cars_first);

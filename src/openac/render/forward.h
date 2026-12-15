@@ -463,6 +463,10 @@ public:
     // begin_motion_edges' pass of both eyes, reproject_motion makes each eye's from it, and draw_motion with
     // MotionItems::Carried draws what is carried with the eyes (the car the eyes sit in) over it in both views.
     // `eyes_per_texel` as draw_motion's. Returns false when it was not drawn.
+    // The world's cut-out meshes (alpha-tested: foliage's cards; not the cars') left out of the motion pass past `m`
+    // metres from the eyes (to their sphere): their pixels take the motion and depth of what is behind them, the ground
+    // they stand on. 0: all drawn. (An experiment: foliage is half a busy track's triangles, binned again there.)
+    void set_motion_cutout_reach(float m) { motion_cutout_reach_ = m; }
     bool draw_motion_centre(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& centre, const Views& last_centre,
                             const gr::Mat4& carry, int w, int h, SDL_GPUTextureFormat depth, float y_sign, float eyes_per_texel);
     // Each eye's motion and depth from draw_motion_centre's (its last call), in begin_motion_edges' pass of both eyes:
@@ -894,6 +898,7 @@ private:
     SDL_GPUTextureFormat ground_motion_formats_[2] = {SDL_GPU_TEXTUREFORMAT_INVALID, SDL_GPU_TEXTUREFORMAT_INVALID};
     int ground_motion_views_ = 0;
     bool motion_ground_ = false; // draw_motion drawing the ground: still, opaque meshes alone
+    float motion_cutout_reach_ = 0; // set_motion_cutout_reach
     bool ground_ready_ = false, ground_show_ = false;
     bool ground_failed_ = false; // its maps or pipeline refused: not tried again
     gr::Mat4 low_car_, low_last_car_; // set_lights_low_car's, this frame's and the last frame's

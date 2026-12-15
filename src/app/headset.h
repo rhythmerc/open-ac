@@ -62,6 +62,9 @@ struct HeadsetOptions {
     // Space warp's motion drawn once between the eyes for the world, each eye's made from it, the car the eyes sit in
     // drawn in both (render/forward.h draw_motion_centre): `--motion-centre on|off`.
     bool motion_centre = true;
+    // The world's alpha-tested meshes left out of space warp's motion past this many metres (0: all drawn):
+    // `--motion-foliage <m>` (ForwardRenderer::set_motion_cutout_reach).
+    float motion_foliage = 0;
     float lights_low_top = 0.0f;    // render::ForwardRenderer::set_lights_low_top (0: none)
     int lights_car = 0;             // render::ForwardRenderer::set_lights_car (0: as the rest)
     bool lights_cull_draws = true;  // render::ForwardRenderer::set_lights_cull_draws (docs/LIGHTING_COST.md)

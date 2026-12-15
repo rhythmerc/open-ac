@@ -239,6 +239,15 @@ On the desktop, at 256x208 against both eyes drawn whole: motion within 0.015 te
 skyline. On the Quest (fixed eyes, the grid above), the motion part went from 5.54 ms to 3.87: the centre's picture
 2.5 ms (binning 1.68), each eye's from it with the car drawn in 1.57 (binning the car 0.62).
 
+## Far foliage left out of the motion
+
+`--motion-foliage <m>` (`ForwardRenderer::set_motion_cutout_reach`; off by default, to try in the headset): the world's
+alpha-tested meshes (foliage's cards; not the cars') farther than that from the eyes are left out of the motion pass,
+and their pixels take the motion and depth of what is behind them, the ground they stand on. Foliage is half a busy
+track's triangles, binned again by the motion pass. Pacific Coast on the Quest (eyes 1.0, made levels with the foliage
+thinned): the motion pass 7.3 and 6.5 ms at two busy places, 5.3 and 4.7 ms past 30 m, 5.5 and 4.3 ms past 80 m.
+Whether the in-between frames show it (a bush's top moved as the slope behind it) is for the headset.
+
 ## Half rate without space warp, and space warp from the head alone
 
 Two other ways to draw half the frames, to compare with space warp where its bends show (fine detail, such as the

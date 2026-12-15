@@ -3027,6 +3027,8 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                 if (const MeshSurface* surface = surface_of(item, &mesh);
                     left_out(surface) || (surface && !surface->drawn_at(views.lod_scale * gr::length(lod_point(world, mesh, surface) - centre)))) continue;
                 if (planes[0].sphere_outside(c, mesh.radius) && planes[1].sphere_outside(c, mesh.radius)) continue;
+                if (cutout && motion_cutout_reach_ > 0 && !item.moves && !item.travels && gr::length(c - centre) - mesh.radius > motion_cutout_reach_)
+                    continue; // (far foliage: the ground behind it moves alike)
                 const gr::Mat4 before = was * mesh.transform;
                 for (int k = 0; k < 16; ++k) vu.model[k] = world.m[size_t(k)], vu.last_model[k] = before.m[size_t(k)];
                 SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
