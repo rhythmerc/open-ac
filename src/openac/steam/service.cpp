@@ -340,7 +340,7 @@ bool Service::connect_and_read(const std::string& token) {
     reached(0.05);
     for (Depot& d : game.depots) {
         if (!d.manifest) continue;
-        if (d.dlc_app && (d.dlc_sold || d.owned)) dlc.try_emplace(d.dlc_app, false); // (one given out counts only owned)
+        if (d.dlc_app && (d.dlc_listed || d.owned)) dlc.try_emplace(d.dlc_app, false); // (one not the game's counts only owned)
         if (!d.owned) continue;
         reached(0.05 + 0.25 * double(read++) / std::max(owned, 1));
         std::optional<Manifest> m = depot_manifest(c, game, d, o_.folder + "/manifests", error);

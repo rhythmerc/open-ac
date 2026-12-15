@@ -81,20 +81,15 @@ bool read_game(Client& client, u32 app, Game& out, std::string& error) {
         depot.owned = owned.count(depot.id) > 0 || (depot.dlc_app && owned_apps.count(depot.dlc_app) > 0);
         out.depots.push_back(depot);
     }
-    // Which DLC the store sells (extended/dlcavailableonstore): only those, and those owned, are counted as the game's
-    // DLC. (Steam not answering: all of them.)
-    std::vector<u32> dlc_apps;
-    for (const Depot& d : out.depots)
-        if (d.dlc_app && std::find(dlc_apps.begin(), dlc_apps.end(), d.dlc_app) == dlc_apps.end()) dlc_apps.push_back(d.dlc_app);
-    if (!dlc_apps.empty()) {
-        std::string why;
-        const std::map<u32, KeyValue> dlc_info = client.app_info(dlc_apps, why);
-        if (!dlc_info.empty())
-            for (Depot& d : out.depots)
-                if (d.dlc_app) {
-                    const auto i = dlc_info.find(d.dlc_app);
-                    d.dlc_sold = i != dlc_info.end() && i->second.get("appinfo/extended/dlcavailableonstore") == "1";
-                }
+    // The game's DLC: those of its list (Assetto Corsa's depots also name an app of no information, not one of them).
+    if (const std::string listed = info->second.get("appinfo/extended/listofdlc"); !listed.empty()) {
+        std::set<u32> dlc;
+        for (size_t at = 0; at < listed.size();) {
+            const size_t comma = std::min(listed.find(',', at), listed.size());
+            dlc.insert(u32(std::strtoul(listed.substr(at, comma - at).c_str(), nullptr, 10)));
+            at = comma + 1;
+        }
+        for (Depot& d : out.depots) d.dlc_listed = d.dlc_app && dlc.count(d.dlc_app);
     }
     // The game's own depots before the DLC's: a DLC's file wins over the game's (make_catalog).
     std::stable_sort(out.depots.begin(), out.depots.end(), [](const Depot& a, const Depot& b) { return !a.dlc_app && b.dlc_app; });

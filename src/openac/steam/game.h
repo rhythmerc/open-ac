@@ -23,7 +23,7 @@ struct Depot {
     u64 manifest = 0; // the public branch's; 0: no files
     u64 size = 0;
     u32 dlc_app = 0; // the DLC it belongs to; 0: the game's own
-    bool dlc_sold = true; // its DLC sold in Steam's store (not one given out, as Assetto Corsa's Ferrari Hublot Esports pack)
+    bool dlc_listed = true; // its DLC in the game's list of DLC (appinfo/extended/listofdlc; not a depot of another app)
     bool owned = false;
     Bytes key; // once Steam gave it
 };
