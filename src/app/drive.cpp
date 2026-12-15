@@ -228,6 +228,17 @@ std::string lower_name(std::string s) {
     return s;
 }
 
+// The pictures a track's CSP config gives its materials from files beside it (CspTrack::picture).
+std::function<std::optional<ac::Picture>(const std::string&)> csp_pictures(const light::CspTrack& csp) {
+    return [&csp](const std::string& name) -> std::optional<ac::Picture> {
+        if (const std::shared_ptr<const gt3r::Bytes> b = csp.picture(name)) try {
+                return ac::decode_picture(*b);
+            } catch (const std::exception&) {
+            }
+        return std::nullopt;
+    };
+}
+
 // A model a CSP config inserts beside a track's model (docs/CSP_CONFIGS.md), placed as that model is, with the pictures
 // it lacks taken from it (`more`). Drawn only: nothing of it is physical, so a drive's physics is the same with the
 // "CSP configs" switch on or off.
@@ -295,6 +306,7 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
         ac::Kn5ModelOptions opt;
         opt.max_picture = max_picture;
         opt.replace = replace;
+        if (csp) opt.more_pictures = csp_pictures(*csp);
         std::vector<bool> body = ac::active_nodes(kn5);
         // A track's places (AC_START_n, AC_PIT_n, ...) carry marker meshes: left out with whatever is under them.
         std::vector<bool> marker(kn5.nodes.size(), false);
@@ -544,6 +556,7 @@ std::unique_ptr<Drive::Loaded> load_cell(const stream::TrackPack& pack, size_t c
         stream::TrackPack::CellModel cm = pack.read_cell(cell, true);
         ac::Kn5ModelOptions opt;
         opt.max_picture = max_picture;
+        if (csp) opt.more_pictures = csp_pictures(*csp);
         std::vector<bool> take; // (CSP's model replacements: what they hide)
         if (csp)
             if (const std::vector<bool> hid = csp->prepare(cm.model, pack.sources()[c.source].file); !hid.empty()) {

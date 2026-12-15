@@ -166,9 +166,15 @@ not say which wins: our choice):
   `alpha-to-coverage` (madrid_2026 writes it; not in the wiki) as the kn5's mode of that name. Case and `-` for `_`
   ignored. `ADD`, `MULTIPLY`, `TRANSPARENT_AS_BLACK`: not read.
 - `PROP_n`, `PROP_...` and `KEY_n`/`VALUE_n`: a material's number by name (one to four values: a number, or a colour or
-  pair). None from a section that sets `SHADER` (not read yet): they are for that shader (madrid's road sets
-  `ksSpecular` 25 for `ksMultilayer_fresnel_nm` and its masks; on `ksPerPixel` it turned the road white).
-- Not read: `SHADER`, `SHADER_OVERRIDE_...`, `RESOURCE_...` (textures from files, colours, other slots), `CULL_MODE`,
+  pair).
+- `SHADER`: the material's shader by name (a section's numbers are for it: madrid's road sets `ksSpecular` 25 for
+  `ksMultilayer_fresnel_nm` and its masks). Drawn as we draw that shader; one we do not know as `ksPerPixel`.
+- `RESOURCE_n` with `RESOURCE_FILE_n`: the slot `RESOURCE_n` names (`txDetailNM`, `txMask`, ...) given the picture in the
+  file beside the config (its name without case). In the model under a name of its own (`csp:` and the file's name),
+  never one of the model's; read once, also for a streamed pack's cells (after the pack's own pictures). A file not
+  there: the slot left as it was. A slot the new shader wants that neither the material nor the section gives: as the
+  shader leaves it in vanilla AC (`ksMultilayer_fresnel_nm`'s details: black).
+- Not read: `SHADER_OVERRIDE_...`, other `RESOURCE_..._n` kinds (colours, other slots), `CULL_MODE`,
   `DEPTH_MODE`, `MATERIAL_FLAG_n` (the wiki: "custom material shader flag 0", no more), `LOD_IN`/`LOD_OUT`, `LAYER`.
 
 On madrid_2026 (2026-12-15, AC with CSP through tools/ac-sweep.py --csp): its `2DCROWD?` mesh adjustment hides the

@@ -6,6 +6,7 @@
 #include "openac/formats/csp/csp_ini.h"
 #include "openac/formats/csp/material_adjustments.h"
 #include "openac/formats/csp/model_replacements.h"
+#include "openac/formats/csp/scene_changes.h"
 #include "openac/light/csp_track.h"
 #include "openac/light/headlamps.h"
 #include "openac/light/look.h"
@@ -526,4 +527,56 @@ TEST(csp_model_replacements) {
     CHECK(p.inserts_for("4.kn5", true).size() == 1 && p.inserts_for("ks_brands_hatch.kn5", false).size() == 1);
     CHECK(t.hidden(kn5, "TRACK.kn5") == (std::vector<bool>{false, true, true, false}));
     CHECK(t.hidden(kn5, "other.kn5").empty());
+}
+
+TEST(csp_scene_changes) {
+    // Read: ACTIVE=0 and sections naming nothing left out; a shader and its pictures from files; the rest noted.
+    std::vector<std::string> notes;
+    const auto list = csp::read_scene_changes(
+        csp::parse_ini("[SHADER_REPLACEMENT_0]\nMATERIALS=road?, { a & b }\nBLEND_MODE=alpha-to-coverage\nPROP_0=ksSpecular, 25\n"
+                       "SHADER=ksMultilayer_fresnel_nm\nRESOURCE_0=txDetailNM\nRESOURCE_FILE_0=Detail_NM.dds\nRESOURCE_1=txMask\n"
+                       "RESOURCE_COLOR_2=1,0,0\nCULL_MODE=NONE\n"
+                       "[SHADER_REPLACEMENT_1]\nACTIVE=0\nMATERIALS=off\n[SHADER_REPLACEMENT_2]\nSHADER=ksTree\n"
+                       "[MESH_ADJUSTMENT_0]\nMESHES=crowd?\nIS_RENDERABLE=0\n"),
+        notes);
+    CHECK(list.size() == 2 && list[0].materials.size() == 1 && list[0].blend == 2 && list[0].props.size() == 1);
+    CHECK(list[0].shader == "ksMultilayer_fresnel_nm" && list[0].files.size() == 1 && list[0].files[0].first == "txDetailNM" &&
+          list[0].files[0].second == "Detail_NM.dds");
+    CHECK(list[1].mesh_adjustment && list[1].drawn == false);
+    CHECK(notes.size() == 4); // the query, txMask without a file, RESOURCE_COLOR_n, CULL_MODE
+
+    // Applied to a model as it is read: the material restyled, its picture from beside the config (a name of its own),
+    // a mesh named by MESHES given a material of its own, a mesh hidden with what is under it.
+    const std::filesystem::path root = gt3r::test::temp_dir("csp-scene-changes");
+    const std::string picture = "picture bytes";
+    CHECK(gt3r::write_host_file((root / "detail_nm.DDS").generic_string(), ByteSpan(reinterpret_cast<const u8*>(picture.data()), picture.size())));
+    light::CspTrack t("[SHADER_REPLACEMENT_0]\nMATERIALS=road\nSHADER=ksMultilayer_fresnel_nm\nPROP_0=detailNMMult, 16, 30\n"
+                      "RESOURCE_0=txDetailNM\nRESOURCE_FILE_0=Detail_NM.dds\nRESOURCE_1=txDetailR\nRESOURCE_FILE_1=none.dds\n"
+                      "[SHADER_REPLACEMENT_1]\nMESHES=sign_b\nBLEND_MODE=ALPHA_BLEND\nPROP_0=ksAlphaRef, 0.1\n"
+                      "[MESH_ADJUSTMENT_0]\nMESHES=crowd\nIS_ACTIVE=0\n",
+                      root.generic_string(), notes);
+    ac::Kn5 kn5;
+    kn5.materials.resize(2);
+    kn5.materials[0].name = "road", kn5.materials[0].shader = "ksPerPixel", kn5.materials[0].textures["txDiffuse"] = "road.dds";
+    kn5.materials[1].name = "sign", kn5.materials[1].shader = "ksPerPixelAT";
+    kn5.nodes.resize(5);
+    kn5.nodes[0].name = "root";
+    const char* names[] = {"", "road_1", "sign_a", "sign_b", "crowd"};
+    for (int i = 1; i < 5; ++i) kn5.nodes[size_t(i)].name = names[i], kn5.nodes[size_t(i)].kind = ac::Kn5::Node::Mesh, kn5.nodes[size_t(i)].parent = 0;
+    kn5.nodes[1].material = 0, kn5.nodes[2].material = 1, kn5.nodes[3].material = 1, kn5.nodes[4].material = 1;
+    {
+        ac::Kn5 unused = kn5;
+        CHECK(t.prepare(unused, "track.kn5").empty() && unused.materials[0].shader == "ksPerPixel"); // vanilla's models
+    }
+    t.use_models(true);
+    const std::vector<bool> hidden = t.prepare(kn5, "track.kn5");
+    CHECK(hidden == (std::vector<bool>{false, false, false, false, true}));
+    const ac::Kn5::Material& road = kn5.materials[0];
+    CHECK(road.shader == "ksMultilayer_fresnel_nm" && road.values.at("detailNMMult")[1] == 16 && road.values.at("detailNMMult")[2] == 30);
+    CHECK(road.textures.at("txDetailNM") == "csp:detail_nm.dds" && !road.textures.count("txDetailR")); // (none.dds: not there)
+    CHECK(road.textures.at("txDiffuse") == "road.dds" && kn5.textures.size() == 1 && kn5.textures[0].name == "csp:detail_nm.dds");
+    const auto bytes = t.picture("csp:detail_nm.dds");
+    CHECK(bytes && std::string(bytes->begin(), bytes->end()) == picture && !t.picture("csp:none.dds") && !t.picture("road.dds"));
+    CHECK(kn5.materials.size() == 3 && kn5.nodes[3].material == 2 && kn5.nodes[2].material == 1);
+    CHECK(kn5.materials[2].blend == 1 && kn5.materials[1].blend == 0 && near(kn5.materials[2].value("ksAlphaRef", 1), 0.1f));
 }

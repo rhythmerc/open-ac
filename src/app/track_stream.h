@@ -182,6 +182,10 @@ private:
     size_t held_bytes_ = 0;
     std::chrono::steady_clock::time_point began_ = std::chrono::steady_clock::now();
 
+    // Pictures from beside the CSP config (Options::csp, CspTrack::picture), by name: their keys' numbers after the pack's.
+    mutable std::mutex extra_mutex_;
+    std::vector<std::string> extra_;
+
     std::mutex mutex_;
     std::condition_variable work_, done_cv_;
     std::deque<Job> jobs_;

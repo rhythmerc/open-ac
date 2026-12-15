@@ -1,7 +1,7 @@
 #pragma once
 // Custom Shaders Patch's changes to a track's meshes and materials as it loads (docs/formats/csp.md "Shader replacements
 // and mesh adjustments"): `[SHADER_REPLACEMENT_...]` (a material's blend mode, its numbers, a mesh shown or not) and
-// `[MESH_ADJUSTMENT_...]` (a mesh's flags: drawn or not). Read as CSP's wiki gives their keys; applied in the file's order.
+// `[MESH_ADJUSTMENT_...]` (a mesh's flags: drawn or not); a material's shader and pictures from files beside the config. Read as CSP's wiki gives their keys; applied in the file's order.
 
 #include "openac/formats/csp/csp_ini.h"
 
@@ -22,14 +22,19 @@ struct SceneChange {
     // BLEND_MODE: 0 opaque, 1 alpha blended, 2 alpha to coverage (the kn5's own codes); alpha tested with it.
     std::optional<int> blend;
     std::optional<bool> alpha_tested;
-    // PROP_n / PROP_... / KEY_n and VALUE_n: a material's number by name, its values as written (one to four); none
-    // when the section sets SHADER (not read: they are for that shader).
+    // PROP_n / PROP_... / KEY_n and VALUE_n: a material's number by name, its values as written (one to four).
     std::vector<std::pair<std::string, std::vector<float>>> props;
+    // SHADER: the material's shader by name (its numbers above are for it).
+    std::optional<std::string> shader;
+    // RESOURCE_n with RESOURCE_FILE_n: a slot of the material (txDetailNM, ...) given a picture from a file beside the
+    // config (its name as written).
+    std::vector<std::pair<std::string, std::string>> files;
     bool mesh_adjustment = false; // a [MESH_ADJUSTMENT_...] (its flags alone)
 };
 
 // The file's shader replacements and mesh adjustments (ACTIVE=0 left out), in its order, with a note for each part not
-// read (SHADER, RESOURCE_..., CULL_MODE, DEPTH_MODE, the blend modes ADD, MULTIPLY, TRANSPARENT_AS_BLACK, queries in braces).
+// read (RESOURCE_n other than with a file, CULL_MODE, DEPTH_MODE, the blend modes ADD, MULTIPLY, TRANSPARENT_AS_BLACK,
+// queries in braces).
 std::vector<SceneChange> read_scene_changes(const Ini& ini, std::vector<std::string>& notes);
 
 // Whether a pattern of MATERIALS names this material (its name, shader and textures for the "property:" forms).

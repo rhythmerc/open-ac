@@ -100,9 +100,13 @@ def vanilla(ac, more=()):
     for kind in ("cars", "tracks"):
         for root in (os.path.join(ac, "content"), *more):
             for n in os.listdir(os.path.join(root, kind)) if os.path.isdir(os.path.join(root, kind)) else ():
-                to = os.path.join(GAME, "content", kind, n)
+                to, source = os.path.join(GAME, "content", kind, n), os.path.join(root, kind, n)
+                # (a link left by a run with another --content re-pointed: the folders named now win)
+                if (os.path.islink(to) and os.readlink(to) != source and root != os.path.join(ac, "content")
+                        and not os.path.lexists(os.path.join(ac, "content", kind, n))):
+                    os.unlink(to)
                 if not os.path.lexists(to):
-                    os.symlink(os.path.join(root, kind, n), to)
+                    os.symlink(source, to)
     if CSP:
         if not os.path.exists(os.path.join(ac, "dwrite.dll")) or not os.path.isdir(os.path.join(ac, "extension")):
             sys.exit(f"--csp: no Custom Shaders Patch in {ac} (dwrite.dll, extension/)")

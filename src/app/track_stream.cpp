@@ -37,9 +37,22 @@ size_t texture_bytes(const gt3r::scene::Texture& t) {
 
 gt3r::scene::Texture TrackStream::read_picture(const PictureKey& k) const {
     gt3r::scene::Texture t;
-    t.name = pack_->pictures()[k.picture].name;
     t.alpha_test = k.alpha < 0 ? -1.0f : float(k.alpha) / 65536.0f;
     const u32 most = u32(std::max(opt_.max_picture, 1));
+    if (const size_t n = pack_->pictures().size(); k.picture >= n) { // (one from beside the CSP config)
+        {
+            std::lock_guard<std::mutex> lock(extra_mutex_);
+            t.name = extra_.at(k.picture - n);
+        }
+        const std::shared_ptr<const gt3r::Bytes> b = opt_.csp ? opt_.csp->picture(t.name) : nullptr;
+        if (!b) throw FormatError(t.name + ": cannot be read");
+        ac::Picture p = ac::shrink_to(ac::decode_picture(*b), most);
+        t.width = p.width, t.height = p.height;
+        t.rgba = std::move(p.rgba);
+        t.hash = t.rgba.hash();
+        return t;
+    }
+    t.name = pack_->pictures()[k.picture].name;
     const stream::TrackPack::Form* f = pack_->form(k.picture, k.alpha);
     if (f && f->kind == stream::TrackPack::Form::Astc4x4 && f->levels > 0) {
         const Bytes b = pack_->read_form(*f);
@@ -148,7 +161,14 @@ void TrackStream::work() {
                 for (size_t i = 0; i < cm.model.textures.size() && i < cm.pictures.size(); ++i) picture_of[lower(cm.model.textures[i].name)] = cm.pictures[i];
                 for (const gt3r::scene::Texture& t : c->model.textures) {
                     const auto it = picture_of.find(t.name);
-                    c->pictures.push_back({it == picture_of.end() ? ~0u : it->second, alpha_key(t.alpha_test)});
+                    u32 picture = it == picture_of.end() ? ~0u : it->second;
+                    if (picture == ~0u && opt_.csp && opt_.csp->picture(t.name)) {
+                        std::lock_guard<std::mutex> lock(extra_mutex_);
+                        const auto e = std::find(extra_.begin(), extra_.end(), t.name);
+                        picture = u32(pack_->pictures().size() + size_t(e - extra_.begin()));
+                        if (e == extra_.end()) extra_.push_back(t.name);
+                    }
+                    c->pictures.push_back({picture, alpha_key(t.alpha_test)});
                 }
                 for (const gt3r::scene::Mesh& m : c->model.meshes) c->mesh_bytes += m.vertices.size() * sizeof(gt3r::scene::Vertex) + m.indices.size() * 4;
                 if (job.level == 0 && pack_->cells()[job.cell].physical > 0) {

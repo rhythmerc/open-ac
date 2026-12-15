@@ -9,6 +9,15 @@
 
 namespace openac::light {
 
+namespace {
+
+std::string lower(std::string s) {
+    for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+} // namespace
+
 std::unique_ptr<CspTrack> CspTrack::read(const std::string& track_folder, const std::string& configs, std::vector<std::string>& notes,
                                           std::string* from) {
     // The track's own first: its author's (open-ac's choice: CSP's wiki does not say which wins, docs/CSP_CONFIGS.md).
@@ -18,10 +27,6 @@ std::unique_ptr<CspTrack> CspTrack::read(const std::string& track_folder, const 
         std::string id = track_folder;
         while (!id.empty() && (id.back() == '/' || id.back() == '\\')) id.pop_back();
         id = id.substr(id.find_last_of("/\\") + 1);
-        auto lower = [](std::string s) {
-            for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
-            return s;
-        };
         folder = configs + "/config/tracks";
         for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(folder))
             if (!e.dir && lower(e.name) == lower(id) + ".ini") file = folder + "/" + e.name, bytes = gt3r::read_host_file(file);
@@ -230,6 +235,18 @@ std::vector<bool> CspTrack::prepare(ac::Kn5& kn5, std::string_view file) const {
     for (const csp::SceneChange& c : changes_) {
         std::vector<bool> changed(kn5.materials.size(), false); // (each material once a change)
         const auto restyle = [&](ac::Kn5::Material& m) {
+            if (c.shader) m.shader = *c.shader;
+            for (const auto& [slot, path] : c.files) {
+                // The picture beside the config, once in the model (a name of its own: never one of the model's).
+                const std::string name = "csp:" + lower(path);
+                if (!picture(name)) continue;
+                if (std::none_of(kn5.textures.begin(), kn5.textures.end(), [&](const ac::Kn5::Texture& t) { return t.name == name; })) {
+                    ac::Kn5::Texture t;
+                    t.name = name;
+                    kn5.textures.push_back(std::move(t)); // (its bytes from picture(): ac::Kn5ModelOptions::more_pictures)
+                }
+                m.textures[slot] = name;
+            }
             if (c.blend) m.blend = u8(*c.blend);
             if (c.alpha_tested) m.alpha_tested = *c.alpha_tested;
             for (const auto& [name, v] : c.props) {
@@ -239,7 +256,7 @@ std::vector<bool> CspTrack::prepare(ac::Kn5& kn5, std::string_view file) const {
                 m.values[name] = lanes;
             }
         };
-        const bool restyles = c.blend || c.alpha_tested || !c.props.empty();
+        const bool restyles = c.blend || c.alpha_tested || !c.props.empty() || c.shader || !c.files.empty();
         for (size_t i = 0; i < nodes; ++i) {
             ac::Kn5::Node& n = kn5.nodes[i];
             if (n.kind == ac::Kn5::Node::Transform || n.material >= kn5.materials.size()) continue;
@@ -271,6 +288,23 @@ std::vector<bool> CspTrack::prepare(ac::Kn5& kn5, std::string_view file) const {
     if (out.empty()) out.assign(nodes, false);
     for (size_t i = 0; i < nodes; ++i) out[i] = out[i] || off[i] || (kn5.nodes[i].parent >= 0 && size_t(kn5.nodes[i].parent) < i && out[size_t(kn5.nodes[i].parent)]);
     return out;
+}
+
+std::shared_ptr<const gt3r::Bytes> CspTrack::picture(std::string_view name) const {
+    if (name.rfind("csp:", 0) != 0) return nullptr;
+    const std::string key(name);
+    std::lock_guard<std::mutex> hold(files_mutex_);
+    if (const auto it = files_.find(key); it != files_.end()) return it->second;
+    std::shared_ptr<const gt3r::Bytes> bytes;
+    // The file by its name without case (configs are written on Windows).
+    const std::string want = key.substr(4);
+    std::string dir = folder_, leaf = want;
+    if (const size_t slash = want.find_last_of("/\\"); slash != std::string::npos) dir += "/" + want.substr(0, slash), leaf = want.substr(slash + 1);
+    for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(dir))
+        if (!e.dir && lower(e.name) == leaf)
+            if (auto b = gt3r::read_host_file(dir + "/" + e.name)) bytes = std::make_shared<const gt3r::Bytes>(std::move(*b));
+    files_[key] = bytes;
+    return bytes;
 }
 
 } // namespace openac::light

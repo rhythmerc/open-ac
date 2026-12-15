@@ -102,14 +102,22 @@ std::vector<SceneChange> read_scene_changes(const Ini& ini, std::vector<std::str
                     const std::optional<std::string> v = s->get("VALUE_" + key.substr(4));
                     if (v)
                         if (std::vector<float> n = numbers(split_values(*v), 0); !n.empty()) c.props.emplace_back(value, std::move(n));
-                } else if (key == "SHADER" || key.rfind("RESOURCE", 0) == 0 || key == "CULL_MODE" || key == "DEPTH_MODE" ||
-                           key.rfind("SHADER_OVERRIDE", 0) == 0) {
-                    ++unread[key.rfind("RESOURCE", 0) == 0 ? std::string("RESOURCE_...") : key];
+                } else if (key == "SHADER") {
+                    if (!value.empty()) c.shader = value;
+                } else if (key.rfind("RESOURCE_", 0) == 0) {
+                    // RESOURCE_n names a slot; RESOURCE_FILE_n its picture. Other kinds (colours, ...): not read.
+                    const std::string n = key.substr(9);
+                    if (!n.empty() && std::all_of(n.begin(), n.end(), [](char ch) { return ch >= '0' && ch <= '9'; })) {
+                        if (const std::optional<std::string> f = s->get("RESOURCE_FILE_" + n); f && !f->empty() && !value.empty())
+                            c.files.emplace_back(value, *f);
+                        else ++unread["RESOURCE_n without a RESOURCE_FILE_n"];
+                    } else if (key.rfind("RESOURCE_FILE_", 0) != 0) {
+                        ++unread[key.substr(0, key.find_last_of('_')) + "_n"];
+                    }
+                } else if (key == "CULL_MODE" || key == "DEPTH_MODE" || key.rfind("SHADER_OVERRIDE", 0) == 0) {
+                    ++unread[key];
                 }
             }
-            // Its numbers are for the shader it puts in (SHADER, not read): left out with it (a road's ksSpecular of 25
-            // meant for ksMultilayer_fresnel_nm's masks would turn ksPerPixel's white).
-            if (s->get("SHADER") && !c.props.empty()) c.props.clear(), ++unread["PROP_ of sections that set SHADER"];
             out.push_back(std::move(c));
         }
     for (const auto& [what, count] : unread)

@@ -13,7 +13,9 @@
 
 #include "scene/model.h"
 
+#include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -70,6 +72,10 @@ public:
     // meshes' flags; then hidden(). The nodes not to be drawn, with what is under them; empty when none. Nothing
     // without use_models (vanilla's models).
     std::vector<bool> prepare(ac::Kn5& kn5, std::string_view file) const;
+    // A picture a change gives from a file beside the config (SHADER_REPLACEMENT's RESOURCE_FILE_n), by the name prepare
+    // gives it in a model ("csp:" and the file's name, lower case): its file's bytes, null when it is none or cannot be
+    // read. Read once.
+    std::shared_ptr<const gt3r::Bytes> picture(std::string_view name) const;
     size_t scene_changes() const { return changes_.size(); }
     const std::vector<csp::ModelReplacement>& replacements() const { return replace_; }
     size_t adjustments() const { return adjust_.size(); }
@@ -86,6 +92,8 @@ private:
     std::vector<csp::ModelReplacement> replace_;
     std::vector<csp::SceneChange> changes_;
     std::string folder_; // the config's
+    mutable std::mutex files_mutex_; // (cells are prepared on the streamer's threads)
+    mutable std::map<std::string, std::shared_ptr<const gt3r::Bytes>> files_; // pictures read, by name
     bool models_ = false;
     std::vector<Lamp> fixed_;
 };
