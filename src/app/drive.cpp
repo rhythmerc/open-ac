@@ -2233,7 +2233,7 @@ bool Drive::upload(gr::GpuContext& gpu) {
     // A model with no meshes (a part that only carries others) has nothing to upload and is not a failure.
     auto add = [&](gt3r::scene::Model& m, const gr::Mat4& at, const std::vector<render::MeshSurface>* s, bool moves = false) {
         const bool empty = m.meshes.empty();
-        gpu_models_.push_back(std::make_unique<gr::GpuModel>(gpu, m));
+        gpu_models_.push_back(std::make_unique<gr::GpuModel>(gpu, m, gr::GpuModel::Layout::Joined));
         const gr::Vec3 lo{m.bounds_min[0], m.bounds_min[1], m.bounds_min[2]}, hi{m.bounds_max[0], m.bounds_max[1], m.bounds_max[2]};
         m = gt3r::scene::Model{}; // on the GPU now
         items_.push_back({gpu_models_.back().get(), at, s, moves, lo, hi});

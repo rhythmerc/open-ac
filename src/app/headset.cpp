@@ -245,7 +245,7 @@ struct ModelScene : HeadsetScene {
         seat = gr::translate(stand) * gr::rotate_y(std::atan2(-(mid.x - stand.x), -(mid.z - stand.z)));
     }
     bool upload(gr::GpuContext& gpu) override {
-        gm = std::make_unique<gr::GpuModel>(gpu, model);
+        gm = std::make_unique<gr::GpuModel>(gpu, model, gr::GpuModel::Layout::Joined);
         // Copies: a grid behind the first, 2.6 m apart sideways and 5.5 m back.
         for (int i = 0; i < copies; ++i)
             list.push_back({gm.get(), gr::translate({float(i % 5 - (i % 5 > 2 ? 5 : 0)) * 2.6f, 0, -float(i / 5) * 5.5f})});
@@ -1235,6 +1235,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 fr.set_lights_per_tile(scene.lights_per_tile());
                 fr.set_lights_draw(opt.lights_draw);
                 fr.set_motion_cutout_reach(opt.motion_foliage);
+                fr.set_join_draws(opt.join_draws);
                 fr.set_lights_car(opt.lights_car);
                 fr.set_lights_cull_draws(opt.lights_cull_draws);
                 fr.set_cars_first(opt.cars_first);

@@ -2228,8 +2228,26 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
             // The distance to the mesh's nearest point (its sphere's), for the order.
             const int mi = int(&mesh - item.model->meshes().data());
             const Queued q{&item, &mesh, world, std::max(gr::length(c - centre) - mesh.radius, 0.0f), mi, order_of(surface_of(item, &mesh), size_t(&item - items.data()), mi)};
-            for (int k = 0; k < 3; ++k)
-                if (has[k]) queue_[k].push_back(q);
+            for (int k = 0; k < 3; ++k) {
+                if (!has[k]) continue;
+                if (k == Blended || queue_[k].empty() || !joins(queue_[k].back(), q)) {
+                    queue_[k].push_back(q);
+                    continue;
+                }
+                // Drawn with the last: their sphere about both, the distance to its nearest point.
+                Queued& last = queue_[k].back();
+                const gr::Vec3 a = last.centre(), b = world.transform_point(mesh.center);
+                const float ra = last.radius(), rb = mesh.radius, d = gr::length(b - a);
+                if (d + rb > ra) {
+                    const float r = 0.5f * (d + ra + rb);
+                    last.run_centre = d > 0 ? a + (b - a) * ((r - ra) / d) : a, last.run_radius = r;
+                } else {
+                    last.run_centre = a, last.run_radius = ra;
+                }
+                if (!last.run_count) last.run_count = last.mesh->primitives[0].index_count;
+                last.run_count += mesh.primitives[0].index_count, last.run_last = mi;
+                last.distance = std::min(last.distance, q.distance);
+            }
         }
     }
     std::sort(queue_[Opaque].begin(), queue_[Opaque].end());
@@ -2265,7 +2283,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
     if (cull)
         for (Kind kind : {Opaque, Cutout}) {
             for (Queued& q : queue_[kind]) {
-                q.lit = lit_by_grid(q.world.transform_point(q.mesh->center), q.mesh->radius);
+                q.lit = lit_by_grid(q.centre(), q.radius());
                 ++(q.lit ? lit_draws_ : unlit_draws_);
             }
             std::stable_partition(queue_[kind].begin(), queue_[kind].end(), [](const Queued& q) { return !q.lit; });
@@ -2341,6 +2359,27 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
         rippling_bound_ = car_form_bound_ = false;
     }
     drawing_by_draw_ = false;
+}
+
+bool ForwardRenderer::joins(const Queued& last, const Queued& q) const {
+    if (!join_draws_ || last.item != q.item || q.item->moves || q.item->travels || q.item->glow) return false;
+    const auto& meshes = q.item->model->meshes();
+    const int end = last.run_last >= 0 ? last.run_last : last.index;
+    if (q.index != end + 1) return false;
+    if (last.mesh->primitives.size() != 1 || q.mesh->primitives.size() != 1) return false;
+    const gr::GpuModel::MeshInfo& before = meshes[size_t(end)];
+    if (!before.joins(*q.mesh)) return false;
+    if (!std::equal(std::begin(last.world.m), std::end(last.world.m), std::begin(q.world.m))) return false;
+    const gt3r::scene::Primitive &a = last.mesh->primitives[0], &b = q.mesh->primitives[0];
+    const gt3r::scene::Material &ma = a.material, &mb = b.material;
+    const auto same3 = [](const float* x, const float* y) { return x[0] == y[0] && x[1] == y[1] && x[2] == y[2]; };
+    if (a.texture != b.texture || a.flags != b.flags || a.alpha_ref != b.alpha_ref || ma.valid != mb.valid || ma.shininess != mb.shininess ||
+        !same3(ma.ambient, mb.ambient) || !same3(ma.diffuse, mb.diffuse) || !same3(ma.specular, mb.specular) || !same3(ma.emission, mb.emission))
+        return false;
+    const std::vector<MeshSurface>* s = q.item->surfaces;
+    const MeshSurface* sa = s && size_t(last.index) < s->size() ? &(*s)[size_t(last.index)] : nullptr;
+    const MeshSurface* sb = s && size_t(q.index) < s->size() ? &(*s)[size_t(q.index)] : nullptr;
+    return sa && sb ? same_look(*sa, *sb) : sa == sb;
 }
 
 bool ForwardRenderer::rippling(const Queued& q, const Lighting& light) const {
@@ -2750,8 +2789,8 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
     for (int k = 0; k < 16; ++k) vu.model[k] = q.world.m[size_t(k)];
     SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
     if (into == Eyes && drawing_by_draw_)
-        push_draw_lights(cmd, q.world.transform_point(q.mesh->center), q.mesh->radius, form_by_draw_car_ ? lights_car_ : lights_draw_);
-    if (stats) ++stats->meshes;
+        push_draw_lights(cmd, q.centre(), q.radius(), form_by_draw_car_ ? lights_car_ : lights_draw_);
+    if (stats) stats->meshes += q.run_last >= 0 ? q.run_last - q.index + 1 : 1;
     const gr::Vec3 sun = gr::normalize(light.sun);
     const auto& textures = q.item->model->textures();
     auto binding = [&](int texture, bool repeat) {
@@ -2905,9 +2944,10 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         if (!mirror) std::copy(std::begin(lights_grid_), std::end(lights_grid_), fu.lights);
         // (The rain landing's numbers only to its own shader: the others' block ends before them.)
         SDL_PushGPUFragmentUniformData(cmd, 0, &fu, rippling_bound_ ? sizeof(fu) : Uint32(offsetof(FragmentUniforms, glints)));
-        SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, q.mesh->index_offset + p.first_index, q.mesh->vertex_offset, 0);
+        const Uint32 count = q.run_count ? q.run_count : p.index_count; // (joined: the meshes after it too)
+        SDL_DrawGPUIndexedPrimitives(pass, count, 1, q.mesh->index_offset + p.first_index, q.mesh->vertex_offset, 0);
         if (stats) {
-            ++stats->draws, stats->triangles += p.index_count / 3;
+            ++stats->draws, stats->triangles += count / 3;
             if (!cube) {
                 const float d = q.distance, r = q.mesh->radius, degrees = std::atan2(r, d + r) * 57.29578f;
                 stats->by_distance[d < 300 ? 0 : d < 1000 ? 1 : d < 3000 ? 2 : 3] += p.index_count / 3;

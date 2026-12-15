@@ -411,7 +411,7 @@ bool TrackStream::upload(gr::GpuContext& gpu, std::vector<render::ForwardRendere
         }
         gt3r::scene::Model m;
         m.textures.push_back(p.texture);
-        p.holder = std::make_unique<gr::GpuModel>(gpu, m);
+        p.holder = std::make_unique<gr::GpuModel>(gpu, m, gr::GpuModel::Layout::Joined);
         p.texture.rgba = {}, p.texture.blocks.reset(); // (on the GPU now: its size, form and hash are kept)
         spent += p.bytes, held_bytes_ += p.bytes;
         decoded_gone(read);
@@ -437,7 +437,7 @@ bool TrackStream::upload(gr::GpuContext& gpu, std::vector<render::ForwardRendere
             tex.width = p->second.texture.width, tex.height = p->second.texture.height;
             tex.block_format = p->second.texture.block_format, tex.block_levels = p->second.texture.block_levels;
         }
-        c.gpu = std::make_unique<gr::GpuModel>(gpu, c.model);
+        c.gpu = std::make_unique<gr::GpuModel>(gpu, c.model, gr::GpuModel::Layout::Joined);
         const gr::Vec3 mlo{c.model.bounds_min[0], c.model.bounds_min[1], c.model.bounds_min[2]};
         const gr::Vec3 mhi{c.model.bounds_max[0], c.model.bounds_max[1], c.model.bounds_max[2]};
         c.model = gt3r::scene::Model{};

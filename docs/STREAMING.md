@@ -324,6 +324,14 @@ than 8 levels apart.
 5. Where meshes' distances tie (the eyes inside both), they are drawn in the order of the models' meshes (the pieces
    keep their mesh's): for see-through sheets over the ground (a groove's) the later on top. The game's order there is
    not measured.
+6. Joined draws (`ForwardRenderer::set_join_draws`, `--join-draws on|off`, on by default): a cell's pieces of one
+   material lie side by side (as many runs of one material as materials in a cell, at Pacific Coast), and the models are
+   laid out joined (`GpuModel::Layout::Joined`: indices from the buffer's first vertex, no wireframe lines), so the eyes
+   draw a run of them that look alike (same picture, material and `MeshSurface`: `same_look`) in one call, each piece
+   still culled on its own first; the joined run's sphere is about all of them. Pieces keep their names (configs name
+   them). Pacific Coast on the Quest (eyes 1.0): 3,655 draws to 2,444 at its busiest place, the eyes 21.7 to 20.8 ms
+   and 22.4 to 21.2 at the next, the frame recorded in 19.6 to 20 ms instead of 22 to 23.4. The same pictures (12 views
+   on the desktop, none a pixel apart).
 
 ✔ SRP, Shibaura's parking area, the Abarth (PC, RTX 3060 Ti, 1600x900): the ground in at once, the first picture's cells
 (677 of the 956 wanted) drawn 1.1 s later, the rest within two seconds. Flown 3 km north at 60 m/s 60 m up: no cell

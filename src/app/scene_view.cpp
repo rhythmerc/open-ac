@@ -410,6 +410,7 @@ int run_scene(const SceneOptions& options) {
             renderer->set_lights_per_tile(opt.lights_per_tile);
             renderer->set_wet_lamps(opt.wet_lamps);
             renderer->set_lights_draw(opt.lights_draw);
+            renderer->set_join_draws(opt.join_draws);
             renderer->set_grass(opt.grass);
         };
         make_renderer();

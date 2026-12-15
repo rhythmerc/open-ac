@@ -403,16 +403,16 @@ void OtherCars::place(size_t i, const sim::Ground& ground, const gr::Vec3& posit
 bool OtherCars::upload(gr::GpuContext& gpu, std::vector<render::ForwardRenderer::Item>& items) {
     bool ok = true;
     for (auto& [name, d] : drivers_) {
-        d.gpu = std::make_unique<gr::GpuModel>(gpu, d.model);
+        d.gpu = std::make_unique<gr::GpuModel>(gpu, d.model, gr::GpuModel::Layout::Joined);
         ok = d.gpu->valid() && ok;
         d.model = gt3r::scene::Model{}; // on the GPU now
     }
     for (auto& m : models_)
         if (m)
             for (Model::Level& l : m->levels) {
-                l.gpu = std::make_unique<gr::GpuModel>(gpu, l.drawn.model);
+                l.gpu = std::make_unique<gr::GpuModel>(gpu, l.drawn.model, gr::GpuModel::Layout::Joined);
                 ok = l.gpu->valid() && ok;
-                if (l.turning()) l.wheels = std::make_unique<gr::GpuModel>(gpu, l.drawn.wheels), ok = l.wheels->valid() && ok;
+                if (l.turning()) l.wheels = std::make_unique<gr::GpuModel>(gpu, l.drawn.wheels, gr::GpuModel::Layout::Joined), ok = l.wheels->valid() && ok;
                 l.drawn.model = l.drawn.wheels = gt3r::scene::Model{}; // on the GPU now
             }
     for (auto& m : models_)

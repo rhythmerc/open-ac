@@ -879,6 +879,7 @@ int main(int argc, char** argv) {
         else if (a == "--ground-show") headset.ground_show = true;
         else if (a == "--motion-centre" && i + 1 < argc) headset.motion_centre = std::string(argv[++i]) == "on";
         else if (a == "--motion-foliage" && i + 1 < argc) headset.motion_foliage = float(std::atof(argv[++i]));
+        else if (a == "--join-draws" && i + 1 < argc) scene.join_draws = headset.join_draws = std::strcmp(argv[++i], "on") == 0;
         else if (a == "--lights-low-car" && i + 1 < argc) headset.lights_low_car = std::strcmp(argv[++i], "off") != 0;
         else if (a == "--lights-low-fine" && i + 1 < argc) {
             const char* v = argv[++i];

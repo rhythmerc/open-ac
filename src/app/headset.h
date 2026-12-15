@@ -65,6 +65,8 @@ struct HeadsetOptions {
     // The world's alpha-tested meshes left out of space warp's motion past this many metres (0: all drawn):
     // `--motion-foliage <m>` (ForwardRenderer::set_motion_cutout_reach).
     float motion_foliage = 0;
+    // Meshes side by side and drawn alike drawn in one call (ForwardRenderer::set_join_draws): `--join-draws on|off`.
+    bool join_draws = true;
     float lights_low_top = 0.0f;    // render::ForwardRenderer::set_lights_low_top (0: none)
     int lights_car = 0;             // render::ForwardRenderer::set_lights_car (0: as the rest)
     bool lights_cull_draws = true;  // render::ForwardRenderer::set_lights_cull_draws (docs/LIGHTING_COST.md)

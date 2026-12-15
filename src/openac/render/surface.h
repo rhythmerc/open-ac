@@ -81,4 +81,29 @@ struct MeshSurface {
     int adjust = -1;
 };
 
+// Whether two meshes' surfaces are drawn alike, but for where they are drawn from (lod_in, lod_out, lod_from,
+// lod_middle) and their order: pieces side by side drawn in one call (ForwardRenderer's joined draws). A field added
+// to MeshSurface goes here too.
+inline bool same_look(const MeshSurface& a, const MeshSurface& b) {
+    auto same = [](const float* x, const float* y, int n) {
+        for (int k = 0; k < n; ++k)
+            if (x[k] != y[k]) return false;
+        return true;
+    };
+    auto same_int = [](const int* x, const int* y, int n) {
+        for (int k = 0; k < n; ++k)
+            if (x[k] != y[k]) return false;
+        return true;
+    };
+    return a.casts_shadows == b.casts_shadows && a.shadow_ref == b.shadow_ref && a.takes_shadows == b.takes_shadows && a.ground == b.ground &&
+           a.grass == b.grass && a.mask == b.mask && same_int(a.detail, b.detail, 4) && same(a.scale, b.scale, 4) && a.at_uvs == b.at_uvs &&
+           same(a.scale_v, b.scale_v, 4) && a.variation == b.variation && a.gain == b.gain && a.glare == b.glare && a.glare_c == b.glare_c &&
+           a.glare_tarmac == b.glare_tarmac && a.glare_exp == b.glare_exp && a.glare_max == b.glare_max && a.maps == b.maps &&
+           a.emissive == b.emissive && a.emissive_red == b.emissive_red && a.emissive_plain == b.emissive_plain && a.fresnel_c == b.fresnel_c &&
+           a.fresnel_exp == b.fresnel_exp && a.fresnel_max == b.fresnel_max && !a.mirror && !b.mirror && !a.windscreen && !b.windscreen &&
+           a.in_mirrors == b.in_mirrors && a.wet == b.wet && a.adjust == b.adjust;
+}
+// (Grows when MeshSurface does: a reminder to add its new field to same_look.)
+static_assert(sizeof(MeshSurface) == 220, "a field added to MeshSurface: add it to same_look");
+
 } // namespace openac::render

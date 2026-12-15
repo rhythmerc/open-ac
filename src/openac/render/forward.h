@@ -467,6 +467,10 @@ public:
     // metres from the eyes (to their sphere): their pixels take the motion and depth of what is behind them, the ground
     // they stand on. 0: all drawn. (An experiment: foliage is half a busy track's triangles, binned again there.)
     void set_motion_cutout_reach(float m) { motion_cutout_reach_ = m; }
+    // The eyes' opaque and cut-out meshes of a model laid out joined (GpuModel::Layout::Joined), side by side and drawn
+    // alike (a track pack's pieces of one material in a cell), drawn in one call; each still culled on its own first
+    // (`--join-draws on|off`, on by default).
+    void set_join_draws(bool on) { join_draws_ = on; }
     bool draw_motion_centre(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& centre, const Views& last_centre,
                             const gr::Mat4& carry, int w, int h, SDL_GPUTextureFormat depth, float y_sign, float eyes_per_texel);
     // Each eye's motion and depth from draw_motion_centre's (its last call), in begin_motion_edges' pass of both eyes:
@@ -561,8 +565,20 @@ private:
         int index; // the mesh's in its model (Item::surfaces)
         unsigned long long order = 0; // where distances tie: MeshSurface::order, else the item's place and then the mesh's
         bool lit = true; // some light of the grid reaches its sphere (set_lights_cull_draws; else not asked)
+        // Joined (draw's queue): the meshes after it up to run_last, side by side and drawn alike (GpuModel::Layout::
+        // Joined, same_look), drawn with it in one call of run_count indices; their sphere about all of them, in the world.
+        int run_last = -1;
+        unsigned run_count = 0;
+        gr::Vec3 run_centre{};
+        float run_radius = 0;
+        gr::Vec3 centre() const { return run_count ? run_centre : world.transform_point(mesh->center); }
+        float radius() const { return run_count ? run_radius : mesh->radius; }
         bool operator<(const Queued& o) const { return distance != o.distance ? distance < o.distance : order < o.order; }
     };
+    // `q` drawn with `last` (the last queued of its kind) in one call: the next mesh of the same item, its indices
+    // following on, drawn alike (draw's queue).
+    bool joins(const Queued& last, const Queued& q) const;
+    bool join_draws_ = true; // set_join_draws
     // Queued::order for a mesh of the item at `place` in the items.
     static unsigned long long order_of(const MeshSurface* s, size_t place, int index) {
         return s && s->order ? s->order : ((unsigned long long)(place + 1) << 32) | unsigned(index);

@@ -60,6 +60,7 @@ struct SceneOptions {
     bool shadows = true; // the sun's shadows
     bool dark_shadows = false; // drawn while the sun gives no light too (render::ShadowOptions::skip_dark off)
     int lights_draw = 0;      // an experiment: ForwardRenderer::set_lights_draw (HeadsetOptions::lights_draw)
+    bool join_draws = true;   // ForwardRenderer::set_join_draws (HeadsetOptions::join_draws)
     int lights_per_tile = 16; // the most lights a tile holds (render::LightTiles; HeadsetOptions::lights_per_tile)
     float shadow_reach[3] = {}; // m: the track's cascades' (render::ShadowOptions::distance; 0: as they are)
     float others_shadows = -1; // m: how far the other cars cast theirs (render::ShadowOptions::travelling; -1: as it is)

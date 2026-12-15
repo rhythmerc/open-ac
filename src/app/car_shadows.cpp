@@ -24,7 +24,7 @@ const std::vector<render::MeshSurface>& plain_surfaces() {
 bool CarShadows::upload(gr::GpuContext& ctx) {
     gpu.reset();
     if (empty()) return true;
-    gpu = std::make_unique<gr::GpuModel>(ctx, pictures.model); // (the model kept: it is small)
+    gpu = std::make_unique<gr::GpuModel>(ctx, pictures.model, gr::GpuModel::Layout::Joined); // (the model kept: it is small)
     return gpu->valid();
 }
 
