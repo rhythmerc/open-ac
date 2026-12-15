@@ -1633,7 +1633,7 @@ void LauncherView::State::describe_packing() {
         cf_name = "Pack " + track_name + "?";
         cf_models = "Models now " + size_of(n.model_bytes) + "; the pack about " + size_of(n.pack_bytes) + ".";
         cf_warn = models_go ? "Its " + count_of(n.models, "model file", "model files") +
-                                  " (.kn5) are deleted once the pack is built. Its layouts, AI lines and other files stay. To go back, add the track again."
+                                  " (.kn5) are deleted once the pack is built. Its layouts, AI lines and other files stay."
                             : "Its " + count_of(n.models, "model file", "model files") + " (.kn5) stay; the pack is kept in open-ac's cache.";
         cf_can = packing.free == 0 || packing.free >= n.work_bytes, cf_short = !cf_can;
         cf_time = "A few minutes, in Jobs. Needs " + size_of(n.work_bytes) + " free while it works; " +
