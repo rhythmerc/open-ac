@@ -163,7 +163,9 @@ the old pack of 2026-12-11 (before AC's rule, which left the far pieces out):
 | Tatsumi | 21.0, 36, 557 | 20.0, 36, 975 | 20.5, 36, 972 | 20.9, 36, 886 |
 
 (The same pack without blocks at Shibaura: 33.0 ms, 24 fps, 3,985 draws.) The app 2.4 GB at Shibaura with blocks, 1.6
-with the old pack.
+with the old pack. With the two levels (and their far levels freed), no limit: the pit 22.5 ms, 36 fps, 386 draws;
+Shibaura 27.2 ms, 36 fps, 1,333 draws (0.78M triangles, recording 14.6 ms, not 19.9); Tatsumi 20.2 ms, 36 fps, 678
+draws; the app 2.2 GB at Shibaura.
 
 `--draw-limit <m>` leaves out the cells drawn (never a car's ground) past that from the eyes: Shibaura's draws without
 and with blocks at 3 km 2,717 / 1,888, 2 km 1,678 / 1,706, 1.5 km 1,282 / 1,267 (blocks start 1 km off, so a near limit
