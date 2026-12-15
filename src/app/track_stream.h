@@ -113,6 +113,7 @@ private:
         sim::V3 offset;
         double wanted = 0; // when it last was
         bool asked = false, read = false;
+        bool ground_asked = false; // its collision asked for (wanted as a car's ground once)
         // Read:
         gt3r::scene::Model model; // its meshes (gone once uploaded), its textures by size and hash
         std::vector<render::MeshSurface> surfaces;
@@ -131,6 +132,8 @@ private:
         PictureKey key{};   // a picture's
         float alpha = -1;
         int level = 0;      // a cell's
+        bool ground = false;    // its collision kept (a car's ground), not only its meshes' wet looks made from it
+        bool collision = false; // its collision alone, for a cell read already
     };
     struct Done {
         Job job;

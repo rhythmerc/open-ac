@@ -111,6 +111,21 @@ void TrackStream::work() {
                 auto c = std::make_unique<Cell>();
                 c->index = job.cell, c->level = job.level;
                 const stream::TrackPack::CellModel cm = pack_->read_cell(job.cell, false, job.level);
+                const auto collision = [&] {
+                    auto g = std::make_shared<sim::TrackCollision>(surfaces_);
+                    const stream::Placed* placed = nullptr;
+                    for (const stream::Placed& m : models_)
+                        if (m.source == pack_->cells()[job.cell].source) placed = &m;
+                    std::vector<std::string> notes;
+                    g->add_model(cm.model, placed ? placed->offset : sim::V3{}, notes, &cm.meshes);
+                    g->build();
+                    return g;
+                };
+                if (job.collision) {
+                    c->collision = collision();
+                    d.cell = std::move(c);
+                    goto done;
+                }
                 ac::Kn5ModelOptions o;
                 o.texels = false, o.unread = true;
                 std::vector<bool> take; // (CSP's model replacements: what they hide)
@@ -137,22 +152,21 @@ void TrackStream::work() {
                 }
                 for (const gt3r::scene::Mesh& m : c->model.meshes) c->mesh_bytes += m.vertices.size() * sizeof(gt3r::scene::Vertex) + m.indices.size() * 4;
                 if (job.level == 0 && pack_->cells()[job.cell].physical > 0) {
-                    auto g = std::make_shared<sim::TrackCollision>(surfaces_);
-                    const stream::Placed* placed = nullptr;
+                    // (kept only for a car's ground: a grid of each cell seen would be gigabytes on a large track)
+                    auto g = collision();
+                    sim::V3 offset{};
                     for (const stream::Placed& m : models_)
-                        if (m.source == pack_->cells()[job.cell].source) placed = &m;
-                    const sim::V3 offset = placed ? placed->offset : sim::V3{};
-                    g->add_model(cm.model, offset, notes, &cm.meshes);
-                    g->build();
+                        if (m.source == pack_->cells()[job.cell].source) offset = m.offset;
                     // What rain does to each mesh from the cell's own ground under it (render/wet.h).
                     const float at[3] = {float(offset.x), float(offset.y), float(offset.z)};
                     for (size_t i = 0; i < c->model.meshes.size() && i < c->surfaces.size(); ++i)
                         if (render::MeshSurface& s = c->surfaces[i]; !s.grass && !c->model.meshes[i].primitives.empty())
                             s.wet = render::wet_kind_on_ground(c->model.meshes[i], at, *g, s.wet);
-                    c->collision = std::move(g);
+                    if (job.ground) c->collision = std::move(g);
                 }
                 d.cell = std::move(c);
             }
+        done:;
         } catch (const std::exception& e) {
             d.error = e.what();
         }
@@ -185,12 +199,14 @@ void TrackStream::take_done() {
         const auto it = cells_.find(key(d.job.cell, d.job.level));
         if (it == cells_.end()) continue; // let go meanwhile
         Cell& c = *it->second;
-        c.read = true;
+        if (!d.job.collision) c.read = true;
         if (!d.cell) continue;
-        c.model = std::move(d.cell->model), c.surfaces = std::move(d.cell->surfaces), c.pictures = std::move(d.cell->pictures);
-        c.lamps = std::move(d.cell->lamps);
-        c.collision = std::move(d.cell->collision), c.mesh_bytes = d.cell->mesh_bytes;
-        if (c.collision) {
+        if (!d.job.collision) {
+            c.model = std::move(d.cell->model), c.surfaces = std::move(d.cell->surfaces), c.pictures = std::move(d.cell->pictures);
+            c.lamps = std::move(d.cell->lamps), c.mesh_bytes = d.cell->mesh_bytes;
+        }
+        if (d.cell->collision && !c.collision) {
+            c.collision = std::move(d.cell->collision);
             const stream::TrackPack::Cell& pc = pack_->cells()[c.index];
             ground_.add(int(c.index), c.collision, sim::V3{pc.lo[0], pc.lo[1], pc.lo[2]} + c.offset,
                         sim::V3{pc.hi[0], pc.hi[1], pc.hi[2]} + c.offset);
@@ -285,8 +301,11 @@ void TrackStream::want(const sim::V3& eyes, const std::vector<sim::V3>& cars) {
         }
         slot->wanted = now;
         if (!slot->asked) {
-            slot->asked = true;
-            (w.ground ? ground_jobs : drawn_jobs).push_back({false, w.cell, {}, -1, w.level});
+            slot->asked = true, slot->ground_asked = w.ground;
+            (w.ground ? ground_jobs : drawn_jobs).push_back({false, w.cell, {}, -1, w.level, w.ground});
+        } else if (w.ground && !slot->ground_asked) { // (read for its drawing: its collision now)
+            slot->ground_asked = true;
+            ground_jobs.push_back({false, w.cell, {}, -1, w.level, true, true});
         }
         // Until it is drawn, the level drawn before stays (upload lets it go as this one goes in).
         if (!slot->gpu && shown >= 0 && shown != w.level) cells_[key(w.cell, shown)]->wanted = now;

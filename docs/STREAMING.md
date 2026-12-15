@@ -312,7 +312,12 @@ than 8 levels apart.
    covered while it loads); the physical cells within 150 m across the ground of each car. The ground's first, then the
    nearest.
 2. Threads read wanted cells from the pack in that order; a cell's ground (`stream/streamed_ground.h`) is in as soon as
-   it is read. Its pictures are then read, the nearest cell's first, each once however many cells use it, and held on
+   it is read, a cell wanted for a car's ground only: a cell drawn has its collision made for its meshes' wet looks and
+   let go (a grid of every cell seen held Los Angeles Canyons' freeroam at 2,528 cells and 5 GB; a cell read for its
+   drawing and later under a car has its collision read then). A collision's grid is in squares of its triangles'
+   middle size across, 4 m at least, 64 m at most (its 36 x 25 km terrain of 30 m triangles in 4 m squares: 34M
+   squares, 2.5 GB; the same lap from the AI driver either way). Its peak on the PC 5.9 -> 2.6 GB, its ground in
+   3.4 s, not 10.6. Its pictures are then read, the nearest cell's first, each once however many cells use it, and held on
    the GPU while any cell drawn uses it. Pictures read and not yet uploaded are held to 256 MB: more wait to be read.
 3. Each frame uploads pictures, then cells whose pictures are all on the GPU, to 48 MB a frame; a cell's item goes at
    the end of the drive's items. Cells unwanted for 3 s are let go: the last streamed item moves into the place of

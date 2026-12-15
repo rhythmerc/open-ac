@@ -79,7 +79,8 @@ public:
     void add_triangle(const V3& a, const V3& b, const V3& c, int surface, int mesh = -1);
     // Another's triangles (built from the same surfaces).
     void merge(const TrackCollision& other);
-    // After the last triangle.
+    // After the last triangle: its grid in squares of `cell`, or of the triangles' middle size across where larger (to
+    // 64 m).
     void build(double cell = 4.0);
 
     // Casts take the cells under the ray's span over X and Z: meant for short rays or steep ones.

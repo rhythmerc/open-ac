@@ -133,7 +133,21 @@ void TrackCollision::merge(const TrackCollision& other) {
 }
 
 void TrackCollision::build(double cell) {
-    cell_ = cell;
+    // At least the triangles' middle size across: a terrain of 30 m triangles over 36 x 25 km in 4 m squares was 34M
+    // squares (2.5 GB); in squares its triangles' size, each over a few, and a few in each.
+    std::vector<float> across;
+    across.reserve(tris_.size());
+    for (const Tri& t : tris_) {
+        const V3 b = t.a + t.e1, c = t.a + t.e2;
+        across.push_back(float(std::max(std::max({t.a.x, b.x, c.x}) - std::min({t.a.x, b.x, c.x}), std::max({t.a.z, b.z, c.z}) - std::min({t.a.z, b.z, c.z}))));
+    }
+    double middle = 0;
+    if (!across.empty()) {
+        std::nth_element(across.begin(), across.begin() + std::ptrdiff_t(across.size() / 2), across.end());
+        middle = across[across.size() / 2];
+    }
+    std::vector<float>().swap(across);
+    cell_ = std::max(cell, std::min(middle, 64.0));
     std::vector<std::pair<long long, unsigned>> in; // each cell a triangle's box is over
     for (unsigned i = 0; i < tris_.size(); ++i) {
         const Tri& t = tris_[i];
