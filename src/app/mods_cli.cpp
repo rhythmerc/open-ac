@@ -52,8 +52,14 @@ int mods_cli(int argc, char** argv) {
         print_list("not installed", c.left);
         return 0;
     }
-    if (folder.empty()) folder = launcher::read_session(user_data_folder() + "/session.json").folder;
+    // (a folder given is that one or nothing: never the install found instead)
+    const bool given = !folder.empty();
+    if (!given) folder = launcher::read_session(user_data_folder() + "/session.json").folder;
     std::string content = launcher::content_folder(folder);
+    if (content.empty() && given) {
+        std::fprintf(stderr, "%s: not a content folder (one with cars/ and tracks/, or an install's content/)\n", folder.c_str());
+        return 1;
+    }
     if (content.empty()) content = launcher::content_folder(launcher::find_install());
     if (content.empty()) {
         std::fprintf(stderr, "no content folder (one with cars/ and tracks/): give --folder\n");
