@@ -177,6 +177,15 @@ not say which wins: our choice):
 - Not read: `SHADER_OVERRIDE_...`, other `RESOURCE_..._n` kinds (colours, other slots), `CULL_MODE`,
   `DEPTH_MODE`, `MATERIAL_FLAG_n` (the wiki: "custom material shader flag 0", no more), `LOD_IN`/`LOD_OUT`, `LAYER`.
 
+Measuring AC with CSP (tools/ac-sweep.py --csp, 2026-12-15): WeatherFX's default style (`base`) has "linear color
+space" on, but it is only drawn with AC's post-processing on: with it off, its setting on or off gives the same
+pictures (CSP lights in display space). With AC's default filter (auto exposure, its tonemap) madrid at midday is nearly
+black (the road 3 levels of 255). Through a filter that adds nothing (AC's default.ini with auto exposure, glare, depth
+of field, sun rays, shimmer, aberration and vignetting off, the linear tonemap at exposure 1) its pictures hold linear
+values (the road 8): at gamma 2.2 they are encoded for the display (the road 48 to 50, the sky 60/96/135; ours, linear:
+32 to 34, 55/81/129; 14 to 18 levels apart over two views where they were 60 apart). The harness's default. CSP's sun
+there is not where AC's sun angle puts ours (the kerbs and walls lit the other way): ❓ to line up.
+
 On madrid_2026 (2026-12-15, AC with CSP through tools/ac-sweep.py --csp): its `2DCROWD?` mesh adjustment hides the
 stands' purple crowd cards; its trees' `ksAlphaRef` 0.001 (they are alpha tested at 1 as shipped: only fully opaque
 texels) makes them whole; `BLEND_MODE = OPAQUE` its buildings (alpha tested at 1 as shipped). Its skid marks (`tyre_skids1`:

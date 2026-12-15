@@ -20,6 +20,12 @@ whatever happens. Only then is open-ac run, so the GPU has one of them at a time
 --csp: AC with Custom Shaders Patch instead, as the player has it, in a copy of its own in ~/.cache/open-ac-csp (the
 install's dwrite.dll linked, its extension/ copied, and the player's CSP settings, Documents/Assetto Corsa/cfg/extension,
 copied from the install's prefix: so their own install and settings are never written). Its pictures in the same views.
+--csp-set file.ini:SECTION.KEY=value: a CSP setting in the copy (as the player would set it), e.g.
+state/lua/wfx_impl/base__settings.ini:LINEAR_COLOR_SPACE.DEV_MODE=1. Each run starts from the player's settings again.
+--pp-neutral [SECTION.KEY=value]: AC's post-processing on through a filter that adds nothing (no auto exposure, the
+linear tonemap, gamma 2.2, no glare, depth of field, sun rays or shimmer): CSP's linear light (WeatherFX's default) is
+only drawn with post-processing on; without it CSP lights in display space. With --csp the default, and open-ac drawn
+in linear light too; --csp-display: post-processing off and open-ac as its preset has it.
 --content <folder>: a folder with cars/ and tracks/ (a mod unpacked outside the install, open-ac --install-mod --folder)
 whose cars and tracks the copy has too, and open-ac is given from there.
 
@@ -30,6 +36,7 @@ written in the repository.
 import argparse, glob, importlib.util, json, math, os, re, shlex, shutil, signal, struct, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+CSP_SET = []  # --csp-set's
 spec = importlib.util.spec_from_file_location("acc", os.path.join(HERE, "ac-compare.py"))
 acc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(acc)
@@ -131,8 +138,70 @@ def vanilla(ac, more=()):
     for d in ("cfg", "screens", "logs"):
         os.makedirs(os.path.join(DOCS, d), exist_ok=True)
     shutil.copytree(os.path.join(ac, "cfg"), os.path.join(DOCS, "cfg"), dirs_exist_ok=True)
-    if CSP and os.path.isdir(os.path.join(acc.DOCS, "cfg/extension")):  # (the player's CSP settings, copied)
-        shutil.copytree(os.path.join(acc.DOCS, "cfg/extension"), os.path.join(DOCS, "cfg/extension"), dirs_exist_ok=True)
+    if CSP:  # (the player's CSP settings, copied afresh, then --csp-set's)
+        shutil.rmtree(os.path.join(DOCS, "cfg/extension"), ignore_errors=True)
+        if os.path.isdir(os.path.join(acc.DOCS, "cfg/extension")):
+            shutil.copytree(os.path.join(acc.DOCS, "cfg/extension"), os.path.join(DOCS, "cfg/extension"))
+        for setting in CSP_SET:
+            csp_set(setting)
+
+
+def csp_set(setting):
+    """'file.ini:SECTION.KEY=value': a CSP setting in the copy's Documents/Assetto Corsa/cfg/extension/file.ini (the
+    player's overrides of extension/config/file.ini; paths under it as CSP names them, e.g.
+    state/lua/wfx_impl/base__settings.ini for WeatherFX's style), the rest of the file kept."""
+    m = re.fullmatch(r"([^:]+):([^.=]+)\.([^=]+)=(.*)", setting)
+    if not m:
+        sys.exit(f"--csp-set {setting}: file.ini:SECTION.KEY=value")
+    name, section, key, value = m.groups()
+    path = os.path.join(DOCS, "cfg/extension", name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    lines = open(path, errors="replace").read().splitlines() if os.path.exists(path) else []
+    at, inside, done = None, False, False
+    for i, line in enumerate(lines):
+        t = line.strip()
+        if t.startswith("["):
+            if inside and not done:
+                at = i
+                break
+            inside = t.upper() == f"[{section.upper()}]"
+        elif inside and t.split("=", 1)[0].strip().upper() == key.upper():
+            lines[i], done = f"{key}={value}", True
+    if not done:
+        if inside or any(l.strip().upper() == f"[{section.upper()}]" for l in lines):
+            lines.insert(at if at is not None else len(lines), f"{key}={value}")
+        else:
+            lines += [f"[{section}]", f"{key}={value}"]
+    open(path, "w").write("\n".join(lines) + "\n")
+
+
+# --pp-neutral's filter: AC's default with nothing of its own (its every key kept: AC stops at one missing); gamma 2.2,
+# the display's encoding of CSP's linear light (at 1 its pictures are linear values, far too dark: madrid, 2026-12-15).
+PP_NEUTRAL = {"AUTO_EXPOSURE.ENABLED": "0", "HEAT_SHIMMER.ENABLED": "0", "TONEMAPPING.FUNCTION": "0", "TONEMAPPING.GAMMA": "2.2",
+              "TONEMAPPING.EXPOSURE": "1", "DOF.ENABLED": "0", "CHROMATIC_ABERRATION.ENABLED": "0", "VIGNETTING.STRENGTH": "0",
+              "GLARE.ENABLED": "0", "GODRAYS.ENABLED": "0", "LENSDISTORTION.ENABLED": "0", "AIRYDISC.ENABLED": "0",
+              "COLOR.SATURATION": "1", "COLOR.HUE": "0", "COLOR.BRIGHTNESS": "1", "COLOR.CONTRAST": "1", "COLOR.SEPIA": "0"}
+
+
+def pp_neutral(changes):
+    """The copy's system/cfg/ppfilters/openac_neutral.ini: its default.ini with PP_NEUTRAL's values, then `changes`
+    (SECTION.KEY=value)."""
+    folder = os.path.join(GAME, "system/cfg/ppfilters")
+    want = dict(PP_NEUTRAL)
+    want.update(c.split("=", 1) for c in changes if c)
+    lines, section = [], ""
+    for line in open(os.path.join(folder, "default.ini"), errors="replace", newline=""):
+        t = line.strip()
+        if t.startswith("["):
+            section = t[1:t.index("]")]
+        elif "=" in t and not t.startswith(";"):
+            key = section + "." + t.split("=", 1)[0].strip()
+            if key in want:
+                line = f"{key.split('.', 1)[1]}={want.pop(key)}" + line[len(line.rstrip("\r\n")):]
+        lines.append(line)
+    if want:
+        sys.exit(f"--pp-neutral: no {', '.join(want)} in AC's default filter")
+    open(os.path.join(folder, "openac_neutral.ini"), "w", newline="").write("".join(lines))
 
 
 class Game:
@@ -152,6 +221,11 @@ class Game:
                                                                                weather=a.weather, sun_angle=a.sun_angle))
         left = {"VIDEO.FULLSCREEN": "0", "VIDEO.WIDTH": WIDTH, "VIDEO.HEIGHT": HEIGHT, "VIDEO.REFRESH": "60", "VIDEO.AASAMPLES": "4",
                 "VIDEO.ANISOTROPIC": "16", "POST_PROCESS.ENABLED": "0"}
+        if a.pp_neutral:
+            pp_neutral(a.pp_neutral)
+            left.update({"POST_PROCESS.ENABLED": "1", "POST_PROCESS.FILTER": "openac_neutral", "POST_PROCESS.GLARE": "0",
+                         "POST_PROCESS.DOF": "0", "POST_PROCESS.RAYS_OF_GOD": "0", "POST_PROCESS.HEAT_SHIMMER": "0",
+                         "POST_PROCESS.FXAA": "0"})
         left.update(v.split("=", 1) for v in a.video)
         lines, section = [], ""
         for line in open(os.path.join(a.ac, "cfg/video.ini")):
@@ -408,7 +482,16 @@ def main():
     p.add_argument("--app", default="build/open-ac")
     p.add_argument("--csp", action="store_true", help="AC with Custom Shaders Patch, as the player has it (its own copy)")
     p.add_argument("--content", action="append", default=[], help="a folder with cars/ and tracks/ the copy has too")
+    p.add_argument("--pp-neutral", action="append", nargs="?", const="", help="AC's post-processing on with a filter "
+                   "of nothing (no auto exposure, the linear tonemap, no effects: CSP's linear light needs it); "
+                   "SECTION.KEY=value to change one of the filter's values")
+    p.add_argument("--csp-display", action="store_true", help="with --csp: AC's post-processing off (CSP then lights in "
+                   "display space) and open-ac as its preset has it; else CSP linear through --pp-neutral, open-ac linear")
+    p.add_argument("--csp-set", action="append", default=[], help="file.ini:SECTION.KEY=value, a CSP setting in the copy")
     a = p.parse_args(argv)
+    CSP_SET.extend(a.csp_set)
+    if a.csp and not a.csp_display and not a.pp_neutral:
+        a.pp_neutral = [""]  # (CSP in linear light, as WeatherFX has it by default; open-ac linear too)
     a.content = [os.path.abspath(os.path.expanduser(c)) for c in a.content]
     use_copy(a.csp)
     a.out = os.path.abspath(a.out)
@@ -429,7 +512,7 @@ def main():
     run_ours(a, ["--track", os.path.join(content_of(a, "tracks", a.track), "tracks", a.track), *(["--layout", a.layout] if a.layout else []),
                  "--car", os.path.join(content_of(a, "cars", a.car), "cars", a.car), "--skin", a.skin, "--place", "AC_START_0", "--weather", a.weather, "--sun-angle",
                  str(a.sun_angle), "--cloud-seed", "1", "--no-hud", "--fov", str(a.fov), "--size", f"{WIDTH}x{HEIGHT}", "--sweep", listed,
-                 "--shot", os.path.join(a.out, "ours"), *extra])
+                 "--shot", os.path.join(a.out, "ours"), *extra, *(["--lighting", "linear"] if a.csp and not a.csp_display else [])])
     compose(a, views)
     print(os.path.join(a.out, "sheet.jpg"))
 
