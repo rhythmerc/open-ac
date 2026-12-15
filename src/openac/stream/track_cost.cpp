@@ -99,6 +99,9 @@ Matrix times(const Matrix& a, const Matrix& b) { // row vectors: a then b
     return r;
 }
 
+// A draw distance this far or none: drawn from anywhere on a track.
+constexpr float kFar = 2000;
+
 void read_node(Cursor& c, ModelCost& out, const Matrix& parent, const float offset[3], int depth) {
     if (depth > 256) throw FormatError("nodes nested too deep");
     const u32 kind = c.u32_();
@@ -112,7 +115,9 @@ void read_node(Cursor& c, ModelCost& out, const Matrix& parent, const float offs
         for (float& f : m) f = c.f32();
         world = times(m, parent);
     } else {
-        c.skip(3); // shadows, visible, transparent
+        c.u8_(); // shadows
+        const bool visible = c.u8_() != 0;
+        c.u8_(); // transparent
         if (kind == 3) {
             const u32 bones = c.u32_();
             for (u32 b = 0; b < bones; ++b) c.str(), c.skip(64);
@@ -121,8 +126,11 @@ void read_node(Cursor& c, ModelCost& out, const Matrix& parent, const float offs
         c.skip(u64(vertices) * (kind == 2 ? 44 : 76));
         const u32 indices = c.u32_();
         c.skip(u64(indices) * 2);
-        c.skip(16); // material, layer, detail distances
+        c.skip(8); // material, layer
+        c.f32();   // lod in
+        const float lod_out = c.f32();
         ++out.meshes, out.vertices += vertices, out.triangles += indices / 3;
+        if (visible && (lod_out <= 0 || lod_out >= kFar)) out.far_triangles += indices / 3;
         if (kind == 2) {
             float s[4];
             for (float& f : s) f = c.f32();
@@ -224,7 +232,7 @@ std::vector<LayoutCost> track_cost(const std::string& root, int max_picture) {
             const ModelCost& mc = it->second;
             l.models.push_back(mc);
             l.file_bytes += mc.bytes, l.readable &= mc.readable;
-            l.meshes += mc.meshes, l.vertices += mc.vertices, l.triangles += mc.triangles;
+            l.meshes += mc.meshes, l.vertices += mc.vertices, l.triangles += mc.triangles, l.far_triangles += mc.far_triangles;
             min_x = std::min(min_x, mc.min_x), max_x = std::max(max_x, mc.max_x);
             min_z = std::min(min_z, mc.min_z), max_z = std::max(max_z, mc.max_z);
             gmin_x = std::min(gmin_x, mc.ground_min_x), gmax_x = std::max(gmax_x, mc.ground_max_x);

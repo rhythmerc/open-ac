@@ -21,7 +21,7 @@ std::string work_folder() { return user_data_folder() + "/cache/tracks"; }
 
 // What a track's models are now: each top-level model's name, size and time (a model changed or added: scanned again).
 std::string models_key(const std::string& root) {
-    std::string key;
+    std::string key = "rule 2;"; // (the rule's: a track scanned by an older one is scanned again)
     for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(root)) {
         if (e.dir || e.name.size() < 4) continue;
         std::string end = e.name.substr(e.name.size() - 4);
@@ -236,6 +236,7 @@ void LauncherJobs::load() {
         n.bytes = u64(t["bytes"].as_number()), n.triangles = u64(t["triangles"].as_number()), n.ground = float(t["ground"].as_number());
         const std::string over = t["over"].as_string();
         n.over_bytes = over.find('b') != std::string::npos, n.over_triangles = over.find('t') != std::string::npos, n.over_ground = over.find('g') != std::string::npos;
+        n.over_far = over.find('f') != std::string::npos;
         n.models = int(t["models"].as_number()), n.model_bytes = u64(t["model_bytes"].as_number());
         n.pack_bytes = u64(t["pack_bytes"].as_number()), n.work_bytes = u64(t["work_bytes"].as_number());
         if (e.key != "packed") entries_[folder] = e; // (a pack's state is looked at again)
@@ -255,7 +256,7 @@ void LauncherJobs::save() const {
         t.set("key", e.key);
         t.set("state", e.packing.state == TrackPacking::State::Wants ? "wants" : e.packing.state == TrackPacking::State::Packed ? "packed" : "fits");
         t.set("bytes", double(n.bytes)), t.set("triangles", double(n.triangles)), t.set("ground", double(n.ground));
-        t.set("over", std::string(n.over_bytes ? "b" : "") + (n.over_triangles ? "t" : "") + (n.over_ground ? "g" : ""));
+        t.set("over", std::string(n.over_bytes ? "b" : "") + (n.over_triangles ? "t" : "") + (n.over_ground ? "g" : "") + (n.over_far ? "f" : ""));
         t.set("models", n.models), t.set("model_bytes", double(n.model_bytes)), t.set("pack_bytes", double(n.pack_bytes)), t.set("work_bytes", double(n.work_bytes));
         tracks.set(folder, t);
     }

@@ -134,6 +134,13 @@ TEST(pack_need_by_the_headset_thresholds) {
     CHECK(n.wants && n.over_ground && !n.over_triangles);
     n = stream::pack_need({layout((2600ull << 20) * 3 / 16, 1'000'000, 1)});
     CHECK(n.wants && n.over_bytes);
+    // Kunos-sized, every mesh drawn from anywhere (no draw distances): wants it; Nordschleife's 1.4 M does not.
+    stream::LayoutCost undistanced = layout(laguna_texels / 2, 3'050'000, 2.2f);
+    undistanced.far_triangles = 3'050'000;
+    n = stream::pack_need({undistanced});
+    CHECK(n.wants && n.over_far && !n.over_triangles && !n.over_bytes && !n.over_ground && n.far_triangles == 3'050'000);
+    undistanced.far_triangles = 1'410'000;
+    CHECK(!stream::pack_need({undistanced}).wants);
     // A model it cannot read (an encrypted one): it cannot be packed, so it is not asked for.
     stream::LayoutCost locked = layout(laguna_texels, 15'000'000, 25);
     locked.readable = false;

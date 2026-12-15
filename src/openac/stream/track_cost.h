@@ -25,6 +25,7 @@ struct ModelCost {
     };
     std::vector<Picture> pictures;
     u64 meshes = 0, vertices = 0, triangles = 0;
+    u64 far_triangles = 0; // of the meshes drawn with no draw distance, or one of 2 km or more: drawn from anywhere
     // The meshes' bounds across the ground (x, z) in the track's frame, from their spheres' centers; min > max: none.
     float min_x = 1e30f, max_x = -1e30f, min_z = 1e30f, max_z = -1e30f;
     // Its physical meshes' (the ground driven on: named 1ROAD, 2GRASS, ...), from their spheres (radii taken to 500 m
@@ -42,6 +43,7 @@ struct LayoutCost {
     u64 file_bytes = 0, pictures = 0, picture_file_bytes = 0, unknown_pictures = 0;
     u64 texels = 0; // the pictures', each halved until it fits the size asked for
     u64 meshes = 0, vertices = 0, triangles = 0;
+    u64 far_triangles = 0; // ModelCost::far_triangles
     float width = 0, depth = 0;               // meters across x and z, every mesh (far scenery too)
     float ground_width = 0, ground_depth = 0; // the ground driven on
     bool readable = true;       // every model read

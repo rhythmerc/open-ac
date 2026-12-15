@@ -89,7 +89,7 @@ PackNeed pack_need(const std::vector<LayoutCost>& layouts) {
     for (const LayoutCost& l : layouts) {
         n.packable &= l.readable;
         n.bytes = std::max(n.bytes, l.rgba_bytes() + l.mesh_bytes());
-        n.triangles = std::max(n.triangles, l.triangles);
+        n.triangles = std::max(n.triangles, l.triangles), n.far_triangles = std::max(n.far_triangles, l.far_triangles);
         n.ground = std::max({n.ground, l.ground_width, l.ground_depth});
         pack = std::max(pack, l.astc_bytes() + l.mesh_bytes());
         for (const ModelCost& m : l.models) models[m.file] = m.bytes;
@@ -97,7 +97,8 @@ PackNeed pack_need(const std::vector<LayoutCost>& layouts) {
     n.over_bytes = n.bytes > kHeadsetMostBytes;
     n.over_triangles = n.triangles > kHeadsetMostTriangles;
     n.over_ground = n.ground > kHeadsetMostGround;
-    n.wants = n.packable && !layouts.empty() && (n.over_bytes || n.over_triangles || n.over_ground);
+    n.over_far = n.far_triangles > kHeadsetMostFarTriangles;
+    n.wants = n.packable && !layouts.empty() && (n.over_bytes || n.over_triangles || n.over_ground || n.over_far);
     n.models = int(models.size());
     for (const auto& [file, bytes] : models) n.model_bytes += bytes;
     // A headset's pack: its pictures as ASTC with their mips and its meshes, and a twentieth more for the cells' made

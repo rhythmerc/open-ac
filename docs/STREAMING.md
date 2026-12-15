@@ -218,8 +218,11 @@ eyes at 1.25, 599 MHz; memory 40 s in: `dumpsys meminfo`, the system's `MemAvail
 Every Kunos track fits whole with room to spare and draws in the same time as Barcelona: none wants a pack. (SRP,
 streamed: 3.7 GB, 1.7 GB free.) The headers' count is within a fifth of what a drive loads. A track wants its pack on
 the Quest past any of: its pictures (RGBA, as the drive's `--max-picture` has them) and meshes over 2.5 GB together (the
-most of Kunos': Laguna Seca, 2.1 GB); over 10 M triangles (Kunos': 8.5 M); its ground over 10 km across (Kunos': 6.7 km).
-The two large mods above pass the last two; SRP all three.
+most of Kunos': Laguna Seca, 2.1 GB); over 10 M triangles (Kunos': 8.5 M); its ground over 10 km across (Kunos': 6.7 km);
+over 2 M triangles drawn from anywhere (meshes with no draw distance, or one of 2 km or more: Kunos' 0.18 to 0.75 M,
+Nordschleife's 1.41 M). The two large mods above pass the second and third; SRP the first three. The last caught Madrid
+Street Circuit v0.6: Kunos-sized (3.05 M triangles, 1 GB of pictures) but no draw distances at all, so all of it drawn
+from its pit lane, three times Spa's triangles there (1.01 M to 0.34 M); its later release has 0.46 M so drawn.
 
 Pacific Coast (Cruise) from its models on the Quest, the same way: loaded in 4.7 s (8.2 M triangles drawn of the 15.3 M
 its models hold, 1,008 MB of pictures), then 15 fps: the GPU 57.8 ms a frame (eyes 43.1, motion 12.5), 1,748 draws and

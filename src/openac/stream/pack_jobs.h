@@ -17,15 +17,19 @@ namespace openac::stream {
 constexpr u64 kHeadsetMostBytes = 2560ull << 20; // its pictures (RGBA) and meshes together: 2.5 GB
 constexpr u64 kHeadsetMostTriangles = 10'000'000;
 constexpr float kHeadsetMostGround = 10'000; // m: its ground across, the longer way
+// Its triangles drawn from anywhere (LayoutCost::far_triangles): Kunos' most 1.4 M (Nordschleife), a mod with no draw
+// distances 3.05 M of its 3.05 M, three times Spa's triangles in view from its pit lane. A pack cuts them by square,
+// with levels.
+constexpr u64 kHeadsetMostFarTriangles = 2'000'000;
 constexpr int kHeadsetMostPicture = 2048;    // the pictures counted as a headset's drive holds them (--max-picture)
 
 // Whether a track wants its pack, and what packing it would take.
 struct PackNeed {
     bool wants = false;
     bool packable = true; // every model read (an encrypted one cannot be packed)
-    bool over_bytes = false, over_triangles = false, over_ground = false;
+    bool over_bytes = false, over_triangles = false, over_ground = false, over_far = false;
     // The most of any layout's: its pictures and meshes, its triangles, its ground across.
-    u64 bytes = 0, triangles = 0;
+    u64 bytes = 0, triangles = 0, far_triangles = 0;
     float ground = 0;
     int models = 0;      // the model files a pack stands for (every layout's, each once)
     u64 model_bytes = 0; // their size
