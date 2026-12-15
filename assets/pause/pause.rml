@@ -153,7 +153,7 @@
 				<button class="word" data-class-on="!taa" data-event-click="set('taa', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
 				<button class="word" data-class-on="taa" data-event-click="set('taa', 'on')"><p class="keep">On</p><p class="show">On</p></button>
 			</div></div>
-			<div class="setting" data-if="headset &amp;&amp; taa"><div class="what"><p>Sharpen</p><p class="about">The headset sharpens the picture</p></div><div class="choice">
+			<div class="setting" data-if="headset &amp;&amp; taa"><div class="what"><p>Sharpen</p><p class="about">Sharper while drawn below full size</p></div><div class="choice">
 				<button class="word" data-class-on="!sharpen" data-event-click="set('sharpen', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
 				<button class="word" data-class-on="sharpen" data-event-click="set('sharpen', 'on')"><p class="keep">On</p><p class="show">On</p></button>
 			</div></div>

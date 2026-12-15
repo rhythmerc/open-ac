@@ -1019,16 +1019,6 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             dynamic.set_taa_auto(taa_auto && !taa_checked);
             const bool taa_now = scene.temporal().has_value() && (taa_checked ? frame / 60 % 2 == 0 : dynamic.taa());
             scene.taa_auto_off = taa_auto && !taa_now;
-            // The compositor's sharpening with TAA alone: the plain MSAA picture TAA Auto draws in its place looks worse
-            // sharpened (by eye, in the headset).
-            if (const std::optional<bool> sharpen = scene.sharpen()) {
-                const int sharpening = *sharpen && !scene.taa_auto_off ? 1 : 0;
-                if (session->settings().sharpening != sharpening) {
-                    gt3r::xr::Settings s = session->settings();
-                    s.sharpening = sharpening;
-                    session->set_settings(s);
-                }
-            }
             if (scene.msaa() > 0) msaa_chosen = scene.msaa();
             const int auto_msaa = std::max(msaa_chosen, 2);
             const int wanted = scene.taa_auto_off ? auto_msaa : msaa_chosen;
@@ -1197,6 +1187,20 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             session->set_eye_array_size(size.shown_w, size.shown_h);
             if (temporal) taa->use_part(part);
             session->set_eye_array_area(dynamic_on ? part.shown_w : 0, dynamic_on ? part.shown_h : 0); // (0: all of it)
+            // The compositor's sharpening, chosen: only while the eyes are drawn smaller than shown at the size chosen. Drawn
+            // whole, it looks worse sharpened, and so does the plain MSAA picture TAA Auto draws in TAA's place (by eye, in the
+            // headset). (Taken at this frame's end.)
+            if (const std::optional<bool> sharpen = scene.sharpen()) {
+                const bool whole = part.w >= size.shown_w && part.h >= size.shown_h;
+                const int sharpening = *sharpen && !scene.taa_auto_off && !whole ? 1 : 0;
+                if (session->settings().sharpening != sharpening) {
+                    gt3r::xr::Settings s = session->settings();
+                    s.sharpening = sharpening;
+                    session->set_settings(s);
+                    SDL_Log("headset: sharpening %s (the eyes drawn at %dx%d of %dx%d)", sharpening ? "on" : "off", part.w, part.h,
+                            size.shown_w, size.shown_h);
+                }
+            }
             if (shooting && !shot_target) {
                 shot_target = array_texture(device, format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1,
                                             size.shown_w, size.shown_h);

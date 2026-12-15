@@ -484,7 +484,7 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     ImGui::EndDisabled();
     ImGui::BeginDisabled(!live.can_sharpen);
     ImGui::Checkbox("Sharpen", &live.sharpen);
-    ImGui::SetItemTooltip("The headset sharpens the picture as it shows it");
+    ImGui::SetItemTooltip("The headset sharpens the picture as it shows it, while the eyes are drawn smaller than their size");
     ImGui::EndDisabled();
     fit("View");
     ImGui::EndChild();

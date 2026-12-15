@@ -94,9 +94,11 @@ They apply at once, behind the screen.
 - **MSAA and TAA** (a PC's) are apart: either, both or neither. TAA takes in the car too (its cabin and outline) only without
   MSAA, which smooths those edges itself (`PlayerSettings::taa_car`). A settings file from before they were apart
   (`"antialiasing"`) is read as it meant: TAA was TAA over 2xMSAA.
-- **The headset's antialiasing** is not the player's: TAA alone, the car too (no MSAA), at a blend of 0.45, and while
-  dynamic resolution draws smaller, TAA enlarges what is drawn to the eyes' size (docs/PLAN.md "Dynamic resolution",
-  Upscaling). The debug panel still has all of it: MSAA, TAA, Blend, Upscale, and TAA Auto (2x MSAA in TAA's place while
+- **The headset's antialiasing** is not the player's: TAA over 2x MSAA, the car by MSAA alone (its 2x is enough in the
+  cabin, and TAA there cost noticeable resolution), at a blend of 0.45, and while dynamic resolution draws smaller, TAA
+  enlarges what is drawn to the eyes' size (docs/PLAN.md "Dynamic resolution", Upscaling); by eye in the Quest
+  2026-12-15, the picture much the better for the 2x MSAA, steady enough at 0.45 at any size. Sharpen (on) sharpens only
+  while the eyes are drawn smaller than their size: drawn whole, the picture looks worse sharpened. The debug panel still has all of it: MSAA, TAA, Blend, Upscale, and TAA Auto (2x MSAA in TAA's place while
   dynamic resolution keeps the eyes below 0.8 of their size, docs/PLAN.md "TAA Auto"; `--taa-auto`, off).
 - **Reflections**: the reflection map's side, Low 128, Medium 256, High 512 texels (Sky: none, the sky alone); on a PC alone. In the headset it is 256, fixed (128 and 512 looked alike on the Quest; 512 cost more). The debug
   panel's finer choices show as the nearest above.
