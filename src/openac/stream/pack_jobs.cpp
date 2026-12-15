@@ -91,7 +91,7 @@ PackNeed pack_need(const std::vector<LayoutCost>& layouts) {
         n.bytes = std::max(n.bytes, l.rgba_bytes() + l.mesh_bytes());
         n.triangles = std::max(n.triangles, l.triangles), n.far_triangles = std::max(n.far_triangles, l.far_triangles);
         n.ground = std::max({n.ground, l.ground_width, l.ground_depth});
-        pack = std::max(pack, l.astc_bytes() + l.mesh_bytes());
+        pack = std::max(pack, l.astc_bytes() + l.mesh_bytes() * 33 / 10);
         for (const ModelCost& m : l.models) models[m.file] = m.bytes;
     }
     n.over_bytes = n.bytes > kHeadsetMostBytes;
@@ -101,10 +101,12 @@ PackNeed pack_need(const std::vector<LayoutCost>& layouts) {
     n.wants = n.packable && !layouts.empty() && (n.over_bytes || n.over_triangles || n.over_ground || n.over_far);
     n.models = int(models.size());
     for (const auto& [file, bytes] : models) n.model_bytes += bytes;
-    // A headset's pack: its pictures as ASTC with their mips and its meshes, and a twentieth more for the cells' made
-    // levels (LA Canyons: 901 MB so counted, 942 built). Built, the first pass holds the models' pictures as they are
-    // beside the meshes (about the models' size) while the pack is written from it.
-    n.pack_bytes = pack + pack / 20;
+    // A headset's pack: its pictures as ASTC with their mips, and its meshes 3.3 times over: cut into cells, the cells'
+    // made levels and the far blocks of format 6 (built: madrid_2026 502 MB, so counted 502; Los Angeles Canyons 2,073,
+    // counted 2,515; SRP 4,730, counted 5,196: over rather than under, the room asked for being from it). Built, the
+    // first pass holds the models' pictures as they are beside the meshes (about the models' size) while the pack is
+    // written from it.
+    n.pack_bytes = pack;
     n.work_bytes = std::max(n.model_bytes + n.model_bytes / 20 + n.pack_bytes, 2 * n.pack_bytes);
     return n;
 }

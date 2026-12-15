@@ -154,7 +154,7 @@ TEST(pack_need_by_the_headset_thresholds) {
     n = stream::pack_need({a, b});
     CHECK(n.wants && n.over_triangles && n.over_ground && n.triangles == 11'000'000 && n.ground == 12'000);
     CHECK(n.models == 2 && n.model_bytes == (700ull << 20));
-    CHECK(n.pack_bytes > b.astc_bytes() + b.mesh_bytes() && n.pack_bytes < (b.astc_bytes() + b.mesh_bytes()) * 11 / 10);
+    CHECK(n.pack_bytes == b.astc_bytes() + b.mesh_bytes() * 33 / 10); // (the larger layout's: its meshes with their levels and blocks)
     CHECK(n.work_bytes >= n.model_bytes + n.pack_bytes);
     CHECK(!stream::pack_need(std::vector<stream::LayoutCost>{}).wants);
 }

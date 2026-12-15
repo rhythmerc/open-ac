@@ -592,7 +592,7 @@
 		<p class="lead-small">Packing rebuilds this track for the headset by compressing its textures and chunking its geometry into streamable sections.</p>
 		<div class="cf-tiles">
 			<div class="cf-tile"><p class="strong">Smoother</p><p class="small">Only the road around you is held, so the frame rate holds and it starts quickly.</p></div>
-			<div class="cf-tile"><p class="strong">Smaller, usually</p><p class="small">{{cf_models}}</p></div>
+			<div class="cf-tile"><p class="strong">Lighter far away</p><p class="small">Distant scenery gets two simpler levels of detail, so long views cost little.</p></div>
 		</div>
 		<div class="cf-warn"><line-icon name="caution" data-class-caution="models_go"/><p>{{cf_warn}}</p></div>
 		<p class="small" data-class-caution="cf_short">{{cf_time}}</p>

@@ -81,8 +81,9 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   on its screen, an amber band, "Packing required", with Pack (queued at once) and Why?, its picture lower to make room;
   its card a "Packing required" mark, and a bar while it packs; the list a To pack only box. While it packs the band says how
   far; if it failed, why, with Retry. Drive is grayed, its hint "Pack it first" with Pack now. Why? opens the pack's
-  explanation: "Pack LA Canyons?", Smoother and Smaller, usually ("Models now 1.5 GB; the pack about 1.1 GB."), what is
-  deleted, and the room it needs; Pack queues it and opens Jobs, Not now closes it. A packed track says "Packed for the headset · 1.1 GB · 0.4 GB freed" under its picture, and "packed" on
+  explanation: "Pack LA Canyons?", Smoother and Lighter far away (distant scenery in two simpler levels of detail; a
+  pack is not smaller than the models now that it holds them), what is deleted, the pack's size beside the models',
+  and the room it needs; Pack queues it and opens Jobs, Not now closes it. A packed track says "Packed for the headset · 2.1 GB" under its picture (and "· 0.4 GB freed" were it smaller than its models), and "packed" on
   its card.
 - **Drive's hint**: over Drive while the pointer is on it and it waits (the headset's pointer hovers too; on a
   touchscreen, which does not, pressing grayed Drive shows it), why: a download, Steam's or CSP's (the optional ones

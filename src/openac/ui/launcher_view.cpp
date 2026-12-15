@@ -293,7 +293,7 @@ struct LauncherView::State {
     // Packing (set_packing): the chosen track's band, the confirmation, Settings' Big tracks.
     bool packs_on = false, pack_only = false, confirm_open = false, cf_can = true, cf_short = false, on_arrival = false, models_go = true;
     Packing packing;
-    Rml::String tp_state, tp_line, tp_share = "0%", tp_pct, tp_figures, tp_packed, cf_name, cf_models, cf_pack, cf_warn, cf_time, arrive_line;
+    Rml::String tp_state, tp_line, tp_share = "0%", tp_pct, tp_figures, tp_packed, cf_name, cf_pack, cf_warn, cf_time, arrive_line;
     int to_pack_n = 0;
     std::string pack_for() const; // the chosen track's pack job's state: "", "waiting", "going", "failed", "done"
     const launcher::Job* pack_job(const std::string& track) const;
@@ -476,7 +476,7 @@ bool LauncherView::State::bind() {
         {"set_storage_share", &set_storage_share}, {"base_line", &base_line}, {"base_share", &base_share}, {"filter_show", &filter_show},
         {"csp_head", &csp_head}, {"csp_sub", &csp_sub}, {"csp_act", &csp_act}, {"csp_do", &csp_do}, {"csp_tone", &csp_tone}, {"extras_line", &extras_line},
         {"extras_act", &extras_act}, {"tp_state", &tp_state}, {"tp_line", &tp_line}, {"tp_share", &tp_share}, {"tp_pct", &tp_pct},
-        {"tp_figures", &tp_figures}, {"tp_packed", &tp_packed}, {"cf_name", &cf_name}, {"cf_models", &cf_models},
+        {"tp_figures", &tp_figures}, {"tp_packed", &tp_packed}, {"cf_name", &cf_name},
         {"cf_pack", &cf_pack}, {"tip_kind", &tip_kind}, {"tip_title", &tip_title}, {"tip_job", &tip_job}, {"tip_pct", &tip_pct},
         {"tip_share", &tip_share}, {"tip_more", &tip_more}, {"tip_why", &tip_why}, {"cf_warn", &cf_warn}, {"cf_time", &cf_time}, {"arrive_line", &arrive_line}, {"hint_head", &hint_head}, {"hint_names", &hint_names}, {"hint_share", &hint_share}, {"hint_amount", &hint_amount},
         {"weather_look", &weather_look}, {"rain_fig", &rain_fig}, {"clouds_fig", &clouds_fig}, {"fog_fig", &fog_fig}, {"wind_fig", &wind_fig}, {"storm_fig", &storm_fig}, {"time_fig", &time_fig}, {"pace", &pace}};
@@ -1612,7 +1612,7 @@ void LauncherView::State::describe_packing() {
     to_pack_n = 0;
     for (const auto& [id, t] : packing.tracks)
         if (t.state == T::Wants && !pack_job(id) && installed.track(id)) ++to_pack_n;
-    arrive_line = std::string("Tracks too big for the headset are packed once added, from a mod or a PC: a steady frame rate and usually less room. ") +
+    arrive_line = std::string("Tracks too big for the headset are packed once added, from a mod or a PC: a steady frame rate, far scenery in simpler levels of detail. ") +
                   (models_go ? "Their .kn5 models are replaced by the pack." : "Their .kn5 models stay; the pack goes in open-ac's cache.") +
                   (to_pack_n > 0 ? " " + count_of(to_pack_n, "track", "tracks") + " to pack now." : "");
     if (!packs_on) return;
@@ -1631,14 +1631,15 @@ void LauncherView::State::describe_packing() {
         const stream::PackNeed& n = t->need;
         // The confirmation.
         cf_name = "Pack " + track_name + "?";
-        cf_models = "Models now " + size_of(n.model_bytes) + "; the pack about " + size_of(n.pack_bytes) + ".";
         cf_warn = models_go ? "Its " + count_of(n.models, "model file", "model files") +
                                   " (.kn5) are deleted once the pack is built. Its layouts, AI lines and other files stay."
                             : "Its " + count_of(n.models, "model file", "model files") + " (.kn5) stay; the pack is kept in open-ac's cache.";
         cf_can = packing.free == 0 || packing.free >= n.work_bytes, cf_short = !cf_can;
-        cf_time = "A few minutes, in Jobs. Needs " + size_of(n.work_bytes) + " free while it works; " +
+        // (the pack's size beside the models': not smaller now that it holds far levels and blocks besides)
+        const std::string sizes = "The pack about " + size_of(n.pack_bytes) + " (models now " + size_of(n.model_bytes) + "). ";
+        cf_time = sizes + "A few minutes, in Jobs. Needs " + size_of(n.work_bytes) + " free while it works; " +
                   (packing.free > 0 ? (cf_can ? "" : "only ") + gb(packing.free) + " GB free." : "");
-        if (packing.free == 0) cf_time = "A few minutes, in Jobs. Needs " + size_of(n.work_bytes) + " free while it works.";
+        if (packing.free == 0) cf_time = sizes + "A few minutes, in Jobs. Needs " + size_of(n.work_bytes) + " free while it works.";
     }
 }
 

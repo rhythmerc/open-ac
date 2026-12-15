@@ -113,7 +113,7 @@ LauncherView::Packing made_up_packing(const std::string& state, const std::strin
     stream::PackNeed big;
     big.wants = big.packable = true, big.over_bytes = big.over_triangles = true;
     big.bytes = 3'100'000'000ull, big.triangles = 11'800'000, big.ground = 7400, big.models = 21;
-    big.model_bytes = 1'500'000'000ull, big.pack_bytes = 1'100'000'000ull, big.work_bytes = 2'700'000'000ull;
+    big.model_bytes = 1'300'000'000ull, big.pack_bytes = 2'500'000'000ull, big.work_bytes = 5'000'000'000ull; // (Los Angeles Canyons')
     for (size_t i = 0; i < l.tracks.size(); ++i) {
         stream::TrackPacking t;
         if (l.tracks[i].id == chosen) {
@@ -122,7 +122,7 @@ LauncherView::Packing made_up_packing(const std::string& state, const std::strin
         } else if (i % 3 == 1) t.state = stream::TrackPacking::State::Wants;
         else if (i % 5 == 4) t.state = stream::TrackPacking::State::Packed;
         if (t.state == stream::TrackPacking::State::Wants) t.need = big;
-        if (t.state == stream::TrackPacking::State::Packed) t.pack_bytes = 1'100'000'000ull, t.freed = 400'000'000, t.freed_known = true;
+        if (t.state == stream::TrackPacking::State::Packed) t.pack_bytes = 2'100'000'000ull, t.freed = -800'000'000, t.freed_known = true; // (a pack is bigger than its models now)
         p.tracks[l.tracks[i].id] = t;
     }
     return p;
