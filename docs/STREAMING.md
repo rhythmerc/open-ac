@@ -331,7 +331,9 @@ than 8 levels apart.
    still culled on its own first; the joined run's sphere is about all of them. Pieces keep their names (configs name
    them). Pacific Coast on the Quest (eyes 1.0): 3,655 draws to 2,444 at its busiest place, the eyes 21.7 to 20.8 ms
    and 22.4 to 21.2 at the next, the frame recorded in 19.6 to 20 ms instead of 22 to 23.4. The same pictures (12 views
-   on the desktop, none a pixel apart).
+   on the desktop, none a pixel apart). Space warp's motion pass joins them too (in each model's order, with the same
+   numbers for the motion): 6.9 to 5.9 ms and 6.3 to 5.7, its motion and depth the same to the byte; the frame 2 ms
+   less in all (32.9 to 30.8, 33.2 to 31.3 ms: two runs each).
 
 ✔ SRP, Shibaura's parking area, the Abarth (PC, RTX 3060 Ti, 1600x900): the ground in at once, the first picture's cells
 (677 of the 956 wanted) drawn 1.1 s later, the rest within two seconds. Flown 3 km north at 60 m/s 60 m up: no cell

@@ -3055,6 +3055,30 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
             SDL_BindGPUVertexBuffers(pass, 0, &vbuf, 1);
             const SDL_GPUBufferBinding ibuf{item.model->index_buffer(), 0};
             SDL_BindGPUIndexBuffer(pass, &ibuf, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            // A draw held back while the next mesh may join it (set_join_draws: side by side, one primitive each, drawn
+            // alike), the item's static meshes only.
+            struct Held {
+                MotionVertexUniforms vu;
+                float params[8];
+                SDL_GPUTextureSamplerBinding tb{};
+                bool textured = false;
+                Uint32 first = 0, count = 0;
+                Sint32 vertex_offset = 0;
+                size_t mesh = 0;
+                bool open = false, joinable = false;
+            } held;
+            MotionVertexUniforms pushed{};
+            bool any_pushed = false;
+            const auto flush = [&] {
+                if (!held.open) return;
+                if (!any_pushed || std::memcmp(&pushed, &held.vu, sizeof(pushed)) != 0) // (a mesh's primitives share it)
+                    SDL_PushGPUVertexUniformData(cmd, 0, &held.vu, sizeof(held.vu)), pushed = held.vu, any_pushed = true;
+                if (held.textured) SDL_BindGPUFragmentSamplers(pass, 0, &held.tb, 1);
+                SDL_PushGPUFragmentUniformData(cmd, 0, held.params, sizeof(held.params));
+                SDL_DrawGPUIndexedPrimitives(pass, held.count, 1, held.first, held.vertex_offset, 0);
+                held.open = false;
+            };
+            const bool may_join = join_draws_ && !item.moves && !item.travels;
             for (size_t mi = 0; mi < meshes.size(); ++mi) {
                 const gr::GpuModel::MeshInfo& mesh = meshes[mi];
                 if (mesh.lod != 0 || !item.drawn(mi)) continue;
@@ -3071,7 +3095,6 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                     continue; // (far foliage: the ground behind it moves alike)
                 const gr::Mat4 before = was * mesh.transform;
                 for (int k = 0; k < 16; ++k) vu.model[k] = world.m[size_t(k)], vu.last_model[k] = before.m[size_t(k)];
-                SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
                 // The depth's mark for temporal antialiasing (a mirror's only near the eyes, where it is told by its size).
                 const MeshSurface* own = surface_of(item, &mesh);
                 bool mirror = false;
@@ -3089,19 +3112,30 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                     // (A blended one's low threshold is not what hides the world: a windshield's dust at 0.13 passes 0.05.)
                     const bool blended = (p.flags & gt3r::scene::kAlphaBlend) != 0;
                     const float threshold = detail ? kOpaque : p.alpha_ref < 0 ? 0.5f : blended ? std::max(p.alpha_ref, 0.5f) : p.alpha_ref;
-                    float params[8] = {y_sign, threshold, depth_mark, detail ? kDetail : 0.0f, bias, 0.0f, 0.0f, 0.0f};
+                    const float params[8] = {y_sign, threshold, depth_mark, detail ? kDetail : 0.0f, bias, 0.0f, 0.0f, 0.0f};
+                    SDL_GPUTextureSamplerBinding tb{};
                     if (cutout) {
                         const bool textured = p.texture >= 0 && size_t(p.texture) < textures.size() && textures[size_t(p.texture)].texture;
                         if (detail && !textured) continue; // (a plain blended color: even, glass)
                         const gr::GpuModel::TextureInfo* t = textured ? &textures[size_t(p.texture)] : nullptr;
-                        const SDL_GPUTextureSamplerBinding tb{t ? t->texture : ctx_.white_texture(),
-                                                              ctx_.sampler(t && t->clamp_u, t && t->clamp_v, t && t->no_mips)};
-                        SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
+                        tb = {t ? t->texture : ctx_.white_texture(), ctx_.sampler(t && t->clamp_u, t && t->clamp_v, t && t->no_mips)};
                     }
-                    SDL_PushGPUFragmentUniformData(cmd, 0, params, sizeof(params));
-                    SDL_DrawGPUIndexedPrimitives(pass, p.index_count, 1, mesh.index_offset + p.first_index, mesh.vertex_offset, 0);
+                    const bool single = may_join && mesh.primitives.size() == 1;
+                    if (held.open && held.joinable && single && held.mesh + 1 == mi && meshes[held.mesh].joins(mesh) &&
+                        mesh.index_offset + p.first_index == held.first + held.count && mesh.vertex_offset == held.vertex_offset &&
+                        std::memcmp(&held.vu, &vu, sizeof(vu)) == 0 && std::memcmp(held.params, params, sizeof(params)) == 0 &&
+                        (!cutout || (held.tb.texture == tb.texture && held.tb.sampler == tb.sampler))) {
+                        held.count += p.index_count, held.mesh = mi; // (drawn with the held one)
+                        continue;
+                    }
+                    flush();
+                    held.vu = vu, std::copy(std::begin(params), std::end(params), held.params);
+                    held.tb = tb, held.textured = cutout != 0;
+                    held.first = mesh.index_offset + p.first_index, held.count = p.index_count, held.vertex_offset = mesh.vertex_offset;
+                    held.mesh = mi, held.open = true, held.joinable = single;
                 }
             }
+            flush();
         }
     }
     last_at_.clear();
