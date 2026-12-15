@@ -8,6 +8,7 @@
 #include "openac/formats/csp/material_adjustments.h"
 #include "openac/formats/csp/model_replacements.h"
 #include "openac/formats/csp/track_lights.h"
+#include "openac/formats/csp/scene_changes.h"
 #include "openac/render/forward.h"
 
 #include "scene/model.h"
@@ -64,6 +65,12 @@ public:
     void use_models(bool on) { models_ = on; }
     // The nodes of `kn5` (the model `file`) its replacements hide, with what is under them; empty when none.
     std::vector<bool> hidden(const ac::Kn5& kn5, std::string_view file) const;
+    // Its shader replacements and mesh adjustments (csp/scene_changes.h) made to `kn5` (the model `file`) as it is read,
+    // in the file's order: materials' blend modes and numbers (a mesh named in MESHES given a material of its own), and
+    // meshes' flags; then hidden(). The nodes not to be drawn, with what is under them; empty when none. Nothing
+    // without use_models (vanilla's models).
+    std::vector<bool> prepare(ac::Kn5& kn5, std::string_view file) const;
+    size_t scene_changes() const { return changes_.size(); }
     const std::vector<csp::ModelReplacement>& replacements() const { return replace_; }
     size_t adjustments() const { return adjust_.size(); }
     size_t conditions() const { return conditions_.list().size(); }
@@ -77,6 +84,7 @@ private:
     std::vector<csp::LightSpec> lights_;
     std::vector<int> light_condition_; // each light's condition (-1: none, always on)
     std::vector<csp::ModelReplacement> replace_;
+    std::vector<csp::SceneChange> changes_;
     std::string folder_; // the config's
     bool models_ = false;
     std::vector<Lamp> fixed_;

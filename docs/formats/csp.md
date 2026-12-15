@@ -144,3 +144,34 @@ project (2026-12): 180 sections over its track configs, 158 inserting, 83 hiding
 An inserted model is drawn only (none of its meshes is physical), so a drive's physics is the same with the "CSP
 configs" switch on or off; with it off, nothing is hidden or inserted.
 
+
+## Shader replacements and mesh adjustments (`[SHADER_REPLACEMENT_...]`, `[MESH_ADJUSTMENT_...]`)
+
+From CSP's wiki pages "General – Shader replacements", "Mesh adjustment" and "General – Scene queries" (read for
+facts). Shader replacements are "completely static, applied once either during loading or after config change": a
+section names materials (`MATERIALS`) or meshes (`MESHES`; "each mesh in MESHES would get its own material") and
+changes them. Mesh adjustments change meshes' flags alone.
+
+Read so far (src/openac/formats/csp/scene_changes.h), applied to a track's model as it is read (light::CspTrack::prepare:
+whole tracks, and each cell of a pack), in the file's order, a later section's value over an earlier's (the wiki does
+not say which wins: our choice):
+
+- `MATERIALS`, `MESHES`: patterns (`?` any run of characters, the whole name, case ignored); in `MATERIALS` also
+  `material:`, `shader:`, `texture:` with a name. Queries in braces and other properties are left out, with a note.
+- `IS_VISIBLE` ("set to 0 to hide mesh"); a mesh adjustment's `IS_RENDERABLE` and `IS_ACTIVE` (the wiki: non-renderable
+  meshes are used for physics): 0, not drawn. Drawing alone: the track's collision is read before (SRP's and madrid's
+  hidden meshes stay physical).
+- `IS_TRANSPARENT`, `CAST_SHADOWS` (0, 1; `TERRAIN`, "only when the sun is low", as 1).
+- `BLEND_MODE`: `OPAQUE` (no blending, no alpha test), `ALPHA_TEST`, `ALPHA_BLEND` (blended, no alpha test of its own);
+  `alpha-to-coverage` (madrid_2026 writes it; not in the wiki) as the kn5's mode of that name. Case and `-` for `_`
+  ignored. `ADD`, `MULTIPLY`, `TRANSPARENT_AS_BLACK`: not read.
+- `PROP_n`, `PROP_...` and `KEY_n`/`VALUE_n`: a material's number by name (one to four values: a number, or a colour or
+  pair). None from a section that sets `SHADER` (not read yet): they are for that shader (madrid's road sets
+  `ksSpecular` 25 for `ksMultilayer_fresnel_nm` and its masks; on `ksPerPixel` it turned the road white).
+- Not read: `SHADER`, `SHADER_OVERRIDE_...`, `RESOURCE_...` (textures from files, colours, other slots), `CULL_MODE`,
+  `DEPTH_MODE`, `MATERIAL_FLAG_n` (the wiki: "custom material shader flag 0", no more), `LOD_IN`/`LOD_OUT`, `LAYER`.
+
+On madrid_2026 (2026-12-15, AC with CSP through tools/ac-sweep.py --csp): its `2DCROWD?` mesh adjustment hides the
+stands' purple crowd cards; its trees' `ksAlphaRef` 0.001 (they are alpha tested at 1 as shipped: only fully opaque
+texels) makes them whole; `BLEND_MODE = OPAQUE` its buildings (alpha tested at 1 as shipped); its skid marks' section
+(`ALPHA_BLEND`) shows them.

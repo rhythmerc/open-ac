@@ -36,7 +36,8 @@ CspTrack::CspTrack(const std::string& text, const std::string& folder, std::vect
 
 CspTrack::CspTrack(const csp::Ini& ini, const std::string& folder, std::vector<std::string>& notes)
     : adjust_(csp::read_material_adjustments(ini, notes)), conditions_(csp::read_conditions(ini, folder, notes)),
-      lights_(csp::read_track_lights(ini, notes)), replace_(csp::read_model_replacements(ini, notes)), folder_(folder) {
+      lights_(csp::read_track_lights(ini, notes)), replace_(csp::read_model_replacements(ini, notes)),
+      changes_(csp::read_scene_changes(ini, notes)), folder_(folder) {
     for (size_t i = 0; i < lights_.size(); ++i) {
         const csp::LightSpec& l = lights_[i];
         const int c = l.condition.empty() ? -1 : conditions_.find(l.condition);
@@ -216,6 +217,59 @@ std::vector<bool> CspTrack::hidden(const ac::Kn5& kn5, std::string_view file) co
         out[i] = h, any = any || h;
     }
     if (!any) return {};
+    return out;
+}
+
+std::vector<bool> CspTrack::prepare(ac::Kn5& kn5, std::string_view file) const {
+    std::vector<bool> out = hidden(kn5, file);
+    if (!models_ || changes_.empty()) return out;
+    const size_t nodes = kn5.nodes.size();
+    std::vector<bool> off(nodes, false);
+    bool any_off = false;
+    std::vector<int> own(nodes, -1); // a mesh's own material (made for a change naming it in MESHES)
+    for (const csp::SceneChange& c : changes_) {
+        std::vector<bool> changed(kn5.materials.size(), false); // (each material once a change)
+        const auto restyle = [&](ac::Kn5::Material& m) {
+            if (c.blend) m.blend = u8(*c.blend);
+            if (c.alpha_tested) m.alpha_tested = *c.alpha_tested;
+            for (const auto& [name, v] : c.props) {
+                // A number in the first lane; a colour or a pair in the rest as well (ac::Kn5::Material::values).
+                std::array<float, 4> lanes{v[0], 0, 0, 0};
+                if (v.size() > 1) lanes = {v[0], v[0], v[1], v.size() > 2 ? v[2] : 0};
+                m.values[name] = lanes;
+            }
+        };
+        const bool restyles = c.blend || c.alpha_tested || !c.props.empty();
+        for (size_t i = 0; i < nodes; ++i) {
+            ac::Kn5::Node& n = kn5.nodes[i];
+            if (n.kind == ac::Kn5::Node::Transform || n.material >= kn5.materials.size()) continue;
+            const ac::Kn5::Material& mt = kn5.materials[n.material];
+            std::vector<std::string> textures;
+            for (const auto& [slot, t] : mt.textures) textures.push_back(t);
+            bool by_material = false, by_mesh = false;
+            for (const std::string& p : c.materials) by_material = by_material || csp::material_matches(p, mt.name, mt.shader, textures);
+            for (const std::string& p : c.meshes) by_mesh = by_mesh || csp::name_matches(p, n.name);
+            if (!by_material && !by_mesh) continue;
+            if (c.drawn) off[i] = !*c.drawn, any_off = any_off || off[i];
+            if (c.transparent) n.transparent = *c.transparent;
+            if (c.casts_shadows) n.casts_shadows = *c.casts_shadows;
+            if (!restyles || c.mesh_adjustment) continue;
+            if (by_material) {
+                if (!changed[n.material]) changed[n.material] = true, restyle(kn5.materials[n.material]);
+            } else {
+                // Named by its mesh: a material of its own (CSP's wiki: "each mesh in MESHES would get its own material").
+                if (own[i] < 0) {
+                    own[i] = int(kn5.materials.size());
+                    kn5.materials.push_back(kn5.materials[n.material]);
+                    changed.push_back(false), n.material = u32(own[i]);
+                }
+                restyle(kn5.materials[n.material]);
+            }
+        }
+    }
+    if (!any_off) return out;
+    if (out.empty()) out.assign(nodes, false);
+    for (size_t i = 0; i < nodes; ++i) out[i] = out[i] || off[i] || (kn5.nodes[i].parent >= 0 && size_t(kn5.nodes[i].parent) < i && out[size_t(kn5.nodes[i].parent)]);
     return out;
 }
 

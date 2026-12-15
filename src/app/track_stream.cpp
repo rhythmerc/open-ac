@@ -110,7 +110,7 @@ void TrackStream::work() {
             } else {
                 auto c = std::make_unique<Cell>();
                 c->index = job.cell, c->level = job.level;
-                const stream::TrackPack::CellModel cm = pack_->read_cell(job.cell, false, job.level);
+                stream::TrackPack::CellModel cm = pack_->read_cell(job.cell, false, job.level);
                 const auto collision = [&] {
                     auto g = std::make_shared<sim::TrackCollision>(surfaces_);
                     const stream::Placed* placed = nullptr;
@@ -130,7 +130,7 @@ void TrackStream::work() {
                 o.texels = false, o.unread = true;
                 std::vector<bool> take; // (CSP's model replacements: what they hide)
                 if (opt_.csp)
-                    if (const std::vector<bool> hid = opt_.csp->hidden(cm.model, pack_->sources()[pack_->cells()[job.cell].source].file); !hid.empty()) {
+                    if (const std::vector<bool> hid = opt_.csp->prepare(cm.model, pack_->sources()[pack_->cells()[job.cell].source].file); !hid.empty()) {
                         take = ac::active_nodes(cm.model);
                         for (size_t i = 0; i < hid.size() && i < take.size(); ++i) take[i] = take[i] && !hid[i];
                         o.take = &take;

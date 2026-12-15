@@ -4,7 +4,7 @@
     tools/ac-sweep.py --out <folder> --track <track> [--layout <layout>] [--points 12] [--back] [--views <file>]
                       [--height 1.2] [--car abarth500] [--weather 3_clear] [--sun-angle -48] [--fov 56]
                       [--video SECTION.KEY=VALUE ...] [--ours-only] [--run "distrobox enter gt4r -- xvfb-run -a"]
-                      [--app build/open-ac] [-- <open-ac's own arguments>]
+                      [--app build/open-ac] [--csp] [--content <folder>] [-- <open-ac's own arguments>]
 
 The views are --points places spaced evenly along the layout's AI line, --height metres over it, looking along it (and
 --back along it too), or those of a file (a line each: name x y z heading pitch, as open-ac --sweep reads).
@@ -17,6 +17,12 @@ interface: setCameraMode, freeCameraMove..., freeCameraRotate...), starting from
 car's data and the shared memory give (both pictures then lie within a pixel or two of each other); F8 takes the pictures. AC is closed afterwards, and after --limit seconds
 whatever happens. Only then is open-ac run, so the GPU has one of them at a time.
 
+--csp: AC with Custom Shaders Patch instead, as the player has it, in a copy of its own in ~/.cache/open-ac-csp (the
+install's dwrite.dll linked, its extension/ copied, and the player's CSP settings, Documents/Assetto Corsa/cfg/extension,
+copied from the install's prefix: so their own install and settings are never written). Its pictures in the same views.
+--content <folder>: a folder with cars/ and tracks/ (a mod unpacked outside the install, open-ac --install-mod --folder)
+whose cars and tracks the copy has too, and open-ac is given from there.
+
 The folder gets views.txt, ac/<name>.png, ours/<name>.png, pairs/<name>.png (AC on the left) and sheet.jpg; printed for
 each view: the mean difference in levels of 255 and how far ours lies off AC's picture (pixels; needs OpenCV). Nothing is
 written in the repository.
@@ -28,10 +34,17 @@ spec = importlib.util.spec_from_file_location("acc", os.path.join(HERE, "ac-comp
 acc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(acc)
 
-CACHE = os.path.expanduser("~/.cache/open-ac-vanilla")
-GAME, COMPAT = os.path.join(CACHE, "game"), os.path.join(CACHE, "compat")
-DOCS = os.path.join(COMPAT, "pfx/drive_c/users/steamuser/Documents/Assetto Corsa")
-APP = os.path.join(GAME, "apps/python/openac_cam")
+def use_copy(csp):
+    """The copy's folders: the vanilla one, or (csp) the one with Custom Shaders Patch."""
+    global CACHE, GAME, COMPAT, DOCS, APP, CSP
+    CSP = csp
+    CACHE = os.path.expanduser("~/.cache/open-ac-csp" if csp else "~/.cache/open-ac-vanilla")
+    GAME, COMPAT = os.path.join(CACHE, "game"), os.path.join(CACHE, "compat")
+    DOCS = os.path.join(COMPAT, "pfx/drive_c/users/steamuser/Documents/Assetto Corsa")
+    APP = os.path.join(GAME, "apps/python/openac_cam")
+
+
+use_copy(False)
 WIDTH, HEIGHT = 1600, 900
 
 # Runs the Python in cmd.py whenever it changes and answers in out.txt.
@@ -71,9 +84,10 @@ def acUpdate(dt):
 '''
 
 
-def vanilla(ac):
-    """The copy: links to the install's files, its own settings."""
-    for d in ("apps/python", "content", "system", "crash_logs"):
+def vanilla(ac, more=()):
+    """The copy: links to the install's files (and the cars and tracks of the folders `more`), its own settings; with
+    CSP (use_copy), its dwrite.dll and extension/ too, and the player's CSP settings."""
+    for d in ("apps/python", "content/cars", "content/tracks", "system", "crash_logs"):
         os.makedirs(os.path.join(GAME, d), exist_ok=True)
     skip = {"dwrite.dll", "extension", "Manifest.json", "apps", "content", "system", "cfg", "crash_logs", "acs.exe", "steam_appid.txt"}
     def link(names, under):
@@ -82,7 +96,19 @@ def vanilla(ac):
             if not os.path.lexists(to):
                 os.symlink(os.path.join(ac, under, n), to)
     link([n for n in os.listdir(ac) if n not in skip], "")
-    link(os.listdir(os.path.join(ac, "content")), "content")
+    link([n for n in os.listdir(os.path.join(ac, "content")) if n not in ("cars", "tracks")], "content")
+    for kind in ("cars", "tracks"):
+        for root in (os.path.join(ac, "content"), *more):
+            for n in os.listdir(os.path.join(root, kind)) if os.path.isdir(os.path.join(root, kind)) else ():
+                to = os.path.join(GAME, "content", kind, n)
+                if not os.path.lexists(to):
+                    os.symlink(os.path.join(root, kind, n), to)
+    if CSP:
+        if not os.path.exists(os.path.join(ac, "dwrite.dll")) or not os.path.isdir(os.path.join(ac, "extension")):
+            sys.exit(f"--csp: no Custom Shaders Patch in {ac} (dwrite.dll, extension/)")
+        if not os.path.lexists(os.path.join(GAME, "dwrite.dll")):
+            os.symlink(os.path.join(ac, "dwrite.dll"), os.path.join(GAME, "dwrite.dll"))
+        shutil.copytree(os.path.join(ac, "extension"), os.path.join(GAME, "extension"), dirs_exist_ok=True)
     link([n for n in os.listdir(os.path.join(ac, "system")) if n != "cfg"], "system")
     shutil.copy2(os.path.join(ac, "acs.exe"), os.path.join(GAME, "acs.exe"))
     shutil.copytree(os.path.join(ac, "cfg"), os.path.join(GAME, "cfg"), dirs_exist_ok=True)
@@ -92,12 +118,17 @@ def vanilla(ac):
     text = open(p, errors="replace").read()
     text = re.sub(r"(?m)^ALLOW_FREE_CAMERA=.*", "ALLOW_FREE_CAMERA=1", re.sub(r"(?m)^FORMAT=JPG", "FORMAT=BMP", text))
     open(p, "w").write(text)
+    for n in os.listdir(os.path.join(ac, "apps/python")):  # (AC's own, copied: "system" holds what every app's loading
+        if n != "openac_cam":                               # needs, and AC clears their caches at the start)
+            shutil.copytree(os.path.join(ac, "apps/python", n), os.path.join(GAME, "apps/python", n), dirs_exist_ok=True)
     shutil.rmtree(APP, ignore_errors=True)
     os.makedirs(APP)
     open(os.path.join(APP, "openac_cam.py"), "w").write(CAMERA_APP)
     for d in ("cfg", "screens", "logs"):
         os.makedirs(os.path.join(DOCS, d), exist_ok=True)
     shutil.copytree(os.path.join(ac, "cfg"), os.path.join(DOCS, "cfg"), dirs_exist_ok=True)
+    if CSP and os.path.isdir(os.path.join(acc.DOCS, "cfg/extension")):  # (the player's CSP settings, copied)
+        shutil.copytree(os.path.join(acc.DOCS, "cfg/extension"), os.path.join(DOCS, "cfg/extension"), dirs_exist_ok=True)
 
 
 class Game:
@@ -109,7 +140,7 @@ class Game:
         """race: race.ini's text (else one car on the grid); sink: the PulseAudio sink AC plays into (else silent)."""
         signal.signal(signal.SIGALRM, lambda *_: sys.exit(f"AC took more than {limit} s"))
         signal.alarm(limit)
-        vanilla(a.ac)
+        vanilla(a.ac, a.content)
         if subprocess.run(["pgrep", "-x", "steam"], capture_output=True).returncode != 0:
             sys.exit("AC needs Steam running")
         cfg = os.path.join(DOCS, "cfg")
@@ -140,7 +171,7 @@ class Game:
             os.remove(log)
         env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY")}
         env.update(STEAM_COMPAT_DATA_PATH=COMPAT, STEAM_COMPAT_CLIENT_INSTALL_PATH=acc.STEAM, SteamAppId=acc.APP,
-                   SteamGameId=acc.APP, WINEDLLOVERRIDES="dwrite=b" if sink else "winealsa.drv,winepulse.drv=d;dwrite=b")
+                   SteamGameId=acc.APP, WINEDLLOVERRIDES=("" if sink else "winealsa.drv,winepulse.drv=d;") + ("dwrite=n,b" if CSP else "dwrite=b"))
         if sink:
             env["PULSE_SINK"] = sink
         self.log = os.path.join(CACHE, "gamescope.log")
@@ -219,7 +250,7 @@ def eyes(a):
 
 def line_views(a):
     """Places along the AI line (docs/formats/assetto_corsa.md), looking along it."""
-    path = os.path.join(a.ac, "content/tracks", a.track, a.layout, "ai/fast_lane.ai")
+    path = os.path.join(content_of(a, "tracks", a.track), "tracks", a.track, a.layout, "ai/fast_lane.ai")
     data = open(path, "rb").read()
     count = struct.unpack_from("<4I", data)[1]
     points = [struct.unpack_from("<3f", data, 16 + 20 * i) for i in range(count)]
@@ -245,6 +276,14 @@ def line_views(a):
 
 class Quit(Exception):
     """AC went down while it was loading."""
+
+
+def content_of(a, kind, name):
+    """The content folder that has this car or track: the install's, else one of --content's."""
+    for root in (os.path.join(a.ac, "content"), *a.content):
+        if os.path.isdir(os.path.join(root, kind, name)):
+            return root
+    sys.exit(f"no {kind}/{name} in the install nor --content")
 
 
 def capture(a, views):
@@ -363,12 +402,16 @@ def main():
     p.add_argument("--ac", default=os.path.join(acc.STEAM, "steamapps/common/assettocorsa"))
     p.add_argument("--run", default="", help="a command open-ac is run under")
     p.add_argument("--app", default="build/open-ac")
+    p.add_argument("--csp", action="store_true", help="AC with Custom Shaders Patch, as the player has it (its own copy)")
+    p.add_argument("--content", action="append", default=[], help="a folder with cars/ and tracks/ the copy has too")
     a = p.parse_args(argv)
+    a.content = [os.path.abspath(os.path.expanduser(c)) for c in a.content]
+    use_copy(a.csp)
     a.out = os.path.abspath(a.out)
     for d in ("ac", "ours", "pairs"):
         os.makedirs(os.path.join(a.out, d), exist_ok=True)
     if not a.skin:
-        a.skin = sorted(os.listdir(os.path.join(a.ac, "content/cars", a.car, "skins")))[0]
+        a.skin = sorted(os.listdir(os.path.join(content_of(a, "cars", a.car), "cars", a.car, "skins")))[0]
     listed = os.path.join(a.out, "views.txt")
     if a.ours_only and not a.views:
         a.views = listed
@@ -379,9 +422,8 @@ def main():
     open(listed, "w").write("".join("%s %.4f %.4f %.4f %.6f %.6f\n" % v for v in views))
     if not a.ours_only:
         capture(a, views)
-    content = os.path.join(a.ac, "content")
-    run_ours(a, ["--track", os.path.join(content, "tracks", a.track), *(["--layout", a.layout] if a.layout else []), "--car",
-                 os.path.join(content, "cars", a.car), "--skin", a.skin, "--place", "AC_START_0", "--weather", a.weather, "--sun-angle",
+    run_ours(a, ["--track", os.path.join(content_of(a, "tracks", a.track), "tracks", a.track), *(["--layout", a.layout] if a.layout else []),
+                 "--car", os.path.join(content_of(a, "cars", a.car), "cars", a.car), "--skin", a.skin, "--place", "AC_START_0", "--weather", a.weather, "--sun-angle",
                  str(a.sun_angle), "--cloud-seed", "1", "--no-hud", "--fov", str(a.fov), "--size", f"{WIDTH}x{HEIGHT}", "--sweep", listed,
                  "--shot", os.path.join(a.out, "ours"), *extra])
     compose(a, views)

@@ -290,7 +290,7 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
         return l;
     }
     try {
-        const ac::Kn5 kn5 = ac::Kn5::parse(*bytes);
+        ac::Kn5 kn5 = ac::Kn5::parse(*bytes); // (CSP's config may change its materials: CspTrack::prepare)
         l->places = ac::track_places(kn5);
         ac::Kn5ModelOptions opt;
         opt.max_picture = max_picture;
@@ -471,8 +471,8 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
                 }
             }
         }
-        if (csp) // (CSP's model replacements: what they hide)
-            if (const std::vector<bool> hid = csp->hidden(kn5, l->name); !hid.empty()) {
+        if (csp) // (CSP's model replacements and scene changes: what they hide)
+            if (const std::vector<bool> hid = csp->prepare(kn5, l->name); !hid.empty()) {
                 size_t n = 0;
                 for (size_t i = 0; i < hid.size(); ++i)
                     if (hid[i] && body[i]) body[i] = false, ++n;
@@ -541,12 +541,12 @@ std::unique_ptr<Drive::Loaded> load_cell(const stream::TrackPack& pack, size_t c
     l->name = pack.sources()[c.source].file + (c.whole ? " (whole)" : " cell " + std::to_string(c.x) + "," + std::to_string(c.z));
     l->position = position;
     try {
-        const stream::TrackPack::CellModel cm = pack.read_cell(cell, true);
+        stream::TrackPack::CellModel cm = pack.read_cell(cell, true);
         ac::Kn5ModelOptions opt;
         opt.max_picture = max_picture;
         std::vector<bool> take; // (CSP's model replacements: what they hide)
         if (csp)
-            if (const std::vector<bool> hid = csp->hidden(cm.model, pack.sources()[c.source].file); !hid.empty()) {
+            if (const std::vector<bool> hid = csp->prepare(cm.model, pack.sources()[c.source].file); !hid.empty()) {
                 take = ac::active_nodes(cm.model);
                 for (size_t i = 0; i < hid.size() && i < take.size(); ++i) take[i] = take[i] && !hid[i];
                 opt.take = &take;
