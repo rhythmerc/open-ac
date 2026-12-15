@@ -363,8 +363,9 @@ void HeadsetMenu::draw_display(float height, Live& live) {
         ImGui::TextDisabled("now %d%%", int(std::lround(live.dynamic_size * 100)));
     }
     ImGui::BeginDisabled(!live.dynamic_resolution);
-    choices("Hold", {{"Off", 0}, {"90%", 90}, {"80%", 80}, {"70%", 70}}, live.dynamic_hold);
-    ImGui::SetItemTooltip("Holds dynamic resolution at that much of the resolution above, whatever the load (for comparisons)");
+    choices("Hold", {{"Off", 0}, {"100%", 100}, {"90%", 90}, {"80%", 80}, {"70%", 70}}, live.dynamic_hold);
+    ImGui::SetItemTooltip("Holds dynamic resolution at that much of the headset's own size (as \"now\"), at most the resolution "
+                          "above, whatever the load (for comparisons)");
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     char other[16]; // (--render-scale's, when it is none of them)
