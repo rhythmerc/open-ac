@@ -373,8 +373,8 @@ second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution
 - Upscaling, the headset's own with TAA (the debug panel's TAA "Upscale"; `--no-dynamic-upscale` without): with TAA, only the drawn part gets smaller; TAA's
   history and the headset's image keep the size chosen, and temporal_upscale.frag enlarges the part to it, as Upscaling's
   presets do (below). Off, the part shown is as small as the part drawn and the compositor stretches it. TAA's pass then costs
-  what it does at the size chosen, whatever the part. The panel's Hold (`--dynamic-hold <percent>`, of the headset's own size as the
-  panel's "now" shows it) holds the size, whatever the load, for comparisons. In the simulated headset at Magione (eyes 840 wide, against the same view drawn at 1680 with 4x MSAA
+  what it does at the size chosen, whatever the part. The panel's Hold (`--dynamic-hold <percent>`, of the size chosen, a side: with
+  Upscale the part of TAA's picture drawn; the panel's "now" counts the headset's own size) holds the size, whatever the load, for comparisons. In the simulated headset at Magione (eyes 840 wide, against the same view drawn at 1680 with 4x MSAA
   and halved; the smaller pictures stretched bilinearly; RMSE of 255 through the windscreen, 6 frames):
 
   | | Parked: error, change a frame | At 120 km/h: error |

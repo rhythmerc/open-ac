@@ -72,8 +72,8 @@
 //                                                        --eye-scale; --dynamic-check: another size every 8 frames
 //   --no-dynamic-upscale                                 (headset, with it and --taa) the compositor stretches what is
 //                                                        drawn smaller, where TAA enlarges it to the eyes' size (the default)
-//   --dynamic-hold <percent>                             (headset) dynamic resolution held at so many percent of the eyes'
-//                                                        own size, at most --eye-scale's, whatever the load (for comparisons)
+//   --dynamic-hold <percent>                             (headset) dynamic resolution held at so many percent of the size
+//                                                        chosen, a side (TAA's part of it), whatever the load (for comparisons)
 //   --warp-edges                                         space warp's motion steady at edges in depth: the side moving
 //                                                        slower keeps its place (headset; --shot-motion)
 //   --warp-near-only                                     with --warp-edges, only things within 3 m keep theirs

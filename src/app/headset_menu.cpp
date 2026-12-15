@@ -365,8 +365,8 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     }
     ImGui::BeginDisabled(!live.dynamic_resolution);
     choices("Hold", {{"Off", 0}, {"100%", 100}, {"90%", 90}, {"80%", 80}, {"70%", 70}}, live.dynamic_hold);
-    ImGui::SetItemTooltip("Holds dynamic resolution at that much of the headset's own size (as \"now\"), at most the resolution "
-                          "above, whatever the load (for comparisons)");
+    ImGui::SetItemTooltip("Holds dynamic resolution at that much of the resolution above, a side (with Upscale, the part of "
+                          "TAA's picture drawn), whatever the load (for comparisons; \"now\" counts the headset's own size)");
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     char other[16]; // (--render-scale's, when it is none of them)

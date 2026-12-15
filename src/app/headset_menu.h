@@ -65,7 +65,7 @@ public:
         int reflection_faces = 1;  // of its six faces, how many drawn again a frame
         float render_scale = 1;   // the eyes drawn at so many times their size, a side
         bool dynamic_resolution = false;     // the eyes drawn smaller while frames don't keep up
-        int dynamic_hold = 0;                // held at so many percent of the headset's size (HeadsetOptions::dynamic_hold; 0: not)
+        int dynamic_hold = 0;                // held at so many percent of the size chosen (HeadsetOptions::dynamic_hold; 0: not)
         bool dynamic_upscale = true;         // and TAA enlarging them to the size chosen (HeadsetOptions::dynamic_upscale)
         bool dynamic_available = false;      // (read) they can be
         float dynamic_size = 0;              // (read) the size they are drawn at now, of the headset's

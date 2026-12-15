@@ -192,7 +192,7 @@ struct HeadsetScene {
     virtual bool dynamic_resolution() const { return false; }
     // With it and TAA: only the eyes' drawn part smaller, TAA enlarging it to the size chosen (render::part_of's upscale).
     virtual bool dynamic_upscale() const { return false; }
-    virtual int dynamic_hold() const { return 0; } // above 0: held at so many percent of the eyes' own size, at most that size
+    virtual int dynamic_hold() const { return 0; } // above 0: held at so many percent of the size chosen, a side
                                                    // (for comparisons)
     bool dynamic_available = false;
     float dynamic_size = 0;
@@ -1120,7 +1120,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 share = 1 - 0.05f * float(step < 5 ? step : 10 - step);
             } else if (scene.dynamic_hold() > 0) {
                 dynamic = {};
-                share = std::min(float(scene.dynamic_hold()) / 100 / chosen_size, 1.0f);
+                share = std::min(float(scene.dynamic_hold()) / 100, 1.0f);
             } else {
                 dynamic.set_most(chosen_size);
                 // Frames shown another way: what it learned of the last forgotten (another refresh rate does so too, by
