@@ -47,7 +47,16 @@ struct MeshSurface {
     // times scale[0] and scale_v[0]: the base's colour times 1 + gain (it - 0.5).
     bool variation = false;
     float gain = 1;
-    bool layered() const { return detail[0] >= 0; }
+    // A slot the material leaves empty (a detail, the detail normal map), read as black as the game does
+    // (docs/formats/assetto_corsa.md).
+    static constexpr int kBlack = -2;
+    // With a mask, ksMultilayer_fresnel_nm's detail normal map (texture index or kBlack): at the mesh's UVs, u times
+    // nm_scale[0] and v times nm_scale[1], a normal in the frame of the UVs (red along u, green along v, blue out)
+    // in place of the mesh's.
+    bool detail_normals = false;
+    int detail_nm = kBlack;
+    float nm_scale[2] = {1, 1};
+    bool layered() const { return detail[0] != -1; }
     // The sun's specular weight by the view, in place of the material's: glare_c + glare_tarmac (1 - cos)^glare_exp at a
     // view `cos` from the normal, at most glare_max.
     bool glare = false;
@@ -102,7 +111,8 @@ inline bool same_look(const MeshSurface& a, const MeshSurface& b) {
     };
     return a.casts_shadows == b.casts_shadows && a.shadow_ref == b.shadow_ref && a.takes_shadows == b.takes_shadows && a.ground == b.ground &&
            a.grass == b.grass && a.mask == b.mask && same_int(a.detail, b.detail, 4) && same(a.scale, b.scale, 4) && a.at_uvs == b.at_uvs &&
-           same(a.scale_v, b.scale_v, 4) && a.variation == b.variation && a.gain == b.gain && a.glare == b.glare && a.glare_c == b.glare_c &&
+           same(a.scale_v, b.scale_v, 4) && a.detail_normals == b.detail_normals && a.detail_nm == b.detail_nm &&
+           same(a.nm_scale, b.nm_scale, 2) && a.variation == b.variation && a.gain == b.gain && a.glare == b.glare && a.glare_c == b.glare_c &&
            a.glare_tarmac == b.glare_tarmac && a.glare_exp == b.glare_exp && a.glare_max == b.glare_max && a.maps == b.maps &&
            a.emissive == b.emissive && a.emissive_red == b.emissive_red && a.emissive_plain == b.emissive_plain && a.fresnel_c == b.fresnel_c &&
            a.fresnel_exp == b.fresnel_exp && a.fresnel_max == b.fresnel_max && !a.mirror && !b.mirror && !a.windscreen && !b.windscreen &&
@@ -110,6 +120,6 @@ inline bool same_look(const MeshSurface& a, const MeshSurface& b) {
 }
 // (Grows when MeshSurface does: a reminder to add its new field to same_look. thin_tail is not of its look: the eyes draw
 // a joined run whole, the motion pass each mesh's own ranges.)
-static_assert(sizeof(MeshSurface) == 228, "a field added to MeshSurface: add it to same_look");
+static_assert(sizeof(MeshSurface) == 244, "a field added to MeshSurface: add it to same_look");
 
 } // namespace openac::render

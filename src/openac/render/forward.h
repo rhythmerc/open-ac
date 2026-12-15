@@ -824,6 +824,8 @@ private:
     };
     MirrorOptions mirror_options_;
     std::vector<MirrorTarget> mirrors_;
+    SDL_GPUTexture* wet_blank_ = nullptr;    // 1 x 1, one layer: the wet lamps' storage image where there are none
+    SDL_GPUTexture* black_ = nullptr;        // 1 x 1, (0, 0, 0, 0): a material's empty slot (MeshSurface::kBlack)
     SDL_GPUTexture* mirror_blank_ = nullptr; // 1 x 1, one layer: bound where no picture is read
     SDL_GPUSampler* mirror_repeat_ = nullptr; // the shared picture's (the stock mirrors' v runs from -1 to 0)
     // Opaque, cutout, sky; by kMirrorSamples and kMirrorTemporal.

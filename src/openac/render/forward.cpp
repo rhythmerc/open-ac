@@ -328,6 +328,19 @@ struct Planes {
 
 gr::ShaderCode spirv(const unsigned char* code, size_t size) { return {code, size, nullptr, nullptr, nullptr, nullptr}; }
 
+// The eyes' fragment shader (forward.frag, Vulkan's alone): its 16 samplers (SDL's most a stage), the wet lamps' storage
+// image and the lights' two storage buffers.
+SDL_GPUShader* eye_shader(gr::GpuContext& ctx, const gr::ShaderCode& code, Uint32 uniform_buffers) {
+    if (!(SDL_GetGPUShaderFormats(ctx.device()) & SDL_GPU_SHADERFORMAT_SPIRV)) return nullptr;
+    SDL_GPUShaderCreateInfo info{};
+    info.code = code.spv, info.code_size = code.spv_size, info.entrypoint = "main";
+    info.format = SDL_GPU_SHADERFORMAT_SPIRV, info.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
+    info.num_samplers = 16, info.num_storage_textures = 1, info.num_storage_buffers = 2, info.num_uniform_buffers = uniform_buffers;
+    SDL_GPUShader* shader = SDL_CreateGPUShader(ctx.device(), &info);
+    if (!shader) LOG_WARN("forward renderer: an eyes' shader: %s", SDL_GetError());
+    return shader;
+}
+
 } // namespace
 
 // Face f of a cube (+x, -x, +y, -y, +z, -z) seen from c: its texel (s, t), s rightwards and t downwards, is the
@@ -355,49 +368,61 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     shadow_options_.cascades = std::clamp(shadow_options_.cascades, 1, 3);
     shadow_options_.size = std::max(shadow_options_.size, 0);
     create_shadow_resources();
+    {
+        gr::Uploader up(ctx.device());
+        const Uint32 black = 0;
+        black_ = up.texture_rgba(1, 1, &black, false);
+        if (black_ && !up.submit()) SDL_ReleaseGPUTexture(ctx.device(), black_), black_ = nullptr;
+        SDL_GPUTextureCreateInfo ci{}; // (bound in the wet lamps' place where there are none: never read there)
+        ci.type = SDL_GPU_TEXTURETYPE_2D_ARRAY;
+        ci.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+        ci.usage = SDL_GPU_TEXTUREUSAGE_GRAPHICS_STORAGE_READ;
+        ci.width = ci.height = ci.layer_count_or_depth = ci.num_levels = 1;
+        wet_blank_ = SDL_CreateGPUTexture(ctx.device(), &ci);
+    }
     for (int i = 0; i < 2; ++i) light_buffers_[i] = light_buffer(256), light_sizes_[i] = 256;
     const bool mv = target.views > 1;
     SDL_GPUShader* vs1 = ctx.create_shader(spirv(shaders::forward_vert_spv, sizeof(shaders::forward_vert_spv)), true, 0, 1);
     SDL_GPUShader* vs = mv ? ctx.create_shader(spirv(shaders::forward_vert_multiview_spv, sizeof(shaders::forward_vert_multiview_spv)), true, 0, 1)
                            : vs1;
-    SDL_GPUShader* fs = ctx.create_shader(spirv(shaders::forward_frag_spv, sizeof(shaders::forward_frag_spv)), false, 16, 3, 2);
-    SDL_GPUShader* fs_cut = ctx.create_shader(spirv(shaders::forward_frag_cutout_spv, sizeof(shaders::forward_frag_cutout_spv)), false, 16, 3, 2);
+    SDL_GPUShader* fs = eye_shader(ctx, spirv(shaders::forward_frag_spv, sizeof(shaders::forward_frag_spv)), 3);
+    SDL_GPUShader* fs_cut = eye_shader(ctx, spirv(shaders::forward_frag_cutout_spv, sizeof(shaders::forward_frag_cutout_spv)), 3);
     // The eyes' other forms of it (EyeLights): from the lights at low resolution alone, and without lights.
-    SDL_GPUShader* fs_low = ctx.create_shader(spirv(shaders::forward_frag_low_spv, sizeof(shaders::forward_frag_low_spv)), false, 16, 3, 2);
+    SDL_GPUShader* fs_low = eye_shader(ctx, spirv(shaders::forward_frag_low_spv, sizeof(shaders::forward_frag_low_spv)), 3);
     SDL_GPUShader* fs_cut_low =
-        ctx.create_shader(spirv(shaders::forward_frag_cutout_low_spv, sizeof(shaders::forward_frag_cutout_low_spv)), false, 16, 3, 2);
+        eye_shader(ctx, spirv(shaders::forward_frag_cutout_low_spv, sizeof(shaders::forward_frag_cutout_low_spv)), 3);
     // And without the light the texels left out (set_lights_low_top 0).
-    SDL_GPUShader* fs_low_top = ctx.create_shader(spirv(shaders::forward_frag_low_top_spv, sizeof(shaders::forward_frag_low_top_spv)), false, 16, 3, 2);
+    SDL_GPUShader* fs_low_top = eye_shader(ctx, spirv(shaders::forward_frag_low_top_spv, sizeof(shaders::forward_frag_low_top_spv)), 3);
     SDL_GPUShader* fs_cut_low_top =
-        ctx.create_shader(spirv(shaders::forward_frag_cutout_low_top_spv, sizeof(shaders::forward_frag_cutout_low_top_spv)), false, 16, 3, 2);
-    SDL_GPUShader* fs_unlit = ctx.create_shader(spirv(shaders::forward_frag_unlit_spv, sizeof(shaders::forward_frag_unlit_spv)), false, 16, 3, 2);
+        eye_shader(ctx, spirv(shaders::forward_frag_cutout_low_top_spv, sizeof(shaders::forward_frag_cutout_low_top_spv)), 3);
+    SDL_GPUShader* fs_unlit = eye_shader(ctx, spirv(shaders::forward_frag_unlit_spv, sizeof(shaders::forward_frag_unlit_spv)), 3);
     SDL_GPUShader* fs_cut_unlit =
-        ctx.create_shader(spirv(shaders::forward_frag_cutout_unlit_spv, sizeof(shaders::forward_frag_cutout_unlit_spv)), false, 16, 3, 2);
+        eye_shader(ctx, spirv(shaders::forward_frag_cutout_unlit_spv, sizeof(shaders::forward_frag_cutout_unlit_spv)), 3);
     // And from each draw's own list (set_lights_draw): a fourth uniform buffer.
-    SDL_GPUShader* fs_draw = ctx.create_shader(spirv(shaders::forward_frag_draw_spv, sizeof(shaders::forward_frag_draw_spv)), false, 16, 4, 2);
+    SDL_GPUShader* fs_draw = eye_shader(ctx, spirv(shaders::forward_frag_draw_spv, sizeof(shaders::forward_frag_draw_spv)), 4);
     SDL_GPUShader* fs_cut_draw =
-        ctx.create_shader(spirv(shaders::forward_frag_cutout_draw_spv, sizeof(shaders::forward_frag_cutout_draw_spv)), false, 16, 4, 2);
+        eye_shader(ctx, spirv(shaders::forward_frag_cutout_draw_spv, sizeof(shaders::forward_frag_cutout_draw_spv)), 4);
     // And for a wet road's opaque meshes while rain lands on them (RIPPLES), each form but each draw's list: where one
     // cannot be made, those meshes draw without it.
     SDL_GPUShader* fs_ripples[kEyeLights] = {
-        ctx.create_shader(spirv(shaders::forward_frag_ripples_spv, sizeof(shaders::forward_frag_ripples_spv)), false, 16, 3, 2),
-        ctx.create_shader(spirv(shaders::forward_frag_low_ripples_spv, sizeof(shaders::forward_frag_low_ripples_spv)), false, 16, 3, 2),
-        ctx.create_shader(spirv(shaders::forward_frag_unlit_ripples_spv, sizeof(shaders::forward_frag_unlit_ripples_spv)), false, 16, 3, 2),
+        eye_shader(ctx, spirv(shaders::forward_frag_ripples_spv, sizeof(shaders::forward_frag_ripples_spv)), 3),
+        eye_shader(ctx, spirv(shaders::forward_frag_low_ripples_spv, sizeof(shaders::forward_frag_low_ripples_spv)), 3),
+        eye_shader(ctx, spirv(shaders::forward_frag_unlit_ripples_spv, sizeof(shaders::forward_frag_unlit_ripples_spv)), 3),
         nullptr,
-        ctx.create_shader(spirv(shaders::forward_frag_low_top_ripples_spv, sizeof(shaders::forward_frag_low_top_ripples_spv)), false, 16, 3, 2)};
+        eye_shader(ctx, spirv(shaders::forward_frag_low_top_ripples_spv, sizeof(shaders::forward_frag_low_top_ripples_spv)), 3)};
     // And for the cars' meshes (CARS: the lamps' glints, a wet car's colour; Lighting::car_glints, car_wetness), each
     // form, opaque and cut-out: the rest pay nothing for their code. Where one cannot be made, the cars draw without it.
     SDL_GPUShader* fs_car[kEyeLights][2] = {
-        {ctx.create_shader(spirv(shaders::forward_frag_car_spv, sizeof(shaders::forward_frag_car_spv)), false, 16, 3, 2),
-         ctx.create_shader(spirv(shaders::forward_frag_cutout_car_spv, sizeof(shaders::forward_frag_cutout_car_spv)), false, 16, 3, 2)},
-        {ctx.create_shader(spirv(shaders::forward_frag_low_car_spv, sizeof(shaders::forward_frag_low_car_spv)), false, 16, 3, 2),
-         ctx.create_shader(spirv(shaders::forward_frag_cutout_low_car_spv, sizeof(shaders::forward_frag_cutout_low_car_spv)), false, 16, 3, 2)},
-        {ctx.create_shader(spirv(shaders::forward_frag_unlit_car_spv, sizeof(shaders::forward_frag_unlit_car_spv)), false, 16, 3, 2),
-         ctx.create_shader(spirv(shaders::forward_frag_cutout_unlit_car_spv, sizeof(shaders::forward_frag_cutout_unlit_car_spv)), false, 16, 3, 2)},
-        {ctx.create_shader(spirv(shaders::forward_frag_draw_car_spv, sizeof(shaders::forward_frag_draw_car_spv)), false, 16, 4, 2),
-         ctx.create_shader(spirv(shaders::forward_frag_cutout_draw_car_spv, sizeof(shaders::forward_frag_cutout_draw_car_spv)), false, 16, 4, 2)},
-        {ctx.create_shader(spirv(shaders::forward_frag_low_top_car_spv, sizeof(shaders::forward_frag_low_top_car_spv)), false, 16, 3, 2),
-         ctx.create_shader(spirv(shaders::forward_frag_cutout_low_top_car_spv, sizeof(shaders::forward_frag_cutout_low_top_car_spv)), false, 16, 3, 2)}};
+        {eye_shader(ctx, spirv(shaders::forward_frag_car_spv, sizeof(shaders::forward_frag_car_spv)), 3),
+         eye_shader(ctx, spirv(shaders::forward_frag_cutout_car_spv, sizeof(shaders::forward_frag_cutout_car_spv)), 3)},
+        {eye_shader(ctx, spirv(shaders::forward_frag_low_car_spv, sizeof(shaders::forward_frag_low_car_spv)), 3),
+         eye_shader(ctx, spirv(shaders::forward_frag_cutout_low_car_spv, sizeof(shaders::forward_frag_cutout_low_car_spv)), 3)},
+        {eye_shader(ctx, spirv(shaders::forward_frag_unlit_car_spv, sizeof(shaders::forward_frag_unlit_car_spv)), 3),
+         eye_shader(ctx, spirv(shaders::forward_frag_cutout_unlit_car_spv, sizeof(shaders::forward_frag_cutout_unlit_car_spv)), 3)},
+        {eye_shader(ctx, spirv(shaders::forward_frag_draw_car_spv, sizeof(shaders::forward_frag_draw_car_spv)), 4),
+         eye_shader(ctx, spirv(shaders::forward_frag_cutout_draw_car_spv, sizeof(shaders::forward_frag_cutout_draw_car_spv)), 4)},
+        {eye_shader(ctx, spirv(shaders::forward_frag_low_top_car_spv, sizeof(shaders::forward_frag_low_top_car_spv)), 3),
+         eye_shader(ctx, spirv(shaders::forward_frag_cutout_low_top_car_spv, sizeof(shaders::forward_frag_cutout_low_top_car_spv)), 3)}};
     auto release = [&] {
         for (SDL_GPUShader* sh : {vs1, mv ? vs : nullptr, fs, fs_cut, fs_low, fs_cut_low, fs_unlit, fs_cut_unlit, fs_draw, fs_cut_draw, fs_low_top, fs_cut_low_top})
             if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
@@ -436,7 +461,7 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     if (mv) SDL_ReleaseGPUShader(ctx.device(), vs1);
     // The lamps a wet road mirrors: their map's pass (render/wet_lamps.h), into a layer of half floats.
     SDL_GPUDevice* device = ctx.device();
-    const SDL_GPUTextureUsageFlags usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    const SDL_GPUTextureUsageFlags usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_GRAPHICS_STORAGE_READ;
     if (SDL_GPUTextureSupportsFormat(device, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, SDL_GPU_TEXTURETYPE_2D_ARRAY, usage)) {
         wet_lamps_format_ = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
         SDL_GPUShader* wvs = ctx.create_shader(spirv(shaders::wet_lamps_vert_spv, sizeof(shaders::wet_lamps_vert_spv)), true, 0, 0);
@@ -1446,7 +1471,7 @@ void ForwardRenderer::draw_wet_lamps(SDL_GPUCommandBuffer* cmd, const Lighting& 
         SDL_GPUTextureCreateInfo ci{};
         ci.type = SDL_GPU_TEXTURETYPE_2D_ARRAY;
         ci.format = wet_lamps_format_;
-        ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_GRAPHICS_STORAGE_READ;
         ci.width = ci.height = Uint32(wet_lamps_side_);
         ci.layer_count_or_depth = 1;
         ci.num_levels = 1;
@@ -1762,6 +1787,8 @@ bool ForwardRenderer::use_samples(SDL_GPUSampleCount samples) {
 
 ForwardRenderer::~ForwardRenderer() {
     SDL_GPUDevice* d = ctx_.device();
+    if (black_) SDL_ReleaseGPUTexture(d, black_);
+    if (wet_blank_) SDL_ReleaseGPUTexture(d, wet_blank_);
     release_eye_set(spare_);
     if (eye_vs_) SDL_ReleaseGPUShader(d, eye_vs_);
     for (int e = 0; e < kEyeLights; ++e)
@@ -2797,6 +2824,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
     const gr::Vec3 sun = gr::normalize(light.sun);
     const auto& textures = q.item->model->textures();
     auto binding = [&](int texture, bool repeat) {
+        if (texture == MeshSurface::kBlack) return SDL_GPUTextureSamplerBinding{black_, ctx_.sampler(false, false)};
         const bool textured = texture >= 0 && size_t(texture) < textures.size() && textures[size_t(texture)].texture;
         const gr::GpuModel::TextureInfo* t = textured ? &textures[size_t(texture)] : nullptr;
         return SDL_GPUTextureSamplerBinding{t ? t->texture : ctx_.white_texture(),
@@ -2833,6 +2861,8 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         const bool emissive = own && own->emissive >= 0; // in detail a's place (a material with one has no mask)
         if (emissive) tb[5] = binding(own->emissive, false);
         SDL_BindGPUFragmentSamplers(pass, 0, tb, 6);
+        const SDL_GPUTextureSamplerBinding nm = binding(surface && surface->detail_normals ? surface->detail_nm : -1, true);
+        SDL_BindGPUFragmentSamplers(pass, 15, &nm, 1);
         gt3r::scene::Material m = p.material;
         if (mirror) {
             m.valid = true;
@@ -2867,6 +2897,8 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.layers[2] = m.valid && m.diffuse[0] <= 0 && m.ambient[0] > 0 ? 1.0f : 0.0f;
         fu.layers[3] = !cube && reflection_ready() ? float(reflection_options_.size) : 0.0f; // (its side: the levels' blur)
         for (int k = 0; k < 4; ++k) fu.scale[k] = surface ? surface->scale[k] : 1.0f, fu.scale_v[k] = surface ? surface->scale_v[k] : 1.0f;
+        if (surface && !surface->at_uvs) // (scale_v is the at-UVs details'; else z 1 turns the detail normal map on)
+            fu.scale_v[0] = surface->nm_scale[0], fu.scale_v[1] = surface->nm_scale[1], fu.scale_v[2] = surface->detail_normals ? 1.0f : 0.0f;
         fu.sun_color[0] = light.sun_color.x, fu.sun_color[1] = light.sun_color.y, fu.sun_color[2] = light.sun_color.z;
         const Lighting::Sky& sky = light.sky;
         fu.horizon[0] = sky.horizon.x, fu.horizon[1] = sky.horizon.y, fu.horizon[2] = sky.horizon.z;
@@ -3451,14 +3483,15 @@ void ForwardRenderer::bind_lights_low(SDL_GPURenderPass* pass, bool eyes) {
     const bool on = eyes && lights_low_on_ && low_lit_[low_now_] && low_sampler_ && point_sampler_;
     const int k = low_now_;
     const bool ground = on && ground_ready_;
-    const SDL_GPUTextureSamplerBinding tb[7] = {{on ? low_lit_[k] : mirror_blank_, on ? low_sampler_ : reflection_sampler_},
+    const SDL_GPUTextureSamplerBinding tb[6] = {{on ? low_lit_[k] : mirror_blank_, on ? low_sampler_ : reflection_sampler_},
                                                 {on ? low_towards_[k] : mirror_blank_, on ? low_sampler_ : reflection_sampler_},
                                                 {on ? (low_top_on_ ? low_eye_[k] : low_depth_[k]) : mirror_blank_, on ? point_sampler_ : reflection_sampler_},
                                                 {ground ? ground_lit_ : mirror_blank_, ground ? low_sampler_ : reflection_sampler_},
                                                 {ground ? ground_towards_ : mirror_blank_, ground ? low_sampler_ : reflection_sampler_},
-                                                {ground ? ground_height_ : mirror_blank_, ground ? low_sampler_ : reflection_sampler_},
-                                                {eyes && wet_lamps_ready_ ? wet_lamps_ : mirror_blank_, reflection_sampler_}};
-    SDL_BindGPUFragmentSamplers(pass, 9, tb, 7);
+                                                {ground ? ground_height_ : mirror_blank_, ground ? low_sampler_ : reflection_sampler_}};
+    SDL_BindGPUFragmentSamplers(pass, 9, tb, 6);
+    SDL_GPUTexture* const wet = eyes && wet_lamps_ready_ ? wet_lamps_ : wet_blank_;
+    SDL_BindGPUFragmentStorageTextures(pass, 0, &wet, 1);
 }
 
 bool ForwardRenderer::request_cover(const std::vector<Item>& items, float x0, float z0, float cell, int side, float low, float high) {

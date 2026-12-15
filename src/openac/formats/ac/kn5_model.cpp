@@ -193,8 +193,15 @@ render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, Te
         int detail[4];
         const char* slots[4] = {"txDetailR", "txDetailG", "txDetailB", "txDetailA"};
         const char* mults[4] = {"multR", "multG", "multB", "multA"};
+        // ksMultilayer_fresnel_nm: a detail the material leaves out is black (measured on the test track's multilayer
+        // lanes); the others' need all four (our reading, not measured).
+        const bool nm = mt.shader == "ksMultilayer_fresnel_nm";
         bool all = mask >= 0;
-        for (int k = 0; k < 4; ++k) all = (detail[k] = slot(slots[k])) >= 0 && all;
+        for (int k = 0; k < 4; ++k) {
+            detail[k] = slot(slots[k]);
+            if (detail[k] < 0 && nm) detail[k] = render::MeshSurface::kBlack;
+            all = detail[k] != -1 && all;
+        }
         if (all) {
             s.mask = mask;
             for (int k = 0; k < 4; ++k) {
@@ -207,6 +214,13 @@ render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, Te
             }
             s.at_uvs = at_uvs;
             s.gain = mt.value("magicMult", 1.0f);
+            if (nm) {
+                // detailNMMult: its pair (u, v), as the game's own materials hold it.
+                s.detail_normals = true;
+                if (const int t = slot("txDetailNM"); t >= 0) s.detail_nm = t;
+                if (const auto v = mt.values.find("detailNMMult"); v != mt.values.end())
+                    s.nm_scale[0] = v->second[1], s.nm_scale[1] = v->second[2];
+            }
         }
     } else if (mt.shader == "ksGrass") {
         const auto scale = mt.values.find("scale");

@@ -173,5 +173,6 @@ not say which wins: our choice):
 
 On madrid_2026 (2026-12-15, AC with CSP through tools/ac-sweep.py --csp): its `2DCROWD?` mesh adjustment hides the
 stands' purple crowd cards; its trees' `ksAlphaRef` 0.001 (they are alpha tested at 1 as shipped: only fully opaque
-texels) makes them whole; `BLEND_MODE = OPAQUE` its buildings (alpha tested at 1 as shipped); its skid marks' section
-(`ALPHA_BLEND`) shows them.
+texels) makes them whole; `BLEND_MODE = OPAQUE` its buildings (alpha tested at 1 as shipped). Its skid marks (`tyre_skids1`:
+ksPerPixelAT, blended, `ksAlphaRef` 1; the section `ALPHA_BLEND`) still do not show in open-ac: our reading of
+`ksAlphaRef` on a blended material (a threshold, from the windscreens) leaves none of their texels (❓ to measure).

@@ -166,7 +166,18 @@ guardrail and Magione's pit wall, come out near white in ours and grey in AC's p
   0.08, the same picture): min(`fresnelC` + `tarmacSpecularMultiplier` (1 - n.v)^`fresnelEXP`, `fresnelMaxLevel`),
   with `ksSpecularEXP` its exponent. Measured in vanilla AC on flat lanes of our own (`tools/make-test-track.py`'s
   track with a lane a material), one number changed at a time, n.v 0.03 to 0.6. This is the glare of a road towards
-  a low sun. `txDetailNM` is not used yet.
+  a low sun.
+- ✔ `_fresnel_nm`'s `txDetailNM` is a normal map at the mesh's UVs, u times `detailNMMult`'s second lane and v times its
+  third (the game's own materials hold it as a pair there, its first lane 0: Barcelona's `asph` 4.5, 80; Magione's
+  `asphalt-shad` 40, 20; Imola's 30, 30). Its texels are a normal in the frame of the UVs: red towards -u, green
+  towards +v, blue out of the surface (each lane 0 .. 255 as -1 .. 1). Measured in vanilla AC on the test track's
+  `multilayer` layout (`tools/make-test-track.py`): lanes of a map whose four stripes lean 35 degrees each way along u
+  and v, at 1 x 1, 2 x 8, 8 x 2 and 0 x 0; open-ac's lanes within 2 levels of 255 of AC's. A normal map left out reads
+  as black: the normal (-1, -1, -1) in that frame (a lane without one: AC's 93, ours 92). The sun's shadows still fall
+  by the mesh's own normal.
+- ✔ `_fresnel_nm` draws a detail its material leaves out as black: a lane whose mask weighs only green, with no
+  `txDetailG`, is black (0, 1, 1 in AC); with every weight on red and only `txDetailR` given it draws as with all four.
+  (`ksMultilayer` and `_objsp` are still drawn layered only with all four details: not measured.)
 - ✔ The ground's base pictures are nearly white: the grass's mean colour 239, 241, 227, the sand and grass's 224, 221,
   213 (the asphalt's and the curbs' are full pictures: grey 117, red and white). Drawn alone, the ground shows white.
 - ✔ The mask's four channels add up to 1 over the UVs the meshes use (93 to 100 % of the points sampled on each of the

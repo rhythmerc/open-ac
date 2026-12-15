@@ -10,7 +10,9 @@ Its pieces (the track's frame: +Y up, +Z ahead, metres):
 - a skidpad: a ring 12 m wide about a 40 m radius;
 - grass all round, 5 cm below the roads.
 Its layouts each place the start: `straight`, `draw_distance` (the straight's, with probes.kn5: meshes with draw
-distances, and the views that measure them in draw_distance/views.txt), and `hill_05` .. `hill_30` (on the hill of that grade: AC_START_0 halfway
+distances, and the views that measure them in draw_distance/views.txt), `multilayer` (the straight's, with
+multilayer.kn5: lanes of ksMultilayer_fresnel_nm, a detail normal map or a slot left out each, and a view of each
+in multilayer/views.txt), and `hill_05` .. `hill_30` (on the hill of that grade: AC_START_0 halfway
 up facing uphill, AC_PIT_0 at the same place facing downhill, AC_HOTLAP_START_0 at its foot facing uphill).
 """
 import math, os, struct, sys
@@ -78,6 +80,26 @@ def dds(size, pixel):
     return b"DDS " + header + b"".join(levels)
 
 
+def dds_rgba(size, pixel):
+    """Uncompressed 32-bit texels (B, G, R, A in memory), each level of detail halved down to 1x1: pixel(x, y) gives
+    (r, g, b, a). For pictures whose alpha matters (a multilayer mask's fourth weight)."""
+    level = [[pixel(x, y) for x in range(size)] for y in range(size)]
+    levels = []
+    while True:
+        n = len(level)
+        levels.append(b"".join(struct.pack("<4B", p[2], p[1], p[0], p[3]) for row in level for p in row))
+        if n == 1:
+            break
+        h = n // 2
+        level = [[tuple(sum(level[2 * y + j][2 * x + i][c] for i in (0, 1) for j in (0, 1)) // 4 for c in range(4))
+                  for x in range(h)] for y in range(h)]
+    header = struct.pack("<7I", 124, 0x1 | 0x2 | 0x4 | 0x8 | 0x1000 | 0x20000, size, size, size * 4, 0, len(levels))
+    header += b"\0" * 44
+    header += struct.pack("<8I", 32, 0x40 | 0x1, 0, 32, 0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000)
+    header += struct.pack("<5I", 0x1000 | 0x8 | 0x400000, 0, 0, 0, 0)
+    return b"DDS " + header + b"".join(levels)
+
+
 def grid(base, line, heavy):
     # 256 pixels for 10 m: a thin line each metre, a heavy one at 0.
     def pixel(x, y):
@@ -117,19 +139,36 @@ def material(name, picture):
     return out
 
 
+def shaded(name, shader, values, textures):
+    """A material of `shader`: values {name: a number, or a pair (u, v) written as the game's files do (the number 0,
+    the pair in its 2-lane form)}; textures {slot: picture}."""
+    out = s(name) + s(shader) + struct.pack("<BBI", 0, 0, 0)
+    out += struct.pack("<I", len(values))
+    for n, v in values.items():
+        if isinstance(v, tuple):
+            out += s(n) + struct.pack("<f", 0.0) + struct.pack("<2f", *v) + struct.pack("<3f", 0, 0, 0) + struct.pack("<4f", 0, 0, 0, 0)
+        else:
+            out += s(n) + struct.pack("<f", v) + struct.pack("<2f", v, v) + struct.pack("<3f", v, v, v) + struct.pack("<4f", v, v, v, v)
+    out += struct.pack("<I", len(textures))
+    for i, (slot, picture) in enumerate(textures.items()):
+        out += s(slot) + struct.pack("<I", i) + s(picture)
+    return out
+
+
 def transform(name, matrix, children=b"", count=0):
     return struct.pack("<I", 1) + s(name) + struct.pack("<IB", count, 1) + struct.pack("<16f", *matrix) + children
 
 
-def mesh(name, verts, tris, mat, drawn=True, lod=(0.0, 0.0), sphere=None):
+def mesh(name, verts, tris, mat, drawn=True, lod=(0.0, 0.0), sphere=None, tangent=(1, 0, 0)):
     """verts: [(position, normal, uv)]; tris: [(a, b, c)]. lod: its draw distances (lodIn, lodOut; 0, 0 none); sphere:
-    the bounding sphere written in its place ((x, y, z), r; else the box's middle and the farthest corner from it)."""
+    the bounding sphere written in its place ((x, y, z), r; else the box's middle and the farthest corner from it);
+    tangent: every vertex's."""
     assert len(verts) < 65536
     out = struct.pack("<I", 2) + s(name) + struct.pack("<IB", 0, 1)
     out += struct.pack("<BBB", 1, 1, 0)  # casts shadows, visible, not transparent (as the game's own, drawn or not)
     out += struct.pack("<I", len(verts))
     for p, n, uv in verts:
-        out += struct.pack("<3f3f2f3f", *p, *n, *uv, 1, 0, 0)
+        out += struct.pack("<3f3f2f3f", *p, *n, *uv, *tangent)
     out += struct.pack("<I", 3 * len(tris))
     for t in tris:
         out += struct.pack("<3H", *t)
@@ -336,6 +375,65 @@ def probes():
     return meshes, views
 
 
+# ---- the multilayer lanes: ksMultilayer_fresnel_nm's detail normal map and its missing slots (docs/formats/assetto_corsa.md)
+
+ML_X0, ML_GAP, ML_W, ML_Z0, ML_LEN = -40.0, 14.0, 10.0, 0.0, 60.0  # the first lane's center, between centers, its width
+
+
+def ml_normal(nx, ny):
+    """A tangent-space normal's texel: x along u, y along v, z out (each lane * 127.5 + 127.5)."""
+    nz = math.sqrt(max(0.0, 1 - nx * nx - ny * ny))
+    return tuple(int(round(c * 127.5 + 127.5)) for c in (nx, ny, nz)) + (255,)
+
+
+ML_TILT = math.sin(math.radians(35))
+ML_TILTS = ((ML_TILT, 0), (-ML_TILT, 0), (0, ML_TILT), (0, -ML_TILT))  # +u, -u, +v, -v
+ML_PICTURES = {
+    "ml_white.dds": dds_rgba(64, lambda x, y: (255, 255, 255, 255)),
+    "ml_mask_r.dds": dds_rgba(64, lambda x, y: (255, 0, 0, 0)),
+    "ml_mask_g.dds": dds_rgba(64, lambda x, y: (0, 255, 0, 0)),
+    "ml_grey.dds": dds_rgba(64, lambda x, y: (160, 160, 160, 128)),
+    "ml_red.dds": dds_rgba(64, lambda x, y: (200, 60, 60, 128)),
+    "ml_nm_flat.dds": dds_rgba(64, lambda x, y: ml_normal(0, 0)),
+    # Four stripes across u, tilted 35 degrees: towards +u, -u, +v (the picture's down), -v.
+    "ml_nm_quad.dds": dds_rgba(64, lambda x, y: ml_normal(*ML_TILTS[x // 16])),
+}
+# Each lane: (name, the detail normal map or None, detailNMMult (u, v) or None, mask, the details given).
+ML_LANES = [
+    ("flat", "ml_nm_flat.dds", (1, 1), "ml_mask_r.dds", "RGBA"),
+    ("nm_1_1", "ml_nm_quad.dds", (1, 1), "ml_mask_r.dds", "RGBA"),
+    ("nm_2_8", "ml_nm_quad.dds", (2, 8), "ml_mask_r.dds", "RGBA"),
+    ("nm_8_2", "ml_nm_quad.dds", (8, 2), "ml_mask_r.dds", "RGBA"),
+    ("nm_0_0", "ml_nm_quad.dds", (0, 0), "ml_mask_r.dds", "RGBA"),
+    ("no_nm", None, None, "ml_mask_r.dds", "RGBA"),
+    ("only_r", None, None, "ml_mask_r.dds", "R"),
+    ("missing_g", None, None, "ml_mask_g.dds", "R"),
+]
+
+
+def multilayer():
+    """The lanes' meshes and materials, and a view down onto each (name x y z heading pitch)."""
+    meshes, mats, views = [], [], []
+    for i, (name, nm, nm_mult, mask, given) in enumerate(ML_LANES):
+        xc = ML_X0 - i * ML_GAP
+        values = {"ksAmbient": 0.2, "ksDiffuse": 0.25, "ksSpecular": 0.0, "ksSpecularEXP": 10.0, "ksEmissive": 0.0,
+                  "ksAlphaRef": 0.0, "multR": 1.0, "multG": 1.0, "multB": 1.0, "multA": 1.0, "magicMult": 1.0,
+                  "fresnelC": 0.0, "fresnelEXP": 0.0, "fresnelMaxLevel": 0.0, "tarmacSpecularMultiplier": 0.0}
+        if nm_mult is not None:
+            values["detailNMMult"] = tuple(float(v) for v in nm_mult)
+        textures = {"txDiffuse": "ml_white.dds", "txMask": mask}
+        for c in given:
+            textures["txDetail" + c] = "ml_grey.dds" if c == "R" else "ml_red.dds"
+        if nm:
+            textures["txDetailNM"] = nm
+        mats.append(shaded("ml_" + name, "ksMultilayer_fresnel_nm", values, textures))
+        # u across the lane (0 at its +x edge, 1 at its -x edge), v along it (0 .. 6 over its 60 m).
+        rows = [[(xc + ML_W / 2, ROAD_Y, z), (xc - ML_W / 2, ROAD_Y, z)] for z in (ML_Z0, ML_Z0 + ML_LEN)]
+        meshes.append(mesh("ml_" + name, *strip(rows), i, tangent=(-1, 0, 0)))  # (u grows towards -x)
+        views.append((f"ml_{name}", xc, ROAD_Y + 9.0, ML_Z0 - 4.0, 0.0, -math.radians(40)))
+    return meshes, mats, views
+
+
 def build(out):
     os.makedirs(out, exist_ok=True)
     name = os.path.basename(os.path.normpath(out))
@@ -436,6 +534,12 @@ def build(out):
     layout("draw_distance", ((0, ROAD_Y, -50), (0, 0, 1)), ((0, ROAD_Y, -50), (0, 0, 1)), ((0, ROAD_Y, -90), (0, 0, 1)),
            [(0.0, ROAD_Y, float(z)) for z in range(-90, 1900, 2)], 20.0, models=["probes.kn5"])
     open(os.path.join(out, "draw_distance", "views.txt"), "w").write("".join("%s %.4f %.4f %.4f %.6f %.6f\n" % v for v in views))
+    # The multilayer lanes: the straight's start, the lanes in a model of their own (their views in the layout's folder).
+    meshes, ml_mats, views = multilayer()
+    open(os.path.join(out, "multilayer.kn5"), "wb").write(kn5(meshes, ml_mats, list(ML_PICTURES.items())))
+    layout("multilayer", ((0, ROAD_Y, -50), (0, 0, 1)), ((0, ROAD_Y, -50), (0, 0, 1)), ((0, ROAD_Y, -90), (0, 0, 1)),
+           [(0.0, ROAD_Y, float(z)) for z in range(-90, 1900, 2)], 20.0, models=["multilayer.kn5"])
+    open(os.path.join(out, "multilayer", "views.txt"), "w").write("".join("%s %.4f %.4f %.4f %.6f %.6f\n" % v for v in views))
     for i, grade in enumerate(HILLS):
         xc = HILL_X0 + i * HILL_GAP
         g = grade / 100.0

@@ -23,6 +23,7 @@
 // the eyes' forms but DRAW_LIGHTS and CUTOUT): a wet road's opaque meshes while rain lands on them, past the splashes
 // about the eyes (rain_landing): a form of its own, so no other mesh holds its code or its registers.
 
+#define NM_RED -1.0
 layout(location = 0) in mediump vec3 v_normal;
 layout(location = 1) in vec2 v_uv;
 layout(location = 2) in mediump vec4 v_color;
@@ -70,7 +71,7 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                    // picture, alpha-tested meshes' too, the depth with 2, a moving item's -1)
     vec4 sky_sun;     // rgb: the sun's colour in the sky (display space); w: 1 when the mesh takes no shadows
     vec4 sky_ambient; // rgb: the ambient light's in the sky (display space); w: the share of the sky the fog hides
-    vec4 scale_v;     // layers.x 3: the details' multipliers along v
+    vec4 scale_v;     // layers.x 3: the details' multipliers along v; layers.x 2 with z 1: u_detail_nm at the UVs times xy
     vec4 glare;       // the specular's weight by the view, added to material.z: x + w (1 - n.v)^y, at most z (z 0: none)
     vec4 emissive;    // x: the emission times u_detail_a at the UVs: 1 its colour, 2 its red (0: not); y: 1 when the
                       // emission is not times the picture; z: above 0.5 when the emission is of a brightness past the
@@ -106,8 +107,8 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
 
 // The lights besides the sun (render/lights.h LightGrid): five vec4s a light, and the grid's tiles, each a word
 // (count << 24 | where its list starts after the tiles), then the lists.
-layout(std430, set = 2, binding = 16) readonly buffer LightData { uvec4 light_data[]; }; // render::LightGrid::data
-layout(std430, set = 2, binding = 17) readonly buffer LightTiles { uint light_tiles[]; };
+layout(std430, set = 2, binding = 17) readonly buffer LightData { uvec4 light_data[]; }; // render::LightGrid::data
+layout(std430, set = 2, binding = 18) readonly buffer LightTiles { uint light_tiles[]; };
 // The lights at low resolution (light_low.frag; ShadowUniforms low_take.x 1), a layer an eye: their colour and specular
 // weight; their directions and the rest (each times their brightness); and the depth they were added up at (decoded).
 // With LOW_TOP, the light that gives the texel the most is left out of the first two, and the depth's y is that
@@ -124,7 +125,18 @@ layout(set = 2, binding = 13) uniform mediump sampler2DArray u_ground_towards;
 layout(set = 2, binding = 14) uniform highp sampler2DArray u_ground_height;
 // The lamps a wet road mirrors (render/wet_lamps.h): their highlights on water towards the eyes, by the direction
 // mirrored (the upper half of the sphere folded as an octahedron's onto the square); one layer.
-layout(set = 2, binding = 15) uniform mediump sampler2DArray u_wet_lamps;
+layout(set = 2, binding = 15) uniform mediump sampler2D u_detail_nm; // layers.x 2 with scale_v.z 1: the detail normal map
+// The lamps a wet road mirrors (render/wet_lamps.h): a storage image (read by hand, filtered between its 4 texels), so
+// the shader keeps to SDL's 16 samplers a stage.
+layout(set = 2, binding = 16, rgba16f) uniform readonly mediump image2DArray u_wet_lamps;
+mediump vec3 wet_lamp(vec2 at) {
+    const ivec2 n = imageSize(u_wet_lamps).xy;
+    const vec2 p = at * vec2(n) - 0.5, f = fract(p);
+    const ivec2 a = clamp(ivec2(floor(p)), ivec2(0), n - 1), b = min(a + 1, n - 1);
+    const mediump vec3 c00 = imageLoad(u_wet_lamps, ivec3(a.x, a.y, 0)).rgb, c10 = imageLoad(u_wet_lamps, ivec3(b.x, a.y, 0)).rgb;
+    const mediump vec3 c01 = imageLoad(u_wet_lamps, ivec3(a.x, b.y, 0)).rgb, c11 = imageLoad(u_wet_lamps, ivec3(b.x, b.y, 0)).rgb;
+    return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+}
 
 layout(set = 3, binding = 1) uniform ShadowUniforms {
     mat4 shadow_vp[5]; // world -> each layer's map (x, y -1..1, depth 0..1 from the sun's side)
@@ -803,11 +815,23 @@ void main() {
     }
     const mediump vec3 base = (target.w > 0.5 ? pow(max(c.rgb, vec3(0.0)), vec3(2.2)) : c.rgb) * soak;
     mediump vec3 n = normalize(v_normal);
+    const mediump vec3 shape = n; // (the mesh's: where its shadows are looked up, from n with a detail normal map)
+    if (layers.x > 1.5 && layers.x < 2.5 && scale_v.z > 0.5) {
+        // The detail normal map: a normal in the frame of the UVs (red along u, green along v, blue out), the frame
+        // from how the point and its UVs change across the pixel (no tangents in our vertices).
+        const mediump vec3 t = texture(u_detail_nm, v_uv * scale_v.xy, sun_color.w).xyz * 2.0 - 1.0;
+        const vec3 dp1 = dFdx(v_world), dp2 = dFdy(v_world);
+        const vec2 du1 = dFdx(v_uv), du2 = dFdy(v_uv);
+        const vec3 c2 = cross(dp2, n), c1 = cross(n, dp1);
+        const vec3 along_u = c2 * du1.x + c1 * du2.x, along_v = c2 * du1.y + c1 * du2.y;
+        const float k = inversesqrt(max(max(dot(along_u, along_u), dot(along_v, along_v)), 1e-20));
+        n = normalize(along_u * (k * NM_RED * t.x) + along_v * (k * t.y) + n * t.z);
+    }
     mediump vec3 v = normalize(to_eye());
     mediump float lambert = max(dot(n, sun.xyz), 0.0);
     mediump vec3 h = normalize(sun.xyz + v);
     mediump float spec = lambert > 0.0 ? pow(max(dot(n, h), 0.0), exponent) : 0.0;
-    mediump float sunlit = lambert > 0.0 ? (sky_sun.w > 0.5 ? 1.0 : sunlight(n, lambert)) * sun.w : 0.0;
+    mediump float sunlit = lambert > 0.0 ? (sky_sun.w > 0.5 ? 1.0 : sunlight(shape, shape == n ? lambert : max(dot(shape, sun.xyz), 0.0))) * sun.w : 0.0;
     const mediump vec3 sun_light = sun_color.rgb * sunlit;
     mediump float specular = material.z;
     if (glare.z > 0.0) specular += min(glare.x + glare.w * pow(max(1.0 - max(dot(n, v), 0.0), 1e-3), glare.y), glare.z);
@@ -916,7 +940,7 @@ void main() {
             // In a puddle brighter: standing water's level glassy surface gathers a lamp's image tight where the wet
             // road's grain spreads it over the broad lobe the map holds (the same light, in a third the solid angle).
             added += water_share * (1.0 + 2.0 * pooled) *
-                     textureLod(u_wet_lamps, vec3(vec2(o.x + o.y, o.x - o.y) * 0.5 + 0.5, 0.0), 0.0).rgb;
+                     wet_lamp(vec2(o.x + o.y, o.x - o.y) * 0.5 + 0.5);
         }
         // AC's shares are of display space: added there (and back) in linear light too, so a dark material shows as
         // little of what is around it as AC draws (in linear light the same share would lift black leather to grey).
