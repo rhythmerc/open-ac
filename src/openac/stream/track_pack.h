@@ -106,6 +106,7 @@ public:
     // (2, without forms, and 3, its meshes drawn at any distance each one piece, are read too)
     // (4, without levels, too)
     static constexpr u32 kVersion = 5;
+    static constexpr u32 kDrawnCopy = 0x80000000u; // CellModel::meshes
     ~TrackPack();
 
     struct Source {
@@ -164,7 +165,9 @@ public:
         // Per node of `model` (the root's too): the middle of the box of the whole mesh the piece was cut from, in the
         // model's frame; what its draw distance is measured from.
         std::vector<std::array<float, 3>> middles;
-        // Per node: the number of the mesh it was cut from, the same for each piece of it in the pack (~0: the root).
+        // Per node: the number of the mesh it was cut from, the same for each piece of it in the pack (~0: the root);
+        // with kDrawnCopy, a physical mesh's drawn copy (its name still a physical one's, but not the ground: its
+        // ground is a copy not drawn, kept whole).
         std::vector<u32> meshes;
         std::vector<u32> pictures; // the pack's pictures, in the order of model.textures
     };

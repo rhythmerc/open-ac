@@ -99,6 +99,7 @@ void TrackCollision::add_model(const ac::Kn5& m, const V3& offset, std::vector<s
     for (size_t n = 0; n < m.nodes.size(); ++n) {
         const ac::Kn5::Node& node = m.nodes[n];
         if (node.kind != ac::Kn5::Node::Mesh) continue;
+        if (numbers && n < numbers->size() && ((*numbers)[n] & 0x80000000u)) continue; // (a drawn copy: stream::TrackPack::kDrawnCopy)
         const int surface = surface_of_name(node.name);
         const int counted = meshes_++;
         const int mesh = numbers && n < numbers->size() ? int((*numbers)[n] & 0x7fffffff) : counted;

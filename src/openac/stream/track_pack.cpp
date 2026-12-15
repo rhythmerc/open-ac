@@ -731,9 +731,13 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
                 }
             }
             whole ? ++built.whole : ++built.meshes;
+            // A physical mesh drawn at any distance (rocks, a backdrop's hills one can hit): its ground kept whole, as
+            // a copy not drawn, and its drawing by square with levels of its own as the drawn-only ones' (its pieces'
+            // numbers marked kDrawnCopy: not physical). Kept whole as both, it was drawn in full wherever one looked.
+            const bool split = whole && !skinned && physical && drawn;
             for (const auto& [key, tris] : by_square) {
                 // (a whole mesh's piece by the square under its middle, drawn-only and not skinned: always's)
-                const bool by_square_too = whole && !skinned && !physical;
+                const bool by_square_too = whole && !skinned && (!physical || split);
                 const std::pair<int, int> sq = whole ? whole_key : key;
                 ac::Kn5::Node piece = base;
                 std::vector<int> remap(verts.size(), -1);
@@ -755,10 +759,17 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
                     r += 0.25f * (phi[size_t(a)] - plo[size_t(a)]) * (phi[size_t(a)] - plo[size_t(a)]);
                 }
                 piece.sphere[3] = std::sqrt(r);
+                if (split) {
+                    Gathered& ground = gathered[sq];
+                    ground.pieces.push_back(piece);
+                    ground.pieces.back().visible = false, ground.pieces.back().renderable = false;
+                    ground.middles.push_back(middle);
+                    ground.meshes.push_back(mesh_number);
+                }
                 Gathered& g = by_square_too ? always[{int(std::floor(piece.sphere[0] / cell)), int(std::floor(piece.sphere[2] / cell))}] : gathered[sq];
                 g.pieces.push_back(std::move(piece));
                 g.middles.push_back(middle);
-                g.meshes.push_back(mesh_number);
+                g.meshes.push_back(split ? mesh_number | TrackPack::kDrawnCopy : mesh_number);
             }
         }
         // The squares written, with their boxes and reaches.
@@ -784,7 +795,7 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
                         c.seen_lo[a] = std::min(c.seen_lo[a], g.middles[k][a] - p.lod_out), c.seen_hi[a] = std::max(c.seen_hi[a], g.middles[k][a] + p.lod_out);
                 for (const ac::Kn5::Vertex& v : p.vertices)
                     for (int a = 0; a < 3; ++a) c.lo[size_t(a)] = std::min(c.lo[size_t(a)], v.pos[a]), c.hi[size_t(a)] = std::max(c.hi[size_t(a)], v.pos[a]);
-                const bool phys = !p.name.empty() && std::isdigit(static_cast<unsigned char>(p.name[0]));
+                const bool phys = !p.name.empty() && std::isdigit(static_cast<unsigned char>(p.name[0])) && !(g.meshes[k] & TrackPack::kDrawnCopy);
                 c.physical += phys;
                 if (p.visible && p.renderable && p.active) c.reach = std::max(c.reach, p.lod_out);
                 c.triangles += u32(p.indices.size() / 3);

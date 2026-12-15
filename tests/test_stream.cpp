@@ -262,6 +262,47 @@ TEST(track_pack_cuts_meshes_drawn_at_any_distance) {
     CHECK(backdrop == 4 && dense == 1 && backdrop_meshes.size() == 1);
 }
 
+TEST(track_pack_draws_physical_meshes_at_any_distance_by_square) {
+    // A physical backdrop drawn at any distance (rocks one can hit): its ground one whole piece not drawn, its drawing
+    // by square (its quarters) as a drawn-only one's, marked a drawn copy and so no ground of its own.
+    const std::filesystem::path root = gt3r::test::temp_dir("pack-whole-physical") / "tracks" / "rocky";
+    std::filesystem::create_directories(root);
+    ac::Kn5 m;
+    m.textures.push_back({"a.dds", dxt1(0x1234)});
+    m.materials = {material("rock", "a.dds")};
+    m.nodes.push_back(transform("root", -1, 0, 0, 0));
+    m.nodes.push_back(strip("1ROCK_0", 0, -5000, 5000, 5, 0, 0)); // 4000 triangles, 10 km across
+    write(root / "rocky.kn5", ac::write_kn5(m));
+    std::ofstream(root / "models.ini") << "[MODEL_0]\nFILE=rocky.kn5\nPOSITION=0,0,0\n";
+    const std::string path = (root.parent_path() / "rocky.pack").string();
+    stream::PackOptions opt;
+    opt.cell = 10;
+    const stream::PackBuilt b = stream::build_track_pack(root.string(), path, opt);
+    CHECK(b.whole == 1 && b.triangles == 4000 && b.physical_triangles == 4000);
+    const auto pack = stream::TrackPack::open(path);
+    CHECK(pack != nullptr);
+    if (!pack) return;
+    int ground = 0, drawn = 0, physical_cells = 0;
+    gt3r::u32 ground_triangles = 0, drawn_triangles = 0;
+    for (size_t c = 0; c < pack->cells().size(); ++c) {
+        const auto& cell = pack->cells()[c];
+        physical_cells += cell.physical > 0;
+        const stream::TrackPack::CellModel cm = pack->read_cell(c, false);
+        for (size_t i = 1; i < cm.model.nodes.size(); ++i) {
+            const ac::Kn5::Node& n = cm.model.nodes[i];
+            CHECK(n.name == "1ROCK_0"); // (its name kept: configs name it)
+            if (!n.visible) {
+                ++ground, ground_triangles += gt3r::u32(n.indices.size() / 3);
+                CHECK(!(cm.meshes[i] & stream::TrackPack::kDrawnCopy) && cell.x == 0 && cell.physical > 0);
+            } else {
+                ++drawn, drawn_triangles += gt3r::u32(n.indices.size() / 3);
+                CHECK((cm.meshes[i] & stream::TrackPack::kDrawnCopy) && cell.physical == 0);
+            }
+        }
+    }
+    CHECK(ground_triangles == 4000 && drawn_triangles == 4000 && drawn == 4 && physical_cells == 1);
+}
+
 namespace {
 
 // A flat square of ground `side` metres wide at (x, z), a vertex every metre (its inside free to simplify).

@@ -563,7 +563,7 @@ std::unique_ptr<Drive::Loaded> load_cell(const stream::TrackPack& pack, size_t c
         if (c.physical > 0) {
             l->collision = std::make_unique<sim::TrackCollision>(surfaces);
             std::vector<std::string> unnamed;
-            l->collision->add_model(cm.model, {position[0], position[1], position[2]}, unnamed);
+            l->collision->add_model(cm.model, {position[0], position[1], position[2]}, unnamed, &cm.meshes);
         }
     } catch (const std::exception& e) {
         l->error = e.what();

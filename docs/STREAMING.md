@@ -79,8 +79,12 @@ Each cell's drawn pieces are also simplified when its pack is built (`PackOption
 2,500 m), none moving by more than a headset's pixel as seen from there (0.05 degrees: a Quest 3 shows about 20 a degree),
 so by 0.35, 0.87 and 2.2 m (`TrackPack::Level::error`). A level is kept where it holds at most three quarters of the
 last kept one's triangles. The meshes drawn at any distance and drawn only (a backdrop, far hills) are kept whole, as
-before, but in cells by the square under each piece's middle, so that they have levels too. The rest kept whole (physical
-ones, skinned ones) stays one cell without levels: the ground under any car is in as it always was.
+before, but in cells by the square under each piece's middle, so that they have levels too. A physical one drawn at
+any distance (rocks one can hit) is kept twice: its ground whole, as a copy not drawn (the ground under any car is in as
+it always was), and its drawing by square with levels as the drawn-only ones' (its pieces' numbers marked
+`TrackPack::kDrawnCopy`, which the collision leaves out; its name kept, as configs name it). Kept whole as both,
+Pacific Coast's rocks (0.33M triangles over 14 x 15 km) were drawn in full wherever one looked: its busiest views 10 to
+16% fewer triangles with it, the same picture. Skinned ones stay one cell without levels.
 
 - **Which is drawn**: the coarsest level whose error is under a pixel at the cell's nearest point
   (`stream::level_for`: error <= distance x a pixel's angle). The pixel's angle is the view's vertical FOV over its
