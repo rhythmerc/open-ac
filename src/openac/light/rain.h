@@ -57,6 +57,9 @@ struct RainOptions {
     // car); off: placed as the head facing ahead in the car whichever way it turns (for comparisons).
     bool sound_spatial = true;
     bool wiper_sound = true; // the player's car's wipers' (sound/wiper_sound.h)
+    // The shelter also from what is drawn, seen straight down (a tunnel's ceiling with no collision); off: the track's
+    // collision alone (--drawn-shelter; docs/RAIN.md "Shelter").
+    bool drawn_shelter = true;
     bool glass_film = true;  // heavy rain's film of water over the glass (render::glass_film; --glass-film)
     float splash_reach = 36; // how far out the drops land, metres (render::splash_layout: 9 the near square alone)
     bool lamp_light = true;  // the falling drops and the splashes lit by the track's lamps (render::RainDrops::lamp_light)

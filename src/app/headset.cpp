@@ -153,6 +153,8 @@ struct HeadsetScene {
     virtual const render::Clouds* clouds() const { return nullptr; }
     // Where the track's items changed since the last take (Drive::take_world_change).
     virtual bool take_world_change(gr::Vec3& /*lo*/, gr::Vec3& /*hi*/) { return false; }
+    // Each frame, before the scene is drawn: what it draws with the renderer for itself (a drive's rain shelter).
+    virtual void draw_own(render::ForwardRenderer&) {}
     // The mirrors' view this frame (render::ForwardRenderer::draw_mirror); none: the mirrors show no picture.
     virtual std::optional<render::Mirror> mirror() const { return std::nullopt; }
     virtual gr::Mat4 world_from_seated() const = 0;
@@ -313,6 +315,7 @@ struct DriveScene : HeadsetScene {
     double ui_sum = 0, ui_max = 0;
     int ui_frames = 0;
     double lights_ms() const override { return drive->lights_ms(); }
+    void draw_own(render::ForwardRenderer& fr) override { drive->draw_cover(fr); }
     int lights_per_tile() const override { return chosen.lights_per_tile; }
     bool lights_low() const override { return chosen.lights_low; }
     float lights_scale() const override { return chosen.lights_scale; }
@@ -733,6 +736,7 @@ struct DriveScene : HeadsetScene {
         live.rain_sound = drive->rain_sound();
         live.wipers = int(drive->wipers());
         live.wiper_sound = drive->wiper_sound();
+        live.drawn_shelter = drive->drawn_shelter();
         live.splash = drive->splash_tuning(), live.splash_reach = drive->splash_reach();
         live.look = drive->look(), live.has_csp_config = drive->has_csp_config(), live.lights_per_tile = chosen.lights_per_tile, live.lights_low = chosen.lights_low;
         live.ground_lights = chosen.ground_lights, live.ground_show = chosen.ground_show;
@@ -772,6 +776,7 @@ struct DriveScene : HeadsetScene {
         if (live.rain_sound != drive->rain_sound()) drive->set_rain_sound(live.rain_sound), current.rain.sound = live.rain_sound;
         if (const auto w = light::RainOptions::Wipers(live.wipers); w != drive->wipers()) drive->set_wipers(w), current.rain.wipers = w;
         if (live.wiper_sound != drive->wiper_sound()) drive->set_wiper_sound(live.wiper_sound), current.rain.wiper_sound = live.wiper_sound;
+        if (live.drawn_shelter != drive->drawn_shelter()) drive->set_drawn_shelter(live.drawn_shelter), current.rain.drawn_shelter = live.drawn_shelter;
         // (Kept by a restart, never saved: args_file writes neither.)
         if (live.splash != drive->splash_tuning()) drive->set_splash_tuning(live.splash), current.rain.splash = live.splash;
         if (live.splash_reach != drive->splash_reach()) drive->set_splash_reach(live.splash_reach), current.rain.splash_reach = live.splash_reach;
@@ -1221,6 +1226,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                     gpu_timer.time_part(cmd, part);
                 };
                 render::ForwardRenderer::Stats stats;
+                scene.draw_own(fr);
                 if (gr::Vec3 lo, hi; scene.take_world_change(lo, hi)) fr.world_changed(lo, hi);
                 fr.update_clouds(cmd, lighting, both); // (a slice of the procedural clouds' cache, both eyes' alike)
                 next_part(0);

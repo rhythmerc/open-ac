@@ -715,6 +715,7 @@ int run_scene(const SceneOptions& options) {
             }
             drive->set_view_height(out_h);
             drive->look_from(views.eye[0], views.lod_scale);
+            drive->draw_cover(fr);
             if (gr::Vec3 lo, hi; drive->take_world_change(lo, hi)) fr.world_changed(lo, hi);
             SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
             render::ForwardRenderer::Stats stats;

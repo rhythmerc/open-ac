@@ -197,7 +197,7 @@ HeadsetMenu::Live HeadsetMenu::everything_shown() {
     l.wheel_degrees = 900, l.car_wheel_degrees = 540;
     l.refresh_hz = 90, l.refresh_rates = {72, 80, 90, 120};
     l.eye_scale = 1.5f, l.eye_scale_now = 1.5f, l.eye_width = 3168, l.eye_height = 3264, l.render_scale = 0.67f;
-    l.splash_open = true;
+    l.splash_open = true, l.drawn_shelter = false; // (its toggle's longer label)
     return l;
 }
 
@@ -481,10 +481,10 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     // Rain (docs/RAIN.md): its switches are the look's, as the rest of the light's.
     ImGui::Spacing();
     ImGui::TextDisabled("Rain");
-    // The splashes' look by hand, in its own window (draw_splash_tuning), from the heading's line.
+    // The splashes' look by hand and the shelter's source, in their own window (draw_splash_tuning), from the heading's line.
     ImGui::SameLine();
-    if (ImGui::SmallButton("Splash tuning")) splash_open_ = !splash_open_;
-    ImGui::SetItemTooltip("Sliders for the splashes' look (in the headlamps, their opacity, the far rings), for tuning by eye: not saved");
+    if (ImGui::SmallButton("Rain tuning")) splash_open_ = !splash_open_;
+    ImGui::SetItemTooltip("The shelter's source, and sliders for the splashes' look (in the headlamps, their opacity, the far rings), for tuning by eye: not saved");
     ImGui::BeginDisabled(live.look.clouds != light::Look::Clouds::Procedural);
     ImGui::Checkbox("Rain", &live.look.rain);
     ImGui::EndDisabled();
@@ -883,7 +883,7 @@ void HeadsetMenu::draw_splash_tuning(int w, int h, Live& live) {
     ImGui::SetNextWindowPos(ImVec2(float(w) * 0.98f, float(h) * 0.5f), ImGuiCond_Appearing, ImVec2(1.0f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(float(w) * 0.36f, 0), ImGuiCond_Appearing);
     ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, float(h) * 0.92f));
-    if (!ImGui::Begin("Splash tuning", &splash_open_, ImGuiWindowFlags_NoCollapse)) {
+    if (!ImGui::Begin("Rain tuning", &splash_open_, ImGuiWindowFlags_NoCollapse)) {
         ImGui::End();
         return;
     }
@@ -892,7 +892,10 @@ void HeadsetMenu::draw_splash_tuning(int w, int h, Live& live) {
         labeled(label, [&] { ImGui::SliderFloat(id, v, lo, hi, format, ImGuiSliderFlags_AlwaysClamp); });
         ImGui::SetItemTooltip("%s", tip);
     };
-    ImGui::TextDisabled("In the headlamps");
+    ImGui::TextDisabled("Headlamps");
+    ImGui::SameLine(); // (beside the heading: the window is as tall as it goes)
+    if (ImGui::SmallButton(live.drawn_shelter ? "Drawn shelter: on" : "Drawn shelter: off")) live.drawn_shelter = !live.drawn_shelter;
+    ImGui::SetItemTooltip("Shelter from the rain also under what is drawn, seen from above (a tunnel's ceiling with no collision); off: under the track's collision alone (--drawn-shelter)");
     slider("Beam light", "##splashbeam", &t.beam, 0, 1.5f, "%.2f", "Your headlamps' light on the splashes, times (1 as made)");
     slider("Beam range", "##splashbeamrange", &t.beam_range, 0.25f, 2, "%.2fx",
            "The headlamps' reach for the splashes, times: their light falls as (1 - distance / reach) squared (1 as made)");
@@ -925,7 +928,7 @@ void HeadsetMenu::draw_splash_tuning(int w, int h, Live& live) {
     // (Kept by a restart: the drive menu's next drive takes them.)
     chosen_.rain.splash = current_.rain.splash = live.splash;
     chosen_.rain.splash_reach = current_.rain.splash_reach = live.splash_reach;
-    fit("Splash tuning");
+    fit("Rain tuning");
     ImGui::End();
 }
 

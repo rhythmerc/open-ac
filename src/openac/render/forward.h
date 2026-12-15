@@ -523,6 +523,13 @@ public:
     // straight down from `items` when its middle moves (their still meshes; depth in `depth_format`), its lights
     // added up there each frame.
     bool prepare_ground(SDL_GPUCommandBuffer* cmd, const Views& views, const std::vector<Item>& items, SDL_GPUTextureFormat depth_format);
+    // The drawn world's cover (the rain's shelter, docs/RAIN.md "Shelter"): its topmost surface straight down over
+    // side x side cells `cell` metres wide from (x0, z0) (each cell's middle, as a ray down there), between the heights
+    // `low` and `high`, from `items`' still, opaque meshes (not cut out: a tree's leaves), in a command buffer
+    // of its own. False while one is still being drawn (or it fails). take_cover gives the heights (-1e30: none) once
+    // the GPU has drawn them, and where they lie; else false.
+    bool request_cover(const std::vector<Item>& items, float x0, float z0, float cell, int side, float low, float high);
+    bool take_cover(std::vector<float>& heights, float& x0, float& z0, float& cell, int& side);
     // Whether the ground maps' rows run against the world's z (the eyes read them flipped): -1 so, 1 not.
     void set_ground_rows(float sign) { ground_rows_ = sign; }
     void set_ground_show(bool on) { ground_show_ = on; } // the pixels that take them tinted green (a check)
@@ -917,6 +924,16 @@ private:
     SDL_GPUGraphicsPipeline* ground_fill_pipeline_ = nullptr;
     // draw_motion's pipelines for the ground's one view, swapped in while it is drawn.
     SDL_GPUGraphicsPipeline* ground_motion_[4] = {};
+    // The drawn world's cover (request_cover): its target (depth in w), depth, download, fence and pipelines.
+    SDL_GPUTexture* cover_target_ = nullptr;
+    SDL_GPUTexture* cover_depth_ = nullptr;
+    SDL_GPUTransferBuffer* cover_download_ = nullptr;
+    SDL_GPUFence* cover_fence_ = nullptr;
+    int cover_side_ = 0, cover_made_side_ = 0;
+    float cover_x_ = 0, cover_z_ = 0, cover_cell_ = 0, cover_low_ = 0, cover_range_ = 0;
+    SDL_GPUGraphicsPipeline* cover_motion_[4] = {};
+    SDL_GPUTextureFormat cover_motion_formats_[2] = {SDL_GPU_TEXTUREFORMAT_INVALID, SDL_GPU_TEXTUREFORMAT_INVALID};
+    int cover_motion_views_ = 0;
     SDL_GPUTextureFormat ground_motion_formats_[2] = {SDL_GPU_TEXTUREFORMAT_INVALID, SDL_GPU_TEXTUREFORMAT_INVALID};
     int ground_motion_views_ = 0;
     bool motion_ground_ = false; // draw_motion drawing the ground: still, opaque meshes alone

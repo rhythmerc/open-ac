@@ -124,6 +124,7 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
     if (!d.rain.grip) add("--wet-grip", "off");
     if (!d.rain.sound) add("--rain-sound", "off");
     if (!d.rain.sound_spatial) add("--rain-sound-spatial", "off");
+    if (!d.rain.drawn_shelter) add("--drawn-shelter", "off");
     if (!d.rain.wiper_sound) add("--wiper-sound", "off");
     if (d.rain.wipers != light::RainOptions::Wipers::Auto) add("--wipers", light::name_of(d.rain.wipers));
     if (d.race_laps > 0) add("--race", std::to_string(d.race_laps));
@@ -175,6 +176,7 @@ void read_look(const std::vector<std::string>& lines, DriveOptions& d) {
     if (const std::string c = value_of("--wet-grip"); !c.empty()) d.rain.grip = c == "on";
     if (const std::string c = value_of("--rain-sound"); !c.empty()) d.rain.sound = c == "on";
     if (const std::string c = value_of("--rain-sound-spatial"); !c.empty()) d.rain.sound_spatial = c == "on";
+    if (const std::string c = value_of("--drawn-shelter"); !c.empty()) d.rain.drawn_shelter = c == "on";
     if (const std::string c = value_of("--wiper-sound"); !c.empty()) d.rain.wiper_sound = c == "on";
     if (const std::string c = value_of("--cloud-cover"); !c.empty()) d.clouds.weather.coverage = float(std::atof(c.c_str()));
     if (const std::string c = value_of("--fog-km"); !c.empty()) d.fog_km = float(std::atof(c.c_str()));

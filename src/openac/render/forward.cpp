@@ -1776,6 +1776,7 @@ ForwardRenderer::~ForwardRenderer() {
                                        mirror_temporal_[0], mirror_temporal_[1], edge_pipeline_[0], edge_pipeline_[1], low_pipeline_,
                                        low_steady_pipeline_, low_top_pipeline_, low_steady_top_pipeline_, low_fine_pipeline_,
                                        ground_fill_pipeline_, ground_motion_[0], ground_motion_[1], ground_motion_[2], ground_motion_[3],
+                                       cover_motion_[0], cover_motion_[1], cover_motion_[2], cover_motion_[3],
                                        centre_motion_pipelines_[0], centre_motion_pipelines_[1], centre_motion_pipelines_[2], centre_motion_pipelines_[3], reproject_pipeline_, wet_lamps_pipeline_,
                                        puddle_height_pipeline_, puddle_map_pipeline_})
         if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
@@ -1784,8 +1785,10 @@ ForwardRenderer::~ForwardRenderer() {
                               low_depth_[0], low_depth_[1], low_fresh_lit_, low_fresh_towards_, low_fresh_key_[0], low_fresh_key_[1], low_fresh_all_lit_,
                               low_fresh_all_towards_, low_eye_[0], low_eye_[1], low_key_[0], low_key_[1], low_source_, low_source_depth_,
                               low_fresh_depth_, ground_lit_, ground_towards_, ground_height_, ground_source_, ground_depth_,
-                              centre_motion_, centre_depth_, wet_lamps_, puddle_height_, puddle_map_})
+                              centre_motion_, centre_depth_, wet_lamps_, puddle_height_, puddle_map_, cover_target_, cover_depth_})
         if (t) SDL_ReleaseGPUTexture(d, t);
+    if (cover_fence_) SDL_WaitForGPUFences(d, true, &cover_fence_, 1), SDL_ReleaseGPUFence(d, cover_fence_);
+    if (cover_download_) SDL_ReleaseGPUTransferBuffer(d, cover_download_);
     for (MirrorTarget& m : mirrors_) release_mirror(d, m);
     for (SDL_GPUBuffer* b : light_buffers_)
         if (b) SDL_ReleaseGPUBuffer(d, b);
@@ -3456,6 +3459,95 @@ void ForwardRenderer::bind_lights_low(SDL_GPURenderPass* pass, bool eyes) {
                                                 {ground ? ground_height_ : mirror_blank_, ground ? low_sampler_ : reflection_sampler_},
                                                 {eyes && wet_lamps_ready_ ? wet_lamps_ : mirror_blank_, reflection_sampler_}};
     SDL_BindGPUFragmentSamplers(pass, 9, tb, 7);
+}
+
+bool ForwardRenderer::request_cover(const std::vector<Item>& items, float x0, float z0, float cell, int side, float low, float high) {
+    if (cover_fence_ || side <= 0 || cell <= 0 || !(high > low)) return false;
+    const float range = high - low;
+    SDL_GPUDevice* device = ctx_.device();
+    // Not on the OpenGL ES fallback (its shaders' format private): its reads back are of 8-bit colors alone.
+    if (SDL_GetGPUShaderFormats(device) & SDL_GPU_SHADERFORMAT_PRIVATE) return false;
+    if (!cover_target_ || cover_made_side_ != side) {
+        for (SDL_GPUTexture** t : {&cover_target_, &cover_depth_})
+            if (*t) SDL_ReleaseGPUTexture(device, *t), *t = nullptr;
+        if (cover_download_) SDL_ReleaseGPUTransferBuffer(device, cover_download_), cover_download_ = nullptr;
+        SDL_GPUTextureCreateInfo ci{};
+        ci.type = SDL_GPU_TEXTURETYPE_2D, ci.width = ci.height = Uint32(side), ci.layer_count_or_depth = 1, ci.num_levels = 1;
+        ci.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+        cover_target_ = SDL_CreateGPUTexture(device, &ci);
+        ci.format = ctx_.depth_format(), ci.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+        cover_depth_ = SDL_CreateGPUTexture(device, &ci);
+        SDL_GPUTransferBufferCreateInfo ti{};
+        ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, ti.size = Uint32(side * side * 8);
+        cover_download_ = SDL_CreateGPUTransferBuffer(device, &ti);
+        if (!cover_target_ || !cover_depth_ || !cover_download_) {
+            LOG_WARN("forward renderer: the drawn world's cover: %s", SDL_GetError());
+            return false;
+        }
+        cover_made_side_ = side;
+    }
+    SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
+    if (!cmd) return false;
+    SDL_GPUColorTargetInfo ct{};
+    ct.texture = cover_target_, ct.load_op = SDL_GPU_LOADOP_CLEAR, ct.clear_color = {0, 0, 0, 0}, ct.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPUDepthStencilTargetInfo dt{};
+    dt.texture = cover_depth_, dt.clear_depth = 0, dt.load_op = SDL_GPU_LOADOP_CLEAR, dt.store_op = SDL_GPU_STOREOP_DONT_CARE;
+    dt.stencil_load_op = SDL_GPU_LOADOP_CLEAR, dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+    if (SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &dt)) {
+        // Straight down over the grid: clip x along the world's x, y against its z, z the height from `low` (1 at
+        // the top: reversed depth, the topmost kept). Each texel a cell, rasterized at its middle.
+        const float half = cell * float(side) / 2, mx = x0 + half, mz = z0 + half;
+        gr::Mat4 m;
+        for (int k = 0; k < 16; ++k) m.m[size_t(k)] = 0;
+        m.at(0, 0) = 1 / half, m.at(0, 3) = -mx / half;
+        m.at(1, 2) = -1 / half, m.at(1, 3) = mz / half;
+        m.at(2, 1) = 1 / range, m.at(2, 3) = -low / range;
+        m.at(3, 3) = 1;
+        Views over{};
+        over.count = 1, over.view_proj[0] = over.view_proj[1] = m, over.eye[0] = over.eye[1] = {mx, high, mz};
+        // As the ground's heights (prepare_ground): its own motion pipelines, the world's still, opaque meshes alone.
+        std::swap(motion_, cover_motion_), std::swap(motion_formats_, cover_motion_formats_), std::swap(motion_views_, cover_motion_views_);
+        const bool in_w = motion_depth_in_w_, mark = mark_moving_;
+        const std::vector<Was> last = last_at_;
+        motion_depth_in_w_ = true, mark_moving_ = false, motion_ground_ = true;
+        draw_motion(cmd, pass, items, over, over, gr::Mat4{}, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, ctx_.depth_format(), 1.0f, 1.0f);
+        motion_depth_in_w_ = in_w, mark_moving_ = mark, motion_ground_ = false, last_at_ = last;
+        std::swap(motion_, cover_motion_), std::swap(motion_formats_, cover_motion_formats_), std::swap(motion_views_, cover_motion_views_);
+        SDL_EndGPURenderPass(pass);
+    }
+    if (SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd)) {
+        SDL_GPUTextureRegion src{};
+        src.texture = cover_target_, src.w = src.h = Uint32(side), src.d = 1;
+        SDL_GPUTextureTransferInfo dst{};
+        dst.transfer_buffer = cover_download_;
+        SDL_DownloadFromGPUTexture(copy, &src, &dst);
+        SDL_EndGPUCopyPass(copy);
+    }
+    cover_fence_ = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+    cover_side_ = side, cover_x_ = x0, cover_z_ = z0, cover_cell_ = cell, cover_low_ = low, cover_range_ = range;
+    return cover_fence_ != nullptr;
+}
+
+bool ForwardRenderer::take_cover(std::vector<float>& heights, float& x0, float& z0, float& cell, int& side) {
+    SDL_GPUDevice* device = ctx_.device();
+    if (!cover_fence_ || !SDL_QueryGPUFence(device, cover_fence_)) return false;
+    SDL_ReleaseGPUFence(device, cover_fence_), cover_fence_ = nullptr;
+    const auto* p = static_cast<const Uint16*>(SDL_MapGPUTransferBuffer(device, cover_download_, false));
+    if (!p) return false;
+    heights.resize(size_t(cover_side_) * size_t(cover_side_));
+    const auto from_half = [](Uint16 h) {
+        const int e = (h >> 10) & 31, f = h & 1023;
+        const float v = e == 0 ? std::ldexp(float(f), -24) : std::ldexp(float(f | 1024), e - 25);
+        return (h & 0x8000) ? -v : v;
+    };
+    // Its first row the grid's (clip y +1 at z0: the target's top row).
+    for (size_t k = 0; k < heights.size(); ++k) {
+        const float w = from_half(p[k * 4 + 3]);
+        heights[k] = w > 0 ? cover_low_ + w * cover_range_ : -1e30f;
+    }
+    SDL_UnmapGPUTransferBuffer(device, cover_download_);
+    x0 = cover_x_, z0 = cover_z_, cell = cover_cell_, side = cover_side_;
+    return true;
 }
 
 bool ForwardRenderer::prepare_ground(SDL_GPUCommandBuffer* cmd, const Views& views, const std::vector<Item>& items,

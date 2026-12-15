@@ -430,7 +430,15 @@ instanced draw of six vertices a drop and no buffers:
   item's mark: temporal antialiasing takes no history there); there is no motion for space warp.
 - **Shelter**: no drop in the player's car's box (its model's), nor below the track's topmost surface: a 24 x 24 grid of
   3 m cells about the eyes, each cast down onto the collision from 40 m above them, a few rows a frame, again once the
-  eyes are 9 m from its middle (a bridge, a roof: those with collision; a roof without any does not shelter).
+  eyes are 9 m from its middle. Each cell is the higher of that and the same grid drawn straight down
+  (`ForwardRenderer::request_cover`): the world's still, opaque meshes (not cut out: a tree's leaves; not the cars)
+  between 100 m under the eyes and 40 m over them, a texel a cell rasterized at its middle (a ray down there), into a
+  half-float target whose w is the height, drawn in a command buffer of its own and read back once its fence has
+  passed (a frame or two; the Quest's Vulkan never waits on it). So a roof with no collision shelters too: SRP's
+  tunnel past Daishi PA, its ceiling (`geo_mirai_chunk2_shinano_tnl_top`) drawn but not collision. It covers packed,
+  streamed and whole tracks alike, as drawn. Its cost: one draw of the cells near the eyes into 24 x 24 texels each
+  time the grid is begun again. `--drawn-shelter on|off` (on; the dev panel's Light page, "Rain tuning": "Drawn shelter"): off, the
+  collision alone.
 
 ### Spray
 
@@ -488,7 +496,7 @@ vertex buffer, added light, the moving items' alpha mark, both eyes in one draw)
 A slot first tests whether it could be in the view with the ground anywhere within 6 m of 1.5 m below the eyes, before
 it reads the ground; then again on its cell's plane.
 
-*Tuning by hand* (`render::SplashTuning`): the headset's debug panel, Light, the "Splash tuning" button on the Rain
+*Tuning by hand* (`render::SplashTuning`): the headset's debug panel, Light, the "Rain tuning" button on the Rain
 heading's line, opens a window of sliders setting their look from the next frame, for tuning by eye; a restart keeps it,
 nothing saves it. Its sliders, as made in brackets. In the headlamps: Beam light (the player's headlamps' light on them,
 times, 1), Beam range (the headlamps' reach for them, times, 1: their light falls as (1 - distance / reach)^2), Knee

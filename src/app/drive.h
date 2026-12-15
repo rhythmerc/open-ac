@@ -215,6 +215,10 @@ public:
     bool take_world_change(gt3r::render::Vec3& lo, gt3r::render::Vec3& hi);
     const TrackStream* stream() const { return stream_.get(); }
     const std::vector<render::ForwardRenderer::Item>& items() const { return items_; }
+    // Each frame, with the renderer, before items() is drawn: the rain's shelter drawn straight down where its grid was
+    // last begun (render::ForwardRenderer::request_cover), and once drawn each cell the higher of that and the track's
+    // collision there (a tunnel's ceiling with no collision: SRP's; docs/RAIN.md "Shelter").
+    void draw_cover(render::ForwardRenderer& fr);
     const render::Lighting& lighting() const { return fade_ > 0 ? faded_ : light_; }
     // The time of day (hours since midnight, 0 <= h < 24) and the clock's pace (the day's seconds a second), as
     // DriveOptions::hours and time_speed began them: the light follows (light::day_light).
@@ -287,6 +291,9 @@ public:
     void set_rain_sound(bool on) { rain_options_.sound = on; }
     bool wiper_sound() const { return rain_options_.wiper_sound; }
     void set_wiper_sound(bool on) { rain_options_.wiper_sound = on; }
+    // The rain's shelter also from what is drawn (draw_cover); switched, the grid is cast again.
+    bool drawn_shelter() const { return rain_options_.drawn_shelter; }
+    void set_drawn_shelter(bool on) { rain_options_.drawn_shelter = on, rain_drops_.cell = 0, cover_row_ = -1, cover_drawn_.clear(); }
     light::RainOptions::Wipers wipers() const { return rain_options_.wipers; }
     void set_wipers(light::RainOptions::Wipers w) { rain_options_.wipers = w; }
     // The splashes (render::SplashTuning; render::splash_layout's reach, metres), set by hand from the next frame.
@@ -476,6 +483,12 @@ private:
     float cover_next_x_ = 0, cover_next_z_ = 0;
     int cover_row_ = -1;
     void cast_rain_cover(const gt3r::render::Vec3& eyes);
+    // The cover drawn (draw_cover): wanted where the grid was begun (its corner, the heights between), and what came back.
+    bool cover_draw_wanted_ = false;
+    float cover_draw_x_ = 0, cover_draw_z_ = 0, cover_draw_y_ = 0;
+    std::vector<float> cover_drawn_;
+    float cover_drawn_x_ = 0, cover_drawn_z_ = 0;
+    void merge_cover(); // the drawn cover into RainDrops::heights, where they are the same grid
     // Where the drops land (render::RainDrops splashes): each ring's ground grid being cast a few rows a frame (as the
     // cover's), and the splashes' clock.
     float ground_next_[render::RainDrops::kGrounds][render::RainDrops::kGround * render::RainDrops::kGround][4] = {};

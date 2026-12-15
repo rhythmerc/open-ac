@@ -2176,6 +2176,7 @@ void Drive::cast_rain_cover(const gr::Vec3& eyes) {
         const bool far = d.cell <= 0 || std::fabs(eyes.x - (d.cover_x + half)) > 9 || std::fabs(eyes.z - (d.cover_z + half)) > 9;
         if (!far) return;
         cover_next_x_ = eyes.x - half, cover_next_z_ = eyes.z - half, cover_row_ = 0;
+        if (rain_options_.drawn_shelter) cover_draw_wanted_ = true, cover_draw_x_ = cover_next_x_, cover_draw_z_ = cover_next_z_, cover_draw_y_ = eyes.y;
     }
     for (int rows = 0; rows < 6 && cover_row_ < kSide; ++rows, ++cover_row_)
         for (int x = 0; x < kSide; ++x) {
@@ -2187,7 +2188,27 @@ void Drive::cast_rain_cover(const gr::Vec3& eyes) {
         std::copy(std::begin(cover_next_), std::end(cover_next_), d.heights);
         d.cover_x = cover_next_x_, d.cover_z = cover_next_z_, d.cell = kCell;
         cover_row_ = -1;
+        merge_cover();
     }
+}
+
+void Drive::draw_cover(render::ForwardRenderer& fr) {
+    // The same grid as the collision's rays (cast_rain_cover), its heights from 100 m under the eyes to 40 m over them.
+    constexpr int kSide = render::RainDrops::kCover;
+    constexpr float kCell = 3;
+    if (cover_draw_wanted_ && fr.request_cover(items_, cover_draw_x_, cover_draw_z_, kCell, kSide, cover_draw_y_ - 100, cover_draw_y_ + 40))
+        cover_draw_wanted_ = false;
+    float x0 = 0, z0 = 0, cell = 0;
+    int side = 0;
+    if (fr.take_cover(cover_drawn_, x0, z0, cell, side) && side == kSide && cell == kCell)
+        cover_drawn_x_ = x0, cover_drawn_z_ = z0, merge_cover();
+}
+
+void Drive::merge_cover() {
+    render::RainDrops& d = rain_drops_;
+    constexpr size_t kCells = size_t(render::RainDrops::kCover) * render::RainDrops::kCover;
+    if (cover_drawn_.size() != kCells || d.cell <= 0 || d.cover_x != cover_drawn_x_ || d.cover_z != cover_drawn_z_) return;
+    for (size_t k = 0; k < kCells; ++k) d.heights[k] = std::max(d.heights[k], cover_drawn_[k]);
 }
 
 void Drive::cast_splash_ground(const gr::Vec3& eyes) {
