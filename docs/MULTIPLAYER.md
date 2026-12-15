@@ -1,0 +1,223 @@
+# Multiplayer
+
+Players driving together: free roam (with its traffic) and races. It is open-ac's own, players of open-ac with each
+other, not Assetto Corsa's servers. Nothing here is built yet; this is the design, technical side first (the UX next).
+
+## Decisions
+
+The user's, 2026-12-15:
+
+- **Its own ecosystem**, apart from AC's online (AssettoServer and the game's own servers).
+- **Peer to peer**: no server of ours carries the driving; the players' machines do, the host's at the middle
+  (below), and the service only introduces them.
+- **Lobbies by code** through the lobby service Xelee already runs (below), as its own game there. Private lobbies
+  first: public lobbies and the browser later.
+- **Free roam and races**; hotlapping is not a multiplayer mode. Later (pinned): a race started from a free roam
+  session, everyone placed on the grid of one of the track's layouts.
+- **Everyone has the same conditions**: the host's weather and lighting. **Traffic is the same for everyone.**
+- **A car a player doesn't have** is drawn as a stand-in, with a warning.
+- **A relay** for players who can't reach each other directly, in the first version.
+- **The host leaving ends the session**, for now.
+- **AI cars in races** from the start.
+
+## The model: each player's own car is theirs
+
+Each machine is the authority for its own car: it runs that car's physics and sends the car's state to the others.
+The host leads what has to be agreed (the settings, who is in, the conditions, a race's start). This is how the racing
+games online do it, Assetto Corsa included. Two others were weighed and left:
+
+- **Rollback** (Xelee's netcode, docs/netcode-plan.md there): on a late input every machine runs the frames since again.
+  The cars' physics runs 500 times a second (`CarSim::kStep`, `src/openac/sim/car_sim.h`): 100 ms of rollback is 50
+  steps of every car again, on every correction, and the Quest's CPU has no room for that.
+- **Lockstep, or the same seed run everywhere**: needs every machine to compute bit for bit the same. The Quest (ARM)
+  and PCs (x86) don't: compilers fuse operations differently and the maths libraries differ. One traffic car changing
+  lanes on one machine and not on another (its choice turns on a 0.2 m/s² threshold, docs/TRAFFIC.md) and the cars
+  around it differ from then on, within minutes.
+
+## The shape: the host at the middle
+
+Every guest talks to the host, and the host passes each car's state on to the others (a star), rather than every pair of
+players linked (a mesh):
+
+- **Links**: a guest has one, to the host, and joining has already tested it. A mesh of 8 has 28 links, each punched
+  through two home routers, and any pair that fails needs a way around anyway (the host, or the relay).
+- **The cost: a hop between two guests.** A guest's car reaches another guest through the host, its link's time and the
+  other's added. The host's own car is one hop from everyone. Contact between two guests' cars is what that hurts.
+- **The host's upload**: it sends every car to every other machine. A car's state is about 70 bytes, 30 times a second;
+  with the packets' headers about 3.5 KB/s. 8 players: 49 streams, about 170 KB/s (1.4 Mbit/s) up from the host;
+  each guest sends 3.5 KB/s and receives about 25 KB/s. Cars far from a player need far fewer states (5 a second past
+  300 m), which cuts that a lot in free roam.
+- **The host's Wi-Fi** carries everyone: a headset's jitter is every player's. A PC on a cable is the better host
+  where there is one; a Quest host works.
+- **The host is the referee anyway**: it already leads the agreements, runs a race's AI cars and counts the standings.
+
+**Later, if contact between guests needs it**: direct links between two guests whose cars are near each other (within
+about 200 m), tried when they come close; their states then go direct as well as through the host. Only a few pairs are
+ever that close, so few links to punch. (Xelee does the reverse, a mesh with the host as the way around: in a fighting
+game every player is always near every other.)
+
+## How many players
+
+- **Not drawing or simulating the cars**: the Quest already races 24 AI cars with their physics at 36 fps (docs/RACE.md,
+  4.5 to 6 ms of physics a frame). Another player's car costs less than an AI car: its physics runs on its own machine.
+- **The host's upload and its link**: above. 8 players are 1.4 Mbit/s from it at full rate, 12 are 3.4 Mbit/s (less
+  with far cars thinned).
+
+So **8 players** at first; 12 to 16 later, measured, with far cars thinned. Past that, a dedicated host: a headless
+open-ac would make one (`--drive-check` already drives without a window).
+
+## Lobbies and getting connected
+
+**The lobby service** (rhythmerc/lobby-service, taken out of Xelee's `tools/xeleenet` 2026-12-15): one static Go
+binary, live as XeleeNet. open-ac is a game there (`?game=open-ac` on every call; its lobbies never show in Xelee's, and
+a code joins only a lobby of its own game). What it gives open-ac as it stands:
+
+- No accounts: an Ed25519 key made at install is the player's identity, signed in by signing the service's nonce. A
+  display name (it doesn't have to be unique) and the key's 8-character tag tell players apart.
+- A lobby's code: six characters without 0/O or 1/I, shown as `K7M-Q2D`. A private lobby is reachable only by its code.
+- The host's heartbeat (every 2 s in the lobby, 10 s driving) keeps the lobby open and brings the joins; a joiner's
+  answer has every member's addresses. "Ask before joining", kicks and bans.
+- STUN on the service: each machine learns its public address.
+- open-ac's lobbies hold 2 to 8 players. Its settings' summary (for the browser, later) is its own: `seats`, `mode`
+  (`free_roam` or `race`) and up to 14 more fields (the track, layout, laps, traffic and so on).
+
+**To build in it**: the relay. A UDP relay on the service, given to a guest whose punch to the host fails within a few
+seconds, with a token from the lobby: a guest behind carrier-grade NAT or a phone's hotspot often can't reach the host
+directly. A guest sends 3.5 KB/s and receives about 25 KB/s, so the relay costs the service little.
+
+Kademlia, or another DHT, instead of the service: it still needs nodes to start from, it doesn't get through routers
+(the machines still need STUN and a place to swap addresses at the same moment), Quests behind routers that come and go
+are poor members of one, and finding a code takes seconds. Kept in mind as a fallback (BitTorrent's DHT as a place to
+meet, the code's hash its key, with public STUN), not for now.
+
+**For development**: `--host` and `--connect <address>` on a home network, no service.
+
+## The transport (in the engine)
+
+UDP, getting through routers, reliable channels beside the unreliable one, a MAC on every packet, the shared clock:
+none of it is open-ac's, so it goes into revisited-engine as its net module. Xelee's (C, `src/pc/net_*.c` there) is the
+design to follow: a small header and a BLAKE2b MAC on each datagram, keys for each pair derived from both nonces and
+both public keys, reliable stop-and-wait lanes for messages that must arrive, punching from the addresses the service
+hands out. Its own thread, so a frame's work never waits on the network.
+
+## The session clock
+
+Each machine estimates the host's clock from pings (NTP's way: several at joining, the one with the least round trip
+kept; again every 10 s). Everything timed hangs from it: the time of day, the clouds' drift, the gusts, lightning, a
+race's lights, the laps' times, how old each car's state is.
+
+## The players' cars
+
+Each machine sends its car's state to the host 30 times a second, unreliably (a lost one is replaced by the next), and
+the host passes it on:
+
+| | bytes |
+|---|---|
+| the session time it was taken at | 4 |
+| position (metres, floats) | 12 |
+| orientation (the smallest three of its quaternion) | 6 |
+| velocity and angular velocity (half floats) | 12 |
+| the driver's inputs: steering, throttle, brake, clutch, handbrake | 5 |
+| gear, rpm, turbo | 4 |
+| each wheel: its spin, slip and suspension travel (sound, smoke, the wheels drawn) | 16 |
+| lamps, horn, flags | 2 |
+| and the header, the MAC | about 40 |
+
+The others draw it where it is **now**: from the newest state, moved on by its age (the session clock gives it) with
+its velocities, and an error blended out over about 150 ms when the next one comes. If contact needs better, a light
+model of the car moved by its inputs.
+
+**Contact**: each machine works out contacts between its own car and the others' cars where it predicts them
+(`src/openac/sim/contact.h`), and pushes only its own car. Light contact is wanted in races (rubbing, taps); side by
+side under latency is where this model is weakest, so it is the first thing to try in the headset. A lobby setting:
+collisions on, off for the first lap, or off (the others' cars as ghosts).
+
+## Conditions
+
+The host owns one record of the conditions:
+
+- the lighting preset (Vanilla or Enhanced) and the weather;
+- the time of day, the date, the time's speed;
+- the clouds and the wind (speed, heading);
+- the rain (intensity, wetness, water), the storm;
+- what touches the cars' physics: wet grip, the wind.
+
+What only looks different stays each player's own: drops on the glass, splashes, spray, the lights' detail, the CSP
+configs, the picture's settings. A Quest at lower detail sees the same weather with less of it drawn.
+
+Most of the weather follows from the session clock, so little is sent:
+
+- **The gusts** already depend on time and place alone (docs/PHYSICS.md "Wind"): the same for everyone once the clock
+  is.
+- **The clouds' drift** is the wind times the time. A change of wind by the host is an event at a session time, so
+  every machine has the same drift without its being sent.
+- **Lightning** comes from the storm's seed and the session time: the same bolt for everyone at the same moment, its
+  thunder delayed by each player's own distance.
+- **What builds up**, the wetness and the water on the road, is sent every 10 s as well, to keep everyone together.
+- **Late joiners** get the whole record when they join.
+
+## Traffic
+
+Seed plus sync pulses would come to the pulses carrying everything, for the reason above. Two facts decide instead:
+
+1. **Traffic that reacts to a player has to run on that player's machine.** A car braking behind you needs where you
+   are, not where you were 50 ms ago. So each traffic car is **owned by the nearest player** and moves to another when
+   they are clearly nearer (by a margin, so it doesn't flip back and forth). The owner runs it (`src/openac/traffic`)
+   among the other players' cars as it sees them.
+2. **A traffic car is cheap to send along its lane**: its lane, how far along it, its speed, how far into a change of
+   lanes, its lamps: about 10 bytes. Its kind, skin and driver come from the session's seed and the car's number, so
+   nothing to send. Along a lane at a steady speed it is easy to predict: twice a second, and once on each event (a
+   change of lanes begins, it brakes), is enough. 100 cars: about 2 KB/s, passed on by the host only to the players
+   within 1.5 km of them.
+
+Today the traffic fills a bubble around the player (one car each 120 m of lane within 1 km, docs/TRAFFIC.md "Around the
+player"). With several players each machine fills its own player's bubble, counting the cars the others own; where
+two bubbles meet, the cars spawned by both are told apart by their numbers. A car someone hits turns loose (docs/TRAFFIC.md
+"Hitting them") and is the hitter's from then on, sent like a player's car.
+
+## Races
+
+- **The grid**: the host gives out the places (`src/openac/launcher/grid.h`), players first, then the AI cars.
+- **The start**: the host announces the lights at a session time, a few seconds ahead; every machine runs them to that
+  time.
+- **Laps**: each machine counts its own car's (it is that car's authority) and sends each line crossing, stamped with
+  the session time. The host's referee (`src/openac/race`) puts the standings together, waves the flag and sends the
+  results.
+- **AI cars**: the host runs them (`sim::Field`) and sends them as players' cars. Their drivers today see one player
+  (`Field`'s `player`): they need to see every player's car, as predicted on the host.
+- **A guest who drops** is out of the race (not finished), and it goes on without them. The host dropping ends the
+  session (as above).
+
+## Content
+
+- **The track must be the same**: the files that touch the driving compared by hash when joining (the collision
+  meshes, `surfaces.ini`, the layout's files). A player without the track, or with another version of it, can't join.
+- **The cars don't have to be**: only a car's owner runs its physics, the others only draw it. A car a player doesn't
+  have is drawn as a stand-in (the nearest in size of the player's own cars), with a warning in the lobby: "PIXEL's
+  Mazda MX-5 (a mod) isn't installed: shown as a stand-in." Mods are other people's work: open-ac never sends them
+  between players.
+
+## Trust
+
+Each machine is its own car's authority, so a player could cheat. The first version is private lobbies among friends;
+the key identifies a player, and the host can kick and ban them. Anything stronger waits for public lobbies.
+
+## Milestones
+
+| | | |
+|---|---|---|
+| 0 | The transport and the session clock in the engine, tested between two processes | |
+| 1 | Two cars in free roam on a home network (`--host`, `--connect`): states, prediction, contact | |
+| 2 | Lobbies by code through the lobby service, the relay in it; the launcher's host and join | the service's `game` ✔ 2026-12-15 |
+| 3 | The host's conditions: the record, the session clock's weather, late joiners | |
+| 4 | Traffic: nearest player owns it, sent along the lanes | |
+| 5 | Races: the grid, the lights, laps and results, AI cars on the host | |
+| 6 | Up to 8 players on Quests and PCs, measured in the headset | |
+
+## Open
+
+- How good contact feels between players on real links, through the host: whether the light car model or direct links
+  between near guests are needed.
+- Where the AI's drivers see the other players' cars: on the host, from its predictions.
+- What the lobby UX looks like in the headset (next, after the technical side).
+- Public lobbies and the browser; a race from free roam (pinned).

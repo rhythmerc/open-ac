@@ -700,7 +700,7 @@ docs/FEEL.md.
 | 4 | The headset: the seat at the car's eyes, the cabin simplified for the eye, its instruments, the steering wheel, controllers and wheels | ⚠️ the Quest app (android/README.md) drives from the seat at DRIVEREYES with the controllers (grips as the wheel), the steering wheel turning, the instruments (needles, lamps, readouts) working; the cabin simplified, wheels to come; its frame times to measure |
 | 4b | The HUD: lap timing, packages of RmlUi documents, the hot-lap set on desktop and headset (HUD.md) | ⚠️ lap timing, its sectors, counting laps and the delta; RmlUi drawing on PC and Quest (0.1 ms a frame on the Quest); HUD API 1.0, packages with their rules, layouts (the player's own over a package's) and the theme from the tokens (a check package); `openac.essentials` on a PC (session, lap and delta, times and sectors, speed and gear with shift lights, pedals, the map); the headset's pass to come |
 | 5 | The car simulation proper: suspension geometry, the tire model, aero, drivetrain, from the car's data | |
-| 6 | Sound, mod installs and updates in the manager, AI cars, online races | ⚠️ sound; races (RACE.md): a grid chosen in the launcher races from the lights to the flag, with contact and passing; mod installs and online to come |
+| 6 | Sound, mod installs and updates in the manager, AI cars, online races | ⚠️ sound; races (RACE.md): a grid chosen in the launcher races from the lights to the flag, with contact and passing; mod installs; online designed (docs/MULTIPLAYER.md) |
 
 ## Open
 
@@ -718,8 +718,8 @@ Everything known to be left, in one place; each item's facts are in the document
   `tools/quest.sh push` sends them.
 - In the headset: the full grid since contact and passing (smearing, its frame rate), the race's end and its results
   on the panel, the pause screen.
-- Not planned yet: pit stops, fuel and tire wear, damage, flags and penalties, qualifying, online (the first idea:
-  friends racing on a server of their own, tried first against a local AssettoServer).
+- Not planned yet: pit stops, fuel and tire wear, damage, flags and penalties, qualifying. Online is open-ac's own,
+  peer to peer (docs/MULTIPLAYER.md).
 
 **Frame rate on the Quest** ("Dynamic resolution", "A full grid's frame, by part"):
 - A full grid at eyes 1.5 runs 31 to 32 fps, about 3 ms over. Left to cut: space warp's motion pass (3.3 ms, all the
