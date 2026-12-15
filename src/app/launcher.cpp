@@ -109,11 +109,11 @@ std::string archive_name(const std::string& path) {
 // wants its pack and every fifth is packed. The figures are LA Canyons' (docs/STREAMING.md).
 LauncherView::Packing made_up_packing(const std::string& state, const std::string& chosen, const launcher::Library& l) {
     LauncherView::Packing p;
-    p.models_go = true, p.on_arrival = true, p.free = 15'200'000'000ull;
+    p.models_go = true, p.on_arrival = true, p.free = state == "short" ? 3'200'000'000ull : 15'200'000'000ull; // (short: too little room to pack)
     stream::PackNeed big;
     big.wants = big.packable = true, big.over_bytes = big.over_triangles = true;
     big.bytes = 3'100'000'000ull, big.triangles = 11'800'000, big.ground = 7400, big.models = 21;
-    big.model_bytes = 1'300'000'000ull, big.pack_bytes = 2'500'000'000ull, big.work_bytes = 5'000'000'000ull; // (Los Angeles Canyons')
+    big.model_bytes = 1'300'000'000ull, big.pack_bytes = 2'500'000'000ull, big.work_bytes = 5'000'000'000ull, big.quest_seconds = 413; // (Los Angeles Canyons')
     for (size_t i = 0; i < l.tracks.size(); ++i) {
         stream::TrackPacking t;
         if (l.tracks[i].id == chosen) {

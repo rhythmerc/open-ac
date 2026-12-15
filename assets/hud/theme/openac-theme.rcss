@@ -15,6 +15,7 @@ body {
     --oa-accent: #7fa4ff;
     --oa-on-accent: #0a0f18;
     --oa-caution: #f0b46a;
+    --oa-danger: #f27a6e;
     --oa-hud-halo: #05080e;
     --oa-hud-halo-glow: #05080e59;
     --oa-hud-halo-outline: #05080e99;

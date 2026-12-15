@@ -82,8 +82,9 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   its card a "Packing required" mark, and a bar while it packs; the list a To pack only box. While it packs the band says how
   far; if it failed, why, with Retry. Drive is grayed, its hint "Pack it first" with Pack now. Why? opens the pack's
   explanation: "Pack LA Canyons?", Smoother and Lighter far away (distant scenery in two simpler levels of detail; a
-  pack is not smaller than the models now that it holds them), what is deleted, the pack's size beside the models',
-  and the room it needs; Pack queues it and opens Jobs, Not now closes it. A packed track says "Packed for the headset · 2.1 GB" under its picture (and "· 0.4 GB freed" were it smaller than its models), and "packed" on
+  pack is not smaller than the models now that it holds them), what is deleted, and the pack's estimated size (beside the models') and
+  time on a Quest 3 (`PackNeed::quest_seconds`, from timings there); only when the room is short, in `danger` red,
+  "5.0 GB free space needed during build" and Pack greyed; Pack queues it and opens Jobs, Not now closes it. A packed track says "Packed for the headset · 2.1 GB" under its picture (and "· 0.4 GB freed" were it smaller than its models), and "packed" on
   its card.
 - **Drive's hint**: over Drive while the pointer is on it and it waits (the headset's pointer hovers too; on a
   touchscreen, which does not, pressing grayed Drive shows it), why: a download, Steam's or CSP's (the optional ones
@@ -127,7 +128,7 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
   `--steam-state <state>`, the headset's Steam made up with the catalog kept in the player's folder: `signed-out`,
   `signing-in`, `connecting`, `signed-in`, `expired`, `offline`, `reading`, `downloading`; `--size 1280x800`; `--click x,y`
   clicks there first, to open a drop-down; several in turn; the Mode screen's prints what does not fit).
-  `--wheel x,y,lines` turns the wheel there after the clicks. Jobs and packing made up: `--jobs-state packing|installing|mixed|done|many`, `--pack-state wants|packed|going|failed|fits`
+  `--wheel x,y,lines` turns the wheel there after the clicks. Jobs and packing made up: `--jobs-state packing|installing|mixed|done|many`, `--pack-state wants|short|packed|going|failed|fits` (short: too little room to pack)
   (the chosen track's; of the others every third wants its pack, every fifth is packed), `--sheet jobs|confirm`.
 - `open-ac --launcher --panel`: the headset's launcher in a PC's window, Steam included (its base files are not
   downloaded there).

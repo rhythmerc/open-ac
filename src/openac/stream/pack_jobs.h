@@ -35,6 +35,7 @@ struct PackNeed {
     u64 model_bytes = 0; // their size
     u64 pack_bytes = 0;  // a headset's pack of them, about
     u64 work_bytes = 0;  // the room a build takes while it works, about
+    float quest_seconds = 0; // a build on a Quest 3, about
 };
 // From the layouts' costs (track_cost with kHeadsetMostPicture).
 PackNeed pack_need(const std::vector<LayoutCost>& layouts);

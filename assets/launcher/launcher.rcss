@@ -221,6 +221,7 @@ nav { display: flex; flex: 1 1 0; min-width: 0; gap: 4dp; padding: 6dp; border-r
 .hs-item.here .hs-name { text-decoration: none; font-weight: 700; }
 .hs-state { color: var(--oa-text-2); font-weight: 400; }
 .hs-state.caution, .small.caution, .strong.caution { color: var(--oa-caution); }
+.small.danger { color: var(--oa-danger); }
 .hs-state.accent { color: var(--oa-accent); font-weight: 600; }
 .hs-dot { flex: 0 0 auto; box-sizing: border-box; width: 10dp; height: 10dp; border-radius: 5dp; border: 1.5dp var(--oa-text-2); }
 .hs-dot.full { border-color: var(--oa-accent); background-color: var(--oa-accent); }

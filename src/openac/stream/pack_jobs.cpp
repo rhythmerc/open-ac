@@ -92,6 +92,10 @@ PackNeed pack_need(const std::vector<LayoutCost>& layouts) {
         n.triangles = std::max(n.triangles, l.triangles), n.far_triangles = std::max(n.far_triangles, l.far_triangles);
         n.ground = std::max({n.ground, l.ground_width, l.ground_depth});
         pack = std::max(pack, l.astc_bytes() + l.mesh_bytes() * 33 / 10);
+        // On a Quest 3 (format 6, 2026-12-15): its pictures turned to ASTC at about 0.6 s a MB, its meshes cut, made
+        // simpler and joined into blocks at about 0.45 (madrid_2026 69 s, so counted 113; SRP about 20 minutes, 21):
+        // over rather than under.
+        n.quest_seconds = std::max(n.quest_seconds, float(double(l.astc_bytes()) / (1 << 20) * 0.6 + double(l.mesh_bytes()) / (1 << 20) * 0.45));
         for (const ModelCost& m : l.models) models[m.file] = m.bytes;
     }
     n.over_bytes = n.bytes > kHeadsetMostBytes;

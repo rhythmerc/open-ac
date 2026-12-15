@@ -293,7 +293,7 @@ struct LauncherView::State {
     // Packing (set_packing): the chosen track's band, the confirmation, Settings' Big tracks.
     bool packs_on = false, pack_only = false, confirm_open = false, cf_can = true, cf_short = false, on_arrival = false, models_go = true;
     Packing packing;
-    Rml::String tp_state, tp_line, tp_share = "0%", tp_pct, tp_figures, tp_packed, cf_name, cf_pack, cf_warn, cf_time, arrive_line;
+    Rml::String tp_state, tp_line, tp_share = "0%", tp_pct, tp_figures, tp_packed, cf_name, cf_pack, cf_warn, cf_time, cf_room, arrive_line;
     int to_pack_n = 0;
     std::string pack_for() const; // the chosen track's pack job's state: "", "waiting", "going", "failed", "done"
     const launcher::Job* pack_job(const std::string& track) const;
@@ -478,7 +478,7 @@ bool LauncherView::State::bind() {
         {"extras_act", &extras_act}, {"tp_state", &tp_state}, {"tp_line", &tp_line}, {"tp_share", &tp_share}, {"tp_pct", &tp_pct},
         {"tp_figures", &tp_figures}, {"tp_packed", &tp_packed}, {"cf_name", &cf_name},
         {"cf_pack", &cf_pack}, {"tip_kind", &tip_kind}, {"tip_title", &tip_title}, {"tip_job", &tip_job}, {"tip_pct", &tip_pct},
-        {"tip_share", &tip_share}, {"tip_more", &tip_more}, {"tip_why", &tip_why}, {"cf_warn", &cf_warn}, {"cf_time", &cf_time}, {"arrive_line", &arrive_line}, {"hint_head", &hint_head}, {"hint_names", &hint_names}, {"hint_share", &hint_share}, {"hint_amount", &hint_amount},
+        {"tip_share", &tip_share}, {"tip_more", &tip_more}, {"tip_why", &tip_why}, {"cf_warn", &cf_warn}, {"cf_time", &cf_time}, {"cf_room", &cf_room}, {"arrive_line", &arrive_line}, {"hint_head", &hint_head}, {"hint_names", &hint_names}, {"hint_share", &hint_share}, {"hint_amount", &hint_amount},
         {"weather_look", &weather_look}, {"rain_fig", &rain_fig}, {"clouds_fig", &clouds_fig}, {"fog_fig", &fog_fig}, {"wind_fig", &wind_fig}, {"storm_fig", &storm_fig}, {"time_fig", &time_fig}, {"pace", &pace}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("job_rows", &job_rows) && c.Bind("folder_parts", &folder_parts);
@@ -1634,12 +1634,13 @@ void LauncherView::State::describe_packing() {
         cf_warn = models_go ? "Its " + count_of(n.models, "model file", "model files") +
                                   " (.kn5) are deleted once the pack is built. Its layouts, AI lines and other files stay."
                             : "Its " + count_of(n.models, "model file", "model files") + " (.kn5) stay; the pack is kept in open-ac's cache.";
-        cf_can = packing.free == 0 || packing.free >= n.work_bytes, cf_short = !cf_can;
         // (the pack's size beside the models': not smaller now that it holds far levels and blocks besides)
-        const std::string sizes = "The pack about " + size_of(n.pack_bytes) + " (models now " + size_of(n.model_bytes) + "). ";
-        cf_time = sizes + "A few minutes, in Jobs. Needs " + size_of(n.work_bytes) + " free while it works; " +
-                  (packing.free > 0 ? (cf_can ? "" : "only ") + gb(packing.free) + " GB free." : "");
-        if (packing.free == 0) cf_time = sizes + "A few minutes, in Jobs. Needs " + size_of(n.work_bytes) + " free while it works.";
+        const int minutes = std::max(1, int(std::lround(n.quest_seconds / 60)));
+        cf_time = "Estimated pack size of " + size_of(n.pack_bytes) + " (models now " + size_of(n.model_bytes) + "). Estimated pack time: " +
+                  std::to_string(minutes) + "\xC2\xA0min"; // (no break before "min")
+        // Only when the room is short: what it needs, the Pack button greyed (the free room itself not said).
+        cf_can = packing.free == 0 || packing.free >= n.work_bytes, cf_short = !cf_can;
+        cf_room = size_of(n.work_bytes) + " free space needed during build";
     }
 }
 

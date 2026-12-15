@@ -31,6 +31,7 @@ Each role (`color.light.*`, `color.night.*`) has one use:
 | `accent` | Racing blue: the one action that matters on a screen, "on the headset", progress, a selected card's edge |
 | `on-accent` | Text on an accent fill |
 | `caution` | Something that needs the player: content that exists only on the headset |
+| `danger` | What stops an action until the player acts: too little room to pack a track (the action greyed out beside it) |
 
 - One accent. A screen has at most one accent-filled button.
 - Status never relies on color alone: a chip or dot always carries its words, and its shape differs (a filled dot,

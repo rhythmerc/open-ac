@@ -594,7 +594,8 @@
 			<div class="cf-tile"><p class="strong">Lighter far away</p><p class="small">Distant scenery gets two simpler levels of detail, so long views cost little.</p></div>
 		</div>
 		<div class="cf-warn"><line-icon name="caution" data-class-caution="models_go"/><p>{{cf_warn}}</p></div>
-		<p class="small" data-class-caution="cf_short">{{cf_time}}</p>
+		<p class="small">{{cf_time}}</p>
+		<p class="small danger" data-if="cf_short">{{cf_room}}</p>
 		<div class="cf-acts"><button class="primary big-button" data-class-off="!cf_can" data-event-click="confirm('pack')">Pack</button><button class="outlined big-button" data-event-click="confirm('close')">Not now</button></div>
 	</section>
 </div>
