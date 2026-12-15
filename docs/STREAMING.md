@@ -301,8 +301,8 @@ The headset's launcher packs a track that wants it, on the headset itself (docs/
   or does not open fresh removes nothing. A track whose models are gone is never packed again over its pack (the pack
   says what it was built from; `pack_track` refuses): a newer open-ac that packs better asks for the track to be added
   again. On a PC (`--panel`) the pack goes in the cache (`track_pack_path`) and the models stay.
-- **When**: Pack on the track's screen or Pack *n* now in Settings; Pack as they arrive (Settings' Big tracks) packs a
-  track that wants it as it arrives in a content folder already read once (from a mod, a PC, Steam). One pack at a
+- **When**: Pack on the track's screen, by the player (no packing on arrival: pressing Pack is simple enough, the user
+  decided 2026-12-15). One pack at a
   time, with the mods' installs (`launcher::JobQueue`); a drive waits for them. The room it needs is checked first
   (the models' bytes and the pack's, or twice the pack's: the larger). A drive started on the Quest ends the launcher
   and the pack with it: the packs queued are kept in `packs.json` and start again the next time, what the last one left

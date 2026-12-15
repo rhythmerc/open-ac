@@ -112,7 +112,6 @@ Session read_session(const std::string& path) {
         for (const json::Value& c : (*v)["chosen"].as_array())
             if (c.is_string()) s.chosen.push_back(c.as_string());
     s.time = int(std::clamp((*v)["time"].as_number(s.time), 0.0, 24.0 * 60));
-    s.pack_on_arrival = (*v)["pack_on_arrival"].as_bool(s.pack_on_arrival);
     return s;
 }
 
@@ -132,7 +131,6 @@ bool write_session(const std::string& path, const Session& s) {
     json::Value traffic_cars{json::Value::Array{}};
     for (const std::string& c : s.traffic_cars) traffic_cars.push(c);
     v.set("traffic_cars", traffic_cars);
-    v.set("pack_on_arrival", s.pack_on_arrival);
     const std::string text = v.write(2) + "\n";
     return replace_user_file(path, text);
 }

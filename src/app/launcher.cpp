@@ -109,7 +109,7 @@ std::string archive_name(const std::string& path) {
 // wants its pack and every fifth is packed. The figures are LA Canyons' (docs/STREAMING.md).
 LauncherView::Packing made_up_packing(const std::string& state, const std::string& chosen, const launcher::Library& l) {
     LauncherView::Packing p;
-    p.models_go = true, p.on_arrival = true, p.free = state == "short" ? 3'200'000'000ull : 15'200'000'000ull; // (short: too little room to pack)
+    p.models_go = true, p.free = state == "short" ? 3'200'000'000ull : 15'200'000'000ull; // (short: too little room to pack)
     stream::PackNeed big;
     big.wants = big.packable = true, big.over_bytes = big.over_triangles = true;
     big.bytes = 3'100'000'000ull, big.triangles = 11'800'000, big.ground = 7400, big.models = 21;
@@ -907,7 +907,7 @@ int run_launcher(const LauncherOptions& o) {
         const auto tell_packing = [&] {
             if (!jobs.packs()) return;
             LauncherView::Packing p;
-            p.tracks = jobs.tracks(), p.models_go = jobs.models_go(), p.on_arrival = session.pack_on_arrival, p.free = free_bytes();
+            p.tracks = jobs.tracks(), p.models_go = jobs.models_go(), p.free = free_bytes();
             view->set_packing(p);
         };
         actions.pack = [&](const std::string& track) {
@@ -917,12 +917,6 @@ int run_launcher(const LauncherOptions& o) {
         actions.retry_job = [&](const std::string& key) { jobs.retry(key); };
         actions.dismiss_job = [&](const std::string& key) { jobs.dismiss(key); };
         actions.clear_jobs = [&] { jobs.clear_finished(); };
-        actions.pack_on_arrival = [&](bool on) {
-            launcher::Session s = view->session();
-            s.folder = session.folder, s.pack_on_arrival = on, session = s;
-            save_session(s);
-            if (on) jobs.scan(library, true);
-        };
         // A mod's archive: picked in the system's dialog (any file on the Quest, whose picker knows types, not
         // extensions), opened in the Downloads folder; then queued in Jobs, installed into the library's folder.
         actions.add_mod = [&] {
@@ -1089,7 +1083,7 @@ int run_launcher(const LauncherOptions& o) {
                         view->show(LauncherView::Screen::Folder); // (it says what the folder lacks)
                     }
                     tell_link();
-                    jobs.scan(library, session.pack_on_arrival), tell_packing();
+                    jobs.scan(library), tell_packing();
                 } else {
                     // How long it takes is not known: the meter comes ever closer to the end.
                     view->set_progress("", 1 - std::exp(-float(double(SDL_GetTicksNS() - reading_since) / 1e9) / 1.5f));
@@ -1154,7 +1148,7 @@ int run_launcher(const LauncherOptions& o) {
                 refreshing = std::async(std::launch::async, library_in, session.folder), jobs_refresh = false;
             if (refreshing.valid() && refreshing.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
                 library = refreshing.get(), view->refresh_library(library), idle = 0;
-                jobs.scan(library, session.pack_on_arrival);
+                jobs.scan(library);
 #if defined(SDL_PLATFORM_ANDROID)
                 if ((base_files = has_base_files(app_game_folder()))) view->set_base_files(true);
 #endif

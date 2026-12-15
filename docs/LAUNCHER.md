@@ -57,9 +57,8 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
 - **Sign in with Steam** (the Quest's, first): its code to scan with the Steam app, then the open-ac folder; the
   catalog's cars and tracks join the lists, downloaded when pressed ([STEAM.md](STEAM.md) "In the launcher").
 - **Settings** (the Quest's, in its header beside Jobs): the Steam account, the open-ac folder, the room used,
-  CSP's configs and the track extras ([CSP_CONFIGS.md](CSP_CONFIGS.md) "In the launcher"); **Big tracks**, Pack as
-  they arrive (a switch, kept in `session.json`, off at first) and Pack *n* now for the tracks that want it
-  ([STREAMING.md](STREAMING.md) "Packing on the headset").
+  CSP's configs and the track extras ([CSP_CONFIGS.md](CSP_CONFIGS.md) "In the launcher"). Tracks are packed from
+  their own screens only ([STREAMING.md](STREAMING.md) "Packing on the headset").
 - **Add a mod** (in the header; the Quest's beside Settings): a mod's archive picked in the system's file dialog, which
   opens in the Downloads folder, and queued in Jobs as an install into the content folder ([MODS.md](MODS.md)). Jobs
   opens; nothing else is shown when it is done.

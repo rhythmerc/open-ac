@@ -122,12 +122,10 @@ void LauncherJobs::pack(const std::string& id, const std::string& root) {
     cv_.notify_all(); // (the queue kept)
 }
 
-void LauncherJobs::scan(const launcher::Library& library, bool on_arrival) {
+void LauncherJobs::scan(const launcher::Library& library) {
     if (!packs_) return;
     {
         std::lock_guard lock(m_);
-        const std::string content = library.content + "/";
-        const bool known = std::any_of(entries_.begin(), entries_.end(), [&](const auto& e) { return e.first.rfind(content, 0) == 0; });
         std::vector<std::string> fresh, seen;
         for (const launcher::Track& t : library.tracks) {
             if (!t.here) continue;
@@ -135,7 +133,6 @@ void LauncherJobs::scan(const launcher::Library& library, bool on_arrival) {
             ids_[folder] = t.id;
             if (!entries_.count(folder)) {
                 fresh.push_back(folder);
-                if (known && on_arrival) arriving_.push_back(folder);
             } else {
                 seen.push_back(folder);
             }
@@ -209,14 +206,6 @@ void LauncherJobs::scanning() {
         if (const auto f = freed_.find(folder); f != freed_.end()) e.packing.freed = f->second, e.packing.freed_known = true;
         const bool changed = had == entries_.end() || kept_key != e.key || kept.state != e.packing.state;
         entries_[folder] = e;
-        if (const auto a = std::find(arriving_.begin(), arriving_.end(), folder); a != arriving_.end()) {
-            arriving_.erase(a);
-            if (e.packing.state == TrackPacking::State::Wants) {
-                launcher::Job j;
-                j.kind = launcher::Job::Kind::Pack, j.id = ids_[folder], j.root = folder;
-                queue_->add(j);
-            }
-        }
         if (changed) save();
         ++scan_changes_;
     }

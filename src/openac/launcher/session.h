@@ -27,7 +27,6 @@ struct Session {
     std::string start = "hotlap"; // where the car starts: "hotlap" (a run-up to the line), "pits" or "grid"
     // Settings' Big tracks (the headset's, docs/STREAMING.md "Packing on the headset"): a track that arrives and wants
     // its pack is packed without asking.
-    bool pack_on_arrival = false;
 
     // A race, as asked for: a track with fewer places takes fewer (launcher/grid.h).
     int laps = 5;

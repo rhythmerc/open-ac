@@ -388,12 +388,6 @@
 		<div class="grow"><p class="set-value">{{extras_line}}</p><p class="quiet">Light poles, signs and buildings, fetched as you choose a track</p></div>
 		<button class="outlined" data-if="extras_act != ''" data-event-click="extras_all">{{extras_act}}</button>
 	</section>
-	<section class="set-row" data-if="packs_on">
-		<p class="set-name">Big tracks</p>
-		<div class="grow"><p class="set-value">Pack as they arrive</p><p class="quiet set-long">{{arrive_line}}</p></div>
-		<button class="switch" data-class-on="on_arrival" data-event-click="arrival"><div class="knob"/></button>
-		<button class="outlined" data-if="to_pack_n > 0" data-event-click="pack_all">Pack {{to_pack_n}} now</button>
-	</section>
 	<section class="set-row">
 		<p class="set-name">About</p>
 		<div class="grow"><p class="set-value light">{{app_version}}</p><p class="quiet" data-if="csp_on">Track and car configs by Custom Shaders Patch's contributors (acc-extension-config)</p></div>

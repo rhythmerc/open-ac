@@ -291,9 +291,9 @@ struct LauncherView::State {
     std::string job_line(const launcher::Job& j) const;
     std::string installed_line(const mods::Installed& m) const;
     // Packing (set_packing): the chosen track's band, the confirmation, Settings' Big tracks.
-    bool packs_on = false, pack_only = false, confirm_open = false, cf_can = true, cf_short = false, on_arrival = false, models_go = true;
+    bool packs_on = false, pack_only = false, confirm_open = false, cf_can = true, cf_short = false, models_go = true;
     Packing packing;
-    Rml::String tp_state, tp_line, tp_share = "0%", tp_pct, tp_figures, tp_packed, cf_name, cf_pack, cf_warn, cf_time, cf_room, arrive_line;
+    Rml::String tp_state, tp_line, tp_share = "0%", tp_pct, tp_figures, tp_packed, cf_name, cf_pack, cf_warn, cf_time, cf_room;
     int to_pack_n = 0;
     std::string pack_for() const; // the chosen track's pack job's state: "", "waiting", "going", "failed", "done"
     const launcher::Job* pack_job(const std::string& track) const;
@@ -478,7 +478,7 @@ bool LauncherView::State::bind() {
         {"extras_act", &extras_act}, {"tp_state", &tp_state}, {"tp_line", &tp_line}, {"tp_share", &tp_share}, {"tp_pct", &tp_pct},
         {"tp_figures", &tp_figures}, {"tp_packed", &tp_packed}, {"cf_name", &cf_name},
         {"cf_pack", &cf_pack}, {"tip_kind", &tip_kind}, {"tip_title", &tip_title}, {"tip_job", &tip_job}, {"tip_pct", &tip_pct},
-        {"tip_share", &tip_share}, {"tip_more", &tip_more}, {"tip_why", &tip_why}, {"cf_warn", &cf_warn}, {"cf_time", &cf_time}, {"cf_room", &cf_room}, {"arrive_line", &arrive_line}, {"hint_head", &hint_head}, {"hint_names", &hint_names}, {"hint_share", &hint_share}, {"hint_amount", &hint_amount},
+        {"tip_share", &tip_share}, {"tip_more", &tip_more}, {"tip_why", &tip_why}, {"cf_warn", &cf_warn}, {"cf_time", &cf_time}, {"cf_room", &cf_room}, {"hint_head", &hint_head}, {"hint_names", &hint_names}, {"hint_share", &hint_share}, {"hint_amount", &hint_amount},
         {"weather_look", &weather_look}, {"rain_fig", &rain_fig}, {"clouds_fig", &clouds_fig}, {"fog_fig", &fog_fig}, {"wind_fig", &wind_fig}, {"storm_fig", &storm_fig}, {"time_fig", &time_fig}, {"pace", &pace}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     ok &= c.Bind("cars", &cars) && c.Bind("tracks", &tracks) && c.Bind("hs_items", &hs_items) && c.Bind("job_rows", &job_rows) && c.Bind("folder_parts", &folder_parts);
@@ -486,7 +486,7 @@ bool LauncherView::State::bind() {
     for (const auto& [name, to] : {std::pair{"jobs_open", &jobs_open}, std::pair{"jobs_bar", &jobs_bar}, std::pair{"jobs_finished", &jobs_finished},
                                    std::pair{"jobs_any", &jobs_any}, std::pair{"packs_on", &packs_on}, std::pair{"pack_only", &pack_only},
                                    std::pair{"drive_tip", &drive_tip}, std::pair{"hint_pack", &hint_pack}, std::pair{"confirm_open", &confirm_open}, std::pair{"cf_can", &cf_can},
-                                   std::pair{"cf_short", &cf_short}, std::pair{"on_arrival", &on_arrival}, std::pair{"models_go", &models_go}})
+                                   std::pair{"cf_short", &cf_short}, std::pair{"models_go", &models_go}})
         ok &= c.Bind(name, to);
     for (const auto& [name, to] : {std::pair{"steam_on", &steam_on}, std::pair{"skip_steam", &skip_steam}, std::pair{"st_reading", &st_reading}, std::pair{"catalog_on", &catalog_on}, std::pair{"sign_in_back", &sign_in_back}, std::pair{"filters_open", &filters_open}, std::pair{"base_going", &base_going},
                                    std::pair{"csp_on", &csp_on}, std::pair{"hint_on", &hint_on}, std::pair{"hint_bar", &hint_bar}, std::pair{"hint_skip", &hint_skip},
@@ -518,7 +518,7 @@ bool LauncherView::State::bind() {
                              "pick_traffic_fill", "pick_density", "press_traffic", "toggle_traffic", "to_traffic",
                              "sign_in", "skip_steam", "sign_out", "jobs", "job", "sign_in_back", "downloaded_only", "filters", "pick_brand", "clear_filters",
                              "csp", "extras_all", "hint_open", "hint_skip", "hint_retry", "add_mod", "pick_look", "pick_pace", "confirm", "drive_tip", "pack_now",
-                             "arrival", "pack_all", "pack_only", "pack_retry"})
+                             "pack_only", "pack_retry"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });
@@ -631,18 +631,6 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
     }
     if (name == "pack_retry") {
         if (actions.retry_job) actions.retry_job("pack/" + session.track);
-        return;
-    }
-    if (name == "arrival") {
-        on_arrival = !on_arrival, packing.on_arrival = on_arrival, session.pack_on_arrival = on_arrival;
-        if (actions.pack_on_arrival) actions.pack_on_arrival(on_arrival);
-        describe_packing(), dirty();
-        return;
-    }
-    if (name == "pack_all") { // Settings' Pack n now
-        for (const auto& [id, t] : packing.tracks)
-            if (t.state == stream::TrackPacking::State::Wants && !pack_job(id) && library.track(id) && actions.pack) actions.pack(id);
-        jobs_open = true, dirty();
         return;
     }
     if (name == "pack_only") {
@@ -1612,9 +1600,6 @@ void LauncherView::State::describe_packing() {
     to_pack_n = 0;
     for (const auto& [id, t] : packing.tracks)
         if (t.state == T::Wants && !pack_job(id) && installed.track(id)) ++to_pack_n;
-    arrive_line = std::string("Tracks too big for the headset are packed once added, from a mod or a PC: a steady frame rate, far scenery in simpler levels of detail. ") +
-                  (models_go ? "Their .kn5 models are replaced by the pack." : "Their .kn5 models stay; the pack goes in open-ac's cache.") +
-                  (to_pack_n > 0 ? " " + count_of(to_pack_n, "track", "tracks") + " to pack now." : "");
     if (!packs_on) return;
     const auto it = packing.tracks.find(session.track);
     const launcher::Job* job = pack_job(session.track);
@@ -1727,7 +1712,7 @@ void LauncherView::set_jobs(const std::vector<launcher::Job>& jobs) {
 
 void LauncherView::set_packing(const Packing& packing) {
     State& s = *s_;
-    s.packs_on = true, s.packing = packing, s.on_arrival = packing.on_arrival, s.models_go = packing.models_go;
+    s.packs_on = true, s.packing = packing, s.models_go = packing.models_go;
     s.describe_jobs(), s.describe_packing(), s.list_tracks(), s.describe();
 }
 

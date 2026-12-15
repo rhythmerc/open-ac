@@ -51,14 +51,11 @@ public:
         std::function<void(const std::string& track)> pack;
         std::function<void(const std::string& key)> cancel_job, retry_job, dismiss_job;
         std::function<void()> clear_jobs;
-        // Settings' Big tracks: packed as they arrive, or not.
-        std::function<void(bool)> pack_on_arrival;
     };
     // Packing tracks for the headset (set_packing; docs/STREAMING.md "Packing on the headset").
     struct Packing {
         std::map<std::string, stream::TrackPacking> tracks; // the library's tracks scanned so far, by id
         bool models_go = true;   // a pack takes the place of the track's models (the headset's own folder)
-        bool on_arrival = false; // Settings' Big tracks
         u64 free = 0;            // the bytes free where packs are built (0: not known)
     };
     // Reading: the library, set_progress's meter. The headset's own: Empty, its folder chosen with no cars or tracks

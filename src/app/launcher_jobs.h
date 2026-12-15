@@ -41,9 +41,8 @@ public:
     std::vector<launcher::Job> jobs() const { return queue_->jobs(); }
     unsigned changes() const { return queue_->changes() + scan_changes_.load(); }
 
-    // The library's tracks scanned (those not scanned yet first); a track that arrived since the last scan of its
-    // content folder and wants its pack is packed when `on_arrival`.
-    void scan(const launcher::Library& library, bool on_arrival);
+    // The library's tracks scanned (those not scanned yet first).
+    void scan(const launcher::Library& library);
     // A track scanned again (packed, or changed).
     void rescan(const std::string& id, const std::string& root);
     std::map<std::string, TrackPacking> tracks() const; // by id
@@ -64,7 +63,6 @@ private:
     std::map<std::string, long long> freed_;        // by the track's folder
     std::map<std::string, std::string> ids_;        // the folder's track id
     std::vector<std::string> to_scan_;              // folders
-    std::vector<std::string> arriving_;             // folders whose tracks are packed when they want it
     std::vector<std::string> resume_;               // folders packing when the launcher last ended
     std::atomic<unsigned> scan_changes_{0};
     bool quit_ = false;
