@@ -171,6 +171,12 @@
 				<button class="word" data-class-on="!dynamic" data-event-click="set('dynamic', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
 				<button class="word" data-class-on="dynamic" data-event-click="set('dynamic', 'on')"><p class="keep">On</p><p class="show">On</p></button>
 			</div></div>
+			<div class="setting" data-if="headset &amp;&amp; dynamic"><div class="what"><p>Minimum Resolution</p><p class="about">The lowest it may drop, of your chosen resolution</p></div><div class="choice">
+				<button class="word" data-class-on="least == 60" data-event-click="set('least', '60')"><p class="keep">60%</p><p class="show">60%</p></button>
+				<button class="word" data-class-on="least == 70" data-event-click="set('least', '70')"><p class="keep">70%</p><p class="show">70%</p></button>
+				<button class="word" data-class-on="least == 80" data-event-click="set('least', '80')"><p class="keep">80%</p><p class="show">80%</p></button>
+				<button class="word" data-class-on="least == 90" data-event-click="set('least', '90')"><p class="keep">90%</p><p class="show">90%</p></button>
+			</div></div>
 			<div class="setting" data-if="headset"><div class="what"><p>Application Space Warp (ASW)</p><p class="about">Synthesize extra frames from half-frame rate (Recommended)</p></div><div class="choice">
 				<button class="word" data-class-on="!warp" data-event-click="set('warp', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
 				<button class="word" data-class-on="warp" data-event-click="set('warp', 'on')"><p class="keep">On</p><p class="show">On</p></button>

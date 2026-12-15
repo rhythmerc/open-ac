@@ -72,6 +72,8 @@
 //                                                        --eye-scale; --dynamic-check: another size every 8 frames
 //   --no-dynamic-upscale                                 (headset, with it and --taa) the compositor stretches what is
 //                                                        drawn smaller, where TAA enlarges it to the eyes' size (the default)
+//   --dynamic-least <percent>                            (headset) the least dynamic resolution goes to, percent of the
+//                                                        size chosen, a side (80; the pause screen's Minimum Resolution)
 //   --dynamic-hold <percent>                             (headset) dynamic resolution held at so many percent of the size
 //                                                        chosen, a side (TAA's part of it), whatever the load (for comparisons)
 //   --warp-edges                                         space warp's motion steady at edges in depth: the side moving
@@ -953,6 +955,7 @@ int main(int argc, char** argv) {
         else if (a == "--dynamic-check") headset.dynamic_resolution = headset.dynamic_check = true;
         else if (a == "--dynamic-upscale") headset.dynamic_upscale = true;
         else if (a == "--no-dynamic-upscale") headset.dynamic_upscale = false;
+        else if (a == "--dynamic-least" && i + 1 < argc) headset.dynamic_least = std::clamp(std::atoi(argv[++i]), 50, 100);
         else if (a == "--dynamic-hold" && i + 1 < argc) headset.dynamic_resolution = true, headset.dynamic_hold = std::clamp(std::atoi(argv[++i]), 0, 100);
         else if (a == "--taa-auto-check") scene.taa = headset.taa = headset.taa_auto_check = true;
         else if (a == "--warp-edges") scene.motion_edges = headset.space_warp_edges = true;

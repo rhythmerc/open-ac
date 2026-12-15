@@ -192,6 +192,7 @@ struct HeadsetScene {
     virtual bool dynamic_resolution() const { return false; }
     // With it and TAA: only the eyes' drawn part smaller, TAA enlarging it to the size chosen (render::part_of's upscale).
     virtual bool dynamic_upscale() const { return false; }
+    virtual int dynamic_least() const { return 80; } // the least it goes to, percent of the size chosen
     virtual int dynamic_hold() const { return 0; } // above 0: held at so many percent of the size chosen, a side
                                                    // (for comparisons)
     bool dynamic_available = false;
@@ -475,6 +476,7 @@ struct DriveScene : HeadsetScene {
     bool dynamic_resolution() const override { return chosen.dynamic_resolution; }
     bool dynamic_upscale() const override { return chosen.dynamic_upscale; }
     int dynamic_hold() const override { return chosen.dynamic_hold; }
+    int dynamic_least() const override { return chosen.dynamic_least; }
     // Both grips held turn the controllers like the car's own wheel: `wheel_degrees` lock to lock is the car's full
     // lock, and the wheel in the car turns as far as the hands do.
     // At most the car's own turn (twice its STEER_LOCK): the hands' range is the car's.
@@ -755,7 +757,7 @@ struct DriveScene : HeadsetScene {
         live.refresh_hz = session.settings().refresh_hz;
         live.refresh_rates = session.refresh_rates();
         live.dynamic_resolution = chosen.dynamic_resolution, live.dynamic_upscale = chosen.dynamic_upscale;
-        live.dynamic_hold = chosen.dynamic_hold;
+        live.dynamic_hold = chosen.dynamic_hold, live.dynamic_least = chosen.dynamic_least;
         live.dynamic_available = dynamic_available, live.dynamic_size = dynamic_size;
         live.eye_scale = chosen.eye_scale, live.eye_scale_now = eye_scale_now;
         live.eye_width = session.eye(0).width, live.eye_height = session.eye(0).height;
@@ -812,6 +814,7 @@ struct DriveScene : HeadsetScene {
         chosen.reflection_size = live.reflection_size, chosen.reflection_faces = live.reflection_faces;
         chosen.render_scale = live.render_scale, chosen.dynamic_resolution = live.dynamic_resolution;
         chosen.dynamic_upscale = live.dynamic_upscale, chosen.dynamic_hold = live.dynamic_hold;
+        chosen.dynamic_least = live.dynamic_least;
         chosen.lock_cue = live.lock_cue, chosen.lock_strength = live.lock_strength;
         chosen.steer_push = live.steer_push, chosen.steer_push_strength = live.steer_push_strength;
         chosen.steer_push_hz = live.steer_push_hz;
@@ -1112,7 +1115,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 dynamic = {};
                 share = std::min(float(scene.dynamic_hold()) / 100, 1.0f);
             } else {
-                dynamic.set_most(chosen_size);
+                dynamic.set_most(chosen_size, float(scene.dynamic_least()) / 100);
                 // Frames shown another way: what it learned of the last forgotten (another refresh rate does so too, by
                 // its budget).
                 if (const int shown_as = (session->space_warp() ? 1 : 0) + (session->half_rate() ? 2 : 0); shown_as != dynamic_shown_as) {

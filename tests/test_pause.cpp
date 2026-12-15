@@ -146,6 +146,9 @@ TEST(pause_pointed_at) {
     CHECK(p.changes == 3 && !p.settings.grass);
     p.point(1185, 333);
     CHECK(p.changes == 4 && p.settings.dynamic_resolution);
+    p.settle(); // (Minimum Resolution shown with it)
+    p.point(1040, 403); // 70%
+    CHECK(p.changes == 5 && p.settings.min_resolution == 70);
     p.point(247, 635); // End session
     CHECK(p.view->screen() == Screen::Results && p.take().empty());
     p.point(1121, 243);

@@ -23,13 +23,13 @@ double median(std::array<double, 64>& v, int n) {
 }
 } // namespace
 
-void DynamicResolution::set_most(float most) {
-    if (most == most_) return;
+void DynamicResolution::set_most(float most, float least_share) {
+    if (most == most_ && least_share == least_share_) return;
     const Valve valve = valve_;
     const double now = now_;
     *this = DynamicResolution{};
-    most_ = size_ = most;
-    least_ = std::min(most, std::max(kLeast, most * 0.5f));
+    most_ = size_ = most, least_share_ = least_share;
+    least_ = std::min(most, std::max(kLeast, most * least_share));
     now_ = now, valve_ = valve, valve_.room_since = valve_.before_cost = -1;
 }
 
@@ -184,12 +184,13 @@ void DynamicResolution::drawn(double gpu_ms, float size, bool taa) {
             ++seen;
             if (const double c = cost(r); c > full && now_ - r.at < kWindowMs) over[size_t(n++)] = c;
         }
-    if (n < 3 || size_ <= least_) return;
+    if (n < 3) return;
+    brake_at_ = 0; // that was why frames were missed (at the least size too: nothing for the brake to hold it at)
+    for (double& t : late_) t = -1e9;
+    if (size_ <= least_) return;
     std::sort(over.begin(), over.begin() + n);
     const double c = over[size_t(n / 2)];
     if (const float to = std::min(fitting(c), size_ - kStep); !taa_off(to, c)) change(to, "the GPU is full");
-    brake_at_ = 0; // that was why frames were missed
-    for (double& t : late_) t = -1e9;
 }
 
 float DynamicResolution::frame(double ms, double budget_ms, double cpu_ms) {

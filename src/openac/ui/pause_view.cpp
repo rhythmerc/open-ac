@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 namespace openac::ui {
 
@@ -187,7 +188,7 @@ bool PauseView::State::bind() {
         {"dynamic", &settings.dynamic_resolution}, {"warp", &settings.space_warp}, {"r_up", &r_up}, {"r_down", &r_down}, {"r_fastest", &r_fastest},
         {"roam", &roam}, {"traffic", &v_traffic}, {"made", &made}, {"raining", &raining}, {"sun_up", &sun_up}, {"looks_fixed", &looks_fixed}};
     for (const auto& [name, to] : flags) ok &= c.Bind(name, to);
-    const std::pair<const char*, int*> numbers[] = {{"wheel", &settings.wheel_degrees}, {"force", &settings.steering_force}, {"lock", &settings.wheel_lock},
+    const std::pair<const char*, int*> numbers[] = {{"wheel", &settings.wheel_degrees}, {"least", &settings.min_resolution}, {"force", &settings.steering_force}, {"lock", &settings.wheel_lock},
                                                     {"tires", &settings.tires}, {"road", &settings.road}, {"hits", &settings.hits},
                                                     {"rain", &v_rain}, {"clouds", &v_clouds}, {"fog", &v_fog}, {"wind", &v_wind}, {"storm", &v_storm},
                                                     {"time", &v_time}};
@@ -250,6 +251,7 @@ void PauseView::State::set(const std::string& key, const std::string& value) {
     else if (key == "grass") settings.grass = value == "on";
     else if (key == "sharpen") settings.sharpen = value == "on";
     else if (key == "dynamic") settings.dynamic_resolution = value == "on";
+    else if (key == "least") settings.min_resolution = std::clamp(std::atoi(value.c_str()), 50, 100);
     else if (key == "warp") settings.space_warp = value == "on";
     if (settings == before) return;
     show_names();

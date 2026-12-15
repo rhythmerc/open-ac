@@ -734,7 +734,7 @@ Everything known to be left, in one place; each item's facts are in the document
   pixel and its four neighbours are within kFlat, and without the lights most of the street is near black (on the
   desktop, 42% of pixels read the history with them, 10% without; on the Quest 5.7 texture reads a pixel against 5.1).
   By day it costs as with the lights. Its pass is held by texture reads (the pipes 93% busy).
-- A floor for dynamic resolution relative to the size chosen (prototyped, not applied).
+- ✔ A floor for dynamic resolution relative to the size chosen: the pause screen's Minimum Resolution, 80% by default (2026-12-15; docs/PAUSE.md).
 - Whether the GPU's clock lasts through a 20 to 30 minute drive.
 - The treeline dragging against the sky under space warp when the head turns.
 

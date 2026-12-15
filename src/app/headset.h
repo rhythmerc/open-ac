@@ -148,6 +148,8 @@ struct HeadsetOptions {
     float render_scale = 1;   // the eyes drawn at so many times `eye_scale`'s size, a side, while driving (render::frame_size)
     bool dynamic_resolution = false; // the eyes drawn smaller while frames don't keep up (render/dynamic_resolution.h)
     bool dynamic_check = false;      // or at another size every 8 frames, whatever the load (for checks)
+    int dynamic_least = 80;          // the least it goes to, percent of the size chosen, a side (the player's Minimum
+                                     // Resolution; never below render::DynamicResolution::kLeast of the headset's own)
     int dynamic_hold = 0;            // above 0: the eyes drawn at so many percent of the size chosen, a side (TAA's
                                      // part of what it shows), whatever the load (for comparisons; not kept in args.txt)
     bool dynamic_upscale = true;     // with it and taa: only the drawn part smaller, TAA enlarging it to the size chosen

@@ -60,9 +60,10 @@ public:
     static constexpr double kTaaMs = 1.8;
     static constexpr double kTaaHoldMs = 1500, kTaaRoomMs = 3000, kTaaLowMs = 500;
 
-    // `most`: the size chosen, of the headset's own a side; it goes from there down to kLeast of the headset's (but no more
-    // than by half), in steps of kStep. Another `most` starts again there.
-    void set_most(float most);
+    // `most`: the size chosen, of the headset's own a side; it goes from there down to `least_share` of it (the player's
+    // Minimum Resolution), never below kLeast of the headset's, in steps of kStep. Another `most` (or share) starts again
+    // there. Under a load no size above the floor fits, frames go late at the floor rather than the size lower.
+    void set_most(float most, float least_share = 0.5f);
     // A frame that has been drawn: its time on the GPU, the size it was drawn at, and whether with TAA (TAA Auto's).
     void drawn(double gpu_ms, float size, bool taa = true);
     // A frame begins: `ms` since the last one, `budget_ms` between two that keep up (two refreshes with space warp or at half
@@ -132,7 +133,7 @@ private:
     bool taa_off(float to, double cost); // TAA off in place of a size below kTaaOff (true: done)
     void taa_change(bool on);
     void taa_measure();
-    float most_ = 0, least_ = 0, size_ = 0;
+    float most_ = 0, least_ = 0, size_ = 0, least_share_ = 0;
     double budget_ms_ = 0, now_ = 0;
     std::array<Reading, 64> readings_{};
     int count_ = 0, next_ = 0;

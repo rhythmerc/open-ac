@@ -86,7 +86,7 @@ They apply at once, behind the screen.
 | | PC | Headset |
 |---|---|---|
 | View | Camera, HUD, Mirrors | HUD, Mirrors |
-| Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | Sharpen; Grass and Bushes; Dynamic Resolution; Application Space Warp |
+| Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | Sharpen; Grass and Bushes; Dynamic Resolution; Minimum Resolution: 60, 70, 80, 90%; Application Space Warp |
 | Wheel | | Wheel turn; haptics: Steering force, Wheel lock, Tires, Road, Hits |
 
 - **Mirrors**: Basic is one picture for all of them; Perspective-Correct is each mirror's own reflection, and in the headset
@@ -100,6 +100,10 @@ They apply at once, behind the screen.
   2026-12-15, the picture much the better for the 2x MSAA, steady enough at 0.45 at any size. Sharpen (on) sharpens only
   while the eyes are drawn smaller than their size: drawn whole, the picture looks worse sharpened. The debug panel still has all of it: MSAA, TAA, Blend, Upscale, and TAA Auto (2x MSAA in TAA's place while
   dynamic resolution keeps the eyes below 0.8 of their size, docs/PLAN.md "TAA Auto"; `--taa-auto`, off).
+- **Minimum Resolution** (shown with Dynamic Resolution on; 80% by default, the user's, 2026-12-15): the least dynamic
+  resolution draws, of the resolution chosen, a side (`--dynamic-least <percent>`, the debug panel's Least); never below
+  0.7 of the headset's own. Where the load needs less, frames go late at it rather than the picture softer. At 80% and
+  up TAA Auto (below 0.75) never acts.
 - **Reflections**: the reflection map's side, Low 128, Medium 256, High 512 texels (Sky: none, the sky alone); on a PC alone. In the headset it is 256, fixed (128 and 512 looked alike on the Quest; 512 cost more). The debug
   panel's finer choices show as the nearest above.
 - **Grass and Bushes** (off by default in the headset, 2026-12-14: on the Quest it cost 2.1 ms of the frame at Magione,

@@ -24,6 +24,7 @@ PlayerSettings player_settings(const HeadsetOptions& o) {
     s.msaa = PlayerSettings::msaa_of(std::min(o.msaa, 4)), s.taa = o.taa;
     s.reflections = PlayerSettings::reflections_of(o.reflection_size), s.grass = o.grass;
     s.sharpen = o.sharpen, s.dynamic_resolution = o.dynamic_resolution, s.space_warp = o.space_warp;
+    s.min_resolution = o.dynamic_least;
     s.wheel_degrees = o.wheel_degrees;
     s.steering_force = percent(o.steer_push, {o.steer_push_strength}), s.wheel_lock = percent(o.lock_cue, {o.lock_strength});
     s.tires = percent(o.tire_cues, {o.lockup_cue, o.spin_cue, o.slide_cue});
@@ -42,6 +43,7 @@ void use_settings(HeadsetOptions& o, const PlayerSettings& before, const PlayerS
     if (after.reflections != before.reflections) o.reflection_size = PlayerSettings::texels(after.reflections);
     if (after.grass != before.grass) o.grass = after.grass;
     if (after.dynamic_resolution != before.dynamic_resolution) o.dynamic_resolution = after.dynamic_resolution;
+    if (after.min_resolution != before.min_resolution) o.dynamic_least = after.min_resolution;
     if (after.space_warp != before.space_warp) o.space_warp = after.space_warp;
     if (after.wheel_degrees != before.wheel_degrees) o.wheel_degrees = after.wheel_degrees;
     const auto strength = [](int was, int is, bool& on, std::initializer_list<float*> to) {

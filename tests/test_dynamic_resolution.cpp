@@ -342,3 +342,23 @@ TEST(taa_auto_holds_between_changes) {
     CHECK(plain.taa() && plain.taa_changes() == 0);
 }
 
+
+// A floor of the size chosen (the player's Minimum Resolution; 1.2 of 1.5): under a load no size there fits, frames go
+// late at the floor rather than the size lower, and once the load is gone it is back at once: the misses were the frames'
+// own times, nothing for the brake to hold.
+TEST(dynamic_resolution_holds_a_floor_of_the_size_chosen) {
+    render::DynamicResolution d;
+    d.set_most(1.5f, 0.8f);
+    // About 32 frames a second: a third shown for three refreshes.
+    for (int i = 0; i < 20 * 32; ++i) d.drawn(22 + 6.6 * d.size() * d.size(), d.size()), d.frame(i % 3 == 2 ? 1.5 * kBudget + 0.5 : kBudget, kBudget, 5);
+    CHECK(std::fabs(d.size() - 1.2f) < 1e-5f);
+    int back = -1;
+    for (int i = 0; i < 10 * 36 && back < 0; ++i) {
+        d.drawn(10 + 6.6 * d.size() * d.size(), d.size()), d.frame(kBudget, kBudget, 5); // 24.9 ms at 1.5
+        if (d.share() == 1.0f) back = i;
+    }
+    CHECK(back >= 0 && back < 36);
+    // Another floor starts again from the size chosen.
+    d.set_most(1.5f, 0.6f);
+    CHECK(d.share() == 1.0f);
+}
