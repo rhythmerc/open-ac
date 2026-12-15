@@ -370,6 +370,24 @@ second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution
   which the times do not explain take it down a little, for half a second or more (twice as long again soon, to 4 s).
 - A version with small steps up and holds of 15 seconds took 13 to 18 seconds to be back after a heavy moment (a made-up GPU); this
   one takes half a second.
+- Upscaling, off by default (the panel's TAA "Upscale"; `--dynamic-upscale`): with TAA, only the drawn part gets smaller; TAA's
+  history and the headset's image keep the size chosen, and temporal_upscale.frag enlarges the part to it, as Upscaling's
+  presets do (below). Off, the part shown is as small as the part drawn and the compositor stretches it. TAA's pass then costs
+  what it does at the size chosen, whatever the part. The panel's Hold (`--dynamic-hold <percent>`) holds the size, whatever
+  the load, for comparisons. In the simulated headset at Magione (eyes 840 wide, against the same view drawn at 1680 with 4x MSAA
+  and halved; the smaller pictures stretched bilinearly; RMSE of 255 through the windscreen, 6 frames):
+
+  | | Parked: error, change a frame | At 120 km/h: error |
+  |---|---|---|
+  | TAA, the size chosen | 3.99, 2.06 | 6.07 |
+  | TAA at 80% | 4.83, 2.02 | 7.29 |
+  | TAA at 80%, upscaled | 4.39, 1.16 | 7.84 |
+  | TAA at 70% | 5.30, 2.13 | 8.07 |
+  | TAA at 70%, upscaled | 4.88, 1.16 | 8.49 |
+  | 2x MSAA alone at 80% | 6.05, 0.13 | 7.07 |
+
+  Parked, upscaling takes back about half of what the smaller size loses and halves the change from frame to frame; at speed it
+  loses more than the stretch does, as the presets do. Not measured on the Quest yet.
 - With the first version (2026-12-08, eyes at 1.2, MSAA 2, mirrors in stereo with four samples) the runtime told 20 ms at Monza 1966
   (312/67, X-Bow), 21 at Spa (911 GT3 R) and the Eiger's short trail (M4); the size was down for 42% of the drive at Spa and 14% at the
   Eiger, with 8 frames late in 7 minutes at Spa after the start.

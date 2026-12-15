@@ -190,6 +190,9 @@ struct HeadsetScene {
     // Dynamic resolution, up to that size (render/dynamic_resolution.h); run() says whether it can be had, and the size drawn
     // now, of the headset's own.
     virtual bool dynamic_resolution() const { return false; }
+    // With it and TAA: only the eyes' drawn part smaller, TAA enlarging it to the size chosen (render::part_of's upscale).
+    virtual bool dynamic_upscale() const { return false; }
+    virtual int dynamic_hold() const { return 0; } // above 0: held at so many percent of that size (for comparisons)
     bool dynamic_available = false;
     float dynamic_size = 0;
     // The eyes were put somewhere else at once since the last call (the car put back on its place): a camera cut.
@@ -466,6 +469,8 @@ struct DriveScene : HeadsetScene {
     }
     float render_scale() const override { return chosen.render_scale; }
     bool dynamic_resolution() const override { return chosen.dynamic_resolution; }
+    bool dynamic_upscale() const override { return chosen.dynamic_upscale; }
+    int dynamic_hold() const override { return chosen.dynamic_hold; }
     // Both grips held turn the controllers like the car's own wheel: `wheel_degrees` lock to lock is the car's full
     // lock, and the wheel in the car turns as far as the hands do.
     // At most the car's own turn (twice its STEER_LOCK): the hands' range is the car's.
@@ -744,7 +749,8 @@ struct DriveScene : HeadsetScene {
         live.lights_scale = chosen.lights_scale;
         live.refresh_hz = session.settings().refresh_hz;
         live.refresh_rates = session.refresh_rates();
-        live.dynamic_resolution = chosen.dynamic_resolution;
+        live.dynamic_resolution = chosen.dynamic_resolution, live.dynamic_upscale = chosen.dynamic_upscale;
+        live.dynamic_hold = chosen.dynamic_hold;
         live.dynamic_available = dynamic_available, live.dynamic_size = dynamic_size;
         live.eye_scale = chosen.eye_scale, live.eye_scale_now = eye_scale_now;
         live.eye_width = session.eye(0).width, live.eye_height = session.eye(0).height;
@@ -799,6 +805,7 @@ struct DriveScene : HeadsetScene {
         chosen.msaa = live.msaa, chosen.mirror_msaa = live.mirror_msaa ? 2 : 1;
         chosen.reflection_size = live.reflection_size, chosen.reflection_faces = live.reflection_faces;
         chosen.render_scale = live.render_scale, chosen.dynamic_resolution = live.dynamic_resolution;
+        chosen.dynamic_upscale = live.dynamic_upscale, chosen.dynamic_hold = live.dynamic_hold;
         chosen.lock_cue = live.lock_cue, chosen.lock_strength = live.lock_strength;
         chosen.steer_push = live.steer_push, chosen.steer_push_strength = live.steer_push_strength;
         chosen.steer_push_hz = live.steer_push_hz;
@@ -1001,7 +1008,8 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             // TAA Auto: this frame with TAA, or with 2x MSAA in its place (at least; render/dynamic_resolution.h), as the
             // frames before had dynamic resolution choose.
             const bool taa_checked = opt.taa_auto_check && scene.taa_available && scene.temporal().has_value();
-            const bool taa_auto = taa_checked || (scene.taa_auto() && scene.taa_available && scene.dynamic_available && scene.dynamic_resolution() && !opt.dynamic_check);
+            const bool taa_auto = taa_checked || (scene.taa_auto() && scene.taa_available && scene.dynamic_available && scene.dynamic_resolution() && !opt.dynamic_check &&
+                                             scene.dynamic_hold() == 0);
             dynamic.set_taa_auto(taa_auto && !taa_checked);
             const bool taa_now = scene.temporal().has_value() && (taa_checked ? frame / 60 % 2 == 0 : dynamic.taa());
             scene.taa_auto_off = taa_auto && !taa_now;
@@ -1104,6 +1112,9 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             } else if (opt.dynamic_check) {
                 const int step = frame / 8 % 10;
                 share = 1 - 0.05f * float(step < 5 ? step : 10 - step);
+            } else if (scene.dynamic_hold() > 0) {
+                dynamic = {};
+                share = float(scene.dynamic_hold()) / 100;
             } else {
                 dynamic.set_most(chosen_size);
                 // Frames shown another way: what it learned of the last forgotten (another refresh rate does so too, by
@@ -1169,13 +1180,15 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             if (!temporal) size.shown_w = w, size.shown_h = h;
             SDL_GPUTexture* drawn_into = temporal ? taa->color(w, h, size.shown_w, size.shown_h) : nullptr;
             if (temporal && !drawn_into) scene.taa_available = false, temporal.reset(), size.shown_w = w, size.shown_h = h;
-            if (temporal && temporal->spread < 0) temporal->spread = msaa && !size.enlarged() ? 0.5f : 1.0f;
+            // The part of the targets drawn and shown; with dynamic resolution's upscaling, of those drawn alone, TAA
+            // enlarging it to the size chosen.
+            const render::FrameSize part = render::part_of(size, share, temporal && scene.dynamic_upscale());
+            if (temporal && temporal->spread < 0) temporal->spread = msaa && !part.enlarged() ? 0.5f : 1.0f;
             // (Their pictures' size is their own. They keep theirs through TAA Auto's changes: a mirror's costs little.)
             std::optional<render::TemporalOptions> mirror_temporal = temporal ? temporal : taa_auto ? scene.temporal() : std::nullopt;
             if (mirror_temporal && mirror_temporal->spread < 0) mirror_temporal->spread = 1;
-            if (temporal) temporal->texture_bias = render::enlarged_bias(temporal->texture_bias, w, size.shown_w);
+            if (temporal) temporal->texture_bias = render::enlarged_bias(temporal->texture_bias, part.w, part.shown_w);
             session->set_eye_array_size(size.shown_w, size.shown_h);
-            const render::FrameSize part = render::part_of(size, share); // the part of the targets drawn and shown
             if (temporal) taa->use_part(part);
             session->set_eye_array_area(dynamic_on ? part.shown_w : 0, dynamic_on ? part.shown_h : 0); // (0: all of it)
             if (shooting && !shot_target) {

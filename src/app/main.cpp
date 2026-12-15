@@ -70,6 +70,10 @@
 //            --shot-motion <out.png | out.f32>           (a track) and its space warp motion vectors (scene_view.h)
 //   --dynamic-resolution                                 (headset) the eyes drawn smaller while frames don't keep up, up to
 //                                                        --eye-scale; --dynamic-check: another size every 8 frames
+//   --dynamic-upscale                                    (headset, with it and --taa) only what is drawn smaller, TAA
+//                                                        enlarging it to the eyes' size (else the compositor stretches it)
+//   --dynamic-hold <percent>                             (headset) dynamic resolution held at so many percent of the size
+//                                                        chosen, whatever the load (for comparisons)
 //   --warp-edges                                         space warp's motion steady at edges in depth: the side moving
 //                                                        slower keeps its place (headset; --shot-motion)
 //   --warp-near-only                                     with --warp-edges, only things within 3 m keep theirs
@@ -940,6 +944,8 @@ int main(int argc, char** argv) {
         else if (a == "--mirror-stereo") headset.mirror_stereo = true;
         else if (a == "--dynamic-resolution") headset.dynamic_resolution = true;
         else if (a == "--dynamic-check") headset.dynamic_resolution = headset.dynamic_check = true;
+        else if (a == "--dynamic-upscale") headset.dynamic_upscale = true;
+        else if (a == "--dynamic-hold" && i + 1 < argc) headset.dynamic_resolution = true, headset.dynamic_hold = std::clamp(std::atoi(argv[++i]), 0, 100);
         else if (a == "--taa-auto-check") scene.taa = headset.taa = headset.taa_auto_check = true;
         else if (a == "--warp-edges") scene.motion_edges = headset.space_warp_edges = true;
         else if (a == "--warp-near-only") scene.motion_near_only = headset.space_warp_near_only = true;

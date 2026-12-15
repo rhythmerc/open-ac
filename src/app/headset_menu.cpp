@@ -190,8 +190,8 @@ HeadsetMenu::Live HeadsetMenu::everything_shown() {
     Live l;
     l.space_warp = l.space_warp_running = l.space_warp_edges = true;
     l.taa = l.taa_available = l.can_sharpen = l.sharpen = l.dynamic_available = l.dynamic_resolution = true;
-    l.taa_auto = l.taa_auto_off = true;
-    l.dynamic_size = 0.85f;
+    l.taa_auto = l.taa_auto_off = l.dynamic_upscale = true;
+    l.dynamic_size = 0.85f, l.dynamic_hold = 80;
     l.mirrors = l.mirror_perspective = l.mirror_stereo = true;
     l.reflection_size = 512, l.reflection_faces = 6, l.msaa = 4;
     l.wheel_degrees = 900, l.car_wheel_degrees = 540;
@@ -362,6 +362,10 @@ void HeadsetMenu::draw_display(float height, Live& live) {
         ImGui::SameLine();
         ImGui::TextDisabled("now %d%%", int(std::lround(live.dynamic_size * 100)));
     }
+    ImGui::BeginDisabled(!live.dynamic_resolution);
+    choices("Hold", {{"Off", 0}, {"90%", 90}, {"80%", 80}, {"70%", 70}}, live.dynamic_hold);
+    ImGui::SetItemTooltip("Holds dynamic resolution at that much of the resolution above, whatever the load (for comparisons)");
+    ImGui::EndDisabled();
     ImGui::EndDisabled();
     char other[16]; // (--render-scale's, when it is none of them)
     std::snprintf(other, sizeof other, "%.2fx", double(live.render_scale));
@@ -396,6 +400,9 @@ void HeadsetMenu::draw_display(float height, Live& live) {
         ImGui::SameLine();
         ImGui::TextDisabled("now 2x MSAA");
     }
+    ImGui::Checkbox("Upscale", &live.dynamic_upscale);
+    ImGui::SetItemTooltip("With dynamic resolution: TAA enlarges the smaller picture to the resolution above, from the last "
+                          "frames, where the headset would stretch it (a comparison: costs TAA's pass at full size)");
     ImGui::EndDisabled();
     labeled("Blend", [&] { ImGui::SliderFloat("##taablend", &live.taa_blend, 0.04f, 0.5f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
     ImGui::SetItemTooltip("The new frame's share: lower is steadier, higher smears less");

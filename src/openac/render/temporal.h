@@ -44,8 +44,9 @@ struct FrameSize {
     bool enlarged() const { return shown_w != w || shown_h != h; }
     bool operator==(const FrameSize&) const = default;
 };
-// `share` of each side of both, even numbers (1: as it is).
-FrameSize part_of(const FrameSize& whole, float share);
+// `share` of each side of both, even numbers (1: as it is). `upscale`: of what is drawn alone, what is shown kept whole (with
+// temporal antialiasing, which enlarges the part to it).
+FrameSize part_of(const FrameSize& whole, float share, bool upscale = false);
 // Limits the next render pass begun on `cmd` to its targets' top left w x h. False where this build or the device cannot.
 bool render_part(SDL_GPUCommandBuffer* cmd, int w, int h);
 
@@ -95,7 +96,7 @@ private:
     bool history_valid_ = false;
     unsigned step_ = 0;
     float jitter_[2] = {}; // this frame's, pixels (x right, y up)
-    bool enlarges() const { return out_w_ != w_ || out_h_ != h_; }
+    bool enlarges() const { return part_out_w_ != part_w_ || part_out_h_ != part_h_; } // (this frame's part)
     void release_targets();
 };
 

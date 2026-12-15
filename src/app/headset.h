@@ -144,6 +144,10 @@ struct HeadsetOptions {
     float render_scale = 1;   // the eyes drawn at so many times `eye_scale`'s size, a side, while driving (render::frame_size)
     bool dynamic_resolution = false; // the eyes drawn smaller while frames don't keep up (render/dynamic_resolution.h)
     bool dynamic_check = false;      // or at another size every 8 frames, whatever the load (for checks)
+    int dynamic_hold = 0;            // above 0: the eyes held at so many percent of the size chosen, whatever the load (for
+                                     // comparisons; not kept in args.txt)
+    bool dynamic_upscale = false;    // with it and taa: only the drawn part smaller, TAA enlarging it to the size chosen
+                                     // (render::part_of's upscale; else the compositor stretches a smaller picture)
     bool taa_auto_check = false;     // with taa: TAA and TAA Auto's MSAA in turn every 60 frames, whatever the load (for checks)
     bool sharpen = true;      // the headset's compositor sharpens the eyes, where it can (gt3r::xr::Settings::sharpening 1)
     std::string shot;       // a PNG of both eyes side by side, drawn at frame `shot_frame` (into a texture of our own)

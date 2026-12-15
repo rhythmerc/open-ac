@@ -60,6 +60,12 @@ TEST(a_part_of_a_frame_keeps_its_shape_and_even_sides) {
     CHECK(part.w == 1680 && part.h == 1760 && !part.enlarged());
     const render::FrameSize enlarged = render::part_of({1008, 1056, 2016, 2112}, 0.5f);
     CHECK(enlarged.w == 504 && enlarged.h == 528 && enlarged.shown_w == 1008 && enlarged.shown_h == 1056);
+    // Upscaled: what is drawn alone, what is shown kept whole.
+    const render::FrameSize upscaled = render::part_of(whole, 1.0f / 1.2f, true);
+    CHECK(upscaled.w == 1680 && upscaled.h == 1760 && upscaled.shown_w == 2016 && upscaled.shown_h == 2112 && upscaled.enlarged());
+    CHECK(render::part_of(whole, 1.0f, true) == whole);
+    const render::FrameSize both = render::part_of({1008, 1056, 2016, 2112}, 0.5f, true);
+    CHECK(both.w == 504 && both.h == 528 && both.shown_w == 2016 && both.shown_h == 2112);
 }
 
 TEST(an_enlarged_frame_reads_its_pictures_sharper_and_jitters_over_more_places) {

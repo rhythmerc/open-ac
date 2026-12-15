@@ -56,9 +56,10 @@ FrameSize frame_size(int w, int h, float scale, bool temporal, int most_w, int m
     return f;
 }
 
-FrameSize part_of(const FrameSize& whole, float share) {
+FrameSize part_of(const FrameSize& whole, float share, bool upscale) {
     if (share >= 1) return whole;
     auto part = [&](int n) { return std::clamp(int(std::lround(float(n) * share)) & ~1, std::min(2, n), n); };
+    if (upscale) return {part(whole.w), part(whole.h), whole.shown_w, whole.shown_h};
     return {part(whole.w), part(whole.h), part(whole.shown_w), part(whole.shown_h)};
 }
 
