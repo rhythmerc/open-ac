@@ -70,8 +70,8 @@
 //            --shot-motion <out.png | out.f32>           (a track) and its space warp motion vectors (scene_view.h)
 //   --dynamic-resolution                                 (headset) the eyes drawn smaller while frames don't keep up, up to
 //                                                        --eye-scale; --dynamic-check: another size every 8 frames
-//   --dynamic-upscale                                    (headset, with it and --taa) only what is drawn smaller, TAA
-//                                                        enlarging it to the eyes' size (else the compositor stretches it)
+//   --no-dynamic-upscale                                 (headset, with it and --taa) the compositor stretches what is
+//                                                        drawn smaller, where TAA enlarges it to the eyes' size (the default)
 //   --dynamic-hold <percent>                             (headset) dynamic resolution held at so many percent of the eyes'
 //                                                        own size, at most --eye-scale's, whatever the load (for comparisons)
 //   --warp-edges                                         space warp's motion steady at edges in depth: the side moving
@@ -228,7 +228,7 @@
 //   --mirror-stereo                                      the mirrors' pictures drawn for each eye (headset)
 //   --taa                                                temporal antialiasing, an experiment (render/temporal.h; track
 //                                                        scene and headset; the panel's setting)
-//   --taa-blend 0.01..1, --taa-clamp 0..10, --taa-soft   its new frame's share (0.3), how far the last frames' colors may
+//   --taa-blend 0.01..1, --taa-clamp 0..10, --taa-soft   its new frame's share (0.3; the headset's 0.45), how far the last frames' colors may
 //                                                        be from the new one's (1.25 standard deviations), the last
 //                                                        frames read bilinearly (cheaper, blurs)
 //   --taa-spread 0..1, --taa-bias -2..1                  its jitter's reach, of a pixel (0.5; without MSAA 1); added to
@@ -945,6 +945,7 @@ int main(int argc, char** argv) {
         else if (a == "--dynamic-resolution") headset.dynamic_resolution = true;
         else if (a == "--dynamic-check") headset.dynamic_resolution = headset.dynamic_check = true;
         else if (a == "--dynamic-upscale") headset.dynamic_upscale = true;
+        else if (a == "--no-dynamic-upscale") headset.dynamic_upscale = false;
         else if (a == "--dynamic-hold" && i + 1 < argc) headset.dynamic_resolution = true, headset.dynamic_hold = std::clamp(std::atoi(argv[++i]), 0, 100);
         else if (a == "--taa-auto-check") scene.taa = headset.taa = headset.taa_auto_check = true;
         else if (a == "--warp-edges") scene.motion_edges = headset.space_warp_edges = true;

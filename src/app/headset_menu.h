@@ -44,7 +44,7 @@ public:
         float space_warp_limit = 12;   // the farthest the scenery is moved past the car, texels a frame (0: any)
         bool space_warp_running = false; // (read) it is: the headset has it
         bool taa = false;         // temporal antialiasing: the new frame's share, the history's clamp, its filter
-        float taa_blend = 0.3f, taa_clamp = 1.25f;
+        float taa_blend = 0.45f, taa_clamp = 1.25f;
         bool taa_sharp = true;
         float texture_bias = 0;   // the world's pictures' mip bias while TAA is on
         int lights_per_tile = 16; // the most lights a grid's tile keeps (0: none drawn; HeadsetOptions::lights_per_tile)
@@ -64,7 +64,7 @@ public:
         float render_scale = 1;   // the eyes drawn at so many times their size, a side
         bool dynamic_resolution = false;     // the eyes drawn smaller while frames don't keep up
         int dynamic_hold = 0;                // held at so many percent of the headset's size (HeadsetOptions::dynamic_hold; 0: not)
-        bool dynamic_upscale = false;        // and TAA enlarging them to the size chosen (HeadsetOptions::dynamic_upscale)
+        bool dynamic_upscale = true;         // and TAA enlarging them to the size chosen (HeadsetOptions::dynamic_upscale)
         bool dynamic_available = false;      // (read) they can be
         float dynamic_size = 0;              // (read) the size they are drawn at now, of the headset's
         bool sharpen = true;      // the compositor sharpens the eyes

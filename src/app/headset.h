@@ -132,7 +132,7 @@ struct HeadsetOptions {
     float space_warp_reach = 0.4f; // texels past it for each texel a frame they and what is beside them move apart
     float space_warp_limit = 12;   // the farthest the scenery is moved past the car, motion texels a frame (0: any)
     bool taa = false;       // temporal antialiasing (render/temporal.h; multiview, not with foveation), an experiment:
-    float taa_blend = 0.3f, taa_clamp = 1.25f; // render::TemporalOptions
+    float taa_blend = 0.45f, taa_clamp = 1.25f; // render::TemporalOptions (the headset's blend: the desktop's is 0.3)
     bool taa_sharp = true;
     float taa_spread = -1;    // the jitter's reach, of a pixel (below 0: half of one, all of one without MSAA)
     float texture_bias = -1;   // the world's pictures' mip bias while TAA is on (below 0: sharper)
@@ -146,7 +146,7 @@ struct HeadsetOptions {
     bool dynamic_check = false;      // or at another size every 8 frames, whatever the load (for checks)
     int dynamic_hold = 0;            // above 0: the eyes held at so many percent of the headset's own size (as the panel's
                                      // "now"), at most the size chosen, whatever the load (for comparisons; not kept in args.txt)
-    bool dynamic_upscale = false;    // with it and taa: only the drawn part smaller, TAA enlarging it to the size chosen
+    bool dynamic_upscale = true;     // with it and taa: only the drawn part smaller, TAA enlarging it to the size chosen
                                      // (render::part_of's upscale; else the compositor stretches a smaller picture)
     bool taa_auto_check = false;     // with taa: TAA and TAA Auto's MSAA in turn every 60 frames, whatever the load (for checks)
     bool sharpen = true;      // the headset's compositor sharpens the eyes, where it can (gt3r::xr::Settings::sharpening 1)

@@ -86,19 +86,18 @@ They apply at once, behind the screen.
 | | PC | Headset |
 |---|---|---|
 | View | Camera, HUD, Mirrors | HUD, Mirrors |
-| Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | MSAA: Off, 2x, 4x; TAA: Off, On, Auto; Sharpen (with TAA); Grass and Bushes; Dynamic Resolution; Application Space Warp |
+| Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | Sharpen; Grass and Bushes; Dynamic Resolution; Application Space Warp |
 | Wheel | | Wheel turn; haptics: Steering force, Wheel lock, Tires, Road, Hits |
 
 - **Mirrors**: Basic is one picture for all of them; Perspective-Correct is each mirror's own reflection, and in the headset
   one for each eye.
-- **MSAA and TAA** are apart: either, both or neither. TAA takes in the car too (its cabin and outline) only without
-  MSAA, which smooths those edges itself (`PlayerSettings::taa_car`; the debug panel's "Car too" can still say
-  otherwise). Turning TAA on in the headset turns Sharpen on; off, off. A settings file from before they were apart
+- **MSAA and TAA** (a PC's) are apart: either, both or neither. TAA takes in the car too (its cabin and outline) only without
+  MSAA, which smooths those edges itself (`PlayerSettings::taa_car`). A settings file from before they were apart
   (`"antialiasing"`) is read as it meant: TAA was TAA over 2xMSAA.
-- **TAA Auto** (the headset's): TAA as On while dynamic resolution keeps the eyes at 0.8 or more of their size, 2x MSAA (or the
-  MSAA chosen, if more) in its place below; TAA again once it would hold 0.85 (docs/PLAN.md "TAA Auto",
-  `render/dynamic_resolution.h`). Without Dynamic Resolution it is On. Changing between On and Auto leaves Sharpen as it is; while Auto draws with MSAA in TAA's place the compositor's sharpening is off (the plain MSAA picture looks worse sharpened), and back as chosen with TAA.
-  The debug panel's TAA has it as Auto, with "now 2x MSAA" beside it while TAA is off; `--taa auto`, kept as `--taa-auto`.
+- **The headset's antialiasing** is not the player's: TAA alone, the car too (no MSAA), at a blend of 0.45, and while
+  dynamic resolution draws smaller, TAA enlarges what is drawn to the eyes' size (docs/PLAN.md "Dynamic resolution",
+  Upscaling). The debug panel still has all of it: MSAA, TAA, Blend, Upscale, and TAA Auto (2x MSAA in TAA's place while
+  dynamic resolution keeps the eyes below 0.8 of their size, docs/PLAN.md "TAA Auto"; `--taa-auto`, off).
 - **Reflections**: the reflection map's side, Low 128, Medium 256, High 512 texels (Sky: none, the sky alone); on a PC alone. In the headset it is 256, fixed (128 and 512 looked alike on the Quest; 512 cost more). The debug
   panel's finer choices show as the nearest above.
 - **Grass and Bushes** (off by default in the headset, 2026-12-14: on the Quest it cost 2.1 ms of the frame at Magione,
@@ -113,8 +112,8 @@ They apply at once, behind the screen.
   read it). On the Quest in `args.txt`, with the debug panel's (android/README.md). A headset on a PC keeps none yet.
 
 - **A new player** (2026-12-12): TAA alone (no MSAA), reflections of the sky (`launcher::PlayerSettings`'s own). On a PC
-  without a `settings.json` yet. A new install on the Quest (2026-12-14, the user's own settings) starts with TAA over 2x
-  MSAA (the car left to the MSAA), the eyes at 1.25 of the headset's size, Sharpen, Dynamic Resolution and Application
+  without a `settings.json` yet. A new install on the Quest (2026-12-14, the user's own settings) starts with the headset's
+  antialiasing (above), the eyes at 1.25 of the headset's size, Sharpen, Dynamic Resolution and Application
   Space Warp on with steady edges (margin 8), a texture bias of -1 under TAA, no debug HUD, the user's haptics (steering
   push 0.5, the far hand 0.54, lock-up, spin and slide cues 0.25, surfaces 0.23), Basic mirrors and Native upscaling
   (the debug panel's); reflections at 256, fixed. `saved_args` in `src/app/args_file.cpp`; an

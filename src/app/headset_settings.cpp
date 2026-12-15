@@ -21,7 +21,7 @@ PlayerSettings player_settings(const HeadsetOptions& o) {
     PlayerSettings s;
     s.in_car = true, s.hud = o.hud;
     s.mirrors = !o.mirrors ? Mirrors::Off : o.mirror_perspective ? Mirrors::Perspective : Mirrors::Basic;
-    s.msaa = PlayerSettings::msaa_of(std::min(o.msaa, 4)), s.taa = o.taa, s.taa_auto = o.taa && o.taa_auto;
+    s.msaa = PlayerSettings::msaa_of(std::min(o.msaa, 4)), s.taa = o.taa;
     s.reflections = PlayerSettings::reflections_of(o.reflection_size), s.grass = o.grass;
     s.sharpen = o.sharpen, s.dynamic_resolution = o.dynamic_resolution, s.space_warp = o.space_warp;
     s.wheel_degrees = o.wheel_degrees;
@@ -38,12 +38,7 @@ void use_settings(HeadsetOptions& o, const PlayerSettings& before, const PlayerS
         o.mirror_perspective = o.mirror_stereo = after.mirrors == Mirrors::Perspective;
     }
     if (after.sharpen != before.sharpen) o.sharpen = after.sharpen;
-    // Sharpening is for TAA's softness: on as it is turned on, off (and not offered) without. TAA takes in the car too
-    // when no MSAA smooths its edges (PlayerSettings::taa_car).
-    if (after.taa != before.taa) o.taa = o.sharpen = after.taa;
-    if (after.taa_auto != before.taa_auto) o.taa_auto = after.taa_auto;
-    if (after.msaa != before.msaa) o.msaa = PlayerSettings::samples(after.msaa);
-    if (after.taa != before.taa || after.msaa != before.msaa) o.taa_car = after.taa_car();
+    // (The antialiasing is not the player's in the headset: the pause screen does not offer it.)
     if (after.reflections != before.reflections) o.reflection_size = PlayerSettings::texels(after.reflections);
     if (after.grass != before.grass) o.grass = after.grass;
     if (after.dynamic_resolution != before.dynamic_resolution) o.dynamic_resolution = after.dynamic_resolution;

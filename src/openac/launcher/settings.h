@@ -15,11 +15,10 @@ struct PlayerSettings {
     bool in_car = false; // the camera: in the car, or behind it (PC)
     bool hud = true;
     Mirrors mirrors = Mirrors::Basic;
-    // Picture. A new player's: TAA alone (it smooths the car too: what MSAA would), reflections of the sky.
+    // Picture. A new player's: TAA alone (it smooths the car too: what MSAA would), reflections of the sky. The headset's
+    // antialiasing is not the player's: TAA alone, upscaled (src/app/args_file.cpp saved_args); its MSAA and TAA here are as it has them.
     Msaa msaa = Msaa::Off;
     bool taa = true;
-    bool taa_auto = false;          // the headset's, with TAA: 2x MSAA in its place while dynamic resolution is low (TAA Auto;
-                                    // render/dynamic_resolution.h). Not in a PC's file.
     bool sharpen = true;            // the headset's (the rest too), with TAA
     Reflections reflections = Reflections::Sky;
     bool grass = true; // a track's grass and bushes (render::MeshSurface::grass)
