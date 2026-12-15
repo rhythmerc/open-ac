@@ -190,7 +190,8 @@ HeadsetMenu::Live HeadsetMenu::everything_shown() {
     Live l;
     l.space_warp = l.space_warp_running = l.space_warp_edges = true;
     l.taa = l.taa_available = l.can_sharpen = l.sharpen = l.dynamic_available = l.dynamic_resolution = true;
-    l.taa_auto = l.taa_auto_off = l.dynamic_upscale = true;
+    l.taa_auto = l.taa_auto_off = l.dynamic_upscale = l.taa_clip = true;
+    l.taa_share_speed = 8, l.taa_box_falloff = 2;
     l.dynamic_size = 0.85f, l.dynamic_hold = 80;
     l.mirrors = l.mirror_perspective = l.mirror_stereo = true;
     l.reflection_size = 512, l.reflection_faces = 6, l.msaa = 4;
@@ -404,6 +405,25 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     ImGui::Checkbox("Upscale", &live.dynamic_upscale);
     ImGui::SetItemTooltip("With dynamic resolution: TAA enlarges the smaller picture to the resolution above, from the last "
                           "frames, where the headset would stretch it (a comparison: costs TAA's pass at full size)");
+    ImGui::BeginDisabled(!live.dynamic_upscale);
+    ImGui::Indent();
+    labeled("Moving", [&] {
+        ImGui::SliderFloat("##taamoving", &live.taa_share_speed, 0.0f, 32.0f, live.taa_share_speed > 0 ? "%.0f px" : "Off",
+                           ImGuiSliderFlags_AlwaysClamp);
+    });
+    ImGui::SetItemTooltip("Enlarging: the new frame counts in full where the picture moves this many pixels a frame, not only "
+                          "beside its samples (less blur in motion, less detail)");
+    labeled("Near box", [&] {
+        ImGui::SliderFloat("##taabox", &live.taa_box_falloff, 0.0f, 3.0f, live.taa_box_falloff > 0 ? "%.1f" : "Off",
+                           ImGuiSliderFlags_AlwaysClamp);
+    });
+    ImGui::SetItemTooltip("Enlarging: the colors the last frames are kept within, the nearer samples counting more (fewer "
+                          "trails, less steady)");
+    ImGui::Checkbox("Clip", &live.taa_clip);
+    ImGui::SetItemTooltip("Enlarging: the last frames' colors moved towards the new ones' until within them, their hue kept "
+                          "(else clamped)");
+    ImGui::Unindent();
+    ImGui::EndDisabled();
     ImGui::EndDisabled();
     labeled("Blend", [&] { ImGui::SliderFloat("##taablend", &live.taa_blend, 0.04f, 0.5f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
     ImGui::SetItemTooltip("The new frame's share: lower is steadier, higher smears less");

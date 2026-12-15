@@ -231,6 +231,10 @@
 //   --taa-blend 0.01..1, --taa-clamp 0..10, --taa-soft   its new frame's share (0.3; the headset's 0.45), how far the last frames' colors may
 //                                                        be from the new one's (1.25 standard deviations), the last
 //                                                        frames read bilinearly (cheaper, blurs)
+//   --taa-share-speed <px>, --taa-box-falloff <k>,      enlarging (headset), comparisons (render::TemporalOptions): the new frame's
+//   --taa-clip                                           whole share where the picture moves so many pixels a frame (0: off),
+//                                                        the clamp's samples counting exp(-k d^2) by nearness (0: alike), the
+//                                                        history clipped towards their mean
 //   --taa-spread 0..1, --taa-bias -2..1                  its jitter's reach, of a pixel (0.5; without MSAA 1); added to
 //                                                        the mip levels of the world's pictures while it is on (0)
 //   --taa-car, --no-mirror-taa                           the car too; not the mirrors' pictures
@@ -860,6 +864,9 @@ int main(int argc, char** argv) {
             scene.taa_spread = headset.taa_spread = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if ((a == "--texture-bias" || a == "--taa-bias") && i + 1 < argc)
             scene.texture_bias = headset.texture_bias = std::clamp(float(std::atof(argv[++i])), -2.0f, 1.0f);
+        else if (a == "--taa-share-speed" && i + 1 < argc) headset.taa_share_speed = std::clamp(float(std::atof(argv[++i])), 0.0f, 100.0f);
+        else if (a == "--taa-box-falloff" && i + 1 < argc) headset.taa_box_falloff = std::clamp(float(std::atof(argv[++i])), 0.0f, 4.0f);
+        else if (a == "--taa-clip") headset.taa_clip = true;
         else if (a == "--taa-clamp" && i + 1 < argc)
             scene.taa_clamp = headset.taa_clamp = std::clamp(float(std::atof(argv[++i])), 0.0f, 10.0f);
         else if (a == "--anisotropy" && i + 1 < argc) scene.anisotropy = headset.anisotropy = std::atoi(argv[++i]);

@@ -35,6 +35,12 @@ struct TemporalOptions {
     bool moving = false; // the moving items too (the car: its cabin and outline, which without MSAA nothing else smooths),
                          // all but its mirrors' glass
     bool mirrors = true; // the mirrors' pictures too (Mirror::temporal)
+    // Enlarging (a target larger than the frame), each a comparison from the literature (docs/PLAN.md, "Temporal upscaling"):
+    float share_speed = 0; // where the picture moves this many target pixels a frame, the new frame counts its whole share in
+                           // every pixel, not only beside its nearest sample (slower, in step; 0: by that sample alone)
+    float box_falloff = 0; // the colours the history is kept within: each of the five samples counting exp(-box_falloff d^2)
+                           // by its distance d from the pixel, frame pixels (0: all alike)
+    bool clip = false;     // the history brought towards their mean until within them (else luma and chromas clamped each alone)
 };
 
 // A picture meant for w x h, drawn at `scale` times that a side: what is drawn, and what is shown.

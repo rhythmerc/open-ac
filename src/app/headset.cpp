@@ -461,7 +461,8 @@ struct DriveScene : HeadsetScene {
     bool edge_near_only() const override { return chosen.space_warp_near_only; }
     std::optional<render::TemporalOptions> temporal() const override {
         if (!chosen.taa) return std::nullopt;
-        return render::TemporalOptions{chosen.taa_blend, chosen.taa_clamp, chosen.taa_spread, chosen.texture_bias, chosen.taa_sharp, chosen.taa_car, chosen.taa_mirrors};
+        return render::TemporalOptions{chosen.taa_blend, chosen.taa_clamp, chosen.taa_spread, chosen.texture_bias, chosen.taa_sharp, chosen.taa_car, chosen.taa_mirrors,
+                                      chosen.taa_share_speed, chosen.taa_box_falloff, chosen.taa_clip};
     }
     int msaa() const override { return chosen.msaa; }
     bool taa_auto() const override { return chosen.taa && chosen.taa_auto; }
@@ -734,6 +735,7 @@ struct DriveScene : HeadsetScene {
         live.taa = chosen.taa, live.taa_blend = chosen.taa_blend, live.taa_clamp = chosen.taa_clamp;
         live.taa_auto = chosen.taa_auto, live.taa_auto_off = taa_auto_off;
         live.taa_sharp = chosen.taa_sharp, live.taa_available = taa_available;
+        live.taa_share_speed = chosen.taa_share_speed, live.taa_box_falloff = chosen.taa_box_falloff, live.taa_clip = chosen.taa_clip;
         live.texture_bias = chosen.texture_bias, live.taa_car = chosen.taa_car, live.taa_mirrors = chosen.taa_mirrors;
         live.msaa = chosen.msaa, live.mirror_msaa = chosen.mirror_msaa > 1;
         live.reflection_size = chosen.reflection_size, live.reflection_faces = chosen.reflection_faces;
@@ -799,6 +801,7 @@ struct DriveScene : HeadsetScene {
         chosen.taa = live.taa, chosen.taa_blend = live.taa_blend, chosen.taa_clamp = live.taa_clamp;
         chosen.taa_auto = live.taa_auto;
         chosen.taa_sharp = live.taa_sharp;
+        chosen.taa_share_speed = live.taa_share_speed, chosen.taa_box_falloff = live.taa_box_falloff, chosen.taa_clip = live.taa_clip;
         chosen.texture_bias = live.texture_bias, chosen.lights_per_tile = live.lights_per_tile, chosen.lights_low = live.lights_low;
         chosen.ground_lights = live.ground_lights, chosen.ground_show = live.ground_show;
         if (live.lights_fine != (chosen.lights_low_fine[1] > 1 || chosen.lights_low_fine[0] > 1))

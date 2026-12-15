@@ -260,6 +260,8 @@ bool TemporalAA::resolve(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* motion, cons
     fu.last[0] = float(history ? last_out_w_ : part_out_w_), fu.last[1] = float(history ? last_out_h_ : part_out_h_);
     fu.last[2] = 1.0f / float(out_w_), fu.last[3] = 1.0f / float(out_h_);
     fu.jitter[0] = jitter_[0], fu.jitter[1] = -jitter_[1];
+    fu.jitter[2] = std::max(options.share_speed, 0.0f), fu.jitter[3] = std::max(options.box_falloff, 0.0f);
+    fu.target[2] = options.clip ? 1.0f : 0.0f;
     // (Enlarged, each pixel has its own distance from the samples, and its share by it.)
     fu.params[0] = enlarges() ? options.blend : temporal_share(options, jitter_[0], jitter_[1]);
     fu.params[1] = std::max(options.clamp, 0.0f);

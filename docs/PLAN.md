@@ -389,6 +389,39 @@ second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution
   Parked, upscaling takes back about half of what the smaller size loses and halves the change from frame to frame; at speed it
   loses more than the stretch does, as the presets do. In the Quest, by eye, it is much the clearer: the headset's
   antialiasing since, at a blend of 0.45 (the desktop's 0.3).
+- Temporal upscaling against the literature (2026-12-15): temporal_upscale.frag is Unreal Engine 4's TAAU as Yang, Liu and Salvi's
+  survey (Eurographics 2020) gives it: a Gaussian over the new frame's samples, and the new frame's share by its nearest one (their
+  eq. 9 and 10). Catmull-Rom in five looks, Halton jitter over 8 x the enlargement squared places, and a wider clamp where nothing
+  moves are also FSR 2's, Jimenez's (Call of Duty, SIGGRAPH 2017) or Quantum Break's. Three cheap differences from them, as the
+  panel's switches under TAA's Upscale (`--taa-share-speed <px>`, `--taa-box-falloff <k>`, `--taa-clip`; not kept in args.txt):
+  - Moving: the new frame's whole share in every pixel where the picture moves this many target pixels a frame, in step below it.
+    The history, resampled every frame, blurs as it moves the less the new frame counts (Yang et al., Amortized Supersampling 2009,
+    eq. 11); our share falls to 0.06 far from a sample. FSR 2 caps the history's weight by speed in the same way.
+  - Near box: the colours the history is kept within, each of the five samples counting exp(-k d^2) by its distance from the
+    pixel (FSR 2's -2 to -3; UE4 shrinks its neighbourhood by the subpixel offset). Unweighted, they span about 4 target pixels at 80%.
+  - Clip: the history moved towards the mean along the line to it until within, not each of luma and chromas clamped (Karis 2014).
+
+  The same simulated headset (the reference drawn again with this build; the parked change a frame, and at speed the side window too):
+
+  | | Parked: error, change a frame | At 120 km/h: windscreen, side window |
+  |---|---|---|
+  | TAA, the size chosen | 4.21, 2.99 | 5.58, 4.80 |
+  | 80%, stretched | 5.51, 3.82 | 7.59, 6.38 |
+  | 80%, upscaled | 5.27, 1.77 | 8.59, 7.12 |
+  | Moving 8 (or 24) | 5.27, 1.77 | 8.14, 6.97 |
+  | Near box 2 | 5.30, 1.85 | 8.34, 6.99 |
+  | Clip | 5.30, 1.80 | 8.58, 7.04 |
+  | All three | 5.34, 1.93 | 8.03, 6.81 |
+  | 70%, stretched | 6.57, 3.32 | 9.18, 7.48 |
+  | 70%, upscaled | 5.82, 1.83 | 9.31, 7.86 |
+  | 70%, all three | 5.90, 1.99 | 8.89, 7.60 |
+
+  Moving costs nothing parked and takes back almost half of what upscaling lost to the stretch at speed (8 and 24 alike: through
+  the windscreen at 120 km/h the road moves more than 24 a frame). Near box helps at speed and costs a little parked; Clip
+  changes nothing here. At 70% with all three, upscaling now beats the stretch at speed as well. Not tried: the 1-look history
+  of Jimenez (the current frame's neighbours standing in for the history's, a bicubic's sharpening from one look: a cost to
+  measure on the Quest), a per-pixel count of samples (Herzog et al. 2010, Yang et al. 2009: the history's alpha has 2 bits, taken),
+  jitter by speed (Jimenez: 16 Halton places no better than 1 or 2 in motion; in every material's vertex shader).
 - With the first version (2026-12-08, eyes at 1.2, MSAA 2, mirrors in stereo with four samples) the runtime told 20 ms at Monza 1966
   (312/67, X-Bow), 21 at Spa (911 GT3 R) and the Eiger's short trail (M4); the size was down for 42% of the drive at Spa and 14% at the
   Eiger, with 8 frames late in 7 minutes at Spa after the start.

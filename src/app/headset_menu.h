@@ -46,6 +46,8 @@ public:
         bool taa = false;         // temporal antialiasing: the new frame's share, the history's clamp, its filter
         float taa_blend = 0.45f, taa_clamp = 1.25f;
         bool taa_sharp = true;
+        float taa_share_speed = 0, taa_box_falloff = 0; // HeadsetOptions'
+        bool taa_clip = false;
         float texture_bias = 0;   // the world's pictures' mip bias while TAA is on
         int lights_per_tile = 16; // the most lights a grid's tile keeps (0: none drawn; HeadsetOptions::lights_per_tile)
         bool lights_low = true;   // HeadsetOptions::lights_low

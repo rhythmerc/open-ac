@@ -18,7 +18,8 @@ layout(set = 3, binding = 0) uniform TemporalFragmentUniforms {
     vec4 params; // as temporal.frag's
     vec4 target; // as temporal.frag's
     vec4 drawn;  // as temporal.frag's
-    vec4 jitter; // x, y: the frame's, its pixels (y down)
+    vec4 jitter; // x, y: the frame's, its pixels (y down); z: TemporalOptions::share_speed; w: box_falloff
+                 // (target.z: 1 for TemporalOptions::clip)
     vec4 last;   // as temporal.frag's
 };
 
@@ -62,9 +63,12 @@ void main() {
         // exp(-kFall |d + step|^2) over the middle one's.
         const mediump vec4 g = exp(-kFall) * exp(-2.0 * kFall * vec4(-d.y, d.y, d.x, -d.x)); // n s e w
         const mediump vec3 fresh = (y.xyz + n.xyz * g.x + s.xyz * g.y + e.xyz * g.z + w.xyz * g.w) / (1.0 + g.x + g.y + g.z + g.w);
-        const mediump vec3 mean = (y.xyz + n.xyz + s.xyz + e.xyz + w.xyz) * 0.2;
+        // The colours around: the five alike, or the nearer counting more (exp(-jitter.w |d + step|^2) over the middle one's).
+        const mediump vec4 b = jitter.w > 0.0 ? exp(-jitter.w) * exp(-2.0 * jitter.w * vec4(-d.y, d.y, d.x, -d.x)) : vec4(1.0);
+        const mediump float all_b = 1.0 / (1.0 + b.x + b.y + b.z + b.w);
+        const mediump vec3 mean = (y.xyz + n.xyz * b.x + s.xyz * b.y + e.xyz * b.z + w.xyz * b.w) * all_b;
         const mediump vec3 dy = y.xyz - mean, dn = n.xyz - mean, ds = s.xyz - mean, de = e.xyz - mean, dw = w.xyz - mean;
-        const mediump vec3 reach = params.y * sqrt((dy * dy + dn * dn + ds * ds + de * de + dw * dw) * 0.2);
+        const mediump vec3 reach = params.y * sqrt((dy * dy + dn * dn * b.x + ds * ds * b.y + de * de * b.z + dw * dw * b.w) * all_b);
         mediump vec3 out_ycc = fresh;
         own_kind = y.a;
         if (params.w > 0.5 && max(reach.x, max(reach.y, reach.z)) > kFlat) {
@@ -87,8 +91,22 @@ void main() {
             } else if (all(greaterThanEqual(was, vec2(0.0))) && all(lessThanEqual(was, vec2(1.0)))) {
                 const mediump vec4 old = history_at(was);
                 if (old.a > least - 0.4 && old.a < most + 0.4) {
-                    const mediump vec3 wide = reach * mix(kStill, 1.0, min(length((uv - was) * size.xy) / kFast, 1.0));
-                    out_ycc = mix(clamp(to_ycc(old.rgb), mean - wide, mean + wide), fresh, params.x * exp(-kFall * dot(d, d)));
+                    const float speed = length((uv - was) * size.xy); // target pixels a frame
+                    const mediump vec3 wide = reach * mix(kStill, 1.0, min(speed / kFast, 1.0));
+                    mediump vec3 held = to_ycc(old.rgb);
+                    if (target.z > 0.5) {
+                        // Towards the mean along the line from it, until within (Karis 2014): its hue kept.
+                        const mediump vec3 off = held - mean, apart = abs(off) / max(wide, vec3(kFlat));
+                        const mediump float most_apart = max(apart.x, max(apart.y, apart.z));
+                        if (most_apart > 1.0) held = mean + off / most_apart;
+                    } else {
+                        held = clamp(held, mean - wide, mean + wide);
+                    }
+                    // The new frame's share: by its nearest sample, and as it moves more of it everywhere (the history,
+                    // resampled each frame, blurs as it moves: Yang et al. 2009).
+                    const mediump float near = exp(-kFall * dot(d, d));
+                    const mediump float moving = jitter.z > 0.0 ? min(speed / jitter.z, 1.0) : 0.0;
+                    out_ycc = mix(held, fresh, params.x * mix(near, 1.0, moving));
                 }
             }
         }
