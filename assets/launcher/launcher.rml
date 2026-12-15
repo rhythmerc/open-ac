@@ -141,7 +141,6 @@
 		</div>
 		<div class="packed" data-if="tp_state == 'packed'">
 			<div class="pack-head"><line-icon name="pack"/><p class="grow"><span class="strong">Packed for the headset</span>&nbsp;<span class="quiet">{{tp_packed}}</span></p></div>
-			<p class="small">Streams as you drive. A newer open-ac that packs better asks to add the track again: the pack can't be rebuilt without its models.</p>
 		</div>
 		<div class="layouts" data-if="layouts.size > 1">
 			<p class="quiet">Layout</p>
