@@ -11,6 +11,9 @@
 #include "openac/formats/ac/driver.h"
 #include "openac/formats/ac/kn5.h"
 #include "base/file.h"
+#include "openac/formats/ac/track.h"
+#include <filesystem>
+#include <fstream>
 #include "openac/formats/ac/car_lights.h"
 #include "openac/formats/ac/instruments.h"
 #include "openac/formats/ac/kn5_model.h"
@@ -1004,4 +1007,21 @@ TEST(ac_ambient_shadows) {
     CHECK(near(g.y0, -0.25f) && near(g.az, 0.1f) && near(g.ax, 0));
     const gt3r::render::Vec3 p = ac::tyre_shadow_at(g, middles[0], 0).transform_point({0, 0, 0});
     CHECK(near(p.x, 0.7f) && near(p.z, 1.2f) && near(p.y, -0.25f + 0.12f + ac::kShadowLift));
+}
+
+TEST(ac_track_layout_files_in_any_case) {
+    // A Windows game's track: its layout f1's models in models_F1.ini, a model named in another case than its file's.
+    const std::filesystem::path root = gt3r::test::temp_dir("layout-case") / "tracks" / "street";
+    std::filesystem::create_directories(root / "f1" / "data");
+    std::filesystem::create_directories(root / "F1" / "Extension");
+    std::filesystem::create_directories(root / "data");
+    const auto put = [](const std::filesystem::path& p, const std::string& text) { std::ofstream(p, std::ios::binary) << text; };
+    put(root / "models.ini", "[MODEL_0]\nFILE=base.kn5\n");
+    put(root / "models_F1.ini", "[MODEL_0]\nFILE=base.kn5\n[MODEL_1]\nFILE=f1/extension/Sponsors.KN5\n");
+    put(root / "base.kn5", "x");
+    put(root / "F1" / "Extension" / "sponsors.kn5", "x");
+    const auto t = ac::track_layout(root.string(), "f1");
+    CHECK(t && t->models.size() == 2 && t->models[1].file == "F1/Extension/sponsors.kn5");
+    const auto plain = ac::track_layout(root.string(), "");
+    CHECK(plain && plain->models.size() == 1);
 }

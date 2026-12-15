@@ -26,15 +26,45 @@ std::optional<std::string> read_text(const std::string& path) {
     return std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size());
 }
 
+// `rel` under `root` as the folder spells it, each part's case aside (Assetto Corsa is a Windows game: a track's
+// models_F1.ini is its layout f1's); "" when not there.
+std::string as_spelled(const std::string& root, const std::string& rel) {
+    if (gt3r::host_path_exists(root + "/" + rel)) return rel;
+    const auto lower = [](std::string t) {
+        std::transform(t.begin(), t.end(), t.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+        return t;
+    };
+    std::string at, out;
+    size_t from = 0;
+    while (from <= rel.size()) {
+        size_t cut = rel.find_first_of("/\\", from);
+        if (cut == std::string::npos) cut = rel.size();
+        const std::string part = rel.substr(from, cut - from);
+        from = cut + 1;
+        if (part.empty()) continue;
+        std::string found;
+        for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(root + at))
+            if (lower(e.name) == lower(part)) {
+                found = e.name;
+                break;
+            }
+        if (found.empty()) return {};
+        at += "/" + found, out += (out.empty() ? "" : "/") + found;
+    }
+    return out;
+}
+
 // [MODEL_n] FILE, POSITION, ROTATION of a models.ini.
 std::vector<TrackLayout::Model> read_models_ini(const std::string& root, const std::string& text, bool absent_too) {
     const AcIni ini = AcIni::parse(text);
     std::vector<TrackLayout::Model> out;
     for (const std::string& section : ini.sections_starting("MODEL_")) {
         const auto file = ini.get(section, "FILE");
-        if (!file || file->empty() || (!absent_too && !gt3r::host_path_exists(root + "/" + *file))) continue;
+        if (!file || file->empty()) continue;
+        const std::string spelled = as_spelled(root, *file);
+        if (spelled.empty() && !absent_too) continue;
         TrackLayout::Model m;
-        m.file = *file;
+        m.file = spelled.empty() ? *file : spelled;
         if (const auto p = ini.vec3(section, "POSITION")) m.position = *p;
         if (const auto r = ini.vec3(section, "ROTATION")) m.rotation = *r;
         out.push_back(m);
@@ -70,8 +100,10 @@ std::optional<TrackLayout> track_layout(const std::string& root, const std::stri
     if (t.layout.empty() && !layouts.empty() && !gt3r::host_is_directory(root + "/data")) t.layout = layouts.front();
     // A layout's models: models_<layout>.ini, else models.ini, else <track>.kn5.
     std::optional<std::string> ini;
-    if (!t.layout.empty()) ini = read_text(root + "/models_" + t.layout + ".ini");
-    if (!ini) ini = read_text(root + "/models.ini");
+    if (!t.layout.empty())
+        if (const std::string f = as_spelled(root, "models_" + t.layout + ".ini"); !f.empty()) ini = read_text(root + "/" + f);
+    if (!ini)
+        if (const std::string f = as_spelled(root, "models.ini"); !f.empty()) ini = read_text(root + "/" + f);
     if (ini) t.models = read_models_ini(root, *ini, absent_too);
     if (t.models.empty()) {
         const std::string own = base_name(root) + ".kn5";
