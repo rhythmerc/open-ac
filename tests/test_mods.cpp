@@ -93,6 +93,11 @@ TEST(mods_contents_however_packed) {
     const mods::Contents t = mods::find_contents(listed({"tracks/hill/hill.kn5", "tracks/hill/ui/ui_track.json", "props/thing.kn5"}));
     CHECK(t.found.size() == 1 && t.found[0].id == "hill" && t.found[0].kind == mods::Found::Kind::Track);
     CHECK(t.left == std::vector<std::string>{"props"});
+    // A track with its own data/ of .ini files beside its models is a track, not a car.
+    const mods::Contents d = mods::find_contents(listed({"content/tracks/street/street.kn5", "content/tracks/street/models.ini",
+                                                         "content/tracks/street/data/surfaces.ini", "content/tracks/street/data/cameras.ini",
+                                                         "content/tracks/street/ui/ui_track.json"}));
+    CHECK(d.found.size() == 1 && d.found[0].id == "street" && d.found[0].kind == mods::Found::Kind::Track);
 }
 
 TEST(mods_installed_from_zip_and_7z) {

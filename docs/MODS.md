@@ -23,7 +23,8 @@ PC. Archives are packed every which way: a `content/` tree; `cars/` or `tracks/`
 alone; any of these under a folder of the release's own (`MODS/<pack> - Main/content/...`); several cars, a track and
 skins in one; archives within it. So nothing is taken from where things sit; a folder is:
 
-- **a car**: `data.acd`, or a `data/` with `.ini` files, and a `.kn5` model, beside each other;
+- **a car**: `data.acd` or `data/car.ini`, and a `.kn5` model, beside each other (a track's signs below are looked
+  for first: a track has a `data/` of `.ini` files too);
 - **a track**: a `.kn5` or a `models*.ini`, and `ui/ui_track.json` (or a layout's `ui/<layout>/ui_track.json`) or
   `data/surfaces.ini` (or a layout's `<layout>/data/surfaces.ini`) under it;
 - **a skin**: a folder of files in a car's `skins/`, where no car of the archive holds it. It goes into that car's

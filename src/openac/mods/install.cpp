@@ -65,14 +65,11 @@ Contents find_contents(const std::vector<ArchiveFile>& files) {
         return std::any_of(d.files.begin(), d.files.end(), [](const std::string& n) { return ends_with(n, ".kn5"); });
     };
     const auto is_car = [&](const std::string& path, const Folder& d) {
+        // (a car's own data: its data.acd or data/car.ini; a track's data/ holds .ini files too)
         bool data = d.files.count("data.acd") > 0;
-        if (!data && d.folders.count("data")) {
-            const auto it = folders.find(path.empty() ? "data" : path + "/data");
-            if (it == folders.end()) // (the archive spells it another way: look by lower case)
-                for (const auto& [p, sub] : folders)
-                    if (lower(p) == lower(path.empty() ? "data" : path + "/data")) data = std::any_of(sub.files.begin(), sub.files.end(), [](const std::string& n) { return ends_with(n, ".ini"); });
-            if (it != folders.end()) data = std::any_of(it->second.files.begin(), it->second.files.end(), [](const std::string& n) { return ends_with(n, ".ini"); });
-        }
+        if (!data && d.folders.count("data"))
+            for (const auto& [p, sub] : folders)
+                if (lower(p) == lower(path.empty() ? "data" : path + "/data")) data = data || sub.files.count("car.ini") > 0;
         return data && has_kn5(d);
     };
     const auto is_track = [&](const std::string& path, const Folder& d) {
@@ -107,8 +104,8 @@ Contents find_contents(const std::vector<ArchiveFile>& files) {
         Found f;
         f.root = p, f.id = name_of(p);
         if (p.empty()) continue; // (the archive's top is the car's or track's own folder without its name: not placeable)
-        if (is_car(p, d)) f.kind = Found::Kind::Car;
-        else if (is_track(p, d)) f.kind = Found::Kind::Track;
+        if (is_track(p, d)) f.kind = Found::Kind::Track; // (first: a track's surfaces.ini or ui_track.json are never a car's)
+        else if (is_car(p, d)) f.kind = Found::Kind::Car;
         else if (lower(name_of(parent_of(p))) == "skins" && !parent_of(parent_of(p)).empty() && !d.files.empty())
             f.kind = Found::Kind::Skin, f.car = name_of(parent_of(parent_of(p)));
         else continue;

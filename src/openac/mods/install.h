@@ -30,7 +30,7 @@ struct Contents {
                                        // extension/, apps, ...)
 };
 
-// What the archive's files hold. A car: a folder with `data.acd` or a `data/` of .ini files, and a .kn5 model. A track: a
+// What the archive's files hold. A car: a folder with `data.acd` or `data/car.ini`, and a .kn5 model. A track: a
 // folder with a .kn5 or a `models*.ini`, and `ui/ui_track.json` (or a layout's `ui/<layout>/ui_track.json`) or
 // `data/surfaces.ini` (or a layout's). A skin: a folder in a car's `skins/` where no car of the archive holds it. What
 // is inside something found is its own.
