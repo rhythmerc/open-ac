@@ -122,7 +122,7 @@ LauncherView::Packing made_up_packing(const std::string& state, const std::strin
         } else if (i % 3 == 1) t.state = stream::TrackPacking::State::Wants;
         else if (i % 5 == 4) t.state = stream::TrackPacking::State::Packed;
         if (t.state == stream::TrackPacking::State::Wants) t.need = big;
-        if (t.state == stream::TrackPacking::State::Packed) t.pack_bytes = 2'100'000'000ull, t.freed = -800'000'000, t.freed_known = true; // (a pack is bigger than its models now)
+        if (t.state == stream::TrackPacking::State::Packed) t.pack_bytes = 2'100'000'000ull;
         p.tracks[l.tracks[i].id] = t;
     }
     return p;
@@ -139,7 +139,7 @@ std::vector<launcher::Job> made_up_jobs(const std::string& state, const std::str
         Job j;
         j.kind = Job::Kind::Pack, j.id = id, j.state = st;
         if (st == Job::State::Going) j.step = int(stream::PackStep::Pictures), j.done = 61, j.of = 161, j.share = 0.38f;
-        if (st == Job::State::Done) j.packed.pack_bytes = 1'100'000'000ull, j.packed.removed_bytes = 1'300'000'000ull, j.packed.removed = {"a.kn5"};
+        if (st == Job::State::Done) j.packed.pack_bytes = 2'100'000'000ull, j.packed.removed_bytes = 1'300'000'000ull, j.packed.removed = {"a.kn5"};
         if (st == Job::State::Failed) j.why = "not enough room: 2.7 GB needed, 1.9 GB free";
         return j;
     };

@@ -65,7 +65,7 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
 - **Jobs** (the header's item, a sheet over the screen): everything that works in the background, a row each: its icon
   (a box for a pack, an arrow for a download or an install), its name and kind (Pack, Mod, Steam download, CSP configs,
   Track extras (CSP)), a bar while it goes, and a line: how far ("Packing pictures: 61 of 161", "1.2 of 3.4 GB"),
-  "Waiting: one pack at a time", "Failed: why" in the caution's color, or "Done: 0.2 GB freed" in the accent's (an
+  "Waiting: one pack at a time", "Failed: why" in the caution's color, or "Done: 2.1 GB" (the pack's size) in the accent's (an
   install's: what it placed by name and what it left in the archive: "Done: LA Canyons, 2 skins for Alfa Romeo Giulia ·
   Left in the archive: Install Guide.pdf +1"). Going and waiting ones have Cancel; failed ones Retry and Dismiss; done
   ones Dismiss. Every job that ended stays, done or failed, until it is dismissed or Clear finished takes them all.
@@ -81,9 +81,9 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   its card a "Packing required" mark, and a bar while it packs; the list a To pack only box. While it packs the band says how
   far; if it failed, why, with Retry. Drive is grayed, its hint "Pack it first" with Pack now. Why? opens the pack's
   explanation: "Pack LA Canyons?", Smoother and Lighter far away (distant scenery in two simpler levels of detail; a
-  pack is not smaller than the models now that it holds them), what is deleted, and the pack's estimated size (beside the models') and
-  time on a Quest 3 (`PackNeed::quest_seconds`, from timings there); only when the room is short, in `danger` red,
-  "5.0 GB free space needed during build" and Pack greyed; Pack queues it and opens Jobs, Not now closes it. A packed track says "Packed for the headset · 2.1 GB" under its picture (and "· 0.4 GB freed" were it smaller than its models), and "packed" on
+  pack is not smaller than the models now that it holds them), what is deleted, then "Estimated pack size: **2.5 GB** (models now 1.3 GB)" and "Estimated time
+  to pack: **7 min**" (on a Quest 3: `PackNeed::quest_seconds`, from timings there); only when the room is short, in
+  `danger` red, "**5.0 GB** free space needed during build" and Pack greyed; Pack queues it and opens Jobs, Not now closes it. A packed track says "Packed for the headset · 2.1 GB" under its picture, and "packed" on
   its card.
 - **Drive's hint**: over Drive while the pointer is on it and it waits (the headset's pointer hovers too; on a
   touchscreen, which does not, pressing grayed Drive shows it), why: a download, Steam's or CSP's (the optional ones
