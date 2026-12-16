@@ -1464,8 +1464,9 @@ void LauncherView::State::describe_jobs() {
     for (const configs::Service::Job& j : csp_on ? csp.queue : std::vector<configs::Service::Job>{}) {
         JobRow r;
         r.share = "0%", r.icon = "get", r.key = "csp:" + j.key;
-        if (j.key == "configs") r.name = "Every track and car", r.kind = csp.commit.empty() ? "CSP configs" : "CSP configs update";
-        else if (j.key == "extras") r.name = "Every track", r.kind = "Track extras (CSP)";
+        // (the name is the header's too: "Downloading CSP configs")
+        if (j.key == "configs") r.name = "CSP configs", r.kind = csp.commit.empty() ? "Every track and car" : "Update \xC2\xB7 every track and car";
+        else if (j.key == "extras") r.name = "CSP track extras", r.kind = "Every track";
         else {
             const std::string id = j.key.substr(j.key.find('/') + 1);
             const launcher::Track* t = library.track(id);

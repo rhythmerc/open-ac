@@ -72,9 +72,9 @@ drawn only, not in a pack's cells: a streamed track loads its inserts whole at t
 The PC's and the headset's launcher both start the service: a check as they open, the set fetched when there is none,
 and the chosen track's extras asked for as it is chosen (its config may name none).
 
-- **Downloads**: the configs' jobs join Steam's in the queue, marked CSP (Steam's STEAM): "CSP configs · every track and
-  car", "<track> · CSP extras", "Every track's CSP extras". The headset's header has the queue; a PC's opens it from
-  Drive's hint.
+- **Downloads**: the configs' jobs join Steam's in the queue, marked CSP (Steam's STEAM): "CSP configs" (every track and
+  car; the header "Downloading CSP configs"), "<track>" (Track extras (CSP)), "CSP track extras" (every track). The
+  headset's header has the queue; a PC's opens it from Drive's hint.
 - **Drive's hint**, over Drive while it is highlighted (the pointer on it) and waits, saying for what: the game's files, the car or the track from Steam
   (needed: no skip), CSP's first set or the chosen track's extras (optional: **Drive without them**, for that car and
   track). Several at once: "Waiting for 2 downloads", their names, one bar by size. An optional one that failed leaves
