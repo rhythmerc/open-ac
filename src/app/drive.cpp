@@ -1073,7 +1073,8 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             tp.max_cars = opt.traffic.cars, tp.spacing = traffic::density_spacing(opt.traffic.density);
             const unsigned seed = opt.traffic.seed ? opt.traffic.seed
                                                    : unsigned(std::chrono::system_clock::now().time_since_epoch() / std::chrono::milliseconds(1));
-            d->traffic_ = std::make_unique<traffic::Traffic>(*d->traffic_lanes_, tp, seed);
+            // (driving together: each player's car numbers from its own, every player's look of a car from its number)
+            d->traffic_ = std::make_unique<traffic::Traffic>(*d->traffic_lanes_, tp, seed, d->net_ ? uint32_t(d->net_->me().id) << 24 : 0u);
             d->traffic_seed_ = seed;
             d->traffic_kind_folders_ = kinds, d->traffic_density_ = opt.traffic.density;
             // As many slots as it wants at most anywhere on its lanes (or `cars`, if fewer).
@@ -1083,10 +1084,12 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             // Each kind in a few of its skins, a new few each drive (drawn at random from them all).
             const int skins_each = OtherCarsOptions::kLight ? 4 : 6;
             std::vector<std::vector<std::string>> skins(kinds.size());
-            std::mt19937 pick(seed);
+            // (driving together: the same skins on every machine, picked by the track's name)
+            std::mt19937 pick(d->net_ ? unsigned(std::hash<std::string>{}(base_name(opt.track) + "/" + opt.layout) & 0xFFFFFFFFu) : seed);
             for (size_t k = 0; k < kinds.size(); ++k) {
                 for (const gt3r::HostDirEntry& s : gt3r::host_dir_entries(kinds[k] + "/skins"))
                     if (s.dir) skins[k].push_back(s.name);
+                std::sort(skins[k].begin(), skins[k].end());
                 std::shuffle(skins[k].begin(), skins[k].end(), pick);
                 if (int(skins[k].size()) > skins_each) skins[k].resize(size_t(skins_each));
             }
@@ -1478,6 +1481,8 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         d->traffic_slot_.assign(d->traffic_cars_->size(), 0), d->traffic_turn_.assign(d->traffic_cars_->size(), 0);
         d->traffic_bodies_.resize(d->traffic_cars_->size()), d->traffic_touched_.assign(d->traffic_cars_->size(), -1000);
         d->traffic_loose_at_.assign(d->traffic_cars_->size(), 0);
+        d->traffic_wreck_id_.assign(d->traffic_cars_->size(), 0), d->traffic_wreck_remote_.resize(d->traffic_cars_->size());
+        d->traffic_wreck_heard_.assign(d->traffic_cars_->size(), 0);
         d->texture_bytes_ += d->traffic_cars_->texture_bytes();
     } else {
         d->traffic_.reset();
@@ -2685,7 +2690,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         sim_->step(c);
         keep_sane();
         ++physics_steps_;
-        if (traffic_) step_loose_traffic(), touch_traffic(seconds - sim_time_ + sim::CarSim::kStep);
+        if (traffic_) step_loose_traffic(net_ ? net_now - (sim_time_ - sim::CarSim::kStep) * 1000 : 0), touch_traffic(seconds - sim_time_ + sim::CarSim::kStep);
         if (net_) net_controls_ = c, touch_players(net_now - (sim_time_ - sim::CarSim::kStep) * 1000);
         if (field_) field_->beside();
         sim_time_ -= sim::CarSim::kStep;
@@ -2721,13 +2726,24 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         f.position = {float(s.position.x), float(s.position.y), float(s.position.z)};
         f.velocity = {float(s.velocity.x), float(s.velocity.y), float(s.velocity.z)};
         for (size_t i = 0; i < traffic_slot_.size(); ++i) // the wrecks: gone round, queued behind
-            if (traffic_slot_[i] == kLoose && traffic_bodies_[i]) {
+            if (wreck(traffic_slot_[i]) && traffic_bodies_[i]) {
                 const sim::CarState& w = traffic_bodies_[i]->state();
                 f.others.push_back({{float(w.position.x), float(w.position.y), float(w.position.z)},
                                     {float(w.velocity.x), float(w.velocity.y), float(w.velocity.z)}});
             }
-        traffic_->step(seconds, &f);
+        // Driving together: the others' cars (kept behind; none put on near them), and none of ours put on in the first
+        // moments, while the others' come.
+        if (net_ && !net_ended_ && traffic_shared_)
+            for (const Remote& r : remotes_)
+                if (r.id >= 0 && r.remote.known()) {
+                    const net::CarSnapshot& s = r.remote.newest();
+                    f.players.push_back({r.id, {float(s.position.x), float(s.position.y), float(s.position.z)},
+                                         {float(s.velocity.x), float(s.velocity.y), float(s.velocity.z)}});
+                }
+        const bool settling = net_ && traffic_shared_ && double(physics_steps_) * sim::CarSim::kStep < 1.5;
+        traffic_->step(seconds, settling ? nullptr : &f);
         place_traffic(seconds);
+        tell_traffic(seconds);
     }
     if (field_) {
         const Uint64 t0 = SDL_GetTicksNS();
@@ -2742,6 +2758,8 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
 static_assert(MultiplayerOptions{}.port == net::kDefaultPort);
 
 void Drive::add_player(const net::Player& p) {
+    // The host's traffic to each newcomer: its lanes (theirs must be the same) and density ("off": none).
+    if (net_->host()) send_traffic(net::traffic_wire::setup(traffic_ ? traffic_->signature() : 0, traffic_ ? traffic_density_ : "off"), true);
     OtherCar c{net_car_, net_skin_};
     std::error_code ec;
     const std::filesystem::path ours(net_car_);
@@ -2819,12 +2837,17 @@ void Drive::step_players(double seconds) {
                 std::printf("multiplayer: %s left\n", r->name.c_str());
                 gone(*r);
             }
+            if (traffic_) traffic_->adopt(id); // (their traffic ours, not gone from before us)
         },
-        [&](const net::Player& p) { add_player(p); });
+        [&](const net::Player& p) { add_player(p); }, [&](int from, gt3r::ByteSpan body) { hear_traffic_message(from, body); });
     arrive_players();
     if (net_->over()) {
         std::printf("multiplayer: %s; driving on alone\n", net_->over_reason().c_str());
-        for (Remote& r : remotes_) gone(r);
+        for (Remote& r : remotes_) {
+            if (traffic_ && r.id >= 0) traffic_->adopt(r.id);
+            gone(r);
+        }
+        if (traffic_) traffic_->adopt(0);
         net_ended_ = true;
         return;
     }
@@ -2857,6 +2880,14 @@ void Drive::step_players(double seconds) {
         }
         if (const auto info = net_->link(0); info && !net_->host())
             std::snprintf(one, sizeof one, "; to the host %.0f ms round trip, %.1f%% lost", info->rtt_ms, info->loss * 100), line += one;
+        // The traffic: ours and the others' (docs/MULTIPLAYER.md "Traffic").
+        if (traffic_ && traffic_shared_) {
+            int ours = 0, theirs = 0, wrecks = 0;
+            for (const traffic::Car& c : traffic_->cars()) (c.owner < 0 ? ours : theirs)++;
+            for (const uint32_t s : traffic_slot_) wrecks += s == kTheirWreck;
+            std::snprintf(one, sizeof one, "; traffic %d ours, %d theirs%s", ours, theirs, wrecks ? (", " + std::to_string(wrecks) + " of their wrecks").c_str() : "");
+            line += one;
+        }
         if (!line.empty()) std::printf("multiplayer: %s\n", line.c_str());
     }
 }
@@ -2943,7 +2974,8 @@ void Drive::hear_traffic(const sound::Listener& listener, double dt) {
     std::vector<std::pair<float, size_t>> near;
     for (size_t i = 0; i < traffic_sounds_.size() && i < traffic_slot_.size(); ++i) {
         if (!traffic_sounds_[i] || !traffic_slot_[i]) continue;
-        if (traffic_slot_[i] == kLoose) {
+        if (wreck(traffic_slot_[i])) {
+            if (!traffic_bodies_[i]) continue;
             if (const float d = gr::length(v3(traffic_bodies_[i]->state().position) - listener.position); d < kReach) near.push_back({d, i});
             continue;
         }
@@ -2961,7 +2993,7 @@ void Drive::hear_traffic(const sound::Listener& listener, double dt) {
             if (traffic_heard_[i]) traffic_sounds_[i]->silence(), traffic_heard_[i] = 0;
             continue;
         }
-        if (traffic_slot_[i] == kLoose) { // a wreck, by its physics
+        if (wreck(traffic_slot_[i])) { // a wreck, by its physics (or as its machine sends it)
             const sim::CarSim& car = *traffic_bodies_[i];
             const gr::Mat4 at = gr::Mat4::from(car.model_matrix());
             const double brake = double(physics_steps_ - traffic_loose_at_[i]) * sim::CarSim::kStep > 0.6 ? 0.8 : 0.0;
@@ -3012,7 +3044,14 @@ void Drive::place_traffic(double seconds) {
         uint32_t& id = traffic_slot_[i];
         if (id == kLoose) { // a wreck: cleared 300 m behind the player
             const sim::V3 d = traffic_bodies_[i]->state().position - sim_->state().position;
-            if (d.x * d.x + d.z * d.z > 300.0 * 300.0) id = 0;
+            if (d.x * d.x + d.z * d.z > 300.0 * 300.0) {
+                id = 0;
+                if (net_ && traffic_shared_) send_traffic(net::traffic_wire::id(net::traffic_wire::kWreckGone, traffic_wreck_id_[i]), true);
+            }
+            continue;
+        }
+        if (id == kTheirWreck) { // another's: cleared when they say, or not heard from a while
+            if (!net_ || net_->session_ms() - traffic_wreck_heard_[i] > traffic::Traffic::kHeardFor * 1000) id = 0;
             continue;
         }
         if (id) {
@@ -3029,7 +3068,8 @@ void Drive::place_traffic(double seconds) {
         for (size_t i = 0; i < kind_of.size(); ++i) kind_of[i] = kinds.emplace(traffic_cars_->folder(i), kinds.size()).first->second;
     }
     const auto slot_at = [&](size_t i) -> std::array<float, 3> {
-        if (traffic_slot_[i] == kLoose) {
+        if (wreck(traffic_slot_[i])) {
+            if (!traffic_bodies_[i]) return {1e9f, 0, 1e9f};
             const sim::V3 p = traffic_bodies_[i]->state().position;
             return {float(p.x), float(p.y), float(p.z)};
         }
@@ -3037,6 +3077,8 @@ void Drive::place_traffic(double seconds) {
     };
     for (size_t k = 0; k < cars.size(); ++k) {
         if (drawn[k]) continue;
+        // Driving together: its look by its number, the same everywhere (when a slot of its kind is free).
+        if (net_ && traffic_shared_ && slot_for(cars[k].id) < traffic_slot_.size()) continue;
         struct Near {
             size_t look, kind;
             float weight;
@@ -3074,8 +3116,11 @@ void Drive::place_traffic(double seconds) {
             traffic_cars_->hide(i, items_);
             continue;
         }
-        if (traffic_slot_[i] == kLoose) {
-            traffic_cars_->move(i, *traffic_bodies_[i], true, lights_on_, ground, items_);
+        if (wreck(traffic_slot_[i])) {
+            if (traffic_bodies_[i] && (traffic_slot_[i] == kLoose || traffic_wreck_remote_[i].known()))
+                traffic_cars_->move(i, *traffic_bodies_[i], true, lights_on_, ground, items_);
+            else
+                traffic_cars_->hide(i, items_);
             continue;
         }
         const traffic::Car& c = cars[car_of[traffic_slot_[i]]];
@@ -3139,8 +3184,12 @@ void Drive::keep_sane() {
     sim_->place(at, fwd);
 }
 
-void Drive::step_loose_traffic() {
+void Drive::step_loose_traffic(double ms) {
     for (size_t i = 0; i < traffic_slot_.size(); ++i) {
+        if (traffic_slot_[i] == kTheirWreck && traffic_bodies_[i] && traffic_wreck_remote_[i].known()) {
+            traffic_bodies_[i]->set_state(traffic_wreck_remote_[i].at(ms)); // (where its machine has it)
+            continue;
+        }
         if (traffic_slot_[i] != kLoose || !traffic_bodies_[i]) continue;
         // Its driver, shaken: off the throttle at once, on the brakes after a moment.
         sim::Controls c;
@@ -3168,11 +3217,12 @@ void Drive::touch_traffic(double since) {
     };
     std::vector<Body> bodies{{sim_.get(), kPlayer, true}};
     for (size_t i = 0; i < traffic_slot_.size(); ++i)
-        if (traffic_slot_[i] == kLoose && traffic_bodies_[i]) bodies.push_back({traffic_bodies_[i].get(), i, true});
+        if (wreck(traffic_slot_[i]) && traffic_bodies_[i] && (traffic_slot_[i] == kLoose || traffic_wreck_remote_[i].known()))
+            bodies.push_back({traffic_bodies_[i].get(), i, true});
     const size_t moving = bodies.size();
     // The traffic's cars near any of those: each a body of its kind's physics stood where the traffic has it.
     for (size_t i = 0; i < traffic_slot_.size(); ++i) {
-        if (!traffic_slot_[i] || traffic_slot_[i] == kLoose) continue;
+        if (!traffic_slot_[i] || wreck(traffic_slot_[i])) continue;
         const auto it = std::find_if(cars.begin(), cars.end(), [&](const traffic::Car& c) { return c.id == traffic_slot_[i]; });
         if (it == cars.end()) continue;
         const traffic::Car& c = *it;
@@ -3233,14 +3283,141 @@ void Drive::touch_traffic(double since) {
                 released.push_back(b);
             } else {
                 traffic_->bump(body.id, after, false);
+                // (another's: its owner told, whose it is to drive on)
+                if (const traffic::Car* c = traffic_->car(body.id); c && c->owner >= 0 && net_ && traffic_shared_)
+                    send_traffic(net::traffic_wire::bump(body.id, after, false), true);
             }
         }
     }
     for (const size_t b : released) {
         const Body& body = bodies[b];
-        if (traffic_slot_[body.slot] == kLoose) continue;
-        traffic_->remove(body.id);
-        traffic_slot_[body.slot] = kLoose, traffic_loose_at_[body.slot] = physics_steps_;
+        if (wreck(traffic_slot_[body.slot])) continue;
+        traffic_->forget(body.id);
+        traffic_slot_[body.slot] = kLoose, traffic_loose_at_[body.slot] = physics_steps_, traffic_wreck_id_[body.slot] = body.id;
+        // Driving together: ours from here on, a wreck the others are sent as a player's car.
+        if (net_ && traffic_shared_) send_traffic(net::traffic_wire::id(net::traffic_wire::kLoose, body.id), true);
+    }
+}
+
+void Drive::send_traffic(const gt3r::Bytes& body, bool reliable) {
+    if (net_ && !net_ended_) net_->send_message(body, reliable);
+}
+
+size_t Drive::slot_for(uint32_t id) {
+    const size_t none = traffic_slot_.size();
+    if (traffic_kind_.size() != traffic_slot_.size() || traffic_kind_folders_.empty()) return none;
+    uint32_t h = id * 2654435761u;
+    h ^= h >> 15, h *= 2246822519u, h ^= h >> 13;
+    const size_t want = h % traffic_kind_folders_.size();
+    for (size_t i = 0; i < traffic_slot_.size(); ++i) {
+        if (traffic_slot_[i] || traffic_kind_[i] != want) continue;
+        const std::vector<size_t> looks = traffic_cars_->looks(i);
+        if (looks.empty()) return none;
+        traffic_slot_[i] = id, traffic_turn_[i] = 0;
+        traffic_cars_->wear(i, looks[(h >> 16) % looks.size()], items_);
+        return i;
+    }
+    return none;
+}
+
+void Drive::tell_traffic(double seconds) {
+    if (!net_ || net_ended_ || !traffic_ || !traffic_shared_) return;
+    namespace wire = net::traffic_wire;
+    const double now = net_->session_ms();
+    for (const auto& [to, told] : traffic_->given()) send_traffic(wire::give(to, told, now), true);
+    if (std::vector<uint32_t> gone = traffic_->gone(); !gone.empty())
+        for (size_t at = 0; at < gone.size(); at += 250)
+            send_traffic(wire::ids({gone.begin() + std::ptrdiff_t(at), gone.begin() + std::ptrdiff_t(std::min(at + 250, gone.size()))}), true);
+    // Ours: all twice a second, those with news at once (each tenth of a second at most).
+    traffic_tell_wait_ -= seconds, traffic_news_wait_ -= seconds;
+    const bool all = traffic_tell_wait_ <= 0;
+    if (all || traffic_news_wait_ <= 0) {
+        if (all) traffic_tell_wait_ = 0.5;
+        traffic_news_wait_ = 0.1;
+        for (const gt3r::Bytes& b : wire::cars(traffic_->to_tell(all), now)) send_traffic(b, false);
+    }
+    // Our wrecks, as a player's car, 15 times a second.
+    traffic_wreck_wait_ -= seconds;
+    if (traffic_wreck_wait_ <= 0) {
+        traffic_wreck_wait_ = 1.0 / 15;
+        for (size_t i = 0; i < traffic_slot_.size(); ++i)
+            if (traffic_slot_[i] == kLoose && traffic_bodies_[i]) {
+                sim::Controls c;
+                c.brake = double(physics_steps_ - traffic_loose_at_[i]) * sim::CarSim::kStep > 0.6 ? 0.8 : 0.0;
+                send_traffic(wire::wreck(traffic_wreck_id_[i], net::snapshot(*traffic_bodies_[i], c, lights_on_, now)), false);
+            }
+    }
+}
+
+void Drive::hear_traffic_message(int from, gt3r::ByteSpan body) {
+    namespace wire = net::traffic_wire;
+    if (body.empty()) return;
+    const double now = net_->session_ms();
+    if (body[0] == wire::kSetup) {
+        const auto s = wire::read_setup(body);
+        if (!s || !traffic_ || from != 0) return;
+        if (s->density == "off" || s->signature != traffic_->signature()) {
+            if (traffic_shared_)
+                std::printf("multiplayer: %s; our traffic alone\n", s->density == "off" ? "the host drives without traffic"
+                                                                                         : "the host's traffic lanes are not ours");
+            traffic_shared_ = false;
+            return;
+        }
+        if (s->density != traffic_density_) set_traffic_density(s->density);
+        return;
+    }
+    if (!traffic_ || !traffic_shared_) return;
+    switch (body[0]) {
+    case wire::kCars:
+        if (const auto c = wire::read_cars(body, now))
+            for (const traffic::Told& t : c->told) traffic_->hear(t, from, std::max(now - c->time, 0.0) / 1000);
+        break;
+    case wire::kGive:
+        if (const auto g = wire::read_give(body, now))
+            traffic_->hear(g->told, g->to == net_->me().id ? -1 : g->to, std::max(now - g->time, 0.0) / 1000);
+        break;
+    case wire::kGone:
+        for (const uint32_t id : wire::read_ids(body))
+            if (const traffic::Car* c = traffic_->car(id); c && c->owner >= 0) traffic_->forget(id);
+        break;
+    case wire::kBump:
+        if (const auto b = wire::read_bump(body))
+            if (const traffic::Car* c = traffic_->car(b->id); c && c->owner < 0) traffic_->bump(b->id, b->speed, b->stop);
+        break;
+    case wire::kLoose:
+        if (const auto id = wire::read_id(body)) {
+            // Theirs now, a wreck: the slot that showed it shows it on, as they send it.
+            for (size_t i = 0; i < traffic_slot_.size(); ++i)
+                if (traffic_slot_[i] == *id) {
+                    traffic_slot_[i] = kTheirWreck, traffic_wreck_id_[i] = *id, traffic_wreck_remote_[i] = {};
+                    traffic_wreck_heard_[i] = now;
+                }
+            traffic_->forget(*id);
+        }
+        break;
+    case wire::kWreck:
+        if (const auto w = wire::read_wreck(body)) {
+            size_t slot = traffic_slot_.size();
+            for (size_t i = 0; i < traffic_slot_.size(); ++i)
+                if (traffic_slot_[i] == kTheirWreck && traffic_wreck_id_[i] == w->first) slot = i;
+            if (slot == traffic_slot_.size()) { // (one we didn't show: in its look, if a slot is free)
+                const sim::V3 d = w->second.position - sim_->state().position;
+                if (d.x * d.x + d.z * d.z > 600.0 * 600.0 || (slot = slot_for(w->first)) == traffic_slot_.size()) break;
+                traffic_slot_[slot] = kTheirWreck, traffic_wreck_id_[slot] = w->first, traffic_wreck_remote_[slot] = {};
+            }
+            if (!traffic_bodies_[slot] && road())
+                if (const auto spec = traffic_cars_->spec(slot)) traffic_bodies_[slot] = std::make_unique<sim::CarSim>(*spec, *road());
+            traffic_wreck_remote_[slot].receive(w->second, now), traffic_wreck_heard_[slot] = now;
+            if (traffic_bodies_[slot]) traffic_bodies_[slot]->set_state(traffic_wreck_remote_[slot].at(now));
+        }
+        break;
+    case wire::kWreckGone:
+        if (const auto id = wire::read_id(body))
+            for (size_t i = 0; i < traffic_slot_.size(); ++i)
+                if (traffic_slot_[i] == kTheirWreck && traffic_wreck_id_[i] == *id) traffic_slot_[i] = 0;
+        break;
+    default:
+        break;
     }
 }
 

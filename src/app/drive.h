@@ -30,6 +30,7 @@
 #include "openac/light/storm.h"
 #include "openac/net/lobby.h"
 #include "openac/net/session.h"
+#include "openac/net/traffic_wire.h"
 #include "openac/render/forward.h"
 #include "openac/render/windscreen.h"
 #include "openac/sim/car_sim.h"
@@ -392,7 +393,26 @@ private:
     // then (the physics step it was let go at), a wreck the traffic goes round, cleared 300 m from the player.
     static constexpr uint32_t kLoose = ~uint32_t(0);
     std::vector<long> traffic_loose_at_;
-    void step_loose_traffic();
+    // Driving together (docs/MULTIPLAYER.md "Traffic"): a slot showing another player's wreck (kTheirWreck), its body set
+    // each step from what they send (as a player's car); each wreck slot's car id (ours and theirs, for the others).
+    static constexpr uint32_t kTheirWreck = ~uint32_t(0) - 1;
+    static bool wreck(uint32_t slot) { return slot == kLoose || slot == kTheirWreck; }
+    std::vector<uint32_t> traffic_wreck_id_;
+    std::vector<net::RemoteCar> traffic_wreck_remote_;
+    std::vector<double> traffic_wreck_heard_; // theirs: session ms when last sent
+    // `ms`: the step's session time (their wrecks' place then).
+    void step_loose_traffic(double ms);
+    // Ours told the others twice a second and at once on news (a tenth of a second at most), our cars given to nearer
+    // players and taken away, our wrecks 15 times a second; theirs heard into the traffic. False: the host's lanes are
+    // not ours (or a guest without traffic): ours alone, nothing told.
+    bool traffic_shared_ = true;
+    double traffic_tell_wait_ = 0, traffic_news_wait_ = 0, traffic_wreck_wait_ = 0;
+    void tell_traffic(double seconds);
+    void hear_traffic_message(int from, gt3r::ByteSpan body);
+    void send_traffic(const gt3r::Bytes& body, bool reliable);
+    // A free slot for car `id` in its look (driving together: the look by its number, the same on every machine);
+    // traffic_slot_.size() when none is free.
+    size_t slot_for(uint32_t id);
     // The car's physics gone wild (not a number, or flung): put back where it last was on its wheels (keep_sane(), each
     // physics step). A wreck gone wild is cleared.
     static bool sane(const sim::CarState& s);

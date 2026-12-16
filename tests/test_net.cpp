@@ -220,6 +220,24 @@ TEST(net_session_players_and_states) {
     CHECK(got_a[0] > 80 && got_a[2] > 80 && got_a[1] == 0);
     CHECK(got_b[0] > 80 && got_b[1] > 80);
     CHECK(std::fabs(a->session_ms() - host->session_ms()) < 5);
+    // The game's messages (the traffic's): a guest's to the host and the other guest, the host's to both, each with
+    // whose it is; reliable ones every one, in order.
+    std::map<int, std::vector<int>> msgs_host, msgs_a, msgs_b;
+    for (int i = 0; i < 20; ++i) {
+        CHECK(a->send_message(gt3r::Bytes{7, gt3r::u8(i)}, true));
+        CHECK(host->send_message(gt3r::Bytes{9, gt3r::u8(i)}, true));
+    }
+    CHECK(!a->send_message(gt3r::Bytes(Session::kMaxGameMessage + 1, 0), true));
+    for (int i = 0; i < 200 && (msgs_b[1].size() < 20 || msgs_b[0].size() < 20 || msgs_host[1].size() < 20 || msgs_a[0].size() < 20); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        host->poll({}, {}, {}, [&](int id, gt3r::ByteSpan m) { msgs_host[id].push_back(m[1]); });
+        a->poll({}, {}, {}, [&](int id, gt3r::ByteSpan m) { msgs_a[id].push_back(m[1]); });
+        b->poll({}, {}, {}, [&](int id, gt3r::ByteSpan m) { msgs_b[id].push_back(m[1]); });
+    }
+    std::vector<int> in_order(20);
+    for (int i = 0; i < 20; ++i) in_order[size_t(i)] = i;
+    CHECK(msgs_host[1] == in_order && msgs_b[1] == in_order && msgs_a[0] == in_order && msgs_b[0] == in_order);
+    CHECK(msgs_a[1].empty() && msgs_host[0].empty()); // (not back to whose they are)
     // A guest leaving: the others are told.
     int left = -1;
     b->close();

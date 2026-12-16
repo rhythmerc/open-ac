@@ -20,7 +20,7 @@ using gt3r::net::Channel;
 using gt3r::net::LinkId;
 using gt3r::net::NetEvent;
 
-enum Msg : u8 { kJoin = 1, kRoster = 2, kRefuse = 3, kState = 4, kLeft = 5, kJoined = 6 };
+enum Msg : u8 { kJoin = 1, kRoster = 2, kRefuse = 3, kState = 4, kLeft = 5, kJoined = 6, kGame = 7 };
 
 void put_str(Bytes& b, const std::string& s) {
     const size_t n = std::min<size_t>(s.size(), 255);
@@ -434,8 +434,20 @@ void Session::send_state(const CarSnapshot& snap) {
         node_.send(host_link_, Channel::Unreliable, b);
 }
 
+bool Session::send_message(gt3r::ByteSpan body, bool reliable) {
+    if (body.size() > kMaxGameMessage) return false;
+    Bytes b{kGame, u8(me_.id)};
+    b.insert(b.end(), body.begin(), body.end());
+    const Channel channel = reliable ? Channel::Reliable : Channel::Unreliable;
+    if (host_)
+        for (const Guest& g : guests_) node_.send(g.link, channel, b);
+    else if (host_link_)
+        node_.send(host_link_, channel, b);
+    return true;
+}
+
 void Session::poll(const std::function<void(int, const CarSnapshot&)>& state, const std::function<void(int)>& left,
-                   const std::function<void(const Player&)>& joined) {
+                   const std::function<void(const Player&)>& joined, const std::function<void(int, gt3r::ByteSpan)>& message) {
     if (host_) close_refused();
     while (auto e = node_.next_event()) {
         if (e->kind == NetEvent::Kind::Lost) {
@@ -487,6 +499,15 @@ void Session::poll(const std::function<void(int, const CarSnapshot&)>& state, co
             }
             if (id == me_.id) continue;
             if (const auto snap = unpack({e->data.data() + 2, kSnapshotBytes}); snap && state) state(id, *snap);
+        } else if (e->data[0] == kGame && e->data.size() >= 3) {
+            const int id = e->data[1];
+            if (host_) { // a guest's own, passed on to the others as it came
+                const auto from = std::find_if(guests_.begin(), guests_.end(), [&](auto& g) { return g.link == e->link; });
+                if (from == guests_.end() || from->id != id) continue;
+                for (const Guest& g : guests_)
+                    if (g.link != e->link) node_.send(g.link, e->channel, e->data);
+            }
+            if (id != me_.id && message) message(id, {e->data.data() + 2, e->data.size() - 2});
         } else if (e->data[0] == kLeft && e->data.size() == 2 && !host_) {
             const int id = e->data[1];
             std::erase_if(others_, [&](const Player& p) { return p.id == id; });

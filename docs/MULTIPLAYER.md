@@ -288,6 +288,39 @@ player"). With several players each machine fills its own player's bubble, count
 two bubbles meet, the cars spawned by both are told apart by their numbers. A car someone hits turns loose (docs/TRAFFIC.md
 "Hitting them") and is the hitter's from then on, sent like a player's car.
 
+**Built** (✔ 2026-12-16; `traffic::Traffic` with owners, `net/traffic_wire.h`, the drive's `tell_traffic` and
+`hear_traffic_message`):
+
+- Each car has an owner (`Car::owner`, -1 ours). Ours drive as ever; another's are carried on along their way at their
+  speed as told, the told jump blended out over a quarter of a second (5 m or more taken at once), and dropped when not
+  told of for 3 s. Ours keep their distance from theirs and change lanes round them as round any car, and keep behind
+  the other players' cars as behind ours.
+- Ids: each player's from its number times 2^24, so no two machines give one.
+- Each machine fills its own player's bubble, counting every car within 1 km of its player (everyone's), and puts none on
+  within 400 m of another player. The first 1.5 s of a drive it puts none on, while the others' come.
+- Given: one of ours another player is nearer to by 100 m or a fifth of our distance (whichever is more) is theirs: sent
+  with its driver (`kGive`, reliable), carried on here as theirs. Gone: ours taken away only past 1 km from every player
+  (`kGone`). A player leaving: their cars ours, each a driver of its own (`Traffic::adopt`); the host leaving, everyone's.
+- Sent: our cars twice a second, and those with news (onto another lane, a lane change begun, braking, hazards, a
+  signal) within a tenth of a second (`kCars`, unreliable: the session time, then per car its lane point, how far past
+  it, speed, lamps, a lane change's offset and progress: 15 bytes, 23 changing lanes). The receiver carries each on by
+  its age on the session clock.
+- Touched: another's car bumped is bumped here and its owner told (`kBump`); one hit hard is the hitter's wreck
+  (`kLoose`): taken out of every machine's traffic (and not put back by what was told before), its slot showing it on as
+  the hitter sends it, as a player's car (`kWreck`, 15 times a second, `RemoteCar`), touched by our car as a player's is;
+  gone when the hitter clears it (`kWreckGone`) or isn't heard from for 3 s.
+- The host's lanes: on each join it sends its lanes' signature (their points, to 10 cm) and density (`kSetup`); a guest
+  with other lanes, or a host without traffic, and the guest's traffic is its own, nothing told.
+- The looks: a car's kind and skin from its number (the same skins on every machine, picked by the track's name), when
+  a slot of that kind is free.
+- Through the session: the game's messages (`Session::send_message`, protocol 2), a guest's passed on by the host to
+  every other guest (not yet only to those within 1.5 km).
+- The launcher gives the guests the host's density and chosen traffic cars (`tcars`, when their ids fit 64 characters).
+- Tested: two machines' traffic through the wire (test_traffic.cpp `traffic_together`: 61 cars each, the other's within
+  1.2 m of their owner's; meeting, 14 given, none put on nearer than 400 m to a player); the game messages through the
+  host (`net_session_players_and_states`); a host and a guest on one machine at Shutoko Revival Project, 55 cars the
+  host's and 12 the guest's on both. Not yet tried: a wreck between two machines, and Quests.
+
 ## Races
 
 - **The grid**: the host gives out the places (`src/openac/launcher/grid.h`), players first, then the AI cars.
@@ -325,7 +358,7 @@ the key identifies a player, and the host can kick and ban them. Anything strong
 | 2 | Lobbies by code through the lobby service, the relay in it; the launcher's host and join | the service's `game`, lobbies by code (6099d9c), the relay (195fe59, live on xn.xelee.net) ✔ 2026-12-15; the launcher's lobby handed to the drives ✔ 2026-12-16 (`--lobby-wait`); its screens ✔ 2026-12-16 (Ready, installing, Back to lobby to come) |
 | 3 | Joining a drive under way, free roam first: the lobby open while driving, the car read without a hitch, a free place to start | free roam ✔ 2026-12-15: the host drives at once, joins and leaves while it does, the joiners in pit boxes |
 | 4 | The host's conditions: the record, the session clock's weather, late joiners | |
-| 5 | Traffic: nearest player owns it, sent along the lanes | |
+| 5 | Traffic: nearest player owns it, sent along the lanes | ✔ 2026-12-16 (what's above; wrecks and headsets to try) |
 | 6 | Races: the grid, the lights, laps and results, AI cars on the host; a joiner watches until the next | |
 | 7 | Up to 8 players on Quests and PCs, measured in the headset | |
 

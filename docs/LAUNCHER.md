@@ -121,7 +121,8 @@ the launcher as it was; Host and Join keep the Car, Track and Mode screens and a
 - Started: each player's drive, the lobby handed over to it (`LobbyStage::hand_over`): the host's with `--host
   --lobby-id <id> <code> --players <seats>`, a guest's with `--join <code>`, both with `--name`; on the Quest the same
   lines in `args.txt`. The guest's session is the host's and is not kept in `session.json` (its own comes back on
-  leaving, its car as last chosen). No traffic online until it is shared (MULTIPLAYER.md, milestone 5).
+  leaving, its car as last chosen). The traffic is the host's (its density and chosen cars; shared as MULTIPLAYER.md
+  "Traffic" says).
 - Our name: `--name`, else the computer's user's, else (on the headset) the Steam account's.
 - Guests look at the lobby every 3 s (the service tells them of joins and the start at once, of settings not); the
   host every 10 s. The calls are on threads of their own: the launcher's frames never wait (`src/app/launcher_lobby.h`).

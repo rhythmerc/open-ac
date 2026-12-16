@@ -37,7 +37,7 @@ class LobbyClient;
 class Relay;
 
 constexpr gt3r::u32 kMagic = 0x4E43414F; // "OACN"
-constexpr gt3r::u16 kProtocol = 1;
+constexpr gt3r::u16 kProtocol = 2; // (2: the game's messages, the traffic's)
 constexpr gt3r::u16 kDefaultPort = 47630;
 
 struct Player {
@@ -87,10 +87,16 @@ public:
 
     // Our car's state, to the host (a guest) or to every guest (the host).
     void send_state(const CarSnapshot& s);
+    // The game's other messages (the traffic's: net/traffic_wire.h), at most kMaxGameMessage bytes: to every other
+    // player, through the host, which passes a guest's on to the others. `reliable`: surely and in order.
+    static constexpr size_t kMaxGameMessage = gt3r::net::kMaxMessage - 2;
+    bool send_message(gt3r::ByteSpan body, bool reliable);
     // What came since the last call: each state with its player's id, each player who left, each who joined (an open
-    // session's: in others() from then on). Once the host is lost, a guest's session is over (over()).
+    // session's: in others() from then on), each game message with whose it is. Once the host is lost, a guest's
+    // session is over (over()).
     void poll(const std::function<void(int id, const CarSnapshot&)>& state, const std::function<void(int id)>& left,
-              const std::function<void(const Player&)>& joined = {});
+              const std::function<void(const Player&)>& joined = {},
+              const std::function<void(int id, gt3r::ByteSpan body)>& message = {});
     bool over() const { return over_; }
     std::string over_reason() const { return over_reason_; }
     // The link to the host (a guest's) or to the guest (the host's) of a player: round trip and loss, for a log.

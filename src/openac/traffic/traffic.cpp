@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace openac::traffic {
 
@@ -30,8 +31,8 @@ std::vector<std::string> default_cars(const std::function<bool(const std::string
 
 float density_spacing(const std::string& name) { return name == "light" ? 240.f : name == "heavy" ? 60.f : 120.f; }
 
-Traffic::Traffic(const TrafficLanes& lanes, Params params, uint32_t seed)
-    : lanes_(lanes), params_(params), rng_(0x9E3779B97F4A7C15ull ^ (uint64_t(seed) * 0xD1B54A32D192ED03ull)) {
+Traffic::Traffic(const TrafficLanes& lanes, Params params, uint32_t seed, uint32_t first_id)
+    : lanes_(lanes), params_(params), next_id_(first_id + 1), rng_(0x9E3779B97F4A7C15ull ^ (uint64_t(seed) * 0xD1B54A32D192ED03ull)) {
     for (size_t l = 0; l < lanes.lanes.size(); ++l) {
         const auto& lane = lanes.lanes[l];
         const int first = int(points_.size());
@@ -623,6 +624,12 @@ void Traffic::pose(Car& c) const {
     const float tl = std::hypot(tangent[0], tangent[1], tangent[2]);
     if (tl > 1e-6f) c.forward = {tangent[0] / tl, tangent[1] / tl, tangent[2] / tl};
     c.camber = p1.camber + (p2.camber - p1.camber) * t;
+    // Told again: where it was shown before, less and less.
+    if (c.heard_error[0] != 0 || c.heard_error[1] != 0 || c.heard_error[2] != 0) {
+        const float k = float(std::exp(-(time_ - c.heard_at) / 0.25));
+        for (int a = 0; a < 3; ++a) c.position[a] += c.heard_error[a] * k;
+        if (k < 0.01f) c.heard_error = {};
+    }
     // Changing lanes: where it was against its new lane, less and less (smoothly), its nose along the way it goes.
     if (c.change_start >= 0 && c.change_until > c.change_start) {
         const double span = c.change_until - c.change_start;
@@ -641,10 +648,20 @@ void Traffic::spawn_around(const Focus& f, double dt) {
     const float v = std::hypot(f.velocity[0], f.velocity[2]);
     if (v > 1) centre[0] += f.velocity[0] / v * 100, centre[2] += f.velocity[2] / v * 100; // ahead of where it goes
     const float far2 = params_.despawn * params_.despawn;
+    const bool together = !f.players.empty();
+    // (driving together: ours far from every player; another's are its owner's to take away)
+    const auto near_player = [&](const std::array<float, 3>& p, float r) {
+        for (const OtherPlayer& o : f.players)
+            if (const float dx = p[0] - o.position[0], dz = p[2] - o.position[2]; dx * dx + dz * dz < r * r) return true;
+        return false;
+    };
     cars_.erase(std::remove_if(cars_.begin(), cars_.end(),
                                [&](const Car& c) {
+                                   if (c.owner >= 0) return false;
                                    const float dx = c.position[0] - centre[0], dz = c.position[2] - centre[2];
-                                   return dx * dx + dz * dz > far2;
+                                   if (dx * dx + dz * dz <= far2 || near_player(c.position, params_.despawn)) return false;
+                                   if (together) gone_.push_back(c.id);
+                                   return true;
                                }),
                 cars_.end());
 
@@ -668,27 +685,38 @@ void Traffic::spawn_around(const Focus& f, double dt) {
                 const auto& p = points_[size_t(i)].position;
                 const float dx = p[0] - f.position[0], dz = p[2] - f.position[2], d2 = dx * dx + dz * dz;
                 near_points += d2 <= far2;
-                if (d2 >= near2 && d2 <= ring2) ring.push_back(i);
+                if (d2 >= near2 && d2 <= ring2 && !(together && near_player(p, params_.spawn_near))) ring.push_back(i);
             }
         }
     wanted_ = std::min(params_.max_cars, int(double(near_points) * step_ / params_.spacing));
+    // (driving together: everyone's cars within reach counted, ours and the others')
+    int counted = int(cars_.size());
+    if (together) {
+        counted = 0;
+        for (const Car& c : cars_)
+            counted += (c.position[0] - f.position[0]) * (c.position[0] - f.position[0]) + (c.position[2] - f.position[2]) * (c.position[2] - f.position[2]) <= far2;
+    }
     // More than that (the spacing made wider, or fewer cars allowed, as the drive goes on): the farthest of its own taken
     // away, one a time, and only out past `spawn_near` (out of sight, as cars are put on), the rest left to drive on out of reach.
-    if (int(cars_.size()) > wanted_) {
+    if (counted > wanted_) {
         const float near_out = params_.spawn_near * params_.spawn_near;
         size_t far_one = cars_.size();
         float far_d2 = near_out;
         for (size_t i = 0; i < cars_.size(); ++i) {
             const float dx = cars_[i].position[0] - f.position[0], dz = cars_[i].position[2] - f.position[2], d2 = dx * dx + dz * dz;
-            if (cars_[i].spawned && d2 > far_d2) far_d2 = d2, far_one = i;
+            if (cars_[i].spawned && cars_[i].owner < 0 && d2 > far_d2 && !(together && near_player(cars_[i].position, params_.spawn_near)))
+                far_d2 = d2, far_one = i;
         }
-        if (far_one < cars_.size()) cars_.erase(cars_.begin() + std::ptrdiff_t(far_one));
+        if (far_one < cars_.size()) {
+            if (together) gone_.push_back(cars_[far_one].id);
+            cars_.erase(cars_.begin() + std::ptrdiff_t(far_one));
+        }
         return;
     }
 
     // A few tries a time, each a lane point in the ring around the focus with no car near it.
     const int most_tries = first ? 40 * params_.max_cars : 24, most_added = first ? params_.max_cars : 3;
-    for (int tries = 0, added = 0; tries < most_tries && added < most_added && int(cars_.size()) < wanted_ && !ring.empty(); ++tries) {
+    for (int tries = 0, added = 0; tries < most_tries && added < most_added && counted < wanted_ && !ring.empty(); ++tries) {
         const int pick = ring[std::min(size_t(roll() * float(ring.size())), ring.size() - 1)];
         const Point& p = points_[size_t(pick)];
         // No car within 25 m (and a car's length and gap) along the lane, and less than 2 m across it.
@@ -716,7 +744,7 @@ void Traffic::spawn_around(const Focus& f, double dt) {
             const double vb = double(points_[c.way[k].point].bend_speed) * c.grip;
             c.speed = std::min(c.speed, float(std::sqrt(vb * vb + 2.0 * params_.bend_brake * (c.way[k].odometer - c.odometer))));
         }
-        ++added;
+        ++added, ++counted;
     }
 }
 
@@ -725,6 +753,8 @@ void Traffic::step(double dt, const Focus* focus) {
     stand_ins_.clear();
     if (focus && focus->solid) stand_ins_.push_back({focus->position, focus->velocity});
     if (focus) stand_ins_.insert(stand_ins_.end(), focus->others.begin(), focus->others.end());
+    if (focus)
+        for (const OtherPlayer& p : focus->players) stand_ins_.push_back({p.position, p.velocity}); // (kept behind as ours)
     if (focus) spawn_around(*focus, dt);
     // Lane changes over: the car on its new lane alone.
     for (Car& c : cars_)
@@ -752,7 +782,7 @@ void Traffic::step(double dt, const Focus* focus) {
         // Lane changes signalled long enough: made if still safe, else not.
         if (s == 0)
             for (Car& c : cars_) {
-                if (c.change_to == 0 || c.change_start >= 0 || time_ < c.change_at || c.way.size() < 2) continue;
+                if (c.owner >= 0 || c.change_to == 0 || c.change_start >= 0 || time_ < c.change_at || c.way.size() < 2) continue;
                 const int side = c.change_to;
                 float lead_v = 0;
                 const double gap = gap_ahead(c, lead_v);
@@ -769,7 +799,7 @@ void Traffic::step(double dt, const Focus* focus) {
         std::vector<float> accel(cars_.size(), 0);
         for (size_t i = 0; i < cars_.size(); ++i) {
             Car& c = cars_[i];
-            if (c.way.size() < 2) continue;
+            if (c.way.size() < 2 || c.owner >= 0) continue; // (another's: carried on at its speed as told)
             const float v = c.speed, v0 = want_speed(c);
             float a = c.pull * (1 - std::pow(v / v0, 4.0f));
             // A bend ahead: it lifts until braking for it takes `bend_brake`, then brakes as it needs.
@@ -795,7 +825,7 @@ void Traffic::step(double dt, const Focus* focus) {
             const float v1 = std::max(0.0f, c.speed + accel[i] * float(h));
             c.odometer += 0.5 * (c.speed + v1) * h;
             c.speed = v1, c.accel = accel[i];
-            c.braking = accel[i] < -0.5f || v1 < 0.1f;
+            if (c.owner < 0) c.braking = accel[i] < -0.5f || v1 < 0.1f;
             while (c.way.size() >= 2 && c.odometer >= c.way[1].odometer) {
                 c.way.erase(c.way.begin());
                 const Car::Step& now = c.way[0];
@@ -808,10 +838,14 @@ void Traffic::step(double dt, const Focus* focus) {
             plan(c);
         }
     }
-    // The ways' ends: cars that reached one are gone.
-    cars_.erase(std::remove_if(cars_.begin(), cars_.end(), [](const Car& c) { return c.way.size() < 2; }), cars_.end());
+    // The ways' ends: cars that reached one are gone (another's when not told of a while).
+    cars_.erase(std::remove_if(cars_.begin(), cars_.end(),
+                               [&](const Car& c) { return c.way.size() < 2 || (c.owner >= 0 && time_ - c.heard > kHeardFor); }),
+                cars_.end());
+    if (focus && !focus->players.empty()) hand_over(*focus);
     for (Car& c : cars_) {
         pose(c);
+        if (c.owner >= 0) continue; // (its lamps as told)
         // Signalling: for a junction ahead it decided on, from its distance before; else the last one's, a while after.
         c.hazards = c.hold_until > time_;
         c.signal = c.odometer <= c.signal_after_until ? c.signal_after : TrafficLanes::Signal::none;
@@ -828,6 +862,129 @@ void Traffic::step(double dt, const Focus* focus) {
         }
         // A lane change, about to be made or under way.
         if (c.change_to != 0) c.signal = c.change_to < 0 ? TrafficLanes::Signal::left : TrafficLanes::Signal::right;
+        // News for the others: onto another lane, a lane change begun, braking, hazards or a signal on or off.
+        const uint32_t key = uint32_t(points_[size_t(c.way[0].point)].lane) * 64u + (c.change_start >= 0 ? 32u : 0u) + (c.braking ? 16u : 0u) +
+                             (c.hazards ? 8u : 0u) + uint32_t(c.signal);
+        if (key != c.told_key) c.news = true, c.told_key = key;
+    }
+}
+
+Told Traffic::tell(const Car& c, bool driver) const {
+    Told t;
+    t.id = c.id, t.point = c.way.empty() ? 0 : c.way[0].point, t.along = c.way.empty() ? 0 : float(c.odometer - c.way[0].odometer);
+    t.speed = c.speed, t.braking = c.braking, t.hazards = c.hazards, t.signal = c.signal;
+    if (c.change_start >= 0 && c.change_until > c.change_start && time_ < c.change_until) {
+        t.changing = true, t.change_from = c.change_from, t.change_span = float(c.change_until - c.change_start);
+        t.change_done = float(std::clamp((time_ - c.change_start) / (c.change_until - c.change_start), 0.0, 1.0));
+    }
+    if (driver) {
+        t.driver = c.driver, t.top_speed = c.top_speed, t.pull = c.pull, t.headway = c.headway, t.politeness = c.politeness;
+        t.keep_slow = c.keep_slow, t.grip = c.grip, t.signal_lead = c.signal_lead, t.weaves = c.weaves;
+    }
+    return t;
+}
+
+void Traffic::hear(const Told& t, int owner, double age) {
+    if (t.point < 0 || size_t(t.point) >= points_.size()) return;
+    for (const auto& f : forgotten_)
+        if (f.first == t.id && time_ - f.second < 5) return;
+    auto it = std::find_if(cars_.begin(), cars_.end(), [&](const Car& c) { return c.id == t.id; });
+    if (it != cars_.end() && it->owner < 0 && owner >= 0) return; // ours: what we drive is what it does
+    const bool known = it != cars_.end();
+    if (!known) {
+        cars_.emplace_back();
+        it = cars_.end() - 1;
+        it->id = t.id, it->kind = int(t.id % 1000003u);
+    }
+    Car& c = *it;
+    const std::array<float, 3> was = c.position;
+    c.owner = owner, c.heard = time_;
+    c.speed = std::max(t.speed, 0.0f), c.braking = t.braking, c.hazards = t.hazards, c.signal = t.signal;
+    c.way = {{t.point, 0, -1, false}};
+    c.odometer = double(t.along) + double(c.speed) * std::max(age, 0.0);
+    // (its way planned from there: carried on along it, the points passed dropped)
+    for (int guard = 0; guard < 1000; ++guard) {
+        plan(c);
+        if (c.way.size() < 2 || c.odometer < c.way[1].odometer) break;
+        while (c.way.size() >= 2 && c.odometer >= c.way[1].odometer) c.way.erase(c.way.begin());
+    }
+    if (c.way.size() < 2) { // (the lane ends there: nothing to carry it on)
+        cars_.erase(it);
+        return;
+    }
+    c.change_to = 0, c.change_start = -1;
+    if (t.changing && t.change_span > 0) {
+        c.change_from = t.change_from, c.change_start = time_ - double(t.change_done) * t.change_span - std::max(age, 0.0);
+        c.change_until = c.change_start + t.change_span;
+    }
+    if (owner < 0) { // given to us: its driver, to drive on as it did
+        c.driver = t.driver, c.top_speed = t.top_speed > 0 ? t.top_speed : want_speed(c), c.pull = t.pull, c.headway = t.headway;
+        c.politeness = t.politeness, c.keep_slow = t.keep_slow, c.grip = t.grip, c.signal_lead = t.signal_lead, c.weaves = t.weaves;
+        c.next_choice = time_ + 1 + roll(), c.hold_until = t.hazards ? time_ + 1 : 0;
+        c.spawned = true;
+    }
+    c.heard_error = {};
+    pose(c);
+    // What told it moved it by, blended out (a jump of more than 5 m taken at once).
+    if (known) {
+        const std::array<float, 3> e = minus(was, c.position);
+        if (std::hypot(e[0], e[1], e[2]) < 5) c.heard_error = e, c.heard_at = time_, pose(c);
+    }
+}
+
+std::vector<std::pair<int, Told>> Traffic::given() { return std::exchange(given_, {}); }
+
+std::vector<uint32_t> Traffic::gone() { return std::exchange(gone_, {}); }
+
+std::vector<Told> Traffic::to_tell(bool all) {
+    std::vector<Told> out;
+    for (Car& c : cars_)
+        if (c.owner < 0 && c.way.size() >= 2 && (all || c.news)) out.push_back(tell(c)), c.news = false;
+    return out;
+}
+
+const Car* Traffic::car(uint32_t id) const {
+    for (const Car& c : cars_)
+        if (c.id == id) return &c;
+    return nullptr;
+}
+
+void Traffic::adopt(int owner) {
+    for (Car& c : cars_)
+        if (c.owner == owner && owner >= 0) {
+            roll_driver(c);
+            c.owner = -1, c.spawned = true, c.next_choice = time_ + 1 + roll(), c.change_to = 0;
+        }
+}
+
+void Traffic::forget(uint32_t id) {
+    remove(id);
+    std::erase_if(forgotten_, [&](const auto& f) { return time_ - f.second > 5; });
+    forgotten_.push_back({id, time_});
+}
+
+uint32_t Traffic::signature() const {
+    uint32_t h = 2166136261u;
+    const auto mix = [&](uint32_t v) {
+        for (int b = 0; b < 4; ++b) h = (h ^ ((v >> (8 * b)) & 0xFF)) * 16777619u;
+    };
+    mix(uint32_t(points_.size()));
+    for (const Point& p : points_)
+        for (const float x : p.position) mix(uint32_t(int32_t(std::lround(x * 10)))); // (to 10 cm)
+    return h;
+}
+
+void Traffic::hand_over(const Focus& f) {
+    for (Car& c : cars_) {
+        if (c.owner >= 0) continue;
+        const float me = std::hypot(c.position[0] - f.position[0], c.position[2] - f.position[2]);
+        const OtherPlayer* nearest = nullptr;
+        float best = me - std::max(100.0f, 0.2f * me); // (clearly nearer: no car passed back and forth)
+        for (const OtherPlayer& p : f.players)
+            if (const float d = std::hypot(c.position[0] - p.position[0], c.position[2] - p.position[2]); d < best) best = d, nearest = &p;
+        if (!nearest) continue;
+        given_.push_back({nearest->id, tell(c, true)});
+        c.owner = nearest->id, c.heard = time_; // (theirs from here: told by them, or dropped)
     }
 }
 

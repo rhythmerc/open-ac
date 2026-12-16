@@ -25,7 +25,13 @@ net::LobbySettings lobby_settings_of(const Session& s, int seats, const std::str
     e.set("fog", json::Value(tenths(s.fog_km))), e.set("wind", json::Value(tenths(s.wind))), e.set("storm", json::Value(thousandths(s.storm)));
     e.set("time", json::Value(s.time)), e.set("pace", json::Value(s.time_speed));
     if (s.mode == "race") e.set("laps", json::Value(s.laps)), e.set("ai", json::Value(s.opponents));
-    else e.set("traffic", s.traffic_density);
+    else {
+        e.set("traffic", s.traffic_density);
+        // The traffic's cars, when chosen and their ids fit the summary's 64 characters (else the guests' own).
+        std::string cars;
+        for (const std::string& c : s.traffic_cars) cars += (cars.empty() ? "" : ",") + c;
+        if (s.traffic_fill == "chosen" && !cars.empty() && cars.size() <= 64) e.set("tcars", cars);
+    }
     l.extra = std::move(e);
     return l;
 }
@@ -51,6 +57,17 @@ void take_lobby_settings(Session& s, const net::LobbySettings& l) {
     number("laps", [&](double v) { s.laps = std::clamp(int(v), 1, Session::kMostLaps); });
     number("ai", [&](double v) { s.opponents = std::clamp(int(v), 0, 31); });
     text("traffic", s.traffic_density);
+    if (e["tcars"].is_string()) {
+        s.traffic_fill = "chosen", s.traffic_cars.clear();
+        const std::string cars = e["tcars"].as_string();
+        for (size_t at = 0; at <= cars.size();) {
+            const size_t end = std::min(cars.find(',', at), cars.size());
+            if (end > at) s.traffic_cars.push_back(cars.substr(at, end - at));
+            at = end + 1;
+        }
+    } else if (l.mode != "race") {
+        s.traffic_fill = "default";
+    }
 }
 
 } // namespace openac::launcher

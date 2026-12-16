@@ -539,3 +539,109 @@ TEST(traffic_obstacles_and_removed) {
     for (int i = 0; i < 40 * 36; ++i) u.step(1 / 36.0, &g);
     CHECK(u.cars()[0].speed < 0.1f && 300 - u.cars()[0].position[0] - p.car_length > 1.5f);
 }
+
+#include "openac/net/traffic_wire.h"
+
+// Driving together (docs/MULTIPLAYER.md "Traffic"): two machines' traffic on the same lanes, each player's own put on
+// around them and told to the other through the wire (net/traffic_wire.h): no car driven by both, each where its owner
+// has it, none put on near either player; as the players meet, cars given to the nearer; a player gone, theirs adopted.
+TEST(traffic_together) {
+    namespace wire = net::traffic_wire;
+    TrafficLanes lanes;
+    for (int k = 0; k < 4; ++k) lanes.lanes.push_back(straight("l" + std::to_string(k), 12000, 4.0f * k, 5000, -6000));
+    traffic::Traffic a(lanes, {}, 5, 0), b(lanes, {}, 6, 1u << 24);
+    CHECK(a.signature() == b.signature());
+    TrafficLanes other = lanes;
+    other.lanes[0].points[3].position[0] += 1;
+    CHECK(traffic::Traffic(other, {}, 5).signature() != a.signature());
+    traffic::Focus fa, fb;
+    fa.position = {-2000, 0, 6}, fa.velocity = {20, 0, 0};
+    fb.position = {2000, 0, 6}, fb.velocity = {20, 0, 0};
+    double now = 0;
+    const double dt = 1 / 36.0;
+    int given = 0, told = 0;
+    std::vector<uint32_t> seen;
+    float nearest_new = 1e9f;
+    // What each tells the other, now (as through the session: unreliable batches unharmed here).
+    const auto deliver = [&](traffic::Traffic& from, traffic::Traffic& to, int from_id, int to_id, bool all) {
+        for (const auto& [whom, t] : from.given()) {
+            const auto g = wire::read_give(wire::give(whom, t, now), now);
+            CHECK(g && g->to == whom && g->told.id == t.id && g->told.driver == t.driver && std::fabs(g->told.top_speed - t.top_speed) < 0.01f);
+            if (g) to.hear(g->told, g->to == to_id ? -1 : g->to, 0);
+            ++given;
+        }
+        for (const uint32_t id : wire::read_ids(wire::ids(from.gone())))
+            if (const traffic::Car* c = to.car(id); c && c->owner >= 0) to.forget(id);
+        for (const gt3r::Bytes& m : wire::cars(from.to_tell(all), now - 40)) { // (40 ms on the way)
+            const auto c = wire::read_cars(m, now);
+            CHECK(c.has_value());
+            if (!c) continue;
+            for (const traffic::Told& t : c->told) to.hear(t, from_id, (now - c->time) / 1000), ++told;
+        }
+    };
+    const auto mine = [](const traffic::Traffic& t) {
+        std::vector<uint32_t> ids;
+        for (const auto& c : t.cars())
+            if (c.owner < 0) ids.push_back(c.id);
+        return ids;
+    };
+    const auto run = [&](double seconds) {
+        for (double s = 0; s < seconds; s += dt) {
+            now += dt * 1000;
+            for (traffic::Focus* f : {&fa, &fb})
+                for (int k = 0; k < 3; ++k) f->position[size_t(k)] += f->velocity[size_t(k)] * float(dt);
+            fa.players = {{1, fb.position, fb.velocity}}, fb.players = {{0, fa.position, fa.velocity}};
+            a.step(dt, &fa), b.step(dt, &fb);
+            const bool all = std::fmod(now, 500) < dt * 1000;
+            deliver(a, b, 0, 1, all), deliver(b, a, 1, 0, all);
+            // New cars: put on away from both players.
+            for (const traffic::Traffic* t : {&a, &b})
+                for (const auto& c : t->cars())
+                    if (c.owner < 0 && std::find(seen.begin(), seen.end(), c.id) == seen.end()) {
+                        seen.push_back(c.id);
+                        if (now > 2000)
+                            for (const traffic::Focus* f : {&fa, &fb})
+                                nearest_new = std::min(nearest_new, std::hypot(c.position[0] - f->position[0], c.position[2] - f->position[2]));
+                    }
+            // No car driven by both.
+            const std::vector<uint32_t> ma = mine(a), mb = mine(b);
+            for (const uint32_t id : ma) CHECK(std::find(mb.begin(), mb.end(), id) == mb.end());
+        }
+    };
+    run(30);
+    // Apart: each with its own cars round it, the other's told and where its owner has them (within a car's length).
+    CHECK(mine(a).size() > 40 && mine(b).size() > 40 && told > 1000);
+    for (const uint32_t id : mine(a)) CHECK(id < (1u << 24));
+    for (const uint32_t id : mine(b)) CHECK(id >= (1u << 24) && id < (2u << 24));
+    int compared = 0;
+    double worst = 0;
+    for (const auto& c : a.cars())
+        if (c.owner < 0)
+            if (const traffic::Car* there = b.car(c.id)) {
+                CHECK(there->owner == 0);
+                worst = std::max(worst, double(std::hypot(c.position[0] - there->position[0], c.position[2] - there->position[2])));
+                ++compared;
+            }
+    CHECK(compared > 40 && worst < 4.5);
+    std::printf("  apart: %zu and %zu cars each, %d compared, %.2f m apart at worst\n", mine(a).size(), mine(b).size(), compared, worst);
+    // Together: b turns and drives back past a, a stopped.
+    fa.velocity = {0, 0, 0}, fb.velocity = {-30, 0, 0};
+    run(80);
+    CHECK(given > 10);
+    CHECK(nearest_new >= 380);
+    // Each car nearest b (by the margin) is b's on both machines.
+    int near_b = 0;
+    for (const auto& c : a.cars()) {
+        const float da = std::hypot(c.position[0] - fa.position[0], c.position[2] - fa.position[2]);
+        const float db = std::hypot(c.position[0] - fb.position[0], c.position[2] - fb.position[2]);
+        if (db + std::max(100.0f, 0.2f * da) < da - 50) {
+            CHECK(c.owner == 1);
+            ++near_b;
+        }
+    }
+    CHECK(near_b > 5);
+    std::printf("  met: %d given, nearest put on %.0f m from a player, %d of b's near it\n", given, double(nearest_new), near_b);
+    // b gone: its cars a's.
+    a.adopt(1);
+    for (const auto& c : a.cars()) CHECK(c.owner < 0);
+}

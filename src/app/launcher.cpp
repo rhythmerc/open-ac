@@ -324,8 +324,7 @@ public:
         if (s.time_speed > 0) add("--time-speed", std::to_string(s.time_speed));
         if (!grid.empty()) add("--race", std::to_string(s.laps));
         if (s.mode == "freeroam") args.push_back("--free-roam");
-        // (none online until it is shared: docs/MULTIPLAYER.md "Traffic", milestone 5)
-        if (const TrafficOptions t = online.empty() ? traffic_of(s, library) : TrafficOptions{}; t.cars > 0) {
+        if (const TrafficOptions t = traffic_of(s, library); t.cars > 0) {
             args.push_back("--traffic");
             std::string kinds;
             for (const std::string& k : t.kinds) kinds += (kinds.empty() ? "" : ",") + k;
@@ -874,7 +873,6 @@ int run_launcher(const LauncherOptions& o) {
             d.weather = s.weather, d.hours = float(s.time) / 60, d.place = launcher::start_place(s, view->grid());
             d.race_laps = view->grid().empty() ? 0 : s.laps, d.opponents = opponents_in(view->grid(), library), d.strength = s.strength / 100.0;
             d.free_roam = s.mode == "freeroam", d.traffic = traffic_of(s, library, value_of(args, "--traffic-lanes"));
-            if (!online.empty()) d.traffic = {}; // (none online until it is shared: docs/MULTIPLAYER.md "Traffic", milestone 5)
             read_look(args, d);
             use_session_weather(s, d);
             if (save_args(with_online(with_drive(args, d, true), online))) left = true;

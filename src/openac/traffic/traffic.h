@@ -7,6 +7,12 @@
 // another lane runs beside its own, a driver changes lanes when that pays and is safe (MOBIL: Kesting, Treiber and
 // Helbing, 2007), keeping to the road's slow side and passing on the other (Japan's: keep left, pass on the right).
 // Around a focus (the player) cars are put on the lanes out of sight ahead and taken away far behind.
+//
+// Driving together (docs/MULTIPLAYER.md "Traffic"): each car is run by one player's machine, its owner, the nearest
+// player's: there it drives as above among everyone's cars; the other machines have it as told (hear(): its place on its
+// lane, its speed, its lamps), carried on along its way at its speed until told again. Each machine puts cars on around
+// its own player (none near another player), counting everyone's; one of its own cars a player clearly nearer comes to
+// is given to that player (given()), and one far from every player is taken away (gone()).
 
 #include "openac/formats/traffic_lanes.h"
 
@@ -94,13 +100,21 @@ struct Obstacle {
     std::array<float, 3> position{}, velocity{};
 };
 
+// Another player driving together, as this machine knows their car.
+struct OtherPlayer {
+    int id = 0;
+    std::array<float, 3> position{}, velocity{};
+};
+
 // What the traffic is put around: the player's place and how it moves. The traffic keeps behind the player's car too
 // (`solid`), whichever way it faces: a car whose way ahead passes within 2.2 m of it; and behind `others` alike (solid
-// or not). Only the focus puts cars on and takes them away.
+// or not). Only the focus puts cars on and takes them away. `players`: the others driving together (their cars kept
+// behind as the player's): no car put on near them, ours given to one clearly nearer, ours taken away only far from all.
 struct Focus {
     std::array<float, 3> position{}, velocity{};
     bool solid = true;
     std::vector<Obstacle> others;
+    std::vector<OtherPlayer> players;
 };
 
 struct Car {
@@ -146,11 +160,41 @@ struct Car {
     // The last junction's signal, kept on until this odometer.
     TrafficLanes::Signal signal_after = TrafficLanes::Signal::none;
     double signal_after_until = 0;
+
+    // Driving together: whose machine runs it (-1: ours, stepped here; else that player's, carried on as told), when it
+    // was last told (the traffic's clock), and what told it moved it by, blended out (m, from `heard_at`).
+    int owner = -1;
+    double heard = 0, heard_at = 0;
+    std::array<float, 3> heard_error{};
+    // Ours: something the others should hear of at once (a lane change begun, onto another lane, braking, hazards, a
+    // signal); cleared by the caller once told.
+    bool news = false;
+    uint32_t told_key = 0; // (what news is weighed against)
+};
+
+// A car as its owner tells the others (wire-neutral: net/traffic_wire.h packs it). Its driver only when given.
+struct Told {
+    uint32_t id = 0;
+    int point = 0;       // the lane point it last passed (the traffic's own numbering, the same lanes everywhere)
+    float along = 0;     // m past it, along its way
+    float speed = 0;     // m/s
+    bool braking = false, hazards = false;
+    TrafficLanes::Signal signal = TrafficLanes::Signal::none;
+    // A lane change under way: where it came from against its new lane, how far through (0..1) and how long it takes.
+    bool changing = false;
+    std::array<float, 3> change_from{};
+    float change_done = 0, change_span = 0;
+    // Given to another player: its driver, to drive on as it did.
+    int driver = -1;
+    float top_speed = 0, pull = 2.5f, headway = 1.5f, politeness = 0.3f, keep_slow = 0.35f, grip = 1, signal_lead = 1;
+    bool weaves = false;
 };
 
 class Traffic {
 public:
-    explicit Traffic(const TrafficLanes& lanes, Params params = {}, uint32_t seed = 1);
+    // `first_id`: the ids it gives its cars start after it (driving together: each player's own, the player's number
+    // times 2^24, so no two machines give one id).
+    explicit Traffic(const TrafficLanes& lanes, Params params = {}, uint32_t seed = 1, uint32_t first_id = 0);
 
     // Moves the cars on by `dt` seconds; with a focus, puts cars on and takes them away around it.
     void step(double dt, const Focus* focus = nullptr);
@@ -163,6 +207,27 @@ public:
     // 1 to 3 s (AssettoServer's defaults), then drives on.
     void bump(uint32_t id, float speed, bool stop);
     void clear() { cars_.clear(), filled_ = false; }
+
+    // Driving together. Car `c` (ours) as told to the others, `driver` with its driver (given to another player).
+    Told tell(const Car& c, bool driver = false) const;
+    // A car of player `owner`'s as told `age` s ago (the time since it was told, by the session's clock): put on or set
+    // where it is now. Its owner -1: given to us, from here on ours (its driver as told).
+    void hear(const Told& t, int owner, double age);
+    // Our cars given to another player at the last steps (each with whom), and those taken away (gone far from every
+    // player): for the caller to tell; emptied by the call.
+    std::vector<std::pair<int, Told>> given();
+    std::vector<uint32_t> gone();
+    // Our cars to tell the others: all of them, or those with news since the last; their news cleared.
+    std::vector<Told> to_tell(bool all);
+    const Car* car(uint32_t id) const;
+    // Cars of another player not told of in this long are dropped (their owner gone, or out of reach), s.
+    static constexpr double kHeardFor = 3;
+    // A player gone: their cars ours from here on (each a driver of its own, as one put on).
+    void adopt(int owner);
+    // Car `id` taken out (remove()) and not put back by what is told of it for a while (told before it went).
+    void forget(uint32_t id);
+    // The lanes, as a number every machine with the same lanes gets (lane points' count and places).
+    uint32_t signature() const;
 
     const std::vector<Car>& cars() const { return cars_; }
     const Params& params() const { return params_; }
@@ -238,6 +303,10 @@ private:
     std::vector<int> lane_first_; // each lane's first point
     std::vector<Car> cars_;
     uint32_t next_id_ = 1;
+    std::vector<std::pair<int, Told>> given_;
+    std::vector<uint32_t> gone_;
+    std::vector<std::pair<uint32_t, double>> forgotten_; // (ids, when)
+    void hand_over(const Focus& f);
     uint64_t rng_;
     int wanted_ = 0;
     double time_ = 0; // s, the traffic's clock

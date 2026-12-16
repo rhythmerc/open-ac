@@ -220,6 +220,10 @@ TEST(launcher_lobby_settings) {
     CHECK(std::fabs(g.rain - 0.35f) < 1e-3f && std::fabs(g.clouds - 0.6f) < 1e-3f && std::fabs(g.fog_km - 2.7f) < 0.05f);
     CHECK(std::fabs(g.wind - 22.5f) < 0.05f && std::fabs(g.storm - 0.4f) < 1e-3f && g.time == h.time && g.time_speed == 60);
     CHECK(g.traffic_density == "heavy");
+    CHECK(g.traffic_fill == "default");
+    h.traffic_fill = "chosen", h.traffic_cars = {"ks_toyota_ae86", "ks_mazda_miata"};
+    take_lobby_settings(g, lobby_settings_of(h, 4, ""));
+    CHECK(g.traffic_fill == "chosen" && g.traffic_cars == h.traffic_cars);
     h.mode = "race", h.laps = 12, h.opponents = 6;
     Session r;
     take_lobby_settings(r, lobby_settings_of(h, 2, ""));

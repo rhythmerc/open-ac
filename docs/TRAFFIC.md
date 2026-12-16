@@ -163,3 +163,9 @@ way at full throttle): a head-on at 92 km/h, the AE86 knocked across its lane, a
 crashed (62 to 92 km/h, and a second car at 13 to 15 km/h in two), every wreck at rest on the road. Once, without a seed
 and near the spot where SRP's collision lets cars through (2444, -1.2, -7857), the player's car and the wreck fell
 through the road together after an 87 km/h hit: open.
+
+## Driving together
+
+With other players (docs/MULTIPLAYER.md "Traffic") each car is run by one machine, the nearest player's, and told to
+the others along its lane; each machine fills its own player's surroundings. `traffic::Traffic` keeps the others' cars
+among its own (`Car::owner`), carried on as told (`hear()`), and gives its own away (`given()`, `gone()`).
