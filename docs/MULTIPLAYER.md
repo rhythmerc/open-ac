@@ -96,8 +96,8 @@ code.
 - `--relay` (a guest's): through it only, to try it. Tried on one machine through a local service: linked, driving,
   the touch felt both sides, 79 KB relayed in 20 s for two cars (a guest sends 3.5 KB/s and receives about 25 KB/s
   with 8 players: the relay costs the service little). A test does the same with `OPENAC_TEST_LOBBY_URL`.
-- Not yet on the live service (a deploy waits for the word); until then a lobby there gives no ticket and open-ac goes
-  direct only.
+- Live on xn.xelee.net since 2026-12-15: a guest through it only (`--relay`) drove with a host on the same machine, an
+  87 ms round trip by way of the service.
 
 Kademlia, or another DHT, instead of the service: it still needs nodes to start from, it doesn't get through routers
 (the machines still need STUN and a place to swap addresses at the same moment), Quests behind routers that come and go
@@ -193,6 +193,28 @@ at the grid place of its number (`AC_START_1`, ...). A guest on another track or
 is hidden, and when the host leaves the guests drive on alone. The links are printed each 2 s: each car's newest state's
 age, the round trip, the loss. In a picture run (`--shot`) a multiplayer drive goes by the clock, not by frames.
 
+## Joining a drive under way
+
+Free roam is a place friends drop into and out of, so a player can join a session already driving, and leave it, at any
+time (milestone 3). Until then the host waits for its seats to fill, and the service refuses a join while the lobby is
+`playing` ("That lobby is already driving").
+
+- **The lobby stays open** while driving: the service seats an open-ac joiner in a playing lobby (a game's setting:
+  Xelee's still waits for its character select). The host's heartbeat comes every 2 s while a seat is free (10 s when
+  full), so a joiner is punched towards soon; one the host can't reach comes through the relay as at the start. A
+  player who leaves frees their seat, and `--players` becomes the most at once, not the number to wait for.
+- **The host starts driving at once** (free roam): no wait for the seats to fill. A race still waits for its grid.
+- **Joining**: the joiner links and sends its car as at the start. The host gives it the next free number, sends it the
+  roster and the session's record (the conditions, milestone 4; the traffic near it, milestone 5), and tells every other
+  player who joined. Each machine reads the new car's model on a loading thread, as the track's far parts are, and
+  draws it once read: the frames never wait for it. A car it lacks is a stand-in, with the warning.
+- **Where the joiner starts**: the first pit or start place (`AC_PIT_n`, then `AC_START_n`) with no car within 10 m
+  of it, as each machine sees the cars. Free roam has no grid to keep.
+- **In a race** the joiner watches (the race's cars, the standings) and drives in the next one; between races it is in
+  free roam with the others. A race from free roam (pinned) is where those meet.
+- **Numbers**: a player who left keeps their number until the session ends, so a state still on its way is never
+  taken for a newcomer's; the numbers go up to 255.
+
 ## Conditions
 
 The host owns one record of the conditions:
@@ -270,11 +292,12 @@ the key identifies a player, and the host can kick and ban them. Anything strong
 |---|---|---|
 | 0 | The transport and the session clock in the engine, tested between two processes | ✔ 2026-12-15 (`net::Node`, `--net-check`) |
 | 1 | Two cars in free roam on a home network (`--host`, `--connect`): states, prediction, contact | ✔ 2026-12-15: two PCs on a home network, LA Canyons, "worked perfect" (the user); the headset to try |
-| 2 | Lobbies by code through the lobby service, the relay in it; the launcher's host and join | the service's `game` ✔ 2026-12-15 |
-| 3 | The host's conditions: the record, the session clock's weather, late joiners | |
-| 4 | Traffic: nearest player owns it, sent along the lanes | |
-| 5 | Races: the grid, the lights, laps and results, AI cars on the host | |
-| 6 | Up to 8 players on Quests and PCs, measured in the headset | |
+| 2 | Lobbies by code through the lobby service, the relay in it; the launcher's host and join | the service's `game`, lobbies by code (6099d9c), the relay (195fe59, live on xn.xelee.net) ✔ 2026-12-15; the launcher to come |
+| 3 | Joining a drive under way, free roam first: the lobby open while driving, the car read without a hitch, a free place to start | |
+| 4 | The host's conditions: the record, the session clock's weather, late joiners | |
+| 5 | Traffic: nearest player owns it, sent along the lanes | |
+| 6 | Races: the grid, the lights, laps and results, AI cars on the host; a joiner watches until the next | |
+| 7 | Up to 8 players on Quests and PCs, measured in the headset | |
 
 ## Open
 
@@ -282,8 +305,7 @@ the key identifies a player, and the host can kick and ban them. Anything strong
   between near guests are needed.
 - The headset: the host's wait for its players blocks the drive's loading, with no frames meanwhile (fine on the
   desktop; in the headset the launcher's lobby should wait instead: milestone 2).
-- Joining a session already driving (refused for now), and the others' cars against traffic (each machine's traffic is
-  its own until milestone 4).
+- The others' cars against traffic (each machine's traffic is its own until milestone 5).
 - Where the AI's drivers see the other players' cars: on the host, from its predictions.
 - What the lobby UX looks like in the headset (next, after the technical side).
 - Public lobbies and the browser; a race from free roam (pinned).
