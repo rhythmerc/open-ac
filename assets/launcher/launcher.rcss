@@ -369,6 +369,7 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .si-lens.right { right: 26dp; }
 .si-sensor { position: absolute; top: 9dp; left: 83dp; width: 8dp; height: 8dp; border-radius: 4dp; background-color: var(--oa-accent); }
 .si-words .link { align-self: flex-start; }
+.si-skip { display: flex; align-items: center; gap: 6dp; align-self: flex-start; font-size: 15dp; font-weight: 500; }
 .si-back { align-self: flex-start; margin-bottom: 12dp; height: 44dp; line-height: 41dp; padding: 0 22dp; font-size: 15dp; }
 .si-code { flex: 0 0 auto; }
 .qr { box-sizing: border-box; width: 380dp; height: 380dp; padding: 20dp; border-radius: 20dp; background-color: #ffffff; }

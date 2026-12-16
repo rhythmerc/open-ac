@@ -344,7 +344,7 @@
 			<div class="si-inside"><div class="si-lens left"/><div class="si-lens right"/><div class="si-sensor"/></div>
 			<p><span class="strong">The sensor</span> is the small window between the lenses. Covering it keeps the headset screen awake.</p>
 		</div>
-		<button class="link" data-if="!sign_in_back" data-event-click="skip_steam">Not on Steam? Use files from your PC</button>
+		<div class="si-skip" data-if="!sign_in_back"><p>Prefer not to login?</p><button class="link" data-event-click="skip_steam">Transfer files from a PC</button></div>
 	</section>
 	<section class="si-code">
 		<div class="qr" data-if="st_account == 'signing-in' &amp;&amp; st_code != ''"><picture class="qr-pic" fit="contain" data-attr-src="st_code"/></div>

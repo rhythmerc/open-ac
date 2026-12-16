@@ -570,7 +570,7 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         set_screen(Screen::Settings);
         return;
     }
-    if (name == "skip_steam") { // "Not on Steam?": the open-ac folder, filled from a PC
+    if (name == "skip_steam") { // "Transfer files from a PC": the open-ac folder, filled from a PC
         skip_steam = true;
         if (actions.stop_signing_in) actions.stop_signing_in();
         set_screen(Screen::Folder);

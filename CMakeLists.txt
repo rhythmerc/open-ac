@@ -12,6 +12,12 @@ option(OPENAC_BUILD_TESTS "Build the unit tests" ON)
 
 # The engine (engine/revisited-engine, a submodule): revisited::engine, revisited::ui.
 set(GT3R_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+# (libarchive's zlib below is cached for its own finder alone: left over from a configure before, the engine's finder
+# would take the target's name for a library of the system's and never fetch zlib)
+if(ZLIB_LIBRARY STREQUAL "zlibstatic")
+  unset(ZLIB_LIBRARY CACHE)
+  unset(ZLIB_INCLUDE_DIR CACHE)
+endif()
 add_subdirectory(engine/revisited-engine)
 set(REVISITED_DIR ${CMAKE_SOURCE_DIR}/engine/revisited-engine)
 
@@ -148,6 +154,7 @@ foreach(off ENABLE_MBEDTLS ENABLE_NETTLE ENABLE_OPENSSL ENABLE_MD ENABLE_LIBB2 E
             ENABLE_INSTALL ENABLE_WERROR)
   set(${off} OFF CACHE BOOL "" FORCE)
 endforeach()
+set(POSIX_REGEX_LIB NONE CACHE STRING "" FORCE) # (only its pattern matching wants one; MinGW has none)
 set(ENABLE_LZMA ON CACHE BOOL "" FORCE)
 set(ENABLE_ZLIB ON CACHE BOOL "" FORCE)
 FetchContent_Declare(libarchive
@@ -156,6 +163,10 @@ FetchContent_Declare(libarchive
     EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(libarchive)
 unset(BUILD_SHARED_LIBS)
+if(ZLIB_LIBRARY STREQUAL "zlibstatic")
+  unset(ZLIB_LIBRARY CACHE)
+  unset(ZLIB_INCLUDE_DIR CACHE)
+endif()
 target_compile_definitions(archive_static PRIVATE LZMA_API_STATIC)
 target_include_directories(archive_static SYSTEM INTERFACE ${libarchive_SOURCE_DIR}/libarchive)
 target_link_libraries(openac PRIVATE archive_static)
