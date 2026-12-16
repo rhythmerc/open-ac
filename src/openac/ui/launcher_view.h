@@ -8,6 +8,7 @@
 #include "openac/launcher/job_queue.h"
 #include "openac/launcher/library.h"
 #include "openac/launcher/session.h"
+#include "openac/net/lobby.h"
 #include "openac/steam/service.h"
 #include "openac/stream/pack_jobs.h"
 #include "openac/transfer/headset_link.h"
@@ -51,6 +52,27 @@ public:
         std::function<void(const std::string& track)> pack;
         std::function<void(const std::string& key)> cancel_job, retry_job, dismiss_job;
         std::function<void()> clear_jobs;
+        // Online (docs/LAUNCHER.md "Online"; set_lobby): the host's lobby opened with these settings, or its settings
+        // changed; a lobby joined by its code (six characters); ours closed or left; the host's started.
+        std::function<void(const net::LobbySettings&)> open_lobby, lobby_settings;
+        std::function<void(const std::string& code)> join_lobby;
+        std::function<void()> end_lobby, start_lobby;
+    };
+    // A lobby as the app's net::LobbyStage has it (set_lobby).
+    struct Lobby {
+        // Opening (the host's) or Joining: the calls going; Open (the host's) or Joined; Starting: started, the drive
+        // coming; Failed: not opened or joined, or gone (`error` says why).
+        enum class State { None, Opening, Open, Joining, Joined, Starting, Failed };
+        State state = State::None;
+        bool host = false;
+        std::string code;            // six characters ("K7M2QD"), shown "K7M-Q2D"
+        std::string error;           // Failed's line
+        net::LobbySettings settings; // the lobby's (a guest's: the host's)
+        struct Player {
+            std::string name, tag;
+            bool host = false, you = false;
+        };
+        std::vector<Player> players; // the host first, we among them
     };
     // Packing tracks for the headset (set_packing; docs/STREAMING.md "Packing on the headset").
     struct Packing {
@@ -62,7 +84,9 @@ public:
     // in it; GameFiles, cars and tracks there but not Assetto Corsa's base files (set_base_files). A PC's: Headset, the
     // headset on the cable (set_headset). With Steam (set_steam): SignIn, its code to scan; Settings, the account, the
     // folder and the room on the headset.
-    enum class Screen { Car, Track, Mode, Folder, Starting, Reading, Empty, GameFiles, Headset, SignIn, Settings };
+    // Online: Lobby, the lobby's code, players and settings (the host's before it is open, too); Join, a lobby's code
+    // typed.
+    enum class Screen { Car, Track, Mode, Folder, Starting, Reading, Empty, GameFiles, Headset, SignIn, Settings, Lobby, Join };
 
     // On `width` x `height` pixels with `dp` pixels to the design's one. `headset`: the Quest's panel. `manager`: the
     // PC's headset manager (open-ac-manager), the Headset screen alone and the folder it sends from: no session, no
@@ -102,6 +126,12 @@ public:
     void show_pack_confirm();
     // The sign-in's code as a picture (a file), to show while signing in.
     void set_sign_in_code(const std::string& picture);
+    // The lobby as it is now (Actions' open_lobby, join_lobby, end_lobby, start_lobby). A guest's Track and Mode are the
+    // host's (session() too, its car its own), locked; None puts back the session it had before it joined.
+    void set_lobby(const Lobby& lobby);
+    // Online: "solo", "host" or "join" (the header's choice).
+    std::string online() const;
+    void go_online(const std::string& to); // as the header's Solo, Host or Join pressed
     // Whether the library has the session's car and track, so Drive starts it.
     bool can_drive() const;
     const launcher::Session& session() const;

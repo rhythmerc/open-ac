@@ -40,11 +40,14 @@ struct LobbyResult {
     json::Value body;
 };
 
-// What a lobby is for, as its summary on the service has it: every player's track and layout (folders' names), the mode.
+// What a lobby is for, as its summary on the service has it: every player's track and layout (folders' names), the mode,
+// and the game's own fields (the launcher's: the weather, the time, the traffic; launcher/online.h).
 struct LobbySettings {
     int seats = 2;                  // players in all, the host included (2-8)
     std::string mode = "free_roam"; // or "race"
     std::string track, layout;
+    std::string name;               // the lobby's (20 characters at most); empty: the host's name
+    json::Value extra;              // the summary's other fields (an object): 12 at most, each a short text, an integer or a flag
 };
 
 // A heartbeat's answer: the lobby's state ("open": in the launcher's lobby; "playing": driving), the members with their
@@ -92,6 +95,8 @@ public:
     // `candidates`: our addresses anew (a drive taking over the launcher's lobby), else as they were.
     std::optional<LobbyBeat> heartbeat(const std::string& id, const std::vector<std::string>& roster, bool playing,
                                        LobbyResult* result = nullptr, const std::vector<std::string>* candidates = nullptr);
+    // The host's: the lobby's settings changed (its seats no fewer than those in it).
+    LobbyResult set_settings(const std::string& id, const LobbySettings& settings);
     LobbyResult close(const std::string& id);
 
     // Joins the lobby with `code`: everyone's addresses, the host first.
@@ -118,5 +123,7 @@ private:
 // The members of a lobby reply ("members": [{key, name, tag, port, candidates}]), and a member's view of its lobby.
 std::vector<LobbyMember> lobby_members(const json::Value& list);
 JoinedLobby joined_lobby(const json::Value& body);
+// A summary's settings ("settings" of a reply) with the lobby's name.
+LobbySettings lobby_settings(const json::Value& settings, const std::string& name);
 
 } // namespace openac::net

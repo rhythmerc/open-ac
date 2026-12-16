@@ -18,7 +18,7 @@ struct LauncherOptions {
     // no mods. Its window is "open-ac Manager"; the folder is the one the launcher keeps.
     bool manager = false;
     // For checks: a picture of a screen ("car", "track", "mode", "folder", "starting", "reading", "empty", "game-files",
-    // "headset", "sign-in", "settings", "mod")
+    // "headset", "sign-in", "settings", "mod", "lobby", "join")
     // written; its window is never shown.
     std::string shot, screen = "car";
     std::vector<std::pair<int, int>> clicks; // clicked there first, in turn
@@ -52,6 +52,9 @@ struct LauncherOptions {
     std::string pack_state;
     // A sheet over the screen for the picture: "jobs", "confirm" (the pack's).
     std::string sheet;
+    // A lobby made up for the picture (docs/LAUNCHER.md "Online"): the host's "host" (before it is open), "opening",
+    // "open" (four players in), "open-alone"; a guest's "typing" (five characters in), "joining", "failed", "joined".
+    std::string lobby_state;
 };
 
 int run_launcher(const LauncherOptions& options);

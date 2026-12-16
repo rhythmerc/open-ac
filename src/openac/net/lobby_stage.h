@@ -6,7 +6,8 @@
 // made by their drives as ever.
 //
 // Its calls to the service run on a thread of its own, at once when the service says the lobby changed (through our
-// place at its relay: a join, a leave, the start) and every 10 s besides: the launcher's frames never wait for them.
+// place at its relay: a join, a leave, the start) and every 10 s besides (a guest's every 3 s: the service doesn't tell
+// it of the host's settings): the launcher's frames never wait for them.
 
 #include "openac/net/identity.h"
 #include "openac/net/lobby.h"
@@ -15,6 +16,7 @@
 #include <condition_variable>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -53,6 +55,9 @@ public:
 
     // The host's: the lobby started ("playing"), its members told; done in the background, view().state says when.
     void start();
+    // The host's: the lobby's settings changed (its name, seats, track, mode, the game's fields); sent in the background,
+    // the latest only. Seats fewer than those in it are refused: view().settings keeps what the service has.
+    void set_settings(const LobbySettings& settings);
     // Stops the calls and our place at the relay without closing or leaving: the drive takes the lobby over.
     void hand_over();
 
@@ -66,6 +71,7 @@ private:
     std::condition_variable wake_;
     View view_;
     bool start_ = false, stop_ = false, handed_ = false;
+    std::optional<LobbySettings> to_send_, retry_; // the host's settings not yet sent; not sent for want of the service
     std::thread thread_;
 };
 

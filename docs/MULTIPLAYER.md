@@ -138,7 +138,10 @@ launcher's process, and the drives make the links as ever.
 - A guest's drive joins its seat again (the same seat and ticket, its new addresses: the host is told). One that starts
   linking before the host's drive has taken over learns the host's new addresses at the service's word, and every 3 s
   while unanswered.
-- On the command line until the screens: `--lobby-wait` beside `--host` (`--start-with <n>`: started once n are in,
+- The launcher's screens (✔ 2026-12-16, [LAUNCHER.md](LAUNCHER.md) "Online"): Host, Join and the Lobby screen; the
+  host's settings sent as they change (`LobbyStage::set_settings`: POST `/v1/lobbies/{id}/settings`, a guest's stage
+  looking every 3 s); the drives started with `--host --lobby-id <id> <code>` and `--join <code>`.
+- On the command line besides: `--lobby-wait` beside `--host` (`--start-with <n>`: started once n are in,
   itself counted) or `--join <code>` (`lobby_wait_cli.h`). Tried with three processes through a local service: the host
   started with two in, the third joined after the start and went straight into the drive; the lobby test also has a
   guest's drive linking before the host's took over, for free roam and a race.
@@ -319,7 +322,7 @@ the key identifies a player, and the host can kick and ban them. Anything strong
 |---|---|---|
 | 0 | The transport and the session clock in the engine, tested between two processes | ✔ 2026-12-15 (`net::Node`, `--net-check`) |
 | 1 | Two cars in free roam on a home network (`--host`, `--connect`): states, prediction, contact | ✔ 2026-12-15: two PCs on a home network, LA Canyons, "worked perfect" (the user); the headset to try |
-| 2 | Lobbies by code through the lobby service, the relay in it; the launcher's host and join | the service's `game`, lobbies by code (6099d9c), the relay (195fe59, live on xn.xelee.net) ✔ 2026-12-15; the launcher's lobby handed to the drives ✔ 2026-12-16 (`--lobby-wait`); its screens to come |
+| 2 | Lobbies by code through the lobby service, the relay in it; the launcher's host and join | the service's `game`, lobbies by code (6099d9c), the relay (195fe59, live on xn.xelee.net) ✔ 2026-12-15; the launcher's lobby handed to the drives ✔ 2026-12-16 (`--lobby-wait`); its screens ✔ 2026-12-16 (Ready, installing, Back to lobby to come) |
 | 3 | Joining a drive under way, free roam first: the lobby open while driving, the car read without a hitch, a free place to start | free roam ✔ 2026-12-15: the host drives at once, joins and leaves while it does, the joiners in pit boxes |
 | 4 | The host's conditions: the record, the session clock's weather, late joiners | |
 | 5 | Traffic: nearest player owns it, sent along the lanes | |

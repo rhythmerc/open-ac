@@ -77,6 +77,14 @@ void LobbyStage::start() {
     wake_.notify_all();
 }
 
+void LobbyStage::set_settings(const LobbySettings& settings) {
+    {
+        std::lock_guard lock(mu_);
+        to_send_ = settings;
+    }
+    wake_.notify_all();
+}
+
 void LobbyStage::hand_over() {
     {
         std::lock_guard lock(mu_);
@@ -92,21 +100,30 @@ void LobbyStage::loop() {
     auto next = clock::now(); // (at once: the members who came meanwhile)
     for (;;) {
         bool starting = false;
+        std::optional<LobbySettings> sending;
         std::string id;
         std::vector<std::string> roster;
         {
             std::unique_lock lock(mu_);
-            // A call every 10 s, at once when the service says the lobby changed or the host starts it.
-            while (!stop_ && !(start_ && view_.state != "playing") && clock::now() < next) {
+            // A call every 10 s (a guest's 3 s), at once when the service says the lobby changed, the host starts it or
+            // changes its settings.
+            while (!stop_ && !(start_ && view_.state != "playing") && !to_send_ && clock::now() < next) {
                 if (relay_ && relay_->take_changed()) break;
                 wake_.wait_for(lock, std::chrono::milliseconds(50));
             }
             if (stop_ || !view_.gone.empty()) return;
             starting = start_, id = view_.id;
+            sending = to_send_ ? std::move(to_send_) : std::move(retry_), to_send_.reset(), retry_.reset();
             for (const LobbyMember& m : view_.members) roster.push_back(m.key); // (no links yet: everyone in it)
         }
-        next = clock::now() + std::chrono::seconds(10);
+        next = clock::now() + std::chrono::seconds(host_ ? 10 : 3);
         LobbyResult r;
+        if (sending && host_) {
+            const LobbyResult sent = client_->set_settings(id, *sending);
+            std::lock_guard lock(mu_);
+            if (sent.ok) view_.settings = *sending, ++view_.version;
+            else if (!to_send_ && sent.reason != "seats") retry_ = sending; // (offline a while: again at the next; too few seats: not)
+        }
         View got;
         bool ok = false;
         if (host_) {
@@ -126,7 +143,11 @@ void LobbyStage::loop() {
                 if (a[i].key != b[i].key || a[i].name != b[i].name) return false;
             return true;
         };
-        if (got.state != view_.state || !same(got.members, view_.members)) {
+        const auto same_settings = [](const LobbySettings& a, const LobbySettings& b) {
+            return a.seats == b.seats && a.mode == b.mode && a.track == b.track && a.layout == b.layout && a.name == b.name &&
+                   a.extra.write() == b.extra.write();
+        };
+        if (got.state != view_.state || !same(got.members, view_.members) || (!host_ && !same_settings(got.settings, view_.settings))) {
             view_.state = got.state, view_.members = got.members;
             if (!host_) view_.settings = got.settings;
             ++view_.version;

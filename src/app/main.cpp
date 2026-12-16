@@ -112,6 +112,7 @@
 //            [--lobby-wait [--start-with <n>]]           in the lobby before the drive, as the launcher will be: the host
 //                                                        starts it once n are in (--players), a guest drives once it has
 //                                                        (lobby_wait_cli.h)
+//            [--host --lobby-id <id> <code>]             the host's drive takes over the launcher's lobby, started
 //            [--relay]                                   a guest's: through the service's relay only (it is tried anyway
 //                                                        when the host can't be reached directly)
 //            [--host --no-lobby [--port <n>]]            without the service: on port 47630, for [--connect <address>[:<port>]]
@@ -707,6 +708,7 @@ int main(int argc, char** argv) {
         else if (a == "--jobs-state" && i + 1 < argc) launcher.jobs_state = argv[++i];
         else if (a == "--pack-state" && i + 1 < argc) launcher.pack_state = argv[++i];
         else if (a == "--sheet" && i + 1 < argc) launcher.sheet = argv[++i];
+        else if (a == "--lobby-state" && i + 1 < argc) launcher.lobby_state = argv[++i];
         else if (a == "--wheel" && i + 1 < argc) {
             auto& w = launcher.wheel.emplace();
             std::sscanf(argv[++i], "%d,%d,%f", &w.x, &w.y, &w.lines);
@@ -857,6 +859,7 @@ int main(int argc, char** argv) {
         else if (a == "--relay") scene.multiplayer.relay_only = true;
         else if (a == "--lobby-wait") scene.multiplayer.lobby_wait = true;
         else if (a == "--start-with" && i + 1 < argc) scene.multiplayer.start_with = std::atoi(argv[++i]);
+        else if (a == "--lobby-id" && i + 2 < argc) scene.multiplayer.lobby_id = argv[++i], scene.multiplayer.lobby_code = argv[++i];
         else if (a == "--lobby-url" && i + 1 < argc) scene.multiplayer.lobby_url = argv[++i];
         else if (a == "--port" && i + 1 < argc) scene.multiplayer.port = std::clamp(std::atoi(argv[++i]), 1, 65535);
         else if (a == "--players" && i + 1 < argc) scene.multiplayer.players = std::clamp(std::atoi(argv[++i]), 2, 8);
@@ -1053,7 +1056,7 @@ int main(int argc, char** argv) {
         } else if (path.empty() && a.rfind("--", 0) != 0) path = a; // (an option there was once is left alone)
         // The launcher's own arguments aside, what it is given goes to every drive it starts.
         if (a != "--launcher" && a != "--content" && a != "--screen" && a != "--panel" && a != "--click" && a != "--no-base-files" &&
-            a != "--headset" && a != "--steam-state")
+            a != "--headset" && a != "--steam-state" && a != "--lobby-state")
             launcher.drive.insert(launcher.drive.end(), argv + first, argv + i + 1);
     }
     if (weather_look) openac::app::use_weather_look(*weather_look, scene.look, scene.clouds, scene.rain, scene.made);

@@ -130,6 +130,23 @@ const std::map<std::string, std::vector<Line>>& icons() {
         m["check"] = std::move(p.lines), p = {};
         p.move(12, 2.67f), p.line(22, 20), p.line(2, 20), p.close(), p.seg(12, 9.33f, 12, 14.67f), p.seg(12, 17.6f, 12, 17.73f);
         m["caution"] = std::move(p.lines), p = {};
+        // Online (docs/LAUNCHER.md "Online"): a padlock, a name's tag, an eye, two people, a slashed circle, arrows.
+        p.move(5, 11), p.line(19, 11), p.line(19, 21), p.line(5, 21), p.close();
+        p.move(8, 11), p.line(8, 8), p.arc(4, false, true, 16, 8), p.line(16, 11);
+        m["lock"] = std::move(p.lines), p = {};
+        p.move(3, 3), p.line(11, 3), p.line(21, 13), p.line(13, 21), p.line(3, 11), p.close(), p.circle(7.5f, 7.5f, 1.3f);
+        m["tag"] = std::move(p.lines), p = {};
+        p.move(2, 12), p.arc(12, false, true, 22, 12), p.arc(12, false, true, 2, 12), p.close(), p.circle(12, 12, 3);
+        m["eye"] = std::move(p.lines), p = {};
+        p.circle(9, 8, 3.5f), p.move(2.5f, 20), p.arc(6.5f, false, true, 15.5f, 20);
+        p.move(15, 4.8f), p.arc(3.3f, false, true, 15.6f, 11.2f), p.move(17.5f, 14), p.arc(5, false, true, 21.5f, 20);
+        m["seats"] = std::move(p.lines), p = {};
+        p.circle(12, 12, 8.5f), p.seg(6, 6, 18, 18);
+        m["no"] = std::move(p.lines), p = {};
+        p.move(14.5f, 6), p.line(8.5f, 12), p.line(14.5f, 18);
+        m["left"] = std::move(p.lines), p = {};
+        p.move(9.5f, 6), p.line(15.5f, 12), p.line(9.5f, 18);
+        m["right"] = std::move(p.lines), p = {};
         return m;
     }();
     return all;
