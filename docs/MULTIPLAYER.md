@@ -238,7 +238,7 @@ the key identifies a player, and the host can kick and ban them. Anything strong
 | | | |
 |---|---|---|
 | 0 | The transport and the session clock in the engine, tested between two processes | ✔ 2026-12-15 (`net::Node`, `--net-check`) |
-| 1 | Two cars in free roam on a home network (`--host`, `--connect`): states, prediction, contact | ✔ 2026-12-15 on one machine (loopback); real links and the headset to try |
+| 1 | Two cars in free roam on a home network (`--host`, `--connect`): states, prediction, contact | ✔ 2026-12-15: two PCs on a home network, LA Canyons, "worked perfect" (the user); the headset to try |
 | 2 | Lobbies by code through the lobby service, the relay in it; the launcher's host and join | the service's `game` ✔ 2026-12-15 |
 | 3 | The host's conditions: the record, the session clock's weather, late joiners | |
 | 4 | Traffic: nearest player owns it, sent along the lanes | |
