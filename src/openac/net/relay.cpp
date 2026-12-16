@@ -9,6 +9,7 @@ namespace openac::net {
 namespace {
 constexpr char kMagic[4] = {'X', 'N', 'R', 'L'};
 constexpr gt3r::u8 kKeep = 255;
+constexpr gt3r::u8 kChanged = 254; // from the service: our lobby changed
 } // namespace
 
 std::unique_ptr<Relay> Relay::start(const gt3r::net::Address& relay, const std::string& ticket, gt3r::u16 node_port, std::string* error) {
@@ -75,6 +76,10 @@ void Relay::loop() {
         gt3r::net::Address from;
         while (size_t n = socket_.recv_from(from, buf.data(), buf.size())) {
             if (n < 5 || std::memcmp(buf.data(), kMagic, 4) != 0 || from != relay_) continue;
+            if (buf[4] == kChanged) {
+                changed_ = true;
+                continue;
+            }
             std::lock_guard lock(mu_);
             Seat& s = seat_locked(buf[4]);
             if (s.socket && s.socket->is_open()) s.socket->send_to(node_, gt3r::ByteSpan(buf.data() + 5, n - 5)), ++received_;

@@ -187,9 +187,12 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
         while (int(s->guests_.size()) < o.players - 1) {
             if (cancelled && cancelled()) return fail("cancelled");
             if (waited() > o.wait_s) return fail("no one joined in time");
-            // The lobby: alive, and our NAT opened towards each member who joined (they are linking to us).
-            if (lobby && waited() >= next_beat) {
-                next_beat = waited() + 2;
+            // The lobby: alive, and our NAT opened towards each member who joined (they are linking to us). The service
+            // tells us at once when someone joins, through our place at its relay; the beat every 10 s keeps the lobby
+            // open and brings a change whose word was lost. (A service without the relay: every 2 s.)
+            const bool changed = s->relay_ && s->relay_->take_changed();
+            if (lobby && (waited() >= next_beat || changed)) {
+                next_beat = waited() + (s->relay_ ? 10 : 2);
                 s->set_roster();
                 LobbyResult r;
                 const auto members = s->lobby_->heartbeat(s->lobby_id_, s->roster_, false, &r);

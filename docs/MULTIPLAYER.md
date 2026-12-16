@@ -76,8 +76,10 @@ a code joins only a lobby of its own game). What it gives open-ac as it stands:
 - No accounts: an Ed25519 key made at install is the player's identity, signed in by signing the service's nonce. A
   display name (it doesn't have to be unique) and the key's 8-character tag tell players apart.
 - A lobby's code: six characters without 0/O or 1/I, shown as `K7M-Q2D`. A private lobby is reachable only by its code.
-- The host's heartbeat (every 2 s in the lobby, 10 s driving) keeps the lobby open and brings the joins; a joiner's
-  answer has every member's addresses. "Ask before joining", kicks and bans.
+- The host's heartbeat (every 10 s) keeps the lobby open and brings the joins; a joiner's answer has every member's
+  addresses. The host doesn't poll for joins: the service tells it at once when its lobby changes (a join, a request to
+  join, a leave) with `"XNRL" 254` at its place at the relay, and it beats then. A lost word is made up by the next
+  beat; a forged one costs a heartbeat. (A service without the relay: the host beats every 2 s while waiting.) "Ask before joining", kicks and bans.
 - STUN on the service: each machine learns its public address.
 - open-ac's lobbies hold 2 to 8 players. Its settings' summary (for the browser, later) is its own: `seats`, `mode`
   (`free_roam` or `race`) and up to 14 more fields (the track, layout, laps, traffic and so on).
@@ -200,8 +202,8 @@ time (milestone 3). Until then the host waits for its seats to fill, and the ser
 `playing` ("That lobby is already driving").
 
 - **The lobby stays open** while driving: the service seats an open-ac joiner in a playing lobby (a game's setting:
-  Xelee's still waits for its character select). The host's heartbeat comes every 2 s while a seat is free (10 s when
-  full), so a joiner is punched towards soon; one the host can't reach comes through the relay as at the start. A
+  Xelee's still waits for its character select). The service tells the host at once when someone joins (above), so a joiner
+  is punched towards within a round trip; one the host can't reach comes through the relay as at the start. A
   player who leaves frees their seat, and `--players` becomes the most at once, not the number to wait for.
 - **The host starts driving at once** (free roam): no wait for the seats to fill. A race still waits for its grid.
 - **Joining**: the joiner links and sends its car as at the start. The host gives it the next free number, sends it the

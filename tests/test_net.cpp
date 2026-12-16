@@ -7,10 +7,12 @@
 #include "openac/net/car_state.h"
 #include "openac/net/identity.h"
 #include "openac/net/lobby.h"
+#include "openac/net/relay.h"
 #include "openac/net/session.h"
 
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <thread>
@@ -18,6 +20,7 @@
 using namespace openac;
 using namespace openac::net;
 using sim::V3;
+using gt3r::net::Address;
 
 namespace {
 
@@ -369,4 +372,54 @@ TEST(net_lobby_through_the_service) {
     std::string err_w;
     CHECK(!Session::start(wrong, &err_w) && !err_w.empty());
     std::printf("  wrong code: %s\n", err_w.c_str());
+}
+
+TEST(net_relay_forwarder_wraps_and_unwraps) {
+    // A stand-in for the service's relay: our datagrams to a seat's loopback port reach it wrapped with our ticket and
+    // the seat; its datagrams from a seat reach the node from that seat's port; its word that the lobby changed is noted.
+    gt3r::net::UdpSocket service, node;
+    CHECK(service.open(0) && node.open(0));
+    Address service_at, node_at;
+    gt3r::net::resolve("127.0.0.1", service.local_port(), service_at);
+    gt3r::net::resolve("127.0.0.1", node.local_port(), node_at);
+    const std::string ticket = "00112233445566778899aabbccddeeff";
+    auto relay = Relay::start(service_at, ticket, node.local_port());
+    CHECK(relay != nullptr);
+    if (!relay) return;
+    const auto receive = [](gt3r::net::UdpSocket& s, Address& from, gt3r::u8* buf, size_t cap) {
+        for (int i = 0; i < 200; ++i) {
+            if (size_t n = s.recv_from(from, buf, cap)) return n;
+            s.wait_readable(5);
+        }
+        return size_t(0);
+    };
+    gt3r::u8 buf[2048];
+    Address from;
+    // Its place kept at once: "XNRL" ticket 255.
+    size_t n = receive(service, from, buf, sizeof buf);
+    CHECK(n == 21 && std::memcmp(buf, "XNRL", 4) == 0 && buf[4] == 0x00 && buf[19] == 0xff && buf[20] == 255);
+    const Address relay_at = from;
+    // The node to seat 2.
+    const Address seat2 = relay->seat(2);
+    int which = -1;
+    CHECK(relay->relayed(seat2, &which) && which == 2);
+    const gt3r::u8 hello[] = {1, 2, 3};
+    node.send_to(seat2, gt3r::ByteSpan(hello, 3));
+    n = receive(service, from, buf, sizeof buf);
+    while (n == 21 && buf[20] == 255) n = receive(service, from, buf, sizeof buf); // (another keep)
+    CHECK(n == 24 && buf[20] == 2 && buf[21] == 1 && buf[23] == 3);
+    // Seat 5 to the node: from seat 5's port.
+    const gt3r::u8 back[] = {'X', 'N', 'R', 'L', 5, 9, 8};
+    service.send_to(relay_at, gt3r::ByteSpan(back, sizeof back));
+    n = receive(node, from, buf, sizeof buf);
+    CHECK(n == 2 && buf[0] == 9 && buf[1] == 8);
+    CHECK(relay->relayed(from, &which) && which == 5);
+    // The lobby changed.
+    CHECK(!relay->take_changed());
+    const gt3r::u8 changed[] = {'X', 'N', 'R', 'L', 254};
+    service.send_to(relay_at, gt3r::ByteSpan(changed, sizeof changed));
+    bool told = false;
+    for (int i = 0; i < 200 && !told; ++i) told = relay->take_changed(), std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    CHECK(told && !relay->take_changed());
+    CHECK(relay->sent() == 1 && relay->received() == 1);
 }

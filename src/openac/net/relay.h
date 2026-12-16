@@ -27,6 +27,9 @@ public:
     gt3r::net::Address seat(int seat);
     // Whether `a` is one of those (`seat` set to whose).
     bool relayed(const gt3r::net::Address& a, int* seat = nullptr) const;
+    // Whether the service said our lobby changed (a player joined, asked to, or left) since the last call: the host
+    // heartbeats at once rather than at its next beat. The host's only.
+    bool take_changed() { return changed_.exchange(false); }
     // Datagrams passed each way so far.
     gt3r::u64 sent() const { return sent_; }
     gt3r::u64 received() const { return received_; }
@@ -49,6 +52,7 @@ private:
     std::thread thread_;
     std::atomic<bool> stop_{false};
     std::atomic<gt3r::u64> sent_{0}, received_{0};
+    std::atomic<bool> changed_{false};
 };
 
 } // namespace openac::net
