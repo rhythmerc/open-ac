@@ -10,6 +10,7 @@ struct MultiplayerOptions {
     std::string join;       // --join <code>: the lobby's
     bool lobby = true;      // the host's through the lobby service (--no-lobby: on its port, for --connect)
     std::string lobby_url;  // --lobby-url (OPENAC_LOBBY_URL); empty: net::kLobbyUrl
+    bool relay_only = false; // a guest's: through the lobby service's relay only, to try it (--relay)
     std::string connect;    // --connect <address>: a host's without a lobby ("host" or "host:port")
     int port = 47630;       // the host's (--port; net::kDefaultPort)
     int players = 2;        // the host's: how many in all, itself among them, before the drive starts (--players)

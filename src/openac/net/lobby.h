@@ -42,12 +42,14 @@ struct LobbyResult {
 
 struct HostedLobby {
     std::string id, code;
+    std::string relay; // our seat's relay ticket (relay.h)
 };
 
 struct JoinedLobby {
     std::string id, code;
     int seat = 0;
     std::vector<LobbyMember> members; // the host first
+    std::string relay;                // our seat's relay ticket (relay.h)
 };
 
 class LobbyClient {

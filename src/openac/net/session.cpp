@@ -1,6 +1,7 @@
 #include "openac/net/session.h"
 
 #include "openac/net/lobby.h"
+#include "openac/net/relay.h"
 
 #include <algorithm>
 #include <chrono>
@@ -81,6 +82,7 @@ Session::~Session() { close(); }
 
 void Session::close() {
     if (lobby_thread_.joinable()) lobby_stop_ = true, lobby_thread_.join();
+    relay_.reset();
     if (lobby_ && !lobby_id_.empty()) {
         lobby_->set_timeout(3000); // (never long on the way out)
         if (host_) lobby_->close(lobby_id_);
@@ -95,6 +97,14 @@ void Session::set_roster() {
     roster_.clear();
     for (const Guest& g : guests_)
         if (!g.key.empty()) roster_.push_back(g.key);
+}
+
+void Session::start_relay(const std::string& ticket) {
+    Address relay;
+    std::string why;
+    if (ticket.empty() || !lobby_ || !gt3r::net::resolve(lobby_->host_name(), kLobbyStunPort, relay, &why)) return;
+    relay_ = Relay::start(relay, ticket, node_.local_port(), &why);
+    if (!relay_) std::printf("multiplayer: no relay (%s)\n", why.c_str());
 }
 
 void Session::keep_lobby() {
@@ -162,6 +172,7 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
             if (!hosted) return fail(r.error);
             s->lobby_id_ = hosted->id, s->code_ = hosted->code;
             s->node_.set_secret(lobby_secret(s->code_));
+            s->start_relay(hosted->relay); // (a guest who can't reach us comes through it: nothing more to do here)
             std::printf("multiplayer: lobby %s open, waiting for %d more player%s (they join with --join %s)\n", s->code_.c_str(),
                         o.players - 1, o.players == 2 ? "" : "s", s->code_.c_str());
             if (o.on_code) o.on_code(s->code_);
@@ -218,7 +229,10 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
                     p.id = next_id++;
                     s->guests_.push_back({e->link, p.id, key});
                     s->others_.push_back(p);
-                    std::printf("multiplayer: %s joined as player %d in %s\n", p.name.c_str(), p.id, p.car.c_str());
+                    const auto info = s->node_.info(e->link);
+                    const bool relayed = s->relay_ && info && s->relay_->relayed(info->address);
+                    std::printf("multiplayer: %s joined as player %d in %s%s\n", p.name.c_str(), p.id, p.car.c_str(),
+                                relayed ? " (through the relay)" : "");
                 }
             }
             for (auto& [link, at] : refusing)
@@ -252,9 +266,14 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
         if (!joined) return fail(r.error);
         s->lobby_id_ = joined->id, s->code_ = joined->code;
         s->node_.set_secret(lobby_secret(s->code_));
+        s->start_relay(joined->relay);
         for (const LobbyMember& m : joined->members)
             if (m.seat == 0) to = addresses(m.candidates), std::printf("multiplayer: in %s's lobby %s\n", m.name.c_str(), s->code_.c_str());
         if (to.empty()) return fail("the lobby's host gave no address");
+        if (o.relay_only) {
+            if (!s->relay_) return fail("no relay");
+            to = {s->relay_->seat(0)};
+        }
     } else {
         Address a;
         if (!gt3r::net::resolve(o.address, kDefaultPort, a, &why)) return fail(o.address + ": " + why);
@@ -266,17 +285,26 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
     for (const Address& a : to) listed += (listed.empty() ? "" : ", ") + a.to_string();
     std::printf("multiplayer: linking to the host at %s\n", listed.c_str());
     std::fflush(stdout);
-    bool rostered = false;
+    bool rostered = false, relaying = o.relay_only;
+    const double linking = waited();
     while (!rostered || !s->node_.clock_locked()) {
         if (cancelled && cancelled()) return fail("cancelled");
         if (waited() > o.wait_s) return fail("the host didn't answer in time");
+        // Unanswered a while (a NAT that won't be punched through): the relay too.
+        if (!relaying && s->relay_ && waited() - linking > o.relay_after_s) {
+            relaying = true;
+            if (s->node_.add_candidates(s->host_link_, {s->relay_->seat(0)}))
+                std::printf("multiplayer: the host hasn't answered directly; trying through the lobby service's relay\n");
+        }
         while (auto e = s->node_.next_event()) {
             if (e->kind == NetEvent::Kind::Connected) {
                 Bytes b{kJoin};
                 put_str(b, o.me.name), put_str(b, o.me.car), put_str(b, o.me.skin), put_str(b, o.track), put_str(b, o.layout);
                 put_str(b, s->lobby_ ? s->lobby_->key() : std::string());
                 s->node_.send(e->link, Channel::Reliable, b);
-                std::printf("multiplayer: linked to the host; waiting for the other players\n");
+                const auto info = s->node_.info(e->link);
+                const bool relayed = s->relay_ && info && s->relay_->relayed(info->address);
+                std::printf("multiplayer: linked to the host%s; waiting for the other players\n", relayed ? " through the relay" : "");
             } else if (e->kind == NetEvent::Kind::Lost) {
                 return fail("the host " + std::string(e->reason == "couldn't connect" ? "couldn't be reached" : "left (" + e->reason + ")"));
             } else if (e->kind == NetEvent::Kind::Refused) {

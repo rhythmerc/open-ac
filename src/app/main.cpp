@@ -109,6 +109,8 @@
 //                                                        once they have joined (docs/MULTIPLAYER.md)
 //            [--join <code>]                             join that lobby, the same track and layout; [--name <name>] ours as
 //                                                        the others see it (the machine's user's); [--lobby-url <url>]
+//            [--relay]                                   a guest's: through the service's relay only (it is tried anyway
+//                                                        when the host can't be reached directly)
 //            [--host --no-lobby [--port <n>]]            without the service: on port 47630, for [--connect <address>[:<port>]]
 //            [--other-cars <level>,<pixels>[,<detail>]]  their most detailed level drawn (0: the main model), largest
 //                                                        pictures (0,2048; the Quest's 1,1024) and the levels' distances
@@ -845,6 +847,7 @@ int main(int argc, char** argv) {
         else if (a == "--connect" && i + 1 < argc) scene.multiplayer.connect = argv[++i];
         else if (a == "--join" && i + 1 < argc) scene.multiplayer.join = argv[++i];
         else if (a == "--no-lobby") scene.multiplayer.lobby = false;
+        else if (a == "--relay") scene.multiplayer.relay_only = true;
         else if (a == "--lobby-url" && i + 1 < argc) scene.multiplayer.lobby_url = argv[++i];
         else if (a == "--port" && i + 1 < argc) scene.multiplayer.port = std::clamp(std::atoi(argv[++i]), 1, 65535);
         else if (a == "--players" && i + 1 < argc) scene.multiplayer.players = std::clamp(std::atoi(argv[++i]), 2, 8);

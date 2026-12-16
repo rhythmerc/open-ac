@@ -31,6 +31,7 @@
 namespace openac::net {
 
 class LobbyClient;
+class Relay;
 
 constexpr gt3r::u32 kMagic = 0x4E43414F; // "OACN"
 constexpr gt3r::u16 kProtocol = 1;
@@ -51,6 +52,8 @@ struct SessionOptions {
     std::string code;              // a guest's through the lobby service: the lobby's code
     std::string identity_file;     // the install's key (net::identity_file()); empty: a new one each time
     std::function<void(const std::string&)> on_code; // the host's: its lobby's code, as soon as there is one
+    double relay_after_s = 3;      // a guest's: the lobby's relay tried too once the host is this long unanswered
+    bool relay_only = false;       // a guest's: through the relay only (to try it)
     int players = 2;               // the host's: how many in all, itself included, before the drive starts
     double wait_s = 600;           // how long to wait for them (the host) or for the host (a guest)
     std::string secret = "open-ac"; // without a lobby (through one: the code)
@@ -107,6 +110,8 @@ private:
     // The lobby.
     std::unique_ptr<LobbyClient> lobby_;
     std::string lobby_id_, code_;
+    std::unique_ptr<Relay> relay_; // the lobby service's relay (relay.h)
+    void start_relay(const std::string& ticket);
     std::thread lobby_thread_;
     std::atomic<bool> lobby_stop_{false};
     std::mutex roster_mu_;

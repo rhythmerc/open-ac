@@ -82,9 +82,22 @@ a code joins only a lobby of its own game). What it gives open-ac as it stands:
 - open-ac's lobbies hold 2 to 8 players. Its settings' summary (for the browser, later) is its own: `seats`, `mode`
   (`free_roam` or `race`) and up to 14 more fields (the track, layout, laps, traffic and so on).
 
-**To build in it**: the relay. A UDP relay on the service, given to a guest whose punch to the host fails within a few
-seconds, with a token from the lobby: a guest behind carrier-grade NAT or a phone's hotspot often can't reach the host
-directly. A guest sends 3.5 KB/s and receives about 25 KB/s, so the relay costs the service little.
+**The relay** (✔ 2026-12-15; the service's `relay.go`, open-ac's `net/relay.h`): a guest behind carrier-grade NAT or a
+phone's hotspot often can't reach the host directly, so the service passes datagrams on, on its STUN socket (no other
+port). Each seat gets a ticket with its lobby (16 random bytes, never shown to the others); `"XNRL" ticket to payload`
+goes to seat `to` of the same lobby as `"XNRL" from payload`. A ticket reaches only its own lobby, ends with its seat,
+and is held to 512 KB/s. The relay can't read or forge what passes: the datagrams carry the links' MAC, keyed by the
+code.
+
+- In open-ac the relay looks like ordinary addresses, so the engine knows nothing of it: a forwarder (`Relay`) gives
+  each seat a loopback port of its own, and the node links to that as to any address. The host's forwarder runs from
+  the start, so a guest who comes through it needs nothing more; a guest adds the relay's address for the host once
+  the host has gone 3 s unanswered (`Node::add_candidates`), and links through whichever answers first.
+- `--relay` (a guest's): through it only, to try it. Tried on one machine through a local service: linked, driving,
+  the touch felt both sides, 79 KB relayed in 20 s for two cars (a guest sends 3.5 KB/s and receives about 25 KB/s
+  with 8 players: the relay costs the service little). A test does the same with `OPENAC_TEST_LOBBY_URL`.
+- Not yet on the live service (a deploy waits for the word); until then a lobby there gives no ticket and open-ac goes
+  direct only.
 
 Kademlia, or another DHT, instead of the service: it still needs nodes to start from, it doesn't get through routers
 (the machines still need STUN and a place to swap addresses at the same moment), Quests behind routers that come and go
@@ -175,7 +188,7 @@ headset. A lobby setting: collisions on, off for the first lap, or off (the othe
 **Trying it**: `open-ac --track <track> --car <car> --host [--players n]` opens a lobby through the service and prints
 its code, waits for the others, then starts the drive; `--join <code>` joins it (`--name`: ours, as the others see it;
 `--lobby-url` or `OPENAC_LOBBY_URL` another service). Without the service: `--host --no-lobby [--port n]`, and
-`--connect <address>[:port]`. Each guest starts
+`--connect <address>[:port]`. `--relay` (a guest's): through the lobby service's relay only. Each guest starts
 at the grid place of its number (`AC_START_1`, ...). A guest on another track or layout is refused, a guest who leaves
 is hidden, and when the host leaves the guests drive on alone. The links are printed each 2 s: each car's newest state's
 age, the round trip, the loss. In a picture run (`--shot`) a multiplayer drive goes by the clock, not by frames.

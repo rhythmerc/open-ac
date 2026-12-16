@@ -328,6 +328,35 @@ TEST(net_lobby_through_the_service) {
     if (!host || !guest) return;
     CHECK(host->code() == code_seen && guest->code() == code_seen);
     CHECK(guest->me().id == 1 && guest->others().size() == 1 && guest->others()[0].name == "HOST");
+    guest.reset();
+    // Through the relay: a guest linking only to the relay's address for the host.
+    {
+        SessionOptions ho2 = options(true, 0, "HOST2");
+        ho2.lobby_url = url;
+        std::string code2;
+        ho2.on_code = [&](const std::string& c) { code2 = c; };
+        std::unique_ptr<Session> h2, g2;
+        std::thread t2([&] { h2 = Session::start(ho2, &err_h); });
+        for (int i = 0; i < 500 && code2.empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        SessionOptions go2 = options(false, 0, "RELAYED");
+        go2.lobby_url = url, go2.code = code2, go2.relay_only = true, go2.wait_s = 10;
+        g2 = Session::start(go2, &err_g);
+        t2.join();
+        std::printf("  through the relay: %s | %s\n", err_h.c_str(), err_g.c_str());
+        CHECK(h2 && g2);
+        if (h2 && g2) {
+            // States both ways through it.
+            int got_h = 0, got_g = 0;
+            for (int i = 0; i < 300 && !(got_h > 5 && got_g > 5); ++i) {
+                h2->send_state(going(h2->session_ms(), 10)), g2->send_state(going(g2->session_ms(), 10));
+                h2->poll([&](int id, const CarSnapshot&) { got_h += id == 1; }, {});
+                g2->poll([&](int id, const CarSnapshot&) { got_g += id == 0; }, {});
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+            std::printf("  states through the relay: %d to the host, %d to the guest\n", got_h, got_g);
+            CHECK(got_h > 5 && got_g > 5);
+        }
+    }
     // A third, too late: the lobby is playing.
     SessionOptions late = options(false, 0, "LATE");
     late.lobby_url = url, late.code = code_seen, late.wait_s = 5;

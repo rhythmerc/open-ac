@@ -122,7 +122,7 @@ std::optional<HostedLobby> LobbyClient::host(const std::string& player, int seat
     LobbyResult r = call("POST", "/v1/lobbies", b);
     if (result) *result = r;
     if (!r.ok) return std::nullopt;
-    return HostedLobby{r.body["id"].as_string(), r.body["code"].as_string()};
+    return HostedLobby{r.body["id"].as_string(), r.body["code"].as_string(), r.body["relay"].as_string()};
 }
 
 std::optional<std::vector<LobbyMember>> LobbyClient::heartbeat(const std::string& id, const std::vector<std::string>& roster,
@@ -149,6 +149,7 @@ std::optional<JoinedLobby> LobbyClient::join(const std::string& code, const std:
     if (!r.ok) return std::nullopt;
     JoinedLobby j;
     j.id = r.body["id"].as_string(), j.code = r.body["code"].as_string(), j.seat = int(r.body["port"].as_number());
+    j.relay = r.body["relay"].as_string();
     j.members = lobby_members(r.body["members"]);
     return j;
 }
