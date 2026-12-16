@@ -9,6 +9,7 @@
 // the game's fonts (digital_instruments.ini, content/fonts); those under STEER_HR turn with the wheel. The driver's
 // eyes are car.ini's [GRAPHICS] DRIVEREYES, in the model's frame. Its mirrors are the meshes data/mirrors.ini names.
 
+#include "multiplayer_options.h"
 #include "other_cars.h"
 #include "track_stream.h"
 
@@ -27,6 +28,7 @@
 #include "openac/light/rain.h"
 #include "openac/light/bolt.h"
 #include "openac/light/storm.h"
+#include "openac/net/session.h"
 #include "openac/render/forward.h"
 #include "openac/render/windscreen.h"
 #include "openac/sim/car_sim.h"
@@ -137,6 +139,7 @@ struct DriveOptions {
     int heard = 4;          // the other cars heard at once, the nearest (within 150 m); 0: none
     int field_threads = -1; // that move the other cars, beside the one that draws; -1: chosen from the processor
     int max_picture = 4096; // pictures larger than this are halved until they fit
+    MultiplayerOptions multiplayer;
 };
 
 class Drive {
@@ -397,6 +400,31 @@ private:
     bool have_good_place_ = false;
     long physics_steps_ = 0;
     void touch_traffic(double since);
+    // Multiplayer (docs/MULTIPLAYER.md): the session, and the other players' cars, each as the newest state its machine
+    // sent says it is now (net::RemoteCar), drawn by players_ (null without) and touched by ours through `body`, a car
+    // set to that state each step. Hidden until its first state comes.
+    struct Remote {
+        int id = 0;
+        std::string name;
+        size_t car = 0; // its number in players_
+        net::RemoteCar remote;
+        std::unique_ptr<sim::CarSim> body;
+        bool shown = false;
+        long touched = -100000; // the physics step it last touched ours
+        std::unique_ptr<sound::CarSound> sound;
+        bool heard = false;
+    };
+    std::unique_ptr<net::Session> net_;
+    std::unique_ptr<OtherCars> players_;
+    std::vector<Remote> remotes_;
+    double net_send_wait_ = 0, net_report_wait_ = 2; // s to our next state sent, and to the next printed report
+    sim::Controls net_controls_;                      // the last step's, sent with the state
+    bool net_ended_ = false;                          // the host left: driving on alone
+    // Each physics step: the others' bodies where they are at session time `ms`, and touched by ours.
+    void touch_players(double ms);
+    // Each frame: the states that came and ours sent, the cars drawn where they are now.
+    void step_players(double seconds);
+    void hear_players(const sound::Listener& listener, double dt);
     std::unique_ptr<sim::TrackCollision> ground_;
     // The track's CSP config, read whether or not look_ uses it (before the stream, whose loads mark meshes by it).
     std::unique_ptr<light::CspTrack> csp_;

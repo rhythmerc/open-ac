@@ -486,6 +486,7 @@ void OtherCars::move(size_t i, const sim::CarSim& car, bool braking, bool lights
                      std::vector<render::ForwardRenderer::Item>& items) {
     Placed& p = placed_[i];
     const Model& model = *models_[p.model];
+    if (p.away) p.away = false, p.level = -1, casting(p, true, items); // (look_from() shows a level again)
     for (size_t k = 0; k < p.glow.size(); ++k)
         ac::lamp_glow(model.lamps, model.levels[k].drawn.lamps_of, braking, lights, p.glow[k]);
     p.at = gr::Mat4::from(car.model_matrix());

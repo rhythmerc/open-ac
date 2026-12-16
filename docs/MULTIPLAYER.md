@@ -123,28 +123,44 @@ half the difference is its error (one way 25 ms and the other 1 ms: 12 ms off).
 ## The players' cars
 
 Each machine sends its car's state to the host 30 times a second, unreliably (a lost one is replaced by the next), and
-the host passes it on:
+the host passes it on to the other guests (`src/openac/net/car_state.h`, 103 bytes):
 
 | | bytes |
 |---|---|
-| the session time it was taken at | 4 |
-| position (metres, floats) | 12 |
-| orientation (the smallest three of its quaternion) | 6 |
-| velocity and angular velocity (half floats) | 12 |
-| the driver's inputs: steering, throttle, brake, clutch, handbrake | 5 |
-| gear, rpm, turbo | 4 |
-| each wheel: its spin, slip and suspension travel (sound, smoke, the wheels drawn) | 16 |
-| lamps, horn, flags | 2 |
-| and the header, the MAC | about 40 |
+| the session time it was taken at (ms, a double) | 8 |
+| position (metres, floats: a millimetre 10 km out) | 12 |
+| orientation (its quaternion in 16-bit steps) | 8 |
+| velocity (1 cm/s steps) and angular velocity (0.001 rad/s) | 12 |
+| the driver's inputs: steering, throttle, brake, clutch, handbrake | 6 |
+| gear, rpm, boost | 4 |
+| lamps, horn, the wheels' contact | 1 |
+| each wheel: its spin, suspension travel, steering, load, slip ratio and angle, surface (sound, smoke, the wheels drawn) | 13 × 4 |
+| and the message's type and player, the datagram's header, acknowledgements and MAC | 2 + 28 |
 
-The others draw it where it is **now**: from the newest state, moved on by its age (the session clock gives it) with
-its velocities, and an error blended out over about 150 ms when the next one comes. If contact needs better, a light
-model of the car moved by its inputs.
+About 4 KB/s a car each way (UDP's and IP's own 28 bytes a datagram on top); at 8 players the host sends 7 cars to
+each of 7 guests, 200 KB/s (1.6 Mbit/s).
 
-**Contact**: each machine works out contacts between its own car and the others' cars where it predicts them
-(`src/openac/sim/contact.h`), and pushes only its own car. Light contact is wanted in races (rubbing, taps); side by
-side under latency is where this model is weakest, so it is the first thing to try in the headset. A lobby setting:
-collisions on, off for the first lap, or off (the others' cars as ghosts).
+The others draw it where it is **now** (`net::RemoteCar`): the newest state moved on by its age on the session clock
+with its velocities (for half a second at most: a car not heard from longer stands), and when a new state comes, the
+difference from where it was drawn blended out (a time constant of 50 ms, gone in about 150 ms; over 5 m, taken at
+once). Measured in the tests: straight at 50 m/s, under a millimetre off; turning at 0.5 rad/s, 30 Hz states 30 ms
+late, at most 5.5 cm off. If contact needs better, a light model of the car moved by its inputs.
+
+**Contact** (`net::touch_remote`): each physics step, the others' cars near ours are set where they are predicted then,
+and each touch is solved as two cars' always are (`src/openac/sim/contact.h`), but only ours keeps what that did. What
+the touch did to theirs is kept on top of its prediction until a state its own machine took after it comes (else it
+would stand like a wall against ours for the touch's few steps); that machine felt the same touch from its side and
+answers it. Measured: ours at 5 m/s into a car standing, ours keeps 2.1 m/s and theirs goes on at 2.7 m/s here until
+its machine's word comes. Two self-driving cars on one machine, one into the other at about 100 km/h less: the touch
+felt on both sides, at 4.0 and 3.2 m/s (each from its own prediction of the other). Light contact is wanted in races
+(rubbing, taps); side by side under latency is where this model is weakest, so it is the first thing to try in the
+headset. A lobby setting: collisions on, off for the first lap, or off (the others' cars as ghosts).
+
+**Trying it** (milestone 1): `open-ac --track <track> --car <car> --host [--players n] [--port n]` waits for the others,
+then starts the drive; `--connect <address>[:port]` joins it (`--name`: ours, as the others see it). Each guest starts
+at the grid place of its number (`AC_START_1`, ...). A guest on another track or layout is refused, a guest who leaves
+is hidden, and when the host leaves the guests drive on alone. The links are printed each 2 s: each car's newest state's
+age, the round trip, the loss. In a picture run (`--shot`) a multiplayer drive goes by the clock, not by frames.
 
 ## Conditions
 
@@ -209,7 +225,8 @@ two bubbles meet, the cars spawned by both are told apart by their numbers. A ca
 - **The cars don't have to be**: only a car's owner runs its physics, the others only draw it. A car a player doesn't
   have is drawn as a stand-in (the nearest in size of the player's own cars), with a warning in the lobby: "PIXEL's
   Mazda MX-5 (a mod) isn't installed: shown as a stand-in." Mods are other people's work: open-ac never sends them
-  between players.
+  between players. So far (milestone 1): a car is looked for by its folder's name beside our own car's folder, its skin
+  if we have it, else our own car stands in for it, the warning in the log.
 
 ## Trust
 
@@ -221,7 +238,7 @@ the key identifies a player, and the host can kick and ban them. Anything strong
 | | | |
 |---|---|---|
 | 0 | The transport and the session clock in the engine, tested between two processes | ✔ 2026-12-15 (`net::Node`, `--net-check`) |
-| 1 | Two cars in free roam on a home network (`--host`, `--connect`): states, prediction, contact | |
+| 1 | Two cars in free roam on a home network (`--host`, `--connect`): states, prediction, contact | ✔ 2026-12-15 on one machine (loopback); real links and the headset to try |
 | 2 | Lobbies by code through the lobby service, the relay in it; the launcher's host and join | the service's `game` ✔ 2026-12-15 |
 | 3 | The host's conditions: the record, the session clock's weather, late joiners | |
 | 4 | Traffic: nearest player owns it, sent along the lanes | |
@@ -232,6 +249,10 @@ the key identifies a player, and the host can kick and ban them. Anything strong
 
 - How good contact feels between players on real links, through the host: whether the light car model or direct links
   between near guests are needed.
+- The headset: the host's wait for its players blocks the drive's loading, with no frames meanwhile (fine on the
+  desktop; in the headset the launcher's lobby should wait instead: milestone 2).
+- Joining a session already driving (refused for now), and the others' cars against traffic (each machine's traffic is
+  its own until milestone 4).
 - Where the AI's drivers see the other players' cars: on the host, from its predictions.
 - What the lobby UX looks like in the headset (next, after the technical side).
 - Public lobbies and the browser; a race from free roam (pinned).

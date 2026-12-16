@@ -196,6 +196,7 @@ int run_scene(const SceneOptions& options) {
     dopt.laps = opt.laps;
     dopt.traffic = opt.traffic, dopt.free_roam = opt.free_roam;
     dopt.race_laps = opt.race_laps, dopt.opponents = opt.opponents, dopt.other_cars = opt.other_cars, dopt.field_threads = opt.field_threads, dopt.race_seed = opt.race_seed, dopt.grid_wait = opt.grid_wait, dopt.heard = opt.heard;
+    dopt.multiplayer = opt.multiplayer;
     tell_launcher("reading");
     std::unique_ptr<Drive> drive = Drive::load(dopt);
     if (!drive) return 1;
@@ -623,7 +624,9 @@ int run_scene(const SceneOptions& options) {
             if (physics && !paused) {
                 sim::Controls c = held(input.controls(dt, camera != Free));
                 if (opt.steer_rate != 0) c.steer = std::clamp(opt.steer + opt.steer_rate * frame / 60.0, -1.0, 1.0);
-                drive->advance(c, opt.shot.empty() ? std::min(double(dt), 0.1) : 1.0 / 60, opt.steer == 0 && opt.steer_rate == 0);
+                // (a picture's drive by frames of 1/60 s, unless in a multiplayer session, whose cars go by its clock)
+                const bool by_clock = opt.shot.empty() || opt.multiplayer.on();
+                drive->advance(c, by_clock ? std::min(double(dt), 0.1) : 1.0 / 60, opt.steer == 0 && opt.steer_rate == 0);
                 if (frame % 30 == 0) SDL_SetWindowTitle(window, ("open-ac  " + drive->status_line() + "  " + drive->lap_line()).c_str());
             }
             // The chase camera: behind and above the car, eased toward its place.

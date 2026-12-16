@@ -95,14 +95,14 @@ public:
     const gt3r::render::Mat4& placement(size_t i) const { return placed_[i].at; }
     bool away(size_t i) const { return placed_[i].away; }
     const sim::V3& facing(size_t i) const { return placed_[i].forward; }
-    // `braking`: its brake lamps lit; `lights`: its lights on.
+    // `braking`: its brake lamps lit; `lights`: its lights on. (Shown again if hidden.)
     void move(size_t i, const sim::CarSim& car, bool braking, bool lights, const sim::Ground* ground,
               std::vector<render::ForwardRenderer::Item>& items);
     // Drawn standing where it is told, without physics (traffic, docs/TRAFFIC.md): its lowest point on `ground_point`,
     // facing `forward` (pitch too), leaning `camber` radians about it; its wheels turned `wheel_turn` radians.
     void move_to(size_t i, const sim::V3& ground_point, const sim::V3& forward, float camber, float wheel_turn, bool braking,
                  bool lights, const sim::Ground* ground, std::vector<render::ForwardRenderer::Item>& items);
-    // Not drawn at all until moved again (move_to()).
+    // Not drawn at all until moved again (move_to(), move()).
     void hide(size_t i, std::vector<render::ForwardRenderer::Item>& items);
     // Each car's level for eyes at `eyes`, in the `items` upload() added to.
     void look_from(const gt3r::render::Vec3& eyes, std::vector<render::ForwardRenderer::Item>& items);

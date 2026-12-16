@@ -1,0 +1,241 @@
+// Multiplayer (docs/MULTIPLAYER.md): a car's state as sent (net/car_state.h), another player's car predicted from it,
+// touching it, and a session's players over loopback (net/session.h).
+
+#include "small_car.h"
+#include "test_framework.h"
+
+#include "openac/net/car_state.h"
+#include "openac/net/session.h"
+
+#include <cmath>
+#include <thread>
+
+using namespace openac;
+using namespace openac::net;
+using sim::V3;
+
+namespace {
+
+sim::CarSpec small_car() { return sim::read_car_spec(small_car_files(), "small"); }
+
+// A car going straight at `speed` along +z, turning at `yaw` rad/s, as its machine would send it at `t` ms.
+CarSnapshot going(double t, double speed, double yaw = 0, double x = 0) {
+    CarSnapshot s;
+    s.time = t;
+    const double heading = yaw * t / 1000;
+    // (constant speed along a circle when turning; straight otherwise)
+    if (yaw == 0) {
+        s.position = {x, 0.3, speed * t / 1000};
+        s.velocity = {0, 0, speed};
+    } else {
+        const double r = speed / yaw;
+        s.position = {x + r * (1 - std::cos(heading)), 0.3, r * std::sin(heading)};
+        s.velocity = {speed * std::sin(heading), 0, speed * std::cos(heading)};
+    }
+    s.rotation = sim::Quat::axis_angle({0, 1, 0}, heading);
+    s.angular_velocity = {0, yaw, 0};
+    s.rpm = 4321, s.gear = 3, s.throttle = 0.5;
+    for (auto& w : s.wheels) w.omega = speed / 0.3, w.contact = true, w.surface = 2, w.load = 2500;
+    return s;
+}
+
+double angle_between(const sim::Quat& a, const sim::Quat& b) {
+    const double d = std::fabs(a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z);
+    return 2 * std::acos(std::min(1.0, d));
+}
+
+} // namespace
+
+TEST(net_snapshot_round_trip) {
+    CarSnapshot s = going(123456.789, 41.3, 0.2, -1234.5);
+    s.steer = -0.37, s.brake = 0.8, s.clutch = 1, s.handbrake = 0.25, s.gear = -1, s.boost = 1.2, s.lights = true, s.horn = true;
+    s.wheels[1] = {123.4, -0.0567, 0.21, 3456, -0.12, 0.08, 5, false};
+    const gt3r::Bytes b = pack(s);
+    CHECK(b.size() == kSnapshotBytes);
+    const auto u = unpack(b);
+    CHECK(u.has_value());
+    CHECK(u->time == s.time);
+    CHECK(sim::length(u->position - s.position) < 1e-3);
+    CHECK(sim::length(u->velocity - s.velocity) < 0.01);
+    CHECK(std::fabs(u->angular_velocity.y - 0.2) < 0.001);
+    CHECK(angle_between(u->rotation, s.rotation) < 1e-3);
+    CHECK(std::fabs(u->steer + 0.37) < 1e-4 && std::fabs(u->brake - 0.8) < 0.005 && u->clutch == 1);
+    CHECK(u->gear == -1 && std::fabs(u->rpm - 4321) <= 1 && std::fabs(u->boost - 1.2) < 0.02);
+    CHECK(u->lights && u->horn);
+    CHECK(std::fabs(u->wheels[1].omega - 123.4) < 0.05 && std::fabs(u->wheels[1].travel + 0.0567) < 2e-5);
+    CHECK(std::fabs(u->wheels[1].steer - 0.21) < 1e-4 && std::fabs(u->wheels[1].load - 3456) <= 10);
+    CHECK(u->wheels[1].surface == 5 && !u->wheels[1].contact && u->wheels[0].contact);
+    CHECK(!unpack(gt3r::Bytes(kSnapshotBytes - 1)));
+}
+
+TEST(net_remote_car_carried) {
+    // Straight at 50 m/s, 30 states a second: between them where it truly is.
+    RemoteCar r;
+    double worst = 0;
+    for (double t = 0; t < 2000; t += 33.3) {
+        r.receive(going(t, 50), t + 20); // each 20 ms late
+        for (double u = t + 20; u < t + 53.3; u += 5) worst = std::max(worst, sim::length(r.at(u).position - going(u, 50).position));
+    }
+    std::printf("  straight at 50 m/s: at most %.4f m off\n", worst);
+    CHECK(worst < 0.01);
+    // Turning at 0.5 rad/s: carried on straight between states it falls a little inside or out, by centimetres.
+    RemoteCar c;
+    double far = 0, turned = 0;
+    for (double t = 0; t < 4000; t += 33.3) {
+        c.receive(going(t, 30, 0.5), t + 30);
+        for (double u = t + 30; u < t + 63.3; u += 5) {
+            const sim::CarState s = c.at(u);
+            far = std::max(far, sim::length(s.position - going(u, 30, 0.5).position));
+            turned = std::max(turned, angle_between(s.rotation, going(u, 30, 0.5).rotation));
+        }
+    }
+    std::printf("  turning: at most %.3f m and %.4f rad off\n", far, turned);
+    CHECK(far < 0.1 && turned < 0.002);
+    // Not heard from: carried on at most kCarryMax.
+    const sim::CarState stale = c.at(4000 + 3000);
+    CHECK(sim::length(stale.position - c.newest().position) < 30 * RemoteCar::kCarryMax + 0.01);
+    // Its wheels turn with their speed.
+    RemoteCar w;
+    w.receive(going(0, 3), 0);
+    const double t0 = w.at(0).wheels[0].turn, t1 = w.at(100).wheels[0].turn;
+    CHECK(std::fabs((t1 - t0) - 3 / 0.3 * 0.1) < 1e-6);
+}
+
+TEST(net_remote_car_blends) {
+    RemoteCar r;
+    r.receive(going(0, 20), 0);
+    const V3 before = r.at(100).position;
+    // A state that puts it 1 m to the side: no jump where it is drawn, the metre gone within 0.3 s.
+    r.receive(going(100, 20, 0, 1.0), 100);
+    CHECK(sim::length(r.at(100).position - before) < 1e-6);
+    const V3 later = r.at(400).position;
+    CHECK(std::fabs(later.x - 1.0) < 0.01);
+    // An older state than the newest is dropped.
+    r.receive(going(50, 20, 0, -3.0), 400);
+    CHECK(std::fabs(r.at(400).position.x - 1.0) < 0.01);
+    // Over 5 m off: taken at once.
+    r.receive(going(500, 20, 0, 10.0), 500);
+    CHECK(std::fabs(r.at(500).position.x - 10.0) < 1e-6);
+}
+
+TEST(net_touch_remote) {
+    // Ours at 5 m/s into theirs standing (the same car), as its machine last told it: ours keeps about half its speed, as
+    // two cars meeting do, and theirs goes on at the rest here until its machine says what it did.
+    const sim::FlatGround ground;
+    sim::CarSim mine(small_car(), ground), theirs(small_car(), ground);
+    mine.place({0, 0, 0}, {0, 0, 1});
+    theirs.place({0, 0, 6}, {0, 0, 1});
+    for (int i = 0; i < 200; ++i) mine.step({}), theirs.step({}); // settled on their wheels
+    RemoteCar remote;
+    CarSnapshot told = snapshot(theirs, {}, false, 0);
+    remote.receive(told, 0);
+    mine.set_motion({0, 0, 5}, {});
+    sim::Controls rolling;
+    rolling.clutch = 1;
+    double hardest = 0, t = 0;
+    for (int i = 0; i < 1500; ++i, t += 2) {
+        mine.step(rolling);
+        theirs.set_state(remote.at(t));
+        hardest = std::max(hardest, touch_remote(mine, theirs, remote, t, i == 0));
+    }
+    const double theirs_now = remote.at(t).velocity.z;
+    std::printf("  ours after the touch: %.2f m/s (from 5), theirs %.2f m/s here, approach %.2f m/s\n", mine.state().velocity.z,
+                theirs_now, hardest);
+    CHECK(hardest > 3);
+    CHECK(mine.state().velocity.z > 1.5 && mine.state().velocity.z < 3.5);
+    CHECK(theirs_now > 1.5);
+    // Its machine's word on it, taken after the touch: the nudge gone, its own answer in its place.
+    told.time = t;
+    remote.receive(told, t);
+    CHECK(remote.at(t + 500).velocity.z < 1e-9);
+}
+
+namespace {
+
+gt3r::u16 free_port() {
+    gt3r::net::UdpSocket s;
+    s.open(0);
+    return s.local_port();
+}
+
+SessionOptions options(bool host, gt3r::u16 port, const std::string& name, const std::string& track = "test_track") {
+    SessionOptions o;
+    o.host = host;
+    o.port = port;
+    o.address = "127.0.0.1:" + std::to_string(port);
+    o.wait_s = 10;
+    o.me.name = name;
+    o.me.car = "car_of_" + name;
+    o.track = track;
+    o.layout = "";
+    return o;
+}
+
+} // namespace
+
+TEST(net_session_players_and_states) {
+    // A host and two guests: each knows the others; a guest's car reaches the other guest through the host.
+    const gt3r::u16 port = free_port();
+    std::unique_ptr<Session> host, a, b;
+    std::string err_h, err_a, err_b;
+    SessionOptions ho = options(true, port, "HOST");
+    ho.players = 3;
+    std::thread th([&] { host = Session::start(ho, &err_h); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    std::thread ta([&] { a = Session::start(options(false, port, "PIXEL"), &err_a); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    b = Session::start(options(false, port, "KOOPA"), &err_b);
+    ta.join(), th.join();
+    CHECK(host && a && b);
+    if (!host || !a || !b) {
+        std::printf("  %s | %s | %s\n", err_h.c_str(), err_a.c_str(), err_b.c_str());
+        return;
+    }
+    CHECK(host->me().id == 0 && a->me().id == 1 && b->me().id == 2);
+    CHECK(host->others().size() == 2 && a->others().size() == 2 && b->others().size() == 2);
+    CHECK(a->others()[0].name == "HOST" && a->others()[1].car == "car_of_KOOPA");
+    std::map<int, int> got_host, got_a, got_b;
+    for (int i = 0; i < 100; ++i) {
+        a->send_state(going(a->session_ms(), 10));
+        b->send_state(going(b->session_ms(), 10));
+        host->send_state(going(host->session_ms(), 10));
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        host->poll([&](int id, const CarSnapshot&) { ++got_host[id]; }, {});
+        a->poll([&](int id, const CarSnapshot&) { ++got_a[id]; }, {});
+        b->poll([&](int id, const CarSnapshot&) { ++got_b[id]; }, {});
+    }
+    std::printf("  host got %d %d; PIXEL got %d %d; KOOPA got %d %d\n", got_host[1], got_host[2], got_a[0], got_a[2], got_b[0], got_b[1]);
+    CHECK(got_host[1] > 80 && got_host[2] > 80);
+    CHECK(got_a[0] > 80 && got_a[2] > 80 && got_a[1] == 0);
+    CHECK(got_b[0] > 80 && got_b[1] > 80);
+    CHECK(std::fabs(a->session_ms() - host->session_ms()) < 5);
+    // A guest leaving: the others are told.
+    int left = -1;
+    b->close();
+    for (int i = 0; i < 100 && left < 0; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        host->poll({}, {});
+        a->poll({}, [&](int id) { left = id; });
+    }
+    CHECK(left == 2);
+    CHECK(a->others().size() == 1);
+    // The host leaving ends a guest's session.
+    host->close();
+    for (int i = 0; i < 100 && !a->over(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5)), a->poll({}, {});
+    CHECK(a->over());
+}
+
+TEST(net_session_refuses_another_track) {
+    const gt3r::u16 port = free_port();
+    std::unique_ptr<Session> host;
+    std::string err_h, err_g;
+    SessionOptions ho = options(true, port, "HOST");
+    ho.wait_s = 3;
+    std::thread th([&] { host = Session::start(ho, &err_h); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    const auto g = Session::start(options(false, port, "LOST", "another_track"), &err_g);
+    th.join();
+    CHECK(!g && err_g.find("refused") != std::string::npos && err_g.find("test_track") != std::string::npos);
+    CHECK(!host && err_h == "no one joined in time");
+    std::printf("  %s\n", err_g.c_str());
+}

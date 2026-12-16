@@ -626,6 +626,17 @@ bool Drive::start_sound_offline() {
         }
         traffic_heard_.assign(traffic_sounds_.size(), 0), traffic_gear_.assign(traffic_sounds_.size(), 1);
     }
+    // The other players' likewise.
+    if (sound_ && players_) {
+        std::map<std::string, std::unique_ptr<sound::CarSound>> kinds;
+        for (Remote& r : remotes_) {
+            if (r.car == SIZE_MAX || r.sound) continue;
+            const std::string& folder = players_->folder(r.car);
+            auto it = kinds.find(folder);
+            if (it == kinds.end()) it = kinds.emplace(folder, sound::CarSound::load(folder, *mixer_, game_folder_, true)).first;
+            r.sound = it->second ? it->second->copy() : nullptr;
+        }
+    }
     return sound_ != nullptr;
 }
 
@@ -655,6 +666,7 @@ void Drive::stop_sound() {
     if (sound_) std::printf("sound: started %s\n", sound_->report().c_str());
     field_sounds_.clear(), field_heard_.clear();
     traffic_sounds_.clear(), traffic_heard_.clear(), traffic_gear_.clear();
+    for (Remote& r : remotes_) r.sound.reset(), r.heard = false;
     if (rain_sound_coming_.valid()) rain_sound_coming_.wait();
     rain_sound_coming_ = {};
     rain_sound_.reset();
@@ -805,6 +817,7 @@ void Drive::update_sound(const sound::Listener& listener, bool inside, double gi
         thunder_->update(listener, inside);
     }
     hear_traffic(listener, std::min(dt, 0.25));
+    hear_players(listener, std::min(dt, 0.25));
     // The other cars: the nearest few within reach heard, from outside each.
     if (!field_ || field_sounds_.empty()) return;
     constexpr float kReach = 150; // m
@@ -879,7 +892,56 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         if (opt.race_laps > 0) d->session_.kind = "race";
         else if (opt.free_roam) d->session_.kind = "freeroam", d->free_roam_ = true;
     }
+    // The car's model, before anything is read on other threads (a return with them still reading crashed) or a session
+    // is joined.
+    const auto car_data = opt.car.empty() ? decltype(sim::car_data_files(opt.car)){} : sim::car_data_files(opt.car);
+    const std::string car_file = opt.car.empty() ? std::string() : car_model_file(opt.car, car_data ? &*car_data : nullptr);
+    if (!opt.car.empty() && car_file.empty()) {
+        std::fprintf(stderr, "no car model in %s\n", opt.car.c_str());
+        return nullptr;
+    }
     const Uint64 t0 = SDL_GetTicksNS();
+    // Multiplayer (docs/MULTIPLAYER.md): the session hosted or joined before anything is read, for the others' cars; a
+    // guest on the grid's place of its number. Each car from our own cars by its folder's name, else ours stands in for it.
+    std::future<std::unique_ptr<OtherCars>> players_job;
+    if (opt.multiplayer.on() && !opt.car.empty() && opt.glide <= 0) {
+        net::SessionOptions so;
+        so.host = opt.multiplayer.host, so.port = gt3r::u16(opt.multiplayer.port), so.address = opt.multiplayer.connect;
+        so.players = std::clamp(opt.multiplayer.players, 2, 8), so.wait_s = opt.multiplayer.wait_s;
+        so.me.name = opt.multiplayer.name;
+        if (so.me.name.empty())
+            if (const char* user = std::getenv("USER")) so.me.name = user;
+        if (so.me.name.empty()) so.me.name = "player";
+        so.me.car = base_name(opt.car), so.me.skin = opt.skin;
+        so.track = base_name(opt.track), so.layout = opt.layout;
+        std::string why;
+        d->net_ = net::Session::start(so, &why);
+        if (!d->net_) {
+            std::fprintf(stderr, "multiplayer: %s\n", why.c_str());
+            return nullptr;
+        }
+        if (d->net_->me().id > 0 && opt.place == "AC_START_0") opt.place = "AC_START_" + std::to_string(d->net_->me().id);
+        std::vector<OtherCar> cars;
+        const std::filesystem::path ours(opt.car);
+        for (const net::Player& p : d->net_->others()) {
+            OtherCar c{opt.car, opt.skin};
+            std::error_code ec;
+            if (const auto theirs = ours.parent_path() / p.car; !p.car.empty() && std::filesystem::is_directory(theirs, ec)) {
+                c.car = theirs.string();
+                c.skin = !p.skin.empty() && std::filesystem::is_directory(theirs / "skins" / p.skin, ec) ? p.skin : "";
+            } else {
+                std::printf("multiplayer: warning: %s drives %s, which isn't among our cars: ours stands in for it\n", p.name.c_str(),
+                            p.car.c_str());
+            }
+            cars.push_back(c);
+            Remote r;
+            r.id = p.id, r.name = p.name;
+            d->remotes_.push_back(std::move(r));
+        }
+        OtherCarsOptions o = opt.other_cars;
+        o.game = opt.game;
+        players_job = std::async(std::launch::async, [cars, o] { return OtherCars::load(cars, o); });
+    }
     // A track's own pack, streamed, unless one is named or its models are asked for.
     if (opt.pack.empty() && !opt.models && !opt.track.empty())
         if (std::string found = stream::find_track_pack(opt.track); !found.empty()) opt.pack = std::move(found), opt.stream = true;
@@ -1037,12 +1099,6 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             o.game = opt.game;
             traffic_job = std::async(std::launch::async, [slots, o] { return OtherCars::load(slots, o); });
         }
-    }
-    const auto car_data = opt.car.empty() ? decltype(sim::car_data_files(opt.car)){} : sim::car_data_files(opt.car);
-    const std::string car_file = opt.car.empty() ? std::string() : car_model_file(opt.car, car_data ? &*car_data : nullptr);
-    if (!opt.car.empty() && car_file.empty()) {
-        std::fprintf(stderr, "no car model in %s\n", opt.car.c_str());
-        return nullptr;
     }
     std::optional<std::future<std::unique_ptr<Loaded>>> car_job;
     std::string skin;
@@ -1398,6 +1454,19 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         std::printf("grid: %zu of %zu other cars have a place\n", next, opt.opponents.size());
         d->texture_bytes_ += d->others_->texture_bytes();
     }
+    // The other players' cars, hidden until their states come (step_players()), each with a body ours can touch.
+    if (players_job.valid()) d->players_ = players_job.get();
+    for (size_t i = 0; i < d->remotes_.size(); ++i) {
+        Remote& r = d->remotes_[i];
+        r.car = SIZE_MAX;
+        if (!d->players_ || !d->road()) continue;
+        const size_t before = d->players_->size();
+        d->players_->place(i, *d->road(), d->start_pos_, d->start_fwd_);
+        if (d->players_->size() == before) continue; // (its car couldn't be read)
+        r.car = before;
+        if (const auto spec = d->players_->spec(r.car)) r.body = std::make_unique<sim::CarSim>(*spec, *d->road());
+    }
+    if (d->players_) d->texture_bytes_ += d->players_->texture_bytes();
     // The traffic's slots, standing at the start until there are cars for them (hidden then: place_traffic()).
     if (traffic_job.valid()) d->traffic_cars_ = traffic_job.get();
     if (d->traffic_cars_ && d->road()) {
@@ -2307,6 +2376,11 @@ bool Drive::upload(gr::GpuContext& gpu) {
         place_parts();
     }
     if (others_) ok = others_->upload(gpu, items_) && ok;
+    if (players_) {
+        ok = players_->upload(gpu, items_) && ok;
+        for (const Remote& r : remotes_)
+            if (r.car != SIZE_MAX && !r.shown) players_->hide(r.car, items_);
+    }
     if (traffic_cars_) {
         ok = traffic_cars_->upload(gpu, items_) && ok;
         for (size_t i = 0; i < traffic_cars_->size(); ++i) traffic_cars_->hide(i, items_);
@@ -2365,6 +2439,8 @@ void Drive::look_from(const gr::Vec3& eyes, float lod_scale) {
         if (sim_) cars.push_back(sim_->state().position);
         if (field_)
             for (size_t i = 0; i < field_->size(); ++i) cars.push_back(field_->car(i).state().position);
+        for (const Remote& r : remotes_)
+            if (r.shown && r.body) cars.push_back(r.body->state().position);
         stream_->want({eyes.x, eyes.y, eyes.z}, cars);
         sim::V3 lo, hi;
         if (gpu_ && stream_->upload(*gpu_, items_, &lo, &hi)) {
@@ -2376,6 +2452,7 @@ void Drive::look_from(const gr::Vec3& eyes, float lod_scale) {
         }
     }
     if (others_) others_->look_from(eyes, items_);
+    if (players_) players_->look_from(eyes, items_);
     if (traffic_cars_) traffic_cars_->look_from(eyes, items_);
     // The CSP config's lights around the eyes as they shine now.
     const Uint64 lights_t0 = SDL_GetTicksNS();
@@ -2419,6 +2496,7 @@ void Drive::look_from(const gr::Vec3& eyes, float lod_scale) {
         }
         if (lights_on_) {
             if (others_) others_->add_headlamps(eyes, lights_);
+            if (players_) players_->add_headlamps(eyes, lights_);
             if (traffic_cars_) traffic_cars_->add_headlamps(eyes, lights_);
         }
         for (size_t i = lamps_end; i < lights_.size(); ++i) lights_[i].floor = lights_[i].position.y - 6;
@@ -2454,6 +2532,7 @@ void Drive::release_gpu() {
     gpu_ = nullptr;
     items_.clear();
     if (others_) others_->release_gpu();
+    if (players_) players_->release_gpu();
     if (traffic_cars_) traffic_cars_->release_gpu(), traffic_drawn_ = false;
     if (car_) car_->shadows.release_gpu();
     gpu_models_.clear();
@@ -2586,6 +2665,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         field_->start(steps, sim_.get());
         if (driver_) driver_->see(field_->player_sees());
     }
+    const double net_now = net_ ? net_->session_ms() : 0;
     while (sim_time_ >= sim::CarSim::kStep) {
         if (driver_) {
             const bool horn = c.horn;
@@ -2599,6 +2679,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         keep_sane();
         ++physics_steps_;
         if (traffic_) step_loose_traffic(), touch_traffic(seconds - sim_time_ + sim::CarSim::kStep);
+        if (net_) net_controls_ = c, touch_players(net_now - (sim_time_ - sim::CarSim::kStep) * 1000);
         if (field_) field_->beside();
         sim_time_ -= sim::CarSim::kStep;
         if (timer_) {
@@ -2647,6 +2728,86 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         field_times_.waited += double(SDL_GetTicksNS() - t0) * 1e-6, field_times_.work += field_->work() * 1e3, ++field_times_.frames;
         place_field();
         if (race_) step_race(seconds);
+    }
+    step_players(seconds);
+}
+
+static_assert(MultiplayerOptions{}.port == net::kDefaultPort);
+
+void Drive::touch_players(double ms) {
+    const sim::V3 ours = sim_->state().position;
+    for (Remote& r : remotes_) {
+        if (!r.shown || !r.body) continue;
+        const sim::V3 d = r.remote.newest().position - ours;
+        if (d.x * d.x + d.z * d.z > 40.0 * 40.0) continue; // (not near: not moved each step)
+        r.body->set_state(r.remote.at(ms));
+        const bool hit = physics_steps_ - r.touched >= long(0.5 / sim::CarSim::kStep);
+        if (const double approach = net::touch_remote(*sim_, *r.body, r.remote, ms, hit); approach >= 0) {
+            if (hit && approach > 0.5) std::printf("multiplayer: touched %s at %.1f m/s\n", r.name.c_str(), approach);
+            r.touched = physics_steps_;
+        }
+    }
+}
+
+void Drive::step_players(double seconds) {
+    if (!net_ || net_ended_) return;
+    const double now = net_->session_ms();
+    const auto remote_of = [&](int id) -> Remote* {
+        for (Remote& r : remotes_)
+            if (r.id == id) return &r;
+        return nullptr;
+    };
+    const auto gone = [&](Remote& r) {
+        if (r.car != SIZE_MAX && players_) players_->hide(r.car, items_);
+        if (r.sound) r.sound->silence(), r.heard = false;
+        r.shown = false, r.id = -1;
+    };
+    net_->poll(
+        [&](int id, const net::CarSnapshot& s) {
+            if (Remote* r = remote_of(id)) r->remote.receive(s, now);
+        },
+        [&](int id) {
+            if (Remote* r = remote_of(id)) {
+                std::printf("multiplayer: %s left\n", r->name.c_str());
+                gone(*r);
+            }
+        });
+    if (net_->over()) {
+        std::printf("multiplayer: %s; driving on alone\n", net_->over_reason().c_str());
+        for (Remote& r : remotes_) gone(r);
+        net_ended_ = true;
+        return;
+    }
+    // Ours to the others, 30 times a second.
+    net_send_wait_ -= seconds;
+    if (net_send_wait_ <= 0) {
+        net_->send_state(net::snapshot(*sim_, net_controls_, own_lights_on(), now));
+        net_send_wait_ = std::max(net_send_wait_ + 1.0 / 30, 0.0);
+    }
+    // Theirs drawn where they are now.
+    for (Remote& r : remotes_) {
+        if (r.id < 0 || !r.body || !r.remote.known()) continue;
+        r.body->set_state(r.remote.at(now));
+        players_->move(r.car, *r.body, r.remote.newest().brake > kBrakeLit, r.remote.newest().lights, road(), items_);
+        r.shown = true;
+    }
+    net_report_wait_ -= seconds;
+    if (net_report_wait_ <= 0) {
+        net_report_wait_ = 2;
+        // Each car's newest state's age by the session clock, and the link it comes over (the host's, to a guest).
+        std::string line;
+        char one[160];
+        for (const Remote& r : remotes_) {
+            if (r.id < 0) continue;
+            if (r.remote.known()) std::snprintf(one, sizeof one, "%s%s %.0f ms old", line.empty() ? "" : ", ", r.name.c_str(), now - r.remote.newest().time);
+            else std::snprintf(one, sizeof one, "%s%s not heard yet", line.empty() ? "" : ", ", r.name.c_str());
+            line += one;
+            if (const auto info = net_->link(r.id); info && net_->host())
+                std::snprintf(one, sizeof one, " (%.0f ms round trip, %.1f%% lost)", info->rtt_ms, info->loss * 100), line += one;
+        }
+        if (const auto info = net_->link(0); info && !net_->host())
+            std::snprintf(one, sizeof one, "; to the host %.0f ms round trip, %.1f%% lost", info->rtt_ms, info->loss * 100), line += one;
+        if (!line.empty()) std::printf("multiplayer: %s\n", line.c_str());
     }
 }
 
@@ -2706,6 +2867,22 @@ void Drive::step_race(double seconds) {
 // The traffic as heard (docs/TRAFFIC.md): the nearest few within reach, each from its kind's recordings as a race's other
 // car is, its engine's speed from its own speed through its gears (moved without physics, it has no engine of its own):
 // up a gear past a shift point that rises with how hard it pulls away, down below one, its throttle from its pull.
+void Drive::hear_players(const sound::Listener& listener, double dt) {
+    constexpr float kReach = 150; // m
+    for (Remote& r : remotes_) {
+        if (!r.sound) continue;
+        const sim::V3& p = r.body ? r.body->state().position : sim::V3{};
+        if (!r.shown || !r.body || gr::length(gr::Vec3{float(p.x), float(p.y), float(p.z)} - listener.position) > kReach) {
+            if (r.heard) r.sound->silence(), r.heard = false;
+            continue;
+        }
+        const gr::Mat4 at = gr::Mat4::from(r.body->model_matrix());
+        const net::CarSnapshot& s = r.remote.newest();
+        sound::CarSoundState o = sound_state(*r.body, s.throttle, s.brake, gr::normalize(at.transform_point({0, 0, 1}) - at.transform_point({0, 0, 0})), nullptr);
+        r.sound->update(o, listener, dt), r.heard = true;
+    }
+}
+
 void Drive::hear_traffic(const sound::Listener& listener, double dt) {
     if (traffic_sounds_.empty() || !traffic_) return;
     constexpr float kReach = 120; // m

@@ -5,6 +5,7 @@
 // With a car on a track the car drives (docs/PHYSICS.md): keys and pad in docs/DRIVING.md. Esc (a pad's Start) pauses it
 // (docs/PAUSE.md).
 
+#include "multiplayer_options.h"
 #include "other_cars.h"
 
 #include "openac/launcher/settings.h"
@@ -43,6 +44,7 @@ struct SceneOptions {
     double strength = 1;    // DriveOptions::strength
     double grid_wait = 2;   // DriveOptions::grid_wait
     int heard = 4;          // DriveOptions::heard
+    MultiplayerOptions multiplayer; // DriveOptions::multiplayer
     float glide = 0; // DriveOptions::glide
     float follow = 0; // DriveOptions::follow
     std::string weather = "3_clear"; // DriveOptions::weather

@@ -104,6 +104,10 @@
 //            [--race <laps>] [--opponent <car folder>[/skins/<skin>]]...  a race: the other cars on the grid, from its
 //                                                        front, the car's own place passed over (docs/RACE.md)
 //            [--strength <percent>]                      the other drivers' strength (100; docs/RACE.md "Strength")
+//            [--host [--players <n>] [--port <n>]]      multiplayer: host a free roam for n players in all (2; up to 8), on
+//                                                        port 47630, the drive started once they have joined (docs/MULTIPLAYER.md)
+//            [--connect <address>[:<port>]]              join the host there, the same track and layout; [--name <name>] ours
+//                                                        as the others see it (the machine's user's)
 //            [--other-cars <level>,<pixels>[,<detail>]]  their most detailed level drawn (0: the main model), largest
 //                                                        pictures (0,2048; the Quest's 1,1024) and the levels' distances
 //                                                        scaled (1; the Quest's 0.5)
@@ -835,6 +839,11 @@ int main(int argc, char** argv) {
             scene.other_cars.made_levels = v == "off" ? 0.0f : v == "on" ? 0.0007f : float(std::atof(v.c_str())) * 0.001f;
         } else if (a == "--other-drivers" && i + 1 < argc) scene.other_cars.drivers = std::clamp(std::atoi(argv[++i]), 0, 2);
         else if (a == "--heard" && i + 1 < argc) scene.heard = std::max(std::atoi(argv[++i]), 0);
+        else if (a == "--host") scene.multiplayer.host = true;
+        else if (a == "--connect" && i + 1 < argc) scene.multiplayer.connect = argv[++i];
+        else if (a == "--port" && i + 1 < argc) scene.multiplayer.port = std::clamp(std::atoi(argv[++i]), 1, 65535);
+        else if (a == "--players" && i + 1 < argc) scene.multiplayer.players = std::clamp(std::atoi(argv[++i]), 2, 8);
+        else if (a == "--name" && i + 1 < argc) scene.multiplayer.name = argv[++i];
         else if (a == "--race-seed" && i + 1 < argc) scene.race_seed = unsigned(std::max(std::atoi(argv[++i]), 0));
         else if (a == "--strength" && i + 1 < argc) scene.strength = check.strength = std::clamp(std::atof(argv[++i]), 50.0, 100.0) / 100;
         else if (a == "--grid-wait" && i + 1 < argc) scene.grid_wait = std::max(std::atof(argv[++i]), 0.0);
@@ -1076,6 +1085,7 @@ int main(int argc, char** argv) {
         d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.rain = scene.rain, d.game = scene.game;
         d.traffic = scene.traffic, d.free_roam = scene.free_roam;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;
+        d.multiplayer = scene.multiplayer;
         d.max_picture = max_picture;
         // A player's drive, not a check's: the best laps are kept.
         const bool check = !shot.empty() || scene.report > 0 || scene.throttle > 0 || scene.steer != 0 || scene.steer_rate != 0 || headset.frames > 0;

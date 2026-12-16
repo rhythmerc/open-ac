@@ -86,6 +86,8 @@ public:
     void place(const V3& ground_point, const V3& forward);
     // Its motion as given from here on: m/s, and turning in rad/s about the world's axes.
     void set_motion(const V3& velocity, const V3& turning) { s_.velocity = velocity, s_.angular_velocity = turning; }
+    // Its whole state as given: a car another machine runs (another player's, net/car_state.h), drawn and touched here.
+    void set_state(const CarState& s) { s_ = s; }
     void step(const Controls& controls);
 
     const CarState& state() const { return s_; }
