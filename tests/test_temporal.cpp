@@ -83,6 +83,8 @@ TEST(temporal_sharpening_grows_with_the_enlargement) {
     CHECK(std::fabs(render::sharpen_strength(0.6f, 1120, 1680) - 0.6f) < 1e-5f);
     CHECK(std::fabs(render::sharpen_strength(0.6f, 840, 1680) - 0.6f) < 1e-5f);
     CHECK(render::sharpen_strength(0, 840, 1680) == 0 && render::sharpen_strength(3, 840, 1680) == 1);
+    // Fixed: as strong at every size, drawn whole too.
+    CHECK(render::sharpen_strength(0.4f, 1680, 1680, false) == 0.4f && render::sharpen_strength(0.4f, 840, 1680, false) == 0.4f);
     // The second history only for its switches.
     render::TemporalOptions o;
     CHECK(!o.steady());

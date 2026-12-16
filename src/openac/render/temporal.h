@@ -44,8 +44,10 @@ struct TemporalOptions {
                            // by its distance d from the pixel, frame pixels (0: all alike)
     bool clip = false;     // the history brought towards their mean until within them (else luma and chromas clamped each alone)
     // After the upscaler of AMD's FidelityFX Super Resolution 3.1, each a comparison (docs/PLAN.md, "Temporal upscaling"):
-    float sharpen = 0;         // the target sharpened from the history (temporal_sharpen.frag), at its strongest (0..1): reached
-                               // where the target is 1.5 times the frame a side, none at the frame's own size (sharpen_strength)
+    float sharpen = 0;         // the target sharpened from the history (temporal_sharpen.frag), at its strongest (0..1): with
+                               // sharpen_by_size, reached where the target is 1.5 times the frame a side, none at the frame's own
+                               // size; else at every size (sharpen_strength)
+    bool sharpen_by_size = true;
     bool keep_flicker = false; // where a pixel's luma flickers, the history kept past the clamp (temporal_steady.glsl)
     bool lock_thin = false;    // so too where a thin feature has been seen, while it lasts (its locks)
     bool settle = false;       // a pixel just revealed: the new frame in full, gathered wider, the clamp tight, until settled
@@ -130,9 +132,9 @@ FrameSize frame_size(int w, int h, float scale, bool temporal, int most_w, int m
 // TemporalOptions::texture_bias of a frame drawn `w` wide and shown `shown_w`: `bias`, or when enlarged what the target's
 // size asks for and a little more, at least a level.
 float enlarged_bias(float bias, int w, int shown_w);
-// TemporalOptions::sharpen's strength for a frame drawn `w` wide and shown `shown_w`: none at its own size, all of it from 1.5
-// times.
-float sharpen_strength(float sharpen, int w, int shown_w);
+// TemporalOptions::sharpen's strength for a frame drawn `w` wide and shown `shown_w`: `by_size`, none at its own size and all of
+// it from 1.5 times; else all of it at any size.
+float sharpen_strength(float sharpen, int w, int shown_w, bool by_size = true);
 // The jitter's places for it: 8, or when enlarged about 8 for each pixel of the target (16 to 128).
 unsigned temporal_places(int w, int shown_w);
 // The n-th of the jitter's `places` within a pixel (-0.5..0.5 each way; Halton's sequence in 2 and 3).

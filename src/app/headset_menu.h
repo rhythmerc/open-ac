@@ -48,7 +48,8 @@ public:
         bool taa_sharp = true;
         float taa_share_speed = 0, taa_box_falloff = 0; // HeadsetOptions'
         bool taa_clip = false;
-        float taa_sharpen = 0; // (these four: HeadsetOptions')
+        float taa_sharpen = 0; // (these five: HeadsetOptions')
+        bool taa_sharpen_by_size = true;
         bool taa_flicker = false, taa_locks = false, taa_settle = false;
         float texture_bias = 0;   // the world's pictures' mip bias while TAA is on
         int lights_per_tile = 16; // the most lights a grid's tile keeps (0: none drawn; HeadsetOptions::lights_per_tile)

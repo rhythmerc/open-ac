@@ -429,8 +429,8 @@ second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution
   - RCAS (`--taa-sharpen <0..1>`, the panel's "RCAS"): temporal_sharpen.frag, a pass after TAA's from the history it wrote
     (TAA's pass then writes the history alone), the target sharpened against the four pixels beside each as far as none of its
     colors leaves their range, half as much where it stands out from them alone. Its strength grows with the enlargement: none
-    at the frame's own size, all of it from 1.5 times a side (render::sharpen_strength). The compositor's sharpening is off
-    while it works.
+    at the frame's own size, all of it from 1.5 times a side (render::sharpen_strength; the panel's "By size"), or with
+    `--taa-sharpen-fixed` it is the same at every size, drawn whole too. The compositor's sharpening is off while it works.
   - Flicker (`--taa-flicker`): a second history beside the colors (RGBA8 at the target's size, temporal_steady.glsl) holds the
     last two frames' luma; a settled pixel moving slowly whose luma is more like the frame before last than the last keeps its
     history where the clamp would move it. FSR keeps three frames; ours two (the fourth byte is taken by settling).

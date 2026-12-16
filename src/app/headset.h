@@ -138,9 +138,11 @@ struct HeadsetOptions {
     // moves so many target pixels a frame (0: off), the clamp's samples counted by nearness (0: alike), the history clipped.
     float taa_share_speed = 0, taa_box_falloff = 0;
     bool taa_clip = false;
-    // After FSR 3.1's upscaler, comparisons (render::TemporalOptions; not kept in args.txt): the sharpening's strength after
-    // enlarging (0: off; the compositor's is off while it works), the flicker kept, thin features locked, pixels settling.
+    // After FSR 3.1's upscaler, comparisons (render::TemporalOptions; not kept in args.txt): the sharpening's strength (0: off;
+    // the compositor's is off while it works), by the enlargement or fixed, the flicker kept, thin features locked, pixels
+    // settling.
     float taa_sharpen = 0;
+    bool taa_sharpen_by_size = true;
     bool taa_flicker = false, taa_locks = false, taa_settle = false;
     float taa_spread = -1;    // the jitter's reach, of a pixel (below 0: half of one, all of one without MSAA)
     float texture_bias = -1;   // the world's pictures' mip bias while TAA is on (below 0: sharper)

@@ -85,7 +85,8 @@ bool render_part(SDL_GPUCommandBuffer* cmd, int w, int h) {
 #endif
 }
 
-float sharpen_strength(float sharpen, int w, int shown_w) {
+float sharpen_strength(float sharpen, int w, int shown_w, bool by_size) {
+    if (!by_size) return std::clamp(sharpen, 0.0f, 1.0f);
     if (w <= 0 || shown_w <= w) return 0;
     return std::clamp(sharpen, 0.0f, 1.0f) * std::clamp((float(shown_w) / float(w) - 1.0f) / 0.5f, 0.0f, 1.0f);
 }
@@ -296,7 +297,7 @@ bool TemporalAA::resolve(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* motion, cons
     const int k = enlarges() ? 1 : 0;
     // The second history and the sharpening, where asked for and possible.
     const bool steady = options.steady() && pipeline_[k][1] && pipeline_[k][3] && make_steady();
-    const float strength = sharpen_ ? sharpen_strength(options.sharpen, part_w_, part_out_w_) : 0.0f;
+    const float strength = sharpen_ ? sharpen_strength(options.sharpen, part_w_, part_out_w_, options.sharpen_by_size) : 0.0f;
     const bool sharpening = strength > 0 && pipeline_[k][2] && pipeline_[k][3];
     SDL_GPUColorTargetInfo ct[3] = {};
     int targets = 0;

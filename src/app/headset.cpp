@@ -470,7 +470,8 @@ struct DriveScene : HeadsetScene {
         if (!chosen.taa) return std::nullopt;
         return render::TemporalOptions{chosen.taa_blend, chosen.taa_clamp, chosen.taa_spread, chosen.texture_bias, chosen.taa_sharp, chosen.taa_car, chosen.taa_mirrors,
                                       chosen.taa_share_speed, chosen.taa_box_falloff, chosen.taa_clip,
-                                      chosen.taa_sharpen, chosen.taa_flicker, chosen.taa_locks, chosen.taa_settle};
+                                      chosen.taa_sharpen, chosen.taa_sharpen_by_size, chosen.taa_flicker, chosen.taa_locks,
+                                      chosen.taa_settle};
     }
     int msaa() const override { return chosen.msaa; }
     bool taa_auto() const override { return chosen.taa && chosen.taa_auto; }
@@ -745,7 +746,7 @@ struct DriveScene : HeadsetScene {
         live.taa_auto = chosen.taa_auto, live.taa_auto_off = taa_auto_off;
         live.taa_sharp = chosen.taa_sharp, live.taa_available = taa_available;
         live.taa_share_speed = chosen.taa_share_speed, live.taa_box_falloff = chosen.taa_box_falloff, live.taa_clip = chosen.taa_clip;
-        live.taa_sharpen = chosen.taa_sharpen, live.taa_flicker = chosen.taa_flicker, live.taa_locks = chosen.taa_locks;
+        live.taa_sharpen = chosen.taa_sharpen, live.taa_sharpen_by_size = chosen.taa_sharpen_by_size, live.taa_flicker = chosen.taa_flicker, live.taa_locks = chosen.taa_locks;
         live.taa_settle = chosen.taa_settle;
         live.texture_bias = chosen.texture_bias, live.taa_car = chosen.taa_car, live.taa_mirrors = chosen.taa_mirrors;
         live.msaa = chosen.msaa, live.mirror_msaa = chosen.mirror_msaa > 1;
@@ -813,7 +814,7 @@ struct DriveScene : HeadsetScene {
         chosen.taa_auto = live.taa_auto;
         chosen.taa_sharp = live.taa_sharp;
         chosen.taa_share_speed = live.taa_share_speed, chosen.taa_box_falloff = live.taa_box_falloff, chosen.taa_clip = live.taa_clip;
-        chosen.taa_sharpen = live.taa_sharpen, chosen.taa_flicker = live.taa_flicker, chosen.taa_locks = live.taa_locks;
+        chosen.taa_sharpen = live.taa_sharpen, chosen.taa_sharpen_by_size = live.taa_sharpen_by_size, chosen.taa_flicker = live.taa_flicker, chosen.taa_locks = live.taa_locks;
         chosen.taa_settle = live.taa_settle;
         chosen.texture_bias = live.texture_bias, chosen.lights_per_tile = live.lights_per_tile, chosen.lights_low = live.lights_low;
         chosen.ground_lights = live.ground_lights, chosen.ground_show = live.ground_show;
@@ -1208,7 +1209,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             if (const std::optional<bool> sharpen = scene.sharpen()) {
                 const bool whole = part.w >= size.shown_w && part.h >= size.shown_h;
                 // (Nor while TAA sharpens the picture itself.)
-                const bool own = temporal && render::sharpen_strength(temporal->sharpen, part.w, part.shown_w) > 0;
+                const bool own = temporal && render::sharpen_strength(temporal->sharpen, part.w, part.shown_w, temporal->sharpen_by_size) > 0;
                 const int sharpening = *sharpen && !scene.taa_auto_off && !whole && !own ? 1 : 0;
                 if (session->settings().sharpening != sharpening) {
                     gt3r::xr::Settings s = session->settings();
