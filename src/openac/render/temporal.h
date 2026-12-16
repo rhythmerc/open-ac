@@ -41,6 +41,11 @@ struct TemporalOptions {
     float box_falloff = 0; // the colours the history is kept within: each of the five samples counting exp(-box_falloff d^2)
                            // by its distance d from the pixel, frame pixels (0: all alike)
     bool clip = false;     // the history brought towards their mean until within them (else luma and chromas clamped each alone)
+    // The target sharpened from the history (temporal_sharpen.frag: AMD's RCAS; docs/PLAN.md, "Temporal upscaling"), at its
+    // strongest (0..1): with sharpen_by_size, reached where the target is 1.5 times the frame a side, none at the frame's own
+    // size; else at every size (sharpen_strength).
+    float sharpen = 0;
+    bool sharpen_by_size = true;
 };
 
 // A picture meant for w x h, drawn at `scale` times that a side: what is drawn, and what is shown.
@@ -64,7 +69,7 @@ public:
     ~TemporalAA();
     TemporalAA(const TemporalAA&) = delete;
     TemporalAA& operator=(const TemporalAA&) = delete;
-    bool valid() const { return pipeline_[0] && pipeline_[1] && linear_ && point_; }
+    bool valid() const { return pipeline_[0][0] && pipeline_[1][0] && linear_ && point_; }
 
     // The next frame's views, w x h pixels each, moved by its part of a pixel.
     Views jittered(const Views& views, int w, int h, const TemporalOptions& options);
@@ -89,7 +94,9 @@ private:
     SDL_GPUTextureFormat format_, history_format_;
     bool srgb_;
     int views_;
-    SDL_GPUGraphicsPipeline* pipeline_[2] = {}; // a target of the frame's size, a larger one
+    // A target of the frame's size, a larger one; each writing the target and the history, or the history alone (to sharpen).
+    SDL_GPUGraphicsPipeline* pipeline_[2][2] = {};
+    SDL_GPUGraphicsPipeline* sharpen_ = nullptr; // temporal_sharpen.frag
     SDL_GPUSampler* linear_ = nullptr;
     SDL_GPUSampler* point_ = nullptr;
     SDL_GPUTexture* color_ = nullptr;
@@ -112,6 +119,9 @@ FrameSize frame_size(int w, int h, float scale, bool temporal, int most_w, int m
 // TemporalOptions::texture_bias of a frame drawn `w` wide and shown `shown_w`: `bias`, or when enlarged what the target's
 // size asks for and a little more, at least a level.
 float enlarged_bias(float bias, int w, int shown_w);
+// TemporalOptions::sharpen's strength for a frame drawn `w` wide and shown `shown_w`: `by_size`, none at its own size and all of
+// it from 1.5 times; else all of it at any size.
+float sharpen_strength(float sharpen, int w, int shown_w, bool by_size = true);
 // The jitter's places for it: 8, or when enlarged about 8 for each pixel of the target (16 to 128).
 unsigned temporal_places(int w, int shown_w);
 // The n-th of the jitter's `places` within a pixel (-0.5..0.5 each way; Halton's sequence in 2 and 3).

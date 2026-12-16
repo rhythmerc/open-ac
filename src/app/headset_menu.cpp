@@ -191,7 +191,8 @@ HeadsetMenu::Live HeadsetMenu::everything_shown() {
     l.space_warp = l.space_warp_running = l.space_warp_edges = true;
     l.taa = l.taa_available = l.can_sharpen = l.sharpen = l.dynamic_available = l.dynamic_resolution = true;
     l.taa_auto = l.taa_auto_off = l.dynamic_upscale = l.taa_clip = true;
-    l.taa_share_speed = 8, l.taa_box_falloff = 2;
+    l.taa_share_speed = 8, l.taa_box_falloff = 2, l.taa_sharpen = 0.5f;
+    l.taa_sharpen_by_size = true;
     l.dynamic_size = 0.85f, l.dynamic_hold = 80;
     l.mirrors = l.mirror_perspective = l.mirror_stereo = true;
     l.reflection_size = 512, l.reflection_faces = 6, l.msaa = 4;
@@ -428,6 +429,15 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     ImGui::Unindent();
     ImGui::EndDisabled();
     ImGui::EndDisabled();
+    labeled("RCAS", [&] {
+        ImGui::SliderFloat("##taarcas", &live.taa_sharpen, 0.0f, 1.0f, live.taa_sharpen > 0 ? "%.2f" : "Off", ImGuiSliderFlags_AlwaysClamp);
+    });
+    ImGui::SetItemTooltip("The picture sharpened after TAA (FSR's RCAS); the headset's own sharpening is off while it works");
+    ImGui::Indent();
+    ImGui::Checkbox("By size", &live.taa_sharpen_by_size);
+    ImGui::SetItemTooltip("RCAS this strong from 1.5 times the drawn size, less below, none drawn whole; off: this strong at "
+                          "every size");
+    ImGui::Unindent();
     labeled("Blend", [&] { ImGui::SliderFloat("##taablend", &live.taa_blend, 0.04f, 0.5f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
     ImGui::SetItemTooltip("The new frame's share: lower is steadier, higher smears less");
     labeled("Clamp", [&] { ImGui::SliderFloat("##taaclamp", &live.taa_clamp, 0.5f, 3.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });

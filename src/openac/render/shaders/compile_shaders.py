@@ -50,6 +50,10 @@ SHADERS = [("forward_vert", "forward.vert", []), ("forward_vert_multiview", "for
            ("cloud_march_frag_temporal", "cloud_march.frag", ["TEMPORAL"]),
            ("temporal_vert", "temporal.vert", []), ("temporal_vert_multiview", "temporal.vert", ["MULTIVIEW"]),
            ("temporal_frag", "temporal.frag", []), ("temporal_upscale_frag", "temporal_upscale.frag", []),
+           # Their forms writing the history alone (the target then sharpened from it).
+           ("temporal_frag_history", "temporal.frag", ["HISTORY_ONLY"]),
+           ("temporal_upscale_frag_history", "temporal_upscale.frag", ["HISTORY_ONLY"]),
+           ("temporal_sharpen_frag", "temporal_sharpen.frag", []),
            ("temporal_mirror_frag", "temporal_mirror.frag", []),
            ("light_low_vert", "light_low.vert", []), ("light_low_vert_multiview", "light_low.vert", ["MULTIVIEW"]),
            ("light_low_frag", "light_low.frag", []), ("light_low_steady_frag", "light_low_steady.frag", []),

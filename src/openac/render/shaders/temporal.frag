@@ -25,8 +25,12 @@ layout(set = 3, binding = 0) uniform TemporalFragmentUniforms {
     vec4 last;   // the history's size, and one over its texture's
 };
 
+#ifdef HISTORY_ONLY
+layout(location = 0) out mediump vec4 o_history; // (the target written from it by temporal_sharpen.frag)
+#else
 layout(location = 0) out mediump vec4 o_color;
 layout(location = 1) out mediump vec4 o_history;
+#endif
 
 mediump vec3 display(mediump vec3 c) { return target.x > 0.5 ? sqrt(c) : c; }
 
@@ -80,6 +84,8 @@ void main() {
             }
         }
     }
+#ifndef HISTORY_ONLY
     o_color = vec4(target.x > 0.5 ? c * c : c, 1.0);
+#endif
     o_history = vec4(c, own.a);
 }

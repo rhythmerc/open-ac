@@ -76,6 +76,17 @@ TEST(an_enlarged_frame_reads_its_pictures_sharper_and_jitters_over_more_places) 
     CHECK(render::temporal_places(840, 1680) == 32 && render::temporal_places(420, 1680) == 128);
 }
 
+TEST(temporal_sharpening_grows_with_the_enlargement) {
+    // None at the frame's own size (there it reads worse), half of it at 1.25 times a side, all of it from 1.5.
+    CHECK(render::sharpen_strength(1, 1680, 1680) == 0 && render::sharpen_strength(1, 1680, 1344) == 0);
+    CHECK(std::fabs(render::sharpen_strength(1, 1344, 1680) - 0.5f) < 1e-5f);
+    CHECK(std::fabs(render::sharpen_strength(0.6f, 1120, 1680) - 0.6f) < 1e-5f);
+    CHECK(std::fabs(render::sharpen_strength(0.6f, 840, 1680) - 0.6f) < 1e-5f);
+    CHECK(render::sharpen_strength(0, 840, 1680) == 0 && render::sharpen_strength(3, 840, 1680) == 1);
+    // Fixed: as strong at every size, drawn whole too.
+    CHECK(render::sharpen_strength(0.4f, 1680, 1680, false) == 0.4f && render::sharpen_strength(0.4f, 840, 1680, false) == 0.4f);
+}
+
 TEST(temporal_jitter_covers_the_pixel_evenly) {
     std::set<std::pair<float, float>> places;
     float sx = 0, sy = 0;

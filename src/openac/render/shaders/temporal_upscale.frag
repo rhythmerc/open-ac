@@ -29,8 +29,12 @@ const mediump float kFall = 4.0;
 // has not drawn is kept there. Where it moves kFast pixels of the target a frame or more, params.y alone.
 const mediump float kStill = 3.0, kFast = 4.0;
 
+#ifdef HISTORY_ONLY
+layout(location = 0) out mediump vec4 o_history; // (the target written from it by temporal_sharpen.frag)
+#else
 layout(location = 0) out mediump vec4 o_color;
 layout(location = 1) out mediump vec4 o_history;
+#endif
 
 mediump vec3 display(mediump vec3 c) { return target.x > 0.5 ? sqrt(c) : c; }
 
@@ -113,5 +117,7 @@ void main() {
         c = max(from_ycc(out_ycc), vec3(0.0));
     }
     o_history = vec4(c, own_kind);
+#ifndef HISTORY_ONLY
     o_color = vec4(target.x > 0.5 ? c * c : c, 1.0);
+#endif
 }

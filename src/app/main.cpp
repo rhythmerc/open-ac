@@ -75,7 +75,7 @@
 //   --no-dynamic-upscale                                 (headset, with it and --taa) the compositor stretches what is
 //                                                        drawn smaller, where TAA enlarges it to the eyes' size (the default)
 //   --dynamic-least <percent>                            (headset) the least dynamic resolution goes to, percent of the
-//                                                        size chosen, a side (80; the pause screen's Minimum Resolution)
+//                                                        size chosen, a side (70; the pause screen's Minimum Resolution)
 //   --dynamic-hold <percent>                             (headset) dynamic resolution held at so many percent of the size
 //                                                        chosen, a side (TAA's part of it), whatever the load (for comparisons)
 //   --warp-edges                                         space warp's motion steady at edges in depth: the side moving
@@ -250,6 +250,9 @@
 //   --taa-clip                                           whole share where the picture moves so many pixels a frame (0: off),
 //                                                        the clamp's samples counting exp(-k d^2) by nearness (0: alike), the
 //                                                        history clipped towards their mean
+//   --taa-sharpen 0..1, --taa-sharpen-fixed             (headset) the picture sharpened after TAA (AMD's RCAS; 1): that strong
+//                                                        from 1.5 times the drawn size, none drawn whole; fixed: at every size;
+//                                                        the compositor's sharpening off while it works
 //   --taa-spread 0..1, --taa-bias -2..1                  its jitter's reach, of a pixel (0.5; without MSAA 1); added to
 //                                                        the mip levels of the world's pictures while it is on (0)
 //   --taa-car, --no-mirror-taa                           the car too; not the mirrors' pictures
@@ -897,6 +900,8 @@ int main(int argc, char** argv) {
         else if (a == "--taa-share-speed" && i + 1 < argc) headset.taa_share_speed = std::clamp(float(std::atof(argv[++i])), 0.0f, 100.0f);
         else if (a == "--taa-box-falloff" && i + 1 < argc) headset.taa_box_falloff = std::clamp(float(std::atof(argv[++i])), 0.0f, 4.0f);
         else if (a == "--taa-clip") headset.taa_clip = true;
+        else if (a == "--taa-sharpen" && i + 1 < argc) headset.taa_sharpen = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
+        else if (a == "--taa-sharpen-fixed") headset.taa_sharpen_by_size = false;
         else if (a == "--taa-clamp" && i + 1 < argc)
             scene.taa_clamp = headset.taa_clamp = std::clamp(float(std::atof(argv[++i])), 0.0f, 10.0f);
         else if (a == "--anisotropy" && i + 1 < argc) scene.anisotropy = headset.anisotropy = std::atoi(argv[++i]);

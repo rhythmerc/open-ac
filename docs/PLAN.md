@@ -422,6 +422,57 @@ second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution
   of Jimenez (the current frame's neighbours standing in for the history's, a bicubic's sharpening from one look: a cost to
   measure on the Quest), a per-pixel count of samples (Herzog et al. 2010, Yang et al. 2009: the history's alpha has 2 bits, taken),
   jitter by speed (Jimenez: 16 Halton places no better than 1 or 2 in motion; in every material's vertex shader).
+- After the upscaler of AMD's FidelityFX Super Resolution 3.1 (its MIT source read for its methods; FSR 4 is a neural network,
+  not for the Quest): its whole pipeline (7 to 8 passes in compute) costs more than it gives here (Snapdragon GSR 2 above; Arm
+  ASR's published times scale to some 10 to 15 ms for both eyes at 1.5), so four of its pieces were built and measured. RCAS is
+  kept, the headset's default; the other three were taken out for their cost (2026-12-16, the user in the headset):
+  - RCAS (`--taa-sharpen <0..1>`, 1 by default in the headset; the panel's "RCAS"): temporal_sharpen.frag, a pass after TAA's
+    from the history it wrote (TAA's pass then writes the history alone), the target sharpened against the four pixels beside
+    each as far as none of its colors leaves their range, half as much where it stands out from them alone. Its strength grows
+    with the enlargement: none at the frame's own size, all of it from 1.5 times a side (render::sharpen_strength; the panel's
+    "By size"), or with `--taa-sharpen-fixed` it is the same at every size, drawn whole too. The compositor's sharpening is off
+    while it works. The user, in the headset: "absolutely worth the cost"; with it the least dynamic resolution goes back to 70%.
+  - Taken out: Flicker (a second history, RGBA8 at the target's size, of the last two frames' luma: a settled, slow pixel whose
+    luma swung back kept its history past the clamp), Locks (a luma ridge a pixel wide among the new frame's 3 x 3 kept its
+    history so while it lasted) and Settle (a pixel just revealed counting the new frame more, clamped tight and gathered wider,
+    over three frames).
+
+  The simulated headset as above (Magione, eyes 840 wide, against 1680 with 4x MSAA; error parked and at 120 km/h through the
+  windscreen and side window, and the parked change a frame through the windscreen):
+
+  | | Parked: windscreen, side, change a frame | At 120 km/h: windscreen, side |
+  |---|---|---|
+  | TAA, the size chosen | 4.21, 4.10, 2.99 | 5.58, 4.80 |
+  | Flicker | 4.14, 4.07, 2.73 | 5.58, 4.85 |
+  | Locks | 4.17, 4.09, 2.87 | 5.58, 4.80 |
+  | Settle | 4.21, 4.10, 2.99 | 5.66, 4.92 |
+  | All three | 4.12, 4.08, 2.68 | 5.66, 4.96 |
+  | 80%, upscaled | 4.49, 4.70, 1.66 | 7.45, 6.31 |
+  | RCAS 1 (0.5 at 80%) | 4.29, 4.49, 1.82 | 7.29, 6.21 |
+  | Flicker / Locks | 4.47, 4.69, 1.62 / 1.64 | 7.45, 6.36 / 6.31 |
+  | Settle | 4.51, 4.70, 1.68 | 7.45, 6.27 |
+  | All four | 4.27, 4.50, 1.77 | 7.30, 6.21 |
+
+  Parked, Flicker and Locks take a tenth off the change from frame to frame at the size chosen (less upscaled, where it is
+  already half as much); at speed they do nothing, as meant (Flicker by its rule, Locks as the thin features move on). RCAS
+  takes back about half of what upscaling loses to the size chosen parked, and some at speed, for a little more change a frame.
+  Settle cannot show here what it is for (trails where things are revealed); at speed at the size chosen it costs a little.
+  Not worth their cost in the headset; RCAS is.
+  On the Quest 3 (the Eiger's short trail, parked, the player's settings without rain or other cars: eyes 1.25, 2x MSAA,
+  space warp; 15 s of the runtime's GPU times a run, interleaved). The runtime set the GPU's clock by the load, 599 MHz for the
+  lighter runs and 640 for the heavier, so the costs at 80% are in the GPU's cycles, as milliseconds at 640:
+
+  | | Drawn whole (all at 640 MHz) | Held at 80%, upscaled |
+  |---|---|---|
+  | TAA as it is | 20.51 ms | 19.1 ms at 599 (17.9 at 640) |
+  | Flicker, Locks and Settle | +0.8 | +1.4 |
+  | Locks alone | +0.8 | |
+  | RCAS (fixed 0.5 drawn whole; 1 by size at 80%) | +0.75 | +1.1 |
+  | All four | | +2.2 |
+
+  Most of what the three cost is their second history's reading and writing, not their sums: Locks alone costs as much as all
+  three. On the same drive held at 80%, TAA with the car and no MSAA (`--msaa 1 --taa-car`) took 19.02 ms against 19.25 for TAA
+  without the car over 2x MSAA, both at 599 MHz: a quarter of a millisecond, about 1%.
 - With the first version (2026-12-08, eyes at 1.2, MSAA 2, mirrors in stereo with four samples) the runtime told 20 ms at Monza 1966
   (312/67, X-Bow), 21 at Spa (911 GT3 R) and the Eiger's short trail (M4); the size was down for 42% of the drive at Spa and 14% at the
   Eiger, with 8 frames late in 7 minutes at Spa after the start.

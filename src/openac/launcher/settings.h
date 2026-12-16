@@ -23,7 +23,7 @@ struct PlayerSettings {
     Reflections reflections = Reflections::Sky;
     bool grass = true; // a track's grass and bushes (render::MeshSurface::grass)
     bool dynamic_resolution = true;
-    int min_resolution = 80; // the least dynamic resolution goes to, percent of the resolution chosen (the headset's)
+    int min_resolution = 70; // the least dynamic resolution goes to, percent of the resolution chosen (the headset's)
     bool space_warp = true;
     // The wheel in the hands: its turn, lock to lock, and how strongly the hands feel each thing, percent.
     int wheel_degrees = 360;
