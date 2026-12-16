@@ -595,7 +595,7 @@ int write_shot(const LauncherOptions& o) {
     {
         launcher::Session s = launcher::read_session(session_file());
         const std::string folder = game_folder(o, s);
-        auto view = LauncherView::create(r, w * kOver, h * kOver, o.headset ? 1.25f * kOver : float(kOver), o.headset, {});
+        auto view = LauncherView::create(r, w * kOver, h * kOver, o.headset ? 1.25f * kOver : float(kOver), o.headset, {}, o.manager);
         if (!view) return 1;
         // A race's results as a drive left them (race-results.json in the player's folder).
         std::unique_ptr<ui::PauseView> results;
@@ -624,11 +624,12 @@ int write_shot(const LauncherOptions& o) {
         if (!o.jobs_state.empty() || !o.pack_state.empty()) view->set_jobs(made_up_jobs(o.jobs_state, o.pack_state, s.track, library));
         if (o.sheet == "jobs") view->show_jobs(true);
         if (o.sheet == "confirm") view->show_pack_confirm();
-        if (!o.headset_state.empty() || o.screen == "headset") {
+        if (!o.headset_state.empty() || o.screen == "headset" || o.manager) {
             const std::string state = o.headset_state.empty() ? "connected" : o.headset_state;
             view->set_headset(made_up_headset(state, library), state != "no-install");
         }
-        view->show(screen_of(o.screen)), view->set_progress("Reading the track and the car", 0.6f);
+        if (!o.manager || o.screen == "folder" || o.screen == "headset" || o.screen == "reading") view->show(screen_of(o.screen));
+        view->set_progress("Reading the track and the car", 0.6f);
         size_t clicked = 0;
         bool hovered = !o.hover, wheeled = !o.wheel;
         for (int still = 0; still < 3 || clicked < o.clicks.size() || !hovered || !wheeled;) { // until everything asked for is in
@@ -723,7 +724,8 @@ int run_launcher(const LauncherOptions& o) {
 #else
     const SDL_WindowFlags api = 0;
 #endif
-    SDL_Window* window = SDL_CreateWindow("open-ac", int(1280 * scale0), int(800 * scale0), SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | api);
+    SDL_Window* window = SDL_CreateWindow(o.manager ? "open-ac Manager" : "open-ac", int(1280 * scale0), int(800 * scale0),
+                                          SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | api);
     SDL_Renderer* r = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
     if (!r) {
         std::fprintf(stderr, "no window: %s\n", SDL_GetError());
@@ -764,6 +766,8 @@ int run_launcher(const LauncherOptions& o) {
 #if !defined(SDL_PLATFORM_ANDROID)
         if (auto finder = transfer::desktop_finder(); finder && !headset) link = std::make_unique<transfer::HeadsetLink>(std::move(finder));
 #endif
+        // (the manager is its Headset screen: without a route to a headset in this build, one never plugged in)
+        const bool link_none = o.manager && !link;
         // Steam, the headset's alone: the catalog read again when it changes, the code drawn while signing in, the
         // library read again as downloads arrive.
         std::unique_ptr<steam::Service> steam;
@@ -771,7 +775,7 @@ int run_launcher(const LauncherOptions& o) {
         // CSP's configs (docs/CSP_CONFIGS.md), a PC's and the headset's: checked as it starts, the set fetched when
         // there is none; a track's extras when it is chosen.
         std::unique_ptr<configs::Service> csp;
-        if (const std::string f = configs::default_folder(); !f.empty()) {
+        if (const std::string f = configs::default_folder(); !f.empty() && !o.manager) {
             configs::Service::Options co;
             co.folder = f;
             csp = std::make_unique<configs::Service>(std::move(co));
@@ -969,8 +973,9 @@ int run_launcher(const LauncherOptions& o) {
                     view->resize(w * kOver, h * kOver, dp * kOver);
                 } else {
                     std::printf("the window %dx%d, %.2f to the design's pixel, %s\n", w, h, double(dp), SDL_GetRendererName(r));
-                    view = LauncherView::create(r, w * kOver, h * kOver, dp * kOver, headset, actions);
+                    view = LauncherView::create(r, w * kOver, h * kOver, dp * kOver, headset, actions, o.manager);
                     if (!view) break;
+                    if (link_none) view->set_headset({}, false);
 #if defined(SDL_PLATFORM_ANDROID)
                     view->set_base_files(base_files);
 #endif
@@ -1064,7 +1069,7 @@ int run_launcher(const LauncherOptions& o) {
                     if (!adopt) {
                         library = std::move(l);
                         view->set_library(library, session);
-                        if (o.screen != "car" && !library.empty()) view->show(screen_of(o.screen));
+                        if (o.screen != "car" && !library.empty() && !o.manager) view->show(screen_of(o.screen));
                     } else if (!l.empty()) {
                         launcher::Session s = view->session();
                         s.folder = l.content, library = std::move(l);

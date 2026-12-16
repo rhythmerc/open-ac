@@ -9,7 +9,7 @@
 <body data-model="launcher">
 
 <header data-if="!headset &amp;&amp; screen != 'starting' &amp;&amp; screen != 'reading'">
-	<div class="brand">open-ac<span class="brand-sub" data-if="screen == 'headset'"> Headset</span></div>
+	<div class="brand">open-ac<span class="brand-sub" data-if="manager"> Manager</span><span class="brand-sub" data-if="!manager &amp;&amp; screen == 'headset'"> Headset</span></div>
 	<div class="header-end">
 		<button class="hs-item" data-if="hs_on" data-class-here="screen == 'headset'" data-event-click="go('headset')">
 			<div class="hs-line">
@@ -26,8 +26,8 @@
 			<div class="jobs-status" data-if="jobs_label != ''"><p>{{jobs_label}}</p><div class="dl-chip-bar" data-if="jobs_bar"><div class="dl-chip-fill" data-style-width="jobs_share"/></div></div>
 		</button>
 		<button class="link" data-if="screen == 'car' || screen == 'track' || screen == 'mode'" data-event-click="add_mod">Add a mod</button>
-		<button class="link" data-if="screen != 'folder' &amp;&amp; screen != 'headset'" data-event-click="go('folder')">Content folder</button>
-		<button class="link" data-if="screen == 'headset'" data-event-click="back">Back to the session</button>
+		<button class="link" data-if="screen != 'folder' &amp;&amp; (screen != 'headset' || manager)" data-event-click="go('folder')">Content folder</button>
+		<button class="link" data-if="screen == 'headset' &amp;&amp; !manager" data-event-click="back">Back to the session</button>
 	</div>
 </header>
 
@@ -306,7 +306,8 @@
 
 <main id="folder" data-if="screen == 'folder'">
 	<h1 class="big" data-if="!headset">Where is Assetto Corsa?</h1>
-	<p class="lead" data-if="!headset">open-ac drives the cars and tracks you already own. Pick the folder the game is installed in. Nothing in it is changed.</p>
+	<p class="lead" data-if="!headset &amp;&amp; !manager">open-ac drives the cars and tracks you already own. Pick the folder the game is installed in. Nothing in it is changed.</p>
+	<p class="lead" data-if="manager">open-ac sends the cars and tracks you already own to your headset. Pick the folder the game is installed in. Nothing in it is changed.</p>
 	<div class="path" data-if="!headset">
 		<input type="text" data-value="folder"/>
 		<button class="outlined" data-event-click="choose_folder">Choose a folder</button>
@@ -397,8 +398,8 @@
 <main id="empty" data-if="screen == 'empty'">
 	<h1 class="big">Add your cars and tracks</h1>
 	<div class="ways">
-		<section class="panel way"><h2>From open-ac on your PC</h2><p>Plug the headset in, start open-ac, and click Headset in open-ac's header.</p></section>
-		<section class="panel way"><h2>By hand</h2><p>Copy cars into {{folder_name}}/cars and tracks into {{folder_name}}/tracks.</p><p>Assetto Corsa's base files still come from open-ac on a PC with Assetto Corsa.</p></section>
+		<section class="panel way"><h2>From your PC</h2><p>Plug the headset in and start open-ac Manager.</p></section>
+		<section class="panel way"><h2>By hand</h2><p>Copy cars into {{folder_name}}/cars and tracks into {{folder_name}}/tracks.</p><p>Assetto Corsa's base files still come from open-ac Manager on a PC with Assetto Corsa.</p></section>
 	</div>
 	<div class="then">
 		<button class="outlined" data-event-click="add_mod">Add a mod</button>
@@ -410,9 +411,9 @@
 <main id="game-files" data-if="screen == 'game-files'">
 	<div class="heading"><h1 class="big">One more step on your PC</h1><p class="lead">{{library_line}}</p></div>
 	<div class="steps">
-		<section class="panel step"><p class="step-n">1</p><p><span class="strong">Open open-ac</span> on your PC.</p></section>
+		<section class="panel step"><p class="step-n">1</p><p><span class="strong">Open open-ac Manager</span> on your PC.</p></section>
 		<section class="panel step"><p class="step-n">2</p><p><span class="strong">Plug the headset in</span>, and allow file access when it asks.</p></section>
-		<section class="panel step"><p class="step-n">3</p><p><span class="strong">Press Send base files</span> on its Headset screen. This screen moves on when they arrive.</p></section>
+		<section class="panel step"><p class="step-n">3</p><p><span class="strong">Press Send base files.</span> This screen moves on when they arrive.</p></section>
 	</div>
 	<div class="then">
 		<button class="outlined" data-event-click="go('car')">Look at your cars</button>

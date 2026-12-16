@@ -14,6 +14,9 @@ struct LauncherOptions {
     std::string program;             // this program's path, as it was started
     std::vector<std::string> drive;  // arguments every drive is given
     std::string folder;              // the game's folder (or its content folder) instead of the one kept or found
+    // open-ac-manager (src/manager): the Headset screen alone, with the folder it sends from; no drive, no CSP configs,
+    // no mods. Its window is "open-ac Manager"; the folder is the one the launcher keeps.
+    bool manager = false;
     // For checks: a picture of a screen ("car", "track", "mode", "folder", "starting", "reading", "empty", "game-files",
     // "headset", "sign-in", "settings", "mod")
     // written; its window is never shown.

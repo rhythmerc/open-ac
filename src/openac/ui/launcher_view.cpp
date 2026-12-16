@@ -337,6 +337,7 @@ struct LauncherView::State {
 
     // The headset on a PC's cable (set_headset).
     bool hs_on = false, base_here = false;
+    bool manager = false; // open-ac-manager: the Headset screen and the folder's alone
     transfer::Snapshot hs;
     std::set<std::string> picked; // keys chosen to send
     Screen session_screen = Screen::Car; // where Back to the session goes
@@ -512,6 +513,7 @@ bool LauncherView::State::bind() {
     ok &= c.Bind("traffic_densities", &traffic_densities) && c.Bind("traffic_fills", &traffic_fills) && c.Bind("traffic_cards", &traffic_cards) && c.Bind("traffic_list", &traffic_list);
     ok &= c.Bind("traffic_choosing", &traffic_choosing) && c.Bind("traffic_lanes", &traffic_lanes);
     ok &= c.Bind("stations", &stations) && c.Bind("time", &time) && c.Bind("car_letters", &car_letters) && c.Bind("track_letters", &track_letters) && c.Bind("folder_usable", &folder_usable) && c.Bind("headset", &v_headset) && c.Bind("base_files", &base_files);
+    ok &= c.Bind("manager", &manager);
     for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "pick_weather", "pick_start", "pick_kind", "drive",
                              "cancel", "choose_folder", "use_folder", "look_again", "hs_pick", "hs_tab", "hs_which", "hs_send", "send_base",
                              "try_again", "back", "pick_mode", "pick_fill", "less", "more", "press_place", "pick_opponent", "to_grid",
@@ -1323,6 +1325,7 @@ void LauncherView::State::download(steam::Service::Kind kind, const std::string&
 
 LauncherView::Screen LauncherView::State::first_screen() const {
     using Account = steam::Service::Account;
+    if (manager) return library.empty() ? Screen::Folder : Screen::Headset;
     const bool steam_account = signed_in() || (steam_on && steam.account == Account::Connecting);
     if (steam_on && session.folder.empty()) return !skip_steam && !steam_account ? Screen::SignIn : Screen::Folder;
     if (!library.empty()) return base_files || signed_in() ? Screen::Car : Screen::GameFiles;
@@ -1671,12 +1674,13 @@ LauncherView::~LauncherView() {
     if (s_->ground_coming.valid()) s_->ground_coming.wait();
 }
 
-std::unique_ptr<LauncherView> LauncherView::create(SDL_Renderer* renderer, int width, int height, float dp, bool headset, Actions actions) {
+std::unique_ptr<LauncherView> LauncherView::create(SDL_Renderer* renderer, int width, int height, float dp, bool headset, Actions actions,
+                                                   bool manager) {
     if (!start()) return nullptr;
     PictureElement::register_element(), StartMapElement::register_element(), register_launcher_elements();
     std::unique_ptr<LauncherView> v(new LauncherView);
     State& s = *v->s_;
-    s.actions = std::move(actions), s.headset = s.v_headset = headset;
+    s.actions = std::move(actions), s.headset = s.v_headset = headset, s.manager = manager && !headset;
     s.surface = Surface::create(renderer, "launcher", width, height);
     if (!s.surface || !s.bind()) return nullptr;
     s.surface->set_theme("headset", headset);

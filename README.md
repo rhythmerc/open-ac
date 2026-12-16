@@ -28,6 +28,7 @@ build/open-ac                                                     # the launcher
 build/open-ac --track <assettocorsa>/content/tracks/<track> --car <assettocorsa>/content/cars/<car>  # that drive
 build/open-ac <assettocorsa>/content/cars/<car>                   # the car's model; drag to turn, wheel to zoom
 build/open-ac <assettocorsa>/content/cars/<car> --unpack <folder>  # its data.acd unpacked
+build/open-ac-manager                                             # cars, tracks and base files sent to a Quest on its cable
 ```
 
 ## License

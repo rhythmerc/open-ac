@@ -73,6 +73,21 @@ A car, a track or the base files show on the headset only once every file of the
   - **Not enough room**: a send that would leave less than 0.5 GB free is not started. The design's failure card
     gives how much is short.
 
+## open-ac Manager
+
+`open-ac-manager` is the PC's side of the headset alone: the Headset screen and the folder it sends from (Content
+folder), in a window called "open-ac Manager". It has no session, no drive, no CSP configs and no mods. It is the
+program a player without a PC drive uses; the full `open-ac` on a PC has the same Headset screen behind its header's
+item.
+
+- It starts on the Headset screen, or on "Where is Assetto Corsa?" when it has no cars and tracks. The header's item
+  goes back from there.
+- It keeps the folder where `open-ac` keeps it (`session.json` in the player's folder): either finds the other's.
+- A build without a route to a headset (Windows until WPD is built) shows "Plug in your headset" always.
+- The headset's own screens (Empty, One more step on your PC) send the player to open-ac Manager.
+- A picture: `open-ac-manager --shot out.png [--screen headset | folder | reading] [--headset <state>] [--size <w>x<h>]`
+  (states as in "In the code").
+
 ## The PC's Headset screen
 
 As in the designs:
@@ -84,7 +99,7 @@ As in the designs:
   - "Quest 3 22.8 GB free".
   - "Quest 3 sending 62%": with a thin bar under it.
 
-  It opens the Headset screen.
+  It opens the Headset screen. In open-ac Manager the header holds the item and Content folder alone.
 - **None plugged in**: "Plug in your headset", with how many cars and tracks are on this PC.
 - **File access off**: the Quest is on the USB bus without its MTP interface. The screen shows the three steps (the
   Notifications bell, USB Detected, waiting), and "Nothing happened?" with the replug.

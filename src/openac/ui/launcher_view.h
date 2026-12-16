@@ -64,9 +64,11 @@ public:
     // folder and the room on the headset.
     enum class Screen { Car, Track, Mode, Folder, Starting, Reading, Empty, GameFiles, Headset, SignIn, Settings };
 
-    // On `width` x `height` pixels with `dp` pixels to the design's one. `headset`: the Quest's panel. Null (logged)
-    // when RmlUi cannot show it.
-    static std::unique_ptr<LauncherView> create(SDL_Renderer* renderer, int width, int height, float dp, bool headset, Actions actions);
+    // On `width` x `height` pixels with `dp` pixels to the design's one. `headset`: the Quest's panel. `manager`: the
+    // PC's headset manager (open-ac-manager), the Headset screen alone and the folder it sends from: no session, no
+    // drive. Null (logged) when RmlUi cannot show it.
+    static std::unique_ptr<LauncherView> create(SDL_Renderer* renderer, int width, int height, float dp, bool headset, Actions actions,
+                                                bool manager = false);
     ~LauncherView();
 
     // What there is to choose from, and the choice (settled to it). Shows the car's screen; without cars or tracks the

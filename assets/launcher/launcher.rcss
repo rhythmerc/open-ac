@@ -313,6 +313,7 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .bar-fill { height: 6dp; border-radius: 3dp; background-color: var(--oa-accent); }
 /* Nothing chosen yet (Steam's first start): the picture's place, empty, with the download mark. */
 .figures .unit { flex: 1 1 0; min-width: 0; }
+.hs-room .figures .unit { flex: 0 0 auto; } /* (the room's figures keep their words on their lines) */
 .unchosen { position: relative; box-sizing: border-box; height: 230dp; border: 1.5dp var(--oa-hairline); border-radius: 20dp; background-color: transparent; }
 .unchosen .get { display: block; opacity: 0.5; }
 .view.unchosen { height: 272dp; }

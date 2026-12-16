@@ -279,13 +279,13 @@ struct Used {
     std::string folder;
     std::vector<std::string> tracks_asked, retried; // CSP's configs
 
-    explicit Used(const std::string& content, bool headset = false, float dp = 1) {
+    explicit Used(const std::string& content, bool headset = false, float dp = 1, bool manager = false) {
         ui::LauncherView::Actions a;
         a.drive = [this] { ++drives; };
         a.use_folder = [this](const std::string& f) { folder = f; };
         a.configs_track = [this](const std::string& t) { tracks_asked.push_back(t); };
         a.configs_try_again = [this](const std::string& k) { retried.push_back(k); };
-        view = ui::LauncherView::create(r, 1280, 800, dp, headset, a);
+        view = ui::LauncherView::create(r, 1280, 800, dp, headset, a, manager);
         if (view) view->set_library(read_library(content), {}), settle();
     }
     ~Used() {
@@ -369,6 +369,23 @@ TEST(launcher_used) {
     CHECK(u.folder == other);
     u.view->set_library({}, {}), u.settle(); // nothing to drive: where is it?
     CHECK(u.view->screen() == ui::LauncherView::Screen::Folder);
+}
+
+// open-ac-manager: the Headset screen with a library, the folder's without; Content folder there and back.
+TEST(launcher_as_manager) {
+    using Screen = ui::LauncherView::Screen;
+    Used u(small_content("launcher-manager"), false, 1, true);
+    CHECK(u.view != nullptr);
+    if (!u.view) return;
+    CHECK(u.view->screen() == Screen::Headset);
+    u.view->set_headset({}, true), u.settle(); // none plugged in
+    CHECK(u.view->screen() == Screen::Headset);
+    u.click(1190, 36); // Content folder
+    CHECK(u.view->screen() == Screen::Folder);
+    u.click(1200, 36); // the header's Headset, back
+    CHECK(u.view->screen() == Screen::Headset);
+    u.view->set_library({}, {}), u.settle(); // nothing to send: where is it?
+    CHECK(u.view->screen() == Screen::Folder);
 }
 
 // The headset's folder chosen and empty; its cars there without Assetto Corsa's base files, and their arrival.
