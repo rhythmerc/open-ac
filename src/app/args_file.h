@@ -7,6 +7,7 @@
 #include "openac/light/look.h"
 #include "openac/light/made_weather.h"
 #include "openac/light/rain.h"
+#include "openac/launcher/settings.h"
 
 #include <optional>
 #include <string>
@@ -36,6 +37,12 @@ void use_weather_look(light::WeatherLook w, light::Look& look, light::CloudOptio
                       std::optional<light::MadeWeather>& made);
 // And with the headset's settings those of `h`.
 std::vector<std::string> with_headset(const std::vector<std::string>& lines, const HeadsetOptions& h);
+
+// The pause screen's settings as args.txt's lines have them (the headset's: what the arguments make of them, as
+// player_settings does), and the lines with those settings `to` instead: only their own lines changed, the rest (the
+// debug panel's finer settings) as they were. The launcher's Settings on the Quest.
+launcher::PlayerSettings player_settings_in(const std::vector<std::string>& lines);
+std::vector<std::string> with_player_settings(const std::vector<std::string>& lines, const launcher::PlayerSettings& to);
 
 // args.txt's lines, or the Quest's defaults when there is none; and written back. False (said) when it cannot be.
 std::vector<std::string> saved_args();

@@ -110,6 +110,20 @@ picture { display: block; box-sizing: border-box; }
 .t-note { font-size: 13dp; line-height: 1.3; color: var(--oa-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lanes { flex: 0 0 auto; margin-top: 12dp; font-size: 13dp; line-height: 1.3; color: var(--oa-text-2); }
 
+/* The headset's Controls: the picture (698 x 400 dp, drawn at twice that) and the words at its lines' ends. */
+.controls-head { display: flex; flex: 0 0 auto; align-items: baseline; justify-content: space-between; }
+.controls-head .kind { font-size: 17dp; color: var(--oa-text-2); }
+.infographic { position: relative; flex: 0 0 auto; width: 698dp; height: 400dp; margin: 56dp auto 0; }
+.infographic img { position: absolute; top: 0; left: 0; width: 698dp; height: 400dp; }
+.infographic p { position: absolute; font-family: "Archivo Item"; font-weight: 600; font-size: 19dp; line-height: 24dp; white-space: nowrap; }
+.infographic .to-left { right: 588dp; text-align: right; }
+.infographic .to-right { left: 588dp; }
+.infographic .to-right.sub { width: 110dp; font-family: "Inter HUD"; font-weight: 400; font-size: 14dp; line-height: 18dp; white-space: normal; color: var(--oa-text-2); }
+.infographic .to-top { top: -8dp; }
+.infographic .to-top.left { right: 362dp; text-align: right; }
+.infographic .to-top.right { left: 362dp; }
+.infographic .under-art { top: 338dp; left: 0; width: 698dp; text-align: center; font-family: "Inter HUD"; font-weight: 400; font-size: 15dp; color: var(--oa-text-2); }
+
 /* The session's results. */
 #results { flex-direction: column; gap: 32dp; }
 header { display: flex; flex: 0 0 auto; align-items: center; gap: 12dp; }

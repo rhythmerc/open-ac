@@ -19,7 +19,7 @@ int percent(bool on, std::initializer_list<float> strengths) {
 
 PlayerSettings player_settings(const HeadsetOptions& o) {
     PlayerSettings s;
-    s.in_car = true, s.hud = o.hud;
+    s.in_car = true, s.hud = o.hud, s.tutorial = o.tutorial_always;
     s.mirrors = !o.mirrors ? Mirrors::Off : o.mirror_perspective ? Mirrors::Perspective : Mirrors::Basic;
     s.msaa = PlayerSettings::msaa_of(std::min(o.msaa, 4)), s.taa = o.taa;
     s.reflections = PlayerSettings::reflections_of(o.reflection_size), s.grass = o.grass;
@@ -35,6 +35,7 @@ PlayerSettings player_settings(const HeadsetOptions& o) {
 
 void use_settings(HeadsetOptions& o, const PlayerSettings& before, const PlayerSettings& after) {
     if (after.hud != before.hud) o.hud = after.hud;
+    if (after.tutorial != before.tutorial) o.tutorial_always = after.tutorial;
     if (after.mirrors != before.mirrors) {
         o.mirrors = after.mirrors != Mirrors::Off;
         o.mirror_perspective = o.mirror_stereo = after.mirrors == Mirrors::Perspective;

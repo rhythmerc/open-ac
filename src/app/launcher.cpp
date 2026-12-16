@@ -52,6 +52,18 @@ using ui::LauncherView;
 constexpr int kOver = 2;
 
 std::string session_file() { return user_data_folder() + "/session.json"; }
+
+// The player's settings as the next drive reads them (Settings' View, Picture and Wheel): the Quest's in args.txt; a PC's
+// in settings.json (a new player's: PlayerSettings' own), the headset's pictures' as args.txt has them.
+launcher::PlayerSettings saved_player_settings(bool headset) {
+    if (headset) return player_settings_in(saved_args());
+    return launcher::read_settings(user_data_folder() + "/settings.json", {});
+}
+void keep_player_settings(bool headset, const launcher::PlayerSettings& s) {
+    if (headset) save_args(with_player_settings(saved_args(), s));
+    else if (!user_data_folder().empty() && !launcher::write_settings(user_data_folder() + "/settings.json", s))
+        std::fprintf(stderr, "settings.json cannot be written\n");
+}
 std::string error_file() { return user_data_folder() + "/drive-error.txt"; }
 
 // The folder dialog's answer, from whichever thread SDL gives it on.
@@ -300,6 +312,7 @@ public:
         if (s.time_speed > 0) add("--time-speed", std::to_string(s.time_speed));
         if (!grid.empty()) add("--race", std::to_string(s.laps));
         if (s.mode == "freeroam") args.push_back("--free-roam");
+        if (s.transmission == "manual") add("--transmission", "manual");
         if (const TrafficOptions t = traffic_of(s, library); t.cars > 0) {
             args.push_back("--traffic");
             std::string kinds;
@@ -378,7 +391,7 @@ LauncherView::Screen screen_of(const std::string& name) {
            : name == "empty"    ? LauncherView::Screen::Empty
            : name == "game-files" ? LauncherView::Screen::GameFiles
            : name == "sign-in"    ? LauncherView::Screen::SignIn
-           : name == "settings"   ? LauncherView::Screen::Settings
+           : name.starts_with("settings") ? LauncherView::Screen::Settings
                                   : LauncherView::Screen::Car;
 }
 
@@ -610,6 +623,7 @@ int write_shot(const LauncherOptions& o) {
             results->open(nullptr, {}), results->race(kept->result), results->show(ui::PauseView::Screen::Results);
         }
         view->set_base_files(!o.no_base_files);
+        view->set_player_settings(saved_player_settings(o.headset));
         const launcher::Library library = library_in(folder);
         view->set_library(library, s), view->set_folder(folder, shown(folder));
         // (the Quest's launcher always has Steam: its panel's picture too, unless told otherwise)
@@ -629,6 +643,7 @@ int write_shot(const LauncherOptions& o) {
             view->set_headset(made_up_headset(state, library), state != "no-install");
         }
         if (!o.manager || o.screen == "folder" || o.screen == "headset" || o.screen == "reading") view->show(screen_of(o.screen));
+        if (o.screen.starts_with("settings-")) view->show_settings_tab(o.screen.substr(9)); // (settings-picture, -wheel, -general)
         view->set_progress("Reading the track and the car", 0.6f);
         size_t clicked = 0;
         bool hovered = !o.hover, wheeled = !o.wheel;
@@ -808,6 +823,7 @@ int run_launcher(const LauncherOptions& o) {
             d.weather = s.weather, d.hours = float(s.time) / 60, d.place = launcher::start_place(s, view->grid());
             d.race_laps = view->grid().empty() ? 0 : s.laps, d.opponents = opponents_in(view->grid(), library), d.strength = s.strength / 100.0;
             d.free_roam = s.mode == "freeroam", d.traffic = traffic_of(s, library, value_of(args, "--traffic-lanes"));
+            d.manual = s.transmission == "manual";
             read_look(args, d);
             use_session_weather(s, d);
             if (save_args(with_drive(args, d, true))) left = true;
@@ -921,6 +937,7 @@ int run_launcher(const LauncherOptions& o) {
         actions.retry_job = [&](const std::string& key) { jobs.retry(key); };
         actions.dismiss_job = [&](const std::string& key) { jobs.dismiss(key); };
         actions.clear_jobs = [&] { jobs.clear_finished(); };
+        actions.settings = [&](const launcher::PlayerSettings& s) { keep_player_settings(headset, s); };
         // A mod's archive: picked in the system's dialog (any file on the Quest, whose picker knows types, not
         // extensions), opened in the Downloads folder; then queued in Jobs, installed into the library's folder.
         actions.add_mod = [&] {
@@ -975,6 +992,7 @@ int run_launcher(const LauncherOptions& o) {
                     std::printf("the window %dx%d, %.2f to the design's pixel, %s\n", w, h, double(dp), SDL_GetRendererName(r));
                     view = LauncherView::create(r, w * kOver, h * kOver, dp * kOver, headset, actions, o.manager);
                     if (!view) break;
+                    view->set_player_settings(saved_player_settings(headset));
                     if (link_none) view->set_headset({}, false);
 #if defined(SDL_PLATFORM_ANDROID)
                     view->set_base_files(base_files);

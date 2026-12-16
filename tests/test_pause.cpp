@@ -109,7 +109,7 @@ TEST(pause_keys_and_pad) {
     CHECK(p.take() == "s");
     p.pad(SDL_GAMEPAD_BUTTON_NORTH); // Y is the drive's headlamps' switch, not the start's
     CHECK(p.take().empty());
-    p.pad(SDL_GAMEPAD_BUTTON_WEST); // recenters in a headset only
+    p.pad(SDL_GAMEPAD_BUTTON_WEST); // X is the drive's handbrake (a headset recenters from its row or the Meta button)
     CHECK(p.take().empty());
     p.view->show(Screen::Settings), p.settle();
     p.key(SDLK_ESCAPE); // out of the settings, then out of the pause
@@ -130,8 +130,12 @@ TEST(pause_pointed_at) {
     if (!p.view) return;
     p.point(247, 338);
     CHECK(p.take() == "c");
-    p.point(247, 482);
+    p.point(247, 548);
     CHECK(p.take() == "d");
+    p.point(247, 480); // Controls, and back
+    CHECK(p.view->screen() == Screen::Controls);
+    p.pad(SDL_GAMEPAD_BUTTON_EAST);
+    CHECK(p.view->screen() == Screen::Session && p.take().empty());
     p.point(247, 414);
     CHECK(p.view->screen() == Screen::Settings);
     p.view->show(Screen::Settings, "picture"), p.settle();

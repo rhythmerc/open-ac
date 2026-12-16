@@ -106,7 +106,39 @@ struct Drive::CarPart {
     std::vector<std::array<float, 4>> glow;      // per mesh, their emission (render::ForwardRenderer::Item::glow)
     std::vector<gr::Mat4> wipe;                  // a wiper: its placement in the car at each of kWipeFrames through its cycle
     static constexpr int kWipeFrames = 64;
+    // A steering wheel's rim (measured as the car is read: its meshes go to the GPU): its radius (0: not a wheel a hand
+    // holds) and its middle along the column from the pivot.
+    float rim_radius = 0, rim_along = 0;
 };
+
+namespace {
+
+// A steering wheel's rim from its vertices, each as far from the column and along it as it is: the rim is most of the
+// far ones (the hub and spokes near, a paddle or a badge a few), so the radius is the 90th of a hundred by distance, and
+// its middle along the column the middle of those beyond the 80th.
+void measure_rim(Drive::CarPart& p) {
+    std::vector<std::pair<float, float>> out_along; // distance from the column, along it
+    for (const gt3r::scene::Mesh& m : p.model.meshes) {
+        const auto& t = m.transform; // (column-major)
+        for (const gt3r::scene::Vertex& v : m.vertices) {
+            const gr::Vec3 at{t[0] * v.pos[0] + t[4] * v.pos[1] + t[8] * v.pos[2] + t[12], t[1] * v.pos[0] + t[5] * v.pos[1] + t[9] * v.pos[2] + t[13],
+                              t[2] * v.pos[0] + t[6] * v.pos[1] + t[10] * v.pos[2] + t[14]};
+            const gr::Vec3 d = at - p.pivot;
+            const float along = gr::dot(d, p.axis);
+            out_along.push_back({gr::length(d - p.axis * along), along});
+        }
+    }
+    if (out_along.size() < 16) return;
+    std::sort(out_along.begin(), out_along.end());
+    const float radius = out_along[out_along.size() * 9 / 10].first;
+    std::vector<float> along;
+    for (size_t i = out_along.size() * 8 / 10; i < out_along.size(); ++i) along.push_back(out_along[i].second);
+    std::nth_element(along.begin(), along.begin() + std::ptrdiff_t(along.size() / 2), along.end());
+    if (radius < 0.08f || radius > 0.4f) return;
+    p.rim_radius = radius, p.rim_along = along[along.size() / 2];
+}
+
+} // namespace
 
 struct Drive::Loaded {
     std::string name;
@@ -416,7 +448,8 @@ std::unique_ptr<Drive::Loaded> load_kn5(const std::string& path, std::array<floa
                     if (const int root = kn5.find(std::string(prefix) + corners[c]); root >= 0) split(root, kind, c);
             }
             for (const char* name : {"STEER_HR", "STEER_LR"})
-                if (const int root = kn5.find(name); root >= 0) split(root, Part::SteeringWheel, 0);
+                if (const int root = kn5.find(name); root >= 0)
+                    if (Part* p = split(root, Part::SteeringWheel, 0)) measure_rim(*p);
             // The wipers (docs/RAIN.md "The windscreen"): the nodes the car's animations/car_wiper.ksanim moves through
             // its cycle (a file may hold the whole car still: only those whose matrix changes), each a part, the deepest
             // first (an arm's blade turns on it); each frame's placement in the car (its world as the frame has it, the
@@ -879,6 +912,13 @@ render::Clouds load_clouds(const ac::Weather& w, const std::string& folder, unsi
 } // namespace
 
 float Drive::steer_lock() const { return sim_ ? sim_->spec().steer_lock : 0.0f; }
+
+std::optional<Drive::SteeringWheel> Drive::steering_wheel() const {
+    if (!car_) return std::nullopt;
+    for (const CarPart& p : car_->parts)
+        if (p.kind == CarPart::SteeringWheel && p.rim_radius > 0) return SteeringWheel{p.pivot + p.axis * p.rim_along, p.axis, p.rim_radius};
+    return std::nullopt;
+}
 
 std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     DriveOptions opt = given;

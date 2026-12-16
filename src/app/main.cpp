@@ -42,6 +42,7 @@
 //   --traffic-density light|normal|heavy                 (a drive) a traffic car to each 240, 120 or 60 m of lane
 //   --traffic-seed <n>                                   (a drive) the same traffic again (its drivers, skins, choices)
 //   --free-roam                                          (a drive) no clock: the HUD's free roam, no best lap kept
+//   --transmission manual                                (a drive) the gearbox shifted by the player (DRIVING.md)
 //   --traffic [<cars>] [--traffic-lanes <fast_lane.aip>] [--traffic-cars <name>,<name>...]
 //                                                        (a drive) traffic on the layout's lanes, as many as its
 //                                                        density wants (or at most <cars> at once), drawn as those cars
@@ -223,6 +224,7 @@
 //            --half-rate (without space warp: half the refresh, each frame shown twice, turned to the head the second time),
 //            --warp-head-only (space warp's vectors zero: the head's motion alone, from depth),
 //            --wheel-degrees 90..900 (the motion wheel's turn lock to lock, default 360),
+//            --tutorial-always (the controls' hints beside the wheel every drive), --tutorial-seen (none: seen once),
 //            --no-lock-cue, --lock-strength 0..1 (the wheel's lock felt through the
 //            controllers: on, 1), --no-steer-push, --steer-push 0..1 (the steering's force felt through them:
 //            on, 0.35), --steer-push-hz 55..200 (its frequency, 80), --other-hand 0..1 (their share on the hand
@@ -834,6 +836,7 @@ int main(int argc, char** argv) {
             scene.traffic.cars = i + 1 < argc && argv[i + 1][0] != '-' ? std::max(std::atoi(argv[++i]), 0) : openac::app::TrafficOptions::kAll;
         else if (a == "--traffic-lanes" && i + 1 < argc) scene.traffic.lanes = argv[++i];
         else if (a == "--free-roam") scene.free_roam = true;
+        else if (a == "--transmission" && i + 1 < argc) scene.manual = std::string(argv[++i]) == "manual";
         else if (a == "--traffic-density" && i + 1 < argc) scene.traffic.density = argv[++i];
         else if (a == "--traffic-seed" && i + 1 < argc) scene.traffic.seed = unsigned(std::strtoul(argv[++i], nullptr, 10));
         else if (a == "--traffic-cars" && i + 1 < argc)
@@ -971,6 +974,8 @@ int main(int argc, char** argv) {
         else if (a == "--no-tire-cues") headset.tire_cues = false;
         else if (a == "--no-road-feel") headset.road_feel = false;
         else if (a == "--no-impacts") headset.impacts = false;
+        else if (a == "--tutorial-always") headset.tutorial_always = true;
+        else if (a == "--tutorial-seen") headset.tutorial_seen = true;
         else if (a == "--hit-cue" && i + 1 < argc) headset.hit_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--scrape-cue" && i + 1 < argc) headset.scrape_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--bump-cue" && i + 1 < argc) headset.bump_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
@@ -1102,7 +1107,7 @@ int main(int argc, char** argv) {
         d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.cell_levels = scene.cell_levels, d.draw_limit = scene.draw_limit, d.blocks = scene.blocks, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
         d.weather = scene.weather, d.made = scene.made, d.fog_km = scene.fog_km, d.wind = scene.wind, d.wind_heading = scene.wind_heading, d.storm = scene.storm, d.storm_strike = scene.storm_strike, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look;
         d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.rain = scene.rain, d.game = scene.game;
-        d.traffic = scene.traffic, d.free_roam = scene.free_roam;
+        d.traffic = scene.traffic, d.free_roam = scene.free_roam, d.manual = scene.manual;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;
         // In the lobby first, as the launcher will be (lobby_wait_cli.h).
         if (scene.multiplayer.lobby_wait && (scene.multiplayer.host || !scene.multiplayer.join.empty()) &&

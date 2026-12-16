@@ -4,6 +4,8 @@
 #include "openac/base/user_data.h"
 #include "openac/ui/hud_host.h"
 #include "openac/ui/pause_view.h"
+#include "openac/ui/rml.h"
+#include "openac/formats/ac/picture.h"
 
 #if GT3R_XR
 
@@ -14,6 +16,7 @@
 #include "headset_menu.h"
 #include "pause_roam.h"
 #include "controller_feel.h"
+#include "controls_hints.h"
 #include "vibration.h"
 #include "openac/render/dynamic_resolution.h"
 #include "openac/render/gpu_timer.h"
@@ -138,6 +141,70 @@ bool write_target(SDL_Renderer* r, const std::string& path) {
     }
     SDL_DestroySurface(read), SDL_DestroySurface(rgba);
     return ok;
+}
+
+// The controls' hints' pictures (assets/hints, tools/controller-art.py), each a layer of the session's.
+struct HintPictures {
+    enum Name { LeftGrip, RightGrip, LeftTrigger, RightTrigger, SteerWords, BrakeWords, ThrottleWords, kCount };
+    static constexpr float kPixelsAUnit = 3; // (tools/controller-art.py HINT_SCALE)
+    std::array<int, kCount> id{};
+    std::array<float, kCount> units{}; // each one's width in units of the layout (a unit: the wheel's radius / 95)
+    bool tried = false, ok = false;
+
+    // Read and given to the session, once.
+    bool load(gt3r::xr::Session& session) {
+        if (tried) return ok;
+        tried = true;
+        static const char* files[kCount] = {"left-grip", "right-grip", "left-trigger", "right-trigger", "steer", "brake", "throttle"};
+        for (int i = 0; i < kCount; ++i) {
+            const std::string path = ui::asset(std::string("hints/") + files[i] + ".png");
+            const auto bytes = gt3r::read_host_file(path);
+            ac::Picture p;
+            try {
+                if (bytes) p = ac::decode_picture(*bytes);
+            } catch (const std::exception&) {
+            }
+            if (p.rgba.empty()) {
+                SDL_Log("headset: the hints' picture %s cannot be read", path.c_str());
+                return ok = false;
+            }
+            for (gt3r::u32& c : p.rgba) { // straight alpha to premultiplied
+                const gt3r::u32 a = c >> 24;
+                const auto mul = [a](gt3r::u32 v) { return (v * a + 127) / 255; };
+                c = (a << 24) | (mul((c >> 16) & 255) << 16) | (mul((c >> 8) & 255) << 8) | mul(c & 255);
+            }
+            id[size_t(i)] = session.add_picture(p.rgba.data(), int(p.width), int(p.height));
+            units[size_t(i)] = float(p.width) / kPixelsAUnit;
+            if (id[size_t(i)] < 0) return ok = false;
+        }
+        return ok = true;
+    }
+};
+
+// A pose at `at` in the seated space whose picture (its +z) faces the eyes' middle, upright.
+gt3r::xr::Pose facing_eyes(const gr::Vec3& at) {
+    const gr::Vec3 z = gr::normalize(gr::Vec3{0, 0, 0} - at);
+    gr::Vec3 x = gr::cross(gr::Vec3{0, 1, 0}, z);
+    x = gr::length(x) > 1e-4f ? gr::normalize(x) : gr::Vec3{1, 0, 0};
+    const gr::Vec3 y = gr::cross(z, x);
+    // The rotation's quaternion from its columns x, y, z.
+    gt3r::xr::Pose p;
+    p.pos = at;
+    const float t = x.x + y.y + z.z;
+    if (t > 0) {
+        const float s = std::sqrt(t + 1) * 2;
+        p.qw = 0.25f * s, p.qx = (y.z - z.y) / s, p.qy = (z.x - x.z) / s, p.qz = (x.y - y.x) / s;
+    } else if (x.x > y.y && x.x > z.z) {
+        const float s = std::sqrt(1 + x.x - y.y - z.z) * 2;
+        p.qw = (y.z - z.y) / s, p.qx = 0.25f * s, p.qy = (y.x + x.y) / s, p.qz = (z.x + x.z) / s;
+    } else if (y.y > z.z) {
+        const float s = std::sqrt(1 + y.y - x.x - z.z) * 2;
+        p.qw = (z.x - x.z) / s, p.qx = (y.x + x.y) / s, p.qy = 0.25f * s, p.qz = (z.y + y.z) / s;
+    } else {
+        const float s = std::sqrt(1 + z.z - x.x - y.y) * 2;
+        p.qw = (x.y - y.x) / s, p.qx = (z.x + x.z) / s, p.qy = (z.y + y.z) / s, p.qz = 0.25f * s;
+    }
+    return p;
 }
 
 // What a headset shows: the items each frame, lit, from a seated space placed in the world.
@@ -306,6 +373,11 @@ struct DriveScene : HeadsetScene {
     VibrationTest vibration;
     ControllerFeel controller_feel; // what the hands feel while driving (quiet while the vibration test plays)
     bool feel_quiet = false;
+    // The controls' hints beside the wheel (controls_hints.h): every drive with Always show controls tutorial, else until
+    // seen through once.
+    ControlsHints hints{opt.tutorial_always || !opt.tutorial_seen};
+    HintPictures hint_pictures;
+    bool hints_told = false;
 
     DriveScene(std::unique_ptr<Drive> d, const DriveOptions& o, const HeadsetOptions& h)
         : drive(std::move(d)), current(o), opt(h), chosen(h), eye_scale_now(h.eye_scale) {
@@ -366,7 +438,10 @@ struct DriveScene : HeadsetScene {
         }
         const DriveInput::Action a = input.event(e);
         if (a == DriveInput::Reset) drive->reset();
-        if (a == DriveInput::Recenter) s.recenter();
+        if (a == DriveInput::Wipers) {
+            drive->set_wipers(light::next_wipers(drive->wipers()));
+            std::printf("wipers %s\n", light::name_of(drive->wipers()));
+        }
         if (a == DriveInput::Headlamps) {
             const light::Look::Headlamps h = drive->switch_headlamps();
             current.look = drive->look(); // (kept for the next drive: the beams, not the lights switched off)
@@ -389,11 +464,21 @@ struct DriveScene : HeadsetScene {
         }
         // Paused while the panel shows or a drive is read.
         if (!menu_open && !loading()) {
+            // The controllers steer by the wheel alone (their stick does not: docs/DRIVING.md).
+            input.set_manual(current.manual), input.set_virtual_steers(session.wheel_held());
             sim::Controls c = input.controls(dt, true);
             c.throttle = std::max(c.throttle, opt.throttle);
             if (opt.steer != 0) c.steer = opt.steer;
             // The hands on the motion wheel (or a held check's steering): the angle as it is.
             drive->advance(c, std::min(dt, 0.1), opt.steer == 0 && !session.wheel_held());
+            ControlsHints::Input in;
+            in.grip[0] = session.grip(0), in.grip[1] = session.grip(1), in.wheel_held = session.wheel_held();
+            in.brake = c.brake, in.throttle = c.throttle;
+            hints.update(in, dt);
+            if (hints.done() && !chosen.tutorial_seen) { // (kept for the next drive)
+                chosen.tutorial_seen = true;
+                if (opt.remember) opt.remember(current, chosen);
+            }
             if (field_told += dt; field_told >= 5 && drive->field_size() > 0) {
                 const Drive::FieldTimes t = drive->take_field_times();
                 SDL_Log("headset: %zu other cars: %.2f ms of physics a frame over all threads, %.2f ms waited for", drive->field_size(), t.work, t.waited);
@@ -437,6 +522,41 @@ struct DriveScene : HeadsetScene {
                  gr::Vec3{0, std::cos(tilt), std::sin(tilt)} * ((0.5f - v) * h);
         }
         session.show_pointer(aim.pos, to, on, {0.93f, 0.95f, 0.98f});
+    }
+    // The controls' hints, beside the car's steering wheel (its 10 and 2 o'clock), as tools/controller-art.py lays them out
+    // (in units of the wheel's radius / 95, from its middle: x to the right, y up, in the wheel's own plane).
+    void show_hints(gt3r::xr::Session& session) {
+        if (!hints.showing() || !drive->has_car() || loading() || !hint_pictures.load(session)) return;
+        gr::Vec3 centre{0, -0.3f, -0.45f}, ahead{0, 0, -1}; // (a car without a steering wheel: where one would be)
+        float radius = 0.18f;
+        if (const auto wheel = drive->steering_wheel()) {
+            const gr::Mat4 seat_from_car = gr::inverse(world_from_seated()) * drive->car_placement();
+            centre = seat_from_car.transform_point(wheel->centre);
+            ahead = gr::normalize(seat_from_car.transform_point(wheel->centre + wheel->axis) - centre);
+            radius = wheel->radius;
+        }
+        if (!hints_told) {
+            hints_told = true;
+            SDL_Log("headset: the controls' hints beside the wheel, %.0f cm across, its middle at %.2f, %.2f, %.2f m from the eyes%s",
+                    double(radius) * 200, double(centre.x), double(centre.y), double(centre.z), drive->steering_wheel() ? "" : " (the car has none)");
+        }
+        gr::Vec3 up = gr::Vec3{0, 1, 0} - ahead * ahead.y; // (12 o'clock, in the wheel's plane)
+        up = gr::length(up) > 1e-3f ? gr::normalize(up) : gr::Vec3{0, 1, 0};
+        const gr::Vec3 right = gr::cross(ahead, up);
+        const float unit = radius / 95;
+        const auto at = [&](float x, float y) { return centre + right * (x * unit) + up * (y * unit) - ahead * 0.03f; };
+        const auto show = [&](HintPictures::Name n, float x, float y, float alpha) {
+            if (alpha > 0) session.show_picture(hint_pictures.id[n], facing_eyes(at(x, y)), hint_pictures.units[n] * unit, alpha);
+        };
+        const ControlsHints::Shown& s = hints.shown();
+        show(HintPictures::SteerWords, 0, 145, s.steer_line);
+        show(HintPictures::LeftGrip, -152, 39, s.steer[0]);
+        show(HintPictures::RightGrip, 152, 39, s.steer[1]);
+        show(HintPictures::LeftTrigger, -152, 39, s.pedal[0]);
+        show(HintPictures::RightTrigger, 152, 39, s.pedal[1]);
+        // The words at the controllers' tops, outward ("from the open face": over the trigger's side).
+        show(HintPictures::BrakeWords, -166 - hint_pictures.units[HintPictures::BrakeWords] / 2, 133, s.pedal[0]);
+        show(HintPictures::ThrottleWords, 166 + hint_pictures.units[HintPictures::ThrottleWords] / 2, 133, s.pedal[1]);
     }
     bool sound_started = false;
     const std::vector<render::ForwardRenderer::Item>& items() const override { return ended ? nothing : drive->items(); }
@@ -556,7 +676,7 @@ struct DriveScene : HeadsetScene {
             current.traffic.cars = density == "off" ? 0 : cars;
         };
         pause = ui::PauseView::create(r, {true, kDebugPanel, drive->session().car, drive->session().track, drive->session().kind == "race",
-                                          roam_weather(*drive), roam_traffic(*drive)}, std::move(a));
+                                          roam_weather(*drive), roam_traffic(*drive), current.manual}, std::move(a));
     }
     // What the pause screen asked for, where the session is at hand.
     void after_pause(gt3r::xr::Session& session) {
@@ -676,6 +796,7 @@ struct DriveScene : HeadsetScene {
         session.set_a_clicks(menu_open);
         if (menu_open && !debug_open) draw_pause(r, w, h, session);
         show_beam(session);
+        if (!menu_open) show_hints(session);
         if (menu_open && !debug_open) return true;
         hud::Snapshot values;
         if (chosen.hud || chosen.debug_hud) values = drive->hud_values(), values.frame = frame;

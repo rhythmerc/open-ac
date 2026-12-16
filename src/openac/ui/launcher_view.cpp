@@ -11,6 +11,7 @@
 #include "openac/stream/track_pack.h"
 #include "openac/traffic/traffic.h"
 #include "openac/ui/launcher_elements.h"
+#include "openac/ui/pause_elements.h"
 #include "openac/ui/picture_element.h"
 #include "openac/ui/pictures.h"
 #include "openac/ui/start_map.h"
@@ -338,6 +339,17 @@ struct LauncherView::State {
     // The headset on a PC's cable (set_headset).
     bool hs_on = false, base_here = false;
     bool manager = false; // open-ac-manager: the Headset screen and the folder's alone
+    // Settings' tabs: the player's settings (set_player_settings) as last told, and the names of their choices.
+    launcher::PlayerSettings player, player_told;
+    Rml::String set_tab = "view", s_mirrors = "basic", s_msaa = "off", s_reflections = "sky";
+    void name_settings() {
+        s_mirrors = launcher::name_of(player.mirrors), s_msaa = launcher::name_of(player.msaa), s_reflections = launcher::name_of(player.reflections);
+    }
+    void tell_settings() { // (the sliders write theirs themselves)
+        if (player == player_told) return;
+        player_told = player, dirty();
+        if (actions.settings) actions.settings(player);
+    }
     transfer::Snapshot hs;
     std::set<std::string> picked; // keys chosen to send
     Screen session_screen = Screen::Car; // where Back to the session goes
@@ -514,13 +526,24 @@ bool LauncherView::State::bind() {
     ok &= c.Bind("traffic_choosing", &traffic_choosing) && c.Bind("traffic_lanes", &traffic_lanes);
     ok &= c.Bind("stations", &stations) && c.Bind("time", &time) && c.Bind("car_letters", &car_letters) && c.Bind("track_letters", &track_letters) && c.Bind("folder_usable", &folder_usable) && c.Bind("headset", &v_headset) && c.Bind("base_files", &base_files);
     ok &= c.Bind("manager", &manager);
+    for (const auto& [name, to] : {std::pair{"set_tab", &set_tab}, std::pair{"s_mirrors", &s_mirrors}, std::pair{"s_msaa", &s_msaa},
+                                   std::pair{"s_reflections", &s_reflections}, std::pair{"transmission", &session.transmission}})
+        ok &= c.Bind(name, to);
+    for (const auto& [name, to] : {std::pair{"s_in_car", &player.in_car}, std::pair{"s_hud", &player.hud}, std::pair{"s_tutorial", &player.tutorial},
+                                   std::pair{"s_taa", &player.taa}, std::pair{"s_sharpen", &player.sharpen}, std::pair{"s_grass", &player.grass},
+                                   std::pair{"s_dynamic", &player.dynamic_resolution}, std::pair{"s_warp", &player.space_warp}})
+        ok &= c.Bind(name, to);
+    for (const auto& [name, to] : {std::pair{"s_least", &player.min_resolution}, std::pair{"s_wheel", &player.wheel_degrees},
+                                   std::pair{"s_force", &player.steering_force}, std::pair{"s_lock", &player.wheel_lock}, std::pair{"s_tires", &player.tires},
+                                   std::pair{"s_road", &player.road}, std::pair{"s_hits", &player.hits}})
+        ok &= c.Bind(name, to);
     for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "pick_weather", "pick_start", "pick_kind", "drive",
                              "cancel", "choose_folder", "use_folder", "look_again", "hs_pick", "hs_tab", "hs_which", "hs_send", "send_base",
                              "try_again", "back", "pick_mode", "pick_fill", "less", "more", "press_place", "pick_opponent", "to_grid",
                              "pick_traffic_fill", "pick_density", "press_traffic", "toggle_traffic", "to_traffic",
                              "sign_in", "skip_steam", "sign_out", "jobs", "job", "sign_in_back", "downloaded_only", "filters", "pick_brand", "clear_filters",
                              "csp", "extras_all", "hint_open", "hint_skip", "hint_retry", "add_mod", "pick_look", "pick_pace", "confirm", "drive_tip", "pack_now",
-                             "pack_only", "pack_retry"})
+                             "pack_only", "pack_retry", "set_tab", "set", "transmission"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });
@@ -713,6 +736,19 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
     }
     if (name == "back") {
         set_screen(library.empty() ? first_screen() : session_screen);
+        return;
+    }
+    if (name == "set_tab") {
+        if (arg == "view" || arg == "picture" || (arg == "wheel" && headset) || arg == "general") set_tab = arg, dirty();
+        return;
+    }
+    if (name == "set") {
+        if (launcher::set_setting(player, arg, args.size() > 1 ? args[1].Get<Rml::String>() : Rml::String())) name_settings(), tell_settings();
+        return;
+    }
+    if (name == "transmission") { // (two choices: either arrow steps to the other)
+        session.transmission = session.transmission == "manual" ? "auto" : "manual";
+        dirty();
         return;
     }
     notice.clear();
@@ -1678,6 +1714,7 @@ std::unique_ptr<LauncherView> LauncherView::create(SDL_Renderer* renderer, int w
                                                    bool manager) {
     if (!start()) return nullptr;
     PictureElement::register_element(), StartMapElement::register_element(), register_launcher_elements();
+    register_pause_elements(); // (Settings' Wheel tab: the pause screen's gauges)
     std::unique_ptr<LauncherView> v(new LauncherView);
     State& s = *v->s_;
     s.actions = std::move(actions), s.headset = s.v_headset = headset, s.manager = manager && !headset;
@@ -1866,6 +1903,15 @@ void LauncherView::event(const SDL_Event& e, float scale) {
     }
 }
 
+void LauncherView::set_player_settings(const launcher::PlayerSettings& settings) {
+    State& s = *s_;
+    s.player = s.player_told = settings;
+    s.name_settings();
+    s.dirty();
+}
+
+void LauncherView::show_settings_tab(const std::string& tab) { s_->event("set_tab", {Rml::Variant(Rml::String(tab))}); }
+
 bool LauncherView::update() {
     State& s = *s_;
     Rml::Context* c = s.surface->context();
@@ -1889,6 +1935,7 @@ bool LauncherView::update() {
     if (s.fog_pos != s.fog_shown) s.session.fog_km = launcher::fog_on_ruler(s.fog_pos), s.describe();
     if (s.storm_pct != s.storm_shown && s.raining) s.session.storm = float(std::clamp(s.storm_pct, 0, 100)) / 100, s.describe();
     if (s.wind_kmh != s.wind_shown) s.session.wind = float(std::clamp(s.wind_kmh, 0, int(Session::kMostWind))), s.describe();
+    s.tell_settings(); // (Settings' sliders)
     // As many cards to a row as fit at the least width they read at.
     for (const char* id : {"cars", "tracks", "hs-items"})
         if (Rml::Element* list = s.document->GetElementById(id); list && list->GetClientWidth() > 0) {

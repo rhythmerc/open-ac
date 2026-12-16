@@ -9,16 +9,24 @@ Q/E down and up, the mouse held to look, Shift faster). The keys drive unless th
 |---|---|---|---|
 | Throttle | Up | right trigger | right trigger |
 | Brake | Down | left trigger | left trigger |
-| Steer | Left / Right | left stick | left stick, or both grips held: turn the controllers like the wheel |
-| Handbrake | Space | A (bottom face button) | A |
-| Reverse (toggle; taken when slow) | R | B (right face button) | B |
+| Steer | Left / Right | left stick | both grips held: turn the controllers like the wheel (the stick does not steer) |
+| Handbrake | Space | X (left face button) | X |
+| Reverse (automatic: held, taken from below 1 m/s) | R (a switch) | B (right face button), held | B, held |
+| Up a gear (manual) | E | B | B |
+| Down a gear (manual; from neutral into reverse below 1 m/s) | Q | A (bottom face button) | A |
 | Back to the grid spot | Backspace | | |
 | Headlamps: off, on, high beams ([LIGHTING.md](LIGHTING.md#headlamps-srcopenaclightheadlampsh)) | L | Y (top face button) | Y |
-| The seat recentered on the head | | X, left stick click | X, left stick click |
+| The wipers' speed: Auto, Off, Slow, Fast ([RAIN.md](RAIN.md)) | | left stick click | left stick click |
 | Pause ([PAUSE.md](PAUSE.md)), and back | Esc | Start | left controller's menu button |
 
-The gearbox and clutch are automatic. The window's title shows the speed, the gear, the rpm and the clutch. The
-steering wheel in the car turns with the steering, by the car's `STEER_LOCK` each way at full lock.
+The seat is recentered on the head from the pause screen's Recenter, or by holding the Meta button (the headset's own).
+
+The gearbox is automatic unless the car screen's Transmission is Manual (`--transmission manual`; the launcher's
+session keeps it). Automatic: B held at a standstill (below 1 m/s) puts it in reverse, and the triggers are throttle and
+brake there; let go, it is in neutral until the throttle drives on forward. A does nothing. Manual: B up a gear, A down
+one, down from neutral into reverse only below 1 m/s. The clutch is automatic in both. The window's title shows the
+speed, the gear, the rpm and the clutch. The steering wheel in the car turns with the steering, by the car's
+`STEER_LOCK` each way at full lock.
 
 A stick or the keys steer through an assist (`sim/pad_steering.h`), so the wheels move as hands would turn them:
 - The stick reads nothing over its first 8%, then rises from zero (no step) to full, finer near the middle (its travel
@@ -45,7 +53,7 @@ head's own movement on top of it, centered on the head when the drive starts. Th
 half `--wheel-degrees` (90 to 900, 360 by default: 180 degrees each way; at most the car's own turn, twice its
 `STEER_LOCK`) is the car's full lock, and the wheel in the
 car turns as far as the hands do, stopping where they pass that range (and from there back to straight when they let
-go). The stick turns it by the car's own lock (`STEER_LOCK` each way). A panel over the dashboard shows the HUD (the lap
+go). The controllers' stick does not steer (another pad's still does). A panel over the dashboard shows the HUD (the lap
 and delta, the times and sectors; `--no-hud` leaves it out) and under it the debug HUD: the lap, the speed, gear, rpm
 and clutch, and the frame rate and times (`--no-debug-hud` leaves it out). HUD.md.
 
@@ -63,7 +71,23 @@ stick and A also move between and press its controls.
   own, twice its `STEER_LOCK`) and the display's refresh. On Restart: the resolution (`--eye-scale`), which starts the
   headset's session again and reads the drive again. The Quest app writes these into `args.txt` too, when the panel
   closes.
-- Reset car (Backspace on the keyboard; the pause screen's Back to the start), Recenter (as X).
+- Reset car (Backspace on the keyboard; the pause screen's Back to the start), Recenter.
+
+### Hints
+
+The first drive in the headset shows how to drive, beside the car's steering wheel (its `STEER_HR`, else `STEER_LR`:
+the rim measured from its vertices as the car is read, `Drive::steering_wheel`), each a picture layer of its own over
+the eyes (`gt3r::xr::Session::show_picture`; no lighting, no space warp), facing the head:
+- "Hold grips and turn to steer" above the wheel, and beside its 10 and 2 o'clock a controller each, its grip lit. A
+  controller fades while its grip is held and comes back when it is let go. Both held: gone for good.
+- Then, only while both grips hold the wheel, Brake at 10 o'clock and Throttle at 2, the controllers' triggers lit, the
+  words over their tops, outward. Each is gone for good at its trigger's first press.
+
+The logic is `controls_hints.h` (its unit test `controls_hints_follow_the_hands`); the pictures are
+`assets/hints/*.png`, made by `tools/controller-art.py` from Meta's Touch Plus line art (design/controllers: Meta Quest
+Hardware Art, used under its terms to show the product's controls). Once every hint is done, `--tutorial-seen` is kept
+in `args.txt` and they do not show again; the pause screen's Always show controls tutorial (`--tutorial-always`) shows
+them every drive.
 
 `--menu-shot <png>` (with `--track` and `--car`; any build) draws the panel, open on that drive, into a picture of its
 canvas's size, without a headset.

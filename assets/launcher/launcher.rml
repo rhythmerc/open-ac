@@ -26,6 +26,7 @@
 			<div class="jobs-status" data-if="jobs_label != ''"><p>{{jobs_label}}</p><div class="dl-chip-bar" data-if="jobs_bar"><div class="dl-chip-fill" data-style-width="jobs_share"/></div></div>
 		</button>
 		<button class="link" data-if="screen == 'car' || screen == 'track' || screen == 'mode'" data-event-click="add_mod">Add a mod</button>
+		<button class="link" data-if="!manager &amp;&amp; (screen == 'car' || screen == 'track' || screen == 'mode')" data-event-click="go('settings')">Settings</button>
 		<button class="link" data-if="screen != 'folder' &amp;&amp; (screen != 'headset' || manager)" data-event-click="go('folder')">Content folder</button>
 		<button class="link" data-if="screen == 'headset' &amp;&amp; !manager" data-event-click="back">Back to the session</button>
 	</div>
@@ -64,7 +65,7 @@
 		<div class="booth unchosen"><div class="get"><div class="get-stem"/><div class="get-head"/><div class="get-tray"/></div></div>
 		<p class="status">Press a car to download it to this headset.</p>
 	</section>
-	<section class="stage" data-if="car_id != ''">
+	<section class="stage item-stage" data-if="car_id != ''">
 		<h1 data-class-long="car_letters &gt; 22" data-class-longer="car_letters &gt; 34">{{car_name}}</h1>
 		<div class="figures">
 			<div class="hero" data-if="car_bhp != ''">{{car_bhp}}</div>
@@ -75,6 +76,15 @@
 		<div class="skins" data-if="skins.size > 0 &amp;&amp; car_status == ''">
 			<p class="quiet">Skin <span class="strong">{{skin_name}}</span></p>
 			<div class="row-scroll"><button class="swatch" data-for="k : skins" data-class-on="k.id == skin_id" data-event-click="pick_skin(k.id)"><picture data-attr-src="k.picture"/></button></div>
+		</div>
+		<div class="assists" data-if="!manager">
+			<p class="assists-head">ASSISTS</p>
+			<div class="assist">
+				<p class="assist-name">Transmission</p>
+				<button class="nudge" data-event-click="transmission"><p>‹</p></button>
+				<p class="assist-value">{{transmission == 'manual' ? 'Manual' : 'Auto'}}</p>
+				<button class="nudge" data-event-click="transmission"><p>›</p></button>
+			</div>
 		</div>
 	</section>
 	<section class="shelf">
@@ -118,7 +128,7 @@
 		<div class="view unchosen"><div class="get"><div class="get-stem"/><div class="get-head"/><div class="get-tray"/></div></div>
 		<p class="status">Press a track to download it to this headset.</p>
 	</section>
-	<section class="stage" data-if="track_id != ''" data-class-packing="tp_state != '' &amp;&amp; tp_state != 'packed'" data-class-packed="tp_state == 'packed'">
+	<section class="stage item-stage" data-if="track_id != ''" data-class-packing="tp_state != '' &amp;&amp; tp_state != 'packed'" data-class-packed="tp_state == 'packed'">
 		<h1 data-class-long="track_letters &gt; 22" data-class-longer="track_letters &gt; 34">{{track_name}}</h1>
 		<div class="figures">
 			<div class="hero" data-if="track_km != ''">{{track_km}}</div>
@@ -359,39 +369,123 @@
 
 <main id="settings" data-if="screen == 'settings'">
 	<div class="set-head"><h1 class="big">Settings</h1><div class="grow"/><button class="outlined" data-event-click="back">Done</button></div>
-	<section class="set-row">
-		<p class="set-name">Steam</p>
-		<div class="grow" data-if="st_account == 'signed-in' || st_account == 'connecting'"><p class="set-value">{{st_name}}</p><p class="quiet">{{st_dlc_line}}</p></div>
-		<div class="grow" data-if="st_account == 'offline'"><p class="set-value">{{st_name}}</p><p class="quiet caution">Steam is not answering</p></div>
-		<div class="grow" data-if="st_account == 'signed-out' || st_account == 'signing-in'"><p class="set-value light">Not signed in</p></div>
-		<div class="grow" data-if="st_account == 'expired'"><p class="set-value">{{st_name}}</p><p class="quiet caution">Steam needs reauthentication</p></div>
-		<button class="outlined" data-if="st_account == 'signed-in' || st_account == 'connecting' || st_account == 'offline'" data-event-click="sign_out">Sign out</button>
-		<button class="primary" data-if="st_account == 'signed-out' || st_account == 'signing-in'" data-event-click="sign_in">Sign in</button>
-		<button class="primary" data-if="st_account == 'expired'" data-event-click="sign_in">Sign in again</button>
-	</section>
-	<section class="set-row">
-		<p class="set-name">open-ac folder</p>
-		<div class="grow"><p class="set-value set-path"><span data-for="part : folder_parts">{{part}}</span></p><p class="quiet">Your downloads, and what you add from a PC</p></div>
-		<button class="outlined" data-event-click="choose_folder">Change</button>
-	</section>
-	<section class="set-row">
-		<p class="set-name">Storage</p>
-		<div class="grow"><p class="set-value">{{set_storage_line}}</p><div class="meter set-meter"><div class="meter-fill" data-style-width="set_storage_share"/></div></div>
-	</section>
-	<section class="set-row" data-if="csp_on">
-		<p class="set-name">CSP configs</p>
-		<div class="grow"><p class="set-value">{{csp_head}}</p><p class="quiet" data-class-caution="csp_tone == 'caution'">{{csp_sub}}</p></div>
-		<button class="primary" data-if="csp_do == 'update'" data-event-click="csp(csp_do)">{{csp_act}}</button>
-		<button class="outlined" data-if="csp_act != '' &amp;&amp; csp_do != 'update'" data-event-click="csp(csp_do)">{{csp_act}}</button>
-	</section>
-	<section class="set-row" data-if="csp_on">
-		<p class="set-name">Track extras</p>
-		<div class="grow"><p class="set-value">{{extras_line}}</p><p class="quiet">Light poles, signs and buildings, fetched as you choose a track</p></div>
-		<button class="outlined" data-if="extras_act != ''" data-event-click="extras_all">{{extras_act}}</button>
-	</section>
-	<section class="set-row">
-		<p class="set-name">About</p>
-		<div class="grow"><p class="set-value light">{{app_version}}</p><p class="quiet" data-if="csp_on">Track and car configs by Custom Shaders Patch's contributors (acc-extension-config)</p></div>
+	<section class="set-card">
+		<div class="tabs">
+			<button class="word" data-class-on="set_tab == 'view'" data-event-click="set_tab('view')"><p class="keep">View</p><p class="show">View</p></button>
+			<button class="word" data-class-on="set_tab == 'picture'" data-event-click="set_tab('picture')"><p class="keep">Picture</p><p class="show">Picture</p></button>
+			<button class="word" data-if="headset" data-class-on="set_tab == 'wheel'" data-event-click="set_tab('wheel')"><p class="keep">Wheel</p><p class="show">Wheel</p></button>
+			<button class="word" data-class-on="set_tab == 'general'" data-event-click="set_tab('general')"><p class="keep">General</p><p class="show">General</p></button>
+		</div>
+		<div class="set-tab" data-if="set_tab == 'view'">
+			<div class="setting" data-if="!headset"><div class="what"><p>Camera</p></div><div class="choice">
+				<button class="word" data-class-on="s_in_car" data-event-click="set('camera', 'car')"><p class="keep">In the car</p><p class="show">In the car</p></button>
+				<button class="word" data-class-on="!s_in_car" data-event-click="set('camera', 'behind')"><p class="keep">Behind</p><p class="show">Behind</p></button>
+			</div></div>
+			<div class="setting"><div class="what"><p>HUD</p></div><div class="choice">
+				<button class="word" data-class-on="!s_hud" data-event-click="set('hud', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="s_hud" data-event-click="set('hud', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+			</div></div>
+			<div class="setting"><div class="what"><p>Mirrors</p></div><div class="choice">
+				<button class="word" data-class-on="s_mirrors == 'off'" data-event-click="set('mirrors', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="s_mirrors == 'basic'" data-event-click="set('mirrors', 'basic')"><p class="keep">Basic</p><p class="show">Basic</p></button>
+				<button class="word" data-class-on="s_mirrors == 'perspective'" data-event-click="set('mirrors', 'perspective')"><p class="keep">Perspective-Correct</p><p class="show">Perspective-Correct</p></button>
+			</div></div>
+			<div class="setting" data-if="headset"><div class="what"><p>Always show controls tutorial</p><p class="about">Useful for demoing</p></div><div class="choice">
+				<button class="word" data-class-on="!s_tutorial" data-event-click="set('tutorial', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="s_tutorial" data-event-click="set('tutorial', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+			</div></div>
+		</div>
+		<div class="set-tab" data-if="set_tab == 'picture'">
+			<div class="setting" data-if="!headset"><div class="what"><p>MSAA</p><p class="about">Smoother edges, sampled a pixel at a time</p></div><div class="choice">
+				<button class="word" data-class-on="s_msaa == 'off'" data-event-click="set('msaa', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="s_msaa == '2x'" data-event-click="set('msaa', '2x')"><p class="keep">2x</p><p class="show">2x</p></button>
+				<button class="word" data-class-on="s_msaa == '4x'" data-event-click="set('msaa', '4x')"><p class="keep">4x</p><p class="show">4x</p></button>
+				<button class="word" data-class-on="s_msaa == '8x'" data-event-click="set('msaa', '8x')"><p class="keep">8x</p><p class="show">8x</p></button>
+			</div></div>
+			<div class="setting" data-if="!headset"><div class="what"><p>TAA</p><p class="about">Steadier fine detail, from the last frames</p></div><div class="choice">
+				<button class="word" data-class-on="!s_taa" data-event-click="set('taa', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="s_taa" data-event-click="set('taa', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+			</div></div>
+			<div class="setting" data-if="headset &amp;&amp; s_taa"><div class="what"><p>Sharpen</p><p class="about">Sharper while drawn below full size</p></div><div class="choice">
+				<button class="word" data-class-on="!s_sharpen" data-event-click="set('sharpen', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="s_sharpen" data-event-click="set('sharpen', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+			</div></div>
+			<div class="setting" data-if="!headset"><div class="what"><p>Reflections</p><p class="about">What paint and glass show around the car</p></div><div class="choice">
+				<button class="word" data-class-on="s_reflections == 'sky'" data-event-click="set('reflections', 'sky')"><p class="keep">Sky</p><p class="show">Sky</p></button>
+				<button class="word" data-class-on="s_reflections == 'low'" data-event-click="set('reflections', 'low')"><p class="keep">Low</p><p class="show">Low</p></button>
+				<button class="word" data-class-on="s_reflections == 'medium'" data-event-click="set('reflections', 'medium')"><p class="keep">Medium</p><p class="show">Medium</p></button>
+				<button class="word" data-class-on="s_reflections == 'high'" data-event-click="set('reflections', 'high')"><p class="keep">High</p><p class="show">High</p></button>
+			</div></div>
+			<div class="setting"><div class="what"><p>Grass and Bushes</p><p class="about">Tufts beside the track, often half its triangles</p></div><div class="choice">
+				<button class="word" data-class-on="!s_grass" data-event-click="set('grass', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="s_grass" data-event-click="set('grass', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+			</div></div>
+			<div class="setting" data-if="headset"><div class="what"><p>Dynamic Resolution</p><p class="about">Lower the resolution to hold the frame rate (Recommended)</p></div><div class="choice">
+				<button class="word" data-class-on="!s_dynamic" data-event-click="set('dynamic', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="s_dynamic" data-event-click="set('dynamic', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+			</div></div>
+			<div class="setting" data-if="headset &amp;&amp; s_dynamic"><div class="what"><p>Minimum Resolution</p><p class="about">The lowest it may drop, of your chosen resolution</p></div><div class="choice">
+				<button class="word" data-class-on="s_least == 60" data-event-click="set('least', '60')"><p class="keep">60%</p><p class="show">60%</p></button>
+				<button class="word" data-class-on="s_least == 70" data-event-click="set('least', '70')"><p class="keep">70%</p><p class="show">70%</p></button>
+				<button class="word" data-class-on="s_least == 80" data-event-click="set('least', '80')"><p class="keep">80%</p><p class="show">80%</p></button>
+				<button class="word" data-class-on="s_least == 90" data-event-click="set('least', '90')"><p class="keep">90%</p><p class="show">90%</p></button>
+			</div></div>
+			<div class="setting" data-if="headset"><div class="what"><p>Application Space Warp (ASW)</p><p class="about">Synthesize extra frames from half-frame rate (Recommended)</p></div><div class="choice">
+				<button class="word" data-class-on="!s_warp" data-event-click="set('warp', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="s_warp" data-event-click="set('warp', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+			</div></div>
+		</div>
+		<div class="set-tab" data-if="set_tab == 'wheel'">
+			<div class="setting slim"><div class="what"><p>Wheel turn</p><p class="about">Your hands, lock to lock</p></div>
+				<div class="gauge"><gauge-ticks min="90" max="900" data-attr-at="s_wheel"/><input type="range" min="90" max="900" step="10" data-value="s_wheel"/></div><p class="value">{{s_wheel}}°</p></div>
+			<h3>HAPTICS</h3>
+			<div class="setting slim"><div class="what"><p>Steering force</p><p class="about">The front tires working</p></div>
+				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_force"/><input type="range" min="0" max="100" step="5" data-value="s_force"/></div><p class="value">{{s_force == 0 ? 'Off' : s_force + '%'}}</p></div>
+			<div class="setting slim"><div class="what"><p>Wheel lock</p><p class="about">The end of the wheel’s turn</p></div>
+				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_lock"/><input type="range" min="0" max="100" step="5" data-value="s_lock"/></div><p class="value">{{s_lock == 0 ? 'Off' : s_lock + '%'}}</p></div>
+			<div class="setting slim"><div class="what"><p>Tires</p><p class="about">Locking, spinning, sliding</p></div>
+				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_tires"/><input type="range" min="0" max="100" step="5" data-value="s_tires"/></div><p class="value">{{s_tires == 0 ? 'Off' : s_tires + '%'}}</p></div>
+			<div class="setting slim"><div class="what"><p>Road</p><p class="about">Bumps, kerbs, rough ground</p></div>
+				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_road"/><input type="range" min="0" max="100" step="5" data-value="s_road"/></div><p class="value">{{s_road == 0 ? 'Off' : s_road + '%'}}</p></div>
+			<div class="setting slim"><div class="what"><p>Hits</p><p class="about">Walls and scrapes</p></div>
+				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_hits"/><input type="range" min="0" max="100" step="5" data-value="s_hits"/></div><p class="value">{{s_hits == 0 ? 'Off' : s_hits + '%'}}</p></div>
+		</div>
+		<div class="set-tab general" data-if="set_tab == 'general'">
+		<section class="set-row" data-if="steam_on">
+			<p class="set-name">Steam</p>
+			<div class="grow" data-if="st_account == 'signed-in' || st_account == 'connecting'"><p class="set-value">{{st_name}}</p><p class="quiet">{{st_dlc_line}}</p></div>
+			<div class="grow" data-if="st_account == 'offline'"><p class="set-value">{{st_name}}</p><p class="quiet caution">Steam is not answering</p></div>
+			<div class="grow" data-if="st_account == 'signed-out' || st_account == 'signing-in'"><p class="set-value light">Not signed in</p></div>
+			<div class="grow" data-if="st_account == 'expired'"><p class="set-value">{{st_name}}</p><p class="quiet caution">Steam needs reauthentication</p></div>
+			<button class="outlined" data-if="st_account == 'signed-in' || st_account == 'connecting' || st_account == 'offline'" data-event-click="sign_out">Sign out</button>
+			<button class="primary" data-if="st_account == 'signed-out' || st_account == 'signing-in'" data-event-click="sign_in">Sign in</button>
+			<button class="primary" data-if="st_account == 'expired'" data-event-click="sign_in">Sign in again</button>
+		</section>
+		<section class="set-row" data-if="headset">
+			<p class="set-name">open-ac folder</p>
+			<div class="grow"><p class="set-value set-path"><span data-for="part : folder_parts">{{part}}</span></p><p class="quiet">Your downloads, and what you add from a PC</p></div>
+			<button class="outlined" data-event-click="choose_folder">Change</button>
+		</section>
+		<section class="set-row" data-if="headset">
+			<p class="set-name">Storage</p>
+			<div class="grow"><p class="set-value">{{set_storage_line}}</p><div class="meter set-meter"><div class="meter-fill" data-style-width="set_storage_share"/></div></div>
+		</section>
+		<section class="set-row" data-if="csp_on">
+			<p class="set-name">CSP configs</p>
+			<div class="grow"><p class="set-value">{{csp_head}}</p><p class="quiet" data-class-caution="csp_tone == 'caution'">{{csp_sub}}</p></div>
+			<button class="primary" data-if="csp_do == 'update'" data-event-click="csp(csp_do)">{{csp_act}}</button>
+			<button class="outlined" data-if="csp_act != '' &amp;&amp; csp_do != 'update'" data-event-click="csp(csp_do)">{{csp_act}}</button>
+		</section>
+		<section class="set-row" data-if="csp_on">
+			<p class="set-name">Track extras</p>
+			<div class="grow"><p class="set-value">{{extras_line}}</p><p class="quiet">Light poles, signs and buildings, fetched as you choose a track</p></div>
+			<button class="outlined" data-if="extras_act != ''" data-event-click="extras_all">{{extras_act}}</button>
+		</section>
+		<section class="set-row">
+			<p class="set-name">About</p>
+			<div class="grow"><p class="set-value light">{{app_version}}</p><p class="quiet" data-if="csp_on">Track and car configs by Custom Shaders Patch's contributors (acc-extension-config)</p></div>
+		</section>
+		</div>
 	</section>
 </main>
 

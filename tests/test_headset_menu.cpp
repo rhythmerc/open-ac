@@ -2,6 +2,7 @@
 #include "test_framework.h"
 
 #include "args_file.h"
+#include "drive.h"
 #include "headset.h"
 #include "headset_menu.h"
 
@@ -91,4 +92,42 @@ TEST(headset_pause_sharpen_is_taa_sharpening) {
     o.taa_sharpen_by_size = false;
     use_settings(o, off, on);
     CHECK(o.taa_sharpen == 1 && o.taa_sharpen_by_size);
+}
+
+// The controls' hints and the gearbox in args.txt: the pause screen's Always show controls tutorial, the hints once seen,
+// and the car screen's Transmission, each kept once and dropped when off.
+TEST(headset_args_keep_tutorial_and_transmission) {
+    const auto count = [](const std::vector<std::string>& l, const char* key) { return std::count(l.begin(), l.end(), key); };
+    HeadsetOptions o;
+    CHECK(!player_settings(o).tutorial);
+    openac::launcher::PlayerSettings on = player_settings(o);
+    on.tutorial = true;
+    use_settings(o, player_settings(o), on);
+    CHECK(o.tutorial_always && player_settings(o).tutorial);
+    o.tutorial_seen = true;
+    std::vector<std::string> lines = with_headset({"--xr", "--tutorial-seen"}, o);
+    CHECK(count(lines, "--tutorial-always") == 1 && count(lines, "--tutorial-seen") == 1);
+    lines = with_headset(lines, HeadsetOptions{});
+    CHECK(count(lines, "--tutorial-always") == 0 && count(lines, "--tutorial-seen") == 0);
+    DriveOptions d;
+    d.manual = true;
+    lines = with_drive(lines, d, false);
+    CHECK(count(lines, "--transmission") == 1 && lines[size_t(std::find(lines.begin(), lines.end(), "--transmission") - lines.begin()) + 1] == "manual");
+    d.manual = false;
+    CHECK(count(with_drive(lines, d, false), "--transmission") == 0);
+}
+
+// The launcher's Settings on the Quest: the pause screen's settings read from args.txt's lines and written back, only their
+// own lines changed (a finer setting of the debug panel kept).
+TEST(headset_args_player_settings_round_trip) {
+    const std::vector<std::string> lines = {"--xr", "--taa", "--msaa", "2", "--dynamic-resolution", "--space-warp", "--warp-margin", "5",
+                                            "--grass", "off", "--steer-push", "0.35", "--tire-cues-x"};
+    openac::launcher::PlayerSettings s = player_settings_in(lines);
+    CHECK(s.dynamic_resolution && s.space_warp && !s.grass && s.steering_force == 35 && s.hud && !s.tutorial);
+    s.hud = false, s.grass = true, s.tutorial = true, s.min_resolution = 80, s.wheel_degrees = 540, s.hits = 0, s.space_warp = false;
+    const std::vector<std::string> out = with_player_settings(lines, s);
+    CHECK(player_settings_in(out) == s);
+    const auto has = [&](const char* key) { return std::find(out.begin(), out.end(), key) != out.end(); };
+    CHECK(has("--warp-margin") && has("--tire-cues-x") && has("--no-hud") && has("--tutorial-always") && has("--no-impacts") && !has("--space-warp"));
+    CHECK(with_player_settings(out, s) == out); // (nothing more each time)
 }

@@ -15,6 +15,7 @@ struct PlayerSettings {
     bool in_car = false; // the camera: in the car, or behind it (PC)
     bool hud = true;
     Mirrors mirrors = Mirrors::Basic;
+    bool tutorial = false; // the headset's Always show controls tutorial: the hints beside the wheel every drive
     // Picture. A new player's: TAA alone (it smooths the car too: what MSAA would), reflections of the sky. The headset's
     // antialiasing is not the player's: TAA alone, upscaled (src/app/args_file.cpp saved_args); its MSAA and TAA here are as it has them.
     Msaa msaa = Msaa::Off;
@@ -50,6 +51,11 @@ const char* name_of(PlayerSettings::Reflections r);
 bool from_name(const std::string& name, PlayerSettings::Mirrors& to);
 bool from_name(const std::string& name, PlayerSettings::Msaa& to);
 bool from_name(const std::string& name, PlayerSettings::Reflections& to);
+
+// A choice on the pause screen's or the launcher's settings (their documents' set(key, value)): "camera" car|behind,
+// "hud", "tutorial", "taa", "grass", "sharpen", "dynamic", "warp" on|off, "mirrors", "msaa", "reflections" by name,
+// "least" a percent. False when nothing changed.
+bool set_setting(PlayerSettings& s, const std::string& key, const std::string& value);
 
 // A PC's: the camera, the HUD, the mirrors, the antialiasing, the reflections and the grass. What the file does not
 // say is as in `fallback`. A file from before MSAA and TAA were apart ("antialiasing": "off", "2x", "4x", "8x", "taa")

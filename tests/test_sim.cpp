@@ -288,6 +288,53 @@ TEST(sim_car_held_at_rest_on_a_slope) {
     CHECK(stopped - car.state().position.z < 0.05);
 }
 
+// Automatic: reverse held engages only near a standstill and the throttle backs the car; let go, the car is in neutral
+// and the throttle drives it on forward. Manual: down from neutral into reverse only near a standstill.
+TEST(sim_car_reverses_as_the_gearbox_says) {
+    const FlatGround ground;
+    CarSim car(small_car(), ground);
+    car.place({0, 0, 0}, {0, 0, 1});
+    run(car, {}, 1);
+    Controls back;
+    back.reverse = true, back.throttle = 0.5;
+    run(car, back, 2);
+    CHECK(car.state().gear == -1 && car.forward_speed() < -1);
+    run(car, {}, 0.1);
+    CHECK(car.state().gear == 0);
+    Controls stop;
+    stop.brake = 1;
+    run(car, stop, 3);
+    Controls go;
+    go.throttle = 0.6;
+    run(car, go, 3);
+    CHECK(car.state().gear >= 1 && car.forward_speed() > 2);
+    run(car, back, 0.5); // too fast to engage: still in a forward gear
+    CHECK(car.state().gear >= 1);
+
+    CarSim manual(small_car(), ground);
+    manual.place({0, 0, 0}, {0, 0, 1});
+    run(manual, {}, 1);
+    Controls down;
+    down.auto_shift = false, down.shift = -1;
+    run(manual, down, CarSim::kStep);
+    CHECK(manual.state().gear == -1);
+    Controls up;
+    up.auto_shift = false, up.shift = 1;
+    Controls wait; // (the shift's wait)
+    wait.auto_shift = false;
+    run(manual, wait, 0.5);
+    run(manual, up, CarSim::kStep);
+    run(manual, wait, 0.5);
+    CHECK(manual.state().gear == 0);
+    run(manual, up, CarSim::kStep);
+    Controls pull;
+    pull.auto_shift = false, pull.throttle = 0.6;
+    run(manual, pull, 3);
+    CHECK(manual.forward_speed() > 2);
+    for (int i = 0; i < 2; ++i) run(manual, down, CarSim::kStep), run(manual, wait, 0.5);
+    CHECK(manual.state().gear == 0); // first down to neutral, then not on into reverse at speed
+}
+
 TEST(sim_car_launches_and_shifts) {
     const FlatGround ground;
     CarSim car(small_car(), ground);

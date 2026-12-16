@@ -194,7 +194,7 @@ int run_scene(const SceneOptions& options) {
     dopt.cloud_seed = opt.cloud_seed, dopt.clouds = opt.clouds, dopt.rain = opt.rain;
     dopt.look = opt.look;
     dopt.laps = opt.laps;
-    dopt.traffic = opt.traffic, dopt.free_roam = opt.free_roam;
+    dopt.traffic = opt.traffic, dopt.free_roam = opt.free_roam, dopt.manual = opt.manual;
     dopt.race_laps = opt.race_laps, dopt.opponents = opt.opponents, dopt.other_cars = opt.other_cars, dopt.field_threads = opt.field_threads, dopt.race_seed = opt.race_seed, dopt.grid_wait = opt.grid_wait, dopt.heard = opt.heard;
     dopt.multiplayer = opt.multiplayer;
     tell_launcher("reading");
@@ -423,6 +423,7 @@ int run_scene(const SceneOptions& options) {
         }
         fr.set_clouds(drive->clouds());
         DriveInput input;
+        input.set_manual(opt.manual);
         gr::Vec3 chase_eye{}, chase_look{};
         bool chase_set = false;
         SDL_Renderer* r = gpu->renderer2d();
@@ -562,6 +563,7 @@ int run_scene(const SceneOptions& options) {
                 }
                 if (const DriveInput::Action a = input.event(e); a == DriveInput::Reset) drive->reset();
                 else if (a == DriveInput::Headlamps) std::printf("headlamps %s\n", light::Look::name_of(drive->switch_headlamps()));
+                else if (a == DriveInput::Wipers) drive->set_wipers(light::next_wipers(drive->wipers())), std::printf("wipers %s\n", light::name_of(drive->wipers()));
             }
             if (quit) break;
             const Uint64 now = SDL_GetTicksNS();

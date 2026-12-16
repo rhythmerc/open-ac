@@ -52,6 +52,7 @@ public:
             std::string lanes;              // their credit (lanes_credit)
         };
         std::optional<Traffic> traffic; // free roam on lanes: a Traffic tab
+        bool manual = false; // the gearbox the player shifts (the headset's Controls page: B up a gear, A down)
     };
     struct Actions {
         std::function<void()> resume, to_start, recenter, debug;
@@ -66,7 +67,8 @@ public:
         std::function<void(const std::string&)> look;
         std::function<void(const std::string&)> density; // the Traffic tab's
     };
-    enum class Screen { Session, Settings, Results };
+    // Controls: the headset's controllers and what each does (its own Automatic or Manual).
+    enum class Screen { Session, Settings, Controls, Results };
 
     // Null (logged) when RmlUi cannot show it.
     static std::unique_ptr<PauseView> create(SDL_Renderer* renderer, const Options& options, Actions actions);

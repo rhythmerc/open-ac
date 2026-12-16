@@ -157,13 +157,14 @@ int pause_shot(const std::string& out, const std::string& screen, bool headset, 
         auto view = raced ? ui::PauseView::create(r, {headset, headset, "Mazda MX-5 NA", "Brands Hatch Indy", true}, {})
                     : roam ? ui::PauseView::create(r, {headset, headset, "Mazda MX-5 NA", roam && traffic ? "Shutoko Revival Project" : "Highlands", false, weather, traffic},
                                                    std::move(a))
-                           : ui::PauseView::create(r, {headset, headset, "Abarth 500 EsseEsse", "Magione", false}, {});
+                           : ui::PauseView::create(r, {headset, headset, "Abarth 500 EsseEsse", "Magione", false, std::nullopt, std::nullopt, screen == "controls-manual"}, {});
         if (!view) return 1;
         launcher::PlayerSettings settings; // (a new player's)
         if (!headset) settings.msaa = launcher::PlayerSettings::Msaa::X4, settings.reflections = launcher::PlayerSettings::Reflections::Medium; // (other choices on)
         view->open(screen == "untimed" || roam ? nullptr : t.get(), settings);
         if (screen == "view" || screen == "picture" || screen == "wheel") view->show(ui::PauseView::Screen::Settings, screen);
         if (screen == "roam-traffic") view->show(ui::PauseView::Screen::Session, "traffic");
+        if (screen == "controls" || screen == "controls-manual") view->show(ui::PauseView::Screen::Controls);
         if (screen == "roam-settings") view->show(ui::PauseView::Screen::Settings, "view");
         if (screen.starts_with("results")) view->show(ui::PauseView::Screen::Results);
         if (raced && screen != "race-pause") view->race(made_up_race(screen == "race-finishing")), view->show(ui::PauseView::Screen::Results);

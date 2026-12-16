@@ -5,8 +5,10 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
 
 ## Screens
 
-- **Car**: the chosen car's name, power, weight and picture, its skins; beside it every car of the install, found by
-  name, class and brand.
+- **Car**: the chosen car's name, power, weight and picture, its skins, and its Assists: Transmission ‹ Auto | Manual ›
+  (either arrow steps to the other; the session keeps it, `--transmission manual` for the drive: DRIVING.md); beside it
+  every car of the install, found by name, class and brand. The car's and the track's names and figures are a size
+  under the other screens'; on the Quest the car's picture takes what its name, skins and assists leave.
 - **Track**: the chosen track's name, length and picture with its outline over it, its layouts; beside it every track,
   found by name and country.
 - **Mode**: on the left, the mode as three cards (Hot lap "Alone, on the clock", Race "AI grid, laps", Free roam "Open
@@ -57,9 +59,13 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   screen alone is `open-ac-manager` (HEADSET_TRANSFER.md "open-ac Manager").
 - **Sign in with Steam** (the Quest's, first): its code to scan with the Steam app, then the open-ac folder; the
   catalog's cars and tracks join the lists, downloaded when pressed ([STEAM.md](STEAM.md) "In the launcher").
-- **Settings** (the Quest's, in its header beside Jobs): the Steam account, the open-ac folder, the room used,
-  CSP's configs and the track extras ([CSP_CONFIGS.md](CSP_CONFIGS.md) "In the launcher"). Tracks are packed from
-  their own screens only ([STREAMING.md](STREAMING.md) "Packing on the headset").
+- **Settings** (in the header: the Quest's beside Jobs, a PC's beside Content folder): tabs in the pause screen's
+  language ([PAUSE.md](PAUSE.md) "Settings"), its rows and choices in a card. View, Picture and (the Quest's) Wheel are
+  the pause screen's own settings, each kept at once for the next drive: a PC's in `settings.json`, the Quest's in
+  `args.txt`, only their own lines changed (`with_player_settings`; the debug panel's finer settings kept). General:
+  the Steam account, the open-ac folder and the room used (the Quest's), CSP's configs and the track extras
+  ([CSP_CONFIGS.md](CSP_CONFIGS.md) "In the launcher"), About. Tracks are packed from their own screens only
+  ([STREAMING.md](STREAMING.md) "Packing on the headset").
 - **Add a mod** (in the header; the Quest's beside Settings): a mod's archive picked in the system's file dialog, which
   opens in the Downloads folder, and queued in Jobs as an install into the content folder ([MODS.md](MODS.md)). Jobs
   opens; nothing else is shown when it is done.
@@ -120,7 +126,8 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
 - `open-ac [arguments]` with nothing to open is the launcher, and gives the arguments to every drive it starts:
   `open-ac --xr` drives in a headset.
 - A picture of a screen, for a check: `xvfb-run -a build-xr/open-ac --launcher --shot out.png --screen track`
-  (`car`, `track`, `mode`, `folder`, `starting`, `reading`, `empty`, `game-files`, `headset`, `sign-in`, `settings`,
+  (`car`, `track`, `mode`, `folder`, `starting`, `reading`, `empty`, `game-files`, `headset`, `sign-in`, `settings`
+  (`settings-picture`, `settings-wheel`, `settings-general`: a tab),
   `results`: a race's, as a
   drive left them in the player's folder; `--panel` as the Quest has it, Steam signed in and its header shown
   (`--steam-state none`: without Steam); `--no-base-files` as a headset without the

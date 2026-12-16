@@ -10,8 +10,9 @@ window and the headset's panel (`@media (theme: headset)`).
 |---|---|---|
 | Resume | goes on | Esc, B |
 | Back to the start | the car on its place, an out lap again | Backspace |
-| Recenter (headset) | the seat under the head | X |
+| Recenter (headset) | the seat under the head | holding the Meta button |
 | Settings | the settings, in place of the session | |
+| Controls (headset) | the controllers and what each part does, Automatic or Manual as the drive's gearbox ([DRIVING.md](DRIVING.md)): `assets/pause/controls-*.png` (tools/controller-art.py), the words at its lines' ends the document's | |
 | Debug panel (headset, our own builds) | the ImGui panel with every setting (`headset_menu.h`), in pages (Drive, Display, Wheel); its Back returns here | |
 | End session | the results. Without timing lines, and in a race, it says Exit, and leaves | |
 
@@ -27,7 +28,8 @@ Its pages lay out in columns that scroll up and down; a row of buttons wraps at 
 takes a line of its own when it leaves the slider less than a third. Nothing may run past a column's side: the panel
 measures each column every frame (`HeadsetMenu::cut_off`, logged as `debug panel: cut off: ...`), and the unit test
 `debug_panel_options_all_fit` draws every page with every option shown at the headset's panel size. Pictures:
-`open-ac --pause-shot out.png --screen debug-drive|debug-display|debug-display-half|debug-light|debug-wheel`.
+`open-ac --pause-shot out.png --screen debug-drive|debug-display|debug-display-half|debug-light|debug-wheel`. The
+Controls page: `--screen controls|controls-manual --panel`.
 
 ## Free roam
 
@@ -85,7 +87,7 @@ They apply at once, behind the screen.
 
 | | PC | Headset |
 |---|---|---|
-| View | Camera, HUD, Mirrors | HUD, Mirrors |
+| View | Camera, HUD, Mirrors | HUD, Mirrors, Always show controls tutorial |
 | Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | Sharpen; Grass and Bushes; Dynamic Resolution; Minimum Resolution: 60, 70, 80, 90%; Application Space Warp |
 | Wheel | | Wheel turn; haptics: Steering force, Wheel lock, Tires, Road, Hits |
 
@@ -114,6 +116,8 @@ They apply at once, behind the screen.
   (docs/formats/assetto_corsa.md "ksGrass"); at Magione's start, the eyes' 428,000 triangles became 315,000 and the
   mirrors' 71,000 49,000, and from the car the grass looks much the same, the ground's own picture under it. On a
   new player's and as a new Quest install starts: on. `--grass on|off`.
+- **Always show controls tutorial** ("Useful for demoing"; off by default): the first drive's hints beside the wheel
+  ([DRIVING.md](DRIVING.md) "Hints") every drive, not only until they have been seen (`--tutorial-always`).
 - **Haptics**: a strength stands for all of its group (Tires: locking, spinning, sliding), shown as the strongest. 0 is off.
 - A setting left alone keeps what the debug panel or the arguments made of it, however fine.
 - **Kept**: on a PC in `settings.json` in the player's folder (arguments win over it; `--shot` and `--report` runs don't

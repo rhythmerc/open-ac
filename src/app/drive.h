@@ -133,6 +133,9 @@ struct DriveOptions {
     // Free roam (docs/LAUNCHER.md): no clock. The lap timer runs for the map alone; the HUD's session is "freeroam", the
     // pause screen's an untimed drive, and no best lap is kept.
     bool free_roam = false;
+    // The gearbox as the player shifts it (the car screen's Transmission, --transmission manual): B up a gear, A down one.
+    // Else automatic, reverse while B is held (docs/DRIVING.md).
+    bool manual = false;
     TrafficOptions traffic;
     unsigned race_seed = 0; // who drives the other cars (sim::Field::reset); 0: anyone
     double strength = 1;    // theirs (sim::PaceOptions::strength), the same all race
@@ -163,6 +166,13 @@ public:
     void set_wheel_lock(float degrees) { wheel_lock_ = degrees; }
     // The car's own steering lock (STEER_LOCK): degrees each way; 0 without a car.
     float steer_lock() const;
+    // The car's steering wheel (STEER_HR, else STEER_LR) at rest, in the car (car_placement's space): its rim's middle, its
+    // column pointing ahead, and the rim's radius (m). None without one.
+    struct SteeringWheel {
+        gt3r::render::Vec3 centre, axis;
+        float radius = 0;
+    };
+    std::optional<SteeringWheel> steering_wheel() const;
     // The other cars' physics since the last take, a frame: all its threads' time, and what the frame waited for it, ms.
     struct FieldTimes {
         double work = 0, waited = 0;

@@ -159,6 +159,9 @@ struct HeadsetOptions {
     bool dynamic_upscale = true;     // with it and taa: only the drawn part smaller, TAA enlarging it to the size chosen
                                      // (render::part_of's upscale; else the compositor stretches a smaller picture)
     bool taa_auto_check = false;     // with taa: TAA and TAA Auto's MSAA in turn every 60 frames, whatever the load (for checks)
+    // The controls' hints beside the wheel (controls_hints.h): every drive (the settings' Always show controls tutorial,
+    // --tutorial-always), else until they have been seen through once (--tutorial-seen).
+    bool tutorial_always = false, tutorial_seen = false;
     std::string shot;       // a PNG of both eyes side by side, drawn at frame `shot_frame` (into a texture of our own)
     int shot_frame = 60;
     int shot_count = 1;     // above 1: so many frames from shot_frame on, each into shot with "_<frame>" before its ending

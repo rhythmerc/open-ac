@@ -8,6 +8,7 @@
 #include "openac/launcher/job_queue.h"
 #include "openac/launcher/library.h"
 #include "openac/launcher/session.h"
+#include "openac/launcher/settings.h"
 #include "openac/steam/service.h"
 #include "openac/stream/pack_jobs.h"
 #include "openac/transfer/headset_link.h"
@@ -51,6 +52,8 @@ public:
         std::function<void(const std::string& track)> pack;
         std::function<void(const std::string& key)> cancel_job, retry_job, dismiss_job;
         std::function<void()> clear_jobs;
+        // Settings' View, Picture and Wheel tabs: a setting changed, all of them (set_player_settings).
+        std::function<void(const launcher::PlayerSettings&)> settings;
     };
     // Packing tracks for the headset (set_packing; docs/STREAMING.md "Packing on the headset").
     struct Packing {
@@ -102,6 +105,11 @@ public:
     void show_pack_confirm();
     // The sign-in's code as a picture (a file), to show while signing in.
     void set_sign_in_code(const std::string& picture);
+    // The player's settings, as the pause screen has them (launcher/settings.h), on Settings' View, Picture and (the
+    // headset's) Wheel tabs; Actions::settings when the player changes one.
+    void set_player_settings(const launcher::PlayerSettings& settings);
+    void show_settings_tab(const std::string& tab); // "view", "picture", "wheel" (the headset's) or "general"
+
     // Whether the library has the session's car and track, so Drive starts it.
     bool can_drive() const;
     const launcher::Session& session() const;

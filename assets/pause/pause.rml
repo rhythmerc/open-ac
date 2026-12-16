@@ -14,14 +14,35 @@
 		<button id="resume" class="pill main" data-event-click="resume">Resume</button>
 		<div class="group">
 			<button class="row" data-event-click="to_start"><p>Back to the start</p><p class="note" data-if="!headset">Backspace</p></button>
-			<button class="row" data-if="headset" data-event-click="recenter"><p>Recenter</p><p class="note">{{recentered ? 'Done' : 'X'}}</p></button>
+			<button class="row" data-if="headset" data-event-click="recenter"><p>Recenter</p><p class="note" data-if="recentered">Done</p></button>
 		</div>
 		<div class="group">
 			<button id="settings" class="row" data-class-on="screen == 'settings'" data-event-click="settings"><p>Settings</p></button>
+			<button id="controls" class="row" data-if="headset" data-class-on="screen == 'controls'" data-event-click="controls"><p>Controls</p></button>
 			<button class="row" data-if="debug" data-event-click="debug"><p>Debug panel</p><p class="note">Our builds only</p></button>
 		</div>
 		<div class="grow"/>
 		<button id="end" class="row" data-event-click="end"><p>{{timed &amp;&amp; !race ? 'End session' : 'Exit'}}</p></button>
+	</section>
+
+	<!-- The headset's controllers: what each part does, the words at the ends of the picture's lines (tools/controller-art.py). -->
+	<section class="card controls" data-if="screen == 'controls'">
+		<div class="controls-head"><h2>Controls</h2><p class="kind">{{manual ? 'Manual' : 'Automatic'}}</p></div>
+		<div class="infographic">
+			<img data-if="!manual" src="controls-automatic.png"/>
+			<img data-if="manual" src="controls-manual.png"/>
+			<p class="to-left" style="top: 58dp;">Wipers</p>
+			<p class="to-left" style="top: 100dp;">Headlamps</p>
+			<p class="to-left" style="top: 142dp;">Pause</p>
+			<p class="to-left" style="top: 184dp;">Handbrake</p>
+			<p class="to-left" style="top: 238dp;">Steer</p>
+			<p class="to-top left">Brake</p>
+			<p class="to-top right">Throttle</p>
+			<div data-if="!manual"><p class="to-right" style="top: 100dp;">Reverse</p><p class="to-right sub" style="top: 125dp;">(hold and engage throttle)</p></div>
+			<div data-if="manual"><p class="to-right" style="top: 100dp;">Upshift</p><p class="to-right" style="top: 148dp;">Downshift</p></div>
+			<p class="to-right" style="top: 238dp;">Steer</p>
+			<p class="under-art">Hold both grips and turn</p>
+		</div>
 	</section>
 
 	<section class="card" data-if="screen == 'session' &amp;&amp; !roam">
@@ -139,6 +160,10 @@
 				<button class="word" data-class-on="mirrors == 'off'" data-event-click="set('mirrors', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
 				<button class="word" data-class-on="mirrors == 'basic'" data-event-click="set('mirrors', 'basic')"><p class="keep">Basic</p><p class="show">Basic</p></button>
 				<button class="word" data-class-on="mirrors == 'perspective'" data-event-click="set('mirrors', 'perspective')"><p class="keep">Perspective-Correct</p><p class="show">Perspective-Correct</p></button>
+			</div></div>
+			<div class="setting" data-if="headset"><div class="what"><p>Always show controls tutorial</p><p class="about">Useful for demoing</p></div><div class="choice">
+				<button class="word" data-class-on="!tutorial" data-event-click="set('tutorial', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="tutorial" data-event-click="set('tutorial', 'on')"><p class="keep">On</p><p class="show">On</p></button>
 			</div></div>
 		</div>
 

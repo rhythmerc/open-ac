@@ -1,0 +1,48 @@
+// The headset's first-drive hints (src/app/controls_hints.h).
+#include "test_framework.h"
+
+#include "controls_hints.h"
+
+using openac::app::ControlsHints;
+
+namespace {
+
+void run(ControlsHints& h, const ControlsHints::Input& in, double seconds) {
+    for (int i = 0; i < int(seconds * 72); ++i) h.update(in, 1.0 / 72);
+}
+
+} // namespace
+
+// A grip held fades its controller and letting go brings it back; both held, the steering hint is gone for good. Then
+// the pedals' hints show only while the wheel is held, each gone at its trigger's first press.
+TEST(controls_hints_follow_the_hands) {
+    ControlsHints h;
+    ControlsHints::Input in;
+    run(h, in, 0.5);
+    CHECK(h.shown().steer_line == 1 && h.shown().steer[0] == 1 && h.shown().steer[1] == 1 && h.shown().pedal[0] == 0);
+    in.grip[1] = 1;
+    run(h, in, 0.5);
+    CHECK(h.shown().steer[0] == 1 && h.shown().steer[1] == 0 && h.shown().steer_line == 1);
+    in.grip[1] = 0;
+    run(h, in, 0.5);
+    CHECK(h.shown().steer[1] == 1);
+    in.brake = 1; // (before steering is learned: not the brake's lesson)
+    run(h, in, 0.1);
+    in.brake = 0;
+    in.grip[0] = in.grip[1] = 1, in.wheel_held = true;
+    run(h, in, 0.5);
+    CHECK(h.shown().steer_line == 0 && h.shown().steer[0] == 0 && h.shown().steer[1] == 0);
+    CHECK(h.shown().pedal[0] == 1 && h.shown().pedal[1] == 1);
+    in.grip[0] = in.grip[1] = 0, in.wheel_held = false; // hands off: the steering hint stays gone, the pedals' wait
+    run(h, in, 0.5);
+    CHECK(h.shown().steer_line == 0 && h.shown().steer[0] == 0 && h.shown().pedal[0] == 0 && h.shown().pedal[1] == 0);
+    in.grip[0] = in.grip[1] = 1, in.wheel_held = true, in.throttle = 1;
+    run(h, in, 0.5);
+    CHECK(h.shown().pedal[0] == 1 && h.shown().pedal[1] == 0 && !h.done());
+    in.throttle = 0, in.brake = 0.5;
+    run(h, in, 0.5);
+    CHECK(h.shown().pedal[0] == 0 && h.done() && !h.showing());
+    ControlsHints off(false);
+    run(off, {}, 0.5);
+    CHECK(off.done() && !off.showing());
+}

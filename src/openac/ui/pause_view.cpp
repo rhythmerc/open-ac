@@ -64,7 +64,7 @@ constexpr size_t kMostSectors = 5; // in the results' table: with more, the laps
 Rml::String gap_text(double seconds) { return hud::signed_text(seconds, 3); }
 
 const char* screen_name(PauseView::Screen s) {
-    return s == PauseView::Screen::Session ? "session" : s == PauseView::Screen::Settings ? "settings" : "results";
+    return s == PauseView::Screen::Session ? "session" : s == PauseView::Screen::Settings ? "settings" : s == PauseView::Screen::Controls ? "controls" : "results";
 }
 
 } // namespace
@@ -89,7 +89,7 @@ struct PauseView::State {
 
     // Bound.
     Rml::String v_screen = "session", v_tab = "view", where;
-    bool v_headset = false, v_debug = false, recentered = false, timed = false, race = false;
+    bool v_headset = false, v_debug = false, recentered = false, timed = false, race = false, manual = false;
     Rml::String hero, hero_gain;
     bool hero_quiet = false, hero_long = false, fresh = false, waiting = false;
     std::vector<Line> lines;
@@ -182,7 +182,7 @@ bool PauseView::State::bind() {
         {"density", &density}, {"car_count", &car_count}, {"lanes_line", &lanes_line}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     const std::pair<const char*, bool*> flags[] = {
-        {"headset", &v_headset}, {"debug", &v_debug}, {"recentered", &recentered}, {"timed", &timed}, {"race", &race}, {"hero_quiet", &hero_quiet},
+        {"headset", &v_headset}, {"debug", &v_debug}, {"manual", &manual}, {"tutorial", &settings.tutorial}, {"recentered", &recentered}, {"timed", &timed}, {"race", &race}, {"hero_quiet", &hero_quiet},
         {"hero_long", &hero_long}, {"fresh", &fresh}, {"waiting", &waiting}, {"result_quiet", &result_quiet}, {"result_long", &result_long},
         {"saved_long", &saved_long}, {"graphed", &graphed}, {"scrolls", &scrolls}, {"in_car", &settings.in_car}, {"hud", &settings.hud}, {"sharpen", &settings.sharpen}, {"taa", &settings.taa}, {"grass", &settings.grass},
         {"dynamic", &settings.dynamic_resolution}, {"warp", &settings.space_warp}, {"r_up", &r_up}, {"r_down", &r_down}, {"r_fastest", &r_fastest},
@@ -203,7 +203,7 @@ bool PauseView::State::bind() {
     c.RegisterArray<std::vector<TrafficRow>>();
     ok &= c.Bind("looks", &looks) && c.Bind("paces", &paces) && c.Bind("densities", &densities) && c.Bind("traffic_cars", &traffic_cars);
     ok &= c.Bind("lines", &lines) && c.Bind("sectors", &sectors) && c.Bind("parts", &parts) && c.Bind("sector_names", &sector_names) && c.Bind("laps", &laps) && c.Bind("standings", &standings);
-    for (const char* name : {"resume", "to_start", "recenter", "settings", "debug", "end", "exit", "restart", "tab", "set", "side", "pick_look", "pick_pace", "pick_density"})
+    for (const char* name : {"resume", "to_start", "recenter", "settings", "controls", "debug", "end", "exit", "restart", "tab", "set", "side", "pick_look", "pick_pace", "pick_density"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) { event(name, args); });
     model = c.GetModelHandle();
     return ok;
@@ -215,6 +215,7 @@ void PauseView::State::event(const std::string& name, const Rml::VariantList& ar
         if (f) f();
     };
     if (name == "settings") set_screen(screen == Screen::Settings ? Screen::Session : Screen::Settings);
+    else if (name == "controls") set_screen(screen == Screen::Controls ? Screen::Session : Screen::Controls);
     else if (name == "tab") v_tab = arg(0), dirty();
     else if (name == "side" && (arg(0) == "weather" || (arg(0) == "traffic" && v_traffic))) side = arg(0), dirty();
     else if (name == "pick_look" && actions.look && arg(0) != look) { // (for the next drive: this one keeps its own)
@@ -238,22 +239,7 @@ void PauseView::State::event(const std::string& name, const Rml::VariantList& ar
 }
 
 void PauseView::State::set(const std::string& key, const std::string& value) {
-    const PlayerSettings before = settings;
-    if (key == "camera") settings.in_car = value == "car";
-    else if (key == "hud") settings.hud = value == "on";
-    else if (key == "mirrors") launcher::from_name(value, settings.mirrors);
-    else if (key == "msaa") launcher::from_name(value, settings.msaa);
-    else if (key == "taa") { // (sharpening is for TAA's softness: on with it, off without)
-        if (value == "off" || !settings.taa) settings.sharpen = value != "off";
-        settings.taa = value != "off";
-    }
-    else if (key == "reflections") launcher::from_name(value, settings.reflections);
-    else if (key == "grass") settings.grass = value == "on";
-    else if (key == "sharpen") settings.sharpen = value == "on";
-    else if (key == "dynamic") settings.dynamic_resolution = value == "on";
-    else if (key == "least") settings.min_resolution = std::clamp(std::atoi(value.c_str()), 50, 100);
-    else if (key == "warp") settings.space_warp = value == "on";
-    if (settings == before) return;
+    if (!launcher::set_setting(settings, key, value)) return;
     show_names();
     tell();
 }
@@ -495,7 +481,7 @@ std::unique_ptr<PauseView> PauseView::create(SDL_Renderer* renderer, const Optio
     std::unique_ptr<PauseView> v(new PauseView);
     State& s = *v->s_;
     s.renderer = renderer, s.options = options, s.actions = std::move(actions);
-    s.v_headset = options.headset, s.v_debug = options.debug_panel, s.race = options.race;
+    s.v_headset = options.headset, s.v_debug = options.debug_panel, s.race = options.race, s.manual = options.manual;
     if (const auto& t = options.traffic; t && options.weather) {
         s.v_traffic = true, s.density = t->density, s.lanes_line = t->lanes;
         for (const Options::TrafficCar& c : t->cars) s.traffic_cars.push_back({c.name, c.note, c.picture});
@@ -551,6 +537,7 @@ PauseView::Screen PauseView::screen() const { return s_->screen; }
 void PauseView::back() {
     State& s = *s_;
     if (s.screen == Screen::Settings) s.set_screen(Screen::Session), s.focus("settings");
+    else if (s.screen == Screen::Controls) s.set_screen(Screen::Session), s.focus("controls");
     else if (s.screen == Screen::Session && s.actions.resume) s.actions.resume();
 }
 
@@ -574,9 +561,6 @@ void PauseView::event(const SDL_Event& e, float scale) {
         case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return s.key(KI_RIGHT);
         case SDL_GAMEPAD_BUTTON_SOUTH: return s.key(KI_RETURN);
         case SDL_GAMEPAD_BUTTON_EAST: return back();
-        case SDL_GAMEPAD_BUTTON_WEST:
-            if (paused && s.options.headset) s.event("recenter", {});
-            return;
         default: return;
         }
     }
