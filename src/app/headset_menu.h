@@ -48,9 +48,8 @@ public:
         bool taa_sharp = true;
         float taa_share_speed = 0, taa_box_falloff = 0; // HeadsetOptions'
         bool taa_clip = false;
-        float taa_sharpen = 0; // (these five: HeadsetOptions')
+        float taa_sharpen = 1; // (these two: HeadsetOptions')
         bool taa_sharpen_by_size = true;
-        bool taa_flicker = false, taa_locks = false, taa_settle = false;
         float texture_bias = 0;   // the world's pictures' mip bias while TAA is on
         int lights_per_tile = 16; // the most lights a grid's tile keeps (0: none drawn; HeadsetOptions::lights_per_tile)
         bool lights_low = true;   // HeadsetOptions::lights_low
@@ -68,7 +67,7 @@ public:
         int reflection_faces = 1;  // of its six faces, how many drawn again a frame
         float render_scale = 1;   // the eyes drawn at so many times their size, a side
         bool dynamic_resolution = false;     // the eyes drawn smaller while frames don't keep up
-        int dynamic_least = 80;              // the least it goes to, percent of the size chosen (HeadsetOptions::dynamic_least)
+        int dynamic_least = 70;              // the least it goes to, percent of the size chosen (HeadsetOptions::dynamic_least)
         int dynamic_hold = 0;                // held at so many percent of the size chosen (HeadsetOptions::dynamic_hold; 0: not)
         bool dynamic_upscale = true;         // and TAA enlarging them to the size chosen (HeadsetOptions::dynamic_upscale)
         bool dynamic_available = false;      // (read) they can be

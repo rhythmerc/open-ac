@@ -24,8 +24,6 @@
 
 #include "openac/render/forward.h"
 
-#include <algorithm>
-
 namespace openac::render {
 
 struct TemporalOptions {
@@ -43,15 +41,11 @@ struct TemporalOptions {
     float box_falloff = 0; // the colours the history is kept within: each of the five samples counting exp(-box_falloff d^2)
                            // by its distance d from the pixel, frame pixels (0: all alike)
     bool clip = false;     // the history brought towards their mean until within them (else luma and chromas clamped each alone)
-    // After the upscaler of AMD's FidelityFX Super Resolution 3.1, each a comparison (docs/PLAN.md, "Temporal upscaling"):
-    float sharpen = 0;         // the target sharpened from the history (temporal_sharpen.frag), at its strongest (0..1): with
-                               // sharpen_by_size, reached where the target is 1.5 times the frame a side, none at the frame's own
-                               // size; else at every size (sharpen_strength)
+    // The target sharpened from the history (temporal_sharpen.frag: AMD's RCAS; docs/PLAN.md, "Temporal upscaling"), at its
+    // strongest (0..1): with sharpen_by_size, reached where the target is 1.5 times the frame a side, none at the frame's own
+    // size; else at every size (sharpen_strength).
+    float sharpen = 0;
     bool sharpen_by_size = true;
-    bool keep_flicker = false; // where a pixel's luma flickers, the history kept past the clamp (temporal_steady.glsl)
-    bool lock_thin = false;    // so too where a thin feature has been seen, while it lasts (its locks)
-    bool settle = false;       // a pixel just revealed: the new frame in full, gathered wider, the clamp tight, until settled
-    bool steady() const { return keep_flicker || lock_thin || settle; } // (the second history: temporal_steady.glsl)
 };
 
 // A picture meant for w x h, drawn at `scale` times that a side: what is drawn, and what is shown.
@@ -89,9 +83,6 @@ public:
     bool has_history() const { return history_valid_; }
     // The history is of no use any more (a camera cut, a new scene, frames drawn without this).
     void restart() { history_valid_ = false; }
-    // The light changed at once by `amount` (0..1: lightning, the headlamps switched): the next resolve() settles every pixel
-    // again and unlocks its thin features (TemporalOptions::steady()).
-    void light_changed(float amount) { light_change_ = std::max(light_change_, std::clamp(amount, 0.0f, 1.0f)); }
     // color() blended into the history and written to `target` (out_w x out_h as color()'s). `motion`: ForwardRenderer::
     // motion_texture() of this frame (may be null without history); `views`, `last_views`: this frame's and the last's,
     // without their jitter.
@@ -103,16 +94,13 @@ private:
     SDL_GPUTextureFormat format_, history_format_;
     bool srgb_;
     int views_;
-    // A target of the frame's size, a larger one; each plain, with the second history (1), writing the history alone (2), both.
-    SDL_GPUGraphicsPipeline* pipeline_[2][4] = {};
+    // A target of the frame's size, a larger one; each writing the target and the history, or the history alone (to sharpen).
+    SDL_GPUGraphicsPipeline* pipeline_[2][2] = {};
     SDL_GPUGraphicsPipeline* sharpen_ = nullptr; // temporal_sharpen.frag
     SDL_GPUSampler* linear_ = nullptr;
     SDL_GPUSampler* point_ = nullptr;
     SDL_GPUTexture* color_ = nullptr;
     SDL_GPUTexture* history_[2] = {}; // the last frame's and this one's, in turn
-    SDL_GPUTexture* steady_[2] = {};  // the second history's, as history_ (made when first asked for)
-    bool steady_valid_ = false;       // steady_[last_] holds the last frame's
-    float light_change_ = 0;          // light_changed() since the last resolve()
     SDL_GPUTexture* still_ = nullptr; // 1 x 1, bound as the motion when there is none
     int w_ = 0, h_ = 0, out_w_ = 0, out_h_ = 0;
     int part_w_ = 0, part_h_ = 0, part_out_w_ = 0, part_out_h_ = 0; // this frame's part of them (use_part)
@@ -122,7 +110,6 @@ private:
     unsigned step_ = 0;
     float jitter_[2] = {}; // this frame's, pixels (x right, y up)
     bool enlarges() const { return part_out_w_ != part_w_ || part_out_h_ != part_h_; } // (this frame's part)
-    bool make_steady();
     void release_targets();
 };
 

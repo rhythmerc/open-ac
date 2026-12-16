@@ -138,12 +138,10 @@ struct HeadsetOptions {
     // moves so many target pixels a frame (0: off), the clamp's samples counted by nearness (0: alike), the history clipped.
     float taa_share_speed = 0, taa_box_falloff = 0;
     bool taa_clip = false;
-    // After FSR 3.1's upscaler, comparisons (render::TemporalOptions; not kept in args.txt): the sharpening's strength (0: off;
-    // the compositor's is off while it works), by the enlargement or fixed, the flicker kept, thin features locked, pixels
-    // settling.
-    float taa_sharpen = 0;
+    // TAA's sharpening (render::TemporalOptions::sharpen, AMD's RCAS): its strength (0: off; the compositor's is off while it
+    // works), growing with the enlargement or fixed.
+    float taa_sharpen = 1;
     bool taa_sharpen_by_size = true;
-    bool taa_flicker = false, taa_locks = false, taa_settle = false;
     float taa_spread = -1;    // the jitter's reach, of a pixel (below 0: half of one, all of one without MSAA)
     float texture_bias = -1;   // the world's pictures' mip bias while TAA is on (below 0: sharper)
     bool taa_car = false;     // the car too (else only what is around it)
@@ -154,7 +152,7 @@ struct HeadsetOptions {
     float render_scale = 1;   // the eyes drawn at so many times `eye_scale`'s size, a side, while driving (render::frame_size)
     bool dynamic_resolution = false; // the eyes drawn smaller while frames don't keep up (render/dynamic_resolution.h)
     bool dynamic_check = false;      // or at another size every 8 frames, whatever the load (for checks)
-    int dynamic_least = 80;          // the least it goes to, percent of the size chosen, a side (the player's Minimum
+    int dynamic_least = 70;          // the least it goes to, percent of the size chosen, a side (the player's Minimum
                                      // Resolution; never below render::DynamicResolution::kLeast of the headset's own)
     int dynamic_hold = 0;            // above 0: the eyes drawn at so many percent of the size chosen, a side (TAA's
                                      // part of what it shows), whatever the load (for comparisons; not kept in args.txt)

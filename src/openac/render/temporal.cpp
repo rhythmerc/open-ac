@@ -2,13 +2,9 @@
 
 #include "openac/render/shaders/generated/temporal_frag.h"
 #include "openac/render/shaders/generated/temporal_frag_history.h"
-#include "openac/render/shaders/generated/temporal_frag_steady.h"
-#include "openac/render/shaders/generated/temporal_frag_steady_history.h"
 #include "openac/render/shaders/generated/temporal_sharpen_frag.h"
 #include "openac/render/shaders/generated/temporal_upscale_frag.h"
 #include "openac/render/shaders/generated/temporal_upscale_frag_history.h"
-#include "openac/render/shaders/generated/temporal_upscale_frag_steady.h"
-#include "openac/render/shaders/generated/temporal_upscale_frag_steady_history.h"
 #include "openac/render/shaders/generated/temporal_vert.h"
 #include "openac/render/shaders/generated/temporal_vert_multiview.h"
 
@@ -32,8 +28,6 @@ struct TemporalFragmentUniforms {
     float drawn[4];  // (these two: temporal_upscale.frag's)
     float jitter[4];
     float last[4];
-    float steady[4];      // temporal_steady.glsl's (temporal.frag)
-    float steady_more[4];
 };
 
 struct TemporalSharpenUniforms {
@@ -167,21 +161,18 @@ TemporalAA::TemporalAA(gr::GpuContext& ctx, SDL_GPUTextureFormat color, bool srg
     SDL_GPUShader* vs =
         views_ > 1 ? ctx.create_shader(spirv(shaders::temporal_vert_multiview_spv, sizeof(shaders::temporal_vert_multiview_spv)), true, 0, 1)
                    : ctx.create_shader(spirv(shaders::temporal_vert_spv, sizeof(shaders::temporal_vert_spv)), true, 0, 1);
-    // [the frame's size, larger][plain, the second history, the history alone, both]
+    // [the frame's size, larger][the target and the history, the history alone]
     const auto fragment = [&](const unsigned char* code, size_t bytes, int samplers) {
         return ctx.create_shader(spirv(code, bytes), false, samplers, 1);
     };
 #define OPENAC_TEMPORAL_FS(name, samplers) fragment(shaders::name##_spv, sizeof(shaders::name##_spv), samplers)
-    SDL_GPUShader* fs[2][4] = {{OPENAC_TEMPORAL_FS(temporal_frag, 3), OPENAC_TEMPORAL_FS(temporal_frag_steady, 4),
-                                OPENAC_TEMPORAL_FS(temporal_frag_history, 3), OPENAC_TEMPORAL_FS(temporal_frag_steady_history, 4)},
-                               {OPENAC_TEMPORAL_FS(temporal_upscale_frag, 3), OPENAC_TEMPORAL_FS(temporal_upscale_frag_steady, 4),
-                                OPENAC_TEMPORAL_FS(temporal_upscale_frag_history, 3),
-                                OPENAC_TEMPORAL_FS(temporal_upscale_frag_steady_history, 4)}};
+    SDL_GPUShader* fs[2][2] = {{OPENAC_TEMPORAL_FS(temporal_frag, 3), OPENAC_TEMPORAL_FS(temporal_frag_history, 3)},
+                               {OPENAC_TEMPORAL_FS(temporal_upscale_frag, 3), OPENAC_TEMPORAL_FS(temporal_upscale_frag_history, 3)}};
     SDL_GPUShader* sharpen_fs = OPENAC_TEMPORAL_FS(temporal_sharpen_frag, 1);
 #undef OPENAC_TEMPORAL_FS
     const auto pipeline = [&](SDL_GPUShader* f, const SDL_GPUTextureFormat* formats, int count) -> SDL_GPUGraphicsPipeline* {
         if (!vs || !f) return nullptr;
-        SDL_GPUColorTargetDescription targets[3] = {};
+        SDL_GPUColorTargetDescription targets[2] = {};
         for (int t = 0; t < count; ++t) targets[t].format = formats[t];
         SDL_GPUGraphicsPipelineCreateInfo pi{};
         pi.vertex_shader = vs;
@@ -202,13 +193,10 @@ TemporalAA::TemporalAA(gr::GpuContext& ctx, SDL_GPUTextureFormat color, bool srg
         if (pi.props) SDL_DestroyProperties(pi.props);
         return made;
     };
-    const SDL_GPUTextureFormat steady = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    const SDL_GPUTextureFormat both[2] = {format_, history_format_};
     for (int k = 0; k < 2; ++k) {
-        const SDL_GPUTextureFormat both[3] = {format_, history_format_, steady}, alone[2] = {history_format_, steady};
         pipeline_[k][0] = pipeline(fs[k][0], both, 2);
-        pipeline_[k][1] = pipeline(fs[k][1], both, 3);
-        pipeline_[k][2] = pipeline(fs[k][2], alone, 1);
-        pipeline_[k][3] = pipeline(fs[k][3], alone, 2);
+        pipeline_[k][1] = pipeline(fs[k][1], &history_format_, 1);
     }
     sharpen_ = pipeline(sharpen_fs, &format_, 1);
     for (auto& row : fs)
@@ -232,26 +220,9 @@ TemporalAA::~TemporalAA() {
 }
 
 void TemporalAA::release_targets() {
-    for (SDL_GPUTexture** t : {&color_, &history_[0], &history_[1], &steady_[0], &steady_[1]})
+    for (SDL_GPUTexture** t : {&color_, &history_[0], &history_[1]})
         if (*t) SDL_ReleaseGPUTexture(ctx_.device(), *t), *t = nullptr;
-    history_valid_ = steady_valid_ = false;
-}
-
-bool TemporalAA::make_steady() {
-    if (steady_[0] && steady_[1]) return true;
-    SDL_GPUTextureCreateInfo ci{};
-    ci.type = SDL_GPU_TEXTURETYPE_2D_ARRAY;
-    ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    ci.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-    ci.width = Uint32(out_w_), ci.height = Uint32(out_h_), ci.layer_count_or_depth = Uint32(views_), ci.num_levels = 1;
-    for (SDL_GPUTexture*& t : steady_)
-        if (!t) t = SDL_CreateGPUTexture(ctx_.device(), &ci);
-    steady_valid_ = false;
-    if (steady_[0] && steady_[1]) return true;
-    LOG_WARN("temporal antialiasing's second history: %s", SDL_GetError());
-    for (SDL_GPUTexture*& t : steady_)
-        if (t) SDL_ReleaseGPUTexture(ctx_.device(), t), t = nullptr;
-    return false;
+    history_valid_ = false;
 }
 
 Views TemporalAA::jittered(const Views& views, int w, int h, const TemporalOptions& options) {
@@ -295,15 +266,13 @@ bool TemporalAA::resolve(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* motion, cons
     const bool history = history_valid_ && motion;
     const int next = 1 - last_;
     const int k = enlarges() ? 1 : 0;
-    // The second history and the sharpening, where asked for and possible.
-    const bool steady = options.steady() && pipeline_[k][1] && pipeline_[k][3] && make_steady();
+    // The sharpening, where asked for and possible: then this pass writes the history alone, and the next the target from it.
     const float strength = sharpen_ ? sharpen_strength(options.sharpen, part_w_, part_out_w_, options.sharpen_by_size) : 0.0f;
-    const bool sharpening = strength > 0 && pipeline_[k][2] && pipeline_[k][3];
-    SDL_GPUColorTargetInfo ct[3] = {};
+    const bool sharpening = strength > 0 && pipeline_[k][1];
+    SDL_GPUColorTargetInfo ct[2] = {};
     int targets = 0;
     if (!sharpening) ct[targets++].texture = target;
     ct[targets++].texture = history_[next];
-    if (steady) ct[targets++].texture = steady_[next];
     for (SDL_GPUColorTargetInfo& t : ct) {
         t.load_op = SDL_GPU_LOADOP_DONT_CARE; // each pixel written
         t.store_op = SDL_GPU_STOREOP_STORE;
@@ -339,20 +308,9 @@ bool TemporalAA::resolve(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* motion, cons
     fu.params[3] = history ? 1.0f : 0.0f;
     fu.target[0] = srgb_ ? 1.0f : 0.0f;
     fu.target[1] = options.moving ? 1.0f : 0.0f;
-    fu.steady[0] = options.keep_flicker ? 1.0f : 0.0f;
-    fu.steady[1] = options.lock_thin ? 1.0f : 0.0f;
-    fu.steady[2] = options.settle ? 1.0f : 0.0f;
-    fu.steady[3] = light_change_;
-    fu.steady_more[0] = history && steady_valid_ ? 1.0f : 0.0f;
-    // (A lock lasts about ten times the jitter's round: FSR 3.1's.)
-    fu.steady_more[2] = 0.1f / float(temporal_places(part_w_, part_out_w_));
-    fu.steady_more[3] = float(part_out_w_) / float(std::max(part_w_, 1));
-    SDL_BindGPUGraphicsPipeline(pass, pipeline_[k][(steady ? 1 : 0) | (sharpening ? 2 : 0)]);
-    const SDL_GPUTextureSamplerBinding tb[4] = {{color_, enlarges() ? linear_ : point_},
-                                                {history_[last_], linear_},
-                                                {history ? motion : still_, linear_},
-                                                {steady ? steady_[last_] : nullptr, linear_}};
-    SDL_BindGPUFragmentSamplers(pass, 0, tb, steady ? 4 : 3);
+    SDL_BindGPUGraphicsPipeline(pass, pipeline_[k][sharpening ? 1 : 0]);
+    const SDL_GPUTextureSamplerBinding tb[3] = {{color_, enlarges() ? linear_ : point_}, {history_[last_], linear_}, {history ? motion : still_, linear_}};
+    SDL_BindGPUFragmentSamplers(pass, 0, tb, 3);
     SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
     SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
@@ -377,9 +335,8 @@ bool TemporalAA::resolve(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* motion, cons
         SDL_DrawGPUPrimitives(sharp, 3, 1, 0, 0);
         SDL_EndGPURenderPass(sharp);
     }
-    last_ = next, history_valid_ = true, steady_valid_ = steady;
+    last_ = next, history_valid_ = true;
     last_out_w_ = part_out_w_, last_out_h_ = part_out_h_;
-    light_change_ = 0;
     return true;
 }
 

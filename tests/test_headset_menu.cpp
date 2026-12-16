@@ -1,10 +1,13 @@
 // The headset's debug panel (src/app/headset_menu.h): every option it shows fits its column, on every page.
 #include "test_framework.h"
 
+#include "args_file.h"
+#include "headset.h"
 #include "headset_menu.h"
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cstdio>
 
 using namespace openac::app;
@@ -55,4 +58,23 @@ TEST(debug_panel_cut_off_is_measured) {
     }
     SDL_DestroyRenderer(r);
     SDL_DestroySurface(canvas);
+}
+
+// The headset's settings in args.txt (src/app/args_file.h): TAA's sharpening kept, the least dynamic resolution 70% by default.
+TEST(headset_args_keep_taa_sharpening) {
+    const HeadsetOptions plain;
+    CHECK(plain.taa_sharpen == 1 && plain.taa_sharpen_by_size && plain.dynamic_least == 70);
+    const auto at = [](const std::vector<std::string>& l, const std::string& key) -> std::string {
+        for (size_t i = 0; i + 1 < l.size(); ++i)
+            if (l[i] == key) return l[i + 1];
+        return "";
+    };
+    std::vector<std::string> lines = with_headset({"--xr", "--taa-sharpen", "0.3", "--taa-sharpen-fixed"}, plain);
+    CHECK(at(lines, "--taa-sharpen") == "1" && at(lines, "--dynamic-least") == "70");
+    CHECK(std::count(lines.begin(), lines.end(), "--taa-sharpen") == 1);
+    CHECK(std::count(lines.begin(), lines.end(), "--taa-sharpen-fixed") == 0);
+    HeadsetOptions fixed;
+    fixed.taa_sharpen = 0.5f, fixed.taa_sharpen_by_size = false;
+    lines = with_headset(lines, fixed);
+    CHECK(at(lines, "--taa-sharpen") == "0.5" && std::count(lines.begin(), lines.end(), "--taa-sharpen-fixed") == 1);
 }

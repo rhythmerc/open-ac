@@ -424,23 +424,18 @@ second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution
   jitter by speed (Jimenez: 16 Halton places no better than 1 or 2 in motion; in every material's vertex shader).
 - After the upscaler of AMD's FidelityFX Super Resolution 3.1 (its MIT source read for its methods; FSR 4 is a neural network,
   not for the Quest): its whole pipeline (7 to 8 passes in compute) costs more than it gives here (Snapdragon GSR 2 above; Arm
-  ASR's published times scale to some 10 to 15 ms for both eyes at 1.5), so four of its pieces, each a switch on the debug panel
-  under TAA and on the command line (not kept in args.txt):
-  - RCAS (`--taa-sharpen <0..1>`, the panel's "RCAS"): temporal_sharpen.frag, a pass after TAA's from the history it wrote
-    (TAA's pass then writes the history alone), the target sharpened against the four pixels beside each as far as none of its
-    colors leaves their range, half as much where it stands out from them alone. Its strength grows with the enlargement: none
-    at the frame's own size, all of it from 1.5 times a side (render::sharpen_strength; the panel's "By size"), or with
-    `--taa-sharpen-fixed` it is the same at every size, drawn whole too. The compositor's sharpening is off while it works.
-  - Flicker (`--taa-flicker`): a second history beside the colors (RGBA8 at the target's size, temporal_steady.glsl) holds the
-    last two frames' luma; a settled pixel moving slowly whose luma is more like the frame before last than the last keeps its
-    history where the clamp would move it. FSR keeps three frames; ours two (the fourth byte is taken by settling).
-  - Locks (`--taa-locks`): a luma ridge a pixel wide among the new frame's 3 x 3 (none of its four 2 x 2 corners alike) adds to
-    the pixel's lock, by how near the sample is; past one detection it keeps the history as Flicker does, losing a tenth of a
-    detection over each round of the jitter.
-  - Settle (`--taa-settle`): a pixel just revealed (off the last frame, or of a kind not seen there) counts as unsettled for two
-    frames, then a third more each: until settled the new frame counts more (the history weighted by how settled it is), the
-    clamp is tight, and, enlarged, its samples are gathered as widely as a frame of the target's size would have them.
-  The headlamps switched, or a change in the lightning's flash, settle every pixel again and unlock it.
+  ASR's published times scale to some 10 to 15 ms for both eyes at 1.5), so four of its pieces were built and measured. RCAS is
+  kept, the headset's default; the other three were taken out for their cost (2026-12-16, the user in the headset):
+  - RCAS (`--taa-sharpen <0..1>`, 1 by default in the headset; the panel's "RCAS"): temporal_sharpen.frag, a pass after TAA's
+    from the history it wrote (TAA's pass then writes the history alone), the target sharpened against the four pixels beside
+    each as far as none of its colors leaves their range, half as much where it stands out from them alone. Its strength grows
+    with the enlargement: none at the frame's own size, all of it from 1.5 times a side (render::sharpen_strength; the panel's
+    "By size"), or with `--taa-sharpen-fixed` it is the same at every size, drawn whole too. The compositor's sharpening is off
+    while it works. The user, in the headset: "absolutely worth the cost"; with it the least dynamic resolution goes back to 70%.
+  - Taken out: Flicker (a second history, RGBA8 at the target's size, of the last two frames' luma: a settled, slow pixel whose
+    luma swung back kept its history past the clamp), Locks (a luma ridge a pixel wide among the new frame's 3 x 3 kept its
+    history so while it lasted) and Settle (a pixel just revealed counting the new frame more, clamped tight and gathered wider,
+    over three frames).
 
   The simulated headset as above (Magione, eyes 840 wide, against 1680 with 4x MSAA; error parked and at 120 km/h through the
   windscreen and side window, and the parked change a frame through the windscreen):
@@ -462,6 +457,7 @@ second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution
   already half as much); at speed they do nothing, as meant (Flicker by its rule, Locks as the thin features move on). RCAS
   takes back about half of what upscaling loses to the size chosen parked, and some at speed, for a little more change a frame.
   Settle cannot show here what it is for (trails where things are revealed); at speed at the size chosen it costs a little.
+  Not worth their cost in the headset; RCAS is.
   On the Quest 3 (the Eiger's short trail, parked, the player's settings without rain or other cars: eyes 1.25, 2x MSAA,
   space warp; 15 s of the runtime's GPU times a run, interleaved). The runtime set the GPU's clock by the load, 599 MHz for the
   lighter runs and 640 for the heavier, so the costs at 80% are in the GPU's cycles, as milliseconds at 640:

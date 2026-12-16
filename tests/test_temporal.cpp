@@ -85,13 +85,6 @@ TEST(temporal_sharpening_grows_with_the_enlargement) {
     CHECK(render::sharpen_strength(0, 840, 1680) == 0 && render::sharpen_strength(3, 840, 1680) == 1);
     // Fixed: as strong at every size, drawn whole too.
     CHECK(render::sharpen_strength(0.4f, 1680, 1680, false) == 0.4f && render::sharpen_strength(0.4f, 840, 1680, false) == 0.4f);
-    // The second history only for its switches.
-    render::TemporalOptions o;
-    CHECK(!o.steady());
-    o.sharpen = 1;
-    CHECK(!o.steady());
-    o.lock_thin = true;
-    CHECK(o.steady());
 }
 
 TEST(temporal_jitter_covers_the_pixel_evenly) {

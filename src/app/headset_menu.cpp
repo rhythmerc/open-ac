@@ -192,7 +192,7 @@ HeadsetMenu::Live HeadsetMenu::everything_shown() {
     l.taa = l.taa_available = l.can_sharpen = l.sharpen = l.dynamic_available = l.dynamic_resolution = true;
     l.taa_auto = l.taa_auto_off = l.dynamic_upscale = l.taa_clip = true;
     l.taa_share_speed = 8, l.taa_box_falloff = 2, l.taa_sharpen = 0.5f;
-    l.taa_flicker = l.taa_locks = l.taa_settle = l.taa_sharpen_by_size = true;
+    l.taa_sharpen_by_size = true;
     l.dynamic_size = 0.85f, l.dynamic_hold = 80;
     l.mirrors = l.mirror_perspective = l.mirror_stereo = true;
     l.reflection_size = 512, l.reflection_faces = 6, l.msaa = 4;
@@ -445,15 +445,6 @@ void HeadsetMenu::draw_display(float height, Live& live) {
                           "is steadier");
     ImGui::Checkbox("Sharp", &live.taa_sharp);
     ImGui::SetItemTooltip("Less blur while things move; costs more GPU time");
-    ImGui::Checkbox("Flicker", &live.taa_flicker);
-    ImGui::SetItemTooltip("After FSR 3.1: where a pixel's brightness flickers back and forth, the last frames kept past the clamp "
-                          "(settled pixels moving slowly)");
-    ImGui::Checkbox("Locks", &live.taa_locks);
-    ImGui::SetItemTooltip("After FSR 3.1: lines a pixel wide (wires, fence rails, branches) locked once seen, their last frames "
-                          "kept past the clamp while they last");
-    ImGui::Checkbox("Settle", &live.taa_settle);
-    ImGui::SetItemTooltip("After FSR 3.1: a pixel just revealed takes the new frame in full, gathered wider and clamped tight, "
-                          "the last frames counting more over three frames");
     int sharper = int(std::lround(-live.texture_bias * 4));
     char level[24];
     std::snprintf(level, sizeof level, sharper ? "+%.2f" : "Normal", double(sharper) / 4);
