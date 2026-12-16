@@ -651,7 +651,7 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .keypad-acts .outlined { flex: 1 1 0; height: 40dp; line-height: 37dp; font-size: 14dp; text-align: center; border-width: 1dp; }
 
 /* A guest's Track and Mode: the host's, locked. */
-.picked { display: flex; flex-direction: column; gap: 0; flex: 0 0 360dp; }
+.picked { display: flex; flex-direction: column; gap: 0; flex: 58 1 0; min-width: 0; }
 .picked .ol-label { margin: 18dp 0 6dp; }
 .ol-who { display: flex; align-items: center; gap: 12dp; height: 40dp; border-top: 1dp var(--oa-hairline); font-size: 15dp; }
 .ol-who .ol-face { margin-left: 0; }
