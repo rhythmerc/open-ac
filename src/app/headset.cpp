@@ -40,6 +40,7 @@
 #include <memory>
 #include <optional>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace openac::app {
@@ -153,6 +154,8 @@ struct HeadsetScene {
     virtual const render::Clouds* clouds() const { return nullptr; }
     // Where the track's items changed since the last take (Drive::take_world_change).
     virtual bool take_world_change(gr::Vec3& /*lo*/, gr::Vec3& /*hi*/) { return false; }
+    // The headlamps were switched since the last take (temporal antialiasing settles its pixels again).
+    virtual bool take_lamps_switched() { return false; }
     // Each frame, before the scene is drawn: what it draws with the renderer for itself (a drive's rain shelter).
     virtual void draw_own(render::ForwardRenderer&) {}
     // The mirrors' view this frame (render::ForwardRenderer::draw_mirror); none: the mirrors show no picture.
@@ -371,6 +374,7 @@ struct DriveScene : HeadsetScene {
         if (a == DriveInput::Recenter) s.recenter();
         if (a == DriveInput::Headlamps) {
             const light::Look::Headlamps h = drive->switch_headlamps();
+            lamps_switched = true;
             current.look = drive->look(); // (kept for the next drive: the beams, not the lights switched off)
             std::printf("headlamps %s\n", light::Look::name_of(h));
         }
@@ -446,6 +450,8 @@ struct DriveScene : HeadsetScene {
     const render::Lighting& lighting() const override { return drive->lighting(); }
     const render::Clouds* clouds() const override { return &drive->clouds(); }
     bool take_world_change(gr::Vec3& lo, gr::Vec3& hi) override { return drive->take_world_change(lo, hi); }
+    bool lamps_switched = false;
+    bool take_lamps_switched() override { return std::exchange(lamps_switched, false); }
     std::optional<render::Mirror> mirror() const override {
         if (!chosen.mirrors || !drive->has_car() || ended) return std::nullopt;
         render::Mirror m = drive->mirror();
@@ -463,7 +469,8 @@ struct DriveScene : HeadsetScene {
     std::optional<render::TemporalOptions> temporal() const override {
         if (!chosen.taa) return std::nullopt;
         return render::TemporalOptions{chosen.taa_blend, chosen.taa_clamp, chosen.taa_spread, chosen.texture_bias, chosen.taa_sharp, chosen.taa_car, chosen.taa_mirrors,
-                                      chosen.taa_share_speed, chosen.taa_box_falloff, chosen.taa_clip};
+                                      chosen.taa_share_speed, chosen.taa_box_falloff, chosen.taa_clip,
+                                      chosen.taa_sharpen, chosen.taa_flicker, chosen.taa_locks, chosen.taa_settle};
     }
     int msaa() const override { return chosen.msaa; }
     bool taa_auto() const override { return chosen.taa && chosen.taa_auto; }
@@ -738,6 +745,8 @@ struct DriveScene : HeadsetScene {
         live.taa_auto = chosen.taa_auto, live.taa_auto_off = taa_auto_off;
         live.taa_sharp = chosen.taa_sharp, live.taa_available = taa_available;
         live.taa_share_speed = chosen.taa_share_speed, live.taa_box_falloff = chosen.taa_box_falloff, live.taa_clip = chosen.taa_clip;
+        live.taa_sharpen = chosen.taa_sharpen, live.taa_flicker = chosen.taa_flicker, live.taa_locks = chosen.taa_locks;
+        live.taa_settle = chosen.taa_settle;
         live.texture_bias = chosen.texture_bias, live.taa_car = chosen.taa_car, live.taa_mirrors = chosen.taa_mirrors;
         live.msaa = chosen.msaa, live.mirror_msaa = chosen.mirror_msaa > 1;
         live.reflection_size = chosen.reflection_size, live.reflection_faces = chosen.reflection_faces;
@@ -804,6 +813,8 @@ struct DriveScene : HeadsetScene {
         chosen.taa_auto = live.taa_auto;
         chosen.taa_sharp = live.taa_sharp;
         chosen.taa_share_speed = live.taa_share_speed, chosen.taa_box_falloff = live.taa_box_falloff, chosen.taa_clip = live.taa_clip;
+        chosen.taa_sharpen = live.taa_sharpen, chosen.taa_flicker = live.taa_flicker, chosen.taa_locks = live.taa_locks;
+        chosen.taa_settle = live.taa_settle;
         chosen.texture_bias = live.texture_bias, chosen.lights_per_tile = live.lights_per_tile, chosen.lights_low = live.lights_low;
         chosen.ground_lights = live.ground_lights, chosen.ground_show = live.ground_show;
         if (live.lights_fine != (chosen.lights_low_fine[1] > 1 || chosen.lights_low_fine[0] > 1))
@@ -995,6 +1006,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
         hud::FrameValues frame_values; // the frame times of the last window, for the debug HUD
         Uint64 last_frame = 0, window_start = SDL_GetTicksNS(), last_hud = 0;
         gt3r::s64 last_shown = 0;
+        float last_flash = 0; // the lightning's flash the last frame (temporal antialiasing settles its pixels again on a change)
         SDL_Renderer* r = gpu->renderer2d();
         for (int frame = 0;; ++frame) {
             for (SDL_Event e; SDL_PollEvent(&e);) scene.event(e, *session);
@@ -1195,7 +1207,9 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             // headset). (Taken at this frame's end.)
             if (const std::optional<bool> sharpen = scene.sharpen()) {
                 const bool whole = part.w >= size.shown_w && part.h >= size.shown_h;
-                const int sharpening = *sharpen && !scene.taa_auto_off && !whole ? 1 : 0;
+                // (Nor while TAA sharpens the picture itself.)
+                const bool own = temporal && render::sharpen_strength(temporal->sharpen, part.w, part.shown_w) > 0;
+                const int sharpening = *sharpen && !scene.taa_auto_off && !whole && !own ? 1 : 0;
                 if (session->settings().sharpening != sharpening) {
                     gt3r::xr::Settings s = session->settings();
                     s.sharpening = sharpening;
@@ -1469,6 +1483,8 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 next_part(6);
                 // Temporal antialiasing: with space warp's motion, else its own.
                 if (temporal && status == 0) {
+                    if (scene.take_lamps_switched()) taa->light_changed(1);
+                    taa->light_changed(2 * std::fabs(lighting.sky.flash - last_flash));
                     if (!taa->resolve(cmd, fr.motion_texture(), both, last_views, target, *temporal)) {
                         std::fprintf(stderr, "temporal antialiasing: %s\n", SDL_GetError());
                         status = 1;
@@ -1476,6 +1492,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                 }
                 last_seated = world_from_seated;
                 last_views = both, have_last_views = true;
+                last_flash = lighting.sky.flash;
                 const bool timed = opt.gpu_time && frame % 10 == 5;
                 if (timed) {
                     const Uint64 t1 = SDL_GetTicksNS();

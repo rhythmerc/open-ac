@@ -422,6 +422,47 @@ second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution
   of Jimenez (the current frame's neighbours standing in for the history's, a bicubic's sharpening from one look: a cost to
   measure on the Quest), a per-pixel count of samples (Herzog et al. 2010, Yang et al. 2009: the history's alpha has 2 bits, taken),
   jitter by speed (Jimenez: 16 Halton places no better than 1 or 2 in motion; in every material's vertex shader).
+- After the upscaler of AMD's FidelityFX Super Resolution 3.1 (its MIT source read for its methods; FSR 4 is a neural network,
+  not for the Quest): its whole pipeline (7 to 8 passes in compute) costs more than it gives here (Snapdragon GSR 2 above; Arm
+  ASR's published times scale to some 10 to 15 ms for both eyes at 1.5), so four of its pieces, each a switch on the debug panel
+  under TAA and on the command line (not kept in args.txt):
+  - RCAS (`--taa-sharpen <0..1>`, the panel's "RCAS"): temporal_sharpen.frag, a pass after TAA's from the history it wrote
+    (TAA's pass then writes the history alone), the target sharpened against the four pixels beside each as far as none of its
+    colors leaves their range, half as much where it stands out from them alone. Its strength grows with the enlargement: none
+    at the frame's own size, all of it from 1.5 times a side (render::sharpen_strength). The compositor's sharpening is off
+    while it works.
+  - Flicker (`--taa-flicker`): a second history beside the colors (RGBA8 at the target's size, temporal_steady.glsl) holds the
+    last two frames' luma; a settled pixel moving slowly whose luma is more like the frame before last than the last keeps its
+    history where the clamp would move it. FSR keeps three frames; ours two (the fourth byte is taken by settling).
+  - Locks (`--taa-locks`): a luma ridge a pixel wide among the new frame's 3 x 3 (none of its four 2 x 2 corners alike) adds to
+    the pixel's lock, by how near the sample is; past one detection it keeps the history as Flicker does, losing a tenth of a
+    detection over each round of the jitter.
+  - Settle (`--taa-settle`): a pixel just revealed (off the last frame, or of a kind not seen there) counts as unsettled for two
+    frames, then a third more each: until settled the new frame counts more (the history weighted by how settled it is), the
+    clamp is tight, and, enlarged, its samples are gathered as widely as a frame of the target's size would have them.
+  The headlamps switched, or a change in the lightning's flash, settle every pixel again and unlock it.
+
+  The simulated headset as above (Magione, eyes 840 wide, against 1680 with 4x MSAA; error parked and at 120 km/h through the
+  windscreen and side window, and the parked change a frame through the windscreen):
+
+  | | Parked: windscreen, side, change a frame | At 120 km/h: windscreen, side |
+  |---|---|---|
+  | TAA, the size chosen | 4.21, 4.10, 2.99 | 5.58, 4.80 |
+  | Flicker | 4.14, 4.07, 2.73 | 5.58, 4.85 |
+  | Locks | 4.17, 4.09, 2.87 | 5.58, 4.80 |
+  | Settle | 4.21, 4.10, 2.99 | 5.66, 4.92 |
+  | All three | 4.12, 4.08, 2.68 | 5.66, 4.96 |
+  | 80%, upscaled | 4.49, 4.70, 1.66 | 7.45, 6.31 |
+  | RCAS 1 (0.5 at 80%) | 4.29, 4.49, 1.82 | 7.29, 6.21 |
+  | Flicker / Locks | 4.47, 4.69, 1.62 / 1.64 | 7.45, 6.36 / 6.31 |
+  | Settle | 4.51, 4.70, 1.68 | 7.45, 6.27 |
+  | All four | 4.27, 4.50, 1.77 | 7.30, 6.21 |
+
+  Parked, Flicker and Locks take a tenth off the change from frame to frame at the size chosen (less upscaled, where it is
+  already half as much); at speed they do nothing, as meant (Flicker by its rule, Locks as the thin features move on). RCAS
+  takes back about half of what upscaling loses to the size chosen parked, and some at speed, for a little more change a frame.
+  Settle cannot show here what it is for (trails where things are revealed); at speed at the size chosen it costs a little.
+  The Quest's cost and the headset's verdict are to come.
 - With the first version (2026-12-08, eyes at 1.2, MSAA 2, mirrors in stereo with four samples) the runtime told 20 ms at Monza 1966
   (312/67, X-Bow), 21 at Spa (911 GT3 R) and the Eiger's short trail (M4); the size was down for 42% of the drive at Spa and 14% at the
   Eiger, with 8 frames late in 7 minutes at Spa after the start.

@@ -250,6 +250,10 @@
 //   --taa-clip                                           whole share where the picture moves so many pixels a frame (0: off),
 //                                                        the clamp's samples counting exp(-k d^2) by nearness (0: alike), the
 //                                                        history clipped towards their mean
+//   --taa-sharpen 0..1, --taa-flicker, --taa-locks,      after FSR 3.1's upscaler (headset), comparisons: the picture sharpened
+//   --taa-settle                                         after enlarging (RCAS; its strength from 1.5 times; the compositor's
+//                                                        then off), the last frames kept where the luma flickers, and where
+//                                                        a thin feature was seen, and pixels just revealed settling first
 //   --taa-spread 0..1, --taa-bias -2..1                  its jitter's reach, of a pixel (0.5; without MSAA 1); added to
 //                                                        the mip levels of the world's pictures while it is on (0)
 //   --taa-car, --no-mirror-taa                           the car too; not the mirrors' pictures
@@ -897,6 +901,10 @@ int main(int argc, char** argv) {
         else if (a == "--taa-share-speed" && i + 1 < argc) headset.taa_share_speed = std::clamp(float(std::atof(argv[++i])), 0.0f, 100.0f);
         else if (a == "--taa-box-falloff" && i + 1 < argc) headset.taa_box_falloff = std::clamp(float(std::atof(argv[++i])), 0.0f, 4.0f);
         else if (a == "--taa-clip") headset.taa_clip = true;
+        else if (a == "--taa-sharpen" && i + 1 < argc) headset.taa_sharpen = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
+        else if (a == "--taa-flicker") headset.taa_flicker = true;
+        else if (a == "--taa-locks") headset.taa_locks = true;
+        else if (a == "--taa-settle") headset.taa_settle = true;
         else if (a == "--taa-clamp" && i + 1 < argc)
             scene.taa_clamp = headset.taa_clamp = std::clamp(float(std::atof(argv[++i])), 0.0f, 10.0f);
         else if (a == "--anisotropy" && i + 1 < argc) scene.anisotropy = headset.anisotropy = std::atoi(argv[++i]);
