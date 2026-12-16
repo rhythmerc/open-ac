@@ -171,9 +171,21 @@ target_compile_definitions(archive_static PRIVATE LZMA_API_STATIC)
 target_include_directories(archive_static SYSTEM INTERFACE ${libarchive_SOURCE_DIR}/libarchive)
 target_link_libraries(openac PRIVATE archive_static)
 
-# The app's own files (assets/: the HUD's fonts and packages): in the source tree on a PC, packed into the APK on the
-# Quest (android/app/build.gradle).
-if(NOT ANDROID)
+# The app's own files (assets/: the fonts, the screens, the HUD's packages): in the source tree on a PC, packed into the
+# APK on the Quest (android/app/build.gradle). OPENAC_EMBED_ASSETS (a release's): built into the programs instead
+# (cmake/embed_assets.cmake; openac/ui/rml.h), so each is one file.
+option(OPENAC_EMBED_ASSETS "Build the app's own files (assets/) into the programs" OFF)
+if(OPENAC_EMBED_ASSETS AND NOT ANDROID)
+  file(GLOB_RECURSE OPENAC_ASSET_FILES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/assets/*)
+  set(OPENAC_BUILT_IN_ASSETS ${CMAKE_BINARY_DIR}/generated/built_in_assets.cpp)
+  add_custom_command(OUTPUT ${OPENAC_BUILT_IN_ASSETS}
+                     COMMAND ${CMAKE_COMMAND} -DASSETS=${CMAKE_SOURCE_DIR}/assets -DOUT=${OPENAC_BUILT_IN_ASSETS}
+                             -P ${CMAKE_SOURCE_DIR}/cmake/embed_assets.cmake
+                     DEPENDS ${OPENAC_ASSET_FILES} ${CMAKE_SOURCE_DIR}/cmake/embed_assets.cmake
+                     COMMENT "Building assets/ into the programs" VERBATIM)
+  target_sources(openac PRIVATE ${OPENAC_BUILT_IN_ASSETS})
+  target_compile_definitions(openac PRIVATE OPENAC_EMBED_ASSETS)
+elseif(NOT ANDROID)
   target_compile_definitions(openac PRIVATE OPENAC_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
 endif()
 
@@ -196,6 +208,9 @@ else()
   target_link_libraries(open-ac-manager PRIVATE openac_app)
   if(WIN32)
     set_target_properties(open-ac open-ac-manager PROPERTIES WIN32_EXECUTABLE TRUE)
+    enable_language(RC) # (the icon, packaging/open-ac.rc)
+    target_sources(open-ac PRIVATE packaging/open-ac.rc)
+    target_sources(open-ac-manager PRIVATE packaging/open-ac.rc)
   endif()
 endif()
 option(OPENAC_DEBUG_PANEL "The headset's pause screen has a button for the debug panel (off for a release)" ON)

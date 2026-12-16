@@ -251,7 +251,7 @@ namespace {
 // A clip of the recordings: its Ogg Vorbis file decoded whole (the engine's stb_vorbis), mono; null when it is not
 // there or does not decode.
 std::shared_ptr<const Clip> load_clip(const std::string& path) {
-    const std::optional<gt3r::Bytes> bytes = gt3r::read_host_file(path);
+    const std::optional<gt3r::Bytes> bytes = ui::read_file(path); // (the recordings may be the program's own)
     if (!bytes || bytes->empty()) return nullptr;
     int channels = 0, rate = 0;
     short* pcm = nullptr;

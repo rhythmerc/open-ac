@@ -36,6 +36,31 @@ bool is_dir(const std::string& path) {
 
 } // namespace
 
+#ifdef OPENAC_EMBED_ASSETS
+struct BuiltInAsset {
+    const char* path;
+    const unsigned char* data;
+    std::size_t size;
+};
+const BuiltInAsset* built_in_assets(std::size_t& count); // (cmake/embed_assets.cmake's)
+#endif
+
+std::optional<gt3r::Bytes> read_file(const std::string& path) {
+#ifdef OPENAC_EMBED_ASSETS
+    const std::string p = normal_path(path);
+    const std::string root = std::string(kBuiltInAssets) + "/";
+    if (p.compare(0, root.size(), root) == 0) {
+        std::size_t count = 0;
+        const BuiltInAsset* all = built_in_assets(count);
+        const std::string rest = p.substr(root.size());
+        for (std::size_t i = 0; i < count; ++i)
+            if (rest == all[i].path) return gt3r::Bytes(all[i].data, all[i].data + all[i].size);
+        return std::nullopt;
+    }
+#endif
+    return gt3r::read_host_file(path);
+}
+
 std::string assets_dir() {
 #if defined(SDL_PLATFORM_ANDROID)
     return {};
@@ -45,7 +70,9 @@ std::string assets_dir() {
         const std::string beside = normal_path(std::string(base) + "/assets");
         if (is_dir(beside)) return beside;
     }
-#ifdef OPENAC_SOURCE_ASSETS
+#if defined(OPENAC_EMBED_ASSETS)
+    return kBuiltInAssets;
+#elif defined(OPENAC_SOURCE_ASSETS)
     return OPENAC_SOURCE_ASSETS;
 #else
     return "assets";
@@ -230,7 +257,7 @@ Rml::FileHandle Files::Open(const Rml::String& path) {
         Rml::Log::Message(Rml::Log::LT_WARNING, "not read (outside the HUD's folders): %s", path.c_str());
         return 0;
     }
-    auto data = gt3r::read_host_file(normal_path(path));
+    auto data = read_file(normal_path(path));
     if (!data) return 0;
     return reinterpret_cast<Rml::FileHandle>(new OpenFile{std::move(*data), 0});
 }
@@ -263,7 +290,7 @@ bool Files::LoadFile(const Rml::String& path, Rml::String& out) {
         Rml::Log::Message(Rml::Log::LT_WARNING, "not read (outside the HUD's folders): %s", path.c_str());
         return false;
     }
-    auto data = gt3r::read_host_file(normal_path(path));
+    auto data = read_file(normal_path(path));
     if (!data) return false;
     out.assign(reinterpret_cast<const char*>(data->data()), data->size());
     return true;
