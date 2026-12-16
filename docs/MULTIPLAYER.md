@@ -91,7 +91,23 @@ Kademlia, or another DHT, instead of the service: it still needs nodes to start 
 are poor members of one, and finding a code takes seconds. Kept in mind as a fallback (BitTorrent's DHT as a place to
 meet, the code's hash its key, with public STUN), not for now.
 
-**For development**: `--host` and `--connect <address>` on a home network, no service.
+**open-ac's client** (`src/openac/net/lobby.h`, `identity.h`; ✔ 2026-12-15): the install's key in `identity.key` among
+the player's own files (Monocypher's Ed25519, checked against RFC 8032; a malformed file is refused, never replaced:
+that would change who the player is). Signed in, the session asks the service's STUN for its public address through
+its own socket (`net::Node::ask_public_address`), and gives that and its LAN addresses as its candidates.
+
+- The host opens a private lobby (its seats the session's players, mode `free_roam`) and prints its code. The code
+  becomes the links' secret (`Node::set_secret`), so only those who were given it can link. Each heartbeat (2 s while
+  waiting) brings the members; the host punches towards each new one's candidates while that guest links to the host's.
+  Driving, a thread beats every 10 s as `playing` with the guests linked as its roster (the service refuses joins
+  meanwhile: joining a drive under way is to come). Closing the session closes the lobby, or leaves it.
+- A guest joins by code (`--join K7M-Q2D`; dashes and case don't matter) and links to the host at its candidates.
+- `build: proto` is `net::kProtocol`, `rev` "open-ac": two builds whose wire differs don't share a lobby.
+- Tried: a host and a guest on one machine through a service run locally and through the live one (its STUN gave the
+  public address); a third joiner told "The lobby is full", a wrong code "No lobby with that code". A test runs the
+  same with `OPENAC_TEST_LOBBY_URL` set (skipped without). Not yet: two networks, which is where the relay comes in.
+
+**For development**: `--host --no-lobby` and `--connect <address>` on a home network, no service.
 
 ## The transport (in the engine)
 
@@ -156,8 +172,10 @@ felt on both sides, at 4.0 and 3.2 m/s (each from its own prediction of the othe
 (rubbing, taps); side by side under latency is where this model is weakest, so it is the first thing to try in the
 headset. A lobby setting: collisions on, off for the first lap, or off (the others' cars as ghosts).
 
-**Trying it** (milestone 1): `open-ac --track <track> --car <car> --host [--players n] [--port n]` waits for the others,
-then starts the drive; `--connect <address>[:port]` joins it (`--name`: ours, as the others see it). Each guest starts
+**Trying it**: `open-ac --track <track> --car <car> --host [--players n]` opens a lobby through the service and prints
+its code, waits for the others, then starts the drive; `--join <code>` joins it (`--name`: ours, as the others see it;
+`--lobby-url` or `OPENAC_LOBBY_URL` another service). Without the service: `--host --no-lobby [--port n]`, and
+`--connect <address>[:port]`. Each guest starts
 at the grid place of its number (`AC_START_1`, ...). A guest on another track or layout is refused, a guest who leaves
 is hidden, and when the host leaves the guests drive on alone. The links are printed each 2 s: each car's newest state's
 age, the round trip, the loss. In a picture run (`--shot`) a multiplayer drive goes by the clock, not by frames.

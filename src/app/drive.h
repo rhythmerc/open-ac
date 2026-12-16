@@ -28,6 +28,7 @@
 #include "openac/light/rain.h"
 #include "openac/light/bolt.h"
 #include "openac/light/storm.h"
+#include "openac/net/lobby.h"
 #include "openac/net/session.h"
 #include "openac/render/forward.h"
 #include "openac/render/windscreen.h"

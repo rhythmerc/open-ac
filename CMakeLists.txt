@@ -110,7 +110,10 @@ add_library(openac_lzma STATIC third_party/lzma/LzmaDec.c)
 target_include_directories(openac_lzma SYSTEM PUBLIC third_party/lzma)
 add_library(openac_qrcodegen STATIC third_party/qrcodegen/qrcodegen.cpp)
 target_include_directories(openac_qrcodegen SYSTEM PUBLIC third_party/qrcodegen)
-target_link_libraries(openac PRIVATE mbedtls mbedx509 mbedcrypto openac_lzma openac_qrcodegen)
+# The install's Ed25519 key for the lobby service (openac/net/identity.h): Monocypher (BSD-2-Clause or CC0).
+add_library(openac_monocypher STATIC third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c)
+target_include_directories(openac_monocypher SYSTEM PUBLIC third_party/monocypher)
+target_link_libraries(openac PRIVATE mbedtls mbedx509 mbedcrypto openac_lzma openac_qrcodegen openac_monocypher)
 
 # Mods' archives (openac/mods): libarchive (BSD-2-Clause) reads zip, 7z and RAR (4 and 5); liblzma from XZ Utils (0BSD)
 # decodes 7z's LZMA and LZMA2; zlib (the engine's) zip's deflate. Both fetched at pinned releases, static, without their

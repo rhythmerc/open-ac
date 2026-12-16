@@ -907,6 +907,15 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     if (opt.multiplayer.on() && !opt.car.empty() && opt.glide <= 0) {
         net::SessionOptions so;
         so.host = opt.multiplayer.host, so.port = gt3r::u16(opt.multiplayer.port), so.address = opt.multiplayer.connect;
+        // Through the lobby service unless hosting without it or connecting to an address.
+        if ((so.host && opt.multiplayer.lobby) || !opt.multiplayer.join.empty()) {
+            so.lobby_url = opt.multiplayer.lobby_url;
+            if (so.lobby_url.empty())
+                if (const char* url = std::getenv("OPENAC_LOBBY_URL")) so.lobby_url = url;
+            if (so.lobby_url.empty()) so.lobby_url = net::kLobbyUrl;
+            so.code = opt.multiplayer.join, so.identity_file = net::identity_file();
+            if (so.host) so.port = 0; // (any: the lobby gives our address)
+        }
         so.players = std::clamp(opt.multiplayer.players, 2, 8), so.wait_s = opt.multiplayer.wait_s;
         so.me.name = opt.multiplayer.name;
         if (so.me.name.empty())

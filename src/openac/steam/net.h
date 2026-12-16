@@ -4,6 +4,8 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include "openac/base/types.h"
 
@@ -31,14 +33,19 @@ struct HttpResponse {
     std::string error;
 };
 
-// GETs from one host on one connection, opened again when the server closed it.
+// Requests to one host on one connection, opened again when the server closed it.
 class HttpClient {
 public:
     HttpClient(std::string host, int port, bool tls) : host_(std::move(host)), port_(port), tls_(tls) {}
-    HttpResponse get(const std::string& path, int timeout_ms = 30000);
+    HttpResponse get(const std::string& path, int timeout_ms = 30000) { return request("GET", path, {}, {}, timeout_ms); }
+    // Any method; `headers` as "Name: value" lines without their CRLF; `body` sent with its Content-Length (and
+    // `content_type`, when there is a body).
+    HttpResponse request(const std::string& method, const std::string& path, const std::vector<std::string>& headers,
+                         std::string_view body, int timeout_ms = 30000, const std::string& content_type = "application/json");
 
 private:
-    HttpResponse get_once(const std::string& path, int timeout_ms);
+    HttpResponse request_once(const std::string& method, const std::string& path, const std::vector<std::string>& headers,
+                              std::string_view body, int timeout_ms, const std::string& content_type);
     bool read_more(int timeout_ms);
     std::string host_;
     int port_;

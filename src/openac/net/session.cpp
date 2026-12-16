@@ -1,9 +1,11 @@
 #include "openac/net/session.h"
 
+#include "openac/net/lobby.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
-#include <thread>
+#include <set>
 
 namespace openac::net {
 
@@ -12,6 +14,7 @@ namespace {
 using gt3r::Bytes;
 using gt3r::ByteSpan;
 using gt3r::u8;
+using gt3r::net::Address;
 using gt3r::net::Channel;
 using gt3r::net::LinkId;
 using gt3r::net::NetEvent;
@@ -28,6 +31,7 @@ struct Reader {
     ByteSpan d;
     size_t at = 1; // past the message's type
     bool ok = true;
+    bool more() const { return at < d.size(); }
     u8 u8_() {
         if (at >= d.size()) return ok = false, 0;
         return d[at++];
@@ -43,21 +47,81 @@ struct Reader {
 
 void sleep_ms(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 
+std::vector<Address> addresses(const std::vector<std::string>& texts) {
+    std::vector<Address> out;
+    for (const std::string& t : texts)
+        if (Address a; gt3r::net::resolve(t, 0, a)) out.push_back(a);
+    return out;
+}
+
+// The session's secret through a lobby: its code, which only its members know.
+std::string lobby_secret(const std::string& code) { return "open-ac lobby " + code; }
+
 } // namespace
+
+std::vector<std::string> lobby_candidates(gt3r::net::Node& node, const std::string& stun_host, int stun_port, double wait_ms) {
+    std::vector<std::string> out;
+    if (Address stun; gt3r::net::resolve(stun_host, gt3r::u16(stun_port), stun)) {
+        node.ask_public_address(stun, wait_ms);
+        for (double t = 0; t < wait_ms && !node.public_address(); t += 10) sleep_ms(10);
+        if (const auto a = node.public_address()) out.push_back(a->to_string());
+    }
+    const std::string port = std::to_string(node.local_port());
+    for (const std::string& ip : gt3r::net::local_addresses()) {
+        if (out.size() >= 4) break;
+        if (ip.find('.') == std::string::npos || ip.rfind("127.", 0) == 0) continue; // (IPv4 off loopback)
+        const std::string a = ip + ":" + port;
+        if (std::find(out.begin(), out.end(), a) == out.end()) out.push_back(a);
+    }
+    if (out.empty()) out.push_back("127.0.0.1:" + port); // (the service wants one; good for a lobby on one machine)
+    return out;
+}
 
 Session::~Session() { close(); }
 
-void Session::close() { node_.close(); }
+void Session::close() {
+    if (lobby_thread_.joinable()) lobby_stop_ = true, lobby_thread_.join();
+    if (lobby_ && !lobby_id_.empty()) {
+        lobby_->set_timeout(3000); // (never long on the way out)
+        if (host_) lobby_->close(lobby_id_);
+        else lobby_->leave(lobby_id_);
+        lobby_id_.clear();
+    }
+    node_.close();
+}
+
+void Session::set_roster() {
+    std::lock_guard lock(roster_mu_);
+    roster_.clear();
+    for (const Guest& g : guests_)
+        if (!g.key.empty()) roster_.push_back(g.key);
+}
+
+void Session::keep_lobby() {
+    // During the drive: a heartbeat each 10 s, "playing" (the service refuses joins: joining a drive that started is to
+    // come), with the guests still linked.
+    while (!lobby_stop_) {
+        std::vector<std::string> roster;
+        {
+            std::lock_guard lock(roster_mu_);
+            roster = roster_;
+        }
+        lobby_->heartbeat(lobby_id_, roster, true);
+        for (int i = 0; i < 1000 && !lobby_stop_; ++i) sleep_ms(10);
+    }
+}
 
 std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* error, const std::function<bool()>& cancelled) {
     std::unique_ptr<Session> s(new Session);
     s->host_ = o.host;
     s->me_ = o.me;
+    const bool lobby = !o.lobby_url.empty();
     gt3r::net::NodeConfig config = o.node;
-    config.magic = kMagic, config.protocol = kProtocol, config.secret = o.secret;
+    config.magic = kMagic, config.protocol = kProtocol, config.secret = lobby ? "open-ac lobby" : o.secret;
     std::string why;
-    if (!s->node_.open(o.host ? o.port : 0, config, &why)) {
-        if (error) *error = "couldn't open port " + std::to_string(o.host ? o.port : 0) + ": " + why;
+    const gt3r::u16 port = o.host ? o.port : 0;
+    if (!s->node_.open(port, config, &why)) {
+        if (error) *error = "couldn't open port " + std::to_string(port) + ": " + why;
         return nullptr;
     }
     const auto waited = [&, began = std::chrono::steady_clock::now()] {
@@ -65,34 +129,82 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
     };
     const auto fail = [&](const std::string& reason) -> std::unique_ptr<Session> {
         if (error) *error = reason;
-        s->node_.close();
+        s->close();
         return nullptr;
     };
     s->node_.start();
+    // Through the lobby service: signed in with the install's key, our addresses found.
+    std::vector<std::string> candidates;
+    if (lobby) {
+        Identity id = make_identity();
+        if (!o.identity_file.empty()) {
+            const auto kept = load_identity(o.identity_file, &why);
+            if (!kept) return fail(why);
+            id = *kept;
+        }
+        s->lobby_ = std::make_unique<LobbyClient>(o.lobby_url, id);
+        if (LobbyResult r = s->lobby_->sign_in(); !r.ok) return fail(r.error);
+        candidates = lobby_candidates(s->node_, s->lobby_->host_name(), kLobbyStunPort);
+        std::string listed;
+        for (const std::string& c : candidates) listed += (listed.empty() ? "" : ", ") + c;
+        std::printf("multiplayer: signed in to %s as %s#%s; reachable at %s\n", s->lobby_->host_name().c_str(), o.me.name.c_str(),
+                    s->lobby_->tag().c_str(), listed.c_str());
+    }
+
     if (o.host) {
         s->me_.id = 0;
         s->node_.set_accepting(true);
-        std::printf("multiplayer: hosting on port %u, waiting for %d more player%s\n", unsigned(s->node_.local_port()), o.players - 1,
-                    o.players == 2 ? "" : "s");
-        for (const std::string& a : gt3r::net::local_addresses()) std::printf("multiplayer:   this machine: %s\n", a.c_str());
+        double next_beat = 0;
+        std::set<std::string> punched; // members' keys
+        if (lobby) {
+            LobbyResult r;
+            const auto hosted = s->lobby_->host(o.me.name, o.players, "free_roam", candidates, &r);
+            if (!hosted) return fail(r.error);
+            s->lobby_id_ = hosted->id, s->code_ = hosted->code;
+            s->node_.set_secret(lobby_secret(s->code_));
+            std::printf("multiplayer: lobby %s open, waiting for %d more player%s (they join with --join %s)\n", s->code_.c_str(),
+                        o.players - 1, o.players == 2 ? "" : "s", s->code_.c_str());
+            if (o.on_code) o.on_code(s->code_);
+        } else {
+            std::printf("multiplayer: hosting on port %u, waiting for %d more player%s\n", unsigned(s->node_.local_port()), o.players - 1,
+                        o.players == 2 ? "" : "s");
+            for (const std::string& a : gt3r::net::local_addresses()) std::printf("multiplayer:   this machine: %s\n", a.c_str());
+        }
         std::fflush(stdout);
         int next_id = 1;
         std::vector<std::pair<LinkId, double>> refusing; // links told why, closed a moment later
         while (int(s->guests_.size()) < o.players - 1) {
             if (cancelled && cancelled()) return fail("cancelled");
             if (waited() > o.wait_s) return fail("no one joined in time");
+            // The lobby: alive, and our NAT opened towards each member who joined (they are linking to us).
+            if (lobby && waited() >= next_beat) {
+                next_beat = waited() + 2;
+                s->set_roster();
+                LobbyResult r;
+                const auto members = s->lobby_->heartbeat(s->lobby_id_, s->roster_, false, &r);
+                if (!members && (r.reason == "closed" || r.reason == "not_found")) return fail("the lobby closed: " + r.error);
+                for (const LobbyMember& m : members ? *members : std::vector<LobbyMember>{}) {
+                    std::string seen = m.key; // (a member again with new addresses: punched again)
+                    for (const std::string& c : m.candidates) seen += "|" + c;
+                    if (punched.insert(seen).second) {
+                        s->node_.punch(addresses(m.candidates));
+                        std::printf("multiplayer: %s#%s is in the lobby; linking\n", m.name.c_str(), m.tag.c_str());
+                    }
+                }
+            }
             while (auto e = s->node_.next_event()) {
                 if (e->kind == NetEvent::Kind::Lost) {
-                    const auto it = std::find_if(s->guests_.begin(), s->guests_.end(), [&](auto& g) { return g.first == e->link; });
+                    const auto it = std::find_if(s->guests_.begin(), s->guests_.end(), [&](auto& g) { return g.link == e->link; });
                     if (it == s->guests_.end()) continue;
-                    std::printf("multiplayer: player %d left (%s)\n", it->second, e->reason.c_str());
-                    std::erase_if(s->others_, [&](const Player& p) { return p.id == it->second; });
+                    std::printf("multiplayer: player %d left (%s)\n", it->id, e->reason.c_str());
+                    std::erase_if(s->others_, [&](const Player& p) { return p.id == it->id; });
                     s->guests_.erase(it);
                 } else if (e->kind == NetEvent::Kind::Message && e->channel == Channel::Reliable && !e->data.empty() && e->data[0] == kJoin) {
                     Reader r{e->data};
                     Player p;
                     p.name = r.str(), p.car = r.str(), p.skin = r.str();
                     const std::string track = r.str(), layout = r.str();
+                    const std::string key = r.more() ? r.str() : std::string();
                     if (!r.ok) continue;
                     if (track != o.track || layout != o.layout) {
                         Bytes b{kRefuse};
@@ -104,7 +216,7 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
                         continue;
                     }
                     p.id = next_id++;
-                    s->guests_.push_back({e->link, p.id});
+                    s->guests_.push_back({e->link, p.id, key});
                     s->others_.push_back(p);
                     std::printf("multiplayer: %s joined as player %d in %s\n", p.name.c_str(), p.id, p.car.c_str());
                 }
@@ -115,25 +227,44 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
             sleep_ms(2);
         }
         // The roster to each guest, with its own number.
-        for (const auto& [link, id] : s->guests_) {
-            Bytes b{kRoster, u8(id), u8(s->others_.size() + 1)};
+        for (const Guest& g : s->guests_) {
+            Bytes b{kRoster, u8(g.id), u8(s->others_.size() + 1)};
             auto add = [&](const Player& p) {
                 b.push_back(u8(p.id));
                 put_str(b, p.name), put_str(b, p.car), put_str(b, p.skin);
             };
             add(s->me_);
             for (const Player& p : s->others_) add(p);
-            s->node_.send(link, Channel::Reliable, b);
+            s->node_.send(g.link, Channel::Reliable, b);
+        }
+        if (lobby) {
+            s->set_roster();
+            s->lobby_thread_ = std::thread([p = s.get()] { p->keep_lobby(); });
         }
         std::printf("multiplayer: %zu player%s with us; driving\n", s->others_.size(), s->others_.size() == 1 ? "" : "s");
         return s;
     }
 
-    gt3r::net::Address to;
-    if (!gt3r::net::resolve(o.address, kDefaultPort, to, &why)) return fail(o.address + ": " + why);
-    s->host_link_ = s->node_.connect({to});
+    std::vector<Address> to;
+    if (lobby) {
+        LobbyResult r;
+        const auto joined = s->lobby_->join(o.code, o.me.name, candidates, &r);
+        if (!joined) return fail(r.error);
+        s->lobby_id_ = joined->id, s->code_ = joined->code;
+        s->node_.set_secret(lobby_secret(s->code_));
+        for (const LobbyMember& m : joined->members)
+            if (m.seat == 0) to = addresses(m.candidates), std::printf("multiplayer: in %s's lobby %s\n", m.name.c_str(), s->code_.c_str());
+        if (to.empty()) return fail("the lobby's host gave no address");
+    } else {
+        Address a;
+        if (!gt3r::net::resolve(o.address, kDefaultPort, a, &why)) return fail(o.address + ": " + why);
+        to.push_back(a);
+    }
+    s->host_link_ = s->node_.connect(to);
     s->node_.sync_clock_to(s->host_link_);
-    std::printf("multiplayer: joining %s\n", to.to_string().c_str());
+    std::string listed;
+    for (const Address& a : to) listed += (listed.empty() ? "" : ", ") + a.to_string();
+    std::printf("multiplayer: linking to the host at %s\n", listed.c_str());
     std::fflush(stdout);
     bool rostered = false;
     while (!rostered || !s->node_.clock_locked()) {
@@ -143,6 +274,7 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
             if (e->kind == NetEvent::Kind::Connected) {
                 Bytes b{kJoin};
                 put_str(b, o.me.name), put_str(b, o.me.car), put_str(b, o.me.skin), put_str(b, o.track), put_str(b, o.layout);
+                put_str(b, s->lobby_ ? s->lobby_->key() : std::string());
                 s->node_.send(e->link, Channel::Reliable, b);
                 std::printf("multiplayer: linked to the host; waiting for the other players\n");
             } else if (e->kind == NetEvent::Kind::Lost) {
@@ -177,7 +309,7 @@ void Session::send_state(const CarSnapshot& snap) {
     const Bytes p = pack(snap);
     b.insert(b.end(), p.begin(), p.end());
     if (host_)
-        for (const auto& [link, id] : guests_) node_.send(link, Channel::Unreliable, b);
+        for (const Guest& g : guests_) node_.send(g.link, Channel::Unreliable, b);
     else if (host_link_)
         node_.send(host_link_, Channel::Unreliable, b);
 }
@@ -189,12 +321,13 @@ void Session::poll(const std::function<void(int, const CarSnapshot&)>& state, co
                 if (e->link == host_link_) over_ = true, over_reason_ = "the host left (" + e->reason + ")";
                 continue;
             }
-            const auto it = std::find_if(guests_.begin(), guests_.end(), [&](auto& g) { return g.first == e->link; });
+            const auto it = std::find_if(guests_.begin(), guests_.end(), [&](auto& g) { return g.link == e->link; });
             if (it == guests_.end()) continue;
-            const int id = it->second;
+            const int id = it->id;
             guests_.erase(it);
+            set_roster();
             std::erase_if(others_, [&](const Player& p) { return p.id == id; });
-            for (const auto& [link, other] : guests_) node_.send(link, Channel::Reliable, Bytes{kLeft, u8(id)});
+            for (const Guest& g : guests_) node_.send(g.link, Channel::Reliable, Bytes{kLeft, u8(id)});
             if (left) left(id);
             continue;
         }
@@ -208,10 +341,10 @@ void Session::poll(const std::function<void(int, const CarSnapshot&)>& state, co
         if (e->data[0] == kState && e->data.size() == 2 + kSnapshotBytes) {
             const int id = e->data[1];
             if (host_) { // only a guest's own car, passed on to the others
-                const auto from = std::find_if(guests_.begin(), guests_.end(), [&](auto& g) { return g.first == e->link; });
-                if (from == guests_.end() || from->second != id) continue;
-                for (const auto& [link, other] : guests_)
-                    if (link != e->link) node_.send(link, Channel::Unreliable, e->data);
+                const auto from = std::find_if(guests_.begin(), guests_.end(), [&](auto& g) { return g.link == e->link; });
+                if (from == guests_.end() || from->id != id) continue;
+                for (const Guest& g : guests_)
+                    if (g.link != e->link) node_.send(g.link, Channel::Unreliable, e->data);
             }
             if (id == me_.id) continue;
             if (const auto snap = unpack({e->data.data() + 2, kSnapshotBytes}); snap && state) state(id, *snap);
@@ -225,8 +358,8 @@ void Session::poll(const std::function<void(int, const CarSnapshot&)>& state, co
 
 std::optional<gt3r::net::LinkInfo> Session::link(int id) const {
     if (!host_) return node_.info(host_link_);
-    for (const auto& [link, other] : guests_)
-        if (other == id) return node_.info(link);
+    for (const Guest& g : guests_)
+        if (g.id == id) return node_.info(g.link);
     return std::nullopt;
 }
 

@@ -5,9 +5,14 @@
 #include "test_framework.h"
 
 #include "openac/net/car_state.h"
+#include "openac/net/identity.h"
+#include "openac/net/lobby.h"
 #include "openac/net/session.h"
 
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <thread>
 
 using namespace openac;
@@ -238,4 +243,101 @@ TEST(net_session_refuses_another_track) {
     CHECK(!g && err_g.find("refused") != std::string::npos && err_g.find("test_track") != std::string::npos);
     CHECK(!host && err_h == "no one joined in time");
     std::printf("  %s\n", err_g.c_str());
+}
+
+TEST(net_identity_is_standard_ed25519) {
+    // RFC 8032's first test vector (the empty message): the lobby service checks signatures with Go's crypto/ed25519.
+    const auto hex = [](const char* s) {
+        gt3r::Bytes b;
+        for (; s[0] && s[1]; s += 2) b.push_back(gt3r::u8(std::stoi(std::string(s, 2), nullptr, 16)));
+        return b;
+    };
+    Identity id;
+    const gt3r::Bytes seed = hex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
+    std::copy(seed.begin(), seed.end(), id.seed.begin());
+    // (the public key is made from the seed by load_identity; here by hand through a file)
+    const std::string file = (std::filesystem::temp_directory_path() / "openac_test_identity.key").string();
+    {
+        std::ofstream out(file, std::ios::binary);
+        out << "open-ac identity 1\nnWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A\n";
+    }
+    const auto loaded = load_identity(file);
+    CHECK(loaded.has_value());
+    if (!loaded) return;
+    CHECK(loaded->seed == id.seed);
+    CHECK(gt3r::Bytes(loaded->public_key.begin(), loaded->public_key.end()) ==
+          hex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"));
+    const auto sig = sign(*loaded, {});
+    CHECK(gt3r::Bytes(sig.begin(), sig.end()) ==
+          hex("e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"));
+    CHECK(verify(loaded->public_key, sig, {}));
+    const std::string m = "xeleenet-session-v1\nnonce\nkey";
+    const gt3r::ByteSpan msg(reinterpret_cast<const gt3r::u8*>(m.data()), m.size());
+    auto s2 = sign(*loaded, msg);
+    CHECK(verify(loaded->public_key, s2, msg));
+    s2[5] ^= 1;
+    CHECK(!verify(loaded->public_key, s2, msg));
+    CHECK(public_key_text(*loaded) == "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo");
+    std::filesystem::remove(file);
+}
+
+TEST(net_identity_kept_and_never_replaced) {
+    const auto dir = std::filesystem::temp_directory_path() / "openac_test_identity_dir";
+    std::filesystem::create_directories(dir);
+    const std::string file = (dir / "identity.key").string();
+    std::filesystem::remove(file);
+    const auto made = load_identity(file);
+    CHECK(made.has_value());
+    const auto again = load_identity(file);
+    CHECK(again && made && again->public_key == made->public_key); // the same player next time
+    {
+        std::ofstream out(file, std::ios::binary);
+        out << "something else\n";
+    }
+    std::string why;
+    CHECK(!load_identity(file, &why) && why.find("can read") != std::string::npos); // malformed: refused, not replaced
+    {
+        std::ifstream in(file);
+        std::string first;
+        std::getline(in, first);
+        CHECK(first == "something else");
+    }
+    std::filesystem::remove_all(dir);
+}
+
+TEST(net_lobby_through_the_service) {
+    // A host and a guest getting together by a lobby code, then linked; with a lobby service at OPENAC_TEST_LOBBY_URL
+    // (one run locally: rhythmerc/lobby-service, `XELEENET_TOKEN_KEY=dev xeleenet -stun 127.0.0.1:3478`).
+    const char* url = std::getenv("OPENAC_TEST_LOBBY_URL");
+    if (!url || !*url) SKIP("no lobby service (OPENAC_TEST_LOBBY_URL)");
+    SessionOptions ho = options(true, 0, "HOST");
+    ho.lobby_url = url;
+    std::string code_seen;
+    ho.on_code = [&](const std::string& c) { code_seen = c; };
+    std::unique_ptr<Session> host, guest;
+    std::string err_h, err_g;
+    std::thread th([&] { host = Session::start(ho, &err_h); });
+    for (int i = 0; i < 500 && code_seen.empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(code_seen.size() == 6);
+    SessionOptions go = options(false, 0, "GUEST");
+    go.lobby_url = url, go.code = code_seen;
+    guest = Session::start(go, &err_g);
+    th.join();
+    std::printf("  lobby %s: %s | %s\n", code_seen.c_str(), err_h.c_str(), err_g.c_str());
+    CHECK(host && guest);
+    if (!host || !guest) return;
+    CHECK(host->code() == code_seen && guest->code() == code_seen);
+    CHECK(guest->me().id == 1 && guest->others().size() == 1 && guest->others()[0].name == "HOST");
+    // A third, too late: the lobby is playing.
+    SessionOptions late = options(false, 0, "LATE");
+    late.lobby_url = url, late.code = code_seen, late.wait_s = 5;
+    std::string err_l;
+    CHECK(!Session::start(late, &err_l));
+    std::printf("  late: %s\n", err_l.c_str());
+    // A wrong code.
+    SessionOptions wrong = options(false, 0, "WRONG");
+    wrong.lobby_url = url, wrong.code = "ZZZZZZ", wrong.wait_s = 5;
+    std::string err_w;
+    CHECK(!Session::start(wrong, &err_w) && !err_w.empty());
+    std::printf("  wrong code: %s\n", err_w.c_str());
 }

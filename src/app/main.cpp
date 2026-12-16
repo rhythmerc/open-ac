@@ -104,10 +104,12 @@
 //            [--race <laps>] [--opponent <car folder>[/skins/<skin>]]...  a race: the other cars on the grid, from its
 //                                                        front, the car's own place passed over (docs/RACE.md)
 //            [--strength <percent>]                      the other drivers' strength (100; docs/RACE.md "Strength")
-//            [--host [--players <n>] [--port <n>]]      multiplayer: host a free roam for n players in all (2; up to 8), on
-//                                                        port 47630, the drive started once they have joined (docs/MULTIPLAYER.md)
-//            [--connect <address>[:<port>]]              join the host there, the same track and layout; [--name <name>] ours
-//                                                        as the others see it (the machine's user's)
+//            [--host [--players <n>]]                    multiplayer: host a free roam for n players in all (2; up to 8)
+//                                                        through the lobby service, its code printed; the drive started
+//                                                        once they have joined (docs/MULTIPLAYER.md)
+//            [--join <code>]                             join that lobby, the same track and layout; [--name <name>] ours as
+//                                                        the others see it (the machine's user's); [--lobby-url <url>]
+//            [--host --no-lobby [--port <n>]]            without the service: on port 47630, for [--connect <address>[:<port>]]
 //            [--other-cars <level>,<pixels>[,<detail>]]  their most detailed level drawn (0: the main model), largest
 //                                                        pictures (0,2048; the Quest's 1,1024) and the levels' distances
 //                                                        scaled (1; the Quest's 0.5)
@@ -841,6 +843,9 @@ int main(int argc, char** argv) {
         else if (a == "--heard" && i + 1 < argc) scene.heard = std::max(std::atoi(argv[++i]), 0);
         else if (a == "--host") scene.multiplayer.host = true;
         else if (a == "--connect" && i + 1 < argc) scene.multiplayer.connect = argv[++i];
+        else if (a == "--join" && i + 1 < argc) scene.multiplayer.join = argv[++i];
+        else if (a == "--no-lobby") scene.multiplayer.lobby = false;
+        else if (a == "--lobby-url" && i + 1 < argc) scene.multiplayer.lobby_url = argv[++i];
         else if (a == "--port" && i + 1 < argc) scene.multiplayer.port = std::clamp(std::atoi(argv[++i]), 1, 65535);
         else if (a == "--players" && i + 1 < argc) scene.multiplayer.players = std::clamp(std::atoi(argv[++i]), 2, 8);
         else if (a == "--name" && i + 1 < argc) scene.multiplayer.name = argv[++i];

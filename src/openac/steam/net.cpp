@@ -214,25 +214,32 @@ bool HttpClient::read_more(int timeout_ms) {
     return true;
 }
 
-HttpResponse HttpClient::get(const std::string& path, int timeout_ms) {
+HttpResponse HttpClient::request(const std::string& method, const std::string& path, const std::vector<std::string>& headers,
+                                 std::string_view body, int timeout_ms, const std::string& content_type) {
     const bool reused = conn_ != nullptr;
-    HttpResponse r = get_once(path, timeout_ms);
+    HttpResponse r = request_once(method, path, headers, body, timeout_ms, content_type);
     if (r.status == 0 && reused) { // the server may have closed a kept-alive connection: once more on a new one
         conn_.reset();
-        r = get_once(path, timeout_ms);
+        r = request_once(method, path, headers, body, timeout_ms, content_type);
     }
     return r;
 }
 
-HttpResponse HttpClient::get_once(const std::string& path, int timeout_ms) {
+HttpResponse HttpClient::request_once(const std::string& method, const std::string& path, const std::vector<std::string>& headers,
+                                      std::string_view body, int timeout_ms, const std::string& content_type) {
     HttpResponse out;
     if (!conn_) {
         pending_.clear();
         conn_ = Connection::open(host_, port_, tls_, out.error);
         if (!conn_) return out;
     }
-    const std::string request = "GET " + path + " HTTP/1.1\r\nHost: " + host_ +
-                                "\r\nUser-Agent: open-ac\r\nAccept-Encoding: identity\r\nConnection: keep-alive\r\n\r\n";
+    std::string request = method + " " + path + " HTTP/1.1\r\nHost: " + host_ +
+                          "\r\nUser-Agent: open-ac\r\nAccept-Encoding: identity\r\nConnection: keep-alive\r\n";
+    for (const std::string& h : headers) request += h + "\r\n";
+    if (!body.empty() || (method != "GET" && method != "HEAD"))
+        request += (body.empty() ? "" : "Content-Type: " + content_type + "\r\n") + "Content-Length: " + std::to_string(body.size()) + "\r\n";
+    request += "\r\n";
+    request += body;
     if (!conn_->write(ByteSpan(reinterpret_cast<const u8*>(request.data()), request.size()))) {
         conn_.reset();
         out.error = host_ + ": the request could not be sent";

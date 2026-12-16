@@ -1,0 +1,158 @@
+#include "openac/net/lobby.h"
+
+#include "openac/net/session.h"
+#include "openac/steam/net.h"
+
+#include <cstdlib>
+
+namespace openac::net {
+
+namespace {
+
+LobbyResult refused(const std::string& reason, const std::string& error) {
+    LobbyResult r;
+    r.reason = reason, r.error = error;
+    return r;
+}
+
+json::Value text_list(const std::vector<std::string>& list) {
+    json::Value out{json::Value::Array{}};
+    for (const std::string& s : list) out.push(s);
+    return out;
+}
+
+// The service's limits: a player's name 12 characters, a lobby's 20.
+std::string cut(const std::string& s, size_t n) { return s.size() > n ? s.substr(0, n) : s.empty() ? "player" : s; }
+
+json::Value compat() {
+    json::Value c;
+    c.set("proto", json::Value(int(kProtocol)));
+    c.set("rev", kLobbyRev);
+    return c;
+}
+
+} // namespace
+
+std::vector<LobbyMember> lobby_members(const json::Value& list) {
+    std::vector<LobbyMember> out;
+    for (const json::Value& m : list.as_array()) {
+        LobbyMember x;
+        x.key = m["key"].as_string(), x.name = m["name"].as_string(), x.tag = m["tag"].as_string();
+        x.seat = int(m["port"].as_number());
+        for (const json::Value& c : m["candidates"].as_array()) x.candidates.push_back(c.as_string());
+        out.push_back(std::move(x));
+    }
+    return out;
+}
+
+LobbyClient::LobbyClient(std::string url, Identity identity, std::string game)
+    : url_(std::move(url)), game_(std::move(game)), identity_(identity) {
+    std::string rest = url_;
+    if (rest.rfind("https://", 0) == 0) rest = rest.substr(8), tls_ = true, port_ = 443;
+    else if (rest.rfind("http://", 0) == 0) rest = rest.substr(7), tls_ = false, port_ = 80;
+    if (const size_t slash = rest.find('/'); slash != std::string::npos) rest.resize(slash);
+    if (const size_t colon = rest.rfind(':'); colon != std::string::npos && rest.find(']') == std::string::npos)
+        port_ = std::atoi(rest.c_str() + colon + 1), rest.resize(colon);
+    host_ = rest;
+    http_ = std::make_unique<steam::HttpClient>(host_, port_, tls_);
+}
+
+LobbyClient::~LobbyClient() = default;
+
+LobbyResult LobbyClient::call_once(const std::string& method, const std::string& path, const json::Value& body) {
+    std::vector<std::string> headers{"Accept: application/json"};
+    if (!token_.empty()) headers.push_back("Authorization: Bearer " + token_);
+    const std::string sep = path.find('?') == std::string::npos ? "?" : "&";
+    const std::string text = body.is_null() ? std::string() : body.write();
+    const steam::HttpResponse r = http_->request(method, path + sep + "game=" + game_, headers, text, timeout_ms_);
+    if (r.status == 0) return refused("offline", "Can't reach the lobby service (" + r.error + ")");
+    LobbyResult out;
+    std::string why;
+    const auto parsed = json::parse(std::string_view(reinterpret_cast<const char*>(r.body.data()), r.body.size()), &why);
+    if (parsed) out.body = *parsed;
+    if (r.status == 200 && parsed) return out.ok = true, out;
+    out.reason = parsed ? out.body["reason"].as_string() : "";
+    out.error = parsed ? out.body["error"].as_string() : "";
+    if (out.reason.empty()) out.reason = "server";
+    if (out.error.empty()) out.error = "The lobby service answered " + std::to_string(r.status);
+    return out;
+}
+
+LobbyResult LobbyClient::call(const std::string& method, const std::string& path, const json::Value& body) {
+    if (token_.empty())
+        if (LobbyResult s = sign_in(); !s.ok) return s;
+    LobbyResult r = call_once(method, path, body);
+    if (!r.ok && r.reason == "unauthorized") { // an hour old: once more, signed in again
+        if (LobbyResult s = sign_in(); !s.ok) return s;
+        r = call_once(method, path, body);
+    }
+    return r;
+}
+
+LobbyResult LobbyClient::sign_in() {
+    token_.clear();
+    const std::string key = public_key_text(identity_);
+    json::Value b;
+    b.set("pubkey", key);
+    LobbyResult r = call_once("POST", "/v1/session", b);
+    if (!r.ok) return r;
+    const std::string nonce = r.body["nonce"].as_string();
+    const std::string message = "xeleenet-session-v1\n" + nonce + "\n" + key;
+    const auto sig = sign(identity_, ByteSpan(reinterpret_cast<const u8*>(message.data()), message.size()));
+    std::string s = steam::base64_encode(ByteSpan(sig.data(), sig.size()));
+    for (char& c : s) c = c == '+' ? '-' : c == '/' ? '_' : c;
+    while (!s.empty() && s.back() == '=') s.pop_back();
+    json::Value v;
+    v.set("pubkey", key), v.set("nonce", nonce), v.set("sig", s);
+    r = call_once("POST", "/v1/session/verify", v);
+    if (!r.ok) return r;
+    token_ = r.body["token"].as_string(), tag_ = r.body["tag"].as_string();
+    if (token_.empty()) return refused("server", "The lobby service gave no token");
+    return r;
+}
+
+std::optional<HostedLobby> LobbyClient::host(const std::string& player, int seats, const std::string& mode,
+                                             const std::vector<std::string>& candidates, LobbyResult* result) {
+    json::Value settings;
+    settings.set("seats", json::Value(seats));
+    settings.set("mode", mode);
+    json::Value b;
+    b.set("player", cut(player, 12)), b.set("name", cut(player, 20)), b.set("visibility", "private"), b.set("ask", false);
+    b.set("compat", compat()), b.set("settings", settings), b.set("candidates", text_list(candidates));
+    LobbyResult r = call("POST", "/v1/lobbies", b);
+    if (result) *result = r;
+    if (!r.ok) return std::nullopt;
+    return HostedLobby{r.body["id"].as_string(), r.body["code"].as_string()};
+}
+
+std::optional<std::vector<LobbyMember>> LobbyClient::heartbeat(const std::string& id, const std::vector<std::string>& roster,
+                                                               bool playing, LobbyResult* result) {
+    json::Value b;
+    b.set("state", playing ? "playing" : "open");
+    b.set("roster", text_list(roster));
+    LobbyResult r = call("POST", "/v1/lobbies/" + id + "/heartbeat", b);
+    if (result) *result = r;
+    if (!r.ok) return std::nullopt;
+    return lobby_members(r.body["members"]);
+}
+
+LobbyResult LobbyClient::close(const std::string& id) { return call("POST", "/v1/lobbies/" + id + "/close", json::Value()); }
+
+std::optional<JoinedLobby> LobbyClient::join(const std::string& code, const std::string& player,
+                                             const std::vector<std::string>& candidates, LobbyResult* result) {
+    json::Value b;
+    b.set("code", code), b.set("player", cut(player, 12)), b.set("compat", compat()), b.set("candidates", text_list(candidates));
+    LobbyResult r = call("POST", "/v1/join", b);
+    if (r.ok && r.body["status"].as_string() != "joined") // (pending: ask before joining, which open-ac's lobbies don't)
+        r.ok = false, r.reason = "pending", r.error = "The host hasn't let you in yet";
+    if (result) *result = r;
+    if (!r.ok) return std::nullopt;
+    JoinedLobby j;
+    j.id = r.body["id"].as_string(), j.code = r.body["code"].as_string(), j.seat = int(r.body["port"].as_number());
+    j.members = lobby_members(r.body["members"]);
+    return j;
+}
+
+LobbyResult LobbyClient::leave(const std::string& id) { return call("POST", "/v1/lobbies/" + id + "/leave", json::Value()); }
+
+} // namespace openac::net

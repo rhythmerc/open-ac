@@ -69,7 +69,8 @@
 - **Multiplayer** (docs/MULTIPLAYER.md): each player's car theirs, every guest linked to the host, which leads and passes cars on.
   Links and the session clock: the engine's `net::Node`; `open-ac --net-check host [--port n]` and `--net-check connect
   <address>` (`--loss`, `--latency`, `--jitter`) link two processes or machines. A drive together: `--host [--players n]`
-  on one, `--connect <address>` on the others (`src/openac/net`: the cars' states, prediction, contact). Lobbies through the lobby service
+  on one (a lobby code printed), `--join <code>` on the others (`--no-lobby` / `--connect <address>`: without the
+  service; `src/openac/net`: lobby client, the cars' states, prediction, contact). Lobbies through the lobby service
   (`~/projects/lobby-service`, rhythmerc/lobby-service; XeleeNet's server, open-ac its `game=open-ac`).
 - **Pause and results** (docs/PAUSE.md): `open-ac --pause-shot out.png --screen <state> [--panel]` without a drive; `--pause <screen>` with
   `--shot` over one (`--shot-panel` for the headset's panel).
