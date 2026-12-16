@@ -138,8 +138,8 @@ struct HeadsetOptions {
     // moves so many target pixels a frame (0: off), the clamp's samples counted by nearness (0: alike), the history clipped.
     float taa_share_speed = 0, taa_box_falloff = 0;
     bool taa_clip = false;
-    // TAA's sharpening (render::TemporalOptions::sharpen, AMD's RCAS): its strength (0: off; the compositor's is off while it
-    // works), growing with the enlargement or fixed.
+    // TAA's sharpening (render::TemporalOptions::sharpen, AMD's RCAS; the player's Sharpen): its strength (0: off), growing
+    // with the enlargement or fixed. (The compositor's own sharpening is never asked for: it halos.)
     float taa_sharpen = 1;
     bool taa_sharpen_by_size = true;
     float taa_spread = -1;    // the jitter's reach, of a pixel (below 0: half of one, all of one without MSAA)
@@ -159,7 +159,6 @@ struct HeadsetOptions {
     bool dynamic_upscale = true;     // with it and taa: only the drawn part smaller, TAA enlarging it to the size chosen
                                      // (render::part_of's upscale; else the compositor stretches a smaller picture)
     bool taa_auto_check = false;     // with taa: TAA and TAA Auto's MSAA in turn every 60 frames, whatever the load (for checks)
-    bool sharpen = true;      // the headset's compositor sharpens the eyes, where it can (gt3r::xr::Settings::sharpening 1)
     std::string shot;       // a PNG of both eyes side by side, drawn at frame `shot_frame` (into a texture of our own)
     int shot_frame = 60;
     int shot_count = 1;     // above 1: so many frames from shot_frame on, each into shot with "_<frame>" before its ending

@@ -189,7 +189,7 @@ void HeadsetMenu::list_skins() {
 HeadsetMenu::Live HeadsetMenu::everything_shown() {
     Live l;
     l.space_warp = l.space_warp_running = l.space_warp_edges = true;
-    l.taa = l.taa_available = l.can_sharpen = l.sharpen = l.dynamic_available = l.dynamic_resolution = true;
+    l.taa = l.taa_available = l.dynamic_available = l.dynamic_resolution = true;
     l.taa_auto = l.taa_auto_off = l.dynamic_upscale = l.taa_clip = true;
     l.taa_share_speed = 8, l.taa_box_falloff = 2, l.taa_sharpen = 0.5f;
     l.taa_sharpen_by_size = true;
@@ -432,7 +432,7 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     labeled("RCAS", [&] {
         ImGui::SliderFloat("##taarcas", &live.taa_sharpen, 0.0f, 1.0f, live.taa_sharpen > 0 ? "%.2f" : "Off", ImGuiSliderFlags_AlwaysClamp);
     });
-    ImGui::SetItemTooltip("The picture sharpened after TAA (FSR's RCAS); the headset's own sharpening is off while it works");
+    ImGui::SetItemTooltip("The picture sharpened after TAA (FSR's RCAS; the pause screen's Sharpen)");
     ImGui::Indent();
     ImGui::Checkbox("By size", &live.taa_sharpen_by_size);
     ImGui::SetItemTooltip("RCAS this strong from 1.5 times the drawn size, less below, none drawn whole; off: this strong at "
@@ -494,10 +494,6 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     ImGui::SetItemTooltip("How many of the map's six faces are drawn again each frame: 6 the whole map every frame "
                           "(steadiest at speed, costs the most GPU time)");
     ImGui::Unindent();
-    ImGui::EndDisabled();
-    ImGui::BeginDisabled(!live.can_sharpen);
-    ImGui::Checkbox("Sharpen", &live.sharpen);
-    ImGui::SetItemTooltip("The headset sharpens the picture as it shows it, while the eyes are drawn smaller than their size");
     ImGui::EndDisabled();
     fit("View");
     ImGui::EndChild();

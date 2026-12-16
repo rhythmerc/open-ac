@@ -97,10 +97,10 @@ They apply at once, behind the screen.
 - **The headset's antialiasing** is not the player's: TAA over 2x MSAA, the car by MSAA alone (its 2x is enough in the
   cabin, and TAA there cost noticeable resolution), at a blend of 0.45, and while dynamic resolution draws smaller, TAA
   enlarges what is drawn to the eyes' size (docs/PLAN.md "Dynamic resolution", Upscaling); by eye in the Quest
-  2026-12-15, the picture much the better for the 2x MSAA, steady enough at 0.45 at any size. Sharpen (on) sharpens only
-  while the eyes are drawn smaller than their size: drawn whole, the picture looks worse sharpened. TAA's own sharpening
-  (RCAS, docs/PLAN.md "Temporal upscaling"; the debug panel's RCAS, not a pause setting) takes the compositor's place while
-  it works: from the drawn size up, all of it at 1.5 times. The debug panel still has all of it: MSAA, TAA, Blend, Upscale, and TAA Auto (2x MSAA in TAA's place while
+  2026-12-15, the picture much the better for the 2x MSAA, steady enough at 0.45 at any size. Sharpen (on) is TAA's own
+  sharpening (RCAS, docs/PLAN.md "Temporal upscaling"; the debug panel's RCAS): none while the eyes are drawn whole (the
+  picture looks worse sharpened), growing as they are drawn smaller, all of it at 1.5 times; off, none. The headset
+  compositor's sharpening is never asked for (it halos). The debug panel still has all of it: MSAA, TAA, Blend, Upscale, and TAA Auto (2x MSAA in TAA's place while
   dynamic resolution keeps the eyes below 0.8 of their size, docs/PLAN.md "TAA Auto"; `--taa-auto`, off).
 - **Minimum Resolution** (shown with Dynamic Resolution on; 70% by default, the user's, 2026-12-16, with TAA's sharpening): the least dynamic
   resolution draws, of the resolution chosen, a side (`--dynamic-least <percent>`, the debug panel's Least); never below

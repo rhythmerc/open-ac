@@ -251,8 +251,8 @@
 //                                                        the clamp's samples counting exp(-k d^2) by nearness (0: alike), the
 //                                                        history clipped towards their mean
 //   --taa-sharpen 0..1, --taa-sharpen-fixed             (headset) the picture sharpened after TAA (AMD's RCAS; 1): that strong
-//                                                        from 1.5 times the drawn size, none drawn whole; fixed: at every size;
-//                                                        the compositor's sharpening off while it works
+//                                                        from 1.5 times the drawn size, none drawn whole; fixed: at every size (the
+//                                                        pause screen's Sharpen)
 //   --taa-spread 0..1, --taa-bias -2..1                  its jitter's reach, of a pixel (0.5; without MSAA 1); added to
 //                                                        the mip levels of the world's pictures while it is on (0)
 //   --taa-car, --no-mirror-taa                           the car too; not the mirrors' pictures
@@ -263,7 +263,6 @@
 //   --render-scale 0.25..1.5                             what is drawn over the window's size or the headset's eyes', a side (1):
 //                                                        below 1 --taa enlarges it again, the jitter then over all of a pixel
 //                                                        and the world's pictures read sharper; above 1 it is supersampled
-//   --sharpening 0|1                                     the headset's compositor sharpens the eyes, where it can (1)
 //   --shot-count 4                                       the track scene's pictures of so many frames from --shot-frame on
 //   --mirror-msaa 1|2                                    the mirrors' pictures' samples (1; 4 is taken as 2)
 //   --msaa 1|2|4|8, --size 1600x900                      the track scene's samples (4) and window
@@ -888,7 +887,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-mirror-taa") scene.taa_mirrors = headset.taa_mirrors = false;
         else if (a == "--mirror-msaa" && i + 1 < argc) scene.mirror_msaa = headset.mirror_msaa = std::atoi(argv[++i]) > 1 ? 2 : 1;
         else if (a == "--render-scale" && i + 1 < argc) scene.render_scale = headset.render_scale = std::clamp(float(std::atof(argv[++i])), 0.25f, 1.5f);
-        else if (a == "--sharpening" && i + 1 < argc) headset.sharpen = std::atoi(argv[++i]) != 0;
+        else if (a == "--sharpening" && i + 1 < argc) ++i; // (an older args.txt's: the compositor's, no longer asked for)
         else if (a == "--shot-count" && i + 1 < argc) scene.shot_count = std::max(std::atoi(argv[++i]), 1);
         else if (a == "--taa-soft") scene.taa_sharp = headset.taa_sharp = false;
         else if (a == "--taa-blend" && i + 1 < argc)

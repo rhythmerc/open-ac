@@ -19,7 +19,7 @@ struct PlayerSettings {
     // antialiasing is not the player's: TAA alone, upscaled (src/app/args_file.cpp saved_args); its MSAA and TAA here are as it has them.
     Msaa msaa = Msaa::Off;
     bool taa = true;
-    bool sharpen = true;            // the headset's (the rest too), with TAA
+    bool sharpen = true;            // the headset's TAA sharpening (RCAS: HeadsetOptions::taa_sharpen); the rest too
     Reflections reflections = Reflections::Sky;
     bool grass = true; // a track's grass and bushes (render::MeshSurface::grass)
     bool dynamic_resolution = true;

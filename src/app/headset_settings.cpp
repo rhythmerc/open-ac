@@ -23,7 +23,8 @@ PlayerSettings player_settings(const HeadsetOptions& o) {
     s.mirrors = !o.mirrors ? Mirrors::Off : o.mirror_perspective ? Mirrors::Perspective : Mirrors::Basic;
     s.msaa = PlayerSettings::msaa_of(std::min(o.msaa, 4)), s.taa = o.taa;
     s.reflections = PlayerSettings::reflections_of(o.reflection_size), s.grass = o.grass;
-    s.sharpen = o.sharpen, s.dynamic_resolution = o.dynamic_resolution, s.space_warp = o.space_warp;
+    s.sharpen = o.taa_sharpen > 0; // (TAA's sharpening, RCAS: not the compositor's)
+    s.dynamic_resolution = o.dynamic_resolution, s.space_warp = o.space_warp;
     s.min_resolution = o.dynamic_least;
     s.wheel_degrees = o.wheel_degrees;
     s.steering_force = percent(o.steer_push, {o.steer_push_strength}), s.wheel_lock = percent(o.lock_cue, {o.lock_strength});
@@ -38,7 +39,8 @@ void use_settings(HeadsetOptions& o, const PlayerSettings& before, const PlayerS
         o.mirrors = after.mirrors != Mirrors::Off;
         o.mirror_perspective = o.mirror_stereo = after.mirrors == Mirrors::Perspective;
     }
-    if (after.sharpen != before.sharpen) o.sharpen = after.sharpen;
+    // Sharpen: TAA's own (RCAS), on as it is by default (all of it from 1.5 times the drawn size), or off.
+    if (after.sharpen != before.sharpen) o.taa_sharpen = after.sharpen ? 1.0f : 0.0f, o.taa_sharpen_by_size = true;
     // (The antialiasing is not the player's in the headset: the pause screen does not offer it.)
     if (after.reflections != before.reflections) o.reflection_size = PlayerSettings::texels(after.reflections);
     if (after.grass != before.grass) o.grass = after.grass;

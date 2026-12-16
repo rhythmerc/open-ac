@@ -255,7 +255,6 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
         std::snprintf(reach, sizeof reach, "%g", double(h.lights_scale));
         add("--lights-scale", reach);
     }
-    add("--sharpening", h.sharpen ? "1" : "0");
     std::snprintf(reach, sizeof reach, "%g", double(h.taa_sharpen));
     add("--taa-sharpen", reach);
     if (!h.taa_sharpen_by_size) out.push_back("--taa-sharpen-fixed");
@@ -301,8 +300,8 @@ std::vector<std::string> saved_args() {
     if (gt3r::host_path_exists(args_file())) return read_lines(args_file());
     // A new install's settings (docs/PAUSE.md, launcher::PlayerSettings): the options themselves start plainer, for
     // checks. The headset's antialiasing: TAA over 2x MSAA, the car by MSAA alone, at its blend and upscaled (HeadsetOptions);
-    // Sharpen (not while the eyes are drawn whole).
-    return {"--xr", "--max-picture", "2048", "--taa", "--msaa", "2", "--sharpening", "1", "--render-scale", "1",
+    // Sharpen: TAA's (HeadsetOptions::taa_sharpen, by default).
+    return {"--xr", "--max-picture", "2048", "--taa", "--msaa", "2", "--render-scale", "1",
             "--reflection-size", "0", "--dynamic-resolution", "--space-warp"};
 }
 

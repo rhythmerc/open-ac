@@ -430,8 +430,9 @@ second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution
     from the history it wrote (TAA's pass then writes the history alone), the target sharpened against the four pixels beside
     each as far as none of its colors leaves their range, half as much where it stands out from them alone. Its strength grows
     with the enlargement: none at the frame's own size, all of it from 1.5 times a side (render::sharpen_strength; the panel's
-    "By size"), or with `--taa-sharpen-fixed` it is the same at every size, drawn whole too. The compositor's sharpening is off
-    while it works. The user, in the headset: "absolutely worth the cost"; with it the least dynamic resolution goes back to 70%.
+    "By size"), or with `--taa-sharpen-fixed` it is the same at every size, drawn whole too. The user, in the headset:
+    "absolutely worth the cost"; with it the least dynamic resolution goes back to 70%. It is the pause screen's Sharpen, and
+    the compositor's sharpening is no longer asked for (Meta's halos too much for this).
   - Taken out: Flicker (a second history, RGBA8 at the target's size, of the last two frames' luma: a settled, slow pixel whose
     luma swung back kept its history past the clamp), Locks (a luma ridge a pixel wide among the new frame's 3 x 3 kept its
     history so while it lasted) and Settle (a pixel just revealed counting the new frame more, clamped tight and gathered wider,
@@ -509,9 +510,9 @@ second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution
 **Clarity.** The Quest 3's lenses show more pixels than the eyes are drawn with at 1.2, and the compositor stretches them
 bilinearly. Two settings against the softness, with the eyes at 1.0 by default:
 
-- Sharpen, on by default (the panel; `--sharpening 0|1`): the compositor's normal sharpening (`XR_FB_composition_layer_settings`).
-  0.3 ms of the compositor's time, none of the app's. Its quality sharpening (Meta Quest Super Resolution) costs the same, but in
-  the headset it sharpens too much and leaves rainbow-colored speckles: not offered.
+- Sharpen, on by default: TAA's own (RCAS, "Temporal upscaling" above; `--taa-sharpen`). The compositor's normal sharpening
+  (`XR_FB_composition_layer_settings`, 0.3 ms of the compositor's time) was the first Sharpen, taken out 2026-12-16 for its
+  halos; its quality sharpening (Meta Quest Super Resolution) sharpened too much and left rainbow-colored speckles.
 - Upscaling, Native by default (the panel, while driving): how much of the resolution is drawn, a side: Native all of it, Quality
   0.67, Balanced 0.58, Performance 0.5 (`--render-scale`, which takes any share from 0.25 to 1.5). Below 1 TAA's history and the
   headset's images keep the resolution's size, each of their pixels taking the samples the jitter put near it

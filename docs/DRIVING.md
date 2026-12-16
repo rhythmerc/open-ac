@@ -70,7 +70,7 @@ canvas's size, without a headset.
 
 The headset's picture: `--msaa 1|2|4|8` (2 by default), `--eye-scale 0.7..1.3` of its recommended size (1 by default),
 `--render-scale 0.25..1.5` of that drawn (1 by default),
-`--sharpening 0|1` (1 by default: the headset sharpens the picture as it shows it, where it can), `--refresh`,
+`--taa-sharpen 0..1` (TAA's sharpening, 1 by default: docs/PLAN.md "Temporal upscaling"), `--refresh`,
 `--foveation 0..3` (fewer pixels shaded towards the edges, where the headset has it) and `--space-warp` (frames at half
 the refresh, the headset making the ones between from each frame's motion and depth).
 

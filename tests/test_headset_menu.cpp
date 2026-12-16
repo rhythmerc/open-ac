@@ -78,3 +78,17 @@ TEST(headset_args_keep_taa_sharpening) {
     lines = with_headset(lines, fixed);
     CHECK(at(lines, "--taa-sharpen") == "0.5" && std::count(lines.begin(), lines.end(), "--taa-sharpen-fixed") == 1);
 }
+
+// The pause screen's Sharpen in the headset is TAA's (RCAS): on, as it is by default (by size, at 1), or off.
+TEST(headset_pause_sharpen_is_taa_sharpening) {
+    HeadsetOptions o;
+    const openac::launcher::PlayerSettings on = player_settings(o);
+    CHECK(on.sharpen);
+    openac::launcher::PlayerSettings off = on;
+    off.sharpen = false;
+    use_settings(o, on, off);
+    CHECK(o.taa_sharpen == 0 && !player_settings(o).sharpen);
+    o.taa_sharpen_by_size = false;
+    use_settings(o, off, on);
+    CHECK(o.taa_sharpen == 1 && o.taa_sharpen_by_size);
+}

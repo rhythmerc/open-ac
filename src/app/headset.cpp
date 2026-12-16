@@ -179,8 +179,6 @@ struct HeadsetScene {
     // run() says whether it does now.
     virtual bool taa_auto() const { return false; }
     bool taa_auto_off = false;
-    // The compositor's sharpening chosen (none: the session's own, as it began).
-    virtual std::optional<bool> sharpen() const { return std::nullopt; }
     // The reflection map's size and how often it is drawn (none: HeadsetOptions').
     virtual std::optional<render::ReflectionOptions> reflection() const { return std::nullopt; }
     // A track's grass and bushes drawn (render::ForwardRenderer::set_grass; none: HeadsetOptions').
@@ -468,7 +466,6 @@ struct DriveScene : HeadsetScene {
     }
     int msaa() const override { return chosen.msaa; }
     bool taa_auto() const override { return chosen.taa && chosen.taa_auto; }
-    std::optional<bool> sharpen() const override { return chosen.sharpen; }
     std::optional<bool> grass() const override { return chosen.grass; }
     std::optional<render::ReflectionOptions> reflection() const override {
         return render::ReflectionOptions{chosen.reflection_size, chosen.reflection_faces, chosen.reflection_proxy};
@@ -491,7 +488,6 @@ struct DriveScene : HeadsetScene {
         // about 16 degrees above where they look ahead, clear of the road. The settings panel shows there too.
         s.hud_drop = kHudDrop;
         s.space_warp = chosen.space_warp, s.half_rate = chosen.half_rate;
-        s.sharpening = chosen.sharpen ? 1 : 0;
         drive->set_wheel_lock(0.5f * float(wheel_turn()));
     }
     bool pointing() const override { return menu_open; }
@@ -572,7 +568,6 @@ struct DriveScene : HeadsetScene {
     void use_in_session(gt3r::xr::Session& session) {
         gt3r::xr::Settings s = session.settings();
         s.wheel_degrees = wheel_turn(), s.refresh_hz = chosen.refresh_hz, s.space_warp = chosen.space_warp, s.half_rate = chosen.half_rate;
-        s.sharpening = chosen.sharpen ? 1 : 0;
         session.set_settings(s);
         drive->set_wheel_lock(0.5f * float(wheel_turn()));
     }
@@ -743,7 +738,7 @@ struct DriveScene : HeadsetScene {
         live.texture_bias = chosen.texture_bias, live.taa_car = chosen.taa_car, live.taa_mirrors = chosen.taa_mirrors;
         live.msaa = chosen.msaa, live.mirror_msaa = chosen.mirror_msaa > 1;
         live.reflection_size = chosen.reflection_size, live.reflection_faces = chosen.reflection_faces;
-        live.render_scale = chosen.render_scale, live.sharpen = chosen.sharpen, live.can_sharpen = session.can_sharpen();
+        live.render_scale = chosen.render_scale;
         live.hours = float(drive->hours()), live.time_speed = float(drive->time_speed());
         const float rain_force = drive->rain_forced() ? drive->rain().intensity : -1.0f;
         live.rain_force = rain_force;
@@ -827,10 +822,9 @@ struct DriveScene : HeadsetScene {
         chosen.impacts = live.impacts, chosen.hit_cue = live.hit_cue, chosen.scrape_cue = live.scrape_cue;
         chosen.other_hand = live.other_hand;
         if (live.wheel_degrees != chosen.wheel_degrees || live.refresh_hz != session.settings().refresh_hz ||
-            live.space_warp != chosen.space_warp || live.half_rate != chosen.half_rate || live.sharpen != chosen.sharpen) {
+            live.space_warp != chosen.space_warp || live.half_rate != chosen.half_rate) {
             chosen.wheel_degrees = live.wheel_degrees, chosen.refresh_hz = live.refresh_hz, chosen.space_warp = live.space_warp;
             chosen.half_rate = live.half_rate;
-            chosen.sharpen = live.sharpen;
             use_in_session(session);
         }
         if (a == HeadsetMenu::Action::Back) open_pause();
@@ -872,7 +866,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
     settings.eye_scale = opt.eye_scale;
     settings.foveation = opt.foveation;
     settings.space_warp = opt.space_warp, settings.half_rate = opt.half_rate;
-    settings.sharpening = opt.sharpen ? 1 : 0;
+    settings.sharpening = 0; // (the compositor's own halos: TAA sharpens instead, TemporalOptions::sharpen)
     scene.configure(settings);
     std::unique_ptr<gt3r::xr::Session> session =
         gt3r::xr::Session::create(gpu->device(), gpu->renderer2d(), gpu->xr_request(), settings);
@@ -1193,22 +1187,6 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             session->set_eye_array_size(size.shown_w, size.shown_h);
             if (temporal) taa->use_part(part);
             session->set_eye_array_area(dynamic_on ? part.shown_w : 0, dynamic_on ? part.shown_h : 0); // (0: all of it)
-            // The compositor's sharpening, chosen: only while the eyes are drawn smaller than shown at the size chosen. Drawn
-            // whole, it looks worse sharpened, and so does the plain MSAA picture TAA Auto draws in TAA's place (by eye, in the
-            // headset). (Taken at this frame's end.)
-            if (const std::optional<bool> sharpen = scene.sharpen()) {
-                const bool whole = part.w >= size.shown_w && part.h >= size.shown_h;
-                // (Nor while TAA sharpens the picture itself.)
-                const bool own = temporal && render::sharpen_strength(temporal->sharpen, part.w, part.shown_w, temporal->sharpen_by_size) > 0;
-                const int sharpening = *sharpen && !scene.taa_auto_off && !whole && !own ? 1 : 0;
-                if (session->settings().sharpening != sharpening) {
-                    gt3r::xr::Settings s = session->settings();
-                    s.sharpening = sharpening;
-                    session->set_settings(s);
-                    SDL_Log("headset: sharpening %s (the eyes drawn at %dx%d of %dx%d)", sharpening ? "on" : "off", part.w, part.h,
-                            size.shown_w, size.shown_h);
-                }
-            }
             if (shooting && !shot_target) {
                 shot_target = array_texture(device, format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1,
                                             size.shown_w, size.shown_h);

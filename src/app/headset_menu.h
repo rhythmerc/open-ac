@@ -72,8 +72,6 @@ public:
         bool dynamic_upscale = true;         // and TAA enlarging them to the size chosen (HeadsetOptions::dynamic_upscale)
         bool dynamic_available = false;      // (read) they can be
         float dynamic_size = 0;              // (read) the size they are drawn at now, of the headset's
-        bool sharpen = true;      // the compositor sharpens the eyes
-        bool can_sharpen = false; // (the headset takes it)
         bool taa_available = true; // (read) it can be drawn
         int wheel_degrees = 360;  // the motion wheel's turn from full left to full right (at most the car's)
         int car_wheel_degrees = 0; // (read) the car's own, lock to lock (0: unknown)
