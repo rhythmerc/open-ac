@@ -24,6 +24,8 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -54,7 +56,9 @@ struct SessionOptions {
     std::function<void(const std::string&)> on_code; // the host's: its lobby's code, as soon as there is one
     double relay_after_s = 3;      // a guest's: the lobby's relay tried too once the host is this long unanswered
     bool relay_only = false;       // a guest's: through the relay only (to try it)
-    int players = 2;               // the host's: how many in all, itself included, before the drive starts
+    int players = 2;               // the host's: how many in all, itself included (open: at most at once; else before the drive starts)
+    bool open = false;             // the host's: driving at once, players joining and leaving while it drives (free roam;
+                                   // docs/MULTIPLAYER.md "Joining a drive under way"); else it waits for them all first
     double wait_s = 600;           // how long to wait for them (the host) or for the host (a guest)
     std::string secret = "open-ac"; // without a lobby (through one: the code)
     Player me;                     // (its id is given)
@@ -65,8 +69,9 @@ struct SessionOptions {
 
 class Session {
 public:
-    // Opens the node and waits until the session has its players (the host) or the roster (a guest), printing as it
-    // goes; null with `error` said when it can't. `cancelled`, polled while it waits: gives up when it says so.
+    // Opens the node and waits until the session has its players (the host; an open one's: none, it returns once its lobby
+    // is) or the roster (a guest), printing as it goes; null with `error` said when it can't. `cancelled`, polled while it
+    // waits: gives up when it says so.
     static std::unique_ptr<Session> start(const SessionOptions& options, std::string* error,
                                           const std::function<bool()>& cancelled = {});
     ~Session();
@@ -79,9 +84,10 @@ public:
 
     // Our car's state, to the host (a guest) or to every guest (the host).
     void send_state(const CarSnapshot& s);
-    // What came since the last call: each state with its player's id, each player who left. Once the host is lost, a
-    // guest's session is over (over()).
-    void poll(const std::function<void(int id, const CarSnapshot&)>& state, const std::function<void(int id)>& left);
+    // What came since the last call: each state with its player's id, each player who left, each who joined (an open
+    // session's: in others() from then on). Once the host is lost, a guest's session is over (over()).
+    void poll(const std::function<void(int id, const CarSnapshot&)>& state, const std::function<void(int id)>& left,
+              const std::function<void(const Player&)>& joined = {});
     bool over() const { return over_; }
     std::string over_reason() const { return over_reason_; }
     // The link to the host (a guest's) or to the guest (the host's) of a player: round trip and loss, for a log.
@@ -99,6 +105,18 @@ private:
     };
     void keep_lobby(); // the thread: the host's heartbeat during the drive
     void set_roster();
+    // The host's: the lobby's heartbeat, our NAT opened towards each member new since the last (they are linking to us).
+    // False when the lobby is gone, `why` set.
+    bool beat(bool playing, std::string* why = nullptr);
+    // The host's: a guest's join message on `link`; its player, the guest added, when it is let in (refused, said why,
+    // and the link closed a moment later, when not). An open session's joiner has the roster at once, the others are
+    // told of it.
+    std::optional<Player> let_in(gt3r::net::LinkId link, gt3r::ByteSpan message);
+    void close_refused(); // the links refused a second ago
+    SessionOptions options_;
+    int next_id_ = 1;
+    std::vector<std::pair<gt3r::net::LinkId, std::chrono::steady_clock::time_point>> refusing_;
+    std::set<std::string> punched_; // members' keys and addresses punched towards
     gt3r::net::Node node_;
     bool host_ = false;
     Player me_;

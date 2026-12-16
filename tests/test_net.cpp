@@ -10,11 +10,13 @@
 #include "openac/net/relay.h"
 #include "openac/net/session.h"
 
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <thread>
 
 using namespace openac;
@@ -422,4 +424,70 @@ TEST(net_relay_forwarder_wraps_and_unwraps) {
     for (int i = 0; i < 200 && !told; ++i) told = relay->take_changed(), std::this_thread::sleep_for(std::chrono::milliseconds(2));
     CHECK(told && !relay->take_changed());
     CHECK(relay->sent() == 1 && relay->received() == 1);
+}
+
+TEST(net_session_open_joins_while_driving) {
+    // An open session (free roam): the host drives at once, players join one at a time while it polls, the others told of
+    // each; the session full at its seats; a guest's leaving told to the rest, its seat taken again.
+    const gt3r::u16 port = free_port();
+    SessionOptions ho = options(true, port, "HOST");
+    ho.players = 3, ho.open = true;
+    std::string err;
+    auto host = Session::start(ho, &err);
+    CHECK(host && host->others().empty());
+    if (!host) return;
+    std::vector<std::string> host_saw, a_saw;
+    std::vector<int> a_left;
+    // Joins one guest while everyone already in polls.
+    std::vector<Session*> in;
+    const auto join = [&](const std::string& name, std::string* why) {
+        std::unique_ptr<Session> s;
+        std::atomic<bool> done{false};
+        std::thread t([&] { s = Session::start(options(false, port, name), why), done = true; });
+        while (!done) {
+            host->poll({}, {}, [&](const Player& p) { host_saw.push_back(p.name); });
+            for (Session* o : in) o->poll({}, [&](int id) { a_left.push_back(id); }, [&](const Player& p) { a_saw.push_back(p.name); });
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        t.join();
+        return s;
+    };
+    std::string why;
+    auto a = join("PIXEL", &why);
+    CHECK(a && a->me().id == 1 && a->others().size() == 1 && a->others()[0].name == "HOST");
+    if (!a) return;
+    in.push_back(a.get());
+    auto b = join("KOOPA", &why);
+    CHECK(b && b->me().id == 2 && b->others().size() == 2);
+    if (!b) return;
+    for (int i = 0; i < 100 && a_saw.empty(); ++i) a->poll({}, {}, [&](const Player& p) { a_saw.push_back(p.name); }), std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    CHECK(host_saw == (std::vector<std::string>{"PIXEL", "KOOPA"}));
+    CHECK(a_saw == std::vector<std::string>{"KOOPA"} && a->others().size() == 2);
+    in.push_back(b.get());
+    // Full: a third guest is refused.
+    std::string full;
+    auto c = join("BOWSER", &full);
+    CHECK(!c && full.find("full") != std::string::npos);
+    // B leaves: A told, its seat free again; the newcomer gets a new number.
+    in.pop_back();
+    b.reset();
+    for (int i = 0; i < 500 && a_left.empty(); ++i) {
+        host->poll({}, {});
+        a->poll({}, [&](int id) { a_left.push_back(id); });
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    CHECK(a_left == std::vector<int>{2} && host->others().size() == 1);
+    auto d = join("DAISY", &why);
+    CHECK(d && d->me().id == 3);
+    // States among all three.
+    if (!d) return;
+    std::map<int, int> got_a, got_d;
+    for (int i = 0; i < 200 && (got_a[3] < 5 || got_d[1] < 5 || got_d[0] < 5); ++i) {
+        host->send_state(going(host->session_ms(), 10)), a->send_state(going(a->session_ms(), 10)), d->send_state(going(d->session_ms(), 10));
+        host->poll({}, {});
+        a->poll([&](int id, const CarSnapshot&) { ++got_a[id]; }, {});
+        d->poll([&](int id, const CarSnapshot&) { ++got_d[id]; }, {});
+        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    }
+    CHECK(got_a[3] >= 5 && got_d[1] >= 5 && got_d[0] >= 5);
 }

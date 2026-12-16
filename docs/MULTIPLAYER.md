@@ -198,8 +198,11 @@ age, the round trip, the loss. In a picture run (`--shot`) a multiplayer drive g
 ## Joining a drive under way
 
 Free roam is a place friends drop into and out of, so a player can join a session already driving, and leave it, at any
-time (milestone 3). Until then the host waits for its seats to fill, and the service refuses a join while the lobby is
-`playing` ("That lobby is already driving").
+time (milestone 3). ✔ 2026-12-15 for free roam (what's below, but for the record and the traffic, which come with
+milestones 4 and 5, and a free place checked against the others' cars): a host and a guest through a local lobby
+service, a third joining 12 s into the drive, each seeing the other two, the joiners in pit boxes 1 and 2. A race's host
+still waits for its grid (`SessionOptions::open` false), and the service refuses a join while a lobby is `playing`
+("That lobby is already driving"); a free-roam host keeps its lobby `open`.
 
 - **The lobby stays open** while driving: the service seats an open-ac joiner in a playing lobby (a game's setting:
   Xelee's still waits for its character select). The service tells the host at once when someone joins (above), so a joiner
@@ -210,8 +213,9 @@ time (milestone 3). Until then the host waits for its seats to fill, and the ser
   roster and the session's record (the conditions, milestone 4; the traffic near it, milestone 5), and tells every other
   player who joined. Each machine reads the new car's model on a loading thread, as the track's far parts are, and
   draws it once read: the frames never wait for it. A car it lacks is a stand-in, with the warning.
-- **Where the joiner starts**: the first pit or start place (`AC_PIT_n`, then `AC_START_n`) with no car within 10 m
-  of it, as each machine sees the cars. Free roam has no grid to keep.
+- **Where the joiner starts**: its number's pit box (`AC_PIT_n`, n by the number of boxes when there are fewer), off the
+  line the others drive; the host at its own place. To come: the box checked for a car within 10 m (the joiner learns
+  where the others are only from their states, after it starts). Free roam has no grid to keep.
 - **In a race** the joiner watches (the race's cars, the standings) and drives in the next one; between races it is in
   free roam with the others. A race from free roam (pinned) is where those meet.
 - **Numbers**: a player who left keeps their number until the session ends, so a state still on its way is never
@@ -295,7 +299,7 @@ the key identifies a player, and the host can kick and ban them. Anything strong
 | 0 | The transport and the session clock in the engine, tested between two processes | ✔ 2026-12-15 (`net::Node`, `--net-check`) |
 | 1 | Two cars in free roam on a home network (`--host`, `--connect`): states, prediction, contact | ✔ 2026-12-15: two PCs on a home network, LA Canyons, "worked perfect" (the user); the headset to try |
 | 2 | Lobbies by code through the lobby service, the relay in it; the launcher's host and join | the service's `game`, lobbies by code (6099d9c), the relay (195fe59, live on xn.xelee.net) ✔ 2026-12-15; the launcher to come |
-| 3 | Joining a drive under way, free roam first: the lobby open while driving, the car read without a hitch, a free place to start | |
+| 3 | Joining a drive under way, free roam first: the lobby open while driving, the car read without a hitch, a free place to start | free roam ✔ 2026-12-15: the host drives at once, joins and leaves while it does, the joiners in pit boxes |
 | 4 | The host's conditions: the record, the session clock's weather, late joiners | |
 | 5 | Traffic: nearest player owns it, sent along the lanes | |
 | 6 | Races: the grid, the lights, laps and results, AI cars on the host; a joiner watches until the next | |
@@ -305,8 +309,8 @@ the key identifies a player, and the host can kick and ban them. Anything strong
 
 - How good contact feels between players on real links, through the host: whether the light car model or direct links
   between near guests are needed.
-- The headset: the host's wait for its players blocks the drive's loading, with no frames meanwhile (fine on the
-  desktop; in the headset the launcher's lobby should wait instead: milestone 2).
+- The headset: a free-roam host no longer waits for anyone (it drives at once), and a guest waits at most 30 s for the
+  host while its drive is read; the code is in the log only until the lobby's UI.
 - The others' cars against traffic (each machine's traffic is its own until milestone 5).
 - Where the AI's drivers see the other players' cars: on the host, from its predictions.
 - What the lobby UX looks like in the headset (next, after the technical side).

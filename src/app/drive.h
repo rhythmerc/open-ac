@@ -402,12 +402,19 @@ private:
     long physics_steps_ = 0;
     void touch_traffic(double since);
     // Multiplayer (docs/MULTIPLAYER.md): the session, and the other players' cars, each as the newest state its machine
-    // sent says it is now (net::RemoteCar), drawn by players_ (null without) and touched by ours through `body`, a car
-    // set to that state each step. Hidden until its first state comes.
+    // sent says it is now (net::RemoteCar), drawn by its own OtherCars and touched by ours through `body`, a car set to
+    // that state each step. Each car read on a thread of its own when its player is known (at the start, or joining while
+    // we drive), drawn once read and its first state has come: the frames never wait for it.
     struct Remote {
         int id = 0;
         std::string name;
-        size_t car = 0; // its number in players_
+        struct Arrival {
+            std::unique_ptr<OtherCars> cars;
+            std::unique_ptr<sound::CarSound> sound;
+        };
+        std::future<Arrival> coming;     // its car, while it is read
+        std::unique_ptr<OtherCars> cars; // its car alone (null until read, and when it can't be)
+        bool uploaded = false;           // on the GPU
         net::RemoteCar remote;
         std::unique_ptr<sim::CarSim> body;
         bool shown = false;
@@ -416,8 +423,13 @@ private:
         bool heard = false;
     };
     std::unique_ptr<net::Session> net_;
-    std::unique_ptr<OtherCars> players_;
     std::vector<Remote> remotes_;
+    std::string net_car_, net_skin_;  // our car's folder and skin: the others' cars are looked for beside it
+    OtherCarsOptions net_cars_;
+    // A player known: its car read on a thread (ours standing in when we lack it). arrive_players(): those read, placed,
+    // given a body, onto the GPU when it is there.
+    void add_player(const net::Player& p);
+    void arrive_players();
     double net_send_wait_ = 0, net_report_wait_ = 2; // s to our next state sent, and to the next printed report
     sim::Controls net_controls_;                      // the last step's, sent with the state
     bool net_ended_ = false;                          // the host left: driving on alone
