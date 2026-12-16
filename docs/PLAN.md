@@ -462,7 +462,21 @@ second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution
   already half as much); at speed they do nothing, as meant (Flicker by its rule, Locks as the thin features move on). RCAS
   takes back about half of what upscaling loses to the size chosen parked, and some at speed, for a little more change a frame.
   Settle cannot show here what it is for (trails where things are revealed); at speed at the size chosen it costs a little.
-  The Quest's cost and the headset's verdict are to come.
+  On the Quest 3 (the Eiger's short trail, parked, the player's settings without rain or other cars: eyes 1.25, 2x MSAA,
+  space warp; 15 s of the runtime's GPU times a run, interleaved). The runtime set the GPU's clock by the load, 599 MHz for the
+  lighter runs and 640 for the heavier, so the costs at 80% are in the GPU's cycles, as milliseconds at 640:
+
+  | | Drawn whole (all at 640 MHz) | Held at 80%, upscaled |
+  |---|---|---|
+  | TAA as it is | 20.51 ms | 19.1 ms at 599 (17.9 at 640) |
+  | Flicker, Locks and Settle | +0.8 | +1.4 |
+  | Locks alone | +0.8 | |
+  | RCAS (fixed 0.5 drawn whole; 1 by size at 80%) | +0.75 | +1.1 |
+  | All four | | +2.2 |
+
+  Most of what the three cost is their second history's reading and writing, not their sums: Locks alone costs as much as all
+  three. On the same drive held at 80%, TAA with the car and no MSAA (`--msaa 1 --taa-car`) took 19.02 ms against 19.25 for TAA
+  without the car over 2x MSAA, both at 599 MHz: a quarter of a millisecond, about 1%.
 - With the first version (2026-12-08, eyes at 1.2, MSAA 2, mirrors in stereo with four samples) the runtime told 20 ms at Monza 1966
   (312/67, X-Bow), 21 at Spa (911 GT3 R) and the Eiger's short trail (M4); the size was down for 42% of the drive at Spa and 14% at the
   Eiger, with 8 frames late in 7 minutes at Spa after the start.
