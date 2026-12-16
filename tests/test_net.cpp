@@ -7,6 +7,7 @@
 #include "openac/net/car_state.h"
 #include "openac/net/identity.h"
 #include "openac/net/lobby.h"
+#include "openac/net/lobby_stage.h"
 #include "openac/net/relay.h"
 #include "openac/net/session.h"
 
@@ -490,4 +491,58 @@ TEST(net_session_open_joins_while_driving) {
         std::this_thread::sleep_for(std::chrono::milliseconds(3));
     }
     CHECK(got_a[3] >= 5 && got_d[1] >= 5 && got_d[0] >= 5);
+}
+
+TEST(net_lobby_stage_handed_to_the_drives) {
+    // The launcher's lobby (LobbyStage): a host and a guest in it, the host starts it, both hand it to their drives'
+    // sessions. The guest's drive links first, before the host's has taken the lobby over (it learns the host's addresses
+    // anew); then a race's: the host waits for those who were in.
+    const char* url = std::getenv("OPENAC_TEST_LOBBY_URL");
+    if (!url || !*url) SKIP("no lobby service (OPENAC_TEST_LOBBY_URL)");
+    // Each player's key in a file, as an install's: the launcher's lobby and the drive are the same player.
+    const auto dir = std::filesystem::temp_directory_path() / "openac_test_stage";
+    std::filesystem::create_directories(dir);
+    const std::string host_key = (dir / "host.key").string(), guest_key = (dir / "guest.key").string();
+    for (const bool race : {false, true}) {
+        net::LobbyStageOptions ho;
+        ho.lobby_url = url, ho.name = race ? "RHOST" : "HOST", ho.host = true, ho.identity_file = host_key;
+        ho.settings.seats = 3, ho.settings.mode = race ? "race" : "free_roam", ho.settings.track = "test_track";
+        std::string why;
+        auto host_stage = net::LobbyStage::open(ho, &why);
+        CHECK(host_stage != nullptr);
+        if (!host_stage) return;
+        net::LobbyStageOptions go;
+        go.lobby_url = url, go.name = "GUEST", go.code = host_stage->view().code, go.identity_file = guest_key;
+        auto guest_stage = net::LobbyStage::open(go, &why);
+        CHECK(guest_stage && guest_stage->view().settings.track == "test_track" && guest_stage->view().state == "open");
+        if (!guest_stage) return;
+        for (int i = 0; i < 300 && host_stage->view().members.size() < 1; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        CHECK(host_stage->view().members.size() == 1 && host_stage->view().members[0].name == "GUEST");
+        host_stage->start();
+        // The guest's launcher told at once (the service's word through its place at the relay), not at its next call.
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < 300 && guest_stage->view().state != "playing"; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        const double told = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("  %s: the guest's launcher told of the start in %.2f s\n", race ? "race" : "free roam", told);
+        CHECK(guest_stage->view().state == "playing" && told < 2);
+        const auto view = host_stage->view();
+        host_stage->hand_over(), guest_stage->hand_over();
+        // The guest's drive first.
+        std::unique_ptr<Session> guest, host;
+        std::string err_g, err_h;
+        std::atomic<bool> guest_done{false};
+        SessionOptions gs = options(false, 0, "GUEST");
+        gs.lobby_url = url, gs.code = view.code, gs.wait_s = 20, gs.identity_file = guest_key;
+        std::thread tg([&] { guest = Session::start(gs, &err_g), guest_done = true; });
+        std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+        SessionOptions hs = options(true, 0, ho.name);
+        hs.lobby_url = url, hs.lobby_id = view.id, hs.code = view.code, hs.players = 3, hs.open = !race, hs.identity_file = host_key;
+        host = Session::start(hs, &err_h);
+        CHECK(host != nullptr);
+        for (int i = 0; i < 2000 && host && !guest_done; ++i) host->poll({}, {}), std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        tg.join();
+        std::printf("  %s: %s | %s\n", race ? "race" : "free roam", err_h.c_str(), err_g.c_str());
+        CHECK(host && guest && guest->me().id == 1 && host->others().size() == 1);
+    }
+    std::filesystem::remove_all(dir);
 }

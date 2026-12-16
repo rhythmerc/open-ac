@@ -101,7 +101,7 @@ void Session::set_roster() {
     std::lock_guard lock(roster_mu_);
     roster_.clear();
     for (const Guest& g : guests_)
-        if (!g.key.empty()) roster_.push_back(g.key);
+        if (!g.key.empty()) roster_.push_back(g.key), expected_.erase(g.key);
 }
 
 void Session::start_relay(const std::string& ticket) {
@@ -117,9 +117,13 @@ bool Session::beat(bool playing, std::string* why) {
     {
         std::lock_guard lock(roster_mu_);
         roster = roster_;
+        const auto now = std::chrono::steady_clock::now(); // (and those still coming from the launcher's lobby)
+        std::erase_if(expected_, [&](auto& e) { return now > e.second; });
+        for (const auto& [key, until] : expected_) roster.push_back(key);
     }
     LobbyResult r;
-    const auto members = lobby_->heartbeat(lobby_id_, roster, playing, &r);
+    const auto beat = lobby_->heartbeat(lobby_id_, roster, playing, &r);
+    const auto members = beat ? std::optional(beat->members) : std::nullopt;
     if (!members && (r.reason == "closed" || r.reason == "not_found")) {
         if (why) *why = "the lobby closed: " + r.error;
         return false;
@@ -129,19 +133,21 @@ bool Session::beat(bool playing, std::string* why) {
         for (const std::string& c : m.candidates) seen += "|" + c;
         if (punched_.insert(seen).second) {
             node_.punch(addresses(m.candidates));
-            std::printf("multiplayer: %s#%s is in the lobby; linking\n", m.name.c_str(), m.tag.c_str());
-            std::fflush(stdout);
+            if (punched_.insert(m.key).second) { // (once a player: its addresses may come anew, from its drive)
+                std::printf("multiplayer: %s#%s is in the lobby; linking\n", m.name.c_str(), m.tag.c_str());
+                std::fflush(stdout);
+            }
         }
     }
     return true;
 }
 
 void Session::keep_lobby() {
-    // During the drive: a heartbeat each 10 s, and at once when the service says someone joined (an open session's, which
-    // keeps its lobby open: "playing" refuses joins), with the guests still linked.
+    // During the drive: a heartbeat each 10 s, "playing" (a race's lobby refuses joins then, free roam's not), and at once
+    // when the service says someone joined (an open session's), with the guests still linked.
     const bool open = options_.open;
     while (!lobby_stop_) {
-        beat(!open);
+        beat(true);
         for (int i = 0; i < 1000 && !lobby_stop_; ++i) {
             if (open && relay_ && relay_->take_changed()) break;
             sleep_ms(10);
@@ -243,9 +249,29 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
     if (o.host) {
         s->me_.id = 0;
         s->node_.set_accepting(true);
-        if (lobby) {
+        int players = o.players;
+        if (lobby && !o.lobby_id.empty()) {
+            // The launcher's lobby, started: ours from now on, with our addresses; its members expected.
             LobbyResult r;
-            const auto hosted = s->lobby_->host(o.me.name, o.players, "free_roam", candidates, &r);
+            const auto took = s->lobby_->heartbeat(o.lobby_id, {}, true, &r, &candidates);
+            if (!took) return fail(r.error);
+            s->lobby_id_ = o.lobby_id, s->code_ = o.code;
+            s->node_.set_secret(lobby_secret(s->code_));
+            s->start_relay(took->relay);
+            {
+                std::lock_guard lock(s->roster_mu_);
+                for (const LobbyMember& m : took->members)
+                    s->expected_[m.key] = std::chrono::steady_clock::now() + std::chrono::seconds(180);
+            }
+            if (!o.open) players = int(took->members.size()) + 1, s->options_.players = players; // (a race: those who are in)
+            std::printf("multiplayer: lobby %s taken over, %zu player%s coming\n", s->code_.c_str(), took->members.size(),
+                        took->members.size() == 1 ? "" : "s");
+            if (o.on_code) o.on_code(s->code_);
+        } else if (lobby) {
+            LobbyResult r;
+            LobbySettings settings;
+            settings.seats = o.players, settings.mode = o.open ? "free_roam" : "race", settings.track = o.track, settings.layout = o.layout;
+            const auto hosted = s->lobby_->host(o.me.name, settings, candidates, &r);
             if (!hosted) return fail(r.error);
             s->lobby_id_ = hosted->id, s->code_ = hosted->code;
             s->node_.set_secret(lobby_secret(s->code_));
@@ -268,7 +294,7 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
             return s;
         }
         double next_beat = 0;
-        while (int(s->guests_.size()) < o.players - 1) {
+        while (int(s->guests_.size()) < players - 1) {
             if (cancelled && cancelled()) return fail("cancelled");
             if (waited() > o.wait_s) return fail("no one joined in time");
             // The lobby: alive, and our NAT opened towards each member who joined. The service tells us at once when
@@ -278,7 +304,7 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
             if (lobby && (waited() >= next_beat || changed)) {
                 next_beat = waited() + (s->relay_ ? 10 : 2);
                 s->set_roster();
-                if (std::string why_not; !s->beat(false, &why_not)) return fail(why_not);
+                if (std::string why_not; !s->beat(!o.lobby_id.empty(), &why_not)) return fail(why_not);
             }
             while (auto e = s->node_.next_event()) {
                 if (e->kind == NetEvent::Kind::Lost) {
@@ -311,6 +337,7 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
     }
 
     std::vector<Address> to;
+    std::vector<std::string> host_candidates; // as the lobby gave them last
     if (lobby) {
         LobbyResult r;
         const auto joined = s->lobby_->join(o.code, o.me.name, candidates, &r);
@@ -319,7 +346,9 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
         s->node_.set_secret(lobby_secret(s->code_));
         s->start_relay(joined->relay);
         for (const LobbyMember& m : joined->members)
-            if (m.seat == 0) to = addresses(m.candidates), std::printf("multiplayer: in %s's lobby %s\n", m.name.c_str(), s->code_.c_str());
+            if (m.seat == 0)
+                to = addresses(m.candidates), host_candidates = m.candidates,
+                std::printf("multiplayer: in %s's lobby %s\n", m.name.c_str(), s->code_.c_str());
         if (to.empty()) return fail("the lobby's host gave no address");
         if (o.relay_only) {
             if (!s->relay_) return fail("no relay");
@@ -337,10 +366,22 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
     std::printf("multiplayer: linking to the host at %s\n", listed.c_str());
     std::fflush(stdout);
     bool rostered = false, relaying = o.relay_only;
+    double next_look = waited() + 3;
     const double linking = waited();
     while (!rostered || !s->node_.clock_locked()) {
         if (cancelled && cancelled()) return fail("cancelled");
         if (waited() > o.wait_s) return fail("the host didn't answer in time");
+        // The host's addresses anew (its drive took the launcher's lobby over after we asked): those too, when the service
+        // says so, and every 3 s while unanswered (its word may have gone to where we were before).
+        if (s->lobby_ && !o.relay_only && ((s->relay_ && s->relay_->take_changed()) || waited() > next_look)) {
+            next_look = waited() + 3;
+            if (const auto now = s->lobby_->status(s->lobby_id_))
+                for (const LobbyMember& m : now->members)
+                    if (m.seat == 0 && m.candidates != host_candidates && s->node_.add_candidates(s->host_link_, addresses(m.candidates))) {
+                        host_candidates = m.candidates;
+                        std::printf("multiplayer: the host's addresses came anew; linking to those too\n");
+                    }
+        }
         // Unanswered a while (a NAT that won't be punched through): the relay too.
         if (!relaying && s->relay_ && waited() - linking > o.relay_after_s) {
             relaying = true;

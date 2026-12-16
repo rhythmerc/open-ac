@@ -918,6 +918,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             if (so.lobby_url.empty()) so.lobby_url = net::kLobbyUrl;
             so.code = opt.multiplayer.join, so.identity_file = net::identity_file();
             so.relay_only = opt.multiplayer.relay_only;
+            if (so.host && !opt.multiplayer.lobby_id.empty()) so.lobby_id = opt.multiplayer.lobby_id, so.code = opt.multiplayer.lobby_code;
             if (so.host) so.port = 0; // (any: the lobby gives our address)
         }
         so.players = std::clamp(opt.multiplayer.players, 2, 8), so.wait_s = opt.multiplayer.wait_s;

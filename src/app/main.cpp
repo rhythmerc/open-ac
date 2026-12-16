@@ -109,6 +109,9 @@
 //                                                        once they have joined (docs/MULTIPLAYER.md)
 //            [--join <code>]                             join that lobby, the same track and layout; [--name <name>] ours as
 //                                                        the others see it (the machine's user's); [--lobby-url <url>]
+//            [--lobby-wait [--start-with <n>]]           in the lobby before the drive, as the launcher will be: the host
+//                                                        starts it once n are in (--players), a guest drives once it has
+//                                                        (lobby_wait_cli.h)
 //            [--relay]                                   a guest's: through the service's relay only (it is tried anyway
 //                                                        when the host can't be reached directly)
 //            [--host --no-lobby [--port <n>]]            without the service: on port 47630, for [--connect <address>[:<port>]]
@@ -292,6 +295,8 @@
 #include "pause_shot.h"
 #include "mods_cli.h"
 #include "track_cost_cli.h"
+#include "car_files.h"
+#include "lobby_wait_cli.h"
 #include "net_check_cli.h"
 #include "rain_sound_cli.h"
 #include "scene_view.h"
@@ -848,6 +853,8 @@ int main(int argc, char** argv) {
         else if (a == "--join" && i + 1 < argc) scene.multiplayer.join = argv[++i];
         else if (a == "--no-lobby") scene.multiplayer.lobby = false;
         else if (a == "--relay") scene.multiplayer.relay_only = true;
+        else if (a == "--lobby-wait") scene.multiplayer.lobby_wait = true;
+        else if (a == "--start-with" && i + 1 < argc) scene.multiplayer.start_with = std::atoi(argv[++i]);
         else if (a == "--lobby-url" && i + 1 < argc) scene.multiplayer.lobby_url = argv[++i];
         else if (a == "--port" && i + 1 < argc) scene.multiplayer.port = std::clamp(std::atoi(argv[++i]), 1, 65535);
         else if (a == "--players" && i + 1 < argc) scene.multiplayer.players = std::clamp(std::atoi(argv[++i]), 2, 8);
@@ -1093,6 +1100,11 @@ int main(int argc, char** argv) {
         d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.rain = scene.rain, d.game = scene.game;
         d.traffic = scene.traffic, d.free_roam = scene.free_roam;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;
+        // In the lobby first, as the launcher will be (lobby_wait_cli.h).
+        if (scene.multiplayer.lobby_wait && (scene.multiplayer.host || !scene.multiplayer.join.empty()) &&
+            !openac::app::wait_in_lobby(scene.multiplayer, openac::app::base_name(scene.track), scene.layout,
+                                        scene.race_laps > 0))
+            return 1;
         d.multiplayer = scene.multiplayer;
         d.max_picture = max_picture;
         // A player's drive, not a check's: the best laps are kept.

@@ -122,6 +122,27 @@ its own socket (`net::Node::ask_public_address`), and gives that and its LAN add
   public address); a third joiner told "The lobby is full", a wrong code "No lobby with that code". A test runs the
   same with `OPENAC_TEST_LOBBY_URL` set (skipped without). Not yet: two networks, which is where the relay comes in.
 
+**The launcher's lobby** (✔ 2026-12-16, under the screens to come; `net/lobby_stage.h`): the host opens the lobby in
+the launcher (the Quest's 2D activity, the PC's launcher), the others join it by code there and see who's in, and the
+host starts it; then each player's drive takes the lobby over. The lobby lives on the service, so it outlives the
+launcher's process, and the drives make the links as ever.
+
+- `LobbyStage`: the lobby opened or joined (the launcher has no node to be reached at: its addresses are a stand-in
+  until the drive's), its calls on a thread of its own, at once at the service's word through its place at the relay
+  (a join, a leave, the start) and every 10 s besides. The host's heartbeat counts everyone in the lobby as its roster.
+  `start()` makes the lobby `playing`, and every member's launcher is told within a round trip (0.05 s locally).
+  `hand_over()` stops its calls and its place at the relay without closing or leaving.
+- The host's drive takes the lobby over (`SessionOptions::lobby_id`): its first heartbeat gives its addresses and gets
+  its relay ticket; the members it was started with stay in its roster until they link (3 minutes at most). A race's
+  host waits for exactly those; free roam's drives at once, the others coming as they will.
+- A guest's drive joins its seat again (the same seat and ticket, its new addresses: the host is told). One that starts
+  linking before the host's drive has taken over learns the host's new addresses at the service's word, and every 3 s
+  while unanswered.
+- On the command line until the screens: `--lobby-wait` beside `--host` (`--start-with <n>`: started once n are in,
+  itself counted) or `--join <code>` (`lobby_wait_cli.h`). Tried with three processes through a local service: the host
+  started with two in, the third joined after the start and went straight into the drive; the lobby test also has a
+  guest's drive linking before the host's took over, for free roam and a race.
+
 **For development**: `--host --no-lobby` and `--connect <address>` on a home network, no service.
 
 ## The transport (in the engine)
@@ -298,7 +319,7 @@ the key identifies a player, and the host can kick and ban them. Anything strong
 |---|---|---|
 | 0 | The transport and the session clock in the engine, tested between two processes | ✔ 2026-12-15 (`net::Node`, `--net-check`) |
 | 1 | Two cars in free roam on a home network (`--host`, `--connect`): states, prediction, contact | ✔ 2026-12-15: two PCs on a home network, LA Canyons, "worked perfect" (the user); the headset to try |
-| 2 | Lobbies by code through the lobby service, the relay in it; the launcher's host and join | the service's `game`, lobbies by code (6099d9c), the relay (195fe59, live on xn.xelee.net) ✔ 2026-12-15; the launcher to come |
+| 2 | Lobbies by code through the lobby service, the relay in it; the launcher's host and join | the service's `game`, lobbies by code (6099d9c), the relay (195fe59, live on xn.xelee.net) ✔ 2026-12-15; the launcher's lobby handed to the drives ✔ 2026-12-16 (`--lobby-wait`); its screens to come |
 | 3 | Joining a drive under way, free roam first: the lobby open while driving, the car read without a hitch, a free place to start | free roam ✔ 2026-12-15: the host drives at once, joins and leaves while it does, the joiners in pit boxes |
 | 4 | The host's conditions: the record, the session clock's weather, late joiners | |
 | 5 | Traffic: nearest player owns it, sent along the lanes | |

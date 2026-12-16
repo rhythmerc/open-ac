@@ -22,6 +22,7 @@
 
 #include <atomic>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -51,7 +52,9 @@ struct SessionOptions {
     gt3r::u16 port = kDefaultPort; // the host's (0: any)
     std::string address;           // a guest's without a lobby: the host's ("host" or "host:port")
     std::string lobby_url;         // through the lobby service at this URL (net::kLobbyUrl); empty: none
-    std::string code;              // a guest's through the lobby service: the lobby's code
+    std::string code;              // a guest's through the lobby service: the lobby's code; a host's taking a lobby over too
+    std::string lobby_id;          // a host's: the lobby the launcher opened and started (LobbyStage), taken over, its
+                                   // members expected; with `code`. Empty: a lobby of its own
     std::string identity_file;     // the install's key (net::identity_file()); empty: a new one each time
     std::function<void(const std::string&)> on_code; // the host's: its lobby's code, as soon as there is one
     double relay_after_s = 3;      // a guest's: the lobby's relay tried too once the host is this long unanswered
@@ -117,6 +120,8 @@ private:
     int next_id_ = 1;
     std::vector<std::pair<gt3r::net::LinkId, std::chrono::steady_clock::time_point>> refusing_;
     std::set<std::string> punched_; // members' keys and addresses punched towards
+    // A host's taking a lobby over: the members it was started with, kept in the roster until they link (or a while).
+    std::map<std::string, std::chrono::steady_clock::time_point> expected_; // under roster_mu_
     gt3r::net::Node node_;
     bool host_ = false;
     Player me_;

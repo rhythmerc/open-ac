@@ -33,6 +33,18 @@ json::Value compat() {
 
 } // namespace
 
+JoinedLobby joined_lobby(const json::Value& body) {
+    JoinedLobby j;
+    j.id = body["id"].as_string(), j.code = body["code"].as_string(), j.seat = int(body["port"].as_number());
+    j.state = body["state"].as_string();
+    const json::Value& s = body["settings"];
+    j.settings.seats = int(s["seats"].as_number()), j.settings.mode = s["mode"].as_string();
+    j.settings.track = s["track"].as_string(), j.settings.layout = s["layout"].as_string();
+    j.relay = body["relay"].as_string();
+    j.members = lobby_members(body["members"]);
+    return j;
+}
+
 std::vector<LobbyMember> lobby_members(const json::Value& list) {
     std::vector<LobbyMember> out;
     for (const json::Value& m : list.as_array()) {
@@ -111,11 +123,13 @@ LobbyResult LobbyClient::sign_in() {
     return r;
 }
 
-std::optional<HostedLobby> LobbyClient::host(const std::string& player, int seats, const std::string& mode,
+std::optional<HostedLobby> LobbyClient::host(const std::string& player, const LobbySettings& s,
                                              const std::vector<std::string>& candidates, LobbyResult* result) {
     json::Value settings;
-    settings.set("seats", json::Value(seats));
-    settings.set("mode", mode);
+    settings.set("seats", json::Value(s.seats));
+    settings.set("mode", s.mode);
+    if (!s.track.empty()) settings.set("track", s.track);
+    if (!s.layout.empty()) settings.set("layout", s.layout);
     json::Value b;
     b.set("player", cut(player, 12)), b.set("name", cut(player, 20)), b.set("visibility", "private"), b.set("ask", false);
     b.set("compat", compat()), b.set("settings", settings), b.set("candidates", text_list(candidates));
@@ -125,15 +139,16 @@ std::optional<HostedLobby> LobbyClient::host(const std::string& player, int seat
     return HostedLobby{r.body["id"].as_string(), r.body["code"].as_string(), r.body["relay"].as_string()};
 }
 
-std::optional<std::vector<LobbyMember>> LobbyClient::heartbeat(const std::string& id, const std::vector<std::string>& roster,
-                                                               bool playing, LobbyResult* result) {
+std::optional<LobbyBeat> LobbyClient::heartbeat(const std::string& id, const std::vector<std::string>& roster, bool playing,
+                                                LobbyResult* result, const std::vector<std::string>* candidates) {
     json::Value b;
     b.set("state", playing ? "playing" : "open");
     b.set("roster", text_list(roster));
+    if (candidates) b.set("candidates", text_list(*candidates));
     LobbyResult r = call("POST", "/v1/lobbies/" + id + "/heartbeat", b);
     if (result) *result = r;
     if (!r.ok) return std::nullopt;
-    return lobby_members(r.body["members"]);
+    return LobbyBeat{r.body["state"].as_string(), r.body["relay"].as_string(), lobby_members(r.body["members"])};
 }
 
 LobbyResult LobbyClient::close(const std::string& id) { return call("POST", "/v1/lobbies/" + id + "/close", json::Value()); }
@@ -147,11 +162,14 @@ std::optional<JoinedLobby> LobbyClient::join(const std::string& code, const std:
         r.ok = false, r.reason = "pending", r.error = "The host hasn't let you in yet";
     if (result) *result = r;
     if (!r.ok) return std::nullopt;
-    JoinedLobby j;
-    j.id = r.body["id"].as_string(), j.code = r.body["code"].as_string(), j.seat = int(r.body["port"].as_number());
-    j.relay = r.body["relay"].as_string();
-    j.members = lobby_members(r.body["members"]);
-    return j;
+    return joined_lobby(r.body);
+}
+
+std::optional<JoinedLobby> LobbyClient::status(const std::string& id, LobbyResult* result) {
+    LobbyResult r = call("GET", "/v1/lobbies/" + id + "/join", json::Value());
+    if (result) *result = r;
+    if (!r.ok) return std::nullopt;
+    return joined_lobby(r.body);
 }
 
 LobbyResult LobbyClient::leave(const std::string& id) { return call("POST", "/v1/lobbies/" + id + "/leave", json::Value()); }

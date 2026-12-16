@@ -40,6 +40,20 @@ struct LobbyResult {
     json::Value body;
 };
 
+// What a lobby is for, as its summary on the service has it: every player's track and layout (folders' names), the mode.
+struct LobbySettings {
+    int seats = 2;                  // players in all, the host included (2-8)
+    std::string mode = "free_roam"; // or "race"
+    std::string track, layout;
+};
+
+// A heartbeat's answer: the lobby's state ("open": in the launcher's lobby; "playing": driving), the members with their
+// addresses, our relay ticket (for a process taking the lobby over).
+struct LobbyBeat {
+    std::string state, relay;
+    std::vector<LobbyMember> members;
+};
+
 struct HostedLobby {
     std::string id, code;
     std::string relay; // our seat's relay ticket (relay.h)
@@ -47,6 +61,8 @@ struct HostedLobby {
 
 struct JoinedLobby {
     std::string id, code;
+    std::string state; // "open" or "playing" (LobbyBeat)
+    LobbySettings settings;
     int seat = 0;
     std::vector<LobbyMember> members; // the host first
     std::string relay;                // our seat's relay ticket (relay.h)
@@ -68,19 +84,22 @@ public:
     // calls do that themselves when the service says the token is old).
     LobbyResult sign_in();
 
-    // A private lobby for `seats` players in all (2-8). `candidates`: our addresses (1-4).
-    std::optional<HostedLobby> host(const std::string& player, int seats, const std::string& mode,
+    // A private lobby. `candidates`: our addresses (1-4).
+    std::optional<HostedLobby> host(const std::string& player, const LobbySettings& settings,
                                     const std::vector<std::string>& candidates, LobbyResult* result = nullptr);
-    // The host is alive; `roster`: the keys of the guests it is linked to (others who joined a while ago are dropped);
-    // `playing`: in a drive (the service refuses joins meanwhile). The members, with their addresses.
-    std::optional<std::vector<LobbyMember>> heartbeat(const std::string& id, const std::vector<std::string>& roster,
-                                                      bool playing, LobbyResult* result = nullptr);
+    // The host is alive; `roster`: the keys of the guests it is linked to, or in the launcher's lobby everyone in it
+    // (others who joined a while ago are dropped); `playing`: driving (a race refuses joins meanwhile, free roam not);
+    // `candidates`: our addresses anew (a drive taking over the launcher's lobby), else as they were.
+    std::optional<LobbyBeat> heartbeat(const std::string& id, const std::vector<std::string>& roster, bool playing,
+                                       LobbyResult* result = nullptr, const std::vector<std::string>* candidates = nullptr);
     LobbyResult close(const std::string& id);
 
     // Joins the lobby with `code`: everyone's addresses, the host first.
     std::optional<JoinedLobby> join(const std::string& code, const std::string& player,
                                     const std::vector<std::string>& candidates, LobbyResult* result = nullptr);
     LobbyResult leave(const std::string& id);
+    // A member's look at its lobby: its state, settings, and everyone with their addresses (the host first).
+    std::optional<JoinedLobby> status(const std::string& id, LobbyResult* result = nullptr);
 
     // One call, signed in again once if the token was old.
     LobbyResult call(const std::string& method, const std::string& path, const json::Value& body);
@@ -96,7 +115,8 @@ private:
     std::unique_ptr<steam::HttpClient> http_;
 };
 
-// The members of a lobby reply ("members": [{key, name, tag, port, candidates}]).
+// The members of a lobby reply ("members": [{key, name, tag, port, candidates}]), and a member's view of its lobby.
 std::vector<LobbyMember> lobby_members(const json::Value& list);
+JoinedLobby joined_lobby(const json::Value& body);
 
 } // namespace openac::net
