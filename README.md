@@ -22,11 +22,11 @@ This path is recommended to keep the installation entirely untethered from a com
 
 ### Manager App
 
-On your computer with Assetto Corsa installed, download `open-ac-x.x.x-x86_64.AppImage` for Linux, or `open-ac-manager-x.x.x-windows-x64.zip` for Windows. Then open the manager app, which will walk you through the rest of the process.
+On your computer with Assetto Corsa installed, download `open-ac-manager-x.x.x-x86_64.AppImage` for Linux, or `open-ac-manager-x.x.x-windows-x64.zip` for Windows. Then open the manager app, which will walk you through the rest of the process.
 
 ## Adding mod content
 
-open-ac directly supports installing AC mod packages for cars and tracks. Within open-ac, click `Install a mod` in the header, then select your mod .zip/.7z/.rar (etc.). open-ac will extract and install the mod automatically.
+open-ac directly supports installing AC mod packages for cars and tracks. Within open-ac, click `Add a mod` in the header, then select your mod .zip/.7z/.rar (etc.). open-ac will extract and install the mod automatically.
 
 ## Building
 

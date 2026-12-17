@@ -732,7 +732,7 @@ struct DriveScene : HeadsetScene {
             if (!opt.pause.empty() && !pause_checked) {
                 pause_checked = true;
                 if (opt.pause == "results") pause->show(ui::PauseView::Screen::Results);
-                else if (opt.pause == "debug") debug_open = true;
+                else if (opt.pause == "debug" && kDebugPanel) debug_open = true; // (none in a release)
                 else if (opt.pause == "weather" || opt.pause == "traffic") pause->show(ui::PauseView::Screen::Session, opt.pause); // (free roam's)
                 else if (opt.pause != "session") pause->show(ui::PauseView::Screen::Settings, opt.pause);
             }
