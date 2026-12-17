@@ -1,13 +1,6 @@
-# open-ac
+![open-ac](https://github.com/rhythmerc/open-ac/blob/main/design/logo/open-ac-lockup-night.svg)
 
-An open racing simulator for Assetto Corsa's cars and tracks, made for standalone VR headsets (Meta Quest) as well as
-PCs. It reads the cars and tracks from the player's own Assetto Corsa install and mods; none of them are part of this
-project.
-
-A flat manager (mods, cars, tracks, sessions; a panel on the Quest) starts the drive, in a headset or on a screen.
-
-Status: the beginning. The launcher ([docs/LAUNCHER.md](docs/LAUNCHER.md)) starts hot laps, and puts a
-race's cars on the grid (they do not drive yet); the plan is [docs/PLAN.md](docs/PLAN.md).
+An open driving simulator compatible with Assetto Corsa cars and tracks, made for standalone VR headsets (Meta Quest 3).
 
 ## Building
 
