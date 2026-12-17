@@ -37,19 +37,12 @@ main { display: flex; flex: 1 1 0; min-height: 0; gap: 40dp; padding: 12dp 40dp 
 .stage { display: flex; flex-direction: column; flex: 42 1 0; min-width: 0; max-width: 640dp; gap: 18dp; }
 .shelf { display: flex; flex-direction: column; flex: 58 1 0; min-width: 0; gap: 12dp; }
 
-/* A car's or a track's name and figure, a size under the other screens' (room for the picture). */
+/* A track's name and figure, a size under the other screens' (room for the picture). */
 .item-stage h1 { font-size: 47dp; letter-spacing: -1.4dp; }
 .item-stage h1.long { font-size: 37dp; letter-spacing: -1.1dp; }
 .item-stage h1.longer { font-size: 28dp; letter-spacing: -0.8dp; }
 .item-stage .hero { font-size: 70dp; letter-spacing: -3.5dp; }
 .item-stage .unit-name { font-size: 19dp; }
-/* The car's assists, under its skins: a row each, its choice stepped. */
-.assists { display: flex; flex-direction: column; flex: 0 0 auto; }
-.assists-head { padding-bottom: 6dp; font-size: 13dp; font-weight: 600; letter-spacing: 1.3dp; color: var(--oa-text-2); }
-.assist { display: flex; align-items: center; height: 56dp; border-top: 1dp var(--oa-hairline); border-bottom: 1dp var(--oa-hairline); }
-.assist-name { flex: 1 1 0; min-width: 0; font-family: "Archivo Item"; font-weight: 600; font-size: 18dp; }
-.assist-value { flex: 0 0 auto; width: 84dp; text-align: center; font-family: "Archivo Item"; font-weight: 600; font-size: 18dp; }
-.assist .nudge { height: 44dp; line-height: 42dp; font-size: 26dp; }
 
 /* The figure, its unit and the line beside it. */
 .figures { display: flex; align-items: flex-end; gap: 14dp; }
@@ -434,6 +427,10 @@ gauge-ticks { display: block; position: absolute; top: 0; left: 0; width: 100%; 
 .sheet { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 .sheet-dim { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-color: #0a0f18b3; cursor: arrow; }
 .downloads { position: absolute; top: 68dp; right: 28dp; width: 480dp; max-height: 72%; display: flex; flex-direction: column; box-sizing: border-box; padding: 20dp 24dp; border: 1dp var(--oa-hairline); border-radius: 20dp; background-color: var(--oa-track); overflow: hidden auto; }
+/* The header's Assists (a sheet under it, as Jobs'): the three rows of Settings' Assists tab. */
+.assists-sheet { width: 560dp; padding: 6dp 28dp 4dp; }
+.assists-sheet .setting:first-child { border-top-width: 0; }
+.link.here { font-weight: 700; color: var(--oa-text); }
 .dl-head { display: flex; align-items: flex-end; padding-bottom: 6dp; }
 .dl-head h2 { margin-bottom: 0; }
 .dl-row { display: flex; align-items: center; gap: 10dp; padding: 12dp 0; border-top: 1dp var(--oa-hairline); }
@@ -546,13 +543,10 @@ gauge-ticks { display: block; position: absolute; top: 0; left: 0; width: 100%; 
 	.item-stage h1.longer { font-size: 23dp; letter-spacing: -0.6dp; }
 	.item-stage .hero { font-size: 60dp; letter-spacing: -3dp; }
 	.item-stage .unit-name { font-size: 19dp; }
-	/* The car's picture takes what its name, skins and assists leave (cut to the box: the car stays whole). */
+	/* The track's picture takes what its name and layouts leave. */
 	.item-stage { gap: 10dp; }
 	.item-stage .booth { flex: 1 1 0; min-height: 110dp; height: auto; }
 	.item-stage .row-scroll { padding-bottom: 6dp; }
-	.assists-head { padding-bottom: 2dp; }
-	.assist { height: 46dp; }
-	.assist .nudge { height: 40dp; line-height: 38dp; }
 	.gauge, .gauge input, .gauge slidertrack { height: 44dp; }
 	.gauge sliderbar { height: 32dp; }
 	.set-card { padding: 20dp 28dp 6dp; }
@@ -654,6 +648,18 @@ header p, header button, header span, .brand, .ol-strip > *, .ol-items > * { whi
 	.header-start, .header-end { gap: 22dp; }
 	.ol-items { gap: 16dp; }
 }
+/* The header crowded (launcher_view.cpp measures it): its least needed words left out, a step at a time. First the job's
+   name (its bar under Jobs); then the headset's state (its bar under its name), the lobby's label, faces and count, and
+   the gaps narrower;
+   last the name beside the mark. */
+.head-tight-1 .jobs-sep, .head-tight-1 .jobs-status p { display: none; }
+.head-tight-1 .jobs-item { flex-direction: column; justify-content: center; align-items: stretch; gap: 4dp; }
+.head-tight-1 .jobs-status .dl-chip-bar { width: 40dp; }
+.head-tight-2 .hs-state, .head-tight-2 .ol-strip > .small, .head-tight-2 .ol-strip > .ol-label, .head-tight-2 .ol-strip > .ol-faces,
+.head-tight-2 .ol-items > .ol-label { display: none; }
+.head-tight-2 .header-start, .head-tight-2 .header-end { gap: 22dp; }
+.head-tight-2 .panel-head { gap: 20dp; }
+.head-tight-3 .brand p { display: none; }
 .ol-strip-code { font-family: "Archivo HUD"; font-weight: 700; font-size: 16dp; letter-spacing: 1dp; }
 .ol-faces { display: flex; padding-left: 7dp; }
 .ol-face { width: 26dp; height: 26dp; line-height: 22dp; margin-left: -7dp; box-sizing: border-box; border: 2dp var(--oa-ground); border-radius: 13dp;

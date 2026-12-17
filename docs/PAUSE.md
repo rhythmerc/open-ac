@@ -100,6 +100,7 @@ They apply at once, behind the screen.
 | | PC | Headset |
 |---|---|---|
 | View | Camera, HUD, Mirrors | HUD, Mirrors, Always show controls tutorial |
+| Assists | Transmission: Auto, Manual; ABS, Traction control: Off, Factory, On | the same |
 | Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | Sharpen; Grass and Bushes; Dynamic Resolution; Minimum Resolution: 60, 70, 80, 90%; Application Space Warp |
 | Wheel | | Wheel turn; haptics: Steering force, Wheel lock, Tires, Road, Hits |
 
@@ -172,7 +173,7 @@ the lobby"). The panel takes the pointer as a mouse or a finger.
 - Without a drive, on a made-up session: `open-ac --pause-shot out.png --screen <state> [--panel] [--size 1600x900]`; the
   states are in `src/app/pause_shot.h` (`race-pause`: a race's pause; `race-online`: a race together's results, on to the lobby; `race` and `race-finishing`: a made-up race's
   results).
-- Over a drive: `--pause session | view | picture | results` with `--shot`, in free roam also `weather` and `traffic`. In a headset also `wheel` and `debug`, and
+- Over a drive: `--pause session | view | assists | picture | results` with `--shot`, in free roam also `weather` and `traffic`. In a headset also `wheel` and `debug`, and
   `--shot-panel <png>` writes the panel, which the eyes' picture doesn't have. `--point u,v` shows the beam to a point of the
   panel without a controller; only the headset's own capture has it (`adb exec-out screencap -p`).
 - `tests/test_pause.cpp` uses it as a player would.

@@ -288,3 +288,24 @@ TEST(settings_kept) {
     CHECK(fresh.taa && fresh.msaa == PlayerSettings::Msaa::Off && fresh.taa_car() && fresh.reflections == PlayerSettings::Reflections::Sky && fresh.grass);
     CHECK(PlayerSettings::texels(PlayerSettings::reflections_of(64)) == 128 && PlayerSettings::reflections_of(0) == PlayerSettings::Reflections::Sky);
 }
+
+// The assists, the player's for every car: automatic, ABS and traction control the car's own for a new player; kept in
+// settings.json; set by name (the Assists tab's and the header's), a name it does not know changing nothing.
+TEST(settings_keep_the_assists) {
+    using openac::sim::Aid;
+    const PlayerSettings fresh;
+    CHECK(!fresh.manual && fresh.aids.abs == Aid::Factory && fresh.aids.traction_control == Aid::Factory);
+    PlayerSettings s;
+    CHECK(launcher::set_setting(s, "transmission", "manual") && s.manual);
+    CHECK(launcher::set_setting(s, "abs", "off") && s.aids.abs == Aid::Off);
+    CHECK(launcher::set_setting(s, "tc", "on") && s.aids.traction_control == Aid::On);
+    CHECK(!launcher::set_setting(s, "tc", "sometimes") && s.aids.traction_control == Aid::On);
+    const std::string file = (gt3r::test::temp_dir("settings-assists") / "settings.json").string();
+    CHECK(launcher::write_settings(file, s));
+    CHECK(launcher::read_settings(file) == s);
+    // A file from before them: as the fallback has them (the launcher's: an older session's transmission).
+    write_text(file, "{\"hud\": true}");
+    PlayerSettings older;
+    older.manual = true;
+    CHECK(launcher::read_settings(file, older).manual && launcher::read_settings(file).aids == openac::sim::Aids{});
+}

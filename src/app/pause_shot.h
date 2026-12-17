@@ -5,7 +5,7 @@
 
 namespace openac::app {
 
-// `screen`: session, new (a new best), invalid, out, first (no best yet), untimed, view, picture, wheel, results,
+// `screen`: session, new (a new best), invalid, out, first (no best yet), untimed, view, assists, picture, wheel, results,
 // results-new, results-first, results-none or results-long; race-pause (a race's pause), race or race-finishing (a race's
 // results); free roam's: roam (the Weather tab, the Enhanced weather dry: Clouds), roam-rain (raining: Storm in the
 // Clouds' place), roam-vanilla (the game's weather), roam-traffic (the Traffic tab), roam-no-lanes (Weather alone),

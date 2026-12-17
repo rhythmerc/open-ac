@@ -2,11 +2,13 @@
 
 #include "openac_version.h"
 
+#include "openac/formats/ac/ac_text.h"
 #include "openac/formats/ac/track.h"
 #include "openac/hud/lap_timer.h"
 #include "openac/hud/track_map.h"
 #include "openac/light/day.h"
 #include "openac/light/made_weather.h"
+#include "openac/sim/car_spec.h"
 #include "openac/formats/traffic_lanes.h"
 #include "openac/stream/track_pack.h"
 #include "openac/traffic/traffic.h"
@@ -250,9 +252,10 @@ bool LauncherView::State::bind() {
     ok &= c.Bind("stations", &stations) && c.Bind("time", &time) && c.Bind("car_letters", &car_letters) && c.Bind("track_letters", &track_letters) && c.Bind("folder_usable", &folder_usable) && c.Bind("headset", &v_headset) && c.Bind("base_files", &base_files);
     ok &= c.Bind("manager", &manager);
     for (const auto& [name, to] : {std::pair{"set_tab", &set_tab}, std::pair{"s_mirrors", &s_mirrors}, std::pair{"s_msaa", &s_msaa},
-                                   std::pair{"s_reflections", &s_reflections}, std::pair{"transmission", &session.transmission}})
+                                   std::pair{"s_reflections", &s_reflections}, std::pair{"s_abs", &s_abs}, std::pair{"s_tc", &s_tc}})
         ok &= c.Bind(name, to);
     for (const auto& [name, to] : {std::pair{"s_in_car", &player.in_car}, std::pair{"s_hud", &player.hud}, std::pair{"s_tutorial", &player.tutorial},
+                                   std::pair{"s_manual", &player.manual}, std::pair{"assists_open", &assists_open},
                                    std::pair{"s_taa", &player.taa}, std::pair{"s_sharpen", &player.sharpen}, std::pair{"s_grass", &player.grass},
                                    std::pair{"s_dynamic", &player.dynamic_resolution}, std::pair{"s_warp", &player.space_warp}})
         ok &= c.Bind(name, to);
@@ -266,7 +269,7 @@ bool LauncherView::State::bind() {
                              "pick_traffic_fill", "pick_density", "press_traffic", "toggle_traffic", "to_traffic",
                              "sign_in", "skip_steam", "sign_out", "jobs", "job", "sign_in_back", "downloaded_only", "filters", "pick_brand", "clear_filters",
                              "csp", "extras_all", "hint_open", "hint_skip", "hint_retry", "add_mod", "pick_look", "pick_pace", "confirm", "drive_tip", "pack_now",
-                             "pack_only", "pack_retry", "set_tab", "set", "transmission"})
+                             "pack_only", "pack_retry", "set_tab", "set", "assists"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });
@@ -470,16 +473,15 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
     }
     if (name == "set_tab") {
         // (the headset's picture is its defaults: no Picture there)
-        if (arg == "view" || (arg == "picture" && !headset) || (arg == "wheel" && headset) || arg == "general") set_tab = arg, dirty();
+        if (arg == "view" || (arg == "picture" && !headset) || (arg == "wheel" && headset) || arg == "assists" || arg == "general") set_tab = arg, dirty();
         return;
     }
     if (name == "set") {
         if (launcher::set_setting(player, arg, args.size() > 1 ? args[1].Get<Rml::String>() : Rml::String())) name_settings(), tell_settings();
         return;
     }
-    if (name == "transmission") { // (two choices: either arrow steps to the other)
-        session.transmission = session.transmission == "manual" ? "auto" : "manual";
-        dirty();
+    if (name == "assists") {
+        assists_open = arg == "open", jobs_open = confirm_open = false, dirty();
         return;
     }
     notice.clear();
@@ -554,13 +556,31 @@ void LauncherView::State::pick_car(const std::string& id) {
         session.skin = skins.empty() ? "" : skins.front().id;
 }
 
+std::string LauncherView::State::car_aids(const launcher::Car& c) {
+    if (!c.here) return "";
+    const std::string folder = library.car_folder(c.id);
+    const auto known = aids_of.find(folder);
+    if (known != aids_of.end()) return known->second;
+    std::string has;
+    if (const auto files = sim::car_data_files(folder)) // (what Factory gives: electronics.ini's PRESENT)
+        if (const auto it = files->find("electronics.ini"); it != files->end()) {
+            const ac::AcIni ini = ac::AcIni::parse(it->second);
+            const auto present = [&](const char* section) {
+                const std::optional<std::string> v = ini.get(section, "PRESENT");
+                return v && std::atof(v->c_str()) != 0;
+            };
+            has = joined(present("ABS") ? "ABS" : "", present("TRACTION_CONTROL") ? "TC" : "", " \xC2\xB7 ");
+        }
+    return aids_of[folder] = has;
+}
+
 void LauncherView::State::describe() {
     car_id = session.car, skin_id = session.skin, track_id = session.track, layout_id = session.layout;
     weather_id = session.weather, start_id = session.start, time = session.time;
     car_name.clear(), car_bhp.clear(), car_line.clear(), car_picture.clear(), skin_name.clear();
     if (const launcher::Car* c = library.car(session.car)) {
         car_name = c->name, car_bhp = c->bhp > 0 ? std::to_string(c->bhp) : "";
-        car_line = joined(c->weight > 0 ? std::to_string(c->weight) + " kg" : "", c->kind, " \xC2\xB7 ");
+        car_line = joined(joined(c->weight > 0 ? std::to_string(c->weight) + " kg" : "", c->kind, " \xC2\xB7 "), car_aids(*c), " \xC2\xB7 ");
         car_picture = c->picture;
     }
     for (const Choice& k : skins)
@@ -1507,6 +1527,11 @@ void LauncherView::show_jobs(bool open) {
     s_->describe_jobs(), s_->dirty();
 }
 
+void LauncherView::show_assists(bool open) {
+    s_->assists_open = open, s_->jobs_open = s_->confirm_open = false;
+    s_->dirty();
+}
+
 void LauncherView::show_pack_confirm() {
     s_->confirm_open = true, s_->jobs_open = false;
     s_->describe_packing(), s_->dirty();
@@ -1714,6 +1739,30 @@ bool LauncherView::update() {
             for (int n = 1; n <= 8; ++n) s.document->SetClass("cols-" + std::to_string(n), n == columns);
             s.columns = columns, s.changed = true;
         }
+    // The header's items as many as fit: past its width, its least needed words left out a step at a time (a frame each),
+    // from none again once it holds other items.
+    Rml::ElementList heads;
+    s.document->QuerySelectorAll(heads, "header");
+    const auto shown = std::find_if(heads.begin(), heads.end(), [](Rml::Element* h) { return h->IsVisible() && h->GetClientWidth() > 0; });
+    if (Rml::Element* head = shown == heads.end() ? nullptr : *shown) {
+        const std::string holds = std::string(s.v_screen) + (s.hs_on ? "h" : "") + (s.up_item.empty() ? "" : "u") + (s.jobs_label.empty() ? "" : "j") +
+                                  (s.jobs_any ? "J" : "") + (s.ol_in ? "o" : "") + (s.ol_host ? "O" : "") + std::to_string(int(head->GetClientWidth()));
+        int tight = holds == s.head_for ? s.head_tight : 0;
+        const bool panel = head->IsClassSet("panel-head");
+        float need = 0;
+        const int n = head->GetNumChildren();
+        for (int i = 0; i < n; ++i) { // (an item squeezed: its own items' width)
+            Rml::Element* item = head->GetChild(i);
+            if (!item->IsClassSet("grow")) need += std::max(item->GetOffsetWidth(), item->GetScrollWidth()); // (the room left)
+        }
+        need += float(std::max(n - 1, 0)) * (panel ? 28 : 24) * s.dp;
+        const Rml::Box& box = head->GetBox();
+        const float room = head->GetClientWidth() - box.GetEdge(Rml::BoxArea::Padding, Rml::BoxEdge::Left) - box.GetEdge(Rml::BoxArea::Padding, Rml::BoxEdge::Right);
+        if (need > room && tight < 3) ++tight;
+        if (tight != s.head_tight || holds != s.head_for) s.changed = true;
+        s.head_tight = tight, s.head_for = holds;
+        for (int k = 1; k <= 3; ++k) s.document->SetClass("head-tight-" + std::to_string(k), tight >= k);
+    }
     if (s.scroll_to_chosen && s.columns > 0) {
         c->Update();
         if (Rml::Element* chosen = s.document->QuerySelector("#cars .card.on")) chosen->ScrollIntoView(Rml::ScrollAlignment::Nearest);

@@ -157,6 +157,7 @@
 	<section class="card" data-if="screen == 'settings'">
 		<div class="tabs">
 			<button class="word" data-class-on="tab == 'view'" data-event-click="tab('view')"><p class="keep">View</p><p class="show">View</p></button>
+			<button class="word" data-class-on="tab == 'assists'" data-event-click="tab('assists')"><p class="keep">Assists</p><p class="show">Assists</p></button>
 			<button class="word" data-if="!headset" data-class-on="tab == 'picture'" data-event-click="tab('picture')"><p class="keep">Picture</p><p class="show">Picture</p></button>
 			<button class="word" data-if="headset" data-class-on="tab == 'wheel'" data-event-click="tab('wheel')"><p class="keep">Wheel</p><p class="show">Wheel</p></button>
 		</div>
@@ -178,6 +179,23 @@
 			<div class="setting" data-if="headset"><div class="what"><p>Always show controls tutorial</p><p class="about">Useful for demoing</p></div><div class="choice">
 				<button class="word" data-class-on="!tutorial" data-event-click="set('tutorial', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
 				<button class="word" data-class-on="tutorial" data-event-click="set('tutorial', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+			</div></div>
+		</div>
+
+		<div data-if="tab == 'assists'">
+			<div class="setting"><div class="what"><p>Transmission</p></div><div class="choice">
+				<button class="word" data-class-on="!manual" data-event-click="set('transmission', 'auto')"><p class="keep">Auto</p><p class="show">Auto</p></button>
+				<button class="word" data-class-on="manual" data-event-click="set('transmission', 'manual')"><p class="keep">Manual</p><p class="show">Manual</p></button>
+			</div></div>
+			<div class="setting"><div class="what"><p>ABS</p></div><div class="choice">
+				<button class="word" data-class-on="abs == 'off'" data-event-click="set('abs', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="abs == 'factory'" data-event-click="set('abs', 'factory')"><p class="keep">Factory</p><p class="show">Factory</p></button>
+				<button class="word" data-class-on="abs == 'on'" data-event-click="set('abs', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+			</div></div>
+			<div class="setting"><div class="what"><p>Traction control</p></div><div class="choice">
+				<button class="word" data-class-on="tc == 'off'" data-event-click="set('tc', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="tc == 'factory'" data-event-click="set('tc', 'factory')"><p class="keep">Factory</p><p class="show">Factory</p></button>
+				<button class="word" data-class-on="tc == 'on'" data-event-click="set('tc', 'on')"><p class="keep">On</p><p class="show">On</p></button>
 			</div></div>
 		</div>
 

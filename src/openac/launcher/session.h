@@ -25,7 +25,7 @@ struct Session {
     int time = 10 * 60;        // of day, minutes: 0:00 to 23:45, in quarters of an hour
     int time_speed = 0;        // the clock's pace: the day's seconds a second, one of kTimeSpeeds (0: still)
     std::string start = "hotlap"; // where the car starts: "hotlap" (a run-up to the line), "pits" or "grid"
-    std::string transmission = "auto"; // the car screen's Assists: "auto" or "manual" (the player shifts: DriveOptions::manual)
+    std::string transmission = "auto"; // an older session's ("auto", "manual"), read once: now PlayerSettings::manual
     // Settings' Big tracks (the headset's, docs/STREAMING.md "Packing on the headset"): a track that arrives and wants
     // its pack is packed without asking.
 

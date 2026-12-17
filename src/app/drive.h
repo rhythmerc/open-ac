@@ -169,6 +169,10 @@ public:
     // returns once they let go), degrees; 0 (the default): the car's STEER_LOCK. The headset sets the motion wheel's
     // range, so the wheel in the car turns as the hands do. The stick and keys turn it by the car's STEER_LOCK.
     void set_wheel_lock(float degrees) { wheel_lock_ = degrees; }
+    // ABS and traction control as the player chose them (the pause screen's Assists): from the next step.
+    void set_aids(const sim::Aids& aids) {
+        if (sim_) sim_->set_aids(aids);
+    }
     // The car's own steering lock (STEER_LOCK): degrees each way; 0 without a car.
     float steer_lock() const;
     // The car's steering wheel (STEER_HR, else STEER_LR) at rest, in the car (car_placement's space): its rim's middle, its

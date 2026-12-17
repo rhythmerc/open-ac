@@ -652,6 +652,7 @@ struct DriveScene : HeadsetScene {
         a.exit = [this] { leave_drive(); };
         a.change = [this](const launcher::PlayerSettings& to) {
             use_settings(chosen, shown, to);
+            current.manual = to.manual, current.aids = to.aids, drive->set_aids(to.aids); // (kept with the drive's: remember)
             shown = to, settle = true;
         };
         // The Weather tab: the drive's from the next frame, and kept for the next drive (args.txt, which the launcher reads
@@ -694,7 +695,7 @@ struct DriveScene : HeadsetScene {
             current.traffic.cars = density == "off" ? 0 : cars;
         };
         pause = ui::PauseView::create(r, {true, kDebugPanel, drive->session().car, drive->session().track, drive->session().kind == "race",
-                                          roam_weather(*drive), roam_traffic(*drive), current.manual, pause_online(*drive)}, std::move(a));
+                                          roam_weather(*drive), roam_traffic(*drive), pause_online(*drive)}, std::move(a));
     }
     // What the pause screen asked for, where the session is at hand.
     void after_pause(gt3r::xr::Session& session) {
@@ -718,6 +719,7 @@ struct DriveScene : HeadsetScene {
         if (pause_new) {
             pause_new = false;
             shown = player_settings(chosen);
+            shown.manual = current.manual, shown.aids = current.aids;
             if (const auto w = roam_weather(*drive)) pause->weather(*w); // (the clock moved on since)
             if (const auto o = pause_online(*drive)) pause->online(*o);
             pause->open(drive->timer(), shown);

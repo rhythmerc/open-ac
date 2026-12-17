@@ -164,6 +164,7 @@ public:
     void set_packing(const Packing& packing);
     // Jobs (the downloads and the heavy jobs) shown over the screen, or closed.
     void show_jobs(bool open);
+    void show_assists(bool open); // the header's Assists
     // The pack's confirmation for the chosen track, over its screen (a picture's).
     void show_pack_confirm();
     // The sign-in's code as a picture (a file), to show while signing in.

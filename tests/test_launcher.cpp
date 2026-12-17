@@ -911,6 +911,31 @@ TEST(args_file_headlamps) {
     CHECK(d.look.headlamps == H::High);
 }
 
+// The header's Assists (docs/LAUNCHER.md): a sheet of the player's Transmission, ABS and traction control, each choice
+// told as the player's settings (for every car); a press beside it closes it, and Settings has the same as a tab.
+TEST(launcher_assists_sheet) {
+    Used u(small_content("launcher-assists"));
+    CHECK(u.view != nullptr);
+    if (!u.view) return;
+    std::vector<openac::launcher::PlayerSettings> told;
+    ui::LauncherView::Actions a;
+    a.settings = [&](const openac::launcher::PlayerSettings& s) { told.push_back(s); };
+    u.view.reset(), u.view = ui::LauncherView::create(u.r, 1280, 800, 1, false, a, false);
+    CHECK(u.view != nullptr);
+    if (!u.view) return;
+    u.view->set_library(read_library(small_content("launcher-assists")), {}), u.settle();
+    u.click(985, 36);   // Assists
+    u.click(1183, 110); // Transmission: Manual
+    u.click(1055, 181); // ABS: Off
+    u.click(1208, 251); // Traction control: On
+    CHECK(told.size() == 3);
+    if (told.size() == 3)
+        CHECK(told[2].manual && told[2].aids.abs == openac::sim::Aid::Off && told[2].aids.traction_control == openac::sim::Aid::On);
+    u.click(300, 500);  // beside it: closed
+    u.click(1183, 110); // (the car list under it now)
+    CHECK(told.size() == 3);
+}
+
 // open-ac's update in the launcher (docs/UPDATES.md): the header's item opens the sheet, whose foot asks for what its state
 // offers (Update, Cancel, Install, Retry); the version's news closed once seen; Settings' channel stepped.
 TEST(launcher_update) {
@@ -934,7 +959,7 @@ TEST(launcher_update) {
     up.notes = {"Lobbies", "Rain", "Traffic online", "Wet grip", "Fixes"}; // (five: the sheet as tall as in the pictures)
     u.view->set_update(up);
     u.view->set_library(read_library(small_content("launcher-update")), {}), u.settle();
-    u.click(850, 36); // the header's "Update 0.2.0"
+    u.click(767, 36); // the header's "Update 0.2.0"
     u.click(1170, 440); // the sheet's Update
     CHECK(asked.size() == 1 && asked[0] == "download");
     up.state = Update::State::Going, up.done = 31u << 20;
@@ -954,7 +979,7 @@ TEST(launcher_update) {
     CHECK(asked.size() == 4);
     up = {}, up.on = true, up.have = "0.2.0", up.version = "0.2.0", up.notes = {"Lobbies", "Rain", "Traffic online", "Wet grip", "Fixes"}, up.state = Update::State::New, up.look = Update::Look::Current;
     u.view->set_update(up), u.settle();
-    u.click(870, 36); // "New in 0.2.0"
+    u.click(787, 36); // "New in 0.2.0"
     u.click(1186, 438); // Close: seen
     CHECK(asked.size() == 5 && asked[4] == "seen");
     up.state = Update::State::None;

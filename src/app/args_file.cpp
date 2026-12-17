@@ -355,7 +355,13 @@ std::string figure(float v) {
 
 } // namespace
 
-launcher::PlayerSettings player_settings_in(const std::vector<std::string>& lines) { return player_settings(setting_options(lines)); }
+launcher::PlayerSettings player_settings_in(const std::vector<std::string>& lines) {
+    launcher::PlayerSettings s = player_settings(setting_options(lines));
+    // The assists: the last drive's, as with_drive wrote them.
+    for (size_t i = 0; i + 1 < lines.size(); ++i)
+        if (lines[i] == "--transmission" || lines[i] == "--abs" || lines[i] == "--tc") launcher::set_setting(s, lines[i].substr(2), lines[i + 1]);
+    return s;
+}
 
 std::vector<std::string> with_player_settings(const std::vector<std::string>& lines, const launcher::PlayerSettings& to) {
     HeadsetOptions h = setting_options(lines);
@@ -380,6 +386,11 @@ std::vector<std::string> with_player_settings(const std::vector<std::string>& li
     flag(!h.road_feel, "--no-road-feel"), add("--bump-cue", figure(h.bump_cue)), add("--surface-cue", figure(h.surface_cue));
     flag(!h.impacts, "--no-impacts"), add("--hit-cue", figure(h.hit_cue)), add("--scrape-cue", figure(h.scrape_cue));
     flag(h.tutorial_always, "--tutorial-always");
+    // The assists, as with_drive writes them (none for the defaults).
+    out = without(out, {"--transmission", "--abs", "--tc"}, {});
+    if (to.manual) add("--transmission", "manual");
+    if (to.aids.abs != sim::Aid::Factory) add("--abs", sim::aid_name(to.aids.abs));
+    if (to.aids.traction_control != sim::Aid::Factory) add("--tc", sim::aid_name(to.aids.traction_control));
     return out;
 }
 

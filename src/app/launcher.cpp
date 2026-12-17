@@ -60,7 +60,9 @@ std::string session_file() { return user_data_folder() + "/session.json"; }
 // in settings.json (a new player's: PlayerSettings' own), the headset's pictures' as args.txt has them.
 launcher::PlayerSettings saved_player_settings(bool headset) {
     if (headset) return player_settings_in(saved_args());
-    return launcher::read_settings(user_data_folder() + "/settings.json", {});
+    launcher::PlayerSettings fallback; // (the transmission: an older launcher kept it in its session)
+    fallback.manual = launcher::read_session(session_file()).transmission == "manual";
+    return launcher::read_settings(user_data_folder() + "/settings.json", fallback);
 }
 void keep_player_settings(bool headset, const launcher::PlayerSettings& s) {
     if (headset) save_args(with_player_settings(saved_args(), s));
@@ -337,7 +339,6 @@ public:
         if (s.time_speed > 0) add("--time-speed", std::to_string(s.time_speed));
         if (!grid.empty()) add("--race", std::to_string(s.laps));
         if (s.mode == "freeroam") args.push_back("--free-roam");
-        if (s.transmission == "manual") add("--transmission", "manual");
         if (const TrafficOptions t = traffic_of(s, library); t.cars > 0) {
             args.push_back("--traffic");
             std::string kinds;
@@ -713,6 +714,7 @@ int write_shot(const LauncherOptions& o) {
         if (!o.pack_state.empty()) view->set_packing(made_up_packing(o.pack_state, s.track, library));
         if (!o.jobs_state.empty() || !o.pack_state.empty()) view->set_jobs(made_up_jobs(o.jobs_state, o.pack_state, s.track, library));
         if (o.sheet == "jobs") view->show_jobs(true);
+        if (o.sheet == "assists") view->show_assists(true);
         if (o.sheet == "confirm") view->show_pack_confirm();
         if (!o.update_state.empty()) view->set_update(LauncherUpdate::made_up(o.update_state, o.manager));
         if (o.sheet == "update") view->show_update(true);
@@ -913,7 +915,8 @@ int run_launcher(const LauncherOptions& o) {
             d.weather = s.weather, d.hours = float(s.time) / 60, d.place = launcher::start_place(s, view->grid());
             d.race_laps = view->grid().empty() ? 0 : s.laps, d.opponents = opponents_in(view->grid(), library), d.strength = s.strength / 100.0;
             d.free_roam = s.mode == "freeroam", d.traffic = traffic_of(s, library, value_of(args, "--traffic-lanes"));
-            d.manual = s.transmission == "manual";
+            const launcher::PlayerSettings player = player_settings_in(args); // (the assists: the player's)
+            d.manual = player.manual, d.aids = player.aids;
             read_look(args, d);
             use_session_weather(s, d);
             if (save_args(with_online(with_drive(args, d, true), online))) left = true;

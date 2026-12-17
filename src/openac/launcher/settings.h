@@ -2,6 +2,8 @@
 // The player's settings, as the pause screen shows them (ui/pause_view.h). On a PC they are kept in settings.json in
 // the player's folder; the headset keeps its own with everything its debug panel has (src/app/args_file.h).
 
+#include "openac/sim/aids.h"
+
 #include <string>
 
 namespace openac::launcher {
@@ -29,6 +31,10 @@ struct PlayerSettings {
     // The wheel in the hands: its turn, lock to lock, and how strongly the hands feel each thing, percent.
     int wheel_degrees = 360;
     int steering_force = 35, wheel_lock = 100, tires = 50, road = 50, hits = 50;
+    // Assists: the player's for every car (docs/DRIVING.md). The gearbox shifted by the player (else automatic), and ABS
+    // and traction control (the car's own by default).
+    bool manual = false;
+    sim::Aids aids;
 
     // TAA takes in the car too (its cabin and outline) when nothing else smooths its edges: without MSAA.
     bool taa_car() const { return taa && msaa == Msaa::Off; }
@@ -54,10 +60,10 @@ bool from_name(const std::string& name, PlayerSettings::Reflections& to);
 
 // A choice on the pause screen's or the launcher's settings (their documents' set(key, value)): "camera" car|behind,
 // "hud", "tutorial", "taa", "grass", "sharpen", "dynamic", "warp" on|off, "mirrors", "msaa", "reflections" by name,
-// "least" a percent. False when nothing changed.
+// "least" a percent, "transmission" auto|manual, "abs", "tc" off|factory|on. False when nothing changed.
 bool set_setting(PlayerSettings& s, const std::string& key, const std::string& value);
 
-// A PC's: the camera, the HUD, the mirrors, the antialiasing, the reflections and the grass. What the file does not
+// A PC's: the camera, the HUD, the mirrors, the antialiasing, the reflections, the grass and the assists. What the file does not
 // say is as in `fallback`. A file from before MSAA and TAA were apart ("antialiasing": "off", "2x", "4x", "8x", "taa")
 // is read as it meant: "taa" was TAA over 2xMSAA.
 PlayerSettings read_settings(const std::string& file, const PlayerSettings& fallback = {});

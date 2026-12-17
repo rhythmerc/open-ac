@@ -172,14 +172,15 @@ int pause_shot(const std::string& out, const std::string& screen, bool headset, 
         if (screen == "race-online") race_options.online = ui::PauseView::Options::Online{false, true, "", {}}; // (its results: on to the lobby)
         auto view = raced ? ui::PauseView::create(r, race_options, {})
                     : roam ? ui::PauseView::create(r, {headset, headset, "Mazda MX-5 NA", roam && traffic ? "Shutoko Revival Project" : "Highlands", false, weather, traffic,
-                                                       false, made_up_online(screen)},
+                                                       made_up_online(screen)},
                                                    std::move(a))
-                           : ui::PauseView::create(r, {headset, headset, "Abarth 500 EsseEsse", "Magione", false, std::nullopt, std::nullopt, screen == "controls-manual"}, {});
+                           : ui::PauseView::create(r, {headset, headset, "Abarth 500 EsseEsse", "Magione", false}, {});
         if (!view) return 1;
         launcher::PlayerSettings settings; // (a new player's)
+        settings.manual = screen == "controls-manual";
         if (!headset) settings.msaa = launcher::PlayerSettings::Msaa::X4, settings.reflections = launcher::PlayerSettings::Reflections::Medium; // (other choices on)
         view->open(screen == "untimed" || roam ? nullptr : t.get(), settings);
-        if (screen == "view" || screen == "picture" || screen == "wheel") view->show(ui::PauseView::Screen::Settings, screen);
+        if (screen == "view" || screen == "picture" || screen == "wheel" || screen == "assists") view->show(ui::PauseView::Screen::Settings, screen);
         if (screen == "roam-traffic") view->show(ui::PauseView::Screen::Session, "traffic");
         if (screen == "controls" || screen == "controls-manual") view->show(ui::PauseView::Screen::Controls);
         if (screen == "online-guest-weather") view->show(ui::PauseView::Screen::Session, "weather");

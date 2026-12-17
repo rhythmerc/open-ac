@@ -167,6 +167,7 @@ launcher::PlayerSettings player_settings(const SceneOptions& o) {
     s.in_car = o.cockpit, s.hud = o.hud;
     s.mirrors = !o.mirrors ? S::Mirrors::Off : o.mirror_perspective ? S::Mirrors::Perspective : S::Mirrors::Basic;
     s.msaa = S::msaa_of(o.msaa), s.taa = o.taa, s.reflections = S::reflections_of(o.reflection_size), s.grass = o.grass;
+    s.manual = o.manual, s.aids = o.aids;
     return s;
 }
 
@@ -182,6 +183,7 @@ void use_settings(SceneOptions& o, const launcher::PlayerSettings& s) {
     if (s.taa != now.taa || s.msaa != now.msaa) o.taa_car = s.taa_car();
     if (s.reflections != now.reflections) o.reflection_size = S::texels(s.reflections);
     o.grass = s.grass;
+    o.manual = s.manual, o.aids = s.aids;
 }
 
 int run_scene(const SceneOptions& options) {
@@ -501,6 +503,7 @@ int run_scene(const SceneOptions& options) {
                     if (to.in_car != from.in_car || camera == Free) camera = to.in_car ? InCar : Chase;
                     if (to.msaa != from.msaa || to.taa != from.taa) resample = true;
                     if (to.reflections != from.reflections) reflect_again = true;
+                    input.set_manual(opt.manual), drive->set_aids(opt.aids); // (from now: a gear the player chose is kept)
                     keep_settings();
                 };
                 // Free roam's Weather and Traffic tabs: the drive's from the next frame (this drive's alone: the launcher's
@@ -514,7 +517,7 @@ int run_scene(const SceneOptions& options) {
                 a.time_speed = [&](int speed) { drive->set_time_speed(speed); };
                 a.density = [&](const std::string& density) { drive->set_traffic_density(density); };
                 pause = ui::PauseView::create(r, {false, false, drive->session().car, drive->session().track, drive->session().kind == "race",
-                                                  roam_weather(*drive), roam_traffic(*drive), opt.manual, pause_online(*drive)}, std::move(a));
+                                                  roam_weather(*drive), roam_traffic(*drive), pause_online(*drive)}, std::move(a));
             }
             if (!pause) {
                 quit = true; // (Esc still leaves)

@@ -93,7 +93,7 @@ struct PauseView::State {
 
     // Bound.
     Rml::String v_screen = "session", v_tab = "view", where;
-    bool v_headset = false, v_debug = false, recentered = false, timed = false, race = false, manual = false;
+    bool v_headset = false, v_debug = false, recentered = false, timed = false, race = false;
     Rml::String hero, hero_gain;
     bool hero_quiet = false, hero_long = false, fresh = false, waiting = false;
     std::vector<Line> lines;
@@ -103,7 +103,7 @@ struct PauseView::State {
     std::vector<Part> parts;
     std::vector<Rml::String> sector_names;
     std::vector<LapRow> laps;
-    Rml::String v_mirrors, v_msaa, v_reflections;
+    Rml::String v_mirrors, v_msaa, v_reflections, v_abs, v_tc;
     // Free roam's tabs beside the buttons (Options::weather, Options::traffic): whether there are, which shows ("weather",
     // "traffic"). The weather's: Enhanced (made) or the game's by name and its sky; Vanilla | Enhanced as chosen and its
     // note; the sliders (Rain and Storm in %, Clouds in % of the sky, Fog on the launcher's ruler, Wind in km/h, the time
@@ -134,6 +134,7 @@ struct PauseView::State {
     void set(const std::string& key, const std::string& value);
     void show_names() { // (the document's names of the settings' choices)
         v_mirrors = name_of(settings.mirrors), v_msaa = name_of(settings.msaa), v_reflections = name_of(settings.reflections);
+        v_abs = sim::aid_name(settings.aids.abs), v_tc = sim::aid_name(settings.aids.traction_control);
     }
     void tell(); // the app the settings, when they are others (the sliders write them themselves)
     void describe_weather(); // the rows' rulers and figures from the sliders
@@ -183,7 +184,7 @@ bool PauseView::State::bind() {
     bool ok = true;
     const std::pair<const char*, Rml::String*> texts[] = {
         {"screen", &v_screen}, {"tab", &v_tab}, {"where", &where}, {"hero", &hero}, {"hero_gain", &hero_gain}, {"result", &result},
-        {"result_delta", &result_delta}, {"saved", &saved}, {"mirrors", &v_mirrors}, {"msaa", &v_msaa}, {"reflections", &v_reflections},
+        {"result_delta", &result_delta}, {"saved", &saved}, {"mirrors", &v_mirrors}, {"msaa", &v_msaa}, {"reflections", &v_reflections}, {"abs", &v_abs}, {"tc", &v_tc},
         {"r_where", &r_where}, {"r_place", &r_place}, {"r_of", &r_of}, {"r_gap_name", &r_gap_name}, {"r_gap", &r_gap},
         {"r_started", &r_started}, {"r_moved", &r_moved}, {"r_best", &r_best}, {"r_note", &r_note}, {"fog_fig", &fog_fig},
         {"side", &side}, {"look", &look}, {"look_note", &look_note}, {"named", &named}, {"sky", &sky}, {"rain_fig", &rain_fig},
@@ -191,7 +192,7 @@ bool PauseView::State::bind() {
         {"density", &density}, {"car_count", &car_count}, {"lanes_line", &lanes_line}, {"code", &code}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     const std::pair<const char*, bool*> flags[] = {
-        {"headset", &v_headset}, {"debug", &v_debug}, {"manual", &manual}, {"tutorial", &settings.tutorial}, {"recentered", &recentered}, {"timed", &timed}, {"race", &race}, {"hero_quiet", &hero_quiet},
+        {"headset", &v_headset}, {"debug", &v_debug}, {"manual", &settings.manual}, {"tutorial", &settings.tutorial}, {"recentered", &recentered}, {"timed", &timed}, {"race", &race}, {"hero_quiet", &hero_quiet},
         {"hero_long", &hero_long}, {"fresh", &fresh}, {"waiting", &waiting}, {"result_quiet", &result_quiet}, {"result_long", &result_long},
         {"saved_long", &saved_long}, {"graphed", &graphed}, {"scrolls", &scrolls}, {"in_car", &settings.in_car}, {"hud", &settings.hud}, {"sharpen", &settings.sharpen}, {"taa", &settings.taa}, {"grass", &settings.grass},
         {"dynamic", &settings.dynamic_resolution}, {"warp", &settings.space_warp}, {"r_up", &r_up}, {"r_down", &r_down}, {"r_fastest", &r_fastest},
@@ -515,7 +516,7 @@ std::unique_ptr<PauseView> PauseView::create(SDL_Renderer* renderer, const Optio
     std::unique_ptr<PauseView> v(new PauseView);
     State& s = *v->s_;
     s.renderer = renderer, s.options = options, s.actions = std::move(actions);
-    s.v_headset = options.headset, s.v_debug = options.debug_panel, s.race = options.race, s.manual = options.manual;
+    s.v_headset = options.headset, s.v_debug = options.debug_panel, s.race = options.race;
     if (const auto& t = options.traffic; t && options.weather) {
         s.v_traffic = true, s.density = t->density, s.lanes_line = t->lanes;
         for (const Options::TrafficCar& c : t->cars) s.traffic_cars.push_back({c.name, c.note, c.picture});

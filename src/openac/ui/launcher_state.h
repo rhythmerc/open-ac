@@ -152,6 +152,10 @@ struct LauncherView::State {
     Session session;
     unsigned arrivals = 0;
     int columns = 0;
+    // The header's items crowded: how many of its least needed words are left out (launcher.rcss "head-tight-"), since
+    // what it holds (head_for) last changed.
+    int head_tight = 0;
+    std::string head_for;
     // A finger (the headset's pointer is one) presses where it went down until it has clearly moved on: pulling the
     // trigger turns the hand a little. Then it scrolls, from there, and presses nothing.
     bool dragging = false; // scrolling: clicks do nothing
@@ -298,10 +302,15 @@ struct LauncherView::State {
     bool manager = false; // open-ac-manager: the Headset screen and the folder's alone
     // Settings' tabs: the player's settings (set_player_settings) as last told, and the names of their choices.
     launcher::PlayerSettings player, player_told;
-    Rml::String set_tab = "view", s_mirrors = "basic", s_msaa = "off", s_reflections = "sky";
+    Rml::String set_tab = "view", s_mirrors = "basic", s_msaa = "off", s_reflections = "sky", s_abs = "factory", s_tc = "factory";
     void name_settings() {
         s_mirrors = launcher::name_of(player.mirrors), s_msaa = launcher::name_of(player.msaa), s_reflections = launcher::name_of(player.reflections);
+        s_abs = sim::aid_name(player.aids.abs), s_tc = sim::aid_name(player.aids.traction_control);
     }
+    // The header's Assists: the Settings' Assists tab over the screen.
+    bool assists_open = false;
+    // What each car has of ABS and traction control ("ABS", "TC", "ABS · TC", ""), by folder: read once (its electronics.ini).
+    std::map<std::string, std::string> aids_of;
     void tell_settings() { // (the sliders write theirs themselves)
         if (player == player_told) return;
         player_told = player, dirty();
@@ -420,6 +429,7 @@ struct LauncherView::State {
     std::vector<std::string> traffic_kinds() const; // the cars the traffic will be drawn as, by id
     void pick_car(const std::string& id);
     void describe();  // the session's texts
+    std::string car_aids(const launcher::Car& c); // aids_of
     void describe_weather(); // the weather's and the time's controls
     void list_cars();
     void list_tracks();

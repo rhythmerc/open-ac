@@ -52,7 +52,6 @@ public:
             std::string lanes;              // their credit (lanes_credit)
         };
         std::optional<Traffic> traffic; // free roam on lanes: a Traffic tab
-        bool manual = false; // the gearbox the player shifts (the headset's Controls page: B up a gear, A down)
         // Online (docs/MULTIPLAYER.md; docs/PAUSE.md "Online"): a Players tab first beside the weather's and the traffic's,
         // the lobby's code under it; End drive for everyone (the host's) or Back to lobby (a guest's) for Exit, which
         // `exit` does. A guest's Weather and Traffic are the host's: read only (`locked`).

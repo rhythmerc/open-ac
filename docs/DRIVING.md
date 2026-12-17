@@ -21,15 +21,16 @@ Q/E down and up, the mouse held to look, Shift faster). The keys drive unless th
 
 The seat is recentered on the head from the pause screen's Recenter, or by holding the Meta button (the headset's own).
 
-The gearbox is automatic unless the car screen's Transmission is Manual (`--transmission manual`; the launcher's
-session keeps it). Automatic: B held at a standstill (below 1 m/s) puts it in reverse, and the triggers are throttle and
+The gearbox is automatic unless the player's Transmission is Manual (the launcher's and the pause screen's Assists,
+`--transmission manual`; one setting for every car). Automatic: B held at a standstill (below 1 m/s) puts it in reverse, and the triggers are throttle and
 brake there; let go, it is in neutral until the throttle drives on forward. A does nothing. Manual: B up a gear, A down
 one, down from neutral into reverse only below 1 m/s. The clutch is automatic in both. The window's title shows the
 speed, the gear, the rpm and the clutch. The steering wheel in the car turns with the steering, by the car's
 `STEER_LOCK` each way at full lock.
 
-ABS and traction control are the car's own by default (Factory: where its electronics.ini has them); `--abs` and
-`--tc` take `off`, `factory` or `on` (one for any car): docs/PHYSICS.md "Electronics".
+ABS and traction control are the car's own by default (Factory: where its electronics.ini has them); the player
+chooses them in the same Assists for every car, `--abs` and `--tc` for a drive: `off`, `factory` or `on` (one for any
+car): docs/PHYSICS.md "Electronics". Changed from the pause screen they take hold at once.
 
 A stick or the keys steer through an assist (`sim/pad_steering.h`), so the wheels move as hands would turn them:
 - The stick reads nothing over its first 8%, then rises from zero (no step) to full, finer near the middle (its travel

@@ -3,6 +3,7 @@
 // driven wheels, brakes, aerodynamics, and the body's own contacts with the ground and walls. A fixed step
 // (kStep). docs/PHYSICS.md says what each part does with the car's numbers (CarSpec) and which choices are ours.
 
+#include "openac/sim/aids.h"
 #include "openac/sim/car_spec.h"
 #include "openac/sim/math.h"
 #include "openac/sim/track_collision.h"
@@ -12,15 +13,6 @@
 #include <string_view>
 
 namespace openac::sim {
-
-// An electronic aid as the player chooses it, as Assetto Corsa offers it: none; the car's own where it has one
-// (electronics.ini's PRESENT), the default; or one for any car (docs/PHYSICS.md "Electronics").
-enum class Aid { Off, Factory, On };
-std::optional<Aid> aid_named(std::string_view name); // "off", "factory", "on"
-const char* aid_name(Aid aid);
-struct Aids {
-    Aid abs = Aid::Factory, traction_control = Aid::Factory;
-};
 
 struct Controls {
     double throttle = 0, brake = 0; // 0..1

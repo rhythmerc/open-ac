@@ -5,10 +5,11 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
 
 ## Screens
 
-- **Car**: the chosen car's name, power, weight and picture, its skins, and its Assists: Transmission ‹ Auto | Manual ›
-  (either arrow steps to the other; the session keeps it, `--transmission manual` for the drive: DRIVING.md); beside it
-  every car of the install, found by name, class and brand. The car's and the track's names and figures are a size
-  under the other screens'; on the Quest the car's picture takes what its name, skins and assists leave.
+- **Car**: the chosen car's name, power, its weight, class and what it has of ABS and traction control ("1340 kg ·
+  Street · ABS · TC": its electronics.ini's `PRESENT`, what Factory gives it), its picture and skins; beside it every
+  car of the install, found by name, class and brand. The assists are the player's, not the car's: the header's
+  Assists. The track's name and figure are a size under the other screens'; on the Quest its picture takes what its
+  name and layouts leave.
 - **Track**: the chosen track's name, length and picture with its outline over it, and under it a Layout stepper (its
   arrows go round the track's layouts, the layout's name and "2 of 7" between them); beside it every track, found by
   name and country. A layout with no place to start at in its models (no pit box, grid spot nor hot lap start: a drive
@@ -63,8 +64,16 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   screen alone is `open-ac-manager` (HEADSET_TRANSFER.md "open-ac Manager").
 - **Sign in with Steam** (the Quest's, first): its code to scan with the Steam app, then the open-ac folder; the
   catalog's cars and tracks join the lists, downloaded when pressed ([STEAM.md](STEAM.md) "In the launcher").
+- **Assists** (in the header, beside Settings, on the car, track and mode screens): a sheet under it of the player's
+  Transmission (Auto | Manual), ABS and Traction control (Off | Factory | On), for every car (DRIVING.md); the same as
+  Settings' Assists tab. A PC keeps them in `settings.json` (an older session's transmission read once), the Quest in
+  `args.txt` as the drive's `--transmission`, `--abs` and `--tc`.
+- **The header crowded** (the headset's state, an update, Jobs, a lobby and the links at once): it measures itself, and
+  past its width leaves out its least needed words a step at a time: first the job's name (its bar under Jobs), then
+  the headset's state (its bar under its name), the lobby's label, faces and count, with narrower gaps; last the name
+  beside the mark. It starts from none again once it holds other items.
 - **Settings** (in the header: the Quest's beside Jobs, a PC's beside Content folder): tabs in the pause screen's
-  language ([PAUSE.md](PAUSE.md) "Settings"), its rows and choices in a card. View, Picture and (the Quest's) Wheel are
+  language ([PAUSE.md](PAUSE.md) "Settings"), its rows and choices in a card. View, Assists, Picture and (the Quest's) Wheel are
   the pause screen's own settings, each kept at once for the next drive: a PC's in `settings.json`, the Quest's in
   `args.txt`, only their own lines changed (`with_player_settings`; the debug panel's finer settings kept). General:
   the Steam account, the open-ac folder and the room used (the Quest's), CSP's configs and the track extras
@@ -208,7 +217,7 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
   `signing-in`, `connecting`, `signed-in`, `expired`, `offline`, `reading`, `downloading`; `--size 1280x800`; `--click x,y`
   clicks there first, to open a drop-down; several in turn; the Mode screen's prints what does not fit).
   `--wheel x,y,lines` turns the wheel there after the clicks. Jobs and packing made up: `--jobs-state packing|installing|mixed|done|many`, `--pack-state wants|short|packed|going|failed|fits` (short: too little room to pack)
-  (the chosen track's; of the others every third wants its pack, every fifth is packed), `--sheet jobs|confirm`.
+  (the chosen track's; of the others every third wants its pack, every fifth is packed), `--sheet jobs|confirm|assists`.
 - `open-ac --launcher --panel`: the headset's launcher in a PC's window, Steam included (its base files are not
   downloaded there).
 

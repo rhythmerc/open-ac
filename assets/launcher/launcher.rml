@@ -48,6 +48,7 @@
 			<div class="jobs-status" data-if="jobs_label != ''"><p>{{jobs_label}}</p><div class="dl-chip-bar" data-if="jobs_bar"><div class="dl-chip-fill" data-style-width="jobs_share"/></div></div>
 		</button>
 		<button class="link" data-if="!ol_in &amp;&amp; (screen == 'car' || screen == 'track' || screen == 'mode')" data-event-click="add_mod">Add a mod</button>
+		<button class="link" data-if="!manager &amp;&amp; (screen == 'car' || screen == 'track' || screen == 'mode')" data-class-here="assists_open" data-event-click="assists(assists_open ? 'close' : 'open')">Assists</button>
 		<button class="link" data-if="!manager &amp;&amp; (screen == 'car' || screen == 'track' || screen == 'mode')" data-event-click="go('settings')">Settings</button>
 		<button class="link" data-if="screen != 'folder' &amp;&amp; (screen != 'headset' || manager)" data-event-click="go('folder')">Content folder</button>
 		<button class="link" data-if="screen == 'headset' &amp;&amp; !manager" data-event-click="back">Back to the session</button>
@@ -84,6 +85,7 @@
 		<div class="jobs-status" data-if="jobs_label != ''"><p>{{jobs_label}}</p><div class="dl-chip-bar" data-if="jobs_bar"><div class="dl-chip-fill" data-style-width="jobs_share"/></div></div>
 	</button>
 	<button class="link" data-if="!ol_in" data-event-click="add_mod">Add a mod</button>
+	<button class="link" data-if="!manager &amp;&amp; (screen == 'car' || screen == 'track' || screen == 'mode')" data-class-here="assists_open" data-event-click="assists(assists_open ? 'close' : 'open')">Assists</button>
 	<button class="link" data-event-click="go('settings')">Settings</button>
 </header>
 
@@ -104,7 +106,7 @@
 		<div class="booth unchosen"><div class="get"><div class="get-stem"/><div class="get-head"/><div class="get-tray"/></div></div>
 		<p class="status">Press a car to download it to this headset.</p>
 	</section>
-	<section class="stage item-stage" data-if="car_id != ''">
+	<section class="stage" data-if="car_id != ''">
 		<h1 data-class-long="car_letters &gt; 22" data-class-longer="car_letters &gt; 34">{{car_name}}</h1>
 		<div class="figures">
 			<div class="hero" data-if="car_bhp != ''">{{car_bhp}}</div>
@@ -115,15 +117,6 @@
 		<div class="skins" data-if="skins.size > 0 &amp;&amp; car_status == ''">
 			<p class="quiet">Skin <span class="strong">{{skin_name}}</span></p>
 			<div class="row-scroll"><button class="swatch" data-for="k : skins" data-class-on="k.id == skin_id" data-event-click="pick_skin(k.id)"><picture data-attr-src="k.picture"/></button></div>
-		</div>
-		<div class="assists" data-if="!manager">
-			<p class="assists-head">ASSISTS</p>
-			<div class="assist">
-				<p class="assist-name">Transmission</p>
-				<button class="nudge" data-event-click="transmission"><p>‹</p></button>
-				<p class="assist-value">{{transmission == 'manual' ? 'Manual' : 'Auto'}}</p>
-				<button class="nudge" data-event-click="transmission"><p>›</p></button>
-			</div>
 		</div>
 	</section>
 	<section class="shelf">
@@ -471,6 +464,7 @@
 	<section class="set-card">
 		<div class="tabs">
 			<button class="word" data-class-on="set_tab == 'view'" data-event-click="set_tab('view')"><p class="keep">View</p><p class="show">View</p></button>
+			<button class="word" data-class-on="set_tab == 'assists'" data-event-click="set_tab('assists')"><p class="keep">Assists</p><p class="show">Assists</p></button>
 			<button class="word" data-if="!headset" data-class-on="set_tab == 'picture'" data-event-click="set_tab('picture')"><p class="keep">Picture</p><p class="show">Picture</p></button>
 			<button class="word" data-if="headset" data-class-on="set_tab == 'wheel'" data-event-click="set_tab('wheel')"><p class="keep">Wheel</p><p class="show">Wheel</p></button>
 			<button class="word" data-class-on="set_tab == 'general'" data-event-click="set_tab('general')"><p class="keep">General</p><p class="show">General</p></button>
@@ -492,6 +486,22 @@
 			<div class="setting" data-if="headset"><div class="what"><p>Always show controls tutorial</p><p class="about">Useful for demoing</p></div><div class="choice">
 				<button class="word" data-class-on="!s_tutorial" data-event-click="set('tutorial', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
 				<button class="word" data-class-on="s_tutorial" data-event-click="set('tutorial', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+			</div></div>
+		</div>
+		<div class="set-tab" data-if="set_tab == 'assists'">
+			<div class="setting"><div class="what"><p>Transmission</p></div><div class="choice">
+				<button class="word" data-class-on="!s_manual" data-event-click="set('transmission', 'auto')"><p class="keep">Auto</p><p class="show">Auto</p></button>
+				<button class="word" data-class-on="s_manual" data-event-click="set('transmission', 'manual')"><p class="keep">Manual</p><p class="show">Manual</p></button>
+			</div></div>
+			<div class="setting"><div class="what"><p>ABS</p></div><div class="choice">
+				<button class="word" data-class-on="s_abs == 'off'" data-event-click="set('abs', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="s_abs == 'factory'" data-event-click="set('abs', 'factory')"><p class="keep">Factory</p><p class="show">Factory</p></button>
+				<button class="word" data-class-on="s_abs == 'on'" data-event-click="set('abs', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+			</div></div>
+			<div class="setting"><div class="what"><p>Traction control</p></div><div class="choice">
+				<button class="word" data-class-on="s_tc == 'off'" data-event-click="set('tc', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+				<button class="word" data-class-on="s_tc == 'factory'" data-event-click="set('tc', 'factory')"><p class="keep">Factory</p><p class="show">Factory</p></button>
+				<button class="word" data-class-on="s_tc == 'on'" data-event-click="set('tc', 'on')"><p class="keep">On</p><p class="show">On</p></button>
 			</div></div>
 		</div>
 		<div class="set-tab" data-if="set_tab == 'picture'">
@@ -778,6 +788,27 @@
 			<p class="quiet none-yet" data-if="job_rows.size == 0">Nothing going. Packs, mods and downloads show here.</p>
 		</div>
 		<div class="dl-foot"><button class="link" data-if="jobs_finished" data-event-click="job('clear')">Clear finished</button><div class="grow"/><button class="outlined" data-event-click="jobs('close')">Close</button></div>
+	</section>
+</div>
+
+<!-- The header's Assists: the player's, for every car (Settings' Assists tab, the same). -->
+<div class="sheet" data-if="assists_open">
+	<button class="sheet-dim" data-event-click="assists('close')"/>
+	<section class="downloads assists-sheet">
+		<div class="setting"><div class="what"><p>Transmission</p></div><div class="choice">
+			<button class="word" data-class-on="!s_manual" data-event-click="set('transmission', 'auto')"><p class="keep">Auto</p><p class="show">Auto</p></button>
+			<button class="word" data-class-on="s_manual" data-event-click="set('transmission', 'manual')"><p class="keep">Manual</p><p class="show">Manual</p></button>
+		</div></div>
+		<div class="setting"><div class="what"><p>ABS</p></div><div class="choice">
+			<button class="word" data-class-on="s_abs == 'off'" data-event-click="set('abs', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+			<button class="word" data-class-on="s_abs == 'factory'" data-event-click="set('abs', 'factory')"><p class="keep">Factory</p><p class="show">Factory</p></button>
+			<button class="word" data-class-on="s_abs == 'on'" data-event-click="set('abs', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+		</div></div>
+		<div class="setting"><div class="what"><p>Traction control</p></div><div class="choice">
+			<button class="word" data-class-on="s_tc == 'off'" data-event-click="set('tc', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
+			<button class="word" data-class-on="s_tc == 'factory'" data-event-click="set('tc', 'factory')"><p class="keep">Factory</p><p class="show">Factory</p></button>
+			<button class="word" data-class-on="s_tc == 'on'" data-event-click="set('tc', 'on')"><p class="keep">On</p><p class="show">On</p></button>
+		</div></div>
 	</section>
 </div>
 
