@@ -3,6 +3,8 @@
 #include "test_framework.h"
 
 #include "openac/formats/ac/ac_text.h"
+#include "openac/formats/ac/kn5.h"
+#include "openac/formats/ac/kn5_write.h"
 #include "openac/formats/ac/picture.h"
 #include "openac/launcher/grid.h"
 #include "openac/launcher/library.h"
@@ -1051,4 +1053,45 @@ TEST(launcher_online_gets_what_it_lacks) {
     u.click(1167, 725);
     CHECK(got.size() == 2);
     if (const char* at = SDL_getenv("OPENAC_TEST_SHOT")) { u.view->render(); SDL_Surface* p = SDL_RenderReadPixels(u.r, nullptr); if (p) SDL_SaveBMP(p, at), SDL_DestroySurface(p); }
+}
+
+// A track's layouts without a place to start at (SRP's main layout: no pit box, grid spot nor hot lap start in its
+// models) left out of its layouts, and the chosen one moved off them; the places read from the models alone.
+TEST(launcher_leaves_out_layouts_without_starts) {
+    const std::filesystem::path c = std::filesystem::path(small_content("launcher-startless"));
+    const auto model = [](const char* place) {
+        ac::Kn5 m;
+        ac::Kn5::Node root;
+        root.name = "root";
+        m.nodes.push_back(root);
+        if (place) {
+            ac::Kn5::Node n;
+            n.name = place, n.parent = 0, n.matrix = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 0, 5, 1};
+            m.nodes.push_back(n);
+        }
+        const gt3r::Bytes b = ac::write_kn5(m);
+        return std::string(reinterpret_cast<const char*>(b.data()), b.size());
+    };
+    put(c / "tracks/three/road.kn5", model("AC_TIME_0_L")); // (a timing line: no place to start at)
+    put(c / "tracks/three/pits.kn5", model("AC_PIT_0"));
+    put(c / "tracks/three/models_bare.ini", "[MODEL_0]\nFILE=road.kn5\n");
+    put(c / "tracks/three/models_full.ini", "[MODEL_0]\nFILE=road.kn5\n[MODEL_1]\nFILE=pits.kn5\n");
+    for (const char* l : {"bare", "full"}) {
+        put(c / "tracks/three" / l / "data/surfaces.ini", "");
+        put(c / "tracks/three/ui" / l / "ui_track.json", std::string("{\"name\": \"Three ") + l + "\", \"pitboxes\": \"170\"}");
+    }
+    CHECK((ui::layouts_without_starts((c / "tracks/three").generic_string(), {"bare", "full"}) == std::set<std::string>{"bare"}));
+    // Every layout without: none left out (a drive at the origin rather than none).
+    CHECK((ui::layouts_without_starts((c / "tracks/two").generic_string(), {"gp", "indy"}) == std::set<std::string>{"gp", "indy"}));
+
+    Used u(c.generic_string());
+    if (!u.view) return;
+    launcher::Session s = u.view->session();
+    s.track = "three", s.layout = "bare";
+    u.view->set_library(read_library(c.generic_string()), s), u.settle();
+    CHECK(u.view->session().layout == "full");
+    // Two's layouts all without: both kept.
+    s.track = "two", s.layout = "gp";
+    u.view->set_library(read_library(c.generic_string()), s), u.settle();
+    CHECK(u.view->session().layout == "gp");
 }

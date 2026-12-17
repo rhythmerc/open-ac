@@ -325,6 +325,22 @@ struct LauncherView::State {
     std::string ground_for; // the layout the map was asked for
     std::future<Ground> ground_coming;
     Ground ground;
+    // The layouts of a track of several with no place to start at in their models (no pit box, grid spot nor hot lap
+    // start: a drive there starts at the track's origin, SRP's main layout), by track, read on a thread as each track
+    // is chosen: left out of its layouts (shown_layouts()), unless every one of them is such.
+    std::map<std::string, std::set<std::string>> startless;
+    std::string startless_for; // the track being read
+    std::future<std::set<std::string>> startless_coming;
+    void read_startless();     // for the chosen track, once
+    std::vector<const launcher::Layout*> shown_layouts(const launcher::Track& t) const {
+        std::vector<const launcher::Layout*> out;
+        const auto none = startless.find(t.id);
+        for (const launcher::Layout& l : t.layouts)
+            if (none == startless.end() || !none->second.contains(l.id)) out.push_back(&l);
+        if (out.empty())
+            for (const launcher::Layout& l : t.layouts) out.push_back(&l);
+        return out;
+    }
 
     // Online (launcher_online.cpp; docs/LAUNCHER.md "Online"): the header's choice; the lobby as set_lobby gave it; the
     // session the player had before joining one (a guest's is the host's); the code typed; the host's settings before

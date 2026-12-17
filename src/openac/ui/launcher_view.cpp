@@ -103,6 +103,48 @@ Ground read_ground(const std::string& folder, const std::string& layout) {
 
 } // namespace
 
+std::set<std::string> layouts_without_starts(const std::string& folder, const std::vector<std::string>& layouts) {
+    std::unique_ptr<stream::TrackPack> pack;
+    if (const std::string at = stream::find_track_pack(folder); !at.empty()) pack = stream::TrackPack::open(at);
+    const auto starts = [](const ac::TrackPlace& p) {
+        return p.name.starts_with("AC_PIT_") || p.name.starts_with("AC_START_") || p.name.starts_with("AC_HOTLAP_START_");
+    };
+    std::map<std::string, bool> has; // by model file
+    std::set<std::string> out;
+    for (const std::string& id : layouts) {
+        const auto l = ac::track_layout(folder, id, pack != nullptr);
+        if (!l) continue;
+        bool any = false;
+        for (const auto& m : l->models) {
+            auto at = has.find(m.file);
+            if (at == has.end()) {
+                bool h = false;
+                if (gt3r::host_path_exists(l->root + "/" + m.file)) {
+                    const auto p = ac::read_track_places(l->root + "/" + m.file);
+                    h = std::any_of(p.begin(), p.end(), starts);
+                } else if (pack) {
+                    const int source = pack->source_of(m.file);
+                    for (const stream::TrackPack::Place& p : pack->places())
+                        h = h || (source >= 0 && p.source == unsigned(source) && starts(p.place));
+                }
+                at = has.emplace(m.file, h).first;
+            }
+            any = any || at->second;
+        }
+        if (!any) out.insert(id);
+    }
+    return out;
+}
+
+void LauncherView::State::read_startless() {
+    const launcher::Track* t = track();
+    if (!t || t->layouts.size() < 2 || !t->here || startless.contains(t->id) || startless_coming.valid()) return;
+    std::vector<std::string> ids;
+    for (const launcher::Layout& l : t->layouts) ids.push_back(l.id);
+    startless_for = t->id;
+    startless_coming = std::async(std::launch::async, layouts_without_starts, library.track_folder(t->id), ids);
+}
+
 bool LauncherView::State::bind() {
     Rml::DataModelConstructor c = surface->context()->CreateDataModel("launcher");
     if (!c) return false;
@@ -461,17 +503,18 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
     else if (name == "pick_track") {
         if (arg != session.track) {
             session.track = arg;
-            if (const launcher::Track* t = track()) session.layout = t->layouts.front().id;
+            if (const launcher::Track* t = track()) session.layout = shown_layouts(*t).front()->id;
         }
         if (const launcher::Track* t = track(); t && !t->here) download(Kind::Track, t->id);
     } else if (name == "pick_layout") session.layout = arg;
     else if (name == "step_layout") { // (the stepper's arrows: "-" or "+", round the track's layouts)
         if (const launcher::Track* t = track(); t && !t->layouts.empty()) {
-            const int n = int(t->layouts.size());
+            const std::vector<const launcher::Layout*> shown = shown_layouts(*t);
+            const int n = int(shown.size());
             int at = 0;
-            while (at < n && t->layouts[size_t(at)].id != session.layout) ++at;
+            while (at < n && shown[size_t(at)]->id != session.layout) ++at;
             at = at == n ? 0 : (at + (arg == "-" ? n - 1 : 1)) % n;
-            session.layout = t->layouts[size_t(at)].id;
+            session.layout = shown[size_t(at)]->id;
         }
     }
     else if (name == "pick_weather") session.weather = arg;
@@ -525,10 +568,10 @@ void LauncherView::State::describe() {
     std::string track_sub;
     if (const launcher::Track* t = track()) {
         track_name = t->name, track_line = t->country;
-        if (t->layouts.size() > 1)
-            for (const launcher::Layout& l : t->layouts) {
-                if (l.id == session.layout) layout_fig = std::to_string(layouts.size() + 1) + " of " + std::to_string(t->layouts.size());
-                layouts.push_back({l.id, l.name, "", ""});
+        if (const std::vector<const launcher::Layout*> shown = shown_layouts(*t); shown.size() > 1)
+            for (const launcher::Layout* l : shown) {
+                if (l->id == session.layout) layout_fig = std::to_string(layouts.size() + 1) + " of " + std::to_string(shown.size());
+                layouts.push_back({l->id, l->name, "", ""});
             }
         if (const launcher::Layout* l = layout()) {
             if (l->length > 0) track_km = kilometres(l->length);
@@ -544,6 +587,7 @@ void LauncherView::State::describe() {
     clock = launcher::clock(session.time), car_letters = int(car_name.size()), track_letters = int(track_name.size());
     const std::string sky = launcher::weather_line(session, weather);
     describe_weather();
+    read_startless(); // (the chosen track's layouts without places to start at)
     if (session.mode == "race" || session.mode == "freeroam") read_map(); // (how many places there are; the lanes)
     line_up();
     const std::string race = count_of(session.laps, "lap", "laps") + ", " + count_of(int(grid.size()), "car", "cars");
@@ -848,7 +892,7 @@ void LauncherView::State::list_tracks() {
         if (!matches(words, track_query)) continue;
         const launcher::Layout& l = t.layouts.front();
         const auto [state, share] = state_of(steam::Service::Kind::Track, t.id, t.here);
-        std::string meta = t.layouts.size() > 1 ? count_of(int(t.layouts.size()), "layout", "layouts") : l.length > 0 ? kilometres(l.length) + " km" : "";
+        std::string meta = shown_layouts(t).size() > 1 ? count_of(int(shown_layouts(t).size()), "layout", "layouts") : l.length > 0 ? kilometres(l.length) + " km" : "";
         if (state == "get" && t.bytes > 0) meta = joined(meta, size_of(t.bytes), " \xC2\xB7 ");
         if (state == "going") meta = "Downloading \xC2\xB7 " + share;
         if (state == "waiting") meta = "Waiting" + (t.bytes > 0 ? " \xC2\xB7 " + size_of(t.bytes) : "");
@@ -992,7 +1036,7 @@ void LauncherView::State::list_headset() {
     else
         for (const launcher::Track& t : library.tracks) {
             const launcher::Layout& l = t.layouts.front();
-            rows.push_back({t.id, t.name, t.layouts.size() > 1 ? count_of(int(t.layouts.size()), "layout", "layouts") : l.length > 0 ? kilometres(l.length) + " km" : "",
+            rows.push_back({t.id, t.name, shown_layouts(t).size() > 1 ? count_of(int(shown_layouts(t).size()), "layout", "layouts") : l.length > 0 ? kilometres(l.length) + " km" : "",
                             l.picture, l.outline});
         }
     if (read)
@@ -1621,6 +1665,17 @@ void LauncherView::show_settings_tab(const std::string& tab) { s_->event("set_ta
 bool LauncherView::update() {
     State& s = *s_;
     Rml::Context* c = s.surface->context();
+    // A track's layouts without a place to start at, known: left out, and the chosen one moved off them (not a guest's:
+    // the host's).
+    if (s.startless_coming.valid() && s.startless_coming.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        s.startless[s.startless_for] = s.startless_coming.get();
+        if (const launcher::Track* t = s.track(); t && t->id == s.startless_for && !s.ol_locked) {
+            const std::vector<const launcher::Layout*> shown = s.shown_layouts(*t);
+            if (std::none_of(shown.begin(), shown.end(), [&](const launcher::Layout* l) { return l->id == s.session.layout; }))
+                s.session.layout = shown.front()->id;
+        }
+        s.describe();
+    }
     if (s.ground_coming.valid() && s.ground_coming.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         s.ground = s.ground_coming.get();
         if (s.ground_for != s.session.track + "/" + s.session.layout) s.ground = {}; // another was chosen meanwhile
@@ -1682,7 +1737,7 @@ bool LauncherView::update() {
 
 void LauncherView::render() { s_->surface->render(); }
 
-bool LauncherView::reading() const { return s_->ground_coming.valid() || pictures().reading(); }
+bool LauncherView::reading() const { return s_->ground_coming.valid() || s_->startless_coming.valid() || pictures().reading(); }
 
 namespace {
 

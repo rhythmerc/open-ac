@@ -18,12 +18,18 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
 union SDL_Event;
 
 namespace openac::ui {
+
+// The layouts (by id) of the track in `folder` with no place to start at in any of their models: no pit box, grid spot
+// nor hot lap start (a drive there starts at the track's origin). Each model read once, its places alone; a pack's
+// places for a track sent with its pack.
+std::set<std::string> layouts_without_starts(const std::string& folder, const std::vector<std::string>& layouts);
 
 class LauncherView {
 public:

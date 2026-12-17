@@ -11,7 +11,10 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   under the other screens'; on the Quest the car's picture takes what its name, skins and assists leave.
 - **Track**: the chosen track's name, length and picture with its outline over it, and under it a Layout stepper (its
   arrows go round the track's layouts, the layout's name and "2 of 7" between them); beside it every track, found by
-  name and country.
+  name and country. A layout with no place to start at in its models (no pit box, grid spot nor hot lap start: a drive
+  there starts at the track's origin, as on SRP's main layout) is left out, and the chosen one moved off it, once the
+  track's models are read for their places (on a thread, as the track is chosen: SRP's seven in 2 s, 0.1 s read before);
+  a track with no such place in any layout keeps them all.
 - **Mode**: on the left, the mode as three cards (Hot lap "Alone, on the clock", Race "AI grid, laps", Free roam "Open
   roads, traffic"), the chosen one with the accent's edge; the weather; the time of day. Each setting is a row: its
   icon, its name, a ruler (a hairline with ticks and a needle, `<ruler>`, ui/launcher_elements.h) or words, and its
