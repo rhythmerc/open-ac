@@ -5,7 +5,7 @@ An open driving simulator compatible with Assetto Corsa cars and tracks, made fo
 ## Support
 
 <a href="https://ko-fi.com/rhythmerc">
-<img width="300px" alt="image" src="https://github.com/user-attachments/assets/1935573a-d586-4e4b-a9bf-4e04d3b3c7ed" />
+<img width="225px" alt="image" src="https://github.com/user-attachments/assets/1935573a-d586-4e4b-a9bf-4e04d3b3c7ed" />
 </a>
 
 ## Installation
