@@ -10,7 +10,6 @@ name: Release
 on:
   push:
     tags: ['v*']
-    branches: [worktree-updater] # (a dry run while the workflow is tried; taken out before it goes to main)
   workflow_dispatch:
 
 permissions:
