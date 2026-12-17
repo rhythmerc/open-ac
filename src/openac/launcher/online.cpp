@@ -16,7 +16,9 @@ int tenths(float v) { return int(std::lround(v * 10)); }
 std::string lobby_mode(const std::string& session_mode) { return session_mode == "race" ? "race" : "free_roam"; }
 std::string session_mode(const std::string& lobby_mode) { return lobby_mode == "race" ? "race" : "freeroam"; }
 
-net::LobbySettings lobby_settings_of(const Session& s, int seats, const std::string& name) {
+bool lobby_waits(const net::LobbySettings& settings) { return settings.extra["ready"].as_bool(); }
+
+net::LobbySettings lobby_settings_of(const Session& s, int seats, const std::string& name, bool wait) {
     net::LobbySettings l;
     l.seats = std::clamp(seats, 2, 8), l.mode = lobby_mode(s.mode), l.track = s.track, l.layout = s.layout, l.name = name;
     json::Value e{json::Value::Object{}};
@@ -24,6 +26,7 @@ net::LobbySettings lobby_settings_of(const Session& s, int seats, const std::str
     e.set("rain", json::Value(thousandths(s.rain))), e.set("clouds", json::Value(thousandths(s.clouds)));
     e.set("fog", json::Value(tenths(s.fog_km))), e.set("wind", json::Value(tenths(s.wind))), e.set("storm", json::Value(thousandths(s.storm)));
     e.set("time", json::Value(s.time)), e.set("pace", json::Value(s.time_speed));
+    if (wait) e.set("ready", json::Value(true)); // (the summary's 16 fields: this the last)
     if (s.mode == "race") e.set("laps", json::Value(s.laps)), e.set("ai", json::Value(s.opponents));
     else {
         e.set("traffic", s.traffic_density);

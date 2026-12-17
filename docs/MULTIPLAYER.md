@@ -269,6 +269,13 @@ Most of the weather follows from the session clock, so little is sent:
 - **What builds up**, the wetness and the water on the road, is sent every 10 s as well, to keep everyone together.
 - **Late joiners** get the whole record when they join.
 
+Built ✔ 2026-12-16 (`net/conditions_wire.h`): the host's record (the Enhanced weather's rain, cover, fog, wind and storm;
+the time of day at a session time and the clock's pace; the road's wetness and water; the traffic's density) sent when
+the host changes it, to each player who joins, and every 10 s; each guest sets its own from it (the time of day only
+when more than half a minute off, the road's water when 0.05 off). A guest's Weather and Traffic tabs are then read only
+(docs/PAUSE.md "Online"). Not sent: the Vanilla | Enhanced choice and the game's weather by name, which the guests'
+drives start with from the lobby; the gusts, the clouds' drift and lightning follow from the clock as above.
+
 ## Traffic
 
 Seed plus sync pulses would come to the pulses carrying everything, for the reason above. Two facts decide instead:
@@ -355,9 +362,9 @@ the key identifies a player, and the host can kick and ban them. Anything strong
 |---|---|---|
 | 0 | The transport and the session clock in the engine, tested between two processes | ✔ 2026-12-15 (`net::Node`, `--net-check`) |
 | 1 | Two cars in free roam on a home network (`--host`, `--connect`): states, prediction, contact | ✔ 2026-12-15: two PCs on a home network, LA Canyons, "worked perfect" (the user); the headset to try |
-| 2 | Lobbies by code through the lobby service, the relay in it; the launcher's host and join | the service's `game`, lobbies by code (6099d9c), the relay (195fe59, live on xn.xelee.net) ✔ 2026-12-15; the launcher's lobby handed to the drives ✔ 2026-12-16 (`--lobby-wait`); its screens ✔ 2026-12-16 (Ready, installing, Back to lobby to come) |
+| 2 | Lobbies by code through the lobby service, the relay in it; the launcher's host and join | the service's `game`, lobbies by code (6099d9c), the relay (195fe59, live on xn.xelee.net) ✔ 2026-12-15; the launcher's lobby handed to the drives ✔ 2026-12-16 (`--lobby-wait`); its screens ✔ 2026-12-16; Ready, Wait for ready, each player's status, back to the lobby, Join drive ✔ 2026-12-16 (installing a missing track to come) |
 | 3 | Joining a drive under way, free roam first: the lobby open while driving, the car read without a hitch, a free place to start | free roam ✔ 2026-12-15: the host drives at once, joins and leaves while it does, the joiners in pit boxes |
-| 4 | The host's conditions: the record, the session clock's weather, late joiners | |
+| 4 | The host's conditions: the record, the session clock's weather, late joiners | ✔ 2026-12-16 ("Conditions": the record and late joiners; the headset to try) |
 | 5 | Traffic: nearest player owns it, sent along the lanes | ✔ 2026-12-16 (what's above; wrecks and headsets to try) |
 | 6 | Races: the grid, the lights, laps and results, AI cars on the host; a joiner watches until the next | |
 | 7 | Up to 8 players on Quests and PCs, measured in the headset | |

@@ -35,4 +35,12 @@ std::optional<ui::PauseView::Options::Traffic> roam_traffic(const Drive& drive) 
     return t;
 }
 
+std::optional<ui::PauseView::Options::Online> pause_online(const Drive& drive) {
+    if (!drive.online()) return std::nullopt;
+    ui::PauseView::Options::Online o;
+    o.host = drive.online_host(), o.code = drive.lobby_code(), o.locked = !o.host && drive.conditions_shared();
+    for (const Drive::OnlinePlayer& p : drive.online_players()) o.players.push_back({p.name, p.car, p.you, p.host, p.stand_in, p.ping_ms});
+    return o;
+}
+
 } // namespace openac::app

@@ -79,6 +79,18 @@ Pictures: `--pause-shot out.png --screen roam` (Enhanced, dry: Clouds), `roam-ra
 `roam-traffic`, `roam-no-lanes`, `roam-settings` (the settings over free roam: View, Picture and, in a headset, Wheel),
 `--panel` for the headset's.
 
+## Online
+
+A drive with others ([MULTIPLAYER.md](MULTIPLAYER.md)) doesn't stop under its menu: the others drive on and the links
+are kept, so the menu is titled **Menu**, and our car coasts to a stop under it (the brake half on). Beside the buttons,
+**Players** first, then Weather and Traffic in free roam: each player in the drive (the host first) with its car (red,
+with "stand-in", when we lack it), the round trip we know to it (the host's to each guest; a guest's to the host), and
+the lobby's **CODE** under them. Exit is **End drive for everyone** for the host (everyone back to the lobby) and **Back
+to lobby** for a guest, both in red; there is no session's results screen online. A guest's Weather and Traffic are the
+host's (MULTIPLAYER.md "Conditions"): a padlock beside the tabs, the sliders and choices held.
+
+Pictures: `--pause-shot out.png --screen online-host | online-guest | online-guest-weather`.
+
 ## Settings
 
 They apply at once, behind the screen.

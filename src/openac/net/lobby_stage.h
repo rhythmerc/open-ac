@@ -13,6 +13,7 @@
 #include "openac/net/lobby.h"
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
@@ -31,7 +32,9 @@ struct LobbyStageOptions {
     std::string name;          // ours, as the others see it
     bool host = false;
     LobbySettings settings;    // the host's: the lobby's
-    std::string code;          // a guest's: the lobby's
+    std::string code;          // a guest's: the lobby's (joined again when back from a drive: the same seat)
+    std::string lobby_id;      // the host's back from its drive: the lobby taken back (its state "open" again), not opened
+    PlayerStatus status;       // ours, as the others see it (set_status)
 };
 
 class LobbyStage {
@@ -48,6 +51,7 @@ public:
         std::vector<LobbyMember> members;  // everyone else (a guest's: the host first)
         int seat = 0;                      // ours (0: the host)
         std::string gone;                  // the lobby is no more (closed by the host, ...): why
+        bool started = false;              // seen going from "open" to "playing" (the host started it) since we're in it
         long version = 0;                  // up by one each time any of it changes
     };
     View view() const;
@@ -58,7 +62,11 @@ public:
     // The host's: the lobby's settings changed (its name, seats, track, mode, the game's fields); sent in the background,
     // the latest only. Seats fewer than those in it are refused: view().settings keeps what the service has.
     void set_settings(const LobbySettings& settings);
-    // Stops the calls and our place at the relay without closing or leaving: the drive takes the lobby over.
+    // Ours, as the others see it: sent at once (a guest's with its call, which keeps it in the lobby; the host's on its
+    // heartbeat).
+    void set_status(const PlayerStatus& status);
+    // Stops the calls and our place at the relay without closing or leaving: the drive takes the lobby over (a guest's
+    // status "driving" said first).
     void hand_over();
 
 private:
@@ -72,6 +80,10 @@ private:
     View view_;
     bool start_ = false, stop_ = false, handed_ = false;
     std::optional<LobbySettings> to_send_, retry_; // the host's settings not yet sent; not sent for want of the service
+    PlayerStatus status_;
+    bool status_new_ = false;
+    // The host's back from its drive: everyone in it kept until then (their launchers come back to it), by the roster.
+    std::chrono::steady_clock::time_point keep_all_until_{};
     std::thread thread_;
 };
 

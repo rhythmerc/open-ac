@@ -387,9 +387,16 @@ struct DriveScene : HeadsetScene {
             }
             menu_open = pause_new = ended = true, debug_open = false;
         }
-        // Paused while the panel shows or a drive is read.
-        if (!menu_open && !loading()) {
+        // Online the host ended the drive: back to the launcher's lobby.
+        if (!loading() && drive->back_to_lobby()) {
+            leave_drive();
+            return;
+        }
+        // Paused while the panel shows or a drive is read; online the world goes on under the menu (the others drive, the
+        // links must be kept): ours coasts to a stop.
+        if ((!menu_open || drive->online()) && !loading()) {
             sim::Controls c = input.controls(dt, true);
+            if (menu_open) c = {}, c.brake = 0.5;
             c.throttle = std::max(c.throttle, opt.throttle);
             if (opt.steer != 0) c.steer = opt.steer;
             // The hands on the motion wheel (or a held check's steering): the angle as it is.
@@ -556,7 +563,7 @@ struct DriveScene : HeadsetScene {
             current.traffic.cars = density == "off" ? 0 : cars;
         };
         pause = ui::PauseView::create(r, {true, kDebugPanel, drive->session().car, drive->session().track, drive->session().kind == "race",
-                                          roam_weather(*drive), roam_traffic(*drive)}, std::move(a));
+                                          roam_weather(*drive), roam_traffic(*drive), pause_online(*drive)}, std::move(a));
     }
     // What the pause screen asked for, where the session is at hand.
     void after_pause(gt3r::xr::Session& session) {
@@ -581,6 +588,7 @@ struct DriveScene : HeadsetScene {
             pause_new = false;
             shown = player_settings(chosen);
             if (const auto w = roam_weather(*drive)) pause->weather(*w); // (the clock moved on since)
+            if (const auto o = pause_online(*drive)) pause->online(*o);
             pause->open(drive->timer(), shown);
             if (ended) pause->race(drive->race_final()), pause->show(ui::PauseView::Screen::Results);
             if (!opt.pause.empty() && !pause_checked) {

@@ -608,10 +608,11 @@ transfer::Snapshot made_up_headset(const std::string& state, const launcher::Lib
     return h;
 }
 
-// A lobby made up for a picture (LauncherOptions::lobby_state), shown on `screen` (lobby, join, car, track, mode).
+// A lobby made up for a picture (LauncherOptions::lobby_state), shown on `screen` (lobby, join, car, track, mode). The
+// others say where they are: ready, installing the track, without it, driving; one's car we lack (a stand-in).
 void made_up_lobby(LauncherView& view, const std::string& state, const launcher::Session& s, const std::string& screen) {
     using Lobby = LauncherView::Lobby;
-    const bool guest = state == "typing" || state == "joining" || state == "failed" || state == "joined";
+    const bool guest = state == "typing" || state == "joining" || state == "failed" || state == "joined" || state == "ready" || state == "playing";
     view.go_online(guest ? "join" : "host");
     const auto key = [&](SDL_Keycode k) {
         SDL_Event e{};
@@ -621,18 +622,32 @@ void made_up_lobby(LauncherView& view, const std::string& state, const launcher:
     if (state == "typing" || state == "joining" || state == "failed")
         for (const SDL_Keycode k : {SDLK_K, SDLK_7, SDLK_M, SDLK_Q, SDLK_2}) key(k);
     if (state == "joining" || state == "failed") key(SDLK_D);
+    if (state == "waiting") view.press_online("ol_wait");
+    const auto said = [](const char* where, bool ready, const char* car, const char* car_name, bool track = true, int got = -1) {
+        net::PlayerStatus st;
+        st.said = true, st.where = where, st.ready = ready, st.car = car, st.car_name = car_name, st.track = track, st.got = got;
+        return st;
+    };
+    const bool driving = state == "playing";
+    const Lobby::Player marlo{"MARLO", "", true, false, said(driving ? "driving" : "lobby", false, "ks_mazda_mx5_nd", "Mazda MX-5 ND")};
+    const Lobby::Player pixel{"PIXEL", "", false, false, said("lobby", true, "bmw_1m", "BMW 1M")};
+    const Lobby::Player koopa{"KOOPA", "", false, false, said(driving ? "driving" : "lobby", false, "ks_toyota_ae86", "Toyota AE86", false, driving ? -1 : 40)};
+    const Lobby::Player daisy{"DAISY", "", false, false, said(driving ? "driving" : "lobby", state != "back", "made_up_gt3", "Porsche 911 GT3 R", state != "waiting")};
     Lobby l;
     l.host = !guest, l.code = "K7MQ2D";
-    l.settings = launcher::lobby_settings_of(s, 4, guest ? "MARLO's lobby" : "");
+    l.settings = launcher::lobby_settings_of(s, 4, guest ? "MARLO's lobby" : "", state == "joined" || state == "ready");
     if (state == "host" || state == "typing") l.state = Lobby::State::None, l.players = {{"MARLO", "", false, true}};
     else if (state == "opening") l.state = Lobby::State::Opening, l.players = {{"MARLO", "", true, true}};
     else if (state == "open-alone") l.state = Lobby::State::Open, l.players = {{"MARLO", "", true, true}};
-    else if (state == "open") l.state = Lobby::State::Open, l.players = {{"MARLO", "", true, true}, {"PIXEL", "", false, false}, {"KOOPA", "", false, false}, {"DAISY", "", false, false}};
-    else if (state == "joining") l.state = Lobby::State::Joining, l.players = {{"PIXEL", "", false, true}};
+    else if (state == "open" || state == "waiting" || state == "back") {
+        l.state = Lobby::State::Open, l.players = {{"MARLO", "", true, true}, pixel, koopa, daisy};
+        if (state == "back") l.players[1].status.ready = l.players[2].status.ready = false, l.players[2].status.got = -1;
+    } else if (state == "joining") l.state = Lobby::State::Joining, l.players = {{"PIXEL", "", false, true}};
     else if (state == "failed") l.state = Lobby::State::Failed, l.error = "No lobby with that code", l.players = {{"PIXEL", "", false, true}};
-    else l.state = Lobby::State::Joined, l.players = {{"MARLO", "", true, false}, {"PIXEL", "", false, true}, {"KOOPA", "", false, false}, {"DAISY", "", false, false}};
+    else l.state = driving ? Lobby::State::Playing : Lobby::State::Joined, l.players = {marlo, {"PIXEL", "", false, true}, koopa, daisy};
     if (state == "host" || state == "typing") l.code.clear();
     view.set_lobby(l);
+    if (state == "ready") view.press_online("ol_go");
     view.show(screen_of(screen));
 }
 
@@ -889,6 +904,13 @@ int run_launcher(const LauncherOptions& o) {
         actions.join_lobby = [&](const std::string& code) { lobby.join(code), view->set_lobby(lobby.lobby()); };
         actions.end_lobby = [&] { lobby.end(), view->set_lobby(lobby.lobby()); };
         actions.start_lobby = [&] { lobby.start(), view->set_lobby(lobby.lobby()); };
+        actions.lobby_status = [&](const net::PlayerStatus& st) { lobby.set_status(st); };
+        actions.join_drive = [&] { lobby.join_drive(); }; // (its drive starts from the lobby's news, as at a start)
+        // A lobby the drive took, kept to come back to (the Quest's launcher is gone while the headset drives).
+        lobby.keep_return_in(user_data_folder() + "/lobby-return.json");
+#if defined(SDL_PLATFORM_ANDROID)
+        lobby.come_back(); // (back from the headset's drive: into its lobby again)
+#endif
         actions.cancel = [&] { drive.end(), view->leave_starting(); };
         // A race's results, when its drive was left for them (launched.h): over the launcher until Restart (the same
         // race again) or Exit.

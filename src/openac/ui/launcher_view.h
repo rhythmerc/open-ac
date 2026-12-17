@@ -57,12 +57,16 @@ public:
         std::function<void(const net::LobbySettings&)> open_lobby, lobby_settings;
         std::function<void(const std::string& code)> join_lobby;
         std::function<void()> end_lobby, start_lobby;
+        // Ours as the lobby's players see it (where, ready, our car, whether we have the track): again as it changes.
+        std::function<void(const net::PlayerStatus&)> lobby_status;
+        std::function<void()> join_drive; // a guest's: into the drive the others are on (free roam), the lobby handed to it
     };
     // A lobby as the app's net::LobbyStage has it (set_lobby).
     struct Lobby {
-        // Opening (the host's) or Joining: the calls going; Open (the host's) or Joined; Starting: started, the drive
-        // coming; Failed: not opened or joined, or gone (`error` says why).
-        enum class State { None, Opening, Open, Joining, Joined, Starting, Failed };
+        // Opening (the host's) or Joining: the calls going; Open (the host's) or Joined; Playing (a guest's): the others
+        // driving without us (back from the drive, or joined while they drive); Starting: started, the drive coming;
+        // Failed: not opened or joined, or gone (`error` says why).
+        enum class State { None, Opening, Open, Joining, Joined, Playing, Starting, Failed };
         State state = State::None;
         bool host = false;
         std::string code;            // six characters ("K7M2QD"), shown "K7M-Q2D"
@@ -71,6 +75,7 @@ public:
         struct Player {
             std::string name, tag;
             bool host = false, you = false;
+            net::PlayerStatus status; // what it says of itself (ours: the view's own)
         };
         std::vector<Player> players; // the host first, we among them
     };
@@ -132,6 +137,8 @@ public:
     // Online: "solo", "host" or "join" (the header's choice).
     std::string online() const;
     void go_online(const std::string& to); // as the header's Solo, Host or Join pressed
+    // As the Lobby screen's controls pressed, for pictures: "ol_wait" (the host's Wait for ready), "ol_go" (its button).
+    void press_online(const std::string& name);
     // Whether the library has the session's car and track, so Drive starts it.
     bool can_drive() const;
     const launcher::Session& session() const;

@@ -613,6 +613,20 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .players { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; overflow: hidden auto; }
 .player { display: flex; align-items: center; gap: 16dp; height: 64dp; border-top: 1dp var(--oa-hairline); }
 .player.open .grow { color: var(--oa-index); font-size: 15dp; }
+.pl-car line-icon { display: inline-block; width: 14dp; height: 14dp; margin-right: 5dp; vertical-align: -2dp; color: var(--oa-danger); icon-stroke: 2.4; }
+.pl-car.stand-in { color: var(--oa-danger); }
+.pl-car .dim { color: var(--oa-text-2); }
+.pl-status { flex: 0 0 auto; width: 170dp; display: flex; flex-direction: column; align-items: flex-end; }
+.pl-said { display: flex; align-items: center; gap: 8dp; font-size: 15dp; font-weight: 600; color: var(--oa-text-2); }
+.pl-said line-icon { width: 16dp; height: 16dp; icon-stroke: 2.2; }
+.pl-dot { width: 10dp; height: 10dp; box-sizing: border-box; border-radius: 5dp; border: 1.5dp var(--oa-text-2); }
+.pl-status.st-ready .pl-said, .pl-status.st-drive .pl-said { color: var(--oa-text); }
+.pl-status.st-ready .pl-dot { border-color: var(--oa-accent); background-color: var(--oa-accent); }
+.pl-status.st-drive line-icon { color: var(--oa-accent); }
+.pl-status.st-get .pl-said { color: var(--oa-caution); }
+.pl-status.st-no .pl-said { color: var(--oa-danger); }
+.pl-meter { width: 120dp; height: 6dp; margin-top: 6dp; border-radius: 3dp; background-color: var(--oa-track); }
+.pl-meter-fill { height: 6dp; border-radius: 3dp; background-color: var(--oa-caution); }
 .seat-ring { width: 40dp; height: 40dp; box-sizing: border-box; border: 1.5dp var(--oa-index); border-radius: 20dp; }
 .pl-name { font-family: "Archivo Item"; font-weight: 600; font-size: 17dp; }
 .player.open .pl-name { font-family: "Inter HUD"; font-weight: 400; font-size: 15dp; color: var(--oa-index); }
@@ -622,6 +636,7 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .lobby-panel .grid-head { margin-bottom: 12dp; }
 .lobby-panel .grid-head line-icon, .picked .grid-head line-icon { width: 18dp; height: 18dp; color: var(--oa-text-2); icon-stroke: 1.8; }
 .ol-row { display: flex; align-items: center; gap: 14dp; height: 58dp; border-top: 1dp var(--oa-hairline); font-size: 16dp; }
+.ol-row p.grow { white-space: nowrap; margin-right: 10dp; }
 .ol-row line-icon { flex: 0 0 auto; width: 20dp; height: 20dp; color: var(--oa-text-2); icon-stroke: 1.7; }
 .ol-value { font-family: "Archivo Item"; font-weight: 600; font-size: 17dp; }
 .ol-name { flex: 0 0 178dp; width: 178dp; }

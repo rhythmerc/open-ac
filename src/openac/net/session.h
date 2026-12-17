@@ -17,6 +17,7 @@
 // open-ac's datagrams begin "OACN"; its protocol is kProtocol.
 
 #include "openac/net/car_state.h"
+#include "openac/net/player_status.h"
 
 #include "net/node.h"
 
@@ -56,6 +57,10 @@ struct SessionOptions {
     std::string lobby_id;          // a host's: the lobby the launcher opened and started (LobbyStage), taken over, its
                                    // members expected; with `code`. Empty: a lobby of its own
     std::string identity_file;     // the install's key (net::identity_file()); empty: a new one each time
+    // Started from a launcher's lobby (docs/LAUNCHER.md "Online"): closing goes back to it, not out of it: the host's
+    // lobby open in the launchers again with everyone in it, a guest's seat kept (its launcher joins it again).
+    bool back_to_lobby = false;
+    PlayerStatus status;           // the host's, as the lobby's players see it (on its heartbeats: "driving")
     std::function<void(const std::string&)> on_code; // the host's: its lobby's code, as soon as there is one
     double relay_after_s = 3;      // a guest's: the lobby's relay tried too once the host is this long unanswered
     bool relay_only = false;       // a guest's: through the relay only (to try it)
@@ -102,7 +107,7 @@ public:
     // The link to the host (a guest's) or to the guest (the host's) of a player: round trip and loss, for a log.
     std::optional<gt3r::net::LinkInfo> link(int id) const;
 
-    // Ends the session: Bye to everyone, the lobby closed (the host's) or left (a guest's).
+    // Ends the session: Bye to everyone, the lobby closed (the host's) or left (a guest's); with back_to_lobby, kept.
     void close();
 
 private:

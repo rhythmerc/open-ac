@@ -5,6 +5,7 @@
 #include "test_framework.h"
 
 #include "openac/net/car_state.h"
+#include "openac/net/conditions_wire.h"
 #include "openac/net/identity.h"
 #include "openac/net/lobby.h"
 #include "openac/net/lobby_stage.h"
@@ -550,17 +551,49 @@ TEST(net_lobby_stage_handed_to_the_drives) {
         std::string err_g, err_h;
         std::atomic<bool> guest_done{false};
         SessionOptions gs = options(false, 0, "GUEST");
-        gs.lobby_url = url, gs.code = view.code, gs.wait_s = 20, gs.identity_file = guest_key;
+        gs.lobby_url = url, gs.code = view.code, gs.wait_s = 20, gs.identity_file = guest_key, gs.back_to_lobby = true;
         std::thread tg([&] { guest = Session::start(gs, &err_g), guest_done = true; });
         std::this_thread::sleep_for(std::chrono::milliseconds(1500));
         SessionOptions hs = options(true, 0, ho.name);
         hs.lobby_url = url, hs.lobby_id = view.id, hs.code = view.code, hs.players = 3, hs.open = !race, hs.identity_file = host_key;
+        hs.back_to_lobby = true;
         host = Session::start(hs, &err_h);
         CHECK(host != nullptr);
         for (int i = 0; i < 2000 && host && !guest_done; ++i) host->poll({}, {}), std::this_thread::sleep_for(std::chrono::milliseconds(5));
         tg.join();
         std::printf("  %s: %s | %s\n", race ? "race" : "free roam", err_h.c_str(), err_g.c_str());
         CHECK(host && guest && guest->me().id == 1 && host->others().size() == 1);
+        // Over, back to the launchers' lobby: the guest's drive leaves nothing, the host's opens it again with everyone
+        // in it, and its launcher takes it back.
+        guest.reset(), host.reset();
+        net::LobbyStageOptions back = ho;
+        back.lobby_id = view.id, back.code = view.code;
+        auto again = net::LobbyStage::open(back, &why);
+        CHECK(again != nullptr);
+        if (again) {
+            const auto v = again->view();
+            CHECK(v.state == "open" && v.code == view.code && v.members.size() == 1 && v.members[0].name == "GUEST");
+            CHECK(!v.members.empty() && v.members[0].status.where == "driving"); // (as its launcher said at the hand-over)
+        }
     }
     std::filesystem::remove_all(dir);
+}
+
+TEST(net_player_status_and_conditions) {
+    // What a player says of itself, as the service keeps it and back.
+    net::PlayerStatus st;
+    st.said = true, st.where = "driving", st.ready = true, st.car = "ks_car", st.car_name = "A Car", st.track = false, st.got = 40;
+    CHECK(net::PlayerStatus::of(st.to_json()) == st);
+    CHECK(!net::PlayerStatus::of(json::Value()).said);
+    // The host's conditions: through the wire, its time of day run on at its pace.
+    namespace wire = net::conditions_wire;
+    wire::Conditions c;
+    c.made = true, c.rain = 0.4f, c.cover = 0.7f, c.fog_km = 3.5f, c.wind = 22, c.storm = 0.25f;
+    c.hours = 23.5, c.time = 5'000'000'000.0, c.time_speed = 60, c.wetness = 0.6f, c.water = 0.2f, c.density = "heavy";
+    const auto got = wire::read(wire::pack(c), 5'000'001'000.0);
+    CHECK(got && got->made && got->rain == 0.4f && got->cover == 0.7f && got->fog_km == 3.5f && got->wind == 22 && got->storm == 0.25f);
+    CHECK(got && got->time == c.time && got->time_speed == 60 && got->wetness == 0.6f && got->density == "heavy");
+    // At 60 times the clock a minute is an hour: 60 s past 23:30 is 00:30.
+    CHECK(got && std::abs(wire::hours_at(*got, c.time + 60'000) - 0.5) < 1e-6);
+    CHECK(!wire::read(gt3r::Bytes{wire::kConditions, 1}, 0)); // (cut short)
 }

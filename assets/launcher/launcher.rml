@@ -356,7 +356,12 @@
 		<div class="players">
 			<div class="player" data-for="p : ol_players" data-class-open="p.open">
 				<p class="ol-face big" data-if="!p.open">{{p.initial}}</p><div class="seat-ring" data-if="p.open"/>
-				<div class="grow"><p class="pl-name">{{p.name}}<span class="chip" data-if="p.host">HOST</span><span class="chip" data-if="p.you">YOU</span></p><p class="small" data-if="p.line != ''">{{p.line}}</p></div>
+				<div class="grow"><p class="pl-name">{{p.name}}<span class="chip" data-if="p.host">HOST</span><span class="chip" data-if="p.you">YOU</span></p>
+					<p class="small pl-car" data-if="p.line != ''" data-class-stand-in="p.stand_in"><line-icon name="no" data-if="p.stand_in"/>{{p.line}}<span class="dim" data-if="p.stand_in"> · stand-in</span></p></div>
+				<div class="pl-status" data-if="p.mark != ''" data-class-st-ready="p.mark == 'ready'" data-class-st-wait="p.mark == 'wait'" data-class-st-drive="p.mark == 'drive'" data-class-st-get="p.mark == 'get'" data-class-st-no="p.mark == 'no'">
+					<div class="pl-said"><div class="pl-dot" data-if="p.mark == 'ready' || p.mark == 'wait'"/><line-icon name="freeroam" data-if="p.mark == 'drive'"/><line-icon name="get" data-if="p.mark == 'get'"/><line-icon name="no" data-if="p.mark == 'no'"/><p>{{p.said}}</p></div>
+					<div class="pl-meter" data-if="p.got &gt;= 0"><div class="pl-meter-fill" data-style-width="p.share"/></div>
+				</div>
 			</div>
 		</div>
 	</section>
@@ -371,6 +376,9 @@
 		<div class="ol-row"><line-icon name="seats"/><p class="grow">Seats</p>
 			<div class="ol-step" data-if="ol_host"><button class="round" data-event-click="ol_seats('-')"><line-icon name="left"/></button><p class="ol-value">{{ol_seats_fig}}</p><button class="round" data-event-click="ol_seats('+')"><line-icon name="right"/></button></div>
 			<p class="ol-value" data-if="!ol_host">{{ol_seats_fig}}</p></div>
+		<div class="ol-row"><line-icon name="check"/><p class="grow">Wait for ready</p>
+			<div class="ol-step" data-if="ol_host"><button class="round" data-event-click="ol_wait"><line-icon name="left"/></button><p class="ol-value">{{ol_wait_fig}}</p><button class="round" data-event-click="ol_wait"><line-icon name="right"/></button></div>
+			<p class="ol-value" data-if="!ol_host">{{ol_wait_fig}}</p></div>
 		<div class="grow"/>
 		<div class="ol-end" data-if="ol_in"><button class="outlined danger" data-if="ol_host" data-event-click="ol_end">Close lobby</button><button class="outlined danger" data-if="!ol_host" data-event-click="ol_end">Leave lobby</button></div>
 	</section>

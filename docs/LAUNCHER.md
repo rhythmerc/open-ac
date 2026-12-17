@@ -106,16 +106,22 @@ the launcher as it was; Host and Join keep the Car, Track and Mode screens and a
 
 - **Host**: the Lobby screen. Before it opens: six empty code slots, the host alone among the players with the open
   seats under, and the lobby's panel: **Name** (the host's name and "'s lobby" until changed, 20 characters at most),
-  **Visibility** (Private, held: the arrows grayed, public lobbies to come), **Seats** (2 to 8, never fewer than are in).
-  **Open lobby** opens it with the session's track, layout, mode and conditions; then the code, large, with Copy, and
-  the players as they join. **Start** once someone has joined ("Waiting for players" under it until then); **Close
-  lobby** in the panel. While it is open the host's Track, Mode and lobby changes reach the service as they are made
+  **Visibility** (Private, held: the arrows grayed, public lobbies to come), **Seats** (2 to 8, never fewer than are in),
+  **Wait for ready** (Off or On). **Open lobby** opens it with the session's track, layout, mode and conditions; then
+  the code, large, with Copy, and the players as they join. **Start** once someone has joined ("Waiting for players"
+  under it until then; then "2 of 3 ready"), with Wait for ready only once every guest is ready; **Close lobby** in the
+  panel. While it is open the host's Track, Mode and lobby changes reach the service as they are made
   (`LobbyStage::set_settings`), and Hot lap is not offered (online: Free roam and Race).
 - **Join**: six slots and a keypad (the headset's; a keyboard types, Ctrl+V and Paste paste); **Join** once six are
   in, its failure under the slots in red ("No lobby with that code"). Joined: the Lobby screen with the host's code,
   name, players and settings, locked; the guest's Track and Mode are the host's, locked (a padlock beside their
-  labels, the Track screen the host's pick and the players), its Car its own. The button: **Waiting** for the host,
-  or "You don't have this track". **Leave lobby** in the panel.
+  labels, the Track screen the host's pick and the players), its Car its own. The button: **Ready** (then **Not
+  ready**, "Waiting for MARLO" under it), or "You don't have this track". **Leave lobby** in the panel.
+- **Each player's row**: its car (red with a slashed circle and "stand-in" when we lack it: ours is drawn in its
+  place), and where it is: Ready (a dot), Not ready (a ring), Driving, Installing (a meter), No track. Each launcher
+  says its own to the service (`net::PlayerStatus`, the service's member status: where, ready, its car, whether it has
+  the track), at once when it changes; a guest's call every 3 s keeps it in the lobby while the host's drive doesn't
+  list it.
 - Away from the Lobby screen the header shows the lobby: its code, the players' initials, how many are in, and
   **Close lobby** or **Leave lobby**. Solo, Host and Join stay put while in a lobby.
 - Started: each player's drive, the lobby handed over to it (`LobbyStage::hand_over`): the host's with `--host
@@ -123,16 +129,25 @@ the launcher as it was; Host and Join keep the Car, Track and Mode screens and a
   lines in `args.txt`. The guest's session is the host's and is not kept in `session.json` (its own comes back on
   leaving, its car as last chosen). The traffic is the host's (its density and chosen cars; shared as MULTIPLAYER.md
   "Traffic" says).
+- **Back to the lobby**: a drive started from the lobby goes back to it when it ends (the host's End drive for
+  everyone, a guest's Back to lobby, the window closed): the host's lobby taken back by its launcher, open again with
+  everyone still in it (`LobbyStageOptions::lobby_id`), a guest's joined again in its seat (not ready again). The
+  host's drive ending ends everyone's: their drives see the host gone and leave for the lobby too. The Quest's
+  launcher isn't there while the headset drives: the lobby it handed over is kept in `lobby-return.json`, and the
+  launcher goes back to it when it starts (`LauncherLobby::come_back`).
+- **Join drive**: a guest in a lobby whose free roam goes on without it (back from it, or joined while the others
+  drive) sees the drivers as Driving and **Join drive**, which starts its drive into theirs; a race's says "Race on".
 - Our name: `--name`, else the computer's user's, else (on the headset) the Steam account's.
 - Guests look at the lobby every 3 s (the service tells them of joins and the start at once, of settings not); the
   host every 10 s. The calls are on threads of their own: the launcher's frames never wait (`src/app/launcher_lobby.h`).
 
 Pictures: `--screen lobby | join | car | track | mode --lobby-state <state>`, a lobby made up: the host's `host`
-(before it opens), `opening`, `open` (four in), `open-alone`; a guest's `typing` (five characters), `joining`,
-`failed`, `joined`.
+(before it opens), `opening`, `open` (four in: ready, installing, no track and a stand-in), `open-alone`, `waiting`
+(Wait for ready, not everyone ready), `back` (back from a drive); a guest's `typing` (five characters), `joining`,
+`failed`, `joined`, `ready` (Ready pressed), `playing` (the others driving: Join drive).
 
-Still to come (the lobby frames' parts 2 to 4): a guest's Ready and the host's Wait for ready, missing cars and tracks
-installed from the lobby, the menu and results in an online drive with Back to lobby, and an online race's grid.
+Still to come: missing tracks installed from the lobby (Steam's; the Installing row is the service's already), an online
+race's grid and results with Continue to the lobby (milestone 6), public lobbies.
 
 ## Starting the drive
 

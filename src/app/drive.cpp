@@ -1,5 +1,7 @@
 #include "drive.h"
 
+#include "launched.h"
+
 #include "car_files.h"
 #include "other_cars.h"
 #include "car_shadows.h"
@@ -932,6 +934,10 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         if (so.me.name.empty()) so.me.name = "player";
         so.me.car = base_name(opt.car), so.me.skin = opt.skin;
         so.track = base_name(opt.track), so.layout = opt.layout;
+        // From the launcher's lobby: back to it once over (the host's open there again, a guest's seat kept).
+        so.back_to_lobby = launched() && !so.lobby_url.empty() && (!so.host || !so.lobby_id.empty());
+        so.status.said = true, so.status.car = base_name(opt.car), so.status.car_name = d->session_.car;
+        d->net_back_ = so.back_to_lobby;
         std::string why;
         d->net_ = net::Session::start(so, &why);
         if (!d->net_) {
@@ -2757,9 +2763,27 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
 
 static_assert(MultiplayerOptions{}.port == net::kDefaultPort);
 
+std::vector<Drive::OnlinePlayer> Drive::online_players() const {
+    std::vector<OnlinePlayer> out;
+    if (!net_ || net_ended_) return out;
+    out.push_back({net_->me().name, session_.car, true, net_->host(), false, -1});
+    for (const Remote& r : remotes_) {
+        if (r.id < 0) continue;
+        OnlinePlayer p{r.name, r.car_name, false, r.id == 0, r.stand_in, -1};
+        // The round trip we know: the host's to each guest; a guest's to the host.
+        if (const auto info = net_->link(r.id); info && (net_->host() || r.id == 0)) p.ping_ms = int(std::lround(info->rtt_ms));
+        out.push_back(std::move(p));
+    }
+    std::stable_sort(out.begin(), out.end(), [](const OnlinePlayer& a, const OnlinePlayer& b) { return a.host > b.host; });
+    return out;
+}
+
+std::string Drive::lobby_code() const { return net_ ? net_->code() : std::string(); }
+
 void Drive::add_player(const net::Player& p) {
     // The host's traffic to each newcomer: its lanes (theirs must be the same) and density ("off": none).
     if (net_->host()) send_traffic(net::traffic_wire::setup(traffic_ ? traffic_->signature() : 0, traffic_ ? traffic_density_ : "off"), true);
+    conditions_told_.reset(); // (the host's conditions to it with the next step)
     OtherCar c{net_car_, net_skin_};
     std::error_code ec;
     const std::filesystem::path ours(net_car_);
@@ -2771,7 +2795,10 @@ void Drive::add_player(const net::Player& p) {
                     p.car.c_str());
     }
     Remote r;
-    r.id = p.id, r.name = p.name;
+    r.id = p.id, r.name = p.name, r.car = p.car, r.stand_in = c.car == net_car_ && p.car != base_name(net_car_);
+    if (const auto bytes = gt3r::read_host_file(c.car + "/ui/ui_car.json"))
+        r.car_name = ac::ui_json_name(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()));
+    if (r.stand_in || r.car_name.empty()) r.car_name = p.car;
     sound::Mixer* mixer = sound_ ? mixer_.get() : nullptr;
     r.coming = std::async(std::launch::async, [c, o = net_cars_, mixer, game = game_folder_] {
         Remote::Arrival a;
@@ -2842,7 +2869,7 @@ void Drive::step_players(double seconds) {
         [&](const net::Player& p) { add_player(p); }, [&](int from, gt3r::ByteSpan body) { hear_traffic_message(from, body); });
     arrive_players();
     if (net_->over()) {
-        std::printf("multiplayer: %s; driving on alone\n", net_->over_reason().c_str());
+        std::printf("multiplayer: %s; %s\n", net_->over_reason().c_str(), net_back_ ? "back to the lobby" : "driving on alone");
         for (Remote& r : remotes_) {
             if (traffic_ && r.id >= 0) traffic_->adopt(r.id);
             gone(r);
@@ -2851,6 +2878,7 @@ void Drive::step_players(double seconds) {
         net_ended_ = true;
         return;
     }
+    share_conditions(seconds);
     // Ours to the others, 30 times a second.
     net_send_wait_ -= seconds;
     if (net_send_wait_ <= 0) {
@@ -3349,10 +3377,61 @@ void Drive::tell_traffic(double seconds) {
     }
 }
 
+net::conditions_wire::Conditions Drive::conditions_now() const {
+    net::conditions_wire::Conditions c;
+    c.made = has_made_weather(), c.rain = made_rain_, c.cover = made_cover_, c.fog_km = fog_km(), c.wind = wind(), c.storm = storm();
+    c.hours = hours_, c.time = net_->session_ms(), c.time_speed = float(time_speed_);
+    c.wetness = rain_.wetness, c.water = rain_.water;
+    if (traffic_) c.density = traffic_density_;
+    return c;
+}
+
+void Drive::share_conditions(double seconds) {
+    if (!net_->host()) return;
+    namespace wire = net::conditions_wire;
+    const wire::Conditions now = conditions_now();
+    // Sent when the host changes them (the time of day moved by more than its clock does), and every 10 s.
+    bool changed = !conditions_told_;
+    if (const auto& t = conditions_told_) {
+        const double drift = std::abs(wire::hours_at(*t, now.time) - now.hours);
+        changed = t->made != now.made || t->rain != now.rain || t->cover != now.cover || t->fog_km != now.fog_km || t->wind != now.wind ||
+                  t->storm != now.storm || t->time_speed != now.time_speed || t->density != now.density || std::min(drift, 24 - drift) > 0.01;
+    }
+    conditions_wait_ -= seconds;
+    if (!changed && conditions_wait_ > 0) return;
+    if (!net_->others().empty() && !net_->send_message(wire::pack(now), true)) return;
+    conditions_told_ = now, conditions_wait_ = 10;
+}
+
+void Drive::take_conditions(const net::conditions_wire::Conditions& c) {
+    namespace wire = net::conditions_wire;
+    const auto differs = [](float a, float b) { return std::abs(a - b) > 1e-4f; };
+    if (c.made && has_made_weather()) {
+        if (differs(made_rain_, c.rain)) set_made_rain(c.rain);
+        if (differs(made_cover_, c.cover)) set_made_cover(c.cover);
+        if (differs(fog_km(), c.fog_km)) set_fog_km(c.fog_km);
+        if (differs(wind(), c.wind)) set_wind(c.wind);
+        if (differs(storm(), c.storm)) set_storm(c.storm);
+    }
+    const double h = wire::hours_at(c, net_->session_ms()), off = std::abs(h - hours_);
+    if (std::min(off, 24 - off) > 0.01) set_hours(h); // (more than half a minute off)
+    set_time_speed(c.time_speed);
+    // What builds up, kept with the host's.
+    if (std::abs(rain_.wetness - c.wetness) > 0.05f) rain_.wetness = c.wetness;
+    if (std::abs(rain_.water - c.water) > 0.05f) rain_.water = c.water;
+    if (traffic_ && traffic_shared_ && !c.density.empty() && c.density != traffic_density_) set_traffic_density(c.density);
+    if (!conditions_shared_) std::printf("multiplayer: the host's conditions taken\n"), std::fflush(stdout);
+    conditions_shared_ = true;
+}
+
 void Drive::hear_traffic_message(int from, gt3r::ByteSpan body) {
     namespace wire = net::traffic_wire;
     if (body.empty()) return;
     const double now = net_->session_ms();
+    if (body[0] == net::conditions_wire::kConditions) { // (the host's alone; not traffic)
+        if (const auto c = net::conditions_wire::read(body, now); c && from == 0 && !net_->host()) take_conditions(*c);
+        return;
+    }
     if (body[0] == wire::kSetup) {
         const auto s = wire::read_setup(body);
         if (!s || !traffic_ || from != 0) return;

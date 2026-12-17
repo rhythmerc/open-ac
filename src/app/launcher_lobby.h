@@ -9,6 +9,7 @@
 
 #include <future>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,11 @@ public:
     void end();   // closed (the host's) or left, in the background
     void start(); // the host's
     void set_settings(const net::LobbySettings& settings);
+    // Ours as the others see it (the view's, LauncherView::Actions::lobby_status).
+    void set_status(const net::PlayerStatus& status);
+    // A guest's in a lobby whose drive goes on without it (Lobby::State::Playing): into that drive, handed over as at a
+    // start.
+    void join_drive();
 
     // Once a frame: true when the lobby changed since the last (lobby() says how it is).
     bool poll();
@@ -36,8 +42,14 @@ public:
     // Once it has started: the drive's arguments (the host's --host --lobby-id, a guest's --join, with --players and
     // --name), the lobby handed over to it; empty until then, and after.
     std::vector<std::string> take_drive_args();
-    // The drive is over: the lobby with it (the next steps bring the players back to it).
+    // The drive is over: back in its lobby (the host's taken back, open again with everyone in it; a guest's joined again,
+    // its seat kept), unless there was none.
     void drive_ended();
+    // Where the lobby a drive took is kept while it drives (`file`: written at the hand-over, gone once out of it), for a
+    // launcher that was not there all along (the Quest's, whose 2D activity ends while the headset drives): come_back()
+    // goes back to it.
+    void keep_return_in(std::string file) { return_file_ = std::move(file); }
+    bool come_back();
 
 private:
     std::string url_, name_, identity_;
@@ -49,6 +61,17 @@ private:
     long seen_ = -1;
     bool changed_ = false, handed_ = false;
     std::vector<std::string> drive_args_;
+    net::PlayerStatus status_;
+    // The lobby handed to the drive, to come back to.
+    struct Return {
+        bool host = false;
+        std::string id, code;
+        net::LobbySettings settings;
+    };
+    std::optional<Return> return_;
+    std::string return_file_;
+    void hand_over(const net::LobbyStage::View& v);
+    void forget_return();
 };
 
 } // namespace openac::app

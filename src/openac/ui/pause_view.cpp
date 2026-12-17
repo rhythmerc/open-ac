@@ -51,6 +51,10 @@ struct Choice { // a word of a choice: its id and the word shown
 struct TrafficRow { // free roam's Traffic tab: a car it is drawn as
     Rml::String name, note, picture;
 };
+struct PlayerRow { // online's Players tab: a player in the drive
+    Rml::String initial, name, car, ping;
+    bool you = false, host = false, stand_in = false;
+};
 
 struct Standing { // a car in a race's results
     Rml::String pos, car, time, best, moved;
@@ -114,6 +118,11 @@ struct PauseView::State {
     std::vector<Choice> looks{{"vanilla", "Vanilla"}, {"enhanced", "Enhanced"}}, paces,
         densities{{"off", "Off"}, {"light", "Light"}, {"normal", "Normal"}, {"heavy", "Heavy"}};
     std::vector<TrafficRow> traffic_cars;
+    // Online's: whether it is, ours to host; the Players tab's rows and the lobby's code; a guest's conditions locked.
+    bool v_online = false, online_host = false, locked = false;
+    Rml::String code;
+    std::vector<PlayerRow> players;
+    void online_now(const Options::Online& o);
     // A race's results.
     openac::race::Result race_result;
     Rml::String r_where, r_place, r_of, r_gap_name, r_gap, r_started, r_moved, r_best, r_note;
@@ -179,14 +188,15 @@ bool PauseView::State::bind() {
         {"r_started", &r_started}, {"r_moved", &r_moved}, {"r_best", &r_best}, {"r_note", &r_note}, {"fog_fig", &fog_fig},
         {"side", &side}, {"look", &look}, {"look_note", &look_note}, {"named", &named}, {"sky", &sky}, {"rain_fig", &rain_fig},
         {"clouds_fig", &clouds_fig}, {"wind_fig", &wind_fig}, {"storm_fig", &storm_fig}, {"time_fig", &time_fig}, {"pace", &pace},
-        {"density", &density}, {"car_count", &car_count}, {"lanes_line", &lanes_line}};
+        {"density", &density}, {"car_count", &car_count}, {"lanes_line", &lanes_line}, {"code", &code}};
     for (const auto& [name, to] : texts) ok &= c.Bind(name, to);
     const std::pair<const char*, bool*> flags[] = {
         {"headset", &v_headset}, {"debug", &v_debug}, {"recentered", &recentered}, {"timed", &timed}, {"race", &race}, {"hero_quiet", &hero_quiet},
         {"hero_long", &hero_long}, {"fresh", &fresh}, {"waiting", &waiting}, {"result_quiet", &result_quiet}, {"result_long", &result_long},
         {"saved_long", &saved_long}, {"graphed", &graphed}, {"scrolls", &scrolls}, {"in_car", &settings.in_car}, {"hud", &settings.hud}, {"sharpen", &settings.sharpen}, {"taa", &settings.taa}, {"grass", &settings.grass},
         {"dynamic", &settings.dynamic_resolution}, {"warp", &settings.space_warp}, {"r_up", &r_up}, {"r_down", &r_down}, {"r_fastest", &r_fastest},
-        {"roam", &roam}, {"traffic", &v_traffic}, {"made", &made}, {"raining", &raining}, {"sun_up", &sun_up}, {"looks_fixed", &looks_fixed}};
+        {"roam", &roam}, {"traffic", &v_traffic}, {"made", &made}, {"raining", &raining}, {"sun_up", &sun_up}, {"looks_fixed", &looks_fixed},
+        {"online", &v_online}, {"online_host", &online_host}, {"locked", &locked}};
     for (const auto& [name, to] : flags) ok &= c.Bind(name, to);
     const std::pair<const char*, int*> numbers[] = {{"wheel", &settings.wheel_degrees}, {"least", &settings.min_resolution}, {"force", &settings.steering_force}, {"lock", &settings.wheel_lock},
                                                     {"tires", &settings.tires}, {"road", &settings.road}, {"hits", &settings.hits},
@@ -201,6 +211,12 @@ bool PauseView::State::bind() {
     if (auto h = c.RegisterStruct<TrafficRow>())
         h.RegisterMember("name", &TrafficRow::name), h.RegisterMember("note", &TrafficRow::note), h.RegisterMember("picture", &TrafficRow::picture);
     c.RegisterArray<std::vector<TrafficRow>>();
+    if (auto h = c.RegisterStruct<PlayerRow>())
+        h.RegisterMember("initial", &PlayerRow::initial), h.RegisterMember("name", &PlayerRow::name), h.RegisterMember("car", &PlayerRow::car),
+            h.RegisterMember("ping", &PlayerRow::ping), h.RegisterMember("you", &PlayerRow::you), h.RegisterMember("host", &PlayerRow::host),
+            h.RegisterMember("stand_in", &PlayerRow::stand_in);
+    c.RegisterArray<std::vector<PlayerRow>>();
+    ok &= c.Bind("players", &players);
     ok &= c.Bind("looks", &looks) && c.Bind("paces", &paces) && c.Bind("densities", &densities) && c.Bind("traffic_cars", &traffic_cars);
     ok &= c.Bind("lines", &lines) && c.Bind("sectors", &sectors) && c.Bind("parts", &parts) && c.Bind("sector_names", &sector_names) && c.Bind("laps", &laps) && c.Bind("standings", &standings);
     for (const char* name : {"resume", "to_start", "recenter", "settings", "debug", "end", "exit", "restart", "tab", "set", "side", "pick_look", "pick_pace", "pick_density"})
@@ -216,8 +232,11 @@ void PauseView::State::event(const std::string& name, const Rml::VariantList& ar
     };
     if (name == "settings") set_screen(screen == Screen::Settings ? Screen::Session : Screen::Settings);
     else if (name == "tab") v_tab = arg(0), dirty();
-    else if (name == "side" && (arg(0) == "weather" || (arg(0) == "traffic" && v_traffic))) side = arg(0), dirty();
-    else if (name == "pick_look" && actions.look && arg(0) != look) { // (for the next drive: this one keeps its own)
+    else if (name == "side" && (arg(0) == "weather" || (arg(0) == "traffic" && v_traffic) || (arg(0) == "players" && v_online)))
+        side = arg(0), dirty();
+    else if ((name == "pick_look" || name == "pick_pace" || name == "pick_density") && locked) {
+        // (a guest's: the host's conditions)
+    } else if (name == "pick_look" && actions.look && arg(0) != look) { // (for the next drive: this one keeps its own)
         look = arg(0), look_note = look == drive_look ? "" : "Changes on restart", dirty();
         actions.look(look);
     } else if (name == "pick_pace" && arg(0) != pace) {
@@ -228,13 +247,26 @@ void PauseView::State::event(const std::string& name, const Rml::VariantList& ar
         if (actions.density) actions.density(density);
     }
     else if (name == "set") set(arg(0), arg(1));
-    else if (name == "end" && timed && !race) set_screen(Screen::Results), focus("restart"); // (a race's results come at its end)
+    else if (name == "end" && timed && !race && !v_online) set_screen(Screen::Results), focus("restart"); // (a race's results come at its end)
     else if (name == "end" || name == "exit") call(actions.exit);
     else if (name == "restart") call(actions.restart);
     else if (name == "resume") call(actions.resume);
     else if (name == "to_start") call(actions.to_start);
     else if (name == "recenter") recentered = true, dirty(), call(actions.recenter);
     else if (name == "debug") call(actions.debug);
+}
+
+void PauseView::State::online_now(const Options::Online& o) {
+    v_online = true, online_host = o.host, locked = o.locked;
+    code = o.code.size() == 6 ? o.code.substr(0, 3) + "-" + o.code.substr(3) : o.code;
+    players.clear();
+    for (const Options::OnlinePlayer& p : o.players) {
+        PlayerRow r;
+        r.initial = p.name.empty() ? "?" : Rml::String(1, char(std::toupper(static_cast<unsigned char>(p.name[0]))));
+        r.name = p.name, r.car = p.car, r.you = p.you, r.host = p.host, r.stand_in = p.stand_in;
+        r.ping = p.ping_ms >= 0 ? std::to_string(p.ping_ms) + " ms" : "";
+        players.push_back(std::move(r));
+    }
 }
 
 void PauseView::State::set(const std::string& key, const std::string& value) {
@@ -267,6 +299,8 @@ void PauseView::State::tell() {
         dirty();
         if (to) to(value);
     };
+    if (locked) // (a guest's: the host's conditions, which the sliders go back to)
+        v_rain = told_rain, v_storm = told_storm, v_clouds = told_clouds, v_fog = told_fog, v_wind = told_wind, v_time = told_time;
     if (roam && made) {
         slid(v_rain, told_rain, actions.rain, float(v_rain) / 100 * launcher::Session::kMostRain);
         if (raining) slid(v_storm, told_storm, actions.storm, float(v_storm) / 100);
@@ -505,6 +539,7 @@ std::unique_ptr<PauseView> PauseView::create(SDL_Renderer* renderer, const Optio
     s.looks_fixed = !s.actions.look;
     if (options.weather) s.roam = true, s.drive_look = s.look = options.weather->made ? "enhanced" : "vanilla";
     if (s.looks_fixed) s.look_note = "Set in the launcher";
+    if (options.online) s.online_now(*options.online), s.side = "players";
     s.weather_now(options.weather.value_or(Options::Weather{}));
     s.where = options.track.empty() ? options.car : options.car.empty() ? options.track : options.car + " at " + options.track;
     s.surface = Surface::create(renderer, "pause", 1280, 720);
@@ -539,9 +574,14 @@ void PauseView::weather(const Options::Weather& now) {
     s_->dirty();
 }
 
+void PauseView::online(const Options::Online& now) {
+    s_->online_now(now);
+    s_->dirty();
+}
+
 void PauseView::show(Screen screen, const std::string& tab) {
-    if (tab == "weather" || (tab == "traffic" && s_->v_traffic)) s_->side = tab;
-    else if (!tab.empty() && tab != "traffic") s_->v_tab = tab;
+    if (tab == "weather" || (tab == "traffic" && s_->v_traffic) || (tab == "players" && s_->v_online)) s_->side = tab;
+    else if (!tab.empty() && tab != "traffic" && tab != "players") s_->v_tab = tab;
     s_->set_screen(screen);
     if (screen == Screen::Results) s_->focus(s_->race ? "continue" : "restart");
 }

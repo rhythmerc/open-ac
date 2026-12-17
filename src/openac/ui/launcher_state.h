@@ -78,6 +78,11 @@ struct CodeSlot {
 struct LobbyRow {
     Rml::String initial, name, line;
     bool host = false, you = false, open = false;
+    // Where it is, as a mark and words: "ready" (a dot), "wait" (a ring), "drive" (driving), "get" (installing: `got` its
+    // share), "no" (it lacks the track), "idle" (words alone: in the lobby while the others drive); "" none. `stand_in`: we lack its car (drawn as a stand-in).
+    Rml::String mark, said, share = "0%"; // share: `got` as a width ("40%")
+    bool stand_in = false;
+    float got = -1;
 };
 // A car or a track on the Headset screen. status: "on" (on both), "pc" (only here), "risk" (only on the headset),
 // "queued", "sending".
@@ -305,7 +310,11 @@ struct LauncherView::State {
     Rml::String ol_online = "solo", ol_state = "none", ol_code, ol_error, ol_name, ol_count, ol_go, ol_go_sub, ol_seats_fig;
     Rml::String ol_host_name, ol_typed_line, ol_code_line, ol_track, ol_layout;
     bool ol_host = false, ol_locked = false, ol_go_on = false, ol_in = false, ol_open = false, ol_failed = false, ol_has_track = true;
+    // The host's Wait for ready (the lobby's "ready" setting): Start only once every guest is; a guest's own Ready.
+    bool ol_wait = false, ol_ready = false;
+    Rml::String ol_wait_fig = "Off";
     int ol_seats = 4;
+    std::optional<net::PlayerStatus> ol_status_sent;
     std::vector<CodeSlot> ol_slots;
     std::vector<Rml::String> ol_keys, ol_faces;
     std::vector<LobbyRow> ol_players;

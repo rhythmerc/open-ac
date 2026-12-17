@@ -29,6 +29,7 @@
 #include "openac/light/bolt.h"
 #include "openac/light/storm.h"
 #include "openac/net/lobby.h"
+#include "openac/net/conditions_wire.h"
 #include "openac/net/session.h"
 #include "openac/net/traffic_wire.h"
 #include "openac/render/forward.h"
@@ -339,6 +340,23 @@ public:
     bool racing() const { return race_ != nullptr; }
     float race_fade() const;
     bool race_over() const;
+    // Online (docs/MULTIPLAYER.md): whether this drive is; whether we host it; started from the launcher's lobby and over
+    // (the host ended it, or is gone): to be left, back to the lobby (docs/LAUNCHER.md "Online").
+    bool online() const { return net_ && !net_ended_; }
+    bool online_host() const { return net_ && net_->host(); }
+    bool back_to_lobby() const { return net_ended_ && net_back_; }
+    // A guest's conditions are the host's (docs/MULTIPLAYER.md "Conditions"): once its record has come, the weather, the
+    // time and the traffic's density are set by it alone.
+    bool conditions_shared() const { return conditions_shared_; }
+    // The players for the pause's Players tab: we first, then the host, then the rest; their car's name (`stand_in`: ours
+    // drawn for it), the link's round trip when we know it (-1 not).
+    struct OnlinePlayer {
+        std::string name, car;
+        bool you = false, host = false, stand_in = false;
+        int ping_ms = -1;
+    };
+    std::vector<OnlinePlayer> online_players() const;
+    std::string lobby_code() const; // "" without a lobby
     race::Result race_result() const;
     race::Result race_final() const;
     // The car on its place and a new session's laps (hud::LapTimer::new_session).
@@ -428,6 +446,8 @@ private:
     struct Remote {
         int id = 0;
         std::string name;
+        std::string car, car_name; // its folder's name, and its name (ours when we lack it: the folder's)
+        bool stand_in = false;     // we lack its car: ours drawn in its place
         struct Arrival {
             std::unique_ptr<OtherCars> cars;
             std::unique_ptr<sound::CarSound> sound;
@@ -452,7 +472,16 @@ private:
     void arrive_players();
     double net_send_wait_ = 0, net_report_wait_ = 2; // s to our next state sent, and to the next printed report
     sim::Controls net_controls_;                      // the last step's, sent with the state
-    bool net_ended_ = false;                          // the host left: driving on alone
+    bool net_ended_ = false;                          // the host left: driving on alone (or back to the lobby)
+    bool net_back_ = false;                           // from the launcher's lobby: back to it once over
+    // The host's conditions (net/conditions_wire.h): the host's sent when they change, to each newcomer, every 10 s; a
+    // guest's taken from them.
+    bool conditions_shared_ = false;
+    double conditions_wait_ = 0;
+    std::optional<net::conditions_wire::Conditions> conditions_told_;
+    net::conditions_wire::Conditions conditions_now() const;
+    void share_conditions(double seconds);
+    void take_conditions(const net::conditions_wire::Conditions& c);
     // Each physics step: the others' bodies where they are at session time `ms`, and touched by ours.
     void touch_players(double ms);
     // Each frame: the states that came and ours sent, the cars drawn where they are now.
