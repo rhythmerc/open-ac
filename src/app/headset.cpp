@@ -564,9 +564,10 @@ struct DriveScene : HeadsetScene {
         const float wy = cy + ch * 0.44f, wx = cx + cw * 0.11f;
         show(HintPictures::BrakeWords, -wx - w[HintPictures::BrakeWords] / 2, wy, s.pedal[0]);
         show(HintPictures::ThrottleWords, wx + w[HintPictures::ThrottleWords] / 2, wy, s.pedal[1]);
-        // The gears' (manual): the right controller, B and A lit, the words where Throttle's go.
+        // The gears' (manual): the right controller, B and A lit, the words over its outer top as Throttle, a little
+        // further out (two lines: they reach down past its ring).
         show(HintPictures::RightShift, cx, cy, s.shift);
-        show(HintPictures::ShiftWords, wx + w[HintPictures::ShiftWords] / 2, wy, s.shift);
+        show(HintPictures::ShiftWords, cx + cw * 0.34f + w[HintPictures::ShiftWords] / 2, wy, s.shift);
     }
     bool sound_started = false;
     const std::vector<render::ForwardRenderer::Item>& items() const override { return ended ? nothing : drive->items(); }
