@@ -80,8 +80,11 @@ the rim measured from its vertices as the car is read, `Drive::steering_wheel`),
 the eyes (`gt3r::xr::Session::show_picture`; no lighting, no space warp), facing the head:
 - "Hold grips and turn to steer" above the wheel, and beside its 10 and 2 o'clock a controller each, its grip lit. A
   controller fades while its grip is held and comes back when it is let go. Both held: gone for good.
-- Then, only while both grips hold the wheel, Brake at 10 o'clock and Throttle at 2, the controllers' triggers lit, the
-  words over their tops, outward. Each is gone for good at its trigger's first press.
+- Then, 0.6 s later and only while both grips hold the wheel, Brake at 10 o'clock and Throttle at 2, the controllers'
+  triggers lit, the words over their tops, outward. Each is gone for good at its trigger's first press.
+
+Each controller is about as wide as a real one (10 cm; the pictures at 3.8 pixels a millimetre), the words to that
+scale (the line's letters 2 cm high); they fade in over 0.25 s and out over 0.12 s.
 
 The logic is `controls_hints.h` (its unit test `controls_hints_follow_the_hands`); the pictures are
 `assets/hints/*.png`, made by `tools/controller-art.py` from Meta's Touch Plus line art (design/controllers: Meta Quest

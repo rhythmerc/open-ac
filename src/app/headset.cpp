@@ -146,9 +146,10 @@ bool write_target(SDL_Renderer* r, const std::string& path) {
 // The controls' hints' pictures (assets/hints, tools/controller-art.py), each a layer of the session's.
 struct HintPictures {
     enum Name { LeftGrip, RightGrip, LeftTrigger, RightTrigger, SteerWords, BrakeWords, ThrottleWords, kCount };
-    static constexpr float kPixelsAUnit = 3; // (tools/controller-art.py HINT_SCALE)
+    // Their size in the car: a controller about as wide as one (10 cm), the words as much smaller (the art's scale).
+    static constexpr float kPixelsAMillimetre = 3.8f;
     std::array<int, kCount> id{};
-    std::array<float, kCount> units{}; // each one's width in units of the layout (a unit: the wheel's radius / 95)
+    std::array<float, kCount> width{}, height{}; // each one's, m
     bool tried = false, ok = false;
 
     // Read and given to the session, once.
@@ -174,7 +175,7 @@ struct HintPictures {
                 c = (a << 24) | (mul((c >> 16) & 255) << 16) | (mul((c >> 8) & 255) << 8) | mul(c & 255);
             }
             id[size_t(i)] = session.add_picture(p.rgba.data(), int(p.width), int(p.height));
-            units[size_t(i)] = float(p.width) / kPixelsAUnit;
+            width[size_t(i)] = float(p.width) / kPixelsAMillimetre / 1000, height[size_t(i)] = float(p.height) / kPixelsAMillimetre / 1000;
             if (id[size_t(i)] < 0) return ok = false;
         }
         return ok = true;
@@ -523,8 +524,9 @@ struct DriveScene : HeadsetScene {
         }
         session.show_pointer(aim.pos, to, on, {0.93f, 0.95f, 0.98f});
     }
-    // The controls' hints, beside the car's steering wheel (its 10 and 2 o'clock), as tools/controller-art.py lays them out
-    // (in units of the wheel's radius / 95, from its middle: x to the right, y up, in the wheel's own plane).
+    // The controls' hints, beside the car's steering wheel (its 10 and 2 o'clock): the controllers just outside its rim,
+    // the line over it, each pedal's word over its controller's outer top (m from its middle: x to the right, y up, in
+    // the wheel's own plane).
     void show_hints(gt3r::xr::Session& session) {
         if (!hints.showing() || !drive->has_car() || loading() || !hint_pictures.load(session)) return;
         gr::Vec3 centre{0, -0.3f, -0.45f}, ahead{0, 0, -1}; // (a car without a steering wheel: where one would be)
@@ -543,20 +545,24 @@ struct DriveScene : HeadsetScene {
         gr::Vec3 up = gr::Vec3{0, 1, 0} - ahead * ahead.y; // (12 o'clock, in the wheel's plane)
         up = gr::length(up) > 1e-3f ? gr::normalize(up) : gr::Vec3{0, 1, 0};
         const gr::Vec3 right = gr::cross(ahead, up);
-        const float unit = radius / 95;
-        const auto at = [&](float x, float y) { return centre + right * (x * unit) + up * (y * unit) - ahead * 0.03f; };
+        const auto at = [&](float x, float y) { return centre + right * x + up * y - ahead * 0.03f; };
+        const auto& w = hint_pictures.width;
+        const auto& h = hint_pictures.height;
         const auto show = [&](HintPictures::Name n, float x, float y, float alpha) {
-            if (alpha > 0) session.show_picture(hint_pictures.id[n], facing_eyes(at(x, y)), hint_pictures.units[n] * unit, alpha);
+            if (alpha > 0) session.show_picture(hint_pictures.id[n], facing_eyes(at(x, y)), w[n], alpha);
         };
         const ControlsHints::Shown& s = hints.shown();
-        show(HintPictures::SteerWords, 0, 145, s.steer_line);
-        show(HintPictures::LeftGrip, -152, 39, s.steer[0]);
-        show(HintPictures::RightGrip, 152, 39, s.steer[1]);
-        show(HintPictures::LeftTrigger, -152, 39, s.pedal[0]);
-        show(HintPictures::RightTrigger, 152, 39, s.pedal[1]);
+        const float cw = w[HintPictures::LeftGrip], ch = h[HintPictures::LeftGrip];
+        const float cx = 0.91f * radius + 0.008f + cw / 2, cy = 0.42f * radius; // (outside the rim where 2 o'clock's hand is)
+        show(HintPictures::SteerWords, 0, radius + 0.02f + h[HintPictures::SteerWords] / 2, s.steer_line);
+        show(HintPictures::LeftGrip, -cx, cy, s.steer[0]);
+        show(HintPictures::RightGrip, cx, cy, s.steer[1]);
+        show(HintPictures::LeftTrigger, -cx, cy, s.pedal[0]);
+        show(HintPictures::RightTrigger, cx, cy, s.pedal[1]);
         // The words at the controllers' tops, outward ("from the open face": over the trigger's side).
-        show(HintPictures::BrakeWords, -166 - hint_pictures.units[HintPictures::BrakeWords] / 2, 133, s.pedal[0]);
-        show(HintPictures::ThrottleWords, 166 + hint_pictures.units[HintPictures::ThrottleWords] / 2, 133, s.pedal[1]);
+        const float wy = cy + ch * 0.44f, wx = cx + cw * 0.11f;
+        show(HintPictures::BrakeWords, -wx - w[HintPictures::BrakeWords] / 2, wy, s.pedal[0]);
+        show(HintPictures::ThrottleWords, wx + w[HintPictures::ThrottleWords] / 2, wy, s.pedal[1]);
     }
     bool sound_started = false;
     const std::vector<render::ForwardRenderer::Item>& items() const override { return ended ? nothing : drive->items(); }

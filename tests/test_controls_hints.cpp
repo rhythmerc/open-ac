@@ -14,7 +14,7 @@ void run(ControlsHints& h, const ControlsHints::Input& in, double seconds) {
 } // namespace
 
 // A grip held fades its controller and letting go brings it back; both held, the steering hint is gone for good. Then
-// the pedals' hints show only while the wheel is held, each gone at its trigger's first press.
+// the pedals' hints show, a beat later, only while the wheel is held, each gone at its trigger's first press.
 TEST(controls_hints_follow_the_hands) {
     ControlsHints h;
     ControlsHints::Input in;
@@ -30,8 +30,10 @@ TEST(controls_hints_follow_the_hands) {
     run(h, in, 0.1);
     in.brake = 0;
     in.grip[0] = in.grip[1] = 1, in.wheel_held = true;
+    run(h, in, 0.4);
+    CHECK(h.shown().steer_line == 0 && h.shown().steer[0] == 0 && h.shown().steer[1] == 0); // (out quicker than in)
+    CHECK(h.shown().pedal[0] == 0 && h.shown().pedal[1] == 0); // (a beat first)
     run(h, in, 0.5);
-    CHECK(h.shown().steer_line == 0 && h.shown().steer[0] == 0 && h.shown().steer[1] == 0);
     CHECK(h.shown().pedal[0] == 1 && h.shown().pedal[1] == 1);
     in.grip[0] = in.grip[1] = 0, in.wheel_held = false; // hands off: the steering hint stays gone, the pedals' wait
     run(h, in, 0.5);

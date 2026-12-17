@@ -22,10 +22,11 @@ public:
     };
     static constexpr float kGripped = 0.6f; // a grip held (as the wheel's: xr_input)
     static constexpr float kPressed = 0.3f; // a trigger pressed
-    static constexpr float kFadeTime = 0.25f; // s, in or out
+    static constexpr float kFadeIn = 0.25f, kFadeOut = 0.12f; // s, a whole fade
+    static constexpr float kPedalWait = 0.6f; // s from the steering hint's end to the pedals' (its fade out, then a beat)
 
     ControlsHints() = default;
-    explicit ControlsHints(bool on) { if (!on) steer_done_ = pedal_done_[0] = pedal_done_[1] = true; }
+    explicit ControlsHints(bool on) { if (!on) steer_done_ = pedal_done_[0] = pedal_done_[1] = true, since_steer_ = kPedalWait; }
 
     void update(const Input& in, double dt);
     const Shown& shown() const { return shown_; }
@@ -35,6 +36,7 @@ public:
 
 private:
     bool steer_done_ = false;
+    double since_steer_ = 0; // s since the steering hint was done
     bool pedal_done_[2] = {};
     Shown shown_;
 };

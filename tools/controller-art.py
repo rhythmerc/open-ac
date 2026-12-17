@@ -116,7 +116,7 @@ def controls_page(right):
 
 
 # ---- The hints: each controller alone (its grip or its trigger lit), and their words.
-HINT_SCALE = 3  # pixels a unit of the hints' layout
+HINT_SCALE = 3  # pixels a unit of the hints' layout (src/app/headset.cpp sizes them in the car: 3.8 pixels a mm)
 HALF = {"left": (20, 40, 375, 500), "right": (405, 40, 375, 500)}  # each controller's part of the art
 CONTROLLER_UNITS = 120  # a controller picture's width, units
 WORDS = {"steer": ("Hold grips and turn to steer", 26), "brake": ("Brake", 24), "throttle": ("Throttle", 24)}
