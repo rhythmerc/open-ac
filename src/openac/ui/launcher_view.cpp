@@ -1556,6 +1556,8 @@ void LauncherView::set_notice(const std::string& text) { s_->notice = text, s_->
 void LauncherView::resize(int width, int height, float dp) {
     s_->surface->resize(width, height);
     s_->surface->context()->SetDensityIndependentPixelRatio(dp);
+    // A window under 1200 dp wide: the header's less needed words left out (launcher.rcss "narrow").
+    s_->surface->set_theme("narrow", dp > 0 && float(width) / dp < 1200);
     s_->dp = dp, s_->changed = true;
 }
 

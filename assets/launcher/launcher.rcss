@@ -645,6 +645,13 @@ gauge-ticks { display: block; position: absolute; top: 0; left: 0; width: 100%; 
 .ol-label { font-size: 11dp; font-weight: 600; letter-spacing: 1.8dp; color: var(--oa-text-2); }
 .ol-items .ol-label { color: var(--oa-index); }
 .ol-strip { display: flex; align-items: center; gap: 14dp; }
+/* Nothing in the header wraps (the lobby's strip takes room from the rest: Add a mod is not offered in a lobby). */
+header p, header button, header span, .brand, .ol-strip > *, .ol-items > * { white-space: nowrap; flex: 0 0 auto; }
+@media (theme: narrow) { /* (under 1200 dp: the labels and the strip's faces left out, the gaps closer) */
+	.ol-strip > .ol-label, .ol-strip > .ol-faces, .ol-items > .ol-label { display: none; }
+	.header-start, .header-end { gap: 22dp; }
+	.ol-items { gap: 16dp; }
+}
 .ol-strip-code { font-family: "Archivo HUD"; font-weight: 700; font-size: 16dp; letter-spacing: 1dp; }
 .ol-faces { display: flex; padding-left: 7dp; }
 .ol-face { width: 26dp; height: 26dp; line-height: 22dp; margin-left: -7dp; box-sizing: border-box; border: 2dp var(--oa-ground); border-radius: 13dp;

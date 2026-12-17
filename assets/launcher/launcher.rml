@@ -47,7 +47,7 @@
 			<p class="jobs-sep" data-if="jobs_label != ''">·</p>
 			<div class="jobs-status" data-if="jobs_label != ''"><p>{{jobs_label}}</p><div class="dl-chip-bar" data-if="jobs_bar"><div class="dl-chip-fill" data-style-width="jobs_share"/></div></div>
 		</button>
-		<button class="link" data-if="screen == 'car' || screen == 'track' || screen == 'mode'" data-event-click="add_mod">Add a mod</button>
+		<button class="link" data-if="!ol_in &amp;&amp; (screen == 'car' || screen == 'track' || screen == 'mode')" data-event-click="add_mod">Add a mod</button>
 		<button class="link" data-if="!manager &amp;&amp; (screen == 'car' || screen == 'track' || screen == 'mode')" data-event-click="go('settings')">Settings</button>
 		<button class="link" data-if="screen != 'folder' &amp;&amp; (screen != 'headset' || manager)" data-event-click="go('folder')">Content folder</button>
 		<button class="link" data-if="screen == 'headset' &amp;&amp; !manager" data-event-click="back">Back to the session</button>
@@ -83,7 +83,7 @@
 		<p class="jobs-sep" data-if="jobs_label != ''">·</p>
 		<div class="jobs-status" data-if="jobs_label != ''"><p>{{jobs_label}}</p><div class="dl-chip-bar" data-if="jobs_bar"><div class="dl-chip-fill" data-style-width="jobs_share"/></div></div>
 	</button>
-	<button class="link" data-event-click="add_mod">Add a mod</button>
+	<button class="link" data-if="!ol_in" data-event-click="add_mod">Add a mod</button>
 	<button class="link" data-event-click="go('settings')">Settings</button>
 </header>
 
