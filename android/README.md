@@ -14,7 +14,9 @@ A hybrid app, as Meta calls it (Horizon OS 69 or later): `LauncherActivity`, a r
 - To the drive: the launcher writes the session into `args.txt`, keeping the headset's settings there, starts the
   immersive activity and ends.
 - Back: the drive starts the headset's home with the panel as a pending intent in its extra
-  `extra_launch_in_home_pending_intent`, and ends. Closed from the headset's own menu, the drive opens nothing.
+  `extra_launch_in_home_pending_intent`, and ends. Closed from the headset's own menu, the drive opens nothing: SDL's
+  quit ends its frame loop (the runtime need not end the session), and the process ends once the native app has
+  returned (`AppActivity.main`), else its sound went on unseen.
 
 ## Building
 

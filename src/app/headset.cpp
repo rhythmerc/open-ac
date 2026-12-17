@@ -1134,7 +1134,17 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
         gt3r::s64 last_shown = 0;
         SDL_Renderer* r = gpu->renderer2d();
         for (int frame = 0;; ++frame) {
-            for (SDL_Event e; SDL_PollEvent(&e);) scene.event(e, *session);
+            // Closed by the system (the Quest's Quit, a window closed): SDL's quit, its sound let go again. The runtime
+            // need not end the session, so the drive ends here, else it went on unseen, heard until stopped by force.
+            bool closed = false;
+            for (SDL_Event e; SDL_PollEvent(&e);) {
+                closed |= e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_TERMINATING;
+                scene.event(e, *session);
+            }
+            if (closed) {
+                std::printf("the drive closed by the system\n");
+                break;
+            }
             session->poll();
             if (session->exit_requested()) break;
             // A new drive read: in place of this one, between frames.

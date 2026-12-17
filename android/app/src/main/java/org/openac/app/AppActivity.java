@@ -54,6 +54,14 @@ abstract class AppActivity extends SDLActivity {
         if (mSDLMainFinished) android.os.Process.killProcess(android.os.Process.myPid());
     }
 
+    // The activity closed by the system (the Quest's Quit): SDL asks the native app to quit and waits a second for it,
+    // then lets the activity go and the process stay. Once it has returned, nothing is left to run: the process ends.
+    @Override
+    protected void main() {
+        super.main();
+        if (isFinishing() || isDestroyed()) android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
     private DocumentTree documents;
     private volatile String folderPick;
 
