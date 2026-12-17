@@ -430,6 +430,20 @@ void TrackStream::take_out(std::vector<render::ForwardRenderer::Item>& items, co
     leaving_.clear();
 }
 
+void TrackStream::add_before(std::vector<render::ForwardRenderer::Item>& items, const std::function<void()>& add) {
+    if (base_ == ~size_t(0) || base_ > items.size()) return add();
+    std::vector<render::ForwardRenderer::Item> ours(items.begin() + std::ptrdiff_t(base_), items.end());
+    items.resize(base_);
+    add();
+    const size_t moved = items.size() - base_;
+    items.insert(items.end(), ours.begin(), ours.end());
+    base_ += moved;
+    for (auto& [key, c] : cells_)
+        if (c->item != ~size_t(0)) c->item += moved;
+    for (const std::unique_ptr<Cell>& g : gone_)
+        if (g->item != ~size_t(0)) g->item += moved;
+}
+
 bool TrackStream::upload(gr::GpuContext& gpu, std::vector<render::ForwardRenderer::Item>& items, sim::V3* lo, sim::V3* hi, size_t budget) {
     if (base_ == ~size_t(0)) base_ = items.size();
     if (budget == 0) budget = opt_.upload_bytes;

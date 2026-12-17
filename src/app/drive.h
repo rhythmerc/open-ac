@@ -648,6 +648,16 @@ private:
     void update_spray(double seconds);
     gt3r::render::Mat4 car_at_;
     gt3r::render::Vec3 start_pos_, start_fwd_; // the place
+    // Online, the track's places a car starts at (its pit boxes, grid spots, hot lap starts: the start's kind first) and
+    // whether ours has been looked at for the other players: one of theirs where we start, ours moved to a free one
+    // (clear_start()).
+    struct StartPlace {
+        gt3r::render::Vec3 position, forward;
+        std::string name;
+    };
+    std::vector<StartPlace> start_places_;
+    bool start_cleared_ = false;
+    void clear_start();
     gt3r::render::Vec3 eyes_{0, 1.1f, -0.4f};
     float onboard_pitch_ = 0;
     render::Mirror mirror_;

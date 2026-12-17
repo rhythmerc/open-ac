@@ -77,6 +77,9 @@ public:
     // else may add items after the first call. Returns whether `items` changed, and the box in the world that did.
     bool upload(gt3r::render::GpuContext& gpu, std::vector<render::ForwardRenderer::Item>& items, sim::V3* lo = nullptr,
                 sim::V3* hi = nullptr, size_t budget = 0); // budget 0: Options::upload_bytes
+    // Items added after the first upload() (a player's car come in a drive together): `add` appends them, and they are
+    // put before the streamed items, which move along after them.
+    void add_before(std::vector<render::ForwardRenderer::Item>& items, const std::function<void()>& add);
     // The GPU's things let go (the device going, or a new upload of every item): cells are read again when next drawn.
     void release_gpu();
     // The CSP config's lights of the cells drawn, each list with its cell's place.

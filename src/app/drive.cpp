@@ -985,9 +985,16 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             std::fprintf(stderr, "multiplayer: %s\n", why.c_str());
             return nullptr;
         }
-        // A guest's place: in free roam a pit box (off the line the others drive), in a race its grid place.
+        // A guest's place: in a race its grid place; in free roam the host's kind of place, its own number further on (a
+        // grid spot's a pit box: off the line the others drive), so not in the host's car (nor anyone's: clear_start()).
         if (const int id = d->net_->me().id; !so.open) opt.place = "AC_START_" + std::to_string(id); // (the host's 0)
-        else if (id > 0 && opt.place == "AC_START_0") opt.place = "AC_PIT_" + std::to_string(id);
+        else if (id > 0) {
+            int n = 0;
+            char kind[24] = {};
+            if (opt.place.starts_with("AC_START_")) opt.place = "AC_PIT_" + std::to_string(id);
+            else if (std::sscanf(opt.place.c_str(), "AC_%20[A-Z_]%d", kind, &n) == 2 && std::string(kind).ends_with("_"))
+                opt.place = "AC_" + std::string(kind) + std::to_string(n + id);
+        }
         // A race: the AI cars the host's alone (docs/MULTIPLAYER.md "Races"), a guest's shown as the host sends them.
         d->net_race_ = opt.race_laps > 0, d->net_race_laps_ = opt.race_laps;
         if (d->net_race_ && !so.host) opt.opponents.clear();
@@ -1430,18 +1437,20 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     for (const auto& l : d->track_)
         for (const ac::TrackPlace& p : l->places)
             if (!found && p.name == opt.place) found = &p;
-    // A pit box past the track's last: one of its boxes all the same (a player's number can be larger than its pits).
-    if (int box = 0; !found && std::sscanf(opt.place.c_str(), "AC_PIT_%d", &box) == 1) {
-        std::vector<const ac::TrackPlace*> boxes;
-        for (const auto& l : d->track_)
-            for (const ac::TrackPlace& p : l->places)
-                if (p.name.rfind("AC_PIT_", 0) == 0) boxes.push_back(&p);
-        if (!boxes.empty()) {
-            const std::string name = "AC_PIT_" + std::to_string(box % int(boxes.size()));
-            for (const ac::TrackPlace* p : boxes)
-                if (!found && p->name == name) found = p;
+    // A pit box (or grid spot, hot lap start) past the track's last: one of them all the same (a player's number can be
+    // larger than its pits).
+    for (const char* kind : {"AC_PIT_", "AC_START_", "AC_HOTLAP_START_"})
+        if (int box = 0; !found && opt.place.starts_with(kind) && std::sscanf(opt.place.c_str() + std::strlen(kind), "%d", &box) == 1) {
+            std::vector<const ac::TrackPlace*> boxes;
+            for (const auto& l : d->track_)
+                for (const ac::TrackPlace& p : l->places)
+                    if (p.name.starts_with(kind)) boxes.push_back(&p);
+            if (!boxes.empty()) {
+                const std::string name = kind + std::to_string(box % int(boxes.size()));
+                for (const ac::TrackPlace* p : boxes)
+                    if (!found && p->name == name) found = p;
+            }
         }
-    }
     for (const char* fallback : {"AC_START_0", "AC_PIT_0", "AC_HOTLAP_START_0"})
         for (const auto& l : d->track_)
             for (const ac::TrackPlace& p : l->places)
@@ -1475,6 +1484,16 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     };
     if (found) put_at(*found);
     else if (!d->track_.empty()) std::printf("no grid spot or pit box: the car at the origin\n");
+    // Online in free roam: the places another player can be moved to from ours, ours's kind first.
+    if (d->net_ && !d->net_race_) {
+        const std::string first = found ? found->name.substr(0, found->name.find_last_of('_') + 1) : "AC_PIT_";
+        for (const std::string kind : {first, std::string("AC_PIT_"), std::string("AC_START_"), std::string("AC_HOTLAP_START_")})
+            for (const ac::TrackPlace& p : places)
+                if (p.name.starts_with(kind) && std::none_of(d->start_places_.begin(), d->start_places_.end(), [&](const StartPlace& s) { return s.name == p.name; })) {
+                    const auto pos = p.position(), fwd = p.forward();
+                    d->start_places_.push_back({{pos[0], pos[1], pos[2]}, gr::normalize({fwd[0], 0, fwd[2]}), p.name});
+                }
+    }
     if (d->stream_) {
         const Uint64 t0 = SDL_GetTicksNS();
         const sim::V3 at{d->start_pos_.x, d->start_pos_.y, d->start_pos_.z};
@@ -2971,11 +2990,12 @@ void Drive::add_player(const net::Player& p) {
     if (net_->host()) send_traffic(net::traffic_wire::setup(traffic_ ? traffic_->signature() : 0, traffic_ ? traffic_density_ : "off"), true);
     conditions_told_.reset(); // (the host's conditions to it with the next step)
     OtherCar c{net_car_, net_skin_};
-    std::error_code ec;
-    const std::filesystem::path ours(net_car_);
-    if (const auto theirs = ours.parent_path() / p.car; !p.car.empty() && std::filesystem::is_directory(theirs, ec)) {
-        c.car = theirs.string();
-        c.skin = !p.skin.empty() && std::filesystem::is_directory(theirs / "skins" / p.skin, ec) ? p.skin : "";
+    // (looked for as the host's files are: on the Quest our cars' folder is a document tree's, content://..., which
+    // std::filesystem can't see into)
+    const std::string theirs = net_car_.substr(0, net_car_.find_last_of('/') + 1) + p.car;
+    if (!p.car.empty() && net_car_.find('/') != std::string::npos && gt3r::host_is_directory(theirs)) {
+        c.car = theirs;
+        c.skin = !p.skin.empty() && gt3r::host_is_directory(theirs + "/skins/" + p.skin) ? p.skin : "";
     } else {
         std::printf("multiplayer: warning: %s drives %s, which isn't among our cars: ours stands in for it\n", p.name.c_str(),
                     p.car.c_str());
@@ -3007,8 +3027,10 @@ void Drive::arrive_players() {
         if (const auto spec = r.cars->spec(0)) r.body = std::make_unique<sim::CarSim>(*spec, *road());
         if (sound_ && a.sound) r.sound = std::move(a.sound);
         if (gpu_) {
-            r.cars->upload(*gpu_, items_), r.uploaded = true;
-            r.cars->hide(0, items_);
+            // (before a streamed track's items, which take theirs out by moving the last into their places)
+            const auto add = [&] { r.cars->upload(*gpu_, items_), r.uploaded = true, r.cars->hide(0, items_); };
+            if (stream_) stream_->add_before(items_, add);
+            else add();
         }
     }
 }
@@ -3078,6 +3100,7 @@ void Drive::step_players(double seconds) {
         r.cars->move(0, *r.body, r.remote.newest().brake > kBrakeLit, r.remote.newest().lights, road(), items_);
         r.shown = true;
     }
+    clear_start();
     net_report_wait_ -= seconds;
     if (net_report_wait_ <= 0) {
         net_report_wait_ = 2;
@@ -3104,6 +3127,45 @@ void Drive::step_players(double seconds) {
         }
         if (!line.empty()) std::printf("multiplayer: %s\n", line.c_str());
     }
+}
+
+// Ours where another player's car is, as we come in (its place the same as ours: two who start in the same pit box, a
+// track without places): ours moved to the first of the track's places no one is near, else back along where it faces,
+// a car's length and more at a time. Once, when every player's state has come, and only while ours stands where it began.
+void Drive::clear_start() {
+    if (start_cleared_ || !sim_ || net_race_) return;
+    const sim::V3 at = sim_->state().position;
+    const auto flat = [](sim::V3 a, gr::Vec3 b) { return std::hypot(a.x - b.x, a.z - b.z); };
+    if (sim_time_ > 30 || flat(at, start_pos_) > 2) { // (driven off: nothing to clear)
+        start_cleared_ = true;
+        return;
+    }
+    std::vector<sim::V3> theirs;
+    for (Remote& r : remotes_) {
+        if (r.id < 0 || r.id >= kAiId) continue;
+        if (!r.remote.known()) return; // (not all here yet)
+        theirs.push_back(r.remote.newest().position);
+    }
+    if (theirs.empty() && sim_time_ < 5) return; // (the others' cars on their way)
+    start_cleared_ = true;
+    const auto free = [&](gr::Vec3 p) {
+        return std::all_of(theirs.begin(), theirs.end(), [&](sim::V3 t) { return std::hypot(t.x - p.x, t.z - p.z) > 3.5; }); // (closer: the cars overlap; pit boxes are 4.6 m apart)
+    };
+    if (free(start_pos_)) return;
+    std::optional<StartPlace> to;
+    for (const StartPlace& s : start_places_)
+        if (!to && free(s.position)) to = s;
+    // (ground there as where we began has it: within 5 m over it; none asked where we began without any)
+    const auto ground_at = [&](gr::Vec3 p) { return road() && sim::ground_under(*road(), {p.x, p.y + 5, p.z}).has_value(); };
+    const bool ground_here = ground_at(start_pos_);
+    for (int k = 1; !to && k <= 8; ++k) {
+        const gr::Vec3 back = start_pos_ - start_fwd_ * (8.0f * float(k));
+        if (free(back) && (!ground_here || ground_at(back))) to = StartPlace{back, start_fwd_, std::to_string(k * 8) + " m back"};
+    }
+    if (!to) return;
+    std::printf("multiplayer: another player is where we start: ours moved to %s\n", to->name.c_str());
+    start_pos_ = to->position, start_fwd_ = to->forward;
+    reset();
 }
 
 bool Drive::held() const {

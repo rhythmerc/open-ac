@@ -237,9 +237,14 @@ still waits for its grid (`SessionOptions::open` false), and the service refuses
   roster and the session's record (the conditions, milestone 4; the traffic near it, milestone 5), and tells every other
   player who joined. Each machine reads the new car's model on a loading thread, as the track's far parts are, and
   draws it once read: the frames never wait for it. A car it lacks is a stand-in, with the warning.
-- **Where the joiner starts**: its number's pit box (`AC_PIT_n`, n by the number of boxes when there are fewer), off the
-  line the others drive; the host at its own place. To come: the box checked for a car within 10 m (the joiner learns
-  where the others are only from their states, after it starts). Free roam has no grid to keep.
+- **Where the joiner starts**: the host's kind of place, its own number further on (the host in pit box 2: player 1 in
+  box 3; the host on the grid: player 1 in pit box 1, off the line the others drive; past the track's last, around
+  again). Then, once every player's state has come and while the joiner stands where it began, another player's car
+  within 3.5 m of it (overlapping it: pit boxes can be 4.6 m apart) moves it to the first of the track's places no one is near (pit boxes, grid spots, hot lap starts),
+  else back along where it faces, 8 m at a time (a track without places, or players in the same box). Free roam has no
+  grid to keep.
+- **The other player's car** is looked for beside our own car's folder, by the engine's file access (on the Quest that
+  folder is the player's document tree, `content://`), so a car got from Steam in the lobby is theirs, not a stand-in.
 - **In a race** the joiner watches (the race's cars, the standings) and drives in the next one; between races it is in
   free roam with the others. A race from free roam (pinned) is where those meet.
 - **Numbers**: a player who left keeps their number until the session ends, so a state still on its way is never
