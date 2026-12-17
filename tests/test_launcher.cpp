@@ -438,7 +438,8 @@ TEST(launcher_online) {
     a.start_lobby = [&] { asked.push_back("start"); };
     a.join_lobby = [&](const std::string& code) { asked.push_back("join"), joined = code; };
     a.end_lobby = [&] { asked.push_back("end"); };
-    a.lobby_settings = [&](const openac::net::LobbySettings&) { asked.push_back("settings"); };
+    std::optional<openac::net::LobbySettings> sent;
+    a.lobby_settings = [&](const openac::net::LobbySettings& st) { sent = st; };
     std::vector<openac::net::PlayerStatus> statuses;
     a.lobby_status = [&](const openac::net::PlayerStatus& st) { statuses.push_back(st); };
     a.join_drive = [&] { asked.push_back("join_drive"); };
@@ -465,6 +466,13 @@ TEST(launcher_online) {
     CHECK(asked.size() == 1);
     l.players.push_back({"Them", "", false, false});
     u.view->set_lobby(l), u.settle();
+    // Wait for ready, by its stepper's arrows: Start waits for Them, not ready.
+    u.click(1197, 360);
+    CHECK(sent && openac::launcher::lobby_waits(*sent));
+    u.click(1135, 725);
+    CHECK(asked.size() == 1);
+    u.click(1063, 360); // (back off)
+    CHECK(sent && !openac::launcher::lobby_waits(*sent));
     u.click(1135, 725);
     CHECK(asked.size() == 2 && asked[1] == "start");
     // The host's own status: in the lobby, never "ready" (a guest's word).
@@ -474,6 +482,7 @@ TEST(launcher_online) {
     u.view->set_lobby(none), u.settle(); // closed
     asked.clear();
 
+    sent.reset();
     u.view->go_online("join"), u.settle();
     CHECK(u.view->screen() == Screen::Join);
     for (const SDL_Keycode k : {SDLK_K, SDLK_7, SDLK_M, SDLK_Q, SDLK_2, SDLK_D, SDLK_RETURN}) {
@@ -506,7 +515,7 @@ TEST(launcher_online) {
     u.view->show(Screen::Mode), u.settle();
     u.click(330, 104); // a mode card: nothing changes
     CHECK(s.mode == mode);
-    CHECK(std::find(asked.begin(), asked.end(), "settings") == asked.end()); // (a guest sends none)
+    CHECK(!sent); // (a guest sends none)
     u.view->set_lobby(none), u.settle(); // left
     CHECK(s.track == own_track && s.car == own_car);
 }

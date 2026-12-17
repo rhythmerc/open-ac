@@ -237,7 +237,7 @@ bool LauncherView::State::bind() {
         });
     ok &= bind_online(c);
     ok &= bind_update(c);
-    for (const char* name : {"ol_key", "ol_delete", "ol_paste", "ol_copy", "ol_seats", "ol_end", "ol_go"})
+    for (const char* name : {"ol_key", "ol_delete", "ol_paste", "ol_copy", "ol_seats", "ol_wait", "ol_end", "ol_go"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });

@@ -690,7 +690,7 @@ gauge-ticks { display: block; position: absolute; top: 0; left: 0; width: 100%; 
 .player.open .pl-name { font-family: "Inter HUD"; font-weight: 400; font-size: 15dp; color: var(--oa-index); }
 .chip { margin-left: 8dp; padding: 1dp 8dp; border: 1dp var(--oa-text-2); border-radius: 10dp; font-family: "Inter HUD"; font-size: 11dp; font-weight: 700;
         letter-spacing: 1dp; color: var(--oa-text-2); }
-.lobby-panel { flex: 0 0 360dp; display: flex; flex-direction: column; gap: 0; padding: 26dp 22dp 22dp; }
+.lobby-panel { flex: 0 0 420dp; display: flex; flex-direction: column; gap: 0; padding: 26dp 22dp 22dp; }
 .lobby-panel .grid-head { margin-bottom: 12dp; }
 .lobby-panel .grid-head line-icon, .picked .grid-head line-icon { width: 18dp; height: 18dp; color: var(--oa-text-2); icon-stroke: 1.8; }
 .ol-row { display: flex; align-items: center; gap: 14dp; height: 58dp; border-top: 1dp var(--oa-hairline); font-size: 16dp; }
@@ -741,7 +741,7 @@ gauge-ticks { display: block; position: absolute; top: 0; left: 0; width: 100%; 
 	.code-big { font-size: 54dp; }
 	.code-hero { height: 62dp; gap: 16dp; }
 	.code-side { flex: 0 0 auto; }
-	.lobby-panel { flex-basis: 330dp; }
+	.lobby-panel { flex-basis: 400dp; }
 }
 /* open-ac's update (docs/UPDATES.md): the header's item (the accent's, its bar under its words while it downloads; plain
    once it is in), the sheet (the version large, what is new, its foot), Settings' line under the version. */
