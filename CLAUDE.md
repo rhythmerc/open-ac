@@ -52,7 +52,7 @@
   `--from-pack` reads it held whole, `--stream` streams it (`--cam x,y,z --look x,y,z --cam-to x,y,z --cam-speed m/s`:
   a camera flown over it, the stream's numbers printed each 2 s).
 - **Traffic** (docs/TRAFFIC.md): `--traffic [<cars>] [--traffic-lanes <file.aip>] [--traffic-density light|normal|heavy] [--traffic-seed <n>]` in a drive, `--free-roam` the launcher's mode; lanes from `<content>/traffic/<track>[/<layout>]` (installed by Add a mod), else the track's own `ai/` or `data/`: a traffic
-  server's `fast_lane.aip` or loose `fast_lane*.ai`, CSP's Traffic Planner's `traffic.json`, last the racing line
+  server's `fast_lane.aip` or loose `fast_lane*.ai`, CSP's Traffic Planner's `traffic.json`, never the racing line
   (docs/TRAFFIC.md "Where the lanes come from", docs/formats/traffic.md); `open-ac --traffic-check --track <folder> [--layout <name>] [--lanes <file.aip>]` checks one.
 - **Lighting** (docs/LIGHTING.md): vanilla AC's picture is the floor (`tools/baseline.py check` before each commit of
   lighting work, in `melee-xr`); `--time` any hour, `--time-speed`; night, moon and stars are ours (`src/openac/light`); enhancements

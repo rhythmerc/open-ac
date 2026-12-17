@@ -21,8 +21,9 @@ deflated entries) of lane files `*.ai` and a `config.yml`. AssettoServer numbers
 order. A config.yml naming a lane or point the package doesn't have is refused.
 
 **Loose**: the same files unpacked, a `config.yml` and `fast_lane*.ai` beside it (any case), read in their names'
-order (AssettoServer's when there is no package). A lane file alone is a lane of its own; the track's racing line
-`ai/fast_lane.ai` alone is one lane round the lap (AssettoServer's when there is nothing else: a v7 file). ✔ LA
+order (AssettoServer's when there is no package). A lane file alone is a lane of its own. AssettoServer takes the
+track's racing line `ai/fast_lane.ai` alone as one lane round the lap when there is nothing else (a v7 file); open-ac
+doesn't (docs/TRAFFIC.md), but reads one given as `--traffic-lanes`. ✔ LA
 Canyons ships its two layouts' racing lines so (26,443 points, a 42 km loop each, 58 MB).
 
 ## A lane file

@@ -22,9 +22,10 @@ place, the places in this order; the first place with lanes decides, even when t
 1. a package: `traffic/<track>/<layout>/`, `traffic/<track>/`, then the track's `<layout>/ai/`, `ai/`;
 2. lane files, in the same folders (in the track's own, only with a `config.yml` or more than one: its `ai/fast_lane.ai`
    alone is its racing line);
-3. a `traffic.json`: `traffic/<track>/<layout>/`, `traffic/<track>/`, then the track's `<layout>/data/`, `data/`;
-4. the track's racing line, `<layout>/ai/fast_lane.ai`: one lane round the lap, no junctions (any track: Kunos's too).
-   Monza's: 3,750 points, 6 km, on the road throughout; 40 cars at most at normal.
+3. a `traffic.json`: `traffic/<track>/<layout>/`, `traffic/<track>/`, then the track's `<layout>/data/`, `data/`.
+
+Never the track's racing line (`ai/fast_lane.ai` alone): a track without a traffic mod has no traffic, Kunos's
+included. Given as `--traffic-lanes`, a racing line is read as one lane round the lap (for a look).
 
 For SRP: the package from the AssettoServer community (plot3sale's, compiled by Lay Jeno, "made for the OEM+ Cruising
 Community", v25): 104 lanes, 564 km, 53 junctions. Lane changes were taken out of it (its v12 and v15): its traffic keeps

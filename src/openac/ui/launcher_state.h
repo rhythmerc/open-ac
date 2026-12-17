@@ -99,7 +99,7 @@ struct HsCard {
 struct Ground {
     std::shared_ptr<const hud::TrackMap> map;
     std::vector<ac::TrackPlace> places;
-    bool lanes = false; // traffic lanes: the layout's ai/fast_lane.aip (docs/TRAFFIC.md)
+    bool lanes = false; // traffic lanes: the layout's (docs/TRAFFIC.md "Where the lanes come from")
     std::string lanes_line; // whose they are and how much road
 };
 

@@ -354,7 +354,7 @@
 		<h2 class="large">Start from</h2>
 		<start-map id="start-map"/>
 		<div class="starts"><button class="start" data-for="s : starts" data-class-on="s.id == start_id" data-event-click="pick_start(s.id)"><p class="item">{{s.name}}</p><p class="small">{{s.note}}</p></button></div>
-		<p class="small lanes" data-if="mode == 'freeroam'">No traffic: this layout has no lanes. A traffic server's fast_lane.aip in the track's ai folder adds them, or in the layout's for this one alone.</p>
+		<p class="small lanes" data-if="mode == 'freeroam'">No traffic data found for this track -- install a traffic mod to enable it.</p>
 	</section>
 </main>
 
