@@ -2,6 +2,10 @@
 
 An open driving simulator compatible with Assetto Corsa cars and tracks, made for standalone VR headsets (Meta Quest 3).
 
+## Support
+
+<img width="300px" alt="image" src="https://github.com/user-attachments/assets/1935573a-d586-4e4b-a9bf-4e04d3b3c7ed" />
+
 ## Installation
 
 ### Quest 3
