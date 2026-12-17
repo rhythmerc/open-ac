@@ -2,6 +2,7 @@
 
 #include "openac/base/json.h"
 #include "openac/base/user_data.h"
+#include "openac/traffic/traffic.h"
 
 #include "base/file.h"
 
@@ -53,6 +54,25 @@ std::string weather_line(const Session& s, const std::string& weather_name) {
     std::string line = sky.empty() ? clock(s.time) : sky + ", " + clock(s.time);
     if (s.time_speed > 0) line += ", " + pace_shown(s.time_speed);
     return line;
+}
+
+std::vector<std::string> traffic_cars_of(const Session& s, const Library& installed) {
+    const auto there = [&](const std::string& id) {
+        const Car* c = installed.car(id);
+        return c && c->here;
+    };
+    std::vector<std::string> out;
+    if (s.traffic_fill == "chosen")
+        for (const std::string& c : s.traffic_cars)
+            if (there(c)) out.push_back(c);
+    if (!out.empty()) return out;
+    std::vector<const Car*> street;
+    for (const Car& c : installed.cars)
+        if (c.here && c.kind == "Street") street.push_back(&c);
+    std::stable_sort(street.begin(), street.end(), [](const Car* a, const Car* b) { return a->name < b->name; });
+    std::vector<std::string> ids;
+    for (const Car* c : street) ids.push_back(c->id);
+    return traffic::default_cars(there, ids, there(s.car) ? s.car : std::string());
 }
 
 void settle(Session& s, const Library& library) {

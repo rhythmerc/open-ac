@@ -21,11 +21,14 @@ std::array<float, 3> minus(const std::array<float, 3>& a, const std::array<float
 
 } // namespace
 
-std::vector<std::string> default_cars(const std::function<bool(const std::string&)>& has) {
+std::vector<std::string> default_cars(const std::function<bool(const std::string&)>& has, const std::vector<std::string>& street,
+                                      const std::string& driven) {
     std::vector<std::string> out;
     for (const char* k : {"ks_toyota_ae86", "ks_mazda_miata", "ks_toyota_gt86", "ks_nissan_370z", "ks_audi_a1s1", "abarth500",
                           "ks_maserati_quattroporte", "ks_porsche_cayenne"})
         if (out.size() < 4 && has(k)) out.push_back(k);
+    if (out.empty()) out.assign(street.begin(), street.begin() + std::ptrdiff_t(std::min<size_t>(4, street.size())));
+    if (out.empty() && !driven.empty()) out.push_back(driven);
     return out;
 }
 

@@ -865,15 +865,13 @@ void LauncherView::State::list_grid_cars() {
     dirty();
 }
 
-std::vector<std::string> LauncherView::State::traffic_kinds() const {
-    if (session.traffic_fill == "chosen") return session.traffic_cars;
-    return traffic::default_cars([&](const std::string& id) { return library.car(id) != nullptr; });
-}
+std::vector<std::string> LauncherView::State::traffic_kinds() const { return launcher::traffic_cars_of(session, installed); }
 
+// (the cars on the disk only: a drive can't draw traffic as a car of Steam's catalog)
 void LauncherView::State::list_traffic_cars() {
     traffic_list_for = traffic_query, traffic_list.clear();
-    for (const launcher::Car& c : library.cars)
-        if (matches(c.name + " " + c.brand + " " + c.group, traffic_query))
+    for (const launcher::Car& c : installed.cars)
+        if (c.here && matches(c.name + " " + c.brand + " " + c.group, traffic_query))
             traffic_list.push_back({c.id, c.name, joined(c.kind, c.bhp > 0 ? std::to_string(c.bhp) + " bhp" : "", " \xC2\xB7 "), c.picture,
                                     std::find(session.traffic_cars.begin(), session.traffic_cars.end(), c.id) != session.traffic_cars.end()});
     std::stable_partition(traffic_list.begin(), traffic_list.end(), [](const TrafficCar& c) { return c.on; }); // the chosen first

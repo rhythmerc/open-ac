@@ -1107,9 +1107,12 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         cars_dir += "/cars/";
         std::vector<std::string> kinds;
         for (const std::string& k : opt.traffic.kinds) kinds.push_back(k.find('/') == std::string::npos ? cars_dir + k : k);
+        // (none given: the launcher always gives them, traffic_cars_of; a command line's, the everyday few beside the
+        // track, else the car driven)
         if (kinds.empty())
             for (const std::string& k : traffic::default_cars([&](const std::string& k) { return gt3r::host_path_exists(cars_dir + k); }))
                 kinds.push_back(cars_dir + k);
+        if (kinds.empty() && !opt.car.empty()) kinds.push_back(opt.car);
         if (!lanes) {
             std::printf("traffic: none (%s)\n", why.c_str());
         } else if (kinds.empty()) {

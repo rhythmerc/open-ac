@@ -56,7 +56,7 @@ The CPU has room (the Quest's frame is the GPU's): traffic moves without the car
 `open-ac --track <folder> --car <folder> --traffic [<cars>] [--traffic-lanes <file>] [--traffic-cars <name>,...]`:
 as many as its density wants (below), or at most `<cars>` at once, from the layout's lanes (above) or that file,
 drawn as those cars of the install (their folder names), or else the first four of AE86, Miata, GT86, 370Z, A1, 500,
-Quattroporte, Cayenne the install has; each kind in up to 6 of its skins (4 on the Quest), drawn at random from all its
+Quattroporte, Cayenne beside the track, else the car driven (the launcher always names them: docs/LAUNCHER.md); each kind in up to 6 of its skins (4 on the Quest), drawn at random from all its
 skins each drive. A slot each car drawn at once, as many as the density wants at the busiest place on the lanes
 (`traffic::Traffic::most_wanted`: each 100 m square of its grid a focus; any track's lanes, not one track's numbers):
 a slot without a car is hidden, its shadow too (one level of each car casts its shadow while hidden, so that it does

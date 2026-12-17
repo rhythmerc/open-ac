@@ -25,8 +25,10 @@
 namespace openac::traffic {
 
 // The cars traffic is drawn as when none are chosen: the first four of a few everyday cars (their folders' names) that
-// `has` says the install has.
-std::vector<std::string> default_cars(const std::function<bool(const std::string&)>& has);
+// `has` says are on the disk; without any of those, the first four of `street` (the player's own everyday cars, there);
+// without those either, `driven` (the player's car: a drive always has one). Empty only when all three are.
+std::vector<std::string> default_cars(const std::function<bool(const std::string&)>& has, const std::vector<std::string>& street = {},
+                                      const std::string& driven = {});
 
 // How close together the traffic is, by name: "light", "normal" or "heavy" as Params::spacing (m of lane to a car); any
 // other name normal's.

@@ -301,9 +301,8 @@ TrafficOptions traffic_of(const launcher::Session& s, const launcher::Library& l
     TrafficOptions t;
     if (s.mode != "freeroam" || s.traffic_density == "off") return t;
     t.cars = TrafficOptions::kAll, t.lanes = lanes, t.density = s.traffic_density;
-    if (s.traffic_fill == "chosen")
-        for (const std::string& c : s.traffic_cars)
-            if (library.car(c)) t.kinds.push_back(library.car_folder(c));
+    // (always the cars the launcher showed, by their folders: the drive's own choice can only look beside the track)
+    for (const std::string& c : launcher::traffic_cars_of(s, library)) t.kinds.push_back(library.car_folder(c));
     return t;
 }
 

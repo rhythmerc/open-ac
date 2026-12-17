@@ -74,6 +74,10 @@ std::string clock(int minutes);
 // What the library does not have replaced: the first car, Magione or the first track, its first layout, the car's first
 // skin, the clear weather or the first; the time within the day.
 void settle(Session& s, const Library& library);
+// The cars the session's traffic is drawn as, by id: its chosen ones that `installed` has on the disk (a car of Steam's
+// catalog not downloaded is none), else traffic::default_cars of those there: the everyday few, else the player's own
+// Street cars (by name), else the car driven. The launcher shows these and always hands them to the drive.
+std::vector<std::string> traffic_cars_of(const Session& s, const Library& installed);
 
 // The file's session (the defaults for what it does not say); false when it cannot be written.
 Session read_session(const std::string& path);

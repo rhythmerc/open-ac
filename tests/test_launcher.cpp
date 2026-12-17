@@ -207,6 +207,35 @@ TEST(launcher_session) {
 
 // The host's session as its lobby's settings, and a guest's session from them: the host's track, mode and conditions,
 // the guest's own car; through the summary's JSON as the service gives it back.
+// The traffic's cars (traffic_cars_of): only cars on the disk, never Steam's catalog's; the everyday few, else the
+// player's own Street cars, else the car driven.
+TEST(launcher_traffic_cars) {
+    const auto car = [](const std::string& id, const std::string& name, const std::string& kind, bool here = true) {
+        Car c;
+        c.id = id, c.name = name, c.kind = kind, c.here = here;
+        return c;
+    };
+    Session s;
+    s.mode = "freeroam", s.car = "gt3";
+    Library lib;
+    // Steam's catalog lists the everyday cars, none downloaded; mod cars of the player's own.
+    for (const char* k : {"ks_toyota_ae86", "ks_mazda_miata", "ks_toyota_gt86", "ks_nissan_370z"}) lib.cars.push_back(car(k, k, "Street", false));
+    lib.cars.push_back(car("zz_van", "Van", "Street")), lib.cars.push_back(car("gt3", "GT3", "Race")), lib.cars.push_back(car("a_hatch", "Hatch", "Street"));
+    CHECK(traffic_cars_of(s, lib) == (std::vector<std::string>{"a_hatch", "zz_van"})); // (by name)
+    // An everyday one there: the everyday ones there.
+    lib.cars[1].here = true;
+    CHECK(traffic_cars_of(s, lib) == std::vector<std::string>{"ks_mazda_miata"});
+    // Chosen: those there; none there, as if none were chosen.
+    s.traffic_fill = "chosen", s.traffic_cars = {"ks_toyota_ae86", "gt3"};
+    CHECK(traffic_cars_of(s, lib) == std::vector<std::string>{"gt3"});
+    s.traffic_cars = {"ks_toyota_ae86"};
+    CHECK(traffic_cars_of(s, lib) == std::vector<std::string>{"ks_mazda_miata"});
+    // Race cars alone: the car driven.
+    Library racing;
+    racing.cars.push_back(car("gt3", "GT3", "Race")), racing.cars.push_back(car("lmp", "LMP", "Race"));
+    CHECK(traffic_cars_of(s, racing) == std::vector<std::string>{"gt3"});
+}
+
 TEST(launcher_lobby_settings) {
     Session h;
     h.track = "two", h.layout = "indy", h.mode = "freeroam", h.weather_look = "enhanced", h.rain = 0.35f, h.clouds = 0.6f, h.fog_km = 2.7f;
