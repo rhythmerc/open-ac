@@ -26,8 +26,10 @@ h2.large { font-size: 26dp; margin-bottom: 0; }
 .grow { flex: 1 1 0; min-width: 0; }
 
 header { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; padding: 14dp 40dp 10dp; height: 44dp; }
-.brand { display: flex; align-items: center; gap: 9dp; font-family: "Archivo HUD"; font-weight: 800; font-size: 22dp; }
-.brand-mark { flex: 0 0 auto; width: 30dp; height: 30dp; } /* (assets/launcher/mark.png: design/logo/open-ac-mark-night.svg, cropped) */
+.brand { display: flex; align-items: center; gap: 13dp; font-family: "Archivo HUD"; font-weight: 800; font-size: 22dp; }
+/* (assets/launcher/mark.png: design/logo/open-ac-mark-night.svg, cropped; lowered so the gauge, not the snowflake under
+   it, is centered on the letters' middle) */
+.brand-mark { position: relative; top: 4dp; flex: 0 0 auto; width: 30dp; height: 30dp; }
 .brand-ac { color: var(--oa-accent); }
 .link { height: 44dp; line-height: 44dp; font-size: 15dp; font-weight: 500; text-decoration: underline; }
 
