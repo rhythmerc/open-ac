@@ -149,7 +149,39 @@ const Release* newest(const std::vector<Release>& releases, const Version& have,
     return best;
 }
 
-std::vector<std::string> note_lines(const std::string& markdown, size_t most) {
+std::string changelog_of(const std::string& markdown) {
+    // A heading's level and words ("## Changelog" -> 2, "changelog"), 0 for a line that is none.
+    auto heading = [](std::string_view l, std::string& words) {
+        size_t level = 0;
+        while (level < l.size() && l[level] == '#') ++level;
+        if (level == 0 || level > 6 || (level < l.size() && l[level] != ' ' && l[level] != '\t')) return size_t(0);
+        std::string_view w = l.substr(level);
+        while (!w.empty() && (w.front() == ' ' || w.front() == '\t')) w.remove_prefix(1);
+        while (!w.empty() && (w.back() == ' ' || w.back() == '\t' || w.back() == '#' || w.back() == ':')) w.remove_suffix(1);
+        words = lower(std::string(w));
+        return level;
+    };
+    size_t at = 0, from = std::string::npos, level = 0;
+    while (at < markdown.size()) {
+        size_t end = markdown.find('\n', at);
+        if (end == std::string::npos) end = markdown.size();
+        std::string_view line = std::string_view(markdown).substr(at, end - at);
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        const size_t s = line.find_first_not_of(" \t");
+        std::string words;
+        const size_t h = s == std::string_view::npos || s > 3 ? 0 : heading(line.substr(s), words);
+        if (h && from != std::string::npos && h <= level) return markdown.substr(from, at - from); // the next section
+        if (h && from == std::string::npos && (words == "changelog" || words == "changes" || words == "what's new")) {
+            from = std::min(end + 1, markdown.size());
+            level = h;
+        }
+        at = end + 1;
+    }
+    return from == std::string::npos ? markdown : markdown.substr(from);
+}
+
+std::vector<std::string> note_lines(const std::string& raw, size_t most) {
+    const std::string markdown = changelog_of(raw);
     std::vector<std::string> lines;
     std::string para;
     auto flush = [&] {

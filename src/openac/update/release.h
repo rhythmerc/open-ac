@@ -54,7 +54,11 @@ const Asset* asset_for(const Release& r, Build build);
 const Release* newest(const std::vector<Release>& releases, const Version& have, Build build, bool previews);
 
 // A release's notes as lines to list: its Markdown's list items and paragraphs, headings and links' targets left out,
-// at most `most`.
+// at most `most`. Only its Changelog section ("Changelog", "Changes" or "What's new", any level, up to the next heading
+// of that level or above) when it has one: a release's page also says how to install it and what it cannot do yet.
 std::vector<std::string> note_lines(const std::string& markdown, size_t most = 12);
+
+// The body of the notes' Changelog section, as note_lines takes it; the whole notes when they have none.
+std::string changelog_of(const std::string& markdown);
 
 } // namespace openac::update

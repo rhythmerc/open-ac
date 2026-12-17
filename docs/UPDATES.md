@@ -42,7 +42,8 @@ updater's folder.
 player asks (Settings' "Check now").
 
 - **Found**: the header shows "Update 0.2.0". Its sheet shows the version, the file's size and what is new: the
-  release's notes, up to 12 lines, with Markdown's marks taken out. The sheet's Later closes it; Update downloads.
+  release's notes, up to 12 lines, with Markdown's marks taken out: only its "Changelog" section when it has one
+  ("Changes" and "What's new" too; up to the next heading of its level), not how to install it or its limitations. The sheet's Later closes it; Update downloads.
 - **Downloading**: the header shows "Updating" over a bar, and the sheet shows how much has come and Cancel. The file
   comes into `<asset>.part` in the updater's folder (`<user data>/update`). A download that stopped goes on from
   where it stopped (an HTTP Range request). The Quest's launcher ends when a drive starts, so this matters there.

@@ -136,6 +136,25 @@ TEST(update_note_lines) {
     CHECK(note_lines("- a\n- b\n- c", 2).size() == 2);
 }
 
+TEST(update_note_lines_only_the_changelog) {
+    // A release's page as v0.1.1's: a title, its changes, then how to install it and what it lacks.
+    const std::string page = "# open-ac Alpha v0.1.1\r\n\r\n## Changelog\r\n\r\n* Fix the headset on Windows\r\n"
+                             "* Traffic: .ai files\r\n\r\n## Installation\r\n\r\n### Quest 3\r\n\r\n1. Open the browser\r\n"
+                             "* **Steam login:** sign in\r\n\r\n## Known limitations\r\n\r\n* No encrypted mods\r\n";
+    const auto l = note_lines(page);
+    CHECK(l.size() == 2);
+    CHECK(l[0] == "Fix the headset on Windows" && l[1] == "Traffic: .ai files");
+    // Its own subheadings stay in it; the next heading of its level ends it; the heading's case and a colon do not matter.
+    const auto sub = note_lines("Intro\n### CHANGELOG:\n#### Cars\n- a\n#### Tracks\n- b\n## Other\n- c\n");
+    CHECK(sub.size() == 2 && sub[0] == "a" && sub[1] == "b");
+    // At the end of the notes; empty; and notes without one, whole.
+    CHECK(note_lines("- x\n## Changes\n- y").size() == 1 && note_lines("- x\n## Changes\n- y")[0] == "y");
+    CHECK(note_lines("## Changelog\n## Installation\n- z").empty());
+    CHECK(note_lines("## Installation\n- z\n## Known limitations\n- w").size() == 2);
+    // "#hashtag" and code-ish lines are no headings.
+    CHECK(changelog_of("#changelog\n- a") == "#changelog\n- a");
+}
+
 TEST(update_looks_downloads_and_checks_the_file) {
     const std::string folder = gt3r::test::temp_dir("update-get").string();
     FakeFiles files{"the new open-ac, an APK"};
