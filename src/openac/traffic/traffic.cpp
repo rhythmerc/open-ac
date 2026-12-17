@@ -42,6 +42,7 @@ Traffic::Traffic(const TrafficLanes& lanes, Params params, uint32_t seed, uint32
             Point p;
             p.position = lane.points[i].position;
             p.camber = lane.points[i].camber;
+            p.limit = lane.points[i].speed_limit;
             p.lane = int(l), p.index = i;
             p.prev = i > 0 ? first + i - 1 : (lane.loop ? first + n - 1 : -1);
             p.next = i + 1 < n ? first + i + 1 : (lane.loop ? first : -1);
@@ -197,6 +198,7 @@ void Traffic::find_beside() {
     const float along_most = std::max(2.0f, float(step_) * 1.2f);
     for (size_t i = 0; i < points_.size(); ++i) {
         Point& p = points_[i];
+        if (!lanes_.lanes[size_t(p.lane)].lane_changes) continue; // (a lane kept to: none beside to change onto)
         const auto dir = dir_of(int(i));
         const int ix = int((p.position[0] - grid_x0_) / kFine), iz = int((p.position[2] - grid_z0_) / kFine);
         float best[2] = {1e9f, 1e9f}; // across, for the left and the right
@@ -205,7 +207,7 @@ void Traffic::find_beside() {
                 const int64_t key = cell_key(x, z);
                 for (auto it = std::lower_bound(fine.begin(), fine.end(), std::pair<int64_t, int>{key, -1}); it != fine.end() && it->first == key; ++it) {
                     const Point& q = points_[size_t(it->second)];
-                    if (q.lane == p.lane) continue;
+                    if (q.lane == p.lane || !lanes_.lanes[size_t(q.lane)].lane_changes) continue;
                     const auto d = minus(q.position, p.position);
                     if (std::fabs(d[1]) > 1) continue;
                     const float along = dot(d, dir);
@@ -352,7 +354,7 @@ float Traffic::bend_brake(const Car& c) const {
     for (size_t k = 1; k < c.way.size(); ++k) {
         const double d = c.way[k].odometer - c.odometer;
         if (d > params_.look_ahead) break;
-        const double vb = double(points_[c.way[k].point].bend_speed) * c.grip;
+        const double vb = most_at(c, c.way[k].point);
         if (vb * vb < v2) most = std::max(most, float((v2 - vb * vb) / (2 * std::max(d, 1.0))));
     }
     return most;
@@ -361,7 +363,13 @@ float Traffic::bend_brake(const Car& c) const {
 float Traffic::want_speed(const Car& c) const {
     const Point& p = points_[size_t(c.way[0].point)];
     const float lane = c.weaves ? 1 : 1 - params_.slow_lane * float(p.faster);
-    return std::max(std::min(c.top_speed * lane, p.bend_speed * c.grip), 0.1f);
+    return std::max(std::min(c.top_speed * lane, most_at(c, c.way[0].point)), 0.1f);
+}
+
+float Traffic::most_at(const Car& c, int point) const {
+    const Point& p = points_[size_t(point)];
+    const float bend = p.bend_speed * c.grip;
+    return p.limit > 0 ? std::min(bend, c.top_speed * p.limit / (90 / 3.6f)) : bend;
 }
 
 float Traffic::idm(const Car& c, float v, float v0, double gap, float lead_v) const {
@@ -437,7 +445,7 @@ void Traffic::choose_lane(Car& c, float gap_now, float lead_now) {
     for (size_t k = 1; k < c.way.size() && c.way[k].odometer - c.odometer < params_.change_before_junction; ++k)
         if (c.way[k].junction >= 0) return;
     const Point& here = points_[size_t(c.way[0].point)];
-    const float v = c.speed, v0 = std::max(std::min(c.top_speed, here.bend_speed * c.grip), 0.1f);
+    const float v = c.speed, v0 = std::max(std::min(c.top_speed, most_at(c, c.way[0].point)), 0.1f);
     const float a_now = idm(c, v, v0, gap_now, lead_now);
     // The car behind it now, and what it would have without it.
     const Around own = around(c.way[0].point, c.odometer - c.way[0].odometer, &c);
@@ -741,7 +749,7 @@ void Traffic::spawn_around(const Focus& f, double dt) {
         c.spawned = true;
         c.speed = want_speed(c);
         for (size_t k = 0; k < c.way.size(); ++k) { // (as fast as it could be there, for the bends ahead)
-            const double vb = double(points_[c.way[k].point].bend_speed) * c.grip;
+            const double vb = most_at(c, c.way[k].point);
             c.speed = std::min(c.speed, float(std::sqrt(vb * vb + 2.0 * params_.bend_brake * (c.way[k].odometer - c.odometer))));
         }
         ++added, ++counted;

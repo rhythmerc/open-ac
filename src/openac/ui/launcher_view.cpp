@@ -86,7 +86,7 @@ Ground read_ground(const std::string& folder, const std::string& layout) {
     if (const std::string at = stream::find_track_pack(folder); !at.empty()) pack = stream::TrackPack::open(at);
     const auto l = ac::track_layout(folder, layout, pack != nullptr);
     if (!l) return g;
-    if (const auto lanes = read_traffic_lanes(l->traffic_dirs())) g.lanes = !lanes->lanes.empty(), g.lanes_line = lanes_credit(*lanes);
+    if (const auto lanes = read_traffic_lanes(l->traffic_places())) g.lanes = !lanes->lanes.empty(), g.lanes_line = lanes_credit(*lanes);
     for (const auto& m : l->models) {
         if (gt3r::host_path_exists(l->root + "/" + m.file)) {
             const auto p = ac::read_track_places(l->root + "/" + m.file);
@@ -1389,6 +1389,11 @@ std::string LauncherView::State::installed_line(const mods::Installed& m) const 
     for (const auto* list : {&m.added, &m.updated})
         for (const std::string& p : *list) {
             if (p.rfind("tracks/", 0) == 0) names.push_back(track_name(p.substr(7)));
+            else if (p.rfind("traffic/", 0) == 0) { // traffic/<track>[/<layout>][ (its track not installed yet)]
+                std::string t = p.substr(8);
+                t = t.substr(0, std::min(t.find('/'), t.find(' ')));
+                if (const std::string n = "Traffic for " + track_name(t); std::find(names.begin(), names.end(), n) == names.end()) names.push_back(n); // (a layout's each)
+            }
             else if (const size_t at = p.find("/skins/"); at != std::string::npos) ++skins[p.substr(5, at - 5)];
             else if (p.rfind("cars/", 0) == 0) names.push_back(car_name(p.substr(5)));
         }
@@ -1396,7 +1401,14 @@ std::string LauncherView::State::installed_line(const mods::Installed& m) const 
     std::string line;
     for (size_t i = 0; i < names.size() && i < 2; ++i) line = joined(line, names[i], ", ");
     if (names.size() > 2) line += " and " + std::to_string(names.size() - 2) + " more";
-    line = line.empty() ? "Nothing to install: no car, track or skin it knows" : "Done: " + line;
+    if (line.empty() && !m.skipped.empty()) { // (nothing went in: why the first didn't)
+        const std::string& s = m.skipped.front();
+        const size_t at = s.find(": ");
+        std::string why = at == std::string::npos ? s : s.substr(at + 2);
+        if (!why.empty()) why[0] = char(std::toupper(static_cast<unsigned char>(why[0])));
+        return "Not installed: " + why + (m.skipped.size() > 1 ? " +" + std::to_string(m.skipped.size() - 1) : "");
+    }
+    line = line.empty() ? "Nothing to install: no car, track, skin or traffic it knows" : "Done: " + line;
     if (!m.skipped.empty()) line += " \xC2\xB7 " + std::to_string(m.skipped.size()) + " not installed";
     if (!m.left.empty()) {
         std::string l = m.left.front();

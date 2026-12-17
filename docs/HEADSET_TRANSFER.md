@@ -13,6 +13,9 @@ is built for it, with nothing of it shown yet. This is the plan; the headset's s
   the headset has it in the app's `session.json` (its `folder`, a tree URI such as
   `content://com.android.externalstorage.documents/tree/primary%3ADocuments%2Fopen-ac`): the PC reads that file over MTP
   and sends there. With none chosen yet, the PC makes `Documents/open-ac/cars` and `tracks`.
+- **A track's traffic**: the PC's `traffic/<id>/` (docs/MODS.md "Traffic") goes with the track, first, into the
+  headset's `traffic/<id>/`, beside its `tracks/`, the same way (a `.part` folder renamed into place). Its bytes count
+  in the track's.
 - **Assetto Corsa's base files**: in the app's own folder, `Android/data/org.openac.app/files/assettocorsa/`, the seven
   paths of `base_files()` (openac/base/game_folder.h; about 137 MB). The player never sees them there.
   - Android makes `Android/data/org.openac.app` the first time the app starts, so the headset needs open-ac opened once

@@ -1097,9 +1097,8 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     if (layout && opt.traffic.cars > 0) {
         std::string why;
         std::optional<TrafficLanes> lanes;
-        if (opt.traffic.lanes.empty()) lanes = read_traffic_lanes(layout->traffic_dirs(), &why);
-        else if (const auto bytes = gt3r::read_host_file(opt.traffic.lanes)) lanes = parse_traffic_package(*bytes, &why);
-        else why = "cannot read " + opt.traffic.lanes;
+        if (opt.traffic.lanes.empty()) lanes = read_traffic_lanes(layout->traffic_places(), &why);
+        else lanes = read_traffic_path(opt.traffic.lanes, &why);
         // The cars beside the tracks folder, by the path's own text: a headset's picked folder has content:// paths,
         // whose "//" std::filesystem would fold.
         std::string cars_dir = opt.track;

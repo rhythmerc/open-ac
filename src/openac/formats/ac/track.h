@@ -4,6 +4,7 @@
 
 #include "openac/base/types.h"
 #include "openac/formats/ac/kn5.h"
+#include "openac/formats/traffic_lanes.h"
 
 #include <array>
 #include <optional>
@@ -24,8 +25,9 @@ struct TrackLayout {
     std::vector<Model> models;
     std::string data_dir() const; // <root>[/<layout>]/data: surfaces.ini, ...
     std::string ai_dir() const;   // <root>[/<layout>]/ai: fast_lane.ai, pit_lane.ai
-    // Where its traffic lanes may be (docs/TRAFFIC.md): its ai folder, then the track's (the same for a track of one).
-    std::vector<std::string> traffic_dirs() const;
+    // Where its traffic lanes may be, best first (docs/TRAFFIC.md "Where the lanes come from"): the player's traffic
+    // folder's (`<content>/traffic/<track>/<layout>`, then the track's), its ai and data folders, then the track's.
+    std::vector<TrafficPlace> traffic_places() const;
 };
 
 // The layouts of the track at `root`: its subfolders holding a data folder, by name; empty for a track of one layout.

@@ -6,7 +6,11 @@ lane) and handed round as a package, `fast_lane.aip`; none comes with a track. o
 would have it. The meanings below come from AssettoServer's source (`AssettoServer/Server/Ai/Splines/FastLaneParser.cs`,
 `MutableAiSpline.cs`, `Configuration/*.cs`), read for facts; ✔ marks what was checked on a package.
 
-Code: `src/openac/formats/traffic_lanes.h` (lanes and junctions), `src/openac/formats/zip.h` (the package).
+Two more ways of handing them round are read: the lane files loose, and Custom Shaders Patch's Traffic Planner's
+`traffic.json` (below). Where each is looked for, and which wins: docs/TRAFFIC.md "Where the lanes come from".
+
+Code: `src/openac/formats/traffic_lanes.h` (lanes and junctions), `src/openac/formats/zip.h` (the package),
+`src/openac/formats/traffic_planner.h` (traffic.json).
 Tests: `tests/test_traffic.cpp`, from packages it builds. A package checked against its track: `open-ac --traffic-check`
 (docs/TRAFFIC.md).
 
@@ -15,6 +19,11 @@ Tests: `tests/test_traffic.cpp`, from packages it builds. A package checked agai
 `<layout>/ai/fast_lane.aip` (beside, or in place of, the layout's racing line `fast_lane.ai`): a zip archive (stored or
 deflated entries) of lane files `*.ai` and a `config.yml`. AssettoServer numbers the lanes' points in the archive's
 order. A config.yml naming a lane or point the package doesn't have is refused.
+
+**Loose**: the same files unpacked, a `config.yml` and `fast_lane*.ai` beside it (any case), read in their names'
+order (AssettoServer's when there is no package). A lane file alone is a lane of its own; the track's racing line
+`ai/fast_lane.ai` alone is one lane round the lap (AssettoServer's when there is nothing else: a v7 file). ✔ LA
+Canyons ships its two layouts' racing lines so (26,443 points, a 42 km loop each, 58 MB).
 
 ## A lane file
 
@@ -57,3 +66,37 @@ merge into the next lane. Commented-out (`#`) junctions are common: left out.
 
 Not read yet: what AssettoServer works out itself from the lanes (which run side by side, for changing lanes; the
 speed a bend allows), docs/TRAFFIC.md.
+
+## traffic.json (Custom Shaders Patch's Traffic Planner)
+
+CSP's own offline traffic, drawn by hand in its Traffic Planner tool: `traffic.json` beside the layout's `surfaces.ini`
+(the mods ship that `surfaces.ini` too, edited only to let CSP's scripts run: `[_SCRIPTING_PHYSICS] ALLOW_TOOLS`,
+`ALLOW_NEW_MODE_SCRIPTS`, and the tag `traffic-planner-ready`; open-ac needs neither and never installs it: a mod's is
+often older than the track's own, as SRP's, which lacks `SURFACE_8`). The meanings below come from the planner's Lua
+source (`extension/lua/tools/csp-traffic-tool`, CC0 by its manifest), read for facts.
+
+JSON. `lanes`: each `id`, `name`, `points` (x, y, z: the track's frame), `role` (1-based, into `rules.laneRoles`;
+none: 3, "Main"), `params.allowLaneChanges`. `rules.laneRoles`: each `name` and `speedLimit` (km/h; none: 90).
+`intersections`: each a `points` polygon (its outline on the ground), `disallowedTrajectories` (pairs of lane ends),
+`trajectoryAttributes`. `areas`: polygons with a `customSpeedLimit`.
+
+- **A lane** is a Hermite curve through its points (a point under 1 m from the one before dropped), each point's
+  tangent from its neighbours: (p[i+1] - p[i-1]) / (d[i] + d[i-1]), as long as the edge. open-ac samples it each 1.5 m
+  and lifts it 0.5 m (to where a recorded lane runs). The bend's radius from the points 3 either side; no camber.
+- **Speed**: the lane's role's limit, the lower of it and an area's where its polygon takes in a point.
+- **Intersections join lanes**; nothing else does. A lane crossing into a polygon enters it, one crossing out leaves it
+  (within 5 m of its height, and the polygon's own rise); a lane starting or ending inside is cut at its edge, one wholly
+  inside dropped. Each lane entering may go on to each leaving, but:
+  - not a disallowed pair, nor back the way it came (a U-turn: the ways' directions more than 120° apart);
+  - on a side of the polygon with lanes both in and out (a two-way road), not across onto the other side's lanes the
+    wrong way, turns only from the entering lane nearest that turn's side, and straight on into the lane of its own
+    order when the counts are equal (no changing lanes in the box).
+  - The way through is a cubic Bézier from the entry to the exit, its handles half the distance along each lane
+    (the planner's `cb`, `ce` change them). Chosen at random, each way weighed by the cosine between the entering and
+    leaving directions plus 1.1: straight on most, a turn less, a hard turn least.
+  - The signal: by which side the exit lies (none under 0.5 rad of turn), from 50 m before to 10 m after.
+- Not read yet: who yields to whom (the planner's priorities and `entryPriorityOffsets`): crossing traffic drives
+  through; per-area lane changes. A lane ending outside any intersection is a dead end (its cars leave there).
+
+✔ SRP's (six of its layouts, 25,000 points each): 221 lanes, 522 km, 126 ways through; 99.1% of the lanes on the
+road, 0.50 m above it.

@@ -12,8 +12,8 @@ without the player unpacking it.
   time with the packs (docs/LAUNCHER.md "Jobs"), Drive waiting meanwhile: its bar, Cancel (what was written stays, the
   file being written removed), Retry when it fails. Done, its line says what was placed by name and what was left in
   the archive, until it is dismissed, and the library is read again.
-- **From the command line**: `open-ac --install-mod <archive> [--folder <dir>]`; `--list` says what it holds and writes
-  nothing. Without `--folder`: the launcher's folder, else Steam's install.
+- **From the command line**: `open-ac --install-mod <archive> [--folder <dir>] [--track <id>]`; `--list` says what it
+  holds and writes nothing. Without `--folder`: the launcher's folder, else Steam's install.
 
 ## How an archive is read
 
@@ -27,6 +27,8 @@ skins in one; archives within it. So nothing is taken from where things sit; a f
   for first: a track has a `data/` of `.ini` files too);
 - **a track**: a `.kn5`, a `models*.ini` or its pack alone (`open-ac.pack`, docs/STREAMING.md), and `ui/ui_track.json` (or a layout's `ui/<layout>/ui_track.json`) or
   `data/surfaces.ini` (or a layout's `<layout>/data/surfaces.ini`) under it;
+- **traffic**: outside any of those, a traffic server's `fast_lane.aip`, a folder of its lane files with a
+  `config.yml`, or a Traffic Planner's `traffic.json` (below);
 - **a skin**: a folder of files in a car's `skins/`, where no car of the archive holds it. It goes into that car's
   `skins/`, its car in the archive or in the folder already; else it is left out ("no such car").
 
@@ -39,6 +41,29 @@ game's own folders (`content/objects3D`), CSP's `extension/` at the release's to
 What is there already is updated, not removed first: files of the same name are replaced, others kept (a car's made
 levels, RACE.md, stay; so do skins added since). The archive's paths are cleaned (`\` to `/`, `./` dropped) and one that
 would leave its folder (`..`, a drive's letter) is skipped.
+
+## Traffic
+
+Traffic lanes go into the content folder's `traffic/`, beside `cars/` and `tracks/`, never into the track's own
+folders (docs/TRAFFIC.md "Where the lanes come from"): `traffic/<track>/` for every layout, `traffic/<track>/<layout>/`
+for one, the files as they were named. Lanes there before of the same kind go first (a package replaces a package and
+loose lane files; a `traffic.json` a `traffic.json`). The track they are for:
+
+1. the one their package names (config.yml's `Track`), or a `tracks/<id>[/<layout>]` in the archive's folders; the
+   layout, if the track has one of the name of the folder they are in (SRP's traffic: `daishi_pa/data/traffic.json`);
+2. else the installed tracks whose maps have the lanes on their roads: 9 in 10 of their points inside its
+   `data/map.ini`'s box, then 3 in 4 on the road its `map.png` draws (a pixel: (x + X_OFFSET) / SCALE_FACTOR). The
+   layout named by the folder if it is one of them, else the only one, else the whole track when all are one track's.
+   Several tracks: not installed ("could be on any of"); none: not installed ("its roads are on no installed track's
+   map"), say a `Born Again PCH` for a track not there.
+
+A package named for a track that is not installed yet goes in anyway, its line saying so. A `fast_lane.aip` or a
+`traffic.json` picked itself, not in an archive, installs the same way. `--install-mod <file> --track <id>`: the
+track given, over all this. The rest is left: the mod's `surfaces.ini`, AssettoServer's `extra_cfg.yml`, CSP's
+`csp_extra_options.ini`, readmes. ✔ SRP's six layouts in 5 s (each map read once: they share it), Tourist's package
+onto `ks_nordschleife`.
+
+The headset transfer sends a track's `traffic/<track>` with it (docs/HEADSET_TRANSFER.md).
 
 ## In the code
 

@@ -133,11 +133,7 @@ int traffic_check(const TrafficCheckOptions& opt) {
         return 1;
     }
     std::string error;
-    const auto lanes = opt.lanes.empty() ? read_traffic_lanes(layout->traffic_dirs(), &error) : [&]() -> std::optional<TrafficLanes> {
-        const auto bytes = gt3r::read_host_file(opt.lanes);
-        if (!bytes) return error = "cannot read " + opt.lanes, std::nullopt;
-        return parse_traffic_package(*bytes, &error);
-    }();
+    const auto lanes = opt.lanes.empty() ? read_traffic_lanes(layout->traffic_places(), &error) : read_traffic_path(opt.lanes, &error);
     if (!lanes) {
         std::printf("no traffic lanes: %s\n", error.c_str());
         return 1;
@@ -156,6 +152,8 @@ int traffic_check(const TrafficCheckOptions& opt) {
     std::printf("lanes: %zu (%zu points, %.0f km), junctions: %zu and %zu lane ends joined on; for %s by %s, version %d\n",
                 lanes->lanes.size(), points, metres / 1000, lanes->junctions.size() - ends, ends,
                 lanes->track.empty() ? "(no track named)" : lanes->track.c_str(), lanes->author.c_str(), lanes->version);
+    static const char* kinds[] = {"a package", "lane files", "the traffic planner's", "the racing line"};
+    std::printf("from %s (%s)\n", lanes->from.c_str(), kinds[int(lanes->kind)]);
     if (!lanes->track.empty() && lanes->track != std::string(opt.track.substr(opt.track.find_last_of("/\\") + 1)))
         std::printf("note: the package is for %s\n", lanes->track.c_str());
 

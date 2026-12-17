@@ -149,3 +149,31 @@ TEST(transfer_figures) {
     CHECK(time_left(1.2) == "2s left" && time_left(0.1) == "1s left" && time_left(59) == "59s left");
     CHECK(time_left(61) == "2m left" && time_left(3720) == "1h 2m left");
 }
+
+// A track goes with its traffic (the PC's traffic/<id>, docs/MODS.md "Traffic"): into the headset's traffic/<id>, counted
+// in the track's bytes; a track without any, as before.
+TEST(transfer_track_with_traffic) {
+    const std::filesystem::path content = gt3r::test::temp_dir("transfer-traffic") / "content";
+    put(content / "tracks/hill/hill.kn5", 300'000);
+    put(content / "tracks/hill/gp/data/surfaces.ini", 100);
+    put(content / "traffic/hill/fast_lane.aip", 40'000);
+    put(content / "traffic/hill/gp/traffic.json", 2'000);
+    put(content / "tracks/flat/flat.kn5", 1'000);
+    MemoryDevice d;
+    d.put_folder("/Documents");
+    const Item hill = folder_item(Kind::Track, "hill", (content / "tracks/hill").generic_string());
+    CHECK(hill.files.size() == 2 && hill.traffic.size() == 2 && hill.bytes() == 342'100);
+    std::uint64_t last = 0, total = 0;
+    bool forward = true;
+    CHECK(send_item(d, hill, kLibrary, [&](std::uint64_t done, std::uint64_t all) {
+              forward = forward && done >= last && (total == 0 || all == total);
+              last = done, total = all;
+              return true;
+          }) == Sent::Done);
+    CHECK(forward && last == hill.bytes() && total == hill.bytes());
+    CHECK(d.size_of("/Documents/open-ac/traffic/hill/gp/traffic.json") == 2'000 && d.size_of("/Documents/open-ac/tracks/hill/hill.kn5") == 300'000);
+    CHECK(!d.has("/Documents/open-ac/traffic/.hill.part") && !d.has("/Documents/open-ac/tracks/hill/fast_lane.aip"));
+    const Item flat = folder_item(Kind::Track, "flat", (content / "tracks/flat").generic_string());
+    CHECK(flat.traffic.empty() && send_item(d, flat, kLibrary, any) == Sent::Done && !d.has("/Documents/open-ac/traffic/flat"));
+    CHECK(read_contents(d).tracks == (std::vector<std::string>{"flat", "hill"}));
+}

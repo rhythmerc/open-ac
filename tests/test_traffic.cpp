@@ -2,6 +2,7 @@
 // packages put together here.
 
 #include "openac/formats/traffic_lanes.h"
+#include "openac/formats/traffic_planner.h"
 #include "openac/formats/zip.h"
 #include "test_framework.h"
 #include "traffic_files.h"
@@ -117,22 +118,133 @@ TEST(traffic_package) {
     CHECK(!parse_traffic_package(zip_of({{"config.yml", text(config)}}, false), &error) && error.find("no lane") != std::string::npos);
 }
 
-// The layout's package first, then the track's (one for all its layouts).
-TEST(traffic_package_found) {
-    const std::filesystem::path track = gt3r::test::temp_dir("traffic-found") / "track";
+// Where a layout's lanes come from (docs/TRAFFIC.md "Where the lanes come from"): a package before lane files, lane
+// files before the traffic planner's, the racing line last; within each the player's traffic folder (the layout's,
+// then the track's) before the track's own (the layout's, then the track's).
+TEST(traffic_lanes_found) {
+    const std::filesystem::path content = gt3r::test::temp_dir("traffic-found");
+    const std::filesystem::path track = content / "tracks" / "track", mine = content / "traffic" / "track";
     const auto put = [](const std::filesystem::path& file, const Bytes& b) {
         std::filesystem::create_directories(file.parent_path());
         std::ofstream(file, std::ios::binary).write(reinterpret_cast<const char*>(b.data()), std::streamsize(b.size()));
     };
-    const std::vector<std::string> dirs{(track / "gp" / "ai").string(), (track / "ai").string()};
+    CHECK(traffic_folder(track.string()) == (content / "traffic" / "track").string());
+    CHECK(traffic_folder("content://tree/x/document/x%2Fcontent/tracks/srp/") == "content://tree/x/document/x%2Fcontent/traffic/srp");
+    const auto places = traffic_places({(mine / "gp").string(), mine.string()}, {(track / "gp" / "ai").string(), (track / "ai").string()},
+                                       {(track / "gp" / "data").string(), (track / "data").string()});
+    const auto found = [&](TrafficLanes::Kind kind, const std::filesystem::path& path) {
+        const auto f = find_traffic_lanes(places);
+        return f && f->kind == kind && f->path == path.string();
+    };
     std::string error;
-    CHECK(!read_traffic_lanes(dirs, &error) && error.find("no fast_lane.aip") != std::string::npos);
+    CHECK(!read_traffic_lanes(places, &error) && error.find("no traffic lanes") != std::string::npos);
+    // The racing line alone (one fast_lane.ai in the layout's ai folder).
+    Bytes v7;
+    put32(v7, 7), put32(v7, 3), put32(v7, 0), put32(v7, 0);
+    for (int i = 0; i < 3; ++i) putf(v7, 100.0f * i), putf(v7, 0), putf(v7, 0), putf(v7, 100.0f * i), put32(v7, uint32_t(i));
+    put32(v7, 3);
+    for (int i = 0; i < 3 * 18; ++i) putf(v7, 0);
+    put(track / "gp" / "ai" / "fast_lane.ai", v7);
+    put(track / "gp" / "ai" / "pit_lane.ai", v7);
+    CHECK(found(TrafficLanes::Kind::racing_line, track / "gp" / "ai" / "fast_lane.ai"));
+    const auto line = read_traffic_lanes(places);
+    CHECK(line && line->kind == TrafficLanes::Kind::racing_line && line->lanes.size() == 1 && lanes_credit(*line) == "The racing line \xC2\xB7 0 km");
+    // The traffic planner's, the track's: before the racing line.
+    const std::string grid = R"({"lanes":[{"id":1,"name":"L","points":[[0,0,0],[0,0,50],[0,0,100]]}]})";
+    put(track / "data" / "traffic.json", text(grid));
+    CHECK(found(TrafficLanes::Kind::planner, track / "data" / "traffic.json"));
+    // Lane files in the track's ai folder: a config.yml or more than one (two here).
+    put(track / "ai" / "fast_lane1.ai", lane_file(2)), put(track / "ai" / "fast_lane2.ai", lane_file(3));
+    CHECK(found(TrafficLanes::Kind::files, track / "ai"));
+    const auto loose = read_traffic_lanes(places);
+    CHECK(loose && loose->kind == TrafficLanes::Kind::files && loose->lanes.size() == 2);
+    // The player's: one lane file is lanes there; the planner's for the layout, after lane files all the same.
+    put(mine / "gp" / "traffic.json", text(grid));
+    CHECK(found(TrafficLanes::Kind::files, track / "ai"));
+    put(mine / "fast_lane1.ai", lane_file(4));
+    CHECK(found(TrafficLanes::Kind::files, mine));
+    // A package: the track's, before any lane files; the player's for the track before it, the player's for the
+    // layout before that.
     put(track / "ai" / "fast_lane.aip", zip_of({{"fast_lane1.ai", lane_file(2)}}, false));
-    const auto whole = read_traffic_lanes(dirs);
-    CHECK(whole && whole->lanes.size() == 1);
-    put(track / "gp" / "ai" / "fast_lane.aip", zip_of({{"fast_lane1.ai", lane_file(2)}, {"fast_lane2.ai", lane_file(3)}}, false));
-    const auto own = read_traffic_lanes(dirs);
-    CHECK(own && own->lanes.size() == 2);
+    CHECK(found(TrafficLanes::Kind::package, track / "ai" / "fast_lane.aip"));
+    put(mine / "fast_lane.aip", zip_of({{"fast_lane1.ai", lane_file(2)}, {"fast_lane2.ai", lane_file(3)}}, false));
+    CHECK(found(TrafficLanes::Kind::package, mine / "fast_lane.aip"));
+    put(mine / "gp" / "fast_lane.aip", zip_of({{"a.ai", lane_file(2)}, {"b.ai", lane_file(2)}, {"c.ai", lane_file(2)}}, false));
+    const auto best = read_traffic_lanes(places);
+    CHECK(best && best->kind == TrafficLanes::Kind::package && best->lanes.size() == 3 && best->from == (mine / "gp" / "fast_lane.aip").string());
+    // One that doesn't read is the answer all the same.
+    put(mine / "gp" / "fast_lane.aip", text("not a zip"));
+    CHECK(!read_traffic_lanes(places, &error) && error.find("zip") != std::string::npos);
+}
+
+// The traffic planner's grid (docs/formats/traffic.md "traffic.json"): a crossroads 20 m square at the middle. East
+// (+x, no role: the third's limit) and West (-x, the fourth role's, kept to its lane) cross North (+z, the first
+// role's); Ends comes down from the north and ends inside it. East may not turn onto North; an area sets 30 km/h on
+// part of East.
+TEST(traffic_planner_grid) {
+    const std::string grid = R"({
+      "rules": {"laneRoles": [{"name": "Parking", "priority": -8, "speedLimit": 40}, {"name": "Secondary", "priority": -4, "speedLimit": 60},
+                              {"name": "Main", "priority": 0, "speedLimit": 80}, {"name": "Highway", "priority": 4, "speedLimit": 110}]},
+      "lanes": [
+        {"id": 1, "name": "East", "priorityOffset": 0, "params": [], "loop": false, "points": [[-150, 0, -2], [-60, 0, -2], [60, 0, -2], [150, 0, -2]]},
+        {"id": 2, "name": "West", "role": 4, "params": {"allowLaneChanges": false}, "loop": false, "points": [[150, 0, 2], [0, 0, 2], [-150, 0, 2]]},
+        {"id": 3, "name": "North", "role": 1, "params": [], "loop": false, "points": [[-2, 0, -150], [-2, 0, 150]]},
+        {"id": 4, "name": "Ends", "params": [], "loop": false, "points": [[2, 0, 150], [2, 0, 70], [2, 0, 0]]},
+        {"id": 5, "name": "Dot", "params": [], "loop": false, "points": [[500, 0, 500]]}
+      ],
+      "areas": [{"id": 1, "name": "Slow", "params": {"speedLimit": 30, "customSpeedLimit": true},
+                 "shapes": [[[100, 0, -10], [140, 0, -10], [140, 0, 10], [100, 0, 10]]]}],
+      "intersections": [{"id": 1, "name": "Cross", "points": [[-10, 0, -10], [10, 0, -10], [10, 0, 10], [-10, 0, 10]],
+                         "disallowedTrajectories": [[1, 3]]}]
+    })";
+    std::string error;
+    const auto lanes = parse_traffic_planner(grid, &error);
+    CHECK(lanes && error.empty() && lanes->kind == TrafficLanes::Kind::planner);
+    // The four lanes (the one-point one left out) and five ways across: West onto North; North onto East and West;
+    // Ends onto East and West.
+    CHECK(lanes->lanes.size() == 9 && lanes->junctions.size() == 10);
+    const auto& east = lanes->lanes[0];
+    CHECK(east.name == "East" && east.lane_changes && !lanes->lanes[1].lane_changes);
+    // Every 1.5 m or so, half a metre over the ground.
+    CHECK(east.points.size() >= 199 && east.points.size() <= 201 && std::fabs(east.points[10].position[1] - 0.5f) < 1e-4f);
+    const auto limit_at = [&](float x) {
+        for (const auto& p : east.points)
+            if (std::fabs(p.position[0] - x) < 1) return p.speed_limit * 3.6f;
+        return -1.0f;
+    };
+    CHECK(std::fabs(limit_at(-100) - 80) < 0.01f && std::fabs(limit_at(120) - 30) < 0.01f);
+    CHECK(std::fabs(lanes->lanes[1].points[0].speed_limit * 3.6f - 110) < 0.01f && std::fabs(lanes->lanes[2].points[0].speed_limit * 3.6f - 40) < 0.01f);
+    // Ends is cut where it comes in.
+    const auto& ends = lanes->lanes[3];
+    CHECK(ends.points.back().position[2] > 10 && ends.points.back().position[2] < 12);
+    // The straight one is the lane itself; East has no way off it (no U-turn onto West, not allowed onto North).
+    for (const auto& j : lanes->junctions) CHECK(j.from_lane != 0);
+    // West onto North: a left turn (up x forward, the tracks' left), as likely as the straighter way on weighs it.
+    const TrafficLanes::Junction* west_north = nullptr;
+    for (const auto& j : lanes->junctions)
+        if (j.from_lane == 1 && !j.lane_end) west_north = &j;
+    CHECK(west_north && west_north->when_taken == TrafficLanes::Signal::left && std::fabs(west_north->chance - 1.1f / 3.2f) < 1e-4f);
+    const auto& way = lanes->lanes[size_t(west_north->to_lane)];
+    CHECK(way.name == "Cross: West to North" && !way.lane_changes);
+    CHECK(way.points.front().position[0] < 10 && way.points.back().position[2] > 0 && way.points.back().position[2] < 12);
+    const auto onto = std::find_if(lanes->junctions.begin(), lanes->junctions.end(), [&](const TrafficLanes::Junction& j) { return j.lane_end && j.from_lane == west_north->to_lane; });
+    CHECK(onto != lanes->junctions.end() && onto->to_lane == 2 && onto->from_point == int(way.points.size()) - 1);
+    CHECK(std::fabs(way.points[way.points.size() / 2].speed_limit * 3.6f - 40) < 0.01f); // (the slower of the two)
+    // Ends has no lane on: its two ways are all, one taken half the time, then the other always.
+    std::vector<float> from_ends;
+    for (const auto& j : lanes->junctions)
+        if (j.from_lane == 3) {
+            from_ends.push_back(j.chance);
+            CHECK(j.from_point == int(ends.points.size()) - 1);
+        }
+    CHECK(from_ends.size() == 2 && std::fabs(from_ends[0] - 0.5f) < 1e-4f && from_ends[1] == 1);
+    // North onto East: a left turn; onto West: a right one.
+    for (const auto& j : lanes->junctions)
+        if (j.from_lane == 2 && !j.lane_end)
+            CHECK(j.when_taken == (lanes->lanes[size_t(j.to_lane)].name == "Cross: North to East" ? TrafficLanes::Signal::left : TrafficLanes::Signal::right));
+
+    CHECK(!parse_traffic_planner("{\"lanes\": []}", &error) && error.find("no lane") != std::string::npos);
+    CHECK(!parse_traffic_planner("[1, 2", &error) && error.find("JSON") != std::string::npos);
 }
 
 // The traffic that drives (src/openac/traffic/traffic.h), on lanes made up here.
@@ -202,6 +314,27 @@ TEST(traffic_bends) {
         if (c.position[0] < 500) at_500 = c.speed;
     }
     CHECK(in_bend > 0 && in_bend < most + 0.5f && at_500 > 24); // slowed for it, and not long before
+}
+
+TEST(traffic_speed_limits) {
+    // 40 km/h on the middle of a straight 2 km lane: a car that wants 25 m/s (90 km/h: an everyday driver) keeps to it
+    // there, slowing before it (not long before), and a faster driver goes as much faster through it as it is.
+    TrafficLanes lanes;
+    lanes.lanes.push_back(straight("a", 2000));
+    for (auto& p : lanes.lanes[0].points) p.speed_limit = p.position[0] >= 800 && p.position[0] <= 1200 ? 40 / 3.6f : 0;
+    for (float want : {25.0f, 30.0f}) {
+        traffic::Traffic t(lanes);
+        t.place(0, 0, want, want);
+        float in_zone = 0, at_500 = 0;
+        for (int i = 0; i < 120 * 36 && !t.cars().empty(); ++i) {
+            t.step(1 / 36.0);
+            const auto& c = t.cars()[0];
+            if (c.position[0] > 810 && c.position[0] < 1190) in_zone = std::max(in_zone, c.speed);
+            if (c.position[0] < 500) at_500 = c.speed;
+        }
+        const float limit = 40 / 3.6f * want / 25;
+        CHECK(in_zone > limit - 0.5f && in_zone < limit + 0.3f && at_500 > want - 1);
+    }
 }
 
 TEST(traffic_junctions_and_ends) {

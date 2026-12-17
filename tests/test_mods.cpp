@@ -1,8 +1,10 @@
 // Mods' archives: read and installed (openac/mods). The tests write their own small archives (zip and 7z; RAR cannot be
 // written, only read).
 #include "test_framework.h"
+#include "traffic_files.h"
 
 #include "base/file.h"
+#include "formats/png_writer.h"
 #include "openac/mods/install.h"
 #include "openac/mods/mod_archive.h"
 
@@ -151,4 +153,137 @@ TEST(mods_installed_from_zip_and_7z) {
     mods::Installed none;
     CHECK(!mods::install_archive(junk, content.string(), (dir / "scratch").string(), none, error) && !error.empty());
     CHECK(!mods::install_archive(outer, (dir / "nowhere").string(), (dir / "scratch").string(), none, error));
+}
+
+// Traffic lanes in an archive (docs/MODS.md "Traffic"): found by their files' names outside any car or track, what the
+// folders round them say kept.
+TEST(mods_traffic_found) {
+    const mods::Contents c = mods::find_contents(listed({
+        "SRP traffic/daishi_pa/data/traffic.json",
+        "SRP traffic/daishi_pa/data/surfaces.ini",
+        "SRP traffic/overload_layout/data/surfaces.ini",
+        "Tourist/fast_lane.aip",
+        "Tourist/extra_cfg.yml",
+        "Tourist/fast_lane_old.ai",
+        "content/tracks/pch/cruise/data/traffic.json",
+        "lanes/fast_lane1.ai",
+        "lanes/FAST_LANE2.ai",
+        "lanes/config.yml",
+        "fast_lane3.ai",
+        "Track/content/tracks/hill/hill.kn5",
+        "Track/content/tracks/hill/data/surfaces.ini",
+        "Track/content/tracks/hill/ai/fast_lane.aip",
+    }));
+    const auto traffic = [&](const std::string& root) -> const mods::Found* {
+        for (const mods::Found& f : c.found)
+            if (f.kind == mods::Found::Kind::Traffic && f.root == root) return &f;
+        return nullptr;
+    };
+    const mods::Found* srp = traffic("SRP traffic/daishi_pa/data");
+    CHECK(srp && srp->lanes == TrafficLanes::Kind::planner && srp->layout_hint == "daishi_pa" && srp->track_hint.empty());
+    CHECK(srp->files == std::vector<std::string>{"SRP traffic/daishi_pa/data/traffic.json"});
+    const mods::Found* tourist = traffic("Tourist");
+    CHECK(tourist && tourist->lanes == TrafficLanes::Kind::package && tourist->layout_hint == "Tourist");
+    CHECK(tourist->files == std::vector<std::string>{"Tourist/fast_lane.aip"}); // (lane files beside a package: the package)
+    const mods::Found* pch = traffic("content/tracks/pch/cruise/data");
+    CHECK(pch && pch->track_hint == "pch" && pch->layout_hint == "cruise");
+    const mods::Found* loose = traffic("lanes");
+    CHECK(loose && loose->lanes == TrafficLanes::Kind::files && loose->files.size() == 3);
+    const mods::Found* top = traffic("");
+    CHECK(top && top->files == std::vector<std::string>{"fast_lane3.ai"} && top->layout_hint.empty());
+    CHECK(find(c, "hill") && find(c, "hill")->kind == mods::Found::Kind::Track && !traffic("Track/content/tracks/hill/ai"));
+    // The rest named as left, one by one beside what is installed.
+    for (const char* l : {"SRP traffic/daishi_pa/data/surfaces.ini", "SRP traffic/overload_layout", "Tourist/extra_cfg.yml", "Tourist/fast_lane_old.ai"})
+        CHECK(std::count(c.left.begin(), c.left.end(), l) == 1);
+}
+
+// Traffic installed into the player's traffic folder, traffic/<track>[/<layout>]: the track the package names, else
+// the one whose map takes in its roads; never into the track's own folders.
+TEST(mods_traffic_installed) {
+    const std::filesystem::path dir = gt3r::test::temp_dir("mods_traffic");
+    const std::filesystem::path content = dir / "content";
+    const auto put = [](const std::filesystem::path& file, const std::string& text) {
+        std::filesystem::create_directories(file.parent_path());
+        gt3r::write_host_file(file.string(), gt3r::ByteSpan(reinterpret_cast<const gt3r::u8*>(text.data()), text.size()));
+    };
+    const auto map = [](float offset, float size, float scale = 1) {
+        return "[PARAMETERS]\nWIDTH=" + std::to_string(size) + "\nHEIGHT=" + std::to_string(size) + "\nX_OFFSET=" + std::to_string(offset) +
+               "\nZ_OFFSET=" + std::to_string(offset) + "\nMARGIN=0\nSCALE_FACTOR=" + std::to_string(scale) + "\n";
+    };
+    // A map's picture, 400 pixels square: the rows from z0 to z1 drawn (the road), the rest clear.
+    const auto picture = [&](const std::filesystem::path& file, int z0, int z1) {
+        std::vector<uint32_t> rgba(400 * 400, 0);
+        for (int z = z0; z < z1; ++z)
+            for (int x = 0; x < 400; ++x) rgba[size_t(z) * 400 + size_t(x)] = 0xFFFFFFFFu;
+        const gt3r::Bytes png = gt3r::encode_png(400, 400, rgba);
+        put(file, std::string(png.begin(), png.end()));
+    };
+    // my_track: a layout gp about the middle, a road along z = 0 to 10; far_track: a track of one layout, 5 km off;
+    // big_track: a map 40 km across about the middle (SRP's is 18 by 27), no road drawn near it.
+    put(content / "tracks/my_track/gp/data/map.ini", map(200, 400));
+    picture(content / "tracks/my_track/gp/map.png", 190, 220);
+    put(content / "tracks/big_track/data/map.ini", map(20000, 400, 100));
+    picture(content / "tracks/big_track/map.png", 0, 10);
+    put(content / "tracks/my_track/gp/data/surfaces.ini", "[SURFACE_0]\nKEY=ROAD\n");
+    put(content / "tracks/far_track/data/map.ini", map(-5000, 400));
+    picture(content / "tracks/far_track/map.png", 0, 400);
+    put(content / "cars/.keep", "");
+    const std::string near_grid = R"({"lanes":[{"id":1,"name":"L","points":[[-150,0,0],[0,0,10],[150,0,0]]}]})";
+    const std::string far_grid = R"({"lanes":[{"id":1,"name":"L","points":[[90000,0,0],[90100,0,0]]}]})";
+    const std::string scratch = (dir / "scratch").string();
+    std::string error;
+
+    // The planner's, with a surfaces.ini for CSP's scripts and a readme: by the map, into the only layout whose road it
+    // is on (big_track's map takes it in too, but draws no road there).
+    const std::string planner = (dir / "planner.zip").string();
+    write_archive(planner, "zip", {{"Some Traffic/traffic.json", near_grid}, {"Some Traffic/surfaces.ini", "[_SCRIPTING_PHYSICS]\n"},
+                                   {"Some Traffic/readme.txt", "paste me"}});
+    mods::Installed a;
+    CHECK(mods::install_archive(planner, content.string(), scratch, a, error));
+    CHECK(a.added == std::vector<std::string>{"traffic/my_track/gp"} && a.skipped.empty());
+    CHECK(read_text(content / "traffic/my_track/gp/traffic.json") == near_grid);
+    CHECK(read_text(content / "tracks/my_track/gp/data/surfaces.ini") == "[SURFACE_0]\nKEY=ROAD\n" && !std::filesystem::exists(content / "tracks/my_track/gp/data/traffic.json"));
+    CHECK(std::count(a.left.begin(), a.left.end(), "Some Traffic/surfaces.ini") == 1);
+    CHECK(!std::filesystem::exists(dir / "scratch" / "0-traffic-0"));
+
+    // A package in a folder: the track its config.yml names, every layout of it; one for a track not here yet.
+    const auto aip = [](const std::string& track) {
+        const gt3r::Bytes zip = traffic_files::zip_of({{"config.yml", gt3r::Bytes(track.begin(), track.end())}, {"fast_lane1.ai", traffic_files::lane_file(3)}}, false);
+        return std::string(zip.begin(), zip.end());
+    };
+    const std::string server = (dir / "server.7z").string();
+    write_archive(server, "7zip", {{"Far/fast_lane.aip", aip("Track: FAR_TRACK\n")}, {"Far/extra_cfg.yml", "EnableAi: true\n"},
+                                    {"Later/fast_lane.aip", aip("Track: someday\n")}});
+    mods::Installed b;
+    CHECK(mods::install_archive(server, content.string(), scratch, b, error));
+    CHECK(std::count(b.added.begin(), b.added.end(), "traffic/far_track") == 1);
+    CHECK(std::count(b.added.begin(), b.added.end(), "traffic/someday (its track not installed yet)") == 1);
+    CHECK(read_text(content / "traffic/far_track/fast_lane.aip") == aip("Track: FAR_TRACK\n"));
+
+    // A package picked as it is (fast_lane.aip: a zip of lane files): copied whole. Lane files there before go.
+    put(content / "traffic/my_track/fast_lane9.ai", "old");
+    const std::string bare = (dir / "fast_lane.aip").string();
+    put(bare, aip("Track: my_track\n"));
+    mods::Installed c;
+    CHECK(mods::install_archive(bare, content.string(), scratch, c, error));
+    CHECK(c.updated == std::vector<std::string>{"traffic/my_track"} && read_text(content / "traffic/my_track/fast_lane.aip") == aip("Track: my_track\n"));
+    CHECK(!std::filesystem::exists(content / "traffic/my_track/fast_lane9.ai") && std::filesystem::exists(content / "traffic/my_track/gp/traffic.json"));
+
+    // A traffic.json picked as it is (no archive): as the one above.
+    const std::filesystem::path json = dir / "picked" / "traffic.json";
+    put(json, near_grid);
+    mods::Installed j;
+    CHECK(mods::install_archive(json.string(), content.string(), scratch, j, error) && j.updated == std::vector<std::string>{"traffic/my_track/gp"});
+
+    // Roads on no map; lanes that don't read: not installed, and why.
+    const std::string lost = (dir / "lost.zip").string();
+    write_archive(lost, "zip", {{"Lost/traffic.json", far_grid}, {"Broken/traffic.json", "{\"lanes\": 3"}});
+    mods::Installed d;
+    CHECK(mods::install_archive(lost, content.string(), scratch, d, error) && d.added.empty() && d.skipped.size() == 2);
+    CHECK(std::count_if(d.skipped.begin(), d.skipped.end(), [](const std::string& s) { return s.find("on no installed track's map") != std::string::npos; }) == 1);
+    CHECK(std::count_if(d.skipped.begin(), d.skipped.end(), [](const std::string& s) { return s.find("doesn't read") != std::string::npos; }) == 1);
+    // The player's word for the track over the lanes'.
+    mods::Installed e;
+    CHECK(mods::install_archive(lost, content.string(), scratch, e, error, {}, nullptr, "far_track"));
+    CHECK(std::count(e.added.begin(), e.added.end(), "traffic/far_track") + std::count(e.updated.begin(), e.updated.end(), "traffic/far_track") == 1);
 }

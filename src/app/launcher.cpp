@@ -1070,7 +1070,7 @@ int run_launcher(const LauncherOptions& o) {
             const SDL_DialogFileFilter* filters = nullptr;
             const int filter_count = 0;
 #else
-            static const SDL_DialogFileFilter archives[] = {{"Mod archives (zip, 7z, rar)", "zip;7z;rar"}, {"All files", "*"}};
+            static const SDL_DialogFileFilter archives[] = {{"Mods (zip, 7z, rar; traffic: aip, json)", "zip;7z;rar;aip;json"}, {"All files", "*"}};
             const SDL_DialogFileFilter* filters = archives;
             const int filter_count = 2;
 #endif

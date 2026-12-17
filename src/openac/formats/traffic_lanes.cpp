@@ -1,10 +1,12 @@
 #include "openac/formats/traffic_lanes.h"
 
+#include "openac/formats/traffic_planner.h"
 #include "openac/formats/zip.h"
 
 #include "base/file.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -186,15 +188,25 @@ std::optional<TrafficLanes::Lane> parse_traffic_lane(const gt3r::Bytes& b, const
 std::optional<TrafficLanes> parse_traffic_package(const gt3r::Bytes& aip, std::string* error) {
     const auto entries = read_zip(aip);
     if (!entries) return fail(error, "not a zip archive");
-    TrafficLanes out;
-    Config config;
+    std::vector<std::pair<std::string, gt3r::Bytes>> files;
     for (const ZipEntry& e : *entries) {
         const size_t slash = e.name.find_last_of('/');
-        const std::string base = slash == std::string::npos ? e.name : e.name.substr(slash + 1);
+        files.emplace_back(slash == std::string::npos ? e.name : e.name.substr(slash + 1), e.data);
+    }
+    auto out = parse_traffic_files(files, error);
+    if (out) out->kind = TrafficLanes::Kind::package;
+    return out;
+}
+
+std::optional<TrafficLanes> parse_traffic_files(const std::vector<std::pair<std::string, gt3r::Bytes>>& files, std::string* error) {
+    TrafficLanes out;
+    out.kind = TrafficLanes::Kind::files;
+    Config config;
+    for (const auto& [base, data] : files) {
         if (base == "config.yml") {
-            config = parse_config(std::string(e.data.begin(), e.data.end()));
+            config = parse_config(std::string(data.begin(), data.end()));
         } else if (base.size() > 3 && base.compare(base.size() - 3, 3, ".ai") == 0) {
-            auto lane = parse_traffic_lane(e.data, base);
+            auto lane = parse_traffic_lane(data, base);
             if (!lane) return fail(error, "lane " + base + " does not read");
             out.lanes.push_back(std::move(*lane));
         }
@@ -240,13 +252,132 @@ std::optional<TrafficLanes> parse_traffic_package(const gt3r::Bytes& aip, std::s
     return out;
 }
 
-std::optional<TrafficLanes> read_traffic_lanes(const std::vector<std::string>& ai_dirs, std::string* error) {
-    std::string looked;
-    for (const std::string& dir : ai_dirs) {
-        if (const auto bytes = gt3r::read_host_file(dir + "/fast_lane.aip")) return parse_traffic_package(*bytes, error);
-        looked += (looked.empty() ? "" : " or ") + dir;
+namespace {
+
+bool lane_file_name(const std::string& name) {
+    // fast_lane*.ai, as a traffic server takes them (any case: a folder copied from Windows)
+    std::string l = name;
+    for (char& c : l) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return l.size() >= 12 && l.compare(0, 9, "fast_lane") == 0 && l.compare(l.size() - 3, 3, ".ai") == 0;
+}
+
+} // namespace
+
+int traffic_lane_files(const std::string& folder, bool* config) {
+    int n = 0;
+    if (config) *config = false;
+    for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(folder)) {
+        if (e.dir) continue;
+        if (lane_file_name(e.name)) ++n;
+        else if (config && e.name == "config.yml") *config = true;
     }
-    return fail(error, "no fast_lane.aip in " + looked);
+    return n;
+}
+
+std::optional<TrafficLanes> read_traffic_folder(const std::string& folder, std::string* error) {
+    // In the order a server reads them (by name), config.yml first.
+    std::vector<std::pair<std::string, gt3r::Bytes>> files;
+    std::vector<std::string> names;
+    for (const gt3r::HostDirEntry& e : gt3r::host_dir_entries(folder))
+        if (!e.dir && (lane_file_name(e.name) || e.name == "config.yml")) names.push_back(e.name);
+    std::sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) {
+        return (a == "config.yml") != (b == "config.yml") ? a == "config.yml" : a < b;
+    });
+    for (const std::string& n : names) {
+        auto bytes = gt3r::read_host_file(folder + "/" + n);
+        if (!bytes) return fail(error, "cannot read " + folder + "/" + n);
+        files.emplace_back(n, std::move(*bytes));
+    }
+    if (names.empty()) return fail(error, "no lane file (fast_lane*.ai) in " + folder);
+    auto out = parse_traffic_files(files, error);
+    if (out) out->from = folder;
+    return out;
+}
+
+std::optional<TrafficLanes> read_traffic_path(const std::string& path, std::string* error) {
+    if (gt3r::host_is_directory(path)) return read_traffic_folder(path, error);
+    const auto bytes = gt3r::read_host_file(path);
+    if (!bytes) return fail(error, "cannot read " + path);
+    std::string l = path;
+    for (char& c : l) c = char(std::tolower(static_cast<unsigned char>(c)));
+    const auto ends = [&](const char* e) { const size_t n = std::strlen(e); return l.size() >= n && l.compare(l.size() - n, n, e) == 0; };
+    std::optional<TrafficLanes> out;
+    if (ends(".json")) {
+        out = parse_traffic_planner(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()), error);
+    } else if (ends(".ai")) {
+        const size_t slash = path.find_last_of('/');
+        const std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
+        auto lane = parse_traffic_lane(*bytes, name);
+        if (!lane) return fail(error, path + " is not a lane file");
+        out.emplace();
+        out->kind = TrafficLanes::Kind::racing_line;
+        out->lanes.push_back(std::move(*lane));
+    } else {
+        out = parse_traffic_package(*bytes, error);
+    }
+    if (out) out->from = path;
+    return out;
+}
+
+std::vector<TrafficPlace> traffic_places(const std::vector<std::string>& traffic, const std::vector<std::string>& ai,
+                                         const std::vector<std::string>& data) {
+    using K = TrafficLanes::Kind;
+    std::vector<TrafficPlace> out;
+    const auto add = [&](K kind, const std::string& path, bool players) {
+        for (const TrafficPlace& p : out)
+            if (p.kind == kind && p.path == path) return; // (a track of one layout: its ai folder is the track's)
+        out.push_back({kind, path, players});
+    };
+    for (const std::string& d : traffic) add(K::package, d + "/fast_lane.aip", true);
+    for (const std::string& d : ai) add(K::package, d + "/fast_lane.aip", false);
+    for (const std::string& d : traffic) add(K::files, d, true);
+    for (const std::string& d : ai) add(K::files, d, false);
+    for (const std::string& d : traffic) add(K::planner, d + "/traffic.json", true);
+    for (const std::string& d : data) add(K::planner, d + "/traffic.json", false);
+    if (!ai.empty()) add(K::racing_line, ai.front() + "/fast_lane.ai", false);
+    return out;
+}
+
+namespace {
+
+// Whether `p` is there: for lane files in the player's traffic folder any fast_lane*.ai; in a track's ai folder a
+// config.yml or more than one (one alone is the racing line, which comes last).
+bool place_there(const TrafficPlace& p) {
+    if (p.kind != TrafficLanes::Kind::files) return gt3r::host_path_exists(p.path) && !gt3r::host_is_directory(p.path);
+    bool config = false;
+    const int n = traffic_lane_files(p.path, &config);
+    return p.players ? n > 0 : n > 0 && (config || n > 1);
+}
+
+} // namespace
+
+std::optional<TrafficPlace> find_traffic_lanes(const std::vector<TrafficPlace>& places) {
+    for (const TrafficPlace& p : places)
+        if (place_there(p)) return p;
+    return std::nullopt;
+}
+
+std::optional<TrafficLanes> read_traffic_lanes(const std::vector<TrafficPlace>& places, std::string* error) {
+    const auto found = find_traffic_lanes(places);
+    if (!found) {
+        std::string looked;
+        for (const TrafficPlace& p : places)
+            if (p.kind == TrafficLanes::Kind::files) looked += (looked.empty() ? "" : ", ") + p.path;
+        return fail(error, "no traffic lanes (fast_lane.aip, lane files, traffic.json or a racing line) in " + looked);
+    }
+    auto out = read_traffic_path(found->path, error);
+    if (out) out->kind = found->kind;
+    return out;
+}
+
+std::string traffic_folder(const std::string& track_root) {
+    std::string f = track_root;
+    while (f.size() > 1 && f.back() == '/') f.pop_back();
+    const size_t a = f.rfind('/');
+    if (a == std::string::npos) return "../traffic/" + f;
+    const std::string id = f.substr(a + 1), tracks = f.substr(0, a);
+    const size_t b = tracks.rfind('/');
+    return (b == std::string::npos ? std::string(".") : tracks.substr(0, b)) + "/traffic/" + id;
 }
 
 std::string lanes_credit(const TrafficLanes& lanes) {
@@ -258,6 +389,8 @@ std::string lanes_credit(const TrafficLanes& lanes) {
             metres += std::hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
         }
     const size_t n = lanes.lanes.size();
+    const std::string km = std::to_string(int(std::lround(metres / 1000))) + " km";
+    if (lanes.kind == TrafficLanes::Kind::racing_line) return "The racing line \xC2\xB7 " + km;
     std::string line = std::to_string(n) + (n == 1 ? " lane, " : " lanes, ") + std::to_string(int(std::lround(metres / 1000))) + " km";
     return lanes.author.empty() ? line : "Lanes by " + lanes.author + " \xC2\xB7 " + line;
 }

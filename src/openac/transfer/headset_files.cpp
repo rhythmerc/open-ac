@@ -1,5 +1,7 @@
 #include "openac/transfer/headset_files.h"
 
+#include "openac/formats/traffic_lanes.h"
+
 #include "openac/base/game_folder.h"
 #include "openac/base/json.h"
 
@@ -109,6 +111,7 @@ Contents read_contents(Device& device) {
 std::uint64_t Item::bytes() const {
     std::uint64_t n = 0;
     for (const File& f : files) n += f.size;
+    for (const File& f : traffic) n += f.size;
     return n;
 }
 
@@ -121,13 +124,15 @@ std::uint64_t folder_bytes(Device& device, const std::string& folder) {
 }
 
 Item folder_item(Kind kind, const std::string& id, const std::string& folder) {
-    Item item{kind, id, {}};
+    Item item{kind, id, {}, {}};
     walk_pc(folder, "", true, item.files);
+    if (kind == Kind::Track)
+        if (const std::string traffic = traffic_folder(folder); gt3r::host_is_directory(traffic)) walk_pc(traffic, "", true, item.traffic);
     return item;
 }
 
 Item base_files_item(const std::string& game) {
-    Item item{Kind::BaseFiles, kBaseFolder, {}};
+    Item item{Kind::BaseFiles, kBaseFolder, {}, {}};
     if (!has_base_files(game)) return item;
     for (const std::string& f : base_files()) {
         const std::string from = game + "/" + f;
@@ -141,12 +146,15 @@ Item base_files_item(const std::string& game) {
     return item;
 }
 
-Sent send_item(Device& device, const Item& item, const std::string& library,
-               const std::function<bool(std::uint64_t, std::uint64_t)>& progress) {
+namespace {
+
+Sent send_files(Device& device, const Item& item, const std::string& library,
+                const std::function<bool(std::uint64_t, std::uint64_t)>& progress) {
     const auto failed = [&] { return device.connected() ? Sent::Failed : Sent::Gone; };
     const bool base = item.kind == Kind::BaseFiles;
     if (base && !device.list(parent_of(kAppFiles))) return device.connected() ? Sent::NoApp : Sent::Gone;
-    const std::string parent = base ? std::string(kAppFiles) : library + (item.kind == Kind::Car ? "/cars" : "/tracks");
+    const std::string parent = base ? std::string(kAppFiles)
+                                    : library + (item.kind == Kind::Car ? "/cars" : item.kind == Kind::Traffic ? "/traffic" : "/tracks");
     const std::string part = parent + "/." + item.id + ".part", there = parent + "/" + item.id;
     if (!make_folders(device, parent)) return failed();
 
@@ -197,6 +205,18 @@ Sent send_item(Device& device, const Item& item, const std::string& library,
     }
     if (replacing) device.remove(old);
     return Sent::Done;
+}
+
+} // namespace
+
+Sent send_item(Device& device, const Item& item, const std::string& library,
+               const std::function<bool(std::uint64_t, std::uint64_t)>& progress) {
+    if (item.traffic.empty()) return send_files(device, item, library, progress);
+    Item lanes{Kind::Traffic, item.id, item.traffic, {}}, track{item.kind, item.id, item.files, {}};
+    const std::uint64_t first = lanes.bytes(), then = track.bytes();
+    if (const Sent s = send_files(device, lanes, library, [&](std::uint64_t d, std::uint64_t t) { return progress(d, t + then); }); s != Sent::Done)
+        return s;
+    return send_files(device, track, library, [&](std::uint64_t d, std::uint64_t t) { return progress(first + d, first + t); });
 }
 
 Figures room_figures(const Room& room, std::uint64_t cars, std::uint64_t tracks, std::uint64_t arriving) {

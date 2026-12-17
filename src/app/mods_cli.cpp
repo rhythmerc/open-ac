@@ -13,7 +13,7 @@ namespace openac::app {
 namespace {
 
 const char* kind_name(mods::Found::Kind k) {
-    return k == mods::Found::Kind::Car ? "car" : k == mods::Found::Kind::Track ? "track" : "skin";
+    return k == mods::Found::Kind::Car ? "car" : k == mods::Found::Kind::Track ? "track" : k == mods::Found::Kind::Traffic ? "traffic" : "skin";
 }
 
 void print_list(const char* title, const std::vector<std::string>& items) {
@@ -25,16 +25,17 @@ void print_list(const char* title, const std::vector<std::string>& items) {
 } // namespace
 
 int mods_cli(int argc, char** argv) {
-    std::string archive, folder;
+    std::string archive, folder, traffic_for;
     bool list = false;
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--folder" && i + 1 < argc) folder = argv[++i];
         else if (a == "--list") list = true;
+        else if (a == "--track" && i + 1 < argc) traffic_for = argv[++i];
         else if (archive.empty() && a.compare(0, 2, "--") != 0) archive = a;
     }
     if (archive.empty()) {
-        std::fprintf(stderr, "open-ac --install-mod <archive> [--folder <dir>] [--list]\n");
+        std::fprintf(stderr, "open-ac --install-mod <archive> [--folder <dir>] [--list] [--track <id>: traffic lanes' track]\n");
         return 2;
     }
     if (list) {
@@ -45,9 +46,14 @@ int mods_cli(int argc, char** argv) {
             return 1;
         }
         const mods::Contents c = mods::find_contents(*files);
+        static const char* lanes[] = {"a package", "lane files", "the traffic planner's", "a racing line"};
         for (const mods::Found& f : c.found)
-            std::printf("%s %s%s (%.1f MB) from \"%s\"\n", kind_name(f.kind), f.kind == mods::Found::Kind::Skin ? (f.car + "/").c_str() : "",
-                        f.id.c_str(), double(f.bytes) / 1e6, f.root.c_str());
+            if (f.kind == mods::Found::Kind::Traffic)
+                std::printf("traffic (%s) from \"%s\"%s%s%s%s\n", lanes[int(f.lanes)], f.root.c_str(), f.track_hint.empty() ? "" : ", track ",
+                            f.track_hint.c_str(), f.layout_hint.empty() ? "" : ", layout ", f.layout_hint.c_str());
+            else
+                std::printf("%s %s%s (%.1f MB) from \"%s\"\n", kind_name(f.kind), f.kind == mods::Found::Kind::Skin ? (f.car + "/").c_str() : "",
+                            f.id.c_str(), double(f.bytes) / 1e6, f.root.c_str());
         print_list("archives within it", c.archives);
         print_list("not installed", c.left);
         return 0;
@@ -71,7 +77,7 @@ int mods_cli(int argc, char** argv) {
     const bool ok = mods::install_archive(archive, content, user_data_folder() + "/mod-scratch", done, error, [&](uint64_t w, uint64_t total) {
         const int pct = total ? int(100 * w / total) : 0;
         if (pct / 10 != shown) shown = pct / 10, std::printf("%d%%\n", pct), std::fflush(stdout);
-    });
+    }, nullptr, traffic_for);
     std::printf("into %s\n", content.c_str());
     print_list("added", done.added);
     print_list("updated", done.updated);

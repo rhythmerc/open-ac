@@ -6,17 +6,33 @@ runs it on the device itself, from the same lanes a server would use.
 
 ## Where the lanes come from
 
-A track's community records them and shares a package, `fast_lane.aip`; a track doesn't come with one. The player puts
-it in the track's `ai` folder (`<track>/ai/fast_lane.aip`), for every layout of it, or in a layout's (`<track>/<layout>/ai`),
-as a server's owner would, for that layout alone; the layout's is read first (docs/formats/traffic.md: what is in it). Like the track itself
-it is the player's, never open-ac's to ship.
+A track's community records them and shares them; a track doesn't come with them (but its racing line). Like the track
+itself they are the player's, never open-ac's to ship. Three kinds (docs/formats/traffic.md: what is in each):
+
+- **A traffic server's package**, `fast_lane.aip` (AssettoServer's): the lanes, their junctions and their signals.
+- **A traffic server's lane files**, `fast_lane*.ai` and `config.yml` loose (as AssettoServer also reads them).
+- **Custom Shaders Patch's Traffic Planner's** `traffic.json` (CSP's own offline traffic): lanes, and intersections
+  whose ways through are worked out from them.
+
+The player installs them with Add a mod, as a car or a track (docs/MODS.md "Traffic"): into the content folder's
+`traffic/<track>` (`traffic/<track>/<layout>` for a layout's), never into the track's own folders. Lanes put in the
+track by hand, as a server's owner does, are read too. For a layout, the first of these found (the first kind in each
+place, the places in this order; the first place with lanes decides, even when they don't read):
+
+1. a package: `traffic/<track>/<layout>/`, `traffic/<track>/`, then the track's `<layout>/ai/`, `ai/`;
+2. lane files, in the same folders (in the track's own, only with a `config.yml` or more than one: its `ai/fast_lane.ai`
+   alone is its racing line);
+3. a `traffic.json`: `traffic/<track>/<layout>/`, `traffic/<track>/`, then the track's `<layout>/data/`, `data/`;
+4. the track's racing line, `<layout>/ai/fast_lane.ai`: one lane round the lap, no junctions (any track: Kunos's too).
+   Monza's: 3,750 points, 6 km, on the road throughout; 40 cars at most at normal.
 
 For SRP: the package from the AssettoServer community (plot3sale's, compiled by Lay Jeno, "made for the OEM+ Cruising
 Community", v25): 104 lanes, 564 km, 53 junctions. Lane changes were taken out of it (its v12 and v15): its traffic keeps
 to its lane and leaves it only at a junction.
 
-`open-ac --traffic-check --track <folder> [--layout <name>] [--lanes <fast_lane.aip>] [--traffic-seconds <s>]`
-reads a package (the layout's, or that file) and measures it against the track: its lanes and junctions, the widest junctions, and each lane's height
+`open-ac --traffic-check --track <folder> [--layout <name>] [--lanes <file>] [--traffic-seconds <s>]`
+reads the layout's lanes as a drive would (or that file: a package, a `traffic.json`, a lane file, a folder of lane
+files), says which, and measures them against the track: its lanes and junctions, the widest junctions, and each lane's height
 over the road (from 0 to 1 m above it counts as on it; recorded lanes run about half a metre up). On SRP's main layout:
 103 of the 104 lanes on the road at every point, the jump's 90% (39 m in the air); 8 s and 1.8 GB on a PC.
 `--traffic-seconds` then runs the traffic that long around a player driving the lanes at 100 km/h (below).
@@ -37,8 +53,8 @@ The CPU has room (the Quest's frame is the GPU's): traffic moves without the car
 
 ## In a drive
 
-`open-ac --track <folder> --car <folder> --traffic [<cars>] [--traffic-lanes <fast_lane.aip>] [--traffic-cars <name>,...]`:
-as many as its density wants (below), or at most `<cars>` at once, from the layout's `ai/fast_lane.aip` or that file,
+`open-ac --track <folder> --car <folder> --traffic [<cars>] [--traffic-lanes <file>] [--traffic-cars <name>,...]`:
+as many as its density wants (below), or at most `<cars>` at once, from the layout's lanes (above) or that file,
 drawn as those cars of the install (their folder names), or else the first four of AE86, Miata, GT86, 370Z, A1, 500,
 Quattroporte, Cayenne the install has; each kind in up to 6 of its skins (4 on the Quest), drawn at random from all its
 skins each drive. A slot each car drawn at once, as many as the density wants at the busiest place on the lanes

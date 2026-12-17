@@ -259,6 +259,7 @@ private:
         std::array<float, 3> position{};
         float camber = 0;
         float bend_speed = 0; // m/s, the most here for the bend (its radius smoothed over its neighbours)
+        float limit = 0;      // m/s, the road's speed limit here (0: none)
         int lane = 0, index = 0;
         int next = -1;        // the point after it on its lane (or the joined end, or the first for a loop); -1 none
         int prev = -1;
@@ -286,6 +287,9 @@ private:
     double gap_ahead(const Car& c, float& leader_speed) const;
     float bend_brake(const Car& c) const;
     float want_speed(const Car& c) const;
+    // The most car `c` goes at `point`: its bend's speed, and with a speed limit there its driver's speed scaled from an
+    // everyday driver's (90 km/h) to the limit.
+    float most_at(const Car& c, int point) const;
     float idm(const Car& c, float v, float v0, double gap, float lead_v) const;
     Around around(int point, double along, const Car* self) const;
     void choose_lane(Car& c, float gap_now, float lead_now);

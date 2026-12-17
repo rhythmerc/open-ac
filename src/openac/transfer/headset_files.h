@@ -34,7 +34,7 @@ struct Contents {
 
 Contents read_contents(Device& device);
 
-enum class Kind { Car, Track, BaseFiles };
+enum class Kind { Car, Track, BaseFiles, Traffic };
 
 struct File {
     std::string from; // on the PC
@@ -47,13 +47,16 @@ struct Item {
     Kind kind = Kind::Car;
     std::string id; // the folder's name (kBaseFolder for the base files)
     std::vector<File> files;
-    std::uint64_t bytes() const;
+    // A track's traffic lanes: the files of the PC's traffic folder for it (`<content>/traffic/<id>`: docs/TRAFFIC.md),
+    // sent with it into the headset's.
+    std::vector<File> traffic;
+    std::uint64_t bytes() const; // (its traffic's too)
 };
 
 // What a folder on the headset holds, in bytes, with the folders in it (one listing a folder: slow over MTP).
 std::uint64_t folder_bytes(Device& device, const std::string& folder);
 
-// Every file of a car's or a track's folder on the PC.
+// Every file of a car's or a track's folder on the PC (and a track's traffic folder's).
 Item folder_item(Kind kind, const std::string& id, const std::string& folder);
 // Assetto Corsa's base files (openac/base/game_folder.h) from the install at `game`: no files when it lacks any. Of the
 // clouds' folder only its own files go (the drive reads no others).
@@ -70,6 +73,7 @@ enum class Sent {
 
 // Sends an item into `library` (cars and tracks; the base files go to kAppFiles): into a folder named ".<id>.part"
 // beside its own, sending only the files not already there whole, then renamed into place, over the one there before.
+// A track's traffic goes first, the same way, into the library's traffic/<id>.
 // `progress(done, total)` as it goes, in bytes (those there already counted as done); false stops it.
 Sent send_item(Device& device, const Item& item, const std::string& library,
                const std::function<bool(std::uint64_t, std::uint64_t)>& progress);

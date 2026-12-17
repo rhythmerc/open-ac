@@ -16,7 +16,8 @@
   matches the game "exactly", "bit for bit", or was checked against its executable. Stop reading as soon as a
   source turns out to be one of these.
 - **Read for facts, never copy code**: Content Manager (gro-ove/actools, MS-PL), AssettoServer and librecorsa
-  (AGPL-3.0), the CSP wiki (no license). CSP's Lua SDK and shaders are MIT: usable with notices.
+  (AGPL-3.0), the CSP wiki (no license). CSP's Lua SDK and shaders are MIT: usable with notices. CSP's Traffic Planner
+  (`extension/lua/tools/csp-traffic-tool`) is CC0: read freely (docs/formats/traffic.md).
 - **Build** (in the `gt4r` distrobox): `cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -G Ninja && cmake --build build -j 12`.
 - **Test**: `build/openac_tests` before every commit.
 - **Windows** (cross, in the `melee-xr` distrobox): `cmake -S . -B build-mingw -G Ninja
@@ -50,8 +51,9 @@
   whole (from their headers); `open-ac --import-track <track folder>` builds its pack in the cache; a drive with
   `--from-pack` reads it held whole, `--stream` streams it (`--cam x,y,z --look x,y,z --cam-to x,y,z --cam-speed m/s`:
   a camera flown over it, the stream's numbers printed each 2 s).
-- **Traffic** (docs/TRAFFIC.md): `--traffic [<cars>] [--traffic-lanes <file.aip>] [--traffic-density light|normal|heavy] [--traffic-seed <n>]` in a drive, `--free-roam` the launcher's mode; lanes from a layout's `ai/fast_lane.aip`, else the track's (a traffic server's package, the player's own;
-  docs/formats/traffic.md); `open-ac --traffic-check --track <folder> [--layout <name>] [--lanes <file.aip>]` checks one.
+- **Traffic** (docs/TRAFFIC.md): `--traffic [<cars>] [--traffic-lanes <file.aip>] [--traffic-density light|normal|heavy] [--traffic-seed <n>]` in a drive, `--free-roam` the launcher's mode; lanes from `<content>/traffic/<track>[/<layout>]` (installed by Add a mod), else the track's own `ai/` or `data/`: a traffic
+  server's `fast_lane.aip` or loose `fast_lane*.ai`, CSP's Traffic Planner's `traffic.json`, last the racing line
+  (docs/TRAFFIC.md "Where the lanes come from", docs/formats/traffic.md); `open-ac --traffic-check --track <folder> [--layout <name>] [--lanes <file.aip>]` checks one.
 - **Lighting** (docs/LIGHTING.md): vanilla AC's picture is the floor (`tools/baseline.py check` before each commit of
   lighting work, in `melee-xr`); `--time` any hour, `--time-speed`; night, moon and stars are ours (`src/openac/light`); enhancements
   behind switches: `--preset vanilla|enhanced` (enhanced the default), `--csp-configs on|off` (docs/formats/csp.md), `--headlamps on|high|off` (the pad's Y steps them in a drive), `--car-lamp-glints on|off` (lamps glinting in the cars' paint, glass
