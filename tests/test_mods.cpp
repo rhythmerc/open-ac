@@ -98,6 +98,12 @@ TEST(mods_contents_however_packed) {
                                                          "content/tracks/street/data/surfaces.ini", "content/tracks/street/data/cameras.ini",
                                                          "content/tracks/street/ui/ui_track.json"}));
     CHECK(d.found.size() == 1 && d.found[0].id == "street" && d.found[0].kind == mods::Found::Kind::Track);
+    // A track sent with its pack alone (open-ac.pack, no models) is a track; a pack without a track's data is not.
+    const mods::Contents p = mods::find_contents(listed({"Release/tracks/city/open-ac.pack", "Release/tracks/city/ui/ui_track.json",
+                                                         "Release/tracks/city/data/surfaces.ini", "stray/open-ac.pack"}));
+    CHECK(p.found.size() == 1 && p.found[0].id == "city" && p.found[0].kind == mods::Found::Kind::Track &&
+          p.found[0].root == "Release/tracks/city");
+    CHECK(p.left == std::vector<std::string>{"stray"});
 }
 
 TEST(mods_installed_from_zip_and_7z) {

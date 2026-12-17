@@ -25,7 +25,7 @@ skins in one; archives within it. So nothing is taken from where things sit; a f
 
 - **a car**: `data.acd` or `data/car.ini`, and a `.kn5` model, beside each other (a track's signs below are looked
   for first: a track has a `data/` of `.ini` files too);
-- **a track**: a `.kn5` or a `models*.ini`, and `ui/ui_track.json` (or a layout's `ui/<layout>/ui_track.json`) or
+- **a track**: a `.kn5`, a `models*.ini` or its pack alone (`open-ac.pack`, docs/STREAMING.md), and `ui/ui_track.json` (or a layout's `ui/<layout>/ui_track.json`) or
   `data/surfaces.ini` (or a layout's `<layout>/data/surfaces.ini`) under it;
 - **a skin**: a folder of files in a car's `skins/`, where no car of the archive holds it. It goes into that car's
   `skins/`, its car in the archive or in the folder already; else it is left out ("no such car").

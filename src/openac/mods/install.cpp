@@ -73,7 +73,8 @@ Contents find_contents(const std::vector<ArchiveFile>& files) {
         return data && has_kn5(d);
     };
     const auto is_track = [&](const std::string& path, const Folder& d) {
-        const bool model = has_kn5(d) || std::any_of(d.files.begin(), d.files.end(), [](const std::string& n) {
+        // (or its pack alone, open-ac.pack: stream/track_pack.h, its models left out)
+        const bool model = has_kn5(d) || d.files.count("open-ac.pack") > 0 || std::any_of(d.files.begin(), d.files.end(), [](const std::string& n) {
                                return n.compare(0, 6, "models") == 0 && ends_with(n, ".ini");
                            });
         if (!model) return false;
