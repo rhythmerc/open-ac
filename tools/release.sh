@@ -24,7 +24,7 @@ mkdir -p "$out" "$tools"
 fetch() { # url sha256 file
     local file="$tools/$3"
     if [[ ! -f $file ]] || ! echo "$2  $file" | sha256sum -c --quiet - 2>/dev/null; then
-        echo "fetching $1"
+        echo "fetching $1" >&2 # (stdout is the path alone)
         curl -fsSL -o "$file.part" "$1"
         echo "$2  $file.part" | sha256sum -c --quiet - || { echo "$3: not the expected file" >&2; rm -f "$file.part"; exit 1; }
         mv "$file.part" "$file"
