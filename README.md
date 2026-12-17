@@ -2,6 +2,32 @@
 
 An open driving simulator compatible with Assetto Corsa cars and tracks, made for standalone VR headsets (Meta Quest 3).
 
+## Installation
+
+### Quest 3
+1. Visit the release page from your Quest browser at https://github.com/rhythmerc/open-ac/releases/latest
+2. Download `open-ac-X.X.X-quest.apk` from the latest release.
+3. Open the **Files** app and go to **Downloads**. Tap the three dots next to `open-ac-X.X.X-quest.apk`, then Open with, then Package installer.
+4. The first time, the headset asks whether Files may install apps: allow it, then choose Install.
+
+## Adding Assetto Corsa content
+
+open-ac offers two paths for loading content onto the headset: a direct Steam login path, and a manager app for PC (Windows/Linux).
+
+### Steam Login (recommended)
+
+On first launch, open-ac will walk you through signing into your Steam account using a mobile phone with the Steam app. open-ac does not see and cannot store your password -- login is safely handled through Steam's QR code API.
+
+This path is recommended to keep the installation entirely untethered from a computer. Assetto Corsa is large -- about 40 GB with DLCs. Logging in with Steam allows open-ac to selectively download tracks and cars as requested instead of downloading them all at once, saving storage space on the headset.
+
+### Manager App
+
+On your computer with Assetto Corsa installed, download `open-ac-x.x.x-x86_64.AppImage` for Linux, or `open-ac-manager-x.x.x-windows-x64.zip` for Windows. Then open the manager app, which will walk you through the rest of the process.
+
+## Adding mod content
+
+open-ac directly supports installing AC mod packages for cars and tracks. Within open-ac, click `Install a mod` in the header, then select your mod .zip/.7z/.rar (etc.). open-ac will extract and install the mod automatically.
+
 ## Building
 
 ```bash
