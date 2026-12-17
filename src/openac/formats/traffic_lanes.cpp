@@ -334,6 +334,7 @@ std::vector<TrafficPlace> traffic_places(const std::vector<std::string>& traffic
     for (const std::string& d : ai) add(K::files, d, false);
     for (const std::string& d : traffic) add(K::planner, d + "/traffic.json", true);
     for (const std::string& d : data) add(K::planner, d + "/traffic.json", false);
+    if (!ai.empty()) add(K::racing_line, ai.front() + "/fast_lane.ai", false);
     return out;
 }
 

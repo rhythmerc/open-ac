@@ -3,7 +3,7 @@
 // A track's traffic lanes, as traffic servers have them (docs/formats/traffic.md): lines one car wide, each a list of
 // points, joined at junctions where a car may leave one lane for another. They come in a package `fast_lane.aip` (a zip
 // of lane files and a config.yml naming the junctions), as those files loose, as Custom Shaders Patch's traffic
-// planner's traffic.json (formats/traffic_planner.h), or a racing line given as such (--traffic-lanes); in the player's traffic
+// planner's traffic.json (formats/traffic_planner.h), or as a layout's racing line alone; in the player's traffic
 // folder (`<content>/traffic/<track>`) or the track's own (docs/TRAFFIC.md "Where the lanes come from").
 
 #include "base/bytes.h"
@@ -80,8 +80,8 @@ std::optional<TrafficLanes> read_traffic_path(const std::string& path, std::stri
 // Where a layout's lanes may be, best first (docs/TRAFFIC.md "Where the lanes come from"): `traffic` the player's
 // folders for them (`<content>/traffic/<track>/<layout>`, then `<content>/traffic/<track>`), `ai` the layout's ai folder
 // then the track's, `data` its data folder then the track's. A package first, in each in turn; then lane files (in the
-// track's own folders, a config.yml or more than one: a single fast_lane.ai there is the racing line, never traffic);
-// then a traffic.json.
+// track's own folders, a config.yml or more than one: a single fast_lane.ai there is the racing line); then a
+// traffic.json; last the layout's racing line, its own ai folder's fast_lane.ai.
 struct TrafficPlace {
     TrafficLanes::Kind kind = TrafficLanes::Kind::package;
     std::string path;     // the file, or the folder of lane files

@@ -119,7 +119,7 @@ TEST(traffic_package) {
 }
 
 // Where a layout's lanes come from (docs/TRAFFIC.md "Where the lanes come from"): a package before lane files, lane
-// files before the traffic planner's, never the racing line; within each the player's traffic folder (the layout's,
+// files before the traffic planner's, the racing line last; within each the player's traffic folder (the layout's,
 // then the track's) before the track's own (the layout's, then the track's).
 TEST(traffic_lanes_found) {
     const std::filesystem::path content = gt3r::test::temp_dir("traffic-found");
@@ -138,7 +138,7 @@ TEST(traffic_lanes_found) {
     };
     std::string error;
     CHECK(!read_traffic_lanes(places, &error) && error.find("no traffic lanes") != std::string::npos);
-    // The racing line alone (one fast_lane.ai in the layout's ai folder): no traffic; read as a lane only when given.
+    // The racing line alone (one fast_lane.ai in the layout's ai folder).
     Bytes v7;
     put32(v7, 7), put32(v7, 3), put32(v7, 0), put32(v7, 0);
     for (int i = 0; i < 3; ++i) putf(v7, 100.0f * i), putf(v7, 0), putf(v7, 0), putf(v7, 100.0f * i), put32(v7, uint32_t(i));
@@ -146,10 +146,10 @@ TEST(traffic_lanes_found) {
     for (int i = 0; i < 3 * 18; ++i) putf(v7, 0);
     put(track / "gp" / "ai" / "fast_lane.ai", v7);
     put(track / "gp" / "ai" / "pit_lane.ai", v7);
-    CHECK(!find_traffic_lanes(places) && !read_traffic_lanes(places));
-    const auto line = read_traffic_path((track / "gp" / "ai" / "fast_lane.ai").string());
+    CHECK(found(TrafficLanes::Kind::racing_line, track / "gp" / "ai" / "fast_lane.ai"));
+    const auto line = read_traffic_lanes(places);
     CHECK(line && line->kind == TrafficLanes::Kind::racing_line && line->lanes.size() == 1 && lanes_credit(*line) == "The racing line \xC2\xB7 0 km");
-    // The traffic planner's, the track's.
+    // The traffic planner's, the track's: before the racing line.
     const std::string grid = R"({"lanes":[{"id":1,"name":"L","points":[[0,0,0],[0,0,50],[0,0,100]]}]})";
     put(track / "data" / "traffic.json", text(grid));
     CHECK(found(TrafficLanes::Kind::planner, track / "data" / "traffic.json"));
