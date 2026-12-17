@@ -51,6 +51,7 @@ bool set_setting(PlayerSettings& s, const std::string& key, const std::string& v
     }
     else if (key == "reflections") from_name(value, s.reflections);
     else if (key == "grass") s.grass = value == "on";
+    else if (key == "lighting" && (value == "vanilla" || value == "enhanced")) s.enhanced_lighting = value == "enhanced";
     else if (key == "sharpen") s.sharpen = value == "on";
     else if (key == "dynamic") s.dynamic_resolution = value == "on";
     else if (key == "least") s.min_resolution = std::clamp(std::atoi(value.c_str()), 50, 100);
@@ -78,6 +79,7 @@ PlayerSettings read_settings(const std::string& file, const PlayerSettings& fall
     s.taa = (*v)["taa"].as_bool(s.taa);
     from_name((*v)["reflections"].as_string(), s.reflections);
     s.grass = (*v)["grass"].as_bool(s.grass);
+    if (const std::string& l = (*v)["lighting"].as_string(); l == "vanilla" || l == "enhanced") s.enhanced_lighting = l == "enhanced";
     if (const std::string& t = (*v)["transmission"].as_string(); t == "auto" || t == "manual") s.manual = t == "manual";
     if (const auto aid = sim::aid_named((*v)["abs"].as_string())) s.aids.abs = *aid;
     if (const auto aid = sim::aid_named((*v)["tc"].as_string())) s.aids.traction_control = *aid;
@@ -88,6 +90,7 @@ bool write_settings(const std::string& file, const PlayerSettings& s) {
     json::Value v;
     v.set("camera", s.in_car ? "car" : "behind"), v.set("hud", s.hud), v.set("mirrors", name_of(s.mirrors));
     v.set("msaa", name_of(s.msaa)), v.set("taa", s.taa), v.set("reflections", name_of(s.reflections)), v.set("grass", s.grass);
+    v.set("lighting", s.enhanced_lighting ? "enhanced" : "vanilla");
     v.set("transmission", s.manual ? "manual" : "auto"), v.set("abs", sim::aid_name(s.aids.abs)), v.set("tc", sim::aid_name(s.aids.traction_control));
     const std::string text = v.write(2) + "\n";
     return replace_user_file(file, text);

@@ -180,6 +180,10 @@
 				<button class="word" data-class-on="!tutorial" data-event-click="set('tutorial', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
 				<button class="word" data-class-on="tutorial" data-event-click="set('tutorial', 'on')"><p class="keep">On</p><p class="show">On</p></button>
 			</div></div>
+			<div class="setting" data-if="headset"><div class="what"><p>Lighting</p><p class="about">Vanilla: as Assetto Corsa draws it</p></div><div class="choice">
+				<button class="word" data-class-on="!lit" data-event-click="set('lighting', 'vanilla')"><p class="keep">Vanilla</p><p class="show">Vanilla</p></button>
+				<button class="word" data-class-on="lit" data-event-click="set('lighting', 'enhanced')"><p class="keep">Enhanced</p><p class="show">Enhanced</p></button>
+			</div></div>
 		</div>
 
 		<div data-if="tab == 'assists'">
@@ -200,6 +204,10 @@
 		</div>
 
 		<div class="picture" data-if="tab == 'picture'">
+			<div class="setting" data-if="!headset"><div class="what"><p>Lighting</p><p class="about">Vanilla: as Assetto Corsa draws it</p></div><div class="choice">
+				<button class="word" data-class-on="!lit" data-event-click="set('lighting', 'vanilla')"><p class="keep">Vanilla</p><p class="show">Vanilla</p></button>
+				<button class="word" data-class-on="lit" data-event-click="set('lighting', 'enhanced')"><p class="keep">Enhanced</p><p class="show">Enhanced</p></button>
+			</div></div>
 			<div class="setting" data-if="!headset"><div class="what"><p>MSAA</p><p class="about">Smoother edges, sampled a pixel at a time</p></div><div class="choice">
 				<button class="word" data-class-on="msaa == 'off'" data-event-click="set('msaa', 'off')"><p class="keep">Off</p><p class="show">Off</p></button>
 				<button class="word" data-class-on="msaa == '2x'" data-event-click="set('msaa', '2x')"><p class="keep">2x</p><p class="show">2x</p></button>

@@ -25,6 +25,9 @@ struct PlayerSettings {
     bool sharpen = true;            // the headset's TAA sharpening (RCAS: HeadsetOptions::taa_sharpen); the rest too
     Reflections reflections = Reflections::Sky;
     bool grass = true; // a track's grass and bushes (render::MeshSurface::grass)
+    // Lighting: Enhanced (the default) or Vanilla, the picture lit as Assetto Corsa lights it (light::Look::set_lighting:
+    // the weather's clouds and rain are the weather's). A PC's under Picture, the headset's under View.
+    bool enhanced_lighting = true;
     bool dynamic_resolution = true;
     int min_resolution = 70; // the least dynamic resolution goes to, percent of the resolution chosen (the headset's)
     bool space_warp = true;
@@ -60,10 +63,10 @@ bool from_name(const std::string& name, PlayerSettings::Reflections& to);
 
 // A choice on the pause screen's or the launcher's settings (their documents' set(key, value)): "camera" car|behind,
 // "hud", "tutorial", "taa", "grass", "sharpen", "dynamic", "warp" on|off, "mirrors", "msaa", "reflections" by name,
-// "least" a percent, "transmission" auto|manual, "abs", "tc" off|factory|on. False when nothing changed.
+// "lighting" vanilla|enhanced, "least" a percent, "transmission" auto|manual, "abs", "tc" off|factory|on. False when nothing changed.
 bool set_setting(PlayerSettings& s, const std::string& key, const std::string& value);
 
-// A PC's: the camera, the HUD, the mirrors, the antialiasing, the reflections, the grass and the assists. What the file does not
+// A PC's: the camera, the HUD, the mirrors, the antialiasing, the reflections, the grass, the lighting and the assists. What the file does not
 // say is as in `fallback`. A file from before MSAA and TAA were apart ("antialiasing": "off", "2x", "4x", "8x", "taa")
 // is read as it meant: "taa" was TAA over 2xMSAA.
 PlayerSettings read_settings(const std::string& file, const PlayerSettings& fallback = {});

@@ -73,7 +73,9 @@ shadows are drawn again as the sun moves.
 `light::Look` holds the enhancements' switches. `--preset vanilla | enhanced` sets them all (Enhanced, all on, is a drive's
 default; Vanilla, all off, is `Look{}`, and `tools/baseline.py` asks for it); a switch's own flag after it changes that
 one alone (Custom). The launcher's `args.txt` keeps them as these
-flags. In the headset, the debug panel's Light tab has the preset and each switch, live.
+flags. In the headset, the debug panel's Light tab has the preset and each switch, live. The player's Lighting setting (docs/PAUSE.md
+"Settings": Vanilla | Enhanced, Enhanced by default) sets the lighting's switches alone (linear light, CSP configs,
+headlamps, steady reflections, lamps on cars: `Look::set_lighting`), the clouds and the rain left to the weather.
 
 | Switch | Flag | |
 | --- | --- | --- |

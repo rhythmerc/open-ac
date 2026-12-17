@@ -1,6 +1,7 @@
 // The pause screen (ui/pause_view.h) used as a player would, and the settings kept for a PC (launcher/settings.h).
 
 #include "openac/launcher/settings.h"
+#include "openac/light/look.h"
 #include "openac/ui/pause_view.h"
 
 #include "base/file.h"
@@ -308,4 +309,33 @@ TEST(settings_keep_the_assists) {
     PlayerSettings older;
     older.manual = true;
     CHECK(launcher::read_settings(file, older).manual && launcher::read_settings(file).aids == openac::sim::Aids{});
+}
+
+// Lighting: Enhanced for a new player and a file from before it; Vanilla by name and kept in settings.json. The look's
+// lighting switches alone follow it (light::Look::set_lighting): the weather's clouds and the rain stay as they were,
+// the high beams high under Enhanced.
+TEST(settings_keep_the_lighting) {
+    using openac::light::Look;
+    CHECK(PlayerSettings{}.enhanced_lighting);
+    PlayerSettings s;
+    CHECK(launcher::set_setting(s, "lighting", "vanilla") && !s.enhanced_lighting);
+    CHECK(!launcher::set_setting(s, "lighting", "bright") && !s.enhanced_lighting);
+    const std::string file = (gt3r::test::temp_dir("settings-lighting") / "settings.json").string();
+    CHECK(launcher::write_settings(file, s));
+    CHECK(!launcher::read_settings(file).enhanced_lighting && launcher::read_settings(file) == s);
+    write_text(file, "{\"hud\": true}");
+    CHECK(launcher::read_settings(file).enhanced_lighting);
+
+    Look l = Look::enhanced();
+    l.headlamps = Look::Headlamps::High;
+    l.set_lighting(true);
+    CHECK(l.headlamps == Look::Headlamps::High && l.lighting_on());
+    l.set_lighting(false);
+    CHECK(!l.lighting_on() && !l.linear && !l.csp_configs && !l.car_glints && !l.steady_reflections && l.headlamps == Look::Headlamps::Off);
+    CHECK(l.clouds == Look::Clouds::Procedural && l.raining() && l.wet && l.car_wet);
+    l.set_lighting(true);
+    CHECK(l == Look::enhanced());
+    Look v = Look::vanilla();
+    v.set_lighting(true);
+    CHECK(v.lighting_on() && v.clouds == Look::Clouds::Game && !v.rain);
 }

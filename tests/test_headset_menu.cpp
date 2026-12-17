@@ -9,6 +9,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 using namespace openac::app;
@@ -151,4 +152,29 @@ TEST(headset_args_player_settings_round_trip) {
     CHECK(with_player_settings(out, s) == out); // (nothing more each time)
     // A wheel turned further than two arms can (an older args.txt's 540): 360.
     CHECK(player_settings_in({"--xr", "--wheel-degrees", "540"}).wheel_degrees == 360);
+}
+
+// Lighting in args.txt: Enhanced for a new install (no look written), Vanilla once chosen, and back; the weather's and
+// the rain's lines as they were (a forced rain still falls, the Enhanced weather kept).
+TEST(headset_args_keep_the_lighting) {
+    using openac::light::Look;
+    CHECK(player_settings_in({"--xr", "--taa", "--dynamic-resolution"}).enhanced_lighting); // (as a new install's)
+    const std::vector<std::string> wet = {"--xr", "--preset", "enhanced", "--rain", "0.6,1,0.6", "--weather-look", "enhanced", "--cloud-cover", "0.9"};
+    openac::launcher::PlayerSettings s = player_settings_in(wet);
+    CHECK(s.enhanced_lighting);
+    s.enhanced_lighting = false;
+    std::vector<std::string> lines = with_player_settings(wet, s);
+    CHECK(!player_settings_in(lines).enhanced_lighting && player_settings_in(lines) == s);
+    DriveOptions d;
+    read_look(lines, d);
+    CHECK(!d.look.linear && !d.look.csp_configs && !d.look.car_glints && d.look.headlamps == Look::Headlamps::Off);
+    CHECK(d.look.raining() && d.look.wet && d.look.puddles && d.rain.forced && std::fabs(d.rain.forced->intensity - 0.6f) < 1e-5f && d.made);
+    CHECK(with_player_settings(lines, s) == lines); // (nothing more each time)
+    // The last drive's look (with_drive) the same: Vanilla read back.
+    CHECK(!player_settings_in(with_drive(lines, d, false)).enhanced_lighting);
+    s.enhanced_lighting = true;
+    lines = with_player_settings(lines, s);
+    DriveOptions e;
+    read_look(lines, e);
+    CHECK(e.look == Look::enhanced() && e.rain.forced && e.made);
 }

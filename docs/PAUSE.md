@@ -99,9 +99,9 @@ They apply at once, behind the screen.
 
 | | PC | Headset |
 |---|---|---|
-| View | Camera, HUD, Mirrors | HUD, Mirrors, Always show controls tutorial |
+| View | Camera, HUD, Mirrors | HUD, Mirrors, Always show controls tutorial, Lighting |
 | Assists | Transmission: Auto, Manual; ABS, Traction control: Off, Factory, On | the same |
-| Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | Sharpen; Grass and Bushes; Dynamic Resolution; Minimum Resolution: 60, 70, 80, 90%; Application Space Warp |
+| Picture | Lighting: Vanilla, Enhanced; MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | Sharpen; Grass and Bushes; Dynamic Resolution; Minimum Resolution: 60, 70, 80, 90%; Application Space Warp |
 | Wheel | | Wheel turn; haptics: Steering force, Wheel lock, Tires, Road, Hits |
 
 - **Mirrors**: Basic is one picture for all of them; Perspective-Correct is each mirror's own reflection, and in the headset
@@ -129,6 +129,13 @@ They apply at once, behind the screen.
   (docs/formats/assetto_corsa.md "ksGrass"); at Magione's start, the eyes' 428,000 triangles became 315,000 and the
   mirrors' 71,000 49,000, and from the car the grass looks much the same, the ground's own picture under it. On a
   new player's and as a new Quest install starts: on. `--grass on|off`.
+- **Lighting** (2026-12-17; Enhanced by default, a new player's and a file's from before it): Vanilla lights the picture
+  as Assetto Corsa does, Enhanced with open-ac's lighting (docs/LIGHTING.md "The switches": linear light, CSP's configs,
+  headlamps, steady reflections, lamps on cars). It changes those switches alone (`light::Look::set_lighting`): the
+  weather's clouds and rain are the weather's (the launcher's Mode, free roam's Weather), so it still rains under Vanilla
+  lighting. Under Picture on a PC, View on the headset (no Picture tab there); at once in a drive. Shown as Enhanced while
+  any of its switches is on (a mixture from the debug panel or the arguments, kept until it is changed). Kept as
+  `"lighting"` in `settings.json`, as the look's lines in the Quest's `args.txt`; `--preset` after it wins (the baseline's vanilla).
 - **Always show controls tutorial** ("Useful for demoing"; off by default): the first drive's hints beside the wheel
   ([DRIVING.md](DRIVING.md) "Hints") every drive, not only until they have been seen (`--tutorial-always`).
 - **Haptics**: a strength stands for all of its group (Tires: locking, spinning, sliding), shown as the strongest. 0 is off.

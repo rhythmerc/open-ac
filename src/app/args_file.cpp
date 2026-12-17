@@ -30,6 +30,40 @@ Lines without(const Lines& lines, const Lines& valued, const Lines& flags) {
     return out;
 }
 
+// The look's lines: its preset (Vanilla too: Enhanced is the default), or each switch; then a rain set by hand (after
+// the look: it turns rain on). kLookLines are their names.
+const Lines kLookLines = {"--preset", "--lighting", "--csp-configs", "--headlamps", "--clouds", "--rain", "--wet", "--puddles", "--ripples", "--rain-drops",
+                          "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--car-wet"};
+void add_look(Lines& out, const light::Look& look, const std::optional<light::RainState>& forced) {
+    auto add = [&](const char* key, const std::string& value) { out.push_back(key), out.push_back(value); };
+    if (const std::string name = look.name(); name != "custom") {
+        add("--preset", name);
+        if (look.headlamps == light::Look::Headlamps::High) add("--headlamps", "high"); // (the preset's are on)
+    } else {
+        add("--lighting", look.linear ? "linear" : "display");
+        add("--csp-configs", look.csp_configs ? "on" : "off");
+        add("--headlamps", light::Look::name_of(look.headlamps));
+        add("--clouds", light::Look::name_of(look.clouds));
+        add("--rain", look.rain ? "on" : "off");
+        add("--wet", look.wet ? "on" : "off");
+        add("--puddles", look.puddles ? "on" : "off");
+        add("--ripples", look.ripples ? "on" : "off");
+        add("--rain-drops", look.rain_drops ? "on" : "off");
+        add("--spray", look.spray ? "on" : "off");
+        add("--splashes", look.splashes ? "on" : "off");
+        add("--windscreen", look.windscreen ? "on" : "off");
+        add("--side-glass", look.side_glass ? "on" : "off");
+        add("--steady-reflections", look.steady_reflections ? "on" : "off");
+        add("--car-lamp-glints", look.car_glints ? "on" : "off");
+        add("--car-wet", look.car_wet ? "on" : "off");
+    }
+    if (forced) {
+        char rain[64];
+        std::snprintf(rain, sizeof rain, "%g,%g,%g", double(forced->intensity), double(forced->wetness), double(forced->water));
+        add("--rain", rain);
+    }
+}
+
 } // namespace
 
 std::vector<std::string> read_lines(const std::string& path) {
@@ -80,34 +114,7 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
     if (d.manual) add("--transmission", "manual");
     if (d.aids.abs != sim::Aid::Factory) add("--abs", sim::aid_name(d.aids.abs));
     if (d.aids.traction_control != sim::Aid::Factory) add("--tc", sim::aid_name(d.aids.traction_control));
-    // The look: its preset (Vanilla too: Enhanced is the default), or each switch.
-    if (const std::string name = d.look.name(); name != "custom") {
-        add("--preset", name);
-        if (d.look.headlamps == light::Look::Headlamps::High) add("--headlamps", "high"); // (the preset's are on)
-    } else {
-        add("--lighting", d.look.linear ? "linear" : "display");
-        add("--csp-configs", d.look.csp_configs ? "on" : "off");
-        add("--headlamps", light::Look::name_of(d.look.headlamps));
-        add("--clouds", light::Look::name_of(d.look.clouds));
-        add("--rain", d.look.rain ? "on" : "off");
-        add("--wet", d.look.wet ? "on" : "off");
-        add("--puddles", d.look.puddles ? "on" : "off");
-        add("--ripples", d.look.ripples ? "on" : "off");
-        add("--rain-drops", d.look.rain_drops ? "on" : "off");
-        add("--spray", d.look.spray ? "on" : "off");
-        add("--splashes", d.look.splashes ? "on" : "off");
-        add("--windscreen", d.look.windscreen ? "on" : "off");
-        add("--side-glass", d.look.side_glass ? "on" : "off");
-        add("--steady-reflections", d.look.steady_reflections ? "on" : "off");
-        add("--car-lamp-glints", d.look.car_glints ? "on" : "off");
-        add("--car-wet", d.look.car_wet ? "on" : "off");
-    }
-    // A rain set by hand (after the look: it turns rain on).
-    if (d.rain.forced) {
-        char rain[64];
-        std::snprintf(rain, sizeof rain, "%g,%g,%g", double(d.rain.forced->intensity), double(d.rain.forced->wetness), double(d.rain.forced->water));
-        add("--rain", rain);
-    }
+    add_look(out, d.look, d.rain.forced);
     // The weather: made (after the look and the rain: it sets the look's clouds, and a forced rain covers the sky), or
     // by name under the game's cloud pictures; the fog over it.
     const auto number = [](float v) {
@@ -357,13 +364,27 @@ std::string figure(float v) {
 
 launcher::PlayerSettings player_settings_in(const std::vector<std::string>& lines) {
     launcher::PlayerSettings s = player_settings(setting_options(lines));
+    // The lighting: the look's (none written: Enhanced, a drive's default).
+    DriveOptions d;
+    read_look(lines, d);
+    s.enhanced_lighting = d.look.lighting_on();
     // The assists: the last drive's, as with_drive wrote them.
     for (size_t i = 0; i + 1 < lines.size(); ++i)
         if (lines[i] == "--transmission" || lines[i] == "--abs" || lines[i] == "--tc") launcher::set_setting(s, lines[i].substr(2), lines[i + 1]);
     return s;
 }
 
-std::vector<std::string> with_player_settings(const std::vector<std::string>& lines, const launcher::PlayerSettings& to) {
+std::vector<std::string> with_player_settings(const std::vector<std::string>& given, const launcher::PlayerSettings& to) {
+    // The lighting first (its lines then before the settings' own, as they stay): the look's lines again with its
+    // switches as `to` has them, the weather's and the rain's as they were.
+    Lines lines = given;
+    DriveOptions d;
+    read_look(lines, d);
+    if (to.enhanced_lighting != d.look.lighting_on()) {
+        d.look.set_lighting(to.enhanced_lighting);
+        lines = without(lines, kLookLines, {});
+        add_look(lines, d.look, d.rain.forced);
+    }
     HeadsetOptions h = setting_options(lines);
     use_settings(h, player_settings(h), to);
     // The lines read again, so a setting the arguments never had (the msaa, the reflections) stays out.

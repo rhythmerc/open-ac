@@ -56,6 +56,16 @@ struct Look {
         l.car_glints = l.car_wet = true;
         return l;
     }
+    // The player's Lighting (Vanilla | Enhanced: launcher::PlayerSettings::enhanced_lighting): the lighting's switches
+    // alone as the preset has them (linear light, CSP's configs, headlamps, steady reflections, lamps on cars), the
+    // weather's (clouds) and the rain's left as they are: they are the weather's to choose. High beams stay high.
+    void set_lighting(bool on) {
+        const Look p = on ? enhanced() : vanilla();
+        linear = p.linear, csp_configs = p.csp_configs, steady_reflections = p.steady_reflections, car_glints = p.car_glints;
+        if (!on || headlamps == Headlamps::Off) headlamps = p.headlamps;
+    }
+    // Any of those switches on (a mixture from the debug panel too): Enhanced; all off, Vanilla.
+    bool lighting_on() const { return linear || csp_configs || steady_reflections || car_glints || headlamps != Headlamps::Off; }
     // "vanilla", "enhanced"; none for another name.
     static std::optional<Look> preset(std::string_view name) {
         if (name == "vanilla") return vanilla();
