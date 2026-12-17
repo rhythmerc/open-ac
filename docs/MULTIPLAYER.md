@@ -353,8 +353,9 @@ every car's laps from where it sees it (a car not yet seen is counted from where
 owner says when it crossed its last line (`kRaceFinish`: a player its own, the host its AI cars'), which every referee
 takes in place of its own count (`Race::told_finish`, the winner with it). The AI's drivers see the other players' cars
 as they see the host's (`sim::Field::see_also`, as predicted on the host); they don't feel them (a guest's car is
-pushed off an AI car on the guest's machine, the AI car not off it). The host's drive, whose end ends the others',
-drives on past the flag until every player still racing is in, or 90 s after the winner. A race isn't begun again
+pushed off an AI car on the guest's machine, the AI car not off it). Every drive goes on past the flag until
+every other player still racing is in, or 90 s after the winner (the results then everyone's own, and the host's end,
+which ends the others' drives, cuts no one short). A race isn't begun again
 (Back to the start is gone from the menu), and its results go on to the lobby.
 
 ## Content

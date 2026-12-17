@@ -2600,9 +2600,10 @@ bool Drive::race_over() const { return race_ && race_->car(0).finished && race_-
 double Drive::race_done() const {
     if (!race_ || !race_->car(0).finished) return 1e9;
     double t = race_->car(0).finish;
-    if (!net_race_ || !net_ || net_ended_ || !net_->host()) return t;
-    // The host: the guests' drives end with its own, so it drives on until every player still here is in, or at most
-    // kWaitOthers s after the winner.
+    if (!net_race_ || !net_ || net_ended_) return t;
+    // Racing together: driving on until every other player still here is in (so that the results are theirs, not
+    // estimated, and the host's end, which ends the others' drives, cuts no one short), or at most kWaitOthers s after
+    // the winner.
     constexpr double kWaitOthers = 90;
     double first = t;
     bool all = true;
