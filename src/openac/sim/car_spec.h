@@ -76,6 +76,12 @@ struct TurboSpec {
     float max_boost = 0, wastegate = 0, reference_rpm = 3000, lag_up = 0.99f, lag_down = 0.99f, gamma = 1;
 };
 
+// A differential: how much torque it may carry between its two sides before they part (N m): its preload, plus its lock
+// fraction of the torque coming in (power while it drives, coast while it brakes). All 0: open.
+struct DiffSpec {
+    float power = 0, coast = 0, preload = 0;
+};
+
 struct WingSpec {
     std::string name;
     float chord = 1, span = 1, angle = 0, cl_gain = 0, cd_gain = 0;
@@ -83,9 +89,14 @@ struct WingSpec {
     Lut cl, cd;                      // by angle of attack, degrees
 };
 
+// The fuel's mass a litre: Assetto Corsa's, as the game weighs a car (its log: 1100 kg and 30 litres weigh 1122.2).
+constexpr float kFuelDensity = 0.74f;
+
 struct CarSpec {
     std::string name;
-    float mass = 1200;                       // kg
+    float mass = 1200;                       // kg, the fuel in the tank included (car.ini TOTALMASS, and FUEL at its density)
+    float fuel = 0;                          // litres in the tank (car.ini [FUEL] FUEL), at [FUELTANK] POSITION: the
+                                             // center of gravity and every place measured from it are the car's with it
     std::array<float, 3> inertia_box{1.8f, 1.4f, 4.2f}; // m: width, height, length of the box the inertia is taken from
     std::array<float, 3> graphics_offset{};  // the model from the center of gravity
     std::vector<std::array<float, 3>> hull;  // the body's corners for other cars, from the center of gravity (read_car_hull)
@@ -94,15 +105,21 @@ struct CarSpec {
     AxleSpec front, rear;
     // Engine.
     Lut torque;                              // rpm -> N m at full throttle, no boost
+    Lut throttle;                            // the pedal's travel -> the throttle's opening, both in percent (throttle.lut,
+                                             // which no file names: every car of the install has one); empty: the same
     float engine_inertia = 0.1f, idle_rpm = 900, limiter_rpm = 7000;
     float coast_rpm = 7000, coast_torque = 50, coast_non_linearity = 0;
     std::vector<TurboSpec> turbos;
     // Drivetrain.
-    enum class Drive { Rwd, Fwd, Awd } drive = Drive::Rwd;
-    float awd_front_share = 0.5f;
+    // AWD: three differentials, each axle's and the centre's between them (drivetrain.ini [AWD]); AWD2: each axle's,
+    // and between them a coupling carrying centre_ramp_torque N m per rad/s the axles' speeds part, at most
+    // centre_max_torque ([AWD2]). Both split the torque by awd_front_share.
+    enum class Drive { Rwd, Fwd, Awd, Awd2 } drive = Drive::Rwd;
+    float awd_front_share = 0.5f;            // (drivetrain.ini [AWD] FRONT_SHARE, in percent)
+    DiffSpec diff_front, diff_rear, diff_centre; // each driven axle's differential ([DIFFERENTIAL] on a car of one), the centre's
+    float centre_ramp_torque = 0, centre_max_torque = 0;
     std::vector<float> gears;                // forward, first gear first
     float reverse = -3.5f, final_drive = 4;
-    float diff_power = 0, diff_coast = 0, diff_preload = 0;
     float clutch_max_torque = 400, gearbox_inertia = 0.02f;
     float autoclutch_min_rpm = 1200, autoclutch_max_rpm = 2000;
     float shift_up_rpm = 0, shift_down_rpm = 0; // [AUTO_SHIFTER]; 0: from the limiter and idle

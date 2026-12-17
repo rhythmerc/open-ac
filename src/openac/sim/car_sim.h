@@ -17,7 +17,12 @@ struct Controls {
     double clutch = 0;              // 0..1: the pedal down
     double handbrake = 0;
     int shift = 0;                  // +1 up, -1 down (for one step; down from neutral into reverse only below 1 m/s); with auto_shift, ignored
+    // A gear chosen outright, as an H-pattern shifter or a recorded drive chooses it: -1 reverse, 0 neutral, 1.. forward
+    // (past the top: the top), at once and with no time out of gear; kKeepGear: none. Over shift and auto_shift.
+    static constexpr int kKeepGear = -99;
+    int select_gear = kKeepGear;
     bool auto_shift = true;
+    bool auto_clutch = true;        // false: the clutch engages by the pedal alone (1 - clutch), never by itself
     bool reverse = false;           // with auto_shift: held, reverse from below 1 m/s; let go, neutral until the throttle
     bool horn = false;              // held (heard, not felt: the car's sound reads it)
 };
@@ -74,6 +79,7 @@ struct CarState {
 class CarSim {
 public:
     static constexpr double kStep = 1.0 / 500;
+    static constexpr double kAcStep = 1.0 / 333.33; // the game's own step, measured: what its per-step numbers are per
     // At rest, the car is held: its level speed under kPinSpeed (m/s) with the engine not driving the wheels (no gear, the
     // clutch out, or the throttle under 0.05), its level speed and its turn about the vertical die with a time
     // constant of kPinTime (s), by a force at most its weight. On a slope it creeps downhill at the slope's pull × that
@@ -144,6 +150,7 @@ private:
     std::array<Corner, 4> corners_{};
     M3 inertia_, inertia_inv_;
     double shift_wait_ = 0;
+    double last_clutch_torque_ = 0; // N m the clutch carried the step before (+ the engine driving)
     double wetness_ = 0, water_ = 0;
     V3 wind_;
     std::array<double, 2> wet_grip_{1, 1}, wet_kerb_{1, 1}; // each axle's (front, rear), on a road and on a kerb

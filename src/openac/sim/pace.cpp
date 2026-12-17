@@ -42,7 +42,8 @@ CarLimits::CarLimits(const CarSpec& spec) : spec_(spec) {
     const double roll_front = roll(spec.front) / std::max(1.0, roll(spec.front) + roll(spec.rear));
     const double drive_front = spec.drive == CarSpec::Drive::Fwd ? 1 : spec.drive == CarSpec::Drive::Rwd ? 0 : std::clamp(double(spec.awd_front_share), 0.0, 1.0);
     const double camber_f = camber_factor(spec.front), camber_r = camber_factor(spec.rear);
-    full_brake_ = spec.brake_max_torque * (spec.brake_front_share / spec.front.tyre.radius + (1 - spec.brake_front_share) / spec.rear.tyre.radius) / m;
+    // (each of an axle's two wheels its share of MAX_TORQUE: car_sim.cpp)
+    full_brake_ = 2 * spec.brake_max_torque * (spec.brake_front_share / spec.front.tyre.radius + (1 - spec.brake_front_share) / spec.rear.tyre.radius) / m;
     for (int i = 0; i < kSpeeds; ++i)
         for (int j = 0; j < kPresses; ++j) {
             const double v = i * kSpeedStep, press = (j + 1) * kPressStep;

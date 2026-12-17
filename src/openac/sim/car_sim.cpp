@@ -17,6 +17,7 @@ constexpr double kAirDensity = 1.22;    // kg/m³
 constexpr double kSlipFloor = 3;        // m/s: the least speed slips are measured against
 constexpr double kPeakSlipRatio = 0.12; // the slip ratio of peak longitudinal grip
 constexpr double kClutchStiffness = 2000; // N m s/rad: a locked clutch's coupling
+constexpr double kLockStiffness = 2000;   // N m s/rad: a differential's coupling while it holds
 constexpr double kShiftTime = 0.12;     // s with the clutch out at a shift
 constexpr double kBodyStiffness = 400;  // N/m per kg of the car: the body against the ground and walls
 constexpr double kBodyDamping = 40;     // N s/m per kg
@@ -165,6 +166,7 @@ void CarSim::tyre_force(const TyreSpec& t, double dx, double dy, double kappa, d
 
 double CarSim::engine_torque(double throttle, double rpm) {
     double th = std::clamp(throttle, 0.0, 1.0);
+    if (!spec_.throttle.empty()) th = std::clamp(lut(spec_.throttle, th * 100) / 100, 0.0, 1.0); // (the pedal's map)
     if (rpm < spec_.idle_rpm) th = std::max(th, std::clamp((spec_.idle_rpm - rpm) / 300, 0.0, 1.0));
     if (rpm >= spec_.limiter_rpm) th = 0;
     double target = 0, lag = 0.99;
@@ -174,7 +176,9 @@ double CarSim::engine_torque(double throttle, double rpm) {
         target += b;
         lag = target > s_.boost ? t.lag_up : t.lag_down;
     }
-    s_.boost = target + (s_.boost - target) * lag;
+    // (LAG_UP and LAG_DN are what is left of the gap after one of the game's steps, 1/333 s (docs/REFERENCE.md): ours
+    // are shorter, so less of it closes in each)
+    s_.boost = target + (s_.boost - target) * std::pow(lag, kStep / kAcStep);
     const double full = lut(spec_.torque, rpm) * (1 + s_.boost);
     const double coast_span = std::max(1.0, double(spec_.coast_rpm - spec_.idle_rpm));
     const double coast = spec_.coast_torque * std::max(0.0, (rpm - spec_.idle_rpm) / coast_span);
@@ -190,6 +194,10 @@ void CarSim::shift_logic(const Controls& c) {
         shift_wait_ = kShiftTime;
     };
     const double v = forward_speed();
+    if (c.select_gear != Controls::kKeepGear) {
+        s_.gear = std::clamp(c.select_gear, -1, top);
+        return;
+    }
     if (!c.auto_shift) {
         // Down from neutral into reverse only near a standstill.
         if (c.shift != 0 && shift_wait_ <= 0 && (c.shift > 0 || s_.gear != 0 || std::fabs(v) < 1)) set(s_.gear + (c.shift > 0 ? 1 : -1));
@@ -350,54 +358,90 @@ void CarSim::step(const Controls& c) {
     const double gear_ratio = s_.gear > 0 && size_t(s_.gear) <= spec_.gears.size() ? spec_.gears[size_t(s_.gear - 1)] : s_.gear < 0 ? spec_.reverse : 0;
     const double ratio = gear_ratio * spec_.final_drive;
     const double rpm = s_.rpm();
-    double engage = std::clamp((rpm - spec_.autoclutch_min_rpm) / std::max(1.0f, spec_.autoclutch_max_rpm - spec_.autoclutch_min_rpm), 0.0, 1.0);
+    double engage = c.auto_clutch ? std::clamp((rpm - spec_.autoclutch_min_rpm) / std::max(1.0f, spec_.autoclutch_max_rpm - spec_.autoclutch_min_rpm), 0.0, 1.0) : 1;
     engage = std::min(engage, 1 - std::clamp(c.clutch, 0.0, 1.0));
     if (shift_wait_ > 0 || ratio == 0) engage = 0;
     s_.clutch = engage;
     const double t_engine = engine_torque(c.throttle, rpm);
     const double ie = std::max(0.01f, spec_.engine_inertia);
-    const double t_clutch_max = spec_.clutch_max_torque * engage;
-    auto wheel_free = [&](size_t i, double drive) {
-        const TyreSpec& t = corners_[i].axle->tyre;
-        return s_.wheels[i].omega + dt * (drive - t.radius * fx0[i]) / inertia[i];
+    // The engine's and the wheels' spins, solved together (implicitly) with what couples them: the clutch between the
+    // engine and the gearbox, and each differential between what it drives. Each coupling carries a torque of its
+    // stiffness times the speed across it, up to what it can carry, past which it slips and carries that
+    // (docs/PHYSICS.md "Drivetrain"). A coupling's speed across it is a . u (u: the engine, then the four wheels),
+    // and a torque t across it turns each of them by -a t.
+    struct Coupling {
+        std::array<double, 5> a{};
+        double k = 0, cap = 0, tau = 0;
+        bool slipping = false;
     };
-    double t_clutch = 0, engine_omega = s_.engine_omega;
-    bool locked = false;
-    if (engage > 0) {
-        // Unknowns: the engine's spin, then the wheels'. The clutch torque c (we - ratio * sum(share * w)).
+    std::array<Coupling, 4> couplings;
+    size_t n_couplings = 0;
+    auto add = [&](const std::array<double, 5>& a, double k, double cap) {
+        Coupling& cp = couplings[n_couplings++];
+        cp.a = a, cp.k = k, cp.cap = std::max(0.0, cap);
+        cp.slipping = cp.cap <= 0, cp.tau = 0;
+        return n_couplings - 1;
+    };
+    size_t clutch = SIZE_MAX;
+    if (engage > 0) clutch = add({1, -ratio * share[0], -ratio * share[1], -ratio * share[2], -ratio * share[3]}, kClutchStiffness,
+                                 spec_.clutch_max_torque * engage);
+    // A differential's lock: its preload and its share of the torque coming in (the clutch's, the step before, through
+    // the gears), by its power or coast fraction as that torque drives or brakes.
+    const double t_in = ratio * last_clutch_torque_;
+    auto cap_of = [&](const DiffSpec& d, double in) { return d.preload + (in >= 0 ? d.power : d.coast) * std::fabs(in); };
+    const double front_in = t_in * (share[0] + share[1]), rear_in = t_in * (share[2] + share[3]);
+    if (share[0] > 0) add({0, 0.5, -0.5, 0, 0}, kLockStiffness, cap_of(spec_.diff_front, front_in));
+    if (share[2] > 0) add({0, 0, 0, 0.5, -0.5}, kLockStiffness, cap_of(spec_.diff_rear, rear_in));
+    if (spec_.drive == CarSpec::Drive::Awd)
+        add({0, 0.5, 0.5, -0.5, -0.5}, kLockStiffness, cap_of(spec_.diff_centre, t_in));
+    else if (spec_.drive == CarSpec::Drive::Awd2) // (its centre: a coupling that carries more as the axles' speeds part)
+        add({0, 0.5, 0.5, -0.5, -0.5}, spec_.centre_ramp_torque, spec_.centre_max_torque);
+    // The gearbox's own inertia turns with the clutch's side, at ratio x the differentials' speed: in gear, it adds to
+    // the wheels' (I ratio^2 share share^T).
+    const double gearbox = ratio != 0 ? std::max(0.0f, spec_.gearbox_inertia) * ratio * ratio : 0;
+    double u[5];
+    for (int pass = 0; pass < 4; ++pass) {
         double a[5][5] = {}, b[5] = {};
-        const double k = kClutchStiffness;
-        a[0][0] = ie + dt * k;
+        a[0][0] = ie;
         b[0] = ie * s_.engine_omega + dt * t_engine;
         for (size_t i = 0; i < 4; ++i) {
-            a[0][i + 1] = -dt * k * ratio * share[i];
             const TyreSpec& t = corners_[i].axle->tyre;
-            a[i + 1][0] = -dt * ratio * share[i] * k;
-            for (size_t j = 0; j < 4; ++j) a[i + 1][j + 1] = dt * ratio * share[i] * k * ratio * share[j];
+            for (size_t j = 0; j < 4; ++j) a[i + 1][j + 1] = gearbox * share[i] * share[j];
             a[i + 1][i + 1] += inertia[i];
-            b[i + 1] = inertia[i] * s_.wheels[i].omega - dt * t.radius * fx0[i];
+            double w0 = 0;
+            for (size_t j = 0; j < 4; ++j) w0 += a[i + 1][j + 1] * s_.wheels[j].omega;
+            b[i + 1] = w0 - dt * t.radius * fx0[i];
+        }
+        for (size_t n = 0; n < n_couplings; ++n) {
+            const Coupling& cp = couplings[n];
+            for (size_t r = 0; r < 5; ++r) {
+                if (cp.slipping) b[r] -= dt * cp.a[r] * cp.tau;
+                else
+                    for (size_t q = 0; q < 5; ++q) a[r][q] += dt * cp.k * cp.a[r] * cp.a[q];
+            }
         }
         solve(5, a, b);
-        double spin = 0;
-        for (size_t i = 0; i < 4; ++i) spin += share[i] * b[i + 1];
-        t_clutch = k * (b[0] - ratio * spin);
-        if (std::fabs(t_clutch) <= t_clutch_max) {
-            locked = true;
-            engine_omega = b[0];
-            for (size_t i = 0; i < 4; ++i) omega[i] = b[i + 1];
-        } else {
-            t_clutch = std::copysign(t_clutch_max, t_clutch);
+        std::copy(b, b + 5, u);
+        bool changed = false;
+        for (size_t n = 0; n < n_couplings; ++n) {
+            Coupling& cp = couplings[n];
+            if (cp.slipping) continue;
+            double across = 0;
+            for (size_t r = 0; r < 5; ++r) across += cp.a[r] * u[r];
+            cp.tau = cp.k * across;
+            if (std::fabs(cp.tau) > cp.cap) cp.slipping = changed = true, cp.tau = std::copysign(cp.cap, cp.tau);
         }
+        if (!changed) break;
     }
-    if (!locked) {
-        engine_omega = s_.engine_omega + dt * (t_engine - t_clutch) / ie;
-        for (size_t i = 0; i < 4; ++i) omega[i] = wheel_free(i, ratio * share[i] * t_clutch);
-    }
+    const double engine_omega = u[0];
+    for (size_t i = 0; i < 4; ++i) omega[i] = u[i + 1];
+    last_clutch_torque_ = clutch == SIZE_MAX ? 0 : couplings[clutch].tau;
     // Brakes and rolling resistance: friction toward a stop, never past it.
     const double brake = std::clamp(c.brake, 0.0, 1.0), hand = std::clamp(c.handbrake, 0.0, 1.0);
     for (size_t i = 0; i < 4; ++i) {
         const TyreSpec& t = corners_[i].axle->tyre;
-        double friction = spec_.brake_max_torque * brake * (i < 2 ? spec_.brake_front_share : 1 - spec_.brake_front_share) / 2;
+        // (each front wheel MAX_TORQUE x FRONT_SHARE at the full pedal, each rear the rest: docs/PHYSICS.md)
+        double friction = spec_.brake_max_torque * brake * (i < 2 ? spec_.brake_front_share : 1 - spec_.brake_front_share);
         if (i >= 2) friction += spec_.handbrake_torque * hand / 2;
         if (ct[i].on) friction += t.radius * (t.rolling_resistance_0 + t.rolling_resistance_1 * ct[i].vx * ct[i].vx);
         const double d = dt * friction / inertia[i];

@@ -46,16 +46,31 @@ ours and is listed under "Our choices", to be compared with the game through the
   falls toward `FALLOFF_LEVEL`, faster with `FALLOFF_SPEED`, split between the directions in the slips' proportion.
   Slip speeds are measured against the wheel's speed over the ground, never less than a floor.
 - **Wheel spin**: each wheel's spin is updated implicitly in its tire's longitudinal force, so stiff tires stay
-  stable at the step. Brakes (`MAX_TORQUE` split by `FRONT_SHARE`, the handbrake on the rear) and rolling
-  resistance (`ROLLING_RESISTANCE_0` + `_1` × speed²) slow a wheel toward a stop and never past it.
-- **Engine**: full-throttle torque from the power table at the engine's rpm, times (1 + boost); with the throttle
+  stable at the step. Brakes (each front wheel `MAX_TORQUE` × `FRONT_SHARE` at the full pedal, each rear `MAX_TORQUE`
+  × (1 − `FRONT_SHARE`); the handbrake on the rear) and rolling resistance (`ROLLING_RESISTANCE_0` + `_1` × speed²)
+  slow a wheel toward a stop and never past it.
+  - ✔ The brakes' split per wheel is the game's (docs/REFERENCE.md: the Abarth 500's decelerations at a quarter, half
+    and three quarters of the pedal within 7%).
+- **Mass**: `TOTALMASS` and the fuel at 0.74 kg a litre (`[FUEL] FUEL`) in the tank (`[FUELTANK] POSITION`): the
+  center of gravity moves toward the tank by the fuel's share of the mass.
+- **Engine**: the pedal opens the throttle through `throttle.lut` (pedal percent → throttle percent; read by its
+  name, which no file gives). Full-throttle torque from the power table at the engine's rpm, times (1 + boost); with the throttle
   closed, a braking torque growing from nothing at idle to `COAST_REF`'s torque at its rpm, and on beyond. The
   throttle opens by itself below idle and closes at the limiter. Boost goes toward `MAX_BOOST` × throttle ×
-  (rpm / `REFERENCE_RPM`)^`GAMMA` (capped at 1 and at the wastegate), easing by `LAG_UP` / `LAG_DN` each step.
-- **Drivetrain**: the clutch couples the engine to the driven wheels through the gear and `FINAL` and an open
-  differential (each driven wheel gets an equal share of the torque; four-wheel drive splits it by the front share).
-  While the clutch holds, the engine and the driven wheels are solved together; past `MAX_TORQUE` × engagement it
-  slips and passes that torque. The automatic clutch engages between `MIN_RPM` and `MAX_RPM`, out while a shift
+  (rpm / `REFERENCE_RPM`)^`GAMMA` (capped at 1 and at the wastegate), easing by `LAG_UP` / `LAG_DN` each of the
+  game's steps (1/333.33 s: what is left of the gap after one of them; ours are shorter and scaled to it).
+- **Drivetrain**: the engine, the four wheels and what joins them are solved together each step (implicitly): the
+  clutch (engine to the driven wheels through the gear and `FINAL`) and each differential are couplings that hold
+  while they can and slip past a torque, passing that torque. The clutch slips past `MAX_TORQUE` × engagement. A
+  differential holds its two sides together up to `PRELOAD` + `POWER` (`COAST` when the drive is braking) × the
+  torque coming into it, the clutch's last step through the gear and the front or rear share; past that the sides
+  turn apart with that torque between them (0 locking: open, an equal share to each side). `[DIFFERENTIAL]` is the
+  driven axle's; four-wheel drive (`TYPE=AWD`) has `[AWD]`'s front, rear and centre (`FRONT_DIFF_*`, `REAR_DIFF_*`,
+  `CENTRE_DIFF_*`) and splits the engine's torque by `FRONT_SHARE`, a percent; `TYPE=AWD2` `[AWD2]`'s, its centre a
+  viscous coupling, `CENTRE_RAMP_TORQUE` N m per rad/s between the axles up to `CENTRE_MAX_TORQUE` (open-ac's
+  reading). `[GEARBOX] INERTIA` turns with the driven wheels while in gear, by the gear's ratio squared.
+  - ✔ The MX-5's limited slip (`POWER=0.6`) holds its rear wheels together under power round the circle, as in the
+    game; coasting they part by the circle (docs/REFERENCE.md). The automatic clutch engages between `MIN_RPM` and `MAX_RPM`, out while a shift
   lasts. The automatic gearbox shifts up past `UP` and down under `DOWN` (by the car's speed through the gear) and
   goes to first when the throttle opens, to reverse when asked and slow.
 - **Held at rest**: with its level speed under 0.1 m/s and the engine not driving the wheels (no gear, the clutch out,
@@ -135,8 +150,9 @@ Gravity 9.81 m/s²; air 1.22 kg/m³; the slip floor 3 m/s; the peak slip ratio 0
 ## Not yet
 
 The steering's force from the longitudinal forces (the scrub radius) and the load (the axis's inclination and
-caster), and at a standstill; the axis's geometry as the wheel turns and moves. The differential's locking (`POWER`,
-`COAST`, `PRELOAD`); `CX_MULT`, `CAMBER_GAIN`, camber from the suspension's
+caster), and at a standstill; the axis's geometry as the wheel turns and moves. The differentials' locking (`POWER`,
+`COAST`, `PRELOAD`) checked against more cars, the centre's of four-wheel drive; the electronic differential lock
+(`[EDL]`); `CX_MULT`, `CAMBER_GAIN`, camber from the suspension's
 motion, `RELAXATION_LENGTH`, `ROLLING_RESISTANCE_SLIP`, `SPEED_SENSITIVITY`; tire temperature and wear; the wings'
-height tables and angle changes; `PACKER_RANGE`; `ROD_LENGTH`; the hubs' masses; the gearbox's inertia; electronics (ABS,
-traction control); fuel; damage.
+height tables and angle changes; `PACKER_RANGE`; `ROD_LENGTH`; the hubs' masses; the shifts' times (`CHANGE_UP_TIME`); electronics (ABS,
+traction control); fuel use; damage.

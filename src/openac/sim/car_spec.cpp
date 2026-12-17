@@ -176,6 +176,7 @@ CarSpec read_car_spec(const std::map<std::string, std::string>& data, const std:
         // Negative in 32 of the install's 178 cars (the GTA's -16): the game turns the wheels by its size
         // (docs/formats/assetto_corsa.md).
         c.steer_ratio = std::abs(c.steer_ratio);
+        r.opt("FUEL", "FUEL", c.fuel);
     }
     {
         const ac::AcIni ini = ini_of("suspensions.ini");
@@ -201,6 +202,7 @@ CarSpec read_car_spec(const std::map<std::string, std::string>& data, const std:
         const Reader r{ini, "engine.ini", c.notes};
         c.torque = lut_file(files, ini.get("HEADER", "POWER_CURVE"), c.notes);
         if (c.torque.empty()) c.notes.push_back("no torque table");
+        if (files.find("throttle.lut")) c.throttle = lut_file(files, std::string("throttle.lut"), c.notes);
         r.get("ENGINE_DATA", "INERTIA", c.engine_inertia);
         r.get("ENGINE_DATA", "MINIMUM", c.idle_rpm);
         r.get("ENGINE_DATA", "LIMITER", c.limiter_rpm);
@@ -222,18 +224,32 @@ CarSpec read_car_spec(const std::map<std::string, std::string>& data, const std:
         const ac::AcIni ini = ini_of("drivetrain.ini");
         const Reader r{ini, "drivetrain.ini", c.notes};
         const std::string type = ini.get("TRACTION", "TYPE").value_or("RWD");
-        c.drive = type == "FWD" ? CarSpec::Drive::Fwd : type.rfind("AWD", 0) == 0 ? CarSpec::Drive::Awd : CarSpec::Drive::Rwd;
-        r.opt("AWD", "FRONT_SHARE", c.awd_front_share);
-        if (c.awd_front_share > 1) c.awd_front_share /= 100; // (a share in percent)
+        c.drive = type == "FWD" ? CarSpec::Drive::Fwd : type == "AWD2" ? CarSpec::Drive::Awd2 : type.rfind("AWD", 0) == 0 ? CarSpec::Drive::Awd : CarSpec::Drive::Rwd;
+        // In percent: the install's run from 1 (a Gallardo's) to 98 (an A1's), 50 even.
+        float front = c.awd_front_share * 100;
+        r.opt("AWD", "FRONT_SHARE", front);
+        c.awd_front_share = std::clamp(front / 100, 0.0f, 1.0f);
         const int count = int(ini.number("GEARS", "COUNT", 0));
         for (int g = 1; g <= count; ++g)
             if (const auto v = ini.number("GEARS", "GEAR_" + std::to_string(g))) c.gears.push_back(*v);
         if (c.gears.empty()) c.notes.push_back("drivetrain.ini: no gears");
         r.get("GEARS", "GEAR_R", c.reverse);
         r.get("GEARS", "FINAL", c.final_drive);
-        r.opt("DIFFERENTIAL", "POWER", c.diff_power);
-        r.opt("DIFFERENTIAL", "COAST", c.diff_coast);
-        r.opt("DIFFERENTIAL", "PRELOAD", c.diff_preload);
+        auto diff = [&](const std::string& section, const std::string& prefix, DiffSpec& d) {
+            r.opt(section, (prefix + "POWER").c_str(), d.power);
+            r.opt(section, (prefix + "COAST").c_str(), d.coast);
+            r.opt(section, (prefix + "PRELOAD").c_str(), d.preload);
+        };
+        if (c.drive == CarSpec::Drive::Awd || c.drive == CarSpec::Drive::Awd2) {
+            const std::string s = c.drive == CarSpec::Drive::Awd ? "AWD" : "AWD2";
+            diff(s, "FRONT_DIFF_", c.diff_front);
+            diff(s, "REAR_DIFF_", c.diff_rear);
+            if (c.drive == CarSpec::Drive::Awd) diff("AWD", "CENTRE_DIFF_", c.diff_centre);
+            r.opt("AWD2", "CENTRE_RAMP_TORQUE", c.centre_ramp_torque);
+            r.opt("AWD2", "CENTRE_MAX_TORQUE", c.centre_max_torque);
+        } else {
+            diff("DIFFERENTIAL", "", c.drive == CarSpec::Drive::Fwd ? c.diff_front : c.diff_rear);
+        }
         r.opt("CLUTCH", "MAX_TORQUE", c.clutch_max_torque);
         r.opt("GEARBOX", "INERTIA", c.gearbox_inertia);
         r.opt("AUTOCLUTCH", "MIN_RPM", c.autoclutch_min_rpm);
@@ -263,6 +279,19 @@ CarSpec read_car_spec(const std::map<std::string, std::string>& data, const std:
             w.cl = lut_file(files, ini.get(s, "LUT_AOA_CL"), c.notes);
             w.cd = lut_file(files, ini.get(s, "LUT_AOA_CD"), c.notes);
             c.wings.push_back(std::move(w));
+        }
+    }
+    // The fuel: its mass at the tank, so the center of gravity (the origin of every place in the files) moves toward it.
+    if (const float fuel = std::max(0.0f, c.fuel) * kFuelDensity; fuel > 0) {
+        const auto tank = ini_of("car.ini").vec3("FUELTANK", "POSITION").value_or(std::array<float, 3>{});
+        const float total = c.mass + fuel;
+        const std::array<float, 3> d{tank[0] * fuel / total, tank[1] * fuel / total, tank[2] * fuel / total};
+        c.mass = total;
+        c.cg_front += d[2] / std::max(0.1f, c.wheelbase);
+        c.front.basey -= d[1], c.rear.basey -= d[1];
+        for (size_t a = 0; a < 3; ++a) {
+            c.graphics_offset[a] -= d[a];
+            for (WingSpec& wing : c.wings) wing.position[a] -= d[a];
         }
     }
     // (the model's origin is on the ground)

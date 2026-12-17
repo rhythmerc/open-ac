@@ -664,3 +664,153 @@ TEST(sim_wings_do_not_drive_a_tumbling_car) {
     CHECK(most_gain < 10); // J
     CHECK(length(car.state().velocity) < 120);
 }
+
+namespace {
+// Flat ground whose left half (+x) has a surface of `left` friction, the right half the road's: one driven wheel on ice.
+class SplitGround : public Ground {
+public:
+    explicit SplitGround(float left) { s_[1].friction = left; }
+    std::optional<RayHit> cast(const V3& o, const V3& d, double max) const override {
+        if (std::fabs(d.y) < 1e-12) return std::nullopt;
+        const double t = -o.y / d.y;
+        if (t < 0 || t > max) return std::nullopt;
+        const V3 p = o + d * t;
+        return RayHit{t, p, {0, o.y >= 0 ? 1.0 : -1.0, 0}, p.x > 0 ? 1 : 0};
+    }
+    const Surface& surface(int i) const override { return s_[size_t(std::clamp(i, 0, 1))]; }
+
+private:
+    std::array<Surface, 2> s_{Surface{"ROAD"}, Surface{"ICE"}};
+};
+
+CarSpec rear_driven(const std::string& diff) {
+    auto files = small_car_files();
+    std::string& d = files["drivetrain.ini"];
+    d.replace(d.find("TYPE=FWD"), 8, "TYPE=RWD");
+    d += "[DIFFERENTIAL]\n" + diff;
+    return read_car_spec(files, "rwd");
+}
+} // namespace
+
+// The rear wheels driven with the left one on ice (a tenth of the grip), full throttle in first: an open differential
+// gives both the same torque, so the left spins up and the car barely moves; a locking one passes the torque the ice
+// cannot take to the right wheel, the more the more it locks, so the wheels part less and the car goes faster (locked
+// whole, the right wheel is dragged past its peak with the left: not faster than partly).
+TEST(sim_differential_locks_by_its_lock) {
+    const SplitGround ground(0.1f);
+    struct Run {
+        double apart = 0, speed = 0;
+    };
+    auto launch = [&](const std::string& diff) {
+        const CarSpec spec = rear_driven(diff);
+        CarSim car(spec, ground);
+        car.place({0, 0, 0}, {0, 0, 1});
+        run(car, {}, 1);
+        Controls c;
+        c.throttle = 1, c.auto_shift = false, c.select_gear = 1;
+        run(car, c, 1.5);
+        const sim::CarState& s = car.state();
+        return Run{s.wheels[2].omega - s.wheels[3].omega, car.forward_speed()};
+    };
+    const Run open = launch("POWER=0\nCOAST=0\nPRELOAD=0\n"), some = launch("POWER=0.3\nCOAST=0.3\nPRELOAD=0\n"),
+              locked = launch("POWER=1\nCOAST=1\nPRELOAD=0\n");
+    std::printf("  the rear wheels apart (rad/s) and the speed: open %.1f, %.2f m/s; 0.3 %.1f, %.2f; 1.0 %.1f, %.2f\n",
+                open.apart, open.speed, some.apart, some.speed, locked.apart, locked.speed);
+    CHECK(open.apart > 20);                                    // the wheel on ice spun up
+    CHECK(some.apart < open.apart && locked.apart < some.apart);
+    CHECK(some.speed > 2 * open.speed && locked.speed > 2 * open.speed);
+}
+
+// FRONT_SHARE is in percent, whatever its size (1 is one percent to the front); AWD2's centre coupling is read.
+TEST(sim_awd_front_share_in_percent) {
+    auto files = small_car_files();
+    std::string& d = files["drivetrain.ini"];
+    d.replace(d.find("TYPE=FWD"), 8, "TYPE=AWD2");
+    d += "[AWD]\nFRONT_SHARE=1\n[AWD2]\nFRONT_DIFF_POWER=0.03\nCENTRE_RAMP_TORQUE=70\nCENTRE_MAX_TORQUE=900\nREAR_DIFF_POWER=0.6\n"
+         "REAR_DIFF_COAST=0.4\nREAR_DIFF_PRELOAD=100\n";
+    const CarSpec spec = read_car_spec(files, "awd2");
+    CHECK(spec.drive == CarSpec::Drive::Awd2 && std::fabs(spec.awd_front_share - 0.01f) < 1e-6);
+    CHECK(spec.centre_ramp_torque == 70 && spec.centre_max_torque == 900);
+    CHECK(spec.diff_rear.power == 0.6f && spec.diff_rear.coast == 0.4f && spec.diff_rear.preload == 100 && spec.diff_front.power == 0.03f);
+    // Driven on the flat it goes straight, mostly through the rear.
+    const FlatGround ground;
+    CarSim car(spec, ground);
+    car.place({0, 0, 0}, {0, 0, 1});
+    Controls c;
+    c.throttle = 1;
+    run(car, c, 4);
+    CHECK(car.forward_speed() > 10 && std::fabs(car.state().position.x) < 0.5);
+}
+
+// The fuel in the tank weighs its litres at 0.74 kg and moves the center of gravity toward the tank: the car's numbers
+// measured from it move the other way.
+TEST(sim_fuel_weighs_and_moves_the_center_of_gravity) {
+    const CarSpec dry = small_car();
+    auto files = small_car_files();
+    files["car.ini"] += "[FUEL]\nFUEL=30\n[FUELTANK]\nPOSITION=0,-0.2,-1.5\n";
+    const CarSpec fuelled = read_car_spec(files, "fuelled");
+    const double fuel = 30 * kFuelDensity, total = dry.mass + fuel;
+    CHECK(std::fabs(fuelled.mass - total) < 1e-3 && fuelled.fuel == 30);
+    const double dz = -1.5 * fuel / total, dy = -0.2 * fuel / total;
+    CHECK(std::fabs(fuelled.cg_front - (dry.cg_front + dz / dry.wheelbase)) < 1e-6); // (rearward: less on the front)
+    CHECK(std::fabs(fuelled.front.basey - (dry.front.basey - dy)) < 1e-6);
+    CHECK(std::fabs(fuelled.graphics_offset[2] - (dry.graphics_offset[2] - dz)) < 1e-6);
+}
+
+// A gear chosen outright goes in at once, from any other; with the automatic clutch off, the pedal alone engages it.
+TEST(sim_gear_chosen_outright_and_the_clutch_by_its_pedal) {
+    const FlatGround ground;
+    CarSim car(small_car(), ground);
+    car.place({0, 0, 0}, {0, 0, 1});
+    Controls c;
+    c.auto_shift = false, c.auto_clutch = false, c.select_gear = 3, c.clutch = 1;
+    car.step(c);
+    CHECK(car.state().gear == 3 && car.state().clutch == 0);
+    c.clutch = 0.25;
+    car.step(c);
+    CHECK(std::fabs(car.state().clutch - 0.75) < 1e-9);
+    c.select_gear = -1;
+    car.step(c);
+    CHECK(car.state().gear == -1);
+    c.select_gear = 9;
+    car.step(c);
+    CHECK(car.state().gear == 5); // (the top)
+}
+
+// The pedal's map (throttle.lut): a tenth of the pedal opening the throttle by half revs the engine in neutral as half
+// the pedal does without it.
+TEST(sim_throttle_map_opens_the_throttle) {
+    auto rev = [](bool mapped, double pedal) {
+        auto files = small_car_files();
+        if (mapped) files["throttle.lut"] = "0|0\n10|50\n100|100\n";
+        const FlatGround ground;
+        CarSim car(read_car_spec(files, "t"), ground);
+        car.place({0, 0, 0}, {0, 0, 1});
+        Controls c;
+        c.throttle = pedal, c.auto_shift = false, c.select_gear = 0;
+        run(car, c, 0.3);
+        return car.state().rpm();
+    };
+    const double mapped = rev(true, 0.1), plain = rev(false, 0.1), half = rev(false, 0.5);
+    std::printf("  rpm after 0.3 s: a tenth mapped %.0f, plain %.0f, half plain %.0f\n", mapped, plain, half);
+    CHECK(mapped > plain + 500 && std::fabs(mapped - half) < 50);
+}
+
+// The gearbox's inertia turns with the wheels in gear: a heavier one launches the car more slowly in first.
+TEST(sim_gearbox_inertia_slows_a_launch) {
+    auto launch = [](float inertia) {
+        auto files = small_car_files();
+        files["drivetrain.ini"] += "[GEARBOX]\nINERTIA=" + std::to_string(inertia) + "\n";
+        const FlatGround ground;
+        CarSim car(read_car_spec(files, "g"), ground);
+        car.place({0, 0, 0}, {0, 0, 1});
+        run(car, {}, 0.5);
+        Controls c;
+        c.throttle = 1, c.auto_shift = false, c.select_gear = 1;
+        run(car, c, 1.5);
+        return car.forward_speed();
+    };
+    const double light = launch(0.0f), heavy = launch(0.3f);
+    std::printf("  after 1.5 s in first: %.2f m/s, with a 0.3 kg m2 gearbox %.2f m/s\n", light, heavy);
+    CHECK(heavy < light - 0.1);
+}
