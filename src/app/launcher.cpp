@@ -3,6 +3,7 @@
 #include "android_app.h"
 #include "args_file.h"
 #include "launcher_lobby.h"
+#include "launcher_update.h"
 #include "openac/launcher/online.h"
 #include "drive.h"
 #include "launched.h"
@@ -611,16 +612,17 @@ transfer::Snapshot made_up_headset(const std::string& state, const launcher::Lib
 // A lobby made up for a picture (LauncherOptions::lobby_state), shown on `screen` (lobby, join, car, track, mode).
 void made_up_lobby(LauncherView& view, const std::string& state, const launcher::Session& s, const std::string& screen) {
     using Lobby = LauncherView::Lobby;
-    const bool guest = state == "typing" || state == "joining" || state == "failed" || state == "joined";
+    const bool other = state == "newer" || state == "older"; // (a host on another open-ac: docs/UPDATES.md)
+    const bool guest = state == "typing" || state == "joining" || state == "failed" || state == "joined" || other;
     view.go_online(guest ? "join" : "host");
     const auto key = [&](SDL_Keycode k) {
         SDL_Event e{};
         e.type = SDL_EVENT_KEY_DOWN, e.key.key = k;
         view.event(e, 1);
     };
-    if (state == "typing" || state == "joining" || state == "failed")
+    if (state == "typing" || state == "joining" || state == "failed" || other)
         for (const SDL_Keycode k : {SDLK_K, SDLK_7, SDLK_M, SDLK_Q, SDLK_2}) key(k);
-    if (state == "joining" || state == "failed") key(SDLK_D);
+    if (state == "joining" || state == "failed" || other) key(SDLK_D);
     Lobby l;
     l.host = !guest, l.code = "K7MQ2D";
     l.settings = launcher::lobby_settings_of(s, 4, guest ? "MARLO's lobby" : "");
@@ -630,6 +632,10 @@ void made_up_lobby(LauncherView& view, const std::string& state, const launcher:
     else if (state == "open") l.state = Lobby::State::Open, l.players = {{"MARLO", "", true, true}, {"PIXEL", "", false, false}, {"KOOPA", "", false, false}, {"DAISY", "", false, false}};
     else if (state == "joining") l.state = Lobby::State::Joining, l.players = {{"PIXEL", "", false, true}};
     else if (state == "failed") l.state = Lobby::State::Failed, l.error = "No lobby with that code", l.players = {{"PIXEL", "", false, true}};
+    else if (other) {
+        l.state = Lobby::State::Failed, l.other_version = true, l.players = {{"PIXEL", "", false, true}};
+        l.host_version = state == "newer" ? "9.0.0" : "0.0.9";
+    }
     else l.state = Lobby::State::Joined, l.players = {{"MARLO", "", true, false}, {"PIXEL", "", false, true}, {"KOOPA", "", false, false}, {"DAISY", "", false, false}};
     if (state == "host" || state == "typing") l.code.clear();
     view.set_lobby(l);
@@ -679,6 +685,8 @@ int write_shot(const LauncherOptions& o) {
         if (!o.jobs_state.empty() || !o.pack_state.empty()) view->set_jobs(made_up_jobs(o.jobs_state, o.pack_state, s.track, library));
         if (o.sheet == "jobs") view->show_jobs(true);
         if (o.sheet == "confirm") view->show_pack_confirm();
+        if (!o.update_state.empty()) view->set_update(LauncherUpdate::made_up(o.update_state, o.manager));
+        if (o.sheet == "update") view->show_update(true);
         if (!o.headset_state.empty() || o.screen == "headset" || o.manager) {
             const std::string state = o.headset_state.empty() ? "connected" : o.headset_state;
             view->set_headset(made_up_headset(state, library), state != "no-install");
@@ -859,6 +867,8 @@ int run_launcher(const LauncherOptions& o) {
             for (const char* env : {"USER", "USERNAME"})
                 if (const char* u = std::getenv(env); u && *u && player.empty()) player = u;
         LauncherLobby lobby(value_of(o.drive, "--lobby-url"), player.empty() ? "Player" : player);
+        // open-ac's update (docs/UPDATES.md): the Quest's app and open-ac Manager.
+        LauncherUpdate update(o.manager);
         LauncherView::Actions actions;
         // A drive of the session; `online`, the lobby's arguments when it starts one (a guest's session is the host's).
         const auto start_drive = [&](const std::vector<std::string>& online) {
@@ -890,6 +900,17 @@ int run_launcher(const LauncherOptions& o) {
         actions.end_lobby = [&] { lobby.end(), view->set_lobby(lobby.lobby()); };
         actions.start_lobby = [&] { lobby.start(), view->set_lobby(lobby.lobby()); };
         actions.cancel = [&] { drive.end(), view->leave_starting(); };
+        actions.update_look = [&] { update.look(); };
+        actions.update_download = [&] { update.download(); };
+        actions.update_cancel = [&] { update.cancel(); };
+        actions.update_seen = [&] { update.seen(), view->set_update(update.view()); };
+        actions.update_channel = [&](const std::string& c) { update.set_channel(c); };
+        actions.update_install = [&] {
+            bool restart = false;
+            update.install(restart);
+            if (restart) quit = true; // (the new program started in this one's place)
+            view->set_update(update.view());
+        };
         // A race's results, when its drive was left for them (launched.h): over the launcher until Restart (the same
         // race again) or Exit.
         std::unique_ptr<ui::PauseView> results;
@@ -1186,6 +1207,8 @@ int run_launcher(const LauncherOptions& o) {
                     view->set_progress(starting ? "Starting the drive" : "Reading the track and the car", starting ? 0.8f + 0.2f * t : 0.75f * t);
                 }
             }
+            // The update's news.
+            if (update.poll()) view->set_update(update.view()), idle = 0;
             // The lobby's news; started, the drive with it.
             if (lobby.poll()) {
                 view->set_lobby(lobby.lobby());

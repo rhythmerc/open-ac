@@ -21,6 +21,17 @@ endif()
 add_subdirectory(engine/revisited-engine)
 set(REVISITED_DIR ${CMAKE_SOURCE_DIR}/engine/revisited-engine)
 
+# A preview's version is project()'s with a suffix (a tag v0.2.0-beta.1: "-beta.1"; CI's), so that what it says it is
+# matches its release (docs/UPDATES.md). OPENAC_UPDATES: the launcher looks for open-ac's updates (a release's: the
+# Quest's APK and open-ac Manager; a debug build's key is not the release's, so Android would refuse the update).
+set(OPENAC_VERSION_SUFFIX "" CACHE STRING "A preview's version suffix, such as -beta.1")
+option(OPENAC_UPDATES "The launcher looks for open-ac's updates (a release's)" OFF)
+set(OPENAC_FULL_VERSION "${PROJECT_VERSION}${OPENAC_VERSION_SUFFIX}")
+if(OPENAC_UPDATES)
+  set(OPENAC_UPDATES_ON 1)
+else()
+  set(OPENAC_UPDATES_ON 0)
+endif()
 configure_file(${CMAKE_SOURCE_DIR}/cmake/openac_version.h.in ${CMAKE_BINARY_DIR}/generated/openac_version.h @ONLY)
 
 # meshoptimizer's simplifier (third_party/meshoptimizer, MIT): models brought to a triangle budget.

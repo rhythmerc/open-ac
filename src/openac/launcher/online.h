@@ -1,7 +1,8 @@
 #pragma once
 // The launcher's session as a lobby's settings, and back (docs/LAUNCHER.md "Online"): the host's track, layout, mode,
 // weather, time and traffic go in the lobby's summary on the service, and every guest's launcher shows them, locked, and
-// drives with them (its own car kept). The summary holds a few short fields (net::LobbySettings::extra).
+// drives with them (its own car kept), when its open-ac is the host's version ("ver"). The summary holds a few short
+// fields (net::LobbySettings::extra: twelve at most, all of them taken).
 
 #include "openac/launcher/session.h"
 #include "openac/net/lobby.h"

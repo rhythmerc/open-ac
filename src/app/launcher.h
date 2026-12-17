@@ -50,10 +50,14 @@ struct LauncherOptions {
     // The chosen track as packing has it, made up for the picture (the headset's): "wants", "packed", "going",
     // "failed"; the other tracks some wanting their pack, some packed.
     std::string pack_state;
-    // A sheet over the screen for the picture: "jobs", "confirm" (the pack's).
+    // A sheet over the screen for the picture: "jobs", "confirm" (the pack's), "update".
     std::string sheet;
+    // open-ac's update made up for the picture (docs/UPDATES.md): "offered", "going", "ready", "allow", "room",
+    // "failed", "new"; Settings' "current", "checking", "offline".
+    std::string update_state;
     // A lobby made up for the picture (docs/LAUNCHER.md "Online"): the host's "host" (before it is open), "opening",
-    // "open" (four players in), "open-alone"; a guest's "typing" (five characters in), "joining", "failed", "joined".
+    // "open" (four players in), "open-alone"; a guest's "typing" (five characters in), "joining", "failed", "joined",
+    // "newer" and "older" (the host's open-ac another version: docs/UPDATES.md "Lobbies").
     std::string lobby_state;
 };
 

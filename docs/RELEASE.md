@@ -1,7 +1,8 @@
 # Releases
 
 A release is open-ac Manager for the PC (HEADSET_TRANSFER.md "open-ac Manager") beside the Quest's APK
-(android/README.md). The game itself is not released for a PC yet.
+(android/README.md). The game itself is not released for a PC yet. The launcher offers each new release to the
+programs already installed (UPDATES.md).
 
 ## open-ac Manager
 
@@ -25,6 +26,36 @@ Both are built with:
 - `OPENAC_EMBED_ASSETS=ON`: the app's own files (`assets/`) inside the program.
 - `OPENAC_BUILD_TESTS=OFF`.
 - `OPENAC_DEBUG_PANEL=OFF`.
+- `OPENAC_UPDATES=ON`: the launcher looks for its updates (UPDATES.md).
+
+`OPENAC_VERSION_SUFFIX=-beta.1 tools/release.sh ...` builds a preview: the suffix goes in the files' names and in
+the version the program reports. `RELEASE_CMAKE_ARGS` passes more arguments to CMake (CI's `-DGT3R_FETCH_SDL=ON`).
+
+## The Quest's APK
+
+`./gradlew assembleRelease` in `android/` builds the release APK. It is built with `OPENAC_UPDATES=ON`, without the
+debug panel, and named `open-ac-<version>-quest.apk` by CI. It is signed by the release's key when the environment
+names it:
+
+- `OPENAC_KEYSTORE`: the keystore's path.
+- `OPENAC_KEYSTORE_PASSWORD`.
+- `OPENAC_KEY_ALIAS`.
+- `OPENAC_KEY_PASSWORD`.
+
+Without them the APK is left unsigned. `-PopenacVersionSuffix=-beta.1` builds a preview: the suffix is added to
+`versionName`, and `versionCode` stays `x*10000 + y*100 + z`, so a release installs over its previews. The key never
+goes in the repository, and every release must use the same one, or Android refuses the update.
+
+## Publishing
+
+`.github/workflows/release.yml` runs on a tag `v<x.y.z>` (a release) or `v<x.y.z>-<label>` (a preview: a GitHub
+pre-release). The tag's version must be `project()`'s. It builds the APK and open-ac Manager for Linux and Windows,
+then publishes them as the tag's GitHub release. The notes come from the tag's message (`git tag -a`), which the
+launcher shows as what is new (UPDATES.md). Run by hand (Actions, "Release", Run workflow), it builds the same files
+as a dry run and keeps them as the run's artifacts. Nothing is released.
+
+The repository's secrets hold the key: `OPENAC_KEYSTORE_BASE64` (the keystore in base64),
+`OPENAC_KEYSTORE_PASSWORD`, `OPENAC_KEY_ALIAS`, `OPENAC_KEY_PASSWORD`.
 
 ## The app's own files inside the program
 

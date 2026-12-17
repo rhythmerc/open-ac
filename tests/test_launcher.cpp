@@ -20,6 +20,8 @@
 #include "base/file.h"
 #include "formats/png_writer.h"
 
+#include "openac_version.h"
+
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -210,6 +212,7 @@ TEST(launcher_lobby_settings) {
     const openac::net::LobbySettings l = lobby_settings_of(h, 5, "Ours");
     CHECK(l.seats == 5 && l.mode == "free_roam" && l.track == "two" && l.layout == "indy" && l.name == "Ours");
     CHECK(l.extra.as_object().size() <= 12); // (the service takes 16 fields, four of them these)
+    CHECK(l.extra["ver"].as_string() == OPENAC_VERSION); // (a guest on another open-ac does not join: docs/UPDATES.md)
     openac::json::Value summary = l.extra;
     summary.set("seats", openac::json::Value(5)), summary.set("mode", "free_roam"), summary.set("track", "two"), summary.set("layout", "indy");
     const openac::net::LobbySettings back = openac::net::lobby_settings(summary, "Ours");
@@ -501,6 +504,7 @@ TEST(launcher_lobby_through_the_service) {
     guest.join(code);
     CHECK(until([&] { return guest.lobby().state == Lobby::State::Joined && host.lobby().players.size() == 2; }, 15));
     CHECK(guest.lobby().settings.track == "one" && guest.lobby().settings.name == "Tests" && guest.lobby().players.size() == 2);
+    CHECK(guest.lobby().settings.extra["ver"].as_string() == OPENAC_VERSION); // (the host's version, through the service)
     CHECK(host.lobby().players.size() == 2 && host.lobby().players[0].you && host.lobby().players[1].name == "GUEST");
     s.track = "two", s.time = 900;
     host.set_settings(lobby_settings_of(s, 4, "Tests"));
@@ -815,4 +819,96 @@ TEST(args_file_headlamps) {
     CHECK(d.look.headlamps == H::High && std::string(d.look.name()) == "enhanced");
     app::read_look({"--headlamps", "dazzling"}, d); // (not a state: left as it was)
     CHECK(d.look.headlamps == H::High);
+}
+
+// open-ac's update in the launcher (docs/UPDATES.md): the header's item opens the sheet, whose foot asks for what its state
+// offers (Update, Cancel, Install, Retry); the version's news closed once seen; Settings' channel stepped.
+TEST(launcher_update) {
+    using Update = ui::LauncherView::Update;
+    Used u(small_content("launcher-update"));
+    CHECK(u.view != nullptr);
+    if (!u.view) return;
+    std::vector<std::string> asked;
+    ui::LauncherView::Actions a;
+    a.update_look = [&] { asked.push_back("look"); };
+    a.update_download = [&] { asked.push_back("download"); };
+    a.update_cancel = [&] { asked.push_back("cancel"); };
+    a.update_install = [&] { asked.push_back("install"); };
+    a.update_seen = [&] { asked.push_back("seen"); };
+    a.update_channel = [&](const std::string& c) { asked.push_back("channel " + c); };
+    u.view.reset(), u.view = ui::LauncherView::create(u.r, 1280, 800, 1, false, a, false);
+    CHECK(u.view != nullptr);
+    if (!u.view) return;
+    Update up;
+    up.on = true, up.have = "0.1.0", up.version = "0.2.0", up.size = 84u << 20, up.look = Update::Look::Found, up.state = Update::State::Offered;
+    up.notes = {"Lobbies", "Rain", "Traffic online", "Wet grip", "Fixes"}; // (five: the sheet as tall as in the pictures)
+    u.view->set_update(up);
+    u.view->set_library(read_library(small_content("launcher-update")), {}), u.settle();
+    u.click(940, 36); // the header's "Update 0.2.0"
+    u.click(1170, 440); // the sheet's Update
+    CHECK(asked.size() == 1 && asked[0] == "download");
+    up.state = Update::State::Going, up.done = 31u << 20;
+    u.view->set_update(up), u.settle();
+    u.click(1182, 438); // Cancel
+    CHECK(asked.size() == 2 && asked[1] == "cancel");
+    up.state = Update::State::Ready;
+    u.view->set_update(up), u.settle();
+    u.click(1176, 440); // Install
+    CHECK(asked.size() == 3 && asked[2] == "install");
+    up.state = Update::State::Failed, up.why = "the connection dropped";
+    u.view->set_update(up), u.settle();
+    u.click(1178, 440); // Retry
+    CHECK(asked.size() == 4 && asked[3] == "download");
+    u.click(1072, 440); // Later: closed
+    u.click(1178, 440); // (nothing there now)
+    CHECK(asked.size() == 4);
+    up = {}, up.on = true, up.have = "0.2.0", up.version = "0.2.0", up.notes = {"Lobbies", "Rain", "Traffic online", "Wet grip", "Fixes"}, up.state = Update::State::New, up.look = Update::Look::Current;
+    u.view->set_update(up), u.settle();
+    u.click(948, 36); // "New in 0.2.0"
+    u.click(1186, 438); // Close: seen
+    CHECK(asked.size() == 5 && asked[4] == "seen");
+    up.state = Update::State::None;
+    u.view->set_update(up), u.view->show(ui::LauncherView::Screen::Settings), u.settle();
+    u.click(1192, 506); // Check now
+    CHECK(asked.size() == 6 && asked[5] == "look");
+    u.click(418, 602); // the channel's right arrow: previews to off
+    CHECK(asked.size() == 7 && asked[6] == "channel off");
+}
+
+// A guest of a host on another open-ac (docs/UPDATES.md "Lobbies"): a newer one's Join becomes Update (the sheet once
+// the release is found); an older one's can't be joined.
+TEST(launcher_update_lobby_on_another_version) {
+    using Lobby = ui::LauncherView::Lobby;
+    using Update = ui::LauncherView::Update;
+    Used u(small_content("launcher-update-lobby"));
+    CHECK(u.view != nullptr);
+    if (!u.view) return;
+    std::vector<std::string> asked;
+    ui::LauncherView::Actions a;
+    a.update_look = [&] { asked.push_back("look"); };
+    a.join_lobby = [&](const std::string&) { asked.push_back("join"); };
+    u.view.reset(), u.view = ui::LauncherView::create(u.r, 1280, 800, 1, false, a, false);
+    CHECK(u.view != nullptr);
+    if (!u.view) return;
+    u.view->set_library(read_library(small_content("launcher-update-lobby")), {}), u.settle();
+    Update up;
+    up.on = true, up.have = OPENAC_VERSION;
+    u.view->set_update(up);
+    Lobby none;
+    none.players = {{"Me", "", false, true}};
+    u.view->set_lobby(none), u.view->go_online("join"), u.settle();
+    for (const SDL_Keycode k : {SDLK_K, SDLK_7, SDLK_M, SDLK_Q, SDLK_2, SDLK_D}) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_KEY_DOWN, e.key.key = k;
+        u.view->event(e, 1);
+    }
+    Lobby l = none;
+    l.state = Lobby::State::Failed, l.code = "K7MQ2D", l.other_version = true, l.host_version = "0.0.1";
+    u.view->set_lobby(l), u.settle();
+    u.click(1135, 725); // Join: not on an older open-ac
+    CHECK(asked.empty());
+    l.host_version = "99.0.0";
+    u.view->set_lobby(l), u.settle();
+    u.click(1135, 725); // Update: looked for
+    CHECK(asked.size() == 1 && asked[0] == "look");
 }

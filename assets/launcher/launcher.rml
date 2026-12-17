@@ -37,6 +37,11 @@
 			</div>
 			<div class="hs-thin" data-if="hs_sending"><div class="hs-thin-fill" data-style-width="hs_send_share"/></div>
 		</button>
+		<!-- open-ac's update (docs/UPDATES.md): only while there is something to do. -->
+		<button class="up-item" data-if="up_item != ''" data-class-plain="up_item == 'new'" data-event-click="update('open')">
+			<line-icon name="up" data-if="up_item != 'new'"/>
+			<div class="up-words"><p>{{up_item_label}}</p><div class="dl-chip-bar" data-if="up_item == 'going'"><div class="dl-chip-fill" data-style-width="up_share"/></div></div>
+		</button>
 		<button class="jobs-item" data-if="jobs_any" data-event-click="jobs('open')">
 			<p class="jobs-word">Jobs</p>
 			<p class="jobs-sep" data-if="jobs_label != ''">·</p>
@@ -67,6 +72,11 @@
 		<p>Reading your Steam library</p>
 		<div class="dl-chip-bar"><div class="dl-chip-fill" data-style-width="st_read_share"/></div>
 	</div>
+	<!-- open-ac's update (docs/UPDATES.md): only while there is something to do. -->
+	<button class="up-item" data-if="up_item != ''" data-class-plain="up_item == 'new'" data-event-click="update('open')">
+		<line-icon name="up" data-if="up_item != 'new'"/>
+		<div class="up-words"><p>{{up_item_label}}</p><div class="dl-chip-bar" data-if="up_item == 'going'"><div class="dl-chip-fill" data-style-width="up_share"/></div></div>
+	</button>
 	<button class="jobs-item" data-if="packs_on || jobs_any" data-event-click="jobs('open')">
 		<p class="jobs-word">Jobs</p>
 		<p class="jobs-sep" data-if="jobs_label != ''">·</p>
@@ -378,8 +388,8 @@
 
 <main id="join" data-if="screen == 'join'">
 	<section class="join-stage">
-		<div class="code-slots typed" data-class-failed="ol_failed"><div class="code-slot" data-for="s, i : ol_slots" data-class-gap="i == 3" data-class-current="s.current"><p>{{s.letter}}</p></div></div>
-		<p class="join-line" data-class-danger="ol_failed">{{ol_typed_line}}</p>
+		<div class="code-slots typed" data-class-failed="ol_code_wrong"><div class="code-slot" data-for="s, i : ol_slots" data-class-gap="i == 3" data-class-current="s.current"><p>{{s.letter}}</p></div></div>
+		<p class="join-line" data-class-danger="ol_line_tone == 'danger'" data-class-caution="ol_line_tone == 'caution'">{{ol_typed_line}}</p>
 		<div class="keypad"><button class="key" data-for="k : ol_keys" data-event-click="ol_key(k)"><p>{{k}}</p></button></div>
 		<div class="keypad-acts"><button class="outlined" data-event-click="ol_delete">Delete</button><button class="outlined" data-event-click="ol_paste">Paste</button></div>
 	</section>
@@ -472,7 +482,15 @@
 	</section>
 	<section class="set-row">
 		<p class="set-name">About</p>
-		<div class="grow"><p class="set-value light">{{app_version}}</p><p class="quiet" data-if="csp_on">Track and car configs by Custom Shaders Patch's contributors (acc-extension-config)</p></div>
+		<div class="grow"><p class="set-value light">{{app_version}}</p>
+			<div class="up-about" data-if="up_on &amp;&amp; up_about != ''" data-class-accent="up_about_tone == 'accent'" data-class-caution="up_about_tone == 'caution'"><line-icon data-if="up_about_icon != ''" data-attr-name="up_about_icon"/><p>{{up_about}}</p></div>
+			<p class="quiet" data-if="csp_on">Track and car configs by Custom Shaders Patch's contributors (acc-extension-config)</p></div>
+		<button class="primary" data-if="up_on &amp;&amp; up_look == 'found'" data-event-click="update('open')">Update {{up_version}}</button>
+		<button class="outlined" data-if="up_on &amp;&amp; up_look != 'found' &amp;&amp; up_channel != 'off'" data-class-off="up_look == 'looking'" data-event-click="update('check')">Check now</button>
+	</section>
+	<section class="set-row" data-if="up_on">
+		<p class="set-name">Updates</p>
+		<div class="grow"><div class="ol-step"><button class="round" data-event-click="update('channel-')"><line-icon name="left"/></button><p class="ol-value up-channel">{{up_channel_label}}</p><button class="round" data-event-click="update('channel+')"><line-icon name="right"/></button></div></div>
 	</section>
 </main>
 
@@ -658,6 +676,24 @@
 			<p class="quiet none-yet" data-if="job_rows.size == 0">Nothing going. Packs, mods and downloads show here.</p>
 		</div>
 		<div class="dl-foot"><button class="link" data-if="jobs_finished" data-event-click="job('clear')">Clear finished</button><div class="grow"/><button class="outlined" data-event-click="jobs('close')">Close</button></div>
+	</section>
+</div>
+
+<!-- open-ac's update (docs/UPDATES.md): the version, its size, what is new; its foot as it stands. -->
+<div class="sheet" data-if="up_open">
+	<button class="sheet-dim" data-event-click="update('close')"/>
+	<section class="downloads update-sheet">
+		<div class="dl-head"><h2>Update</h2><div class="grow"/><p class="quiet">You have {{up_have}}</p></div>
+		<div class="up-hero"><p class="up-version">{{up_version}}</p><div class="up-brand"><p class="up-name">OPEN-AC</p><p class="quiet">{{up_size}}</p></div></div>
+		<p class="up-label">WHAT’S NEW</p>
+		<div class="up-notes"><div class="up-note" data-for="n : up_notes"><div class="up-dot"/><p>{{n}}</p></div></div>
+		<div class="up-foot">
+			<div class="up-going" data-if="up_foot == 'going'"><div class="dl-chip-bar"><div class="dl-chip-fill" data-style-width="up_share"/></div><p class="quiet">{{up_progress}}</p></div>
+			<div class="up-line" data-if="up_line != ''" data-class-accent="up_line_tone == 'accent'" data-class-caution="up_line_tone == 'caution'" data-class-danger="up_line_tone == 'danger'"><line-icon data-if="up_line_icon != ''" data-attr-name="up_line_icon"/><p>{{up_line}}</p></div>
+			<div class="grow"/>
+			<button class="outlined" data-if="up_second != ''" data-event-click="update(up_second_do)">{{up_second}}</button>
+			<button class="primary" data-if="up_first != ''" data-class-off="!up_first_on" data-event-click="update(up_first_do)">{{up_first}}</button>
+		</div>
 	</section>
 </div>
 

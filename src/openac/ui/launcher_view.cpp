@@ -224,6 +224,7 @@ bool LauncherView::State::bind() {
             if (!dragging) event(name, args);
         });
     ok &= bind_online(c);
+    ok &= bind_update(c);
     for (const char* name : {"ol_key", "ol_delete", "ol_paste", "ol_copy", "ol_seats", "ol_end", "ol_go"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
@@ -235,7 +236,7 @@ bool LauncherView::State::bind() {
 void LauncherView::State::event(const std::string& name, const Rml::VariantList& args) {
     if (name != "drive_tip" && name.rfind("hint_", 0) != 0 && name != "pack_now") drive_tip = false; // (a press elsewhere hides Drive's hint)
     const std::string arg = args.empty() ? std::string() : args[0].Get<Rml::String>();
-    if (online_locks(name) || online_event(name, arg)) return;
+    if (online_locks(name) || online_event(name, arg) || update_event(name, arg)) return;
     if (name == "cancel") {
         if (actions.cancel) actions.cancel();
         return;
@@ -637,6 +638,7 @@ void LauncherView::State::describe() {
         if (ground.places.empty() || std::any_of(ground.places.begin(), ground.places.end(), [&](const ac::TrackPlace& p) { return p.name == launcher::start_place(s.id); }))
             starts.push_back(s);
     describe_online();
+    describe_update();
     if (screen == Screen::Mode) read_map();
     dirty();
 }

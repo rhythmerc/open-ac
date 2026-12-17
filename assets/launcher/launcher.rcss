@@ -670,3 +670,37 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 	.code-side { flex: 0 0 auto; }
 	.lobby-panel { flex-basis: 330dp; }
 }
+/* open-ac's update (docs/UPDATES.md): the header's item (the accent's, its bar under its words while it downloads; plain
+   once it is in), the sheet (the version large, what is new, its foot), Settings' line under the version. */
+.up-item { display: flex; flex: 0 0 auto; align-items: center; gap: 7dp; height: 44dp; font-size: 15dp; font-weight: 600; color: var(--oa-accent); }
+.up-item line-icon { width: 17dp; height: 17dp; icon-stroke: 2.2; }
+.up-item.plain { color: var(--oa-text); font-weight: 500; }
+.up-words { display: flex; flex-direction: column; gap: 5dp; }
+.up-words p { text-decoration: underline; white-space: nowrap; }
+.up-words .dl-chip-bar { height: 3dp; }
+.up-words .dl-chip-fill { height: 3dp; }
+.update-sheet { width: 640dp; top: 24dp; right: 24dp; max-height: 92%; overflow: hidden; background-color: var(--oa-surface); }
+.update-sheet .dl-head h2 { font-size: 24dp; }
+.up-hero { display: flex; align-items: flex-end; gap: 18dp; margin-top: 14dp; }
+.up-version { font-family: "Archivo HUD"; font-weight: 300; font-size: 84dp; line-height: 0.8; letter-spacing: -3dp; }
+.up-brand { padding-bottom: 2dp; }
+.up-name { font-family: "Archivo HUD"; font-weight: 800; font-size: 20dp; line-height: 1.1; }
+.up-label { margin-top: 22dp; font-size: 12dp; font-weight: 600; letter-spacing: 1.9dp; color: var(--oa-text-2); }
+.up-notes { display: block; flex: 1 1 auto; min-height: 0; max-height: 236dp; margin-top: 6dp; overflow: hidden auto; }
+.up-note { display: flex; gap: 12dp; padding: 7dp 0; font-size: 16dp; line-height: 1.35; color: var(--oa-text-body); }
+.up-note p { word-break: break-word; }
+.up-dot { flex: 0 0 auto; width: 6dp; height: 6dp; margin-top: 8dp; border-radius: 3dp; background-color: var(--oa-index); }
+.up-foot { display: flex; align-items: center; gap: 12dp; margin-top: 14dp; padding-top: 16dp; border-top: 1dp var(--oa-hairline); }
+.up-foot .outlined { height: 48dp; line-height: 45dp; padding: 0 22dp; font-size: 15dp; }
+.up-foot .primary { height: 52dp; line-height: 52dp; padding: 0 30dp; font-size: 17dp; }
+.up-going { display: flex; flex-direction: column; gap: 8dp; width: 280dp; }
+.up-going .dl-chip-bar, .up-going .dl-chip-fill { height: 6dp; border-radius: 3dp; }
+.up-going .dl-chip-bar { background-color: var(--oa-ground); }
+.up-line, .up-about { display: flex; align-items: center; gap: 8dp; font-size: 15dp; font-weight: 600; color: var(--oa-text-2); }
+.up-line line-icon, .up-about line-icon { width: 17dp; height: 17dp; icon-stroke: 2.2; }
+.up-line.accent, .up-about.accent { color: var(--oa-accent); }
+.up-line.caution, .up-about.caution { color: var(--oa-caution); }
+.up-line.danger { color: var(--oa-danger); }
+.up-about { margin-top: 4dp; }
+.up-channel { width: 120dp; }
+.join-line.caution { color: var(--oa-caution); }

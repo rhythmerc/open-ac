@@ -2,6 +2,7 @@
 // Connections for Steam (docs/STEAM.md): TCP, TLS over it (Mbed TLS, the system's certificate authorities), HTTP/1.1
 // GETs on a kept-alive connection, and a WebSocket client. Each object is for one thread at a time.
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -56,6 +57,15 @@ private:
 
 // A GET of a whole URL (http:// or https://), on a connection of its own.
 HttpResponse http_get(const std::string& url, int timeout_ms = 30000);
+
+// A GET of a whole URL whose body is handed on as it comes rather than kept: a large file. Redirects are followed (at
+// most 5; `headers` sent to each). `head` is told the final answer's status and its body's length (0: not said) before
+// any of its body; `body` each piece of it. Either returning false stops it (the response's error "stopped"). The
+// response has the status and no body; status 0 with `error` when no whole answer came.
+using StreamHead = std::function<bool(int status, u64 length)>;
+using StreamBody = std::function<bool(ByteSpan piece)>;
+HttpResponse http_get_streamed(const std::string& url, const std::vector<std::string>& headers, const StreamHead& head,
+                               const StreamBody& body, int timeout_ms = 30000);
 
 class WebSocket {
 public:

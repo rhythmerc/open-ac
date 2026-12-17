@@ -3,6 +3,7 @@
 // and Mode the host's, locked. The lobby itself is the app's (net::LobbyStage): this shows it and asks for changes.
 
 #include "openac/launcher/online.h"
+#include "openac/update/release.h"
 #include "openac/ui/launcher_state.h"
 
 namespace openac::ui {
@@ -54,7 +55,7 @@ bool LauncherView::State::bind_online(Rml::DataModelConstructor& c) {
                                    std::pair{"ol_code_line", &ol_code_line}, std::pair{"ol_track", &ol_track}, std::pair{"ol_layout", &ol_layout}})
         ok &= c.Bind(name, to);
     for (const auto& [name, to] : {std::pair{"ol_host", &ol_host}, std::pair{"ol_locked", &ol_locked}, std::pair{"ol_go_on", &ol_go_on},
-                                   std::pair{"ol_in", &ol_in}, std::pair{"ol_open", &ol_open}, std::pair{"ol_failed", &ol_failed},
+                                   std::pair{"ol_in", &ol_in}, std::pair{"ol_open", &ol_open}, std::pair{"ol_failed", &ol_failed}, std::pair{"ol_code_wrong", &ol_code_wrong},
                                    std::pair{"ol_has_track", &ol_has_track}})
         ok &= c.Bind(name, to);
     ok &= c.Bind("ol_slots", &ol_slots) && c.Bind("ol_keys", &ol_keys) && c.Bind("ol_faces", &ol_faces) && c.Bind("ol_players", &ol_players);
@@ -117,7 +118,10 @@ bool LauncherView::State::online_event(const std::string& name, const std::strin
         if (actions.end_lobby) actions.end_lobby();
     } else if (name == "ol_go") {
         if (!ol_go_on) return true;
-        if (ol_online == "join" && !ol_in) {
+        if (ol_online == "join" && !ol_in && ol_go == "Update") { // the lobby is on a newer open-ac: ours updated first
+            if (update.state != LauncherView::Update::State::None) up_open = true;
+            else if (actions.update_look) actions.update_look(), up_want_open = true;
+        } else if (ol_online == "join" && !ol_in) {
             if (actions.join_lobby) actions.join_lobby(ol_typed);
         } else if (ol_host && lobby.state == S::None) {
             ol_sent = launcher::lobby_settings_of(session, ol_seats, ol_name);
@@ -190,6 +194,19 @@ void LauncherView::State::describe_online() {
         ol_slots.push_back({i < letters.size() ? std::string(1, letters[i]) : std::string(),
                             ol_online == "join" && !ol_in && i == letters.size() && lobby.state != S::Joining});
     ol_typed_line = lobby.state == S::Joining ? "Joining" : ol_failed ? ol_error : "";
+    ol_line_tone = ol_failed ? "danger" : "";
+    // A lobby on another open-ac (docs/UPDATES.md "Lobbies"): a newer one is joined once ours is updated; an older one
+    // not at all.
+    const bool other = ol_failed && lobby.state == S::Failed && lobby.other_version;
+    const update::Version theirs = update::Version::parse(lobby.host_version), ours = update::Version::parse(OPENAC_VERSION);
+    ol_code_wrong = ol_failed && !other; // (the code was right: the version is the other's)
+    const bool newer = other && theirs.valid && ours.valid && theirs > ours && update.on; // (updated here: the Quest's app, the Manager)
+    if (other) {
+        ol_typed_line = newer ? "Lobby on open-ac " + lobby.host_version
+                        : lobby.host_version.empty() || (theirs.valid && ours.valid && theirs < ours) ? "Lobby on an older open-ac"
+                                                     : "Lobby on open-ac " + lobby.host_version + " \xC2\xB7 you have " OPENAC_VERSION;
+        ol_line_tone = newer ? "caution" : "danger";
+    }
     if (ol_online == "solo") {
         modes = {{"hotlap", "Hot lap", "Alone, on the clock", ""}, {"race", "Race", "AI grid, laps", ""}, {"freeroam", "Free roam", "Open roads, traffic", ""}};
         return;
@@ -235,7 +252,11 @@ void LauncherView::State::describe_online() {
     ol_go_on = false, ol_go_sub.clear();
     if (ol_online == "join" && !ol_in) {
         ol_go = lobby.state == S::Joining ? "Joining" : "Join";
-        ol_go_on = ol_typed.size() == 6 && lobby.state != S::Joining;
+        ol_go_on = ol_typed.size() == 6 && lobby.state != S::Joining && !other;
+        if (newer) {
+            ol_go = "Update", ol_go_on = true;
+            ol_go_sub = "to " + lobby.host_version + (update.state != LauncherView::Update::State::None && update.size ? " \xC2\xB7 " + std::to_string((update.size + (1 << 19)) >> 20) + " MB" : "");
+        }
     } else if (ol_host) {
         if (lobby.state == S::None || lobby.state == S::Failed) ol_go = "Open lobby", ol_go_on = drive_mode == "drive";
         else if (lobby.state == S::Opening) ol_go = "Opening";

@@ -13,13 +13,18 @@ if (!file("${rootDir}/../engine/revisited-engine/CMakeLists.txt").exists()) {
     throw new GradleException("The engine is missing. Run: git submodule update --init --recursive")
 }
 
-// The version comes from the top-level CMakeLists.txt (project(OpenAC VERSION x.y.z)): versionName "x.y.z",
-// versionCode x*10000 + y*100 + z.
+// The version comes from the top-level CMakeLists.txt (project(OpenAC VERSION x.y.z)): versionName "x.y.z" (with a
+// preview's suffix, -PopenacVersionSuffix=-beta.1: docs/UPDATES.md), versionCode x*10000 + y*100 + z.
 def openacVersion = {
     def m = file('../../CMakeLists.txt').text =~ /project\(OpenAC VERSION (\d+)\.(\d+)\.(\d+)/
     if (!m.find()) throw new GradleException('No project(OpenAC VERSION x.y.z) in CMakeLists.txt')
     return [m.group(1) as int, m.group(2) as int, m.group(3) as int]
 }()
+def openacVersionSuffix = (project.findProperty('openacVersionSuffix') ?: '') as String
+
+// A release's key (docs/RELEASE.md), from the environment: OPENAC_KEYSTORE (the keystore's path),
+// OPENAC_KEYSTORE_PASSWORD, OPENAC_KEY_ALIAS, OPENAC_KEY_PASSWORD. Without them a release APK is left unsigned.
+def releaseKeystore = System.getenv('OPENAC_KEYSTORE')
 
 android {
     namespace 'org.openac.app'
@@ -31,10 +36,11 @@ android {
         minSdk 29
         targetSdk 32
         versionCode openacVersion[0] * 10000 + openacVersion[1] * 100 + openacVersion[2]
-        versionName openacVersion.join('.')
+        versionName openacVersion.join('.') + openacVersionSuffix
         externalNativeBuild {
             cmake {
                 arguments '-DANDROID_STL=c++_static',
+                          "-DOPENAC_VERSION_SUFFIX=${openacVersionSuffix}",
                           "-DFETCHCONTENT_SOURCE_DIR_SDL3=${sdlDir}",
                           '-DOPENAC_BUILD_TESTS=OFF',
                           '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
@@ -58,6 +64,17 @@ android {
     // The app's own files (fonts, the HUD's packages): read through SDL from the APK's assets.
     sourceSets.main.assets.srcDirs += ["${rootDir}/../assets"]
 
+    signingConfigs {
+        if (releaseKeystore) {
+            release {
+                storeFile file(releaseKeystore)
+                storePassword System.getenv('OPENAC_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('OPENAC_KEY_ALIAS')
+                keyPassword System.getenv('OPENAC_KEY_PASSWORD')
+            }
+        }
+    }
+
     buildTypes {
         // Unoptimized native code is far too slow to drive: debug APKs build it optimized, with debug info.
         debug {
@@ -67,8 +84,15 @@ android {
                 }
             }
         }
+        // A release (docs/RELEASE.md): looks for its updates (OPENAC_UPDATES), no debug panel, signed by the release's key.
         release {
             minifyEnabled false
+            externalNativeBuild {
+                cmake {
+                    arguments '-DCMAKE_BUILD_TYPE=Release', '-DOPENAC_UPDATES=ON', '-DOPENAC_DEBUG_PANEL=OFF'
+                }
+            }
+            if (releaseKeystore) signingConfig signingConfigs.release
         }
     }
     lint {

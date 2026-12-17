@@ -57,6 +57,11 @@ public:
         std::function<void(const net::LobbySettings&)> open_lobby, lobby_settings;
         std::function<void(const std::string& code)> join_lobby;
         std::function<void()> end_lobby, start_lobby;
+        // open-ac's update (set_update; docs/UPDATES.md): the releases looked at now; the offered one's file downloaded,
+        // or its download stopped; it installed (the system's installer, or on a PC open-ac started again); its notes
+        // seen after it went in; the releases looked for ("releases", "previews" or "off").
+        std::function<void()> update_look, update_download, update_cancel, update_install, update_seen;
+        std::function<void(const std::string& channel)> update_channel;
     };
     // A lobby as the app's net::LobbyStage has it (set_lobby).
     struct Lobby {
@@ -73,6 +78,29 @@ public:
             bool host = false, you = false;
         };
         std::vector<Player> players; // the host first, we among them
+        // Failed for the host's open-ac being another version than ours (docs/UPDATES.md "Lobbies"): the host's ("" for
+        // a host that does not say: older than any that does).
+        bool other_version = false;
+        std::string host_version;
+    };
+    // open-ac's update (docs/UPDATES.md "In the launcher"), as the app's update::Updater has it: the header's item, the
+    // Update sheet, and on the headset Settings' About and Updates.
+    struct Update {
+        // Offered: a newer release, nothing downloaded; Going: its file downloading; Ready: downloaded, to install;
+        // Allow: the headset's installs from open-ac not allowed (the installer was asked); NoRoom: not enough room for
+        // it; Failed: its download stopped (why); New: the first start on it, its notes to show.
+        enum class State { None, Offered, Going, Ready, Allow, NoRoom, Failed, New };
+        // The last look at the releases (Settings' About).
+        enum class Look { Unknown, Looking, Current, Offline, Found };
+        State state = State::None;
+        Look look = Look::Unknown;
+        std::string version, have; // the update's ("0.2.0"; New's: the one we are on now) and ours
+        u64 size = 0, done = 0, needed = 0, free = 0;
+        std::string why; // Failed's
+        std::vector<std::string> notes;
+        bool restart = false;             // installing is open-ac started again (a PC's)
+        std::string channel = "previews"; // "releases", "previews" or "off"
+        bool on = false;                  // this build is updated (Settings has its rows)
     };
     // Packing tracks for the headset (set_packing; docs/STREAMING.md "Packing on the headset").
     struct Packing {
@@ -129,6 +157,9 @@ public:
     // The lobby as it is now (Actions' open_lobby, join_lobby, end_lobby, start_lobby). A guest's Track and Mode are the
     // host's (session() too, its car its own), locked; None puts back the session it had before it joined.
     void set_lobby(const Lobby& lobby);
+    // open-ac's update as it is now.
+    void set_update(const Update& update);
+    void show_update(bool open); // the Update sheet over the screen, or closed
     // Online: "solo", "host" or "join" (the header's choice).
     std::string online() const;
     void go_online(const std::string& to); // as the header's Solo, Host or Join pressed

@@ -313,6 +313,131 @@ HttpResponse http_get(const std::string& url, int timeout_ms) {
     return client.get(path, timeout_ms);
 }
 
+namespace {
+
+struct Url {
+    bool tls = false;
+    std::string host, path;
+    int port = 0;
+};
+
+bool split_url(const std::string& url, Url& out) {
+    const size_t scheme_end = url.find("://");
+    if (scheme_end == std::string::npos) return false;
+    out.tls = url.compare(0, scheme_end, "https") == 0;
+    const size_t host_start = scheme_end + 3;
+    const size_t path_start = url.find('/', host_start);
+    out.host = url.substr(host_start, path_start - host_start);
+    out.path = path_start == std::string::npos ? "/" : url.substr(path_start);
+    out.port = out.tls ? 443 : 80;
+    if (const size_t colon = out.host.find(':'); colon != std::string::npos) {
+        out.port = std::atoi(out.host.c_str() + colon + 1);
+        out.host.resize(colon);
+    }
+    return !out.host.empty();
+}
+
+} // namespace
+
+HttpResponse http_get_streamed(const std::string& start, const std::vector<std::string>& headers, const StreamHead& head,
+                               const StreamBody& body, int timeout_ms) {
+    HttpResponse out;
+    std::string url = start;
+    for (int hop = 0; hop <= 5; ++hop) {
+        Url u;
+        if (!split_url(url, u)) {
+            out.error = "not a URL: " + url;
+            return out;
+        }
+        std::unique_ptr<Connection> conn = Connection::open(u.host, u.port, u.tls, out.error);
+        if (!conn) return out;
+        std::string request = "GET " + u.path + " HTTP/1.1\r\nHost: " + u.host +
+                              "\r\nUser-Agent: open-ac\r\nAccept-Encoding: identity\r\nConnection: close\r\n";
+        for (const std::string& h : headers) request += h + "\r\n";
+        request += "\r\n";
+        if (!conn->write(ByteSpan(reinterpret_cast<const u8*>(request.data()), request.size()))) {
+            out.error = u.host + ": the request could not be sent";
+            return out;
+        }
+        Bytes pending;
+        auto more = [&] {
+            u8 buf[65536];
+            const int n = conn->read(buf, sizeof buf, timeout_ms);
+            if (n <= 0) return false;
+            pending.insert(pending.end(), buf, buf + n);
+            return true;
+        };
+        size_t head_end;
+        while ((head_end = find_bytes(pending, "\r\n\r\n")) == std::string::npos) {
+            if (!more()) {
+                out.error = u.host + ": no answer";
+                return out;
+            }
+        }
+        const Head h = parse_head(std::string_view(reinterpret_cast<const char*>(pending.data()), head_end + 2));
+        pending.erase(pending.begin(), pending.begin() + long(head_end + 4));
+        if (h.status >= 300 && h.status < 400 && h.status != 304 && !h.get("location").empty()) {
+            const std::string to = h.get("location");
+            url = to.find("://") != std::string::npos ? to
+                  : (u.tls ? "https://" : "http://") + u.host + (u.port != (u.tls ? 443 : 80) ? ":" + std::to_string(u.port) : "") + to;
+            continue;
+        }
+        auto stopped = [&] {
+            out.status = 0;
+            out.error = "stopped";
+            return out;
+        };
+        auto cut = [&] {
+            out.status = 0;
+            out.error = u.host + ": the answer stopped";
+            return out;
+        };
+        const std::string length = h.get("content-length");
+        const bool chunked = lower(h.get("transfer-encoding")).find("chunked") != std::string::npos;
+        const u64 n = chunked || length.empty() ? 0 : std::strtoull(length.c_str(), nullptr, 10);
+        if (head && !head(h.status, n)) return stopped();
+        out.status = h.status;
+        if (chunked) {
+            for (;;) {
+                size_t line;
+                while ((line = find_bytes(pending, "\r\n")) == std::string::npos)
+                    if (!more()) return cut();
+                u64 left = std::strtoull(std::string(pending.begin(), pending.begin() + long(line)).c_str(), nullptr, 16);
+                pending.erase(pending.begin(), pending.begin() + long(line + 2));
+                if (left == 0) break; // (no trailers expected)
+                while (left > 0) {
+                    if (pending.empty() && !more()) return cut();
+                    const size_t take = size_t(std::min<u64>(left, pending.size()));
+                    if (body && !body(ByteSpan(pending.data(), take))) return stopped();
+                    pending.erase(pending.begin(), pending.begin() + long(take));
+                    left -= take;
+                }
+                while (pending.size() < 2)
+                    if (!more()) return cut();
+                pending.erase(pending.begin(), pending.begin() + 2);
+            }
+        } else {
+            u64 got = 0;
+            for (;;) {
+                if (!pending.empty()) {
+                    const size_t take = length.empty() ? pending.size() : size_t(std::min<u64>(n - got, pending.size()));
+                    if (take > 0 && body && !body(ByteSpan(pending.data(), take))) return stopped();
+                    got += take;
+                    pending.clear();
+                }
+                if (!length.empty() && got >= n) break;
+                if (!more()) {
+                    if (length.empty()) break; // (the body ends with the connection)
+                    return cut();
+                }
+            }
+        }
+        return out;
+    }
+    out.error = "too many redirects: " + url;
+    return out;
+}
+
 // --- WebSocket (RFC 6455) ---
 
 std::unique_ptr<WebSocket> WebSocket::open(const std::string& host, int port, const std::string& path, std::string& error) {

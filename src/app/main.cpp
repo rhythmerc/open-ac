@@ -56,6 +56,10 @@
 //                                                        (track_cost_cli.h)
 //   open-ac --net-check host | connect <address>         two machines linked as multiplayer links them: round trips,
 //                                                        loss, the session clock (net_check_cli.h)
+//   open-ac --update-check [quest | manager-linux | manager-windows] [--have <version>] [--channel <c>] [--download]
+//                                                        the releases looked at as the launcher looks (OPENAC_UPDATE_URL
+//                                                        another list), the offered one's file downloaded into a
+//                                                        folder of its own (launcher_update.h)
 //   open-ac <model.kn5 | car folder>                     the model, turning; drag to orbit, wheel to zoom
 //   open-ac <car folder> --unpack <out folder>           the car's data.acd unpacked into a folder
 //   open-ac <model.kn5 | car folder> --nodes             the model's node tree, printed
@@ -292,6 +296,7 @@
 #include "headset_menu.h"
 #include "launched.h"
 #include "launcher.h"
+#include "launcher_update.h"
 #include "headset_files.h"
 #include "steam_cli.h"
 #include "configs_cli.h"
@@ -656,6 +661,7 @@ int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--install-mod") return openac::app::mods_cli(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--track-cost") return openac::app::track_cost_cli(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--net-check") return openac::app::net_check_cli(argc, argv);
+    if (argc > 1 && std::string(argv[1]) == "--update-check") return openac::app::update_check_cli(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--rain-sound-clips") return openac::app::rain_sound_cli(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--thunder-clips") return openac::app::thunder_clips_cli(argc, argv);
     std::string path, shot, unpack_to, menu_shot_out, pause_shot_out, laps;
@@ -709,6 +715,7 @@ int main(int argc, char** argv) {
         else if (a == "--pack-state" && i + 1 < argc) launcher.pack_state = argv[++i];
         else if (a == "--sheet" && i + 1 < argc) launcher.sheet = argv[++i];
         else if (a == "--lobby-state" && i + 1 < argc) launcher.lobby_state = argv[++i];
+        else if (a == "--update-state" && i + 1 < argc) launcher.update_state = argv[++i];
         else if (a == "--wheel" && i + 1 < argc) {
             auto& w = launcher.wheel.emplace();
             std::sscanf(argv[++i], "%d,%d,%f", &w.x, &w.y, &w.lines);
@@ -1056,7 +1063,7 @@ int main(int argc, char** argv) {
         } else if (path.empty() && a.rfind("--", 0) != 0) path = a; // (an option there was once is left alone)
         // The launcher's own arguments aside, what it is given goes to every drive it starts.
         if (a != "--launcher" && a != "--content" && a != "--screen" && a != "--panel" && a != "--click" && a != "--no-base-files" &&
-            a != "--headset" && a != "--steam-state" && a != "--lobby-state")
+            a != "--headset" && a != "--steam-state" && a != "--lobby-state" && a != "--update-state")
             launcher.drive.insert(launcher.drive.end(), argv + first, argv + i + 1);
     }
     if (weather_look) openac::app::use_weather_look(*weather_look, scene.look, scene.clouds, scene.rain, scene.made);

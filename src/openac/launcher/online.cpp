@@ -1,5 +1,7 @@
 #include "openac/launcher/online.h"
 
+#include "openac_version.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -32,6 +34,8 @@ net::LobbySettings lobby_settings_of(const Session& s, int seats, const std::str
         for (const std::string& c : s.traffic_cars) cars += (cars.empty() ? "" : ",") + c;
         if (s.traffic_fill == "chosen" && !cars.empty() && cars.size() <= 64) e.set("tcars", cars);
     }
+    // The host's open-ac: a guest on another version does not join (docs/UPDATES.md "Lobbies").
+    e.set("ver", OPENAC_VERSION);
     l.extra = std::move(e);
     return l;
 }

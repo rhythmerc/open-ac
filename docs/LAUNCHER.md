@@ -124,12 +124,22 @@ the launcher as it was; Host and Join keep the Car, Track and Mode screens and a
   leaving, its car as last chosen). The traffic is the host's (its density and chosen cars; shared as MULTIPLAYER.md
   "Traffic" says).
 - Our name: `--name`, else the computer's user's, else (on the headset) the Steam account's.
+- A guest on another open-ac than the host's leaves at once. A newer host's lobby offers the update; an older one's
+  can't be joined ([UPDATES.md](UPDATES.md) "Lobbies").
 - Guests look at the lobby every 3 s (the service tells them of joins and the start at once, of settings not); the
   host every 10 s. The calls are on threads of their own: the launcher's frames never wait (`src/app/launcher_lobby.h`).
 
 Pictures: `--screen lobby | join | car | track | mode --lobby-state <state>`, a lobby made up: the host's `host`
 (before it opens), `opening`, `open` (four in), `open-alone`; a guest's `typing` (five characters), `joining`,
-`failed`, `joined`.
+`failed`, `joined`, `newer`, `older` (a host on another version).
+
+## Updates
+
+The Quest's app and open-ac Manager update themselves ([UPDATES.md](UPDATES.md)). The header shows the update only
+while there is something to do: Update 0.2.0, Updating (over a bar), Install 0.2.0 or Restart to update, and New in
+0.2.0 after it went in. The item opens the Update sheet. Settings' About row says how the last look went (Up to date,
+Couldn't check: offline, 0.2.0 is out) with Check now or Update. The Updates row steps through Previews, Releases and
+Off. Pictures: `--update-state <state> [--sheet update]`.
 
 Still to come (the lobby frames' parts 2 to 4): a guest's Ready and the host's Wait for ready, missing cars and tracks
 installed from the lobby, the menu and results in an online drive with Back to lobby, and an online race's grid.

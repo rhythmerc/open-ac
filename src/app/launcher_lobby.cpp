@@ -1,5 +1,7 @@
 #include "launcher_lobby.h"
 
+#include "openac_version.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -100,6 +102,17 @@ bool LauncherLobby::poll() {
                 let_go(std::move(stage_));
                 lobby_ = {}, lobby_.state = Lobby::State::Failed, lobby_.host = host, lobby_.error = v.gone;
                 lobby_.players = {{name_, "", host, true}};
+                return changed_ = false, true;
+            }
+            // A guest of a host on another open-ac leaves at once (docs/UPDATES.md "Lobbies"): their drives would not
+            // understand each other. A host too old to say its version is another one.
+            if (!host && v.settings.extra["ver"].as_string() != OPENAC_VERSION) {
+                const std::string theirs = v.settings.extra["ver"].as_string();
+                let_go(std::move(stage_));
+                lobby_ = {}, lobby_.state = Lobby::State::Failed, lobby_.code = v.code, lobby_.other_version = true, lobby_.host_version = theirs;
+                lobby_.error = theirs.empty() ? "Lobby on an older open-ac" : "Lobby on open-ac " + theirs;
+                lobby_.players = {{name_, "", false, true}};
+                std::fprintf(stderr, "lobby %s: the host has open-ac %s, we %s\n", v.code.c_str(), theirs.empty() ? "(older)" : theirs.c_str(), OPENAC_VERSION);
                 return changed_ = false, true;
             }
             lobby_.host = host, lobby_.code = v.code, lobby_.settings = v.settings, lobby_.error.clear();

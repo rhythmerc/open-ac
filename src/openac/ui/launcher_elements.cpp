@@ -130,6 +130,9 @@ const std::map<std::string, std::vector<Line>>& icons() {
         m["check"] = std::move(p.lines), p = {};
         p.move(12, 2.67f), p.line(22, 20), p.line(2, 20), p.close(), p.seg(12, 9.33f, 12, 14.67f), p.seg(12, 17.6f, 12, 17.73f);
         m["caution"] = std::move(p.lines), p = {};
+        // An update (docs/UPDATES.md): an arrow up from a bar.
+        p.seg(12, 21, 12, 9), p.move(6.75f, 13.5f), p.line(12, 8.25f), p.line(17.25f, 13.5f), p.seg(4.5f, 3.75f, 19.5f, 3.75f);
+        m["up"] = std::move(p.lines), p = {};
         // Online (docs/LAUNCHER.md "Online"): a padlock, a name's tag, an eye, two people, a slashed circle, arrows.
         p.move(5, 11), p.line(19, 11), p.line(19, 21), p.line(5, 21), p.close();
         p.move(8, 11), p.line(8, 8), p.arc(4, false, true, 16, 8), p.line(16, 11);

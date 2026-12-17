@@ -304,7 +304,7 @@ struct LauncherView::State {
     // its lobby is open, and those last sent.
     Rml::String ol_online = "solo", ol_state = "none", ol_code, ol_error, ol_name, ol_count, ol_go, ol_go_sub, ol_seats_fig;
     Rml::String ol_host_name, ol_typed_line, ol_code_line, ol_track, ol_layout;
-    bool ol_host = false, ol_locked = false, ol_go_on = false, ol_in = false, ol_open = false, ol_failed = false, ol_has_track = true;
+    bool ol_host = false, ol_locked = false, ol_go_on = false, ol_in = false, ol_open = false, ol_failed = false, ol_code_wrong = false, ol_has_track = true;
     int ol_seats = 4;
     std::vector<CodeSlot> ol_slots;
     std::vector<Rml::String> ol_keys, ol_faces;
@@ -320,6 +320,20 @@ struct LauncherView::State {
     bool type_code(const SDL_Event& e); // the Join screen's keys; true: taken
     bool online_locks(const std::string& event) const; // a guest's: the host's choices aren't ours to change
     void set_online(const std::string& to);
+
+    // open-ac's update (launcher_update.cpp; docs/UPDATES.md "In the launcher"): the header's item, the Update sheet,
+    // Settings' rows.
+    LauncherView::Update update;
+    Rml::String up_item, up_item_label, up_share = "0%", up_version, up_have, up_size, up_foot, up_line, up_line_icon, up_line_tone;
+    Rml::String up_first, up_first_do, up_second, up_second_do, up_progress, up_about, up_about_icon, up_about_tone, up_look, up_channel;
+    Rml::String up_channel_label;
+    bool up_open = false, up_first_on = true, up_on = false, up_want_open = false; // (want_open: the sheet once an update is offered)
+    std::vector<Rml::String> up_notes;
+    bool bind_update(Rml::DataModelConstructor& c);
+    bool update_event(const std::string& name, const std::string& arg); // true: taken
+    void describe_update();
+    // The Join screen when the host's open-ac is another version (launcher_online.cpp's describe_online).
+    Rml::String ol_line_tone;
 
     bool bind();
     void event(const std::string& name, const Rml::VariantList& args);

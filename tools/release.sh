@@ -4,14 +4,20 @@
 #   tools/release.sh linux     dist/open-ac-manager-<version>-x86_64.AppImage
 #   tools/release.sh windows   dist/open-ac-manager-<version>-windows-x64.zip    (MinGW-w64)
 # Both in the melee-xr box (appimagetool wants `file`, which gt4r lacks).
-# The Windows zip holds open-ac-manager.exe beside the licenses. OUT=<folder> writes elsewhere than dist/.
+# The Windows zip holds open-ac-manager.exe beside the licenses. OUT=<folder> writes elsewhere than dist/;
+# OPENAC_VERSION_SUFFIX=-beta.1 makes a preview (its files and the version it says, docs/UPDATES.md); RELEASE_CMAKE_ARGS
+# are given to CMake besides (CI's).
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 out=${OUT:-$root/dist}
-version=$(sed -n 's/^project(OpenAC VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt")
+suffix=${OPENAC_VERSION_SUFFIX:-}
+version=$(sed -n 's/^project(OpenAC VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt")$suffix
 tools=${XDG_CACHE_HOME:-$HOME/.cache}/open-ac-tools
-common=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DOPENAC_EMBED_ASSETS=ON -DOPENAC_BUILD_TESTS=OFF -DOPENAC_DEBUG_PANEL=OFF)
+common=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DOPENAC_EMBED_ASSETS=ON -DOPENAC_BUILD_TESTS=OFF -DOPENAC_DEBUG_PANEL=OFF
+        -DOPENAC_UPDATES=ON "-DOPENAC_VERSION_SUFFIX=$suffix")
+read -r -a extra <<< "${RELEASE_CMAKE_ARGS:-}"
+common+=("${extra[@]}")
 mkdir -p "$out" "$tools"
 
 # A tool fetched once into the cache, at a pinned release, checked against its SHA-256.

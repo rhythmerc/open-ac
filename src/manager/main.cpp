@@ -4,6 +4,7 @@
 //
 //   open-ac-manager [--content <folder>]           the window
 //   open-ac-manager --shot <out.png> [--screen headset | folder | reading] [--headset <state>] [--size <w>x<h>]
+//                   [--update-state <state>] [--sheet update]
 //                   [--click x,y]... [--hover x,y] a picture of it, its window never shown (launcher.h's states)
 
 #include "launcher.h"
@@ -24,7 +25,8 @@ const char kUsage[] =
     "open-ac-manager                    send cars, tracks and the game's base files to a headset on its cable\n"
     "  --content <folder>               Assetto Corsa's folder (or its content folder) instead of the one kept\n"
     "  --shot <out.png>                 a picture of it: --screen headset | folder | reading, --headset <state>,\n"
-    "                                   --size <w>x<h>, --click x,y, --hover x,y\n";
+    "                                   --size <w>x<h>, --click x,y, --hover x,y, --update-state <state>,\n"
+    "                                   --sheet update\n";
 
 } // namespace
 
@@ -39,6 +41,8 @@ int main(int argc, char** argv) {
         else if (a == "--shot" && more) o.shot = argv[++i];
         else if (a == "--screen" && more) o.screen = argv[++i];
         else if (a == "--headset" && more) o.headset_state = argv[++i];
+        else if (a == "--update-state" && more) o.update_state = argv[++i];
+        else if (a == "--sheet" && more) o.sheet = argv[++i];
         else if (a == "--size" && more) std::sscanf(argv[++i], "%dx%d", &o.width, &o.height);
         else if (a == "--click" && more) {
             auto& [x, y] = o.clicks.emplace_back(-1, -1);
