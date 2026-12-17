@@ -303,6 +303,10 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
         double next_beat = 0;
         while (int(s->guests_.size()) < players - 1) {
             if (cancelled && cancelled()) return fail("cancelled");
+            if (o.start_after_s > 0 && waited() > o.start_after_s && !s->guests_.empty()) {
+                std::printf("multiplayer: %zu of %d came; driving with them\n", s->guests_.size(), players - 1);
+                break;
+            }
             if (waited() > o.wait_s) return fail("no one joined in time");
             // The lobby: alive, and our NAT opened towards each member who joined. The service tells us at once when
             // someone joins, through our place at its relay; the beat every 10 s keeps the lobby open and brings a change

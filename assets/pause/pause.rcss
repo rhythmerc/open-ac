@@ -133,6 +133,7 @@ picture { display: block; box-sizing: border-box; }
 #results { flex-direction: column; gap: 32dp; }
 header { display: flex; flex: 0 0 auto; align-items: center; gap: 12dp; }
 header .pill { width: 220dp; }
+header .pill.wide { width: 420dp; white-space: nowrap; }
 #results .card { flex: 0 0 auto; gap: 24dp; min-height: 0; }
 #results .card.full { height: 540dp; }
 .top { display: flex; flex: 1 0 auto; gap: 48dp; }

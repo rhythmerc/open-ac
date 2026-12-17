@@ -68,6 +68,7 @@ struct SessionOptions {
     bool open = false;             // the host's: driving at once, players joining and leaving while it drives (free roam;
                                    // docs/MULTIPLAYER.md "Joining a drive under way"); else it waits for them all first
     double wait_s = 600;           // how long to wait for them (the host) or for the host (a guest)
+    double start_after_s = 0;      // the host's, not open: past this long, driving with those who came (0: all, or fail)
     std::string secret = "open-ac"; // without a lobby (through one: the code)
     Player me;                     // (its id is given)
     std::string track, layout;     // folders' names: every player's must be the same

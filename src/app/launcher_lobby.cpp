@@ -143,7 +143,9 @@ void LauncherLobby::hand_over(const net::LobbyStage::View& v) {
     lobby_.state = Lobby::State::Starting;
     drive_args_.clear();
     if (host) {
-        drive_args_ = {"--host", "--lobby-id", v.id, v.code, "--players", std::to_string(v.settings.seats)};
+        // (free roam: as many as the seats, joining as they like; a race: those in the lobby, its grid)
+        const int in = 1 + int(v.members.size());
+        drive_args_ = {"--host", "--lobby-id", v.id, v.code, "--players", std::to_string(v.settings.mode == "race" ? std::max(in, 2) : v.settings.seats)};
     } else {
         drive_args_ = {"--join", v.code};
     }

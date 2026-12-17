@@ -13,7 +13,7 @@
 		<div><h1>{{online ? 'Menu' : 'Paused'}}</h1><p class="where">{{where}}</p></div>
 		<button id="resume" class="pill main" data-event-click="resume">Resume</button>
 		<div class="group">
-			<button class="row" data-event-click="to_start"><p>Back to the start</p><p class="note" data-if="!headset">Backspace</p></button>
+			<button class="row" data-if="!online || !race" data-event-click="to_start"><p>Back to the start</p><p class="note" data-if="!headset">Backspace</p></button>
 			<button class="row" data-if="headset" data-event-click="recenter"><p>Recenter</p><p class="note">{{recentered ? 'Done' : 'X'}}</p></button>
 		</div>
 		<div class="group">
@@ -220,8 +220,8 @@
 		<div class="grow"><h1>Results</h1><p class="where">{{race ? r_where : where}}</p></div>
 		<button id="exit" class="pill" data-if="!race" data-event-click="exit">Exit</button>
 		<button id="restart" class="pill main" data-if="!race" data-event-click="restart">Restart</button>
-		<button id="retry" class="pill" data-if="race" data-event-click="restart">Retry</button>
-		<button id="continue" class="pill main" data-if="race" data-event-click="exit">Continue</button>
+		<button id="retry" class="pill" data-if="race &amp;&amp; !online" data-event-click="restart">Retry</button>
+		<button id="continue" class="pill main" data-if="race" data-class-wide="online" data-event-click="exit">{{online ? 'Continue to the lobby' : 'Continue'}}</button>
 	</header>
 	<div class="race" data-if="race">
 		<section class="card mine">

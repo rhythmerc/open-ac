@@ -168,7 +168,9 @@ int pause_shot(const std::string& out, const std::string& screen, bool headset, 
         }
         ui::PauseView::Actions a;
         if (headset) a.look = [](const std::string&) {}; // (the headset keeps Vanilla | Enhanced for the next drive; a PC doesn't)
-        auto view = raced ? ui::PauseView::create(r, {headset, headset, "Mazda MX-5 NA", "Brands Hatch Indy", true}, {})
+        ui::PauseView::Options race_options{headset, headset, "Mazda MX-5 NA", "Brands Hatch Indy", true};
+        if (screen == "race-online") race_options.online = ui::PauseView::Options::Online{false, true, "", {}}; // (its results: on to the lobby)
+        auto view = raced ? ui::PauseView::create(r, race_options, {})
                     : roam ? ui::PauseView::create(r, {headset, headset, "Mazda MX-5 NA", roam && traffic ? "Shutoko Revival Project" : "Highlands", false, weather, traffic,
                                                        made_up_online(screen)},
                                                    std::move(a))

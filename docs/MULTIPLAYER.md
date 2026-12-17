@@ -341,6 +341,22 @@ two bubbles meet, the cars spawned by both are told apart by their numbers. A ca
 - **A guest who drops** is out of the race (not finished), and it goes on without them. The host dropping ends the
   session (as above).
 
+✔ **Built** (2026-12-16, `net/race_wire.h`): the players take the grid's first places by their numbers (`AC_START_<id>`,
+the host's 0), the host's AI cars the places behind them. The host names its AI cars to the others as soon as it drives
+(their car, skin and name: `kRaceAi`), so that the guests read them while the grid fills, and sends their states 20
+times a second as players' cars are sent (`kRaceCars`: a guest shows each as another player's car, touched as one;
+its id `Drive::kAiId` + its number). Every car stands on its brakes until the host, once each player's car is heard
+(2 s more, or after a minute without some), says the race: its laps, the lights' seed and the session time they count
+from, 3 s ahead (`kRaceStart`); each machine then makes its referee (`race::Race`: ours, the players by their numbers,
+the AI cars) and steps it by the session clock, so that the lights go out at the same moment everywhere. Each counts
+every car's laps from where it sees it (a car not yet seen is counted from where it is first seen), and each car's
+owner says when it crossed its last line (`kRaceFinish`: a player its own, the host its AI cars'), which every referee
+takes in place of its own count (`Race::told_finish`, the winner with it). The AI's drivers see the other players' cars
+as they see the host's (`sim::Field::see_also`, as predicted on the host); they don't feel them (a guest's car is
+pushed off an AI car on the guest's machine, the AI car not off it). The host's drive, whose end ends the others',
+drives on past the flag until every player still racing is in, or 90 s after the winner. A race isn't begun again
+(Back to the start is gone from the menu), and its results go on to the lobby.
+
 ## Content
 
 - **The track must be the same**: the files that touch the driving compared by hash when joining (the collision
@@ -366,7 +382,7 @@ the key identifies a player, and the host can kick and ban them. Anything strong
 | 3 | Joining a drive under way, free roam first: the lobby open while driving, the car read without a hitch, a free place to start | free roam ✔ 2026-12-15: the host drives at once, joins and leaves while it does, the joiners in pit boxes |
 | 4 | The host's conditions: the record, the session clock's weather, late joiners | ✔ 2026-12-16 ("Conditions": the record and late joiners; the headset to try) |
 | 5 | Traffic: nearest player owns it, sent along the lanes | ✔ 2026-12-16 (what's above; wrecks and headsets to try) |
-| 6 | Races: the grid, the lights, laps and results, AI cars on the host; a joiner watches until the next | |
+| 6 | Races: the grid, the lights, laps and results, AI cars on the host; a joiner watches until the next | ✔ 2026-12-16 ("Races": built; a joiner waits in the lobby, "Race on", rather than watching; the headset to try) |
 | 7 | Up to 8 players on Quests and PCs, measured in the headset | |
 
 ## Open

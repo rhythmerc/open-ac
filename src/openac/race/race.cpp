@@ -57,6 +57,7 @@ void Race::step(double dt, const std::vector<double>& along) {
         Car& c = cars_[i];
         Track& k = tracks_[i];
         const double a = along[i];
+        if (a < 0) continue; // (not seen: a car of another machine's not here yet, or gone)
         if (k.last_along < 0) { // the first: a car behind the line is on the lap before the first
             c.distance = a > opt_.length / 2 ? a - opt_.length : a;
             k.last_along = a;
@@ -118,6 +119,21 @@ void Race::finish_rest() {
         c.finish = race_time + (line - c.distance) / speed;
         c.distance = line, c.finished = c.estimated = true;
         c.lap = std::clamp(int(line / opt_.length), 1, opt_.laps);
+    }
+    reorder();
+}
+
+void Race::told_finish(size_t i, double finish, int line, double best) {
+    if (i >= cars_.size() || line < 1) return;
+    Car& c = cars_[i];
+    c.finished = true, c.estimated = false, c.finish = finish, c.distance = line * opt_.length;
+    if (best > 0) c.best = best;
+    c.lap = std::clamp(line, 1, opt_.laps);
+    // The winner: the first to the last lap's line.
+    winner_ = -1;
+    for (size_t k = 0; k < cars_.size(); ++k) {
+        const Car& w = cars_[k];
+        if (w.finished && w.distance >= opt_.laps * opt_.length - 1e-6 && (winner_ < 0 || w.finish < cars_[size_t(winner_)].finish)) winner_ = int(k);
     }
     reorder();
 }

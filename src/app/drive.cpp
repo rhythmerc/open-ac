@@ -928,6 +928,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         // guest through a lobby: the host is there already, so a while is enough.
         so.open = opt.race_laps <= 0;
         if (!so.host && !so.lobby_url.empty()) so.wait_s = std::min(so.wait_s, 30.0);
+        if (so.host && !so.open && !so.lobby_id.empty()) so.start_after_s = 45; // (a race from the lobby: those who came)
         so.me.name = opt.multiplayer.name;
         if (so.me.name.empty())
             if (const char* user = std::getenv("USER")) so.me.name = user;
@@ -945,8 +946,11 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             return nullptr;
         }
         // A guest's place: in free roam a pit box (off the line the others drive), in a race its grid place.
-        if (const int id = d->net_->me().id; id > 0 && opt.place == "AC_START_0")
-            opt.place = (so.open ? "AC_PIT_" : "AC_START_") + std::to_string(id);
+        if (const int id = d->net_->me().id; !so.open) opt.place = "AC_START_" + std::to_string(id); // (the host's 0)
+        else if (id > 0 && opt.place == "AC_START_0") opt.place = "AC_PIT_" + std::to_string(id);
+        // A race: the AI cars the host's alone (docs/MULTIPLAYER.md "Races"), a guest's shown as the host sends them.
+        d->net_race_ = opt.race_laps > 0, d->net_race_laps_ = opt.race_laps;
+        if (d->net_race_ && !so.host) opt.opponents.clear();
         d->net_car_ = opt.car, d->net_skin_ = opt.skin;
         d->net_cars_ = opt.other_cars, d->net_cars_.game = opt.game;
         for (const net::Player& p : d->net_->others()) d->add_player(p);
@@ -1467,11 +1471,14 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     if (others_job.valid()) d->others_ = others_job.get();
     if (d->others_ && d->road()) {
         size_t next = 0;
+        int taken = -1; // (racing together: the players' places first, each its id's)
+        if (d->net_race_)
+            for (const net::Player& p : d->net_->others()) taken = std::max(taken, p.id);
         for (int n = 0; next < opt.opponents.size(); ++n) {
             const std::string name = "AC_START_" + std::to_string(n);
             const auto at = std::find_if(places.begin(), places.end(), [&](const ac::TrackPlace& p) { return p.name == name; });
             if (at == places.end()) break;
-            if (found && found->name == name) continue;
+            if ((found && found->name == name) || n <= taken) continue;
             const auto pos = at->position(), fwd = at->forward();
             d->others_->place(next++, *d->road(), {pos[0], pos[1], pos[2]}, gr::normalize({fwd[0], 0, fwd[2]}));
         }
@@ -1502,7 +1509,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         }
     // Without physics the model's lowest point on the place.
     if (d->car_) d->car_at_ = d->car_at_ * gr::translate({0, -d->car_->model.bounds_min[1], 0});
-    if ((opt.follow > 0 || d->others_) && d->sim_ && layout)
+    if ((opt.follow > 0 || d->others_ || d->net_race_) && d->sim_ && layout)
         if (const auto line = ac::read_ai_line(*layout)) {
             const Uint64 t0 = SDL_GetTicksNS();
             d->racing_line_ = sim::RacingLine::make(*line, d->road());
@@ -1510,6 +1517,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
                 SDL_Log("racing line: the road wider than the AI file's edges along %.0f m (up to %.1f m more), brought in to a rail or wall along %.0f m; %.0f ms",
                         d->racing_line_->widened(), d->racing_line_->widest(), d->racing_line_->narrowed(), double(SDL_GetTicksNS() - t0) / 1e6);
         }
+    if (opt.race_laps > 0 && d->racing_line_) d->race_start_ = race::start_along(*d->racing_line_, places);
     if (d->others_ && d->racing_line_ && d->road() && opt.glide <= 0) {
         const Uint64 t0 = SDL_GetTicksNS();
         const int threads = opt.field_threads >= 0 ? opt.field_threads : std::clamp(int(std::thread::hardware_concurrency()) / 2 - 1, 0, 3);
@@ -1522,12 +1530,14 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
                 d->field_cars_.push_back(i);
             }
         if (opt.race_laps > 0) {
-            d->race_ = std::make_unique<race::Race>(race::Options{opt.race_laps, d->field_->size() + 1, d->racing_line_->length(), opt.grid_wait});
-            d->race_start_ = race::start_along(*d->racing_line_, places);
+            if (!d->net_race_) d->race_ = std::make_unique<race::Race>(race::Options{opt.race_laps, d->field_->size() + 1, d->racing_line_->length(), opt.grid_wait});
             d->race_names_.push_back(d->session_.car);
-            for (const size_t i : d->field_cars_) {
-                const std::string name = ui_name(opt.opponents[i].car + "/ui/ui_car.json");
-                d->race_names_.push_back(name.empty() ? base_name(opt.opponents[i].car) : name);
+            for (size_t k = 0; k < d->field_cars_.size(); ++k) {
+                const OtherCar& c = opt.opponents[d->field_cars_[k]];
+                const std::string name = ui_name(c.car + "/ui/ui_car.json");
+                d->race_names_.push_back(name.empty() ? base_name(c.car) : name);
+                d->race_cars_.push_back({int(k), -1});
+                if (d->net_race_) d->race_ai_.push_back({int(k), base_name(c.car), c.skin, d->race_names_.back()});
             }
         }
         std::printf("%zu other cars drive, on %d threads beside this one; made ready in %.0f ms\n", d->field_->size(), threads, double(SDL_GetTicksNS() - t0) * 1e-6);
@@ -2557,6 +2567,7 @@ void Drive::release_gpu() {
 }
 
 void Drive::reset() {
+    if (net_race_ && race_) return; // (a race together is not begun again)
     ++resets_;
     sim_time_ = 0, steer_input_ = 0, max_rpm_ = 0, held_ = false;
     pad_steering_.reset();
@@ -2571,7 +2582,7 @@ void Drive::reset() {
     }
     if (field_) {
         if (race_) race_->restart(race_seed_), race_along_.assign(race_->size(), -1), race_went_ = false, race_place_ = 0, race_change_ = 0, race_beside_ = 0, player_along_ = -1;
-        field_->reset(race_ ? 1e9 : kGridHold, race_seed_++);
+        field_->reset(race_ || net_race_ ? 1e9 : kGridHold, race_seed_++);
         place_field();
     }
     wheel_off_ = {};
@@ -2581,10 +2592,30 @@ void Drive::reset() {
 
 float Drive::race_fade() const {
     if (!race_ || !race_->car(0).finished) return 0;
-    return float(std::clamp((race_->time() - race_->car(0).finish - kFadeAfter) / kFadeTime, 0.0, 1.0));
+    return float(std::clamp((race_->time() - race_done() - kFadeAfter) / kFadeTime, 0.0, 1.0));
 }
 
-bool Drive::race_over() const { return race_ && race_->car(0).finished && race_->time() - race_->car(0).finish >= kFadeAfter + kFadeTime; }
+bool Drive::race_over() const { return race_ && race_->car(0).finished && race_->time() - race_done() >= kFadeAfter + kFadeTime; }
+
+double Drive::race_done() const {
+    if (!race_ || !race_->car(0).finished) return 1e9;
+    double t = race_->car(0).finish;
+    if (!net_race_ || !net_ || net_ended_ || !net_->host()) return t;
+    // The host: the guests' drives end with its own, so it drives on until every player still here is in, or at most
+    // kWaitOthers s after the winner.
+    constexpr double kWaitOthers = 90;
+    double first = t;
+    bool all = true;
+    for (size_t i = 0; i < race_cars_.size(); ++i) {
+        const race::Car& c = race_->car(i + 1);
+        if (c.finished) first = std::min(first, c.finish);
+        const int id = race_cars_[i].remote;
+        if (id < 0 || id >= kAiId || std::none_of(remotes_.begin(), remotes_.end(), [&](const Remote& r) { return r.id == id; })) continue;
+        if (!c.finished) all = false;
+        else t = std::max(t, c.finish);
+    }
+    return all ? t : std::max(t, first + kWaitOthers);
+}
 
 race::Result Drive::race_result() const { return race_ ? race_->result(race_names_, 0) : race::Result{}; }
 
@@ -2680,6 +2711,16 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     if (field_) {
         int steps = 0;
         for (double t = sim_time_; t >= sim::CarSim::kStep; t -= sim::CarSim::kStep) ++steps;
+        if (net_race_ && net_ && !net_ended_) { // (the other players' cars seen by the AI's drivers)
+            std::vector<sim::Field::Seeing> also;
+            const double now = net_->session_ms();
+            for (Remote& r : remotes_)
+                if (r.id >= 0 && r.id < kAiId && r.remote.known()) {
+                    const sim::CarState s = r.remote.at(now);
+                    also.push_back({s.position, s.velocity, s.rotation.matrix().column(2)});
+                }
+            field_->see_also(std::move(also));
+        }
         field_->start(steps, sim_.get());
         if (driver_) driver_->see(field_->player_sees());
     }
@@ -2756,9 +2797,15 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         field_->finish();
         field_times_.waited += double(SDL_GetTicksNS() - t0) * 1e-6, field_times_.work += field_->work() * 1e3, ++field_times_.frames;
         place_field();
-        if (race_) step_race(seconds);
+        if (race_ && !net_race_) step_race(seconds);
     }
     step_players(seconds);
+    // Racing together: the referee by the session clock (the lights at the same moment on every machine).
+    if (net_race_ && net_) {
+        if (!net_ended_) step_net_race(seconds);
+        if (const double t = (net_->session_ms() - net_race_go_) / 1000; race_ && racing_line_ && t > net_race_clock_)
+            step_race(t - net_race_clock_), net_race_clock_ = t;
+    }
 }
 
 static_assert(MultiplayerOptions{}.port == net::kDefaultPort);
@@ -2768,7 +2815,7 @@ std::vector<Drive::OnlinePlayer> Drive::online_players() const {
     if (!net_ || net_ended_) return out;
     out.push_back({net_->me().name, session_.car, true, net_->host(), false, -1});
     for (const Remote& r : remotes_) {
-        if (r.id < 0) continue;
+        if (r.id < 0 || r.id >= kAiId) continue; // (a race's AI cars are no players)
         OnlinePlayer p{r.name, r.car_name, false, r.id == 0, r.stand_in, -1};
         // The round trip we know: the host's to each guest; a guest's to the host.
         if (const auto info = net_->link(r.id); info && (net_->host() || r.id == 0)) p.ping_ms = int(std::lround(info->rtt_ms));
@@ -2779,6 +2826,104 @@ std::vector<Drive::OnlinePlayer> Drive::online_players() const {
 }
 
 std::string Drive::lobby_code() const { return net_ ? net_->code() : std::string(); }
+
+sim::V3 Drive::race_car_position(const RaceCar& c, bool& known) const {
+    known = false;
+    if (c.field >= 0 && field_ && size_t(c.field) < field_->size()) return known = true, field_->car(size_t(c.field)).state().position;
+    for (const Remote& r : remotes_)
+        if (r.id == c.remote && c.remote >= 0 && r.shown && r.body) return known = true, r.body->state().position;
+    return {};
+}
+
+void Drive::step_net_race(double seconds) {
+    if (!net_->host()) return;
+    const double now = net_->session_ms();
+    // The AI cars named to the others at once (theirs read while the grid fills), then their states 20 times a second.
+    if (!race_ai_named_) {
+        race_ai_named_ = true;
+        for (const net::race_wire::Ai& a : race_ai_) net_->send_message(net::race_wire::ai(a), true);
+    }
+    if (field_ && !net_->others().empty()) {
+        net_race_send_ -= seconds;
+        if (net_race_send_ <= 0) {
+            net_race_send_ = std::max(net_race_send_ + 1.0 / 20, 0.0);
+            std::vector<std::pair<int, net::CarSnapshot>> cars;
+            for (size_t i = 0; i < field_->size(); ++i)
+                cars.push_back({int(i), net::snapshot(field_->car(i), field_->driver(i).controls(), lights_on_, now)});
+            for (const gt3r::Bytes& b : net::race_wire::cars(cars)) net_->send_message(b, false);
+        }
+    }
+    if (race_) return;
+    // The start: once every player's car is here (its states come) and a moment more, or after a minute without some.
+    net_race_wait_ += seconds;
+    bool all = true;
+    for (const Remote& r : remotes_)
+        if (r.id >= 0 && r.id < kAiId && !r.remote.known()) all = false;
+    if (!(all && net_race_wait_ >= 2) && net_race_wait_ < 60) return;
+    const net::race_wire::Start s{net_race_laps_, race_seed_, now + 3000, int(race_ai_.size())};
+    net_->send_message(net::race_wire::start(s), true);
+    begin_net_race(s);
+}
+
+void Drive::begin_net_race(const net::race_wire::Start& s) {
+    if (race_ || !racing_line_) return;
+    // The referee's cars: ours, the players' by their ids, the AI cars by their numbers (the field's on the host).
+    std::vector<RaceCar> cars;
+    std::vector<std::string> names{net_->me().name};
+    std::vector<const Remote*> players;
+    for (const Remote& r : remotes_)
+        if (r.id >= 0 && r.id < kAiId) players.push_back(&r);
+    std::sort(players.begin(), players.end(), [](const Remote* a, const Remote* b) { return a->id < b->id; });
+    for (const Remote* r : players) cars.push_back({-1, r->id}), names.push_back(r->name);
+    if (field_)
+        for (size_t i = 0; i < field_->size(); ++i) cars.push_back({int(i), -1}), names.push_back(i < race_ai_.size() ? race_ai_[i].name : "");
+    else
+        for (int i = 0; i < s.ai; ++i) {
+            cars.push_back({-1, kAiId + i});
+            const auto r = std::find_if(remotes_.begin(), remotes_.end(), [&](const Remote& x) { return x.id == kAiId + i; });
+            names.push_back(r != remotes_.end() ? r->car_name : "");
+        }
+    race_cars_ = std::move(cars), race_names_ = std::move(names);
+    race_ = std::make_unique<race::Race>(race::Options{s.laps, race_cars_.size() + 1, racing_line_->length(), 1.0});
+    race_->restart(s.seed);
+    race_along_.assign(race_->size(), -1), race_went_ = false, race_place_ = 0, race_change_ = 0, race_beside_ = 0, player_along_ = -1;
+    net_race_go_ = s.time, net_race_clock_ = 0, race_me_told_ = false;
+    std::printf("race: %d laps, %zu cars (%zu players), the lights in %.1f s\n", s.laps, race_->size(), players.size() + 1,
+                (s.time - net_->session_ms()) / 1000 + 1.0);
+}
+
+void Drive::hear_race_message(int from, gt3r::ByteSpan body) {
+    namespace wire = net::race_wire;
+    const double now = net_->session_ms();
+    const bool host_said = from == 0 && !net_->host();
+    switch (body[0]) {
+    case wire::kRaceAi:
+        if (const auto a = wire::read_ai(body); a && host_said)
+            if (std::none_of(remotes_.begin(), remotes_.end(), [&](const Remote& r) { return r.id == kAiId + a->index; }))
+                add_player(net::Player{kAiId + a->index, a->name, a->car, a->skin});
+        return;
+    case wire::kRaceStart:
+        if (const auto s = wire::read_start(body, now); s && host_said) begin_net_race(*s);
+        return;
+    case wire::kRaceCars:
+        if (!host_said) return;
+        for (const auto& [i, s] : wire::read_cars(body))
+            for (Remote& r : remotes_)
+                if (r.id == kAiId + i) r.remote.receive(s, now);
+        return;
+    case wire::kRaceFinish:
+        if (const auto f = wire::read_finish(body); f && race_ && (!f->ai || from == 0)) {
+            const int id = f->ai ? kAiId + f->who : f->who;
+            for (size_t i = 0; i < race_cars_.size(); ++i)
+                if (race_cars_[i].remote == id) {
+                    race_->told_finish(i + 1, f->time, f->line, f->best);
+                    std::printf("race: %s finished, %.3f s from the start (told), P%d here\n", race_names_[i + 1].c_str(), f->time, race_->car(i + 1).position);
+                }
+        }
+        return;
+    default: return;
+    }
+}
 
 void Drive::add_player(const net::Player& p) {
     // The host's traffic to each newcomer: its lanes (theirs must be the same) and density ("off": none).
@@ -2899,7 +3044,7 @@ void Drive::step_players(double seconds) {
         std::string line;
         char one[160];
         for (const Remote& r : remotes_) {
-            if (r.id < 0) continue;
+            if (r.id < 0 || r.id >= kAiId) continue;
             if (r.remote.known()) std::snprintf(one, sizeof one, "%s%s %.0f ms old", line.empty() ? "" : ", ", r.name.c_str(), now - r.remote.newest().time);
             else std::snprintf(one, sizeof one, "%s%s not heard yet", line.empty() ? "" : ", ", r.name.c_str());
             line += one;
@@ -2921,6 +3066,7 @@ void Drive::step_players(double seconds) {
 }
 
 bool Drive::held() const {
+    if (net_race_ && !race_) return true; // (until the host says when the lights are)
     if (race_) return !race_->started();
     return field_ && sim_ && sim_->state().time < kGridHold;
 }
@@ -2933,10 +3079,39 @@ void Drive::step_race(double seconds) {
     // (the player's place on the line kept from frame to frame, as a driver's is)
     player_along_ = player_along_ < 0 ? racing_line_->find(me) : racing_line_->near(me, player_along_);
     along[0] = round(player_along_);
-    for (size_t i = 0; i < field_->size() && i + 1 < along.size(); ++i) along[i + 1] = round(field_->driver(i).along());
+    for (size_t i = 0; i < race_cars_.size() && i + 1 < along.size(); ++i) {
+        RaceCar& c = race_cars_[i];
+        if (c.field >= 0) {
+            along[i + 1] = round(field_->driver(size_t(c.field)).along());
+            continue;
+        }
+        bool known = false;
+        const sim::V3 p = race_car_position(c, known);
+        if (!known) {
+            along[i + 1] = -1; // (not counted until seen)
+            continue;
+        }
+        c.along = c.along < 0 ? racing_line_->find(p) : racing_line_->near(p, c.along);
+        along[i + 1] = round(c.along);
+    }
     race_along_ = along;
     race_->step(seconds, along);
-    if (race_->started() && !race_went_) field_->go(), race_went_ = true;
+    if (race_->started() && !race_went_) {
+        if (field_) field_->go();
+        race_went_ = true;
+    }
+    // Racing together: each finish said by the car's owner (ours; the host its AI cars').
+    if (net_race_ && net_ && !net_ended_) {
+        const auto tell = [&](size_t k, bool ai, int who) {
+            const race::Car& c = race_->car(k);
+            net_->send_message(net::race_wire::finish({ai, who, c.finish, int(std::lround(c.distance / length)), c.best}), true);
+        };
+        if (race_->car(0).finished && !race_me_told_) race_me_told_ = true, tell(0, false, net_->me().id);
+        if (net_->host())
+            for (size_t i = 0; i < race_cars_.size(); ++i)
+                if (RaceCar& c = race_cars_[i]; c.field >= 0 && !c.told && race_->car(i + 1).finished && !race_->car(i + 1).estimated)
+                    c.told = true, tell(i + 1, true, c.field);
+    }
     // Past the flag the player drives on a while, then all fades to black: the light and the sky going to none, and a
     // black fog closing in from the distance.
     if (race_->car(0).finished && !race_told_)
@@ -2965,8 +3140,11 @@ void Drive::step_race(double seconds) {
     race_beside_ = 0;
     double nearest = 1e9;
     const sim::M3 R = sim_->state().rotation.matrix();
-    for (size_t i = 0; i < field_->size(); ++i) {
-        const sim::V3 d = field_->car(i).state().position - me;
+    for (const RaceCar& c : race_cars_) {
+        bool known = false;
+        const sim::V3 at = race_car_position(c, known);
+        if (!known) continue;
+        const sim::V3 d = at - me;
         const double x = sim::dot(d, R.column(0)), z = sim::dot(d, R.column(2));
         if (std::fabs(z) < 4.2 && std::fabs(x) > 1.0 && std::fabs(x) < 4.0 && std::fabs(d.y) < 2 && std::fabs(x) < nearest)
             nearest = std::fabs(x), race_beside_ = x > 0 ? -1 : 1;
@@ -3428,6 +3606,7 @@ void Drive::hear_traffic_message(int from, gt3r::ByteSpan body) {
     namespace wire = net::traffic_wire;
     if (body.empty()) return;
     const double now = net_->session_ms();
+    if (body[0] >= net::race_wire::kRaceAi && body[0] <= net::race_wire::kRaceFinish) return hear_race_message(from, body);
     if (body[0] == net::conditions_wire::kConditions) { // (the host's alone; not traffic)
         if (const auto c = net::conditions_wire::read(body, now); c && from == 0 && !net_->host()) take_conditions(*c);
         return;

@@ -147,8 +147,12 @@ Pictures: `--screen lobby | join | car | track | mode --lobby-state <state>`, a 
 (Wait for ready, not everyone ready), `back` (back from a drive); a guest's `typing` (five characters), `joining`,
 `failed`, `joined`, `ready` (Ready pressed), `playing` (the others driving: Join drive).
 
-Still to come: missing tracks installed from the lobby (Steam's; the Installing row is the service's already), an online
-race's grid and results with Continue to the lobby (milestone 6), public lobbies.
+A race from the lobby (docs/MULTIPLAYER.md "Races"): the host's drive waits for those in the lobby (at most 45 s, then
+races with those who came), the players on the grid's first places by their numbers (the host first), the AI cars
+behind. Its results then have no Retry, and Continue goes on to the lobby ("Continue to the lobby").
+
+Still to come: missing tracks installed from the lobby (Steam's; the Installing row is the service's already), the
+race's grid shown in the lobby (where the players start: Front, Back, Mixed), public lobbies.
 
 ## Starting the drive
 

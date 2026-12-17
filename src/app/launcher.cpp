@@ -922,7 +922,10 @@ int run_launcher(const LauncherOptions& o) {
             ui::PauseView::Actions a;
             a.restart = [&] { results_done = results_again = true; };
             a.exit = [&] { results_done = true; };
-            results = ui::PauseView::create(r, {headset, false, kept->car, kept->track, true}, std::move(a));
+            ui::PauseView::Options po{headset, false, kept->car, kept->track, true};
+            // (a race together: no Retry, Continue to the lobby, which is open again behind it)
+            if (view->online() != "solo") po.online = ui::PauseView::Options::Online{view->online() == "host", true, "", {}};
+            results = ui::PauseView::create(r, po, std::move(a));
             if (!results) return;
             results->open(nullptr, {});
             results->race(kept->result);

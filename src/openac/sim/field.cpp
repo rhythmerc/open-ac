@@ -107,6 +107,20 @@ void Field::look() {
         Other& o = seen_.back().as;
         o.person = true, o.aim = off + std::clamp(0.8 * dot(player_->state().velocity, line_.at(player_along_).to_left()), -2.5, 2.5);
     }
+    // The other machines' players, seen as the player is (who they are is not known: a person driving).
+    for (size_t i = 0; i < also_.size(); ++i) {
+        const Seeing& a = also_[i];
+        double& along = also_along_[i];
+        along = along < 0 ? line_.find(a.position) : line_.near(a.position, along);
+        double off = line_.left_of(a.position, along);
+        if (std::fabs(off) > 40) along = line_.find(a.position), off = line_.left_of(a.position, along);
+        Seen s;
+        s.length = a.length;
+        s.as.along = along, s.as.off = off, s.as.speed = dot(a.velocity, line_.at(along).forward);
+        s.as.length = a.length, s.as.half = a.half, s.as.who = seen_.size();
+        s.as.person = true, s.as.aim = off + std::clamp(0.8 * dot(a.velocity, line_.at(along).to_left()), -2.5, 2.5);
+        seen_.push_back(s);
+    }
     for (size_t i = 0; i < seen_.size(); ++i)
         if (went_steps_ > 0 && i < went_.size()) seen_[i].as.slows = std::clamp((went_[i] - seen_[i].as.speed) / (went_steps_ * CarSim::kStep), 0.0, 12.0);
     went_.clear();
@@ -129,7 +143,7 @@ void Field::look() {
 
 // Those whose hulls could meet before the stretch is over, and what they could push into, go together.
 void Field::group() {
-    const size_t n = seen_.size();
+    const size_t n = cars_.size() + (player_ ? 1 : 0); // (see_also()'s are not moved here)
     const double t = steps_ * CarSim::kStep;
     prints_.resize(n), touched_.resize((cars_.size() + 1) * (cars_.size() + 1), -kApart);
     for (size_t i = 0; i < n; ++i) footprint(sim(i), prints_[i]);

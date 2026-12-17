@@ -160,12 +160,13 @@ grid, and their best lap, marked when it was the race's fastest. On the right ev
 time and the others' gaps to the winner (or laps down, or Last lap), its best lap (the fastest in blue), and the places it
 gained (blue, a caret up) or lost (amber, down) from the grid. The player's row is lighter, with the map's blue dot. Past 12
 cars the list scrolls (the right stick). Continue (the main button, focused) goes on: to the launcher's screens, or out of a drive without one; Retry starts the
-same race again from the grid. The panel takes the pointer as a mouse or a finger.
+same race again from the grid. A race together's results have no Retry, and Continue goes on to the lobby ("Continue to
+the lobby"). The panel takes the pointer as a mouse or a finger.
 
 ## For a look at it
 
 - Without a drive, on a made-up session: `open-ac --pause-shot out.png --screen <state> [--panel] [--size 1600x900]`; the
-  states are in `src/app/pause_shot.h` (`race-pause`: a race's pause; `race` and `race-finishing`: a made-up race's
+  states are in `src/app/pause_shot.h` (`race-pause`: a race's pause; `race-online`: a race together's results, on to the lobby; `race` and `race-finishing`: a made-up race's
   results).
 - Over a drive: `--pause session | view | picture | results` with `--shot`, in free roam also `weather` and `traffic`. In a headset also `wheel` and `debug`, and
   `--shot-panel <png>` writes the panel, which the eyes' picture doesn't have. `--point u,v` shows the beam to a point of the

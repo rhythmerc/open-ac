@@ -6,6 +6,7 @@
 
 #include "openac/net/car_state.h"
 #include "openac/net/conditions_wire.h"
+#include "openac/net/race_wire.h"
 #include "openac/net/identity.h"
 #include "openac/net/lobby.h"
 #include "openac/net/lobby_stage.h"
@@ -596,4 +597,30 @@ TEST(net_player_status_and_conditions) {
     // At 60 times the clock a minute is an hour: 60 s past 23:30 is 00:30.
     CHECK(got && std::abs(wire::hours_at(*got, c.time + 60'000) - 0.5) < 1e-6);
     CHECK(!wire::read(gt3r::Bytes{wire::kConditions, 1}, 0)); // (cut short)
+}
+
+TEST(net_race_wire) {
+    namespace rw = net::race_wire;
+    const auto a = rw::read_ai(rw::ai({3, "ks_mazda_mx5_nd", "00_red", "Mazda MX-5 ND"}));
+    CHECK(a && a->index == 3 && a->car == "ks_mazda_mx5_nd" && a->skin == "00_red" && a->name == "Mazda MX-5 ND");
+    const auto s = rw::read_start(rw::start({5, 1234567, 5'000'003'000.0, 7}), 5'000'000'000.0);
+    CHECK(s && s->laps == 5 && s->seed == 1234567 && s->time == 5'000'003'000.0 && s->ai == 7);
+    CHECK(!rw::read_start(rw::start({0, 1, 0, 0}), 0)); // (no laps: no race)
+    // Twenty AI cars' states, in as many messages as they take, each within a game message.
+    std::vector<std::pair<int, net::CarSnapshot>> cars;
+    for (int i = 0; i < 20; ++i) {
+        net::CarSnapshot c;
+        c.time = 1000 + i, c.position = {double(i), 2, -3}, c.gear = 3;
+        cars.push_back({i, c});
+    }
+    const auto bodies = rw::cars(cars);
+    CHECK(bodies.size() >= 2);
+    std::vector<std::pair<int, net::CarSnapshot>> back;
+    for (const gt3r::Bytes& b : bodies) {
+        CHECK(b.size() <= net::Session::kMaxGameMessage);
+        for (auto& c : rw::read_cars(b)) back.push_back(c);
+    }
+    CHECK(back.size() == 20 && back[19].first == 19 && std::abs(back[19].second.position.x - 19) < 1e-3 && back[7].second.gear == 3);
+    const auto f = rw::read_finish(rw::finish({true, 4, 312.25, 5, 61.5}));
+    CHECK(f && f->ai && f->who == 4 && std::abs(f->time - 312.25) < 1e-3 && f->line == 5 && std::abs(f->best - 61.5) < 1e-3);
 }
