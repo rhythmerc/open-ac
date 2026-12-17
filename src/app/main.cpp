@@ -1062,7 +1062,7 @@ int main(int argc, char** argv) {
         else if (a == "--hud-check") scene.hud_check = headset.hud_check = true;
         else if (a == "--refresh" && i + 1 < argc) headset.refresh_hz = std::atoi(argv[++i]);
         else if (a == "--eye-scale" && i + 1 < argc) headset.eye_scale = float(std::atof(argv[++i]));
-        else if (a == "--wheel-degrees" && i + 1 < argc) headset.wheel_degrees = std::clamp(std::atoi(argv[++i]), 90, 900);
+        else if (a == "--wheel-degrees" && i + 1 < argc) headset.wheel_degrees = std::clamp(std::atoi(argv[++i]), 90, 360);
         else if (a == "--max-picture" && i + 1 < argc) max_picture = std::atoi(argv[++i]);
         else if (a == "--help" || a == "-h") {
             std::printf("%s", kUsage);

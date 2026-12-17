@@ -232,7 +232,7 @@ void PauseView::State::event(const std::string& name, const Rml::VariantList& ar
     };
     if (name == "settings") set_screen(screen == Screen::Settings ? Screen::Session : Screen::Settings);
     else if (name == "controls") set_screen(screen == Screen::Controls ? Screen::Session : Screen::Controls);
-    else if (name == "tab") v_tab = arg(0), dirty();
+    else if (name == "tab" && !(v_headset && arg(0) == "picture")) v_tab = arg(0), dirty(); // (the headset's picture: its defaults)
     else if (name == "side" && (arg(0) == "weather" || (arg(0) == "traffic" && v_traffic) || (arg(0) == "players" && v_online)))
         side = arg(0), dirty();
     else if ((name == "pick_look" || name == "pick_pace" || name == "pick_density") && locked) {
@@ -539,7 +539,7 @@ void PauseView::open(const hud::LapTimer* timer, const PlayerSettings& settings)
     State& s = *s_;
     s.settings = s.told = settings;
     s.show_names();
-    if (!s.options.headset && s.v_tab == "wheel") s.v_tab = "view";
+    if ((!s.options.headset && s.v_tab == "wheel") || (s.options.headset && s.v_tab == "picture")) s.v_tab = "view";
     s.recentered = s.pressed = s.stick_free = false;
     s.describe(timer);
     if (timer) s.describe_results(*timer);
@@ -567,7 +567,7 @@ void PauseView::online(const Options::Online& now) {
 
 void PauseView::show(Screen screen, const std::string& tab) {
     if (tab == "weather" || (tab == "traffic" && s_->v_traffic) || (tab == "players" && s_->v_online)) s_->side = tab;
-    else if (!tab.empty() && tab != "traffic" && tab != "players") s_->v_tab = tab;
+    else if (!tab.empty() && tab != "traffic" && tab != "players") s_->v_tab = s_->v_headset && tab == "picture" ? "view" : tab;
     s_->set_screen(screen);
     if (screen == Screen::Results) s_->focus(s_->race ? "continue" : "restart");
 }

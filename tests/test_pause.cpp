@@ -138,21 +138,11 @@ TEST(pause_pointed_at) {
     CHECK(p.view->screen() == Screen::Session && p.take().empty());
     p.point(247, 414);
     CHECK(p.view->screen() == Screen::Settings);
+    // No Picture in the headset (its picture is its defaults): View instead, where Sharpen's On was HUD's On, chosen
+    // already.
     p.view->show(Screen::Settings, "picture"), p.settle();
-    // No MSAA or TAA in the headset: Sharpen first.
-    p.point(1185, 193); // Sharpen on
-    CHECK(p.changes == 1 && p.settings.sharpen && p.settings.taa && p.settings.msaa == PlayerSettings::Msaa::X2);
-    p.point(1185, 188);
-    CHECK(p.changes == 1); // chosen already
-    p.point(1125, 193);
-    CHECK(p.changes == 2 && !p.settings.sharpen);
-    p.point(1125, 263); // Grass and Bushes off (the headset has no Reflections: 256, fixed)
-    CHECK(p.changes == 3 && !p.settings.grass);
-    p.point(1185, 333);
-    CHECK(p.changes == 4 && p.settings.dynamic_resolution);
-    p.settle(); // (Minimum Resolution shown with it)
-    p.point(1105, 403); // 80% (70% is the default)
-    CHECK(p.changes == 5 && p.settings.min_resolution == 80);
+    p.point(1185, 193);
+    CHECK(p.changes == 0 && p.settings.hud);
     p.point(247, 635); // End session
     CHECK(p.view->screen() == Screen::Results && p.take().empty());
     p.point(1121, 243);

@@ -124,10 +124,12 @@ TEST(headset_args_player_settings_round_trip) {
                                             "--grass", "off", "--steer-push", "0.35", "--tire-cues-x"};
     openac::launcher::PlayerSettings s = player_settings_in(lines);
     CHECK(s.dynamic_resolution && s.space_warp && !s.grass && s.steering_force == 35 && s.hud && !s.tutorial);
-    s.hud = false, s.grass = true, s.tutorial = true, s.min_resolution = 80, s.wheel_degrees = 540, s.hits = 0, s.space_warp = false;
+    s.hud = false, s.grass = true, s.tutorial = true, s.min_resolution = 80, s.wheel_degrees = 270, s.hits = 0, s.space_warp = false;
     const std::vector<std::string> out = with_player_settings(lines, s);
     CHECK(player_settings_in(out) == s);
     const auto has = [&](const char* key) { return std::find(out.begin(), out.end(), key) != out.end(); };
     CHECK(has("--warp-margin") && has("--tire-cues-x") && has("--no-hud") && has("--tutorial-always") && has("--no-impacts") && !has("--space-warp"));
     CHECK(with_player_settings(out, s) == out); // (nothing more each time)
+    // A wheel turned further than two arms can (an older args.txt's 540): 360.
+    CHECK(player_settings_in({"--xr", "--wheel-degrees", "540"}).wheel_degrees == 360);
 }

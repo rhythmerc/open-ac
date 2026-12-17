@@ -105,7 +105,7 @@ struct HeadsetOptions {
     bool sound = true;      // the car's sounds, heard from the head
     int refresh_hz = 72;    // the display's refresh, when the headset offers it (72, 80, 90, 120)
     float eye_scale = 1.25f; // the eyes' resolution, of the headset's recommended size (0.7 .. 1.3)
-    int wheel_degrees = 360; // the motion wheel: the hands' turn from full left to full right (90 .. 900), at most the
+    int wheel_degrees = 360; // the motion wheel: the hands' turn from full left to full right (90 .. 360: two arms turn no further), at most the
                              // car's own (twice its STEER_LOCK)
     bool lock_cue = true;   // the wheel's lock felt through the controllers (feel::WheelLockCue)
     float lock_strength = 1; // its strength (0..1)

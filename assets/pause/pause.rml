@@ -157,7 +157,7 @@
 	<section class="card" data-if="screen == 'settings'">
 		<div class="tabs">
 			<button class="word" data-class-on="tab == 'view'" data-event-click="tab('view')"><p class="keep">View</p><p class="show">View</p></button>
-			<button class="word" data-class-on="tab == 'picture'" data-event-click="tab('picture')"><p class="keep">Picture</p><p class="show">Picture</p></button>
+			<button class="word" data-if="!headset" data-class-on="tab == 'picture'" data-event-click="tab('picture')"><p class="keep">Picture</p><p class="show">Picture</p></button>
 			<button class="word" data-if="headset" data-class-on="tab == 'wheel'" data-event-click="tab('wheel')"><p class="keep">Wheel</p><p class="show">Wheel</p></button>
 		</div>
 
@@ -224,7 +224,7 @@
 
 		<div data-if="tab == 'wheel'">
 			<div class="setting slim"><div class="what"><p>Wheel turn</p><p class="about">Your hands, lock to lock</p></div>
-				<div class="gauge"><gauge-ticks min="90" max="900" data-attr-at="wheel"/><input type="range" min="90" max="900" step="10" data-value="wheel"/></div><p class="value">{{wheel}}°</p></div>
+				<div class="gauge"><gauge-ticks min="90" max="360" data-attr-at="wheel"/><input type="range" min="90" max="360" step="10" data-value="wheel"/></div><p class="value">{{wheel}}°</p></div>
 			<h3>HAPTICS</h3>
 			<div class="setting slim"><div class="what"><p>Steering force</p><p class="about">The front tires working</p></div>
 				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="force"/><input type="range" min="0" max="100" step="5" data-value="force"/></div><p class="value">{{force == 0 ? 'Off' : force + '%'}}</p></div>

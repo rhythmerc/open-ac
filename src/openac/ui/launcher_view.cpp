@@ -469,7 +469,8 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         return;
     }
     if (name == "set_tab") {
-        if (arg == "view" || arg == "picture" || (arg == "wheel" && headset) || arg == "general") set_tab = arg, dirty();
+        // (the headset's picture is its defaults: no Picture there)
+        if (arg == "view" || (arg == "picture" && !headset) || (arg == "wheel" && headset) || arg == "general") set_tab = arg, dirty();
         return;
     }
     if (name == "set") {

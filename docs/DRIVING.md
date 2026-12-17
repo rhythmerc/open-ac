@@ -50,7 +50,7 @@ the stick moves past its dead zone; only then does the stick's assist steer agai
 `open-ac --track <track> --car <car> --xr` (a VR build; the Quest app, android/README.md): the driver's seat, the
 head's own movement on top of it, centered on the head when the drive starts. The car's whole motion moves the seat
 (its pitch and roll too). Holding both grips turns the controllers into the steering wheel: a turn of the hands of
-half `--wheel-degrees` (90 to 900, 360 by default: 180 degrees each way; at most the car's own turn, twice its
+half `--wheel-degrees` (90 to 360, 360 by default: two arms turn no further; 180 degrees each way; at most the car's own turn, twice its
 `STEER_LOCK`) is the car's full lock, and the wheel in the
 car turns as far as the hands do, stopping where they pass that range (and from there back to straight when they let
 go). The controllers' stick does not steer (another pad's still does). A panel over the dashboard shows the HUD (the lap

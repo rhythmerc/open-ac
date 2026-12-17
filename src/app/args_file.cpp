@@ -329,7 +329,7 @@ HeadsetOptions setting_options(const Lines& lines) {
         else if (a == "--taa-sharpen") h.taa_sharpen = number(v, 0, 1), ++i;
         else if (a == "--grass") h.grass = v != "off", ++i;
         else if (a == "--dynamic-least") h.dynamic_least = std::clamp(std::atoi(v.c_str()), 50, 100), ++i;
-        else if (a == "--wheel-degrees") h.wheel_degrees = std::clamp(std::atoi(v.c_str()), 90, 900), ++i;
+        else if (a == "--wheel-degrees") h.wheel_degrees = std::clamp(std::atoi(v.c_str()), 90, 360), ++i;
         else if (a == "--steer-push") h.steer_push_strength = number(v, 0, 1), ++i;
         else if (a == "--lock-strength") h.lock_strength = number(v, 0, 1), ++i;
         else if (a == "--lockup-cue") h.lockup_cue = number(v, 0, 1), ++i;

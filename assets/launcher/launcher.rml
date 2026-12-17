@@ -471,7 +471,7 @@
 	<section class="set-card">
 		<div class="tabs">
 			<button class="word" data-class-on="set_tab == 'view'" data-event-click="set_tab('view')"><p class="keep">View</p><p class="show">View</p></button>
-			<button class="word" data-class-on="set_tab == 'picture'" data-event-click="set_tab('picture')"><p class="keep">Picture</p><p class="show">Picture</p></button>
+			<button class="word" data-if="!headset" data-class-on="set_tab == 'picture'" data-event-click="set_tab('picture')"><p class="keep">Picture</p><p class="show">Picture</p></button>
 			<button class="word" data-if="headset" data-class-on="set_tab == 'wheel'" data-event-click="set_tab('wheel')"><p class="keep">Wheel</p><p class="show">Wheel</p></button>
 			<button class="word" data-class-on="set_tab == 'general'" data-event-click="set_tab('general')"><p class="keep">General</p><p class="show">General</p></button>
 		</div>
@@ -536,7 +536,7 @@
 		</div>
 		<div class="set-tab" data-if="set_tab == 'wheel'">
 			<div class="setting slim"><div class="what"><p>Wheel turn</p><p class="about">Your hands, lock to lock</p></div>
-				<div class="gauge"><gauge-ticks min="90" max="900" data-attr-at="s_wheel"/><input type="range" min="90" max="900" step="10" data-value="s_wheel"/></div><p class="value">{{s_wheel}}°</p></div>
+				<div class="gauge"><gauge-ticks min="90" max="360" data-attr-at="s_wheel"/><input type="range" min="90" max="360" step="10" data-value="s_wheel"/></div><p class="value">{{s_wheel}}°</p></div>
 			<h3>HAPTICS</h3>
 			<div class="setting slim"><div class="what"><p>Steering force</p><p class="about">The front tires working</p></div>
 				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_force"/><input type="range" min="0" max="100" step="5" data-value="s_force"/></div><p class="value">{{s_force == 0 ? 'Off' : s_force + '%'}}</p></div>
