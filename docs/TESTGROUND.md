@@ -18,6 +18,7 @@ The track's frame: +Y up, +Z ahead, metres.
   30%. Each lane runs flat for 60 m, rises 10 m at its grade to a 40 m plateau and comes down again the same way. Each
   change of grade is eased over 12 m, and walls run along the raised parts.
 - **Skidpad**: a ring 12 m wide on a 40 m radius about (x -150, z 400).
+- **Pad**: a square of road 400 m across about (x -500, z 800), for driving in circles of any size.
 - **Grass** all round, 3 km square, 5 cm below the roads.
 
 The road is drawn with a grid every metre, with a heavier line every ten.
@@ -30,6 +31,7 @@ Each layout places the start; the model is the same.
 | --- | --- | --- | --- |
 | `straight` | z -50, facing +Z | the same | z -90 |
 | `hill_05` .. `hill_30` | halfway up the hill, facing uphill | the same place, facing downhill | the hill's foot, facing uphill |
+| `pad` | the pad's centre, facing +Z | the same | 20 m in from its south edge |
 
 Each layout has its own data: a line along the road (`ai/fast_lane.ai`), a camera, the light, the map's frame and the
 pit crew's side.
@@ -47,4 +49,5 @@ measured from".
 
 - A session starts on any layout. About half the starts with the static reflections (`[CUBEMAP] FACES_PER_FRAME=0`)
   close while drawing the first reflections, and about one in five with six faces a frame; starting again works.
-- Measured on it: the car held at rest on a slope (docs/PHYSICS.md, "Held at rest").
+- Measured on it: the car held at rest on a slope (docs/PHYSICS.md, "Held at rest"); the reference harness's tests
+  (docs/REFERENCE.md).

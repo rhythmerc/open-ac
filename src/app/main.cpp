@@ -18,6 +18,9 @@
 //                                                        the pause's Rain set to none), to see the glass clear
 //                                                        the layout (else each) lapped by the driver of docs/RACE.md in
 //                                                        each car, without a window: their times and what went wrong
+//   open-ac --reference <ac.csv> --track <folder> --layout <name> --car <folder> [--out <ours.csv>] [--from <t>] [--to <t>]
+//                                                        a drive logged in Assetto Corsa driven again on its inputs, its
+//                                                        trace in the same columns (reference_cli.h; tools/ac-reference.py)
 //   open-ac --traffic-check --track <folder> [--layout <name>] [--lanes <fast_lane.aip>] [--traffic-seconds <s>]
 //                                                        the layout's traffic lanes (docs/TRAFFIC.md) read, and how they
 //                                                        sit on its road (traffic_check.h); then the traffic run
@@ -294,6 +297,7 @@
 #include "args_file.h"
 #include "drive.h"
 #include "drive_check.h"
+#include "reference_cli.h"
 #include "traffic_check.h"
 #include "headset.h"
 #include "headset_menu.h"
@@ -684,6 +688,7 @@ int main(int argc, char** argv) {
     bool checks = false;
     bool traffic_checks = false;
     openac::app::TrafficCheckOptions traffic_check;
+    openac::app::ReferenceOptions reference;
     std::string check_cars = "all";
     openac::app::HeadsetOptions headset;
     openac::app::SceneOptions scene;
@@ -835,6 +840,10 @@ int main(int argc, char** argv) {
         else if (a == "--drive-check" && i + 1 < argc) check.laps = std::max(std::atoi(argv[++i]), 1), checks = true;
         else if (a == "--together") check.together = true;
         else if (a == "--traffic-check") traffic_checks = true;
+        else if (a == "--reference" && i + 1 < argc) reference.trace = argv[++i];
+        else if (a == "--out" && i + 1 < argc) reference.out = argv[++i];
+        else if (a == "--from" && i + 1 < argc) reference.from = std::atof(argv[++i]);
+        else if (a == "--to" && i + 1 < argc) reference.to = std::atof(argv[++i]);
         else if (a == "--lanes" && i + 1 < argc) traffic_check.lanes = argv[++i];
         else if (a == "--traffic-seconds" && i + 1 < argc) traffic_check.seconds = std::atof(argv[++i]);
         else if (a == "--cars" && i + 1 < argc) check_cars = argv[++i];
@@ -1074,6 +1083,11 @@ int main(int argc, char** argv) {
             launcher.drive.insert(launcher.drive.end(), argv + first, argv + i + 1);
     }
     if (weather_look) openac::app::use_weather_look(*weather_look, scene.look, scene.clouds, scene.rain, scene.made);
+    if (!reference.trace.empty()) {
+        reference.track = scene.track, reference.layout = scene.layout, reference.car = scene.car;
+        if (reference.out.empty()) reference.out = reference.trace + ".ours.csv";
+        return openac::app::reference_replay(reference);
+    }
     if (traffic_checks) {
         traffic_check.track = scene.track, traffic_check.layout = scene.layout;
         return openac::app::traffic_check(traffic_check);

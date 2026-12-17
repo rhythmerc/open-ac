@@ -8,12 +8,14 @@ Its pieces (the track's frame: +Y up, +Z ahead, metres):
 - hill lanes beside it, each 12 m wide, rising 10 m at its grade (5, 10, 20, 30%) to a 40 m plateau and down again,
   with walls along their raised parts;
 - a skidpad: a ring 12 m wide about a 40 m radius;
+- a pad: a square of road 400 m across about (x -500, z 800), for driving in circles at a fixed steering angle;
 - grass all round, 5 cm below the roads.
 Its layouts each place the start: `straight`, `draw_distance` (the straight's, with probes.kn5: meshes with draw
 distances, and the views that measure them in draw_distance/views.txt), `multilayer` (the straight's, with
 multilayer.kn5: lanes of ksMultilayer_fresnel_nm, a detail normal map or a slot left out each, and a view of each
 in multilayer/views.txt), and `hill_05` .. `hill_30` (on the hill of that grade: AC_START_0 halfway
-up facing uphill, AC_PIT_0 at the same place facing downhill, AC_HOTLAP_START_0 at its foot facing uphill).
+up facing uphill, AC_PIT_0 at the same place facing downhill, AC_HOTLAP_START_0 at its foot facing uphill), and `pad`
+(at the pad's middle, facing +Z).
 """
 import math, os, struct, sys
 
@@ -24,6 +26,7 @@ HILL_X0, HILL_GAP = 60.0, 40.0    # the first lane's center, and between lanes' 
 APPROACH = 60.0                   # flat before each hill (from z 0)
 ROUNDING = 12.0                   # m over which each change of grade is eased
 SKIDPAD = (-150.0, 400.0, 40.0, 12.0)  # center x, z, radius, width
+PAD = (-500.0, 800.0, 400.0)           # center x, z, side
 
 
 # ---- pictures (DDS, DXT1: the game's own pictures' format; each level of detail halved down to 1x1): a grid every
@@ -467,6 +470,13 @@ def build(out):
     rows = [[(cx + (r + d) * math.cos(a), ROAD_Y, cz + (r + d) * math.sin(a)) for d in (w / 2, 0.0, -w / 2)]
             for a in (2 * math.pi * k / 180 for k in range(181))]
     nodes.append(mesh("1ROAD_skidpad", *strip(rows), SKID))
+    # The pad, in 50 m rows.
+    px, pz, side = PAD
+    xs = [px + side / 2 - 50.0 * k for k in range(int(side / 50) + 1)]
+    for k in range(int(side / 50)):
+        z0 = pz - side / 2 + 50.0 * k
+        rows = [[(x, ROAD_Y, z) for x in xs] for z in (z0, z0 + 50.0)]
+        nodes.append(mesh(f"1ROAD_pad{k:02d}", *strip(rows), ROAD))
     # The grass: a 3 km square in 100 m pieces.
     for gx in range(-15, 15):
         for gz in range(-10, 20):
@@ -540,6 +550,8 @@ def build(out):
     layout("multilayer", ((0, ROAD_Y, -50), (0, 0, 1)), ((0, ROAD_Y, -50), (0, 0, 1)), ((0, ROAD_Y, -90), (0, 0, 1)),
            [(0.0, ROAD_Y, float(z)) for z in range(-90, 1900, 2)], 20.0, models=["multilayer.kn5"])
     open(os.path.join(out, "multilayer", "views.txt"), "w").write("".join("%s %.4f %.4f %.4f %.6f %.6f\n" % v for v in views))
+    layout("pad", ((px, ROAD_Y, pz), (0, 0, 1)), ((px, ROAD_Y, pz), (0, 0, 1)), ((px, ROAD_Y, pz - side / 2 + 20), (0, 0, 1)),
+           [(px, ROAD_Y, float(z)) for z in range(int(pz - side / 2 + 10), int(pz + side / 2 - 10), 2)], side)
     for i, grade in enumerate(HILLS):
         xc = HILL_X0 + i * HILL_GAP
         g = grade / 100.0

@@ -62,6 +62,9 @@
   `--rain-drops`, `--rain-lamps`, `--splashes`, `--splash-reach <m>`, `--spray`, `--wet-grip`, `--rain-sound`,
   `--rain-sound-spatial`, `--drawn-shelter`, `--wet-lamps <side>`, `--dark-shadows on|off`, `--car-wet on|off` (the cars wet: "Wet cars");
   `--storm <0..1>` lightning and thunder (Enhanced; `open-ac --thunder-clips <folder>` writes thunder to hear).
+- **Reference harness** (docs/REFERENCE.md): `tools/ac-reference.py all --car <car> --test <test>` drives the vanilla
+  copy through a virtual pad on the test ground, logs its telemetry, replays the inputs in open-ac (`--reference`) and
+  compares (`~/.cache/open-ac-reference/<car>/<test>/compare.png`). Steam must run; one AC at a time.
 - **AC with CSP** (the reference for the modded look): `tools/ac-sweep.py --csp [--content <folder>] --out <dir> --track <t>`
   runs AC with the player's Custom Shaders Patch in its own copy (`~/.cache/open-ac-csp`), then open-ac, side by side;
   `--content`: mods unpacked outside the install (`open-ac --install-mod <archive> --folder <dir>`). Steam must run.

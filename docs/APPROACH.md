@@ -45,7 +45,7 @@ and angle, the load, the tire core and surface temperatures, pressure, the suspe
 speed; for the car the speed, accelerations, velocity, the engine's rpm, gear, the pedals and the steering angle, the
 turbo's boost and the fuel. Its layout is the one community readers document.
 
-The harness (`tools/reference`, to come):
+The harness (`tools/ac-reference.py`, `tools/reference`; how to run it and what it has measured: docs/REFERENCE.md):
 
 1. **A logger** running inside the game's Wine prefix (Proton) or beside it on Windows: it samples the physics page at
    the physics rate and writes a trace (CSV or a small binary format) with the session's car, track, setup and the
