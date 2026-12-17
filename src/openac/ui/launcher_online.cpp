@@ -80,7 +80,7 @@ void LauncherView::State::set_online(const std::string& to) {
 
 bool LauncherView::State::online_locks(const std::string& e) const {
     if (!ol_locked) return false;
-    static const char* const kHosts[] = {"pick_track", "pick_layout", "pick_weather", "pick_start", "pick_mode", "pick_fill", "less", "more",
+    static const char* const kHosts[] = {"pick_track", "pick_layout", "step_layout", "pick_weather", "pick_start", "pick_mode", "pick_fill", "less", "more",
                                          "press_place", "pick_opponent", "pick_traffic_fill", "pick_density", "press_traffic",
                                          "toggle_traffic", "pick_look", "pick_pace"};
     for (const char* h : kHosts)

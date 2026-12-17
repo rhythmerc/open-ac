@@ -7,8 +7,9 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
 
 - **Car**: the chosen car's name, power, weight and picture, its skins; beside it every car of the install, found by
   name, class and brand.
-- **Track**: the chosen track's name, length and picture with its outline over it, its layouts; beside it every track,
-  found by name and country.
+- **Track**: the chosen track's name, length and picture with its outline over it, and under it a Layout stepper (its
+  arrows go round the track's layouts, the layout's name and "2 of 7" between them); beside it every track, found by
+  name and country.
 - **Mode**: on the left, the mode as three cards (Hot lap "Alone, on the clock", Race "AI grid, laps", Free roam "Open
   roads, traffic"), the chosen one with the accent's edge; the weather; the time of day. Each setting is a row: its
   icon, its name, a ruler (a hairline with ticks and a needle, `<ruler>`, ui/launcher_elements.h) or words, and its

@@ -176,10 +176,10 @@
 		<div class="packed" data-if="tp_state == 'packed'">
 			<div class="pack-head"><line-icon name="pack"/><p class="grow"><span class="strong">Packed for the headset</span>&nbsp;<span class="quiet">{{tp_packed}}</span></p></div>
 		</div>
-		<div class="layouts" data-if="layouts.size > 1 &amp;&amp; !ol_locked">
-			<p class="quiet">Layout</p>
-			<div class="choice"><button class="word" data-for="l : layouts" data-class-on="l.id == layout_id" data-event-click="pick_layout(l.id)"><p class="keep">{{l.name}}</p><p class="show">{{l.name}}</p></button></div>
-		</div>
+		<div class="ol-row layout-step" data-if="layouts.size > 1 &amp;&amp; !ol_locked"><line-icon name="freeroam"/><p class="grow">Layout</p>
+			<button class="round" data-event-click="step_layout('-')"><line-icon name="left"/></button>
+			<div class="layout-now"><p class="ol-value">{{layout_name}}</p><p class="quiet small">{{layout_fig}}</p></div>
+			<button class="round" data-event-click="step_layout('+')"><line-icon name="right"/></button></div>
 	</section>
 	<!-- A guest's: the host's pick and who's in. -->
 	<section class="shelf panel picked" data-if="ol_locked">

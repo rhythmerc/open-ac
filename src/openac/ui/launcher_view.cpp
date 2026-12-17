@@ -152,7 +152,7 @@ bool LauncherView::State::bind() {
     const std::pair<const char*, Rml::String*> texts[] = {
         {"screen", &v_screen}, {"car_name", &car_name}, {"car_bhp", &car_bhp}, {"car_line", &car_line}, {"car_picture", &car_picture},
         {"skin_name", &skin_name}, {"track_name", &track_name}, {"track_km", &track_km}, {"track_line", &track_line},
-        {"track_picture", &track_picture}, {"track_outline", &track_outline}, {"car_id", &car_id}, {"skin_id", &skin_id},
+        {"track_picture", &track_picture}, {"track_outline", &track_outline}, {"layout_name", &layout_name}, {"layout_fig", &layout_fig}, {"car_id", &car_id}, {"skin_id", &skin_id},
         {"track_id", &track_id}, {"layout_id", &layout_id}, {"weather_id", &weather_id}, {"start_id", &start_id},
         {"session_line", &session_line}, {"car_query", &car_query}, {"track_query", &track_query}, {"kind", &kind}, {"brand", &brand}, {"have", &have},
         {"country", &country}, {"car_hint", &car_hint}, {"track_hint", &track_hint}, {"clock", &clock}, {"folder", &folder}, {"folder_name", &folder_name}, {"app_version", &app_version},
@@ -213,7 +213,7 @@ bool LauncherView::State::bind() {
     ok &= c.Bind("traffic_choosing", &traffic_choosing) && c.Bind("traffic_lanes", &traffic_lanes);
     ok &= c.Bind("stations", &stations) && c.Bind("time", &time) && c.Bind("car_letters", &car_letters) && c.Bind("track_letters", &track_letters) && c.Bind("folder_usable", &folder_usable) && c.Bind("headset", &v_headset) && c.Bind("base_files", &base_files);
     ok &= c.Bind("manager", &manager);
-    for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "pick_weather", "pick_start", "pick_kind", "drive",
+    for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "step_layout", "pick_weather", "pick_start", "pick_kind", "drive",
                              "cancel", "choose_folder", "use_folder", "look_again", "hs_pick", "hs_tab", "hs_which", "hs_send", "send_base",
                              "try_again", "back", "pick_mode", "pick_fill", "less", "more", "press_place", "pick_opponent", "to_grid",
                              "pick_traffic_fill", "pick_density", "press_traffic", "toggle_traffic", "to_traffic",
@@ -446,6 +446,15 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         }
         if (const launcher::Track* t = track(); t && !t->here) download(Kind::Track, t->id);
     } else if (name == "pick_layout") session.layout = arg;
+    else if (name == "step_layout") { // (the stepper's arrows: "-" or "+", round the track's layouts)
+        if (const launcher::Track* t = track(); t && !t->layouts.empty()) {
+            const int n = int(t->layouts.size());
+            int at = 0;
+            while (at < n && t->layouts[size_t(at)].id != session.layout) ++at;
+            at = at == n ? 0 : (at + (arg == "-" ? n - 1 : 1)) % n;
+            session.layout = t->layouts[size_t(at)].id;
+        }
+    }
     else if (name == "pick_weather") session.weather = arg;
     else if (name == "pick_look") session.weather_look = arg == "vanilla" ? "vanilla" : "enhanced";
     else if (name == "pick_pace") session.time_speed = std::atoi(arg.c_str());
@@ -493,17 +502,21 @@ void LauncherView::State::describe() {
     }
     for (const Choice& k : skins)
         if (k.id == session.skin) skin_name = k.name, car_picture = k.note;
-    track_name.clear(), track_km.clear(), track_line.clear(), track_picture.clear(), track_outline.clear(), layouts.clear();
+    track_name.clear(), track_km.clear(), track_line.clear(), track_picture.clear(), track_outline.clear(), layouts.clear(), layout_name.clear(), layout_fig.clear();
     std::string track_sub;
     if (const launcher::Track* t = track()) {
         track_name = t->name, track_line = t->country;
         if (t->layouts.size() > 1)
-            for (const launcher::Layout& l : t->layouts) layouts.push_back({l.id, l.name, "", ""});
+            for (const launcher::Layout& l : t->layouts) {
+                if (l.id == session.layout) layout_fig = std::to_string(layouts.size() + 1) + " of " + std::to_string(t->layouts.size());
+                layouts.push_back({l.id, l.name, "", ""});
+            }
         if (const launcher::Layout* l = layout()) {
             if (l->length > 0) track_km = kilometres(l->length);
             track_line = joined(track_line, l->boxes > 0 ? count_of(l->boxes, "pit box", "pit boxes") : "", " \xC2\xB7 ");
             track_picture = l->picture, track_outline = l->outline;
             track_sub = joined(l->name, track_km.empty() ? "" : track_km + " km", ", ");
+            layout_name = l->name;
         }
     }
     std::string weather;

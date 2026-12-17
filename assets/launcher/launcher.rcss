@@ -42,7 +42,7 @@ picture { box-sizing: border-box; }
 .booth { width: 100%; border-radius: 20dp; background-color: var(--oa-surface); }
 .photo { width: 100%; background-color: #2a3342; }
 
-.skins, .layouts { display: flex; flex-direction: column; gap: 8dp; }
+.skins { display: flex; flex-direction: column; gap: 8dp; }
 .row-scroll { display: flex; gap: 10dp; overflow: auto hidden; padding-bottom: 12dp; }
 .row-scroll scrollbarhorizontal { height: 6dp; }
 .swatch { flex: 0 0 auto; width: 46dp; height: 46dp; border-radius: 13dp; border: 1dp var(--oa-text-2); padding: 1.5dp; }
@@ -50,9 +50,11 @@ picture { box-sizing: border-box; }
 .swatch picture { width: 100%; height: 100%; border-radius: 11dp; }
 
 .view { position: relative; flex: 0 0 auto; height: 210dp; }
-/* A track's layouts take what is left below its picture, scrolled when there are more. */
-.layouts { flex: 1 1 0; min-height: 0; }
-.layouts .choice { flex: 1 1 0; min-height: 0; overflow: hidden auto; align-content: flex-start; }
+/* The Layout stepper sits under the picture. */
+.layout-step { flex: 0 0 auto; height: 72dp; margin-top: 18dp; }
+.layout-step p.grow { flex: 0 0 auto; }
+.layout-now { display: block; flex: 1 1 0; min-width: 0; overflow: hidden; text-align: center; }
+.layout-now p { display: block; white-space: nowrap; }
 .view .photo { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 20dp; }
 .view .dim { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 20dp; background-color: #0a0f1873; }
 .view .outline { position: absolute; top: 8%; left: 8%; width: 84%; height: 84%; }
@@ -514,7 +516,6 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 	.pack-acts .primary, .pack-acts .link { height: 38dp; line-height: 38dp; }
 	.pack-acts .small-button { height: 34dp; line-height: 31dp; padding: 0 14dp; }
 	.stage.packing .hero, .stage.packed .hero { font-size: 48dp; letter-spacing: -2.4dp; }
-	.stage.packing .layouts .word { font-size: 15dp; }
 	.jobs { right: 28dp; }
 	#mode { gap: 16dp; }
 	#mode .stage { flex: 0 0 410dp; max-width: 410dp; } /* (the race's grid head needs the rest: about 530 dp) */

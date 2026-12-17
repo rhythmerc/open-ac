@@ -379,6 +379,16 @@ TEST(launcher_used) {
     CHECK(s.car == "bare");
     u.click(520, 725); // the session's bar: Track
     CHECK(u.view->screen() == ui::LauncherView::Screen::Track && s.track == "two");
+    // The Layout stepper under the picture, round the track's layouts both ways.
+    const std::string first = s.layout;
+    u.click(507, 513); // its right arrow
+    CHECK(s.layout != first && !s.layout.empty());
+    u.click(507, 513);
+    CHECK(s.layout == first);
+    u.click(169, 513); // its left
+    CHECK(s.layout != first);
+    u.click(169, 513);
+    CHECK(s.layout == first);
     // From one part of a card to the next (y 260: its words' top edge) is still the card.
     u.finger(SDL_EVENT_FINGER_DOWN, 900, 260), u.finger(SDL_EVENT_FINGER_UP, 901, 261);
     u.settle();

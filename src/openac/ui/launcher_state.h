@@ -158,7 +158,7 @@ struct LauncherView::State {
     // Bound.
     Rml::String v_screen = "folder";
     Rml::String car_name, car_bhp, car_line, car_picture, skin_name;
-    Rml::String track_name, track_km, track_line, track_picture, track_outline;
+    Rml::String track_name, track_km, track_line, track_picture, track_outline, layout_name, layout_fig; // (the stepper's: "Daishi PA", "1 of 7")
     Rml::String car_id, skin_id, track_id, layout_id, weather_id, start_id, session_line;
     std::vector<Card> cars, tracks;
     std::vector<Choice> skins, layouts, weathers, starts, kinds, brands, countries;
