@@ -40,11 +40,16 @@ traces are the player's own, from their install, and stay out of the repository.
 | `straight` | straight | first gear, full throttle up the gears at 97% of the limit, the gas lifted in gear 6 s, half brake to a stop: the engine and gearing, engine braking |
 | `coast` | straight | the H-pattern shifter: up to fourth, neutral 12 s from top speed, the brake at 0.25, 0.5, 0.75 and full: aero drag, the brakes |
 | `rolldown` | straight | second gear to 60 km/h, neutral and rolling to 3 km/h: the rolling resistance |
+| `brake` | straight | full throttle to 100 km/h, then the brake fully to a stop: ABS |
+| `launch` | straight | full throttle from a standstill up the gears to 140 km/h: traction control at a launch |
+| `spin` | pad | 60 km/h, then the wheel at 90 degrees and full throttle 4 s: traction control |
 | `throttle` | straight | the gas held at 0.05 .. 0.7 for 2 s each: the pedal's map, part-throttle torque, the turbo |
 | `circle` | pad | the wheel at 90 degrees right; 30 km/h held 10 s, full gas 3 s, lifted 3 s, half brake: steady cornering, the differential under power and coasting |
 | `probe`, `console` | straight | checks of the inputs; `console` runs `~/.cache/open-ac-reference/console.py` each time it changes |
 
-The `pad` layout is the test ground's 400 m square of road (docs/TESTGROUND.md).
+The `pad` layout is the test ground's 400 m square of road (docs/TESTGROUND.md). `--abs` and `--tc` (`off`, the default,
+`factory`, `on`) set the game's assists for a run; its folder's name says them (`brake-abs_factory`), and the replay
+uses the same.
 
 ## What the game does with its inputs and telemetry
 
@@ -68,6 +73,18 @@ Measured with this harness, on AC 1.16.4 (shared memory version 1.7).
   `FRONT_SHARE`), linear in the pedal (the Abarth 500 in neutral: 0.40 g at a quarter pedal, 0.73 g at half).
 - **Pedal map**: `throttle.lut` (pedal percent → throttle percent), which no file names and every car has, shapes the
   gas: the MX-5's acceleration at 5..70% gas held in third agrees with it applied, within 0.03 g.
+- **ABS and traction control** (assists.ini's `ABS` and `TRACTION_CONTROL`: 0 off, 1 factory, 2 on; the telemetry's
+  `abs` and `tc` are the limit in use, 0 when off). Factory is the car's own by `PRESENT`: the MX-5 ND's (0.11), none
+  for the Miata NA (`PRESENT=0`), whose front wheels lock. On uses the file's numbers even where `PRESENT=0` (the
+  Miata: 0.10 at 70 Hz) and, for a car with no `[ABS]` (the BMW M3 E30), 0.11 at about 250 Hz (a 30 ms cycle as the
+  MX-5's at 250).
+  - ABS: the front wheels' slip in a cycle at the rate, the brake let go entirely (the wheel spinning up at about
+    1000 rad/s²) past the limit and pressed entirely once the wheel has caught up (+0.02): at 70 Hz each decision
+    lasts one period (the Miata: 15 ms off, 15 on), and it stops worse than with locked wheels (0.68 g against 0.87).
+    The MX-5 at 250 Hz lets go 15 ms after the limit is crossed, at -0.17..-0.19.
+  - Traction control: the same with the throttle, the pedal's telemetry left at 1. The Corvette C7 (0.08, 135 Hz,
+    from 50 km/h): the throttle shut past the limit (the engine falling 19,000 rpm/s) and given back at a slip of
+    about 0.02, a 45 ms cycle. At a launch on the dry it never acts (the wheels spin only below 48 km/h).
 - **Aero drag** agrees with ours from `aero.ini` (the Abarth coasting in neutral from 170 to 135 km/h: 3.9e-5 g per
   (m/s)² in both).
 - **Differential**: the MX-5's (`POWER=0.6`) holds its rear wheels together under power round the circle (their

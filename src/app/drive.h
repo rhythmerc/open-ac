@@ -139,6 +139,8 @@ struct DriveOptions {
     // The gearbox as the player shifts it (the car screen's Transmission, --transmission manual): B up a gear, A down one.
     // Else automatic, reverse while B is held (docs/DRIVING.md).
     bool manual = false;
+    // ABS and traction control as the player chose them (--abs, --tc; the launcher's Assists): the car's own by default.
+    sim::Aids aids;
     TrafficOptions traffic;
     unsigned race_seed = 0; // who drives the other cars (sim::Field::reset); 0: anyone
     double strength = 1;    // theirs (sim::PaceOptions::strength), the same all race

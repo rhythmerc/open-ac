@@ -264,6 +264,25 @@ CarSpec read_car_spec(const std::map<std::string, std::string>& data, const std:
         r.get("DATA", "FRONT_SHARE", c.brake_front_share);
         r.opt("DATA", "HANDBRAKE_TORQUE", c.handbrake_torque);
     }
+    if (files.find("electronics.ini")) {
+        const ac::AcIni ini = ini_of("electronics.ini");
+        const Reader r{ini, "electronics.ini", c.notes};
+        auto aid = [&](const char* section, AidSpec& a) {
+            if (!ini.has(section)) return;
+            float present = 0, active = 0;
+            r.opt(section, "PRESENT", present);
+            r.opt(section, "ACTIVE", active);
+            a.listed = true, a.present = present != 0, a.active = active != 0;
+            r.opt(section, "SLIP_RATIO_LIMIT", a.slip_ratio_limit);
+            r.opt(section, "RATE_HZ", a.rate_hz);
+            r.opt(section, "MIN_SPEED_KMH", a.min_speed_kmh);
+            const std::optional<std::string> curve = ini.get(section, "CURVE");
+            if (curve && !curve->empty())
+                for (const auto& [level, limit] : lut_file(files, curve, c.notes)) a.levels.push_back(limit);
+        };
+        aid("ABS", c.abs);
+        aid("TRACTION_CONTROL", c.traction_control);
+    }
     {
         const ac::AcIni ini = ini_of("aero.ini");
         const Reader r{ini, "aero.ini", c.notes};

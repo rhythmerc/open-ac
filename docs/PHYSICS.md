@@ -73,6 +73,22 @@ ours and is listed under "Our choices", to be compared with the game through the
     game; coasting they part by the circle (docs/REFERENCE.md). The automatic clutch engages between `MIN_RPM` and `MAX_RPM`, out while a shift
   lasts. The automatic gearbox shifts up past `UP` and down under `DOWN` (by the car's speed through the gear) and
   goes to first when the throttle opens, to reverse when asked and slow.
+- **Electronics** (electronics.ini): ABS (`[ABS]`) and traction control (`[TRACTION_CONTROL]`), each as the player
+  chooses: Off; Factory (the default), the car's own where `PRESENT` is 1; On, one for any car, from the car's own
+  numbers where its file lists them (many cars without one do), else open-ac's (ABS: a slip ratio limit of 0.11 at
+  250 Hz, as the game gives a car whose files list none; traction control: 0.1 at 150 Hz from 20 km/h, ours, as every
+  car of the game lists one). `CURVE`'s levels are read, not yet chosen: the limit is `SLIP_RATIO_LIMIT`.
+  - ABS decides at `RATE_HZ`. A wheel braking past `SLIP_RATIO_LIMIT` has its brake let go entirely; once it turns
+    nearly as fast as the car moves (its slip ratio above −0.02) it has its brake again, entirely. The handbrake is
+    not touched.
+  - Traction control decides at `RATE_HZ`, above `MIN_SPEED_KMH`. A driven wheel spinning past `SLIP_RATIO_LIMIT`
+    shuts the throttle entirely; once the driven wheels' slip is back under 0.02 the throttle is the pedal's again.
+    The pedal reads as pressed.
+  - ✔ The game: the same choices (its assists.ini's ABS and TRACTION_CONTROL 0, 1, 2), the brake let go and pressed
+    whole in a cycle at the rate, the throttle shut and given back whole (docs/REFERENCE.md). The Corvette C7 at full
+    throttle round the pad from 60 km/h: without traction control it spins in both; with it, both hold the same yaw
+    (0.42..0.55 rad/s) and speed. The depth of the cycle is our tire's: it peaks at a greater slip than the game's, so
+    some wheels the game's ABS works on stay under the limit in ours.
 - **Held at rest**: with its level speed under 0.1 m/s and the engine not driving the wheels (no gear, the clutch out,
   or the throttle under 0.05), the car is held: each step its level speed and its turn about the vertical shrink with
   a time constant of 4 ms, by a force at most its weight. On a slope it creeps downhill at the slope's pull × 4 ms
@@ -154,5 +170,5 @@ caster), and at a standstill; the axis's geometry as the wheel turns and moves. 
 `COAST`, `PRELOAD`) checked against more cars, the centre's of four-wheel drive; the electronic differential lock
 (`[EDL]`); `CX_MULT`, `CAMBER_GAIN`, camber from the suspension's
 motion, `RELAXATION_LENGTH`, `ROLLING_RESISTANCE_SLIP`, `SPEED_SENSITIVITY`; tire temperature and wear; the wings'
-height tables and angle changes; `PACKER_RANGE`; `ROD_LENGTH`; the hubs' masses; the shifts' times (`CHANGE_UP_TIME`); electronics (ABS,
-traction control); fuel use; damage.
+height tables and angle changes; `PACKER_RANGE`; `ROD_LENGTH`; the hubs' masses; the shifts' times (`CHANGE_UP_TIME`); the tire's longitudinal peak slip and the ABS
+cycle's depth with it; fuel use; damage.

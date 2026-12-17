@@ -46,6 +46,8 @@
 //   --traffic-seed <n>                                   (a drive) the same traffic again (its drivers, skins, choices)
 //   --free-roam                                          (a drive) no clock: the HUD's free roam, no best lap kept
 //   --transmission manual                                (a drive) the gearbox shifted by the player (DRIVING.md)
+//   --abs off|factory|on, --tc off|factory|on             (a drive, --reference) ABS, traction control: none, the car's own
+//                                                        (the default), one for any car (PHYSICS.md "Electronics")
 //   --traffic [<cars>] [--traffic-lanes <fast_lane.aip>] [--traffic-cars <name>,<name>...]
 //                                                        (a drive) traffic on the layout's lanes, as many as its
 //                                                        density wants (or at most <cars> at once), drawn as those cars
@@ -856,6 +858,11 @@ int main(int argc, char** argv) {
         else if (a == "--traffic-lanes" && i + 1 < argc) scene.traffic.lanes = argv[++i];
         else if (a == "--free-roam") scene.free_roam = true;
         else if (a == "--transmission" && i + 1 < argc) scene.manual = std::string(argv[++i]) == "manual";
+        else if ((a == "--abs" || a == "--tc") && i + 1 < argc) {
+            const std::optional<openac::sim::Aid> aid = openac::sim::aid_named(argv[++i]);
+            if (!aid) return std::fprintf(stderr, "%s takes off, factory or on\n", a.c_str()), 2;
+            (a == "--abs" ? scene.aids.abs : scene.aids.traction_control) = *aid;
+        }
         else if (a == "--traffic-density" && i + 1 < argc) scene.traffic.density = argv[++i];
         else if (a == "--traffic-seed" && i + 1 < argc) scene.traffic.seed = unsigned(std::strtoul(argv[++i], nullptr, 10));
         else if (a == "--traffic-cars" && i + 1 < argc)
@@ -1084,7 +1091,7 @@ int main(int argc, char** argv) {
     }
     if (weather_look) openac::app::use_weather_look(*weather_look, scene.look, scene.clouds, scene.rain, scene.made);
     if (!reference.trace.empty()) {
-        reference.track = scene.track, reference.layout = scene.layout, reference.car = scene.car;
+        reference.track = scene.track, reference.layout = scene.layout, reference.car = scene.car, reference.aids = scene.aids;
         if (reference.out.empty()) reference.out = reference.trace + ".ours.csv";
         return openac::app::reference_replay(reference);
     }
@@ -1133,7 +1140,7 @@ int main(int argc, char** argv) {
         d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.cell_levels = scene.cell_levels, d.draw_limit = scene.draw_limit, d.blocks = scene.blocks, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
         d.weather = scene.weather, d.made = scene.made, d.fog_km = scene.fog_km, d.wind = scene.wind, d.wind_heading = scene.wind_heading, d.storm = scene.storm, d.storm_strike = scene.storm_strike, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look;
         d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.rain = scene.rain, d.game = scene.game;
-        d.traffic = scene.traffic, d.free_roam = scene.free_roam, d.manual = scene.manual;
+        d.traffic = scene.traffic, d.free_roam = scene.free_roam, d.manual = scene.manual, d.aids = scene.aids;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;
         // In the lobby first, as the launcher will be (lobby_wait_cli.h).
         if (scene.multiplayer.lobby_wait && (scene.multiplayer.host || !scene.multiplayer.join.empty()) &&

@@ -64,7 +64,7 @@ OtherCar opponent_of(const std::string& arg) {
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
     Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps",
                     "--clouds", "--rain", "--wet", "--puddles", "--ripples", "--rain-drops", "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--car-wet", "--wet-grip", "--rain-sound", "--rain-sound-spatial", "--wipers", "--wiper-sound",
-                    "--weather-look", "--cloud-cover", "--fog-km", "--wind", "--storm", "--time-speed", "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density", "--transmission"};
+                    "--weather-look", "--cloud-cover", "--fog-km", "--wind", "--storm", "--time-speed", "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density", "--transmission", "--abs", "--tc"};
     const Lines flags = {"--free-roam"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
     Lines out = without(lines, valued, flags);
@@ -78,6 +78,8 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
     std::snprintf(time, sizeof time, "%d:%02d", minutes / 60, minutes % 60);
     add("--time", time);
     if (d.manual) add("--transmission", "manual");
+    if (d.aids.abs != sim::Aid::Factory) add("--abs", sim::aid_name(d.aids.abs));
+    if (d.aids.traction_control != sim::Aid::Factory) add("--tc", sim::aid_name(d.aids.traction_control));
     // The look: its preset (Vanilla too: Enhanced is the default), or each switch.
     if (const std::string name = d.look.name(); name != "custom") {
         add("--preset", name);

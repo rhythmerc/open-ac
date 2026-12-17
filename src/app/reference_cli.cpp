@@ -89,6 +89,7 @@ int reference_replay(const ReferenceOptions& opt) {
     std::printf("reference: %s, steering lock %.0f degrees, ratio %.2f\n", spec.name.c_str(), spec.steer_lock, spec.steer_ratio);
     for (const std::string& n : spec.notes) std::printf("  note: %s\n", n.c_str());
     sim::CarSim car(spec, ground);
+    car.set_aids(opt.aids);
     // The game's practice starts in the pits.
     sim::V3 at{0, 0, 0}, way{0, 0, 1};
     for (const char* name : {"AC_START_0", "AC_PIT_0"})

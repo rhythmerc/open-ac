@@ -8,8 +8,19 @@
 #include "openac/sim/track_collision.h"
 
 #include <array>
+#include <optional>
+#include <string_view>
 
 namespace openac::sim {
+
+// An electronic aid as the player chooses it, as Assetto Corsa offers it: none; the car's own where it has one
+// (electronics.ini's PRESENT), the default; or one for any car (docs/PHYSICS.md "Electronics").
+enum class Aid { Off, Factory, On };
+std::optional<Aid> aid_named(std::string_view name); // "off", "factory", "on"
+const char* aid_name(Aid aid);
+struct Aids {
+    Aid abs = Aid::Factory, traction_control = Aid::Factory;
+};
 
 struct Controls {
     double throttle = 0, brake = 0; // 0..1
@@ -87,6 +98,12 @@ public:
     static constexpr double kPinSpeed = 0.1, kPinTime = 0.004;
     CarSim(CarSpec spec, const Ground& ground);
 
+    // The player's choice of ABS and traction control, and whether each is working in this car by it.
+    void set_aids(const Aids& aids);
+    const Aids& aids() const { return aids_; }
+    bool abs_working() const { return abs_.on; }
+    bool traction_control_working() const { return tc_.on; }
+
     // At rest over `ground_point` facing `forward` (its level part), on its wheels' design heights, tilted to the
     // ground's slope there.
     void place(const V3& ground_point, const V3& forward);
@@ -151,6 +168,15 @@ private:
     M3 inertia_, inertia_inv_;
     double shift_wait_ = 0;
     double last_clutch_torque_ = 0; // N m the clutch carried the step before (+ the engine driving)
+    // An aid at work: its slip ratio limit, how often it decides, and what it decided last (ABS: each wheel's brake let
+    // through; traction control: the throttle let through).
+    struct AidState {
+        bool on = false;
+        double limit = 0.1, period = 0, min_speed = 0, wait = 0;
+        std::array<double, 4> pass{1, 1, 1, 1};
+    };
+    Aids aids_;
+    AidState abs_, tc_;
     double wetness_ = 0, water_ = 0;
     V3 wind_;
     std::array<double, 2> wet_grip_{1, 1}, wet_kerb_{1, 1}; // each axle's (front, rear), on a road and on a kerb

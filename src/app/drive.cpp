@@ -1402,6 +1402,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
                 sim::read_car_hull(spec, opt.car);
                 for (const std::string& n : spec.notes) std::printf("note: physics: %s\n", n.c_str());
                 d->sim_ = std::make_unique<sim::CarSim>(std::move(spec), *d->road());
+                d->sim_->set_aids(opt.aids);
                 d->car_folder_ = opt.car, d->game_folder_ = game_folder(opt.game, opt.car);
             }
         } else {

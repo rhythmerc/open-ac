@@ -18,6 +18,13 @@ constexpr double kSlipFloor = 3;        // m/s: the least speed slips are measur
 constexpr double kPeakSlipRatio = 0.12; // the slip ratio of peak longitudinal grip
 constexpr double kClutchStiffness = 2000; // N m s/rad: a locked clutch's coupling
 constexpr double kLockStiffness = 2000;   // N m s/rad: a differential's coupling while it holds
+// An aid lets a wheel's brake go (ABS) or the throttle (traction control) until the slip ratio is back within this of
+// none. (Traction control, measured: the throttle back at about 0.02. ABS: the game's tire overshoots to +0.02 and it
+// brakes again past 0; ours, without its relaxation, comes back to 0 from below.)
+constexpr double kAidCaughtUp = 0.02;
+// An aid switched On in a car whose files list none (docs/PHYSICS.md "Electronics").
+const AidSpec kGenericAbs{true, false, false, 0.11f, 250, 0, {}}; // (measured: a car without [ABS], On)
+const AidSpec kGenericTc{true, false, false, 0.1f, 150, 20, {}}; // (ours: every car of the game lists one)
 constexpr double kShiftTime = 0.12;     // s with the clutch out at a shift
 constexpr double kBodyStiffness = 400;  // N/m per kg of the car: the body against the ground and walls
 constexpr double kBodyDamping = 40;     // N s/m per kg
@@ -65,6 +72,31 @@ struct Contact {
 
 } // namespace
 
+std::optional<Aid> aid_named(std::string_view name) {
+    if (name == "off") return Aid::Off;
+    if (name == "factory") return Aid::Factory;
+    if (name == "on") return Aid::On;
+    return std::nullopt;
+}
+
+const char* aid_name(Aid aid) { return aid == Aid::Off ? "off" : aid == Aid::On ? "on" : "factory"; }
+
+void CarSim::set_aids(const Aids& aids) {
+    aids_ = aids;
+    // Factory: the car's own (PRESENT). On: the car's numbers where it lists them, else kGenericAbs / kGenericTc.
+    auto pick = [](Aid chosen, const AidSpec& spec, const AidSpec& generic, AidState& into) {
+        const bool on = chosen == Aid::On || (chosen == Aid::Factory && spec.present);
+        const AidSpec& use = spec.listed ? spec : generic;
+        into = {};
+        into.on = on;
+        into.limit = use.slip_ratio_limit;
+        into.period = use.rate_hz > 0 ? 1 / use.rate_hz : 0;
+        into.min_speed = use.min_speed_kmh / 3.6;
+    };
+    pick(aids.abs, spec_.abs, kGenericAbs, abs_);
+    pick(aids.traction_control, spec_.traction_control, kGenericTc, tc_);
+}
+
 CarSim::CarSim(CarSpec spec, const Ground& ground) : spec_(std::move(spec)), ground_(ground) {
     const double m = spec_.mass;
     const double to_front = spec_.wheelbase * (1 - spec_.cg_front), to_rear = spec_.wheelbase * spec_.cg_front;
@@ -80,6 +112,7 @@ CarSim::CarSim(CarSpec spec, const Ground& ground) : spec_(std::move(spec)), gro
     inertia_ = diagonal(d);
     inertia_inv_ = diagonal({1 / d.x, 1 / d.y, 1 / d.z});
     s_.engine_omega = rad(spec_.idle_rpm * 6);
+    set_aids(aids_);
 }
 
 void CarSim::set_wet(double wetness, double water) {
@@ -362,7 +395,22 @@ void CarSim::step(const Controls& c) {
     engage = std::min(engage, 1 - std::clamp(c.clutch, 0.0, 1.0));
     if (shift_wait_ > 0 || ratio == 0) engage = 0;
     s_.clutch = engage;
-    const double t_engine = engine_torque(c.throttle, rpm);
+    // Traction control: at its rate, above its least speed, a driven wheel spinning past the slip ratio limit shuts the
+    // throttle, until the driven wheels' slip is back under kAidCaughtUp; then the throttle again, whole (docs/PHYSICS.md
+    // "Electronics"). The pedal stays as pressed.
+    double throttle = c.throttle;
+    if (tc_.on && throttle > 0 && forward_speed() > tc_.min_speed) {
+        if ((tc_.wait -= dt) <= 0) {
+            tc_.wait = std::max(tc_.wait + tc_.period, 0.0);
+            double most = -1e9;
+            for (size_t i = 0; i < 4; ++i)
+                if (share[i] > 0) most = std::max(most, s_.wheels[i].slip_ratio);
+            if (most > tc_.limit) tc_.pass[0] = 0;
+            else if (most < kAidCaughtUp) tc_.pass[0] = 1;
+        }
+        throttle *= tc_.pass[0];
+    } else tc_.pass[0] = 1, tc_.wait = 0;
+    const double t_engine = engine_torque(throttle, rpm);
     const double ie = std::max(0.01f, spec_.engine_inertia);
     // The engine's and the wheels' spins, solved together (implicitly) with what couples them: the clutch between the
     // engine and the gearbox, and each differential between what it drives. Each coupling carries a torque of its
@@ -438,10 +486,22 @@ void CarSim::step(const Controls& c) {
     last_clutch_torque_ = clutch == SIZE_MAX ? 0 : couplings[clutch].tau;
     // Brakes and rolling resistance: friction toward a stop, never past it.
     const double brake = std::clamp(c.brake, 0.0, 1.0), hand = std::clamp(c.handbrake, 0.0, 1.0);
+    // ABS: at its rate, a wheel braking past the slip ratio limit has its brake let go, until it turns nearly as fast
+    // as the car moves (its slip ratio above -kAidCaughtUp); then the brake again, whole (docs/PHYSICS.md "Electronics").
+    if (abs_.on && brake > 0) {
+        if ((abs_.wait -= dt) <= 0) {
+            abs_.wait = std::max(abs_.wait + abs_.period, 0.0);
+            for (size_t i = 0; i < 4; ++i) {
+                const double sr = s_.wheels[i].slip_ratio;
+                if (sr < -abs_.limit) abs_.pass[i] = 0;
+                else if (sr > -kAidCaughtUp) abs_.pass[i] = 1;
+            }
+        }
+    } else abs_.pass = {1, 1, 1, 1}, abs_.wait = 0;
     for (size_t i = 0; i < 4; ++i) {
         const TyreSpec& t = corners_[i].axle->tyre;
         // (each front wheel MAX_TORQUE x FRONT_SHARE at the full pedal, each rear the rest: docs/PHYSICS.md)
-        double friction = spec_.brake_max_torque * brake * (i < 2 ? spec_.brake_front_share : 1 - spec_.brake_front_share);
+        double friction = spec_.brake_max_torque * brake * (i < 2 ? spec_.brake_front_share : 1 - spec_.brake_front_share) * abs_.pass[i];
         if (i >= 2) friction += spec_.handbrake_torque * hand / 2;
         if (ct[i].on) friction += t.radius * (t.rolling_resistance_0 + t.rolling_resistance_1 * ct[i].vx * ct[i].vx);
         const double d = dt * friction / inertia[i];

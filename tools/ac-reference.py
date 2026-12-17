@@ -77,9 +77,12 @@ def ini_set(text, changes):
     return "".join(out)
 
 
-def settings(joy, shifter):
+AIDS = {"off": 0, "factory": 1, "on": 2}  # assists.ini's ABS and TRACTION_CONTROL
+
+
+def settings(joy, shifter, abs_="off", tc="off"):
     """The copy's controls (the pad as joystick `joy`; `shifter`: its H-pattern shifter's buttons, else the sequential
-    ones, which the game then ignores) and assists."""
+    ones, which the game then ignores) and assists (ABS and traction control as asked: off, factory or on)."""
     cfg = os.path.join(sweep.DOCS, "cfg")
     path = os.path.join(cfg, "controls.ini")
     text = open(path, errors="replace").read()
@@ -99,8 +102,8 @@ def settings(joy, shifter):
     }))
     path = os.path.join(cfg, "assists.ini")
     open(path, "w").write(ini_set(open(path, errors="replace").read(), {"ASSISTS": {
-        "IDEAL_LINE": 0, "AUTO_BLIP": 1, "STABILITY_CONTROL": 0, "AUTO_BRAKE": 0, "AUTO_SHIFTER": 0, "ABS": 0,
-        "TRACTION_CONTROL": 0, "AUTO_CLUTCH": 1, "VISUALDAMAGE": 0, "DAMAGE": 0, "FUEL_RATE": 0, "TYRE_WEAR": 0,
+        "IDEAL_LINE": 0, "AUTO_BLIP": 1, "STABILITY_CONTROL": 0, "AUTO_BRAKE": 0, "AUTO_SHIFTER": 0, "ABS": AIDS[abs_],
+        "TRACTION_CONTROL": AIDS[tc], "AUTO_CLUTCH": 1, "VISUALDAMAGE": 0, "DAMAGE": 0, "FUEL_RATE": 0, "TYRE_WEAR": 0,
         "TYRE_BLANKETS": 0, "SLIPSTREAM": 1}}))
 
 
@@ -338,6 +341,51 @@ def test_rolldown(run):
     run.hold(1)
 
 
+def test_brake(run):
+    """On the straight: full throttle up the gears to 100 km/h, then the brake fully pressed to a stop: ABS."""
+    limit = run.tel.meta.get("max_rpm", 7000) * 0.97
+    run.gear(2)
+    run.pad.set(gas=1)
+    run.hold(30, each=run.shifting(limit), until=lambda r: r["speed_kmh"] > 100)
+    run.pad.set(gas=0, brake=1)
+    run.hold(15, until=lambda r: r["speed_kmh"] < 0.5)
+    run.pad.set(brake=0)
+    run.hold(1)
+
+
+def test_launch(run):
+    """On the straight: full throttle from a standstill in first, up the gears at 97% of the limit to 140 km/h (or
+    z 900 m), then the brake at half to a stop: traction control."""
+    limit = run.tel.meta.get("max_rpm", 7000) * 0.97
+    run.gear(2)
+    run.pad.set(gas=1)
+    run.hold(30, each=run.shifting(limit), until=lambda r: r["speed_kmh"] > 140 or r["z"] > 900)
+    run.pad.set(gas=0, brake=0.5)
+    run.hold(15, until=lambda r: r["speed_kmh"] < 0.5)
+    run.pad.set(brake=0)
+    run.hold(1)
+
+
+def test_spin(run):
+    """On the pad: to 60 km/h at 40% throttle (second gear at most), then the steering wheel at 90 degrees right and
+    full throttle 4 s (the driven wheels spinning above any MIN_SPEED_KMH), then lifted, straight, and half brake to a
+    stop: traction control."""
+    limit = run.tel.meta.get("max_rpm", 7000) * 0.97
+    run.gear(2)
+    run.pad.set(gas=0.4)
+    run.hold(20, each=run.shifting(limit, top=3), until=lambda r: r["speed_kmh"] > 60)
+    run.steer_deg(90)
+    run.pad.set(gas=1)
+    run.hold(4, each=run.shifting(limit, top=3))
+    run.pad.set(gas=0)
+    run.steer_deg(0)
+    run.hold(1)
+    run.pad.set(brake=0.5)
+    run.hold(15, until=lambda r: r["speed_kmh"] < 0.5)
+    run.pad.set(brake=0)
+    run.hold(1)
+
+
 def test_throttle(run):
     """On the straight: first gear to 20 km/h, then second, and the gas held at 0.05, 0.1, 0.15, 0.2, 0.3, 0.5 and 0.7
     for 2 s each (up a gear past 85% of the rev limit), then shut and the brake at half to a stop: the pedal's map and
@@ -360,7 +408,10 @@ TESTS = {  # name: (layout, test, the H-pattern shifter)
     "console": ("straight", test_console, False), "probe": ("straight", test_probe, False),
     "straight": ("straight", test_straight, False), "coast": ("straight", test_coast, True),
     "throttle": ("straight", test_throttle, False),
-    "rolldown": ("straight", test_rolldown, True), "circle": ("pad", test_circle, False)}
+    "rolldown": ("straight", test_rolldown, True),
+    "brake": ("straight", test_brake, False),
+    "launch": ("straight", test_launch, False),
+    "spin": ("pad", test_spin, False), "circle": ("pad", test_circle, False)}
 
 
 # ---- the game
@@ -377,7 +428,7 @@ def run_ac(a, folder):
     game_args = argparse.Namespace(ac=a.ac, content=[], track=TRACK, layout=layout, car=a.car, skin="", weather="3_clear",
                                    sun_angle=-48, pp_neutral=None, video=["CUBEMAP.FACES_PER_FRAME=6"], fov=None)
     copy_files = sweep.vanilla
-    sweep.vanilla = lambda *x: (copy_files(*x), settings(a.joy, shifter))  # (the copy's own settings, then ours over them)
+    sweep.vanilla = lambda *x: (copy_files(*x), settings(a.joy, shifter, a.abs, a.tc))  # (the copy's own settings, then ours over them)
     race = PRACTICE.format(track=TRACK, layout=layout, car=a.car, skin="", weather="3_clear", sun_angle=-48)
     g = sweep.Game()
     log = None
@@ -455,7 +506,8 @@ def run_ac(a, folder):
                 threading.Thread(target=watch, daemon=True).start()
             test(Run(pad, tel))
             end = tel.poll()["t"]
-        json.dump({"car": a.car, "track": TRACK, "layout": layout, "test": a.test, "start": start, "end": end},
+        json.dump({"car": a.car, "track": TRACK, "layout": layout, "test": a.test, "start": start, "end": end,
+                   "abs": a.abs, "tc": a.tc},
                   open(os.path.join(folder, "meta.json"), "w"), indent=1)
         print(f"{out}: {end - start:.1f} s")
     finally:
@@ -477,7 +529,8 @@ def run_ours(a, folder):
     track = os.path.join(a.ac, "content/tracks", meta["track"])
     car = os.path.join(a.ac, "content/cars", meta["car"])
     cmd = [a.app, "--reference", os.path.join(folder, "ac.csv"), "--track", track, "--layout", meta["layout"], "--car", car,
-           "--out", os.path.join(folder, "ours.csv"), "--from", str(meta["start"] - 1.0), "--to", str(meta["end"])]
+           "--out", os.path.join(folder, "ours.csv"), "--from", str(meta["start"] - 1.0), "--to", str(meta["end"]),
+           "--abs", meta.get("abs", "off"), "--tc", meta.get("tc", "off")]
     if a.run:
         cmd = a.run.split() + [" ".join(cmd)] if "bash" in a.run else a.run.split() + cmd
     subprocess.run(cmd, check=True)
@@ -578,6 +631,8 @@ def main():
     p.add_argument("--car", default="abarth500")
     p.add_argument("--test", default="straight", choices=list(TESTS))
     p.add_argument("--out")
+    p.add_argument("--abs", default="off", choices=list(AIDS), help="the ABS assist (the folder says it when not off)")
+    p.add_argument("--tc", default="off", choices=list(AIDS), help="the traction control assist (likewise)")
     p.add_argument("--ac", default=os.path.join(acc.STEAM, "steamapps/common/assettocorsa"))
     p.add_argument("--joy", type=int, default=0, help="the pad's joystick number in AC (its log lists them)")
     p.add_argument("--limit", type=int, default=400, help="seconds AC may take in all")
@@ -588,7 +643,8 @@ def main():
         for name, (layout, fn, _) in TESTS.items():
             print(f"{name} ({layout}): {fn.__doc__}")
         return
-    folder = a.folder or a.out or os.path.join(CACHE, a.car, a.test)
+    aids = (f"-abs_{a.abs}" if a.abs != "off" else "") + (f"-tc_{a.tc}" if a.tc != "off" else "")
+    folder = a.folder or a.out or os.path.join(CACHE, a.car, a.test + aids)
     if a.what in ("run", "all"):
         run_ac(a, folder)
     if a.what in ("ours", "all"):

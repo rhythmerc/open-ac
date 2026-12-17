@@ -4,6 +4,8 @@
 // game's telemetry shows them, from the place the game started the car (the layout's pit box), and written in the same
 // columns.
 
+#include "openac/sim/car_sim.h"
+
 #include <string>
 
 namespace openac::app {
@@ -14,6 +16,7 @@ struct ReferenceOptions {
     std::string out;                // ours, the same columns
     double from = -1e30, to = 1e30; // the log's own clock (its t): where to begin and end
     double settle = 2;              // s at rest on its wheels before `from`
+    sim::Aids aids;                 // as the game had them (the runner's meta.json)
 };
 // 0 when written.
 int reference_replay(const ReferenceOptions& options);

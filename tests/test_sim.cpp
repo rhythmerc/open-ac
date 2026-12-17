@@ -814,3 +814,91 @@ TEST(sim_gearbox_inertia_slows_a_launch) {
     std::printf("  after 1.5 s in first: %.2f m/s, with a 0.3 kg m2 gearbox %.2f m/s\n", light, heavy);
     CHECK(heavy < light - 0.1);
 }
+
+// electronics.ini's aids: ABS and traction control with their numbers, PRESENT read apart from the numbers (which cars
+// without one list too), CURVE's levels.
+TEST(sim_electronics_read) {
+    auto files = small_car_files();
+    files["electronics.ini"] = "[ABS]\nSLIP_RATIO_LIMIT=0.12\nCURVE=\nPRESENT=0\nACTIVE=1\nRATE_HZ=70\n"
+                               "[TRACTION_CONTROL]\nSLIP_RATIO_LIMIT=0.08 ; a comment\nCURVE=tc.lut\nPRESENT=1\nACTIVE=1\n"
+                               "RATE_HZ=135\nMIN_SPEED_KMH=50\n";
+    files["tc.lut"] = "0|0.08\n1|0.09\n2|0.10\n";
+    const CarSpec spec = read_car_spec(files, "e");
+    CHECK(spec.abs.listed && !spec.abs.present && spec.abs.active && std::fabs(spec.abs.slip_ratio_limit - 0.12f) < 1e-6 && spec.abs.rate_hz == 70);
+    CHECK(spec.traction_control.present && spec.traction_control.min_speed_kmh == 50 && spec.traction_control.levels.size() == 3 &&
+          std::fabs(spec.traction_control.levels[2] - 0.10f) < 1e-6);
+    CHECK(!small_car().abs.listed && !small_car().traction_control.listed);
+    // Factory: the car's own (here traction control, not ABS); On: both; Off: neither.
+    const FlatGround ground;
+    CarSim car(spec, ground);
+    CHECK(!car.abs_working() && car.traction_control_working());
+    car.set_aids({Aid::On, Aid::On});
+    CHECK(car.abs_working() && car.traction_control_working());
+    car.set_aids({Aid::Off, Aid::Off});
+    CHECK(!car.abs_working() && !car.traction_control_working());
+    CHECK(aid_named("factory") == Aid::Factory && !aid_named("auto") && std::string(aid_name(Aid::On)) == "on");
+}
+
+// Full brake at 80 km/h on a slippery road: without ABS the front wheels lock; with it they keep turning (their slip
+// held about its limit), and the car still stops.
+TEST(sim_abs_keeps_the_wheels_turning) {
+    Surface ice{"ICE"};
+    ice.friction = 0.35f;
+    const FlatGround ground(0, ice);
+    auto stop = [&](Aid abs) {
+        CarSim car(small_car(), ground);
+        car.set_aids({abs, Aid::Off});
+        car.place({0, 0, 0}, {0, 0, 1});
+        run(car, {}, 1);
+        Controls go;
+        go.throttle = 0.6;
+        while (car.forward_speed() < 80 / 3.6 && car.state().time < 90) car.step(go);
+        Controls c;
+        c.brake = 1, c.auto_shift = false, c.select_gear = 0;
+        double turning = 0, steps = 0;
+        const double z0 = car.state().position.z;
+        while (car.speed() > 20 / 3.6 && car.state().time < 30) {
+            car.step(c);
+            turning += car.state().wheels[0].omega * 0.3 > 0.5 * car.forward_speed(), ++steps;
+        }
+        return std::pair{turning / steps, car.state().position.z - z0};
+    };
+    const auto [off_turning, off_distance] = stop(Aid::Off);
+    const auto [on_turning, on_distance] = stop(Aid::On);
+    std::printf("  80-20 km/h on 0.35 grip: no ABS %.1f m, the front wheel turning %.0f%% of the time; ABS %.1f m, %.0f%%\n",
+                off_distance, off_turning * 100, on_distance, on_turning * 100);
+    CHECK(off_turning < 0.1 && on_turning > 0.8);
+    CHECK(on_distance < 3 * off_distance);
+}
+
+// Full throttle in second at 40 km/h on a slippery road: without traction control the driven wheels spin up; with it
+// their slip stays about its limit (open-ac's own, 0.1, as the small car lists none), and the car still pulls.
+TEST(sim_traction_control_holds_the_slip) {
+    Surface wet{"WET"};
+    wet.friction = 0.3f;
+    const FlatGround ground(0, wet);
+    auto pull = [&](Aid tc) {
+        CarSim car(small_car(), ground);
+        car.set_aids({Aid::Off, tc});
+        car.place({0, 0, 0}, {0, 0, 1});
+        run(car, {}, 1);
+        Controls go;
+        go.throttle = 0.35;
+        while (car.forward_speed() < 40 / 3.6 && car.state().time < 90) car.step(go);
+        Controls c;
+        c.throttle = 1, c.auto_shift = false, c.select_gear = 2;
+        double most = 0;
+        const double v0 = car.forward_speed();
+        for (int i = 0; i < int(3 / CarSim::kStep); ++i) {
+            car.step(c);
+            if (i > int(0.5 / CarSim::kStep)) most = std::max(most, car.state().wheels[0].slip_ratio);
+        }
+        return std::pair{most, car.forward_speed() - v0};
+    };
+    const auto [off_slip, off_gain] = pull(Aid::Off);
+    const auto [on_slip, on_gain] = pull(Aid::On);
+    std::printf("  3 s of full throttle on 0.3 grip: without TC slip up to %.2f, +%.1f m/s; with it %.2f, +%.1f m/s\n", off_slip,
+                off_gain, on_slip, on_gain);
+    CHECK(off_slip > 0.5 && on_slip < 0.2);
+    CHECK(on_gain > 0.6 * off_gain);
+}

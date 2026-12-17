@@ -28,6 +28,9 @@ one, down from neutral into reverse only below 1 m/s. The clutch is automatic in
 speed, the gear, the rpm and the clutch. The steering wheel in the car turns with the steering, by the car's
 `STEER_LOCK` each way at full lock.
 
+ABS and traction control are the car's own by default (Factory: where its electronics.ini has them); `--abs` and
+`--tc` take `off`, `factory` or `on` (one for any car): docs/PHYSICS.md "Electronics".
+
 A stick or the keys steer through an assist (`sim/pad_steering.h`), so the wheels move as hands would turn them:
 - The stick reads nothing over its first 8%, then rises from zero (no step) to full, finer near the middle (its travel
   to the power 1.4).

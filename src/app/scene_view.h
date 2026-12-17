@@ -39,6 +39,7 @@ struct SceneOptions {
     TrafficOptions traffic;          // DriveOptions::traffic
     bool free_roam = false;          // DriveOptions::free_roam
     bool manual = false;             // DriveOptions::manual
+    sim::Aids aids;                  // DriveOptions::aids
     OtherCarsOptions other_cars;
     int field_threads = -1; // DriveOptions::field_threads
     unsigned race_seed = 0; // DriveOptions::race_seed

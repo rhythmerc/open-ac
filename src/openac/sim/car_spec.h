@@ -78,6 +78,18 @@ struct TurboSpec {
 
 // A differential: how much torque it may carry between its two sides before they part (N m): its preload, plus its lock
 // fraction of the torque coming in (power while it drives, coast while it brakes). All 0: open.
+// An electronic aid of electronics.ini ([ABS], [TRACTION_CONTROL]): `present` (PRESENT) the car's own, fitted at the
+// factory; its numbers are listed by many cars that have none. docs/PHYSICS.md "Electronics".
+struct AidSpec {
+    bool listed = false;    // its section is in the files
+    bool present = false;   // PRESENT
+    bool active = false;    // ACTIVE
+    float slip_ratio_limit = 0.1f; // SLIP_RATIO_LIMIT
+    float rate_hz = 0;      // RATE_HZ: how often it decides
+    float min_speed_kmh = 0; // MIN_SPEED_KMH (traction control): it acts only above it
+    std::vector<float> levels; // CURVE's table: a level's slip ratio limit, by level (none: SLIP_RATIO_LIMIT alone)
+};
+
 struct DiffSpec {
     float power = 0, coast = 0, preload = 0;
 };
@@ -118,6 +130,7 @@ struct CarSpec {
     float awd_front_share = 0.5f;            // (drivetrain.ini [AWD] FRONT_SHARE, in percent)
     DiffSpec diff_front, diff_rear, diff_centre; // each driven axle's differential ([DIFFERENTIAL] on a car of one), the centre's
     float centre_ramp_torque = 0, centre_max_torque = 0;
+    AidSpec abs, traction_control; // electronics.ini
     std::vector<float> gears;                // forward, first gear first
     float reverse = -3.5f, final_drive = 4;
     float clutch_max_torque = 400, gearbox_inertia = 0.02f;

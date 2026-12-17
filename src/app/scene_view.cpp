@@ -194,7 +194,7 @@ int run_scene(const SceneOptions& options) {
     dopt.cloud_seed = opt.cloud_seed, dopt.clouds = opt.clouds, dopt.rain = opt.rain;
     dopt.look = opt.look;
     dopt.laps = opt.laps;
-    dopt.traffic = opt.traffic, dopt.free_roam = opt.free_roam, dopt.manual = opt.manual;
+    dopt.traffic = opt.traffic, dopt.free_roam = opt.free_roam, dopt.manual = opt.manual, dopt.aids = opt.aids;
     dopt.race_laps = opt.race_laps, dopt.opponents = opt.opponents, dopt.other_cars = opt.other_cars, dopt.field_threads = opt.field_threads, dopt.race_seed = opt.race_seed, dopt.grid_wait = opt.grid_wait, dopt.heard = opt.heard;
     dopt.multiplayer = opt.multiplayer;
     tell_launcher("reading");
