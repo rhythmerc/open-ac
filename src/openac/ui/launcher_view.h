@@ -8,6 +8,7 @@
 #include "openac/launcher/job_queue.h"
 #include "openac/launcher/library.h"
 #include "openac/launcher/session.h"
+#include "openac/launcher/settings.h"
 #include "openac/net/lobby.h"
 #include "openac/steam/service.h"
 #include "openac/stream/pack_jobs.h"
@@ -52,6 +53,8 @@ public:
         std::function<void(const std::string& track)> pack;
         std::function<void(const std::string& key)> cancel_job, retry_job, dismiss_job;
         std::function<void()> clear_jobs;
+        // Settings' View, Picture and Wheel tabs: a setting changed, all of them (set_player_settings).
+        std::function<void(const launcher::PlayerSettings&)> settings;
         // Online (docs/LAUNCHER.md "Online"; set_lobby): the host's lobby opened with these settings, or its settings
         // changed; a lobby joined by its code (six characters); ours closed or left; the host's started.
         std::function<void(const net::LobbySettings&)> open_lobby, lobby_settings;
@@ -62,12 +65,16 @@ public:
         // seen after it went in; the releases looked for ("releases", "previews" or "off").
         std::function<void()> update_look, update_download, update_cancel, update_install, update_seen;
         std::function<void(const std::string& channel)> update_channel;
+        // Ours as the lobby's players see it (where, ready, our car, whether we have the track): again as it changes.
+        std::function<void(const net::PlayerStatus&)> lobby_status;
+        std::function<void()> join_drive; // a guest's: into the drive the others are on (free roam), the lobby handed to it
     };
     // A lobby as the app's net::LobbyStage has it (set_lobby).
     struct Lobby {
-        // Opening (the host's) or Joining: the calls going; Open (the host's) or Joined; Starting: started, the drive
-        // coming; Failed: not opened or joined, or gone (`error` says why).
-        enum class State { None, Opening, Open, Joining, Joined, Starting, Failed };
+        // Opening (the host's) or Joining: the calls going; Open (the host's) or Joined; Playing (a guest's): the others
+        // driving without us (back from the drive, or joined while they drive); Starting: started, the drive coming;
+        // Failed: not opened or joined, or gone (`error` says why).
+        enum class State { None, Opening, Open, Joining, Joined, Playing, Starting, Failed };
         State state = State::None;
         bool host = false;
         std::string code;            // six characters ("K7M2QD"), shown "K7M-Q2D"
@@ -76,6 +83,7 @@ public:
         struct Player {
             std::string name, tag;
             bool host = false, you = false;
+            net::PlayerStatus status; // what it says of itself (ours: the view's own)
         };
         std::vector<Player> players; // the host first, we among them
         // Failed for the host's open-ac being another version than ours (docs/UPDATES.md "Lobbies"): the host's ("" for
@@ -154,6 +162,11 @@ public:
     void show_pack_confirm();
     // The sign-in's code as a picture (a file), to show while signing in.
     void set_sign_in_code(const std::string& picture);
+    // The player's settings, as the pause screen has them (launcher/settings.h), on Settings' View, Picture and (the
+    // headset's) Wheel tabs; Actions::settings when the player changes one.
+    void set_player_settings(const launcher::PlayerSettings& settings);
+    void show_settings_tab(const std::string& tab); // "view", "picture", "wheel" (the headset's) or "general"
+
     // The lobby as it is now (Actions' open_lobby, join_lobby, end_lobby, start_lobby). A guest's Track and Mode are the
     // host's (session() too, its car its own), locked; None puts back the session it had before it joined.
     void set_lobby(const Lobby& lobby);
@@ -163,6 +176,8 @@ public:
     // Online: "solo", "host" or "join" (the header's choice).
     std::string online() const;
     void go_online(const std::string& to); // as the header's Solo, Host or Join pressed
+    // As the Lobby screen's controls pressed, for pictures: "ol_wait" (the host's Wait for ready), "ol_go" (its button).
+    void press_online(const std::string& name);
     // Whether the library has the session's car and track, so Drive starts it.
     bool can_drive() const;
     const launcher::Session& session() const;

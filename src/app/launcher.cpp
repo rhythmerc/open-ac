@@ -55,6 +55,18 @@ using ui::LauncherView;
 constexpr int kOver = 2;
 
 std::string session_file() { return user_data_folder() + "/session.json"; }
+
+// The player's settings as the next drive reads them (Settings' View, Picture and Wheel): the Quest's in args.txt; a PC's
+// in settings.json (a new player's: PlayerSettings' own), the headset's pictures' as args.txt has them.
+launcher::PlayerSettings saved_player_settings(bool headset) {
+    if (headset) return player_settings_in(saved_args());
+    return launcher::read_settings(user_data_folder() + "/settings.json", {});
+}
+void keep_player_settings(bool headset, const launcher::PlayerSettings& s) {
+    if (headset) save_args(with_player_settings(saved_args(), s));
+    else if (!user_data_folder().empty() && !launcher::write_settings(user_data_folder() + "/settings.json", s))
+        std::fprintf(stderr, "settings.json cannot be written\n");
+}
 std::string error_file() { return user_data_folder() + "/drive-error.txt"; }
 
 // The folder dialog's answer, from whichever thread SDL gives it on.
@@ -325,6 +337,7 @@ public:
         if (s.time_speed > 0) add("--time-speed", std::to_string(s.time_speed));
         if (!grid.empty()) add("--race", std::to_string(s.laps));
         if (s.mode == "freeroam") args.push_back("--free-roam");
+        if (s.transmission == "manual") add("--transmission", "manual");
         if (const TrafficOptions t = traffic_of(s, library); t.cars > 0) {
             args.push_back("--traffic");
             std::string kinds;
@@ -404,7 +417,7 @@ LauncherView::Screen screen_of(const std::string& name) {
            : name == "empty"    ? LauncherView::Screen::Empty
            : name == "game-files" ? LauncherView::Screen::GameFiles
            : name == "sign-in"    ? LauncherView::Screen::SignIn
-           : name == "settings"   ? LauncherView::Screen::Settings
+           : name.starts_with("settings") ? LauncherView::Screen::Settings
            : name == "lobby"      ? LauncherView::Screen::Lobby
            : name == "join"       ? LauncherView::Screen::Join
                                   : LauncherView::Screen::Car;
@@ -609,11 +622,12 @@ transfer::Snapshot made_up_headset(const std::string& state, const launcher::Lib
     return h;
 }
 
-// A lobby made up for a picture (LauncherOptions::lobby_state), shown on `screen` (lobby, join, car, track, mode).
+// A lobby made up for a picture (LauncherOptions::lobby_state), shown on `screen` (lobby, join, car, track, mode). The
+// others say where they are: ready, installing the track, without it, driving; one's car we lack (a stand-in).
 void made_up_lobby(LauncherView& view, const std::string& state, const launcher::Session& s, const std::string& screen) {
     using Lobby = LauncherView::Lobby;
     const bool other = state == "newer" || state == "older"; // (a host on another open-ac: docs/UPDATES.md)
-    const bool guest = state == "typing" || state == "joining" || state == "failed" || state == "joined" || other;
+    const bool guest = state == "typing" || state == "joining" || state == "failed" || state == "joined" || state == "ready" || state == "playing" || other;
     view.go_online(guest ? "join" : "host");
     const auto key = [&](SDL_Keycode k) {
         SDL_Event e{};
@@ -623,22 +637,36 @@ void made_up_lobby(LauncherView& view, const std::string& state, const launcher:
     if (state == "typing" || state == "joining" || state == "failed" || other)
         for (const SDL_Keycode k : {SDLK_K, SDLK_7, SDLK_M, SDLK_Q, SDLK_2}) key(k);
     if (state == "joining" || state == "failed" || other) key(SDLK_D);
+    if (state == "waiting") view.press_online("ol_wait");
+    const auto said = [](const char* where, bool ready, const char* car, const char* car_name, bool track = true, int got = -1) {
+        net::PlayerStatus st;
+        st.said = true, st.where = where, st.ready = ready, st.car = car, st.car_name = car_name, st.track = track, st.got = got;
+        return st;
+    };
+    const bool driving = state == "playing";
+    const Lobby::Player marlo{"MARLO", "", true, false, said(driving ? "driving" : "lobby", false, "ks_mazda_mx5_nd", "Mazda MX-5 ND")};
+    const Lobby::Player pixel{"PIXEL", "", false, false, said("lobby", true, "bmw_1m", "BMW 1M")};
+    const Lobby::Player koopa{"KOOPA", "", false, false, said(driving ? "driving" : "lobby", false, "ks_toyota_ae86", "Toyota AE86", false, driving ? -1 : 40)};
+    const Lobby::Player daisy{"DAISY", "", false, false, said(driving ? "driving" : "lobby", state != "back", "made_up_gt3", "Porsche 911 GT3 R", state != "waiting")};
     Lobby l;
     l.host = !guest, l.code = "K7MQ2D";
-    l.settings = launcher::lobby_settings_of(s, 4, guest ? "MARLO's lobby" : "");
+    l.settings = launcher::lobby_settings_of(s, 4, guest ? "MARLO's lobby" : "", state == "joined" || state == "ready");
     if (state == "host" || state == "typing") l.state = Lobby::State::None, l.players = {{"MARLO", "", false, true}};
     else if (state == "opening") l.state = Lobby::State::Opening, l.players = {{"MARLO", "", true, true}};
     else if (state == "open-alone") l.state = Lobby::State::Open, l.players = {{"MARLO", "", true, true}};
-    else if (state == "open") l.state = Lobby::State::Open, l.players = {{"MARLO", "", true, true}, {"PIXEL", "", false, false}, {"KOOPA", "", false, false}, {"DAISY", "", false, false}};
-    else if (state == "joining") l.state = Lobby::State::Joining, l.players = {{"PIXEL", "", false, true}};
+    else if (state == "open" || state == "waiting" || state == "back") {
+        l.state = Lobby::State::Open, l.players = {{"MARLO", "", true, true}, pixel, koopa, daisy};
+        if (state == "back") l.players[1].status.ready = l.players[2].status.ready = false, l.players[2].status.got = -1;
+    } else if (state == "joining") l.state = Lobby::State::Joining, l.players = {{"PIXEL", "", false, true}};
     else if (state == "failed") l.state = Lobby::State::Failed, l.error = "No lobby with that code", l.players = {{"PIXEL", "", false, true}};
     else if (other) {
         l.state = Lobby::State::Failed, l.other_version = true, l.players = {{"PIXEL", "", false, true}};
         l.host_version = state == "newer" ? "9.0.0" : "0.0.9";
     }
-    else l.state = Lobby::State::Joined, l.players = {{"MARLO", "", true, false}, {"PIXEL", "", false, true}, {"KOOPA", "", false, false}, {"DAISY", "", false, false}};
+    else l.state = driving ? Lobby::State::Playing : Lobby::State::Joined, l.players = {marlo, {"PIXEL", "", false, true}, koopa, daisy};
     if (state == "host" || state == "typing") l.code.clear();
     view.set_lobby(l);
+    if (state == "ready") view.press_online("ol_go");
     view.show(screen_of(screen));
 }
 
@@ -671,6 +699,7 @@ int write_shot(const LauncherOptions& o) {
             results->open(nullptr, {}), results->race(kept->result), results->show(ui::PauseView::Screen::Results);
         }
         view->set_base_files(!o.no_base_files);
+        view->set_player_settings(saved_player_settings(o.headset));
         const launcher::Library library = library_in(folder);
         view->set_library(library, s), view->set_folder(folder, shown(folder));
         // (the Quest's launcher always has Steam: its panel's picture too, unless told otherwise)
@@ -692,6 +721,7 @@ int write_shot(const LauncherOptions& o) {
             view->set_headset(made_up_headset(state, library), state != "no-install");
         }
         if (!o.manager || o.screen == "folder" || o.screen == "headset" || o.screen == "reading") view->show(screen_of(o.screen));
+        if (o.screen.starts_with("settings-")) view->show_settings_tab(o.screen.substr(9)); // (settings-picture, -wheel, -general)
         if (!o.lobby_state.empty()) made_up_lobby(*view, o.lobby_state, s, o.screen);
         view->set_progress("Reading the track and the car", 0.6f);
         size_t clicked = 0;
@@ -883,6 +913,7 @@ int run_launcher(const LauncherOptions& o) {
             d.weather = s.weather, d.hours = float(s.time) / 60, d.place = launcher::start_place(s, view->grid());
             d.race_laps = view->grid().empty() ? 0 : s.laps, d.opponents = opponents_in(view->grid(), library), d.strength = s.strength / 100.0;
             d.free_roam = s.mode == "freeroam", d.traffic = traffic_of(s, library, value_of(args, "--traffic-lanes"));
+            d.manual = s.transmission == "manual";
             read_look(args, d);
             use_session_weather(s, d);
             if (save_args(with_online(with_drive(args, d, true), online))) left = true;
@@ -899,6 +930,13 @@ int run_launcher(const LauncherOptions& o) {
         actions.join_lobby = [&](const std::string& code) { lobby.join(code), view->set_lobby(lobby.lobby()); };
         actions.end_lobby = [&] { lobby.end(), view->set_lobby(lobby.lobby()); };
         actions.start_lobby = [&] { lobby.start(), view->set_lobby(lobby.lobby()); };
+        actions.lobby_status = [&](const net::PlayerStatus& st) { lobby.set_status(st); };
+        actions.join_drive = [&] { lobby.join_drive(); }; // (its drive starts from the lobby's news, as at a start)
+        // A lobby the drive took, kept to come back to (the Quest's launcher is gone while the headset drives).
+        lobby.keep_return_in(user_data_folder() + "/lobby-return.json");
+#if defined(SDL_PLATFORM_ANDROID)
+        lobby.come_back(); // (back from the headset's drive: into its lobby again)
+#endif
         actions.cancel = [&] { drive.end(), view->leave_starting(); };
         actions.update_look = [&] { update.look(); };
         actions.update_download = [&] { update.download(); };
@@ -921,7 +959,10 @@ int run_launcher(const LauncherOptions& o) {
             ui::PauseView::Actions a;
             a.restart = [&] { results_done = results_again = true; };
             a.exit = [&] { results_done = true; };
-            results = ui::PauseView::create(r, {headset, false, kept->car, kept->track, true}, std::move(a));
+            ui::PauseView::Options po{headset, false, kept->car, kept->track, true};
+            // (a race together: no Retry, Continue to the lobby, which is open again behind it)
+            if (view->online() != "solo") po.online = ui::PauseView::Options::Online{view->online() == "host", true, "", {}};
+            results = ui::PauseView::create(r, po, std::move(a));
             if (!results) return;
             results->open(nullptr, {});
             results->race(kept->result);
@@ -1013,6 +1054,7 @@ int run_launcher(const LauncherOptions& o) {
         actions.retry_job = [&](const std::string& key) { jobs.retry(key); };
         actions.dismiss_job = [&](const std::string& key) { jobs.dismiss(key); };
         actions.clear_jobs = [&] { jobs.clear_finished(); };
+        actions.settings = [&](const launcher::PlayerSettings& s) { keep_player_settings(headset, s); };
         // A mod's archive: picked in the system's dialog (any file on the Quest, whose picker knows types, not
         // extensions), opened in the Downloads folder; then queued in Jobs, installed into the library's folder.
         actions.add_mod = [&] {
@@ -1067,6 +1109,7 @@ int run_launcher(const LauncherOptions& o) {
                     std::printf("the window %dx%d, %.2f to the design's pixel, %s\n", w, h, double(dp), SDL_GetRendererName(r));
                     view = LauncherView::create(r, w * kOver, h * kOver, dp * kOver, headset, actions, o.manager);
                     if (!view) break;
+                    view->set_player_settings(saved_player_settings(headset));
                     if (link_none) view->set_headset({}, false);
 #if defined(SDL_PLATFORM_ANDROID)
                     view->set_base_files(base_files);

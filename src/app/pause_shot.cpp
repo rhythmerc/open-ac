@@ -88,6 +88,20 @@ static race::Result made_up_race(bool finishing) {
     return r;
 }
 
+// Online's menu (online-host, online-guest, online-guest-weather): four in the drive, one's car a stand-in here, the
+// round trips the host knows (a guest's to the host alone); a guest's conditions the host's, locked.
+static std::optional<ui::PauseView::Options::Online> made_up_online(const std::string& screen) {
+    if (!screen.starts_with("online")) return std::nullopt;
+    const bool host = screen == "online-host";
+    ui::PauseView::Options::Online o;
+    o.host = host, o.locked = !host, o.code = "K7MQ2D";
+    o.players = {{"MARLO", "Mazda MX-5 ND", host, true, false, host ? -1 : 41},
+                 {"PIXEL", "BMW 1M", !host, false, false, host ? 38 : -1},
+                 {"KOOPA", "Toyota AE86", false, false, false, host ? 52 : -1},
+                 {"DAISY", "Porsche 911 GT3 R", false, false, true, host ? 64 : -1}};
+    return o;
+}
+
 int pause_shot(const std::string& out, const std::string& screen, bool headset, int width, int height) {
     const ac::AiLine line = round_line();
     const auto timer = [&] { return std::make_unique<hud::LapTimer>(std::vector<hud::Gate>{gate(0), gate(kSplit)}, &line); };
@@ -136,7 +150,7 @@ int pause_shot(const std::string& out, const std::string& screen, bool headset, 
             menu.draw(width, height, 1.0 / 72, {}, live, "", false);
         }
     } else {
-        const bool raced = screen.starts_with("race"), roam = screen.starts_with("roam");
+        const bool raced = screen.starts_with("race"), online = screen.starts_with("online"), roam = screen.starts_with("roam") || online;
         // Free roam's tabs: the Enhanced weather dry with some cloud and a light haze at dusk, or a heavy rain with a storm
         // in it at night; the game's weather by name; traffic on lanes but for roam-no-lanes.
         std::optional<ui::PauseView::Options::Weather> weather;
@@ -154,16 +168,21 @@ int pause_shot(const std::string& out, const std::string& screen, bool headset, 
         }
         ui::PauseView::Actions a;
         if (headset) a.look = [](const std::string&) {}; // (the headset keeps Vanilla | Enhanced for the next drive; a PC doesn't)
-        auto view = raced ? ui::PauseView::create(r, {headset, headset, "Mazda MX-5 NA", "Brands Hatch Indy", true}, {})
-                    : roam ? ui::PauseView::create(r, {headset, headset, "Mazda MX-5 NA", roam && traffic ? "Shutoko Revival Project" : "Highlands", false, weather, traffic},
+        ui::PauseView::Options race_options{headset, headset, "Mazda MX-5 NA", "Brands Hatch Indy", true};
+        if (screen == "race-online") race_options.online = ui::PauseView::Options::Online{false, true, "", {}}; // (its results: on to the lobby)
+        auto view = raced ? ui::PauseView::create(r, race_options, {})
+                    : roam ? ui::PauseView::create(r, {headset, headset, "Mazda MX-5 NA", roam && traffic ? "Shutoko Revival Project" : "Highlands", false, weather, traffic,
+                                                       false, made_up_online(screen)},
                                                    std::move(a))
-                           : ui::PauseView::create(r, {headset, headset, "Abarth 500 EsseEsse", "Magione", false}, {});
+                           : ui::PauseView::create(r, {headset, headset, "Abarth 500 EsseEsse", "Magione", false, std::nullopt, std::nullopt, screen == "controls-manual"}, {});
         if (!view) return 1;
         launcher::PlayerSettings settings; // (a new player's)
         if (!headset) settings.msaa = launcher::PlayerSettings::Msaa::X4, settings.reflections = launcher::PlayerSettings::Reflections::Medium; // (other choices on)
         view->open(screen == "untimed" || roam ? nullptr : t.get(), settings);
         if (screen == "view" || screen == "picture" || screen == "wheel") view->show(ui::PauseView::Screen::Settings, screen);
         if (screen == "roam-traffic") view->show(ui::PauseView::Screen::Session, "traffic");
+        if (screen == "controls" || screen == "controls-manual") view->show(ui::PauseView::Screen::Controls);
+        if (screen == "online-guest-weather") view->show(ui::PauseView::Screen::Session, "weather");
         if (screen == "roam-settings") view->show(ui::PauseView::Screen::Settings, "view");
         if (screen.starts_with("results")) view->show(ui::PauseView::Screen::Results);
         if (raced && screen != "race-pause") view->race(made_up_race(screen == "race-finishing")), view->show(ui::PauseView::Screen::Results);

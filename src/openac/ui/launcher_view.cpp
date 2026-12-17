@@ -11,6 +11,7 @@
 #include "openac/stream/track_pack.h"
 #include "openac/traffic/traffic.h"
 #include "openac/ui/launcher_elements.h"
+#include "openac/ui/pause_elements.h"
 #include "openac/ui/picture_element.h"
 #include "openac/ui/pictures.h"
 #include "openac/ui/start_map.h"
@@ -152,7 +153,7 @@ bool LauncherView::State::bind() {
     const std::pair<const char*, Rml::String*> texts[] = {
         {"screen", &v_screen}, {"car_name", &car_name}, {"car_bhp", &car_bhp}, {"car_line", &car_line}, {"car_picture", &car_picture},
         {"skin_name", &skin_name}, {"track_name", &track_name}, {"track_km", &track_km}, {"track_line", &track_line},
-        {"track_picture", &track_picture}, {"track_outline", &track_outline}, {"car_id", &car_id}, {"skin_id", &skin_id},
+        {"track_picture", &track_picture}, {"track_outline", &track_outline}, {"layout_name", &layout_name}, {"layout_fig", &layout_fig}, {"car_id", &car_id}, {"skin_id", &skin_id},
         {"track_id", &track_id}, {"layout_id", &layout_id}, {"weather_id", &weather_id}, {"start_id", &start_id},
         {"session_line", &session_line}, {"car_query", &car_query}, {"track_query", &track_query}, {"kind", &kind}, {"brand", &brand}, {"have", &have},
         {"country", &country}, {"car_hint", &car_hint}, {"track_hint", &track_hint}, {"clock", &clock}, {"folder", &folder}, {"folder_name", &folder_name}, {"app_version", &app_version},
@@ -213,13 +214,24 @@ bool LauncherView::State::bind() {
     ok &= c.Bind("traffic_choosing", &traffic_choosing) && c.Bind("traffic_lanes", &traffic_lanes);
     ok &= c.Bind("stations", &stations) && c.Bind("time", &time) && c.Bind("car_letters", &car_letters) && c.Bind("track_letters", &track_letters) && c.Bind("folder_usable", &folder_usable) && c.Bind("headset", &v_headset) && c.Bind("base_files", &base_files);
     ok &= c.Bind("manager", &manager);
-    for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "pick_weather", "pick_start", "pick_kind", "drive",
+    for (const auto& [name, to] : {std::pair{"set_tab", &set_tab}, std::pair{"s_mirrors", &s_mirrors}, std::pair{"s_msaa", &s_msaa},
+                                   std::pair{"s_reflections", &s_reflections}, std::pair{"transmission", &session.transmission}})
+        ok &= c.Bind(name, to);
+    for (const auto& [name, to] : {std::pair{"s_in_car", &player.in_car}, std::pair{"s_hud", &player.hud}, std::pair{"s_tutorial", &player.tutorial},
+                                   std::pair{"s_taa", &player.taa}, std::pair{"s_sharpen", &player.sharpen}, std::pair{"s_grass", &player.grass},
+                                   std::pair{"s_dynamic", &player.dynamic_resolution}, std::pair{"s_warp", &player.space_warp}})
+        ok &= c.Bind(name, to);
+    for (const auto& [name, to] : {std::pair{"s_least", &player.min_resolution}, std::pair{"s_wheel", &player.wheel_degrees},
+                                   std::pair{"s_force", &player.steering_force}, std::pair{"s_lock", &player.wheel_lock}, std::pair{"s_tires", &player.tires},
+                                   std::pair{"s_road", &player.road}, std::pair{"s_hits", &player.hits}})
+        ok &= c.Bind(name, to);
+    for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "step_layout", "pick_weather", "pick_start", "pick_kind", "drive",
                              "cancel", "choose_folder", "use_folder", "look_again", "hs_pick", "hs_tab", "hs_which", "hs_send", "send_base",
                              "try_again", "back", "pick_mode", "pick_fill", "less", "more", "press_place", "pick_opponent", "to_grid",
                              "pick_traffic_fill", "pick_density", "press_traffic", "toggle_traffic", "to_traffic",
                              "sign_in", "skip_steam", "sign_out", "jobs", "job", "sign_in_back", "downloaded_only", "filters", "pick_brand", "clear_filters",
                              "csp", "extras_all", "hint_open", "hint_skip", "hint_retry", "add_mod", "pick_look", "pick_pace", "confirm", "drive_tip", "pack_now",
-                             "pack_only", "pack_retry"})
+                             "pack_only", "pack_retry", "set_tab", "set", "transmission"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });
@@ -421,6 +433,19 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         set_screen(library.empty() ? first_screen() : session_screen);
         return;
     }
+    if (name == "set_tab") {
+        if (arg == "view" || arg == "picture" || (arg == "wheel" && headset) || arg == "general") set_tab = arg, dirty();
+        return;
+    }
+    if (name == "set") {
+        if (launcher::set_setting(player, arg, args.size() > 1 ? args[1].Get<Rml::String>() : Rml::String())) name_settings(), tell_settings();
+        return;
+    }
+    if (name == "transmission") { // (two choices: either arrow steps to the other)
+        session.transmission = session.transmission == "manual" ? "auto" : "manual";
+        dirty();
+        return;
+    }
     notice.clear();
     if (name == "use_folder") {
         if (folder_usable && actions.use_folder) actions.use_folder(content);
@@ -447,6 +472,15 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         }
         if (const launcher::Track* t = track(); t && !t->here) download(Kind::Track, t->id);
     } else if (name == "pick_layout") session.layout = arg;
+    else if (name == "step_layout") { // (the stepper's arrows: "-" or "+", round the track's layouts)
+        if (const launcher::Track* t = track(); t && !t->layouts.empty()) {
+            const int n = int(t->layouts.size());
+            int at = 0;
+            while (at < n && t->layouts[size_t(at)].id != session.layout) ++at;
+            at = at == n ? 0 : (at + (arg == "-" ? n - 1 : 1)) % n;
+            session.layout = t->layouts[size_t(at)].id;
+        }
+    }
     else if (name == "pick_weather") session.weather = arg;
     else if (name == "pick_look") session.weather_look = arg == "vanilla" ? "vanilla" : "enhanced";
     else if (name == "pick_pace") session.time_speed = std::atoi(arg.c_str());
@@ -494,17 +528,21 @@ void LauncherView::State::describe() {
     }
     for (const Choice& k : skins)
         if (k.id == session.skin) skin_name = k.name, car_picture = k.note;
-    track_name.clear(), track_km.clear(), track_line.clear(), track_picture.clear(), track_outline.clear(), layouts.clear();
+    track_name.clear(), track_km.clear(), track_line.clear(), track_picture.clear(), track_outline.clear(), layouts.clear(), layout_name.clear(), layout_fig.clear();
     std::string track_sub;
     if (const launcher::Track* t = track()) {
         track_name = t->name, track_line = t->country;
         if (t->layouts.size() > 1)
-            for (const launcher::Layout& l : t->layouts) layouts.push_back({l.id, l.name, "", ""});
+            for (const launcher::Layout& l : t->layouts) {
+                if (l.id == session.layout) layout_fig = std::to_string(layouts.size() + 1) + " of " + std::to_string(t->layouts.size());
+                layouts.push_back({l.id, l.name, "", ""});
+            }
         if (const launcher::Layout* l = layout()) {
             if (l->length > 0) track_km = kilometres(l->length);
             track_line = joined(track_line, l->boxes > 0 ? count_of(l->boxes, "pit box", "pit boxes") : "", " \xC2\xB7 ");
             track_picture = l->picture, track_outline = l->outline;
             track_sub = joined(l->name, track_km.empty() ? "" : track_km + " km", ", ");
+            layout_name = l->name;
         }
     }
     std::string weather;
@@ -1386,6 +1424,7 @@ std::unique_ptr<LauncherView> LauncherView::create(SDL_Renderer* renderer, int w
                                                    bool manager) {
     if (!start()) return nullptr;
     PictureElement::register_element(), StartMapElement::register_element(), register_launcher_elements();
+    register_pause_elements(); // (Settings' Wheel tab: the pause screen's gauges)
     std::unique_ptr<LauncherView> v(new LauncherView);
     State& s = *v->s_;
     s.actions = std::move(actions), s.headset = s.v_headset = headset, s.manager = manager && !headset;
@@ -1575,6 +1614,15 @@ void LauncherView::event(const SDL_Event& e, float scale) {
     }
 }
 
+void LauncherView::set_player_settings(const launcher::PlayerSettings& settings) {
+    State& s = *s_;
+    s.player = s.player_told = settings;
+    s.name_settings();
+    s.dirty();
+}
+
+void LauncherView::show_settings_tab(const std::string& tab) { s_->event("set_tab", {Rml::Variant(Rml::String(tab))}); }
+
 bool LauncherView::update() {
     State& s = *s_;
     Rml::Context* c = s.surface->context();
@@ -1605,6 +1653,7 @@ bool LauncherView::update() {
         if (s.wind_kmh != s.wind_shown) s.session.wind = float(std::clamp(s.wind_kmh, 0, int(Session::kMostWind))), s.describe();
     }
     if (s.ol_name != s.ol_name_seen) s.describe(); // (the lobby's name typed: sent once it is open)
+    s.tell_settings(); // (Settings' sliders)
     // As many cards to a row as fit at the least width they read at.
     for (const char* id : {"cars", "tracks", "hs-items"})
         if (Rml::Element* list = s.document->GetElementById(id); list && list->GetClientWidth() > 0) {

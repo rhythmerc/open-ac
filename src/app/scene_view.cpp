@@ -194,7 +194,7 @@ int run_scene(const SceneOptions& options) {
     dopt.cloud_seed = opt.cloud_seed, dopt.clouds = opt.clouds, dopt.rain = opt.rain;
     dopt.look = opt.look;
     dopt.laps = opt.laps;
-    dopt.traffic = opt.traffic, dopt.free_roam = opt.free_roam;
+    dopt.traffic = opt.traffic, dopt.free_roam = opt.free_roam, dopt.manual = opt.manual;
     dopt.race_laps = opt.race_laps, dopt.opponents = opt.opponents, dopt.other_cars = opt.other_cars, dopt.field_threads = opt.field_threads, dopt.race_seed = opt.race_seed, dopt.grid_wait = opt.grid_wait, dopt.heard = opt.heard;
     dopt.multiplayer = opt.multiplayer;
     tell_launcher("reading");
@@ -423,6 +423,7 @@ int run_scene(const SceneOptions& options) {
         }
         fr.set_clouds(drive->clouds());
         DriveInput input;
+        input.set_manual(opt.manual);
         gr::Vec3 chase_eye{}, chase_look{};
         bool chase_set = false;
         SDL_Renderer* r = gpu->renderer2d();
@@ -513,7 +514,7 @@ int run_scene(const SceneOptions& options) {
                 a.time_speed = [&](int speed) { drive->set_time_speed(speed); };
                 a.density = [&](const std::string& density) { drive->set_traffic_density(density); };
                 pause = ui::PauseView::create(r, {false, false, drive->session().car, drive->session().track, drive->session().kind == "race",
-                                                  roam_weather(*drive), roam_traffic(*drive)}, std::move(a));
+                                                  roam_weather(*drive), roam_traffic(*drive), opt.manual, pause_online(*drive)}, std::move(a));
             }
             if (!pause) {
                 quit = true; // (Esc still leaves)
@@ -521,6 +522,7 @@ int run_scene(const SceneOptions& options) {
             }
             looking = false;
             if (const auto w = roam_weather(*drive)) pause->weather(*w); // (the clock moved on since)
+            if (const auto o = pause_online(*drive)) pause->online(*o);
             pause->open(drive->timer(), player_settings(opt));
             paused = true, ended = over;
             drive->pause_sound(true);
@@ -562,6 +564,7 @@ int run_scene(const SceneOptions& options) {
                 }
                 if (const DriveInput::Action a = input.event(e); a == DriveInput::Reset) drive->reset();
                 else if (a == DriveInput::Headlamps) std::printf("headlamps %s\n", light::Look::name_of(drive->switch_headlamps()));
+                else if (a == DriveInput::Wipers) drive->set_wipers(light::next_wipers(drive->wipers())), std::printf("wipers %s\n", light::name_of(drive->wipers()));
             }
             if (quit) break;
             const Uint64 now = SDL_GetTicksNS();
@@ -621,8 +624,11 @@ int run_scene(const SceneOptions& options) {
                 }
                 open_pause(true);
             }
-            if (physics && !paused) {
+            // Online the world goes on under the menu (the others drive, the links must be kept): ours coasts to a stop.
+            if (drive->back_to_lobby()) break; // (the host ended the drive: back to the launcher's lobby)
+            if (physics && (!paused || drive->online())) {
                 sim::Controls c = held(input.controls(dt, camera != Free));
+                if (paused) c = {}, c.brake = 0.5;
                 if (opt.steer_rate != 0) c.steer = std::clamp(opt.steer + opt.steer_rate * frame / 60.0, -1.0, 1.0);
                 // (a picture's drive by frames of 1/60 s, unless in a multiplayer session, whose cars go by its clock)
                 const bool by_clock = opt.shot.empty() || opt.multiplayer.on();

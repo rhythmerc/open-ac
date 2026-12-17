@@ -11,8 +11,11 @@
 
 namespace openac::launcher {
 
-// The lobby's settings for `s`, hosted with `seats` players in all and named `name` (empty: the host's name).
-net::LobbySettings lobby_settings_of(const Session& s, int seats, const std::string& name);
+// The lobby's settings for `s`, hosted with `seats` players in all and named `name` (empty: the host's name); `wait`:
+// the host starts only once every guest is ready (the summary's "ready").
+net::LobbySettings lobby_settings_of(const Session& s, int seats, const std::string& name, bool wait = false);
+// Whether a lobby waits for its guests to be ready (lobby_settings_of's `wait`).
+bool lobby_waits(const net::LobbySettings& settings);
 
 // `s` (a guest's) with the host's track, layout, mode and conditions from `settings`; its car, skin and folder kept.
 // What the summary doesn't say is kept as it was.

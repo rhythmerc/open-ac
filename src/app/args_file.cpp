@@ -64,7 +64,7 @@ OtherCar opponent_of(const std::string& arg) {
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
     Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps",
                     "--clouds", "--rain", "--wet", "--puddles", "--ripples", "--rain-drops", "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--car-wet", "--wet-grip", "--rain-sound", "--rain-sound-spatial", "--wipers", "--wiper-sound",
-                    "--weather-look", "--cloud-cover", "--fog-km", "--wind", "--storm", "--time-speed", "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density"};
+                    "--weather-look", "--cloud-cover", "--fog-km", "--wind", "--storm", "--time-speed", "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density", "--transmission"};
     const Lines flags = {"--free-roam"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
     Lines out = without(lines, valued, flags);
@@ -77,6 +77,7 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
     char time[16];
     std::snprintf(time, sizeof time, "%d:%02d", minutes / 60, minutes % 60);
     add("--time", time);
+    if (d.manual) add("--transmission", "manual");
     // The look: its preset (Vanilla too: Enhanced is the default), or each switch.
     if (const std::string name = d.look.name(); name != "custom") {
         add("--preset", name);
@@ -212,7 +213,7 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
          "--scrape-cue", "--lights-scale", "--dynamic-least", "--taa-sharpen"},
         {"--space-warp", "--half-rate", "--warp-head-only", "--dynamic-resolution", "--dynamic-upscale", "--no-dynamic-upscale", "--no-hud", "--no-debug-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo", "--warp-edges", "--warp-near-only",
          "--taa", "--taa-auto", "--taa-soft", "--taa-car", "--taa-sharpen-fixed", "--no-mirror-taa", "--no-lock-cue", "--no-steer-push", "--no-tire-cues",
-         "--no-road-feel", "--no-impacts"});
+         "--no-road-feel", "--no-impacts", "--tutorial-always", "--tutorial-seen", "--shift-tutorial-seen"});
     auto add = [&](const char* key, const std::string& value) {
         if (!value.empty()) out.push_back(key), out.push_back(value);
     };
@@ -293,6 +294,90 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
     add("--hit-cue", lock);
     std::snprintf(lock, sizeof lock, "%g", double(h.scrape_cue));
     add("--scrape-cue", lock);
+    if (h.tutorial_always) out.push_back("--tutorial-always");
+    if (h.tutorial_seen) out.push_back("--tutorial-seen");
+    if (h.shift_tutorial_seen) out.push_back("--shift-tutorial-seen");
+    return out;
+}
+
+namespace {
+
+// The lines of the pause screen's settings (headset_settings.cpp player_settings, use_settings) read as the command
+// line reads them, over HeadsetOptions' own.
+HeadsetOptions setting_options(const Lines& lines) {
+    HeadsetOptions h;
+    const auto number = [](const std::string& v, float lo, float hi) { return std::clamp(float(std::atof(v.c_str())), lo, hi); };
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const std::string& a = lines[i];
+        const bool valued = i + 1 < lines.size();
+        const std::string v = valued ? lines[i + 1] : "";
+        if (a == "--no-hud") h.hud = false;
+        else if (a == "--no-mirrors") h.mirrors = false;
+        else if (a == "--mirror-perspective") h.mirror_perspective = true;
+        else if (a == "--mirror-stereo") h.mirror_stereo = true;
+        else if (a == "--taa") h.taa = true;
+        else if (a == "--taa-sharpen-fixed") h.taa_sharpen_by_size = false;
+        else if (a == "--dynamic-resolution") h.dynamic_resolution = true;
+        else if (a == "--space-warp") h.space_warp = true;
+        else if (a == "--no-steer-push") h.steer_push = false;
+        else if (a == "--no-lock-cue") h.lock_cue = false;
+        else if (a == "--no-tire-cues") h.tire_cues = false;
+        else if (a == "--no-road-feel") h.road_feel = false;
+        else if (a == "--no-impacts") h.impacts = false;
+        else if (a == "--tutorial-always") h.tutorial_always = true;
+        else if (!valued) continue;
+        else if (a == "--taa-sharpen") h.taa_sharpen = number(v, 0, 1), ++i;
+        else if (a == "--grass") h.grass = v != "off", ++i;
+        else if (a == "--dynamic-least") h.dynamic_least = std::clamp(std::atoi(v.c_str()), 50, 100), ++i;
+        else if (a == "--wheel-degrees") h.wheel_degrees = std::clamp(std::atoi(v.c_str()), 90, 900), ++i;
+        else if (a == "--steer-push") h.steer_push_strength = number(v, 0, 1), ++i;
+        else if (a == "--lock-strength") h.lock_strength = number(v, 0, 1), ++i;
+        else if (a == "--lockup-cue") h.lockup_cue = number(v, 0, 1), ++i;
+        else if (a == "--spin-cue") h.spin_cue = number(v, 0, 1), ++i;
+        else if (a == "--slide-cue") h.slide_cue = number(v, 0, 1), ++i;
+        else if (a == "--bump-cue") h.bump_cue = number(v, 0, 1), ++i;
+        else if (a == "--surface-cue") h.surface_cue = number(v, 0, 1), ++i;
+        else if (a == "--hit-cue") h.hit_cue = number(v, 0, 1), ++i;
+        else if (a == "--scrape-cue") h.scrape_cue = number(v, 0, 1), ++i;
+        else if (a == "--msaa") h.msaa = std::atoi(v.c_str()), ++i;
+        else if (a == "--reflection-size") h.reflection_size = std::atoi(v.c_str()), ++i;
+    }
+    return h;
+}
+
+std::string figure(float v) {
+    char text[32];
+    std::snprintf(text, sizeof text, "%g", double(v));
+    return text;
+}
+
+} // namespace
+
+launcher::PlayerSettings player_settings_in(const std::vector<std::string>& lines) { return player_settings(setting_options(lines)); }
+
+std::vector<std::string> with_player_settings(const std::vector<std::string>& lines, const launcher::PlayerSettings& to) {
+    HeadsetOptions h = setting_options(lines);
+    use_settings(h, player_settings(h), to);
+    // The lines read again, so a setting the arguments never had (the msaa, the reflections) stays out.
+    Lines out = without(lines, {"--taa-sharpen", "--grass", "--dynamic-least", "--wheel-degrees", "--steer-push", "--lock-strength", "--lockup-cue",
+                                "--spin-cue", "--slide-cue", "--bump-cue", "--surface-cue", "--hit-cue", "--scrape-cue"},
+                        {"--no-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo", "--taa-sharpen-fixed", "--dynamic-resolution",
+                         "--space-warp", "--no-steer-push", "--no-lock-cue", "--no-tire-cues", "--no-road-feel", "--no-impacts", "--tutorial-always"});
+    const auto add = [&](const char* key, const std::string& value) { out.push_back(key), out.push_back(value); };
+    const auto flag = [&](bool on, const char* key) {
+        if (on) out.push_back(key);
+    };
+    flag(!h.hud, "--no-hud"), flag(!h.mirrors, "--no-mirrors"), flag(h.mirror_perspective, "--mirror-perspective"), flag(h.mirror_stereo, "--mirror-stereo");
+    add("--taa-sharpen", figure(h.taa_sharpen)), flag(!h.taa_sharpen_by_size, "--taa-sharpen-fixed");
+    add("--grass", h.grass ? "on" : "off");
+    flag(h.dynamic_resolution, "--dynamic-resolution"), add("--dynamic-least", std::to_string(h.dynamic_least)), flag(h.space_warp, "--space-warp");
+    add("--wheel-degrees", std::to_string(h.wheel_degrees));
+    flag(!h.steer_push, "--no-steer-push"), add("--steer-push", figure(h.steer_push_strength));
+    flag(!h.lock_cue, "--no-lock-cue"), add("--lock-strength", figure(h.lock_strength));
+    flag(!h.tire_cues, "--no-tire-cues"), add("--lockup-cue", figure(h.lockup_cue)), add("--spin-cue", figure(h.spin_cue)), add("--slide-cue", figure(h.slide_cue));
+    flag(!h.road_feel, "--no-road-feel"), add("--bump-cue", figure(h.bump_cue)), add("--surface-cue", figure(h.surface_cue));
+    flag(!h.impacts, "--no-impacts"), add("--hit-cue", figure(h.hit_cue)), add("--scrape-cue", figure(h.scrape_cue));
+    flag(h.tutorial_always, "--tutorial-always");
     return out;
 }
 

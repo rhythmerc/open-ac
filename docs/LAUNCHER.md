@@ -5,10 +5,13 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
 
 ## Screens
 
-- **Car**: the chosen car's name, power, weight and picture, its skins; beside it every car of the install, found by
-  name, class and brand.
-- **Track**: the chosen track's name, length and picture with its outline over it, its layouts; beside it every track,
-  found by name and country.
+- **Car**: the chosen car's name, power, weight and picture, its skins, and its Assists: Transmission ‹ Auto | Manual ›
+  (either arrow steps to the other; the session keeps it, `--transmission manual` for the drive: DRIVING.md); beside it
+  every car of the install, found by name, class and brand. The car's and the track's names and figures are a size
+  under the other screens'; on the Quest the car's picture takes what its name, skins and assists leave.
+- **Track**: the chosen track's name, length and picture with its outline over it, and under it a Layout stepper (its
+  arrows go round the track's layouts, the layout's name and "2 of 7" between them); beside it every track, found by
+  name and country.
 - **Mode**: on the left, the mode as three cards (Hot lap "Alone, on the clock", Race "AI grid, laps", Free roam "Open
   roads, traffic"), the chosen one with the accent's edge; the weather; the time of day. Each setting is a row: its
   icon, its name, a ruler (a hairline with ticks and a needle, `<ruler>`, ui/launcher_elements.h) or words, and its
@@ -57,9 +60,13 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   screen alone is `open-ac-manager` (HEADSET_TRANSFER.md "open-ac Manager").
 - **Sign in with Steam** (the Quest's, first): its code to scan with the Steam app, then the open-ac folder; the
   catalog's cars and tracks join the lists, downloaded when pressed ([STEAM.md](STEAM.md) "In the launcher").
-- **Settings** (the Quest's, in its header beside Jobs): the Steam account, the open-ac folder, the room used,
-  CSP's configs and the track extras ([CSP_CONFIGS.md](CSP_CONFIGS.md) "In the launcher"). Tracks are packed from
-  their own screens only ([STREAMING.md](STREAMING.md) "Packing on the headset").
+- **Settings** (in the header: the Quest's beside Jobs, a PC's beside Content folder): tabs in the pause screen's
+  language ([PAUSE.md](PAUSE.md) "Settings"), its rows and choices in a card. View, Picture and (the Quest's) Wheel are
+  the pause screen's own settings, each kept at once for the next drive: a PC's in `settings.json`, the Quest's in
+  `args.txt`, only their own lines changed (`with_player_settings`; the debug panel's finer settings kept). General:
+  the Steam account, the open-ac folder and the room used (the Quest's), CSP's configs and the track extras
+  ([CSP_CONFIGS.md](CSP_CONFIGS.md) "In the launcher"), About. Tracks are packed from their own screens only
+  ([STREAMING.md](STREAMING.md) "Packing on the headset").
 - **Add a mod** (in the header; the Quest's beside Settings): a mod's archive picked in the system's file dialog, which
   opens in the Downloads folder, and queued in Jobs as an install into the content folder ([MODS.md](MODS.md)). Jobs
   opens; nothing else is shown when it is done.
@@ -106,16 +113,22 @@ the launcher as it was; Host and Join keep the Car, Track and Mode screens and a
 
 - **Host**: the Lobby screen. Before it opens: six empty code slots, the host alone among the players with the open
   seats under, and the lobby's panel: **Name** (the host's name and "'s lobby" until changed, 20 characters at most),
-  **Visibility** (Private, held: the arrows grayed, public lobbies to come), **Seats** (2 to 8, never fewer than are in).
-  **Open lobby** opens it with the session's track, layout, mode and conditions; then the code, large, with Copy, and
-  the players as they join. **Start** once someone has joined ("Waiting for players" under it until then); **Close
-  lobby** in the panel. While it is open the host's Track, Mode and lobby changes reach the service as they are made
+  **Visibility** (Private, held: the arrows grayed, public lobbies to come), **Seats** (2 to 8, never fewer than are in),
+  **Wait for ready** (Off or On). **Open lobby** opens it with the session's track, layout, mode and conditions; then
+  the code, large, with Copy, and the players as they join. **Start** once someone has joined ("Waiting for players"
+  under it until then; then "2 of 3 ready"), with Wait for ready only once every guest is ready; **Close lobby** in the
+  panel. While it is open the host's Track, Mode and lobby changes reach the service as they are made
   (`LobbyStage::set_settings`), and Hot lap is not offered (online: Free roam and Race).
 - **Join**: six slots and a keypad (the headset's; a keyboard types, Ctrl+V and Paste paste); **Join** once six are
   in, its failure under the slots in red ("No lobby with that code"). Joined: the Lobby screen with the host's code,
   name, players and settings, locked; the guest's Track and Mode are the host's, locked (a padlock beside their
-  labels, the Track screen the host's pick and the players), its Car its own. The button: **Waiting** for the host,
-  or "You don't have this track". **Leave lobby** in the panel.
+  labels, the Track screen the host's pick and the players), its Car its own. The button: **Ready** (then **Not
+  ready**, "Waiting for MARLO" under it), or "You don't have this track". **Leave lobby** in the panel.
+- **Each player's row**: its car (red with a slashed circle and "stand-in" when we lack it: ours is drawn in its
+  place), and where it is: Ready (a dot), Not ready (a ring), Driving, Installing (a meter), No track. Each launcher
+  says its own to the service (`net::PlayerStatus`, the service's member status: where, ready, its car, whether it has
+  the track), at once when it changes; a guest's call every 3 s keeps it in the lobby while the host's drive doesn't
+  list it.
 - Away from the Lobby screen the header shows the lobby: its code, the players' initials, how many are in, and
   **Close lobby** or **Leave lobby**. Solo, Host and Join stay put while in a lobby.
 - Started: each player's drive, the lobby handed over to it (`LobbyStage::hand_over`): the host's with `--host
@@ -123,6 +136,14 @@ the launcher as it was; Host and Join keep the Car, Track and Mode screens and a
   lines in `args.txt`. The guest's session is the host's and is not kept in `session.json` (its own comes back on
   leaving, its car as last chosen). The traffic is the host's (its density and chosen cars; shared as MULTIPLAYER.md
   "Traffic" says).
+- **Back to the lobby**: a drive started from the lobby goes back to it when it ends (the host's End drive for
+  everyone, a guest's Back to lobby, the window closed): the host's lobby taken back by its launcher, open again with
+  everyone still in it (`LobbyStageOptions::lobby_id`), a guest's joined again in its seat (not ready again). The
+  host's drive ending ends everyone's: their drives see the host gone and leave for the lobby too. The Quest's
+  launcher isn't there while the headset drives: the lobby it handed over is kept in `lobby-return.json`, and the
+  launcher goes back to it when it starts (`LauncherLobby::come_back`).
+- **Join drive**: a guest in a lobby whose free roam goes on without it (back from it, or joined while the others
+  drive) sees the drivers as Driving and **Join drive**, which starts its drive into theirs; a race's says "Race on".
 - Our name: `--name`, else the computer's user's, else (on the headset) the Steam account's.
 - A guest on another open-ac than the host's leaves at once. A newer host's lobby offers the update; an older one's
   can't be joined ([UPDATES.md](UPDATES.md) "Lobbies").
@@ -130,19 +151,24 @@ the launcher as it was; Host and Join keep the Car, Track and Mode screens and a
   host every 10 s. The calls are on threads of their own: the launcher's frames never wait (`src/app/launcher_lobby.h`).
 
 Pictures: `--screen lobby | join | car | track | mode --lobby-state <state>`, a lobby made up: the host's `host`
-(before it opens), `opening`, `open` (four in), `open-alone`; a guest's `typing` (five characters), `joining`,
-`failed`, `joined`, `newer`, `older` (a host on another version).
+(before it opens), `opening`, `open` (four in: ready, installing, no track and a stand-in), `open-alone`, `waiting`
+(Wait for ready, not everyone ready), `back` (back from a drive); a guest's `typing` (five characters), `joining`,
+`failed`, `joined`, `ready` (Ready pressed), `playing` (the others driving: Join drive), `newer`, `older` (a host on another version).
 
 ## Updates
 
 The Quest's app and open-ac Manager update themselves ([UPDATES.md](UPDATES.md)). The header shows the update only
 while there is something to do: Update 0.2.0, Updating (over a bar), Install 0.2.0 or Restart to update, and New in
-0.2.0 after it went in. The item opens the Update sheet. Settings' About row says how the last look went (Up to date,
+0.2.0 after it went in. The item opens the Update sheet. In Settings' General tab, the About row says how the last look went (Up to date,
 Couldn't check: offline, 0.2.0 is out) with Check now or Update. The Updates row steps through Previews, Releases and
 Off. Pictures: `--update-state <state> [--sheet update]`.
 
-Still to come (the lobby frames' parts 2 to 4): a guest's Ready and the host's Wait for ready, missing cars and tracks
-installed from the lobby, the menu and results in an online drive with Back to lobby, and an online race's grid.
+A race from the lobby (docs/MULTIPLAYER.md "Races"): the host's drive waits for those in the lobby (at most 45 s, then
+races with those who came), the players on the grid's first places by their numbers (the host first), the AI cars
+behind. Its results then have no Retry, and Continue goes on to the lobby ("Continue to the lobby").
+
+Still to come: missing tracks installed from the lobby (Steam's; the Installing row is the service's already), the
+race's grid shown in the lobby (where the players start: Front, Back, Mixed), public lobbies.
 
 ## Starting the drive
 
@@ -165,7 +191,8 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
 - `open-ac [arguments]` with nothing to open is the launcher, and gives the arguments to every drive it starts:
   `open-ac --xr` drives in a headset.
 - A picture of a screen, for a check: `xvfb-run -a build-xr/open-ac --launcher --shot out.png --screen track`
-  (`car`, `track`, `mode`, `folder`, `starting`, `reading`, `empty`, `game-files`, `headset`, `sign-in`, `settings`,
+  (`car`, `track`, `mode`, `folder`, `starting`, `reading`, `empty`, `game-files`, `headset`, `sign-in`, `settings`
+  (`settings-picture`, `settings-wheel`, `settings-general`: a tab),
   `results`: a race's, as a
   drive left them in the player's folder; `--panel` as the Quest has it, Steam signed in and its header shown
   (`--steam-state none`: without Steam); `--no-base-files` as a headset without the

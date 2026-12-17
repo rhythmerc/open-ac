@@ -78,6 +78,11 @@ struct CodeSlot {
 struct LobbyRow {
     Rml::String initial, name, line;
     bool host = false, you = false, open = false;
+    // Where it is, as a mark and words: "ready" (a dot), "wait" (a ring), "drive" (driving), "get" (installing: `got` its
+    // share), "no" (it lacks the track), "idle" (words alone: in the lobby while the others drive); "" none. `stand_in`: we lack its car (drawn as a stand-in).
+    Rml::String mark, said, share = "0%"; // share: `got` as a width ("40%")
+    bool stand_in = false;
+    float got = -1;
 };
 // A car or a track on the Headset screen. status: "on" (on both), "pc" (only here), "risk" (only on the headset),
 // "queued", "sending".
@@ -153,7 +158,7 @@ struct LauncherView::State {
     // Bound.
     Rml::String v_screen = "folder";
     Rml::String car_name, car_bhp, car_line, car_picture, skin_name;
-    Rml::String track_name, track_km, track_line, track_picture, track_outline;
+    Rml::String track_name, track_km, track_line, track_picture, track_outline, layout_name, layout_fig; // (the stepper's: "Daishi PA", "1 of 7")
     Rml::String car_id, skin_id, track_id, layout_id, weather_id, start_id, session_line;
     std::vector<Card> cars, tracks;
     std::vector<Choice> skins, layouts, weathers, starts, kinds, brands, countries;
@@ -280,6 +285,17 @@ struct LauncherView::State {
     // The headset on a PC's cable (set_headset).
     bool hs_on = false, base_here = false;
     bool manager = false; // open-ac-manager: the Headset screen and the folder's alone
+    // Settings' tabs: the player's settings (set_player_settings) as last told, and the names of their choices.
+    launcher::PlayerSettings player, player_told;
+    Rml::String set_tab = "view", s_mirrors = "basic", s_msaa = "off", s_reflections = "sky";
+    void name_settings() {
+        s_mirrors = launcher::name_of(player.mirrors), s_msaa = launcher::name_of(player.msaa), s_reflections = launcher::name_of(player.reflections);
+    }
+    void tell_settings() { // (the sliders write theirs themselves)
+        if (player == player_told) return;
+        player_told = player, dirty();
+        if (actions.settings) actions.settings(player);
+    }
     transfer::Snapshot hs;
     std::set<std::string> picked; // keys chosen to send
     Screen session_screen = Screen::Car; // where Back to the session goes
@@ -305,7 +321,11 @@ struct LauncherView::State {
     Rml::String ol_online = "solo", ol_state = "none", ol_code, ol_error, ol_name, ol_count, ol_go, ol_go_sub, ol_seats_fig;
     Rml::String ol_host_name, ol_typed_line, ol_code_line, ol_track, ol_layout;
     bool ol_host = false, ol_locked = false, ol_go_on = false, ol_in = false, ol_open = false, ol_failed = false, ol_code_wrong = false, ol_has_track = true;
+    // The host's Wait for ready (the lobby's "ready" setting): Start only once every guest is; a guest's own Ready.
+    bool ol_wait = false, ol_ready = false;
+    Rml::String ol_wait_fig = "Off";
     int ol_seats = 4;
+    std::optional<net::PlayerStatus> ol_status_sent;
     std::vector<CodeSlot> ol_slots;
     std::vector<Rml::String> ol_keys, ol_faces;
     std::vector<LobbyRow> ol_players;

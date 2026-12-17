@@ -71,6 +71,7 @@ void settle(Session& s, const Library& library) {
         s.weather = has(library.weathers, "3_clear") ? "3_clear" : library.weathers.empty() ? "" : library.weathers.front().id;
     s.time = std::clamp((s.time + Session::kStep / 2) / Session::kStep * Session::kStep, Session::kEarliest, Session::kLatest);
     if (s.start != "pits" && s.start != "grid") s.start = "hotlap";
+    if (s.transmission != "manual") s.transmission = "auto";
     if (s.weather_look != "vanilla") s.weather_look = "enhanced";
     s.rain = std::clamp(s.rain, 0.0f, Session::kMostRain), s.clouds = std::clamp(s.clouds, 0.0f, 1.0f);
     s.fog_km = std::clamp(s.fog_km, 0.5f, 12.0f);
@@ -98,6 +99,7 @@ Session read_session(const std::string& path) {
     };
     text("folder", s.folder), text("car", s.car), text("skin", s.skin), text("track", s.track), text("layout", s.layout);
     text("mode", s.mode), text("weather", s.weather), text("start", s.start), text("weather_look", s.weather_look);
+    text("transmission", s.transmission);
     const auto amount = [&](const char* key, float& to) { to = float((*v)[key].as_number(to)); };
     amount("rain", s.rain), amount("clouds", s.clouds), amount("fog_km", s.fog_km), amount("wind", s.wind), amount("storm", s.storm);
     s.time_speed = int((*v)["time_speed"].as_number(s.time_speed));
@@ -119,6 +121,7 @@ bool write_session(const std::string& path, const Session& s) {
     json::Value v;
     v.set("folder", s.folder), v.set("car", s.car), v.set("skin", s.skin), v.set("track", s.track), v.set("layout", s.layout);
     v.set("mode", s.mode), v.set("weather", s.weather), v.set("time", s.time), v.set("start", s.start);
+    v.set("transmission", s.transmission);
     const auto amount = [](float x) { return std::round(double(x) * 1e4) / 1e4; }; // (0.35, not 0.3499999940395355)
     v.set("weather_look", s.weather_look), v.set("rain", amount(s.rain)), v.set("clouds", amount(s.clouds)), v.set("fog_km", amount(s.fog_km));
     v.set("wind", amount(s.wind)), v.set("storm", amount(s.storm));

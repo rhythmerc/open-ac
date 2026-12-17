@@ -26,12 +26,30 @@ h2.large { font-size: 26dp; margin-bottom: 0; }
 .grow { flex: 1 1 0; min-width: 0; }
 
 header { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; padding: 14dp 40dp 10dp; height: 44dp; }
-.brand { font-family: "Archivo HUD"; font-weight: 800; font-size: 22dp; }
+.brand { display: flex; align-items: center; gap: 13dp; font-family: "Archivo HUD"; font-weight: 800; font-size: 22dp; }
+/* (assets/launcher/mark.png: design/logo/open-ac-mark-night.svg, cropped; lowered so the gauge, not the snowflake under
+   it, is centered on the letters' middle) */
+.brand-mark { position: relative; top: 4dp; flex: 0 0 auto; width: 30dp; height: 30dp; }
+.brand-ac { color: var(--oa-accent); }
 .link { height: 44dp; line-height: 44dp; font-size: 15dp; font-weight: 500; text-decoration: underline; }
 
 main { display: flex; flex: 1 1 0; min-height: 0; gap: 40dp; padding: 12dp 40dp 20dp; }
 .stage { display: flex; flex-direction: column; flex: 42 1 0; min-width: 0; max-width: 640dp; gap: 18dp; }
 .shelf { display: flex; flex-direction: column; flex: 58 1 0; min-width: 0; gap: 12dp; }
+
+/* A car's or a track's name and figure, a size under the other screens' (room for the picture). */
+.item-stage h1 { font-size: 47dp; letter-spacing: -1.4dp; }
+.item-stage h1.long { font-size: 37dp; letter-spacing: -1.1dp; }
+.item-stage h1.longer { font-size: 28dp; letter-spacing: -0.8dp; }
+.item-stage .hero { font-size: 70dp; letter-spacing: -3.5dp; }
+.item-stage .unit-name { font-size: 19dp; }
+/* The car's assists, under its skins: a row each, its choice stepped. */
+.assists { display: flex; flex-direction: column; flex: 0 0 auto; }
+.assists-head { padding-bottom: 6dp; font-size: 13dp; font-weight: 600; letter-spacing: 1.3dp; color: var(--oa-text-2); }
+.assist { display: flex; align-items: center; height: 56dp; border-top: 1dp var(--oa-hairline); border-bottom: 1dp var(--oa-hairline); }
+.assist-name { flex: 1 1 0; min-width: 0; font-family: "Archivo Item"; font-weight: 600; font-size: 18dp; }
+.assist-value { flex: 0 0 auto; width: 84dp; text-align: center; font-family: "Archivo Item"; font-weight: 600; font-size: 18dp; }
+.assist .nudge { height: 44dp; line-height: 42dp; font-size: 26dp; }
 
 /* The figure, its unit and the line beside it. */
 .figures { display: flex; align-items: flex-end; gap: 14dp; }
@@ -42,7 +60,7 @@ picture { box-sizing: border-box; }
 .booth { width: 100%; border-radius: 20dp; background-color: var(--oa-surface); }
 .photo { width: 100%; background-color: #2a3342; }
 
-.skins, .layouts { display: flex; flex-direction: column; gap: 8dp; }
+.skins { display: flex; flex-direction: column; gap: 8dp; }
 .row-scroll { display: flex; gap: 10dp; overflow: auto hidden; padding-bottom: 12dp; }
 .row-scroll scrollbarhorizontal { height: 6dp; }
 .swatch { flex: 0 0 auto; width: 46dp; height: 46dp; border-radius: 13dp; border: 1dp var(--oa-text-2); padding: 1.5dp; }
@@ -50,9 +68,11 @@ picture { box-sizing: border-box; }
 .swatch picture { width: 100%; height: 100%; border-radius: 11dp; }
 
 .view { position: relative; flex: 0 0 auto; height: 210dp; }
-/* A track's layouts take what is left below its picture, scrolled when there are more. */
-.layouts { flex: 1 1 0; min-height: 0; }
-.layouts .choice { flex: 1 1 0; min-height: 0; overflow: hidden auto; align-content: flex-start; }
+/* The Layout stepper sits under the picture. */
+.layout-step { flex: 0 0 auto; height: 72dp; margin-top: 18dp; }
+.layout-step p.grow { flex: 0 0 auto; }
+.layout-now { display: block; flex: 1 1 0; min-width: 0; overflow: hidden; text-align: center; }
+.layout-now p { display: block; white-space: nowrap; }
 .view .photo { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 20dp; }
 .view .dim { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 20dp; background-color: #0a0f1873; }
 .view .outline { position: absolute; top: 8%; left: 8%; width: 84%; height: 84%; }
@@ -376,8 +396,31 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .qr-pic { width: 100%; height: 100%; }
 .qr.waiting { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18dp; padding: 32dp; border: 1dp var(--oa-hairline); background-color: var(--oa-surface); text-align: center; }
 
-#settings { flex-direction: column; gap: 0; overflow: hidden auto; }
+#settings { flex-direction: column; gap: 0; }
 #settings .set-row, #settings .set-head { flex: 0 0 auto; }
+/* The settings as the pause screen has them (assets/pause/pause.rcss): tabs over rows of choices in a card. */
+.set-card { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; box-sizing: border-box; padding: 24dp 32dp 8dp; border: 1dp var(--oa-hairline); border-radius: 20dp; background-color: var(--oa-surface); }
+.set-card .tabs { display: flex; flex: 0 0 auto; gap: 20dp; margin: 0 0 12dp -8dp; }
+.set-card .tabs .word { min-width: 0; padding: 0 8dp; font-family: "Archivo HUD"; font-size: 28dp; letter-spacing: -0.3dp; text-align: left; }
+.set-card .tabs .word .show { left: 8dp; }
+.set-tab { flex: 1 1 0; min-height: 0; overflow: hidden auto; }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 24dp; box-sizing: border-box; min-height: 70dp; padding: 8dp 0; border-top: 1dp var(--oa-hairline); font-size: 18dp; }
+.setting.slim { gap: 20dp; }
+.what { flex: 1 1 0; min-width: 0; font-family: "Archivo Item"; font-weight: 600; line-height: 1.3; }
+.about { margin-top: 2dp; font-family: "Inter HUD"; font-size: 15dp; font-weight: 400; line-height: 1.35; color: var(--oa-text-2); }
+.setting .choice { flex: 0 0 auto; flex-wrap: nowrap; margin-right: -10dp; }
+.slim .what { flex: 0 0 236dp; }
+.gauge { position: relative; flex: 1 1 0; min-width: 0; height: 52dp; }
+gauge-ticks { display: block; position: absolute; top: 0; left: 0; width: 100%; height: 100%; color: var(--oa-text); tick-rest-color: #3a4557; }
+.gauge input { position: absolute; top: 0; left: 0; width: 100%; height: 52dp; cursor: pointer; }
+.gauge slidertrack { height: 52dp; }
+.gauge sliderbar { width: 6dp; height: 38dp; margin-top: 3dp; border: 4dp var(--oa-surface); background-color: var(--oa-text); }
+.gauge sliderarrowdec, .gauge sliderarrowinc { width: 0; height: 0; }
+.setting .value { flex: 0 0 auto; width: 92dp; text-align: right; font-family: "Archivo HUD"; font-weight: 300; font-size: 30dp; letter-spacing: -0.9dp; }
+.set-tab h3 { padding: 18dp 0 10dp; font-size: 15dp; font-weight: 600; line-height: 1.2; letter-spacing: 1.5dp; color: var(--oa-text-body); }
+.set-tab.general .set-name { width: 220dp; font-family: "Archivo Item"; font-weight: 600; font-size: 18dp; color: var(--oa-text); }
+.set-tab.general .set-value { font-family: "Inter HUD"; font-weight: 500; font-size: 17dp; }
+.set-tab.general .set-row { min-height: 70dp; }
 .set-head { display: flex; align-items: center; padding-bottom: 18dp; }
 .set-row { display: flex; align-items: center; gap: 24dp; min-height: 76dp; padding: 10dp 0; border-top: 1dp var(--oa-hairline); }
 .set-name { flex: 0 0 auto; width: 200dp; font-size: 15dp; color: var(--oa-text-2); }
@@ -498,6 +541,22 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 	h1 { font-size: 40dp; letter-spacing: -1.2dp; }
 	h1.long { font-size: 32dp; letter-spacing: -0.9dp; }
 	h1.longer { font-size: 26dp; letter-spacing: -0.7dp; }
+	.item-stage h1 { font-size: 35dp; letter-spacing: -1dp; }
+	.item-stage h1.long { font-size: 28dp; letter-spacing: -0.8dp; }
+	.item-stage h1.longer { font-size: 23dp; letter-spacing: -0.6dp; }
+	.item-stage .hero { font-size: 60dp; letter-spacing: -3dp; }
+	.item-stage .unit-name { font-size: 19dp; }
+	/* The car's picture takes what its name, skins and assists leave (cut to the box: the car stays whole). */
+	.item-stage { gap: 10dp; }
+	.item-stage .booth { flex: 1 1 0; min-height: 110dp; height: auto; }
+	.item-stage .row-scroll { padding-bottom: 6dp; }
+	.assists-head { padding-bottom: 2dp; }
+	.assist { height: 46dp; }
+	.assist .nudge { height: 40dp; line-height: 38dp; }
+	.gauge, .gauge input, .gauge slidertrack { height: 44dp; }
+	.gauge sliderbar { height: 32dp; }
+	.set-card { padding: 20dp 28dp 6dp; }
+	.setting { min-height: 64dp; font-size: 19dp; }
 	.small { font-size: 15dp; }
 	main { gap: 28dp; padding: 24dp 28dp 16dp; }
 	.stage { flex: 39 1 0; gap: 14dp; }
@@ -514,7 +573,6 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 	.pack-acts .primary, .pack-acts .link { height: 38dp; line-height: 38dp; }
 	.pack-acts .small-button { height: 34dp; line-height: 31dp; padding: 0 14dp; }
 	.stage.packing .hero, .stage.packed .hero { font-size: 48dp; letter-spacing: -2.4dp; }
-	.stage.packing .layouts .word { font-size: 15dp; }
 	.jobs { right: 28dp; }
 	#mode { gap: 16dp; }
 	#mode .stage { flex: 0 0 410dp; max-width: 410dp; } /* (the race's grid head needs the rest: about 530 dp) */
@@ -613,6 +671,20 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .players { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; overflow: hidden auto; }
 .player { display: flex; align-items: center; gap: 16dp; height: 64dp; border-top: 1dp var(--oa-hairline); }
 .player.open .grow { color: var(--oa-index); font-size: 15dp; }
+.pl-car line-icon { display: inline-block; width: 14dp; height: 14dp; margin-right: 5dp; vertical-align: -2dp; color: var(--oa-danger); icon-stroke: 2.4; }
+.pl-car.stand-in { color: var(--oa-danger); }
+.pl-car .dim { color: var(--oa-text-2); }
+.pl-status { flex: 0 0 auto; width: 170dp; display: flex; flex-direction: column; align-items: flex-end; }
+.pl-said { display: flex; align-items: center; gap: 8dp; font-size: 15dp; font-weight: 600; color: var(--oa-text-2); }
+.pl-said line-icon { width: 16dp; height: 16dp; icon-stroke: 2.2; }
+.pl-dot { width: 10dp; height: 10dp; box-sizing: border-box; border-radius: 5dp; border: 1.5dp var(--oa-text-2); }
+.pl-status.st-ready .pl-said, .pl-status.st-drive .pl-said { color: var(--oa-text); }
+.pl-status.st-ready .pl-dot { border-color: var(--oa-accent); background-color: var(--oa-accent); }
+.pl-status.st-drive line-icon { color: var(--oa-accent); }
+.pl-status.st-get .pl-said { color: var(--oa-caution); }
+.pl-status.st-no .pl-said { color: var(--oa-danger); }
+.pl-meter { width: 120dp; height: 6dp; margin-top: 6dp; border-radius: 3dp; background-color: var(--oa-track); }
+.pl-meter-fill { height: 6dp; border-radius: 3dp; background-color: var(--oa-caution); }
 .seat-ring { width: 40dp; height: 40dp; box-sizing: border-box; border: 1.5dp var(--oa-index); border-radius: 20dp; }
 .pl-name { font-family: "Archivo Item"; font-weight: 600; font-size: 17dp; }
 .player.open .pl-name { font-family: "Inter HUD"; font-weight: 400; font-size: 15dp; color: var(--oa-index); }
@@ -622,6 +694,7 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .lobby-panel .grid-head { margin-bottom: 12dp; }
 .lobby-panel .grid-head line-icon, .picked .grid-head line-icon { width: 18dp; height: 18dp; color: var(--oa-text-2); icon-stroke: 1.8; }
 .ol-row { display: flex; align-items: center; gap: 14dp; height: 58dp; border-top: 1dp var(--oa-hairline); font-size: 16dp; }
+.ol-row p.grow { white-space: nowrap; margin-right: 10dp; }
 .ol-row line-icon { flex: 0 0 auto; width: 20dp; height: 20dp; color: var(--oa-text-2); icon-stroke: 1.7; }
 .ol-value { font-family: "Archivo Item"; font-weight: 600; font-size: 17dp; }
 .ol-name { flex: 0 0 178dp; width: 178dp; }

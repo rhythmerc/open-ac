@@ -112,3 +112,25 @@ TEST(race_gap_in_seconds_and_jumps) {
     lapped.gap(1, 0, laps);
     CHECK(laps >= 1);
 }
+
+// Racing together: a car another machine owns finished as its owner says, which puts right what was counted here; and a
+// car not yet seen (its along below 0) counted from where it is first seen.
+TEST(race_told_finish_and_unseen_cars) {
+    Race race({2, 3, 100, 0});
+    std::vector<double> along{95, 90, -1};
+    run(race, along, {10, 9, 0}, 100, 8); // (car 2 not seen yet: the lights out meanwhile)
+    CHECK(race.started() && race.car(2).distance == 0 && race.car(2).position == 3);
+    along[2] = 85;
+    run(race, along, {10, 9, 8}, 100, 25);
+    CHECK(race.won() && race.car(0).finished && race.winner_is(0));
+    // Car 1 crossed the line here at its own time; its owner says it was there first.
+    CHECK(race.car(1).finished && race.car(1).position == 2);
+    race.told_finish(1, race.car(0).finish - 0.2, 2, 9.5);
+    CHECK(race.car(1).position == 1 && race.winner_is(1) && race.car(1).best == 9.5);
+    // A car told it finished a lap down: at the line it says.
+    race.told_finish(2, 30, 1, 0);
+    CHECK(race.car(2).finished && race.car(2).lap == 1 && race.car(2).position == 3);
+    const Result r = race.result({"A", "B", "C"}, 0);
+    CHECK(r.placings[0].car == "B" && r.placings[1].car == "A" && std::fabs(r.placings[1].time - 0.2) < 1e-9);
+    CHECK(r.placings[2].car == "C" && r.placings[2].laps_down == 1);
+}

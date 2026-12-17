@@ -10,8 +10,9 @@ window and the headset's panel (`@media (theme: headset)`).
 |---|---|---|
 | Resume | goes on | Esc, B |
 | Back to the start | the car on its place, an out lap again | Backspace |
-| Recenter (headset) | the seat under the head | X |
+| Recenter (headset) | the seat under the head | holding the Meta button |
 | Settings | the settings, in place of the session | |
+| Controls (headset) | the controllers and what each part does, Automatic or Manual as the drive's gearbox ([DRIVING.md](DRIVING.md)): `assets/pause/controls-*.png` (tools/controller-art.py), the words at its lines' ends the document's | |
 | Debug panel (headset, our own builds) | the ImGui panel with every setting (`headset_menu.h`), in pages (Drive, Display, Wheel); its Back returns here | |
 | End session | the results. Without timing lines, and in a race, it says Exit, and leaves | |
 
@@ -27,7 +28,8 @@ Its pages lay out in columns that scroll up and down; a row of buttons wraps at 
 takes a line of its own when it leaves the slider less than a third. Nothing may run past a column's side: the panel
 measures each column every frame (`HeadsetMenu::cut_off`, logged as `debug panel: cut off: ...`), and the unit test
 `debug_panel_options_all_fit` draws every page with every option shown at the headset's panel size. Pictures:
-`open-ac --pause-shot out.png --screen debug-drive|debug-display|debug-display-half|debug-light|debug-wheel`.
+`open-ac --pause-shot out.png --screen debug-drive|debug-display|debug-display-half|debug-light|debug-wheel`. The
+Controls page: `--screen controls|controls-manual --panel`.
 
 ## Free roam
 
@@ -79,13 +81,25 @@ Pictures: `--pause-shot out.png --screen roam` (Enhanced, dry: Clouds), `roam-ra
 `roam-traffic`, `roam-no-lanes`, `roam-settings` (the settings over free roam: View, Picture and, in a headset, Wheel),
 `--panel` for the headset's.
 
+## Online
+
+A drive with others ([MULTIPLAYER.md](MULTIPLAYER.md)) doesn't stop under its menu: the others drive on and the links
+are kept, so the menu is titled **Menu**, and our car coasts to a stop under it (the brake half on). Beside the buttons,
+**Players** first, then Weather and Traffic in free roam: each player in the drive (the host first) with its car (red,
+with "stand-in", when we lack it), the round trip we know to it (the host's to each guest; a guest's to the host), and
+the lobby's **CODE** under them. Exit is **End drive for everyone** for the host (everyone back to the lobby) and **Back
+to lobby** for a guest, both in red; there is no session's results screen online. A guest's Weather and Traffic are the
+host's (MULTIPLAYER.md "Conditions"): a padlock beside the tabs, the sliders and choices held.
+
+Pictures: `--pause-shot out.png --screen online-host | online-guest | online-guest-weather`.
+
 ## Settings
 
 They apply at once, behind the screen.
 
 | | PC | Headset |
 |---|---|---|
-| View | Camera, HUD, Mirrors | HUD, Mirrors |
+| View | Camera, HUD, Mirrors | HUD, Mirrors, Always show controls tutorial |
 | Picture | MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | Sharpen; Grass and Bushes; Dynamic Resolution; Minimum Resolution: 60, 70, 80, 90%; Application Space Warp |
 | Wheel | | Wheel turn; haptics: Steering force, Wheel lock, Tires, Road, Hits |
 
@@ -114,6 +128,8 @@ They apply at once, behind the screen.
   (docs/formats/assetto_corsa.md "ksGrass"); at Magione's start, the eyes' 428,000 triangles became 315,000 and the
   mirrors' 71,000 49,000, and from the car the grass looks much the same, the ground's own picture under it. On a
   new player's and as a new Quest install starts: on. `--grass on|off`.
+- **Always show controls tutorial** ("Useful for demoing"; off by default): the first drive's hints beside the wheel
+  ([DRIVING.md](DRIVING.md) "Hints") every drive, not only until they have been seen (`--tutorial-always`).
 - **Haptics**: a strength stands for all of its group (Tires: locking, spinning, sliding), shown as the strongest. 0 is off.
 - A setting left alone keeps what the debug panel or the arguments made of it, however fine.
 - **Kept**: on a PC in `settings.json` in the player's folder (arguments win over it; `--shot` and `--report` runs don't
@@ -148,12 +164,13 @@ grid, and their best lap, marked when it was the race's fastest. On the right ev
 time and the others' gaps to the winner (or laps down, or Last lap), its best lap (the fastest in blue), and the places it
 gained (blue, a caret up) or lost (amber, down) from the grid. The player's row is lighter, with the map's blue dot. Past 12
 cars the list scrolls (the right stick). Continue (the main button, focused) goes on: to the launcher's screens, or out of a drive without one; Retry starts the
-same race again from the grid. The panel takes the pointer as a mouse or a finger.
+same race again from the grid. A race together's results have no Retry, and Continue goes on to the lobby ("Continue to
+the lobby"). The panel takes the pointer as a mouse or a finger.
 
 ## For a look at it
 
 - Without a drive, on a made-up session: `open-ac --pause-shot out.png --screen <state> [--panel] [--size 1600x900]`; the
-  states are in `src/app/pause_shot.h` (`race-pause`: a race's pause; `race` and `race-finishing`: a made-up race's
+  states are in `src/app/pause_shot.h` (`race-pause`: a race's pause; `race-online`: a race together's results, on to the lobby; `race` and `race-finishing`: a made-up race's
   results).
 - Over a drive: `--pause session | view | picture | results` with `--shot`, in free roam also `weather` and `traffic`. In a headset also `wheel` and `debug`, and
   `--shot-panel <png>` writes the panel, which the eyes' picture doesn't have. `--point u,v` shows the beam to a point of the

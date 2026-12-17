@@ -5,6 +5,9 @@
 
 #include "base/file.h"
 
+#include <algorithm>
+#include <cstdlib>
+
 namespace openac::launcher {
 
 namespace {
@@ -34,6 +37,26 @@ const char* name_of(Reflections r) {
 bool from_name(const std::string& name, Mirrors& to) { return find_name(name, kMirrors, to); }
 bool from_name(const std::string& name, Msaa& to) { return find_name(name, kMsaa, to); }
 bool from_name(const std::string& name, Reflections& to) { return find_name(name, kReflections, to); }
+
+bool set_setting(PlayerSettings& s, const std::string& key, const std::string& value) {
+    const PlayerSettings before = s;
+    if (key == "camera") s.in_car = value == "car";
+    else if (key == "hud") s.hud = value == "on";
+    else if (key == "tutorial") s.tutorial = value == "on";
+    else if (key == "mirrors") from_name(value, s.mirrors);
+    else if (key == "msaa") from_name(value, s.msaa);
+    else if (key == "taa") { // (sharpening is for TAA's softness: on with it, off without)
+        if (value == "off" || !s.taa) s.sharpen = value != "off";
+        s.taa = value != "off";
+    }
+    else if (key == "reflections") from_name(value, s.reflections);
+    else if (key == "grass") s.grass = value == "on";
+    else if (key == "sharpen") s.sharpen = value == "on";
+    else if (key == "dynamic") s.dynamic_resolution = value == "on";
+    else if (key == "least") s.min_resolution = std::clamp(std::atoi(value.c_str()), 50, 100);
+    else if (key == "warp") s.space_warp = value == "on";
+    return !(s == before);
+}
 
 PlayerSettings read_settings(const std::string& file, const PlayerSettings& fallback) {
     PlayerSettings s = fallback;

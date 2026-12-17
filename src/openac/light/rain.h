@@ -71,6 +71,12 @@ struct RainOptions {
     Wipers wipers = Wipers::Auto;
 };
 
+// The wipers' next speed, as the left stick's press steps them: Auto, Off, Slow, Fast, Auto again.
+inline RainOptions::Wipers next_wipers(RainOptions::Wipers w) {
+    using W = RainOptions::Wipers;
+    return w == W::Auto ? W::Off : w == W::Off ? W::Slow : w == W::Slow ? W::Fast : W::Auto;
+}
+
 // --wipers' value: "auto", "off", "slow", "fast"; none for anything else. And a mode's name.
 inline std::optional<RainOptions::Wipers> wipers_named(std::string_view name) {
     using W = RainOptions::Wipers;

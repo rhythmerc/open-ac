@@ -16,9 +16,9 @@ struct Controls {
     double steer = 0;               // -1 full left .. 1 full right
     double clutch = 0;              // 0..1: the pedal down
     double handbrake = 0;
-    int shift = 0;                  // +1 up, -1 down (for one step); with auto_shift, ignored
+    int shift = 0;                  // +1 up, -1 down (for one step; down from neutral into reverse only below 1 m/s); with auto_shift, ignored
     bool auto_shift = true;
-    bool reverse = false;           // with auto_shift: reverse when slow, forward gears when let go
+    bool reverse = false;           // with auto_shift: held, reverse from below 1 m/s; let go, neutral until the throttle
     bool horn = false;              // held (heard, not felt: the car's sound reads it)
 };
 

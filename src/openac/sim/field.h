@@ -50,6 +50,17 @@ public:
     void beside();
     void finish();
 
+    // Cars seen by the drivers as the player's is but moved elsewhere (driving together: the other machines' players, as
+    // predicted here), from the next start() on: each one's place, speed and heading, and its size. Not touched here.
+    struct Seeing {
+        V3 position, velocity, forward;
+        double length = 4.4, half = 0.95; // m: nose to tail, and half its width
+    };
+    void see_also(std::vector<Seeing> cars) {
+        if (cars.size() != also_.size()) also_along_.assign(cars.size(), -1);
+        also_ = std::move(cars);
+    }
+
     // The cars around the player's, as the last stretch began: for a driver of theirs (Driver::see).
     const std::vector<Other>& player_sees() const { return player_sees_; }
 
@@ -107,6 +118,8 @@ private:
     int besides_ = 0;  // of this stretch's, beside()'s
     double player_along_ = -1, hold_ = 0;
     std::vector<Other> player_sees_, sees_;
+    std::vector<Seeing> also_;       // see_also()'s, seen after the player (in seen_) and never moved
+    std::vector<double> also_along_; // each one's place on the line, kept as the player's is
     std::vector<double> went_; // each one's speed as the last stretch began
     int went_steps_ = 0;       // and its steps
     int steps_ = 0;

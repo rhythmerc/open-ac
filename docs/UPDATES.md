@@ -94,7 +94,7 @@ digest.
 `open-ac --launcher --shot out.png --update-state <state> [--sheet update] [--panel]`, with state one of:
 
 - `offered`, `going`, `ready`, `allow`, `room`, `failed`, `new`.
-- For Settings' About row (`--screen settings`): `current`, `checking`, `offline`.
+- For the About row in Settings' General tab (`--screen settings-general`): `current`, `checking`, `offline`.
 
 The same for `open-ac-manager --shot out.png --update-state <state> [--sheet update]`. A lobby on another version:
 `--screen join --lobby-state newer | older`.

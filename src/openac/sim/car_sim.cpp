@@ -189,15 +189,17 @@ void CarSim::shift_logic(const Controls& c) {
         s_.gear = g;
         shift_wait_ = kShiftTime;
     };
+    const double v = forward_speed();
     if (!c.auto_shift) {
-        if (c.shift != 0 && shift_wait_ <= 0) set(s_.gear + (c.shift > 0 ? 1 : -1));
+        // Down from neutral into reverse only near a standstill.
+        if (c.shift != 0 && shift_wait_ <= 0 && (c.shift > 0 || s_.gear != 0 || std::fabs(v) < 1)) set(s_.gear + (c.shift > 0 ? 1 : -1));
         return;
     }
-    const double v = forward_speed();
     if (c.reverse) {
         if (s_.gear != -1 && std::fabs(v) < 1) set(-1);
         return;
     }
+    if (s_.gear < 0) set(0); // reverse let go: neutral, until the throttle drives on
     if (s_.gear <= 0) {
         if (c.throttle > 0.05 && v > -1) set(1);
         return;

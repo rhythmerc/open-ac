@@ -90,7 +90,11 @@ void Session::close() {
     relay_.reset();
     if (lobby_ && !lobby_id_.empty()) {
         lobby_->set_timeout(3000); // (never long on the way out)
-        if (host_) lobby_->close(lobby_id_);
+        if (options_.back_to_lobby) { // (back to the launchers' lobby: open again, nobody dropped; a guest's seat kept)
+            PlayerStatus back = options_.status;
+            back.where = "lobby";
+            if (host_) lobby_->heartbeat(lobby_id_, std::nullopt, false, nullptr, nullptr, &back);
+        } else if (host_) lobby_->close(lobby_id_);
         else lobby_->leave(lobby_id_);
         lobby_id_.clear();
     }
@@ -122,7 +126,9 @@ bool Session::beat(bool playing, std::string* why) {
         for (const auto& [key, until] : expected_) roster.push_back(key);
     }
     LobbyResult r;
-    const auto beat = lobby_->heartbeat(lobby_id_, roster, playing, &r);
+    PlayerStatus status = options_.status;
+    status.where = "driving";
+    const auto beat = lobby_->heartbeat(lobby_id_, roster, playing, &r, nullptr, &status);
     const auto members = beat ? std::optional(beat->members) : std::nullopt;
     if (!members && (r.reason == "closed" || r.reason == "not_found")) {
         if (why) *why = "the lobby closed: " + r.error;
@@ -253,7 +259,8 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
         if (lobby && !o.lobby_id.empty()) {
             // The launcher's lobby, started: ours from now on, with our addresses; its members expected.
             LobbyResult r;
-            const auto took = s->lobby_->heartbeat(o.lobby_id, {}, true, &r, &candidates);
+            // (no roster: nobody dropped, whenever they joined; ours from the next beat)
+            const auto took = s->lobby_->heartbeat(o.lobby_id, std::nullopt, true, &r, &candidates);
             if (!took) return fail(r.error);
             s->lobby_id_ = o.lobby_id, s->code_ = o.code;
             s->node_.set_secret(lobby_secret(s->code_));
@@ -296,6 +303,10 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
         double next_beat = 0;
         while (int(s->guests_.size()) < players - 1) {
             if (cancelled && cancelled()) return fail("cancelled");
+            if (o.start_after_s > 0 && waited() > o.start_after_s && !s->guests_.empty()) {
+                std::printf("multiplayer: %zu of %d came; driving with them\n", s->guests_.size(), players - 1);
+                break;
+            }
             if (waited() > o.wait_s) return fail("no one joined in time");
             // The lobby: alive, and our NAT opened towards each member who joined. The service tells us at once when
             // someone joins, through our place at its relay; the beat every 10 s keeps the lobby open and brings a change

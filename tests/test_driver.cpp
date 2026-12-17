@@ -372,6 +372,27 @@ TEST(field_minds_the_player) {
     }
 }
 
+// Racing together: another machine's player, standing in the way, seen (Field::see_also) but not moved here: driven round,
+// not into; the same field without it drives through where it stands.
+TEST(field_minds_another_machines_player) {
+    const auto line = RacingLine::make(oval(), nullptr);
+    const FlatGround ground;
+    const LinePoint p = line->at(80);
+    double least[2] = {1e9, 1e9};
+    for (int seen = 0; seen < 2; ++seen) {
+        Field field(*line, ground, 2);
+        fill(field, *line);
+        if (seen) field.see_also({{p.position, {}, p.forward}});
+        for (int f = 0; f < 36 * 40; ++f) {
+            field.start(14, nullptr), field.finish();
+            for (size_t i = 0; i < field.size(); ++i) least[seen] = std::min(least[seen], length(field.car(i).state().position - p.position));
+        }
+        CHECK(std::fabs(field.car(0).forward_speed()) > 5);
+    }
+    CHECK(least[0] < 1.2);                     // (unseen: right over it)
+    CHECK(least[1] > 1.8 && least[1] < 8);     // (seen: round it)
+}
+
 // The player's car, let go at 12 m/s into the back of one standing on the grid.
 TEST(field_lets_the_player_hit) {
     const auto line = RacingLine::make(oval(), nullptr);

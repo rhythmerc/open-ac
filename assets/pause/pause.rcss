@@ -108,12 +108,46 @@ picture { display: block; box-sizing: border-box; }
 .t-words { flex: 1 1 0; min-width: 0; }
 .t-name { font-size: 16dp; font-weight: 500; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .t-note { font-size: 13dp; line-height: 1.3; color: var(--oa-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Online's Players tab (docs/PAUSE.md "Online"). */
+.roam-players { display: flex; flex-direction: column; flex: 1 1 auto; margin-top: 18dp; }
+.pp-row { display: flex; flex: 0 0 auto; align-items: center; gap: 16dp; height: 66dp; border-top: 1dp var(--oa-hairline); }
+.pp-face { flex: 0 0 auto; width: 40dp; height: 40dp; line-height: 40dp; border-radius: 20dp; background-color: var(--oa-ground); text-align: center; font-family: "Archivo Item"; font-weight: 600; font-size: 17dp; }
+.pp-words { flex: 1 1 0; min-width: 0; }
+.pp-name { font-family: "Archivo Item"; font-weight: 600; font-size: 18dp; line-height: 1.3; white-space: nowrap; }
+.pp-car { font-size: 14dp; line-height: 1.3; color: var(--oa-text-2); white-space: nowrap; }
+.pp-car.stand-in { color: var(--oa-danger); }
+.pp-car .dim { color: var(--oa-text-2); }
+.pp-car line-icon { display: inline-block; width: 14dp; height: 14dp; margin-right: 5dp; vertical-align: -2dp; color: var(--oa-danger); icon-stroke: 2.4; }
+.pp-ping { flex: 0 0 auto; width: 80dp; text-align: right; font-size: 15dp; color: var(--oa-text-2); }
+.chip { margin-left: 8dp; padding: 1dp 8dp; border: 1dp var(--oa-text-2); border-radius: 10dp; font-family: "Inter HUD"; font-size: 11dp; font-weight: 700; letter-spacing: 0.9dp; color: var(--oa-text-2); vertical-align: 2dp; }
+.pp-code { display: flex; flex: 0 0 auto; align-items: baseline; gap: 14dp; margin-top: 16dp; }
+.pp-label { font-size: 13dp; font-weight: 600; letter-spacing: 1.2dp; color: var(--oa-text-2); }
+.pp-code-fig { font-family: "Archivo HUD"; font-weight: 250; font-size: 34dp; letter-spacing: 1.4dp; }
+.roam-head line-icon.locked { flex: 0 0 auto; width: 20dp; height: 20dp; color: var(--oa-text-2); icon-stroke: 2; }
+.roam-weather.locked .w-gauge, .roam-weather.locked .choice, .roam-traffic.locked .choice { opacity: 0.5; }
+#end.danger { color: var(--oa-danger); }
+
 .lanes { flex: 0 0 auto; margin-top: 12dp; font-size: 13dp; line-height: 1.3; color: var(--oa-text-2); }
+
+/* The headset's Controls: the picture (698 x 400 dp, drawn at twice that) and the words at its lines' ends. */
+.controls-head { display: flex; flex: 0 0 auto; align-items: baseline; justify-content: space-between; }
+.controls-head .kind { font-size: 17dp; color: var(--oa-text-2); }
+.infographic { position: relative; flex: 0 0 auto; width: 698dp; height: 400dp; margin: 56dp auto 0; }
+.infographic img { position: absolute; top: 0; left: 0; width: 698dp; height: 400dp; }
+.infographic p { position: absolute; font-family: "Archivo Item"; font-weight: 600; font-size: 19dp; line-height: 24dp; white-space: nowrap; }
+.infographic .to-left { right: 588dp; text-align: right; }
+.infographic .to-right { left: 588dp; }
+.infographic .to-right.sub { width: 110dp; font-family: "Inter HUD"; font-weight: 400; font-size: 14dp; line-height: 18dp; white-space: normal; color: var(--oa-text-2); }
+.infographic .to-top { top: -8dp; }
+.infographic .to-top.left { right: 362dp; text-align: right; }
+.infographic .to-top.right { left: 362dp; }
+.infographic .under-art { top: 338dp; left: 0; width: 698dp; text-align: center; font-family: "Inter HUD"; font-weight: 400; font-size: 15dp; color: var(--oa-text-2); }
 
 /* The session's results. */
 #results { flex-direction: column; gap: 32dp; }
 header { display: flex; flex: 0 0 auto; align-items: center; gap: 12dp; }
 header .pill { width: 220dp; }
+header .pill.wide { width: 420dp; white-space: nowrap; }
 #results .card { flex: 0 0 auto; gap: 24dp; min-height: 0; }
 #results .card.full { height: 540dp; }
 .top { display: flex; flex: 1 0 auto; gap: 48dp; }
