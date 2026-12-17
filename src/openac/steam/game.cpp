@@ -42,11 +42,9 @@ bool read_game(Client& client, u32 app, Game& out, std::string& error) {
     out = Game{};
     out.app = app;
     const std::vector<Client::License> licenses = client.licenses(error);
-    if (licenses.empty()) {
-        if (error.empty()) error = "the account has no licenses";
-        return false;
-    }
-    const std::map<u32, KeyValue> packages = client.package_info(licenses, error);
+    if (licenses.empty() && !error.empty()) return false;
+    // (an account with no licenses at all owns none of the game's depots)
+    const std::map<u32, KeyValue> packages = licenses.empty() ? std::map<u32, KeyValue>{} : client.package_info(licenses, error);
     // A depot is the account's when a package of its licenses lists it, or lists the DLC app it belongs to.
     std::set<u32> owned, owned_apps;
     for (const auto& [id, kv] : packages)

@@ -185,6 +185,12 @@ void Service::sign_out() {
     wake_.notify_all();
 }
 
+void Service::check_again() {
+    std::lock_guard lock(m_);
+    asks_.push_back(Ask::CheckAgain);
+    wake_.notify_all();
+}
+
 void Service::download(Kind kind, const std::string& id, const std::string& folder) {
     std::lock_guard lock(m_);
     for (const Queued& q : queue_)
@@ -294,6 +300,17 @@ void Service::run() {
             continue;
         }
         if (ask == Ask::StopSigningIn) continue;
+        if (ask == Ask::CheckAgain) {
+            const Login l = read_login(o_.folder);
+            {
+                std::lock_guard lock(m_);
+                if (s_.account != Account::NotOwned || l.token.empty()) continue;
+                s_.account = Account::Connecting;
+            }
+            changed();
+            connect_and_read(l.token);
+            continue;
+        }
         Account account;
         {
             std::lock_guard lock(m_);
@@ -337,6 +354,21 @@ bool Service::connect_and_read(const std::string& token) {
     };
     int owned = 0, read = 0;
     for (const Depot& d : game.depots) owned += d.manifest && d.owned;
+    {
+        // Whether the account owns the game is known now, before its library is read: without it, nothing to read
+        // (and a catalog kept from before goes).
+        std::lock_guard lock(m_);
+        s_.problem.clear();
+        if (owned == 0) {
+            std::fprintf(stderr, "steam: the account owns no depot of app %u\n", o_.app);
+            s_.account = Account::NotOwned, s_.catalog = false, s_.owned.clear(), s_.reading = 0;
+            s_.base_bytes = 0, s_.dlc_owned = s_.dlc_total = 0;
+            gt3r::host_remove(o_.folder + "/catalog.json");
+            changed();
+            return false;
+        }
+        s_.account = Account::SignedIn;
+    }
     reached(0.05);
     for (Depot& d : game.depots) {
         if (!d.manifest) continue;

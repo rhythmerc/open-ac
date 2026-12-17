@@ -29,8 +29,9 @@ public:
     enum class Account {
         SignedOut,  // no login kept
         SigningIn,  // a code to show (Snapshot::code)
-        Connecting, // logging on with the kept login, and reading the catalog
-        SignedIn,
+        Connecting, // logging on with the kept login, until Steam says whether the account owns the game
+        SignedIn,   // owning it: the catalog read (Snapshot::reading) once, then kept
+        NotOwned,   // the account owns none of the game's depots: not tried again by itself (check_again)
         Expired, // Steam refused the kept login: sign in again
         Offline, // Steam did not answer (Snapshot::problem); tried again by itself
     };
@@ -72,6 +73,7 @@ public:
     void sign_in();         // a code to scan, renewed until the phone approves it or stop_signing_in
     void stop_signing_in();
     void sign_out();        // the login forgotten and the queue emptied; what was downloaded stays
+    void check_again();     // NotOwned: Steam asked again (a game bought since)
     // Into `folder`: a library's content folder for a car or a track (<folder>/cars/<id>), the game's folder for the
     // base files (<folder>/system/..., <folder>/content/...). Nothing when it is queued already.
     void download(Kind kind, const std::string& id, const std::string& folder);
@@ -86,7 +88,7 @@ private:
         Kind kind;
         std::string id, folder;
     };
-    enum class Ask { None, SignIn, StopSigningIn, SignOut };
+    enum class Ask { None, SignIn, StopSigningIn, SignOut, CheckAgain };
     void run();
     bool connect_and_read(const std::string& token);
     void signing_in();

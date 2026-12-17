@@ -1080,6 +1080,67 @@ TEST(launcher_online_gets_what_it_lacks) {
     if (const char* at = SDL_getenv("OPENAC_TEST_SHOT")) { u.view->render(); SDL_Surface* p = SDL_RenderReadPixels(u.r, nullptr); if (p) SDL_SaveBMP(p, at), SDL_DestroySurface(p); }
 }
 
+// A Steam account without the game (docs/STEAM.md "In the launcher"): the sign-in screen waits for Steam's answer, then
+// says so, with another account and Check again; an account that owns it moves on. A login kept from before, found
+// without it, brings the sign-in screen back when there is nothing to drive.
+TEST(launcher_steam_not_owned) {
+    using Account = openac::steam::Service::Account;
+    using Screen = ui::LauncherView::Screen;
+    Used u(small_content("launcher-not-owned"), true);
+    if (!u.view) return;
+    int sign_ins = 0, sign_outs = 0, checks = 0;
+    ui::LauncherView::Actions a;
+    a.sign_in = [&] { ++sign_ins; };
+    a.sign_out = [&] { ++sign_outs; };
+    a.check_again = [&] { ++checks; };
+    u.view.reset(), u.view = ui::LauncherView::create(u.r, 1280, 800, 1, true, a, false);
+    if (!u.view) return;
+    u.view->set_library({}, {}), u.settle();
+    openac::steam::Service::Snapshot steam;
+    u.view->set_steam(steam, {}, 0), u.settle();
+    CHECK(u.view->screen() == Screen::SignIn && sign_ins == 1);
+    steam.account = Account::Connecting, steam.name = "racer_one";
+    u.view->set_steam(steam, {}, 0), u.settle();
+    CHECK(u.view->screen() == Screen::SignIn); // (checking)
+    steam.account = Account::NotOwned;
+    u.view->set_steam(steam, {}, 0), u.settle();
+    CHECK(u.view->screen() == Screen::SignIn);
+    u.click(1038, 523); // Check again
+    CHECK(checks == 1 && sign_outs == 0);
+    u.click(1038, 441); // Use another account: signed out, a new code
+    CHECK(sign_outs == 1 && sign_ins == 2 && u.view->screen() == Screen::SignIn);
+    steam.account = Account::SignedIn;
+    u.view->set_steam(steam, {}, 0), u.settle();
+    CHECK(u.view->screen() == Screen::Folder);
+
+    // A kept login, the folder chosen and empty: the reading stage, then the sign-in screen once found without it.
+    u.view.reset(), u.view = ui::LauncherView::create(u.r, 1280, 800, 1, true, a, false);
+    if (!u.view) return;
+    Session chosen;
+    chosen.folder = gt3r::test::temp_dir("launcher-not-owned-empty").generic_string();
+    u.view->set_library({}, chosen), u.settle();
+    steam.account = Account::Connecting;
+    u.view->set_steam(steam, {}, 0), u.settle();
+    CHECK(u.view->screen() != Screen::SignIn);
+    steam.account = Account::NotOwned;
+    u.view->set_steam(steam, {}, 0), u.settle();
+    CHECK(u.view->screen() == Screen::SignIn);
+
+    // With cars and tracks to drive, the account's state is Settings' alone.
+    u.view.reset(); // (one launcher at a time)
+    Used kept(small_content("launcher-not-owned"), true);
+    if (!kept.view) return;
+    Session here;
+    here.folder = small_content("launcher-not-owned");
+    kept.view->set_library(read_library(here.folder), here), kept.settle();
+    steam.account = Account::Connecting;
+    kept.view->set_steam(steam, {}, 0), kept.settle();
+    const Screen before = kept.view->screen();
+    steam.account = Account::NotOwned;
+    kept.view->set_steam(steam, {}, 0), kept.settle();
+    CHECK(kept.view->screen() == before && before != Screen::SignIn);
+}
+
 // A track's layouts without a place to start at (SRP's main layout: no pit box, grid spot nor hot lap start in its
 // models) left out of its layouts, and the chosen one moved off them; the places read from the models alone.
 TEST(launcher_leaves_out_layouts_without_starts) {

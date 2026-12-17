@@ -112,6 +112,12 @@ The headset's launcher (docs/LAUNCHER.md) runs `steam::Service` (src/openac/stea
   a card shows a download mark over its picture; pressing it chooses it and queues its download. Waiting, going (a bar
   over the picture) and failed show on the card, the stage and the station. Drive is grayed until the chosen car and
   track, and the game's files, are here. A race's other cars are the ones downloaded.
+- **An account without the game**: after the phone approves, the code's card says "Signed in as <name>, Checking for
+  Assetto Corsa" until Steam has given the account's licenses and the game's depots (before any manifest). Owning none
+  of its depots (or no license at all), the card says "No Assetto Corsa on this account" with Use another account (signed
+  out, a new code at once) and Check again (Steam asked again, as for a game bought since); Settings' Steam row says
+  "Doesn't own Assetto Corsa" with Use another account and Sign out. Nothing is tried again by itself. A login kept
+  from before, found without the game while there is nothing to drive, brings the sign-in screen back in that state.
 - **Reading the library**: after signing in, "Reading your Steam library" in the header with how far it is (the depots'
   manifests, then the catalog's files), and on the car's screen while nothing is downloaded yet. The catalog is kept
   (`steam/catalog/`, `steam/catalog.json`: each item's size, the DLC counted): each later start shows it at once and

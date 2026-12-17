@@ -391,6 +391,7 @@ int get(const std::string& what, const std::string& id, const std::string& out) 
         if (s.account == Service::Account::SignedOut) return std::fprintf(stderr, "not logged in: open-ac --steam login\n"), 1;
         if (s.account == Service::Account::Expired) return std::fprintf(stderr, "Steam refused the kept login: %s\n", s.problem.c_str()), 1;
         if (s.account == Service::Account::Offline) return std::fprintf(stderr, "Steam did not answer: %s\n", s.problem.c_str()), 1;
+        if (s.account == Service::Account::NotOwned) return std::fprintf(stderr, "%s does not own Assetto Corsa\n", s.name.c_str()), 1;
         if (s.account == Service::Account::SignedIn && s.catalog && !asked) {
             size_t cars = 0;
             for (const auto& [key, _] : s.owned) cars += key.rfind("cars/", 0) == 0;

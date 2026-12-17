@@ -54,6 +54,11 @@ then publishes them as the tag's GitHub release. The notes come from the tag's m
 launcher shows as what is new (UPDATES.md). Run by hand (Actions, "Release", Run workflow), it builds the same files
 as a dry run and keeps them as the run's artifacts. Nothing is released.
 
+A fix to a release without a new version (a hotfix): its tag moved to the fix's commit, with the same message
+(`git tag -a -f --cleanup=verbatim`), and pushed again (`git push -f origin v<x.y.z>`). The workflow finds the release
+there and replaces its files with the new ones; its notes stay. A player who has that version already is not offered
+the fix, since the version is the same.
+
 The repository's secrets hold the key: `OPENAC_KEYSTORE_BASE64` (the keystore in base64),
 `OPENAC_KEYSTORE_PASSWORD`, `OPENAC_KEY_ALIAS`, `OPENAC_KEY_PASSWORD`.
 

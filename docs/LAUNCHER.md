@@ -214,7 +214,7 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
   (`--steam-state none`: without Steam); `--no-base-files` as a headset without the
   base files has it; `--headset <state>`, a PC's headset on the cable made up (HEADSET_TRANSFER.md "In the code");
   `--steam-state <state>`, the headset's Steam made up with the catalog kept in the player's folder: `signed-out`,
-  `signing-in`, `connecting`, `signed-in`, `expired`, `offline`, `reading`, `downloading`; `--size 1280x800`; `--click x,y`
+  `signing-in`, `connecting`, `signed-in`, `expired`, `offline`, `not-owned`, `reading`, `downloading`; `--size 1280x800`; `--click x,y`
   clicks there first, to open a drop-down; several in turn; the Mode screen's prints what does not fit).
   `--wheel x,y,lines` turns the wheel there after the clicks. Jobs and packing made up: `--jobs-state packing|installing|mixed|done|many`, `--pack-state wants|short|packed|going|failed|fits` (short: too little room to pack)
   (the chosen track's; of the others every third wants its pack, every fifth is packed), `--sheet jobs|confirm|assists`.

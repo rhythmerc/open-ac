@@ -267,7 +267,7 @@ bool LauncherView::State::bind() {
                              "cancel", "choose_folder", "use_folder", "look_again", "hs_pick", "hs_tab", "hs_which", "hs_send", "send_base",
                              "try_again", "back", "pick_mode", "pick_fill", "less", "more", "press_place", "pick_opponent", "to_grid",
                              "pick_traffic_fill", "pick_density", "press_traffic", "toggle_traffic", "to_traffic",
-                             "sign_in", "skip_steam", "sign_out", "jobs", "job", "sign_in_back", "downloaded_only", "filters", "pick_brand", "clear_filters",
+                             "sign_in", "skip_steam", "sign_out", "check_again", "other_account", "jobs", "job", "sign_in_back", "downloaded_only", "filters", "pick_brand", "clear_filters",
                              "csp", "extras_all", "hint_open", "hint_skip", "hint_retry", "add_mod", "pick_look", "pick_pace", "confirm", "drive_tip", "pack_now",
                              "pack_only", "pack_retry", "set_tab", "set", "assists"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
@@ -330,6 +330,18 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         skip_steam = true;
         if (actions.stop_signing_in) actions.stop_signing_in();
         set_screen(Screen::Folder);
+        return;
+    }
+    if (name == "check_again") { // an account without the game: Steam asked again
+        if (actions.check_again) actions.check_again();
+        return;
+    }
+    if (name == "other_account") { // an account without the game: signed out, and a code for another at once
+        if (screen != Screen::SignIn) sign_in_back = screen == Screen::Settings;
+        skip_steam = false;
+        if (actions.sign_out) actions.sign_out();
+        if (actions.sign_in) actions.sign_in();
+        if (screen != Screen::SignIn) set_screen(Screen::SignIn);
         return;
     }
     if (name == "sign_out") {
@@ -1134,6 +1146,8 @@ LauncherView::Screen LauncherView::State::first_screen() const {
     if (steam_on && session.folder.empty()) return !skip_steam && !steam_account ? Screen::SignIn : Screen::Folder;
     if (!library.empty()) return base_files || signed_in() ? Screen::Car : Screen::GameFiles;
     if (steam_on && st_reading && !session.folder.empty()) return Screen::Car; // (its stage says it is reading)
+    // An account without the game, and nothing to drive: its sign-in screen says so.
+    if (steam_on && !skip_steam && steam.account == Account::NotOwned && library.empty()) return Screen::SignIn;
     if (headset && !session.folder.empty()) return Screen::Empty;
     if (steam_on && !skip_steam && !steam_account) return Screen::SignIn;
     return Screen::Folder;
@@ -1197,6 +1211,7 @@ void LauncherView::State::describe_steam() {
                  : st.account == Account::Connecting ? "connecting"
                  : st.account == Account::SignedIn   ? "signed-in"
                  : st.account == Account::Expired    ? "expired"
+                 : st.account == Account::NotOwned   ? "not-owned"
                                                      : "offline";
     st_name = st.name, st_problem = st.problem;
     st_dlc_line = "Owns Assetto Corsa" + (st.dlc_total > 0 ? " and " + std::to_string(st.dlc_owned) + " of " + std::to_string(st.dlc_total) + " DLC" : "");
@@ -1541,16 +1556,21 @@ void LauncherView::set_steam(const steam::Service::Snapshot& steam, const launch
     using Account = steam::Service::Account;
     State& s = *s_;
     const bool first = !s.steam_on;
+    const Account was = s.steam.account;
     s.steam_on = true, s.steam = steam, s.catalog = catalog, s.free_bytes = free;
     const std::string made_of = (s.catalog_shown() ? catalog.content : "") + "/" + std::to_string(s.installed.cars.size()) + "/" +
                                 std::to_string(s.installed.tracks.size()) + "/" + std::to_string(catalog.cars.size()) + "/" + std::to_string(catalog.tracks.size());
     if (made_of != s.catalog_for) s.take_library(false);
     s.describe_steam(), s.list_cars(), s.list_tracks(), s.describe();
-    const bool account = steam.account == Account::SignedIn || steam.account == Account::Connecting;
     if (first && (s.screen == Screen::Folder || s.screen == Screen::Empty || s.screen == Screen::GameFiles)) s.set_screen(s.first_screen());
+    // Found not to own the game (a login kept from before) with nothing to drive: from the first screens (the Car
+    // screen's reading stage among them) to its sign-in screen.
+    else if (steam.account == Account::NotOwned && was != Account::NotOwned && s.first_screen() == Screen::SignIn &&
+             (s.screen == Screen::Folder || s.screen == Screen::Empty || s.screen == Screen::GameFiles || s.screen == Screen::Car))
+        s.set_screen(Screen::SignIn);
     // The code up at once the first time sign-in is shown.
     if (first && s.screen == Screen::SignIn && (steam.account == Account::SignedOut || steam.account == Account::Expired) && s.actions.sign_in) s.actions.sign_in();
-    else if (s.screen == Screen::SignIn && account) s.set_screen(s.first_screen());
+    else if (s.screen == Screen::SignIn && steam.account == Account::SignedIn) s.set_screen(s.first_screen());
     else if ((s.screen == Screen::Empty || s.screen == Screen::GameFiles) && ((s.signed_in() && !s.library.empty()) || s.st_reading)) s.set_screen(Screen::Car);
 }
 

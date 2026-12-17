@@ -504,11 +504,13 @@ steam::Service::Snapshot made_up_steam(const std::string& state, const launcher:
     using Account = steam::Service::Account;
     steam::Service::Snapshot s;
     s.account = state == "signing-in" ? Account::SigningIn : state == "connecting" ? Account::Connecting : state == "expired" ? Account::Expired
-                : state == "offline"  ? Account::Offline   : state == "signed-out" ? Account::SignedOut : Account::SignedIn;
+                : state == "offline"  ? Account::Offline   : state == "signed-out" ? Account::SignedOut : state == "not-owned" ? Account::NotOwned
+                                                                                                        : Account::SignedIn;
     if (s.account != Account::SignedOut && s.account != Account::SigningIn) s.name = "racer_one";
     if (s.account == Account::Offline) s.problem = "Steam is not answering";
     s.catalog = s.account == Account::SignedIn && !catalog.content.empty() && state != "reading", s.catalog_folder = catalog.content;
     s.reading = state == "reading" ? 0.45 : 1;
+    if (s.account == Account::NotOwned) return s; // (no catalog)
     s.dlc_owned = 11, s.dlc_total = 13;
     for (const launcher::Car& c : catalog.cars) s.owned["cars/" + c.id] = 120'000'000;
     for (const launcher::Track& t : catalog.tracks) s.owned["tracks/" + t.id] = 380'000'000;
@@ -1009,6 +1011,9 @@ int run_launcher(const LauncherOptions& o) {
         };
         actions.sign_out = [&] {
             if (steam) steam->sign_out();
+        };
+        actions.check_again = [&] {
+            if (steam) steam->check_again();
         };
         actions.download = [&](steam::Service::Kind kind, const std::string& id) {
             if (steam && !library.content.empty()) steam->download(kind, id, library.content);

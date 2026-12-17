@@ -125,5 +125,10 @@ jobs:
           git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
           preview=()
           if [[ ${{ needs.version.outputs.preview }} == true ]]; then preview=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" dist/* --title "open-ac ${{ needs.version.outputs.version }}" \
-            --notes-from-tag "${preview[@]}"
+          # (a release that exists, its tag moved to a fix: its files replaced, its notes and its version kept)
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --title "open-ac ${{ needs.version.outputs.version }}" \
+              --notes-from-tag "${preview[@]}"
+          fi

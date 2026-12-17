@@ -451,7 +451,18 @@
 	<section class="si-code">
 		<div class="qr" data-if="st_account == 'signing-in' &amp;&amp; st_code != ''"><picture class="qr-pic" fit="contain" data-attr-src="st_code"/></div>
 		<div class="qr waiting" data-if="st_account == 'signing-in' &amp;&amp; st_code == ''"><p class="quiet">Getting a code</p></div>
-		<div class="qr waiting" data-if="st_account == 'connecting' || st_account == 'signed-in'"><p class="quiet">Signed in. Reading your Steam library.</p></div>
+		<div class="qr waiting" data-if="st_account == 'connecting' || st_account == 'signed-in'">
+			<div class="signed"><div class="tick-mark"/><p>Signed in as <span class="strong">{{st_name}}</span></p></div>
+			<p class="si-state">Checking for<br/>Assetto Corsa</p>
+		</div>
+		<div class="qr waiting" data-if="st_account == 'not-owned'">
+			<p class="si-account">{{st_name}}</p>
+			<p class="si-state">No Assetto Corsa on this account</p>
+			<div class="si-acts">
+				<button class="primary" data-event-click="other_account">Use another account</button>
+				<button class="outlined" data-event-click="check_again">Check again</button>
+			</div>
+		</div>
 		<div class="qr waiting" data-if="st_account == 'signed-out' || st_account == 'expired' || st_account == 'offline'">
 			<p class="quiet" data-if="st_problem != ''">{{st_problem}}</p>
 			<button class="primary" data-event-click="sign_in">Show the code</button>
@@ -574,7 +585,9 @@
 			<div class="grow" data-if="st_account == 'offline'"><p class="set-value">{{st_name}}</p><p class="quiet caution">Steam is not answering</p></div>
 			<div class="grow" data-if="st_account == 'signed-out' || st_account == 'signing-in'"><p class="set-value light">Not signed in</p></div>
 			<div class="grow" data-if="st_account == 'expired'"><p class="set-value">{{st_name}}</p><p class="quiet caution">Steam needs reauthentication</p></div>
-			<button class="outlined" data-if="st_account == 'signed-in' || st_account == 'connecting' || st_account == 'offline'" data-event-click="sign_out">Sign out</button>
+			<div class="grow" data-if="st_account == 'not-owned'"><p class="set-value">{{st_name}}</p><p class="quiet caution">Doesn't own Assetto Corsa</p></div>
+			<button class="outlined" data-if="st_account == 'not-owned'" data-event-click="other_account">Use another account</button>
+			<button class="outlined" data-if="st_account == 'signed-in' || st_account == 'connecting' || st_account == 'offline' || st_account == 'not-owned'" data-event-click="sign_out">Sign out</button>
 			<button class="primary" data-if="st_account == 'signed-out' || st_account == 'signing-in'" data-event-click="sign_in">Sign in</button>
 			<button class="primary" data-if="st_account == 'expired'" data-event-click="sign_in">Sign in again</button>
 		</section>

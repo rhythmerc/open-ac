@@ -45,7 +45,7 @@ public:
         std::function<void()> try_again;
         // Steam (the headset's, set_steam): the sign-in asked for or given up, the account forgotten; a car or a track
         // of the catalog downloaded into the library, taken off the queue, or queued again after it failed.
-        std::function<void()> sign_in, stop_signing_in, sign_out;
+        std::function<void()> sign_in, stop_signing_in, sign_out, check_again;
         std::function<void(steam::Service::Kind, const std::string& id)> download, cancel_download, try_download_again;
         // CSP's configs (set_configs): a check, the update, every track's extras; a job given up or tried again (by its
         // key, configs::Service::Job); a track chosen, whose extras its config may name.
