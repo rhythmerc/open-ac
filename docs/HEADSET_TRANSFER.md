@@ -86,7 +86,7 @@ item.
 - It starts on the Headset screen, or on "Where is Assetto Corsa?" when it has no cars and tracks. The header's item
   goes back from there.
 - It keeps the folder where `open-ac` keeps it (`session.json` in the player's folder): either finds the other's.
-- A build without a route to a headset (Windows until WPD is built) shows "Plug in your headset" always.
+- A build without a route to a headset (macOS, or Linux without GIO) shows "Plug in your headset" always.
 - The headset's own screens (Empty, One more step on your PC) send the player to open-ac Manager.
 - A picture: `open-ac-manager --shot out.png [--screen headset | folder | reading] [--headset <state>] [--size <w>x<h>]`
   (states as in "In the code").
@@ -193,25 +193,40 @@ it away (no USB resets, no stopping the service).
 
 ## Windows
 
-Windows Portable Devices, the COM API Explorer's own device folders use. Nothing to install. MinGW-w64 has its
-headers (`portabledeviceapi.h`, `portabledevice.h`); a translation unit includes `initguid.h` for its GUIDs.
+Windows Portable Devices, the COM API Explorer's own device folders use. Nothing to install. MinGW-w64 11 (the boxes',
+Ubuntu 24.04's) lacks its headers: newer mingw-w64's, public domain, are in `third_party/mingw-w64-wpd`. Built in
+`src/openac/transfer/wpd_device.cpp`; not yet tried with a Quest on a Windows PC.
 
-- `IPortableDeviceManager::GetDevices` (after `RefreshDeviceList`) lists the devices. Their manufacturer and model are
-  the headset's Android `Build.MANUFACTURER` and `Build.MODEL`, to be measured.
-- `IPortableDevice::Open`, then `IPortableDeviceContent`:
-  - `EnumObjects` lists a folder.
+- **Finding it**: `IPortableDeviceManager::GetDevices` (after `RefreshDeviceList`), every 2 seconds. The Quest is the
+  device whose id names Oculus's vendor (`vid_2833`); its friendly name ("Quest 3") is shown. Without one, a Quest on
+  the USB bus (Configuration Manager's present `USB\VID_2833...` devices) is "file access off".
+- `IPortableDevice::Open` (its free-threaded kind), then `IPortableDeviceContent`. The storage is the device's first
+  functional object of the storage category. Paths become object ids by listing each folder down to them; the ids are
+  kept while the device is open and dropped after any failure (one may have gone on the headset since).
+  - `EnumObjects`, each object's name (`WPD_OBJECT_ORIGINAL_FILE_NAME`), content type and size, lists a folder.
   - `CreateObjectWithPropertiesOnly` makes a folder.
-  - `CreateObjectWithPropertiesAndData` sends a file: an `IStream` written in the size it asks for, then `Commit`.
-    The progress is the PC's own writes.
-  - `Delete`.
-  - `Move`, after checking `WPD_COMMAND_OBJECT_MANAGEMENT_MOVE_OBJECTS`.
+  - `CreateObjectWithPropertiesAndData` sends a file: an `IStream` written in the size it asks for, then `Commit`;
+    stopped by the data stream's `Cancel`. The progress is the PC's own writes.
+  - `IPortableDeviceResources::GetStream` reads one (the session).
+  - `Delete` with recursion, else what is in a folder first.
   - The room is `WPD_STORAGE_FREE_SPACE_IN_BYTES` and `WPD_STORAGE_CAPACITY`.
 - **Renaming**: setting `WPD_OBJECT_ORIGINAL_FILE_NAME`. Android allows only that property to be set. One report has it
-  failing on an Android 13 phone, so it is to be measured on the Quest. If it fails, a whole folder arrives by
-  `Move`: from `Documents/open-ac/.incoming/<id>` into `cars/`.
-- **Arrivals**: `CM_Register_Notification` for `GUID_DEVINTERFACE_WPD`, then `CM_Get_Device_Interface_List` for the
-  ones already there. File access off is a `USB\VID_2833` device without a WPD device.
-- Nothing is built or run on Windows yet: this part waits for a Windows machine.
+  failing on an Android 13 phone: the check below tries it. If it fails, a whole folder could arrive by `Move` instead:
+  from `Documents/open-ac/.incoming/<id>` into `cars/`.
+- **Threads**: COM is set up on each thread that calls it (multithreaded; a thread already set up another way is used
+  as it is).
+- Every failed call is logged with Windows' code and words (below).
+
+### When it does not work
+
+- The manager logs what it sees and does to `headset-log.txt` in its folder (`%APPDATA%\open-ac` on Windows,
+  `~/.local/share/open-ac` on Linux): the headset found and lost, what was read, each item sent and how it ended, and
+  on Windows every failed call. Past 1 MB it starts again, the old one kept as `headset-log.old.txt`.
+- `open-ac-manager --headset-check` ("Check headset.bat" in the Windows zip) writes `headset-check.txt` there and opens
+  it in Notepad: the Windows version; the Quest's USB devices with their class, driver and problem code; the portable
+  devices; and with a Quest there, it opened, its top folders, `Documents/open-ac` and the app's folder listed (timed),
+  the session read, then a test folder (`Documents/.open-ac-check`) made, a 4 MB file (its speed), an empty one and a
+  text file sent, read back, renamed, the folder renamed into place as an item is, and removed.
 
 macOS has no MTP of its own. libmtp works there, but the system's image capture service holds Android devices: not
 planned.
@@ -229,7 +244,7 @@ planned.
     second.
   - Its tests run against a device kept in memory, which can lose its cable mid-file.
 - **The routes**: one source file each, built only where they apply: `kmtp_device` (D-Bus through GIO, with
-  `desktop_finder` reading sysfs for a Quest it does not hold), then `gio` (gvfs), `libmtp`, `wpd`. With file access
+  `desktop_finder` reading sysfs for a Quest it does not hold), then `gio` (gvfs), `libmtp`; `wpd_device` on Windows. With file access
   just turned on, kmtpd takes a few seconds to open the Quest: for 10 seconds that is still "file access off" (its
   third step, waiting), then "Another program has the headset".
 - **The launcher**: the header's item and the Headset screen in `LauncherView`. A picture of each state:

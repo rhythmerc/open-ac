@@ -1,4 +1,5 @@
 #include "openac/transfer/headset_link.h"
+#include "openac/transfer/headset_log.h"
 
 #include <algorithm>
 #include <atomic>
@@ -93,6 +94,10 @@ void HeadsetLink::State::read_all(Device& device) {
     Contents c = read_contents(device);
     const std::optional<Room> room = device.room();
     if (!device.connected() || !room) return; // (dropped next)
+    log_line("headset: read: app " + std::string(c.app ? "yes" : "no") + ", base files " + (c.base_files ? "yes" : "no") +
+             ", library " + c.library + ", " + std::to_string(c.cars.size()) + " cars, " + std::to_string(c.tracks.size()) +
+             " tracks, " + std::to_string(c.unfinished.size()) + " unfinished, " + std::to_string(room->free / 1'000'000) +
+             " MB free");
     std::lock_guard lock(m);
     snap.contents = std::move(c), snap.room = *room, snap.read = true;
     if (snap.failure == Failure::CableOut || (snap.failure == Failure::NoApp && snap.contents.app)) snap.failure = Failure::None;
@@ -101,6 +106,7 @@ void HeadsetLink::State::read_all(Device& device) {
 }
 
 void HeadsetLink::State::drop(std::unique_ptr<Device>& device) {
+    log_line("headset: dropped (the cable out, or it stopped answering)");
     device.reset();
     std::lock_guard lock(m);
     snap.plug = Plug::None, snap.read = false, snap.done = 0, snap.seconds_left = -1;
@@ -151,6 +157,14 @@ void HeadsetLink::State::send_next(Device& device, const Queued& next) {
         tally(), changed();
         return true;
     });
+    {
+        static const char* const kSent[] = {"done", "stopped", "gone", "no app", "no room", "FAILED"};
+        static const char* const kKind[] = {"car", "track", "base files"};
+        const double seconds = std::chrono::duration<double>(Clock::now() - start).count();
+        log_line(std::string("headset: send ") + kKind[int(item.kind)] + " " + item.id + " (" + std::to_string(item.files.size()) +
+                 " files, " + std::to_string(item.bytes() / 1'000'000) + " MB): " + kSent[int(sent)] + " after " +
+                 std::to_string(int(seconds)) + " s");
+    }
     const std::optional<Room> after = sent == Sent::Done ? device.room() : std::nullopt;
     std::lock_guard lock(m);
     const auto pop = [&] {
@@ -212,7 +226,11 @@ void HeadsetLink::State::run() {
             if (plug == Plug::Connected && !(device = finder->open())) plug = Plug::Unreachable;
             {
                 std::lock_guard lock(m);
-                if (snap.plug != plug || snap.name != name) snap.plug = plug, snap.name = name, snap.read = false, changed();
+                if (snap.plug != plug || snap.name != name) {
+                    static const char* const kPlug[] = {"none", "file access off", "unreachable", "connected"};
+                    log_line(std::string("headset: ") + kPlug[int(plug)] + (name.empty() ? "" : " (" + name + ")"));
+                    snap.plug = plug, snap.name = name, snap.read = false, changed();
+                }
             }
             if (device) read_all(*device);
             if (device && !device->connected()) drop(device); // (it went again at once)

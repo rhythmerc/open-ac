@@ -18,6 +18,7 @@ their own licenses, and the engine's ([engine/revisited-engine/THIRD-PARTY-NOTIC
 | [Mbed TLS](https://www.trustedfirmware.org/projects/mbed-tls/) by the Mbed TLS contributors (fetched at build time) | Apache 2.0 | Steam's TLS, AES and SHA-1 |
 | [LZMA SDK](https://www.7-zip.org/sdk.html)'s decoder by Igor Pavlov (third_party/lzma) | public domain | Steam's depot chunks |
 | [Monocypher](https://monocypher.org) 4.0.3 by Loup Vaillant (third_party/monocypher) | BSD 2-Clause or CC0 1.0 | the install's Ed25519 key, for signing in to lobbies |
+| [mingw-w64](https://www.mingw-w64.org)'s Windows Portable Devices headers (third_party/mingw-w64-wpd) | public domain | sending to the headset on Windows |
 | [QR Code generator](https://www.nayuki.io/page/qr-code-generator-library) by Project Nayuki (third_party/qrcodegen) | MIT | Steam's sign-in code |
 | [Archivo](https://github.com/Omnibus-Type/Archivo) by the Archivo Project Authors | SIL Open Font License 1.1 ([Archivo-OFL.txt](assets/fonts/Archivo-OFL.txt)) | the HUD's figures (instances made by tools/hud-fonts.py) |
 | [Inter](https://github.com/rsms/inter) by the Inter Project Authors | SIL Open Font License 1.1 ([Inter-OFL.txt](assets/fonts/Inter-OFL.txt)) | the HUD's text (instances made by tools/hud-fonts.py) |

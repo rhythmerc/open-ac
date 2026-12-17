@@ -1,8 +1,9 @@
 // The headset on a Linux desktop (docs/HEADSET_TRANSFER.md "Linux"): through KDE's MTP service when it holds the Quest;
-// otherwise what the USB bus shows of it, read from sysfs without opening it.
+// otherwise what the USB bus shows of it, read from sysfs without opening it. On Windows, Windows Portable Devices.
 
 #include "openac/transfer/headset_link.h"
 #include "openac/transfer/kmtp_device.h"
+#include "openac/transfer/wpd_device.h"
 
 #include <chrono>
 #include <filesystem>
@@ -75,6 +76,8 @@ private:
 std::unique_ptr<Finder> desktop_finder() {
 #if defined(OPENAC_KMTP)
     return std::make_unique<DesktopFinder>();
+#elif defined(_WIN32)
+    return wpd_finder();
 #else
     return nullptr;
 #endif

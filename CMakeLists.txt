@@ -70,6 +70,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
     target_compile_definitions(openac PUBLIC OPENAC_KMTP=1)
   endif()
 endif()
+# On Windows through Windows Portable Devices (openac/transfer/wpd_device.h), with mingw-w64's newer headers.
+if(WIN32)
+  target_include_directories(openac SYSTEM PRIVATE third_party/mingw-w64-wpd)
+  target_link_libraries(openac PRIVATE ole32 uuid cfgmgr32)
+endif()
 
 # Dear ImGui (MIT; fetched at a pinned release): the headset's settings panel, drawn with SDL's 2D renderer.
 include(FetchContent)
