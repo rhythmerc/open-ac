@@ -145,7 +145,7 @@ bool write_target(SDL_Renderer* r, const std::string& path) {
 
 // The controls' hints' pictures (assets/hints, tools/controller-art.py), each a layer of the session's.
 struct HintPictures {
-    enum Name { LeftGrip, RightGrip, LeftTrigger, RightTrigger, SteerWords, BrakeWords, ThrottleWords, kCount };
+    enum Name { LeftGrip, RightGrip, LeftTrigger, RightTrigger, RightShift, SteerWords, BrakeWords, ThrottleWords, ShiftWords, kCount };
     // Their size in the car: a controller about as wide as one (10 cm), the words as much smaller (the art's scale).
     static constexpr float kPixelsAMillimetre = 3.8f;
     std::array<int, kCount> id{};
@@ -156,7 +156,7 @@ struct HintPictures {
     bool load(gt3r::xr::Session& session) {
         if (tried) return ok;
         tried = true;
-        static const char* files[kCount] = {"left-grip", "right-grip", "left-trigger", "right-trigger", "steer", "brake", "throttle"};
+        static const char* files[kCount] = {"left-grip", "right-grip", "left-trigger", "right-trigger", "right-shift", "steer", "brake", "throttle", "shift"};
         for (int i = 0; i < kCount; ++i) {
             const std::string path = ui::asset(std::string("hints/") + files[i] + ".png");
             const auto bytes = gt3r::read_host_file(path);
@@ -375,8 +375,8 @@ struct DriveScene : HeadsetScene {
     ControllerFeel controller_feel; // what the hands feel while driving (quiet while the vibration test plays)
     bool feel_quiet = false;
     // The controls' hints beside the wheel (controls_hints.h): every drive with Always show controls tutorial, else until
-    // seen through once.
-    ControlsHints hints{opt.tutorial_always || !opt.tutorial_seen};
+    // seen through once; the gears' as well with a manual gearbox, until seen once with one.
+    ControlsHints hints{opt.tutorial_always || !opt.tutorial_seen, current.manual && (opt.tutorial_always || !opt.shift_tutorial_seen)};
     HintPictures hint_pictures;
     bool hints_told = false;
 
@@ -474,10 +474,11 @@ struct DriveScene : HeadsetScene {
             drive->advance(c, std::min(dt, 0.1), opt.steer == 0 && !session.wheel_held());
             ControlsHints::Input in;
             in.grip[0] = session.grip(0), in.grip[1] = session.grip(1), in.wheel_held = session.wheel_held();
-            in.brake = c.brake, in.throttle = c.throttle;
+            in.brake = c.brake, in.throttle = c.throttle, in.shifted = c.shift != 0;
             hints.update(in, dt);
-            if (hints.done() && !chosen.tutorial_seen) { // (kept for the next drive)
-                chosen.tutorial_seen = true;
+            const bool seen = hints.basics_done() && !chosen.tutorial_seen, shift_seen = current.manual && hints.shift_done() && !chosen.shift_tutorial_seen;
+            if (seen || shift_seen) { // (kept for the next drive)
+                chosen.tutorial_seen |= seen, chosen.shift_tutorial_seen |= shift_seen;
                 if (opt.remember) opt.remember(current, chosen);
             }
             if (field_told += dt; field_told >= 5 && drive->field_size() > 0) {
@@ -563,6 +564,9 @@ struct DriveScene : HeadsetScene {
         const float wy = cy + ch * 0.44f, wx = cx + cw * 0.11f;
         show(HintPictures::BrakeWords, -wx - w[HintPictures::BrakeWords] / 2, wy, s.pedal[0]);
         show(HintPictures::ThrottleWords, wx + w[HintPictures::ThrottleWords] / 2, wy, s.pedal[1]);
+        // The gears' (manual): the right controller, B and A lit, the words where Throttle's go.
+        show(HintPictures::RightShift, cx, cy, s.shift);
+        show(HintPictures::ShiftWords, wx + w[HintPictures::ShiftWords] / 2, wy, s.shift);
     }
     bool sound_started = false;
     const std::vector<render::ForwardRenderer::Item>& items() const override { return ended ? nothing : drive->items(); }

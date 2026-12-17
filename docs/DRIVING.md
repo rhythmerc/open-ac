@@ -80,6 +80,8 @@ the rim measured from its vertices as the car is read, `Drive::steering_wheel`),
 the eyes (`gt3r::xr::Session::show_picture`; no lighting, no space warp), facing the head:
 - "Hold grips and turn to steer" above the wheel, and beside its 10 and 2 o'clock a controller each, its grip lit. A
   controller fades while its grip is held and comes back when it is let go. Both held: gone for good.
+- With the manual gearbox, then (0.6 s later, only while both grips hold the wheel) the right controller at 2 o'clock,
+  B and A lit, "B Upshift / A Downshift" over its outer top: gone for good at the first change of gear, either way.
 - Then, 0.6 s later and only while both grips hold the wheel, Brake at 10 o'clock and Throttle at 2, the controllers'
   triggers lit, the words over their tops, outward. Each is gone for good at its trigger's first press.
 
@@ -88,9 +90,10 @@ scale (the line's letters 2 cm high); they fade in over 0.25 s and out over 0.12
 
 The logic is `controls_hints.h` (its unit test `controls_hints_follow_the_hands`); the pictures are
 `assets/hints/*.png`, made by `tools/controller-art.py` from Meta's Touch Plus line art (design/controllers: Meta Quest
-Hardware Art, used under its terms to show the product's controls). Once every hint is done, `--tutorial-seen` is kept
-in `args.txt` and they do not show again; the pause screen's Always show controls tutorial (`--tutorial-always`) shows
-them every drive.
+Hardware Art, used under its terms to show the product's controls). Once the steering's and the pedals' are done,
+`--tutorial-seen` is kept in `args.txt` and they do not show again; once the gears' is, `--shift-tutorial-seen`. A player
+who learned in an automatic and drives a manual later gets the gears' hint alone, once the wheel is held. The pause
+screen's Always show controls tutorial (`--tutorial-always`) shows them all every drive (the gears' in a manual).
 
 `--menu-shot <png>` (with `--track` and `--car`; any build) draws the panel, open on that drive, into a picture of its
 canvas's size, without a headset.

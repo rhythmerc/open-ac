@@ -104,11 +104,11 @@ TEST(headset_args_keep_tutorial_and_transmission) {
     on.tutorial = true;
     use_settings(o, player_settings(o), on);
     CHECK(o.tutorial_always && player_settings(o).tutorial);
-    o.tutorial_seen = true;
+    o.tutorial_seen = o.shift_tutorial_seen = true;
     std::vector<std::string> lines = with_headset({"--xr", "--tutorial-seen"}, o);
-    CHECK(count(lines, "--tutorial-always") == 1 && count(lines, "--tutorial-seen") == 1);
+    CHECK(count(lines, "--tutorial-always") == 1 && count(lines, "--tutorial-seen") == 1 && count(lines, "--shift-tutorial-seen") == 1);
     lines = with_headset(lines, HeadsetOptions{});
-    CHECK(count(lines, "--tutorial-always") == 0 && count(lines, "--tutorial-seen") == 0);
+    CHECK(count(lines, "--tutorial-always") == 0 && count(lines, "--tutorial-seen") == 0 && count(lines, "--shift-tutorial-seen") == 0);
     DriveOptions d;
     d.manual = true;
     lines = with_drive(lines, d, false);

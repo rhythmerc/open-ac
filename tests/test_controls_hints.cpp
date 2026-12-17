@@ -16,7 +16,7 @@ void run(ControlsHints& h, const ControlsHints::Input& in, double seconds) {
 // A grip held fades its controller and letting go brings it back; both held, the steering hint is gone for good. Then
 // the pedals' hints show, a beat later, only while the wheel is held, each gone at its trigger's first press.
 TEST(controls_hints_follow_the_hands) {
-    ControlsHints h;
+    ControlsHints h(true, false);
     ControlsHints::Input in;
     run(h, in, 0.5);
     CHECK(h.shown().steer_line == 1 && h.shown().steer[0] == 1 && h.shown().steer[1] == 1 && h.shown().pedal[0] == 0);
@@ -44,7 +44,45 @@ TEST(controls_hints_follow_the_hands) {
     in.throttle = 0, in.brake = 0.5;
     run(h, in, 0.5);
     CHECK(h.shown().pedal[0] == 0 && h.done() && !h.showing());
-    ControlsHints off(false);
+    ControlsHints off(false, false);
     run(off, {}, 0.5);
     CHECK(off.done() && !off.showing());
+}
+
+// A manual gearbox: after the steering, B and A's hint, gone at the first change of gear (either), then the pedals'. A
+// player who has seen the rest gets the gears' alone, once the wheel is held.
+TEST(controls_hints_teach_the_gears) {
+    ControlsHints h(true, true);
+    ControlsHints::Input in;
+    in.shifted = true; // (before steering is learned: not the gears' lesson)
+    run(h, in, 0.2);
+    in.shifted = false;
+    in.grip[0] = in.grip[1] = 1, in.wheel_held = true;
+    run(h, in, 1);
+    CHECK(h.shown().steer_line == 0 && h.shown().shift == 1 && h.shown().pedal[0] == 0 && h.shown().pedal[1] == 0);
+    in.grip[0] = in.grip[1] = 0, in.wheel_held = false; // (only while the wheel is held)
+    run(h, in, 0.3);
+    CHECK(h.shown().shift == 0 && !h.shift_done());
+    in.grip[0] = in.grip[1] = 1, in.wheel_held = true;
+    run(h, in, 0.3);
+    in.shifted = true;
+    h.update(in, 1.0 / 72);
+    in.shifted = false;
+    run(h, in, 0.4);
+    CHECK(h.shift_done() && h.shown().shift == 0 && h.shown().pedal[1] == 0 && !h.basics_done()); // (a beat first)
+    run(h, in, 0.5);
+    CHECK(h.shown().pedal[0] == 1 && h.shown().pedal[1] == 1);
+
+    ControlsHints later(false, true);
+    in = {};
+    run(later, in, 1);
+    CHECK(!later.showing() && later.basics_done() && !later.done()); // (hands off: nothing)
+    in.grip[0] = in.grip[1] = 1, in.wheel_held = true;
+    run(later, in, 0.5);
+    CHECK(later.shown().shift == 1 && later.shown().steer_line == 0 && later.shown().steer[0] == 0);
+    in.shifted = true;
+    later.update(in, 1.0 / 72);
+    in.shifted = false;
+    run(later, in, 1);
+    CHECK(later.done() && !later.showing());
 }

@@ -10,8 +10,7 @@ librsvg; the hints' words in the game's own fonts (assets/fonts).
 
 The Controls page's picture is its leader lines and dots too: the words beside them are the page's (assets/pause/
 pause.rml), at the places below (LEFT, RIGHT, TOP), in a box of 698 x 400 dp drawn at twice that.
-The hints are drawn at kHintScale pixels a unit of their layout (src/app/headset.cpp places them: a unit is the wheel's
-radius / 95).
+The hints are drawn at HINT_SCALE pixels a unit (src/app/headset.cpp sizes them in the car: 3.8 pixels a mm).
 """
 import math
 import os
@@ -26,7 +25,7 @@ ART = ROOT / "design/controllers/touch-plus.svg"
 INK, LIT, SHADOW = "#EEF1F6", "#7FA4FF", "#000000"
 
 # Paths of the art (in its order) that are each part; the button glyphs; the Meta button's mark (left out).
-PARTS = {"left_trigger": [5], "left_grip": [1, 2], "right_trigger": [27], "right_grip": [23, 24]}
+PARTS = {"left_trigger": [5], "left_grip": [1, 2], "right_trigger": [27], "right_grip": [23, 24], "right_ab": [17, 18]}
 GLYPHS = set(range(30, 42))
 META_MARK = 30
 
@@ -124,7 +123,7 @@ WORDS = {"steer": ("Hold grips and turn to steer", 26), "brake": ("Brake", 24), 
 
 def hint_controller(side, part):
     x, y, w, h = HALF[side]
-    pw = CONTROLLER_UNITS * HINT_SCALE
+    pw = CONTROLLER_UNITS * HINT_SCALE  # (styled: the part is f"{side}_{part}" of PARTS)
     ph = round(pw * h / w)
     pad = 12  # room for the halo, art units
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{round(pw * (w + 2 * pad) / w)}" height="{round(ph * (h + 2 * pad) / h)}" '
@@ -139,6 +138,18 @@ def hint_words(text, size):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}"><defs>{shadow_filter(s * 0.12)}</defs>'
             f'<text x="{width / 2}" y="{height * 0.66}" text-anchor="middle" font-family="Archivo HUD" font-weight="600" font-size="{s}" '
             f'letter-spacing="{-0.2 * HINT_SCALE}" fill="{INK}" filter="url(#halo)">{text}</text></svg>')
+
+
+def hint_shift_words(size):
+    # Two lines, left-aligned: each button's letter lit, then what it does.
+    s = size * HINT_SCALE
+    width, line = round(12 * s), s * 1.3
+    height = round(line * 2 + s * 0.6)
+    rows = "".join(f'<text x="{s * 0.4}" y="{s * 1.05 + i * line}" font-family="Archivo HUD" font-weight="600" font-size="{s}" '
+                   f'letter-spacing="{-0.2 * HINT_SCALE}" fill="{INK}" filter="url(#halo)"><tspan fill="{LIT}">{key}</tspan>  {word}</text>'
+                   for i, (key, word) in enumerate([("B", "Upshift"), ("A", "Downshift")]))
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">'
+            f'<defs>{shadow_filter(s * 0.12)}</defs>{rows}</svg>')
 
 
 def font_env():
@@ -162,7 +173,10 @@ def main():
     for side in ("left", "right"):
         for part in ("grip", "trigger"):
             rasterize(hint_controller(side, part), ROOT / f"assets/hints/{side}-{part}.png")
+    rasterize(hint_controller("right", "ab"), ROOT / "assets/hints/right-shift.png")
     env = font_env()
+    rasterize(hint_shift_words(22), ROOT / "assets/hints/shift.png", env)
+    trim(ROOT / "assets/hints/shift.png")
     for name, (text, size) in WORDS.items():
         out = ROOT / f"assets/hints/{name}.png"
         rasterize(hint_words(text, size), out, env)

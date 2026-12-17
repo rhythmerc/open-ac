@@ -213,7 +213,7 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
          "--scrape-cue", "--lights-scale", "--dynamic-least", "--taa-sharpen"},
         {"--space-warp", "--half-rate", "--warp-head-only", "--dynamic-resolution", "--dynamic-upscale", "--no-dynamic-upscale", "--no-hud", "--no-debug-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo", "--warp-edges", "--warp-near-only",
          "--taa", "--taa-auto", "--taa-soft", "--taa-car", "--taa-sharpen-fixed", "--no-mirror-taa", "--no-lock-cue", "--no-steer-push", "--no-tire-cues",
-         "--no-road-feel", "--no-impacts", "--tutorial-always", "--tutorial-seen"});
+         "--no-road-feel", "--no-impacts", "--tutorial-always", "--tutorial-seen", "--shift-tutorial-seen"});
     auto add = [&](const char* key, const std::string& value) {
         if (!value.empty()) out.push_back(key), out.push_back(value);
     };
@@ -296,6 +296,7 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
     add("--scrape-cue", lock);
     if (h.tutorial_always) out.push_back("--tutorial-always");
     if (h.tutorial_seen) out.push_back("--tutorial-seen");
+    if (h.shift_tutorial_seen) out.push_back("--shift-tutorial-seen");
     return out;
 }
 

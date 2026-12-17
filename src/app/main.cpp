@@ -225,6 +225,7 @@
 //            --warp-head-only (space warp's vectors zero: the head's motion alone, from depth),
 //            --wheel-degrees 90..900 (the motion wheel's turn lock to lock, default 360),
 //            --tutorial-always (the controls' hints beside the wheel every drive), --tutorial-seen (none: seen once),
+//            --shift-tutorial-seen (the manual gearbox's hint seen once),
 //            --no-lock-cue, --lock-strength 0..1 (the wheel's lock felt through the
 //            controllers: on, 1), --no-steer-push, --steer-push 0..1 (the steering's force felt through them:
 //            on, 0.35), --steer-push-hz 55..200 (its frequency, 80), --other-hand 0..1 (their share on the hand
@@ -976,6 +977,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-impacts") headset.impacts = false;
         else if (a == "--tutorial-always") headset.tutorial_always = true;
         else if (a == "--tutorial-seen") headset.tutorial_seen = true;
+        else if (a == "--shift-tutorial-seen") headset.shift_tutorial_seen = true;
         else if (a == "--hit-cue" && i + 1 < argc) headset.hit_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--scrape-cue" && i + 1 < argc) headset.scrape_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--bump-cue" && i + 1 < argc) headset.bump_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
