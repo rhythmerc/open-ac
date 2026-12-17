@@ -10,7 +10,7 @@
 
 <header data-if="!headset &amp;&amp; screen != 'starting' &amp;&amp; screen != 'reading'">
 	<div class="header-start">
-	<div class="brand">open-ac<span class="brand-sub" data-if="manager"> Manager</span><span class="brand-sub" data-if="!manager &amp;&amp; screen == 'headset'"> Headset</span></div>
+	<div class="brand"><img class="brand-mark" src="mark.png"/><p>open-<span class="brand-ac">ac</span><span class="brand-sub" data-if="manager"> Manager</span><span class="brand-sub" data-if="!manager &amp;&amp; screen == 'headset'"> Headset</span></p></div>
 	<div class="ol-items" data-if="!manager &amp;&amp; (screen == 'car' || screen == 'track' || screen == 'mode' || screen == 'lobby' || screen == 'join')">
 		<button class="ol-item" data-class-on="ol_online == 'solo'" data-class-off="ol_in &amp;&amp; ol_online != 'solo'" data-event-click="go('solo')"><p>Solo</p></button>
 		<div class="ol-sep"/>
@@ -50,7 +50,7 @@
 </header>
 
 <header class="panel-head" data-if="headset &amp;&amp; steam_on &amp;&amp; screen != 'starting' &amp;&amp; screen != 'reading' &amp;&amp; screen != 'sign-in' &amp;&amp; screen != 'settings'">
-	<div class="brand">open-ac</div>
+	<div class="brand"><img class="brand-mark" src="mark.png"/><p>open-<span class="brand-ac">ac</span></p></div>
 	<div class="ol-items" data-if="!manager &amp;&amp; (screen == 'car' || screen == 'track' || screen == 'mode' || screen == 'lobby' || screen == 'join')">
 		<button class="ol-item" data-class-on="ol_online == 'solo'" data-class-off="ol_in &amp;&amp; ol_online != 'solo'" data-event-click="go('solo')"><p>Solo</p></button>
 		<div class="ol-sep"/>
