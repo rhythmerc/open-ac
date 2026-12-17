@@ -167,8 +167,12 @@ A race from the lobby (docs/MULTIPLAYER.md "Races"): the host's drive waits for 
 races with those who came), the players on the grid's first places by their numbers (the host first), the AI cars
 behind. Its results then have no Retry, and Continue goes on to the lobby ("Continue to the lobby").
 
-Still to come: missing tracks installed from the lobby (Steam's; the Installing row is the service's already), the
-race's grid shown in the lobby (where the players start: Front, Back, Mixed), public lobbies.
+What we lack and Steam's catalog has (not downloaded yet; with Steam signed in) is got from the lobby: another
+player's car is a stand-in with a Download link in their row ("Download · 900 MB", then "Downloading 40%"); the host's
+track is a guest's main button, Get track (its size under it), then Installing with its share, which our row and the
+others' show as Installing with a meter. A car or track not in the catalog (a mod) stays lacked: a stand-in, No track.
+
+Still to come: the race's grid shown in the lobby (where the players start: Front, Back, Mixed), public lobbies.
 
 ## Starting the drive
 

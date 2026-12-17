@@ -83,6 +83,9 @@ struct LobbyRow {
     Rml::String mark, said, share = "0%"; // share: `got` as a width ("40%")
     bool stand_in = false;
     float got = -1;
+    // Its car, when we lack it but Steam's catalog has it: "get" (a Download link, `get_line` its words), "waiting",
+    // "going" (`get_line`: how far), "failed" (Try again); "" none. `get_id`: the car's.
+    Rml::String get, get_id, get_line;
 };
 // A car or a track on the Headset screen. status: "on" (on both), "pc" (only here), "risk" (only on the headset),
 // "queued", "sending".
@@ -99,6 +102,14 @@ struct Ground {
     bool lanes = false; // traffic lanes: the layout's ai/fast_lane.aip (docs/TRAFFIC.md)
     std::string lanes_line; // whose they are and how much road
 };
+
+// Bytes as "114 MB", or "1.2 GB" from a gigabyte.
+inline std::string size_of(std::uint64_t bytes) {
+    char out[32];
+    if (bytes >= 1'000'000'000) std::snprintf(out, sizeof out, "%.1f GB", double(bytes) / 1e9);
+    else std::snprintf(out, sizeof out, "%d MB", int((bytes + 500'000) / 1'000'000));
+    return out;
+}
 
 inline std::string percent(double share) { return std::to_string(int(std::lround(std::clamp(share, 0.0, 1.0) * 100))) + "%"; }
 
@@ -336,6 +347,9 @@ struct LauncherView::State {
     bool bind_online(Rml::DataModelConstructor& c);
     bool online_event(const std::string& name, const std::string& arg); // true: taken
     void describe_online();   // after describe(): the bar and the button online, the lobby's screen
+    void track_button();      // a guest's main button for the host's track, when it can be got here (Get track, Installing)
+    Rml::String ol_track_get; // the host's track from Steam's catalog: state_of()'s ("" none)
+    int ol_track_share = -1;  // its download's share, 0..100 (-1: none)
     void take_lobby(const LauncherView::Lobby& l);
     bool type_code(const SDL_Event& e); // the Join screen's keys; true: taken
     bool online_locks(const std::string& event) const; // a guest's: the host's choices aren't ours to change

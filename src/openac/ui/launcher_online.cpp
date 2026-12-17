@@ -46,7 +46,8 @@ bool LauncherView::State::bind_online(Rml::DataModelConstructor& c) {
         h.RegisterMember("initial", &LobbyRow::initial), h.RegisterMember("name", &LobbyRow::name), h.RegisterMember("line", &LobbyRow::line),
             h.RegisterMember("host", &LobbyRow::host), h.RegisterMember("you", &LobbyRow::you), h.RegisterMember("open", &LobbyRow::open),
             h.RegisterMember("mark", &LobbyRow::mark), h.RegisterMember("said", &LobbyRow::said), h.RegisterMember("stand_in", &LobbyRow::stand_in),
-            h.RegisterMember("got", &LobbyRow::got), h.RegisterMember("share", &LobbyRow::share);
+            h.RegisterMember("got", &LobbyRow::got), h.RegisterMember("share", &LobbyRow::share), h.RegisterMember("get", &LobbyRow::get),
+            h.RegisterMember("get_id", &LobbyRow::get_id), h.RegisterMember("get_line", &LobbyRow::get_line);
     c.RegisterArray<std::vector<CodeSlot>>(), c.RegisterArray<std::vector<LobbyRow>>();
     for (const char* k = kCodeLetters; *k; ++k) ol_keys.push_back(std::string(1, *k));
     bool ok = true;
@@ -117,6 +118,8 @@ bool LauncherView::State::online_event(const std::string& name, const std::strin
     } else if (name == "ol_seats") {
         const int taken = std::max(int(lobby.players.size()), 2);
         ol_seats = std::clamp(ol_seats + (arg == "-" ? -1 : 1), taken, 8);
+    } else if (name == "ol_get") { // a player's car we lack, from Steam's catalog
+        if (const launcher::Car* c = library.car(arg); c && !c->here && steam_on) download(steam::Service::Kind::Car, c->id);
     } else if (name == "ol_wait") {
         ol_wait = !ol_wait;
     } else if (name == "ol_end") {
@@ -134,6 +137,8 @@ bool LauncherView::State::online_event(const std::string& name, const std::strin
             set_screen(Screen::Lobby);
         } else if (ol_host && lobby.state == S::Open) {
             if (actions.start_lobby) actions.start_lobby();
+        } else if (!ol_host && ol_go == "Get track") {
+            if (const launcher::Track* t = track()) download(steam::Service::Kind::Track, t->id);
         } else if (!ol_host && lobby.state == S::Joined) {
             ol_ready = !ol_ready;
         } else if (!ol_host && lobby.state == S::Playing) {
@@ -186,6 +191,19 @@ bool LauncherView::State::type_code(const SDL_Event& e) {
     return false;
 }
 
+void LauncherView::State::track_button() {
+    if (ol_track_get.empty()) return;
+    const launcher::Track* t = track();
+    if (ol_track_get == "get" || ol_track_get == "failed") {
+        ol_go = "Get track", ol_go_on = true;
+        const steam::Service::Download* d = queued(steam::Service::Kind::Track, t->id);
+        ol_go_sub = ol_track_get == "failed" && d ? "Could not download: " + d->why : t->bytes ? size_of(t->bytes) + " from Steam" : "From Steam";
+    } else {
+        ol_go = "Installing", ol_go_on = false;
+        ol_go_sub = ol_track_get == "waiting" ? "Waiting to download" : std::to_string(ol_track_share) + "%";
+    }
+}
+
 void LauncherView::State::describe_online() {
     using S = LauncherView::Lobby::State;
     ol_host = ol_online == "host";
@@ -228,6 +246,14 @@ void LauncherView::State::describe_online() {
 
     // A guest without the host's track can't drive it (Steam's and mods' arrive with the next steps).
     ol_has_track = !ol_locked || (track() && track()->here);
+    // The host's track, lacked but in Steam's catalog: got from here (the main button), its share told to the others.
+    ol_track_get.clear(), ol_track_share = -1;
+    if (!ol_has_track && track() && steam_on) {
+        const auto [state, share] = state_of(steam::Service::Kind::Track, track()->id, false);
+        ol_track_get = state;
+        if (state == "going") ol_track_share = std::atoi(share.c_str());
+        if (state == "waiting") ol_track_share = 0;
+    }
 
     // The players: everyone in the lobby, then its open seats; before it is open, the host alone.
     const LauncherView::Lobby::Player* you = you_in(lobby);
@@ -248,11 +274,19 @@ void LauncherView::State::describe_online() {
         LobbyRow r{initial_of(p.name), p.name, "", p.host, p.you, false};
         net::PlayerStatus st = p.status;
         if (p.you) {
-            st.said = true, st.where = "lobby", st.ready = ol_ready, st.track = ol_has_track;
+            st.said = true, st.where = "lobby", st.ready = ol_ready, st.track = ol_has_track, st.got = ol_track_share;
             r.line = car_name;
         } else if (st.said && !st.car.empty()) {
             r.line = st.car_name.empty() ? st.car : st.car_name;
-            r.stand_in = !library.car(st.car);
+            // (a car in Steam's catalog not downloaded is lacked too, and offered)
+            const launcher::Car* c = library.car(st.car);
+            r.stand_in = !c || !c->here;
+            if (c && !c->here && steam_on) {
+                const auto [state, share] = state_of(steam::Service::Kind::Car, c->id, false);
+                r.get = state, r.get_id = c->id;
+                r.get_line = state == "going" ? "Downloading " + share : state == "waiting" ? "Waiting to download" : state == "failed" ? "Try again"
+                                                                                                                       : "Download" + (c->bytes ? " \xC2\xB7 " + size_of(c->bytes) : "");
+            }
         }
         if (st.said) {
             if (st.where == "driving") r.mark = "drive", r.said = "Driving";
@@ -313,16 +347,18 @@ void LauncherView::State::describe_online() {
         const bool race = lobby.settings.mode == "race";
         ol_go = race ? "Race on" : "Join drive", ol_go_on = !race && ol_has_track && drive_mode == "drive";
         ol_go_sub = race ? "Wait for the next one" : !ol_has_track ? "You don't have this track" : "";
+        if (!race) track_button();
     } else {
         ol_go = ol_ready ? "Not ready" : "Ready", ol_go_on = ol_has_track;
-        ol_go_sub = !ol_has_track ? "You don't have this track" : ol_ready ? "Waiting for " + ol_host_name : "";
+        ol_go_sub = !ol_has_track ? "You don't have this track" : ol_ready ? (ol_host_name.size() <= 10 ? "Waiting for " + ol_host_name : "Waiting for the host") : "";
+        track_button();
     }
 
     // Ours to the others as it changes: where we are (in the lobby), whether we're ready, our car, the track.
     if (ol_in && lobby.state != S::Starting) {
         net::PlayerStatus st;
         st.said = true, st.where = "lobby", st.ready = !ol_host && ol_ready, st.track = ol_has_track;
-        st.car = session.car, st.car_name = car_name;
+        st.car = session.car, st.car_name = car_name, st.got = ol_track_share;
         if (!ol_status_sent || !(*ol_status_sent == st)) {
             ol_status_sent = st;
             if (actions.lobby_status) actions.lobby_status(st);

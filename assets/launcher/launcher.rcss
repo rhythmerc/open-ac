@@ -625,6 +625,8 @@ gauge-ticks { display: block; position: absolute; top: 0; left: 0; width: 100%; 
 	.station { padding: 10dp 14dp; }
 	.station .value { font-size: 18dp; }
 	.drive { width: 170dp; }
+	.drive.ol-go { font-size: 22dp; padding: 0 12dp; box-sizing: border-box; }
+	.ol-go .go-sub { font-size: 12dp; }
 	.huge { font-size: 72dp; }
 	.big { font-size: 56dp; }
 	#folder { max-width: none; }
@@ -663,6 +665,7 @@ header p, header button, header span, .brand, .ol-strip > *, .ol-items > * { whi
 .station.on .st-label line-icon { color: var(--oa-index); }
 .drive.ol-go.subbed { flex-direction: column; }
 .ol-go .go-sub { font-family: "Inter HUD"; font-weight: 500; font-size: 13dp; margin-top: 2dp; }
+.ol-go p { white-space: nowrap; text-align: center; }
 
 /* The Lobby screen: the code, the players; its settings beside them. */
 #lobby { gap: 40dp; }
@@ -681,6 +684,7 @@ header p, header button, header span, .brand, .ol-strip > *, .ol-items > * { whi
 .pl-car line-icon { display: inline-block; width: 14dp; height: 14dp; margin-right: 5dp; vertical-align: -2dp; color: var(--oa-danger); icon-stroke: 2.4; }
 .pl-car.stand-in { color: var(--oa-danger); }
 .pl-car .dim { color: var(--oa-text-2); }
+.pl-car .pl-get { display: inline; height: auto; line-height: 18dp; margin-left: 10dp; font-size: 14dp; font-weight: 600; color: var(--oa-accent); }
 .pl-status { flex: 0 0 auto; width: 170dp; display: flex; flex-direction: column; align-items: flex-end; }
 .pl-said { display: flex; align-items: center; gap: 8dp; font-size: 15dp; font-weight: 600; color: var(--oa-text-2); }
 .pl-said line-icon { width: 16dp; height: 16dp; icon-stroke: 2.2; }

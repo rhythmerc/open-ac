@@ -63,13 +63,6 @@ std::string gb(std::uint64_t bytes, int decimals = 1) {
     return out;
 }
 
-// Bytes as "114 MB", or "1.2 GB" from a gigabyte.
-std::string size_of(std::uint64_t bytes) {
-    char out[32];
-    if (bytes >= 1'000'000'000) std::snprintf(out, sizeof out, "%.1f GB", double(bytes) / 1e9);
-    else std::snprintf(out, sizeof out, "%d MB", int((bytes + 500'000) / 1'000'000));
-    return out;
-}
 
 // Finer for what is small: "280 KB", "4.4 MB", then as size_of.
 std::string size_small(std::uint64_t bytes) {
@@ -237,7 +230,7 @@ bool LauncherView::State::bind() {
         });
     ok &= bind_online(c);
     ok &= bind_update(c);
-    for (const char* name : {"ol_key", "ol_delete", "ol_paste", "ol_copy", "ol_seats", "ol_wait", "ol_end", "ol_go"})
+    for (const char* name : {"ol_key", "ol_delete", "ol_paste", "ol_copy", "ol_seats", "ol_wait", "ol_get", "ol_end", "ol_go"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });

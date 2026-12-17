@@ -1000,3 +1000,55 @@ TEST(launcher_update_lobby_on_another_version) {
     u.click(1135, 725); // Update: looked for
     CHECK(asked.size() == 1 && asked[0] == "look");
 }
+
+// A guest lacking the host's car and track, which Steam's catalog has (not downloaded): the host's row a stand-in with
+// a Download link, the main button Get track; each pressed gets it, and the track's share is told to the others.
+TEST(launcher_online_gets_what_it_lacks) {
+    using Lobby = ui::LauncherView::Lobby;
+    Used u(small_content("launcher-online-gets"), true);
+    if (!u.view) return;
+    std::vector<std::pair<openac::steam::Service::Kind, std::string>> got;
+    std::vector<openac::net::PlayerStatus> statuses;
+    ui::LauncherView::Actions a;
+    a.download = [&](openac::steam::Service::Kind k, const std::string& id) { got.push_back({k, id}); };
+    a.lobby_status = [&](const openac::net::PlayerStatus& st) { statuses.push_back(st); };
+    u.view.reset(), u.view = ui::LauncherView::create(u.r, 1280, 800, 1, true, a, false);
+    if (!u.view) return;
+    u.view->set_library(read_library(small_content("launcher-online-gets")), {}), u.settle();
+    launcher::Library catalog;
+    catalog.content = small_content("launcher-online-catalog");
+    launcher::Car far_car;
+    far_car.id = "far_car", far_car.name = "Far Car", far_car.bytes = 900'000'000;
+    catalog.cars.push_back(far_car);
+    launcher::Track far_track;
+    far_track.id = "far_track", far_track.name = "Far Track", far_track.bytes = 1'400'000'000;
+    far_track.layouts.push_back({});
+    catalog.tracks.push_back(far_track);
+    openac::steam::Service::Snapshot steam;
+    steam.account = openac::steam::Service::Account::SignedIn, steam.name = "racer", steam.catalog = true, steam.reading = 1;
+    steam.catalog_folder = catalog.content, steam.owned = {{"cars/far_car", far_car.bytes}, {"tracks/far_track", far_track.bytes}};
+    u.view->set_steam(steam, catalog, 100'000'000'000ull), u.settle();
+
+    u.view->go_online("join"), u.settle();
+    Session host_session = u.view->session();
+    host_session.track = "far_track", host_session.layout = "", host_session.mode = "freeroam";
+    Lobby l;
+    l.state = Lobby::State::Joined, l.code = "K7MQ2D", l.settings = launcher::lobby_settings_of(host_session, 4, "Their lobby");
+    Lobby::Player host{"Them", "", true, false};
+    host.status.said = true, host.status.where = "lobby", host.status.car = "far_car", host.status.car_name = "Far Car";
+    l.players = {host, {"Me", "", false, true}};
+    u.view->set_lobby(l), u.settle();
+    CHECK(!statuses.empty() && !statuses.back().track && statuses.back().got == -1);
+    u.click(300, 244); // the host's row: Download · 900 MB
+    CHECK(got.size() == 1 && got[0].first == openac::steam::Service::Kind::Car && got[0].second == "far_car");
+    u.click(1167, 725); // Get track
+    CHECK(got.size() == 2 && got[1].first == openac::steam::Service::Kind::Track && got[1].second == "far_track");
+    // The track under way: Installing, its share told to the others; pressed, nothing more.
+    using D = openac::steam::Service::Download;
+    steam.queue.push_back(D{openac::steam::Service::Kind::Track, "far_track", far_track.bytes, 560'000'000, D::State::Going, ""});
+    u.view->set_steam(steam, catalog, 100'000'000'000ull), u.settle();
+    CHECK(statuses.back().got == 40 && !statuses.back().track);
+    u.click(1167, 725);
+    CHECK(got.size() == 2);
+    if (const char* at = SDL_getenv("OPENAC_TEST_SHOT")) { u.view->render(); SDL_Surface* p = SDL_RenderReadPixels(u.r, nullptr); if (p) SDL_SaveBMP(p, at), SDL_DestroySurface(p); }
+}

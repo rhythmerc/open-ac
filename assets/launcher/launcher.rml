@@ -377,7 +377,7 @@
 			<div class="player" data-for="p : ol_players" data-class-open="p.open">
 				<p class="ol-face big" data-if="!p.open">{{p.initial}}</p><div class="seat-ring" data-if="p.open"/>
 				<div class="grow"><p class="pl-name">{{p.name}}<span class="chip" data-if="p.host">HOST</span><span class="chip" data-if="p.you">YOU</span></p>
-					<p class="small pl-car" data-if="p.line != ''" data-class-stand-in="p.stand_in"><line-icon name="no" data-if="p.stand_in"/>{{p.line}}<span class="dim" data-if="p.stand_in"> · stand-in</span></p></div>
+					<p class="small pl-car" data-if="p.line != ''" data-class-stand-in="p.stand_in"><line-icon name="no" data-if="p.stand_in"/>{{p.line}}<span class="dim" data-if="p.stand_in"> · stand-in</span><span class="dim" data-if="p.get == 'going' || p.get == 'waiting'"> · {{p.get_line}}</span><button class="link pl-get" data-if="p.get == 'get' || p.get == 'failed'" data-event-click="ol_get(p.get_id)">{{p.get_line}}</button></p></div>
 				<div class="pl-status" data-if="p.mark != ''" data-class-st-ready="p.mark == 'ready'" data-class-st-wait="p.mark == 'wait'" data-class-st-drive="p.mark == 'drive'" data-class-st-get="p.mark == 'get'" data-class-st-no="p.mark == 'no'">
 					<div class="pl-said"><div class="pl-dot" data-if="p.mark == 'ready' || p.mark == 'wait'"/><line-icon name="freeroam" data-if="p.mark == 'drive'"/><line-icon name="get" data-if="p.mark == 'get'"/><line-icon name="no" data-if="p.mark == 'no'"/><p>{{p.said}}</p></div>
 					<div class="pl-meter" data-if="p.got &gt;= 0"><div class="pl-meter-fill" data-style-width="p.share"/></div>
