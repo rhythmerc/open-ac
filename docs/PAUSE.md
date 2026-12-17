@@ -81,6 +81,18 @@ Pictures: `--pause-shot out.png --screen roam` (Enhanced, dry: Clouds), `roam-ra
 `roam-traffic`, `roam-no-lanes`, `roam-settings` (the settings over free roam: View, Picture and, in a headset, Wheel),
 `--panel` for the headset's.
 
+## Online
+
+A drive with others ([MULTIPLAYER.md](MULTIPLAYER.md)) doesn't stop under its menu: the others drive on and the links
+are kept, so the menu is titled **Menu**, and our car coasts to a stop under it (the brake half on). Beside the buttons,
+**Players** first, then Weather and Traffic in free roam: each player in the drive (the host first) with its car (red,
+with "stand-in", when we lack it), the round trip we know to it (the host's to each guest; a guest's to the host), and
+the lobby's **CODE** under them. Exit is **End drive for everyone** for the host (everyone back to the lobby) and **Back
+to lobby** for a guest, both in red; there is no session's results screen online. A guest's Weather and Traffic are the
+host's (MULTIPLAYER.md "Conditions"): a padlock beside the tabs, the sliders and choices held.
+
+Pictures: `--pause-shot out.png --screen online-host | online-guest | online-guest-weather`.
+
 ## Settings
 
 They apply at once, behind the screen.
@@ -152,12 +164,13 @@ grid, and their best lap, marked when it was the race's fastest. On the right ev
 time and the others' gaps to the winner (or laps down, or Last lap), its best lap (the fastest in blue), and the places it
 gained (blue, a caret up) or lost (amber, down) from the grid. The player's row is lighter, with the map's blue dot. Past 12
 cars the list scrolls (the right stick). Continue (the main button, focused) goes on: to the launcher's screens, or out of a drive without one; Retry starts the
-same race again from the grid. The panel takes the pointer as a mouse or a finger.
+same race again from the grid. A race together's results have no Retry, and Continue goes on to the lobby ("Continue to
+the lobby"). The panel takes the pointer as a mouse or a finger.
 
 ## For a look at it
 
 - Without a drive, on a made-up session: `open-ac --pause-shot out.png --screen <state> [--panel] [--size 1600x900]`; the
-  states are in `src/app/pause_shot.h` (`race-pause`: a race's pause; `race` and `race-finishing`: a made-up race's
+  states are in `src/app/pause_shot.h` (`race-pause`: a race's pause; `race-online`: a race together's results, on to the lobby; `race` and `race-finishing`: a made-up race's
   results).
 - Over a drive: `--pause session | view | picture | results` with `--shot`, in free roam also `weather` and `traffic`. In a headset also `wheel` and `debug`, and
   `--shot-panel <png>` writes the panel, which the eyes' picture doesn't have. `--point u,v` shows the beam to a point of the

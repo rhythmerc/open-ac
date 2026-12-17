@@ -12,5 +12,8 @@ namespace openac::app {
 
 std::optional<ui::PauseView::Options::Weather> roam_weather(const Drive& drive);
 std::optional<ui::PauseView::Options::Traffic> roam_traffic(const Drive& drive);
+// Online (docs/PAUSE.md "Online"): the players in the drive and the lobby's code; a guest's conditions locked once they
+// are the host's (milestone 4). None alone.
+std::optional<ui::PauseView::Options::Online> pause_online(const Drive& drive);
 
 } // namespace openac::app

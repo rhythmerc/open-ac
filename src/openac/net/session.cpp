@@ -20,7 +20,7 @@ using gt3r::net::Channel;
 using gt3r::net::LinkId;
 using gt3r::net::NetEvent;
 
-enum Msg : u8 { kJoin = 1, kRoster = 2, kRefuse = 3, kState = 4, kLeft = 5, kJoined = 6 };
+enum Msg : u8 { kJoin = 1, kRoster = 2, kRefuse = 3, kState = 4, kLeft = 5, kJoined = 6, kGame = 7 };
 
 void put_str(Bytes& b, const std::string& s) {
     const size_t n = std::min<size_t>(s.size(), 255);
@@ -90,7 +90,11 @@ void Session::close() {
     relay_.reset();
     if (lobby_ && !lobby_id_.empty()) {
         lobby_->set_timeout(3000); // (never long on the way out)
-        if (host_) lobby_->close(lobby_id_);
+        if (options_.back_to_lobby) { // (back to the launchers' lobby: open again, nobody dropped; a guest's seat kept)
+            PlayerStatus back = options_.status;
+            back.where = "lobby";
+            if (host_) lobby_->heartbeat(lobby_id_, std::nullopt, false, nullptr, nullptr, &back);
+        } else if (host_) lobby_->close(lobby_id_);
         else lobby_->leave(lobby_id_);
         lobby_id_.clear();
     }
@@ -122,7 +126,9 @@ bool Session::beat(bool playing, std::string* why) {
         for (const auto& [key, until] : expected_) roster.push_back(key);
     }
     LobbyResult r;
-    const auto beat = lobby_->heartbeat(lobby_id_, roster, playing, &r);
+    PlayerStatus status = options_.status;
+    status.where = "driving";
+    const auto beat = lobby_->heartbeat(lobby_id_, roster, playing, &r, nullptr, &status);
     const auto members = beat ? std::optional(beat->members) : std::nullopt;
     if (!members && (r.reason == "closed" || r.reason == "not_found")) {
         if (why) *why = "the lobby closed: " + r.error;
@@ -253,7 +259,8 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
         if (lobby && !o.lobby_id.empty()) {
             // The launcher's lobby, started: ours from now on, with our addresses; its members expected.
             LobbyResult r;
-            const auto took = s->lobby_->heartbeat(o.lobby_id, {}, true, &r, &candidates);
+            // (no roster: nobody dropped, whenever they joined; ours from the next beat)
+            const auto took = s->lobby_->heartbeat(o.lobby_id, std::nullopt, true, &r, &candidates);
             if (!took) return fail(r.error);
             s->lobby_id_ = o.lobby_id, s->code_ = o.code;
             s->node_.set_secret(lobby_secret(s->code_));
@@ -296,6 +303,10 @@ std::unique_ptr<Session> Session::start(const SessionOptions& o, std::string* er
         double next_beat = 0;
         while (int(s->guests_.size()) < players - 1) {
             if (cancelled && cancelled()) return fail("cancelled");
+            if (o.start_after_s > 0 && waited() > o.start_after_s && !s->guests_.empty()) {
+                std::printf("multiplayer: %zu of %d came; driving with them\n", s->guests_.size(), players - 1);
+                break;
+            }
             if (waited() > o.wait_s) return fail("no one joined in time");
             // The lobby: alive, and our NAT opened towards each member who joined. The service tells us at once when
             // someone joins, through our place at its relay; the beat every 10 s keeps the lobby open and brings a change
@@ -434,8 +445,20 @@ void Session::send_state(const CarSnapshot& snap) {
         node_.send(host_link_, Channel::Unreliable, b);
 }
 
+bool Session::send_message(gt3r::ByteSpan body, bool reliable) {
+    if (body.size() > kMaxGameMessage) return false;
+    Bytes b{kGame, u8(me_.id)};
+    b.insert(b.end(), body.begin(), body.end());
+    const Channel channel = reliable ? Channel::Reliable : Channel::Unreliable;
+    if (host_)
+        for (const Guest& g : guests_) node_.send(g.link, channel, b);
+    else if (host_link_)
+        node_.send(host_link_, channel, b);
+    return true;
+}
+
 void Session::poll(const std::function<void(int, const CarSnapshot&)>& state, const std::function<void(int)>& left,
-                   const std::function<void(const Player&)>& joined) {
+                   const std::function<void(const Player&)>& joined, const std::function<void(int, gt3r::ByteSpan)>& message) {
     if (host_) close_refused();
     while (auto e = node_.next_event()) {
         if (e->kind == NetEvent::Kind::Lost) {
@@ -487,6 +510,15 @@ void Session::poll(const std::function<void(int, const CarSnapshot&)>& state, co
             }
             if (id == me_.id) continue;
             if (const auto snap = unpack({e->data.data() + 2, kSnapshotBytes}); snap && state) state(id, *snap);
+        } else if (e->data[0] == kGame && e->data.size() >= 3) {
+            const int id = e->data[1];
+            if (host_) { // a guest's own, passed on to the others as it came
+                const auto from = std::find_if(guests_.begin(), guests_.end(), [&](auto& g) { return g.link == e->link; });
+                if (from == guests_.end() || from->id != id) continue;
+                for (const Guest& g : guests_)
+                    if (g.link != e->link) node_.send(g.link, e->channel, e->data);
+            }
+            if (id != me_.id && message) message(id, {e->data.data() + 2, e->data.size() - 2});
         } else if (e->data[0] == kLeft && e->data.size() == 2 && !host_) {
             const int id = e->data[1];
             std::erase_if(others_, [&](const Player& p) { return p.id == id; });

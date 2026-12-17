@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=open-ac Manager
+Comment=Send your Assetto Corsa cars and tracks to a Meta Quest
+Exec=open-ac-manager
+Icon=open-ac-manager
+Categories=Game;Utility;
+Terminal=false

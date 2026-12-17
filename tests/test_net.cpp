@@ -5,6 +5,8 @@
 #include "test_framework.h"
 
 #include "openac/net/car_state.h"
+#include "openac/net/conditions_wire.h"
+#include "openac/net/race_wire.h"
 #include "openac/net/identity.h"
 #include "openac/net/lobby.h"
 #include "openac/net/lobby_stage.h"
@@ -220,6 +222,24 @@ TEST(net_session_players_and_states) {
     CHECK(got_a[0] > 80 && got_a[2] > 80 && got_a[1] == 0);
     CHECK(got_b[0] > 80 && got_b[1] > 80);
     CHECK(std::fabs(a->session_ms() - host->session_ms()) < 5);
+    // The game's messages (the traffic's): a guest's to the host and the other guest, the host's to both, each with
+    // whose it is; reliable ones every one, in order.
+    std::map<int, std::vector<int>> msgs_host, msgs_a, msgs_b;
+    for (int i = 0; i < 20; ++i) {
+        CHECK(a->send_message(gt3r::Bytes{7, gt3r::u8(i)}, true));
+        CHECK(host->send_message(gt3r::Bytes{9, gt3r::u8(i)}, true));
+    }
+    CHECK(!a->send_message(gt3r::Bytes(Session::kMaxGameMessage + 1, 0), true));
+    for (int i = 0; i < 200 && (msgs_b[1].size() < 20 || msgs_b[0].size() < 20 || msgs_host[1].size() < 20 || msgs_a[0].size() < 20); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        host->poll({}, {}, {}, [&](int id, gt3r::ByteSpan m) { msgs_host[id].push_back(m[1]); });
+        a->poll({}, {}, {}, [&](int id, gt3r::ByteSpan m) { msgs_a[id].push_back(m[1]); });
+        b->poll({}, {}, {}, [&](int id, gt3r::ByteSpan m) { msgs_b[id].push_back(m[1]); });
+    }
+    std::vector<int> in_order(20);
+    for (int i = 0; i < 20; ++i) in_order[size_t(i)] = i;
+    CHECK(msgs_host[1] == in_order && msgs_b[1] == in_order && msgs_a[0] == in_order && msgs_b[0] == in_order);
+    CHECK(msgs_a[1].empty() && msgs_host[0].empty()); // (not back to whose they are)
     // A guest leaving: the others are told.
     int left = -1;
     b->close();
@@ -532,17 +552,75 @@ TEST(net_lobby_stage_handed_to_the_drives) {
         std::string err_g, err_h;
         std::atomic<bool> guest_done{false};
         SessionOptions gs = options(false, 0, "GUEST");
-        gs.lobby_url = url, gs.code = view.code, gs.wait_s = 20, gs.identity_file = guest_key;
+        gs.lobby_url = url, gs.code = view.code, gs.wait_s = 20, gs.identity_file = guest_key, gs.back_to_lobby = true;
         std::thread tg([&] { guest = Session::start(gs, &err_g), guest_done = true; });
         std::this_thread::sleep_for(std::chrono::milliseconds(1500));
         SessionOptions hs = options(true, 0, ho.name);
         hs.lobby_url = url, hs.lobby_id = view.id, hs.code = view.code, hs.players = 3, hs.open = !race, hs.identity_file = host_key;
+        hs.back_to_lobby = true;
         host = Session::start(hs, &err_h);
         CHECK(host != nullptr);
         for (int i = 0; i < 2000 && host && !guest_done; ++i) host->poll({}, {}), std::this_thread::sleep_for(std::chrono::milliseconds(5));
         tg.join();
         std::printf("  %s: %s | %s\n", race ? "race" : "free roam", err_h.c_str(), err_g.c_str());
         CHECK(host && guest && guest->me().id == 1 && host->others().size() == 1);
+        // Over, back to the launchers' lobby: the guest's drive leaves nothing, the host's opens it again with everyone
+        // in it, and its launcher takes it back.
+        guest.reset(), host.reset();
+        net::LobbyStageOptions back = ho;
+        back.lobby_id = view.id, back.code = view.code;
+        auto again = net::LobbyStage::open(back, &why);
+        CHECK(again != nullptr);
+        if (again) {
+            const auto v = again->view();
+            CHECK(v.state == "open" && v.code == view.code && v.members.size() == 1 && v.members[0].name == "GUEST");
+            CHECK(!v.members.empty() && v.members[0].status.where == "driving"); // (as its launcher said at the hand-over)
+        }
     }
     std::filesystem::remove_all(dir);
+}
+
+TEST(net_player_status_and_conditions) {
+    // What a player says of itself, as the service keeps it and back.
+    net::PlayerStatus st;
+    st.said = true, st.where = "driving", st.ready = true, st.car = "ks_car", st.car_name = "A Car", st.track = false, st.got = 40;
+    CHECK(net::PlayerStatus::of(st.to_json()) == st);
+    CHECK(!net::PlayerStatus::of(json::Value()).said);
+    // The host's conditions: through the wire, its time of day run on at its pace.
+    namespace wire = net::conditions_wire;
+    wire::Conditions c;
+    c.made = true, c.rain = 0.4f, c.cover = 0.7f, c.fog_km = 3.5f, c.wind = 22, c.storm = 0.25f;
+    c.hours = 23.5, c.time = 5'000'000'000.0, c.time_speed = 60, c.wetness = 0.6f, c.water = 0.2f, c.density = "heavy";
+    const auto got = wire::read(wire::pack(c), 5'000'001'000.0);
+    CHECK(got && got->made && got->rain == 0.4f && got->cover == 0.7f && got->fog_km == 3.5f && got->wind == 22 && got->storm == 0.25f);
+    CHECK(got && got->time == c.time && got->time_speed == 60 && got->wetness == 0.6f && got->density == "heavy");
+    // At 60 times the clock a minute is an hour: 60 s past 23:30 is 00:30.
+    CHECK(got && std::abs(wire::hours_at(*got, c.time + 60'000) - 0.5) < 1e-6);
+    CHECK(!wire::read(gt3r::Bytes{wire::kConditions, 1}, 0)); // (cut short)
+}
+
+TEST(net_race_wire) {
+    namespace rw = net::race_wire;
+    const auto a = rw::read_ai(rw::ai({3, "ks_mazda_mx5_nd", "00_red", "Mazda MX-5 ND"}));
+    CHECK(a && a->index == 3 && a->car == "ks_mazda_mx5_nd" && a->skin == "00_red" && a->name == "Mazda MX-5 ND");
+    const auto s = rw::read_start(rw::start({5, 1234567, 5'000'003'000.0, 7}), 5'000'000'000.0);
+    CHECK(s && s->laps == 5 && s->seed == 1234567 && s->time == 5'000'003'000.0 && s->ai == 7);
+    CHECK(!rw::read_start(rw::start({0, 1, 0, 0}), 0)); // (no laps: no race)
+    // Twenty AI cars' states, in as many messages as they take, each within a game message.
+    std::vector<std::pair<int, net::CarSnapshot>> cars;
+    for (int i = 0; i < 20; ++i) {
+        net::CarSnapshot c;
+        c.time = 1000 + i, c.position = {double(i), 2, -3}, c.gear = 3;
+        cars.push_back({i, c});
+    }
+    const auto bodies = rw::cars(cars);
+    CHECK(bodies.size() >= 2);
+    std::vector<std::pair<int, net::CarSnapshot>> back;
+    for (const gt3r::Bytes& b : bodies) {
+        CHECK(b.size() <= net::Session::kMaxGameMessage);
+        for (auto& c : rw::read_cars(b)) back.push_back(c);
+    }
+    CHECK(back.size() == 20 && back[19].first == 19 && std::abs(back[19].second.position.x - 19) < 1e-3 && back[7].second.gear == 3);
+    const auto f = rw::read_finish(rw::finish({true, 4, 312.25, 5, 61.5}));
+    CHECK(f && f->ai && f->who == 4 && std::abs(f->time - 312.25) < 1e-3 && f->line == 5 && std::abs(f->best - 61.5) < 1e-3);
 }

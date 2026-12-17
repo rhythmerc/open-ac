@@ -7,6 +7,9 @@
 #include <RmlUi/Core/RenderInterface.h>
 #include <RmlUi/Core/SystemInterface.h>
 
+#include "base/file.h"
+
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -17,8 +20,14 @@ struct SDL_Cursor;
 namespace openac::ui {
 
 // The app's own files (fonts, the built-in HUD packages): $OPENAC_ASSETS, else `assets` beside the program, else the
-// source tree's (a build on a PC); on Android the APK's assets (paths relative to them: an empty folder).
+// ones built into it (kBuiltInAssets; a release's, OPENAC_EMBED_ASSETS), else the source tree's (a build on a PC); on
+// Android the APK's assets (paths relative to them: an empty folder).
 std::string assets_dir();
+// The folder the built-in assets are read from: a name for paths alone, found on no disk (read_file reads them).
+inline constexpr const char* kBuiltInAssets = "openac-built-in";
+// A file's bytes: under kBuiltInAssets the program's own (when it has them), any other the disk's. Every reader of the
+// assets reads through it.
+std::optional<gt3r::Bytes> read_file(const std::string& path);
 // `dir` joined with `path` ("a/b" + "c" -> "a/b/c"; an empty dir: the path as it is).
 std::string asset(const std::string& path);
 

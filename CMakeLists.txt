@@ -12,6 +12,12 @@ option(OPENAC_BUILD_TESTS "Build the unit tests" ON)
 
 # The engine (engine/revisited-engine, a submodule): revisited::engine, revisited::ui.
 set(GT3R_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+# (libarchive's zlib below is cached for its own finder alone: left over from a configure before, the engine's finder
+# would take the target's name for a library of the system's and never fetch zlib)
+if(ZLIB_LIBRARY STREQUAL "zlibstatic")
+  unset(ZLIB_LIBRARY CACHE)
+  unset(ZLIB_INCLUDE_DIR CACHE)
+endif()
 add_subdirectory(engine/revisited-engine)
 set(REVISITED_DIR ${CMAKE_SOURCE_DIR}/engine/revisited-engine)
 
@@ -148,6 +154,7 @@ foreach(off ENABLE_MBEDTLS ENABLE_NETTLE ENABLE_OPENSSL ENABLE_MD ENABLE_LIBB2 E
             ENABLE_INSTALL ENABLE_WERROR)
   set(${off} OFF CACHE BOOL "" FORCE)
 endforeach()
+set(POSIX_REGEX_LIB NONE CACHE STRING "" FORCE) # (only its pattern matching wants one; MinGW has none)
 set(ENABLE_LZMA ON CACHE BOOL "" FORCE)
 set(ENABLE_ZLIB ON CACHE BOOL "" FORCE)
 FetchContent_Declare(libarchive
@@ -156,13 +163,29 @@ FetchContent_Declare(libarchive
     EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(libarchive)
 unset(BUILD_SHARED_LIBS)
+if(ZLIB_LIBRARY STREQUAL "zlibstatic")
+  unset(ZLIB_LIBRARY CACHE)
+  unset(ZLIB_INCLUDE_DIR CACHE)
+endif()
 target_compile_definitions(archive_static PRIVATE LZMA_API_STATIC)
 target_include_directories(archive_static SYSTEM INTERFACE ${libarchive_SOURCE_DIR}/libarchive)
 target_link_libraries(openac PRIVATE archive_static)
 
-# The app's own files (assets/: the HUD's fonts and packages): in the source tree on a PC, packed into the APK on the
-# Quest (android/app/build.gradle).
-if(NOT ANDROID)
+# The app's own files (assets/: the fonts, the screens, the HUD's packages): in the source tree on a PC, packed into the
+# APK on the Quest (android/app/build.gradle). OPENAC_EMBED_ASSETS (a release's): built into the programs instead
+# (cmake/embed_assets.cmake; openac/ui/rml.h), so each is one file.
+option(OPENAC_EMBED_ASSETS "Build the app's own files (assets/) into the programs" OFF)
+if(OPENAC_EMBED_ASSETS AND NOT ANDROID)
+  file(GLOB_RECURSE OPENAC_ASSET_FILES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/assets/*)
+  set(OPENAC_BUILT_IN_ASSETS ${CMAKE_BINARY_DIR}/generated/built_in_assets.cpp)
+  add_custom_command(OUTPUT ${OPENAC_BUILT_IN_ASSETS}
+                     COMMAND ${CMAKE_COMMAND} -DASSETS=${CMAKE_SOURCE_DIR}/assets -DOUT=${OPENAC_BUILT_IN_ASSETS}
+                             -P ${CMAKE_SOURCE_DIR}/cmake/embed_assets.cmake
+                     DEPENDS ${OPENAC_ASSET_FILES} ${CMAKE_SOURCE_DIR}/cmake/embed_assets.cmake
+                     COMMENT "Building assets/ into the programs" VERBATIM)
+  target_sources(openac PRIVATE ${OPENAC_BUILT_IN_ASSETS})
+  target_compile_definitions(openac PRIVATE OPENAC_EMBED_ASSETS)
+elseif(NOT ANDROID)
   target_compile_definitions(openac PRIVATE OPENAC_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
 endif()
 
@@ -185,6 +208,9 @@ else()
   target_link_libraries(open-ac-manager PRIVATE openac_app)
   if(WIN32)
     set_target_properties(open-ac open-ac-manager PROPERTIES WIN32_EXECUTABLE TRUE)
+    enable_language(RC) # (the icon, packaging/open-ac.rc)
+    target_sources(open-ac PRIVATE packaging/open-ac.rc)
+    target_sources(open-ac-manager PRIVATE packaging/open-ac.rc)
   endif()
 endif()
 option(OPENAC_DEBUG_PANEL "The headset's pause screen has a button for the debug panel (off for a release)" ON)
@@ -201,7 +227,8 @@ if(OPENAC_BUILD_TESTS AND NOT ANDROID AND NOT IOS)
   file(GLOB OPENAC_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tests/*.cpp)
   # (with the headset's debug panel, src/app/headset_menu.cpp: its layout is checked; args.txt's lines, args_file.cpp; the hints, controls_hints.cpp)
   add_executable(openac_tests ${OPENAC_TEST_SOURCES} ${CMAKE_SOURCE_DIR}/src/app/headset_menu.cpp ${CMAKE_SOURCE_DIR}/src/app/args_file.cpp
-                              ${CMAKE_SOURCE_DIR}/src/app/headset_settings.cpp ${CMAKE_SOURCE_DIR}/src/app/controls_hints.cpp
+                              ${CMAKE_SOURCE_DIR}/src/app/headset_settings.cpp ${CMAKE_SOURCE_DIR}/src/app/launcher_lobby.cpp
+                              ${CMAKE_SOURCE_DIR}/src/app/controls_hints.cpp
                               ${REVISITED_DIR}/tests/test_main.cpp)
   target_include_directories(openac_tests PRIVATE ${REVISITED_DIR}/tests ${CMAKE_SOURCE_DIR}/src/app)
   target_include_directories(openac_tests SYSTEM PRIVATE third_party/stb third_party/bcdec)

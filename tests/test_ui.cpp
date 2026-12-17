@@ -161,7 +161,7 @@ TEST(ui_paths_stay_inside_their_folders) {
 // The theme is generated from the tokens (tools/hud-theme.py): each color custom property is its token's night color.
 TEST(ui_theme_follows_the_tokens) {
     const auto tokens_file = gt3r::read_host_file(std::string(OPENAC_TEST_DESIGN) + "/tokens.json");
-    const auto theme_file = gt3r::read_host_file(ui::asset("hud/theme/openac-theme.rcss"));
+    const auto theme_file = ui::read_file(ui::asset("hud/theme/openac-theme.rcss")); // (the program's own, built in)
     CHECK(tokens_file && theme_file);
     if (!tokens_file || !theme_file) return;
     const auto tokens = json::parse(std::string_view(reinterpret_cast<const char*>(tokens_file->data()), tokens_file->size()));

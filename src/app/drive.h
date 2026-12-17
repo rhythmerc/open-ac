@@ -29,11 +29,14 @@
 #include "openac/light/bolt.h"
 #include "openac/light/storm.h"
 #include "openac/net/lobby.h"
+#include "openac/net/conditions_wire.h"
 #include "openac/net/session.h"
+#include "openac/net/traffic_wire.h"
 #include "openac/render/forward.h"
 #include "openac/render/windscreen.h"
 #include "openac/sim/car_sim.h"
 #include "openac/sim/driver.h"
+#include "openac/net/race_wire.h"
 #include "openac/race/race.h"
 #include "openac/traffic/traffic.h"
 #include "openac/sim/field.h"
@@ -348,6 +351,23 @@ public:
     bool racing() const { return race_ != nullptr; }
     float race_fade() const;
     bool race_over() const;
+    // Online (docs/MULTIPLAYER.md): whether this drive is; whether we host it; started from the launcher's lobby and over
+    // (the host ended it, or is gone): to be left, back to the lobby (docs/LAUNCHER.md "Online").
+    bool online() const { return net_ && !net_ended_; }
+    bool online_host() const { return net_ && net_->host(); }
+    bool back_to_lobby() const { return net_ended_ && net_back_; }
+    // A guest's conditions are the host's (docs/MULTIPLAYER.md "Conditions"): once its record has come, the weather, the
+    // time and the traffic's density are set by it alone.
+    bool conditions_shared() const { return conditions_shared_; }
+    // The players for the pause's Players tab: we first, then the host, then the rest; their car's name (`stand_in`: ours
+    // drawn for it), the link's round trip when we know it (-1 not).
+    struct OnlinePlayer {
+        std::string name, car;
+        bool you = false, host = false, stand_in = false;
+        int ping_ms = -1;
+    };
+    std::vector<OnlinePlayer> online_players() const;
+    std::string lobby_code() const; // "" without a lobby
     race::Result race_result() const;
     race::Result race_final() const;
     // The car on its place and a new session's laps (hud::LapTimer::new_session).
@@ -402,7 +422,26 @@ private:
     // then (the physics step it was let go at), a wreck the traffic goes round, cleared 300 m from the player.
     static constexpr uint32_t kLoose = ~uint32_t(0);
     std::vector<long> traffic_loose_at_;
-    void step_loose_traffic();
+    // Driving together (docs/MULTIPLAYER.md "Traffic"): a slot showing another player's wreck (kTheirWreck), its body set
+    // each step from what they send (as a player's car); each wreck slot's car id (ours and theirs, for the others).
+    static constexpr uint32_t kTheirWreck = ~uint32_t(0) - 1;
+    static bool wreck(uint32_t slot) { return slot == kLoose || slot == kTheirWreck; }
+    std::vector<uint32_t> traffic_wreck_id_;
+    std::vector<net::RemoteCar> traffic_wreck_remote_;
+    std::vector<double> traffic_wreck_heard_; // theirs: session ms when last sent
+    // `ms`: the step's session time (their wrecks' place then).
+    void step_loose_traffic(double ms);
+    // Ours told the others twice a second and at once on news (a tenth of a second at most), our cars given to nearer
+    // players and taken away, our wrecks 15 times a second; theirs heard into the traffic. False: the host's lanes are
+    // not ours (or a guest without traffic): ours alone, nothing told.
+    bool traffic_shared_ = true;
+    double traffic_tell_wait_ = 0, traffic_news_wait_ = 0, traffic_wreck_wait_ = 0;
+    void tell_traffic(double seconds);
+    void hear_traffic_message(int from, gt3r::ByteSpan body);
+    void send_traffic(const gt3r::Bytes& body, bool reliable);
+    // A free slot for car `id` in its look (driving together: the look by its number, the same on every machine);
+    // traffic_slot_.size() when none is free.
+    size_t slot_for(uint32_t id);
     // The car's physics gone wild (not a number, or flung): put back where it last was on its wheels (keep_sane(), each
     // physics step). A wreck gone wild is cleared.
     static bool sane(const sim::CarState& s);
@@ -418,6 +457,8 @@ private:
     struct Remote {
         int id = 0;
         std::string name;
+        std::string car, car_name; // its folder's name, and its name (ours when we lack it: the folder's)
+        bool stand_in = false;     // we lack its car: ours drawn in its place
         struct Arrival {
             std::unique_ptr<OtherCars> cars;
             std::unique_ptr<sound::CarSound> sound;
@@ -442,7 +483,16 @@ private:
     void arrive_players();
     double net_send_wait_ = 0, net_report_wait_ = 2; // s to our next state sent, and to the next printed report
     sim::Controls net_controls_;                      // the last step's, sent with the state
-    bool net_ended_ = false;                          // the host left: driving on alone
+    bool net_ended_ = false;                          // the host left: driving on alone (or back to the lobby)
+    bool net_back_ = false;                           // from the launcher's lobby: back to it once over
+    // The host's conditions (net/conditions_wire.h): the host's sent when they change, to each newcomer, every 10 s; a
+    // guest's taken from them.
+    bool conditions_shared_ = false;
+    double conditions_wait_ = 0;
+    std::optional<net::conditions_wire::Conditions> conditions_told_;
+    net::conditions_wire::Conditions conditions_now() const;
+    void share_conditions(double seconds);
+    void take_conditions(const net::conditions_wire::Conditions& c);
     // Each physics step: the others' bodies where they are at session time `ms`, and touched by ours.
     void touch_players(double ms);
     // Each frame: the states that came and ours sent, the cars drawn where they are now.
@@ -628,6 +678,30 @@ private:
     render::Lighting faded_;              // light_ going to black by fade_
     void step_race(double seconds);
     bool held() const;                    // all stand on their brakes: before the start
+    // Racing together (docs/MULTIPLAYER.md "Races"): the AI cars the host's (field_), named to the guests and sent to them
+    // as players' cars are (shown there as remotes, ids kAiId + their number); the start said by the host on the session
+    // clock once every player's car is on the grid; each car's finish said by its owner.
+    static constexpr int kAiId = 1000;
+    struct RaceCar {
+        int field = -1;    // the field's car, or
+        int remote = -1;   // a remote's (a player's id, or kAiId + an AI car's number)
+        double along = -1; // where it was on the line, m (-1: not yet seen)
+        bool told = false; // its finish said to the others (ours to tell: the host's AI cars)
+    };
+    std::vector<RaceCar> race_cars_;          // the referee's after ours (car 0): the field's alone, apart from online
+    bool net_race_ = false;                   // an online race: its referee (race_) made when the start is said
+    double net_race_go_ = 0;                  // session ms: the referee's clock at 0
+    double net_race_clock_ = 0;               // s the referee was stepped
+    double net_race_wait_ = 0, net_race_send_ = 0; // the host's: s waited for the players' cars; s to the AI's next states
+    bool race_me_told_ = false;               // our finish said
+    int net_race_laps_ = 0;
+    std::vector<net::race_wire::Ai> race_ai_; // the host's AI cars, as named to the others (each field car's)
+    void step_net_race(double seconds);       // the host: the start said once all are here, the AI's states sent
+    void begin_net_race(const net::race_wire::Start& s);
+    void hear_race_message(int from, gt3r::ByteSpan body);
+    bool race_ai_named_ = false;              // the host's: race_ai_ said to the others
+    sim::V3 race_car_position(const RaceCar& c, bool& known) const;
+    double race_done() const;                 // race time from which the fade counts (our finish; online, the others' too)
     std::unique_ptr<sim::Field> field_;  // the other cars moving; null: they stand
     std::vector<size_t> field_cars_;     // each one's number among others_
     FieldTimes field_times_;

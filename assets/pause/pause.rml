@@ -10,10 +10,10 @@
 
 <div id="paused" class="sheet" data-if="screen != 'results'">
 	<section class="do">
-		<div><h1>Paused</h1><p class="where">{{where}}</p></div>
+		<div><h1>{{online ? 'Menu' : 'Paused'}}</h1><p class="where">{{where}}</p></div>
 		<button id="resume" class="pill main" data-event-click="resume">Resume</button>
 		<div class="group">
-			<button class="row" data-event-click="to_start"><p>Back to the start</p><p class="note" data-if="!headset">Backspace</p></button>
+			<button class="row" data-if="!online || !race" data-event-click="to_start"><p>Back to the start</p><p class="note" data-if="!headset">Backspace</p></button>
 			<button class="row" data-if="headset" data-event-click="recenter"><p>Recenter</p><p class="note" data-if="recentered">Done</p></button>
 		</div>
 		<div class="group">
@@ -22,7 +22,7 @@
 			<button class="row" data-if="debug" data-event-click="debug"><p>Debug panel</p><p class="note">Our builds only</p></button>
 		</div>
 		<div class="grow"/>
-		<button id="end" class="row" data-event-click="end"><p>{{timed &amp;&amp; !race ? 'End session' : 'Exit'}}</p></button>
+		<button id="end" class="row" data-class-danger="online" data-event-click="end"><p>{{online ? (online_host ? 'End drive for everyone' : 'Back to lobby') : timed &amp;&amp; !race ? 'End session' : 'Exit'}}</p></button>
 	</section>
 
 	<!-- The headset's controllers: what each part does, the words at the ends of the picture's lines (tools/controller-art.py). -->
@@ -45,7 +45,7 @@
 		</div>
 	</section>
 
-	<section class="card" data-if="screen == 'session' &amp;&amp; !roam">
+	<section class="card" data-if="screen == 'session' &amp;&amp; !roam &amp;&amp; !online">
 		<h2>{{!timed ? 'This drive' : race ? 'Race' : 'Hot lap'}}</h2>
 		<div class="figures">
 			<p class="hero" data-class-long="hero_long" data-class-quiet="hero_quiet">{{hero}}</p>
@@ -63,44 +63,46 @@
 	</section>
 
 	<!-- Free roam: the weather and the time of day, and the traffic on lanes, as tabs; the launcher's rows (../ui/weather.rcss). -->
-	<section class="card roam" data-if="screen == 'session' &amp;&amp; roam">
+	<section class="card roam" data-if="screen == 'session' &amp;&amp; (roam || online)">
 		<div class="roam-head">
-			<div class="tabs" data-if="traffic">
-				<button class="word" data-class-on="side == 'weather'" data-event-click="side('weather')"><p class="keep">Weather</p><p class="show">Weather</p></button>
-				<button class="word" data-class-on="side == 'traffic'" data-event-click="side('traffic')"><p class="keep">Traffic</p><p class="show">Traffic</p></button>
+			<div class="tabs" data-if="traffic || online">
+				<button class="word" data-if="online" data-class-on="side == 'players'" data-event-click="side('players')"><p class="keep">Players</p><p class="show">Players</p></button>
+				<button class="word" data-if="roam" data-class-on="side == 'weather'" data-event-click="side('weather')"><p class="keep">Weather</p><p class="show">Weather</p></button>
+				<button class="word" data-if="traffic" data-class-on="side == 'traffic'" data-event-click="side('traffic')"><p class="keep">Traffic</p><p class="show">Traffic</p></button>
 			</div>
-			<h2 data-if="!traffic">Weather</h2>
+			<h2 data-if="!traffic &amp;&amp; !online">Weather</h2>
+			<line-icon class="locked" name="lock" data-if="locked &amp;&amp; side != 'players'"/>
 			<div class="grow"/>
-			<p class="look-note" data-if="side == 'weather' &amp;&amp; look_note != ''">{{look_note}}</p>
-			<div class="choice looks" data-if="side == 'weather'" data-class-fixed="looks_fixed"><button class="word" data-for="k : looks" data-class-on="k.id == look" data-event-click="pick_look(k.id)"><p class="keep">{{k.name}}</p><p class="show">{{k.name}}</p></button></div>
+			<p class="look-note" data-if="side == 'weather' &amp;&amp; look_note != '' &amp;&amp; !online">{{look_note}}</p>
+			<div class="choice looks" data-if="side == 'weather' &amp;&amp; !online" data-class-fixed="looks_fixed"><button class="word" data-for="k : looks" data-class-on="k.id == look" data-event-click="pick_look(k.id)"><p class="keep">{{k.name}}</p><p class="show">{{k.name}}</p></button></div>
 		</div>
 
-		<div class="roam-weather" data-if="side == 'weather'">
+		<div class="roam-weather" data-if="side == 'weather'" data-class-locked="locked">
 			<!-- The Enhanced weather: rain; under it the storm while it rains, else the clouds; the fog; the wind. -->
 			<div class="w-rows" data-if="made">
 				<div class="w-row">
 					<line-icon name="rain"/><p class="w-name">Rain</p>
-					<div class="w-gauge"><ruler data-attr-at="rain_at"/><input type="range" min="0" max="100" step="1" data-value="rain"/></div>
+					<div class="w-gauge"><ruler data-attr-at="rain_at"/><input type="range" min="0" max="100" step="1" data-value="rain" data-attrif-disabled="locked"/></div>
 					<p class="w-fig">{{rain_fig}}<span class="w-unit">%</span></p>
 				</div>
 				<div class="w-row w-group" data-if="raining">
 					<line-icon name="storm"/><p class="w-name">Storm</p>
-					<div class="w-gauge"><ruler data-attr-at="storm_at"/><input type="range" min="0" max="100" step="1" data-value="storm"/></div>
+					<div class="w-gauge"><ruler data-attr-at="storm_at"/><input type="range" min="0" max="100" step="1" data-value="storm" data-attrif-disabled="locked"/></div>
 					<p class="w-fig">{{storm_fig}}<span class="w-unit">%</span></p>
 				</div>
 				<div class="w-row w-group" data-if="!raining">
 					<line-icon name="clouds"/><p class="w-name">Clouds</p>
-					<div class="w-gauge"><ruler data-attr-at="clouds_at"/><input type="range" min="0" max="100" step="1" data-value="clouds"/></div>
+					<div class="w-gauge"><ruler data-attr-at="clouds_at"/><input type="range" min="0" max="100" step="1" data-value="clouds" data-attrif-disabled="locked"/></div>
 					<p class="w-fig">{{clouds_fig}}<span class="w-unit">%</span></p>
 				</div>
 				<div class="w-row">
 					<line-icon name="fog"/><p class="w-name">Fog</p>
-					<div class="w-gauge"><ruler data-attr-at="fog_at"/><input type="range" min="0" max="100" step="1" data-value="fog"/></div>
+					<div class="w-gauge"><ruler data-attr-at="fog_at"/><input type="range" min="0" max="100" step="1" data-value="fog" data-attrif-disabled="locked"/></div>
 					<p class="w-fig">{{fog_fig}}<span class="w-unit">km</span></p>
 				</div>
 				<div class="w-row">
 					<line-icon name="wind"/><p class="w-name">Wind</p>
-					<div class="w-gauge"><ruler data-attr-at="wind_at"/><input type="range" min="0" max="60" step="1" data-value="wind"/></div>
+					<div class="w-gauge"><ruler data-attr-at="wind_at"/><input type="range" min="0" max="60" step="1" data-value="wind" data-attrif-disabled="locked"/></div>
 					<p class="w-fig">{{wind_fig}}<span class="w-unit">km/h</span></p>
 				</div>
 			</div>
@@ -111,7 +113,7 @@
 			<div class="w-rows times">
 				<div class="w-row t-row">
 					<line-icon data-attr-name="sun_up ? 'sun' : 'moon'"/><p class="w-name">Time</p>
-					<div class="w-gauge"><ruler ticks="25" major="6" data-attr-at="time_at" data-attr-day-from="day_from" data-attr-day-to="day_to"/><input type="range" min="0" max="1440" step="15" data-value="time"/>
+					<div class="w-gauge"><ruler ticks="25" major="6" data-attr-at="time_at" data-attr-day-from="day_from" data-attr-day-to="day_to"/><input type="range" min="0" max="1440" step="15" data-value="time" data-attrif-disabled="locked"/>
 						<div class="hours"><p class="h-0">00</p><p class="h-6">06</p><p class="h-12">12</p><p class="h-18">18</p><p class="h-24">24</p></div>
 					</div>
 					<p class="w-fig">{{time_fig}}</p>
@@ -123,8 +125,20 @@
 			</div>
 		</div>
 
+		<!-- Online: the players in the drive, their cars (ours standing in for one we lack), the round trip to them; the code. -->
+		<div class="roam-players" data-if="side == 'players'">
+			<div class="pp-row" data-for="p : players">
+				<p class="pp-face">{{p.initial}}</p>
+				<div class="pp-words"><p class="pp-name">{{p.name}}<span class="chip" data-if="p.host">HOST</span><span class="chip" data-if="p.you">YOU</span></p>
+					<p class="pp-car" data-class-stand-in="p.stand_in"><line-icon name="no" data-if="p.stand_in"/>{{p.car}}<span class="dim" data-if="p.stand_in"> · stand-in</span></p></div>
+				<p class="pp-ping">{{p.ping}}</p>
+			</div>
+			<div class="grow"/>
+			<div class="pp-code" data-if="code != ''"><p class="pp-label">CODE</p><p class="pp-code-fig">{{code}}</p></div>
+		</div>
+
 		<!-- The traffic: its density; the cars it is drawn as, to read; whose lanes. -->
-		<div class="roam-traffic" data-if="side == 'traffic'">
+		<div class="roam-traffic" data-if="side == 'traffic'" data-class-locked="locked">
 			<div class="w-rows">
 				<div class="w-row">
 					<line-icon name="car"/><p class="w-name">Density</p>
@@ -231,8 +245,8 @@
 		<div class="grow"><h1>Results</h1><p class="where">{{race ? r_where : where}}</p></div>
 		<button id="exit" class="pill" data-if="!race" data-event-click="exit">Exit</button>
 		<button id="restart" class="pill main" data-if="!race" data-event-click="restart">Restart</button>
-		<button id="retry" class="pill" data-if="race" data-event-click="restart">Retry</button>
-		<button id="continue" class="pill main" data-if="race" data-event-click="exit">Continue</button>
+		<button id="retry" class="pill" data-if="race &amp;&amp; !online" data-event-click="restart">Retry</button>
+		<button id="continue" class="pill main" data-if="race" data-class-wide="online" data-event-click="exit">{{online ? 'Continue to the lobby' : 'Continue'}}</button>
 	</header>
 	<div class="race" data-if="race">
 		<section class="card mine">

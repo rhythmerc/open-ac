@@ -2,6 +2,8 @@
 
 #include "android_app.h"
 #include "args_file.h"
+#include "launcher_lobby.h"
+#include "openac/launcher/online.h"
 #include "drive.h"
 #include "launched.h"
 
@@ -196,12 +198,32 @@ void save_session(const launcher::Session& s) {
     if (!launcher::write_session(session_file(), s)) std::fprintf(stderr, "%s cannot be written\n", session_file().c_str());
 }
 
-#if defined(SDL_PLATFORM_ANDROID)
-
 std::string value_of(const std::vector<std::string>& lines, const std::string& key) {
     for (size_t i = 0; i + 1 < lines.size(); ++i)
         if (lines[i] == key) return lines[i + 1];
     return {};
+}
+
+#if defined(SDL_PLATFORM_ANDROID)
+
+// args.txt's lines without a lobby's (an earlier drive's), then `online`'s (LauncherLobby::take_drive_args).
+std::vector<std::string> with_online(const std::vector<std::string>& lines, const std::vector<std::string>& online) {
+    std::vector<std::string> out;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const std::string& a = lines[i];
+        if (a == "--host") continue;
+        if (a == "--lobby-id") {
+            i += 2;
+            continue;
+        }
+        if (a == "--join" || a == "--players" || a == "--name" || a == "--lobby-url") {
+            ++i;
+            continue;
+        }
+        out.push_back(a);
+    }
+    out.insert(out.end(), online.begin(), online.end());
+    return out;
 }
 
 // A folder's own name, also in the open-ac folder's paths ("content://...", which std::filesystem would change).
@@ -286,7 +308,9 @@ TrafficOptions traffic_of(const launcher::Session& s, const launcher::Library& l
 class DriveProcess {
 public:
     ~DriveProcess() { end(); }
-    bool start(const LauncherOptions& o, const launcher::Library& library, const launcher::Session& s, const std::vector<launcher::GridCar>& grid) {
+    // `online`: the lobby's (LauncherLobby::take_drive_args), after the rest.
+    bool start(const LauncherOptions& o, const launcher::Library& library, const launcher::Session& s, const std::vector<launcher::GridCar>& grid,
+               const std::vector<std::string>& online = {}) {
         end();
         stage_.clear(), last_line_.clear(), partial_.clear();
         std::vector<std::string> args{program(o.program), "--launched", "--track", library.track_folder(s.track), "--car", library.car_folder(s.car)};
@@ -322,6 +346,7 @@ public:
         }
         for (const OtherCar& c : opponents_in(grid, library)) add("--opponent", opponent_arg(c));
         args.insert(args.end(), o.drive.begin(), o.drive.end());
+        args.insert(args.end(), online.begin(), online.end());
         std::vector<const char*> argv;
         for (const std::string& a : args) argv.push_back(a.c_str());
         argv.push_back(nullptr);
@@ -392,6 +417,8 @@ LauncherView::Screen screen_of(const std::string& name) {
            : name == "game-files" ? LauncherView::Screen::GameFiles
            : name == "sign-in"    ? LauncherView::Screen::SignIn
            : name.starts_with("settings") ? LauncherView::Screen::Settings
+           : name == "lobby"      ? LauncherView::Screen::Lobby
+           : name == "join"       ? LauncherView::Screen::Join
                                   : LauncherView::Screen::Car;
 }
 
@@ -594,6 +621,49 @@ transfer::Snapshot made_up_headset(const std::string& state, const launcher::Lib
     return h;
 }
 
+// A lobby made up for a picture (LauncherOptions::lobby_state), shown on `screen` (lobby, join, car, track, mode). The
+// others say where they are: ready, installing the track, without it, driving; one's car we lack (a stand-in).
+void made_up_lobby(LauncherView& view, const std::string& state, const launcher::Session& s, const std::string& screen) {
+    using Lobby = LauncherView::Lobby;
+    const bool guest = state == "typing" || state == "joining" || state == "failed" || state == "joined" || state == "ready" || state == "playing";
+    view.go_online(guest ? "join" : "host");
+    const auto key = [&](SDL_Keycode k) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_KEY_DOWN, e.key.key = k;
+        view.event(e, 1);
+    };
+    if (state == "typing" || state == "joining" || state == "failed")
+        for (const SDL_Keycode k : {SDLK_K, SDLK_7, SDLK_M, SDLK_Q, SDLK_2}) key(k);
+    if (state == "joining" || state == "failed") key(SDLK_D);
+    if (state == "waiting") view.press_online("ol_wait");
+    const auto said = [](const char* where, bool ready, const char* car, const char* car_name, bool track = true, int got = -1) {
+        net::PlayerStatus st;
+        st.said = true, st.where = where, st.ready = ready, st.car = car, st.car_name = car_name, st.track = track, st.got = got;
+        return st;
+    };
+    const bool driving = state == "playing";
+    const Lobby::Player marlo{"MARLO", "", true, false, said(driving ? "driving" : "lobby", false, "ks_mazda_mx5_nd", "Mazda MX-5 ND")};
+    const Lobby::Player pixel{"PIXEL", "", false, false, said("lobby", true, "bmw_1m", "BMW 1M")};
+    const Lobby::Player koopa{"KOOPA", "", false, false, said(driving ? "driving" : "lobby", false, "ks_toyota_ae86", "Toyota AE86", false, driving ? -1 : 40)};
+    const Lobby::Player daisy{"DAISY", "", false, false, said(driving ? "driving" : "lobby", state != "back", "made_up_gt3", "Porsche 911 GT3 R", state != "waiting")};
+    Lobby l;
+    l.host = !guest, l.code = "K7MQ2D";
+    l.settings = launcher::lobby_settings_of(s, 4, guest ? "MARLO's lobby" : "", state == "joined" || state == "ready");
+    if (state == "host" || state == "typing") l.state = Lobby::State::None, l.players = {{"MARLO", "", false, true}};
+    else if (state == "opening") l.state = Lobby::State::Opening, l.players = {{"MARLO", "", true, true}};
+    else if (state == "open-alone") l.state = Lobby::State::Open, l.players = {{"MARLO", "", true, true}};
+    else if (state == "open" || state == "waiting" || state == "back") {
+        l.state = Lobby::State::Open, l.players = {{"MARLO", "", true, true}, pixel, koopa, daisy};
+        if (state == "back") l.players[1].status.ready = l.players[2].status.ready = false, l.players[2].status.got = -1;
+    } else if (state == "joining") l.state = Lobby::State::Joining, l.players = {{"PIXEL", "", false, true}};
+    else if (state == "failed") l.state = Lobby::State::Failed, l.error = "No lobby with that code", l.players = {{"PIXEL", "", false, true}};
+    else l.state = driving ? Lobby::State::Playing : Lobby::State::Joined, l.players = {marlo, {"PIXEL", "", false, true}, koopa, daisy};
+    if (state == "host" || state == "typing") l.code.clear();
+    view.set_lobby(l);
+    if (state == "ready") view.press_online("ol_go");
+    view.show(screen_of(screen));
+}
+
 int write_shot(const LauncherOptions& o) {
     const int w = o.width, h = o.height;
     // (SDL's software renderer leaves gaps between large triangles: a window's renderer, the window never shown)
@@ -644,6 +714,7 @@ int write_shot(const LauncherOptions& o) {
         }
         if (!o.manager || o.screen == "folder" || o.screen == "headset" || o.screen == "reading") view->show(screen_of(o.screen));
         if (o.screen.starts_with("settings-")) view->show_settings_tab(o.screen.substr(9)); // (settings-picture, -wheel, -general)
+        if (!o.lobby_state.empty()) made_up_lobby(*view, o.lobby_state, s, o.screen);
         view->set_progress("Reading the track and the car", 0.6f);
         size_t clicked = 0;
         bool hovered = !o.hover, wheeled = !o.wheel;
@@ -810,11 +881,20 @@ int run_launcher(const LauncherOptions& o) {
             if (on) SDL_ShowWindow(window), SDL_RaiseWindow(window);
             else SDL_HideWindow(window);
         };
+        // Online (docs/LAUNCHER.md "Online"): the lobby, ours as the others see it (--name, else the machine's user's, else
+        // Steam's name on the headset).
+        std::string player = value_of(o.drive, "--name");
+        const bool named = !player.empty();
+        if (player.empty())
+            for (const char* env : {"USER", "USERNAME"})
+                if (const char* u = std::getenv(env); u && *u && player.empty()) player = u;
+        LauncherLobby lobby(value_of(o.drive, "--lobby-url"), player.empty() ? "Player" : player);
         LauncherView::Actions actions;
-        actions.drive = [&] {
+        // A drive of the session; `online`, the lobby's arguments when it starts one (a guest's session is the host's).
+        const auto start_drive = [&](const std::vector<std::string>& online) {
             launcher::Session s = view->session();
-            s.folder = session.folder, session = s;
-            save_session(s);
+            s.folder = session.folder;
+            if (online.empty() || view->online() == "host") session = s, save_session(s); // (a guest's isn't its own to keep)
 #if defined(SDL_PLATFORM_ANDROID)
             DriveOptions d;
             const std::vector<std::string> args = saved_args();
@@ -826,14 +906,27 @@ int run_launcher(const LauncherOptions& o) {
             d.manual = s.transmission == "manual";
             read_look(args, d);
             use_session_weather(s, d);
-            if (save_args(with_drive(args, d, true))) left = true;
+            if (save_args(with_online(with_drive(args, d, true), online))) left = true;
             else view->set_notice("The drive's settings cannot be written.");
 #else
             stage.clear(), stage_since = SDL_GetTicksNS();
-            if (drive.start(o, library, s, view->grid())) view->show(LauncherView::Screen::Starting);
+            if (drive.start(o, library, s, view->grid(), online)) view->show(LauncherView::Screen::Starting);
             else view->set_notice("The drive did not start: " + drive.last_line());
 #endif
         };
+        actions.drive = [&] { start_drive({}); };
+        actions.open_lobby = [&](const net::LobbySettings& s) { lobby.open(s), view->set_lobby(lobby.lobby()); };
+        actions.lobby_settings = [&](const net::LobbySettings& s) { lobby.set_settings(s); };
+        actions.join_lobby = [&](const std::string& code) { lobby.join(code), view->set_lobby(lobby.lobby()); };
+        actions.end_lobby = [&] { lobby.end(), view->set_lobby(lobby.lobby()); };
+        actions.start_lobby = [&] { lobby.start(), view->set_lobby(lobby.lobby()); };
+        actions.lobby_status = [&](const net::PlayerStatus& st) { lobby.set_status(st); };
+        actions.join_drive = [&] { lobby.join_drive(); }; // (its drive starts from the lobby's news, as at a start)
+        // A lobby the drive took, kept to come back to (the Quest's launcher is gone while the headset drives).
+        lobby.keep_return_in(user_data_folder() + "/lobby-return.json");
+#if defined(SDL_PLATFORM_ANDROID)
+        lobby.come_back(); // (back from the headset's drive: into its lobby again)
+#endif
         actions.cancel = [&] { drive.end(), view->leave_starting(); };
         // A race's results, when its drive was left for them (launched.h): over the launcher until Restart (the same
         // race again) or Exit.
@@ -845,7 +938,10 @@ int run_launcher(const LauncherOptions& o) {
             ui::PauseView::Actions a;
             a.restart = [&] { results_done = results_again = true; };
             a.exit = [&] { results_done = true; };
-            results = ui::PauseView::create(r, {headset, false, kept->car, kept->track, true}, std::move(a));
+            ui::PauseView::Options po{headset, false, kept->car, kept->track, true};
+            // (a race together: no Retry, Continue to the lobby, which is open again behind it)
+            if (view->online() != "solo") po.online = ui::PauseView::Options::Online{view->online() == "host", true, "", {}};
+            results = ui::PauseView::create(r, po, std::move(a));
             if (!results) return;
             results->open(nullptr, {});
             results->race(kept->result);
@@ -998,6 +1094,7 @@ int run_launcher(const LauncherOptions& o) {
                     view->set_base_files(base_files);
 #endif
                     view->set_library(library, session), view->set_folder(session.folder, shown(session.folder));
+                    view->set_lobby(lobby.lobby()); // (ours, before any)
                     if (reading.valid()) view->set_progress("", 0), view->show(LauncherView::Screen::Reading);
                     if (const auto why = gt3r::read_host_file(error_file())) {
                         view->set_notice(std::string(why->begin(), why->end()));
@@ -1120,6 +1217,7 @@ int run_launcher(const LauncherOptions& o) {
                     if (stage == "ready") show(false);
                 }
                 if (!on) {
+                    if (view->online() != "solo") lobby.drive_ended(), view->set_lobby(lobby.lobby());
                     view->leave_starting();
                     show_results();
                     if (stage == "ready") show(true);
@@ -1130,6 +1228,11 @@ int run_launcher(const LauncherOptions& o) {
                     const bool starting = stage == "starting";
                     view->set_progress(starting ? "Starting the drive" : "Reading the track and the car", starting ? 0.8f + 0.2f * t : 0.75f * t);
                 }
+            }
+            // The lobby's news; started, the drive with it.
+            if (lobby.poll()) {
+                view->set_lobby(lobby.lobby());
+                if (const std::vector<std::string> online = lobby.take_drive_args(); !online.empty()) start_drive(online);
             }
             // Steam's news: four times a second while something downloads or the library is read, at once otherwise.
             const bool steam_busy = !steam_was.queue.empty() || steam_was.account == steam::Service::Account::Connecting ||
@@ -1155,6 +1258,8 @@ int run_launcher(const LauncherOptions& o) {
                     steam->download(steam::Service::Kind::BaseFiles, "", app_game_folder());
 #endif
                 view->set_steam(now, catalog, free_bytes());
+                if (!named && now.account == steam::Service::Account::SignedIn && !now.name.empty() && now.name != lobby.name())
+                    lobby.set_name(now.name), view->set_lobby(lobby.lobby());
                 steam_was = std::move(now);
                 idle = 0;
             }

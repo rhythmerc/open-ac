@@ -9,8 +9,9 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
   (either arrow steps to the other; the session keeps it, `--transmission manual` for the drive: DRIVING.md); beside it
   every car of the install, found by name, class and brand. The car's and the track's names and figures are a size
   under the other screens'; on the Quest the car's picture takes what its name, skins and assists leave.
-- **Track**: the chosen track's name, length and picture with its outline over it, its layouts; beside it every track,
-  found by name and country.
+- **Track**: the chosen track's name, length and picture with its outline over it, and under it a Layout stepper (its
+  arrows go round the track's layouts, the layout's name and "2 of 7" between them); beside it every track, found by
+  name and country.
 - **Mode**: on the left, the mode as three cards (Hot lap "Alone, on the clock", Race "AI grid, laps", Free roam "Open
   roads, traffic"), the chosen one with the accent's edge; the weather; the time of day. Each setting is a row: its
   icon, its name, a ruler (a hairline with ticks and a needle, `<ruler>`, ui/launcher_elements.h) or words, and its
@@ -104,6 +105,60 @@ The choice is kept in `session.json` in the player's folder (openac/base/user_da
 the weather as `--weather-look vanilla` (with `--weather <name>`) or `--weather-look enhanced --cloud-cover <0..1>
 --fog-km <km>` (and `--rain <intensity>` while it rains: the cover then 1), and `--time`, `--time-speed`; on the Quest
 the same in `args.txt`, where the debug panel's Weather (Vanilla | Enhanced) comes back to the launcher as its own.
+
+## Online
+
+Driving together ([MULTIPLAYER.md](MULTIPLAYER.md)), from the launcher's header: **Solo | ONLINE Host · Join**. Solo is
+the launcher as it was; Host and Join keep the Car, Track and Mode screens and add the lobby's.
+
+- **Host**: the Lobby screen. Before it opens: six empty code slots, the host alone among the players with the open
+  seats under, and the lobby's panel: **Name** (the host's name and "'s lobby" until changed, 20 characters at most),
+  **Visibility** (Private, held: the arrows grayed, public lobbies to come), **Seats** (2 to 8, never fewer than are in),
+  **Wait for ready** (Off or On). **Open lobby** opens it with the session's track, layout, mode and conditions; then
+  the code, large, with Copy, and the players as they join. **Start** once someone has joined ("Waiting for players"
+  under it until then; then "2 of 3 ready"), with Wait for ready only once every guest is ready; **Close lobby** in the
+  panel. While it is open the host's Track, Mode and lobby changes reach the service as they are made
+  (`LobbyStage::set_settings`), and Hot lap is not offered (online: Free roam and Race).
+- **Join**: six slots and a keypad (the headset's; a keyboard types, Ctrl+V and Paste paste); **Join** once six are
+  in, its failure under the slots in red ("No lobby with that code"). Joined: the Lobby screen with the host's code,
+  name, players and settings, locked; the guest's Track and Mode are the host's, locked (a padlock beside their
+  labels, the Track screen the host's pick and the players), its Car its own. The button: **Ready** (then **Not
+  ready**, "Waiting for MARLO" under it), or "You don't have this track". **Leave lobby** in the panel.
+- **Each player's row**: its car (red with a slashed circle and "stand-in" when we lack it: ours is drawn in its
+  place), and where it is: Ready (a dot), Not ready (a ring), Driving, Installing (a meter), No track. Each launcher
+  says its own to the service (`net::PlayerStatus`, the service's member status: where, ready, its car, whether it has
+  the track), at once when it changes; a guest's call every 3 s keeps it in the lobby while the host's drive doesn't
+  list it.
+- Away from the Lobby screen the header shows the lobby: its code, the players' initials, how many are in, and
+  **Close lobby** or **Leave lobby**. Solo, Host and Join stay put while in a lobby.
+- Started: each player's drive, the lobby handed over to it (`LobbyStage::hand_over`): the host's with `--host
+  --lobby-id <id> <code> --players <seats>`, a guest's with `--join <code>`, both with `--name`; on the Quest the same
+  lines in `args.txt`. The guest's session is the host's and is not kept in `session.json` (its own comes back on
+  leaving, its car as last chosen). The traffic is the host's (its density and chosen cars; shared as MULTIPLAYER.md
+  "Traffic" says).
+- **Back to the lobby**: a drive started from the lobby goes back to it when it ends (the host's End drive for
+  everyone, a guest's Back to lobby, the window closed): the host's lobby taken back by its launcher, open again with
+  everyone still in it (`LobbyStageOptions::lobby_id`), a guest's joined again in its seat (not ready again). The
+  host's drive ending ends everyone's: their drives see the host gone and leave for the lobby too. The Quest's
+  launcher isn't there while the headset drives: the lobby it handed over is kept in `lobby-return.json`, and the
+  launcher goes back to it when it starts (`LauncherLobby::come_back`).
+- **Join drive**: a guest in a lobby whose free roam goes on without it (back from it, or joined while the others
+  drive) sees the drivers as Driving and **Join drive**, which starts its drive into theirs; a race's says "Race on".
+- Our name: `--name`, else the computer's user's, else (on the headset) the Steam account's.
+- Guests look at the lobby every 3 s (the service tells them of joins and the start at once, of settings not); the
+  host every 10 s. The calls are on threads of their own: the launcher's frames never wait (`src/app/launcher_lobby.h`).
+
+Pictures: `--screen lobby | join | car | track | mode --lobby-state <state>`, a lobby made up: the host's `host`
+(before it opens), `opening`, `open` (four in: ready, installing, no track and a stand-in), `open-alone`, `waiting`
+(Wait for ready, not everyone ready), `back` (back from a drive); a guest's `typing` (five characters), `joining`,
+`failed`, `joined`, `ready` (Ready pressed), `playing` (the others driving: Join drive).
+
+A race from the lobby (docs/MULTIPLAYER.md "Races"): the host's drive waits for those in the lobby (at most 45 s, then
+races with those who came), the players on the grid's first places by their numbers (the host first), the AI cars
+behind. Its results then have no Retry, and Continue goes on to the lobby ("Continue to the lobby").
+
+Still to come: missing tracks installed from the lobby (Steam's; the Installing row is the service's already), the
+race's grid shown in the lobby (where the players start: Front, Back, Mixed), public lobbies.
 
 ## Starting the drive
 

@@ -56,7 +56,7 @@ picture { box-sizing: border-box; }
 .booth { width: 100%; border-radius: 20dp; background-color: var(--oa-surface); }
 .photo { width: 100%; background-color: #2a3342; }
 
-.skins, .layouts { display: flex; flex-direction: column; gap: 8dp; }
+.skins { display: flex; flex-direction: column; gap: 8dp; }
 .row-scroll { display: flex; gap: 10dp; overflow: auto hidden; padding-bottom: 12dp; }
 .row-scroll scrollbarhorizontal { height: 6dp; }
 .swatch { flex: 0 0 auto; width: 46dp; height: 46dp; border-radius: 13dp; border: 1dp var(--oa-text-2); padding: 1.5dp; }
@@ -64,9 +64,11 @@ picture { box-sizing: border-box; }
 .swatch picture { width: 100%; height: 100%; border-radius: 11dp; }
 
 .view { position: relative; flex: 0 0 auto; height: 210dp; }
-/* A track's layouts take what is left below its picture, scrolled when there are more. */
-.layouts { flex: 1 1 0; min-height: 0; }
-.layouts .choice { flex: 1 1 0; min-height: 0; overflow: hidden auto; align-content: flex-start; }
+/* The Layout stepper sits under the picture. */
+.layout-step { flex: 0 0 auto; height: 72dp; margin-top: 18dp; }
+.layout-step p.grow { flex: 0 0 auto; }
+.layout-now { display: block; flex: 1 1 0; min-width: 0; overflow: hidden; text-align: center; }
+.layout-now p { display: block; white-space: nowrap; }
 .view .photo { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 20dp; }
 .view .dim { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 20dp; background-color: #0a0f1873; }
 .view .outline { position: absolute; top: 8%; left: 8%; width: 84%; height: 84%; }
@@ -383,6 +385,7 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .si-lens.right { right: 26dp; }
 .si-sensor { position: absolute; top: 9dp; left: 83dp; width: 8dp; height: 8dp; border-radius: 4dp; background-color: var(--oa-accent); }
 .si-words .link { align-self: flex-start; }
+.si-skip { display: flex; align-items: center; gap: 6dp; align-self: flex-start; font-size: 15dp; font-weight: 500; }
 .si-back { align-self: flex-start; margin-bottom: 12dp; height: 44dp; line-height: 41dp; padding: 0 22dp; font-size: 15dp; }
 .si-code { flex: 0 0 auto; }
 .qr { box-sizing: border-box; width: 380dp; height: 380dp; padding: 20dp; border-radius: 20dp; background-color: #ffffff; }
@@ -566,7 +569,6 @@ gauge-ticks { display: block; position: absolute; top: 0; left: 0; width: 100%; 
 	.pack-acts .primary, .pack-acts .link { height: 38dp; line-height: 38dp; }
 	.pack-acts .small-button { height: 34dp; line-height: 31dp; padding: 0 14dp; }
 	.stage.packing .hero, .stage.packed .hero { font-size: 48dp; letter-spacing: -2.4dp; }
-	.stage.packing .layouts .word { font-size: 15dp; }
 	.jobs { right: 28dp; }
 	#mode { gap: 16dp; }
 	#mode .stage { flex: 0 0 410dp; max-width: 410dp; } /* (the race's grid head needs the rest: about 530 dp) */
@@ -626,4 +628,114 @@ gauge-ticks { display: block; position: absolute; top: 0; left: 0; width: 100%; 
 	select { width: 150dp; }
 	selectbox { margin-left: -88dp; }
 	selectbox option { height: 48dp; line-height: 48dp; }
+}
+
+/* Online (docs/LAUNCHER.md "Online"): Solo, Host and Join in the header; the lobby's strip away from its screen. */
+.header-start { display: flex; align-items: center; gap: 32dp; }
+.ol-items { display: flex; align-items: center; gap: 20dp; }
+.ol-item { height: 34dp; padding-top: 6dp; border-bottom: 2dp transparent; font-size: 16dp; color: var(--oa-text-2); }
+.ol-item:hover { color: var(--oa-text); }
+.ol-item.on { color: var(--oa-text); font-weight: 700; border-bottom-color: var(--oa-accent); }
+.ol-item.off, .ol-item.off:hover { color: var(--oa-index); cursor: arrow; }
+.ol-sep { width: 1dp; height: 20dp; background-color: var(--oa-hairline); }
+.ol-label { font-size: 11dp; font-weight: 600; letter-spacing: 1.8dp; color: var(--oa-text-2); }
+.ol-items .ol-label { color: var(--oa-index); }
+.ol-strip { display: flex; align-items: center; gap: 14dp; }
+.ol-strip-code { font-family: "Archivo HUD"; font-weight: 700; font-size: 16dp; letter-spacing: 1dp; }
+.ol-faces { display: flex; padding-left: 7dp; }
+.ol-face { width: 26dp; height: 26dp; line-height: 22dp; margin-left: -7dp; box-sizing: border-box; border: 2dp var(--oa-ground); border-radius: 13dp;
+           background-color: var(--oa-track); text-align: center; font-size: 11dp; font-weight: 700; }
+.ol-face.big { width: 40dp; height: 40dp; line-height: 40dp; margin: 0; border-width: 0; border-radius: 20dp; font-size: 16dp; }
+.link.danger, .status.danger, .join-line.danger { color: var(--oa-danger); }
+.st-label { display: flex; align-items: center; gap: 6dp; }
+.st-label line-icon { flex: 0 0 auto; width: 13dp; height: 13dp; color: var(--oa-text-body); icon-stroke: 2; }
+.station.on .st-label line-icon { color: var(--oa-index); }
+.drive.ol-go.subbed { flex-direction: column; }
+.ol-go .go-sub { font-family: "Inter HUD"; font-weight: 500; font-size: 13dp; margin-top: 2dp; }
+
+/* The Lobby screen: the code, the players; its settings beside them. */
+#lobby { gap: 40dp; }
+.lobby-stage { gap: 14dp; max-width: none; flex: 1 1 0; }
+.code-hero { display: flex; align-items: flex-start; gap: 22dp; height: 84dp; }
+.code-big { flex: 0 0 auto; white-space: nowrap; font-family: "Archivo HUD"; font-weight: 250; font-size: 84dp; line-height: 0.95; letter-spacing: -1dp; }
+.code-side { display: flex; flex-direction: column; gap: 2dp; padding-top: 6dp; }
+.code-side .link { height: 26dp; line-height: 26dp; }
+.code-slots { display: flex; gap: 10dp; }
+.code-slot { width: 44dp; height: 60dp; box-sizing: border-box; border: 1.5dp var(--oa-index); border-radius: 12dp; }
+.code-slot.gap { margin-left: 20dp; }
+.players-head { display: flex; align-items: center; margin-top: 8dp; }
+.players { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; overflow: hidden auto; }
+.player { display: flex; align-items: center; gap: 16dp; height: 64dp; border-top: 1dp var(--oa-hairline); }
+.player.open .grow { color: var(--oa-index); font-size: 15dp; }
+.pl-car line-icon { display: inline-block; width: 14dp; height: 14dp; margin-right: 5dp; vertical-align: -2dp; color: var(--oa-danger); icon-stroke: 2.4; }
+.pl-car.stand-in { color: var(--oa-danger); }
+.pl-car .dim { color: var(--oa-text-2); }
+.pl-status { flex: 0 0 auto; width: 170dp; display: flex; flex-direction: column; align-items: flex-end; }
+.pl-said { display: flex; align-items: center; gap: 8dp; font-size: 15dp; font-weight: 600; color: var(--oa-text-2); }
+.pl-said line-icon { width: 16dp; height: 16dp; icon-stroke: 2.2; }
+.pl-dot { width: 10dp; height: 10dp; box-sizing: border-box; border-radius: 5dp; border: 1.5dp var(--oa-text-2); }
+.pl-status.st-ready .pl-said, .pl-status.st-drive .pl-said { color: var(--oa-text); }
+.pl-status.st-ready .pl-dot { border-color: var(--oa-accent); background-color: var(--oa-accent); }
+.pl-status.st-drive line-icon { color: var(--oa-accent); }
+.pl-status.st-get .pl-said { color: var(--oa-caution); }
+.pl-status.st-no .pl-said { color: var(--oa-danger); }
+.pl-meter { width: 120dp; height: 6dp; margin-top: 6dp; border-radius: 3dp; background-color: var(--oa-track); }
+.pl-meter-fill { height: 6dp; border-radius: 3dp; background-color: var(--oa-caution); }
+.seat-ring { width: 40dp; height: 40dp; box-sizing: border-box; border: 1.5dp var(--oa-index); border-radius: 20dp; }
+.pl-name { font-family: "Archivo Item"; font-weight: 600; font-size: 17dp; }
+.player.open .pl-name { font-family: "Inter HUD"; font-weight: 400; font-size: 15dp; color: var(--oa-index); }
+.chip { margin-left: 8dp; padding: 1dp 8dp; border: 1dp var(--oa-text-2); border-radius: 10dp; font-family: "Inter HUD"; font-size: 11dp; font-weight: 700;
+        letter-spacing: 1dp; color: var(--oa-text-2); }
+.lobby-panel { flex: 0 0 360dp; display: flex; flex-direction: column; gap: 0; padding: 26dp 22dp 22dp; }
+.lobby-panel .grid-head { margin-bottom: 12dp; }
+.lobby-panel .grid-head line-icon, .picked .grid-head line-icon { width: 18dp; height: 18dp; color: var(--oa-text-2); icon-stroke: 1.8; }
+.ol-row { display: flex; align-items: center; gap: 14dp; height: 58dp; border-top: 1dp var(--oa-hairline); font-size: 16dp; }
+.ol-row p.grow { white-space: nowrap; margin-right: 10dp; }
+.ol-row line-icon { flex: 0 0 auto; width: 20dp; height: 20dp; color: var(--oa-text-2); icon-stroke: 1.7; }
+.ol-value { font-family: "Archivo Item"; font-weight: 600; font-size: 17dp; }
+.ol-name { flex: 0 0 178dp; width: 178dp; }
+.ol-step { display: flex; align-items: center; gap: 8dp; }
+.ol-step .ol-value { width: 78dp; text-align: center; }
+.round { width: 40dp; height: 40dp; box-sizing: border-box; border: 1.5dp var(--oa-index); border-radius: 20dp; }
+.round line-icon { margin: 9dp; width: 19dp; height: 19dp; color: var(--oa-text); icon-stroke: 2.2; }
+.round:hover { border-color: var(--oa-text-2); }
+.round.off, .round.off:hover { border-color: var(--oa-hairline); cursor: arrow; }
+.round.off line-icon { color: var(--oa-index); }
+.ol-end { display: flex; }
+.outlined.danger { height: 44dp; line-height: 41dp; padding: 0 20dp; border-color: var(--oa-danger); color: var(--oa-danger); font-size: 15dp; }
+
+/* The Join screen: the code's slots, a keypad for the headset (and a mouse), typing on a keyboard. */
+#join { justify-content: center; }
+.join-stage { display: flex; flex-direction: column; align-items: center; gap: 0; }
+.code-slots.typed .code-slot { width: 56dp; height: 66dp; border: 1dp var(--oa-hairline); background-color: var(--oa-surface); }
+.code-slots.typed .code-slot p { font-family: "Archivo HUD"; font-weight: 300; font-size: 44dp; line-height: 64dp; text-align: center; }
+.code-slots.typed .code-slot.current { border: 2dp var(--oa-accent); background-color: var(--oa-ground); }
+.code-slots.typed.failed .code-slot { border: 2dp var(--oa-danger); background-color: var(--oa-ground); }
+.join-line { height: 46dp; line-height: 46dp; font-size: 15dp; font-weight: 600; color: var(--oa-text-2); }
+.keypad { display: flex; flex-wrap: wrap; width: 488dp; gap: 6dp; }
+.key { width: 55dp; height: 40dp; line-height: 38dp; box-sizing: border-box; border: 1dp var(--oa-hairline); border-radius: 12dp; background-color: var(--oa-surface);
+       text-align: center; font-size: 15dp; font-weight: 600; }
+.key:hover { border-color: var(--oa-text-2); }
+.keypad-acts { display: flex; gap: 6dp; width: 488dp; margin-top: 6dp; }
+.keypad-acts .outlined { flex: 1 1 0; height: 40dp; line-height: 37dp; font-size: 14dp; text-align: center; border-width: 1dp; }
+
+/* A guest's Track and Mode: the host's, locked. */
+.picked { display: flex; flex-direction: column; gap: 0; flex: 58 1 0; min-width: 0; }
+.picked .ol-label { margin: 18dp 0 6dp; }
+.ol-who { display: flex; align-items: center; gap: 12dp; height: 40dp; border-top: 1dp var(--oa-hairline); font-size: 15dp; }
+.ol-who .ol-face { margin-left: 0; }
+#mode.locked .mode-card { opacity: 0.4; cursor: arrow; }
+#mode.locked .mode-card.on { opacity: 1; border-color: var(--oa-text-2); }
+#mode.locked .mode-card.on line-icon { color: var(--oa-text-2); }
+#mode.locked .word { color: var(--oa-index); cursor: arrow; }
+#mode.locked .word.on { color: var(--oa-text-2); }
+#mode.locked .nudge { visibility: hidden; }
+#mode.locked ruler { opacity: 0.55; }
+
+/* The headset's panel: the code a size smaller, beside its words. */
+@media (theme: headset) {
+	.code-big { font-size: 54dp; }
+	.code-hero { height: 62dp; gap: 16dp; }
+	.code-side { flex: 0 0 auto; }
+	.lobby-panel { flex-basis: 330dp; }
 }

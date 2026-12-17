@@ -18,7 +18,7 @@ namespace openac::ui {
 namespace {
 
 std::optional<std::string> read_text(const std::string& path) {
-    const auto bytes = gt3r::read_host_file(path);
+    const auto bytes = read_file(path); // (the built-in packages may be the program's own)
     if (!bytes) return std::nullopt;
     return std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size());
 }

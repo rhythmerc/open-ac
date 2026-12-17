@@ -17,6 +17,7 @@
 // open-ac's datagrams begin "OACN"; its protocol is kProtocol.
 
 #include "openac/net/car_state.h"
+#include "openac/net/player_status.h"
 
 #include "net/node.h"
 
@@ -37,7 +38,7 @@ class LobbyClient;
 class Relay;
 
 constexpr gt3r::u32 kMagic = 0x4E43414F; // "OACN"
-constexpr gt3r::u16 kProtocol = 1;
+constexpr gt3r::u16 kProtocol = 2; // (2: the game's messages, the traffic's)
 constexpr gt3r::u16 kDefaultPort = 47630;
 
 struct Player {
@@ -56,6 +57,10 @@ struct SessionOptions {
     std::string lobby_id;          // a host's: the lobby the launcher opened and started (LobbyStage), taken over, its
                                    // members expected; with `code`. Empty: a lobby of its own
     std::string identity_file;     // the install's key (net::identity_file()); empty: a new one each time
+    // Started from a launcher's lobby (docs/LAUNCHER.md "Online"): closing goes back to it, not out of it: the host's
+    // lobby open in the launchers again with everyone in it, a guest's seat kept (its launcher joins it again).
+    bool back_to_lobby = false;
+    PlayerStatus status;           // the host's, as the lobby's players see it (on its heartbeats: "driving")
     std::function<void(const std::string&)> on_code; // the host's: its lobby's code, as soon as there is one
     double relay_after_s = 3;      // a guest's: the lobby's relay tried too once the host is this long unanswered
     bool relay_only = false;       // a guest's: through the relay only (to try it)
@@ -63,6 +68,7 @@ struct SessionOptions {
     bool open = false;             // the host's: driving at once, players joining and leaving while it drives (free roam;
                                    // docs/MULTIPLAYER.md "Joining a drive under way"); else it waits for them all first
     double wait_s = 600;           // how long to wait for them (the host) or for the host (a guest)
+    double start_after_s = 0;      // the host's, not open: past this long, driving with those who came (0: all, or fail)
     std::string secret = "open-ac"; // without a lobby (through one: the code)
     Player me;                     // (its id is given)
     std::string track, layout;     // folders' names: every player's must be the same
@@ -87,16 +93,22 @@ public:
 
     // Our car's state, to the host (a guest) or to every guest (the host).
     void send_state(const CarSnapshot& s);
+    // The game's other messages (the traffic's: net/traffic_wire.h), at most kMaxGameMessage bytes: to every other
+    // player, through the host, which passes a guest's on to the others. `reliable`: surely and in order.
+    static constexpr size_t kMaxGameMessage = gt3r::net::kMaxMessage - 2;
+    bool send_message(gt3r::ByteSpan body, bool reliable);
     // What came since the last call: each state with its player's id, each player who left, each who joined (an open
-    // session's: in others() from then on). Once the host is lost, a guest's session is over (over()).
+    // session's: in others() from then on), each game message with whose it is. Once the host is lost, a guest's
+    // session is over (over()).
     void poll(const std::function<void(int id, const CarSnapshot&)>& state, const std::function<void(int id)>& left,
-              const std::function<void(const Player&)>& joined = {});
+              const std::function<void(const Player&)>& joined = {},
+              const std::function<void(int id, gt3r::ByteSpan body)>& message = {});
     bool over() const { return over_; }
     std::string over_reason() const { return over_reason_; }
     // The link to the host (a guest's) or to the guest (the host's) of a player: round trip and loss, for a log.
     std::optional<gt3r::net::LinkInfo> link(int id) const;
 
-    // Ends the session: Bye to everyone, the lobby closed (the host's) or left (a guest's).
+    // Ends the session: Bye to everyone, the lobby closed (the host's) or left (a guest's); with back_to_lobby, kept.
     void close();
 
 private:

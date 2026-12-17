@@ -53,6 +53,21 @@ public:
         };
         std::optional<Traffic> traffic; // free roam on lanes: a Traffic tab
         bool manual = false; // the gearbox the player shifts (the headset's Controls page: B up a gear, A down)
+        // Online (docs/MULTIPLAYER.md; docs/PAUSE.md "Online"): a Players tab first beside the weather's and the traffic's,
+        // the lobby's code under it; End drive for everyone (the host's) or Back to lobby (a guest's) for Exit, which
+        // `exit` does. A guest's Weather and Traffic are the host's: read only (`locked`).
+        struct OnlinePlayer {
+            std::string name, car;           // its car's name
+            bool you = false, host = false;
+            bool stand_in = false;           // we lack its car: ours drawn for it
+            int ping_ms = -1;                // the round trip we know to it (-1: not)
+        };
+        struct Online {
+            bool host = false, locked = false;
+            std::string code;                // the lobby's ("" none)
+            std::vector<OnlinePlayer> players; // the host first
+        };
+        std::optional<Online> online;
     };
     struct Actions {
         std::function<void()> resume, to_start, recenter, debug;
@@ -78,8 +93,10 @@ public:
     void open(const hud::LapTimer* timer, const launcher::PlayerSettings& settings);
     // Free roam's weather as the drive has it now (its clock moved on since), before open().
     void weather(const Options::Weather& now);
-    // `tab` with the settings: "view", "picture" or "wheel"; with the session in free roam: "weather" or "traffic" ("": as
-    // it was).
+    // Online: the players as they are now (who's in, their round trips), before open() and while it shows.
+    void online(const Options::Online& now);
+    // `tab` with the settings: "view", "picture" or "wheel"; with the session in free roam: "weather" or "traffic", online
+    // "players" too ("": as it was).
     void show(Screen screen, const std::string& tab = "");
     // A race's results as they stand, for its results screen; again as they change (redrawn only when they do).
     void race(const openac::race::Result& result);

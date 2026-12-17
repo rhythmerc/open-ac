@@ -6,6 +6,7 @@
 #include "openac/formats/ac/picture.h"
 #include "openac/launcher/grid.h"
 #include "openac/launcher/library.h"
+#include "openac/launcher/online.h"
 #include "openac/launcher/session.h"
 #include "openac/ui/launcher_view.h"
 #include "openac/ui/pictures.h"
@@ -13,6 +14,7 @@
 #include "traffic_files.h"
 
 #include "args_file.h"
+#include "launcher_lobby.h"
 #include "drive.h"
 
 #include "base/file.h"
@@ -24,6 +26,8 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <optional>
 
 using namespace openac;
 using namespace openac::launcher;
@@ -197,6 +201,35 @@ TEST(launcher_session) {
     CHECK(none.car.empty() && none.track.empty() && none.weather.empty());
 }
 
+// The host's session as its lobby's settings, and a guest's session from them: the host's track, mode and conditions,
+// the guest's own car; through the summary's JSON as the service gives it back.
+TEST(launcher_lobby_settings) {
+    Session h;
+    h.track = "two", h.layout = "indy", h.mode = "freeroam", h.weather_look = "enhanced", h.rain = 0.35f, h.clouds = 0.6f, h.fog_km = 2.7f;
+    h.wind = 22.5f, h.storm = 0.4f, h.time = 17 * 60 + 15, h.time_speed = 60, h.traffic_density = "heavy";
+    const openac::net::LobbySettings l = lobby_settings_of(h, 5, "Ours");
+    CHECK(l.seats == 5 && l.mode == "free_roam" && l.track == "two" && l.layout == "indy" && l.name == "Ours");
+    CHECK(l.extra.as_object().size() <= 12); // (the service takes 16 fields, four of them these)
+    openac::json::Value summary = l.extra;
+    summary.set("seats", openac::json::Value(5)), summary.set("mode", "free_roam"), summary.set("track", "two"), summary.set("layout", "indy");
+    const openac::net::LobbySettings back = openac::net::lobby_settings(summary, "Ours");
+    Session g;
+    g.car = "mine", g.skin = "red", g.track = "one", g.mode = "hotlap";
+    take_lobby_settings(g, back);
+    CHECK(g.car == "mine" && g.skin == "red" && g.track == "two" && g.layout == "indy" && g.mode == "freeroam");
+    CHECK(std::fabs(g.rain - 0.35f) < 1e-3f && std::fabs(g.clouds - 0.6f) < 1e-3f && std::fabs(g.fog_km - 2.7f) < 0.05f);
+    CHECK(std::fabs(g.wind - 22.5f) < 0.05f && std::fabs(g.storm - 0.4f) < 1e-3f && g.time == h.time && g.time_speed == 60);
+    CHECK(g.traffic_density == "heavy");
+    CHECK(g.traffic_fill == "default");
+    h.traffic_fill = "chosen", h.traffic_cars = {"ks_toyota_ae86", "ks_mazda_miata"};
+    take_lobby_settings(g, lobby_settings_of(h, 4, ""));
+    CHECK(g.traffic_fill == "chosen" && g.traffic_cars == h.traffic_cars);
+    h.mode = "race", h.laps = 12, h.opponents = 6;
+    Session r;
+    take_lobby_settings(r, lobby_settings_of(h, 2, ""));
+    CHECK(r.mode == "race" && r.laps == 12 && r.opponents == 6);
+}
+
 TEST(launcher_grid) {
     Library lib;
     const auto car = [&](const char* id, const char* group, int bhp, const char* kind = "Street") {
@@ -346,6 +379,16 @@ TEST(launcher_used) {
     CHECK(s.car == "bare");
     u.click(520, 725); // the session's bar: Track
     CHECK(u.view->screen() == ui::LauncherView::Screen::Track && s.track == "two");
+    // The Layout stepper under the picture, round the track's layouts both ways.
+    const std::string first = s.layout;
+    u.click(507, 513); // its right arrow
+    CHECK(s.layout != first && !s.layout.empty());
+    u.click(507, 513);
+    CHECK(s.layout == first);
+    u.click(169, 513); // its left
+    CHECK(s.layout != first);
+    u.click(169, 513);
+    CHECK(s.layout == first);
     // From one part of a card to the next (y 260: its words' top edge) is still the card.
     u.finger(SDL_EVENT_FINGER_DOWN, 900, 260), u.finger(SDL_EVENT_FINGER_UP, 901, 261);
     u.settle();
@@ -369,6 +412,194 @@ TEST(launcher_used) {
     CHECK(u.folder == other);
     u.view->set_library({}, {}), u.settle(); // nothing to drive: where is it?
     CHECK(u.view->screen() == ui::LauncherView::Screen::Folder);
+}
+
+// Online (docs/LAUNCHER.md "Online"): the host opens a lobby with its session's settings and starts it once someone is in;
+// a guest types a code, joins, takes the host's track and mode (locked), keeps its car, and has its own session back on
+// leaving.
+TEST(launcher_online) {
+    using Screen = ui::LauncherView::Screen;
+    using Lobby = ui::LauncherView::Lobby;
+    Used u(small_content("launcher-online"));
+    CHECK(u.view != nullptr);
+    if (!u.view) return;
+    std::vector<std::string> asked;
+    std::optional<openac::net::LobbySettings> opened;
+    std::string joined;
+    // (the view's actions are given when it is made: a second view with these)
+    ui::LauncherView::Actions a;
+    a.open_lobby = [&](const openac::net::LobbySettings& s) { asked.push_back("open"), opened = s; };
+    a.start_lobby = [&] { asked.push_back("start"); };
+    a.join_lobby = [&](const std::string& code) { asked.push_back("join"), joined = code; };
+    a.end_lobby = [&] { asked.push_back("end"); };
+    a.lobby_settings = [&](const openac::net::LobbySettings&) { asked.push_back("settings"); };
+    std::vector<openac::net::PlayerStatus> statuses;
+    a.lobby_status = [&](const openac::net::PlayerStatus& st) { statuses.push_back(st); };
+    a.join_drive = [&] { asked.push_back("join_drive"); };
+    u.view.reset(), u.view = ui::LauncherView::create(u.r, 1280, 800, 1, false, a, false);
+    CHECK(u.view != nullptr);
+    if (!u.view) return;
+    u.view->set_library(read_library(small_content("launcher-online")), {}), u.settle();
+    Lobby none;
+    none.players = {{"Me", "", false, true}};
+    u.view->set_lobby(none);
+    const Session& s = u.view->session();
+    const std::string own_track = s.track, own_car = s.car;
+
+    u.view->go_online("host"), u.settle();
+    CHECK(u.view->screen() == Screen::Lobby && u.view->online() == "host");
+    CHECK(s.mode == "freeroam"); // (no hot laps together)
+    u.click(1135, 725); // Open lobby
+    CHECK(asked.size() == 1 && asked[0] == "open" && opened && opened->track == own_track && opened->mode == "free_roam");
+    CHECK(opened && opened->name == "Me's lobby");
+    Lobby l;
+    l.state = Lobby::State::Open, l.host = true, l.code = "K7MQ2D", l.settings = *opened, l.players = {{"Me", "", true, true}};
+    u.view->set_lobby(l), u.settle();
+    u.click(1135, 725); // Start, alone: not yet
+    CHECK(asked.size() == 1);
+    l.players.push_back({"Them", "", false, false});
+    u.view->set_lobby(l), u.settle();
+    u.click(1135, 725);
+    CHECK(asked.size() == 2 && asked[1] == "start");
+    // The host's own status: in the lobby, never "ready" (a guest's word).
+    CHECK(!statuses.empty() && statuses.back().where == "lobby" && !statuses.back().ready);
+    u.view->go_online("solo"), u.settle(); // (not while in a lobby)
+    CHECK(u.view->online() == "host");
+    u.view->set_lobby(none), u.settle(); // closed
+    asked.clear();
+
+    u.view->go_online("join"), u.settle();
+    CHECK(u.view->screen() == Screen::Join);
+    for (const SDL_Keycode k : {SDLK_K, SDLK_7, SDLK_M, SDLK_Q, SDLK_2, SDLK_D, SDLK_RETURN}) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_KEY_DOWN, e.key.key = k;
+        u.view->event(e, 1);
+    }
+    u.settle();
+    CHECK(asked.size() == 1 && asked[0] == "join" && joined == "K7MQ2D");
+    Session host_session = s;
+    host_session.track = own_track == "one" ? "two" : "one", host_session.mode = "race", host_session.laps = 7;
+    l = {}, l.state = Lobby::State::Joined, l.code = "K7MQ2D", l.settings = launcher::lobby_settings_of(host_session, 4, "Their lobby");
+    l.players = {{"Them", "", true, false}, {"Me", "", false, true}};
+    u.view->set_lobby(l), u.settle();
+    CHECK(u.view->screen() == Screen::Lobby);
+    CHECK(s.track == host_session.track && s.mode == "race" && s.laps == 7 && s.car == own_car);
+    // Ours to the others: in the lobby, not ready, our car; Ready said once pressed.
+    CHECK(!statuses.empty() && statuses.back().where == "lobby" && !statuses.back().ready && statuses.back().car == own_car);
+    u.click(1135, 725); // Ready
+    CHECK(statuses.back().ready);
+    u.click(1135, 725); // Not ready
+    CHECK(!statuses.back().ready);
+    // The others driving without us (a free roam's): Join drive.
+    l.settings.mode = "free_roam", l.state = Lobby::State::Playing;
+    u.view->set_lobby(l), u.settle();
+    u.click(1135, 725);
+    CHECK(asked.back() == "join_drive");
+    u.click(850, 725); // Mode: locked
+    const std::string mode = s.mode;
+    u.view->show(Screen::Mode), u.settle();
+    u.click(330, 104); // a mode card: nothing changes
+    CHECK(s.mode == mode);
+    CHECK(std::find(asked.begin(), asked.end(), "settings") == asked.end()); // (a guest sends none)
+    u.view->set_lobby(none), u.settle(); // left
+    CHECK(s.track == own_track && s.car == own_car);
+}
+
+// The launcher's lobby through the service (OPENAC_TEST_LOBBY_URL; one run locally: rhythmerc/lobby-service,
+// `XELEENET_TOKEN_KEY=dev xeleenet -stun 127.0.0.1:3478`): opened by a host, joined by its code, the host's settings
+// changed and seen by the guest, then started: both handed their drive's arguments, the lobby handed over.
+TEST(launcher_lobby_through_the_service) {
+    using Lobby = ui::LauncherView::Lobby;
+    const char* url = std::getenv("OPENAC_TEST_LOBBY_URL");
+    if (!url || !*url) SKIP("no lobby service (OPENAC_TEST_LOBBY_URL)");
+    // Each player's key in a file, as an install's (back from a drive, the same player); the host's return file beside.
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "openac-test-launcher-lobby";
+    std::filesystem::remove_all(dir), std::filesystem::create_directories(dir);
+    const std::string key = (dir / "identity.key").string(), back_file = (dir / "lobby-return.json").string();
+    auto host = std::make_unique<app::LauncherLobby>(url, "HOST", key);
+    app::LauncherLobby guest(url, "GUEST", (dir / "guest.key").string());
+    host->keep_return_in(back_file);
+    const auto until = [&](const std::function<bool()>& done, int seconds) {
+        for (int i = 0; i < seconds * 100 && !done(); ++i) {
+            if (host) host->poll();
+            guest.poll(), SDL_Delay(10);
+        }
+        return done();
+    };
+    Session s;
+    s.track = "one", s.mode = "freeroam", s.time = 600;
+    host->open(lobby_settings_of(s, 4, "Tests"));
+    CHECK(host->lobby().state == Lobby::State::Opening);
+    CHECK(until([&] { return host->lobby().state == Lobby::State::Open; }, 10));
+    const std::string code = host->lobby().code;
+    CHECK(code.size() == 6);
+    guest.join(code);
+    CHECK(until([&] { return guest.lobby().state == Lobby::State::Joined && host->lobby().players.size() == 2; }, 15));
+    CHECK(guest.lobby().settings.track == "one" && guest.lobby().settings.name == "Tests" && guest.lobby().players.size() == 2);
+    CHECK(host->lobby().players.size() == 2 && host->lobby().players[0].you && host->lobby().players[1].name == "GUEST");
+    s.track = "two", s.time = 900;
+    host->set_settings(lobby_settings_of(s, 4, "Tests", true));
+    CHECK(until([&] { return guest.lobby().settings.track == "two"; }, 10)); // (a guest looks every 3 s)
+    CHECK(lobby_waits(guest.lobby().settings));
+    Session g;
+    take_lobby_settings(g, guest.lobby().settings);
+    CHECK(g.time == 900);
+    // What each says of itself: the guest ready in its car, the host told at once; the host's car to the guest.
+    net::PlayerStatus ready;
+    ready.said = true, ready.ready = true, ready.car = "car_b", ready.car_name = "Car B";
+    guest.set_status(ready);
+    net::PlayerStatus host_car;
+    host_car.said = true, host_car.car = "car_a", host_car.car_name = "Car A";
+    host->set_status(host_car);
+    CHECK(until([&] {
+        const auto& h = host->lobby().players;
+        const auto& gp = guest.lobby().players;
+        return h.size() == 2 && h[1].status.ready && h[1].status.car == "car_b" && gp.size() == 2 && gp[0].status.car_name == "Car A";
+    }, 10));
+    std::vector<std::string> host_args, guest_args;
+    const auto started = [&] {
+        host_args.clear(), guest_args.clear();
+        return until([&] {
+            if (host_args.empty()) host_args = host->take_drive_args();
+            if (guest_args.empty()) guest_args = guest.take_drive_args();
+            return !host_args.empty() && !guest_args.empty();
+        }, 10);
+    };
+    host->start();
+    CHECK(started());
+    CHECK(host_args.size() >= 6 && host_args[0] == "--host" && host_args[1] == "--lobby-id" && host_args[3] == code);
+    CHECK(guest_args.size() >= 2 && guest_args[0] == "--join" && guest_args[1] == code);
+    CHECK(std::find(guest_args.begin(), guest_args.end(), "GUEST") != guest_args.end());
+    CHECK(std::filesystem::exists(back_file)); // (kept while it drives)
+    // Back from the drive (none ran here): the host's lobby taken back, open again; the guest in it again, not ready.
+    host->drive_ended(), guest.drive_ended();
+    CHECK(until([&] { return host->lobby().state == Lobby::State::Open && guest.lobby().state == Lobby::State::Joined; }, 20));
+    CHECK(host->lobby().code == code && guest.lobby().code == code && host->lobby().players.size() == 2);
+    // Started again; the guest back from its drive while the host's goes on: Join drive takes it in again.
+    host->start();
+    CHECK(started());
+    guest.drive_ended();
+    CHECK(until([&] { return guest.lobby().state == Lobby::State::Playing; }, 20));
+    CHECK(guest.take_drive_args().empty()); // (not before it asks)
+    guest.join_drive();
+    guest_args = guest.take_drive_args();
+    CHECK(guest_args.size() >= 2 && guest_args[0] == "--join" && guest_args[1] == code);
+    // A launcher that wasn't there while the host drove (the Quest's): back into the lobby from the file.
+    host.reset();
+    auto again = std::make_unique<app::LauncherLobby>(url, "HOST", key);
+    again->keep_return_in(back_file);
+    CHECK(again->come_back());
+    CHECK(until([&] { again->poll(); return again->lobby().state == Lobby::State::Open; }, 20));
+    CHECK(again->lobby().code == code);
+    again->end();
+    CHECK(!std::filesystem::exists(back_file));
+    // A code nobody has.
+    app::LauncherLobby lost(url, "LOST", "");
+    lost.join("ZZZZZZ");
+    CHECK(until([&] { lost.poll(); return lost.lobby().state == Lobby::State::Failed; }, 10));
+    CHECK(lost.lobby().error == "No lobby with that code");
+    again.reset();
+    std::filesystem::remove_all(dir);
 }
 
 // open-ac-manager: the Headset screen with a library, the folder's without; Content folder there and back.

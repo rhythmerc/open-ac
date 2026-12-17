@@ -9,8 +9,25 @@
 <body data-model="launcher">
 
 <header data-if="!headset &amp;&amp; screen != 'starting' &amp;&amp; screen != 'reading'">
+	<div class="header-start">
 	<div class="brand">open-ac<span class="brand-sub" data-if="manager"> Manager</span><span class="brand-sub" data-if="!manager &amp;&amp; screen == 'headset'"> Headset</span></div>
+	<div class="ol-items" data-if="!manager &amp;&amp; (screen == 'car' || screen == 'track' || screen == 'mode' || screen == 'lobby' || screen == 'join')">
+		<button class="ol-item" data-class-on="ol_online == 'solo'" data-class-off="ol_in &amp;&amp; ol_online != 'solo'" data-event-click="go('solo')"><p>Solo</p></button>
+		<div class="ol-sep"/>
+		<p class="ol-label">ONLINE</p>
+		<button class="ol-item" data-class-on="ol_online == 'host'" data-class-off="ol_in &amp;&amp; ol_online != 'host'" data-event-click="go('host')"><p>Host</p></button>
+		<button class="ol-item" data-class-on="ol_online == 'join'" data-class-off="ol_in &amp;&amp; ol_online != 'join'" data-event-click="go('join')"><p>Join</p></button>
+	</div>
+	</div>
 	<div class="header-end">
+		<!-- In a lobby, away from its screen: its code, who's in, and the way out. -->
+		<div class="ol-strip" data-if="ol_in &amp;&amp; (screen == 'car' || screen == 'track' || screen == 'mode')">
+			<p class="ol-label">LOBBY</p><p class="ol-strip-code">{{ol_code}}</p>
+			<div class="ol-faces"><p class="ol-face" data-for="f : ol_faces">{{f}}</p></div>
+			<p class="small">{{ol_count}}</p>
+			<button class="link danger" data-if="ol_host" data-event-click="ol_end">Close lobby</button>
+			<button class="link danger" data-if="!ol_host" data-event-click="ol_end">Leave lobby</button>
+		</div>
 		<button class="hs-item" data-if="hs_on" data-class-here="screen == 'headset'" data-event-click="go('headset')">
 			<div class="hs-line">
 				<div class="caution-mark" data-if="hs_tone == 'caution'"/>
@@ -34,6 +51,18 @@
 
 <header class="panel-head" data-if="headset &amp;&amp; steam_on &amp;&amp; screen != 'starting' &amp;&amp; screen != 'reading' &amp;&amp; screen != 'sign-in' &amp;&amp; screen != 'settings'">
 	<div class="brand">open-ac</div>
+	<div class="ol-items" data-if="!manager &amp;&amp; (screen == 'car' || screen == 'track' || screen == 'mode' || screen == 'lobby' || screen == 'join')">
+		<button class="ol-item" data-class-on="ol_online == 'solo'" data-class-off="ol_in &amp;&amp; ol_online != 'solo'" data-event-click="go('solo')"><p>Solo</p></button>
+		<div class="ol-sep"/>
+		<p class="ol-label">ONLINE</p>
+		<button class="ol-item" data-class-on="ol_online == 'host'" data-class-off="ol_in &amp;&amp; ol_online != 'host'" data-event-click="go('host')"><p>Host</p></button>
+		<button class="ol-item" data-class-on="ol_online == 'join'" data-class-off="ol_in &amp;&amp; ol_online != 'join'" data-event-click="go('join')"><p>Join</p></button>
+	</div>
+	<div class="ol-strip" data-if="ol_in &amp;&amp; (screen == 'car' || screen == 'track' || screen == 'mode')">
+		<p class="ol-label">LOBBY</p><p class="ol-strip-code">{{ol_code}}</p><p class="small">{{ol_count}}</p>
+		<button class="link danger" data-if="ol_host" data-event-click="ol_end">Close lobby</button>
+		<button class="link danger" data-if="!ol_host" data-event-click="ol_end">Leave lobby</button>
+	</div>
 	<div class="grow"/>
 	<div class="dl-chip" data-if="st_reading">
 		<p>Reading your Steam library</p>
@@ -118,8 +147,13 @@
 	</section>
 </main>
 
-<main id="track" data-if="screen == 'track'">
-	<section class="stage" data-if="track_id == ''">
+<main id="track" data-if="screen == 'track'" data-class-locked="ol_locked">
+	<!-- A guest without the host's track. -->
+	<section class="stage" data-if="!ol_has_track">
+		<h1>{{ol_track}}</h1>
+		<p class="status danger">You don't have this track</p>
+	</section>
+	<section class="stage" data-if="ol_has_track &amp;&amp; track_id == ''">
 		<h1>Choose a track</h1>
 		<div class="figures">
 			<div class="hero">{{tracks_owned}}</div>
@@ -128,7 +162,7 @@
 		<div class="view unchosen"><div class="get"><div class="get-stem"/><div class="get-head"/><div class="get-tray"/></div></div>
 		<p class="status">Press a track to download it to this headset.</p>
 	</section>
-	<section class="stage item-stage" data-if="track_id != ''" data-class-packing="tp_state != '' &amp;&amp; tp_state != 'packed'" data-class-packed="tp_state == 'packed'">
+	<section class="stage item-stage" data-if="ol_has_track &amp;&amp; track_id != ''" data-class-packing="tp_state != '' &amp;&amp; tp_state != 'packed'" data-class-packed="tp_state == 'packed'">
 		<h1 data-class-long="track_letters &gt; 22" data-class-longer="track_letters &gt; 34">{{track_name}}</h1>
 		<div class="figures">
 			<div class="hero" data-if="track_km != ''">{{track_km}}</div>
@@ -152,12 +186,19 @@
 		<div class="packed" data-if="tp_state == 'packed'">
 			<div class="pack-head"><line-icon name="pack"/><p class="grow"><span class="strong">Packed for the headset</span>&nbsp;<span class="quiet">{{tp_packed}}</span></p></div>
 		</div>
-		<div class="layouts" data-if="layouts.size > 1">
-			<p class="quiet">Layout</p>
-			<div class="choice"><button class="word" data-for="l : layouts" data-class-on="l.id == layout_id" data-event-click="pick_layout(l.id)"><p class="keep">{{l.name}}</p><p class="show">{{l.name}}</p></button></div>
-		</div>
+		<div class="ol-row layout-step" data-if="layouts.size > 1 &amp;&amp; !ol_locked"><line-icon name="freeroam"/><p class="grow">Layout</p>
+			<button class="round" data-event-click="step_layout('-')"><line-icon name="left"/></button>
+			<div class="layout-now"><p class="ol-value">{{layout_name}}</p><p class="quiet small">{{layout_fig}}</p></div>
+			<button class="round" data-event-click="step_layout('+')"><line-icon name="right"/></button></div>
 	</section>
-	<section class="shelf">
+	<!-- A guest's: the host's pick and who's in. -->
+	<section class="shelf panel picked" data-if="ol_locked">
+		<div class="grid-head"><h2 class="large">Host's pick</h2><div class="grow"/><line-icon name="lock"/></div>
+		<div class="ol-row"><line-icon name="freeroam"/><p class="grow">Layout</p><p class="ol-value">{{ol_layout}}</p></div>
+		<p class="ol-label">PLAYERS</p>
+		<div class="ol-who" data-for="p : ol_players" data-if="!p.open"><p class="ol-face">{{p.initial}}</p><p class="grow strong">{{p.name}}</p></div>
+	</section>
+	<section class="shelf" data-if="!ol_locked">
 		<div class="filters">
 			<input class="search" type="text" data-value="track_query" data-attr-placeholder="track_hint"/>
 			<select data-if="countries.size > 2" data-value="country"><option data-for="c : countries" data-attr-value="c.id">{{c.name}}</option></select>
@@ -180,7 +221,7 @@
 	</section>
 </main>
 
-<main id="mode" data-if="screen == 'mode'">
+<main id="mode" data-if="screen == 'mode'" data-class-locked="ol_locked">
 	<section class="stage">
 		<div class="mode-cards"><button class="mode-card" data-for="m : modes" data-class-on="m.id == mode" data-event-click="pick_mode(m.id)">
 			<div class="mc-head"><line-icon data-attr-name="m.id"/><p class="mc-name">{{m.name}}</p></div>
@@ -314,6 +355,54 @@
 	</section>
 </main>
 
+<main id="lobby" data-if="screen == 'lobby'">
+	<section class="stage lobby-stage">
+		<div class="code-hero">
+			<div class="code-slots" data-if="!ol_in"><div class="code-slot" data-for="s, i : ol_slots" data-class-gap="i == 3"><p></p></div></div>
+			<p class="code-big" data-if="ol_in">{{ol_code}}</p>
+			<div class="code-side"><p class="unit-name">CODE</p><p class="small">{{ol_code_line}}</p><button class="link small" data-if="ol_in" data-event-click="ol_copy">Copy</button></div>
+		</div>
+		<div class="players-head"><p class="ol-label">PLAYERS</p><div class="grow"/><p class="small">{{ol_count}}</p></div>
+		<div class="players">
+			<div class="player" data-for="p : ol_players" data-class-open="p.open">
+				<p class="ol-face big" data-if="!p.open">{{p.initial}}</p><div class="seat-ring" data-if="p.open"/>
+				<div class="grow"><p class="pl-name">{{p.name}}<span class="chip" data-if="p.host">HOST</span><span class="chip" data-if="p.you">YOU</span></p>
+					<p class="small pl-car" data-if="p.line != ''" data-class-stand-in="p.stand_in"><line-icon name="no" data-if="p.stand_in"/>{{p.line}}<span class="dim" data-if="p.stand_in"> · stand-in</span></p></div>
+				<div class="pl-status" data-if="p.mark != ''" data-class-st-ready="p.mark == 'ready'" data-class-st-wait="p.mark == 'wait'" data-class-st-drive="p.mark == 'drive'" data-class-st-get="p.mark == 'get'" data-class-st-no="p.mark == 'no'">
+					<div class="pl-said"><div class="pl-dot" data-if="p.mark == 'ready' || p.mark == 'wait'"/><line-icon name="freeroam" data-if="p.mark == 'drive'"/><line-icon name="get" data-if="p.mark == 'get'"/><line-icon name="no" data-if="p.mark == 'no'"/><p>{{p.said}}</p></div>
+					<div class="pl-meter" data-if="p.got &gt;= 0"><div class="pl-meter-fill" data-style-width="p.share"/></div>
+				</div>
+			</div>
+		</div>
+	</section>
+	<section class="shelf panel lobby-panel">
+		<div class="grid-head"><h2 class="large">Lobby</h2><div class="grow"/><line-icon name="lock" data-if="!ol_host"/></div>
+		<div class="ol-row"><line-icon name="tag"/><p class="grow">Name</p>
+			<input class="text ol-name" type="text" maxlength="20" data-if="ol_host" data-value="ol_name"/>
+			<p class="ol-value" data-if="!ol_host">{{ol_name}}</p></div>
+		<div class="ol-row"><line-icon name="eye"/><p class="grow">Visibility</p>
+			<div class="ol-step" data-if="ol_host"><button class="round off"><line-icon name="left"/></button><p class="ol-value">Private</p><button class="round off"><line-icon name="right"/></button></div>
+			<p class="ol-value" data-if="!ol_host">Private</p></div>
+		<div class="ol-row"><line-icon name="seats"/><p class="grow">Seats</p>
+			<div class="ol-step" data-if="ol_host"><button class="round" data-event-click="ol_seats('-')"><line-icon name="left"/></button><p class="ol-value">{{ol_seats_fig}}</p><button class="round" data-event-click="ol_seats('+')"><line-icon name="right"/></button></div>
+			<p class="ol-value" data-if="!ol_host">{{ol_seats_fig}}</p></div>
+		<div class="ol-row"><line-icon name="check"/><p class="grow">Wait for ready</p>
+			<div class="ol-step" data-if="ol_host"><button class="round" data-event-click="ol_wait"><line-icon name="left"/></button><p class="ol-value">{{ol_wait_fig}}</p><button class="round" data-event-click="ol_wait"><line-icon name="right"/></button></div>
+			<p class="ol-value" data-if="!ol_host">{{ol_wait_fig}}</p></div>
+		<div class="grow"/>
+		<div class="ol-end" data-if="ol_in"><button class="outlined danger" data-if="ol_host" data-event-click="ol_end">Close lobby</button><button class="outlined danger" data-if="!ol_host" data-event-click="ol_end">Leave lobby</button></div>
+	</section>
+</main>
+
+<main id="join" data-if="screen == 'join'">
+	<section class="join-stage">
+		<div class="code-slots typed" data-class-failed="ol_failed"><div class="code-slot" data-for="s, i : ol_slots" data-class-gap="i == 3" data-class-current="s.current"><p>{{s.letter}}</p></div></div>
+		<p class="join-line" data-class-danger="ol_failed">{{ol_typed_line}}</p>
+		<div class="keypad"><button class="key" data-for="k : ol_keys" data-event-click="ol_key(k)"><p>{{k}}</p></button></div>
+		<div class="keypad-acts"><button class="outlined" data-event-click="ol_delete">Delete</button><button class="outlined" data-event-click="ol_paste">Paste</button></div>
+	</section>
+</main>
+
 <main id="folder" data-if="screen == 'folder'">
 	<h1 class="big" data-if="!headset">Where is Assetto Corsa?</h1>
 	<p class="lead" data-if="!headset &amp;&amp; !manager">open-ac drives the cars and tracks you already own. Pick the folder the game is installed in. Nothing in it is changed.</p>
@@ -354,7 +443,7 @@
 			<div class="si-inside"><div class="si-lens left"/><div class="si-lens right"/><div class="si-sensor"/></div>
 			<p><span class="strong">The sensor</span> is the small window between the lenses. Covering it keeps the headset screen awake.</p>
 		</div>
-		<button class="link" data-if="!sign_in_back" data-event-click="skip_steam">Not on Steam? Use files from your PC</button>
+		<div class="si-skip" data-if="!sign_in_back"><p>Prefer not to login?</p><button class="link" data-event-click="skip_steam">Transfer files from a PC</button></div>
 	</section>
 	<section class="si-code">
 		<div class="qr" data-if="st_account == 'signing-in' &amp;&amp; st_code != ''"><picture class="qr-pic" fit="contain" data-attr-src="st_code"/></div>
@@ -537,8 +626,8 @@
 	<div class="hs-alone" data-if="hs_plug == 'access'">
 		<h1 class="big">Allow file access</h1>
 		<div class="steps">
-			<section class="panel step"><p class="step-n">1</p><div class="shot"><img src="launcher/usb-notifications.jpg"/></div><p><span class="strong">Put the headset on</span>, press the Meta button to open the Navigator, and click the Notifications bell.</p></section>
-			<section class="panel step"><p class="step-n">2</p><div class="shot"><img src="launcher/usb-detected.jpg"/></div><p><span class="strong">Click USB Detected.</span></p></section>
+			<section class="panel step"><p class="step-n">1</p><div class="shot"><img src="usb-notifications.jpg"/></div><p><span class="strong">Put the headset on</span>, press the Meta button to open the Navigator, and click the Notifications bell.</p></section>
+			<section class="panel step"><p class="step-n">2</p><div class="shot"><img src="usb-detected.jpg"/></div><p><span class="strong">Click USB Detected.</span></p></section>
 			<section class="panel step"><p class="step-n">3</p><div class="shot waiting"><p class="quiet">Waiting for the headset</p></div><p><span class="strong">Leave the headset plugged in</span>, and take it off to continue here.</p></section>
 		</div>
 		<div class="then"><p><span class="strong">Nothing happened?</span> Unplug the headset, plug it back in, and click USB Detected again.</p></div>
@@ -620,8 +709,8 @@
 	<button class="drive hs-send" data-class-off="!hs_can_send" data-event-click="hs_send"><p>{{hs_send_label}}</p></button>
 </footer>
 
-<footer data-if="screen == 'car' || screen == 'track' || screen == 'mode'">
-	<nav><button class="station" data-for="s : stations" data-class-on="s.id == screen" data-event-click="go(s.id)"><p class="small">{{s.label}}</p><p class="value">{{s.value}}</p><p class="small">{{s.sub}}</p></button></nav>
+<footer data-if="screen == 'car' || screen == 'track' || screen == 'mode' || screen == 'lobby' || screen == 'join'">
+	<nav><button class="station" data-for="s : stations" data-class-on="s.id == screen" data-event-click="go(s.id)"><div class="st-label"><p class="small">{{s.label}}</p><line-icon name="lock" data-if="s.locked"/></div><p class="value">{{s.value}}</p><p class="small">{{s.sub}}</p></button></nav>
 	<div class="drive-at">
 		<!-- Why Drive waits (or what it goes without), while Drive is highlighted; pressed, the downloads. Its padding
 		     below keeps the highlight on the way up to it. -->
@@ -644,9 +733,11 @@
 			<button class="hint-link" data-if="hint_retry" data-event-click="hint_retry">Try again</button>
 			<button class="hint-link" data-if="hint_pack" data-event-click="pack_now">Pack now</button>
 		</div></div>
-		<button class="drive" data-if="drive_mode == 'drive'" data-event-click="drive"><p>Drive</p></button>
-		<button class="drive finish" data-if="drive_mode == 'finish'" data-event-click="drive"><div class="caution-mark"/><p>Finish on your PC</p></button>
-		<button class="drive off" data-if="drive_mode == 'wait'" data-event-click="drive_tip"><p>Drive</p></button>
+		<button class="drive" data-if="ol_online == 'solo' &amp;&amp; drive_mode == 'drive'" data-event-click="drive"><p>Drive</p></button>
+		<button class="drive finish" data-if="ol_online == 'solo' &amp;&amp; drive_mode == 'finish'" data-event-click="drive"><div class="caution-mark"/><p>Finish on your PC</p></button>
+		<button class="drive off" data-if="ol_online == 'solo' &amp;&amp; drive_mode == 'wait'" data-event-click="drive_tip"><p>Drive</p></button>
+		<!-- Online: Open lobby, Start, Join, a guest waiting for the host. -->
+		<button class="drive ol-go" data-if="ol_online != 'solo'" data-class-off="!ol_go_on" data-class-subbed="ol_go_sub != ''" data-event-click="ol_go"><p>{{ol_go}}</p><p class="go-sub" data-if="ol_go_sub != ''">{{ol_go_sub}}</p></button>
 	</div>
 </footer>
 

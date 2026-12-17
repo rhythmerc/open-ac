@@ -54,8 +54,8 @@ public:
     explicit Race(const Options& options);
     // Back to the grid; the lights' hold after the fifth is drawn from `seed`.
     void restart(uint32_t seed);
-    // `dt` seconds on, each car now at `along` metres round the lap from the start line (0..length). A car that
-    // jumped (put back on the road) keeps its distance.
+    // `dt` seconds on, each car now at `along` metres round the lap from the start line (0..length; below 0: not seen,
+    // counted from where it is first seen). A car that jumped (put back on the road) keeps its distance.
     void step(double dt, const std::vector<double>& along);
 
     Phase phase() const { return phase_; }
@@ -67,11 +67,17 @@ public:
     size_t size() const { return cars_.size(); }
     const std::vector<size_t>& order() const { return order_; } // the cars by position
     bool won() const { return winner_ >= 0; }
+    bool winner_is(size_t i) const { return winner_ == int(i); }
 
     // Once the race is won, each car still racing finished as if it went on at its pace (over the last lap's length
     // of road) to the line it next crosses: the results when the player leaves before the others are in. A car that has
     // not moved stays unfinished.
     void finish_rest();
+
+    // Car i finished as its owner says (driving together: each machine is its own car's authority, docs/MULTIPLAYER.md
+    // "Races"): `finish` s from the start, at the end of lap `line`, its best lap `best`. What was counted here for it is
+    // put right, and the winner with it.
+    void told_finish(size_t i, double finish, int line, double best);
 
     // The results as they stand, the cars named by `names` (each car's) and `me` the player's.
     Result result(const std::vector<std::string>& names, size_t me) const;

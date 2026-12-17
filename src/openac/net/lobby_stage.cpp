@@ -30,7 +30,16 @@ std::unique_ptr<LobbyStage> LobbyStage::open(const LobbyStageOptions& o, std::st
     if (LobbyResult r = s->client_->sign_in(); !r.ok) return fail(r.error);
     std::string ticket;
     LobbyResult r;
-    if (o.host) {
+    s->status_ = o.status, s->status_new_ = true;
+    if (o.host && !o.lobby_id.empty()) {
+        // Back from the drive: ours again, open in the launchers; nobody dropped (they're coming back too).
+        const auto took = s->client_->heartbeat(o.lobby_id, std::nullopt, false, &r, &kNowhere, &o.status);
+        if (!took) return fail(r.reason == "closed" || r.reason == "not_found" ? "The lobby has closed" : r.error);
+        s->view_.id = o.lobby_id, s->view_.code = o.code, s->view_.state = took->state, s->view_.settings = o.settings;
+        s->view_.members = took->members, s->status_new_ = false;
+        s->keep_all_until_ = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+        ticket = took->relay;
+    } else if (o.host) {
         const auto hosted = s->client_->host(o.name, o.settings, kNowhere, &r);
         if (!hosted) return fail(r.error);
         s->view_.id = hosted->id, s->view_.code = hosted->code, s->view_.state = "open", s->view_.settings = o.settings;
@@ -57,7 +66,7 @@ LobbyStage::~LobbyStage() {
     wake_.notify_all();
     if (thread_.joinable()) thread_.join();
     relay_.reset();
-    if (!handed_ && client_ && view_.gone.empty()) {
+    if (!handed_ && client_ && view_.gone.empty()) { // (handed over: the drive's now)
         client_->set_timeout(3000);
         if (host_) client_->close(view_.id);
         else client_->leave(view_.id);
@@ -77,14 +86,38 @@ void LobbyStage::start() {
     wake_.notify_all();
 }
 
+void LobbyStage::set_settings(const LobbySettings& settings) {
+    {
+        std::lock_guard lock(mu_);
+        to_send_ = settings;
+    }
+    wake_.notify_all();
+}
+
+void LobbyStage::set_status(const PlayerStatus& status) {
+    {
+        std::lock_guard lock(mu_);
+        if (status == status_) return;
+        status_ = status, status_new_ = true;
+    }
+    wake_.notify_all();
+}
+
 void LobbyStage::hand_over() {
+    PlayerStatus driving;
     {
         std::lock_guard lock(mu_);
         stop_ = true, handed_ = true;
+        driving = status_;
     }
     wake_.notify_all();
     if (thread_.joinable()) thread_.join();
     relay_.reset(); // (the drive keeps our place at the relay from now on)
+    if (!host_ && client_) { // (the host's drive says its own on its heartbeat)
+        driving.where = "driving";
+        client_->set_timeout(3000);
+        client_->set_status(view_.id, driving);
+    }
 }
 
 void LobbyStage::loop() {
@@ -92,26 +125,41 @@ void LobbyStage::loop() {
     auto next = clock::now(); // (at once: the members who came meanwhile)
     for (;;) {
         bool starting = false;
+        std::optional<LobbySettings> sending;
         std::string id;
         std::vector<std::string> roster;
+        PlayerStatus status;
         {
             std::unique_lock lock(mu_);
-            // A call every 10 s, at once when the service says the lobby changed or the host starts it.
-            while (!stop_ && !(start_ && view_.state != "playing") && clock::now() < next) {
+            // A call every 10 s (a guest's 3 s), at once when the service says the lobby changed, the host starts it or
+            // changes its settings.
+            while (!stop_ && !(start_ && view_.state != "playing") && !to_send_ && !status_new_ && clock::now() < next) {
                 if (relay_ && relay_->take_changed()) break;
                 wake_.wait_for(lock, std::chrono::milliseconds(50));
             }
             if (stop_ || !view_.gone.empty()) return;
             starting = start_, id = view_.id;
-            for (const LobbyMember& m : view_.members) roster.push_back(m.key); // (no links yet: everyone in it)
+            sending = to_send_ ? std::move(to_send_) : std::move(retry_), to_send_.reset(), retry_.reset();
+            // The host's roster: nobody (the guests' own calls keep them in), but everyone a minute after taking the lobby
+            // back from the drive, while their launchers come back to it.
+            if (clock::now() < keep_all_until_)
+                for (const LobbyMember& m : view_.members) roster.push_back(m.key);
+            status = status_, status_new_ = false;
         }
-        next = clock::now() + std::chrono::seconds(10);
+        next = clock::now() + std::chrono::seconds(host_ ? 10 : 3);
         LobbyResult r;
+        if (sending && host_) {
+            const LobbyResult sent = client_->set_settings(id, *sending);
+            std::lock_guard lock(mu_);
+            if (sent.ok) view_.settings = *sending, ++view_.version;
+            else if (!to_send_ && sent.reason != "seats") retry_ = sending; // (offline a while: again at the next; too few seats: not)
+        }
         View got;
         bool ok = false;
         if (host_) {
-            if (const auto beat = client_->heartbeat(id, roster, starting, &r)) got.state = beat->state, got.members = beat->members, ok = true;
-        } else if (const auto now = client_->status(id, &r)) {
+            if (const auto beat = client_->heartbeat(id, roster, starting, &r, nullptr, &status))
+                got.state = beat->state, got.members = beat->members, ok = true;
+        } else if (const auto now = client_->set_status(id, status, &r)) { // (which keeps us in it)
             got.state = now->state, got.members = now->members, got.settings = now->settings, ok = true;
         }
         std::lock_guard lock(mu_);
@@ -123,10 +171,15 @@ void LobbyStage::loop() {
         const auto same = [](const std::vector<LobbyMember>& a, const std::vector<LobbyMember>& b) {
             if (a.size() != b.size()) return false;
             for (size_t i = 0; i < a.size(); ++i)
-                if (a[i].key != b[i].key || a[i].name != b[i].name) return false;
+                if (a[i].key != b[i].key || a[i].name != b[i].name || !(a[i].status == b[i].status)) return false;
             return true;
         };
-        if (got.state != view_.state || !same(got.members, view_.members)) {
+        const auto same_settings = [](const LobbySettings& a, const LobbySettings& b) {
+            return a.seats == b.seats && a.mode == b.mode && a.track == b.track && a.layout == b.layout && a.name == b.name &&
+                   a.extra.write() == b.extra.write();
+        };
+        if (got.state != view_.state || !same(got.members, view_.members) || (!host_ && !same_settings(got.settings, view_.settings))) {
+            if (view_.state == "open" && got.state == "playing") view_.started = true;
             view_.state = got.state, view_.members = got.members;
             if (!host_) view_.settings = got.settings;
             ++view_.version;
