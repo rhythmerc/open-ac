@@ -297,6 +297,7 @@ struct LauncherView::State {
     void describe_steam();         // the header's downloads, the settings, the sign-in
     void download(steam::Service::Kind kind, const std::string& id);
     Screen first_screen() const; // for the library as it is
+    void go_to_first();          // that screen shown; the sign-in's, its code asked for at once
     std::string catalog_for;     // what `library` was last made of
 
     // The headset on a PC's cable (set_headset).

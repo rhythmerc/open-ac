@@ -2,6 +2,8 @@
 
 #include "test_framework.h"
 
+#include "openac/base/game_folder.h"
+#include "openac/transfer/base_folder.h"
 #include "openac/transfer/headset_files.h"
 #include "openac/transfer/memory_device.h"
 
@@ -126,6 +128,37 @@ TEST(transfer_base_files) {
     CHECK(d.size_of(there + "/content/sfx/common.bank") == 4'000'000 && d.has(there + "/content/weather/3_clear/weather.ini"));
     CHECK(!d.has(there + "/content/texture/clouds/1024"));
     CHECK(read_contents(d).base_files);
+}
+
+// The base files put in the open-ac folder's base/ by hand: found when whole, copied whole, what was there replaced.
+TEST(transfer_base_folder) {
+    const std::filesystem::path root = gt3r::test::temp_dir("transfer-by-hand"), lib = root / "open-ac", base = lib / "base";
+    const std::string content = lib.generic_string(), game = (root / "app" / "assettocorsa").generic_string();
+    std::filesystem::create_directories(lib / "cars"), std::filesystem::create_directories(root / "app");
+    CHECK(base_folder_of("").empty() && base_folder_of(content).empty());
+    put(base / "system/data/surfaces.ini", 300);
+    put(base / "cfg/audio.ini", 200);
+    put(base / "content/sfx/common.bank", 40'000);
+    put(base / "content/sfx/GUIDs.txt", 900);
+    put(base / "content/fonts/system/a.txt", 50);
+    put(base / "content/weather/3_clear/weather.ini", 70);
+    std::string error;
+    CHECK(base_folder_of(content).empty()); // (the clouds missing)
+    CHECK(!copy_base_files(base.generic_string(), game, error) && !error.empty() && !std::filesystem::exists(game));
+    std::filesystem::create_directories(base / "content/texture/clouds"); // (there, with nothing in it)
+    CHECK(!copy_base_files(base.generic_string(), game, error) && !std::filesystem::exists(game));
+    put(base / "content/texture/clouds/cloud1C.dds", 9000);
+    CHECK(base_folder_of(content) == base.generic_string());
+    CHECK(base_folder_of(content + "/content") == base.generic_string()); // (cars and tracks in a content folder)
+    put(std::filesystem::path(game) / "cfg/audio.ini", 5); // part of a set
+    CHECK(copy_base_files(base.generic_string(), game, error));
+    CHECK(openac::has_base_files(game));
+    CHECK(std::filesystem::file_size(std::filesystem::path(game) / "cfg/audio.ini") == 200);
+    CHECK(std::filesystem::file_size(std::filesystem::path(game) / "content/weather/3_clear/weather.ini") == 70);
+    CHECK(openac::has_base_files(base.generic_string())); // (the player's own stay)
+    int left = 0;
+    for ([[maybe_unused]] const auto& e : std::filesystem::directory_iterator(root / "app")) ++left;
+    CHECK(left == 1);
 }
 
 // The folder the headset's launcher was given, read from its session.

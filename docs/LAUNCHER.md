@@ -54,6 +54,11 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
     free roam (speed and gear, the pedals, the map of the area round the car, no lap or times),
     on the Quest no HUD; no best lap kept, and the pause screen's untimed drive.
 - **The session's bar**, always below: the three choices so far, each opening its screen, and Drive.
+- **First start on the headset**: the open-ac folder first (Content folder, below), always. Then Assetto Corsa's base
+  files: when the app has them already, or the folder has them in `base/` (android/README.md "The game's files by
+  hand"), nothing more is asked; else Sign in with Steam, with "Transfer files from a PC" under it for those who'd
+  rather not, whether or not the folder has cars and tracks. While the files are missing and no account is signed in,
+  each start asks again. They arrive from a PC while the code is up: the launcher goes on by itself.
 - **Content folder**: on a PC where Assetto Corsa is installed, found by itself in Steam's libraries and asked for when
   it is not. On the Quest the open-ac folder in the headset's storage, chosen once in the system's folder picker
   (android/README.md "The open-ac folder"); a folder with cars and tracks in it is used as soon as it is chosen.
@@ -63,12 +68,13 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
 - **One more step on your PC** (the Quest's): cars and tracks there, but not Assetto Corsa's base files, the game's own
   files a drive needs beside them (`base_files()` in openac/base/game_folder.h; to the player one set, never which of
   them is missing). open-ac Manager on a PC sends them (HEADSET_TRANSFER.md "open-ac Manager"); the launcher looks for them every 3 seconds and moves on to the car's
-  screen when they are there. Until then Drive is **Finish on your PC**, which opens this screen.
+  screen when they are there. Look again reads the open-ac folder again, for files put in its `base/` by hand. Until
+  then Drive is **Finish on your PC**, which opens this screen.
 - **Headset** (a PC's): the Quest on the USB cable, its room, and its cars and tracks beside this PC's, to send
   ([HEADSET_TRANSFER.md](HEADSET_TRANSFER.md)). Its item in the header, on every screen, says how the headset is: none,
   file access off, needs base files, its free room, or sending. Sending goes on while the player drives. The same
   screen alone is `open-ac-manager` (HEADSET_TRANSFER.md "open-ac Manager").
-- **Sign in with Steam** (the Quest's, first): its code to scan with the Steam app, then the open-ac folder; the
+- **Sign in with Steam** (the Quest's, after the open-ac folder): its code to scan with the Steam app; the
   catalog's cars and tracks join the lists, downloaded when pressed ([STEAM.md](STEAM.md) "In the launcher").
 - **Assists** (in the header, beside Settings, on the car, track and mode screens): a sheet under it of the player's
   Transmission (Auto | Manual), ABS and Traction control (Off | Factory | On), for every car (DRIVING.md); the same as

@@ -755,6 +755,60 @@ TEST(launcher_headset_setup) {
     CHECK(u.drives == 1);
 }
 
+// A new player on the headset (docs/LAUNCHER.md "First start on the headset"): the folder first, then Steam or a PC for
+// the game's files, not asked for when they are there.
+TEST(launcher_setup_order) {
+    using Account = openac::steam::Service::Account;
+    using Screen = ui::LauncherView::Screen;
+    const std::string content = small_content("launcher-order");
+    Used u(content, true);
+    if (!u.view) return;
+    int sign_ins = 0, stops = 0, looks = 0;
+    ui::LauncherView::Actions a;
+    a.sign_in = [&] { ++sign_ins; };
+    a.stop_signing_in = [&] { ++stops; };
+    a.look_again = [&] { ++looks; };
+    Session chosen;
+    chosen.folder = content;
+    openac::steam::Service::Snapshot out, signing;
+    signing.account = Account::SigningIn;
+    const auto start = [&](bool base) {
+        u.view.reset(), u.view = ui::LauncherView::create(u.r, 1280, 800, 1, true, a, false);
+        u.view->set_base_files(base), u.view->set_library({}, {});
+        u.view->set_steam(out, {}, 0), u.settle();
+        sign_ins = stops = looks = 0;
+    };
+    // Without the game's files: the folder, then the sign-in with its code asked for, whatever the folder holds.
+    for (const bool empty : {true, false}) {
+        start(false);
+        CHECK(u.view->screen() == Screen::Folder && sign_ins == 0);
+        u.view->set_library(empty ? Library{} : read_library(content), chosen), u.settle();
+        CHECK(u.view->screen() == Screen::SignIn && sign_ins == 1);
+        // From a PC instead: what it has to send, the folder not asked for again.
+        u.view->set_steam(signing, {}, 0), u.settle();
+        u.click(260, 584); // Transfer files from a PC
+        CHECK(u.view->screen() == (empty ? Screen::Empty : Screen::GameFiles) && stops == 1);
+        // Look again (the files put there by hand): still without them, the same screen.
+        u.view->set_library(empty ? Library{} : read_library(content), chosen), u.settle();
+        CHECK(u.view->screen() == (empty ? Screen::Empty : Screen::GameFiles));
+    }
+    // They arrive while the code is up: it is given up.
+    start(false);
+    u.view->set_library(read_library(content), chosen);
+    u.view->set_steam(signing, {}, 0), u.settle();
+    CHECK(u.view->screen() == Screen::SignIn);
+    u.view->set_base_files(true), u.settle();
+    CHECK(u.view->screen() == Screen::Car && stops == 1);
+    // There from the start: no sign-in, with cars and tracks or without.
+    start(true);
+    CHECK(u.view->screen() == Screen::Folder);
+    u.view->set_library(read_library(content), chosen), u.settle();
+    CHECK(u.view->screen() == Screen::Car && sign_ins == 0);
+    start(true);
+    u.view->set_library({}, chosen), u.settle();
+    CHECK(u.view->screen() == Screen::Empty && sign_ins == 0);
+}
+
 TEST(launcher_race_used) {
     Used u(small_content("launcher-race"));
     if (!u.view) return;
@@ -1200,7 +1254,10 @@ TEST(launcher_steam_not_owned) {
     a.check_again = [&] { ++checks; };
     u.view.reset(), u.view = ui::LauncherView::create(u.r, 1280, 800, 1, true, a, false);
     if (!u.view) return;
-    u.view->set_library({}, {}), u.settle();
+    Session chosen; // the folder chosen and empty
+    chosen.folder = gt3r::test::temp_dir("launcher-not-owned-empty").generic_string();
+    u.view->set_base_files(false);
+    u.view->set_library({}, chosen), u.settle();
     openac::steam::Service::Snapshot steam;
     u.view->set_steam(steam, {}, 0), u.settle();
     CHECK(u.view->screen() == Screen::SignIn && sign_ins == 1);
@@ -1216,13 +1273,12 @@ TEST(launcher_steam_not_owned) {
     CHECK(sign_outs == 1 && sign_ins == 2 && u.view->screen() == Screen::SignIn);
     steam.account = Account::SignedIn;
     u.view->set_steam(steam, {}, 0), u.settle();
-    CHECK(u.view->screen() == Screen::Folder);
+    CHECK(u.view->screen() == Screen::Car); // (its catalog being read)
 
-    // A kept login, the folder chosen and empty: the reading stage, then the sign-in screen once found without it.
+    // A kept login: the reading stage, then the sign-in screen once found without it.
     u.view.reset(), u.view = ui::LauncherView::create(u.r, 1280, 800, 1, true, a, false);
     if (!u.view) return;
-    Session chosen;
-    chosen.folder = gt3r::test::temp_dir("launcher-not-owned-empty").generic_string();
+    u.view->set_base_files(false);
     u.view->set_library({}, chosen), u.settle();
     steam.account = Account::Connecting;
     u.view->set_steam(steam, {}, 0), u.settle();

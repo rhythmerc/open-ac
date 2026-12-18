@@ -105,9 +105,11 @@ Facts from Steam's own message definitions (SteamDatabase/Protobufs) and open cl
 
 The headset's launcher (docs/LAUNCHER.md) runs `steam::Service` (src/openac/steam/service.h) on a thread of its own:
 
-- **First start**: Sign in with Steam, its code beside four steps (the Steam app's scanner, the headset off with the
+- **First start**: the open-ac folder, then, unless the game's files are there already (LAUNCHER.md "First start on the
+  headset"), Sign in with Steam, its code beside four steps (the Steam app's scanner, the headset off with the
   proximity sensor covered, the phone's camera capturing the code through a lens, approve) and a drawing of where the
-  sensor is, then the open-ac folder. "Prefer not to login? Transfer files from a PC" (the second sentence the button) goes to the folder alone, as before.
+  sensor is. "Prefer not to login? Transfer files from a PC" (the second sentence the button) goes on to what a PC has
+  to send.
 - **Signed in**: the catalog's cars and tracks the library lacks are in the lists, dimmed, with their size. Pointed at,
   a card shows a download mark over its picture; pressing it chooses it and queues its download. Waiting, going (a bar
   over the picture) and failed show on the card, the stage and the station. Drive is grayed until the chosen car and
@@ -117,7 +119,7 @@ The headset's launcher (docs/LAUNCHER.md) runs `steam::Service` (src/openac/stea
   of its depots (or no license at all), the card says "No Assetto Corsa on this account" with Use another account (signed
   out, a new code at once) and Check again (Steam asked again, as for a game bought since); Settings' Steam row says
   "Doesn't own Assetto Corsa" with Use another account and Sign out. Nothing is tried again by itself. A login kept
-  from before, found without the game while there is nothing to drive, brings the sign-in screen back in that state.
+  from before, found without the game while the game's files are missing, brings the sign-in screen back in that state.
 - **Reading the library**: after signing in, "Reading your Steam library" in the header with how far it is (the depots'
   manifests, then the catalog's files), and on the car's screen while nothing is downloaded yet. The catalog is kept
   (`steam/catalog/`, `steam/catalog.json`: each item's size, the DLC counted): each later start shows it at once and

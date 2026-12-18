@@ -331,10 +331,10 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         set_screen(Screen::Settings);
         return;
     }
-    if (name == "skip_steam") { // "Transfer files from a PC": the open-ac folder, filled from a PC
+    if (name == "skip_steam") { // "Transfer files from a PC": what a PC has still to send
         skip_steam = true;
         if (actions.stop_signing_in) actions.stop_signing_in();
-        set_screen(Screen::Folder);
+        go_to_first();
         return;
     }
     if (name == "check_again") { // an account without the game: Steam asked again
@@ -486,7 +486,8 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         return;
     }
     if (name == "back") {
-        set_screen(library.empty() ? first_screen() : session_screen);
+        if (library.empty()) go_to_first();
+        else set_screen(session_screen);
         return;
     }
     if (name == "set_tab") {
@@ -1165,15 +1166,21 @@ void LauncherView::State::download(steam::Service::Kind kind, const std::string&
 LauncherView::Screen LauncherView::State::first_screen() const {
     using Account = steam::Service::Account;
     if (manager) return library.empty() ? Screen::Folder : Screen::Headset;
+    // The open-ac folder before anything else; then the game's files, from Steam or a PC, unless they are there.
+    if (steam_on && session.folder.empty()) return Screen::Folder;
     const bool steam_account = signed_in() || (steam_on && steam.account == Account::Connecting);
-    if (steam_on && session.folder.empty()) return !skip_steam && !steam_account ? Screen::SignIn : Screen::Folder;
-    if (!library.empty()) return base_files || signed_in() ? Screen::Car : Screen::GameFiles;
-    if (steam_on && st_reading && !session.folder.empty()) return Screen::Car; // (its stage says it is reading)
-    // An account without the game, and nothing to drive: its sign-in screen says so.
-    if (steam_on && !skip_steam && steam.account == Account::NotOwned && library.empty()) return Screen::SignIn;
-    if (headset && !session.folder.empty()) return Screen::Empty;
-    if (steam_on && !skip_steam && !steam_account) return Screen::SignIn;
-    return Screen::Folder;
+    if (steam_on && !base_files && !skip_steam && !steam_account) return Screen::SignIn;
+    if (!library.empty()) return base_files || steam_account ? Screen::Car : Screen::GameFiles;
+    if (steam_on && st_reading) return Screen::Car; // (its stage says it is reading)
+    return headset && !session.folder.empty() ? Screen::Empty : Screen::Folder;
+}
+
+void LauncherView::State::go_to_first() {
+    using Account = steam::Service::Account;
+    const Screen to = first_screen();
+    if (to == Screen::SignIn && screen != to) sign_in_back = false;
+    set_screen(to);
+    if (to == Screen::SignIn && (steam.account == Account::SignedOut || steam.account == Account::Expired) && actions.sign_in) actions.sign_in();
 }
 
 void LauncherView::State::take_library(bool fresh) {
@@ -1550,7 +1557,7 @@ void LauncherView::set_library(launcher::Library library, const Session& session
     if (s.ground_coming.valid()) s.ground_coming.get();
     s.installed = std::move(library), s.session = session, s.ground = {}, s.ground_for.clear(), s.skins_of.clear();
     s.take_library(true);
-    s.set_screen(s.first_screen());
+    s.go_to_first();
 }
 
 void LauncherView::refresh_library(launcher::Library library) {
@@ -1601,15 +1608,13 @@ void LauncherView::set_steam(const steam::Service::Snapshot& steam, const launch
                                 std::to_string(s.installed.tracks.size()) + "/" + std::to_string(catalog.cars.size()) + "/" + std::to_string(catalog.tracks.size());
     if (made_of != s.catalog_for) s.take_library(false);
     s.describe_steam(), s.list_cars(), s.list_tracks(), s.describe();
-    if (first && (s.screen == Screen::Folder || s.screen == Screen::Empty || s.screen == Screen::GameFiles)) s.set_screen(s.first_screen());
-    // Found not to own the game (a login kept from before) with nothing to drive: from the first screens (the Car
+    if (first && (s.screen == Screen::Folder || s.screen == Screen::Empty || s.screen == Screen::GameFiles)) s.go_to_first();
+    // Found not to own the game (a login kept from before) without the game's files: from the first screens (the Car
     // screen's reading stage among them) to its sign-in screen.
     else if (steam.account == Account::NotOwned && was != Account::NotOwned && s.first_screen() == Screen::SignIn &&
              (s.screen == Screen::Folder || s.screen == Screen::Empty || s.screen == Screen::GameFiles || s.screen == Screen::Car))
-        s.set_screen(Screen::SignIn);
-    // The code up at once the first time sign-in is shown.
-    if (first && s.screen == Screen::SignIn && (steam.account == Account::SignedOut || steam.account == Account::Expired) && s.actions.sign_in) s.actions.sign_in();
-    else if (s.screen == Screen::SignIn && steam.account == Account::SignedIn) s.set_screen(s.first_screen());
+        s.go_to_first();
+    if (s.screen == Screen::SignIn && steam.account == Account::SignedIn) s.set_screen(s.first_screen());
     else if ((s.screen == Screen::Empty || s.screen == Screen::GameFiles) && ((s.signed_in() && !s.library.empty()) || s.st_reading)) s.set_screen(Screen::Car);
 }
 
@@ -1642,7 +1647,12 @@ void LauncherView::set_base_files(bool there) {
     State& s = *s_;
     if (s.base_files == there) return;
     s.base_files = there, s.describe();
-    if (there && s.screen == Screen::GameFiles) s.set_screen(Screen::Car); // (they arrived)
+    if (!there) return;
+    if (s.screen == Screen::GameFiles) s.set_screen(Screen::Car); // (they arrived)
+    else if (s.screen == Screen::SignIn && !s.sign_in_back) {     // (nothing to sign in for any more)
+        if (s.steam.account == steam::Service::Account::SigningIn && s.actions.stop_signing_in) s.actions.stop_signing_in();
+        s.go_to_first();
+    }
 }
 
 const Session& LauncherView::session() const { return s_->session; }

@@ -677,6 +677,7 @@
 	</div>
 	<div class="then">
 		<button class="outlined" data-event-click="go('car')">Look at your cars</button>
+		<button class="outlined" data-event-click="look_again">Look again</button>
 	</div>
 </main>
 

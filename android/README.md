@@ -60,7 +60,8 @@ on the first track there, by name, with pictures at most 2048 pixels a side and 
 ## The open-ac folder
 
 The cars and tracks are in a folder of the headset's shared storage, `Documents/open-ac` (its `cars/` and `tracks/`,
-nothing else), so that they stay when the app is uninstalled and reach it however they come: copied from a PC over
+and `base/` for a player who brings the game's files by hand), so that they stay when the app is uninstalled and
+reach it however they come: copied from a PC over
 USB (its file transfer, MTP, which needs no developer mode; or adb), or downloaded on the headset. Android lets an app
 read such a folder only through its documents provider, by an access the player gives once: the launcher's first
 screen, **Choose the folder**, opens the system's folder picker at `Documents/open-ac`; the folder chosen there is kept
@@ -72,6 +73,20 @@ app may not make a folder at the top of the shared storage, but it may add files
 permission, through Android's media store, and a `README.txt` saying what goes in the folder makes it. A folder named
 `open-ac` chosen with neither `cars/` nor `tracks/` in it gets both, for a PC to fill; any folder chosen gets a
 `.nomedia`, which keeps the skins' pictures out of the headset's gallery.
+
+### The game's files by hand
+
+The game's own files come from Steam or from open-ac Manager on a PC. Without either, copy them into a `base/` folder
+beside `cars/` and `tracks/` (`Documents/open-ac/base`), each where Assetto Corsa's install has it:
+
+- `system/data/surfaces.ini`
+- `cfg/audio.ini`
+- `content/sfx/common.bank` and `content/sfx/GUIDs.txt`
+- the folders `content/fonts`, `content/weather` and `content/texture/clouds`
+
+With every one of them there, and the app without them, the launcher copies them to the app's storage when it reads the
+open-ac folder: when the folder is chosen, when the launcher starts, and on Look again (press it once the copying onto the
+headset is over). `base/` is left as it was, and can be removed afterwards.
 
 Native code names the folder's files by paths that start with its tree URI
 (`content://com.android.externalstorage.documents/tree/primary%3ADocuments%2Fopen-ac/cars/abarth500/data.acd`); the

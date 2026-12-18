@@ -17,6 +17,7 @@
 #include "openac/mods/install.h"
 #include "openac/stream/pack_jobs.h"
 #include "launcher_jobs.h"
+#include "openac/transfer/base_folder.h"
 #include "openac/transfer/headset_link.h"
 #include "openac/ui/launcher_view.h"
 #include "openac/ui/pause_view.h"
@@ -469,6 +470,27 @@ launcher::Library library_in(const std::string& folder) {
 #endif
     std::printf("%s: %zu cars, %zu tracks, read in %.0f ms\n", content.c_str(), l.cars.size(), l.tracks.size(), double(SDL_GetTicksNS() - t0) / 1e6);
     return l;
+}
+
+#if defined(SDL_PLATFORM_ANDROID)
+// Whether the base files in the open-ac folder's base/ could not be copied (set on the reading's thread).
+std::atomic<bool> base_not_copied{false};
+#endif
+
+// The library read to go on from: on the headset, the game's files first, when the app lacks them and the player put
+// them in the open-ac folder's base/ by hand (android/README.md).
+launcher::Library library_to_start(const std::string& folder) {
+#if defined(SDL_PLATFORM_ANDROID)
+    const std::string game = app_game_folder();
+    if (!has_base_files(game))
+        if (const std::string base = transfer::base_folder_of(launcher::content_folder(folder)); !base.empty()) {
+            const Uint64 t0 = SDL_GetTicksNS();
+            std::string error;
+            if (transfer::copy_base_files(base, game, error)) std::printf("the base files copied from %s in %.0f ms\n", base.c_str(), double(SDL_GetTicksNS() - t0) / 1e6);
+            else std::fprintf(stderr, "the base files in %s: %s\n", base.c_str(), error.c_str()), base_not_copied = true;
+        }
+#endif
+    return library_in(folder);
 }
 
 // Steam's (docs/STEAM.md): its login, catalog and queue.
@@ -988,7 +1010,7 @@ int run_launcher(const LauncherOptions& o) {
         };
         const auto read_library_in = [&](const std::string& folder, bool adopting) {
             if (reading.valid()) reading.wait();
-            reading = std::async(std::launch::async, library_in, folder);
+            reading = std::async(std::launch::async, library_to_start, folder);
             adopt = adopting, reading_since = SDL_GetTicksNS();
             if (view) view->set_progress("", 0), view->show(LauncherView::Screen::Reading);
         };
@@ -1121,6 +1143,8 @@ int run_launcher(const LauncherOptions& o) {
                     if (link_none) view->set_headset({}, false);
 #if defined(SDL_PLATFORM_ANDROID)
                     view->set_base_files(base_files);
+#else
+                    view->set_base_files(!o.no_base_files);
 #endif
                     view->set_library(library, session), view->set_folder(session.folder, shown(session.folder));
                     view->set_lobby(lobby.lobby()); // (ours, before any)
@@ -1210,6 +1234,11 @@ int run_launcher(const LauncherOptions& o) {
                 if (reading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
                     launcher::Library l = reading.get();
                     idle = 0;
+#if defined(SDL_PLATFORM_ANDROID)
+                    // (before the library: the screen it goes on to depends on them; Steam is asked for them, if need be, now)
+                    base_files = has_base_files(app_game_folder()), view->set_base_files(base_files), steam_seen = ~0u;
+                    if (base_not_copied.exchange(false)) view->set_notice("The game's files in the base folder could not be copied. Is there room?");
+#endif
                     if (!adopt) {
                         library = std::move(l);
                         view->set_library(library, session);
@@ -1285,7 +1314,7 @@ int run_launcher(const LauncherOptions& o) {
 #if defined(SDL_PLATFORM_ANDROID)
                 // The game's files, from Steam once signed in when no PC sent them.
                 const bool base_queued = std::any_of(now.queue.begin(), now.queue.end(), [](const auto& d) { return d.kind == steam::Service::Kind::BaseFiles; });
-                if (!base_files && now.account == steam::Service::Account::SignedIn && now.catalog && !base_queued && now.arrived == steam_was.arrived)
+                if (!base_files && !reading.valid() && now.account == steam::Service::Account::SignedIn && now.catalog && !base_queued && now.arrived == steam_was.arrived)
                     steam->download(steam::Service::Kind::BaseFiles, "", app_game_folder());
 #endif
                 view->set_steam(now, catalog, free_bytes());
