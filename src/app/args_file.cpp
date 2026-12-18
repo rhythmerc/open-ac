@@ -265,7 +265,7 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
         std::snprintf(reach, sizeof reach, "%g", double(h.lights_scale));
         add("--lights-scale", reach);
     }
-    if (h.fade_sky) add("--fade-sky", "on"); // (as chosen on the debug panel)
+    if (!h.fade_sky) add("--fade-sky", "off"); // (as chosen on the debug panel)
     std::snprintf(reach, sizeof reach, "%g", double(h.taa_sharpen));
     add("--taa-sharpen", reach);
     if (!h.taa_sharpen_by_size) out.push_back("--taa-sharpen-fixed");

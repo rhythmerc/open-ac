@@ -507,7 +507,7 @@ struct DriveScene : HeadsetScene {
             else if (t >= 0 && t < all) open = 1 - float(std::max(t - out - kHeld, 0.0) / LoadingScreen::kOpen);
         }
         drive->set_fade_sky(chosen.fade_sky);
-        drive->set_fades(open, LoadingScreen::kFog, close);
+        drive->set_fades(open, LoadingScreen::kFog, LoadingScreen::blue(open), close);
         // Seen and heard from between the eyes, the seated space's x to the right.
         const gr::Mat4 seat = world_from_seated();
         gr::Vec3 at = seat.transform_point({0, 0, 0}), right = seat.transform_point({1, 0, 0}) - at, ahead = seat.transform_point({0, 0, -1}) - at;

@@ -7,7 +7,7 @@
 // Its frames are drawn on the GPU's thread: one after another while the drive is read on a thread of its own (frame()),
 // and between the uploads after it (due_frame(), as the GPU context's meanwhile). Then it leaves (leave()): drawn over the
 // drive's own frames (draw_over()), the logo fades, then the night clears to the drive's own fog
-// of its color, which opens outward from the player (fog(), Drive::set_fades).
+// of its color, which turns to the weather's as it opens outward from the player (fog(), Drive::set_fades).
 
 #if GT3R_XR
 
@@ -51,7 +51,10 @@ public:
     float fog() const;
     bool gone() const { return fog() <= 0; }
     static constexpr float kOpen = 1.15f; // s the fog takes to open
-    static constexpr gt3r::render::Vec3 kFog{8 / 255.0f, 36 / 255.0f, 100 / 255.0f}; // its color (display space)
+    static constexpr gt3r::render::Vec3 kFog{8 / 255.0f, 36 / 255.0f, 100 / 255.0f}; // its color as it begins (display space)
+    static constexpr float kTurning = 0.5f; // s from there that its color takes to turn from kFog to the weather's fog
+    // How much of kFog is left in it, 1 to 0, with the fog so closed (fog()).
+    static float blue(float fog);
     int frames() const { return frames_; }
     // The longest from one frame to the next so far, ms (the spinner stood still for it).
     double longest_ms() const { return double(longest_) / 1e6; }

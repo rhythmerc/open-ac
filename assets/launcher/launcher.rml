@@ -332,7 +332,7 @@
 		</button></div>
 			<div class="slot" data-if="traffic_fill == 'chosen'"><button class="place add" data-event-click="press_traffic"><p class="name">Add or remove cars</p></button></div>
 		</div>
-		<p class="small lanes" data-if="lanes_line != '' &amp;&amp; !traffic_missing">{{lanes_line}}</p>
+		<p class="small lanes" data-if="lanes_line != '' &amp;&amp; !traffic_missing &amp;&amp; traffic_density != 'off'">{{lanes_line}}</p>
 		<div class="cf-warn lanes-missing" data-if="traffic_missing"><line-icon class="caution" name="caution"/><p class="strong caution">Warning -- Missing traffic data</p><div class="grow"/><button class="link" data-event-click="traffic_more('open')">Details</button></div>
 		<div class="roam-start" data-if="headset &amp;&amp; starts.size &gt; 1"><p class="quiet">Start from</p><div class="grow"/>
 			<button class="round" data-event-click="step_start('-')"><line-icon name="left"/></button>

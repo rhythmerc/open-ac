@@ -150,7 +150,7 @@
 				<picture class="thumb" data-attr-src="c.picture"/><div class="t-words"><p class="t-name">{{c.name}}</p><p class="t-note">{{c.note}}</p></div>
 			</div></div></div>
 			<div class="grow"/>
-			<p class="lanes" data-if="lanes_line != ''">{{lanes_line}}</p>
+			<p class="lanes" data-if="lanes_line != '' &amp;&amp; density != 'off'">{{lanes_line}}</p>
 		</div>
 	</section>
 

@@ -101,7 +101,7 @@ public:
         float splash_reach = light::RainOptions{}.splash_reach;
         bool splash_open = false; // (checks) its window opened
         bool fades_open = false;  // (checks) the fades' window opened
-        bool fade_sky = false;    // HeadsetOptions::fade_sky
+        bool fade_sky = true;     // HeadsetOptions::fade_sky
         // The stick's steering assist by hand (Drive::pad_steering; kept by a restart, never saved), in its own window.
         sim::PadSteeringOptions pad_steering;
         bool pad_steering_open = false; // (checks) its window opened

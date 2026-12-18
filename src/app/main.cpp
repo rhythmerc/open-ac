@@ -955,7 +955,7 @@ int main(int argc, char** argv) {
         else if (a == "--half-rate") headset.half_rate = true;
         else if (a == "--warp-head-only") headset.warp_head_only = true;
         else if (a == "--loading-hold" && i + 1 < argc) headset.loading_hold = std::atof(argv[++i]);
-        else if (a == "--fade-sky" && i + 1 < argc) headset.fade_sky = std::string(argv[++i]) == "on";
+        else if (a == "--fade-sky" && i + 1 < argc) headset.fade_sky = std::string(argv[++i]) != "off";
         else if (a == "--exit-after" && i + 1 < argc) headset.exit_after = std::atof(argv[++i]);
         else if (a == "--frames" && i + 1 < argc) headset.frames = std::atoi(argv[++i]);
         else if (a == "--copies" && i + 1 < argc) headset.copies = std::atoi(argv[++i]);

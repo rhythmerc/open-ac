@@ -2,7 +2,8 @@
 // The headset's loading screen (src/app/loading_screen.h): a dark blue floor under the player, paler into the distance, and
 // the night beyond it. They meet in a soft horizon, the floor the brighter side, with a little haze standing over it. Low
 // mist drifts on the floor, in place there (metres, each eye's own view of it), so it lies flat and at a depth. Over the
-// whole target; the colours are sRGB values. Leaving, it clears off the drive drawn under it, the haze last.
+// whole target; the colours are sRGB values. Leaving, it clears off the drive drawn under it, evenly: the fog
+// there turns paler meanwhile.
 
 layout(set = 3, binding = 0) uniform LoadingUniforms {
     vec4 state; // seconds; 1: the target takes linear light; how far faded in, 0..1; how far cleared away, 0..1
@@ -45,11 +46,10 @@ void main() {
     const float above = max(up, 0.0);
     vec3 sky_color = mix(kSky, kZenith, smoothstep(0.0, 0.9, above));
     sky_color = mix(sky_color, kFar, 0.58 * exp(-above / 0.085));
-    const float haze = exp(-abs(up) / 0.16);
     vec3 c = mix(floor_color, sky_color, smoothstep(-0.030, 0.034, up)) * state.z;
     // So dark a gradient shows its steps in 8 bits: half a step of noise each way.
     c = max(c + (noise(gl_FragCoord.xy) - 0.5) / 255.0, 0.0);
-    float cover = 1.0 - smoothstep(0.0, 1.0, state.w * 1.5 - 0.5 * haze);
+    float cover = 1.0 - smoothstep(0.0, 1.0, state.w);
     if (state.y > 0.5) {
         c = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
         cover = 1.0 - pow(1.0 - cover, 2.2); // (as even to the eye as it would be blended in sRGB)

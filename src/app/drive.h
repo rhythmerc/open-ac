@@ -259,10 +259,11 @@ public:
     // The clouds' (ForwardRenderer::update_clouds): without the fades below where the fog hides them.
     const render::Lighting& clouds_lighting() const { return fade_sky_gaps() ? faded_ : light_; }
     // The drive coming into view and going out of it, each frame (0: neither), in lighting() and the sound. `opening`, 1 to
-    // 0: a fog of `color` (display space) about the eyes, its face going out from them until all is clear. `closing`, 0 to
+    // 0: a fog about the eyes, its face going out from them until all is clear, of `color` (display space) for its share
+    // `tint`, 1 to 0, and the weather's fog's for the rest. `closing`, 0 to
     // 1: to black as a race's end does (race_fade), its fog closing in.
-    void set_fades(float opening, const gt3r::render::Vec3& color, float closing);
-    // Going to black, the sky in the fog's own color, so that the two go as one; off: the sky darkens sooner, gaps of it dark
+    void set_fades(float opening, const gt3r::render::Vec3& color, float tint, float closing);
+    // Going to black, the sky in the fog's own color, so that the two go as one (the default); off: the sky darkens sooner, gaps of it dark
     // between what the fog has taken.
     void set_fade_sky(bool on) { fade_sky_ = on; }
     float fade() const { return fade_; } // to black, 0..1: a race's end or `closing`
@@ -721,7 +722,8 @@ private:
     float fade_ = 0;                      // to black, as last applied: race_fade() or closing_
     float opening_ = 0, closing_ = 0;     // set_fades'
     gt3r::render::Vec3 opening_color_{};
-    bool fade_sky_ = false;
+    float opening_tint_ = 0; // how much of it
+    bool fade_sky_ = true;
     bool fade_sky_gaps() const { return fade_ > 0 && opening_ <= 0 && !fade_sky_; }
     void apply_fades();
     bool race_told_ = false;              // the player's finish logged

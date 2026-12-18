@@ -139,6 +139,8 @@ void LoadingScreen::advance(double dt) {
 
 float LoadingScreen::fog() const { return leaving_ < 0 ? 1.0f : 1 - std::clamp((leaving_ - kOpenFrom) / kOpen, 0.0f, 1.0f); }
 
+float LoadingScreen::blue(float fog) { return 1 - eased((1 - fog) * kOpen / kTurning); }
+
 void LoadingScreen::draw_over(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* eyes, int width, int height) {
     if (leaving_ >= kClearFrom + kClear) return;
     draw(cmd, eyes, width, height);

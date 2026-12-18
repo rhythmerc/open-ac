@@ -963,11 +963,11 @@ void HeadsetMenu::draw_fades(int w, int h, Live& live, Action& action) {
     ImGui::SetNextWindowPos(ImVec2(float(w) * 0.5f, float(h) * 0.5f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     if (ImGui::Begin("Fades", &fades_open_, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::TextDisabled("Leaving, the sky");
+        if (ImGui::RadioButton("One with the fog", live.fade_sky)) live.fade_sky = true;
+        ImGui::SetItemTooltip("The sky takes the fog's color, and both go to black together (--fade-sky on, the default)");
+        ImGui::SameLine();
         if (ImGui::RadioButton("Dark gaps", !live.fade_sky)) live.fade_sky = false;
         ImGui::SetItemTooltip("The sky goes dark sooner than the fog: gaps of it between what the fog has taken (--fade-sky off)");
-        ImGui::SameLine();
-        if (ImGui::RadioButton("One with the fog", live.fade_sky)) live.fade_sky = true;
-        ImGui::SetItemTooltip("The sky takes the fog's color, and both go to black together (--fade-sky on)");
         ImGui::Separator();
         const ImVec2 button(200, ImGui::GetFrameHeight() * 1.6f);
         if (ImGui::Button("Play exit", button)) action = Action::PlayExit;

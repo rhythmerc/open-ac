@@ -2672,9 +2672,9 @@ void Drive::reset() {
     place_parts();
 }
 
-void Drive::set_fades(float opening, const gr::Vec3& color, float closing) {
+void Drive::set_fades(float opening, const gr::Vec3& color, float tint, float closing) {
     if (opening <= 0 && closing <= 0 && opening_ <= 0 && closing_ <= 0) return;
-    opening_ = std::clamp(opening, 0.0f, 1.0f), opening_color_ = color, closing_ = std::clamp(closing, 0.0f, 1.0f);
+    opening_ = std::clamp(opening, 0.0f, 1.0f), opening_color_ = color, opening_tint_ = std::clamp(tint, 0.0f, 1.0f), closing_ = std::clamp(closing, 0.0f, 1.0f);
     apply_fades();
 }
 
@@ -2708,7 +2708,8 @@ void Drive::apply_fades() {
     const float hidden = hidden_at(closed), power = light_.linear ? 2.2f : 1.0f;
     const auto to = [](const gr::Vec3& c, float p) { return gr::Vec3{std::pow(std::max(c.x, 0.0f), p), std::pow(std::max(c.y, 0.0f), p), std::pow(std::max(c.z, 0.0f), p)}; };
     gr::Vec3 color = to(light_.fog, 1 / power); // (display space)
-    color = (color + (opening_color_ - color) * hidden_at(opening_)) * keep;
+    if (opening_ > 0) color = color + (opening_color_ - color) * opening_tint_;
+    color = color * keep;
     faded_ = light_;
     faded_.sun_strength *= keep, faded_.highlight *= keep, faded_.ambient = faded_.ambient * keep;
     faded_.fog = to(color, power);
