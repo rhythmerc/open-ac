@@ -374,6 +374,7 @@ struct DriveScene : HeadsetScene {
     VibrationTest vibration;
     ControllerFeel controller_feel; // what the hands feel while driving (quiet while the vibration test plays)
     bool feel_quiet = false;
+    feel::Steering steering = feel::Steering::Motion; // how the car is steered (the haptics' profile): the last driven with
     // The controls' hints beside the wheel (controls_hints.h): every drive with Always show controls tutorial, else until
     // seen through once; the gears' as well with a manual gearbox, until seen once with one.
     ControlsHints hints{opt.tutorial_always || !opt.tutorial_seen, current.manual && (opt.tutorial_always || !opt.shift_tutorial_seen)};
@@ -728,7 +729,7 @@ struct DriveScene : HeadsetScene {
             shown.manual = current.manual, shown.aids = current.aids, shown.stick_assist = current.stick_assist, shown.enhanced_lighting = drive->look().lighting_on();
             if (const auto w = roam_weather(*drive)) pause->weather(*w); // (the clock moved on since)
             if (const auto o = pause_online(*drive)) pause->online(*o);
-            pause->open(drive->timer(), shown);
+            pause->open(drive->timer(), shown, steering == feel::Steering::Stick);
             if (ended) pause->race(drive->race_final()), pause->show(ui::PauseView::Screen::Results);
             if (!opt.pause.empty() && !pause_checked) {
                 pause_checked = true;
@@ -787,13 +788,18 @@ struct DriveScene : HeadsetScene {
             if (!feel_quiet) controller_feel.stop(session), feel_quiet = true;
         } else {
             feel_quiet = false;
+            // The profile by how the car is steered: Motion's while the grips hold the wheel, Stick's otherwise (the
+            // stick steers then); under the menu, the last driven with.
+            const bool driving = !menu_open && !loading();
+            if (driving) steering = session.wheel_held() ? feel::Steering::Motion : feel::Steering::Stick;
+            const feel::HapticProfile& hp = chosen.haptics[steering];
+            const bool held = session.wheel_held() && driving; // (the lock and the push: the motion wheel's alone)
             feel::WheelLockSettings lock;
-            lock.strength = chosen.lock_strength, lock.other_hand = chosen.other_hand;
+            lock.strength = hp.lock_strength, lock.other_hand = chosen.other_hand;
             feel::SteeringPushSettings push;
-            push.strength = chosen.steer_push_strength, push.hz = chosen.steer_push_hz, push.other_hand = chosen.other_hand;
+            push.strength = hp.steer_push_strength, push.hz = chosen.steer_push_hz, push.other_hand = chosen.other_hand;
             feel::TireCueSettings tires;
-            tires.lockup = chosen.lockup_cue, tires.spin = chosen.spin_cue, tires.slide = chosen.slide_cue;
-            const bool held = session.wheel_held() && !menu_open && !loading();
+            tires.lockup = hp.lockup_cue, tires.spin = hp.spin_cue, tires.slide = hp.slide_cue;
             const sim::CarSim* car = drive ? drive->physics() : nullptr;
             ControllerFeel::Road road;
             ControllerFeel::Impacts impacts;
@@ -812,13 +818,17 @@ struct DriveScene : HeadsetScene {
                 impacts.touching = s.body_touching, impacts.scrape = float(s.body_slide);
                 impacts.scrape_side = s.body_touching ? drive->side_of(s.body_point) : 0.0f;
             }
-            impacts.settings.hits = chosen.hit_cue, impacts.settings.scrapes = chosen.scrape_cue;
-            impacts.on = held && chosen.impacts;
-            road.settings.bumps = chosen.bump_cue, road.settings.surfaces = chosen.surface_cue;
-            road.on = held && chosen.road_feel;
+            impacts.settings.hits = hp.hit_cue, impacts.settings.scrapes = hp.scrape_cue;
+            impacts.on = driving && hp.impacts;
+            road.settings.bumps = hp.bump_cue, road.settings.surfaces = hp.surface_cue;
+            road.on = driving && hp.road_feel;
+            ControllerFeel::Drivetrain drivetrain;
+            if (car) drivetrain.gear = car->state().gear, drivetrain.throttle = drive->throttle();
+            drivetrain.shift.strength = hp.shift_cue, drivetrain.abs.strength = hp.abs_cue;
+            drivetrain.shift_on = driving && hp.shift_kick, drivetrain.abs_on = driving && hp.abs_pulse;
             controller_feel.update(session, session.wheel_turn(), 0.5f * float(wheel_turn()), car ? &car->state() : nullptr,
-                                   held && chosen.lock_cue, held && chosen.steer_push, held && chosen.tire_cues, lock,
-                                   push, tires, road, impacts);
+                                   held && hp.lock_cue, held && hp.steer_push, driving && hp.tire_cues, lock, push, tires,
+                                   road, impacts, drivetrain);
         }
         session.set_a_clicks(menu_open);
         if (menu_open && !debug_open) draw_pause(r, w, h, session);
@@ -863,14 +873,8 @@ struct DriveScene : HeadsetScene {
         p.on = session.pointer(p.u, p.v, p.pressed);
         HeadsetMenu::Live live;
         live.hud = chosen.hud, live.numbers = chosen.debug_hud, live.mirrors = chosen.mirrors, live.wheel_degrees = chosen.wheel_degrees;
-        live.lock_cue = chosen.lock_cue, live.lock_strength = chosen.lock_strength;
-        live.steer_push = chosen.steer_push, live.steer_push_strength = chosen.steer_push_strength;
-        live.steer_push_hz = chosen.steer_push_hz;
-        live.tire_cues = chosen.tire_cues, live.lockup_cue = chosen.lockup_cue, live.spin_cue = chosen.spin_cue;
-        live.slide_cue = chosen.slide_cue;
-        live.road_feel = chosen.road_feel, live.bump_cue = chosen.bump_cue, live.surface_cue = chosen.surface_cue;
-        live.impacts = chosen.impacts, live.hit_cue = chosen.hit_cue, live.scrape_cue = chosen.scrape_cue;
-        live.other_hand = chosen.other_hand;
+        live.haptics = chosen.haptics, live.steer_push_hz = chosen.steer_push_hz, live.other_hand = chosen.other_hand;
+        live.steering = steering;
         live.mirror_perspective = chosen.mirror_perspective, live.mirror_stereo = chosen.mirror_stereo;
         live.car_wheel_degrees = int(std::lround(2.0f * drive->steer_lock()));
         live.space_warp = chosen.space_warp, live.space_warp_running = session.space_warp();
@@ -963,14 +967,7 @@ struct DriveScene : HeadsetScene {
         chosen.render_scale = live.render_scale, chosen.dynamic_resolution = live.dynamic_resolution;
         chosen.dynamic_upscale = live.dynamic_upscale, chosen.dynamic_hold = live.dynamic_hold;
         chosen.dynamic_least = live.dynamic_least;
-        chosen.lock_cue = live.lock_cue, chosen.lock_strength = live.lock_strength;
-        chosen.steer_push = live.steer_push, chosen.steer_push_strength = live.steer_push_strength;
-        chosen.steer_push_hz = live.steer_push_hz;
-        chosen.tire_cues = live.tire_cues, chosen.lockup_cue = live.lockup_cue, chosen.spin_cue = live.spin_cue;
-        chosen.slide_cue = live.slide_cue;
-        chosen.road_feel = live.road_feel, chosen.bump_cue = live.bump_cue, chosen.surface_cue = live.surface_cue;
-        chosen.impacts = live.impacts, chosen.hit_cue = live.hit_cue, chosen.scrape_cue = live.scrape_cue;
-        chosen.other_hand = live.other_hand;
+        chosen.haptics = live.haptics, chosen.steer_push_hz = live.steer_push_hz, chosen.other_hand = live.other_hand;
         if (live.wheel_degrees != chosen.wheel_degrees || live.refresh_hz != session.settings().refresh_hz ||
             live.space_warp != chosen.space_warp || live.half_rate != chosen.half_rate) {
             chosen.wheel_degrees = live.wheel_degrees, chosen.refresh_hz = live.refresh_hz, chosen.space_warp = live.space_warp;

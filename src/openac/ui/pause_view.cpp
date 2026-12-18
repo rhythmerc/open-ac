@@ -93,6 +93,7 @@ struct PauseView::State {
 
     // Bound.
     Rml::String v_screen = "session", v_tab = "view", where;
+    Rml::String v_feel = "motion"; // the Wheel tab's haptics shown: "motion" or "stick"
     bool v_headset = false, v_debug = false, recentered = false, timed = false, race = false;
     Rml::String hero, hero_gain;
     bool hero_quiet = false, hero_long = false, fresh = false, waiting = false;
@@ -183,7 +184,7 @@ bool PauseView::State::bind() {
     c.RegisterArray<std::vector<Line>>(), c.RegisterArray<std::vector<Sector>>(), c.RegisterArray<std::vector<Part>>(), c.RegisterArray<std::vector<LapRow>>();
     bool ok = true;
     const std::pair<const char*, Rml::String*> texts[] = {
-        {"screen", &v_screen}, {"tab", &v_tab}, {"where", &where}, {"hero", &hero}, {"hero_gain", &hero_gain}, {"result", &result},
+        {"screen", &v_screen}, {"tab", &v_tab}, {"feel", &v_feel}, {"where", &where}, {"hero", &hero}, {"hero_gain", &hero_gain}, {"result", &result},
         {"result_delta", &result_delta}, {"saved", &saved}, {"mirrors", &v_mirrors}, {"msaa", &v_msaa}, {"reflections", &v_reflections}, {"abs", &v_abs}, {"tc", &v_tc},
         {"r_where", &r_where}, {"r_place", &r_place}, {"r_of", &r_of}, {"r_gap_name", &r_gap_name}, {"r_gap", &r_gap},
         {"r_started", &r_started}, {"r_moved", &r_moved}, {"r_best", &r_best}, {"r_note", &r_note}, {"fog_fig", &fog_fig},
@@ -199,8 +200,12 @@ bool PauseView::State::bind() {
         {"roam", &roam}, {"traffic", &v_traffic}, {"made", &made}, {"raining", &raining}, {"sun_up", &sun_up}, {"looks_fixed", &looks_fixed},
         {"online", &v_online}, {"online_host", &online_host}, {"locked", &locked}};
     for (const auto& [name, to] : flags) ok &= c.Bind(name, to);
-    const std::pair<const char*, int*> numbers[] = {{"wheel", &settings.wheel_degrees}, {"least", &settings.min_resolution}, {"force", &settings.steering_force}, {"lock", &settings.wheel_lock},
-                                                    {"tires", &settings.tires}, {"road", &settings.road}, {"hits", &settings.hits}, {"stick", &settings.stick_assist},
+    const std::pair<const char*, int*> numbers[] = {{"wheel", &settings.wheel_degrees}, {"least", &settings.min_resolution}, {"force", &settings.motion_haptics.steering_force}, {"lock", &settings.motion_haptics.wheel_lock},
+                                                    {"tires", &settings.motion_haptics.tires}, {"road", &settings.motion_haptics.road}, {"hits", &settings.motion_haptics.hits},
+                                                    {"shifts", &settings.motion_haptics.shifts}, {"abs_cue", &settings.motion_haptics.abs},
+                                                    {"stick_tires", &settings.stick_haptics.tires}, {"stick_road", &settings.stick_haptics.road},
+                                                    {"stick_hits", &settings.stick_haptics.hits}, {"stick_shifts", &settings.stick_haptics.shifts},
+                                                    {"stick_abs_cue", &settings.stick_haptics.abs}, {"stick", &settings.stick_assist},
                                                     {"rain", &v_rain}, {"clouds", &v_clouds}, {"fog", &v_fog}, {"wind", &v_wind}, {"storm", &v_storm},
                                                     {"time", &v_time}};
     for (const auto& [name, to] : numbers) ok &= c.Bind(name, to);
@@ -220,7 +225,7 @@ bool PauseView::State::bind() {
     ok &= c.Bind("players", &players);
     ok &= c.Bind("looks", &looks) && c.Bind("paces", &paces) && c.Bind("densities", &densities) && c.Bind("traffic_cars", &traffic_cars);
     ok &= c.Bind("lines", &lines) && c.Bind("sectors", &sectors) && c.Bind("parts", &parts) && c.Bind("sector_names", &sector_names) && c.Bind("laps", &laps) && c.Bind("standings", &standings);
-    for (const char* name : {"resume", "to_start", "recenter", "settings", "controls", "debug", "end", "exit", "restart", "tab", "set", "side", "pick_look", "pick_pace", "pick_density"})
+    for (const char* name : {"resume", "to_start", "recenter", "settings", "controls", "debug", "end", "exit", "restart", "tab", "feel", "set", "side", "pick_look", "pick_pace", "pick_density"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) { event(name, args); });
     model = c.GetModelHandle();
     return ok;
@@ -234,6 +239,7 @@ void PauseView::State::event(const std::string& name, const Rml::VariantList& ar
     if (name == "settings") set_screen(screen == Screen::Settings ? Screen::Session : Screen::Settings);
     else if (name == "controls") set_screen(screen == Screen::Controls ? Screen::Session : Screen::Controls);
     else if (name == "tab" && !(v_headset && arg(0) == "picture")) v_tab = arg(0), dirty(); // (the headset's picture: its defaults)
+    else if (name == "feel" && (arg(0) == "motion" || arg(0) == "stick")) v_feel = arg(0), dirty();
     else if (name == "side" && (arg(0) == "weather" || (arg(0) == "traffic" && v_traffic) || (arg(0) == "players" && v_online)))
         side = arg(0), dirty();
     else if ((name == "pick_look" || name == "pick_pace" || name == "pick_density") && locked) {
@@ -536,9 +542,10 @@ std::unique_ptr<PauseView> PauseView::create(SDL_Renderer* renderer, const Optio
     return s.document ? std::move(v) : nullptr;
 }
 
-void PauseView::open(const hud::LapTimer* timer, const PlayerSettings& settings) {
+void PauseView::open(const hud::LapTimer* timer, const PlayerSettings& settings, bool stick) {
     State& s = *s_;
     s.settings = s.told = settings;
+    s.v_feel = stick ? "stick" : "motion";
     s.show_names();
     if ((!s.options.headset && s.v_tab == "wheel") || (s.options.headset && s.v_tab == "picture")) s.v_tab = "view";
     s.recentered = s.pressed = s.stick_free = false;
@@ -568,6 +575,7 @@ void PauseView::online(const Options::Online& now) {
 
 void PauseView::show(Screen screen, const std::string& tab) {
     if (tab == "weather" || (tab == "traffic" && s_->v_traffic) || (tab == "players" && s_->v_online)) s_->side = tab;
+    else if (tab == "wheel-stick") s_->v_tab = "wheel", s_->v_feel = "stick";
     else if (!tab.empty() && tab != "traffic" && tab != "players") s_->v_tab = s_->v_headset && tab == "picture" ? "view" : tab;
     s_->set_screen(screen);
     if (screen == Screen::Results) s_->focus(s_->race ? "continue" : "restart");

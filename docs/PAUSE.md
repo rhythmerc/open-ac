@@ -102,7 +102,7 @@ They apply at once, behind the screen.
 | View | Camera, HUD, Mirrors | HUD, Mirrors, Always show controls tutorial, Lighting |
 | Assists | Transmission: Auto, Manual; ABS, Traction control: Off, Factory, On | the same |
 | Picture | Lighting: Vanilla, Enhanced; MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | Sharpen; Grass and Bushes; Dynamic Resolution; Minimum Resolution: 60, 70, 80, 90%; Application Space Warp |
-| Wheel | | Wheel turn; haptics: Steering force, Wheel lock, Tires, Road, Hits |
+| Wheel | | Wheel turn; haptics, Motion: Steering force, Wheel lock, Tires, Road, Hits, Gear shifts, ABS; Stick: Tires, Road, Hits, Gear shifts, ABS |
 
 - **Mirrors**: Basic is one picture for all of them; Perspective-Correct is each mirror's own reflection, and in the headset
   one for each eye.
@@ -139,6 +139,9 @@ They apply at once, behind the screen.
 - **Always show controls tutorial** ("Useful for demoing"; off by default): the first drive's hints beside the wheel
   ([DRIVING.md](DRIVING.md) "Hints") every drive, not only until they have been seen (`--tutorial-always`).
 - **Haptics**: a strength stands for all of its group (Tires: locking, spinning, sliding), shown as the strongest. 0 is off.
+  Two profiles ([FEEL.md](FEEL.md) "Profiles"), each its own strengths: Motion's while the grips hold the wheel, Stick's
+  while the stick steers (no Steering force or Wheel lock: a stick has no wheel to push). The pause screen opens on the
+  one last driven with (`--pause-shot --screen wheel-stick`, the launcher's `--screen settings-wheel-stick`: Stick's).
 - A setting left alone keeps what the debug panel or the arguments made of it, however fine.
 - **Kept**: on a PC in `settings.json` in the player's folder (arguments win over it; `--shot` and `--report` runs don't
   read it). On the Quest in `args.txt`, with the debug panel's (android/README.md). A headset on a PC keeps none yet.
@@ -147,7 +150,7 @@ They apply at once, behind the screen.
   without a `settings.json` yet. A new install on the Quest (2026-12-14, the user's own settings) starts with the headset's
   antialiasing (above), the eyes at 1.25 of the headset's size, Sharpen, Dynamic Resolution and Application
   Space Warp on with steady edges (margin 8), a texture bias of -1 under TAA, no debug HUD, the user's haptics (steering
-  push 0.5, the far hand 0.54, lock-up, spin and slide cues 0.25, surfaces 0.23), Basic mirrors and Native upscaling
+  push 0.5, the far hand 0.54, lock-up, spin and slide cues 0.25, surfaces 0.23; Stick's: 0.35 and 0.3), Basic mirrors and Native upscaling
   (the debug panel's); reflections at 256, fixed. `saved_args` in `src/app/args_file.cpp`; an
   `args.txt` already there keeps its own. Reflections of the sky gave the Quest 3's dynamic resolution about a fifth
   more at a choke point in SRP's city (the user's measure). Mirrors were Perspective-Correct (and Stereo) until 2026-12-12: in a night drive at SRP with 40 cars of

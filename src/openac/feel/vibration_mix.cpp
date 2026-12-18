@@ -10,7 +10,8 @@ namespace openac::feel {
 namespace {
 
 constexpr double kTau = 6.283185307179586;
-constexpr double kLockupHz = 110, kSpinHz = 220, kSlideHz = 400, kRoadHz = 160, kScrapeHz = 250, kThumpHz = 70;
+constexpr double kLockupHz = 110, kSpinHz = 220, kSlideHz = 400, kRoadHz = 160, kScrapeHz = 250, kThumpHz = 70, kKickHz = 90, kAbsHz = 120;
+constexpr double kKickFall = 0.025, kAbsKnock = 0.025; // s
 
 double wrap(double p) { return p - std::floor(p); }
 
@@ -32,7 +33,7 @@ float VibrationMix::next_random() {
 
 bool VibrationMix::quiet() const {
     return last_.push <= 0 && last_.lockup <= 0 && last_.spin <= 0 && last_.slide <= 0 && last_.surface <= 0 &&
-           last_.scrape <= 0 && thump_ < 1e-3f && bump_ <= 0 && bumps_at_ + 1 >= double(bumps_.size());
+           last_.scrape <= 0 && last_.abs <= 0 && thump_ < 1e-3f && kick_wait_ < 0 && kick_age_ < 0 && bump_ <= 0 && bumps_at_ + 1 >= double(bumps_.size());
 }
 
 void VibrationMix::add_bumps(const float* amplitude, int count, double rate) {
@@ -52,6 +53,11 @@ void VibrationMix::thump(float amplitude, float seconds) {
     thump_ = amplitude, thump_fall_ = float(std::log(3.0) / seconds);
 }
 
+void VibrationMix::kick(float amplitude, double delay) {
+    if (!(amplitude > 0) || (kick_wait_ >= 0 && amplitude <= kick_)) return;
+    kick_ = amplitude, kick_wait_ = std::max(delay, 0.0), kick_age_ = -1;
+}
+
 void VibrationMix::render(const MixTargets& to, double rate, float* out, int count) {
     if (count <= 0 || rate <= 0) return;
     const MixTargets from = last_;
@@ -64,7 +70,7 @@ void VibrationMix::render(const MixTargets& to, double rate, float* out, int cou
         const auto at = [&](float a, float b) { return a + (b - a) * u; };
         const float push = at(from.push, to.push), lockup = at(from.lockup, to.lockup), spin = at(from.spin, to.spin);
         const float slide = at(from.slide, to.slide), surface = at(from.surface, to.surface);
-        const float surface_hz = at(from.surface_hz, to.surface_hz), scrape = at(from.scrape, to.scrape);
+        const float surface_hz = at(from.surface_hz, to.surface_hz), scrape = at(from.scrape, to.scrape), abs = at(from.abs, to.abs);
         // The bumps: between the two around where playing is; past the last, it fades (15 ms) until more come.
         const size_t b = size_t(bumps_at_);
         if (b + 1 < bumps_.size()) {
@@ -88,6 +94,19 @@ void VibrationMix::render(const MixTargets& to, double rate, float* out, int cou
         if (scrape > 0) x += scrape * std::min(0.3f + 3.0f * std::fabs(grit_), 1.0f) * float(std::sin(kTau * scrape_phase_));
         if (thump_ >= 1e-3f) x += thump_ * float(std::sin(kTau * thump_phase_)), thump_ *= thump_k;
         else thump_ = 0;
+        // The kick: waiting, then a knock (its tone from its start: the same knock each time).
+        if (kick_wait_ >= 0 && (kick_wait_ -= dt) < 0) kick_age_ = 0;
+        if (kick_age_ >= 0) {
+            const double rise = 1 / kKickHz;
+            const double e = kick_age_ < rise ? std::sin(kTau / 4 * kick_age_ / rise) : std::exp(-(kick_age_ - rise) / kKickFall);
+            x += kick_ * float(e * std::sin(kTau * kKickHz * kick_age_));
+            kick_age_ += dt;
+            if (kick_age_ > rise + 6 * kKickFall) kick_age_ = -1;
+        }
+        // The ABS's knocks: a burst of kAbsKnock at the start of each cycle, rounded (half a sine) and its tone from its start.
+        const double knock = abs_phase_ / kAbsPace;
+        if (abs > 0 && knock < kAbsKnock) x += abs * float(std::sin(kTau / 2 * knock / kAbsKnock) * std::sin(kTau * kAbsHz * knock));
+        abs_phase_ = wrap(abs_phase_ + kAbsPace * dt);
         out[i] = soft_limit(x);
         push_phase_ = wrap(push_phase_ + at(from.push_hz, to.push_hz) * dt);
         lockup_phase_ = wrap(lockup_phase_ + kLockupHz * dt);

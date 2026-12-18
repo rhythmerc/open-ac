@@ -568,17 +568,38 @@
 		<div class="set-tab" data-if="set_tab == 'wheel'">
 			<div class="setting slim"><div class="what"><p>Wheel turn</p><p class="about">Your hands, lock to lock</p></div>
 				<div class="gauge"><gauge-ticks min="90" max="360" data-attr-at="s_wheel"/><input type="range" min="90" max="360" step="10" data-value="s_wheel"/></div><p class="value">{{s_wheel}}°</p></div>
-			<h3>HAPTICS</h3>
-			<div class="setting slim"><div class="what"><p>Steering force</p><p class="about">The front tires working</p></div>
-				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_force"/><input type="range" min="0" max="100" step="5" data-value="s_force"/></div><p class="value">{{s_force == 0 ? 'Off' : s_force + '%'}}</p></div>
-			<div class="setting slim"><div class="what"><p>Wheel lock</p><p class="about">The end of the wheel’s turn</p></div>
-				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_lock"/><input type="range" min="0" max="100" step="5" data-value="s_lock"/></div><p class="value">{{s_lock == 0 ? 'Off' : s_lock + '%'}}</p></div>
-			<div class="setting slim"><div class="what"><p>Tires</p><p class="about">Locking, spinning, sliding</p></div>
-				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_tires"/><input type="range" min="0" max="100" step="5" data-value="s_tires"/></div><p class="value">{{s_tires == 0 ? 'Off' : s_tires + '%'}}</p></div>
-			<div class="setting slim"><div class="what"><p>Road</p><p class="about">Bumps, kerbs, rough ground</p></div>
-				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_road"/><input type="range" min="0" max="100" step="5" data-value="s_road"/></div><p class="value">{{s_road == 0 ? 'Off' : s_road + '%'}}</p></div>
-			<div class="setting slim"><div class="what"><p>Hits</p><p class="about">Walls and scrapes</p></div>
-				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_hits"/><input type="range" min="0" max="100" step="5" data-value="s_hits"/></div><p class="value">{{s_hits == 0 ? 'Off' : s_hits + '%'}}</p></div>
+			<div class="haptics-head"><h3>HAPTICS</h3><div class="tabs sub">
+				<button class="word" data-class-on="s_feel == 'motion'" data-event-click="feel('motion')"><p class="keep">Motion</p><p class="show">Motion</p></button>
+				<button class="word" data-class-on="s_feel == 'stick'" data-event-click="feel('stick')"><p class="keep">Stick</p><p class="show">Stick</p></button>
+			</div></div>
+			<div class="haptics" data-if="s_feel == 'motion'">
+				<div class="setting slim"><div class="what"><p>Steering force</p><p class="about">The front tires working</p></div>
+					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_force"/><input type="range" min="0" max="100" step="5" data-value="s_force"/></div><p class="value">{{s_force == 0 ? 'Off' : s_force + '%'}}</p></div>
+				<div class="setting slim"><div class="what"><p>Wheel lock</p><p class="about">The end of the wheel’s turn</p></div>
+					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_lock"/><input type="range" min="0" max="100" step="5" data-value="s_lock"/></div><p class="value">{{s_lock == 0 ? 'Off' : s_lock + '%'}}</p></div>
+				<div class="setting slim"><div class="what"><p>Tires</p><p class="about">Locking, spinning, sliding</p></div>
+					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_tires"/><input type="range" min="0" max="100" step="5" data-value="s_tires"/></div><p class="value">{{s_tires == 0 ? 'Off' : s_tires + '%'}}</p></div>
+				<div class="setting slim"><div class="what"><p>Road</p><p class="about">Bumps, kerbs, rough ground</p></div>
+					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_road"/><input type="range" min="0" max="100" step="5" data-value="s_road"/></div><p class="value">{{s_road == 0 ? 'Off' : s_road + '%'}}</p></div>
+				<div class="setting slim"><div class="what"><p>Hits</p><p class="about">Walls and scrapes</p></div>
+					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_hits"/><input type="range" min="0" max="100" step="5" data-value="s_hits"/></div><p class="value">{{s_hits == 0 ? 'Off' : s_hits + '%'}}</p></div>
+				<div class="setting slim"><div class="what"><p>Gear shifts</p><p class="about">A kick as each gear goes in</p></div>
+					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_shifts"/><input type="range" min="0" max="100" step="5" data-value="s_shifts"/></div><p class="value">{{s_shifts == 0 ? 'Off' : s_shifts + '%'}}</p></div>
+				<div class="setting slim"><div class="what"><p>ABS</p><p class="about">Pulses in the brake hand</p></div>
+					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_abs_cue"/><input type="range" min="0" max="100" step="5" data-value="s_abs_cue"/></div><p class="value">{{s_abs_cue == 0 ? 'Off' : s_abs_cue + '%'}}</p></div>
+			</div>
+			<div class="haptics" data-if="s_feel == 'stick'">
+				<div class="setting slim"><div class="what"><p>Tires</p><p class="about">Locking, spinning, sliding</p></div>
+					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_stick_tires"/><input type="range" min="0" max="100" step="5" data-value="s_stick_tires"/></div><p class="value">{{s_stick_tires == 0 ? 'Off' : s_stick_tires + '%'}}</p></div>
+				<div class="setting slim"><div class="what"><p>Road</p><p class="about">Bumps, kerbs, rough ground</p></div>
+					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_stick_road"/><input type="range" min="0" max="100" step="5" data-value="s_stick_road"/></div><p class="value">{{s_stick_road == 0 ? 'Off' : s_stick_road + '%'}}</p></div>
+				<div class="setting slim"><div class="what"><p>Hits</p><p class="about">Walls and scrapes</p></div>
+					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_stick_hits"/><input type="range" min="0" max="100" step="5" data-value="s_stick_hits"/></div><p class="value">{{s_stick_hits == 0 ? 'Off' : s_stick_hits + '%'}}</p></div>
+				<div class="setting slim"><div class="what"><p>Gear shifts</p><p class="about">A kick as each gear goes in</p></div>
+					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_stick_shifts"/><input type="range" min="0" max="100" step="5" data-value="s_stick_shifts"/></div><p class="value">{{s_stick_shifts == 0 ? 'Off' : s_stick_shifts + '%'}}</p></div>
+				<div class="setting slim"><div class="what"><p>ABS</p><p class="about">Pulses in the brake hand</p></div>
+					<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="s_stick_abs_cue"/><input type="range" min="0" max="100" step="5" data-value="s_stick_abs_cue"/></div><p class="value">{{s_stick_abs_cue == 0 ? 'Off' : s_stick_abs_cue + '%'}}</p></div>
+			</div>
 		</div>
 		<div class="set-tab general" data-if="set_tab == 'general'">
 		<section class="set-row" data-if="steam_on">

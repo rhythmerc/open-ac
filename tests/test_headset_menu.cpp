@@ -144,12 +144,22 @@ TEST(headset_args_player_settings_round_trip) {
     const std::vector<std::string> lines = {"--xr", "--taa", "--msaa", "2", "--dynamic-resolution", "--space-warp", "--warp-margin", "5",
                                             "--grass", "off", "--steer-push", "0.35", "--tire-cues-x"};
     openac::launcher::PlayerSettings s = player_settings_in(lines);
-    CHECK(s.dynamic_resolution && s.space_warp && !s.grass && s.steering_force == 35 && s.hud && !s.tutorial);
-    s.hud = false, s.grass = true, s.tutorial = true, s.min_resolution = 80, s.wheel_degrees = 270, s.hits = 0, s.space_warp = false;
+    CHECK(s.dynamic_resolution && s.space_warp && !s.grass && s.motion_haptics.steering_force == 35 && s.hud && !s.tutorial);
+    // Stick's from its own defaults (no wheel's lock or push; the tires 35%).
+    CHECK(s.stick_haptics.steering_force == 0 && s.stick_haptics.wheel_lock == 0 && s.stick_haptics.tires == 35 && s.stick_haptics.abs == 50);
+    s.hud = false, s.grass = true, s.tutorial = true, s.min_resolution = 80, s.wheel_degrees = 270, s.motion_haptics.hits = 0, s.space_warp = false;
+    s.stick_haptics.abs = 0, s.stick_haptics.tires = 80, s.motion_haptics.shifts = 20;
     const std::vector<std::string> out = with_player_settings(lines, s);
     CHECK(player_settings_in(out) == s);
     const auto has = [&](const char* key) { return std::find(out.begin(), out.end(), key) != out.end(); };
     CHECK(has("--warp-margin") && has("--tire-cues-x") && has("--no-hud") && has("--tutorial-always") && has("--no-impacts") && !has("--space-warp"));
+    // Each profile its own lines: Stick's ABS off and its tires, Motion's shifts; Motion's ABS and Stick's hits untouched.
+    const auto value = [&](const char* key) {
+        const auto at = std::find(out.begin(), out.end(), key);
+        return at != out.end() && at + 1 != out.end() ? *(at + 1) : std::string();
+    };
+    CHECK(has("--no-stick-abs-pulse") && !has("--no-abs-pulse") && value("--stick-lockup-cue") == "0.8" && value("--shift-cue") == "0.2");
+    CHECK(value("--abs-cue") == "0.5" && value("--stick-hit-cue") == "0.5" && !has("--stick-lock-strength"));
     CHECK(with_player_settings(out, s) == out); // (nothing more each time)
     // A wheel turned further than two arms can (an older args.txt's 540): 360.
     CHECK(player_settings_in({"--xr", "--wheel-degrees", "540"}).wheel_degrees == 360);

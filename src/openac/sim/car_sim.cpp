@@ -25,7 +25,6 @@ constexpr double kAidCaughtUp = 0.02;
 // An aid switched On in a car whose files list none (docs/PHYSICS.md "Electronics").
 const AidSpec kGenericAbs{true, false, false, 0.11f, 250, 0, {}}; // (measured: a car without [ABS], On)
 const AidSpec kGenericTc{true, false, false, 0.1f, 150, 20, {}}; // (ours: every car of the game lists one)
-constexpr double kShiftTime = 0.12;     // s with the clutch out at a shift
 constexpr double kBodyStiffness = 400;  // N/m per kg of the car: the body against the ground and walls
 constexpr double kBodyDamping = 40;     // N s/m per kg
 constexpr double kBodyFriction = 0.5;
@@ -224,7 +223,7 @@ void CarSim::shift_logic(const Controls& c) {
     auto set = [&](int g) {
         if (g == s_.gear || g > top || g < -1) return;
         s_.gear = g;
-        shift_wait_ = kShiftTime;
+        shift_wait_ = CarSim::kShiftTime;
     };
     const double v = forward_speed();
     if (c.select_gear != Controls::kKeepGear) {

@@ -218,12 +218,11 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
     Lines out = without(
         lines,
         {"--refresh", "--eye-scale", "--wheel-degrees", "--warp-margin", "--warp-reach", "--warp-limit", "--taa-blend", "--taa-clamp", "--taa-bias", "--texture-bias",
-         "--render-scale", "--sharpening", "--msaa", "--mirror-msaa", "--reflection-size", "--reflection-faces", "--grass", "--lock-strength", "--lock-warning", "--steer-push",
-         "--steer-push-hz", "--other-hand", "--lockup-cue", "--spin-cue", "--slide-cue", "--bump-cue", "--surface-cue", "--hit-cue",
-         "--scrape-cue", "--lights-scale", "--dynamic-least", "--taa-sharpen"},
+         "--render-scale", "--sharpening", "--msaa", "--mirror-msaa", "--reflection-size", "--reflection-faces", "--grass", "--lock-warning",
+         "--steer-push-hz", "--other-hand", "--lights-scale", "--dynamic-least", "--taa-sharpen"},
         {"--space-warp", "--half-rate", "--warp-head-only", "--dynamic-resolution", "--dynamic-upscale", "--no-dynamic-upscale", "--no-hud", "--no-debug-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo", "--warp-edges", "--warp-near-only",
-         "--taa", "--taa-auto", "--taa-soft", "--taa-car", "--taa-sharpen-fixed", "--no-mirror-taa", "--no-lock-cue", "--no-steer-push", "--no-tire-cues",
-         "--no-road-feel", "--no-impacts", "--tutorial-always", "--tutorial-seen", "--shift-tutorial-seen"});
+         "--taa", "--taa-auto", "--taa-soft", "--taa-car", "--taa-sharpen-fixed", "--no-mirror-taa", "--tutorial-always", "--tutorial-seen", "--shift-tutorial-seen"});
+    out = without(out, feel::haptic_value_keys(), feel::haptic_switch_keys());
     auto add = [&](const char* key, const std::string& value) {
         if (!value.empty()) out.push_back(key), out.push_back(value);
     };
@@ -276,34 +275,12 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
     add("--reflection-size", std::to_string(h.reflection_size));
     add("--reflection-faces", std::to_string(h.reflection_faces));
     add("--grass", h.grass ? "on" : "off");
-    if (!h.lock_cue) out.push_back("--no-lock-cue");
     char lock[32];
-    std::snprintf(lock, sizeof lock, "%g", double(h.lock_strength));
-    add("--lock-strength", lock);
-    if (!h.steer_push) out.push_back("--no-steer-push");
-    std::snprintf(lock, sizeof lock, "%g", double(h.steer_push_strength));
-    add("--steer-push", lock);
     std::snprintf(lock, sizeof lock, "%g", double(h.steer_push_hz));
     add("--steer-push-hz", lock);
     std::snprintf(lock, sizeof lock, "%g", double(h.other_hand));
     add("--other-hand", lock);
-    if (!h.tire_cues) out.push_back("--no-tire-cues");
-    std::snprintf(lock, sizeof lock, "%g", double(h.lockup_cue));
-    add("--lockup-cue", lock);
-    std::snprintf(lock, sizeof lock, "%g", double(h.spin_cue));
-    add("--spin-cue", lock);
-    std::snprintf(lock, sizeof lock, "%g", double(h.slide_cue));
-    add("--slide-cue", lock);
-    if (!h.road_feel) out.push_back("--no-road-feel");
-    std::snprintf(lock, sizeof lock, "%g", double(h.bump_cue));
-    add("--bump-cue", lock);
-    std::snprintf(lock, sizeof lock, "%g", double(h.surface_cue));
-    add("--surface-cue", lock);
-    if (!h.impacts) out.push_back("--no-impacts");
-    std::snprintf(lock, sizeof lock, "%g", double(h.hit_cue));
-    add("--hit-cue", lock);
-    std::snprintf(lock, sizeof lock, "%g", double(h.scrape_cue));
-    add("--scrape-cue", lock);
+    for (const std::string& l : feel::haptic_args(h.haptics)) out.push_back(l);
     if (h.tutorial_always) out.push_back("--tutorial-always");
     if (h.tutorial_seen) out.push_back("--tutorial-seen");
     if (h.shift_tutorial_seen) out.push_back("--shift-tutorial-seen");
@@ -329,26 +306,13 @@ HeadsetOptions setting_options(const Lines& lines) {
         else if (a == "--taa-sharpen-fixed") h.taa_sharpen_by_size = false;
         else if (a == "--dynamic-resolution") h.dynamic_resolution = true;
         else if (a == "--space-warp") h.space_warp = true;
-        else if (a == "--no-steer-push") h.steer_push = false;
-        else if (a == "--no-lock-cue") h.lock_cue = false;
-        else if (a == "--no-tire-cues") h.tire_cues = false;
-        else if (a == "--no-road-feel") h.road_feel = false;
-        else if (a == "--no-impacts") h.impacts = false;
         else if (a == "--tutorial-always") h.tutorial_always = true;
+        else if (const int took = feel::read_haptic_arg(h.haptics, a, valued ? &v : nullptr)) i += size_t(took - 1);
         else if (!valued) continue;
         else if (a == "--taa-sharpen") h.taa_sharpen = number(v, 0, 1), ++i;
         else if (a == "--grass") h.grass = v != "off", ++i;
         else if (a == "--dynamic-least") h.dynamic_least = std::clamp(std::atoi(v.c_str()), 50, 100), ++i;
         else if (a == "--wheel-degrees") h.wheel_degrees = std::clamp(std::atoi(v.c_str()), 90, 360), ++i;
-        else if (a == "--steer-push") h.steer_push_strength = number(v, 0, 1), ++i;
-        else if (a == "--lock-strength") h.lock_strength = number(v, 0, 1), ++i;
-        else if (a == "--lockup-cue") h.lockup_cue = number(v, 0, 1), ++i;
-        else if (a == "--spin-cue") h.spin_cue = number(v, 0, 1), ++i;
-        else if (a == "--slide-cue") h.slide_cue = number(v, 0, 1), ++i;
-        else if (a == "--bump-cue") h.bump_cue = number(v, 0, 1), ++i;
-        else if (a == "--surface-cue") h.surface_cue = number(v, 0, 1), ++i;
-        else if (a == "--hit-cue") h.hit_cue = number(v, 0, 1), ++i;
-        else if (a == "--scrape-cue") h.scrape_cue = number(v, 0, 1), ++i;
         else if (a == "--msaa") h.msaa = std::atoi(v.c_str()), ++i;
         else if (a == "--reflection-size") h.reflection_size = std::atoi(v.c_str()), ++i;
     }
@@ -390,10 +354,10 @@ std::vector<std::string> with_player_settings(const std::vector<std::string>& gi
     HeadsetOptions h = setting_options(lines);
     use_settings(h, player_settings(h), to);
     // The lines read again, so a setting the arguments never had (the msaa, the reflections) stays out.
-    Lines out = without(lines, {"--taa-sharpen", "--grass", "--dynamic-least", "--wheel-degrees", "--steer-push", "--lock-strength", "--lockup-cue",
-                                "--spin-cue", "--slide-cue", "--bump-cue", "--surface-cue", "--hit-cue", "--scrape-cue"},
+    Lines out = without(lines, {"--taa-sharpen", "--grass", "--dynamic-least", "--wheel-degrees"},
                         {"--no-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo", "--taa-sharpen-fixed", "--dynamic-resolution",
-                         "--space-warp", "--no-steer-push", "--no-lock-cue", "--no-tire-cues", "--no-road-feel", "--no-impacts", "--tutorial-always"});
+                         "--space-warp", "--tutorial-always"});
+    out = without(out, feel::haptic_value_keys(), feel::haptic_switch_keys());
     const auto add = [&](const char* key, const std::string& value) { out.push_back(key), out.push_back(value); };
     const auto flag = [&](bool on, const char* key) {
         if (on) out.push_back(key);
@@ -403,11 +367,7 @@ std::vector<std::string> with_player_settings(const std::vector<std::string>& gi
     add("--grass", h.grass ? "on" : "off");
     flag(h.dynamic_resolution, "--dynamic-resolution"), add("--dynamic-least", std::to_string(h.dynamic_least)), flag(h.space_warp, "--space-warp");
     add("--wheel-degrees", std::to_string(h.wheel_degrees));
-    flag(!h.steer_push, "--no-steer-push"), add("--steer-push", figure(h.steer_push_strength));
-    flag(!h.lock_cue, "--no-lock-cue"), add("--lock-strength", figure(h.lock_strength));
-    flag(!h.tire_cues, "--no-tire-cues"), add("--lockup-cue", figure(h.lockup_cue)), add("--spin-cue", figure(h.spin_cue)), add("--slide-cue", figure(h.slide_cue));
-    flag(!h.road_feel, "--no-road-feel"), add("--bump-cue", figure(h.bump_cue)), add("--surface-cue", figure(h.surface_cue));
-    flag(!h.impacts, "--no-impacts"), add("--hit-cue", figure(h.hit_cue)), add("--scrape-cue", figure(h.scrape_cue));
+    for (const std::string& l : feel::haptic_args(h.haptics)) out.push_back(l);
     flag(h.tutorial_always, "--tutorial-always");
     // The assists, as with_drive writes them (none for the defaults).
     out = without(out, {"--transmission", "--abs", "--tc", "--stick-assist"}, {});

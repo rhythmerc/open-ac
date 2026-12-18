@@ -1,5 +1,6 @@
 #include "scene_view.h"
 
+#include "openac/feel/drivetrain.h"
 #include "openac/feel/impacts.h"
 #include "openac/feel/road.h"
 #include "openac/feel/tire_cues.h"
@@ -258,6 +259,11 @@ int run_scene(const SceneOptions& options) {
         const feel::ImpactSettings impact_settings;
         double scrape_felt = 0;
         int hits_felt = 0;
+        // The drivetrain's (feel/drivetrain.h): each shift's kick, and the share of the time the ABS's pulse is felt.
+        feel::ShiftWatch shifts;
+        feel::AbsPulse abs_pulse;
+        int kicks = 0;
+        double abs_felt = 0;
         drive->keep_wheel_steps(true);
         std::FILE* feel = opt.feel_trace.empty() ? nullptr : std::fopen(opt.feel_trace.c_str(), "w");
         if (feel) {
@@ -293,7 +299,11 @@ int run_scene(const SceneOptions& options) {
                 }
                 bumps_felt += std::max(bump[0], bump[1]) >= 0.03f, bumps_strong += std::max(bump[0], bump[1]) >= 0.1f;
                 surface_felt += texture > 0;
-                drive->take_wheel_steps();
+                const std::vector<feel::WheelStep> steps = drive->take_wheel_steps();
+                kicks += shifts.update(s.gear, drive->throttle(), sim::CarSim::kShiftTime, true, {}).amplitude > 0;
+                int released = 0;
+                for (const feel::WheelStep& w : steps) released += w.abs_release;
+                abs_felt += abs_pulse.update(steps.empty() ? 0.0 : double(released) / double(steps.size()), frame_dt, true, {}) > 0;
                 const Drive::Hit hit = drive->take_hit();
                 const feel::HitFeel hf = feel::hit_feel(float(hit.speed), hit.side, impact_settings);
                 if (hf.click[0] > 0 || hf.click[1] > 0) {
@@ -361,6 +371,7 @@ int run_scene(const SceneOptions& options) {
         std::printf("road felt: bumps %.1f%% (strong %.1f%%), surfaces' textures %.1f%%\n", share(bumps_felt),
                     share(bumps_strong), share(surface_felt));
         std::printf("impacts felt: %d hits, scrapes %.1f%%\n", hits_felt, share(scrape_felt));
+        std::printf("drivetrain felt: %d shift kicks, the ABS's pulse %.1f%%\n", kicks, share(abs_felt));
         if (sounding) {
             std::printf("sound: peak %.2f, %.2f%% of samples over 0.9 (rounded off); started %s\n", double(peak),
                         100.0 * double(clipped) / double(std::max<size_t>(1, pcm.size())), drive->sound_report().c_str());

@@ -303,6 +303,7 @@ struct LauncherView::State {
     // Settings' tabs: the player's settings (set_player_settings) as last told, and the names of their choices.
     launcher::PlayerSettings player, player_told;
     Rml::String set_tab = "view", s_mirrors = "basic", s_msaa = "off", s_reflections = "sky", s_abs = "factory", s_tc = "factory";
+    Rml::String s_feel = "motion"; // the Wheel tab's haptics shown: "motion" or "stick"
     void name_settings() {
         s_mirrors = launcher::name_of(player.mirrors), s_msaa = launcher::name_of(player.msaa), s_reflections = launcher::name_of(player.reflections);
         s_abs = sim::aid_name(player.aids.abs), s_tc = sim::aid_name(player.aids.traction_control);

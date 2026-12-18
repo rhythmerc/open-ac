@@ -172,7 +172,8 @@ public:
     // The player's settings, as the pause screen has them (launcher/settings.h), on Settings' View, Picture and (the
     // headset's) Wheel tabs; Actions::settings when the player changes one.
     void set_player_settings(const launcher::PlayerSettings& settings);
-    void show_settings_tab(const std::string& tab); // "view", "picture", "wheel" (the headset's) or "general"
+    // "view", "picture", "wheel" (the headset's; "wheel-stick": its haptics Stick's) or "general"
+    void show_settings_tab(const std::string& tab);
 
     // The lobby as it is now (Actions' open_lobby, join_lobby, end_lobby, start_lobby). A guest's Track and Mode are the
     // host's (session() too, its car its own), locked; None puts back the session it had before it joined.

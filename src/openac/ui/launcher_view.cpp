@@ -252,7 +252,7 @@ bool LauncherView::State::bind() {
     ok &= c.Bind("stations", &stations) && c.Bind("time", &time) && c.Bind("car_letters", &car_letters) && c.Bind("track_letters", &track_letters) && c.Bind("folder_usable", &folder_usable) && c.Bind("headset", &v_headset) && c.Bind("base_files", &base_files);
     ok &= c.Bind("manager", &manager);
     for (const auto& [name, to] : {std::pair{"set_tab", &set_tab}, std::pair{"s_mirrors", &s_mirrors}, std::pair{"s_msaa", &s_msaa},
-                                   std::pair{"s_reflections", &s_reflections}, std::pair{"s_abs", &s_abs}, std::pair{"s_tc", &s_tc}})
+                                   std::pair{"s_reflections", &s_reflections}, std::pair{"s_abs", &s_abs}, std::pair{"s_tc", &s_tc}, std::pair{"s_feel", &s_feel}})
         ok &= c.Bind(name, to);
     for (const auto& [name, to] : {std::pair{"s_in_car", &player.in_car}, std::pair{"s_hud", &player.hud}, std::pair{"s_tutorial", &player.tutorial},
                                    std::pair{"s_manual", &player.manual}, std::pair{"assists_open", &assists_open},
@@ -260,8 +260,13 @@ bool LauncherView::State::bind() {
                                    std::pair{"s_dynamic", &player.dynamic_resolution}, std::pair{"s_warp", &player.space_warp}})
         ok &= c.Bind(name, to);
     for (const auto& [name, to] : {std::pair{"s_least", &player.min_resolution}, std::pair{"s_wheel", &player.wheel_degrees},
-                                   std::pair{"s_force", &player.steering_force}, std::pair{"s_lock", &player.wheel_lock}, std::pair{"s_tires", &player.tires},
-                                   std::pair{"s_road", &player.road}, std::pair{"s_hits", &player.hits}, std::pair{"s_stick", &player.stick_assist}})
+                                   std::pair{"s_force", &player.motion_haptics.steering_force}, std::pair{"s_lock", &player.motion_haptics.wheel_lock},
+                                   std::pair{"s_tires", &player.motion_haptics.tires}, std::pair{"s_road", &player.motion_haptics.road},
+                                   std::pair{"s_hits", &player.motion_haptics.hits}, std::pair{"s_shifts", &player.motion_haptics.shifts},
+                                   std::pair{"s_abs_cue", &player.motion_haptics.abs}, std::pair{"s_stick_tires", &player.stick_haptics.tires},
+                                   std::pair{"s_stick_road", &player.stick_haptics.road}, std::pair{"s_stick_hits", &player.stick_haptics.hits},
+                                   std::pair{"s_stick_shifts", &player.stick_haptics.shifts}, std::pair{"s_stick_abs_cue", &player.stick_haptics.abs},
+                                   std::pair{"s_stick", &player.stick_assist}})
         ok &= c.Bind(name, to);
     for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "step_layout", "pick_weather", "pick_start", "pick_kind", "drive",
                              "cancel", "choose_folder", "use_folder", "look_again", "hs_pick", "hs_tab", "hs_which", "hs_send", "send_base",
@@ -269,7 +274,7 @@ bool LauncherView::State::bind() {
                              "pick_traffic_fill", "pick_density", "press_traffic", "toggle_traffic", "to_traffic",
                              "sign_in", "skip_steam", "sign_out", "check_again", "other_account", "jobs", "job", "sign_in_back", "downloaded_only", "filters", "pick_brand", "clear_filters",
                              "csp", "extras_all", "hint_open", "hint_skip", "hint_retry", "add_mod", "pick_look", "pick_pace", "confirm", "drive_tip", "pack_now",
-                             "pack_only", "pack_retry", "set_tab", "set", "assists"})
+                             "pack_only", "pack_retry", "set_tab", "feel", "set", "assists"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });
@@ -486,6 +491,10 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
     if (name == "set_tab") {
         // (the headset's picture is its defaults: no Picture there)
         if (arg == "view" || (arg == "picture" && !headset) || (arg == "wheel" && headset) || arg == "assists" || arg == "general") set_tab = arg, dirty();
+        return;
+    }
+    if (name == "feel") {
+        if (arg == "motion" || arg == "stick") s_feel = arg, dirty();
         return;
     }
     if (name == "set") {
@@ -1716,7 +1725,14 @@ void LauncherView::set_player_settings(const launcher::PlayerSettings& settings)
     s.dirty();
 }
 
-void LauncherView::show_settings_tab(const std::string& tab) { s_->event("set_tab", {Rml::Variant(Rml::String(tab))}); }
+void LauncherView::show_settings_tab(const std::string& tab) {
+    if (tab == "wheel-stick") {
+        s_->event("set_tab", {Rml::Variant(Rml::String("wheel"))});
+        s_->event("feel", {Rml::Variant(Rml::String("stick"))});
+        return;
+    }
+    s_->event("set_tab", {Rml::Variant(Rml::String(tab))});
+}
 
 bool LauncherView::update() {
     State& s = *s_;

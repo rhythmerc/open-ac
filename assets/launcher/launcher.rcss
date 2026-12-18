@@ -400,6 +400,10 @@ footer.hs-foot { padding: 0 40dp 22dp; }
 .set-card .tabs { display: flex; flex: 0 0 auto; gap: 20dp; margin: 0 0 12dp -8dp; }
 .set-card .tabs .word { min-width: 0; padding: 0 8dp; font-family: "Archivo HUD"; font-size: 28dp; letter-spacing: -0.3dp; text-align: left; }
 .set-card .tabs .word .show { left: 8dp; }
+/* A section's own tabs (the Wheel tab's haptics: Motion | Stick): smaller, on its heading's line. */
+.set-card .haptics-head { display: flex; align-items: flex-end; gap: 24dp; }
+.set-card .tabs.sub { gap: 8dp; margin: 0 0 2dp 0; }
+.set-card .tabs.sub .word { height: 40dp; line-height: 40dp; font-size: 20dp; }
 .set-tab { flex: 1 1 0; min-height: 0; overflow: hidden auto; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 24dp; box-sizing: border-box; min-height: 70dp; padding: 8dp 0; border-top: 1dp var(--oa-hairline); font-size: 18dp; }
 .setting.slim { gap: 20dp; }

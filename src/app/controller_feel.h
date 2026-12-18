@@ -2,7 +2,8 @@
 // What the hands feel through the controllers while driving (docs/FEEL.md): the wheel's lock (feel::WheelLockCue)
 // and the steering's force pushing back (feel::steering_push), the stronger of the two on each hand, and the tires at
 // their limits (feel::tire_cues), the road (feel/road.h: the front wheels' bumps and the surfaces' textures), and the
-// body's hits and scrapes (feel/impacts.h).
+// body's hits and scrapes (feel/impacts.h), and the drivetrain's (feel/drivetrain.h: a shift's kick on both hands,
+// the ABS's pulse on the brake's, the left).
 // Where the controller takes waveforms: each hand's cues drawn together (feel::VibrationMix) and queued kAhead ahead
 // of what plays; a click (the lock's) as the runtime's parametric click, the waveform held back kClickHold for it (the
 // controller plays one event at a time) and started again after; a hit's click the same way, its thump in the mix. Else the push and the lock alone, as one parametric
@@ -11,6 +12,7 @@
 
 #if GT3R_XR
 
+#include "openac/feel/drivetrain.h"
 #include "openac/feel/impacts.h"
 #include "openac/feel/parametric_stream.h"
 #include "openac/feel/road.h"
@@ -53,16 +55,27 @@ public:
         bool on = false;
     };
 
+    // The drivetrain's, each frame: the gear and the throttle (the ABS's from Road::steps), and whether each is felt.
+    struct Drivetrain {
+        int gear = 0;
+        double throttle = 0;
+        feel::ShiftKickSettings shift;
+        feel::AbsPulseSettings abs;
+        bool shift_on = false, abs_on = false;
+    };
+
     // Each frame: the hands' turn and half the wheel's turn (degrees), the car (null: none). `lock_on`, `push_on`,
     // `tires_on`: the hands on the motion wheel, driving, and each cue chosen.
     void update(gt3r::xr::Session& session, float turn, float lock, const openac::sim::CarState* car, bool lock_on,
                 bool push_on, bool tires_on, const feel::WheelLockSettings& s, const feel::SteeringPushSettings& push,
-                const feel::TireCueSettings& tires, const Road& road, const Impacts& impacts);
+                const feel::TireCueSettings& tires, const Road& road, const Impacts& impacts, const Drivetrain& drivetrain);
     // Everything stopped (the vibration test takes the controllers; the panel opens).
     void stop(gt3r::xr::Session& session);
 
 private:
     feel::WheelLockCue lock_;
+    feel::ShiftWatch shift_;
+    feel::AbsPulse abs_;
     feel::ParametricStream stream_[2];
     bool asked_[2] = {};
     gt3r::xr::Session::HapticParametric parametric_[2];

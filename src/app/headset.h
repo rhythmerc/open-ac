@@ -13,6 +13,7 @@
 //   was given while this one stays in view, then drives it; with a new resolution it starts the headset's session again
 //   too (the drive read again).
 
+#include "openac/feel/haptics.h"
 #include "openac/launcher/settings.h"
 
 #include "scene/model.h"
@@ -107,17 +108,10 @@ struct HeadsetOptions {
     float eye_scale = 1.25f; // the eyes' resolution, of the headset's recommended size (0.7 .. 1.3)
     int wheel_degrees = 360; // the motion wheel: the hands' turn from full left to full right (90 .. 360: two arms turn no further), at most the
                              // car's own (twice its STEER_LOCK)
-    bool lock_cue = true;   // the wheel's lock felt through the controllers (feel::WheelLockCue)
-    float lock_strength = 1; // its strength (0..1)
-    bool steer_push = true;        // the steering's force felt through the controllers (feel::steering_push)
-    float steer_push_strength = 0.5f; // its strength (0..1)
-    float steer_push_hz = 80;      // its frequency (Hz, 55..200: the parametric vibration's range)
-    bool tire_cues = true;         // the tires at their limits felt through the controllers (feel::tire_cues)
-    float lockup_cue = 0.25f, spin_cue = 0.25f, slide_cue = 0.25f; // each one's strength (0..1)
-    bool road_feel = true;         // the road felt through the controllers (feel/road.h)
-    float bump_cue = 0.5f, surface_cue = 0.23f; // the bumps' and the surfaces' strengths (0..1)
-    bool impacts = true;           // the body's hits and scrapes felt through the controllers (feel/impacts.h)
-    float hit_cue = 0.5f, scrape_cue = 0.5f; // the hits' and the scrapes' strengths (0..1)
+    // What the controllers carry while driving (feel/haptics.h): Motion's while both grips hold the wheel, Stick's
+    // while the stick steers; each cue's switch and strength.
+    feel::Haptics haptics;
+    float steer_push_hz = 80;      // the steering push's frequency (Hz, 55..200: the parametric vibration's range)
     float other_hand = 0.54f;       // the lock's and the push's share on the hand away from the turn (0..1)
     int foveation = 0;      // 0..3: fewer pixels shaded towards the eyes' edges, when the headset has it (multiview)
     bool space_warp = false; // half the refresh, the headset making the frames between from motion and depth (multiview)

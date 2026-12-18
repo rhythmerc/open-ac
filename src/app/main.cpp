@@ -239,13 +239,16 @@
 //            --wheel-degrees 90..900 (the motion wheel's turn lock to lock, default 360),
 //            --tutorial-always (the controls' hints beside the wheel every drive), --tutorial-seen (none: seen once),
 //            --shift-tutorial-seen (the manual gearbox's hint seen once),
-//            --no-lock-cue, --lock-strength 0..1 (the wheel's lock felt through the
-//            controllers: on, 1), --no-steer-push, --steer-push 0..1 (the steering's force felt through them:
-//            on, 0.35), --steer-push-hz 55..200 (its frequency, 80), --other-hand 0..1 (their share on the hand
-//            away from the turn, 0.5), --no-tire-cues, --lockup-cue, --spin-cue, --slide-cue 0..1 (the tires at
-//            their limits felt through them: on, 0.5 each), --no-road-feel, --bump-cue, --surface-cue 0..1 (the road
-//            felt through them: on, 0.5 each), --no-impacts, --hit-cue, --scrape-cue 0..1 (the body's hits and
-//            scrapes felt through them: on, 0.5 each),
+//            what the controllers carry with the motion wheel (feel/haptics.h): --no-lock-cue, --lock-strength 0..1
+//            (the wheel's lock: on, 1), --no-steer-push, --steer-push 0..1 (the steering's force: on, 0.5),
+//            --no-tire-cues, --lockup-cue, --spin-cue, --slide-cue 0..1 (the tires at their limits: on, 0.25 each),
+//            --no-road-feel, --bump-cue, --surface-cue 0..1 (the road: on, 0.5 and 0.23), --no-impacts, --hit-cue,
+//            --scrape-cue 0..1 (the body's hits and scrapes: on, 0.5 each), --no-shift-kick, --shift-cue 0..1 (a
+//            gear going in: on, 0.5), --no-abs-pulse, --abs-cue 0..1 (the ABS at work, on the brake's hand: on,
+//            0.5); with the stick steering, the same with stick- before each name but the lock's and the push's
+//            (--stick-lockup-cue, --no-stick-tire-cues: the tires 0.35 each, the surfaces 0.3);
+//            --steer-push-hz 55..200 (the push's frequency, 80), --other-hand 0..1 (the lock's and the push's
+//            share on the hand away from the turn, 0.54),
 //            the headset's options
 //   --no-shadows                                         the sun casts no shadows (track scene and headset)
 //   --dark-shadows on|off                                its shadows drawn while it gives no light too (off: left out)
@@ -1004,26 +1007,15 @@ int main(int argc, char** argv) {
         else if (a == "--reflection-faces" && i + 1 < argc) scene.reflection_faces = headset.reflection_faces = std::clamp(std::atoi(argv[++i]), 1, 6);
         else if (a == "--mirror-size" && i + 1 < argc) scene.mirror_size = headset.mirror_size = std::clamp(std::atoi(argv[++i]), 0, 4096);
         else if (a == "--no-mirrors") scene.mirrors = headset.mirrors = false;
-        else if (a == "--no-lock-cue") headset.lock_cue = false;
-        else if (a == "--lock-strength" && i + 1 < argc) headset.lock_strength = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--lock-warning" && i + 1 < argc) ++i; // (a setting no longer offered: a saved one let go)
-        else if (a == "--no-steer-push") headset.steer_push = false;
-        else if (a == "--no-tire-cues") headset.tire_cues = false;
-        else if (a == "--no-road-feel") headset.road_feel = false;
-        else if (a == "--no-impacts") headset.impacts = false;
+        else if (const std::string next = i + 1 < argc ? argv[i + 1] : "";
+                 const int took = openac::feel::read_haptic_arg(headset.haptics, a, i + 1 < argc ? &next : nullptr))
+            i += took - 1;
         else if (a == "--tutorial-always") headset.tutorial_always = true;
         else if (a == "--tutorial-seen") headset.tutorial_seen = true;
         else if (a == "--shift-tutorial-seen") headset.shift_tutorial_seen = true;
-        else if (a == "--hit-cue" && i + 1 < argc) headset.hit_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
-        else if (a == "--scrape-cue" && i + 1 < argc) headset.scrape_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
-        else if (a == "--bump-cue" && i + 1 < argc) headset.bump_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
-        else if (a == "--surface-cue" && i + 1 < argc) headset.surface_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
-        else if (a == "--lockup-cue" && i + 1 < argc) headset.lockup_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
-        else if (a == "--spin-cue" && i + 1 < argc) headset.spin_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
-        else if (a == "--slide-cue" && i + 1 < argc) headset.slide_cue = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--other-hand" && i + 1 < argc) headset.other_hand = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--steer-push-hz" && i + 1 < argc) headset.steer_push_hz = std::clamp(float(std::atof(argv[++i])), 55.0f, 200.0f);
-        else if (a == "--steer-push" && i + 1 < argc) headset.steer_push_strength = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--mirror-perspective") scene.mirror_perspective = headset.mirror_perspective = true;
         else if (a == "--mirror-stereo") headset.mirror_stereo = true;
         else if (a == "--dynamic-resolution") headset.dynamic_resolution = true;

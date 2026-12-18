@@ -18,10 +18,12 @@ struct RoadSettings {
     float speed_least = 1, speed_full = 4; // m/s: the surface's texture nothing slower, all from here
 };
 
-// The front wheels at one physics step (left, right): what their bumps are made from.
+// One physics step as the controllers take it: the front wheels (left, right), what their bumps are made from; and
+// the ABS letting a brake go (feel/drivetrain.h: its pulse).
 struct WheelStep {
     float travel_speed[2] = {}; // m/s
     bool contact[2] = {};
+    bool abs_release = false;
 };
 
 // One wheel's bumps from its suspension's speed, a physics step at a time.

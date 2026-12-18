@@ -5,7 +5,8 @@ What the driver feels through the steering wheel: one model of the force at the 
 - **A force-feedback wheel.** The desktop is the main test bed (a Logitech G920 for now); the same wheel plugged into
   the Quest is the check there.
 - **The Touch controllers' vibration**, held as the motion wheel in the headset. Vibration cannot push the hands, so it
-  stands in for the force with cues: the force building and falling away, the wheel's lock, the road.
+  stands in for the force with cues: the force building and falling away, the wheel's lock, the road. With the
+  controllers' stick steering, the cues of the car alone ("Profiles").
 
 Both the force's own cues (the load building in a corner and falling away as the front tires pass their peak) and the
 tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither is ranked until they are felt.
@@ -88,8 +89,38 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    and the share of the time a scrape is felt: the Abarth 500 driven by itself round Magione, kerbs and all, none;
    the KTM X-Bow off into the sand and the barrier at 33 km/h, full clicks on the near hand, 0.4 on the far, and the
    bounces after it smaller.
+   **The drivetrain** (in progress; `feel/drivetrain.h`, the panel's Shift kick and ABS pulse, the settings' Gear
+   shifts and ABS). A shift's kick: a gear going in from one forward gear to another (automatic or manual; none into
+   or out of neutral or reverse), felt as the clutch takes hold again (`CarSim::kShiftTime`, 0.12 s, after the shift),
+   on both hands: a 90 Hz knock (a cycle's rise, falling over 25 ms), 0.8 at full strength and full throttle, half that
+   with it shut (0.4 and 0.2 at the middle strength). The ABS's pulse: the share of the frame's physics steps the ABS
+   lets a wheel's brake go (`CarSim::abs_releasing`, kept with the road's steps), all of it from a third of the time,
+   at once and fading over 0.15 s once it stops, as regular knocks on the brake's hand (the left: its trigger brakes),
+   14 a second, each a 120 Hz burst of 25 ms, at most 0.6 (0.3 at the middle strength): regular, where a lock-up's
+   judder is uneven. `--report` prints the kicks and the share of the time the pulse is felt: the Abarth 500 driven
+   by itself round Magione for 90 s, 11 kicks, the pulse 7.4% with ABS on, none with it off (and the lock-up cue then
+   6.9% of the time, against 4.0%). Where the controller takes no waveform, the kick is a parametric click (the
+   weakest of the clicks) or a short plain one; the pulse is not played.
 6. Later, and only if the rest leaves a gap: a wheel in the car that lags the hands against the force (felt as
    resistance). The wheel following the hands one to one is the best visual feedback the hands have; this changes it.
+
+## Profiles
+
+How the car is steered decides what the hands can be told (`feel/haptics.h`): each way its own profile, each cue its
+switch and strength in each.
+- **Motion**, both grips holding the motion wheel: everything above.
+- **Stick**, the controllers' stick steering (docs/PAD_STEERING.md): no wheel's lock and no steering push (a stick has
+  no wheel to stop or push against: the push would be a steady buzz on one hand with nothing to read it against); the
+  tires, the road, the body's hits and scrapes, the shift's kick and the ABS's pulse as with the wheel, left tires to
+  the left hand. Its strengths to start from: the tires' cues 0.35 each (with no steering force they are the grip's
+  only sign), the surfaces 0.3, the rest as Motion's.
+The drive takes the profile each frame from the grips (`xr::Session::wheel_held`); under the menu, the last driven
+with. args.txt and the command line carry Motion's under the names they always had and Stick's with `stick-` before
+them (`--stick-lockup-cue 0.35`, `--no-stick-abs-pulse`). The player's settings show each profile as the Wheel tab's
+Motion | Stick ([PAUSE.md](PAUSE.md)); the debug panel's Cues the same, the profile in use first.
+
+Not yet: a front tires' sliding cue (understeer) for the stick, which loses the steering force's fall at the front
+tires' peak; vibration for other pads (their rumble and triggers: parked 2026-12-18).
 
 ## Design notes
 
@@ -102,7 +133,8 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
 - **Bands** (from the measurements below): the load layer and the engine's rumble near 80 Hz, where the actuator is
   strongest (40 Hz is barely felt: no low "push" to be had); the road's texture at 160 to 250 Hz; slides near 400 Hz
   (felt as sliding; under the game's sound, not heard below about 500 Hz); the stop and impacts as clicks
-  (parametric, sharpness 0.5). Parametric reaches 200 Hz at most: the bands above it take a waveform.
+  (parametric, sharpness 0.5); the drivetrain's as knocks in the waveform (a shift's at 90 Hz, the ABS's at 120 Hz, apart
+  from the push's 80 and the lock-up's 110). Parametric reaches 200 Hz at most: the bands above it take a waveform.
 - **Strength.** Felt from 0.03; a cue held for long stays low (0.03 to 0.3), keeping the top for the stop and
   impacts.
 - **A waveform carries the controllers' layers** (`feel::VibrationMix`, where the controller takes waveforms): each cue

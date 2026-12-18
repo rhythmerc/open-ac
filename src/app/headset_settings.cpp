@@ -27,9 +27,13 @@ PlayerSettings player_settings(const HeadsetOptions& o) {
     s.dynamic_resolution = o.dynamic_resolution, s.space_warp = o.space_warp;
     s.min_resolution = o.dynamic_least;
     s.wheel_degrees = o.wheel_degrees;
-    s.steering_force = percent(o.steer_push, {o.steer_push_strength}), s.wheel_lock = percent(o.lock_cue, {o.lock_strength});
-    s.tires = percent(o.tire_cues, {o.lockup_cue, o.spin_cue, o.slide_cue});
-    s.road = percent(o.road_feel, {o.bump_cue, o.surface_cue}), s.hits = percent(o.impacts, {o.hit_cue, o.scrape_cue});
+    const auto haptics = [](const feel::HapticProfile& p, PlayerSettings::Haptics& to) {
+        to.steering_force = percent(p.steer_push, {p.steer_push_strength}), to.wheel_lock = percent(p.lock_cue, {p.lock_strength});
+        to.tires = percent(p.tire_cues, {p.lockup_cue, p.spin_cue, p.slide_cue});
+        to.road = percent(p.road_feel, {p.bump_cue, p.surface_cue}), to.hits = percent(p.impacts, {p.hit_cue, p.scrape_cue});
+        to.shifts = percent(p.shift_kick, {p.shift_cue}), to.abs = percent(p.abs_pulse, {p.abs_cue});
+    };
+    haptics(o.haptics.motion, s.motion_haptics), haptics(o.haptics.stick, s.stick_haptics);
     return s;
 }
 
@@ -54,11 +58,17 @@ void use_settings(HeadsetOptions& o, const PlayerSettings& before, const PlayerS
         on = is > 0;
         for (float* s : to) *s = float(is) / 100;
     };
-    strength(before.steering_force, after.steering_force, o.steer_push, {&o.steer_push_strength});
-    strength(before.wheel_lock, after.wheel_lock, o.lock_cue, {&o.lock_strength});
-    strength(before.tires, after.tires, o.tire_cues, {&o.lockup_cue, &o.spin_cue, &o.slide_cue});
-    strength(before.road, after.road, o.road_feel, {&o.bump_cue, &o.surface_cue});
-    strength(before.hits, after.hits, o.impacts, {&o.hit_cue, &o.scrape_cue});
+    const auto haptics = [&](const PlayerSettings::Haptics& was, const PlayerSettings::Haptics& is, feel::HapticProfile& p) {
+        strength(was.steering_force, is.steering_force, p.steer_push, {&p.steer_push_strength});
+        strength(was.wheel_lock, is.wheel_lock, p.lock_cue, {&p.lock_strength});
+        strength(was.tires, is.tires, p.tire_cues, {&p.lockup_cue, &p.spin_cue, &p.slide_cue});
+        strength(was.road, is.road, p.road_feel, {&p.bump_cue, &p.surface_cue});
+        strength(was.hits, is.hits, p.impacts, {&p.hit_cue, &p.scrape_cue});
+        strength(was.shifts, is.shifts, p.shift_kick, {&p.shift_cue});
+        strength(was.abs, is.abs, p.abs_pulse, {&p.abs_cue});
+    };
+    haptics(before.motion_haptics, after.motion_haptics, o.haptics.motion);
+    haptics(before.stick_haptics, after.stick_haptics, o.haptics.stick);
 }
 
 } // namespace openac::app

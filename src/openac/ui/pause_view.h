@@ -88,13 +88,14 @@ public:
     static std::unique_ptr<PauseView> create(SDL_Renderer* renderer, const Options& options, Actions actions);
     ~PauseView();
 
-    // The drive paused now: its timing as it stands (null: a drive without timing lines) and the settings in use.
-    void open(const hud::LapTimer* timer, const launcher::PlayerSettings& settings);
+    // The drive paused now: its timing as it stands (null: a drive without timing lines) and the settings in use; the
+    // Wheel tab's haptics show Stick's first when the stick was steering (`stick`), else Motion's.
+    void open(const hud::LapTimer* timer, const launcher::PlayerSettings& settings, bool stick = false);
     // Free roam's weather as the drive has it now (its clock moved on since), before open().
     void weather(const Options::Weather& now);
     // Online: the players as they are now (who's in, their round trips), before open() and while it shows.
     void online(const Options::Online& now);
-    // `tab` with the settings: "view", "picture" or "wheel"; with the session in free roam: "weather" or "traffic", online
+    // `tab` with the settings: "view", "picture", "wheel" or "wheel-stick" (the Wheel tab's haptics Stick's); with the session in free roam: "weather" or "traffic", online
     // "players" too ("": as it was).
     void show(Screen screen, const std::string& tab = "");
     // A race's results as they stand, for its results screen; again as they change (redrawn only when they do).

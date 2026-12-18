@@ -14,8 +14,11 @@
 
 #include "drive.h"
 
+#include "openac/feel/haptics.h"
+
 #include <SDL3/SDL.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -75,17 +78,12 @@ public:
         bool taa_available = true; // (read) it can be drawn
         int wheel_degrees = 360;  // the motion wheel's turn from full left to full right (at most the car's)
         int car_wheel_degrees = 0; // (read) the car's own, lock to lock (0: unknown)
-        bool lock_cue = true;     // the wheel's lock felt through the controllers
-        float lock_strength = 1;
-        bool steer_push = true;   // the steering's force felt through the controllers
-        float steer_push_strength = 0.35f, steer_push_hz = 80;
-        bool tire_cues = true;    // the tires at their limits felt through the controllers
-        float lockup_cue = 0.5f, spin_cue = 0.5f, slide_cue = 0.5f;
-        bool road_feel = true;    // the road felt through the controllers
-        float bump_cue = 0.5f, surface_cue = 0.5f;
-        bool impacts = true;      // the body's hits and scrapes felt through the controllers
-        float hit_cue = 0.5f, scrape_cue = 0.5f;
+        // What the controllers carry (HeadsetOptions::haptics), the push's frequency and the other hand's share; and
+        // (read) the profile in use, the last driven with (the Wheel page's cues show it first).
+        feel::Haptics haptics;
+        float steer_push_hz = 80;
         float other_hand = 0.5f;  // the cues' share on the hand away from the turn
+        feel::Steering steering = feel::Steering::Motion;
         float hours = 10;         // the drive's time of day (Drive::hours): set when `time_moved`
         bool time_moved = false;
         float time_speed = 0;     // the clock's pace (Drive::time_speed)
@@ -182,6 +180,7 @@ private:
     bool vibration_open_ = false, splash_open_ = false, pad_steering_open_ = false;
     int show_ = -1; // the page to open at the next draw (-1: as it is)
     float pad_strength_ = 0.5f; // the stick steering's one slider, as last moved
+    std::optional<feel::Steering> cue_profile_; // the profile the Wheel page's cues show (none yet: the one in use)
     std::vector<std::string> cut_off_, cut_logged_;
 };
 

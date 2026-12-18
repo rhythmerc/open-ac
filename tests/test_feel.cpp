@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <vector>
 
 using namespace openac;
@@ -320,4 +321,106 @@ TEST(feel_vibration_mix_impacts) {
     t.scrape = 0.4f;
     const auto g = mixed(t);
     CHECK(band_level(g, 250, 2000) > 3 * band_level(g, 160, 2000));
+}
+
+#include "openac/feel/drivetrain.h"
+#include "openac/feel/haptics.h"
+#include "openac/sim/car_sim.h"
+
+// The profiles as args.txt carries them: Motion's under the names they always had, Stick's with stick- before them
+// (none for the wheel's lock and push); read back as written; a strength without its value not taken.
+TEST(feel_haptic_profiles_as_lines) {
+    feel::Haptics h;
+    CHECK(!h.stick.lock_cue && !h.stick.steer_push && h.stick.lockup_cue > h.motion.lockup_cue);
+    h.motion.abs_pulse = false, h.motion.shift_cue = 0.2f;
+    h.stick.tire_cues = false, h.stick.hit_cue = 0.75f, h.stick.abs_cue = 0;
+    const std::vector<std::string> lines = feel::haptic_args(h);
+    const auto has = [&](const char* key) { return std::find(lines.begin(), lines.end(), key) != lines.end(); };
+    CHECK(has("--no-abs-pulse") && has("--no-stick-tire-cues") && has("--stick-hit-cue") && has("--lockup-cue"));
+    CHECK(!has("--stick-lock-strength") && !has("--no-stick-lock-cue") && !has("--stick-steer-push") && !has("--no-tire-cues"));
+    feel::Haptics back;
+    for (size_t i = 0; i < lines.size();) {
+        const std::string* next = i + 1 < lines.size() ? &lines[i + 1] : nullptr;
+        const int took = feel::read_haptic_arg(back, lines[i], next);
+        CHECK(took > 0);
+        i += size_t(std::max(took, 1));
+    }
+    CHECK(back == h);
+    // An older args.txt's lines: Motion's.
+    feel::Haptics old;
+    const std::string v = "0.4";
+    CHECK(feel::read_haptic_arg(old, "--steer-push", &v) == 2 && old.motion.steer_push_strength == 0.4f);
+    CHECK(feel::read_haptic_arg(old, "--no-steer-push", nullptr) == 1 && !old.motion.steer_push);
+    CHECK(feel::read_haptic_arg(old, "--hit-cue", nullptr) == 0 && feel::read_haptic_arg(old, "--stick-assist", &v) == 0);
+    const std::string big = "3";
+    CHECK(feel::read_haptic_arg(old, "--stick-abs-cue", &big) == 2 && old.stick.abs_cue == 1.0f);
+}
+
+// The shift kick: from one forward gear to another only, as the clutch takes hold again, firmer under throttle; none
+// for the first gear seen, neutral or reverse; none while off (the gear still followed).
+TEST(feel_shift_kick) {
+    feel::ShiftWatch w;
+    feel::ShiftKickSettings s;
+    CHECK(w.update(1, 1, 0.12, true, s).amplitude == 0); // (the first seen)
+    const feel::ShiftKick up = w.update(2, 1, sim::CarSim::kShiftTime, true, s);
+    CHECK(std::fabs(up.amplitude - s.strength * s.most) < 1e-6f && up.delay == sim::CarSim::kShiftTime);
+    CHECK(w.update(2, 1, 0.12, true, s).amplitude == 0); // (no change)
+    const feel::ShiftKick coasting = w.update(3, 0, 0.12, true, s);
+    CHECK(std::fabs(coasting.amplitude - s.strength * s.most * s.coasting) < 1e-6f);
+    CHECK(w.update(0, 1, 0.12, true, s).amplitude == 0 && w.update(1, 1, 0.12, true, s).amplitude == 0);
+    CHECK(w.update(-1, 0, 0.12, true, s).amplitude == 0);
+    w.update(2, 0, 0.12, true, s);
+    CHECK(w.update(3, 1, 0.12, false, s).amplitude == 0 && w.update(4, 1, 0.12, true, s).amplitude > 0);
+    s.strength = 0;
+    CHECK(w.update(3, 1, 0.12, true, s).amplitude == 0);
+}
+
+// The ABS's pulse: as strong as the ABS lets go (all of it from a third of the time), at once; fading over kFall once
+// it stops; nothing while off.
+TEST(feel_abs_pulse) {
+    feel::AbsPulse p;
+    feel::AbsPulseSettings s;
+    CHECK(p.update(0, 0.028, true, s) == 0);
+    CHECK(std::fabs(p.update(feel::AbsPulseSettings::kFull, 0.028, true, s) - s.strength * s.most) < 1e-6f);
+    const float half = p.update(0, feel::AbsPulseSettings::kFall / 2, true, s);
+    CHECK(std::fabs(half - s.strength * s.most / 2) < 1e-3f);
+    CHECK(p.update(0, feel::AbsPulseSettings::kFall, true, s) == 0);
+    CHECK(std::fabs(p.update(feel::AbsPulseSettings::kFull / 2, 0.028, true, s) - s.strength * s.most / 2) < 1e-3f);
+    CHECK(p.update(1, 0.028, false, s) < s.strength * s.most / 2); // (off: fading, not rising)
+}
+
+// The mix's kick: silent until its delay, then a 90 Hz knock at its amplitude gone within a fifth of a second; the
+// ABS's pulse kAbsPace knocks a second, each a 120 Hz burst, silent between.
+TEST(feel_vibration_mix_drivetrain) {
+    feel::VibrationMix m;
+    m.kick(0.4f, 0.1);
+    CHECK(!m.quiet());
+    std::vector<float> out(1000);
+    m.render({}, 2000, out.data(), 1000);
+    const auto peak = [&](int from, int to) {
+        float p = 0;
+        for (int i = from; i < to; ++i) p = std::max(p, std::fabs(out[size_t(i)]));
+        return p;
+    };
+    CHECK(peak(0, 199) == 0.0f);                            // (before 0.1 s)
+    CHECK(std::fabs(peak(200, 260) - 0.4f) < 0.04f);        // the knock
+    CHECK(band_level(std::vector<float>(out.begin() + 200, out.begin() + 300), 90, 2000) > 0.02);
+    CHECK(peak(600, 1000) < 0.001f);
+    CHECK(m.quiet());
+    feel::MixTargets t;
+    t.abs = 0.3f;
+    const auto a = mixed(t, 2000, 200, 2000); // (a second)
+    int knocks = 0;
+    bool in = false;
+    for (size_t i = 0; i < a.size(); ++i) {
+        // A knock: a run of samples over a tenth of its amplitude, apart from the next by a quiet stretch.
+        const bool loud = std::fabs(a[i]) > 0.03f;
+        bool quiet_ahead = true;
+        for (size_t k = i; k < std::min(a.size(), i + 20); ++k) quiet_ahead &= std::fabs(a[k]) <= 0.03f;
+        if (loud && !in) ++knocks, in = true;
+        else if (in && quiet_ahead) in = false;
+    }
+    CHECK(std::abs(knocks - int(feel::VibrationMix::kAbsPace)) <= 1);
+    CHECK(*std::max_element(a.begin(), a.end()) > 0.25f && *std::max_element(a.begin(), a.end()) <= 0.3f);
+    CHECK(band_level(a, 120, 2000) > 2 * band_level(a, 220, 2000));
 }

@@ -88,6 +88,7 @@ public:
     // constant of kPinTime (s), by a force at most its weight. On a slope it creeps downhill at the slope's pull × that
     // time (8 mm/s on 20%); the engine's drive or a hit lets it go.
     static constexpr double kPinSpeed = 0.1, kPinTime = 0.004;
+    static constexpr double kShiftTime = 0.12; // s with the clutch out at a shift
     CarSim(CarSpec spec, const Ground& ground);
 
     // The player's choice of ABS and traction control, and whether each is working in this car by it.
@@ -95,6 +96,8 @@ public:
     const Aids& aids() const { return aids_; }
     bool abs_working() const { return abs_.on; }
     bool traction_control_working() const { return tc_.on; }
+    // The ABS letting a wheel's brake go this step (feel/drivetrain.h: the ABS's pulse).
+    bool abs_releasing() const { return abs_.on && (abs_.pass[0] < 1 || abs_.pass[1] < 1 || abs_.pass[2] < 1 || abs_.pass[3] < 1); }
 
     // At rest over `ground_point` facing `forward` (its level part), on its wheels' design heights, tilted to the
     // ground's slope there.

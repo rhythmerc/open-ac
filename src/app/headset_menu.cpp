@@ -656,24 +656,26 @@ void HeadsetMenu::draw_wheel(float height, Live& live) {
     ImGui::SetItemTooltip("The motion wheel's turn from full left to full right");
     if (live.car_wheel_degrees > 0 && live.car_wheel_degrees < live.wheel_degrees)
         ImGui::TextDisabled("This car: %d\xC2\xB0 max", live.car_wheel_degrees);
-    ImGui::Checkbox("Lock cue", &live.lock_cue);
+    // (The motion wheel's alone: Motion's profile.)
+    feel::HapticProfile& wheel = live.haptics.motion;
+    ImGui::Checkbox("Lock cue", &wheel.lock_cue);
     ImGui::SetItemTooltip("The controllers click as the hands reach the wheel's lock and push back past it");
-    ImGui::BeginDisabled(!live.lock_cue);
+    ImGui::BeginDisabled(!wheel.lock_cue);
     ImGui::Indent();
-    labeled("Strength", [&] { ImGui::SliderFloat("##lockstrength", &live.lock_strength, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
+    labeled("Strength", [&] { ImGui::SliderFloat("##lockstrength", &wheel.lock_strength, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
     ImGui::Unindent();
     ImGui::EndDisabled();
-    ImGui::Checkbox("Steering push", &live.steer_push);
+    ImGui::Checkbox("Steering push", &wheel.steer_push);
     ImGui::SetItemTooltip("The controllers carry the car's steering force: stronger as the front tires work, lighter as "
                           "they reach their grip");
-    ImGui::BeginDisabled(!live.steer_push);
+    ImGui::BeginDisabled(!wheel.steer_push);
     ImGui::Indent();
-    labeled("Strength", [&] { ImGui::SliderFloat("##pushstrength", &live.steer_push_strength, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
+    labeled("Strength", [&] { ImGui::SliderFloat("##pushstrength", &wheel.steer_push_strength, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
     labeled("Frequency", [&] { ImGui::SliderFloat("##pushhz", &live.steer_push_hz, 55.0f, 200.0f, "%.0f Hz", ImGuiSliderFlags_AlwaysClamp); });
     ImGui::SetItemTooltip("The push's frequency: lower reads as a push, higher as a buzz");
     ImGui::Unindent();
     ImGui::EndDisabled();
-    ImGui::BeginDisabled(!live.lock_cue && !live.steer_push);
+    ImGui::BeginDisabled(!wheel.lock_cue && !wheel.steer_push);
     labeled("Other hand", [&] { ImGui::SliderFloat("##otherhand", &live.other_hand, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
     ImGui::SetItemTooltip("How much of the lock's and the push's resistance the hand away from the turn feels");
     ImGui::EndDisabled();
@@ -687,32 +689,56 @@ void HeadsetMenu::draw_wheel(float height, Live& live) {
 
     c.begin("cues");
     ImGui::TextDisabled("Cues");
-    ImGui::Checkbox("Tire cues", &live.tire_cues);
+    // Motion's (the grips on the wheel) or Stick's (the stick steering): the one in use first.
+    if (!cue_profile_) cue_profile_ = live.steering;
+    const auto profile = [&](const char* label, feel::Steering which) {
+        if (ImGui::RadioButton(label, *cue_profile_ == which)) cue_profile_ = which;
+        if (live.steering == which) ImGui::SetItemTooltip("In use: the last driven with");
+    };
+    profile(live.steering == feel::Steering::Motion ? "Motion (in use)" : "Motion", feel::Steering::Motion);
+    ImGui::SameLine();
+    profile(live.steering == feel::Steering::Stick ? "Stick (in use)" : "Stick", feel::Steering::Stick);
+    feel::HapticProfile& p = live.haptics[*cue_profile_];
+    ImGui::Checkbox("Tire cues", &p.tire_cues);
     ImGui::SetItemTooltip("The controllers tell the tires at their limits, on each tire's side: a faint cue as the limit "
                           "nears, strong past it");
-    ImGui::BeginDisabled(!live.tire_cues);
+    ImGui::BeginDisabled(!p.tire_cues);
     ImGui::Indent();
-    cue("Lock-up", "##lockup", &live.lockup_cue, "A low judder as a tire brakes past its grip");
-    cue("Wheelspin", "##spin", &live.spin_cue, "A higher buzz as a tire spins past its grip, quicker as it spins up");
-    cue("Rear sliding", "##slide", &live.slide_cue, "A high rough texture as a rear tire slides past its grip");
+    cue("Lock-up", "##lockup", &p.lockup_cue, "A low judder as a tire brakes past its grip");
+    cue("Wheelspin", "##spin", &p.spin_cue, "A higher buzz as a tire spins past its grip, quicker as it spins up");
+    cue("Rear sliding", "##slide", &p.slide_cue, "A high rough texture as a rear tire slides past its grip");
     ImGui::Unindent();
     ImGui::EndDisabled();
-    ImGui::Checkbox("Road", &live.road_feel);
+    ImGui::Checkbox("Road", &p.road_feel);
     ImGui::SetItemTooltip("The controllers carry the road under each front wheel: bumps and kerbs, and the texture of "
                           "rough surfaces");
-    ImGui::BeginDisabled(!live.road_feel);
+    ImGui::BeginDisabled(!p.road_feel);
     ImGui::Indent();
-    cue("Bumps", "##bumps", &live.bump_cue, "Each front wheel's quick movements: bumps and raised kerbs");
-    cue("Surfaces", "##surfaces", &live.surface_cue, "The track's own texture for kerbs, drains and rough ground");
+    cue("Bumps", "##bumps", &p.bump_cue, "Each front wheel's quick movements: bumps and raised kerbs");
+    cue("Surfaces", "##surfaces", &p.surface_cue, "The track's own texture for kerbs, drains and rough ground");
     ImGui::Unindent();
     ImGui::EndDisabled();
-    ImGui::Checkbox("Impacts", &live.impacts);
+    ImGui::Checkbox("Impacts", &p.impacts);
     ImGui::SetItemTooltip("The controllers carry the body's hits and scrapes against walls and the ground, on the side "
                           "they come from");
-    ImGui::BeginDisabled(!live.impacts);
+    ImGui::BeginDisabled(!p.impacts);
     ImGui::Indent();
-    cue("Hits", "##hits", &live.hit_cue, "A knock sized by how hard the body hits; a hard one thumps after");
-    cue("Scrapes", "##scrapes", &live.scrape_cue, "A grind while the body slides along a wall or the ground");
+    cue("Hits", "##hits", &p.hit_cue, "A knock sized by how hard the body hits; a hard one thumps after");
+    cue("Scrapes", "##scrapes", &p.scrape_cue, "A grind while the body slides along a wall or the ground");
+    ImGui::Unindent();
+    ImGui::EndDisabled();
+    ImGui::Checkbox("Shift kick", &p.shift_kick);
+    ImGui::SetItemTooltip("A knock on both hands as each gear goes in, firmer under throttle");
+    ImGui::BeginDisabled(!p.shift_kick);
+    ImGui::Indent();
+    cue("Strength", "##shift", &p.shift_cue, "The kick at full throttle; half that with the throttle shut");
+    ImGui::Unindent();
+    ImGui::EndDisabled();
+    ImGui::Checkbox("ABS pulse", &p.abs_pulse);
+    ImGui::SetItemTooltip("Regular knocks on the brake's hand (the left) while the ABS lets the brakes go");
+    ImGui::BeginDisabled(!p.abs_pulse);
+    ImGui::Indent();
+    cue("Strength", "##abs", &p.abs_cue, "The knocks with the ABS at work a third of the time or more");
     ImGui::Unindent();
     ImGui::EndDisabled();
     fit("Cues");

@@ -214,6 +214,7 @@ public:
     // Each physics step's front wheels (the road's feel) and the body's hits, kept from keep_wheel_steps(true) until taken (at most a
     // second's: the oldest let go).
     void keep_wheel_steps(bool on) { keep_steps_ = on, wheel_steps_.clear(), feel_hit_ = {}; }
+    double throttle() const { return throttle_; } // the player's throttle, the last advance's (0..1)
     bool keeping_wheel_steps() const { return keep_steps_; }
     std::vector<feel::WheelStep> take_wheel_steps() { return std::exchange(wheel_steps_, {}); }
     // The body's strongest hit since the last take (sim::CarState::impact: its approach speed, m/s; 0 none), and
