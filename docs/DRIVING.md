@@ -129,6 +129,7 @@ turning spinner ahead at eye level, each a layer of its own.
   presses Exit so long into a drive, to look at it (with `--pause session`: in the pause screen).
   The sky goes dark sooner than the fog, gaps of it showing; `--fade-sky on`: it goes with the fog, in its color. The debug
   panel's Fades has the two to compare, and plays the ways in and out over the paused drive.
+  The pause screen and the debug panel stay hidden until a fade is over.
 - The seat is centered when the loading screen begins, and again as the drive does when the player looks at the logo then
   (within about 10 degrees), where they have settled meanwhile.
 - `--loading-hold <s>` keeps it at least so long, to look at it. A run with `--shot` goes straight to the drive.

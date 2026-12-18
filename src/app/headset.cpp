@@ -359,6 +359,7 @@ struct DriveScene : HeadsetScene {
     double playing = -1;
     bool play_exit = false, play_entrance = false;
     bool fading() const { return exiting >= 0 || playing >= 0; }
+    bool panel_hidden() const { return fading() || opening > 0; } // the pause screen and the debug panel: until all is clear
     double exiting = -1; // s since the exit was asked for (below 0: not): the view fades to black, then the drive is left
     std::string status;
     // The drive the panel's Restart chose, read on its own thread while this one shows.
@@ -433,7 +434,7 @@ struct DriveScene : HeadsetScene {
         }
         // The screen's own inputs while it shows (pads still come and go).
         if (menu_open && e.type != SDL_EVENT_GAMEPAD_ADDED && e.type != SDL_EVENT_GAMEPAD_REMOVED) {
-            if (pause && !debug_open && !pause_new) pause->event(e), after_pause(s);
+            if (pause && !debug_open && !pause_new && !panel_hidden()) pause->event(e), after_pause(s);
             return;
         }
         const DriveInput::Action a = input.event(e);
@@ -495,11 +496,15 @@ struct DriveScene : HeadsetScene {
         }
         float open = opening, close = exiting < 0 ? 0.0f : float(exiting / Drive::kFadeTime);
         if (playing >= 0) {
-            constexpr double kHeld = 0.4; // closed, between them or before the panel is back
+            // The panel gone a moment, then closed and held so, then (the entrance) held closed and opened; all clear a while
+            // before the panel is back.
+            constexpr double kBefore = 0.5, kHeld = 0.4, kAfter = 1.2;
             const double out = play_exit ? Drive::kFadeTime + kHeld : 0, all = out + (play_entrance ? kHeld + LoadingScreen::kOpen : 0);
-            if ((playing += dt) >= all) playing = -1;
-            else if (playing < out) close = float(playing / Drive::kFadeTime);
-            else open = 1 - float(std::max(playing - out - kHeld, 0.0) / LoadingScreen::kOpen);
+            playing += dt;
+            const double t = playing - kBefore;
+            if (t >= all + kAfter) playing = -1;
+            else if (t >= 0 && t < out) close = float(t / Drive::kFadeTime);
+            else if (t >= 0 && t < all) open = 1 - float(std::max(t - out - kHeld, 0.0) / LoadingScreen::kOpen);
         }
         drive->set_fade_sky(chosen.fade_sky);
         drive->set_fades(open, LoadingScreen::kFog, close);
@@ -630,7 +635,7 @@ struct DriveScene : HeadsetScene {
         const int car = int(std::lround(2.0f * drive->steer_lock()));
         return car > 0 ? std::min(chosen.wheel_degrees, car) : chosen.wheel_degrees;
     }
-    bool pointing() const override { return menu_open && !fading(); }
+    bool pointing() const override { return menu_open && !panel_hidden(); }
     bool start_again() const override { return again; }
     bool leave() const override { return leaving; }
     void open_pause() { menu_open = pause_new = true, debug_open = false; }
@@ -840,7 +845,7 @@ struct DriveScene : HeadsetScene {
                                    drive ? drive->torque_levels() : kNoLevels, held && hp.lock_cue, held && hp.steer_push, driving && hp.tire_cues, lock, push, tires,
                                    road, impacts, drivetrain);
         }
-        if (menu_open && fading()) return session.set_a_clicks(false), false; // (the pause screen gone, the fade alone)
+        if (menu_open && panel_hidden()) return session.set_a_clicks(false), false; // (the fade alone)
         session.set_a_clicks(menu_open);
         if (menu_open && !debug_open) draw_pause(r, w, h, session);
         show_beam(session);
