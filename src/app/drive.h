@@ -232,7 +232,6 @@ public:
     // A world point's place across the body: -1 at its right side .. 1 at its left (its half width out, clamped).
     float side_of(const sim::V3& point) const;
     void pause_sound(bool paused); // nothing heard until it is called again with false
-    void set_sound_share(float share) { sound_share_ = share; } // the whole mix at so much of its level, 0..1 (the drive coming into view)
     void stop_sound(); // the device closed (before SDL's audio goes); start_sound() opens it again
 
     // Each frame, before items() is drawn: the other cars at their detail level for eyes at `eyes`; a streamed track's
@@ -256,7 +255,17 @@ public:
     // last begun (render::ForwardRenderer::request_cover), and once drawn each cell the higher of that and the track's
     // collision there (a tunnel's ceiling with no collision: SRP's; docs/RAIN.md "Shelter").
     void draw_cover(render::ForwardRenderer& fr);
-    const render::Lighting& lighting() const { return fade_ > 0 ? faded_ : light_; }
+    const render::Lighting& lighting() const { return fade_ > 0 || opening_ > 0 ? faded_ : light_; }
+    // The clouds' (ForwardRenderer::update_clouds): without the fades below where the fog hides them.
+    const render::Lighting& clouds_lighting() const { return fade_sky_gaps() ? faded_ : light_; }
+    // The drive coming into view and going out of it, each frame (0: neither), in lighting() and the sound. `opening`, 1 to
+    // 0: a fog of `color` (display space) about the eyes, its face going out from them until all is clear. `closing`, 0 to
+    // 1: to black as a race's end does (race_fade), its fog closing in.
+    void set_fades(float opening, const gt3r::render::Vec3& color, float closing);
+    // Going to black, the sky in the fog's own color, so that the two go as one; off: the sky darkens sooner, gaps of it dark
+    // between what the fog has taken.
+    void set_fade_sky(bool on) { fade_sky_ = on; }
+    float fade() const { return fade_; } // to black, 0..1: a race's end or `closing`
     // The time of day (hours since midnight, 0 <= h < 24) and the clock's pace (the day's seconds a second), as
     // DriveOptions::hours and time_speed began them: the light follows (light::day_light).
     double hours() const { return hours_; }
@@ -709,10 +718,14 @@ private:
     int race_place_ = 0, race_change_ = 0; // the player's place, and places gained lately
     double race_change_until_ = 0;        // s of race time until the change is forgotten
     int race_beside_ = 0;                 // a car beside the player: -1 its left, 1 its right
-    float sound_share_ = 1;               // set_sound_share's
-    float fade_ = 0;                      // race_fade() as it was last applied
+    float fade_ = 0;                      // to black, as last applied: race_fade() or closing_
+    float opening_ = 0, closing_ = 0;     // set_fades'
+    gt3r::render::Vec3 opening_color_{};
+    bool fade_sky_ = false;
+    bool fade_sky_gaps() const { return fade_ > 0 && opening_ <= 0 && !fade_sky_; }
+    void apply_fades();
     bool race_told_ = false;              // the player's finish logged
-    render::Lighting faded_;              // light_ going to black by fade_
+    render::Lighting faded_;              // light_ going to black by fade_, or in opening_'s fog
     void step_race(double seconds);
     bool held() const;                    // all stand on their brakes: before the start
     // Racing together (docs/MULTIPLAYER.md "Races"): the AI cars the host's (field_), named to the guests and sent to them

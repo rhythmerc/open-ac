@@ -25,8 +25,9 @@ constexpr float kAway = 4.2f, kWide = 2.5f;
 constexpr float kGap = 100, kSpinner = 150;
 constexpr float kTurn = 1.1f;   // the spinner's turn, s
 constexpr float kFadeIn = 0.6f; // s
-// Leaving, s: the drive's first frames covered whole (its longest), the logo's fade, then the night's clearing.
-constexpr float kHold = 0.25f, kLogoFade = 0.5f, kClearFrom = 0.55f, kClear = 1.6f;
+// Leaving, s: the drive's first frames covered whole (its longest), the logo's fade, the night's clearing, and when the drive's
+// fog begins to open (kOpen).
+constexpr float kHold = 0.2f, kLogoFade = 0.3f, kClearFrom = 0.35f, kClear = 0.45f, kOpenFrom = 0.45f;
 constexpr Uint64 kBetween = 28'000'000; // between the uploads, a frame so long after the last (ns)
 
 float eased(float t) { return t = std::clamp(t, 0.0f, 1.0f), t * t * (3 - 2 * t); }
@@ -136,9 +137,10 @@ void LoadingScreen::advance(double dt) {
     if (leaving_ >= 0) leaving_ += float(dt);
 }
 
-float LoadingScreen::cover() const { return leaving_ < 0 ? 1.0f : 1 - eased((leaving_ - kClearFrom) / kClear); }
+float LoadingScreen::fog() const { return leaving_ < 0 ? 1.0f : 1 - std::clamp((leaving_ - kOpenFrom) / kOpen, 0.0f, 1.0f); }
 
 void LoadingScreen::draw_over(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* eyes, int width, int height) {
+    if (leaving_ >= kClearFrom + kClear) return;
     draw(cmd, eyes, width, height);
     show_pictures();
 }

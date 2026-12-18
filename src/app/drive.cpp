@@ -771,7 +771,7 @@ void Drive::update_sound(const sound::Listener& listener, bool inside, double gi
     const auto now = std::chrono::steady_clock::now();
     const double dt = given_dt >= 0 ? given_dt : sound_clock_set_ ? std::chrono::duration<double>(now - sound_clock_).count() : 0.0;
     sound_clock_ = now, sound_clock_set_ = true;
-    if (mixer_) mixer_->set_level((1 - fade_) * sound_share_); // (a race's end fades it with the picture)
+    if (mixer_) mixer_->set_level((1 - fade_) * (1 - opening_)); // (it fades with the picture)
     auto v = [](const sim::V3& p) { return gr::Vec3{float(p.x), float(p.y), float(p.z)}; };
     sound::CarSoundState st = sound_state(*sim_, throttle_, brake_, gr::normalize(car_at_.transform_point({0, 0, 1}) - car_at_.transform_point({0, 0, 0})),
                                           road());
@@ -2672,6 +2672,54 @@ void Drive::reset() {
     place_parts();
 }
 
+void Drive::set_fades(float opening, const gr::Vec3& color, float closing) {
+    if (opening <= 0 && closing <= 0 && opening_ <= 0 && closing_ <= 0) return;
+    opening_ = std::clamp(opening, 0.0f, 1.0f), opening_color_ = color, closing_ = std::clamp(closing, 0.0f, 1.0f);
+    apply_fades();
+}
+
+void Drive::apply_fades() {
+    fade_ = std::max(race_fade(), closing_);
+    const float closed = std::max(fade_, opening_);
+    if (closed <= 0) return;
+    if (fade_sky_gaps()) {
+        // The weather's fog closing in as the light goes, the sky going to black sooner than it: gaps of dark sky.
+        const float keep = 1 - fade_, far = light_.fog_blend > 0 ? std::max(light_.fog_distance, 1.0f) : 20000.0f;
+        faded_ = light_;
+        faded_.sun_strength *= keep, faded_.highlight *= keep, faded_.ambient = faded_.ambient * keep;
+        faded_.fog = light_.fog * keep, faded_.fog_blend = light_.fog_blend + (1 - light_.fog_blend) * fade_;
+        faded_.fog_distance = std::pow(far, keep);
+        render::Lighting::Sky& sky = faded_.sky;
+        sky.horizon = sky.horizon * keep, sky.overhead = sky.overhead * keep, sky.sun = sky.sun * keep, sky.ambient = sky.ambient * keep;
+        sky.cloud_color *= keep, sky.fog += (1 - sky.fog) * fade_;
+        sky.cloud_light = sky.cloud_light * keep;
+        sky.moon_color = sky.moon_color * keep, sky.stars *= keep;
+        return;
+    }
+    // The fog's face between the eyes (closed) and the weather's own distance (or out of sight), going by the same factor
+    // each moment. The sky is hidden by it while the face is nearer than the land's horizon, in the fog's own color, so
+    // that what the fog has taken does not stand out against it.
+    constexpr float kNearest = 0.5f; // m
+    const float keep = 1 - fade_, far = light_.fog_blend > 0 ? std::max(light_.fog_distance, 1.0f) : 20000.0f;
+    const auto hidden_at = [](float by) {
+        const float t = std::clamp(by / 0.35f, 0.0f, 1.0f);
+        return t * t * (3 - 2 * t);
+    };
+    const float hidden = hidden_at(closed), power = light_.linear ? 2.2f : 1.0f;
+    const auto to = [](const gr::Vec3& c, float p) { return gr::Vec3{std::pow(std::max(c.x, 0.0f), p), std::pow(std::max(c.y, 0.0f), p), std::pow(std::max(c.z, 0.0f), p)}; };
+    gr::Vec3 color = to(light_.fog, 1 / power); // (display space)
+    color = (color + (opening_color_ - color) * hidden_at(opening_)) * keep;
+    faded_ = light_;
+    faded_.sun_strength *= keep, faded_.highlight *= keep, faded_.ambient = faded_.ambient * keep;
+    faded_.fog = to(color, power);
+    faded_.fog_blend = light_.fog_blend + (1 - light_.fog_blend) * hidden;
+    faded_.fog_distance = kNearest * std::pow(far / kNearest, 1 - closed);
+    render::Lighting::Sky& sky = faded_.sky;
+    sky.ambient = sky.ambient + (color * (1 / 0.76f) - sky.ambient) * hidden; // (shaders/sky.glsl)
+    sky.fog += (1 - sky.fog) * hidden;
+    sky.sun = sky.sun * (1 - hidden), sky.moon_color = sky.moon_color * (1 - hidden), sky.stars *= 1 - hidden;
+}
+
 float Drive::race_fade() const {
     if (!race_ || !race_->car(0).finished) return 0;
     return float(std::clamp((race_->time() - race_done() - kFadeAfter) / kFadeTime, 0.0, 1.0));
@@ -3244,20 +3292,7 @@ void Drive::step_race(double seconds) {
     if (race_->car(0).finished && !race_told_)
         race_told_ = true, std::printf("race: the player finished P%d, %.3f s from the start, %.1f s of the drive\n", race_->car(0).position,
                                        race_->car(0).finish, sim_->state().time);
-    fade_ = race_fade();
-    if (fade_ > 0) {
-        const float keep = 1 - fade_;
-        faded_ = light_;
-        faded_.sun_strength *= keep, faded_.highlight *= keep, faded_.ambient = faded_.ambient * keep;
-        const float far = light_.fog_blend > 0 ? std::max(light_.fog_distance, 1.0f) : 20000.0f;
-        faded_.fog = light_.fog * keep, faded_.fog_blend = light_.fog_blend + (1 - light_.fog_blend) * fade_;
-        faded_.fog_distance = std::pow(far, keep);
-        render::Lighting::Sky& sky = faded_.sky;
-        sky.horizon = sky.horizon * keep, sky.overhead = sky.overhead * keep, sky.sun = sky.sun * keep, sky.ambient = sky.ambient * keep;
-        sky.cloud_color *= keep, sky.fog += (1 - sky.fog) * fade_;
-        sky.cloud_light = sky.cloud_light * keep;
-        sky.moon_color = sky.moon_color * keep, sky.stars *= keep;
-    }
+    apply_fades();
     // Places gained or lost, shown a while.
     const int place = race_->car(0).position;
     if (race_->started() && race_place_ > 0 && place != race_place_) race_change_ += race_place_ - place, race_change_until_ = race_->time() + 4;

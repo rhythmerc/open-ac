@@ -205,6 +205,7 @@ struct HeadsetScene {
     virtual void update(double dt, const gt3r::xr::Session& session) = 0;
     virtual const std::vector<render::ForwardRenderer::Item>& items() const = 0;
     virtual const render::Lighting& lighting() const = 0;
+    virtual const render::Lighting& clouds_lighting() const { return lighting(); } // without its fades, which hide the clouds
     virtual const render::Clouds* clouds() const { return nullptr; }
     // Where the track's items changed since the last take (Drive::take_world_change).
     virtual bool take_world_change(gr::Vec3& /*lo*/, gr::Vec3& /*hi*/) { return false; }
@@ -228,8 +229,8 @@ struct HeadsetScene {
     // Temporal antialiasing's settings this frame (none: off); `taa_available`: run() says whether it can be drawn.
     virtual std::optional<render::TemporalOptions> temporal() const { return std::nullopt; }
     bool taa_available = false;
-    // How much of it the loading screen still covers as it leaves, 1..0: its sound and the hints wait for it.
-    float covered = 0;
+    // How closed the fog it comes into view through still is as the loading screen leaves, 1..0: the hints wait for it.
+    float opening = 0;
     // The eyes' samples from the next frame on (0: as the run began).
     virtual int msaa() const { return 0; }
     // TAA Auto: with TAA chosen, dynamic resolution may draw with 2x MSAA in its place (render/dynamic_resolution.h);
@@ -353,6 +354,12 @@ struct DriveScene : HeadsetScene {
     bool ended = false;    // the menu is a race's results over black, the drive stopped (with no launcher to go to)
     int results_for = -1;  // the drive's resets() when they were shown (once a race)
     bool again = false, leaving = false;
+    double driven_for = 0; // HeadsetOptions::exit_after's
+    // The debug panel's Play: the fades shown over the drive as it stays paused, s since (below 0: not), then the panel again.
+    double playing = -1;
+    bool play_exit = false, play_entrance = false;
+    bool fading() const { return exiting >= 0 || playing >= 0; }
+    double exiting = -1; // s since the exit was asked for (below 0: not): the view fades to black, then the drive is left
     std::string status;
     // The drive the panel's Restart chose, read on its own thread while this one shows.
     std::thread loader;
@@ -418,6 +425,7 @@ struct DriveScene : HeadsetScene {
         hud_host.reset(), hud_tried = false, debug_host.reset(), debug_tried = false;
     }
     void event(const SDL_Event& e, gt3r::xr::Session& s) override {
+        if (fading()) return;
         if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
             if (!menu_open) open_pause();
             else if (debug_open || !pause || pause->screen() != ui::PauseView::Screen::Results) close_menu();
@@ -455,10 +463,10 @@ struct DriveScene : HeadsetScene {
             menu_open = pause_new = ended = true, debug_open = false;
         }
         // Online the host ended the drive: back to the launcher's lobby.
-        if (!loading() && drive->back_to_lobby()) {
-            leave_drive();
-            return;
-        }
+        if (!loading() && drive->back_to_lobby()) leave_drive();
+        if (opt.exit_after >= 0 && exiting < 0 && opening <= 0 && (driven_for += dt) >= opt.exit_after) leave_drive();
+        if (exiting >= 0 && (exiting += dt) >= Drive::kFadeTime + 0.05) left_drive(); // (black shown a frame or more)
+        if (leaving) return;
         // Paused while the panel shows or a drive is read; online the world goes on under the menu (the others drive, the
         // links must be kept): ours coasts to a stop.
         if ((!menu_open || drive->online()) && !loading()) {
@@ -473,7 +481,7 @@ struct DriveScene : HeadsetScene {
             ControlsHints::Input in; // (not under the menu: its brake is not the player's)
             if (!menu_open) in.grip[0] = session.grip(0), in.grip[1] = session.grip(1), in.wheel_held = session.wheel_held();
             if (!menu_open) in.brake = c.brake, in.throttle = c.throttle, in.shifted = c.shift != 0;
-            if (covered <= 0) hints.update(in, dt);
+            if (opening <= 0 && exiting < 0) hints.update(in, dt);
             const bool seen = hints.basics_done() && !chosen.tutorial_seen, shift_seen = current.manual && hints.shift_done() && !chosen.shift_tutorial_seen;
             if (seen || shift_seen) { // (kept for the next drive)
                 chosen.tutorial_seen |= seen, chosen.shift_tutorial_seen |= shift_seen;
@@ -485,6 +493,16 @@ struct DriveScene : HeadsetScene {
                 field_told = 0;
             }
         }
+        float open = opening, close = exiting < 0 ? 0.0f : float(exiting / Drive::kFadeTime);
+        if (playing >= 0) {
+            constexpr double kHeld = 0.4; // closed, between them or before the panel is back
+            const double out = play_exit ? Drive::kFadeTime + kHeld : 0, all = out + (play_entrance ? kHeld + LoadingScreen::kOpen : 0);
+            if ((playing += dt) >= all) playing = -1;
+            else if (playing < out) close = float(playing / Drive::kFadeTime);
+            else open = 1 - float(std::max(playing - out - kHeld, 0.0) / LoadingScreen::kOpen);
+        }
+        drive->set_fade_sky(chosen.fade_sky);
+        drive->set_fades(open, LoadingScreen::kFog, close);
         // Seen and heard from between the eyes, the seated space's x to the right.
         const gr::Mat4 seat = world_from_seated();
         gr::Vec3 at = seat.transform_point({0, 0, 0}), right = seat.transform_point({1, 0, 0}) - at, ahead = seat.transform_point({0, 0, -1}) - at;
@@ -499,7 +517,6 @@ struct DriveScene : HeadsetScene {
         if (!opt.sound) return;
         if (!sound_started) sound_started = true, drive->start_sound();
         drive->pause_sound(menu_open || loading());
-        drive->set_sound_share(1 - covered);
         drive->update_sound({at, gr::normalize(right), gr::normalize(ahead)}, true);
     }
     // The right controller's beam while the panel shows, over it (a layer of its own): to where it meets the panel, with a
@@ -528,7 +545,7 @@ struct DriveScene : HeadsetScene {
     // the line over it, each pedal's word over its controller's outer top (m from its middle: x to the right, y up, in
     // the wheel's own plane).
     void show_hints(gt3r::xr::Session& session) {
-        if (covered > 0 || !hints.showing() || !drive->has_car() || loading() || !hint_pictures.load(session)) return;
+        if (opening > 0 || exiting >= 0 || !hints.showing() || !drive->has_car() || loading() || !hint_pictures.load(session)) return;
         gr::Vec3 centre{0, -0.3f, -0.45f}, ahead{0, 0, -1}; // (a car without a steering wheel: where one would be)
         float radius = 0.18f;
         if (const auto wheel = drive->steering_wheel()) {
@@ -572,6 +589,7 @@ struct DriveScene : HeadsetScene {
     const std::vector<render::ForwardRenderer::Item>& items() const override { return ended ? nothing : drive->items(); }
     const std::vector<render::ForwardRenderer::Item> nothing; // (a race's end: black)
     const render::Lighting& lighting() const override { return drive->lighting(); }
+    const render::Lighting& clouds_lighting() const override { return drive->clouds_lighting(); }
     const render::Clouds* clouds() const override { return &drive->clouds(); }
     bool take_world_change(gr::Vec3& lo, gr::Vec3& hi) override { return drive->take_world_change(lo, hi); }
     std::optional<render::Mirror> mirror() const override {
@@ -612,7 +630,7 @@ struct DriveScene : HeadsetScene {
         const int car = int(std::lround(2.0f * drive->steer_lock()));
         return car > 0 ? std::min(chosen.wheel_degrees, car) : chosen.wheel_degrees;
     }
-    bool pointing() const override { return menu_open; }
+    bool pointing() const override { return menu_open && !fading(); }
     bool start_again() const override { return again; }
     bool leave() const override { return leaving; }
     void open_pause() { menu_open = pause_new = true, debug_open = false; }
@@ -621,7 +639,14 @@ struct DriveScene : HeadsetScene {
         if (opt.remember) opt.remember(current, chosen);
     }
 
+    // Out of the drive, the view fading to black first unless it is (a race's end). From the pause menu the drive stays
+    // paused under the fade.
     void leave_drive() {
+        if (exiting >= 0) return;
+        if (ended || drive->fade() >= 1) left_drive();
+        else exiting = 0;
+    }
+    void left_drive() {
         close_menu();
         leaving = true;
         if (opt.leave) opt.leave();
@@ -815,6 +840,7 @@ struct DriveScene : HeadsetScene {
                                    drive ? drive->torque_levels() : kNoLevels, held && hp.lock_cue, held && hp.steer_push, driving && hp.tire_cues, lock, push, tires,
                                    road, impacts, drivetrain);
         }
+        if (menu_open && fading()) return session.set_a_clicks(false), false; // (the pause screen gone, the fade alone)
         session.set_a_clicks(menu_open);
         if (menu_open && !debug_open) draw_pause(r, w, h, session);
         show_beam(session);
@@ -843,8 +869,8 @@ struct DriveScene : HeadsetScene {
             }
             if (debug_host) debug_host->update(values), debug_host->render(w, h);
         }
-        // A race's end fading out: the panel's colour and alpha both by what is left (a layer seen through).
-        if (const float fade = drive->race_fade(); fade > 0 && (chosen.hud || chosen.debug_hud)) {
+        // Fading out, or not yet come into view: the panel's colour and alpha both by what is left (a layer seen through).
+        if (const float fade = std::max(drive->fade(), std::min(3 * opening, 1.0f)); fade > 0 && (chosen.hud || chosen.debug_hud)) {
             static const SDL_BlendMode scale = SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BLENDOPERATION_ADD,
                                                                           SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BLENDOPERATION_ADD);
             if (!SDL_SetRenderDrawBlendMode(r, scale)) return fade < 0.5f && (chosen.hud || chosen.debug_hud); // (gone halfway)
@@ -860,6 +886,7 @@ struct DriveScene : HeadsetScene {
         live.hud = chosen.hud, live.numbers = chosen.debug_hud, live.mirrors = chosen.mirrors, live.wheel_degrees = chosen.wheel_degrees;
         live.haptics = chosen.haptics, live.steer_push_hz = chosen.steer_push_hz, live.other_hand = chosen.other_hand;
         live.steering = steering;
+        live.fade_sky = chosen.fade_sky;
         live.mirror_perspective = chosen.mirror_perspective, live.mirror_stereo = chosen.mirror_stereo;
         live.car_wheel_degrees = int(std::lround(2.0f * drive->steer_lock()));
         live.space_warp = chosen.space_warp, live.space_warp_running = session.space_warp();
@@ -945,7 +972,7 @@ struct DriveScene : HeadsetScene {
         chosen.ground_lights = live.ground_lights, chosen.ground_show = live.ground_show;
         if (live.lights_fine != (chosen.lights_low_fine[1] > 1 || chosen.lights_low_fine[0] > 1))
             chosen.lights_low_fine[0] = 1, chosen.lights_low_fine[1] = live.lights_fine ? 2 : 1;
-        chosen.lights_scale = live.lights_scale;
+        chosen.lights_scale = live.lights_scale, chosen.fade_sky = live.fade_sky;
         chosen.taa_car = live.taa_car, chosen.taa_mirrors = live.taa_mirrors;
         chosen.msaa = live.msaa, chosen.mirror_msaa = live.mirror_msaa ? 2 : 1;
         chosen.reflection_size = live.reflection_size, chosen.reflection_faces = live.reflection_faces;
@@ -971,6 +998,8 @@ struct DriveScene : HeadsetScene {
         }
         if (a == HeadsetMenu::Action::ResetCar) drive->reset(), close_menu();
         if (a == HeadsetMenu::Action::Recenter) session.recenter();
+        if (a == HeadsetMenu::Action::PlayExit || a == HeadsetMenu::Action::PlayEntrance || a == HeadsetMenu::Action::PlayBoth)
+            playing = 0, play_exit = a != HeadsetMenu::Action::PlayEntrance, play_entrance = a != HeadsetMenu::Action::PlayExit;
         if (a == HeadsetMenu::Action::Leave && !loading()) {
             leave_drive();
         }
@@ -1333,7 +1362,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
             last_shown = shown;
             if (loading) loading->advance(dt);
             if (loading && loading->gone()) loading.reset();
-            scene.covered = loading ? loading->cover() : 0;
+            scene.opening = loading ? loading->fog() : 0;
             scene.update(std::min(dt, 0.1), *session);
             win.moved += std::min(dt, 0.1);
             const Uint64 updated = SDL_GetTicksNS();
@@ -1408,7 +1437,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
                 render::ForwardRenderer::Stats stats;
                 scene.draw_own(fr);
                 if (gr::Vec3 lo, hi; scene.take_world_change(lo, hi)) fr.world_changed(lo, hi);
-                fr.update_clouds(cmd, lighting, both); // (a slice of the procedural clouds' cache, both eyes' alike)
+                fr.update_clouds(cmd, scene.clouds_lighting(), both); // (a slice of the procedural clouds' cache, both eyes' alike)
                 next_part(0);
                 fr.upload_lights(cmd, lighting, both);
                 {
@@ -1734,13 +1763,6 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
             const Uint64 now = SDL_GetTicksNS();
             scene.hud(r, session->canvas_width(), session->canvas_height(), frame_values, *session,
                       last_hud ? double(now - last_hud) / 1e9 : interval);
-            if (scene.covered > 0) { // (it comes as the last of the haze goes: what is drawn, premultiplied, at so much of itself)
-                SDL_SetRenderDrawBlendMode(r, SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_SRC_ALPHA, SDL_BLENDOPERATION_ADD,
-                                                                         SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_SRC_ALPHA, SDL_BLENDOPERATION_ADD));
-                SDL_SetRenderDrawColorFloat(r, 0, 0, 0, std::max(1 - 3 * scene.covered, 0.0f));
-                SDL_RenderFillRect(r, nullptr);
-                SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
-            }
             last_hud = now;
             if (!opt.shot_panel.empty() && drawn == opt.shot_frame + 1) // (drawn: this frame's eyes too)
                 std::printf(write_target(r, opt.shot_panel) ? "the panel written to %s\n" : "the panel cannot be written to %s\n", opt.shot_panel.c_str());

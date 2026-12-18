@@ -100,6 +100,8 @@ public:
         render::SplashTuning splash;
         float splash_reach = light::RainOptions{}.splash_reach;
         bool splash_open = false; // (checks) its window opened
+        bool fades_open = false;  // (checks) the fades' window opened
+        bool fade_sky = false;    // HeadsetOptions::fade_sky
         // The stick's steering assist by hand (Drive::pad_steering; kept by a restart, never saved), in its own window.
         sim::PadSteeringOptions pad_steering;
         bool pad_steering_open = false; // (checks) its window opened
@@ -127,7 +129,8 @@ public:
             } parametric[2];
         } vibration;
     };
-    enum class Action { None, Back, Restart, ResetCar, Recenter, Leave }; // Leave: to the launcher
+    enum class Action { None, Back, Restart, ResetCar, Recenter, Leave, PlayExit, PlayEntrance, PlayBoth };
+    // Leave: to the launcher. Play...: the drive's fades shown as it stays, then the panel again
     // Its pages (tabs).
     enum class Tab { Drive, Display, Light, Wheel };
     static constexpr int kTabs = 4;
@@ -165,6 +168,7 @@ private:
     void fit(const char* where, bool height = false); // after a window's content: what ran past it, into cut_off_
     void draw_vibration(int w, int h, Live::Vibration& v);
     void draw_splash_tuning(int w, int h, Live& live);
+    void draw_fades(int w, int h, Live& live, Action& action);
     void draw_pad_steering(int w, int h, Live& live);
     std::string name_of_car(const std::string& folder) const;
     std::string name_of_track(const std::string& folder, const std::string& layout) const;
@@ -177,7 +181,7 @@ private:
     std::vector<Entry> cars_, skins_, tracks_, weathers_;
     std::string skins_of_; // the car skins_ lists
     bool scroll_to_ = true;  // bring the chosen rows into view at the next frame
-    bool vibration_open_ = false, splash_open_ = false, pad_steering_open_ = false;
+    bool vibration_open_ = false, splash_open_ = false, pad_steering_open_ = false, fades_open_ = false;
     int show_ = -1; // the page to open at the next draw (-1: as it is)
     float pad_strength_ = 0.5f; // the stick steering's one slider, as last moved
     std::optional<feel::Steering> cue_profile_; // the profile the Wheel page's cues show (none yet: the one in use)

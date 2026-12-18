@@ -120,11 +120,17 @@ turning spinner ahead at eye level, each a layer of its own.
 - The uploads and the renderer's pipelines that follow are on the GPU's thread, as the screen's frames are: the engine calls
   the screen between a model's parts (`GpuContext::set_meanwhile`, a part of 16 MB at most), and it draws a frame when the
   last is 28 ms old. The log has how many it drew and the longest one took (the spinner stood still for it).
-- Then the drive's own frames show under it: covered whole for the first 0.25 s, the logo fades, and the night clears off the
-  drive in 1.6 s, the haze at the horizon last. The sound comes up with the picture, the HUD as the last of the haze goes, the
-  controls' hints after it. The drive runs from its first frame.
+- Then the drive's own frames show under it: covered whole for the first 0.2 s, the logo fades, the night clears to a fog of
+  its color about the eyes, and the fog opens outward, its face going from the cockpit to the road, the distance and last the
+  sky (`Drive::set_fades`): 1.6 s in all. The sound comes up with it, the HUD over its last third, the controls' hints after
+  it. The drive runs from its first frame.
+- Leaving is the same the other way: the fog closes in and goes to black over a second, after a race's flag (docs/PAUSE.md),
+  when the player chooses Exit (the drive stays paused under it) and when an online host ends the drive. `--exit-after <s>`
+  presses Exit so long into a drive, to look at it (with `--pause session`: in the pause screen).
+  The sky goes dark sooner than the fog, gaps of it showing; `--fade-sky on`: it goes with the fog, in its color. The debug
+  panel's Fades has the two to compare, and plays the ways in and out over the paused drive.
 - The seat is centered when the loading screen begins, and again as the drive does when the player looks at the logo then
   (within about 10 degrees), where they have settled meanwhile.
-- `--loading-hold <s>` keeps it at least so long, to look at it. A run with `--shot` has no clearing.
+- `--loading-hold <s>` keeps it at least so long, to look at it. A run with `--shot` goes straight to the drive.
 - Its pictures: `assets/loading/*.png`, made by `tools/loading-art.py` from `design/logo`.
 

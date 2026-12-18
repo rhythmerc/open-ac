@@ -6,7 +6,8 @@
 //
 // Its frames are drawn on the GPU's thread: one after another while the drive is read on a thread of its own (frame()),
 // and between the uploads after it (due_frame(), as the GPU context's meanwhile). Then it leaves (leave()): drawn over the
-// drive's own frames (draw_over()), the logo fades, then the night clears off the drive, the haze at the horizon last.
+// drive's own frames (draw_over()), the logo fades, then the night clears to the drive's own fog
+// of its color, which opens outward from the player (fog(), Drive::set_fades).
 
 #if GT3R_XR
 
@@ -46,9 +47,11 @@ public:
     void advance(double dt);
     // Over the drive's eyes, drawn into the top left `width` x `height` of `eyes` by `cmd`; the logo shown with them.
     void draw_over(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* eyes, int width, int height);
-    // How much of the drive it covers, 1 (all) to 0, for what comes with the picture (the HUD, the sound); gone: at 0.
-    float cover() const;
-    bool gone() const { return cover() <= 0; }
+    // How closed the drive's fog still is, 1 (about the eyes) to 0 (open); gone: at 0.
+    float fog() const;
+    bool gone() const { return fog() <= 0; }
+    static constexpr float kOpen = 1.15f; // s the fog takes to open
+    static constexpr gt3r::render::Vec3 kFog{8 / 255.0f, 36 / 255.0f, 100 / 255.0f}; // its color (display space)
     int frames() const { return frames_; }
     // The longest from one frame to the next so far, ms (the spinner stood still for it).
     double longest_ms() const { return double(longest_) / 1e6; }
