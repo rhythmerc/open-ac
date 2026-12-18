@@ -86,7 +86,7 @@ Ground read_ground(const std::string& folder, const std::string& layout) {
     if (const std::string at = stream::find_track_pack(folder); !at.empty()) pack = stream::TrackPack::open(at);
     const auto l = ac::track_layout(folder, layout, pack != nullptr);
     if (!l) return g;
-    if (const auto lanes = read_traffic_lanes(l->traffic_places())) g.lanes = !lanes->lanes.empty(), g.lanes_line = lanes_credit(*lanes);
+    if (const auto lanes = read_traffic_lanes(l->traffic_places())) g.lanes = !lanes->lanes.empty(), g.lanes_line = lanes_credit(*lanes), g.racing_line = lanes->kind == TrafficLanes::Kind::racing_line;
     for (const auto& m : l->models) {
         if (gt3r::host_path_exists(l->root + "/" + m.file)) {
             const auto p = ac::read_track_places(l->root + "/" + m.file);
@@ -191,7 +191,7 @@ bool LauncherView::State::bind() {
         {"screen", &v_screen}, {"car_name", &car_name}, {"car_bhp", &car_bhp}, {"car_line", &car_line}, {"car_picture", &car_picture},
         {"skin_name", &skin_name}, {"track_name", &track_name}, {"track_km", &track_km}, {"track_line", &track_line},
         {"track_picture", &track_picture}, {"track_outline", &track_outline}, {"layout_name", &layout_name}, {"layout_fig", &layout_fig}, {"car_id", &car_id}, {"skin_id", &skin_id},
-        {"track_id", &track_id}, {"layout_id", &layout_id}, {"weather_id", &weather_id}, {"start_id", &start_id},
+        {"track_id", &track_id}, {"layout_id", &layout_id}, {"weather_id", &weather_id}, {"start_id", &start_id}, {"start_name", &start_name},
         {"session_line", &session_line}, {"car_query", &car_query}, {"track_query", &track_query}, {"kind", &kind}, {"brand", &brand}, {"have", &have},
         {"country", &country}, {"car_hint", &car_hint}, {"track_hint", &track_hint}, {"clock", &clock}, {"folder", &folder}, {"folder_name", &folder_name}, {"app_version", &app_version},
         {"folder_found", &folder_found}, {"progress_line", &progress_line}, {"progress_share", &progress_share}, {"notice", &notice},
@@ -248,7 +248,7 @@ bool LauncherView::State::bind() {
         ok &= c.Bind(name, to);
     ok &= c.Bind("raining", &raining) && c.Bind("sun_up", &sun_up);
     ok &= c.Bind("traffic_densities", &traffic_densities) && c.Bind("traffic_fills", &traffic_fills) && c.Bind("traffic_cards", &traffic_cards) && c.Bind("traffic_list", &traffic_list);
-    ok &= c.Bind("traffic_choosing", &traffic_choosing) && c.Bind("traffic_lanes", &traffic_lanes);
+    ok &= c.Bind("traffic_choosing", &traffic_choosing) && c.Bind("traffic_lanes", &traffic_lanes) && c.Bind("traffic_missing", &traffic_missing) && c.Bind("traffic_details", &traffic_details);
     ok &= c.Bind("stations", &stations) && c.Bind("time", &time) && c.Bind("car_letters", &car_letters) && c.Bind("track_letters", &track_letters) && c.Bind("folder_usable", &folder_usable) && c.Bind("headset", &v_headset) && c.Bind("base_files", &base_files);
     ok &= c.Bind("manager", &manager);
     for (const auto& [name, to] : {std::pair{"set_tab", &set_tab}, std::pair{"s_mirrors", &s_mirrors}, std::pair{"s_msaa", &s_msaa},
@@ -268,13 +268,13 @@ bool LauncherView::State::bind() {
                                    std::pair{"s_stick_shifts", &player.stick_haptics.shifts}, std::pair{"s_stick_abs_cue", &player.stick_haptics.abs},
                                    std::pair{"s_stick", &player.stick_assist}})
         ok &= c.Bind(name, to);
-    for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "step_layout", "pick_weather", "pick_start", "pick_kind", "drive",
+    for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "step_layout", "pick_weather", "pick_start", "step_start", "pick_kind", "drive",
                              "cancel", "choose_folder", "use_folder", "look_again", "hs_pick", "hs_tab", "hs_which", "hs_send", "send_base",
                              "try_again", "back", "pick_mode", "pick_fill", "less", "more", "press_place", "pick_opponent", "to_grid",
                              "pick_traffic_fill", "pick_density", "press_traffic", "toggle_traffic", "to_traffic",
                              "sign_in", "skip_steam", "sign_out", "check_again", "other_account", "jobs", "job", "sign_in_back", "downloaded_only", "filters", "pick_brand", "clear_filters",
                              "csp", "extras_all", "hint_open", "hint_skip", "hint_retry", "add_mod", "pick_look", "pick_pace", "confirm", "drive_tip", "pack_now",
-                             "pack_only", "pack_retry", "set_tab", "feel", "set", "assists"})
+                             "pack_only", "pack_retry", "set_tab", "feel", "set", "assists", "traffic_more"})
         ok &= c.BindEventCallback(name, [this, name = std::string(name)](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (!dragging) event(name, args);
         });
@@ -481,6 +481,7 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
         return;
     }
     if (name == "add_mod") {
+        if (traffic_details) traffic_details = false, dirty();
         if (actions.add_mod) actions.add_mod();
         return;
     }
@@ -503,6 +504,10 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
     }
     if (name == "assists") {
         assists_open = arg == "open", jobs_open = confirm_open = false, dirty();
+        return;
+    }
+    if (name == "traffic_more") {
+        traffic_details = arg == "open", dirty();
         return;
     }
     notice.clear();
@@ -545,8 +550,15 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
     else if (name == "pick_look") session.weather_look = arg == "vanilla" ? "vanilla" : "enhanced";
     else if (name == "pick_pace") session.time_speed = std::atoi(arg.c_str());
     else if (name == "pick_start") session.start = arg;
+    else if (name == "step_start") { // (the headset's arrows: "-" or "+", round the places to start)
+        const int n = int(starts.size());
+        int at = 0;
+        while (at < n && starts[size_t(at)].id != session.start) ++at;
+        if (n > 0) session.start = starts[size_t(at == n ? 0 : (at + (arg == "-" ? n - 1 : 1)) % n)].id;
+    }
     else if (name == "pick_kind") kind = arg;
     else if (name == "pick_mode") session.mode = arg, choosing = -1, traffic_choosing = false, scroll_to_you = true;
+    else if (session.traffic_density == "off" && (name == "pick_traffic_fill" || name == "press_traffic")) {} // (no traffic: no cars to choose)
     else if (name == "pick_traffic_fill") {
         if (arg == "chosen" && session.traffic_cars.empty()) session.traffic_cars = traffic_kinds(); // (from the defaults)
         session.traffic_fill = arg;
@@ -754,6 +766,9 @@ void LauncherView::State::describe() {
     for (const Choice& s : all)
         if (ground.places.empty() || std::any_of(ground.places.begin(), ground.places.end(), [&](const ac::TrackPlace& p) { return p.name == launcher::start_place(s.id); }))
             starts.push_back(s);
+    start_name.clear();
+    for (const Choice& s : starts)
+        if (s.id == start_id) start_name = s.name;
     describe_online();
     describe_update();
     if (screen == Screen::Mode) read_map();
@@ -798,6 +813,7 @@ void LauncherView::State::line_up() {
         traffic_fill = session.traffic_fill, traffic_density = session.traffic_density;
         const bool known = ground_for == session.track + "/" + session.layout && !ground_coming.valid();
         traffic_lanes = !known || ground.lanes, lanes_line = known ? ground.lanes_line : ""; // (until it is known: lanes)
+        traffic_missing = known && ground.racing_line && traffic_density != "off";
         for (const std::string& id : traffic_kinds())
             if (const launcher::Car* c = library.car(id))
                 traffic_cards.push_back({c->id, c->name, joined(c->kind, c->bhp > 0 ? std::to_string(c->bhp) + " bhp" : "", " \xC2\xB7 "), c->picture, true});
@@ -1540,7 +1556,9 @@ void LauncherView::set_library(launcher::Library library, const Session& session
 void LauncherView::refresh_library(launcher::Library library) {
     State& s = *s_;
     s.installed = std::move(library), s.skins_of.clear();
+    if (!s.ground.lanes || s.ground.racing_line) s.ground_for.clear(); // (traffic lanes may have come: read again)
     s.take_library(false);
+    if (s.screen == Screen::Mode) s.read_map();
     s.describe_jobs(), s.describe_packing(), s.dirty(); // (the names of what arrived)
 }
 
@@ -1565,6 +1583,8 @@ void LauncherView::show_assists(bool open) {
     s_->assists_open = open, s_->jobs_open = s_->confirm_open = false;
     s_->dirty();
 }
+
+void LauncherView::show_traffic_details() { s_->traffic_details = true, s_->dirty(); }
 
 void LauncherView::show_pack_confirm() {
     s_->confirm_open = true, s_->jobs_open = false;

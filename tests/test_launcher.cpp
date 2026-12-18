@@ -846,24 +846,27 @@ TEST(launcher_mode_fits) {
     const char* const weathers[][2] = {{"1_heavy_fog", "Heavy Fog"}, {"2_light_fog", "Light Fog"}, {"3_clear", "Clear"}, {"4_mid_clear", "Mid Clear"},
                                        {"5_light_clouds", "Light Clouds"}, {"6_mid_clouds", "Mid Clouds"}, {"7_heavy_clouds", "Heavy Clouds"}};
     for (const auto& [id, name] : weathers) put(std::filesystem::path(content) / "weather" / id / "weather.ini", std::string("[LAUNCHER]\nNAME=") + name + "\n");
-    // Traffic lanes on One; none on Two.
+    // Traffic lanes on One; none on Two's GP, the racing line alone on its Indy.
     const gt3r::Bytes aip = traffic_files::zip_of({{"fast_lane1.ai", traffic_files::lane_file(40)}}, false);
     put(std::filesystem::path(content) / "tracks/one/ai/fast_lane.aip", std::string(aip.begin(), aip.end()));
+    const gt3r::Bytes line = traffic_files::racing_line(40);
+    put(std::filesystem::path(content) / "tracks/two/indy/ai/fast_lane.ai", std::string(line.begin(), line.end()));
     Session vanilla;
     vanilla.car = "zeta", vanilla.track = "one", vanilla.weather_look = "vanilla", vanilla.weather = "7_heavy_clouds", vanilla.time = 21 * 60 + 30;
-    Session raining = vanilla, dry = vanilla, race = vanilla, roam = vanilla, lanes = vanilla;
+    Session raining = vanilla, dry = vanilla, race = vanilla, roam = vanilla, lanes = vanilla, alone = vanilla;
     raining.weather_look = "enhanced", raining.rain = 0.5f, raining.storm = 1, raining.fog_km = 2.7f, raining.time_speed = 600;
     dry.weather_look = "enhanced", dry.clouds = 1, dry.fog_km = 12;
     race.mode = "race", race.time_speed = 60;
     roam.mode = "freeroam", roam.track = "two", roam.layout = "gp";
     lanes.mode = "freeroam", lanes.weather_look = "enhanced", lanes.traffic_density = "heavy";
+    alone.mode = "freeroam", alone.track = "two", alone.layout = "indy";
     steam::Service::Snapshot steam;
     steam.account = steam::Service::Account::SignedIn, steam.name = "racer_one";
     for (const bool headset : {true, false}) {
         Used u(content, headset, headset ? 1.25f : 1);
         if (!u.view) return;
         if (headset) u.view->set_steam(steam, {}, 0);
-        for (const Session& s : {vanilla, raining, dry, race, roam, lanes}) {
+        for (const Session& s : {vanilla, raining, dry, race, roam, lanes, alone}) {
             u.view->set_library(read_library(content), s), u.view->show(ui::LauncherView::Screen::Mode), u.settle();
             using V = ui::LauncherView;
             const std::vector<std::string> cut = headset ? u.view->cut_off(V::kWiderText, V::kSpare) : u.view->cut_off();
@@ -969,6 +972,52 @@ TEST(args_file_headlamps) {
 
 // The header's Assists (docs/LAUNCHER.md): a sheet of the player's Transmission, ABS and traction control, each choice
 // told as the player's settings (for every car); a press beside it closes it, and Settings has the same as a tab.
+// Free roam on the racing line alone (docs/LAUNCHER.md): a warning where the lanes' credit goes, none with the traffic
+// off, and gone once a traffic mod's lanes have arrived; the headset's one-line Start from steps round the places.
+TEST(launcher_traffic_warning) {
+    const std::string content = small_content("launcher-traffic-warning");
+    const auto lanes = [&](const char* to, const gt3r::Bytes& b) { put(std::filesystem::path(content) / to, std::string(b.begin(), b.end())); };
+    lanes("tracks/one/ai/fast_lane.ai", traffic_files::racing_line(40));
+    Session s;
+    s.car = "zeta", s.track = "one", s.mode = "freeroam", s.start = "pits";
+    Used u(content, true, 1.25f);
+    int adds = 0;
+    ui::LauncherView::Actions a;
+    a.add_mod = [&] { ++adds; };
+    u.view.reset(), u.view = ui::LauncherView::create(u.r, 1280, 800, 1.25f, true, a, false);
+    CHECK(u.view != nullptr);
+    if (!u.view) return;
+    steam::Service::Snapshot steam;
+    steam.account = steam::Service::Account::SignedIn, steam.name = "racer_one";
+    u.view->set_steam(steam, {}, 0); // (the header shown)
+    const auto warned = [&] { // its Details, and there Add a mod, which closes them
+        const int before = adds;
+        u.click(1187, 510), u.click(388, 490);
+        return adds == before + 1;
+    };
+    u.view->set_library(read_library(content), s), u.view->show(ui::LauncherView::Screen::Mode), u.settle();
+    CHECK(warned());
+    u.click(1193, 580); // Start from, its right
+    CHECK(u.view->session().start == "grid");
+    u.click(1193, 580);
+    CHECK(u.view->session().start == "hotlap");
+    u.click(941, 580), u.click(941, 580);
+    CHECK(u.view->session().start == "pits");
+    u.click(610, 258); // Density: Off
+    CHECK(u.view->session().traffic_density == "off" && !warned());
+    u.click(1150, 158); // Choose cars: nothing with no traffic
+    CHECK(u.view->session().traffic_fill == "default");
+    u.click(798, 258); // Normal
+    CHECK(u.view->session().traffic_density == "normal" && warned());
+    u.click(1150, 158);
+    CHECK(u.view->session().traffic_fill == "chosen");
+    u.click(1042, 158);
+    CHECK(u.view->session().traffic_fill == "default");
+    lanes("traffic/one/fast_lane.aip", traffic_files::zip_of({{"fast_lane1.ai", traffic_files::lane_file(40)}}, false));
+    u.view->refresh_library(read_library(content)), u.settle();
+    CHECK(!warned());
+}
+
 TEST(launcher_assists_sheet) {
     Used u(small_content("launcher-assists"));
     CHECK(u.view != nullptr);

@@ -319,7 +319,7 @@
 		<div class="grid-head">
 			<h2 class="large">Traffic</h2>
 			<div class="grow"/>
-			<div class="choice"><button class="word" data-for="f : traffic_fills" data-class-on="f.id == traffic_fill" data-event-click="pick_traffic_fill(f.id)"><p class="keep">{{f.name}}</p><p class="show">{{f.name}}</p></button></div>
+			<div class="choice" data-class-idle="traffic_density == 'off'"><button class="word" data-for="f : traffic_fills" data-class-on="f.id == traffic_fill" data-event-click="pick_traffic_fill(f.id)"><p class="keep">{{f.name}}</p><p class="show">{{f.name}}</p></button></div>
 		</div>
 		<div class="steppers">
 			<div class="stepper density">
@@ -327,13 +327,18 @@
 				<div class="choice"><button class="word" data-for="d : traffic_densities" data-class-on="d.id == traffic_density" data-event-click="pick_density(d.id)"><p class="keep">{{d.name}}</p><p class="show">{{d.name}}</p></button></div>
 			</div>
 		</div>
-		<div class="grid"><div class="slot" data-for="c : traffic_cards"><button class="place car" data-event-click="press_traffic">
+		<div class="grid" data-class-idle="traffic_density == 'off'"><div class="slot" data-for="c : traffic_cards"><button class="place car" data-event-click="press_traffic">
 			<picture class="thumb" data-attr-src="c.picture"/><div class="grow"><p class="name">{{c.name}}</p><p class="small">{{c.note}}</p></div>
 		</button></div>
 			<div class="slot" data-if="traffic_fill == 'chosen'"><button class="place add" data-event-click="press_traffic"><p class="name">Add or remove cars</p></button></div>
 		</div>
-		<p class="small lanes" data-if="lanes_line != ''">{{lanes_line}}</p>
-		<div class="roam-starts" data-if="starts.size &gt; 1">
+		<p class="small lanes" data-if="lanes_line != '' &amp;&amp; !traffic_missing &amp;&amp; traffic_density != 'off'">{{lanes_line}}</p>
+		<div class="cf-warn lanes-missing" data-if="traffic_missing"><line-icon class="caution" name="caution"/><p class="strong caution">Warning -- Missing traffic data</p><div class="grow"/><button class="link" data-event-click="traffic_more('open')">Details</button></div>
+		<div class="roam-start" data-if="headset &amp;&amp; starts.size &gt; 1"><p class="quiet">Start from</p><div class="grow"/>
+			<button class="round" data-event-click="step_start('-')"><line-icon name="left"/></button>
+			<p class="ol-value">{{start_name}}</p>
+			<button class="round" data-event-click="step_start('+')"><line-icon name="right"/></button></div>
+		<div class="roam-starts" data-if="!headset &amp;&amp; starts.size &gt; 1">
 			<p class="quiet">Start from</p>
 			<div class="starts"><button class="start" data-for="s : starts" data-class-on="s.id == start_id" data-event-click="pick_start(s.id)"><p class="item">{{s.name}}</p><p class="small">{{s.note}}</p></button></div>
 		</div>
@@ -873,6 +878,17 @@
 			<button class="outlined" data-if="up_second != ''" data-event-click="update(up_second_do)">{{up_second}}</button>
 			<button class="primary" data-if="up_first != ''" data-class-off="!up_first_on" data-event-click="update(up_first_do)">{{up_first}}</button>
 		</div>
+	</section>
+</div>
+
+<!-- What traffic on the racing line alone means (the Mode screen's warning). -->
+<div class="sheet" data-if="traffic_details">
+	<button class="sheet-dim" data-event-click="traffic_more('close')"/>
+	<section class="confirm traffic-sheet">
+		<div class="cf-warn"><line-icon class="caution" name="caution"/><h2>Warning -- Missing traffic data</h2></div>
+		<p class="lead-small">Cars in traffic will fall back to the racing line, meaning they generally won't respect lanes or side-by-side travel.</p>
+		<p class="lead-small">Install a traffic mod for this track to improve traffic behavior.</p>
+		<div class="cf-acts"><button class="primary big-button" data-if="!ol_in" data-event-click="add_mod">Add a mod</button><button class="outlined big-button" data-event-click="traffic_more('close')">Close</button></div>
 	</section>
 </div>
 

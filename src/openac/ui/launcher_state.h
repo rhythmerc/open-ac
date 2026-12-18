@@ -101,6 +101,7 @@ struct Ground {
     std::vector<ac::TrackPlace> places;
     bool lanes = false; // traffic lanes: the layout's (docs/TRAFFIC.md "Where the lanes come from")
     std::string lanes_line; // whose they are and how much road
+    bool racing_line = false; // they are the track's racing line: no traffic data of its own
 };
 
 // Bytes as "114 MB", or "1.2 GB" from a gigabyte.
@@ -174,7 +175,7 @@ struct LauncherView::State {
     Rml::String v_screen = "folder";
     Rml::String car_name, car_bhp, car_line, car_picture, skin_name;
     Rml::String track_name, track_km, track_line, track_picture, track_outline, layout_name, layout_fig; // (the stepper's: "Daishi PA", "1 of 7")
-    Rml::String car_id, skin_id, track_id, layout_id, weather_id, start_id, session_line;
+    Rml::String car_id, skin_id, track_id, layout_id, weather_id, start_id, start_name, session_line;
     std::vector<Card> cars, tracks;
     std::vector<Choice> skins, layouts, weathers, starts, kinds, brands, countries;
     std::vector<Station> stations;
@@ -200,6 +201,7 @@ struct LauncherView::State {
     std::vector<Choice> traffic_densities{{"off", "Off", "", ""}, {"light", "Light", "", ""}, {"normal", "Normal", "", ""}, {"heavy", "Heavy", "", ""}};
     std::vector<TrafficCar> traffic_cards, traffic_list;
     bool traffic_choosing = false, traffic_lanes = true;
+    bool traffic_missing = false, traffic_details = false; // on the racing line alone: the warning, and its details over the screen
     Rml::String traffic_list_for = "\n";
     std::vector<Choice> fills{{"car", "Same car", "", ""}, {"class", "Same class", "", ""}, {"chosen", "Choose cars", "", ""}};
     std::vector<Choice> grid_cars; // to choose an opponent's from

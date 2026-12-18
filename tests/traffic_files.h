@@ -56,4 +56,14 @@ inline Bytes lane_file(int points, float x0 = 0) {
     return b;
 }
 
+// A track's own racing line (its ai/fast_lane.ai, version 7): `points` of them 30 m apart.
+inline Bytes racing_line(int points) {
+    Bytes b;
+    put32(b, 7), put32(b, uint32_t(points)), put32(b, 0), put32(b, 0);
+    for (int i = 0; i < points; ++i) putf(b, 30.0f * i), putf(b, 0), putf(b, 0), putf(b, 30.0f * i), put32(b, uint32_t(i));
+    put32(b, uint32_t(points));
+    for (int i = 0; i < points * 18; ++i) putf(b, 0);
+    return b;
+}
+
 } // namespace traffic_files

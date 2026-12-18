@@ -129,6 +129,7 @@ picture { display: block; box-sizing: border-box; }
 .pp-label { font-size: 13dp; font-weight: 600; letter-spacing: 1.2dp; color: var(--oa-text-2); }
 .pp-code-fig { font-family: "Archivo HUD"; font-weight: 250; font-size: 34dp; letter-spacing: 1.4dp; }
 .roam-head line-icon.locked { flex: 0 0 auto; width: 20dp; height: 20dp; color: var(--oa-text-2); icon-stroke: 2; }
+.roam-traffic .idle { opacity: 0.35; }
 .roam-weather.locked .w-gauge, .roam-weather.locked .choice, .roam-traffic.locked .choice { opacity: 0.5; }
 #end.danger { color: var(--oa-danger); }
 
