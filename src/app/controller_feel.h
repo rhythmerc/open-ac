@@ -18,6 +18,7 @@
 #include "openac/feel/road.h"
 #include "openac/feel/steering_push.h"
 #include "openac/feel/tire_cues.h"
+#include "openac/feel/torque_levels.h"
 #include "openac/feel/vibration_mix.h"
 #include "openac/feel/wheel_lock.h"
 #include "openac/sim/car_sim.h"
@@ -64,19 +65,18 @@ public:
         bool shift_on = false, abs_on = false;
     };
 
-    // Each frame: the hands' turn and half the wheel's turn (degrees), the car (null: none). `lock_on`, `push_on`,
+    // Each frame: the hands' turn and half the wheel's turn (degrees), the car (null: none) and its steering torque levels
+    // (feel/torque_levels.h; empty: the push full at SteeringPushSettings::torque_full). `lock_on`, `push_on`,
     // `tires_on`: the hands on the motion wheel, driving, and each cue chosen.
-    void update(gt3r::xr::Session& session, float turn, float lock, const openac::sim::CarState* car, bool lock_on,
+    void update(gt3r::xr::Session& session, float turn, float lock, const openac::sim::CarState* car,
+                const feel::TorqueLevels& levels, bool lock_on,
                 bool push_on, bool tires_on, const feel::WheelLockSettings& s, const feel::SteeringPushSettings& push,
                 const feel::TireCueSettings& tires, const Road& road, const Impacts& impacts, const Drivetrain& drivetrain);
-    // Another car: its torque's level learned again (feel::CarTorqueLevel).
-    void new_car() { torque_level_.reset(); }
     // Everything stopped (the vibration test takes the controllers; the panel opens).
     void stop(gt3r::xr::Session& session);
 
 private:
     feel::WheelLockCue lock_;
-    feel::CarTorqueLevel torque_level_;
     feel::ShiftWatch shift_;
     feel::AbsPulse abs_;
     feel::ParametricStream stream_[2];

@@ -3,8 +3,9 @@
 // (sim::CarState::steering_torque) as a push with its size, whatever the hands do (the tires make it; the hands only
 // answer it), on the hand it pushes against (the other a share).
 //
-// Its size is a share of the car's own torque (CarTorqueLevel: the most it has made in the drive with the front tires
-// within their grip, at least `torque_full`), so a car that steers heavier is not held at the top through every corner.
+// Its size is a share of the car's own torque at its speed (feel/torque_levels.h: the most it makes with the front tires
+// within their grip, measured before the drive; at least `torque_full`), so a car that steers heavier is not held at the
+// top through every corner.
 // And it goes light as the front tires pass their grip (push_lightness), more than the torque itself falls: on the
 // Mazda MX-5 ND the torque is level from half the grip to past it, and falls a tenth after.
 
@@ -17,7 +18,7 @@ struct SteeringPushSettings {
                              // car's own level, the least it is
     float hz = 80;
     float other_hand = 0.5f; // the other hand's share
-    bool car_level = true;   // full at the car's own level (CarTorqueLevel), else at `torque_full`
+    bool car_level = true;   // full at the car's own level (feel/torque_levels.h), else at `torque_full`
     // Going light: the push times 1 - `light` × how far the front tires are from `light_from` of their grip to
     // `light_full` (their combined slips over the peak's, 1 at the peak). 0: as the torque alone.
     float light = 0.5f;
@@ -41,8 +42,8 @@ float front_grip_used(const FrontTire& left, const FrontTire& right);
 // What is left of the push as the front tires pass their grip: 1 up to `light_from`, 1 - `light` from `light_full`.
 float push_lightness(float grip_used, const SteeringPushSettings& s);
 
-// The car's own torque level: the most |torque| it has made, smoothed over kSmooth, while moving with the front tires
-// within their grip (kerbs' and slides' spikes left out). New for each car (reset).
+// A torque level as it is measured (feel/torque_levels.h): the most |torque| made, smoothed over kSmooth, while moving
+// with the front tires within their grip (spikes and slides left out).
 class CarTorqueLevel {
 public:
     static constexpr double kSmooth = 0.2;      // s

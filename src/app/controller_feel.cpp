@@ -13,7 +13,7 @@
 namespace openac::app {
 
 void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, const openac::sim::CarState* car,
-                            bool lock_on, bool push_on, bool tires_on, const feel::WheelLockSettings& s,
+                            const feel::TorqueLevels& levels, bool lock_on, bool push_on, bool tires_on, const feel::WheelLockSettings& s,
                             const feel::SteeringPushSettings& push, const feel::TireCueSettings& tire_settings,
                             const Road& road, const Impacts& impacts, const Drivetrain& drivetrain) {
     using Session = gt3r::xr::Session;
@@ -21,7 +21,7 @@ void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, 
     const double dt = last_ > 0 ? std::min(now - last_, 0.1) : 0.0;
     last_ = now;
     feel::WheelLockFeel f = lock_.update(turn, lock, lock_on, dt, s);
-    // The push: a share of the car's own torque level (learned as it drives), going light past the front tires' grip.
+    // The push: a share of the car's torque level at its speed, going light past the front tires' grip.
     float full_at = 0, lightness = 1;
     if (car) {
         feel::FrontTire front[2];
@@ -30,8 +30,7 @@ void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, 
             front[i].contact = w.contact, front[i].load = w.load, front[i].peak_x = w.peak_x, front[i].peak_y = w.peak_y;
         }
         const float grip_used = feel::front_grip_used(front[0], front[1]);
-        const float level = torque_level_.update(car->steering_torque, grip_used, sim::length(car->velocity), dt);
-        if (push.car_level) full_at = level;
+        if (push.car_level) full_at = levels.at(sim::length(car->velocity));
         lightness = feel::push_lightness(grip_used, push);
     }
     const feel::SteeringPushFeel p =

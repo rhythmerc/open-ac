@@ -52,7 +52,19 @@ set_target_properties(openac_astcenc PROPERTIES CXX_VISIBILITY_PRESET hidden)
 
 # The game's library: every src/openac/*.cpp.
 file(GLOB_RECURSE OPENAC_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/openac/*.cpp)
-add_library(openac STATIC ${OPENAC_SOURCES})
+# The physics' sources' hash (cmake/physics_hash.cmake), made again whenever one of them changes: what is measured with
+# the physics and kept between drives (openac/feel/torque_levels.h) is measured again with other physics.
+file(GLOB OPENAC_PHYSICS_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/openac/sim/*.cpp ${CMAKE_SOURCE_DIR}/src/openac/sim/*.h
+     ${CMAKE_SOURCE_DIR}/src/openac/formats/ac/ac_text.* ${CMAKE_SOURCE_DIR}/src/openac/feel/torque_levels.*
+     ${CMAKE_SOURCE_DIR}/src/openac/feel/steering_push.*)
+set(OPENAC_PHYSICS_HASH_H ${CMAKE_BINARY_DIR}/generated/openac/physics_hash.h)
+set(OPENAC_PHYSICS_LIST ${CMAKE_BINARY_DIR}/generated/physics_sources.txt)
+file(CONFIGURE OUTPUT ${OPENAC_PHYSICS_LIST} CONTENT "${OPENAC_PHYSICS_SOURCES}")
+add_custom_command(OUTPUT ${OPENAC_PHYSICS_HASH_H}
+  COMMAND ${CMAKE_COMMAND} -DLIST=${OPENAC_PHYSICS_LIST} -DOUT=${OPENAC_PHYSICS_HASH_H} -P ${CMAKE_SOURCE_DIR}/cmake/physics_hash.cmake
+  DEPENDS ${OPENAC_PHYSICS_SOURCES} ${OPENAC_PHYSICS_LIST} ${CMAKE_SOURCE_DIR}/cmake/physics_hash.cmake
+  COMMENT "Hashing the physics' sources" VERBATIM)
+add_library(openac STATIC ${OPENAC_SOURCES} ${OPENAC_PHYSICS_HASH_H})
 target_include_directories(openac PUBLIC src ${CMAKE_BINARY_DIR}/generated)
 # stb_image (third_party/stb): PNG, JPEG and TGA pictures; stb_truetype (the engine's): readout glyphs; bcdec
 # (third_party/bcdec, MIT): BC7 pictures.

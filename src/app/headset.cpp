@@ -773,7 +773,6 @@ struct DriveScene : HeadsetScene {
         drive->release_gpu();
         drive->stop_sound(), sound_started = false;
         drive = std::move(next);
-        controller_feel.new_car();
         current = next_options;
         drive->set_wheel_lock(0.5f * float(wheel_turn()));
         if (menu) menu->set_current(current);
@@ -828,8 +827,9 @@ struct DriveScene : HeadsetScene {
             if (car) drivetrain.gear = car->state().gear, drivetrain.throttle = drive->throttle();
             drivetrain.shift.strength = hp.shift_cue, drivetrain.abs.strength = hp.abs_cue;
             drivetrain.shift_on = driving && hp.shift_kick, drivetrain.abs_on = driving && hp.abs_pulse;
+            static const feel::TorqueLevels kNoLevels;
             controller_feel.update(session, session.wheel_turn(), 0.5f * float(wheel_turn()), car ? &car->state() : nullptr,
-                                   held && hp.lock_cue, held && hp.steer_push, driving && hp.tire_cues, lock, push, tires,
+                                   drive ? drive->torque_levels() : kNoLevels, held && hp.lock_cue, held && hp.steer_push, driving && hp.tire_cues, lock, push, tires,
                                    road, impacts, drivetrain);
         }
         session.set_a_clicks(menu_open);

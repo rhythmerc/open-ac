@@ -204,6 +204,7 @@ int run_scene(const SceneOptions& options) {
     dopt.traffic = opt.traffic, dopt.free_roam = opt.free_roam, dopt.manual = opt.manual, dopt.aids = opt.aids;
     dopt.race_laps = opt.race_laps, dopt.opponents = opt.opponents, dopt.other_cars = opt.other_cars, dopt.field_threads = opt.field_threads, dopt.race_seed = opt.race_seed, dopt.grid_wait = opt.grid_wait, dopt.heard = opt.heard;
     dopt.multiplayer = opt.multiplayer;
+    dopt.torque_levels = opt.report > 0; // (the report's steering push)
     tell_launcher("reading");
     std::unique_ptr<Drive> drive = Drive::load(dopt);
     if (!drive) return 1;
@@ -267,11 +268,11 @@ int run_scene(const SceneOptions& options) {
         int kicks = 0;
         double abs_felt = 0;
         // The steering's push (feel/steering_push.h, Motion's strength): what it is each half second, and the share of the
-        // moving time it is at its top, at 8 N m for every car (as before) and at the car's own level.
+        // moving time it is at its top, at 8 N m for every car and at the car's level at its speed (feel/torque_levels.h).
         feel::SteeringPushSettings push_settings;
         push_settings.strength = feel::HapticProfile{}.steer_push_strength;
-        feel::CarTorqueLevel torque_level;
-        float push_now = 0, grip_used = 0;
+        const feel::TorqueLevels& torque_levels = drive->torque_levels();
+        float push_now = 0, grip_used = 0, level_now = 0;
         double push_top[2] = {}, push_frames = 0;
         drive->keep_wheel_steps(true);
         std::FILE* feel = opt.feel_trace.empty() ? nullptr : std::fopen(opt.feel_trace.c_str(), "w");
@@ -303,7 +304,7 @@ int run_scene(const SceneOptions& options) {
                         front[k].contact = w.contact, front[k].load = w.load, front[k].peak_x = w.peak_x, front[k].peak_y = w.peak_y;
                     }
                     grip_used = feel::front_grip_used(front[0], front[1]);
-                    const float level = torque_level.update(s.steering_torque, grip_used, sim::length(s.velocity), frame_dt);
+                    const float level = level_now = torque_levels.at(sim::length(s.velocity));
                     const float top = push_settings.most * push_settings.strength * 0.98f;
                     push_now = feel::steering_push(s.steering_torque, true, push_settings, level,
                                                    feel::push_lightness(grip_used, push_settings)).amplitude[s.steering_torque < 0 ? 1 : 0];
@@ -377,7 +378,7 @@ int run_scene(const SceneOptions& options) {
                 std::printf("  steering %5.2f N m, trail %2.0f/%2.0f mm, slip %4.1f/%4.1f deg", s.steering_torque,
                             s.wheels[0].trail * 1000, s.wheels[1].trail * 1000, s.wheels[0].slip_angle * 57.29578,
                             s.wheels[1].slip_angle * 57.29578);
-                std::printf("  push %.3f (level %.1f N m, front grip %.2f)", double(push_now), double(torque_level.level()), double(grip_used));
+                std::printf("  push %.3f (level %.1f N m, front grip %.2f)", double(push_now), double(level_now), double(grip_used));
                 // Each tire's slips over the peak's, along and across (the tires' cues).
                 std::printf("  of peak");
                 for (const sim::WheelState& w : s.wheels) std::printf(" %+.2f/%+.2f", w.peak_x, w.peak_y);
@@ -399,9 +400,8 @@ int run_scene(const SceneOptions& options) {
                     share(bumps_strong), share(surface_felt));
         std::printf("impacts felt: %d hits, scrapes %.1f%%\n", hits_felt, share(scrape_felt));
         std::printf("drivetrain felt: %d shift kicks, the ABS's pulse %.1f%%\n", kicks, share(abs_felt));
-        std::printf("steering push at its top: %.1f%% of the moving time at 8 N m, %.1f%% at the car's level (%.1f N m)\n",
-                    100.0 * push_top[0] / std::max(push_frames, 1.0), 100.0 * push_top[1] / std::max(push_frames, 1.0),
-                    double(torque_level.level()));
+        std::printf("steering push at its top: %.1f%% of the moving time at 8 N m, %.1f%% at the car's level\n",
+                    100.0 * push_top[0] / std::max(push_frames, 1.0), 100.0 * push_top[1] / std::max(push_frames, 1.0));
         if (sounding) {
             std::printf("sound: peak %.2f, %.2f%% of samples over 0.9 (rounded off); started %s\n", double(peak),
                         100.0 * double(clipped) / double(std::max<size_t>(1, pcm.size())), drive->sound_report().c_str());

@@ -10,6 +10,7 @@
 #include "openac/sound/car_sound.h"
 
 #include "openac/base/game_folder.h"
+#include "openac/base/user_data.h"
 
 #include "openac/formats/ac/ac_text.h"
 #include "openac/formats/ac/ambient_shadows.h"
@@ -1406,6 +1407,23 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
                 d->sim_ = std::make_unique<sim::CarSim>(std::move(spec), *d->road());
                 d->sim_->set_aids(opt.aids);
                 d->car_folder_ = opt.car, d->game_folder_ = game_folder(opt.game, opt.car);
+                if (opt.torque_levels) {
+                    const auto t0 = std::chrono::steady_clock::now();
+                    const std::string data = user_data_folder();
+                    const std::string cache = data.empty() ? "" : data + "/cache/steering/" + base_name(opt.car) + ".txt";
+                    bool cached = false;
+                    // (The car's setup: none yet. A setup changing the car's physics must pass its values here, so the levels kept
+                    // for another setup are measured again.)
+                    const std::string setup;
+                    d->torque_levels_ = feel::car_torque_levels(d->sim_->spec(), *files, setup, cache, &cached);
+                    std::string levels;
+                    char one[32];
+                    for (size_t i = 0; i < d->torque_levels_.kmh.size(); ++i)
+                        std::snprintf(one, sizeof one, " %.0f:%.1f", double(d->torque_levels_.kmh[i]), double(d->torque_levels_.level[i])), levels += one;
+                    std::printf("steering torque levels (km/h:N m)%s, %s in %.0f ms\n", levels.c_str(),
+                                cached ? "kept" : "measured",
+                                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+                }
             }
         } else {
             std::printf("note: %s has no data.acd or data folder: the car stands still\n", opt.car.c_str());

@@ -1159,6 +1159,7 @@ int main(int argc, char** argv) {
         scene.laps = d.laps = laps;
         if (!menu_shot_out.empty()) return menu_shot(d, menu_shot_out);
         if (!xr) return openac::app::run_scene(scene);
+        d.torque_levels = true; // (the controllers' steering push)
         openac::app::tell_launcher("reading");
         std::unique_ptr<openac::app::Drive> drive;
         try {

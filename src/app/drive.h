@@ -14,6 +14,7 @@
 #include "track_stream.h"
 
 #include "openac/feel/road.h"
+#include "openac/feel/torque_levels.h"
 #include "openac/formats/ac/track.h"
 #include "openac/formats/ac/weather.h"
 #include "openac/formats/traffic_lanes.h"
@@ -150,6 +151,10 @@ struct DriveOptions {
     double strength = 1;    // theirs (sim::PaceOptions::strength), the same all race
     double grid_wait = 2;   // s from the start to the first light (race::Options::before)
     int heard = 4;          // the other cars heard at once, the nearest (within 150 m); 0: none
+    // The player's car's steering torque level at each speed (feel/torque_levels.h), for the steering push: measured
+    // as the drive loads (well under a second), or read from <user data>/cache/steering/<car>.txt when kept there for
+    // the same physics, car files and setup.
+    bool torque_levels = false;
     int field_threads = -1; // that move the other cars, beside the one that draws; -1: chosen from the processor
     int max_picture = 4096; // pictures larger than this are halved until they fit
     MultiplayerOptions multiplayer;
@@ -340,6 +345,8 @@ public:
     float splash_reach() const { return rain_options_.splash_reach; }
     void set_splash_reach(float metres) { rain_options_.splash_reach = metres; }
     bool has_car() const { return car_ != nullptr; }
+    // The player's car's steering torque levels (DriveOptions::torque_levels; empty: not asked for, or no physics).
+    const feel::TorqueLevels& torque_levels() const { return torque_levels_; }
     sim::CarSim* physics() { return sim_.get(); }
     const sim::CarSim* physics() const { return sim_.get(); }
     const sim::Ground* ground() const { return road(); }
@@ -754,6 +761,7 @@ private:
     } sound_hit_;
     Hit feel_hit_;
     std::string car_folder_, game_folder_;
+    feel::TorqueLevels torque_levels_;
     hud::SessionValues session_; // the track's, the layout's and the car's names (their folders')
     bool free_roam_ = false;     // DriveOptions::free_roam
     std::chrono::steady_clock::time_point sound_clock_;

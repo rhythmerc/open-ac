@@ -54,15 +54,44 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    reaches 13.5, so the push sat at its top 41.5% of the moving time; and from half the grip to the peak the torque is
    level (about 12 N m at 30 to 50 km/h), falling only 7 to 9% past it (the tire's own trail is gone by then, the
    steering axis's 27 mm stays, and the lateral force holds). So now:
-   - The push is full at the car's own level (`feel::CarTorqueLevel`, the panel's Car's own level, `--no-push-car-level`):
-     the most it has made in the drive, smoothed over 0.2 s, while faster than 5 m/s with the front tires within their
-     grip; never under 8 N m; learned again for each car. On Magione the push is then at its top 5.5% of the time.
+   - The push is full at the car's own level at its speed (`openac/feel/torque_levels.h`, the panel's Car's own level,
+     `--no-push-car-level`), never under 8 N m. Measured as the drive loads, on flat ground: from 40, 70, 100, 140,
+     180, 230, 280 and 330 km/h (the wheels rolling, in the gear the speed wants) the car is held at the speed, 2 s
+     straight, then the wheel turned in so that the front tires' grip used rises 0.12 a second to 1.3; the level is the
+     most torque, smoothed over 0.2 s, with the front tires within their grip (`feel::CarTorqueLevel`), kept at the
+     speed the car was at when it made it: a car started past its top speed slows, and its level is then one at a
+     speed it reaches. Speeds closer than 5 km/h, the first kept; between speeds, straight between; past the last, the
+     last's. 110 to 170 ms a car on the PC.
+     Against what the AI's laps reach (most within their grip, smoothed the same), in N m:
+
+     | Car | Measured (40 / 180 km/h) | Magione's laps | Spa's laps |
+     |---|---|---|---|
+     | Abarth 500 | 16.8 / 15.9 | 17.9 | 21.1 |
+     | Mazda MX-5 ND | 12.2 / 11.1 | 12.8 | 15.6 |
+     | Toyota GT86 | 18.8 / 17.7 | 19.9 | 23.6 |
+     | BMW M3 E30 | 27.6 / 24.8 | 29.0 | 32.2 |
+     | Porsche 911 GT3 RS | 38.7 / 37.5 | 41.5 | 47.6 |
+     | KTM X-Bow R | 9.3 / 9.9 | 10.2 | 14.1 |
+     | Lamborghini Huracán GT3 | 16.6 / 19.3 (24.3 at 330) | 18.8 | 28.0 |
+     | Ferrari SF15-T | 19.4 / 30.1 (49.1 at 330) | 25.2 | 59.9 |
+
+     Without downforce a car makes about the same at every speed, and its laps round Magione 3 to 7% more than measured
+     (bumps and kerbs). Spa's laps reach 15 to 30% more, at two places: braking into La Source (the front tires loaded)
+     and Eau Rouge's compression; a level learned from the laps would be set by a track's heaviest moment, and the
+     same car would push less on Spa than on Magione. With downforce the torque grows with speed (the SF15-T's twice as
+     much at Spa's speeds as at Magione's): one level for every speed would leave its slow corners' push near the felt
+     floor and their going light under it, so the level is by speed, and the push at the front tires' grip is full at
+     any speed.
+     Kept in `<user data>/cache/steering/<car>.txt`, under a key of the physics' sources' hash (`OPENAC_PHYSICS_HASH`,
+     made by the build from `src/openac/sim`, `formats/ac/ac_text` and the push's own sources:
+     `cmake/physics_hash.cmake`), the car's data files (each name and its contents), and its setup (none yet: a setup's
+     values are to join the key, `Drive::load`): measured again when any of them changes.
    - It goes light past the front tires' grip (`feel::push_lightness`, the panel's Light past grip and Lighter by,
      `--no-push-light`, `--push-light 0..1`): the front tires' combined slips over the peak's, the more loaded weighing
      more (`feel::front_grip_used`), from 0.8 to 1.2 of it the push loses half (Lighter by 0.5): on the MX-5 in the
      turn-in, 0.100 at the peak's 0.8 to 0.046 past it (6.7 dB), where the torque alone gave 0.7 dB.
-   `--report` prints the push, the car's level and the front tires' grip used each half second, and the share of the
-   time the push is at its top either way. (On the test ground's default layout a turn-in leaves the tarmac for the
+   `--report` prints the car's levels (and whether they were kept or measured), the push, the level at the car's speed
+   and the front tires' grip used each half second, and the share of the time the push is at its top either way. (On the test ground's default layout a turn-in leaves the tarmac for the
    grass: the torque is then 6.5 N m against 11 on the road, by the grass's grip.)
 4. **The game's force, recorded**, and the model fitted to it (below).
 5. **The tactile layer**: kerbs, surfaces, bumps, slides and lock-ups, the brakes' ABS, impacts and the body
