@@ -3,8 +3,8 @@
 #if GT3R_XR
 
 #include "openac/render/shaders/generated/loading_frag.h"
-#include "openac/render/shaders/generated/sky_vert.h"
-#include "openac/render/shaders/generated/sky_vert_multiview.h"
+#include "openac/render/shaders/generated/loading_vert.h"
+#include "openac/render/shaders/generated/loading_vert_multiview.h"
 
 #include "base/log.h"
 #include "render/math3d.h"
@@ -19,8 +19,8 @@ namespace gr = gt3r::render;
 namespace {
 
 constexpr float kPi = 3.14159265f;
-// The logo and the spinner beside it, together centered ahead: so far away and above level, the whole so wide (m).
-constexpr float kAway = 3, kAbove = 0.40f, kWide = 2.6f;
+// The logo and the spinner beside it, together centered ahead at the eyes' height: so far away, the whole so wide (m).
+constexpr float kAway = 4.2f, kWide = 2.5f;
 // Their sizes side by side, in the logo's pixels: the gap between them and the spinner's width.
 constexpr float kGap = 100, kSpinner = 150;
 constexpr float kTurn = 1.1f;   // the spinner's turn, s
@@ -36,8 +36,8 @@ float eased(float t) { return t = std::clamp(t, 0.0f, 1.0f), t * t * (3 - 2 * t)
 LoadingScreen::LoadingScreen(gr::GpuContext& gpu, gt3r::xr::Session& session, bool multiview)
     : gpu_(gpu), session_(session), multiview_(multiview) {
     namespace sh = render::shaders;
-    const gr::ShaderCode vert = multiview ? gr::ShaderCode{sh::sky_vert_multiview_spv, sizeof(sh::sky_vert_multiview_spv), nullptr, nullptr, nullptr, nullptr}
-                                          : gr::ShaderCode{sh::sky_vert_spv, sizeof(sh::sky_vert_spv), nullptr, nullptr, nullptr, nullptr};
+    const gr::ShaderCode vert = multiview ? gr::ShaderCode{sh::loading_vert_multiview_spv, sizeof(sh::loading_vert_multiview_spv), nullptr, nullptr, nullptr, nullptr}
+                                          : gr::ShaderCode{sh::loading_vert_spv, sizeof(sh::loading_vert_spv), nullptr, nullptr, nullptr, nullptr};
     const gr::ShaderCode frag{sh::loading_frag_spv, sizeof(sh::loading_frag_spv), nullptr, nullptr, nullptr, nullptr};
     SDL_GPUShader* vs = gpu.create_shader(vert, true, 0, 1);
     SDL_GPUShader* fs = gpu.create_shader(frag, false, 0, 1);
@@ -147,12 +147,17 @@ void LoadingScreen::draw(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* eyes, int wi
     if (!pipeline_ && leaving_ >= 0) return;
     const SDL_GPUTextureFormat format = session_.eye_format();
     const bool srgb = format == SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB || format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB;
-    gr::Mat4 from_clip[2]; // to the directions in the seated space it began in, per eye
+    struct {
+        gr::Mat4 from_clip[2]; // to the directions in the seated space it began in, per eye
+        float eye[2][4] = {};  // the eye there
+    } views;
     for (int i = 0; i < 2; ++i) {
         const gt3r::xr::Eye& eye = session_.eye(i);
         gr::Mat4 turn = eye.pose.matrix();
         turn.m[12] = turn.m[13] = turn.m[14] = 0;
-        from_clip[i] = gr::rotate_y(turned_) * gr::inverse(eye.projection(0.05f, 10000) * gr::inverse(turn));
+        const gr::Vec3 at = gr::rotate_y(turned_).transform_point(eye.pose.pos) + moved_;
+        views.eye[i][0] = at.x, views.eye[i][1] = at.y, views.eye[i][2] = at.z;
+        views.from_clip[i] = gr::rotate_y(turned_) * gr::inverse(eye.projection(0.05f, 10000) * gr::inverse(turn));
     }
     const float state[4] = {seconds_, srgb ? 1.0f : 0.0f, eased(seconds_ / kFadeIn), leaving_ < 0 ? 0.0f : std::clamp((leaving_ - kClearFrom) / kClear, 0.0f, 1.0f)};
     for (int pass_eye = 0; pass_eye < (multiview_ ? 1 : 2); ++pass_eye) {
@@ -168,8 +173,9 @@ void LoadingScreen::draw(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* eyes, int wi
             const SDL_GPUViewport drawn{0, 0, float(width), float(height), 0, 1};
             SDL_SetGPUViewport(pass, &drawn);
             SDL_BindGPUGraphicsPipeline(pass, pipeline_);
-            const gr::Mat4 views[2] = {from_clip[pass_eye], from_clip[1]};
-            SDL_PushGPUVertexUniformData(cmd, 0, views, sizeof views);
+            auto seen = views;
+            if (pass_eye) seen.from_clip[0] = views.from_clip[1], std::copy_n(views.eye[1], 4, seen.eye[0]);
+            SDL_PushGPUVertexUniformData(cmd, 0, &seen, sizeof seen);
             SDL_PushGPUFragmentUniformData(cmd, 0, state, sizeof state);
             SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
         }
@@ -181,15 +187,13 @@ void LoadingScreen::show_pictures() {
     if (logo_.id < 0 || spinner_.id < 0) return;
     const float pixel = kWide / (float(logo_.width) + kGap + kSpinner);
     const float fade = eased((seconds_ - 0.15f) / kFadeIn) * (leaving_ < 0 ? 1.0f : 1 - eased((leaving_ - kHold) / kLogoFade));
-    // Both in one plane that faces the eyes: tilted down about x, the spinner turned in it as well, clockwise.
-    const float tilt = std::atan2(kAbove, kAway) / 2;
+    // Both upright in one plane, the spinner turned in it, clockwise.
     const auto pose = [&](float x, float turn) {
         gt3r::xr::Pose p;
-        p.pos = gr::rotate_y(-turned_).transform_point(gr::Vec3{x, kAbove, -kAway} - moved_);
-        const float cx = std::cos(tilt), sx = std::sin(tilt), cz = std::cos(turn / 2), sz = std::sin(turn / 2);
-        const float w = cx * cz, i = sx * cz, j = -sx * sz, k = cx * sz;
+        p.pos = gr::rotate_y(-turned_).transform_point(gr::Vec3{x, 0, -kAway} - moved_);
+        const float w = std::cos(turn / 2), k = std::sin(turn / 2);
         const float cy = std::cos(-turned_ / 2), sy = std::sin(-turned_ / 2); // (about y first: where the space turned to)
-        p.qw = cy * w - sy * j, p.qx = cy * i + sy * k, p.qy = cy * j + sy * w, p.qz = cy * k - sy * i;
+        p.qw = cy * w, p.qx = sy * k, p.qy = sy * w, p.qz = cy * k;
         return p;
     };
     const float logo = float(logo_.width) * pixel;

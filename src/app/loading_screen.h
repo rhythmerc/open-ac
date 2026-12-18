@@ -1,7 +1,7 @@
 #pragma once
 // What the headset shows while a drive is read and put on the GPU (docs/DRIVING.md "The loading screen"): a dark blue floor
-// and the night over it, melting into haze at the horizon all the way round, open-ac's logo ahead and a spinner beside it.
-// The floor, the night and the haze are drawn into the eyes (shaders/loading.frag), the logo and the spinner each a layer of
+// under the night, meeting in a soft, hazy horizon all the way round, open-ac's logo ahead at eye level and a spinner beside it.
+// The floor, the night and the haze are drawn into the eyes (shaders/loading.vert, loading.frag), the logo and the spinner each a layer of
 // its own over them (session_picture.h).
 //
 // Its frames are drawn on the GPU's thread: one after another while the drive is read on a thread of its own (frame()),

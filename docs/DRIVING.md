@@ -113,8 +113,9 @@ window and prints the car's state every half second.
 ## The loading screen
 
 In a headset the drive is read on a thread of its own while the session starts, so the headset shows something from its first
-frame on (`src/app/loading_screen.h`): a dark blue floor and the night over it, melting into slowly drifting haze at the
-horizon all the way round (`shaders/loading.frag`), with the logo and a turning spinner ahead, each a layer of its own.
+frame on (`src/app/loading_screen.h`): a dark blue floor 1.2 m under the eyes, paler into the distance with low mist
+drifting on it, and the night beyond, meeting in a soft horizon all the way round (`shaders/loading.frag`), with the logo and a
+turning spinner ahead at eye level, each a layer of its own.
 
 - The uploads and the renderer's pipelines that follow are on the GPU's thread, as the screen's frames are: the engine calls
   the screen between a model's parts (`GpuContext::set_meanwhile`, a part of 16 MB at most), and it draws a frame when the
