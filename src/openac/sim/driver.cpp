@@ -18,7 +18,9 @@ constexpr double kAhead = 0.12;      // s: the bend it steers for, ahead of the 
 constexpr double kHands = 1000;      // degrees of the steering wheel a second, at most
 constexpr double kLift = 1.5;        // m/s²: slowed by, running wide
 constexpr double kGapLeast = 2.5, kGapTime = 0.35; // m, s: kept to the car ahead
-constexpr double kGapBrake = 5;      // m/s²: what it counts on to slow for it
+constexpr double kGapBrakes = 0.85;  // the share of its brakes' most it counts on to slow for it (about what its plan brakes with)
+constexpr double kPastBrake = 5;     // m/s²: and for one it passes that it comes up on fast, going in behind it
+constexpr double kRevs = 400;        // rpm under the revs it holds on the grid: the throttle all the way down
 constexpr double kCloses = 5;        // m/s faster than one it passes: the plan looked at for going in behind it
 constexpr double kNear = 10;         // m: nearer, it is beside it or as good as
 constexpr double kInside = 1.5;      // m inside the road's edge it comes back onto it
@@ -80,9 +82,18 @@ double Driver::aim() const {
 
 const Controls& Driver::step(const CarSim& car) {
     if (along_ < 0) placed(car);
-    c_.shift = 0;
+    c_.shift = 0, c_.clutch = 0;
     if (count_ == 0) decide(car);
     count_ = (count_ + 1) % kEvery;
+    return c_;
+}
+
+const Controls& Driver::wait(const CarSim& car, bool revs) {
+    c_ = {}, c_.auto_shift = false, c_.brake = 1;
+    if (revs && car.state().gear < 1) c_.shift = car.state().gear < 0 || since_shift_ > 0.15 ? 1 : 0;
+    if (c_.shift) since_shift_ = 0;
+    since_shift_ += CarSim::kStep;
+    if (revs) c_.clutch = 1, c_.throttle = std::clamp((nature_.revs * car.spec().limiter_rpm - car.state().rpm()) / kRevs, 0.0, 1.0);
     return c_;
 }
 
@@ -240,7 +251,7 @@ void Driver::decide(const CarSim& car) {
         if (comes) want_speed = 0, stuck_ = std::min(stuck_, 10.0);
     }
     // Behind another car: no faster than lets it slow to that one's speed before it is too close (less hard in the wet).
-    const double gap_brake = kGapBrake * pace_.wet();
+    const double gap_brake = kGapBrakes * pace_.strength * pace_.wet() * limits_.brake(v, kGravity), past_brake = kPastBrake * pace_.wet();
     bool waits = false;
     follows_ = false;
     for (const Other& o : others_) {
@@ -281,7 +292,7 @@ void Driver::decide(const CarSim& car) {
                 ahead_speed = std::sqrt(ahead_speed * ahead_speed - (ahead_speed * ahead_speed - bend * bend) * (1 - gap_brake / o.slows));
             }
         }
-        const double most = room > 0 ? std::sqrt(ahead_speed * ahead_speed + 2 * gap_brake * room) : std::max(0.0, ahead_speed + room);
+        const double most = room > 0 ? std::sqrt(ahead_speed * ahead_speed + 2 * (ahead ? past_brake : gap_brake) * room) : std::max(0.0, ahead_speed + room);
         if (ahead) { // (not held up by it, as by one it follows: others are not to take it to be slow)
             if (most < want_speed) want_speed = most, push = std::min(push, room > 0.5 && vx > ahead_speed ? -std::min((vx * vx - ahead_speed * ahead_speed) / (2 * room), 9.0) : 0.0);
         } else if (most < want_speed) {

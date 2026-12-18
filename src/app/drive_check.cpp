@@ -300,6 +300,7 @@ int run_together(const Road& road, const DriveCheckOptions& opt) {
             for (size_t i = 0; i < n; ++i) round[i] = std::fmod(std::fmod(field.driver(i).along() - start, length) + length, length);
             const bool was = race.started();
             race.step(steps * sim::CarSim::kStep, round);
+            if (race.phase() == race::Phase::Lights) field.ready();
             if (race.started() && !was) field.go(), green = now;
             if (green >= 0 && looked < std::size(looks) && now - green >= looks[looked]) look_at_start(looks[looked++]);
             if (race.won() && std::all_of(race.order().begin(), race.order().end(), [&](size_t i) { return race.car(i).finished; })) break;

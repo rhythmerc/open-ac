@@ -3223,6 +3223,7 @@ void Drive::step_race(double seconds) {
     }
     race_along_ = along;
     race_->step(seconds, along);
+    if (field_ && race_->phase() == race::Phase::Lights) field_->ready();
     if (race_->started() && !race_went_) {
         if (field_) field_->go();
         race_went_ = true;

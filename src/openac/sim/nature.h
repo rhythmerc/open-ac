@@ -13,6 +13,7 @@ struct Nature {
     double wanders = 0;  // m: how far off the line they get without meaning to
     double errs = 0;     // mistakes for each km
     double starts = 0;   // s after the start before they go
+    double revs = 0.6;   // the engine's on the grid, of its limiter: higher, the better they get away
     // Their way among others on a straight (Planner): they go back to the line as a bend comes within its braking at
     // `sets_up` m/s² and `turns_in` m more (lower and more: sooner), and before that are drawn to it by `drifts` of the
     // way (0: they hold where they are across the road).

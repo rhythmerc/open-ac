@@ -212,6 +212,30 @@ TEST(driver_laps_an_oval) {
     }
 }
 
+// Held on the grid with the lights coming on: still, in first with the clutch down, at its driver's revs; away sooner than
+// from idle.
+TEST(driver_starts_with_the_revs_up) {
+    const auto line = RacingLine::make(oval(), nullptr);
+    const FlatGround ground;
+    double went[2]{};
+    for (const bool revs : {false, true}) {
+        CarSim car(read_car_spec(small_car_files(), "car"), ground);
+        const CarLimits limits(car.spec());
+        const Pace pace = make_pace(limits, *line);
+        Driver driver(*line, limits, pace);
+        const LinePoint from = line->at(0);
+        car.place(from.position, from.forward), driver.placed(car);
+        for (double t = 0; t < 3; t += CarSim::kStep) car.step(driver.wait(car, revs));
+        CHECK(std::fabs(car.forward_speed()) < 0.01 && driver.controls().brake == 1);
+        CHECK(car.state().gear == (revs ? 1 : 0));
+        if (revs) CHECK(std::fabs(car.state().rpm() - Nature{}.revs * car.spec().limiter_rpm) < 300);
+        const V3 first = car.state().position;
+        for (; length(car.state().position - first) < 40 && went[revs] < 20; went[revs] += CarSim::kStep) car.step(driver.step(car));
+        CHECK(driver.controls().clutch == 0);
+    }
+    CHECK(went[1] < went[0] - 0.05 && went[1] > 2);
+}
+
 TEST(driver_comes_back) {
     const auto line = RacingLine::make(oval(), nullptr);
     const FlatGround ground;

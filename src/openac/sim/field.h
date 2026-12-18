@@ -34,6 +34,8 @@ public:
     void reset(double hold = 0, uint32_t seed = 0);
     // They go now (the start), however long they were to stand.
     void go() { hold_ = std::min(hold_, 0.0); }
+    // The lights are coming on: those standing bring their engines up (without it, 2 s before the hold is over).
+    void ready() { ready_ = true; }
 
     // Begins to move every car on by `steps` of CarSim::kStep; `player` is seen by the others (null: nobody). Then as many of
     // the player's own steps, each followed by beside(), which moves the cars near enough to touch it and lets them; then
@@ -117,6 +119,7 @@ private:
     long taken_ = 0;   // steps before this stretch
     int besides_ = 0;  // of this stretch's, beside()'s
     double player_along_ = -1, hold_ = 0;
+    bool ready_ = false; // ready()
     std::vector<Other> player_sees_, sees_;
     std::vector<Seeing> also_;       // see_also()'s, seen after the player (in seen_) and never moved
     std::vector<double> also_along_; // each one's place on the line, kept as the player's is

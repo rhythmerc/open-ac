@@ -20,6 +20,9 @@ public:
     // The inputs for the car's next step (CarSim::kStep); decided anew every kEvery steps.
     static constexpr int kEvery = 4;
     const Controls& step(const CarSim& car);
+    // The same while it is held on the grid: on the brake. `revs` (the lights are coming on): in first with the clutch down,
+    // the engine at the revs it starts with (Nature's `revs`).
+    const Controls& wait(const CarSim& car, bool revs);
     const Controls& controls() const { return c_; } // the last it gave
     // The cars around it, as they are now: until told again it takes them to go on as they do.
     void see(const std::vector<Other>& others);

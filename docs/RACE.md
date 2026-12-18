@@ -129,7 +129,7 @@ layout is a run to a closed road's end, which all 20 reach. Trento-Bondone, a hi
 the frame's steps on two or three threads while the player's car is, and the frame waits for them. Each sees the others, and
 the player, as they were when the frame's steps began, so the outcome does not depend on the threads.
 
-- They stand for 5 s, then go (until there are lights). Restart puts them all back. One that is stuck is put back on the line
+- They stand until the lights go out (without a race, for 5 s). Restart puts them all back. One that is stuck is put back on the line
   where nobody is near.
 
 `--drive-check <laps> --together` fills a layout's grid with `--cars` and drives them at once. ✔ Brands Hatch Indy (five laps,
@@ -164,6 +164,26 @@ Spa takes the most, 5.9 ms (1.9 waited); the Nordschleife 3.7; Magione 4.1 with 
 in the first seconds. That is a fifth of what was feared: nearly all of a car's step was rays cast at the track. The
 track's triangles are now kept cell by cell with their boxes, and the body's rays are left out when nothing is near it: a
 Miata alone on a PC went from 36 to 6.7 µs a step at Magione and 21 to 6.9 at Spa, with the same laps to the millisecond.
+
+## The start
+
+- **On the grid** (`Driver::wait`): on the brake; as the lights come on (`Field::ready`), in first with the clutch down and
+  the engine at the driver's revs, let go when they start. From idle they lost up to 0.94 s over the first 60 m (half of the cars 0.19 or more, against 85% of the limiter).
+- ✔ The install's 178 cars, s to 60 m (mean): from idle 4.89, at 45% of the limiter 4.75, 65% 4.71, 85% 4.67 (none slower
+  than from idle, none turned or moved before the start). Held in gear with the throttle down and only the brake instead,
+  some push through their brakes (the 911 Turbo S by 34 m in 7 s, the SLS spun).
+- ✔ A stand-in for a bold player, last on the grid (an AI driver at 100% strength that follows at 0.8 m and 0.1 s, with
+  0.3 m beside it), in 90 races of a minute: Monza, Laguna Seca and Magione, each all Miatas, M4s or Z4 GT3s. Places it gains
+  in 60 s: 5.3 from idle with 5 m/s² counted on behind another, 4.7 with the revs up, 3.6 with the braking as well. (An AI
+  car put there gains about 2: the last can only gain.)
+- Tried for the start without effect: the player given no more room than another AI car, defending before the first bend,
+  every driver at their full pace for 1,500 m. Braking for bends at 95% of the grip instead of 88% made it 5.9.
+- ✔ 128 races of three laps, 13 kinds of car at 95% strength (Monza, Monza 1966 road, Spa, Silverstone GP, Laguna Seca, Brands
+  Hatch Indy), against the same before: cars in hits of 6 m/s and more 10 against 11, all hits 199 against 123; 16,619
+  passes against 12,079, the winner's three laps 7% sooner at the six tracks; 3 cars put back against none, all at Monza 1966 (where the wide
+  start straight ends, and between its guardrails).
+- To run many: one race a core (`taskset -c <n>`), not a few at once with the field's threads: 96 of these take 12 minutes
+  on 12 cores.
 
 ## Contact
 
@@ -231,7 +251,9 @@ the road plainly goes on past it, the edge is moved out (`sim::RacingLine`, once
   given up for the place behind the car it passes when that place is too near to slow to its speed in (braking at 84% of
   the tires' grip): it goes on past on a side with room. ✔ 96 races on six tracks: 80 hits against 98, the passes the
   same (5,359 and 5,316); as many hard ones (22 cars in hits of 6 m/s and more, against 20).
-- Behind another it keeps 2.5 m and 0.35 s, sooner on the brakes when that one brakes.
+- Behind another it keeps 2.5 m and 0.35 s, sooner on the brakes when that one brakes. To slow to its speed it counts on
+  85% of what its own brakes and tires give at its speed (times the strength), about what its plan brakes with. A fixed
+  5 m/s² for every car had it lift early in every queue ("The start").
 - Coming up on one it passes more than 5 m/s faster, from more than 10 m back, it brakes for it as for one it follows
   (counting on 5 m/s²) when its plan has it in that one's place where it reaches it: back to the line for a bend where
   the road narrows, past a queue braking for it. It is not then held up by it as by one followed. ✔ 96 races on six
@@ -264,7 +286,7 @@ braking at 5 to 9 m/s², and 25 to 70 m more) and whether they keep their place 
 toward the line (most hold; some are drawn up to a third of the way), and how close behind a car must be for them to
 defend (0.4 to 1 s; a fifth never). A mistake is
 too much speed into a bend (2.5 to 8.5%), so that the car runs wide by itself, or a line missed by 0.6 to 1.8 m; mostly
-small ones. They go 0.15 to 0.55 s after the start. All of it is drawn anew at each start and Restart; `--race-seed <n>` has the same ones again; `--grid-wait <s>` holds the grid so long before the first light (2 s), as for
+small ones. They go 0.15 to 0.4 s after the start, with their engines at 40 to 80% of the limiter ("The start"). All of it is drawn anew at each start and Restart; `--race-seed <n>` has the same ones again; `--grid-wait <s>` holds the grid so long before the first light (2 s), as for
 timing a full grid's frames (docs/PLAN.md).
 
 ## Strength
@@ -295,7 +317,7 @@ driver plans for it:
   steps). The drivers keep reading the same `Pace`.
 - **Hands and feet**: the steering asks the front tyres for what they have on the road as wet as it is now; the
   throttle goes on over 0.1 s plus 1.5 s for each unit of grip lost and the brake comes off as gently (1.0 s), before
-  what wheelspin, locking and a slide leave of either; it brakes for a car ahead at the wet's share of 5 m/s².
+  what wheelspin, locking and a slide leave of either; it brakes for a car ahead at the wet's share of what it counts on in the dry.
 - **Dry** is exactly as before: the same numbers to the last digit (`--drive-check`, alone and `--together`).
 - **The wind** is left to the drivers' feel: at 40 km/h a lap changes by under 0.5% and nobody leaves the road, so the
   pace does not fold in the headwind and tailwind (future work: the air along the line in `CarLimits`' lookups).

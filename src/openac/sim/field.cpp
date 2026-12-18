@@ -13,6 +13,7 @@ namespace {
 
 constexpr double kSeeAhead = 200, kSeeBehind = 25; // m
 constexpr double kSeeBack = 200;                   // m, by one about to go onto the road
+constexpr double kReady = 2;      // s before a hold is over: their engines brought up
 constexpr long kApart = 50;       // steps apart before a touch is a hit again
 
 } // namespace
@@ -68,7 +69,7 @@ PaceOptions Field::pace_options(const CarSpec& spec) const {
 
 void Field::reset(double hold, uint32_t seed) {
     finish();
-    hold_ = hold, player_along_ = -1, taken_ = 0;
+    hold_ = hold, ready_ = false, player_along_ = -1, taken_ = 0;
     touched_.clear(), went_steps_ = 0;
     for (size_t i = 0; i < cars_.size(); ++i) cars_[i]->driver.set_nature(seed ? Nature::of(seed * 1000 + uint32_t(i)) : Nature{});
     for (auto& c : cars_) c->sim.place(c->at, c->forward), c->driver.placed(c->sim), c->put_back = c->hits = 0, c->hardest = 0;
@@ -175,11 +176,13 @@ void Field::group() {
 }
 
 void Field::step(const std::vector<size_t>& g, int s) {
-    Controls standing;
-    standing.brake = 1;
     const double hold = hold_ - s * CarSim::kStep;
     for (const size_t i : g)
-        if (i < cars_.size()) cars_[i]->sim.step(hold > -cars_[i]->driver.whims().nature().starts ? standing : cars_[i]->driver.step(cars_[i]->sim));
+        if (i < cars_.size()) {
+            CarSim& car = cars_[i]->sim;
+            Driver& d = cars_[i]->driver;
+            car.step(hold > -d.whims().nature().starts ? d.wait(car, ready_ || hold < kReady) : d.step(car));
+        }
     if (g.size() < 2) return;
     thread_local std::vector<Contact> contacts;
     thread_local std::vector<std::pair<size_t, size_t>> who;
