@@ -813,7 +813,9 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
         ImGui::TextUnformatted((find(cars_, current_.car, "") + " at " + find(tracks_, current_.track, current_.layout) + ", " +
                                 find(weathers_, current_.weather, "") + now)
                                    .c_str());
-        ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - 120);
+        ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - 120 - ImGui::GetStyle().ItemSpacing.x - 120);
+        if (ImGui::Button("Fades", ImVec2(120, 0))) fades_open_ = !fades_open_;
+        ImGui::SameLine();
         if (ImGui::Button("Back", ImVec2(120, 0))) action = Action::Back;
         ImGui::Separator();
 
@@ -876,6 +878,8 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
     if (vibration_open_) draw_vibration(w, h, live.vibration);
     if (live.splash_open) splash_open_ = true;
     if (splash_open_) draw_splash_tuning(w, h, live);
+    if (live.fades_open) fades_open_ = true;
+    if (fades_open_) draw_fades(w, h, live, action);
     if (live.pad_steering_open) pad_steering_open_ = true;
     if (pad_steering_open_) draw_pad_steering(w, h, live);
     ImGui::Render();
@@ -955,6 +959,26 @@ void HeadsetMenu::draw_vibration(int w, int h, Live::Vibration& v) {
 
 // The splashes' look by hand, for tuning by eye (render::SplashTuning; docs/RAIN.md "Splashes"): each slider from the next
 // frame; not saved.
+void HeadsetMenu::draw_fades(int w, int h, Live& live, Action& action) {
+    ImGui::SetNextWindowPos(ImVec2(float(w) * 0.5f, float(h) * 0.5f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (ImGui::Begin("Fades", &fades_open_, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextDisabled("Leaving, the sky");
+        if (ImGui::RadioButton("One with the fog", live.fade_sky)) live.fade_sky = true;
+        ImGui::SetItemTooltip("The sky takes the fog's color, and both go to black together (--fade-sky on, the default)");
+        ImGui::SameLine();
+        if (ImGui::RadioButton("Dark gaps", !live.fade_sky)) live.fade_sky = false;
+        ImGui::SetItemTooltip("The sky goes dark sooner than the fog: gaps of it between what the fog has taken (--fade-sky off)");
+        ImGui::Separator();
+        const ImVec2 button(200, ImGui::GetFrameHeight() * 1.6f);
+        if (ImGui::Button("Play exit", button)) action = Action::PlayExit;
+        ImGui::SameLine();
+        if (ImGui::Button("Play entrance", button)) action = Action::PlayEntrance;
+        ImGui::SameLine();
+        if (ImGui::Button("Play both", button)) action = Action::PlayBoth;
+    }
+    ImGui::End();
+}
+
 void HeadsetMenu::draw_splash_tuning(int w, int h, Live& live) {
     ImGui::SetNextWindowPos(ImVec2(float(w) * 0.98f, float(h) * 0.5f), ImGuiCond_Appearing, ImVec2(1.0f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(float(w) * 0.36f, 0), ImGuiCond_Appearing);

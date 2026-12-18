@@ -1,12 +1,13 @@
 #pragma once
 // What the headset shows while a drive is read and put on the GPU (docs/DRIVING.md "The loading screen"): a dark blue floor
-// and the night over it, melting into haze at the horizon all the way round, open-ac's logo ahead and a spinner beside it.
-// The floor, the night and the haze are drawn into the eyes (shaders/loading.frag), the logo and the spinner each a layer of
+// under the night, meeting in a soft, hazy horizon all the way round, open-ac's logo ahead at eye level and a spinner beside it.
+// The floor, the night and the haze are drawn into the eyes (shaders/loading.vert, loading.frag), the logo and the spinner each a layer of
 // its own over them (session_picture.h).
 //
 // Its frames are drawn on the GPU's thread: one after another while the drive is read on a thread of its own (frame()),
 // and between the uploads after it (due_frame(), as the GPU context's meanwhile). Then it leaves (leave()): drawn over the
-// drive's own frames (draw_over()), the logo fades, then the night clears off the drive, the haze at the horizon last.
+// drive's own frames (draw_over()), the logo fades, then the night clears to the drive's own fog
+// of its color, which turns to the weather's as it opens outward from the player (fog(), Drive::set_fades).
 
 #if GT3R_XR
 
@@ -46,9 +47,14 @@ public:
     void advance(double dt);
     // Over the drive's eyes, drawn into the top left `width` x `height` of `eyes` by `cmd`; the logo shown with them.
     void draw_over(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* eyes, int width, int height);
-    // How much of the drive it covers, 1 (all) to 0, for what comes with the picture (the HUD, the sound); gone: at 0.
-    float cover() const;
-    bool gone() const { return cover() <= 0; }
+    // How closed the drive's fog still is, 1 (about the eyes) to 0 (open); gone: at 0.
+    float fog() const;
+    bool gone() const { return fog() <= 0; }
+    static constexpr float kOpen = 1.15f; // s the fog takes to open
+    static constexpr gt3r::render::Vec3 kFog{8 / 255.0f, 36 / 255.0f, 100 / 255.0f}; // its color as it begins (display space)
+    static constexpr float kTurning = 0.5f; // s from there that its color takes to turn from kFog to the weather's fog
+    // How much of kFog is left in it, 1 to 0, with the fog so closed (fog()).
+    static float blue(float fog);
     int frames() const { return frames_; }
     // The longest from one frame to the next so far, ms (the spinner stood still for it).
     double longest_ms() const { return double(longest_) / 1e6; }

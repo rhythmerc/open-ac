@@ -219,7 +219,7 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
         lines,
         {"--refresh", "--eye-scale", "--wheel-degrees", "--warp-margin", "--warp-reach", "--warp-limit", "--taa-blend", "--taa-clamp", "--taa-bias", "--texture-bias",
          "--render-scale", "--sharpening", "--msaa", "--mirror-msaa", "--reflection-size", "--reflection-faces", "--grass", "--lock-warning",
-         "--steer-push-hz", "--other-hand", "--lights-scale", "--dynamic-least", "--taa-sharpen"},
+         "--steer-push-hz", "--other-hand", "--lights-scale", "--fade-sky", "--dynamic-least", "--taa-sharpen"},
         {"--space-warp", "--half-rate", "--warp-head-only", "--dynamic-resolution", "--dynamic-upscale", "--no-dynamic-upscale", "--no-hud", "--no-debug-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo", "--warp-edges", "--warp-near-only",
          "--taa", "--taa-auto", "--taa-soft", "--taa-car", "--taa-sharpen-fixed", "--no-mirror-taa", "--tutorial-always", "--tutorial-seen", "--shift-tutorial-seen"});
     out = without(out, feel::haptic_value_keys(), feel::haptic_switch_keys());
@@ -265,6 +265,7 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
         std::snprintf(reach, sizeof reach, "%g", double(h.lights_scale));
         add("--lights-scale", reach);
     }
+    if (!h.fade_sky) add("--fade-sky", "off"); // (as chosen on the debug panel)
     std::snprintf(reach, sizeof reach, "%g", double(h.taa_sharpen));
     add("--taa-sharpen", reach);
     if (!h.taa_sharpen_by_size) out.push_back("--taa-sharpen-fixed");
