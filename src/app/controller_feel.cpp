@@ -21,7 +21,21 @@ void ControllerFeel::update(gt3r::xr::Session& session, float turn, float lock, 
     const double dt = last_ > 0 ? std::min(now - last_, 0.1) : 0.0;
     last_ = now;
     feel::WheelLockFeel f = lock_.update(turn, lock, lock_on, dt, s);
-    const feel::SteeringPushFeel p = feel::steering_push(car ? car->steering_torque : 0.0, push_on && car, push);
+    // The push: a share of the car's own torque level (learned as it drives), going light past the front tires' grip.
+    float full_at = 0, lightness = 1;
+    if (car) {
+        feel::FrontTire front[2];
+        for (size_t i = 0; i < 2; ++i) {
+            const sim::WheelState& w = car->wheels[i];
+            front[i].contact = w.contact, front[i].load = w.load, front[i].peak_x = w.peak_x, front[i].peak_y = w.peak_y;
+        }
+        const float grip_used = feel::front_grip_used(front[0], front[1]);
+        const float level = torque_level_.update(car->steering_torque, grip_used, sim::length(car->velocity), dt);
+        if (push.car_level) full_at = level;
+        lightness = feel::push_lightness(grip_used, push);
+    }
+    const feel::SteeringPushFeel p =
+        feel::steering_push(car ? car->steering_torque : 0.0, push_on && car, push, full_at, lightness);
     for (int h = 0; h < 2; ++h)
         if (p.amplitude[h] > f.amplitude[h]) f.amplitude[h] = p.amplitude[h], f.hz = p.hz;
     feel::TireCues tires;

@@ -135,4 +135,46 @@ TEST(steering_push) {
     CHECK(steering_push(0, true, s).amplitude[1] == 0 && steering_push(-4, false, s).amplitude[1] == 0);
     s.strength = 0.5f;
     CHECK(std::fabs(steering_push(-4, true, s).amplitude[1] - s.most * 0.25f) < 1e-6f);
+    // Full at the car's own level (never under torque_full), and lighter by the lightness.
+    s.strength = 1;
+    CHECK(std::fabs(steering_push(-8, true, s, 16).amplitude[1] - s.most * 0.5f) < 1e-6f);
+    CHECK(std::fabs(steering_push(-4, true, s, 4).amplitude[1] - s.most * 0.5f) < 1e-6f);
+    CHECK(std::fabs(steering_push(-8, true, s, 0, 0.5f).amplitude[1] - s.most * 0.5f) < 1e-6f);
+}
+
+// The push going light past the front tires' grip: nothing taken off up to light_from, `light` taken off from
+// light_full; the grip used weighed by load, a tire off the ground left out.
+TEST(steering_push_lightness) {
+    using namespace openac::feel;
+    SteeringPushSettings s;
+    CHECK(push_lightness(0.5f, s) == 1 && push_lightness(s.light_from, s) == 1);
+    CHECK(std::fabs(push_lightness(1.0f, s) - (1 - s.light * 0.5f)) < 1e-5f);
+    CHECK(std::fabs(push_lightness(3.0f, s) - (1 - s.light)) < 1e-6f);
+    s.light = 0;
+    CHECK(push_lightness(3.0f, s) == 1);
+    FrontTire a{true, 3000, 0, 1.2}, b{true, 1000, 0.3, 0.4};
+    CHECK(std::fabs(front_grip_used(a, b) - float((3000 * 1.2 + 1000 * 0.5) / 4000)) < 1e-5f);
+    b.contact = false;
+    CHECK(std::fabs(front_grip_used(a, b) - 1.2f) < 1e-6f);
+    a.contact = false;
+    CHECK(front_grip_used(a, b) == 0);
+}
+
+// The car's torque level: the most smoothed torque while moving within the grip; not while slow or past the grip;
+// a spike shorter than the smoothing counts for little.
+TEST(car_torque_level) {
+    using openac::feel::CarTorqueLevel;
+    CarTorqueLevel l;
+    for (int i = 0; i < 100; ++i) l.update(12, 0.5f, 20, 0.01);
+    CHECK(std::fabs(l.level() - 12) < 0.1f);
+    for (int i = 0; i < 100; ++i) l.update(4, 0.5f, 20, 0.01);
+    CHECK(std::fabs(l.level() - 12) < 0.1f); // held
+    l.reset();
+    for (int i = 0; i < 100; ++i) l.update(12, 1.5f, 20, 0.01);
+    for (int i = 0; i < 100; ++i) l.update(12, 0.5f, 2, 0.01);
+    CHECK(l.level() == 0);
+    l.reset();
+    for (int i = 0; i < 100; ++i) l.update(6, 0.5f, 20, 0.01);
+    l.update(30, 0.5f, 20, 0.01); // one frame's spike
+    CHECK(l.level() < 7.5f);
 }

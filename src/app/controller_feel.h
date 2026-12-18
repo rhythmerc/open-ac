@@ -69,11 +69,14 @@ public:
     void update(gt3r::xr::Session& session, float turn, float lock, const openac::sim::CarState* car, bool lock_on,
                 bool push_on, bool tires_on, const feel::WheelLockSettings& s, const feel::SteeringPushSettings& push,
                 const feel::TireCueSettings& tires, const Road& road, const Impacts& impacts, const Drivetrain& drivetrain);
+    // Another car: its torque's level learned again (feel::CarTorqueLevel).
+    void new_car() { torque_level_.reset(); }
     // Everything stopped (the vibration test takes the controllers; the panel opens).
     void stop(gt3r::xr::Session& session);
 
 private:
     feel::WheelLockCue lock_;
+    feel::CarTorqueLevel torque_level_;
     feel::ShiftWatch shift_;
     feel::AbsPulse abs_;
     feel::ParametricStream stream_[2];

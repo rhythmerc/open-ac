@@ -773,6 +773,7 @@ struct DriveScene : HeadsetScene {
         drive->release_gpu();
         drive->stop_sound(), sound_started = false;
         drive = std::move(next);
+        controller_feel.new_car();
         current = next_options;
         drive->set_wheel_lock(0.5f * float(wheel_turn()));
         if (menu) menu->set_current(current);
@@ -798,6 +799,7 @@ struct DriveScene : HeadsetScene {
             lock.strength = hp.lock_strength, lock.other_hand = chosen.other_hand;
             feel::SteeringPushSettings push;
             push.strength = hp.steer_push_strength, push.hz = chosen.steer_push_hz, push.other_hand = chosen.other_hand;
+            push.car_level = hp.push_car_level, push.light = hp.push_light ? hp.push_light_strength : 0.0f;
             feel::TireCueSettings tires;
             tires.lockup = hp.lockup_cue, tires.spin = hp.spin_cue, tires.slide = hp.slide_cue;
             const sim::CarSim* car = drive ? drive->physics() : nullptr;

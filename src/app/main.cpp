@@ -241,6 +241,8 @@
 //            --shift-tutorial-seen (the manual gearbox's hint seen once),
 //            what the controllers carry with the motion wheel (feel/haptics.h): --no-lock-cue, --lock-strength 0..1
 //            (the wheel's lock: on, 1), --no-steer-push, --steer-push 0..1 (the steering's force: on, 0.5),
+//            --no-push-car-level (the push full at 8 N m, not at the car's own level), --no-push-light,
+//            --push-light 0..1 (the push lighter past the front tires' grip: on, by 0.5),
 //            --no-tire-cues, --lockup-cue, --spin-cue, --slide-cue 0..1 (the tires at their limits: on, 0.25 each),
 //            --no-road-feel, --bump-cue, --surface-cue 0..1 (the road: on, 0.5 and 0.23), --no-impacts, --hit-cue,
 //            --scrape-cue 0..1 (the body's hits and scrapes: on, 0.5 each), --no-shift-kick, --shift-cue 0..1 (a

@@ -48,6 +48,22 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
    and the lock's. Out to the wheel as a force.
    Felt: the push only while the hands turned against the torque told nothing useful; the torque's own level, held
    through the corner, at a third of the strength, felt much better.
+   **The car's own level, and going light.** At 8 N m for every car, the push tells little of the front tires' slip
+   angle in a car that steers heavier: the Mazda MX-5 ND, measured (`--report`; the AI round Magione for 150 s, and the wheel turned in steadily on
+   the test ground's `pad`, all tarmac): its torque passes 8 N m with the front tires at a quarter of their grip and
+   reaches 13.5, so the push sat at its top 41.5% of the moving time; and from half the grip to the peak the torque is
+   level (about 12 N m at 30 to 50 km/h), falling only 7 to 9% past it (the tire's own trail is gone by then, the
+   steering axis's 27 mm stays, and the lateral force holds). So now:
+   - The push is full at the car's own level (`feel::CarTorqueLevel`, the panel's Car's own level, `--no-push-car-level`):
+     the most it has made in the drive, smoothed over 0.2 s, while faster than 5 m/s with the front tires within their
+     grip; never under 8 N m; learned again for each car. On Magione the push is then at its top 5.5% of the time.
+   - It goes light past the front tires' grip (`feel::push_lightness`, the panel's Light past grip and Lighter by,
+     `--no-push-light`, `--push-light 0..1`): the front tires' combined slips over the peak's, the more loaded weighing
+     more (`feel::front_grip_used`), from 0.8 to 1.2 of it the push loses half (Lighter by 0.5): on the MX-5 in the
+     turn-in, 0.100 at the peak's 0.8 to 0.046 past it (6.7 dB), where the torque alone gave 0.7 dB.
+   `--report` prints the push, the car's level and the front tires' grip used each half second, and the share of the
+   time the push is at its top either way. (On the test ground's default layout a turn-in leaves the tarmac for the
+   grass: the torque is then 6.5 N m against 11 on the road, by the grass's grip.)
 4. **The game's force, recorded**, and the model fitted to it (below).
 5. **The tactile layer**: kerbs, surfaces, bumps, slides and lock-ups, the brakes' ABS, impacts and the body
    scraping; for the controllers, the left tires' to the left hand and the right's to the right.
@@ -108,7 +124,8 @@ tactile ones (kerbs, surfaces, bumps, slides, impacts) are to be tried; neither 
 
 How the car is steered decides what the hands can be told (`feel/haptics.h`): each way its own profile, each cue its
 switch and strength in each.
-- **Motion**, both grips holding the motion wheel: everything above.
+- **Motion**, both grips holding the motion wheel: everything above (the push at the car's own level and going light
+  past the front tires' grip, its alone).
 - **Stick**, the controllers' stick steering (docs/PAD_STEERING.md): no wheel's lock and no steering push (a stick has
   no wheel to stop or push against: the push would be a steady buzz on one hand with nothing to read it against); the
   tires, the road, the body's hits and scrapes, the shift's kick and the ABS's pulse as with the wheel, left tires to

@@ -673,6 +673,13 @@ void HeadsetMenu::draw_wheel(float height, Live& live) {
     labeled("Strength", [&] { ImGui::SliderFloat("##pushstrength", &wheel.steer_push_strength, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
     labeled("Frequency", [&] { ImGui::SliderFloat("##pushhz", &live.steer_push_hz, 55.0f, 200.0f, "%.0f Hz", ImGuiSliderFlags_AlwaysClamp); });
     ImGui::SetItemTooltip("The push's frequency: lower reads as a push, higher as a buzz");
+    ImGui::Checkbox("Car's own level", &wheel.push_car_level);
+    ImGui::SetItemTooltip("Full at the most this car has pushed within its grip, not at 8 N m for every car");
+    ImGui::Checkbox("Light past grip", &wheel.push_light);
+    ImGui::SetItemTooltip("Lighter as the front tires pass their grip (from 0.8 of it to 1.2)");
+    ImGui::BeginDisabled(!wheel.push_light);
+    labeled("Lighter by", [&] { ImGui::SliderFloat("##pushlight", &wheel.push_light_strength, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
+    ImGui::EndDisabled();
     ImGui::Unindent();
     ImGui::EndDisabled();
     ImGui::BeginDisabled(!wheel.lock_cue && !wheel.steer_push);

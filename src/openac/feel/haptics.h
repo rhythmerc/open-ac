@@ -5,7 +5,7 @@
 // no wheel to stop or push against.
 //
 // As args.txt and the command line carry them: Motion's as `--no-<switch>` and `--<strength> <0..1>` (lock-cue and
-// lock-strength, steer-push, tire-cues and lockup-cue, spin-cue, slide-cue, road-feel and bump-cue, surface-cue,
+// lock-strength, steer-push, push-car-level, push-light, tire-cues and lockup-cue, spin-cue, slide-cue, road-feel and bump-cue, surface-cue,
 // impacts and hit-cue, scrape-cue, shift-kick and shift-cue, abs-pulse and abs-cue), Stick's the same with `stick-`
 // before the name (`--no-stick-tire-cues`, `--stick-lockup-cue 0.35`).
 
@@ -19,6 +19,9 @@ struct HapticProfile {
     float lock_strength = 1;
     bool steer_push = true; // the steering's force (feel::steering_push; Motion's alone)
     float steer_push_strength = 0.5f;
+    bool push_car_level = true; // the push a share of the car's own torque (feel::CarTorqueLevel; Motion's alone)
+    bool push_light = true;     // the push going light past the front tires' grip (feel::push_lightness; Motion's alone)
+    float push_light_strength = 0.5f; // how much lighter (SteeringPushSettings::light)
     bool tire_cues = true;  // the tires at their limits (feel::tire_cues)
     float lockup_cue = 0.25f, spin_cue = 0.25f, slide_cue = 0.25f;
     bool road_feel = true;  // the road (feel/road.h)

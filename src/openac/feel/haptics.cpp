@@ -21,12 +21,14 @@ struct Strength {
 
 constexpr Switch kSwitches[] = {
     {"lock-cue", &HapticProfile::lock_cue, true},     {"steer-push", &HapticProfile::steer_push, true},
+    {"push-car-level", &HapticProfile::push_car_level, true}, {"push-light", &HapticProfile::push_light, true},
     {"tire-cues", &HapticProfile::tire_cues, false},  {"road-feel", &HapticProfile::road_feel, false},
     {"impacts", &HapticProfile::impacts, false},      {"shift-kick", &HapticProfile::shift_kick, false},
     {"abs-pulse", &HapticProfile::abs_pulse, false},
 };
 constexpr Strength kStrengths[] = {
     {"lock-strength", &HapticProfile::lock_strength, true}, {"steer-push", &HapticProfile::steer_push_strength, true},
+    {"push-light", &HapticProfile::push_light_strength, true},
     {"lockup-cue", &HapticProfile::lockup_cue, false},      {"spin-cue", &HapticProfile::spin_cue, false},
     {"slide-cue", &HapticProfile::slide_cue, false},        {"bump-cue", &HapticProfile::bump_cue, false},
     {"surface-cue", &HapticProfile::surface_cue, false},    {"hit-cue", &HapticProfile::hit_cue, false},
@@ -49,7 +51,7 @@ std::string figure(float v) {
 
 HapticProfile stick_haptics() {
     HapticProfile p;
-    p.lock_cue = p.steer_push = false;
+    p.lock_cue = p.steer_push = p.push_car_level = p.push_light = false;
     p.lockup_cue = p.spin_cue = p.slide_cue = 0.35f;
     p.surface_cue = 0.3f;
     return p;
