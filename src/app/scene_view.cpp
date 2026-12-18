@@ -168,7 +168,7 @@ launcher::PlayerSettings player_settings(const SceneOptions& o) {
     s.mirrors = !o.mirrors ? S::Mirrors::Off : o.mirror_perspective ? S::Mirrors::Perspective : S::Mirrors::Basic;
     s.msaa = S::msaa_of(o.msaa), s.taa = o.taa, s.reflections = S::reflections_of(o.reflection_size), s.grass = o.grass;
     s.enhanced_lighting = o.look.lighting_on();
-    s.manual = o.manual, s.aids = o.aids;
+    s.manual = o.manual, s.aids = o.aids, s.stick_assist = o.stick_assist;
     return s;
 }
 
@@ -185,7 +185,7 @@ void use_settings(SceneOptions& o, const launcher::PlayerSettings& s) {
     if (s.reflections != now.reflections) o.reflection_size = S::texels(s.reflections);
     o.grass = s.grass;
     if (s.enhanced_lighting != now.enhanced_lighting) o.look.set_lighting(s.enhanced_lighting); // (a mixture kept until changed)
-    o.manual = s.manual, o.aids = s.aids;
+    o.manual = s.manual, o.aids = s.aids, o.stick_assist = s.stick_assist;
 }
 
 int run_scene(const SceneOptions& options) {
@@ -195,7 +195,7 @@ int run_scene(const SceneOptions& options) {
     dopt.follow = opt.follow, dopt.game = opt.game;
     dopt.weather = opt.weather, dopt.made = opt.made, dopt.fog_km = opt.fog_km, dopt.wind = opt.wind, dopt.wind_heading = opt.wind_heading, dopt.storm = opt.storm, dopt.storm_strike = opt.storm_strike;
     dopt.hours = opt.hours, dopt.time_speed = opt.time_speed;
-    dopt.cloud_seed = opt.cloud_seed, dopt.clouds = opt.clouds, dopt.rain = opt.rain, dopt.pad_steering = opt.pad_steering;
+    dopt.cloud_seed = opt.cloud_seed, dopt.clouds = opt.clouds, dopt.rain = opt.rain, dopt.pad_steering = opt.pad_steering, dopt.stick_assist = opt.stick_assist;
     dopt.look = opt.look;
     dopt.laps = opt.laps;
     dopt.traffic = opt.traffic, dopt.free_roam = opt.free_roam, dopt.manual = opt.manual, dopt.aids = opt.aids;
@@ -511,6 +511,7 @@ int run_scene(const SceneOptions& options) {
                         drive->set_look(look), opt.look = look;
                     }
                     input.set_manual(opt.manual), drive->set_aids(opt.aids); // (from now: a gear the player chose is kept)
+                    if (to.stick_assist != from.stick_assist) drive->set_stick_assist(to.stick_assist);
                     keep_settings();
                 };
                 // Free roam's Weather and Traffic tabs: the drive's from the next frame (this drive's alone: the launcher's

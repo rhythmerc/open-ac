@@ -301,6 +301,8 @@ TEST(settings_keep_the_assists) {
     CHECK(launcher::set_setting(s, "abs", "off") && s.aids.abs == Aid::Off);
     CHECK(launcher::set_setting(s, "tc", "on") && s.aids.traction_control == Aid::On);
     CHECK(!launcher::set_setting(s, "tc", "sometimes") && s.aids.traction_control == Aid::On);
+    CHECK(fresh.stick_assist == 50 && launcher::set_setting(s, "stick", "70") && s.stick_assist == 70);
+    CHECK(launcher::set_setting(s, "stick", "150") && s.stick_assist == 100);
     const std::string file = (gt3r::test::temp_dir("settings-assists") / "settings.json").string();
     CHECK(launcher::write_settings(file, s));
     CHECK(launcher::read_settings(file) == s);
@@ -309,6 +311,7 @@ TEST(settings_keep_the_assists) {
     PlayerSettings older;
     older.manual = true;
     CHECK(launcher::read_settings(file, older).manual && launcher::read_settings(file).aids == openac::sim::Aids{});
+    CHECK(launcher::read_settings(file).stick_assist == 50);
 }
 
 // Lighting: Enhanced for a new player and a file from before it; Vanilla by name and kept in settings.json. The look's

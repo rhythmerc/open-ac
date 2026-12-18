@@ -201,6 +201,8 @@
 				<button class="word" data-class-on="tc == 'factory'" data-event-click="set('tc', 'factory')"><p class="keep">Factory</p><p class="show">Factory</p></button>
 				<button class="word" data-class-on="tc == 'on'" data-event-click="set('tc', 'on')"><p class="keep">On</p><p class="show">On</p></button>
 			</div></div>
+			<div class="setting slim"><div class="what"><p>Stick Steering Assist</p><p class="about">Steadier in a slide, higher</p></div>
+				<div class="gauge"><gauge-ticks min="0" max="100" data-attr-at="stick"/><input type="range" min="0" max="100" step="10" data-value="stick"/></div><p class="value">{{stick}}%</p></div>
 		</div>
 
 		<div class="picture" data-if="tab == 'picture'">

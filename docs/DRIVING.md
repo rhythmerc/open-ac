@@ -31,6 +31,8 @@ speed, the gear, the rpm and the clutch. The steering wheel in the car turns wit
 ABS and traction control are the car's own by default (Factory: where its electronics.ini has them); the player
 chooses them in the same Assists for every car, `--abs` and `--tc` for a drive: `off`, `factory` or `on` (one for any
 car): docs/PHYSICS.md "Electronics". Changed from the pause screen they take hold at once.
+Stick Steering Assist, in the same Assists, is the stick's assist's strength (below; docs/PAD_STEERING.md): 0 to 100%,
+50% by default, `--stick-assist <percent>` for a drive.
 
 A stick or the keys steer through an assist (`sim/pad_steering.h`, docs/PAD_STEERING.md: Advanced Gamepad Assist's
 method), so the wheels move as hands would turn them:

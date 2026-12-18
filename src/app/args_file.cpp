@@ -98,7 +98,7 @@ OtherCar opponent_of(const std::string& arg) {
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
     Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps",
                     "--clouds", "--rain", "--wet", "--puddles", "--ripples", "--rain-drops", "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--car-wet", "--wet-grip", "--rain-sound", "--rain-sound-spatial", "--wipers", "--wiper-sound",
-                    "--weather-look", "--cloud-cover", "--fog-km", "--wind", "--storm", "--time-speed", "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density", "--transmission", "--abs", "--tc"};
+                    "--weather-look", "--cloud-cover", "--fog-km", "--wind", "--storm", "--time-speed", "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density", "--transmission", "--abs", "--tc", "--stick-assist"};
     const Lines flags = {"--free-roam"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
     Lines out = without(lines, valued, flags);
@@ -114,6 +114,7 @@ std::vector<std::string> with_drive(const std::vector<std::string>& lines, const
     if (d.manual) add("--transmission", "manual");
     if (d.aids.abs != sim::Aid::Factory) add("--abs", sim::aid_name(d.aids.abs));
     if (d.aids.traction_control != sim::Aid::Factory) add("--tc", sim::aid_name(d.aids.traction_control));
+    if (d.stick_assist != 50) add("--stick-assist", std::to_string(d.stick_assist));
     add_look(out, d.look, d.rain.forced);
     // The weather: made (after the look and the rain: it sets the look's clouds, and a forced rain covers the sky), or
     // by name under the game's cloud pictures; the fog over it.
@@ -371,6 +372,7 @@ launcher::PlayerSettings player_settings_in(const std::vector<std::string>& line
     // The assists: the last drive's, as with_drive wrote them.
     for (size_t i = 0; i + 1 < lines.size(); ++i)
         if (lines[i] == "--transmission" || lines[i] == "--abs" || lines[i] == "--tc") launcher::set_setting(s, lines[i].substr(2), lines[i + 1]);
+        else if (lines[i] == "--stick-assist") launcher::set_setting(s, "stick", lines[i + 1]);
     return s;
 }
 
@@ -408,10 +410,11 @@ std::vector<std::string> with_player_settings(const std::vector<std::string>& gi
     flag(!h.impacts, "--no-impacts"), add("--hit-cue", figure(h.hit_cue)), add("--scrape-cue", figure(h.scrape_cue));
     flag(h.tutorial_always, "--tutorial-always");
     // The assists, as with_drive writes them (none for the defaults).
-    out = without(out, {"--transmission", "--abs", "--tc"}, {});
+    out = without(out, {"--transmission", "--abs", "--tc", "--stick-assist"}, {});
     if (to.manual) add("--transmission", "manual");
     if (to.aids.abs != sim::Aid::Factory) add("--abs", sim::aid_name(to.aids.abs));
     if (to.aids.traction_control != sim::Aid::Factory) add("--tc", sim::aid_name(to.aids.traction_control));
+    if (to.stick_assist != 50) add("--stick-assist", std::to_string(to.stick_assist));
     return out;
 }
 

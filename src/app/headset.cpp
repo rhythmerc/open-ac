@@ -653,6 +653,7 @@ struct DriveScene : HeadsetScene {
         a.change = [this](const launcher::PlayerSettings& to) {
             use_settings(chosen, shown, to);
             current.manual = to.manual, current.aids = to.aids, drive->set_aids(to.aids); // (kept with the drive's: remember)
+            if (to.stick_assist != current.stick_assist) current.stick_assist = to.stick_assist, drive->set_stick_assist(to.stick_assist);
             if (to.enhanced_lighting != shown.enhanced_lighting) { // (at once, and the next drive's: args.txt)
                 light::Look look = drive->look();
                 look.set_lighting(to.enhanced_lighting);
@@ -724,7 +725,7 @@ struct DriveScene : HeadsetScene {
         if (pause_new) {
             pause_new = false;
             shown = player_settings(chosen);
-            shown.manual = current.manual, shown.aids = current.aids, shown.enhanced_lighting = drive->look().lighting_on();
+            shown.manual = current.manual, shown.aids = current.aids, shown.stick_assist = current.stick_assist, shown.enhanced_lighting = drive->look().lighting_on();
             if (const auto w = roam_weather(*drive)) pause->weather(*w); // (the clock moved on since)
             if (const auto o = pause_online(*drive)) pause->online(*o);
             pause->open(drive->timer(), shown);

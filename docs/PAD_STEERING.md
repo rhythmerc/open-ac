@@ -74,6 +74,15 @@ Against the assist before 2026-12-17 (the same car and runs, 100 km/h):
   Let go after 0.8 s: the old caught it at 20 degrees, snapping its wheels from 14 degrees to straight in a frame; the
   new in about 4 s at 48 (the strength slider at 1: 34).
 
+## The player's setting
+
+**Stick Steering Assist** in the Assists (the launcher's header sheet, Settings › Assists, the pause screen's Assists tab):
+the one slider as a percent, 0 to 100 in steps of 10, 50 by default (Advanced Gamepad Assist's defaults, approved by
+feel in the headset 2026-12-17). Kept with the player's settings (a PC's settings.json `stick_assist`; the Quest's
+args.txt `--stick-assist <n>`, none at 50); `--stick-assist <0..100>` for a drive. Changed from the pause screen it holds
+from the next frame. At 50 the drive's own options stand as given (`--pad-steering`, the debug panel's); otherwise it
+sets those the slider sets over them.
+
 ## Tuning
 
 The headset's debug panel, Wheel › **Stick steering**: each setting, the one slider over them, Reset, and Log (the

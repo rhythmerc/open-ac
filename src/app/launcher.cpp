@@ -917,7 +917,7 @@ int run_launcher(const LauncherOptions& o) {
             d.race_laps = view->grid().empty() ? 0 : s.laps, d.opponents = opponents_in(view->grid(), library), d.strength = s.strength / 100.0;
             d.free_roam = s.mode == "freeroam", d.traffic = traffic_of(s, library, value_of(args, "--traffic-lanes"));
             const launcher::PlayerSettings player = player_settings_in(args); // (the assists: the player's)
-            d.manual = player.manual, d.aids = player.aids;
+            d.manual = player.manual, d.aids = player.aids, d.stick_assist = player.stick_assist;
             read_look(args, d);
             use_session_weather(s, d);
             if (save_args(with_online(with_drive(args, d, true), online))) left = true;

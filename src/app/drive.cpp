@@ -1684,7 +1684,8 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     opt.clouds.weather.apply(d->cloud_sky_.weather);
     // The rain: the weather's, or as given (its clouds made heavy enough, the knobs set by hand over them).
     d->rain_options_ = opt.rain;
-    d->pad_steering_.set_options(opt.pad_steering);
+    d->pad_steering_.set_options(opt.stick_assist == 50 ? opt.pad_steering
+                                                        : sim::PadSteeringOptions::from_strength(opt.stick_assist / 100.0, opt.pad_steering));
     d->weather_clouds_ = d->cloud_sky_.weather;
     if (opt.rain.forced) {
         d->rain_ = *opt.rain.forced, d->rain_forced_ = true;

@@ -6,6 +6,7 @@
 #include "base/file.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
 namespace openac::launcher {
@@ -57,6 +58,7 @@ bool set_setting(PlayerSettings& s, const std::string& key, const std::string& v
     else if (key == "least") s.min_resolution = std::clamp(std::atoi(value.c_str()), 50, 100);
     else if (key == "warp") s.space_warp = value == "on";
     else if (key == "transmission") s.manual = value == "manual";
+    else if (key == "stick") s.stick_assist = std::clamp(std::atoi(value.c_str()), 0, 100);
     else if (key == "abs" || key == "tc") {
         if (const auto aid = sim::aid_named(value)) (key == "abs" ? s.aids.abs : s.aids.traction_control) = *aid;
     }
@@ -83,6 +85,7 @@ PlayerSettings read_settings(const std::string& file, const PlayerSettings& fall
     if (const std::string& t = (*v)["transmission"].as_string(); t == "auto" || t == "manual") s.manual = t == "manual";
     if (const auto aid = sim::aid_named((*v)["abs"].as_string())) s.aids.abs = *aid;
     if (const auto aid = sim::aid_named((*v)["tc"].as_string())) s.aids.traction_control = *aid;
+    if ((*v)["stick_assist"].is_number()) s.stick_assist = std::clamp(int(std::lround((*v)["stick_assist"].as_number())), 0, 100);
     return s;
 }
 
@@ -92,6 +95,7 @@ bool write_settings(const std::string& file, const PlayerSettings& s) {
     v.set("msaa", name_of(s.msaa)), v.set("taa", s.taa), v.set("reflections", name_of(s.reflections)), v.set("grass", s.grass);
     v.set("lighting", s.enhanced_lighting ? "enhanced" : "vanilla");
     v.set("transmission", s.manual ? "manual" : "auto"), v.set("abs", sim::aid_name(s.aids.abs)), v.set("tc", sim::aid_name(s.aids.traction_control));
+    v.set("stick_assist", double(s.stick_assist));
     const std::string text = v.write(2) + "\n";
     return replace_user_file(file, text);
 }

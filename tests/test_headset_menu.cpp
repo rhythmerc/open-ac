@@ -125,16 +125,17 @@ TEST(headset_args_keep_the_assists) {
     const auto count = [](const std::vector<std::string>& l, const char* key) { return std::count(l.begin(), l.end(), key); };
     openac::launcher::PlayerSettings to = player_settings_in({"--xr"});
     CHECK(!to.manual && to.aids == openac::sim::Aids{});
-    to.manual = true, to.aids.abs = Aid::Off, to.aids.traction_control = Aid::On;
+    CHECK(to.stick_assist == 50);
+    to.manual = true, to.aids.abs = Aid::Off, to.aids.traction_control = Aid::On, to.stick_assist = 80;
     std::vector<std::string> lines = with_player_settings({"--xr", "--transmission", "manual"}, to);
-    CHECK(count(lines, "--transmission") == 1 && count(lines, "--abs") == 1 && count(lines, "--tc") == 1);
+    CHECK(count(lines, "--transmission") == 1 && count(lines, "--abs") == 1 && count(lines, "--tc") == 1 && count(lines, "--stick-assist") == 1);
     CHECK(player_settings_in(lines) == to);
     DriveOptions d;
-    d.manual = to.manual, d.aids = to.aids;
+    d.manual = to.manual, d.aids = to.aids, d.stick_assist = to.stick_assist;
     CHECK(player_settings_in(with_drive(lines, d, false)) == to);
     to = {};
     lines = with_player_settings(lines, to);
-    CHECK(count(lines, "--transmission") == 0 && count(lines, "--abs") == 0 && count(lines, "--tc") == 0);
+    CHECK(count(lines, "--transmission") == 0 && count(lines, "--abs") == 0 && count(lines, "--tc") == 0 && count(lines, "--stick-assist") == 0);
 }
 
 // The launcher's Settings on the Quest: the pause screen's settings read from args.txt's lines and written back, only their

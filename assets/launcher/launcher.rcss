@@ -432,7 +432,7 @@ gauge-ticks { display: block; position: absolute; top: 0; left: 0; width: 100%; 
 .sheet-dim { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-color: #0a0f18b3; cursor: arrow; }
 .downloads { position: absolute; top: 68dp; right: 28dp; width: 480dp; max-height: 72%; display: flex; flex-direction: column; box-sizing: border-box; padding: 20dp 24dp; border: 1dp var(--oa-hairline); border-radius: 20dp; background-color: var(--oa-track); overflow: hidden auto; }
 /* The header's Assists (a sheet under it, as Jobs'): the three rows of Settings' Assists tab. */
-.assists-sheet { width: 560dp; padding: 6dp 28dp 4dp; }
+.assists-sheet { width: 660dp; padding: 6dp 28dp 4dp; }
 .assists-sheet .setting:first-child { border-top-width: 0; }
 .link.here { font-weight: 700; color: var(--oa-text); }
 .dl-head { display: flex; align-items: flex-end; padding-bottom: 6dp; }

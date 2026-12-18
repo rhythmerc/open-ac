@@ -63,6 +63,7 @@ struct SceneOptions {
     openac::light::CloudOptions clouds; // DriveOptions::clouds
     openac::light::RainOptions rain;    // DriveOptions::rain
     openac::sim::PadSteeringOptions pad_steering; // DriveOptions::pad_steering
+    int stick_assist = 50;                        // DriveOptions::stick_assist
     int msaa = 4;
     int anisotropy = 4; // anisotropic texture filtering: 1 (off), 2, 4, 8 or 16
     bool shadows = true; // the sun's shadows

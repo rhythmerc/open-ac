@@ -38,6 +38,9 @@ struct PlayerSettings {
     // and traction control (the car's own by default).
     bool manual = false;
     sim::Aids aids;
+    // Stick Steering Assist: the stick's assist's strength, percent (sim::PadSteeringOptions::from_strength; 50 its
+    // defaults, Advanced Gamepad Assist's).
+    int stick_assist = 50;
 
     // TAA takes in the car too (its cabin and outline) when nothing else smooths its edges: without MSAA.
     bool taa_car() const { return taa && msaa == Msaa::Off; }
@@ -63,7 +66,7 @@ bool from_name(const std::string& name, PlayerSettings::Reflections& to);
 
 // A choice on the pause screen's or the launcher's settings (their documents' set(key, value)): "camera" car|behind,
 // "hud", "tutorial", "taa", "grass", "sharpen", "dynamic", "warp" on|off, "mirrors", "msaa", "reflections" by name,
-// "lighting" vanilla|enhanced, "least" a percent, "transmission" auto|manual, "abs", "tc" off|factory|on. False when nothing changed.
+// "lighting" vanilla|enhanced, "least" a percent, "transmission" auto|manual, "abs", "tc" off|factory|on, "stick" a percent. False when nothing changed.
 bool set_setting(PlayerSettings& s, const std::string& key, const std::string& value);
 
 // A PC's: the camera, the HUD, the mirrors, the antialiasing, the reflections, the grass, the lighting and the assists. What the file does not

@@ -261,7 +261,7 @@ bool LauncherView::State::bind() {
         ok &= c.Bind(name, to);
     for (const auto& [name, to] : {std::pair{"s_least", &player.min_resolution}, std::pair{"s_wheel", &player.wheel_degrees},
                                    std::pair{"s_force", &player.steering_force}, std::pair{"s_lock", &player.wheel_lock}, std::pair{"s_tires", &player.tires},
-                                   std::pair{"s_road", &player.road}, std::pair{"s_hits", &player.hits}})
+                                   std::pair{"s_road", &player.road}, std::pair{"s_hits", &player.hits}, std::pair{"s_stick", &player.stick_assist}})
         ok &= c.Bind(name, to);
     for (const char* name : {"go", "pick_car", "pick_skin", "pick_track", "pick_layout", "step_layout", "pick_weather", "pick_start", "pick_kind", "drive",
                              "cancel", "choose_folder", "use_folder", "look_again", "hs_pick", "hs_tab", "hs_which", "hs_send", "send_base",

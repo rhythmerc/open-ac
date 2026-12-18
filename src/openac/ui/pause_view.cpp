@@ -200,7 +200,7 @@ bool PauseView::State::bind() {
         {"online", &v_online}, {"online_host", &online_host}, {"locked", &locked}};
     for (const auto& [name, to] : flags) ok &= c.Bind(name, to);
     const std::pair<const char*, int*> numbers[] = {{"wheel", &settings.wheel_degrees}, {"least", &settings.min_resolution}, {"force", &settings.steering_force}, {"lock", &settings.wheel_lock},
-                                                    {"tires", &settings.tires}, {"road", &settings.road}, {"hits", &settings.hits},
+                                                    {"tires", &settings.tires}, {"road", &settings.road}, {"hits", &settings.hits}, {"stick", &settings.stick_assist},
                                                     {"rain", &v_rain}, {"clouds", &v_clouds}, {"fog", &v_fog}, {"wind", &v_wind}, {"storm", &v_storm},
                                                     {"time", &v_time}};
     for (const auto& [name, to] : numbers) ok &= c.Bind(name, to);
