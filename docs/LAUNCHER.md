@@ -43,7 +43,7 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
     (four everyday cars on the disk, `traffic::default_cars`; without any, four of the player's own Street cars, by name;
     without those, the car driven) or Choose cars, a list of the cars on the disk to mark any number in, those marked
     first (Steam's catalog's not downloaded are not offered: a drive can't draw them). The cars shown are the ones the
-    drive is given, always (`launcher::traffic_cars_of`). Under them whose lanes they are and how much road they hold, from the package, then where
+    drive is given, always (`launcher::traffic_cars_of`); with the density Off they are grayed and can't be chosen. Under them whose lanes they are and how much road they hold, from the package, then where
     the car starts, where the track has more than one place (on the headset one line, an arrow either side of the place, so
     the cars have the room). With the racing line alone (and traffic not Off), a warning is
     there instead, "Missing traffic data"; its Details, over the screen, say what that does to the traffic and open Add a mod

@@ -159,6 +159,8 @@ start-map { flex: 1 1 0; min-height: 0; color: var(--oa-text); start-dot-color: 
 .place { display: flex; align-items: center; height: 44dp; padding: 0 9dp 0 12dp; border: 1dp transparent; border-radius: 12dp; background-color: var(--oa-ground); }
 .place:hover { border-color: var(--oa-text-2); }
 .place.you { border: 2.5dp var(--oa-accent); padding: 0 7.5dp 0 10.5dp; }
+/* (the traffic's cars with the traffic off: grayed, nothing to press) */
+.idle { opacity: 0.35; pointer-events: none; }
 .number { flex: 0 0 auto; width: 44dp; font-family: "Archivo HUD"; font-weight: 300; font-size: 24dp; line-height: 1; color: var(--oa-text-2); }
 .name { flex: 1 1 0; min-width: 0; font-size: 15dp; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .you .name { font-weight: 600; }

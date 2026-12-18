@@ -319,7 +319,7 @@
 		<div class="grid-head">
 			<h2 class="large">Traffic</h2>
 			<div class="grow"/>
-			<div class="choice"><button class="word" data-for="f : traffic_fills" data-class-on="f.id == traffic_fill" data-event-click="pick_traffic_fill(f.id)"><p class="keep">{{f.name}}</p><p class="show">{{f.name}}</p></button></div>
+			<div class="choice" data-class-idle="traffic_density == 'off'"><button class="word" data-for="f : traffic_fills" data-class-on="f.id == traffic_fill" data-event-click="pick_traffic_fill(f.id)"><p class="keep">{{f.name}}</p><p class="show">{{f.name}}</p></button></div>
 		</div>
 		<div class="steppers">
 			<div class="stepper density">
@@ -327,7 +327,7 @@
 				<div class="choice"><button class="word" data-for="d : traffic_densities" data-class-on="d.id == traffic_density" data-event-click="pick_density(d.id)"><p class="keep">{{d.name}}</p><p class="show">{{d.name}}</p></button></div>
 			</div>
 		</div>
-		<div class="grid"><div class="slot" data-for="c : traffic_cards"><button class="place car" data-event-click="press_traffic">
+		<div class="grid" data-class-idle="traffic_density == 'off'"><div class="slot" data-for="c : traffic_cards"><button class="place car" data-event-click="press_traffic">
 			<picture class="thumb" data-attr-src="c.picture"/><div class="grow"><p class="name">{{c.name}}</p><p class="small">{{c.note}}</p></div>
 		</button></div>
 			<div class="slot" data-if="traffic_fill == 'chosen'"><button class="place add" data-event-click="press_traffic"><p class="name">Add or remove cars</p></button></div>

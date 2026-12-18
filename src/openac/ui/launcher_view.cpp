@@ -558,6 +558,7 @@ void LauncherView::State::event(const std::string& name, const Rml::VariantList&
     }
     else if (name == "pick_kind") kind = arg;
     else if (name == "pick_mode") session.mode = arg, choosing = -1, traffic_choosing = false, scroll_to_you = true;
+    else if (session.traffic_density == "off" && (name == "pick_traffic_fill" || name == "press_traffic")) {} // (no traffic: no cars to choose)
     else if (name == "pick_traffic_fill") {
         if (arg == "chosen" && session.traffic_cars.empty()) session.traffic_cars = traffic_kinds(); // (from the defaults)
         session.traffic_fill = arg;

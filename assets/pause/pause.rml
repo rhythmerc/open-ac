@@ -145,8 +145,8 @@
 					<div class="choice paces"><button class="word" data-for="d : densities" data-class-on="d.id == density" data-event-click="pick_density(d.id)"><p class="keep">{{d.name}}</p><p class="show">{{d.name}}</p></button></div>
 				</div>
 			</div>
-			<div class="cars-head"><p>ACTIVE CARS</p><p class="count">{{car_count}}</p></div>
-			<div id="traffic-cars"><div class="t-slot" data-for="c : traffic_cars"><div class="t-car">
+			<div class="cars-head" data-class-idle="density == 'off'"><p>ACTIVE CARS</p><p class="count">{{car_count}}</p></div>
+			<div id="traffic-cars" data-class-idle="density == 'off'"><div class="t-slot" data-for="c : traffic_cars"><div class="t-car">
 				<picture class="thumb" data-attr-src="c.picture"/><div class="t-words"><p class="t-name">{{c.name}}</p><p class="t-note">{{c.note}}</p></div>
 			</div></div></div>
 			<div class="grow"/>

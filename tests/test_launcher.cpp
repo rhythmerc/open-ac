@@ -978,8 +978,14 @@ TEST(launcher_traffic_warning) {
     CHECK(u.view->session().start == "pits");
     u.click(610, 258); // Density: Off
     CHECK(u.view->session().traffic_density == "off" && !warned());
+    u.click(1150, 158); // Choose cars: nothing with no traffic
+    CHECK(u.view->session().traffic_fill == "default");
     u.click(798, 258); // Normal
     CHECK(u.view->session().traffic_density == "normal" && warned());
+    u.click(1150, 158);
+    CHECK(u.view->session().traffic_fill == "chosen");
+    u.click(1042, 158);
+    CHECK(u.view->session().traffic_fill == "default");
     lanes("traffic/one/fast_lane.aip", traffic_files::zip_of({{"fast_lane1.ai", traffic_files::lane_file(40)}}, false));
     u.view->refresh_library(read_library(content)), u.settle();
     CHECK(!warned());
