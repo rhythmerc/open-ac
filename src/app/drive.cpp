@@ -771,7 +771,7 @@ void Drive::update_sound(const sound::Listener& listener, bool inside, double gi
     const auto now = std::chrono::steady_clock::now();
     const double dt = given_dt >= 0 ? given_dt : sound_clock_set_ ? std::chrono::duration<double>(now - sound_clock_).count() : 0.0;
     sound_clock_ = now, sound_clock_set_ = true;
-    if (mixer_) mixer_->set_level(1 - fade_); // (a race's end fades it with the picture)
+    if (mixer_) mixer_->set_level((1 - fade_) * sound_share_); // (a race's end fades it with the picture)
     auto v = [](const sim::V3& p) { return gr::Vec3{float(p.x), float(p.y), float(p.z)}; };
     sound::CarSoundState st = sound_state(*sim_, throttle_, brake_, gr::normalize(car_at_.transform_point({0, 0, 1}) - car_at_.transform_point({0, 0, 0})),
                                           road());

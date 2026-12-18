@@ -232,6 +232,7 @@ public:
     // A world point's place across the body: -1 at its right side .. 1 at its left (its half width out, clamped).
     float side_of(const sim::V3& point) const;
     void pause_sound(bool paused); // nothing heard until it is called again with false
+    void set_sound_share(float share) { sound_share_ = share; } // the whole mix at so much of its level, 0..1 (the drive coming into view)
     void stop_sound(); // the device closed (before SDL's audio goes); start_sound() opens it again
 
     // Each frame, before items() is drawn: the other cars at their detail level for eyes at `eyes`; a streamed track's
@@ -708,6 +709,7 @@ private:
     int race_place_ = 0, race_change_ = 0; // the player's place, and places gained lately
     double race_change_until_ = 0;        // s of race time until the change is forgotten
     int race_beside_ = 0;                 // a car beside the player: -1 its left, 1 its right
+    float sound_share_ = 1;               // set_sound_share's
     float fade_ = 0;                      // race_fade() as it was last applied
     bool race_told_ = false;              // the player's finish logged
     render::Lighting faded_;              // light_ going to black by fade_

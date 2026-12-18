@@ -34,6 +34,7 @@ struct HeadsetOptions {
     int views = 2;          // 2: multiview, one pass; 1: a pass per eye
     int msaa = 2;           // 1, 2, 4 or 8 samples, resolved into the headset's image
     int anisotropy = 4;     // anisotropic texture filtering: 1 (off), 2, 4, 8 or 16
+    double loading_hold = 0; // the loading screen kept at least so many seconds (to look at it)
     int frames = 0;         // quit after this many drawn frames (0: until the headset's session ends)
     int copies = 1;         // the model drawn this many times (a heavier scene)
     bool gpu_time = false;  // every 10th frame waits for the GPU and times its work (stalls that frame)
@@ -180,6 +181,9 @@ void use_settings(HeadsetOptions& o, const launcher::PlayerSettings& before, con
 
 // 0 on success; 1 when no headset or no device.
 int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& options);
-int run_headset_drive(std::unique_ptr<Drive> drive, const DriveOptions& drive_options, const HeadsetOptions& options);
+// The drive read (Drive::load) while the headset shows the loading screen (loading_screen.h), then driven. kDriveUnread:
+// its car or track cannot be read (said why).
+inline constexpr int kDriveUnread = 4;
+int run_headset_drive(const DriveOptions& drive_options, const HeadsetOptions& options);
 
 } // namespace openac::app

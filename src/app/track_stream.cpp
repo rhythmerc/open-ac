@@ -400,8 +400,9 @@ bool TrackStream::settle(gr::GpuContext& gpu, std::vector<render::ForwardRendere
                 if (const auto c = cells_.find(key(w.cell, w.level)); c != cells_.end())
                     all = all && c->second->read && (c->second->gpu || c->second->model.meshes.empty());
         if (all) break;
+        gpu.meanwhile();
         std::unique_lock<std::mutex> lock(mutex_);
-        done_cv_.wait_for(lock, std::chrono::milliseconds(50), [&] { return !done_.empty(); });
+        done_cv_.wait_for(lock, std::chrono::milliseconds(gpu.has_meanwhile() ? 5 : 50), [&] { return !done_.empty(); });
     }
     if (changed && lo) *lo = box_lo;
     if (changed && hi) *hi = box_hi;

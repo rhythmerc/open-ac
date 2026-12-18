@@ -234,6 +234,7 @@
 //   open-ac --track <track folder> --car <car folder> --xr   the drive in a VR headset, from the driver's seat;
 //            --no-hud, --no-debug-hud (the drive's numbers), --max-picture n (pictures halved until they fit), --refresh 72|80|90|120, --eye-scale 0.7..1.3,
 //            --foveation 0..3, --space-warp (half the refresh, the headset making the frames between),
+//            --loading-hold <s> (the loading screen kept at least so long, to look at it),
 //            --half-rate (without space warp: half the refresh, each frame shown twice, turned to the head the second time),
 //            --warp-head-only (space warp's vectors zero: the head's motion alone, from depth),
 //            --wheel-degrees 90..900 (the motion wheel's turn lock to lock, default 360),
@@ -953,6 +954,7 @@ int main(int argc, char** argv) {
         else if (a == "--space-warp") headset.space_warp = true;
         else if (a == "--half-rate") headset.half_rate = true;
         else if (a == "--warp-head-only") headset.warp_head_only = true;
+        else if (a == "--loading-hold" && i + 1 < argc) headset.loading_hold = std::atof(argv[++i]);
         else if (a == "--frames" && i + 1 < argc) headset.frames = std::atoi(argv[++i]);
         else if (a == "--copies" && i + 1 < argc) headset.copies = std::atoi(argv[++i]);
         else if (a == "--gpu-time") headset.gpu_time = true;
@@ -1160,24 +1162,6 @@ int main(int argc, char** argv) {
         if (!menu_shot_out.empty()) return menu_shot(d, menu_shot_out);
         if (!xr) return openac::app::run_scene(scene);
         d.torque_levels = true; // (the controllers' steering push)
-        openac::app::tell_launcher("reading");
-        std::unique_ptr<openac::app::Drive> drive;
-        try {
-            drive = openac::app::Drive::load(d);
-        } catch (const std::exception& e) {
-            std::fprintf(stderr, "the drive cannot be read: %s\n", e.what());
-        }
-#if defined(SDL_PLATFORM_ANDROID)
-        // The launcher again, to say why (its own process is gone).
-        const auto back = [](const std::string& why) {
-            if (!openac::app::launched()) return;
-            openac::app::leave_drive_error(why);
-            openac::app::open_launcher_activity();
-        };
-        if (!drive) back("The drive did not start: its car or track cannot be read (open-ac.log says why).");
-#endif
-        if (!drive) return 1;
-        openac::app::tell_launcher("starting");
         headset.shot = shot;
         headset.shot_frame = shot_frame;
         headset.shot_count = scene.shot_count;
@@ -1192,12 +1176,19 @@ int main(int argc, char** argv) {
         // In the headset the reflection map is 256 texels a side, whatever was asked (the pause menu has no setting for it;
         // the debug panel can still change it): 128 and 512 looked alike on the Quest, 512 cost more.
         headset.reflection_size = 256;
-        const int status = openac::app::run_headset_drive(std::move(drive), d, headset);
+        const int status = openac::app::run_headset_drive(d, headset);
 #if defined(SDL_PLATFORM_ANDROID)
-        if (status != 0) back("The drive did not start in the headset (open-ac.log says why).");
+        // The launcher again, to say why (its own process is gone).
+        const auto back = [](const std::string& why) {
+            if (!openac::app::launched()) return;
+            openac::app::leave_drive_error(why);
+            openac::app::open_launcher_activity();
+        };
+        if (status == openac::app::kDriveUnread) back("The drive did not start: its car or track cannot be read (open-ac.log says why).");
+        else if (status != 0) back("The drive did not start in the headset (open-ac.log says why).");
         else if (left) openac::app::open_launcher_activity();
 #endif
-        return status;
+        return status == 0 ? 0 : 1;
     }
     if (!bank_path.empty()) return list_bank(bank_path, bank_values);
     if (!from.telemetry.empty()) {

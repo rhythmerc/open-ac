@@ -14,9 +14,11 @@
 #include "launched.h"
 #include "drive_input.h"
 #include "headset_menu.h"
+#include "loading_screen.h"
 #include "pause_roam.h"
 #include "controller_feel.h"
 #include "controls_hints.h"
+#include "session_picture.h"
 #include "vibration.h"
 #include "openac/render/dynamic_resolution.h"
 #include "openac/render/gpu_timer.h"
@@ -158,23 +160,8 @@ struct HintPictures {
         tried = true;
         static const char* files[kCount] = {"left-grip", "right-grip", "left-trigger", "right-trigger", "right-shift", "steer", "brake", "throttle", "shift"};
         for (int i = 0; i < kCount; ++i) {
-            const std::string path = ui::asset(std::string("hints/") + files[i] + ".png");
-            const auto bytes = gt3r::read_host_file(path);
-            ac::Picture p;
-            try {
-                if (bytes) p = ac::decode_picture(*bytes);
-            } catch (const std::exception&) {
-            }
-            if (p.rgba.empty()) {
-                SDL_Log("headset: the hints' picture %s cannot be read", path.c_str());
-                return ok = false;
-            }
-            for (gt3r::u32& c : p.rgba) { // straight alpha to premultiplied
-                const gt3r::u32 a = c >> 24;
-                const auto mul = [a](gt3r::u32 v) { return (v * a + 127) / 255; };
-                c = (a << 24) | (mul((c >> 16) & 255) << 16) | (mul((c >> 8) & 255) << 8) | mul(c & 255);
-            }
-            id[size_t(i)] = session.add_picture(p.rgba.data(), int(p.width), int(p.height));
+            const SessionPicture p = session_picture(session, std::string("hints/") + files[i] + ".png");
+            id[size_t(i)] = p.id;
             width[size_t(i)] = float(p.width) / kPixelsAMillimetre / 1000, height[size_t(i)] = float(p.height) / kPixelsAMillimetre / 1000;
             if (id[size_t(i)] < 0) return ok = false;
         }
@@ -241,6 +228,8 @@ struct HeadsetScene {
     // Temporal antialiasing's settings this frame (none: off); `taa_available`: run() says whether it can be drawn.
     virtual std::optional<render::TemporalOptions> temporal() const { return std::nullopt; }
     bool taa_available = false;
+    // How much of it the loading screen still covers as it leaves, 1..0: its sound and the hints wait for it.
+    float covered = 0;
     // The eyes' samples from the next frame on (0: as the run began).
     virtual int msaa() const { return 0; }
     // TAA Auto: with TAA chosen, dynamic resolution may draw with 2x MSAA in its place (render/dynamic_resolution.h);
@@ -286,7 +275,6 @@ struct HeadsetScene {
         std::snprintf(t, sizeof t, ", at low resolution x%g", double(lights_scale()));
         return t;
     }
-    virtual void configure(gt3r::xr::Settings&) const {}
     // The panel over the eyes (the 2D renderer's target is the canvas, cleared; `frame` the frame's times, as last
     // measured; `dt` seconds since the last frame); false leaves it clear.
     virtual bool hud(SDL_Renderer*, int, int, const hud::FrameValues&, gt3r::xr::Session&, double) { return false; }
@@ -332,7 +320,9 @@ struct ModelScene : HeadsetScene {
     gr::Mat4 world_from_seated() const override { return seat; }
 };
 
-// The HUD panel's middle below the eyes, m (xr::Settings::hud_drop): negative, above them.
+// The HUD panel's middle below the eyes, m (xr::Settings::hud_drop): negative, above them. It is 0.84 m high, 1.3 m ahead:
+// the HUD's top set (the lap's time) about 16 degrees above where they look ahead, clear of the road. The settings panel
+// shows there too.
 constexpr float kHudDrop = -0.03f;
 
 #if defined(OPENAC_DEBUG_PANEL)
@@ -483,7 +473,7 @@ struct DriveScene : HeadsetScene {
             ControlsHints::Input in; // (not under the menu: its brake is not the player's)
             if (!menu_open) in.grip[0] = session.grip(0), in.grip[1] = session.grip(1), in.wheel_held = session.wheel_held();
             if (!menu_open) in.brake = c.brake, in.throttle = c.throttle, in.shifted = c.shift != 0;
-            hints.update(in, dt);
+            if (covered <= 0) hints.update(in, dt);
             const bool seen = hints.basics_done() && !chosen.tutorial_seen, shift_seen = current.manual && hints.shift_done() && !chosen.shift_tutorial_seen;
             if (seen || shift_seen) { // (kept for the next drive)
                 chosen.tutorial_seen |= seen, chosen.shift_tutorial_seen |= shift_seen;
@@ -509,6 +499,7 @@ struct DriveScene : HeadsetScene {
         if (!opt.sound) return;
         if (!sound_started) sound_started = true, drive->start_sound();
         drive->pause_sound(menu_open || loading());
+        drive->set_sound_share(1 - covered);
         drive->update_sound({at, gr::normalize(right), gr::normalize(ahead)}, true);
     }
     // The right controller's beam while the panel shows, over it (a layer of its own): to where it meets the panel, with a
@@ -537,7 +528,7 @@ struct DriveScene : HeadsetScene {
     // the line over it, each pedal's word over its controller's outer top (m from its middle: x to the right, y up, in
     // the wheel's own plane).
     void show_hints(gt3r::xr::Session& session) {
-        if (!hints.showing() || !drive->has_car() || loading() || !hint_pictures.load(session)) return;
+        if (covered > 0 || !hints.showing() || !drive->has_car() || loading() || !hint_pictures.load(session)) return;
         gr::Vec3 centre{0, -0.3f, -0.45f}, ahead{0, 0, -1}; // (a car without a steering wheel: where one would be)
         float radius = 0.18f;
         if (const auto wheel = drive->steering_wheel()) {
@@ -620,14 +611,6 @@ struct DriveScene : HeadsetScene {
     int wheel_turn() const {
         const int car = int(std::lround(2.0f * drive->steer_lock()));
         return car > 0 ? std::min(chosen.wheel_degrees, car) : chosen.wheel_degrees;
-    }
-    void configure(gt3r::xr::Settings& s) const override {
-        s.wheel = true, s.wheel_degrees = wheel_turn();
-        // The panel's middle just above the eyes (it is 0.84 m high, 1.3 m ahead): the HUD's top set (the lap's time)
-        // about 16 degrees above where they look ahead, clear of the road. The settings panel shows there too.
-        s.hud_drop = kHudDrop;
-        s.space_warp = chosen.space_warp, s.half_rate = chosen.half_rate;
-        drive->set_wheel_lock(0.5f * float(wheel_turn()));
     }
     bool pointing() const override { return menu_open; }
     bool start_again() const override { return again; }
@@ -995,20 +978,24 @@ struct DriveScene : HeadsetScene {
     }
 };
 
-int run(HeadsetScene& scene, const HeadsetOptions& opt) {
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
-        std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
-        return 1;
-    }
+// The headset's device and session.
+struct Headset {
+    std::unique_ptr<gr::GpuContext> gpu;
+    std::unique_ptr<gt3r::xr::Session> session; // (goes before the device)
+};
+
+// Started (SDL first, its own last: SDL_Quit); none: said why. `drive`: for a drive (the motion wheel, the HUD's place).
+std::optional<Headset> open_headset(const HeadsetOptions& opt, bool drive) {
     gr::GpuOptions go;
     go.xr = true;
     go.xr_multiview = true; // both modes on the same device: only the passes differ
     go.msaa = opt.msaa;
     go.anisotropy = opt.anisotropy;
-    std::unique_ptr<gr::GpuContext> gpu = gr::GpuContext::create(nullptr, go);
-    if (!gpu || !gpu->xr()) {
+    Headset h;
+    h.gpu = gr::GpuContext::create(nullptr, go);
+    if (!h.gpu || !h.gpu->xr()) {
         std::fprintf(stderr, "no headset (%s)\n", SDL_GetError());
-        return 1;
+        return std::nullopt;
     }
     gt3r::xr::Settings settings;
     settings.refresh_hz = opt.refresh_hz;
@@ -1016,13 +1003,27 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
     settings.foveation = opt.foveation;
     settings.space_warp = opt.space_warp, settings.half_rate = opt.half_rate;
     settings.sharpening = 0; // (the compositor's own halos: TAA sharpens instead, TemporalOptions::sharpen)
-    scene.configure(settings);
-    std::unique_ptr<gt3r::xr::Session> session =
-        gt3r::xr::Session::create(gpu->device(), gpu->renderer2d(), gpu->xr_request(), settings);
-    if (!session) {
+    if (drive) settings.wheel = true, settings.wheel_degrees = opt.wheel_degrees, settings.hud_drop = kHudDrop;
+    h.session = gt3r::xr::Session::create(h.gpu->device(), h.gpu->renderer2d(), h.gpu->xr_request(), settings);
+    if (!h.session) {
         std::fprintf(stderr, "no VR session\n");
-        return 1;
+        return std::nullopt;
     }
+    return h;
+}
+
+bool start_sdl() {
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return true;
+    std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+    return false;
+}
+
+// `loading`: what the headset shows until the scene is on the GPU, its frames drawn between the uploads; then it clears off
+// the scene's own (not in a run that takes pictures: gone at once).
+int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::unique_ptr<LoadingScreen> loading = nullptr) {
+    gr::GpuContext* const gpu = headset.gpu.get();
+    gt3r::xr::Session* const session = headset.session.get();
+    if (loading) gpu->set_meanwhile([&loading] { loading->due_frame(); });
     const int views = opt.views == 2 && session->multiview() ? 2 : 1;
     if (opt.views == 2 && views == 1) std::printf("the device has no multiview: a pass per eye\n");
     SDL_GPUDevice* device = gpu->device();
@@ -1110,7 +1111,15 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
         gr::Mat4 last_seated = scene.world_from_seated();
         gr::Mat4 held_seat = last_seated; // (--still-world)
         int asked_left = 0;              // frames still to write for a `shot-now`
-        if (!fr.valid() || !scene.upload(*gpu) || !depth || (msaa && !color_ms)) {
+        const bool ready = fr.valid() && scene.upload(*gpu) && depth && (!msaa || color_ms);
+        gpu->set_meanwhile({});
+        // The seat where the player has settled meanwhile, if they look ahead (else it would face what they look at).
+        const bool recentered = loading && loading->looked_at();
+        if (recentered) session->recenter();
+        if (loading) std::printf("the loading screen: %d frames in all, the longest %.0f ms\n", loading->frames(), loading->longest_ms());
+        if (!opt.shot.empty() || !opt.shot_panel.empty()) loading.reset();
+        if (loading) loading->leave(recentered);
+        if (!ready) {
             std::fprintf(stderr, "the renderer cannot start: %s\n", SDL_GetError());
             scene.release();
             return 1;
@@ -1322,6 +1331,9 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             const gt3r::s64 shown = session->display_time();
             const double dt = !opt.shot.empty() || !last_shown || shown <= last_shown ? interval : double(shown - last_shown) / 1e9;
             last_shown = shown;
+            if (loading) loading->advance(dt);
+            if (loading && loading->gone()) loading.reset();
+            scene.covered = loading ? loading->cover() : 0;
             scene.update(std::min(dt, 0.1), *session);
             win.moved += std::min(dt, 0.1);
             const Uint64 updated = SDL_GetTicksNS();
@@ -1616,6 +1628,7 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
                         status = 1;
                     }
                 }
+                if (loading && status == 0) loading->draw_over(cmd, target, part.shown_w, part.shown_h);
                 last_seated = world_from_seated;
                 last_views = both, have_last_views = true;
                 const bool timed = opt.gpu_time && frame % 10 == 5;
@@ -1721,6 +1734,13 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
             const Uint64 now = SDL_GetTicksNS();
             scene.hud(r, session->canvas_width(), session->canvas_height(), frame_values, *session,
                       last_hud ? double(now - last_hud) / 1e9 : interval);
+            if (scene.covered > 0) { // (it comes as the last of the haze goes: what is drawn, premultiplied, at so much of itself)
+                SDL_SetRenderDrawBlendMode(r, SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_SRC_ALPHA, SDL_BLENDOPERATION_ADD,
+                                                                         SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_SRC_ALPHA, SDL_BLENDOPERATION_ADD));
+                SDL_SetRenderDrawColorFloat(r, 0, 0, 0, std::max(1 - 3 * scene.covered, 0.0f));
+                SDL_RenderFillRect(r, nullptr);
+                SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+            }
             last_hud = now;
             if (!opt.shot_panel.empty() && drawn == opt.shot_frame + 1) // (drawn: this frame's eyes too)
                 std::printf(write_target(r, opt.shot_panel) ? "the panel written to %s\n" : "the panel cannot be written to %s\n", opt.shot_panel.c_str());
@@ -1754,28 +1774,64 @@ int run(HeadsetScene& scene, const HeadsetOptions& opt) {
 } // namespace
 
 int run_headset(const gt3r::scene::Model& model, const HeadsetOptions& opt) {
-    ModelScene scene(model, opt.copies);
-    const int status = run(scene, opt);
+    if (!start_sdl()) return 1;
+    int status = 1;
+    {
+        ModelScene scene(model, opt.copies);
+        if (std::optional<Headset> headset = open_headset(opt, false)) status = run(*headset, scene, opt);
+    }
     SDL_Quit();
     return status;
 }
 
-int run_headset_drive(std::unique_ptr<Drive> drive, const DriveOptions& drive_options, const HeadsetOptions& opt) {
+int run_headset_drive(const DriveOptions& drive_options, const HeadsetOptions& opt) {
     DriveOptions d = drive_options;
     HeadsetOptions o = opt;
     for (;;) {
-        int status = 0;
+        if (!start_sdl()) return 1;
+        int status = 1;
         {
-            DriveScene scene(std::move(drive), d, o);
-            status = run(scene, o);
-            if (status == kStartAgain) d = scene.next_options, o = scene.chosen;
+            // The drive read on its own thread while the headset starts, then shows the loading screen.
+            tell_launcher("reading");
+            const Uint64 began = SDL_GetTicksNS();
+            std::unique_ptr<Drive> drive;
+            std::atomic<bool> read{false};
+            std::thread reader([&] {
+                try {
+                    drive = Drive::load(d);
+                } catch (const std::exception& e) {
+                    std::fprintf(stderr, "the drive cannot be read: %s\n", e.what());
+                }
+                read = true;
+            });
+            std::optional<Headset> headset = open_headset(o, true);
+            std::unique_ptr<LoadingScreen> loading;
+            if (headset) {
+                loading = std::make_unique<LoadingScreen>(*headset->gpu, *headset->session, o.views == 2 && headset->session->multiview());
+                const auto held = [&] { return double(SDL_GetTicksNS() - began) * 1e-9 < o.loading_hold; };
+                while ((!read || held()) && !loading->closed()) loading->frame();
+            }
+            reader.join();
+            if (headset && loading->closed()) {
+                std::printf("closed by the system while loading\n");
+                status = 0;
+            } else if (headset && !drive) {
+                status = kDriveUnread;
+            } else if (headset) {
+                std::printf("the loading screen: %d frames in the %.1f s the drive was read, the longest %.0f ms\n", loading->frames(),
+                            double(SDL_GetTicksNS() - began) * 1e-9, loading->longest_ms());
+                tell_launcher("starting");
+                DriveScene scene(std::move(drive), d, o);
+                scene.use_in_session(*headset->session);
+                for (const SDL_Event& e : loading->pads()) scene.event(e, *headset->session);
+                status = run(*headset, scene, o, std::move(loading));
+                if (status == kStartAgain) d = scene.next_options, o = scene.chosen;
+            }
         }
         SDL_Quit();
         if (status != kStartAgain) return status;
         // The session again, at the new resolution: the drive read again (its GPU copies went with the device).
         std::printf("the headset's session again: %.2f of its resolution\n", double(o.eye_scale));
-        drive = Drive::load(d);
-        if (!drive) return 1;
     }
 }
 
@@ -1794,7 +1850,7 @@ int run_headset(const gt3r::scene::Model&, const HeadsetOptions&) {
     return 1;
 }
 
-int run_headset_drive(std::unique_ptr<Drive>, const DriveOptions&, const HeadsetOptions&) {
+int run_headset_drive(const DriveOptions&, const HeadsetOptions&) {
     std::fprintf(stderr, "this build has no VR (configure with -DGT3R_XR=ON)\n");
     return 1;
 }

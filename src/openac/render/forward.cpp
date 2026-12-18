@@ -554,6 +554,7 @@ SDL_GPUGraphicsPipeline* ForwardRenderer::mesh_pipeline(SDL_GPUShader* vs, SDL_G
     SDL_GPUGraphicsPipeline* p = SDL_CreateGPUGraphicsPipeline(ctx_.device(), &pi);
     if (pi.props) SDL_DestroyProperties(pi.props);
     if (!p) LOG_WARN("forward renderer: pipeline: %s", SDL_GetError());
+    ctx_.meanwhile(); // (there are scores of them)
     return p;
 }
 
