@@ -1684,6 +1684,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     opt.clouds.weather.apply(d->cloud_sky_.weather);
     // The rain: the weather's, or as given (its clouds made heavy enough, the knobs set by hand over them).
     d->rain_options_ = opt.rain;
+    d->pad_steering_.set_options(opt.pad_steering);
     d->weather_clouds_ = d->cloud_sky_.weather;
     if (opt.rain.forced) {
         d->rain_ = *opt.rain.forced, d->rain_forced_ = true;
@@ -2752,7 +2753,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     sim::Controls c = input;
     if (pad && held_) pad_steering_.release(steer_input_); // the hands let go of the motion wheel
     held_ = !pad;
-    c.steer = pad ? pad_steering_.update(input.steer, seconds, *sim_) : input.steer;
+    c.steer = pad ? pad_steering_.update(input.steer, seconds, *sim_, input.brake) : input.steer;
     throttle_ = std::clamp(input.throttle, 0.0, 1.0), brake_ = std::clamp(input.brake, 0.0, 1.0), horn_ = input.horn;
     if (time_speed_ > 0) set_hours(hours_ + seconds * time_speed_ / 3600);
     if (!driver_ && line_ && road()) {

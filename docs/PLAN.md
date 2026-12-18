@@ -800,8 +800,8 @@ Everything known to be left, in one place; each item's facts are in the document
 - The sun's disc and the clouds' drift (formats/assetto_corsa.md).
 
 **Driving** (PHYSICS.md "Not yet", FEEL.md "Open questions and research"):
-- The gamepad assist's countersteer makes a sliding car nearly impossible to bring through a turn; to be reworked with
-  Advanced Gamepad Assist (MIT, adam10603/AC-Advanced-Gamepad-Assist) as its reference, credited with its notice.
+- The stick's steering assist reworked after Advanced Gamepad Assist (2026-12-17, docs/PAD_STEERING.md): to be tried
+  in the headset and tuned (Wheel › Stick steering).
 - Force-feedback wheels, the desktop first.
 - The car simulation proper (milestone 5), and the reference harness that measures it against the game (APPROACH.md).
 

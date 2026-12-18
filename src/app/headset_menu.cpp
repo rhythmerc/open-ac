@@ -200,6 +200,7 @@ HeadsetMenu::Live HeadsetMenu::everything_shown() {
     l.refresh_hz = 90, l.refresh_rates = {72, 80, 90, 120};
     l.eye_scale = 1.5f, l.eye_scale_now = 1.5f, l.eye_width = 3168, l.eye_height = 3264, l.render_scale = 0.67f;
     l.splash_open = true, l.drawn_shelter = false; // (its toggle's longer label)
+    l.pad_steering_open = true;
     return l;
 }
 
@@ -678,6 +679,9 @@ void HeadsetMenu::draw_wheel(float height, Live& live) {
     ImGui::EndDisabled();
     if (ImGui::Button("Vibration test")) vibration_open_ = !vibration_open_;
     ImGui::SetItemTooltip("Tones, sweeps and clicks on the controllers, to feel how they answer");
+    ImGui::SameLine();
+    if (ImGui::Button("Stick steering")) pad_steering_open_ = !pad_steering_open_;
+    ImGui::SetItemTooltip("The thumbstick's steering assist (Advanced Gamepad Assist's), by hand: not saved");
     fit("Wheel");
     ImGui::EndChild();
 
@@ -839,6 +843,8 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
     if (vibration_open_) draw_vibration(w, h, live.vibration);
     if (live.splash_open) splash_open_ = true;
     if (splash_open_) draw_splash_tuning(w, h, live);
+    if (live.pad_steering_open) pad_steering_open_ = true;
+    if (pad_steering_open_) draw_pad_steering(w, h, live);
     ImGui::Render();
     ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer_);
     if (action == Action::Back) scroll_to_ = true;
@@ -966,6 +972,59 @@ void HeadsetMenu::draw_splash_tuning(int w, int h, Live& live) {
     chosen_.rain.splash = current_.rain.splash = live.splash;
     chosen_.rain.splash_reach = current_.rain.splash_reach = live.splash_reach;
     fit("Rain tuning");
+    ImGui::End();
+}
+
+// The stick's steering assist by hand (sim::PadSteeringOptions; docs/PAD_STEERING.md): Advanced Gamepad Assist's
+// settings, its one slider over them, and Gran Turismo 4's look-ahead; each from the next frame, not saved.
+void HeadsetMenu::draw_pad_steering(int w, int h, Live& live) {
+    ImGui::SetNextWindowPos(ImVec2(float(w) * 0.02f, float(h) * 0.5f), ImGuiCond_Appearing, ImVec2(0.0f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(float(w) * 0.4f, 0), ImGuiCond_Appearing);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, float(h) * 0.92f));
+    if (!ImGui::Begin("Stick steering", &pad_steering_open_, ImGuiWindowFlags_NoCollapse)) {
+        ImGui::End();
+        return;
+    }
+    sim::PadSteeringOptions& o = live.pad_steering;
+    const auto slider = [&](const char* label, const char* id, double* v, float lo, float hi, const char* format, const char* tip) {
+        float f = float(*v);
+        labeled(label, [&] {
+            if (ImGui::SliderFloat(id, &f, lo, hi, format, ImGuiSliderFlags_AlwaysClamp)) *v = f;
+        });
+        ImGui::SetItemTooltip("%s", tip);
+    };
+    labeled("Strength", [&] {
+        if (ImGui::SliderFloat("##padstrength", &pad_strength_, 0, 1, "%.2f", ImGuiSliderFlags_AlwaysClamp))
+            o = sim::PadSteeringOptions::from_strength(pad_strength_, o);
+    });
+    ImGui::SetItemTooltip("Advanced Gamepad Assist's one slider: sets the rate at speed, self-steer, damping, the limit, the "
+                          "countersteer and the target together (0.5 its defaults); higher steadier, lower looser");
+    ImGui::TextDisabled("Stick");
+    slider("Rate", "##padrate", &o.steering_rate, 0.05f, 1.5f, "%.2f", "How quickly the steering follows the stick (0.5)");
+    slider("Rate at speed", "##padratespeed", &o.rate_at_speed, -0.5f, 0.5f, "%+.2f", "Slower (-) or quicker (+) with speed (0)");
+    slider("Dead zone", "##paddead", &o.dead_zone, 0, 0.3f, "%.2f", "The stick's travel that reads nothing (0.08)");
+    slider("Gamma", "##padgamma", &o.gamma, 1, 3, "%.2f", "Finer near the middle, higher (1.4)");
+    ImGui::TextDisabled("Limit");
+    slider("Target slip", "##padtarget", &o.target_slip, 0.7f, 1.3f, "%.2f",
+           "Full stick: this share of the front tires' slip angle of peak grip (0.95)");
+    slider("Limit drop", "##padlimit", &o.limit_reduction, 0, 10, "%.1f",
+           "How far the steering may wind back as the car oversteers with the stick held in: 0 least (40% of the target), 10 most (75%) (5)");
+    slider("Countersteer", "##padcounter", &o.countersteer, 0, 1, "%.2f",
+           "How far a countersteer may go past the rear's way: higher quicker, and easier to overcorrect (0.2)");
+    ImGui::TextDisabled("Self-steer");
+    slider("Response", "##padself", &o.self_steer, 0, 1, "%.2f", "How hard the wheels turn into a slide by themselves (0.37)");
+    slider("Max angle", "##padselfmax", &o.self_steer_max, 0, 90, "%.0f\xC2\xB0", "The most they turn by themselves (90: the lock)");
+    slider("Damping", "##paddamping", &o.damping, 0, 1, "%.2f", "Against the car's rotation: steadier, too much numb (0.37)");
+    slider("Look-ahead", "##padpredict", &o.predict, 0, 1, o.predict > 0 ? "%.2f s" : "Off",
+           "Against the rotation to come, from its acceleration (Gran Turismo 4's slip aid; off)");
+    if (ImGui::Button("Reset")) o = {}, pad_strength_ = 0.5f;
+    ImGui::SetItemTooltip("Back to Advanced Gamepad Assist's defaults");
+    ImGui::SameLine();
+    if (ImGui::Button("Log")) std::printf("pad steering: --pad-steering %s\n", sim::pad_steering_text(o).c_str());
+    ImGui::SetItemTooltip("The values above into open-ac.log, as arguments (\"pad steering: --pad-steering ...\")");
+    // (Kept by a restart: the drive menu's next drive takes them.)
+    chosen_.pad_steering = current_.pad_steering = o;
+    fit("Stick steering");
     ImGui::End();
 }
 

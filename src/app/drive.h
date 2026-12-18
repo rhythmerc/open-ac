@@ -125,6 +125,7 @@ struct DriveOptions {
     unsigned cloud_seed = 0;
     light::CloudOptions clouds; // the procedural clouds (light::Look::clouds)
     light::RainOptions rain;    // the rain (light::Look::rain; light/rain.h)
+    sim::PadSteeringOptions pad_steering; // a stick's or the keys' steering (sim::PadSteering; docs/PAD_STEERING.md)
     // Where the best laps are kept (hud/best_laps.h): this car's on this layout read at the start and written when it is
     // beaten. Empty: neither (checks; a drive along the AI line by itself is never kept either way).
     std::string laps;
@@ -325,6 +326,9 @@ public:
     // The splashes (render::SplashTuning; render::splash_layout's reach, metres), set by hand from the next frame.
     const render::SplashTuning& splash_tuning() const { return rain_options_.splash; }
     void set_splash_tuning(const render::SplashTuning& t) { rain_options_.splash = t; }
+    // The stick's steering assist (by hand: the headset's debug panel; from the next frame, its state kept).
+    const sim::PadSteeringOptions& pad_steering() const { return pad_steering_.options(); }
+    void set_pad_steering(const sim::PadSteeringOptions& o) { pad_steering_.set_options(o); }
     float splash_reach() const { return rain_options_.splash_reach; }
     void set_splash_reach(float metres) { rain_options_.splash_reach = metres; }
     bool has_car() const { return car_ != nullptr; }

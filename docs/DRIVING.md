@@ -32,18 +32,15 @@ ABS and traction control are the car's own by default (Factory: where its electr
 chooses them in the same Assists for every car, `--abs` and `--tc` for a drive: `off`, `factory` or `on` (one for any
 car): docs/PHYSICS.md "Electronics". Changed from the pause screen they take hold at once.
 
-A stick or the keys steer through an assist (`sim/pad_steering.h`), so the wheels move as hands would turn them:
+A stick or the keys steer through an assist (`sim/pad_steering.h`, docs/PAD_STEERING.md: Advanced Gamepad Assist's
+method), so the wheels move as hands would turn them:
 - The stick reads nothing over its first 8%, then rises from zero (no step) to full, finer near the middle (its travel
-  to the power 1.4).
-- What it reads moves at most center to full in a fifth of a second, then eases in: the wheel in the car turns over,
-  never jumps.
-- Slow (under about 10 km/h) and backing up, the stick's range is the full lock. From about 36 km/h it is about the
-  way the front axle is going: full stick 95% of the front tires' slip angle of peak grip (`FRICTION_LIMIT_ANGLE`) to
-  that side of it, so a full stick turns as hard as the tires can and no harder. Between the two, a blend.
-- The stick's middle points the front wheels straight ahead of the car while the rear tires grip, so letting go of the
-  stick out of a turn straightens the wheels without swinging past. When the rear slides (from 0.8 of its tires' slip
-  angle of peak grip, fully from 1.2) the middle points them along the front axle's way: in a slide they turn into it
-  by themselves. The stick off its middle follows the axle's way as far as it is off.
+  to the power 1.4), smoothed: the wheel in the car turns over, never jumps.
+- Slow (under about 7 km/h) and backing up, the stick's range is the full lock. From about 22 km/h a full stick turns
+  the front tires to 95% of their slip angle of peak grip (`FRICTION_LIMIT_ANGLE`): as hard as they can and no harder.
+  As the car oversteers that winds back, but never past straight: held into a turn, the wheels stay turned into it.
+- Countersteering reaches just past the rear axle's way; with the stick centered the wheels turn part way into a slide
+  by themselves, less the car's rotation, giving way as the stick moves.
 
 The motion wheel (both grips held) is the angle itself: no dead zone, no easing. So are `--steer` checks. When the
 hands let go, the wheels return to straight ahead of the car (easing, a time constant of 0.1 s) and stay straight until

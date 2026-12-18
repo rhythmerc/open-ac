@@ -45,6 +45,8 @@
   release's build only: `OPENAC_UPDATES`; `OPENAC_UPDATE_URL` another list); a tag `v<x.y.z>[-label]` publishes one
   (`.github/workflows/release.yml`); `open-ac --update-check [quest] [--have <v>] [--download]` looks as the launcher
   does; pictures: `--update-state <state> [--sheet update]`.
+- **Stick steering** (docs/PAD_STEERING.md): Advanced Gamepad Assist's method (MIT, credited); `--pad-steering
+  name=number,...`, the headset's debug panel Wheel › Stick steering.
 - **Races** (docs/RACE.md): `--race <laps>` and an `--opponent <car folder>[/skins/<skin>]` a car; they race from the lights to the flag, counted by `src/openac/race` (`--race-seed <n>`: the same drivers again; `--strength <percent>`: theirs). The AI driver without a
   window: `open-ac --drive-check 2 --track <folder> --cars all` (in `gt4r`; `--together`: a full grid races the laps, and its result).
 - **Streaming** (docs/STREAMING.md): `open-ac --track-cost <track | install> [--max-picture n]` what tracks cost held

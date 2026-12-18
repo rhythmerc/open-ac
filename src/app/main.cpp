@@ -135,6 +135,8 @@
 //                                                        the models (2)
 //            [--heard <n>]                               the other cars heard at once, the nearest (4; 0 none)
 //            [--laps <folder>]                           where the best laps are kept (else the player's folder)
+//            [--pad-steering name=number,...]  the stick's steering assist (docs/PAD_STEERING.md: Advanced Gamepad
+//                                                        Assist's settings; `strength=0..1` its one slider first)
 //            [--steer-rate <a second>] [--head-yaw <degrees>]  the steering turned on steadily; the head to the right
 //            [--report <seconds>] [--frame-rate <hz>]    drive that long without a window, printing the car's state
 //                                                        (in frames of 1/hz s, as a screen or headset would)
@@ -836,6 +838,12 @@ int main(int argc, char** argv) {
         else if (a == "--brake" && i + 1 < argc) scene.brake = std::atof(argv[++i]);
         else if (a == "--steer" && i + 1 < argc) scene.steer = std::atof(argv[++i]);
         else if (a == "--steer-rate" && i + 1 < argc) scene.steer_rate = std::atof(argv[++i]);
+        else if (a == "--pad-steering" && i + 1 < argc) {
+            if (!openac::sim::read_pad_steering(argv[++i], scene.pad_steering)) {
+                std::fprintf(stderr, "--pad-steering: name=number,... (%s)\n", openac::sim::pad_steering_text({}).c_str());
+                return 2;
+            }
+        }
         else if (a == "--head-yaw" && i + 1 < argc) scene.head_yaw = headset.head_yaw = float(std::atof(argv[++i]));
         else if (a == "--report" && i + 1 < argc) scene.report = std::atof(argv[++i]);
         else if (a == "--place" && i + 1 < argc) scene.place = argv[++i];
@@ -1139,7 +1147,7 @@ int main(int argc, char** argv) {
         openac::app::DriveOptions d;
         d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.cell_levels = scene.cell_levels, d.draw_limit = scene.draw_limit, d.blocks = scene.blocks, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
         d.weather = scene.weather, d.made = scene.made, d.fog_km = scene.fog_km, d.wind = scene.wind, d.wind_heading = scene.wind_heading, d.storm = scene.storm, d.storm_strike = scene.storm_strike, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look;
-        d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.rain = scene.rain, d.game = scene.game;
+        d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.rain = scene.rain, d.pad_steering = scene.pad_steering, d.game = scene.game;
         d.traffic = scene.traffic, d.free_roam = scene.free_roam, d.manual = scene.manual, d.aids = scene.aids;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;
         // In the lobby first, as the launcher will be (lobby_wait_cli.h).

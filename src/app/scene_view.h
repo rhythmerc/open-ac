@@ -13,6 +13,7 @@
 #include "openac/light/look.h"
 #include "openac/light/made_weather.h"
 #include "openac/light/rain.h"
+#include "openac/sim/pad_steering.h"
 
 #include <array>
 #include <optional>
@@ -61,6 +62,7 @@ struct SceneOptions {
     unsigned cloud_seed = 0;         // DriveOptions::cloud_seed
     openac::light::CloudOptions clouds; // DriveOptions::clouds
     openac::light::RainOptions rain;    // DriveOptions::rain
+    openac::sim::PadSteeringOptions pad_steering; // DriveOptions::pad_steering
     int msaa = 4;
     int anisotropy = 4; // anisotropic texture filtering: 1 (off), 2, 4, 8 or 16
     bool shadows = true; // the sun's shadows

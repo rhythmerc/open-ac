@@ -3,7 +3,7 @@
 // SDL's 2D renderer into the headset's panel canvas), in pages: Drive, the drive's car and skin, track and layout,
 // weather, time of day and lighting, taken up by its Restart button; Display, the frames (refresh, half rate, space
 // warp), the resolution (on Restart), antialiasing and what is shown; Wheel, the motion wheel and what the controllers
-// carry. Each page's columns scroll up and down; nothing in them may run past their sides (cut_off, a unit test).
+// carry (and the stick's steering assist, in its own window). Each page's columns scroll up and down; nothing in them may run past their sides (cut_off, a unit test).
 // It lists what is in
 // the content folder beside the drive's track (content/cars, content/tracks, content/weather), each by the name its
 // own files give (a car's ui/ui_car.json, a track's or layout's ui_track.json, a weather's [LAUNCHER] NAME), else its
@@ -102,6 +102,9 @@ public:
         render::SplashTuning splash;
         float splash_reach = light::RainOptions{}.splash_reach;
         bool splash_open = false; // (checks) its window opened
+        // The stick's steering assist by hand (Drive::pad_steering; kept by a restart, never saved), in its own window.
+        sim::PadSteeringOptions pad_steering;
+        bool pad_steering_open = false; // (checks) its window opened
         int refresh_hz = 0;       // the display's refresh (0: fixed)
         std::vector<float> refresh_rates;
         float eye_scale = 1;      // each eye's picture, of the headset's recommended size: on Restart
@@ -164,6 +167,7 @@ private:
     void fit(const char* where, bool height = false); // after a window's content: what ran past it, into cut_off_
     void draw_vibration(int w, int h, Live::Vibration& v);
     void draw_splash_tuning(int w, int h, Live& live);
+    void draw_pad_steering(int w, int h, Live& live);
     std::string name_of_car(const std::string& folder) const;
     std::string name_of_track(const std::string& folder, const std::string& layout) const;
     std::string name_of_weather(const std::string& name) const;
@@ -175,8 +179,9 @@ private:
     std::vector<Entry> cars_, skins_, tracks_, weathers_;
     std::string skins_of_; // the car skins_ lists
     bool scroll_to_ = true;  // bring the chosen rows into view at the next frame
-    bool vibration_open_ = false, splash_open_ = false;
+    bool vibration_open_ = false, splash_open_ = false, pad_steering_open_ = false;
     int show_ = -1; // the page to open at the next draw (-1: as it is)
+    float pad_strength_ = 0.5f; // the stick steering's one slider, as last moved
     std::vector<std::string> cut_off_, cut_logged_;
 };
 
