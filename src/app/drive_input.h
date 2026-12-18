@@ -24,10 +24,6 @@ public:
         if (manual != manual_) manual_ = manual, reverse_key_ = false, shift_ = 0;
     }
     bool manual() const { return manual_; }
-    // The headset's controllers (the engine's virtual pad) steer only while both grips hold the wheel: their stick does
-    // not. False leaves the virtual pad's stick out of the steering.
-    void set_virtual_steers(bool on) { virtual_steers_ = on; }
-
     // Each event: pads come and go; the buttons that act once (a gear, back to the place, the headlamps stepped, the
     // wipers' speed stepped).
     Action event(const SDL_Event& e);
@@ -40,7 +36,6 @@ private:
     bool manual_ = false;
     bool reverse_key_ = false; // the keyboard's R, automatic
     int shift_ = 0;            // a gear asked for since the last controls
-    bool virtual_steers_ = true;
 };
 
 } // namespace openac::app

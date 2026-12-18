@@ -61,8 +61,8 @@ sim::Controls DriveInput::controls(double dt, bool keys) {
         const auto axis = [&](SDL_GamepadAxis a) { return double(SDL_GetGamepadAxis(p, a)) / 32767.0; };
         c.throttle = std::max(c.throttle, axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
         c.brake = std::max(c.brake, axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER));
-        if (virtual_steers_ || !SDL_IsJoystickVirtual(SDL_GetGamepadID(p)))
-            if (const double x = axis(SDL_GAMEPAD_AXIS_LEFTX); std::fabs(x) > std::fabs(stick)) stick = x;
+        // (the headset's controllers too: the engine's virtual pad, its left stick, or the wheel while both grips hold it)
+        if (const double x = axis(SDL_GAMEPAD_AXIS_LEFTX); std::fabs(x) > std::fabs(stick)) stick = x;
         if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_WEST)) c.handbrake = 1;
         if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_EAST)) reverse_held = true;
         if (SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) c.horn = true;

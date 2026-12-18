@@ -471,8 +471,8 @@ struct DriveScene : HeadsetScene {
         // Paused while the panel shows or a drive is read; online the world goes on under the menu (the others drive, the
         // links must be kept): ours coasts to a stop.
         if ((!menu_open || drive->online()) && !loading()) {
-            // The controllers steer by the wheel alone (their stick does not: docs/DRIVING.md).
-            input.set_manual(current.manual), input.set_virtual_steers(session.wheel_held());
+            // The controllers steer by the wheel, else by the left stick (through sim::PadSteering: docs/DRIVING.md).
+            input.set_manual(current.manual);
             sim::Controls c = input.controls(dt, true);
             if (menu_open) c = {}, c.brake = 0.5;
             c.throttle = std::max(c.throttle, opt.throttle);

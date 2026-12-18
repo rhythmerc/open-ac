@@ -9,7 +9,7 @@ Q/E down and up, the mouse held to look, Shift faster). The keys drive unless th
 |---|---|---|---|
 | Throttle | Up | right trigger | right trigger |
 | Brake | Down | left trigger | left trigger |
-| Steer | Left / Right | left stick | both grips held: turn the controllers like the wheel (the stick does not steer) |
+| Steer | Left / Right | left stick | both grips held: turn the controllers like the wheel; else the left stick |
 | Handbrake | Space | X (left face button) | X |
 | Reverse (automatic: held, taken from below 1 m/s) | R (a switch) | B (right face button), held | B, held |
 | Up a gear (manual) | E | B | B |
@@ -54,7 +54,7 @@ head's own movement on top of it, centered on the head when the drive starts. Th
 half `--wheel-degrees` (90 to 360, 360 by default: two arms turn no further; 180 degrees each way; at most the car's own turn, twice its
 `STEER_LOCK`) is the car's full lock, and the wheel in the
 car turns as far as the hands do, stopping where they pass that range (and from there back to straight when they let
-go). The controllers' stick does not steer (another pad's still does). A panel over the dashboard shows the HUD (the lap
+go). Not holding the wheel, the left controller's stick steers, through the stick's assist (docs/PAD_STEERING.md). A panel over the dashboard shows the HUD (the lap
 and delta, the times and sectors; `--no-hud` leaves it out) and under it the debug HUD: the lap, the speed, gear, rpm
 and clutch, and the frame rate and times (`--no-debug-hud` leaves it out). HUD.md.
 
