@@ -43,7 +43,7 @@ size_t Field::add(std::shared_ptr<const CarSpec> spec, const V3& at, const V3& f
     auto car = std::make_unique<Car>(**kind, line_, ground_);
     car->pace = &(*kind)->pace;
     car->at = at, car->forward = forward;
-    car->sim.set_wet(wetness_, water_), car->sim.place(at, forward), car->driver.placed(car->sim);
+    car->sim.set_wet(wetness_, water_), car->sim.place(at, forward, 1), car->driver.placed(car->sim);
     cars_.push_back(std::move(car));
     return cars_.size() - 1;
 }
@@ -72,7 +72,7 @@ void Field::reset(double hold, uint32_t seed) {
     hold_ = hold, ready_ = false, player_along_ = -1, taken_ = 0;
     touched_.clear(), went_steps_ = 0;
     for (size_t i = 0; i < cars_.size(); ++i) cars_[i]->driver.set_nature(seed ? Nature::of(seed * 1000 + uint32_t(i)) : Nature{});
-    for (auto& c : cars_) c->sim.place(c->at, c->forward), c->driver.placed(c->sim), c->put_back = c->hits = 0, c->hardest = 0;
+    for (auto& c : cars_) c->sim.place(c->at, c->forward, 1), c->driver.placed(c->sim), c->put_back = c->hits = 0, c->hardest = 0;
 }
 
 void Field::look() {

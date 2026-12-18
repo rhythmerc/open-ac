@@ -765,11 +765,15 @@ Everything known to be left, in one place; each item's facts are in the document
 - Being lapped: no racing the car that laps, no sudden slowing.
 - The driver's pace against the game's own AI, measured.
 - The one hard crash known in 192 races: a pass into a braking zone that fails 20 m back (Monza 1966).
+- A car that has spun coming back onto the line before fast traffic, and that traffic not slowing for it: one pile-up of
+  eight in 128 races, at up to 32 m/s (Monza 1966, `--seed 24`; RACE.md "The start").
 - Drivers' hands do not follow the wheel (`steer.ksanim`); every driver wears the default suit whatever the skin.
 - The drivers are not among the base files the PC's Headset screen sends (`base_files()`, openac/base/game_folder.h);
   `tools/quest.sh push` sends them.
 - In the headset: the full grid since contact and passing (smearing, its frame rate), the race's end and its results
   on the panel, the pause screen.
+- A clutch of the player's own (a pedal, a button): `Controls::clutch` and `auto_clutch` are in the simulation, no input
+  gives them yet. With it the grid holds only the brake: the clutch is the player's.
 - Not planned yet: pit stops, fuel and tire wear, damage, flags and penalties, qualifying. Online is open-ac's own,
   peer to peer (docs/MULTIPLAYER.md).
 

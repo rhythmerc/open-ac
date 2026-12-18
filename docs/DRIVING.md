@@ -24,7 +24,8 @@ The seat is recentered on the head from the pause screen's Recenter, or by holdi
 The gearbox is automatic unless the player's Transmission is Manual (the launcher's and the pause screen's Assists,
 `--transmission manual`; one setting for every car). Automatic: B held at a standstill (below 1 m/s) puts it in reverse, and the triggers are throttle and
 brake there; let go, it is in neutral until the throttle drives on forward. A does nothing. Manual: B up a gear, A down
-one, down from neutral into reverse only below 1 m/s. The clutch is automatic in both. The window's title shows the
+one, down from neutral into reverse only below 1 m/s. The clutch is automatic in both; on a race's grid the car stands in
+first with it down until the lights go out (docs/RACE.md "The start"). The window's title shows the
 speed, the gear, the rpm and the clutch. The steering wheel in the car turns with the steering, by the car's
 `STEER_LOCK` each way at full lock.
 

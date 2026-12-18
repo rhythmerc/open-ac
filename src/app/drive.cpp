@@ -2658,7 +2658,7 @@ void Drive::reset() {
         const gr::Vec3 p = start_pos_;
         if (stream_) stream_->wait({p.x, p.y, p.z}, {{p.x, p.y, p.z}}); // (its ground there)
         const auto hit = sim::ground_under(*road(), {p.x, p.y, p.z});
-        sim_->place(hit ? hit->point : sim::V3{p.x, p.y, p.z}, {start_fwd_.x, start_fwd_.y, start_fwd_.z});
+        sim_->place(hit ? hit->point : sim::V3{p.x, p.y, p.z}, {start_fwd_.x, start_fwd_.y, start_fwd_.z}, race_ || net_race_ ? 1 : 0); // (a race: in first)
         car_at_ = gr::Mat4::from(sim_->model_matrix());
         if (driver_) driver_->placed(*sim_);
     }
@@ -2811,12 +2811,15 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     while (sim_time_ >= sim::CarSim::kStep) {
         if (driver_) {
             const bool horn = c.horn;
-            if (held()) c = {}, c.brake = 1; // with the others
+            if (held()) c = driver_->wait(*sim_, race_ && race_->phase() == race::Phase::Lights); // with the others
             else c = driver_->step(*sim_);
             c.horn = horn;
             steer_input_ = c.steer, throttle_ = c.throttle, brake_ = c.brake;
         }
-        if (race_ && held()) c.brake = 1; // (the engine may be revved)
+        if ((race_ || net_race_) && held()) { // (the engine may be revved: the automatic clutch stays down until the start)
+            c.brake = 1, c.reverse = false;
+            if (c.auto_clutch) c.clutch = 1;
+        }
         sim_->step(c);
         keep_sane();
         ++physics_steps_;

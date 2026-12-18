@@ -130,7 +130,7 @@ double CarSim::rest_height() const {
 
 double CarSim::forward_speed() const { return dot(s_.velocity, s_.rotation.matrix().column(2)); }
 
-void CarSim::place(const V3& ground_point, const V3& forward) {
+void CarSim::place(const V3& ground_point, const V3& forward, int gear) {
     V3 f{forward.x, 0, forward.z};
     f = length(f) > 1e-6 ? normalize(f) : V3{0, 0, 1};
     s_ = CarState{};
@@ -145,6 +145,7 @@ void CarSim::place(const V3& ground_point, const V3& forward) {
     }
     s_.position = at + up * rest_height();
     s_.engine_omega = rad(spec_.idle_rpm * 6);
+    s_.gear = std::clamp(gear, -1, int(spec_.gears.size()));
     shift_wait_ = 0;
 }
 

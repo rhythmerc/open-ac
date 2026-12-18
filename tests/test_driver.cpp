@@ -212,7 +212,24 @@ TEST(driver_laps_an_oval) {
     }
 }
 
-// Held on the grid with the lights coming on: still, in first with the clutch down, at its driver's revs; away sooner than
+// The player on the grid: in first with the clutch held down, the throttle all the way down moves nothing; let go, it drives off.
+TEST(car_stands_in_first_with_the_clutch_down) {
+    const FlatGround ground;
+    CarSim car(read_car_spec(small_car_files(), "car"), ground);
+    car.place({0, 0, 0}, {0, 0, 1}, 1);
+    Controls c;
+    c.throttle = 1, c.brake = 1, c.clutch = 1;
+    for (double t = 0; t < 1; t += CarSim::kStep) car.step(c);
+    const V3 at = car.state().position;
+    for (double t = 0; t < 5; t += CarSim::kStep) car.step(c);
+    CHECK(car.state().gear == 1 && length(car.state().position - at) < 0.01);
+    CHECK(car.state().rpm() > 0.8 * car.spec().limiter_rpm);
+    c.brake = 0, c.clutch = 0;
+    for (double t = 0; t < 2; t += CarSim::kStep) car.step(c);
+    CHECK(car.forward_speed() > 4);
+}
+
+// Held on the grid in first with the clutch down, the lights coming on: still, at its driver's revs; away sooner than
 // from idle.
 TEST(driver_starts_with_the_revs_up) {
     const auto line = RacingLine::make(oval(), nullptr);
@@ -224,10 +241,10 @@ TEST(driver_starts_with_the_revs_up) {
         const Pace pace = make_pace(limits, *line);
         Driver driver(*line, limits, pace);
         const LinePoint from = line->at(0);
-        car.place(from.position, from.forward), driver.placed(car);
+        car.place(from.position, from.forward, 1), driver.placed(car);
         for (double t = 0; t < 3; t += CarSim::kStep) car.step(driver.wait(car, revs));
         CHECK(std::fabs(car.forward_speed()) < 0.01 && driver.controls().brake == 1);
-        CHECK(car.state().gear == (revs ? 1 : 0));
+        CHECK(car.state().gear == 1);
         if (revs) CHECK(std::fabs(car.state().rpm() - Nature{}.revs * car.spec().limiter_rpm) < 300);
         const V3 first = car.state().position;
         for (; length(car.state().position - first) < 40 && went[revs] < 20; went[revs] += CarSim::kStep) car.step(driver.step(car));
@@ -415,6 +432,24 @@ TEST(field_minds_another_machines_player) {
     }
     CHECK(least[0] < 1.2);                     // (unseen: right over it)
     CHECK(least[1] > 1.8 && least[1] < 8);     // (seen: round it)
+}
+
+// Stopped right behind one that stands, too near to steer round it: it backs away and goes round, with nobody behind it.
+TEST(driver_backs_away_from_one_that_stands) {
+    const auto line = RacingLine::make(oval(), nullptr);
+    const FlatGround ground;
+    Field field(*line, ground, 0);
+    const LinePoint at = line->at(30), stands = line->at(36.5);
+    field.add(std::make_shared<CarSpec>(read_car_spec(small_car_files(), "car")), at.position, at.forward);
+    field.see_also({{stands.position, {}, stands.forward}});
+    double least = 1e9, past = -1e9;
+    for (int f = 0; f < 36 * 30; ++f) {
+        field.start(14, nullptr), field.finish();
+        least = std::min(least, length(field.car(0).state().position - stands.position));
+        past = std::max(past, std::remainder(field.driver(0).along() - 36.5, line->length()));
+    }
+    CHECK(least > 1.8 && field.put_back(0) == 0);
+    CHECK(past > 100);
 }
 
 // The player's car, let go at 12 m/s into the back of one standing on the grid.

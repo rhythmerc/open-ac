@@ -167,8 +167,18 @@ Miata alone on a PC went from 36 to 6.7 µs a step at Magione and 21 to 6.9 at S
 
 ## The start
 
-- **On the grid** (`Driver::wait`): on the brake; as the lights come on (`Field::ready`), in first with the clutch down and
-  the engine at the driver's revs, let go when they start. From idle they lost up to 0.94 s over the first 60 m (half of the cars 0.19 or more, against 85% of the limiter).
+- **On the grid** everyone stands in first, on the brake, with the clutch down until the start: the drivers
+  (`Driver::wait`) and the player, whose clutch is automatic (`Drive::advance`; a clutch of the player's own,
+  `auto_clutch` off, would be left to them). The player revs as they like and goes at once when the lights go out, with
+  the throttle already down or not. Reverse does nothing until then.
+- As the lights come on (`Field::ready`) the drivers bring their engines to their revs. From idle they lost up to 0.94 s
+  over the first 60 m (half of the cars 0.19 or more, against 85% of the limiter).
+- For the first 60 m (`kAway`) they keep the throttle down whatever the wheels spin, as a player does, in the dry and with
+  nobody ahead to slow for: on 178 cars alone, at 60% of the limiter, 60 m in 4.45 s instead of 4.72, none turned by 15 degrees.
+- ✔ The player's throttle held down through the lights, 178 cars: none moves before the start (the 911 Turbo S by 14 m in
+  5 s before, the 488 GTB by 32); 60 m in 4.30 s instead of 4.60 (mean). 19 are slower
+  than before, nearly all of them cars that had been rolling through their brakes. Three turn by more than 20 degrees with the revs at the limiter
+  (Ferrari 312T, Maserati 250F 12 cylinder, Sauber C9); at 60% of it only the C9, which does so from idle too.
 - ✔ The install's 178 cars, s to 60 m (mean): from idle 4.89, at 45% of the limiter 4.75, 65% 4.71, 85% 4.67 (none slower
   than from idle, none turned or moved before the start). Held in gear with the throttle down and only the brake instead,
   some push through their brakes (the 911 Turbo S by 34 m in 7 s, the SLS spun).
@@ -176,12 +186,19 @@ Miata alone on a PC went from 36 to 6.7 µs a step at Magione and 21 to 6.9 at S
   0.3 m beside it), in 90 races of a minute: Monza, Laguna Seca and Magione, each all Miatas, M4s or Z4 GT3s. Places it gains
   in 60 s: 5.3 from idle with 5 m/s² counted on behind another, 4.7 with the revs up, 3.6 with the braking as well. (An AI
   car put there gains about 2: the last can only gain.)
+- ✔ The same with the stand-in's clutch held down as the player's now is, which makes its start better. Places gained
+  after 5, 10, 15, 25 and 60 s: 0.7, 2.1, 3.2, 3.9, 4.2 with the drivers' throttle as it was, 0.4, 1.9, 3.2, 3.8, 4.1 with it
+  held down for 60 m: it helps in the first seconds, and no more after (Magione's M4s and Miatas lose more places with it).
 - Tried for the start without effect: the player given no more room than another AI car, defending before the first bend,
   every driver at their full pace for 1,500 m. Braking for bends at 95% of the grip instead of 88% made it 5.9.
 - ✔ 128 races of three laps, 13 kinds of car at 95% strength (Monza, Monza 1966 road, Spa, Silverstone GP, Laguna Seca, Brands
   Hatch Indy), against the same before: cars in hits of 6 m/s and more 10 against 11, all hits 199 against 123; 16,619
   passes against 12,079, the winner's three laps 7% sooner at the six tracks; 3 cars put back against none, all at Monza 1966 (where the wide
   start straight ends, and between its guardrails).
+- ✔ The same 128 races with everyone in first and the throttle held down off the grid: 16,950 passes, all hits 205, cars in
+  hits of 6 m/s and more 16, eight of them in one pile-up on the Monza 1966 road 344 s in: a car that had spun came back
+  onto the line at walking pace before others at 35 m/s (hits up to 32 m/s), as it could before. The starts alone, 96 at
+  Monza and on the 1966 road each way, up to 32 s: no hit of 4 m/s or more, against 4 with the throttle as it was.
 - To run many: one race a core (`taskset -c <n>`), not a few at once with the field's threads: 96 of these take 12 minutes
   on 12 cores.
 
@@ -254,6 +271,8 @@ the road plainly goes on past it, the edge is moved out (`sim::RacingLine`, once
 - Behind another it keeps 2.5 m and 0.35 s, sooner on the brakes when that one brakes. To slow to its speed it counts on
   85% of what its own brakes and tires give at its speed (times the strength), about what its plan brakes with. A fixed
   5 m/s² for every car had it lift early in every queue ("The start").
+- Stopped for 3 s behind one that stands, too near to steer round it, with 7 m clear behind, it backs away for 2.5 s and goes round
+  (`kBlocked`; it waited there for good before).
 - Coming up on one it passes more than 5 m/s faster, from more than 10 m back, it brakes for it as for one it follows
   (counting on 5 m/s²) when its plan has it in that one's place where it reaches it: back to the line for a bend where
   the road narrows, past a queue braking for it. It is not then held up by it as by one followed. ✔ 96 races on six
@@ -345,7 +364,7 @@ faster: the drivers are near what the cars allow, not timid.
 `src/openac/race`: the referee knows nothing of physics. Each frame it is told how far round the lap each car is, along the
 line they drive, from the start line: the layout's timing line 0 found on that line (`race/start.h`; without one, the pole).
 
-- **The start**: everyone stands on the brakes (the player can rev). From 2 s on a red light comes on each second; the fifth
+- **The start**: everyone stands on the brakes, in first with the clutch down (the player can rev; "The start" above). From 2 s on a red light comes on each second; the fifth
   is held 0.4 to 2.4 s, drawn from the race's seed, then all go out and the field goes (`sim::Field::go`).
 - **Distance**: each car's grows with its moves round the lap; from the grid, behind the line, it begins below 0. A move of
   more than 60 m in a frame (put back on the road) counts nothing. Lap n is from n − 1 laps' length to n.

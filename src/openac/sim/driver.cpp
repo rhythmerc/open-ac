@@ -20,11 +20,14 @@ constexpr double kLift = 1.5;        // m/s²: slowed by, running wide
 constexpr double kGapLeast = 2.5, kGapTime = 0.35; // m, s: kept to the car ahead
 constexpr double kGapBrakes = 0.85;  // the share of its brakes' most it counts on to slow for it (about what its plan brakes with)
 constexpr double kPastBrake = 5;     // m/s²: and for one it passes that it comes up on fast, going in behind it
+constexpr double kAway = 60;         // m off the grid with the throttle down whatever the wheels spin (in the dry)
 constexpr double kRevs = 400;        // rpm under the revs it holds on the grid: the throttle all the way down
 constexpr double kCloses = 5;        // m/s faster than one it passes: the plan looked at for going in behind it
 constexpr double kNear = 10;         // m: nearer, it is beside it or as good as
 constexpr double kInside = 1.5;      // m inside the road's edge it comes back onto it
 constexpr double kRejoin = 4.5;      // s before one coming is there: it does not go onto the road then (less, the longer it has waited)
+constexpr double kBlocked = 3;       // s stopped behind one that stands, before it backs away to go round it ...
+constexpr double kBacks = 7;         // ... with so much clear behind, m
 constexpr double kPlan = 0.1;        // s between two plans
 constexpr double kMostSlip = 0.96;   // of the front tires' peak force asked at most
 constexpr double kGasOn = 0.1, kGasOnWet = 1.5; // s from no throttle to full in the wet, and more for each unit of grip lost
@@ -60,7 +63,7 @@ void Driver::placed(const CarSim& car, bool start) {
     const CarReach r = car_reach(car.spec());
     half_ = r.side, long_ = r.front + r.back;
     count_ = 0, steer_ = 0, gas_most_ = brake_most_ = 1, front_load_ = 0, gas_was_ = brake_was_ = 0;
-    doing_ = Doing::Racing, slow_ = reverse_ = stuck_ = 0, far_ = 0, driven_ = 0, since_shift_ = 1, starting_ = start;
+    doing_ = Doing::Racing, slow_ = reverse_ = stuck_ = blocked_ = 0, far_ = 0, driven_ = 0, since_shift_ = 1, starting_ = start;
 }
 
 void Driver::see(const std::vector<Other>& others) {
@@ -89,11 +92,8 @@ const Controls& Driver::step(const CarSim& car) {
 }
 
 const Controls& Driver::wait(const CarSim& car, bool revs) {
-    c_ = {}, c_.auto_shift = false, c_.brake = 1;
-    if (revs && car.state().gear < 1) c_.shift = car.state().gear < 0 || since_shift_ > 0.15 ? 1 : 0;
-    if (c_.shift) since_shift_ = 0;
-    since_shift_ += CarSim::kStep;
-    if (revs) c_.clutch = 1, c_.throttle = std::clamp((nature_.revs * car.spec().limiter_rpm - car.state().rpm()) / kRevs, 0.0, 1.0);
+    c_ = {}, c_.auto_shift = false, c_.brake = 1, c_.clutch = 1;
+    if (revs) c_.throttle = std::clamp((nature_.revs * car.spec().limiter_rpm - car.state().rpm()) / kRevs, 0.0, 1.0);
     return c_;
 }
 
@@ -252,7 +252,7 @@ void Driver::decide(const CarSim& car) {
     }
     // Behind another car: no faster than lets it slow to that one's speed before it is too close (less hard in the wet).
     const double gap_brake = kGapBrakes * pace_.strength * pace_.wet() * limits_.brake(v, kGravity), past_brake = kPastBrake * pace_.wet();
-    bool waits = false;
+    bool waits = false, stands = false; // (behind one that stands)
     follows_ = false;
     for (const Other& o : others_) {
         double to = o.along - along_;
@@ -298,10 +298,18 @@ void Driver::decide(const CarSim& car) {
         } else if (most < want_speed) {
             want_speed = most, follows_ = true;
             push = std::min(push, room > 0.5 && vx > ahead_speed ? -std::min((vx * vx - ahead_speed * ahead_speed) / (2 * room), 9.0) : 0.0);
-            waits = most < 2;
+            waits = most < 2, stands |= waits && std::fabs(o.speed) < 0.5;
         }
     }
     if (waits) stuck_ = std::min(stuck_, 10.0);
+    // Stopped behind one that stands, too near to go round it: back from it, with room behind.
+    blocked_ = stands && v < 0.5 && doing_ == Doing::Racing ? blocked_ + dt : 0;
+    if (blocked_ > kBlocked && std::none_of(others_.begin(), others_.end(), [&](const Other& o) {
+            double back = along_ - o.along;
+            if (line_.loop()) back = std::remainder(back, line_.length());
+            return back > 0 && back < long_ + kBacks && std::fabs(o.off - off_) < half_ + o.half + 0.3;
+        }))
+        doing_ = Doing::Reversing, reverse_ = 2.5, blocked_ = 0;
     const double hands = rad(kHands / std::max(1.0f, spec.steer_ratio)) * dt;
     steer_ = std::clamp(std::clamp(want_steer, -lock, lock), steer_ - hands, steer_ + hands);
     c_.steer = lock > 0 ? -steer_ / lock : 0;
@@ -335,6 +343,7 @@ void Driver::decide(const CarSim& car) {
     if (spins > 0.95) gas_most_ = std::min(gas_most_, gas + 0.02);
     brake_most_ = std::clamp(brake_most_ + (locks > 0.95 ? -10 * std::min(locks - 0.95, 1.0) - 1 : 6) * dt, 0.1, 1.0);
     if (locks > 0.95) brake_most_ = std::min(brake_most_, brake + 0.02);
+    if (starting_ && driven_ < kAway && doing_ == Doing::Racing && pace_.grip >= 1 && want_speed > vx + 1) gas = gas_most_ = 1;
     gas = std::min(gas, gas_most_), brake = std::min(brake, brake_most_);
     if (v > 6 && slide > 0.8) {
         // The rear near its limit or past it: toward the throttle that neither drives nor holds the wheels, off the brake.

@@ -20,8 +20,8 @@ public:
     // The inputs for the car's next step (CarSim::kStep); decided anew every kEvery steps.
     static constexpr int kEvery = 4;
     const Controls& step(const CarSim& car);
-    // The same while it is held on the grid: on the brake. `revs` (the lights are coming on): in first with the clutch down,
-    // the engine at the revs it starts with (Nature's `revs`).
+    // The same while it is held on the grid: on the brake, the clutch down. `revs` (the lights are coming on): the engine
+    // at the revs it starts with (Nature's `revs`).
     const Controls& wait(const CarSim& car, bool revs);
     const Controls& controls() const { return c_; } // the last it gave
     // The cars around it, as they are now: until told again it takes them to go on as they do.
@@ -77,6 +77,7 @@ private:
     double half_ = 0.9, long_ = 4.5;   // m: half the car's width, its length
     Doing doing_ = Doing::Racing;
     double slow_ = 0, reverse_ = 0, stuck_ = 0, far_ = 0; // s not moving, s of reversing left, s without getting on, the furthest it got (m)
+    double blocked_ = 0; // s stopped behind one that stands
     double driven_ = 0; // m since it was placed
     bool starting_ = true; // from the start until the first bend: it looks for clear road round those ahead (Nature's `seeks`)
     double since_shift_ = 1;
