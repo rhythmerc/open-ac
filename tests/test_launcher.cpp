@@ -277,16 +277,43 @@ TEST(launcher_grid) {
     car("a", "gt", 500), car("b", "gt", 510), car("c", "gt", 490), car("d", "own", 200), car("e", "", 210), car("f", "", 260), car("g", "", 400);
     car("h", "", 200, "Race");
     using Ids = std::vector<std::string>;
-    CHECK((race_class(lib, "b") == Ids{"a", "b", "c"}));
+    CHECK((race_class(lib, "b") == Ids{"a", "b", "c", "g"})); // two near in its group: one more of its kind
     CHECK((race_class(lib, "d") == Ids{"d", "e", "f"})); // alone in its group: the nearest of its kind
     CHECK(race_class(lib, "none").empty());
+
+    // A modified car still tagged as the stock one: not the slow cars of its class, but the nearest of its kind.
+    {
+        Library mods;
+        const auto add = [&](const char* id, const char* group, int bhp, const char* kind = "Street") {
+            Car c;
+            c.id = c.name = id, c.group = group, c.kind = kind, c.bhp = bhp, c.weight = 1000;
+            mods.cars.push_back(c);
+        };
+        add("stock", "small", 125), add("swap", "small", 240), add("tuned", "small", 222), add("quattro", "small", 235);
+        add("sports1", "sports", 250), add("sports2", "sports", 230), add("sports3", "sports", 400), add("racer", "gt", 240, "Race");
+        CHECK((race_class(mods, "swap") == Ids{"swap", "tuned", "quattro", "sports1", "sports2"}));
+        // A full class is kept to itself, all of it that is near; others fill it up to seven, the nearest first.
+        for (const char* id : {"g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "g9"}) add(id, "gt3", 1000, "Race");
+        add("r1", "other", 1000, "Race");
+        CHECK((race_class(mods, "g1") == Ids{"g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "g9"}));
+        CHECK(race_class(mods, "r1").size() == 8);
+        // Few near: the reach widens until there are three, never past half as much again.
+        add("w1", "", 3000, "Proto"), add("w2", "", 2300, "Proto"), add("w3", "", 2200, "Proto"), add("w4", "", 2000, "Proto"), add("w5", "", 1600, "Proto");
+        CHECK((race_class(mods, "w1") == Ids{"w1", "w2", "w3", "w4"}));
+        add("alone", "", 9000, "Proto");
+        CHECK((race_class(mods, "alone") == Ids{"alone"}));
+        // Its class counts across kinds; a car without figures races its whole class and is in no other's.
+        add("c1", "hyper", 5000, "Street"), add("c2", "hyper", 5200, "Race"), add("unsaid", "hyper", 0, "Race");
+        CHECK((race_class(mods, "c1") == Ids{"c1", "c2"}));
+        CHECK((race_class(mods, "unsaid") == Ids{"c1", "c2", "unsaid"}));
+    }
 
     const auto skins = [](const std::string& id) { return id == "c" ? Ids{} : Ids{"1", "2", "3"}; };
     Session s;
     s.car = "b", s.skin = "2", s.mode = "race", s.opponents = 4, s.place = 3, s.fill = "car";
     CHECK((race_grid(s, lib, skins) == std::vector<GridCar>{{"b", "3"}, {"b", "1"}, {"b", "2", true}, {"b", "2"}, {"b", "3"}}));
     s.fill = "class";
-    CHECK((race_grid(s, lib, skins) == std::vector<GridCar>{{"c", ""}, {"a", "1"}, {"b", "2", true}, {"b", "3"}, {"c", ""}}));
+    CHECK((race_grid(s, lib, skins) == std::vector<GridCar>{{"c", ""}, {"g", "1"}, {"b", "2", true}, {"a", "1"}, {"b", "3"}}));
     s.fill = "chosen", s.chosen = {"d", "gone"}; // one not there any more, and those not chosen: the player's
     const std::vector<GridCar> chosen = race_grid(s, lib, skins);
     CHECK((chosen == std::vector<GridCar>{{"d", "1"}, {"b", "3"}, {"b", "2", true}, {"b", "1"}, {"b", "2"}}));

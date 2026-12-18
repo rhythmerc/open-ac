@@ -12,27 +12,35 @@ int grid_places(int starts, int boxes) {
 }
 
 std::vector<std::string> race_class(const Library& library, const std::string& car) {
+    constexpr size_t kField = 7, kFewest = 3;                       // the others wanted; with fewer than kFewest the reach widens
+    constexpr double kReach = 1.2, kWiden = 0.1, kWidestReach = 1.5; // times as much power for the weight, or as little
     const Car* own = library.car(car);
     if (!own) return {};
-    std::vector<std::string> out;
-    if (!own->group.empty()) {
+    const auto tagged = [&](const Car& c) { return !own->group.empty() && c.group == own->group; };
+    const auto said = [](const Car& c) { return c.bhp > 0 && c.weight > 0; };
+    const auto apart = [&](const Car& c) { return std::abs(std::log(double(c.bhp) / c.weight * own->weight / own->bhp)); };
+
+    std::vector<const Car*> field;
+    if (!said(*own)) { // its file does not say: its group is all there is to go by
         for (const Car& c : library.cars)
-            if (c.group == own->group) out.push_back(c.id);
-        if (out.size() > 1) return out;
-        out.clear();
+            if (c.id != car && tagged(c)) field.push_back(&c);
+    } else {
+        std::vector<const Car*> near; // its group's first, then those of its kind, each the nearest first
+        for (const Car& c : library.cars)
+            if (c.id != car && said(c) && (tagged(c) || c.kind == own->kind)) near.push_back(&c);
+        std::stable_sort(near.begin(), near.end(), [&](const Car* a, const Car* b) {
+            if (tagged(*a) != tagged(*b)) return tagged(*a);
+            return apart(*a) < apart(*b);
+        });
+        for (double reach = kReach; field.size() < kFewest && reach < kWidestReach + kWiden / 2; reach += kWiden) {
+            field.clear();
+            for (const Car* c : near)
+                if (apart(*c) <= std::log(reach) + 1e-9 && (tagged(*c) || field.size() < kField)) field.push_back(c);
+        }
     }
-    const auto power = [](const Car& c) { return c.bhp > 0 && c.weight > 0 ? std::log(double(c.bhp) / c.weight) : 0.0; };
-    std::vector<const Car*> near;
+    std::vector<std::string> out;
     for (const Car& c : library.cars)
-        if (c.id == car || (power(*own) != 0 && power(c) != 0 && c.kind == own->kind && std::abs(power(c) - power(*own)) < std::log(1.5)))
-            near.push_back(&c);
-    std::stable_sort(near.begin(), near.end(), [&](const Car* a, const Car* b) {
-        if ((a == own) != (b == own)) return a == own;
-        return std::abs(power(*a) - power(*own)) < std::abs(power(*b) - power(*own));
-    });
-    if (near.size() > 8) near.resize(8);
-    for (const Car& c : library.cars)
-        if (std::find(near.begin(), near.end(), &c) != near.end()) out.push_back(c.id);
+        if (c.id == car || std::find(field.begin(), field.end(), &c) != field.end()) out.push_back(c.id);
     return out;
 }
 

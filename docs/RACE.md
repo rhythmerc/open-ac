@@ -11,10 +11,13 @@ them. The pause screen and the results are in [PAUSE.md](PAUSE.md).
 - **Places**: the layout's `AC_START_n`, no more than its pit boxes (`ui_track.json` `pitboxes`). The session keeps the
   opponents asked for: a smaller track takes fewer, the next larger one all of them again.
 - **Same car**: the player's.
-- **Same class**: the cars that share the player's car's class, from the one after it in the list on, round and round. The
-  class is the first tag that starts with `#` in `ui_car.json` (docs/formats/assetto_corsa.md "Pictures and texts for
-  choosing"). A car alone in its class races up to seven of its kind (street, race) with the nearest power for their
-  weight, within half as much again.
+- **Same class**: the cars near the player's in power for weight (`specs` `bhp` and `weight` in `ui_car.json`), from the
+  one after it in the list on, round and round. First those of its class, the first tag that starts with `#`
+  (docs/formats/assetto_corsa.md "Pictures and texts for choosing"), with up to 1.2 times its power for weight or as much
+  less; the tag alone says little of pace (`#sportscars` spans 2.5 times, `#small sports` 1.9, `#gte-gt3` 1.3). Fewer than
+  seven are filled up to seven with the nearest of its kind (street, race) in the same reach. With fewer than three the
+  reach widens by 0.1 at a time, to 1.5 at most; with none even then, the grid is the player's car. A car whose file does
+  not give both figures races its whole class, and is not picked for another's.
 - **Choose cars**: each place's, beginning with the grid as it stood.
 - **Skins**: each car's in turn, the player's own first, so the same car comes in every livery before one comes twice.
 
