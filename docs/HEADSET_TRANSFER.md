@@ -222,7 +222,7 @@ Ubuntu 24.04's) lacks its headers: newer mingw-w64's, public domain, are in `thi
 - The manager logs what it sees and does to `headset-log.txt` in its folder (`%APPDATA%\open-ac` on Windows,
   `~/.local/share/open-ac` on Linux): the headset found and lost, what was read, each item sent and how it ended, and
   on Windows every failed call. Past 1 MB it starts again, the old one kept as `headset-log.old.txt`.
-- `open-ac-manager --headset-check` ("Check headset.bat" in the Windows zip) writes `headset-check.txt` there and opens
+- `open-ac-manager --headset-check` (a debugging tool) writes `headset-check.txt` there and opens
   it in Notepad: the Windows version; the Quest's USB devices with their class, driver and problem code; the portable
   devices; and with a Quest there, it opened, its top folders, `Documents/open-ac` and the app's folder listed (timed),
   the session read, then a test folder (`Documents/.open-ac-check`) made, a 4 MB file (its speed), an empty one and a

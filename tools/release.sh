@@ -4,7 +4,7 @@
 #   tools/release.sh linux     dist/open-ac-manager-<version>-x86_64.AppImage
 #   tools/release.sh windows   dist/open-ac-manager-<version>-windows-x64.zip    (MinGW-w64)
 # Both in the melee-xr box (appimagetool wants `file`, which gt4r lacks).
-# The Windows zip holds open-ac-manager.exe and "Check headset.bat" beside the licenses. OUT=<folder> writes elsewhere than dist/;
+# The Windows zip holds open-ac-manager.exe and the licenses, nothing else. OUT=<folder> writes elsewhere than dist/;
 # OPENAC_VERSION_SUFFIX=-beta.1 makes a preview (its files and the version it says, docs/UPDATES.md); RELEASE_CMAKE_ARGS
 # are given to CMake besides (CI's).
 set -euo pipefail
@@ -70,11 +70,9 @@ windows() {
     x86_64-w64-mingw32-strip -o "$stage/open-ac-manager.exe" "$build/open-ac-manager.exe"
     cp "$root/LICENSE" "$stage/LICENSE.txt"
     cp "$root/THIRD-PARTY-NOTICES.md" "$stage/THIRD-PARTY-NOTICES.txt"
-    # (the headset check, docs/HEADSET_TRANSFER.md "When it does not work": its report opened in Notepad)
-    printf '@echo off\r\nstart "" "%%~dp0open-ac-manager.exe" --headset-check\r\n' > "$stage/Check headset.bat"
     local zip="$out/open-ac-manager-$version-windows-x64.zip"
     rm -f "$zip"
-    (cd "$stage" && cmake -E tar cf "$zip" --format=zip open-ac-manager.exe "Check headset.bat" LICENSE.txt THIRD-PARTY-NOTICES.txt)
+    (cd "$stage" && cmake -E tar cf "$zip" --format=zip open-ac-manager.exe LICENSE.txt THIRD-PARTY-NOTICES.txt)
     echo "written $zip"
 }
 

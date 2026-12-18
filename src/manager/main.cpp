@@ -7,7 +7,7 @@
 //                   [--update-state <state>] [--sheet update]
 //                   [--click x,y]... [--hover x,y] a picture of it, its window never shown (launcher.h's states)
 //   open-ac-manager --headset-check                what this PC sees of the headset, in headset-check.txt beside the
-//                   manager's log (opened in Notepad on Windows; "Check headset.bat" in the Windows zip runs it)
+//                   manager's log (opened in Notepad on Windows)
 
 #include "launcher.h"
 
