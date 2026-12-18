@@ -30,6 +30,26 @@ This path is recommended to keep the installation entirely untethered from a com
 
 On your computer with Assetto Corsa installed, download `open-ac-manager-x.x.x-x86_64.AppImage` for Linux, or `open-ac-manager-x.x.x-windows-x64.zip` for Windows. Then open the manager app, which will walk you through the rest of the process.
 
+### By hand
+
+If you'd rather not use either, you can copy the files over USB yourself. On first launch, open-ac asks you to choose its folder, `Documents/open-ac` on the headset. From your Assetto Corsa install, copy cars (`content/cars`) into its `cars` folder and tracks (`content/tracks`) into its `tracks` folder.
+
+open-ac also needs a few of the game's base files. Make a folder named `base` beside `cars` and `tracks`, and copy these into it, keeping the same folder structure:
+
+```
+base/
+├── cfg/audio.ini
+├── system/data/surfaces.ini
+└── content/
+    ├── fonts/
+    ├── sfx/common.bank
+    ├── sfx/GUIDs.txt
+    ├── texture/clouds/
+    └── weather/
+```
+
+Once everything has finished copying, start open-ac (close it first if it's open). It picks up the base files and skips the Steam and PC steps. If it still asks you to sign in with Steam, check that nothing in the list is missing.
+
 ## Adding mod content
 
 open-ac directly supports installing AC mod packages for cars and tracks. Within open-ac, click `Add a mod` in the header, then select your mod .zip/.7z/.rar (etc.). open-ac will extract and install the mod automatically.
