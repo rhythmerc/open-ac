@@ -173,6 +173,10 @@
 //                                                        player's high beams); in a drive, the pad's Y or L steps them
 //            [--car-lamp-glints on | off]                the lamps glint on the cars' paint, glass and chrome as their
 //                                                        mirror shows them (docs/LIGHTING.md "Lamps on cars")
+//            [--cabin-bounce on | off]                   the sun's light thrown back into the cars' cabins by the road
+//                                                        about them (docs/LIGHTING.md "Cabins"; in linear light)
+//            [--linear-ambient <0..1>] [--moonlight <x>] levels by hand: the weather's ambient light by day in linear light
+//                                                        (0.45), and the moon's light times x (docs/LIGHTING.md "Levels by hand")
 //            [--clouds procedural | game | off]          the sky's clouds: our own (docs/CLOUDS.md), the game's pictures, none;
 //                                                        their weather by hand: --cloud-cover <0..1>, --cloud-type <0 stratus
 //                                                        .. 1 cumulus>, --cloud-density <x>, --cloud-base <m>, --cloud-thickness
@@ -811,6 +815,9 @@ int main(int argc, char** argv) {
         else if (a == "--wet" && i + 1 < argc) scene.look.wet = std::string(argv[++i]) == "on";
         else if (a == "--puddles" && i + 1 < argc) scene.look.puddles = std::string(argv[++i]) == "on";
         else if (a == "--steady-reflections" && i + 1 < argc) scene.look.steady_reflections = std::string(argv[++i]) == "on";
+        else if (a == "--cabin-bounce" && i + 1 < argc) scene.look.cabin_bounce = std::string(argv[++i]) == "on";
+        else if (a == "--linear-ambient" && i + 1 < argc) scene.light_levels.ambient = std::max(float(std::atof(argv[++i])), 0.0f);
+        else if (a == "--moonlight" && i + 1 < argc) scene.light_levels.moon = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--car-lamp-glints" && i + 1 < argc) scene.look.car_glints = std::string(argv[++i]) == "on";
         else if (a == "--car-wet" && i + 1 < argc) scene.look.car_wet = std::string(argv[++i]) == "on";
         else if (a == "--ripples" && i + 1 < argc) scene.look.ripples = std::string(argv[++i]) == "on";
@@ -1146,7 +1153,7 @@ int main(int argc, char** argv) {
         if (!scene.car.empty() || !path.empty()) scene.car = scene.car.empty() ? path : scene.car;
         openac::app::DriveOptions d;
         d.track = scene.track, d.layout = scene.layout, d.pack = scene.pack, d.stream = scene.stream, d.cell_levels = scene.cell_levels, d.draw_limit = scene.draw_limit, d.blocks = scene.blocks, d.models = scene.models, d.car = scene.car, d.skin = scene.skin, d.place = scene.place, d.glide = scene.glide, d.follow = scene.follow;
-        d.weather = scene.weather, d.made = scene.made, d.fog_km = scene.fog_km, d.wind = scene.wind, d.wind_heading = scene.wind_heading, d.storm = scene.storm, d.storm_strike = scene.storm_strike, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look;
+        d.weather = scene.weather, d.made = scene.made, d.fog_km = scene.fog_km, d.wind = scene.wind, d.wind_heading = scene.wind_heading, d.storm = scene.storm, d.storm_strike = scene.storm_strike, d.hours = scene.hours, d.time_speed = scene.time_speed, d.look = scene.look, d.light_levels = scene.light_levels;
         d.cloud_seed = scene.cloud_seed, d.clouds = scene.clouds, d.rain = scene.rain, d.pad_steering = scene.pad_steering, d.game = scene.game;
         d.traffic = scene.traffic, d.free_roam = scene.free_roam, d.manual = scene.manual, d.aids = scene.aids, d.stick_assist = scene.stick_assist;
         d.race_laps = scene.race_laps, d.opponents = scene.opponents, d.other_cars = scene.other_cars, d.field_threads = scene.field_threads, d.race_seed = scene.race_seed, d.strength = scene.strength, d.grid_wait = scene.grid_wait, d.heard = scene.heard;

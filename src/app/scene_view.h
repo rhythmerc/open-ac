@@ -59,6 +59,7 @@ struct SceneOptions {
     float hours = 10;                // DriveOptions::hours
     float time_speed = 0;            // DriveOptions::time_speed
     openac::light::Look look = openac::light::Look::enhanced(); // DriveOptions::look
+    openac::light::LightLevels light_levels; // DriveOptions::light_levels
     unsigned cloud_seed = 0;         // DriveOptions::cloud_seed
     openac::light::CloudOptions clouds; // DriveOptions::clouds
     openac::light::RainOptions rain;    // DriveOptions::rain

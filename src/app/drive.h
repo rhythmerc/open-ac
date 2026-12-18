@@ -121,6 +121,7 @@ struct DriveOptions {
     float hours = 10;      // the time of day, hours since midnight (light::day_light)
     float time_speed = 0;  // the clock's pace: the day's seconds a second (0: it stands still)
     light::Look look = light::Look::enhanced(); // the enhancements over AC's picture (light::Look; Enhanced by default)
+    light::LightLevels light_levels; // the ambient light's and the moon's strength by hand (kept by a restart, never saved)
     // The clouds' layout (ac::cloud_places' seed): 0, a new one each time a drive is read, as AC lays them out anew
     // each time it starts; else the same one for the same number.
     unsigned cloud_seed = 0;
@@ -284,6 +285,8 @@ public:
     const light::Look& look() const { return look_; }
     double lights_ms() const { return lights_ms_; } // look_from()'s listing of the lights (the track's, the cars')
     void set_look(const light::Look& look);
+    const light::LightLevels& light_levels() const { return light_levels_; }
+    void set_light_levels(const light::LightLevels& l) { light_levels_ = l, relight(); }
     bool has_csp_config() const { return csp_ != nullptr; }
     const render::Clouds& clouds() const { return clouds_; } // the weather's (none without one)
     const render::CloudSky& cloud_sky() const { return cloud_sky_; } // the procedural clouds' (render/clouds.h)
@@ -340,7 +343,7 @@ public:
     void set_wiper_sound(bool on) { rain_options_.wiper_sound = on; }
     // The rain's shelter also from what is drawn (draw_cover); switched, the grid is cast again.
     bool drawn_shelter() const { return rain_options_.drawn_shelter; }
-    void set_drawn_shelter(bool on) { rain_options_.drawn_shelter = on, rain_drops_.cell = 0, cover_row_ = -1, cover_drawn_.clear(); }
+    void set_drawn_shelter(bool on) { rain_options_.drawn_shelter = on, rain_drops_.cell = 0, cover_row_ = -1, cover_dry_ = false, cover_drawn_.clear(); }
     light::RainOptions::Wipers wipers() const { return rain_options_.wipers; }
     void set_wipers(light::RainOptions::Wipers w) { rain_options_.wipers = w; }
     // The splashes (render::SplashTuning; render::splash_layout's reach, metres), set by hand from the next frame.
@@ -563,6 +566,8 @@ private:
     std::unordered_map<uint64_t, Floor> floors_; // the ground under each lamp (look_from), by where it stands
     uint32_t floor_frame_ = 0;
     light::Look look_;
+    light::LightLevels light_levels_;
+    bool moonlit_ = false; // light_'s sun is the moon (light::day_light: from 2 degrees down)
     double csp_clock_ = 0;
     std::vector<render::Light> lights_; // this frame's, besides the sun (look_from)
     void relight();                    // light_ from the weather and the clock
@@ -575,6 +580,7 @@ private:
     render::CloudTextures cloud_textures_;
     light::CloudOptions cloud_options_;
     float cloud_shade_ = 1, sun_unshaded_ = 1, highlight_unshaded_ = 1;
+    float road_open_ = 1; // how much of the road about the car is under the sky (light::open_road), eased: the cabins' bounce
     void shade_sun(); // light_'s sun by cloud_shade_, and its light by the rain (from clear_light_, as relight leaves it)
     render::Lighting clear_light_;
     // The rain (light/rain.h): its state, how the drive has it, the clouds' weather without it forced (with the knobs
@@ -622,6 +628,7 @@ private:
     float cover_next_[render::RainDrops::kCover * render::RainDrops::kCover] = {};
     float cover_next_x_ = 0, cover_next_z_ = 0;
     int cover_row_ = -1;
+    bool cover_dry_ = false; // the cover as drawn alone, for the cabins' light while it does not rain
     void cast_rain_cover(const gt3r::render::Vec3& eyes);
     // The cover drawn (draw_cover): wanted where the grid was begun (its corner, the heights between), and what came back.
     bool cover_draw_wanted_ = false;
