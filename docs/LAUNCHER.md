@@ -44,7 +44,10 @@ headset's home, which the app's icon opens. The look is Showroom's night theme (
     without those, the car driven) or Choose cars, a list of the cars on the disk to mark any number in, those marked
     first (Steam's catalog's not downloaded are not offered: a drive can't draw them). The cars shown are the ones the
     drive is given, always (`launcher::traffic_cars_of`). Under them whose lanes they are and how much road they hold, from the package, then where
-    the car starts, where the track has more than one place. A layout without lanes has no traffic to set: the panel is
+    the car starts, where the track has more than one place (on the headset one line, an arrow either side of the place, so
+    the cars have the room). With the racing line alone (and traffic not Off), a warning is
+    there instead, "Missing traffic data"; its Details, over the screen, say what that does to the traffic and open Add a mod
+    (not in a lobby). Content that arrives has the lanes read again, so a traffic mod installed clears it. A layout without lanes has no traffic to set: the panel is
     the hot lap's places to start, and under them "No traffic data found for this track -- install a traffic mod to
     enable it." (Add a mod: docs/MODS.md "Traffic").
     The drive is `--free-roam` with `--traffic`, `--traffic-density` and `--traffic-cars`: on the PC the HUD's
@@ -220,7 +223,7 @@ A drive tells the launcher its stage on standard output (src/app/launched.h).
   `signing-in`, `connecting`, `signed-in`, `expired`, `offline`, `not-owned`, `reading`, `downloading`; `--size 1280x800`; `--click x,y`
   clicks there first, to open a drop-down; several in turn; the Mode screen's prints what does not fit).
   `--wheel x,y,lines` turns the wheel there after the clicks. Jobs and packing made up: `--jobs-state packing|installing|mixed|done|many`, `--pack-state wants|short|packed|going|failed|fits` (short: too little room to pack)
-  (the chosen track's; of the others every third wants its pack, every fifth is packed), `--sheet jobs|confirm|assists`.
+  (the chosen track's; of the others every third wants its pack, every fifth is packed), `--sheet jobs|confirm|assists|traffic`.
 - `open-ac --launcher --panel`: the headset's launcher in a PC's window, Steam included (its base files are not
   downloaded there).
 

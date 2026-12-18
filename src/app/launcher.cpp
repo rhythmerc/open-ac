@@ -716,6 +716,7 @@ int write_shot(const LauncherOptions& o) {
         if (!o.jobs_state.empty() || !o.pack_state.empty()) view->set_jobs(made_up_jobs(o.jobs_state, o.pack_state, s.track, library));
         if (o.sheet == "jobs") view->show_jobs(true);
         if (o.sheet == "assists") view->show_assists(true);
+        if (o.sheet == "traffic") view->show_traffic_details();
         if (o.sheet == "confirm") view->show_pack_confirm();
         if (!o.update_state.empty()) view->set_update(LauncherUpdate::made_up(o.update_state, o.manager));
         if (o.sheet == "update") view->show_update(true);
