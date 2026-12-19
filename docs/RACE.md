@@ -266,14 +266,30 @@ the road plainly goes on past it, the edge is moved out (`sim::RacingLine`, once
   the back of the grid does. The lane it goes to is drawn to within the room the others leave, never past it. ✔ Monza
   1966 road: the field across -16.4 to -21.6 m of the line 8 s after the lights (-8 to -11 without it). Six tracks, seeds 7 to 14, 48 races: 2,599 passes and 36 hits against 2,312 and 34;
   the extra at Monza 1966 (7 against 1), where the wide road ends; 5 hits of 7 to 9.5 m/s against 2 of 6 to 7.5.
-- That for staying behind, for passing on the left and on the right. A pass is begun when it gets the car 4 m further within 6.4 s, and only
+- That for staying behind, for passing on the left and on the right, and from 12 m behind on both sides once more with the
+  other's way left at once: up the inside into a bend, or round its outside, where the first two stay on the line until they are nearly
+  alongside. Past another it uses the tires as one who means to pass does, 97% of their grip in a bend and 96% braking
+  (its pace: 94 and 88). A pass is begun when it gets the car 4 m further within 6.4 s, and only
   if it is out of the other's way before it reaches it. Without room for two, the one further back gives way. A pass is not
-  given up for the place behind the car it passes when that place is too near to slow to its speed in (braking at 84% of
+  given up for the place behind the car it passes when that place is too near to slow to its speed in (braking at 88% of
   the tires' grip): it goes on past on a side with room. ✔ 96 races on six tracks: 80 hits against 98, the passes the
   same (5,359 and 5,316); as many hard ones (22 cars in hits of 6 m/s and more, against 20).
-- Behind another it keeps 2.5 m and 0.35 s, sooner on the brakes when that one brakes. To slow to its speed it counts on
-  85% of what its own brakes and tires give at its speed (times the strength), about what its plan brakes with. A fixed
-  5 m/s² for every car had it lift early in every queue ("The start").
+- Behind another it keeps 1 m and 0.12 s (1.5 m more behind one that stands, and 0.3 s of what it is faster by), and works
+  out where that one will be over the next 4 s: at its pace, braking for its bends and for whatever is in its way, as much slower
+  as it already is when it brakes. It brakes as hard as it takes to stay behind it all the while. What is far off, or some
+  seconds away, it leaves until it takes 30% of the braking it counts on (85% of what its own brakes and tires give at its
+  speed, times the strength). One off the line is taken to come back to it for a bend. Until 2026-12-18 it kept 2.5 m and
+  0.35 s, took the other for an obstacle standing where it was when it would brake, and pressed the pedals for its own plan's
+  speed as well: coming up behind another it lifted on the straight and braked 30 to 60 m early, about a second a lap.
+  ✔ One car behind a slower one, 10 tracks, five pairs, five drivers each, four laps: one more than 5% faster got past in 99 of
+  100 (49 before), after 0.4 laps (2.5); one 1 to 3% faster in 21 of 55 (none). Highlands short, five unlike cars, three laps:
+  the fastest wins 18 of 20 races, 182 s on average (9 of them stuck behind a car 4 s a lap slower before).
+  ✔ 96 races of 24 cars of 13 kinds on six tracks: 17,087 passes against 11,666, the winner 4% sooner; all hits 598 against 131,
+  nearly all of them rubbing side by side in bends; cars in hits of 6 m/s and more 24 against 8, 16 of them on the Monza 1966
+  road: more than before, and to be brought down.
+  Tried: the other taken to go on at the speed it has (as fast past one car, but 71 to 90 cars in hits of 6 m/s and more
+  in 48 races, against 4); a pass begun at once or not at all from right behind (fewer).
+- One turned across the road (spun) is as wide as it is long: it was passed as if it stood straight, and clipped.
 - Stopped for 3 s behind one that stands, too near to steer round it, with 7 m clear behind, it backs away for 2.5 s and goes round
   (`kBlocked`; it waited there for good before).
 - Coming up on one it passes more than 5 m/s faster, from more than 10 m back, it brakes for it as for one it follows

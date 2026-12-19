@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace openac::sim {
 
@@ -17,8 +18,17 @@ constexpr double kSpeedGain = 1.8;   // 1/s
 constexpr double kAhead = 0.12;      // s: the bend it steers for, ahead of the car (the steering and tires take as long)
 constexpr double kHands = 1000;      // degrees of the steering wheel a second, at most
 constexpr double kLift = 1.5;        // m/s²: slowed by, running wide
-constexpr double kGapLeast = 2.5, kGapTime = 0.35; // m, s: kept to the car ahead
+constexpr double kGapLeast = 1, kGapTime = 0.12; // m, s: kept to the car ahead
+constexpr double kGapStands = 1.5; // m more behind one that stands, less to none at 10 m/s: room to steer round it
+constexpr double kPlayerGap = 3.2, kPlayerTime = 0.5; // and to the player, who may brake earlier than a driver would
 constexpr double kGapBrakes = 0.85;  // the share of its brakes' most it counts on to slow for it (about what its plan brakes with)
+constexpr double kSlows = 1;         // m/s²: from so much on another is taken to brake
+constexpr double kLook = 0.25, kGoesOn = 0.5; // s between two looks at where one ahead will be; and one braking goes on so for so long
+constexpr int kLooks = 16;
+constexpr double kSpeedsUp = 2;      // m/s²: at most, one ahead
+constexpr double kReturns = 2;       // s on: a bend it slows for by then has one off the line come back to it
+constexpr double kClosing = 0.3;     // s: more room for each m/s it comes up on one faster
+constexpr double kLate = 0.3;        // of what it counts on to slow by: from afar it does not slow for less
 constexpr double kPastBrake = 5;     // m/s²: and for one it passes that it comes up on fast, going in behind it
 constexpr double kAway = 60;         // m off the grid with the throttle down whatever the wheels spin (in the dry)
 constexpr double kRevs = 400;        // rpm under the revs it holds on the grid: the throttle all the way down
@@ -253,12 +263,19 @@ void Driver::decide(const CarSim& car) {
     // Behind another car: no faster than lets it slow to that one's speed before it is too close (less hard in the wet).
     const double gap_brake = kGapBrakes * pace_.strength * pace_.wet() * limits_.brake(v, kGravity), past_brake = kPastBrake * pace_.wet();
     bool waits = false, stands = false; // (behind one that stands)
+    // What they leave it, m/s²: apart from the pace's own (`push` is for its speed, often far above the one behind another:
+    // a bend's braking taken from there has it lift down every straight).
+    const double free_speed = want_speed;
+    double behind = std::numeric_limits<double>::infinity();
     follows_ = false;
     for (const Other& o : others_) {
         double to = o.along - along_;
         if (line_.loop()) to = std::remainder(to, line_.length());
         if (to <= 0) continue;
         bool ahead = false; // one it passes that the plan takes it in behind
+        // Into a bend one aside of the line comes back to it: it is taken to be there as well, where the two would meet.
+        const bool returns = o.pace && line_.value(o.pace->speed, o.along + kReturns * std::max(o.speed, 0.0)) < 0.9 * o.speed;
+        const auto clear_of = [&](double then) { return std::min({std::fabs(then - o.off), std::fabs(then - o.aim), returns ? std::fabs(then) : 1e9}); };
         const double gap = to - (long_ + o.length) / 2, aside = std::fabs(off_ - o.off) - half_ - o.half, vy_line = v * std::sin(off_way);
         if (planned && !o.minded) {
             // One it passes: only when it would be into it before it is beside it, going across as it goes; or, coming up
@@ -267,39 +284,63 @@ void Driver::decide(const CarSim& car) {
             if (gap < 0.3) continue;
             if (aside > 0.15 || aside + parts * meets > 0.15) {
                 const double meets_at = gap + o.speed * meets, then = planner_.at(along_ + std::min(meets_at, 120.0)).off;
-                if (o.person || gap < kNear || vx < o.speed + kCloses || std::min(std::fabs(then - o.off), std::fabs(then - o.aim)) >= half_ + o.half + 0.2) continue;
+                if (o.person || gap < kNear || vx < o.speed + kCloses || clear_of(then) >= half_ + o.half + 0.2) continue;
                 ahead = true;
             }
         } else if (gap < -1) continue;
         else if (aside > 0.3) { // beside its way, and there still when it would reach it
             const double reach = vx * std::max(gap, 0.0) / std::max(vx - o.speed, 1.0), then = planned ? planner_.at(along_ + std::min(reach, 120.0)).off : 0;
-            if (std::min(std::fabs(then - o.off), std::fabs(then - o.aim)) > half_ + o.half + 0.2) continue;
+            if (clear_of(then) > half_ + o.half + 0.2) continue;
         }
         if (!planned && doing_ == Doing::Racing && (o.off < std::min(off_, 0.0) - half_ - o.half - 0.3 || o.off > std::max(off_, 0.0) + half_ + o.half + 0.3)) continue;
-        const double least = planned && !o.minded ? 0.3 : kGapLeast + (o.person ? o.speed < 3 ? 4 : 0.7 : 0), time = planned && !o.minded ? 0.0 : kGapTime + (o.person ? 0.15 : 0);
-        double ahead_speed = std::max(o.speed - 0.5 * o.slows, 0.0), room = gap - least - time * std::max(vx, 0.0);
-        if (!planned || o.minded) {
-            // Those between the two need their room as well: it sees a queue form before the one ahead has to brake for it.
+        const double u = std::max(o.speed, 0.0), kept = kGapLeast + kGapStands * std::clamp(1 - u / 10, 0.0, 1.0);
+        const double least = planned && !o.minded ? 0.3 : !o.person ? kept : o.speed < 3 ? 6.5 : kPlayerGap, time = planned && !o.minded ? 0.0 : o.person ? kPlayerTime : kGapTime;
+        double room = gap - least - time * std::max(vx, 0.0);
+        if (!planned || o.minded) // Those between the two need their room as well: it sees a queue form before the one ahead has to brake for it.
             for (const Other& b : others_) {
                 double there = b.along - along_;
                 if (line_.loop()) there = std::remainder(there, line_.length());
-                if (there > 0 && there < to - 1 && (!planned || b.minded) && std::fabs(b.off - o.off) < b.half + o.half) room -= b.length + kGapLeast + kGapTime * ahead_speed;
+                if (there > 0 && there < to - 1 && (!planned || b.minded) && std::fabs(b.off - o.off) < b.half + o.half) room -= b.length + kept + kGapTime * u;
             }
-            // One that brakes harder than this one would is taken to go on with it, to the speed the next bend has.
-            if (o.slows > gap_brake && ahead_speed > 5) {
-                double bend = ahead_speed;
-                for (int i = 1; i <= 6; ++i) bend = std::min(bend, line_.value(o.pace ? o.pace->speed : pace_.speed, o.along + i * ahead_speed * ahead_speed / (12 * o.slows)));
-                ahead_speed = std::sqrt(ahead_speed * ahead_speed - (ahead_speed * ahead_speed - bend * bend) * (1 - gap_brake / o.slows));
+        // Where that one will be over the next seconds: at its pace, braking for its bends and for those in its way. What the
+        // car may speed up by at most, to be behind it all the while (below 0: it has to slow by so much).
+        const double by = ahead ? past_brake : gap_brake, hardest = limits_.brake(v, kGravity) * pace_.wet();
+        double may = std::numeric_limits<double>::infinity(), goes = u, on = 0;
+        // Braking, and slower already than its pace has it here (turning in from off the line): as much slower in the bend.
+        const double share = !o.pace ? 1 : o.share * (o.slows > kSlows ? std::clamp(u / std::max(line_.value(o.pace->speed, o.along) * o.share, 1.0), 0.7, 1.0) : 1.0);
+        for (int i = 1; i <= kLooks; ++i) {
+            double next = goes + kSpeedsUp * kLook;
+            if (o.pace) next = std::min(next, std::max(line_.value(o.pace->speed, o.along + on + goes * kLook) * share, 0.0));
+            else next = u;
+            for (const Other& c : others_) { // what it comes up on
+                double there = c.along - o.along;
+                if (line_.loop()) there = std::remainder(there, line_.length());
+                if (&c == &o || there <= 0 || std::min(std::fabs(c.off - o.off), std::fabs(c.off - o.aim)) > c.half + o.half + 0.3) continue;
+                const double free = there + std::max(c.speed, 0.0) * i * kLook - on - (c.length + o.length) / 2 - kept;
+                next = std::min(next, std::max(c.speed, 0.0) + std::sqrt(2 * hardest * std::max(free, 0.0)));
             }
+            // Braking now, it goes on a while; a person, nobody knows how far.
+            if (o.slows > kSlows && (o.person || !o.pace || i * kLook <= kGoesOn)) next = std::min(next, goes - o.slows * kLook);
+            next = std::max({next, goes - std::max(hardest, o.slows) * kLook, 0.0});
+            on += (goes + next) / 2 * kLook, goes = next;
+            // Nearer than it keeps, it falls back over a second, and only contact is kept from sooner.
+            const double t = i * kLook, keeps = t < 1 ? std::min(least, 0.5) : least + time * goes + kClosing * std::max(vx - goes, 0.0) + (gap - room - least - time * std::max(vx, 0.0));
+            const double reaches = gap + on - keeps;
+            const double lets = vx * t > 2 * reaches && reaches > 0 ? -vx * vx / (2 * reaches) : 2 * (reaches - vx * t) / (t * t);
+            // What is some way off, or some time, has it neither lift a little early nor hold back: it brakes when it has to.
+            const double late = kLate * by * std::clamp(std::max(t - 0.5, (gap / std::max(vx, 1.0) - 0.3) / 0.7), 0.0, 1.0);
+            if (late <= 0 || lets <= -late) may = std::min(may, lets);
         }
-        const double most = room > 0 ? std::sqrt(ahead_speed * ahead_speed + 2 * (ahead ? past_brake : gap_brake) * room) : std::max(0.0, ahead_speed + room);
-        if (ahead) { // (not held up by it, as by one it follows: others are not to take it to be slow)
-            if (most < want_speed) want_speed = most, push = std::min(push, room > 0.5 && vx > ahead_speed ? -std::min((vx * vx - ahead_speed * ahead_speed) / (2 * room), 9.0) : 0.0);
-        } else if (most < want_speed) {
-            want_speed = most, follows_ = true;
-            push = std::min(push, room > 0.5 && vx > ahead_speed ? -std::min((vx * vx - ahead_speed * ahead_speed) / (2 * room), 9.0) : 0.0);
-            waits = most < 2, stands |= waits && std::fabs(o.speed) < 0.5;
+        // One it meant to pass, and has to go in behind after all: as if that one could stop gaining road at once.
+        if (ahead) {
+            const double slow = std::max(u - 0.5 * o.slows, 0.0), all = std::max(room, 0.5), lets = std::sqrt(slow * slow + 2 * by * std::max(room, 0.0));
+            if (lets < vx + 1) may = std::min(may, kSpeedGain * (lets - vx) - (vx > slow ? std::min((vx * vx - slow * slow) / (2 * all), 9.0) : 0.0));
         }
+        behind = std::min(behind, may);
+        const double most = std::max(0.0, std::min(vx + may / kSpeedGain, u + std::sqrt(2 * by * std::max(room, 0.0))));
+        if (most >= want_speed) continue;
+        want_speed = most;
+        if (!ahead) follows_ = true, waits = most < 2, stands |= waits && std::fabs(o.speed) < 0.5; // (else not held up by it: others are not to take it to be slow)
     }
     if (waits) stuck_ = std::min(stuck_, 10.0);
     // Stopped behind one that stands, too near to go round it: back from it, with room behind.
@@ -324,7 +365,7 @@ void Driver::decide(const CarSim& car) {
         } else c_.throttle = v < 4 ? 0.5 : 0;
         return;
     }
-    double wants = push + kSpeedGain * (want_speed - vx);
+    double wants = std::min(push + kSpeedGain * (free_speed - vx), behind);
     // Running wide with the front tires at their most: only less speed tightens the turn.
     if (wants > -kLift) wants += (-kLift - wants) * std::min(1.0, 3 * over);
     const double needs = wants + limits_.drag(v) + limits_.rolling(v) + kGravity * here.slope; // from the engine or the brakes

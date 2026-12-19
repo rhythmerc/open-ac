@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace openac::sim {
 
@@ -14,7 +15,9 @@ constexpr double kBeside = 0.6;      // m between two side by side
 constexpr double kClear = 1.2;       // m ahead and behind, before one may move across
 constexpr double kWorth = 4;         // m further on, for a pass to be begun
 constexpr double kAnother = 6;       // and for the other side than the one it is on
-constexpr double kCorners = 0.92, kBrakes = 0.84; // the shares of the grip used (PaceOptions, less: not the way it knows)
+// The shares of the grip used: the pace's own (PaceOptions), and on a way past another more, as one who means to pass does.
+constexpr double kCorners = 0.94, kBrakes = 0.88, kPassCorners = 0.97, kPassBrakes = 0.96;
+constexpr double kPull = 12;         // m behind another: from there a way past it may leave its way at once
 constexpr double kKeep = 1;          // s: one beside it is taken to stay there for so long at least
 constexpr double kTrust = 2.5;       // s: until then another is not taken to have moved out of the way
 constexpr double kAcross = 2.5;      // m/s²: how hard it moves across the road
@@ -51,6 +54,7 @@ double Planner::place(size_t other, double t, double& off, const Other& o) const
 
 // As make_pace does it, on the way's own bends from the speed the car has.
 void Planner::speeds(const Self& me, Way& w) const {
+    const double corners = w.passes ? kPassCorners : kCorners, brakes = w.passes ? kPassBrakes : kBrakes;
     std::array<double, kPoints> slows{}, pushes{};
     for (int i = 0; i < kPoints; ++i) {
         const LinePoint& p = road_[size_t(i)];
@@ -58,7 +62,7 @@ void Planner::speeds(const Self& me, Way& w) const {
         double v = std::min(top, 45.0), press = kGravity;
         for (int k = 0; k < 4; ++k) {
             press = std::max(kGravity * std::cos(p.bank) - v * v * (p.crest + b * std::sin(p.bank)), 3.0);
-            const double holds = std::max(limits_.across(v, press) * pace_.on(p) * kCorners * pace_.strength - lean, 0.5);
+            const double holds = std::max(limits_.across(v, press) * pace_.on(p) * corners * pace_.strength - lean, 0.5);
             v = std::min(top, 0.5 * (v + std::sqrt(holds / std::max(std::fabs(b), 1e-5))));
         }
         w.speed[size_t(i)] = v * care_[size_t(i)];
@@ -67,13 +71,13 @@ void Planner::speeds(const Self& me, Way& w) const {
     w.speed[kPoints - 1] = std::min(w.speed[kPoints - 1], line_.value(pace_.speed, from_ + (kPoints - 1) * step_) * care_[kPoints - 1]);
     auto left = [&](int i, double v, double press) {
         const LinePoint& p = road_[size_t(i)];
-        const double most = limits_.across(v, press) * pace_.on(p) * kCorners * pace_.strength, used = std::min(std::fabs(v * v * w.bend[size_t(i)] + kGravity * std::sin(p.bank)) / std::max(most, 0.1), 1.0);
+        const double most = limits_.across(v, press) * pace_.on(p) * corners * pace_.strength, used = std::min(std::fabs(v * v * w.bend[size_t(i)] + kGravity * std::sin(p.bank)) / std::max(most, 0.1), 1.0);
         return std::sqrt(1 - used * used);
     };
     auto press = [&](int i, double v) { return std::max(kGravity - v * v * road_[size_t(i)].crest, 2.0); };
     for (int i = kPoints - 1; i > 0; --i) {
         const double v = w.speed[size_t(i)], on = press(i - 1, v);
-        const double by = limits_.brake(v, on) * pace_.on(road_[size_t(i - 1)]) * kBrakes * pace_.strength * left(i - 1, v, on) + limits_.drag(v) + kGravity * road_[size_t(i - 1)].slope;
+        const double by = limits_.brake(v, on) * pace_.on(road_[size_t(i - 1)]) * brakes * pace_.strength * left(i - 1, v, on) + limits_.drag(v) + kGravity * road_[size_t(i - 1)].slope;
         w.speed[size_t(i - 1)] = std::min(w.speed[size_t(i - 1)], std::sqrt(v * v + 2 * std::max(by, 0.2) * step_));
     }
     if (me.speed > w.speed[0] + 2) w.holds = false;
@@ -81,7 +85,7 @@ void Planner::speeds(const Self& me, Way& w) const {
     double v = std::max(me.speed, 2.0); // as it really goes: from the speed it has
     for (int i = 1; i < kPoints; ++i) {
         const double on = press(i - 1, v);
-        const double by = std::min(limits_.pulls(v), limits_.drive(v, on) * pace_.on(road_[size_t(i - 1)]) * kBrakes * pace_.strength * left(i - 1, v, on)) - limits_.drag(v) - limits_.rolling(v) - kGravity * road_[size_t(i - 1)].slope;
+        const double by = std::min(limits_.pulls(v), limits_.drive(v, on) * pace_.on(road_[size_t(i - 1)]) * brakes * pace_.strength * left(i - 1, v, on)) - limits_.drag(v) - limits_.rolling(v) - kGravity * road_[size_t(i - 1)].slope;
         const double next = std::min(w.speed[size_t(i)], std::sqrt(std::max(v * v + 2 * by * step_, 4.0)));
         w.time[size_t(i)] = w.time[size_t(i - 1)] + 2 * step_ / std::max(v + next, 1.0);
         v = next;
@@ -164,8 +168,8 @@ void Planner::smooth(const Self& me, Way& w, const std::array<double, kPoints>& 
     }
 }
 
-void Planner::try_way(const Self& me, const std::vector<Other>& others, int side, Way& w) {
-    w.minds.assign(others.size(), 0);
+void Planner::try_way(const Self& me, const std::vector<Other>& others, int side, bool early, Way& w) {
+    w.minds.assign(others.size(), 0), w.passes = side != 0;
     w.off.fill(0);
     for (int i = 0; i < kPoints; ++i) w.bend[size_t(i)] = road_[size_t(i)].bend;
     w.holds = true;
@@ -194,7 +198,8 @@ void Planner::try_way(const Self& me, const std::vector<Other>& others, int side
             for (int i = 0; i < kPoints; ++i) {
                 double off = 0;
                 const double t = w.time[size_t(i)], d = place(k, t, off, o) - i * step_;
-                if (std::fabs(d) > both + kClear && !((beside || ahead < 0) && t < kKeep)) continue;
+                const bool pulls = early && side && !beside && ahead > 0 && d > both && ahead - both < kPull; // (behind it still: out of its way already)
+                if (std::fabs(d) > both + kClear && !((beside || ahead < 0) && t < kKeep) && !pulls) continue;
                 // It has to stay on the road as well: at a bend's inside it is pressed outward.
                 const LinePoint& p = road_[size_t(i)];
                 if (o.pace) off += (std::clamp(off, o.half + kEdge - p.right, std::max(p.left - o.half - kEdge, o.half + kEdge - p.right)) - off) * std::min(1.0, t / kDrift);
@@ -336,7 +341,7 @@ void Planner::make(const Self& me, std::vector<Other>& others, const std::vector
     active_ = true;
     for (int i = 0; i < kPoints; ++i) road_[size_t(i)] = line_.at(from_ + i * step_), care_[size_t(i)] = line_.value(care, from_ + i * step_);
     if (!near) others.clear(), places_.clear();
-    try_way(me, others, 0, way_);
+    try_way(me, others, 0, false, way_);
     int best = 0;
     size_t first = kNobody, at = 0; // the one it follows
     double nearest = std::numeric_limits<double>::infinity();
@@ -350,8 +355,10 @@ void Planner::make(const Self& me, std::vector<Other>& others, const std::vector
         const double room = places_[at][0] - (me.length + o.length) / 2 - kStops, u = std::max(o.speed - 0.5 * o.slows, 0.0);
         const bool stops = !was || me.speed <= u || (room > 0 && (me.speed * me.speed - u * u) / (2 * room) <= limits_.brake(me.speed, kGravity) * pace_.wet() * kBrakes * pace_.strength);
         double most = stops ? way_.gets : -std::numeric_limits<double>::infinity();
-        for (const int side : {1, -1}) {
-            try_way(me, others, side, tried_);
+        // Each side as late as there is room for it, and its own way from close behind: up the inside into a bend, or round
+        // the outside.
+        for (const auto& [side, early] : {std::pair{1, false}, {-1, false}, {1, true}, {-1, true}}) {
+            try_way(me, others, side, early, tried_);
             if (!tried_.holds || (!stops && tried_.minds[at])) continue;
             const double gets = tried_.gets - (was == side ? 0 : was ? kAnother : kWorth);
             if (gets > most) most = gets, best = side, std::swap(way_, tried_);

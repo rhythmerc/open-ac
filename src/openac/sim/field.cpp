@@ -82,7 +82,10 @@ void Field::look() {
         Seen s;
         s.length = r.front + r.back;
         s.as.along = along, s.as.off = s.as.aim = off, s.as.speed = dot(sim.state().velocity, line_.at(along).forward);
-        s.as.length = s.length, s.as.half = r.side, s.as.who = seen_.size();
+        // As much of the road as it takes up: one turned across it (spun) is as wide as it is long.
+        const LinePoint here = line_.at(along);
+        const double across = std::fabs(dot(sim.state().rotation.matrix().column(2), here.to_left()));
+        s.as.length = s.length, s.as.half = across < 0.35 ? r.side : r.side * std::sqrt(std::max(1 - across * across, 0.0)) + s.length / 2 * across, s.as.who = seen_.size();
         seen_.push_back(s);
     };
     for (const auto& c : cars_) {

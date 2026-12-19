@@ -61,11 +61,12 @@ private:
         std::array<double, kPoints> off{}, bend{}, speed{}, time{};
         double gets = 0;      // m along within the time looked ahead
         bool holds = true;    // room everywhere, and its speed can be reached
+        bool passes = false;  // a way past another
         std::vector<char> minds;
     };
     void speeds(const Self& me, Way& w) const;
     void smooth(const Self& me, Way& w, const std::array<double, kPoints>& lo, const std::array<double, kPoints>& hi) const;
-    void try_way(const Self& me, const std::vector<Other>& others, int side, Way& w);
+    void try_way(const Self& me, const std::vector<Other>& others, int side, bool early, Way& w);
     int defend(const Self& me, const std::vector<Other>& others); // the inside to cover, or 0; cover_to_ set
     double place(size_t other, double t, double& off, const Other& o) const; // where it is then, m ahead of the plan's start
 

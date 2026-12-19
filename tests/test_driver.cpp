@@ -392,6 +392,29 @@ TEST(field_drives_together) {
     for (size_t i = 0; i < ends[0].size(); ++i) CHECK(length(ends[0][i] - ends[1][i]) == 0); // whatever the threads
 }
 
+// A car with a tenth less weight gets past the one ahead, and nobody is hit hard.
+TEST(field_passes_one_a_little_slower) {
+    const auto line = RacingLine::make(oval(), nullptr);
+    const FlatGround ground;
+    Field field(*line, ground, 2);
+    const auto faster = std::make_shared<const CarSpec>(read_car_spec(small_car_files(), "small"));
+    auto slow = *faster;
+    slow.mass *= 1.1;
+    const auto slower = std::make_shared<const CarSpec>(slow);
+    const LinePoint a = line->at(line->wrap(-20)), b = line->at(line->wrap(-32));
+    field.add(slower, a.position, a.forward), field.add(faster, b.position, b.forward);
+    field.reset(1, 0);
+    double ahead = 12, last[2] = {field.driver(0).along(), field.driver(1).along()}, passed = -1, t = 0;
+    for (; t < 400 && passed < 0; t += 14 * CarSim::kStep) {
+        field.start(14, nullptr), field.finish();
+        const double d0 = std::remainder(field.driver(0).along() - last[0], line->length()), d1 = std::remainder(field.driver(1).along() - last[1], line->length());
+        last[0] += d0, last[1] += d1, ahead += d0 - d1;
+        if (ahead < -5) passed = t;
+    }
+    CHECK(passed > 0);
+    for (size_t i = 0; i < 2; ++i) CHECK(field.hardest(i) < 3 && field.put_back(i) == 0);
+}
+
 TEST(field_minds_the_player) {
     const auto line = RacingLine::make(oval(), nullptr);
     const FlatGround ground;
@@ -408,7 +431,7 @@ TEST(field_minds_the_player) {
         }
         // Standing in the way or beside it, the player is driven round, not into.
         CHECK(least > 1.8 && least < 8 && std::fabs(field.car(0).forward_speed()) > 5);
-        for (size_t i = 0; i < field.size(); ++i) CHECK(field.hits(i) == 0);
+        for (size_t i = 0; i < field.size(); ++i) CHECK(field.hardest(i) < 4); // (they may touch each other, side by side)
         CHECK(field.put_back(0) == 0);
     }
 }
