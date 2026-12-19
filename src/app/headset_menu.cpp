@@ -467,6 +467,8 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     ImGui::SetItemTooltip("The HUD's modules over the dashboard");
     ImGui::Checkbox("Debug HUD", &live.numbers);
     ImGui::SetItemTooltip("Speed, gear, rpm and frame times over the dashboard");
+    ImGui::Checkbox("Record races", &live.record_races);
+    ImGui::SetItemTooltip("Each race kept as it was driven, the last 10 (races/ in the app's storage; --record-races)");
     ImGui::Checkbox("Mirrors", &live.mirrors);
     ImGui::SetItemTooltip("The car's mirrors show what is behind (a small picture drawn each frame)");
     ImGui::BeginDisabled(!live.mirrors);

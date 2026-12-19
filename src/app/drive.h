@@ -39,6 +39,7 @@
 #include "openac/sim/driver.h"
 #include "openac/net/race_wire.h"
 #include "openac/race/race.h"
+#include "openac/race/recording.h"
 #include "openac/traffic/traffic.h"
 #include "openac/sim/field.h"
 #include "openac/sim/pad_steering.h"
@@ -133,6 +134,9 @@ struct DriveOptions {
     // Where the best laps are kept (hud/best_laps.h): this car's on this layout read at the start and written when it is
     // beaten. Empty: neither (checks; a drive along the AI line by itself is never kept either way).
     std::string laps;
+    // Where races are kept as they were driven (race/recording.h, docs/RACE.md "Races recorded"), the newest kRacesKept.
+    // Empty: nowhere (always in a release: only builds with the debug panel record).
+    std::string races;
     // A race (docs/RACE.md): its laps (0: no race), and the other cars, from the grid's first place (AC_START_0) back, the
     // player's place passed over.
     int race_laps = 0;
@@ -266,6 +270,7 @@ public:
     // Going to black, the sky in the fog's own color, so that the two go as one (the default); off: the sky darkens sooner, gaps of it dark
     // between what the fog has taken.
     void set_fade_sky(bool on) { fade_sky_ = on; }
+    void set_record_races(bool on) { record_races_ = on; } // (the race under way: to here)
     float fade() const { return fade_; } // to black, 0..1: a race's end or `closing`
     // The time of day (hours since midnight, 0 <= h < 24) and the clock's pace (the day's seconds a second), as
     // DriveOptions::hours and time_speed began them: the light follows (light::day_light).
@@ -724,6 +729,20 @@ private:
     gt3r::render::Vec3 opening_color_{};
     float opening_tint_ = 0; // how much of it
     bool fade_sky_ = true;
+    static constexpr size_t kRacesKept = 10;
+    std::string races_; // DriveOptions::races
+    bool record_races_ = true;
+    std::string race_car_, race_track_; // their folders' names
+    double race_strength_ = 1;
+    std::vector<std::string> field_ids_;                // each field car's folder's name
+    std::unique_ptr<race::Recording> recording_;        // the race under way, from its start on
+    std::string recording_name_;
+    double recording_next_ = 0;                         // the race's time at its next sample, s
+    size_t recording_kept_ = 0;                         // samples in the file written last
+    bool recording_told_ = false;                       // written as the player finished
+    std::future<bool> recording_writing_;
+    void record_race();    // a sample, when one is due
+    void keep_race(bool wait); // the file written, if there is more than it has; `wait`: before anything else (leaving)
     bool fade_sky_gaps() const { return fade_ > 0 && opening_ <= 0 && !fade_sky_; }
     void apply_fades();
     bool race_told_ = false;              // the player's finish logged

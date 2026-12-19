@@ -35,6 +35,7 @@ struct HeadsetOptions {
     int msaa = 2;           // 1, 2, 4 or 8 samples, resolved into the headset's image
     int anisotropy = 4;     // anisotropic texture filtering: 1 (off), 2, 4, 8 or 16
     double loading_hold = 0; // the loading screen kept at least so many seconds (to look at it)
+    bool record_races = true; // races kept as driven (DriveOptions::races)
     bool fade_sky = true; // leaving, the sky in the fog's color (Drive::set_fade_sky)
     double exit_after = -1; // for checks: Exit pressed so many s into the drive (with `pause`: in the pause screen)
     int frames = 0;         // quit after this many drawn frames (0: until the headset's session ends)

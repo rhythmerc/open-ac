@@ -624,6 +624,7 @@ std::unique_ptr<Drive::Loaded> load_cell(const stream::TrackPack& pack, size_t c
 } // namespace
 
 Drive::~Drive() {
+    keep_race(true);
     for (Remote& r : remotes_)
         if (r.coming.valid()) r.coming.wait(); // (it may be making a sound on our mixer)
     release_gpu();
@@ -1607,11 +1608,12 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         for (size_t i = 0; i < d->others_->size(); ++i)
             if (const auto spec = d->others_->spec(i)) {
                 d->field_->add(spec, d->others_->ground_place(i), d->others_->facing(i));
-                d->field_cars_.push_back(i);
+                d->field_cars_.push_back(i), d->field_ids_.push_back(base_name(opt.opponents[i].car));
             }
         if (opt.race_laps > 0) {
             if (!d->net_race_) d->race_ = std::make_unique<race::Race>(race::Options{opt.race_laps, d->field_->size() + 1, d->racing_line_->length(), opt.grid_wait});
             d->race_names_.push_back(d->session_.car);
+            d->races_ = opt.races, d->race_car_ = base_name(opt.car), d->race_track_ = base_name(opt.track), d->race_strength_ = opt.strength;
             for (size_t k = 0; k < d->field_cars_.size(); ++k) {
                 const OtherCar& c = opt.opponents[d->field_cars_[k]];
                 const std::string name = ui_name(c.car + "/ui/ui_car.json");
@@ -2650,6 +2652,8 @@ void Drive::release_gpu() {
 
 void Drive::reset() {
     if (net_race_ && race_) return; // (a race together is not begun again)
+    keep_race(false);
+    recording_.reset();
     ++resets_;
     sim_time_ = 0, steer_input_ = 0, max_rpm_ = 0, held_ = false;
     pad_steering_.reset();
@@ -2774,6 +2778,76 @@ void Drive::keep_best() {
         if (!ok) std::fprintf(stderr, "the best lap cannot be written to %s\n", file.c_str());
         return ok;
     });
+}
+
+void Drive::record_race() {
+    if (races_.empty() || !record_races_ || !race_->started()) return;
+    const double now = race_->time();
+    if (!recording_) {
+        recording_ = std::make_unique<race::Recording>(), recording_next_ = now, recording_kept_ = 0, recording_told_ = false;
+        race::Recording& r = *recording_;
+        r.track = race_track_, r.layout = session_.layout, r.length = racing_line_->length(), r.laps = race_->laps();
+        r.seed = net_race_ ? 0 : race_seed_ - 1, r.strength = race_strength_; // (reset() went on to the next start's)
+        r.cars.push_back({race_car_, race_names_[0], "player"});
+        for (size_t i = 0; i < race_cars_.size(); ++i) {
+            const int k = race_cars_[i].field;
+            r.cars.push_back({k >= 0 && size_t(k) < field_ids_.size() ? field_ids_[size_t(k)] : "", k >= 0 && i + 1 < race_names_.size() ? race_names_[i + 1] : "",
+                              k >= 0 ? "ai" : "other"}); // (another player's name is not kept)
+        }
+        char name[64];
+        const std::time_t t = std::time(nullptr);
+        std::strftime(name, sizeof name, "%Y%m%d-%H%M%S", std::localtime(&t));
+        recording_name_ = std::string(name) + " " + race_track_ + ".race";
+    }
+    if (now >= recording_next_) {
+        recording_next_ = std::max(recording_next_ + 1 / race::Recording::kRate, now - 1 / race::Recording::kRate);
+        std::vector<race::RecordedCar> cars(race_cars_.size() + 1);
+        for (size_t i = 0; i < cars.size(); ++i) {
+            race::RecordedCar& c = cars[i];
+            c.distance = float(race_->car(i).distance);
+            const sim::CarState* s = nullptr;
+            double along = player_along_;
+            if (i == 0) {
+                s = &sim_->state();
+                c.throttle = float(throttle_), c.brake = float(brake_), c.steer = float(steer_input_);
+            } else if (const RaceCar& other = race_cars_[i - 1]; other.field >= 0) {
+                const sim::Driver& driver = field_->driver(size_t(other.field));
+                s = &field_->car(size_t(other.field)).state(), along = driver.along();
+                c.throttle = float(driver.controls().throttle), c.brake = float(driver.controls().brake), c.steer = float(driver.controls().steer);
+                c.side = driver.passing(), c.follows = driver.follows();
+            } else {
+                along = other.along;
+                for (const Remote& r : remotes_)
+                    if (r.id == other.remote && r.shown && r.body) s = &r.body->state();
+            }
+            c.seen = s != nullptr;
+            if (!s) continue;
+            const sim::V3 nose = s->rotation.matrix().column(2);
+            c.x = float(s->position.x), c.y = float(s->position.y), c.z = float(s->position.z), c.heading = float(std::atan2(nose.x, nose.z));
+            c.speed = float(sim::dot(s->velocity, nose)), c.gear = s->gear;
+            c.left = float(racing_line_->left_of(s->position, along));
+        }
+        recording_->add(now, cars);
+    }
+    if (race_->car(0).finished && !recording_told_) recording_told_ = true, keep_race(false);
+}
+
+void Drive::keep_race(bool wait) {
+    if (!recording_ || recording_->size() <= recording_kept_ || recording_->size() < size_t(5 * race::Recording::kRate)) return;
+    recording_kept_ = recording_->size();
+    for (size_t i = 0; i < recording_->cars.size() && i < race_->size(); ++i) {
+        const race::Car& c = race_->car(i);
+        recording_->cars[i].position = c.position, recording_->cars[i].finish = c.finished ? c.finish : 0, recording_->cars[i].best = c.best;
+    }
+    if (recording_writing_.valid()) recording_writing_.wait();
+    // (megabytes for a long race with a full grid: not in a frame's time)
+    recording_writing_ = std::async(std::launch::async, [folder = races_, name = recording_name_, bytes = recording_->write()] {
+        const bool ok = race::keep_recording(folder, name, bytes, kRacesKept);
+        if (ok) std::printf("race: recorded in %s/%s (%zu KB)\n", folder.c_str(), name.c_str(), bytes.size() / 1024);
+        else std::fprintf(stderr, "the race cannot be recorded in %s\n", folder.c_str());
+        return ok;
+    });
+    if (wait) recording_writing_.wait();
 }
 
 void Drive::update_csp(double seconds) {
@@ -3275,6 +3349,7 @@ void Drive::step_race(double seconds) {
     }
     race_along_ = along;
     race_->step(seconds, along);
+    record_race();
     if (field_ && race_->phase() == race::Phase::Lights) field_->ready();
     if (race_->started() && !race_went_) {
         if (field_) field_->go();

@@ -102,6 +102,7 @@ public:
         bool splash_open = false; // (checks) its window opened
         bool fades_open = false;  // (checks) the fades' window opened
         bool fade_sky = true;     // HeadsetOptions::fade_sky
+        bool record_races = true; // HeadsetOptions::record_races
         // The stick's steering assist by hand (Drive::pad_steering; kept by a restart, never saved), in its own window.
         sim::PadSteeringOptions pad_steering;
         bool pad_steering_open = false; // (checks) its window opened

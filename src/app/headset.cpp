@@ -507,6 +507,7 @@ struct DriveScene : HeadsetScene {
             else if (t >= 0 && t < all) open = 1 - float(std::max(t - out - kHeld, 0.0) / LoadingScreen::kOpen);
         }
         drive->set_fade_sky(chosen.fade_sky);
+        drive->set_record_races(chosen.record_races);
         drive->set_fades(open, LoadingScreen::kFog, LoadingScreen::blue(open), close);
         // Seen and heard from between the eyes, the seated space's x to the right.
         const gr::Mat4 seat = world_from_seated();
@@ -891,7 +892,7 @@ struct DriveScene : HeadsetScene {
         live.hud = chosen.hud, live.numbers = chosen.debug_hud, live.mirrors = chosen.mirrors, live.wheel_degrees = chosen.wheel_degrees;
         live.haptics = chosen.haptics, live.steer_push_hz = chosen.steer_push_hz, live.other_hand = chosen.other_hand;
         live.steering = steering;
-        live.fade_sky = chosen.fade_sky;
+        live.fade_sky = chosen.fade_sky, live.record_races = chosen.record_races;
         live.mirror_perspective = chosen.mirror_perspective, live.mirror_stereo = chosen.mirror_stereo;
         live.car_wheel_degrees = int(std::lround(2.0f * drive->steer_lock()));
         live.space_warp = chosen.space_warp, live.space_warp_running = session.space_warp();
@@ -977,7 +978,7 @@ struct DriveScene : HeadsetScene {
         chosen.ground_lights = live.ground_lights, chosen.ground_show = live.ground_show;
         if (live.lights_fine != (chosen.lights_low_fine[1] > 1 || chosen.lights_low_fine[0] > 1))
             chosen.lights_low_fine[0] = 1, chosen.lights_low_fine[1] = live.lights_fine ? 2 : 1;
-        chosen.lights_scale = live.lights_scale, chosen.fade_sky = live.fade_sky;
+        chosen.lights_scale = live.lights_scale, chosen.fade_sky = live.fade_sky, chosen.record_races = live.record_races;
         chosen.taa_car = live.taa_car, chosen.taa_mirrors = live.taa_mirrors;
         chosen.msaa = live.msaa, chosen.mirror_msaa = live.mirror_msaa ? 2 : 1;
         chosen.reflection_size = live.reflection_size, chosen.reflection_faces = live.reflection_faces;

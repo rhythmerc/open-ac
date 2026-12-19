@@ -682,7 +682,7 @@ int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--update-check") return openac::app::update_check_cli(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--rain-sound-clips") return openac::app::rain_sound_cli(argc, argv);
     if (argc > 1 && std::string(argv[1]) == "--thunder-clips") return openac::app::thunder_clips_cli(argc, argv);
-    std::string path, shot, unpack_to, menu_shot_out, pause_shot_out, laps;
+    std::string path, shot, unpack_to, menu_shot_out, pause_shot_out, laps, races;
     std::string import_from, import_pack;
     float import_cell = 256;
     bool import_levels = true;
@@ -955,6 +955,7 @@ int main(int argc, char** argv) {
         else if (a == "--half-rate") headset.half_rate = true;
         else if (a == "--warp-head-only") headset.warp_head_only = true;
         else if (a == "--loading-hold" && i + 1 < argc) headset.loading_hold = std::atof(argv[++i]);
+        else if (a == "--record-races" && i + 1 < argc) races = argv[++i]; // on, off or a folder
         else if (a == "--fade-sky" && i + 1 < argc) headset.fade_sky = std::string(argv[++i]) != "off";
         else if (a == "--exit-after" && i + 1 < argc) headset.exit_after = std::atof(argv[++i]);
         else if (a == "--frames" && i + 1 < argc) headset.frames = std::atoi(argv[++i]);
@@ -1161,6 +1162,16 @@ int main(int argc, char** argv) {
         const bool check = !shot.empty() || scene.report > 0 || scene.throttle > 0 || scene.steer != 0 || scene.steer_rate != 0 || headset.frames > 0;
         if (laps.empty() && !check && !openac::user_data_folder().empty()) laps = openac::user_data_folder() + "/laps";
         scene.laps = d.laps = laps;
+        // And, in a build with the debug panel, its races as driven (its Record races), a check's into the folder it names. A
+        // release records none, whatever it is told.
+#if defined(OPENAC_DEBUG_PANEL)
+        if (races == "off") headset.record_races = scene.record_races = false;
+        if (races == "on" || races == "off" || races.empty())
+            races = !check && !openac::user_data_folder().empty() ? openac::user_data_folder() + "/races" : "";
+#else
+        races.clear();
+#endif
+        scene.races = d.races = races;
         if (!menu_shot_out.empty()) return menu_shot(d, menu_shot_out);
         if (!xr) return openac::app::run_scene(scene);
         d.torque_levels = true; // (the controllers' steering push)

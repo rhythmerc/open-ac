@@ -2,6 +2,7 @@
 
 #include "openac/race/kept.h"
 #include "openac/race/race.h"
+#include "openac/race/recording.h"
 #include "test_framework.h"
 
 #include <cmath>
@@ -133,4 +134,34 @@ TEST(race_told_finish_and_unseen_cars) {
     const Result r = race.result({"A", "B", "C"}, 0);
     CHECK(r.placings[0].car == "B" && r.placings[1].car == "A" && std::fabs(r.placings[1].time - 0.2) < 1e-9);
     CHECK(r.placings[2].car == "C" && r.placings[2].laps_down == 1);
+}
+
+TEST(race_recording) {
+    Recording r;
+    r.track = "ring", r.layout = "short", r.length = 1707, r.laps = 3, r.seed = 42, r.strength = 0.95;
+    r.cars = {{"gt", "GT \"86\"", "player", 1, 186.158, 61.229}, {"z4", "Z4", "ai", 2, 189.7, 0}};
+    RecordedCar me, other;
+    me.x = 1234.5f, me.y = -3, me.z = 88, me.distance = -12, me.heading = -3.1f, me.speed = 41.25f, me.left = -2.5f;
+    me.throttle = 1, me.brake = 0.5f, me.steer = -0.25f, me.gear = 3;
+    other.gear = -1, other.side = -1, other.follows = true, other.seen = false;
+    r.add(-2, {me, other}), r.add(-1.9, {other, me});
+    r.add(0, {me}); // (not every car: not taken)
+    CHECK(r.size() == 2);
+    std::vector<uint8_t> file = r.write();
+    file.resize(file.size() + 7); // (one cut short)
+    const auto back = Recording::read(file);
+    CHECK(back && back->size() == 2 && back->track == "ring" && back->layout == "short" && back->laps == 3 && back->seed == 42);
+    if (!back) return;
+    CHECK(back->cars.size() == 2 && back->cars[0].name == "GT \"86\"" && back->cars[0].finish == 186.158 && back->cars[1].driver == "ai");
+    CHECK(std::fabs(double(back->time(1)) - (-1.9)) < 1e-6);
+    const RecordedCar a = back->car(0, 0), b = back->car(0, 1);
+    CHECK(a.x == 1234.5f && a.distance == -12 && a.gear == 3 && a.side == 0 && a.seen && !a.follows);
+    CHECK(std::fabs(double(a.heading) - (-3.1)) < 1e-3);
+    CHECK(std::fabs(double(a.speed) - (41.25)) < 0.01);
+    CHECK(std::fabs(double(a.left) - (-2.5)) < 0.01);
+    CHECK(std::fabs(double(a.steer) - (-0.25)) < 1e-3);
+    CHECK(std::fabs(double(a.throttle) - (1)) < 0.01);
+    CHECK(std::fabs(double(a.brake) - (0.5)) < 0.01);
+    CHECK(b.gear == -1 && b.side == -1 && b.follows && !b.seen);
+    CHECK(!Recording::read({}) && !Recording::read({'{', '}', '\n'}));
 }

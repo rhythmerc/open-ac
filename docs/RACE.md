@@ -401,6 +401,18 @@ line they drive, from the start line: the layout's timing line 0 found on that l
   15 s after the lights it prints how the field spreads across the road: from where to where off the line, how many cars
   are within 1 m of it, and how many are in file (another within 25 m ahead, less than 1.5 m across).
 
+### Races recorded
+
+In a build with the debug panel (`OPENAC_DEBUG_PANEL`; a release has neither, and records nothing even with the flag), each race
+is kept as it was driven, to see afterwards where places were won and who held up whom (`race/recording.h`): every car's place, speed, pedals and steering ten times a second, with the race's cars, strength and seed, from the start until the
+player leaves it. Written as the player finishes, and again when they leave (30 bytes a car a sample: 350 KB for six cars and three
+minutes). The last ten are in `races/` in the app's storage (on a PC the player's folder, `user_data.h`); another player's
+name is not kept, and nothing is sent anywhere. Record races in the debug panel (View) turns it off
+and on (`--record-races off`); `--record-races <folder>` keeps them there, a check's too.
+
+`tools/race-report.py <file>` prints the laps, the places, each pass (where, how fast, on which side) and how long each car was held
+up behind which; `--car 0` the player's race second by second; `--quest` copies the headset's here first and reports the newest.
+
 ## Plan
 
 | | What | Done when |

@@ -125,6 +125,8 @@ struct SceneOptions {
     float fov = 0;                  // the view's height, degrees (0: in the car 1 radian, about AC's own 56; else 54)
     bool sound = true;              // the car's sounds (not while taking a shot)
     std::string laps;               // DriveOptions::laps
+    std::string races;              // DriveOptions::races
+    bool record_races = true;       // false: none kept
     std::string settings;           // the file the pause screen's settings are kept in (launcher/settings.h); "" none
     std::string pause;              // for a shot: paused, on this of the pause screen: session, view, picture or results
 };
