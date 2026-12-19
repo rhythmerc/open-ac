@@ -43,24 +43,23 @@ float hash(vec3 p) {
 // The stars towards `d` (in the turning sky's frame), `up` how high it is (the world's, 0 at the horizon), `limit` the
 // faintest seen there overhead, magnitudes (light::star_limit): the sky cut into cells 1/200 across, one star in a cell in
 // fifty, somewhere well inside it: 16,000, as many as the sky has to magnitude 7. Their magnitudes fall as the sky's do,
-// three times as many for each one fainter (N to m: 10^(m / 2)), the brightest about Sirius's -1.4; each 2.5 times as
-// bright as the next. The fainter are lost first: near the limit; towards the horizon, through five times the air and into
-// the glow there. Each a soft dot a pixel across, the few brightest two (`pixel`: a pixel's size there), bluish to
+// three times as many for each one fainter (N to m: 10^(m / 2)), the few past magnitude 0 held there, as bright as
+// the display goes; each 2.5 times as bright as the next. The fainter are lost first: near the limit; towards the horizon, through five times the air and into
+// the glow there. Each a soft dot a pixel across, the bright no wider (`pixel`: a pixel's size there), bluish to
 // yellowish. Display space.
 mediump vec3 stars_at(vec3 d, float up, float pixel, float limit) {
     const float kCells = 200.0;
     const vec3 cell = floor(d * kCells);
     if (hash(cell) < 0.98) return vec3(0.0);
     const float y = clamp(up, 0.0, 1.0), air = inversesqrt(1.0 - 0.96 * (1.0 - y * y));
-    const float m = 7.0 + 0.602 * log2(max(hash(cell + 71.0), 1e-5)) + 0.3 * (air - 1.0);
+    const float m = max(7.0 + 0.602 * log2(max(hash(cell + 71.0), 1e-5)), 0.0) + 0.3 * (air - 1.0);
     const mediump float seen = smoothstep(0.0, 0.8, limit - 0.7 * (1.0 - smoothstep(0.0, 0.57, y)) - m); // (sin 35 degrees)
     if (seen <= 0.0) return vec3(0.0);
     const vec3 place = normalize((cell + 0.25 + 0.5 * vec3(hash(cell + 17.0), hash(cell + 31.0), hash(cell + 47.0))) / kCells);
     const float away = length(d - place) / max(pixel, 1e-5);
     const mediump float bright = pow(exp2(-1.3288 * m), 1.0 / 2.7); // (10^(-0.4 m), the faint lifted a little: a display's 2.2)
-    const mediump float spread = mix(2.0, 0.8, min(bright, 1.0)); // (a Gaussian's: half its width's square's inverse, pixels)
     const mediump float warm = hash(cell + 89.0);
-    return seen * bright * exp(-away * away * spread) * mix(vec3(0.82, 0.91, 1.0), vec3(1.0, 0.88, 0.72), warm * warm);
+    return seen * bright * exp(-2.0 * away * away) * mix(vec3(0.82, 0.91, 1.0), vec3(1.0, 0.88, 0.72), warm * warm);
 }
 
 // Where to read the procedural clouds' cache towards `d`: where what is there now was when its band was last refreshed

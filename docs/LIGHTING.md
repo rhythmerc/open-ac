@@ -55,7 +55,7 @@ is the weather's at the sun's height, as AC gives it (`ac::weather_light`): noth
 - Stars (`sky.frag` `stars_at`): one in fifty of the sky's cells 1/200 across, at a place of its own in it: 16,000, as
   many as the real sky has to magnitude 7, and their magnitudes as many: each one fainter three times as many stars (a
   sum growing as 10^(m / 2): about 5 to magnitude 0, 500 to 4, 5,000 to 6), each 2.5 times as bright as the next. Magnitude 0 is
-  white, the fainter lifted a little (to the power 1 / 2.7 where the display's is 1 / 2.2). The
+  white and the brightest there is (brighter ones clipped, and read as discs in the headset), every star a pixel across; the fainter lifted a little (to the power 1 / 2.7 where the display's is 1 / 2.2). The
   faintest seen (`light::star_limit`) is Crumey's for a keen naked eye ("Human contrast threshold and astronomical
   visibility", MNRAS 2014) by how bright the sky is: 5.1 under a full moon overhead, 5.9 with none; only brighter ones close
   about the moon, and towards the horizon (its air and its glow). A moonlit night has some hundreds above the horizon. In the dusk the brightest
