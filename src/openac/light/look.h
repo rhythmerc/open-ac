@@ -39,9 +39,6 @@ struct Look {
     // a paint's gloss a lamp's is broad and dim), and the reflection map's lamps brighter than the display's white
     // (render::Lighting::car_glints).
     bool car_glints = false;
-    // Sunlight thrown back into the cars' cabins by the sunlit road and the cabin itself (docs/LIGHTING.md "Cabins"), in
-    // linear light alone (render::Lighting::cabin_bounce): AC has none. Off under Enhanced too, on by hand.
-    bool cabin_bounce = false;
     // The cars wet in the rain (docs/RAIN.md "Wet cars"): as wet as the road, their paint, glass and chrome mirroring
     // more and more sharply, their tyres, rubber and plastics darker and glossier (render::Lighting::car_wetness).
     bool car_wet = false;
@@ -56,7 +53,6 @@ struct Look {
         l.rain = l.wet = l.puddles = l.rain_drops = l.spray = l.splashes = l.windscreen = l.side_glass = true;
         // (Not `ripples`: 0.9 ms of the eyes' pass on the Quest, wet road in rain; on by hand until it is cheaper.)
         l.steady_reflections = true;
-        // (Nor `cabin_bounce`: the picture's range is narrow already; docs/LIGHTING.md "Cabins".)
         l.car_glints = l.car_wet = true;
         return l;
     }
@@ -66,11 +62,10 @@ struct Look {
     void set_lighting(bool on) {
         const Look p = on ? enhanced() : vanilla();
         linear = p.linear, csp_configs = p.csp_configs, steady_reflections = p.steady_reflections, car_glints = p.car_glints;
-        if (!on) cabin_bounce = false; // (on by hand, it stays)
         if (!on || headlamps == Headlamps::Off) headlamps = p.headlamps;
     }
     // Any of those switches on (a mixture from the debug panel too): Enhanced; all off, Vanilla.
-    bool lighting_on() const { return linear || csp_configs || steady_reflections || car_glints || cabin_bounce || headlamps != Headlamps::Off; }
+    bool lighting_on() const { return linear || csp_configs || steady_reflections || car_glints || headlamps != Headlamps::Off; }
     // "vanilla", "enhanced"; none for another name.
     static std::optional<Look> preset(std::string_view name) {
         if (name == "vanilla") return vanilla();
@@ -101,14 +96,6 @@ struct Look {
         if (l.headlamps == Headlamps::High) l.headlamps = Headlamps::On;
         return l == vanilla() ? "vanilla" : l == enhanced() ? "enhanced" : "custom";
     }
-};
-
-// How strong two lights are, for tuning by eye in a drive (the debug panel's Ambient and Moonlight, --linear-ambient and
-// --moonlight; docs/LIGHTING.md "Levels by hand"): the share of the weather's ambient light that linear light takes by day
-// (the night's own is decoded instead), and the moon's light times this (on the scene and the clouds; not its disc).
-struct LightLevels {
-    float ambient = 0.45f, moon = 1;
-    bool operator==(const LightLevels&) const = default;
 };
 
 } // namespace openac::light

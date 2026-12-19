@@ -1,7 +1,6 @@
 // The day's light around the clock (src/openac/light/day.h).
 #include "test_framework.h"
 
-#include "openac/light/cabin.h"
 #include "openac/light/day.h"
 #include "openac/light/time_zones.h"
 
@@ -123,36 +122,4 @@ TEST(light_sun_place) {
     // Without a place, the game's path as before.
     const ac::SunPath game = ac::sun_path("[LIGHTING]\nSUN_PITCH_ANGLE=35\nSUN_HEADING_ANGLE=165\n");
     CHECK(same(light::SkyPath(game).sun(10), game.at(-48)));
-}
-
-// The sun's light thrown back into a cabin (docs/LIGHTING.md "Cabins"): by the ground the sun reaches about the car, in
-// linear light, going with the sun's own (the clouds and the rain take it, the night has none).
-TEST(light_cabin_bounce) {
-    // A cover 72 m a side about the origin, a roof 6 m up where x < 0, a wall's top at 1.5 m elsewhere.
-    render::RainDrops cover;
-    const gt3r::render::Vec3 along_z{0, 0, 1}, along_x{1, 0, 0};
-    CHECK(light::open_road(cover, {0, 0, 0}, along_z) == 1); // (none known yet)
-    constexpr int kSide = render::RainDrops::kCover;
-    cover.cell = 3, cover.cover_x = cover.cover_z = -36;
-    for (int z = 0; z < kSide; ++z)
-        for (int x = 0; x < kSide; ++x) cover.heights[z * kSide + x] = x < kSide / 2 ? 6.0f : 1.5f;
-    CHECK(light::open_road(cover, {10, 0, 0}, along_z) == 1);
-    CHECK(light::open_road(cover, {-10, 0, 0}, along_z) == 0);
-    CHECK(light::open_road(cover, {-10, 10, 0}, along_z) == 1); // (on the bridge, not under it)
-    // Driving out: what is ahead counts before the car is out.
-    const float edge = light::open_road(cover, {-1, 0, 0}, along_x);
-    CHECK(edge > 0.4f && edge < 0.8f);
-    CHECK(light::open_road(cover, {500, 0, 0}, along_z) == 1);
-
-    render::Lighting lt;
-    lt.linear = true, lt.sun_color = {4, 3, 2}, lt.sun_strength = 1;
-    const auto full = light::cabin_bounce(lt, 1);
-    CHECK(full.x > 0 && full.x < 0.2f * 4 && std::fabs(full.x - 2 * full.z) < 1e-5f);
-    CHECK(std::fabs(light::cabin_bounce(lt, 0.5f).x - 0.5f * full.x) < 1e-6f && light::cabin_bounce(lt, 0).x == 0);
-    lt.sun_strength = 0;
-    CHECK(light::cabin_bounce(lt, 1).x == 0);
-    lt.sun_strength = 1, lt.linear = false;
-    CHECK(light::cabin_bounce(lt, 1).x == 0);
-    // The ambient light in a cabin: all of it by day, as AC has it.
-    CHECK(light::cabin_ambient(0) == 1 && std::fabs(light::cabin_ambient(1) - 0.55f) < 1e-6f && render::Lighting{}.cabin_ambient == 1);
 }

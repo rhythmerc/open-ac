@@ -694,8 +694,8 @@ Magione's grid (456k); with the road and kerbs alone, the mirrors showed holes i
 **The car's own shade.** When a car is read, each of its vertices gets the share of the open sky it sees past the car
 itself (`render/sky_visibility.h`: the opaque triangles in a 4 cm grid, glass letting the sky through, 32 rays a
 vertex; the stock Abarth's 72,554 vertices in 0.06 s on a desktop, 0.08 s on the Quest 3), and the mean direction of
-the rays that leave. By day the ambient light is
-not dimmed by it, as AC's is not (docs/LIGHTING.md "Cabins"); by night, ours, it keeps 0.55 + 0.45 of the share. A reflection counts as far as
+the rays that leave. The ambient light keeps 0.55 + 0.45 of the share (the cabin's own surfaces throw light back); a
+material lit by the ambient light alone (a display's backlit picture) keeps all of it. A reflection counts as far as
 it falls within the cone of open sky about that direction: chrome that faces a window mirrors it, while the dash and
 the wheel do not take on the grey sheen of an outdoor sky that AC's picture does not have. No cost a frame (the
 Quest's GPU time at the grid spot 10.65 ms). ❓ Lit in display space, the Abarth's metal hub ring (`INT_Volante_METALLO`) and spoke trims come out
@@ -776,11 +776,6 @@ Everything known to be left, in one place; each item's facts are in the document
   gives them yet. With it the grid holds only the brake: the clutch is the player's.
 - Not planned yet: pit stops, fuel and tire wear, damage, flags and penalties, qualifying. Online is open-ac's own,
   peer to peer (docs/MULTIPLAYER.md).
-
-**Lighting** (LIGHTING.md):
-- Exposure that adapts (2026-12-18): the picture's dynamic range is narrow, so a dark cabin and a sunlit road are made to
-  fit by lifting the shade. Brighter in a cabin or a tunnel, darker out in the sun, by what is looked at, would leave the light
-  itself alone; under Enhanced only. The cabins' bounce waits for it (docs/LIGHTING.md "Cabins").
 
 **Frame rate on the Quest** ("Dynamic resolution", "A full grid's frame, by part"):
 - A full grid at eyes 1.5 runs 31 to 32 fps, about 3 ms over. Left to cut: space warp's motion pass (3.3 ms, all the

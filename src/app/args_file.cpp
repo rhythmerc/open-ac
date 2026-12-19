@@ -33,7 +33,7 @@ Lines without(const Lines& lines, const Lines& valued, const Lines& flags) {
 // The look's lines: its preset (Vanilla too: Enhanced is the default), or each switch; then a rain set by hand (after
 // the look: it turns rain on). kLookLines are their names.
 const Lines kLookLines = {"--preset", "--lighting", "--csp-configs", "--headlamps", "--clouds", "--rain", "--wet", "--puddles", "--ripples", "--rain-drops",
-                          "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--cabin-bounce", "--car-wet"};
+                          "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--car-wet"};
 void add_look(Lines& out, const light::Look& look, const std::optional<light::RainState>& forced) {
     auto add = [&](const char* key, const std::string& value) { out.push_back(key), out.push_back(value); };
     if (const std::string name = look.name(); name != "custom") {
@@ -55,7 +55,6 @@ void add_look(Lines& out, const light::Look& look, const std::optional<light::Ra
         add("--side-glass", look.side_glass ? "on" : "off");
         add("--steady-reflections", look.steady_reflections ? "on" : "off");
         add("--car-lamp-glints", look.car_glints ? "on" : "off");
-        add("--cabin-bounce", look.cabin_bounce ? "on" : "off");
         add("--car-wet", look.car_wet ? "on" : "off");
     }
     if (forced) {
@@ -98,7 +97,7 @@ OtherCar opponent_of(const std::string& arg) {
 
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
     Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps",
-                    "--clouds", "--rain", "--wet", "--puddles", "--ripples", "--rain-drops", "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--cabin-bounce", "--car-wet", "--wet-grip", "--rain-sound", "--rain-sound-spatial", "--wipers", "--wiper-sound",
+                    "--clouds", "--rain", "--wet", "--puddles", "--ripples", "--rain-drops", "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--car-wet", "--wet-grip", "--rain-sound", "--rain-sound-spatial", "--wipers", "--wiper-sound",
                     "--weather-look", "--cloud-cover", "--fog-km", "--wind", "--storm", "--time-speed", "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density", "--transmission", "--abs", "--tc", "--stick-assist"};
     const Lines flags = {"--free-roam"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
@@ -182,7 +181,6 @@ void read_look(const std::vector<std::string>& lines, DriveOptions& d) {
     if (const std::string c = value_of("--splashes"); !c.empty()) d.look.splashes = c == "on";
     if (const std::string c = value_of("--windscreen"); !c.empty()) d.look.windscreen = c == "on";
     if (const std::string c = value_of("--side-glass"); !c.empty()) d.look.side_glass = c == "on";
-    if (const std::string c = value_of("--cabin-bounce"); !c.empty()) d.look.cabin_bounce = c == "on";
     if (const std::string c = value_of("--car-lamp-glints"); !c.empty()) d.look.car_glints = c == "on";
     if (const std::string c = value_of("--car-wet"); !c.empty()) d.look.car_wet = c == "on";
     if (const auto w = light::wipers_named(value_of("--wipers"))) d.rain.wipers = *w;

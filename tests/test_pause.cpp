@@ -334,7 +334,7 @@ TEST(settings_keep_the_lighting) {
     l.set_lighting(true);
     CHECK(l.headlamps == Look::Headlamps::High && l.lighting_on());
     l.set_lighting(false);
-    CHECK(!l.lighting_on() && !l.linear && !l.csp_configs && !l.car_glints && !l.cabin_bounce && !l.steady_reflections && l.headlamps == Look::Headlamps::Off);
+    CHECK(!l.lighting_on() && !l.linear && !l.csp_configs && !l.car_glints && !l.steady_reflections && l.headlamps == Look::Headlamps::Off);
     CHECK(l.clouds == Look::Clouds::Procedural && l.raining() && l.wet && l.car_wet);
     l.set_lighting(true);
     CHECK(l == Look::enhanced());

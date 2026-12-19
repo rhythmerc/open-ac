@@ -645,34 +645,7 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::EndDisabled();
     // (Kept by a restart: the drive menu's next drive takes it.)
     chosen_.look = current_.look = live.look;
-    chosen_.light_levels = current_.light_levels = live.light_levels;
     fit("Look");
-    ImGui::EndChild();
-
-    // How strong the light is, for tuning by eye (docs/LIGHTING.md "Levels by hand", "Cabins").
-    c.begin("levels");
-    ImGui::TextDisabled("Levels");
-    ImGui::BeginDisabled(!live.look.linear);
-    ImGui::Checkbox("Cabin bounce", &live.look.cabin_bounce);
-    ImGui::EndDisabled();
-    ImGui::SetItemTooltip("The sun's light thrown back into the cars' cabins by the road about them (in linear light)");
-    {
-        // The levels as chosen go to the log too, as the options that give them.
-        bool chosen = false;
-        ImGui::BeginDisabled(!live.look.linear);
-        labeled("Ambient", [&] { ImGui::SliderFloat("##ambient", &live.light_levels.ambient, 0.05f, 1, "%.2f", ImGuiSliderFlags_AlwaysClamp); });
-        chosen |= ImGui::IsItemDeactivatedAfterEdit();
-        ImGui::EndDisabled();
-        ImGui::SetItemTooltip("The light in the shade by day, of the weather's (0.45 as made, 0.15 before; in linear light). The night's is its own");
-        float moon = live.light_levels.moon * 100;
-        labeled("Moonlight", [&] {
-            if (ImGui::SliderFloat("##moonlight", &moon, 0, 200, "%.0f%%", ImGuiSliderFlags_AlwaysClamp)) live.light_levels.moon = moon / 100;
-        });
-        chosen |= ImGui::IsItemDeactivatedAfterEdit();
-        ImGui::SetItemTooltip("The moon's light at night on the road, the cars and the clouds (100% as made)");
-        if (chosen) std::printf("light levels: --linear-ambient %.2f --moonlight %.2f\n", double(live.light_levels.ambient), double(live.light_levels.moon));
-    }
-    fit("Levels");
     ImGui::EndChild();
 }
 
