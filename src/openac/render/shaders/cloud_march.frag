@@ -10,7 +10,7 @@
 
 layout(location = 0) in vec3 v_dir;
 
-layout(set = 2, binding = 0) uniform sampler2D weather_map; // r where clouds gather, g their kind's stray
+layout(set = 2, binding = 0) uniform sampler2D weather_map; // r where clouds gather, g their kind's stray, ba where the heaps are read (CloudTextures::kStrayUp)
 layout(set = 2, binding = 1) uniform sampler3D shape_noise; // r their heaps, gba Worley's billows
 #ifdef TEMPORAL
 // The cache as the last refreshes left it (render/cloud_cache.h, CloudSky::temporal): a copy, so it is read while the
@@ -53,12 +53,14 @@ float profile(float h, float kind) {
 // over `span` metres (a texel's width there: the noise read at the level of that detail); with `fine`, its edges worn
 // by the detail (render/clouds.cpp cloud_density without it).
 float density(vec3 p, float h, float span, bool fine) {
-    const vec2 m = textureLod(weather_map, (p.xz + map.xy) * map.z, log2(max(span * frame.w * map.z, 1e-3))).rg;
+    const vec4 m = textureLod(weather_map, (p.xz + map.xy) * map.z, log2(max(span * frame.w * map.z, 1e-3)));
     const float cover = clamp(weather.x * (0.35 + 1.3 * m.r) + 0.6 * smoothstep(0.7, 1.0, weather.x), 0.0, 1.4);
     const float shaped = profile(h, clamp(weather.y + (m.g - 0.5) * 0.6, 0.0, 1.0));
     if (shaped <= 0.0) return 0.0;
+    // (read from higher or lower and from aside, strayed over the map, or the same few clouds stand in a grid: render/clouds.h)
+    const float aside = (m.a - 0.5) * 900.0;
     const float texels = span * frame.z; // (the heaps' texels it spans, times their period)
-    const float heaps = textureLod(shape_noise, vec3(p.x + shape.x, p.y, p.z + shape.y) * shape.z, log2(max(texels * shape.z, 1e-3))).r;
+    const float heaps = textureLod(shape_noise, vec3(p.x + shape.x + aside, p.y + (m.b - 0.5) * 7000.0, p.z + shape.y - aside) * shape.z, log2(max(texels * shape.z, 1e-3))).r;
     float d = clamp(remap(heaps * shaped, 1.0 - cover, 1.0, 0.0, 1.0), 0.0, 1.0);
     if (fine && d > 0.0) {
         const vec3 n = textureLod(shape_noise, vec3(p.x + detail.x, p.y, p.z + detail.y) * detail.z, log2(max(texels * detail.z, 1e-3))).gba;

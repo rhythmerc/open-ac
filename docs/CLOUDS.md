@@ -60,6 +60,12 @@ Made once on the CPU when first wanted (about 0.1 s on the PC's 8 threads), tili
 - **The weather map**: 256^2 texels over 48 km: r where clouds gather (Worley's cells about 2.4 km across over Perlin's
   patches of 12 km, spread evenly as the heaps are), g how their kind strays from the weather's.
 
+The heaps repeat every 5 km, and at a low coverage (which the map hardly changes) the sky was the same few clouds in a grid:
+looking along it, the copies stood behind each other towards the horizon and their edges went up in square steps, at any size
+of the cache (2026-12-19). So the map's other two channels say where each place reads the heaps: up to 3.5 km higher or
+lower in their cube (other clouds: it repeats upwards too) and 450 m aside, strayed over 7 to 10 km (`kStrayUp`,
+`kStrayAside`; more aside smears them along the stray). It is the read of the map the march makes already.
+
 A point's density: the map's local coverage (`coverage x (0.35 + 1.3 r)`, up to 1.4, so an overcast sky has no holes),
 the height profile of the local kind (a sheet in the lowest fifth of the layer, heaps through all of it, rounded at
 the top), the heaps times the profile cut at 1 - the local coverage, then (in the march) worn by the detail, wisps at

@@ -81,12 +81,12 @@ void set_channel(std::vector<uint32_t>& texels, int c, const std::vector<float>&
 }
 
 // The map's texel at (u, v) (units of its side, repeating), bilinear.
-void sample_map(const CloudTextures& t, float u, float v, float out[2]) {
+void sample_map(const CloudTextures& t, float u, float v, float out[4]) {
     const int n = t.map_size;
     const float x = u * float(n) - 0.5f, y = v * float(n) - 0.5f;
     const int x0 = int(std::floor(x)), y0 = int(std::floor(y));
     const float fx = x - float(x0), fy = y - float(y0);
-    for (int c = 0; c < 2; ++c) {
+    for (int c = 0; c < 4; ++c) {
         auto at = [&](int i, int j) { return channel(t.map[size_t(wrap(j, n)) * size_t(n) + size_t(wrap(i, n))], c); };
         out[c] = lerp(lerp(at(x0, y0), at(x0 + 1, y0), fx), lerp(at(x0, y0 + 1), at(x0 + 1, y0 + 1), fx), fy);
     }
@@ -186,7 +186,7 @@ CloudTextures make_cloud_textures(int shape_size, int map_size, unsigned seed) {
     t.map.resize(size_t(m) * size_t(m));
     std::vector<float> mapped(t.map.size());
     const int cells = int(CloudTextures::kMapPeriod / 2400), patches = int(CloudTextures::kMapPeriod / 12000),
-              kinds = int(CloudTextures::kMapPeriod / 16000);
+              kinds = int(CloudTextures::kMapPeriod / 16000), strays = int(CloudTextures::kMapPeriod / 9600);
     fill_threads(t.map, m, m, [&](int row, int i) {
         const float x = (float(i) + 0.5f) / float(m), z = (float(row) + 0.5f) / float(m);
         const float w = 0.7f * tiling_worley(x * float(cells), z * float(cells), 0.5f, cells, seed + 7u) +
@@ -195,7 +195,10 @@ CloudTextures make_cloud_textures(int shape_size, int map_size, unsigned seed) {
                         0.5f * tiling_perlin(x * float(2 * patches), z * float(2 * patches), 0.5f, 2 * patches, seed + 10u);
         const float k = tiling_perlin(x * float(kinds), z * float(kinds), 0.5f, kinds, seed + 12u);
         mapped[size_t(row) * size_t(m) + size_t(i)] = 0.6f * w + 0.4f * (0.5f + 0.6f * p);
-        return rgba(0, clamp01(0.5f + 0.7f * k), 0, 1);
+        // Where the heaps are read, strayed: up and down, and sideways (CloudTextures::kStrayUp).
+        const float up = tiling_perlin(x * float(strays), z * float(strays), 0.5f, strays, seed + 13u),
+                    aside = tiling_perlin(x * float(strays + 2), z * float(strays + 2), 0.5f, strays + 2, seed + 14u);
+        return rgba(0, clamp01(0.5f + 0.7f * k), clamp01(0.5f + 0.7f * up), clamp01(0.5f + 0.7f * aside));
     });
     set_channel(t.map, 0, equalized(mapped));
     return t;
@@ -228,7 +231,7 @@ float cloud_density(const CloudSky& sky, double x, double z, const gr::Vec3& at)
     const float h = (at.y - w.base) / w.thickness;
     if (h <= 0 || h >= 1) return 0;
     const CloudSky::Offsets o = sky.offsets(x, z);
-    float map[2];
+    float map[4];
     sample_map(*sky.textures, (at.x + o.map[0]) / CloudTextures::kMapPeriod, (at.z + o.map[1]) / CloudTextures::kMapPeriod, map);
     // The map's local coverage; going overcast, holes close everywhere (past 1: none left).
     const float cover = std::clamp(w.coverage * (0.35f + 1.3f * map[0]) + 0.6f * smoothstep(0.7f, 1, w.coverage), 0.0f, 1.4f);
@@ -236,8 +239,9 @@ float cloud_density(const CloudSky& sky, double x, double z, const gr::Vec3& at)
     const float shape = profile(h, type);
     if (shape <= 0) return 0;
     float n[4];
-    sample_shape(*sky.textures, (at.x + o.shape[0]) / CloudTextures::kShapePeriod, at.y / CloudTextures::kShapePeriod,
-                 (at.z + o.shape[1]) / CloudTextures::kShapePeriod, n);
+    const float up = (map[2] - 0.5f) * CloudTextures::kStrayUp, aside = (map[3] - 0.5f) * CloudTextures::kStrayAside;
+    sample_shape(*sky.textures, (at.x + o.shape[0] + aside) / CloudTextures::kShapePeriod, (at.y + up) / CloudTextures::kShapePeriod,
+                 (at.z + o.shape[1] - aside) / CloudTextures::kShapePeriod, n);
     return clamp01(remap(n[0] * shape, 1 - cover, 1, 0, 1));
 }
 
@@ -246,7 +250,7 @@ float cloud_cover_at(const CloudSky& sky, double x, double z) {
     if (!sky.textures || sky.textures->map.empty()) return w.coverage;
     if (w.coverage <= 0) return 0;
     const CloudSky::Offsets o = sky.offsets(x, z);
-    float map[2];
+    float map[4];
     sample_map(*sky.textures, o.map[0] / CloudTextures::kMapPeriod, o.map[1] / CloudTextures::kMapPeriod, map);
     return std::clamp(w.coverage * (0.35f + 1.3f * map[0]) + 0.6f * smoothstep(0.7f, 1, w.coverage), 0.0f, 1.4f);
 }

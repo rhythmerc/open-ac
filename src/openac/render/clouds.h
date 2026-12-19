@@ -43,11 +43,16 @@ struct CloudTextures {
     int shape_size = 0;
     std::vector<uint32_t> shape;
     // A square of map_size^2 texels, RGBA8, x fastest then z, kMapPeriod metres across: r where clouds gather (spread
-    // evenly over 0..1 as the heaps are), g how their kind strays from the weather's (0.5: as it is).
+    // evenly over 0..1 as the heaps are), g how their kind strays from the weather's (0.5: as it is), b and a how far
+    // from a place its heaps are read (kStrayUp, kStrayAside metres, less half of it).
     int map_size = 0;
     std::vector<uint32_t> map;
     unsigned id = 0; // changes when they are made again
     static constexpr float kShapePeriod = 5000, kDetailPeriod = 700, kMapPeriod = 48000; // metres
+    // The heaps repeat every 5 km: read alike everywhere, a few clouds stood in a grid, lined up towards the horizon in steps.
+    // So each place reads them from higher or lower in the cube (other clouds: it repeats upwards too) and from aside,
+    // strayed over 7 to 10 km: shared with cloud_march.frag.
+    static constexpr float kStrayUp = 7000, kStrayAside = 900; // metres
     static constexpr float kPlanet = 6371000;                                              // the earth's radius, metres
 };
 

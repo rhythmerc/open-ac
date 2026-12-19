@@ -204,3 +204,20 @@ TEST(clouds_temporal_history_follows_clouds) {
         CHECK(angle(is, was) > 0.005f); // (it did move, about a texel or more)
     }
 }
+
+TEST(clouds_do_not_repeat_in_a_grid) {
+    // A place and the ones a period of the heaps away: mostly not the same cloud.
+    const render::CloudTextures textures = render::make_cloud_textures(32, 128);
+    render::CloudSky sky;
+    sky.textures = &textures;
+    sky.weather.coverage = 0.2f, sky.weather.type = 0.9f;
+    int cloud = 0, same = 0;
+    for (int z = 0; z < 40; ++z)
+        for (int x = 0; x < 40; ++x) {
+            const gt3r::render::Vec3 at{float(x) * 125, sky.weather.base + 500, float(z) * 125};
+            if (render::cloud_density(sky, 0, 0, at) <= 0.05f) continue;
+            ++cloud;
+            same += render::cloud_density(sky, 0, 0, at + gt3r::render::Vec3{5000, 0, 0}) > 0.05f;
+        }
+    CHECK(cloud > 50 && same < cloud * 6 / 10);
+}
