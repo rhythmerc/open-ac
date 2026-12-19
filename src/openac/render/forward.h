@@ -111,6 +111,11 @@ struct Lighting {
     gr::Vec3 sun_color{1, 1, 1};       // times sun_strength
     float highlight = 1;               // the sun's specular, times this (linear: added in display space)
     gr::Vec3 ambient{0.45f, 0.5f, 0.55f};
+    // Where a car's own body hides the sky (render/sky_visibility.h: under its roof), the ambient light counts this
+    // share of itself, all of it where the sky is open: 1 as AC has it (its cars' pictures hold their own shade), and
+    // `cabin_bounce` is added there: the sun's light thrown back by what it lights about the car (light/cabin.h).
+    float cabin_ambient = 1;
+    gr::Vec3 cabin_bounce{0, 0, 0};
     // The sky's colours in display space, as the weather gives them (shaders/sky.glsl): at the horizon, straight up,
     // the sun's (its glow) and the ambient light's (what the fog takes the sky towards); the share of the sky the fog
     // hides. The clouds (ForwardRenderer::set_clouds) are lit by the weather's: how much of the sky they hide
@@ -133,6 +138,7 @@ struct Lighting {
         // moon's by night) from this way (zero: Lighting::sun).
         const CloudSky* procedural = nullptr;
         gr::Vec3 cloud_light{}, cloud_light_dir{};
+        float cloud_level = 1; // their light from it and from the ground, times this (the sky's own has it already)
         // A thunderstorm's lightning (light/storm.h), added as the sky is drawn (never into the clouds' cube, which is
         // refreshed a band at a time): its flash lighting the clouds from within, brightest the way it struck
         // (`flash_dir`, world, unit), the clear sky a little (`flash` 0: none).

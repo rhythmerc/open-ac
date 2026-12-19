@@ -294,14 +294,14 @@ void CloudCache::update(SDL_GPUCommandBuffer* cmd, const CloudSky& sky, const Li
     // By night a share darker; the harder it rains, the thicker the sheet above and the less light comes through it.
     const float night = std::clamp(s.night, 0.0f, 1.0f), wet = std::clamp((cw.rain - 0.1f) / 0.5f, 0.0f, 1.0f);
     const float dim = (1 - kNightDim * night) * (1 - kRainDim * wet * wet * (3 - 2 * wet));
-    put(u.light, s.cloud_light * (kLight * dim * (brightest > kBrightest ? kBrightest / brightest : 1.0f)));
+    put(u.light, s.cloud_light * (kLight * dim * s.cloud_level * (brightest > kBrightest ? kBrightest / brightest : 1.0f)));
     const gr::Vec3 sky_light = min1((s.horizon + s.overhead) * 0.75f); // (sky.glsl: 1.5 x the horizon's going to overhead's)
     const float sheet = std::clamp((cw.coverage - 0.6f) / 0.4f, 0.0f, 1.0f), sheet_share = sheet * sheet * (3 - 2 * sheet);
     const gr::Vec3 top = (s.ambient * kAmbient + sky_light * (kSkyLight + (kSheetLight - kSkyLight) * sheet_share)) * dim;
     put(u.ambient_top, top);
     // A sheet's floor nearly as lit as its top (the light comes down through it, scattered all ways); by night lit from
     // below by the lights on the ground too.
-    put(u.ambient_bottom, top * (kFloor + (kSheetFloor - kFloor) * sheet_share) + kGroundGlow * (night * sheet_share));
+    put(u.ambient_bottom, top * (kFloor + (kSheetFloor - kFloor) * sheet_share) + kGroundGlow * (night * sheet_share * s.cloud_level));
     put(u.haze, min1(s.horizon * 1.5f), kHaze);
     u.frame[1] = 1.5707963f / float(size_); // a texel's angle across, radians
     u.frame[2] = float(t_shape_side_);

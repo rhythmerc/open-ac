@@ -199,7 +199,7 @@ int run_scene(const SceneOptions& options) {
     dopt.weather = opt.weather, dopt.made = opt.made, dopt.fog_km = opt.fog_km, dopt.wind = opt.wind, dopt.wind_heading = opt.wind_heading, dopt.storm = opt.storm, dopt.storm_strike = opt.storm_strike;
     dopt.hours = opt.hours, dopt.time_speed = opt.time_speed;
     dopt.cloud_seed = opt.cloud_seed, dopt.clouds = opt.clouds, dopt.rain = opt.rain, dopt.pad_steering = opt.pad_steering, dopt.stick_assist = opt.stick_assist;
-    dopt.look = opt.look;
+    dopt.look = opt.look, dopt.light_levels = opt.light_levels;
     dopt.laps = opt.laps;
     if (opt.record_races) dopt.races = opt.races;
     dopt.traffic = opt.traffic, dopt.free_roam = opt.free_roam, dopt.manual = opt.manual, dopt.aids = opt.aids;

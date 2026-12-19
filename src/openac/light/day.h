@@ -84,5 +84,9 @@ struct Daylight {
 Daylight daylight(const SkyPath& path = {});
 // The share of night at a sun height (degrees): 0 with the sun up, 1 from `full_night` below.
 float night_share(float elevation, float full_night = 12);
+// The night sky `level` times as bright (in linear light; 1 as it is) as far as it is night (Sky::night): the sky, the
+// clouds and the haze far things go into, as display-space colours, so before a drive decodes them. Not the stars, the moon's
+// disc, nor what lights the scene (the moon and the ambient light).
+void scale_night_sky(render::Lighting& light, float level);
 
 } // namespace openac::light

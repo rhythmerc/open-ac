@@ -119,6 +119,15 @@ Daylight daylight(const SkyPath& path) {
 
 float night_share(float elevation, float full_night) { return elevation >= 0 ? 0.0f : smooth(-elevation / std::max(full_night, 1.0f)); }
 
+void scale_night_sky(render::Lighting& light, float level) {
+    render::Lighting::Sky& s = light.sky;
+    if (s.night <= 0 || level == 1) return;
+    const float shown = std::pow(std::max(level, 1e-4f), s.night / 2.2f);
+    s.horizon = s.horizon * shown, s.overhead = s.overhead * shown, s.ambient = s.ambient * shown;
+    s.cloud_level *= shown;
+    light.fog = light.fog * shown;
+}
+
 render::Lighting day_light(const ac::Weather& weather, const SkyPath& path, float hours, const NightLook& night) {
     const gr::Vec3 sun = path.sun(hours);
     const float elevation = std::asin(std::clamp(sun.y, -1.0f, 1.0f)) / kDeg;

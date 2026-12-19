@@ -2,7 +2,7 @@
 #extension GL_GOOGLE_include_directive : require
 // The forward renderer's fragment shader (render/forward.h). The texture times the vertex colour (and times its
 // material's detail pictures, render/surface.h), lit by one sun (diffuse and Blinn-Phong specular, both dimmed by its
-// shadow maps) and an ambient light (times the sky the vertex sees; all of it on what faces up, half on what faces down), weighted by the material's own numbers, plus its
+// shadow maps) and an ambient light (another where the vertex's own car hides the sky; all of it on what faces up, half on what faces down), weighted by the material's own numbers, plus its
 // emission (the picture's own colour times it: a lit dial shows its markings; and times an emissive picture's); a material with a
 // fresnel reflection (render/surface.h) adds what is around it mirrored about its normal (the reflection map, a cube
 // of the track drawn around the car; before it is drawn, the sky: sky.glsl), more of it the more glancing the view;
@@ -54,8 +54,7 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 layers;   // x: 0 the texture alone, 1 times detail r at the UVs times scale.x, 2 times the four details weighed by
                    // the mask, each at the model's x and z (metres) times its scale, their alpha times the texture's and the gain the specular's weight,
                    // 3 the same with each at the UVs times its scale and scale_v, 4 times 1 + gain (detail r - 0.5) at
-                   // the model's x and z times scale.x and scale_v.x; y: gain; z: 1 when the material is lit by the ambient light alone (ksDiffuse 0: a display's
-                   // backlit picture), which its model's shade does not dim; w: the reflection map's side once it is drawn (else 0)
+                   // the model's x and z times scale.x and scale_v.x; y: gain; z: 0; w: the reflection map's side once it is drawn (else 0)
     vec4 scale;    // the details' multipliers (r, g, b, a)
     vec4 sun_color; // rgb: the sun's colour (times sun.w); w: added to the pictures' mip level (0; below: sharper)
     vec4 horizon;  // rgb: the sky's colour at the horizon (display space); w: the most of the fog's share (0: none)
@@ -95,6 +94,8 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 car;         // a car's (docs/LIGHTING.md "Lamps on cars", docs/RAIN.md "Wet cars"): x the lamps' glints' exponent
                       // at most (1: none), the material's own squared times 1.6 below it; y their weight (0: none); z
                       // wet, its colour times 1 - z (the sky it sees)^2; w 0
+    vec4 cabin;       // rgb: the ambient light where the car itself hides all the sky (Lighting::cabin_ambient,
+                      // cabin_bounce; `ambient` where it hides none)
 #ifdef RIPPLES
     vec4 glints;      // rain landing on a wet road, with the puddles (Lighting::Landing; docs/RAIN.md "Rain landing on the
                       // road far off"): x the drops a square metre holds at once (0: none); y the time in their lives
@@ -725,8 +726,7 @@ vec3 cube_way(vec3 r, float exponent) {
 
 void main() {
     // The vertex colour is the sky it sees past its own model (render/sky_visibility.h: alpha how much, 1 where not
-    // worked out; red, green and blue where). The ambient light keeps a part where little sky reaches (the light a
-    // cabin's own surfaces throw back).
+    // worked out; red, green and blue where).
 #if !defined(LIGHTS_LOW) || defined(LOW_TOP) || defined(CUTOUT)
     if (lights.w > 0.0 && low_take.x > 0.5) low_slack = fwidth(gl_FragCoord.z) * low_take.y + gl_FragCoord.z * 0.02; // (before anything is discarded)
 #endif
@@ -743,7 +743,7 @@ void main() {
         c = texture(u_texture, v_uv, sun_color.w);
     }
     const mediump float open_sky = v_color.a;
-    const mediump float ambient_seen = layers.z > 0.5 ? 1.0 : 0.55 + 0.45 * open_sky;
+    const mediump vec3 ambient_here = mix(cabin.rgb, ambient.rgb, open_sky);
     mediump float cover = 1.0; // an alpha-tested pixel's share covered
 #ifdef CUTOUT
     if (target.y > 0.5) {
@@ -845,7 +845,7 @@ void main() {
         glow *= emissive.x > 1.5 ? vec3(e.r) : target.w > 0.5 ? pow(max(e.rgb, vec3(0.0)), vec3(2.2)) : e.rgb;
     }
     if (emissive.z > 0.5) glow /= max(max(glow.r, max(glow.g, glow.b)) / emissive.z, 1.0);
-    mediump vec3 lit = base * (ambient.rgb * (material.x * ambient_seen * from_above) + sun_light * (material.y * lambert)) + glow;
+    mediump vec3 lit = base * (ambient_here * (material.x * from_above) + sun_light * (material.y * lambert)) + glow;
 #ifdef RIPPLES
     mediump vec3 lamps = vec3(0.0); // the lamps' light here, for the rain's splashes (taken after their code)
 #endif
