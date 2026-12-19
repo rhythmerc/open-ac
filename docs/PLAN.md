@@ -290,8 +290,9 @@ fixed; both packs the headset's, ASTC pictures; two runs each): the frame's part
 **Temporal antialiasing, an experiment** (the panel's TAA; `--taa`; off by default; render/temporal.h): the world is
 drawn up to a quarter of a pixel off its place each frame and blended into the last ones, 30% the new frame's. One pass
 writes the eyes and the next history together, with space warp's small motion picture for where each pixel was. The car
-is left out, unless asked for (the panel's Car too; `--taa-car`; without MSAA nothing else smooths its edges: the panel
-turns it on with MSAA off), and then all but its mirrors' glass. It needs both eyes in one pass and no foveation. The
+is in it too, all but its mirrors' glass, by default in a headset since 2026-12-19, when the cabins were lit (2.4 ms of the Quest's
+GPU at 0.625 of the size); `--no-taa-car` (the panel's Car too) leaves it out. Without MSAA nothing else smooths its edges: the
+panel turns it on with MSAA off. It needs both eyes in one pass and no foveation. The
 world's pictures can be read up to 1.5 mip levels sharper against its blur (the panel's Textures; `--texture-bias -0.5`), with TAA
 only: without it they shimmer. Off by default. All the measurements below were taken with it on.
 
@@ -583,8 +584,12 @@ the frame's own size (no difference worth having); a sharpening in TAA's pass (i
 less error). Not tried, for their published cost: Arm ASR (2.4 to 4.1 ms for 2.6 to 3.5 million pixels on an Immortalis-G720;
 the eyes at 1.5 are 13 million) and FSR 3.1 (heavier, and in compute).
 
-The track's shadow maps are drawn only when the eyes cross into another cell of a cascade's grid, one cascade a frame
-at most; the car's own map, every frame. The car's map holds the car as the sun sees it, whichever way it faces (its
+The track's shadow maps are drawn only when the eyes cross into another cell of a cascade's grid, or the sun (the moon)
+has turned 0.001, 0.002 or 0.005 rad since (the shadow of something 20 m up moving 2, 4 or 10 cm), one cascade a frame
+at most (`render/shadow_turns.h`; each keeps the sun's direction it was drawn for). Before 2026-12-19 any turn of the sun
+at all drew all three again: with the clock ten times as fast, every frame, 5.4 ms of the Quest's GPU against 0.6 with it
+still (Highlands' pit box by night, the GT86, 1.48M triangles against 0.18M); and a streamed track's blocks coming in drew
+them all at once too. The car's own map, every frame. The car's map holds the car as the sun sees it, whichever way it faces (its
 model's box: a radius across the ground and a half-height, each rounded up to 5 cm so the texel holds still as it
 turns and rides): the stock Abarth's 4.2 m square, texels of 2.1 mm, read over 4 x 4 texels weighted by a tent (four
 bilinear comparisons placed between texels), about a centimetre of soft edge in the cabin. A map around the meshes' spheres with room for where the shadow falls (17 m,

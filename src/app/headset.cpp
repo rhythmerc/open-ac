@@ -1173,6 +1173,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
             double update = 0, record = 0, frame = 0, moved = 0; // moved: the scene's time
             double hud = 0, hud_most = 0;                        // the panel: drawn and its 2D drawing submitted
             double triangles = 0, shadow_triangles = 0;          // summed over the frames drawn
+            long long shadow_cascades = 0;                       // the track's shadow maps drawn again
             double gpu = 0, compositor = 0, busy = 0, size = 0;  // the GPU's load as the runtime has it; the eyes' size
             int loads = 0;
             std::vector<float> gpu_times; // the frames' own, ms
@@ -1683,7 +1684,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
                     cpu_ms += ms, ++cpu_frames, win.record += ms;
                 }
                 draws = stats.draws, reflection_draws = stats.reflection_draws;
-                win.triangles += double(stats.triangles), win.shadow_triangles += double(stats.shadow_triangles), ++win.drawn;
+                win.triangles += double(stats.triangles), win.shadow_triangles += double(stats.shadow_triangles), win.shadow_cascades += stats.shadow_cascades, ++win.drawn;
                 if (shooting) {
                     std::string path = asked ? openac::user_data_folder() + "/shot-" + std::to_string(drawn) + ".png" : opt.shot;
                     if (!asked && opt.shot_count > 1) {
@@ -1702,12 +1703,12 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
             }
             if (began - window_start >= 5000000000ull && win.frames > 0) {
                 const double n = win.frames;
-                char line[260];
+                char line[320];
                 const double d = std::max(win.drawn, 1);
                 std::snprintf(line, sizeof line,
-                              "%.0f fps (%.0f Hz), %d late; update %.2f ms, record %.2f ms, %d draws (reflection %d), %.2fM triangles (shadows %.2fM); game time x%.2f",
+                              "%.0f fps (%.0f Hz), %d late; update %.2f ms, record %.2f ms, %d draws (reflection %d), %.2fM triangles (shadows %.2fM, the track's maps drawn %.1f times a second); game time x%.2f",
                               n / win.frame, 1.0 / interval, win.late, win.update / n, win.record / n, draws, reflection_draws, win.triangles / d / 1e6,
-                              win.shadow_triangles / d / 1e6, win.moved / win.frame);
+                              win.shadow_triangles / d / 1e6, double(win.shadow_cascades) / win.frame, win.moved / win.frame);
                 SDL_Log("headset: %s", line);
                 if (win.loads > 0)
                     SDL_Log("headset: GPU %.1f ms (compositor %.1f), %.0f%% busy; eyes at %.2f", win.gpu / win.loads, win.compositor / win.loads,

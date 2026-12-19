@@ -2031,7 +2031,7 @@ void ForwardRenderer::world_changed(const gr::Vec3& lo, const gr::Vec3& hi) {
     const float away = std::sqrt(dx * dx + dy * dy + dz * dz);
     // A cascade's square reaches its distance and a quarter of it past the eyes' cell, its casters kCasterReach above.
     for (int i = 0; i < 3; ++i)
-        if (away < shadow_options_.distance[i] * 1.5f + kCasterReach) shadow_frame_.drawn[i] = false;
+        if (away < shadow_options_.distance[i] * 1.5f + kCasterReach) shadow_frame_.turns.stale(i);
 }
 
 void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light,
@@ -2040,50 +2040,42 @@ void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<
     shadow_frame_.moving = shadow_frame_.travelling = -1;
     const float sunlight = light.sun_strength * std::max(light.sun_color.x, std::max(light.sun_color.y, light.sun_color.z));
     if (!shadows() || (shadow_options_.skip_dark && sunlight <= 0)) {
-        // (The track's cascades drawn before are kept: they hold for their cells while the sun stays where it is.)
+        // (The track's cascades drawn before are kept: they hold for their cells and the sun they were drawn for.)
         shadow_frame_.cascades = 0;
         return;
     }
     const int size = shadow_options_.size;
     const gr::Vec3 eye = views.count > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
     const gr::Vec3 l = gr::normalize(light.sun);
-    if (gr::length(l - shadow_frame_.sun) > 1e-5f) invalidate_shadows();
-    shadow_frame_.sun = l;
     const gr::Vec3 right = gr::normalize(gr::cross(std::fabs(l.y) > 0.99f ? gr::Vec3{0, 0, 1} : gr::Vec3{0, 1, 0}, l));
     const gr::Vec3 up = gr::cross(l, right);
     // The map's matrix for a box: across it `right` and `up`, its depth along -l.
     auto matrix = [&](const ShadowBox& b) {
         gr::Mat4 m;
         m.m.fill(0);
-        const gr::Vec3 rows[3] = {right * (1.0f / b.half), up * (1.0f / b.half), l * (-1.0f / b.range)};
+        const gr::Vec3 rows[3] = {b.right * (1.0f / b.half), b.up * (1.0f / b.half), b.l * (-1.0f / b.range)};
         const float offsets[3] = {-b.cx / b.half, -b.cy / b.half, b.top / b.range};
         for (int r = 0; r < 3; ++r) m.at(r, 0) = rows[r].x, m.at(r, 1) = rows[r].y, m.at(r, 2) = rows[r].z, m.at(r, 3) = offsets[r];
         m.at(3, 3) = 1;
         return m;
     };
     // The track's cascades: a square around the eyes' cell of a grid a quarter of its reach, its half-size the reach and
-    // a cell, so the eyes' whole reach stays inside while they are in that cell. Drawn when they move to another cell, at
-    // most one a frame once all are drawn (the next in turn): until it is, the eyes are a cell's width from its old square's
-    // edge at most, and a point outside it takes the next cascade.
-    const bool all_drawn = std::all_of(shadow_frame_.drawn, shadow_frame_.drawn + shadow_options_.cascades, [](bool d) { return d; });
-    bool drew = false;
-    for (int n = 0; n < shadow_options_.cascades; ++n) {
-        const int i = (shadow_frame_.next + n) % shadow_options_.cascades;
+    // a cell, so the eyes' whole reach stays inside while they are in that cell. Drawn when they move to another cell or
+    // the sun has turned enough to see, at most one a frame once all are drawn (ShadowTurns): until it is, the eyes are a
+    // cell's width from its old square's edge at most, and a point outside it takes the next cascade. Each in the basis of
+    // the sun it was drawn for.
+    const unsigned due = shadow_frame_.turns.due(eye, l, shadow_options_.distance, shadow_options_.cascades);
+    for (int i = 0; i < shadow_options_.cascades; ++i) {
+        if (!(due >> i & 1)) continue;
+        const ShadowTurns::Cascade& c = shadow_frame_.turns.at(i);
         const float reach = shadow_options_.distance[i], step = reach * 0.25f;
-        const long long cell[3] = {(long long)std::floor(gr::dot(eye, right) / step), (long long)std::floor(gr::dot(eye, up) / step),
-                                   (long long)std::floor(gr::dot(eye, l) / step)};
-        if (shadow_frame_.drawn[i] && std::equal(cell, cell + 3, shadow_frame_.cell[i])) continue;
-        if (all_drawn && drew) continue;
-        drew = true;
-        shadow_frame_.next = (i + 1) % shadow_options_.cascades;
-        ShadowBox b{right, up, l, (float(cell[0]) + 0.5f) * step, (float(cell[1]) + 0.5f) * step, reach + step, 0, 0};
-        b.top = (float(cell[2]) + 0.5f) * step + b.half + kCasterReach;
+        ShadowBox b{c.right, c.up, c.sun, (float(c.cell[0]) + 0.5f) * step, (float(c.cell[1]) + 0.5f) * step, reach + step, 0, 0};
+        b.top = (float(c.cell[2]) + 0.5f) * step + b.half + kCasterReach;
         b.range = 2.0f * b.half + kCasterReach;
         shadow_frame_.view_proj[i] = matrix(b);
         shadow_frame_.texel[i] = 2.0f * b.half / float(size);
         draw_shadow_layer(cmd, items, i, b, eye, Of::Track, stats);
-        std::copy(cell, cell + 3, shadow_frame_.cell[i]);
-        shadow_frame_.drawn[i] = true;
+        if (stats) ++stats->shadow_cascades;
     }
     shadow_frame_.cascades = shadow_options_.cascades;
     shadow_frame_.eye = eye;
