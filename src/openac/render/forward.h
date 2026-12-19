@@ -31,6 +31,7 @@
 // colour written as it is (Target::srgb: raised to the power 2.2 first, which the target's encoding takes back); or,
 // with Lighting::linear, in linear light.
 
+#include "openac/render/shadow_turns.h"
 #include "openac/render/lights.h"
 #include "openac/render/surface.h"
 
@@ -312,6 +313,7 @@ public:
         // the eyes (under 0.1, 0.4, 1.6 degrees, more: at a headset's 20 pixels a degree, under 2, 8, 32 pixels).
         long long by_distance[4] = {}, by_size[4] = {};
         int shadow_draws = 0, shadow_culled = 0; // over every cascade
+        int shadow_cascades = 0;                 // the track's cascades drawn again
         long long shadow_triangles = 0;
         int reflection_draws = 0;                // into the reflection map's faces
         long long reflection_triangles = 0;
@@ -547,7 +549,7 @@ public:
     // glints sharp. 0: none, the eyes drawn by a shader without that light's code.
     void set_lights_low_top(float share) { low_top_ = std::clamp(share, 0.0f, 1.0f); }
     // The track's cascades drawn again at the next draw_shadows (its items changed).
-    void invalidate_shadows() { for (bool& d : shadow_frame_.drawn) d = false; }
+    void invalidate_shadows() { shadow_frame_.turns.forget(); }
     // Meshes of grass and bushes (MeshSurface::grass) drawn, or left out of every pass (the track's cascades drawn
     // again as it changes).
     void set_grass(bool on) {
@@ -663,10 +665,7 @@ private:
         int travelling = -1;  // the travelling items'
         gr::Mat4 view_proj[5];
         float texel[5] = {};
-        bool drawn[3] = {};   // the track's cascade holds the items for cell[i]
-        long long cell[3][3] = {};
-        int next = 0;         // the cascade first in turn to be drawn again
-        gr::Vec3 sun;
+        ShadowTurns turns;    // what the track's cascades were drawn for, and which are due
         gr::Vec3 eye;         // where the eyes were at the last draw
     } shadow_frame_;
     // The eyes' pipelines, by how a pass's pixels take the lights (forward.frag): each adding up its tile's; from the

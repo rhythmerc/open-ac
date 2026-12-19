@@ -391,7 +391,7 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     if (live.eye_width > 0)
         ImGui::TextDisabled("Draws %dx%d", int(std::lround(float(live.eye_width) * live.render_scale)) & ~1,
                             int(std::lround(float(live.eye_height) * live.render_scale)) & ~1);
-    if (choices("MSAA", {{"Off", 1}, {"2x", 2}, {"4x", 4}}, live.msaa)) live.taa_car = live.msaa == 1;
+    if (choices("MSAA", {{"Off", 1}, {"2x", 2}, {"4x", 4}}, live.msaa) && live.msaa == 1) live.taa_car = true;
     ImGui::SetItemTooltip("Samples a pixel: smoother edges. Changing it takes a moment. Without it, TAA takes in the car "
                           "too, whose edges nothing else smooths");
     ImGui::BeginDisabled(!live.taa_available);

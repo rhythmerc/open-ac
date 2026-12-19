@@ -80,6 +80,13 @@ TEST(headset_args_keep_taa_sharpening) {
     CHECK(std::count(again.begin(), again.end(), "--dynamic-least") == 0 && at(again, "--least-resolution") == "50");
     CHECK(std::count(lines.begin(), lines.end(), "--taa-sharpen") == 1);
     CHECK(std::count(lines.begin(), lines.end(), "--taa-sharpen-fixed") == 0);
+    // The car in TAA: on, and only its being off is written (an older file's "--taa-car" goes).
+    CHECK(with_headset({"--taa-car"}, plain) == with_headset({}, plain));
+    HeadsetOptions without_car = plain;
+    without_car.taa_car = false;
+    CHECK(plain.taa_car && std::count(lines.begin(), lines.end(), "--no-taa-car") == 0);
+    lines = with_headset(with_headset(lines, without_car), without_car);
+    CHECK(std::count(lines.begin(), lines.end(), "--no-taa-car") == 1);
     HeadsetOptions fixed;
     fixed.taa_sharpen = 0.5f, fixed.taa_sharpen_by_size = false;
     lines = with_headset(lines, fixed);

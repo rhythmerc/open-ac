@@ -142,7 +142,7 @@ struct HeadsetOptions {
     bool taa_sharpen_by_size = true;
     float taa_spread = -1;    // the jitter's reach, of a pixel (below 0: half of one, all of one without MSAA)
     float texture_bias = -1;   // the world's pictures' mip bias while TAA is on (below 0: sharper)
-    bool taa_car = false;     // the car too (else only what is around it)
+    bool taa_car = true;      // the car too (else only what is around it): on since 2026-12-19, the cabins lit and their edges seen
     bool taa_auto = false;    // with taa and dynamic_resolution: 2x MSAA in its place while the eyes would be below 0.75 of their
                               // size with it (render/dynamic_resolution.h, TAA Auto)
     bool taa_mirrors = true;  // the mirrors' pictures too

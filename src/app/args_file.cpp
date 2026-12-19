@@ -223,7 +223,7 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
          "--render-scale", "--sharpening", "--msaa", "--mirror-msaa", "--reflection-size", "--reflection-faces", "--grass", "--lock-warning",
          "--steer-push-hz", "--other-hand", "--lights-scale", "--fade-sky", "--record-races", "--least-resolution", "--dynamic-least", "--taa-sharpen"},
         {"--space-warp", "--half-rate", "--warp-head-only", "--dynamic-resolution", "--dynamic-upscale", "--no-dynamic-upscale", "--no-hud", "--no-debug-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo", "--warp-edges", "--warp-near-only",
-         "--taa", "--taa-auto", "--taa-soft", "--taa-car", "--taa-sharpen-fixed", "--no-mirror-taa", "--tutorial-always", "--tutorial-seen", "--shift-tutorial-seen"});
+         "--taa", "--taa-auto", "--taa-soft", "--taa-car", "--no-taa-car", "--taa-sharpen-fixed", "--no-mirror-taa", "--tutorial-always", "--tutorial-seen", "--shift-tutorial-seen"});
     out = without(out, feel::haptic_value_keys(), feel::haptic_switch_keys());
     auto add = [&](const char* key, const std::string& value) {
         if (!value.empty()) out.push_back(key), out.push_back(value);
@@ -272,7 +272,7 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
     std::snprintf(reach, sizeof reach, "%g", double(h.taa_sharpen));
     add("--taa-sharpen", reach);
     if (!h.taa_sharpen_by_size) out.push_back("--taa-sharpen-fixed");
-    if (h.taa_car) out.push_back("--taa-car");
+    if (!h.taa_car) out.push_back("--no-taa-car"); // (on unless turned off: before 2026-12-19 off unless "--taa-car")
     if (!h.taa_mirrors) out.push_back("--no-mirror-taa");
     add("--msaa", std::to_string(h.msaa));
     add("--mirror-msaa", std::to_string(h.mirror_msaa));
