@@ -29,7 +29,7 @@ struct PlayerSettings {
     // the weather's clouds and rain are the weather's). A PC's under Picture, the headset's under View.
     bool enhanced_lighting = true;
     bool dynamic_resolution = true;
-    int min_resolution = 70; // the least dynamic resolution goes to, percent of the resolution chosen (the headset's)
+    int min_resolution = 50; // the least dynamic resolution goes to, percent of the resolution chosen (the headset's)
     bool space_warp = true;
     // The wheel in the hands: its turn, lock to lock.
     int wheel_degrees = 360;

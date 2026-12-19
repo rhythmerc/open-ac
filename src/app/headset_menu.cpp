@@ -366,10 +366,10 @@ void HeadsetMenu::draw_display(float height, Live& live) {
         ImGui::TextDisabled("now %d%%", int(std::lround(live.dynamic_size * 100)));
     }
     ImGui::BeginDisabled(!live.dynamic_resolution);
-    choices("Least", {{"60%", 60}, {"70%", 70}, {"80%", 80}, {"90%", 90}}, live.dynamic_least);
+    choices("Least", {{"50%", 50}, {"60%", 60}, {"70%", 70}, {"80%", 80}, {"90%", 90}}, live.dynamic_least);
     ImGui::SetItemTooltip("The least dynamic resolution goes to, of the resolution above, a side (the pause screen's "
                           "Minimum Resolution); below it frames are let go late");
-    choices("Hold", {{"Off", 0}, {"100%", 100}, {"90%", 90}, {"80%", 80}, {"70%", 70}}, live.dynamic_hold);
+    choices("Hold", {{"Off", 0}, {"100%", 100}, {"90%", 90}, {"80%", 80}, {"70%", 70}, {"60%", 60}, {"50%", 50}}, live.dynamic_hold);
     ImGui::SetItemTooltip("Holds dynamic resolution at that much of the resolution above, a side (with Upscale, the part of "
                           "TAA's picture drawn), whatever the load (for comparisons; \"now\" counts the headset's own size)");
     ImGui::EndDisabled();

@@ -116,8 +116,11 @@ TEST(dynamic_resolution_has_a_least_size_and_sits_out_pauses) {
     render::DynamicResolution d;
     d.set_most(1.2f);
     run(d, 60, steady(40));
+    CHECK(std::fabs(d.size() - 0.6f) < 1e-5f); // (half the size chosen)
+    d.set_most(0.8f); // half of it is below the least of the headset's own
+    run(d, 60, steady(40));
     CHECK(std::fabs(d.size() - render::DynamicResolution::kLeast) < 1e-5f);
-    d.set_most(0.6f); // chosen below that: no higher, and no lower
+    d.set_most(0.45f); // chosen below that: no higher, and no lower
     CHECK(d.share() == 1.0f);
     run(d, 60, steady(40));
     CHECK(d.share() == 1.0f);
@@ -361,4 +364,10 @@ TEST(dynamic_resolution_holds_a_floor_of_the_size_chosen) {
     // Another floor starts again from the size chosen.
     d.set_most(1.5f, 0.6f);
     CHECK(d.share() == 1.0f);
+    // Frames shown another way (another refresh rate: another budget) keep the size and the floor.
+    for (int i = 0; i < 20 * 32; ++i) d.drawn(22 + 6.6 * d.size() * d.size(), d.size()), d.frame(i % 3 == 2 ? 1.5 * kBudget + 0.5 : kBudget, kBudget, 5);
+    CHECK(std::fabs(d.size() - 0.9f) < 1e-5f);
+    d.restart();
+    d.set_most(1.5f, 0.6f);
+    CHECK(std::fabs(d.size() - 0.9f) < 1e-5f);
 }

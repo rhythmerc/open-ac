@@ -248,7 +248,7 @@ struct HeadsetScene {
     virtual bool dynamic_resolution() const { return false; }
     // With it and TAA: only the eyes' drawn part smaller, TAA enlarging it to the size chosen (render::part_of's upscale).
     virtual bool dynamic_upscale() const { return false; }
-    virtual int dynamic_least() const { return 70; } // the least it goes to, percent of the size chosen
+    virtual int dynamic_least() const { return 50; } // the least it goes to, percent of the size chosen
     virtual int dynamic_hold() const { return 0; } // above 0: held at so many percent of the size chosen, a side
                                                    // (for comparisons)
     bool dynamic_available = false;
