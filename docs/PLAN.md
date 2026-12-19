@@ -777,6 +777,11 @@ Everything known to be left, in one place; each item's facts are in the document
 - Not planned yet: pit stops, fuel and tire wear, damage, flags and penalties, qualifying. Online is open-ac's own,
   peer to peer (docs/MULTIPLAYER.md).
 
+**Lighting** (LIGHTING.md):
+- Exposure that adapts (2026-12-18): the picture's dynamic range is narrow, so a dark cabin and a sunlit road are made to
+  fit by lifting the shade. Brighter in a cabin or a tunnel, darker out in the sun, by what is looked at, would leave the light
+  itself alone; under Enhanced only. The cabins' bounce waits for it (docs/LIGHTING.md "Cabins").
+
 **Frame rate on the Quest** ("Dynamic resolution", "A full grid's frame, by part"):
 - A full grid at eyes 1.5 runs 31 to 32 fps, about 3 ms over. Left to cut: space warp's motion pass (3.3 ms, all the
   geometry again), the mirrors (2.2), TAA (2.2); the other cars' draws (about 22 a car) drawn as instances.
