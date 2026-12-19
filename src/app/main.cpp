@@ -177,7 +177,7 @@
 //            [--sun-glare on | off] [--sun-haze on | off] [--sky-shade on | off] the day's sun: its glare and disc, the haze
 //                                                        towards it, the shade's blue (docs/LIGHTING.md "The day's sun")
 //            [--simulated-sky on | off]                  the day's sky from the sunlight the air scatters (light/atmosphere.h)
-//            [--window-reflections car | maps | sky | still]  what the track's windows mirror (docs/LIGHTING.md "Windows")
+//            [--window-reflections sky | car | maps | still]  what the track's windows mirror (docs/LIGHTING.md "Windows")
 //            [--car-paint on | off] [--car-paint-by name=number,...]  the cars' clear coat, chrome and glass, and their levels
 //                                                        (docs/LIGHTING.md "Car paint")
 //            [--cloud-shade on | off]                    the clouds' shadows where each falls on the track (docs/CLOUDS.md)

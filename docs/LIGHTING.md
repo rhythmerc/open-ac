@@ -785,12 +785,12 @@ A building's window mirrored what stands about the player's car: the one reflect
 a window slid along with the car. To compare, with steady reflections (the Cars tab's Windows; kept by a restart, not saved), for the track's surfaces that mirror as glass does
 (`is_window`: `fresnelMaxLevel` 0.15 or more, `ksSpecularEXP` 40 or more, no road):
 
-- `car` (the default, until one is chosen): the car's map, as from where the car is now.
+- `car`: the car's map, as from where the car is now.
 - `maps`: a map for the windows within each 14 m of the ground, 128 texels a side (1 MB), up to 24 of them within 150 m, drawn
   from their middle without the house that stands about it, one face a frame, the nearest first; kept until a nearer place needs
   it, drawn again when the light has changed (the sun's way by 2 degrees, its level by 5%) or, with lamps lit, once within 40 m. Looked up at the distances the map holds. A
   window without a map yet, or a mesh wider than 80 m (one map cannot stand for it), is as `still`.
-- `sky`: the sky's colours alone, no map read.
+- `sky` (the default, until the cost of `maps` on the Quest is measured): the sky's colours alone, no map read; none under the horizon, as AC's.
 - `still`: the car's map by direction alone.
 
 Measured at Highlands' start, the house beside the grid from one camera, the car in four places over 55 m: its ground-floor windows
@@ -798,8 +798,9 @@ change by up to 3.7 levels of 255 with `car` and `still`, by 0.0 with `maps` and
 own place, as the cars' paint does, was tried first: up to 7.4 (more steps do not settle), as the map cannot see what a window 20 m off faces.
 
 ✔ Assetto Corsa shows the sky alone in these windows, as `sky` does, whatever its reflections' setting
-(`ksPerPixelMultiMapSimpleRefl`: docs/formats/assetto_corsa.md "Glass and reflections"; the same house photographed). `still` is how
-it looks its map up for the other reflecting materials.
+(`ksPerPixelMultiMapSimpleRefl`: docs/formats/assetto_corsa.md "Glass and reflections"; the same house photographed), and so does the Vanilla
+preset, where it is the material that says so (`MeshSurface::mirrors_sky`: every `*SimpleRefl`), not `is_window`'s numbers. `still` is
+how it looks its map up for the other reflecting materials.
 
 ## Lamps on cars (`--car-lamp-glints on | off`; `render::Lighting::car_glints`)
 

@@ -185,7 +185,7 @@ struct Lighting {
     // collects, damp where it drains. Else it is wet alike all over.
     bool puddles = false;
     bool steady_reflections = false; // light::Look::steady_reflections
-    light::Windows windows = light::Windows::Car; // with them, what the track's windows mirror (light::LightLevels::windows)
+    light::Windows windows = light::Windows::Sky; // with them, what the track's windows mirror (light::LightLevels::windows)
     // The lamps' glints on the cars (light::Look::car_glints; docs/LIGHTING.md "Lamps on cars"): each lamp's highlight
     // as a car's mirror shows it (its share, as sharp as its reflection, normalized), and the reflection map's lamps
     // (a CSP config's glow) held at kCubeGlowMost rather than at the display's white.

@@ -299,7 +299,15 @@ depth. No mesh of the stock Abarth, Magione, Imola or Drift sits under a mirrore
   wall shows, blurred by the lane's gloss.
 - ✔ `ksPerPixelMultiMapSimpleRefl` (the houses of Highlands) mirrors the sky alone, whatever `FACES_PER_FRAME`: the same house from
   the same camera with 0 and with 6, its windows 0.0 to 0.1 levels apart, while the barriers and cobbles beside it
-  (`ksPerPixelMultiMap` and its kin) change. ❓ Not drawn so yet under Vanilla.
+  (`ksPerPixelMultiMap` and its kin) change. `ksPerPixelSimpleRefl` does too (the glass of Zandvoort's pit tower: 0.2 to 0.3
+  apart, the pit wall's glass beside it 10). Drawn so (`MeshSurface::mirrors_sky`): the house's ground-floor windows came to
+  within 7 levels of AC's, from 13 to 31 under it.
+- ✔ That sky ends under the horizon: an upright pane mirrors, at each of its pixels, the height that pixel is seen at, and the
+  tower's, photographed from six heights, falls in a straight line from the horizon's colour to nothing at 8 degrees below it
+  (`1 + y / 0.14` of a ray going `y` up), alike under `3_clear` and `7_heavy_clouds`. Its clouds are not in it.
+  ❓ The tower's panes (`isAdditive` 0) come out near AC's where they mirror (62, 74, 102 at 8 degrees up under `3_clear`, ours
+  71, 83, 97) but not the same way: AC's pane is lighter itself (31, 29, 29 where it mirrors nothing, ours 5, 6, 7) and
+  mirrors less.
 - `ksWindscreen` (`INT_Vetro`, the windscreen seen from inside): blended (blend 1), its alpha-tested byte 0, `ksAlphaRef`
   0.5. Its picture is light grey (mean 191) and mostly faint: 56 % of it at alpha 0.1 or less, 35 % from 0.1 to 0.5,
   8 % above (the dark border band). ❓ Read so: a blended material's `ksAlphaRef` above 0 cuts its pixels at or

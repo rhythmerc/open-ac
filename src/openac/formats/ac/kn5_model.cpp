@@ -46,6 +46,7 @@ std::array<float, 3> apply(const std::array<float, 16>& m, const float p[3], flo
 //  Any other with fresnelC or fresnelMaxLevel above 0: a reflection from fresnelC, rising with fresnelEXP to at most
 //      fresnelMaxLevel (or fresnelC, if more). ksMultilayer_fresnel_nm's ground reflects nothing in AC's picture:
 //      its numbers (and tarmacSpecularMultiplier) weigh the sun's specular by the view, in place of ksSpecular.
+//      The *SimpleRefl (ksPerPixelMultiMapSimpleRefl, ksPerPixelSimpleRefl) reflect the sky alone.
 //  Custom Shaders Patch's *_emissive (ksPerPixelMultiMap_emissive, _AT_emissive, _NMDetail_emissive): the emission
 //      times txEmissive's colour too, and not times the base picture with emSkipDiffuseMap 1; with emChannelsMode 1,
 //      times txEmissive's red (its green, blue and alpha weigh ksEmissive1 .. 3, not drawn).
@@ -184,6 +185,7 @@ render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, Te
         s.fresnel_max = std::max(base, max);
         s.fresnel_exp = std::max(mt.value("fresnelEXP", 5.0f), 0.0f);
         s.coat = coat_of(mt, s.fresnel_c, s.fresnel_max);
+        s.mirrors_sky = mt.shader.find("SimpleRefl") != std::string::npos;
     }
     if (mt.shader == "ksMultilayer_fresnel_nm") {
         s.glare = true;

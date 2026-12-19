@@ -3148,7 +3148,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         if (!cube && !mirror && reflection_steady_ && windows_ != light::Windows::Car && is_window(q)) {
             const WindowMap* w = windows_ == light::Windows::Maps ? window_map(q) : nullptr;
             fu.window[3] = -1;
-            if (windows_ == light::Windows::Sky) fu.layers[3] = 0;
+            if (windows_ == light::Windows::Sky) fu.layers[3] = -1;
             if (w && w->ready) {
                 fu.window[0] = w->at.x, fu.window[1] = w->at.y, fu.window[2] = w->at.z, fu.window[3] = kWindowSphere;
                 fu.layers[3] = float(kWindowMapSide);
@@ -3157,6 +3157,8 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
                 own_map = slot7_window_ = true;
             }
         }
+        // (As AC draws it; with the windows given more, the track's as they are, the cars' as every paint and glass.)
+        if (own && own->mirrors_sky && (!reflection_steady_ || (windows_ == light::Windows::Sky && !q.item->moves && !q.item->travels))) fu.layers[3] = -1;
         if (!own_map && slot7_window_) {
             const SDL_GPUTextureSamplerBinding wb{reflection_ready() ? reflection_texture_ : reflection_blank_, reflection_levels_};
             SDL_BindGPUFragmentSamplers(pass, 7, &wb, 1);

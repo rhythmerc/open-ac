@@ -72,6 +72,9 @@ struct MeshSurface {
     // the normal, at most fresnel_max (at least fresnel_c; 0: no reflection); on an opaque mesh times the base
     // picture's alpha.
     float fresnel_c = 0, fresnel_exp = 5, fresnel_max = 0;
+    // What it mirrors is the sky alone, never what stands around (AC's *SimpleRefl materials: Highlands' houses), but where
+    // the track's windows are given more (Lighting::windows).
+    bool mirrors_sky = false;
     // A car's mirror (its mirrors.ini): it shows what is behind, unlit (ForwardRenderer::draw_mirror), once that is
     // drawn.
     bool mirror = false;
@@ -119,7 +122,7 @@ inline bool same_look(const MeshSurface& a, const MeshSurface& b) {
            same(a.nm_scale, b.nm_scale, 2) && a.variation == b.variation && a.gain == b.gain && a.glare == b.glare && a.glare_c == b.glare_c &&
            a.glare_tarmac == b.glare_tarmac && a.glare_exp == b.glare_exp && a.glare_max == b.glare_max && a.maps == b.maps &&
            a.emissive == b.emissive && a.emissive_red == b.emissive_red && a.emissive_plain == b.emissive_plain && a.fresnel_c == b.fresnel_c &&
-           a.fresnel_exp == b.fresnel_exp && a.fresnel_max == b.fresnel_max && !a.mirror && !b.mirror && !a.windscreen && !b.windscreen &&
+           a.fresnel_exp == b.fresnel_exp && a.fresnel_max == b.fresnel_max && a.mirrors_sky == b.mirrors_sky && !a.mirror && !b.mirror && !a.windscreen && !b.windscreen &&
            a.in_mirrors == b.in_mirrors && a.wet == b.wet && a.coat == b.coat && a.adjust == b.adjust;
 }
 // (Grows when MeshSurface does: a reminder to add its new field to same_look. thin_tail is not of its look: the eyes draw

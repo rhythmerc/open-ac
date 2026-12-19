@@ -778,7 +778,7 @@ void HeadsetMenu::draw_cars(float height, Live& live) {
     labeled("Windows", [&] {
         const float w = (ImGui::GetContentRegionAvail().x - 3 * ImGui::GetStyle().ItemSpacing.x) / 4;
         static const char* const kLabels[] = {"Car's", "Maps", "Sky", "Still"};
-        static const char* const kTips[] = {"As before: the car's reflection, as from where the car is now", "Each group of windows its own reflection, drawn from where it is",
+        static const char* const kTips[] = {"The car's reflection, as from where the car is now", "Each group of windows its own reflection, drawn from where it is",
                                             "The sky's colour alone, as Assetto Corsa's houses show", "The car's reflection by direction alone, not moved to where the car is now"};
         for (int k = 0; k < 4; ++k) {
             if (k) ImGui::SameLine();

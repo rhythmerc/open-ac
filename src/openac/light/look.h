@@ -152,7 +152,7 @@ std::string car_paint_text(const CarPaint& p);
 // (the night's own is decoded instead), the moon's light times this (on the scene and the clouds; not its disc), and
 // the night sky's own brightness times this (light::scale_night_sky); the stars' (--stars); the moon's glare (--moon-glow).
 struct LightLevels {
-    Windows windows = Windows::Car; // (--window-reflections; with steady reflections)
+    Windows windows = Windows::Sky; // (--window-reflections; with steady reflections; `sky` until the maps' cost on the Quest is known)
     float ambient = 0.15f, moon = 1, night_sky = 1, stars = 1, moon_glow = 1;
     CarPaint paint; // (the cars')
     bool operator==(const LightLevels&) const = default;

@@ -55,7 +55,8 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 layers;   // x: 0 the texture alone, 1 times detail r at the UVs times scale.x, 2 times the four details weighed by
                    // the mask, each at the model's x and z (metres) times its scale, their alpha times the texture's and the gain the specular's weight,
                    // 3 the same with each at the UVs times its scale and scale_v, 4 times 1 + gain (detail r - 0.5) at
-                   // the model's x and z times scale.x and scale_v.x; y: gain; z: 0; w: the reflection map's side once it is drawn (else 0)
+                   // the model's x and z times scale.x and scale_v.x; y: gain; z: 0; w: the reflection map's side once it is drawn (else 0: the sky's
+                   // colours; -1: those alone for good, none under the horizon)
     vec4 scale;    // the details' multipliers (r, g, b, a)
     vec4 sun_color; // rgb: the sun's colour (times sun.w); w: added to the pictures' mip level (0; below: sharper)
     vec4 horizon;  // rgb: the sky's colour at the horizon (display space); w: the most of the fog's share (0: none)
@@ -1015,6 +1016,8 @@ void main() {
             if (target.w > 0.5) seen = pow(max(seen, vec3(0.0)), vec3(1.0 / 2.2));
         } else {
             seen = sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sky_sun.rgb, sky_ambient.rgb, sky_ambient.w, vec4(0.0));
+            // (A window that mirrors the sky alone: none of it from 8 degrees under the horizon down, as measured in AC.)
+            if (layers.w < 0.0) seen *= clamp(1.0 + r.y / 0.14, 0.0, 1.0);
         }
         // Standing water passes on to what is under it only what its surface does not mirror, on the way in and out:
         // at a glance a puddle is all mirror.

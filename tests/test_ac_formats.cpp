@@ -710,6 +710,15 @@ TEST(ac_model_surfaces) {
     CHECK(glow_name(glows[1].emissive) == "a.dds" && !glows[1].emissive_red && !glows[1].emissive_plain);
     CHECK(glow_name(glows[2].emissive) == "b.dds" && glows[2].emissive_red && glows[2].emissive_plain);
     CHECK(surfaces[1].emissive < 0 && glows[0].emissive < 0);
+    // The *SimpleRefl materials mirror the sky alone, the others what is around; one that reflects nothing, nothing.
+    ac::Kn5 house = m;
+    house.materials[1].shader = "ksPerPixelMultiMapSimpleRefl", house.materials[2].shader = "ksPerPixelSimpleRefl";
+    std::vector<render::MeshSurface> panes;
+    ac::kn5_model(house, {}, notes, &panes);
+    CHECK(panes[1].mirrors_sky && panes[1].fresnel_max == 0.5f && panes[1].maps >= 0 && !panes[2].mirrors_sky && !surfaces[1].mirrors_sky);
+    render::MeshSurface around = panes[1];
+    around.mirrors_sky = false;
+    CHECK(render::same_look(panes[1], panes[1]) && !render::same_look(panes[1], around));
     // Not asked for: the base pictures alone.
     CHECK(ac::kn5_model(m, {}, notes).textures.size() == 2);
 }
