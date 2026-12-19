@@ -32,6 +32,7 @@
 // with Lighting::linear, in linear light.
 
 #include "openac/render/shadow_turns.h"
+#include "openac/light/look.h"
 #include "openac/render/lights.h"
 #include "openac/render/surface.h"
 
@@ -188,6 +189,9 @@ struct Lighting {
     // as a car's mirror shows it (its share, as sharp as its reflection, normalized), and the reflection map's lamps
     // (a CSP config's glow) held at kCubeGlowMost rather than at the display's white.
     bool car_glints = false;
+    // The cars' paint, chrome and glass in linear light (light::Look::car_paint; docs/LIGHTING.md "Car paint"), at these
+    // levels; none without linear light.
+    std::optional<light::CarPaint> paint;
     // How wet the cars are (light::Look::car_wet; docs/RAIN.md "Wet cars"), 0..1: their paint, glass and chrome
     // mirror more and more sharply, their other parts darker and glossier with water's own mirror, as far as they see
     // the sky. 0: dry.
@@ -633,6 +637,7 @@ private:
         bool depth_clip = false; // what is nearer than the near plane cut away (else pressed onto it, as SDL does)
         bool coverage = true;    // alpha-tested meshes: their alpha the share of the samples they cover (several samples)
         bool keep_alpha = false; // the target's alpha left as it was (blended: taken towards 0 as far as it hides)
+        bool premultiplied = false; // blended: the shader's colour is already times its alpha (forward.frag CARS)
     };
     SDL_GPUGraphicsPipeline* mesh_pipeline(SDL_GPUShader* vs, SDL_GPUShader* fs, Kind kind, const PipelineTarget& t);
     SDL_GPUGraphicsPipeline* sky_pipeline(const PipelineTarget& t);
@@ -710,7 +715,7 @@ private:
     // Whether a mesh in the eyes is drawn in the cars' form: a car's (moving or travelling) while their lamps glint or
     // they are wet.
     static bool car_form(const Queued& q, const Lighting& light) {
-        return (q.item->moves || q.item->travels) && (light.car_glints || light.car_wetness > 0);
+        return (q.item->moves || q.item->travels) && (light.car_glints || light.paint || light.car_wetness > 0);
     }
     bool car_form_bound_ = false; // the eyes' pass has its cars' pipelines bound
     // Whether an opaque mesh in the eyes is drawn with the rain landing on it (Lighting::Landing): a still item's road

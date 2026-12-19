@@ -162,6 +162,16 @@ struct FragmentUniforms {
                           // ripple's tilt and radius at most, the share of a life a drop splashes
 };
 
+// The cars' form's (forward.frag CARS), in the rain landing's place: what mirrors light in a car's material
+// (MeshSurface::Coat as a number; Lighting::paint), its share met square on, its weight, its gloss at least (wet); the
+// sun's glint's strength, the lamps' broad highlight's share, where highlights bend to white (1: not), how far a glint
+// widens; the player's car's middle and 1 to look the reflection up from each point; its sharpest mirror's exponent and
+// the sun's glint's.
+struct CarUniforms {
+    float coat[4], coat_light[4], coat_from[4], coat_sharp[4];
+};
+constexpr float kCoatSharp = 400, kCoatSun = 1500;
+
 // shaders/rain.vert's and rain.frag's (std140: vec4s and mat4s).
 struct RainVertexUniforms {
     float view_proj[2][16];
@@ -512,7 +522,7 @@ SDL_GPUGraphicsPipeline* ForwardRenderer::mesh_pipeline(SDL_GPUShader* vs, SDL_G
     if (blend) {
         SDL_GPUColorTargetBlendState& b = color.blend_state;
         b.enable_blend = true;
-        b.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+        b.src_color_blendfactor = t.premultiplied ? SDL_GPU_BLENDFACTOR_ONE : SDL_GPU_BLENDFACTOR_SRC_ALPHA;
         b.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
         b.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         b.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
@@ -1773,9 +1783,11 @@ bool ForwardRenderer::make_eye_set(EyeSet& set, SDL_GPUSampleCount samples) {
         if (SDL_GPUShader *car = eye_car_fs_[e][0], *car_cut = eye_car_fs_[e][1]; car && car_cut) {
             p.car.opaque = mesh_pipeline(eye_vs_, car, Opaque, pt);
             p.car.cutout = mesh_pipeline(eye_vs_, car_cut, Cutout, pt);
-            p.car.blended = mesh_pipeline(eye_vs_, car_cut, Blended, pt);
+            PipelineTarget times = pt, times_marked = marked;
+            times.premultiplied = times_marked.premultiplied = true;
+            p.car.blended = mesh_pipeline(eye_vs_, car_cut, Blended, times);
             p.car.cutout_marked = mesh_pipeline(eye_vs_, car_cut, Cutout, marked);
-            p.car.blended_marked = mesh_pipeline(eye_vs_, car_cut, Blended, marked);
+            p.car.blended_marked = mesh_pipeline(eye_vs_, car_cut, Blended, times_marked);
         }
     }
     set.sky = sky_pipeline(pt);
@@ -2419,7 +2431,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
     // they cover is not shaded; and in their own form (car_form) the pipeline then changes once or twice a kind (the
     // nearest still first within each). The blended keep their order and change as they go.
     for (Kind kind : {Opaque, Cutout})
-        if (cars_first_ || light.car_glints || light.car_wetness > 0)
+        if (cars_first_ || light.car_glints || light.paint || light.car_wetness > 0)
             std::stable_partition(queue_[kind].begin(), queue_[kind].end(), [](const Queued& q) { return q.item->moves || q.item->travels; });
     for (Kind kind : {Opaque, Cutout, Blended}) {
         if (kind == Blended) {
@@ -3090,7 +3102,30 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.emissive[3] = q.item->moves || q.item->travels ? 1.0f : 0.0f; // (off the ground: the lights on it not looked up)
         if (!mirror) std::copy(std::begin(lights_grid_), std::end(lights_grid_), fu.lights);
         // (The rain landing's numbers only to its own shader: the others' block ends before them.)
-        SDL_PushGPUFragmentUniformData(cmd, 0, &fu, rippling_bound_ ? sizeof(fu) : Uint32(offsetof(FragmentUniforms, glints)));
+        // (The cars' form has its own in their place: the mirrors' pictures are drawn with it whatever they show.)
+        if (into == MirrorPicture || car_form_bound_) {
+            struct {
+                FragmentUniforms f;
+                CarUniforms c;
+            } all{fu, {}};
+            CarUniforms cu{};
+            cu.coat_light[1] = cu.coat_light[2] = 1;
+            if (into == Eyes && on_car && light.paint && light.linear && own && !mirror) { // (a mirror shows no reflections)
+                const light::CarPaint& p = *light.paint;
+                using Coat = MeshSurface::Coat;
+                cu.coat[0] = float(own->coat), cu.coat[1] = p.coat * (1 + 0.5f * light.car_wetness); // (wet: the water's surface over the coat's)
+                cu.coat[2] = own->coat == Coat::Metal ? p.metal : own->coat == Coat::Glass ? p.glass : 1.0f, cu.coat[3] = light.car_wetness;
+                cu.coat_light[0] = p.sun, cu.coat_light[1] = own->coat == Coat::Lacquer ? p.sheen : 1.0f, cu.coat_light[2] = fu.emission[0] > 0 || fu.emission[1] > 0 || fu.emission[2] > 0 ? 1.0f : p.shoulder, cu.coat_light[3] = p.steady;
+                cu.coat_from[0] = reflection_centre_.x, cu.coat_from[1] = reflection_centre_.y, cu.coat_from[2] = reflection_centre_.z;
+                cu.coat_from[3] = p.own_place ? 1.0f : 0.0f;
+                cu.coat_sharp[0] = kCoatSharp * p.sharp, cu.coat_sharp[1] = kCoatSun * p.sharp * p.sharp, cu.coat_sharp[2] = std::lerp(p.around, std::max(p.around, 1.0f), light.car_wetness); // (rain's sky is no brighter than its light)
+            }
+            std::byte* const bytes = reinterpret_cast<std::byte*>(&all);
+            std::memcpy(bytes + offsetof(FragmentUniforms, glints), &cu, sizeof cu);
+            SDL_PushGPUFragmentUniformData(cmd, 0, bytes, Uint32(offsetof(FragmentUniforms, glints) + sizeof cu));
+        } else {
+            SDL_PushGPUFragmentUniformData(cmd, 0, &fu, rippling_bound_ ? sizeof(fu) : Uint32(offsetof(FragmentUniforms, glints)));
+        }
         const Uint32 count = q.run_count ? q.run_count : p.index_count; // (joined: the meshes after it too)
         SDL_DrawGPUIndexedPrimitives(pass, count, 1, q.mesh->index_offset + p.first_index, q.mesh->vertex_offset, 0);
         if (stats) {

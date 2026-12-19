@@ -135,8 +135,8 @@ public:
     enum class Action { None, Back, Restart, ResetCar, Recenter, Leave, PlayExit, PlayEntrance, PlayBoth };
     // Leave: to the launcher. Play...: the drive's fades shown as it stays, then the panel again
     // Its pages (tabs).
-    enum class Tab { Drive, Display, Light, Wheel };
-    static constexpr int kTabs = 4;
+    enum class Tab { Drive, Display, Light, Cars, Wheel };
+    static constexpr int kTabs = 5;
 
     // `current`: the drive running now (its track's folder says where the content folder is).
     HeadsetMenu(SDL_Renderer* renderer, const DriveOptions& current);
@@ -167,6 +167,7 @@ private:
     void draw_drive(float height);
     void draw_display(float height, Live& live);
     void draw_light(float height, Live& live);
+    void draw_cars(float height, Live& live);
     void draw_wheel(float height, Live& live);
     void fit(const char* where, bool height = false); // after a window's content: what ran past it, into cut_off_
     void draw_vibration(int w, int h, Live::Vibration& v);

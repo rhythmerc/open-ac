@@ -150,6 +150,7 @@ headlamps, steady reflections, lamps on cars, cabin bounce, the moonlit sky, the
 | Falling rain | `--rain-drops on \| off` | Streaks about the eyes (docs/RAIN.md). |
 | Spray | `--spray on \| off` | The haze the cars ahead throw up off a wet road (docs/RAIN.md). |
 | Car glints | `--car-lamp-glints on \| off` | The lamps (headlamps, tail lamps, the track's) glint on the cars' paint, glass and chrome as their mirror shows them; the reflection map's lamps brighter than white ("Lamps on cars" below). |
+| Car paint | `--car-paint on \| off` | The cars' paint under a clear coat, their chrome and glass mirroring whole, the sun's glint in them, in linear light ("Car paint" below). |
 | Cabin bounce | `--cabin-bounce on \| off` | The sun's light thrown back into the cars' cabins by the road about them, in linear light ("Cabins" below). |
 | Wet cars | `--car-wet on \| off` | With rain: the cars as wet as the road, their paint mirroring more and more sharply, tyres and trim darker and glossier (docs/RAIN.md "Wet cars"). |
 
@@ -745,6 +746,38 @@ Five levels are for the eye to settle, in the headset, by the debug panel's Ligh
 - **Moon glow** (`--moon-glow`, 1): times the moon's glare and its light within the clouds before it (with Moonlit sky).
 
 A restart of the drive keeps them, nothing saves them; the log has what was chosen ("light levels: ...").
+
+## Car paint (`--car-paint on | off`; `render::Lighting::paint`, `light::CarPaint`)
+
+Cars looked wrapped in matte film: the reflection map is good, but a paint's 5 to 7% of it was added in display space, where
+a share of 0.05 of a bright sky lifts black by 10 levels of 255 (in linear light, as light adds up, by 52); the sun's disc was not
+in it at all; and a window's reflection was cut by the window's own alpha. With the switch (Enhanced, linear light alone; the
+cars' form of `forward.frag`, so the track's pixels pay nothing):
+
+- **What mirrors** is told by the material's numbers (`MeshSurface::Coat`, kn5_model.cpp `coat_of`; nothing tuned a car): lacquer
+  where `isAdditive` is 2 (172 of the game's 178 cars mark theirs so; wrong on 3 of 494 materials named as leather or cloth)
+  or a `ksPerPixelMultiMap_damage*` shader with `fresnelMaxLevel` 0.15 or more; metal, opaque with `fresnelC` 0.15 or more;
+  glass, blended with `fresnelMaxLevel` 0.2 and `ksSpecularEXP` 100 or more (the windscreen from inside, `ksWindscreen`, not).
+  Anything else is drawn as before.
+- **Lacquer**: a clear coat of 0.04 + 0.96 (1 - n.v)^5 over the paint, which is dimmed by as much; as sharp as the map is, down to
+  the material's own gloss as `txMaps` green goes from 0.6 to 0.1 (a matte skin's is about 0.02: it stays matte); weighed by
+  the root of `txMaps` blue. AC's broad highlight stays as the paint's base under the sun, at 0.3 for lamps (theirs is the glints').
+- **Metal**: AC's own share (`fresnelC`, `fresnelEXP`, `fresnelMaxLevel`), added in linear light. **Glass**: a pane's two surfaces,
+  whole whatever its alpha (the cars' blended pipelines take the colour already times its alpha).
+- **The sun** is a lobe of its own (Blinn-Phong of 1500, normalized), in the shadows and clouds as its light is.
+- **Steady**: every lobe is widened by how far the normal turns within a pixel (Tokuyoshi and Kaplanyan, 2021).
+- **Where a car is**: the reflection is looked up from each point, as far as the sphere it is taken to show (`cube_way`), so a car
+  ahead mirrors what is about it and flat panels show parallax (with steady reflections).
+- **Highlights** far past white bend to it by their brightness, not a channel at a time (a lamp's yellow went orange at its rim).
+  Glowing lamps are left out (they went pink).
+- **What is around** counts 0.6 of how bright it is shown: the sky is drawn brighter than the shade it lights, and whole it turned
+  red and orange cars pink. Wet, it goes to all of it, and the coat to 1.5 times.
+
+**By eye**: the debug panel's Cars tab has every level (`--car-paint-by name=number,...`: coat, around, sharp, metal, glass, sun, sheen, shoulder,
+steady, own_place), True to life (as made) and Showroom; kept by a restart, never saved, written to the log as chosen.
+
+Not done: other cars in the reflection map, tail lamps lighting what is behind them, ambient light from the map; AC's own
+`sunSpecular` and `sunSpecularEXP`, read by no one here and not measured in the game.
 
 ## Lamps on cars (`--car-lamp-glints on | off`; `render::Lighting::car_glints`)
 

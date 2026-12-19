@@ -33,7 +33,7 @@ Lines without(const Lines& lines, const Lines& valued, const Lines& flags) {
 // The look's lines: its preset (Vanilla too: Enhanced is the default), or each switch; then a rain set by hand (after
 // the look: it turns rain on). kLookLines are their names.
 const Lines kLookLines = {"--preset", "--lighting", "--csp-configs", "--headlamps", "--clouds", "--rain", "--wet", "--puddles", "--ripples", "--rain-drops",
-                          "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--cabin-bounce", "--moonlit-sky", "--sun-glare", "--sun-haze", "--sky-shade", "--simulated-sky", "--cloud-shade", "--car-wet"};
+                          "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--car-paint", "--cabin-bounce", "--moonlit-sky", "--sun-glare", "--sun-haze", "--sky-shade", "--simulated-sky", "--cloud-shade", "--car-wet"};
 void add_look(Lines& out, const light::Look& look, const std::optional<light::RainState>& forced) {
     auto add = [&](const char* key, const std::string& value) { out.push_back(key), out.push_back(value); };
     if (const std::string name = look.name(); name != "custom") {
@@ -55,6 +55,7 @@ void add_look(Lines& out, const light::Look& look, const std::optional<light::Ra
         add("--side-glass", look.side_glass ? "on" : "off");
         add("--steady-reflections", look.steady_reflections ? "on" : "off");
         add("--car-lamp-glints", look.car_glints ? "on" : "off");
+        add("--car-paint", look.car_paint ? "on" : "off");
         add("--cabin-bounce", look.cabin_bounce ? "on" : "off");
         add("--moonlit-sky", look.moonlit_sky ? "on" : "off");
         add("--sun-glare", look.sun_glare ? "on" : "off");
@@ -98,7 +99,7 @@ std::vector<std::string> upgraded(std::vector<std::string> lines) {
     const std::string as = *(lighting + 1) == "linear" ? "on" : "off";
     const auto bounce = at("--cabin-bounce");
     if (at("--moonlit-sky") == lines.end() && bounce != lines.end() && bounce + 1 != lines.end()) *(bounce + 1) = as;
-    for (const char* key : {"--cabin-bounce", "--moonlit-sky", "--sun-glare", "--sun-haze", "--sky-shade", "--simulated-sky", "--cloud-shade"})
+    for (const char* key : {"--car-paint", "--cabin-bounce", "--moonlit-sky", "--sun-glare", "--sun-haze", "--sky-shade", "--simulated-sky", "--cloud-shade"})
         if (at(key) == lines.end()) lines.push_back(key), lines.push_back(as);
     return lines;
 }
@@ -117,7 +118,7 @@ OtherCar opponent_of(const std::string& arg) {
 
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place) {
     Lines valued = {"--track", "--layout", "--car", "--skin", "--game", "--weather", "--time", "--sun-angle", "--lighting", "--preset", "--csp-configs", "--headlamps",
-                    "--clouds", "--rain", "--wet", "--puddles", "--ripples", "--rain-drops", "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--cabin-bounce", "--moonlit-sky", "--sun-glare", "--sun-haze", "--sky-shade", "--simulated-sky", "--cloud-shade", "--car-wet", "--wet-grip", "--rain-sound", "--rain-sound-spatial", "--wipers", "--wiper-sound",
+                    "--clouds", "--rain", "--wet", "--puddles", "--ripples", "--rain-drops", "--spray", "--splashes", "--windscreen", "--side-glass", "--steady-reflections", "--car-lamp-glints", "--car-paint", "--cabin-bounce", "--moonlit-sky", "--sun-glare", "--sun-haze", "--sky-shade", "--simulated-sky", "--cloud-shade", "--car-wet", "--wet-grip", "--rain-sound", "--rain-sound-spatial", "--wipers", "--wiper-sound",
                     "--weather-look", "--cloud-cover", "--fog-km", "--wind", "--storm", "--time-speed", "--race", "--opponent", "--traffic", "--traffic-lanes", "--traffic-cars", "--traffic-density", "--transmission", "--abs", "--tc", "--stick-assist"};
     const Lines flags = {"--free-roam"};
     if (place) valued.insert(valued.end(), {"--place", "--glide", "--follow"});
@@ -201,6 +202,7 @@ void read_look(const std::vector<std::string>& lines, DriveOptions& d) {
     if (const std::string c = value_of("--splashes"); !c.empty()) d.look.splashes = c == "on";
     if (const std::string c = value_of("--windscreen"); !c.empty()) d.look.windscreen = c == "on";
     if (const std::string c = value_of("--side-glass"); !c.empty()) d.look.side_glass = c == "on";
+    if (const std::string c = value_of("--car-paint"); !c.empty()) d.look.car_paint = c == "on";
     if (const std::string c = value_of("--cabin-bounce"); !c.empty()) d.look.cabin_bounce = c == "on";
     if (const std::string m = value_of("--moonlit-sky"); !m.empty()) d.look.moonlit_sky = m == "on";
     if (const std::string c = value_of("--sun-glare"); !c.empty()) d.look.sun_glare = c == "on";

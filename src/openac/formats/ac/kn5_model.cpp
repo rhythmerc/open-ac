@@ -154,6 +154,17 @@ u32 thin_parts_last(scene::Mesh& mesh) {
 
 namespace {
 
+// What mirrors light in a car's material, by the numbers alone (docs/LIGHTING.md "Car paint": how well it holds over the
+// game's own cars). The windscreen seen from inside (ksWindscreen) mirrors the cabin, which the reflection does not show.
+render::MeshSurface::Coat coat_of(const Kn5::Material& mt, float fresnel_c, float fresnel_max) {
+    using Coat = render::MeshSurface::Coat;
+    if (mt.shader == "ksWindscreen") return Coat::None;
+    if (mt.blend == 1) return fresnel_max >= 0.2f && mt.value("ksSpecularEXP", 0.0f) >= 100 ? Coat::Glass : Coat::None;
+    if (mt.value("isAdditive", 0.0f) == 2.0f && fresnel_max > 0) return Coat::Lacquer;
+    if (mt.shader.rfind("ksPerPixelMultiMap_damage", 0) == 0 && fresnel_max >= 0.15f) return Coat::Lacquer;
+    return fresnel_c >= 0.15f ? Coat::Metal : Coat::None;
+}
+
 template <class TextureFor>
 render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, TextureFor&& texture_for) {
     render::MeshSurface s;
@@ -172,6 +183,7 @@ render::MeshSurface mesh_surface(const Kn5::Material& mt, const Kn5::Node& n, Te
         s.fresnel_c = base;
         s.fresnel_max = std::max(base, max);
         s.fresnel_exp = std::max(mt.value("fresnelEXP", 5.0f), 0.0f);
+        s.coat = coat_of(mt, s.fresnel_c, s.fresnel_max);
     }
     if (mt.shader == "ksMultilayer_fresnel_nm") {
         s.glare = true;

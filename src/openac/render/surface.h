@@ -90,6 +90,10 @@ struct MeshSurface {
     // else (off the ground, or no ground to try) rough ground.
     enum class Wet : unsigned char { Plain, Road, Rough, Layered };
     Wet wet = Wet::Plain;
+    // How a car's mirrors light (light::Look::car_paint; docs/LIGHTING.md "Car paint"; coat_of): a lacquer's clear coat (paint,
+    // coated carbon, varnished wood), bare metal's or chrome's, a pane of glass's; None: as AC draws it.
+    enum class Coat : unsigned char { None, Lacquer, Metal, Glass };
+    Coat coat = Coat::None;
     // Its emission set each frame from outside (Lighting::glow_adjust: a track's material adjustment), by
     // its place in that list; -1: its material's own.
     int adjust = -1;
@@ -116,7 +120,7 @@ inline bool same_look(const MeshSurface& a, const MeshSurface& b) {
            a.glare_tarmac == b.glare_tarmac && a.glare_exp == b.glare_exp && a.glare_max == b.glare_max && a.maps == b.maps &&
            a.emissive == b.emissive && a.emissive_red == b.emissive_red && a.emissive_plain == b.emissive_plain && a.fresnel_c == b.fresnel_c &&
            a.fresnel_exp == b.fresnel_exp && a.fresnel_max == b.fresnel_max && !a.mirror && !b.mirror && !a.windscreen && !b.windscreen &&
-           a.in_mirrors == b.in_mirrors && a.wet == b.wet && a.adjust == b.adjust;
+           a.in_mirrors == b.in_mirrors && a.wet == b.wet && a.coat == b.coat && a.adjust == b.adjust;
 }
 // (Grows when MeshSurface does: a reminder to add its new field to same_look. thin_tail is not of its look: the eyes draw
 // a joined run whole, the motion pass each mesh's own ranges.)

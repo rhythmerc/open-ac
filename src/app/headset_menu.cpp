@@ -714,6 +714,72 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::EndChild();
 }
 
+// The cars' paint, chrome and glass (docs/LIGHTING.md "Car paint"): its levels, true to life as made, towards the showroom by eye.
+void HeadsetMenu::draw_cars(float height, Live& live) {
+    light::CarPaint& p = live.light_levels.paint;
+    const light::CarPaint was = p;
+    bool chosen = false;
+    const auto percent = [&](const char* label, const char* id, float* value, float most, const char* tip) {
+        float shown = *value * 100;
+        labeled(label, [&] {
+            if (ImGui::SliderFloat(id, &shown, 0, most * 100, "%.0f%%", ImGuiSliderFlags_AlwaysClamp)) *value = shown / 100;
+        });
+        chosen |= ImGui::IsItemDeactivatedAfterEdit();
+        ImGui::SetItemTooltip("%s", tip);
+    };
+    Columns c({1, 1}, height);
+    c.begin("paint");
+    ImGui::TextDisabled("Paint");
+    ImGui::BeginDisabled(!live.look.linear);
+    ImGui::Checkbox("Car paint", &live.look.car_paint);
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("A clear coat over the cars' paint, their chrome and glass whole, the sun's glint in them (in linear light)");
+    ImGui::SameLine();
+    ImGui::Checkbox("Lamp glints", &live.look.car_glints);
+    ImGui::SetItemTooltip("Lamps and headlamps glint on the cars' paint, glass and chrome as sharp as their reflections");
+    ImGui::BeginDisabled(!live.look.linear || !live.look.car_paint);
+    labeled("Style", [&] {
+        const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) / 2;
+        if (ImGui::Button("True to life", ImVec2(half, 0))) p = light::CarPaint{}, chosen = true;
+        ImGui::SetItemTooltip("Every level below as made");
+        ImGui::SameLine();
+        if (ImGui::Button("Showroom", ImVec2(half, 0))) {
+            p = light::CarPaint{};
+            p.coat = 0.08f, p.around = 1, p.metal = 1.5f, p.glass = 1.5f, p.sun = 1.5f, chosen = true;
+        }
+        ImGui::SetItemTooltip("Twice the clear coat, brighter chrome, glass and sun: a place to start from");
+    });
+    labeled("Clear coat", [&] {
+        float coat = p.coat * 100;
+        if (ImGui::SliderFloat("##coat", &coat, 0, 20, "%.1f%%", ImGuiSliderFlags_AlwaysClamp)) p.coat = coat / 100;
+    });
+    chosen |= ImGui::IsItemDeactivatedAfterEdit();
+    ImGui::SetItemTooltip("The light the lacquer mirrors seen square on (4%% is real lacquer; more at a glance whatever this is)");
+    percent("Surroundings", "##around", &p.around, 2, "How bright the sky and the track look in the cars, of how bright they are shown");
+    percent("Sharpness", "##sharp", &p.sharp, 1, "How sharp the lacquer mirrors, and how tight the sun in it");
+    percent("Chrome", "##metal", &p.metal, 2, "Chrome's and bare metal's mirror, of their material's own");
+    percent("Glass", "##glass", &p.glass, 2, "The windows' and lamp covers' mirror, of real glass's");
+    ImGui::EndDisabled();
+    fit("Paint");
+    ImGui::EndChild();
+    c.begin("highlights");
+    ImGui::TextDisabled("Highlights");
+    ImGui::BeginDisabled(!live.look.linear || !live.look.car_paint);
+    percent("Sun", "##sun", &p.sun, 4, "The sun's glint in paint, chrome and glass");
+    percent("Lamp sheen", "##sheen", &p.sheen, 1, "The lamps' broad glow on paint, of AC's; their sharp glints stand for the rest");
+    percent("Soft from", "##shoulder", &p.shoulder, 1, "The brightness past which highlights bend to white, keeping their hue (100%: cut off)");
+    percent("Steadiness", "##steady", &p.steady, 4, "How much a glint widens on tight curves so it does not flicker: more is steadier and softer");
+    ImGui::Checkbox("Own surroundings", &p.own_place);
+    ImGui::SetItemTooltip("Each car mirrors what is about it, not about yours");
+    ImGui::EndDisabled();
+    fit("Highlights");
+    ImGui::EndChild();
+    if (chosen || p.own_place != was.own_place) std::printf("car paint: --car-paint-by %s\n", light::car_paint_text(p).c_str());
+    // (Kept by a restart, as the Light tab's.)
+    chosen_.look = current_.look = live.look;
+    chosen_.light_levels = current_.light_levels = live.light_levels;
+}
+
 // The motion wheel and what the controllers carry.
 void HeadsetMenu::draw_wheel(float height, Live& live) {
     Columns c({1.0f, 1.0f}, height);
@@ -894,7 +960,7 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
         const bool tabs = ImGui::BeginTabBar("pages");
         ImGui::PopStyleVar();
         if (tabs) {
-            static const char* const kNames[kTabs] = {"Drive", "Display", "Light", "Wheel"};
+            static const char* const kNames[kTabs] = {"Drive", "Display", "Light", "Cars", "Wheel"};
             for (int t = 0; t < kTabs; ++t) {
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, tab_padding);
                 const bool open = ImGui::BeginTabItem(kNames[t], nullptr, show_ == t ? ImGuiTabItemFlags_SetSelected : 0);
@@ -904,6 +970,7 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
                 if (t == 0) draw_drive(page_h);
                 else if (t == 1) draw_display(page_h, live);
                 else if (t == 2) draw_light(page_h, live);
+                else if (t == 3) draw_cars(page_h, live);
                 else draw_wheel(page_h, live);
                 ImGui::EndTabItem();
             }

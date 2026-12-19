@@ -26,7 +26,7 @@
 //                                                        sit on its road (traffic_check.h); then the traffic run
 //                                                        that long around a player driving them
 //   open-ac --pause-shot <out.png> --screen <state> [--panel] [--size 1600x900]
-//                                                        (--screen debug-drive|debug-display|debug-display-half|debug-light|debug-wheel:
+//                                                        (--screen debug-drive|debug-display|debug-display-half|debug-light|debug-cars|debug-wheel:
 //                                                        the headset's debug panel, every option shown)
 //                                                        a picture of the pause screen or the results (pause_shot.h)
 //   open-ac --headset-files [--send-car <folder> | --send-track <folder> | --send-base <install folder>]
@@ -177,6 +177,8 @@
 //            [--sun-glare on | off] [--sun-haze on | off] [--sky-shade on | off] the day's sun: its glare and disc, the haze
 //                                                        towards it, the shade's blue (docs/LIGHTING.md "The day's sun")
 //            [--simulated-sky on | off]                  the day's sky from the sunlight the air scatters (light/atmosphere.h)
+//            [--car-paint on | off] [--car-paint-by name=number,...]  the cars' clear coat, chrome and glass, and their levels
+//                                                        (docs/LIGHTING.md "Car paint")
 //            [--cloud-shade on | off]                    the clouds' shadows where each falls on the track (docs/CLOUDS.md)
 //            [--cabin-bounce on | off]                   the sun's light thrown back into the cars' cabins by the road
 //                                                        about them (docs/LIGHTING.md "Cabins"; in linear light)
@@ -833,6 +835,13 @@ int main(int argc, char** argv) {
         else if (a == "--stars" && i + 1 < argc) scene.light_levels.stars = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--moon-glow" && i + 1 < argc) scene.light_levels.moon_glow = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--night-sky" && i + 1 < argc) scene.light_levels.night_sky = std::max(float(std::atof(argv[++i])), 0.0f);
+        else if (a == "--car-paint" && i + 1 < argc) scene.look.car_paint = std::string(argv[++i]) == "on";
+        else if (a == "--car-paint-by" && i + 1 < argc) {
+            if (!openac::light::read_car_paint(argv[++i], scene.light_levels.paint)) {
+                std::fprintf(stderr, "--car-paint-by: name=number,... (%s)\n", openac::light::car_paint_text({}).c_str());
+                return 2;
+            }
+        }
         else if (a == "--car-lamp-glints" && i + 1 < argc) scene.look.car_glints = std::string(argv[++i]) == "on";
         else if (a == "--car-wet" && i + 1 < argc) scene.look.car_wet = std::string(argv[++i]) == "on";
         else if (a == "--ripples" && i + 1 < argc) scene.look.ripples = std::string(argv[++i]) == "on";

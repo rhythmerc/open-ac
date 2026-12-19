@@ -144,9 +144,10 @@ TEST(rain_switches) {
     CHECK(e.sun_glare && e.sun_haze && e.sky_shade && !v.sun_glare && !v.sun_haze && !v.sky_shade);
     CHECK(!render::Lighting{}.sun_haze && !render::Lighting{}.sky.sun_glare);
     CHECK(e.simulated_sky && e.cloud_shade && !v.simulated_sky && !v.cloud_shade && !render::Lighting{}.sky.simulated && !render::Lighting{}.cloud_shadows);
-    for (int k = 0; k < 8; ++k) {
+    CHECK(e.car_paint && !v.car_paint && !render::Lighting{}.paint);
+    for (int k = 0; k < 9; ++k) {
         light::Look c = e;
-        (k == 0 ? c.car_glints : k == 1 ? c.car_wet : k == 2 ? c.cabin_bounce : k == 3 ? c.sun_glare : k == 4 ? c.sun_haze : k == 5 ? c.sky_shade : k == 6 ? c.simulated_sky : c.cloud_shade) = false;
+        (k == 8 ? c.car_paint : k == 0 ? c.car_glints : k == 1 ? c.car_wet : k == 2 ? c.cabin_bounce : k == 3 ? c.sun_glare : k == 4 ? c.sun_haze : k == 5 ? c.sky_shade : k == 6 ? c.simulated_sky : c.cloud_shade) = false;
         CHECK(std::string(c.name()) == "custom");
         app::DriveOptions d;
         d.look = c;

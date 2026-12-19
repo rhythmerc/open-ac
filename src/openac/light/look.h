@@ -4,6 +4,7 @@
 // Look{} is Vanilla.
 
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace openac::light {
@@ -39,6 +40,10 @@ struct Look {
     // a paint's gloss a lamp's is broad and dim), and the reflection map's lamps brighter than the display's white
     // (render::Lighting::car_glints).
     bool car_glints = false;
+    // The cars' paint, chrome and glass as they mirror light (docs/LIGHTING.md "Car paint"), in linear light alone: a clear
+    // coat over the paint, the sun's glint in it, the reflection looked up from each point of the car (CarPaint: their
+    // levels; render::Lighting::paint).
+    bool car_paint = false;
     // Sunlight thrown back into the cars' cabins by the sunlit road and the cabin itself (docs/LIGHTING.md "Cabins"), in
     // linear light alone (render::Lighting::cabin_bounce): AC has none.
     bool cabin_bounce = false;
@@ -66,7 +71,7 @@ struct Look {
         l.rain = l.wet = l.puddles = l.rain_drops = l.spray = l.splashes = l.windscreen = l.side_glass = true;
         // (Not `ripples`: 0.9 ms of the eyes' pass on the Quest, wet road in rain; on by hand until it is cheaper.)
         l.steady_reflections = true;
-        l.car_glints = l.car_wet = l.cabin_bounce = l.moonlit_sky = l.sun_glare = l.sun_haze = l.sky_shade = l.simulated_sky = l.cloud_shade = true;
+        l.car_glints = l.car_paint = l.car_wet = l.cabin_bounce = l.moonlit_sky = l.sun_glare = l.sun_haze = l.sky_shade = l.simulated_sky = l.cloud_shade = true;
         return l;
     }
     // The player's Lighting (Vanilla | Enhanced: launcher::PlayerSettings::enhanced_lighting): the lighting's switches
@@ -75,13 +80,13 @@ struct Look {
     void set_lighting(bool on) {
         const Look p = on ? enhanced() : vanilla();
         linear = p.linear, csp_configs = p.csp_configs, steady_reflections = p.steady_reflections, car_glints = p.car_glints;
-        cabin_bounce = p.cabin_bounce;
+        cabin_bounce = p.cabin_bounce, car_paint = p.car_paint;
         moonlit_sky = p.moonlit_sky, sun_glare = p.sun_glare, sun_haze = p.sun_haze, sky_shade = p.sky_shade;
         simulated_sky = p.simulated_sky, cloud_shade = p.cloud_shade;
         if (!on || headlamps == Headlamps::Off) headlamps = p.headlamps;
     }
     // Any of those switches on (a mixture from the debug panel too): Enhanced; all off, Vanilla.
-    bool lighting_on() const { return linear || csp_configs || steady_reflections || car_glints || cabin_bounce || moonlit_sky || sun_glare || sun_haze || sky_shade || simulated_sky || cloud_shade || headlamps != Headlamps::Off; }
+    bool lighting_on() const { return linear || csp_configs || steady_reflections || car_glints || car_paint || cabin_bounce || moonlit_sky || sun_glare || sun_haze || sky_shade || simulated_sky || cloud_shade || headlamps != Headlamps::Off; }
     // "vanilla", "enhanced"; none for another name.
     static std::optional<Look> preset(std::string_view name) {
         if (name == "vanilla") return vanilla();
@@ -114,12 +119,35 @@ struct Look {
     }
 };
 
+// The cars' paint (Look::car_paint), true to life as made; for tuning by eye towards the showroom (the debug panel's Cars tab,
+// --car-paint-by name=number,...; docs/LIGHTING.md "Car paint").
+struct CarPaint {
+    float coat = 0.04f;    // the share of light a lacquer's clear coat mirrors met square on (an index of 1.5: 0.04)
+    float around = 0.6f;   // what is around, as they mirror it, times how bright it is shown (the sky is shown brighter than the
+                           // shade it lights: at 1 it turns a red car pink)
+    float sharp = 1;       // how sharp it mirrors (1: as sharp as the reflection map is)
+    float metal = 1;       // chrome's and bare metal's mirror, times its material's
+    float glass = 1;       // glass's, times a pane's two surfaces
+    float sun = 1;         // the sun's glint in all of them
+    float sheen = 0.3f;    // the lamps' broad highlight on lacquer, of AC's (its glints stand for the rest)
+    float shoulder = 0.8f; // the brightness past which a car's highlights bend to white (1: cut off at white)
+    float steady = 1;      // how far a glint widens where the surface turns within a pixel (0: not; steadier, softer)
+    bool own_place = true; // the reflection looked up from each point of the car, not from the player's car's middle
+    bool operator==(const CarPaint&) const = default;
+};
+
+// "coat=0.04,sharp=1,..." (own_place 0 or 1) into `p`, the names left out as they were; false for one it does not know or
+// a number that is none (`p` then untouched). And the text of `p`.
+bool read_car_paint(std::string_view text, CarPaint& p);
+std::string car_paint_text(const CarPaint& p);
+
 // How strong some lights are, for tuning by eye in a drive (the debug panel's Ambient, Moonlight and Night sky,
 // --linear-ambient, --moonlight and --night-sky; docs/LIGHTING.md "Levels by hand"): the share of the weather's ambient light that linear light takes by day
 // (the night's own is decoded instead), the moon's light times this (on the scene and the clouds; not its disc), and
 // the night sky's own brightness times this (light::scale_night_sky); the stars' (--stars); the moon's glare (--moon-glow).
 struct LightLevels {
     float ambient = 0.15f, moon = 1, night_sky = 1, stars = 1, moon_glow = 1;
+    CarPaint paint; // (the cars')
     bool operator==(const LightLevels&) const = default;
 };
 

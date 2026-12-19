@@ -107,6 +107,16 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                       // rain landing (0: none), faded out over the next 3 m; y a ripple's tilt at most; z its crest's radius
                       // at most, metres; w the share of a drop's life it splashes
 #endif
+#ifdef CARS
+    vec4 coat;        // what mirrors light in a car's material (docs/LIGHTING.md "Car paint"): x 0 as AC draws it, 1 a
+                      // lacquer's clear coat, 2 metal, 3 glass; y the coat's and the glass's share met square on; z its
+                      // weight; w its gloss at least (wet)
+    vec4 coat_light;  // x the sun's glint's strength; y the lamps' broad highlight, times this; z the brightness past which
+                      // highlights bend to white (1: cut off); w how far a glint widens where the surface turns in a pixel
+    vec4 coat_from;   // xyz the player's car's middle (world), which the reflection is drawn about; w 1 to look it up from
+                      // the point itself
+    vec4 coat_sharp;  // x the sharpest mirror's exponent, y the sun's glint's; z what is around, as bright as it is shown times this
+#endif
 };
 
 // The lights besides the sun (render/lights.h LightGrid): five vec4s a light, and the grid's tiles, each a word
@@ -714,11 +724,18 @@ float cube_depth_read(float a) { return a >= 0.999 ? 1e4 : kCubeDepth * a / (1.0
 // as if that were on a sphere cube_at[0].w about where it was drawn, then, for a reflection sharp enough to show it (its
 // material's exponent 9 or more: blurred less than about 10 degrees), at the distance the face holds there (from its
 // level 3: distance changes slowly).
+#ifdef CARS
+vec3 cube_start = vec3(0.0); // where the ray starts, from the player's car's middle (the cars' form)
+#endif
 vec3 cube_way(vec3 r, float exponent) {
     if (cube_at[0].w <= 0.0) return r;
     const vec3 a = abs(r);
     const int f = a.x >= a.y && a.x >= a.z ? (r.x > 0.0 ? 0 : 1) : a.y >= a.z ? (r.y > 0.0 ? 2 : 3) : (r.z > 0.0 ? 4 : 5);
+#ifdef CARS
+    const vec3 o = cube_at[f].xyz + cube_start;
+#else
     const vec3 o = cube_at[f].xyz;
+#endif
     const float b = dot(o, r), c = dot(o, o) - b * b; // (the ray's nearest approach to where the face was drawn, squared)
     float d = cube_at[0].w;
     vec3 way = o + (sqrt(max(d * d - c, 0.0)) - b) * r;
@@ -832,6 +849,16 @@ void main() {
     }
     mediump vec3 v = normalize(to_eye());
     mediump float lambert = max(dot(n, sun.xyz), 0.0);
+#ifdef CARS
+    // How much the surface turns within a pixel (its normal's spread, squared): finer than that a glint would flicker from
+    // pixel to pixel, so its lobe is widened by it (Tokuyoshi and Kaplanyan 2021).
+    const vec3 turn_x = dFdx(n), turn_y = dFdy(n);
+    const float turns = min(0.5 * coat_light.w * (dot(turn_x, turn_x) + dot(turn_y, turn_y)), 0.2);
+    const bool lacquer = coat.x > 0.5 && coat.x < 1.5;
+    // A matte skin's gloss map (txMaps green) is near 0, a glossy one's 1; water lies on both alike.
+    const float gloss = lacquer ? smoothstep(0.1, 0.6, max(exponent / max(material.w, 1.0), coat.w)) : 1.0;
+    const float coat_n = coat.x < 0.5 ? exponent : inversesqrt(1.0 / pow(coat.x > 1.5 && coat.x < 2.5 ? max(exponent, 1.0) : mix(exponent, coat_sharp.x, gloss), 2.0) + 1.6 * turns);
+#endif
     mediump vec3 h = normalize(sun.xyz + v);
     mediump float spec = lambert > 0.0 ? pow(max(dot(n, h), 0.0), exponent) : 0.0;
     mediump float sunlit = lambert > 0.0 ? (sky_sun.w > 0.5 ? 1.0 : sunlight(shape, shape == n ? lambert : max(dot(shape, sun.xyz), 0.0))) * sun.w * v_model_light.z : 0.0;
@@ -856,11 +883,16 @@ void main() {
     // sharp as its reflection (an exponent n blurs it about 90 / n degrees: Blinn-Phong's lobe about as wide at 1.6 n^2)
     // up to car.x, normalized ((m + 8) / 8: the same light whatever the lobe) and added to what it mirrors (below).
     // (The exponent held first: its square past half floats' range.)
+#ifdef CARS
+    const mediump float glint_sharp = min(coat_n, 160.0), glint_exp = min(glint_sharp * glint_sharp * 1.6, car.x);
+#else
     const mediump float glint_sharp = min(exponent, 160.0), glint_exp = min(glint_sharp * glint_sharp * 1.6, car.x);
+#endif
     mediump vec3 lamp_glints = vec3(0.0); // (not `glints`: the rain landing's uniforms, below)
     if (lights.w > 0.0) {
         mediump vec3 diffuse = vec3(0.0), shines = vec3(0.0);
         add_lights(v_world, n, v, exponent, glint_exp, open_sky, diffuse, shines, lamp_glints);
+        CAR_ONLY(shines *= coat_light.y;)
         lit += base * diffuse * material.y + shines * (specular * shine);
 #ifdef RIPPLES
         lamps = diffuse;
@@ -898,6 +930,42 @@ void main() {
     if (target.w < 0.5) lit += highlight;
     else if (max(highlight.r, max(highlight.g, highlight.b)) > 1.0 / 512.0)
         lit = pow(pow(max(lit, vec3(0.0)), vec3(1.0 / 2.2)) + highlight, vec3(2.2));
+#ifdef CARS
+    // A car's lacquer, metal and glass (docs/LIGHTING.md "Car paint"): what they mirror is added in linear light, as light
+    // adds up, over what is under it dimmed by as much; the sun's disc, which the reflection does not hold, as a lobe of
+    // its own, normalized as the lamps' glints are.
+    if (coat.x > 0.5) {
+        const float glance = 1.0 - max(dot(n, v), 0.0), g2 = glance * glance;
+        float share = coat.x > 1.5 && coat.x < 2.5 ? min(fresnel.x + (1.0 - fresnel.x) * pow(max(glance, 1e-3), fresnel.y), fresnel.z)
+                                                   : coat.y + (1.0 - coat.y) * g2 * g2 * glance;
+        if (coat.x > 2.5) share = 2.0 * share / (1.0 + share); // (a pane's two surfaces)
+        else share *= lacquer ? sqrt(min(mirror, 1.0)) * (0.25 + 0.75 * gloss) : min(mirror, 1.0);
+        const vec3 r = reflect(-v, n);
+        if (open_sky < 0.99) {
+            const float edge = sqrt(1.0 - open_sky);
+            share *= smoothstep(edge - 0.15, edge + 0.15, dot(r, normalize(v_bent)));
+        }
+        share = min(share * coat.z, 1.0);
+        vec3 seen;
+        if (layers.w > 0.5) {
+            if (coat_from.w > 0.5) {
+                // (No further than the sphere the reflection is taken to show: a car far off mirrors what is about its edge.)
+                const vec3 from = v_world - coat_from.xyz;
+                cube_start = from * min(1.0, 0.7 * cube_at[0].w / max(length(from), 1e-3));
+            }
+            seen = textureLod(u_reflection, cube_way(r, coat_n), max(log2(layers.w / coat_n), 0.0)).rgb;
+        } else {
+            seen = pow(max(sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sky_sun.rgb, sky_ambient.rgb, sky_ambient.w, vec4(0.0)), vec3(0.0)), vec3(2.2));
+        }
+        seen *= coat_sharp.z;
+        const float disc = 1.0 / (1.0 / min(coat_sharp.y, 1.6 * coat_n * coat_n * 4.0) + turns);
+        if (lambert > 0.0) seen += sun_light * (coat_light.x * lambert * (disc + 8.0) * 0.125 * gloss * pow(max(dot(n, h), 0.0), disc));
+        seen += min(lamp_glints * (car.y * (glint_exp + 8.0) * 0.125), vec3(32.0));
+        // (Glass: its mirror whole, whatever its own colour lets through: blended, it is times its alpha below.)
+        if (coat.x > 2.5) lit += seen * (share / max(c.a, 0.02));
+        else lit = lit * (1.0 - share) + seen * share;
+    } else
+#endif
     if (fresnel.z > 0.0 || water_cap > 0.0) {
         // (Standing water's surface level, whatever the road's camber under it.)
 #ifdef RIPPLES
@@ -973,7 +1041,25 @@ void main() {
         }
     }
     if (ground_shown) lit = mix(lit, ground_tint < 0.5 ? vec3(0.0, 0.5, 0.0) : ground_tint < 1.5 ? vec3(0.0, 0.0, 0.6) : ground_tint < 2.5 ? vec3(0.6, 0.0, 0.0) : vec3(0.5, 0.5, 0.0), 0.5);
+#ifdef CARS
+    // A car's highlights far past white bend to it by their brightness, from coat_light.z: cut off a channel at a time, a
+    // lamp's yellow went orange at its rim. What is little past it (paint in full sun) is cut off as the rest of the scene is.
+    const mediump float through = target.y > 0.5 ? c.a : 1.0;
+    if (coat_light.z < 1.0) {
+        const float most = max(lit.r, max(lit.g, lit.b)) * through, room = 1.0 - coat_light.z;
+        if (most > 1.0) {
+            const float shown = coat_light.z + room * (1.0 - exp((coat_light.z - most) / room)), past = (most - 1.0) / (most + 8.0);
+            lit = mix(min(lit, vec3(1.0 / max(through, 0.02))), mix(lit * (shown / most), vec3(shown / max(through, 0.02)), past), smoothstep(1.0, 4.0, most));
+        }
+    } else {
+        lit = min(lit, vec3(1.0 / max(through, 0.02)));
+    }
+#endif
     if (target.x != 1.0) lit = pow(max(lit, vec3(0.0)), vec3(target.x));
+#ifdef CARS
+    // (Blended, the colour times its alpha here, not by the blend: coat_of's glass mirrors past its alpha.)
+    if (target.y > 0.5) lit = (coat.x > 2.5 ? lit : min(lit, vec3(1.0))) * c.a;
+#endif
 #ifdef CUTOUT
     o_color = vec4(lit, target.y > 0.5 ? c.a : maps.w > 2.5 ? cube_depth_written() : maps.w > 1.5 ? gl_FragCoord.z : maps.w < 0.0 ? maps.w : cover);
 #else
