@@ -1300,7 +1300,7 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
         fu.moon_color[0] = sky.moon_color.x, fu.moon_color[1] = sky.moon_color.y, fu.moon_color[2] = sky.moon_color.z;
     }
     fu.stars[0] = sky.turn_axis.x, fu.stars[1] = sky.turn_axis.y, fu.stars[2] = sky.turn_axis.z, fu.stars[3] = sky.stars;
-    fu.turn[0] = sky.turn, fu.turn[1] = fu.moon[3] > 0 ? sky.moonlit : 0;
+    fu.turn[0] = sky.turn, fu.turn[1] = fu.moon[3] > 0 ? sky.moonlit : 0, fu.turn[2] = sky.star_limit;
     if (sky.flash > 0) fu.storm[0] = sky.flash_dir.x, fu.storm[1] = sky.flash_dir.y, fu.storm[2] = sky.flash_dir.z, fu.storm[3] = sky.flash;
     fu.ambient[0] = sky.ambient.x, fu.ambient[1] = sky.ambient.y, fu.ambient[2] = sky.ambient.z;
     fu.ambient[3] = sky.fog;

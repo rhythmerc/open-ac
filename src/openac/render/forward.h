@@ -132,6 +132,7 @@ struct Lighting {
         // none) and the sky's turn that carries them (about this axis, radians).
         gr::Vec3 glow{}, moon{}, moon_color{};
         float stars = 0;
+        float star_limit = 5.1f; // the faintest seen overhead, magnitudes (light::star_limit)
         // The share of the night sky's light that is moonlight the air scatters, brighter about the moon and least a
         // quarter turn from it (light::moon_glow; 0: the same all round).
         float moonlit = 0;

@@ -108,9 +108,9 @@ struct Look {
 // How strong some lights are, for tuning by eye in a drive (the debug panel's Ambient, Moonlight and Night sky,
 // --linear-ambient, --moonlight and --night-sky; docs/LIGHTING.md "Levels by hand"): the share of the weather's ambient light that linear light takes by day
 // (the night's own is decoded instead), the moon's light times this (on the scene and the clouds; not its disc), and
-// the night sky's own brightness times this (light::scale_night_sky).
+// the night sky's own brightness times this (light::scale_night_sky); the stars' (--stars).
 struct LightLevels {
-    float ambient = 0.15f, moon = 1, night_sky = 1;
+    float ambient = 0.15f, moon = 1, night_sky = 1, stars = 1;
     bool operator==(const LightLevels&) const = default;
 };
 

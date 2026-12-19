@@ -142,6 +142,11 @@ float moonlight(float moon_height) {
     return through(std::clamp(moon_height, 0.0f, 1.0f)) / through(std::sin(15 * kDeg));
 }
 
+float star_limit(float level) {
+    const float sky = 18 - 2.5f * std::log10(std::max(level, 1e-3f)); // magnitudes a square arcsecond
+    return 0.3834f * sky - 1.4400f - 2.5f * std::log10(1.4f);
+}
+
 float moon_glow(float angle) {
     // f = 10^5.36 (1.06 + cos^2) + 10^(6.15 - angle / 40 degrees), over its mean, 378,600; the angle by the chord, as the
     // shader has it (within 4% to 60 degrees, where the haze's part is seen).
@@ -191,15 +196,19 @@ render::Lighting day_light(const ac::Weather& weather, const SkyPath& path, floa
         lt.sun = moon;
         lt.sun_color = night.moon * (clear * moon_up * smooth((-elevation - 4) / 8));
     }
+    float level = 1; // (of the night sky: the stars' below)
     if (night.by_moon) {
         const MoonlitSky m = moonlit_sky(moon.y, clear);
+        level = m.level();
         scale_night_sky(lt, m.level());
         lt.sky.moonlit = m.share() * n * clear; // (an overcast's light comes from all of it alike)
         if (elevation < -2) lt.sun_color = lt.sun_color * std::pow(moonlight(moon.y), 1 / 2.2f);
     }
     lt.sky.cloud_light = lt.sun_color, lt.sky.cloud_light_dir = lt.sun; // (the sun's going, then the moon's)
-    // The stars, and the sky's turn with the day (about the sun's path's axis) that carries them.
-    lt.sky.stars = night.stars * smooth((-elevation - 8) / 8) * (1 - cover) * (1 - std::min(1.0f, 2 * l.sky_fog));
+    // The stars, the brightest out first (about magnitude 1 with the sun 6 degrees down, all 16 down), and the sky's turn
+    // with the day (about the sun's path's axis) that carries them.
+    lt.sky.star_limit = star_limit(level) - 4 * (1 - std::clamp((-elevation - 6) / 10, 0.0f, 1.0f));
+    lt.sky.stars = night.stars * smooth((-elevation - 4) / 4) * (1 - cover) * (1 - std::min(1.0f, 2 * l.sky_fog));
     lt.sky.turn_axis = path.axis();
     lt.sky.turn = path.turn(hours);
     return lt;

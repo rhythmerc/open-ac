@@ -1763,6 +1763,7 @@ void Drive::relight() {
         light_.sun_color = light_.sun_color * shown, light_.sky.cloud_light = light_.sky.cloud_light * shown;
     }
     light::scale_night_sky(light_, light_levels_.night_sky);
+    light_.sky.stars *= light_levels_.stars;
     update_csp(0);
     if (look_.linear) {
         // The weather's colours are AC's, for lighting in display space. In linear light the fog's is decoded (the sky

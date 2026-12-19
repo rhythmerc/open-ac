@@ -52,10 +52,16 @@ is the weather's at the sun's height, as AC gives it (`ac::weather_light`): noth
   once a point (one bilinear comparison) where the sun's are read four times: by night the eyes' pixels cost 1.5 ms
   with the sun's filter on the Quest 3, and at the moon's light its softer edge does not show (0.02 of 255 apart on
   average). Its disc is drawn 1.2 degrees across (twice and more the real one, to be seen), less behind clouds.
-- Stars come out from 8 to 16 degrees down: one in fifty of the sky's cells 1/200 across, at a place of its own in
-  it, a few bright and most faint, each about two pixels across; carried with the sky's turn about the path's axis.
-  None behind cloud (a weather with clouds hides them by its `COVER`; 3_clear's `COVER` of 0.9 with no clouds is not
-  cloud) and fewer in fog.
+- Stars (`sky.frag` `stars_at`): one in fifty of the sky's cells 1/200 across, at a place of its own in it: 16,000, as
+  many as the real sky has to magnitude 7, and their magnitudes as many: each one fainter three times as many stars (a
+  sum growing as 10^(m / 2): about 5 to magnitude 0, 500 to 4, 5,000 to 6), each 2.5 times as bright as the next. Magnitude 0 is
+  white, the fainter lifted a little (to the power 1 / 2.7 where the display's is 1 / 2.2). The
+  faintest seen (`light::star_limit`) is Crumey's for a keen naked eye ("Human contrast threshold and astronomical
+  visibility", MNRAS 2014) by how bright the sky is: 5.1 under a full moon overhead, 5.9 with none; only brighter ones close
+  about the moon, and towards the horizon (its air and its glow). A moonlit night has some hundreds above the horizon. In the dusk the brightest
+  come first, from 4 degrees down, all by 16. Blue-white to yellowish; carried with the sky's turn about the path's axis. Their
+  places are made up: no constellations. None behind cloud (a weather with clouds hides them by its `COVER`; 3_clear's
+  `COVER` of 0.9 with no clouds is not cloud) and fewer in fog.
 - The dark sky is dithered half a level, or its gradients show as rings.
 - Under Enhanced the night goes with the moon (`--moonlit-sky on | off`; the debug panel's Light › Moonlit sky;
   `light::moonlit_sky`, `moonlight`, `moon_glow`), so it changes through the hours, brightest as the moon is highest:
@@ -68,6 +74,8 @@ is the weather's at the sun's height, as AC gives it (`ac::weather_light`): noth
   - The sky is brighter about the moon and darkest a quarter turn from it, as the air scatters moonlight like
     sunlight: the shape is Krisciunas and Schaefer's ("A model of the brightness of moonlight", PASP 1991), over its
     mean: 5 at the moon, 1.8 at 30 degrees, 0.7 at 90, 1.2 opposite, for the moonlit share of the sky alone.
+  - Clouds before the moon have a bright rim: a narrow forward lobe (Henyey-Greenstein, 0.88) beside the clouds' broad one,
+    0.2 of it times the moonlit share, as droplets throw most light onwards; it shows where they are thin, at their edges.
   The moon is always full, so its phase changes nothing yet. Vanilla's nights stay as above.
 
 **The cars' lamps**: `lights.ini`'s lights (and its brake lamps' `OFF_COLOR`) are on while the sun is below 3 degrees
@@ -683,7 +691,7 @@ Cost: the shader has what it had
 
 ## Levels by hand (`light::LightLevels`)
 
-Three levels are for the eye to settle, in the headset, by the debug panel's Light › Levels:
+Four levels are for the eye to settle, in the headset, by the debug panel's Light › Levels:
 
 - **Ambient** (`--linear-ambient`, 0.15): the weather's ambient light by day, in linear light.
 - **Moonlight** (`--moonlight`, 1): times the moon's light on the scene and the clouds, not its disc, nor the night's own ambient
@@ -691,6 +699,8 @@ Three levels are for the eye to settle, in the headset, by the debug panel's Lig
 - **Night sky** (`--night-sky`, 1): times the night sky's own brightness, in linear light (`light::scale_night_sky`): the sky, its
   clouds and the haze far things go into, and so what mirrors them; not the stars, the moon's disc, nor what lights the scene. It
   comes in with the night (none of it by day), over what the moon's height gives ("The night").
+
+- **Stars** (`--stars`, 1): times the stars' brightness, as displayed.
 
 A restart of the drive keeps them, nothing saves them; the log has what was chosen ("light levels: ...").
 

@@ -96,6 +96,9 @@ TEST(light_moonlit_sky) {
     CHECK(std::fabs(light::moonlit_sky(1, 1).level() - 1) < 1e-5f && light::moonlit_sky(-0.2f, 1).share() == 0);
     CHECK(light::moonlit_sky(0.5f, 0).level() < light::moonlit_sky(0.5f, 1).level());
 
+    // The stars seen: fewer under the moon, more as it is low; the brightest first as the dusk goes.
+    CHECK(std::fabs(light::star_limit(1) - 5.10f) < 0.02f && std::fabs(light::star_limit(0.15f) - 5.89f) < 0.03f);
+
     ac::Weather w;
     w.sun.low[3] = 40, w.sun.high[3] = 40;
     const ac::SunPath path;
@@ -105,6 +108,7 @@ TEST(light_moonlit_sky) {
     const render::Lighting early = light::day_light(w, path, 20.5f, by_moon), late = light::day_light(w, path, 1, by_moon);
     CHECK(late.sky.overhead.z > early.sky.overhead.z && late.sun_color.y > early.sun_color.y && late.sky.moonlit > early.sky.moonlit);
     CHECK(light::day_light(w, path, 23).sky.moonlit == 0);
+    CHECK(early.sky.star_limit > late.sky.star_limit && light::day_light(w, path, 19.2f, by_moon).sky.star_limit < 4);
     float before = -1;
     for (float h = 18; h < 30; h += 1.0f / 60) {
         const render::Lighting l = light::day_light(w, path, h, by_moon);

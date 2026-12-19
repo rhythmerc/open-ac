@@ -65,7 +65,7 @@ struct NightLook {
     gr::Vec3 tint_clear{0.7f, 0.9f, 1.4f}, tint_overcast{0.9f, 0.95f, 1.1f};
     float full_night = 12;              // degrees below the horizon
     gr::Vec3 moon{0.45f, 0.53f, 0.72f}; // its light under a clear sky
-    float stars = 0.7f;                 // their brightness on a clear night
+    float stars = 1;                    // their brightness on a clear night (sky.frag stars_at)
     // The night sky and the moon's light going with the moon's height (moonlit_sky, moonlight): the colours above are
     // then the sky's with the moon overhead.
     bool by_moon = false;
@@ -103,6 +103,10 @@ float moonlight(float moon_height);
 // model of the brightness of moonlight", 1991: the air's scattering, as much back as on, and the haze's, forwards): 5 at the
 // moon, 1.8 at 30 degrees, 0.7 at 90, 1.2 opposite. sky.frag has the same.
 float moon_glow(float angle);
+// The faintest star seen overhead, magnitudes, in a night sky `level` times as bright as with a full moon overhead (about
+// 18 magnitudes a square arcsecond): Crumey's ("Human contrast threshold and astronomical visibility", 2014, his linear
+// one for the naked eye, the field factor at 1.4, a keen eye): 5.1, and 5.9 with no moonlight.
+float star_limit(float level);
 // The night sky `level` times as bright (in linear light; 1 as it is) as far as it is night (Sky::night): the sky, the
 // clouds and the haze far things go into, as display-space colours, so before a drive decodes them. Not the stars, the moon's
 // disc, nor what lights the scene (the moon and the ambient light).

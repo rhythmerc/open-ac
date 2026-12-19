@@ -678,9 +678,15 @@ void HeadsetMenu::draw_light(float height, Live& live) {
         });
         chosen |= ImGui::IsItemDeactivatedAfterEdit();
         ImGui::SetItemTooltip("The night sky's own brightness: the sky, its clouds and the far haze, not the stars, the moon or its light (100% as made)");
+        float stars = live.light_levels.stars * 100;
+        labeled("Stars", [&] {
+            if (ImGui::SliderFloat("##stars", &stars, 0, 200, "%.0f%%", ImGuiSliderFlags_AlwaysClamp)) live.light_levels.stars = stars / 100;
+        });
+        chosen |= ImGui::IsItemDeactivatedAfterEdit();
+        ImGui::SetItemTooltip("The stars' brightness (100% as made)");
         if (chosen)
-            std::printf("light levels: --linear-ambient %.2f --moonlight %.2f --night-sky %.2f\n", double(live.light_levels.ambient), double(live.light_levels.moon),
-                        double(live.light_levels.night_sky));
+            std::printf("light levels: --linear-ambient %.2f --moonlight %.2f --night-sky %.2f --stars %.2f\n", double(live.light_levels.ambient), double(live.light_levels.moon),
+                        double(live.light_levels.night_sky), double(live.light_levels.stars));
     }
     fit("Levels");
     ImGui::EndChild();

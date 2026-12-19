@@ -18,7 +18,8 @@ layout(set = 3, binding = 0) uniform SkyFragmentUniforms {
     vec4 moon;        // xyz: towards the moon (world, unit); w: 1 when it is drawn
     vec4 moon_color;  // rgb: its disc's colour, display space
     vec4 stars;       // xyz: the axis the sky turns about; w: the stars' brightness (0: none)
-    vec4 turn;        // x: the sky's turn about it, radians; y: the moonlit share of the sky's light (0: none)
+    vec4 turn;        // x: the sky's turn about it, radians; y: the moonlit share of the sky's light (0: none); z: the
+                      // faintest star seen in a sky as bright as its mean, magnitudes
     vec4 storm;       // xyz: towards a lightning flash (world, unit); w: its light (0: none)
     vec4 cloud_age;   // the procedural clouds' cache's bands (render/cloud_cache.h Ages): x the next, y how many, z a
                       // face's, w a face's side, texels
@@ -39,24 +40,27 @@ float hash(vec3 p) {
     return fract((p.x + p.y) * p.z);
 }
 
-// The stars towards `d` (in the turning sky's frame), `up` how high it is (the world's, 0 at the horizon): the sky cut
-// into cells 1/200 across, one star in a cell in fifty, somewhere well inside it, its brightness a number of its own to
-// the 6th power (a few bright, many faint); each a soft dot, the faint about a pixel across and the brightest about two
-// (`pixel`: a pixel's size there). Towards the horizon a city's glow drowns them, the faint first: from about 35
-// degrees up all are seen; lower, fewer of the faint, and those left dimmer, down to the brightest few at the horizon.
-mediump float stars_at(vec3 d, float up, float pixel) {
+// The stars towards `d` (in the turning sky's frame), `up` how high it is (the world's, 0 at the horizon), `limit` the
+// faintest seen there overhead, magnitudes (light::star_limit): the sky cut into cells 1/200 across, one star in a cell in
+// fifty, somewhere well inside it: 16,000, as many as the sky has to magnitude 7. Their magnitudes fall as the sky's do,
+// three times as many for each one fainter (N to m: 10^(m / 2)), the brightest about Sirius's -1.4; each 2.5 times as
+// bright as the next. The fainter are lost first: near the limit; towards the horizon, through five times the air and into
+// the glow there. Each a soft dot a pixel across, the few brightest two (`pixel`: a pixel's size there), bluish to
+// yellowish. Display space.
+mediump vec3 stars_at(vec3 d, float up, float pixel, float limit) {
     const float kCells = 200.0;
     const vec3 cell = floor(d * kCells);
-    if (hash(cell) < 0.98) return 0.0;
-    const mediump float clear = smoothstep(0.0, 0.57, up); // (sin 35 degrees)
-    const mediump float rank = hash(cell + 71.0);           // (its brightness's own number: the faint low)
-    const mediump float seen = smoothstep(1.0 - clear, 1.0 - clear + 0.15, rank) * (0.35 + 0.65 * clear);
-    if (seen <= 0.0) return 0.0;
+    if (hash(cell) < 0.98) return vec3(0.0);
+    const float y = clamp(up, 0.0, 1.0), air = inversesqrt(1.0 - 0.96 * (1.0 - y * y));
+    const float m = 7.0 + 0.602 * log2(max(hash(cell + 71.0), 1e-5)) + 0.3 * (air - 1.0);
+    const mediump float seen = smoothstep(0.0, 0.8, limit - 0.7 * (1.0 - smoothstep(0.0, 0.57, y)) - m); // (sin 35 degrees)
+    if (seen <= 0.0) return vec3(0.0);
     const vec3 place = normalize((cell + 0.25 + 0.5 * vec3(hash(cell + 17.0), hash(cell + 31.0), hash(cell + 47.0))) / kCells);
     const float away = length(d - place) / max(pixel, 1e-5);
-    const mediump float bright = pow(rank, 6.0);
-    const mediump float spread = mix(2.4, 0.8, bright); // (a Gaussian's: half its width's square's inverse, pixels)
-    return seen * (0.45 + 1.2 * bright) * exp(-away * away * spread);
+    const mediump float bright = pow(exp2(-1.3288 * m), 1.0 / 2.7); // (10^(-0.4 m), the faint lifted a little: a display's 2.2)
+    const mediump float spread = mix(2.0, 0.8, min(bright, 1.0)); // (a Gaussian's: half its width's square's inverse, pixels)
+    const mediump float warm = hash(cell + 89.0);
+    return seen * bright * exp(-away * away * spread) * mix(vec3(0.82, 0.91, 1.0), vec3(1.0, 0.88, 0.72), warm * warm);
 }
 
 // Where to read the procedural clouds' cache towards `d`: where what is there now was when its band was last refreshed
@@ -95,10 +99,12 @@ void main() {
     }
     // The moonlight the air scatters (light::moon_glow, in linear light; the colours are display space's).
     mediump float lit = 1.0;
+    float faintest = turn.z; // (the faintest star there, by how bright the sky is: light::star_limit)
     if (turn.y > 0.0) {
         const float toward = dot(d, moon.xyz);
         const mediump float glow = 0.605 * (1.06 + toward * toward) + 3.73 * exp2(-4.757 * sqrt(max(2.0 - 2.0 * toward, 0.0)));
-        lit = pow(1.0 + turn.y * (glow - 1.0), 1.0 / 2.2);
+        const mediump float level = 1.0 + turn.y * (glow - 1.0);
+        lit = pow(level, 1.0 / 2.2), faintest -= 0.2886 * log2(level);
     }
     mediump vec3 c = sky_color(d, sun.xyz, horizon.rgb * lit, overhead.rgb * lit, sun_color.rgb, ambient.rgb, ambient.w, over);
     // Lightning (Lighting::Sky's flash; uniforms alone, read here rather than baked into the clouds' cube): the clouds
@@ -114,7 +120,7 @@ void main() {
     if (stars.w > 0.0 || moon.w > 0.0) {
         mediump vec3 night = vec3(0.0);
         if (stars.w > 0.0 && d.y > -0.05)
-            night += stars.w * stars_at(turned(d, stars.xyz, -turn.x), d.y, length(fwidth(d))) * vec3(0.9, 0.95, 1.0);
+            night += stars.w * stars_at(turned(d, stars.xyz, -turn.x), d.y, length(fwidth(d)), faintest);
         if (moon.w > 0.0) {
             // Its disc 1.2 degrees across (more than twice the real one's, to be seen), its edge a pixel soft.
             const float away = length(d - moon.xyz), pixel = max(length(fwidth(d)), 1e-5);

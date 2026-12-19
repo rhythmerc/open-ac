@@ -102,7 +102,8 @@ vec4 march(vec3 d) {
     float t = t0 + dt * jitter;
     // The light's phase for each octave: forward scattering, less in each, and a little thrown back.
     const float c = dot(d, to_light.xyz);
-    const float ph0 = mix(phase(c, -0.15), phase(c, 0.6), 0.6), ph1 = mix(phase(c, -0.1), phase(c, 0.3), 0.6), ph2 = 1.0;
+    // (and by night the rim of light about the moon: to_light.w)
+    const float ph0 = mix(phase(c, -0.15), phase(c, 0.6), 0.6) + (to_light.w > 0.0 ? to_light.w * phase(c, 0.88) : 0.0), ph1 = mix(phase(c, -0.1), phase(c, 0.3), 0.6), ph2 = 1.0;
     vec3 lit = vec3(0.0);
     float through = 1.0, first = t1;
     // Coarse steps until one lands in cloud; then back half a step and on in fine ones (120 m at most), so a cloud's

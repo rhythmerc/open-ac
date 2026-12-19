@@ -287,7 +287,7 @@ void CloudCache::update(SDL_GPUCommandBuffer* cmd, const CloudSky& sky, const Li
     u.map[0] = o.map[0], u.map[1] = o.map[1], u.map[2] = 1 / CloudTextures::kMapPeriod;
     u.shape[0] = o.shape[0], u.shape[1] = o.shape[1], u.shape[2] = 1 / CloudTextures::kShapePeriod;
     u.detail[0] = o.detail[0], u.detail[1] = o.detail[1], u.detail[2] = 1 / CloudTextures::kDetailPeriod, u.detail[3] = kWear;
-    put(u.to_light, to_light);
+    put(u.to_light, to_light, 0.2f * s.moonlit); // (w: how much of the light a narrow lobe about the moon throws on)
     // (A low sun's colour is far brighter than a high one's in AC's weathers, 9 against 3.3 in 3_clear's: the clouds
     // take it at most as bright as kBrightest, its hue kept, or a sunset's would be white.)
     const float brightest = std::max({s.cloud_light.x, s.cloud_light.y, s.cloud_light.z});
