@@ -235,7 +235,14 @@ std::vector<bool> CspTrack::prepare(ac::Kn5& kn5, std::string_view file) const {
     for (const csp::SceneChange& c : changes_) {
         std::vector<bool> changed(kn5.materials.size(), false); // (each material once a change)
         const auto restyle = [&](ac::Kn5::Material& m) {
-            if (c.shader) m.shader = *c.shader;
+            if (c.shader) {
+                // A shader whose txMaps weighed the highlights changed for one without: its strong ksSpecular, drawn plain,
+                // would whiten it towards the sun (Highlands' grass, 0.4; the stock ksGrass have 0.05 at most). The
+                // section's own, if any, below.
+                const auto mapped = [](const std::string& s) { return s.rfind("ksPerPixelMultiMap", 0) == 0; };
+                if (mapped(m.shader) && !mapped(*c.shader)) m.values["ksSpecular"] = {0, 0, 0, 0};
+                m.shader = *c.shader;
+            }
             for (const auto& [slot, path] : c.files) {
                 // The picture beside the config, once in the model (a name of its own: never one of the model's).
                 const std::string name = "csp:" + lower(path);

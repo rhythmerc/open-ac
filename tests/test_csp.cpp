@@ -569,6 +569,15 @@ TEST(csp_scene_changes) {
         CHECK(t.prepare(unused, "track.kn5").empty() && unused.materials[0].shader == "ksPerPixel"); // vanilla's models
     }
     t.use_models(true);
+    {
+        // A shader with txMaps changed for one without: the highlights its map weighed go; another's stay.
+        for (const char* shader : {"ksPerPixelMultiMap_AT", "ksPerPixel"}) {
+            ac::Kn5 cards = kn5;
+            cards.materials[0].shader = shader, cards.materials[0].values["ksSpecular"] = {0.4f, 0, 0, 0};
+            t.prepare(cards, "track.kn5");
+            CHECK(cards.materials[0].values.at("ksSpecular")[0] == (std::string(shader) == "ksPerPixel" ? 0.4f : 0.0f));
+        }
+    }
     const std::vector<bool> hidden = t.prepare(kn5, "track.kn5");
     CHECK(hidden == (std::vector<bool>{false, false, false, false, true}));
     const ac::Kn5::Material& road = kn5.materials[0];

@@ -168,7 +168,10 @@ not say which wins: our choice):
 - `PROP_n`, `PROP_...` and `KEY_n`/`VALUE_n`: a material's number by name (one to four values: a number, or a colour or
   pair).
 - `SHADER`: the material's shader by name (a section's numbers are for it: madrid's road sets `ksSpecular` 25 for
-  `ksMultilayer_fresnel_nm` and its masks). Drawn as we draw that shader; one we do not know as `ksPerPixel`.
+  `ksMultilayer_fresnel_nm` and its masks). Drawn as we draw that shader; one we do not know as `ksPerPixel`. A
+  `ksPerPixelMultiMap...` changed for a shader without its `txMaps` loses its `ksSpecular`, which the map weighed, unless
+  the section gives one (our choice: Highlands' `grass_BB1`, 0.4, made `ksGrass`, was white towards the sun; its config's
+  own adjustment, not read, sets 0).
 - `RESOURCE_n` with `RESOURCE_FILE_n`: the slot `RESOURCE_n` names (`txDetailNM`, `txMask`, ...) given the picture in the
   file beside the config (its name without case). In the model under a name of its own (`csp:` and the file's name),
   never one of the model's; read once, also for a streamed pack's cells (after the pack's own pictures). A file not
