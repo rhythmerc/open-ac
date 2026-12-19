@@ -43,7 +43,9 @@ struct SkyPath {
     // Towards the sun at `hours` (world, unit, +Y up), around the whole day.
     gr::Vec3 sun(float hours) const;
     // Towards the moon: opposite the sun (a full moon).
-    gr::Vec3 moon(float hours) const;
+    // Opposite the sun (a full moon), or so many degrees from there towards the celestial pole seen from the place (the
+    // game's path, which turns about a level axis, has none: towards straight up).
+    gr::Vec3 moon(float hours, float north = 0) const;
     // The axis the sky turns about through the day, and how far it has turned at `hours` (radians): turned so about it,
     // right-handed, the sun at one time goes to where it is at another.
     gr::Vec3 axis() const;
@@ -69,6 +71,9 @@ struct NightLook {
     // The night sky and the moon's light going with the moon's height (moonlit_sky, moonlight): the colours above are
     // then the sky's with the moon overhead.
     bool by_moon = false;
+    // With by_moon the moon stands this far (degrees) from opposite the sun towards the pole seen from here: as far as its
+    // orbit takes it from the sun's path, so it is up a little before the sun sets and until after it rises.
+    float moon_north = 5.1f;
     float moon_level = 0.3f; // and its light times this, in linear light (by eye in the headset: white walls glowed at 1)
 };
 
@@ -100,6 +105,10 @@ MoonlitSky moonlit_sky(float moon_height, float clear);
 // The moon's light through the air on its way, in linear light, of what it is 15 degrees up (where it was chosen by eye): by
 // the air's thickness along it (0.172 magnitudes for each one overhead, as Krisciunas and Schaefer have it).
 float moonlight(float moon_height);
+// The moon's colour through the air at a height (its sine), display space, its red 1: white from about 30 degrees up, pale
+// yellow at 10, orange at 2 and redder at the horizon, as the air takes more of the blue (0.09 magnitudes more of the green
+// and 0.3 of the blue, a hazy evening's, than of the red for each air's thickness overhead, 38 of them at the horizon: Kasten and Young, 1989).
+gr::Vec3 moon_tint(float moon_height);
 // How bright the moonlit air is `angle` radians from the moon, of its mean over the whole sky (Krisciunas and Schaefer, "A
 // model of the brightness of moonlight", 1991: the air's scattering, as much back as on, and the haze's, forwards): 5 at the
 // moon, 1.8 at 30 degrees, 0.7 at 90, 1.2 opposite. sky.frag has the same.

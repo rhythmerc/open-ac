@@ -108,6 +108,15 @@ TEST(light_moonlit_sky) {
     const render::Lighting early = light::day_light(w, path, 20.5f, by_moon), late = light::day_light(w, path, 1, by_moon);
     CHECK(late.sky.overhead.z > early.sky.overhead.z && late.sun_color.y > early.sun_color.y && late.sky.moonlit > early.sky.moonlit);
     CHECK(light::day_light(w, path, 23).sky.moonlit == 0 && light::day_light(w, path, 23).sky.moon_glare == 0 && late.sky.moon_glare == 1);
+    // Before sunset already, pale and orange, without its glare; white and bright high up; until after sunrise too.
+    const light::Daylight sunny = light::daylight(path);
+    for (const float edge : {sunny.set, sunny.rise}) {
+        const render::Lighting l = light::day_light(w, path, edge, by_moon);
+        CHECK(l.sky.moon.y > 0.08f && l.sky.moon_color.x > 0.5f && l.sky.moon_color.x < 0.95f && l.sky.moon_color.z < 0.7f * l.sky.moon_color.x);
+        CHECK(l.sky.moon_glare < 0.3f);
+    }
+    CHECK(late.sky.moon_color.x > 0.99f && late.sky.moon_color.z > 0.9f);
+    CHECK(light::moon_tint(0).z < light::moon_tint(0.1f).z && light::moon_tint(0.1f).z < light::moon_tint(0.3f).z && light::moon_tint(1).z == 1);
     // The moon's light 0.3 of the plain night's, in linear light (there about 33 degrees up at the most: 1.2 of it).
     const float share = std::pow(late.sun_color.y / light::day_light(w, path, 1).sun_color.y, 2.2f);
     CHECK(share > 0.2f && share < 0.45f);
@@ -120,7 +129,7 @@ TEST(light_moonlit_sky) {
         before = l.sky.horizon.z;
     }
     const render::Lighting noon = light::day_light(w, path, 13, by_moon), was = light::day_light(w, path, 13);
-    CHECK(noon.sky.overhead.z == was.sky.overhead.z && noon.sun_color.y == was.sun_color.y && noon.sky.moonlit == 0);
+    CHECK(noon.sky.overhead.z == was.sky.overhead.z && noon.sun_color.y == was.sun_color.y && noon.sky.moonlit == 0 && noon.sky.moon_color.x == 0);
 }
 
 TEST(light_sun_place) {
@@ -161,7 +170,10 @@ TEST(light_sun_place) {
         const gt3r::render::Vec3 v = path.sun(s.hours);
         const float cosine = v.x * s.towards.x + v.y * s.towards.y + v.z * s.towards.z;
         CHECK(std::acos(std::min(cosine, 1.0f)) * 180 / 3.14159265f < 0.2f);
-        // The moon opposite; the sky's turn about its axis carries the sun along its way.
+        // The moon opposite; up as the sun sets, by how far north of there it stands and the latitude.
+        const float up = path.moon(light::daylight(path).set, 5.1f).y;
+        CHECK(std::fabs(up - std::sin(5.1f * 3.14159265f / 180) * std::sin(std::fabs(s.lat) * 3.14159265f / 180)) < 3e-3f);
+        // The sky's turn about its axis carries the sun along its way.
         const gt3r::render::Vec3 m = path.moon(s.hours);
         CHECK(std::fabs(m.x + v.x) < 1e-6f && std::fabs(m.y + v.y) < 1e-6f);
         const gt3r::render::Vec3 a = path.axis(), later = path.sun(s.hours + 1.5f);

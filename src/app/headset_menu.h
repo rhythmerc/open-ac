@@ -61,6 +61,7 @@ public:
         bool ground_show = false;  // HeadsetOptions::ground_show
         float lights_scale = 1;   // HeadsetOptions::lights_scale
         bool taa_car = true;      // the car too
+        bool grass = false;       // a track's grass and bushes (HeadsetOptions::grass)
         bool taa_auto = false;    // dynamic resolution may draw with 2x MSAA in its place (HeadsetOptions::taa_auto)
         bool taa_auto_off = false; // (read) it does now
         bool taa_mirrors = true;  // the mirrors' pictures too

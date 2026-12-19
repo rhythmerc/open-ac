@@ -465,6 +465,9 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     ImGui::TextDisabled("View");
     ImGui::Checkbox("HUD", &live.hud);
     ImGui::SetItemTooltip("The HUD's modules over the dashboard");
+    ImGui::SameLine();
+    ImGui::Checkbox("Grass", &live.grass);
+    ImGui::SetItemTooltip("The track's cards of grass and bushes; costs more GPU time (2.1 ms at Magione, 0.6 at Brands Hatch)");
     ImGui::Checkbox("Debug HUD", &live.numbers);
     ImGui::SetItemTooltip("Speed, gear, rpm and frame times over the dashboard");
     ImGui::Checkbox("Record races", &live.record_races);

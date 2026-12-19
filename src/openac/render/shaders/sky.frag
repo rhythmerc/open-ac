@@ -138,12 +138,15 @@ void main() {
                 const mediump float glare = (1.0 - disc) * 0.35 * inversesqrt(1.0 + r * r) * fade * fade * seen;
                 // And its light thrown on by the cloud before it: most where the cloud is neither thin nor thick.
                 const mediump float veil = 2.6 * over.a * sqrt(through) * (0.4 * exp2(-20.0 * away) + 0.12 * exp2(-6.0 * away));
-                night += face * disc;
                 c += moon_color.rgb * ((glare + veil) * turn.w * (1.0 - ambient.w));
             } else {
                 const mediump float glow = max(1.0 - away * 6.0, 0.0);
-                night += face * disc + moon_color.rgb * (0.03 * glow * glow * glow);
+                night += moon_color.rgb * (0.03 * glow * glow * glow);
             }
+            // Its light and the sky's before it added as light (the square root standing for the display's power), so in a
+            // bright evening's sky it keeps its colour.
+            const mediump vec3 shown = face * (disc * (1.0 - over.a) * (1.0 - ambient.w));
+            c = sqrt(c * c + shown * shown);
         }
         c += night * (1.0 - over.a) * (1.0 - ambient.w);
         // A dark sky's gradients dithered (half a level either way), or they show as rings.

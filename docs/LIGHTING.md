@@ -77,6 +77,13 @@ is the weather's at the sun's height, as AC gives it (`ac::weather_light`): noth
     mean: 5 at the moon, 1.8 at 30 degrees, 0.7 at 90, 1.2 opposite, for the moonlit share of the sky alone.
   - Clouds before the moon have a bright rim: a narrow forward lobe (Henyey-Greenstein, 0.88) beside the clouds' broad one,
     0.2 of it times the moonlit share, as droplets throw most light onwards; it shows where they are thin, at their edges.
+  - The moon stands 5.1 degrees from opposite the sun, towards the celestial pole seen from the track (as far as its orbit
+    takes it from the sun's path; `NightLook::moon_north`), so it is up before the sun sets and until after it rises: 4
+    degrees at Highlands' sunset, 3 at SRP's. (On the game's own path, which a weather by name keeps and which turns about a
+    level axis, it is lifted straight up.) It shows from the sun 6 degrees up, pale in the bright sky (its light added to it), in full with the sun 2 down,
+    its glare as the sky darkens.
+  - Its colour goes with the air it comes through (`light::moon_tint`): orange low down, pale yellow 10 degrees up, white
+    from 30; its glare and the clouds it lights too, the scene it lights a third of the way.
   - (The moon's face under either look: its near side from NASA's map, `render/moon_picture.h`, made by
     `tools/moon-picture.py`; its north towards the sky's north pole, so it leans over through the night.)
   - The moon has a glare, as an eye or a lens spreads a bright light (by the square of the angle), over the clouds too, as

@@ -74,9 +74,12 @@ gr::Vec3 SkyPath::sun(float hours) const {
                  std::sin(lat) * std::sin(d) + std::cos(lat) * std::cos(d) * std::cos(ha));
 }
 
-gr::Vec3 SkyPath::moon(float hours) const {
-    if (!place) return vec(game.at(sun_angle_at(hours) + 180));
-    return sun(hours) * -1.0f;
+gr::Vec3 SkyPath::moon(float hours, float north) const {
+    const gr::Vec3 opposite = place ? sun(hours) * -1.0f : vec(game.at(sun_angle_at(hours) + 180));
+    if (north == 0) return opposite;
+    gr::Vec3 pole{0, 1, 0};
+    if (place) pole = axis(), pole = pole.y < 0 ? pole * -1.0f : pole;
+    return gr::normalize(opposite * std::cos(north * kDeg) + pole * std::sin(north * kDeg));
 }
 
 gr::Vec3 SkyPath::axis() const {
@@ -142,6 +145,13 @@ float moonlight(float moon_height) {
     return through(std::clamp(moon_height, 0.0f, 1.0f)) / through(std::sin(15 * kDeg));
 }
 
+gr::Vec3 moon_tint(float moon_height) {
+    const float up = std::clamp(moon_height, 0.0f, 1.0f), degrees = std::asin(up) / kDeg;
+    const float air = std::max(1 / (up + 0.50572f * std::pow(degrees + 6.07995f, -1.6364f)) - 2, 0.0f); // (past 30 degrees' 2)
+    const auto left = [&](float magnitudes) { return std::pow(10.0f, -0.4f * magnitudes * air / 2.2f); };
+    return {1, left(0.09f), left(0.3f)};
+}
+
 float star_limit(float level) {
     const float sky = 18 - 2.5f * std::log10(std::max(level, 1e-3f)); // magnitudes a square arcsecond
     return 0.3834f * sky - 1.4400f - 2.5f * std::log10(1.4f);
@@ -166,11 +176,23 @@ render::Lighting day_light(const ac::Weather& weather, const SkyPath& path, floa
     lt.fog_blend = l.fog_blend, lt.fog_distance = l.fog_distance;
     lt.sky.cloud_cover = weather.clouds.cover, lt.sky.cloud_cutoff = weather.clouds.cutoff, lt.sky.cloud_color = weather.clouds.color;
     lt.sky.cloud_light = lt.sun_color, lt.sky.cloud_light_dir = sun; // (procedural clouds: the sun's light, display space)
+    const float cover = weather.clouds.number > 0 ? weather.clouds.cover : 0.0f; // (3_clear's COVER is 0.9, with no clouds)
+    const gr::Vec3 moon = path.moon(hours, night.by_moon ? night.moon_north : 0);
+    const gr::Vec3 moon_seen = night.by_moon ? moon_tint(moon.y) : gr::Vec3{1, 1, 1};
+    if (night.by_moon && elevation < 6) {
+        // The moon from before sunset until after sunrise: pale in the bright sky (its light added to it), full with the sun
+        // 2 degrees down, as it clears the horizon; its glare as the sky darkens.
+        const float risen = smooth((std::asin(std::clamp(moon.y, -1.0f, 1.0f)) / kDeg + 1.5f) / 1.5f);
+        const gr::Vec3 white{1.0f, 1.0f, 1.05f};
+        lt.sky.moon = moon;
+        lt.sky.moon_color = gr::Vec3{white.x * moon_seen.x, white.y * moon_seen.y, white.z * moon_seen.z} * (smooth((6 - elevation) / 8) * risen * (1 - 0.8f * cover));
+        lt.sky.moon_glare = std::max(smooth((2 - elevation) / 8), 1e-4f);
+        lt.sky.turn_axis = path.axis();
+    }
     if (elevation >= 0) return lt; // the weather's own day
 
     // The sun below the horizon: its light gone 2 degrees down, the rest going to the night's colours, its glow
     // fading with them. How clear the night is: as strong as the weather's low sun is (fog as cloud).
-    const float cover = weather.clouds.number > 0 ? weather.clouds.cover : 0.0f; // (3_clear's COVER is 0.9, with no clouds)
     const float clear = std::clamp(weather.sun.low[3] / 20.0f, 0.0f, 1.0f) * (1 - std::min(1.0f, 2 * l.sky_fog));
     const float n = night_share(elevation, night.full_night);
     lt.sky.night = n;
@@ -187,11 +209,12 @@ render::Lighting day_light(const ac::Weather& weather, const SkyPath& path, floa
 
     // The moon opposite the sun (a full moon, risen as the sun sets), its light coming in from 4 degrees down as the
     // sun's is gone, as clear as the night is.
-    const gr::Vec3 moon = path.moon(hours);
     const float moon_up = std::clamp(moon.y / std::sin(10 * kDeg), 0.0f, 1.0f);
     lt.sky.glow = sun;
-    lt.sky.moon = moon;
-    lt.sky.moon_color = gr::Vec3{1.0f, 1.0f, 1.05f} * (smooth((-elevation - 2) / 4) * (1 - 0.8f * cover));
+    if (!night.by_moon) {
+        lt.sky.moon = moon;
+        lt.sky.moon_color = gr::Vec3{1.0f, 1.0f, 1.05f} * (smooth((-elevation - 2) / 4) * (1 - 0.8f * cover));
+    }
     if (elevation < -2) {
         lt.sun = moon;
         lt.sun_color = night.moon * (clear * moon_up * smooth((-elevation - 4) / 8));
@@ -203,9 +226,15 @@ render::Lighting day_light(const ac::Weather& weather, const SkyPath& path, floa
         scale_night_sky(lt, m.level());
         lt.sky.moonlit = m.share() * n * clear; // (an overcast's light comes from all of it alike)
         if (elevation < -2) lt.sun_color = lt.sun_color * std::pow(night.moon_level * moonlight(moon.y), 1 / 2.2f);
-        lt.sky.moon_glare = 1;
     }
     lt.sky.cloud_light = lt.sun_color, lt.sky.cloud_light_dir = lt.sun; // (the sun's going, then the moon's)
+    if (night.by_moon && elevation < -2) {
+        // Its colour on the clouds, a third of the way on the scene.
+        const auto tinted = [&](gr::Vec3 c, float share) {
+            return gr::Vec3{c.x * (1 + (moon_seen.x - 1) * share), c.y * (1 + (moon_seen.y - 1) * share), c.z * (1 + (moon_seen.z - 1) * share)};
+        };
+        lt.sky.cloud_light = tinted(lt.sky.cloud_light, 1), lt.sun_color = tinted(lt.sun_color, 0.33f);
+    }
     // The stars, the brightest out first (about magnitude 1 with the sun 6 degrees down, all 16 down), and the sky's turn
     // with the day (about the sun's path's axis) that carries them.
     lt.sky.star_limit = star_limit(level) - 4 * (1 - std::clamp((-elevation - 6) / 10, 0.0f, 1.0f));
