@@ -179,6 +179,35 @@ TEST(headset_args_player_settings_round_trip) {
 
 // Lighting in args.txt: Enhanced for a new install (no look written), Vanilla once chosen, and back; the weather's and
 // the rain's lines as they were (a forced rain still falls, the Enhanced weather kept).
+TEST(headset_args_of_older_versions) {
+    using openac::light::Look;
+    // As v0.3.0 saved Vanilla lighting under Enhanced weather, each switch it knew: Vanilla still, none of the switches since.
+    const auto saved = [](bool on) {
+        const std::string s = on ? "on" : "off";
+        return std::vector<std::string>{"--xr", "--lighting", on ? "linear" : "display", "--csp-configs", s, "--headlamps", s, "--clouds", on ? "game" : "procedural",
+            "--rain", "on", "--wet", "on", "--puddles", "on", "--ripples", "off", "--rain-drops", "on", "--spray", "on", "--splashes", "on", "--windscreen", "on",
+            "--side-glass", "on", "--steady-reflections", s, "--car-lamp-glints", s, "--cabin-bounce", "off", "--car-wet", "on"};
+    };
+    const std::vector<std::string> vanilla = upgraded(saved(false));
+    CHECK(!player_settings_in(vanilla).enhanced_lighting);
+    DriveOptions d;
+    read_look(vanilla, d);
+    CHECK(!d.look.lighting_on() && !d.look.simulated_sky && !d.look.sun_glare && d.look.clouds == Look::Clouds::Procedural && d.look.rain);
+    CHECK(upgraded(vanilla) == vanilla); // (once)
+    // Enhanced lighting under the game's weather: all of the lighting there is now, the cabins' bounce too (no player turned it off).
+    DriveOptions e;
+    read_look(upgraded(saved(true)), e);
+    Look all = Look::enhanced();
+    all.clouds = Look::Clouds::Game;
+    CHECK(e.look == all);
+    // A preset, or a look of this version's, as it was.
+    const std::vector<std::string> preset = {"--xr", "--preset", "enhanced", "--rain", "0.6,1,0.6"};
+    CHECK(upgraded(preset) == preset && upgraded({"--xr"}) == std::vector<std::string>{"--xr"});
+    e.look.cabin_bounce = false;
+    const std::vector<std::string> now = with_drive({"--xr"}, e, false);
+    CHECK(upgraded(now) == now);
+}
+
 TEST(headset_args_keep_the_lighting) {
     using openac::light::Look;
     CHECK(player_settings_in({"--xr", "--taa", "--dynamic-resolution"}).enhanced_lighting); // (as a new install's)

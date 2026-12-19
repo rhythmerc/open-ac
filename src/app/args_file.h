@@ -23,6 +23,10 @@ struct HeadsetOptions;
 std::vector<std::string> read_lines(const std::string& path);
 std::string args_file(); // args.txt's path
 
+// args.txt's lines as an older version left them, its look saved a switch a line: the lighting's switches since then as
+// its lighting was, Vanilla (none of them) or Enhanced (all; the cabins' bounce too, off in v0.3.0).
+std::vector<std::string> upgraded(std::vector<std::string> lines);
+
 // `lines` with the drive's arguments (track, layout, car, skin, the weather, the time and the clock's pace, lighting,
 // and with `place` where the car starts) those of `d` instead of any there.
 std::vector<std::string> with_drive(const std::vector<std::string>& lines, const DriveOptions& d, bool place);

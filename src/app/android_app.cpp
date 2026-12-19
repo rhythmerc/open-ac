@@ -42,7 +42,7 @@ std::vector<std::string> android_arguments(const std::vector<std::string>& given
     args.insert(args.end(), given.begin(), given.end());
     if (launcher) return args;
     if (gt3r::host_path_exists(args_file())) {
-        for (const std::string& l : read_lines(args_file())) args.push_back(l);
+        for (const std::string& l : upgraded(read_lines(args_file()))) args.push_back(l);
         // `--env NAME=VALUE`: an environment variable, set before anything reads it (the engine's diagnostics).
         for (size_t i = 1; i + 1 < args.size();) {
             const size_t eq = args[i + 1].find('=');
