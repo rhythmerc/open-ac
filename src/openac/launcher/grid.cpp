@@ -12,8 +12,8 @@ int grid_places(int starts, int boxes) {
 }
 
 std::vector<std::string> race_class(const Library& library, const std::string& car) {
-    constexpr size_t kField = 7, kFewest = 3;                       // the others wanted; with fewer than kFewest the reach widens
-    constexpr double kReach = 1.2, kWiden = 0.1, kWidestReach = 1.5; // times as much power for the weight, or as little
+    constexpr size_t kField = 7, kFewest = 2;                          // the others wanted; with fewer than kFewest the reach widens
+    constexpr double kReach = 1.1, kWiden = 0.05, kWidestReach = 1.2; // times as much power for the weight, or as little
     const Car* own = library.car(car);
     if (!own) return {};
     const auto tagged = [&](const Car& c) { return !own->group.empty() && c.group == own->group; };
@@ -38,9 +38,10 @@ std::vector<std::string> race_class(const Library& library, const std::string& c
                 if (apart(*c) <= std::log(reach) + 1e-9 && (tagged(*c) || field.size() < kField)) field.push_back(c);
         }
     }
+    if (said(*own)) std::stable_sort(field.begin(), field.end(), [&](const Car* a, const Car* b) { return apart(*a) < apart(*b); });
     std::vector<std::string> out;
-    for (const Car& c : library.cars)
-        if (c.id == car || std::find(field.begin(), field.end(), &c) != field.end()) out.push_back(c.id);
+    for (const Car* c : field) out.push_back(c->id);
+    out.push_back(car);
     return out;
 }
 
@@ -48,7 +49,6 @@ std::vector<GridCar> race_grid(const Session& s, const Library& library,
                                const std::function<std::vector<std::string>(const std::string&)>& skins) {
     const int opponents = std::max(s.opponents, 0), place = std::clamp(s.place, 1, opponents + 1);
     const std::vector<std::string> same = s.fill == "class" ? race_class(library, s.car) : std::vector<std::string>();
-    const size_t own = size_t(std::find(same.begin(), same.end(), s.car) - same.begin());
     // Each car's skins, and how many of them are taken: the player's first.
     struct Wardrobe {
         std::vector<std::string> skins;
@@ -71,7 +71,7 @@ std::vector<GridCar> race_grid(const Session& s, const Library& library,
     std::vector<GridCar> grid;
     for (int i = 0; i < opponents; ++i) {
         std::string car = s.car;
-        if (!same.empty()) car = same[(own + 1 + size_t(i)) % same.size()];
+        if (!same.empty()) car = same[size_t(i) % same.size()];
         else if (s.fill == "chosen" && size_t(i) < s.chosen.size() && library.car(s.chosen[size_t(i)])) car = s.chosen[size_t(i)];
         grid.push_back({car, dress(car), false});
     }
