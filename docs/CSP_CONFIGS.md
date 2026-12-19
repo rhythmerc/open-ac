@@ -60,7 +60,7 @@ both are there. The drive's log names the file read. Measured: Kunos' Brands Hat
 project's, 12 material adjustments, 20 lights and 21 conditions, its stands and pits lit at night.
 
 The models a config inserts (`[MODEL_REPLACEMENT_...]`, docs/formats/csp.md), the track's extras, are drawn with it
-when they have been fetched (a note names one that has not): on the track's own models in the host model's job (that
+when they have been fetched (a note names one that has not, and what it would replace stays: Highlands' town): on the track's own models in the host model's job (that
 model, 400 MB at Imola, parsed once for both), and beside a pack with the pack's pictures. Measured: Imola's
 `imola__lights.kn5`, 17 meshes, 3,357 triangles, and the 44 of the config's lights that are on its meshes; Brands
 Hatch's three (one its floodlight towers, whose 50 lights light the straight at night) and 14 nodes hidden; Magione's

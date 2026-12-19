@@ -65,7 +65,8 @@ public:
     // Whether the replacements are used (both helpers give nothing until they are): set before the models are read,
     // with the "CSP configs" switch on (vanilla's models otherwise).
     void use_models(bool on) { models_ = on; }
-    // The nodes of `kn5` (the model `file`) its replacements hide, with what is under them; empty when none.
+    // The nodes of `kn5` (the model `file`) its replacements hide, with what is under them; empty when none. A
+    // replacement whose inserted model is not here (not fetched) hides nothing.
     std::vector<bool> hidden(const ac::Kn5& kn5, std::string_view file) const;
     // Its shader replacements and mesh adjustments (csp/scene_changes.h) made to `kn5` (the model `file`) as it is read,
     // in the file's order: materials' blend modes and numbers (a mesh named in MESHES given a material of its own), and

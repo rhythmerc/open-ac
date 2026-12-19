@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 
 using namespace openac;
 
@@ -510,7 +511,7 @@ TEST(csp_model_replacements) {
 
     // As the track's config uses them: nothing until the models are used; then the first model gets the one naming no file.
     light::CspTrack t("[MODEL_REPLACEMENT_0]\nFILE=Track.kn5\nINSERT=track__poles.kn5\nINSERT_AFTER=nmb\nHIDE=old_lamp?\n"
-                      "[MODEL_REPLACEMENT_1]\nINSERT=any.kn5\nINSERT_AFTER=x\n",
+                      "[MODEL_REPLACEMENT_2]\nFILE=bare.kn5\nHIDE=old_lamp?\n[MODEL_REPLACEMENT_1]\nINSERT=any.kn5\nINSERT_AFTER=x\n",
                       "/cfg", notes);
     ac::Kn5 kn5;
     kn5.nodes.resize(4);
@@ -525,7 +526,16 @@ TEST(csp_model_replacements) {
     light::CspTrack p("[MODEL_REPLACEMENT_0]\nFILE = ?.kn5\nINSERT = a.kn5\nINSERT_AFTER = ZZZ\n", "/cfg", notes);
     p.use_models(true);
     CHECK(p.inserts_for("4.kn5", true).size() == 1 && p.inserts_for("ks_brands_hatch.kn5", false).size() == 1);
-    CHECK(t.hidden(kn5, "TRACK.kn5") == (std::vector<bool>{false, true, true, false}));
+    // What it hides goes only once the model put in its place is here; with none to put, always.
+    CHECK(t.hidden(kn5, "TRACK.kn5").empty());
+    CHECK(t.hidden(kn5, "bare.kn5") == (std::vector<bool>{false, true, true, false}));
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "openac_test_replacement";
+    std::filesystem::create_directories(dir);
+    std::ofstream(dir / "poles.kn5") << "x";
+    light::CspTrack here("[MODEL_REPLACEMENT_0]\nFILE=track.kn5\nINSERT=poles.kn5\nINSERT_AFTER=nmb\nHIDE=old_lamp?\n", dir.string(), notes);
+    here.use_models(true);
+    CHECK(here.hidden(kn5, "track.kn5") == (std::vector<bool>{false, true, true, false}));
+    std::filesystem::remove_all(dir);
     CHECK(t.hidden(kn5, "other.kn5").empty());
 }
 

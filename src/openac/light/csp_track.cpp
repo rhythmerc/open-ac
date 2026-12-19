@@ -209,7 +209,10 @@ std::vector<bool> CspTrack::hidden(const ac::Kn5& kn5, std::string_view file) co
     std::vector<const csp::ModelReplacement*> mine;
     if (!models_) return {};
     for (const csp::ModelReplacement& r : replace_)
-        if (!r.hide.empty() && (r.file.empty() || csp::name_matches(r.file, file))) mine.push_back(&r);
+        // (What a model inserted in their place replaces stays while that model is not here: Highlands' config hides the
+        // whole town for a 107 MB file of its own, a player who drives without it keeps the track's.)
+        if (!r.hide.empty() && (r.file.empty() || csp::name_matches(r.file, file)) && (r.insert.empty() || gt3r::host_path_exists(folder_ + "/" + r.insert)))
+            mine.push_back(&r);
     if (mine.empty()) return {};
     std::vector<bool> out(kn5.nodes.size(), false);
     bool any = false;
