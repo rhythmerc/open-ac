@@ -290,8 +290,9 @@ fixed; both packs the headset's, ASTC pictures; two runs each): the frame's part
 **Temporal antialiasing, an experiment** (the panel's TAA; `--taa`; off by default; render/temporal.h): the world is
 drawn up to a quarter of a pixel off its place each frame and blended into the last ones, 30% the new frame's. One pass
 writes the eyes and the next history together, with space warp's small motion picture for where each pixel was. The car
-is in it too, all but its mirrors' glass, by default in a headset since 2026-12-19, when the cabins were lit (2.4 ms of the Quest's
-GPU at 0.625 of the size); `--no-taa-car` (the panel's Car too) leaves it out. Without MSAA nothing else smooths its edges: the
+is left out, its edges MSAA's; `--taa-car` (the panel's Car too) takes it in, all but its mirrors' glass. (On by default for
+a day, 2026-12-19, when the cabins were lit: 1.4 ms of the Quest's GPU behind a full grid at Magione, at 0.625 of the size, which dynamic
+resolution paid with about a tenth of the size a side.) Without MSAA nothing else smooths its edges: the
 panel turns it on with MSAA off. It needs both eyes in one pass and no foveation. The
 world's pictures can be read up to 1.5 mip levels sharper against its blur (the panel's Textures; `--texture-bias -0.5`), with TAA
 only: without it they shimmer. Off by default. All the measurements below were taken with it on.

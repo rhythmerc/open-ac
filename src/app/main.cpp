@@ -287,7 +287,7 @@
 //                                                        pause screen's Sharpen)
 //   --taa-spread 0..1, --taa-bias -2..1                  its jitter's reach, of a pixel (0.5; without MSAA 1); added to
 //                                                        the mip levels of the world's pictures while it is on (0)
-//   --taa-car, --no-taa-car, --no-mirror-taa             the car too (a headset's default), or not; not the mirrors' pictures
+//   --taa-car, --no-taa-car, --no-mirror-taa             the car too, or not (the default); not the mirrors' pictures
 //   --taa auto, --taa-auto                               TAA Auto (headset, with --dynamic-resolution): 2x MSAA (at least)
 //                                                        in TAA's place while the eyes would be below 0.8 of their size with
 //                                                        it, TAA again once it would hold 0.85 (render/dynamic_resolution.h);

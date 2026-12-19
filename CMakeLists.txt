@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(OpenAC VERSION 0.3.1 LANGUAGES C CXX)
+project(OpenAC VERSION 0.4.0 LANGUAGES C CXX)
 
 # open-ac: an open racing simulator for Assetto Corsa's cars and tracks, read from the player's own install and mods.
 

@@ -297,7 +297,7 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
     std::snprintf(reach, sizeof reach, "%g", double(h.taa_sharpen));
     add("--taa-sharpen", reach);
     if (!h.taa_sharpen_by_size) out.push_back("--taa-sharpen-fixed");
-    if (!h.taa_car) out.push_back("--no-taa-car"); // (on unless turned off: before 2026-12-19 off unless "--taa-car")
+    if (h.taa_car) out.push_back("--taa-car");
     if (!h.taa_mirrors) out.push_back("--no-mirror-taa");
     add("--msaa", std::to_string(h.msaa));
     add("--mirror-msaa", std::to_string(h.mirror_msaa));
