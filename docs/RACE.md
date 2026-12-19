@@ -284,8 +284,8 @@ the road plainly goes on past it, the edge is moved out (`sim::RacingLine`, once
   ✔ One car behind a slower one, 10 tracks, five pairs, five drivers each, four laps: one more than 5% faster got past in 99 of
   100 (49 before), after 0.4 laps (2.5); one 1 to 3% faster in 21 of 55 (none). Highlands short, five unlike cars, three laps:
   the fastest wins 18 of 20 races, 182 s on average (9 of them stuck behind a car 4 s a lap slower before).
-  ✔ 96 races of 24 cars of 13 kinds on six tracks: 17,087 passes against 11,666, the winner 4% sooner; all hits 598 against 131,
-  nearly all of them rubbing side by side in bends; cars in hits of 6 m/s and more 24 against 8, 16 of them on the Monza 1966
+  ✔ 96 races of 24 cars of 13 kinds on six tracks: 17,087 passes against 11,666, the winner 4% sooner; all hits 598 against 131
+  (where they come from not looked at); cars in hits of 6 m/s and more 24 against 8, 16 of them on the Monza 1966
   road: more than before, and to be brought down.
   Tried: the other taken to go on at the speed it has (as fast past one car, but 71 to 90 cars in hits of 6 m/s and more
   in 48 races, against 4); a pass begun at once or not at all from right behind (fewer).
