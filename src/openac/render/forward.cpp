@@ -66,6 +66,7 @@
 #include "openac/render/shaders/generated/shadow_vert.h"
 #include "openac/render/shaders/generated/sky_frag.h"
 #include "openac/render/moon_picture.h"
+#include "openac/light/day.h"
 #include "openac/render/shaders/generated/sky_vert.h"
 #include "openac/render/shaders/generated/sky_vert_multiview.h"
 #include "openac/render/shaders/generated/temporal_mirror_frag.h"
@@ -152,6 +153,7 @@ struct FragmentUniforms {
     float car[4];         // a car's: the lamps' glints' exponent at most (1: none) and their weight (Lighting::car_glints);
                           // wet, its colour times 1 - this (the sky it sees)^2 (WetMaterial::darker)
     float cabin[4];       // the ambient light where the car itself hides the sky (Lighting::cabin_ambient, cabin_bounce)
+    float haze[4], haze_way[4]; // the haze towards the sun (Lighting::sun_haze)
     float glints[4];      // rain landing on the road (Lighting::Landing): a square metre's drops at once (0: none), the time over
                           // a life, a splash's light (m^2), the finest cells (metres)
     float ripples[4];     // and: the eyes' distance inside which the splashes drawn about them stand for it (0: none), a
@@ -236,6 +238,7 @@ struct SkyFragmentUniforms {
     float turn[4];
     float storm[4];   // xyz: towards the flash; w: its light
     float cloud_age[4], cloud_step[4]; // the procedural clouds' cache's bands (CloudCache::Ages)
+    float day[4];     // rgb: the sun's light in the air; w: its disc and glare
 };
 
 struct CloudVertexUniforms {
@@ -1307,6 +1310,12 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     }
     fu.stars[0] = sky.turn_axis.x, fu.stars[1] = sky.turn_axis.y, fu.stars[2] = sky.turn_axis.z, fu.stars[3] = sky.stars;
     fu.turn[0] = sky.turn, fu.turn[1] = fu.moon[3] > 0 ? sky.moonlit : 0, fu.turn[2] = sky.star_limit, fu.turn[3] = sky.moon_glare;
+    if (sky.sun_glare > 0) {
+        // (Gone as the sun sets: from 1 degree up to 1 down.)
+        const gr::Vec3 g = light::sun_glow(sky);
+        const float up = std::clamp((glow.y + 0.0175f) / 0.035f, 0.0f, 1.0f);
+        fu.day[0] = g.x, fu.day[1] = g.y, fu.day[2] = g.z, fu.day[3] = std::max(sky.sun_glare * up, 1e-4f);
+    }
     if (sky.flash > 0) fu.storm[0] = sky.flash_dir.x, fu.storm[1] = sky.flash_dir.y, fu.storm[2] = sky.flash_dir.z, fu.storm[3] = sky.flash;
     fu.ambient[0] = sky.ambient.x, fu.ambient[1] = sky.ambient.y, fu.ambient[2] = sky.ambient.z;
     fu.ambient[3] = sky.fog;
@@ -2957,6 +2966,13 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         for (int k : {0, 2, 3}) fu.glare[k] *= light.highlight;
         fu.overhead[3] = std::max(light.fog_distance, 1.0f);
         fu.fog[0] = light.fog.x, fu.fog[1] = light.fog.y, fu.fog[2] = light.fog.z, fu.fog[3] = light.fog_round ? 1.0f : 0.0f;
+        fu.haze[3] = 0;
+        if (light.sun_haze > 0) {
+            const gr::Vec3 g = light::sun_glow(sky), way = gr::dot(sky.glow, sky.glow) > 0 ? gr::normalize(sky.glow) : gr::normalize(light.sun);
+            const float most = std::max({g.x, g.y, g.z});
+            if (most > 0) fu.haze[0] = 0.95f * g.x / most, fu.haze[1] = 0.95f * g.y / most, fu.haze[2] = 0.95f * g.z / most, fu.haze[3] = 0.85f * light.sun_haze * most * (1 - sky.fog);
+            fu.haze_way[0] = way.x, fu.haze_way[1] = way.y, fu.haze_way[2] = way.z;
+        }
         fu.maps[0] = maps ? 1.0f : 0.0f;
         fu.maps[1] = !mirror ? 0.0f : mirror->model ? 2.0f : 1.0f;
         fu.maps[2] = float(mirror_layer);

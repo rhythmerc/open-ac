@@ -96,6 +96,8 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                       // wet, its colour times 1 - z (the sky it sees)^2; w 0
     vec4 cabin;       // rgb: the ambient light where the car itself hides all the sky (Lighting::cabin_ambient,
                       // cabin_bounce; `ambient` where it hides none)
+    vec4 haze;        // rgb: the haze's colour towards the sun (display space); w: how far it goes to it (0: not)
+    vec4 haze_way;    // xyz: towards the sun (world, unit)
 #ifdef RIPPLES
     vec4 glints;      // rain landing on a wet road, with the puddles (Lighting::Landing; docs/RAIN.md "Rain landing on the
                       // road far off"): x the drops a square metre holds at once (0: none); y the time in their lives
@@ -959,11 +961,14 @@ void main() {
         const mediump float share = horizon.w * (1.0 - 2.0 / (exp(x) + 1.0));
         // AC's share is of display space: in linear light mixed there too (its power taken as 2, for speed), or the haze
         // would lift what is dark far more than AC's.
+        // Towards the sun the haze shines with its light (the droplets throw it onwards): a wide lobe and a narrow one.
+        const mediump float s = max(-dot(v, haze_way.xyz), 0.0), s2 = s * s, s4 = s2 * s2;
+        const mediump float sunny = haze.w * s2 * (0.3 + 0.7 * s4 * s4);
         if (target.w > 0.5) {
-            const mediump vec3 shown = mix(sqrt(max(lit, vec3(0.0))), sqrt(max(fog.rgb, vec3(0.0))), share);
+            const mediump vec3 shown = mix(sqrt(max(lit, vec3(0.0))), mix(sqrt(max(fog.rgb, vec3(0.0))), haze.rgb, sunny), share);
             lit = shown * shown;
         } else {
-            lit = mix(lit, fog.rgb, share);
+            lit = mix(lit, mix(fog.rgb, haze.rgb, sunny), share);
         }
     }
     if (ground_shown) lit = mix(lit, ground_tint < 0.5 ? vec3(0.0, 0.5, 0.0) : ground_tint < 1.5 ? vec3(0.0, 0.0, 0.6) : ground_tint < 2.5 ? vec3(0.6, 0.0, 0.0) : vec3(0.5, 0.5, 0.0), 0.5);

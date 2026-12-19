@@ -113,6 +113,12 @@ gr::Vec3 moon_tint(float moon_height);
 // model of the brightness of moonlight", 1991: the air's scattering, as much back as on, and the haze's, forwards): 5 at the
 // moon, 1.8 at 30 degrees, 0.7 at 90, 1.2 opposite. sky.frag has the same.
 float moon_glow(float angle);
+// The sun's light in the air, display space: its hue by how strong the weather's sun is (about 1 on a clear day, 0 under an
+// overcast or by night), from the sky's own colours.
+gr::Vec3 sun_glow(const render::Lighting::Sky& sky);
+// The ambient light's tint by day, in linear light, as bright as without: a share of the way to the mean of the sky's colour
+// (blue under a clear one, rosy as the sun sets, none under a grey one).
+gr::Vec3 sky_shade(const render::Lighting::Sky& sky);
 // The faintest star seen overhead, magnitudes, in a night sky `level` times as bright as with a full moon overhead (about
 // 18 magnitudes a square arcsecond): Crumey's ("Human contrast threshold and astronomical visibility", 2014, his linear
 // one for the naked eye, the field factor at 1.4, a keen eye): 5.1, and 5.9 with no moonlight.

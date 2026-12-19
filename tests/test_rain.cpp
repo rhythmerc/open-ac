@@ -141,9 +141,11 @@ TEST(rain_switches) {
     // The cars' glints and wetness: Enhanced's, not Vanilla's; each a custom look alone; kept by the headset's file.
     CHECK(e.car_glints && e.car_wet && e.cabin_bounce && e.moonlit_sky && !v.moonlit_sky && !v.car_glints && !v.car_wet && !v.cabin_bounce);
     CHECK(!render::Lighting{}.car_glints && render::Lighting{}.car_wetness == 0);
-    for (int k = 0; k < 3; ++k) {
+    CHECK(e.sun_glare && e.sun_haze && e.sky_shade && !v.sun_glare && !v.sun_haze && !v.sky_shade);
+    CHECK(!render::Lighting{}.sun_haze && !render::Lighting{}.sky.sun_glare);
+    for (int k = 0; k < 6; ++k) {
         light::Look c = e;
-        (k == 0 ? c.car_glints : k == 1 ? c.car_wet : c.cabin_bounce) = false;
+        (k == 0 ? c.car_glints : k == 1 ? c.car_wet : k == 2 ? c.cabin_bounce : k == 3 ? c.sun_glare : k == 4 ? c.sun_haze : c.sky_shade) = false;
         CHECK(std::string(c.name()) == "custom");
         app::DriveOptions d;
         d.look = c;

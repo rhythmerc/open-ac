@@ -102,6 +102,24 @@ the headset, the debug panel's Light tab has a time slider and the clock's pace.
 clock's pace: Still, 1×, 10×, 60×, 600×) and the headset's drive menu run from 0:00 to 23:45. The light is worked out again each frame the clock moves; the
 shadows are drawn again as the sun moves.
 
+## The day's sun
+
+By day the sky is AC's own formula (docs/formats/assetto_corsa.md): a colour at the horizon going to one overhead, and a
+glow about the sun so strong it goes past the display's white tens of degrees around it. Under Enhanced three switches,
+each off under Vanilla (the debug panel's Light tab), all from the weather's own colours:
+
+- **Sun glare** (`--sun-glare on | off`; `shaders/sky.frag` `sunny_sky`): a weaker glow, bent short of white from 0.7 up, so
+  the sky keeps its blue and the clouds their shapes about the sun; its disc; a white core about 2 degrees across that
+  falls off over tens of degrees, as much of it as the clouds before the sun let through; and the clouds near it glowing where
+  they are thin. It goes as the sun sets. One more read of the clouds' map a pixel of sky.
+- **Sun haze** (`--sun-haze on | off`; `forward.frag`): the fog's colour goes towards the sun's light looking towards it (a wide
+  lobe and a narrow one), so far hills stand in a warm haze under a low sun and keep the weather's own colour away from
+  it. Only the colour: the fog is as thick as it was. None under rain's overcast.
+- **Sky shade** (`--sky-shade on | off`, the panel's Shade; `light::sky_shade`; in linear light): the ambient light tinted 0.3 of the way to the sky's
+  mean colour, as bright as before, so the shade is bluer under a clear sky. The night's is as it was.
+
+Left: the sky simulated (scattering into a small table as the sun moves), clouds' shadows over the ground, exposure that adapts.
+
 ## The switches (`src/openac/light/look.h`)
 
 `light::Look` holds the enhancements' switches. `--preset vanilla | enhanced` sets them all (Enhanced, all on, is a drive's
@@ -109,7 +127,7 @@ default; Vanilla, all off, is `Look{}`, and `tools/baseline.py` asks for it); a 
 one alone (Custom). The launcher's `args.txt` keeps them as these
 flags. In the headset, the debug panel's Light tab has the preset and each switch, live. The player's Lighting setting (docs/PAUSE.md
 "Settings": Vanilla | Enhanced, Enhanced by default) sets the lighting's switches alone (linear light, CSP configs,
-headlamps, steady reflections, lamps on cars, cabin bounce: `Look::set_lighting`), the clouds and the rain left to the weather.
+headlamps, steady reflections, lamps on cars, cabin bounce, the moonlit sky, the day's sun: `Look::set_lighting`), the clouds and the rain left to the weather.
 
 | Switch | Flag | |
 | --- | --- | --- |

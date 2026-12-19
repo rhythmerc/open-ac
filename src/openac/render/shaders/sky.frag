@@ -25,6 +25,7 @@ layout(set = 3, binding = 0) uniform SkyFragmentUniforms {
                       // face's, w a face's side, texels
     vec4 cloud_step;  // xy: metres the clouds moved against the eyes each frame (0: none to follow); z the height and
                       // w the farthest they are read at, metres
+    vec4 day;         // rgb: the sun's light in the air (light::sun_glow, display space); w: its disc and glare (0: AC's sky)
 };
 
 layout(set = 2, binding = 0) uniform mediump samplerCube cloud_map;
@@ -90,6 +91,26 @@ vec3 turned(vec3 v, vec3 k, float a) {
     return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a));
 }
 
+// AC's sky (sky.glsl) with the sun as an eye or a lens shows it: its glow in the air short of white (each channel bent from
+// 0.7 towards 1), so the sky keeps its blue and its clouds their shapes about it; its glare over the sky and the clouds, as
+// much as the clouds let it through; the cloud before it glowing; and its disc (0.7 degrees across). Display space.
+mediump vec3 sunny_sky(vec3 d, mediump vec3 at_horizon, mediump vec3 up, mediump vec4 over) {
+    const mediump float s = max(dot(d, sun.xyz), 0.0), s2 = s * s, s4 = s2 * s2, s8 = s4 * s4, s32 = s8 * s8 * s8 * s8;
+    mediump vec3 c = 1.5 * mix(at_horizon, up, sqrt(clamp(d.y, 0.0, 1.0))) + day.rgb * (0.2 * s4 + 0.25 * s32 * s8);
+    c = mix(c, 1.0 - 0.3 * exp((0.7 - c) / 0.3), greaterThan(c, vec3(0.7)));
+    c = c * (1.0 - over.a) + over.rgb;
+    c = mix(c, 0.76 * ambient.rgb, ambient.w);
+    const float away = length(d - sun.xyz), pixel = max(length(fwidth(d)), 1e-5);
+    const mediump float through = 1.0 - over.a, r = away * 60.0, fade = max(1.0 - away, 0.0);
+    const mediump float seen = clouds.y > 0.0 ? 1.0 - textureLod(cloud_map, cloud_read(sun.xyz), 0.0).a : through;
+    const mediump float glare = (3.0 / (1.0 + r * r) + 0.45 * fade * fade * fade * inversesqrt(1.0 + 0.04 * r * r)) * seen;
+    const mediump float veil = 2.6 * over.a * sqrt(through) * (0.9 * exp2(-14.0 * away) + 0.2 * exp2(-4.0 * away));
+    const mediump float clear = day.w * (1.0 - ambient.w);
+    c = 1.0 - (1.0 - min(c, vec3(1.0))) * (1.0 - min(day.rgb * ((glare + veil) * clear), vec3(1.0)));
+    const mediump float disc = clamp((0.0062 - away) / pixel + 0.5, 0.0, 1.0) * through * clear;
+    return max(c, mix(day.rgb, vec3(1.0), 0.7) * disc);
+}
+
 void main() {
     const vec3 d = normalize(v_dir);
     mediump vec4 over = vec4(0.0);
@@ -106,7 +127,9 @@ void main() {
         const mediump float level = 1.0 + turn.y * (glow - 1.0);
         lit = pow(level, 1.0 / 2.2), faintest -= 0.2886 * log2(level);
     }
-    mediump vec3 c = sky_color(d, sun.xyz, horizon.rgb * lit, overhead.rgb * lit, sun_color.rgb, ambient.rgb, ambient.w, over);
+    mediump vec3 c;
+    if (day.w > 0.0) c = sunny_sky(d, horizon.rgb * lit, overhead.rgb * lit, over);
+    else c = sky_color(d, sun.xyz, horizon.rgb * lit, overhead.rgb * lit, sun_color.rgb, ambient.rgb, ambient.w, over);
     // Lightning (Lighting::Sky's flash; uniforms alone, read here rather than baked into the clouds' cube): the clouds
     // lit from within, most the way it struck (a bolt's: where it leaves them), the clear sky a little. The bolt itself
     // is drawn after (shaders/bolt.vert).

@@ -145,6 +145,19 @@ float moonlight(float moon_height) {
     return through(std::clamp(moon_height, 0.0f, 1.0f)) / through(std::sin(15 * kDeg));
 }
 
+gr::Vec3 sun_glow(const render::Lighting::Sky& sky) {
+    const float most = std::max({sky.sun.x, sky.sun.y, sky.sun.z});
+    return most <= 0 ? gr::Vec3{0, 0, 0} : sky.sun * (std::min(most / 4, 1.0f) / most); // (3_clear's: 4 at noon, 11 low)
+}
+
+gr::Vec3 sky_shade(const render::Lighting::Sky& sky) {
+    constexpr float kShare = 0.3f; // (by eye: the red 0.87, the blue 1.33 at noon under 3_clear)
+    const auto light = [](float horizon, float overhead) { return std::pow(std::clamp(0.75f * (horizon + overhead), 1e-3f, 1.0f), 2.2f); };
+    const gr::Vec3 c{light(sky.horizon.x, sky.overhead.x), light(sky.horizon.y, sky.overhead.y), light(sky.horizon.z, sky.overhead.z)};
+    const float bright = 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z;
+    return gr::Vec3{1, 1, 1} * (1 - kShare) + c * (kShare / bright);
+}
+
 gr::Vec3 moon_tint(float moon_height) {
     const float up = std::clamp(moon_height, 0.0f, 1.0f), degrees = std::asin(up) / kDeg;
     const float air = std::max(1 / (up + 0.50572f * std::pow(degrees + 6.07995f, -1.6364f)) - 2, 0.0f); // (past 30 degrees' 2)

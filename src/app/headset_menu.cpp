@@ -659,6 +659,14 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::Checkbox("Cabin bounce", &live.look.cabin_bounce);
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("The sun's light thrown back into the cars' cabins by the road about them (in linear light)");
+    ImGui::SameLine();
+    ImGui::Checkbox("Shade", &live.look.sky_shade);
+    ImGui::SetItemTooltip("The shade by day as blue as the sky that lights it, as bright as before (in linear light)");
+    ImGui::Checkbox("Sun glare", &live.look.sun_glare);
+    ImGui::SetItemTooltip("The sun's disc and its glare, clouds before it lit through, the sky about it no longer flat white");
+    ImGui::SameLine();
+    ImGui::Checkbox("Sun haze", &live.look.sun_haze);
+    ImGui::SetItemTooltip("Far things go into a bright, warm haze towards the sun, the weather's own away from it");
     ImGui::Checkbox("Moonlit sky", &live.look.moonlit_sky);
     ImGui::SetItemTooltip("The night sky and the moonlight brighter the higher the moon is, the sky brighter about it");
     {

@@ -136,6 +136,7 @@ struct Lighting {
         // The share of the night sky's light that is moonlight the air scatters, brighter about the moon and least a
         // quarter turn from it (light::moon_glow; 0: the same all round).
         float moonlit = 0;
+        float sun_glare = 0;  // the sun's disc and glare, and the sky about it short of white (0: as AC has it)
         float moon_glare = 0; // the moon's glare, and its light within the clouds before it (0: a faint glow alone)
         gr::Vec3 turn_axis{0, 0, 1};
         float turn = 0;
@@ -152,6 +153,9 @@ struct Lighting {
         float flash = 0;
         float night = 0; // the share of night (light::night_share): 0 by day, 1 in the night's depth
     } sky;
+    // How far the haze (the fog) towards the sun goes to its light, bright and warm, rather than the fog's own colour (0: as AC
+    // has it, the same all round).
+    float sun_haze = 0;
     // A lightning bolt (null: none), kept by the caller while drawn: drawn after the sky in the eyes' pass alone.
     const BoltLook* bolt = nullptr;
     gr::Vec3 fog{0.6f, 0.7f, 0.85f};

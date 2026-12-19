@@ -1764,6 +1764,7 @@ void Drive::relight() {
     }
     light::scale_night_sky(light_, light_levels_.night_sky);
     light_.sky.stars *= light_levels_.stars, light_.sky.moon_glare *= light_levels_.moon_glow;
+    light_.sky.sun_glare = weather_ && look_.sun_glare ? 1.0f : 0.0f, light_.sun_haze = weather_ && look_.sun_haze ? 1.0f : 0.0f;
     update_csp(0);
     if (look_.linear) {
         // The weather's colours are AC's, for lighting in display space. In linear light the fog's is decoded (the sky
@@ -1779,7 +1780,8 @@ void Drive::relight() {
         // instead, so a surface it lights shows as in display space: the ambient light going to its decoding as the
         // night comes on, and the moon's light decoded (without the sun's scale; it comes in from 4 degrees down,
         // after the sun's light is gone).
-        lt.ambient = lt.ambient * (light_levels_.ambient * (1 - night)) + decode(lt.ambient) * night;
+        const gr::Vec3 shade = weather_ && look_.sky_shade ? light::sky_shade(lt.sky) : gr::Vec3{1, 1, 1}, day = lt.ambient * (light_levels_.ambient * (1 - night));
+        lt.ambient = gr::Vec3{day.x * shade.x, day.y * shade.y, day.z * shade.z} + decode(lt.ambient) * night;
         if (moonlit_) lt.sun_color = decode(lt.sun_color);
         else lt.sun_strength *= kSun;
         lt.fog = decode(lt.fog);

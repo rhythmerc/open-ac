@@ -80,6 +80,26 @@ TEST(light_night) {
     CHECK(noon.sky.horizon.y == was.sky.horizon.y && noon.fog.y == was.fog.y && noon.sky.cloud_level == 1);
 }
 
+TEST(light_day_sun) {
+    // The sun's light in the air: its hue, at most 1, dim as the weather's sun is; none without one.
+    render::Lighting::Sky s;
+    s.sun = {11.0f, 5.5f, 2.75f};
+    CHECK(std::fabs(light::sun_glow(s).x - 1) < 1e-5f && std::fabs(light::sun_glow(s).y - 0.5f) < 1e-5f);
+    s.sun = {1, 1, 1};
+    CHECK(std::fabs(light::sun_glow(s).x - 0.25f) < 1e-5f);
+    s.sun = {0, 0, 0};
+    CHECK(light::sun_glow(s).x == 0);
+    // The shade: bluer under a blue sky, as bright as before; a grey sky's, and a black one's, as it was.
+    s.horizon = {0.5f, 0.56f, 0.7f}, s.overhead = {0.2f, 0.35f, 0.75f};
+    const auto t = light::sky_shade(s);
+    CHECK(t.x < 0.95f && t.z > 1.1f && t.z < 1.8f && std::fabs(0.2126f * t.x + 0.7152f * t.y + 0.0722f * t.z - 1) < 1e-4f);
+    for (float g : {0.4f, 0.0f}) {
+        s.horizon = s.overhead = {g, g, g};
+        const auto u = light::sky_shade(s);
+        CHECK(std::fabs(u.x - 1) < 1e-4f && std::fabs(u.z - 1) < 1e-4f);
+    }
+}
+
 TEST(light_moonlit_sky) {
     // The moonlit air's light over its mean: most at the moon, least a quarter turn away, some again opposite; its mean 1.
     CHECK(light::moon_glow(0) > 4.5f && light::moon_glow(0) < 5.5f && std::fabs(light::moon_glow(1.5708f) - 0.67f) < 0.05f);

@@ -55,7 +55,7 @@ render::Lighting rain_light(const render::Lighting& c, float intensity) {
     // The sun hidden; a part of its light scattered down through the cloud, from all over the sky, grey.
     const float sunlight = luminance(c.sun_color) * c.sun_strength * (c.linear ? 0.06f : 0.1f);
     // (Its highlights go with its strength. Lighting::highlight is left: it weighs the lamps' highlights too.)
-    l.sun_strength = c.sun_strength * (1 - o);
+    l.sun_strength = c.sun_strength * (1 - o), l.sun_haze = c.sun_haze * (1 - o);
     const float sky_light = luminance(c.ambient) + sunlight * o;
     l.ambient = mix(c.ambient, grey(sky_light * lerp(1.0f, 0.6f, heavy)), o);
     // The sky is the procedural clouds' (it rains only from them: light::Look::raining), which cover it and are lit as
@@ -85,6 +85,7 @@ void spray_fog(render::Lighting& l, float thickness) {
 void copy_rain_light(const render::Lighting& f, render::Lighting& t) {
     t.sun_strength = f.sun_strength, t.highlight = f.highlight, t.ambient = f.ambient;
     t.fog = f.fog, t.fog_blend = f.fog_blend, t.fog_distance = f.fog_distance;
+    t.sun_haze = f.sun_haze;
 }
 
 std::optional<RainState> rain_named(const char* text) {
