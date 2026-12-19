@@ -62,17 +62,22 @@ TEST(debug_panel_cut_off_is_measured) {
     SDL_DestroySurface(canvas);
 }
 
-// The headset's settings in args.txt (src/app/args_file.h): TAA's sharpening kept, the least dynamic resolution 70% by default.
+// The headset's settings in args.txt (src/app/args_file.h): TAA's sharpening kept, the least dynamic resolution 50% by default.
 TEST(headset_args_keep_taa_sharpening) {
     const HeadsetOptions plain;
-    CHECK(plain.taa_sharpen == 1 && plain.taa_sharpen_by_size && plain.dynamic_least == 70);
+    CHECK(plain.taa_sharpen == 1 && plain.taa_sharpen_by_size && plain.dynamic_least == 50);
     const auto at = [](const std::vector<std::string>& l, const std::string& key) -> std::string {
         for (size_t i = 0; i + 1 < l.size(); ++i)
             if (l[i] == key) return l[i + 1];
         return "";
     };
     std::vector<std::string> lines = with_headset({"--xr", "--taa-sharpen", "0.3", "--taa-sharpen-fixed"}, plain);
-    CHECK(at(lines, "--taa-sharpen") == "1" && at(lines, "--dynamic-least") == "70");
+    CHECK(at(lines, "--taa-sharpen") == "1" && at(lines, "--least-resolution") == "50");
+    // The floor an older args.txt kept was the default of then: not read, and gone once written again.
+    const std::vector<std::string> older = {"--xr", "--dynamic-resolution", "--dynamic-least", "70"};
+    CHECK(player_settings_in(older).min_resolution == 50 && player_settings_in({"--least-resolution", "80"}).min_resolution == 80);
+    const std::vector<std::string> again = with_player_settings(older, player_settings_in(older));
+    CHECK(std::count(again.begin(), again.end(), "--dynamic-least") == 0 && at(again, "--least-resolution") == "50");
     CHECK(std::count(lines.begin(), lines.end(), "--taa-sharpen") == 1);
     CHECK(std::count(lines.begin(), lines.end(), "--taa-sharpen-fixed") == 0);
     HeadsetOptions fixed;

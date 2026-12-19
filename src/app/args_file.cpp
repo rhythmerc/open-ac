@@ -221,7 +221,7 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
         lines,
         {"--refresh", "--eye-scale", "--wheel-degrees", "--warp-margin", "--warp-reach", "--warp-limit", "--taa-blend", "--taa-clamp", "--taa-bias", "--texture-bias",
          "--render-scale", "--sharpening", "--msaa", "--mirror-msaa", "--reflection-size", "--reflection-faces", "--grass", "--lock-warning",
-         "--steer-push-hz", "--other-hand", "--lights-scale", "--fade-sky", "--record-races", "--dynamic-least", "--taa-sharpen"},
+         "--steer-push-hz", "--other-hand", "--lights-scale", "--fade-sky", "--record-races", "--least-resolution", "--dynamic-least", "--taa-sharpen"},
         {"--space-warp", "--half-rate", "--warp-head-only", "--dynamic-resolution", "--dynamic-upscale", "--no-dynamic-upscale", "--no-hud", "--no-debug-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo", "--warp-edges", "--warp-near-only",
          "--taa", "--taa-auto", "--taa-soft", "--taa-car", "--taa-sharpen-fixed", "--no-mirror-taa", "--tutorial-always", "--tutorial-seen", "--shift-tutorial-seen"});
     out = without(out, feel::haptic_value_keys(), feel::haptic_switch_keys());
@@ -238,7 +238,7 @@ std::vector<std::string> with_headset(const std::vector<std::string>& lines, con
     if (h.warp_head_only) out.push_back("--warp-head-only");
     if (h.dynamic_resolution) out.push_back("--dynamic-resolution");
     if (!h.dynamic_upscale) out.push_back("--no-dynamic-upscale");
-    add("--dynamic-least", std::to_string(h.dynamic_least));
+    add("--least-resolution", std::to_string(h.dynamic_least));
     if (!h.hud) out.push_back("--no-hud");
     if (!h.debug_hud) out.push_back("--no-debug-hud");
     if (!h.mirrors) out.push_back("--no-mirrors");
@@ -315,7 +315,8 @@ HeadsetOptions setting_options(const Lines& lines) {
         else if (!valued) continue;
         else if (a == "--taa-sharpen") h.taa_sharpen = number(v, 0, 1), ++i;
         else if (a == "--grass") h.grass = v != "off", ++i;
-        else if (a == "--dynamic-least") h.dynamic_least = std::clamp(std::atoi(v.c_str()), 50, 100), ++i;
+        else if (a == "--least-resolution") h.dynamic_least = std::clamp(std::atoi(v.c_str()), 50, 100), ++i;
+        // (--dynamic-least, until 2026-12-19, held an older default, 70%, that no player could choose: left out.)
         else if (a == "--wheel-degrees") h.wheel_degrees = std::clamp(std::atoi(v.c_str()), 90, 360), ++i;
         else if (a == "--msaa") h.msaa = std::atoi(v.c_str()), ++i;
         else if (a == "--reflection-size") h.reflection_size = std::atoi(v.c_str()), ++i;
@@ -358,7 +359,7 @@ std::vector<std::string> with_player_settings(const std::vector<std::string>& gi
     HeadsetOptions h = setting_options(lines);
     use_settings(h, player_settings(h), to);
     // The lines read again, so a setting the arguments never had (the msaa, the reflections) stays out.
-    Lines out = without(lines, {"--taa-sharpen", "--grass", "--dynamic-least", "--wheel-degrees"},
+    Lines out = without(lines, {"--taa-sharpen", "--grass", "--least-resolution", "--dynamic-least", "--wheel-degrees"},
                         {"--no-hud", "--no-mirrors", "--mirror-perspective", "--mirror-stereo", "--taa-sharpen-fixed", "--dynamic-resolution",
                          "--space-warp", "--tutorial-always"});
     out = without(out, feel::haptic_value_keys(), feel::haptic_switch_keys());
@@ -369,7 +370,7 @@ std::vector<std::string> with_player_settings(const std::vector<std::string>& gi
     flag(!h.hud, "--no-hud"), flag(!h.mirrors, "--no-mirrors"), flag(h.mirror_perspective, "--mirror-perspective"), flag(h.mirror_stereo, "--mirror-stereo");
     add("--taa-sharpen", figure(h.taa_sharpen)), flag(!h.taa_sharpen_by_size, "--taa-sharpen-fixed");
     add("--grass", h.grass ? "on" : "off");
-    flag(h.dynamic_resolution, "--dynamic-resolution"), add("--dynamic-least", std::to_string(h.dynamic_least)), flag(h.space_warp, "--space-warp");
+    flag(h.dynamic_resolution, "--dynamic-resolution"), add("--least-resolution", std::to_string(h.dynamic_least)), flag(h.space_warp, "--space-warp");
     add("--wheel-degrees", std::to_string(h.wheel_degrees));
     for (const std::string& l : feel::haptic_args(h.haptics)) out.push_back(l);
     flag(h.tutorial_always, "--tutorial-always");

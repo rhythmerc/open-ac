@@ -35,11 +35,11 @@ void DynamicResolution::set_most(float most, float least_share) {
 
 void DynamicResolution::restart() {
     if (most_ <= 0) return;
-    const float most = most_, size = size_;
+    const float most = most_, size = size_, least_share = least_share_;
     const double now = now_;
     const Valve valve = valve_;
     *this = DynamicResolution{};
-    set_most(most);
+    set_most(most, least_share); // (the same, or the next set_most would start again from the size chosen)
     size_ = size, now_ = now, misses_from_ = now + kQuietMs;
     valve_ = valve, valve_.room_since = valve_.before_cost = -1;
 }

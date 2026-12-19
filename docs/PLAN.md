@@ -354,7 +354,7 @@ that comes nearest; flicker, what is left changing from a frame to the next:
 | 250 km/h (as far a frame as 150 at 36 a second) | 0.40 px, 3.91 | 0.70, 4.35 | 0.50, 3.61 | 0.45, 3.48 |
 
 **Dynamic resolution** (the pause screen, on in a new Quest install; `--dynamic-resolution`). Some cars and tracks hold 36 a
-second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution chosen, down to 0.7, by the GPU's load
+second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution chosen, down to the player's Minimum Resolution, by the GPU's load
 (`render/dynamic_resolution.h`).
 - A change makes nothing again: the targets keep the chosen size and a part of them is drawn and shown (the engine's
   `Session::set_eye_array_area`; a patch to SDL, `SDL_UseGPURenderPassArea`, keeps the tiled GPU from clearing, resolving and
@@ -796,7 +796,7 @@ Everything known to be left, in one place; each item's facts are in the document
   pixel and its four neighbours are within kFlat, and without the lights most of the street is near black (on the
   desktop, 42% of pixels read the history with them, 10% without; on the Quest 5.7 texture reads a pixel against 5.1).
   By day it costs as with the lights. Its pass is held by texture reads (the pipes 93% busy).
-- ✔ A floor for dynamic resolution relative to the size chosen: the pause screen's Minimum Resolution, 80% by default (2026-12-15; docs/PAUSE.md).
+- ✔ A floor for dynamic resolution relative to the size chosen: the pause screen's Minimum Resolution, 50% by default (docs/PAUSE.md).
 - Whether the GPU's clock lasts through a 20 to 30 minute drive.
 - The treeline dragging against the sky under space warp when the head turns.
 

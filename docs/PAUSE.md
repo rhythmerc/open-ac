@@ -101,7 +101,7 @@ They apply at once, behind the screen.
 |---|---|---|
 | View | Camera, HUD, Mirrors | HUD, Mirrors, Always show controls tutorial, Lighting |
 | Assists | Transmission: Auto, Manual; ABS, Traction control: Off, Factory, On | the same |
-| Picture | Lighting: Vanilla, Enhanced; MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | Sharpen; Grass and Bushes; Dynamic Resolution; Minimum Resolution: 60, 70, 80, 90%; Application Space Warp |
+| Picture | Lighting: Vanilla, Enhanced; MSAA: Off, 2x, 4x, 8x; TAA; Reflections: Sky, Low, Medium, High; Grass and Bushes | Sharpen; Grass and Bushes; Dynamic Resolution; Minimum Resolution: 50, 60, 70, 80, 90%; Application Space Warp |
 | Wheel | | Wheel turn; haptics, Motion: Steering force, Wheel lock, Tires, Road, Hits, Gear shifts, ABS; Stick: Tires, Road, Hits, Gear shifts, ABS |
 
 - **Mirrors**: Basic is one picture for all of them; Perspective-Correct is each mirror's own reflection, and in the headset
@@ -117,9 +117,11 @@ They apply at once, behind the screen.
   picture looks worse sharpened), growing as they are drawn smaller, all of it at 1.5 times; off, none. The headset
   compositor's sharpening is never asked for (it halos). The debug panel still has all of it: MSAA, TAA, Blend, Upscale, and TAA Auto (2x MSAA in TAA's place while
   dynamic resolution keeps the eyes below 0.8 of their size, docs/PLAN.md "TAA Auto"; `--taa-auto`, off).
-- **Minimum Resolution** (shown with Dynamic Resolution on; 70% by default, the user's, 2026-12-16, with TAA's sharpening): the least dynamic
-  resolution draws, of the resolution chosen, a side (`--dynamic-least <percent>`, the debug panel's Least); never below
-  0.7 of the headset's own. Where the load needs less, frames go late at it rather than the picture softer. At 80% and
+- **Minimum Resolution** (shown with Dynamic Resolution on; 50% by default since 2026-12-19, 70% before: races still missed frames at the floor): the least dynamic
+  resolution draws, of the resolution chosen, a side (`--least-resolution <percent>`, the debug panel's Least; the
+  headset's menus do not show it, so the `--dynamic-least` its args.txt kept before, the default of then, is left alone); never below
+  half of the headset's own (0.7 before, which held the choice of 60% too, at an eye size of 1 and less). At the eyes' 1.25 the
+  least is 0.625 of it. Where the load needs less, frames go late at it rather than the picture softer. At 80% and
   up TAA Auto (below 0.75, off by default) never acts.
 - **Reflections**: the reflection map's side, Low 128, Medium 256, High 512 texels (Sky: none, the sky alone); on a PC alone. In the headset it is 256, fixed (128 and 512 looked alike on the Quest; 512 cost more). The debug
   panel's finer choices show as the nearest above.

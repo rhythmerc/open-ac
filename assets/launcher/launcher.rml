@@ -560,6 +560,7 @@
 				<button class="word" data-class-on="s_dynamic" data-event-click="set('dynamic', 'on')"><p class="keep">On</p><p class="show">On</p></button>
 			</div></div>
 			<div class="setting" data-if="headset &amp;&amp; s_dynamic"><div class="what"><p>Minimum Resolution</p><p class="about">The lowest it may drop, of your chosen resolution</p></div><div class="choice">
+				<button class="word" data-class-on="s_least == 50" data-event-click="set('least', '50')"><p class="keep">50%</p><p class="show">50%</p></button>
 				<button class="word" data-class-on="s_least == 60" data-event-click="set('least', '60')"><p class="keep">60%</p><p class="show">60%</p></button>
 				<button class="word" data-class-on="s_least == 70" data-event-click="set('least', '70')"><p class="keep">70%</p><p class="show">70%</p></button>
 				<button class="word" data-class-on="s_least == 80" data-event-click="set('least', '80')"><p class="keep">80%</p><p class="show">80%</p></button>
