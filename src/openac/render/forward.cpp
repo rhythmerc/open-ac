@@ -156,6 +156,7 @@ struct FragmentUniforms {
                           // wet, its colour times 1 - this (the sky it sees)^2 (WetMaterial::darker)
     float cabin[4];       // the ambient light where the car itself hides the sky (Lighting::cabin_ambient, cabin_bounce)
     float haze[4], haze_way[4]; // the haze towards the sun (Lighting::sun_haze)
+    float shade[4];       // the track's shade (Lighting::ground_light, shade_depth)
     float glints[4];      // rain landing on the road (Lighting::Landing): a square metre's drops at once (0: none), the time over
                           // a life, a splash's light (m^2), the finest cells (metres)
     float ripples[4];     // and: the eyes' distance inside which the splashes drawn about them stand for it (0: none), a
@@ -3000,6 +3001,14 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         const bool backlit = m.valid && m.diffuse[0] <= 0 && m.ambient[0] > 0;
         const gr::Vec3 cabin = backlit ? light.ambient : light.ambient * light.cabin_ambient + light.cabin_bounce;
         fu.cabin[0] = cabin.x, fu.cabin[1] = cabin.y, fu.cabin[2] = cabin.z;
+        if (light.shade_depth > 0 && !backlit) {
+            if (!q.item->moves && !q.item->travels) {
+                fu.shade[0] = light.ground_light.x, fu.shade[1] = light.ground_light.y, fu.shade[2] = light.ground_light.z, fu.shade[3] = light.shade_depth;
+            } else { // (a car: its vertices hold its own shade; the place's, over all of it)
+                const float seen = 1 - light.shade_depth * (1 - q.item->sky_seen);
+                for (int k = 0; k < 3; ++k) fu.cabin[k] += fu.ambient[k] * light.cabin_ambient * (seen - 1), fu.ambient[k] *= seen;
+            }
+        }
         fu.layers[3] = !cube && reflection_ready() ? float(reflection_options_.size) : 0.0f; // (its side: the levels' blur)
         for (int k = 0; k < 4; ++k) fu.scale[k] = surface ? surface->scale[k] : 1.0f, fu.scale_v[k] = surface ? surface->scale_v[k] : 1.0f;
         if (surface && !surface->at_uvs) // (scale_v is the at-UVs details'; else z 1 turns the detail normal map on)

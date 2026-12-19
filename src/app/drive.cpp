@@ -1229,6 +1229,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         if (!inserted_names.count(base_name(path) + " (CSP config)"))
             std::printf("note: CSP config: %s not inserted (none of the layout's models holds the node it goes in beside)\n",
                         base_name(path).c_str());
+    std::vector<stream::Placed> shade_placed; // (a streamed track's models, for its shade)
     if (pack && opt.stream) {
         // Streamed: the cells loaded once the car's place is known (below), and as it drives.
         auto places = std::make_unique<Loaded>();
@@ -1241,6 +1242,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
             for (const stream::TrackPack::Place& p : pack->places())
                 if (p.source == gt3r::u32(source)) places->places.push_back(p.place);
         }
+        if (opt.look.track_shade) shade_placed = placed;
         TrackStream::Options so;
         d->cell_levels_ = opt.cell_levels;
         so.max_picture = opt.max_picture;
@@ -1276,6 +1278,36 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
         std::printf("pack %s: %zu cells\n", opt.pack.c_str(), cells.size());
         d->track_.push_back(std::move(places));
         for (auto& c : cells) d->track_.push_back(std::move(c));
+    }
+    if (opt.look.track_shade && !opt.stream && layout) {
+        const Uint64 t0 = SDL_GetTicksNS();
+        std::vector<gr::Vec3> lap;
+        if (const auto line = ac::read_ai_line(*layout))
+            for (const ac::AiLine::Point& p : line->points) lap.push_back({p.position[0], p.position[1], p.position[2]});
+        d->track_shade_.only_near(lap, 250);
+        for (const auto& l : d->track_) d->track_shade_.add(l->model, l->position);
+        d->track_shade_.finish();
+        const Uint64 t1 = SDL_GetTicksNS();
+        // (The laps' most covered places, to look at: --place <metres>.)
+        if (const auto line = ac::read_ai_line(*layout)) {
+            double sum = 0;
+            std::vector<std::pair<float, int>> seen;
+            for (const ac::AiLine::Point& point : line->points) {
+                const auto& p = point.position;
+                const double at = point.distance;
+                if (!seen.empty() && at - seen.back().second < 20) continue;
+                seen.push_back({d->track_shade_.seen({p[0], p[1], p[2]}, {0, 1, 0}).sky, int(at)}), sum += double(seen.back().first);
+            }
+            std::printf("track's shade: the road sees %.0f%% of the sky; least at", 100 * sum / double(std::max<size_t>(seen.size(), 1)));
+            std::sort(seen.begin(), seen.end());
+            for (size_t i = 0; i < std::min<size_t>(seen.size(), 12); ++i) std::printf(" %d m (%.0f%%)", seen[i].second, double(100 * seen[i].first));
+            std::printf("\n");
+        }
+        size_t n = 0;
+        for (const auto& l : d->track_) n += d->track_shade_.paint(l->model, l->position);
+        std::printf("track's shade: gathered in %.2f s (%.0f MB%s), %zu vertices in %.2f s\n", double(t1 - t0) * 1e-9, double(d->track_shade_.bytes()) / 1e6,
+                    d->track_shade_.full() ? ", all it may hold: some left out" : "", n,
+                    double(SDL_GetTicksNS() - t1) * 1e-9);
     }
     if (car_job) d->car_ = car_job->get();
     if (d->car_) {
@@ -1521,6 +1553,43 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     if (d->stream_) {
         const Uint64 t0 = SDL_GetTicksNS();
         const sim::V3 at{d->start_pos_.x, d->start_pos_.y, d->start_pos_.z};
+        if (opt.look.track_shade) {
+            // (A prototype's: the cells about the start alone, read again for it. Farther ones are lit as without.)
+            constexpr double kAbout = 700;
+            const stream::TrackPack& p = d->stream_->pack();
+            size_t cells = 0;
+            d->track_shade_.only_near({d->start_pos_}, float(kAbout));
+            for (size_t c = 0; c < p.cells().size(); ++c) {
+                const stream::TrackPack::Cell& cell = p.cells()[c];
+                if (cell.is_block()) continue;
+                for (const stream::Placed& m : shade_placed) {
+                    if (m.source != cell.source) continue;
+                    const double x = at.x - m.offset.x, z = at.z - m.offset.z;
+                    const double dx = std::max({cell.lo[0] - x, x - cell.hi[0], 0.0}), dz = std::max({cell.lo[2] - z, z - cell.hi[2], 0.0});
+                    if (dx * dx + dz * dz > kAbout * kAbout) continue;
+                    try {
+                        stream::TrackPack::CellModel cm = p.read_cell(c, false);
+                        ac::Kn5ModelOptions o;
+                        o.texels = false, o.unread = true;
+                        std::vector<bool> take;
+                        if (d->csp_)
+                            if (const std::vector<bool> hid = d->csp_->prepare(cm.model, p.sources()[cell.source].file); !hid.empty()) {
+                                take = ac::active_nodes(cm.model);
+                                for (size_t i = 0; i < hid.size() && i < take.size(); ++i) take[i] = take[i] && !hid[i];
+                                o.take = &take;
+                            }
+                        std::vector<std::string> notes;
+                        d->track_shade_.add(ac::kn5_model(cm.model, o, notes), {float(m.offset.x), float(m.offset.y), float(m.offset.z)});
+                        ++cells;
+                    } catch (const std::exception&) {
+                    }
+                }
+            }
+            d->track_shade_.finish();
+            d->stream_->set_shade(&d->track_shade_);
+            std::printf("track's shade: %zu cells within %.0f m gathered in %.2f s (%.0f MB)\n", cells, kAbout, double(SDL_GetTicksNS() - t0) * 1e-9,
+                        double(d->track_shade_.bytes()) / 1e6);
+        }
         d->stream_->wait(at, {at});
         const TrackStream::Stats st = d->stream_->stats();
         std::printf("streamed: the ground under the car (%zu cells, %zu triangles) in %.1f s\n", st.grounds, d->stream_->ground().triangles(),
@@ -1756,7 +1825,7 @@ void Drive::relight() {
         light_.sky.procedural = &cloud_sky_;
     }
     const float elevation = light::sun_elevation(sun_path_, h), night = weather_ ? light::night_share(elevation) : 0.0f;
-    light_.cabin_ambient = light::cabin_ambient(night);
+    light_.cabin_ambient = light::cabin_ambient(night), shade_day_ = 1 - night;
     moonlit_ = weather_ && elevation < -2;
     if (moonlit_ && light_levels_.moon != 1) {
         // By hand, in linear light: here the colours are display space's, decoded after.
@@ -1793,6 +1862,11 @@ void Drive::relight() {
     shade_sun();
 }
 
+float Drive::sky_seen_here() const {
+    const gr::Vec3 at = car_position();
+    return track_shade_.empty() ? 1.0f : track_shade_.seen({at.x, at.y + 0.5f, at.z}, {0, 1, 0}).sky;
+}
+
 void Drive::shade_sun() {
     // In a cloud's shadow the sun's light falls to a sixth of it at most (its light scattered through the cloud
     // stays), and its highlights with it.
@@ -1804,6 +1878,9 @@ void Drive::shade_sun() {
     // Under rain, greyer and dimmer (light/rain.h): the weather's light as it is without.
     light::copy_rain_light(light::rain_light(clear, look_.raining() ? rain_.intensity : 0.0f), light_);
     light_.cabin_bounce = look_.cabin_bounce && !moonlit_ ? light::cabin_bounce(light_, road_open_) * (car_shade / shade) : gr::Vec3{0, 0, 0};
+    // The track's shade, by day (the night's light is its own).
+    light_.shade_depth = look_.track_shade && look_.linear && !track_shade_.empty() ? light_levels_.shade_depth * shade_day_ : 0.0f;
+    light_.ground_light = light_.shade_depth > 0 && !moonlit_ ? light::ground_light(light_, light_levels_.ground_bounce * shade_day_) * (car_shade / shade) : gr::Vec3{0, 0, 0};
     // The track as wet as the rain has left it (render/wet.h).
     const bool wet = look_.raining() && look_.wet;
     light_.wetness = wet ? rain_.wetness : 0.0f, light_.water = wet ? rain_.water : 0.0f;
@@ -2529,6 +2606,7 @@ bool Drive::upload(gr::GpuContext& gpu) {
         traffic_drawn_ = true;
     }
     gpu_ = &gpu;
+    sky_seen_ = sky_seen_here();
     // A streamed track's cells near the car drawn before the first picture, after every other item.
     if (stream_) {
         const Uint64 t0 = SDL_GetTicksNS();
@@ -2596,6 +2674,17 @@ void Drive::look_from(const gr::Vec3& eyes, float lod_scale) {
     for (Remote& r : remotes_)
         if (r.uploaded) r.cars->look_from(eyes, items_);
     if (traffic_cars_) traffic_cars_->look_from(eyes, items_);
+    // The cars in the shade of where they stand.
+    if (light_.shade_depth > 0)
+        for (render::ForwardRenderer::Item& item : items_) {
+            if (item.moves) item.sky_seen = sky_seen_;
+            if (!item.travels || item.hidden) continue;
+            const gr::Vec3 at = item.placement.transform_point({0, 1, 0});
+            const std::array<int, 3> cell{int(std::floor(at.x / 2)), int(std::floor(at.y / 2)), int(std::floor(at.z / 2))};
+            const auto [it, fresh] = sky_seen_at_.try_emplace(cell, 1.0f);
+            if (fresh) it->second = track_shade_.seen({float(cell[0]) * 2 + 1, float(cell[1]) * 2 + 1, float(cell[2]) * 2 + 1}, {0, 1, 0}).sky;
+            item.sky_seen = it->second;
+        }
     // The CSP config's lights around the eyes as they shine now.
     const Uint64 lights_t0 = SDL_GetTicksNS();
     lights_.clear();
@@ -2723,7 +2812,7 @@ void Drive::apply_fades() {
         const float keep = 1 - fade_, far = light_.fog_blend > 0 ? std::max(light_.fog_distance, 1.0f) : 20000.0f;
         faded_ = light_;
         faded_.sun_strength *= keep, faded_.highlight *= keep, faded_.ambient = faded_.ambient * keep;
-        faded_.cabin_bounce = faded_.cabin_bounce * keep;
+        faded_.cabin_bounce = faded_.cabin_bounce * keep, faded_.ground_light = faded_.ground_light * keep;
         faded_.fog = light_.fog * keep, faded_.fog_blend = light_.fog_blend + (1 - light_.fog_blend) * fade_;
         faded_.fog_distance = std::pow(far, keep);
         render::Lighting::Sky& sky = faded_.sky;
@@ -2749,7 +2838,7 @@ void Drive::apply_fades() {
     color = color * keep;
     faded_ = light_;
     faded_.sun_strength *= keep, faded_.highlight *= keep, faded_.ambient = faded_.ambient * keep;
-    faded_.cabin_bounce = faded_.cabin_bounce * keep;
+    faded_.cabin_bounce = faded_.cabin_bounce * keep, faded_.ground_light = faded_.ground_light * keep;
     faded_.fog = to(color, power);
     faded_.fog_blend = light_.fog_blend + (1 - light_.fog_blend) * hidden;
     faded_.fog_distance = kNearest * std::pow(far / kNearest, 1 - closed);
@@ -2930,6 +3019,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         road_open_ += (open - road_open_) * float(1 - std::exp(-std::max(seconds, 0.0) / 0.25));
     }
     if (light_.sky.procedural || look_.raining() || look_.cabin_bounce) shade_sun();
+    if (light_.shade_depth > 0 && has_car()) sky_seen_ += (sky_seen_here() - sky_seen_) * float(1 - std::exp(-std::max(seconds, 0.0) / 0.15));
     if (!sim_) return;
     sim::Controls c = input;
     if (pad && held_) pad_steering_.release(steer_input_); // the hands let go of the motion wheel

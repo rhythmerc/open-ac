@@ -151,6 +151,12 @@ void TrackStream::work() {
                     }
                 std::vector<std::string> notes;
                 c->model = ac::kn5_model(cm.model, o, notes, &c->surfaces);
+                if (shade_)
+                    for (const stream::Placed& m : models_)
+                        if (m.source == pack_->cells()[job.cell].source) {
+                            shade_->paint(c->model, {float(m.offset.x), float(m.offset.y), float(m.offset.z)}, 1);
+                            break;
+                        }
                 if (opt_.csp) opt_.csp->mark(cm.model, c->model, c->surfaces), c->lamps = opt_.csp->lamps_of(cm.model);
                 for (size_t i = 0; i < c->model.meshes.size() && i < c->surfaces.size(); ++i)
                     if (const int node = c->model.meshes[i].node; node >= 0 && size_t(node) < cm.middles.size()) {

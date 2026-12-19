@@ -30,6 +30,14 @@ gr::Vec3 cabin_bounce(const render::Lighting& light, float open) {
     return light.sun_color * (light.sun_strength * kShare * std::clamp(open, 0.0f, 1.0f));
 }
 
+gr::Vec3 ground_light(const render::Lighting& light, float share) {
+    if (!light.linear || light.sun.y <= 0) return {0, 0, 0};
+    // (The sun on level ground, and on walls facing any way: a third of it over those it can reach.)
+    const gr::Vec3 sun = gr::normalize(light.sun);
+    const float on = 0.75f * sun.y + 0.25f * std::sqrt(std::max(1 - sun.y * sun.y, 0.0f));
+    return (light.sun_color * (light.sun_strength * on) + light.ambient) * share;
+}
+
 float cabin_ambient(float night) { return 1 - 0.45f * std::clamp(night, 0.0f, 1.0f); }
 
 } // namespace openac::light

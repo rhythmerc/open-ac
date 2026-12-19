@@ -672,6 +672,11 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::SameLine();
     ImGui::Checkbox("Cloud shade", &live.look.cloud_shade);
     ImGui::SetItemTooltip("The clouds' shadows where each falls on the track; off: all of it darker as one passes the car");
+    ImGui::BeginDisabled(!live.look.linear || !live.has_track_shade);
+    ImGui::Checkbox("Cover", &live.look.track_shade);
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("Darker by day where trees, bridges and walls hide the sky, lit a little by the sunlit ground (needs a drive started with --track-shade on)");
+    ImGui::SameLine();
     ImGui::Checkbox("Moonlit sky", &live.look.moonlit_sky);
     ImGui::SetItemTooltip("The night sky and the moonlight brighter the higher the moon is, the sky brighter about it");
     {
@@ -682,6 +687,15 @@ void HeadsetMenu::draw_light(float height, Live& live) {
         chosen |= ImGui::IsItemDeactivatedAfterEdit();
         ImGui::EndDisabled();
         ImGui::SetItemTooltip("The light in the shade by day, of the weather's (0.15 as made; in linear light). The night's is its own");
+        ImGui::BeginDisabled(!live.look.linear || !live.has_track_shade || !live.look.track_shade);
+        float cover[2] = {live.light_levels.shade_depth, live.light_levels.ground_bounce};
+        labeled("Cover", [&] {
+            if (ImGui::SliderFloat2("##cover", cover, 0, 1, "%.2f", ImGuiSliderFlags_AlwaysClamp)) live.light_levels.shade_depth = cover[0], live.light_levels.ground_bounce = cover[1];
+        });
+        chosen |= ImGui::IsItemDeactivatedAfterEdit();
+        ImGui::SetItemTooltip("Left: how far the sky hidden from a place darkens it (0.85 as made; 1: none of its light where none is seen). Right: the "
+                              "share of the light on the ground and the walls that they throw back on what is about them (0.15 as made)");
+        ImGui::EndDisabled();
         float moon = live.light_levels.moon * 100;
         labeled("Moonlight", [&] {
             if (ImGui::SliderFloat("##moonlight", &moon, 0, 200, "%.0f%%", ImGuiSliderFlags_AlwaysClamp)) live.light_levels.moon = moon / 100;
@@ -707,8 +721,9 @@ void HeadsetMenu::draw_light(float height, Live& live) {
         chosen |= ImGui::IsItemDeactivatedAfterEdit();
         ImGui::SetItemTooltip("The moon's glare, and its light within the clouds before it (100% as made; with Moonlit sky)");
         if (chosen)
-            std::printf("light levels: --linear-ambient %.2f --moonlight %.2f --night-sky %.2f --stars %.2f --moon-glow %.2f\n", double(live.light_levels.ambient), double(live.light_levels.moon),
-                        double(live.light_levels.night_sky), double(live.light_levels.stars), double(live.light_levels.moon_glow));
+            std::printf("light levels: --linear-ambient %.2f --moonlight %.2f --night-sky %.2f --stars %.2f --moon-glow %.2f --shade-depth %.2f --ground-bounce %.2f\n", double(live.light_levels.ambient), double(live.light_levels.moon),
+                        double(live.light_levels.night_sky), double(live.light_levels.stars), double(live.light_levels.moon_glow),
+                        double(live.light_levels.shade_depth), double(live.light_levels.ground_bounce));
     }
     fit("Levels");
     ImGui::EndChild();

@@ -5,6 +5,7 @@
 // are let go after a while. All but the reading on the thread that steps and draws the drive (between physics steps).
 
 #include "openac/light/csp_track.h"
+#include "openac/light/track_shade.h"
 #include "openac/render/forward.h"
 #include "openac/render/surface.h"
 #include "openac/stream/cell_choice.h"
@@ -54,6 +55,9 @@ public:
 
     const stream::TrackPack& pack() const { return *pack_; }
     const stream::StreamedGround& ground() const { return ground_; }
+
+    // The track's shade (light/track_shade.h; kept while streamed), worked into each cell as it is read: before any is.
+    void set_shade(const light::TrackShade* shade) { shade_ = shade; }
 
     // The cells wanted for the eyes and cars where they are now: reads asked for, finished ones taken (their ground in at
     // once), cells unwanted for `linger` s let go.
@@ -162,6 +166,7 @@ private:
     std::unique_ptr<stream::TrackPack> pack_;
     std::vector<stream::Placed> models_;
     std::vector<sim::Surface> surfaces_;
+    const light::TrackShade* shade_ = nullptr;
     Options opt_;
     stream::StreamedGround ground_;
     std::unordered_map<size_t, std::unique_ptr<Cell>> cells_; // by key(): the pack's cell and its level

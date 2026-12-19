@@ -29,6 +29,7 @@
 #include "openac/light/rain.h"
 #include "openac/light/bolt.h"
 #include "openac/light/storm.h"
+#include "openac/light/track_shade.h"
 #include "openac/net/lobby.h"
 #include "openac/net/conditions_wire.h"
 #include "openac/net/session.h"
@@ -52,6 +53,7 @@
 #include "render/math3d.h"
 
 #include <array>
+#include <map>
 #include <chrono>
 #include <future>
 #include <memory>
@@ -290,6 +292,7 @@ public:
     const light::Look& look() const { return look_; }
     double lights_ms() const { return lights_ms_; } // look_from()'s listing of the lights (the track's, the cars')
     void set_look(const light::Look& look);
+    bool has_track_shade() const { return !track_shade_.empty(); }
     const light::LightLevels& light_levels() const { return light_levels_; }
     void set_light_levels(const light::LightLevels& l) { light_levels_ = l, relight(); }
     bool has_csp_config() const { return csp_ != nullptr; }
@@ -545,6 +548,7 @@ private:
     std::unique_ptr<sim::TrackCollision> ground_;
     // The track's CSP config, read whether or not look_ uses it (before the stream, whose loads mark meshes by it).
     std::unique_ptr<light::CspTrack> csp_;
+    light::TrackShade track_shade_; // (before stream_, whose threads read it)
     std::unique_ptr<TrackStream> stream_; // a streamed track's (before the physics that stands on its ground)
     int cell_levels_ = -1, view_height_ = 0; // (DriveOptions::cell_levels, set_view_height)
     float stream_pixel(float lod_scale) const; // a pixel's angle for the stream (0: no levels)
@@ -572,6 +576,9 @@ private:
     uint32_t floor_frame_ = 0;
     light::Look look_;
     light::LightLevels light_levels_;
+    std::map<std::array<int, 3>, float> sky_seen_at_; // the other cars', by 2 m
+    float sky_seen_here() const;
+    float sky_seen_ = 1, shade_day_ = 1; // the player's car's share of the sky (eased); the day's share of the light
     bool moonlit_ = false; // light_'s sun is the moon (light::day_light: from 2 degrees down)
     double csp_clock_ = 0;
     std::vector<render::Light> lights_; // this frame's, besides the sun (look_from)

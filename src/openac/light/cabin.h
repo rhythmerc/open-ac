@@ -18,6 +18,10 @@ float open_road(const render::RainDrops& cover, const gt3r::render::Vec3& at, co
 // the car under the sky.
 gt3r::render::Vec3 cabin_bounce(const render::Lighting& light, float open);
 
+// render::Lighting::ground_light under `light`: what the ground and the walls under the open sky throw back, `share` of the
+// light on them.
+gt3r::render::Vec3 ground_light(const render::Lighting& light, float share);
+
 // render::Lighting::cabin_ambient by the share of night (light::night_share): all of the ambient light by day, as AC has
 // it; by night, ours, 0.55 (a cabin darker than the street about it).
 float cabin_ambient(float night);

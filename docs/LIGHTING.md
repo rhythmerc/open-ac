@@ -730,6 +730,39 @@ the bounce goes in its one tunnel (250 m) and nowhere else; under SRP's covered 
 Cost: the shader has what it had
 (one blend of two colours in place of one of two weights); the grid's draw on the Quest is not measured.
 
+## Shade on the track (`src/openac/light/track_shade.h`)
+
+❓ A prototype, in no preset until it has been judged in the headset: `--track-shade on | off` (`light::Look::track_shade`; the debug panel's
+Light › Levels › Cover, once a drive was started with it). By day the ambient light was the same everywhere on a track: a forest's floor,
+an alley and a tunnel took as much of it as a field. With the switch, in linear light, each vertex of the track has two shares,
+worked out as the track is read, in its colour (which tracks did not use):
+
+- **Sky**: how much of the sky it sees, of what a surface facing the same way sees in the open (1 there: an open place's ambient light
+  is as it was). The ambient light goes by it, as far as `--shade-depth` says (0.85: a place that sees none keeps 0.15 of it).
+- **Ground**: how much of all it faces is ground or walls that lie under the open sky themselves. It adds `--ground-bounce` (0.15) of
+  the light on them (`light::ground_light`: the sun's, by its height, and the ambient), so the shaded side of a wall over a sunlit
+  road is lit warm from below. A tunnel's walls throw back nothing.
+
+Both are shares of directions, not light: they hold at any hour, and the clouds and the rain dim what they weigh. They go as
+night falls: the night's light is as it was.
+
+How: the track's triangles are marked in a sparse grid of 1 m cells, each stopping as much light as the surface in it is wide (a
+pole little, a wall all, leaves half); from each vertex, 1.5 m off its surface, 64 rays go 80 m through it. So it is the shade of what is
+large, not of kerbs and posts. Leaves throw back a quarter of what a wall does (as much as a wall, a forest's road came out
+brighter with the switch than without). A wall's foot under the earth is taken as at the ground above it, or its triangles would
+draw the dark up the wall. Only what is within 250 m of the lap's line is done; the rest is lit as in the open.
+
+The cars take the sky's share of where they stand, all over (the player's eased, the others' by 2 m squares); they get no ground light of their own
+yet, but for the cabin bounce.
+
+On a PC (12 threads), as a drive loads: Trento-Bondone 1.0 M vertices, gathered in 9.4 s (one thread), 3.4 s of rays, 358 MB of grid, its road seeing
+58% of the sky on average and 7% at least; Eiger Nordwand 0.7 and 0.6 s, 74 MB. A streamed track (SRP at Shibaura) has it within
+700 m of the start alone (2.8 s, 118 MB), each cell's as it is read. With the switch off the pictures are the same to the pixel as without the code
+(Magione under Vanilla, Imola under Enhanced).
+
+Left: the cost on the Quest (the shader: one blend and one add a pixel); the shares kept in the pack or a file beside it, not worked out
+each time, without which a headset cannot have them; the cars lit by the ground and walls about them.
+
 ## Levels by hand (`light::LightLevels`)
 
 Five levels are for the eye to settle, in the headset, by the debug panel's Light › Levels:

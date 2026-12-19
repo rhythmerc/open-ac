@@ -147,6 +147,7 @@ TEST(rain_switches) {
     for (int k = 0; k < 8; ++k) {
         light::Look c = e;
         (k == 0 ? c.car_glints : k == 1 ? c.car_wet : k == 2 ? c.cabin_bounce : k == 3 ? c.sun_glare : k == 4 ? c.sun_haze : k == 5 ? c.sky_shade : k == 6 ? c.simulated_sky : c.cloud_shade) = false;
+        c.track_shade = k == 0; // (in no preset; kept alike)
         CHECK(std::string(c.name()) == "custom");
         app::DriveOptions d;
         d.look = c;

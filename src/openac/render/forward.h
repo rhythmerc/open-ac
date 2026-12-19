@@ -118,6 +118,11 @@ struct Lighting {
     // `cabin_bounce` is added there: the sun's light thrown back by what it lights about the car (light/cabin.h).
     float cabin_ambient = 1;
     gr::Vec3 cabin_bounce{0, 0, 0};
+    // The track's shade (light/track_shade.h, in its vertices' colour; docs/LIGHTING.md "Shade on the track"): how far the
+    // share of the sky a place sees counts (0: every place takes all of the ambient light, as AC has it; 1: that share
+    // alone), and the light of the sunlit ground and walls about it, where it sees nothing else.
+    float shade_depth = 0;
+    gr::Vec3 ground_light{0, 0, 0};
     // The sky's colours in display space, as the weather gives them (shaders/sky.glsl): at the horizon, straight up,
     // the sun's (its glow) and the ambient light's (what the fog takes the sky towards); the share of the sky the fog
     // hides. The clouds (ForwardRenderer::set_clouds) are lit by the weather's: how much of the sky they hide
@@ -319,6 +324,7 @@ public:
         // A thing of the world that goes its own way (another car), not with the eyes: drawn as the world is, with its own
         // motion and its shadow in the travelling items' map; not in the reflection map. (Not with `moves`.)
         bool travels = false;
+        float sky_seen = 1; // a car's (moves, travels): the share of the sky open where it stands (Lighting::shade_depth)
         enum class Casts { AsDrawn, Always, Never };
         Casts casts = Casts::AsDrawn; // Always: hidden too (one detail level casts for all)
         bool has(size_t mesh) const { return !shown || (mesh < shown->size() && (*shown)[mesh]); } // (hidden or not)

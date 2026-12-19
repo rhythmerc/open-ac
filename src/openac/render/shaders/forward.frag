@@ -99,6 +99,8 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                       // cabin_bounce; `ambient` where it hides none)
     vec4 haze;        // rgb: the haze's colour towards the sun (display space); w: how far it goes to it (0: not)
     vec4 haze_way;    // xyz: towards the sun (world, unit)
+    vec4 shade;       // the track (light/track_shade.h; the vertex colour's red the share of the sky it sees, green 1 less
+                      // that of the sunlit ground and walls): rgb the light those throw back, w how far the sky's share counts (0: not)
 #ifdef RIPPLES
     vec4 glints;      // rain landing on a wet road, with the puddles (Lighting::Landing; docs/RAIN.md "Rain landing on the
                       // road far off"): x the drops a square metre holds at once (0: none); y the time in their lives
@@ -848,7 +850,8 @@ void main() {
         glow *= emissive.x > 1.5 ? vec3(e.r) : target.w > 0.5 ? pow(max(e.rgb, vec3(0.0)), vec3(2.2)) : e.rgb;
     }
     if (emissive.z > 0.5) glow /= max(max(glow.r, max(glow.g, glow.b)) / emissive.z, 1.0);
-    mediump vec3 lit = base * (ambient_here * (material.x * from_above) + sun_light * (material.y * lambert)) + glow;
+    const mediump vec3 around = ambient_here * (from_above * (1.0 - shade.w * (1.0 - v_color.r))) + shade.rgb * (1.0 - v_color.g);
+    mediump vec3 lit = base * (around * material.x + sun_light * (material.y * lambert)) + glow;
 #ifdef RIPPLES
     mediump vec3 lamps = vec3(0.0); // the lamps' light here, for the rain's splashes (taken after their code)
 #endif

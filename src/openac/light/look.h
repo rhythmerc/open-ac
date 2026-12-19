@@ -52,6 +52,10 @@ struct Look {
     bool simulated_sky = false;
     // The procedural clouds' shadows where each falls (render::CloudShadows), not the whole scene darker as one passes the car.
     bool cloud_shade = false;
+    // The track's own shade by day (light/track_shade.h; docs/LIGHTING.md "Shade on the track"), in linear light: less of
+    // the sky's light under what hides the sky, some thrown back by the sunlit ground. Worked out as a track is read (a
+    // drive started without it has none). (Not Enhanced's until it has been judged in the headset.)
+    bool track_shade = false;
     // The cars wet in the rain (docs/RAIN.md "Wet cars"): as wet as the road, their paint, glass and chrome mirroring
     // more and more sharply, their tyres, rubber and plastics darker and glossier (render::Lighting::car_wetness).
     bool car_wet = false;
@@ -120,6 +124,9 @@ struct Look {
 // the night sky's own brightness times this (light::scale_night_sky); the stars' (--stars); the moon's glare (--moon-glow).
 struct LightLevels {
     float ambient = 0.15f, moon = 1, night_sky = 1, stars = 1, moon_glow = 1;
+    // With Look::track_shade: how far the sky hidden from a place darkens it (--shade-depth; under 1 a place that sees none
+    // keeps some light), and the share of the light on the ground that it throws back (--ground-bounce).
+    float shade_depth = 0.85f, ground_bounce = 0.15f;
     bool operator==(const LightLevels&) const = default;
 };
 
