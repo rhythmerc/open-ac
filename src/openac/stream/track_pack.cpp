@@ -5,6 +5,7 @@
 #include "openac/formats/ac/kn5_simplify.h"
 #include "openac/formats/ac/kn5_write.h"
 #include "openac/formats/ac/picture.h"
+#include "openac/light/csp_track.h"
 #include "openac/render/surface.h"
 #include "openac/stream/picture_blocks.h"
 
@@ -406,8 +407,9 @@ private:
 };
 
 // The pack at `from` written again to `to`, its pictures prepared as blocks: a form for each alpha test a cell draws
-// a picture with (as the streamer reads the cell), made from the picture's own file.
-void prepare_pictures(const std::string& from, const std::string& to, const PackOptions& opt, PackBuilt& built,
+// a picture with (as the streamer reads the cell, with the config of the track at `root` and without), made from the
+// picture's own file.
+void prepare_pictures(const std::string& root, const std::string& from, const std::string& to, const PackOptions& opt, PackBuilt& built,
                       const std::function<void(PackStage, u64, u64)>& progress) {
     const auto t0 = std::chrono::steady_clock::now();
     std::string why;
@@ -415,11 +417,9 @@ void prepare_pictures(const std::string& from, const std::string& to, const Pack
     if (!pack) throw std::runtime_error(why);
     // The alpha tests each picture is drawn with, as the streamer reads the cells (app/track_stream.cpp).
     std::vector<std::set<int>> wanted(pack->pictures().size());
-    for (size_t i = 0; i < pack->cells().size(); ++i) {
-        check_stop(opt);
-        const TrackPack::CellModel cm = pack->read_cell(i, false);
+    const auto want = [&](const TrackPack::CellModel& cm, const std::vector<bool>* take) {
         ac::Kn5ModelOptions o;
-        o.texels = false, o.unread = true;
+        o.texels = false, o.unread = true, o.take = take;
         std::vector<std::string> notes;
         std::vector<render::MeshSurface> surfaces;
         const gt3r::scene::Model model = ac::kn5_model(cm.model, o, notes, &surfaces);
@@ -427,6 +427,22 @@ void prepare_pictures(const std::string& from, const std::string& to, const Pack
         for (size_t k = 0; k < cm.model.textures.size() && k < cm.pictures.size(); ++k) picture_of[lower(cm.model.textures[k].name)] = cm.pictures[k];
         for (const gt3r::scene::Texture& t : model.textures)
             if (const auto it = picture_of.find(t.name); it != picture_of.end()) wanted[it->second].insert(alpha_key(t.alpha_test));
+    };
+    std::vector<std::string> config_notes; // (a drive's to say)
+    const std::unique_ptr<light::CspTrack> csp = light::CspTrack::read(root, opt.csp_configs, config_notes);
+    if (csp) csp->use_models(true);
+    const bool changes = csp && (csp->scene_changes() > 0 || !csp->replacements().empty());
+    for (size_t i = 0; i < pack->cells().size(); ++i) {
+        check_stop(opt);
+        TrackPack::CellModel cm = pack->read_cell(i, false);
+        want(cm, nullptr);
+        if (!changes) continue;
+        std::vector<bool> take;
+        if (const std::vector<bool> hid = csp->prepare(cm.model, pack->sources()[pack->cells()[i].source].file); !hid.empty()) {
+            take = ac::active_nodes(cm.model);
+            for (size_t k = 0; k < hid.size() && k < take.size(); ++k) take[k] = take[k] && !hid[k];
+        }
+        want(cm, take.empty() ? nullptr : &take);
     }
 
     Writer out(to);
@@ -935,7 +951,7 @@ PackBuilt build_track_pack(const std::string& root, const std::string& path, con
     built.bytes = out.finish({cell, sources, pictures, materials, places, cells});
     if (opt.astc) {
         try {
-            prepare_pictures(first, path, opt, built, progress);
+            prepare_pictures(root, first, path, opt, built, progress);
         } catch (...) {
             std::error_code ec;
             fs::remove(first, ec);
@@ -1109,6 +1125,17 @@ const TrackPack::Form* TrackPack::form(size_t picture, int alpha) const {
     for (const Form& f : pictures_[picture].forms)
         if (f.alpha == alpha) return &f;
     return nullptr;
+}
+
+const TrackPack::Form* TrackPack::nearest_form(size_t picture, int alpha) const {
+    if (picture >= pictures_.size()) return nullptr;
+    const auto off = [&](const Form& f) { // (a form without a test and one with: farther than any two thresholds)
+        return (f.alpha < 0) != (alpha < 0) ? 1 << 20 : std::abs(f.alpha - alpha);
+    };
+    const Form* best = nullptr;
+    for (const Form& f : pictures_[picture].forms)
+        if (!best || off(f) < off(*best)) best = &f;
+    return best;
 }
 
 TrackPack::CellModel TrackPack::read_cell(size_t index, bool with_pictures, int level) const {

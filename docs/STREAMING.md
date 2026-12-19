@@ -336,6 +336,12 @@ still read). For an alpha-tested picture the encoder weighs alpha four times the
 threshold 8/255 higher: the cover lifts texels to just over the threshold, and the blocks' error (up to 6/255 in a
 block of four colours) took them back under it.
 
+A track's CSP config can change those alpha tests as a drive reads the cells (Okutama Touge 2's cherry trees:
+`ksAlphaRef` 0.5 to 0.35), so the pack is prepared for the cells with the config's changes and without (its switch may
+be off): the track's own `ext_config.ini`, else the configs project's (`PackOptions::csp_configs`). Where a pack has no
+form for an alpha test and not the picture's file (packed before this, or the config changed since), the streamer draws
+the form of the nearest threshold (`TrackPack::nearest_form`); until 2026-12-19 such a picture was drawn white.
+
 The streamer uploads a form's blocks as they are where the GPU samples ASTC 4x4 (from the levels no larger than
 `--max-picture`); elsewhere (PCs' GPUs) it reads them back to RGBA. A pack held whole (`--from-pack`) needs the
 pictures' files.

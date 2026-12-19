@@ -470,6 +470,21 @@ TEST(track_pack_prepares_pictures_for_each_alpha_test) {
     const ac::Picture cover_half = stream::astc_picture(cb.data() + 64, cb.size() - 64, 4, 4);
     CHECK(std::abs(int(plain_half.rgba[5] >> 24) - 128) <= 8);
     CHECK(int(cover_half.rgba[5] >> 24) > 153);
+
+    // An alpha test it was not prepared for: the nearest threshold's, one without only for one without.
+    CHECK(pack->nearest_form(0, stream::alpha_key(0.1f)) == cover && pack->nearest_form(0, -1) == plain && !pack->nearest_form(1, -1));
+
+    // The track's CSP config gives the leaves another threshold and the board one: prepared for those too, as the
+    // config's switch may be off.
+    std::filesystem::create_directories(root / "extension");
+    std::ofstream(root / "extension" / "ext_config.ini") << "[SHADER_REPLACEMENT_0]\nMATERIALS=leaves\nPROP_0=ksAlphaRef, 0.35\n"
+                                                            "[SHADER_REPLACEMENT_1]\nMATERIALS=board\nBLEND_MODE=ALPHA_TEST\nPROP_0=ksAlphaRef, 0.2\n";
+    const std::string with_config = (root.parent_path() / "leaves.config.pack").string();
+    CHECK(stream::build_track_pack(root.string(), with_config, opt).forms == 4);
+    const auto changed = stream::TrackPack::open(with_config);
+    CHECK(changed != nullptr);
+    if (changed)
+        for (const float a : {-1.0f, 0.6f, 0.35f, 0.2f}) CHECK(changed->form(0, stream::alpha_key(a)) != nullptr);
 }
 
 TEST(track_pack_refuses_other_files) {

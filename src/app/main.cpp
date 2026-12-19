@@ -302,6 +302,7 @@
 //   --anisotropy 1|2|4|8|16                              anisotropic texture filtering (default 4)
 
 #include "openac/base/user_data.h"
+#include "openac/configs/service.h"
 #include "openac/formats/ac/ac_text.h"
 #include "openac/formats/ac/acd.h"
 #include "openac/formats/ac/kn5.h"
@@ -1153,6 +1154,7 @@ int main(int argc, char** argv) {
         openac::stream::PackOptions po;
         po.cell = import_cell;
         if (!import_levels) po.level_distances.clear();
+        po.csp_configs = openac::configs::default_folder();
         if (for_headset) po.astc = true, po.originals = false, po.max_picture = gt3r::u32(std::min(max_picture, 2048));
         return import_track(import_from, po, import_pack);
     }

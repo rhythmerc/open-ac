@@ -54,6 +54,7 @@ gt3r::scene::Texture TrackStream::read_picture(const PictureKey& k) const {
     }
     t.name = pack_->pictures()[k.picture].name;
     const stream::TrackPack::Form* f = pack_->form(k.picture, k.alpha);
+    if (!f && pack_->pictures()[k.picture].size == 0) f = pack_->nearest_form(k.picture, k.alpha);
     if (f && f->kind == stream::TrackPack::Form::Astc4x4 && f->levels > 0) {
         const Bytes b = pack_->read_form(*f);
         u32 w = f->width, h = f->height, levels = f->levels;

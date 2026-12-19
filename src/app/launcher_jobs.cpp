@@ -2,6 +2,7 @@
 
 #include "openac/base/json.h"
 #include "openac/base/user_data.h"
+#include "openac/configs/service.h"
 
 #include "base/file.h"
 
@@ -83,6 +84,7 @@ LauncherJobs::LauncherJobs(bool packs, bool in_folder) : packs_(packs), in_folde
             plan.out = in_folder_ ? stream::track_folder_pack(job.root) : stream::track_pack_path(job.root);
             plan.remove_models = in_folder_;
             plan.options.astc = true, plan.options.originals = false, plan.options.max_picture = u32(stream::kHeadsetMostPicture);
+            plan.options.csp_configs = configs::default_folder();
             const auto t0 = std::chrono::steady_clock::now();
             job.packed = stream::pack_track(plan, [&](stream::PackStep s, u64 done, u64 of) { progress(int(s), done, of); }, &stop);
             std::printf("packed %s: %.0f MB in %.0f s, %zu models removed (%.0f MB)\n", job.id.c_str(), double(job.packed.pack_bytes) / 1e6,

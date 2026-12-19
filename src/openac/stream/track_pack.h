@@ -28,6 +28,9 @@ struct PackOptions {
     u32 max_picture = 2048;
     // The pictures' own files kept too (false with `astc`: a pack for a headset, whose GPU samples the blocks).
     bool originals = true;
+    // CSP's configs project's folder (docs/CSP_CONFIGS.md), "" none: for the config of a track without its own. The
+    // config's changes to materials change the alpha tests its pictures are drawn with; they are prepared for both.
+    std::string csp_configs;
     // Threads preparing pictures (0: one for each of the machine's).
     unsigned threads = 0;
     // Each cell's drawn pieces also simplified for these distances (m, nearest first; TrackPack::Level), none moving by
@@ -212,6 +215,9 @@ public:
     Bytes read_picture(size_t picture) const;
     // The picture's form for this alpha test (alpha_key), null when it has none.
     const Form* form(size_t picture, int alpha) const;
+    // The one to draw where there is none for this alpha test and the picture's file is not kept (a config changed
+    // since the pack was built): one of the same kind (alpha-tested or not) first, the nearest threshold's. Null: no forms.
+    const Form* nearest_form(size_t picture, int alpha) const;
     Bytes read_form(const Form& f) const { return read(f.offset, f.size); }
 
     // The pack's bytes there. Throws on a read error.
