@@ -19,7 +19,7 @@ layout(set = 3, binding = 0) uniform SkyFragmentUniforms {
     vec4 moon_color;  // rgb: its disc's colour, display space
     vec4 stars;       // xyz: the axis the sky turns about; w: the stars' brightness (0: none)
     vec4 turn;        // x: the sky's turn about it, radians; y: the moonlit share of the sky's light (0: none); z: the
-                      // faintest star seen in a sky as bright as its mean, magnitudes
+                      // faintest star seen in a sky as bright as its mean, magnitudes; w: the moon's glare (0: a faint glow)
     vec4 storm;       // xyz: towards a lightning flash (world, unit); w: its light (0: none)
     vec4 cloud_age;   // the procedural clouds' cache's bands (render/cloud_cache.h Ages): x the next, y how many, z a
                       // face's, w a face's side, texels
@@ -123,8 +123,21 @@ void main() {
         if (moon.w > 0.0) {
             // Its disc 1.2 degrees across (more than twice the real one's, to be seen), its edge a pixel soft.
             const float away = length(d - moon.xyz), pixel = max(length(fwidth(d)), 1e-5);
-            const mediump float glow = max(1.0 - away * 6.0, 0.0);
-            night += moon_color.rgb * (clamp((0.0105 - away) / pixel + 0.5, 0.0, 1.0) + 0.03 * glow * glow * glow);
+            const mediump float disc = clamp((0.0105 - away) / pixel + 0.5, 0.0, 1.0);
+            if (turn.w > 0.0) {
+                // Its glare, as an eye or a lens spreads a bright light (by the square of the angle: its root here, in
+                // display space), over the clouds too, as much as the moon itself comes through them.
+                const mediump float through = 1.0 - over.a, r = away * 95.0, fade = max(1.0 - away * 2.0, 0.0);
+                const mediump float seen = clouds.y > 0.0 ? 1.0 - textureLod(cloud_map, cloud_read(moon.xyz), 0.0).a : through;
+                const mediump float glare = 0.35 * inversesqrt(1.0 + r * r) * fade * fade * seen;
+                // And its light thrown on by the cloud before it: most where the cloud is neither thin nor thick.
+                const mediump float veil = 2.6 * over.a * sqrt(through) * (0.4 * exp2(-20.0 * away) + 0.12 * exp2(-6.0 * away));
+                night += moon_color.rgb * disc;
+                c += moon_color.rgb * ((glare + veil) * turn.w * (1.0 - ambient.w));
+            } else {
+                const mediump float glow = max(1.0 - away * 6.0, 0.0);
+                night += moon_color.rgb * (disc + 0.03 * glow * glow * glow);
+            }
         }
         c += night * (1.0 - over.a) * (1.0 - ambient.w);
         // A dark sky's gradients dithered (half a level either way), or they show as rings.

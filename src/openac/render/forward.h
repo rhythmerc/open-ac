@@ -136,6 +136,7 @@ struct Lighting {
         // The share of the night sky's light that is moonlight the air scatters, brighter about the moon and least a
         // quarter turn from it (light::moon_glow; 0: the same all round).
         float moonlit = 0;
+        float moon_glare = 0; // the moon's glare, and its light within the clouds before it (0: a faint glow alone)
         gr::Vec3 turn_axis{0, 0, 1};
         float turn = 0;
         // Procedural clouds instead of the game's pictures (render/clouds.h; null: the pictures, as set_clouds has

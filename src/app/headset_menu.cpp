@@ -684,9 +684,15 @@ void HeadsetMenu::draw_light(float height, Live& live) {
         });
         chosen |= ImGui::IsItemDeactivatedAfterEdit();
         ImGui::SetItemTooltip("The stars' brightness (100% as made)");
+        float moon_glow = live.light_levels.moon_glow * 100;
+        labeled("Moon glow", [&] {
+            if (ImGui::SliderFloat("##moon-glow", &moon_glow, 0, 200, "%.0f%%", ImGuiSliderFlags_AlwaysClamp)) live.light_levels.moon_glow = moon_glow / 100;
+        });
+        chosen |= ImGui::IsItemDeactivatedAfterEdit();
+        ImGui::SetItemTooltip("The moon's glare, and its light within the clouds before it (100% as made; with Moonlit sky)");
         if (chosen)
-            std::printf("light levels: --linear-ambient %.2f --moonlight %.2f --night-sky %.2f --stars %.2f\n", double(live.light_levels.ambient), double(live.light_levels.moon),
-                        double(live.light_levels.night_sky), double(live.light_levels.stars));
+            std::printf("light levels: --linear-ambient %.2f --moonlight %.2f --night-sky %.2f --stars %.2f --moon-glow %.2f\n", double(live.light_levels.ambient), double(live.light_levels.moon),
+                        double(live.light_levels.night_sky), double(live.light_levels.stars), double(live.light_levels.moon_glow));
     }
     fit("Levels");
     ImGui::EndChild();

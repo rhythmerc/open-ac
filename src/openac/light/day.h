@@ -69,6 +69,7 @@ struct NightLook {
     // The night sky and the moon's light going with the moon's height (moonlit_sky, moonlight): the colours above are
     // then the sky's with the moon overhead.
     bool by_moon = false;
+    float moon_level = 0.3f; // and its light times this, in linear light (by eye in the headset: white walls glowed at 1)
 };
 
 // What lights the scene at `hours` (display space, as ac::weather_light gives it; the caller turns it to linear light

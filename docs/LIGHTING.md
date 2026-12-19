@@ -70,12 +70,17 @@ is the weather's at the sun's height, as AC gives it (`ac::weather_light`): noth
     At Highlands (57 degrees north, the moon 33 up at the most) 0.37 in linear light at 20:15 and 0.6 at midnight; at
     SRP up to 0.85.
   - The moon's light, by the air it comes through (0.172 magnitudes for each one overhead): as it was 15 degrees up,
-    where it was chosen by eye, 0.77 of that at 4 degrees, 1.2 at 33, 1.4 overhead.
+    0.77 of that at 4 degrees, 1.2 at 33, 1.4 overhead; all of it times 0.3 in linear light (`NightLook::moon_level`, by
+    eye in the headset: white walls seemed to glow at 1).
   - The sky is brighter about the moon and darkest a quarter turn from it, as the air scatters moonlight like
     sunlight: the shape is Krisciunas and Schaefer's ("A model of the brightness of moonlight", PASP 1991), over its
     mean: 5 at the moon, 1.8 at 30 degrees, 0.7 at 90, 1.2 opposite, for the moonlit share of the sky alone.
   - Clouds before the moon have a bright rim: a narrow forward lobe (Henyey-Greenstein, 0.88) beside the clouds' broad one,
     0.2 of it times the moonlit share, as droplets throw most light onwards; it shows where they are thin, at their edges.
+  - The moon has a glare, as an eye or a lens spreads a bright light (by the square of the angle), over the clouds too, as
+    much as the moon itself comes through them (one more read of the clouds, towards it). A cloud before it glows about it,
+    most where it is neither thin nor thick. Both are drawn with the sky (`sky.frag`; `Sky::moon_glare`), no pass of their
+    own, so what stands before the moon cuts its glare off.
   The moon is always full, so its phase changes nothing yet. Vanilla's nights stay as above.
 
 **The cars' lamps**: `lights.ini`'s lights (and its brake lamps' `OFF_COLOR`) are on while the sun is below 3 degrees
@@ -691,7 +696,7 @@ Cost: the shader has what it had
 
 ## Levels by hand (`light::LightLevels`)
 
-Four levels are for the eye to settle, in the headset, by the debug panel's Light › Levels:
+Five levels are for the eye to settle, in the headset, by the debug panel's Light › Levels:
 
 - **Ambient** (`--linear-ambient`, 0.15): the weather's ambient light by day, in linear light.
 - **Moonlight** (`--moonlight`, 1): times the moon's light on the scene and the clouds, not its disc, nor the night's own ambient
@@ -701,6 +706,7 @@ Four levels are for the eye to settle, in the headset, by the debug panel's Ligh
   comes in with the night (none of it by day), over what the moon's height gives ("The night").
 
 - **Stars** (`--stars`, 1): times the stars' brightness, as displayed.
+- **Moon glow** (`--moon-glow`, 1): times the moon's glare and its light within the clouds before it (with Moonlit sky).
 
 A restart of the drive keeps them, nothing saves them; the log has what was chosen ("light levels: ...").
 

@@ -107,7 +107,10 @@ TEST(light_moonlit_sky) {
     // Through the night: brightest as the moon is highest, smooth from minute to minute, the same as ever by day.
     const render::Lighting early = light::day_light(w, path, 20.5f, by_moon), late = light::day_light(w, path, 1, by_moon);
     CHECK(late.sky.overhead.z > early.sky.overhead.z && late.sun_color.y > early.sun_color.y && late.sky.moonlit > early.sky.moonlit);
-    CHECK(light::day_light(w, path, 23).sky.moonlit == 0);
+    CHECK(light::day_light(w, path, 23).sky.moonlit == 0 && light::day_light(w, path, 23).sky.moon_glare == 0 && late.sky.moon_glare == 1);
+    // The moon's light 0.3 of the plain night's, in linear light (there about 33 degrees up at the most: 1.2 of it).
+    const float share = std::pow(late.sun_color.y / light::day_light(w, path, 1).sun_color.y, 2.2f);
+    CHECK(share > 0.2f && share < 0.45f);
     CHECK(early.sky.star_limit > late.sky.star_limit && light::day_light(w, path, 19.2f, by_moon).sky.star_limit < 4);
     float before = -1;
     for (float h = 18; h < 30; h += 1.0f / 60) {

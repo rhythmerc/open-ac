@@ -202,7 +202,8 @@ render::Lighting day_light(const ac::Weather& weather, const SkyPath& path, floa
         level = m.level();
         scale_night_sky(lt, m.level());
         lt.sky.moonlit = m.share() * n * clear; // (an overcast's light comes from all of it alike)
-        if (elevation < -2) lt.sun_color = lt.sun_color * std::pow(moonlight(moon.y), 1 / 2.2f);
+        if (elevation < -2) lt.sun_color = lt.sun_color * std::pow(night.moon_level * moonlight(moon.y), 1 / 2.2f);
+        lt.sky.moon_glare = 1;
     }
     lt.sky.cloud_light = lt.sun_color, lt.sky.cloud_light_dir = lt.sun; // (the sun's going, then the moon's)
     // The stars, the brightest out first (about magnitude 1 with the sun 6 degrees down, all 16 down), and the sky's turn
