@@ -65,6 +65,7 @@
 #include "openac/render/shaders/generated/shadow_frag_cutout.h"
 #include "openac/render/shaders/generated/shadow_vert.h"
 #include "openac/render/shaders/generated/sky_frag.h"
+#include "openac/render/moon_picture.h"
 #include "openac/render/shaders/generated/sky_vert.h"
 #include "openac/render/shaders/generated/sky_vert_multiview.h"
 #include "openac/render/shaders/generated/temporal_mirror_frag.h"
@@ -563,7 +564,7 @@ SDL_GPUGraphicsPipeline* ForwardRenderer::sky_pipeline(const PipelineTarget& t) 
     const bool mv = t.views > 1;
     SDL_GPUShader* vs = mv ? ctx_.create_shader(spirv(shaders::sky_vert_multiview_spv, sizeof(shaders::sky_vert_multiview_spv)), true, 0, 1)
                            : ctx_.create_shader(spirv(shaders::sky_vert_spv, sizeof(shaders::sky_vert_spv)), true, 0, 1);
-    SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::sky_frag_spv, sizeof(shaders::sky_frag_spv)), false, 1, 1);
+    SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::sky_frag_spv, sizeof(shaders::sky_frag_spv)), false, 2, 1);
     SDL_GPUGraphicsPipeline* p = nullptr;
     if (vs && fs) {
         SDL_GPUColorTargetDescription color{};
@@ -893,6 +894,11 @@ void ForwardRenderer::create_reflection_resources(SDL_GPUShader* vs, SDL_GPUShad
     si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
     si.max_lod = 16;
     reflection_levels_ = SDL_CreateGPUSampler(device, &si);
+    std::vector<gt3r::u32> moon(size_t(kMoonSide) * size_t(kMoonSide));
+    for (size_t i = 0; i < moon.size(); ++i) moon[i] = 0xff000000u | gt3r::u32(kMoonPicture[i]) * 0x010101u;
+    gt3r::render::Uploader up(device);
+    moon_texture_ = up.texture_rgba(kMoonSide, kMoonSide, moon.data(), true); // (none: a plain disc)
+    if (!up.submit()) LOG_WARN("forward renderer: the moon's picture: %s", SDL_GetError());
     if (!reflection_blank_ || !reflection_sampler_ || !reflection_levels_) {
         LOG_WARN("forward renderer: reflection map: %s", SDL_GetError());
         return;
@@ -1322,8 +1328,8 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
         fu.cloud_step[0] = a.step_x, fu.cloud_step[1] = a.step_z, fu.cloud_step[2] = a.height, fu.cloud_step[3] = a.farthest;
     }
     SDL_BindGPUGraphicsPipeline(pass, pipeline);
-    const SDL_GPUTextureSamplerBinding map{cloud_texture, reflection_sampler_};
-    SDL_BindGPUFragmentSamplers(pass, 0, &map, 1);
+    const SDL_GPUTextureSamplerBinding maps[2] = {{cloud_texture, reflection_sampler_}, {moon_texture_ ? moon_texture_ : ctx_.white_texture(), reflection_levels_}};
+    SDL_BindGPUFragmentSamplers(pass, 0, maps, 2);
     SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
     SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
@@ -1809,7 +1815,7 @@ ForwardRenderer::~ForwardRenderer() {
                                        centre_motion_pipelines_[0], centre_motion_pipelines_[1], centre_motion_pipelines_[2], centre_motion_pipelines_[3], reproject_pipeline_, wet_lamps_pipeline_,
                                        puddle_height_pipeline_, puddle_map_pipeline_})
         if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
-    for (SDL_GPUTexture* t : {shadow_texture_, reflection_texture_, reflection_blank_, reflection_depth_, cloud_map_, mirror_blank_,
+    for (SDL_GPUTexture* t : {shadow_texture_, reflection_texture_, reflection_blank_, reflection_depth_, cloud_map_, moon_texture_, mirror_blank_,
                               edge_motion_, edge_near_, edge_across_, edge_depth_, low_lit_[0], low_lit_[1], low_towards_[0], low_towards_[1],
                               low_depth_[0], low_depth_[1], low_fresh_lit_, low_fresh_towards_, low_fresh_key_[0], low_fresh_key_[1], low_fresh_all_lit_,
                               low_fresh_all_towards_, low_eye_[0], low_eye_[1], low_key_[0], low_key_[1], low_source_, low_source_depth_,

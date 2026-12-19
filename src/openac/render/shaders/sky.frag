@@ -28,6 +28,7 @@ layout(set = 3, binding = 0) uniform SkyFragmentUniforms {
 };
 
 layout(set = 2, binding = 0) uniform mediump samplerCube cloud_map;
+layout(set = 2, binding = 1) uniform mediump sampler2D moon_map; // its near side (render/moon_picture.h), north up
 
 layout(location = 0) out vec4 o_color;
 
@@ -124,19 +125,24 @@ void main() {
             // Its disc 1.2 degrees across (more than twice the real one's, to be seen), its edge a pixel soft.
             const float away = length(d - moon.xyz), pixel = max(length(fwidth(d)), 1e-5);
             const mediump float disc = clamp((0.0105 - away) / pixel + 0.5, 0.0, 1.0);
+            // Its near side, its north to the sky's north pole (the sky turns westwards about the south one, `stars`), so it
+            // leans over as it rises and sets. The picture's half side is 1.04 of its radius; 128 texels across.
+            const vec3 east = normalize(cross(stars.xyz, moon.xyz)), north = cross(east, moon.xyz);
+            const vec2 at = 0.5 + vec2(dot(d, east), -dot(d, north)) * (0.5 / (0.0105 * 1.04));
+            const mediump vec3 face = moon_color.rgb * textureLod(moon_map, at, log2(max(pixel * 4100.0, 1.0))).rgb;
             if (turn.w > 0.0) {
                 // Its glare, as an eye or a lens spreads a bright light (by the square of the angle: its root here, in
                 // display space), over the clouds too, as much as the moon itself comes through them.
                 const mediump float through = 1.0 - over.a, r = away * 95.0, fade = max(1.0 - away * 2.0, 0.0);
                 const mediump float seen = clouds.y > 0.0 ? 1.0 - textureLod(cloud_map, cloud_read(moon.xyz), 0.0).a : through;
-                const mediump float glare = 0.35 * inversesqrt(1.0 + r * r) * fade * fade * seen;
+                const mediump float glare = (1.0 - disc) * 0.35 * inversesqrt(1.0 + r * r) * fade * fade * seen;
                 // And its light thrown on by the cloud before it: most where the cloud is neither thin nor thick.
                 const mediump float veil = 2.6 * over.a * sqrt(through) * (0.4 * exp2(-20.0 * away) + 0.12 * exp2(-6.0 * away));
-                night += moon_color.rgb * disc;
+                night += face * disc;
                 c += moon_color.rgb * ((glare + veil) * turn.w * (1.0 - ambient.w));
             } else {
                 const mediump float glow = max(1.0 - away * 6.0, 0.0);
-                night += moon_color.rgb * (disc + 0.03 * glow * glow * glow);
+                night += face * disc + moon_color.rgb * (0.03 * glow * glow * glow);
             }
         }
         c += night * (1.0 - over.a) * (1.0 - ambient.w);

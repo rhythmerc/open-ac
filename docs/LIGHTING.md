@@ -77,6 +77,8 @@ is the weather's at the sun's height, as AC gives it (`ac::weather_light`): noth
     mean: 5 at the moon, 1.8 at 30 degrees, 0.7 at 90, 1.2 opposite, for the moonlit share of the sky alone.
   - Clouds before the moon have a bright rim: a narrow forward lobe (Henyey-Greenstein, 0.88) beside the clouds' broad one,
     0.2 of it times the moonlit share, as droplets throw most light onwards; it shows where they are thin, at their edges.
+  - (The moon's face under either look: its near side from NASA's map, `render/moon_picture.h`, made by
+    `tools/moon-picture.py`; its north towards the sky's north pole, so it leans over through the night.)
   - The moon has a glare, as an eye or a lens spreads a bright light (by the square of the angle), over the clouds too, as
     much as the moon itself comes through them (one more read of the clouds, towards it). A cloud before it glows about it,
     most where it is neither thin nor thick. Both are drawn with the sky (`sky.frag`; `Sky::moon_glare`), no pass of their

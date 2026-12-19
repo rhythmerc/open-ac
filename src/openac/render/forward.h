@@ -739,6 +739,7 @@ private:
     void swap_eye_set(EyeSet& set); // with the members in use
     // A windscreen mesh's drops (light.windscreen) over it, just drawn in the eyes' pass by `q` (its buffers bound).
     void draw_windscreen(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Queued& q, const Views& views, const Lighting& light);
+    SDL_GPUTexture* moon_texture_ = nullptr;     // the moon's near side (moon_picture.h)
     SDL_GPUTexture* cloud_map_ = nullptr;        // set_clouds's cube
     SDL_GPUGraphicsPipeline* cloud_pipeline_ = nullptr; // its pictures into it
     int cloud_size_ = 0;
