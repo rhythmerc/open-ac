@@ -185,6 +185,7 @@ struct Lighting {
     // collects, damp where it drains. Else it is wet alike all over.
     bool puddles = false;
     bool steady_reflections = false; // light::Look::steady_reflections
+    light::Windows windows = light::Windows::Car; // with them, what the track's windows mirror (light::LightLevels::windows)
     // The lamps' glints on the cars (light::Look::car_glints; docs/LIGHTING.md "Lamps on cars"): each lamp's highlight
     // as a car's mirror shows it (its share, as sharp as its reflection, normalized), and the reflection map's lamps
     // (a CSP config's glow) held at kCubeGlowMost rather than at the display's white.
@@ -843,6 +844,30 @@ private:
     int reflection_said_ = -1;      // the last state draw_reflection logged
     bool reflection_steady_ = false; // looked up as from where the car is now (Lighting::steady_reflections)
     bool reflection_ready() const { return reflection_faces_ >= 6; }
+    // The windows' own reflection maps (docs/LIGHTING.md "Windows").
+    struct WindowMap {
+        SDL_GPUTexture* texture = nullptr;
+        long long cell = -1;       // the place it is for (window_cell)
+        gr::Vec3 at{0, 0, 0};      // drawn from here
+        int next = 0;              // the face to draw next (6: whole)
+        bool ready = false;        // whole since it was given its place
+        bool near = false;         // drawn from near enough to have the lamps about it
+        gr::Vec3 sun{0, 0, 0};     // the light it was drawn in
+        float level = 0, distance = 0;
+    };
+    static constexpr int kWindowMaps = 24, kWindowMapSide = 128;                                   // 1 MB each
+    static constexpr float kWindowCell = 14, kWindowMost = 40, kWindowReach = 150, kWindowSphere = 25; // metres
+    std::vector<WindowMap> window_maps_;
+    SDL_GPUTexture* window_depth_ = nullptr;
+    int window_places_ = 0, window_drawn_ = 0;
+    light::Windows windows_ = light::Windows::Car;
+    bool slot7_window_ = false; // a window's map is bound in the reflection map's place
+    bool is_window(const Queued& q) const;
+    long long window_cell(const Queued& q) const; // -1: too large for one map
+    const WindowMap* window_map(const Queued& q) const;
+    void draw_window_maps(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Lighting& light, Stats* stats);
+    bool draw_cube_face(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Lighting& light, SDL_GPUTexture* cube, SDL_GPUTexture* depth, int f,
+                        const gr::Vec3& c, int size, const WindowMap* window, Stats* stats);
     // The mirrors' pictures: each a texture of one layer or two (an eye each) and its depth, the views it was drawn
     // with this frame and the eyes each layer is for, and the mirror it is (perspective; model null: the shared one).
     struct MirrorTarget {

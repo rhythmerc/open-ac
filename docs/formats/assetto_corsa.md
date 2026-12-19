@@ -297,6 +297,9 @@ depth. No mesh of the stock Abarth, Magione, Imola or Drift sits under a mirrore
 - ✔ With the install's `FACES_PER_FRAME` 0 (the map drawn once, as the session starts) a track's materials reflect the
   sky alone: a lane that is a full mirror shows no trace of a wall 25 m high standing in its reflection. With 6 the
   wall shows, blurred by the lane's gloss.
+- ✔ `ksPerPixelMultiMapSimpleRefl` (the houses of Highlands) mirrors the sky alone, whatever `FACES_PER_FRAME`: the same house from
+  the same camera with 0 and with 6, its windows 0.0 to 0.1 levels apart, while the barriers and cobbles beside it
+  (`ksPerPixelMultiMap` and its kin) change. ❓ Not drawn so yet under Vanilla.
 - `ksWindscreen` (`INT_Vetro`, the windscreen seen from inside): blended (blend 1), its alpha-tested byte 0, `ksAlphaRef`
   0.5. Its picture is light grey (mean 191) and mostly faint: 56 % of it at alpha 0.1 or less, 35 % from 0.1 to 0.5,
   8 % above (the dark border band). ❓ Read so: a blended material's `ksAlphaRef` above 0 cuts its pixels at or

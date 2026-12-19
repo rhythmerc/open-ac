@@ -119,6 +119,12 @@ struct Look {
     }
 };
 
+// What the track's windows mirror (docs/LIGHTING.md "Windows"): the car's reflection looked up as everything's is, as from where
+// the car is now; maps of their own, drawn from where they are; the sky alone,
+// as Assetto Corsa shows it in Highlands' houses; the car's reflection by direction alone, as it looks up its other materials'.
+enum class Windows { Car, Maps, Sky, Still };
+inline constexpr const char* kWindowsNames[] = {"car", "maps", "sky", "still"};
+
 // The cars' paint (Look::car_paint), true to life as made; for tuning by eye towards the showroom (the debug panel's Cars tab,
 // --car-paint-by name=number,...; docs/LIGHTING.md "Car paint").
 struct CarPaint {
@@ -146,6 +152,7 @@ std::string car_paint_text(const CarPaint& p);
 // (the night's own is decoded instead), the moon's light times this (on the scene and the clouds; not its disc), and
 // the night sky's own brightness times this (light::scale_night_sky); the stars' (--stars); the moon's glare (--moon-glow).
 struct LightLevels {
+    Windows windows = Windows::Car; // (--window-reflections; with steady reflections)
     float ambient = 0.15f, moon = 1, night_sky = 1, stars = 1, moon_glow = 1;
     CarPaint paint; // (the cars')
     bool operator==(const LightLevels&) const = default;

@@ -177,6 +177,7 @@
 //            [--sun-glare on | off] [--sun-haze on | off] [--sky-shade on | off] the day's sun: its glare and disc, the haze
 //                                                        towards it, the shade's blue (docs/LIGHTING.md "The day's sun")
 //            [--simulated-sky on | off]                  the day's sky from the sunlight the air scatters (light/atmosphere.h)
+//            [--window-reflections car | maps | sky | still]  what the track's windows mirror (docs/LIGHTING.md "Windows")
 //            [--car-paint on | off] [--car-paint-by name=number,...]  the cars' clear coat, chrome and glass, and their levels
 //                                                        (docs/LIGHTING.md "Car paint")
 //            [--cloud-shade on | off]                    the clouds' shadows where each falls on the track (docs/CLOUDS.md)
@@ -836,6 +837,11 @@ int main(int argc, char** argv) {
         else if (a == "--moon-glow" && i + 1 < argc) scene.light_levels.moon_glow = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--night-sky" && i + 1 < argc) scene.light_levels.night_sky = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--car-paint" && i + 1 < argc) scene.look.car_paint = std::string(argv[++i]) == "on";
+        else if (a == "--window-reflections" && i + 1 < argc) {
+            const std::string w = argv[++i];
+            for (int k = 0; k < 4; ++k)
+                if (w == openac::light::kWindowsNames[k]) scene.light_levels.windows = openac::light::Windows(k);
+        }
         else if (a == "--car-paint-by" && i + 1 < argc) {
             if (!openac::light::read_car_paint(argv[++i], scene.light_levels.paint)) {
                 std::fprintf(stderr, "--car-paint-by: name=number,... (%s)\n", openac::light::car_paint_text({}).c_str());

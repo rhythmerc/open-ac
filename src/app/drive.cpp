@@ -1808,7 +1808,7 @@ void Drive::shade_sun() {
     const bool wet = look_.raining() && look_.wet;
     light_.wetness = wet ? rain_.wetness : 0.0f, light_.water = wet ? rain_.water : 0.0f;
     light_.puddles = wet && look_.puddles;
-    light_.steady_reflections = look_.steady_reflections;
+    light_.steady_reflections = look_.steady_reflections, light_.windows = light_levels_.windows;
     light_.car_glints = look_.car_glints;
     light_.paint = look_.car_paint && look_.linear ? std::optional(light_levels_.paint) : std::nullopt;
     light_.car_wetness = look_.raining() && look_.car_wet ? rain_.wetness : 0.0f;

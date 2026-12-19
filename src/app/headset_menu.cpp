@@ -772,6 +772,24 @@ void HeadsetMenu::draw_cars(float height, Live& live) {
     ImGui::Checkbox("Own surroundings", &p.own_place);
     ImGui::SetItemTooltip("Each car mirrors what is about it, not about yours");
     ImGui::EndDisabled();
+    ImGui::Separator();
+    ImGui::TextDisabled("Track");
+    ImGui::BeginDisabled(!live.look.steady_reflections);
+    labeled("Windows", [&] {
+        const float w = (ImGui::GetContentRegionAvail().x - 3 * ImGui::GetStyle().ItemSpacing.x) / 4;
+        static const char* const kLabels[] = {"Car's", "Maps", "Sky", "Still"};
+        static const char* const kTips[] = {"As before: the car's reflection, as from where the car is now", "Each group of windows its own reflection, drawn from where it is",
+                                            "The sky's colour alone, as Assetto Corsa's houses show", "The car's reflection by direction alone, not moved to where the car is now"};
+        for (int k = 0; k < 4; ++k) {
+            if (k) ImGui::SameLine();
+            const bool on = int(live.light_levels.windows) == k;
+            if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+            if (ImGui::Button(kLabels[k], ImVec2(w, 0))) live.light_levels.windows = light::Windows(k);
+            if (on) ImGui::PopStyleColor();
+            ImGui::SetItemTooltip("%s", kTips[k]);
+        }
+    });
+    ImGui::EndDisabled();
     fit("Highlights");
     ImGui::EndChild();
     if (chosen || p.own_place != was.own_place) std::printf("car paint: --car-paint-by %s\n", light::car_paint_text(p).c_str());

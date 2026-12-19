@@ -62,7 +62,7 @@
 - **Lighting** (docs/LIGHTING.md): vanilla AC's picture is the floor (`tools/baseline.py check` before each commit of
   lighting work, in `melee-xr`); `--time` any hour, `--time-speed`; night, moon and stars are ours (`src/openac/light`); enhancements
   behind switches: `--preset vanilla|enhanced` (enhanced the default), `--csp-configs on|off` (docs/formats/csp.md), `--headlamps on|high|off` (the pad's Y steps them in a drive), `--car-lamp-glints on|off` (lamps glinting in the cars' paint, glass
-  and chrome: "Lamps on cars"), `--car-paint on|off` and `--car-paint-by name=number,...` (the cars' clear coat, chrome and glass: "Car paint"), `--cabin-bounce on|off` (sunlight thrown back into cabins: "Cabins"), `--sun-glare`, `--sun-haze`, `--sky-shade`, `--simulated-sky`, `--cloud-shade on|off` ("The day's sun"), `--linear-ambient <0..1>`, `--moonlight <x>`, `--night-sky <x>` ("Levels by hand"), `--lights-low on|off` (`--lights-scale`: their detail); a place to
+  and chrome: "Lamps on cars"), `--window-reflections car|maps|sky|still` ("Windows"), `--car-paint on|off` and `--car-paint-by name=number,...` (the cars' clear coat, chrome and glass: "Car paint"), `--cabin-bounce on|off` (sunlight thrown back into cabins: "Cabins"), `--sun-glare`, `--sun-haze`, `--sky-shade`, `--simulated-sky`, `--cloud-shade on|off` ("The day's sun"), `--linear-ambient <0..1>`, `--moonlight <x>`, `--night-sky <x>` ("Levels by hand"), `--lights-low on|off` (`--lights-scale`: their detail); a place to
   start: `--place x,y,z,degrees`.
 - **Rain** (docs/RAIN.md): `--rain on|off|<intensity>[,<wetness>,<water>]` (the weather's, none, or forced now), from the
   clouds' `--cloud-rain` (only with the procedural clouds: `--clouds procedural`); `--wet`, `--puddles`, `--ripples`,

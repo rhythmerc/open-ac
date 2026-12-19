@@ -87,6 +87,7 @@
 #include <cstring>
 #include <functional>
 #include <cmath>
+#include <map>
 #include <cstdlib>
 
 namespace openac::render {
@@ -156,6 +157,7 @@ struct FragmentUniforms {
                           // wet, its colour times 1 - this (the sky it sees)^2 (WetMaterial::darker)
     float cabin[4];       // the ambient light where the car itself hides the sky (Lighting::cabin_ambient, cabin_bounce)
     float haze[4], haze_way[4]; // the haze towards the sun (Lighting::sun_haze)
+    float window[4]; // a track's window: where its own map is drawn from, w the sphere first taken (-1: by direction alone; 0: as everything's)
     float glints[4];      // rain landing on the road (Lighting::Landing): a square metre's drops at once (0: none), the time over
                           // a life, a splash's light (m^2), the finest cells (metres)
     float ripples[4];     // and: the eyes' distance inside which the splashes drawn about them stand for it (0: none), a
@@ -1855,6 +1857,8 @@ ForwardRenderer::~ForwardRenderer() {
                                        centre_motion_pipelines_[0], centre_motion_pipelines_[1], centre_motion_pipelines_[2], centre_motion_pipelines_[3], reproject_pipeline_, wet_lamps_pipeline_,
                                        puddle_height_pipeline_, puddle_map_pipeline_})
         if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
+    for (const WindowMap& w : window_maps_) SDL_ReleaseGPUTexture(ctx_.device(), w.texture);
+    if (window_depth_) SDL_ReleaseGPUTexture(ctx_.device(), window_depth_);
     for (SDL_GPUTexture* t : {shadow_texture_, reflection_texture_, reflection_blank_, reflection_depth_, cloud_map_, moon_texture_, simulated_sky_, sky_blank_, cloud_light_, mirror_blank_,
                               edge_motion_, edge_near_, edge_across_, edge_depth_, low_lit_[0], low_lit_[1], low_towards_[0], low_towards_[1],
                               low_depth_[0], low_depth_[1], low_fresh_lit_, low_fresh_towards_, low_fresh_key_[0], low_fresh_key_[1], low_fresh_all_lit_,
@@ -2449,7 +2453,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
                                               : kind == Cutout ? (marked ? (car ? c.cutout_marked : p->cutout_marked) : car ? c.cutout : p->cutout)
                                                                : (marked ? (car ? c.blended_marked : p->blended_marked) : car ? c.blended : p->blended));
             SDL_BindGPUFragmentSamplers(pass, 6, bound_maps, 3);
-            slot8_mirror_ = false;
+            slot8_mirror_ = slot7_window_ = false;
             bind_lights_low(pass, true);
             SDL_BindGPUFragmentStorageBuffers(pass, 0, light_buffers_, 2);
         };
@@ -2509,6 +2513,7 @@ bool ForwardRenderer::joins(const Queued& last, const Queued& q) const {
     const gr::GpuModel::MeshInfo& before = meshes[size_t(end)];
     if (!before.joins(*q.mesh)) return false;
     if (!std::equal(std::begin(last.world.m), std::end(last.world.m), std::begin(q.world.m))) return false;
+    if (reflection_steady_ && windows_ == light::Windows::Maps && is_window(q) && window_cell(last) != window_cell(q)) return false; // (a map each)
     const gt3r::scene::Primitive &a = last.mesh->primitives[0], &b = q.mesh->primitives[0];
     const gt3r::scene::Material &ma = a.material, &mb = b.material;
     const auto same3 = [](const float* x, const float* y) { return x[0] == y[0] && x[1] == y[1] && x[2] == y[2]; };
@@ -2583,7 +2588,7 @@ void ForwardRenderer::draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vect
                                       const Lighting& light, Stats* stats) {
     if (!reflection_texture_) return;
     moon_shadows_ = gr::dot(light.sky.glow, light.sky.glow) > 0;
-    reflection_steady_ = light.steady_reflections;
+    reflection_steady_ = light.steady_reflections, windows_ = light.windows;
     // (Logged as it changes: whether the reflection is looked up as from where the car is now, and why not.)
     if (const int state = !reflection_steady_ ? 0 : reflection_options_.proxy <= 0 ? 1 : !reflection_ready() ? 2 : 3; state != reflection_said_) {
         static const char* const kSaid[] = {"as drawn (steady reflections off)", "as drawn (no proxy sphere)", "as drawn until its six faces are",
@@ -2605,68 +2610,192 @@ void ForwardRenderer::draw_reflection(SDL_GPUCommandBuffer* cmd, const std::vect
         reflection_centre_ = n ? sum * (1.0f / float(n)) : views.count > 1 ? (views.eye[0] + views.eye[1]) * 0.5f : views.eye[0];
     }
     const gr::Vec3 c = reflection_centre_;
-    // Each face drawn as cube_face() makes it: mirrored, so the pipelines' winding turns (`mirrored`).
-    constexpr float kNear = 0.05f;
     const int faces = reflection_ready() ? std::clamp(reflection_options_.faces, 1, 6) : 6;
     for (int n = 0; n < faces; ++n) {
         const int f = reflection_next_;
         reflection_next_ = (reflection_next_ + 1) % 6;
         reflection_faces_ = std::min(reflection_faces_ + 1, 6);
-        const gr::Mat4 vp = cube_face(f, c, kNear);
         reflection_face_at_[f] = c;
-        Views face;
-        face.view_proj[0] = face.view_proj[1] = vp;
-        face.eye[0] = face.eye[1] = c;
-        face.count = 1;
-        // What it sees: the items that do not move, opaque and alpha-tested, each covering two texels or more (its
-        // sphere's radius over its distance; a texel spans about 1.6 / size of a radian), within their draw distances.
-        const Planes planes(vp);
-        const float least = 1.6f / float(reflection_options_.size);
-        for (auto& q : queue_) q.clear();
-        for (const Item& item : items) {
-            if (item.moves || item.travels || !item.model || !item.model->valid()) continue;
-            for (const gr::GpuModel::MeshInfo& mesh : item.model->meshes()) {
-                if (mesh.lod != 0 || !item.drawn(size_t(&mesh - item.model->meshes().data()))) continue;
-                const gr::Mat4 world = item.placement * mesh.transform;
-                const gr::Vec3 at = world.transform_point(mesh.center);
-                const float far = gr::length(at - c);
-                const MeshSurface* surface = surface_of(item, &mesh);
-                if (left_out(surface) || (surface && !surface->drawn_at(gr::length(lod_point(world, mesh, surface) - c))) || mesh.radius < least * far || planes.sphere_outside(at, mesh.radius)) continue;
-                bool has[2] = {};
-                for (const gt3r::scene::Primitive& p : mesh.primitives)
-                    if (!(p.flags & gt3r::scene::kAlphaBlend)) has[(p.flags & gt3r::scene::kAlphaTest) ? 1 : 0] = true;
-                const int mi = int(&mesh - item.model->meshes().data());
-                const Queued q{&item, &mesh, world, std::max(far - mesh.radius, 0.0f), mi, order_of(surface_of(item, &mesh), size_t(&item - items.data()), mi)};
-                for (int k = 0; k < 2; ++k)
-                    if (has[k]) queue_[k].push_back(q);
-            }
-        }
-        SDL_GPUColorTargetInfo ct{};
-        ct.texture = reflection_texture_;
-        ct.layer_or_depth_plane = Uint32(f);
-        ct.load_op = SDL_GPU_LOADOP_CLEAR; // (the sky covers what no mesh does)
-        ct.store_op = SDL_GPU_STOREOP_STORE;
-        SDL_GPUDepthStencilTargetInfo dt{};
-        dt.texture = reflection_depth_;
-        dt.clear_depth = 0; // reversed depth
-        dt.load_op = SDL_GPU_LOADOP_CLEAR;
-        dt.store_op = SDL_GPU_STOREOP_DONT_CARE;
-        dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
-        dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-        SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &dt);
-        if (!pass) {
-            LOG_WARN("forward renderer: reflection pass: %s", SDL_GetError());
-            return;
-        }
-        push_shadow_uniforms(cmd, face);
-        int draws = 0;
-        long long triangles = 0;
-        draw_queued(cmd, pass, reflection_pipeline_, face, light, Cube, &draws, &triangles);
-        if (stats) stats->reflection_draws += draws, stats->reflection_triangles += triangles;
-        draw_sky(cmd, pass, face, light, reflection_pipeline_[2], Cube);
-        SDL_EndGPURenderPass(pass);
+        if (!draw_cube_face(cmd, items, light, reflection_texture_, reflection_depth_, f, c, reflection_options_.size, nullptr, stats)) return;
     }
     SDL_GenerateMipmapsForGPUTexture(cmd, reflection_texture_); // (each face's own levels: blurred as a material's gloss asks)
+    if (windows_ == light::Windows::Maps && reflection_steady_) draw_window_maps(cmd, items, light, stats);
+}
+
+// Face `f` of `cube` (`size` texels a side) drawn from `c`, as cube_face() makes it: mirrored, so the pipelines' winding
+// turns (`mirrored`). `window`: a window's own map, which leaves out what stands about its middle.
+bool ForwardRenderer::draw_cube_face(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Lighting& light, SDL_GPUTexture* cube,
+                                     SDL_GPUTexture* depth, int f, const gr::Vec3& c, int size, const WindowMap* window, Stats* stats) {
+    constexpr float kNear = 0.05f;
+    const gr::Mat4 vp = cube_face(f, c, kNear);
+    Views face;
+    face.view_proj[0] = face.view_proj[1] = vp;
+    face.eye[0] = face.eye[1] = c;
+    face.count = 1;
+    // What it sees: the items that do not move, opaque and alpha-tested, each covering two texels or more (its
+    // sphere's radius over its distance; a texel spans about 1.6 / size of a radian), within their draw distances.
+    const Planes planes(vp);
+    const float least = 1.6f / float(size);
+    for (auto& q : queue_) q.clear();
+    for (const Item& item : items) {
+        if (item.moves || item.travels || !item.model || !item.model->valid()) continue;
+        for (const gr::GpuModel::MeshInfo& mesh : item.model->meshes()) {
+            if (mesh.lod != 0 || !item.drawn(size_t(&mesh - item.model->meshes().data()))) continue;
+            const gr::Mat4 world = item.placement * mesh.transform;
+            const gr::Vec3 at = world.transform_point(mesh.center);
+            const float far = gr::length(at - c);
+            if (window && mesh.radius <= kWindowMost && far < 0.7f * mesh.radius) continue; // (the house the map is for, about it)
+            const MeshSurface* surface = surface_of(item, &mesh);
+            if (left_out(surface) || (surface && !surface->drawn_at(gr::length(lod_point(world, mesh, surface) - c))) || mesh.radius < least * far || planes.sphere_outside(at, mesh.radius)) continue;
+            bool has[2] = {};
+            for (const gt3r::scene::Primitive& p : mesh.primitives)
+                if (!(p.flags & gt3r::scene::kAlphaBlend)) has[(p.flags & gt3r::scene::kAlphaTest) ? 1 : 0] = true;
+            const int mi = int(&mesh - item.model->meshes().data());
+            const Queued q{&item, &mesh, world, std::max(far - mesh.radius, 0.0f), mi, order_of(surface_of(item, &mesh), size_t(&item - items.data()), mi)};
+            for (int k = 0; k < 2; ++k)
+                if (has[k]) queue_[k].push_back(q);
+        }
+    }
+    SDL_GPUColorTargetInfo ct{};
+    ct.texture = cube;
+    ct.layer_or_depth_plane = Uint32(f);
+    ct.load_op = SDL_GPU_LOADOP_CLEAR; // (the sky covers what no mesh does)
+    ct.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPUDepthStencilTargetInfo dt{};
+    dt.texture = depth;
+    dt.clear_depth = 0; // reversed depth
+    dt.load_op = SDL_GPU_LOADOP_CLEAR;
+    dt.store_op = SDL_GPU_STOREOP_DONT_CARE;
+    dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+    dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &dt);
+    if (!pass) {
+        LOG_WARN("forward renderer: reflection pass: %s", SDL_GetError());
+        return false;
+    }
+    push_shadow_uniforms(cmd, face);
+    int draws = 0;
+    long long triangles = 0;
+    draw_queued(cmd, pass, reflection_pipeline_, face, light, Cube, &draws, &triangles);
+    if (stats) stats->reflection_draws += draws, stats->reflection_triangles += triangles;
+    draw_sky(cmd, pass, face, light, reflection_pipeline_[2], Cube);
+    SDL_EndGPURenderPass(pass);
+    return true;
+}
+
+// Windows (docs/LIGHTING.md "Windows"): the track's own surfaces that mirror as glass does, told by their material's numbers.
+bool ForwardRenderer::is_window(const Queued& q) const {
+    if (q.item->moves || q.item->travels || q.mesh->primitives.empty()) return false;
+    const MeshSurface* s = surface_of(*q.item, q.mesh);
+    return s && !s->mirror && s->fresnel_max >= 0.15f && s->wet != MeshSurface::Wet::Road && q.mesh->primitives[0].material.shininess >= 40;
+}
+
+long long ForwardRenderer::window_cell(const Queued& q) const {
+    if (q.mesh->radius > kWindowMost) return -1;
+    const gr::Vec3 at = q.world.transform_point(q.mesh->center);
+    return ((long long)(std::floor(at.x / kWindowCell) + (1 << 20)) << 32) | (long long)(std::floor(at.z / kWindowCell) + (1 << 20));
+}
+
+const ForwardRenderer::WindowMap* ForwardRenderer::window_map(const Queued& q) const {
+    const long long cell = window_cell(q);
+    if (cell < 0) return nullptr;
+    for (const WindowMap& w : window_maps_)
+        if (w.texture && w.cell == cell) return &w;
+    return nullptr;
+}
+
+// The windows' own maps: one for the windows within each kWindowCell of the ground, drawn from their middle a face a frame,
+// the nearest without one first; kept until a nearer place needs it, or the light has changed.
+void ForwardRenderer::draw_window_maps(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Lighting& light, Stats* stats) {
+    if (!reflection_ready()) return;
+    if (!window_depth_) {
+        SDL_GPUTextureCreateInfo di{};
+        di.type = SDL_GPU_TEXTURETYPE_2D;
+        di.format = target_.depth;
+        di.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+        di.width = di.height = Uint32(kWindowMapSide);
+        di.layer_count_or_depth = di.num_levels = 1;
+        window_depth_ = SDL_CreateGPUTexture(ctx_.device(), &di);
+        if (!window_depth_) return;
+    }
+    struct Place {
+        gr::Vec3 sum{0, 0, 0};
+        int n = 0;
+        float distance = 1e9f;
+    };
+    std::map<long long, Place> places;
+    const gr::Vec3 eye = reflection_centre_;
+    for (const Item& item : items) {
+        if (item.moves || item.travels || item.hidden || item.mirrors_only || !item.model || !item.model->valid()) continue;
+        for (const gr::GpuModel::MeshInfo& mesh : item.model->meshes()) {
+            const int mi = int(&mesh - item.model->meshes().data());
+            Queued q{&item, &mesh, {}, 0, mi};
+            if (mesh.lod != 0 || mesh.radius > kWindowMost || !item.drawn(size_t(mi)) || !is_window(q)) continue;
+            q.world = item.placement * mesh.transform;
+            const gr::Vec3 at = q.world.transform_point(mesh.center);
+            const float d = std::max(gr::length(at - eye) - mesh.radius, 0.0f);
+            const MeshSurface* s = surface_of(item, &mesh);
+            if (d > kWindowReach || left_out(s) || !s->drawn_at(gr::length(lod_point(q.world, mesh, s) - eye))) continue;
+            Place& p = places[window_cell(q)];
+            p.sum = p.sum + at, ++p.n, p.distance = std::min(p.distance, d);
+        }
+    }
+    window_places_ = int(places.size());
+    if (places.empty()) return;
+    // The nearest place without a map takes a free one, or that of the farthest place, when farther.
+    const auto held = [&](long long cell) {
+        for (WindowMap& w : window_maps_)
+            if (w.texture && w.cell == cell) return &w;
+        return (WindowMap*)nullptr;
+    };
+    for (WindowMap& w : window_maps_) w.distance = places.count(w.cell) ? places[w.cell].distance : gr::length(w.at - eye) + kWindowReach;
+    WindowMap* drawing = nullptr; // (one at a time: whole before the next)
+    for (WindowMap& w : window_maps_)
+        if (w.texture && w.next < 6 && places.count(w.cell) && (!drawing || w.distance < drawing->distance)) drawing = &w;
+    if (!drawing) {
+        const std::pair<const long long, Place>* nearest = nullptr;
+        for (const auto& p : places)
+            if (!held(p.first) && (!nearest || p.second.distance < nearest->second.distance)) nearest = &p;
+        if (nearest) {
+            WindowMap* w = nullptr;
+            if (window_maps_.size() < size_t(kWindowMaps)) {
+                SDL_GPUTextureCreateInfo ci{};
+                ci.type = SDL_GPU_TEXTURETYPE_CUBE;
+                ci.format = reflection_format_;
+                ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+                ci.width = ci.height = Uint32(kWindowMapSide);
+                ci.layer_count_or_depth = 6;
+                ci.num_levels = 1;
+                while ((kWindowMapSide >> ci.num_levels) > 0) ++ci.num_levels;
+                if (SDL_GPUTexture* t = SDL_CreateGPUTexture(ctx_.device(), &ci)) window_maps_.push_back({t}), w = &window_maps_.back();
+            }
+            if (!w)
+                for (WindowMap& o : window_maps_)
+                    if (o.distance > nearest->second.distance + kWindowCell && (!w || o.distance > w->distance)) w = &o;
+            if (w) {
+                w->cell = nearest->first, w->at = nearest->second.sum * (1.0f / float(nearest->second.n)), w->distance = nearest->second.distance;
+                w->next = 0, w->ready = false, w->near = false, drawing = w;
+            }
+        }
+    }
+    // None to make: one whose light has changed, or drawn from too far for the lamps now about it, again (shown meanwhile).
+    const gr::Vec3 sun = gr::normalize(light.sun);
+    const float level = light.ambient.x + light.ambient.y + light.ambient.z + light.sun_strength;
+    if (!drawing)
+        for (WindowMap& w : window_maps_) {
+            const bool near = w.distance < 40;
+            if (!places.count(w.cell) || (gr::dot(w.sun, sun) > 0.9995f && std::fabs(level - w.level) <= 0.05f * std::max(level, w.level) && (w.near || !near || lights_grid_[3] <= 0))) continue;
+            if (!drawing || w.distance < drawing->distance) drawing = &w;
+        }
+    if (!drawing) return;
+    if (drawing->next >= 6) drawing->next = 0;
+    if (drawing->next == 0) drawing->sun = sun, drawing->level = level, drawing->near = drawing->distance < 40;
+    if (!draw_cube_face(cmd, items, light, drawing->texture, window_depth_, drawing->next, drawing->at, kWindowMapSide, drawing, stats)) return;
+    if (++drawing->next < 6) return;
+    SDL_GenerateMipmapsForGPUTexture(cmd, drawing->texture);
+    drawing->ready = true;
+    ++window_drawn_;
+    if (window_drawn_ % 25 == 1) LOG_INFO("window reflections: %d maps drawn, %d held for %d places within %.0f m", window_drawn_, int(window_maps_.size()), window_places_, double(kWindowReach));
 }
 
 void ForwardRenderer::draw_queued(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, SDL_GPUGraphicsPipeline* const pipelines[2],
@@ -3014,6 +3143,25 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.cabin[0] = cabin.x, fu.cabin[1] = cabin.y, fu.cabin[2] = cabin.z;
         fu.layers[3] = !cube && reflection_ready() ? float(reflection_options_.size) : 0.0f; // (its side: the levels' blur)
         for (int k = 0; k < 4; ++k) fu.scale[k] = surface ? surface->scale[k] : 1.0f, fu.scale_v[k] = surface ? surface->scale_v[k] : 1.0f;
+        // A window of the track's: the sky alone, by direction alone, or its own map once it is drawn (Lighting::windows).
+        bool own_map = false;
+        if (!cube && !mirror && reflection_steady_ && windows_ != light::Windows::Car && is_window(q)) {
+            const WindowMap* w = windows_ == light::Windows::Maps ? window_map(q) : nullptr;
+            fu.window[3] = -1;
+            if (windows_ == light::Windows::Sky) fu.layers[3] = 0;
+            if (w && w->ready) {
+                fu.window[0] = w->at.x, fu.window[1] = w->at.y, fu.window[2] = w->at.z, fu.window[3] = kWindowSphere;
+                fu.layers[3] = float(kWindowMapSide);
+                const SDL_GPUTextureSamplerBinding wb{w->texture, reflection_levels_};
+                SDL_BindGPUFragmentSamplers(pass, 7, &wb, 1);
+                own_map = slot7_window_ = true;
+            }
+        }
+        if (!own_map && slot7_window_) {
+            const SDL_GPUTextureSamplerBinding wb{reflection_ready() ? reflection_texture_ : reflection_blank_, reflection_levels_};
+            SDL_BindGPUFragmentSamplers(pass, 7, &wb, 1);
+            slot7_window_ = false;
+        }
         if (surface && !surface->at_uvs) // (scale_v is the at-UVs details'; else z 1 turns the detail normal map on)
             fu.scale_v[0] = surface->nm_scale[0], fu.scale_v[1] = surface->nm_scale[1], fu.scale_v[2] = surface->detail_normals ? 1.0f : 0.0f;
         fu.sun_color[0] = light.sun_color.x, fu.sun_color[1] = light.sun_color.y, fu.sun_color[2] = light.sun_color.z;

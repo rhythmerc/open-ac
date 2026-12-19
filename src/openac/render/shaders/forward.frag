@@ -99,6 +99,9 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
                       // cabin_bounce; `ambient` where it hides none)
     vec4 haze;        // rgb: the haze's colour towards the sun (display space); w: how far it goes to it (0: not)
     vec4 haze_way;    // xyz: towards the sun (world, unit)
+    vec4 window;      // a window of the track's (docs/LIGHTING.md "Windows"): w 0 its reflection looked up as everything's; below 0
+                      // by its direction alone; above 0 in a map of its own (u_reflection), drawn from xyz (world), what it
+                      // shows first taken as w metres off
 #ifdef RIPPLES
     vec4 glints;      // rain landing on a wet road, with the puddles (Lighting::Landing; docs/RAIN.md "Rain landing on the
                       // road far off"): x the drops a square metre holds at once (0: none); y the time in their lives
@@ -728,6 +731,22 @@ float cube_depth_read(float a) { return a >= 0.999 ? 1e4 : kCubeDepth * a / (1.0
 vec3 cube_start = vec3(0.0); // where the ray starts, from the player's car's middle (the cars' form)
 #endif
 vec3 cube_way(vec3 r, float exponent) {
+#ifndef CARS
+    if (window.w < 0.0) return r;
+    if (window.w > 0.0) {
+        // Its map is drawn from within some metres of it, so the distances it holds are near enough those seen from here.
+        const vec3 o = v_world - window.xyz;
+        const float b = dot(o, r), c = dot(o, o) - b * b, least = sqrt(dot(o, o)) + 0.5;
+        float d = max(window.w, least);
+        vec3 way = o + (sqrt(max(d * d - c, 0.0)) - b) * r;
+        if (exponent < 9.0) return way;
+        for (int i = 0; i < 2; ++i) {
+            d = max(cube_depth_read(textureLod(u_reflection, way, 2.0).a), least);
+            way = o + (sqrt(max(d * d - c, 0.0)) - b) * r;
+        }
+        return way;
+    }
+#endif
     if (cube_at[0].w <= 0.0) return r;
     const vec3 a = abs(r);
     const int f = a.x >= a.y && a.x >= a.z ? (r.x > 0.0 ? 0 : 1) : a.y >= a.z ? (r.y > 0.0 ? 2 : 3) : (r.z > 0.0 ? 4 : 5);
