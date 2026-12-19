@@ -587,8 +587,7 @@ the eyes at 1.5 are 13 million) and FSR 3.1 (heavier, and in compute).
 The track's shadow maps are drawn only when the eyes cross into another cell of a cascade's grid, or the sun (the moon)
 has turned 0.001, 0.002 or 0.005 rad since (the shadow of something 20 m up moving 2, 4 or 10 cm), one cascade a frame
 at most (`render/shadow_turns.h`; each keeps the sun's direction it was drawn for). Before 2026-12-19 any turn of the sun
-at all drew all three again: with the clock ten times as fast, every frame, 5.4 ms of the Quest's GPU against 0.6 with it
-still (Highlands' pit box by night, the GT86, 1.48M triangles against 0.18M); and a streamed track's blocks coming in drew
+at all drew all three again: with the clock ten times as fast, every frame, 5.4 ms of the Quest's GPU (Highlands' pit box by night, the GT86, 1.48M triangles; now 0.57 and 0.20M, as with it still); and a streamed track's blocks coming in drew
 them all at once too. The car's own map, every frame. The car's map holds the car as the sun sees it, whichever way it faces (its
 model's box: a radius across the ground and a half-height, each rounded up to 5 cm so the texel holds still as it
 turns and rides): the stock Abarth's 4.2 m square, texels of 2.1 mm, read over 4 x 4 texels weighted by a tent (four
