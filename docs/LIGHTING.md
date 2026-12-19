@@ -105,7 +105,7 @@ shadows are drawn again as the sun moves.
 ## The day's sun
 
 By day the sky is AC's own formula (docs/formats/assetto_corsa.md): a colour at the horizon going to one overhead, and a
-glow about the sun so strong it goes past the display's white tens of degrees around it. Under Enhanced three switches,
+glow about the sun so strong it goes past the display's white tens of degrees around it. Under Enhanced five switches,
 each off under Vanilla (the debug panel's Light tab), all from the weather's own colours:
 
 - **Sun glare** (`--sun-glare on | off`; `shaders/sky.frag` `sunny_sky`): a weaker glow, bent short of white from 0.7 up, so
@@ -118,7 +118,16 @@ each off under Vanilla (the debug panel's Light tab), all from the weather's own
 - **Sky shade** (`--sky-shade on | off`, the panel's Shade; `light::sky_shade`; in linear light): the ambient light tinted 0.3 of the way to the sky's
   mean colour, as bright as before, so the shade is bluer under a clear sky. The night's is as it was.
 
-Left: the sky simulated (scattering into a small table as the sun moves), clouds' shadows over the ground, exposure that adapts.
+- **Simulated sky** (`--simulated-sky on | off`, the panel's Real sky; `src/openac/light/atmosphere.h`): the sky's colours from
+  the sun's light scattered by the air, the haze and the ozone (Bruneton and Neyret's model, several scatterings),
+  computed once for every height of the sun into a table of 32 x 32 directions by 48 heights (50 ms on a desktop, as a
+  drive loads) and read once a pixel of sky; the haze's bright light about the sun by its phase in the shader. Deep blue
+  overhead, pale at the horizon, darker opposite the sun, orange and pink as it sets. The brightness stays the weather's
+  (the two skies' means are made equal) and so does an overcast's or a fog's sky: the table's share goes by how clear the
+  weather is, and it goes as night falls. The fog, the shade and the haze towards the sun take its colours.
+- **Cloud shade** (`--cloud-shade on | off`): the clouds' shadows where each falls (docs/CLOUDS.md "Their shadow").
+
+Left: exposure that adapts.
 
 ## The switches (`src/openac/light/look.h`)
 

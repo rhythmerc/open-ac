@@ -225,12 +225,12 @@ CloudSky::Offsets CloudSky::offsets(double x, double z) const {
     return o;
 }
 
-float cloud_density(const CloudSky& sky, double x, double z, const gr::Vec3& at) {
+namespace {
+float density_from(const CloudSky& sky, const CloudSky::Offsets& o, const gr::Vec3& at) {
     const CloudWeather& w = sky.weather;
     if (!sky.textures || sky.textures->map.empty() || sky.textures->shape.empty() || w.coverage <= 0 || w.thickness <= 0) return 0;
     const float h = (at.y - w.base) / w.thickness;
     if (h <= 0 || h >= 1) return 0;
-    const CloudSky::Offsets o = sky.offsets(x, z);
     float map[4];
     sample_map(*sky.textures, (at.x + o.map[0]) / CloudTextures::kMapPeriod, (at.z + o.map[1]) / CloudTextures::kMapPeriod, map);
     // The map's local coverage; going overcast, holes close everywhere (past 1: none left).
@@ -244,6 +244,10 @@ float cloud_density(const CloudSky& sky, double x, double z, const gr::Vec3& at)
                  (at.z + o.shape[1] - aside) / CloudTextures::kShapePeriod, n);
     return clamp01(remap(n[0] * shape, 1 - cover, 1, 0, 1));
 }
+
+} // namespace
+
+float cloud_density(const CloudSky& sky, double x, double z, const gr::Vec3& at) { return density_from(sky, sky.offsets(x, z), at); }
 
 float cloud_cover_at(const CloudSky& sky, double x, double z) {
     const CloudWeather& w = sky.weather;
@@ -266,6 +270,71 @@ float cloud_light_through(const CloudSky& sky, double x, double z, const gr::Vec
         depth += cloud_density(sky, x, z, {to_light.x * t, w.base + (float(i) + 0.5f) / float(steps) * w.thickness, to_light.z * t});
     }
     return std::exp(-depth * dt * w.density * kCloudExtinction);
+}
+
+void CloudShadows::update(const CloudSky& sky, const gr::Vec3& eyes, const gr::Vec3& to_light) {
+    const CloudWeather& w = sky.weather;
+    constexpr float kAcross = kSide * kTexel;
+    constexpr int kSteps = 7;
+    const float up = std::max(to_light.y, 0.05f); // (as cloud_light_through has it)
+    const float ax = to_light.x / up, az = to_light.z / up;
+    // The map's middle: where the eyes' way to the light meets the layer's floor, in the clouds' own place (the world's
+    // less their drift).
+    const double mx = double(eyes.x) + double(ax * w.base) - sky.drift_x, mz = double(eyes.z) + double(az * w.base) - sky.drift_z;
+    CloudWeather still = w;
+    still.wind = weather_.wind, still.wind_heading = weather_.wind_heading, still.rain = weather_.rain;
+    const double moved = std::hypot(mx - at_x_, mz - at_z_);
+    const unsigned id = sky.textures ? sky.textures->id : 0;
+    const bool first = texels_.empty();
+    const bool jumped = !(still == weather_) || id != textures_id_ || moved > kAcross / 8 || gr::dot(to_light, to_light_) < 0.985f;
+    if (first) texels_.assign(size_t(kSide) * kSide, 255);
+    weather_ = w, textures_id_ = id, at_x_ = mx, at_z_ = mz;
+    // (A jump, the weather's or from the sun to the moon, over 16 frames: all the map at once is 10 ms on a desktop.)
+    if (jumped || first) to_light_ = to_light, owed_ = kSide;
+    const int rows = first ? kSide : owed_ > 0 ? 8 : std::clamp(int(std::ceil(double(kSide) * moved / double(kAcross * 0.1f))), 1, 8);
+    owed_ = std::max(owed_ - rows, 0);
+    const double lowest_x = std::floor(mx / kTexel) - kSide / 2, lowest_z = std::floor(mz / kTexel) - kSide / 2;
+    const auto wrapped = [](double i) { return int(i - kSide * std::floor(i / kSide)); };
+    const int first_x = wrapped(lowest_x), first_z = wrapped(lowest_z);
+    // (Each texel's way through the layer from its place on the floor; the places taken from the map's lowest corner.)
+    const CloudSky::Offsets o = sky.offsets(lowest_x * kTexel + sky.drift_x, lowest_z * kTexel + sky.drift_z);
+    const float dt = w.thickness / (up * kSteps);
+    for (int r = 0; r < rows; ++r) {
+        const int row = next_row_;
+        next_row_ = (next_row_ + 1) % kSide;
+        const float z = (float(((row - first_z) % kSide + kSide) % kSide) + 0.5f) * kTexel;
+        for (int i = 0; i < kSide; ++i) {
+            const float x = (float(((i - first_x) % kSide + kSide) % kSide) + 0.5f) * kTexel;
+            float depth = 0;
+            for (int s = 0; s < kSteps; ++s) {
+                const float h = (float(s) + 0.5f) / kSteps * w.thickness;
+                depth += density_from(sky, o, {x + ax * h, w.base + h, z + az * h});
+            }
+            texels_[size_t(row) * kSide + size_t(i)] = uint8_t(std::lround(255 * std::exp(-depth * dt * w.density * kCloudExtinction)));
+        }
+    }
+    if (next_row_ == 0) {
+        double sum = 0;
+        for (uint8_t t : texels_) sum += t;
+        place_.mean = float(sum / (255.0 * double(texels_.size())));
+        if (owed_ == 0) to_light_ = to_light;
+    }
+    place_.eyes = eyes, place_.aside_x = ax, place_.aside_z = az;
+    place_.u = float(wrap_metres(mx, kAcross) / kAcross), place_.v = float(wrap_metres(mz, kAcross) / kAcross);
+    if (++version_ == 0) version_ = 1;
+}
+
+float CloudShadows::at(const gr::Vec3& world) const {
+    if (texels_.empty()) return 1;
+    constexpr float kAcross = kSide * kTexel;
+    const gr::Vec3 p = world - place_.eyes;
+    const float dx = (p.x - place_.aside_x * p.y) / kAcross, dz = (p.z - place_.aside_z * p.y) / kAcross;
+    const float x = (dx + place_.u) * kSide - 0.5f, z = (dz + place_.v) * kSide - 0.5f;
+    const int x0 = int(std::floor(x)), z0 = int(std::floor(z));
+    const auto t = [&](int i, int j) { return float(texels_[size_t(wrap(j, kSide)) * kSide + size_t(wrap(i, kSide))]) / 255; };
+    const float fx = x - float(x0), fz = z - float(z0);
+    const float here = lerp(lerp(t(x0, z0), t(x0 + 1, z0), fx), lerp(t(x0, z0 + 1), t(x0 + 1, z0 + 1), fx), fz);
+    return lerp(here, place_.mean, smoothstep(0.7f, 0.95f, 2 * std::hypot(dx, dz)));
 }
 
 void cloud_jitter(unsigned n, float& x, float& y) {

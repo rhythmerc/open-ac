@@ -221,3 +221,42 @@ TEST(clouds_do_not_repeat_in_a_grid) {
         }
     CHECK(cloud > 50 && same < cloud * 6 / 10);
 }
+
+TEST(clouds_shadows_mapped) {
+    // The map's light as a ray from the place finds it, after the eyes and the clouds have moved on too; its mean far off.
+    const render::CloudTextures textures = render::make_cloud_textures(32, 128);
+    render::CloudSky sky;
+    sky.textures = &textures;
+    sky.weather.coverage = 0.45f, sky.weather.type = 0.9f, sky.weather.wind = 20;
+    const gt3r::render::Vec3 sun = gt3r::render::normalize({0.5f, 0.8f, -0.3f});
+    render::CloudShadows map;
+    CHECK(map.at({0, 0, 0}) == 1);
+    gt3r::render::Vec3 eyes{1200, 5, -700};
+    map.update(sky, eyes, sun);
+    const auto compare = [&] {
+        double off = 0, apart = 0;
+        int n = 0;
+        float least = 1, most = 0;
+        for (int z = -8; z <= 8; ++z)
+            for (int x = -8; x <= 8; ++x) {
+                const gt3r::render::Vec3 at = eyes + gt3r::render::Vec3{float(x) * 300, 0, float(z) * 300};
+                const float ray = render::cloud_light_through(sky, double(at.x), double(at.z), sun, 7), mapped = map.at(at);
+                off += std::fabs(ray - mapped), apart += std::fabs(ray - map.place().mean), ++n, least = std::min(least, mapped), most = std::max(most, mapped);
+            }
+        CHECK(least < 0.3f && most > 0.9f);
+        CHECK(off / n < 0.08 && off < 0.3 * apart);
+    };
+    compare();
+    const unsigned was = map.version();
+    for (int i = 0; i < 200; ++i) eyes.x += 1.5f, sky.step(1.0 / 36), map.update(sky, eyes, sun);
+    CHECK(map.version() != was);
+    compare();
+    CHECK(std::fabs(map.at(eyes + gt3r::render::Vec3{9000, 0, 0}) - map.place().mean) < 1e-5f);
+    // Another weather: its shadows within 16 frames.
+    sky.weather.coverage = 0.55f;
+    for (int i = 0; i < 16; ++i) map.update(sky, eyes, sun);
+    compare();
+    // A hill's side higher up nearer the sun's way: the place under it along the light has the same.
+    const gt3r::render::Vec3 low = eyes + gt3r::render::Vec3{500, 0, 500}, high = low + sun * 300;
+    CHECK(std::fabs(map.at(low) - map.at(high)) < 1e-3f);
+}

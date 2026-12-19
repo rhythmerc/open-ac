@@ -26,10 +26,14 @@ layout(set = 3, binding = 0) uniform SkyFragmentUniforms {
     vec4 cloud_step;  // xy: metres the clouds moved against the eyes each frame (0: none to follow); z the height and
                       // w the farthest they are read at, metres
     vec4 day;         // rgb: the sun's light in the air (light::sun_glow, display space); w: its disc and glare (0: AC's sky)
+    vec4 sim;         // the simulated sky (light/atmosphere.h): x its share (0: none), y its level, z the sun's height in its table
+    vec4 sim_haze;    // rgb: its haze's colour
 };
 
 layout(set = 2, binding = 0) uniform mediump samplerCube cloud_map;
 layout(set = 2, binding = 1) uniform mediump sampler2D moon_map; // its near side (render/moon_picture.h), north up
+
+layout(set = 2, binding = 2) uniform sampler3D sky_table; // light::Atmosphere's
 
 layout(location = 0) out vec4 o_color;
 
@@ -91,12 +95,25 @@ vec3 turned(vec3 v, vec3 k, float a) {
     return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a));
 }
 
+// The sky simulated towards `d` (light::Atmosphere::sky), in linear light: its table's, and its haze's light by how near the
+// sun it is (Henyey and Greenstein's phase, g 0.8).
+vec3 simulated(vec3 d) {
+    const float up = clamp(d.y, 0.0, 1.0), flat_d = max(length(d.xz), 1e-4), flat_s = max(length(sun.xz), 1e-4);
+    const float around = clamp(dot(d.xz, sun.xz) / (flat_d * flat_s), -1.0, 1.0);
+    const vec2 at = vec2(sqrt(0.5 - 0.5 * around), sqrt(up));
+    const vec4 t = textureLod(sky_table, vec3((at * 31.0 + 0.5) / 32.0, sim.z), 0.0);
+    const float toward = up * sun.y + sqrt(max((1.0 - up * up) * (1.0 - sun.y * sun.y), 0.0)) * around;
+    const float p = inversesqrt(1.64 - 1.6 * toward);
+    return (t.rgb + sim_haze.rgb * (t.a * 0.02865 * p * p * p)) * sim.y;
+}
+
 // AC's sky (sky.glsl) with the sun as an eye or a lens shows it: its glow in the air short of white (each channel bent from
 // 0.7 towards 1), so the sky keeps its blue and its clouds their shapes about it; its glare over the sky and the clouds, as
 // much as the clouds let it through; the cloud before it glowing; and its disc (0.7 degrees across). Display space.
 mediump vec3 sunny_sky(vec3 d, mediump vec3 at_horizon, mediump vec3 up, mediump vec4 over) {
     const mediump float s = max(dot(d, sun.xyz), 0.0), s2 = s * s, s4 = s2 * s2, s8 = s4 * s4, s32 = s8 * s8 * s8 * s8;
     mediump vec3 c = 1.5 * mix(at_horizon, up, sqrt(clamp(d.y, 0.0, 1.0))) + day.rgb * (0.2 * s4 + 0.25 * s32 * s8);
+    if (sim.x > 0.0) c = mix(c, pow(simulated(d), vec3(1.0 / 2.2)), sim.x);
     c = mix(c, 1.0 - 0.3 * exp((0.7 - c) / 0.3), greaterThan(c, vec3(0.7)));
     c = c * (1.0 - over.a) + over.rgb;
     c = mix(c, 0.76 * ambient.rgb, ambient.w);
@@ -128,7 +145,7 @@ void main() {
         lit = pow(level, 1.0 / 2.2), faintest -= 0.2886 * log2(level);
     }
     mediump vec3 c;
-    if (day.w > 0.0) c = sunny_sky(d, horizon.rgb * lit, overhead.rgb * lit, over);
+    if (day.w > 0.0 || sim.x > 0.0) c = sunny_sky(d, horizon.rgb * lit, overhead.rgb * lit, over);
     else c = sky_color(d, sun.xyz, horizon.rgb * lit, overhead.rgb * lit, sun_color.rgb, ambient.rgb, ambient.w, over);
     // Lightning (Lighting::Sky's flash; uniforms alone, read here rather than baked into the clouds' cube): the clouds
     // lit from within, most the way it struck (a bolt's: where it leaves them), the clear sky a little. The bolt itself
@@ -175,7 +192,8 @@ void main() {
         // A dark sky's gradients dithered (half a level either way), or they show as rings.
         c += (hash(vec3(gl_FragCoord.xy, 7.0)) - 0.5) / 255.0;
     }
-    if (target.w > 0.5) c = pow(c, vec3(2.2));
+    if (sim.x > 0.0 && stars.w <= 0.0 && moon.w <= 0.0) c += (hash(vec3(gl_FragCoord.xy, 7.0)) - 0.5) / 255.0; // (its gradients too)
+    if (target.w > 0.5) c = pow(max(c, vec3(0.0)), vec3(2.2));
     if (target.x != 1.0) c = pow(max(c, vec3(0.0)), vec3(target.x));
     o_color = vec4(c, 1.0);
 }

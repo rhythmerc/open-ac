@@ -2,6 +2,7 @@
 #include "test_framework.h"
 
 #include "openac/light/cabin.h"
+#include "openac/light/atmosphere.h"
 #include "openac/light/day.h"
 #include "openac/light/time_zones.h"
 
@@ -98,6 +99,34 @@ TEST(light_day_sun) {
         const auto u = light::sky_shade(s);
         CHECK(std::fabs(u.x - 1) < 1e-4f && std::fabs(u.z - 1) < 1e-4f);
     }
+}
+
+TEST(light_simulated_sky) {
+    const light::Atmosphere& air = light::atmosphere();
+    const auto up = [](float degrees) { return std::sin(degrees * 3.14159265f / 180); };
+    for (const float v : air.table()) CHECK(std::isfinite(v) && v >= 0);
+    // By day blue overhead, whiter and brighter at the horizon; the sunlight a little warm through the air, orange when low.
+    const auto high = air.sky(up(50), 0.95f, -1), low = air.sky(up(50), 0.02f, -1);
+    CHECK(high.z > 2 * high.x && high.z > high.y && low.y > 1.5f * high.y && low.z / low.x < 0.7f * high.z / high.x);
+    const auto noon = air.sunlight(up(50)), evening = air.sunlight(up(3));
+    CHECK(noon.x > noon.z && noon.z / noon.x > 0.75f && evening.z / evening.x < 0.4f && evening.x < noon.x);
+    // At sunset orange towards the sun, brighter there than opposite; the sun gone, blue overhead still (the ozone's).
+    const auto there = air.sky(up(0), 0.02f, 1), opposite = air.sky(up(0), 0.02f, -1), dusk = air.sky(up(-5), 0.95f, 0);
+    CHECK(there.x > 1.5f * there.z && there.x > 3 * opposite.x && dusk.z > dusk.x);
+    // The sun's heights in the table: rising, overhead at its last texel's middle.
+    CHECK(light::Atmosphere::sun_at(-0.1f) < light::Atmosphere::sun_at(0) && light::Atmosphere::sun_at(0) < light::Atmosphere::sun_at(0.1f));
+    CHECK(std::fabs(light::Atmosphere::sun_at(1) - (light::Atmosphere::kSuns - 0.5f) / light::Atmosphere::kSuns) < 1e-5f);
+
+    // In a weather's light: as bright as the weather's sky, all of it on a clear day; nothing changed under an overcast.
+    render::Lighting l;
+    l.sun = {0, 0.7f, 0.7f}, l.sky.sun = {4, 3.8f, 3.4f}, l.sky.horizon = {0.6f, 0.7f, 0.9f}, l.sky.overhead = {0.1f, 0.26f, 0.59f};
+    render::Lighting covered = l;
+    light::simulate_sky(l, 1.3f);
+    CHECK(l.sky.simulated == &air.table() && l.sky.sim_share == 1 && l.sky.sim_level > 0.05f && l.sky.sim_level < 0.7f);
+    CHECK(l.sky.overhead.z > l.sky.overhead.x && l.sky.horizon.x <= 1 / 1.5f + 1e-4f && l.haze_colour.x > 0.5f);
+    const auto before = covered.sky.horizon;
+    light::simulate_sky(covered, 0);
+    CHECK(!covered.sky.simulated && covered.sky.horizon.x == before.x);
 }
 
 TEST(light_moonlit_sky) {

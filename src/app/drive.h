@@ -584,6 +584,7 @@ private:
     render::CloudSky cloud_sky_;
     render::CloudTextures cloud_textures_;
     light::CloudOptions cloud_options_;
+    render::CloudShadows cloud_shadows_; // the clouds' shadows over the track (look_.cloud_shade)
     float cloud_shade_ = 1, sun_unshaded_ = 1, highlight_unshaded_ = 1;
     float road_open_ = 1; // how much of the road about the car is under the sky (light::open_road), eased: the cabins' bounce
     void shade_sun(); // light_'s sun by cloud_shade_, and its light by the rain (from clear_light_, as relight leaves it)

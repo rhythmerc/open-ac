@@ -66,6 +66,7 @@
 #include "openac/render/shaders/generated/shadow_vert.h"
 #include "openac/render/shaders/generated/sky_frag.h"
 #include "openac/render/moon_picture.h"
+#include "openac/light/atmosphere.h"
 #include "openac/light/day.h"
 #include "openac/render/shaders/generated/sky_vert.h"
 #include "openac/render/shaders/generated/sky_vert_multiview.h"
@@ -122,6 +123,7 @@ struct VertexUniforms {
     float view_proj[2][16];
     float model[16];
     float eye_pos[2][4];
+    float cloud_eyes[4], cloud_way[4], cloud_mean[4]; // the clouds' shadows (render/clouds.h CloudShadows)
 };
 
 struct FragmentUniforms {
@@ -239,6 +241,7 @@ struct SkyFragmentUniforms {
     float storm[4];   // xyz: towards the flash; w: its light
     float cloud_age[4], cloud_step[4]; // the procedural clouds' cache's bands (CloudCache::Ages)
     float day[4];     // rgb: the sun's light in the air; w: its disc and glare
+    float sim[4], sim_haze[4]; // the simulated sky: its share, its level, the sun's height in its table; its haze's colour
 };
 
 struct CloudVertexUniforms {
@@ -384,11 +387,13 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
         ci.usage = SDL_GPU_TEXTUREUSAGE_GRAPHICS_STORAGE_READ;
         ci.width = ci.height = ci.layer_count_or_depth = ci.num_levels = 1;
         wet_blank_ = SDL_CreateGPUTexture(ctx.device(), &ci);
+        ci.type = SDL_GPU_TEXTURETYPE_3D, ci.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER; // (the simulated sky's, likewise)
+        sky_blank_ = SDL_CreateGPUTexture(ctx.device(), &ci);
     }
     for (int i = 0; i < 2; ++i) light_buffers_[i] = light_buffer(256), light_sizes_[i] = 256;
     const bool mv = target.views > 1;
-    SDL_GPUShader* vs1 = ctx.create_shader(spirv(shaders::forward_vert_spv, sizeof(shaders::forward_vert_spv)), true, 0, 1);
-    SDL_GPUShader* vs = mv ? ctx.create_shader(spirv(shaders::forward_vert_multiview_spv, sizeof(shaders::forward_vert_multiview_spv)), true, 0, 1)
+    SDL_GPUShader* vs1 = ctx.create_shader(spirv(shaders::forward_vert_spv, sizeof(shaders::forward_vert_spv)), true, 1, 1);
+    SDL_GPUShader* vs = mv ? ctx.create_shader(spirv(shaders::forward_vert_multiview_spv, sizeof(shaders::forward_vert_multiview_spv)), true, 1, 1)
                            : vs1;
     SDL_GPUShader* fs = eye_shader(ctx, spirv(shaders::forward_frag_spv, sizeof(shaders::forward_frag_spv)), 3);
     SDL_GPUShader* fs_cut = eye_shader(ctx, spirv(shaders::forward_frag_cutout_spv, sizeof(shaders::forward_frag_cutout_spv)), 3);
@@ -567,7 +572,7 @@ SDL_GPUGraphicsPipeline* ForwardRenderer::sky_pipeline(const PipelineTarget& t) 
     const bool mv = t.views > 1;
     SDL_GPUShader* vs = mv ? ctx_.create_shader(spirv(shaders::sky_vert_multiview_spv, sizeof(shaders::sky_vert_multiview_spv)), true, 0, 1)
                            : ctx_.create_shader(spirv(shaders::sky_vert_spv, sizeof(shaders::sky_vert_spv)), true, 0, 1);
-    SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::sky_frag_spv, sizeof(shaders::sky_frag_spv)), false, 2, 1);
+    SDL_GPUShader* fs = ctx_.create_shader(spirv(shaders::sky_frag_spv, sizeof(shaders::sky_frag_spv)), false, 3, 1);
     SDL_GPUGraphicsPipeline* p = nullptr;
     if (vs && fs) {
         SDL_GPUColorTargetDescription color{};
@@ -1310,7 +1315,11 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     }
     fu.stars[0] = sky.turn_axis.x, fu.stars[1] = sky.turn_axis.y, fu.stars[2] = sky.turn_axis.z, fu.stars[3] = sky.stars;
     fu.turn[0] = sky.turn, fu.turn[1] = fu.moon[3] > 0 ? sky.moonlit : 0, fu.turn[2] = sky.star_limit, fu.turn[3] = sky.moon_glare;
-    if (sky.sun_glare > 0) {
+    if (sky.simulated && simulated_sky_ && simulated_from_ == sky.simulated) {
+        fu.sim[0] = sky.sim_share, fu.sim[1] = sky.sim_level, fu.sim[2] = sky.sim_sun;
+        fu.sim_haze[0] = sky.sim_haze.x, fu.sim_haze[1] = sky.sim_haze.y, fu.sim_haze[2] = sky.sim_haze.z;
+    }
+    if (sky.sun_glare > 0 || fu.sim[0] > 0) {
         // (Gone as the sun sets: from 1 degree up to 1 down.)
         const gr::Vec3 g = light::sun_glow(sky);
         const float up = std::clamp((glow.y + 0.0175f) / 0.035f, 0.0f, 1.0f);
@@ -1337,8 +1346,10 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
         fu.cloud_step[0] = a.step_x, fu.cloud_step[1] = a.step_z, fu.cloud_step[2] = a.height, fu.cloud_step[3] = a.farthest;
     }
     SDL_BindGPUGraphicsPipeline(pass, pipeline);
-    const SDL_GPUTextureSamplerBinding maps[2] = {{cloud_texture, reflection_sampler_}, {moon_texture_ ? moon_texture_ : ctx_.white_texture(), reflection_levels_}};
-    SDL_BindGPUFragmentSamplers(pass, 0, maps, 2);
+    const SDL_GPUTextureSamplerBinding maps[3] = {{cloud_texture, reflection_sampler_},
+                                                  {moon_texture_ ? moon_texture_ : ctx_.white_texture(), reflection_levels_},
+                                                  {simulated_sky_ ? simulated_sky_ : sky_blank_, reflection_sampler_}};
+    SDL_BindGPUFragmentSamplers(pass, 0, maps, 3);
     SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
     SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
@@ -1415,6 +1426,14 @@ void ForwardRenderer::upload_lights(SDL_GPUCommandBuffer* cmd, const Lighting& l
 }
 
 namespace {
+// A half float for 0 and up (the simulated sky's table; the least go to 0, past the most held there).
+Uint16 half_of(float v) {
+    if (!(v > 6.1e-5f)) return 0;
+    Uint32 bits;
+    v = std::min(v, 65000.0f);
+    std::memcpy(&bits, &v, sizeof bits);
+    return Uint16((bits + 0x1000u - 0x38000000u) >> 13);
+}
 float float_of_half(uint32_t h) {
     const uint32_t sign = (h & 0x8000u) << 16, exp = (h >> 10) & 0x1fu, mant = h & 0x3ffu;
     uint32_t x;
@@ -1824,7 +1843,7 @@ ForwardRenderer::~ForwardRenderer() {
                                        centre_motion_pipelines_[0], centre_motion_pipelines_[1], centre_motion_pipelines_[2], centre_motion_pipelines_[3], reproject_pipeline_, wet_lamps_pipeline_,
                                        puddle_height_pipeline_, puddle_map_pipeline_})
         if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
-    for (SDL_GPUTexture* t : {shadow_texture_, reflection_texture_, reflection_blank_, reflection_depth_, cloud_map_, moon_texture_, mirror_blank_,
+    for (SDL_GPUTexture* t : {shadow_texture_, reflection_texture_, reflection_blank_, reflection_depth_, cloud_map_, moon_texture_, simulated_sky_, sky_blank_, cloud_light_, mirror_blank_,
                               edge_motion_, edge_near_, edge_across_, edge_depth_, low_lit_[0], low_lit_[1], low_towards_[0], low_towards_[1],
                               low_depth_[0], low_depth_[1], low_fresh_lit_, low_fresh_towards_, low_fresh_key_[0], low_fresh_key_[1], low_fresh_all_lit_,
                               low_fresh_all_towards_, low_eye_[0], low_eye_[1], low_key_[0], low_key_[1], low_source_, low_source_depth_,
@@ -1844,7 +1863,8 @@ ForwardRenderer::~ForwardRenderer() {
             for (SDL_GPUGraphicsPipeline* q : {mirror_pipeline_[v][k], mirror_multiview_[v][k]})
                 if (q) SDL_ReleaseGPUGraphicsPipeline(d, q);
     if (mirror_point_) SDL_ReleaseGPUSampler(d, mirror_point_);
-    for (SDL_GPUSampler* sm : {shadow_sampler_, reflection_sampler_, reflection_levels_, mirror_repeat_, point_sampler_, low_sampler_, puddle_point_,
+    if (cloud_light_upload_) SDL_ReleaseGPUTransferBuffer(d, cloud_light_upload_);
+    for (SDL_GPUSampler* sm : {cloud_light_sampler_, shadow_sampler_, reflection_sampler_, reflection_levels_, mirror_repeat_, point_sampler_, low_sampler_, puddle_point_,
                              puddle_sampler_})
         if (sm) SDL_ReleaseGPUSampler(d, sm);
 }
@@ -1943,7 +1963,75 @@ void ForwardRenderer::set_clouds(const Clouds& clouds) {
     clouds_ = ok;
 }
 
+void ForwardRenderer::upload_simulated_sky(SDL_GPUCommandBuffer* cmd, const Lighting& light) {
+    const std::vector<float>* from = light.sky.simulated;
+    if (!from || from == simulated_from_) return;
+    using A = light::Atmosphere;
+    if (from->size() != size_t(A::kAcross) * A::kUp * A::kSuns * 4) return;
+    simulated_from_ = from; // (tried once)
+    SDL_GPUDevice* d = ctx_.device();
+    SDL_GPUTextureCreateInfo ci{};
+    ci.type = SDL_GPU_TEXTURETYPE_3D;
+    ci.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+    ci.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    ci.width = A::kAcross, ci.height = A::kUp, ci.layer_count_or_depth = A::kSuns, ci.num_levels = 1;
+    if (!simulated_sky_) simulated_sky_ = SDL_CreateGPUTexture(d, &ci);
+    SDL_GPUTransferBufferCreateInfo ti{};
+    ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    ti.size = Uint32(from->size() * 2);
+    SDL_GPUTransferBuffer* tb = SDL_CreateGPUTransferBuffer(d, &ti);
+    auto* at = tb && simulated_sky_ ? static_cast<Uint16*>(SDL_MapGPUTransferBuffer(d, tb, false)) : nullptr;
+    if (!at) {
+        LOG_WARN("forward renderer: the simulated sky: %s", SDL_GetError());
+        if (tb) SDL_ReleaseGPUTransferBuffer(d, tb);
+        return;
+    }
+    for (size_t i = 0; i < from->size(); ++i) at[i] = half_of((*from)[i]);
+    SDL_UnmapGPUTransferBuffer(d, tb);
+    SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
+    const SDL_GPUTextureTransferInfo src{tb, 0, A::kAcross, A::kUp};
+    SDL_GPUTextureRegion dst{};
+    dst.texture = simulated_sky_, dst.w = A::kAcross, dst.h = A::kUp, dst.d = A::kSuns;
+    SDL_UploadToGPUTexture(copy, &src, &dst, false);
+    SDL_EndGPUCopyPass(copy);
+    SDL_ReleaseGPUTransferBuffer(d, tb);
+}
+
+void ForwardRenderer::upload_cloud_shadows(SDL_GPUCommandBuffer* cmd, const Lighting& light) {
+    const CloudShadows* s = light.cloud_shadows;
+    if (!s || s->texels().empty() || s->version() == cloud_light_version_) return;
+    SDL_GPUDevice* d = ctx_.device();
+    if (!cloud_light_) {
+        SDL_GPUTextureCreateInfo ci{};
+        ci.type = SDL_GPU_TEXTURETYPE_2D;
+        ci.format = SDL_GPU_TEXTUREFORMAT_R8_UNORM;
+        ci.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        ci.width = ci.height = CloudShadows::kSide, ci.layer_count_or_depth = ci.num_levels = 1;
+        cloud_light_ = SDL_CreateGPUTexture(d, &ci);
+        SDL_GPUSamplerCreateInfo si{};
+        si.min_filter = si.mag_filter = SDL_GPU_FILTER_LINEAR; // (its sides repeating: the map goes round as the clouds go by)
+        cloud_light_sampler_ = SDL_CreateGPUSampler(d, &si);
+        SDL_GPUTransferBufferCreateInfo ti{};
+        ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+        ti.size = Uint32(s->texels().size());
+        cloud_light_upload_ = SDL_CreateGPUTransferBuffer(d, &ti);
+    }
+    void* at = cloud_light_ && cloud_light_sampler_ && cloud_light_upload_ ? SDL_MapGPUTransferBuffer(d, cloud_light_upload_, true) : nullptr;
+    if (!at) return;
+    std::memcpy(at, s->texels().data(), s->texels().size());
+    SDL_UnmapGPUTransferBuffer(d, cloud_light_upload_);
+    SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
+    const SDL_GPUTextureTransferInfo src{cloud_light_upload_, 0, CloudShadows::kSide, CloudShadows::kSide};
+    SDL_GPUTextureRegion dst{};
+    dst.texture = cloud_light_, dst.w = dst.h = CloudShadows::kSide, dst.d = 1;
+    SDL_UploadToGPUTexture(copy, &src, &dst, true);
+    SDL_EndGPUCopyPass(copy);
+    cloud_light_version_ = s->version();
+}
+
 void ForwardRenderer::update_clouds(SDL_GPUCommandBuffer* cmd, const Lighting& light, const Views& views) {
+    upload_simulated_sky(cmd, light);
+    upload_cloud_shadows(cmd, light);
     if (!light.sky.procedural) {
         if (cloud_cache_) cloud_cache_->update(cmd, {}, light, {}); // (nothing drawn: its count to 0)
         return;
@@ -2826,6 +2914,11 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         vu.eye_pos[v][0] = views.eye[src].x, vu.eye_pos[v][1] = views.eye[src].y, vu.eye_pos[v][2] = views.eye[src].z;
     }
     for (int k = 0; k < 16; ++k) vu.model[k] = q.world.m[size_t(k)];
+    if (light.cloud_shadows && cloud_light_ && cloud_light_version_) {
+        const CloudShadows::Place& c = light.cloud_shadows->place();
+        vu.cloud_eyes[0] = c.eyes.x, vu.cloud_eyes[1] = c.eyes.y, vu.cloud_eyes[2] = c.eyes.z, vu.cloud_eyes[3] = 1.0f / (CloudShadows::kSide * CloudShadows::kTexel);
+        vu.cloud_way[0] = c.aside_x, vu.cloud_way[1] = c.aside_z, vu.cloud_way[2] = c.u, vu.cloud_way[3] = c.v, vu.cloud_mean[0] = c.mean;
+    }
     SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
     if (into == Eyes && drawing_by_draw_)
         push_draw_lights(cmd, q.centre(), q.radius(), form_by_draw_car_ ? lights_car_ : lights_draw_);
@@ -2968,7 +3061,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
         fu.fog[0] = light.fog.x, fu.fog[1] = light.fog.y, fu.fog[2] = light.fog.z, fu.fog[3] = light.fog_round ? 1.0f : 0.0f;
         fu.haze[3] = 0;
         if (light.sun_haze > 0) {
-            const gr::Vec3 g = light::sun_glow(sky), way = gr::dot(sky.glow, sky.glow) > 0 ? gr::normalize(sky.glow) : gr::normalize(light.sun);
+            const gr::Vec3 own = light.haze_colour, g = gr::dot(own, own) > 0 ? own : light::sun_glow(sky), way = gr::dot(sky.glow, sky.glow) > 0 ? gr::normalize(sky.glow) : gr::normalize(light.sun);
             const float most = std::max({g.x, g.y, g.z});
             if (most > 0) fu.haze[0] = 0.95f * g.x / most, fu.haze[1] = 0.95f * g.y / most, fu.haze[2] = 0.95f * g.z / most, fu.haze[3] = 0.85f * light.sun_haze * most * (1 - sky.fog);
             fu.haze_way[0] = way.x, fu.haze_way[1] = way.y, fu.haze_way[2] = way.z;
@@ -3499,6 +3592,8 @@ bool ForwardRenderer::end_motion_edges(SDL_GPUCommandBuffer* cmd, SDL_GPURenderP
 }
 
 void ForwardRenderer::bind_lights_low(SDL_GPURenderPass* pass, bool eyes) {
+    const SDL_GPUTextureSamplerBinding clouds{cloud_light_ ? cloud_light_ : ctx_.white_texture(), cloud_light_sampler_ ? cloud_light_sampler_ : ctx_.sampler(false, false)};
+    SDL_BindGPUVertexSamplers(pass, 0, &clouds, 1); // (forward.vert's)
     const bool on = eyes && lights_low_on_ && low_lit_[low_now_] && low_sampler_ && point_sampler_;
     const int k = low_now_;
     const bool ground = on && ground_ready_;

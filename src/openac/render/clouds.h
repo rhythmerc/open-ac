@@ -94,6 +94,38 @@ float cloud_density(const CloudSky& sky, double x, double z, const gr::Vec3& at)
 // How much of the light from `to_light` (unit) reaches (x, z) through the layer (1: none taken), along one ray of a
 // few steps: the clouds' shadow there.
 float cloud_light_through(const CloudSky& sky, double x, double z, const gr::Vec3& to_light, int steps = 8);
+// The clouds' shadows over the ground (docs/CLOUDS.md "Their shadow"): how much of the light comes through the layer, in a
+// square map that goes with the clouds (so it holds as they drift, and only its edges and the sun's way are new), a row
+// or a few done again each frame, read where a place's way to the light meets the layer's floor.
+class CloudShadows {
+public:
+    static constexpr int kSide = 128;
+    static constexpr float kTexel = 80; // metres
+    // Moved to the eyes (world) and the way to the light (unit); all of it done at once the first time, over
+    // 16 calls after a jump (the weather's, the light's from the sun to the moon).
+    void update(const CloudSky& sky, const gr::Vec3& eyes, const gr::Vec3& to_light);
+    // How much of the light gets to a place (world), as forward.vert has it (1: all; the map's mean far off).
+    float at(const gr::Vec3& world) const;
+    const std::vector<uint8_t>& texels() const { return texels_; } // rows along z, of 255
+    unsigned version() const { return version_; } // changes as they do
+    // For the shader: the eyes; how far the way to the light goes aside, a metre up (x, z); where in the map the eyes'
+    // own place is (of its side); its mean.
+    struct Place {
+        gr::Vec3 eyes{};
+        float aside_x = 0, aside_z = 0, u = 0, v = 0, mean = 1;
+    };
+    const Place& place() const { return place_; }
+
+private:
+    std::vector<uint8_t> texels_;
+    unsigned version_ = 0;
+    Place place_;
+    CloudWeather weather_;
+    unsigned textures_id_ = 0;
+    gr::Vec3 to_light_{};
+    double at_x_ = 0, at_z_ = 0;
+    int next_row_ = 0, owed_ = 0; // the row to do next, and how many a jump still wants soon
+};
 // How much of the sky the clouds cover over (x, z) in the world: the weather's coverage where the weather map gathers
 // them, about 0 to 1 (past 1, overcast with no holes); the weather's coverage alone without their noise.
 float cloud_cover_at(const CloudSky& sky, double x, double z);

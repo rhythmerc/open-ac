@@ -53,7 +53,8 @@ namespace openac::render {
 
 namespace gr = gt3r::render;
 
-struct CloudSky; // render/clouds.h
+struct CloudSky;
+class CloudShadows; // render/clouds.h
 struct GroundLightUniforms; // (forward.cpp: rain.vert's and splash.vert's)
 class CloudCache; // render/cloud_cache.h
 
@@ -136,6 +137,11 @@ struct Lighting {
         // The share of the night sky's light that is moonlight the air scatters, brighter about the moon and least a
         // quarter turn from it (light::moon_glow; 0: the same all round).
         float moonlit = 0;
+        // The day's sky from a table (light::simulate_sky; null: the two colours above): light::Atmosphere's, its share of the
+        // sky, its level (linear light), where the sun's height is in it and its haze's colour.
+        const std::vector<float>* simulated = nullptr;
+        float sim_share = 0, sim_level = 0, sim_sun = 0;
+        gr::Vec3 sim_haze{1, 1, 1};
         float sun_glare = 0;  // the sun's disc and glare, and the sky about it short of white (0: as AC has it)
         float moon_glare = 0; // the moon's glare, and its light within the clouds before it (0: a faint glow alone)
         gr::Vec3 turn_axis{0, 0, 1};
@@ -156,6 +162,9 @@ struct Lighting {
     // How far the haze (the fog) towards the sun goes to its light, bright and warm, rather than the fog's own colour (0: as AC
     // has it, the same all round).
     float sun_haze = 0;
+    gr::Vec3 haze_colour{0, 0, 0}; // that light's colour, display space (zero: light::sun_glow's hue)
+    // The clouds' shadows over the ground (null: none drawn), kept by the caller while drawn.
+    const CloudShadows* cloud_shadows = nullptr;
     // A lightning bolt (null: none), kept by the caller while drawn: drawn after the sky in the eyes' pass alone.
     const BoltLook* bolt = nullptr;
     gr::Vec3 fog{0.6f, 0.7f, 0.85f};
@@ -743,6 +752,15 @@ private:
     void swap_eye_set(EyeSet& set); // with the members in use
     // A windscreen mesh's drops (light.windscreen) over it, just drawn in the eyes' pass by `q` (its buffers bound).
     void draw_windscreen(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Queued& q, const Views& views, const Lighting& light);
+    SDL_GPUTexture* sky_blank_ = nullptr;        // (bound in its place without one)
+    SDL_GPUTexture* simulated_sky_ = nullptr;    // Lighting::Sky::simulated, as uploaded
+    const std::vector<float>* simulated_from_ = nullptr;
+    void upload_simulated_sky(SDL_GPUCommandBuffer* cmd, const Lighting& light);
+    SDL_GPUTexture* cloud_light_ = nullptr;      // Lighting::cloud_shadows, as uploaded
+    SDL_GPUTransferBuffer* cloud_light_upload_ = nullptr;
+    SDL_GPUSampler* cloud_light_sampler_ = nullptr;
+    unsigned cloud_light_version_ = 0;
+    void upload_cloud_shadows(SDL_GPUCommandBuffer* cmd, const Lighting& light);
     SDL_GPUTexture* moon_texture_ = nullptr;     // the moon's near side (moon_picture.h)
     SDL_GPUTexture* cloud_map_ = nullptr;        // set_clouds's cube
     SDL_GPUGraphicsPipeline* cloud_pipeline_ = nullptr; // its pictures into it

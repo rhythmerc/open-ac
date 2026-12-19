@@ -48,6 +48,10 @@ struct Look {
     // white about it (Lighting::Sky::sun_glare), the haze far things go into as bright and warm as the sun makes it towards
     // it (Lighting::sun_haze), the shade as blue as the sky that lights it (light::sky_shade, in linear light).
     bool sun_glare = false, sun_haze = false, sky_shade = false;
+    // The day's sky simulated, the sun's light scattered by the air (light/atmosphere.h), in the weather's brightness.
+    bool simulated_sky = false;
+    // The procedural clouds' shadows where each falls (render::CloudShadows), not the whole scene darker as one passes the car.
+    bool cloud_shade = false;
     // The cars wet in the rain (docs/RAIN.md "Wet cars"): as wet as the road, their paint, glass and chrome mirroring
     // more and more sharply, their tyres, rubber and plastics darker and glossier (render::Lighting::car_wetness).
     bool car_wet = false;
@@ -62,7 +66,7 @@ struct Look {
         l.rain = l.wet = l.puddles = l.rain_drops = l.spray = l.splashes = l.windscreen = l.side_glass = true;
         // (Not `ripples`: 0.9 ms of the eyes' pass on the Quest, wet road in rain; on by hand until it is cheaper.)
         l.steady_reflections = true;
-        l.car_glints = l.car_wet = l.cabin_bounce = l.moonlit_sky = l.sun_glare = l.sun_haze = l.sky_shade = true;
+        l.car_glints = l.car_wet = l.cabin_bounce = l.moonlit_sky = l.sun_glare = l.sun_haze = l.sky_shade = l.simulated_sky = l.cloud_shade = true;
         return l;
     }
     // The player's Lighting (Vanilla | Enhanced: launcher::PlayerSettings::enhanced_lighting): the lighting's switches
@@ -73,10 +77,11 @@ struct Look {
         linear = p.linear, csp_configs = p.csp_configs, steady_reflections = p.steady_reflections, car_glints = p.car_glints;
         cabin_bounce = p.cabin_bounce;
         moonlit_sky = p.moonlit_sky, sun_glare = p.sun_glare, sun_haze = p.sun_haze, sky_shade = p.sky_shade;
+        simulated_sky = p.simulated_sky, cloud_shade = p.cloud_shade;
         if (!on || headlamps == Headlamps::Off) headlamps = p.headlamps;
     }
     // Any of those switches on (a mixture from the debug panel too): Enhanced; all off, Vanilla.
-    bool lighting_on() const { return linear || csp_configs || steady_reflections || car_glints || cabin_bounce || moonlit_sky || sun_glare || sun_haze || sky_shade || headlamps != Headlamps::Off; }
+    bool lighting_on() const { return linear || csp_configs || steady_reflections || car_glints || cabin_bounce || moonlit_sky || sun_glare || sun_haze || sky_shade || simulated_sky || cloud_shade || headlamps != Headlamps::Off; }
     // "vanilla", "enhanced"; none for another name.
     static std::optional<Look> preset(std::string_view name) {
         if (name == "vanilla") return vanilla();

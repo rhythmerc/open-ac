@@ -175,7 +175,16 @@ moves the history with them.
 
 ## Their shadow (`render::cloud_light_through`)
 
-The cheap way: each frame one ray from the car towards the sun, 8 steps through the layer on the CPU (the same coarse
+Under Enhanced each place has its own cloud's (`light::Look::cloud_shade`, `--cloud-shade on | off`, the debug panel's
+Cloud shade; `render::CloudShadows`): a map of how much light comes through the layer, 128 texels of 80 m a side (10 km),
+7 steps a texel on the CPU along the slanted way to the sun (or the moon). It is laid out by where that way meets the layer's floor, in the
+clouds' own place, and goes round at its sides: so it holds as the clouds drift and the car drives, and only a row or a
+few are done again each frame (0.08 ms a frame on a desktop at 60 m/s; all of it, 10 ms, at the start alone; after a jump
+of the weather or from the sun to the moon over 16 frames). Each vertex reads it (`forward.vert`'s `cloud_light`; the
+fragment shader has no sampler left, and a shadow's edge is hundreds of metres soft), and it scales the sun's light and
+highlight to 0.15 + 0.85 of what gets through; past the map, its mean. Cabin bounce still goes by the ray below.
+
+Without it, the cheap way: each frame one ray from the car towards the sun, 8 steps through the layer on the CPU (the same coarse
 density as the march), eased over a fifth of a second; the sun's light and highlights times 0.15 + 0.85 of what gets
 through. The whole scene darkens as a cloud passes over the car, not each place by its own cloud. `--cloud-shadows
 on|off`.
@@ -199,5 +208,5 @@ temporal at 32. **The default: temporal at 32 slices** (each band refreshed ever
 - The side faces' lower halves are drawn too (their texels end at once, below the horizon, but are rasterized).
 - Lightning, god rays; clouds lit by the city at night (an overcast night over a lit track glows from below); the sun's disc dimmed by the procedural clouds already,
   but the stars and moon still also by the weather's `COVER`.
-- Shadows per place (a shadow map of the layer over the track) instead of one ray from the car.
+- The fog's light under a cloud's shadow (shafts of light).
 - Temporal: fewer steps a refresh (the mean over many refreshes smooths what fewer steps miss).

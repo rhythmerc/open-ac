@@ -24,6 +24,7 @@
 #include "openac/formats/ac/weather.h"
 #include "openac/hud/best_laps.h"
 #include "openac/formats/csp/track_params.h"
+#include "openac/light/atmosphere.h"
 #include "openac/light/cabin.h"
 #include "openac/light/day.h"
 #include "openac/light/drops.h"
@@ -1763,6 +1764,7 @@ void Drive::relight() {
         light_.sun_color = light_.sun_color * shown, light_.sky.cloud_light = light_.sky.cloud_light * shown;
     }
     light::scale_night_sky(light_, light_levels_.night_sky);
+    if (weather_ && look_.simulated_sky) light::simulate_sky(light_, weather_->sun.low[3] / 30); // (3_clear's 40; an overcast's 0)
     light_.sky.stars *= light_levels_.stars, light_.sky.moon_glare *= light_levels_.moon_glow;
     light_.sky.sun_glare = weather_ && look_.sun_glare ? 1.0f : 0.0f, light_.sun_haze = weather_ && look_.sun_haze ? 1.0f : 0.0f;
     update_csp(0);
@@ -1794,12 +1796,14 @@ void Drive::relight() {
 void Drive::shade_sun() {
     // In a cloud's shadow the sun's light falls to a sixth of it at most (its light scattered through the cloud
     // stays), and its highlights with it.
-    const float shade = light_.sky.procedural ? 0.15f + 0.85f * cloud_shade_ : 1.0f;
+    // (Each place by its own cloud where their shadows are mapped: forward.vert.)
+    light_.cloud_shadows = light_.sky.procedural && look_.cloud_shade && cloud_options_.shadows && !cloud_shadows_.texels().empty() ? &cloud_shadows_ : nullptr;
+    const float car_shade = light_.sky.procedural ? 0.15f + 0.85f * cloud_shade_ : 1.0f, shade = light_.cloud_shadows ? 1.0f : car_shade;
     render::Lighting clear = clear_light_;
     clear.sun_strength = sun_unshaded_ * shade, clear.highlight = highlight_unshaded_ * shade;
     // Under rain, greyer and dimmer (light/rain.h): the weather's light as it is without.
     light::copy_rain_light(light::rain_light(clear, look_.raining() ? rain_.intensity : 0.0f), light_);
-    light_.cabin_bounce = look_.cabin_bounce && !moonlit_ ? light::cabin_bounce(light_, road_open_) : gr::Vec3{0, 0, 0};
+    light_.cabin_bounce = look_.cabin_bounce && !moonlit_ ? light::cabin_bounce(light_, road_open_) * (car_shade / shade) : gr::Vec3{0, 0, 0};
     // The track as wet as the rain has left it (render/wet.h).
     const bool wet = look_.raining() && look_.wet;
     light_.wetness = wet ? rain_.wetness : 0.0f, light_.water = wet ? rain_.water : 0.0f;
@@ -2915,6 +2919,7 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         if (cloud_options_.shadows) {
             const gr::Vec3 at = car_position(), to = gr::normalize(light_.sky.cloud_light_dir);
             through = to.y > 0 ? render::cloud_light_through(cloud_sky_, double(at.x), double(at.z), to) : 1.0f;
+            if (look_.cloud_shade && to.y > 0) cloud_shadows_.update(cloud_sky_, at, to);
         }
         cloud_shade_ += (through - cloud_shade_) * float(std::min(1.0, seconds / 0.2));
     }

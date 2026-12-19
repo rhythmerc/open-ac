@@ -176,6 +176,8 @@
 //            [--moonlit-sky on | off]                    the night sky and the moonlight by the moon's height
 //            [--sun-glare on | off] [--sun-haze on | off] [--sky-shade on | off] the day's sun: its glare and disc, the haze
 //                                                        towards it, the shade's blue (docs/LIGHTING.md "The day's sun")
+//            [--simulated-sky on | off]                  the day's sky from the sunlight the air scatters (light/atmosphere.h)
+//            [--cloud-shade on | off]                    the clouds' shadows where each falls on the track (docs/CLOUDS.md)
 //            [--cabin-bounce on | off]                   the sun's light thrown back into the cars' cabins by the road
 //                                                        about them (docs/LIGHTING.md "Cabins"; in linear light)
 //            [--linear-ambient <0..1>] [--moonlight <x>] [--night-sky <x>] [--stars <x>] [--moon-glow <x>] levels by hand: the weather's ambient light by day in
@@ -823,6 +825,8 @@ int main(int argc, char** argv) {
         else if (a == "--sun-glare" && i + 1 < argc) scene.look.sun_glare = std::string(argv[++i]) == "on";
         else if (a == "--sun-haze" && i + 1 < argc) scene.look.sun_haze = std::string(argv[++i]) == "on";
         else if (a == "--sky-shade" && i + 1 < argc) scene.look.sky_shade = std::string(argv[++i]) == "on";
+        else if (a == "--simulated-sky" && i + 1 < argc) scene.look.simulated_sky = std::string(argv[++i]) == "on";
+        else if (a == "--cloud-shade" && i + 1 < argc) scene.look.cloud_shade = std::string(argv[++i]) == "on";
         else if (a == "--moonlit-sky" && i + 1 < argc) scene.look.moonlit_sky = std::string(argv[++i]) == "on";
         else if (a == "--linear-ambient" && i + 1 < argc) scene.light_levels.ambient = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--moonlight" && i + 1 < argc) scene.light_levels.moon = std::max(float(std::atof(argv[++i])), 0.0f);

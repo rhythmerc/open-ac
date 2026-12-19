@@ -28,7 +28,8 @@ layout(location = 0) in mediump vec3 v_normal;
 layout(location = 1) in vec2 v_uv;
 layout(location = 2) in mediump vec4 v_color;
 layout(location = 4) in vec3 v_world;
-layout(location = 5) in vec2 v_model; // x and z
+layout(location = 5) in vec3 v_model_light; // xy: across the ground in the model's own frame (forward.vert); z: the light the clouds let through
+#define v_model v_model_light.xy
 layout(location = 6) in mediump vec3 v_bent;
 layout(location = 7) flat in int v_view;
 
@@ -833,7 +834,7 @@ void main() {
     mediump float lambert = max(dot(n, sun.xyz), 0.0);
     mediump vec3 h = normalize(sun.xyz + v);
     mediump float spec = lambert > 0.0 ? pow(max(dot(n, h), 0.0), exponent) : 0.0;
-    mediump float sunlit = lambert > 0.0 ? (sky_sun.w > 0.5 ? 1.0 : sunlight(shape, shape == n ? lambert : max(dot(shape, sun.xyz), 0.0))) * sun.w : 0.0;
+    mediump float sunlit = lambert > 0.0 ? (sky_sun.w > 0.5 ? 1.0 : sunlight(shape, shape == n ? lambert : max(dot(shape, sun.xyz), 0.0))) * sun.w * v_model_light.z : 0.0;
     const mediump vec3 sun_light = sun_color.rgb * sunlit;
     mediump float specular = material.z;
     if (glare.z > 0.0) specular += min(glare.x + glare.w * pow(max(1.0 - max(dot(n, v), 0.0), 1e-3), glare.y), glare.z);
