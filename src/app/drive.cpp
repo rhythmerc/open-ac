@@ -24,6 +24,7 @@
 #include "openac/formats/ac/weather.h"
 #include "openac/hud/best_laps.h"
 #include "openac/formats/csp/track_params.h"
+#include "openac/light/cabin.h"
 #include "openac/light/day.h"
 #include "openac/light/drops.h"
 #include "openac/light/headlamps.h"
@@ -1638,7 +1639,7 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     }
     d->reset();
 
-    d->look_ = opt.look;
+    d->look_ = opt.look, d->light_levels_ = opt.light_levels;
     d->time_speed_ = std::max(double(opt.time_speed), 0.0);
     if (layout) d->sun_path_ = ac::track_sun_path(*layout);
     std::string weather_name = opt.weather;
@@ -1751,13 +1752,21 @@ void Drive::relight() {
         cloud_sky_.textures = &cloud_textures_;
         light_.sky.procedural = &cloud_sky_;
     }
+    const float elevation = light::sun_elevation(sun_path_, h), night = weather_ ? light::night_share(elevation) : 0.0f;
+    light_.cabin_ambient = light::cabin_ambient(night);
+    moonlit_ = weather_ && elevation < -2;
+    if (moonlit_ && light_levels_.moon != 1) {
+        // By hand, in linear light: here the colours are display space's, decoded after.
+        const float shown = std::pow(std::max(light_levels_.moon, 0.0f), 1 / 2.2f);
+        light_.sun_color = light_.sun_color * shown, light_.sky.cloud_light = light_.sky.cloud_light * shown;
+    }
     update_csp(0);
     if (look_.linear) {
         // The weather's colours are AC's, for lighting in display space. In linear light the fog's is decoded (the sky
         // is drawn from the display-space colours and decoded after), and the sun and the ambient light rebalanced:
-        // scaled so the result comes closest to AC's picture (fitted on the Nordschleife's grid,
-        // docs/formats/assetto_corsa.md "Light").
-        constexpr float kSun = 1.56f, kAmbient = 0.15f;
+        // scaled so the result comes closest to AC's picture (the sun fitted on the Nordschleife's grid, the ambient light
+        // over four clear and two overcast sets of views: docs/formats/assetto_corsa.md "Light"; light::LightLevels).
+        constexpr float kSun = 1.56f;
         render::Lighting& lt = light_;
         auto decode = [](gr::Vec3 c) { return gr::Vec3{std::pow(c.x, 2.2f), std::pow(c.y, 2.2f), std::pow(c.z, 2.2f)}; };
         lt.linear = true;
@@ -1766,10 +1775,8 @@ void Drive::relight() {
         // instead, so a surface it lights shows as in display space: the ambient light going to its decoding as the
         // night comes on, and the moon's light decoded (without the sun's scale; it comes in from 4 degrees down,
         // after the sun's light is gone).
-        const float elevation = light::sun_elevation(sun_path_, h);
-        const float night = weather_ ? light::night_share(elevation) : 0.0f;
-        lt.ambient = lt.ambient * (kAmbient * (1 - night)) + decode(lt.ambient) * night;
-        if (weather_ && elevation < -2) lt.sun_color = decode(lt.sun_color);
+        lt.ambient = lt.ambient * (light_levels_.ambient * (1 - night)) + decode(lt.ambient) * night;
+        if (moonlit_) lt.sun_color = decode(lt.sun_color);
         else lt.sun_strength *= kSun;
         lt.fog = decode(lt.fog);
     }
@@ -1786,6 +1793,7 @@ void Drive::shade_sun() {
     clear.sun_strength = sun_unshaded_ * shade, clear.highlight = highlight_unshaded_ * shade;
     // Under rain, greyer and dimmer (light/rain.h): the weather's light as it is without.
     light::copy_rain_light(light::rain_light(clear, look_.raining() ? rain_.intensity : 0.0f), light_);
+    light_.cabin_bounce = look_.cabin_bounce && !moonlit_ ? light::cabin_bounce(light_, road_open_) : gr::Vec3{0, 0, 0};
     // The track as wet as the rain has left it (render/wet.h).
     const bool wet = look_.raining() && look_.wet;
     light_.wetness = wet ? rain_.wetness : 0.0f, light_.water = wet ? rain_.water : 0.0f;
@@ -2372,9 +2380,18 @@ void Drive::cast_rain_cover(const gr::Vec3& eyes) {
     constexpr float kCell = 3;
     render::RainDrops& d = rain_drops_;
     const sim::Ground* ground = road();
-    if (!ground || d.count <= 0) return;
+    const float half = kSide * kCell / 2;
+    // Dry, for the cabins' light (light::open_road): the grid as drawn alone (draw_cover), no rays.
+    const bool dry = d.count <= 0 && rain_options_.drawn_shelter;
+    if (d.count <= 0 && !(look_.cabin_bounce && look_.linear && !moonlit_ && light_.sun_strength > 0 && has_car())) return;
+    if (dry) {
+        const bool far = !cover_dry_ || std::fabs(eyes.x - (cover_draw_x_ + half)) > 9 || std::fabs(eyes.z - (cover_draw_z_ + half)) > 9;
+        if (far) cover_dry_ = cover_draw_wanted_ = true, cover_row_ = -1, cover_draw_x_ = eyes.x - half, cover_draw_z_ = eyes.z - half, cover_draw_y_ = eyes.y;
+        return;
+    }
+    if (cover_dry_) cover_dry_ = false, d.cell = 0; // (the rain's: the collision's too)
+    if (!ground) return;
     if (cover_row_ < 0) {
-        const float half = kSide * kCell / 2;
         const bool far = d.cell <= 0 || std::fabs(eyes.x - (d.cover_x + half)) > 9 || std::fabs(eyes.z - (d.cover_z + half)) > 9;
         if (!far) return;
         cover_next_x_ = eyes.x - half, cover_next_z_ = eyes.z - half, cover_row_ = 0;
@@ -2409,6 +2426,11 @@ void Drive::draw_cover(render::ForwardRenderer& fr) {
 void Drive::merge_cover() {
     render::RainDrops& d = rain_drops_;
     constexpr size_t kCells = size_t(render::RainDrops::kCover) * render::RainDrops::kCover;
+    if (cover_dry_ && cover_drawn_.size() == kCells) {
+        std::copy(cover_drawn_.begin(), cover_drawn_.end(), d.heights);
+        d.cover_x = cover_drawn_x_, d.cover_z = cover_drawn_z_, d.cell = 3;
+        return;
+    }
     if (cover_drawn_.size() != kCells || d.cell <= 0 || d.cover_x != cover_drawn_x_ || d.cover_z != cover_drawn_z_) return;
     for (size_t k = 0; k < kCells; ++k) d.heights[k] = std::max(d.heights[k], cover_drawn_[k]);
 }
@@ -2691,6 +2713,7 @@ void Drive::apply_fades() {
         const float keep = 1 - fade_, far = light_.fog_blend > 0 ? std::max(light_.fog_distance, 1.0f) : 20000.0f;
         faded_ = light_;
         faded_.sun_strength *= keep, faded_.highlight *= keep, faded_.ambient = faded_.ambient * keep;
+        faded_.cabin_bounce = faded_.cabin_bounce * keep;
         faded_.fog = light_.fog * keep, faded_.fog_blend = light_.fog_blend + (1 - light_.fog_blend) * fade_;
         faded_.fog_distance = std::pow(far, keep);
         render::Lighting::Sky& sky = faded_.sky;
@@ -2716,6 +2739,7 @@ void Drive::apply_fades() {
     color = color * keep;
     faded_ = light_;
     faded_.sun_strength *= keep, faded_.highlight *= keep, faded_.ambient = faded_.ambient * keep;
+    faded_.cabin_bounce = faded_.cabin_bounce * keep;
     faded_.fog = to(color, power);
     faded_.fog_blend = light_.fog_blend + (1 - light_.fog_blend) * hidden;
     faded_.fog_distance = kNearest * std::pow(far / kNearest, 1 - closed);
@@ -2890,7 +2914,11 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
     }
     update_rain(seconds);
     update_storm(seconds);
-    if (light_.sky.procedural || look_.raining()) shade_sun();
+    if (look_.cabin_bounce && has_car()) {
+        const float open = light::open_road(rain_drops_, car_position(), car_heading());
+        road_open_ += (open - road_open_) * float(1 - std::exp(-std::max(seconds, 0.0) / 0.25));
+    }
+    if (light_.sky.procedural || look_.raining() || look_.cabin_bounce) shade_sun();
     if (!sim_) return;
     sim::Controls c = input;
     if (pad && held_) pad_steering_.release(steer_input_); // the hands let go of the motion wheel

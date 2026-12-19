@@ -75,7 +75,7 @@ default; Vanilla, all off, is `Look{}`, and `tools/baseline.py` asks for it); a 
 one alone (Custom). The launcher's `args.txt` keeps them as these
 flags. In the headset, the debug panel's Light tab has the preset and each switch, live. The player's Lighting setting (docs/PAUSE.md
 "Settings": Vanilla | Enhanced, Enhanced by default) sets the lighting's switches alone (linear light, CSP configs,
-headlamps, steady reflections, lamps on cars: `Look::set_lighting`), the clouds and the rain left to the weather.
+headlamps, steady reflections, lamps on cars, cabin bounce: `Look::set_lighting`), the clouds and the rain left to the weather.
 
 | Switch | Flag | |
 | --- | --- | --- |
@@ -89,6 +89,7 @@ headlamps, steady reflections, lamps on cars: `Look::set_lighting`), the clouds 
 | Falling rain | `--rain-drops on \| off` | Streaks about the eyes (docs/RAIN.md). |
 | Spray | `--spray on \| off` | The haze the cars ahead throw up off a wet road (docs/RAIN.md). |
 | Car glints | `--car-lamp-glints on \| off` | The lamps (headlamps, tail lamps, the track's) glint on the cars' paint, glass and chrome as their mirror shows them; the reflection map's lamps brighter than white ("Lamps on cars" below). |
+| Cabin bounce | `--cabin-bounce on \| off` | The sun's light thrown back into the cars' cabins by the road about them, in linear light ("Cabins" below). |
 | Wet cars | `--car-wet on \| off` | With rain: the cars as wet as the road, their paint mirroring more and more sharply, tyres and trim darker and glossier (docs/RAIN.md "Wet cars"). |
 
 ## The Enhanced weather (`src/openac/light/made_weather.h`)
@@ -638,6 +639,45 @@ Not modelled: a car's own high-beam lamps lit brighter (AC's `lights.ini` has on
 every lamp; a CSP car config may name high-beam meshes, which open-ac does not read yet), the high beams lighting the
 falling rain (the drops take the first two of the player's lights, the low beams), and the glare others would see
 (the player's lamps light nothing anyone else sees: the wet road's lamp map leaves them out).
+
+## Cabins (`src/openac/light/cabin.h`)
+
+Players found the cabins too dark in full sun (2026-12-18), the closed ones above all: black shapes about a bright
+windscreen. Measured against AC from the driver's seat (Magione's grid, `3_clear`, sun angle -16; patches of the dash,
+doors, roof and pillars of four closed cars, the mean of 255): AC 44, ours 35 under Vanilla and 25 under Enhanced. Three
+things, the first two wrong:
+
+- **Shaded twice, under both looks.** The ambient light was held to 0.55 + 0.45 of the sky a vertex sees past its own car.
+  AC does no such thing (its cars' pictures hold their own shade): without it Vanilla's roofs and pillars are AC's
+  within a level or two (docs/formats/assetto_corsa.md "Ambient light"). It is gone by day (`light::cabin_ambient`,
+  `Lighting::cabin_ambient`). The night's light is ours, and keeps it: a cabin stays darker than the street. What a
+  cabin mirrors and how the lamps reach it still go by the sky it sees.
+- **Linear light's ambient too dim**, everywhere: 0.45 of the weather's now, not 0.15 (the table in
+  docs/formats/assetto_corsa.md "Light"). All shade is lighter for it, and overcast days and rain, nearer to display light's.
+- **No light thrown back.** In the sun the road about a car and the sunlit parts of its cabin light the rest; AC has
+  none of it, and its cabins are dark too. `--cabin-bounce on | off` (`light::Look::cabin_bounce`; Enhanced, in linear
+  light; the debug panel's Light › Cabin bounce) adds 0.05 of the sun's light where a car sees no sky, less the more it sees, by the
+  normal's height as the ambient light. Set by eye: a road throws back 0.1 to 0.2 of the light on it, the windows are about
+  a third of what a dash faces. It goes with the sun's light (a cloud's shadow, the rain, dusk); the moon's gives none.
+
+Under a roof (a tunnel, a bridge) there is no sunlit road: the bounce goes by how much of the road from 4 m behind the
+car to 12 m ahead is under the open sky, eased over a quarter of a second (`light::open_road`), by the rain's shelter
+grid as drawn (docs/RAIN.md "Shelter"; while it is dry without the collision's rays: one small draw each 9 m). Rays
+to the sun against the collision do not do: Eiger Nordwand has walls nobody sees, tens of metres high, all along it. ✔ There
+the bounce goes in its one tunnel (250 m) and nowhere else; under SRP's covered street at Shibaura a fifth of it is left.
+
+With all three the same patches are at 39 under Enhanced (36 without the bounce), the roofs at 5 to 13 (the GT86's
+28 against AC's 12: the one that comes out lighter, not explained). Cost: the shader has what it had
+(one blend of two colours in place of one of two weights); the grid's draw on the Quest is not measured.
+
+## Levels by hand (`light::LightLevels`)
+
+Two of the levels above are for the eye to settle, in the headset: the debug panel's Light › Levels, Ambient (`--linear-ambient`, 0.45: the
+weather's ambient light by day in linear light; 0.15 until 2026-12-18) and Moonlight (`--moonlight`, 1: times the moon's
+light on the scene and the clouds, not its disc, nor the night's own ambient light). A restart of the drive keeps them, nothing
+saves them; the log has what was chosen ("light levels: ..."). ❓ Whether Enhanced keeps 0.45 under clouds, in rain and at dusk,
+where it lightens the picture most, and whether the nights are too bright: under a high moon its light on open ground is
+about 15 times the night's ambient light.
 
 ## Lamps on cars (`--car-lamp-glints on | off`; `render::Lighting::car_glints`)
 

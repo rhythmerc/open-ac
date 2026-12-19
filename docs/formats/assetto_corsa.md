@@ -126,6 +126,9 @@ emissive 3.5 on the BMW M4, are its picture's markings lit; a flat colour would 
 
 **Ambient light.** ✔ It falls with the normal's height: times 0.75 + 0.25 n.y (all on what faces up, three quarters on a
 wall, half on what faces down), in display space, the same for the six shaders measured.
+✔ A car's own roof does not dim it: in closed cabins (BMW M4, Abarth 500, Porsche 911 GT3 R, GT86; Magione, `3_clear`,
+sun angle -16) what the ambient light alone lights, roof linings and pillars, matches AC's with none of it taken away
+(the M4's roof 9.1 against 9.3 of 255, its pillar 24.8 against 25.1), and is about 0.55 of AC's with it held to 0.55 there.
 
 **Light.** ✔ AC with its post-processing off (`video.ini` `[POST_PROCESS]` `ENABLED=0`, the install's own setting)
 lights in display space: a picture's values as stored, times the light (the weather's, see "Weather"), written out as
@@ -144,7 +147,21 @@ Lit in linear light (the pictures decoded, the result encoded), shaded surfaces 
 and sunlit ones too dark. Magione's road from the X-Bow agrees. With post-processing on, its auto exposure and tone
 curve change the whole picture. In linear light (`--lighting linear`) the same patches come closest to AC's with the
 weather's sun times 1.56 and its ambient times 0.15 (the sky's and the fog's colours decoded): 12.5 levels from AC's
-on average, against 20.7 with them as they are. ❓ Two walls beside the car on its left, the Nordschleife's concrete above the
+on average, against 20.7 with them as they are. (Two of the five patches are in shade, and 0.15 left
+both too dark. ✔ Since 2026-12-18 the ambient's is 0.45, fitted to whole views, six each, against AC: levels of 255 apart
+
+| Views | 0.15 | 0.30 | 0.45 | 0.60 | 0.80 | Display |
+|---|---|---|---|---|---|---|
+| Magione, `3_clear`, sun angle -16 | 12.0 | 10.8 | 9.8 | 9.0 | 8.3 | 4.5 |
+| Magione, `3_clear`, 64 | 11.9 | 10.2 | 8.9 | 8.0 | 7.5 | 6.0 |
+| Magione, `4_mid_clear`, -48 | 15.2 | 13.9 | 12.9 | 12.3 | 11.8 | 9.9 |
+| Laguna Seca, `3_clear`, 32 | 15.1 | 13.8 | 12.7 | 11.8 | 10.8 | 7.1 |
+| Magione, `7_heavy_clouds`, -16 | 14.4 | 11.2 | 12.6 | 15.0 | 18.1 | 10.4 |
+| Imola, `6_mid_clouds`, 32 | 13.6 | 8.4 | 6.5 | 8.0 | 11.3 | 6.1 |
+| Mean | 13.7 | 11.4 | 10.6 | 10.7 | 11.3 | 7.3 |
+
+Under the sun more would come closer still (❓ there it may make up for the sun's own light, dim on what it lights);
+without the sun, where the ambient light is all there is, 0.3 to 0.45 is right.) ❓ Two walls beside the car on its left, the Nordschleife's concrete above the
 guardrail and Magione's pit wall, come out near white in ours and grey in AC's picture; not explained yet.
 
 ✔ On the stock track checked (Magione, 959 meshes), by shader: `ksPerPixel` 489 meshes, `ksPerPixelMultiMap` 136, `ksGrass`
