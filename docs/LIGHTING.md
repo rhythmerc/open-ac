@@ -119,7 +119,7 @@ each off under Vanilla (the debug panel's Light tab), all from the weather's own
   mean colour, as bright as before, so the shade is bluer under a clear sky. The night's is as it was.
 
 - **Simulated sky** (`--simulated-sky on | off`, the panel's Real sky; `src/openac/light/atmosphere.h`): the sky's colours from
-  the sun's light scattered by the air, the haze and the ozone (Bruneton and Neyret's model, several scatterings),
+  the sun's light scattered by the air, the haze and the ozone (Bruneton and Neyret's model, several scatterings; the ozone as a display's red meets it, which keeps the evening blue overhead),
   computed once for every height of the sun into a table of 32 x 32 directions by 48 heights (50 ms on a desktop, as a
   drive loads) and read once a pixel of sky; the haze's bright light about the sun by its phase in the shader. Deep blue
   overhead, pale at the horizon, darker opposite the sun, orange and pink as it sets. The brightness stays the weather's

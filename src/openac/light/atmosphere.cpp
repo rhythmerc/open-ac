@@ -15,7 +15,9 @@ constexpr float kPi = 3.14159265f;
 // The earth's air (Bruneton and Neyret, with Bruneton's ozone of 2017): kilometres, and per kilometre.
 constexpr float kGround = 6360, kTop = 6460, kEyes = 0.2f; // (the eyes' height: a track's hills)
 constexpr float kAirHeight = 8, kHazeHeight = 1.2f, kHazeScattered = 3.996e-3f, kHazeTaken = 4.44e-3f, kAlbedo = 0.3f;
-const gr::Vec3 kAir{5.802e-3f, 13.558e-3f, 33.1e-3f}, kOzone{0.650e-3f, 1.881e-3f, 0.085e-3f};
+const gr::Vec3 kAir{5.802e-3f, 13.558e-3f, 33.1e-3f}, kOzone{2.6e-3f, 1.881e-3f, 0.17e-3f};
+// (The ozone's where a display's red and blue are, about 610 and 465 nm, not Bruneton's 680 and 440: it takes the most
+// about 600 nm, which is what keeps the sky overhead blue as the sun sets. At 680 nm's it went grey.)
 
 gr::Vec3 times(const gr::Vec3& a, const gr::Vec3& b) { return {a.x * b.x, a.y * b.y, a.z * b.z}; }
 gr::Vec3 faded(const gr::Vec3& depth) { return {std::exp(-depth.x), std::exp(-depth.y), std::exp(-depth.z)}; }
