@@ -66,6 +66,9 @@ struct NightLook {
     float full_night = 12;              // degrees below the horizon
     gr::Vec3 moon{0.45f, 0.53f, 0.72f}; // its light under a clear sky
     float stars = 0.7f;                 // their brightness on a clear night
+    // The night sky and the moon's light going with the moon's height (moonlit_sky, moonlight): the colours above are
+    // then the sky's with the moon overhead.
+    bool by_moon = false;
 };
 
 // What lights the scene at `hours` (display space, as ac::weather_light gives it; the caller turns it to linear light
@@ -84,6 +87,22 @@ struct Daylight {
 Daylight daylight(const SkyPath& path = {});
 // The share of night at a sun height (degrees): 0 with the sun up, 1 from `full_night` below.
 float night_share(float elevation, float full_night = 12);
+// The night sky with the moon at a height (its sine), of what it is with the moon overhead, in linear light: its own share
+// (starlight, airglow, towns), and the moonlight the air scatters, which goes with the height as a clear sky's does with
+// the sun's; about a third of that through an overcast (`clear` 0).
+struct MoonlitSky {
+    float own = 0.15f, moon = 0;
+    float level() const { return own + moon; }
+    float share() const { return moon / level(); } // the moon's, of all of it
+};
+MoonlitSky moonlit_sky(float moon_height, float clear);
+// The moon's light through the air on its way, in linear light, of what it is 15 degrees up (where it was chosen by eye): by
+// the air's thickness along it (0.172 magnitudes for each one overhead, as Krisciunas and Schaefer have it).
+float moonlight(float moon_height);
+// How bright the moonlit air is `angle` radians from the moon, of its mean over the whole sky (Krisciunas and Schaefer, "A
+// model of the brightness of moonlight", 1991: the air's scattering, as much back as on, and the haze's, forwards): 5 at the
+// moon, 1.8 at 30 degrees, 0.7 at 90, 1.2 opposite. sky.frag has the same.
+float moon_glow(float angle);
 // The night sky `level` times as bright (in linear light; 1 as it is) as far as it is night (Sky::night): the sky, the
 // clouds and the haze far things go into, as display-space colours, so before a drive decodes them. Not the stars, the moon's
 // disc, nor what lights the scene (the moon and the ambient light).

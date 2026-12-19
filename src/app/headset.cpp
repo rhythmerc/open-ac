@@ -1396,6 +1396,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
             session->set_eye_array_size(size.shown_w, size.shown_h);
             if (temporal) taa->use_part(part);
             session->set_eye_array_area(dynamic_on ? part.shown_w : 0, dynamic_on ? part.shown_h : 0); // (0: all of it)
+            session->set_drawn_size(dynamic_on ? part.w : 0, dynamic_on ? part.h : 0); // (TAA enlarges it: what the GPU draws)
             if (shooting && !shot_target) {
                 shot_target = array_texture(device, format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1,
                                             size.shown_w, size.shown_h);

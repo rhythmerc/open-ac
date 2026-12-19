@@ -128,6 +128,27 @@ void scale_night_sky(render::Lighting& light, float level) {
     light.fog = light.fog * shown;
 }
 
+MoonlitSky moonlit_sky(float moon_height, float clear) {
+    MoonlitSky s;
+    s.moon = (1 - s.own) * std::clamp(moon_height, 0.0f, 1.0f) * (0.35f + 0.65f * std::clamp(clear, 0.0f, 1.0f));
+    return s;
+}
+
+float moonlight(float moon_height) {
+    const auto through = [](float up) {
+        const float air = 1 / std::sqrt(1 - 0.96f * (1 - up * up)); // (5 at the horizon)
+        return std::pow(10.0f, -0.4f * 0.172f * air);
+    };
+    return through(std::clamp(moon_height, 0.0f, 1.0f)) / through(std::sin(15 * kDeg));
+}
+
+float moon_glow(float angle) {
+    // f = 10^5.36 (1.06 + cos^2) + 10^(6.15 - angle / 40 degrees), over its mean, 378,600; the angle by the chord, as the
+    // shader has it (within 4% to 60 degrees, where the haze's part is seen).
+    const float c = std::cos(angle), chord = std::sqrt(std::max(2 - 2 * c, 0.0f));
+    return 0.605f * (1.06f + c * c) + 3.73f * std::exp2(-4.757f * chord);
+}
+
 render::Lighting day_light(const ac::Weather& weather, const SkyPath& path, float hours, const NightLook& night) {
     const gr::Vec3 sun = path.sun(hours);
     const float elevation = std::asin(std::clamp(sun.y, -1.0f, 1.0f)) / kDeg;
@@ -169,6 +190,12 @@ render::Lighting day_light(const ac::Weather& weather, const SkyPath& path, floa
     if (elevation < -2) {
         lt.sun = moon;
         lt.sun_color = night.moon * (clear * moon_up * smooth((-elevation - 4) / 8));
+    }
+    if (night.by_moon) {
+        const MoonlitSky m = moonlit_sky(moon.y, clear);
+        scale_night_sky(lt, m.level());
+        lt.sky.moonlit = m.share() * n * clear; // (an overcast's light comes from all of it alike)
+        if (elevation < -2) lt.sun_color = lt.sun_color * std::pow(moonlight(moon.y), 1 / 2.2f);
     }
     lt.sky.cloud_light = lt.sun_color, lt.sky.cloud_light_dir = lt.sun; // (the sun's going, then the moon's)
     // The stars, and the sky's turn with the day (about the sun's path's axis) that carries them.

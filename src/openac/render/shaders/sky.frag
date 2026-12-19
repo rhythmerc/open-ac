@@ -18,7 +18,7 @@ layout(set = 3, binding = 0) uniform SkyFragmentUniforms {
     vec4 moon;        // xyz: towards the moon (world, unit); w: 1 when it is drawn
     vec4 moon_color;  // rgb: its disc's colour, display space
     vec4 stars;       // xyz: the axis the sky turns about; w: the stars' brightness (0: none)
-    vec4 turn;        // x: the sky's turn about it, radians
+    vec4 turn;        // x: the sky's turn about it, radians; y: the moonlit share of the sky's light (0: none)
     vec4 storm;       // xyz: towards a lightning flash (world, unit); w: its light (0: none)
     vec4 cloud_age;   // the procedural clouds' cache's bands (render/cloud_cache.h Ages): x the next, y how many, z a
                       // face's, w a face's side, texels
@@ -93,7 +93,14 @@ void main() {
         const mediump vec4 m = texture(cloud_map, clouds.y > 0.0 ? cloud_read(d) : d);
         over = clouds.y > 0.0 ? m : cloud_color(m.r, m.g, cloud_light, clouds.x); // (y: procedural, the texel as it is)
     }
-    mediump vec3 c = sky_color(d, sun.xyz, horizon.rgb, overhead.rgb, sun_color.rgb, ambient.rgb, ambient.w, over);
+    // The moonlight the air scatters (light::moon_glow, in linear light; the colours are display space's).
+    mediump float lit = 1.0;
+    if (turn.y > 0.0) {
+        const float toward = dot(d, moon.xyz);
+        const mediump float glow = 0.605 * (1.06 + toward * toward) + 3.73 * exp2(-4.757 * sqrt(max(2.0 - 2.0 * toward, 0.0)));
+        lit = pow(1.0 + turn.y * (glow - 1.0), 1.0 / 2.2);
+    }
+    mediump vec3 c = sky_color(d, sun.xyz, horizon.rgb * lit, overhead.rgb * lit, sun_color.rgb, ambient.rgb, ambient.w, over);
     // Lightning (Lighting::Sky's flash; uniforms alone, read here rather than baked into the clouds' cube): the clouds
     // lit from within, most the way it struck (a bolt's: where it leaves them), the clear sky a little. The bolt itself
     // is drawn after (shaders/bolt.vert).

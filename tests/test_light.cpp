@@ -80,6 +80,42 @@ TEST(light_night) {
     CHECK(noon.sky.horizon.y == was.sky.horizon.y && noon.fog.y == was.fog.y && noon.sky.cloud_level == 1);
 }
 
+TEST(light_moonlit_sky) {
+    // The moonlit air's light over its mean: most at the moon, least a quarter turn away, some again opposite; its mean 1.
+    CHECK(light::moon_glow(0) > 4.5f && light::moon_glow(0) < 5.5f && std::fabs(light::moon_glow(1.5708f) - 0.67f) < 0.05f);
+    CHECK(light::moon_glow(3.1416f) > light::moon_glow(1.5708f) && light::moon_glow(0.5f) > light::moon_glow(1.0f));
+    double sum = 0, over = 0;
+    for (int i = 0; i < 1000; ++i) {
+        const float a = (float(i) + 0.5f) * 3.14159265f / 1000;
+        sum += light::moon_glow(a) * std::sin(a), over += std::sin(a);
+    }
+    CHECK(std::fabs(sum / over - 1) < 0.06);
+    // The sky and the moonlight: up with the moon; 15 degrees up the moonlight as it was chosen; less sky under an overcast.
+    CHECK(std::fabs(light::moonlight(std::sin(15 * 3.14159265f / 180)) - 1) < 1e-4f);
+    CHECK(light::moonlight(0.05f) < 0.8f && light::moonlight(1) > 1.3f && light::moonlight(1) < 1.5f);
+    CHECK(std::fabs(light::moonlit_sky(1, 1).level() - 1) < 1e-5f && light::moonlit_sky(-0.2f, 1).share() == 0);
+    CHECK(light::moonlit_sky(0.5f, 0).level() < light::moonlit_sky(0.5f, 1).level());
+
+    ac::Weather w;
+    w.sun.low[3] = 40, w.sun.high[3] = 40;
+    const ac::SunPath path;
+    light::NightLook by_moon;
+    by_moon.by_moon = true;
+    // Through the night: brightest as the moon is highest, smooth from minute to minute, the same as ever by day.
+    const render::Lighting early = light::day_light(w, path, 20.5f, by_moon), late = light::day_light(w, path, 1, by_moon);
+    CHECK(late.sky.overhead.z > early.sky.overhead.z && late.sun_color.y > early.sun_color.y && late.sky.moonlit > early.sky.moonlit);
+    CHECK(light::day_light(w, path, 23).sky.moonlit == 0);
+    float before = -1;
+    for (float h = 18; h < 30; h += 1.0f / 60) {
+        const render::Lighting l = light::day_light(w, path, h, by_moon);
+        CHECK(std::isfinite(l.sky.horizon.z) && l.sky.moonlit >= 0 && l.sky.moonlit < 1);
+        if (before >= 0) CHECK(std::fabs(l.sky.horizon.z - before) < 0.03f);
+        before = l.sky.horizon.z;
+    }
+    const render::Lighting noon = light::day_light(w, path, 13, by_moon), was = light::day_light(w, path, 13);
+    CHECK(noon.sky.overhead.z == was.sky.overhead.z && noon.sun_color.y == was.sun_color.y && noon.sky.moonlit == 0);
+}
+
 TEST(light_sun_place) {
     // The configs' track places: by folder name without case; the heading only where given.
     const char* ini = "; ### Kunos ###\n[imola]\nHEADING_ANGLE=0\nLATITUDE=44.361229\nLONGITUDE=11.71248\nTIMEZONE=Europe/Berlin\n"

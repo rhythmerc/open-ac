@@ -57,6 +57,18 @@ is the weather's at the sun's height, as AC gives it (`ac::weather_light`): noth
   None behind cloud (a weather with clouds hides them by its `COVER`; 3_clear's `COVER` of 0.9 with no clouds is not
   cloud) and fewer in fog.
 - The dark sky is dithered half a level, or its gradients show as rings.
+- Under Enhanced the night goes with the moon (`--moonlit-sky on | off`; the debug panel's Light › Moonlit sky;
+  `light::moonlit_sky`, `moonlight`, `moon_glow`), so it changes through the hours, brightest as the moon is highest:
+  - The sky, its clouds and the haze: 0.15 of the colours above its own (starlight, airglow, towns), the rest by the
+    sine of the moon's height (a clear sky overhead brightens about so with the sun's); under an overcast 0.35 of that rest.
+    At Highlands (57 degrees north, the moon 33 up at the most) 0.37 in linear light at 20:15 and 0.6 at midnight; at
+    SRP up to 0.85.
+  - The moon's light, by the air it comes through (0.172 magnitudes for each one overhead): as it was 15 degrees up,
+    where it was chosen by eye, 0.77 of that at 4 degrees, 1.2 at 33, 1.4 overhead.
+  - The sky is brighter about the moon and darkest a quarter turn from it, as the air scatters moonlight like
+    sunlight: the shape is Krisciunas and Schaefer's ("A model of the brightness of moonlight", PASP 1991), over its
+    mean: 5 at the moon, 1.8 at 30 degrees, 0.7 at 90, 1.2 opposite, for the moonlit share of the sky alone.
+  The moon is always full, so its phase changes nothing yet. Vanilla's nights stay as above.
 
 **The cars' lamps**: `lights.ini`'s lights (and its brake lamps' `OFF_COLOR`) are on while the sun is below 3 degrees
 (after 18:00 on every path; `Drive::kLightsOn`), the player's and other cars' alike. The brake lamps light whenever
@@ -678,8 +690,7 @@ Three levels are for the eye to settle, in the headset, by the debug panel's Lig
   light.
 - **Night sky** (`--night-sky`, 1): times the night sky's own brightness, in linear light (`light::scale_night_sky`): the sky, its
   clouds and the haze far things go into, and so what mirrors them; not the stars, the moon's disc, nor what lights the scene. It
-  comes in with the night (none of it by day). ❓ The night sky is too bright as made (the user, 2026-12-18, who finds the
-  moonlight right); its level is to be chosen with it.
+  comes in with the night (none of it by day), over what the moon's height gives ("The night").
 
 A restart of the drive keeps them, nothing saves them; the log has what was chosen ("light levels: ...").
 

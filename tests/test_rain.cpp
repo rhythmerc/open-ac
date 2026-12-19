@@ -139,7 +139,7 @@ TEST(rain_switches) {
     CHECK(std::string(l.name()) == "custom");
     CHECK(render::Lighting{}.rain == nullptr && render::Lighting{}.wetness == 0);
     // The cars' glints and wetness: Enhanced's, not Vanilla's; each a custom look alone; kept by the headset's file.
-    CHECK(e.car_glints && e.car_wet && e.cabin_bounce && !v.car_glints && !v.car_wet && !v.cabin_bounce);
+    CHECK(e.car_glints && e.car_wet && e.cabin_bounce && e.moonlit_sky && !v.moonlit_sky && !v.car_glints && !v.car_wet && !v.cabin_bounce);
     CHECK(!render::Lighting{}.car_glints && render::Lighting{}.car_wetness == 0);
     for (int k = 0; k < 3; ++k) {
         light::Look c = e;

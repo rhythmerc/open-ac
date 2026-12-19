@@ -173,6 +173,7 @@
 //                                                        player's high beams); in a drive, the pad's Y or L steps them
 //            [--car-lamp-glints on | off]                the lamps glint on the cars' paint, glass and chrome as their
 //                                                        mirror shows them (docs/LIGHTING.md "Lamps on cars")
+//            [--moonlit-sky on | off]                    the night sky and the moonlight by the moon's height
 //            [--cabin-bounce on | off]                   the sun's light thrown back into the cars' cabins by the road
 //                                                        about them (docs/LIGHTING.md "Cabins"; in linear light)
 //            [--linear-ambient <0..1>] [--moonlight <x>] [--night-sky <x>] levels by hand: the weather's ambient light by day in
@@ -817,6 +818,7 @@ int main(int argc, char** argv) {
         else if (a == "--puddles" && i + 1 < argc) scene.look.puddles = std::string(argv[++i]) == "on";
         else if (a == "--steady-reflections" && i + 1 < argc) scene.look.steady_reflections = std::string(argv[++i]) == "on";
         else if (a == "--cabin-bounce" && i + 1 < argc) scene.look.cabin_bounce = std::string(argv[++i]) == "on";
+        else if (a == "--moonlit-sky" && i + 1 < argc) scene.look.moonlit_sky = std::string(argv[++i]) == "on";
         else if (a == "--linear-ambient" && i + 1 < argc) scene.light_levels.ambient = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--moonlight" && i + 1 < argc) scene.light_levels.moon = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--night-sky" && i + 1 < argc) scene.light_levels.night_sky = std::max(float(std::atof(argv[++i])), 0.0f);

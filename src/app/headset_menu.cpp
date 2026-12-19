@@ -656,6 +656,8 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::Checkbox("Cabin bounce", &live.look.cabin_bounce);
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("The sun's light thrown back into the cars' cabins by the road about them (in linear light)");
+    ImGui::Checkbox("Moonlit sky", &live.look.moonlit_sky);
+    ImGui::SetItemTooltip("The night sky and the moonlight brighter the higher the moon is, the sky brighter about it");
     {
         // The levels as chosen go to the log too, as the options that give them.
         bool chosen = false;

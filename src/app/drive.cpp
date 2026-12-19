@@ -1731,7 +1731,9 @@ void Drive::set_hours(double hours) {
 void Drive::relight() {
     const float h = float(hours_);
     if (weather_) {
-        light_ = light::day_light(*weather_, sun_path_, h);
+        light::NightLook night_look;
+        night_look.by_moon = look_.moonlit_sky;
+        light_ = light::day_light(*weather_, sun_path_, h, night_look);
     } else {
         // A plain sky: the sun where the time puts it (held within AC's day), the rest as it is.
         light_ = render::Lighting{};
