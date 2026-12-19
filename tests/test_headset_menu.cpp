@@ -179,6 +179,21 @@ TEST(headset_args_player_settings_round_trip) {
 
 // Lighting in args.txt: Enhanced for a new install (no look written), Vanilla once chosen, and back; the weather's and
 // the rain's lines as they were (a forced rain still falls, the Enhanced weather kept).
+TEST(headset_args_of_v0_3_0) {
+    // Enhanced lighting under the game's weather was saved a switch a line, the cabins' bounce off: on now.
+    DriveOptions d;
+    d.look.clouds = openac::light::Look::Clouds::Game, d.look.cabin_bounce = false;
+    const std::vector<std::string> enhanced = with_drive({"--xr"}, d, false);
+    DriveOptions e;
+    read_look(upgraded(enhanced), e);
+    CHECK(e.look.cabin_bounce && e.look.linear && e.look.clouds == openac::light::Look::Clouds::Game);
+    // Vanilla lighting stays without, and a preset as it is.
+    d.look.set_lighting(false), d.look.clouds = openac::light::Look::Clouds::Procedural;
+    const std::vector<std::string> vanilla = with_drive({"--xr"}, d, false);
+    CHECK(upgraded(vanilla) == vanilla && !player_settings_in(vanilla).enhanced_lighting);
+    CHECK(upgraded({"--xr", "--preset", "enhanced"}) == std::vector<std::string>({"--xr", "--preset", "enhanced"}));
+}
+
 TEST(headset_args_keep_the_lighting) {
     using openac::light::Look;
     CHECK(player_settings_in({"--xr", "--taa", "--dynamic-resolution"}).enhanced_lighting); // (as a new install's)

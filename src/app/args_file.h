@@ -22,6 +22,9 @@ struct HeadsetOptions;
 // A file's lines that are not empty; none when it cannot be read.
 std::vector<std::string> read_lines(const std::string& path);
 std::string args_file(); // args.txt's path
+// args.txt's lines as v0.3.0 left them: Enhanced lighting saved a switch a line (under the game's weather) has the cabins'
+// bounce, which was off then and no player's choice.
+std::vector<std::string> upgraded(std::vector<std::string> lines);
 
 // `lines` with the drive's arguments (track, layout, car, skin, the weather, the time and the clock's pace, lighting,
 // and with `place` where the car starts) those of `d` instead of any there.

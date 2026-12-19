@@ -84,6 +84,15 @@ std::vector<std::string> read_lines(const std::string& path) {
     return lines;
 }
 
+std::vector<std::string> upgraded(std::vector<std::string> lines) {
+    const auto at = [&](const char* key) { return std::find(lines.begin(), lines.end(), key); };
+    const auto lighting = at("--lighting"), bounce = at("--cabin-bounce");
+    if (at("--preset") == lines.end() && lighting != lines.end() && lighting + 1 != lines.end() && *(lighting + 1) == "linear" && bounce != lines.end() &&
+        bounce + 1 != lines.end())
+        *(bounce + 1) = "on";
+    return lines;
+}
+
 std::string args_file() { return user_data_folder() + "/args.txt"; }
 
 std::string opponent_arg(const OtherCar& c) { return c.skin.empty() ? c.car : c.car + "/skins/" + c.skin; }
@@ -384,7 +393,7 @@ std::vector<std::string> with_player_settings(const std::vector<std::string>& gi
 }
 
 std::vector<std::string> saved_args() {
-    if (gt3r::host_path_exists(args_file())) return read_lines(args_file());
+    if (gt3r::host_path_exists(args_file())) return upgraded(read_lines(args_file()));
     // A new install's settings (docs/PAUSE.md, launcher::PlayerSettings): the options themselves start plainer, for
     // checks. The headset's antialiasing: TAA over 2x MSAA, the car by MSAA alone, at its blend and upscaled (HeadsetOptions);
     // Sharpen: TAA's (HeadsetOptions::taa_sharpen, by default).
