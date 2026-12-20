@@ -3400,12 +3400,15 @@ bool ForwardRenderer::reproject_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderP
     struct {
         float to_centre[2][16], eye_now[2][16], eye_last[2][16], centre_from[2][16], params[4], size[4];
     } u{};
-    const gr::Mat4 from[2] = {gr::inverse(centre_views_[0].view_proj[0]), gr::inverse(centre_views_[1].view_proj[0])};
+    // About the eyes' middle: the world's own coordinates are too large to invert closely, kilometres from a map's middle.
+    const gr::Mat4 at_eyes = gr::translate(centre_views_[0].eye[0]);
+    const gr::Mat4 centre_now = centre_views_[0].view_proj[0] * at_eyes;
+    const gr::Mat4 from[2] = {gr::inverse(centre_now), gr::inverse(centre_views_[1].view_proj[0] * at_eyes)};
     for (int v = 0; v < 2; ++v) {
-        const gr::Mat4 to = centre_views_[0].view_proj[0] * gr::inverse(eyes.view_proj[v]);
+        const gr::Mat4 now = eyes.view_proj[v] * at_eyes, last = last_eyes.view_proj[v] * at_eyes, to = centre_now * gr::inverse(now);
         for (int k = 0; k < 16; ++k)
-            u.to_centre[v][k] = to.m[size_t(k)], u.eye_now[v][k] = eyes.view_proj[v].m[size_t(k)],
-            u.eye_last[v][k] = last_eyes.view_proj[v].m[size_t(k)], u.centre_from[v][k] = from[v].m[size_t(k)];
+            u.to_centre[v][k] = to.m[size_t(k)], u.eye_now[v][k] = now.m[size_t(k)], u.eye_last[v][k] = last.m[size_t(k)],
+            u.centre_from[v][k] = from[v].m[size_t(k)];
     }
     constexpr float kMostSteps = 16;
     u.params[0] = start, u.params[1] = kMostSteps, u.params[2] = y_sign;

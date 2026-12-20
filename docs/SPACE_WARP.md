@@ -247,6 +247,10 @@ On the desktop, at 256x208 against both eyes drawn whole: motion within 0.015 te
 skyline. On the Quest (fixed eyes, the grid above), the motion part went from 5.54 ms to 3.87: the centre's picture
 2.5 ms (binning 1.68), each eye's from it with the car drawn in 1.57 (binning the car 0.62).
 
+Its matrices are taken about the eyes' middle, not the world's: 8 km from a map's middle (the Shutoko Revival Project
+at Shibaura) 32-bit floats inverted the world's own too loosely, and a texel in ten was off by over 0.1 texels (half an
+eye's pixel) of the motion drawn for each eye; now by 0.017. Nearer the middle of a track it made no difference.
+
 ## Far foliage left out of the motion
 
 `--motion-foliage <m>` (`ForwardRenderer::set_motion_cutout_reach`; off by default, to try in the headset): the world's

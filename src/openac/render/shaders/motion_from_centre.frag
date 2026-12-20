@@ -16,9 +16,9 @@ layout(set = 2, binding = 0) uniform sampler2D u_centre;
 
 layout(set = 3, binding = 0) uniform MotionCentreUniforms {
     mat4 to_centre[2];   // per eye: its normalized device coordinates (x, y, depth, 1) -> the centre's clip space
-    mat4 eye_now[2];     // per eye: the world -> its clip space
+    mat4 eye_now[2];     // per eye: the world (about the eyes' middle) -> its clip space
     mat4 eye_last[2];    // the same, the last frame
-    mat4 centre_from[2]; // the centre's normalized device coordinates -> the world: [0] now, [1] the last frame's
+    mat4 centre_from[2]; // the centre's normalized device coordinates -> that world: [0] now, [1] the last frame's
     vec4 params;         // x: the depth to begin at; y: the most steps; z: y's sign (motion.frag)
     vec4 size;           // xy: the centre's picture, texels; zw: this pass's
 };
