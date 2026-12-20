@@ -21,6 +21,8 @@
 //   into the runtime's targets: the motion's w 0 and the depth written. Its motion then goes no farther than `limit.x`
 //   texels a frame from the one it would have if it were carried with the eyes' car: the road beside an open car passes
 //   by faster than the runtime can carry it.
+// Where the slower side reaches, only as far is looked as anything could reach from (reach_of): most of a frame, the
+// cabin and the sky among it, moves about as the car carries it, and nothing beside it is slower by enough to come over.
 
 layout(location = 0) flat in int v_layer;
 
@@ -38,7 +40,9 @@ layout(set = 3, binding = 0) uniform MotionEdgesUniforms {
     mat4 held[2]; // per view: this frame's normalized device coordinates -> the last frame's clip space, for a point
                   // carried with the car
     vec4 drawn;   // xy: the size of what this pass draws, in pixels (the second pass: the runtime's targets, which may be
-                  // smaller than the motion: each pixel takes the motion's texel under its middle; 0: the motion's size)
+                  // smaller than the motion: each pixel takes the motion's texel under its middle; 0: the motion's size);
+                  // zw: per view, the most the motion of two things carried with the car differs within `params.y`
+                  // texels, texels a frame (render/forward.h, carried_spread)
 };
 
 layout(location = 0) out vec4 o_motion;
@@ -60,6 +64,12 @@ vec4 carried_at(vec2 at, float depth) {
     return vec4(carried, 1.0);
 }
 
+// How far, texels, anything can reach over a texel moving at `speed` against what the car carries. What takes it over moves
+// slower still, so the two move apart by less than twice that and what their own places' carried motions differ by.
+int reach_of(float speed) {
+    return int(min(params.y, params.z * (2.002 * speed + (v_layer == 0 ? drawn.z : drawn.w))) + 1e-3);
+}
+
 void main() {
     const ivec2 size = textureSize(u_motion, 0).xy;
     const ivec2 last = size - 1;
@@ -77,7 +87,9 @@ void main() {
     if (limit.w > 0.5) {
         const float own_speed = length((own.xy - carried_at((vec2(p) + 0.5) / vec2(size), own.w).xy) * texels);
         nearest = own, slowest = own_speed;
-        for (int k = -r; k <= r; ++k) {
+        const int n = reach_of(own_speed);
+        for (int k = -n; k <= n; ++k) {
+            if (k == 0) continue;
             const ivec2 q = clamp(p + ivec2(k, 0), ivec2(0), last);
             vec4 t = texelFetch(u_motion, ivec3(q, v_layer), 0);
             t.w = depth_of(t.w);
@@ -101,11 +113,13 @@ void main() {
     vec4 chosen = own;
     if (limit.w > 0.5) {
         float slowest = length((own.xy - carried_at(here, own.w).xy) * texels);
-        for (int k = -r; k <= r; ++k) {
+        const int n = reach_of(slowest);
+        for (int k = -n; k <= n && n > 0; ++k) {
             const ivec3 q = ivec3(clamp(p + ivec2(0, k), ivec2(0), last), v_layer);
-            const vec4 t = texelFetch(u_near, q, 0);
             const vec2 across = texelFetch(u_across, q, 0).xy;
-            if (across.y >= slowest || (t.w < own.w * params.x && own.w < t.w * params.x)) continue;
+            if (across.y >= slowest) continue;
+            const vec4 t = texelFetch(u_near, q, 0);
+            if (t.w < own.w * params.x && own.w < t.w * params.x) continue;
             const float away = max(float(abs(k)), across.x);
             if (away <= min(params.y, params.z * length((t.xy - own.xy) * texels))) chosen = t, slowest = across.y;
         }

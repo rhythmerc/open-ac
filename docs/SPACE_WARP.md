@@ -104,6 +104,14 @@ only 70 to 78% of texels there, and Margin 8 held *less* than Margin 4. The firs
 second would, with the row's own texel standing in for the texel being decided, and falls back to the row texel
 itself when it is a near thing (what the rows above and below may need). Agreement went to 98 to 100%.
 
+With the slower side reaching ([The slower side](#the-slower-side)), neither pass looks farther than anything could reach
+from (`reach_of` in `motion_edges.frag`). What takes a texel over moves slower against the car than the texel does, so the two
+move apart by less than twice the texel's own speed and what the car's motion itself differs by between them
+(`render::carried_spread`, one number an eye a frame: none with the head still in the car). The cabin, the sky and the
+road far ahead then look at nothing: with the head still, 88 to 89% of the texels at 160 and 180 km/h, and at most 6 to 7
+reads a texel where there were 53. The motion that comes out is the same, bit for bit, in all seven places and head
+movements compared.
+
 ### Results
 
 With Reach 0.4 and Margin 4, at the three speeds (texels landing inside the cabin when pushed along half their motion;

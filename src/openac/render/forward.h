@@ -85,6 +85,12 @@ inline float headset_lod_scale(float fov_degrees, bool streamed) {
     return streamed || own < cockpit ? own : cockpit;
 }
 
+// Space warp's steady edges (shaders/motion_edges.frag): the most the motions of two things carried with the eyes' car
+// differ, texels a frame of a w x h picture, where they are within `reach` texels of each other and of any reversed depth
+// up to `nearest`: none with the head still in the car, more the faster it moves (near things then pass far ones).
+// `held`: this frame's normalized device coordinates -> the last frame's clip space, for a point carried with the car.
+float carried_spread(const gr::Mat4& held, int w, int h, float reach, float nearest);
+
 // A material's emission set each frame (a track's CSP material adjustment, MeshSurface::adjust): from `off` to `on` by
 // `share`, a side the material's own when its flag says so.
 struct GlowAdjust {

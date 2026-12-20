@@ -3530,6 +3530,37 @@ bool ForwardRenderer::create_edge_pipelines() {
     return edge_pipeline_[0] && edge_pipeline_[1] && point_sampler_;
 }
 
+float carried_spread(const gr::Mat4& held, int w, int h, float reach, float nearest) {
+    constexpr float kUnknown = 1e6f; // (somewhere behind the last eyes: no bound)
+    constexpr int kAcross = 5;       // places looked at, a side
+    // A point's carried motion at `x`, `y` (normalized device coordinates) and `depth`, in texels.
+    const auto motion = [&](float x, float y, float depth, float& mx, float& my) {
+        const auto& m = held.m;
+        const float lw = m[3] * x + m[7] * y + m[11] * depth + m[15];
+        if (lw <= 0) return false;
+        mx = (x - (m[0] * x + m[4] * y + m[8] * depth + m[12]) / lw) * float(w) * 0.5f;
+        my = (y - (m[1] * x + m[5] * y + m[9] * depth + m[13]) / lw) * float(h) * 0.5f;
+        return true;
+    };
+    // Along a sight the motion runs straight from that of the farthest to that of the nearest, so two things differ the
+    // most at those ends; over the picture it changes slowly.
+    float most = 0;
+    for (int j = 0; j < kAcross; ++j)
+        for (int i = 0; i < kAcross; ++i) {
+            const float x = float(i) / float(kAcross - 1) * 2 - 1, y = float(j) / float(kAcross - 1) * 2 - 1;
+            float ax[2], ay[2];
+            for (int k = 0; k < 2; ++k)
+                if (!motion(x, y, k ? nearest : 0.0f, ax[k], ay[k])) return kUnknown;
+            for (int n = 0; n < 18; ++n) {
+                const float sx = float(n / 2 % 3 - 1) * reach * 2 / float(w), sy = float(n / 6 - 1) * reach * 2 / float(h);
+                float bx, by;
+                if (!motion(x + sx, y + sy, n & 1 ? nearest : 0.0f, bx, by)) return kUnknown;
+                for (int k = 0; k < 2; ++k) most = std::max(most, std::hypot(bx - ax[k], by - ay[k]));
+            }
+        }
+    return most * 1.05f + 0.05f; // (the places between, and half floats' rounding)
+}
+
 bool ForwardRenderer::end_motion_edges(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, SDL_GPUTexture* motion, SDL_GPUTexture* depth,
                                        const MotionEdges& edges) {
     SDL_EndGPURenderPass(pass);
@@ -3555,6 +3586,8 @@ bool ForwardRenderer::end_motion_edges(SDL_GPUCommandBuffer* cmd, SDL_GPURenderP
         const gr::Mat4 at_eye = gr::translate(edges.views.eye[from]);
         const gr::Mat4 held = edges.last_views.view_proj[from] * edges.carried * at_eye * gr::inverse(edges.views.view_proj[from] * at_eye);
         for (int k = 0; k < 16; ++k) u.held[v][k] = held.m[size_t(k)];
+        constexpr float kNearest = 0.2f; // metres: hardly anything is nearer the eyes
+        u.drawn[2 + v] = carried_spread(held, edge_w_, edge_h_, u.params[1] + 1, std::min(edges.near_plane / kNearest, 1.0f));
     }
     const auto run = [&](bool across, SDL_GPUTexture* to, SDL_GPUTexture* to_depth) {
         SDL_GPUColorTargetInfo mt[2] = {};

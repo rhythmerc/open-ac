@@ -1,6 +1,7 @@
 // Temporal antialiasing's jitter and the sky's reprojection (render/temporal.h).
 #include "test_framework.h"
 
+#include "openac/render/forward.h"
 #include "openac/render/temporal.h"
 
 #include <cmath>
@@ -123,4 +124,36 @@ TEST(temporal_far_reprojection_follows_the_turn_not_the_travel) {
     const gr::Mat4 moved = proj * gr::look_at(last_eye, {last_eye.x + 10, last_eye.y + 1, last_eye.z + 2}, {0, 1, 0});
     const auto still = on_screen(render::far_reprojection(now, eye, moved, last_eye), {at.first, at.second, 0.5f}, 1);
     CHECK(std::fabs(still.first - at.first) < 1e-3f && std::fabs(still.second - at.second) < 1e-3f);
+}
+
+// How far space warp's steady edges look for what may reach over a texel (render/forward.h carried_spread) bounds how
+// much the motions of any two things carried with the car differ, as the head turns and moves in it.
+TEST(carried_spread_bounds) {
+    const int w = 420, h = 440;
+    const float near_plane = 0.05f, nearest = near_plane / 0.2f, reach = 9;
+    const gr::Mat4 proj = gr::frustum(-1.2f, 0.9f, -1.1f, 1.0f, near_plane, 20000.0f);
+    const auto held = [&](const gr::Mat4& head) { return proj * head * gr::inverse(proj); }; // head: this frame's eye -> the last's
+    CHECK(render::carried_spread(held(gr::Mat4{}), w, h, reach, nearest) < 0.06f); // (only its margin)
+    for (const gr::Mat4& head : {gr::rotate_y(0.03f), gr::translate({0.004f, 0.002f, -0.006f}),
+                                 gr::translate({-0.002f, 0.0f, 0.02f}) * gr::rotate_y(-0.05f) * gr::rotate_x(0.02f)}) {
+        const gr::Mat4 m = held(head);
+        const float bound = render::carried_spread(m, w, h, reach, nearest);
+        const auto motion = [&](float x, float y, float d) {
+            float c[4];
+            for (int r = 0; r < 4; ++r) c[r] = m.at(r, 0) * x + m.at(r, 1) * y + m.at(r, 2) * d + m.at(r, 3);
+            return std::pair{(x - c[0] / c[3]) * float(w) / 2, (y - c[1] / c[3]) * float(h) / 2};
+        };
+        float most = 0;
+        unsigned seed = 1;
+        const auto random = [&] { return float((seed = seed * 1664525u + 1013904223u) >> 8) / float(1 << 24); };
+        for (int n = 0; n < 40000; ++n) {
+            const float x = random() * 2 - 1, y = random() * 2 - 1;
+            const auto a = motion(x, y, random() * nearest);
+            const auto b = motion(x + (random() * 2 - 1) * reach * 2 / w, y + (random() * 2 - 1) * reach * 2 / h, random() * nearest);
+            most = std::max(most, std::hypot(a.first - b.first, a.second - b.second));
+        }
+        CHECK(most <= bound && most > bound * 0.5f);
+    }
+    // Where a point of the picture was behind the last eyes there is none: everything is looked at.
+    CHECK(render::carried_spread(held(gr::rotate_y(3.1f)), w, h, reach, nearest) > 1000);
 }
