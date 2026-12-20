@@ -75,6 +75,16 @@ struct Views {
 // Views::lod_scale for a vertical FOV in degrees.
 inline float lod_scale_for(float fov_degrees) { return fov_degrees > 0 ? fov_degrees / 80.0f : 1.0f; }
 
+// A headset's: its eyes see some 96 degrees, at which AC's rule takes a track's road away from under the car (the
+// Nordschleife's asphalt is drawn to 750 m from the middle of pieces 1.5 km across). So no shorter than AC draws from its
+// own cockpit's camera, which tracks are made for. A streamed track's by the eyes' own FOV: its scale chooses its cells'
+// detail and what is read too.
+inline constexpr float kCockpitFov = 56.0f;
+inline float headset_lod_scale(float fov_degrees, bool streamed) {
+    const float own = lod_scale_for(fov_degrees), cockpit = lod_scale_for(kCockpitFov);
+    return streamed || own < cockpit ? own : cockpit;
+}
+
 // A material's emission set each frame (a track's CSP material adjustment, MeshSurface::adjust): from `off` to `on` by
 // `share`, a side the material's own when its flag says so.
 struct GlowAdjust {

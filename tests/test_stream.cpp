@@ -4,6 +4,7 @@
 
 #include "openac/formats/ac/kn5.h"
 #include "openac/formats/ac/kn5_write.h"
+#include "openac/render/forward.h"
 #include "openac/stream/cell_choice.h"
 #include "openac/stream/picture_blocks.h"
 #include "openac/stream/streamed_ground.h"
@@ -122,6 +123,18 @@ TEST(kn5_written_reads_back) {
     CHECK(r.nodes[2].parent == 1 && r.nodes[3].parent == 0 && r.nodes[1].matrix == m.nodes[1].matrix);
     CHECK(r.nodes[2].indices == m.nodes[2].indices && r.nodes[2].vertices.size() == 8 && r.nodes[2].lod_out == 300);
     CHECK(r.world(2)[12] == 3);
+}
+
+// A headset's tall view takes no road away that AC's cockpit shows (the Nordschleife's asph-gr9: drawn to 750 m, its
+// near end 1 m off from 630 m); a streamed track's scale, and a view narrower than the cockpit's, are their own.
+TEST(headset_draw_distances) {
+    namespace render = openac::render;
+    render::MeshSurface road;
+    road.lod_out = 750;
+    CHECK(!road.drawn_at(render::lod_scale_for(96) * 630));
+    CHECK(road.drawn_at(render::headset_lod_scale(96, false) * 630) && road.drawn_at(render::headset_lod_scale(96, false) * 1050));
+    CHECK(!road.drawn_at(render::headset_lod_scale(96, false) * 1080));
+    CHECK(render::headset_lod_scale(96, true) == render::lod_scale_for(96) && render::headset_lod_scale(40, false) == 0.5f);
 }
 
 TEST(track_pack_cuts_and_reads_back) {

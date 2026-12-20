@@ -57,6 +57,22 @@ sphere's radius (`kn5_model`, and a pack's pieces when it is built), weighed by 
 244 views then agree with AC's but at a cut's very edge. Magione swept in AC (16 views along the lap): each as near
 AC's picture as before or nearer (the start gantry's top).
 
+In a headset a track read whole is weighed by AC's own cockpit FOV, 56 degrees, not the eyes' 96 or so
+(`render::headset_lod_scale`, 2026-12-20). By the eyes' FOV the rule took the Nordschleife's road away: pieces of asphalt
+and of the ground under it up to 1.5 km across, drawn to 750 m or less from their middles, went while the car was nearly on
+them, the sky in their place (at -1788, -952 heading 135, the road right ahead of the car). Points on the road (within 4 m
+of the racing line) and beside it (8 to 25 m) that a mesh covers and none drawn does, over the 300 m ahead, each 9 m of
+its lap:
+
+| weighed by a FOV of | road missing within 50, 150, 300 m | beside it | triangles ahead |
+| --- | --- | --- | --- |
+| 96 (before) | 0.3%, 4.1%, 12.3% of the lap | 0.5%, 2.2%, 8.3% | 0.20 M |
+| 80 | 0, 0.1%, 3.3% | 0, 0.2%, 2.2% | 0.23 M |
+| 56 | 0, 0, 0 | 0, 0, 0.3% | 0.28 M |
+
+A streamed track keeps the eyes' own: its scale also chooses its cells' detail and how far they are read, so its cost on
+the Quest is to be measured first.
+
 ### Pacific Coast: what is drawn, by distance
 
 From its pack, streamed, 12 views along Northbound at a headset's FOV (96 degrees; each view's wanted cells all drawn

@@ -53,9 +53,9 @@ namespace gr = gt3r::render;
 
 namespace {
 
-// An eye's render::Views::lod_scale: its vertical FOV (AC's draw distances are measured at 80 degrees).
-float eyes_lod_scale(const gt3r::xr::Eye& eye) {
-    return render::lod_scale_for((std::atan(eye.tan_up) - std::atan(eye.tan_down)) * 180.0f / 3.14159265f);
+// An eye's render::Views::lod_scale by its vertical FOV (render::headset_lod_scale).
+float eyes_lod_scale(const gt3r::xr::Eye& eye, bool streamed) {
+    return render::headset_lod_scale((std::atan(eye.tan_up) - std::atan(eye.tan_down)) * 180.0f / 3.14159265f, streamed);
 }
 
 // The GPU's clock for the log, where the system lets an app read it (a Quest's); else empty.
@@ -215,6 +215,7 @@ struct HeadsetScene {
     virtual std::optional<render::Mirror> mirror() const { return std::nullopt; }
     virtual gr::Mat4 world_from_seated() const = 0;
     virtual float near_plane() const { return 0.05f; }
+    virtual bool streamed() const { return false; } // its track is (render::headset_lod_scale)
     // Space warp's motion steady at near things' edges (render::ForwardRenderer::begin_motion_edges), this many
     // motion texels past their outline (0: not).
     virtual int steady_edges() const { return 0; }
@@ -519,7 +520,7 @@ struct DriveScene : HeadsetScene {
             ahead = l.transform_point({0, 0, -1}) - l.transform_point({0, 0, 0}); // (a view's ahead its -z)
         }
         if (session.eyes_valid()) drive->set_view_height(session.eye(0).height);
-        drive->look_from(at, session.eyes_valid() ? eyes_lod_scale(session.eye(0)) : 1.0f);
+        drive->look_from(at, session.eyes_valid() ? eyes_lod_scale(session.eye(0), streamed()) : 1.0f);
         if (!opt.sound) return;
         if (!sound_started) sound_started = true, drive->start_sound();
         drive->pause_sound(menu_open || loading());
@@ -607,6 +608,7 @@ struct DriveScene : HeadsetScene {
     // The seated space (-z ahead, x right) at the eyes (z ahead, x to the car's left): turned half a turn.
     gr::Mat4 world_from_seated() const override { return drive->eyes() * gr::rotate_y(3.14159265f * (1 - opt.head_yaw / 180)); }
     float near_plane() const override { return 0.02f; }
+    bool streamed() const override { return drive->stream() != nullptr; }
     int steady_edges() const override { return chosen.space_warp_edges ? std::clamp(chosen.space_warp_margin, 1, 8) : 0; }
     float edge_reach() const override { return chosen.space_warp_reach; }
     float edge_limit() const override { return chosen.space_warp_edges ? chosen.space_warp_limit : 0.0f; }
@@ -1428,7 +1430,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
                     both.eye[i] = eye_world.transform_point({0, 0, 0});
                 }
                 both.count = 2;
-                both.lod_scale = eyes_lod_scale(session->eye(0));
+                both.lod_scale = eyes_lod_scale(session->eye(0), scene.streamed());
                 if (!drawn_into) drawn_into = target;
                 if (taa && !temporal) taa->restart();
                 if (temporal) fr.mark_moving(both, temporal->texture_bias, temporal->moving);
