@@ -278,10 +278,10 @@
 //   --taa-blend 0.01..1, --taa-clamp 0..10, --taa-soft   its new frame's share (0.3; the headset's 0.45), how far the last frames' colors may
 //                                                        be from the new one's (1.25 standard deviations), the last
 //                                                        frames read bilinearly (cheaper, blurs)
-//   --taa-share-speed <px>, --taa-box-falloff <k>,      enlarging (headset), comparisons (render::TemporalOptions): the new frame's
-//   --taa-clip                                           whole share where the picture moves so many pixels a frame (0: off),
-//                                                        the clamp's samples counting exp(-k d^2) by nearness (0: alike), the
-//                                                        history clipped towards their mean
+//   --taa-share-speed <px>, --taa-box-falloff <k>,      enlarging (headset; render::TemporalOptions): the new frame's whole
+//   --taa-clip | --no-taa-clip                           share where the picture moves so many pixels a frame (8; 0: off),
+//                                                        the clamp's samples counting exp(-k d^2) by nearness (2; 0: alike),
+//                                                        the history clipped towards their mean (on)
 //   --taa-sharpen 0..1, --taa-sharpen-fixed             (headset) the picture sharpened after TAA (AMD's RCAS; 1): that strong
 //                                                        from 1.5 times the drawn size, none drawn whole; fixed: at every size (the
 //                                                        pause screen's Sharpen)
@@ -969,6 +969,7 @@ int main(int argc, char** argv) {
         else if (a == "--taa-share-speed" && i + 1 < argc) headset.taa_share_speed = std::clamp(float(std::atof(argv[++i])), 0.0f, 100.0f);
         else if (a == "--taa-box-falloff" && i + 1 < argc) headset.taa_box_falloff = std::clamp(float(std::atof(argv[++i])), 0.0f, 4.0f);
         else if (a == "--taa-clip") headset.taa_clip = true;
+        else if (a == "--no-taa-clip") headset.taa_clip = false;
         else if (a == "--taa-sharpen" && i + 1 < argc) headset.taa_sharpen = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--taa-sharpen-fixed") headset.taa_sharpen_by_size = false;
         else if (a == "--taa-clamp" && i + 1 < argc)

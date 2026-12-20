@@ -395,7 +395,10 @@ second at 1.0 and not at 1.2. With it the eyes are drawn at up to the resolution
   survey (Eurographics 2020) gives it: a Gaussian over the new frame's samples, and the new frame's share by its nearest one (their
   eq. 9 and 10). Catmull-Rom in five looks, Halton jitter over 8 x the enlargement squared places, and a wider clamp where nothing
   moves are also FSR 2's, Jimenez's (Call of Duty, SIGGRAPH 2017) or Quantum Break's. Three cheap differences from them, as the
-  panel's switches under TAA's Upscale (`--taa-share-speed <px>`, `--taa-box-falloff <k>`, `--taa-clip`; not kept in args.txt):
+  panel's switches under TAA's Upscale (`--taa-share-speed <px>`, `--taa-box-falloff <k>`, `--taa-clip`; not kept in args.txt).
+  All three are the headset's defaults since 2026-12-20, at 8, 2 and on (0, 0 and `--no-taa-clip` for the upscaler without
+  them): first turned down in the headset as less steady, then found to take away a great deal of the artifacts when the
+  picture is enlarged from the lower sizes. They do nothing where the eyes are drawn whole:
   - Moving: the new frame's whole share in every pixel where the picture moves this many target pixels a frame, in step below it.
     The history, resampled every frame, blurs as it moves the less the new frame counts (Yang et al., Amortized Supersampling 2009,
     eq. 11); our share falls to 0.06 far from a sample. FSR 2 caps the history's weight by speed in the same way.

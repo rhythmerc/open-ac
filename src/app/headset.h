@@ -132,10 +132,11 @@ struct HeadsetOptions {
     bool taa = false;       // temporal antialiasing (render/temporal.h; multiview, not with foveation), an experiment:
     float taa_blend = 0.45f, taa_clamp = 1.25f; // render::TemporalOptions (the headset's blend: the desktop's is 0.3)
     bool taa_sharp = true;
-    // Enlarging, comparisons (render::TemporalOptions; not kept in args.txt): the new frame's whole share where the picture
-    // moves so many target pixels a frame (0: off), the clamp's samples counted by nearness (0: alike), the history clipped.
-    float taa_share_speed = 0, taa_box_falloff = 0;
-    bool taa_clip = false;
+    // Enlarging (render::TemporalOptions; not kept in args.txt): the new frame's whole share where the picture moves so many
+    // target pixels a frame (0: off), the clamp's samples counted by nearness (0: alike), the history clipped. On since
+    // 2026-12-20: far fewer artifacts enlarging from the lower sizes, by eye in the headset.
+    float taa_share_speed = 8, taa_box_falloff = 2;
+    bool taa_clip = true;
     // TAA's sharpening (render::TemporalOptions::sharpen, AMD's RCAS; the player's Sharpen): its strength (0: off), growing
     // with the enlargement or fixed. (The compositor's own sharpening is never asked for: it halos.)
     float taa_sharpen = 1;

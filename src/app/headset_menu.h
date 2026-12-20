@@ -49,8 +49,8 @@ public:
         bool taa = false;         // temporal antialiasing: the new frame's share, the history's clamp, its filter
         float taa_blend = 0.45f, taa_clamp = 1.25f;
         bool taa_sharp = true;
-        float taa_share_speed = 0, taa_box_falloff = 0; // HeadsetOptions'
-        bool taa_clip = false;
+        float taa_share_speed = 8, taa_box_falloff = 2; // HeadsetOptions'
+        bool taa_clip = true;
         float taa_sharpen = 1; // (these two: HeadsetOptions')
         bool taa_sharpen_by_size = true;
         float texture_bias = 0;   // the world's pictures' mip bias while TAA is on
