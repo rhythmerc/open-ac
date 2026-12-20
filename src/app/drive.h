@@ -217,6 +217,9 @@ public:
     void update_sound(const sound::Listener& listener, bool inside, double dt = -1); // dt < 0: the real time since the last
     void mix_sound(float* out, size_t frames); // interleaved stereo at 48 kHz
     std::string sound_report() const; // how many recordings each event started
+    // The sound stopped and what was under way let ring out (30 s): the voices still playing then, which nothing would
+    // ever stop (for checks of start_sound_offline's; 0 as it should be).
+    size_t sound_left_over();
     void trace_sound(std::FILE* f);   // sound::CarSound::trace
     sound::CarSound* car_sound() { return sound_.get(); } // null before start_sound()
     // How far along the AI line the car is, m (DriveOptions::follow and glide); negative without one.

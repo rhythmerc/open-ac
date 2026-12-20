@@ -259,9 +259,19 @@ std::shared_ptr<const Clip> CarSound::clip(Source& src, int sample) {
     return clips_[size_t(sample)];
 }
 
-// From its timeline's start; the voices of an earlier start ring on.
+// Its voices let go: a recording that plays once rings to its end; a looping one, which has none, is stopped (let go
+// as it was, it would play for the rest of the drive: many cars' backfires are a looping pop on a timeline of 2 s).
+void CarSound::let_go(Instance& in) {
+    for (size_t p = 0; p < in.voice.size(); ++p) {
+        const fmod::Instrument& inst = in.event->instruments[size_t(in.event->placements[p].instrument)];
+        if (in.voice[p] && inst.loops) mixer_.stop(in.voice[p], inst.release);
+        in.voice[p] = 0;
+    }
+}
+
+// From its timeline's start; the recordings of an earlier start that play once ring on.
 void CarSound::start(Instance& in) {
-    std::fill(in.voice.begin(), in.voice.end(), 0);
+    let_go(in);
     std::fill(in.was_in.begin(), in.was_in.end(), 0);
     in.time = 0, in.playing = true, in.fresh = true;
 }
@@ -421,9 +431,9 @@ void CarSound::update(const CarSoundState& st, const Listener& ear, double dt) {
                           : in.kind == Backfire ? backfire
                                                 : st.impact_kmh > 0 && st.impact_by_car == (in.kind == CarHit)))
                 start(in);
-            // Done once its timeline has run (its voices ring on).
+            // Done once its timeline has run (what plays once rings on).
             if (in.playing && in.time > std::max(e.timeline_end, 0.05f)) {
-                std::fill(in.voice.begin(), in.voice.end(), 0);
+                let_go(in);
                 in.playing = false;
             }
             active = in.playing;

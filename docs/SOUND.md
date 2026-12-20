@@ -143,6 +143,9 @@ its own pitch at its reference value and in proportion to the parameter, with no
   start and stop as the clock enters and leaves their places on it. At its loop region's end the clock goes back to
   the region's start, and recordings there that play once start again (the last play rings to its end). An event
   started once (a shift, a backfire) is done when its clock passes its last recording's end.
+  Begun again before that (the throttle let go twice in a second), it starts over: what plays once rings on, what loops
+  is stopped, as it has no end of its own. Many cars' backfires are looping pops on a timeline of mostly 1 to 2 s (the
+  exterior's of 31 of the install's cars, the interior's of 38).
 - A recording with an envelope rises from silence over its attack when it starts and falls over its release when it
   stops. One with random pitch is pitched up or down by up to its amount, chosen when it starts.
 - The buses' filters on a recording's way out, from its own group to the event's master, each at its parameters'
@@ -218,6 +221,9 @@ line's edge starts as a wheel touches it.
   line itself) writes the sound heard from the driver's eyes with `--sound-out <wav>`, each event's gain and Doppler
   shift each frame with `--sound-trace <csv>`, the game's levels from `--levels`; `--frame-rate <hz>` steps it in
   frames as a screen or headset would.
+  After it the sounds are stopped and let ring out, and any voice still playing is told (`voices still playing`: one
+  that nothing would ever stop). ✔ None after a race of 120 s at Highlands short, an R8 Plus or a Miata against seven
+  cars whose backfires loop.
 - `open-ac --sound-from <telemetry.csv> <car folder> <out.wav> [--from-wall <s>] [--seconds <s>]` plays the car's
   sounds over a recorded drive (above).
 - To run without making a sound: `SDL_AUDIODRIVER=dummy`.

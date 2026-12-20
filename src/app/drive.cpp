@@ -723,6 +723,13 @@ void Drive::stop_sound() {
     output_.reset(), sound_paused_ = false;
 }
 
+size_t Drive::sound_left_over() {
+    stop_sound();
+    std::vector<float> block(2 * 4800);
+    for (int i = 0; i < 300; ++i) mix_sound(block.data(), block.size() / 2);
+    return mixer_ ? mixer_->voices() : 0;
+}
+
 namespace {
 
 // A car's state as its sounds take it: its pedals, the way it faces, and the ground's surfaces under it (none: no surface

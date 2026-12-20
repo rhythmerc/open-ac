@@ -4,10 +4,16 @@
 
 #include "openac/formats/fmod/bank.h"
 #include "openac/formats/fmod/events.h"
+#include "openac/sound/car_sound.h"
+#include "openac/sound/mixer.h"
+
+#include "base/file.h"
 
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <string>
+#include <vector>
 
 using namespace openac;
 using gt3r::Bytes;
@@ -357,4 +363,34 @@ TEST(fmod_guids) {
     const auto lines = fmod::parse_guids("{d1cd7211-834d-4f6c-8b03-5bca57d0e346} bank:/abarth500\r\n"
                                          "not a line\n{2f697f63-6f14-4320-b3b3-b369da5eaffa} event:/cars/abarth500/engine_int\n");
     CHECK(lines.size() == 2 && lines[1].second == "event:/cars/abarth500/engine_int" && lines[0].first == *g);
+}
+
+// A car's backfire made of a looping recording (as many of the game's are: a pop on a timeline of 2 s), begun again before
+// it is over and then run out: its voices stop. Let go as they were, each would play for the rest of the drive.
+TEST(car_sound_stops_a_looping_backfire) {
+    namespace fs = std::filesystem;
+    const fs::path car = fs::temp_directory_path() / "openac_test_backfire" / "content" / "cars" / "popper";
+    fs::create_directories(car / "sfx");
+    CHECK(gt3r::write_host_file((car / "sfx" / "popper.bank").string(), test_bank(event_proj())));
+    const std::string guids = guid(E).str() + " event:/cars/popper/backfire_int\r\n";
+    CHECK(gt3r::write_host_file((car / "sfx" / "GUIDs.txt").string(), Bytes(guids.begin(), guids.end())));
+    sound::Mixer mixer(48000);
+    auto s = sound::CarSound::load(car.string(), mixer);
+    CHECK(s != nullptr);
+    if (!s) return;
+    sound::CarSoundState st;
+    st.rpm = 6000, st.inside = true; // ("on_7500" loops there)
+    const sound::Listener ear;
+    std::vector<float> out(2 * 480);
+    size_t most = 0;
+    const auto step = [&](double throttle) {
+        st.throttle = throttle;
+        s->update(st, ear, 0.01), mixer.mix(out.data(), 480);
+        most = std::max(most, mixer.voices());
+    };
+    for (int i = 0; i < 10; ++i) step(1), step(0); // the throttle let go ten times in 0.2 s
+    CHECK(s->report() == "backfire_int 10" && most <= 2); // (the one before fading out as the next begins)
+    for (int i = 0; i < 20; ++i) step(0);
+    CHECK(mixer.voices() == 0);
+    fs::remove_all(fs::temp_directory_path() / "openac_test_backfire");
 }
