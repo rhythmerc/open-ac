@@ -247,6 +247,8 @@ struct HeadsetScene {
     virtual bool draw_nearest() const { return false; }
     // A track's grass and bushes drawn (render::ForwardRenderer::set_grass; none: HeadsetOptions').
     virtual std::optional<bool> grass() const { return std::nullopt; }
+    // The moon's shadows by night (render::ShadowOptions::moon; none: HeadsetOptions').
+    virtual std::optional<bool> moon_shadows() const { return std::nullopt; }
     // The eyes drawn at so many times the session's size, a side.
     virtual float render_scale() const { return 1; }
     // Dynamic resolution, up to that size (render/dynamic_resolution.h); run() says whether it can be had, and the size drawn
@@ -631,6 +633,7 @@ struct DriveScene : HeadsetScene {
     bool taa_auto() const override { return chosen.taa && chosen.taa_auto; }
     std::optional<bool> grass() const override { return chosen.grass; }
     bool draw_nearest() const override { return chosen.draw_nearest && !streamed(); }
+    std::optional<bool> moon_shadows() const override { return chosen.moon_shadows; }
     std::optional<render::ReflectionOptions> reflection() const override {
         return render::ReflectionOptions{chosen.reflection_size, chosen.reflection_faces, chosen.reflection_proxy};
     }
@@ -918,6 +921,7 @@ struct DriveScene : HeadsetScene {
         live.compositor_sharpen = chosen.compositor_sharpen, live.can_sharpen = session.can_sharpen();
         live.texture_bias = chosen.texture_bias, live.taa_car = chosen.taa_car, live.taa_mirrors = chosen.taa_mirrors;
         live.grass = chosen.grass, live.draw_nearest = chosen.draw_nearest, live.draw_choice = !streamed();
+        live.moon_shadows = chosen.moon_shadows;
         live.msaa = chosen.msaa, live.mirror_msaa = chosen.mirror_msaa > 1;
         live.reflection_size = chosen.reflection_size, live.reflection_faces = chosen.reflection_faces;
         live.render_scale = chosen.render_scale;
@@ -995,6 +999,7 @@ struct DriveScene : HeadsetScene {
             chosen.lights_low_fine[0] = 1, chosen.lights_low_fine[1] = live.lights_fine ? 2 : 1;
         chosen.lights_scale = live.lights_scale, chosen.fade_sky = live.fade_sky, chosen.record_races = live.record_races;
         chosen.taa_car = live.taa_car, chosen.taa_mirrors = live.taa_mirrors, chosen.grass = live.grass, chosen.draw_nearest = live.draw_nearest;
+        chosen.moon_shadows = live.moon_shadows;
         chosen.msaa = live.msaa, chosen.mirror_msaa = live.mirror_msaa ? 2 : 1;
         chosen.reflection_size = live.reflection_size, chosen.reflection_faces = live.reflection_faces;
         chosen.render_scale = live.render_scale, chosen.dynamic_resolution = live.dynamic_resolution;
@@ -1100,7 +1105,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
         if (!opt.shadows) shadows.size = 0;
         if (opt.shadow_reach[0] > 0) std::copy(opt.shadow_reach, opt.shadow_reach + 3, shadows.distance);
         if (opt.others_shadows >= 0) shadows.travelling = opt.others_shadows;
-        shadows.skip_dark = !opt.dark_shadows;
+        shadows.skip_dark = !opt.dark_shadows, shadows.moon = opt.moon_shadows;
         // Foveation: the eye passes with the eye image's density map (multiview; not the run's picture, drawn elsewhere).
         const bool foveated = session->foveated() && views == 2 && opt.shot.empty();
         const bool space_warp_ok = views == 2 && opt.shot.empty(); // (the setting may change: Session::space_warp)
@@ -1302,6 +1307,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
                 std::printf("the reflection map %d texels a side, %d of its faces a frame\n", r->size, fr.reflection().faces);
             }
             fr.set_grass(scene.grass().value_or(opt.grass));
+            fr.set_moon_shadows(scene.moon_shadows().value_or(opt.moon_shadows));
             if (!session->begin_frame()) {
                 SDL_Delay(5);
                 continue;

@@ -69,6 +69,7 @@ struct SceneOptions {
     int anisotropy = 4; // anisotropic texture filtering: 1 (off), 2, 4, 8 or 16
     bool shadows = true; // the sun's shadows
     bool dark_shadows = false; // drawn while the sun gives no light too (render::ShadowOptions::skip_dark off)
+    bool moon_shadows = true;  // cast by the moon by night (render::ShadowOptions::moon)
     int lights_draw = 0;      // an experiment: ForwardRenderer::set_lights_draw (HeadsetOptions::lights_draw)
     bool join_draws = true;   // ForwardRenderer::set_join_draws (HeadsetOptions::join_draws)
     int lights_per_tile = 16; // the most lights a tile holds (render::LightTiles; HeadsetOptions::lights_per_tile)

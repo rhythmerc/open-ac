@@ -2142,7 +2142,8 @@ void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<
     shadow_reach_ = views.reach();
     shadow_frame_.moving = shadow_frame_.travelling = -1;
     const float sunlight = light.sun_strength * std::max(light.sun_color.x, std::max(light.sun_color.y, light.sun_color.z));
-    if (!shadows() || (shadow_options_.skip_dark && sunlight <= 0)) {
+    const bool moonlit = gr::dot(light.sky.glow, light.sky.glow) > 0;
+    if (!shadows() || (shadow_options_.skip_dark && sunlight <= 0) || (moonlit && !shadow_options_.moon)) {
         // (The track's cascades drawn before are kept: they hold for their cells and the sun they were drawn for.)
         shadow_frame_.cascades = 0;
         return;

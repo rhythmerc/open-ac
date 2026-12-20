@@ -686,6 +686,8 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::SetItemTooltip("The clouds' shadows where each falls on the track; off: all of it darker as one passes the car");
     ImGui::Checkbox("Moonlit sky", &live.look.moonlit_sky);
     ImGui::SetItemTooltip("The night sky and the moonlight brighter the higher the moon is, the sky brighter about it");
+    ImGui::Checkbox("Moon shadows", &live.moon_shadows);
+    ImGui::SetItemTooltip("Shadows cast by the moon by night (its shadow maps drawn as the sun's); off: none, its light everywhere");
     {
         // The levels as chosen go to the log too, as the options that give them.
         bool chosen = false;

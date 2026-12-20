@@ -51,7 +51,12 @@ is the weather's at the sun's height, as AC gives it (`ac::weather_light`): noth
   down it is the scene's one light in place of the sun's (`Lighting::sun`), shadows and all. Its shadows are read
   once a point (one bilinear comparison) where the sun's are read four times: by night the eyes' pixels cost 1.5 ms
   with the sun's filter on the Quest 3, and at the moon's light its softer edge does not show (0.02 of 255 apart on
-  average). Its disc is drawn 1.2 degrees across (twice and more the real one, to be seen), less behind clouds.
+  average). `--moon-shadows on | off` (the debug panel's Light › Moon shadows; on): off, none are drawn by night,
+  the moon lighting everything. What they show (2026-12-20, the simulated headset at 0:30, the moon 40 degrees up, a clear
+  sky, the Miata from the seat, eight places): mostly the car's own cabin, which off is lit through the body (the dash,
+  wheel, console, the mirror's rim: up to 20 to 40 of 255 where the picture is 1 to 5); the trees' and rails' shadows
+  on the road 1 to 3 levels. Their maps: 0.14 to 0.18 ms of the desktop's GPU, against 0.01 off; the eyes the same.
+  Its disc is drawn 1.2 degrees across (twice and more the real one, to be seen), less behind clouds.
 - Stars (`sky.frag` `stars_at`): one in fifty of the sky's cells 1/200 across, at a place of its own in it: 16,000, as
   many as the real sky has to magnitude 7, and their magnitudes as many: each one fainter three times as many stars (a
   sum growing as 10^(m / 2): about 5 to magnitude 0, 500 to 4, 5,000 to 6), each 2.5 times as bright as the next. Magnitude 0 is

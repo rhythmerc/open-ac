@@ -237,6 +237,9 @@ struct ShadowOptions {
     // None drawn (nor read) while the sun gives no light (Lighting::sun_strength or its colour 0: rain, AC's overcast
     // weathers, the dusk before the moon's light): the picture the same. False: drawn anyway (to compare).
     bool skip_dark = true;
+    // Cast by the moon too, where its light is the scene's (Lighting::Sky::glow set); false: none by night, its light
+    // falling everywhere.
+    bool moon = true;
 };
 
 struct ReflectionOptions {
@@ -317,6 +320,8 @@ public:
     bool prepare_samples(SDL_GPUSampleCount samples);
     SDL_GPUSampleCount samples() const { return target_.samples; }
     void set_skip_dark_shadows(bool on) { shadow_options_.skip_dark = on; }
+    void set_moon_shadows(bool on) { shadow_options_.moon = on; }
+    bool moon_shadows() const { return shadow_options_.moon; }
 
     // A model and where it stands.
     struct Item {

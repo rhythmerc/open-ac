@@ -450,7 +450,7 @@ int run_scene(const SceneOptions& options) {
         if (!opt.shadows) shadows.size = 0;
         if (opt.shadow_reach[0] > 0) std::copy(opt.shadow_reach, opt.shadow_reach + 3, shadows.distance);
         if (opt.others_shadows >= 0) shadows.travelling = opt.others_shadows;
-        shadows.skip_dark = !opt.dark_shadows;
+        shadows.skip_dark = !opt.dark_shadows, shadows.moon = opt.moon_shadows;
         std::optional<render::ForwardRenderer> renderer;
         const auto make_renderer = [&] {
             renderer.emplace(*gpu, render::ForwardRenderer::Target{gr::GpuContext::kColorFormat, depth_format, samples, false, 1}, shadows,

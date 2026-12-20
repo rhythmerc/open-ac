@@ -265,6 +265,7 @@
 //            the headset's options
 //   --no-shadows                                         the sun casts no shadows (track scene and headset)
 //   --dark-shadows on|off                                its shadows drawn while it gives no light too (off: left out)
+//   --moon-shadows on|off                                the moon's shadows by night (on)
 //   --reflection-size n                                  the reflection map's side (default 128; 0: the sky alone)
 //   --reflection-faces n                                 of its six faces, how many drawn again a frame (1 to 6; default 1)
 //   --wet-lamps n                                        the side of the map of lamps a wet road mirrors (default 128; 0: none)
@@ -1031,6 +1032,7 @@ int main(int argc, char** argv) {
         else if (a == "--lights-scale" && i + 1 < argc) headset.lights_scale = std::clamp(float(std::atof(argv[++i])), 1.0f, 4.0f);
         else if (a == "--no-shadows") scene.shadows = headset.shadows = false;
         else if (a == "--dark-shadows" && i + 1 < argc) scene.dark_shadows = headset.dark_shadows = std::string(argv[++i]) == "on";
+        else if (a == "--moon-shadows" && i + 1 < argc) scene.moon_shadows = headset.moon_shadows = std::string(argv[++i]) != "off";
         else if (a == "--shadow-reach" && i + 1 < argc) {
             float* r = scene.shadow_reach;
             if (std::sscanf(argv[++i], "%f,%f,%f", &r[0], &r[1], &r[2]) != 3 || !(r[0] > 0 && r[1] > r[0] && r[2] > r[1])) r[0] = 0;
