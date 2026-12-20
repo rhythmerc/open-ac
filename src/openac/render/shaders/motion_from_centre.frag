@@ -6,7 +6,9 @@
 // than the step before, a thing in front of the sight that it passes behind, it goes on. That thing's point now and the last frame (its depth and motion in the centre's picture, back through the centre's
 // views) seen by this eye now and the last frame: its motion and depth. Where nothing is met, the farthest thing seen on
 // the way (what the centre does not see past something in front of it: what lies behind), unless the sight's own way
-// shows the sky; then, or where nothing at all is seen, the sky (0). The depth written too, for what is carried with the eyes, drawn after it in both views.
+// shows the sky; then, or where nothing at all is seen, the sky (0). What is carried with the eyes is drawn before it, in both views: this
+// triangle lies at the far distance, so that no texel of theirs is looked up (and no depth is written, which would have each
+// one worked out first).
 // The motion (u_centre and o_motion) holds each texel's depth in w (reversed: the greater the nearer; 0 nothing drawn;
 // negative a moving item's, 1024 times it a mirror's: motion.frag).
 
@@ -73,7 +75,6 @@ void main() {
     if (!hit && seen && !open) found = farthest, found_at = farthest_at, hit = true;
     if (!hit) {
         o_motion = vec4(0.0);
-        gl_FragDepth = 0.0;
         return;
     }
     // The point now and the last frame, from the centre's texel (its middle) and depth.
@@ -85,7 +86,6 @@ void main() {
     const vec4 e_now = eye_now[v] * now, e_last = eye_last[v] * before;
     if (e_now.w <= 0.0 || e_last.w <= 0.0) {
         o_motion = vec4(0.0);
-        gl_FragDepth = 0.0;
         return;
     }
     vec3 motion = e_now.xyz / e_now.w - e_last.xyz / e_last.w;
@@ -93,5 +93,4 @@ void main() {
     const float depth = clamp(e_now.z / e_now.w, 0.0, 1.0);
     const float mark = found.w < -1.0 ? -1024.0 : found.w < 0.0 ? -1.0 : 1.0;
     o_motion = vec4(motion, depth * mark);
-    gl_FragDepth = depth;
 }

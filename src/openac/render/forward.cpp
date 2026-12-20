@@ -3360,8 +3360,7 @@ bool ForwardRenderer::draw_motion_centre(SDL_GPUCommandBuffer* cmd, const std::v
     return true;
 }
 
-bool ForwardRenderer::reproject_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& eyes, const Views& last_eyes,
-                                       float start, float y_sign) {
+bool ForwardRenderer::can_reproject_motion() {
     if (!centre_motion_ || edge_views_ != 2 || !create_edge_pipelines()) return false;
     SDL_GPUDevice* device = ctx_.device();
     if (!reproject_pipeline_ || reproject_depth_ != edge_depth_format_) {
@@ -3379,8 +3378,8 @@ bool ForwardRenderer::reproject_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderP
             pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
             pi.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
             pi.depth_stencil_state.enable_depth_test = true;
-            pi.depth_stencil_state.enable_depth_write = true;
-            pi.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_ALWAYS;
+            pi.depth_stencil_state.enable_depth_write = false;
+            pi.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER_OR_EQUAL; // (at depth 0: where nothing is drawn)
             pi.target_info.color_target_descriptions = &target;
             pi.target_info.num_color_targets = 1;
             pi.target_info.has_depth_stencil_target = true;
@@ -3395,8 +3394,13 @@ bool ForwardRenderer::reproject_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderP
             if (sh) SDL_ReleaseGPUShader(device, sh);
 #endif
         reproject_depth_ = edge_depth_format_;
-        if (!reproject_pipeline_) return false;
     }
+    return reproject_pipeline_ != nullptr;
+}
+
+bool ForwardRenderer::reproject_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& eyes, const Views& last_eyes,
+                                       float start, float y_sign) {
+    if (!can_reproject_motion()) return false;
     struct {
         float to_centre[2][16], eye_now[2][16], eye_last[2][16], centre_from[2][16], params[4], size[4];
     } u{};

@@ -1577,11 +1577,12 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
                                                         : SDL_BeginGPURenderPassWithViews(cmd, &mt, 1, &md, 2)) {
                         const SDL_GPUTextureFormat motion_format = edges ? SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT : warp.motion_format;
                         const float eyes_per_texel = float(part.w) / float(std::max(edges ? mw : warp.width, 1));
-                        // From the centre's: each eye's world from it, then the car they sit in over it.
-                        const bool carried_only = from_centre && fr.reproject_motion(cmd, pass, both, last_eyes, centre_start, motion_y);
+                        // From the centre's: the car they sit in, then each eye's world from it where the car is not.
+                        const bool carried_only = from_centre && fr.can_reproject_motion();
                         if (carried_only) fr.set_motion_items(render::ForwardRenderer::MotionItems::Carried);
                         fr.draw_motion(cmd, pass, scene.items(), both, last_eyes, carry, motion_format, warp.depth_format, motion_y, eyes_per_texel);
                         fr.set_motion_items(render::ForwardRenderer::MotionItems::All);
+                        if (carried_only) fr.reproject_motion(cmd, pass, both, last_eyes, centre_start, motion_y);
                         // (`carried`: scene_only's views are in the seated space, where what the car carries stays put.)
                         const bool known = scene_only || have_last_views;
                         if (!edges) SDL_EndGPURenderPass(pass);
@@ -1610,11 +1611,12 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
                     float centre_start = 0;
                     const bool from_centre = motion_from_centre(taa_w, taa_h, depth_format, last_views, gr::Mat4{}, 1.0f, centre_start);
                     if (SDL_GPURenderPass* pass = fr.begin_motion_edges(cmd, taa_w, taa_h, 2, depth_format)) {
-                        if (from_centre && fr.reproject_motion(cmd, pass, both, last_views, centre_start, 1.0f))
-                            fr.set_motion_items(render::ForwardRenderer::MotionItems::Carried);
+                        const bool carried_only = from_centre && fr.can_reproject_motion();
+                        if (carried_only) fr.set_motion_items(render::ForwardRenderer::MotionItems::Carried);
                         fr.draw_motion(cmd, pass, scene.items(), both, last_views, gr::Mat4{}, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
                                        depth_format, 1.0f, float(part.w) / float(taa_w));
                         fr.set_motion_items(render::ForwardRenderer::MotionItems::All);
+                        if (carried_only) fr.reproject_motion(cmd, pass, both, last_views, centre_start, 1.0f); // (where the car is not)
                         fr.end_motion(pass);
                         motion_drawn = true, motion_w = taa_w, motion_h = taa_h;
                     } else {

@@ -232,7 +232,8 @@ change it; one view instead of two took it to 1.85 ms.
 So the world's motion and depth are drawn once (`ForwardRenderer::draw_motion_centre`, `--motion-centre on|off`, on by
 default), into a picture of their own: a view as the first eye's, moved to the middle of the two, its sides opened
 by what half the eyes' distance apart shows of a thing 0.8 m away (and a margin), at the eyes' texels a degree. The
-car the eyes sit in is too near for that, and is still drawn into each eye's motion after.
+car the eyes sit in is too near for that, and is still drawn into each eye's motion, first: the rest is
+then worked out only where the car is not.
 
 Each eye's texel then follows its own line of sight through the centre's picture (`ForwardRenderer::reproject_motion`,
 `motion_from_centre.frag`): from 0.8 m out to the far distance, a step a texel of the centre's picture (seven or so at

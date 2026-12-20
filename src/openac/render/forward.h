@@ -502,8 +502,8 @@ public:
     // the motion's time): what is not carried with the eyes drawn (as draw_motion draws) in one view between them,
     // `centre` (and `last_centre`, its last frame's, as draw_motion's `last_views`), wide enough for both eyes' sight of
     // what is farther than the nearest it is looked for (reproject_motion), into a w x h target of its own; then in
-    // begin_motion_edges' pass of both eyes, reproject_motion makes each eye's from it, and draw_motion with
-    // MotionItems::Carried draws what is carried with the eyes (the car the eyes sit in) over it in both views.
+    // begin_motion_edges' pass of both eyes, draw_motion with MotionItems::Carried draws what is carried with the eyes (the
+    // car the eyes sit in) in both views, and reproject_motion makes each eye's from it wherever nothing of that is.
     // `eyes_per_texel` as draw_motion's. Returns false when it was not drawn.
     // The world's cut-out meshes (alpha-tested: foliage's cards; not the cars') left out of the motion pass past `m`
     // metres from the eyes (to their sphere): their pixels take the motion and depth of what is behind them, the ground
@@ -523,6 +523,10 @@ public:
     // along each texel's sight from `start` (the eyes' reversed depth of the nearest point looked for) out, the first
     // thing the centre's picture shows there (shaders/motion_from_centre.frag), seen from the eye now (`eyes`) and the
     // last frame (`last_eyes`, as draw_motion's `last_views`). `y_sign` as draw_motion's.
+    // Drawn after what is carried with the eyes: only where the pass has nothing yet (what is carried hides the world,
+    // whatever their depths: nothing of the world is between the eyes and the car they sit in). Its depth only in w.
+    // can_reproject_motion: whether it will, asked in that pass before anything is drawn (else all is drawn in both views).
+    bool can_reproject_motion();
     bool reproject_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& eyes, const Views& last_eyes, float start,
                           float y_sign);
     // Which items draw_motion draws: all; the world's (still or going their own way); those carried with the eyes
