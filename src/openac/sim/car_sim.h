@@ -89,6 +89,7 @@ public:
     // time (8 mm/s on 20%); the engine's drive or a hit lets it go.
     static constexpr double kPinSpeed = 0.1, kPinTime = 0.004;
     static constexpr double kShiftTime = 0.12; // s with the clutch out at a shift
+    static constexpr double kSpentRevs = 0.99; // of the engine's top rpm: where the automatic gearbox shifts up whatever UP says
     CarSim(CarSpec spec, const Ground& ground);
 
     // The player's choice of ABS and traction control, and whether each is working in this car by it.
@@ -152,7 +153,9 @@ private:
     void tyre_force(const TyreSpec& t, double dx, double dy, double kappa, double tan_alpha, double& fx, double& fy) const;
     void shift_logic(const Controls& c);
     std::array<double, 4> drive_share() const; // each wheel's share of the drive
+    double gear_ratio(int gear) const;         // engine turns to a wheel's, the final drive in it; 0 in neutral
     double gear_rpm(int gear) const;           // the engine's rpm the car's speed over the ground makes in a gear
+    double wheel_rpm(int gear) const;          // the one the driven wheels' spin makes
     double engine_torque(double throttle, double rpm);
 
     CarSpec spec_;
@@ -162,6 +165,7 @@ private:
     std::array<Corner, 4> corners_{};
     M3 inertia_, inertia_inv_;
     double shift_wait_ = 0;
+    double top_rpm_ = 0; // the limiter, or where the torque has all but died before it
     double last_clutch_torque_ = 0; // N m the clutch carried the step before (+ the engine driving)
     // An aid at work: its slip ratio limit, how often it decides, and what it decided last (ABS: each wheel's brake let
     // through; traction control: the throttle let through).
