@@ -55,7 +55,7 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 layers;   // x: 0 the texture alone, 1 times detail r at the UVs times scale.x, 2 times the four details weighed by
                    // the mask, each at the model's x and z (metres) times its scale, their alpha times the texture's and the gain the specular's weight,
                    // 3 the same with each at the UVs times its scale and scale_v, 4 times 1 + gain (detail r - 0.5) at
-                   // the model's x and z times scale.x and scale_v.x; y: gain; z: 0; w: the reflection map's side once it is drawn (else 0)
+                   // the model's x and z times scale.x and scale_v.x; y: gain; z: the exposure's curve (exposed()); w: the reflection map's side once it is drawn (else 0)
     vec4 scale;    // the details' multipliers (r, g, b, a)
     vec4 sun_color; // rgb: the sun's colour (times sun.w); w: added to the pictures' mip level (0; below: sharper)
     vec4 horizon;  // rgb: the sky's colour at the horizon (display space); w: the most of the fog's share (0: none)
@@ -98,7 +98,7 @@ layout(set = 3, binding = 0) uniform FragmentUniforms {
     vec4 cabin;       // rgb: the ambient light where the car itself hides all the sky (Lighting::cabin_ambient,
                       // cabin_bounce; `ambient` where it hides none)
     vec4 haze;        // rgb: the haze's colour towards the sun (display space); w: how far it goes to it (0: not)
-    vec4 haze_way;    // xyz: towards the sun (world, unit)
+    vec4 haze_way;    // xyz: towards the sun (world, unit); w: the exposure's gain (exposed(); 0: none)
 #ifdef RIPPLES
     vec4 glints;      // rain landing on a wet road, with the puddles (Lighting::Landing; docs/RAIN.md "Rain landing on the
                       // road far off"): x the drops a square metre holds at once (0: none); y the time in their lives
@@ -182,6 +182,7 @@ layout(set = 3, binding = 2) uniform MirrorUniforms {
 layout(location = 0) out vec4 o_color;
 
 #include "sky.glsl"
+#include "expose.glsl"
 
 // From the pixel's place to the eye that sees it.
 vec3 to_eye() { return eye_at[v_view].xyz - v_world; }
@@ -973,6 +974,7 @@ void main() {
         }
     }
     if (ground_shown) lit = mix(lit, ground_tint < 0.5 ? vec3(0.0, 0.5, 0.0) : ground_tint < 1.5 ? vec3(0.0, 0.0, 0.6) : ground_tint < 2.5 ? vec3(0.6, 0.0, 0.0) : vec3(0.5, 0.5, 0.0), 0.5);
+    lit = exposed(lit, haze_way.w, layers.z);
     if (target.x != 1.0) lit = pow(max(lit, vec3(0.0)), vec3(target.x));
 #ifdef CUTOUT
     o_color = vec4(lit, target.y > 0.5 ? c.a : maps.w > 2.5 ? cube_depth_written() : maps.w > 1.5 ? gl_FragCoord.z : maps.w < 0.0 ? maps.w : cover);

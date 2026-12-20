@@ -216,6 +216,7 @@ struct WindscreenFragmentUniforms {
     float dried[Windscreen::kGlasses * Windscreen::kPast / 4][4];
     float slipping[4];
     float film[4];
+    float exposure[4]; // its gain (0: none) and curve (expose.glsl)
 };
 static_assert(Windscreen::kGlasses * Windscreen::kPast == 36, "windscreen.frag's past and dried");
 static_assert(Windscreen::kCellsX * Windscreen::kCellsY == 72 * 16, "windscreen.frag's array");
@@ -825,6 +826,7 @@ void ForwardRenderer::draw_windscreen(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPa
         fu.eye[v][0] = e.x, fu.eye[v][1] = e.y, fu.eye[v][2] = e.z;
     }
     fu.frame[0] = w.slot, fu.frame[1] = w.flow, fu.frame[2] = w.clock, fu.frame[3] = w.fill;
+    if (exposed(light, Eyes)) fu.exposure[0] = light.exposure, fu.exposure[1] = light.exposure_curve;
     fu.look[0] = w.streak, fu.look[1] = w.size, fu.look[2] = output_power(light, Eyes), fu.look[3] = mark_moving_ ? 1.0f : 0.0f;
     fu.extent[0] = w.lo[0], fu.extent[1] = w.lo[1], fu.extent[2] = w.hi[0], fu.extent[3] = w.hi[1];
     fu.sky[0] = w.sky.x, fu.sky[1] = w.sky.y, fu.sky[2] = w.sky.z, fu.sky[3] = reflection_ready() ? 1.0f : 0.0f;
@@ -1188,7 +1190,7 @@ void ForwardRenderer::draw_rain(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
     }
     std::copy(std::begin(r->heights), std::end(r->heights), u.heights);
     const SDL_GPUTextureSamplerBinding ground = ground_light_uniforms(views, r->lamp_light ? kRainGroundLight : 0.0f, u.ground);
-    const RainFragmentUniforms f{{output_power(light, Eyes), mark_moving_ ? 1.0f : 0.0f, 0, 0}};
+    const RainFragmentUniforms f{{output_power(light, Eyes), mark_moving_ ? 1.0f : 0.0f, 0, exposed(light, Eyes) ? light.exposure : 1.0f}};
     SDL_BindGPUGraphicsPipeline(pass, rain_);
     SDL_BindGPUVertexSamplers(pass, 0, &ground, 1);
     SDL_PushGPUVertexUniformData(cmd, 0, &u, sizeof(u));
@@ -1263,7 +1265,7 @@ void ForwardRenderer::draw_splashes(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass
         std::copy(a, a + 4, u.section_at[k]), std::copy(n, n + 4, u.section_of[k]);
     }
     const SDL_GPUTextureSamplerBinding ground = ground_light_uniforms(views, r->lamp_light ? kSplashGroundLight * t.ground_light : 0.0f, u.ground);
-    const RainFragmentUniforms f{{output_power(light, Eyes), mark_moving_ ? 1.0f : 0.0f, 0, 0}};
+    const RainFragmentUniforms f{{output_power(light, Eyes), mark_moving_ ? 1.0f : 0.0f, 0, exposed(light, Eyes) ? light.exposure : 1.0f}};
     SDL_BindGPUGraphicsPipeline(pass, splash_);
     SDL_BindGPUVertexSamplers(pass, 0, &ground, 1);
     SDL_BindGPUVertexStorageBuffers(pass, 0, &splash_ground_, 1);
@@ -1329,6 +1331,7 @@ void ForwardRenderer::draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     fu.ambient[0] = sky.ambient.x, fu.ambient[1] = sky.ambient.y, fu.ambient[2] = sky.ambient.z;
     fu.ambient[3] = sky.fog;
     fu.target[0] = output_power(light, into);
+    if (exposed(light, into)) fu.target[1] = light.exposure, fu.target[2] = light.exposure_curve;
     fu.target[3] = light.linear ? 1.0f : 0.0f;
     // The clouds' light (sky.glsl cloud_color): (1 - CUTOFF) / 2 of the sun's and the ambient light's colours, and
     // CUTOFF / 2 of their own (COLOR, at most 1) times the pictures' shade.
@@ -1852,6 +1855,8 @@ ForwardRenderer::~ForwardRenderer() {
         if (t) SDL_ReleaseGPUTexture(d, t);
     if (cover_fence_) SDL_WaitForGPUFences(d, true, &cover_fence_, 1), SDL_ReleaseGPUFence(d, cover_fence_);
     if (cover_download_) SDL_ReleaseGPUTransferBuffer(d, cover_download_);
+    if (meter_fence_) SDL_WaitForGPUFences(d, true, &meter_fence_, 1), SDL_ReleaseGPUFence(d, meter_fence_);
+    if (meter_download_) SDL_ReleaseGPUTransferBuffer(d, meter_download_);
     for (MirrorTarget& m : mirrors_) release_mirror(d, m);
     for (SDL_GPUBuffer* b : light_buffers_)
         if (b) SDL_ReleaseGPUBuffer(d, b);
@@ -3066,6 +3071,7 @@ void ForwardRenderer::draw_mesh(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
             if (most > 0) fu.haze[0] = 0.95f * g.x / most, fu.haze[1] = 0.95f * g.y / most, fu.haze[2] = 0.95f * g.z / most, fu.haze[3] = 0.85f * light.sun_haze * most * (1 - sky.fog);
             fu.haze_way[0] = way.x, fu.haze_way[1] = way.y, fu.haze_way[2] = way.z;
         }
+        if (exposed(light, into)) fu.haze_way[3] = light.exposure, fu.layers[2] = light.exposure_curve;
         fu.maps[0] = maps ? 1.0f : 0.0f;
         fu.maps[1] = !mirror ? 0.0f : mirror->model ? 2.0f : 1.0f;
         fu.maps[2] = float(mirror_layer);
@@ -3608,6 +3614,14 @@ void ForwardRenderer::bind_lights_low(SDL_GPURenderPass* pass, bool eyes) {
     SDL_BindGPUFragmentStorageTextures(pass, 0, &wet, 1);
 }
 
+namespace {
+float from_half(Uint16 h) {
+    const int e = (h >> 10) & 31, f = h & 1023;
+    const float v = e == 0 ? std::ldexp(float(f), -24) : std::ldexp(float(f | 1024), e - 25);
+    return (h & 0x8000) ? -v : v;
+}
+} // namespace
+
 bool ForwardRenderer::request_cover(const std::vector<Item>& items, float x0, float z0, float cell, int side, float low, float high) {
     if (cover_fence_ || side <= 0 || cell <= 0 || !(high > low)) return false;
     const float range = high - low;
@@ -3682,11 +3696,6 @@ bool ForwardRenderer::take_cover(std::vector<float>& heights, float& x0, float& 
     const auto* p = static_cast<const Uint16*>(SDL_MapGPUTransferBuffer(device, cover_download_, false));
     if (!p) return false;
     heights.resize(size_t(cover_side_) * size_t(cover_side_));
-    const auto from_half = [](Uint16 h) {
-        const int e = (h >> 10) & 31, f = h & 1023;
-        const float v = e == 0 ? std::ldexp(float(f), -24) : std::ldexp(float(f | 1024), e - 25);
-        return (h & 0x8000) ? -v : v;
-    };
     // Its first row the grid's (clip y +1 at z0: the target's top row).
     for (size_t k = 0; k < heights.size(); ++k) {
         const float w = from_half(p[k * 4 + 3]);
@@ -3694,6 +3703,54 @@ bool ForwardRenderer::take_cover(std::vector<float>& heights, float& x0, float& 
     }
     SDL_UnmapGPUTransferBuffer(device, cover_download_);
     x0 = cover_x_, z0 = cover_z_, cell = cover_cell_, side = cover_side_;
+    return true;
+}
+
+bool ForwardRenderer::request_meter() {
+    if (meter_fence_ || !reflection_ready() || !reflection_texture_) return false;
+    SDL_GPUDevice* device = ctx_.device();
+    if (SDL_GetGPUShaderFormats(device) & SDL_GPU_SHADERFORMAT_PRIVATE) return false; // (as request_cover)
+    int level = 0;
+    while ((reflection_options_.size >> level) > kMeterSide) ++level;
+    const int side = reflection_options_.size >> level;
+    const Uint32 face = Uint32(side * side) * SDL_GPUTextureFormatTexelBlockSize(reflection_format_);
+    if (!meter_download_) {
+        SDL_GPUTransferBufferCreateInfo ti{};
+        ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, ti.size = Uint32(kMeterSide * kMeterSide * 6 * 8);
+        meter_download_ = SDL_CreateGPUTransferBuffer(device, &ti);
+        if (!meter_download_) return false;
+    }
+    SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
+    if (!cmd) return false;
+    if (SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd)) {
+        for (int f = 0; f < 6; ++f) {
+            SDL_GPUTextureRegion src{};
+            src.texture = reflection_texture_, src.mip_level = Uint32(level), src.layer = Uint32(f);
+            src.w = src.h = Uint32(side), src.d = 1;
+            SDL_GPUTextureTransferInfo dst{};
+            dst.transfer_buffer = meter_download_, dst.offset = face * Uint32(f);
+            SDL_DownloadFromGPUTexture(copy, &src, &dst);
+        }
+        SDL_EndGPUCopyPass(copy);
+    }
+    meter_fence_ = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+    gr::note_gpu_submits(device, 1);
+    meter_side_ = side;
+    return meter_fence_ != nullptr;
+}
+
+bool ForwardRenderer::take_meter(std::vector<gr::Vec3>& texels, int& side) {
+    SDL_GPUDevice* device = ctx_.device();
+    if (!meter_fence_ || !SDL_QueryGPUFence(device, meter_fence_)) return false;
+    SDL_ReleaseGPUFence(device, meter_fence_), meter_fence_ = nullptr;
+    const void* p = SDL_MapGPUTransferBuffer(device, meter_download_, false);
+    if (!p) return false;
+    side = meter_side_;
+    texels.resize(size_t(6 * side * side));
+    const bool half = reflection_format_ == SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+    const auto at = [&](size_t k) { return half ? from_half(static_cast<const Uint16*>(p)[k]) : float(static_cast<const Uint8*>(p)[k]) / 255.0f; };
+    for (size_t k = 0; k < texels.size(); ++k) texels[k] = {at(k * 4), at(k * 4 + 1), at(k * 4 + 2)};
+    SDL_UnmapGPUTransferBuffer(device, meter_download_);
     return true;
 }
 

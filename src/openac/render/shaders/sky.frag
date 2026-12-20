@@ -11,7 +11,7 @@ layout(set = 3, binding = 0) uniform SkyFragmentUniforms {
     vec4 overhead;  // rgb, display space
     vec4 sun;       // xyz: towards the sun (world, unit)
     vec4 sun_color; // rgb: the sun's colour, display space
-    vec4 target;    // x: the power the colour is raised to as it is written; w: 1 when lit in linear light
+    vec4 target;    // x: the power the colour is raised to as it is written; yz: the exposure's gain and curve (exposed()); w: 1 when lit in linear light
     vec4 ambient;   // rgb: the ambient light's colour, display space; w: the share of the sky the fog hides
     vec4 cloud_light; // sky.glsl cloud_color's `light`
     vec4 clouds;      // x: COVER (0: no clouds)
@@ -38,6 +38,7 @@ layout(set = 2, binding = 2) uniform sampler3D sky_table; // light::Atmosphere's
 layout(location = 0) out vec4 o_color;
 
 #include "sky.glsl"
+#include "expose.glsl"
 
 // A number 0 <= h < 1 for each cell of a grid (a hash of its corner).
 float hash(vec3 p) {
@@ -194,6 +195,7 @@ void main() {
     }
     if (sim.x > 0.0 && stars.w <= 0.0 && moon.w <= 0.0) c += (hash(vec3(gl_FragCoord.xy, 7.0)) - 0.5) / 255.0; // (its gradients too)
     if (target.w > 0.5) c = pow(max(c, vec3(0.0)), vec3(2.2));
+    c = exposed(c, target.y, target.z);
     if (target.x != 1.0) c = pow(max(c, vec3(0.0)), vec3(target.x));
     o_color = vec4(c, 1.0);
 }

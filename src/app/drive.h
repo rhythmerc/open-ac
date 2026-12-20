@@ -290,6 +290,7 @@ public:
     const light::Look& look() const { return look_; }
     double lights_ms() const { return lights_ms_; } // look_from()'s listing of the lights (the track's, the cars')
     void set_look(const light::Look& look);
+    const light::Exposure& exposure() const { return exposure_; }
     const light::LightLevels& light_levels() const { return light_levels_; }
     void set_light_levels(const light::LightLevels& l) { light_levels_ = l, relight(); }
     bool has_csp_config() const { return csp_ != nullptr; }
@@ -572,6 +573,14 @@ private:
     uint32_t floor_frame_ = 0;
     light::Look look_;
     light::LightLevels light_levels_;
+    // The eyes' exposure (Look::exposure): how much it counts by the day (0: off, or night), the light it meets.
+    void expose();
+    void meter_light(render::ForwardRenderer& fr);
+    float exposure_by_day_ = 0;
+    light::Exposure exposure_;
+    std::vector<gt3r::render::Vec3> meter_texels_;
+    int meter_frames_ = 0;
+    bool exposure_said_ = false;
     bool moonlit_ = false; // light_'s sun is the moon (light::day_light: from 2 degrees down)
     double csp_clock_ = 0;
     std::vector<render::Light> lights_; // this frame's, besides the sun (look_from)

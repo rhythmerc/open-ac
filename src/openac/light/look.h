@@ -6,6 +6,8 @@
 #include <optional>
 #include <string_view>
 
+#include "openac/light/exposure.h"
+
 namespace openac::light {
 
 struct Look {
@@ -52,6 +54,11 @@ struct Look {
     bool simulated_sky = false;
     // The procedural clouds' shadows where each falls (render::CloudShadows), not the whole scene darker as one passes the car.
     bool cloud_shade = false;
+    // The eyes' exposure following the light of the world ahead (light/exposure.h), the brightest bent short of white; and
+    // the day's sun harder against a deeper shade (kHardSun, kHardShade). In linear light alone, by day. Neither
+    // Enhanced's: by hand, until judged in the headset.
+    bool exposure = false, hard_sun = false;
+    static constexpr float kHardSun = 2.1f / 1.56f, kHardShade = 2.0f / 3;
     // The cars wet in the rain (docs/RAIN.md "Wet cars"): as wet as the road, their paint, glass and chrome mirroring
     // more and more sharply, their tyres, rubber and plastics darker and glossier (render::Lighting::car_wetness).
     bool car_wet = false;
@@ -78,6 +85,7 @@ struct Look {
         cabin_bounce = p.cabin_bounce;
         moonlit_sky = p.moonlit_sky, sun_glare = p.sun_glare, sun_haze = p.sun_haze, sky_shade = p.sky_shade;
         simulated_sky = p.simulated_sky, cloud_shade = p.cloud_shade;
+        if (!on) exposure = hard_sun = false; // (Enhanced has neither, and leaves them as they are)
         if (!on || headlamps == Headlamps::Off) headlamps = p.headlamps;
     }
     // Any of those switches on (a mixture from the debug panel too): Enhanced; all off, Vanilla.
@@ -120,6 +128,7 @@ struct Look {
 // the night sky's own brightness times this (light::scale_night_sky); the stars' (--stars); the moon's glare (--moon-glow).
 struct LightLevels {
     float ambient = 0.15f, moon = 1, night_sky = 1, stars = 1, moon_glow = 1;
+    ExposureTuning exposure; // how the exposure follows the light (--exposure-tuning; with Look::exposure)
     bool operator==(const LightLevels&) const = default;
 };
 

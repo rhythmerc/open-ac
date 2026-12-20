@@ -714,6 +714,46 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::EndChild();
 }
 
+// The eyes' exposure following the light ahead (docs/LIGHTING.md "Exposure").
+void HeadsetMenu::draw_exposure(float height, Live& live) {
+    Columns c({1, 1}, height);
+    light::ExposureTuning& e = live.light_levels.exposure;
+    bool chosen = false;
+    const auto slider = [&](const char* name, const char* id, float& value, float least, float most, const char* shown, const char* tip) {
+        labeled(name, [&] { ImGui::SliderFloat(id, &value, least, most, shown, ImGuiSliderFlags_AlwaysClamp); });
+        chosen |= ImGui::IsItemDeactivatedAfterEdit();
+        ImGui::SetItemTooltip("%s", tip);
+    };
+    c.begin("exposure");
+    ImGui::TextDisabled("Exposure");
+    ImGui::BeginDisabled(!live.look.linear);
+    ImGui::Checkbox("Follow the light", &live.look.exposure);
+    ImGui::SetItemTooltip("The picture brighter where the world ahead is dark, the bright sky bent short of white (in linear light, by day)");
+    ImGui::Checkbox("Hard sun", &live.look.hard_sun);
+    ImGui::SetItemTooltip("The day's sun a third stronger, its shade a third deeper (in linear light)");
+    ImGui::EndDisabled();
+    if (live.look.exposure && live.exposure_met) ImGui::Text("Light ahead %.1f, exposure %+.2f stops", double(live.exposure_light), double(live.exposure_stops));
+    else ImGui::TextDisabled("Not following");
+    slider("Strength", "##exposure-strength", e.strength, 0, 1, "%.2f", "How much of the difference it makes up (0: none, the bend alone; 1: every place as bright)");
+    slider("Even at", "##exposure-target", e.target, -8, -1, "%.1f", "The light ahead drawn as it is: darker places go brighter, brighter ones darker");
+    fit("Exposure");
+    ImGui::EndChild();
+    c.begin("exposure-limits");
+    ImGui::TextDisabled("Limits");
+    slider("Brightest", "##exposure-lightest", e.lightest, 0, 3, "+%.2f stops", "The most it brightens (+1: twice the light)");
+    slider("Darkest", "##exposure-darkest", e.darkest, 0, 3, "-%.2f stops", "The most it darkens");
+    slider("Takes", "##exposure-seconds", e.seconds, 0.1f, 5, "%.1f s", "How long it takes to follow (half that into the light)");
+    slider("Window", "##exposure-window", e.window, 5, 90, "%.0f deg", "How far about the road ahead it looks: smaller, the middle alone");
+    if (ImGui::Button("As made")) e = {}, chosen = true;
+    if (chosen)
+        std::printf("exposure: --exposure-tuning %.2f,%.2f,%.2f,%.2f,%.0f,%.2f\n", double(e.strength), double(e.target), double(e.darkest), double(e.lightest), double(e.window), double(e.seconds));
+    // (As the light's page: kept by a restart.)
+    chosen_.look = current_.look = live.look;
+    chosen_.light_levels = current_.light_levels = live.light_levels;
+    fit("Limits");
+    ImGui::EndChild();
+}
+
 // The motion wheel and what the controllers carry.
 void HeadsetMenu::draw_wheel(float height, Live& live) {
     Columns c({1.0f, 1.0f}, height);
@@ -894,7 +934,7 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
         const bool tabs = ImGui::BeginTabBar("pages");
         ImGui::PopStyleVar();
         if (tabs) {
-            static const char* const kNames[kTabs] = {"Drive", "Display", "Light", "Wheel"};
+            static const char* const kNames[kTabs] = {"Drive", "Display", "Light", "Exposure", "Wheel"};
             for (int t = 0; t < kTabs; ++t) {
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, tab_padding);
                 const bool open = ImGui::BeginTabItem(kNames[t], nullptr, show_ == t ? ImGuiTabItemFlags_SetSelected : 0);
@@ -904,6 +944,7 @@ HeadsetMenu::Action HeadsetMenu::draw(int w, int h, double dt, const Pointer& po
                 if (t == 0) draw_drive(page_h);
                 else if (t == 1) draw_display(page_h, live);
                 else if (t == 2) draw_light(page_h, live);
+                else if (t == 3) draw_exposure(page_h, live);
                 else draw_wheel(page_h, live);
                 ImGui::EndTabItem();
             }

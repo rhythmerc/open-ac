@@ -163,6 +163,9 @@ struct Lighting {
     // has it, the same all round).
     float sun_haze = 0;
     gr::Vec3 haze_colour{0, 0, 0}; // that light's colour, display space (zero: light::sun_glow's hue)
+    // The eyes' picture times this (0: as it is; light/exposure.h, linear light alone), and how far the brightest of it is
+    // bent short of white (0 .. 1; shaders/expose.glsl). The mirrors' picture and the reflection map are kept as lit.
+    float exposure = 0, exposure_curve = 0;
     // The clouds' shadows over the ground (null: none drawn), kept by the caller while drawn.
     const CloudShadows* cloud_shadows = nullptr;
     // A lightning bolt (null: none), kept by the caller while drawn: drawn after the sky in the eyes' pass alone.
@@ -556,6 +559,12 @@ public:
     // the GPU has drawn them, and where they lie; else false.
     bool request_cover(const std::vector<Item>& items, float x0, float z0, float cell, int side, float low, float high);
     bool take_cover(std::vector<float>& heights, float& x0, float& z0, float& cell, int& side);
+    // The world's light about the car, for the exposure's meter (light::metered): the reflection map at kMeterSide texels a
+    // side, its six faces one after another, read back by a copy of its own. request_meter asks (false while one is on its
+    // way, or there is no map); take_meter gives it once the GPU has it, a frame or two later, else false.
+    static constexpr int kMeterSide = 16;
+    bool request_meter();
+    bool take_meter(std::vector<gr::Vec3>& texels, int& side);
     // Whether the ground maps' rows run against the world's z (the eyes read them flipped): -1 so, 1 not.
     void set_ground_rows(float sign) { ground_rows_ = sign; }
     void set_ground_show(bool on) { ground_show_ = on; } // the pixels that take them tinted green (a check)
@@ -812,6 +821,7 @@ private:
     bool slot8_mirror_ = false; // a mirror's picture bound in u_mirror's place this pass (not the puddles' map)
     bool create_puddles();
     SDL_GPUBuffer* light_buffer(Uint32 bytes);
+    static bool exposed(const Lighting& light, Into into) { return into == Eyes && light.linear && light.exposure > 0; }
     float output_power(const Lighting& light, Into into) const; // what the lit colour is raised to as it is written
     void draw_sky(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, const Views& views, const Lighting& light,
                   SDL_GPUGraphicsPipeline* pipeline, Into into);
@@ -965,6 +975,9 @@ private:
     SDL_GPUTransferBuffer* cover_download_ = nullptr;
     SDL_GPUFence* cover_fence_ = nullptr;
     int cover_side_ = 0, cover_made_side_ = 0;
+    SDL_GPUTransferBuffer* meter_download_ = nullptr; // request_meter's
+    SDL_GPUFence* meter_fence_ = nullptr;
+    int meter_side_ = 0;
     float cover_x_ = 0, cover_z_ = 0, cover_cell_ = 0, cover_low_ = 0, cover_range_ = 0;
     SDL_GPUGraphicsPipeline* cover_motion_[4] = {};
     SDL_GPUTextureFormat cover_motion_formats_[2] = {SDL_GPU_TEXTUREFORMAT_INVALID, SDL_GPU_TEXTUREFORMAT_INVALID};

@@ -1773,7 +1773,7 @@ void Drive::relight() {
         // is drawn from the display-space colours and decoded after), and the sun and the ambient light rebalanced:
         // scaled so the result comes closest to AC's picture (the sun fitted on the Nordschleife's grid, the ambient light
         // over four clear and two overcast sets of views: docs/formats/assetto_corsa.md "Light"; light::LightLevels).
-        constexpr float kSun = 1.56f;
+        const float kSun = look_.hard_sun && weather_ ? 1.56f * light::Look::kHardSun : 1.56f, deeper = look_.hard_sun && weather_ ? light::Look::kHardShade : 1.0f;
         render::Lighting& lt = light_;
         auto decode = [](gr::Vec3 c) { return gr::Vec3{std::pow(c.x, 2.2f), std::pow(c.y, 2.2f), std::pow(c.z, 2.2f)}; };
         lt.linear = true;
@@ -1782,18 +1782,34 @@ void Drive::relight() {
         // instead, so a surface it lights shows as in display space: the ambient light going to its decoding as the
         // night comes on, and the moon's light decoded (without the sun's scale; it comes in from 4 degrees down,
         // after the sun's light is gone).
-        const gr::Vec3 shade = weather_ && look_.sky_shade ? light::sky_shade(lt.sky) : gr::Vec3{1, 1, 1}, day = lt.ambient * (light_levels_.ambient * (1 - night));
+        const gr::Vec3 shade = weather_ && look_.sky_shade ? light::sky_shade(lt.sky) : gr::Vec3{1, 1, 1}, day = lt.ambient * (light_levels_.ambient * deeper * (1 - night));
         lt.ambient = gr::Vec3{day.x * shade.x, day.y * shade.y, day.z * shade.z} + decode(lt.ambient) * night;
         if (moonlit_) lt.sun_color = decode(lt.sun_color);
         else lt.sun_strength *= kSun;
         lt.fog = decode(lt.fog);
     }
+    exposure_by_day_ = look_.exposure && look_.linear && weather_ ? 1 - night : 0;
     sun_unshaded_ = light_.sun_strength, highlight_unshaded_ = light_.highlight;
     clear_light_ = light_;
     shade_sun();
 }
 
+void Drive::expose() {
+    // (By day: the night's own levels are its look, light/day.h; fading out with the day.)
+    light_.exposure = exposure_by_day_ > 0 && exposure_.met() ? std::exp2(exposure_.stops() * exposure_by_day_) : 0.0f;
+    light_.exposure_curve = exposure_by_day_;
+}
+
+void Drive::meter_light(render::ForwardRenderer& fr) {
+    if (exposure_by_day_ <= 0) return;
+    if (int side = 0; fr.take_meter(meter_texels_, side))
+        exposure_.meter(light::metered(meter_texels_, side, has_car() ? car_heading() : gr::Vec3{0, 0, 1}, light_levels_.exposure.window));
+    // (Some ten times a second: the exposure takes a second to follow.)
+    if (++meter_frames_ >= 6 && fr.request_meter()) meter_frames_ = 0;
+}
+
 void Drive::shade_sun() {
+    expose();
     // In a cloud's shadow the sun's light falls to a sixth of it at most (its light scattered through the cloud
     // stays), and its highlights with it.
     // (Each place by its own cloud where their shadows are mapped: forward.vert.)
@@ -2422,6 +2438,7 @@ void Drive::cast_rain_cover(const gr::Vec3& eyes) {
 }
 
 void Drive::draw_cover(render::ForwardRenderer& fr) {
+    meter_light(fr);
     // The same grid as the collision's rays (cast_rain_cover), its heights from 100 m under the eyes to 40 m over them.
     constexpr int kSide = render::RainDrops::kCover;
     constexpr float kCell = 3;
@@ -2929,7 +2946,12 @@ void Drive::advance(const sim::Controls& input, double seconds, bool pad) {
         const float open = light::open_road(rain_drops_, car_position(), car_heading());
         road_open_ += (open - road_open_) * float(1 - std::exp(-std::max(seconds, 0.0) / 0.25));
     }
+    if (const bool first = exposure_.met() && !exposure_said_; exposure_.step(seconds, light_levels_.exposure), first) {
+        exposure_said_ = true;
+        std::printf("exposure: the light ahead %.2f (a logarithm, base 2), %+.2f stops\n", double(exposure_.light()), double(exposure_.stops()));
+    }
     if (light_.sky.procedural || look_.raining() || look_.cabin_bounce) shade_sun();
+    else expose();
     if (!sim_) return;
     sim::Controls c = input;
     if (pad && held_) pad_steering_.release(steer_input_); // the hands let go of the motion wheel

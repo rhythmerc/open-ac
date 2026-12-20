@@ -8,7 +8,7 @@ layout(location = 1) in vec4 v_shape;
 layout(location = 2) in vec4 v_color;
 
 layout(set = 3, binding = 0) uniform SplashFragmentUniforms {
-    vec4 target; // x: the power the colour is raised to as it is written; y: 1 to mark the alpha
+    vec4 target; // x: the power the colour is raised to as it is written; y: 1 to mark the alpha; w: the exposure's gain
 };
 
 layout(location = 0) out vec4 o_color;
@@ -30,6 +30,7 @@ void main() {
         a += 0.6 * exp(-y * y / 0.01) * (1.0 - x * x); // where it struck
     }
     a = clamp(a, 0.0, 1.0) * v_color.a;
-    const vec3 light = target.x != 1.0 ? pow(max(v_color.rgb, vec3(0.0)), vec3(target.x)) : v_color.rgb;
+    const vec3 seen = v_color.rgb * target.w;
+    const vec3 light = target.x != 1.0 ? pow(max(seen, vec3(0.0)), vec3(target.x)) : seen;
     o_color = vec4(light * a, target.y > 0.5 ? min(a * 6.0, 1.0) : 0.0);
 }

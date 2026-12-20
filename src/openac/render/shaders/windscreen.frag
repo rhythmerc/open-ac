@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 // Rain on the car's glass (render/windscreen.h): which drop, if any, covers this point of the glass, and how it looks.
 // On the windscreen, each slot of its grid (moving up and across it with the air's flow and a turn's force) holds the
 // last drop the rain gave it, unless a wiper has passed over that drop since. The other glass (the side, rear and
@@ -7,6 +8,8 @@
 // and slipping) and a layer clinging (pinned; sticking and slipping on as the air pushes them). A drop is a small lens:
 // the world about the car (the reflection map) seen through it bent and upside down, darker towards its rim, with a
 // glint of the sky. Blended over the glass; the target's alpha taken towards 0 as far as it shows (a moving item's mark).
+
+#include "expose.glsl"
 
 layout(location = 0) in vec3 v_glass;
 layout(location = 1) in vec3 v_world;
@@ -47,6 +50,7 @@ layout(set = 3, binding = 0) uniform WindscreenFragmentUniforms {
                          // slot, so that alone is looked at): x the windscreen's, yzw each kind's
     vec4 film;           // the water's film over the glass in heavy rain (0 none .. 1 the most): x the windscreen's (as
                          // far as it has come back since a wiper passed), yzw each kind's
+    vec4 exposure;       // x: its gain (0: none), y: its curve (expose.glsl)
 };
 
 layout(location = 0) out vec4 o_color;
@@ -244,6 +248,7 @@ void main() {
                 wipes, flow2, since, glass, true, box, 0.0, 0.0, lens)) cover = 1.0;
     if (cover <= 0.0) {
         // (blended: nothing changes, or the film alone; cheaper than a discard on a tiler)
+        under = exposed(under, exposure.x, exposure.y);
         o_color = vec4(look.z != 1.0 ? pow(max(under, vec3(0.0)), vec3(look.z)) : under, under_a);
         return;
     }
@@ -258,6 +263,7 @@ void main() {
     // Over the film (premultiplied between them, then as the blend takes it).
     const float drop_a = 0.9 * edge * fade, a = drop_a + under_a * (1.0 - drop_a);
     seen = a > 0.0 ? (seen * drop_a + under * under_a * (1.0 - drop_a)) / a : seen;
+    seen = exposed(seen, exposure.x, exposure.y);
     const vec3 light = look.z != 1.0 ? pow(max(seen, vec3(0.0)), vec3(look.z)) : seen;
     o_color = vec4(light, a);
 }

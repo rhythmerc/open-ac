@@ -918,6 +918,7 @@ struct DriveScene : HeadsetScene {
         live.wiper_sound = drive->wiper_sound();
         live.drawn_shelter = drive->drawn_shelter();
         live.light_levels = drive->light_levels();
+        live.exposure_light = drive->exposure().light(), live.exposure_stops = drive->exposure().stops(), live.exposure_met = drive->exposure().met();
         live.splash = drive->splash_tuning(), live.splash_reach = drive->splash_reach();
         live.pad_steering = drive->pad_steering();
         live.look = drive->look(), live.has_csp_config = drive->has_csp_config(), live.lights_per_tile = chosen.lights_per_tile, live.lights_low = chosen.lights_low;

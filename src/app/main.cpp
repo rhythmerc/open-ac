@@ -26,7 +26,7 @@
 //                                                        sit on its road (traffic_check.h); then the traffic run
 //                                                        that long around a player driving them
 //   open-ac --pause-shot <out.png> --screen <state> [--panel] [--size 1600x900]
-//                                                        (--screen debug-drive|debug-display|debug-display-half|debug-light|debug-wheel:
+//                                                        (--screen debug-drive|debug-display|debug-display-half|debug-light|debug-exposure|debug-wheel:
 //                                                        the headset's debug panel, every option shown)
 //                                                        a picture of the pause screen or the results (pause_shot.h)
 //   open-ac --headset-files [--send-car <folder> | --send-track <folder> | --send-base <install folder>]
@@ -178,6 +178,9 @@
 //                                                        towards it, the shade's blue (docs/LIGHTING.md "The day's sun")
 //            [--simulated-sky on | off]                  the day's sky from the sunlight the air scatters (light/atmosphere.h)
 //            [--cloud-shade on | off]                    the clouds' shadows where each falls on the track (docs/CLOUDS.md)
+//            [--exposure on | off] [--hard-sun on | off] the eyes' exposure follows the light ahead; a harder sun, a deeper
+//                                                       shade (docs/LIGHTING.md "Exposure"); [--exposure-tuning <strength>,
+//                                                       <even at>,<darkest>,<lightest>,<window>,<seconds>]
 //            [--cabin-bounce on | off]                   the sun's light thrown back into the cars' cabins by the road
 //                                                        about them (docs/LIGHTING.md "Cabins"; in linear light)
 //            [--linear-ambient <0..1>] [--moonlight <x>] [--night-sky <x>] [--stars <x>] [--moon-glow <x>] levels by hand: the weather's ambient light by day in
@@ -829,6 +832,12 @@ int main(int argc, char** argv) {
         else if (a == "--simulated-sky" && i + 1 < argc) scene.look.simulated_sky = std::string(argv[++i]) == "on";
         else if (a == "--cloud-shade" && i + 1 < argc) scene.look.cloud_shade = std::string(argv[++i]) == "on";
         else if (a == "--moonlit-sky" && i + 1 < argc) scene.look.moonlit_sky = std::string(argv[++i]) == "on";
+        else if (a == "--exposure" && i + 1 < argc) scene.look.exposure = std::string(argv[++i]) == "on";
+        else if (a == "--hard-sun" && i + 1 < argc) scene.look.hard_sun = std::string(argv[++i]) == "on";
+        else if (a == "--exposure-tuning" && i + 1 < argc) { // strength,target,darkest,lightest,window,seconds (light::ExposureTuning)
+            openac::light::ExposureTuning& e = scene.light_levels.exposure;
+            std::sscanf(argv[++i], "%f,%f,%f,%f,%f,%f", &e.strength, &e.target, &e.darkest, &e.lightest, &e.window, &e.seconds);
+        }
         else if (a == "--linear-ambient" && i + 1 < argc) scene.light_levels.ambient = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--moonlight" && i + 1 < argc) scene.light_levels.moon = std::max(float(std::atof(argv[++i])), 0.0f);
         else if (a == "--stars" && i + 1 < argc) scene.light_levels.stars = std::max(float(std::atof(argv[++i])), 0.0f);

@@ -3,6 +3,8 @@
 
 #include "openac/light/cabin.h"
 #include "openac/light/atmosphere.h"
+#include "openac/light/exposure.h"
+#include "openac/light/look.h"
 #include "openac/light/day.h"
 #include "openac/light/time_zones.h"
 
@@ -273,4 +275,54 @@ TEST(light_cabin_bounce) {
     CHECK(light::cabin_bounce(lt, 1).x == 0);
     // The ambient light in a cabin: all of it by day, as AC has it.
     CHECK(light::cabin_ambient(0) == 1 && std::fabs(light::cabin_ambient(1) - 0.55f) < 1e-6f && render::Lighting{}.cabin_ambient == 1);
+}
+
+// The eyes' exposure (light/exposure.h): metered in a window about the way ahead, followed over a second or so.
+TEST(light_exposure) {
+    using gt3r::render::Vec3;
+    constexpr int kSide = 16;
+    const auto near_to = [](double a, double b, double by) { CHECK(std::fabs(a - b) <= by); };
+    // A world of one light: its logarithm, whichever way.
+    std::vector<Vec3> even(size_t(6 * kSide * kSide), Vec3{0.25f, 0.25f, 0.25f});
+    for (const Vec3 way : {Vec3{0, 0, 1}, Vec3{1, 0, 0}, Vec3{-1, 0, -1}}) near_to(light::metered(even, kSide, way, 25), -2, 0.01);
+    // Bright ahead along each axis, dark elsewhere: met that way alone.
+    const Vec3 ways[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+    for (int f = 0; f < 6; ++f) {
+        std::vector<Vec3> one(size_t(6 * kSide * kSide), Vec3{0.01f, 0.01f, 0.01f});
+        for (int k = 0; k < kSide * kSide; ++k) one[size_t(f * kSide * kSide + k)] = {0.5f, 0.5f, 0.5f};
+        for (int g = 0; g < 6; ++g) {
+            const float m = light::metered(one, kSide, ways[g], 20);
+            CHECK(g == f ? m > -1.3f : m < -6);
+        }
+    }
+    // The sky's half of each side face (its top rows) counts as much from +x as from -z: the rows run down.
+    std::vector<Vec3> sky = even;
+    for (int f : {0, 1, 4, 5})
+        for (int k = 0; k < kSide * kSide / 2; ++k) sky[size_t(f * kSide * kSide + k)] = {1, 1, 1};
+    CHECK(light::metered(sky, kSide, {1, 0.5f, 0}, 20) > light::metered(sky, kSide, {1, -0.5f, 0}, 20) + 1);
+    near_to(light::metered(sky, kSide, {1, 0, 0}, 20), light::metered(sky, kSide, {0, 0, -1}, 20), 0.01);
+    CHECK(light::metered({}, kSide, {0, 0, 1}, 20) == 0);
+
+    light::ExposureTuning t;
+    t.strength = 0.5f, t.target = -4, t.darkest = 1, t.lightest = 1.5f, t.seconds = 1;
+    light::Exposure e;
+    e.step(1, t);
+    CHECK(!e.met() && e.stops() == 0);
+    e.meter(-5), e.step(0.01, t);
+    near_to(e.stops(), 0.5, 1e-5); // (the first at once)
+    e.meter(-20), e.step(1, t);
+    near_to(e.stops(), 1.5 - std::exp(-1.0), 1e-4); // two thirds of the way to the most
+    for (int k = 0; k < 100; ++k) e.step(0.1, t);
+    near_to(e.stops(), 1.5, 1e-3);
+    e.meter(0);
+    for (int k = 0; k < 100; ++k) e.step(0.1, t);
+    near_to(e.stops(), -1, 1e-3);
+    // By hand or Vanilla: neither preset's own; Vanilla's light turns both off.
+    light::Look l = light::Look::enhanced();
+    CHECK(!l.exposure && !l.hard_sun && light::Look::vanilla().exposure == false);
+    l.exposure = l.hard_sun = true;
+    l.set_lighting(true);
+    CHECK(l.exposure && l.hard_sun);
+    l.set_lighting(false);
+    CHECK(!l.exposure && !l.hard_sun);
 }

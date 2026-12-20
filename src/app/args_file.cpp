@@ -62,6 +62,8 @@ void add_look(Lines& out, const light::Look& look, const std::optional<light::Ra
         add("--sky-shade", look.sky_shade ? "on" : "off");
         add("--simulated-sky", look.simulated_sky ? "on" : "off");
         add("--cloud-shade", look.cloud_shade ? "on" : "off");
+        add("--exposure", look.exposure ? "on" : "off");
+        add("--hard-sun", look.hard_sun ? "on" : "off");
         add("--car-wet", look.car_wet ? "on" : "off");
     }
     if (forced) {
@@ -208,6 +210,8 @@ void read_look(const std::vector<std::string>& lines, DriveOptions& d) {
     if (const std::string c = value_of("--sky-shade"); !c.empty()) d.look.sky_shade = c == "on";
     if (const std::string c = value_of("--simulated-sky"); !c.empty()) d.look.simulated_sky = c == "on";
     if (const std::string c = value_of("--cloud-shade"); !c.empty()) d.look.cloud_shade = c == "on";
+    if (const std::string c = value_of("--exposure"); !c.empty()) d.look.exposure = c == "on";
+    if (const std::string c = value_of("--hard-sun"); !c.empty()) d.look.hard_sun = c == "on";
     if (const std::string c = value_of("--car-lamp-glints"); !c.empty()) d.look.car_glints = c == "on";
     if (const std::string c = value_of("--car-wet"); !c.empty()) d.look.car_wet = c == "on";
     if (const auto w = light::wipers_named(value_of("--wipers"))) d.rain.wipers = *w;

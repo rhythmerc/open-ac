@@ -127,7 +127,27 @@ each off under Vanilla (the debug panel's Light tab), all from the weather's own
   weather is, and it goes as night falls. The fog, the shade and the haze towards the sun take its colours.
 - **Cloud shade** (`--cloud-shade on | off`): the clouds' shadows where each falls (docs/CLOUDS.md "Their shadow").
 
-Left: exposure that adapts.
+## Exposure
+
+Two switches by hand, in neither preset until judged in the headset; in linear light, by day (both fade out as night comes on,
+whose levels are its own look), the debug panel's Exposure tab.
+
+- **Follow the light** (`--exposure on | off`; `src/openac/light/exposure.h`): the eyes' picture drawn brighter where the world
+  ahead is dark (a forest, under a roof, an overcast) and a little darker where it is bright. The light is met in the
+  reflection map, which has the world about the car without the car itself: a dark cabin does not count, so the road
+  outside is not drawn brighter for it, and it is the same from the seat and from behind. Only a window about the way the car
+  points counts (a weight of a third 25 degrees from it), not the head's way: a look to the side changes nothing. The
+  map's 16 x 16 level is read back every sixth frame or so (a copy of 12 KB, a frame or two late), the mean of its logarithm
+  taken, and the exposure follows over a second or so, twice as quickly into the light. It makes up half the
+  difference from a sunlit circuit's light, from 1 stop down to 1.75 up.
+- With it the brightest is bent short of white (`shaders/expose.glsl`: from 0.6 up, white at 4), so the sky keeps its blue
+  and its clouds when the rest is brightened. Applied as each surface is written, in the eyes' pass alone: the mirrors' and the
+  reflection map's pictures are kept as lit. The HUD and the panels are not touched.
+- **Hard sun** (`--hard-sun on | off`): the day's sun 1.35 times as strong, the ambient light two thirds.
+
+`--exposure-tuning <strength>,<even at>,<darkest>,<lightest>,<window>,<seconds>` (the panel's sliders; the log has what was chosen
+there, "exposure: ..."). The log's "the light ahead" is the first met: -3 to -4 on sunlit circuits, -6 under an overcast or a
+roof, -7 in a forest.
 
 ## The switches (`src/openac/light/look.h`)
 
@@ -151,6 +171,8 @@ headlamps, steady reflections, lamps on cars, cabin bounce, the moonlit sky, the
 | Spray | `--spray on \| off` | The haze the cars ahead throw up off a wet road (docs/RAIN.md). |
 | Car glints | `--car-lamp-glints on \| off` | The lamps (headlamps, tail lamps, the track's) glint on the cars' paint, glass and chrome as their mirror shows them; the reflection map's lamps brighter than white ("Lamps on cars" below). |
 | Cabin bounce | `--cabin-bounce on \| off` | The sun's light thrown back into the cars' cabins by the road about them, in linear light ("Cabins" below). |
+| Exposure | `--exposure on \| off` | The eyes' exposure follows the light of the world ahead ("Exposure" above). In neither preset yet. |
+| Hard sun | `--hard-sun on \| off` | A harder sun against a deeper shade ("Exposure"). In neither preset yet. |
 | Wet cars | `--car-wet on \| off` | With rain: the cars as wet as the road, their paint mirroring more and more sharply, tyres and trim darker and glossier (docs/RAIN.md "Wet cars"). |
 
 ## The Enhanced weather (`src/openac/light/made_weather.h`)
