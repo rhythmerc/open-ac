@@ -53,6 +53,8 @@ struct HeadsetOptions {
     // The lights added up at space warp's (or temporal antialiasing's) motion's texels, which each pixel takes at its
     // depth (render::ForwardRenderer::draw_lights_low); off: each pixel adds up its tile's.
     bool lights_low = true;
+    // Its eyes in the lean forms (render::ForwardRenderer::set_low_forms; the debug panel's Light › Lean): `--low-forms lean|whole`.
+    bool low_forms = true;
     float lights_low_share = 0.15f; // each frame's share of them as they are held steady (1: each frame's alone)
     int lights_low_fine[2] = {1, 1}; // held steady at a grid this many times finer each way (1 x 1: their own)
     bool lights_low_car = true;      // the car's own lights' share held as it moves with the car (else in the world)

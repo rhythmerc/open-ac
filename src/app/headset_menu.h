@@ -58,6 +58,7 @@ public:
         float texture_bias = 0;   // the world's pictures' mip bias while TAA is on
         int lights_per_tile = 16; // the most lights a grid's tile keeps (0: none drawn; HeadsetOptions::lights_per_tile)
         bool lights_low = true;   // HeadsetOptions::lights_low
+        bool low_forms = true;    // HeadsetOptions::low_forms
         bool ground_lights = true; // HeadsetOptions::ground_lights
         bool lights_fine = false;  // HeadsetOptions::lights_low_fine 1 x 2 (else 1 x 1)
         bool ground_show = false;  // HeadsetOptions::ground_show

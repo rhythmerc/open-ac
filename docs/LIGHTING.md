@@ -305,11 +305,14 @@ lights rather than before them, the GPU's wait on it then shared: 0.4 ms on the 
 nearest in depth. Each pixel lights its own normal by their one direction as far as the lights agree on it, and by
 half the rest (light from all round). A pixel with no texel within a quarter of its depth (a pole or a fence
 thinner than the pass's texels, the road just past the hood's outline, whose four texels are the hood's, the road far
-ahead where each texel spans a long stretch of it; about 1% of the pixels) takes the nearest in depth of the sixteen
-texels beside those four (four more gathers of their depth, in that rare branch), or none where even those are not
-within a quarter of its depth and it is behind its four (seen past what the pass drew). Before that search, a band of
-the road along the hood's outline took no light and crawled as the head moved, and a fence against something far
-behind it took the light of what was behind it. Two things keep thin things in the pass's texels: a texel where nothing is drawn (the
+ahead where each texel spans a long stretch of it; about 1% of the pixels) takes the nearest in depth of its four
+all the same. Until 2026-12-20 it searched the sixteen texels beside those four for one nearer its depth (four more
+gathers of their depth, in that rare branch), and took none where even those were not within a quarter of its depth and
+it was behind its four (seen past what the pass drew): before that search, a band of the road along the hood's outline
+took no light and crawled as the head moved, and a fence against something far behind it took the light of what was
+behind it. The search cost every pixel of the form 1.3 ms of the Quest 3's eyes at Barcelona (a register: "Their cost
+in the eyes, part by part") for those few, the moiré seen in the headset that it was made against stayed after it, and since then the lights on the
+ground light the road past the hood. It is kept for comparisons in the whole form (`--low-forms whole`, below). Two things keep thin things in the pass's texels: a texel where nothing is drawn (the
 sky) takes the depth of the nearest thing drawn in the eight beside it, and the motion pass tests an alpha-tested or
 blended mesh's alpha at the eyes' detail (its mip level biased by their size over its own), not its own, which
 blurred a chain-link fence's wires into its holes so that no texel held the fence (it was drawn black against the
@@ -383,6 +386,26 @@ Tried and not kept, each measured as above:
 The occupancy's steps are not one a register. What is left is the work itself: two gathers and two filtered reads a
 pixel, and the arithmetic. The lights on the ground's look-up still costs 1.2 ms of the eyes in the new form (its maps
 have no smaller levels, so far down the road a pixel's reads land texels apart).
+
+**The lean forms** (2026-12-20, `--low-forms lean|whole`, the debug panel's Light › Lean). Each mesh is drawn in a form
+with only what it uses (forward.frag LOW_GROUND, LOW_SEARCH; ForwardRenderer::set_low_forms):
+
+- **The lights on the ground's look-up only on the ground.** A mesh takes the form with it where most of a few vertices
+  spread over it lie on the track's physical ground or face up (`MeshSurface::ground_lit`, at loading, whatever its
+  draw distances; a streamed piece's by facing up alone). The rest (walls, buildings, poles, trees) take the form
+  without it, and their pixels the lights at low resolution. The meshes on the ground are drawn after the rest of their
+  kind: one change of pipeline a kind. The cars' form never had it (they do not look).
+- **No search** (above): the nearest of the four in every form but LowTop's, which keeps both.
+
+The whole form (`--low-forms whole`) is the one before, for every mesh. By night in the simulated headset (desktop VR,
+eyes 1680, the frame at 50), against it: at SRP's Shibaura parking area (whole and streamed alike) and Tatsumi's
+street, Barcelona's grid and the Nordschleife with headlamps, a pixel in 2,000 to 6,000 off by over 24 of 255,
+0.05 to 0.2% of them by over 8. What changed: the foot of a barrier and of a pole far down Barcelona's
+straight lost a little of a lamp's glow (the ground's maps lit their lowest quarter metre, the lights at low
+resolution there each span metres), and a few pixels at thin things far off (SRP's ceiling lamps). The road past the
+hood the same. On the desktop's GPU the eyes 0.8% less at both Barcelona and Shibaura (6.20 -> 6.15 ms, 5.83 -> 5.78,
+three runs of each in turn); its occupancy is not held by registers as the Quest's is. The Quest 3's time to be
+measured.
 
 Held steady (`light_low_steady.frag`, `--lights-low-share <0.01..1>`, 0.15; 1: as before, each frame's alone at the
 texels' middles). In the headset the far road's lamp pools and the cones far down a wall crawled as the head moved,
@@ -479,7 +502,8 @@ last, up to 512 m each way at five.
 - **The eyes.** A pixel takes the finest level that reaches it on every side (`log2` of its distance along x or z),
   and its lights there where all four of that level's texels about it are within 0.25 m (and 2 mm a metre of the
   level's side) of its height. Otherwise it takes the lights at low resolution as before. That covers walls, a
-  wall's foot between its top and the ground, under a bridge, and cars, which do not look (`emissive.w`).
+  wall's foot between its top and the ground, under a bridge, and cars, which do not look (`emissive.w`); in the lean forms
+  only the meshes on the ground look ("The lean forms").
   `--ground-show` tints the pixels that take them by level (green, blue, red, yellow).
 
 At Magione's straight, measured as above (the mean difference from each pixel adding up its own, of 255, over six

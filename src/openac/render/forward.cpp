@@ -21,6 +21,10 @@
 #include "openac/render/shaders/generated/forward_frag.h"
 #include "openac/render/shaders/generated/forward_frag_cutout.h"
 #include "openac/render/shaders/generated/forward_frag_cutout_low.h"
+#include "openac/render/shaders/generated/forward_frag_low_ground.h"
+#include "openac/render/shaders/generated/forward_frag_cutout_low_ground.h"
+#include "openac/render/shaders/generated/forward_frag_low_whole.h"
+#include "openac/render/shaders/generated/forward_frag_cutout_low_whole.h"
 #include "openac/render/shaders/generated/forward_frag_cutout_unlit.h"
 #include "openac/render/shaders/generated/forward_frag_low.h"
 #include "openac/render/shaders/generated/forward_frag_low_top.h"
@@ -401,6 +405,13 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
     SDL_GPUShader* fs_low = eye_shader(ctx, spirv(shaders::forward_frag_low_spv, sizeof(shaders::forward_frag_low_spv)), 3);
     SDL_GPUShader* fs_cut_low =
         eye_shader(ctx, spirv(shaders::forward_frag_cutout_low_spv, sizeof(shaders::forward_frag_cutout_low_spv)), 3);
+    // Theirs for the meshes on the ground, and the whole form (set_low_forms; EyePipelines::ground, whole).
+    SDL_GPUShader* fs_low_ground[2] = {
+        eye_shader(ctx, spirv(shaders::forward_frag_low_ground_spv, sizeof(shaders::forward_frag_low_ground_spv)), 3),
+        eye_shader(ctx, spirv(shaders::forward_frag_cutout_low_ground_spv, sizeof(shaders::forward_frag_cutout_low_ground_spv)), 3)};
+    SDL_GPUShader* fs_low_whole[2] = {
+        eye_shader(ctx, spirv(shaders::forward_frag_low_whole_spv, sizeof(shaders::forward_frag_low_whole_spv)), 3),
+        eye_shader(ctx, spirv(shaders::forward_frag_cutout_low_whole_spv, sizeof(shaders::forward_frag_cutout_low_whole_spv)), 3)};
     // And without the light the texels left out (set_lights_low_top 0).
     SDL_GPUShader* fs_low_top = eye_shader(ctx, spirv(shaders::forward_frag_low_top_spv, sizeof(shaders::forward_frag_low_top_spv)), 3);
     SDL_GPUShader* fs_cut_low_top =
@@ -441,6 +452,8 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
         for (auto& form : fs_car)
             for (SDL_GPUShader* sh : form)
                 if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
+        for (SDL_GPUShader* sh : {fs_low_ground[0], fs_low_ground[1], fs_low_whole[0], fs_low_whole[1]})
+            if (sh) SDL_ReleaseGPUShader(ctx.device(), sh);
     };
     if (!vs1 || !vs || !fs || !fs_cut || !fs_low || !fs_cut_low || !fs_unlit || !fs_cut_unlit || !fs_draw || !fs_cut_draw || !fs_low_top || !fs_cut_low_top) {
         release();
@@ -461,6 +474,7 @@ ForwardRenderer::ForwardRenderer(gr::GpuContext& ctx, const Target& target, cons
         if (fs_car[e][0] && fs_car[e][1]) eye_car_fs_[e][0] = fs_car[e][0], eye_car_fs_[e][1] = fs_car[e][1];
         else for (SDL_GPUShader*& sh : fs_car[e]) if (sh) SDL_ReleaseGPUShader(ctx.device(), sh), sh = nullptr;
     }
+    for (int k = 0; k < 2; ++k) eye_ground_fs_[k] = fs_low_ground[k], eye_whole_fs_[k] = fs_low_whole[k];
     EyeSet first;
     make_eye_set(first, target.samples);
     swap_eye_set(first); // (first: none)
@@ -1770,13 +1784,16 @@ bool ForwardRenderer::make_eye_set(EyeSet& set, SDL_GPUSampleCount samples) {
         p.cutout_marked = mesh_pipeline(eye_vs_, cut, Cutout, marked);
         p.blended_marked = mesh_pipeline(eye_vs_, cut, Blended, marked);
         if (eye_ripples_[e]) p.rippling = mesh_pipeline(eye_vs_, eye_ripples_[e], Opaque, pt);
-        if (SDL_GPUShader *car = eye_car_fs_[e][0], *car_cut = eye_car_fs_[e][1]; car && car_cut) {
-            p.car.opaque = mesh_pipeline(eye_vs_, car, Opaque, pt);
-            p.car.cutout = mesh_pipeline(eye_vs_, car_cut, Cutout, pt);
-            p.car.blended = mesh_pipeline(eye_vs_, car_cut, Blended, pt);
-            p.car.cutout_marked = mesh_pipeline(eye_vs_, car_cut, Cutout, marked);
-            p.car.blended_marked = mesh_pipeline(eye_vs_, car_cut, Blended, marked);
-        }
+        const auto five = [&](EyePipelines::Five& f, SDL_GPUShader* op, SDL_GPUShader* cu) {
+            if (!op || !cu) return;
+            f.opaque = mesh_pipeline(eye_vs_, op, Opaque, pt);
+            f.cutout = mesh_pipeline(eye_vs_, cu, Cutout, pt);
+            f.blended = mesh_pipeline(eye_vs_, cu, Blended, pt);
+            f.cutout_marked = mesh_pipeline(eye_vs_, cu, Cutout, marked);
+            f.blended_marked = mesh_pipeline(eye_vs_, cu, Blended, marked);
+        };
+        five(p.car, eye_car_fs_[e][0], eye_car_fs_[e][1]);
+        if (e == LowLights) five(p.ground, eye_ground_fs_[0], eye_ground_fs_[1]), five(p.whole, eye_whole_fs_[0], eye_whole_fs_[1]);
     }
     set.sky = sky_pipeline(pt);
     set.rain = rain_pipeline(pt, false);
@@ -1793,7 +1810,9 @@ void ForwardRenderer::release_eye_set(EyeSet& set) {
     SDL_GPUDevice* d = ctx_.device();
     for (EyePipelines& e : set.eyes)
         for (SDL_GPUGraphicsPipeline** p : {&e.opaque, &e.cutout, &e.blended, &e.cutout_marked, &e.blended_marked, &e.rippling,
-                                            &e.car.opaque, &e.car.cutout, &e.car.blended, &e.car.cutout_marked, &e.car.blended_marked})
+                                            &e.car.opaque, &e.car.cutout, &e.car.blended, &e.car.cutout_marked, &e.car.blended_marked,
+                                            &e.ground.opaque, &e.ground.cutout, &e.ground.blended, &e.ground.cutout_marked, &e.ground.blended_marked,
+                                            &e.whole.opaque, &e.whole.cutout, &e.whole.blended, &e.whole.cutout_marked, &e.whole.blended_marked})
             if (*p) SDL_ReleaseGPUGraphicsPipeline(d, *p), *p = nullptr;
     for (SDL_GPUGraphicsPipeline** p : {&set.sky, &set.rain, &set.splash, &set.windscreen, &set.bolt})
         if (*p) SDL_ReleaseGPUGraphicsPipeline(d, *p), *p = nullptr;
@@ -1830,9 +1849,13 @@ ForwardRenderer::~ForwardRenderer() {
     for (int e = 0; e < kEyeLights; ++e)
         for (SDL_GPUShader* sh : {eye_fs_[e][0], eye_fs_[e][1], eye_ripples_[e], eye_car_fs_[e][0], eye_car_fs_[e][1]})
             if (sh) SDL_ReleaseGPUShader(d, sh);
+    for (SDL_GPUShader* sh : {eye_ground_fs_[0], eye_ground_fs_[1], eye_whole_fs_[0], eye_whole_fs_[1]})
+        if (sh) SDL_ReleaseGPUShader(d, sh);
     for (const EyePipelines& e : eye_pipelines_)
         for (SDL_GPUGraphicsPipeline* p : {e.opaque, e.cutout, e.blended, e.cutout_marked, e.blended_marked, e.rippling, e.car.opaque,
-                                           e.car.cutout, e.car.blended, e.car.cutout_marked, e.car.blended_marked})
+                                           e.car.cutout, e.car.blended, e.car.cutout_marked, e.car.blended_marked, e.ground.opaque,
+                                           e.ground.cutout, e.ground.blended, e.ground.cutout_marked, e.ground.blended_marked,
+                                           e.whole.opaque, e.whole.cutout, e.whole.blended, e.whole.cutout_marked, e.whole.blended_marked})
             if (p) SDL_ReleaseGPUGraphicsPipeline(d, p);
     for (SDL_GPUGraphicsPipeline* p : {sky_, rain_, splash_, windscreen_, bolt_, shadow_opaque_, shadow_cutout_, motion_[0], motion_[1], motion_[2], motion_[3],
                                        reflection_pipeline_[0], reflection_pipeline_[1], reflection_pipeline_[2], cloud_pipeline_,
@@ -2420,6 +2443,16 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
     for (Kind kind : {Opaque, Cutout})
         if (cars_first_ || light.car_glints || light.car_wetness > 0)
             std::stable_partition(queue_[kind].begin(), queue_[kind].end(), [](const Queued& q) { return q.item->moves || q.item->travels; });
+    // The lights at low resolution's lean forms (set_low_forms): the meshes on the ground in theirs, after the rest of
+    // their kind (one change of pipeline a kind, and what stands on the ground covers it first).
+    const bool lean = low_forms_ && form == LowLights && eyes == &chosen && chosen.ground.made(false);
+    const auto grounded = [&](const Queued& q) {
+        const MeshSurface* s = surface_of(*q.item, q.mesh);
+        return lean && s && s->ground_lit && !q.item->moves && !q.item->travels;
+    };
+    if (lean)
+        for (Kind kind : {Opaque, Cutout})
+            std::stable_partition(queue_[kind].begin(), queue_[kind].end(), [&](const Queued& q) { return !grounded(q); });
     for (Kind kind : {Opaque, Cutout, Blended}) {
         if (kind == Blended) {
             draw_sky(cmd, pass, views, light, sky_, Eyes); // (its uniforms are slot 0's: each mesh pushes its own)
@@ -2430,17 +2463,20 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
         const EyePipelines* now = eyes; // (the set bound)
         const auto bind = [&](const EyePipelines* p) {
             now = p;
-            const auto& c = p->car;
-            const bool car = car_form_bound_ && c.opaque && c.cutout && c.blended && (!marked || (c.cutout_marked && c.blended_marked));
-            SDL_BindGPUGraphicsPipeline(pass, kind == Opaque ? (rippling_bound_ ? p->rippling : car ? c.opaque : p->opaque)
-                                              : kind == Cutout ? (marked ? (car ? c.cutout_marked : p->cutout_marked) : car ? c.cutout : p->cutout)
-                                                               : (marked ? (car ? c.blended_marked : p->blended_marked) : car ? c.blended : p->blended));
+            // The cars' form, else LowLights' whole form (set_low_forms false) or the ground's, else the set's own.
+            const EyePipelines::Five* f = car_form_bound_ && p->car.made(marked) ? &p->car
+                                          : !low_forms_ && p->whole.made(marked)   ? &p->whole
+                                          : ground_bound_ && p->ground.made(marked) ? &p->ground
+                                                                                    : nullptr;
+            SDL_BindGPUGraphicsPipeline(pass, kind == Opaque ? (rippling_bound_ ? p->rippling : f ? f->opaque : p->opaque)
+                                              : kind == Cutout ? (marked ? (f ? f->cutout_marked : p->cutout_marked) : f ? f->cutout : p->cutout)
+                                                               : (marked ? (f ? f->blended_marked : p->blended_marked) : f ? f->blended : p->blended));
             SDL_BindGPUFragmentSamplers(pass, 6, bound_maps, 3);
             slot8_mirror_ = false;
             bind_lights_low(pass, true);
             SDL_BindGPUFragmentStorageBuffers(pass, 0, light_buffers_, 2);
         };
-        rippling_bound_ = car_form_bound_ = false;
+        rippling_bound_ = car_form_bound_ = ground_bound_ = false;
         bind(eyes);
         bool car_bound = false;
         const gr::GpuModel* bound = nullptr; // (rebinding after a pipeline change keeps the buffers' state obvious)
@@ -2457,6 +2493,8 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
                 rippling_bound_ = rebind = false;
                 bind(q.lit ? eyes : &unlit);
             }
+            // A mesh on the ground in its form, the rest not (lean): bound as the queue goes in and out of them.
+            if (const bool g = grounded(q); lean && g != ground_bound_) ground_bound_ = g, rippling_bound_ = false, rebind = true;
             if (rebind) bind(now);
             // A wet road with the rain landing on it: its own shader, bound as the queue goes in and out of them.
             if (kind == Opaque && !car_bound && now->rippling) {
@@ -2482,7 +2520,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
             }
         }
         if (car_bound) drawing_by_draw_ = form_by_draw_car_ = false;
-        rippling_bound_ = car_form_bound_ = false;
+        rippling_bound_ = car_form_bound_ = ground_bound_ = false;
     }
     drawing_by_draw_ = false;
 }

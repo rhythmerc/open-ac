@@ -22,6 +22,11 @@
 // and registers (add_lights; docs/LIGHTING.md "Lights at low resolution", its cost in the eyes). RIPPLES (with any of
 // the eyes' forms but DRAW_LIGHTS and CUTOUT): a wet road's opaque meshes while rain lands on them, past the splashes
 // about the eyes (rain_landing): a form of its own, so no other mesh holds its code or its registers.
+// LIGHTS_LOW's own parts, each where it counts (render/forward.h set_low_forms): LOW_GROUND, the lights on the ground's
+// look-up, in the form for the meshes on the ground (MeshSurface::ground_lit); LOW_SEARCH, the sixteen texels' search, in
+// none but the whole form kept for comparisons (and LOW_TOP's, which keeps both). Without the search a pixel none of
+// whose four texels is at its depth takes the nearest of them in depth (the road just past the hood's outline the hood's
+// light, not none: the dark band the search was made for, 2026-12-11, which the lights on the ground now mostly cover).
 
 #define NM_RED -1.0
 layout(location = 0) in mediump vec3 v_normal;
@@ -405,6 +410,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
     bool on_ground = false;
     vec3 st = vec3(0.0);
     float level = 0.0;
+#ifdef LOW_GROUND
     if (ground.x > 0.5 && emissive.w < 0.5) {
         const vec2 rel = p.xz - ground.zw;
         level = max(ceil(log2(max(max(abs(rel.x), abs(rel.y)) * ground.y, 1e-6))), 0.0);
@@ -419,6 +425,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
             on_ground = max(max(off.x, off.y), max(off.z, off.w)) <= 0.25 + 0.002 / lv.z + ground_more.x;
         }
     }
+#endif
     mediump vec4 lit, towards;
     if (on_ground) {
         ground_shown = ground_more.w > 0.5, ground_tint = level;
@@ -436,6 +443,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
             float best = min(min(apart.x, apart.y), min(apart.z, apart.w));
             ivec2 o = apart.x == best ? ivec2(0, 1) : apart.y == best ? ivec2(1, 1) : apart.z == best ? ivec2(1, 0) : ivec2(0, 0);
             bool unlit = all(greaterThan(vec4(gl_FragCoord.z), depths * 1.05));
+#ifdef LOW_SEARCH
             if (!unlit && best > 0.25 * gl_FragCoord.z) {
                 const bool behind = all(lessThan(vec4(gl_FragCoord.z), depths)); // (reversed depth: farther, less)
 #define LOW_BESIDE(dx, dy)                                                                                                        \
@@ -451,6 +459,7 @@ void add_lights(vec3 p, mediump vec3 n, mediump vec3 v, mediump float exponent, 
 #undef LOW_BESIDE
                 unlit = best > 0.25 * gl_FragCoord.z && behind;
             }
+#endif
             const ivec3 t = ivec3(clamp(ivec2(floor(at.xy * low.zw - 0.5)) + o, ivec2(0), ivec2(low.zw) - 1), v_view);
             lit = texelFetch(u_low_lit, t, 0), towards = texelFetch(u_low_towards, t, 0);
             if (unlit) lit = vec4(0.0), towards = vec4(0.0);

@@ -688,6 +688,13 @@ void HeadsetMenu::draw_light(float height, Live& live) {
     ImGui::SetItemTooltip("The night sky and the moonlight brighter the higher the moon is, the sky brighter about it");
     ImGui::Checkbox("Moon shadows", &live.moon_shadows);
     ImGui::SetItemTooltip("Shadows cast by the moon by night (its shadow maps drawn as the sun's); off: none, its light everywhere");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!live.lights_low);
+    // (The lights at low resolution's, in the Look column above: here for the room.)
+    ImGui::Checkbox("Lean", &live.low_forms);
+    ImGui::SetItemTooltip("The lamps' shader at low resolution without what a mesh does not use: the lights on the ground only for "
+                          "the ground, no search for a texel at a pixel's depth; off: every mesh in the whole form, as before");
+    ImGui::EndDisabled();
     {
         // The levels as chosen go to the log too, as the options that give them.
         bool chosen = false;

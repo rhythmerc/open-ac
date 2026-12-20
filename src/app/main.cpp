@@ -220,6 +220,8 @@
 //            --msaa n, --frames n, --copies n, --gpu-time, --gpu-parts (each part of a frame timed on the GPU); --shot writes
 //            both eyes, --shot-panel <png> the panel over them; --lights-per-tile n (the most lights a tile holds: 16; 0: none),
 //            --lights-draw n (an experiment: the eyes' lights from each draw's own list of up to n, 1..16; 0: off),
+//            --low-forms lean|whole (in the headset, the eyes' shaders with the lights at low resolution: lean, the
+//            ground's look-up only on the ground and no search, ForwardRenderer::set_low_forms; whole: as before)
 //            --lights-low on|off (in the headset, the lights added up at space warp's motion's texels: on;
 //            --lights-low-share <0.01..1>: each frame's share as they are held steady, 0.15; 1: each frame's alone;
 //            --lights-low-fine <x>x<y>: held steady at a grid that many times finer each way, an experiment (1x2: twice
@@ -1002,6 +1004,7 @@ int main(int argc, char** argv) {
         else if (a == "--head-rise" && i + 1 < argc) headset.head_rise = float(std::atof(argv[++i]));
         else if (a == "--still-world" && i + 1 < argc) headset.still_world = std::atoi(argv[++i]);
         else if (a == "--lights-low" && i + 1 < argc) headset.lights_low = std::string(argv[++i]) != "off";
+        else if (a == "--low-forms" && i + 1 < argc) headset.low_forms = std::string(argv[++i]) != "whole";
         else if (a == "--lights-low-share" && i + 1 < argc) headset.lights_low_share = float(std::atof(argv[++i]));
         else if (a == "--ground-lights" && i + 1 < argc) {
             const char* v = argv[++i];

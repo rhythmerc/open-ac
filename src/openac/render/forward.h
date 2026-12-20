@@ -402,6 +402,10 @@ public:
     // seat the car's own body covers much of the view, and the round of meshes no light reaches (above) would put far
     // track before it. On: about 1 ms less of the eyes on the Quest (docs/LIGHTING_COST.md "Cars first").
     void set_cars_first(bool on) { cars_first_ = on; }
+    // The lights at low resolution's eyes in their lean forms (true): the meshes on the ground (MeshSurface::ground_lit)
+    // with the lights on the ground's look-up, the rest without, none with the sixteen texels' search (forward.frag
+    // LOW_GROUND, LOW_SEARCH). False: every mesh in the whole form, both in it (as before 2026-12-20), for comparisons.
+    void set_low_forms(bool lean) { low_forms_ = lean; }
     // The draws so drawn without lights' code, and all the eyes' opaque and cut-out draws, in the last draw().
     int unlit_draws() const { return unlit_draws_; }
     int lit_draws() const { return lit_draws_; }
@@ -731,10 +735,15 @@ private:
         SDL_GPUGraphicsPipeline* rippling = nullptr;
         // The cars' meshes (forward.frag CARS; car_form()): the same five in a shader of their own, the lamps' glints
         // and a wet car's colour, so the track's pixels pay nothing for that code.
-        struct {
+        struct Five {
             SDL_GPUGraphicsPipeline *opaque = nullptr, *cutout = nullptr, *blended = nullptr, *cutout_marked = nullptr,
                                     *blended_marked = nullptr;
+            bool made(bool marked) const { return opaque && cutout && blended && (!marked || (cutout_marked && blended_marked)); }
         } car;
+        // LowLights' alone (set_low_forms): the meshes on the ground's (MeshSurface::ground_lit), with the lights on the
+        // ground's look-up (forward.frag LOW_GROUND; the rest's without it); and the whole form, both that and the
+        // sixteen texels' search, for every mesh (LOW_GROUND, LOW_SEARCH), for comparisons.
+        Five ground, whole;
     } eye_pipelines_[kEyeLights];
     // Whether a mesh in the eyes is drawn in the cars' form: a car's (moving or travelling) while their lamps glint or
     // they are wet.
@@ -776,6 +785,9 @@ private:
     SDL_GPUShader* eye_fs_[kEyeLights][2] = {}; // opaque, cut-out
     SDL_GPUShader* eye_ripples_[kEyeLights] = {};
     SDL_GPUShader* eye_car_fs_[kEyeLights][2] = {}; // opaque, cut-out
+    SDL_GPUShader* eye_ground_fs_[2] = {}, *eye_whole_fs_[2] = {}; // LowLights' (EyePipelines::ground, whole)
+    bool low_forms_ = true;    // set_low_forms's
+    bool ground_bound_ = false; // the eyes' pass has its ground pipelines bound
     bool make_eye_set(EyeSet& set, SDL_GPUSampleCount samples);
     void release_eye_set(EyeSet& set);
     void swap_eye_set(EyeSet& set); // with the members in use
