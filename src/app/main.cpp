@@ -285,6 +285,8 @@
 //   --taa-sharpen 0..1, --taa-sharpen-fixed             (headset) the picture sharpened after TAA (AMD's RCAS; 1): that strong
 //                                                        from 1.5 times the drawn size, none drawn whole; fixed: at every size (the
 //                                                        pause screen's Sharpen)
+//   --compositor-sharpen 0|1|2                           (headset) its compositor's sharpening in that one's place, for
+//                                                        comparisons: 1 its cheap filter, 2 its best (0)
 //   --taa-spread 0..1, --taa-bias -2..1                  its jitter's reach, of a pixel (0.5; without MSAA 1); added to
 //                                                        the mip levels of the world's pictures while it is on (0)
 //   --taa-car, --no-taa-car, --no-mirror-taa             the car too, or not (the default); not the mirrors' pictures
@@ -972,6 +974,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-taa-clip") headset.taa_clip = false;
         else if (a == "--taa-sharpen" && i + 1 < argc) headset.taa_sharpen = std::clamp(float(std::atof(argv[++i])), 0.0f, 1.0f);
         else if (a == "--taa-sharpen-fixed") headset.taa_sharpen_by_size = false;
+        else if (a == "--compositor-sharpen" && i + 1 < argc) headset.compositor_sharpen = std::clamp(std::atoi(argv[++i]), 0, 2);
         else if (a == "--taa-clamp" && i + 1 < argc)
             scene.taa_clamp = headset.taa_clamp = std::clamp(float(std::atof(argv[++i])), 0.0f, 10.0f);
         else if (a == "--anisotropy" && i + 1 < argc) scene.anisotropy = headset.anisotropy = std::atoi(argv[++i]);

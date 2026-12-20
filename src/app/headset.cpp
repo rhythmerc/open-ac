@@ -238,6 +238,9 @@ struct HeadsetScene {
     // run() says whether it does now.
     virtual bool taa_auto() const { return false; }
     bool taa_auto_off = false;
+    // The compositor's sharpening in TAA's place (HeadsetOptions::compositor_sharpen), only while the eyes are drawn smaller?
+    virtual int compositor_sharpen() const { return 0; }
+    virtual bool sharpen_by_size() const { return true; }
     // The reflection map's size and how often it is drawn (none: HeadsetOptions').
     virtual std::optional<render::ReflectionOptions> reflection() const { return std::nullopt; }
     // A track's grass and bushes drawn (render::ForwardRenderer::set_grass; none: HeadsetOptions').
@@ -618,8 +621,10 @@ struct DriveScene : HeadsetScene {
         if (!chosen.taa) return std::nullopt;
         return render::TemporalOptions{chosen.taa_blend, chosen.taa_clamp, chosen.taa_spread, chosen.texture_bias, chosen.taa_sharp, chosen.taa_car, chosen.taa_mirrors,
                                       chosen.taa_share_speed, chosen.taa_box_falloff, chosen.taa_clip,
-                                      chosen.taa_sharpen, chosen.taa_sharpen_by_size};
+                                      chosen.compositor_sharpen > 0 ? 0.0f : chosen.taa_sharpen, chosen.taa_sharpen_by_size};
     }
+    int compositor_sharpen() const override { return chosen.compositor_sharpen; }
+    bool sharpen_by_size() const override { return chosen.taa_sharpen_by_size; }
     int msaa() const override { return chosen.msaa; }
     bool taa_auto() const override { return chosen.taa && chosen.taa_auto; }
     std::optional<bool> grass() const override { return chosen.grass; }
@@ -907,6 +912,7 @@ struct DriveScene : HeadsetScene {
         live.taa_sharp = chosen.taa_sharp, live.taa_available = taa_available;
         live.taa_share_speed = chosen.taa_share_speed, live.taa_box_falloff = chosen.taa_box_falloff, live.taa_clip = chosen.taa_clip;
         live.taa_sharpen = chosen.taa_sharpen, live.taa_sharpen_by_size = chosen.taa_sharpen_by_size;
+        live.compositor_sharpen = chosen.compositor_sharpen, live.can_sharpen = session.can_sharpen();
         live.texture_bias = chosen.texture_bias, live.taa_car = chosen.taa_car, live.taa_mirrors = chosen.taa_mirrors;
         live.grass = chosen.grass;
         live.msaa = chosen.msaa, live.mirror_msaa = chosen.mirror_msaa > 1;
@@ -979,6 +985,7 @@ struct DriveScene : HeadsetScene {
         chosen.taa_sharp = live.taa_sharp;
         chosen.taa_share_speed = live.taa_share_speed, chosen.taa_box_falloff = live.taa_box_falloff, chosen.taa_clip = live.taa_clip;
         chosen.taa_sharpen = live.taa_sharpen, chosen.taa_sharpen_by_size = live.taa_sharpen_by_size;
+        chosen.compositor_sharpen = live.compositor_sharpen;
         chosen.texture_bias = live.texture_bias, chosen.lights_per_tile = live.lights_per_tile, chosen.lights_low = live.lights_low;
         chosen.ground_lights = live.ground_lights, chosen.ground_show = live.ground_show;
         if (live.lights_fine != (chosen.lights_low_fine[1] > 1 || chosen.lights_low_fine[0] > 1))
@@ -1042,7 +1049,7 @@ std::optional<Headset> open_headset(const HeadsetOptions& opt, bool drive) {
     settings.eye_scale = opt.eye_scale;
     settings.foveation = opt.foveation;
     settings.space_warp = opt.space_warp, settings.half_rate = opt.half_rate;
-    settings.sharpening = 0; // (the compositor's own halos: TAA sharpens instead, TemporalOptions::sharpen)
+    settings.sharpening = 0; // (TAA sharpens, TemporalOptions::sharpen; the compositor where asked, each frame below)
     if (drive) settings.wheel = true, settings.wheel_degrees = opt.wheel_degrees, settings.hud_drop = kHudDrop;
     h.session = gt3r::xr::Session::create(h.gpu->device(), h.gpu->renderer2d(), h.gpu->xr_request(), settings);
     if (!h.session) {
@@ -1400,6 +1407,19 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
             if (temporal) taa->use_part(part);
             session->set_eye_array_area(dynamic_on ? part.shown_w : 0, dynamic_on ? part.shown_h : 0); // (0: all of it)
             session->set_drawn_size(dynamic_on ? part.w : 0, dynamic_on ? part.h : 0); // (TAA enlarges it: what the GPU draws)
+            // The compositor's sharpening in RCAS's place (HeadsetOptions::compositor_sharpen; taken at this frame's end).
+            {
+                const bool smaller = part.w < size.shown_w || part.h < size.shown_h;
+                const int sharpening = smaller || !scene.sharpen_by_size() ? scene.compositor_sharpen() : 0;
+                if (session->settings().sharpening != sharpening) {
+                    gt3r::xr::Settings s = session->settings();
+                    s.sharpening = sharpening;
+                    session->set_settings(s);
+                    SDL_Log("headset: the compositor's sharpening %s%s (the eyes drawn at %dx%d of %dx%d)",
+                            sharpening > 1 ? "on, its best" : sharpening ? "on" : "off", session->can_sharpen() ? "" : ", which it cannot",
+                            part.w, part.h, size.shown_w, size.shown_h);
+                }
+            }
             if (shooting && !shot_target) {
                 shot_target = array_texture(device, format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1,
                                             size.shown_w, size.shown_h);

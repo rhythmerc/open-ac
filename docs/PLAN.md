@@ -517,7 +517,9 @@ bilinearly. Two settings against the softness, with the eyes at 1.0 by default:
 
 - Sharpen, on by default: TAA's own (RCAS, "Temporal upscaling" above; `--taa-sharpen`). The compositor's normal sharpening
   (`XR_FB_composition_layer_settings`, 0.3 ms of the compositor's time) was the first Sharpen, taken out 2026-12-16 for its
-  halos; its quality sharpening (Meta Quest Super Resolution) sharpened too much and left rainbow-colored speckles.
+  halos; its quality sharpening (Meta Quest Super Resolution) sharpened too much and left rainbow-colored speckles. Both are back
+  since 2026-12-20 for comparisons, for RCAS's cost (the debug panel's "Sharpen by", `--compositor-sharpen 1|2`, not kept in
+  args.txt): RCAS's pass is then left out.
 - Upscaling, Native by default (the panel, while driving): how much of the resolution is drawn, a side: Native all of it, Quality
   0.67, Balanced 0.58, Performance 0.5 (`--render-scale`, which takes any share from 0.25 to 1.5). Below 1 TAA's history and the
   headset's images keep the resolution's size, each of their pixels taking the samples the jitter put near it

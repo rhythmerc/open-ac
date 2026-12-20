@@ -138,9 +138,13 @@ struct HeadsetOptions {
     float taa_share_speed = 8, taa_box_falloff = 2;
     bool taa_clip = true;
     // TAA's sharpening (render::TemporalOptions::sharpen, AMD's RCAS; the player's Sharpen): its strength (0: off), growing
-    // with the enlargement or fixed. (The compositor's own sharpening is never asked for: it halos.)
+    // with the enlargement or fixed.
     float taa_sharpen = 1;
     bool taa_sharpen_by_size = true;
+    // The headset's compositor sharpening in its place, for comparisons (gt3r::xr::Settings::sharpening: 1 its cheap filter, 2
+    // its best; 0: TAA's): while the eyes are drawn smaller than shown, or at any size without taa_sharpen_by_size. Not kept
+    // in args.txt; turned down 2026-12-16 for its halos.
+    int compositor_sharpen = 0;
     float taa_spread = -1;    // the jitter's reach, of a pixel (below 0: half of one, all of one without MSAA)
     float texture_bias = -1;   // the world's pictures' mip bias while TAA is on (below 0: sharper)
     bool taa_car = false;     // the car too (else only what is around it): 1.4 ms of the Quest's GPU behind a full grid
