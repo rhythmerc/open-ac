@@ -763,7 +763,7 @@ int run_scene(const SceneOptions& options) {
                 const float fov = opt.fov > 0 ? opt.fov * 3.14159265f / 180.0f : 1.0f;
                 views.view_proj[0] = gr::perspective(fov, aspect, near_plane, render::kFarPlane) * gr::look_at(e, ahead, up);
                 views.eye[0] = e;
-                views.lod_scale = render::lod_scale_for(fov * 180.0f / 3.14159265f);
+                views.lod_scale = render::lod_scale_for(fov * 180.0f / 3.14159265f), views.lod_nearest = opt.draw_nearest && !drive->stream();
                 // Heard from the eyes (their x is the car's left).
                 drive->update_sound({e, gr::normalize(e - eyes.transform_point({1, 0, 0})), gr::normalize(ahead - e)}, true);
             } else {
@@ -772,7 +772,7 @@ int run_scene(const SceneOptions& options) {
                 const float fov = opt.fov > 0 ? opt.fov * 3.14159265f / 180.0f : 0.95f;
                 views.view_proj[0] = gr::perspective(fov, aspect, near_plane, render::kFarPlane) * gr::look_at(eye, look, {0, 1, 0});
                 views.eye[0] = eye;
-                views.lod_scale = render::lod_scale_for(fov * 180.0f / 3.14159265f);
+                views.lod_scale = render::lod_scale_for(fov * 180.0f / 3.14159265f), views.lod_nearest = opt.draw_nearest && !drive->stream();
                 carrier = gr::inverse(gr::look_at(eye, look, {0, 1, 0}));
                 drive->update_sound({eye, gr::normalize(gr::cross(look - eye, {0, 1, 0})), gr::normalize(look - eye)}, false);
             }

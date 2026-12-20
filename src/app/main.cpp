@@ -269,6 +269,8 @@
 //   --reflection-faces n                                 of its six faces, how many drawn again a frame (1 to 6; default 1)
 //   --wet-lamps n                                        the side of the map of lamps a wet road mirrors (default 128; 0: none)
 //   --grass on|off                                       a track's grass and bushes (its ksGrass meshes; default on)
+//   --draw-distance nearest|ac                           a track's draw distances: ours, from each piece's nearest point
+//                                                        (a headset's default; render/draw_reach.h), or AC's (a window's)
 //   --mirror-size n                                      the mirrors' picture's width (default 512; 0: no mirrors)
 //   --no-mirrors                                         the car's mirrors show no picture (headset; the panel's setting)
 //   --mirror-perspective                                 each mirror its own reflection of the eyes' view, the car in it
@@ -1039,6 +1041,7 @@ int main(int argc, char** argv) {
             scene.reflection_proxy = headset.reflection_proxy = std::clamp(float(std::atof(argv[++i])), 0.0f, 1000.0f);
         else if (a == "--reflection-size" && i + 1 < argc) scene.reflection_size = headset.reflection_size = std::clamp(std::atoi(argv[++i]), 0, 1024);
         else if (a == "--grass" && i + 1 < argc) scene.grass = headset.grass = std::strcmp(argv[++i], "off") != 0;
+        else if (a == "--draw-distance" && i + 1 < argc) scene.draw_nearest = headset.draw_nearest = std::strcmp(argv[++i], "ac") != 0;
         else if (a == "--reflection-faces" && i + 1 < argc) scene.reflection_faces = headset.reflection_faces = std::clamp(std::atoi(argv[++i]), 1, 6);
         else if (a == "--mirror-size" && i + 1 < argc) scene.mirror_size = headset.mirror_size = std::clamp(std::atoi(argv[++i]), 0, 4096);
         else if (a == "--no-mirrors") scene.mirrors = headset.mirrors = false;

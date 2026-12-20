@@ -192,7 +192,7 @@ HeadsetMenu::Live HeadsetMenu::everything_shown() {
     l.taa = l.taa_available = l.dynamic_available = l.dynamic_resolution = true;
     l.taa_auto = l.taa_auto_off = l.dynamic_upscale = l.taa_clip = true;
     l.taa_share_speed = 8, l.taa_box_falloff = 2, l.taa_sharpen = 0.5f;
-    l.taa_sharpen_by_size = l.can_sharpen = true;
+    l.taa_sharpen_by_size = l.can_sharpen = l.draw_choice = true;
     l.dynamic_size = 0.85f, l.dynamic_hold = 80;
     l.mirrors = l.mirror_perspective = l.mirror_stereo = true;
     l.reflection_size = 512, l.reflection_faces = 6, l.msaa = 4;
@@ -475,6 +475,11 @@ void HeadsetMenu::draw_display(float height, Live& live) {
     ImGui::SameLine();
     ImGui::Checkbox("Grass", &live.grass);
     ImGui::SetItemTooltip("The track's cards of grass and bushes; costs more GPU time (2.1 ms at Magione, 0.6 at Brands Hatch)");
+    ImGui::BeginDisabled(!live.draw_choice);
+    ImGui::Checkbox("Own draw distances", &live.draw_nearest);
+    ImGui::SetItemTooltip("The track's pieces drawn by the way to their nearest point; off: AC's rule, to their middle, as from its "
+                          "cockpit. Not on a streamed track");
+    ImGui::EndDisabled();
     ImGui::Checkbox("Debug HUD", &live.numbers);
     ImGui::SetItemTooltip("Speed, gear, rpm and frame times over the dashboard");
     ImGui::Checkbox("Record races", &live.record_races);

@@ -56,6 +56,8 @@
   whole (from their headers); `open-ac --import-track <track folder>` builds its pack in the cache; a drive with
   `--from-pack` reads it held whole, `--stream` streams it (`--cam x,y,z --look x,y,z --cam-to x,y,z --cam-speed m/s`:
   a camera flown over it, the stream's numbers printed each 2 s).
+- **Draw distances** (docs/STREAMING.md "Our own draw distances"): a headset draws a track read whole by each piece's nearest point, a window by AC's
+  rule: `--draw-distance nearest|ac`.
 - **Traffic** (docs/TRAFFIC.md): `--traffic [<cars>] [--traffic-lanes <file.aip>] [--traffic-density light|normal|heavy] [--traffic-seed <n>]` in a drive, `--free-roam` the launcher's mode; lanes from `<content>/traffic/<track>[/<layout>]` (installed by Add a mod), else the track's own `ai/` or `data/`: a traffic
   server's `fast_lane.aip` or loose `fast_lane*.ai`, CSP's Traffic Planner's `traffic.json`, last the racing line
   (docs/TRAFFIC.md "Where the lanes come from", docs/formats/traffic.md); `open-ac --traffic-check --track <folder> [--layout <name>] [--lanes <file.aip>]` checks one.

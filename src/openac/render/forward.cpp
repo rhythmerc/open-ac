@@ -1683,7 +1683,7 @@ void ForwardRenderer::draw_puddles(SDL_GPUCommandBuffer* cmd, const std::vector<
                 const gr::Mat4 world = item.placement * mesh.transform;
                 const gr::Vec3 c = world.transform_point(mesh.center);
                 if (std::fabs(c.x - mx) > half + mesh.radius || std::fabs(c.z - mz) > half + mesh.radius) continue;
-                if (!surface.drawn_at(views.lod_scale * gr::length(lod_point(world, mesh, &surface) - eye))) continue;
+                if (!in_reach(views.reach(), world, mesh.center, &surface, eye)) continue;
                 if (!bound) {
                     const SDL_GPUBufferBinding vbuf{item.model->vertex_buffer(), 0};
                     SDL_BindGPUVertexBuffers(pass, 0, &vbuf, 1);
@@ -2139,7 +2139,7 @@ void ForwardRenderer::world_changed(const gr::Vec3& lo, const gr::Vec3& hi) {
 
 void ForwardRenderer::draw_shadows(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, const Views& views, const Lighting& light,
                                    Stats* stats) {
-    shadow_lod_scale_ = views.lod_scale;
+    shadow_reach_ = views.reach();
     shadow_frame_.moving = shadow_frame_.travelling = -1;
     const float sunlight = light.sun_strength * std::max(light.sun_color.x, std::max(light.sun_color.y, light.sun_color.z));
     if (!shadows() || (shadow_options_.skip_dark && sunlight <= 0)) {
@@ -2292,9 +2292,7 @@ void ForwardRenderer::draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::ve
                 const gr::Vec3 c = world.transform_point(mesh.center);
                 const float x = std::fabs(gr::dot(c, b.right) - b.cx), y = std::fabs(gr::dot(c, b.up) - b.cy), z = b.top - gr::dot(c, b.l);
                 // A mesh drawn only at some distances: cast while the eyes, anywhere in the map's square, may see it.
-                const float far = gr::length(lod_point(world, mesh, surface) - eye), k = shadow_lod_scale_;
-                const bool in_range = !surface || surface->lod_out <= 0 ||
-                                      (k * (far + b.half) >= surface->lod_in && k * (far - b.half) < surface->lod_out);
+                const bool in_range = in_reach(shadow_reach_, world, mesh.center, surface, eye, b.half);
                 if (!in_range || x > b.half + mesh.radius || y > b.half + mesh.radius || z < -mesh.radius || z > b.range + mesh.radius) {
                     if (stats && !cutout) ++stats->shadow_culled;
                     continue;
@@ -2339,7 +2337,7 @@ void ForwardRenderer::draw(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, c
             const gr::Mat4 world = item.placement * mesh.transform;
             const gr::Vec3 c = world.transform_point(mesh.center);
             const MeshSurface* surface = surface_of(item, &mesh);
-            if (left_out(surface) || (surface && !surface->drawn_at(views.lod_scale * gr::length(lod_point(world, mesh, surface) - centre)))) {
+            if (left_out(surface) || !in_reach(views.reach(), world, mesh.center, surface, centre)) {
                 if (stats) ++stats->culled;
                 continue;
             }
@@ -3254,7 +3252,7 @@ void ForwardRenderer::draw_motion(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* 
                 if (!any) continue;
                 const gr::Vec3 c = world.transform_point(mesh.center);
                 if (const MeshSurface* surface = surface_of(item, &mesh);
-                    left_out(surface) || (surface && !surface->drawn_at(views.lod_scale * gr::length(lod_point(world, mesh, surface) - centre)))) continue;
+                    left_out(surface) || !in_reach(views.reach(), world, mesh.center, surface, centre)) continue;
                 if (planes[0].sphere_outside(c, mesh.radius) && planes[1].sphere_outside(c, mesh.radius)) continue;
                 if (cutout && motion_cutout_reach_ > 0 && !item.moves && !item.travels && gr::length(c - centre) - mesh.radius > motion_cutout_reach_)
                     continue; // (far foliage: the ground behind it moves alike)

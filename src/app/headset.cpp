@@ -243,6 +243,8 @@ struct HeadsetScene {
     virtual bool sharpen_by_size() const { return true; }
     // The reflection map's size and how often it is drawn (none: HeadsetOptions').
     virtual std::optional<render::ReflectionOptions> reflection() const { return std::nullopt; }
+    // Its track drawn by our own draw distances (render::Views::lod_nearest)?
+    virtual bool draw_nearest() const { return false; }
     // A track's grass and bushes drawn (render::ForwardRenderer::set_grass; none: HeadsetOptions').
     virtual std::optional<bool> grass() const { return std::nullopt; }
     // The eyes drawn at so many times the session's size, a side.
@@ -628,6 +630,7 @@ struct DriveScene : HeadsetScene {
     int msaa() const override { return chosen.msaa; }
     bool taa_auto() const override { return chosen.taa && chosen.taa_auto; }
     std::optional<bool> grass() const override { return chosen.grass; }
+    bool draw_nearest() const override { return chosen.draw_nearest && !streamed(); }
     std::optional<render::ReflectionOptions> reflection() const override {
         return render::ReflectionOptions{chosen.reflection_size, chosen.reflection_faces, chosen.reflection_proxy};
     }
@@ -914,7 +917,7 @@ struct DriveScene : HeadsetScene {
         live.taa_sharpen = chosen.taa_sharpen, live.taa_sharpen_by_size = chosen.taa_sharpen_by_size;
         live.compositor_sharpen = chosen.compositor_sharpen, live.can_sharpen = session.can_sharpen();
         live.texture_bias = chosen.texture_bias, live.taa_car = chosen.taa_car, live.taa_mirrors = chosen.taa_mirrors;
-        live.grass = chosen.grass;
+        live.grass = chosen.grass, live.draw_nearest = chosen.draw_nearest, live.draw_choice = !streamed();
         live.msaa = chosen.msaa, live.mirror_msaa = chosen.mirror_msaa > 1;
         live.reflection_size = chosen.reflection_size, live.reflection_faces = chosen.reflection_faces;
         live.render_scale = chosen.render_scale;
@@ -991,7 +994,7 @@ struct DriveScene : HeadsetScene {
         if (live.lights_fine != (chosen.lights_low_fine[1] > 1 || chosen.lights_low_fine[0] > 1))
             chosen.lights_low_fine[0] = 1, chosen.lights_low_fine[1] = live.lights_fine ? 2 : 1;
         chosen.lights_scale = live.lights_scale, chosen.fade_sky = live.fade_sky, chosen.record_races = live.record_races;
-        chosen.taa_car = live.taa_car, chosen.taa_mirrors = live.taa_mirrors, chosen.grass = live.grass;
+        chosen.taa_car = live.taa_car, chosen.taa_mirrors = live.taa_mirrors, chosen.grass = live.grass, chosen.draw_nearest = live.draw_nearest;
         chosen.msaa = live.msaa, chosen.mirror_msaa = live.mirror_msaa ? 2 : 1;
         chosen.reflection_size = live.reflection_size, chosen.reflection_faces = live.reflection_faces;
         chosen.render_scale = live.render_scale, chosen.dynamic_resolution = live.dynamic_resolution;
@@ -1450,7 +1453,7 @@ int run(Headset& headset, HeadsetScene& scene, const HeadsetOptions& opt, std::u
                     both.eye[i] = eye_world.transform_point({0, 0, 0});
                 }
                 both.count = 2;
-                both.lod_scale = eyes_lod_scale(session->eye(0), scene.streamed());
+                both.lod_scale = eyes_lod_scale(session->eye(0), scene.streamed()), both.lod_nearest = scene.draw_nearest();
                 if (!drawn_into) drawn_into = target;
                 if (taa && !temporal) taa->restart();
                 if (temporal) fr.mark_moving(both, temporal->texture_bias, temporal->moving);

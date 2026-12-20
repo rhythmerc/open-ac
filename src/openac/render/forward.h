@@ -37,6 +37,7 @@
 
 #include "render/gpu_context.h"
 #include "render/gpu_model.h"
+#include "openac/render/draw_reach.h"
 #include "render/math3d.h"
 #include "openac/render/rain_drops.h"
 #include "openac/render/windscreen.h"
@@ -70,6 +71,9 @@ struct Views {
     // Draw distances are AC's at a vertical FOV of 80 degrees: a mesh's distance is weighed by the view's vertical FOV
     // over 80 (docs/STREAMING.md, "What a draw distance is measured from").
     float lod_scale = 1;
+    // Our own draw distances in their place, for a track's meshes (render/draw_reach.h).
+    bool lod_nearest = false;
+    ReachRule reach() const { return {lod_scale, lod_nearest}; }
 };
 
 // Views::lod_scale for a vertical FOV in degrees.
@@ -679,7 +683,7 @@ private:
     };
     enum class Of { Track, Moving, Travelling };
     static Of kind_of(const Item& item) { return item.moves ? Of::Moving : item.travels ? Of::Travelling : Of::Track; }
-    float shadow_lod_scale_ = 1; // the views' (Views::lod_scale) the shadows are cast for
+    ReachRule shadow_reach_; // the views' (Views::reach) the shadows are cast for
     void draw_shadow_layer(SDL_GPUCommandBuffer* cmd, const std::vector<Item>& items, int layer, const ShadowBox& box,
                            const gr::Vec3& eye, Of of, Stats* stats);
     // A mesh left out of every pass whatever its distance (grass while set_grass is off).

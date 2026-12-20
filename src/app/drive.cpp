@@ -1334,6 +1334,13 @@ std::unique_ptr<Drive> Drive::load(const DriveOptions& given) {
     std::printf("loaded in %.1f s: track %zu triangles, %zu textures; %.0f MB of pictures\n", double(SDL_GetTicksNS() - t0) / 1e9,
                 triangles, textures, double(d->texture_bytes_) / 1048576.0);
 
+    // How far its meshes are drawn by our own rule (render/draw_reach.h), where a view asks for it. Not a pack's pieces.
+    {
+        std::vector<render::ReachPart> parts;
+        for (auto& l : d->track_) parts.push_back({&l->model, &l->surfaces, l->position});
+        std::printf("draw distances: %d meshes by their nearest point\n", render::measure_reach(parts));
+    }
+
     // What the car touches, and the car's physics.
     if (layout) {
         d->ground_ = std::make_unique<sim::TrackCollision>(surfaces);

@@ -100,6 +100,9 @@ struct HeadsetOptions {
     // A track's grass and bushes (render::MeshSurface::grass; the settings' Grass and Bushes). Off in the headset: 2.1 ms
     // of the frame at Magione on the Quest (eyes, reflection and mirrors), 0.6 at Brands Hatch.
     bool grass = false;
+    // A track read whole drawn by our own draw distances (render/draw_reach.h), else AC's at its cockpit's FOV
+    // (render::headset_lod_scale): `--draw-distance nearest|ac`. For comparisons, not kept in args.txt.
+    bool draw_nearest = true;
     int mirror_size = 512;  // the mirrors' picture's width, texels (render::MirrorOptions); 0: none
     bool mirrors = true;    // the car's mirrors show what is behind (the panel's settings, render::Mirror):
     bool mirror_perspective = false; // each its own reflection, the car in it

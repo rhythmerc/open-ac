@@ -57,8 +57,8 @@ sphere's radius (`kn5_model`, and a pack's pieces when it is built), weighed by 
 244 views then agree with AC's but at a cut's very edge. Magione swept in AC (16 views along the lap): each as near
 AC's picture as before or nearer (the start gantry's top).
 
-In a headset a track read whole is weighed by AC's own cockpit FOV, 56 degrees, not the eyes' 96 or so
-(`render::headset_lod_scale`, 2026-12-20). By the eyes' FOV the rule took the Nordschleife's road away: pieces of asphalt
+In a headset, AC's rule for a track read whole is weighed by AC's own cockpit FOV, 56 degrees, not the eyes' 96 or so
+(`render::headset_lod_scale`, 2026-12-20; the same day its default became the next section's rule). By the eyes' FOV the rule took the Nordschleife's road away: pieces of asphalt
 and of the ground under it up to 1.5 km across, drawn to 750 m or less from their middles, went while the car was nearly on
 them, the sky in their place (at -1788, -952 heading 135, the road right ahead of the car). Points on the road (within 4 m
 of the racing line) and beside it (8 to 25 m) that a mesh covers and none drawn does, over the 300 m ahead, each 9 m of
@@ -72,6 +72,45 @@ its lap:
 
 A streamed track keeps the eyes' own: its scale also chooses its cells' detail and how far they are read, so its cost on
 the Quest is to be measured first.
+
+## Our own draw distances
+
+In a headset a track read whole is drawn by a rule of ours instead (2026-12-20; `src/openac/render/draw_reach.h`), under
+Vanilla and Enhanced alike: AC's rule at 56 degrees leaves no holes but draws far more than is seen, since the way to a
+mesh's middle says little about how near the mesh is.
+
+- A mesh is drawn while its nearest point (its box's) is within 0.7 of the draw distance its file asks for
+  (`kReachShare`). Neither the FOV nor the file's sphere counts. A road piece the car is on is 0 m away however long it is.
+- A mesh with a plainer one standing in for it farther off keeps AC's way for the two to swap: both go by their files'
+  spheres' middles, at the files' own distances (AC's at 80 degrees), so neither leaves a gap before the other. A
+  stand-in's far end is its nearest point's again. Files do not say which mesh stands in for which: one drawn from
+  0.6 to 1.25 of where another ends, the middle of one in the other's box, is taken for it.
+- The eyes, the motion pass, the puddles' heights and the shadows' casters go by it. The mirrors, the reflection map, cars
+  and streamed tracks keep AC's; so does a window (what the reference harness compares with AC).
+- `--draw-distance nearest|ac` (either way, in both), and the debug panel's Display › Own draw distances.
+
+One lap of each of twelve tracks in the simulated headset (the Miata, no grass; the frame's triangles, the car's among
+them, and its draws at eight moments):
+
+| track | AC's rule at 56 degrees | ours |
+| --- | --- | --- |
+| Laguna Seca | 789K, 226 draws | 645K, 203 draws |
+| Black Cat County | 540K, 175 | 451K, 159 |
+| Nordschleife | 422K, 216 | 389K, 199 |
+| Nürburgring GP | 416K, 249 | 356K, 226 |
+| Imola | 375K, 234 | 329K, 209 |
+| Barcelona | 374K, 268 | 325K, 232 |
+| Spa | 364K, 243 | 332K, 232 |
+| Highlands | 361K, 193 | 316K, 176 |
+| Brands Hatch | 353K, 242 | 310K, 218 |
+| Magione | 350K, 214 | 328K, 207 |
+| Zandvoort | 349K, 274 | 294K, 217 |
+| Trento-Bondone | 290K, 181 | 269K, 170 |
+| mean | 415K, 226 | 362K, 204 |
+
+What it leaves out, worked out from the tracks' files (views along each lap, what is visible found by drawing everything):
+0.11% of a view on average, against 0.05% by AC's rule at 56 degrees and 0.37% at a headset's own FOV; the worst view
+of a track 0.7% on average, against 0.3% and 8.5%. The time on the Quest: to be measured.
 
 ### Pacific Coast: what is drawn, by distance
 

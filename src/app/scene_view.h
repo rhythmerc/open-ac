@@ -79,6 +79,7 @@ struct SceneOptions {
     float reflection_proxy = 15; // looked up as from where the car is now, on a sphere this many metres about it (0: as drawn)
     int wet_lamps = 128;       // the side of the map of lamps a wet road mirrors (render::ForwardRenderer::set_wet_lamps; 0: none)
     bool grass = true;         // a track's grass and bushes (render::MeshSurface::grass)
+    bool draw_nearest = false; // our own draw distances (render/draw_reach.h), not AC's (which a window keeps)
     int mirror_size = 512;     // the mirrors' pictures' longer side, texels (render::MirrorOptions); 0: none
     bool mirrors = true;       // the car's mirrors show what is behind
     bool mirror_perspective = false; // each mirror its own reflection of the view (render::Mirror)
