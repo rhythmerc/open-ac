@@ -217,7 +217,7 @@ Bytes effects_proj() {
 
 // The event's timeline: "on_7500" once from 1 s for 0.5 s, the loop region from 0 to 2 s (48 kHz frames). "idle" with an
 // envelope (attack 0.05 s, release 0.1 s) and up to 3 semitones of random pitch.
-Bytes timeline_proj() {
+Bytes timeline_proj(u32 region_end = 96000) {
     Bytes tlnb;
     put(tlnb, guid(TIMELINE)), put(tlnb, guid(E));
     head(tlnb, 0, 0);
@@ -226,7 +226,7 @@ Bytes timeline_proj() {
     head(tlnb, 1, 22), put(tlnb, guid(REGION)), put32(tlnb, 0), put16(tlnb, 0);
     head(tlnb, 0, 0);
     Bytes trnb;
-    put(trnb, guid(REGION)), put(trnb, guid(REGION)), put32(trnb, 96000), put32(trnb, 96000), put32(trnb, 1);
+    put(trnb, guid(REGION)), put(trnb, guid(REGION)), put32(trnb, region_end), put32(trnb, region_end), put32(trnb, 1);
     Bytes adsr(76, 0), random(50, 0);
     auto f = [](Bytes& b, size_t at, float v) { std::memcpy(b.data() + at, &v, 4); };
     std::memcpy(adsr.data(), guid(MOD_A).bytes.data(), 16), std::memcpy(adsr.data() + 16, guid(I0).bytes.data(), 16);
@@ -365,17 +365,25 @@ TEST(fmod_guids) {
     CHECK(lines.size() == 2 && lines[1].second == "event:/cars/abarth500/engine_int" && lines[0].first == *g);
 }
 
+// A car folder whose backfire is the test event.
+struct PopperCar {
+    std::filesystem::path root, car;
+    PopperCar(const char* name, const Bytes& bank) : root(std::filesystem::temp_directory_path() / name) {
+        car = root / "content" / "cars" / "popper";
+        std::filesystem::create_directories(car / "sfx");
+        const std::string guids = guid(E).str() + " event:/cars/popper/backfire_int\r\n";
+        CHECK(gt3r::write_host_file((car / "sfx" / "popper.bank").string(), bank));
+        CHECK(gt3r::write_host_file((car / "sfx" / "GUIDs.txt").string(), Bytes(guids.begin(), guids.end())));
+    }
+    ~PopperCar() { std::filesystem::remove_all(root); }
+};
+
 // A car's backfire made of a looping recording (as many of the game's are: a pop on a timeline of 2 s), begun again before
 // it is over and then run out: its voices stop. Let go as they were, each would play for the rest of the drive.
 TEST(car_sound_stops_a_looping_backfire) {
-    namespace fs = std::filesystem;
-    const fs::path car = fs::temp_directory_path() / "openac_test_backfire" / "content" / "cars" / "popper";
-    fs::create_directories(car / "sfx");
-    CHECK(gt3r::write_host_file((car / "sfx" / "popper.bank").string(), test_bank(event_proj())));
-    const std::string guids = guid(E).str() + " event:/cars/popper/backfire_int\r\n";
-    CHECK(gt3r::write_host_file((car / "sfx" / "GUIDs.txt").string(), Bytes(guids.begin(), guids.end())));
+    const PopperCar popper("openac_test_backfire", test_bank(event_proj()));
     sound::Mixer mixer(48000);
-    auto s = sound::CarSound::load(car.string(), mixer);
+    auto s = sound::CarSound::load(popper.car.string(), mixer);
     CHECK(s != nullptr);
     if (!s) return;
     sound::CarSoundState st;
@@ -392,5 +400,26 @@ TEST(car_sound_stops_a_looping_backfire) {
     CHECK(s->report() == "backfire_int 10" && most <= 2); // (the one before fading out as the next begins)
     for (int i = 0; i < 20; ++i) step(0);
     CHECK(mixer.voices() == 0);
-    fs::remove_all(fs::temp_directory_path() / "openac_test_backfire");
+}
+
+// A backfire whose timeline has a loop region up to its end (1.5 s): played through once, not round and round.
+TEST(car_sound_ends_a_backfire_with_a_loop_region) {
+    const PopperCar popper("openac_test_backfire_region", test_bank(cat({event_proj(), timeline_proj(72000)})));
+    sound::Mixer mixer(48000);
+    auto s = sound::CarSound::load(popper.car.string(), mixer);
+    CHECK(s != nullptr);
+    if (!s) return;
+    sound::CarSoundState st;
+    st.rpm = 6000, st.inside = true;
+    const sound::Listener ear;
+    std::vector<float> out(2 * 480);
+    const auto step = [&](double throttle) {
+        st.throttle = throttle;
+        s->update(st, ear, 0.01), mixer.mix(out.data(), 480);
+    };
+    step(1), step(0);
+    for (int i = 0; i < 100; ++i) step(0);
+    CHECK(mixer.voices() > 0); // (1 s in: under way)
+    for (int i = 0; i < 100; ++i) step(0);
+    CHECK(mixer.voices() == 0);
 }

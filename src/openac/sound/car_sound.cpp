@@ -302,8 +302,9 @@ void CarSound::play(Instance& in, const std::vector<float>& values, float gain, 
     const bool triggered = in.kind == Gear || in.kind == Backfire || in.kind == Hit || in.kind == CarHit;
     const bool first = in.fresh;
     in.fresh = false;
-    // The loop region: back to its start, and what starts in it plays again.
-    if (e.loop && in.time >= (*e.loop)[1]) {
+    // The loop region: back to its start, and what starts in it plays again. Not an event started by something
+    // happening: it plays through once (held in its region it would never be done).
+    if (e.loop && !triggered && in.time >= (*e.loop)[1]) {
         const float a = (*e.loop)[0], b = (*e.loop)[1];
         in.time = a + std::fmod(in.time - a, b - a);
         for (size_t p = 0; p < e.placements.size(); ++p)

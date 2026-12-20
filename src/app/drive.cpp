@@ -726,7 +726,7 @@ void Drive::stop_sound() {
 size_t Drive::sound_left_over() {
     stop_sound();
     std::vector<float> block(2 * 4800);
-    for (int i = 0; i < 300; ++i) mix_sound(block.data(), block.size() / 2);
+    for (int i = 0; i < 3000 && mixer_ && mixer_->voices() > 0; ++i) mix_sound(block.data(), block.size() / 2);
     return mixer_ ? mixer_->voices() : 0;
 }
 

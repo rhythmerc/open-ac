@@ -410,7 +410,7 @@ int run_scene(const SceneOptions& options) {
                 std::fprintf(stderr, "cannot write %s\n", opt.sound_out.c_str());
                 return 1;
             }
-            if (const size_t left = drive->sound_left_over()) std::printf("sound: %zu voices still playing 30 s after the sound stopped\n", left);
+            if (const size_t left = drive->sound_left_over()) std::printf("sound: %zu voices still playing 300 s after the sound stopped\n", left);
         }
         return 0;
     }

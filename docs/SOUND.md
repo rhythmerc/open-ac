@@ -141,9 +141,9 @@ its own pitch at its reference value and in proportion to the parameter, with no
   so the four wheels are four sounds, not one sound four times over.
 - An event with a timeline has a clock that starts at 0 when the event starts and runs in real time; its recordings
   start and stop as the clock enters and leaves their places on it. At its loop region's end the clock goes back to
-  the region's start, and recordings there that play once start again (the last play rings to its end). An event
-  started once (a shift, a backfire) is done when its clock passes its last recording's end.
-  Begun again before that (the throttle let go twice in a second), it starts over: what plays once rings on, what loops
+  the region's start, and recordings there that play once start again (the last play rings to its end); not in an event
+  started by something happening (a shift, a backfire), which plays through once and is done when its clock passes its
+  last recording's end. Begun again before that (the throttle let go twice in a second), it starts over: what plays once rings on, what loops
   is stopped, as it has no end of its own. Many cars' backfires are looping pops on a timeline of mostly 1 to 2 s (the
   exterior's of 31 of the install's cars, the interior's of 38).
 - A recording with an envelope rises from silence over its attack when it starts and falls over its release when it
@@ -165,8 +165,10 @@ its own pitch at its reference value and in proportion to the parameter, with no
 - The mix is 48 kHz stereo. SDL converts it to the device's format. Peaks above 0.9 are rounded off toward full
   scale (0.9 plus 0.1 times the hyperbolic tangent of how far over, in tenths), never past it.
 
-Not yet: the bank's effects of kinds 12 and 19, the track cameras' wider distances (`camera_track.ini`
-`DISTANCE_SCALE`), the horn on the headset's own controllers, dirt (`common/dirt`), objects (`collisions/object`), and
+Not yet: a recording that plays once in an event that runs along is let go as its parameter leaves its range, and rings to
+its end at the level and pitch it had then, its fades no longer followed (the engine notes of the Porsche 911 RSR 2017, 911
+GT1 and 935, up to 29 s, the next over them; the Mustang 2015's bodywork); the bank's effects of kinds 12 and 19, the
+track cameras' wider distances (`camera_track.ini` `DISTANCE_SCALE`), the horn on the headset's own controllers, dirt (`common/dirt`), objects (`collisions/object`), and
 other cars touching each other (only the player's car plays the car hit and scrape).
 
 ## Checking against the game
@@ -223,7 +225,8 @@ line's edge starts as a wheel touches it.
   frames as a screen or headset would.
   After it the sounds are stopped and let ring out, and any voice still playing is told (`voices still playing`: one
   that nothing would ever stop). ✔ None after a race of 120 s at Highlands short, an R8 Plus or a Miata against seven
-  cars whose backfires loop.
+  cars whose backfires loop; after 50 s at Magione in each of the install's cars against two of its kind; nor after rain
+  and a storm that stop, or traffic hit.
 - `open-ac --sound-from <telemetry.csv> <car folder> <out.wav> [--from-wall <s>] [--seconds <s>]` plays the car's
   sounds over a recorded drive (above).
 - To run without making a sound: `SDL_AUDIODRIVER=dummy`.
