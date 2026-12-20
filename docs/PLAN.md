@@ -672,6 +672,10 @@ at the face's level 1; read at level 3 (distance changes slowly) and left out fo
 degrees (exponent under 9), 0.9 ms (22.3 against 21.4 without it); its code alone, off, 0.35. With all six drawn each frame nothing changes. On the Quest (2026-12-13, the user's settings) the map at
 512 drawn two faces a frame took 3.5 ms against 1.1 at 128 and one, the user seeing no difference between the sizes.
 
+It is looked up only where it counts for something: in the cabin most surfaces see no sky the way they would mirror it, or
+say they mirror nothing. From the seat that leaves it out on 30% of the frame at Magione (the Miata) and 61% on the Nordschleife
+(the 991 Turbo S), with the same picture; nothing to measure on a PC, the Quest's to be measured.
+
 **Mirrors.** A car's mirrors (`data/mirrors.ini`; docs/formats/assetto_corsa.md "Mirrors") show what is behind,
 unlit, drawn only for the mirrors in view in that frame, and as cheaply as it can be: one sample a pixel, no shadows,
 no reflections, no blended meshes, no mirrors, meshes covering under about two of its pixels left out, and every mesh

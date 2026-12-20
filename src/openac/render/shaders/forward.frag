@@ -921,20 +921,25 @@ void main() {
         // What is seen there in display space. As blurred as the material's gloss makes it: about 90 / n degrees for an
         // exponent n, the level whose texel spans that (layers.w: the map's side; drawn as the eyes are, so in linear
         // light linear). Measured in AC (docs/formats/assetto_corsa.md, "Glass and reflections"). Else the sky's.
-        mediump vec3 seen;
-        if (layers.w > 0.5) {
-            const mediump float level = max(log2(layers.w / exponent), 0.0);
-            seen = textureLod(u_reflection, cube_way(r, exponent), level).rgb;
-            if (target.w > 0.5) seen = pow(max(seen, vec3(0.0)), vec3(1.0 / 2.2));
-        } else {
-            seen = sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sky_sun.rgb, sky_ambient.rgb, sky_ambient.w, vec4(0.0));
+        // (Not looked up where the share is none: a cabin's surfaces that see no sky that way, a material whose map says
+        // it mirrors nothing.)
+        mediump vec3 added = vec3(0.0);
+        if (share > 0.0) {
+            mediump vec3 seen;
+            if (layers.w > 0.5) {
+                const mediump float level = max(log2(layers.w / exponent), 0.0);
+                seen = textureLod(u_reflection, cube_way(r, exponent), level).rgb;
+                if (target.w > 0.5) seen = pow(max(seen, vec3(0.0)), vec3(1.0 / 2.2));
+            } else {
+                seen = sky_color(r, sun.xyz, horizon.rgb, overhead.rgb, sky_sun.rgb, sky_ambient.rgb, sky_ambient.w, vec4(0.0));
+            }
+            added = share * seen;
+            // (The glints held where a lamp's colour past the display's would carry the sum past half floats' range.)
+            CAR_ONLY(added += share * min(lamp_glints * (car.y * (glint_exp + 8.0) * 0.125), vec3(32.0));)
         }
         // Standing water passes on to what is under it only what its surface does not mirror, on the way in and out:
         // at a glance a puddle is all mirror.
         if (pooled > 0.0) lit *= 1.0 - pooled * water_share * (2.0 - water_share);
-        // (The glints held where a lamp's colour past the display's would carry the sum past half floats' range.)
-        mediump vec3 added = share * seen;
-        CAR_ONLY(added += share * min(lamp_glints * (car.y * (glint_exp + 8.0) * 0.125), vec3(32.0));)
         // The lamps the water mirrors: their highlights by the mirrored direction, at the water's share, whatever sky
         // the point sees (a tunnel's lamps are under its roof; a direction under the horizon taken as on it).
         if (water.z > 0.5) {
