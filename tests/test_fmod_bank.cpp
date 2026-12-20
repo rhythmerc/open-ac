@@ -119,7 +119,7 @@ Bytes cat(std::initializer_list<Bytes> parts) {
 }
 
 enum : int { E = 1, P_RPMS, P_THROTTLE, MASTER, GROUP, MAP, CURVE_T, CURVE_F, I0, I1, FILE0, SHEET, TIMELINE, REGION, MOD_A, MOD_R,
-             LOWPASS, EQ, CURVE_C };
+             LOWPASS, EQ, CURVE_C, CHILD };
 
 Bytes parameter(int id, const char* name, float max) {
     Bytes b;
@@ -148,22 +148,33 @@ Bytes controller(int curve, int target, int param, u32 property) {
     put(b, guid(curve)), put(b, guid(target)), put(b, guid(param)), put(b, guid(curve)), put32(b, property);
     return chunk("CTRL", b);
 }
-Bytes instrument(int id, const fmod::Guid& file, float db, float semitones, int autopitch, float root) {
-    Bytes waib;
-    put(waib, guid(id)), put(waib, file);
+Bytes inst_chunk(float db, float semitones, int autopitch, float root, bool loops) {
     Bytes inst(123, 0);
     auto f = [&](size_t at, float v) { std::memcpy(inst.data() + at, &v, 4); };
     f(16, db), f(20, semitones), f(33, 100), f(69, root);
-    std::memset(inst.data() + 24, 0xFF, 4), inst[28] = 1; // loops
+    if (loops) std::memset(inst.data() + 24, 0xFF, 4), inst[28] = 1;
     if (autopitch) std::memcpy(inst.data() + 53, guid(autopitch).bytes.data(), 16);
     std::memcpy(inst.data() + 83, guid(GROUP).bytes.data(), 16);
-    return object("WAIT", cat({chunk("WAIB", waib), chunk("INST", inst)}));
+    return chunk("INST", inst);
+}
+Bytes instrument(int id, const fmod::Guid& file, float db, float semitones, int autopitch, float root, bool loops = true) {
+    Bytes waib;
+    put(waib, guid(id)), put(waib, file);
+    return object("WAIT", cat({chunk("WAIB", waib), inst_chunk(db, semitones, autopitch, root, loops)}));
+}
+// A multi instrument that plays once, choosing of one.
+Bytes multi(int id, int child, float db, float semitones, int autopitch, float root) {
+    Bytes muib, plst;
+    put(muib, guid(id));
+    put32(plst, 2), put32(plst, 1), head(plst, 1, 20), put(plst, guid(child)), putf(plst, 100);
+    return object("MUIT", cat({chunk("MUIB", muib), chunk("PLST", plst), inst_chunk(db, semitones, autopitch, root, false)}));
 }
 
 // One event: rpms (0..10,000) and throttle; "idle" from 0 to 3000 rpm at -2 dB, its pitch rpm / 1000; "on_7500" from
 // 4000 to 10,000, an octave up, fading in to 5000 rpm. Both through a group whose volume follows throttle (-80 dB at
 // 0.1 and below, 0 at 0.95 and above, the fader's map between) into the event's master at -4 dB.
-Bytes event_proj(bool effects = false) {
+// `in_multi`: "on_7500" chosen by a multi instrument in its place, looping itself (1) or playing once (2).
+Bytes event_proj(bool effects = false, int in_multi = 0) {
     Bytes evtb;
     put(evtb, guid(E)), evtb.resize(evtb.size() + 16 + 32, 0), put(evtb, guid(MASTER));
     put32(evtb, 0x7FFFFFFF), put32(evtb, 128), put32(evtb, 0), evtb.push_back(0);
@@ -187,7 +198,10 @@ Bytes event_proj(bool effects = false) {
     // The second sample's audio file (FILE0 for the first): the bank's own WAV chunk names sample 1.
     Bytes wav0;
     put(wav0, guid(FILE0)), put32(wav0, 12), put32(wav0, 0), put32(wav0, 0), wav0.push_back(0), wav0.push_back(0);
-    return cat({list("LIST", "WAVS", chunk("WAV ", wav0)), list("LIST", "EVTS", object("EVNT", chunk("EVTB", evtb))),
+    const fmod::Guid file1 = *fmod::Guid::parse("{9731fc90-0000-4000-8000-000000000001}");
+    const Bytes on = in_multi ? instrument(CHILD, file1, 0, 0, 0, 1, in_multi == 1) : instrument(I1, file1, 0, 12, 0, 1);
+    const Bytes multis = in_multi ? list("LIST", "MUIS", multi(I1, CHILD, 0, 12, 0, 1)) : Bytes{};
+    return cat({multis, list("LIST", "WAVS", chunk("WAV ", wav0)), list("LIST", "EVTS", object("EVNT", chunk("EVTB", evtb))),
                 list("LIST", "PMLS", object("PMLO", chunk("PMLB", pmlb))),
                 list("LIST", "PRMS", cat({parameter(P_RPMS, "rpms", 10000), parameter(P_THROTTLE, "throttle", 1)})),
                 list("LIST", "MBSS", object("MBUS", cat({chunk("MBSB", mbsb), bus_chunk(-4, effects ? LOWPASS : 0)}))),
@@ -195,8 +209,7 @@ Bytes event_proj(bool effects = false) {
                 list("LIST", "MPGS", chunk("MAP ", map)),
                 list("LIST", "CRVS", cat({curve(CURVE_T, {{0.1f, -42, 0}, {0.95f, 0, 0}}), curve(CURVE_F, {{4000, 0, 0}, {5000, 1, 0}})})),
                 list("LIST", "CTRS", cat({controller(CURVE_T, GROUP, P_THROTTLE, 0), controller(CURVE_F, I1, P_RPMS, 4)})),
-                list("LIST", "WAIS", cat({instrument(I0, guid(FILE0), -2, 0, P_RPMS, 1000),
-                                          instrument(I1, *fmod::Guid::parse("{9731fc90-0000-4000-8000-000000000001}"), 0, 12, 0, 1)}))});
+                list("LIST", "WAIS", cat({instrument(I0, guid(FILE0), -2, 0, P_RPMS, 1000), on}))});
 }
 
 // A low-pass (3100 Hz, resonance 1) on the master, its cutoff following throttle (22,000 Hz at 0, 1000 at 1); a
@@ -269,6 +282,24 @@ TEST(fmod_events) {
     CHECK(v.size() == 1 && v[0].gain == 0);
     v = at(500, 0.525f); // the curve halfway (-21 on the fader), the map's -40 dB
     CHECK(v.size() == 1 && near(v[0].gain, std::pow(10.0f, -46.0f / 20)));
+}
+
+// A multi instrument that plays once: of instruments that loop, it goes on while in range as they do (some cars' engine
+// notes); of ones that play once, once.
+TEST(fmod_multi_instrument_loops_as_its_own) {
+    for (const int kind : {1, 2}) {
+        const auto bank = fmod::parse_bank(test_bank(event_proj(false, kind)));
+        CHECK(bank.has_value());
+        if (!bank) return;
+        const auto events = fmod::read_events(*bank);
+        CHECK(events.size() == 1);
+        if (events.size() != 1) return;
+        const auto v = fmod::evaluate(events[0], {6000, 1});
+        CHECK(v.size() == 1);
+        if (v.size() != 1) return;
+        const fmod::Instrument& on = events[0].instruments[size_t(v[0].instrument)];
+        CHECK(on.samples == std::vector<int>{1} && on.loops == (kind == 1));
+    }
 }
 
 TEST(fmod_timeline) {

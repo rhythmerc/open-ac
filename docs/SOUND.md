@@ -165,10 +165,10 @@ its own pitch at its reference value and in proportion to the parameter, with no
 - The mix is 48 kHz stereo. SDL converts it to the device's format. Peaks above 0.9 are rounded off toward full
   scale (0.9 plus 0.1 times the hyperbolic tangent of how far over, in tenths), never past it.
 
-Not yet: a recording that plays once in an event that runs along is let go as its parameter leaves its range, and rings to
-its end at the level and pitch it had then, its fades no longer followed (the engine notes of the Porsche 911 RSR 2017, 911
-GT1 and 935, up to 29 s, the next over them; the Mustang 2015's bodywork); the bank's effects of kinds 12 and 19, the
-track cameras' wider distances (`camera_track.ini` `DISTANCE_SCALE`), the horn on the headset's own controllers, dirt (`common/dirt`), objects (`collisions/object`), and
+Not yet: a recording that plays once in an event that runs along, let go as its parameter leaves its range, rings to its
+end at the level and pitch it had then (the Mustang 2015's bodywork, up to 11 s); the bank's effects of kinds 12 and 19,
+the track cameras' wider distances (`camera_track.ini` `DISTANCE_SCALE`), the horn on the headset's own controllers, dirt
+(`common/dirt`), objects (`collisions/object`), and
 other cars touching each other (only the player's car plays the car hit and scrape).
 
 ## Checking against the game

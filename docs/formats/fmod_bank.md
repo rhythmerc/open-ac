@@ -126,6 +126,10 @@ What open-ac does with these, not read from the files (`evaluate`):
 
 Played by open-ac: docs/SOUND.md.
 
+A multi instrument that plays once of instruments that loop goes on while in its range, as the one chosen loops (the engine
+notes of the Porsche 911 RSR 2017, 911 GT1 and 935: 42 instruments; read as playing once, a note fell silent with the revs
+held and rang on past its range once they left it).
+
 ❓ Not read yet: the limiter's least and greatest time between plays (160 and 440 ms in the project; not found in the
 bank's `INST`), an envelope's sustain and its curve shapes, effects of kinds 12 and 19, `PEFF` (one on the Tatuus), the multi instrument's own
 instruments' volume and pitch (their samples are taken; one is chosen per play), `INST` +28 (1 when it loops), +73
