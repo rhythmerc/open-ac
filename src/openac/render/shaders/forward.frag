@@ -941,7 +941,9 @@ void main() {
 #else
         const mediump vec3 nw = pooled > 0.0 ? normalize(mix(n, vec3(0.0, 1.0, 0.0), pooled)) : n;
 #endif
-        const mediump float glance = 1.0 - max(dot(nw, v), 0.0);
+        // (n.v held to 1: in half precision it comes out a little over where a surface faces the eye, and the power of
+        // what is then below 0 is not a number, drawn black where added in display space: Vanilla in the headset.)
+        const mediump float glance = 1.0 - clamp(dot(nw, v), 0.0, 1.0);
         mediump float share = fresnel.z > 0.0 ? min(fresnel.x + (1.0 - fresnel.x) * pow(glance, fresnel.y), fresnel.z) : 0.0;
         const vec3 r = reflect(-v, nw);
         // The reflection is seen as far as it falls within the cone of open sky the vertex sees: a share s of a
